@@ -510,10 +510,10 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
         let clip = if owner == root { 0 } else { w.owners.get(&owner).map_or(0, |o| o.clip) };
         if matches!(kind, NodeKind::Scroll | NodeKind::List) {
             let idx = regions.len().min(u16::MAX as usize - 1) as u16;
-            // The Stage scrolls the scroller this region names (C-41): its target is the
-            // scroller's inner slot, and its binding generation matches no row, so a press that
-            // lands on it acts on nothing.
-            regions.push(HitRegion { rect: [pos[0], pos[1], b.w, b.h], node: node_slot, clip: 0, target: NodeRef(w.rows.inner[i]), bind_gen: u32::MAX, parent, shape: HitShape::Rect, cursor: CursorShape::Default, flags: hit_flags::SCROLL_Y });
+            // The wheel's region (C-41): it names the scroller node and covers the viewport in
+            // the scroller's unscrolled space (its parent's, where `pos` is). It catches the
+            // wheel only; presses and hover pass through it to the regions below.
+            regions.push(HitRegion { rect: [pos[0], pos[1], b.w, b.h], node: w.rows.inner[i], clip, target: NodeRef(n), bind_gen: w.rows.ver[i], parent, shape: HitShape::Rect, cursor: CursorShape::Default, flags: hit_flags::SCROLL_Y });
             child_parent = idx;
         }
         if let Some(h) = w.rows.handlers.get(&n) {

@@ -19,7 +19,7 @@ use crate::text::keys::keysym;
 use crate::world::World;
 use lince_wire::gpu::{BLOCK_PRIMS, NONE};
 use lince_wire::{
-    button, hit_flags, ArenaRange, BlockGrant, ChunkPatch, FreeMsg, HitMap, ImeEvent, ImeState, InputSeq, ItemId, Kind, Lod, Mods, NodeRef, PlainBlock, PointerKind, PointerSource, Prim, PropPatch, ShellRequest, Txn, UiEvent,
+    button, hit_flags, ArenaRange, BlockGrant, ChunkPatch, FreeMsg, HitMap, HitRegion, ImeEvent, ImeState, InputSeq, ItemId, Kind, Lod, Mods, NodeRef, PlainBlock, PointerKind, PointerSource, Prim, PropPatch, ShellRequest, Txn, UiEvent,
 };
 use rustc_hash::FxHashMap;
 use std::collections::VecDeque;
@@ -535,8 +535,16 @@ impl StageDouble {
         it.hit.iter().rev().find(|(_, t)| *t <= self.flipped_turn).or(it.hit.first()).map(|(m, _)| m.clone())
     }
 
-    /// Hit test at a device point: the topmost item, then its regions (`02e` §10.2).
+    /// Hit test at a device point for a press or hover: the topmost item, then its regions
+    /// (`02e` §10.2). An item is transparent where it has no region; scroll regions catch the
+    /// wheel only, so a press passes through them to the regions below.
     pub fn hit(&self, p: [f32; 2]) -> Option<(ItemId, NodeRef, u32, [f32; 2], u32)> {
+        self.hit_for(p, false).map(|(id, r, q)| (id, r.target, r.bind_gen, q, r.flags))
+    }
+
+    /// The topmost item under `p` with a region there, for the wheel (scroll regions only) or
+    /// for presses and hover (every other region), as the Stage tests it.
+    fn hit_for(&self, p: [f32; 2], wheel: bool) -> Option<(ItemId, HitRegion, [f32; 2])> {
         let mut ids: Vec<ItemId> = self.items.keys().copied().collect();
         ids.sort_unstable_by(|a, b| b.cmp(a));
         for id in ids {
@@ -548,16 +556,34 @@ impl StageDouble {
             let Some(map) = self.shown_map(id) else {
                 continue;
             };
-            let to_node = |slot: u32, q: [f32; 2]| {
-                let o = self.node_origin(id, slot);
-                Some([q[0] - o[0], q[1] - o[1]])
-            };
-            let in_clip = |clip: u32, q: [f32; 2]| self.clip_contains(id, clip, q);
-            if let Some((i, q)) = map.lookup(local, to_node, in_clip) {
-                let r = map.regions()[i];
-                return Some((id, r.target, r.bind_gen, q, r.flags));
+            if let Some((i, q)) = self.region_at(id, &map, local, wheel) {
+                return Some((id, map.regions()[i], q));
             }
             // No region here: the item is transparent to input; what is below takes it.
+        }
+        None
+    }
+
+    /// The topmost region of `map` under the item-space point `p` (later regions lie above
+    /// earlier ones). A scroll region (C-41) names its scroller node and lives in the
+    /// scroller's unscrolled viewport space, its parent's; every other region lives in its
+    /// node's space and is hit only inside its clip.
+    fn region_at(&self, item: ItemId, map: &HitMap, p: [f32; 2], wheel: bool) -> Option<(usize, [f32; 2])> {
+        let it = self.items.get(&item)?;
+        for (i, r) in map.regions().iter().enumerate().rev() {
+            if r.flags & hit_flags::PASS != 0 {
+                continue;
+            }
+            let scrolls = r.flags & (hit_flags::SCROLL_X | hit_flags::SCROLL_Y) != 0;
+            if scrolls != wheel {
+                continue;
+            }
+            let space = if scrolls { it.nodes.get(&r.node).map_or(0, |n| if n.parent == NONE { 0 } else { n.parent }) } else { r.node };
+            let o = self.node_origin(item, space);
+            let q = [p[0] - o[0], p[1] - o[1]];
+            if r.contains(q) && (r.clip == 0 || self.clip_contains(item, r.clip, p)) {
+                return Some((i, q));
+            }
         }
         None
     }
@@ -606,38 +632,35 @@ impl StageDouble {
         self.queue.push_back(UiEvent::Ime { seq, item, ev, time: 0 });
     }
 
-    /// Wheel over a device point: the Stage scrolls the innermost scroll viewport under it and
-    /// tells Content the new offset; Content is not needed for the scroll itself.
+    /// Wheel over a device point, `dy` px (the Stage's 24 px per line): the topmost scroll
+    /// region under it names a scroller node; from it, the nearest scroller outward that can
+    /// still move takes the step and Content is told the new offset. At the limit the wheel
+    /// stops there; it never zooms. Returns whether a scroll region caught it.
     pub fn wheel(&mut self, p: [f32; 2], dy: f32) -> bool {
-        let mut best: Option<(ItemId, u32, f32)> = None;
-        for (&id, it) in &self.items {
-            let local = [p[0] - it.pos[0], p[1] - it.pos[1]];
-            for (&slot, n) in &it.nodes {
-                if let Some(s) = n.scroll {
-                    let o = self.node_origin(id, n.parent);
-                    let v = s.viewport;
-                    let (x0, y0) = (o[0] + v[0], o[1] + v[1]);
-                    if local[0] >= x0 && local[0] < x0 + v[2] && local[1] >= y0 && local[1] < y0 + v[3] {
-                        let area = v[2] * v[3];
-                        if best.is_none_or(|b| area < b.2) {
-                            best = Some((id, slot, area));
-                        }
-                    }
-                }
+        let Some((id, r, _)) = self.hit_for(p, true) else {
+            return false;
+        };
+        let Some(it) = self.items.get_mut(&id) else {
+            return false;
+        };
+        let mut slot = r.node;
+        for _ in 0..64 {
+            if slot == 0 || slot == NONE {
+                break;
             }
-        }
-        let Some((id, slot, _)) = best else {
-            return false;
-        };
-        let Some(s) = self.items.get_mut(&id).and_then(|it| it.nodes.get_mut(&slot)).and_then(|n| n.scroll.as_mut()) else {
-            return false;
-        };
-        let old = s.offset;
-        s.offset = (s.offset + dy).clamp(0.0, s.max());
-        if s.offset != old {
-            self.stats.scroll_events += 1;
-            let off = s.offset;
-            self.queue.push_back(UiEvent::Scroll { item: id, slot, offset: [0.0, off] });
+            let Some(n) = it.nodes.get_mut(&slot) else {
+                break;
+            };
+            if let Some(s) = n.scroll.as_mut()
+                && ((dy > 0.0 && s.offset < s.max()) || (dy < 0.0 && s.offset > 0.0))
+            {
+                s.offset = (s.offset + dy).clamp(0.0, s.max());
+                let off = s.offset;
+                self.stats.scroll_events += 1;
+                self.queue.push_back(UiEvent::Scroll { item: id, slot, offset: [0.0, off] });
+                break;
+            }
+            slot = n.parent;
         }
         true
     }

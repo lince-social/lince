@@ -206,6 +206,21 @@ pub struct World {
     pub dyn_out: Vec<lince_wire::DynCmd>,
     /// Marked when the Stage answers placements (items spawned, Areas named).
     pub(crate) placed_sig: Option<crate::reactive::SignalId>,
+    /// What the Stage said about items not declared yet (C-44).
+    pub early: FxHashMap<ItemId, Early>,
+    /// Items declared with Live demand already given: Content queues their builds.
+    pub wants_build: Vec<ItemId>,
+}
+
+/// What the Stage said about an item before Content heard of it (C-44). The Stage makes a
+/// spawned card's placement, and configures it, before `Spawned` reaches Content; the Program
+/// may declare an item after the Stage configured or demanded its placement.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Early {
+    /// The newest `Configure`: size serial, size, device px per logical px.
+    pub config: Option<(u32, [f32; 2], f32)>,
+    /// The newest `Demand`.
+    pub demand: Option<Lod>,
 }
 
 impl Host for World {
@@ -299,6 +314,8 @@ impl World {
             placed: FxHashMap::default(),
             dyn_out: Vec::new(),
             placed_sig: None,
+            early: FxHashMap::default(),
+            wants_build: Vec::new(),
         }
     }
 
@@ -309,6 +326,22 @@ impl World {
     pub fn add_item(&mut self, id: ItemId, title: &str, builder: Builder) {
         let mut it = Item::new(id, title);
         it.builder = Some(builder);
+        // The Stage may have configured or demanded the placement already (C-44).
+        if let Some(e) = self.early.remove(&id) {
+            if let Some((serial, size, ppl)) = e.config {
+                it.size = size;
+                it.size_serial = serial;
+                it.px_per_logical = ppl;
+                it.serial_dirty = true;
+            }
+            if let Some(level) = e.demand {
+                it.demand = level;
+                it.summary_dirty = level >= Lod::Summary;
+                if level == Lod::Live {
+                    self.wants_build.push(id);
+                }
+            }
+        }
         self.items.insert(id, it);
     }
 
@@ -514,6 +547,20 @@ impl World {
             return;
         }
         self.rows.vstyle[n as usize] = vid;
+        self.paint_dirty.insert(self.rows.boundary[n as usize]);
+    }
+
+    /// New layout style for a node: laid out again this turn. An item root that is `Fit` on an
+    /// axis reports its natural size on that axis, and the Stage resizes the placement (a card
+    /// as tall as its content).
+    pub fn set_layout(&mut self, n: NodeIdx, l: LayoutStyle) {
+        let lid = self.styles.intern_layout(l);
+        if self.rows.lstyle[n as usize] == lid {
+            return;
+        }
+        self.rows.lstyle[n as usize] = lid;
+        self.rows.mark(n, dirty::MEASURE | dirty::PLACE | dirty::HIT);
+        self.layout_dirty.insert(self.rows.item[n as usize]);
         self.paint_dirty.insert(self.rows.boundary[n as usize]);
     }
 

@@ -29,12 +29,15 @@ disposed when the item is released. The Todo:
 ```rust
 pub fn todo(def: TodoDef) -> Builder {
     Rc::new(move |w: &mut World, _item, root| {
-        let q = w.schema.id("quantity");
-        if !w.store.subs.contains_key(&def.sub) {
-            w.subscribe(def.sub, FOCUS_QUEUE.into(), SubDemand { live: true, window: 0..u32::MAX, fields, keys_only: false });
+        let sub = def.sub;
+        // Field ids come from the Program's catalogue, never from constants.
+        let (q, head) = (w.schema.id("quantity"), w.schema.id("head"));
+        if !w.store.subs.contains_key(&sub) {
+            let fields: Vec<_> = ["head", "slug", "body", "quantity"].iter().filter_map(|f| w.schema.id(f)).collect();
+            w.subscribe(sub, FOCUS_QUEUE.into(), SubDemand { live: true, window: 0..u32::MAX, fields: fields.into(), keys_only: false });
         }
         // Derived values: memos re-run only when what they read changes.
-        let open = w.memo(move |w| /* keys of open tasks: sub_keys + cells, overlay-aware */);
+        let open = w.memo(move |w| /* sub_keys(sub), minus the rows whose quantity cell is 0 */);
         let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(6.0), visual);
         let title = w.label(col, LayoutStyle::default(), text(15.0, INK), "Todo focus");
         w.semantics(title, Semantics { role: Role::Label, ..Default::default() });
@@ -52,8 +55,13 @@ pub fn todo(def: TodoDef) -> Builder {
   `FieldBinding::Cell { record, field }` edits a Record field through its text session).
 - **Layout**: `LayoutStyle` (`dir`, `size: [Sizing; 2]` with `Fixed`, `Fit`, `Fill(weight)`,
   `min`, `max`, `padding`, `gap`, `align`, `overflow`: `Visible`, `Clip`, `Scroll`). Layout
-  never reads position, camera or scroll offset. An item whose root is `Fit` on an axis
-  reports its natural size; the Stage resizes the placement.
+  never reads position, camera or scroll offset. The item root is `Fill` on both axes; a
+  builder that wants its item as tall as its content says
+  `w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit))`, and the item
+  then reports its natural height and the Stage resizes the placement (a Protein Area's cards
+  do, C-43).
+- **Scrolling**: a `NodeKind::Scroll` or `List` node gets the wheel's region by itself (C-41:
+  it catches the wheel only, so presses reach the controls inside); there is nothing to add.
 - **Semantics**: give every control a role and a name (`w.semantics(node, Semantics { role,
   name, .. })`, X3). The test protocol finds controls by them.
 - **Templates** (a card, a row repeated many times): `let mut t = w.template("name");` then
@@ -96,7 +104,7 @@ never set it, never read it to draw.
   control the user saw; that check is Content's, not yours.
 - Keys: `w.rows.handlers.entry(node).or_default().key = Some(Rc::new(|w, node, keysym, repeat|
   .. -> bool))` on a focusable node; return `true` when you used the key. Fields handle their
-  own editing keys; set `fields[&n].on_submit` for Enter.
+  own editing keys; for Enter, set `on_submit` in `w.fields.get_mut(&field_node)`.
 - Focus: `w.set_focus(Some(node))`; Tab order is tree order of focusable nodes.
 - **View state survives the item being released and rebuilt**: keep it in signals created in a
   scope outside every item (`card::ViewStore` does: `w.new_scope_in(w.rt.root())`), keyed by
@@ -125,9 +133,9 @@ never nested, cut after 16 hops and 4,096 events per flush. Listeners go with th
 - Areas inside an item: `w.areas(owner, defs)`; once named (`AreaOf`),
   `w.set_area_rules(owner, key, Some(AreaRules { entry, leaving, enabled, filter }))` sends the
   rules (Kanban columns) or a match-only filter to Dynamics.
-- Where the item takes input: `w.items[&item].body = BodyHit::Whole` (default: a press anywhere
-  hits it), `Band(px)` (only the outline, as a Protein Area), or `None`. An item is transparent
-  wherever it has no region.
+- Where the item takes input: set `body` in `w.items.get_mut(&item)` to `BodyHit::Whole` (the
+  default: a press anywhere hits it), `Band(px)` (only the outline, as a Protein Area), or
+  `None`. An item is transparent wherever it has no region (C-42).
 
 ## 8. Testing
 
@@ -143,10 +151,18 @@ never nested, cut after 16 hops and 4,096 events per flush. Listeners go with th
   placements and Dynamics commands.
 - **The real Stage, no GPU**: `lince_stage::harness::spawn_null(..)` with `Content::run(ends,
   Some(BusEnds { rx, req, acked, access, access_actions }))` on its own thread, data through
-  `bus::bus_ring`, input through `StageCtl::{KeyEvent, Ime, Resize, Pointer}`
-  (`components/tests/null_stage.rs`, `content/tests/null_stage.rs`).
-- Run cargo only through the measuring-lock guard (07-workstreams §4: the check inside the dev
-  shell, right before `exec cargo`).
+  `bus::bus_ring`, input through `StageCtl::{KeyEvent, Ime, Resize, Pointer}`, and what the Stage
+  holds through `StageCtl::ItemBox { item, reply }` (a placement's centre and size) and
+  `StageCtl::HitProbe { item, reply }` (hit maps, focus, the newest input-method state). A press
+  focuses the item it hits, so `HitProbe`'s `focus_item` shows where a press landed. The `Rig`
+  in `components/tests/null_stage.rs` wraps all of it in a few lines per test; see also
+  `content/tests/null_stage.rs`.
+- **Which to use**: the real Stage for input routing, the wheel and Grid or Groups placements;
+  the double for Graph arrangements and Areas inside items, until the Stage builds them, and
+  for anything that inspects Content's rows directly (the real loop keeps them on its thread).
+- Run cargo only through the shared guard, inside the dev shell (07-workstreams §4):
+  `nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-<ws> CARGO_BUILD_JOBS=2
+  .agents/reports/interface-architecture/tools/cargo-guarded.sh <ws> test -p <crate>`.
 
 ## 9. Parity, counters, measurement
 
@@ -176,7 +192,8 @@ never nested, cut after 16 hops and 4,096 events per flush. Listeners go with th
 
 A crate exposes `fn tool(def: Def) -> Builder` (and a `Def` the Program saves with the
 workspace). The Program creates the item with `w.add_item(item, title, builder)`, sets
-`w.items[&item].record` for an item that shows one Record, and gives the Stage its placement.
+`record` in `w.items.get_mut(&item)` for an item that shows one Record, and gives the Stage
+its placement (in either order: a `Configure` or `Demand` that arrives first is kept, C-44).
 In `crates/components`, `Tools::install(w)` returns the shared view state and
 `Tools::builder(Kind)` the builder of each kind. Keep `Def` types plain data so the Program can
 save and restore them.

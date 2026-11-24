@@ -1,102 +1,253 @@
 //! The tools through the real Stage on its null host: pointer input routed by the Stage's hit
 //! test against Content's hit maps, the wheel scrolling a Stage-owned scroller (`02c` §6.2,
-//! C12.3). Content runs its real loop; backend messages come through the live bus.
+//! C12.3, C-41), and a Protein Area's cards placed by the Stage's Grid and Groups arrangements
+//! (`05y` §2–§4; Graph arrangements and Areas stay on the stage double until the Stage builds
+//! them). Content runs its real loop on its own thread; backend messages come through the live
+//! bus.
 
+use lince_components::protein::ProteinDef;
 use lince_components::todo::TodoDef;
 use lince_components::{Kind, Tools};
-use lince_content::bus::{BusEnds, Body, Envelope, FieldCatalogue, Request, Row, Snapshot, Value};
+use lince_content::bus::{BusEnds, Body, Delta, Envelope, FieldCatalogue, Groups, ListOp, Request, Row, Snapshot, Value};
 use lince_content::content::Content;
-use lince_stage::harness::{NullStageConfig, spawn_null};
+use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::PointerCtl;
 use lince_stage::stage::proto::StageCtl;
-use lince_wire::button;
+use lince_wire::{ItemId, button};
 use smallvec::smallvec;
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
+use std::thread::JoinHandle;
 use std::time::Duration;
 
-#[test]
-fn a_click_and_the_wheel_on_a_todo_through_the_real_stage() {
+/// The Program's interim field numbering (`crates/next/src/fields.rs`).
+fn catalogue() -> FieldCatalogue {
+    FieldCatalogue::new(&[("head", 1), ("body", 2), ("quantity", 3), ("kind", 4), ("slug", 5), ("links", 16)])
+}
+
+fn row(r: u64, head: &str, kind: &str) -> Row {
+    Row { key: r, record: r, rev: 1, values: smallvec![(1, Value::Text(head.into())), (3, Value::Int(-1)), (4, Value::Text(kind.into()))] }
+}
+
+/// Polls `pred` for up to five seconds.
+fn wait(mut pred: impl FnMut() -> bool) -> bool {
+    for _ in 0..500 {
+        if pred() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    false
+}
+
+/// What Content's thread reports when it stops: its state stays on its thread.
+#[derive(Debug)]
+struct Facts {
+    /// Cards of the tool's item that have rows: the ones the views asked for Live.
+    built: usize,
+    /// Result rows the tool's item has placements for.
+    placed: usize,
+}
+
+/// One tool in one native item on the null host's 800 × 480 output, Content on its own thread,
+/// the backend's end of the bus here.
+struct Rig {
+    stage: StageHandle,
+    content: JoinHandle<Facts>,
+    bus: lince_wire::Sender<Envelope>,
+    requests: Arc<Mutex<Vec<Request>>>,
+    item: ItemId,
+    _dynamics: lince_wire::DynamicsEnds,
+}
+
+/// Starts the Stage with one item (its centre and size in world units) under the camera
+/// (centre, zoom), and Content with the tool `kind` declared for it.
+fn start(centre: [f64; 2], size: [f32; 2], camera: ([f64; 2], f64), kind: Kind) -> Rig {
     let fonts = lince_stage::text::font::ui_font_db().unwrap();
-    let (stage_ends, content_ends, _dyn) = lince_wire::channels().unwrap();
+    let (stage_ends, content_ends, dynamics) = lince_wire::channels().unwrap();
     let cfg = NullStageConfig { fonts: Some(fonts.clone()), ..NullStageConfig::default() };
-    // The Todo, 400 × 460, its top-left at device (200, 10): camera centred at the output's centre.
-    let (mut stage, grants, todo) = spawn_null(cfg, stage_ends, |stage| {
+    let (stage, grants, item) = spawn_null(cfg, stage_ends, move |stage| {
         let ws = stage.add_workspace();
         let view = stage.add_view(0, ws);
-        stage.set_camera(view, [400.0, 240.0], 1.0);
-        stage.add_item(ws, Pose::flat(400.0, 240.0), [200.0, 230.0, 0.0], 0xFF20_2020, Authority::Authored).unwrap()
+        stage.set_camera(view, camera.0, camera.1);
+        stage.add_item(ws, Pose::flat(centre[0], centre[1]), [size[0] * 0.5, size[1] * 0.5, 0.0], 0xFF20_2020, Authority::Authored).unwrap()
     })
     .expect("the null host starts");
-    let (mut bus_tx, bus_rx) = lince_content::bus::bus_ring(&content_ends.wake, 64);
+    let (bus, bus_rx) = lince_content::bus::bus_ring(&content_ends.wake, 64);
     let requests: Arc<Mutex<Vec<Request>>> = Arc::default();
     let r2 = requests.clone();
     let content = std::thread::spawn(move || {
         let mut c = Content::new(grants, fonts).expect("content");
-        c.w.schema = FieldCatalogue::new(&[("head", 1), ("body", 2), ("quantity", 3), ("slug", 5)]);
+        c.w.schema = catalogue();
         let tools = Tools::install(&mut c.w);
-        c.w.add_item(todo, "Todo", tools.builder(Kind::Todo(TodoDef { sub: 3, ..Default::default() })));
-        let bus = BusEnds { rx: bus_rx, req: Box::new(move |r| r2.lock().unwrap().push(r)), acked: None, access: None, access_actions: None };
-        let _ = c.run(content_ends, Some(bus));
+        c.w.add_item(item, "Tool", tools.builder(kind));
+        let ends = BusEnds { rx: bus_rx, req: Box::new(move |r| r2.lock().unwrap().push(r)), acked: None, access: None, access_actions: None };
+        let c = c.run(content_ends, Some(ends));
+        Facts { built: c.w.items.values().filter(|i| i.owner == Some(item) && i.is_live()).count(), placed: c.w.placed.get(&item).map_or(0, |o| o.items.len()) }
     });
-    // The Todo subscribes; the backend answers with 60 open tasks.
-    let subscribed = || requests.lock().unwrap().iter().any(|r| matches!(r, Request::Subscribe { sub: 3, .. }));
-    for _ in 0..200 {
-        if subscribed() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    assert!(subscribed(), "the Todo opened its query");
-    let rows: Vec<Row> = (1..=60u64).map(|r| Row { key: r, record: r, rev: 1, values: smallvec![(1, Value::Text(format!("Task {r}").into())), (3, Value::Int(-1))] }).collect();
-    bus_tx.send(Envelope { stamp: 1, body: Body::Snapshot(Box::new(Snapshot { sub: 3, rev: 1, total: 60, keys: Arc::from((1..=60u64).collect::<Vec<_>>()), window: 0..60, rows: Arc::from(rows) })) });
-    assert!(stage.settle(Duration::from_millis(250), Duration::from_secs(20)), "the list is shown");
-    let completed = |record: u64| requests.lock().unwrap().iter().any(|r| matches!(r, Request::Mutate { record: x, field: 3, value: Value::Int(0), .. } if *x == record));
-    // Row 0's "Done": item-local (25, 130) — the list starts 116 px down, a row is 28 px.
-    let done_at = [225.0, 140.0];
-    let click = |stage: &mut lince_stage::harness::StageHandle, pos: [f64; 2]| {
-        stage.send(StageCtl::Pointer { output: 0, pos, kind: PointerCtl::Motion });
-        stage.send(StageCtl::Pointer { output: 0, pos, kind: PointerCtl::Press { button: button::LEFT } });
-        stage.send(StageCtl::Pointer { output: 0, pos, kind: PointerCtl::Release { button: button::LEFT } });
-    };
-    click(&mut stage, done_at);
-    for _ in 0..200 {
-        if completed(1) {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    assert!(completed(1), "a real click on row 0's Done completed Task 1 (quantity exactly 0)");
-    assert!(stage.settle(Duration::from_millis(250), Duration::from_secs(20)));
-    if std::env::var_os("LINCE_STAGE_WHEEL").is_some() {
-        wheel_then_click(&mut stage, &completed, done_at, &click);
-    }
-    stage.stop().unwrap();
-    content.join().unwrap();
+    Rig { stage, content, bus, requests, item, _dynamics: dynamics }
 }
 
-/// The wheel over the list, then a click at the same place, which must act on the row the
-/// Stage's scroll brought under the pointer. Runs with `LINCE_STAGE_WHEEL=1` once the Stage
-/// resolves a wheel's scroller from the region's node (`main`'s decision; C-41 until then).
-fn wheel_then_click(stage: &mut lince_stage::harness::StageHandle, completed: &dyn Fn(u64) -> bool, done_at: [f64; 2], click: &dyn Fn(&mut lince_stage::harness::StageHandle, [f64; 2])) {
-    // The wheel over the list: three lines, 72 px, scrolled by the Stage; Content is told the
-    // offset and brings the rows into existence. The same place now shows another task.
-    let frames = stage.status.frames[0].load(Ordering::Relaxed);
-    // Over the rows' quantity labels, which are not controls: the Stage scrolls only when the
-    // topmost region is the scroller's (it does not yet walk `parent` links, `02e` §10.2).
-    stage.send(StageCtl::Pointer { output: 0, pos: [520.0, 250.0], kind: PointerCtl::Motion });
-    stage.send(StageCtl::Pointer { output: 0, pos: [520.0, 250.0], kind: PointerCtl::Wheel { steps: [0.0, 3.0] } });
-    assert!(stage.wait_until(Duration::from_secs(5), |s| s.frames[0].load(Ordering::Relaxed) > frames), "the wheel scrolled without waiting for Content");
-    assert!(stage.settle(Duration::from_millis(250), Duration::from_secs(20)));
-    click(stage, done_at);
-    for _ in 0..200 {
-        if (2..=60).any(|r| r != 2 && completed(r)) {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(10));
+impl Rig {
+    /// Waits until the tool opened subscription `sub`.
+    fn subscribed(&self, sub: u32) {
+        let opened = || self.requests.lock().unwrap().iter().any(|r| matches!(r, Request::Subscribe { sub: s, .. } if *s == sub));
+        assert!(wait(opened), "the tool opened its query {sub}");
     }
-    let second: Vec<u64> = (2..=60).filter(|r| completed(*r)).collect();
+
+    fn send(&mut self, stamp: u64, body: Body) {
+        self.bus.send(Envelope { stamp, body });
+    }
+
+    /// The backend's first answer to subscription `sub`.
+    fn snapshot(&mut self, sub: u32, rows: Vec<Row>) {
+        let keys: Vec<u64> = rows.iter().map(|r| r.key).collect();
+        let n = keys.len() as u32;
+        self.send(1, Body::Snapshot(Box::new(Snapshot { sub, rev: 1, total: n, keys: Arc::from(keys), window: 0..n, rows: Arc::from(rows) })));
+    }
+
+    fn settle(&self) {
+        assert!(self.stage.settle(Duration::from_millis(250), Duration::from_secs(30)), "the scene comes to rest");
+    }
+
+    /// The Stage's box of an item: its centre (world) and its size.
+    fn item_box(&mut self, item: ItemId) -> Option<([f64; 2], [f32; 2])> {
+        let (tx, rx) = mpsc::channel();
+        self.stage.send(StageCtl::ItemBox { item, reply: tx });
+        rx.recv_timeout(Duration::from_secs(2)).expect("the Stage answers")
+    }
+
+    /// The native item with keyboard focus, as the Stage holds it.
+    fn focus(&mut self) -> Option<ItemId> {
+        let (tx, rx) = mpsc::channel();
+        self.stage.send(StageCtl::HitProbe { item: self.item, reply: tx });
+        rx.recv_timeout(Duration::from_secs(2)).expect("the Stage answers").focus_item
+    }
+
+    /// A click at a device point: motion, press and release, routed by the Stage.
+    fn click(&mut self, pos: [f64; 2]) {
+        for kind in [PointerCtl::Motion, PointerCtl::Press { button: button::LEFT }, PointerCtl::Release { button: button::LEFT }] {
+            self.stage.send(StageCtl::Pointer { output: 0, pos, kind });
+        }
+    }
+
+    fn completed(&self, record: u64) -> bool {
+        self.requests.lock().unwrap().iter().any(|r| matches!(r, Request::Mutate { record: x, field: 3, value: Value::Int(0), .. } if *x == record))
+    }
+
+    fn stop(self) -> Facts {
+        self.stage.stop().unwrap();
+        self.content.join().unwrap()
+    }
+}
+
+#[test]
+fn a_click_and_the_wheel_on_a_todo_through_the_real_stage() {
+    // The Todo, 400 × 460, its top-left at device (200, 10): the camera at the output's centre.
+    let mut rig = start([400.0, 240.0], [400.0, 460.0], ([400.0, 240.0], 1.0), Kind::Todo(TodoDef { sub: 3, ..Default::default() }));
+    rig.subscribed(3);
+    rig.snapshot(3, (1..=60u64).map(|r| row(r, &format!("Task {r}"), "task")).collect());
+    rig.settle();
+    // Item-local (25, 135): the list starts 115.6 px down, a row is 28 px and its "Done" spans
+    // 4–23.6 px of it. Row 0's "Done" now; after the wheel's 72 px, row 3's.
+    let done_at = [225.0, 145.0];
+    rig.click(done_at);
+    assert!(wait(|| rig.completed(1)), "a real click on row 0's Done completed Task 1 (quantity exactly 0)");
+    rig.settle();
+    // The wheel over the same "Done": the list's scroll region catches the wheel under its
+    // controls (C-41). Three lines, 72 px, scrolled by the Stage alone; Content is told the
+    // offset and brings rows into existence. The same place now shows another task.
+    let frames = rig.stage.status.frames[0].load(Ordering::Relaxed);
+    rig.stage.send(StageCtl::Pointer { output: 0, pos: done_at, kind: PointerCtl::Motion });
+    rig.stage.send(StageCtl::Pointer { output: 0, pos: done_at, kind: PointerCtl::Wheel { steps: [0.0, 3.0] } });
+    assert!(rig.stage.wait_until(Duration::from_secs(5), |s| s.frames[0].load(Ordering::Relaxed) > frames), "the wheel scrolled without waiting for Content");
+    rig.settle();
+    rig.click(done_at);
+    assert!(wait(|| (3..=60).any(|r| rig.completed(r))), "the click after the wheel completed a task");
+    let second: Vec<u64> = (2..=60).filter(|r| rig.completed(*r)).collect();
     assert_eq!(second.len(), 1, "one more task completed: {second:?}");
     assert_ne!(second[0], 2, "the click acted on the row the wheel brought under the pointer, not row 0");
+    rig.stop();
+}
+
+#[test]
+fn a_protein_area_places_a_thousand_cards_through_the_real_stage() {
+    // The Area's box is (10, 10)–(610, 70) in world units; with the camera centred at
+    // (400, 240) / z, a device point is z × the world point.
+    let z = 0.5;
+    let mut def = ProteinDef::new("Tasks", "tasks", 7);
+    def.columns = 8;
+    let mut rig = start([310.0, 40.0], [600.0, 60.0], ([400.0 / z, 240.0 / z], z), Kind::ProteinArea(def));
+    let area = rig.item;
+    rig.subscribed(7);
+    rig.snapshot(7, (1..=1000u64).map(|r| row(r, &format!("Task {r}"), "task")).collect());
+    rig.settle();
+    // No pages: a placement per result row, made by the Stage in result order.
+    let first = area + 1;
+    assert!(rig.item_box(area + 1000).is_some(), "1,000 placements");
+    assert!(rig.item_box(area + 1001).is_none(), "and no more");
+    // The grid: eight columns 336 apart (cards 320 wide, gaps 16), lines in result order.
+    let b: Vec<([f64; 2], [f32; 2])> = (0..24).map(|k| rig.item_box(first + k).unwrap()).collect();
+    for k in 1..8 {
+        assert!((b[k].0[0] - b[k - 1].0[0] - 336.0).abs() < 0.5, "columns 336 apart: {:?}", &b[..8]);
+    }
+    for k in 8..24 {
+        assert!((b[k].0[0] - b[k - 8].0[0]).abs() < 0.5 && b[k].0[1] > b[k - 8].0[1], "line under line");
+    }
+    // A card on screen was built and reported its natural height (not the 96 it was spawned
+    // with); its line took it, and the next line starts one gap below (`05y` §4).
+    let h = b[0].1[1];
+    assert!((h - 96.0).abs() > 1.0, "the built card is as tall as its content: {h}");
+    let pitch = (b[8].0[1] - b[8].1[1] as f64 * 0.5) - (b[0].0[1] - h as f64 * 0.5);
+    assert!((pitch - (h as f64 + 16.0)).abs() < 0.5, "lines {pitch} apart for cards {h} tall");
+
+    // The hit-map rule (C-42). The Area takes input on its outline band…
+    rig.click([13.0 * z, 13.0 * z]);
+    assert_eq!(rig.focus(), Some(area), "a press on the Area's band focused the Area");
+    // …a card is one region: a press on its body, not on a control, hits the card…
+    rig.click([330.0 * z, 30.0 * z]);
+    assert_eq!(rig.focus(), Some(first), "a press on the card's body focused the card");
+    // …and the Area's interior between cards is canvas: the press reaches the background (a
+    // pan), and the focus stays where it was.
+    rig.click([350.0 * z, 40.0 * z]);
+    rig.settle();
+    assert_eq!(rig.focus(), Some(first), "the Area's interior took no press");
+
+    // A membership change costs its operations: row 1 out, row 5000 in at 5, row 11 moved to
+    // 2. The result is now 2, 3, 11, 4, 5, 6, 5000, 7, …
+    rig.send(2, Body::Delta(Box::new(Delta { sub: 7, base: 1, rev: 2, total: 1000, list: smallvec![ListOp::Remove { at: 0 }, ListOp::Insert { at: 5, key: 5000, row: Some(Box::new(row(5000, "New task", "task"))) }, ListOp::Move { from: 10, to: 2 }], patches: smallvec![] })));
+    rig.settle();
+    let near = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).abs() < 0.5 && (a[1] - b[1]).abs() < 0.5;
+    assert!(near(rig.item_box(first + 1).unwrap().0, b[0].0), "row 2's card moved into the first slot");
+    assert!(near(rig.item_box(first + 10).unwrap().0, b[2].0), "row 11's card moved into the third slot");
+    let new = rig.item_box(area + 1001).expect("the inserted row got a new placement");
+    assert!((new.0[0] - b[6].0[0]).abs() < 0.5, "in the seventh slot's column");
+    let facts = rig.stop();
+    assert_eq!(facts.placed, 1000, "one out, one in");
+    assert!(facts.built > 0 && facts.built <= 250, "only the cards large enough to read were built: {}", facts.built);
+}
+
+#[test]
+fn a_protein_area_groups_its_cards_through_the_real_stage() {
+    let mut def = ProteinDef::new("By kind", "tasks", 8);
+    def.group_x = Some("kind".into());
+    let mut rig = start([310.0, 40.0], [600.0, 60.0], ([400.0, 240.0], 1.0), Kind::ProteinArea(def));
+    let area = rig.item;
+    rig.subscribed(8);
+    rig.snapshot(8, vec![row(1, "a", "task"), row(2, "b", "plain"), row(3, "c", "task")]);
+    rig.settle();
+    let at = |rig: &mut Rig, k: u32| rig.item_box(area + k).expect("a placement").0;
+    // Grouped here from the rows until the backend arranges (C-32): "plain", then "task", as
+    // column bands; within a band, in result order.
+    let (a, b, c) = (at(&mut rig, 1), at(&mut rig, 2), at(&mut rig, 3));
+    assert!(b[0] < a[0] && (a[0] - c[0]).abs() < 0.5, "the plain card left of the two tasks: {a:?} {b:?} {c:?}");
+    assert!(a[1] < c[1], "row 1 above row 3 in their band");
+    // The backend arranges: its three groups replace the client's two (C-39), and row 2 goes to
+    // its third band, right of the tasks.
+    rig.send(5, Body::Groups { sub: 8, groups: Arc::new(Groups { x: vec!["Idea".into(), "Task".into(), "Note".into()], y: Vec::new(), cells: Arc::from(vec![(1, [1, u32::MAX]), (2, [2, u32::MAX]), (3, [1, u32::MAX])]) }) });
+    rig.settle();
+    let (a, b) = (at(&mut rig, 1), at(&mut rig, 2));
+    assert!(b[0] > a[0], "row 2's card now right of row 1's: {a:?} {b:?}");
+    rig.stop();
 }

@@ -186,21 +186,36 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   ("Saved locally · syncing…"), then applied ("Saved") or the error, which stays the field's
   state until its next edit.
 
-- **C-41 — A scroll region names its scroller as its target** (accommodation of the Stage's
-  wheel routing, which looks the scroller up from `HitRegion::target`). Its binding generation is
-  `u32::MAX`, which no row reaches, so a press landing on the bare scroll area is dropped by the
-  press rule. The cleaner key would be the region's `node` (the scroller's content slot); sent to
-  `main`.
+- **C-41 — A scroll region names its scroller node and catches the wheel only** (`main`'s
+  decision, built by the Stage in 2bf79bbc). Its `node` is the scroller's content node and its
+  rect is the viewport in the scroller's unscrolled space (the scroller's parent's, where the
+  `Scroll` patch's viewport lives); `target` is the scroll container's row with its binding
+  generation, never read. Presses and hover pass through it to the regions below; the wheel
+  walks from that node outward to the nearest scroller that can still move. This replaces the
+  round-1 accommodation (target = scroller slot, binding generation `u32::MAX`). The stage
+  double tests regions the same way.
 - **C-42 — Every item has a body region** (`main`'s hit-map rule: an item is transparent wherever
   its hit map has no region). By default one region over the whole box, under the controls
   (`05d` §2, the card's "body ... drag"); a Protein Area has only a 12 px band along its outline
   and its title as a drag handle, so its interior is canvas.
+
+## Round 3
+
+- **C-43 — A spawned card is as tall as its content.** A Protein Area's card builder makes the
+  item root `Fit` in height (`World::set_layout`, additive), so the card reports its natural
+  height; the Stage's arrangement sizes each line by its tallest card and resizes the placement
+  (`05y` §4). `SpawnRow::size` stays the estimate until then.
+- **C-44 — What the Stage says about an item before Content hears of it is kept for it.** The
+  wire contract has `Spawned` first, then `Configure` and `Demand`; the Stage of 2bf79bbc sends
+  each spawned card's `Configure` from `add_item`, before `Spawned`, and the Program may declare
+  an item after its placement was configured. Content keeps the newest `Configure` and `Demand`
+  of an undeclared item (`World::early`) and applies them when the item is declared; a Live
+  demand queues its build like any other. Either order works.
 
 ## Not built in this round
 
 Static template layout (C-11); user compositions and their expression programs; Markdown
 blocks, the code buffer and the terminal grid; images; the Summary chunk's colours from rules;
 release of a session's editors on demand loss beyond the 2 s grace; the AccessKit adapter thread
-(the Program runs it through `BusEnds::access`); the real-Stage input switch (waits for
-`StageCtl` pointer, wheel and input-method controls); Markdown blocks; images; the summary
-chunk's look; nearest-first building of deferred items.
+(the Program runs it through `BusEnds::access`); the summary chunk's look; nearest-first
+building of deferred items.

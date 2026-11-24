@@ -92,70 +92,39 @@ fn the_record_card_keeps_its_accordion_per_record() {
     assert!(d.find(Role::Label, "Planning").is_some(), "rebuilt open");
 }
 
+// Grid and Groups placements run through the real Stage (`tests/null_stage.rs`); the double
+// keeps what the Stage does not build yet: Graph arrangements and Areas inside items.
+
 #[test]
-fn a_protein_area_places_every_result_and_builds_only_readable_cards() {
+fn a_relation_view_arranges_by_the_graph_and_links_its_members() {
     let (mut d, tools) = setup();
     let mut def = ProteinDef::new("Tasks", "tasks", 7);
-    def.columns = 8;
-    def.arrows = true;
+    def.view = View::Relation;
     d.w().add_item(1, "Tasks", tools.builder(Kind::ProteinArea(def)));
     d.place(1, [0.0, 0.0], [600.0, 60.0], Lod::Live);
     d.zoom = 0.45;
-    // The Area is built and subscribes; the backend answers with a snapshot.
     d.pump();
     let rows: Vec<Row> = (1..=1000u64)
         .map(|r| {
             let links: Vec<u64> = if r > 1 { vec![r - 1] } else { Vec::new() };
-            row(r, &format!("Task {r}"), -1, if r % 2 == 0 { "task" } else { "plain" }, &links)
+            row(r, &format!("Task {r}"), -1, "task", &links)
         })
         .collect();
     snapshot(&mut d, 7, rows);
     d.pump();
-    // The Area's interior is canvas: no region there; its band and title take input.
-    let it = d.items[&1].clone();
-    assert!(d.hit([it.pos[0] + it.size[0] * 0.5, it.pos[1] + it.size[1] - 20.0]).is_none() || it.size[1] < 40.0, "nothing to hit inside the Area");
-    assert!(d.hit([it.pos[0] + 3.0, it.pos[1] + 3.0]).is_some(), "its outline band takes input");
-    // A card's body is one region: a press anywhere on it hits the card.
-    let card = d.c.w.items.values().find(|i| i.owner == Some(1) && i.is_live()).map(|i| i.id);
-    if let Some(card) = card {
-        let c = d.items[&card].clone();
-        assert!(d.hit([c.pos[0] + c.size[0] - 6.0, c.pos[1] + c.size[1] - 6.0]).is_some(), "a press on the card's body hits the card");
-    }
-    // No pages: 1,000 placements.
-    assert_eq!(d.owned.get(&1).map_or(0, |m| m.len()), 1000);
-    let live = d.c.w.items.values().filter(|i| i.owner == Some(1) && i.is_live()).count();
-    assert!(live > 0 && live <= 250, "only the cards large enough to read are built: {live}");
-    // Arrows between linked members, by item.
-    assert_eq!(d.edges_of(1), Some(999), "999 links among members, drawn by the Stage as edges");
-    // A membership change costs its operations: one removed, one inserted, one moved.
-    let before = d.owned[&1].len();
-    d.c.bus.push_back(Envelope { stamp: 2, body: Body::Delta(Box::new(Delta { sub: 7, base: 1, rev: 2, total: 1000, list: smallvec![ListOp::Remove { at: 0 }, ListOp::Insert { at: 5, key: 5000, row: Some(Box::new(row(5000, "New task", -1, "task", &[]))) }, ListOp::Move { from: 10, to: 2 }], patches: smallvec![] })) });
+    assert!(matches!(d.arrangement.get(&1), Some(lince_content::place::Arrangement::Graph(_))), "{:?}", d.arrangement.get(&1));
+    assert_eq!(d.owned.get(&1).map_or(0, |m| m.len()), 1000, "every member is a placement");
+    // Arrows between linked members, by item, drawn by the Stage as edges.
+    assert_eq!(d.edges_of(1), Some(999), "999 links among members");
+    // A member leaves: the links that end at it go with it.
+    d.c.bus.push_back(Envelope { stamp: 2, body: Body::Delta(Box::new(Delta { sub: 7, base: 1, rev: 2, total: 999, list: smallvec![ListOp::Remove { at: 0 }], patches: smallvec![] })) });
     d.pump();
-    assert_eq!(d.owned[&1].len(), before, "one out, one in");
-    assert!(d.owned[&1].contains_key(&5000) && !d.owned[&1].contains_key(&1));
+    assert_eq!(d.edges_of(1), Some(998));
 }
 
 #[test]
-fn grouping_and_the_match_only_filter() {
+fn a_match_only_filter_places_nothing_and_hands_its_matches_to_dynamics() {
     let (mut d, tools) = setup();
-    let mut def = ProteinDef::new("By kind", "tasks", 8);
-    def.group_x = Some("kind".into());
-    d.w().add_item(1, "By kind", tools.builder(Kind::ProteinArea(def)));
-    d.place(1, [0.0, 0.0], [600.0, 60.0], Lod::Live);
-    d.pump();
-    snapshot(&mut d, 8, vec![row(1, "a", -1, "task", &[]), row(2, "b", -1, "plain", &[]), row(3, "c", -1, "task", &[])]);
-    d.pump();
-    match d.arrangement.get(&1) {
-        Some(lince_content::place::Arrangement::Groups { x, .. }) => assert_eq!(x.iter().map(|s| &**s).collect::<Vec<_>>(), vec!["plain", "task"], "alphabetical"),
-        other => panic!("{other:?}"),
-    }
-    // The backend arranges: its groups replace the client's.
-    d.c.bus.push_back(Envelope { stamp: 5, body: Body::Groups { sub: 8, groups: Arc::new(lince_content::bus::Groups { x: vec!["Idea".into(), "Task".into(), "Note".into()], y: Vec::new(), cells: Arc::from(vec![(1, [1, u32::MAX]), (2, [0, u32::MAX]), (3, [1, u32::MAX])]) }) } });
-    d.pump();
-    match d.arrangement.get(&1) {
-        Some(lince_content::place::Arrangement::Groups { x, .. }) => assert_eq!(x.len(), 3, "the backend's three groups, in its order"),
-        other => panic!("{other:?}"),
-    }
     let mut mo = ProteinDef::new("Match", "filter", 9);
     mo.view = View::MatchOnly;
     d.w().add_item(2, "Match", tools.builder(Kind::ProteinArea(mo)));

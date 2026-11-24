@@ -138,6 +138,9 @@ impl Content {
                     }
                     it.size_serial = size_serial;
                     it.serial_dirty = true;
+                } else {
+                    // Before the item is declared (a spawned card, C-44): kept for it.
+                    w.early.entry(item).or_default().config = Some((size_serial, size, px_per_logical));
                 }
             }
             UiEvent::Demand { item, level, .. } => {
@@ -155,6 +158,8 @@ impl Content {
                     if level >= Lod::Summary && it.summary.is_none() {
                         it.summary_dirty = true;
                     }
+                } else {
+                    w.early.entry(item).or_default().demand = Some(level);
                 }
             }
             UiEvent::Key { seq, item, keysym, pressed, repeat, mods, text, .. } => {
@@ -537,6 +542,7 @@ impl Content {
     /// One turn after the input of this turn was handled (`05e` §1 steps 2–7). Returns the
     /// transaction, if anything changed or input must be acknowledged.
     pub fn turn(&mut self) -> Option<Box<Txn>> {
+        self.take_wanted();
         self.turn += 1;
         let mut rec = TurnRec { turn: self.turn, t_begin: self.w.now_ns, ..Default::default() };
         let t0 = now_ns();
@@ -597,6 +603,7 @@ impl Content {
     /// One unit of deferred work (step 8): builds waiting items until 0.5 ms have passed.
     /// Returns whether more remains.
     pub fn unit(&mut self) -> bool {
+        self.take_wanted();
         let t0 = now_ns();
         while let Some(item) = self.deferred.pop_front() {
             let live = self.w.items.get(&item).is_some_and(|i| i.demand == Lod::Live);
@@ -612,7 +619,16 @@ impl Content {
 
     /// Whether deferred work waits.
     pub fn has_work(&self) -> bool {
-        !self.deferred.is_empty() || !self.bus.is_empty() || self.w.rt.pending()
+        !self.deferred.is_empty() || !self.w.wants_build.is_empty() || !self.bus.is_empty() || self.w.rt.pending()
+    }
+
+    /// Items declared with Live demand already given (C-44) wait for a build like any other.
+    fn take_wanted(&mut self) {
+        for id in std::mem::take(&mut self.w.wants_build) {
+            if !self.deferred.contains(&id) {
+                self.deferred.push_back(id);
+            }
+        }
     }
 
     /// Runs the thread until `UiEvent::Stop` (the real loop over the wire rings and the bus).

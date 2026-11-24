@@ -134,6 +134,9 @@ pub fn protein_area(def: ProteinDef) -> Builder {
         }
         let tpl = card::compile(w, &def.card, None);
         let card_builder: Builder = Rc::new(move |w: &mut World, it, root| {
+            // As tall as its content: the card reports its natural height and the Stage's
+            // arrangement sizes its line by it (`05y` §4, C-43).
+            w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit));
             if let Some(r) = w.items.get(&it).and_then(|i| i.record) {
                 w.instantiate(tpl, root, r);
             }

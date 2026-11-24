@@ -1,0 +1,11 @@
+[package]
+name = "lince-scene"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The saved-scene model of the new interface core and its operations: pure data, no I/O."
+
+[dependencies]
+
+[lints]
+workspace = true

@@ -1,0 +1,11 @@
+[package]
+name = "lince-compositor"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The protocol side of the new interface core: other programs' windows on Smithay, driven from the Stage thread."
+
+[dependencies]
+
+[lints]
+workspace = true

@@ -1,0 +1,489 @@
+//! Stand-in for the Content thread.
+//!
+//! The real Content thread runs components, layout and text. This stand-in does the part the
+//! Stage can observe, the way the design says the real one will (`02a` §1.2 "Content loop",
+//! `02d` §8.2 "Encoding" and "Publication", `04c` C2.3, C3 "Summary chunk"):
+//!
+//! - it blocks on its mailbox and runs in turns, input first;
+//! - on Summary demand it builds a summary chunk — one frame `Rect` under the item's identity
+//!   inner node and the title as glyph prims under a `SCREEN_SIZED` inner node — shaping the
+//!   title once and caching the shape;
+//! - it encodes prims straight into its mapped arena block, into ranges no chunk references
+//!   yet, and publishes them with a transaction that states the newest input it covers;
+//! - it allocates its own arena ranges and inner slots and gets them back through the free
+//!   ring once the frames that drew them have completed;
+//! - work that is not input (building summaries on demand) runs in deferred units of at most
+//!   0.5 ms, with a check for pending input between units.
+//!
+//! A key event appends a character to the focused item's title and re-encodes that one label:
+//! the typing path of the proof.
+
+use crate::geom::Rect;
+use crate::gpu::ArenaWriter;
+use crate::measure::{InputSeq, Ring, TurnCounts, TurnRec};
+use crate::scene::{STAGE_CLIP_SLOTS, STAGE_INNER_SLOTS};
+use crate::scene::alloc::{ArenaRange, RangeAlloc};
+use crate::scene::chunk::{GlyphUses, chunk_flags};
+use crate::scene::types::{InnerGpu, Kind, Prim, Style, StyleId, inner_flags};
+use crate::shell::view::Lod;
+use crate::stage::ContentGrants;
+use crate::stage::proto::{ChunkPatch, FreeMsg, ItemId, ItemUpdate, PropPatch, ShellRequest, Txn, UiEvent};
+use crate::sync::{Receiver, Sender, ThreadStats, Wake};
+use crate::text::font::FontDb;
+use crate::text::shape::{FontInsts, GlyphDir, ShapedLine, Shaper};
+use crate::time::now_ns;
+use std::collections::VecDeque;
+use std::sync::Arc;
+
+/// Longest deferred unit (02a §1.2 step 8).
+const UNIT_NS: u64 = 500_000;
+
+/// What the stand-in knows about an item before the first event.
+#[derive(Clone, Debug)]
+pub struct ItemSeed {
+    pub item: ItemId,
+    pub title: String,
+    /// Fill of the frame, premultiplied literal.
+    pub frame_colour: u32,
+}
+
+/// Look of the summary level.
+#[derive(Clone, Copy, Debug)]
+pub struct SummaryLook {
+    /// UI label size in logical px.
+    pub label_px: f32,
+    /// Label origin from the box's top-left, in logical px.
+    pub label_pad: [f32; 2],
+    pub text_colour: u32,
+    pub border_colour: u32,
+    /// Corner radius and border width of the frame, in item-local units.
+    pub radius: f32,
+    pub border: f32,
+    /// Drop shadow under the frame: offset x, offset y, sigma, spread in item-local units, and
+    /// its colour. Off by default: the Summary level of the design has none.
+    pub shadow: Option<([f32; 4], u32)>,
+}
+
+impl Default for SummaryLook {
+    fn default() -> Self {
+        use crate::scene::types::premul_rgba8;
+        SummaryLook { label_px: 11.0, label_pad: [4.0, 2.0], text_colour: premul_rgba8(226, 230, 238, 255), border_colour: premul_rgba8(96, 108, 132, 255), radius: 8.0, border: 2.0, shadow: None }
+    }
+}
+
+/// Everything the Content thread is started with.
+#[derive(Debug)]
+pub struct ContentInit {
+    pub grants: ContentGrants,
+    pub items: Vec<ItemSeed>,
+    pub look: SummaryLook,
+    pub fonts: Arc<FontDb>,
+}
+
+/// The Content thread's ends of its rings.
+#[derive(Debug)]
+pub struct ContentLinks {
+    pub wake: Arc<Wake>,
+    pub ui_rx: Receiver<UiEvent>,
+    pub free_rx: Receiver<FreeMsg>,
+    pub txn_tx: Sender<Box<Txn>>,
+}
+
+/// What the thread returns when it stops.
+#[derive(Debug)]
+pub struct ContentReport {
+    pub turns: Vec<TurnRec>,
+    pub turn_total: u64,
+    pub summaries_built: u64,
+    pub prims_encoded: u64,
+    pub bytes_written: u64,
+    pub glyph_slots: u32,
+    pub free_prims: u64,
+}
+
+struct Item {
+    title: String,
+    frame_colour: u32,
+    size: [f32; 2],
+    demand: Lod,
+    /// Slots allocated at the first build: identity inner node, label inner node, and the clip
+    /// that confines the label to the box.
+    inner: Option<(u32, u32, u32)>,
+    shape: ShapedLine,
+    shape_valid: bool,
+    has_summary: bool,
+    queued: bool,
+}
+
+struct Content {
+    links: ContentLinks,
+    stats: Arc<ThreadStats>,
+    look: SummaryLook,
+    fonts: Arc<FontDb>,
+    shaper: Shaper,
+    font_insts: FontInsts,
+    glyphs: GlyphDir,
+    writer: ArenaWriter,
+    alloc: RangeAlloc,
+    frame_style: StyleId,
+    shadow_style: Option<StyleId>,
+    items: Vec<Item>,
+    inner_next: u32,
+    inner_free: Vec<u32>,
+    clip_next: u32,
+    clip_free: Vec<u32>,
+    /// Items whose summary is to be built in deferred units.
+    deferred: VecDeque<ItemId>,
+    /// Emptied transactions returned by the Stage. The boxes themselves are what is recycled:
+    /// a transaction travels through the rings as a `Box<Txn>`.
+    #[allow(clippy::vec_box)]
+    txn_pool: Vec<Box<Txn>>,
+    txn: Box<Txn>,
+    scratch: Vec<Prim>,
+    slots_scratch: Vec<u32>,
+    turn: u64,
+    covers_input: InputSeq,
+    published_input: InputSeq,
+    block_requested: bool,
+    records: Ring<TurnRec>,
+    counts: TurnCounts,
+    summaries_built: u64,
+    prims_encoded: u64,
+    bytes_written: u64,
+    stop: bool,
+}
+
+/// Runs the Content stand-in until `UiEvent::Stop`.
+pub fn run(init: ContentInit, links: ContentLinks, stats: Arc<ThreadStats>) -> Result<ContentReport, String> {
+    stats.register();
+    let ContentInit { grants, items, look, fonts } = init;
+    let ContentGrants { block_index, block, mut styles, font_insts, glyph_info } = grants;
+    let mut writer = ArenaWriter::new();
+    writer.attach(block_index, block);
+    let mut alloc = RangeAlloc::new();
+    alloc.add_block(block_index);
+    // The one style of the summary frame: interned once, immutable.
+    let frame_style = StyleId(styles.range().start);
+    styles
+        .write(frame_style.0, &Style { radii: [look.radius; 4], border: [look.border; 4], colour2: look.border_colour, ..Default::default() })
+        .map_err(|e| e.to_string())?;
+    let shadow_style = match look.shadow {
+        Some((params, colour)) => {
+            let id = StyleId(frame_style.0 + 1);
+            styles.write(id.0, &Style { radii: [look.radius; 4], border: params, colour2: colour, ..Default::default() }).map_err(|e| e.to_string())?;
+            Some(id)
+        }
+        None => None,
+    };
+
+    let max_item = items.iter().map(|s| s.item as usize + 1).max().unwrap_or(0);
+    let mut table: Vec<Item> = (0..max_item)
+        .map(|_| Item { title: String::new(), frame_colour: 0, size: [0.0, 0.0], demand: Lod::Hidden, inner: None, shape: ShapedLine::default(), shape_valid: false, has_summary: false, queued: false })
+        .collect();
+    for seed in items {
+        let it = &mut table[seed.item as usize];
+        it.title = seed.title;
+        it.frame_colour = seed.frame_colour;
+    }
+
+    let mut c = Content {
+        links,
+        stats,
+        look,
+        shaper: Shaper::new(fonts.clone())?,
+        fonts,
+        font_insts: FontInsts::new(font_insts),
+        glyphs: GlyphDir::new(glyph_info),
+        writer,
+        alloc,
+        frame_style,
+        shadow_style,
+        items: table,
+        inner_next: STAGE_INNER_SLOTS,
+        inner_free: Vec::new(),
+        clip_next: STAGE_CLIP_SLOTS,
+        clip_free: Vec::new(),
+        deferred: VecDeque::new(),
+        txn_pool: Vec::new(),
+        txn: Box::default(),
+        scratch: Vec::with_capacity(256),
+        slots_scratch: Vec::with_capacity(64),
+        turn: 0,
+        covers_input: 0,
+        published_input: 0,
+        block_requested: false,
+        records: Ring::new(4096),
+        counts: TurnCounts::default(),
+        summaries_built: 0,
+        prims_encoded: 0,
+        bytes_written: 0,
+        stop: false,
+    };
+    c.run();
+    Ok(ContentReport {
+        turns: c.records.to_vec(),
+        turn_total: c.records.total(),
+        summaries_built: c.summaries_built,
+        prims_encoded: c.prims_encoded,
+        bytes_written: c.bytes_written,
+        glyph_slots: c.glyphs.len(),
+        free_prims: c.alloc.free_prims(),
+    })
+}
+
+impl Content {
+    fn run(&mut self) {
+        while !self.stop {
+            // Block on the mailbox, only when no work is queued.
+            self.links.wake.arm();
+            if self.links.ui_rx.is_empty() && self.deferred.is_empty() {
+                std::thread::park();
+                self.stats.woke();
+            }
+            self.links.wake.disarm();
+            self.turn();
+        }
+    }
+
+    /// One turn (02a §1.2): input first, then encode, then commit, then deferred units.
+    fn turn(&mut self) {
+        self.turn += 1;
+        self.counts = TurnCounts::default();
+        let t_begin = now_ns();
+        self.links.txn_tx.flush();
+        self.drain_free();
+
+        // 1. Drain ALL UiEvents; run handlers.
+        while let Some(ev) = self.links.ui_rx.recv() {
+            self.counts.events += 1;
+            self.handle(ev);
+            if self.stop {
+                return;
+            }
+        }
+        let t_handlers = now_ns();
+        // 5–6. Layout and encode what input dirtied: done inside the handlers (one label).
+        let t_paint = now_ns();
+        // 7. Push the transaction, if anything changed.
+        self.commit();
+        let t_commit = now_ns();
+
+        // 8. While no UiEvent is pending and work remains: run ONE deferred unit, then commit.
+        while self.links.ui_rx.is_empty() && !self.deferred.is_empty() {
+            self.unit();
+            self.commit();
+        }
+        self.records.push(TurnRec { turn: self.turn, covers_input: self.covers_input, t_begin, t_handlers, t_layout: t_handlers, t_paint, t_commit, n: self.counts });
+        self.stats.worked();
+    }
+
+    fn drain_free(&mut self) {
+        while let Some(msg) = self.links.free_rx.recv() {
+            match msg {
+                // The glyph list is dropped here, on the thread that allocated it.
+                FreeMsg::Chunk { range, glyph_uses: _ } => self.alloc.free(range),
+                FreeMsg::Inner(slot) => self.inner_free.push(slot),
+                FreeMsg::Clip(slot) => self.clip_free.push(slot),
+                FreeMsg::Txn(txn) => {
+                    if self.txn_pool.len() < 8 {
+                        self.txn_pool.push(txn);
+                    }
+                }
+            }
+        }
+    }
+
+    fn handle(&mut self, ev: UiEvent) {
+        match ev {
+            UiEvent::Configure { item, size, .. } => {
+                if let Some(it) = self.items.get_mut(item as usize) {
+                    it.size = size;
+                }
+            }
+            UiEvent::Demand { item, level, .. } => {
+                if let Some(it) = self.items.get_mut(item as usize) {
+                    it.demand = level;
+                    // Built on Summary demand; not input, so deferred.
+                    if level >= Lod::Summary && !it.has_summary && !it.queued {
+                        it.queued = true;
+                        self.deferred.push_back(item);
+                    }
+                }
+            }
+            UiEvent::Key { seq, item, code, pressed, .. } => {
+                self.covers_input = self.covers_input.max(seq);
+                if !pressed {
+                    return;
+                }
+                let Some(it) = self.items.get_mut(item as usize) else {
+                    return;
+                };
+                // One text operation on the title: a printable character appends, backspace
+                // removes. Titles stay short enough for a label.
+                match char::from_u32(code) {
+                    Some('\u{8}') => {
+                        it.title.pop();
+                    }
+                    Some(ch) if !ch.is_control() => {
+                        if it.title.chars().count() >= 24 {
+                            it.title.clear();
+                        }
+                        it.title.push(ch);
+                    }
+                    _ => return,
+                }
+                it.shape_valid = false;
+                // Input class: encoded in this turn, never deferred.
+                if it.has_summary || it.demand >= Lod::Summary {
+                    self.build_summary(item);
+                }
+            }
+            UiEvent::Block { index, grant } => {
+                self.writer.attach(index, grant);
+                self.alloc.add_block(index);
+                self.block_requested = false;
+            }
+            UiEvent::Stop => self.stop = true,
+        }
+    }
+
+    /// One deferred unit: summaries of queued items until 0.5 ms have passed.
+    fn unit(&mut self) {
+        let t0 = now_ns();
+        self.counts.deferred_units += 1;
+        while let Some(item) = self.deferred.front().copied() {
+            if !self.build_summary(item) {
+                // No arena room: wait for the block that was requested.
+                return;
+            }
+            self.deferred.pop_front();
+            if let Some(it) = self.items.get_mut(item as usize) {
+                it.queued = false;
+            }
+            if now_ns() - t0 >= UNIT_NS {
+                break;
+            }
+        }
+    }
+
+    fn alloc_inner(&mut self) -> u32 {
+        self.inner_free.pop().unwrap_or_else(|| {
+            self.inner_next += 1;
+            self.inner_next - 1
+        })
+    }
+
+    /// Builds (or rebuilds) the summary chunk of an item (C3): the frame under the item's
+    /// identity inner node and the title, shaped once at the UI label size on one line, as
+    /// glyph prims under a `SCREEN_SIZED` inner node. Returns `false` when the arena is full.
+    fn build_summary(&mut self, item: ItemId) -> bool {
+        let look = self.look;
+        let Ok(font_inst) = self.font_insts.get(&self.fonts, 0, look.label_px) else {
+            return true;
+        };
+        let (identity, label, clip, first_build) = match self.items[item as usize].inner {
+            Some((a, b, c)) => (a, b, c, false),
+            None => {
+                let a = self.alloc_inner();
+                let b = self.alloc_inner();
+                let c = self.clip_free.pop().unwrap_or_else(|| {
+                    self.clip_next += 1;
+                    self.clip_next - 1
+                });
+                self.items[item as usize].inner = Some((a, b, c));
+                (a, b, c, true)
+            }
+        };
+        let it = &mut self.items[item as usize];
+        if !it.shape_valid {
+            self.shaper.shape_line(&it.title, 0, look.label_px, &mut it.shape);
+            it.shape_valid = true;
+            self.counts.glyphs_shaped += it.shape.glyphs.len() as u32;
+        }
+        let size = it.size;
+
+        // Encode into a scratch vector, then one copy into a fresh arena range (G1).
+        self.scratch.clear();
+        self.slots_scratch.clear();
+        if let Some(style) = self.shadow_style {
+            self.scratch.push(Prim::rect(Kind::Shadow, [0.0, 0.0, size[0], size[1]], 0, 0, style, identity, 0));
+        }
+        self.scratch.push(Prim::rect(Kind::Rect, [0.0, 0.0, size[0], size[1]], it.frame_colour, 0, self.frame_style, identity, 0));
+        for g in &it.shape.glyphs {
+            let Ok((slot, visible)) = self.glyphs.get(&self.fonts, g.face, g.gid) else {
+                continue;
+            };
+            if !visible {
+                continue; // no outline (a space): nothing to draw
+            }
+            // The label is confined to the box by an item-level clip (DECISIONS.md D-14).
+            self.scratch.push(Prim::glyph([g.x, g.y], slot, font_inst, look.text_colour, label, clip));
+            if !self.slots_scratch.contains(&slot) {
+                self.slots_scratch.push(slot);
+            }
+        }
+        let Some(range) = self.alloc.alloc(self.scratch.len() as u32) else {
+            if !self.block_requested {
+                self.block_requested = true;
+                self.txn.shell.push(ShellRequest::NeedBlock);
+            }
+            return false;
+        };
+        if self.writer.write(range.block, range.first, &self.scratch).is_err() {
+            self.alloc.free(range);
+            return true;
+        }
+        self.publish(item, range, first_build.then_some((identity, label, clip)), size, font_inst);
+        let it = &mut self.items[item as usize];
+        it.has_summary = true;
+        self.summaries_built += 1;
+        self.counts.items_encoded += 1;
+        self.counts.prims_encoded += self.scratch.len() as u32;
+        self.counts.bytes_written += self.scratch.len() as u32 * size_of::<Prim>() as u32;
+        self.prims_encoded += self.scratch.len() as u64;
+        self.bytes_written += self.scratch.len() as u64 * size_of::<Prim>() as u64;
+        true
+    }
+
+    /// Adds the item's update to the open transaction.
+    fn publish(&mut self, item: ItemId, range: ArenaRange, new_slots: Option<(u32, u32, u32)>, size: [f32; 2], font_inst: u32) {
+        let look = self.look;
+        let mut props = Vec::new();
+        if let Some((identity, label, clip)) = new_slots {
+            // Slots Content picked; the Stage sets the root and writes the values (C2.3).
+            props.push(PropPatch::Add { slot: identity, xf: InnerGpu::IDENTITY_XF, flags: 0, opacity: 1.0 });
+            props.push(PropPatch::Add { slot: label, xf: [1.0, 0.0, 0.0, 1.0, look.label_pad[0], look.label_pad[1]], flags: inner_flags::SCREEN_SIZED, opacity: 1.0 });
+            // The box, in the space of the identity node.
+            props.push(PropPatch::AddClip { slot: clip, node: identity, rect: [0.0, 0.0, size[0], size[1]], radii: [0.0; 4] });
+        }
+        let glyph_uses: Option<GlyphUses> =
+            if self.slots_scratch.is_empty() { None } else { Some(vec![(font_inst, self.slots_scratch.clone().into_boxed_slice())].into_boxed_slice()) };
+        // The label is clipped by the box; only a shadow reaches beyond it.
+        let bounds = match look.shadow {
+            Some((p, _)) => {
+                let grow = p[0].abs().max(p[1].abs()) + 3.0 * p[2] + p[3];
+                Rect::from_xywh(-grow, -grow, size[0] + 2.0 * grow, size[1] + 2.0 * grow)
+            }
+            None => Rect::from_xywh(0.0, 0.0, size[0], size[1]),
+        };
+        self.txn.items.push(ItemUpdate { item, chunks: vec![ChunkPatch::Summary { range, bounds, flags: chunk_flags::HAS_TEXT, glyph_uses }], props, opaque: None });
+    }
+
+    /// Pushes the open transaction if it holds anything.
+    fn commit(&mut self) {
+        // Input that changed nothing still has to be acknowledged: the Stage attributes
+        // latency through `covers_input`.
+        if self.txn.is_empty() && self.covers_input <= self.published_input {
+            return;
+        }
+        self.published_input = self.covers_input;
+        // Table entries first used by this transaction travel with it.
+        self.txn.font_defs.append(&mut self.font_insts.new_defs);
+        self.txn.glyph_defs.append(&mut self.glyphs.new_defs);
+        self.txn.turn = self.turn;
+        self.txn.covers_input = self.covers_input;
+        let next = self.txn_pool.pop().unwrap_or_default();
+        let txn = std::mem::replace(&mut self.txn, next);
+        self.links.txn_tx.send(txn);
+    }
+}

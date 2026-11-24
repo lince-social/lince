@@ -1,0 +1,1429 @@
+//! The Stage thread (design: `04c` C1, C4; `02a` §1.1–1.2).
+//!
+//! The Stage owns the scene, the shell, the frame clocks and every GPU submission. Its loop has
+//! one blocking call, `epoll_wait`, over: the wake eventfd of its mailboxes, one timer per
+//! output, the host's sources and the fence of every frame in flight. Sources are handled in a
+//! fixed order — completed frames, flips, expired latches, input, transactions — and after
+//! every source any latch that came due is composed first (deadline first).
+//!
+//! Invariants (02a §1.1):
+//! - I1: no call here waits on a lock held across work, on a file, or on another thread. The
+//!   one lock is the queue mutex (uncontended except by the nested host's present thread).
+//! - I3: every piece of mutable state here has this thread as its only writer.
+//! - I4: no timer is armed for an output that has no damage and no visible continuous source.
+
+pub mod compose;
+pub mod proto;
+
+use crate::geom::IRect;
+use crate::gpu::bindings::MappedTables;
+use crate::gpu::frame::FRAME_SLOTS;
+use crate::gpu::{ArenaWriter, BlockGrant, FramePool, Gpu, GpuError, GpuResult, MappedTableWriter, PipelineSet, SceneBindings};
+use crate::host::{Host, HostEvent, OutputDesc};
+use crate::measure::{FrameRec, InputClass, InputRec, InputSeq, MissReason, Ring};
+use crate::present::clock::{ArmCtx, ClockState, FrameClass, FrameClock, GpuQueue, TimerAction, look_ahead};
+use crate::present::governor::FlatGovernor;
+use crate::present::sampling::PoseSnapshot;
+use crate::scene::alloc::{ArenaRange, RangeAlloc};
+use crate::scene::chunk::{Chunk, ChunkKind, ItemContent};
+use crate::scene::damage::OutputDamage;
+use crate::scene::drawlist::{DrawList, owner_world_rect};
+use crate::scene::types::{ClipGpu, DrawCmd, FontInstGpu, GlyphInfo, InnerGpu, Prim, Style, StyleId, root_flags};
+use crate::scene::{STAGE_STYLE_SLOTS, Tables};
+use crate::shell::placements::{Authority, ContentRef, Pose, Row};
+use crate::shell::view::{DemandChange, Lod, View, thresholds};
+use crate::shell::{DynState, EdgeRec, Shell};
+use crate::sync::{Receiver, Sender, ThreadStats, Wake};
+use crate::text::exact::{ExactAtlas, GlyphMeta};
+use crate::text::raster::{RasterDone, RasterRequest};
+use crate::time::{NS_PER_SEC, Ns, now_ns};
+use proto::{ChunkPatch, DynCmd, DynEvent, FreeMsg, ItemId, PropPatch, ShellRequest, StageCtl, Txn, UiEvent};
+use rustix::event::epoll;
+use rustix::time::{Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec, timerfd_create, timerfd_settime};
+use std::collections::VecDeque;
+use std::os::fd::OwnedFd;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+/// Outputs the shared status has room for.
+pub const MAX_OUTPUTS: usize = 4;
+
+/// How placements driven by physics or springs move on screen (C6.4; `04d` §8 item 3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum GlidePolicy {
+    /// The design: sub-pixel smooth motion; the root carries `GLIDE` while it moves.
+    #[default]
+    Glide,
+    /// The alternative to judge by eye: everything moves in whole pixels with exact text.
+    Snap,
+}
+
+/// Stage settings.
+#[derive(Clone, Copy, Debug)]
+pub struct StageConfig {
+    pub glide: GlidePolicy,
+    /// Below this fraction of the output, the damage-filtered command subset is used (C4 step 9).
+    pub filter_below: f32,
+    /// The fallback of `04d` §8 item 5: pack the Summary items of a view into one Stage-owned
+    /// stream (one sub-draw instead of one per item), repacked when the list is rebuilt. Off:
+    /// the design's default, one command per summary chunk.
+    pub pack_summaries: bool,
+}
+
+impl Default for StageConfig {
+    fn default() -> Self {
+        StageConfig { glide: GlidePolicy::Glide, filter_below: 0.25, pack_summaries: false }
+    }
+}
+
+/// The Stage's ends of every ring.
+#[derive(Debug)]
+pub struct StageLinks {
+    /// Wake of the Stage: an eventfd in its epoll set, shared by every mailbox it consumes.
+    pub wake: Arc<Wake>,
+    pub txn_rx: Receiver<Box<Txn>>,
+    pub ui_tx: Sender<UiEvent>,
+    pub free_tx: Sender<FreeMsg>,
+    pub snap_rx: Receiver<Box<PoseSnapshot>>,
+    pub snap_ret: Sender<Box<PoseSnapshot>>,
+    pub dyn_cmd: Sender<DynCmd>,
+    pub dyn_evt: Receiver<DynEvent>,
+    pub raster_tx: Sender<RasterRequest>,
+    pub raster_rx: Receiver<RasterDone>,
+    pub ctl_rx: Receiver<StageCtl>,
+}
+
+/// What Content needs from the GPU layer: its arena block and its parts of the append-only
+/// tables.
+#[derive(Debug)]
+pub struct ContentGrants {
+    pub block_index: u16,
+    pub block: BlockGrant,
+    pub styles: MappedTableWriter<Style>,
+    pub font_insts: MappedTableWriter<FontInstGpu>,
+    pub glyph_info: MappedTableWriter<GlyphInfo>,
+}
+
+/// An output image read back on request: tightly packed BGRA8 rows.
+#[derive(Clone, Debug)]
+pub struct SnapshotImage {
+    pub output: usize,
+    pub width: u32,
+    pub height: u32,
+    pub bgra: Vec<u8>,
+}
+
+/// State readable by the proof's driver while the Stage runs.
+#[derive(Debug, Default)]
+pub struct StageStatus {
+    /// Frames submitted, per output.
+    pub frames: [AtomicU64; MAX_OUTPUTS],
+    /// Flips received, per output.
+    pub flips: [AtomicU64; MAX_OUTPUTS],
+    /// Frames the host reported on screen, per output.
+    pub shown: [AtomicU64; MAX_OUTPUTS],
+    /// Clock idle, per output.
+    pub idle: [AtomicBool; MAX_OUTPUTS],
+    /// GPU submissions in total.
+    pub submissions: AtomicU64,
+    pub txns: AtomicU64,
+    /// Items whose summary chunk has arrived.
+    pub summaries: AtomicU64,
+    /// No raster request in flight and no upload pending.
+    pub text_quiet: AtomicBool,
+    /// Raster requests sent to workers.
+    pub raster_requests: AtomicU64,
+    pub dyn_awake: AtomicBool,
+    /// Frames skipped because of a GPU error or an exhausted resource.
+    pub skipped: AtomicU64,
+    pub fatal: AtomicBool,
+    /// The host asked to close.
+    pub close_requested: AtomicBool,
+    /// Images read back on request. Test and dump path only; never touched by `compose`.
+    pub snapshots: std::sync::Mutex<Vec<SnapshotImage>>,
+    /// Snapshot requests served, whether or not an image could be read.
+    pub snapshot_count: AtomicU64,
+}
+
+struct InFlight {
+    fd: OwnedFd,
+    serial: u64,
+    output: usize,
+    class: FrameClass,
+    predicted_ns: u32,
+}
+
+/// A continuous camera motion driven by the Stage (stands in for held navigation keys).
+#[derive(Clone, Copy, Debug)]
+struct Sweep {
+    x0: f64,
+    x1: f64,
+    speed: f64,
+    /// Start time and the phase (distance travelled along the back-and-forth path) at start.
+    t0: Ns,
+    phase0: f64,
+}
+
+impl Sweep {
+    /// Centre x at time `t`: back and forth between `x0` and `x1`.
+    fn at(&self, t: Ns) -> f64 {
+        let span = (self.x1 - self.x0).abs().max(1e-9);
+        let d = self.phase0 + self.speed * (t.saturating_sub(self.t0)) as f64 * 1e-9;
+        let m = d.rem_euclid(2.0 * span);
+        let along = if m <= span { m } else { 2.0 * span - m };
+        self.x0.min(self.x1) + along
+    }
+}
+
+/// Per-output state of the Stage.
+pub struct OutputState {
+    pub desc: OutputDesc,
+    pub clock: FrameClock,
+    timer: OwnedFd,
+    pub damage: OutputDamage,
+    pub views: Vec<u32>,
+    pub governor: FlatGovernor,
+    pub recs: Ring<FrameRec>,
+    /// Damage was added since the clock last looked.
+    dirty: bool,
+    /// Class of the last composed frame: the prediction for the next one while a continuous
+    /// source is visible, whose damage only appears when the frame is composed.
+    last_class: FrameClass,
+}
+
+impl std::fmt::Debug for OutputState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OutputState").field("name", &self.desc.name).field("clock", &self.clock.state).finish_non_exhaustive()
+    }
+}
+
+/// Counters of the Stage over its whole run.
+#[derive(Clone, Copy, Debug, Default, serde::Serialize)]
+pub struct StageCounters {
+    pub txns_applied: u64,
+    pub chunk_patches: u64,
+    pub list_rebuilds: u64,
+    pub view_updates: u64,
+    pub stream_encodes: u64,
+    pub demand_events: u64,
+    pub poses_sampled: u64,
+    pub settle_scans: u64,
+    pub frames_skipped: u64,
+    pub arena_bytes: u64,
+    pub inputs_dropped: u64,
+}
+
+/// What the Stage hands back when it stops.
+#[derive(Debug)]
+pub struct StageReport {
+    pub outputs: Vec<OutputDesc>,
+    /// Frame records per output, oldest first.
+    pub frames: Vec<Vec<FrameRec>>,
+    /// Totals per output: frames ever composed.
+    pub frame_totals: Vec<u64>,
+    pub inputs: Vec<InputRec>,
+    pub counters: StageCounters,
+    pub text: crate::text::exact::ExactStats,
+    pub wakes_sent_to_stage: u64,
+    /// Host-specific counters.
+    pub host: serde_json::Value,
+}
+
+/// The Stage.
+pub struct Stage<H: Host> {
+    // Field order is drop order: frames first (it drains the queue), then the objects frames use.
+    pub(crate) frames: FramePool,
+    pub(crate) pipelines: PipelineSet,
+    pub(crate) bindings: SceneBindings,
+    pub(crate) host: H,
+    pub(crate) gpu: Gpu,
+    cfg: StageConfig,
+
+    // The Stage's own arena block and append-only table parts.
+    pub(crate) arena: ArenaWriter,
+    pub(crate) arena_alloc: RangeAlloc,
+    styles: MappedTableWriter<Style>,
+    /// Widest line width among the Stage's edge styles, in units: bounds the damage of arrows.
+    pub(crate) edge_width: f32,
+    pub(crate) scratch_prims: Vec<Prim>,
+    /// Stage-owned arena ranges waiting for their last frame: (serial, range).
+    stage_retire: VecDeque<(u64, ArenaRange)>,
+    /// Things to return to Content once their last frame has completed.
+    content_retire: VecDeque<(u64, FreeMsg)>,
+
+    // Scene and shell.
+    pub(crate) tables: Tables,
+    pub(crate) items: Vec<ItemContent>,
+    pub(crate) lists: Vec<DrawList>,
+    /// Packed summary stream of each view (only with `pack_summaries`).
+    pub(crate) packs: Vec<ArenaRange>,
+    pub(crate) text: ExactAtlas,
+    pub(crate) shell: Shell,
+    pub(crate) outputs: Vec<OutputState>,
+    pub(crate) gpu_queue: GpuQueue,
+    sweeps: Vec<Option<Sweep>>,
+
+    // Rings.
+    links: StageLinks,
+
+    // epoll.
+    epoll: OwnedFd,
+    in_flight: [Option<InFlight>; FRAME_SLOTS],
+    host_source_count: usize,
+
+    // Dynamics sampling: the two newest snapshots, oldest first.
+    pub(crate) snaps: [Option<Box<PoseSnapshot>>; 2],
+    /// A snapshot arrived that no frame has sampled yet, per output.
+    pub(crate) snap_fresh: [bool; MAX_OUTPUTS],
+    /// Rows that carry `GLIDE`.
+    pub(crate) gliding: Vec<Row>,
+    pub(crate) next_glide_scan: Ns,
+    /// Demand last sent to Content per row: the maximum over the views that show it.
+    pub(crate) row_demand: Vec<u8>,
+
+    // Input and causality.
+    input_seq: InputSeq,
+    pending_inputs: VecDeque<InputRec>,
+    inputs: Ring<InputRec>,
+    pub(crate) covers_input: InputSeq,
+    pub(crate) covers_turn: u64,
+    focus: Option<ItemId>,
+
+    // Frame bookkeeping.
+    pub(crate) serial: u64,
+    last_completed: u64,
+    /// When the newest completed frame completed.
+    last_done_at: Ns,
+    pub(crate) counters: StageCounters,
+    pub(crate) txns_since_frame: u32,
+    stats: Arc<ThreadStats>,
+    pub(crate) status: Arc<StageStatus>,
+    stop: bool,
+
+    // Scratch buffers, reused so the frame path does not allocate.
+    pub(crate) demand_scratch: Vec<DemandChange>,
+    pub(crate) raster_scratch: Vec<RasterRequest>,
+    pub(crate) upload_scratch: Vec<crate::gpu::AtlasUpload>,
+    pub(crate) rows_scratch: Vec<Row>,
+    pub(crate) cmd_scratch: Vec<DrawCmd>,
+    host_events: Vec<HostEvent>,
+}
+
+impl<H: Host> std::fmt::Debug for Stage<H> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Stage").field("outputs", &self.outputs).field("serial", &self.serial).finish_non_exhaustive()
+    }
+}
+
+const TOK_WAKE: u64 = 1;
+const TOK_TIMER: u64 = 0x100;
+const TOK_HOST: u64 = 0x200;
+const TOK_FENCE: u64 = 0x300;
+
+/// Capacities of the append-only tables. Fixed in this package; DECISIONS.md D-11.
+const STYLE_CAPACITY: u32 = 4096;
+const FONT_INST_CAPACITY: u32 = crate::scene::types::MAX_FONT_INST;
+const GLYPH_CAPACITY: u32 = 16_384;
+
+fn set_timer(fd: &OwnedFd, action: TimerAction) {
+    let at = match action {
+        TimerAction::Keep => return,
+        TimerAction::Clear => 0,
+        // An absolute time of zero disarms a timerfd, so never pass exactly zero.
+        TimerAction::Set(t) => t.max(1),
+    };
+    let spec = Itimerspec { it_interval: Timespec { tv_sec: 0, tv_nsec: 0 }, it_value: Timespec { tv_sec: (at / NS_PER_SEC) as i64, tv_nsec: (at % NS_PER_SEC) as i64 } };
+    let _ = timerfd_settime(fd, TimerfdTimerFlags::ABSTIME, &spec);
+}
+
+fn io_err(what: &str, e: rustix::io::Errno) -> GpuError {
+    GpuError::Platform(format!("{what}: {e}"))
+}
+
+impl<H: Host> Stage<H> {
+    /// Builds the Stage on the calling thread: GPU objects, the closed pipeline set (translated
+    /// and created on a Prep thread, before the first frame), tables, clocks and the epoll set.
+    /// Returns the Stage and what Content needs to write GPU memory.
+    pub fn new(gpu: Gpu, host: H, links: StageLinks, cfg: StageConfig, stats: Arc<ThreadStats>, status: Arc<StageStatus>) -> GpuResult<(Stage<H>, ContentGrants)> {
+        let frames = FramePool::new(&gpu)?;
+        let (styles_table, styles_writer) = gpu.create_mapped_table::<Style>(STYLE_CAPACITY)?;
+        let (font_table, font_writer) = gpu.create_mapped_table::<FontInstGpu>(FONT_INST_CAPACITY)?;
+        let (glyph_table, glyph_writer) = gpu.create_mapped_table::<GlyphInfo>(GLYPH_CAPACITY)?;
+        let (mut stage_styles, content_styles) = styles_writer.split_at(STAGE_STYLE_SLOTS);
+        // Style 0 is the default style of prims that name none.
+        stage_styles.write(0, &Style::default())?;
+
+        let (stage_block, stage_grant) = gpu.create_arena_block()?;
+        let (content_block, content_grant) = gpu.create_arena_block()?;
+        let mapped = MappedTables { styles: styles_table, font_insts: font_table, glyph_info: glyph_table };
+        let mut bindings = SceneBindings::new(&gpu, frames.staging_ring(), stage_block, mapped, [0; crate::gpu::bindings::TABLE_COUNT])?;
+        let content_index = bindings.add_block(content_block)?;
+
+        // Prep: shader translation and pipeline creation, off the Stage thread (G6).
+        let formats = host.target_formats();
+        let pipelines = std::thread::scope(|s| {
+            let handle = std::thread::Builder::new().name("prep".into()).spawn_scoped(s, || {
+                let shaders = crate::gpu::shaders::translate_all()?;
+                PipelineSet::create(&gpu, &bindings, &shaders, &formats)
+            });
+            match handle {
+                Ok(h) => h.join().unwrap_or_else(|_| Err(GpuError::Platform("prep thread panicked".into()))),
+                Err(e) => Err(GpuError::Platform(format!("spawn prep: {e}"))),
+            }
+        })?;
+
+        let mut arena = ArenaWriter::new();
+        arena.attach(0, stage_grant);
+        let mut arena_alloc = RangeAlloc::new();
+        arena_alloc.add_block(0);
+
+        let epoll = epoll::create(epoll::CreateFlags::CLOEXEC).map_err(|e| io_err("epoll_create", e))?;
+        if let Some(fd) = links.wake.fd() {
+            epoll::add(&epoll, fd, epoll::EventData::new_u64(TOK_WAKE), epoll::EventFlags::IN).map_err(|e| io_err("epoll_ctl", e))?;
+        }
+        let sources = host.sources();
+        let host_source_count = sources.len();
+        for (i, fd) in sources.into_iter().enumerate() {
+            epoll::add(&epoll, fd, epoll::EventData::new_u64(TOK_HOST + i as u64), epoll::EventFlags::IN).map_err(|e| io_err("epoll_ctl", e))?;
+        }
+
+        let mut outputs = Vec::new();
+        for (i, desc) in host.outputs().iter().enumerate() {
+            let timer = timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC).map_err(|e| io_err("timerfd_create", e))?;
+            epoll::add(&epoll, &timer, epoll::EventData::new_u64(TOK_TIMER + i as u64), epoll::EventFlags::IN).map_err(|e| io_err("epoll_ctl", e))?;
+            let mut clock = FrameClock::new(desc.period_ns, desc.phase);
+            clock.present_latency_ns = desc.present_latency_ns;
+            clock.at_once_when_idle = desc.shows_at_once_when_idle;
+            outputs.push(OutputState {
+                desc: desc.clone(),
+                clock,
+                timer,
+                damage: OutputDamage::new(desc.width, desc.height),
+                views: Vec::new(),
+                governor: FlatGovernor::new(desc.period_ns, 1.0),
+                recs: Ring::new(8192),
+                dirty: true,
+                last_class: FrameClass::FullFlat,
+            });
+            if let Some(idle) = status.idle.get(i) {
+                idle.store(true, Ordering::Relaxed);
+            }
+        }
+        if outputs.len() > MAX_OUTPUTS {
+            return Err(GpuError::Exhausted("outputs"));
+        }
+
+        let stage = Stage {
+            frames,
+            pipelines,
+            bindings,
+            host,
+            gpu,
+            cfg,
+            arena,
+            arena_alloc,
+            styles: stage_styles,
+            edge_width: 1.0,
+            scratch_prims: Vec::new(),
+            stage_retire: VecDeque::new(),
+            content_retire: VecDeque::new(),
+            tables: Tables::new(),
+            items: Vec::new(),
+            lists: Vec::new(),
+            packs: Vec::new(),
+            text: ExactAtlas::new(),
+            shell: Shell::default(),
+            outputs,
+            gpu_queue: GpuQueue::default(),
+            sweeps: Vec::new(),
+            links,
+            epoll,
+            in_flight: std::array::from_fn(|_| None),
+            host_source_count,
+            snaps: [None, None],
+            snap_fresh: [false; MAX_OUTPUTS],
+            gliding: Vec::new(),
+            next_glide_scan: 0,
+            row_demand: Vec::new(),
+            input_seq: 0,
+            pending_inputs: VecDeque::with_capacity(64),
+            inputs: Ring::new(8192),
+            covers_input: 0,
+            covers_turn: 0,
+            focus: None,
+            serial: 0,
+            last_completed: 0,
+            last_done_at: 0,
+            counters: StageCounters::default(),
+            txns_since_frame: 0,
+            stats,
+            status,
+            stop: false,
+            demand_scratch: Vec::with_capacity(1024),
+            raster_scratch: Vec::with_capacity(16),
+            upload_scratch: Vec::with_capacity(256),
+            rows_scratch: Vec::with_capacity(64),
+            cmd_scratch: Vec::with_capacity(4096),
+            host_events: Vec::with_capacity(16),
+        };
+        let grants = ContentGrants { block_index: content_index, block: content_grant, styles: content_styles, font_insts: font_writer, glyph_info: glyph_writer };
+        Ok((stage, grants))
+    }
+
+    // ── scene construction (before `run`, or from shell commands) ───────────────────────────
+
+    /// Defines a Stage-owned style (id below the fixed boundary). Append-only: once per id.
+    pub fn define_style(&mut self, id: StyleId, style: Style) -> GpuResult<()> {
+        self.edge_width = self.edge_width.max(style.params[0]);
+        self.styles.write(id.0, &style)
+    }
+
+    pub fn add_workspace(&mut self) -> u8 {
+        self.shell.add_workspace()
+    }
+
+    /// Adds a view that fills an output and looks at a workspace.
+    pub fn add_view(&mut self, output: usize, workspace: u8) -> u32 {
+        let desc = &self.outputs[output].desc;
+        let mut view = View::new(workspace, output as u8, IRect::from_size(desc.width, desc.height), desc.scale);
+        view.label_ctx = self.text.ctx_for_scale(desc.scale);
+        let id = self.shell.add_view(view);
+        self.outputs[output].views.push(id);
+        self.lists.push(DrawList::default());
+        self.packs.push(ArenaRange::EMPTY);
+        self.sweeps.push(None);
+        id
+    }
+
+    /// Adds a placement with native content: a placement row, its root and an item. Tells
+    /// Content the box it lays out for.
+    pub fn add_item(&mut self, workspace: u8, pose: Pose, half_ext: [f32; 3], colour: u32, authority: Authority) -> Option<ItemId> {
+        let row = self.shell.add_placement(workspace, pose, half_ext, colour, authority)?;
+        self.tables.roots.write(row, self.shell.placements.root(row));
+        let item = self.items.len() as ItemId;
+        self.items.push(ItemContent { row, ..Default::default() });
+        self.shell.placements.content[row as usize] = ContentRef::Native(item);
+        self.links.ui_tx.send(UiEvent::Configure { item, size: [2.0 * half_ext[0], 2.0 * half_ext[1]], px_per_logical: 1.0 });
+        Some(item)
+    }
+
+    pub fn set_edges(&mut self, workspace: u8, edges: Vec<EdgeRec>) {
+        self.shell.set_edges(workspace, edges);
+        self.damage_workspace(workspace);
+    }
+
+    pub fn set_camera(&mut self, view: u32, centre: [f64; 2], zoom: f64) {
+        let now = now_ns();
+        let v = &mut self.shell.views[view as usize];
+        v.set_zoom(zoom, now);
+        let steady = now.saturating_sub(v.last_scale_change_ns) >= thresholds::SETTLE_NS;
+        v.set_centre(centre, now, steady);
+        let o = v.output as usize;
+        self.outputs[o].damage.add_full();
+        self.outputs[o].dirty = true;
+    }
+
+    /// Whether a workspace has dynamics, and their state.
+    pub fn set_dynamics(&mut self, workspace: u8, state: DynState) {
+        if let Some(ws) = self.shell.workspaces.get_mut(workspace as usize) {
+            ws.dynamics = state;
+        }
+    }
+
+    pub fn output_count(&self) -> usize {
+        self.outputs.len()
+    }
+
+    pub fn output_descs(&self) -> Vec<OutputDesc> {
+        self.outputs.iter().map(|o| o.desc.clone()).collect()
+    }
+
+    pub fn item_row(&self, item: ItemId) -> Option<Row> {
+        self.items.get(item as usize).map(|i| i.row)
+    }
+
+    pub fn host(&self) -> &H {
+        &self.host
+    }
+
+    pub fn host_mut(&mut self) -> &mut H {
+        &mut self.host
+    }
+
+    pub fn gpu(&self) -> &Gpu {
+        &self.gpu
+    }
+
+    pub fn shell(&self) -> &Shell {
+        &self.shell
+    }
+
+    pub fn counters(&self) -> &StageCounters {
+        &self.counters
+    }
+
+    pub fn frame_records(&self, output: usize) -> Vec<FrameRec> {
+        self.outputs[output].recs.to_vec()
+    }
+
+    // ── damage plumbing ─────────────────────────────────────────────────────────────────────
+
+    /// Marks every output that shows `workspace` fully damaged.
+    pub(crate) fn damage_workspace(&mut self, workspace: u8) {
+        if let Some(ws) = self.shell.workspaces.get(workspace as usize) {
+            for &v in &ws.shown_by {
+                let o = self.shell.views[v as usize].output as usize;
+                self.outputs[o].damage.add_full();
+                self.outputs[o].dirty = true;
+            }
+        }
+    }
+
+    /// Damages the box of a placement, grown to `bounds` (item-local), on every output that
+    /// shows it.
+    pub(crate) fn damage_row(&mut self, row: Row, bounds: &crate::geom::Rect) {
+        let pl = &self.shell.placements;
+        let world = owner_world_rect(pl, row, bounds);
+        let rank = pl.z_rank[row as usize];
+        let wsi = pl.workspace[row as usize] as usize;
+        let Some(ws) = self.shell.workspaces.get(wsi) else {
+            return;
+        };
+        for &v in &ws.shown_by {
+            let view = &self.shell.views[v as usize];
+            let o = view.output as usize;
+            let out = &mut self.outputs[o];
+            out.damage.add(view.device_rect(&world, 2).intersect(&view.target), rank);
+            out.dirty = true;
+        }
+    }
+
+    fn arm_ctx(&self, o: usize, now: Ns) -> ArmCtx {
+        let out = &self.outputs[o];
+        // Known from the damage; while a continuous source is visible its damage is not known
+        // until the frame is composed, so the last frame's class stands in.
+        let class = if out.damage.current.is_full() {
+            FrameClass::FullFlat
+        } else if self.continuous(o) {
+            out.last_class
+        } else {
+            FrameClass::Partial
+        };
+        // The Stage composes one output at a time: allow for the compose of the others that
+        // are active. An idle output composes nothing and adds nothing.
+        let mut other = 0;
+        for (p, po) in self.outputs.iter().enumerate() {
+            if p != o && po.clock.state != ClockState::Idle {
+                other = other.max(po.clock.lead.compose_cpu_p95());
+            }
+        }
+        ArmCtx { now, class, governor_predicted: 0, other_outputs_cpu: other, gpu_free_at: self.gpu_queue.free_at }
+    }
+
+    /// Whether a visible continuous source wants a frame on every vblank of this output.
+    pub(crate) fn continuous(&self, o: usize) -> bool {
+        self.outputs[o].views.iter().any(|&v| {
+            let view = &self.shell.views[v as usize];
+            self.sweeps[v as usize].is_some() || self.shell.workspaces[view.workspace as usize].dynamics == DynState::Awake
+        })
+    }
+
+    /// `on_damage` for every output that gathered damage since the last call, then the
+    /// look-ahead across outputs.
+    pub(crate) fn arm_dirty(&mut self, now: Ns) {
+        for o in 0..self.outputs.len() {
+            if !self.outputs[o].dirty {
+                continue;
+            }
+            self.outputs[o].dirty = false;
+            if self.outputs[o].damage.current.is_empty() && !self.continuous(o) && !self.text.has_pending() {
+                continue;
+            }
+            let ctx = self.arm_ctx(o, now);
+            let out = &mut self.outputs[o];
+            let action = out.clock.on_damage(&ctx);
+            set_timer(&out.timer, action);
+            self.status.idle[o].store(false, Ordering::Relaxed);
+            if action != TimerAction::Keep {
+                self.run_look_ahead(o, now);
+            }
+        }
+    }
+
+    /// One frame of look-ahead across outputs after output `o` was armed (C10).
+    fn run_look_ahead(&mut self, o: usize, now: Ns) {
+        if self.outputs.len() < 2 {
+            return;
+        }
+        let predicted = [0u32; MAX_OUTPUTS];
+        let moved = look_ahead(&mut self.outputs, |out| &mut out.clock, o, now, &predicted);
+        for (p, out) in self.outputs.iter().enumerate() {
+            if moved & (1 << p) != 0
+                && let ClockState::Armed { latch, .. } = out.clock.state
+            {
+                set_timer(&out.timer, TimerAction::Set(latch));
+            }
+        }
+    }
+
+    pub(crate) fn apply_timer(&mut self, o: usize, action: TimerAction) {
+        set_timer(&self.outputs[o].timer, action);
+        if action == TimerAction::Clear {
+            self.status.idle[o].store(self.outputs[o].clock.state == ClockState::Idle, Ordering::Relaxed);
+        }
+    }
+
+    // ── the loop ────────────────────────────────────────────────────────────────────────────
+
+    fn has_mail(&self) -> bool {
+        !self.links.txn_rx.is_empty() || !self.links.dyn_evt.is_empty() || !self.links.raster_rx.is_empty() || !self.links.ctl_rx.is_empty()
+    }
+
+    /// Runs until `StageCtl::Stop`. The only blocking call is `epoll_wait`.
+    pub fn run(&mut self) -> StageReport {
+        self.stats.register();
+        let mut events = [epoll::Event { flags: epoll::EventFlags::empty(), data: epoll::EventData::new_u64(0) }; 32];
+        // Whatever was set up before the loop started is damage like any other.
+        self.arm_dirty(now_ns());
+        while !self.stop {
+            // Arm the wake, then re-check: a producer that pushed in between is not missed.
+            self.links.wake.arm();
+            let block = !self.has_mail();
+            let zero = Timespec { tv_sec: 0, tv_nsec: 0 };
+            let n = match epoll::wait(&self.epoll, &mut events[..], if block { None } else { Some(&zero) }) {
+                Ok(n) => n,
+                Err(rustix::io::Errno::INTR) => 0,
+                Err(_) => {
+                    self.status.fatal.store(true, Ordering::Relaxed);
+                    break;
+                }
+            };
+            self.links.wake.disarm();
+            if block {
+                self.stats.woke();
+            }
+
+            let mut timers = 0u32;
+            let mut fences = 0u32;
+            let mut host_ready = false;
+            for ev in &events[..n] {
+                let token = ev.data.u64();
+                if token == TOK_WAKE {
+                    self.links.wake.drain();
+                } else if (TOK_TIMER..TOK_TIMER + MAX_OUTPUTS as u64).contains(&token) {
+                    timers |= 1 << (token - TOK_TIMER);
+                } else if (TOK_HOST..TOK_HOST + self.host_source_count as u64).contains(&token) {
+                    host_ready = true;
+                } else if (TOK_FENCE..TOK_FENCE + FRAME_SLOTS as u64).contains(&token) {
+                    fences |= 1 << (token - TOK_FENCE);
+                }
+            }
+
+            // 0. Completed frames: frees what they held and corrects the GPU queue model.
+            if fences != 0 {
+                self.on_fences(fences);
+                self.compose_due();
+            }
+            // 1. Flips (and whatever else the host reports).
+            if host_ready || self.host_wants_poll() {
+                self.on_host();
+                self.compose_due();
+            }
+            // 2. Frame-clock timers that have expired.
+            if timers != 0 {
+                self.on_timers(timers);
+            }
+            // 3. Input.
+            self.on_ctl();
+            self.compose_due();
+            // 5. Transactions, dynamics events, job replies.
+            self.on_mail();
+            self.compose_due();
+            self.stats.worked();
+        }
+        self.report()
+    }
+
+    /// Hosts whose events do not all arrive through a file descriptor ask to be polled.
+    fn host_wants_poll(&self) -> bool {
+        false
+    }
+
+    /// Composes every output whose latch has come due: deadline first.
+    fn compose_due(&mut self) {
+        let now = now_ns();
+        for o in 0..self.outputs.len() {
+            if let ClockState::Armed { latch, .. } = self.outputs[o].clock.state
+                && now >= latch
+            {
+                self.compose(o);
+            }
+        }
+    }
+
+    fn on_timers(&mut self, timers: u32) {
+        for o in 0..self.outputs.len() {
+            if timers & (1 << o) == 0 {
+                continue;
+            }
+            let mut buf = [0u8; 8];
+            let _ = rustix::io::read(&self.outputs[o].timer, &mut buf);
+            let now = now_ns();
+            if self.outputs[o].clock.on_timer(now) {
+                self.compose(o);
+            } else if self.outputs[o].clock.take_due_wake(now) {
+                // A settle wake: flags that were held for 150 ms are due to clear.
+                self.settle(now);
+                self.arm_dirty(now);
+                if self.outputs[o].clock.state == ClockState::Idle {
+                    let action = self.outputs[o].clock.compose_idle();
+                    self.apply_timer(o, action);
+                }
+            }
+        }
+    }
+
+    fn on_host(&mut self) {
+        let now = now_ns();
+        self.host_events.clear();
+        let mut events = std::mem::take(&mut self.host_events);
+        self.host.poll(now, &mut events);
+        for ev in &events {
+            match *ev {
+                HostEvent::Flip { output, serial, ts } => self.on_flip(output, serial, ts, false),
+                HostEvent::Presented { output, serial, ts } => self.on_presented(output, serial, ts),
+                HostEvent::Discarded { output, serial } => self.on_flip(output, serial, now_ns(), true),
+                HostEvent::TargetReady { output } => {
+                    self.outputs[output].dirty = true;
+                }
+                HostEvent::Resized { output, width, height } => self.on_resize(output, width, height),
+                HostEvent::Input { class, code, t_dev } => self.on_input(class, code, t_dev),
+                HostEvent::Close => self.status.close_requested.store(true, Ordering::Relaxed),
+            }
+        }
+        self.host_events = events;
+        self.arm_dirty(now_ns());
+    }
+
+    fn on_resize(&mut self, output: usize, width: u32, height: u32) {
+        let out = &mut self.outputs[output];
+        out.desc.width = width;
+        out.desc.height = height;
+        out.damage.resize(width, height);
+        out.dirty = true;
+        for &v in &out.views {
+            let view = &mut self.shell.views[v as usize];
+            view.target = IRect::from_size(width, height);
+            view.placements_changed = true;
+        }
+    }
+
+    /// The host took the pending frame of output `o` at its vblank `ts`: the clock re-arms or
+    /// goes idle. On a host that does not report presentation separately, this is also the
+    /// moment the frame reached the screen.
+    fn on_flip(&mut self, o: usize, serial: u64, ts: Ns, discarded: bool) {
+        let now = now_ns();
+        let ctx = self.arm_ctx(o, now);
+        let continuous = self.continuous(o);
+        let out = &mut self.outputs[o];
+        if !matches!(out.clock.state, ClockState::FlipPending { .. }) {
+            return;
+        }
+        out.clock.needs_frame = out.clock.needs_frame || continuous || !out.damage.current.is_empty();
+        let action = out.clock.on_flip(ts, &ctx);
+        set_timer(&out.timer, action);
+        self.status.flips[o].fetch_add(1, Ordering::Relaxed);
+        self.status.idle[o].store(out.clock.state == ClockState::Idle, Ordering::Relaxed);
+        if let Some(rec) = out.recs.find_recent_mut(16, |r| r.serial == serial) {
+            rec.t_flip = ts;
+        }
+        if out.clock.state == ClockState::Idle {
+            // Back to full quality: the next frame of this output is drawn at tier 0.
+            out.governor.on_idle();
+        }
+        if action != TimerAction::Clear {
+            self.run_look_ahead(o, now);
+        }
+        if !self.outputs[o].desc.reports_presentation && !discarded {
+            self.on_presented(o, serial, ts);
+        }
+    }
+
+    /// Frame `serial` of output `o` reached the screen at `ts`: lateness, the safety margin,
+    /// and the scan-out latency of the inputs it answered.
+    fn on_presented(&mut self, o: usize, serial: u64, ts: Ns) {
+        self.status.shown[o].fetch_add(1, Ordering::Relaxed);
+        let out = &mut self.outputs[o];
+        let mut cpu_p95 = out.clock.lead.cpu_p95;
+        let safety = out.clock.lead.safety_ns as u64;
+        if let Some(rec) = out.recs.find_recent_mut(32, |r| r.serial == serial) {
+            rec.t_presented = ts;
+            let late = out.clock.on_presented(rec.target_vblank, ts);
+            rec.late = late;
+            if late {
+                // Complete before its target and still shown late: the host. Complete after
+                // its target: the GPU, unless the Stage itself was behind its latch budget.
+                cpu_p95[0] = cpu_p95[(rec.class as usize).min(2)];
+                let cpu_budget = (cpu_p95[0] as u64 + safety / 2).max(1_000_000);
+                rec.why = if rec.t_gpu_done != 0 && rec.t_gpu_done <= rec.target_vblank {
+                    MissReason::KernelLate
+                } else if rec.t_submitted > rec.t_latch + cpu_budget {
+                    MissReason::CpuLate
+                } else {
+                    MissReason::GpuLate
+                };
+            }
+        }
+        // Input attribution: the screen time of the first frame that covers a sequence.
+        for rec in self.pending_inputs.iter_mut() {
+            if rec.frame == serial && rec.t_flip == 0 && rec.t_completed != 0 {
+                rec.t_flip = ts;
+            }
+        }
+        while let Some(front) = self.pending_inputs.front() {
+            if front.t_flip == 0 {
+                break;
+            }
+            self.inputs.push(*front);
+            self.pending_inputs.pop_front();
+        }
+    }
+
+    fn on_fences(&mut self, fences: u32) {
+        // Frames complete in submission order; handle them in that order.
+        let mut ready: [(u64, usize); FRAME_SLOTS] = [(u64::MAX, 0); FRAME_SLOTS];
+        let mut n = 0;
+        for (slot, f) in self.in_flight.iter().enumerate() {
+            if fences & (1 << slot) != 0
+                && let Some(f) = f
+            {
+                ready[n] = (f.serial, slot);
+                n += 1;
+            }
+        }
+        ready[..n].sort_unstable();
+        for &(_, slot) in &ready[..n] {
+            if let Some(f) = self.in_flight[slot].take() {
+                let _ = epoll::delete(&self.epoll, &f.fd);
+                self.frame_completed(f.serial, slot, f.output, f.class, f.predicted_ns);
+            }
+        }
+    }
+
+    /// The GPU work of a frame has completed.
+    pub(crate) fn frame_completed(&mut self, serial: u64, slot: usize, o: usize, class: FrameClass, predicted_ns: u32) {
+        let now = now_ns();
+        let times = self.frames.complete(serial, slot);
+        self.last_completed = self.last_completed.max(serial);
+        self.bindings.reclaim(serial);
+        self.tables.reclaim(serial);
+        while let Some(&(s, range)) = self.stage_retire.front() {
+            if s > serial {
+                break;
+            }
+            self.arena_alloc.free(range);
+            self.stage_retire.pop_front();
+        }
+        while self.content_retire.front().is_some_and(|(s, _)| *s <= serial) {
+            if let Some((_, msg)) = self.content_retire.pop_front() {
+                self.links.free_tx.send(msg);
+            }
+        }
+        self.host.frame_completed(o, serial, now);
+        self.gpu_queue.completed(now, predicted_ns);
+        let out = &mut self.outputs[o];
+        let mut covers = 0;
+        let mut t_submitted = now;
+        if let Some(rec) = out.recs.find_recent_mut(16, |r| r.serial == serial) {
+            rec.t_gpu_done = now;
+            rec.gpu_ns = [times.gpu_ns[0], times.gpu_ns[1], 0, 0, 0, 0];
+            rec.gpu_total_ns = times.total_ns;
+            covers = rec.covers_input;
+            t_submitted = rec.t_submitted;
+        }
+        // The lead must allow for the time from submission to the fence: the frame's own GPU
+        // time plus whatever else the GPU was doing (other processes' frames, a clock that had
+        // dropped at low duty). Waiting behind this Stage's own earlier frame is taken out; the
+        // queue model accounts for that. The governor judges the frame's own cost, from the
+        // timestamps (DECISIONS.md D-47).
+        let latency = now.saturating_sub(t_submitted.max(self.last_done_at));
+        self.last_done_at = now;
+        out.clock.lead.record_gpu(class, latency.min(u32::MAX as u64) as u32);
+        if times.valid && class == FrameClass::FullFlat {
+            out.governor.observe(times.total_ns);
+        }
+        // Input attribution: the first completed frame that covers a sequence.
+        for rec in self.pending_inputs.iter_mut() {
+            if rec.seq <= covers && rec.t_completed == 0 {
+                rec.t_completed = now;
+                rec.frame = serial;
+                rec.output = o as u8;
+            }
+        }
+    }
+
+    // ── input and control ───────────────────────────────────────────────────────────────────
+
+    fn on_input(&mut self, class: InputClass, code: u32, t_dev: Ns) {
+        let t_stage = now_ns();
+        self.input_seq += 1;
+        let seq = self.input_seq;
+        let Some(item) = self.focus else {
+            self.counters.inputs_dropped += 1;
+            return;
+        };
+        self.links.ui_tx.send(UiEvent::Key { seq, item, code, pressed: true, time_ns: t_dev });
+        let rec = InputRec { seq, class, t_dev, t_stage, t_routed: now_ns(), t_completed: 0, t_flip: 0, output: 0, frame: 0 };
+        if self.pending_inputs.len() < 4096 {
+            self.pending_inputs.push_back(rec);
+        }
+    }
+
+    fn on_ctl(&mut self) {
+        let mut any = false;
+        while let Some(ctl) = self.links.ctl_rx.recv() {
+            any = true;
+            match ctl {
+                StageCtl::Key { code, t_dev } => self.on_input(InputClass::Key, code, t_dev),
+                StageCtl::Focus { item } => self.focus = Some(item),
+                StageCtl::Camera { view, centre, zoom } => self.set_camera(view, centre, zoom),
+                StageCtl::Sweep { view, x0, x1, speed } => {
+                    let now = now_ns();
+                    if let Some(v) = self.shell.views.get(view as usize) {
+                        let span = (x1 - x0).abs();
+                        let phase0 = (v.camera.centre[0] - x0.min(x1)).clamp(0.0, span);
+                        self.sweeps[view as usize] = Some(Sweep { x0, x1, speed, t0: now, phase0 });
+                        self.outputs[v.output as usize].dirty = true;
+                    }
+                }
+                StageCtl::SweepStop { view } => {
+                    if let Some(s) = self.sweeps.get_mut(view as usize) {
+                        *s = None;
+                    }
+                }
+                StageCtl::Dynamics { awake } => {
+                    self.links.dyn_cmd.send(if awake { DynCmd::Wake } else { DynCmd::Settle });
+                }
+                StageCtl::Redraw { output } => {
+                    if let Some(out) = self.outputs.get_mut(output as usize) {
+                        out.damage.add_full();
+                        out.dirty = true;
+                    }
+                }
+                StageCtl::Move { item, x, y } => self.move_item(item, x, y),
+                StageCtl::Snapshot { output } => self.snapshot(output as usize),
+                StageCtl::Stop => self.stop = true,
+            }
+        }
+        if any {
+            self.arm_dirty(now_ns());
+        }
+    }
+
+    /// Moves an authored placement (an item dragged or placed): one root record, damage of the
+    /// old and the new box. No content is touched (`04d` §5 "Item dragged").
+    pub fn move_item(&mut self, item: ItemId, x: f64, y: f64) {
+        let Some(row) = self.item_row(item) else {
+            return;
+        };
+        let bounds = self.row_text_bounds(row);
+        let extent = self.items[item as usize].summary_chunk.as_ref().map_or(bounds, |c| c.bounds.union(&bounds));
+        // Old ∪ new: the item's chunks and the arrows that end at it.
+        self.damage_row(row, &extent);
+        compose::damage_edges_in(&self.shell, &mut self.outputs, row, self.edge_width);
+        let pl = &mut self.shell.placements;
+        pl.resolved[row as usize].pos[0] = x;
+        pl.resolved[row as usize].pos[1] = y;
+        pl.refresh_bounds(row);
+        self.tables.roots.write(row, self.shell.placements.root(row));
+        self.shell.mark_placements_changed(self.shell.placements.workspace[row as usize]);
+        self.damage_row(row, &extent);
+        compose::damage_edges_in(&self.shell, &mut self.outputs, row, self.edge_width);
+    }
+
+    /// Reads an output's image back into the shared status. Test and dump path: blocks.
+    fn snapshot(&mut self, output: usize) {
+        let _ = self.gpu.wait_idle();
+        if let Some((width, height, bgra)) = self.host.read_back(&self.gpu, output)
+            && let Ok(mut snaps) = self.status.snapshots.lock()
+        {
+            snaps.push(SnapshotImage { output, width, height, bgra });
+        }
+        self.status.snapshot_count.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Tells the stand-in threads to stop. Call after `run` has returned.
+    pub fn shutdown(&mut self) {
+        self.links.ui_tx.send(UiEvent::Stop);
+        self.links.dyn_cmd.send(DynCmd::Stop);
+        self.links.raster_tx.send(RasterRequest { set: u32::MAX, face: 0, ppem_64: 0, glyphs: Vec::new(), rows: Vec::new() });
+    }
+
+    /// Camera position of a swept view at time `t`.
+    pub(crate) fn sweep_centre(&self, view: u32, t: Ns) -> Option<f64> {
+        self.sweeps.get(view as usize).copied().flatten().map(|s| s.at(t))
+    }
+
+    // ── mailboxes: transactions, dynamics events, raster results ────────────────────────────
+
+    /// Applies everything that arrived. Also called at the head of `compose` (C4 step 1).
+    pub(crate) fn on_mail(&mut self) {
+        let mut any = false;
+        while let Some(txn) = self.links.txn_rx.recv() {
+            self.apply_txn(txn);
+            any = true;
+        }
+        while let Some(ev) = self.links.dyn_evt.recv() {
+            match ev {
+                DynEvent::Awake => {
+                    for ws in self.shell.workspaces.iter_mut() {
+                        if ws.dynamics != DynState::Off {
+                            ws.dynamics = DynState::Awake;
+                            for &v in &ws.shown_by {
+                                let o = self.shell.views[v as usize].output as usize;
+                                self.outputs[o].dirty = true;
+                            }
+                        }
+                    }
+                    self.status.dyn_awake.store(true, Ordering::Relaxed);
+                }
+            }
+            any = true;
+        }
+        while let Some(done) = self.links.raster_rx.recv() {
+            // The chunks that use these glyphs are damaged (C6.5 "on batch done").
+            for &row in &done.rows {
+                let bounds = self.row_text_bounds(row);
+                self.damage_row(row, &bounds);
+            }
+            self.text.raster_done(done);
+            any = true;
+        }
+        if any {
+            self.status.text_quiet.store(self.text.is_quiet(), Ordering::Relaxed);
+            self.arm_dirty(now_ns());
+        }
+    }
+
+    fn row_text_bounds(&self, row: Row) -> crate::geom::Rect {
+        let h = self.shell.placements.half_ext[row as usize];
+        crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1])
+    }
+
+    /// Queues something for Content until the frames that may still use it have completed.
+    fn retire_to_content(&mut self, msg: FreeMsg) {
+        let last = self.frames.last_submitted();
+        if last <= self.last_completed {
+            self.links.free_tx.send(msg);
+        } else {
+            self.content_retire.push_back((last, msg));
+        }
+    }
+
+    /// Applies one transaction whole (C4 step 1): swaps chunk ranges, patches draw lists,
+    /// writes inner shadows, derives damage. O(updates).
+    fn apply_txn(&mut self, mut txn: Box<Txn>) {
+        for d in &txn.font_defs {
+            self.text.define_font(d.font_inst, d.face, d.size);
+        }
+        for d in &txn.glyph_defs {
+            self.text.define_glyph(d.slot, GlyphMeta { face: d.face, gid: d.gid, g_local: d.g_local });
+        }
+        for req in txn.shell.drain(..) {
+            match req {
+                ShellRequest::SetEdges { workspace, edges } => self.set_edges(workspace, edges),
+                ShellRequest::NeedBlock => self.grant_block(),
+            }
+        }
+        let mut updates = std::mem::take(&mut txn.items);
+        for upd in updates.drain(..) {
+            let Some(row) = self.items.get(upd.item as usize).map(|i| i.row) else {
+                continue;
+            };
+            for p in &upd.props {
+                match *p {
+                    PropPatch::Add { slot, xf, flags, opacity } => {
+                        // The Stage sets the owning root; inner nodes do not nest in this package.
+                        self.tables.inners.write(slot, InnerGpu { xf, opacity, flags, root: row, _pad: 0 });
+                        self.items[upd.item as usize].inner_slots.push(slot);
+                    }
+                    PropPatch::SetLocal { slot, xf } => {
+                        let mut n = self.tables.inners.get(slot);
+                        n.xf = xf;
+                        self.tables.inners.write(slot, n);
+                    }
+                    PropPatch::Remove { slot } => {
+                        self.items[upd.item as usize].inner_slots.retain(|&s| s != slot);
+                        self.retire_to_content(FreeMsg::Inner(slot));
+                    }
+                    PropPatch::AddClip { slot, node, rect, radii } => {
+                        let kind = u32::from(radii.iter().any(|&r| r > 0.0));
+                        self.tables.clips.write(slot, ClipGpu { rect, radii, node, parent: 0, kind, mask: 0 });
+                    }
+                    PropPatch::RemoveClip { slot } => self.retire_to_content(FreeMsg::Clip(slot)),
+                }
+            }
+            if let Some(opaque) = upd.opaque {
+                self.items[upd.item as usize].opaque = opaque;
+                self.shell.mark_placements_changed(self.shell.placements.workspace[row as usize]);
+            }
+            for patch in upd.chunks {
+                self.apply_chunk_patch(upd.item, row, patch);
+            }
+            self.items[upd.item as usize].serial += 1;
+        }
+        txn.items = updates;
+        self.covers_input = self.covers_input.max(txn.covers_input);
+        self.covers_turn = self.covers_turn.max(txn.turn);
+        self.counters.txns_applied += 1;
+        self.txns_since_frame += 1;
+        self.status.txns.fetch_add(1, Ordering::Relaxed);
+        // Send the request list of anything `ensure` produced.
+        self.send_raster_requests();
+        // The emptied transaction goes back for reuse.
+        txn.clear();
+        self.links.free_tx.send(FreeMsg::Txn(txn));
+    }
+
+    fn apply_chunk_patch(&mut self, item_id: ItemId, row: Row, patch: ChunkPatch) {
+        let wsi = self.shell.placements.workspace[row as usize] as usize;
+        let item = &mut self.items[item_id as usize];
+        let (new_bounds, old_bounds);
+        // (old chunk, whether the draw lists must be rebuilt)
+        let mut old: Option<Chunk> = None;
+        let rebuild;
+        match patch {
+            ChunkPatch::Summary { range, bounds, flags, glyph_uses } => {
+                let new = Chunk { range, kind: ChunkKind::Prims, bounds, flags, glyph_uses, generation: item.serial as u32 + 1 };
+                new_bounds = bounds;
+                old = item.summary_chunk.replace(new);
+                old_bounds = old.as_ref().map(|c| c.bounds);
+                if old.is_none() {
+                    self.status.summaries.fetch_add(1, Ordering::Relaxed);
+                }
+                // Patch the command in every view that draws the item at Summary level. A packed
+                // stream holds a copy of the prims, so there the list is rebuilt instead.
+                let mut patched_all = old.is_some() && !self.cfg.pack_summaries;
+                if patched_all {
+                    for &span in &item.spans {
+                        if span.level == Lod::Summary {
+                            patched_all &= self.lists[span.view as usize].patch(span, 0, DrawCmd::quads(range.block, range.first, range.count), bounds);
+                            self.counters.chunk_patches += 1;
+                        }
+                    }
+                }
+                rebuild = !patched_all;
+            }
+            ChunkPatch::Replace { slot, range, bounds, flags, glyph_uses } => {
+                new_bounds = bounds;
+                let generation = item.serial as u32 + 1;
+                match item.chunks.get_mut(slot as usize) {
+                    Some(c) => {
+                        old = Some(std::mem::replace(c, Chunk { range, kind: ChunkKind::Prims, bounds, flags, glyph_uses, generation }));
+                        old_bounds = old.as_ref().map(|c| c.bounds);
+                        let mut patched_all = true;
+                        for &span in &item.spans {
+                            if span.level == Lod::Live {
+                                patched_all &= self.lists[span.view as usize].patch(span, slot, DrawCmd::quads(range.block, range.first, range.count), bounds);
+                                self.counters.chunk_patches += 1;
+                            }
+                        }
+                        rebuild = !patched_all;
+                    }
+                    None => {
+                        // A replace of a chunk that does not exist: treat as an append.
+                        item.chunks.push(Chunk { range, kind: ChunkKind::Prims, bounds, flags, glyph_uses, generation });
+                        old_bounds = None;
+                        rebuild = true;
+                    }
+                }
+            }
+            ChunkPatch::Insert { at, range, bounds, flags, glyph_uses } => {
+                new_bounds = bounds;
+                old_bounds = None;
+                let at = (at as usize).min(item.chunks.len());
+                item.chunks.insert(at, Chunk { range, kind: ChunkKind::Prims, bounds, flags, glyph_uses, generation: item.serial as u32 + 1 });
+                rebuild = true;
+            }
+            ChunkPatch::Remove { slot } => {
+                new_bounds = crate::geom::Rect::EMPTY;
+                if (slot as usize) < item.chunks.len() {
+                    old = Some(item.chunks.remove(slot as usize));
+                }
+                old_bounds = old.as_ref().map(|c| c.bounds);
+                rebuild = true;
+            }
+        }
+        if rebuild {
+            // A changed chunk count (or first content) invalidates the lists that show the row.
+            if let Some(ws) = self.shell.workspaces.get(wsi) {
+                for &v in &ws.shown_by {
+                    self.shell.views[v as usize].list_dirty = true;
+                }
+            }
+        } else {
+            // The patched chunk may use glyphs its raster set lacks.
+            self.ensure_item_text(item_id);
+        }
+        let bounds = old_bounds.map_or(new_bounds, |o| o.union(&new_bounds));
+        self.damage_row(row, &bounds);
+        if let Some(c) = old {
+            self.retire_to_content(FreeMsg::Chunk { range: c.range, glyph_uses: c.glyph_uses });
+        }
+    }
+
+    /// C6.5 `ensure_text` for one item, in every view that shows it.
+    pub(crate) fn ensure_item_text(&mut self, item_id: ItemId) {
+        let item = &self.items[item_id as usize];
+        let row = item.row;
+        let wsi = self.shell.placements.workspace[row as usize] as usize;
+        let Some(ws) = self.shell.workspaces.get(wsi) else {
+            return;
+        };
+        for &v in &ws.shown_by {
+            let view = &self.shell.views[v as usize];
+            // Labels of the Summary level rest at px_per_logical; Live text at the view's scale.
+            if let Some(uses) = item.summary_chunk.as_ref().and_then(|c| c.glyph_uses.as_ref()) {
+                self.text.ensure(view.label_ctx, uses, row, &mut self.tables.exact_base, &mut self.tables.raster_entries, &mut self.raster_scratch);
+            }
+            if view.exact_ctx != crate::scene::types::NONE {
+                for c in &item.chunks {
+                    if let Some(uses) = c.glyph_uses.as_ref() {
+                        self.text.ensure(view.exact_ctx, uses, row, &mut self.tables.exact_base, &mut self.tables.raster_entries, &mut self.raster_scratch);
+                    }
+                }
+            }
+        }
+    }
+
+    pub(crate) fn send_raster_requests(&mut self) {
+        if self.raster_scratch.is_empty() {
+            return;
+        }
+        for req in self.raster_scratch.drain(..) {
+            self.links.raster_tx.send(req);
+            self.status.raster_requests.fetch_add(1, Ordering::Relaxed);
+        }
+        self.status.text_quiet.store(false, Ordering::Relaxed);
+    }
+
+    /// Content's arena is full: create a block and hand it over.
+    fn grant_block(&mut self) {
+        match self.gpu.create_arena_block() {
+            Ok((block, grant)) => match self.bindings.add_block(block) {
+                Ok(index) => self.links.ui_tx.send(UiEvent::Block { index, grant }),
+                Err(_) => self.counters.frames_skipped += 1,
+            },
+            Err(_) => self.counters.frames_skipped += 1,
+        }
+    }
+
+    // ── settle: flags that are held for 150 ms after motion (C6.4) ──────────────────────────
+
+    /// Clears `GLIDE` on rows that have rested for 150 ms and damages their bounds once.
+    /// O(gliding rows); runs at most every 150 ms.
+    pub(crate) fn settle(&mut self, now: Ns) {
+        if self.gliding.is_empty() {
+            return;
+        }
+        self.counters.settle_scans += 1;
+        // Outputs that still show a gliding row afterwards: they get the next wake.
+        let mut outputs_with_glide = 0u32;
+        let mut k = 0;
+        while k < self.gliding.len() {
+            let row = self.gliding[k];
+            let i = row as usize;
+            if now.saturating_sub(self.shell.placements.last_move_ns[i]) >= thresholds::SETTLE_NS {
+                self.shell.placements.motion_flags[i] &= !root_flags::GLIDE;
+                self.tables.roots.write(row, self.shell.placements.root(row));
+                let bounds = self.row_text_bounds(row);
+                self.damage_row(row, &bounds);
+                self.gliding.swap_remove(k);
+            } else {
+                if let Some(ws) = self.shell.workspaces.get(self.shell.placements.workspace[i] as usize) {
+                    for &v in &ws.shown_by {
+                        outputs_with_glide |= 1 << self.shell.views[v as usize].output;
+                    }
+                }
+                k += 1;
+            }
+        }
+        self.schedule_settle(now, outputs_with_glide);
+    }
+
+    /// While rows glide, one wake 150 ms ahead on the outputs that show them keeps the settle
+    /// scan coming even if nothing else causes frames. An output that shows no gliding row
+    /// gets no timer (I4).
+    pub(crate) fn schedule_settle(&mut self, now: Ns, outputs: u32) {
+        if self.gliding.is_empty() || outputs == 0 {
+            return;
+        }
+        self.next_glide_scan = now + thresholds::SETTLE_NS;
+        for o in 0..self.outputs.len() {
+            if outputs & (1 << o) != 0 {
+                let action = self.outputs[o].clock.request_wake(now, self.next_glide_scan);
+                set_timer(&self.outputs[o].timer, action);
+            }
+        }
+    }
+
+    fn report(&mut self) -> StageReport {
+        // Let the frames in flight finish so their records are complete.
+        let _ = self.gpu.wait_idle();
+        for slot in 0..FRAME_SLOTS {
+            if let Some(f) = self.in_flight[slot].take() {
+                let _ = epoll::delete(&self.epoll, &f.fd);
+                self.frame_completed(f.serial, slot, f.output, f.class, f.predicted_ns);
+            }
+        }
+        let mut inputs = self.inputs.to_vec();
+        inputs.extend(self.pending_inputs.iter().copied());
+        StageReport {
+            outputs: self.outputs.iter().map(|o| o.desc.clone()).collect(),
+            frames: self.outputs.iter().map(|o| o.recs.to_vec()).collect(),
+            frame_totals: self.outputs.iter().map(|o| o.recs.total()).collect(),
+            inputs,
+            counters: self.counters,
+            text: self.text.stats,
+            wakes_sent_to_stage: self.links.wake.wakes_sent(),
+            host: self.host.stats(),
+        }
+    }
+
+    pub(crate) fn register_fence(&mut self, slot: usize, fd: OwnedFd, serial: u64, output: usize, class: FrameClass, predicted_ns: u32) {
+        match epoll::add(&self.epoll, &fd, epoll::EventData::new_u64(TOK_FENCE + slot as u64), epoll::EventFlags::IN) {
+            Ok(()) => self.in_flight[slot] = Some(InFlight { fd, serial, output, class, predicted_ns }),
+            // Cannot watch it: treat the frame as complete once the queue is idle. Not expected.
+            Err(_) => {
+                let _ = self.gpu.wait_idle();
+                self.frame_completed(serial, slot, output, class, predicted_ns);
+            }
+        }
+    }
+
+    pub(crate) fn config(&self) -> StageConfig {
+        self.cfg
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Sweep;
+
+    #[test]
+    fn sweep_goes_back_and_forth_at_constant_speed() {
+        let s = Sweep { x0: 100.0, x1: 500.0, speed: 200.0, t0: 1_000_000_000, phase0: 0.0 };
+        let at = |secs: f64| s.at(1_000_000_000 + (secs * 1e9) as u64);
+        assert_eq!(at(0.0), 100.0);
+        assert!((at(1.0) - 300.0).abs() < 1e-6);
+        assert!((at(2.0) - 500.0).abs() < 1e-6, "reaches the far end");
+        assert!((at(3.0) - 300.0).abs() < 1e-6, "and comes back");
+        assert!((at(4.0) - 100.0).abs() < 1e-6);
+        assert!((at(4.5) - 200.0).abs() < 1e-6);
+        // Starting from the middle of the span continues from there.
+        let m = Sweep { phase0: 150.0, ..s };
+        assert!((m.at(1_000_000_000) - 250.0).abs() < 1e-6);
+        // Time before the start does not move the camera backwards.
+        assert_eq!(s.at(0), 100.0);
+    }
+}

@@ -1,0 +1,334 @@
+//! Instance, physical device selection and the one logical device with its one queue.
+
+use super::{GpuError, GpuResult, VkCtx};
+use ash::vk;
+use serde::Serialize;
+use std::ffi::CStr;
+use std::sync::{Arc, Mutex};
+
+/// What the caller needs from the device beyond the core requirements.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct DeviceConfig {
+    /// Enable the window-system extensions (surface, Wayland surface, swapchain).
+    pub wsi: bool,
+    /// Enable the Khronos validation layer when it is installed.
+    pub validation: bool,
+}
+
+/// Facts about the device, for the proof's output and for start-up checks.
+#[derive(Clone, Debug, Serialize)]
+pub struct DeviceInfo {
+    pub name: String,
+    pub device_type: String,
+    pub api_version: String,
+    pub driver_version: u32,
+    pub vendor_id: u32,
+    pub device_id: u32,
+    pub timestamp_period_ns: f32,
+    pub timestamp_valid_bits: u32,
+    pub max_draw_indirect_count: u32,
+    pub max_per_stage_descriptor_storage_buffers: u32,
+    pub max_storage_buffer_range: u32,
+    pub min_uniform_buffer_offset_alignment: u64,
+    pub max_push_constants_size: u32,
+    pub incremental_present: bool,
+    pub validation: bool,
+    pub memory_types: Vec<String>,
+}
+
+/// The device and everything that must outlive every GPU object. Shared by reference count;
+/// destroyed when the last GPU object and the last writer of mapped memory are gone.
+pub struct DeviceShared {
+    pub(crate) _entry: ash::Entry,
+    pub(crate) instance: ash::Instance,
+    pub(crate) pdev: vk::PhysicalDevice,
+    pub(crate) device: ash::Device,
+    /// The one queue. Vulkan requires external synchronisation of queue access; the nested
+    /// host's present thread is the only other user (DECISIONS.md D-21). Uncontended otherwise.
+    pub(crate) queue: Mutex<vk::Queue>,
+    pub(crate) queue_family: u32,
+    pub(crate) mem_props: vk::PhysicalDeviceMemoryProperties,
+    pub(crate) fence_fd: ash::khr::external_fence_fd::Device,
+    pub(crate) surface_ext: Option<ash::khr::surface::Instance>,
+    pub(crate) wayland_ext: Option<ash::khr::wayland_surface::Instance>,
+    pub(crate) swapchain_ext: Option<ash::khr::swapchain::Device>,
+    pub info: DeviceInfo,
+}
+
+impl std::fmt::Debug for DeviceShared {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DeviceShared").field("name", &self.info.name).finish_non_exhaustive()
+    }
+}
+
+impl DeviceShared {
+    /// Blocks until the queue has drained. Shutdown, start-up and tests only.
+    pub(crate) fn wait_idle(&self) {
+        let _q = self.queue.lock().unwrap_or_else(|p| p.into_inner());
+        // SAFETY: the queue lock is held, so no other thread uses the queue during the wait.
+        unsafe {
+            let _ = self.device.device_wait_idle();
+        }
+    }
+}
+
+impl Drop for DeviceShared {
+    fn drop(&mut self) {
+        // SAFETY: this is the last reference, so no other thread holds the device, and every
+        // object created from it has been destroyed by its owner (each owner holds an Arc to
+        // this value). Waiting for idle first makes destruction valid even after a failed frame.
+        unsafe {
+            let _ = self.device.device_wait_idle();
+            self.device.destroy_device(None);
+            self.instance.destroy_instance(None);
+        }
+    }
+}
+
+/// Handle to the GPU layer: a reference to the shared device plus creation helpers.
+#[derive(Clone, Debug)]
+pub struct Gpu {
+    pub(crate) shared: Arc<DeviceShared>,
+}
+
+fn cstr_to_string(c: Result<&CStr, core::ffi::FromBytesUntilNulError>) -> String {
+    c.map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+impl Gpu {
+    /// Loads Vulkan, selects a physical device that satisfies the design's requirements and
+    /// creates the one device with its one queue.
+    pub fn new(cfg: DeviceConfig) -> GpuResult<Gpu> {
+        // SAFETY: loading the system Vulkan loader runs its initialisers; nothing else in the
+        // process has a conflicting loader instance.
+        let entry = unsafe { ash::Entry::load() }.map_err(|e| GpuError::Platform(format!("Vulkan loader: {e}")))?;
+
+        let app = vk::ApplicationInfo::default()
+            .application_name(c"lince-stage")
+            .application_version(1)
+            .engine_name(c"lince-stage")
+            .api_version(vk::API_VERSION_1_3);
+
+        let mut inst_exts: Vec<*const i8> = Vec::new();
+        if cfg.wsi {
+            inst_exts.push(ash::khr::surface::NAME.as_ptr());
+            inst_exts.push(ash::khr::wayland_surface::NAME.as_ptr());
+        }
+        let validation_layer = c"VK_LAYER_KHRONOS_validation";
+        let mut layers: Vec<*const i8> = Vec::new();
+        let mut validation = false;
+        if cfg.validation {
+            // SAFETY: plain enumeration call on a loaded entry.
+            let available = unsafe { entry.enumerate_instance_layer_properties() }.unwrap_or_default();
+            if available.iter().any(|l| l.layer_name_as_c_str().ok() == Some(validation_layer)) {
+                layers.push(validation_layer.as_ptr());
+                validation = true;
+            }
+        }
+        let inst_info = vk::InstanceCreateInfo::default().application_info(&app).enabled_extension_names(&inst_exts).enabled_layer_names(&layers);
+        // SAFETY: `inst_info` and everything it points to live until the call returns.
+        let instance = unsafe { entry.create_instance(&inst_info, None) }.ctx("vkCreateInstance")?;
+
+        // From here on, destroy the instance on every error path.
+        let picked = match pick_device(&instance, cfg) {
+            Ok(p) => p,
+            Err(e) => {
+                // SAFETY: nothing was created from the instance yet.
+                unsafe { instance.destroy_instance(None) };
+                return Err(e);
+            }
+        };
+
+        let mut dev_exts: Vec<*const i8> = vec![ash::khr::external_fence_fd::NAME.as_ptr()];
+        if cfg.wsi {
+            dev_exts.push(ash::khr::swapchain::NAME.as_ptr());
+            if picked.incremental_present {
+                dev_exts.push(ash::khr::incremental_present::NAME.as_ptr());
+            }
+        }
+        let f10 = vk::PhysicalDeviceFeatures::default()
+            .multi_draw_indirect(true)
+            .draw_indirect_first_instance(true)
+            .shader_storage_buffer_array_dynamic_indexing(true);
+        let mut f12 = vk::PhysicalDeviceVulkan12Features::default().shader_storage_buffer_array_non_uniform_indexing(true);
+        let mut f13 = vk::PhysicalDeviceVulkan13Features::default().dynamic_rendering(true).synchronization2(true);
+        let mut f2 = vk::PhysicalDeviceFeatures2::default().features(f10).push_next(&mut f12).push_next(&mut f13);
+        let prio = [1.0f32];
+        let qci = [vk::DeviceQueueCreateInfo::default().queue_family_index(picked.queue_family).queue_priorities(&prio)];
+        let dev_info = vk::DeviceCreateInfo::default().queue_create_infos(&qci).enabled_extension_names(&dev_exts).push_next(&mut f2);
+        // SAFETY: the create info chain lives until the call returns; `picked.pdev` came from
+        // this instance.
+        let device = match unsafe { instance.create_device(picked.pdev, &dev_info, None) } {
+            Ok(d) => d,
+            Err(e) => {
+                // SAFETY: nothing else was created from the instance.
+                unsafe { instance.destroy_instance(None) };
+                return Err(GpuError::Vk(e, "vkCreateDevice"));
+            }
+        };
+        // SAFETY: family and index 0 were requested at device creation.
+        let queue = unsafe { device.get_device_queue(picked.queue_family, 0) };
+        // SAFETY: plain query on a valid physical device.
+        let mem_props = unsafe { instance.get_physical_device_memory_properties(picked.pdev) };
+
+        let fence_fd = ash::khr::external_fence_fd::Device::new(&instance, &device);
+        let (surface_ext, wayland_ext, swapchain_ext) = if cfg.wsi {
+            (
+                Some(ash::khr::surface::Instance::new(&entry, &instance)),
+                Some(ash::khr::wayland_surface::Instance::new(&entry, &instance)),
+                Some(ash::khr::swapchain::Device::new(&instance, &device)),
+            )
+        } else {
+            (None, None, None)
+        };
+
+        let mut info = picked.info;
+        info.validation = validation;
+        info.memory_types = (0..mem_props.memory_type_count as usize).map(|i| format!("{:?}", mem_props.memory_types[i].property_flags)).collect();
+
+        Ok(Gpu {
+            shared: Arc::new(DeviceShared {
+                _entry: entry,
+                instance,
+                pdev: picked.pdev,
+                device,
+                queue: Mutex::new(queue),
+                queue_family: picked.queue_family,
+                mem_props,
+                fence_fd,
+                surface_ext,
+                wayland_ext,
+                swapchain_ext,
+                info,
+            }),
+        })
+    }
+
+    pub fn info(&self) -> &DeviceInfo {
+        &self.shared.info
+    }
+
+    /// Blocks until the queue is idle. Start-up, shutdown and tests only; never on the frame path.
+    pub fn wait_idle(&self) -> GpuResult<()> {
+        let _q = self.shared.queue.lock().unwrap_or_else(|p| p.into_inner());
+        // SAFETY: the queue lock is held, so no other thread submits while the device waits.
+        unsafe { self.shared.device.device_wait_idle() }.ctx("vkDeviceWaitIdle")
+    }
+}
+
+struct Picked {
+    pdev: vk::PhysicalDevice,
+    queue_family: u32,
+    incremental_present: bool,
+    info: DeviceInfo,
+}
+
+/// Selects the first physical device that meets every requirement, preferring real GPUs over
+/// software rasterisers.
+fn pick_device(instance: &ash::Instance, cfg: DeviceConfig) -> GpuResult<Picked> {
+    // SAFETY: plain enumeration on a valid instance.
+    let pdevs = unsafe { instance.enumerate_physical_devices() }.ctx("vkEnumeratePhysicalDevices")?;
+    let mut best: Option<(u32, Picked)> = None;
+    let mut reasons: Vec<String> = Vec::new();
+    for pdev in pdevs {
+        match check_device(instance, pdev, cfg) {
+            Ok((rank, p)) => {
+                if best.as_ref().is_none_or(|(r, _)| rank > *r) {
+                    best = Some((rank, p));
+                }
+            }
+            Err(e) => reasons.push(e),
+        }
+    }
+    best.map(|(_, p)| p).ok_or_else(|| GpuError::Missing(format!("no suitable Vulkan 1.3 device ({})", reasons.join("; "))))
+}
+
+fn check_device(instance: &ash::Instance, pdev: vk::PhysicalDevice, cfg: DeviceConfig) -> Result<(u32, Picked), String> {
+    // SAFETY: all calls below are queries on a physical device handle that came from `instance`;
+    // the output structures live on this stack frame.
+    let props = unsafe { instance.get_physical_device_properties(pdev) };
+    let name = cstr_to_string(props.device_name_as_c_str());
+    if props.api_version < vk::API_VERSION_1_3 {
+        return Err(format!("{name}: Vulkan {}.{} < 1.3", vk::api_version_major(props.api_version), vk::api_version_minor(props.api_version)));
+    }
+    let mut f12 = vk::PhysicalDeviceVulkan12Features::default();
+    let mut f13 = vk::PhysicalDeviceVulkan13Features::default();
+    let mut f2 = vk::PhysicalDeviceFeatures2::default().push_next(&mut f12).push_next(&mut f13);
+    // SAFETY: see above.
+    unsafe { instance.get_physical_device_features2(pdev, &mut f2) };
+    let f10 = f2.features;
+    let mut missing: Vec<&str> = Vec::new();
+    let mut need = |ok: vk::Bool32, what: &'static str| {
+        if ok == vk::FALSE {
+            missing.push(what);
+        }
+    };
+    need(f10.multi_draw_indirect, "multiDrawIndirect");
+    need(f10.draw_indirect_first_instance, "drawIndirectFirstInstance");
+    need(f10.shader_storage_buffer_array_dynamic_indexing, "shaderStorageBufferArrayDynamicIndexing");
+    need(f12.shader_storage_buffer_array_non_uniform_indexing, "shaderStorageBufferArrayNonUniformIndexing");
+    need(f13.dynamic_rendering, "dynamicRendering");
+    need(f13.synchronization2, "synchronization2");
+    need(props.limits.timestamp_compute_and_graphics, "timestampComputeAndGraphics");
+
+    // SAFETY: see above.
+    let exts = unsafe { instance.enumerate_device_extension_properties(pdev) }.map_err(|e| format!("{name}: {e:?}"))?;
+    let has = |n: &CStr| exts.iter().any(|e| e.extension_name_as_c_str().ok() == Some(n));
+    if !has(ash::khr::external_fence_fd::NAME) {
+        missing.push("VK_KHR_external_fence_fd");
+    }
+    if cfg.wsi && !has(ash::khr::swapchain::NAME) {
+        missing.push("VK_KHR_swapchain");
+    }
+    let incremental_present = cfg.wsi && has(ash::khr::incremental_present::NAME);
+
+    // A fence must be exportable as a sync file: that is how frame completion reaches epoll.
+    let fence_info = vk::PhysicalDeviceExternalFenceInfo::default().handle_type(vk::ExternalFenceHandleTypeFlags::SYNC_FD);
+    let mut fence_props = vk::ExternalFenceProperties::default();
+    // SAFETY: see above.
+    unsafe { instance.get_physical_device_external_fence_properties(pdev, &fence_info, &mut fence_props) };
+    if !fence_props.external_fence_features.contains(vk::ExternalFenceFeatureFlags::EXPORTABLE) {
+        missing.push("exportable SYNC_FD fences");
+    }
+
+    // SAFETY: see above.
+    let families = unsafe { instance.get_physical_device_queue_family_properties(pdev) };
+    let family = families.iter().enumerate().find(|(_, f)| f.queue_flags.contains(vk::QueueFlags::GRAPHICS) && f.timestamp_valid_bits > 0);
+    let Some((queue_family, fam)) = family else {
+        return Err(format!("{name}: no graphics queue family with timestamps"));
+    };
+    if !missing.is_empty() {
+        return Err(format!("{name}: missing {}", missing.join(", ")));
+    }
+
+    let rank = match props.device_type {
+        vk::PhysicalDeviceType::DISCRETE_GPU | vk::PhysicalDeviceType::INTEGRATED_GPU => 2,
+        vk::PhysicalDeviceType::VIRTUAL_GPU => 1,
+        _ => 0,
+    };
+    let l = &props.limits;
+    let info = DeviceInfo {
+        name,
+        device_type: format!("{:?}", props.device_type),
+        api_version: format!(
+            "{}.{}.{}",
+            vk::api_version_major(props.api_version),
+            vk::api_version_minor(props.api_version),
+            vk::api_version_patch(props.api_version)
+        ),
+        driver_version: props.driver_version,
+        vendor_id: props.vendor_id,
+        device_id: props.device_id,
+        timestamp_period_ns: l.timestamp_period,
+        timestamp_valid_bits: fam.timestamp_valid_bits,
+        max_draw_indirect_count: l.max_draw_indirect_count,
+        max_per_stage_descriptor_storage_buffers: l.max_per_stage_descriptor_storage_buffers,
+        max_storage_buffer_range: l.max_storage_buffer_range,
+        min_uniform_buffer_offset_alignment: l.min_uniform_buffer_offset_alignment,
+        max_push_constants_size: l.max_push_constants_size,
+        incremental_present,
+        validation: false,
+        memory_types: Vec::new(),
+    };
+    Ok((rank, Picked { pdev, queue_family: queue_family as u32, incremental_present, info }))
+}

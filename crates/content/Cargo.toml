@@ -1,0 +1,11 @@
+[package]
+name = "lince-content"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The Content thread of the new interface core: values and their readers, rows, layout, text, encoding, accessibility."
+
+[dependencies]
+
+[lints]
+workspace = true

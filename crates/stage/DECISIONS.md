@@ -1,0 +1,364 @@
+# Decisions taken while building `lince-stage`
+
+This crate implements the rendering spine of the reference design in
+`.agents/reports/interface-architecture/04c-rendering-core.md` (C1–C6, C10) and the P1 proof of
+`04d` §7. Every place where the code departs from the design, fills a gap the design leaves, or
+chooses between readings is listed here with its reason. "Design" means the `04*` files, and the
+`02*` files where `04*` keeps them by reference.
+
+Entries marked **gap** record something the design does not cover; **deviation** something done
+differently from what it says; **interim** something that stands in until a later package;
+**reading** a choice between possible readings.
+
+## Structure
+
+- **D-01 — One crate holds the Stage and the stand-ins; `unsafe` only under `gpu`** (reading).
+  The brief asks for one crate. The Stage's invariant I1 ("the Stage crate depends on no IO or
+  backend crate") is kept at module level instead: `standin/` and `proof/` are the only modules
+  that use Parley or run other threads, and the crate root has `#![deny(unsafe_code)]` with one
+  `#[allow]` on the `gpu` module tree. When the real Content exists, `standin` leaves the crate.
+
+- **D-02 — Shaders are translated at start-up on a Prep thread; pipelines are created per host
+  target format** (reading). G6 says only Prep creates pipelines. Translation (WGSL → SPIR-V with
+  naga) and pipeline creation run on a thread named `prep` that the Stage joins before its first
+  frame. The closed set is two pipelines (ubershader, background) for each colour format the
+  host declares.
+
+## GPU data
+
+- **D-03 — Atlas pages are layers of one R8 array image, not slots of a bindless texture
+  table** (deviation, limited). The page of a glyph is per glyph, so inside one draw it is not
+  uniform; as a descriptor index it would need non-uniform indexing in the fragment stage, the
+  hottest path there is. As an array layer it is a plain coordinate. The bindless table of
+  `02d` §9.1 (images, program buffers, effect rings) is still needed and arrives with the
+  package that brings `Image` and `Surface` prims. The atlas starts with one page and grows by
+  recreating the image with more layers and copying the old ones at the head of a frame.
+
+- **D-04 — Descriptor sets are immutable; a binding change writes a new set and retires the old
+  one** (gap). C2.3 says "one descriptor write" when a table grows; it does not say how that is
+  safe while frames that use the old buffer are in flight. A new set is written, the old set
+  and the objects only it names are retired until the last frame that used them has completed
+  (G5). No update-after-bind feature is needed and nothing waits for the GPU. Unused elements of
+  the block array name block 0, so the array needs no partially-bound feature either.
+
+- **D-05 — The staging ring is one 16 MiB ring, not two halves of 8 MiB** (reading). C2.1 says
+  "a mapped ring of 2 × 8 MiB". Frames complete in submission order on the one queue, so one
+  ring with a FIFO release is sufficient and wastes less at wrap-around. An allocation never
+  straddles the end of the buffer.
+
+- **D-06 — The arena allocator is best fit over two ordered maps, not TLSF** (deviation). TLSF
+  keeps free-list links and boundary tags inside the memory it manages; here that memory is
+  GPU-mapped and must not be read back. With a few hundred free ranges an ordered lookup costs
+  tens of nanoseconds and fragments less. Same interface (`alloc`, `free`).
+
+- **D-07 — `Style` is 64 bytes with a 4-float uv transform** (design inconsistency). `02d` §8.1
+  states 64 bytes but lists fields that add up to 72 (a 2×3 `uv_xf`). The 2×3 lives in
+  `SurfaceGpu`, where buffer transforms need it; an image's crop and fit are scale and offset.
+
+- **D-08 — Slot-space boundaries** (gap). C2.3 splits `inners` and `clips` "at a fixed
+  boundary" without numbers. Chosen: inner slots below 256 and clip slots below 16,640 belong to
+  the Stage (one placement-level clip per row at the cap, plus portals); style ids below 64
+  belong to the Stage. Content allocates above. The GPU buffer of a table covers its highest
+  used slot, so a sparse low region costs nothing until Content uses a slot.
+
+- **D-09 — `ViewGpu.label_ctx`** (gap). C6.2 has one exact context per at-rest device scale of
+  a view *and* one per output for scale = `px_per_logical`, but `ViewGpu` carries a single
+  `exact_ctx`. A `SCREEN_SIZED` glyph needs the second. It is stored in the reserved area
+  (offset 132).
+
+- **D-10 — `MAX_FONT_INST` = 256** (gap). `exact_base` is indexed `ctx · MAX_FONT_INST +
+  font_inst`; the constant is not given. 256 instances per context is a 1 KiB row.
+
+- **D-11 — Append-only tables have fixed capacities** (interim). Styles 4,096, font instances
+  256, glyph info 16,384 entries; exhausting one is an error returned to the writer. Growing a
+  directly mapped table while another thread holds its writer needs a hand-over protocol that
+  the design does not describe; it is left for the text package.
+
+- **D-33 — naga bounds checks are `Restrict`** (gap). Slots are valid by the scene's invariants,
+  but a broken invariant must not read outside a buffer. Every table index is clamped by the
+  generated code; the cost is an integer minimum per load.
+
+## Shader stages
+
+- **D-16 — The fragment stage reads no table and takes no screen derivative** (reading). The
+  vertex stage resolves everything to device pixels and passes style and clip data as flat
+  varyings; the fragment stage evaluates signed distances in device pixels. `02d` §8.2 writes
+  `alpha = clamp(0.5 − d / fwidth(d), 0, 1)`; with distances already in pixels the division is
+  not needed, and coverage does not depend on neighbouring fragments, which is what makes a
+  partial redraw equal a full one bit for bit.
+
+- **D-17 — A glyph wholly outside its clip is culled in the vertex stage** (addition). C3 lets
+  the clip truncate a label. Glyphs past the box would otherwise be rasterised and then
+  multiplied by zero coverage; at the overview zoom that is about half of every title.
+
+- **D-12 — While no ladder atlas exists, a glyph that C6.3 sends to LADDER is drawn from its
+  exact raster, unsnapped and bilinear; a glyph with no raster at all is not drawn** (interim).
+  The brief leaves the ladder and the curve path to a later step. Under H1 every label glides,
+  so by C6.3 every label would take LADDER, then CURVE, and nothing would be drawn. The
+  stand-in has the same fragment cost as the ladder (one sample, same quad). The selection
+  function has the three branches of C6.3; `HAVE_LADDER` and `HAVE_CURVES` gate the two that
+  are not built.
+
+- **D-36 — Clips: one corner radius, no parent chain, no mask** (interim). `ClipGpu` has four
+  radii, a parent and a mask entry. The shader evaluates a rectangle or a rounded rectangle
+  with `radii.x`. Both clip levels exist (item-level through `prim.clip`, placement-level
+  through `root.m0.w`).
+
+- **D-29 — Edge and line geometry constants** (gap). C5 gives the construction but not the
+  numbers: a line narrower than one device pixel keeps one pixel and loses alpha, with a floor
+  of 0.35 so it never vanishes; an arrow head is `max(4 × width, 7 px)` long and 0.9 of that
+  wide. Product constants, to be tuned by eye.
+
+- **D-38 — Analytic shadow** (reading). Closed form along x (error function), four taps along
+  y, as `02d` §8.2 describes; fragments inside the caster's box inset by its largest corner
+  radius are discarded (C5). Summary frames have no shadow in the design; the proof can add one
+  (`--shadows`) and the image test does, to exercise bounds that reach beyond a placement.
+
+## Scene, visibility, damage
+
+- **D-14 — The Summary label is clipped by an item-level clip that Content allocates, not by
+  the placement-level clip in the root** (deviation; see "Design issues" below). C3 says the
+  summary chunk "is clipped by the placement-level clip (the box)". That clip is `root.m0.w`,
+  one per root, applied to every chunk of the placement in every view. A placement drawn Live
+  in one view and Summary in another (Overview) would have its Live shadows cut by the box.
+  The label's glyph prims therefore carry a clip slot (above the boundary, C2.3) whose rectangle
+  is the box in the space of the item's identity inner node. The frame is not clipped.
+
+- **D-49 — The damage history is eight frames, not four** (deviation). `02a` keeps
+  `history: [Region; 4]`, enough for the three scan-out buffers of a display plane. The nested
+  host's swapchain has five images and hands them out irregularly: while typing, two of every
+  three frames got an image six frames old, which a history of four turns into a full redraw
+  (measured: 48 of 73 key frames were full). Eight frames cost eight small regions per output.
+
+- **D-27 — More than four damage rectangles collapse to their bounding box for the scissors
+  and for the command filter alike** (gap). `02d` §9.2 gives the scissor rule; C4 gives the
+  filter rule; neither says they must agree. They must: the background is redrawn over the
+  whole scissor, so every command that touches the scissor has to be replayed.
+
+- **D-28 — Arrows of a moved placement are damaged through an incidence index** (gap; see
+  "Design issues"). An `Edge` prim needs no encoding work when an end moves, but while damage
+  is partial the arrow's old and new extent must still be redrawn. The workspace keeps
+  `(row, other row)` pairs sorted by row, rebuilt with the edge set; a move damages the box
+  spanned by the two end centres for each arrow of the row, before and after. Skipped once the
+  damage is full, so H1 pays for about eight rows per frame.
+
+- **D-39 — A proxy run extends over rows that are not in view** (reading). C4 says consecutive
+  proxies extend one command "contiguous in the proxy stream". Rows between two visible
+  proxies that are outside the fat bounds are included: they draw nothing on screen, and the
+  alternative is one command per gap.
+
+- **D-30 — Settle frames** (reading). `GLIDE` is cleared by a scan of the gliding rows that runs
+  at most every 150 ms, driven by a one-shot wake on the outputs that show them. A view's
+  `SCALING` always gets its settle frame; `MOVING` only in a view that is not axis-aligned,
+  because in an axis-aligned view at steady scale the flag changes nothing that is drawn.
+
+- **D-35 — Demand and levels in the stand-in** (interim). The Stage sends `Demand` with the
+  maximum level over the views that show a placement. The Content stand-in builds Summary
+  chunks only; a Live demand keeps the Summary. Release two seconds after demand ends is not
+  built.
+
+## Presentation
+
+- **D-19 — While a continuous source is visible, the frame class at arm time is the class of
+  the last frame** (gap). C10 says the class is "known when the clock is armed: from the damage
+  and the view kind". Under H1 the damage appears only when the frame is composed (sampling
+  happens in `compose`), so at the flip the damage is empty and the class would be Partial,
+  with the short lead of a partial frame, for a frame that turns out full.
+
+- **D-20 — "Other outputs' compose CPU" in the lead counts only outputs that are not idle**
+  (reading). An idle output composes nothing and cannot delay this one; counting its prior
+  would lengthen every lead for nothing.
+
+- **D-34 — What "on time" means here** (gap). A frame is on time when it reaches the screen no
+  later than half a period after its target vblank plus the host's presentation latency. A late
+  frame is `KernelLate` when its GPU work completed before the target (the host flipped late),
+  `CpuLate` when the Stage submitted later than latch + CPU p95 + half the safety margin, else
+  `GpuLate`. The share on time is frames on time over vblanks in the measured window.
+
+- **D-47 — The GPU term of the lead is the time from submission to the fence, not the
+  frame's own GPU time** (reading). C10 writes `gpu_p95` without saying which. A frame can
+  flip only when its fence has signalled, and on a GPU that other processes use (the programs
+  a compositor shows, or here a desktop under the proof) a frame waits behind their work: in
+  the measurements a frame with 0.9 ms of its own GPU time completed 4 ms after submission at
+  the median. With the frame's own time in the lead, such frames were latched too late and
+  missed. The time spent behind the Stage's own earlier frame is subtracted, because the queue
+  model (`GpuQueue`) already allows for it. The governor keeps judging the frame's own cost,
+  from the timestamp queries.
+
+- **D-44 — Whole-pixel motion instead of gliding is a switch** (04d §8 item 3, left to the
+  eye). `GlidePolicy::Snap` (`--snap`) snaps moving roots to device pixels and keeps their text
+  exact; the default is the design's `GLIDE`.
+
+- **D-18 — Flat governor tiers** (interim). Tier 3 sets a view flag `NO_SHADOW` (shadow prims
+  are culled in the vertex stage) and tier 4 raises the Live threshold by 1.25. Tiers 1 and 2
+  concern blur and the shadows of Live items and have no effect yet.
+
+- **D-25 — The headless host is a virtual display plane** (gap). Each output has a vblank at
+  `phase + k · period`; a presented frame flips at the first vblank at or after its target at
+  which its fence has signalled, as an atomic commit with an input fence would. So "on time"
+  means the same as on a display plane. E and L have the reference sizes and a 6 ms phase
+  offset.
+
+- **D-26 — Frame completion reaches `epoll` as an exported sync file; eight frames may be in
+  flight** (reading). `VK_KHR_external_fence_fd` is required. A frame that finds no free slot,
+  or not enough staging, is skipped before it changes any state and retried a period later.
+
+## Nested host
+
+- **D-21 — The queue mutex** (gap). The design puts present on a helper thread and has one
+  queue. Vulkan requires `vkQueuePresentKHR` and `vkQueueSubmit` on one queue to be externally
+  synchronised, so both take a mutex for the one call. It is uncontended on the headless host.
+  A resize drains the queue under the mutex on the present thread; a Stage submit can wait for
+  that (rare).
+
+- **D-22 — Partial redraw on the nested host relies on swapchain images keeping their contents
+  between acquisitions** (assumption). Vulkan has no buffer age and does not promise this;
+  Mesa's Wayland swapchain provides it. The host tracks the age of each image itself.
+
+- **D-23 — The nested clock ticks on the host compositor's frame callback; presentation
+  feedback gives phase and presentation time; present mode is MAILBOX** (reading). `02a` says
+  the window host "takes its vblank from the host's frame callback". The frame callback of a
+  commit says the host compositor has taken the frame, and re-arms the clock (waiting for the
+  presentation feedback instead would halve the rate). `wp_presentation` feedback gives the
+  host's vblank timestamp and refresh period, hence the clock's phase and each record's
+  presentation time. MAILBOX, because the Stage's clock paces frames and the swapchain must
+  not. The output's `present_latency_ns` is one host period: Niri repaints an output once per
+  refresh, right after its vblank when something is pending, so a frame that is ready just
+  before host vblank V is taken at V and shown at V + P. A frame is counted on time up to
+  that instant; one that the host happens to show a period sooner is on time as well.
+
+- **D-48 — On a host that shows a frame as soon as it gets one, the first frame after idle is
+  composed at once** (deviation, nested host only). A host compositor with nothing pending
+  repaints when a commit arrives, so holding the first frame until `target − lead` only moves
+  it to a later host refresh: a frame that is ready a millisecond before the host's vblank
+  is too late for the host's own repaint and is shown a period after it. Composed at once, the
+  frame is shown at the next host refresh the host compositor can still make. The design has the same rule for variable-refresh outputs.
+  `OutputDesc::shows_at_once_when_idle` selects it; frames that follow a flip keep the late
+  latch. The display-plane host does not set it.
+
+- **D-24 — A reader thread for the Wayland tap** (gap). winit's pump mode runs a helper thread
+  that consumes the socket's readiness and wakes winit only for winit's own queue, so events
+  for another queue on the same connection would sit unread. The tap (frame callbacks,
+  presentation feedback) therefore has a thread of its own that blocks on the connection.
+
+- **D-42 — Under Niri the proof's windows are focused through Niri's IPC** (operational). A
+  window that the host does not show gets no frame callbacks and nothing can be measured.
+  `scripts/run-nested.sh` asks Niri to focus the proof's own windows, and every scenario
+  waits, before it measures, until three redraws in a row have reached the screen. A frame
+  the host never acknowledges within one second is taken as never shown, so the clock does
+  not wait forever.
+
+## Threads and messages
+
+- **D-15 — Pose snapshots travel through a ring of pooled buffers, not a triple buffer**
+  (deviation). The Stage needs the two newest snapshots (C10), which a triple buffer can only
+  give by copying. A ring of boxed snapshots with a return ring moves ownership instead: no
+  copy, no allocation in steady state, nobody waits. When the Stage does not consume, the
+  producer keeps its buffer and drops that tick.
+
+- **D-31 — What a `Txn` carries beyond `02b` §4.1** (gap). `font_defs` and `glyph_defs`: the
+  entries of the append-only tables that the transaction is first to use, so the Stage can ask
+  workers for rasters without touching font data. Through the free ring the Stage returns
+  arena ranges with the glyph list of their chunk, inner and clip slots, and the emptied
+  transaction itself, so that it frees no memory on its own thread. Input that changed nothing
+  is acknowledged by an empty transaction that only raises `covers_input`.
+
+- **D-32 — Raster results are copied into staging by the Stage** (deviation, small). C6.5 has
+  the worker write "R8 into staging". Here the worker returns its bitmaps in its own buffer and
+  the Stage copies them into the frame's staging slice, which keeps the staging ring
+  single-writer. Each glyph cell carries a one-texel zero border on every side. Uploads are
+  limited to 4 MiB per frame; a glyph's four bins always travel together.
+
+- **D-43 — Input reaches the Stage through its control ring** (interim). The proof's driver
+  injects keys with their injection time as device time. The nested host also forwards real
+  key presses of its windows.
+
+- **D-45 — Arena blocks are granted by the Stage** (gap). C2.1 gives Content its own blocks
+  but not how it gets them. Content asks with `ShellRequest::NeedBlock` in a transaction; the
+  Stage creates the block, binds it (D-04) and sends the write right with `UiEvent::Block`.
+  The grant is a type that cannot be copied, so a block has one writer by construction.
+
+## Text
+
+- **D-13 — The UI face is Lato Regular; labels are 11 logical px, 4 px from the left and 2 px
+  from the top of the box** (gap). Chosen from the project's font assets. Hinting is skrifa's
+  smooth mode with preserved linear metrics through swash: vertical hinting, unhinted advances.
+
+## Calibration-dependent decisions
+
+- **D-40 — Sub-draw packing and the property ring** (the two P0 decision rules). No
+  calibration report existed while this was built, so the design's defaults are in place: one
+  sub-draw per Summary item, and staged table copies. The proof's own numbers agree with
+  both defaults (taken on the reference machine under desktop load, see the measurements):
+  - *Sub-draws.* With 1,001 commands the record step of an H1 frame takes about 0.32 ms, with
+    the two commands of the packed stream about 0.14 ms: roughly 0.2 µs of Stage time per
+    sub-draw, and under 0.1 µs of GPU time (2.58 ms against 2.51 ms per frame). The rule packs
+    above 1 µs, so Summary items stay one sub-draw each. The fallback is built and is one
+    switch (`StageConfig::pack_summaries`, `--pack-summaries`): every run of Summary commands
+    of a view becomes one command over a Stage-owned copy of their prims, repacked when the
+    list is rebuilt; a change to one summary then rebuilds that list instead of patching one
+    command. An image test shows that both draw the same pixels.
+  - *Table copies.* One 80 KiB region of `roots` per frame costs about 0.04 ms of Stage time,
+    the copy into staging included, and 0.01–0.02 ms of GPU time. The rule switches to the
+    property ring above 0.1 ms, so staged copies stay and the ring is not built. A table's
+    bytes reach the GPU only through `Table::flush` and `FrameEncoder::copy_table`, which is
+    where it would go.
+
+- **D-46 — A multi-draw is issued in runs of at most 96 commands** (accommodation of the
+  reference driver). The design draws a view's list as one multi-draw. Mesa ANV 26.1 builds a
+  multi-draw of 100 commands or more in a 512 KiB ring buffer that belongs to the command
+  buffer: an `munmap` and an `mmap` on every frame, and every eighth frame a new 4 MiB block
+  from its allocator, about a millisecond on the recording thread (found with `strace` and
+  per-call timing: the record step took 0.29 ms at the median and 1.34 ms at p95). In runs
+  of 96 the same list records in 0.33 ms at the median and 0.42 ms at p95, at the same GPU
+  time. The constant is `gpu::frame::MULTI_DRAW_RUN`.
+
+## Not built in this package
+
+- **D-37** — Watchdog and heartbeats; real-time priority; cursor-plane commits; hit testing;
+  session lock; capture views; backdrop blur and its validity; meshes, portals, groups;
+  `Image`, `Surface`, `Gradient` and picker prims; spatial views and the world layer; nested
+  inner nodes (an inner transform is written as given, not composed with a parent); eviction of
+  raster sets; recovery from device loss (a failed submit marks every table dirty and retries);
+  the ladder and curve text paths (left for the text package by the brief; D-12); the property
+  ring (D-40); the display-plane host.
+
+## Proof
+
+- **D-41 — The synthetic scene** (gap). 1,000 cards of 280 × 112 units on a 40 × 25 grid with a
+  pitch of 292 × 262 units (about 11,700 × 6,550 units), titles of about 17 glyphs, 2,000 arrows
+  with a head at one end, zoom 0.164. The pose source moves each card on its own Lissajous path
+  of 15–70 units amplitude. The idle output shows 30 static cards of another workspace.
+
+## Design issues found
+
+These are not decisions but things in the design that this build shows to be wrong, missing or
+unbuildable as written. Each has an entry above that says what the code does instead.
+
+1. **Arrow damage (D-28).** `04d` §5 says an item moved under partial damage costs "no arrow
+   work". Encoding work, yes; but the arrow's pixels change, and nothing in the design damages
+   them. An incidence index and O(arrows of the row) damage work are needed.
+2. **Placement-level clip of the Summary chunk (D-14).** Moving the per-draw `world_clip` of
+   the first design into the root (change 9) made it apply to every chunk of a placement in
+   every view. A Summary label needs it; a Live chunk's shadow must not have it.
+3. **Frame class at arm time (D-19).** For a continuous source the damage is not known when
+   the clock is armed.
+4. **One `exact_ctx` per view (D-09).** Labels need a second context.
+5. **`Style` size (D-07).** The listed fields are 72 bytes, the stated size 64.
+6. **Scissor and filter must share one region (D-27).**
+7. **A nested host adds zero or one host period, and which one is not the Stage's choice.**
+   Niri renders an output once per refresh, on the first cause after its vblank. A commit that
+   arrives while Niri waits for a vblank is shown a period later than one that arrives while it
+   is idle; both states are stable. Taking the "vblank" from the frame callback, as `02a`
+   says, is therefore not the whole rule for a window host: the first frame after idle should
+   be composed at once (D-48).
+8. **The lead needs the time to the fence, not the frame's own GPU time (D-47).** The two
+   differ whenever anything else uses the GPU, and a compositor's clients always do.
+9. **The GPU's clock follows its duty.** One output paced at 60 Hz keeps the GPU busy for a
+   sixth of the time, and at that duty the reference GPU runs at a fraction of its full clock:
+   the same frame takes a multiple of its back-to-back time (figures in the measurements).
+   Unit costs measured back to back therefore understate paced frames, and the estimates of
+   `04d` have to be read against paced measurements.
+10. **One multi-draw for a whole list meets a driver threshold (D-46).** Any list of 100
+    commands or more is affected, not only Summary items.
+11. **A damage history of four frames is too short for a window host (D-49).**

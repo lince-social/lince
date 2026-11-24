@@ -1,0 +1,699 @@
+//! Views: a camera on a workspace; visibility and level of detail (design: `04c` C3).
+//!
+//! A view owns no content. It caches the visible rows of its workspace, z-ordered, each with
+//! its level of detail, and a `list_dirty` flag that is set exactly when membership, order or a
+//! level changed. Nothing here runs per frame unless a placement moved, the camera left the fat
+//! bounds or the scale changed by more than 3 %.
+
+use super::placements::{Placements, Row, pl_flags};
+use crate::geom::{DRect, IRect, split_cell};
+use crate::scene::types::{ViewGpu, view_flags};
+use crate::time::Ns;
+
+/// Level of detail of a placement in a view.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Default)]
+pub enum Lod {
+    #[default]
+    Hidden = 0,
+    /// No room for a label: one flat quad from the placement row.
+    Proxy = 1,
+    /// Frame plus the title at a constant device size.
+    Summary = 2,
+    /// Full content.
+    Live = 3,
+}
+
+impl Lod {
+    #[inline]
+    pub fn from_u8(v: u8) -> Lod {
+        match v {
+            1 => Lod::Proxy,
+            2 => Lod::Summary,
+            3 => Lod::Live,
+            _ => Lod::Hidden,
+        }
+    }
+}
+
+/// Thresholds of C3. Product constants; all are single numbers (`04d` §8 item 15).
+pub mod thresholds {
+    /// Below this box size in logical px an item is a proxy.
+    pub const LABEL_MIN_W: f32 = 40.0;
+    pub const LABEL_MIN_H: f32 = 14.0;
+    /// Content scale from which an item is drawn Live.
+    pub const LIVE_SCALE: f32 = 0.45;
+    /// Content scale from which Live content is requested: one zoom step before it is drawn.
+    pub const DEMAND_SCALE: f32 = 0.36;
+    /// Downward thresholds are this fraction of the upward ones.
+    pub const HYSTERESIS: f32 = 0.8;
+    /// A view is re-classified when its scale moved by more than this fraction.
+    pub const RESCALE: f64 = 0.03;
+    /// The visible set is valid for the viewport inflated by this fraction.
+    pub const FAT: f64 = 0.25;
+    /// An occluder must cover at least this fraction of the view.
+    pub const OCCLUDER_MIN_COVER: f64 = 0.25;
+    pub const MAX_OCCLUDERS: usize = 16;
+    /// How long after the last change a view or root counts as scaling, moving or gliding (C6.4).
+    pub const SETTLE_NS: u64 = 150_000_000;
+}
+
+/// Level of a placement on a view (C3 `classify`), with hysteresis against its previous level.
+///
+/// `s_w`, `s_h`: size of the item's box on the viewing output in logical px. `e`: content
+/// scale. `live_bias`: the flat governor's factor on the Live threshold (1.0 normally).
+#[inline]
+pub fn classify(prev: Lod, s_w: f32, s_h: f32, e: f32, hidden: bool, must_be_live: bool, live_bias: f32) -> Lod {
+    use thresholds::*;
+    if hidden {
+        return Lod::Hidden;
+    }
+    let label_k = if prev >= Lod::Summary { HYSTERESIS } else { 1.0 };
+    if s_w < LABEL_MIN_W * label_k || s_h < LABEL_MIN_H * label_k {
+        return Lod::Proxy;
+    }
+    if must_be_live {
+        return Lod::Live;
+    }
+    let live_k = if prev == Lod::Live { HYSTERESIS } else { 1.0 };
+    if e < LIVE_SCALE * live_bias * live_k {
+        return Lod::Summary;
+    }
+    Lod::Live
+}
+
+/// What is asked of Content for a placement (C3 `demand`): Live content is requested one zoom
+/// step before it is drawn.
+#[inline]
+pub fn demand(prev_demand: Lod, level: Lod, e: f32) -> Lod {
+    use thresholds::*;
+    if level < Lod::Summary {
+        return level;
+    }
+    let k = if prev_demand == Lod::Live { HYSTERESIS } else { 1.0 };
+    if level == Lod::Live || e >= DEMAND_SCALE * k { Lod::Live } else { level }
+}
+
+/// Flat camera: looks straight down at the canvas plane.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FlatCamera {
+    pub centre: [f64; 2],
+    /// Logical px per world unit, 0.0001 … 3.
+    pub zoom: f64,
+    pub rot: f32,
+}
+
+impl Default for FlatCamera {
+    fn default() -> Self {
+        FlatCamera { centre: [0.0, 0.0], zoom: 1.0, rot: 0.0 }
+    }
+}
+
+/// One visible row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VisRow {
+    pub row: Row,
+    pub lod: Lod,
+    /// Wholly behind an opaque element that covers at least a quarter of the view: kept in the
+    /// list (it keeps its level and demand), left out of the draw list.
+    pub occluded: bool,
+}
+
+/// A change of what a view asks of Content for one row.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DemandChange {
+    pub row: Row,
+    pub level: Lod,
+    pub scale: f32,
+}
+
+/// A view: a camera on one workspace, shown in a device rectangle of one output.
+#[derive(Debug)]
+pub struct View {
+    pub workspace: u8,
+    pub output: u8,
+    pub camera: FlatCamera,
+    /// Device rectangle on the output's target.
+    pub target: IRect,
+    /// Output scale × magnification.
+    pub px_per_logical: f32,
+    /// Exact raster context of the content scale; `NONE` until text needs one.
+    pub exact_ctx: u32,
+    /// Exact raster context for scale = `px_per_logical` (labels).
+    pub label_ctx: u32,
+    /// Cached visible set, z-ordered bottom → top.
+    pub visible: Vec<VisRow>,
+    scratch: Vec<VisRow>,
+    /// Level per row at the last classification (hysteresis). Indexed by row.
+    level: Vec<u8>,
+    /// Demand per row last reported by this view. Indexed by row.
+    demand: Vec<u8>,
+    /// Visibility bits per row.
+    vis: Vec<u64>,
+    /// Region for which `visible` is valid.
+    pub fat_bounds: DRect,
+    /// Zoom at the last classification.
+    classified_zoom: f64,
+    /// The draw list must be rebuilt.
+    pub list_dirty: bool,
+    /// A placement of the workspace moved, resized or was reordered since the last update.
+    pub placements_changed: bool,
+    /// When the scale last changed / the camera last moved (C6.4).
+    pub last_scale_change_ns: Ns,
+    pub last_move_ns: Ns,
+    /// Flags written into the last `ViewGpu`.
+    pub gpu_flags: u32,
+    /// Camera of the last composed frame; `None` before the first.
+    pub drawn_camera: Option<FlatCamera>,
+    /// Live-threshold factor from the flat governor (tier 4: 1.25).
+    pub live_bias: f32,
+}
+
+impl View {
+    pub fn new(workspace: u8, output: u8, target: IRect, px_per_logical: f32) -> View {
+        View {
+            workspace,
+            output,
+            camera: FlatCamera::default(),
+            target,
+            px_per_logical,
+            exact_ctx: crate::scene::types::NONE,
+            label_ctx: crate::scene::types::NONE,
+            visible: Vec::new(),
+            scratch: Vec::new(),
+            level: Vec::new(),
+            demand: Vec::new(),
+            vis: Vec::new(),
+            fat_bounds: DRect::default(),
+            classified_zoom: 0.0,
+            list_dirty: true,
+            placements_changed: true,
+            last_scale_change_ns: 0,
+            last_move_ns: 0,
+            gpu_flags: 0,
+            drawn_camera: None,
+            live_bias: 1.0,
+        }
+    }
+
+    /// Device px per world unit.
+    #[inline]
+    pub fn px_per_unit(&self) -> f64 {
+        self.camera.zoom * self.px_per_logical as f64
+    }
+
+    /// World rectangle the view shows (axis-aligned bound when the camera is rotated).
+    pub fn world_rect(&self) -> DRect {
+        let ppu = self.px_per_unit();
+        let (w, h) = (self.target.width() as f64 / ppu, self.target.height() as f64 / ppu);
+        let (c, s) = (self.camera.rot.cos().abs() as f64, self.camera.rot.sin().abs() as f64);
+        let (hw, hh) = ((w * c + h * s) * 0.5, (w * s + h * c) * 0.5);
+        DRect { x0: self.camera.centre[0] - hw, y0: self.camera.centre[1] - hh, x1: self.camera.centre[0] + hw, y1: self.camera.centre[1] + hh }
+    }
+
+    /// Device rectangle (on the output's target) of a world rectangle, inflated by `pad` px.
+    /// Conservative bounding box when the camera is rotated.
+    pub fn device_rect(&self, r: &DRect, pad: i32) -> IRect {
+        let ppu = self.px_per_unit();
+        let cx = self.target.x0 as f64 + self.target.width() as f64 * 0.5;
+        let cy = self.target.y0 as f64 + self.target.height() as f64 * 0.5;
+        if self.camera.rot == 0.0 {
+            IRect {
+                x0: ((r.x0 - self.camera.centre[0]) * ppu + cx).floor() as i32 - pad,
+                y0: ((r.y0 - self.camera.centre[1]) * ppu + cy).floor() as i32 - pad,
+                x1: ((r.x1 - self.camera.centre[0]) * ppu + cx).ceil() as i32 + pad,
+                y1: ((r.y1 - self.camera.centre[1]) * ppu + cy).ceil() as i32 + pad,
+            }
+        } else {
+            let (s, c) = (self.camera.rot as f64).sin_cos();
+            let mut out = IRect { x0: i32::MAX, y0: i32::MAX, x1: i32::MIN, y1: i32::MIN };
+            for (x, y) in [(r.x0, r.y0), (r.x1, r.y0), (r.x0, r.y1), (r.x1, r.y1)] {
+                let (dx, dy) = (x - self.camera.centre[0], y - self.camera.centre[1]);
+                let px = (c * dx + s * dy) * ppu + cx;
+                let py = (-s * dx + c * dy) * ppu + cy;
+                out.x0 = out.x0.min(px.floor() as i32 - pad);
+                out.y0 = out.y0.min(py.floor() as i32 - pad);
+                out.x1 = out.x1.max(px.ceil() as i32 + pad);
+                out.y1 = out.y1.max(py.ceil() as i32 + pad);
+            }
+            out
+        }
+    }
+
+    /// Moves the camera. At steady scale the centre is quantised so that
+    /// `centre · px_per_unit` is integral: a pan then moves everything by whole device pixels
+    /// and text stays on the exact atlas (C4 step 5, C6.4).
+    pub fn set_centre(&mut self, centre: [f64; 2], now: Ns, steady_scale: bool) {
+        let ppu = self.px_per_unit();
+        let c = if steady_scale && self.camera.rot == 0.0 { [(centre[0] * ppu).round() / ppu, (centre[1] * ppu).round() / ppu] } else { centre };
+        if c != self.camera.centre {
+            self.camera.centre = c;
+            self.last_move_ns = now;
+        }
+    }
+
+    pub fn set_zoom(&mut self, zoom: f64, now: Ns) {
+        let z = zoom.clamp(0.0001, 3.0);
+        if z != self.camera.zoom {
+            self.camera.zoom = z;
+            self.last_scale_change_ns = now;
+        }
+    }
+
+    /// Whether `update` must run: the camera left the fat bounds, a placement changed, or the
+    /// scale moved by more than 3 % since the last classification.
+    pub fn needs_update(&self) -> bool {
+        if self.placements_changed || self.classified_zoom == 0.0 {
+            return true;
+        }
+        if (self.camera.zoom / self.classified_zoom - 1.0).abs() > thresholds::RESCALE {
+            return true;
+        }
+        !self.fat_bounds.contains_rect(&self.world_rect())
+    }
+
+    /// C3 `update_view`. Scans the bounds columns, walks the stacking order, classifies, marks
+    /// occlusion, and diffs against the previous result.
+    ///
+    /// `members` is the workspace's row bitmap (hidden rows excluded by the caller's flags),
+    /// `z_list` its stacking order bottom → top. `opaque` returns the world rectangle a row
+    /// covers opaquely, if any. Demand changes are appended to `demand_out`.
+    ///
+    /// Sets `list_dirty` if membership, order or any level changed. Returns whether it did.
+    pub fn update(
+        &mut self,
+        pl: &Placements,
+        members: &[u64],
+        z_list: &[Row],
+        opaque: impl Fn(Row) -> Option<DRect>,
+        demand_out: &mut Vec<DemandChange>,
+    ) -> bool {
+        let world = self.world_rect();
+        let fat = world.inflate_frac(thresholds::FAT);
+        let rows = pl.len() as usize;
+        let words = rows.div_ceil(64);
+        self.vis.clear();
+        self.vis.resize(words, 0);
+        if self.level.len() < rows {
+            self.level.resize(rows, Lod::Hidden as u8);
+            self.demand.resize(rows, Lod::Hidden as u8);
+        }
+        scan_visible(&pl.bx0, &pl.by0, &pl.bx1, &pl.by1, members, &fat, &mut self.vis);
+
+        // Walk the stacking order: `visible` comes out z-ordered.
+        let ppu = self.px_per_unit() as f32;
+        let ppl = self.px_per_logical;
+        self.scratch.clear();
+        for &r in z_list {
+            let i = r as usize;
+            if self.vis[i >> 6] & (1u64 << (i & 63)) == 0 {
+                continue;
+            }
+            let h = pl.half_ext[i];
+            let scale = pl.resolved[i].scale;
+            // Box size on this output in logical px; content scale.
+            let s_w = 2.0 * h[0] * scale * ppu / ppl;
+            let s_h = 2.0 * h[1] * scale * ppu / ppl;
+            let e = self.camera.zoom as f32 * scale;
+            let f = pl.flags[i];
+            let prev = Lod::from_u8(self.level[i]);
+            let lod = classify(prev, s_w, s_h, e, f & pl_flags::HIDDEN != 0, f & pl_flags::MUST_BE_LIVE != 0, self.live_bias);
+            self.level[i] = lod as u8;
+            let prev_demand = Lod::from_u8(self.demand[i]);
+            let want = demand(prev_demand, lod, e);
+            if want != prev_demand {
+                self.demand[i] = want as u8;
+                demand_out.push(DemandChange { row: r, level: want, scale: e });
+            }
+            if lod != Lod::Hidden {
+                self.scratch.push(VisRow { row: r, lod, occluded: false });
+            }
+        }
+        // Rows that left the visible set: their demand from this view ends.
+        for v in &self.visible {
+            let i = v.row as usize;
+            if i < rows && self.vis[i >> 6] & (1u64 << (i & 63)) == 0 && self.demand[i] != Lod::Hidden as u8 {
+                self.demand[i] = Lod::Hidden as u8;
+                self.level[i] = Lod::Hidden as u8;
+                demand_out.push(DemandChange { row: v.row, level: Lod::Hidden, scale: 0.0 });
+            }
+        }
+
+        mark_occluded(&mut self.scratch, pl, &world, &opaque);
+
+        let changed = self.scratch != self.visible;
+        if changed {
+            std::mem::swap(&mut self.scratch, &mut self.visible);
+            self.list_dirty = true;
+        }
+        self.fat_bounds = fat;
+        self.classified_zoom = self.camera.zoom;
+        self.placements_changed = false;
+        changed
+    }
+
+    /// Demand this view last reported for a row.
+    pub fn demand_of(&self, row: Row) -> Lod {
+        self.demand.get(row as usize).map_or(Lod::Hidden, |&d| Lod::from_u8(d))
+    }
+
+    /// The view uniform for a frame presented at `t_present`.
+    pub fn view_gpu(&mut self, t_present: Ns, extra_flags: u32) -> ViewGpu {
+        let ppu = self.px_per_unit();
+        let (vw, vh) = (self.target.width() as f64, self.target.height() as f64);
+        let (s, c) = (self.camera.rot as f64).sin_cos();
+        let (cx, ox) = split_cell(self.camera.centre[0]);
+        let (cy, oy) = split_cell(self.camera.centre[1]);
+        let mut flags = extra_flags;
+        if self.camera.rot == 0.0 {
+            flags |= view_flags::AXIS_ALIGNED;
+        }
+        if t_present.saturating_sub(self.last_scale_change_ns) < thresholds::SETTLE_NS && self.last_scale_change_ns != 0 {
+            flags |= view_flags::SCALING;
+        }
+        if t_present.saturating_sub(self.last_move_ns) < thresholds::SETTLE_NS && self.last_move_ns != 0 {
+            flags |= view_flags::MOVING;
+        }
+        self.gpu_flags = flags;
+        // device = viewport centre + R(−rot) · rel · ppu, y down; clip = device / (viewport / 2) − 1.
+        let (kx, ky) = ((2.0 * ppu / vw) as f32, (2.0 * ppu / vh) as f32);
+        let (s, c) = (s as f32, c as f32);
+        ViewGpu {
+            cell: [cx, cy, 0],
+            flags,
+            off: [ox, oy, 0.0],
+            time: (t_present % 3_600_000_000_000) as f32 * 1e-9,
+            rel_to_clip: [[c * kx, -s * ky, 0.0, 0.0], [s * kx, c * ky, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0]],
+            viewport: [self.target.x0 as f32, self.target.y0 as f32, vw as f32, vh as f32],
+            px_per_unit: ppu as f32,
+            px_per_logical: self.px_per_logical,
+            exact_ctx: self.exact_ctx,
+            depth_tex: 0,
+            root_base: 0,
+            label_ctx: self.label_ctx,
+            _reserved: [0; 30],
+        }
+    }
+
+    /// Whether the SCALING or MOVING flag is due to clear at some future time: the time of the
+    /// settle frame, if one is needed.
+    pub fn settle_at(&self) -> Option<Ns> {
+        let latest = self.last_scale_change_ns.max(self.last_move_ns);
+        if latest != 0 && self.gpu_flags & (view_flags::SCALING | view_flags::MOVING) != 0 { Some(latest + thresholds::SETTLE_NS) } else { None }
+    }
+}
+
+/// The visibility scan: `vis[r] = bx1[r] ≥ fat.x0 && bx0[r] ≤ fat.x1 && by1[r] ≥ fat.y0 &&
+/// by0[r] ≤ fat.y1`, masked by workspace membership. O(n), branch-free per row so the compiler
+/// can compare several lanes of `f64` at a time. No index is maintained: a moving placement
+/// costs nothing beyond its four bounds.
+pub fn scan_visible(bx0: &[f64], by0: &[f64], bx1: &[f64], by1: &[f64], members: &[u64], fat: &DRect, vis: &mut [u64]) {
+    let n = bx0.len().min(by0.len()).min(bx1.len()).min(by1.len());
+    for (w, out) in vis.iter_mut().enumerate() {
+        let base = w * 64;
+        if base >= n {
+            *out = 0;
+            continue;
+        }
+        let m = members.get(w).copied().unwrap_or(0);
+        if m == 0 {
+            *out = 0;
+            continue;
+        }
+        let end = (base + 64).min(n);
+        let mut bits = 0u64;
+        let (x0, y0, x1, y1) = (&bx0[base..end], &by0[base..end], &bx1[base..end], &by1[base..end]);
+        for k in 0..end - base {
+            let hit = (x1[k] >= fat.x0) & (x0[k] <= fat.x1) & (y1[k] >= fat.y0) & (y0[k] <= fat.y1);
+            bits |= (hit as u64) << k;
+        }
+        *out = bits & m;
+    }
+}
+
+/// Occlusion bits (02a §2.2): a row is occluded when it lies wholly inside the opaque
+/// rectangle of a higher element that covers at least a quarter of the view. At most 16
+/// occluders are tracked; only true opaque rectangles count.
+fn mark_occluded(visible: &mut [VisRow], pl: &Placements, world: &DRect, opaque: &impl Fn(Row) -> Option<DRect>) {
+    use thresholds::*;
+    let view_area = (world.x1 - world.x0) * (world.y1 - world.y0);
+    let mut occluders = [DRect::default(); MAX_OCCLUDERS];
+    let mut n = 0;
+    for v in visible.iter_mut().rev() {
+        let b = pl.bounds(v.row);
+        if occluders[..n].iter().any(|o| o.contains_rect(&b)) {
+            v.occluded = true;
+            continue; // an occluded element occludes nothing new that its occluder does not
+        }
+        if n < MAX_OCCLUDERS
+            && v.lod == Lod::Live
+            && let Some(o) = opaque(v.row)
+        {
+            let cx0 = o.x0.max(world.x0);
+            let cy0 = o.y0.max(world.y0);
+            let cx1 = o.x1.min(world.x1);
+            let cy1 = o.y1.min(world.y1);
+            if cx1 > cx0 && cy1 > cy0 && (cx1 - cx0) * (cy1 - cy0) >= OCCLUDER_MIN_COVER * view_area {
+                occluders[n] = o;
+                n += 1;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shell::placements::{Authority, Pose};
+
+    #[test]
+    fn levels_follow_the_thresholds() {
+        let c = |prev, w, h, e| classify(prev, w, h, e, false, false, 1.0);
+        // No room for a label: proxy.
+        assert_eq!(c(Lod::Hidden, 39.9, 20.0, 0.2), Lod::Proxy);
+        assert_eq!(c(Lod::Hidden, 60.0, 13.9, 0.2), Lod::Proxy);
+        // Room for a label, small content scale: summary.
+        assert_eq!(c(Lod::Hidden, 40.0, 14.0, 0.164), Lod::Summary);
+        assert_eq!(c(Lod::Proxy, 46.0, 18.0, 0.164), Lod::Summary);
+        // Live from content scale 0.45.
+        assert_eq!(c(Lod::Summary, 200.0, 80.0, 0.449), Lod::Summary);
+        assert_eq!(c(Lod::Summary, 200.0, 80.0, 0.45), Lod::Live);
+        // Hidden wins; must-be-live wins over the scale but not over the size.
+        assert_eq!(classify(Lod::Live, 500.0, 500.0, 1.0, true, true, 1.0), Lod::Hidden);
+        assert_eq!(classify(Lod::Summary, 100.0, 50.0, 0.1, false, true, 1.0), Lod::Live);
+        assert_eq!(classify(Lod::Summary, 10.0, 5.0, 0.1, false, true, 1.0), Lod::Proxy);
+    }
+
+    #[test]
+    fn downward_thresholds_are_point_eight_of_the_upward_ones() {
+        let c = |prev, w, h, e| classify(prev, w, h, e, false, false, 1.0);
+        // Summary → Proxy only below 32 × 11.2.
+        assert_eq!(c(Lod::Summary, 33.0, 12.0, 0.1), Lod::Summary);
+        assert_eq!(c(Lod::Summary, 31.9, 12.0, 0.1), Lod::Proxy);
+        assert_eq!(c(Lod::Summary, 33.0, 11.1, 0.1), Lod::Proxy);
+        // The same size coming from Proxy stays Proxy: no flicker at the boundary.
+        assert_eq!(c(Lod::Proxy, 33.0, 12.0, 0.1), Lod::Proxy);
+        // Live → Summary only below 0.36.
+        assert_eq!(c(Lod::Live, 200.0, 80.0, 0.37), Lod::Live);
+        assert_eq!(c(Lod::Live, 200.0, 80.0, 0.359), Lod::Summary);
+        assert_eq!(c(Lod::Summary, 200.0, 80.0, 0.37), Lod::Summary);
+    }
+
+    #[test]
+    fn governor_bias_raises_the_live_threshold() {
+        assert_eq!(classify(Lod::Summary, 200.0, 80.0, 0.5, false, false, 1.25), Lod::Summary);
+        assert_eq!(classify(Lod::Summary, 200.0, 80.0, 0.57, false, false, 1.25), Lod::Live);
+    }
+
+    #[test]
+    fn demand_leads_the_drawn_level_by_one_zoom_step() {
+        // Summary drawn, but Live content is requested from 0.36 on.
+        assert_eq!(demand(Lod::Summary, Lod::Summary, 0.35), Lod::Summary);
+        assert_eq!(demand(Lod::Summary, Lod::Summary, 0.36), Lod::Live);
+        // Released only below 0.288.
+        assert_eq!(demand(Lod::Live, Lod::Summary, 0.30), Lod::Live);
+        assert_eq!(demand(Lod::Live, Lod::Summary, 0.28), Lod::Summary);
+        // Proxies and hidden rows ask for nothing more than their level.
+        assert_eq!(demand(Lod::Live, Lod::Proxy, 1.0), Lod::Proxy);
+        assert_eq!(demand(Lod::Summary, Lod::Hidden, 1.0), Lod::Hidden);
+    }
+
+    fn grid(n: usize) -> (Placements, Vec<u64>, Vec<Row>) {
+        let mut pl = Placements::default();
+        let mut z = Vec::new();
+        for k in 0..n {
+            let (x, y) = ((k % 40) as f64 * 300.0, (k / 40) as f64 * 130.0);
+            z.push(pl.push(0, Pose::flat(x, y), [140.0, 56.0, 0.0], 0, Authority::Authored).unwrap());
+        }
+        let mut members = vec![0u64; n.div_ceil(64)];
+        for k in 0..n {
+            members[k >> 6] |= 1 << (k & 63);
+        }
+        (pl, members, z)
+    }
+
+    #[test]
+    fn scan_matches_brute_force() {
+        let (pl, members, _) = grid(1000);
+        let fat = DRect { x0: 500.0, y0: 100.0, x1: 3000.0, y1: 900.0 };
+        let mut vis = vec![0u64; 16];
+        scan_visible(&pl.bx0, &pl.by0, &pl.bx1, &pl.by1, &members, &fat, &mut vis);
+        let mut count = 0;
+        for r in 0..1000u32 {
+            let want = pl.bounds(r).intersects(&fat);
+            let got = vis[(r >> 6) as usize] & (1 << (r & 63)) != 0;
+            assert_eq!(want, got, "row {r}");
+            count += got as u32;
+        }
+        assert!(count > 0 && count < 1000);
+    }
+
+    #[test]
+    fn scan_respects_membership() {
+        let (pl, mut members, _) = grid(200);
+        members[1] = 0; // rows 64..128 belong to another workspace
+        let fat = DRect { x0: -1e9, y0: -1e9, x1: 1e9, y1: 1e9 };
+        let mut vis = vec![0u64; 4];
+        scan_visible(&pl.bx0, &pl.by0, &pl.bx1, &pl.by1, &members, &fat, &mut vis);
+        assert_eq!(vis[0], u64::MAX);
+        assert_eq!(vis[1], 0);
+        assert_eq!(vis[3], (1u64 << 8) - 1);
+    }
+
+    fn view_over(n_cols: f64, zoom: f64) -> View {
+        let mut v = View::new(0, 0, IRect::from_size(1920, 1080), 1.0);
+        v.camera.centre = [n_cols * 150.0, 1600.0];
+        v.camera.zoom = zoom;
+        v
+    }
+
+    #[test]
+    fn update_sets_list_dirty_only_when_something_changed() {
+        let (mut pl, members, z) = grid(1000);
+        let mut v = view_over(40.0, 0.164);
+        let mut demand = Vec::new();
+        assert!(v.needs_update());
+        assert!(v.update(&pl, &members, &z, |_| None, &mut demand));
+        assert!(v.list_dirty);
+        assert_eq!(v.visible.len(), 1000, "overview zoom shows every card");
+        assert!(v.visible.iter().all(|r| r.lod == Lod::Summary), "46×18 px cards are Summary");
+        assert_eq!(demand.len(), 1000);
+        assert!(demand.iter().all(|d| d.level == Lod::Summary));
+
+        // Nothing changed: not needed, and running it anyway changes nothing.
+        v.list_dirty = false;
+        demand.clear();
+        assert!(!v.needs_update());
+        assert!(!v.update(&pl, &members, &z, |_| None, &mut demand));
+        assert!(!v.list_dirty);
+        assert!(demand.is_empty());
+
+        // A placement moves inside the view: update runs, membership and levels are the same.
+        pl.resolved[17].pos[0] += 3.0;
+        pl.refresh_bounds(17);
+        v.placements_changed = true;
+        assert!(v.needs_update());
+        assert!(!v.update(&pl, &members, &z, |_| None, &mut demand));
+        assert!(!v.list_dirty, "moving does not invalidate the draw list (K4)");
+
+        // A placement leaves the fat bounds: membership changes.
+        pl.resolved[17].pos[0] = 1.0e6;
+        pl.refresh_bounds(17);
+        v.placements_changed = true;
+        assert!(v.update(&pl, &members, &z, |_| None, &mut demand));
+        assert!(v.list_dirty);
+        assert_eq!(v.visible.len(), 999);
+        assert_eq!(demand, vec![DemandChange { row: 17, level: Lod::Hidden, scale: 0.0 }]);
+    }
+
+    #[test]
+    fn pan_inside_the_fat_bounds_needs_no_update_and_three_percent_zoom_does() {
+        let (pl, members, z) = grid(1000);
+        let mut v = view_over(40.0, 0.164);
+        let mut demand = Vec::new();
+        v.update(&pl, &members, &z, |_| None, &mut demand);
+        let w = v.world_rect();
+        // Pan by 20 % of the viewport: still inside the 25 % fat margin.
+        v.camera.centre[0] += (w.x1 - w.x0) * 0.2;
+        assert!(!v.needs_update());
+        v.camera.centre[0] += (w.x1 - w.x0) * 0.1;
+        assert!(v.needs_update(), "left the fat bounds");
+        v.update(&pl, &members, &z, |_| None, &mut demand);
+        v.camera.zoom *= 1.02;
+        assert!(!v.needs_update());
+        v.camera.zoom *= 1.02;
+        assert!(v.needs_update(), "scale moved by more than 3 %");
+    }
+
+    #[test]
+    fn zoom_walks_proxy_summary_live_with_demand() {
+        let (pl, members, z) = grid(8);
+        let mut v = View::new(0, 0, IRect::from_size(1920, 1080), 1.0);
+        v.camera.centre = [1050.0, 0.0];
+        v.camera.zoom = 0.1;
+        let mut demand = Vec::new();
+        v.update(&pl, &members, &z, |_| None, &mut demand);
+        // 280×112 units at 0.1: 28×11 px → proxy.
+        assert!(v.visible.iter().all(|r| r.lod == Lod::Proxy));
+        v.camera.zoom = 0.2;
+        demand.clear();
+        v.update(&pl, &members, &z, |_| None, &mut demand);
+        assert!(v.visible.iter().all(|r| r.lod == Lod::Summary));
+        assert!(demand.iter().all(|d| d.level == Lod::Summary));
+        v.camera.zoom = 0.4;
+        demand.clear();
+        v.update(&pl, &members, &z, |_| None, &mut demand);
+        assert!(v.visible.iter().all(|r| r.lod == Lod::Summary), "drawn level is still Summary at 0.4");
+        assert!(!demand.is_empty() && demand.iter().all(|d| d.level == Lod::Live), "Live is requested from 0.36");
+        v.camera.zoom = 0.5;
+        demand.clear();
+        v.update(&pl, &members, &z, |_| None, &mut demand);
+        assert!(v.visible.iter().all(|r| r.lod == Lod::Live));
+        assert!(demand.is_empty(), "already demanded");
+    }
+
+    #[test]
+    fn rows_behind_a_large_opaque_element_are_occluded_but_listed() {
+        let (mut pl, mut members, mut z) = grid(8);
+        // A big opaque item on top, covering the whole view.
+        let top = pl.push(0, Pose::flat(600.0, 0.0), [2000.0, 2000.0, 0.0], 0, Authority::Authored).unwrap();
+        pl.flags[top as usize] |= pl_flags::MUST_BE_LIVE;
+        members[0] |= 1 << top;
+        z.push(top);
+        let mut v = View::new(0, 0, IRect::from_size(1920, 1080), 1.0);
+        v.camera.centre = [600.0, 0.0];
+        let mut demand = Vec::new();
+        let opaque = |r: Row| if r == top { Some(pl.bounds(r)) } else { None };
+        v.update(&pl, &members, &z, opaque, &mut demand);
+        let occluded: Vec<bool> = v.visible.iter().map(|r| r.occluded).collect();
+        assert_eq!(v.visible.last().unwrap().row, top);
+        assert!(!occluded.last().unwrap());
+        assert!(occluded[..occluded.len() - 1].iter().all(|&o| o), "everything under it is occluded");
+        assert!(v.visible.len() > 1, "occluded rows keep their place in the list");
+    }
+
+    #[test]
+    fn quantised_pan_moves_by_whole_device_pixels() {
+        let mut v = View::new(0, 0, IRect::from_size(1920, 1080), 1.0);
+        v.camera.zoom = 0.164;
+        v.set_centre([1234.567, 987.654], 1, true);
+        let ppu = v.px_per_unit();
+        for c in v.camera.centre {
+            let px = c * ppu;
+            assert!((px - px.round()).abs() < 1e-6, "{px}");
+        }
+        // Not quantised while the scale changes.
+        v.set_centre([1234.567, 987.654], 2, false);
+        assert_eq!(v.camera.centre, [1234.567, 987.654]);
+    }
+
+    #[test]
+    fn device_rect_maps_world_to_pixels() {
+        let mut v = View::new(0, 0, IRect::new(100, 50, 1100, 850), 1.0);
+        v.camera.centre = [0.0, 0.0];
+        v.camera.zoom = 2.0;
+        let r = v.device_rect(&DRect { x0: -10.0, y0: -10.0, x1: 10.0, y1: 10.0 }, 0);
+        assert_eq!(r, IRect::new(580, 430, 620, 470));
+        assert_eq!(v.device_rect(&DRect { x0: -10.0, y0: -10.0, x1: 10.0, y1: 10.0 }, 2), IRect::new(578, 428, 622, 472));
+    }
+}

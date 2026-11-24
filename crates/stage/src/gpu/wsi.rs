@@ -1,0 +1,272 @@
+//! Window-system glue of the nested host: the Vulkan surface of a window, and a tap on the
+//! window's `wl_surface` for frame callbacks and presentation feedback.
+//!
+//! The swapchain commits the surface inside `vkQueuePresentKHR`, so the Stage cannot see when
+//! the host compositor takes a frame or when it reaches the screen. Both are protocol events
+//! of the commit: a `wl_surface.frame` callback (the host compositor has latched the commit:
+//! the nested host's "vblank") and a `wp_presentation` feedback (the frame is on the screen,
+//! with the host's vblank timestamp). Requests issued on the surface right before the present
+//! call attach to that commit, because both go out on the same connection in call order.
+//!
+//! The objects here live on their own event queue of the window toolkit's connection. The
+//! toolkit reads the socket; `WaylandTap::dispatch` then delivers what arrived for this queue.
+
+use super::{Gpu, GpuError, GpuResult, VkCtx};
+use crate::time::{NS_PER_SEC, Ns, now_ns};
+use ash::vk;
+use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
+use std::ffi::c_void;
+use std::ptr::NonNull;
+use std::sync::Arc;
+use wayland_backend::sys::client::{Backend, ObjectId};
+use wayland_client::protocol::{wl_callback, wl_registry, wl_surface};
+use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle};
+use wayland_protocols::wp::presentation_time::client::{wp_presentation, wp_presentation_feedback};
+use winit::window::Window;
+
+/// A window and its raw Wayland handles. Holding the window keeps the handles valid.
+#[derive(Clone)]
+pub struct WaylandWindow {
+    window: Arc<Window>,
+    display: NonNull<c_void>,
+    surface: NonNull<c_void>,
+}
+
+// SAFETY: the pointers are libwayland objects, which may be used from any thread (libwayland
+// serialises access internally); the window they belong to is kept alive by the `Arc`.
+unsafe impl Send for WaylandWindow {}
+// SAFETY: as above; no interior mutation through `&WaylandWindow`.
+unsafe impl Sync for WaylandWindow {}
+
+impl std::fmt::Debug for WaylandWindow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WaylandWindow").field("id", &self.window.id()).finish()
+    }
+}
+
+impl WaylandWindow {
+    /// Takes the Wayland handles of a window. Fails when the window is not a Wayland window.
+    pub fn of(window: Arc<Window>) -> GpuResult<WaylandWindow> {
+        let display = match window.display_handle().map(|h| h.as_raw()) {
+            Ok(RawDisplayHandle::Wayland(h)) => h.display,
+            _ => return Err(GpuError::Platform("the window is not on a Wayland display".into())),
+        };
+        let surface = match window.window_handle().map(|h| h.as_raw()) {
+            Ok(RawWindowHandle::Wayland(h)) => h.surface,
+            _ => return Err(GpuError::Platform("the window has no Wayland surface".into())),
+        };
+        Ok(WaylandWindow { window, display, surface })
+    }
+
+    pub fn window(&self) -> &Window {
+        &self.window
+    }
+
+    /// Creates the Vulkan surface of the window.
+    pub(crate) fn create_surface(&self, gpu: &Gpu) -> GpuResult<vk::SurfaceKHR> {
+        let Some(ext) = gpu.shared.wayland_ext.as_ref() else {
+            return Err(GpuError::Missing("device created without window-system extensions".into()));
+        };
+        let info = vk::WaylandSurfaceCreateInfoKHR::default().display(self.display.as_ptr()).surface(self.surface.as_ptr());
+        // SAFETY: `display` and `surface` are the live wl_display and wl_surface of `window`,
+        // which this value keeps alive; the surface is destroyed by its swapchain owner before
+        // the last `WaylandWindow` clone it holds is dropped.
+        unsafe { ext.create_wayland_surface(&info, None) }.ctx("vkCreateWaylandSurfaceKHR")
+    }
+}
+
+/// Which frame an event belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FrameTag {
+    pub output: usize,
+    pub serial: u64,
+}
+
+/// What the host compositor reported about a commit.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum WlEvent {
+    /// The host compositor took the commit of this frame (frame callback). `t` is when the
+    /// callback was dispatched here.
+    Latched { tag: FrameTag, t: Ns },
+    /// The frame reached the screen at the host's vblank `ts`; `refresh_ns` is the host
+    /// output's refresh period (0 if unknown).
+    Presented { tag: FrameTag, ts: Ns, refresh_ns: u32 },
+    /// The frame was never shown.
+    Discarded { tag: FrameTag },
+}
+
+/// State of the tap's event queue.
+#[derive(Debug, Default)]
+pub struct WlState {
+    pub events: Vec<WlEvent>,
+    presentation: Option<wp_presentation::WpPresentation>,
+    /// Clock of presentation timestamps (`clockid_t`); 1 is `CLOCK_MONOTONIC`.
+    pub clock_id: Option<u32>,
+}
+
+impl Dispatch<wl_registry::WlRegistry, ()> for WlState {
+    fn event(state: &mut Self, registry: &wl_registry::WlRegistry, event: wl_registry::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
+        if let wl_registry::Event::Global { name, interface, .. } = event
+            && interface == "wp_presentation"
+            && state.presentation.is_none()
+        {
+            state.presentation = Some(registry.bind::<wp_presentation::WpPresentation, _, _>(name, 1, qh, ()));
+        }
+    }
+}
+
+impl Dispatch<wp_presentation::WpPresentation, ()> for WlState {
+    fn event(state: &mut Self, _: &wp_presentation::WpPresentation, event: wp_presentation::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let wp_presentation::Event::ClockId { clk_id } = event {
+            state.clock_id = Some(clk_id);
+        }
+    }
+}
+
+impl Dispatch<wl_callback::WlCallback, FrameTag> for WlState {
+    fn event(state: &mut Self, _: &wl_callback::WlCallback, event: wl_callback::Event, tag: &FrameTag, _: &Connection, _: &QueueHandle<Self>) {
+        if let wl_callback::Event::Done { .. } = event
+            && tag.output != STOP_OUTPUT
+        {
+            state.events.push(WlEvent::Latched { tag: *tag, t: now_ns() });
+        }
+    }
+}
+
+impl Dispatch<wp_presentation_feedback::WpPresentationFeedback, FrameTag> for WlState {
+    fn event(state: &mut Self, _: &wp_presentation_feedback::WpPresentationFeedback, event: wp_presentation_feedback::Event, tag: &FrameTag, _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            wp_presentation_feedback::Event::Presented { tv_sec_hi, tv_sec_lo, tv_nsec, refresh, .. } => {
+                let secs = ((tv_sec_hi as u64) << 32) | tv_sec_lo as u64;
+                // Timestamps on another clock than CLOCK_MONOTONIC cannot be compared with
+                // ours: fall back to the time of receipt.
+                let ts = if state.clock_id == Some(1) { secs * NS_PER_SEC + tv_nsec as u64 } else { now_ns() };
+                state.events.push(WlEvent::Presented { tag: *tag, ts, refresh_ns: refresh });
+            }
+            wp_presentation_feedback::Event::Discarded => state.events.push(WlEvent::Discarded { tag: *tag }),
+            _ => {}
+        }
+    }
+}
+
+/// The tap on the toolkit's connection: its own event queue with the presentation global.
+pub struct WaylandTap {
+    conn: Connection,
+    queue: EventQueue<WlState>,
+    pub state: WlState,
+}
+
+impl std::fmt::Debug for WaylandTap {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WaylandTap").field("clock_id", &self.state.clock_id).field("has_presentation", &self.state.presentation.is_some()).finish()
+    }
+}
+
+/// The part of the tap a present thread uses: issues the requests that attach to the next
+/// commit of one surface.
+#[derive(Clone, Debug)]
+pub struct SurfaceTap {
+    conn: Connection,
+    surface: wl_surface::WlSurface,
+    presentation: Option<wp_presentation::WpPresentation>,
+    qh: QueueHandle<WlState>,
+    output: usize,
+}
+
+/// Ends the tap's thread.
+#[derive(Clone, Debug)]
+pub struct TapStopper {
+    conn: Connection,
+    qh: QueueHandle<WlState>,
+    stop: Arc<std::sync::atomic::AtomicBool>,
+}
+
+/// Tag of the wake-up sync that ends the tap thread.
+const STOP_OUTPUT: usize = usize::MAX;
+
+impl WaylandTap {
+    /// Attaches to the connection of `window`'s display and binds `wp_presentation`.
+    pub fn new(window: &WaylandWindow) -> GpuResult<WaylandTap> {
+        // SAFETY: `window.display` is the live wl_display of a window that outlives this tap
+        // (the nested host joins the tap thread before it drops its windows). A guest backend
+        // never closes the display.
+        let backend = unsafe { Backend::from_foreign_display(window.display.as_ptr().cast()) };
+        let conn = Connection::from_backend(backend);
+        let mut queue = conn.new_event_queue::<WlState>();
+        let qh = queue.handle();
+        let _registry = conn.display().get_registry(&qh, ());
+        let mut state = WlState::default();
+        // Two round trips: the globals, then the events of the bound presentation global
+        // (its clock id). Start-up only.
+        for _ in 0..2 {
+            queue.roundtrip(&mut state).map_err(|e| GpuError::Platform(format!("wayland roundtrip: {e}")))?;
+        }
+        Ok(WaylandTap { conn, queue, state })
+    }
+
+    /// Whether the host compositor reports presentation times on `CLOCK_MONOTONIC`.
+    pub fn has_presentation_clock(&self) -> bool {
+        self.state.presentation.is_some() && self.state.clock_id == Some(1)
+    }
+
+    /// The tap for one window's surface, for its present thread.
+    pub fn surface(&self, window: &WaylandWindow, output: usize) -> GpuResult<SurfaceTap> {
+        // SAFETY: `window.surface` is the live wl_surface of a window that the caller keeps
+        // alive for as long as the returned tap is used; the interface matches.
+        let id = unsafe { ObjectId::from_ptr(wl_surface::WlSurface::interface(), window.surface.as_ptr().cast()) }
+            .map_err(|_| GpuError::Platform("foreign wl_surface".into()))?;
+        let surface = wl_surface::WlSurface::from_id(&self.conn, id).map_err(|_| GpuError::Platform("foreign wl_surface".into()))?;
+        Ok(SurfaceTap { conn: self.conn.clone(), surface, presentation: self.state.presentation.clone(), qh: self.queue.handle(), output })
+    }
+
+    pub fn stopper(&self) -> TapStopper {
+        TapStopper { conn: self.conn.clone(), qh: self.queue.handle(), stop: Arc::new(std::sync::atomic::AtomicBool::new(false)) }
+    }
+
+    /// Body of the tap thread: blocks on the connection, dispatches this queue, and forwards
+    /// what the host compositor reported. The toolkit's own reader may consume the socket's
+    /// readiness without waking anyone for this queue, so the tap has a reader of its own
+    /// (libwayland lets several threads read one connection).
+    pub fn run(mut self, stopper: TapStopper, mut tx: crate::sync::Sender<WlEvent>, stats: Arc<crate::sync::ThreadStats>) {
+        stats.register();
+        loop {
+            if self.queue.blocking_dispatch(&mut self.state).is_err() {
+                return;
+            }
+            stats.woke();
+            for ev in self.state.events.drain(..) {
+                tx.send(ev);
+            }
+            if stopper.stop.load(std::sync::atomic::Ordering::Relaxed) {
+                return;
+            }
+        }
+    }
+}
+
+impl TapStopper {
+    /// Asks the tap thread to end: sets the flag and makes the compositor send one event to
+    /// the tap's queue so that its blocking dispatch returns.
+    pub fn stop(&self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        let _ = self.conn.display().sync(&self.qh, FrameTag { output: STOP_OUTPUT, serial: 0 });
+        let _ = self.conn.flush();
+    }
+}
+
+impl SurfaceTap {
+    /// Call right before the present of frame `serial`: asks for the frame callback and the
+    /// presentation feedback of the commit that the present call is about to make.
+    pub fn before_present(&self, serial: u64) {
+        let tag = FrameTag { output: self.output, serial };
+        self.surface.frame(&self.qh, tag);
+        if let Some(p) = &self.presentation {
+            p.feedback(&self.surface, &self.qh, tag);
+        }
+    }
+
+    /// Sends buffered requests. The present call flushes too; this covers a failed present.
+    pub fn flush(&self) {
+        let _ = self.conn.flush();
+    }
+}

@@ -9171,6 +9171,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "lince-compositor"
+version = "0.1.0"
+
+[[package]]
+name = "lince-content"
+version = "0.1.0"
+
+[[package]]
 name = "lince-document"
 version = "0.8.0"
 dependencies = [
@@ -9193,6 +9201,10 @@ dependencies = [
  "tempfile",
  "zip",
 ]
+
+[[package]]
+name = "lince-dynamics"
+version = "0.1.0"
 
 [[package]]
 name = "lince-editor"
@@ -9500,6 +9512,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "lince-next"
+version = "0.1.0"
+
+[[package]]
 name = "lince-park"
 version = "0.8.0"
 dependencies = [
@@ -9688,6 +9704,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "lince-stage"
+version = "0.1.0"
+dependencies = [
+ "ash",
+ "bytemuck",
+ "naga",
+ "parley",
+ "raw-window-handle",
+ "rtrb",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+ "skrifa 0.44.0",
+ "swash",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+ "winit",
+]
+
+[[package]]
 name = "lince-utils"
 version = "0.8.0"
 dependencies = [
@@ -9719,6 +9756,10 @@ dependencies = [
  "serde",
  "serde_json",
 ]
+
+[[package]]
+name = "lince-wire"
+version = "0.1.0"
 
 [[package]]
 name = "linebender_resource_handle"

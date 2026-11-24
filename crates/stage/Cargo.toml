@@ -1,0 +1,41 @@
+[package]
+name = "lince-stage"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Rendering spine of the Lince compositor core: Stage, scene tables, frame clocks, hosts"
+
+# Member of the main workspace since 24 November (the direct build of the new core).
+
+[lib]
+name = "lince_stage"
+path = "src/lib.rs"
+
+[[bin]]
+name = "stage-proof"
+path = "src/bin/stage-proof.rs"
+
+[dependencies]
+# GPU layer
+ash = "=0.38.0"
+naga = { version = "=30.0.2", features = ["wgsl-in", "spv-out"] }
+bytemuck = { version = "=1.25.2", features = ["derive"] }
+# threads and rings
+rtrb = "=0.3.5"
+rustix = { version = "=1.1.6", features = ["event", "time", "thread", "fs"] }
+# nested host
+winit = { version = "=0.30.13", default-features = false, features = ["rwh_06", "wayland", "wayland-dlopen"] }
+raw-window-handle = "=0.6.2"
+wayland-client = "=0.31.15"
+wayland-backend = { version = "=0.3.17", features = ["client_system"] }
+wayland-protocols = { version = "=0.32.13", features = ["client"] }
+# labels: shaping and exact-size hinted raster
+parley = { version = "=0.11.1", default-features = false, features = ["std"] }
+swash = "=0.2.10"
+skrifa = "=0.44.0"
+# measurement output
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+
+[lints]
+workspace = true

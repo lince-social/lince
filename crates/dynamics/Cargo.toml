@@ -1,0 +1,11 @@
+[package]
+name = "lince-dynamics"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The physics thread of the new interface core: rigid bodies, Areas of Influence, the graph layout, pose snapshots."
+
+[dependencies]
+
+[lints]
+workspace = true

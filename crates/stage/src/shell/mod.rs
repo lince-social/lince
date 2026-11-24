@@ -1,0 +1,236 @@
+//! The Stage-owned world model: placements, workspaces, views (design: `02a` Part 2, `04c` C3).
+//!
+//! Three levels stay apart: content (identity and state, Content thread), presentation (a
+//! placement with a size, here), and view (a camera on a workspace; any number, they own
+//! nothing).
+
+pub mod placements;
+pub mod view;
+
+use crate::scene::alloc::ArenaRange;
+use crate::scene::types::StyleId;
+use placements::{Authority, Placements, Pose, Row};
+use view::View;
+
+/// A relation arrow or force arrow between two placements (C3).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EdgeRec {
+    pub a: Row,
+    pub b: Row,
+    pub style: StyleId,
+    /// Premultiplied literal.
+    pub colour: u32,
+    /// `prim_flags::ARROW_A | ARROW_B`.
+    pub flags: u32,
+}
+
+/// One Stage-encoded stream: an arena range of `ROOT_DIRECT` prims, re-encoded only when its
+/// inputs change (C3 table: proxies, edges, marks).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Stream {
+    pub range: ArenaRange,
+    /// The inputs changed since the range was encoded.
+    pub dirty: bool,
+}
+
+/// Simulation state of a workspace's dynamics.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum DynState {
+    #[default]
+    Off,
+    Settled,
+    Awake,
+}
+
+/// The canvas background of a workspace: a procedural grid, colours as literals.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Background {
+    /// Grid spacing in world units.
+    pub spacing: f64,
+    /// Line thickness in world units; never drawn thinner than one device px.
+    pub thickness: f32,
+    /// Opaque background colour, RGBA in [0, 1].
+    pub bg: [f32; 4],
+    /// Line colour, premultiplied RGBA.
+    pub line: [f32; 4],
+}
+
+impl Default for Background {
+    fn default() -> Self {
+        Background { spacing: 64.0, thickness: 1.0, bg: [0.075, 0.08, 0.095, 1.0], line: [0.14, 0.15, 0.18, 1.0] }
+    }
+}
+
+/// A workspace: a stacking order over some rows of the placement table, plus its streams.
+#[derive(Debug, Default)]
+pub struct Workspace {
+    /// Bottom → top. `z_rank` is its inverse (invariant W2).
+    pub z_list: Vec<Row>,
+    /// Bitmap over rows: member of this workspace.
+    pub members: Vec<u64>,
+    pub edges: Vec<EdgeRec>,
+    /// Incidence of the edge list: (row, row at the other end), sorted by the first row. An
+    /// `Edge` prim needs no CPU work when an end moves, but the arrow's old and new extent
+    /// must still be damaged; this index finds the arrows of a row. Rebuilt with the edge set.
+    pub incident: Vec<(Row, Row)>,
+    pub proxies: Stream,
+    pub edge_stream: Stream,
+    pub marks: Stream,
+    pub dynamics: DynState,
+    pub background: Background,
+    /// Views currently looking at it.
+    pub shown_by: Vec<u32>,
+}
+
+impl Workspace {
+    /// The rows at the other end of every edge of `row`. O(log E + degree).
+    pub fn incident_of(&self, row: Row) -> &[(Row, Row)] {
+        let start = self.incident.partition_point(|&(a, _)| a < row);
+        let end = start + self.incident[start..].partition_point(|&(a, _)| a == row);
+        &self.incident[start..end]
+    }
+}
+
+/// Placements, workspaces and views.
+#[derive(Debug, Default)]
+pub struct Shell {
+    pub placements: Placements,
+    pub workspaces: Vec<Workspace>,
+    pub views: Vec<View>,
+}
+
+impl Shell {
+    pub fn add_workspace(&mut self) -> u8 {
+        self.workspaces.push(Workspace::default());
+        (self.workspaces.len() - 1) as u8
+    }
+
+    pub fn add_view(&mut self, view: View) -> u32 {
+        let id = self.views.len() as u32;
+        if let Some(ws) = self.workspaces.get_mut(view.workspace as usize) {
+            ws.shown_by.push(id);
+        }
+        self.views.push(view);
+        id
+    }
+
+    /// Adds a placement on top of its workspace's stacking order.
+    pub fn add_placement(&mut self, workspace: u8, pose: Pose, half_ext: [f32; 3], colour: u32, authority: Authority) -> Option<Row> {
+        let row = self.placements.push(workspace, pose, half_ext, colour, authority)?;
+        let ws = self.workspaces.get_mut(workspace as usize)?;
+        self.placements.z_rank[row as usize] = ws.z_list.len() as u32;
+        ws.z_list.push(row);
+        let w = (row >> 6) as usize;
+        if ws.members.len() <= w {
+            ws.members.resize(w + 1, 0);
+        }
+        ws.members[w] |= 1u64 << (row & 63);
+        ws.proxies.dirty = true;
+        self.mark_placements_changed(workspace);
+        Some(row)
+    }
+
+    /// Raises a row to the top of its workspace: remove and insert in `z_list`, renumber the
+    /// affected span, mirror in the proxy stream (02a §2.2 "Stacking"). O(n) with a 4-byte
+    /// element; happens on selection, never per frame.
+    pub fn raise(&mut self, row: Row) {
+        let wsi = self.placements.workspace[row as usize];
+        let Some(ws) = self.workspaces.get_mut(wsi as usize) else {
+            return;
+        };
+        let from = self.placements.z_rank[row as usize] as usize;
+        if from + 1 == ws.z_list.len() || ws.z_list.get(from) != Some(&row) {
+            return;
+        }
+        ws.z_list.remove(from);
+        ws.z_list.push(row);
+        for (k, &r) in ws.z_list.iter().enumerate().skip(from) {
+            self.placements.z_rank[r as usize] = k as u32;
+        }
+        ws.proxies.dirty = true;
+        self.mark_placements_changed(wsi);
+    }
+
+    /// Replaces the edge list of a workspace (`ShellRequest::SetEdges`).
+    pub fn set_edges(&mut self, workspace: u8, edges: Vec<EdgeRec>) {
+        if let Some(ws) = self.workspaces.get_mut(workspace as usize) {
+            ws.incident.clear();
+            ws.incident.reserve(edges.len() * 2);
+            for e in &edges {
+                ws.incident.push((e.a, e.b));
+                ws.incident.push((e.b, e.a));
+            }
+            ws.incident.sort_unstable();
+            ws.edges = edges;
+            ws.edge_stream.dirty = true;
+        }
+    }
+
+    /// A placement of `workspace` moved, resized or was reordered: its views must re-check
+    /// visibility at their next frame.
+    #[inline]
+    pub fn mark_placements_changed(&mut self, workspace: u8) {
+        if let Some(ws) = self.workspaces.get(workspace as usize) {
+            for &v in &ws.shown_by {
+                self.views[v as usize].placements_changed = true;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::geom::IRect;
+
+    fn shell_with(n: usize) -> (Shell, Vec<Row>) {
+        let mut s = Shell::default();
+        let ws = s.add_workspace();
+        s.add_view(View::new(ws, 0, IRect::from_size(100, 100), 1.0));
+        let rows = (0..n).map(|k| s.add_placement(ws, Pose::flat(k as f64, 0.0), [1.0, 1.0, 0.0], 0, Authority::Authored).unwrap()).collect();
+        (s, rows)
+    }
+
+    #[test]
+    fn z_rank_is_the_inverse_of_z_list() {
+        let (mut s, rows) = shell_with(6);
+        s.raise(rows[2]);
+        s.raise(rows[0]);
+        let ws = &s.workspaces[0];
+        assert_eq!(ws.z_list, vec![rows[1], rows[3], rows[4], rows[5], rows[2], rows[0]]);
+        for (k, &r) in ws.z_list.iter().enumerate() {
+            assert_eq!(s.placements.z_rank[r as usize], k as u32);
+        }
+    }
+
+    #[test]
+    fn structural_changes_dirty_the_right_things() {
+        let (mut s, rows) = shell_with(3);
+        s.workspaces[0].proxies.dirty = false;
+        s.views[0].placements_changed = false;
+        s.raise(rows[0]);
+        assert!(s.workspaces[0].proxies.dirty, "z order changed: the proxy stream is re-encoded");
+        assert!(s.views[0].placements_changed);
+        // Raising the top row changes nothing.
+        s.workspaces[0].proxies.dirty = false;
+        s.views[0].placements_changed = false;
+        s.raise(rows[0]);
+        assert!(!s.workspaces[0].proxies.dirty && !s.views[0].placements_changed);
+        // Edges only dirty the edge stream.
+        s.set_edges(0, vec![EdgeRec { a: rows[0], b: rows[1], style: StyleId(1), colour: 0, flags: 0 }]);
+        assert!(s.workspaces[0].edge_stream.dirty && !s.workspaces[0].proxies.dirty);
+    }
+
+    #[test]
+    fn incidence_lists_both_ends_of_every_edge() {
+        let (mut s, rows) = shell_with(5);
+        let e = |a: usize, b: usize| EdgeRec { a: rows[a], b: rows[b], style: StyleId(1), colour: 0, flags: 0 };
+        s.set_edges(0, vec![e(0, 1), e(0, 2), e(3, 0), e(1, 2)]);
+        let ws = &s.workspaces[0];
+        let others = |r: usize| ws.incident_of(rows[r]).iter().map(|&(_, o)| o).collect::<Vec<_>>();
+        assert_eq!(others(0), vec![rows[1], rows[2], rows[3]]);
+        assert_eq!(others(1), vec![rows[0], rows[2]]);
+        assert_eq!(others(3), vec![rows[0]]);
+        assert!(others(4).is_empty());
+    }
+}

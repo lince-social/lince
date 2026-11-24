@@ -1,0 +1,774 @@
+//! One frame on one output (design: `04c` C4 `compose`).
+//!
+//! ```text
+//! compose(o, t_present):
+//!  1. apply every complete Txn                                                      O(updates)
+//!  2. sample dynamics at t_present − D → root shadows of moving items               O(moving)
+//!  3. step Stage animations (here: the camera sweep)                                O(active)
+//!  5. cameras: quantise at steady scale; update_view if needed; view uniforms
+//!  6. gather damage for o (early exit to "full")
+//!  7. no damage and nothing forced → clock Idle; return
+//!  8. governor: this frame's tier
+//!  9. flush tables into staging; copy each view's commands, or the damage-filtered
+//!     subset when the damage is under 25 % of the output                            O(changed) + O(commands)
+//! 10. record: table copies · output pass with scissor = damage: background, segments
+//! 11. submit; hand the frame to the host
+//! 12. gpu.free_at = max(now, gpu.free_at) + predicted GPU time of what was submitted
+//! ```
+//!
+//! What a frame may and may not do is the contract of `04d` §5: nothing here re-encodes a
+//! prim, rebuilds a list that is not dirty, or scans what a dirty flag covers. The frame path
+//! allocates nothing in steady state (scratch buffers are reused) and holds no lock across work.
+
+use super::{MAX_OUTPUTS, OutputState, Stage};
+use crate::geom::IRect;
+use crate::gpu::{AcquireWait, FrameEncoder, GpuResult, GridParams, LoadKind, SubmitInfo, Submitted, TargetImage};
+use crate::host::{CursorUpdate, Host, PresentInfo};
+use crate::measure::{FrameCounts, FrameRec, MissReason};
+use crate::present::clock::{ClockState, FrameClass};
+use crate::present::sampling::{Blend, TICK_NS, blend_for, render_delay, sample_pose};
+use crate::scene::damage::Region;
+use crate::scene::drawlist::owner_world_rect;
+use crate::scene::streams::{encode_edges, encode_proxies};
+use crate::scene::table::Table;
+use crate::scene::types::{DrawCmd, StyleId, ViewGpu, root_flags, view_flags};
+use crate::shell::placements::{Authority, ContentRef, Row};
+use crate::shell::view::{FlatCamera, thresholds};
+use crate::shell::{DynState, Shell, Stream};
+use crate::stage::proto::UiEvent;
+use crate::stage::{GlidePolicy, set_timer};
+use crate::text::exact::UPLOAD_BUDGET_BYTES;
+use crate::time::{Ns, now_ns, thread_cpu_ns};
+use bytemuck::Pod;
+use std::sync::atomic::Ordering;
+
+/// Views one output can show at once (main view, previews, HUD: a handful).
+const MAX_VIEWS_PER_OUTPUT: usize = 4;
+
+/// A view's part of a frame, kept between the build and the record steps.
+#[derive(Clone, Copy)]
+struct ViewFrame {
+    id: u32,
+    gpu: ViewGpu,
+    grid: GridParams,
+    target: IRect,
+}
+
+/// What `record` produced.
+struct Recorded {
+    submitted: Submitted,
+    region: Region,
+    commands: u32,
+    prims: u64,
+    /// When recording ended and the submit call began.
+    t_recorded: Ns,
+}
+
+/// Damages the box of `row`, grown to its chunk bounds, on every output that shows it.
+fn damage_row_in(shell: &Shell, outputs: &mut [OutputState], row: Row, bounds: &crate::geom::Rect) {
+    let pl = &shell.placements;
+    let world = owner_world_rect(pl, row, bounds);
+    let rank = pl.z_rank[row as usize];
+    let Some(ws) = shell.workspaces.get(pl.workspace[row as usize] as usize) else {
+        return;
+    };
+    for &v in &ws.shown_by {
+        let view = &shell.views[v as usize];
+        let out = &mut outputs[view.output as usize];
+        out.damage.add(view.device_rect(&world, 2).intersect(&view.target), rank);
+        out.dirty = true;
+    }
+}
+
+/// Damages the arrows of `row` on the views that show it: for each edge, the box spanned by
+/// the two end centres (the arrow lies on the line between them), padded for its width and
+/// head. Called before and after a placement moves while the damage is still partial; `Edge`
+/// prims need no other CPU work when an end moves.
+pub(super) fn damage_edges_in(shell: &Shell, outputs: &mut [OutputState], row: Row, edge_width: f32) {
+    let pl = &shell.placements;
+    let Some(ws) = shell.workspaces.get(pl.workspace[row as usize] as usize) else {
+        return;
+    };
+    let incident = ws.incident_of(row);
+    if incident.is_empty() {
+        return;
+    }
+    let a = pl.resolved[row as usize].pos;
+    for &v in &ws.shown_by {
+        let view = &shell.views[v as usize];
+        let out = &mut outputs[view.output as usize];
+        // Half the widest the arrow gets: its head, plus the anti-aliasing fringe.
+        let width_px = (edge_width * view.px_per_unit() as f32).max(1.0);
+        let pad = (0.45 * (4.0 * width_px).max(7.0) + 3.0).ceil() as i32;
+        for &(_, other) in incident {
+            if out.damage.current.is_full() {
+                break;
+            }
+            let b = pl.resolved[other as usize].pos;
+            let world = crate::geom::DRect { x0: a[0].min(b[0]), y0: a[1].min(b[1]), x1: a[0].max(b[0]), y1: a[1].max(b[1]) };
+            out.damage.add(view.device_rect(&world, pad).intersect(&view.target), 0);
+        }
+        out.dirty = true;
+    }
+}
+
+/// Stages a table's dirty ranges and records its copy (C2.3 `flush` and `record`).
+fn flush_table<T: Pod>(enc: &mut FrameEncoder<'_>, table: &mut Table<T>, n: &mut FrameCounts) -> GpuResult<()> {
+    if table.dirty().is_empty() {
+        return Ok(());
+    }
+    if enc.ensure_table_bytes(table.id(), table.required_bytes())? {
+        // New, larger buffer: one full copy from the shadow.
+        table.mark_all_dirty();
+    }
+    n.nodes_written += table.dirty().slots();
+    let regions = table.flush(&mut enc.staging())?;
+    n.table_regions += regions.as_slice().len() as u32;
+    enc.copy_table(table.id(), regions.as_slice())
+}
+
+impl<H: Host> Stage<H> {
+    /// Composes output `o` for the vblank its clock is armed for.
+    pub(crate) fn compose(&mut self, o: usize) {
+        let cpu0 = thread_cpu_ns();
+        let t_latch = now_ns();
+        let ClockState::Armed { target: target_vblank, .. } = self.outputs[o].clock.state else {
+            return;
+        };
+        let t_present = target_vblank + self.outputs[o].desc.present_latency_ns;
+        let mut n = FrameCounts::default();
+
+        // 1. Apply every complete transaction (and whatever else arrived).
+        self.on_mail();
+        n.txns_applied = std::mem::take(&mut self.txns_since_frame);
+
+        // 2. Sample dynamics at t_present − D.
+        n.poses_sampled = self.sample_dynamics(o, t_present, t_latch);
+        if !self.gliding.is_empty() && t_latch >= self.next_glide_scan {
+            self.settle(t_latch);
+        }
+
+        // 3 + 5. Cameras, visibility and level of detail, view uniforms.
+        let tier = self.outputs[o].governor.settings();
+        let mut views: [Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT] = [None; MAX_VIEWS_PER_OUTPUT];
+        let view_count = self.outputs[o].views.len().min(MAX_VIEWS_PER_OUTPUT);
+        for k in 0..view_count {
+            let vi = self.outputs[o].views[k];
+            let sweep_x = self.sweep_centre(vi, t_present);
+            let view = &mut self.shell.views[vi as usize];
+            let (prev_cam, prev_flags): (FlatCamera, u32) = (view.camera, view.gpu_flags);
+            if let Some(x) = sweep_x {
+                let steady = t_present.saturating_sub(view.last_scale_change_ns) >= thresholds::SETTLE_NS;
+                let y = view.camera.centre[1];
+                view.set_centre([x, y], t_latch, steady);
+            }
+            if view.live_bias != tier.live_bias {
+                view.live_bias = tier.live_bias;
+                view.placements_changed = true;
+            }
+            let extra = if tier.no_shadows { view_flags::NO_SHADOW } else { 0 };
+            let gpu = view.view_gpu(t_present, extra);
+            // A camera change moves every pixel; a flag that changes what is drawn (scaling
+            // begins or settles, shadows switch) redraws the output once.
+            let mut redraw_flags = view_flags::SCALING | view_flags::NO_SHADOW;
+            if view.camera.rot != 0.0 {
+                redraw_flags |= view_flags::MOVING;
+            }
+            if view.camera != prev_cam || view.drawn_camera != Some(view.camera) || (gpu.flags ^ prev_flags) & redraw_flags != 0 {
+                self.outputs[o].damage.add_full();
+            }
+            if view.needs_update() {
+                n.view_updates += 1;
+                self.counters.view_updates += 1;
+                self.demand_scratch.clear();
+                let wsi = view.workspace as usize;
+                let ws = &self.shell.workspaces[wsi];
+                let items = &self.items;
+                let pl = &self.shell.placements;
+                let opaque = |row: Row| match pl.content[row as usize] {
+                    ContentRef::Native(i) => items.get(i as usize).and_then(|it| it.opaque).map(|r| owner_world_rect(pl, row, &r)),
+                    ContentRef::None => None,
+                };
+                view.update(pl, &ws.members, &ws.z_list, opaque, &mut self.demand_scratch);
+                // One coalesced Demand per content whose level over all views changed (W4: a
+                // view owns no content; closing or zooming one view only lowers the demand
+                // when no other view still asks for more).
+                for d in &self.demand_scratch {
+                    let ContentRef::Native(item) = self.shell.placements.content[d.row as usize] else {
+                        continue;
+                    };
+                    let ws = &self.shell.workspaces[self.shell.placements.workspace[d.row as usize] as usize];
+                    let level = ws.shown_by.iter().map(|&v| self.shell.views[v as usize].demand_of(d.row)).max().unwrap_or(d.level);
+                    let slot = d.row as usize;
+                    if self.row_demand.len() <= slot {
+                        self.row_demand.resize(slot + 1, 0);
+                    }
+                    if self.row_demand[slot] != level as u8 {
+                        self.row_demand[slot] = level as u8;
+                        self.links.ui_tx.send(UiEvent::Demand { item, level, scale: d.scale });
+                        self.counters.demand_events += 1;
+                    }
+                }
+            }
+            let view = &self.shell.views[vi as usize];
+            let bg = &self.shell.workspaces[view.workspace as usize].background;
+            let ppu = view.px_per_unit();
+            let spacing_px = (bg.spacing * ppu) as f32;
+            let grid = GridParams {
+                bg: bg.bg,
+                line: bg.line,
+                centre: [view.target.x0 as f32 + view.target.width() as f32 * 0.5, view.target.y0 as f32 + view.target.height() as f32 * 0.5],
+                phase: [(view.camera.centre[0] / bg.spacing).rem_euclid(1.0) as f32, (view.camera.centre[1] / bg.spacing).rem_euclid(1.0) as f32],
+                spacing_px,
+                thickness_px: (bg.thickness * ppu as f32).max(1.0),
+                // Fade out when the spacing falls under 4 device px.
+                strength: ((spacing_px - 2.0) * 0.5).clamp(0.0, 1.0),
+                pad: 0.0,
+            };
+            views[k] = Some(ViewFrame { id: vi, gpu, grid, target: view.target });
+        }
+        let t_built_views = now_ns();
+        let _ = t_built_views;
+
+        // 6 + 7. No damage and nothing forced: nothing to draw.
+        let continuous = self.continuous(o);
+        if self.outputs[o].damage.current.is_empty() && !self.text.has_pending() {
+            let action = if continuous {
+                // A continuous source is visible but changed nothing this period: look again
+                // at the next vblank.
+                let ctx = self.arm_ctx(o, t_latch);
+                self.outputs[o].clock.compose_deferred(&ctx)
+            } else {
+                self.outputs[o].governor.on_idle();
+                self.outputs[o].clock.compose_idle()
+            };
+            self.apply_timer(o, action);
+            self.status.idle[o].store(self.outputs[o].clock.state == ClockState::Idle, Ordering::Relaxed);
+            return;
+        }
+
+        // The target image, with its age.
+        let Some(acquired) = self.host.acquire(o) else {
+            self.defer(o, t_latch);
+            return;
+        };
+
+        // Streams the Stage encodes itself, and the draw lists, only where dirty.
+        for vf in views.iter().flatten() {
+            let wsi = self.shell.views[vf.id as usize].workspace as usize;
+            self.encode_streams(wsi);
+            if self.shell.views[vf.id as usize].list_dirty {
+                self.rebuild_list(vf.id);
+                n.list_rebuilds += 1;
+            }
+        }
+        self.send_raster_requests();
+        let t_built = now_ns();
+
+        // 9–11. Stage, record, submit.
+        let serial = self.serial + 1;
+        let recorded = match self.record(o, serial, acquired.image, acquired.wait, &views, &mut n) {
+            Ok(r) => r,
+            Err(_) => {
+                // Staging or a frame slot ran out before anything was changed, or the device
+                // failed. Table contents that were staged for the abandoned frame are staged
+                // again next time.
+                self.mark_tables_dirty();
+                self.defer(o, t_latch);
+                return;
+            }
+        };
+        let t_submitted = now_ns();
+        self.serial = serial;
+        self.status.submissions.fetch_add(1, Ordering::Relaxed);
+        self.status.frames[o].fetch_add(1, Ordering::Relaxed);
+
+        let class = if recorded.region.is_full() { FrameClass::FullFlat } else { FrameClass::Partial };
+        let bounds = self.outputs[o].damage.bounds();
+        n.commands = recorded.commands;
+        n.prims_drawn = recorded.prims.min(u32::MAX as u64) as u32;
+        n.damage_px = if recorded.region.is_full() { bounds.area() as u32 } else { recorded.region.rects().iter().map(|d| d.rect.area()).sum::<i64>() as u32 };
+        n.passes = 1;
+        n.upload_bytes += recorded.submitted.staging_bytes as u32;
+
+        // Hand the frame to the host.
+        self.outputs[o].damage.frame_composed();
+        for vf in views.iter().flatten() {
+            let view = &mut self.shell.views[vf.id as usize];
+            view.drawn_camera = Some(view.camera);
+        }
+        self.host.present(
+            o,
+            PresentInfo { serial, target_vblank, target: acquired.image, present_wait: recorded.submitted.present_wait },
+            &recorded.region,
+            CursorUpdate::Unchanged,
+        );
+        let t_committed = now_ns();
+
+        // 12. The GPU queue model, the clock, the record.
+        let out = &mut self.outputs[o];
+        let predicted = out.clock.lead.gpu_estimate(class, 0);
+        self.gpu_queue.submitted(t_committed, predicted);
+        // The class the frame turned out to have decides which estimate it feeds.
+        if let ClockState::Armed { latch, target, .. } = out.clock.state {
+            out.clock.state = ClockState::Armed { latch, target, class };
+        }
+        out.last_class = class;
+        let action = out.clock.frame_submitted(continuous);
+        set_timer(&out.timer, action);
+        let cpu_ns = (thread_cpu_ns() - cpu0).min(u32::MAX as u64) as u32;
+        out.clock.lead.record_cpu(class, (t_committed - t_latch).min(u32::MAX as u64) as u32);
+        out.recs.push(FrameRec {
+            output: o as u8,
+            serial,
+            covers_input: self.covers_input,
+            covers_turn: self.covers_turn,
+            target_vblank,
+            class: class as u8,
+            tier: out.governor.tier,
+            target_age: acquired.image.age,
+            t_latch,
+            t_built,
+            t_recorded: recorded.t_recorded,
+            t_submitted,
+            t_committed,
+            t_gpu_done: 0,
+            t_flip: 0,
+            t_presented: 0,
+            gpu_ns: [0; 6],
+            gpu_total_ns: 0,
+            cpu_ns,
+            n,
+            late: false,
+            why: MissReason::None,
+        });
+        let slot = recorded.submitted.slot;
+        match recorded.submitted.fence {
+            Some(fd) => self.register_fence(slot, fd, serial, o, class, predicted),
+            None => self.frame_completed(serial, slot, o, class, predicted),
+        }
+
+        // Follow-ups that need another frame or a wake.
+        if self.text.has_pending() {
+            self.outputs[o].dirty = true;
+        }
+        self.status.text_quiet.store(self.text.is_quiet(), Ordering::Relaxed);
+        for vf in views.iter().flatten() {
+            // Scaling settles 150 ms after the last change: one settle frame follows (C6.4).
+            if vf.gpu.flags & view_flags::SCALING != 0
+                && let Some(at) = self.shell.views[vf.id as usize].settle_at()
+            {
+                let action = self.outputs[o].clock.request_wake(t_committed, at);
+                set_timer(&self.outputs[o].timer, action);
+            }
+        }
+        if !self.gliding.is_empty() && self.next_glide_scan <= t_latch {
+            self.schedule_settle(t_latch, 1 << o);
+        }
+    }
+
+    /// No frame could be produced now: try again one period later.
+    fn defer(&mut self, o: usize, now: Ns) {
+        self.counters.frames_skipped += 1;
+        self.status.skipped.fetch_add(1, Ordering::Relaxed);
+        let ctx = self.arm_ctx(o, now);
+        let action = self.outputs[o].clock.compose_deferred(&ctx);
+        self.apply_timer(o, action);
+    }
+
+    fn mark_tables_dirty(&mut self) {
+        let t = &mut self.tables;
+        t.roots.mark_all_dirty();
+        t.inners.mark_all_dirty();
+        t.clips.mark_all_dirty();
+        t.surfaces.mark_all_dirty();
+        t.exact_base.mark_all_dirty();
+        t.ladder_base.mark_all_dirty();
+        t.raster_entries.mark_all_dirty();
+    }
+
+    /// C10 "Dynamics sampling": writes the root shadows and bounds of every body whose
+    /// sampled pose changed, and damages old ∪ new. O(moving). Returns the number of poses
+    /// written.
+    fn sample_dynamics(&mut self, o: usize, t_present: Ns, now: Ns) -> u32 {
+        // Keep the two newest snapshots; older ones go back to their producer.
+        let mut fresh = false;
+        while let Some(s) = self.links.snap_rx.recv() {
+            if let Some(old) = self.snaps[0].take() {
+                self.links.snap_ret.send(old);
+            }
+            self.snaps[0] = self.snaps[1].take();
+            self.snaps[1] = Some(s);
+            fresh = true;
+        }
+        if fresh {
+            self.snap_fresh = [true; MAX_OUTPUTS];
+        }
+        if !self.snap_fresh[o] {
+            return 0;
+        }
+        let Some(s1) = self.snaps[1].take() else {
+            return 0;
+        };
+        let s0 = self.snaps[0].take();
+
+        let lead = match self.outputs[o].clock.state {
+            ClockState::Armed { latch, target, .. } => target.saturating_sub(latch),
+            _ => 0,
+        };
+        let t_r = t_present.saturating_sub(render_delay(lead));
+        let blend = blend_for(t_r, s0.as_ref().map(|s| s.t_ns), s1.t_ns, s1.settled);
+        // Once the final pose of these snapshots is on screen, there is nothing more to
+        // sample until a new snapshot arrives.
+        let last = match blend {
+            Blend::Hold => true,
+            Blend::Extrapolate { .. } => t_r >= s1.t_ns + TICK_NS,
+            Blend::Hermite { .. } => false,
+        };
+
+        // Workspaces shown on this output, with their view.
+        let mut shown: [(u8, u32); MAX_VIEWS_PER_OUTPUT] = [(u8::MAX, 0); MAX_VIEWS_PER_OUTPUT];
+        for (k, &vi) in self.outputs[o].views.iter().take(MAX_VIEWS_PER_OUTPUT).enumerate() {
+            shown[k] = (self.shell.views[vi as usize].workspace, vi);
+        }
+        let glide = self.config().glide == GlidePolicy::Glide;
+        let edge_width = self.edge_width;
+        let rows = self.shell.placements.len();
+        let mut moved = 0u32;
+        let mut moved_ws: u64 = 0;
+        for (k, b) in s1.poses.iter().enumerate() {
+            let row = b.0;
+            if row >= rows {
+                continue;
+            }
+            let i = row as usize;
+            let wsi = self.shell.placements.workspace[i];
+            let Some(&(_, vi)) = shown.iter().find(|s| s.0 == wsi) else {
+                continue;
+            };
+            // Snapshots list awake bodies in a stable order: the same index, unless the set changed.
+            let a = s0.as_ref().and_then(|s| s.poses.get(k)).filter(|a| a.0 == row);
+            let pose = sample_pose(a, b, blend);
+            let pl = &mut self.shell.placements;
+            if pose == pl.resolved[i] {
+                continue;
+            }
+            let out = &mut self.outputs[o];
+            let view = &self.shell.views[vi as usize];
+            // Old ∪ new of the box and of its arrows, until the damage is full anyway.
+            let rank = pl.z_rank[i];
+            if !out.damage.current.is_full() {
+                out.damage.add(view.device_rect(&pl.bounds(row), 2).intersect(&view.target), rank);
+                damage_edges_in(&self.shell, &mut self.outputs, row, edge_width);
+            }
+            let pl = &mut self.shell.placements;
+            pl.resolved[i] = pose;
+            pl.refresh_bounds(row);
+            pl.last_move_ns[i] = now;
+            if glide && matches!(pl.authority[i], Authority::Physics | Authority::Spring) && pl.motion_flags[i] & root_flags::GLIDE == 0 {
+                pl.motion_flags[i] |= root_flags::GLIDE;
+                self.gliding.push(row);
+            }
+            self.tables.roots.write(row, pl.root(row));
+            let out = &mut self.outputs[o];
+            if !out.damage.current.is_full() {
+                let view = &self.shell.views[vi as usize];
+                out.damage.add(view.device_rect(&self.shell.placements.bounds(row), 2).intersect(&view.target), rank);
+                damage_edges_in(&self.shell, &mut self.outputs, row, edge_width);
+            }
+            moved += 1;
+            moved_ws |= 1u64 << (wsi & 63);
+        }
+        if moved > 0 {
+            self.outputs[o].dirty = true;
+            self.counters.poses_sampled += moved as u64;
+            for wsi in 0..self.shell.workspaces.len().min(64) {
+                if moved_ws & (1 << wsi) == 0 {
+                    continue;
+                }
+                self.shell.mark_placements_changed(wsi as u8);
+                // Another output that shows the same workspace sees the move too.
+                for k in 0..self.shell.workspaces[wsi].shown_by.len() {
+                    let v = self.shell.workspaces[wsi].shown_by[k];
+                    let po = self.shell.views[v as usize].output as usize;
+                    if po != o {
+                        self.outputs[po].damage.add_full();
+                        self.outputs[po].dirty = true;
+                    }
+                }
+            }
+        }
+        if last {
+            self.snap_fresh[o] = false;
+            if s1.settled {
+                // The world is at rest: stop asking for frames on its account.
+                for ws in &mut self.shell.workspaces {
+                    if ws.dynamics == DynState::Awake {
+                        ws.dynamics = DynState::Settled;
+                    }
+                }
+                self.status.dyn_awake.store(false, Ordering::Relaxed);
+            }
+        }
+        self.snaps = [s0, Some(s1)];
+        moved
+    }
+
+    /// Re-encodes the Stage's streams of a workspace if their inputs changed (C3 table).
+    /// Published prims are never modified: a new range is written and the old one retired (G1).
+    fn encode_streams(&mut self, wsi: usize) {
+        let (proxies_dirty, edges_dirty) = {
+            let ws = &self.shell.workspaces[wsi];
+            (ws.proxies.dirty, ws.edge_stream.dirty)
+        };
+        if !proxies_dirty && !edges_dirty {
+            return;
+        }
+        if proxies_dirty {
+            let ws = &self.shell.workspaces[wsi];
+            encode_proxies(&self.shell.placements, &ws.z_list, StyleId(0), &mut self.scratch_prims);
+            if let Some(stream) = self.publish_stream(ws.proxies) {
+                self.shell.workspaces[wsi].proxies = stream;
+            }
+        }
+        if edges_dirty {
+            let ws = &self.shell.workspaces[wsi];
+            encode_edges(&self.shell.placements, &ws.edges, &mut self.scratch_prims);
+            if let Some(stream) = self.publish_stream(ws.edge_stream) {
+                self.shell.workspaces[wsi].edge_stream = stream;
+            }
+        }
+        // The lists name the stream ranges.
+        for k in 0..self.shell.workspaces[wsi].shown_by.len() {
+            let v = self.shell.workspaces[wsi].shown_by[k];
+            self.shell.views[v as usize].list_dirty = true;
+        }
+    }
+
+    /// Writes `scratch_prims` into a fresh range of the Stage's arena block and retires `old`.
+    /// `None` when the arena has no room; the stream then stays dirty and is retried.
+    fn publish_stream(&mut self, old: Stream) -> Option<Stream> {
+        let count = self.scratch_prims.len() as u32;
+        let range = self.arena_alloc.alloc(count)?;
+        if count > 0 && self.arena.write(range.block, range.first, &self.scratch_prims).is_err() {
+            self.arena_alloc.free(range);
+            return None;
+        }
+        if !old.range.is_empty() {
+            let last = self.frames.last_submitted();
+            if last <= self.last_completed {
+                self.arena_alloc.free(old.range);
+            } else {
+                self.stage_retire.push_back((last, old.range));
+            }
+        }
+        self.counters.stream_encodes += 1;
+        self.counters.arena_bytes += count as u64 * size_of::<crate::scene::types::Prim>() as u64;
+        Some(Stream { range, dirty: false })
+    }
+
+    /// Rebuilds the draw list of a view (only when its `list_dirty` flag is set) and asks for
+    /// the rasters its text chunks lack.
+    fn rebuild_list(&mut self, vi: u32) {
+        let view = &self.shell.views[vi as usize];
+        let ws = &self.shell.workspaces[view.workspace as usize];
+        self.lists[vi as usize].build(vi, &view.visible, &self.shell.placements, ws, &mut self.items);
+        self.counters.list_rebuilds += 1;
+        // C6.5 ensure_text for the view's visible text chunks: O(visible text chunks).
+        for k in 0..self.shell.views[vi as usize].visible.len() {
+            let v = self.shell.views[vi as usize].visible[k];
+            if v.occluded {
+                continue;
+            }
+            if let ContentRef::Native(item) = self.shell.placements.content[v.row as usize] {
+                self.ensure_item_text(item);
+            }
+        }
+        if self.config().pack_summaries {
+            self.pack_summaries(vi);
+        }
+        self.shell.views[vi as usize].list_dirty = false;
+    }
+
+    /// The packed-summary fallback (`04d` §8 item 5): replaces every run of consecutive
+    /// Summary commands of a view's list by one command over a Stage-owned copy of their prims.
+    /// Prims name their transform chain by absolute slots (G2), so they can be copied as they
+    /// are. O(prims of the visible Summary items), only when the list is rebuilt.
+    fn pack_summaries(&mut self, vi: u32) {
+        use crate::scene::drawlist::OWNER_MANY;
+        use crate::scene::types::{BLOCK_PRIMS, BLOCK_SHIFT, Prim};
+        let Stage { lists, items, shell, bindings, scratch_prims, .. } = self;
+        let list = &mut lists[vi as usize];
+        let pl = &shell.placements;
+        let is_summary = |list: &crate::scene::drawlist::DrawList, i: usize| -> bool {
+            let owner = list.owner[i];
+            if owner == OWNER_MANY {
+                return false;
+            }
+            match pl.content[owner as usize] {
+                ContentRef::Native(item) => items[item as usize].span_for(vi).is_some_and(|s| s.level == crate::shell::view::Lod::Summary && s.first as usize == i),
+                ContentRef::None => false,
+            }
+        };
+        // Gather the prims of every Summary command, in list order.
+        scratch_prims.clear();
+        let mut runs: Vec<(usize, usize, u32, u32)> = Vec::new(); // (first cmd, cmd count, first prim, prim count)
+        let mut i = 0;
+        while i < list.cmds.len() {
+            if !is_summary(list, i) {
+                i += 1;
+                continue;
+            }
+            let start = i;
+            let first_prim = scratch_prims.len() as u32;
+            while i < list.cmds.len() && is_summary(list, i) {
+                let cmd = list.cmds[i];
+                let (block, first, count) = ((cmd.first_instance >> BLOCK_SHIFT) as u16, cmd.first_instance & (BLOCK_PRIMS - 1), cmd.instance_count as usize);
+                let at = scratch_prims.len();
+                scratch_prims.resize(at + count, Prim::rect(crate::scene::types::Kind::Rect, [0.0; 4], 0, 0, StyleId(0), 0, 0));
+                if bindings.block(block).is_none_or(|b| b.read(first, &mut scratch_prims[at..]).is_err()) {
+                    return; // leave the list unpacked
+                }
+                i += 1;
+            }
+            runs.push((start, i - start, first_prim, scratch_prims.len() as u32 - first_prim));
+        }
+        if runs.is_empty() {
+            return;
+        }
+        let old = Stream { range: self.packs[vi as usize], dirty: false };
+        let Some(stream) = self.publish_stream(old) else {
+            return;
+        };
+        self.packs[vi as usize] = stream.range;
+        // Rewrite the list: each run becomes one command over the packed range.
+        let list = &mut self.lists[vi as usize];
+        let (mut cmds, mut bounds, mut owner) = (Vec::with_capacity(list.cmds.len()), Vec::with_capacity(list.cmds.len()), Vec::with_capacity(list.cmds.len()));
+        let mut next = 0;
+        for &(start, count, first_prim, prim_count) in &runs {
+            cmds.extend_from_slice(&list.cmds[next..start]);
+            bounds.extend_from_slice(&list.bounds[next..start]);
+            owner.extend_from_slice(&list.owner[next..start]);
+            cmds.push(DrawCmd::quads(stream.range.block, stream.range.first + first_prim, prim_count));
+            bounds.push(crate::geom::Rect::EMPTY);
+            owner.push(OWNER_MANY);
+            next = start + count;
+        }
+        cmds.extend_from_slice(&list.cmds[next..]);
+        bounds.extend_from_slice(&list.bounds[next..]);
+        owner.extend_from_slice(&list.owner[next..]);
+        list.cmds = cmds;
+        list.bounds = bounds;
+        list.owner = owner;
+        list.segments.clear();
+        list.segments.push(crate::scene::drawlist::Segment::Prims { first: 0, count: list.cmds.len() as u32 });
+        // Spans no longer address single commands.
+        for item in self.items.iter_mut() {
+            item.clear_span(vi);
+        }
+    }
+
+    /// Steps 9–11: stage, record, submit.
+    fn record(&mut self, o: usize, serial: u64, target: TargetImage, wait: Option<AcquireWait>, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT], n: &mut FrameCounts) -> GpuResult<Recorded> {
+        let filter_below = self.config().filter_below;
+        let Stage { frames, bindings, pipelines, tables, text, shell, lists, outputs, upload_scratch, rows_scratch, cmd_scratch, .. } = self;
+
+        // Before anything is changed: is there room for this frame's transient data?
+        let commands: u64 = views.iter().flatten().map(|v| lists[v.id as usize].cmds.len() as u64).sum();
+        let need = [tables.roots.dirty().slots() as u64 * 80, tables.inners.dirty().slots() as u64 * 40, tables.clips.dirty().slots() as u64 * 48, tables.raster_entries.dirty().slots() as u64 * 16]
+            .iter()
+            .sum::<u64>()
+            + (tables.exact_base.dirty().slots() + tables.ladder_base.dirty().slots() + tables.surfaces.dirty().slots() * 8) as u64 * 4
+            + commands * size_of::<DrawCmd>() as u64
+            + 1024 * MAX_VIEWS_PER_OUTPUT as u64
+            + if text.has_pending() { UPLOAD_BUDGET_BYTES as u64 } else { 0 }
+            + 65_536;
+        if frames.staging_free() < need {
+            return Err(crate::gpu::GpuError::Exhausted("staging ring"));
+        }
+
+        let mut enc = frames.begin(serial, bindings, pipelines)?;
+
+        // Finished glyph rasters: atlas copies and entry writes travel in the same frame.
+        upload_scratch.clear();
+        rows_scratch.clear();
+        let pages = text.take_uploads(&mut enc.staging(), &mut tables.raster_entries, UPLOAD_BUDGET_BYTES, upload_scratch, rows_scratch)?;
+        if pages > enc.atlas_layers() {
+            enc.grow_atlas(pages)?;
+        }
+        enc.upload_atlas(upload_scratch)?;
+        for &row in rows_scratch.iter() {
+            let h = shell.placements.half_ext[row as usize];
+            damage_row_in(shell, outputs, row, &crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]));
+        }
+
+        // The region this target needs: what changed since it last held a frame.
+        let out = &mut outputs[o];
+        let bounds = out.damage.bounds();
+        // More than four rectangles collapse to their bounding box; the filter below and the
+        // scissors must see the same region.
+        let region = out.damage.for_age(target.age).for_drawing(bounds);
+
+        // 9. Flush the tables: one copy command per table (G3).
+        flush_table(&mut enc, &mut tables.roots, n)?;
+        flush_table(&mut enc, &mut tables.inners, n)?;
+        flush_table(&mut enc, &mut tables.clips, n)?;
+        flush_table(&mut enc, &mut tables.surfaces, n)?;
+        flush_table(&mut enc, &mut tables.exact_base, n)?;
+        flush_table(&mut enc, &mut tables.ladder_base, n)?;
+        flush_table(&mut enc, &mut tables.raster_entries, n)?;
+
+        // View uniforms and commands into staging.
+        let partial = !region.is_full() && region.coverage(bounds) < filter_below;
+        let mut staged: [(u32, u32, u32); MAX_VIEWS_PER_OUTPUT] = [(0, 0, 0); MAX_VIEWS_PER_OUTPUT];
+        let mut total_cmds = 0u32;
+        let mut total_prims = 0u64;
+        for (k, vf) in views.iter().enumerate() {
+            let Some(vf) = vf else {
+                continue;
+            };
+            let view_off = enc.staging().push_pod(std::slice::from_ref(&vf.gpu), 256)?;
+            let list = &lists[vf.id as usize];
+            let (cmd_off, count) = if list.cmds.is_empty() {
+                (0, 0)
+            } else if partial {
+                // The damage-filtered subset: only the commands that touch the damage are
+                // written.
+                cmd_scratch.resize(list.cmds.len(), DrawCmd::default());
+                let kept = list.filter_into(&region, &shell.views[vf.id as usize], &shell.placements, cmd_scratch);
+                total_prims += cmd_scratch[..kept].iter().map(|c| c.instance_count as u64).sum::<u64>();
+                (enc.staging().push_pod(&cmd_scratch[..kept], 16)?, kept as u32)
+            } else {
+                total_prims += list.prims;
+                (enc.staging().push_pod(&list.cmds, 16)?, list.cmds.len() as u32)
+            };
+            staged[k] = (view_off, cmd_off, count);
+            total_cmds += count;
+        }
+
+        // 10. The output pass, under the damage scissor.
+        enc.begin_pass(&target, if region.is_full() { LoadKind::Discard } else { LoadKind::Load })?;
+        let (scissors, scissor_count) = region.scissors(bounds);
+        for s in &scissors[..scissor_count] {
+            for (k, vf) in views.iter().enumerate() {
+                let Some(vf) = vf else {
+                    continue;
+                };
+                let clip = s.intersect(&vf.target);
+                if clip.is_empty() {
+                    continue;
+                }
+                enc.set_scissor(clip);
+                enc.set_view(staged[k].0, vf.target);
+                enc.draw_grid(&vf.grid);
+                enc.draw_prims(staged[k].1, staged[k].2);
+            }
+        }
+        enc.end_pass();
+
+        // 11. Submit.
+        let t_recorded = now_ns();
+        let submitted = enc.submit(SubmitInfo { signal_present: out.desc.needs_present_wait, wait_acquire: wait })?;
+        Ok(Recorded { submitted, region, commands: total_cmds, prims: total_prims, t_recorded })
+    }
+}

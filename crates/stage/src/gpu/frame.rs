@@ -1,0 +1,710 @@
+//! Recording and submitting one frame (design: `04c` C4 steps 9–12, C2.3 "record").
+//!
+//! A frame's command buffer is, in order:
+//!
+//! 1. atlas maintenance, if the atlas image was just (re)created;
+//! 2. table copies: one `vkCmdCopyBuffer` per table with its regions (invariant G3), and atlas
+//!    uploads;
+//! 3. the output pass, under the damage scissor: background, then the multi-draw of the list;
+//! 4. the return of the target to its rest layout.
+//!
+//! Three timestamps bracket steps 1–2 and step 3. The submission signals a fence that is
+//! exported as a sync file, so that completion reaches the Stage's `epoll` as a readable fd.
+//!
+//! Nothing here panics on a Vulkan error: every fallible call returns [`GpuError`]. Dropping a
+//! [`FrameEncoder`] without submitting abandons the frame and releases what it reserved.
+
+use super::bindings::{SceneBindings, TableId};
+use super::device::DeviceShared;
+use super::pipelines::{FormatPipelines, PipelineSet};
+use super::staging::{StagingRing, StagingSlice};
+use super::target::TargetImage;
+use super::{Gpu, GpuError, GpuResult, VkCtx};
+use crate::geom::IRect;
+use crate::scene::types::DrawCmd;
+use ash::vk;
+use bytemuck::{Pod, Zeroable};
+use std::os::fd::{FromRawFd, OwnedFd};
+use std::sync::Arc;
+
+/// Frames that may be in flight at once. A frame that finds no free slot is skipped.
+pub const FRAME_SLOTS: usize = 8;
+const QUERIES_PER_FRAME: u32 = 3;
+
+/// Parameters of the procedural background; mirrors `GridParams` in `shaders/grid.wgsl`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
+pub struct GridParams {
+    pub bg: [f32; 4],
+    pub line: [f32; 4],
+    pub centre: [f32; 2],
+    pub phase: [f32; 2],
+    pub spacing_px: f32,
+    pub thickness_px: f32,
+    pub strength: f32,
+    pub pad: f32,
+}
+
+/// One region of a staged table update: `len` bytes from staging offset `src` to byte `dst` of
+/// the table's GPU buffer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CopyRegion {
+    pub src: u32,
+    pub dst: u64,
+    pub len: u32,
+}
+
+/// One glyph image to copy from staging into an atlas page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AtlasUpload {
+    pub src: u32,
+    pub page: u32,
+    pub x: u32,
+    pub y: u32,
+    pub w: u32,
+    pub h: u32,
+}
+
+/// What the output pass does with the target's previous contents.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoadKind {
+    /// Keep them: a partial redraw under a damage scissor.
+    Load,
+    /// Ignore them: the frame redraws every pixel.
+    Discard,
+}
+
+/// A binary semaphore the swapchain present must wait on.
+#[derive(Clone, Copy, Debug)]
+pub struct PresentWait(pub(crate) vk::Semaphore);
+
+/// A binary semaphore signalled when an acquired swapchain image is ready to be rendered to.
+#[derive(Clone, Copy, Debug)]
+pub struct AcquireWait(pub(crate) vk::Semaphore);
+
+/// Options of a submission.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SubmitInfo {
+    /// Signal a semaphore for the present that follows.
+    pub signal_present: bool,
+    /// Wait for a swapchain acquisition before the colour output.
+    pub wait_acquire: Option<AcquireWait>,
+}
+
+/// A submitted frame.
+#[derive(Debug)]
+pub struct Submitted {
+    pub serial: u64,
+    pub slot: usize,
+    /// Sync file that becomes readable when the frame has completed on the GPU. `None`: it had
+    /// already completed when the fence was exported.
+    pub fence: Option<OwnedFd>,
+    pub present_wait: Option<PresentWait>,
+    /// Bytes this frame wrote into the staging ring.
+    pub staging_bytes: u64,
+}
+
+/// Most draw commands handed to the driver in one multi-draw call.
+///
+/// The design draws a view's list as one multi-draw. On the reference driver (Mesa ANV) a
+/// multi-draw of 100 commands or more takes a path that builds the draws in a ring buffer of
+/// 512 KiB belonging to the command buffer: that buffer is unmapped and mapped again on every
+/// frame, and every eighth frame its allocator creates a fresh 4 MiB block, which costs the
+/// recording thread about a millisecond. Runs below the driver's threshold avoid the path at
+/// no measurable cost (DECISIONS.md D-46). Other drivers see a few more calls.
+pub const MULTI_DRAW_RUN: u32 = 96;
+
+/// GPU time of a completed frame, from timestamp queries.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct FrameTimes {
+    pub serial: u64,
+    /// Table copies and uploads; the output pass.
+    pub gpu_ns: [u32; 2],
+    pub total_ns: u32,
+    /// False when the queries were not available (never expected once the fence has signalled).
+    pub valid: bool,
+}
+
+struct Slot {
+    cb: vk::CommandBuffer,
+    fence: vk::Fence,
+    semaphore: vk::Semaphore,
+    serial: u64,
+    busy: bool,
+}
+
+/// Command buffers, fences, timestamp queries and the staging ring of the frames in flight.
+pub struct FramePool {
+    gpu: Gpu,
+    shared: Arc<DeviceShared>,
+    cmd_pool: vk::CommandPool,
+    slots: Vec<Slot>,
+    queries: vk::QueryPool,
+    staging: StagingRing,
+    last_submitted: u64,
+    ns_per_tick: f64,
+    max_draw_count: u32,
+}
+
+impl std::fmt::Debug for FramePool {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FramePool").field("last_submitted", &self.last_submitted).field("in_flight", &self.slots.iter().filter(|s| s.busy).count()).finish()
+    }
+}
+
+impl FramePool {
+    pub fn new(gpu: &Gpu) -> GpuResult<FramePool> {
+        let shared = gpu.shared.clone();
+        let dev = &shared.device;
+        let staging = StagingRing::new(gpu)?;
+        let pool_info = vk::CommandPoolCreateInfo::default().queue_family_index(shared.queue_family).flags(vk::CommandPoolCreateFlags::RESET_COMMAND_BUFFER);
+        // SAFETY: valid create info; the pool is used by the Stage thread only.
+        let cmd_pool = unsafe { dev.create_command_pool(&pool_info, None) }.ctx("vkCreateCommandPool")?;
+        let mut this = FramePool {
+            gpu: gpu.clone(),
+            shared: shared.clone(),
+            cmd_pool,
+            slots: Vec::with_capacity(FRAME_SLOTS),
+            queries: vk::QueryPool::null(),
+            staging,
+            last_submitted: 0,
+            ns_per_tick: shared.info.timestamp_period_ns as f64,
+            max_draw_count: shared.info.max_draw_indirect_count.max(1),
+        };
+        // From here, `Drop` cleans up whatever exists if a later step fails.
+        let q_info = vk::QueryPoolCreateInfo::default().query_type(vk::QueryType::TIMESTAMP).query_count(FRAME_SLOTS as u32 * QUERIES_PER_FRAME);
+        // SAFETY: valid create info.
+        this.queries = unsafe { dev.create_query_pool(&q_info, None) }.ctx("vkCreateQueryPool")?;
+        let alloc = vk::CommandBufferAllocateInfo::default().command_pool(cmd_pool).level(vk::CommandBufferLevel::PRIMARY).command_buffer_count(FRAME_SLOTS as u32);
+        // SAFETY: the pool is live.
+        let cbs = unsafe { dev.allocate_command_buffers(&alloc) }.ctx("vkAllocateCommandBuffers")?;
+        for cb in cbs {
+            let mut export = vk::ExportFenceCreateInfo::default().handle_types(vk::ExternalFenceHandleTypeFlags::SYNC_FD);
+            let fence_info = vk::FenceCreateInfo::default().push_next(&mut export);
+            // SAFETY: valid create info; SYNC_FD export was verified at device selection.
+            let fence = unsafe { dev.create_fence(&fence_info, None) }.ctx("vkCreateFence")?;
+            // SAFETY: valid create info.
+            let semaphore = match unsafe { dev.create_semaphore(&vk::SemaphoreCreateInfo::default(), None) } {
+                Ok(s) => s,
+                Err(e) => {
+                    // SAFETY: the fence is unused.
+                    unsafe { dev.destroy_fence(fence, None) };
+                    return Err(GpuError::Vk(e, "vkCreateSemaphore"));
+                }
+            };
+            this.slots.push(Slot { cb, fence, semaphore, serial: 0, busy: false });
+        }
+        Ok(this)
+    }
+
+    /// Serial of the newest submitted frame; 0 before the first.
+    pub fn last_submitted(&self) -> u64 {
+        self.last_submitted
+    }
+
+    pub fn in_flight(&self) -> usize {
+        self.slots.iter().filter(|s| s.busy).count()
+    }
+
+    pub fn staging_in_use(&self) -> u64 {
+        self.staging.in_use()
+    }
+
+    pub(crate) fn staging_ring(&self) -> &StagingRing {
+        &self.staging
+    }
+
+    /// Bytes of the staging ring not held by frames in flight. A frame that needs more than
+    /// this is skipped before it changes any state.
+    pub fn staging_free(&self) -> u64 {
+        super::staging::STAGING_BYTES - self.staging.in_use()
+    }
+
+    /// Starts recording frame `serial`. Serials must increase.
+    pub fn begin<'a>(&'a mut self, serial: u64, bindings: &'a mut SceneBindings, pipelines: &'a PipelineSet) -> GpuResult<FrameEncoder<'a>> {
+        let Some(slot) = self.slots.iter().position(|s| !s.busy) else {
+            return Err(GpuError::Exhausted("frame slots"));
+        };
+        let set = bindings.prepare(self.last_submitted)?;
+        let cb = self.slots[slot].cb;
+        let dev = &self.shared.device;
+        let begin = vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT);
+        let first_query = slot as u32 * QUERIES_PER_FRAME;
+        // SAFETY: the slot is free, so its command buffer is not pending; beginning it resets it
+        // (the pool allows per-buffer reset). The queries of this slot are not in use for the
+        // same reason. Only the Stage thread touches this pool.
+        unsafe {
+            dev.begin_command_buffer(cb, &begin).ctx("vkBeginCommandBuffer")?;
+            dev.cmd_reset_query_pool(cb, self.queries, first_query, QUERIES_PER_FRAME);
+            dev.cmd_write_timestamp2(cb, vk::PipelineStageFlags2::ALL_COMMANDS, self.queries, first_query);
+        }
+        self.staging.begin_frame();
+        let mut enc = FrameEncoder {
+            pool: self,
+            bindings,
+            pipelines,
+            slot,
+            serial,
+            cb,
+            set,
+            copies_pending: false,
+            in_pass: None,
+            fmt: None,
+            bound: vk::Pipeline::null(),
+            atlas_prepared: false,
+            submitted: false,
+        };
+        enc.prepare_atlas();
+        Ok(enc)
+    }
+
+    /// The fence of frame `serial` in `slot` has signalled: frees the slot, releases the
+    /// frame's staging data and reads its timestamps.
+    pub fn complete(&mut self, serial: u64, slot: usize) -> FrameTimes {
+        let mut times = FrameTimes { serial, ..Default::default() };
+        let Some(s) = self.slots.get_mut(slot) else {
+            return times;
+        };
+        if !s.busy || s.serial != serial {
+            return times;
+        }
+        s.busy = false;
+        let fence = s.fence;
+        // SAFETY: the frame that used this fence has completed, so no queue operation refers
+        // to it. Exporting already reset it; this makes the unsignalled state certain.
+        unsafe {
+            let _ = self.shared.device.reset_fences(&[fence]);
+        }
+        self.staging.complete_through(serial);
+        let mut data = [[0u64; 2]; QUERIES_PER_FRAME as usize];
+        // SAFETY: the query range belongs to this slot; the call does not wait (no WAIT flag)
+        // and writes at most `data`'s size.
+        let ok = unsafe {
+            self.shared.device.get_query_pool_results(
+                self.queries,
+                slot as u32 * QUERIES_PER_FRAME,
+                &mut data,
+                vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WITH_AVAILABILITY,
+            )
+        };
+        if ok.is_ok() && data.iter().all(|d| d[1] != 0) {
+            let ns = |a: u64, b: u64| (b.wrapping_sub(a) as f64 * self.ns_per_tick).min(u32::MAX as f64) as u32;
+            times.gpu_ns = [ns(data[0][0], data[1][0]), ns(data[1][0], data[2][0])];
+            times.total_ns = ns(data[0][0], data[2][0]);
+            times.valid = true;
+        }
+        times
+    }
+}
+
+impl Drop for FramePool {
+    fn drop(&mut self) {
+        self.shared.wait_idle();
+        // SAFETY: the queue is idle, so no command buffer, fence, semaphore or query is in use.
+        unsafe {
+            let dev = &self.shared.device;
+            for s in &self.slots {
+                dev.destroy_fence(s.fence, None);
+                dev.destroy_semaphore(s.semaphore, None);
+            }
+            if self.queries != vk::QueryPool::null() {
+                dev.destroy_query_pool(self.queries, None);
+            }
+            dev.destroy_command_pool(self.cmd_pool, None);
+        }
+    }
+}
+
+struct PassState {
+    image: vk::Image,
+    rest_layout: vk::ImageLayout,
+}
+
+/// Records one frame. Obtain with [`FramePool::begin`]; finish with [`FrameEncoder::submit`].
+pub struct FrameEncoder<'a> {
+    pool: &'a mut FramePool,
+    bindings: &'a mut SceneBindings,
+    pipelines: &'a PipelineSet,
+    slot: usize,
+    serial: u64,
+    cb: vk::CommandBuffer,
+    set: vk::DescriptorSet,
+    copies_pending: bool,
+    in_pass: Option<PassState>,
+    fmt: Option<FormatPipelines>,
+    bound: vk::Pipeline,
+    atlas_prepared: bool,
+    submitted: bool,
+}
+
+impl std::fmt::Debug for FrameEncoder<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FrameEncoder").field("serial", &self.serial).field("slot", &self.slot).finish_non_exhaustive()
+    }
+}
+
+const COLOR_RANGE: vk::ImageSubresourceRange =
+    vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::COLOR, base_mip_level: 0, level_count: 1, base_array_layer: 0, layer_count: vk::REMAINING_ARRAY_LAYERS };
+
+impl<'a> FrameEncoder<'a> {
+    #[inline]
+    fn dev(&self) -> &ash::Device {
+        &self.pool.shared.device
+    }
+
+    pub fn serial(&self) -> u64 {
+        self.serial
+    }
+
+    /// The frame's part of the staging ring.
+    pub fn staging(&mut self) -> StagingSlice<'_> {
+        // `begin_frame` was called in `FramePool::begin`; this borrows the same frame's slice.
+        self.pool.staging.slice()
+    }
+
+    /// Pages the atlas image has.
+    pub fn atlas_layers(&self) -> u32 {
+        self.bindings.atlas_layers()
+    }
+
+    /// Size of the GPU buffer behind a table, growing it first if `bytes` no longer fit.
+    /// Returns `true` when the buffer was replaced and needs a full copy.
+    pub fn ensure_table_bytes(&mut self, id: TableId, bytes: u64) -> GpuResult<bool> {
+        let grown = self.bindings.ensure_table_bytes(&self.pool.gpu, id, bytes, self.pool.last_submitted)?;
+        if grown {
+            // The set recorded for this frame must name the new buffer.
+            self.set = self.bindings.prepare(self.pool.last_submitted)?;
+        }
+        Ok(grown)
+    }
+
+    /// Grows the atlas to `layers` pages; existing pages are copied at the head of this frame.
+    pub fn grow_atlas(&mut self, layers: u32) -> GpuResult<()> {
+        if self.in_pass.is_some() {
+            return Err(GpuError::Exhausted("atlas growth inside a pass"));
+        }
+        self.bindings.grow_atlas(&self.pool.gpu, layers, self.pool.last_submitted)?;
+        self.set = self.bindings.prepare(self.pool.last_submitted)?;
+        self.atlas_prepared = false;
+        self.prepare_atlas();
+        Ok(())
+    }
+
+    fn barrier_image(&self, image: vk::Image, old: vk::ImageLayout, new: vk::ImageLayout, src: (vk::PipelineStageFlags2, vk::AccessFlags2), dst: (vk::PipelineStageFlags2, vk::AccessFlags2)) {
+        let b = [vk::ImageMemoryBarrier2::default()
+            .src_stage_mask(src.0)
+            .src_access_mask(src.1)
+            .dst_stage_mask(dst.0)
+            .dst_access_mask(dst.1)
+            .old_layout(old)
+            .new_layout(new)
+            .image(image)
+            .subresource_range(COLOR_RANGE)];
+        // SAFETY: recording into this frame's command buffer, which only this thread touches;
+        // `image` is alive for the frame (its owner retires it past this frame's completion).
+        unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().image_memory_barriers(&b)) };
+    }
+
+    /// A fresh atlas image is cleared (and, after growth, receives the old pages) before
+    /// anything can sample it.
+    fn prepare_atlas(&mut self) {
+        if self.atlas_prepared || !self.bindings.atlas_fresh {
+            self.atlas_prepared = true;
+            return;
+        }
+        use vk::AccessFlags2 as A;
+        use vk::ImageLayout as L;
+        use vk::PipelineStageFlags2 as S;
+        let image = self.bindings.atlas_image();
+        self.barrier_image(image, L::UNDEFINED, L::TRANSFER_DST_OPTIMAL, (S::NONE, A::NONE), (S::CLEAR | S::COPY, A::TRANSFER_WRITE));
+        let clear = vk::ClearColorValue { float32: [0.0; 4] };
+        // SAFETY: the image is in TRANSFER_DST_OPTIMAL (barrier above) and has TRANSFER_DST usage.
+        unsafe { self.dev().cmd_clear_color_image(self.cb, image, L::TRANSFER_DST_OPTIMAL, &clear, &[COLOR_RANGE]) };
+        if let Some((old, layers)) = self.bindings.atlas_copy_from {
+            self.barrier_image(old, L::SHADER_READ_ONLY_OPTIMAL, L::TRANSFER_SRC_OPTIMAL, (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ), (S::COPY, A::TRANSFER_READ));
+            let sub = vk::ImageSubresourceLayers { aspect_mask: vk::ImageAspectFlags::COLOR, mip_level: 0, base_array_layer: 0, layer_count: layers };
+            let size = super::bindings::ATLAS_SIZE;
+            let region = [vk::ImageCopy::default().src_subresource(sub).dst_subresource(sub).extent(vk::Extent3D { width: size, height: size, depth: 1 })];
+            // SAFETY: both images are in the layouts named; the old image has `layers` layers
+            // and the new one at least as many; both are ATLAS_SIZE square.
+            unsafe { self.dev().cmd_copy_image(self.cb, old, L::TRANSFER_SRC_OPTIMAL, image, L::TRANSFER_DST_OPTIMAL, &region) };
+        }
+        self.barrier_image(image, L::TRANSFER_DST_OPTIMAL, L::SHADER_READ_ONLY_OPTIMAL, (S::CLEAR | S::COPY, A::TRANSFER_WRITE), (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ));
+        self.atlas_prepared = true;
+    }
+
+    /// Staged update of one mutable table (invariant G3). Before the pass only.
+    pub fn copy_table(&mut self, id: TableId, regions: &[CopyRegion]) -> GpuResult<()> {
+        if regions.is_empty() {
+            return Ok(());
+        }
+        if self.in_pass.is_some() {
+            return Err(GpuError::Exhausted("table copy inside a pass"));
+        }
+        let table_bytes = self.bindings.table_bytes(id);
+        let mut vk_regions = [vk::BufferCopy::default(); crate::scene::table::MAX_DIRTY_RANGES];
+        if regions.len() > vk_regions.len() {
+            return Err(GpuError::Exhausted("copy regions per table"));
+        }
+        for (dst, r) in vk_regions.iter_mut().zip(regions) {
+            if r.dst + r.len as u64 > table_bytes {
+                return Err(GpuError::Exhausted("table copy past the end of its buffer"));
+            }
+            *dst = vk::BufferCopy { src_offset: r.src as u64, dst_offset: r.dst, size: r.len as u64 };
+        }
+        if !self.copies_pending {
+            // Order the writes after the vertex-stage reads of earlier frames.
+            let b = [vk::MemoryBarrier2::default()
+                .src_stage_mask(vk::PipelineStageFlags2::VERTEX_SHADER)
+                .src_access_mask(vk::AccessFlags2::SHADER_STORAGE_READ)
+                .dst_stage_mask(vk::PipelineStageFlags2::COPY)
+                .dst_access_mask(vk::AccessFlags2::TRANSFER_WRITE)];
+            // SAFETY: recording into this frame's command buffer.
+            unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().memory_barriers(&b)) };
+            self.copies_pending = true;
+        }
+        // SAFETY: source ranges were allocated from the staging ring by this frame and lie
+        // inside it; destination ranges were checked against the table buffer's size above.
+        unsafe { self.dev().cmd_copy_buffer(self.cb, self.pool.staging.buffer.handle, self.bindings.table_buffer(id), &vk_regions[..regions.len()]) };
+        Ok(())
+    }
+
+    /// Copies glyph images from staging into atlas pages. Before the pass only.
+    pub fn upload_atlas(&mut self, uploads: &[AtlasUpload]) -> GpuResult<()> {
+        if uploads.is_empty() {
+            return Ok(());
+        }
+        if self.in_pass.is_some() {
+            return Err(GpuError::Exhausted("atlas upload inside a pass"));
+        }
+        use vk::AccessFlags2 as A;
+        use vk::ImageLayout as L;
+        use vk::PipelineStageFlags2 as S;
+        let image = self.bindings.atlas_image();
+        let layers = self.bindings.atlas_layers();
+        let size = super::bindings::ATLAS_SIZE;
+        self.barrier_image(image, L::SHADER_READ_ONLY_OPTIMAL, L::TRANSFER_DST_OPTIMAL, (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ), (S::COPY, A::TRANSFER_WRITE));
+        for chunk in uploads.chunks(64) {
+            let mut regions = [vk::BufferImageCopy::default(); 64];
+            for (dst, u) in regions.iter_mut().zip(chunk) {
+                if u.page >= layers || u.x + u.w > size || u.y + u.h > size {
+                    return Err(GpuError::Exhausted("atlas upload outside its page"));
+                }
+                *dst = vk::BufferImageCopy::default()
+                    .buffer_offset(u.src as u64)
+                    .image_subresource(vk::ImageSubresourceLayers { aspect_mask: vk::ImageAspectFlags::COLOR, mip_level: 0, base_array_layer: u.page, layer_count: 1 })
+                    .image_offset(vk::Offset3D { x: u.x as i32, y: u.y as i32, z: 0 })
+                    .image_extent(vk::Extent3D { width: u.w, height: u.h, depth: 1 });
+            }
+            // SAFETY: the image is in TRANSFER_DST_OPTIMAL; every region was checked to lie in
+            // an existing page; the staging ranges belong to this frame.
+            unsafe { self.dev().cmd_copy_buffer_to_image(self.cb, self.pool.staging.buffer.handle, image, L::TRANSFER_DST_OPTIMAL, &regions[..chunk.len()]) };
+        }
+        self.barrier_image(image, L::TRANSFER_DST_OPTIMAL, L::SHADER_READ_ONLY_OPTIMAL, (S::COPY, A::TRANSFER_WRITE), (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ));
+        Ok(())
+    }
+
+    /// Begins the output pass on `target`.
+    pub fn begin_pass(&mut self, target: &TargetImage, load: LoadKind) -> GpuResult<()> {
+        if self.in_pass.is_some() {
+            return Err(GpuError::Exhausted("nested pass"));
+        }
+        let Some(fmt) = self.pipelines.for_format(target.format) else {
+            return Err(GpuError::Missing(format!("pipelines for {:?}", target.format)));
+        };
+        use vk::AccessFlags2 as A;
+        use vk::PipelineStageFlags2 as S;
+        if self.copies_pending {
+            // Make the copied table contents visible to the vertex stage.
+            let b = [vk::MemoryBarrier2::default()
+                .src_stage_mask(S::COPY)
+                .src_access_mask(A::TRANSFER_WRITE)
+                .dst_stage_mask(S::VERTEX_SHADER)
+                .dst_access_mask(A::SHADER_STORAGE_READ)];
+            // SAFETY: recording into this frame's command buffer.
+            unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().memory_barriers(&b)) };
+            self.copies_pending = false;
+        }
+        let first_query = self.slot as u32 * QUERIES_PER_FRAME;
+        // SAFETY: recording into this frame's command buffer; the query belongs to this slot.
+        unsafe { self.dev().cmd_write_timestamp2(self.cb, S::ALL_COMMANDS, self.pool.queries, first_query + 1) };
+
+        let keep = load == LoadKind::Load && target.age > 0;
+        let old = if keep { target.rest_layout } else { vk::ImageLayout::UNDEFINED };
+        self.barrier_image(target.image, old, vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL, (S::COLOR_ATTACHMENT_OUTPUT, A::NONE), (S::COLOR_ATTACHMENT_OUTPUT, A::COLOR_ATTACHMENT_WRITE | A::COLOR_ATTACHMENT_READ));
+        let attachments = [vk::RenderingAttachmentInfo::default()
+            .image_view(target.view)
+            .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
+            .load_op(if keep { vk::AttachmentLoadOp::LOAD } else { vk::AttachmentLoadOp::DONT_CARE })
+            .store_op(vk::AttachmentStoreOp::STORE)];
+        let area = vk::Rect2D { offset: vk::Offset2D { x: 0, y: 0 }, extent: vk::Extent2D { width: target.width, height: target.height } };
+        let info = vk::RenderingInfo::default().render_area(area).layer_count(1).color_attachments(&attachments);
+        // SAFETY: the view belongs to a live image in COLOR_ATTACHMENT_OPTIMAL (barrier above).
+        unsafe { self.dev().cmd_begin_rendering(self.cb, &info) };
+        self.in_pass = Some(PassState { image: target.image, rest_layout: target.rest_layout });
+        self.fmt = Some(fmt);
+        self.bound = vk::Pipeline::null();
+        Ok(())
+    }
+
+    /// Selects the view whose uniform is at `view_offset` in staging and whose device
+    /// rectangle on the target is `viewport`.
+    pub fn set_view(&mut self, view_offset: u32, viewport: IRect) {
+        if self.in_pass.is_none() {
+            return;
+        }
+        let vp = [vk::Viewport { x: viewport.x0 as f32, y: viewport.y0 as f32, width: viewport.width() as f32, height: viewport.height() as f32, min_depth: 0.0, max_depth: 1.0 }];
+        // SAFETY: recording inside the pass; the set is alive for the frame; the dynamic offset
+        // addresses a `ViewGpu` this frame wrote into the staging buffer.
+        unsafe {
+            self.dev().cmd_set_viewport(self.cb, 0, &vp);
+            self.dev().cmd_bind_descriptor_sets(self.cb, vk::PipelineBindPoint::GRAPHICS, self.pipelines.layout, 0, &[self.set], &[view_offset]);
+        }
+    }
+
+    /// Restricts drawing to `rect` (the damage).
+    pub fn set_scissor(&mut self, rect: IRect) {
+        if self.in_pass.is_none() {
+            return;
+        }
+        let sc = [vk::Rect2D { offset: vk::Offset2D { x: rect.x0.max(0), y: rect.y0.max(0) }, extent: vk::Extent2D { width: rect.width() as u32, height: rect.height() as u32 } }];
+        // SAFETY: recording inside the pass.
+        unsafe { self.dev().cmd_set_scissor(self.cb, 0, &sc) };
+    }
+
+    fn bind(&mut self, pipeline: vk::Pipeline) {
+        if self.bound != pipeline {
+            // SAFETY: recording inside the pass; the pipeline was created for this format.
+            unsafe { self.dev().cmd_bind_pipeline(self.cb, vk::PipelineBindPoint::GRAPHICS, pipeline) };
+            self.bound = pipeline;
+        }
+    }
+
+    /// Draws the procedural background over the current scissor.
+    pub fn draw_grid(&mut self, params: &GridParams) {
+        let (Some(_), Some(fmt)) = (&self.in_pass, self.fmt) else {
+            return;
+        };
+        self.bind(fmt.grid);
+        // SAFETY: recording inside the pass with the grid pipeline bound; the push-constant
+        // range matches the pipeline layout.
+        unsafe {
+            self.dev().cmd_push_constants(self.cb, self.pipelines.layout, vk::ShaderStageFlags::FRAGMENT, 0, bytemuck::bytes_of(params));
+            self.dev().cmd_draw(self.cb, 3, 1, 0, 0);
+        }
+    }
+
+    /// Replays `count` draw commands that this frame wrote at `offset` in staging, whatever
+    /// arena blocks the commands address: multi-draws of at most [`MULTI_DRAW_RUN`] commands.
+    pub fn draw_prims(&mut self, offset: u32, count: u32) {
+        let (Some(_), Some(fmt)) = (&self.in_pass, self.fmt) else {
+            return;
+        };
+        if count == 0 {
+            return;
+        }
+        self.bind(fmt.prims);
+        let stride = size_of::<DrawCmd>() as u32;
+        let mut done = 0;
+        while done < count {
+            let n = (count - done).min(self.pool.max_draw_count).min(MULTI_DRAW_RUN);
+            // SAFETY: recording inside the pass with the ubershader bound and the scene set
+            // bound by `set_view`; the commands lie in this frame's staging range.
+            unsafe { self.dev().cmd_draw_indirect(self.cb, self.pool.staging.buffer.handle, offset as u64 + done as u64 * stride as u64, n, stride) };
+            done += n;
+        }
+    }
+
+    /// Ends the output pass and returns the target to its rest layout.
+    pub fn end_pass(&mut self) {
+        let Some(pass) = self.in_pass.take() else {
+            return;
+        };
+        // SAFETY: a pass is open on this command buffer.
+        unsafe { self.dev().cmd_end_rendering(self.cb) };
+        if pass.rest_layout != vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL {
+            use vk::AccessFlags2 as A;
+            use vk::PipelineStageFlags2 as S;
+            self.barrier_image(pass.image, vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL, pass.rest_layout, (S::COLOR_ATTACHMENT_OUTPUT, A::COLOR_ATTACHMENT_WRITE), (S::NONE, A::NONE));
+        }
+    }
+
+    /// Ends recording and submits. On success the frame is in flight.
+    pub fn submit(mut self, info: SubmitInfo) -> GpuResult<Submitted> {
+        self.end_pass();
+        let first_query = self.slot as u32 * QUERIES_PER_FRAME;
+        let dev = &self.pool.shared.device;
+        let slot = &self.pool.slots[self.slot];
+        let (fence, semaphore) = (slot.fence, slot.semaphore);
+        // SAFETY: recording into this frame's command buffer, then ending it.
+        unsafe {
+            dev.cmd_write_timestamp2(self.cb, vk::PipelineStageFlags2::ALL_COMMANDS, self.pool.queries, first_query + 2);
+            dev.end_command_buffer(self.cb).ctx("vkEndCommandBuffer")?;
+        }
+        let cbs = [vk::CommandBufferSubmitInfo::default().command_buffer(self.cb)];
+        let signals = [vk::SemaphoreSubmitInfo::default().semaphore(semaphore)];
+        let waits = [vk::SemaphoreSubmitInfo::default().semaphore(info.wait_acquire.map_or(vk::Semaphore::null(), |w| w.0)).stage_mask(vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT)];
+        let mut submit = vk::SubmitInfo2::default().command_buffer_infos(&cbs);
+        if info.signal_present {
+            submit = submit.signal_semaphore_infos(&signals);
+        }
+        if info.wait_acquire.is_some() {
+            submit = submit.wait_semaphore_infos(&waits);
+        }
+        {
+            let queue = self.pool.shared.queue.lock().unwrap_or_else(|p| p.into_inner());
+            // SAFETY: the queue lock is held; the command buffer is complete; the fence is
+            // unsignalled and unused (its slot was free); the semaphores are unsignalled
+            // (present consumed the previous signal) or signalled by the acquire.
+            unsafe { dev.queue_submit2(*queue, &[submit], fence) }.ctx("vkQueueSubmit2")?;
+        }
+        // From here the frame is in flight whatever happens next.
+        self.submitted = true;
+        let staging_bytes = self.pool.staging.frame_bytes();
+        self.pool.staging.commit_frame(self.serial);
+        self.pool.last_submitted = self.serial;
+        let s = &mut self.pool.slots[self.slot];
+        s.busy = true;
+        s.serial = self.serial;
+        if self.bindings.atlas_fresh {
+            self.bindings.atlas_fresh = false;
+            self.bindings.atlas_copy_from = None;
+        }
+
+        let get = vk::FenceGetFdInfoKHR::default().fence(fence).handle_type(vk::ExternalFenceHandleTypeFlags::SYNC_FD);
+        // SAFETY: the fence has a pending signal operation from the submit above, which is what
+        // SYNC_FD export requires. Export copies the payload and resets the fence.
+        let fence = match unsafe { self.pool.shared.fence_fd.get_fence_fd(&get) } {
+            // SAFETY: the driver returned a new file descriptor that this process now owns.
+            Ok(fd) if fd >= 0 => Some(unsafe { OwnedFd::from_raw_fd(fd) }),
+            // -1: the work had already completed.
+            Ok(_) => None,
+            Err(_) => {
+                // The frame is in flight but its completion cannot be observed through a file
+                // descriptor. Wait for it here, once, so the caller can treat it as complete;
+                // this path is not expected on a driver that advertised SYNC_FD export.
+                // SAFETY: the fence belongs to this device and has a pending signal.
+                unsafe {
+                    let _ = self.pool.shared.device.wait_for_fences(&[fence], true, u64::MAX);
+                }
+                None
+            }
+        };
+        Ok(Submitted { serial: self.serial, slot: self.slot, fence, present_wait: info.signal_present.then_some(PresentWait(semaphore)), staging_bytes })
+    }
+}
+
+impl Drop for FrameEncoder<'_> {
+    fn drop(&mut self) {
+        if !self.submitted {
+            // Abandoned frame: nothing was submitted, so the staging bytes are free again and
+            // the slot was never marked busy. The command buffer is reset by its next `begin`.
+            if self.in_pass.take().is_some() {
+                // SAFETY: a pass is open on this command buffer; closing it keeps the buffer
+                // in a valid recording state until it is reset.
+                unsafe { self.pool.shared.device.cmd_end_rendering(self.cb) };
+            }
+            self.pool.staging.abort_frame();
+        }
+    }
+}

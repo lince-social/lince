@@ -1,0 +1,811 @@
+//! Per-output frame clock (design: `04c` C10, `02a` §1.1–1.2).
+//!
+//! Deadline-scheduled with a late latch: a frame is composed at `vblank − lead`, so input that
+//! arrives while the clock is armed still makes the frame. The lead is per frame class (a
+//! partial frame is cheap; the first full redraw after partial frames must not be late), and
+//! the latch also waits for the GPU queue to be free.
+//!
+//! An idle output has no timer (invariant I4): the clock is a pure state machine that tells the
+//! Stage which timer action to take, and `Idle` asks for none.
+//!
+//! Everything here is O(1) per event and takes `now` as an argument, so the scheduling
+//! decisions are unit-tested without real time.
+
+use crate::time::{NS_PER_MS, Ns};
+
+/// Frame class, known when the clock is armed: from the damage and the view kind.
+#[repr(usize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FrameClass {
+    Partial = 0,
+    FullFlat = 1,
+    Spatial = 2,
+}
+
+const WINDOW: usize = 60;
+pub const SAFETY_MIN_NS: u32 = NS_PER_MS as u32;
+pub const SAFETY_MAX_NS: u32 = 3 * NS_PER_MS as u32;
+pub const LEAD_MIN_NS: u64 = 1_500_000;
+
+#[derive(Clone, Debug)]
+struct Window {
+    v: [u32; WINDOW],
+    n: usize,
+    next: usize,
+}
+
+impl Window {
+    fn new() -> Self {
+        Window { v: [0; WINDOW], n: 0, next: 0 }
+    }
+
+    fn push(&mut self, x: u32) {
+        self.v[self.next] = x;
+        self.next = (self.next + 1) % WINDOW;
+        self.n = (self.n + 1).min(WINDOW);
+    }
+
+    /// 95th percentile of the window: the smallest value that at least 95 % of samples do not
+    /// exceed.
+    fn p95(&self) -> Option<u32> {
+        if self.n == 0 {
+            return None;
+        }
+        let mut tmp = [0u32; WINDOW];
+        tmp[..self.n].copy_from_slice(&self.v[..self.n]);
+        let k = (self.n * 95).div_ceil(100) - 1;
+        let (_, x, _) = tmp[..self.n].select_nth_unstable(k);
+        Some(*x)
+    }
+}
+
+/// Rolling p95 of compose CPU time and GPU time per frame class, plus the adaptive safety
+/// margin (1.0 … 3.0 ms).
+#[derive(Clone, Debug)]
+pub struct LeadEstimator {
+    cpu: [Window; 3],
+    gpu: [Window; 3],
+    pub cpu_p95: [u32; 3],
+    pub gpu_p95: [u32; 3],
+    pub safety_ns: u32,
+    on_time_run: u32,
+}
+
+impl Default for LeadEstimator {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl LeadEstimator {
+    /// Priors used until measurements exist: generous, so the first frames are not late.
+    pub fn new() -> Self {
+        LeadEstimator {
+            cpu: [Window::new(), Window::new(), Window::new()],
+            gpu: [Window::new(), Window::new(), Window::new()],
+            cpu_p95: [500_000, 600_000, 1_500_000],
+            gpu_p95: [1_000_000, 4_000_000, 10_000_000],
+            safety_ns: SAFETY_MIN_NS,
+            on_time_run: 0,
+        }
+    }
+
+    pub fn record_cpu(&mut self, class: FrameClass, ns: u32) {
+        let c = class as usize;
+        self.cpu[c].push(ns);
+        if let Some(p) = self.cpu[c].p95() {
+            self.cpu_p95[c] = p;
+        }
+    }
+
+    pub fn record_gpu(&mut self, class: FrameClass, ns: u32) {
+        let c = class as usize;
+        self.gpu[c].push(ns);
+        if let Some(p) = self.gpu[c].p95() {
+            self.gpu_p95[c] = p;
+        }
+    }
+
+    /// A flip arrived. Late: the margin grows by 0.5 ms (up to 3 ms). On time: after every 600
+    /// on-time frames it shrinks by 0.1 ms (down to 1 ms).
+    pub fn record_flip(&mut self, late: bool) {
+        if late {
+            self.safety_ns = (self.safety_ns + 500_000).min(SAFETY_MAX_NS);
+            self.on_time_run = 0;
+        } else {
+            self.on_time_run += 1;
+            if self.on_time_run >= 600 {
+                self.on_time_run = 0;
+                self.safety_ns = self.safety_ns.saturating_sub(100_000).max(SAFETY_MIN_NS);
+            }
+        }
+    }
+
+    /// Largest compose CPU p95 over the classes: what another output must allow for, because
+    /// the Stage composes one output at a time.
+    pub fn compose_cpu_p95(&self) -> u32 {
+        self.cpu_p95[0].max(self.cpu_p95[1]).max(self.cpu_p95[2])
+    }
+
+    /// GPU time to expect for a frame of `class`: measured p95 or the governor's prediction,
+    /// whichever is larger.
+    pub fn gpu_estimate(&self, class: FrameClass, governor_predicted: u32) -> u32 {
+        self.gpu_p95[class as usize].max(governor_predicted)
+    }
+
+    /// `lead(o, class) = clamp(cpu_p95 + max(gpu_p95, governor.predicted) + safety
+    ///                         + max over other outputs of their compose CPU p95,
+    ///                         1.5 ms, period − 1.0 ms)`
+    pub fn lead(&self, class: FrameClass, governor_predicted: u32, other_outputs_cpu: u32, period_ns: u64) -> u64 {
+        let raw = self.cpu_p95[class as usize] as u64 + self.gpu_estimate(class, governor_predicted) as u64 + self.safety_ns as u64 + other_outputs_cpu as u64;
+        raw.clamp(LEAD_MIN_NS, period_ns.saturating_sub(NS_PER_MS).max(LEAD_MIN_NS))
+    }
+}
+
+/// Predicted time at which everything submitted so far has finished on the one queue;
+/// corrected whenever a frame fence signals.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct GpuQueue {
+    pub free_at: Ns,
+    /// Sum of the predictions of frames still in flight.
+    in_flight_ns: u64,
+}
+
+impl GpuQueue {
+    /// `gpu.free_at = max(now, gpu.free_at) + predicted GPU time of what was submitted`.
+    pub fn submitted(&mut self, now: Ns, predicted_ns: u32) {
+        self.free_at = self.free_at.max(now) + predicted_ns as u64;
+        self.in_flight_ns += predicted_ns as u64;
+    }
+
+    /// A frame fence signalled: what remains is the frames submitted after it.
+    pub fn completed(&mut self, now: Ns, predicted_ns: u32) {
+        self.in_flight_ns = self.in_flight_ns.saturating_sub(predicted_ns as u64);
+        self.free_at = now + self.in_flight_ns;
+    }
+}
+
+/// State of a clock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClockState {
+    /// No damage, no continuous source: no timer.
+    Idle,
+    /// A frame will be composed at `latch` for the vblank at `target`.
+    Armed { latch: Ns, target: Ns, class: FrameClass },
+    /// A frame was submitted for the vblank at `target`; waiting for its flip.
+    FlipPending { target: Ns, class: FrameClass },
+}
+
+/// What the Stage must do with the output's timer after a clock transition.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TimerAction {
+    /// Leave the timer as it is.
+    Keep,
+    /// Arm the one-shot timer for this instant.
+    Set(Ns),
+    /// Disarm the timer.
+    Clear,
+}
+
+/// Inputs to an arming decision that come from outside the clock.
+#[derive(Clone, Copy, Debug)]
+pub struct ArmCtx {
+    pub now: Ns,
+    pub class: FrameClass,
+    /// Governor's predicted GPU time for the next frame of this output (0 = none).
+    pub governor_predicted: u32,
+    /// Largest compose CPU p95 among the other outputs.
+    pub other_outputs_cpu: u32,
+    /// When the GPU queue is predicted to be free.
+    pub gpu_free_at: Ns,
+}
+
+/// Frame clock of one output.
+#[derive(Clone, Debug)]
+pub struct FrameClock {
+    /// Nominal refresh period.
+    pub period_ns: u64,
+    /// Timestamp of the last completed flip (or the phase reference before the first).
+    pub last_vblank: Ns,
+    pub state: ClockState,
+    /// Damage arrived, or a continuous source wants the next frame.
+    pub needs_frame: bool,
+    pub lead: LeadEstimator,
+    /// Consecutive late flips.
+    pub missed: u32,
+    /// A future instant at which a frame is wanted although nothing is damaged yet (settle
+    /// frames, C6.4). An idle output with a pending wake holds a one-shot timer for it.
+    pub wake_at: Option<Ns>,
+    /// Whether the phase of `last_vblank` is known. False before the first flip of a host that
+    /// cannot be asked for its vblank time: the first frame is then composed at once.
+    pub phase_known: bool,
+    /// Time from a frame's target vblank to the moment the host shows it (zero for a display
+    /// plane; one host period for a nested host whose compositor latches at its own vblank).
+    pub present_latency_ns: u64,
+    /// The host shows a frame as soon as it is given one while the output is idle (a window in
+    /// another compositor, which repaints on a commit when it has nothing pending). The first
+    /// frame after idle is then composed at once instead of at `target − lead`: waiting would
+    /// only move it to a later host refresh. Same shape as the design's variable-refresh
+    /// branch of `on_damage`. Frames that follow a flip keep the late latch.
+    pub at_once_when_idle: bool,
+    /// Target of a frame armed before the phase was known: it has no deadline to miss.
+    unphased_target: Option<Ns>,
+}
+
+impl FrameClock {
+    pub fn new(period_ns: u64, phase: Option<Ns>) -> Self {
+        FrameClock {
+            period_ns,
+            last_vblank: phase.unwrap_or(0),
+            state: ClockState::Idle,
+            needs_frame: false,
+            lead: LeadEstimator::new(),
+            missed: 0,
+            wake_at: None,
+            phase_known: phase.is_some(),
+            present_latency_ns: 0,
+            at_once_when_idle: false,
+            unphased_target: None,
+        }
+    }
+
+    /// The first vblank at or after `t`, on this clock's phase.
+    #[inline]
+    pub fn vblank_at_or_after(&self, t: Ns) -> Ns {
+        if t <= self.last_vblank {
+            return self.last_vblank;
+        }
+        let k = (t - self.last_vblank).div_ceil(self.period_ns);
+        self.last_vblank + k * self.period_ns
+    }
+
+    /// The first vblank strictly after `t`.
+    #[inline]
+    pub fn next_vblank_after(&self, t: Ns) -> Ns {
+        let v = self.vblank_at_or_after(t);
+        if v > t { v } else { v + self.period_ns }
+    }
+
+    pub fn lead_for(&self, ctx: &ArmCtx) -> u64 {
+        self.lead.lead(ctx.class, ctx.governor_predicted, ctx.other_outputs_cpu, self.period_ns)
+    }
+
+    /// `arm(o)`: `T` = first vblank with `T − lead ≥ now` and `T − safety − g ≥ gpu.free_at`;
+    /// `latch = T − lead`.
+    fn pick(&self, ctx: &ArmCtx, not_before: Ns) -> (Ns, Ns) {
+        let lead = self.lead_for(ctx);
+        let g = self.lead.gpu_estimate(ctx.class, ctx.governor_predicted) as u64;
+        let gpu_ready = ctx.gpu_free_at + self.lead.safety_ns as u64 + g;
+        let earliest = (ctx.now + lead).max(gpu_ready).max(not_before);
+        let target = self.vblank_at_or_after(earliest);
+        (target - lead, target)
+    }
+
+    fn arm(&mut self, ctx: &ArmCtx, not_before: Ns) -> TimerAction {
+        if !self.phase_known {
+            // No vblank reference yet: compose at once; the first flip gives the phase.
+            let target = ctx.now + self.lead_for(ctx);
+            self.unphased_target = Some(target);
+            self.state = ClockState::Armed { latch: ctx.now, target, class: ctx.class };
+            return TimerAction::Set(ctx.now);
+        }
+        let (latch, target) = self.pick(ctx, not_before);
+        self.state = ClockState::Armed { latch, target, class: ctx.class };
+        TimerAction::Set(latch)
+    }
+
+    /// Arms an idle output: at the late latch, or at once on a host that shows a frame as
+    /// soon as it gets one (the target is still the vblank the frame is expected at).
+    fn arm_from_idle(&mut self, ctx: &ArmCtx) -> TimerAction {
+        if self.at_once_when_idle && self.phase_known {
+            let (_, target) = self.pick(ctx, 0);
+            self.state = ClockState::Armed { latch: ctx.now, target, class: ctx.class };
+            return TimerAction::Set(ctx.now);
+        }
+        self.arm(ctx, 0)
+    }
+
+    /// `on_damage(o)`: damage was recorded for this output (or its class changed).
+    pub fn on_damage(&mut self, ctx: &ArmCtx) -> TimerAction {
+        self.needs_frame = true;
+        match self.state {
+            ClockState::Idle => self.arm_from_idle(ctx),
+            ClockState::Armed { latch, target, class } => {
+                // The damage of an armed output grew from Partial to full (or the view became
+                // spatial): the frame needs a longer lead. Re-arm for the same vblank with the
+                // new class if that earlier latch is still ahead; otherwise keep the latch.
+                if ctx.class as usize > class as usize {
+                    let lead = self.lead_for(ctx);
+                    let new_latch = target.saturating_sub(lead);
+                    if new_latch >= ctx.now && new_latch < latch {
+                        self.state = ClockState::Armed { latch: new_latch, target, class: ctx.class };
+                        return TimerAction::Set(new_latch);
+                    }
+                    self.state = ClockState::Armed { latch, target, class: ctx.class };
+                }
+                TimerAction::Keep
+            }
+            // The flag is enough: the flip re-arms.
+            ClockState::FlipPending { .. } => TimerAction::Keep,
+        }
+    }
+
+    /// A frame is wanted at or after `at` although nothing is damaged yet.
+    pub fn request_wake(&mut self, now: Ns, at: Ns) -> TimerAction {
+        let at = at.max(now);
+        self.wake_at = Some(self.wake_at.map_or(at, |w| w.min(at)));
+        match self.state {
+            // A one-shot timer for the instant; `on_timer` turns it into damage.
+            ClockState::Idle => TimerAction::Set(self.wake_at.unwrap_or(at)),
+            _ => TimerAction::Keep,
+        }
+    }
+
+    /// The timer fired. Returns `true` when the output must be composed now; `false` when the
+    /// timer was a pending wake, which the caller turns into damage (`on_damage`).
+    pub fn on_timer(&mut self, now: Ns) -> bool {
+        match self.state {
+            ClockState::Armed { latch, .. } => now >= latch,
+            _ => false,
+        }
+    }
+
+    /// Takes a pending wake that is due.
+    pub fn take_due_wake(&mut self, now: Ns) -> bool {
+        match self.wake_at {
+            Some(w) if w <= now => {
+                self.wake_at = None;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// `compose` found no damage and nothing forced: the clock goes idle. A pending wake keeps
+    /// a one-shot timer.
+    pub fn compose_idle(&mut self) -> TimerAction {
+        self.state = ClockState::Idle;
+        self.needs_frame = false;
+        match self.wake_at {
+            Some(w) => TimerAction::Set(w),
+            None => TimerAction::Clear,
+        }
+    }
+
+    /// `compose` could not produce a frame now (no target image, no frame slot, GPU error):
+    /// try again one period later.
+    pub fn compose_deferred(&mut self, ctx: &ArmCtx) -> TimerAction {
+        let not_before = match self.state {
+            ClockState::Armed { target, .. } => target + 1,
+            _ => 0,
+        };
+        self.state = ClockState::Idle;
+        if !self.phase_known {
+            // No vblank grid to step along: simply look again one period from now.
+            let latch = ctx.now + self.period_ns;
+            let target = latch + self.lead_for(ctx);
+            self.unphased_target = Some(target);
+            self.state = ClockState::Armed { latch, target, class: ctx.class };
+            return TimerAction::Set(latch);
+        }
+        self.arm(ctx, not_before)
+    }
+
+    /// `compose` submitted a frame for the armed vblank. `continuous` says whether a visible
+    /// continuous source wants the following frame too.
+    pub fn frame_submitted(&mut self, continuous: bool) -> TimerAction {
+        if let ClockState::Armed { target, class, .. } = self.state {
+            self.state = ClockState::FlipPending { target, class };
+        }
+        self.needs_frame = continuous;
+        TimerAction::Clear
+    }
+
+    /// Target vblank of the frame being composed or awaited.
+    pub fn target(&self) -> Option<Ns> {
+        match self.state {
+            ClockState::Armed { target, .. } | ClockState::FlipPending { target, .. } => Some(target),
+            ClockState::Idle => None,
+        }
+    }
+
+    /// `on_flip(o, ts)`: the host took the pending frame at its vblank `ts`. For a display
+    /// plane this is the page flip; for a nested host it is the host compositor's latch. Sets
+    /// the phase and re-arms if a frame is wanted, else goes idle.
+    pub fn on_flip(&mut self, ts: Ns, ctx: &ArmCtx) -> TimerAction {
+        self.last_vblank = ts;
+        self.phase_known = true;
+        self.state = ClockState::Idle;
+        if self.needs_frame {
+            // T = ts + period when its latch is still ahead, else the first vblank that fits.
+            self.arm(ctx, ts + 1)
+        } else {
+            match self.wake_at {
+                Some(w) => TimerAction::Set(w),
+                None => TimerAction::Clear,
+            }
+        }
+    }
+
+    /// A frame composed for the vblank `target` was shown at `ts`. Late means more than half a
+    /// period after `target + present_latency`. Feeds the safety margin. Returns whether it
+    /// was late.
+    pub fn on_presented(&mut self, target: Ns, ts: Ns) -> bool {
+        let late = if self.unphased_target == Some(target) {
+            self.unphased_target = None;
+            false
+        } else {
+            ts > target + self.present_latency_ns + self.period_ns / 2
+        };
+        self.lead.record_flip(late);
+        self.missed = if late { self.missed + 1 } else { 0 };
+        late
+    }
+}
+
+/// One frame of look-ahead across outputs (C10 `arm`, second half): non-preemptive
+/// earliest-deadline-first.
+///
+/// Output `o` was just armed with a heavy frame (GPU estimate above 2 ms) that will occupy the
+/// queue during `[o.latch + c(o), o.latch + c(o) + g(o)]`. Every other armed output `p` whose
+/// next vblank falls after the start of that window, and whose own frame would not be done in
+/// time if it had to wait behind `o`, is latched earlier: `p.latch = min(p.latch, o.latch −
+/// c(p))`, so its small frame runs before the heavy one. Returns a bit per output whose latch
+/// moved; the caller re-sets those timers. `clock_of` projects an element to its clock, so the
+/// function works in place on the Stage's per-output state.
+pub fn look_ahead<T>(items: &mut [T], clock_of: impl Fn(&mut T) -> &mut FrameClock, o: usize, now: Ns, governor_predicted: &[u32]) -> u32 {
+    let heavy = clock_of(&mut items[o]);
+    let (o_latch, o_class) = match heavy.state {
+        ClockState::Armed { latch, class, .. } => (latch, class),
+        _ => return 0,
+    };
+    let g_o = heavy.lead.gpu_estimate(o_class, governor_predicted.get(o).copied().unwrap_or(0)) as u64;
+    if g_o <= 2 * NS_PER_MS {
+        return 0;
+    }
+    let c_o = heavy.lead.cpu_p95[o_class as usize] as u64;
+    let busy_from = o_latch + c_o;
+    let busy_until = busy_from + g_o;
+    let mut moved = 0u32;
+    for (p, item) in items.iter_mut().enumerate() {
+        if p == o {
+            continue;
+        }
+        let clock = clock_of(item);
+        let ClockState::Armed { latch, target, class } = clock.state else {
+            continue;
+        };
+        let g_p = clock.lead.gpu_estimate(class, governor_predicted.get(p).copied().unwrap_or(0)) as u64;
+        let c_p = clock.lead.cpu_p95[class as usize] as u64;
+        let safety = clock.lead.safety_ns as u64;
+        let waits_behind = latch + c_p >= busy_from; // p would be submitted after o
+        if target > busy_from && waits_behind && target.saturating_sub(safety + g_p) < busy_until {
+            let new_latch = o_latch.saturating_sub(c_p);
+            if new_latch < latch && new_latch >= now {
+                clock.state = ClockState::Armed { latch: new_latch, target, class };
+                moved |= 1 << p;
+            }
+        }
+    }
+    moved
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const P: u64 = 16_666_667;
+    const MS: u64 = NS_PER_MS;
+
+    fn ctx(now: Ns, class: FrameClass) -> ArmCtx {
+        ArmCtx { now, class, governor_predicted: 0, other_outputs_cpu: 0, gpu_free_at: 0 }
+    }
+
+    /// A clock whose lead is exactly `cpu + gpu + 1 ms` for every class.
+    fn clock(cpu_us: u32, gpu_us: u32) -> FrameClock {
+        let mut c = FrameClock::new(P, Some(1_000 * MS));
+        c.lead.cpu_p95 = [cpu_us * 1000; 3];
+        c.lead.gpu_p95 = [gpu_us * 1000; 3];
+        c
+    }
+
+    #[test]
+    fn p95_of_a_window() {
+        let mut w = Window::new();
+        assert_eq!(w.p95(), None);
+        for x in 1..=20 {
+            w.push(x);
+        }
+        assert_eq!(w.p95(), Some(19), "19 of 20 samples are ≤ 19");
+        for _ in 0..200 {
+            w.push(7);
+        }
+        assert_eq!(w.p95(), Some(7), "old samples leave the window");
+    }
+
+    #[test]
+    fn lead_is_the_sum_clamped() {
+        let mut e = LeadEstimator::new();
+        e.cpu_p95 = [400_000; 3];
+        e.gpu_p95 = [2_900_000; 3];
+        // The H1 line of the design: 0.4 + 2.9 + 1.0 = 4.3 ms.
+        assert_eq!(e.lead(FrameClass::FullFlat, 0, 0, P), 4_300_000);
+        // Another output's compose time is added.
+        assert_eq!(e.lead(FrameClass::FullFlat, 0, 300_000, P), 4_600_000);
+        // The governor's prediction replaces a smaller measured p95.
+        assert_eq!(e.lead(FrameClass::FullFlat, 9_300_000, 0, P), 10_700_000);
+        // Clamped below at 1.5 ms and above at period − 1 ms.
+        e.cpu_p95 = [10_000; 3];
+        e.gpu_p95 = [20_000; 3];
+        assert_eq!(e.lead(FrameClass::Partial, 0, 0, P), 1_500_000);
+        e.gpu_p95 = [40_000_000; 3];
+        assert_eq!(e.lead(FrameClass::Partial, 0, 0, P), P - MS);
+    }
+
+    #[test]
+    fn idle_output_arms_for_the_next_vblank_minus_lead() {
+        let mut c = clock(400, 2_900); // lead 4.3 ms
+        // 5 ms after a vblank: the next one is 11.67 ms away, its latch 7.37 ms away.
+        let now = 1_000 * MS + 3 * P + 5 * MS;
+        let act = c.on_damage(&ctx(now, FrameClass::FullFlat));
+        let target = 1_000 * MS + 4 * P;
+        assert_eq!(c.state, ClockState::Armed { latch: target - 4_300_000, target, class: FrameClass::FullFlat });
+        assert_eq!(act, TimerAction::Set(target - 4_300_000));
+        assert!(c.needs_frame);
+    }
+
+    #[test]
+    fn damage_inside_the_lead_goes_to_the_vblank_after() {
+        let mut c = clock(400, 2_900);
+        // 2 ms before a vblank: too late for it (lead 4.3 ms).
+        let now = 1_000 * MS + 4 * P - 2 * MS;
+        c.on_damage(&ctx(now, FrameClass::FullFlat));
+        assert_eq!(c.target(), Some(1_000 * MS + 5 * P));
+    }
+
+    #[test]
+    fn re_phases_after_a_long_idle_by_period_arithmetic() {
+        let mut c = clock(400, 2_900);
+        let now = 1_000 * MS + 600 * P + MS; // ten seconds later
+        c.on_damage(&ctx(now, FrameClass::FullFlat));
+        assert_eq!(c.target(), Some(1_000 * MS + 601 * P));
+    }
+
+    #[test]
+    fn a_busy_gpu_pushes_the_frame_to_a_later_vblank() {
+        let mut c = clock(400, 2_900);
+        let now = 1_000 * MS + 3 * P + 5 * MS;
+        let mut a = ctx(now, FrameClass::FullFlat);
+        // The queue is busy until 1 ms before the next vblank: T − safety − g ≥ free_at fails.
+        a.gpu_free_at = 1_000 * MS + 4 * P - MS;
+        c.on_damage(&a);
+        assert_eq!(c.target(), Some(1_000 * MS + 5 * P));
+    }
+
+    #[test]
+    fn idle_has_no_timer_and_damage_while_armed_keeps_the_latch() {
+        let mut c = clock(400, 2_900);
+        assert_eq!(c.state, ClockState::Idle);
+        assert_eq!(c.compose_idle(), TimerAction::Clear, "an idle output holds no timer");
+        let now = 1_000 * MS + 5 * MS;
+        let first = c.on_damage(&ctx(now, FrameClass::FullFlat));
+        assert!(matches!(first, TimerAction::Set(_)));
+        // More damage of the same class: the flag is enough.
+        assert_eq!(c.on_damage(&ctx(now + MS, FrameClass::FullFlat)), TimerAction::Keep);
+    }
+
+    #[test]
+    fn partial_damage_that_grows_to_full_moves_the_latch_earlier() {
+        let mut c = clock(300, 0);
+        c.lead.gpu_p95 = [200_000, 2_900_000, 9_000_000]; // partial lead 1.5 ms, full 4.2 ms
+        let now = 1_000 * MS + 2 * MS;
+        c.on_damage(&ctx(now, FrameClass::Partial));
+        let target = 1_000 * MS + P;
+        assert_eq!(c.state, ClockState::Armed { latch: target - 1_500_000, target, class: FrameClass::Partial });
+        // Grows to full while the full-frame latch is still ahead: re-armed for the same vblank.
+        let act = c.on_damage(&ctx(now + MS, FrameClass::FullFlat));
+        assert_eq!(act, TimerAction::Set(target - 4_200_000));
+        assert_eq!(c.state, ClockState::Armed { latch: target - 4_200_000, target, class: FrameClass::FullFlat });
+        // Grows to full too late for the earlier latch: the latch stays, the class is recorded.
+        let mut d = clock(300, 0);
+        d.lead.gpu_p95 = [200_000, 2_900_000, 9_000_000];
+        d.on_damage(&ctx(now, FrameClass::Partial));
+        let late_now = target - 2 * MS;
+        assert_eq!(d.on_damage(&ctx(late_now, FrameClass::FullFlat)), TimerAction::Keep);
+        assert_eq!(d.state, ClockState::Armed { latch: target - 1_500_000, target, class: FrameClass::FullFlat });
+    }
+
+    #[test]
+    fn flip_re_arms_while_frames_are_wanted_and_goes_idle_otherwise() {
+        let mut c = clock(400, 2_900);
+        let t0 = 1_000 * MS;
+        c.on_damage(&ctx(t0 + MS, FrameClass::FullFlat));
+        let target = t0 + P;
+        assert!(c.on_timer(target - 4_300_000));
+        assert_eq!(c.frame_submitted(true), TimerAction::Clear);
+        assert_eq!(c.state, ClockState::FlipPending { target, class: FrameClass::FullFlat });
+        // On-time flip, something still moving: armed for the next vblank.
+        let act = c.on_flip(target, &ctx(target + 50_000, FrameClass::FullFlat));
+        assert!(!c.on_presented(target, target));
+        assert_eq!(act, TimerAction::Set(target + P - 4_300_000));
+        assert_eq!(c.last_vblank, target);
+        // Next frame: nothing continuous. Its flip leaves the clock idle with no timer.
+        c.frame_submitted(false);
+        let act = c.on_flip(target + P, &ctx(target + P + 50_000, FrameClass::FullFlat));
+        assert!(!c.on_presented(target + P, target + P));
+        assert_eq!(act, TimerAction::Clear);
+        assert_eq!(c.state, ClockState::Idle);
+    }
+
+    #[test]
+    fn late_flips_grow_the_safety_margin_and_on_time_runs_shrink_it() {
+        let mut c = clock(400, 2_900);
+        let t0 = 1_000 * MS;
+        c.on_damage(&ctx(t0 + MS, FrameClass::FullFlat));
+        c.frame_submitted(true);
+        // The flip comes a whole period after the target: late.
+        c.on_flip(t0 + 2 * P, &ctx(t0 + 2 * P, FrameClass::FullFlat));
+        assert!(c.on_presented(t0 + P, t0 + 2 * P));
+        assert_eq!(c.missed, 1);
+        assert_eq!(c.lead.safety_ns, 1_500_000);
+        for _ in 0..10 {
+            c.lead.record_flip(true);
+        }
+        assert_eq!(c.lead.safety_ns, SAFETY_MAX_NS, "capped at 3 ms");
+        for _ in 0..600 {
+            c.lead.record_flip(false);
+        }
+        assert_eq!(c.lead.safety_ns, SAFETY_MAX_NS - 100_000);
+        for _ in 0..600 * 40 {
+            c.lead.record_flip(false);
+        }
+        assert_eq!(c.lead.safety_ns, SAFETY_MIN_NS, "floored at 1 ms");
+    }
+
+    #[test]
+    fn half_a_period_of_slack_before_a_flip_counts_as_late() {
+        let mut c = clock(400, 2_900);
+        let t0 = 1_000 * MS;
+        c.on_damage(&ctx(t0 + MS, FrameClass::FullFlat));
+        c.frame_submitted(false);
+        assert!(!c.on_presented(t0 + P, t0 + P + P / 2 - 1), "jitter of the timestamp is not lateness");
+        assert!(c.on_presented(t0 + P, t0 + P + P / 2 + 1));
+        // A nested host shows the frame one host period after its target: that is on time.
+        c.present_latency_ns = P;
+        assert!(!c.on_presented(t0 + P, t0 + 2 * P));
+        assert!(c.on_presented(t0 + P, t0 + 3 * P));
+    }
+
+    #[test]
+    fn a_pending_wake_keeps_one_timer_on_an_idle_output() {
+        let mut c = clock(400, 2_900);
+        let now = 1_000 * MS + MS;
+        let at = now + 150 * MS;
+        assert_eq!(c.request_wake(now, at), TimerAction::Set(at));
+        assert_eq!(c.state, ClockState::Idle);
+        // The timer fires: not a compose, a wake that the Stage turns into damage.
+        assert!(!c.on_timer(at));
+        assert!(c.take_due_wake(at));
+        assert!(!c.take_due_wake(at), "taken once");
+        assert_eq!(c.compose_idle(), TimerAction::Clear);
+        // While armed, a wake does not touch the timer; going idle afterwards restores it.
+        c.on_damage(&ctx(now, FrameClass::Partial));
+        assert_eq!(c.request_wake(now, at), TimerAction::Keep);
+        assert_eq!(c.compose_idle(), TimerAction::Set(at));
+    }
+
+    #[test]
+    fn unknown_phase_composes_at_once_and_learns_it_from_the_first_flip() {
+        let mut c = FrameClock::new(P, None);
+        let now = 5_000 * MS;
+        assert_eq!(c.on_damage(&ctx(now, FrameClass::FullFlat)), TimerAction::Set(now));
+        assert!(c.on_timer(now));
+        c.frame_submitted(true);
+        let ts = now + 9 * MS;
+        let target = c.target().unwrap();
+        let act = c.on_flip(ts, &ctx(ts + 100_000, FrameClass::FullFlat));
+        assert!(!c.on_presented(target, ts + 3 * P), "the first frame has no deadline to miss");
+        assert!(c.phase_known);
+        let lead = c.lead_for(&ctx(0, FrameClass::FullFlat));
+        assert_eq!(act, TimerAction::Set(ts + P - lead));
+    }
+
+    #[test]
+    fn a_host_that_shows_at_once_gets_its_first_frame_at_once_and_later_ones_at_the_late_latch() {
+        let mut c = clock(300, 2_000);
+        c.at_once_when_idle = true;
+        c.last_vblank = 100 * P;
+        let now = 100 * P + 3 * MS;
+        // Idle: composed now, for the vblank a deadline-scheduled frame would have had.
+        let a = c.on_damage(&ctx(now, FrameClass::Partial));
+        assert_eq!(a, TimerAction::Set(now));
+        assert_eq!(c.state, ClockState::Armed { latch: now, target: 101 * P, class: FrameClass::Partial });
+        assert!(c.on_timer(now));
+        c.frame_submitted(true);
+        // The host took it mid-cycle; the next frame is deadline-scheduled again.
+        let lead = c.lead_for(&ctx(now, FrameClass::Partial));
+        let a = c.on_flip(100 * P, &ctx(now + MS, FrameClass::Partial));
+        assert_eq!(a, TimerAction::Set(101 * P - lead));
+        assert_eq!(c.state, ClockState::Armed { latch: 101 * P - lead, target: 101 * P, class: FrameClass::Partial });
+    }
+
+    #[test]
+    fn deferred_compose_without_a_phase_waits_one_period_instead_of_spinning() {
+        let mut c = FrameClock::new(P, None);
+        let now = 5_000 * MS;
+        assert_eq!(c.on_damage(&ctx(now, FrameClass::FullFlat)), TimerAction::Set(now));
+        // No target image yet: the retry is a period away, not immediately.
+        assert_eq!(c.compose_deferred(&ctx(now, FrameClass::FullFlat)), TimerAction::Set(now + P));
+        assert!(!c.on_timer(now + 1));
+        assert!(c.on_timer(now + P));
+    }
+
+    #[test]
+    fn deferred_compose_moves_to_the_following_vblank() {
+        let mut c = clock(400, 2_900);
+        let t0 = 1_000 * MS;
+        c.on_damage(&ctx(t0 + MS, FrameClass::FullFlat));
+        let target = t0 + P;
+        let act = c.compose_deferred(&ctx(target - 4_300_000, FrameClass::FullFlat));
+        assert_eq!(act, TimerAction::Set(target + P - 4_300_000));
+        assert_eq!(c.target(), Some(target + P));
+    }
+
+    #[test]
+    fn a_cheap_frame_is_latched_before_another_outputs_heavy_frame() {
+        // Output 0: heavy spatial frame, c = 1.0 ms, g = 9.8 ms, lead 11.8 ms (the H2 line).
+        // Output 1: cheap partial frame, c = 0.25 ms, g = 0.1 ms; its vblank falls inside
+        // output 0's GPU window.
+        let t0 = 1_000 * MS;
+        let mut heavy = FrameClock::new(P, Some(t0));
+        heavy.lead.cpu_p95 = [1_000_000; 3];
+        heavy.lead.gpu_p95 = [9_800_000; 3];
+        let mut cheap = FrameClock::new(P, Some(t0 + 6 * MS));
+        cheap.lead.cpu_p95 = [250_000; 3];
+        cheap.lead.gpu_p95 = [100_000; 3];
+
+        heavy.on_damage(&ctx(t0 + 100_000, FrameClass::Spatial));
+        cheap.on_damage(&ctx(t0 + 100_000, FrameClass::Partial));
+        let heavy_latch = t0 + P - 11_800_000;
+        assert_eq!(heavy.state, ClockState::Armed { latch: heavy_latch, target: t0 + P, class: FrameClass::Spatial });
+        // Cheap: vblank at t0 + 6 ms, lead 1.5 ms → latch at t0 + 4.5 ms; t0 + 4.87 is when the
+        // heavy frame latches, t0 + 5.87 … 15.67 is when it holds the GPU.
+        let ClockState::Armed { latch: cheap_latch, target: cheap_target, .. } = cheap.state else { panic!() };
+        assert_eq!(cheap_target, t0 + 6 * MS);
+        assert!(cheap_latch < heavy_latch, "this one already runs first");
+
+        // Make the cheap output's vblank later, so that it would wait behind the heavy frame.
+        let mut cheap = FrameClock::new(P, Some(t0 + 8 * MS - P));
+        cheap.lead.cpu_p95 = [250_000; 3];
+        cheap.lead.gpu_p95 = [100_000; 3];
+        cheap.on_damage(&ctx(t0 + 100_000, FrameClass::Partial));
+        let ClockState::Armed { latch, target, .. } = cheap.state else { panic!() };
+        assert_eq!((latch, target), (t0 + 8 * MS - 1_500_000, t0 + 8 * MS));
+        let mut clocks = [heavy.clone(), cheap];
+        let moved = look_ahead(&mut clocks, |c| c, 0, t0 + 100_000, &[0, 0]);
+        assert_eq!(moved, 0b10);
+        assert_eq!(clocks[1].state, ClockState::Armed { latch: heavy_latch - 250_000, target, class: FrameClass::Partial });
+
+        // A cheap frame on the other output never triggers the look-ahead.
+        let mut clocks2 = [clocks[1].clone(), heavy];
+        assert_eq!(look_ahead(&mut clocks2, |c| c, 0, t0, &[0, 0]), 0);
+    }
+
+    #[test]
+    fn gpu_queue_model() {
+        let mut q = GpuQueue::default();
+        q.submitted(100 * MS, 3_000_000);
+        assert_eq!(q.free_at, 103 * MS);
+        // A second frame submitted while the first runs queues behind it.
+        q.submitted(101 * MS, 500_000);
+        assert_eq!(q.free_at, 103 * MS + 500_000);
+        // The first completes early: only the second remains.
+        q.completed(102 * MS, 3_000_000);
+        assert_eq!(q.free_at, 102 * MS + 500_000);
+        q.completed(102 * MS + 200_000, 500_000);
+        assert_eq!(q.free_at, 102 * MS + 200_000);
+        // Submitting after the queue went idle starts from now.
+        q.submitted(200 * MS, 1_000_000);
+        assert_eq!(q.free_at, 201 * MS);
+    }
+}

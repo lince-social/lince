@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# Takes one batch of the P1 measurements under the measuring lock.
+#
+# The machine is a desktop in use, shared with other measuring tasks. The protocol:
+#   - a lock file of another task that is younger than 30 minutes means "do not start";
+#   - take the lock as soon as there is none (without waiting for a quiet machine), then wait
+#     until no cargo or rustc process has existed for 30 seconds and the package is at or
+#     below 65 °C;
+#   - run one batch of at most 12 minutes, release the lock at once, and leave at least three
+#     minutes before the next batch;
+#   - store the ambient conditions at the start and at the end of the batch;
+#   - every figure is taken three times (median and spread are computed by summarize.py).
+#
+# usage: measure.sh <out dir> <batch>        batch: headless | nested | variants
+# Run from the repository root inside the development shell (it provides the Vulkan loader).
+set -u
+out=$1; batch=$2
+root=$(pwd)
+bin=$root/target/stage/release/stage-proof
+scripts=$root/crates/stage/scripts
+lock=$root/target/.measuring.lock
+mine="lince-stage P1 proof"
+mkdir -p "$out"
+
+foreign_lock() {
+  [ -e "$lock" ] || return 1
+  local age=$(( $(date +%s) - $(stat -c %Y "$lock" 2>/dev/null || echo 0) ))
+  if [ "$age" -ge 1800 ]; then rm -f "$lock"; return 1; fi   # stale
+  return 0
+}
+
+until { ! foreign_lock; } && ( set -o noclobber; echo "$mine, batch $batch, $(date -Is)" > "$lock" ) 2>/dev/null; do
+  sleep 5
+done
+trap 'rm -f "$lock"' EXIT INT TERM
+echo "lock taken $(date +%T)"
+
+# Quiet enough to measure: no compiler for 30 s, package not hot. Give up after 8 minutes
+# rather than sit on the lock.
+pkg=$(for z in /sys/class/thermal/thermal_zone*; do [ "$(cat "$z/type" 2>/dev/null)" = x86_pkg_temp ] && echo "$z/temp"; done | head -1)
+calm=0; waited=0
+while [ "$calm" -lt 30 ]; do
+  if ps -eo comm= | grep -qxE 'cargo|rustc' || [ "$(cat "${pkg:-/dev/null}" 2>/dev/null || echo 0)" -gt 65000 ]; then calm=0; else calm=$((calm + 1)); fi
+  sleep 1; waited=$((waited + 1))
+  if [ "$waited" -gt 480 ]; then echo "gave up: a compiler kept running or the package stayed hot"; exit 3; fi
+done
+start=$(date +%s)
+echo "measuring from $(date +%T) (waited ${waited}s)"
+python3 "$scripts/ambient.py" > "$out/$batch-ambient-start.json"
+
+card=$(ls -d /sys/class/drm/card[0-9] 2>/dev/null | head -1)
+sample_clocks() {  # GPU and CPU clock four times a second while a run lasts: "<gpu MHz> <mean cpu MHz>"
+  while :; do
+    echo "$(cat "$card/gt_act_freq_mhz" 2>/dev/null) $(cat /sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq | awk '{ s += $1 } END { printf "%d", s / NR / 1000 }')"
+    sleep 0.25
+  done
+}
+run() {  # run <name> <scenario and options...>
+  local name=$1; shift
+  sample_clocks > "$out/$name.clocks" & local sampler=$!
+  "$bin" "$@" > "$out/$name.json" 2> "$out/$name.err"
+  local code=$?
+  kill "$sampler" 2>/dev/null; wait "$sampler" 2>/dev/null
+  echo "$name: exit $code ($(date +%T))"
+}
+run3() {  # three instances at once: together they keep the GPU busy, so it runs at full clock
+  local name=$1; shift
+  sample_clocks > "$out/$name.clocks" & local sampler=$!
+  "$bin" "$@" > "$out/$name.b.json" 2> "$out/$name.b.err" & local p2=$!
+  "$bin" "$@" > "$out/$name.c.json" 2> "$out/$name.c.err" & local p3=$!
+  "$bin" "$@" > "$out/$name.json" 2> "$out/$name.err"
+  local code=$?
+  wait "$p2" "$p3"
+  kill "$sampler" 2>/dev/null; wait "$sampler" 2>/dev/null
+  echo "$name: exit $code ($(date +%T))"
+}
+run_nested() {
+  local name=$1; shift
+  sample_clocks > "$out/$name.clocks" & local sampler=$!
+  "$scripts/run-nested.sh" "$bin" "$out/$name.json" "$@"
+  local code=$?
+  kill "$sampler" 2>/dev/null; wait "$sampler" 2>/dev/null
+  echo "$name: exit $code ($(date +%T))"
+}
+
+for rep in 1 2 3; do
+  rec=""
+  case $batch in
+    headless)
+      run "idle-$rep" idle --seconds 10
+      [ "$rep" = 1 ] && rec="--records $out/h1-records.json"
+      run "h1-$rep" h1-synthetic --seconds 60 $rec
+      run "pan-$rep" pan --seconds 20
+      rec=""; [ "$rep" = 1 ] && rec="--records $out/typing-records.json"
+      run "typing-$rep" typing --seconds 20 $rec
+      ;;
+    nested)
+      [ "$rep" = 1 ] && rec="--records $out/nested-h1-records.json"
+      run_nested "nested-h1-$rep" h1-synthetic --fullscreen --seconds 60 $rec
+      run_nested "nested-pan-$rep" pan --fullscreen --seconds 20
+      rec=""; [ "$rep" = 1 ] && rec="--records $out/nested-typing-records.json"
+      run_nested "nested-typing-$rep" typing --fullscreen --seconds 20 $rec
+      ;;
+    variants)
+      # Back to back: a 1000 Hz headless output, so that frames follow each other at once,
+      # in three processes together, so that the GPU stays busy and runs at full clock (at
+      # the duty of one paced output its clock drops). Then the packed-summary fallback, and
+      # whole-pixel motion instead of gliding.
+      run3 "b2b-h1-$rep" h1-synthetic --seconds 8 --hz 1000
+      run3 "b2b-pan-$rep" pan --seconds 8 --hz 1000
+      run "packed-h1-$rep" h1-synthetic --seconds 20 --pack-summaries
+      run "packed-pan-$rep" pan --seconds 15 --pack-summaries
+      run "packed-typing-$rep" typing --seconds 15 --pack-summaries
+      run3 "packed-b2b-h1-$rep" h1-synthetic --seconds 8 --hz 1000 --pack-summaries
+      run "snap-h1-$rep" h1-synthetic --seconds 15 --snap
+      ;;
+    *) echo "unknown batch $batch"; exit 2 ;;
+  esac
+done
+python3 "$scripts/ambient.py" > "$out/$batch-ambient-end.json"
+rm -f "$lock"; trap - EXIT INT TERM
+echo "lock released $(date +%T) after $(( $(date +%s) - start ))s of measuring"

@@ -1,0 +1,488 @@
+//! The nested host: one window per output in the running Wayland compositor, each with a
+//! Vulkan swapchain (design: `02` §4 "Ordinary-window host", `02a` §1.1 `WindowHost`).
+//!
+//! The Stage runs on the thread that owns the window toolkit's event loop and pumps it when
+//! its file descriptor is readable. Each window has a present thread that owns the swapchain
+//! (acquire and present never run on the Stage). The host compositor's protocol events give
+//! the two instants the Stage needs:
+//!
+//! - the *frame callback* of a commit: the host compositor has taken the frame. This is the
+//!   nested host's vblank: it re-arms the frame clock.
+//! - the *presentation feedback*: the frame reached the screen, with the host output's vblank
+//!   timestamp and refresh period. This gives the clock its phase and the records their
+//!   presentation time.
+//!
+//! While frames follow each other, a frame composed for the host's vblank V is taken by the
+//! host compositor at V and shown one host period later: `present_latency_ns` is that period.
+//! Only the display-plane host shows a frame at the vblank it was composed for. A host
+//! compositor with nothing pending, however, repaints as soon as a commit arrives, so the
+//! first frame after idle is composed at once (`shows_at_once_when_idle`, DECISIONS.md D-48)
+//! and reaches the screen at the next host refresh the host compositor can still make.
+//!
+//! DECISIONS.md D-22: partial redraw relies on swapchain images keeping their contents
+//! between acquisitions, which Vulkan does not promise and Mesa's Wayland swapchain provides.
+
+use super::{AcquiredTarget, CursorUpdate, Host, HostEvent, OutputDesc, OutputId, PresentInfo};
+use crate::gpu::swapchain::{PresentCmd, PresentEvt, PresentLinks, Swapchain, present_thread};
+use crate::gpu::target::TargetFormat;
+use crate::gpu::wsi::{TapStopper, WaylandTap, WaylandWindow, WlEvent};
+use crate::gpu::{AcquireWait, Gpu, GpuError, GpuResult, TargetImage};
+use crate::measure::InputClass;
+use crate::scene::damage::Region;
+use crate::sync::{Receiver, Sender, ThreadStats, Wake, mailbox};
+use crate::time::{NS_PER_SEC, Ns, now_ns};
+use rustix::time::{Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec, timerfd_create, timerfd_settime};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::sync::Arc;
+use std::thread::JoinHandle;
+use std::time::Duration;
+use winit::application::ApplicationHandler;
+use winit::dpi::PhysicalSize;
+use winit::event::{ElementState, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::platform::pump_events::EventLoopExtPumpEvents;
+use winit::platform::wayland::EventLoopBuilderExtWayland;
+use winit::window::{Fullscreen, Window, WindowId};
+
+/// A frame the host compositor has not acknowledged for this long is taken as never shown
+/// (the window is hidden): the clock must not wait for it forever.
+const LATCH_TIMEOUT_NS: u64 = NS_PER_SEC;
+
+/// Options of the nested host.
+#[derive(Clone, Debug)]
+pub struct NestedOptions {
+    /// Number of windows (outputs).
+    pub outputs: usize,
+    /// Ask the host compositor for fullscreen windows, one per monitor while monitors last.
+    pub fullscreen: bool,
+    /// Requested size of the first window in device px.
+    pub size: (u32, u32),
+    /// Requested size of further windows.
+    pub other_size: (u32, u32),
+}
+
+impl Default for NestedOptions {
+    fn default() -> Self {
+        NestedOptions { outputs: 1, fullscreen: false, size: (1920, 1080), other_size: (1366, 768) }
+    }
+}
+
+enum AppEvent {
+    Resized(usize, u32, u32),
+    Key(u32),
+    Close,
+}
+
+struct App {
+    opts: NestedOptions,
+    windows: Vec<Arc<Window>>,
+    events: Vec<AppEvent>,
+    error: Option<String>,
+}
+
+impl ApplicationHandler for App {
+    fn resumed(&mut self, el: &ActiveEventLoop) {
+        if !self.windows.is_empty() || self.error.is_some() {
+            return;
+        }
+        el.set_control_flow(ControlFlow::Wait);
+        let monitors: Vec<_> = el.available_monitors().collect();
+        for i in 0..self.opts.outputs {
+            let (w, h) = if i == 0 { self.opts.size } else { self.opts.other_size };
+            let mut attrs = Window::default_attributes().with_title(format!("Lince Stage — output {i}")).with_inner_size(PhysicalSize::new(w, h)).with_decorations(false);
+            if self.opts.fullscreen && (i == 0 || i < monitors.len()) {
+                // The largest monitor first; a further window takes a further monitor.
+                let mut sorted = monitors.clone();
+                sorted.sort_by_key(|m| std::cmp::Reverse(m.size().width as u64 * m.size().height as u64));
+                attrs = attrs.with_fullscreen(Some(Fullscreen::Borderless(sorted.get(i).cloned())));
+            }
+            match el.create_window(attrs) {
+                Ok(win) => self.windows.push(Arc::new(win)),
+                Err(e) => {
+                    self.error = Some(format!("window {i}: {e}"));
+                    return;
+                }
+            }
+        }
+    }
+
+    fn window_event(&mut self, _el: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        let Some(index) = self.windows.iter().position(|w| w.id() == id) else {
+            return;
+        };
+        match event {
+            WindowEvent::CloseRequested => self.events.push(AppEvent::Close),
+            WindowEvent::Resized(size) => self.events.push(AppEvent::Resized(index, size.width, size.height)),
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
+                if let Some(ch) = event.text.as_ref().and_then(|t| t.chars().next()) {
+                    self.events.push(AppEvent::Key(ch as u32));
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+struct Pending {
+    serial: u64,
+    since: Ns,
+}
+
+struct Out {
+    tx: Sender<PresentCmd>,
+    rx: Receiver<PresentEvt>,
+    join: Option<JoinHandle<()>>,
+    acquired: Option<(TargetImage, AcquireWait)>,
+    generation: u32,
+    /// Frames presented so far, and for each swapchain image the count at which it was last
+    /// rendered (0 = never): buffer age is the difference.
+    frame_no: u64,
+    image_frame: Vec<u64>,
+    /// Frame handed to the window system whose frame callback has not arrived.
+    pending: Option<Pending>,
+    /// Host vblank phase and period from presentation feedback.
+    last_presented: Option<Ns>,
+    period_ns: u64,
+    stats: Arc<ThreadStats>,
+    counts: OutCounts,
+}
+
+/// What the host compositor did with the frames of one window.
+#[derive(Clone, Copy, Debug, Default, serde::Serialize)]
+struct OutCounts {
+    presented_calls: u64,
+    /// Frame callbacks: the host compositor took the frame.
+    latched: u64,
+    /// Presentation feedback: the frame reached the screen.
+    shown: u64,
+    /// Presentation feedback: the frame was replaced or never shown.
+    discarded: u64,
+    /// No frame callback within a second: the window was not being shown.
+    latch_timeouts: u64,
+    refused: u64,
+}
+
+/// Facts about the nested host, for reports.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct NestedInfo {
+    pub present_mode: String,
+    pub swapchain_images: u32,
+    pub presentation_feedback: bool,
+    pub fullscreen: bool,
+}
+
+/// Windows with swapchains in the running Wayland compositor.
+pub struct NestedHost {
+    // Drop order: the present threads and the tap are joined in `Drop` before the windows go.
+    outs: Vec<Out>,
+    tap_rx: Receiver<WlEvent>,
+    tap_stop: TapStopper,
+    tap_join: Option<JoinHandle<()>>,
+    /// Wake of the Stage for present-thread and tap events.
+    wake: Arc<Wake>,
+    /// One-shot timer for frames the host compositor never acknowledges.
+    timer: OwnedFd,
+    descs: Vec<OutputDesc>,
+    format: TargetFormat,
+    pub info: NestedInfo,
+    pub helper_stats: Vec<(String, Arc<ThreadStats>)>,
+    app: App,
+    event_loop: EventLoop<()>,
+}
+
+impl std::fmt::Debug for NestedHost {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NestedHost").field("outputs", &self.descs).field("info", &self.info).finish()
+    }
+}
+
+fn platform(e: impl std::fmt::Display) -> GpuError {
+    GpuError::Platform(e.to_string())
+}
+
+impl NestedHost {
+    /// Opens the windows, creates their swapchains and starts their present threads. Must run
+    /// on the thread that will run the Stage.
+    pub fn new(gpu: &Gpu, opts: NestedOptions) -> GpuResult<NestedHost> {
+        let mut builder = EventLoop::builder();
+        builder.with_wayland().with_any_thread(true);
+        let mut event_loop = builder.build().map_err(platform)?;
+        let mut app = App { opts: opts.clone(), windows: Vec::new(), events: Vec::new(), error: None };
+        // The first pumps create the windows (window creation waits for the initial configure).
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while app.windows.len() < opts.outputs.max(1) && app.error.is_none() && std::time::Instant::now() < deadline {
+            let _ = event_loop.pump_app_events(Some(Duration::from_millis(20)), &mut app);
+        }
+        if let Some(e) = app.error.take() {
+            return Err(platform(e));
+        }
+        if app.windows.len() < opts.outputs.max(1) {
+            return Err(platform("the window toolkit did not create the windows"));
+        }
+        // Let the compositor settle fullscreen and size requests.
+        for _ in 0..10 {
+            let _ = event_loop.pump_app_events(Some(Duration::from_millis(20)), &mut app);
+        }
+        app.events.clear();
+
+        let wake = Wake::eventfd_always().map_err(platform)?;
+        let timer = timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC).map_err(platform)?;
+        let first = WaylandWindow::of(app.windows[0].clone())?;
+        let tap = WaylandTap::new(&first)?;
+        let has_presentation = tap.has_presentation_clock();
+
+        let mut outs = Vec::new();
+        let mut descs = Vec::new();
+        let mut helper_stats = Vec::new();
+        let mut format = None;
+        let mut info = NestedInfo { present_mode: String::new(), swapchain_images: 0, presentation_feedback: has_presentation, fullscreen: opts.fullscreen };
+        for (i, window) in app.windows.iter().enumerate() {
+            let ww = WaylandWindow::of(window.clone())?;
+            let size = window.inner_size();
+            let swapchain = Swapchain::new(gpu, ww.clone(), size.width.max(1), size.height.max(1))?;
+            let sc = swapchain.info();
+            if *format.get_or_insert(sc.format) != sc.format {
+                return Err(GpuError::Missing("one swapchain format for all windows".into()));
+            }
+            info.present_mode = sc.present_mode.clone();
+            info.swapchain_images = sc.images;
+            let period_ns = window.current_monitor().and_then(|m| m.refresh_rate_millihertz()).filter(|&mhz| mhz > 0).map_or(16_666_667, |mhz| 1_000_000_000_000u64 / mhz as u64);
+            descs.push(OutputDesc {
+                name: format!("window{i}"),
+                width: sc.width,
+                height: sc.height,
+                period_ns,
+                scale: window.scale_factor() as f32,
+                // The phase is learnt from the first presentation feedback.
+                phase: None,
+                present_latency_ns: period_ns,
+                needs_present_wait: true,
+                reports_presentation: has_presentation,
+                shows_at_once_when_idle: true,
+            });
+            let surface_tap = tap.surface(&ww, i)?;
+            let stats = ThreadStats::new();
+            let (evt_tx, rx) = mailbox::<PresentEvt>(64, Some(wake.clone()));
+            let (start_tx, start_rx) = std::sync::mpsc::channel::<PresentLinks>();
+            let thread_stats = stats.clone();
+            let join = std::thread::Builder::new()
+                .name(format!("present{i}"))
+                .spawn(move || {
+                    if let Ok(links) = start_rx.recv() {
+                        present_thread(swapchain, surface_tap, links, thread_stats);
+                    }
+                })
+                .map_err(platform)?;
+            let present_wake = Wake::for_thread(join.thread().clone());
+            let (tx, cmd_rx) = mailbox::<PresentCmd>(64, Some(present_wake.clone()));
+            start_tx.send(PresentLinks { wake: present_wake, rx: cmd_rx, tx: evt_tx }).map_err(|_| platform("present thread did not start"))?;
+            helper_stats.push((format!("present{i}"), stats.clone()));
+            outs.push(Out { tx, rx, join: Some(join), acquired: None, generation: 0, frame_no: 0, image_frame: vec![0; sc.images as usize], pending: None, last_presented: None, period_ns, stats, counts: OutCounts::default() });
+        }
+
+        let (tap_tx, tap_rx) = mailbox::<WlEvent>(256, Some(wake.clone()));
+        let tap_stop = tap.stopper();
+        let tap_stats = ThreadStats::new();
+        helper_stats.push(("wl-tap".into(), tap_stats.clone()));
+        let stopper = tap_stop.clone();
+        let tap_join = std::thread::Builder::new().name("wl-tap".into()).spawn(move || tap.run(stopper, tap_tx, tap_stats)).map_err(platform)?;
+
+        Ok(NestedHost { outs, tap_rx, tap_stop, tap_join: Some(tap_join), wake, timer, descs, format: format.unwrap_or(crate::gpu::target::SDR_TARGET), info, helper_stats, app, event_loop })
+    }
+
+    fn arm_timeout(&self) {
+        let earliest = self.outs.iter().filter_map(|o| o.pending.as_ref().map(|p| p.since + LATCH_TIMEOUT_NS)).min();
+        let at = earliest.unwrap_or(0);
+        let spec = Itimerspec { it_interval: Timespec { tv_sec: 0, tv_nsec: 0 }, it_value: Timespec { tv_sec: (at / NS_PER_SEC) as i64, tv_nsec: (at % NS_PER_SEC) as i64 } };
+        let _ = timerfd_settime(&self.timer, TimerfdTimerFlags::ABSTIME, &spec);
+    }
+}
+
+impl Host for NestedHost {
+    fn outputs(&self) -> &[OutputDesc] {
+        &self.descs
+    }
+
+    fn sources(&self) -> Vec<BorrowedFd<'_>> {
+        let mut fds = vec![self.event_loop.as_fd(), self.timer.as_fd()];
+        if let Some(fd) = self.wake.fd() {
+            fds.push(fd);
+        }
+        fds
+    }
+
+    fn target_formats(&self) -> Vec<TargetFormat> {
+        vec![self.format]
+    }
+
+    fn acquire(&mut self, o: OutputId) -> Option<AcquiredTarget> {
+        let out = self.outs.get_mut(o)?;
+        let (mut image, wait) = out.acquired?;
+        // Age: how many frames ago this image last held a complete frame of this output.
+        let last = out.image_frame.get(image.index as usize).copied().unwrap_or(0);
+        let age = if last == 0 { 0 } else { out.frame_no + 1 - last };
+        image.age = if age > u8::MAX as u64 { 0 } else { age as u8 };
+        Some(AcquiredTarget { image, wait: Some(wait) })
+    }
+
+    fn present(&mut self, o: OutputId, frame: PresentInfo, damage: &Region, _cursor: CursorUpdate) {
+        let Some(out) = self.outs.get_mut(o) else {
+            return;
+        };
+        let Some(wait) = frame.present_wait else {
+            return;
+        };
+        out.acquired = None;
+        out.frame_no += 1;
+        if let Some(slot) = out.image_frame.get_mut(frame.target.index as usize) {
+            *slot = out.frame_no;
+        }
+        let bounds = crate::geom::IRect::from_size(frame.target.width, frame.target.height);
+        let (rects, count) = if damage.is_full() { ([crate::geom::IRect::default(); 4], 0) } else { damage.scissors(bounds) };
+        out.tx.send(PresentCmd::Present { index: frame.target.index, serial: frame.serial, wait, damage: rects, damage_count: count as u8 });
+        out.counts.presented_calls += 1;
+        out.pending = Some(Pending { serial: frame.serial, since: now_ns() });
+        self.arm_timeout();
+    }
+
+    fn frame_completed(&mut self, _o: OutputId, _serial: u64, _t_done: Ns) {}
+
+    fn helper_threads(&self) -> Vec<(String, Arc<ThreadStats>)> {
+        self.helper_stats.clone()
+    }
+
+    fn describe(&self) -> serde_json::Value {
+        serde_json::to_value(&self.info).unwrap_or(serde_json::Value::Null)
+    }
+
+    fn stats(&self) -> serde_json::Value {
+        serde_json::Value::Array(self.outs.iter().map(|o| serde_json::to_value(o.counts).unwrap_or(serde_json::Value::Null)).collect())
+    }
+
+    fn poll(&mut self, now: Ns, events: &mut Vec<HostEvent>) {
+        // The window toolkit: window events and host-window input.
+        let _ = self.event_loop.pump_app_events(Some(Duration::ZERO), &mut self.app);
+        for ev in self.app.events.drain(..) {
+            match ev {
+                AppEvent::Close => events.push(HostEvent::Close),
+                AppEvent::Key(code) => events.push(HostEvent::Input { class: InputClass::Key, code, t_dev: now }),
+                AppEvent::Resized(i, w, h) => {
+                    if let Some(out) = self.outs.get_mut(i)
+                        && (w, h) != (self.descs[i].width, self.descs[i].height)
+                        && w > 0
+                        && h > 0
+                    {
+                        out.tx.send(PresentCmd::Resize { width: w, height: h });
+                    }
+                }
+            }
+        }
+        self.wake.drain();
+        let mut buf = [0u8; 8];
+        let _ = rustix::io::read(&self.timer, &mut buf);
+
+        // The present threads.
+        for (o, out) in self.outs.iter_mut().enumerate() {
+            while let Some(ev) = out.rx.recv() {
+                match ev {
+                    PresentEvt::Acquired { target, wait, generation } => {
+                        if generation >= out.generation {
+                            out.generation = generation;
+                            out.acquired = Some((target, wait));
+                            events.push(HostEvent::TargetReady { output: o });
+                        }
+                    }
+                    PresentEvt::Queued { serial, ok, .. } => {
+                        if !ok {
+                            // The window system refused the frame: it will never be shown.
+                            if out.pending.as_ref().is_some_and(|p| p.serial == serial) {
+                                out.pending = None;
+                            }
+                            out.counts.refused += 1;
+                            events.push(HostEvent::Discarded { output: o, serial });
+                        }
+                    }
+                    PresentEvt::Recreated { width, height, generation } => {
+                        out.generation = generation;
+                        out.acquired = None;
+                        out.image_frame.iter_mut().for_each(|f| *f = 0);
+                        self.descs[o].width = width;
+                        self.descs[o].height = height;
+                        events.push(HostEvent::Resized { output: o, width, height });
+                    }
+                    PresentEvt::Lost => events.push(HostEvent::Close),
+                }
+            }
+        }
+
+        // The host compositor's word on our commits.
+        while let Some(ev) = self.tap_rx.recv() {
+            match ev {
+                WlEvent::Latched { tag, t } => {
+                    let Some(out) = self.outs.get_mut(tag.output) else {
+                        continue;
+                    };
+                    if out.pending.as_ref().is_some_and(|p| p.serial == tag.serial) {
+                        out.pending = None;
+                    }
+                    out.counts.latched += 1;
+                    // The callback arrives just after the host's vblank: align to its phase.
+                    let ts = match out.last_presented {
+                        Some(v) if t >= v => v + ((t - v + out.period_ns / 2) / out.period_ns) * out.period_ns,
+                        _ => t,
+                    };
+                    events.push(HostEvent::Flip { output: tag.output, serial: tag.serial, ts });
+                }
+                WlEvent::Presented { tag, ts, refresh_ns } => {
+                    if let Some(out) = self.outs.get_mut(tag.output) {
+                        out.counts.shown += 1;
+                        out.last_presented = Some(ts);
+                        if refresh_ns > 1_000_000 {
+                            out.period_ns = refresh_ns as u64;
+                        }
+                    }
+                    events.push(HostEvent::Presented { output: tag.output, serial: tag.serial, ts });
+                }
+                WlEvent::Discarded { tag } => {
+                    // Replaced before it was shown (mailbox), or not visible. The frame
+                    // callback, if any, still drives the clock.
+                    if let Some(out) = self.outs.get_mut(tag.output) {
+                        out.counts.discarded += 1;
+                    }
+                }
+            }
+        }
+
+        // Frames the host compositor never acknowledged: the window is not being shown.
+        for (o, out) in self.outs.iter_mut().enumerate() {
+            if let Some(p) = &out.pending
+                && now >= p.since + LATCH_TIMEOUT_NS
+            {
+                events.push(HostEvent::Discarded { output: o, serial: p.serial });
+                out.counts.latch_timeouts += 1;
+                out.pending = None;
+            }
+        }
+        self.arm_timeout();
+    }
+}
+
+impl Drop for NestedHost {
+    fn drop(&mut self) {
+        // Present threads first (they own the swapchains), then the tap; the windows and the
+        // event loop are dropped after this body, when nothing refers to them any more.
+        for out in &mut self.outs {
+            out.tx.send(PresentCmd::Stop);
+        }
+        for out in &mut self.outs {
+            if let Some(j) = out.join.take() {
+                let _ = j.join();
+            }
+            let _ = &out.stats;
+        }
+        self.tap_stop.stop();
+        if let Some(j) = self.tap_join.take() {
+            let _ = j.join();
+        }
+    }
+}

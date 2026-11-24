@@ -1,0 +1,65 @@
+[package]
+name = "calibration"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "P0 calibration: measures the unit costs U1-U13 of the interface rendering architecture on the reference machine"
+
+# Standalone: not a member of the main workspace, own lockfile.
+[workspace]
+
+[[bin]]
+name = "calibration"
+path = "src/main.rs"
+
+# Rigid-body benchmark. Compile-time configurations cannot share one binary (Cargo unifies features per
+# build), so this binary is built several times by scripts/build.sh and copied to target/calibration/bins/:
+#   default        rapier 0.36.1 as shipped (4-lane batched solver, always on); rapier 0.28.0 without
+#                  `simd-stable` (scalar solver). Code generation as the repository's builds get it.
+#   wide           `physics-wide`: single precision with 8 lanes; 0.28.0 with `simd-stable`
+#   baseline       as default, but compiled for plain x86-64 (SSE2 only)
+#   determinism    `physics-determinism`: `enhanced-determinism` on all three
+[[bin]]
+name = "calibration-physics"
+path = "src/bin/physics.rs"
+
+[features]
+default = []
+physics-wide = ["rapier3d/simd8", "rapier-legacy/simd-stable"]
+physics-determinism = ["rapier3d-f64/enhanced-determinism", "rapier3d/enhanced-determinism", "rapier-legacy/enhanced-determinism"]
+
+[dependencies]
+# Versions pinned to the root Cargo.lock where the crate is present there.
+ash = "=0.38.0"
+naga = { version = "=30.0.2", features = ["wgsl-in", "spv-out"] }
+bytemuck = { version = "=1.25.2", features = ["derive"] }
+glam = "=0.33.12"
+harfrust = "=0.12.0"
+parley = "=0.11.1"
+skrifa = "=0.44.0"
+swash = "=0.2.10"
+zeno = "=0.3.3"
+serde_json = "=1.0.154"
+libc = "=0.2.191"
+# Not in the root lock: fetched. parry3d(-f64) 0.31.1, which 0.36.1 depends on, is in the root lock.
+rapier3d-f64 = "=0.36.1"
+rapier3d = "=0.36.1"
+# rapier 0.32 removed the SIMD switch (the batched solver is always on). Releases 0.29.0-0.31.0 still have the
+# `simd-stable` feature, but the double-precision crate does not compile with it (its solver refers to
+# `wide::f32x4` without depending on `wide`). 0.28.0 is the last release in which double precision builds both
+# with and without SIMD; it is kept here only to answer "with and without SIMD" literally.
+rapier-legacy = { package = "rapier3d-f64", version = "=0.28.0" }
+
+# Same optimisation settings as the application's release profile (root Cargo.toml).
+[profile.release]
+opt-level = 3
+lto = true
+debug = false
+panic = "unwind"
+
+# Development iteration only (no link-time optimisation, so it links in seconds). Never used for reported numbers.
+[profile.fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true

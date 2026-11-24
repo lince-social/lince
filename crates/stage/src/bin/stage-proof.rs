@@ -1,0 +1,99 @@
+//! The proof binary of prototype step P1 (`04d` §7): runs one scenario and prints one JSON
+//! result on standard output.
+//!
+//! ```text
+//! stage-proof <scenario> [options]
+//!
+//! scenarios:  idle | h1-synthetic | pan | typing | probe
+//! options:    --host headless|nested     where frames go (default: headless)
+//!             --seconds N                length of the measured window
+//!             --records FILE             write every frame, input and turn record as JSON
+//!             --dump FILE.ppm            write the busy output's final image (headless)
+//!             --snap                     physics-driven items move in whole pixels (no GLIDE)
+//!             --items N --edges N        size of the synthetic scene
+//!             --one-output               no second, idle output
+//!             --shadows                  drop shadows under Summary frames
+//!             --pack-summaries           fallback: one Stage-owned stream for all Summary items
+//!             --hz N                     refresh rate of the headless busy output (1000: back to back)
+//!             --fullscreen               nested host: fullscreen windows
+//!             --validation               enable the Vulkan validation layer when installed
+//! ```
+
+use lince_stage::gpu::{DeviceConfig, Gpu};
+use lince_stage::host::nested::NestedOptions;
+use lince_stage::proof::HostChoice;
+use lince_stage::proof::scenarios::{self, Options};
+use lince_stage::stage::GlidePolicy;
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+fn usage() -> ExitCode {
+    eprintln!("usage: stage-proof <idle|h1-synthetic|pan|typing|probe> [--host headless|nested] [--seconds N] [--records FILE] [--dump FILE.ppm] [--snap] [--items N] [--edges N] [--one-output] [--shadows] [--pack-summaries] [--hz N] [--fullscreen] [--validation]");
+    ExitCode::from(2)
+}
+
+fn main() -> ExitCode {
+    let mut args = std::env::args().skip(1);
+    let Some(scenario) = args.next() else {
+        return usage();
+    };
+    let mut opts = Options::default();
+    let mut nested = false;
+    let mut nested_opts = NestedOptions::default();
+    while let Some(arg) = args.next() {
+        let mut value = |what: &str| args.next().ok_or_else(|| format!("{what} needs a value"));
+        let parsed: Result<(), String> = (|| {
+            match arg.as_str() {
+                "--host" => match value("--host")?.as_str() {
+                    "headless" => nested = false,
+                    "nested" => nested = true,
+                    other => return Err(format!("unknown host {other:?}")),
+                },
+                "--seconds" => opts.seconds = value("--seconds")?.parse().map_err(|e| format!("--seconds: {e}"))?,
+                "--records" => opts.records = Some(PathBuf::from(value("--records")?)),
+                "--dump" => opts.dump = Some(PathBuf::from(value("--dump")?)),
+                "--snap" => opts.glide = GlidePolicy::Snap,
+                "--items" => opts.items = value("--items")?.parse().map_err(|e| format!("--items: {e}"))?,
+                "--edges" => opts.edges = value("--edges")?.parse().map_err(|e| format!("--edges: {e}"))?,
+                "--one-output" => opts.second_output = false,
+                "--shadows" => opts.shadows = true,
+                "--pack-summaries" => opts.pack_summaries = true,
+                "--hz" => opts.headless_hz = Some(value("--hz")?.parse().map_err(|e| format!("--hz: {e}"))?),
+                "--fullscreen" => nested_opts.fullscreen = true,
+                "--validation" => opts.validation = true,
+                other => return Err(format!("unknown option {other:?}")),
+            }
+            Ok(())
+        })();
+        if let Err(e) = parsed {
+            eprintln!("stage-proof: {e}");
+            return usage();
+        }
+    }
+    if nested {
+        opts.host = HostChoice::Nested(nested_opts);
+    }
+
+    if scenario == "probe" {
+        return match Gpu::new(DeviceConfig { wsi: nested, validation: opts.validation }) {
+            Ok(gpu) => {
+                println!("{}", serde_json::to_string_pretty(gpu.info()).unwrap_or_default());
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("stage-proof: {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    match scenarios::run(&scenario, &opts) {
+        Ok(result) => {
+            println!("{}", serde_json::to_string_pretty(&result).unwrap_or_default());
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("stage-proof: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}

@@ -1,0 +1,11 @@
+[package]
+name = "lince-wire"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Shared vocabulary between the Stage, Content and Dynamics of the new interface core: only plain data types."
+
+[dependencies]
+
+[lints]
+workspace = true

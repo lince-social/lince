@@ -1,0 +1,187 @@
+//! Shader translation: WGSL → SPIR-V with `naga`, off the frame path (design: `02` §4, G6).
+//!
+//! The WGSL sources are compiled into the binary; translation runs once at start-up on the Prep
+//! thread, together with pipeline creation. Besides translating, this module checks that the
+//! WGSL structs have exactly the sizes of their `#[repr(C)]` mirrors in `scene::types`.
+
+use super::{GpuError, GpuResult};
+use crate::scene::types as t;
+use naga::back::spv;
+use naga::valid::{Capabilities, ValidationFlags, Validator};
+
+pub const PRIM_WGSL: &str = include_str!("../../shaders/prim.wgsl");
+pub const GRID_WGSL: &str = include_str!("../../shaders/grid.wgsl");
+
+/// SPIR-V for the closed set of pipelines.
+#[derive(Clone, Debug)]
+pub struct ShaderSet {
+    pub prim_vs: Vec<u32>,
+    pub prim_fs: Vec<u32>,
+    pub grid_vs: Vec<u32>,
+    pub grid_fs: Vec<u32>,
+}
+
+/// A parsed and validated module.
+#[derive(Debug)]
+pub struct Checked {
+    pub module: naga::Module,
+    pub info: naga::valid::ModuleInfo,
+}
+
+/// Capabilities the engine's own shaders use.
+fn capabilities() -> Capabilities {
+    Capabilities::STORAGE_BUFFER_BINDING_ARRAY | Capabilities::STORAGE_BUFFER_BINDING_ARRAY_NON_UNIFORM_INDEXING | Capabilities::IMMEDIATES
+}
+
+/// Parses and validates WGSL. Errors carry the source excerpt.
+pub fn check(source: &str, name: &str) -> GpuResult<Checked> {
+    let module = naga::front::wgsl::parse_str(source).map_err(|e| GpuError::Shader(e.emit_to_string_with_path(source, name)))?;
+    let info = Validator::new(ValidationFlags::all(), capabilities())
+        .validate(&module)
+        .map_err(|e| GpuError::Shader(e.emit_to_string_with_path(source, name)))?;
+    Ok(Checked { module, info })
+}
+
+/// Writes one entry point as SPIR-V 1.5 (Vulkan 1.2+), Vulkan clip space (no Y flip: the
+/// shaders compute device coordinates with y down).
+pub fn to_spirv(checked: &Checked, stage: naga::ShaderStage, entry: &str) -> GpuResult<Vec<u32>> {
+    let mut options = spv::Options {
+        lang_version: (1, 5),
+        flags: spv::WriterFlags::LABEL_VARYINGS | spv::WriterFlags::CLAMP_FRAG_DEPTH,
+        // Slots are valid by the scene's invariants; clamping every table load keeps a broken
+        // invariant from reading outside a buffer (defined behaviour instead of a GPU fault).
+        bounds_check_policies: naga::proc::BoundsCheckPolicies {
+            index: naga::proc::BoundsCheckPolicy::Restrict,
+            buffer: naga::proc::BoundsCheckPolicy::Restrict,
+            image_load: naga::proc::BoundsCheckPolicy::Restrict,
+            binding_array: naga::proc::BoundsCheckPolicy::Restrict,
+        },
+        ..Default::default()
+    };
+    options.fake_missing_bindings = true; // WGSL group/binding numbers are the Vulkan ones
+    let pipeline = spv::PipelineOptions { shader_stage: stage, entry_point: entry.to_owned() };
+    spv::write_vec(&checked.module, &checked.info, &options, Some(&pipeline)).map_err(|e| GpuError::Shader(format!("{entry}: {e}")))
+}
+
+fn struct_span(module: &naga::Module, name: &str) -> Option<u32> {
+    module.types.iter().find_map(|(_, ty)| match (&ty.name, &ty.inner) {
+        (Some(n), naga::TypeInner::Struct { span, .. }) if n == name => Some(*span),
+        _ => None,
+    })
+}
+
+fn member_offset(module: &naga::Module, strukt: &str, member: &str) -> Option<u32> {
+    module.types.iter().find_map(|(_, ty)| match (&ty.name, &ty.inner) {
+        (Some(n), naga::TypeInner::Struct { members, .. }) if n == strukt => members.iter().find(|m| m.name.as_deref() == Some(member)).map(|m| m.offset),
+        _ => None,
+    })
+}
+
+/// Asserts that WGSL and Rust agree on every shared layout.
+pub fn check_layouts(prim: &naga::Module, grid: &naga::Module) -> GpuResult<()> {
+    let sizes: [(&str, usize); 9] = [
+        ("Prim", size_of::<t::Prim>()),
+        ("RootGpu", size_of::<t::RootGpu>()),
+        ("InnerGpu", size_of::<t::InnerGpu>()),
+        ("ClipGpu", size_of::<t::ClipGpu>()),
+        ("Style", size_of::<t::Style>()),
+        ("SurfaceGpu", size_of::<t::SurfaceGpu>()),
+        ("FontInstGpu", size_of::<t::FontInstGpu>()),
+        ("GlyphInfo", size_of::<t::GlyphInfo>()),
+        ("RasterEntry", size_of::<t::RasterEntry>()),
+    ];
+    for (name, want) in sizes {
+        match struct_span(prim, name) {
+            Some(span) if span as usize == want => {}
+            got => return Err(GpuError::Shader(format!("layout of {name}: WGSL {got:?} bytes, Rust {want}"))),
+        }
+    }
+    let offsets: [(&str, &str, usize); 8] = [
+        ("ViewGpu", "flags", 12),
+        ("ViewGpu", "off", 16),
+        ("ViewGpu", "rel_to_clip", 32),
+        ("ViewGpu", "viewport", 96),
+        ("ViewGpu", "px_per_unit", 112),
+        ("ViewGpu", "exact_ctx", 120),
+        ("ViewGpu", "root_base", 128),
+        ("ViewGpu", "label_ctx", 132),
+    ];
+    for (s, m, want) in offsets {
+        match member_offset(prim, s, m) {
+            Some(off) if off as usize == want => {}
+            got => return Err(GpuError::Shader(format!("offset of {s}.{m}: WGSL {got:?}, Rust {want}"))),
+        }
+    }
+    match struct_span(prim, "ViewGpu") {
+        Some(span) if span as usize <= size_of::<t::ViewGpu>() => {}
+        got => return Err(GpuError::Shader(format!("ViewGpu: WGSL {got:?} bytes exceed the 256-byte uniform"))),
+    }
+    match struct_span(grid, "GridParams") {
+        Some(span) if span as usize == size_of::<super::frame::GridParams>() => {}
+        got => return Err(GpuError::Shader(format!("GridParams: WGSL {got:?} bytes, Rust {}", size_of::<super::frame::GridParams>()))),
+    }
+    Ok(())
+}
+
+/// Translates the engine's shaders. Runs on the Prep thread.
+pub fn translate_all() -> GpuResult<ShaderSet> {
+    let prim = check(PRIM_WGSL, "prim.wgsl")?;
+    let grid = check(GRID_WGSL, "grid.wgsl")?;
+    check_layouts(&prim.module, &grid.module)?;
+    Ok(ShaderSet {
+        prim_vs: to_spirv(&prim, naga::ShaderStage::Vertex, "vs_main")?,
+        prim_fs: to_spirv(&prim, naga::ShaderStage::Fragment, "fs_main")?,
+        grid_vs: to_spirv(&grid, naga::ShaderStage::Vertex, "vs_main")?,
+        grid_fs: to_spirv(&grid, naga::ShaderStage::Fragment, "fs_main")?,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shaders_translate_and_layouts_agree() {
+        let set = translate_all().unwrap_or_else(|e| panic!("{e}"));
+        for words in [&set.prim_vs, &set.prim_fs, &set.grid_vs, &set.grid_fs] {
+            assert_eq!(words[0], 0x0723_0203, "SPIR-V magic");
+            assert!(words.len() > 50);
+        }
+    }
+
+    #[test]
+    fn shader_constants_match_rust() {
+        // The WGSL constants are textual; keep them honest against the Rust side.
+        let src = PRIM_WGSL;
+        assert!(src.contains(&format!("binding_array<PrimBlock, {}>", t::MAX_BLOCKS)));
+        assert!(src.contains(&format!("const MAX_FONT_INST: u32 = {}u;", t::MAX_FONT_INST)));
+        assert!(src.contains(&format!("ii >> {}u", t::BLOCK_SHIFT)));
+        assert!(src.contains(&format!("0x{:X}u", t::BLOCK_PRIMS - 1)));
+        let kinds = [("RECT", t::Kind::Rect), ("SHADOW", t::Kind::Shadow), ("GLYPH", t::Kind::Glyph), ("LINE", t::Kind::Line), ("EDGE", t::Kind::Edge), ("SCRIM", t::Kind::Scrim)];
+        for (name, kind) in kinds {
+            assert!(src.contains(&format!("const KIND_{name}: u32 = {}u;", kind as u32)), "KIND_{name}");
+        }
+        let flags = [
+            ("RF_VIEW_FRACTION", t::root_flags::SPACE_VIEW_FRACTION),
+            ("RF_HIDDEN", t::root_flags::HIDDEN),
+            ("RF_CAPTURE_OK", t::root_flags::CAPTURE_OK),
+            ("RF_SCALED", t::root_flags::SCALED),
+            ("RF_ROTATED", t::root_flags::ROTATED),
+            ("RF_PROJECTIVE", t::root_flags::PROJECTIVE),
+            ("RF_GLIDE", t::root_flags::GLIDE),
+            ("RF_SCALING", t::root_flags::SCALING),
+            ("IF_SCREEN_SIZED", t::inner_flags::SCREEN_SIZED),
+            ("VF_AXIS_ALIGNED", t::view_flags::AXIS_ALIGNED),
+            ("VF_CAPTURE", t::view_flags::CAPTURE),
+            ("VF_SCALING", t::view_flags::SCALING),
+            ("VF_MOVING", t::view_flags::MOVING),
+            ("VF_NO_SHADOW", t::view_flags::NO_SHADOW),
+            ("PF_ROOT_DIRECT", t::prim_flags::ROOT_DIRECT),
+            ("PF_ARROW_A", t::prim_flags::ARROW_A),
+            ("PF_ARROW_B", t::prim_flags::ARROW_B),
+        ];
+        for (name, value) in flags {
+            assert!(src.contains(&format!("const {name}: u32 = {value}u;")), "{name}");
+        }
+    }
+}

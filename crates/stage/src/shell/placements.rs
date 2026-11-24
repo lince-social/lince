@@ -1,0 +1,265 @@
+//! Placements: struct of arrays, Stage-owned, one table per canvas (design: `02a` §2.1, `04c` C3).
+//!
+//! A placement's root slot is its row (C2.4). The hot columns are read every frame for visible
+//! rows; the four bounds columns are what the visibility scan reads.
+//!
+//! Invariant W3: `resolved` is the only pose the scene, hit testing and visibility use.
+
+use crate::geom::{DRect, split_cell};
+use crate::scene::types::{RootGpu, root_flags};
+
+/// Row of the placement table; also the placement's `RootGpu` slot.
+pub type Row = u32;
+
+/// Rows per canvas today.
+pub const ROW_CAPACITY: u32 = 16_384;
+
+/// Resolved pose: position of the box centre in world units, orientation, uniform scale.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pose {
+    pub pos: [f64; 3],
+    /// Unit quaternion x, y, z, w.
+    pub rot: [f32; 4],
+    pub scale: f32,
+}
+
+impl Pose {
+    pub const IDENTITY_ROT: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
+
+    pub fn flat(x: f64, y: f64) -> Pose {
+        Pose { pos: [x, y, 0.0], rot: Self::IDENTITY_ROT, scale: 1.0 }
+    }
+
+    #[inline]
+    pub fn is_rotated(&self) -> bool {
+        self.rot != Self::IDENTITY_ROT
+    }
+}
+
+/// Who decides a placement's pose.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Authority {
+    Authored,
+    Tile,
+    Physics,
+    Held,
+    Spring,
+}
+
+/// What a placement shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ContentRef {
+    None,
+    /// A native item, by its slot in the scene's item table.
+    Native(u32),
+}
+
+pub mod pl_flags {
+    pub const LIVE_SLOT: u32 = 1;
+    /// Minimised, or a non-active member of a compact group.
+    pub const HIDDEN: u32 = 2;
+    pub const PINNED: u32 = 4;
+    pub const MUST_BE_LIVE: u32 = 8;
+    pub const CAPTURE_OK: u32 = 16;
+}
+
+/// The placement table.
+#[derive(Debug, Default)]
+pub struct Placements {
+    // hot
+    pub flags: Vec<u32>,
+    pub workspace: Vec<u8>,
+    pub resolved: Vec<Pose>,
+    /// Half width, half height, half slab depth, in units.
+    pub half_ext: Vec<[f32; 3]>,
+    pub content: Vec<ContentRef>,
+    /// Dense rank inside the workspace's stacking order.
+    pub z_rank: Vec<u32>,
+    // hot bounds columns: resolved flat bounds, world units
+    pub bx0: Vec<f64>,
+    pub by0: Vec<f64>,
+    pub bx1: Vec<f64>,
+    pub by1: Vec<f64>,
+    /// Bounding radius for spatial views.
+    pub sphere_r: Vec<f32>,
+    // warm
+    pub authority: Vec<Authority>,
+    /// Summary colour: what a proxy quad shows (premultiplied literal).
+    pub summary_colour: Vec<u32>,
+    /// `ClipGpu` slot of the placement-level clip, 0 = none.
+    pub clip: Vec<u32>,
+    /// Root flags the Stage currently holds for the row (GLIDE, SCALING, ...), beyond those
+    /// derived from the pose.
+    pub motion_flags: Vec<u32>,
+    /// When the pose last changed, for the 150 ms GLIDE rule (C6.4).
+    pub last_move_ns: Vec<u64>,
+    pub opacity: Vec<f32>,
+}
+
+impl Placements {
+    pub fn len(&self) -> u32 {
+        self.flags.len() as u32
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.flags.is_empty()
+    }
+
+    /// Appends a row. The caller adds it to its workspace's stacking order.
+    pub fn push(&mut self, workspace: u8, pose: Pose, half_ext: [f32; 3], colour: u32, authority: Authority) -> Option<Row> {
+        if self.len() >= ROW_CAPACITY {
+            return None;
+        }
+        let row = self.len();
+        self.flags.push(pl_flags::LIVE_SLOT);
+        self.workspace.push(workspace);
+        self.resolved.push(pose);
+        self.half_ext.push(half_ext);
+        self.content.push(ContentRef::None);
+        self.z_rank.push(0);
+        self.bx0.push(0.0);
+        self.by0.push(0.0);
+        self.bx1.push(0.0);
+        self.by1.push(0.0);
+        self.sphere_r.push(0.0);
+        self.authority.push(authority);
+        self.summary_colour.push(colour);
+        self.clip.push(0);
+        self.motion_flags.push(0);
+        self.last_move_ns.push(0);
+        self.opacity.push(1.0);
+        self.refresh_bounds(row);
+        Some(row)
+    }
+
+    #[inline]
+    pub fn hidden(&self, row: Row) -> bool {
+        self.flags[row as usize] & pl_flags::HIDDEN != 0
+    }
+
+    /// Recomputes the four bounds columns and the bounding radius of a row from its pose.
+    #[inline]
+    pub fn refresh_bounds(&mut self, row: Row) {
+        let i = row as usize;
+        let p = &self.resolved[i];
+        let h = self.half_ext[i];
+        let (hx, hy) = if p.is_rotated() {
+            // Axis-aligned box of the rotated face.
+            let (m0, m1, _) = quat_columns(p.rot);
+            let ex = (m0[0] * h[0]).abs() + (m1[0] * h[1]).abs();
+            let ey = (m0[1] * h[0]).abs() + (m1[1] * h[1]).abs();
+            ((ex * p.scale) as f64, (ey * p.scale) as f64)
+        } else {
+            ((h[0] * p.scale) as f64, (h[1] * p.scale) as f64)
+        };
+        self.bx0[i] = p.pos[0] - hx;
+        self.bx1[i] = p.pos[0] + hx;
+        self.by0[i] = p.pos[1] - hy;
+        self.by1[i] = p.pos[1] + hy;
+        self.sphere_r[i] = (h[0] * h[0] + h[1] * h[1] + h[2] * h[2]).sqrt() * p.scale;
+    }
+
+    pub fn bounds(&self, row: Row) -> DRect {
+        let i = row as usize;
+        DRect { x0: self.bx0[i], y0: self.by0[i], x1: self.bx1[i], y1: self.by1[i] }
+    }
+
+    /// The root record of a row: where its box's top-left corner is and how item-local units
+    /// map to the world. Everything that can change without content changing lives here (G4).
+    #[inline]
+    pub fn root(&self, row: Row) -> RootGpu {
+        let i = row as usize;
+        let p = &self.resolved[i];
+        let h = self.half_ext[i];
+        let s = p.scale;
+        let mut flags = self.motion_flags[i];
+        if self.flags[i] & pl_flags::HIDDEN != 0 {
+            flags |= root_flags::HIDDEN;
+        }
+        if self.flags[i] & pl_flags::CAPTURE_OK != 0 {
+            flags |= root_flags::CAPTURE_OK;
+        }
+        if s != 1.0 {
+            flags |= root_flags::SCALED;
+        }
+        let (m0, m1, m2) = if p.is_rotated() {
+            flags |= root_flags::ROTATED;
+            quat_columns(p.rot)
+        } else {
+            ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0])
+        };
+        // Origin = centre − m0·half_w − m1·half_h, in f64 so the cell split stays exact.
+        let ox = p.pos[0] - (m0[0] * h[0] + m1[0] * h[1]) as f64 * s as f64;
+        let oy = p.pos[1] - (m0[1] * h[0] + m1[1] * h[1]) as f64 * s as f64;
+        let oz = p.pos[2] - (m0[2] * h[0] + m1[2] * h[1]) as f64 * s as f64;
+        let (cx, fx) = split_cell(ox);
+        let (cy, fy) = split_cell(oy);
+        let (cz, fz) = split_cell(oz);
+        RootGpu {
+            cell: [cx, cy, cz],
+            flags,
+            off: [fx, fy, fz],
+            opacity: self.opacity[i],
+            m0: [m0[0] * s, m0[1] * s, m0[2] * s, f32::from_bits(self.clip[i])],
+            m1: [m1[0] * s, m1[1] * s, m1[2] * s, s],
+            m2: [m2[0] * s, m2[1] * s, m2[2] * s, 0.0],
+        }
+    }
+}
+
+/// Columns of the rotation matrix of a unit quaternion (x, y, z, w).
+fn quat_columns(q: [f32; 4]) -> ([f32; 3], [f32; 3], [f32; 3]) {
+    let [x, y, z, w] = q;
+    (
+        [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y + z * w), 2.0 * (x * z - y * w)],
+        [2.0 * (x * y - z * w), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z + x * w)],
+        [2.0 * (x * z + y * w), 2.0 * (y * z - x * w), 1.0 - 2.0 * (x * x + y * y)],
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::geom::CELL;
+
+    #[test]
+    fn root_origin_is_the_top_left_corner() {
+        let mut p = Placements::default();
+        let row = p.push(0, Pose::flat(1000.0, -500.0), [140.0, 56.0, 0.0], 0, Authority::Authored).unwrap();
+        let r = p.root(row);
+        let ox = r.cell[0] as f64 * CELL + r.off[0] as f64;
+        let oy = r.cell[1] as f64 * CELL + r.off[1] as f64;
+        assert!((ox - 860.0).abs() < 1e-4 && (oy + 556.0).abs() < 1e-4);
+        assert_eq!(r.flags & (root_flags::SCALED | root_flags::ROTATED), 0);
+        assert_eq!(r.m1[3], 1.0);
+        assert_eq!(p.bounds(row), DRect { x0: 860.0, y0: -556.0, x1: 1140.0, y1: -444.0 });
+    }
+
+    #[test]
+    fn scale_and_rotation_set_their_flags_and_bounds() {
+        let mut p = Placements::default();
+        let mut pose = Pose::flat(0.0, 0.0);
+        pose.scale = 2.0;
+        // 90° about z.
+        let h = std::f32::consts::FRAC_1_SQRT_2;
+        pose.rot = [0.0, 0.0, h, h];
+        let row = p.push(0, pose, [10.0, 20.0, 0.0], 0, Authority::Authored).unwrap();
+        let r = p.root(row);
+        assert_ne!(r.flags & root_flags::SCALED, 0);
+        assert_ne!(r.flags & root_flags::ROTATED, 0);
+        let b = p.bounds(row);
+        // Rotated by 90°: the 20×40 box becomes 80 wide and 40 tall at scale 2.
+        assert!((b.x1 - b.x0 - 80.0).abs() < 1e-3, "{b:?}");
+        assert!((b.y1 - b.y0 - 40.0).abs() < 1e-3, "{b:?}");
+    }
+
+    #[test]
+    fn far_from_the_origin_the_split_stays_exact() {
+        let mut p = Placements::default();
+        let row = p.push(0, Pose::flat(3.0e8 + 0.25, -7.0e7 - 0.5), [1.0, 1.0, 0.0], 0, Authority::Authored).unwrap();
+        let r = p.root(row);
+        let ox = r.cell[0] as f64 * CELL + r.off[0] as f64;
+        assert!((ox - (3.0e8 + 0.25 - 1.0)).abs() < 1e-4);
+        assert!((0.0..64.0).contains(&r.off[0]) && (0.0..64.0).contains(&r.off[1]));
+    }
+}

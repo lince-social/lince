@@ -1,0 +1,237 @@
+//! Buffers and images with their own memory. There are few of them (arena blocks, tables, the
+//! staging ring, the atlas, targets), so each gets its own allocation; no sub-allocator.
+
+use super::device::DeviceShared;
+use super::{Gpu, GpuError, GpuResult, VkCtx};
+use ash::vk;
+use std::ptr::NonNull;
+use std::sync::Arc;
+
+/// Where a buffer's memory lives and how the CPU reaches it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MemoryKind {
+    /// Never mapped: mutable tables, written only by copy commands (invariant G3).
+    DeviceOnly,
+    /// Persistently mapped, written by the CPU, read by the GPU: arena, staging, append-only tables.
+    HostWrite,
+    /// Persistently mapped, read by the CPU: read-back of test images.
+    HostRead,
+}
+
+fn find_memory_type(shared: &DeviceShared, type_bits: u32, kind: MemoryKind) -> GpuResult<u32> {
+    use vk::MemoryPropertyFlags as F;
+    let wanted: &[F] = match kind {
+        MemoryKind::DeviceOnly => &[F::DEVICE_LOCAL, F::empty()],
+        MemoryKind::HostWrite => &[F::from_raw(F::HOST_VISIBLE.as_raw() | F::HOST_COHERENT.as_raw())],
+        MemoryKind::HostRead => &[
+            F::from_raw(F::HOST_VISIBLE.as_raw() | F::HOST_COHERENT.as_raw() | F::HOST_CACHED.as_raw()),
+            F::from_raw(F::HOST_VISIBLE.as_raw() | F::HOST_COHERENT.as_raw()),
+        ],
+    };
+    for &flags in wanted {
+        for i in 0..shared.mem_props.memory_type_count {
+            let t = shared.mem_props.memory_types[i as usize];
+            if type_bits & (1 << i) != 0 && t.property_flags.contains(flags) {
+                return Ok(i);
+            }
+        }
+    }
+    Err(GpuError::Missing(format!("memory type for {kind:?}")))
+}
+
+/// A buffer with its memory. Destroyed on drop.
+pub struct Buffer {
+    shared: Arc<DeviceShared>,
+    pub(crate) handle: vk::Buffer,
+    memory: vk::DeviceMemory,
+    size: u64,
+    mapped: Option<NonNull<u8>>,
+}
+
+// SAFETY: the handles are plain identifiers. The mapped pointer is only dereferenced through
+// the accessors of the types that wrap a `Buffer` (`ArenaWriter`, `StagingRing`, `MappedTable`,
+// read-back), each of which states why its access is exclusive or read-only.
+unsafe impl Send for Buffer {}
+// SAFETY: as above; `&Buffer` exposes no interior mutation by itself.
+unsafe impl Sync for Buffer {}
+
+impl std::fmt::Debug for Buffer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Buffer").field("size", &self.size).field("mapped", &self.mapped.is_some()).finish()
+    }
+}
+
+impl Buffer {
+    pub fn new(gpu: &Gpu, size: u64, usage: vk::BufferUsageFlags, kind: MemoryKind) -> GpuResult<Buffer> {
+        let shared = gpu.shared.clone();
+        let dev = &shared.device;
+        let info = vk::BufferCreateInfo::default().size(size).usage(usage).sharing_mode(vk::SharingMode::EXCLUSIVE);
+        // SAFETY: valid create info; the handle is destroyed on every error path below and in Drop.
+        let handle = unsafe { dev.create_buffer(&info, None) }.ctx("vkCreateBuffer")?;
+        // SAFETY: `handle` is a live buffer of this device.
+        let req = unsafe { dev.get_buffer_memory_requirements(handle) };
+        let result = (|| {
+            let ty = find_memory_type(&shared, req.memory_type_bits, kind)?;
+            let alloc = vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(ty);
+            // SAFETY: valid allocate info for this device.
+            let memory = unsafe { dev.allocate_memory(&alloc, None) }.ctx("vkAllocateMemory")?;
+            // SAFETY: `memory` is fresh, large enough (`req.size`) and of a type allowed by `req`.
+            if let Err(e) = unsafe { dev.bind_buffer_memory(handle, memory, 0) } {
+                // SAFETY: the memory is bound to nothing.
+                unsafe { dev.free_memory(memory, None) };
+                return Err(GpuError::Vk(e, "vkBindBufferMemory"));
+            }
+            let mapped = if kind == MemoryKind::DeviceOnly {
+                None
+            } else {
+                // SAFETY: host-visible memory, mapped once for its whole lifetime, never mapped twice.
+                match unsafe { dev.map_memory(memory, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty()) } {
+                    Ok(p) => NonNull::new(p.cast::<u8>()),
+                    Err(e) => {
+                        // SAFETY: freeing memory also releases its binding; the buffer is
+                        // destroyed by the caller's error path right after.
+                        unsafe { dev.free_memory(memory, None) };
+                        return Err(GpuError::Vk(e, "vkMapMemory"));
+                    }
+                }
+            };
+            Ok((memory, mapped))
+        })();
+        match result {
+            Ok((memory, mapped)) => Ok(Buffer { shared, handle, memory, size, mapped }),
+            Err(e) => {
+                // SAFETY: the buffer was never used.
+                unsafe { dev.destroy_buffer(handle, None) };
+                Err(e)
+            }
+        }
+    }
+
+    #[inline]
+    pub fn size(&self) -> u64 {
+        self.size
+    }
+
+    /// Base of the persistent mapping, if this buffer is host-visible.
+    #[inline]
+    pub(crate) fn mapped(&self) -> Option<NonNull<u8>> {
+        self.mapped
+    }
+
+    /// Copies bytes out of a `HostRead` buffer. Tests and image dumps only.
+    pub fn read_into(&self, offset: u64, out: &mut [u8]) -> GpuResult<()> {
+        let Some(base) = self.mapped else {
+            return Err(GpuError::Missing("buffer is not mapped".into()));
+        };
+        if offset + out.len() as u64 > self.size {
+            return Err(GpuError::Exhausted("read past the end of a buffer"));
+        }
+        // SAFETY: the range is inside the mapping (checked above); the caller reads only after
+        // the GPU work that wrote the buffer has completed, so nothing writes concurrently.
+        unsafe { std::ptr::copy_nonoverlapping(base.as_ptr().add(offset as usize), out.as_mut_ptr(), out.len()) };
+        Ok(())
+    }
+}
+
+impl Drop for Buffer {
+    fn drop(&mut self) {
+        // SAFETY: owners drop a buffer only once no submitted frame can still use it (retire
+        // lists, invariant G5) or after the queue has been drained at shutdown.
+        unsafe {
+            self.shared.device.destroy_buffer(self.handle, None);
+            self.shared.device.free_memory(self.memory, None);
+        }
+    }
+}
+
+/// An image with its memory and one view covering all of it. Destroyed on drop.
+pub struct Image {
+    shared: Arc<DeviceShared>,
+    pub(crate) handle: vk::Image,
+    pub(crate) view: vk::ImageView,
+    memory: vk::DeviceMemory,
+    pub width: u32,
+    pub height: u32,
+    pub layers: u32,
+    pub(crate) format: vk::Format,
+}
+
+impl std::fmt::Debug for Image {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Image").field("width", &self.width).field("height", &self.height).field("layers", &self.layers).field("format", &self.format).finish()
+    }
+}
+
+impl Image {
+    /// Creates a 2D image (`array == false`) or a 2D array image with `layers` layers.
+    pub fn new(gpu: &Gpu, width: u32, height: u32, layers: u32, array: bool, format: vk::Format, usage: vk::ImageUsageFlags) -> GpuResult<Image> {
+        let shared = gpu.shared.clone();
+        let dev = &shared.device;
+        let info = vk::ImageCreateInfo::default()
+            .image_type(vk::ImageType::TYPE_2D)
+            .format(format)
+            .extent(vk::Extent3D { width, height, depth: 1 })
+            .mip_levels(1)
+            .array_layers(layers)
+            .samples(vk::SampleCountFlags::TYPE_1)
+            .tiling(vk::ImageTiling::OPTIMAL)
+            .usage(usage)
+            .sharing_mode(vk::SharingMode::EXCLUSIVE)
+            .initial_layout(vk::ImageLayout::UNDEFINED);
+        // SAFETY: valid create info; destroyed on the error paths below and in Drop.
+        let handle = unsafe { dev.create_image(&info, None) }.ctx("vkCreateImage")?;
+        // SAFETY: `handle` is a live image of this device.
+        let req = unsafe { dev.get_image_memory_requirements(handle) };
+        let result = (|| {
+            let ty = find_memory_type(&shared, req.memory_type_bits, MemoryKind::DeviceOnly)?;
+            let alloc = vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(ty);
+            // SAFETY: valid allocate info for this device.
+            let memory = unsafe { dev.allocate_memory(&alloc, None) }.ctx("vkAllocateMemory")?;
+            // SAFETY: fresh memory of an allowed type and sufficient size.
+            if let Err(e) = unsafe { dev.bind_image_memory(handle, memory, 0) } {
+                // SAFETY: bound to nothing.
+                unsafe { dev.free_memory(memory, None) };
+                return Err(GpuError::Vk(e, "vkBindImageMemory"));
+            }
+            let view_info = vk::ImageViewCreateInfo::default()
+                .image(handle)
+                .view_type(if array { vk::ImageViewType::TYPE_2D_ARRAY } else { vk::ImageViewType::TYPE_2D })
+                .format(format)
+                .subresource_range(vk::ImageSubresourceRange {
+                    aspect_mask: vk::ImageAspectFlags::COLOR,
+                    base_mip_level: 0,
+                    level_count: 1,
+                    base_array_layer: 0,
+                    layer_count: layers,
+                });
+            // SAFETY: the image is bound to memory and the range is inside it.
+            match unsafe { dev.create_image_view(&view_info, None) } {
+                Ok(view) => Ok((memory, view)),
+                Err(e) => {
+                    // SAFETY: no view exists; the image is destroyed by the outer error path.
+                    unsafe { dev.free_memory(memory, None) };
+                    Err(GpuError::Vk(e, "vkCreateImageView"))
+                }
+            }
+        })();
+        match result {
+            Ok((memory, view)) => Ok(Image { shared, handle, view, memory, width, height, layers, format }),
+            Err(e) => {
+                // SAFETY: the image was never used.
+                unsafe { dev.destroy_image(handle, None) };
+                Err(e)
+            }
+        }
+    }
+}
+
+impl Drop for Image {
+    fn drop(&mut self) {
+        // SAFETY: as for `Buffer`: owners retire images past the last frame that used them.
+        unsafe {
+            self.shared.device.destroy_image_view(self.view, None);
+            self.shared.device.destroy_image(self.handle, None);
+            self.shared.device.free_memory(self.memory, None);
+        }
+    }
+}

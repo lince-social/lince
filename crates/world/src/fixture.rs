@@ -189,7 +189,8 @@ pub fn h2(opts: &H2Options) -> H2Scene {
         world.set_pose(obj, Pose { pos: DVec3::new(2300.0, -200.0, rock_z), ..o.pose }, &meshes);
     }
     // ── two shadowed lights at 1,024 px ──
-    let mut sun = Light::directional(Vec3::new(0.45, 0.25, -0.86), [1.0, 0.96, 0.9], 1800.0);
+    // Indoor exposure (W-14): a sun of 150 shows a white ground at about 0.6.
+    let mut sun = Light::directional(Vec3::new(0.45, 0.25, -0.86), [1.0, 0.96, 0.9], 150.0);
     sun.shadow = Some(1024);
     world.set_light(0, Some(sun));
     let mut lamp = Light::point(DVec3::new(0.0, 0.0, 360.0), [1.0, 0.85, 0.7], 8000.0, 1600.0);

@@ -178,8 +178,17 @@ impl TriBvh {
                     }
                 }
             } else {
-                stack.push(node.index as usize);
-                stack.push(i + 1);
+                // Visit the nearer child first: the limit shrinks sooner.
+                let (a, b) = (i + 1, node.index as usize);
+                let da = (p.max(self.nodes[a].lo).min(self.nodes[a].hi) - p).length_squared();
+                let db = (p.max(self.nodes[b].lo).min(self.nodes[b].hi) - p).length_squared();
+                if da <= db {
+                    stack.push(b);
+                    stack.push(a);
+                } else {
+                    stack.push(a);
+                    stack.push(b);
+                }
             }
         }
         best

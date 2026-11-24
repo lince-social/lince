@@ -490,6 +490,19 @@ fn write(mut nodes: Vec<Node>, root_lo: Vec3, half: f32, sh_degree: u8) -> Vec<u
     out
 }
 
+/// Writes a cloud file as the memory map expects it: a new file beside the destination, flushed,
+/// then renamed over it — a mapped cloud is never modified in place (`SplatCloud::open`).
+pub fn write_cloud(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let tmp = path.with_extension(format!("tmp-{}", std::process::id()));
+    {
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()?;
+    }
+    std::fs::rename(&tmp, path)
+}
+
 /// An `f32` as a `u32` that sorts in the same order.
 #[inline]
 pub fn sortable(v: f32) -> u32 {
@@ -618,6 +631,22 @@ pub(crate) mod tests {
         }
         // Inner nodes carry averaged coefficients.
         assert!(cloud.decode_sh(cloud.root(), 0).degree == 3);
+    }
+
+    #[test]
+    fn a_written_cloud_maps_back() {
+        let bytes = build(random_cloud(5_000, 4), &BuildOptions { leaf_max: 1024, max_depth: 21 });
+        let dir = std::env::temp_dir().join(format!("lince-world-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("cloud.lwsplat");
+        write_cloud(&path, &bytes).unwrap();
+        let mapped = SplatCloud::open(&path).unwrap();
+        assert_eq!(mapped.bytes(), &bytes[..]);
+        assert_eq!(mapped.header.n_splats, 5_000);
+        let g = mapped.decode(mapped.root(), 0);
+        assert!(g.opacity > 0.0);
+        drop(mapped);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

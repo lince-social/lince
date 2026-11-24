@@ -23,6 +23,49 @@ pub mod sort;
 
 use crate::math::{Quat, Vec3};
 
+/// What the worker hands back for one spatial view (C9.1 `SplatFrame`): the cut, its order far to
+/// near as GPU keys, the counts every tier's prediction needs, and the chunks to upload next.
+#[derive(Clone, Debug)]
+pub struct SplatFrame {
+    pub cut: Vec<u32>,
+    pub order: Vec<u32>,
+    pub n: u32,
+    /// Of this frame's cut, at tier 0's device resolution (multiply by `(s · over_scale)²`).
+    pub pred_fragments: f32,
+    pub per_tier: [cut::TierSplats; crate::cull::TIERS],
+    pub missing: Vec<u32>,
+    /// The camera it was sorted for.
+    pub camera: Option<crate::camera::Camera>,
+    /// The distance the next sort trigger compares moves with.
+    pub depth_ref: f32,
+}
+
+/// The worker job of C9.2: the cut for the tier's budget, then the sort. `resident` and `slot_of`
+/// come from the splats' residency as it stood when the job started.
+pub fn splat_frame(
+    cloud: &format::SplatCloud,
+    pose: &crate::world::Pose,
+    params: &cut::CutParams,
+    resident: impl Fn(u32) -> bool,
+    slot_of: impl Fn(u32) -> u32,
+    scratch: &mut sort::SortScratch,
+) -> SplatFrame {
+    let k = cut::cut(cloud, pose, params, resident);
+    let mut order = Vec::new();
+    let camera = match params.view {
+        cut::CutView::Perspective { camera, .. } => Some(camera),
+        cut::CutView::Ortho { .. } => None,
+    };
+    let n = match camera {
+        Some(cam) => sort::sort(cloud, pose, &k.chunks, slot_of, &cam, &mut order, scratch).n,
+        None => {
+            flat::flat_order(cloud, &k.chunks, slot_of, &mut order);
+            order.len() as u32
+        }
+    };
+    SplatFrame { cut: k.chunks, order, n, pred_fragments: k.pred_fragments, per_tier: k.per_tier, missing: k.missing, camera, depth_ref: k.depth_ref }
+}
+
 /// Spherical-harmonic coefficients of degrees 1–3 per splat: view-dependent colour, as the
 /// product renders it (DECISIONS.md W-41).
 pub const SH_REST: usize = 45;
@@ -176,6 +219,18 @@ pub fn covariance(rot: Quat, scale: Vec3) -> [f32; 6] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_job_gives_the_frame() {
+        let cloud = format::SplatCloud::from_bytes(&build::build(build::tests::random_cloud(20_000, 6), &build::BuildOptions { leaf_max: 1024, max_depth: 21 })).unwrap();
+        let cam = crate::camera::Camera::from_yaw_pitch(crate::math::DVec3::new(0.0, 2500.0, 400.0), 0.0, -0.25, 1.0, 0.5, 1.6);
+        let params = cut::CutParams::new(cam, 1080.0, 8_000, 1);
+        let f = splat_frame(&cloud, &crate::world::Pose::IDENTITY, &params, |_| true, |c| c, &mut sort::SortScratch::default());
+        assert!(f.n > 0 && f.n as usize == f.order.len());
+        assert!(f.n <= params.budgets[1]);
+        assert_eq!(f.per_tier[1].splats, f.cut.iter().map(|&c| cloud.chunk(c).n_splats).sum::<u32>());
+        assert!(f.camera.is_some() && f.depth_ref > 0.0);
+    }
 
     #[test]
     fn axis_change_keeps_the_covariance_physical() {

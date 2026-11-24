@@ -18,13 +18,11 @@ const KEY_BITS: u32 = 22;
 const KEY_MAX: u32 = (1 << KEY_BITS) - 1;
 const DIGIT: u32 = 11;
 
-/// Reusable buffers of the sort.
+/// Reusable buffers of the sort: entries `key << 32 | value`, and the second buffer of each pass.
 #[derive(Clone, Debug, Default)]
 pub struct SortScratch {
-    keys: Vec<u32>,
-    vals: Vec<u32>,
-    keys2: Vec<u32>,
-    vals2: Vec<u32>,
+    a: Vec<u64>,
+    b: Vec<u64>,
 }
 
 /// What a sort did.
@@ -46,8 +44,8 @@ pub fn sort(cloud: &SplatCloud, pose: &Pose, chunks: &[u32], slot_of: impl Fn(u3
     let ft = (pose.pos - cam.pos).as_vec3().dot(fwd);
     let near_bits = cam.near.to_bits();
     let s = scratch;
-    s.keys.clear();
-    s.vals.clear();
+    s.a.clear();
+    s.a.reserve(chunks.iter().map(|&c| cloud.chunk(c).n_splats as usize).sum());
     let mut stats = SortStats::default();
     for &chunk in chunks {
         let c = cloud.chunk(chunk);
@@ -69,19 +67,18 @@ pub fn sort(cloud: &SplatCloud, pose: &Pose, chunks: &[u32], slot_of: impl Fn(u3
                 }
                 let key = ((depth.to_bits() - near_bits) >> (31 - KEY_BITS - 2)).min(KEY_MAX);
                 // Far to near: the largest depth first.
-                s.keys.push(KEY_MAX - key);
-                s.vals.push(slot | (start + i) as u32);
+                s.a.push(((KEY_MAX - key) as u64) << 32 | (slot | (start + i) as u32) as u64);
             }
         }
     }
-    let n = s.keys.len();
-    s.keys2.resize(n, 0);
-    s.vals2.resize(n, 0);
+    let n = s.a.len();
+    s.b.resize(n, 0);
+    const MASK: u64 = (1 << DIGIT) - 1;
     for pass in 0..KEY_BITS.div_ceil(DIGIT) {
-        let shift = pass * DIGIT;
+        let shift = 32 + pass * DIGIT;
         let mut hist = [0u32; 1 << DIGIT];
-        for &k in &s.keys {
-            hist[((k >> shift) & ((1 << DIGIT) - 1)) as usize] += 1;
+        for &e in &s.a {
+            hist[((e >> shift) & MASK) as usize] += 1;
         }
         let mut sum = 0;
         for h in hist.iter_mut() {
@@ -89,19 +86,15 @@ pub fn sort(cloud: &SplatCloud, pose: &Pose, chunks: &[u32], slot_of: impl Fn(u3
             *h = sum;
             sum += c;
         }
-        for i in 0..n {
-            let k = s.keys[i];
-            let d = ((k >> shift) & ((1 << DIGIT) - 1)) as usize;
-            let at = hist[d] as usize;
+        for &e in &s.a {
+            let d = ((e >> shift) & MASK) as usize;
+            s.b[hist[d] as usize] = e;
             hist[d] += 1;
-            s.keys2[at] = k;
-            s.vals2[at] = s.vals[i];
         }
-        std::mem::swap(&mut s.keys, &mut s.keys2);
-        std::mem::swap(&mut s.vals, &mut s.vals2);
+        std::mem::swap(&mut s.a, &mut s.b);
     }
     out.clear();
-    out.extend_from_slice(&s.vals);
+    out.extend(s.a.iter().map(|&e| e as u32));
     stats.n = n as u32;
     stats
 }

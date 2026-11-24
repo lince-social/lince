@@ -73,9 +73,11 @@ the new world must load, with where it was learned) or **interim** (stands in un
   map over their cone; a shadowed point light (the product's lights are point lights) casts into
   a downward cone of 1.2 rad half-angle — a room lamp — and lights without shadow above it.
 - **W-14 — Light units and exposure** (gap). Lights keep the product's units (point and spot in
-  lumens with a range, directional in lux). Pixel values are radiance times
-  `Exposure::scale`, chosen so the product's default point light (8,000 lm) shows a white wall
-  2 m away at full white. Attenuation: inverse square in metres, windowed to zero at the range.
+  lumens with a range; the product has no directional light, so its unit, lux, is this crate's).
+  Pixel values are radiance times `Exposure::scale = 1 / (1.2 · 2^EV₁₀₀)`, default EV₁₀₀ = 6
+  (indoors): the product's default point light (8,000 lm) shows a white wall 2 m away at two
+  thirds of white. Attenuation: inverse square in metres, windowed to zero at the range. Ambient
+  light is the share of base colour shown unlit, not scaled by exposure.
 - **W-15 — Vertices are pulled** (reading). 28-byte vertices (position, octahedral normal,
   uv, sRGB8 colour) read from a storage buffer by `vertex_index`; indices are `u32` in one
   index arena; `first_instance` is the object slot. The pipelines have no vertex input state.
@@ -99,8 +101,9 @@ the new world must load, with where it was learned) or **interim** (stands in un
   Stage's flush. A removed object is hidden at once and its slot reused only after
   `frames_completed` passes its frame (G5); the arena does the same for meshes.
 - **W-23 — Staleness from version counters** (reading of C9.2). `Serials` counts world changes
-  (OPAQUE), caster changes (every SHADOW) and per-light changes (SHADOW(i)); the Stage compares
-  them with what each layer last showed.
+  (OPAQUE), caster changes (every SHADOW) and per-light changes (SHADOW(i));
+  `Serials::stale_since` turns what a layer last showed into its `WorldStale` bits. The camera,
+  the governor's scale and a newer `SplatFrame` (OPAQUE | OVER, OVER) are the Stage's to add.
 
 ## The world list
 

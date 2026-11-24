@@ -141,6 +141,7 @@ pub fn chain(positions: &[Vec3], indices: &[u32], targets: &[usize], max_error: 
     }
     let mut levels = Vec::new();
     let mut worst = 0.0f64;
+    let (mut ring_u, mut ring_v, mut neighbours) = (Vec::new(), Vec::new(), Vec::new());
     let mut target_iter = targets.iter().peekable();
     let snapshot = |tris: &[[u32; 3]], alive: &[bool]| -> Vec<u32> { tris.iter().zip(alive).filter(|(_, a)| **a).flat_map(|(t, _)| t.iter().copied()).collect() };
     while let Some(&&target) = target_iter.peek() {
@@ -168,14 +169,15 @@ pub fn chain(positions: &[Vec3], indices: &[u32], targets: &[usize], max_error: 
         }
         // Refuse collapses that break the surface: the link condition (u and v share exactly the
         // neighbours of the triangles on their edge), so no fin or fold appears.
-        let ring = |v: u32| -> Vec<u32> {
-            let mut r: Vec<u32> = around[v as usize].iter().filter(|&&t| alive[t as usize]).flat_map(|&t| tris[t as usize]).filter(|&x| x != v).collect();
+        let ring = |v: u32, r: &mut Vec<u32>| {
+            r.clear();
+            r.extend(around[v as usize].iter().filter(|&&t| alive[t as usize]).flat_map(|&t| tris[t as usize]).filter(|&x| x != v));
             r.sort_unstable();
             r.dedup();
-            r
         };
-        let (ru, rv) = (ring(from), ring(to));
-        let shared = ru.iter().filter(|x| rv.binary_search(x).is_ok()).count();
+        ring(from, &mut ring_u);
+        ring(to, &mut ring_v);
+        let shared = ring_u.iter().filter(|x| ring_v.binary_search(x).is_ok()).count();
         let on_edge = around[from as usize].iter().filter(|&&t| alive[t as usize] && tris[t as usize].contains(&to)).count();
         if shared != on_edge {
             continue;
@@ -192,12 +194,12 @@ pub fn chain(positions: &[Vec3], indices: &[u32], targets: &[usize], max_error: 
             if tri.contains(&to) {
                 continue;
             }
-            let p: Vec<Vec3> = tri.iter().map(|&v| positions[v as usize]).collect();
+            let p = tri.map(|v| positions[v as usize]);
             let before = (p[1] - p[0]).cross(p[2] - p[0]);
             if before.length_squared() == 0.0 {
                 continue; // already degenerate: nothing to flip
             }
-            let q: Vec<Vec3> = tri.iter().map(|&v| if v == from { pt } else { positions[v as usize] }).collect();
+            let q = tri.map(|v| if v == from { pt } else { positions[v as usize] });
             let after = (q[1] - q[0]).cross(q[2] - q[0]);
             if after.dot(before) <= 0.25 * after.length() * before.length() || after.length_squared() < before.length_squared() * 1e-6 {
                 flips = true;
@@ -230,11 +232,14 @@ pub fn chain(positions: &[Vec3], indices: &[u32], targets: &[usize], max_error: 
         }
         let qf = quad[from as usize];
         quad[to as usize].add(&qf);
+        // `to`'s own candidates changed cost: invalidate them and offer new ones. Candidates
+        // towards `to` are re-costed when popped (a dearer one goes back on the heap).
         version[to as usize] += 1;
-        // New candidates around `to`.
-        let neighbours: Vec<u32> = around[to as usize].iter().filter(|&&t| alive[t as usize]).flat_map(|&t| tris[t as usize]).filter(|&v| v != to).collect();
-        for v in neighbours {
-            version[v as usize] += 1;
+        neighbours.clear();
+        neighbours.extend(around[to as usize].iter().filter(|&&t| alive[t as usize]).flat_map(|&t| tris[t as usize]).filter(|&v| v != to));
+        neighbours.sort_unstable();
+        neighbours.dedup();
+        for &v in &neighbours {
             push(&mut heap, &quad, &version, &locked, to, v);
             push(&mut heap, &quad, &version, &locked, v, to);
         }
@@ -266,7 +271,9 @@ pub fn lod_chain(positions: &[Vec3], indices: &[u32], max_levels: usize, min_tri
             let mut worst = 0.0f32;
             for t in l.indices.as_chunks::<3>().0 {
                 let c = (positions[t[0] as usize] + positions[t[1] as usize] + positions[t[2] as usize]) * (1.0 / 3.0);
-                if let Some(hit) = full.nearest(c, f32::MAX) {
+                // Most centres lie close to the full surface: search near first.
+                let hit = full.nearest(c, size * 0.1).or_else(|| full.nearest(c, f32::MAX));
+                if let Some(hit) = hit {
                     worst = worst.max(hit.distance);
                 }
             }

@@ -21,6 +21,43 @@
 //! | [`terrain`] | effects, tiles by demand, stitched levels, ground holes |
 //! | [`splat`] | clouds: import, the octree file, the cut and its sort, residency, the flat image |
 
+//! ## How the Stage drives it (package F's GPU side)
+//!
+//! Per spatial view, in each compose (C9.2), with `cam` the camera integrated for this frame:
+//!
+//! 1. **Terrain by demand**: [`terrain::Terrain::demand_view`] gives the tiles to build;
+//!    [`terrain::build_tile`] is the worker job; [`terrain::Terrain::insert`] takes the result;
+//!    [`terrain::Terrain::release_unused`] drops tiles unasked for 2 s. The ground-hole bits
+//!    ([`terrain::Terrain::holes`]) go to the opaque pass's binding 6.
+//! 2. **World list**: [`cull::cull_view`] → `Culled::triangles` per tier for the governor →
+//!    [`cull::Culled::commands`] for the chosen tier, copied to staging and drawn by
+//!    `vkCmdDrawIndexedIndirect` in runs of 96 with the [`shaders::OPAQUE`] pipeline (index buffer:
+//!    the index arena), then [`shaders::GROUND`] with `vkCmdDraw(6, 1, 0, 0)`.
+//! 3. **Shadows**: [`shadow::plan`] → for each stale map, [`cull::cull`] with the plan's
+//!    `ListView` and `Purpose::Shadow`, drawn with [`shaders::SHADOW`] into its layer;
+//!    [`shadow::apply`] fills the view parameters.
+//! 4. **Uniform and tables**: [`world::World::view_gpu`] from [`world::ViewParams`] (tier's lights
+//!    per object and shadow taps); `World::objects` / `World::materials` `take_dirty` and
+//!    [`mesh::Meshes::take_uploads`] become the staged copies at the head of the frame (G3).
+//! 5. **Splats**: when [`splat::cut::SortTrigger::due`], a worker runs [`splat::cut::cut`] with
+//!    the residency's view of what is resident, requests the missing chunks, and runs
+//!    [`splat::sort::sort`]: the order (≤ 600 KiB) and `Cut::per_tier` (splats and predicted
+//!    fragments for every tier; multiply fragments by `(s · over_scale)²`). Each frame the Stage
+//!    touches the drawn chunks and uploads what [`splat::resident::Residency::plan`] returns within
+//!    its byte budget; at tier 0 and in rest refinement the colour stream
+//!    (`Residency::colour`) adds view-dependent colour. The [`shaders::SPLATS`] pass draws
+//!    `vkCmdDraw(4, n, 0, 0)` into `over`, cleared to transparent.
+//! 6. **Faces** use [`camera::Camera::rel_to_clip`] too, with the depth tolerance of
+//!    `DECISIONS.md` W-20.
+//! 7. **Flat views of a cloud**: [`splat::flat`] gives the region, the cut, the stored height order
+//!    filtered to it, and tiles; each tile is drawn with [`shaders::FLAT_SPLATS`].
+//! 8. **Camera collision**: a [`collide::Colliders`] snapshot, rebuilt when static geometry
+//!    changes; `slide` per frame, `push_out` / `clear_spot` when leaving edit mode, `ray` to reject
+//!    a picked face behind world geometry.
+//!
+//! Samplers: the shadow sampler compares `GREATER_OR_EQUAL` with linear filtering and clamps to
+//! the edge; the texture sampler repeats with trilinear filtering. Formats: [`shaders::formats`].
+
 pub mod bvh;
 pub mod camera;
 pub mod collide;

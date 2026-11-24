@@ -304,17 +304,24 @@ impl Light {
     }
 }
 
-/// How light units become pixel values: pixel = radiance × `scale`. The default makes the
-/// product's default point light (8,000 lm) read as full white on a white wall 2 m away
+/// How light units become pixel values: pixel = radiance × `scale`, `scale = 1 / (1.2 · 2^EV₁₀₀)`
+/// as a camera's exposure value would set it. The default, EV₁₀₀ = 6 (indoors), shows a white wall
+/// 2 m from the product's default point light (8,000 lm) at two thirds of full white
 /// (DECISIONS.md W-14).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Exposure {
     pub scale: f32,
 }
 
+impl Exposure {
+    pub fn ev100(ev: f32) -> Exposure {
+        Exposure { scale: 1.0 / (1.2 * ev.exp2()) }
+    }
+}
+
 impl Default for Exposure {
     fn default() -> Exposure {
-        Exposure { scale: 4.0 * std::f32::consts::PI / 8000.0 * 4.0 }
+        Exposure::ev100(6.0)
     }
 }
 
@@ -400,6 +407,34 @@ pub struct Serials {
     pub lights: [u64; gpu::MAX_LIGHTS],
 }
 
+/// Bits of a world layer's staleness (C9.1 `WorldStale`).
+pub mod stale {
+    pub const OPAQUE: u32 = 1;
+    pub const OVER: u32 = 2;
+    /// `SHADOW(i)` is `SHADOW_0 << i` for shadow-map layer i.
+    pub const SHADOW_0: u32 = 4;
+}
+
+impl Serials {
+    /// What a layer that last showed `seen` must redraw now (C9.2): any change → OPAQUE; a caster
+    /// change → every shadow map; light i's change → its map. `shadow_lights[layer]` names the light
+    /// in each shadow-map layer.
+    pub fn stale_since(&self, seen: &Serials, shadow_lights: &[Option<usize>; gpu::MAX_SHADOWS]) -> u32 {
+        let mut bits = 0;
+        if self.world != seen.world {
+            bits |= stale::OPAQUE;
+        }
+        for (layer, light) in shadow_lights.iter().enumerate() {
+            if let Some(i) = light
+                && (self.casters != seen.casters || self.lights.get(*i) != seen.lights.get(*i))
+            {
+                bits |= stale::SHADOW_0 << layer;
+            }
+        }
+        bits
+    }
+}
+
 /// Per-object culling data, one column per field: the hot loop of [`crate::cull`] reads these.
 #[derive(Clone, Debug, Default)]
 pub struct Columns {
@@ -441,7 +476,8 @@ pub struct World {
     material_desc: Vec<Material>,
     lights: [Option<Light>; gpu::MAX_LIGHTS],
     pub serials: Serials,
-    /// Linear ambient colour × intensity (the Room's ambient light).
+    /// Ambient light as the share of a surface's base colour it shows unlit, linear RGB (the
+    /// Room's ambient colour × intensity). Not scaled by the exposure.
     pub ambient: [f32; 3],
     pub exposure: Exposure,
     /// Material slot of the ground.
@@ -751,7 +787,7 @@ impl World {
             time: view.time,
             rel_to_clip: cam.rel_to_clip(),
             viewport: view.viewport,
-            ambient: [self.ambient[0] * k * 8000.0 / 16.0, self.ambient[1] * k * 8000.0 / 16.0, self.ambient[2] * k * 8000.0 / 16.0, 0.0],
+            ambient: [self.ambient[0], self.ambient[1], self.ambient[2], 0.0],
             ground: [(-cam.pos.z) as f32, modulo(cam.pos.x), modulo(cam.pos.y), cam.focal_px(view.viewport[3])],
             params: [view.lights_per_object.min(4), view.shadow_taps, self.ground_material as u32, ground_lights],
             holes: view.holes,
@@ -876,6 +912,38 @@ mod tests {
         w.frames_completed(10);
         let id3 = w.add(obj, &meshes);
         assert_eq!(id3, id);
+    }
+
+    #[test]
+    fn staleness_follows_what_changed() {
+        let mut meshes = Meshes::default();
+        let cube = meshes.add_unit_box();
+        let mut w = World::new();
+        let mat = w.add_material(Material::lit([0.5; 3], 0.5));
+        let mut sun = Light::directional(-Vec3::Z, [1.0; 3], 100.0);
+        sun.shadow = Some(1024);
+        w.set_light(0, Some(sun));
+        w.set_light(3, Some(Light::point(DVec3::ZERO, [1.0; 3], 100.0, 100.0)));
+        let layers = [Some(0), None];
+        let seen = w.serials;
+        assert_eq!(w.serials.stale_since(&seen, &layers), 0, "nothing changed");
+        let id = w.add(Object { kind: ObjectKind::Slab, pose: Pose::IDENTITY, mesh: cube, material: mat, tint: u32::MAX, flags: 0, hidden: false }, &meshes);
+        assert_eq!(w.serials.stale_since(&seen, &layers), stale::OPAQUE | stale::SHADOW_0, "a caster appeared");
+        let seen = w.serials;
+        w.set_light(3, Some(Light::point(DVec3::ZERO, [1.0; 3], 200.0, 100.0)));
+        assert_eq!(w.serials.stale_since(&seen, &layers), stale::OPAQUE, "an unshadowed light: no map is stale");
+        let seen = w.serials;
+        w.set_light(0, Some(Light { intensity: 120.0, ..sun }));
+        assert_eq!(w.serials.stale_since(&seen, &layers), stale::OPAQUE | stale::SHADOW_0);
+        let _ = id;
+    }
+
+    #[test]
+    fn exposure_shows_the_default_lamp_as_documented() {
+        // A white Lambertian wall 2 m from 8,000 lm: (1 / π) · 8000 / (4π) · scale / 2².
+        let k = Exposure::default().scale;
+        let pixel = (1.0 / std::f32::consts::PI) * 8000.0 / (4.0 * std::f32::consts::PI) * k / 4.0;
+        assert!((pixel - 0.66).abs() < 0.02, "{pixel}");
     }
 
     #[test]

@@ -32,6 +32,9 @@ pub struct Culled {
     pub triangles: [u64; TIERS],
     /// Visible objects (terrain tiles included).
     pub visible: u32,
+    /// Σ of the visible bounding spheres' projected areas at tier 0, pixels, each capped at a
+    /// sphere filling the view: with the view's area, the governor's overdraw estimate (C9.3).
+    pub covered_px: f64,
     /// Objects tested.
     pub tested: u32,
     /// Visible terrain tiles: key and position in `entries`.
@@ -85,6 +88,7 @@ pub fn cull(world: &World, meshes: &Meshes, view: &ListView, purpose: Purpose, s
     out.entries.clear();
     out.terrain.clear();
     out.triangles = [0; TIERS];
+    out.covered_px = 0.0;
     out.tested = n as u32;
     let s = scratch;
     s.margin.resize(n, 0.0);
@@ -133,6 +137,8 @@ pub fn cull(world: &World, meshes: &Meshes, view: &ListView, purpose: Purpose, s
             continue;
         }
         let dist = f32::from_bits((k >> 32) as u32).max(detail.near);
+        let r_px = (c.radius[i] * detail.focal_px / (dist + c.radius[i])).min(detail.focal_px);
+        out.covered_px += (std::f32::consts::PI * r_px * r_px) as f64;
         // The error allowed at tier 0, then larger at each lower tier: levels only coarsen, so
         // each tier continues from the previous tier's level.
         let base = TOLERANCE_PX * dist / (detail.focal_px * c.scale[i].max(1e-6));
@@ -338,6 +344,13 @@ mod tests {
         cull_view(&w, &meshes, &cam, 1080.0, &mut Scratch::default(), &mut out);
         assert!(out.triangles.windows(2).all(|t| t[0] >= t[1]), "{:?}", out.triangles);
         assert!(out.triangles[0] > out.triangles[4]);
+        // Coverage: nearer views cover more pixels.
+        let far_cover = out.covered_px;
+        assert!(far_cover > 0.0);
+        let near = Camera::from_yaw_pitch(DVec3::new(0.0, 0.0, 300.0), 0.0, -0.05, 1.0, 0.5, 16.0 / 9.0);
+        let mut close = Culled::default();
+        cull_view(&w, &meshes, &near, 1080.0, &mut Scratch::default(), &mut close);
+        assert!(close.covered_px > far_cover, "{} vs {far_cover}", close.covered_px);
         let mut cmds = Vec::new();
         out.commands(0, &meshes, &mut cmds);
         assert_eq!(cmds.len(), out.visible as usize);

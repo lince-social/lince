@@ -1559,6 +1559,8 @@
                   jq
                   orca
                   mold
+                  # The new core's compositor starts Xwayland itself (crates/compositor, X-06).
+                  xwayland
                 ]
               )
               ++ interfaceLinuxNativeBuildInputs

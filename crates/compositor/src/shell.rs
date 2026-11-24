@@ -160,7 +160,7 @@ impl State {
     }
 
     /// Offset of a surface's window-geometry origin from its popup root's, following popups.
-    fn window_offset_in_root(&self, mut id: SurfaceId) -> [i32; 2] {
+    pub(crate) fn window_offset_in_root(&self, mut id: SurfaceId) -> [i32; 2] {
         let mut off = [0, 0];
         for _ in 0..64 {
             match self.popups.get(&id) {
@@ -227,6 +227,7 @@ impl State {
             r.announced = true;
         }
         self.emit(Event::PopupCreated { surface: id, parent, root, geometry, positioner });
+        self.dirty_windows.insert(root);
     }
 
     pub(crate) fn popup_parent_set(&mut self, id: SurfaceId, parent: SurfaceId) {
@@ -508,6 +509,8 @@ impl XdgShellHandler for State {
         if let Some(g) = self.place_popup(id) {
             surface.send_repositioned(token);
             self.emit(Event::PopupRepositioned { surface: id, geometry: g });
+            let root = self.popup_root(id);
+            self.dirty_windows.insert(root);
         }
     }
 
@@ -578,9 +581,11 @@ impl XdgShellHandler for State {
             }
             self.emit(Event::Unmapped { surface: id, role: Role::Popup });
         }
+        let root = self.popup_root(id);
         if self.popups.remove(&id).is_some() {
             self.emit(Event::PopupDestroyed { surface: id });
         }
+        self.dirty_windows.insert(root);
     }
 
     fn app_id_changed(&mut self, surface: ToplevelSurface) {

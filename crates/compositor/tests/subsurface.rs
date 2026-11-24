@@ -174,3 +174,63 @@ fn viewport_and_scale_shape_the_surface_and_its_damage() {
     assert_eq!(sc.damage_surface, Damage::None);
     assert_eq!(sc.damage_buffer, Damage::Rects(vec![Rect::new(0, 0, 50, 50)]));
 }
+
+#[test]
+fn the_whole_window_is_reported_in_paint_order() {
+    use wayland_protocols::xdg::shell::client::xdg_positioner;
+    let mut h = Harness::new();
+    let mut c = h.client(ClientCaps::none());
+    let (surface, xdg, tl) = c.toplevel();
+    std::mem::forget(tl);
+    // Client-side shadows: the window's frame starts 10 px inside the surface.
+    xdg.set_window_geometry(10, 10, 380, 280);
+    surface.commit();
+    h.roundtrip(&mut [&mut c]);
+    let id = newest_surface(&h.take(), c.id).expect("surface");
+    let serial = h.comp.configure_toplevel(id, &ToplevelConfigure::default()).expect("configure");
+    h.deliver(&mut [&mut c]);
+    xdg.ack_configure(serial.0);
+    let b = c.shm_buffer(400, 300, 0xffff_ffff, 1);
+    surface.attach(Some(&b), 0, 0);
+    surface.commit();
+    h.roundtrip(&mut [&mut c]);
+
+    let child = c.surface();
+    let sub = c.state.g.subcompositor.as_ref().expect("subcompositor").get_subsurface(&child, &surface, &c.qh, ());
+    sub.set_position(5, 6);
+    let cb = c.shm_buffer(20, 20, 0xff00_00ff, 2);
+    child.attach(Some(&cb), 0, 0);
+    child.commit();
+    surface.commit();
+    h.roundtrip(&mut [&mut c]);
+
+    // A menu at the window frame's corner: its surface sits at the frame's origin, (10, 10).
+    let p = c.state.g.wm_base.as_ref().expect("wm").create_positioner(&c.qh, ());
+    p.set_size(100, 50);
+    p.set_anchor_rect(0, 0, 1, 1);
+    p.set_anchor(xdg_positioner::Anchor::TopLeft);
+    p.set_gravity(xdg_positioner::Gravity::BottomRight);
+    let ps = c.surface();
+    let pxs = c.state.g.wm_base.as_ref().expect("wm").get_xdg_surface(&ps, &c.qh, ());
+    let _pp = pxs.get_popup(Some(&xdg), &p, &c.qh, ());
+    ps.commit();
+    h.roundtrip(&mut [&mut c]);
+    pxs.ack_configure(*c.state.surface_configures.last().expect("serial"));
+    let pb = c.shm_buffer(100, 50, 0xff80_8080, 3);
+    ps.attach(Some(&pb), 0, 0);
+    ps.commit();
+    h.roundtrip(&mut [&mut c]);
+
+    let events = h.take();
+    let last = events.iter().rev().find_map(|e| match e {
+        Event::WindowTreeChanged { root, entries } if *root == id => Some(entries.clone()),
+        _ => None,
+    });
+    let entries = last.expect("window tree");
+    let shape: Vec<([i32; 2], [i32; 2])> = entries.iter().map(|e| (e.offset, e.size)).collect();
+    assert_eq!(shape, vec![([0, 0], [400, 300]), ([5, 6], [20, 20]), ([10, 10], [100, 50])]);
+    assert_eq!(h.comp.window_tree(id), entries);
+    // Input finds the menu first, then the subsurface, then the window.
+    assert_eq!(h.comp.surface_under(id, [12.0, 12.0]).map(|(_, p)| p), Some([2.0, 2.0]));
+    assert_eq!(h.comp.surface_under(id, [6.0, 7.0]).map(|(_, p)| p), Some([1.0, 1.0]));
+}

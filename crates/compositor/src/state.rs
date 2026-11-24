@@ -209,6 +209,9 @@ pub(crate) struct State {
     pub recent_serials: crate::seat::RecentSerials,
     /// Text input, input method and virtual keyboards.
     pub ime: crate::ime::Ime,
+    /// Windows whose whole tree must be recomputed, and the trees last reported.
+    pub dirty_windows: HashSet<SurfaceId>,
+    pub window_trees: HashMap<SurfaceId, Vec<crate::event::WindowSurface>>,
 }
 
 pub(crate) const CLOCK_MONOTONIC: u32 = 1;
@@ -325,6 +328,8 @@ impl State {
             caller_tokens: HashSet::new(),
             recent_serials: Default::default(),
             ime: Default::default(),
+            dirty_windows: HashSet::new(),
+            window_trees: HashMap::new(),
         })
     }
 

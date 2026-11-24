@@ -316,6 +316,7 @@ impl State {
         if self.trees.get(&root) != Some(&entries) {
             self.trees.insert(root, entries.clone());
             self.emit(Event::TreeChanged { root, entries });
+            self.mark_window(root);
         }
     }
 
@@ -571,6 +572,7 @@ impl CompositorHandler for State {
         if let Some(sc) = self.build_commit(id, surface) {
             self.pending_group.push(sc);
         }
+        self.mark_window(id);
         self.update_mapping(id);
         self.role_after_commit(id);
 

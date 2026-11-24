@@ -25,6 +25,8 @@ use crate::types::{BufferId, Rect};
 #[derive(Clone, Debug)]
 pub struct Buffer {
     pub id: BufferId,
+    /// The first time this buffer is attached: import it now (later attaches reuse the import).
+    pub first: bool,
     /// Size in buffer pixels.
     pub width: u32,
     pub height: u32,
@@ -218,19 +220,19 @@ impl BufferRegistry {
     /// Describes a newly attached buffer and takes one hold on it. `None` for a buffer kind the
     /// compositor cannot describe.
     pub(crate) fn attach(&mut self, buffer: &WlBuffer, candidate: BufferId) -> Option<Buffer> {
-        let id = match self.by_object.get(&buffer.id()) {
-            Some(id) => *id,
+        let (id, first) = match self.by_object.get(&buffer.id()) {
+            Some(id) => (*id, false),
             None => {
                 let content = describe(buffer)?;
                 self.by_object.insert(buffer.id(), candidate);
                 self.recs.insert(candidate, BufferRec { buffer: buffer.clone(), holds: 0, content: Some(content) });
-                candidate
+                (candidate, true)
             }
         };
         let rec = self.recs.get_mut(&id)?;
         rec.holds += 1;
         let (content, width, height) = rec.content.clone()?;
-        Some(Buffer { id, width, height, content })
+        Some(Buffer { id, first, width, height, content })
     }
 
     /// Gives one hold back; sends `wl_buffer.release` when it was the last.

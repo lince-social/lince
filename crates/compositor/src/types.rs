@@ -427,6 +427,17 @@ pub struct PresentFlags {
     pub zero_copy: bool,
 }
 
+impl PresentFlags {
+    /// From `wp_presentation_feedback.kind` bits (vsync 1, hw clock 2, hw completion 4, zero copy 8).
+    pub const fn from_bits(bits: u32) -> Self {
+        Self { vsync: bits & 1 != 0, hw_clock: bits & 2 != 0, hw_completion: bits & 4 != 0, zero_copy: bits & 8 != 0 }
+    }
+
+    pub const fn bits(self) -> u32 {
+        (self.vsync as u32) | (self.hw_clock as u32) << 1 | (self.hw_completion as u32) << 2 | (self.zero_copy as u32) << 3
+    }
+}
+
 /// When and how content was shown, for [`crate::Compositor::presented`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PresentInfo {

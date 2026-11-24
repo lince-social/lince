@@ -24,6 +24,7 @@ mod shm;
 mod state;
 mod surface;
 mod types;
+mod window;
 
 use std::io;
 use std::mem::MaybeUninit;
@@ -36,7 +37,7 @@ use smithay::reexports::wayland_server::{Display, ListeningSocket};
 
 pub use buffer::{fourcc_name, Buffer, BufferContent, DmabufDesc, DmabufPlane, ShmAccessError, ShmDesc};
 pub use shm::bytes_per_pixel;
-pub use event::{BufferUpdate, Commit, Event, SurfaceCommit, TreeEntry};
+pub use event::{BufferUpdate, Commit, Event, SurfaceCommit, TreeEntry, WindowSurface};
 pub use geom::ContentGeometry;
 pub use layer::{arrange as arrange_layers, LayerWish};
 pub use selection::SelectionError;
@@ -169,6 +170,7 @@ impl Compositor {
         for o in outputs {
             self.state.arrange_output(o);
         }
+        self.state.refresh_windows();
     }
 
     // ── outputs ──────────────────────────────────────────────────────────────────────────────
@@ -256,6 +258,12 @@ impl Compositor {
     /// Which outputs show a surface tree.
     pub fn set_surface_outputs(&mut self, root: SurfaceId, outputs: &[OutputId]) {
         self.state.set_surface_outputs(root, outputs);
+    }
+
+    /// Every visible surface of a window — subsurfaces, then popups with theirs — in paint order,
+    /// offsets from the root surface's origin; as reported by [`Event::WindowTreeChanged`].
+    pub fn window_tree(&self, root: SurfaceId) -> Vec<WindowSurface> {
+        self.state.window_tree(root)
     }
 
     /// The flattened subsurface tree of a root, as last reported.
@@ -440,65 +448,5 @@ impl Compositor {
     /// An activation token for a program the caller launches (`XDG_ACTIVATION_TOKEN`).
     pub fn create_activation_token(&mut self, app_id: Option<String>) -> String {
         self.state.create_activation_token(app_id)
-    }
-}
-
-impl State {
-    fn surface_under(&self, root: SurfaceId, point: [f64; 2]) -> Option<(SurfaceId, [f64; 2])> {
-        // Popups of this window, newest on top.
-        let mut popups: Vec<SurfaceId> = self
-            .popups
-            .iter()
-            .filter(|(id, p)| p.announced && self.popup_root(**id) == root && self.surfaces.get(id).is_some_and(|r| r.mapped))
-            .map(|(id, _)| *id)
-            .collect();
-        popups.sort();
-        let root_wg = self.surfaces.get(&root).and_then(|r| r.window_geometry).map(|g| [g.x, g.y]).unwrap_or([0, 0]);
-        for p in popups.iter().rev() {
-            let off = self.popup_window_offset(*p);
-            let own_wg = self.surfaces.get(p).and_then(|r| r.window_geometry).map(|g| [g.x, g.y]).unwrap_or([0, 0]);
-            let origin = [root_wg[0] + off[0] - own_wg[0], root_wg[1] + off[1] - own_wg[1]];
-            if let Some(hit) = self.tree_hit(*p, [point[0] - f64::from(origin[0]), point[1] - f64::from(origin[1])]) {
-                return Some(hit);
-            }
-        }
-        self.tree_hit(root, point)
-    }
-
-    fn popup_window_offset(&self, mut id: SurfaceId) -> [i32; 2] {
-        let mut off = [0, 0];
-        for _ in 0..64 {
-            let Some(p) = self.popups.get(&id) else { break };
-            off[0] += p.geometry.x;
-            off[1] += p.geometry.y;
-            match p.parent {
-                Some(parent) if self.popups.contains_key(&parent) => {
-                    // the parent popup's own window geometry shifts its children
-                    id = parent;
-                }
-                _ => break,
-            }
-        }
-        off
-    }
-
-    fn tree_hit(&self, root: SurfaceId, point: [f64; 2]) -> Option<(SurfaceId, [f64; 2])> {
-        let entries = match self.trees.get(&root) {
-            Some(e) => e.clone(),
-            None => vec![TreeEntry { surface: root, offset: [0, 0] }],
-        };
-        for e in entries.iter().rev() {
-            let Some(rec) = self.surfaces.get(&e.surface) else { continue };
-            if rec.buffer.is_none() {
-                continue;
-            }
-            let local = [point[0] - f64::from(e.offset[0]), point[1] - f64::from(e.offset[1])];
-            let inside_surface = Rect::new(0, 0, rec.size[0], rec.size[1]).contains(local[0], local[1]);
-            let inside_input = rec.input.as_ref().map(|r| r.contains(local[0], local[1])).unwrap_or(true);
-            if inside_surface && inside_input {
-                return Some((e.surface, local));
-            }
-        }
-        None
     }
 }

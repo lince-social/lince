@@ -89,6 +89,16 @@ pub struct TreeEntry {
     pub offset: [i32; 2],
 }
 
+/// One surface of a whole window (see [`Event::WindowTreeChanged`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WindowSurface {
+    pub surface: SurfaceId,
+    /// Origin relative to the window's root surface origin, logical units.
+    pub offset: [i32; 2],
+    /// Size in logical units.
+    pub size: [i32; 2],
+}
+
 /// Everything the compositor reports.
 #[derive(Debug)]
 pub enum Event {
@@ -102,6 +112,10 @@ pub enum Event {
     /// The subsurface tree of `root` changed: every surface of it in paint order, bottom to top,
     /// the root included. Popups are separate roots.
     TreeChanged { root: SurfaceId, entries: Vec<TreeEntry> },
+    /// Every visible surface of a window (toplevel, bar or lock surface) — its subsurface tree,
+    /// then its popups with theirs — in paint order, with offsets from the root surface's origin
+    /// and sizes. Sent whenever any of it changes; what the Stage's window tree needs.
+    WindowTreeChanged { root: SurfaceId, entries: Vec<WindowSurface> },
     /// The client destroyed a buffer; drop its import once no frame reads it.
     BufferDestroyed { buffer: BufferId },
 

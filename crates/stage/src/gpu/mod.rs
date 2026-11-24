@@ -25,6 +25,7 @@ pub mod swapchain;
 pub mod syncobj;
 pub mod target;
 pub mod textures;
+pub mod world;
 pub mod wsi;
 
 use ash::vk;

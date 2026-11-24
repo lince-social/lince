@@ -262,6 +262,9 @@ pub enum TexKind {
     Foreign,
     /// Written by the Stage's copies.
     Owned,
+    /// A view of an image another owner keeps (a world layer): sampled here, never destroyed
+    /// here.
+    External,
 }
 
 struct Texture {
@@ -279,6 +282,9 @@ struct Texture {
 
 impl Drop for Texture {
     fn drop(&mut self) {
+        if self.kind == TexKind::External {
+            return;
+        }
         // SAFETY: textures are dropped from the retire list once the last frame that could
         // sample them has completed, or after the queue has drained at shutdown.
         unsafe {
@@ -354,6 +360,19 @@ impl TextureSet {
 
     pub fn levels(&self, tex: u32) -> Option<u32> {
         self.slots.get(tex as usize)?.as_ref().map(|t| t.levels)
+    }
+
+    /// Places a view of an image another owner keeps (a world layer's colour or depth) into the
+    /// array: its index, or `None` when every element is taken. The owner keeps the image alive
+    /// past the last frame that samples it, and calls [`TextureSet::drop_texture`] first.
+    pub fn place_external(&mut self, view: vk::ImageView, size: [u32; 2]) -> Option<u32> {
+        let slot = self.free.pop()?;
+        Some(self.place(slot, Texture { shared: self.shared.clone(), image: vk::Image::null(), view, memory: vk::DeviceMemory::null(), kind: TexKind::External, size, levels: 1, initialised: true }))
+    }
+
+    /// The view of the empty texture (index 0), for arrays that must name something everywhere.
+    pub fn empty_view(&self) -> vk::ImageView {
+        self.empty.view
     }
 
     /// Places one of Content's pictures into the array; its index, or the picture back when every

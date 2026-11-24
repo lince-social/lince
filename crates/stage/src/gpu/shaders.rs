@@ -11,14 +11,29 @@ use naga::valid::{Capabilities, ValidationFlags, Validator};
 
 pub const PRIM_WGSL: &str = include_str!("../../shaders/prim.wgsl");
 pub const GRID_WGSL: &str = include_str!("../../shaders/grid.wgsl");
+pub const BLIT_WGSL: &str = include_str!("../../shaders/blit.wgsl");
+
+/// The ubershader for flat views (`spatial == false`) or for spatial ones: `prim.wgsl` with its
+/// `SPATIAL` constant set (C5: "a pipeline specialisation").
+pub fn prim_source(spatial: bool) -> String {
+    PRIM_WGSL.replacen("enable wgpu_binding_array;", &format!("enable wgpu_binding_array;\nconst SPATIAL: bool = {spatial};"), 1)
+}
 
 /// SPIR-V for the closed set of pipelines.
 #[derive(Clone, Debug)]
 pub struct ShaderSet {
     pub prim_vs: Vec<u32>,
     pub prim_fs: Vec<u32>,
+    /// The ubershader of spatial views.
+    pub spatial_vs: Vec<u32>,
+    pub spatial_fs: Vec<u32>,
     pub grid_vs: Vec<u32>,
     pub grid_fs: Vec<u32>,
+    /// WorldBlit and OverBlit.
+    pub blit_vs: Vec<u32>,
+    pub blit_fs: Vec<u32>,
+    /// The World workstream's passes (`lince_world::shaders`).
+    pub world: super::world::WorldShaders,
 }
 
 /// A parsed and validated module.
@@ -100,7 +115,7 @@ pub fn check_layouts(prim: &naga::Module, grid: &naga::Module) -> GpuResult<()> 
             got => return Err(GpuError::Shader(format!("layout of {name}: WGSL {got:?} bytes, Rust {want}"))),
         }
     }
-    let offsets: [(&str, &str, usize); 9] = [
+    let offsets: [(&str, &str, usize); 10] = [
         ("ViewGpu", "flags", 12),
         ("ViewGpu", "off", 16),
         ("ViewGpu", "rel_to_clip", 32),
@@ -110,6 +125,7 @@ pub fn check_layouts(prim: &naga::Module, grid: &naga::Module) -> GpuResult<()> 
         ("ViewGpu", "root_base", 128),
         ("ViewGpu", "label_ctx", 132),
         ("ViewGpu", "text_mode", 136),
+        ("ViewGpu", "world_scale", 140),
     ];
     for (s, m, want) in offsets {
         match member_offset(prim, s, m) {
@@ -130,14 +146,21 @@ pub fn check_layouts(prim: &naga::Module, grid: &naga::Module) -> GpuResult<()> 
 
 /// Translates the engine's shaders. Runs on the Prep thread.
 pub fn translate_all() -> GpuResult<ShaderSet> {
-    let prim = check(PRIM_WGSL, "prim.wgsl")?;
+    let prim = check(&prim_source(false), "prim.wgsl")?;
+    let spatial = check(&prim_source(true), "prim.wgsl (spatial)")?;
     let grid = check(GRID_WGSL, "grid.wgsl")?;
+    let blit = check(BLIT_WGSL, "blit.wgsl")?;
     check_layouts(&prim.module, &grid.module)?;
     Ok(ShaderSet {
         prim_vs: to_spirv(&prim, naga::ShaderStage::Vertex, "vs_main")?,
         prim_fs: to_spirv(&prim, naga::ShaderStage::Fragment, "fs_main")?,
+        spatial_vs: to_spirv(&spatial, naga::ShaderStage::Vertex, "vs_main")?,
+        spatial_fs: to_spirv(&spatial, naga::ShaderStage::Fragment, "fs_main")?,
         grid_vs: to_spirv(&grid, naga::ShaderStage::Vertex, "vs_main")?,
         grid_fs: to_spirv(&grid, naga::ShaderStage::Fragment, "fs_main")?,
+        blit_vs: to_spirv(&blit, naga::ShaderStage::Vertex, "vs_main")?,
+        blit_fs: to_spirv(&blit, naga::ShaderStage::Fragment, "fs_main")?,
+        world: super::world::translate_world()?,
     })
 }
 
@@ -148,7 +171,7 @@ mod tests {
     #[test]
     fn shaders_translate_and_layouts_agree() {
         let set = translate_all().unwrap_or_else(|e| panic!("{e}"));
-        for words in [&set.prim_vs, &set.prim_fs, &set.grid_vs, &set.grid_fs] {
+        for words in [&set.prim_vs, &set.prim_fs, &set.spatial_vs, &set.spatial_fs, &set.grid_vs, &set.grid_fs, &set.blit_vs, &set.blit_fs] {
             assert_eq!(words[0], 0x0723_0203, "SPIR-V magic");
             assert!(words.len() > 50);
         }
@@ -172,6 +195,8 @@ mod tests {
             ("SURFACE", t::Kind::Surface),
             ("LINE", t::Kind::Line),
             ("EDGE", t::Kind::Edge),
+            ("PICKER_HSV", t::Kind::PickerHsv),
+            ("PICKER_HUE", t::Kind::PickerHue),
             ("SCRIM", t::Kind::Scrim),
         ];
         for (name, kind) in kinds {

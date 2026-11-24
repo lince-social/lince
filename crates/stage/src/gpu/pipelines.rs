@@ -16,6 +16,10 @@ pub(crate) struct FormatPipelines {
     pub format: vk::Format,
     pub prims: vk::Pipeline,
     pub grid: vk::Pipeline,
+    /// The ubershader of spatial views (C5's specialisation).
+    pub spatial: vk::Pipeline,
+    /// WorldBlit and OverBlit: premultiplied over.
+    pub blit: vk::Pipeline,
 }
 
 /// Every pipeline the Stage can bind.
@@ -23,6 +27,8 @@ pub struct PipelineSet {
     shared: Arc<DeviceShared>,
     pub(crate) layout: vk::PipelineLayout,
     by_format: Vec<FormatPipelines>,
+    /// The world passes (C9).
+    pub(crate) world: super::world::WorldPipelines,
 }
 
 impl std::fmt::Debug for PipelineSet {
@@ -66,12 +72,24 @@ impl PipelineSet {
         let layout_info = vk::PipelineLayoutCreateInfo::default().set_layouts(&set_layouts).push_constant_ranges(&ranges);
         // SAFETY: valid create info; destroyed in Drop.
         let layout = unsafe { dev.create_pipeline_layout(&layout_info, None) }.ctx("vkCreatePipelineLayout")?;
-        let mut set = PipelineSet { shared: shared.clone(), layout, by_format: Vec::new() };
+        let world = match super::world::WorldPipelines::create(gpu, &shaders.world) {
+            Ok(w) => w,
+            Err(e) => {
+                // SAFETY: unused layout.
+                unsafe { dev.destroy_pipeline_layout(layout, None) };
+                return Err(e);
+            }
+        };
+        let mut set = PipelineSet { shared: shared.clone(), layout, by_format: Vec::new(), world };
 
         let prim_vs = Module::new(dev, &shaders.prim_vs)?;
         let prim_fs = Module::new(dev, &shaders.prim_fs)?;
+        let spatial_vs = Module::new(dev, &shaders.spatial_vs)?;
+        let spatial_fs = Module::new(dev, &shaders.spatial_fs)?;
         let grid_vs = Module::new(dev, &shaders.grid_vs)?;
         let grid_fs = Module::new(dev, &shaders.grid_fs)?;
+        let blit_vs = Module::new(dev, &shaders.blit_vs)?;
+        let blit_fs = Module::new(dev, &shaders.blit_fs)?;
 
         // The hosts' target formats, and the two formats capture passes render in.
         let mut unique: Vec<vk::Format> = Vec::new();
@@ -82,11 +100,19 @@ impl PipelineSet {
         }
         for format in unique {
             let prims = create_pipeline(dev, layout, prim_vs.handle, prim_fs.handle, format, vk::PrimitiveTopology::TRIANGLE_STRIP, true)?;
-            // Record it before creating the next, so Drop destroys it if the next one fails.
-            set.by_format.push(FormatPipelines { format, prims, grid: vk::Pipeline::null() });
+            // Record each before creating the next, so Drop destroys it if the next one fails.
+            set.by_format.push(FormatPipelines { format, prims, grid: vk::Pipeline::null(), spatial: vk::Pipeline::null(), blit: vk::Pipeline::null() });
             let grid = create_pipeline(dev, layout, grid_vs.handle, grid_fs.handle, format, vk::PrimitiveTopology::TRIANGLE_LIST, false)?;
             if let Some(last) = set.by_format.last_mut() {
                 last.grid = grid;
+            }
+            let spatial = create_pipeline(dev, layout, spatial_vs.handle, spatial_fs.handle, format, vk::PrimitiveTopology::TRIANGLE_STRIP, true)?;
+            if let Some(last) = set.by_format.last_mut() {
+                last.spatial = spatial;
+            }
+            let blit = create_pipeline(dev, layout, blit_vs.handle, blit_fs.handle, format, vk::PrimitiveTopology::TRIANGLE_LIST, true)?;
+            if let Some(last) = set.by_format.last_mut() {
+                last.blit = blit;
             }
         }
         Ok(set)
@@ -155,11 +181,10 @@ impl Drop for PipelineSet {
         // SAFETY: the queue is idle, so no command buffer in flight uses these pipelines.
         unsafe {
             for p in &self.by_format {
-                if p.prims != vk::Pipeline::null() {
-                    self.shared.device.destroy_pipeline(p.prims, None);
-                }
-                if p.grid != vk::Pipeline::null() {
-                    self.shared.device.destroy_pipeline(p.grid, None);
+                for pipeline in [p.prims, p.grid, p.spatial, p.blit] {
+                    if pipeline != vk::Pipeline::null() {
+                        self.shared.device.destroy_pipeline(pipeline, None);
+                    }
                 }
             }
             self.shared.device.destroy_pipeline_layout(self.layout, None);

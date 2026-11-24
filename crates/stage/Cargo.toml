@@ -20,6 +20,8 @@ path = "src/bin/stage-proof.rs"
 lince-wire = { path = "../wire" }
 # the saved-scene model and its operations (pure data): the Stage saves the user's changes (J-21)
 lince-scene = { path = "../scene" }
+# the 3D world as data and jobs (package F): the Stage records its passes
+lince-world = { path = "../world" }
 # GPU layer
 ash = "=0.38.0"
 naga = { version = "=30.0.2", features = ["wgsl-in", "spv-out"] }

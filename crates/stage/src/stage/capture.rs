@@ -346,7 +346,7 @@ fn window_view(rect: [f32; 4], w: u32, h: u32) -> ViewGpu {
 /// `current`: what this frame changed (device px); `views`: the output's views as this frame drew
 /// them; `time_ns`: when the frame is to be shown.
 #[allow(clippy::too_many_arguments, reason = "the parts of one frame a capture pass reads")]
-pub(super) fn record_captures(enc: &mut FrameEncoder<'_>, caps: &mut Captures, outputs: &[OutputState], o: usize, current: &Region, views: &[Option<ViewFrame>], lists: &[DrawList], time_ns: Ns) -> GpuResult<()> {
+pub(super) fn record_captures(enc: &mut FrameEncoder<'_>, caps: &mut Captures, outputs: &[OutputState], o: usize, current: &Region, views: &[Option<ViewFrame>], overlays: &[bool], lists: &[DrawList], time_ns: Ns) -> GpuResult<()> {
     caps.note_damage(o, current);
     for r in caps.take_due(o, !current.is_empty()) {
         let image = match &r.dst {
@@ -370,7 +370,7 @@ pub(super) fn record_captures(enc: &mut FrameEncoder<'_>, caps: &mut Captures, o
             (CaptureTarget::Output { region, .. }, _) => {
                 let area = output_rect(&outputs[o], region);
                 enc.begin_capture(&image, [0.0, 0.0, 0.0, 1.0])?;
-                for vf in views.iter().flatten() {
+                for (k, vf) in views.iter().enumerate().filter_map(|(k, v)| v.as_ref().map(|v| (k, v))) {
                     let mut gpu = vf.gpu;
                     gpu.flags |= view_flags::CAPTURE;
                     let view_off = enc.staging().push_pod(std::slice::from_ref(&gpu), 256)?;
@@ -385,7 +385,9 @@ pub(super) fn record_captures(enc: &mut FrameEncoder<'_>, caps: &mut Captures, o
                     enc.set_view(view_off, vp);
                     let mut grid = vf.grid;
                     grid.centre = [grid.centre[0] - area.x0 as f32, grid.centre[1] - area.y0 as f32];
-                    enc.draw_grid(&grid);
+                    if !overlays[k] {
+                        enc.draw_grid(&grid);
+                    }
                     enc.draw_prims(cmd_off, count);
                 }
                 enc.end_capture(&image);

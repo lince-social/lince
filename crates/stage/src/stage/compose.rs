@@ -172,6 +172,13 @@ impl<H: Host> Stage<H> {
         let view_count = self.outputs[o].views.len().min(MAX_VIEWS_PER_OUTPUT);
         for k in 0..view_count {
             let vi = self.outputs[o].views[k];
+            if self.is_spatial(vi) {
+                // A spatial view (C9.2): its camera, world list, tier, faces and uniform.
+                if let Some((gpu, target)) = self.spatial_frame(o, vi, t_present, t_latch) {
+                    views[k] = Some(ViewFrame { id: vi, gpu, grid: GridParams::default(), target });
+                }
+                continue;
+            }
             let sweep_x = self.sweep_centre(vi, t_present);
             // A focus slide moves the camera to the followed item, then tracks it (`05u` #35).
             let slide = self.slide_centre(vi, t_present);
@@ -329,7 +336,18 @@ impl<H: Host> Stage<H> {
         self.status.submissions.fetch_add(1, Ordering::Relaxed);
         self.status.frames[o].fetch_add(1, Ordering::Relaxed);
 
-        let class = if recorded.region.is_full() { FrameClass::FullFlat } else { FrameClass::Partial };
+        let spatial = super::spatial::output_is_spatial(&self.spatial, &self.outputs[o]);
+        let class = if spatial { FrameClass::Spatial } else if recorded.region.is_full() { FrameClass::FullFlat } else { FrameClass::Partial };
+        for vf in views.iter().flatten() {
+            let super::spatial::Spatial { worlds, views: spatial_views } = &mut self.spatial;
+            if let Some(sv) = spatial_views.iter_mut().find(|s| s.view == vf.id) {
+                sv.governor.submitted(serial, sv.predicted);
+                if sv.redraw_layer {
+                    sv.layer_shows = Some((sv.camera, sv.tier, worlds.get(sv.world).map(|w| w.world.serials).unwrap_or_default()));
+                    sv.redraw_layer = false;
+                }
+            }
+        }
         let bounds = self.outputs[o].damage.bounds();
         n.commands = recorded.commands;
         n.prims_drawn = recorded.prims.min(u32::MAX as u64) as u32;
@@ -802,11 +820,31 @@ impl<H: Host> Stage<H> {
             return r;
         }
         let filter_below = self.config().filter_below;
-        let Stage { gfx, tables, text, shell, lists, outputs, upload_scratch, rows_scratch, cmd_scratch, surfaces, items, .. } = self;
+        let Stage { gfx, tables, text, shell, lists, outputs, upload_scratch, rows_scratch, cmd_scratch, surfaces, items, spatial, .. } = self;
         let Gfx::Vulkan(vk) = gfx else {
             return Err(crate::gpu::GpuError::Missing("a Vulkan device".into()));
         };
-        let VulkanGfx { frames, bindings, pipelines, .. } = &mut **vk;
+        let VulkanGfx { frames, bindings, pipelines, gpu } = &mut **vk;
+        // The GPU objects of spatial views, made on first use (before the encoder borrows them).
+        let mut world_bytes = 0u64;
+        for vf in views.iter().flatten() {
+            let Some(sv) = spatial.views.iter_mut().find(|s| s.view == vf.id) else {
+                continue;
+            };
+            let Some(scene) = spatial.worlds.get_mut(sv.world) else {
+                continue;
+            };
+            if scene.gpu.is_none() {
+                let m = &scene.meshes;
+                let cap = |n: usize| (n as u64 * 3 / 2).max(1024);
+                scene.gpu = Some(crate::gpu::world::WorldBuffers::new(gpu, &pipelines.world, frames.staging_ring().buffer.handle, bindings.textures.empty_view(), cap(m.vertices.len()), cap(m.indices.len()), cap(scene.world.objects.len()), cap(scene.world.materials.len()))?);
+            }
+            if sv.layer.is_none() {
+                sv.layer = Some(crate::gpu::world::WorldLayerGpu::new(gpu, &mut bindings.textures, vf.target.width() as u32, vf.target.height() as u32)?);
+                sv.redraw_layer = true;
+            }
+            world_bytes += super::spatial::WORLD_UPLOAD_BYTES + scene.world.objects.dirty().ranges().iter().map(|r| (r.end - r.start) as u64 * 72).sum::<u64>() + scene.world.materials.dirty().ranges().iter().map(|r| (r.end - r.start) as u64 * 64).sum::<u64>() + 64 * 1024;
+        }
 
         // Before anything is changed: is there room for this frame's transient data?
         let commands: u64 = views.iter().flatten().map(|v| lists[v.id as usize].cmds.len() as u64).sum();
@@ -817,6 +855,7 @@ impl<H: Host> Stage<H> {
             + commands * size_of::<DrawCmd>() as u64
             + 1024 * MAX_VIEWS_PER_OUTPUT as u64
             + if text.has_pending() { UPLOAD_BUDGET_BYTES as u64 } else { 0 }
+            + world_bytes
             + 65_536;
         if frames.staging_free() < need {
             return Err(crate::gpu::GpuError::Exhausted("staging ring"));
@@ -864,6 +903,11 @@ impl<H: Host> Stage<H> {
         flush_table(&mut enc, &mut tables.curve_base, n)?;
         flush_table(&mut enc, &mut tables.curves, n)?;
 
+        // World layers of spatial views (C9.2): the world's copies, then each stale layer's pass.
+        for vf in views.iter().flatten() {
+            super::spatial::record_world(&mut enc, spatial, vf.id, vf.target)?;
+        }
+
         // View uniforms and commands into staging.
         let partial = !region.is_full() && region.coverage(bounds) < filter_below;
         let mut staged: [(u32, u32, u32); MAX_VIEWS_PER_OUTPUT] = [(0, 0, 0); MAX_VIEWS_PER_OUTPUT];
@@ -875,9 +919,10 @@ impl<H: Host> Stage<H> {
             };
             let view_off = enc.staging().push_pod(std::slice::from_ref(&vf.gpu), 256)?;
             let list = &lists[vf.id as usize];
+            let spatial_view = vf.gpu.flags & view_flags::SPATIAL != 0;
             let (cmd_off, count) = if list.cmds.is_empty() {
                 (0, 0)
-            } else if partial {
+            } else if partial && !spatial_view {
                 // The damage-filtered subset: only the commands that touch the damage are
                 // written.
                 cmd_scratch.resize(list.cmds.len(), DrawCmd::default());
@@ -910,14 +955,27 @@ impl<H: Host> Stage<H> {
                 }
                 enc.set_scissor(clip);
                 enc.set_view(staged[k].0, vf.target);
-                enc.draw_grid(&vf.grid);
-                enc.draw_prims(staged[k].1, staged[k].2);
+                if vf.gpu.flags & view_flags::SPATIAL != 0 {
+                    // WorldBlit, then the faces in 3D, each tested against the layer's depth.
+                    if let Some((tex, s)) = super::spatial::layer_blit(spatial, vf.id) {
+                        enc.blit(tex, vf.target, [s, s]);
+                    }
+                    enc.draw_prims_spatial(staged[k].1, staged[k].2);
+                } else {
+                    // An overlay draws no background: it composes over the view below, inside the
+                    // same scissor (DR-16).
+                    if !shell.views[vf.id as usize].is_overlay() {
+                        enc.draw_grid(&vf.grid);
+                    }
+                    enc.draw_prims(staged[k].1, staged[k].2);
+                }
             }
         }
         enc.end_pass();
         // Capture passes this frame carries (C4 step 10, C7 point 5), while the program buffers
         // they sample are still this frame's.
-        super::capture::record_captures(&mut enc, &mut surfaces.captures, outputs, o, &current, views, lists, t_present)?;
+        let overlays: [bool; MAX_VIEWS_PER_OUTPUT] = std::array::from_fn(|k| views[k].is_some_and(|vf| shell.views[vf.id as usize].is_overlay()));
+        super::capture::record_captures(&mut enc, &mut surfaces.captures, outputs, o, &current, views, &overlays, lists, t_present)?;
         enc.release_foreign(&surfaces.foreign);
 
         // 11. Submit.

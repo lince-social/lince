@@ -102,6 +102,8 @@ struct ViewGpu {
     root_base: u32,
     label_ctx: u32,
     text_mode: u32,
+    // Spatial views: device px of the view → texels of its world layer (the layer's scale `s`).
+    world_scale: f32,
 }
 
 // ── bindings (set 0; numbers shared with src/gpu/bindings.rs) ──────────────────────────────────
@@ -136,6 +138,8 @@ const KIND_IMAGE: u32 = 3u;
 const KIND_SURFACE: u32 = 4u;
 const KIND_LINE: u32 = 5u;
 const KIND_EDGE: u32 = 6u;
+const KIND_PICKER_HSV: u32 = 8u;
+const KIND_PICKER_HUE: u32 = 9u;
 const KIND_SCRIM: u32 = 10u;
 
 const PF_ROOT_DIRECT: u32 = 1u;
@@ -153,6 +157,7 @@ const RF_SCALING: u32 = 128u;
 const IF_SCREEN_SIZED: u32 = 256u;
 
 const VF_AXIS_ALIGNED: u32 = 1u;
+const VF_SPATIAL: u32 = 2u;
 const VF_CAPTURE: u32 = 4u;
 const VF_SCALING: u32 = 8u;
 const VF_MOVING: u32 = 16u;
@@ -172,6 +177,7 @@ const MODE_GLYPH_ATLAS: u32 = 2u;  // EXACT and LADDER: one atlas sample
 const MODE_SEGMENT: u32 = 3u;      // line, edge
 const MODE_GLYPH_CURVE: u32 = 4u;  // CURVE: analytic coverage from the glyph's curves
 const MODE_TEXTURE: u32 = 5u;      // image, program surface: one texture sample
+const MODE_PICKER: u32 = 6u;       // colour pickers: the colour computed per fragment (05k)
 
 // Text path forcing (view.text_mode; `stage::TextMode`): measurements only.
 const TM_AUTO: u32 = 0u;
@@ -497,6 +503,242 @@ fn glyph_select(prim: Prim, pen: vec2<f32>, s: f32, snap: bool, exactable: bool,
     return g;
 }
 
+// ── colour pickers (05k: single primitives computed on the GPU) ─────────────────────────────────
+//
+// Both are rectangles with the Rect's corners, clips and anti-aliasing. `colour` is not a colour:
+// its alpha byte is the tint's alpha (it fades the picker); for PickerHsv its low 16 bits are the
+// hue in turns × 65535 (bytes R and G; B is 0). PickerHsv: saturation from 0 at the left to 1 at
+// the right, value from 1 at the top to 0 at the bottom. PickerHue: the hue from 0 to 1 along the
+// longer side (left to right, or top to bottom), at full saturation and value. HSV is taken on
+// the encoded values, as the colours it yields are picked.
+
+fn picker_varyings(out: ptr<function, VsOut>, prim: Prim, opacity: f32) {
+    let alpha = f32(prim.colour >> 24u) / 255.0 * opacity;
+    (*out).colour = vec4<f32>(alpha, alpha, alpha, alpha);
+    let hue = f32(prim.colour & 0xFFFFu) / 65535.0;
+    (*out).colour2 = vec4<f32>(hue, 0.0, 0.0, 0.0);
+    (*out).border = vec4<f32>(0.0);
+    (*out).info.y = MODE_PICKER;
+}
+
+fn hsv_to_rgb(h: f32, s: f32, v: f32) -> vec3<f32> {
+    let k = vec3<f32>(5.0, 3.0, 1.0);
+    let p = (k + vec3<f32>(fract(h) * 6.0)) % vec3<f32>(6.0);
+    let t = clamp(min(p, vec3<f32>(4.0) - p), vec3<f32>(0.0), vec3<f32>(1.0));
+    return v - v * s * t;
+}
+
+// ── spatial views (C9.2, C5): every vertex projected through the view's camera ──────────────────
+//
+// The pipeline built with `SPATIAL` (a constant the Stage sets when it translates this file)
+// draws faces in 3D: positions are projected per vertex (perspective-correct), shapes are
+// evaluated in node units and anti-aliased with screen derivatives, and every fragment behind the
+// world layer's depth is discarded. The flat pipeline never takes this path.
+
+// A node's frame in view-relative world units.
+struct Frame3 {
+    o: vec3<f32>,
+    bx: vec3<f32>,
+    by: vec3<f32>,
+}
+
+fn rel_of(root: RootGpu) -> vec3<f32> {
+    return vec3<f32>(root.cell - view.cell) * 64.0 + (root.off - view.off);
+}
+
+fn project(rel: vec3<f32>) -> vec4<f32> {
+    return view.rel_to_clip * vec4<f32>(rel, 1.0);
+}
+
+// Device px of a clip position; for decisions (sizes, levels), not for positions.
+fn device_of(c: vec4<f32>) -> vec2<f32> {
+    return (c.xy / max(c.w, 1e-6) * 0.5 + vec2<f32>(0.5, 0.5)) * view.viewport.zw;
+}
+
+// Inverse of the 2 × 3 affine (c0, c1, t), applied to `q`.
+fn affine_inverse(c0: vec2<f32>, c1: vec2<f32>, t: vec2<f32>, q: vec2<f32>) -> vec2<f32> {
+    let det = c0.x * c1.y - c0.y * c1.x;
+    let d = q - t;
+    return vec2<f32>(d.x * c1.y - d.y * c1.x, d.y * c0.x - d.x * c0.y) / det;
+}
+
+fn vs_spatial(prim: Prim, kind: u32, pflags: u32, style: Style, corner: vec2<f32>) -> VsOut {
+    if kind == KIND_EDGE {
+        return culled(); // relation arrows in a spatial view: a later step
+    }
+    if kind == KIND_SHADOW && (view.flags & VF_NO_SHADOW) != 0u {
+        return culled();
+    }
+    var inner = InnerGpu(vec2<f32>(1.0, 0.0), vec2<f32>(0.0, 1.0), vec2<f32>(0.0, 0.0), 1.0, 0u, 0u, 0u);
+    var root_slot = prim.node;
+    if (pflags & PF_ROOT_DIRECT) == 0u {
+        inner = inners[prim.node];
+        root_slot = inner.root;
+    }
+    let root = roots[view.root_base + root_slot];
+    if ((root.flags | inner.flags) & RF_HIDDEN) != 0u {
+        return culled();
+    }
+    if (view.flags & VF_CAPTURE) != 0u && (root.flags & RF_CAPTURE_OK) == 0u {
+        return culled();
+    }
+    let screen_sized = (inner.flags & IF_SCREEN_SIZED) != 0u;
+    let in_motion = (view.flags & (VF_SCALING | VF_MOVING)) != 0u || (root.flags & (RF_GLIDE | RF_SCALING)) != 0u || (inner.flags & RF_SCALING) != 0u;
+    let o_root = rel_of(root);
+    var f: Frame3;
+    f.o = o_root + root.m0.xyz * inner.t.x + root.m1.xyz * inner.t.y;
+    f.bx = root.m0.xyz * inner.c0.x + root.m1.xyz * inner.c0.y;
+    f.by = root.m0.xyz * inner.c1.x + root.m1.xyz * inner.c1.y;
+    let c0 = project(f.o);
+    let d0 = device_of(c0);
+    // Device px per node unit at the node's origin: levels, line widths, the AA margin.
+    let sx = max(length(device_of(project(f.o + f.bx)) - d0), 1e-6);
+    let sy = max(length(device_of(project(f.o + f.by)) - d0), 1e-6);
+    let px_unit = 1.0 / min(sx, sy);
+    let opacity = root.opacity * inner.opacity;
+    let colour = unpack_colour(prim.colour) * opacity;
+    var out: VsOut;
+    out.colour = colour;
+    out.colour2 = unpack_colour(style.colour2) * opacity;
+    out.clip_a = vec4<f32>(0.0);
+    out.clip_b = vec4<f32>(0.0);
+    // The vertex, in node units.
+    var p = vec2<f32>(0.0, 0.0);
+
+    if kind == KIND_GLYPH && screen_sized {
+        // A label at a constant device size where the root's origin lands, at that depth.
+        let co = project(o_root);
+        let anchor = device_of(co);
+        let s = view.px_per_logical;
+        let pen = anchor + (inner.t + inner.c0 * prim.a.x + inner.c1 * prim.a.y) * s;
+        let g = glyph_select(prim, pen, s, false, false, true, in_motion);
+        if !g.ok {
+            return culled();
+        }
+        let fi = font_insts[bitcast<u32>(prim.a.w)];
+        let u = fi.size * fi.inv_upem * s;
+        let t = vec2<f32>(corner.x, 1.0 - corner.y);
+        var dev: vec2<f32>;
+        if g.mode == MODE_GLYPH_ATLAS && g.size.x > 0.0 {
+            dev = g.origin + g.size * corner;
+            out.local = g.uv0 + g.uv_size * corner;
+        } else {
+            let em = mix(g.em0, g.em1, t);
+            dev = pen + vec2<f32>(em.x * u, -em.y * u);
+            out.local = mix(g.var0, g.var1, t);
+        }
+        out.shape = vec4<f32>(u, u, 0.0, 0.0);
+        out.info = vec4<u32>(kind, g.mode, g.page, g.curve);
+        let ndc = dev / view.viewport.zw * 2.0 - vec2<f32>(1.0, 1.0);
+        out.pos = vec4<f32>(ndc * co.w, co.z, co.w);
+        out.clip_pos = vec4<f32>(0.0);
+        return out;
+    } else if kind == KIND_GLYPH {
+        let g = glyph_select(prim, d0, sx, false, false, false, in_motion);
+        if !g.ok {
+            return culled();
+        }
+        let fi = font_insts[bitcast<u32>(prim.a.w)];
+        let u = fi.size * fi.inv_upem;
+        let t = vec2<f32>(corner.x, 1.0 - corner.y);
+        let em = mix(g.em0, g.em1, t);
+        p = prim.a.xy + vec2<f32>(em.x * u, -em.y * u);
+        out.local = mix(g.var0, g.var1, t);
+        out.shape = vec4<f32>(sx * u, sy * u, 0.0, 0.0);
+        out.info = vec4<u32>(kind, g.mode, g.page, g.curve);
+    } else if kind == KIND_LINE {
+        let pa = prim.a.xy;
+        let pb = prim.a.zw;
+        let d = pb - pa;
+        let len = length(d);
+        let dir = d / max(len, 1e-6);
+        let nrm = vec2<f32>(-dir.y, dir.x);
+        // Width in node units, with a floor of one device px at the node's origin.
+        let w = max(style.params.x, px_unit);
+        let hw = w * 0.5;
+        let head = max(4.0 * w, 7.0 * px_unit);
+        let head_half = head * 0.45;
+        let arrow_a = (pflags & PF_ARROW_A) != 0u;
+        let arrow_b = (pflags & PF_ARROW_B) != 0u;
+        let la = select(0.0, min(head, len * 0.5), arrow_a);
+        let lb = select(0.0, min(head, len * 0.5), arrow_b);
+        let side = select(hw, max(hw, head_half), arrow_a || arrow_b) + px_unit;
+        let along = mix(-hw - px_unit, len + hw + px_unit, corner.x);
+        let across = mix(-side, side, corner.y);
+        p = pa + dir * along + nrm * across;
+        out.local = vec2<f32>(along, across);
+        out.shape = vec4<f32>(len, hw, la, lb);
+        out.radii = vec4<f32>(head_half, 0.0, 0.0, 0.0);
+        out.info = vec4<u32>(kind, MODE_SEGMENT, 0u, 0u);
+    } else if kind == KIND_RECT || kind == KIND_SHADOW || kind == KIND_SCRIM || kind == KIND_PICKER_HSV || kind == KIND_PICKER_HUE {
+        let half = prim.a.zw * 0.5;
+        let centre = prim.a.xy + half;
+        var grow = vec2<f32>(px_unit, px_unit) * 2.0;
+        var mode = MODE_SOLID;
+        if kind == KIND_SHADOW {
+            let sh = style.border;
+            grow = abs(sh.xy) + vec2<f32>(3.0 * sh.z + sh.w, 3.0 * sh.z + sh.w) + grow;
+            out.border = sh;
+            mode = MODE_SHADOW;
+        } else {
+            out.border = style.border;
+        }
+        let l = (corner * 2.0 - vec2<f32>(1.0, 1.0)) * (half + grow);
+        p = centre + l;
+        out.local = l;
+        out.shape = vec4<f32>(half, 0.0, 0.0);
+        out.radii = min(style.radii, vec4<f32>(min(half.x, half.y)));
+        out.info = vec4<u32>(kind, mode, 0u, 0u);
+        if kind == KIND_PICKER_HSV || kind == KIND_PICKER_HUE {
+            picker_varyings(&out, prim, opacity);
+        }
+    } else if kind == KIND_IMAGE || kind == KIND_SURFACE {
+        let slot = prim.style >> 12u;
+        if slot >= arrayLength(&surfaces) {
+            return culled();
+        }
+        let surf = surfaces[slot];
+        let tex = surf.tex & 0xFFFFu;
+        if tex == 0u {
+            return culled();
+        }
+        p = prim.a.xy + prim.a.zw * corner;
+        out.local = surf.uv0 * corner.x + surf.uv1 * corner.y + surf.uv2;
+        out.colour = colour * surf.alpha;
+        let tsize = vec2<f32>(f32(surf.size & 0xFFFFu), f32(surf.size >> 16u));
+        let rx = length(surf.uv0 * tsize) / max(abs(prim.a.z) * sx, 1e-6);
+        let ry = length(surf.uv1 * tsize) / max(abs(prim.a.w) * sy, 1e-6);
+        let top = f32(max(surf.levels, 1u) - 1u);
+        out.shape = vec4<f32>(clamp(log2(max(max(rx, ry), 1e-6)), 0.0, top), 0.0, 0.0, 0.0);
+        out.info = vec4<u32>(kind, MODE_TEXTURE, tex, surf.tex >> 16u);
+    } else {
+        return culled();
+    }
+    out.pos = project(f.o + f.bx * p.x + f.by * p.y);
+
+    // Clips, in the units of the node each is defined in, from the centre of its rectangle.
+    var cp = vec4<f32>(0.0);
+    let q = inner.t + inner.c0 * p.x + inner.c1 * p.y; // the vertex in the item's own space
+    if prim.clip != 0u {
+        let c = clips[prim.clip];
+        var cq = q;
+        if (pflags & PF_ROOT_DIRECT) == 0u && c.node != 0u {
+            let ci = inners[c.node];
+            cq = affine_inverse(ci.c0, ci.c1, ci.t, q);
+        }
+        cp = vec4<f32>(cq - (c.rect.xy + c.rect.zw * 0.5), cp.zw);
+        out.clip_a = vec4<f32>(c.rect.zw * 0.5, c.radii.x, 1.0);
+    }
+    let root_clip = bitcast<u32>(root.m0.w);
+    if root_clip != 0u {
+        let c = clips[root_clip];
+        cp = vec4<f32>(cp.xy, q - (c.rect.xy + c.rect.zw * 0.5));
+        out.clip_b = vec4<f32>(c.rect.zw * 0.5, c.radii.x, 1.0);
+    }
+    out.clip_pos = cp;
+    return out;
+}
+
 // ── vertex stage ───────────────────────────────────────────────────────────────────────────────
 
 @vertex
@@ -508,6 +750,9 @@ fn vs_main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     // Triangle strip: (0,0) (1,0) (0,1) (1,1).
     let corner = vec2<f32>(f32(vi & 1u), f32(vi >> 1u));
 
+    if SPATIAL {
+        return vs_spatial(prim, kind, pflags, style, corner);
+    }
     if kind == KIND_EDGE {
         return edge_vertex(prim, style, pflags, corner);
     }
@@ -613,7 +858,7 @@ fn vs_main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
         out = seg;
         // Recover the device position for the clip coordinates below.
         dev = (seg.pos.xy * 0.5 + vec2<f32>(0.5, 0.5)) * view.viewport.zw;
-    } else if kind == KIND_RECT || kind == KIND_SHADOW || kind == KIND_SCRIM {
+    } else if kind == KIND_RECT || kind == KIND_SHADOW || kind == KIND_SCRIM || kind == KIND_PICKER_HSV || kind == KIND_PICKER_HUE {
         let ux = f.bx / sx;
         let uy = f.by / sy;
         let half = prim.a.zw * 0.5 * vec2<f32>(sx, sy);
@@ -636,6 +881,9 @@ fn vs_main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
         out.shape = vec4<f32>(half, 0.0, 0.0);
         out.radii = min(style.radii * smin, vec4<f32>(min(half.x, half.y)));
         out.info = vec4<u32>(kind, mode, 0u, 0u);
+        if kind == KIND_PICKER_HSV || kind == KIND_PICKER_HUE {
+            picker_varyings(&out, prim, opacity);
+        }
     } else if kind == KIND_IMAGE || kind == KIND_SURFACE {
         // A texture over the rectangle a = (x, y, w, h) of the node; the surface record says
         // which texture is shown now and how the rectangle maps onto it (C7 point 1).
@@ -731,11 +979,20 @@ fn coverage(d: f32) -> f32 {
     return clamp(0.5 - d, 0.0, 1.0);
 }
 
-fn clip_coverage(p: vec2<f32>, c: vec4<f32>) -> f32 {
+// `k`: device px per unit of `p` (1 in a flat view, where everything is in px already).
+fn clip_coverage(p: vec2<f32>, c: vec4<f32>, k: f32) -> f32 {
     if c.w == 0.0 {
         return 1.0;
     }
-    return coverage(sd_rrect(p, c.xy, vec4<f32>(c.z, c.z, c.z, c.z)));
+    return coverage(sd_rrect(p, c.xy, vec4<f32>(c.z, c.z, c.z, c.z)) * k);
+}
+
+// Device px per unit of a varying, from its screen derivatives (spatial views only; called in
+// uniform control flow, before anything is discarded).
+fn px_per_unit_of(v: vec2<f32>) -> f32 {
+    let lx = length(vec2<f32>(dpdx(v.x), dpdy(v.x)));
+    let ly = length(vec2<f32>(dpdx(v.y), dpdy(v.y)));
+    return 1.0 / max(0.5 * (lx + ly), 1e-6);
 }
 
 // Closed-form Gaussian shadow of a rounded rectangle: exact along x, four taps along y.
@@ -882,10 +1139,31 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let mode = in.info.y;
     var colour = in.colour;
     var cov = 0.0;
+    // Device px per unit of the shape and of the two clips: 1 in a flat view; from derivatives in
+    // a spatial one, where shapes are evaluated in node units.
+    var k = 1.0;
+    var ka = 1.0;
+    var kb = 1.0;
+    var ppu = in.shape.xy;
+    if SPATIAL {
+        k = px_per_unit_of(in.local);
+        ka = px_per_unit_of(in.clip_pos.xy);
+        kb = px_per_unit_of(in.clip_pos.zw);
+        let lx = length(vec2<f32>(dpdx(in.local.x), dpdy(in.local.x)));
+        let ly = length(vec2<f32>(dpdx(in.local.y), dpdy(in.local.y)));
+        ppu = vec2<f32>(1.0 / max(lx, 1e-6), 1.0 / max(ly, 1e-6));
+        // Behind the world (C5): reversed Z, so nearer is larger; a relative tolerance for faces
+        // coplanar with their slab's front (World DECISIONS.md W-20).
+        let t = vec2<i32>((in.pos.xy - view.viewport.xy) * view.world_scale);
+        let wd = textureLoad(surface_tex[view.depth_tex], t, 0).r;
+        if in.pos.z < wd - wd * 0.00006103515625 {
+            discard;
+        }
+    }
 
     if mode == MODE_SOLID {
         let d = sd_rrect(in.local, in.shape.xy, in.radii);
-        cov = coverage(d);
+        cov = coverage(d * k);
         let b = in.border;
         if b.x + b.y + b.z + b.w > 0.0 {
             // Inner outline: the box inset by the four border widths.
@@ -894,12 +1172,23 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
             let shrink = max(max(b.x, b.y), max(b.z, b.w));
             let inner_radii = max(in.radii - vec4<f32>(shrink, shrink, shrink, shrink), vec4<f32>(0.0, 0.0, 0.0, 0.0));
             let di = sd_rrect(in.local - inner_centre, inner_half, inner_radii);
-            colour = mix(in.colour2, in.colour, coverage(di));
+            colour = mix(in.colour2, in.colour, coverage(di * k));
         }
     } else if mode == MODE_GLYPH_ATLAS {
         cov = textureSampleLevel(atlas, atlas_samp, in.local * ATLAS_INV, in.info.z, 0.0).r;
     } else if mode == MODE_GLYPH_CURVE {
-        cov = curve_coverage(in.info.w, in.local, in.shape.xy);
+        cov = curve_coverage(in.info.w, in.local, ppu);
+    } else if mode == MODE_PICKER {
+        let d = sd_rrect(in.local, in.shape.xy, in.radii);
+        cov = coverage(d * k);
+        let uv = clamp(in.local / max(2.0 * in.shape.xy, vec2<f32>(1e-6)) + vec2<f32>(0.5, 0.5), vec2<f32>(0.0), vec2<f32>(1.0));
+        var rgb: vec3<f32>;
+        if in.info.x == KIND_PICKER_HSV {
+            rgb = hsv_to_rgb(in.colour2.x, uv.x, 1.0 - uv.y);
+        } else {
+            rgb = hsv_to_rgb(select(uv.y, uv.x, in.shape.x >= in.shape.y), 1.0, 1.0);
+        }
+        colour = vec4<f32>(rgb, 1.0) * in.colour.a;
     } else if mode == MODE_TEXTURE {
         // Premultiplied texels times the premultiplied tint. An sRGB picture was decoded and
         // filtered in linear light; it is encoded again, as everything blends in encoded space.
@@ -929,7 +1218,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
             let slope = (y * la - hh * x) / sqrt(la * la + hh * hh);
             d = min(d, max(max(x - la, -x), slope));
         }
-        cov = coverage(d);
+        cov = coverage(d * k);
     } else if mode == MODE_SHADOW {
         let half = in.shape.xy;
         let r = max(max(in.radii.x, in.radii.y), max(in.radii.z, in.radii.w));
@@ -944,6 +1233,6 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         colour = in.colour2;
     }
 
-    cov = cov * clip_coverage(in.clip_pos.xy, in.clip_a) * clip_coverage(in.clip_pos.zw, in.clip_b);
+    cov = cov * clip_coverage(in.clip_pos.xy, in.clip_a, ka) * clip_coverage(in.clip_pos.zw, in.clip_b, kb);
     return colour * cov;
 }

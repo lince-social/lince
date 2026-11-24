@@ -293,6 +293,7 @@ impl FramePool {
             bound: vk::Pipeline::null(),
             atlas_prepared: false,
             submitted: false,
+            world_copies_pending: false,
         };
         enc.prepare_atlas();
         enc.prepare_textures();
@@ -389,6 +390,19 @@ pub struct FrameEncoder<'a> {
     bound: vk::Pipeline,
     atlas_prepared: bool,
     submitted: bool,
+    /// Staged copies into world buffers were recorded and are not yet made visible.
+    world_copies_pending: bool,
+}
+
+/// What a blit reads (`shaders/blit.wgsl` `BlitParams`).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
+struct BlitParams {
+    tex: u32,
+    pad: [u32; 3],
+    viewport: [f32; 4],
+    uv_max: [f32; 2],
+    pad2: [f32; 2],
 }
 
 impl std::fmt::Debug for FrameEncoder<'_> {
@@ -898,6 +912,163 @@ impl<'a> FrameEncoder<'a> {
                     self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().buffer_memory_barriers(&host));
                 }
             }
+        }
+    }
+
+    /// Staged copies into one of the world's buffers (its tables, its mesh arenas): `regions`
+    /// address this frame's staging slice. Before any pass (G3).
+    pub fn copy_into(&mut self, dst: &super::Buffer, regions: &[CopyRegion]) -> GpuResult<()> {
+        if regions.is_empty() {
+            return Ok(());
+        }
+        if self.in_pass.is_some() {
+            return Err(GpuError::Exhausted("world copy inside a pass"));
+        }
+        if !self.world_copies_pending {
+            // Order the writes after the reads of earlier frames.
+            let b = [vk::MemoryBarrier2::default()
+                .src_stage_mask(vk::PipelineStageFlags2::VERTEX_SHADER | vk::PipelineStageFlags2::FRAGMENT_SHADER | vk::PipelineStageFlags2::INDEX_INPUT)
+                .src_access_mask(vk::AccessFlags2::SHADER_STORAGE_READ | vk::AccessFlags2::INDEX_READ)
+                .dst_stage_mask(vk::PipelineStageFlags2::COPY)
+                .dst_access_mask(vk::AccessFlags2::TRANSFER_WRITE)];
+            // SAFETY: recording into this frame's command buffer.
+            unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().memory_barriers(&b)) };
+            self.world_copies_pending = true;
+        }
+        let mut vk_regions = Vec::with_capacity(regions.len());
+        for r in regions {
+            if r.dst + r.len as u64 > dst.size() {
+                return Err(GpuError::Exhausted("world copy past the end of its buffer"));
+            }
+            vk_regions.push(vk::BufferCopy { src_offset: r.src as u64, dst_offset: r.dst, size: r.len as u64 });
+        }
+        // SAFETY: the sources lie in this frame's staging slice; the destinations were checked
+        // against the buffer.
+        unsafe { self.dev().cmd_copy_buffer(self.cb, self.pool.staging.buffer.handle, dst.handle, &vk_regions) };
+        Ok(())
+    }
+
+    fn depth_barrier(&self, image: vk::Image, layers: u32, old: vk::ImageLayout, new: vk::ImageLayout, src: (vk::PipelineStageFlags2, vk::AccessFlags2), dst: (vk::PipelineStageFlags2, vk::AccessFlags2)) {
+        let range = vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::DEPTH, base_mip_level: 0, level_count: 1, base_array_layer: 0, layer_count: layers };
+        let b = [vk::ImageMemoryBarrier2::default().src_stage_mask(src.0).src_access_mask(src.1).dst_stage_mask(dst.0).dst_access_mask(dst.1).old_layout(old).new_layout(new).image(image).subresource_range(range)];
+        // SAFETY: recording into this frame's command buffer; the image lives past this frame.
+        unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().image_memory_barriers(&b)) };
+    }
+
+    /// The opaque pass of a spatial view's world layer (C9.2 OPAQUE): every opaque draw of the
+    /// world list (`count` indexed indirect commands at `cmds_off` in staging), then the ground,
+    /// into the layer's colour and depth over `extent` (its sub-rectangle at scale `s`). The view
+    /// block is at `view_off` in staging. Afterwards both images are readable by the output pass.
+    #[allow(clippy::too_many_arguments, reason = "the parts of one world pass")]
+    pub fn world_pass(&mut self, wb: &mut super::world::WorldBuffers, layer: &mut super::world::WorldLayerGpu, view_off: u32, cmds_off: u32, count: u32, extent: [u32; 2]) -> GpuResult<()> {
+        if self.in_pass.is_some() {
+            return Err(GpuError::Exhausted("world pass inside a pass"));
+        }
+        use vk::AccessFlags2 as A;
+        use vk::ImageLayout as L;
+        use vk::PipelineStageFlags2 as S;
+        if self.world_copies_pending || self.copies_pending {
+            let b = [vk::MemoryBarrier2::default()
+                .src_stage_mask(S::COPY)
+                .src_access_mask(A::TRANSFER_WRITE)
+                .dst_stage_mask(S::VERTEX_SHADER | S::FRAGMENT_SHADER | S::INDEX_INPUT)
+                .dst_access_mask(A::SHADER_STORAGE_READ | A::INDEX_READ)];
+            // SAFETY: recording into this frame's command buffer.
+            unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().memory_barriers(&b)) };
+            self.world_copies_pending = false;
+        }
+        let layers = lince_world::gpu::MAX_SHADOWS as u32;
+        if !wb.shadows_ready {
+            // No shadow map has been drawn: everything is lit (reversed Z, depth 0 is far).
+            self.depth_barrier(wb.shadow_image, layers, L::UNDEFINED, L::TRANSFER_DST_OPTIMAL, (S::NONE, A::NONE), (S::CLEAR, A::TRANSFER_WRITE));
+            let range = [vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::DEPTH, base_mip_level: 0, level_count: 1, base_array_layer: 0, layer_count: layers }];
+            // SAFETY: the image is in TRANSFER_DST_OPTIMAL (barrier above) and has TRANSFER_DST usage.
+            unsafe { self.dev().cmd_clear_depth_stencil_image(self.cb, wb.shadow_image, L::TRANSFER_DST_OPTIMAL, &vk::ClearDepthStencilValue { depth: 0.0, stencil: 0 }, &range) };
+            self.depth_barrier(wb.shadow_image, layers, L::TRANSFER_DST_OPTIMAL, L::SHADER_READ_ONLY_OPTIMAL, (S::CLEAR, A::TRANSFER_WRITE), (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ));
+            wb.shadows_ready = true;
+        }
+        // The pass redraws the layer: its old contents are discarded.
+        self.barrier_image(layer.colour_image(), L::UNDEFINED, L::COLOR_ATTACHMENT_OPTIMAL, (S::FRAGMENT_SHADER, A::NONE), (S::COLOR_ATTACHMENT_OUTPUT, A::COLOR_ATTACHMENT_WRITE));
+        self.depth_barrier(layer.depth_image(), 1, L::UNDEFINED, L::DEPTH_ATTACHMENT_OPTIMAL, (S::FRAGMENT_SHADER, A::NONE), (S::EARLY_FRAGMENT_TESTS | S::LATE_FRAGMENT_TESTS, A::DEPTH_STENCIL_ATTACHMENT_WRITE | A::DEPTH_STENCIL_ATTACHMENT_READ));
+        let sky = super::world::SKY;
+        let colour = [vk::RenderingAttachmentInfo::default()
+            .image_view(layer.colour_attach())
+            .image_layout(L::COLOR_ATTACHMENT_OPTIMAL)
+            .load_op(vk::AttachmentLoadOp::CLEAR)
+            .clear_value(vk::ClearValue { color: vk::ClearColorValue { float32: sky } })
+            .store_op(vk::AttachmentStoreOp::STORE)];
+        let depth = vk::RenderingAttachmentInfo::default()
+            .image_view(layer.depth_attach())
+            .image_layout(L::DEPTH_ATTACHMENT_OPTIMAL)
+            .load_op(vk::AttachmentLoadOp::CLEAR)
+            .clear_value(vk::ClearValue { depth_stencil: vk::ClearDepthStencilValue { depth: 0.0, stencil: 0 } })
+            .store_op(vk::AttachmentStoreOp::STORE);
+        let area = vk::Rect2D { offset: vk::Offset2D { x: 0, y: 0 }, extent: vk::Extent2D { width: extent[0].max(1), height: extent[1].max(1) } };
+        let info = vk::RenderingInfo::default().render_area(area).layer_count(1).color_attachments(&colour).depth_attachment(&depth);
+        let world = &self.pipelines.world;
+        let vp = [vk::Viewport { x: 0.0, y: 0.0, width: area.extent.width as f32, height: area.extent.height as f32, min_depth: 0.0, max_depth: 1.0 }];
+        let stride = size_of::<lince_world::gpu::DrawIndexed>() as u32;
+        // SAFETY: the views belong to live images in the layouts named (barriers above); the
+        // pipelines were made for these formats; the set names live buffers and images; the
+        // commands and the view block lie in this frame's staging slice.
+        unsafe {
+            let dev = &self.pool.shared.device;
+            dev.cmd_begin_rendering(self.cb, &info);
+            dev.cmd_set_viewport(self.cb, 0, &vp);
+            dev.cmd_set_scissor(self.cb, 0, &[area]);
+            dev.cmd_bind_pipeline(self.cb, vk::PipelineBindPoint::GRAPHICS, world.opaque);
+            dev.cmd_bind_descriptor_sets(self.cb, vk::PipelineBindPoint::GRAPHICS, world.layout, 0, &[wb.set], &[view_off]);
+            dev.cmd_bind_index_buffer(self.cb, wb.indices.handle, 0, vk::IndexType::UINT32);
+            let mut done = 0;
+            while done < count {
+                let n = (count - done).min(self.pool.max_draw_count).min(MULTI_DRAW_RUN);
+                dev.cmd_draw_indexed_indirect(self.cb, self.pool.staging.buffer.handle, cmds_off as u64 + done as u64 * stride as u64, n, stride);
+                done += n;
+            }
+            dev.cmd_bind_pipeline(self.cb, vk::PipelineBindPoint::GRAPHICS, world.ground);
+            dev.cmd_draw(self.cb, 6, 1, 0, 0);
+            dev.cmd_end_rendering(self.cb);
+        }
+        self.barrier_image(layer.colour_image(), L::COLOR_ATTACHMENT_OPTIMAL, L::SHADER_READ_ONLY_OPTIMAL, (S::COLOR_ATTACHMENT_OUTPUT, A::COLOR_ATTACHMENT_WRITE), (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ));
+        self.depth_barrier(layer.depth_image(), 1, L::DEPTH_ATTACHMENT_OPTIMAL, L::SHADER_READ_ONLY_OPTIMAL, (S::LATE_FRAGMENT_TESTS, A::DEPTH_STENCIL_ATTACHMENT_WRITE), (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ));
+        layer.ready = true;
+        self.bound = vk::Pipeline::null();
+        Ok(())
+    }
+
+    /// WorldBlit or OverBlit (C9.2): texture `tex` over the view's device rectangle `viewport`,
+    /// read from its sub-rectangle `[0, uv_max]`, premultiplied over. Inside the output pass, with
+    /// the view's scene set bound (`set_view`).
+    pub fn blit(&mut self, tex: u32, viewport: IRect, uv_max: [f32; 2]) {
+        let (Some(_), Some(fmt)) = (&self.in_pass, self.fmt) else {
+            return;
+        };
+        self.bind(fmt.blit);
+        let params = BlitParams { tex, viewport: [viewport.x0 as f32, viewport.y0 as f32, viewport.width() as f32, viewport.height() as f32], uv_max, ..Default::default() };
+        // SAFETY: recording inside the pass with the blit pipeline bound; the push-constant range
+        // (64 bytes, fragment) covers `BlitParams`.
+        unsafe {
+            self.dev().cmd_push_constants(self.cb, self.pipelines.layout, vk::ShaderStageFlags::FRAGMENT, 0, bytemuck::bytes_of(&params));
+            self.dev().cmd_draw(self.cb, 3, 1, 0, 0);
+        }
+    }
+
+    /// As [`FrameEncoder::draw_prims`], through the spatial ubershader (faces in 3D, C9.2).
+    pub fn draw_prims_spatial(&mut self, offset: u32, count: u32) {
+        let (Some(_), Some(fmt)) = (&self.in_pass, self.fmt) else {
+            return;
+        };
+        if count == 0 {
+            return;
+        }
+        self.bind(fmt.spatial);
+        let stride = size_of::<DrawCmd>() as u32;
+        let mut done = 0;
+        while done < count {
+            let n = (count - done).min(self.pool.max_draw_count).min(MULTI_DRAW_RUN);
+            // SAFETY: as `draw_prims`, with the spatial pipeline bound.
+            unsafe { self.dev().cmd_draw_indirect(self.cb, self.pool.staging.buffer.handle, offset as u64 + done as u64 * stride as u64, n, stride) };
+            done += n;
         }
     }
 

@@ -158,12 +158,21 @@ pub struct ViewGpu {
     /// Text path forcing for measurements: 0 the design's choice, 1 exact, 2 ladder, 3 curve,
     /// 4 none (`stage::TextMode`).
     pub text_mode: u32,
+    /// Word 0: spatial views' world scale (`ViewGpu::set_world_scale`); the rest reserved.
     pub _reserved: [u32; 29],
 }
 
 impl Default for ViewGpu {
     fn default() -> Self {
         Zeroable::zeroed()
+    }
+}
+
+impl ViewGpu {
+    /// Spatial views: device px of the view → texels of its world layer (the layer's scale `s`);
+    /// `world_scale` at offset 140 in the shader.
+    pub fn set_world_scale(&mut self, s: f32) {
+        self._reserved[0] = s.to_bits();
     }
 }
 

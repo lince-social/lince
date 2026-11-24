@@ -825,6 +825,50 @@ differently from what it says; **interim** something that stands in until a late
   every `release_unused` point at once. A point that cannot be watched is treated as ready, as an
   fd that cannot be polled is; failures are counted.
 
+- **DR-12 — Faces in 3D: the ubershader's spatial variant** (C5's "pipeline specialisation";
+  C9.2). `prim.wgsl` is translated twice, with a constant `SPATIAL` set to false or true. The
+  spatial variant projects every vertex through the view's camera (the World workstream's
+  `Camera::rel_to_clip`, so faces and world share one latched camera), evaluates shapes in node
+  units and anti-aliases them with screen derivatives taken in uniform control flow at the top of
+  the fragment stage (the flat variant keeps D-16 bit for bit: every distance is multiplied by
+  exactly 1), and discards a fragment behind the world layer's depth with a relative tolerance of
+  2⁻¹⁴ (World W-20: a slab's front is coplanar with its face). Glyphs take the ladder while the
+  camera moves and curves at rest (C6.3); summary labels keep their device size at the projected
+  anchor and its depth. Relation arrows are culled in spatial views for now.
+
+- **DR-13 — The world layer and the world's buffers** (C9.1). Colour is `R8G8B8A8_SRGB`, lit in
+  linear light, with a `MUTABLE_FORMAT` view as `UNORM` that WorldBlit samples, because the scene
+  blends in encoded space; depth is D32F, reversed Z. Both views sit in the scene's texture array
+  as external entries (the layer owns the images), so faces read the depth by `textureLoad` and
+  WorldBlit is an ordinary blit over the view. The world's vertex and index arenas and its tables
+  are made at the first spatial frame, sized 1.5 times what the world holds then; mesh uploads go
+  4 MiB per frame. Shadow maps exist and are cleared to "lit everywhere"; their passes are a later
+  step, so shadows are off.
+
+- **DR-14 — The spatial governor** (C9.3). The five tiers of the design; the prediction sums the
+  World's triangles per tier at U10, the lit fill at U9 (one or four shadow taps) times the
+  overdraw the visible spheres' coverage gives, and the view's composition at U5, times kappa (an
+  EWMA of measured over predicted GPU time, from the frame's timestamps). Overruns raise a floor
+  (one tier above the target, two above 1.3 × target; 30 frames under 0.7 × target lower it). At
+  rest (150 ms still) the layer is redrawn once at the best tier that fits, if it shows a worse
+  one. Frames of an output with a spatial view are of class `Spatial` for the lead (C10).
+
+- **DR-15 — Which faces a spatial view draws** (C3 "spatial"). The render side computes them: a
+  frustum test of each member's bounding sphere, far to near by view depth (C9.2), levels by the
+  projected smaller side in logical px (under 14 a proxy, under 60 a summary, else live), and
+  Demand for what changed. The flat visibility scan is not used for spatial views.
+
+- **DR-16 — An overlay view draws no background** (Stage · shell's overlay views). Within each
+  damage scissor the views of an output are drawn bottom up; an overlay skips the grid, so where
+  it holds nothing the canvas below shows, and capture passes do the same.
+
+- **DR-17 — The colour pickers are rectangles with a computed colour** (`05k`). `PickerHsv` and
+  `PickerHue` take the Rect's geometry, style radii, clips and anti-aliasing. Their `colour` word
+  is not a colour: its alpha byte fades the picker (the tint's alpha), and for `PickerHsv` its low
+  16 bits are the hue in turns × 65,535 (byte B is 0). `PickerHsv`: saturation 0 → 1 left to right,
+  value 1 → 0 top to bottom; `PickerHue`: hue 0 → 1 along the longer side. HSV is taken on encoded
+  values, as the colours it yields are picked.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

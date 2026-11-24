@@ -33,6 +33,10 @@ pub mod hit_flags {
     pub const PASS: u32 = 256;
     /// Pen and touch samples inside it are batched, not coalesced (a drawing surface).
     pub const WANTS_SAMPLES: u32 = 512;
+    /// The wheel over it goes to Content as `PointerKind::Wheel` for this node, instead of
+    /// zooming or doing nothing (a calendar's months, a stepper). A region that scrolls takes the
+    /// wheel on the Stage and never needs this. Only the topmost item under the pointer is asked.
+    pub const WHEEL: u32 = 1024;
 }
 
 /// Shape of a region inside its rectangle.

@@ -634,6 +634,16 @@ differently from what it says; **interim** something that stands in until a late
   takes a fraction of that). It happens at start and when the layout configuration changes; the
   watchdog records it as an overrun of the "flips and host events" unit.
 
+- **DS-7 — The wheel ends on the topmost item under the pointer; a region may ask for it**
+  (fix, and the Boards porter's need S2). The wheel's hit test used to look for a scroll region
+  through every row, so a wheel over a card scrolled a list lying under it. Now the topmost item
+  that is not transparent at the point decides: a region of it that takes the wheel (scrolls, or
+  carries the new `hit_flags::WHEEL`), else the press region that makes it opaque there, and the
+  wheel ends on it. A `WHEEL` region gets the frame as an ordered `PointerKind::Wheel` for its node,
+  with its binding generation and the point in its space (a calendar's months). Content moving
+  the Stage's focused item (S1, the panel giving the keyboard back to the bell) needs nothing new:
+  `Txn::focused` already does it, and the node inside stays Content's own state (C12.1).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

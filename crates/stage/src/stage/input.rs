@@ -149,7 +149,9 @@ pub(crate) enum RoutedEv {
     Key { keysym: u32, code: u32, pressed: bool, repeat: bool, mods: Mods, text: Option<Box<str>>, masks: [u32; 4] },
     Press { button: u32, node: NodeRef, bind_gen: u32, local: [f32; 2], window_local: [f32; 2] },
     Release { button: u32, node: NodeRef, bind_gen: u32, local: [f32; 2], window_local: [f32; 2] },
-    Axis { frame: AxisFrame, local: [f32; 2] },
+    /// A scroll frame: to a program window, or to a native region that asked for the wheel
+    /// (`node`, `bind_gen`, `local` in its space).
+    Axis { frame: AxisFrame, local: [f32; 2], node: NodeRef, bind_gen: u32 },
 }
 
 /// What the pointer is doing between a press and its release.
@@ -311,7 +313,10 @@ impl<H: Host> Stage<H> {
     /// Hit test for the wheel (`wheel`) or for presses and hover. A region that scrolls
     /// (`SCROLL_X`/`SCROLL_Y`) catches the wheel only: it names the scroller node and covers its
     /// whole viewport, in the scroller's unscrolled viewport space (its parent's space), and
-    /// presses and hover pass through it to the regions below.
+    /// presses and hover pass through it to the regions below. For the wheel, the topmost item
+    /// under the pointer decides: a region of it that takes the wheel (scrolls, or asks with
+    /// `WHEEL`), else the press region that makes it opaque there (the wheel ends on it); only an
+    /// item transparent at the point lets the wheel through to what lies below.
     pub(crate) fn hit_for(&self, o: usize, pos: [f64; 2], wheel: bool) -> Option<Hit> {
         let (view, world) = self.view_at(o, pos)?;
         let flipped = self.outputs[o].flipped_turn;
@@ -336,7 +341,10 @@ impl<H: Host> Stage<H> {
             match pl.content[i] {
                 ContentRef::Window(window) => return Some(Hit::Window { view, world, row, window, local }),
                 ContentRef::Native(item) => {
-                    let region = self.items.get(item as usize).and_then(|it| it.hits.for_flipped(flipped)).and_then(|map| self.region_at(map, local, wheel));
+                    let Some(map) = self.items.get(item as usize).and_then(|it| it.hits.for_flipped(flipped)) else {
+                        continue;
+                    };
+                    let region = if wheel { self.region_at(map, local, true).or_else(|| self.region_at(map, local, false)) } else { self.region_at(map, local, false) };
                     // A native item is transparent wherever its hit map has no region: the test
                     // continues down the rows (a relation Area under its cards leaves its interior
                     // to the background; a card is opaque through its body region).
@@ -352,7 +360,8 @@ impl<H: Host> Stage<H> {
     }
 
     /// The topmost region of `map` under the item-space point `p` (later regions lie above
-    /// earlier ones), for the wheel or for presses and hover.
+    /// earlier ones): for the wheel, one that scrolls or asks for it (`WHEEL`); else one that
+    /// does not scroll (presses and hover).
     fn region_at(&self, map: &HitMap, p: [f32; 2], wheel: bool) -> Option<(NodeRef, u32, u32, [f32; 2], CursorShape, u32)> {
         use crate::scene::nodes::{apply, invert};
         let nodes = &self.nodes;
@@ -368,7 +377,8 @@ impl<H: Host> Stage<H> {
                 continue;
             }
             let scrolls = r.flags & (hit_flags::SCROLL_X | hit_flags::SCROLL_Y) != 0;
-            if scrolls != wheel {
+            let takes = if wheel { scrolls || r.flags & hit_flags::WHEEL != 0 } else { !scrolls };
+            if !takes {
                 continue;
             }
             // A scroll region lives in its scroller's viewport space: the scroller's parent.
@@ -601,11 +611,8 @@ impl<H: Host> Stage<H> {
         if frame.stop.iter().any(|&s| s) && frame.delta == [0.0; 2] {
             self.seat.wheel_keep = None;
         }
-        // The wheel is caught by a scroll region first; otherwise what a press would hit.
-        let hit = match self.hit_for(o, pos, true) {
-            Some(h @ Hit::Item { .. }) => Some(h),
-            _ => self.hit(o, pos),
-        };
+        // The topmost item under the pointer decides (`hit_for` with the wheel).
+        let hit = self.hit_for(o, pos, true);
         let shift = self.seat.mods.0 & Mods::SHIFT != 0;
         if kept.is_none() {
             match hit {
@@ -641,10 +648,20 @@ impl<H: Host> Stage<H> {
                     // At the end it stops; it never turns into a zoom.
                     return;
                 }
+                Some(Hit::Item { item, region: Some((node, bind_gen, flags, q, _, _)), .. }) if flags & hit_flags::WHEEL != 0 => {
+                    // A region that asked for the wheel: to Content, ordered like a press.
+                    self.input_seq += 1;
+                    let seq = self.input_seq;
+                    let ev = Ordered { seq, time: t_dev, at: Some(Target::Native(item)), ev: RoutedEv::Axis { frame, local: q, node, bind_gen } };
+                    let mut out = std::mem::take(&mut self.seat.deliveries);
+                    self.seat.router.route(ev, now, &mut out);
+                    self.seat.deliveries = out;
+                    return;
+                }
                 Some(Hit::Window { window, local, .. }) => {
                     self.input_seq += 1;
                     let seq = self.input_seq;
-                    let ev = Ordered { seq, time: t_dev, at: Some(Target::Program(window)), ev: RoutedEv::Axis { frame, local } };
+                    let ev = Ordered { seq, time: t_dev, at: Some(Target::Program(window)), ev: RoutedEv::Axis { frame, local, node: NodeRef(0), bind_gen: 0 } };
                     let mut out = std::mem::take(&mut self.seat.deliveries);
                     self.seat.router.route(ev, now, &mut out);
                     self.seat.deliveries = out;
@@ -1024,9 +1041,9 @@ impl<H: Host> Stage<H> {
                 (Target::Native(item), RoutedEv::Release { button, node, bind_gen, local, .. }) => {
                     self.links.ui_tx.send(UiEvent::Pointer { seq: *seq, source: PointerSource::Mouse, item, node: *node, bind_gen: *bind_gen, kind: PointerKind::Release { button: *button }, local: *local, mods: self.seat.mods, pen: None, time: *time });
                 }
-                (Target::Native(item), RoutedEv::Axis { frame, local }) => {
+                (Target::Native(item), RoutedEv::Axis { frame, local, node, bind_gen }) => {
                     let delta = native_scroll(frame, self.seat.mods.has(Mods::SHIFT));
-                    self.links.ui_tx.send(UiEvent::Pointer { seq: *seq, source: PointerSource::Mouse, item, node: NodeRef(0), bind_gen: 0, kind: PointerKind::Wheel { delta, steps: frame.steps }, local: *local, mods: self.seat.mods, pen: None, time: *time });
+                    self.links.ui_tx.send(UiEvent::Pointer { seq: *seq, source: PointerSource::Mouse, item, node: *node, bind_gen: *bind_gen, kind: PointerKind::Wheel { delta, steps: frame.steps }, local: *local, mods: self.seat.mods, pen: None, time: *time });
                 }
                 (Target::Program(window), ev) => {
                     // Key repeats among re-sent keys are dropped (C12.2); programs repeat for
@@ -1036,7 +1053,7 @@ impl<H: Host> Stage<H> {
                         RoutedEv::Key { keysym, code, pressed, mods, text, masks, .. } => ProgramEv::Key { keysym: *keysym, code: *code, pressed: *pressed, mods: *mods, text: text.clone(), masks: *masks },
                         RoutedEv::Press { button, window_local, .. } => ProgramEv::Button { button: *button, pressed: true, local: *window_local },
                         RoutedEv::Release { button, window_local, .. } => ProgramEv::Button { button: *button, pressed: false, local: *window_local },
-                        RoutedEv::Axis { frame, local } => ProgramEv::Axis { frame: *frame, local: *local },
+                        RoutedEv::Axis { frame, local, .. } => ProgramEv::Axis { frame: *frame, local: *local },
                     };
                     self.seat.program.push(ProgramInput { seq: *seq, window, ev: pe, time: *time });
                 }

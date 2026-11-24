@@ -255,3 +255,95 @@ fn a_wheel_over_a_lists_empty_tail_scrolls_the_list_and_presses_pass_through_its
     assert!(ev.iter().any(|e| matches!(e, UiEvent::Pointer { node: NodeRef(1), kind: PointerKind::Press { .. }, .. })), "the body took the press: {ev:?}");
     stage.stop().expect("clean stop");
 }
+
+#[test]
+fn a_wheel_over_a_region_that_asks_for_it_reaches_content_with_its_node_and_never_zooms() {
+    let (mut stage, mut content, item) = start();
+    // A calendar's month grid at item (20, 20, 160 × 60) takes the wheel; the body under it.
+    let map = Arc::new(HitMap::new(vec![
+        HitRegion::rect([0.0, 0.0, 200.0, 100.0], NodeRef(1), 1, hit_flags::DRAG, CursorShape::Default),
+        HitRegion::rect([20.0, 20.0, 160.0, 60.0], NodeRef(12), 5, hit_flags::CLICK | hit_flags::WHEEL, CursorShape::Default),
+    ]));
+    send_txn(&mut content, 1, 0, |t| t.items.push(ItemUpdate { item, hit: Some(map), ..Default::default() }));
+    wait(&mut stage, "the map arrives", |s| hit_probe(s, item).maps.len() == 1);
+    assert!(stage.wait_until(Duration::from_secs(3), |s| s.frames[0].load(std::sync::atomic::Ordering::Relaxed) > 0), "a frame");
+    // Device (400, 240) is item (100, 50): inside the grid, at (80, 30) in its space.
+    stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 240.0], kind: PointerCtl::Wheel { steps: [0.0, -1.0] } });
+    let ev = events(&mut content, Duration::from_secs(2), |e| matches!(e, UiEvent::Pointer { kind: PointerKind::Wheel { .. }, .. }));
+    let wheel = ev.iter().find_map(|e| match e {
+        UiEvent::Pointer { item: i, node, bind_gen, kind: PointerKind::Wheel { delta, steps }, local, .. } => Some((*i, *node, *bind_gen, *delta, *steps, *local)),
+        _ => None,
+    });
+    assert_eq!(wheel, Some((item, NodeRef(12), 5, [0.0, -24.0], [0.0, -1.0], [100.0, 50.0])), "{ev:?}");
+    assert_eq!(stage.probe(0).expect("probe").zoom, 1.0, "never a zoom");
+    // Over the body, outside the grid: the item does not scroll and nothing happens.
+    stage.send(StageCtl::Pointer { output: 0, pos: [310.0, 200.0], kind: PointerCtl::Wheel { steps: [0.0, -1.0] } });
+    let ev = events(&mut content, Duration::from_millis(150), |_| false);
+    assert!(!ev.iter().any(|e| matches!(e, UiEvent::Pointer { kind: PointerKind::Wheel { .. }, .. })), "{ev:?}");
+    assert_eq!(stage.probe(0).expect("probe").zoom, 1.0);
+    stage.stop().expect("clean stop");
+}
+
+#[test]
+fn the_wheel_ends_on_the_topmost_opaque_item_and_never_scrolls_a_list_below_it() {
+    use lince_wire::PropPatch;
+    let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
+    std::mem::forget(dynamics);
+    // A list at the origin (device (300, 190)–(500, 290)) and a card above it whose left half
+    // covers the list's right half (device (400, 215)–(600, 265)).
+    let (mut stage, _grants, (list, card)) = spawn_null(NullStageConfig::default(), ends, |s| {
+        let ws = s.add_workspace();
+        let v = s.add_view(0, ws);
+        s.set_camera(v, [0.0, 0.0], 1.0);
+        let list = s.add_item(ws, Pose::flat(0.0, 0.0), [100.0, 50.0, 0.0], 0xFF20_2020, Authority::Authored).expect("list");
+        let card = s.add_item(ws, Pose::flat(100.0, 0.0), [100.0, 25.0, 0.0], 0xFF20_2020, Authority::Authored).expect("card");
+        (list, card)
+    })
+    .expect("stage");
+    let list_map = Arc::new(HitMap::new(vec![HitRegion { node: 300, ..HitRegion::rect([0.0, 0.0, 200.0, 100.0], NodeRef(50), 1, hit_flags::SCROLL_Y, CursorShape::Default) }]));
+    let card_map = Arc::new(HitMap::new(vec![HitRegion::rect([0.0, 0.0, 200.0, 50.0], NodeRef(1), 1, hit_flags::DRAG, CursorShape::Default)]));
+    send_txn(&mut content, 1, 0, |t| {
+        t.items.push(ItemUpdate {
+            item: list,
+            props: vec![PropPatch::Add { slot: 300, parent: 0, xf: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], flags: 0, opacity: 1.0 }, PropPatch::Scroll { slot: 300, viewport: [0.0, 0.0, 200.0, 100.0], content: [200.0, 400.0] }],
+            hit: Some(list_map),
+            ..Default::default()
+        });
+        t.items.push(ItemUpdate { item: card, hit: Some(card_map), ..Default::default() });
+    });
+    wait(&mut stage, "the maps arrive", |s| hit_probe(s, card).maps.len() == 1 && hit_probe(s, list).maps.len() == 1);
+    assert!(stage.wait_until(Duration::from_secs(3), |s| s.frames[0].load(std::sync::atomic::Ordering::Relaxed) > 0), "a frame");
+    // Over the card, above the list: nothing scrolls.
+    stage.send(StageCtl::Pointer { output: 0, pos: [450.0, 240.0], kind: PointerCtl::Wheel { steps: [0.0, 1.0] } });
+    let ev = events(&mut content, Duration::from_millis(150), |_| false);
+    assert!(!ev.iter().any(|e| matches!(e, UiEvent::Scroll { .. })), "the card is on top: {ev:?}");
+    // Over the list's uncovered part: it scrolls.
+    stage.send(StageCtl::Pointer { output: 0, pos: [350.0, 240.0], kind: PointerCtl::Wheel { steps: [0.0, 1.0] } });
+    let ev = events(&mut content, Duration::from_secs(2), |e| matches!(e, UiEvent::Scroll { .. }));
+    assert!(ev.iter().any(|e| matches!(e, UiEvent::Scroll { slot: 300, .. })), "{ev:?}");
+    stage.stop().expect("clean stop");
+}
+
+#[test]
+fn content_moves_the_stages_focus_to_another_item_and_the_next_keys_follow() {
+    let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
+    std::mem::forget(dynamics);
+    let (mut stage, _grants, (panel, bell)) = spawn_null(NullStageConfig::default(), ends, |s| {
+        let ws = s.add_workspace();
+        let v = s.add_view(0, ws);
+        s.set_camera(v, [0.0, 0.0], 1.0);
+        let panel = s.add_item(ws, Pose::flat(0.0, 0.0), [100.0, 50.0, 0.0], 0xFF20_2020, Authority::Authored).expect("panel");
+        let bell = s.add_item(ws, Pose::flat(300.0, 0.0), [20.0, 20.0, 0.0], 0xFF20_2020, Authority::Authored).expect("bell");
+        (panel, bell)
+    })
+    .expect("stage");
+    stage.send(StageCtl::Focus { item: panel });
+    wait(&mut stage, "the panel has focus", |s| hit_probe(s, panel).focus_item == Some(panel));
+    // The panel closes and gives the keyboard back to the bell: Content says so in its turn.
+    send_txn(&mut content, 1, 0, |t| t.focused = Some(Some(bell)));
+    wait(&mut stage, "the bell has focus", |s| hit_probe(s, bell).focus_item == Some(bell));
+    stage.send(StageCtl::Key { code: 'x' as u32, t_dev: lince_wire::now_ns() });
+    let ev = events(&mut content, Duration::from_secs(2), |e| matches!(e, UiEvent::Key { .. }));
+    assert!(ev.iter().any(|e| matches!(e, UiEvent::Key { item, .. } if *item == bell)), "the key is addressed to the bell: {ev:?}");
+    stage.stop().expect("clean stop");
+}

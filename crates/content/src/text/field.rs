@@ -403,6 +403,11 @@ impl Field {
         }
     }
 
+    /// Places the caret after the text (a field that takes keyboard focus).
+    pub fn caret_to_end(&mut self, sys: &mut TextSys) {
+        self.editor.driver(&mut sys.fcx, &mut sys.lcx).move_to_text_end();
+    }
+
     /// A pointer press at field coordinates: places the caret; a double click selects a word.
     pub fn press(&mut self, sys: &mut TextSys, x: f32, y: f32, clicks: u8, shift: bool) -> Edit {
         let mut d = self.editor.driver(&mut sys.fcx, &mut sys.lcx);

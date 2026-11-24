@@ -593,6 +593,13 @@ pub fn publish(w: &mut World, txn: &mut Txn) {
         let mut up = ItemUpdate { item, ..Default::default() };
         publish_item(w, item, &mut up);
         let empty = up.chunks.is_empty() && up.props.is_empty() && up.hit.is_none() && up.natural.is_none() && up.opaque.is_none();
+        if let Some(it) = w.items.get_mut(&item)
+            && it.natural != it.natural_sent
+        {
+            up.natural = it.natural;
+            it.natural_sent = it.natural;
+        }
+        let empty = empty && up.natural.is_none();
         if !empty || w.items.get(&item).is_some_and(|i| i.serial_dirty) {
             if let Some(it) = w.items.get_mut(&item) {
                 up.size_serial = it.size_serial;
@@ -637,8 +644,15 @@ fn publish_item(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
     // Inner nodes first, parents before children (pre-order).
     for &o in &order {
         let o_rec = w.owners.get(&o).cloned().unwrap_or_default();
-        if !o_rec.added || w.moved_owners.contains(&o) || matches!(w.rows.kind[o as usize], NodeKind::Scroll | NodeKind::List) {
+        let scroll = matches!(w.rows.kind[o as usize], NodeKind::Scroll | NodeKind::List);
+        if !o_rec.added || w.moved_owners.contains(&o) || scroll {
             owner_props(w, o, item, &mut up.props);
+        }
+        if scroll {
+            // After the `Scroll` patch with the new content size: adjustments, intents, and
+            // the painted range (C-03).
+            let slot = w.rows.inner[o as usize];
+            crate::list::take_scroll_props(w, o, slot, &mut up.props);
         }
         let inherited = if matches!(w.rows.kind[o as usize], NodeKind::Scroll | NodeKind::List) { None } else { Some(inherited_clip(w, o)) };
         if let Some(c) = inherited

@@ -124,12 +124,14 @@ pub struct Store {
     pub messages: Vec<Arc<str>>,
     /// Owns the cells' signals; never disposed while the store lives.
     scope: Option<ScopeId>,
+    /// Receipts of mutations, (id, accepted), for whoever waits on them (Dynamics' writes).
+    pub receipts: Vec<(MutationId, bool)>,
     pub stats: StoreStats,
 }
 
 impl Default for Store {
     fn default() -> Self {
-        Store { records: FxHashMap::default(), sessions: FxHashMap::default(), pending: VecDeque::new(), next_mutation: 1, subs: FxHashMap::default(), out: Vec::new(), messages: Vec::new(), scope: None, stats: StoreStats::default() }
+        Store { records: FxHashMap::default(), sessions: FxHashMap::default(), pending: VecDeque::new(), next_mutation: 1, subs: FxHashMap::default(), out: Vec::new(), messages: Vec::new(), scope: None, receipts: Vec::new(), stats: StoreStats::default() }
     }
 }
 
@@ -257,7 +259,30 @@ impl World {
         id
     }
 
+    /// An edit made by an Area's rule (`DynContentEvent::Write`): the quantity shows at once
+    /// through an overlay, and the whole change goes to the backend as one edit.
+    pub fn mutate_change(&mut self, record: RecordId, quantity: Option<(FieldId, Value)>, assert: Arc<[String]>, retract: Arc<[String]>, assign: Arc<[String]>, unassign: Arc<[String]>) -> MutationId {
+        let id = self.store.next_mutation;
+        self.store.next_mutation += 1;
+        let e = self.store.records.entry(record).or_default();
+        let base_rev = e.rev;
+        if let Some((field, value)) = &quantity {
+            let c = e.cell_mut(*field);
+            let changed = c.read() != value;
+            c.overlay = Some(Overlay { value: value.clone(), by: OverlayBy::Mutation(id) });
+            self.store.pending.push_back(PendingMutation { id, record, field: *field });
+            if changed {
+                self.notify_cell(record, *field);
+            }
+        } else {
+            self.store.pending.push_back(PendingMutation { id, record, field: FieldId::MAX });
+        }
+        self.store.out.push(Request::Change { id, record, quantity, assert, retract, assign, unassign, base_rev });
+        id
+    }
+
     fn on_mutation_receipt(&mut self, id: MutationId, result: &Result<crate::bus::MutationOk, Arc<str>>) {
+        self.store.receipts.push((id, result.is_ok()));
         let Some(pos) = self.store.pending.iter().position(|m| m.id == id) else {
             return;
         };

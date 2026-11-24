@@ -178,6 +178,8 @@ pub struct ListState {
     /// Content range that has rows.
     pub painted: (f32, f32),
     pub adjusts: Vec<(f32, f32)>,
+    /// Painted range last sent.
+    pub painted_sent: (f32, f32),
     pub stick_end: Option<bool>,
     pub scroll_to: Option<[f32; 4]>,
     pub scope: ScopeId,
@@ -242,7 +244,7 @@ impl World {
         };
         let scope = self.current_scope();
         let scope = self.new_scope_in(scope);
-        self.lists.insert(n, ListState { node: n, count, extents, rows: FxHashMap::default(), pool: Vec::new(), build, offset: 0.0, painted: (0.0, 0.0), adjusts: Vec::new(), stick_end: None, scroll_to: None, scope, stats: ListStats::default() });
+        self.lists.insert(n, ListState { node: n, count, extents, rows: FxHashMap::default(), pool: Vec::new(), build, offset: 0.0, painted: (0.0, 0.0), adjusts: Vec::new(), painted_sent: (-1.0, -1.0), stick_end: None, scroll_to: None, scope, stats: ListStats::default() });
         n
     }
 
@@ -304,8 +306,11 @@ pub fn take_scroll_props(w: &mut World, list: NodeIdx, slot: u32, out: &mut Vec<
         out.push(PropPatch::ScrollTo { slot, rect });
     }
     let (a, b) = l.painted;
-    let width = w.rows.lbox[list as usize].w;
-    out.push(PropPatch::ScrollPainted { slot, rect: [0.0, a, width, b - a] });
+    if l.painted_sent != (a, b) {
+        l.painted_sent = (a, b);
+        let width = w.rows.lbox[list as usize].w;
+        out.push(PropPatch::ScrollPainted { slot, rect: [0.0, a, width, b - a] });
+    }
 }
 
 /// Brings the rows around the offset into existence and sends the far ones to the pool.

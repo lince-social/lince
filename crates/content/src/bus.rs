@@ -168,6 +168,9 @@ pub enum Request {
     Unsubscribe { sub: SubId },
     Resync { sub: SubId },
     Mutate { id: MutationId, record: RecordId, field: FieldId, value: Value, base_rev: u64 },
+    /// One edit of an Area's rule (`05f` §8: quantity and concepts in one edit): the quantity
+    /// change was already applied as an overlay under the same id.
+    Change { id: MutationId, record: RecordId, quantity: Option<(FieldId, Value)>, assert: Arc<[String]>, retract: Arc<[String]>, assign: Arc<[String]>, unassign: Arc<[String]>, base_rev: u64 },
     TextOps { record: RecordId, field: FieldId, from: u64, ops: Arc<[crate::text::session::TextOp]> },
     Summaries { records: Arc<[RecordId]>, watch: bool },
 }

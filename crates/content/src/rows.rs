@@ -92,7 +92,7 @@ pub struct TextData {
 }
 
 /// A built-in tool's action.
-pub type ActionClosure = Arc<dyn Fn(&mut crate::world::World, NodeIdx)>;
+pub type ActionClosure = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx)>;
 
 /// What a press, click or key on a node does.
 #[derive(Clone)]

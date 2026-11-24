@@ -21,6 +21,8 @@ smallvec = { version = "=1.16.6", features = ["union", "const_generics"] }
 
 [dev-dependencies]
 proptest = "=1.11.0"
+# The real Stage on its null host: Content and the Stage tested together without a GPU.
+lince-stage = { path = "../stage" }
 
 [lints]
 workspace = true

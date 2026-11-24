@@ -718,6 +718,7 @@ impl StageDouble {
         let mut glyphs = 0u32;
         let mut inked = 0u32;
         let mut visible = 0u32;
+        let mut unclipped = 0u32;
         let mut min_c = f32::MAX;
         let mut transparent = false;
         let mut elsewhere = 0u32;
@@ -727,15 +728,17 @@ impl StageDouble {
                 continue;
             }
             let (gx, gy) = (pos[0] + o[0] + p.a[0], pos[1] + o[1] + p.a[1]);
-            let inside = gx >= rx0 - 1.0 && gx < rx1 && gy > ry0 && gy <= ry1 + 1.0;
-            if !inside {
-                elsewhere += 1;
-                continue;
-            }
             let (slot, inst) = (p.a[2].to_bits(), p.a[3].to_bits());
             let (Some((face, gid)), Some((_, size))) = (self.c.w.text.glyph_of_slot(slot), self.c.w.text.font_of_inst(inst)) else {
                 continue;
             };
+            // The glyph belongs to the control when its line (top at about 0.8 em above the
+            // baseline) overlaps the control's box; a box shorter than its text keeps it.
+            let inside = gx >= rx0 - 1.0 && gx < rx1 && gy > ry0 && gy - 0.8 * size < ry1;
+            if !inside {
+                elsewhere += 1;
+                continue;
+            }
             let bin = ((gx.fract() * 4.0 + 0.5) as u8) & 3;
             let Some(mask) = self.c.w.text.coverage(face, gid, size, bin) else {
                 continue;
@@ -771,6 +774,7 @@ impl StageDouble {
                     if p.clip != 0 && !self.clip_contains(item, p.clip, [px - pos[0], py - pos[1]]) {
                         continue;
                     }
+                    unclipped += 1;
                     let covered = prims[k + 1..].iter().any(|(q, qo)| {
                         q.kind_bits() == Kind::Rect as u32 && (q.colour >> 24) == 255 && {
                             let (x, y) = (pos[0] + qo[0] + q.a[0], pos[1] + qo[1] + q.a[1]);
@@ -787,20 +791,16 @@ impl StageDouble {
             if elsewhere > 0 && self.c.w.text_of(n).is_some_and(|t| !t.trim().is_empty()) { Err(Unreadable::Moved) } else { Err(Unreadable::Missing) }
         } else if transparent || min_c < 3.0 {
             Err(Unreadable::Transparent)
+        } else if (unclipped as f32) < 0.75 * inked as f32 {
+            Err(Unreadable::Clipped)
         } else if (visible as f32) < 0.75 * inked as f32 {
-            // Tell clipping from covering: count again without the covering test.
-            Err(if self.uncovered_but_clipped(&prims, n) { Unreadable::Clipped } else { Unreadable::Covered })
+            Err(Unreadable::Covered)
         } else {
             Ok(())
         };
         Readable { glyphs, inked_px: inked, visible_px: visible, min_contrast: if min_c == f32::MAX { 0.0 } else { min_c }, verdict }
     }
 
-    fn uncovered_but_clipped(&self, prims: &[(Prim, [f32; 2])], n: NodeIdx) -> bool {
-        let item = self.c.w.rows.item[n as usize];
-        let pos = self.items.get(&item).map_or([0.0, 0.0], |i| i.pos);
-        prims.iter().any(|(p, o)| p.kind_bits() == Kind::Glyph as u32 && p.clip != 0 && !self.clip_contains(item, p.clip, [o[0] + p.a[0], o[1] + p.a[1] - 2.0]) && pos[0] >= 0.0)
-    }
 }
 
 /// A headless Content with one block of plain memory and plain tables, over `fonts`.

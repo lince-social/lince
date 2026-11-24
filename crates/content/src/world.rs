@@ -83,8 +83,9 @@ pub struct Item {
     /// Inner slots of the summary chunk (identity, label) and its clip.
     pub summary_slots: Option<(u32, u32, u32)>,
     pub summary_dirty: bool,
-    /// Last natural size reported.
+    /// Natural size of the content (an axis whose root style is `Fit`), and the one sent last.
     pub natural: Option<[f32; 2]>,
+    pub natural_sent: Option<[f32; 2]>,
     /// Props to send with the next update (removals, clips).
     pub props: Vec<PropPatch>,
     /// Content laid out for `size_serial` not yet published.
@@ -111,6 +112,7 @@ impl Item {
             summary_slots: None,
             summary_dirty: false,
             natural: None,
+            natural_sent: None,
             props: Vec::new(),
             serial_dirty: false,
             release_at: None,
@@ -565,11 +567,15 @@ impl World {
             self.field_changed(old);
         }
         self.focus = new;
-        if let Some((_, n)) = new
-            && let Some(fs) = self.fields.get_mut(&n)
-        {
-            fs.field.focused = true;
-            self.field_changed(n);
+        if let Some((_, n)) = new {
+            let World { fields, text, .. } = &mut *self;
+            if let Some(fs) = fields.get_mut(&n) {
+                // Keyboard focus puts the caret after the text; a press then moves it to the
+                // pointer.
+                fs.field.focused = true;
+                fs.field.caret_to_end(text);
+                self.field_changed(n);
+            }
         }
         self.ime_dirty = true;
         if let Some(n) = to {

@@ -131,7 +131,7 @@ fn scene(fonts: Arc<FontDb>) -> StageDouble {
         w.semantics(f, Semantics { role: Role::TextInput, name: Some("Title".into()), ..Default::default() });
         w.bound_label(col, LayoutStyle::default(), text(12.0, MUTED), |w| w.save_status_tracked(1, TITLE).label().into());
         let b = w.label(col, LayoutStyle::default().pad(4.0), text(13.0, INK), "Mark done");
-        w.on_click(b, Action::Fn(Arc::new(|w: &mut World, _| {
+        w.on_click(b, Action::Fn(Rc::new(|w: &mut World, _| {
             w.mutate(1, QTY, Value::Int(0));
         })));
         w.semantics(b, Semantics { role: Role::Button, name: Some("Mark done".into()), ..Default::default() });

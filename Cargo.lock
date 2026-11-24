@@ -9206,6 +9206,7 @@ name = "lince-content"
 version = "0.1.0"
 dependencies = [
  "accesskit",
+ "lince-stage",
  "lince-wire",
  "parley",
  "proptest",

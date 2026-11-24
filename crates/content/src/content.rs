@@ -17,8 +17,9 @@ use crate::text::field::{Edit, Source};
 use crate::text::keys::keysym;
 use crate::text::TextSys;
 use crate::world::{FieldBinding, World};
+use lince_wire::dynamics::{AreaId, Conflict, DynContentEvent, PauseReason, QuantityOp, RecordKey, WorldId};
 use lince_wire::{
-    AccessAction, ContentEnds, ContentGrants, FontDb, FreeMsg, ImeEvent, ImeState, InputSeq, ItemId, Lod, Mods, PointerKind, ShellRequest, Txn, UiEvent, now_ns,
+    AccessAction, ContentEnds, ContentGrants, DynCmd, FontDb, FreeMsg, ImeEvent, ImeState, InputSeq, ItemId, Lod, Mods, PointerKind, ShellRequest, Txn, UiEvent, now_ns,
 };
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -47,6 +48,19 @@ pub struct TurnRec {
     pub chunks: u32,
 }
 
+/// What an Area of Influence is doing, as Content shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum AreaStatus {
+    /// Its rules apply.
+    Active,
+    /// A write was refused or conflicted: the Area stops until resumed (R22).
+    Suspended(Conflict),
+    Paused(PauseReason),
+}
+
+/// The Record field an Area's quantity writes go to (the Program sets it from the schema).
+pub const QUANTITY_FIELD: crate::bus::FieldId = 2;
+
 /// The Content thread's state.
 pub struct Content {
     pub w: World,
@@ -63,6 +77,11 @@ pub struct Content {
     dropped_press: Vec<(ItemId, u32)>,
     pub records: Vec<TurnRec>,
     pub access: Option<crate::access::Access>,
+    /// Area writes waiting for their receipt: mutation → (world, Record).
+    dyn_pending: rustc_hash::FxHashMap<crate::bus::MutationId, (WorldId, RecordKey)>,
+    /// Commands for Dynamics (receipts, rules, resumes), sent at the end of each turn.
+    pub dyn_out: Vec<DynCmd>,
+    pub areas: rustc_hash::FxHashMap<AreaId, AreaStatus>,
     stop: bool,
 }
 
@@ -82,7 +101,7 @@ impl Content {
     }
 
     pub fn from_world(w: World) -> Content {
-        Content { w, turn: 0, covers_input: 0, published_input: 0, txn_pool: Vec::new(), deferred: VecDeque::new(), bus: VecDeque::new(), dropped_press: Vec::new(), records: Vec::new(), access: None, stop: false }
+        Content { w, turn: 0, covers_input: 0, published_input: 0, txn_pool: Vec::new(), deferred: VecDeque::new(), bus: VecDeque::new(), dropped_press: Vec::new(), records: Vec::new(), access: None, dyn_pending: Default::default(), dyn_out: Vec::new(), areas: Default::default(), stop: false }
     }
 
     pub fn stopped(&self) -> bool {
@@ -185,6 +204,63 @@ impl Content {
             UiEvent::Block { index, grant } => self.w.enc.add_block(index, grant),
             UiEvent::Stop => self.stop = true,
             _ => {}
+        }
+    }
+
+    /// An event from Dynamics. An Area's write is an ordinary Record edit through the store
+    /// (shown at once, sent to the backend, confirmed by receipt); its receipt goes back to
+    /// Dynamics, so a refused write suspends the Area (R22).
+    pub fn dynamics(&mut self, ev: DynContentEvent) {
+        match ev {
+            DynContentEvent::Write { world, change, .. } => {
+                let record = change.record;
+                let quantity = change.quantity.map(|op| {
+                    let cur = self.w.store.peek(record, QUANTITY_FIELD);
+                    let cur = match cur {
+                        crate::bus::Value::Int(i) => i as f64,
+                        crate::bus::Value::Float(f) => f,
+                        _ => 0.0,
+                    };
+                    let dec = |d: &lince_wire::dynamics::Decimal| d.mantissa() as f64 / 10f64.powi(d.scale() as i32);
+                    let v = match &op {
+                        QuantityOp::Set(d) => dec(d),
+                        QuantityOp::Add(d) => cur + dec(d),
+                        QuantityOp::Sub(d) => cur - dec(d),
+                        QuantityOp::Mul(d) => cur * dec(d),
+                        QuantityOp::Div(d) => if dec(d) != 0.0 { cur / dec(d) } else { cur },
+                    };
+                    let value = if v.fract() == 0.0 && v.abs() < 9.0e15 { crate::bus::Value::Int(v as i64) } else { crate::bus::Value::Float(v) };
+                    (QUANTITY_FIELD, value)
+                });
+                let id = self.w.mutate_change(record, quantity, change.assert.into(), change.retract.into(), change.assign.into(), change.unassign.into());
+                self.dyn_pending.insert(id, (world, record));
+            }
+            DynContentEvent::Suspended { areas, conflict, .. } => {
+                for a in areas.iter() {
+                    self.areas.insert(*a, AreaStatus::Suspended(conflict.clone()));
+                }
+                self.w.session_status_changed(0, 0);
+            }
+            DynContentEvent::Paused { area, reason, .. } => {
+                self.areas.insert(area, AreaStatus::Paused(reason));
+                self.w.session_status_changed(0, 0);
+            }
+            _ => {}
+        }
+    }
+
+    /// Resumes a suspended or paused Area.
+    pub fn resume_area(&mut self, area: AreaId) {
+        self.areas.insert(area, AreaStatus::Active);
+        self.dyn_out.push(DynCmd::Resume { area });
+    }
+
+    /// Receipts of Area writes go back to Dynamics.
+    fn dyn_receipts(&mut self) {
+        for (id, accepted) in self.w.store.receipts.drain(..) {
+            if let Some((world, record)) = self.dyn_pending.remove(&id) {
+                self.dyn_out.push(DynCmd::Receipt { world, record, accepted });
+            }
         }
     }
 
@@ -468,6 +544,7 @@ impl Content {
                 break;
             }
         }
+        self.dyn_receipts();
         // 4. Dependents again.
         self.w.flush();
         rec.t_flush = now_ns();
@@ -536,7 +613,7 @@ impl Content {
         let unit_label = ends.heartbeat.label("deferred unit");
         while !self.stop {
             ends.wake.arm();
-            if ends.ui_rx.is_empty() && !self.has_work() {
+            if ends.ui_rx.is_empty() && ends.dyn_rx.is_empty() && !self.has_work() {
                 ends.heartbeat.end();
                 std::thread::park();
             }
@@ -552,8 +629,14 @@ impl Content {
                     break;
                 }
             }
+            while let Some(ev) = ends.dyn_rx.recv() {
+                self.dynamics(ev);
+            }
             if let Some(t) = self.turn() {
                 ends.txn_tx.send(t);
+            }
+            for c in self.dyn_out.drain(..) {
+                ends.dyn_tx.send(c);
             }
             // Deferred units while no input waits; each unit's work is published.
             while ends.ui_rx.is_empty() && !self.stop && !self.deferred.is_empty() {

@@ -142,10 +142,10 @@ impl State {
         if !self.input_allowed(id) {
             return None;
         }
-        if let Some(g) = &self.popup_grab {
-            if self.client_of_surface(id) != Some(g.client) {
-                return None;
-            }
+        if let Some(g) = &self.popup_grab
+            && self.client_of_surface(id) != Some(g.client)
+        {
+            return None;
         }
         Some((self.wl(id)?, Point::from((0.0, 0.0))))
     }
@@ -184,13 +184,11 @@ impl State {
 
     pub(crate) fn pointer_button(&mut self, button: u32, pressed: bool, time_ms: u32) {
         let Some(ptr) = self.seat.get_pointer() else { return };
-        if pressed {
-            if let Some(g) = &self.popup_grab {
-                let inside = self.pointer_target.and_then(|t| self.client_of_surface(t)) == Some(g.client);
-                if !inside {
-                    self.dismiss_popup_grab();
-                }
-            }
+        if pressed
+            && let Some(g) = &self.popup_grab
+            && self.pointer_target.and_then(|t| self.client_of_surface(t)) != Some(g.client)
+        {
+            self.dismiss_popup_grab();
         }
         let serial = SERIAL_COUNTER.next_serial();
         let client = self.pointer_target.and_then(|t| self.client_of_surface(t));

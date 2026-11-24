@@ -1,0 +1,260 @@
+//! The seat as the Stage drives it: keys interpreted by xkbcommon for every key and forwarded
+//! only on request, pointer and touch in surface-local coordinates, cursor shapes, pointer lock
+//! with relative motion, activation tokens, decorations, idle inhibition.
+
+mod common;
+
+use common::*;
+use lince_compositor::*;
+use wayland_client::protocol::{wl_pointer, wl_surface};
+use wayland_protocols::wp::cursor_shape::v1::client::wp_cursor_shape_device_v1;
+use wayland_protocols::wp::pointer_constraints::zv1::client::zwp_pointer_constraints_v1;
+use wayland_protocols::xdg::decoration::zv1::client::zxdg_toplevel_decoration_v1;
+
+const KEY_A: u32 = 30;
+const KEY_LEFTSHIFT: u32 = 42;
+const BTN_LEFT: u32 = 0x110;
+
+fn mapped(h: &mut Harness, c: &mut Client) -> (wl_surface::WlSurface, SurfaceId) {
+    let (surface, xdg, tl) = c.toplevel();
+    std::mem::forget(tl);
+    surface.commit();
+    h.roundtrip(&mut [&mut *c]);
+    let id = newest_surface(&h.take(), c.id).expect("surface");
+    let serial = h.comp.configure_toplevel(id, &ToplevelConfigure::default()).expect("configure");
+    h.deliver(&mut [&mut *c]);
+    xdg.ack_configure(serial.0);
+    let b = c.shm_buffer(300, 200, 0xffff_ffff, 1);
+    surface.attach(Some(&b), 0, 0);
+    surface.commit();
+    h.roundtrip(&mut [&mut *c]);
+    h.take();
+    std::mem::forget(xdg);
+    (surface, id)
+}
+
+#[test]
+fn keys_are_interpreted_for_everyone_and_forwarded_on_request() {
+    let mut h = Harness::new();
+    let mut c = h.client(ClientCaps::none());
+    let _kb = c.keyboard();
+    let (_s, id) = mapped(&mut h, &mut c);
+    h.comp.set_keyboard_focus(Some(id));
+    h.deliver(&mut [&mut c]);
+    assert!(c.state.keymap_size > 0, "the program received the keymap");
+
+    let a = h.comp.key(KEY_A, true);
+    assert_eq!(a.keysym, 0x61);
+    assert_eq!(a.utf8.as_deref(), Some("a"));
+    h.comp.forward_key(&a, 5);
+    let a_up = h.comp.key(KEY_A, false);
+    h.comp.forward_key(&a_up, 6);
+    h.deliver(&mut [&mut c]);
+    assert_eq!(c.state.keys.iter().map(|k| (k.0, k.1)).collect::<Vec<_>>(), vec![(KEY_A, 1), (KEY_A, 0)]);
+
+    // A Shift kept by the Stage (never forwarded) still changes how later keys read (`02e` N3).
+    let shift = h.comp.key(KEY_LEFTSHIFT, true);
+    assert!(shift.mods.shift);
+    let big = h.comp.key(KEY_A, true);
+    assert_eq!(big.keysym, 0x41);
+    assert_eq!(big.raw_keysym, 0x61);
+    assert_eq!(big.utf8.as_deref(), Some("A"));
+    assert!(big.mods.shift);
+    h.comp.key(KEY_A, false);
+    let released = h.comp.key(KEY_LEFTSHIFT, false);
+    assert!(!released.mods.shift);
+    h.deliver(&mut [&mut c]);
+    assert_eq!(c.state.keys.len(), 2, "keys the Stage kept never reached the program");
+}
+
+#[test]
+fn pointer_and_touch_arrive_in_surface_coordinates() {
+    let mut h = Harness::new();
+    let mut c = h.client(ClientCaps::none());
+    let _ptr = c.pointer();
+    let _touch = c.touch();
+    let (s, id) = mapped(&mut h, &mut c);
+    use wayland_client::Proxy;
+
+    // Under any canvas zoom the Stage maps the device position into the surface itself.
+    h.comp.pointer_motion(Some((id, [12.25, 40.5])), 1);
+    h.comp.pointer_motion(Some((id, [13.0, 41.0])), 2);
+    h.comp.pointer_button(BTN_LEFT, true, 3);
+    h.comp.pointer_button(BTN_LEFT, false, 4);
+    h.comp.pointer_axis(
+        &AxisEvent {
+            source: AxisSource::Wheel,
+            vertical: Some(AxisValue { value: 24.0, v120: Some(120), stop: false, inverted: false }),
+            horizontal: None,
+        },
+        5,
+    );
+    h.deliver(&mut [&mut c]);
+    let (surf, x, y, _) = c.state.ptr_enter[0].clone();
+    assert_eq!((surf, x, y), (s.id(), 12.25, 40.5));
+    assert_eq!(c.state.ptr_motion, vec![(13.0, 41.0)]);
+    assert_eq!(c.state.buttons.iter().map(|b| (b.1, b.2)).collect::<Vec<_>>(), vec![(BTN_LEFT, 1), (BTN_LEFT, 0)]);
+    assert_eq!(c.state.axis, vec![(wl_pointer::Axis::VerticalScroll as u32, 24.0)]);
+    assert_eq!(c.state.axis_v120, vec![(wl_pointer::Axis::VerticalScroll as u32, 120)]);
+
+    // Leaving every program surface sends leave.
+    h.comp.pointer_motion(None, 6);
+    h.deliver(&mut [&mut c]);
+    assert_eq!(c.state.ptr_leave, 1);
+
+    h.comp.touch_down(Some((id, [3.0, 4.0])), 0, 7);
+    h.comp.touch_frame();
+    h.comp.touch_motion(Some((id, [5.0, 6.0])), 0, 8);
+    h.comp.touch_frame();
+    h.comp.touch_up(0, 9);
+    h.comp.touch_frame();
+    h.deliver(&mut [&mut c]);
+    assert_eq!(
+        c.state.touches,
+        vec![("down", 0, 3.0, 4.0), ("frame", -1, 0.0, 0.0), ("motion", 0, 5.0, 6.0), ("frame", -1, 0.0, 0.0), ("up", 0, 0.0, 0.0), ("frame", -1, 0.0, 0.0)]
+    );
+}
+
+#[test]
+fn cursor_shapes_and_cursor_surfaces_are_reported() {
+    let mut h = Harness::new();
+    let mut c = h.client(ClientCaps::none());
+    let ptr = c.pointer();
+    let (_s, id) = mapped(&mut h, &mut c);
+    h.comp.pointer_motion(Some((id, [1.0, 1.0])), 1);
+    h.deliver(&mut [&mut c]);
+    let enter_serial = c.state.ptr_enter[0].3;
+    h.take();
+
+    let device = c.state.g.cursor_shape.as_ref().expect("cursor shape").get_pointer(&ptr, &c.qh, ());
+    device.set_shape(enter_serial, wp_cursor_shape_device_v1::Shape::Text);
+    h.roundtrip(&mut [&mut c]);
+    assert!(h.take().iter().any(|e| matches!(e, Event::CursorChanged { image: CursorImage::Named("text") })));
+
+    let cursor = c.surface();
+    ptr.set_cursor(enter_serial, Some(&cursor), 4, 5);
+    let cb = c.shm_buffer(24, 24, 0xff00_0000, 9);
+    cursor.attach(Some(&cb), 0, 0);
+    cursor.commit();
+    h.roundtrip(&mut [&mut c]);
+    let events = h.take();
+    let cid = newest_surface(&events, c.id).expect("cursor surface");
+    assert!(events.iter().any(|e| matches!(e, Event::CursorChanged { image: CursorImage::Surface(s) } if *s == cid)));
+    let hotspot = events.iter().find_map(|e| match e {
+        Event::Commit(c) => c.surfaces.iter().find(|s| s.surface == cid).and_then(|s| s.cursor_hotspot),
+        _ => None,
+    });
+    assert_eq!(hotspot, Some([4, 5]));
+    assert_eq!(h.comp.surface_role(cid), Some(Role::Cursor));
+}
+
+#[test]
+fn a_locked_pointer_gets_relative_motion_until_it_leaves() {
+    let mut h = Harness::new();
+    let mut c = h.client(ClientCaps::none());
+    let ptr = c.pointer();
+    let (s, id) = mapped(&mut h, &mut c);
+    let _rel = c.state.g.relative.as_ref().expect("relative pointer").get_relative_pointer(&ptr, &c.qh, ());
+    h.comp.pointer_motion(Some((id, [50.0, 50.0])), 1);
+    h.deliver(&mut [&mut c]);
+    h.take();
+
+    let _lock = c.state.g.constraints.as_ref().expect("constraints").lock_pointer(
+        &s,
+        &ptr,
+        None,
+        zwp_pointer_constraints_v1::Lifetime::Persistent,
+        &c.qh,
+        (),
+    );
+    h.roundtrip(&mut [&mut c]);
+    assert_eq!(c.state.locked_events, vec![true]);
+    assert!(h.take().iter().any(|e| matches!(e,
+        Event::PointerConstraintChanged { surface, kind: PointerConstraintKind::Lock { .. }, active: true } if *surface == id)));
+
+    h.comp.pointer_relative_motion([3.0, -2.0], [2.5, -1.5], 1_000);
+    h.deliver(&mut [&mut c]);
+    assert_eq!(c.state.relative, vec![(3.0, -2.0, 2.5, -1.5)]);
+
+    h.comp.pointer_motion(None, 2);
+    h.deliver(&mut [&mut c]);
+    assert_eq!(c.state.locked_events, vec![true, false]);
+    assert!(h.take().iter().any(|e| matches!(e, Event::PointerConstraintChanged { surface, active: false, .. } if *surface == id)));
+}
+
+#[test]
+fn activation_tokens_from_focused_programs_are_valid() {
+    let mut h = Harness::new();
+    let mut a = h.client(ClientCaps::none());
+    let mut b = h.client(ClientCaps::none());
+    let (_ka, _kb) = (a.keyboard(), b.keyboard());
+    let (sa, ida) = mapped(&mut h, &mut a);
+    let (sb, idb) = mapped(&mut h, &mut b);
+    h.comp.set_keyboard_focus(Some(ida));
+    let k = h.comp.key(KEY_A, true);
+    h.comp.forward_key(&k, 1);
+    h.deliver(&mut [&mut a, &mut b]);
+    let serial = a.state.keys.last().expect("key").2;
+
+    // The focused program asks for a token answering its key press, for another program.
+    let token = a.state.g.activation.as_ref().expect("activation").get_activation_token(&a.qh, ());
+    token.set_serial(serial, a.state.g.seat.as_ref().expect("seat"));
+    token.set_surface(&sa);
+    token.commit();
+    h.roundtrip(&mut [&mut a, &mut b]);
+    let t = a.state.activation_tokens.last().cloned().expect("token");
+    b.state.g.activation.as_ref().expect("activation").activate(t, &sb);
+    h.roundtrip(&mut [&mut a, &mut b]);
+    assert!(h.take().iter().any(|e| matches!(e, Event::ActivationRequested { surface, token_valid: true, .. } if *surface == idb)));
+
+    // A token with no input behind it is reported as not valid.
+    let token = b.state.g.activation.as_ref().expect("activation").get_activation_token(&b.qh, ());
+    token.commit();
+    h.roundtrip(&mut [&mut a, &mut b]);
+    let t = b.state.activation_tokens.last().cloned().expect("token");
+    b.state.g.activation.as_ref().expect("activation").activate(t, &sb);
+    h.roundtrip(&mut [&mut a, &mut b]);
+    assert!(h.take().iter().any(|e| matches!(e, Event::ActivationRequested { surface, token_valid: false, .. } if *surface == idb)));
+
+    // A token the caller made for a program it launched is valid.
+    let t = h.comp.create_activation_token(Some("org.example.app".into()));
+    a.state.g.activation.as_ref().expect("activation").activate(t, &sa);
+    h.roundtrip(&mut [&mut a, &mut b]);
+    assert!(h.take().iter().any(|e| matches!(e, Event::ActivationRequested { surface, token_valid: true, .. } if *surface == ida)));
+}
+
+fn decoration_mode_for(policy: DecorationPolicy) -> Vec<u32> {
+    let mut h = Harness::with_config(Config { decoration: policy, ..Config::default() });
+    let mut c = h.client(ClientCaps::none());
+    let (surface, _xdg, tl) = c.toplevel();
+    let deco = c.state.g.decoration.as_ref().expect("decoration manager").get_toplevel_decoration(&tl, &c.qh, ());
+    deco.set_mode(zxdg_toplevel_decoration_v1::Mode::ServerSide);
+    surface.commit();
+    h.roundtrip(&mut [&mut c]);
+    let id = newest_surface(&h.take(), c.id).expect("surface");
+    h.comp.configure_toplevel(id, &ToplevelConfigure::default());
+    h.deliver(&mut [&mut c]);
+    c.state.decoration_modes.clone()
+}
+
+#[test]
+fn decoration_mode_follows_the_policy() {
+    const CLIENT_SIDE: u32 = 1;
+    const SERVER_SIDE: u32 = 2;
+    assert_eq!(decoration_mode_for(DecorationPolicy::ClientSide).last(), Some(&CLIENT_SIDE));
+    assert_eq!(decoration_mode_for(DecorationPolicy::FollowClient).last(), Some(&SERVER_SIDE));
+    assert_eq!(decoration_mode_for(DecorationPolicy::ServerSide).last(), Some(&SERVER_SIDE));
+}
+
+#[test]
+fn idle_inhibitors_are_reported() {
+    let mut h = Harness::new();
+    let mut c = h.client(ClientCaps::none());
+    let (s, id) = mapped(&mut h, &mut c);
+    let inhibitor = c.state.g.idle_inhibit.as_ref().expect("idle inhibit").create_inhibitor(&s, &c.qh, ());
+    h.roundtrip(&mut [&mut c]);
+    assert!(h.take().iter().any(|e| matches!(e, Event::IdleInhibitChanged { surface, inhibit: true } if *surface == id)));
+    inhibitor.destroy();
+    h.roundtrip(&mut [&mut c]);
+    assert!(h.take().iter().any(|e| matches!(e, Event::IdleInhibitChanged { surface, inhibit: false } if *surface == id)));
+}

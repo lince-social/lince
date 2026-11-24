@@ -18,8 +18,16 @@ use wayland_client::backend::ObjectId;
 use wayland_client::protocol::{
     wl_buffer, wl_callback, wl_compositor, wl_data_device, wl_data_device_manager, wl_data_offer, wl_data_source,
     wl_keyboard, wl_output, wl_pointer, wl_region, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_subcompositor,
-    wl_subsurface, wl_surface,
+    wl_subsurface, wl_surface, wl_touch,
 };
+use wayland_protocols::wp::cursor_shape::v1::client::{wp_cursor_shape_device_v1, wp_cursor_shape_manager_v1};
+use wayland_protocols::wp::idle_inhibit::zv1::client::{zwp_idle_inhibit_manager_v1, zwp_idle_inhibitor_v1};
+use wayland_protocols::wp::pointer_constraints::zv1::client::{
+    zwp_confined_pointer_v1, zwp_locked_pointer_v1, zwp_pointer_constraints_v1,
+};
+use wayland_protocols::wp::relative_pointer::zv1::client::{zwp_relative_pointer_manager_v1, zwp_relative_pointer_v1};
+use wayland_protocols::xdg::activation::v1::client::{xdg_activation_token_v1, xdg_activation_v1};
+use wayland_protocols::xdg::decoration::zv1::client::{zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1};
 use wayland_client::{event_created_child, Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum};
 use wayland_protocols::ext::session_lock::v1::client::{
     ext_session_lock_manager_v1, ext_session_lock_surface_v1, ext_session_lock_v1,
@@ -61,6 +69,12 @@ pub struct Globals {
     pub presentation: Option<wp_presentation::WpPresentation>,
     pub viewporter: Option<wp_viewporter::WpViewporter>,
     pub fractional: Option<wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1>,
+    pub cursor_shape: Option<wp_cursor_shape_manager_v1::WpCursorShapeManagerV1>,
+    pub constraints: Option<zwp_pointer_constraints_v1::ZwpPointerConstraintsV1>,
+    pub relative: Option<zwp_relative_pointer_manager_v1::ZwpRelativePointerManagerV1>,
+    pub activation: Option<xdg_activation_v1::XdgActivationV1>,
+    pub decoration: Option<zxdg_decoration_manager_v1::ZxdgDecorationManagerV1>,
+    pub idle_inhibit: Option<zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1>,
     /// Interface names the registry announced.
     pub names: Vec<String>,
 }
@@ -95,6 +109,13 @@ pub struct TestState {
     pub ptr_leave: u32,
     pub ptr_motion: Vec<(f64, f64)>,
     pub buttons: Vec<(u32, u32, u32)>,
+    pub axis: Vec<(u32, f64)>,
+    pub axis_v120: Vec<(u32, i32)>,
+    pub touches: Vec<(&'static str, i32, f64, f64)>,
+    pub relative: Vec<(f64, f64, f64, f64)>,
+    pub locked_events: Vec<bool>,
+    pub activation_tokens: Vec<String>,
+    pub decoration_modes: Vec<u32>,
     // selections
     pub offers: HashMap<ObjectId, Vec<String>>,
     pub selection: Option<wl_data_offer::WlDataOffer>,
@@ -272,6 +293,10 @@ impl Client {
         self.state.g.seat.as_ref().expect("wl_seat").get_pointer(&self.qh, ())
     }
 
+    pub fn touch(&self) -> wl_touch::WlTouch {
+        self.state.g.seat.as_ref().expect("wl_seat").get_touch(&self.qh, ())
+    }
+
     pub fn data_device(&self) -> wl_data_device::WlDataDevice {
         let seat = self.state.g.seat.as_ref().expect("wl_seat");
         self.state.g.ddm.as_ref().expect("wl_data_device_manager").get_data_device(seat, &self.qh, ())
@@ -320,6 +345,12 @@ impl Dispatch<wl_registry::WlRegistry, ()> for TestState {
             "wp_presentation" => g.presentation = Some(reg.bind(name, version.min(2), qh, ())),
             "wp_viewporter" => g.viewporter = Some(reg.bind(name, 1, qh, ())),
             "wp_fractional_scale_manager_v1" => g.fractional = Some(reg.bind(name, 1, qh, ())),
+            "wp_cursor_shape_manager_v1" => g.cursor_shape = Some(reg.bind(name, 1, qh, ())),
+            "zwp_pointer_constraints_v1" => g.constraints = Some(reg.bind(name, 1, qh, ())),
+            "zwp_relative_pointer_manager_v1" => g.relative = Some(reg.bind(name, 1, qh, ())),
+            "xdg_activation_v1" => g.activation = Some(reg.bind(name, 1, qh, ())),
+            "zxdg_decoration_manager_v1" => g.decoration = Some(reg.bind(name, 1, qh, ())),
+            "zwp_idle_inhibit_manager_v1" => g.idle_inhibit = Some(reg.bind(name, 1, qh, ())),
             _ => {}
         }
     }
@@ -390,7 +421,7 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for TestState {
     fn event(state: &mut Self, _: &xdg_toplevel::XdgToplevel, event: xdg_toplevel::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         match event {
             xdg_toplevel::Event::Configure { width, height, states } => {
-                let states = states.chunks_exact(4).map(|c| u32::from_ne_bytes([c[0], c[1], c[2], c[3]])).collect();
+                let states = states.as_chunks::<4>().0.iter().map(|c| u32::from_ne_bytes(*c)).collect();
                 state.toplevel_configures.push((width, height, states));
             }
             xdg_toplevel::Event::Close => state.closed += 1,
@@ -447,7 +478,71 @@ impl Dispatch<wl_pointer::WlPointer, ()> for TestState {
                 };
                 state.buttons.push((serial, button, s));
             }
+            wl_pointer::Event::Axis { axis, value, .. } => {
+                let axis = match axis {
+                    WEnum::Value(a) => a as u32,
+                    WEnum::Unknown(a) => a,
+                };
+                state.axis.push((axis, value));
+            }
+            wl_pointer::Event::AxisValue120 { axis, value120 } => {
+                let axis = match axis {
+                    WEnum::Value(a) => a as u32,
+                    WEnum::Unknown(a) => a,
+                };
+                state.axis_v120.push((axis, value120));
+            }
             _ => {}
+        }
+    }
+}
+
+impl Dispatch<wl_touch::WlTouch, ()> for TestState {
+    fn event(state: &mut Self, _: &wl_touch::WlTouch, event: wl_touch::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            wl_touch::Event::Down { id, x, y, .. } => state.touches.push(("down", id, x, y)),
+            wl_touch::Event::Motion { id, x, y, .. } => state.touches.push(("motion", id, x, y)),
+            wl_touch::Event::Up { id, .. } => state.touches.push(("up", id, 0.0, 0.0)),
+            wl_touch::Event::Frame => state.touches.push(("frame", -1, 0.0, 0.0)),
+            wl_touch::Event::Cancel => state.touches.push(("cancel", -1, 0.0, 0.0)),
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<zwp_relative_pointer_v1::ZwpRelativePointerV1, ()> for TestState {
+    fn event(state: &mut Self, _: &zwp_relative_pointer_v1::ZwpRelativePointerV1, event: zwp_relative_pointer_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let zwp_relative_pointer_v1::Event::RelativeMotion { dx, dy, dx_unaccel, dy_unaccel, .. } = event {
+            state.relative.push((dx, dy, dx_unaccel, dy_unaccel));
+        }
+    }
+}
+
+impl Dispatch<zwp_locked_pointer_v1::ZwpLockedPointerV1, ()> for TestState {
+    fn event(state: &mut Self, _: &zwp_locked_pointer_v1::ZwpLockedPointerV1, event: zwp_locked_pointer_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            zwp_locked_pointer_v1::Event::Locked => state.locked_events.push(true),
+            zwp_locked_pointer_v1::Event::Unlocked => state.locked_events.push(false),
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<xdg_activation_token_v1::XdgActivationTokenV1, ()> for TestState {
+    fn event(state: &mut Self, _: &xdg_activation_token_v1::XdgActivationTokenV1, event: xdg_activation_token_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let xdg_activation_token_v1::Event::Done { token } = event {
+            state.activation_tokens.push(token);
+        }
+    }
+}
+
+impl Dispatch<zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1, ()> for TestState {
+    fn event(state: &mut Self, _: &zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1, event: zxdg_toplevel_decoration_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let zxdg_toplevel_decoration_v1::Event::Configure { mode } = event {
+            state.decoration_modes.push(match mode {
+                WEnum::Value(m) => m as u32,
+                WEnum::Unknown(m) => m,
+            });
         }
     }
 }
@@ -560,3 +655,12 @@ wayland_client::delegate_noop!(TestState: ignore wp_presentation::WpPresentation
 wayland_client::delegate_noop!(TestState: ignore wp_viewporter::WpViewporter);
 wayland_client::delegate_noop!(TestState: ignore wp_viewport::WpViewport);
 wayland_client::delegate_noop!(TestState: ignore wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1);
+wayland_client::delegate_noop!(TestState: ignore wp_cursor_shape_manager_v1::WpCursorShapeManagerV1);
+wayland_client::delegate_noop!(TestState: ignore wp_cursor_shape_device_v1::WpCursorShapeDeviceV1);
+wayland_client::delegate_noop!(TestState: ignore zwp_pointer_constraints_v1::ZwpPointerConstraintsV1);
+wayland_client::delegate_noop!(TestState: ignore zwp_confined_pointer_v1::ZwpConfinedPointerV1);
+wayland_client::delegate_noop!(TestState: ignore zwp_relative_pointer_manager_v1::ZwpRelativePointerManagerV1);
+wayland_client::delegate_noop!(TestState: ignore xdg_activation_v1::XdgActivationV1);
+wayland_client::delegate_noop!(TestState: ignore zxdg_decoration_manager_v1::ZxdgDecorationManagerV1);
+wayland_client::delegate_noop!(TestState: ignore zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1);
+wayland_client::delegate_noop!(TestState: ignore zwp_idle_inhibitor_v1::ZwpIdleInhibitorV1);

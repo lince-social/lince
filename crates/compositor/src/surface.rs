@@ -584,10 +584,10 @@ impl CompositorHandler for State {
 
     fn destroyed(&mut self, surface: &WlSurface) {
         let Some(id) = State::id_of(surface) else { return };
-        if let Some(parent) = compositor::get_parent(surface) {
-            if let Some(root) = State::id_of(&State::subsurface_root(&parent)) {
-                self.dirty_trees.insert(root);
-            }
+        if let Some(parent) = compositor::get_parent(surface)
+            && let Some(root) = State::id_of(&State::subsurface_root(&parent))
+        {
+            self.dirty_trees.insert(root);
         }
         self.role_destroyed(id);
         if let Some(rec) = self.surfaces.remove(&id) {

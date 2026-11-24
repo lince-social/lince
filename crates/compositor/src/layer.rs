@@ -98,10 +98,8 @@ pub fn arrange(output: Rect, surfaces: &[(Layer, u64, bool, LayerWish)]) -> (Vec
         let (_, _, mapped, w) = &surfaces[i];
         if w.zone > 0 {
             placed[i] = place(w, usable);
-            if *mapped {
-                if let Some(edge) = exclusive_edge(w) {
-                    usable = shrink(usable, edge, w);
-                }
+            if *mapped && let Some(edge) = exclusive_edge(w) {
+                usable = shrink(usable, edge, w);
             }
         }
     }
@@ -186,11 +184,11 @@ impl State {
                 self.emit(Event::LayerPlaced { surface: *id, output, layer: kind, rect, keyboard, exclusive_zone: zone });
             }
         }
-        if let Some(out) = self.outputs.get_mut(&output) {
-            if out.usable != usable {
-                out.usable = usable;
-                self.emit(Event::UsableAreaChanged { output, area: usable });
-            }
+        if let Some(out) = self.outputs.get_mut(&output)
+            && out.usable != usable
+        {
+            out.usable = usable;
+            self.emit(Event::UsableAreaChanged { output, area: usable });
         }
     }
 

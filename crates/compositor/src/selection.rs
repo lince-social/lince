@@ -92,10 +92,10 @@ impl ClientDndGrabHandler for State {
             .and_then(|s| with_source_metadata(s, |m| m.mime_types.clone()).ok())
             .unwrap_or_default();
         let icon = icon.as_ref().and_then(State::id_of);
-        if let Some(i) = icon {
-            if let Some(r) = self.surfaces.get_mut(&i) {
-                r.role = Some(Role::DragIcon);
-            }
+        if let Some(i) = icon
+            && let Some(r) = self.surfaces.get_mut(&i)
+        {
+            r.role = Some(Role::DragIcon);
         }
         let origin = self.pointer_target;
         self.emit(Event::DragStarted { mime_types, icon, origin });

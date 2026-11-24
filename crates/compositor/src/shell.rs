@@ -86,7 +86,7 @@ impl State {
         let old_mode = rec.decoration;
         let fullscreen_output = cfg.fullscreen_output.and_then(|o| {
             let client = toplevel.wl_surface().client()?;
-            self.outputs.get(&o)?.output.client_outputs(&client).into_iter().next()
+            self.outputs.get(&o)?.output.client_outputs(&client).next()
         });
         if !initial_sent {
             let scale = self.initial_scale(id);
@@ -250,13 +250,13 @@ impl State {
                 continue;
             }
             let old = rec.geometry;
-            if let Some(g) = self.place_popup(id) {
-                if g != old {
-                    if let Some(rec) = self.popups.get(&id) {
-                        let _ = rec.popup.send_configure();
-                    }
-                    self.emit(Event::PopupRepositioned { surface: id, geometry: g });
+            if let Some(g) = self.place_popup(id)
+                && g != old
+            {
+                if let Some(rec) = self.popups.get(&id) {
+                    let _ = rec.popup.send_configure();
                 }
+                self.emit(Event::PopupRepositioned { surface: id, geometry: g });
             }
         }
     }
@@ -289,21 +289,21 @@ impl State {
 
     /// Dismisses one popup and those stacked above it in the grab.
     pub(crate) fn dismiss_popup(&mut self, id: SurfaceId) {
-        if let Some(grab) = &mut self.popup_grab {
-            if let Some(pos) = grab.stack.iter().position(|p| *p == id) {
-                let above: Vec<SurfaceId> = grab.stack.drain(pos..).collect();
-                if grab.stack.is_empty() {
-                    self.popup_grab = None;
-                }
-                for p in above.iter().rev() {
-                    if let Some(rec) = self.popups.get(p) {
-                        rec.popup.send_popup_done();
-                    }
-                    self.emit(Event::PopupDismissed { surface: *p });
-                }
-                self.apply_keyboard_focus();
-                return;
+        if let Some(grab) = &mut self.popup_grab
+            && let Some(pos) = grab.stack.iter().position(|p| *p == id)
+        {
+            let above: Vec<SurfaceId> = grab.stack.drain(pos..).collect();
+            if grab.stack.is_empty() {
+                self.popup_grab = None;
             }
+            for p in above.iter().rev() {
+                if let Some(rec) = self.popups.get(p) {
+                    rec.popup.send_popup_done();
+                }
+                self.emit(Event::PopupDismissed { surface: *p });
+            }
+            self.apply_keyboard_focus();
+            return;
         }
         if let Some(rec) = self.popups.get(&id) {
             rec.popup.send_popup_done();
@@ -365,10 +365,10 @@ impl State {
     }
 
     pub(crate) fn role_mapped(&mut self, id: SurfaceId, role: Role) {
-        if role == Role::Layer {
-            if let Some(out) = self.layers.get(&id).and_then(|l| l.output) {
-                self.dirty_outputs.insert(out);
-            }
+        if role == Role::Layer
+            && let Some(out) = self.layers.get(&id).and_then(|l| l.output)
+        {
+            self.dirty_outputs.insert(out);
         }
     }
 

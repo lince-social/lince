@@ -15,6 +15,7 @@ use lince_content::reactive::RtExt;
 use lince_content::rows::{NodeKind, Role, Semantics};
 use lince_content::style::{rgba, LayoutStyle, Sizing, Visual};
 use lince_content::vocab::{AreaRules, GraphLayout, ItemId, RecordSet};
+use lince_content::view_state::PerItem;
 use lince_content::world::{Builder, World};
 use rustc_hash::FxHashMap;
 use std::cell::RefCell;
@@ -95,6 +96,7 @@ fn group_of(titles: &[Arc<str>], v: &Value) -> u32 {
 
 /// The builder of a Protein Area item.
 pub fn protein_area(def: ProteinDef) -> Builder {
+    let bound: Rc<PerItem<()>> = Rc::default();
     Rc::new(move |w: &mut World, item, root| {
         let def = def.clone();
         let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(4.0), Visual { fill: rgba(236, 239, 245, 255), border_colour: rgba(150, 160, 190, 255), border: 1.0, radius: 10.0, shadow: None });
@@ -117,128 +119,137 @@ pub fn protein_area(def: ProteinDef) -> Builder {
         });
         w.semantics(status, Semantics { role: Role::Label, name: Some("status".into()), ..Default::default() });
 
-        // The subscription: every member's keys; full rows for what the cards show (C13: summary
-        // fields for every member, full rows for Live members — the window is the whole result
-        // until the backend splits it).
-        let mut fields: Vec<FieldId> = def.card.properties.iter().filter_map(|p| w.schema.id(&p.field)).collect();
-        for g in [&def.group_x, &def.group_y].into_iter().flatten() {
-            fields.extend(w.schema.id(g));
+        // The data binding lives as long as the Area, not only its rows (C-50): its query, the
+        // placements it makes and their arrows go on while its own box is not shown.
+        bound.get_or_make(w, item, |w| bind(w, item, &def));
+    })
+}
+
+/// The Area's data binding: the query, membership as placement operations, groups, the
+/// match-only filter and the arrows among members. Made once per Area, in its kept scope.
+fn bind(w: &mut World, item: ItemId, def: &ProteinDef) {
+    let sub = def.sub;
+    // The subscription: every member's keys; full rows for what the cards show (C13: summary
+    // fields for every member, full rows for Live members — the window is the whole result
+    // until the backend splits it).
+    let mut fields: Vec<FieldId> = def.card.properties.iter().filter_map(|p| w.schema.id(&p.field)).collect();
+    for g in [&def.group_x, &def.group_y].into_iter().flatten() {
+        fields.extend(w.schema.id(g));
+    }
+    fields.extend(w.schema.id("head"));
+    fields.extend(w.schema.id("links"));
+    fields.sort_unstable();
+    fields.dedup();
+    let keys_only = def.view == View::MatchOnly;
+    // The query belongs to the Area (C-45, C-50): live while the Area exists, whether its own
+    // box is shown or not, ended when it is closed; one the Program opened stays the Program's.
+    w.hold_query(item, sub, def.query.clone(), SubDemand { live: true, window: 0..u32::MAX, fields: fields.into(), keys_only });
+    let tpl = card::compile(w, &def.card, None);
+    let card_builder: Builder = Rc::new(move |w: &mut World, it, root| {
+        // As tall as its content: the card reports its natural height and the Stage's
+        // arrangement sizes its line by it (`05y` §4, C-43).
+        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit));
+        if let Some(r) = w.items.get(&it).and_then(|i| i.record) {
+            w.instantiate(tpl, root, r);
         }
-        fields.extend(w.schema.id("head"));
-        fields.extend(w.schema.id("links"));
-        fields.sort_unstable();
-        fields.dedup();
-        let keys_only = def.view == View::MatchOnly;
-        if !w.store.subs.contains_key(&sub) {
-            w.subscribe(sub, def.query.clone(), SubDemand { live: true, window: 0..u32::MAX, fields: fields.into(), keys_only });
-        }
-        let tpl = card::compile(w, &def.card, None);
-        let card_builder: Builder = Rc::new(move |w: &mut World, it, root| {
-            // As tall as its content: the card reports its natural height and the Stage's
-            // arrangement sizes its line by it (`05y` §4, C-43).
-            w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit));
-            if let Some(r) = w.items.get(&it).and_then(|i| i.record) {
-                w.instantiate(tpl, root, r);
+    });
+    let placed = Rc::new(RefCell::new(Placed::default()));
+    let (gx, gy) = (def.group_x.as_ref().and_then(|g| w.schema.id(g)), def.group_y.as_ref().and_then(|g| w.schema.id(g)));
+    let head = w.schema.id("head");
+    let links = w.schema.id("links");
+    // Membership → placements: operations, never the whole result.
+    let p2 = placed.clone();
+    let def2 = def.clone();
+    w.effect(move |w| {
+        let keys = w.sub_keys(sub);
+        w.untrack(|w| {
+            let records: FxHashMap<RowKey, RecordId> = w.store.subs.get(&sub).map(|s| s.records.clone()).unwrap_or_default();
+            let rec = |k: RowKey| records.get(&k).copied().unwrap_or(k);
+            if def2.view == View::MatchOnly {
+                let set = RecordSet::from_query_order(keys.iter().map(|k| rec(*k)));
+                w.set_area_rules(item, 0, Some(AreaRules { entry: None, leaving: None, enabled: true, filter: Some(Arc::new(set)) }));
+                return;
             }
+            // Groups on two axes: the backend's when it arranges the result (package D5);
+            // computed here from the rows' fields only without one.
+            let backend = w.store.subs.get(&sub).and_then(|s| s.groups.clone());
+            let (xs, ys) = match &backend {
+                Some(g) => (g.x.clone(), g.y.clone()),
+                None => (
+                    gx.map(|f| order_groups(keys.iter().map(|k| w.store.peek(rec(*k), f)).collect())).unwrap_or_default(),
+                    gy.map(|f| order_groups(keys.iter().map(|k| w.store.peek(rec(*k), f)).collect())).unwrap_or_default(),
+                ),
+            };
+            let cells: FxHashMap<RowKey, [u32; 2]> = backend.as_ref().map(|g| g.cells.iter().copied().collect()).unwrap_or_default();
+            let mut p = p2.borrow_mut();
+            let grouped = gx.is_some() || gy.is_some() || backend.is_some();
+            if !p.arranged || p.groups != (xs.clone(), ys.clone()) {
+                let arrangement = match def2.view {
+                    View::Relation => Arrangement::Graph(GraphLayout::default()),
+                    _ if grouped => Arrangement::Groups { columns: def2.columns.clamp(1, 32), card_width: def2.card.width, gap: def2.gap, inset: 12.0, x: xs.clone(), y: ys.clone(), x_rightward: true, y_downward: true },
+                    _ => Arrangement::Grid { columns: def2.columns.clamp(1, 32), card_width: def2.card.width, gap: def2.gap, inset: 12.0, min_height: 48.0, max_height: 4000.0 },
+                };
+                w.arrange(item, arrangement);
+                p.groups = (xs.clone(), ys.clone());
+                p.arranged = true;
+            }
+            let mut spawn = Vec::new();
+            let mut moved = Vec::new();
+            let mut seen: FxHashMap<RowKey, ()> = FxHashMap::default();
+            for (i, &k) in keys.iter().enumerate() {
+                seen.insert(k, ());
+                let r = rec(k);
+                let group = match cells.get(&k) {
+                    Some(c) => *c,
+                    None if backend.is_some() => [u32::MAX, u32::MAX],
+                    None => [gx.map_or(u32::MAX, |f| group_of(&xs, &w.store.peek(r, f))), gy.map_or(u32::MAX, |f| group_of(&ys, &w.store.peek(r, f)))],
+                };
+                match p.rows.get(&k) {
+                    None => {
+                        let title = head.map_or_else(|| Arc::from(""), |f| w.store.peek(r, f).display());
+                        spawn.push(SpawnRow { key: k, record: r, order: i as u32, group, size: [def2.card.width, 96.0], title, colour: rgba(52, 58, 72, 255) });
+                    }
+                    Some(&(o, g)) if o != i as u32 || g != group => moved.push((k, i as u32, group)),
+                    _ => {}
+                }
+                p.rows.insert(k, (i as u32, group));
+            }
+            let gone: Vec<RowKey> = p.rows.keys().copied().filter(|k| !seen.contains_key(k)).collect();
+            for k in &gone {
+                p.rows.remove(k);
+            }
+            drop(p);
+            w.despawn(item, gone);
+            w.reorder(item, moved);
+            w.spawn(item, spawn, def2.spawn.clone(), card_builder.clone());
         });
-        let placed = Rc::new(RefCell::new(Placed::default()));
-        let (gx, gy) = (def.group_x.as_ref().and_then(|g| w.schema.id(g)), def.group_y.as_ref().and_then(|g| w.schema.id(g)));
-        let head = w.schema.id("head");
-        let links = w.schema.id("links");
-        // Membership → placements: operations, never the whole result.
-        let p2 = placed.clone();
-        let def2 = def.clone();
+    });
+    // Arrows between linked members, once their items exist (`05y` §7, C13).
+    if def.arrows || def.view == View::Relation {
+        let p3 = placed.clone();
         w.effect(move |w| {
             let keys = w.sub_keys(sub);
-            w.untrack(|w| {
+            let _ = w.placed_signal();
+            let Some(lf) = links else { return };
+            let pairs: Vec<(ItemId, ItemId)> = w.untrack(|w| {
                 let records: FxHashMap<RowKey, RecordId> = w.store.subs.get(&sub).map(|s| s.records.clone()).unwrap_or_default();
-                let rec = |k: RowKey| records.get(&k).copied().unwrap_or(k);
-                if def2.view == View::MatchOnly {
-                    let set = RecordSet::from_query_order(keys.iter().map(|k| rec(*k)));
-                    w.set_area_rules(item, 0, Some(AreaRules { entry: None, leaving: None, enabled: true, filter: Some(Arc::new(set)) }));
-                    return;
-                }
-                // Groups on two axes: the backend's when it arranges the result (package D5);
-                // computed here from the rows' fields only without one.
-                let backend = w.store.subs.get(&sub).and_then(|s| s.groups.clone());
-                let (xs, ys) = match &backend {
-                    Some(g) => (g.x.clone(), g.y.clone()),
-                    None => (
-                        gx.map(|f| order_groups(keys.iter().map(|k| w.store.peek(rec(*k), f)).collect())).unwrap_or_default(),
-                        gy.map(|f| order_groups(keys.iter().map(|k| w.store.peek(rec(*k), f)).collect())).unwrap_or_default(),
-                    ),
-                };
-                let cells: FxHashMap<RowKey, [u32; 2]> = backend.as_ref().map(|g| g.cells.iter().copied().collect()).unwrap_or_default();
-                let mut p = p2.borrow_mut();
-                let grouped = gx.is_some() || gy.is_some() || backend.is_some();
-                if !p.arranged || p.groups != (xs.clone(), ys.clone()) {
-                    let arrangement = match def2.view {
-                        View::Relation => Arrangement::Graph(GraphLayout::default()),
-                        _ if grouped => Arrangement::Groups { columns: def2.columns.clamp(1, 32), card_width: def2.card.width, gap: def2.gap, inset: 12.0, x: xs.clone(), y: ys.clone(), x_rightward: true, y_downward: true },
-                        _ => Arrangement::Grid { columns: def2.columns.clamp(1, 32), card_width: def2.card.width, gap: def2.gap, inset: 12.0, min_height: 48.0, max_height: 4000.0 },
-                    };
-                    w.arrange(item, arrangement);
-                    p.groups = (xs.clone(), ys.clone());
-                    p.arranged = true;
-                }
-                let mut spawn = Vec::new();
-                let mut moved = Vec::new();
-                let mut seen: FxHashMap<RowKey, ()> = FxHashMap::default();
-                for (i, &k) in keys.iter().enumerate() {
-                    seen.insert(k, ());
-                    let r = rec(k);
-                    let group = match cells.get(&k) {
-                        Some(c) => *c,
-                        None if backend.is_some() => [u32::MAX, u32::MAX],
-                        None => [gx.map_or(u32::MAX, |f| group_of(&xs, &w.store.peek(r, f))), gy.map_or(u32::MAX, |f| group_of(&ys, &w.store.peek(r, f)))],
-                    };
-                    match p.rows.get(&k) {
-                        None => {
-                            let title = head.map_or_else(|| Arc::from(""), |f| w.store.peek(r, f).display());
-                            spawn.push(SpawnRow { key: k, record: r, order: i as u32, group, size: [def2.card.width, 96.0], title, colour: rgba(52, 58, 72, 255) });
-                        }
-                        Some(&(o, g)) if o != i as u32 || g != group => moved.push((k, i as u32, group)),
-                        _ => {}
-                    }
-                    p.rows.insert(k, (i as u32, group));
-                }
-                let gone: Vec<RowKey> = p.rows.keys().copied().filter(|k| !seen.contains_key(k)).collect();
-                for k in &gone {
-                    p.rows.remove(k);
-                }
-                drop(p);
-                w.despawn(item, gone);
-                w.reorder(item, moved);
-                w.spawn(item, spawn, def2.spawn.clone(), card_builder.clone());
-            });
-        });
-        // Arrows between linked members, once their items exist (`05y` §7, C13).
-        if def.arrows || def.view == View::Relation {
-            let p3 = placed.clone();
-            w.effect(move |w| {
-                let keys = w.sub_keys(sub);
-                let _ = w.placed_signal();
-                let Some(lf) = links else { return };
-                let pairs: Vec<(ItemId, ItemId)> = w.untrack(|w| {
-                    let records: FxHashMap<RowKey, RecordId> = w.store.subs.get(&sub).map(|s| s.records.clone()).unwrap_or_default();
-                    let by_record: FxHashMap<RecordId, RowKey> = records.iter().map(|(k, r)| (*r, *k)).collect();
-                    let mut out = Vec::new();
-                    for &k in &keys {
-                        let r = records.get(&k).copied().unwrap_or(k);
-                        if let Value::Ids(ids) = w.store.peek(r, lf) {
-                            for to in ids.iter() {
-                                // Only links whose two ends are members (R28).
-                                if let (Some(a), Some(b)) = (w.item_of_row(item, k), by_record.get(to).and_then(|kb| w.item_of_row(item, *kb))) {
-                                    out.push((a, b));
-                                }
+                let by_record: FxHashMap<RecordId, RowKey> = records.iter().map(|(k, r)| (*r, *k)).collect();
+                let mut out = Vec::new();
+                for &k in &keys {
+                    let r = records.get(&k).copied().unwrap_or(k);
+                    if let Value::Ids(ids) = w.store.peek(r, lf) {
+                        for to in ids.iter() {
+                            // Only links whose two ends are members (R28).
+                            if let (Some(a), Some(b)) = (w.item_of_row(item, k), by_record.get(to).and_then(|kb| w.item_of_row(item, *kb))) {
+                                out.push((a, b));
                             }
                         }
                     }
-                    out
-                });
-                let _ = p3.borrow().rows.len();
-                w.set_edges(item, &pairs, rgba(120, 130, 160, 255));
+                }
+                out
             });
-        }
-    })
+            let _ = p3.borrow().rows.len();
+            w.set_edges(item, &pairs, rgba(120, 130, 160, 255));
+        });
+    }
 }

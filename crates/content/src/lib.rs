@@ -30,6 +30,7 @@ pub mod store;
 pub mod style;
 pub mod template;
 pub mod text;
+pub mod view_state;
 pub mod world;
 
 /// The plain data types components use, so that they depend on `content` alone (`05x`).

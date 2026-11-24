@@ -97,7 +97,9 @@ never set it, never read it to draw.
 - A query is opened with `w.open_query(item, sub, query, demand)`: it belongs to the item, is
   paused while the item is released, resumed when the builder opens it again, and ended by
   `w.remove_item(item)`. Opening it with another query issues it again ("Use Protein");
-  `w.subscribe` issues one from nothing (an empty result until the snapshot, "Refresh").
+  `w.subscribe` issues one from nothing (an empty result until the snapshot, "Refresh"). A
+  query whose rows other items show (an Area's cards) is opened with `w.hold_query`: live while
+  the item exists, built or not.
 - Membership: `w.sub_keys(sub)` (tracked), `w.take_ops(sub)` (insert, remove, move), and
   `w.store.subs[&sub]` for `records` (row key → Record) and `groups` (from the backend).
 - Messages for a status line (receipt errors and warnings) are in `w.store.messages`.
@@ -112,9 +114,11 @@ never set it, never read it to draw.
   own editing keys; for Enter, set `on_submit` in `w.fields.get_mut(&field_node)`.
 - Focus: `w.set_focus(Some(node))`; Tab order is tree order of focusable nodes.
 - **View state survives the item being released and rebuilt**: keep it in signals created in a
-  scope outside every item, keyed by what it belongs to: a Record (`card::ViewStore`) or the
-  item (`todo::TodoStore`, one child scope per item, disposed when the item is closed). The
-  builder finds or creates its state there; field text is kept on release with `w.on_cleanup`
+  scope outside every item's rows, keyed by what it belongs to: a Record (`card::ViewStore`) or
+  the item (`lince_content::view_state::PerItem<T>`: `store.get_or_make(w, item, |w| ..)` in the
+  builder makes it once, under the item's kept scope, and it goes when the item is removed).
+  Effects that must run whether or not the item has rows (an Area's data binding) are made the
+  same way, once. The builder finds or creates its state there; field text is kept on release with `w.on_cleanup`
   (registered after the fields, it runs before they go). The Program reads what to save with
   `Tools::settings` and gives it back as the tool's `Def`. Never put view state in rows: rows
   are disposed.

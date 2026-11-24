@@ -39,6 +39,7 @@ pub enum Kind {
 pub struct Tools {
     pub views: Rc<card::ViewStore>,
     pub todos: Rc<todo::TodoStore>,
+    pub kanbans: Rc<kanban::KanbanStore>,
 }
 
 impl std::fmt::Debug for Tools {
@@ -50,13 +51,13 @@ impl std::fmt::Debug for Tools {
 impl Tools {
     /// Installs the tools into Content's state.
     pub fn install(w: &mut World) -> Tools {
-        Tools { views: Rc::new(card::ViewStore::new(w)), todos: Rc::new(todo::TodoStore::default()) }
+        Tools { views: Rc::new(card::ViewStore::new(w)), todos: Rc::new(todo::TodoStore::default()), kanbans: Rc::new(kanban::KanbanStore::default()) }
     }
 
-    /// What an item saves with the workspace, as the kind to rebuild it with: today the Todo's
-    /// settings (`05ah` #34). `None` for an item whose kind keeps nothing of its own here.
+    /// What an item saves with the workspace, as the kind to rebuild it with: a Todo's settings
+    /// (`05ah` #34), a Kanban's query. `None` for an item whose kind keeps nothing of its own here.
     pub fn settings(&self, w: &World, item: lince_content::vocab::ItemId) -> Option<Kind> {
-        self.todos.settings(w, item).map(Kind::Todo)
+        self.todos.settings(w, item).map(Kind::Todo).or_else(|| self.kanbans.settings(w, item).map(Kind::Kanban))
     }
 
     /// Closes an item: its rows, its placements and the queries it opened go
@@ -64,6 +65,7 @@ impl Tools {
     pub fn close(&self, w: &mut World, item: lince_content::vocab::ItemId) {
         w.remove_item(item);
         self.todos.forget(w, item);
+        self.kanbans.forget(w, item);
     }
 
     /// The builder of an item of `kind`.
@@ -72,7 +74,7 @@ impl Tools {
             Kind::RecordCard => card::record_card(self.views.clone()),
             Kind::ProteinArea(def) => protein::protein_area(def),
             Kind::Todo(def) => todo::todo_in(def, self.todos.clone()),
-            Kind::Kanban(def) => kanban::kanban(def),
+            Kind::Kanban(def) => kanban::kanban_in(def, self.kanbans.clone()),
         }
     }
 }

@@ -212,6 +212,8 @@ pub struct World {
     pub wants_build: Vec<ItemId>,
     /// Named user operations: reported by tools, asked for or forbidden by the tutorial.
     pub ops: Operations,
+    /// Per item, the scope of what lives as long as the item and not only its rows (C-50).
+    kept: FxHashMap<ItemId, ScopeId>,
 }
 
 /// Named user operations (`05ah` #35: "completing and undoing are operations the tutorial can
@@ -330,6 +332,7 @@ impl World {
             early: FxHashMap::default(),
             wants_build: Vec::new(),
             ops: Operations::default(),
+            kept: FxHashMap::default(),
         }
     }
 
@@ -407,10 +410,29 @@ impl World {
         self.pause_owned(id, true);
     }
 
-    /// Closes an item (the user closed it, or its workspace went): its rows, the placements it
-    /// owns and the subscriptions it opened ([`World::open_query`]) go with it.
+    /// The scope of what lives as long as `item` and not only while it has rows (C-50): its view
+    /// state, the data binding of an Area whose cards are shown while its own box is not. Made
+    /// on first use; disposed by [`World::remove_item`].
+    pub fn kept_scope(&mut self, item: ItemId) -> ScopeId {
+        if let Some(&s) = self.kept.get(&item)
+            && self.rt.scope_alive(s)
+        {
+            return s;
+        }
+        let root = self.rt.root();
+        let s = self.new_scope_in(root);
+        self.kept.insert(item, s);
+        s
+    }
+
+    /// Closes an item (the user closed it, or its workspace went): its rows, its kept scope, the
+    /// placements it owns and the subscriptions it opened ([`World::open_query`],
+    /// [`World::hold_query`]) go with it.
     pub fn remove_item(&mut self, id: ItemId) {
         self.release_item(id);
+        if let Some(s) = self.kept.remove(&id) {
+            self.dispose(s);
+        }
         if let Some(keys) = self.placed.get(&id).map(|o| o.items.keys().copied().collect::<Vec<u64>>()) {
             self.despawn(id, keys);
         }

@@ -8,13 +8,13 @@
 use crate::card::{self, MUTED};
 use lince_content::bus::{FieldId, RecordId, RowKey, SubDemand, SubId, Value};
 use lince_content::list::{ListDef, RowBuilder};
-use lince_content::reactive::{Memo, RtExt, ScopeId, Signal};
+use lince_content::reactive::{Memo, RtExt, Signal};
 use lince_content::rows::{Action, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{rgba, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
+use lince_content::view_state::PerItem;
 use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, FieldBinding, World};
-use rustc_hash::FxHashMap;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -47,7 +47,6 @@ pub struct TodoDef {
 /// What a Todo keeps apart from its rows (`05ah` step 2).
 struct Kept {
     sub: SubId,
-    scope: ScopeId,
     /// The Protein the query uses; empty: the focus queue.
     protein: Signal<Arc<str>>,
     show_ids: Signal<bool>,
@@ -70,28 +69,13 @@ struct Kept {
 /// The Todos' kept state, by item, outside every item's scope.
 #[derive(Default)]
 pub struct TodoStore {
-    kept: RefCell<FxHashMap<ItemId, Rc<Kept>>>,
-    scope: Cell<Option<ScopeId>>,
+    kept: PerItem<Kept>,
 }
 
 impl TodoStore {
     fn kept(&self, w: &mut World, item: ItemId, def: &TodoDef) -> Rc<Kept> {
-        if let Some(k) = self.kept.borrow().get(&item) {
-            return k.clone();
-        }
-        let parent = match self.scope.get() {
-            Some(s) => s,
-            None => {
-                let root = w.rt.root();
-                let s = w.new_scope_in(root);
-                self.scope.set(Some(s));
-                s
-            }
-        };
-        let scope = w.new_scope_in(parent);
-        let k = w.within(scope, |w| Kept {
+        self.kept.get_or_make(w, item, |w| Kept {
             sub: def.sub,
-            scope,
             protein: w.signal(def.protein.clone()),
             show_ids: w.signal(def.show_ids),
             selected: w.signal(0u32),
@@ -102,17 +86,13 @@ impl TodoStore {
             protein_text: RefCell::new(def.protein.clone()),
             new_task: RefCell::new(def.new_task.clone()),
             fields: Cell::new(None),
-        });
-        let k = Rc::new(k);
-        self.kept.borrow_mut().insert(item, k.clone());
-        k
+        })
     }
 
     /// The settings to save with the workspace (#34): the Protein name, the ids toggle and the
     /// unsent text of "New task" (from the fields while the item has rows).
     pub fn settings(&self, w: &World, item: ItemId) -> Option<TodoDef> {
-        let kept = self.kept.borrow();
-        let k = kept.get(&item)?;
+        let k = self.kept.get(w, item)?;
         let live = k.fields.get();
         let text = |n: Option<NodeIdx>, kept: &RefCell<Arc<str>>| n.and_then(|n| w.field_text(n)).map(Arc::from).unwrap_or_else(|| kept.borrow().clone());
         Some(TodoDef { sub: k.sub, protein: text(live.map(|f| f.0), &k.protein_text), show_ids: w.peek(k.show_ids).unwrap_or(false), new_task: text(live.map(|f| f.1), &k.new_task) })
@@ -120,10 +100,7 @@ impl TodoStore {
 
     /// The Todo was closed: its kept state goes with it.
     pub fn forget(&self, w: &mut World, item: ItemId) {
-        let gone = self.kept.borrow_mut().remove(&item);
-        if let Some(k) = gone {
-            w.dispose(k.scope);
-        }
+        self.kept.forget(w, item);
     }
 }
 

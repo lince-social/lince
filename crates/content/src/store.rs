@@ -115,9 +115,11 @@ pub struct SubState {
     /// The query and demand it was opened with.
     pub query: Arc<str>,
     pub demand: SubDemand,
-    /// The item that opened it with [`World::open_query`]: paused while that item is released,
-    /// ended when it is removed. `None`: whoever subscribed ends it.
+    /// The item that opened it with [`World::open_query`] or [`World::hold_query`]: it ends
+    /// when that item is removed. `None`: whoever subscribed ends it.
     pub owner: Option<lince_wire::ItemId>,
+    /// Paused while the owner has no rows ([`World::open_query`]).
+    pub pause_with_rows: bool,
     /// Paused: the backend sends nothing live until it is resumed.
     pub paused: bool,
 }
@@ -459,8 +461,8 @@ impl World {
     pub fn subscribe(&mut self, sub: SubId, query: Arc<str>, demand: SubDemand) {
         let signal = self.sub_signal(sub);
         self.store.early.remove(&sub);
-        let owner = self.store.subs.get(&sub).and_then(|s| s.owner);
-        let old = self.store.subs.insert(sub, SubState { rev: 0, keys: Vec::new(), records: FxHashMap::default(), total: 0, ops: Vec::new(), signal, catching_up: false, closed: None, groups: None, query: query.clone(), demand: demand.clone(), owner, paused: false });
+        let (owner, pause_with_rows) = self.store.subs.get(&sub).map_or((None, false), |s| (s.owner, s.pause_with_rows));
+        let old = self.store.subs.insert(sub, SubState { rev: 0, keys: Vec::new(), records: FxHashMap::default(), total: 0, ops: Vec::new(), signal, catching_up: false, closed: None, groups: None, query: query.clone(), demand: demand.clone(), owner, pause_with_rows, paused: false });
         if let Some(old) = old
             && !old.keys.is_empty()
         {
@@ -476,6 +478,17 @@ impl World {
     /// With the query it is already open with, nothing is sent (a subscription someone else
     /// opened stays theirs); with another query it is issued again ("Use Protein").
     pub fn open_query(&mut self, item: lince_wire::ItemId, sub: SubId, query: Arc<str>, demand: SubDemand) {
+        self.own_query(item, sub, query, demand, true);
+    }
+
+    /// Opens a subscription that stays live as long as `item` exists, built or not, and ends
+    /// when it is removed: an Area whose cards show its rows while the Area's own box is not
+    /// shown (C-50). Otherwise as [`World::open_query`].
+    pub fn hold_query(&mut self, item: lince_wire::ItemId, sub: SubId, query: Arc<str>, demand: SubDemand) {
+        self.own_query(item, sub, query, demand, false);
+    }
+
+    fn own_query(&mut self, item: lince_wire::ItemId, sub: SubId, query: Arc<str>, demand: SubDemand, pause_with_rows: bool) {
         match self.store.subs.get_mut(&sub) {
             Some(s) if s.query == query => {
                 if s.paused {
@@ -489,6 +502,7 @@ impl World {
                 self.subscribe(sub, query, demand);
                 if let Some(s) = self.store.subs.get_mut(&sub) {
                     s.owner = Some(item);
+                    s.pause_with_rows = pause_with_rows;
                 }
             }
         }
@@ -508,7 +522,7 @@ impl World {
     pub(crate) fn pause_owned(&mut self, item: lince_wire::ItemId, paused: bool) {
         let mut out = Vec::new();
         for (&sub, s) in self.store.subs.iter_mut() {
-            if s.owner == Some(item) && s.paused != paused {
+            if s.owner == Some(item) && s.pause_with_rows && s.paused != paused {
                 s.paused = paused;
                 out.push(Request::SetDemand { sub, demand: SubDemand { live: !paused, ..s.demand.clone() } });
             }

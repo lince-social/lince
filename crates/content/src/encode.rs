@@ -543,6 +543,16 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
     HitMap::new(regions)
 }
 
+/// A chunk's flags: text, and images, which the Stage indexes to damage the chunks that show a
+/// slot when its texture lands, is replaced or is dropped.
+fn flags_of(prims: &[Prim], has_text: bool) -> u32 {
+    let mut f = if has_text { chunk_flags::HAS_TEXT } else { 0 };
+    if prims.iter().any(|p| p.kind_bits() == Kind::Image as u32) {
+        f |= chunk_flags::HAS_IMAGE;
+    }
+    f
+}
+
 /// Summary chunk of an item (`04c` C3): one frame `Rect` under the item's identity node and the
 /// title as glyph prims under a `SCREEN_SIZED` node, clipped by the box.
 fn encode_summary(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
@@ -578,7 +588,7 @@ fn encode_summary(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
         return;
     };
     let gu = glyph_uses(&mut uses);
-    up.chunks.push(ChunkPatch::Summary { range, bounds: Rect::from_xywh(0.0, 0.0, size[0], size[1]), flags: if gu.is_some() { chunk_flags::HAS_TEXT } else { 0 }, glyph_uses: gu });
+    up.chunks.push(ChunkPatch::Summary { range, bounds: Rect::from_xywh(0.0, 0.0, size[0], size[1]), flags: flags_of(&prims, gu.is_some()), glyph_uses: gu });
     if let Some(it) = w.items.get_mut(&item) {
         it.summary = Some(range);
         it.summary_slots = Some((id_slot, label_slot, clip));
@@ -713,7 +723,7 @@ fn publish_item(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
             continue;
         }
         let e = encode_owner(w, o);
-        let flags = if e.has_text { chunk_flags::HAS_TEXT } else { 0 };
+        let flags = flags_of(&e.prims, e.has_text);
         let mut uses = e.uses;
         let gu = glyph_uses(&mut uses);
         let range = {

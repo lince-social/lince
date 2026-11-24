@@ -3,27 +3,37 @@
 //! The board is a source Area that spawns the task cards, with seven column Areas inside it, owned
 //! by the Stage. Each column's entry rule sets its quantity and asserts its concept, its leaving
 //! rule sets quantity 0 and retracts the concept; Dynamics applies them when a card is dropped,
-//! as one ordinary Record edit. Column counts are values derived from the query's membership:
-//! they change when a row moves between columns and at no other time.
+//! and Content writes the result as one ordinary Record edit whose receipt goes back to Dynamics.
+//! Column counts are values derived from the query's membership: they change when a row moves
+//! between columns and at no other time. The query, the columns and their rules live as long as
+//! the board (C-50); its settings (which Protein feeds it) are kept per item and saved.
 
 use crate::card::{self, MUTED};
 use crate::protein::{protein_area, ProteinDef};
 use lince_content::bus::{SubId, Value};
 use lince_content::place::{AreaDef, SpawnMode};
-use lince_content::reactive::RtExt;
+use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{Action, NodeKind, Role, Semantics};
 use lince_content::style::{rgba, LayoutStyle, Sizing, Visual};
-use lince_content::vocab::{AreaRules, Decimal, QuantityOp, Rule};
-use lince_content::world::{Builder, World};
+use lince_content::view_state::PerItem;
+use lince_content::vocab::{AreaRules, Decimal, ItemId, QuantityOp, Rule};
+use lince_content::world::{Builder, FieldBinding, World};
+use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 /// The seven columns: title, quantity, concept (`05e` §12).
 pub const COLUMNS: [(&str, i64, &str); 7] = [("Backlog", 0, "backlog"), ("Todo", -1, "todo"), ("Next", -2, "next"), ("WIP", -3, "wip"), ("Review", -4, "review"), ("Done", 1, "done"), ("Documented", 2, "documented")];
 
+/// The longest Protein reference the settings take, in bytes (as the Todo's, `05ah` #9).
+pub const MAX_QUERY_BYTES: usize = 1024;
+
+/// The Kanban's settings, saved with the workspace.
 #[derive(Clone, Debug, PartialEq)]
 pub struct KanbanDef {
     pub sub: SubId,
-    pub query: std::sync::Arc<str>,
+    /// The Protein that feeds the board.
+    pub query: Arc<str>,
 }
 
 /// The entry and leaving rules of a column.
@@ -36,29 +46,90 @@ pub fn column_rules(quantity: i64, concept: &str) -> AreaRules {
     }
 }
 
-/// The builder of a Kanban item.
+/// What a board keeps apart from its rows.
+struct Kept {
+    sub: SubId,
+    /// The Protein the board shows.
+    query: Signal<Arc<str>>,
+    /// Whether its settings are open, and their unapplied text.
+    settings: Signal<bool>,
+    draft: RefCell<Arc<str>>,
+}
+
+/// The boards' kept state, by item.
+#[derive(Default)]
+pub struct KanbanStore {
+    kept: PerItem<Kept>,
+}
+
+impl KanbanStore {
+    /// The settings to save with the workspace.
+    pub fn settings(&self, w: &World, item: ItemId) -> Option<KanbanDef> {
+        let k = self.kept.get(w, item)?;
+        Some(KanbanDef { sub: k.sub, query: w.peek(k.query).unwrap_or_default() })
+    }
+
+    /// The board was closed: its kept state goes with it.
+    pub fn forget(&self, w: &mut World, item: ItemId) {
+        self.kept.forget(w, item);
+    }
+}
+
+/// The builder of a Kanban item, with its own kept state.
 pub fn kanban(def: KanbanDef) -> Builder {
+    kanban_in(def, Rc::new(KanbanStore::default()))
+}
+
+/// The builder of a Kanban item whose kept state lives in `store`.
+pub fn kanban_in(def: KanbanDef, store: Rc<KanbanStore>) -> Builder {
+    // The cards: one live query, spawned into the matching column Areas. Made once per board,
+    // so their data binding is made once (C-50).
+    let mut p = ProteinDef::new("Tasks", &def.query, def.sub);
+    p.spawn = SpawnMode::InAreas { areas: Vec::new() };
+    p.columns = 1;
+    let cards = protein_area(p);
+    let columns: Rc<PerItem<()>> = Rc::default();
     Rc::new(move |w: &mut World, item, root| {
-        let sub = def.sub;
+        let k = store.kept.get_or_make(w, item, |w| Kept { sub: def.sub, query: w.signal(def.query.clone()), settings: w.signal(false), draft: RefCell::new(def.query.clone()) });
+        let sub = k.sub;
         let q = w.schema.id("quantity");
-        let board = w.node(root, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0).pad(8.0), Visual { fill: rgba(232, 236, 244, 255), radius: 10.0, ..Visual::NONE });
-        // The cards first: one live query, spawned into the matching column Areas. It opens the
-        // subscription the column counts read.
-        let mut p = ProteinDef::new("Tasks", &def.query, sub);
-        p.spawn = SpawnMode::InAreas { areas: Vec::new() };
-        p.columns = 1;
-        let cards = protein_area(p);
+        let outer = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(6.0).pad(8.0), Visual { fill: rgba(232, 236, 244, 255), radius: 10.0, ..Visual::NONE });
+        // The bar: the title and the settings button.
+        let bar = w.node(outer, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(12.0), Visual::NONE);
+        let title = w.label(bar, LayoutStyle::default(), card::text(15.0, card::INK), "Kanban");
+        w.semantics(title, Semantics { role: Role::Label, ..Default::default() });
+        let k1 = k.clone();
+        let sb = w.label(bar, LayoutStyle::default().pad(2.0), card::text(12.0, card::ACCENT), "Settings");
+        w.on_click(sb, Action::Fn(Rc::new(move |w: &mut World, _| {
+            let open = w.peek(k1.settings).unwrap_or(false);
+            w.set(k1.settings, !open);
+        })));
+        w.semantics(sb, Semantics { role: Role::Button, name: Some("Settings".into()), ..Default::default() });
+        // The settings, while open: which Protein feeds the board.
+        let panel = w.node(outer, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+        let k2 = k.clone();
+        w.effect(move |w| {
+            if !w.get(k2.settings) {
+                return;
+            }
+            settings_panel(w, panel, &k2);
+        });
+        let board = w.node(outer, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
         let src = w.node(board, NodeKind::Box, LayoutStyle::column().w(Sizing::Fixed(0.0)).h(Sizing::Fixed(0.0)).clip(), Visual::NONE);
         cards(w, item, src);
-        // The column Areas: 680 × 640 each, side by side (`05e` §12).
-        let defs: Vec<AreaDef> = (0..COLUMNS.len()).map(|k| AreaDef { key: k as u32 + 1, rect: [8.0 + k as f32 * 688.0, 48.0, 680.0, 640.0], sort: None, attract: true }).collect();
-        w.areas(item, defs);
-        // Rules go to Dynamics once the Stage has named the Areas.
-        w.effect(move |w| {
-            let _ = w.placed_signal();
-            for (k, &(_, qty, concept)) in COLUMNS.iter().enumerate() {
-                w.untrack(|w| w.set_area_rules(item, k as u32 + 1, Some(column_rules(qty, concept))));
-            }
+        // The column Areas, 680 × 640 each side by side (`05e` §12), and their rules, which go to
+        // Dynamics once the Stage has named the Areas and again only when they change (C-47).
+        columns.get_or_make(w, item, |w| {
+            let defs: Vec<AreaDef> = (0..COLUMNS.len()).map(|k| AreaDef { key: k as u32 + 1, rect: [8.0 + k as f32 * 688.0, 48.0, 680.0, 640.0], sort: None, attract: true }).collect();
+            w.areas(item, defs);
+            w.effect(move |w| {
+                let _ = w.placed_signal();
+                w.untrack(|w| {
+                    for (k, &(_, qty, concept)) in COLUMNS.iter().enumerate() {
+                        w.set_area_rules(item, k as u32 + 1, Some(column_rules(qty, concept)));
+                    }
+                });
+            });
         });
         for &(title, qty, concept) in COLUMNS.iter() {
             let col = w.node(board, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).gap(4.0).pad(6.0), Visual { fill: rgba(246, 247, 250, 255), radius: 6.0, ..Visual::NONE });
@@ -74,7 +145,7 @@ pub fn kanban(def: KanbanDef) -> Builder {
             let c = w.bound_label(head, LayoutStyle::default(), card::text(12.0, MUTED), move |w| w.read(count).to_string().into());
             w.semantics(c, Semantics { role: Role::Label, name: Some(format!("{title} count").into()), ..Default::default() });
             let add = w.label(head, LayoutStyle::default().pad(2.0), card::text(12.0, card::ACCENT), "+");
-            let concept_s: std::sync::Arc<str> = concept.into();
+            let concept_s: Arc<str> = concept.into();
             w.on_click(add, Action::Fn(Rc::new(move |w: &mut World, _| {
                 // A blank Record in this column: its quantity, and its concept.
                 let mut values = Vec::new();
@@ -89,4 +160,50 @@ pub fn kanban(def: KanbanDef) -> Builder {
             w.semantics(add, Semantics { role: Role::Button, name: Some(format!("Add a task to {title}").into()), ..Default::default() });
         }
     })
+}
+
+/// The settings panel: the Protein reference, "Apply" (the board's query is issued again with
+/// it) and "Cancel".
+fn settings_panel(w: &mut World, panel: lince_content::rows::NodeIdx, k: &Rc<Kept>) {
+    let row = w.node(panel, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
+    let f = w.field(row, LayoutStyle::default().w(Sizing::Fixed(420.0)).pad(4.0), Visual { fill: rgba(255, 255, 255, 255), border: 1.0, border_colour: rgba(170, 176, 190, 255), radius: 4.0, shadow: None }, card::text(13.0, card::INK), FieldBinding::Local, false);
+    w.semantics(f, Semantics { role: Role::TextInput, name: Some("Protein name, slug or uid".into()), ..Default::default() });
+    let draft = k.draft.borrow().clone();
+    w.set_field_text(f, &draft);
+    if let Some(fs) = w.fields.get_mut(&f) {
+        fs.field.max_chars = 4096;
+    }
+    // Closed or applied: the draft is kept for the next opening.
+    let kd = k.clone();
+    w.on_cleanup(move |w| {
+        if let Some(t) = w.field_text(f) {
+            *kd.draft.borrow_mut() = Arc::from(t);
+        }
+    });
+    let msg = w.signal(Arc::<str>::from(""));
+    let ka = k.clone();
+    let apply = w.label(row, LayoutStyle::default().pad(4.0), card::text(13.0, card::ACCENT), "Apply");
+    w.on_click(apply, Action::Fn(Rc::new(move |w: &mut World, _| {
+        let name = w.field_text(f).map(|t| t.trim().to_string()).unwrap_or_default();
+        if name.is_empty() {
+            return w.set(msg, Arc::from("Name a Protein to show"));
+        }
+        if name.len() > MAX_QUERY_BYTES {
+            return w.set(msg, Arc::from("Protein reference is too long"));
+        }
+        let query: Arc<str> = name.into();
+        w.set(ka.query, query.clone());
+        let demand = w.store.subs.get(&ka.sub).map(|s| s.demand.clone());
+        if let Some(d) = demand {
+            w.subscribe(ka.sub, query, d);
+        }
+        w.set(ka.settings, false);
+    })));
+    w.semantics(apply, Semantics { role: Role::Button, name: Some("Apply".into()), ..Default::default() });
+    let kc = k.clone();
+    let cancel = w.label(row, LayoutStyle::default().pad(4.0), card::text(13.0, MUTED), "Cancel");
+    w.on_click(cancel, Action::Fn(Rc::new(move |w: &mut World, _| w.set(kc.settings, false))));
+    w.semantics(cancel, Semantics { role: Role::Button, name: Some("Cancel".into()), ..Default::default() });
+    let m = w.bound_label(panel, LayoutStyle::default(), card::text(12.0, MUTED), move |w| w.get(msg));
+    w.semantics(m, Semantics { role: Role::Label, name: Some("settings status".into()), ..Default::default() });
 }

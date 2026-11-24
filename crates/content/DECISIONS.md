@@ -234,6 +234,16 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   "This task is already complete" can be reached). "The task is no longer in this queue" is the
   answer when a row's "Done" names a Record the result no longer holds; rows rebind when their
   Record changes, so a stale press is dropped before that. Rows are measured: a body adds lines.
+- **C-50 — What lives as long as an item, not only its rows.** `World::kept_scope(item)` is a
+  scope that survives release and goes with `remove_item`; `view_state::PerItem<T>` keeps a
+  tool's state per item under it (the Todo's and the Kanban's). A Protein Area's data binding
+  (query, membership as placements, groups, filter, arrows) is made once there, with
+  `World::hold_query`: live while the Area exists, built or not, because its cards are items of
+  their own that may be shown while the Area's box is not. Before this, releasing the Area's
+  rows stopped its membership effect, and its card template was compiled again on each build.
+- **C-51 — The Kanban's settings** choose the Protein that feeds the board (a reference of at
+  most 1,024 bytes, as the Todo's); applying issues the board's query again, and the settings
+  are kept per item and saved. The columns' Areas and rules are made once per board.
 
 ## Not built in this round
 

@@ -311,13 +311,73 @@ fn the_kanban_names_its_columns_sends_their_rules_and_counts() {
     d.attach();
     snapshot(&mut d, 4, vec![row(1, "a", -1, "task", &[]), row(2, "b", -1, "task", &[]), row(3, "c", -4, "task", &[])]);
     d.pump();
-    let rules = d.rules_sent().len();
-    assert!(rules >= 7, "the seven columns' rules went to Dynamics: {rules}");
+    assert_eq!(d.rules_sent().len(), 7, "the seven columns' rules went to Dynamics, once each");
     d.wait(Wait::Value(Role::Label, "Todo count".into(), "2".into()), 3).unwrap();
     d.wait(Wait::Value(Role::Label, "Review count".into(), "1".into()), 3).unwrap();
-    // A drop from Todo into Review: Dynamics' write is one edit; both counts follow in its turn.
-    d.w().mutate(1, 3, Value::Int(-4));
+    // More answers from the Stage (a new row spawned) send no rule again (C-47).
+    d.c.bus.push_back(Envelope { stamp: 2, body: Body::Delta(Box::new(Delta { sub: 4, base: 1, rev: 2, total: 4, list: smallvec![ListOp::Insert { at: 3, key: 4, row: Some(Box::new(row(4, "d", 0, "task", &[]))) }], patches: smallvec![] })) });
+    d.pump();
+    assert_eq!(d.rules_sent().len(), 7, "unchanged rules are not sent again");
+    d.wait(Wait::Value(Role::Label, "Backlog count".into(), "1".into()), 3).unwrap();
+}
+
+/// A card dropped from "Todo" into "Review": Dynamics decides with the columns' rules and sends
+/// one write through its ring; Content makes it one ordinary edit (quantity and concepts), both
+/// counts follow in that turn, and the receipt goes back to Dynamics (`05z` §6, D-20).
+#[test]
+fn a_drop_through_the_dynamics_ring_is_one_edit_with_its_receipt_back() {
+    use lince_content::vocab::{Decimal, QuantityOp};
+    use lince_wire::dynamics::{Change, DynContentEvent};
+    use lince_wire::DynCmd;
+    let (mut d, tools) = setup();
+    d.w().add_item(1, "Board", tools.builder(Kind::Kanban(KanbanDef { sub: 4, query: "tasks".into() })));
+    d.place(1, [0.0, 0.0], [1900.0, 700.0], Lod::Live);
+    d.pump();
+    d.attach();
+    snapshot(&mut d, 4, vec![row(1, "a", -1, "task", &[]), row(2, "b", -1, "task", &[]), row(3, "c", -4, "task", &[])]);
+    d.pump();
+    d.c.w.dyn_out.clear();
+    let change = Change { record: 1, quantity: Some(QuantityOp::Set(Decimal::int(-4))), assert: vec!["review".into()], retract: vec!["todo".into()], assign: vec![], unassign: vec![], fired: vec![] };
+    d.c.dynamics(DynContentEvent::Write { world: 1, tick: 40, row: 7, change });
     d.pump();
     d.wait(Wait::Value(Role::Label, "Todo count".into(), "1".into()), 3).unwrap();
     d.wait(Wait::Value(Role::Label, "Review count".into(), "2".into()), 3).unwrap();
+    let id = match d.c.w.store.out.iter().rev().find(|r| matches!(r, Request::Change { .. })) {
+        Some(Request::Change { id, record: 1, quantity: Some((3, Value::Int(-4))), assert, retract, .. }) if &*assert[0] == "review" && &*retract[0] == "todo" => *id,
+        other => panic!("one edit with the quantity and both concepts: {other:?}"),
+    };
+    d.c.bus.push_back(Envelope { stamp: 3, body: Body::Receipt(Receipt::Mutation { id, result: Ok(MutationOk { record_rev: 2, warnings: Vec::new() }) }) });
+    d.pump();
+    assert!(d.c.w.dyn_out.iter().any(|c| matches!(c, DynCmd::Receipt { world: 1, record: 1, accepted: true })), "the receipt went back to Dynamics");
+}
+
+#[test]
+fn the_kanban_settings_choose_its_protein_and_are_saved() {
+    let (mut d, tools) = setup();
+    d.w().add_item(1, "Board", tools.builder(Kind::Kanban(KanbanDef { sub: 4, query: "tasks".into() })));
+    d.place(1, [0.0, 0.0], [1900.0, 700.0], Lod::Live);
+    d.pump();
+    d.attach();
+    assert!(d.find(Role::TextInput, "Protein name, slug or uid").is_none(), "settings start closed");
+    d.click(Role::Button, "Settings").unwrap();
+    d.wait(Wait::Value(Role::TextInput, "Protein name, slug or uid".into(), "tasks".into()), 3).unwrap();
+    let f = d.find(Role::TextInput, "Protein name, slug or uid").unwrap();
+    d.w().set_field_text(f, &"p".repeat(1025));
+    d.click(Role::Button, "Apply").unwrap();
+    d.wait(Wait::Value(Role::Label, "settings status".into(), "Protein reference is too long".into()), 3).unwrap();
+    let f = d.find(Role::TextInput, "Protein name, slug or uid").unwrap();
+    d.w().set_field_text(f, "Sprint 12");
+    d.click(Role::Button, "Apply").unwrap();
+    assert!(d.c.w.store.out.iter().any(|r| matches!(r, Request::Subscribe { sub: 4, query, .. } if &**query == "Sprint 12")), "the board's query was issued again");
+    d.wait(Wait::Absent(Role::TextInput, "Protein name, slug or uid".into()), 3).unwrap();
+    match tools.settings(&d.c.w, 1) {
+        Some(Kind::Kanban(k)) => assert_eq!(k, KanbanDef { sub: 4, query: "Sprint 12".into() }),
+        other => panic!("{other:?}"),
+    }
+    // Released and rebuilt: the board's query and columns were made once and stay.
+    d.w().release_item(1);
+    d.pump();
+    d.w().build_item(1);
+    d.pump();
+    assert_eq!(d.c.w.store.out.iter().filter(|r| matches!(r, Request::Subscribe { sub: 4, .. })).count(), 2, "no query issued again by the rebuild");
 }

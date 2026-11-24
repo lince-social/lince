@@ -361,6 +361,9 @@ impl<H: Host> Stage<H> {
             let view = &mut self.shell.views[vf.id as usize];
             view.drawn_camera = Some(view.camera);
         }
+        if let Some(fd) = recorded.submitted.fence.as_ref() {
+            self.host.render_done(o, serial, std::os::fd::AsFd::as_fd(fd));
+        }
         self.host.present(
             o,
             PresentInfo { serial, target_vblank, target: acquired.image, present_wait: recorded.submitted.present_wait },

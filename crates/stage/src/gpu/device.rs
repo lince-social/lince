@@ -151,6 +151,12 @@ impl Gpu {
     /// Loads Vulkan, selects a physical device that satisfies the design's requirements and
     /// creates the one device with its one queue.
     pub fn new(cfg: DeviceConfig) -> GpuResult<Gpu> {
+        Self::new_on_node(cfg, None)
+    }
+
+    /// As [`Gpu::new`], on the physical device whose DRM primary or render node is `drm_node`
+    /// (major, minor): the GPU that drives the displays (a KMS host). `None`: any suitable device.
+    pub fn new_on_node(cfg: DeviceConfig, drm_node: Option<(i64, i64)>) -> GpuResult<Gpu> {
         // SAFETY: loading the system Vulkan loader runs its initialisers; nothing else in the
         // process has a conflicting loader instance.
         let entry = unsafe { ash::Entry::load() }.map_err(|e| GpuError::Platform(format!("Vulkan loader: {e}")))?;
@@ -182,7 +188,7 @@ impl Gpu {
         let instance = unsafe { entry.create_instance(&inst_info, None) }.ctx("vkCreateInstance")?;
 
         // From here on, destroy the instance on every error path.
-        let picked = match pick_device(&instance, cfg) {
+        let picked = match pick_device(&instance, cfg, drm_node) {
             Ok(p) => p,
             Err(e) => {
                 // SAFETY: nothing was created from the instance yet.
@@ -321,13 +327,16 @@ struct Picked {
 
 /// Selects the first physical device that meets every requirement, preferring real GPUs over
 /// software rasterisers.
-fn pick_device(instance: &ash::Instance, cfg: DeviceConfig) -> GpuResult<Picked> {
+fn pick_device(instance: &ash::Instance, cfg: DeviceConfig, drm_node: Option<(i64, i64)>) -> GpuResult<Picked> {
     // SAFETY: plain enumeration on a valid instance.
     let pdevs = unsafe { instance.enumerate_physical_devices() }.ctx("vkEnumeratePhysicalDevices")?;
     let mut best: Option<(u32, Picked)> = None;
     let mut reasons: Vec<String> = Vec::new();
     for pdev in pdevs {
         match check_device(instance, pdev, cfg) {
+            Ok((_, p)) if drm_node.is_some_and(|n| p.info.drm_primary != Some(n) && p.info.drm_render != Some(n)) => {
+                reasons.push(format!("{}: not DRM node {:?}", p.info.name, drm_node));
+            }
             Ok((rank, p)) => {
                 if best.as_ref().is_none_or(|(r, _)| rank > *r) {
                     best = Some((rank, p));

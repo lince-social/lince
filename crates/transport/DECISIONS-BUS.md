@@ -240,7 +240,22 @@ its metadata size), and exported a new snapshot.
    and check the snapshot size; on the in-place path the exact history limit bounds the document
    (a binary snapshot is smaller than the JSON history).
 
-5. **What stays proportional to the text.** The database row keeps the whole title and body
+6. **Measured** (`tests/text_edit_cost.rs`, debug build, under the lock but with one build running
+   (lince-next), load average 12–14, package 93 °C; before = the parent of d13378ff, after = this
+   tree; round-robin, three runs each of 120 keystrokes on a 100 KB body; median [range]):
+
+   | Per keystroke | Before | After |
+   | --- | --- | --- |
+   | client delta, apply p50 | 44.2 ms [31.4–72.3] | 15.0 ms [12.2–36.6] |
+   | client delta, apply p95 | 139.7 ms | 41.4 ms |
+   | of which the guard (prepare) | 43.9 ms [23.3–46.8] | 1.8 ms [1.6–1.9] |
+   | — candidate import / build / snapshot export / history validation | 30.0 / 6.8 / 5.0 / 0.7 ms | 0 / 0 / 0.08 / 0 ms |
+   | — in-place import and settle | — | 1.1 ms |
+   | of which persistence (transaction, fsync, whole body row) | 25.1 ms | 13.0 ms |
+   | Cell text write (`EditRecordText`), p50 | 46.6 ms [39.3–70.1] | 23.9 ms [19.2–92.4] |
+   | Cell text write, p95 | 109.2 ms | 32.1 ms |
+
+7. **What stays proportional to the text.** The database row keeps the whole title and body
    (`UPDATE record SET head, body`), and the touched text is materialised for it; the record's
    previous body is still read once to check for compositions. Those follow the text's length,
    not its history.
@@ -260,6 +275,12 @@ its metadata size), and exported a new snapshot.
   occurrence row's `entry` is null. It fails identically on the parent of d13378ff, extracted with
   `git archive` and given only the `BinaryAssertionRow: Clone` fix (without which protein's library
   tests did not compile, so this suite had not been run). Recurrence code is not touched by D.
+- `engine` test `record_edits`: four tests fail (`delegated_message_authorship_requires_the_agents_operator`
+  with "Fiote automation requires the local interface session",
+  `binary_assertion_actions_annotate_affected_records`,
+  `refine_turns_unary_assertion_into_binary_under_same_predicate`,
+  `message_drafts_are_private_restart_safe_and_consumed_only_after_send`). The same four fail on the
+  parent of d13378ff; none touches collaborative text or subscriptions.
 - `nucleus` test `supply_trail` does not compile on this checkout: it `include_str!`s
   `institute/trails/lince/habits/simple/Supply.lingua`, which is not in the repository (nor in the
   parent of d13378ff).

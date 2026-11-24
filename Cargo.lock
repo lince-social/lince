@@ -9173,6 +9173,16 @@ dependencies = [
 [[package]]
 name = "lince-compositor"
 version = "0.1.0"
+dependencies = [
+ "rustix 1.1.6",
+ "smallvec",
+ "smithay",
+ "tracing",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-misc",
+ "wayland-protocols-wlr",
+]
 
 [[package]]
 name = "lince-content"

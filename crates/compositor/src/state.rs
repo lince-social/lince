@@ -1,0 +1,422 @@
+//! The state Smithay dispatches into: every global, the records the compositor keeps per surface
+//! and role, and the event list the caller drains.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex};
+
+use smithay::input::{Seat, SeatState};
+use smithay::output::Output;
+use smithay::reexports::wayland_server::backend::{ClientData, ClientId as WlClientId, DisconnectReason};
+use smithay::reexports::wayland_server::protocol::wl_callback::WlCallback;
+use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::reexports::wayland_server::{Client, DisplayHandle, Resource};
+use smithay::wayland::compositor::{self, CompositorClientState, CompositorState};
+use smithay::wayland::cursor_shape::CursorShapeManagerState;
+use smithay::wayland::dmabuf::{DmabufFeedbackBuilder, DmabufGlobal, DmabufState};
+use smithay::wayland::fractional_scale::FractionalScaleManagerState;
+use smithay::wayland::idle_inhibit::IdleInhibitManagerState;
+use smithay::wayland::input_method::InputMethodManagerState;
+use smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitState;
+use smithay::wayland::output::OutputManagerState;
+use smithay::wayland::pointer_constraints::PointerConstraintsState;
+use smithay::wayland::presentation::{PresentationFeedbackCallback, PresentationState};
+use smithay::wayland::relative_pointer::RelativePointerManagerState;
+use smithay::wayland::selection::data_device::DataDeviceState;
+use smithay::wayland::selection::primary_selection::PrimarySelectionState;
+use smithay::wayland::session_lock::{SessionLockManagerState, SessionLocker};
+use smithay::wayland::shell::wlr_layer::{LayerSurface, WlrLayerShellState};
+use smithay::wayland::shell::xdg::decoration::XdgDecorationState;
+use smithay::wayland::shell::xdg::{PopupSurface, PositionerState, ToplevelSurface, XdgShellState};
+use smithay::wayland::single_pixel_buffer::SinglePixelBufferState;
+use smithay::wayland::text_input::TextInputManagerState;
+use smithay::wayland::viewporter::ViewporterState;
+use smithay::wayland::xdg_activation::XdgActivationState;
+
+use crate::buffer::BufferRegistry;
+use crate::event::{Event, SurfaceCommit, TreeEntry};
+use crate::types::*;
+
+/// Per-client data kept by the Wayland backend.
+pub(crate) struct ClientState {
+    pub compositor: CompositorClientState,
+    pub id: ClientId,
+    pub caps: ClientCaps,
+    disconnected: Arc<Mutex<Vec<ClientId>>>,
+}
+
+impl ClientData for ClientState {
+    fn disconnected(&self, _client_id: WlClientId, _reason: DisconnectReason) {
+        if let Ok(mut list) = self.disconnected.lock() {
+            list.push(self.id);
+        }
+    }
+}
+
+/// The compositor's id for a surface, stored in the surface's data map.
+pub(crate) struct SurfaceIdCell(pub SurfaceId);
+
+/// What the compositor remembers about one surface.
+pub(crate) struct SurfaceRec {
+    pub wl: WlSurface,
+    pub client: ClientId,
+    pub role: Option<Role>,
+    /// Number of content updates that became current.
+    pub serial: u64,
+    /// The buffer shown now and its size in pixels.
+    pub buffer: Option<(BufferId, [i32; 2])>,
+    /// Scale, transform and viewport of the last update, to tell whether damage must be full.
+    pub geometry_key: (i32, Transform, Option<RectF>, Option<[i32; 2]>),
+    /// Frame callbacks waiting, with the commit that asked for them.
+    pub frame_callbacks: Vec<(u64, WlCallback)>,
+    /// Presentation feedback waiting, with the commit it belongs to.
+    pub feedbacks: Vec<(u64, Vec<PresentationFeedbackCallback>)>,
+    pub mapped: bool,
+    /// Preferred scale last told to the surface.
+    pub scale: Option<f64>,
+    /// Outputs the surface was told it is on.
+    pub outputs: Vec<OutputId>,
+    /// Size in surface-local units, input region and window geometry of the current state.
+    pub size: [i32; 2],
+    pub input: Option<Region>,
+    pub window_geometry: Option<Rect>,
+}
+
+pub(crate) struct ToplevelRec {
+    pub toplevel: ToplevelSurface,
+    /// `ToplevelNeedsConfigure` was emitted and no configure has been sent since.
+    pub awaiting_configure: bool,
+    /// The decoration mode last told to the program.
+    pub decoration: Option<DecorationMode>,
+    /// What the program asked for (`None`: no preference or no decoration object).
+    pub requested_decoration: Option<DecorationMode>,
+    pub has_decoration_object: bool,
+    /// The last configure the caller asked for.
+    pub last: Option<ToplevelConfigure>,
+}
+
+pub(crate) struct PopupRec {
+    pub popup: PopupSurface,
+    pub parent: Option<SurfaceId>,
+    pub positioner: PositionerState,
+    /// Placement relative to the parent's window geometry.
+    pub geometry: Rect,
+    pub announced: bool,
+}
+
+pub(crate) struct LayerRec {
+    pub layer: LayerSurface,
+    pub output: Option<OutputId>,
+    pub kind: Layer,
+    /// Creation order, for stable arrangement.
+    pub order: u64,
+    pub placed: Option<Rect>,
+    pub configured_size: Option<[i32; 2]>,
+}
+
+pub(crate) struct OutputRec {
+    pub output: Output,
+    pub desc: OutputDesc,
+    pub usable: Rect,
+}
+
+/// The state of the session lock (`02d` §9.2, `04c` C10).
+#[derive(Default)]
+pub(crate) enum LockState {
+    #[default]
+    Unlocked,
+    /// A locker asked; the caller has not confirmed yet.
+    Locking(SessionLocker),
+    Locked,
+}
+
+/// An explicit popup grab: the popups of one client that hold the keyboard, oldest first.
+pub(crate) struct PopupGrab {
+    pub client: ClientId,
+    pub stack: Vec<SurfaceId>,
+}
+
+/// Globals Smithay serves through its delegates only; held for the life of the display.
+#[expect(dead_code, reason = "these handles are only kept alive; Smithay never asks for them back")]
+pub(crate) struct Globals {
+    pub xdg_decoration: XdgDecorationState,
+    pub viewporter: ViewporterState,
+    pub fractional_scale: FractionalScaleManagerState,
+    pub presentation: PresentationState,
+    pub cursor_shape: CursorShapeManagerState,
+    pub pointer_constraints: PointerConstraintsState,
+    pub relative_pointer: RelativePointerManagerState,
+    pub text_input: TextInputManagerState,
+    pub input_method: InputMethodManagerState,
+    pub idle_inhibit: IdleInhibitManagerState,
+    pub output_manager: OutputManagerState,
+    pub single_pixel: SinglePixelBufferState,
+}
+
+pub(crate) struct State {
+    pub dh: DisplayHandle,
+    pub config: Config,
+
+    pub compositor: CompositorState,
+    /// Never read: owning the handles is the point.
+    _globals: Globals,
+    pub dmabuf: DmabufState,
+    pub dmabuf_global: Option<DmabufGlobal>,
+    pub xdg_shell: XdgShellState,
+    pub seat_state: SeatState<State>,
+    pub seat: Seat<State>,
+    pub data_device: DataDeviceState,
+    pub primary_selection: PrimarySelectionState,
+    pub activation: XdgActivationState,
+    pub layer_shell: WlrLayerShellState,
+    pub session_lock: SessionLockManagerState,
+    pub shortcuts_inhibit: KeyboardShortcutsInhibitState,
+
+    pub events: Vec<Event>,
+    next_id: u64,
+    pub clients: HashMap<ClientId, Client>,
+    pub disconnected: Arc<Mutex<Vec<ClientId>>>,
+
+    pub surfaces: HashMap<SurfaceId, SurfaceRec>,
+    pub toplevels: HashMap<SurfaceId, ToplevelRec>,
+    pub popups: HashMap<SurfaceId, PopupRec>,
+    pub layers: HashMap<SurfaceId, LayerRec>,
+    pub lock_surfaces: HashMap<SurfaceId, OutputId>,
+    pub lock_handles: HashMap<SurfaceId, smithay::wayland::session_lock::LockSurface>,
+    pub outputs: HashMap<OutputId, OutputRec>,
+    /// Output for layer surfaces that name none.
+    pub active_output: Option<OutputId>,
+    pub buffers: BufferRegistry,
+
+    /// Commits of synchronised subsurfaces waiting for the surface that closes their group.
+    pub pending_group: Vec<SurfaceCommit>,
+    /// Roots whose flattened tree must be recomputed, and the trees last reported.
+    pub dirty_trees: HashSet<SurfaceId>,
+    pub trees: HashMap<SurfaceId, Vec<TreeEntry>>,
+    /// Outputs whose layer surfaces must be arranged again.
+    pub dirty_outputs: HashSet<OutputId>,
+
+    /// Popup constraint rectangles per root, in the root's window-geometry coordinates.
+    pub popup_constraints: HashMap<SurfaceId, Rect>,
+    pub popup_grab: Option<PopupGrab>,
+    pub lock: LockState,
+
+    /// What the caller asked to focus; the keyboard may be redirected to a grabbing popup.
+    pub keyboard_target: Option<SurfaceId>,
+    pub pointer_target: Option<SurfaceId>,
+    /// Surfaces with an active pointer constraint, as last reported.
+    pub active_constraints: HashSet<SurfaceId>,
+    /// Activation tokens the caller created for programs it launches.
+    pub caller_tokens: HashSet<String>,
+    /// Serials of recent input events and the client each went to.
+    pub recent_serials: crate::seat::RecentSerials,
+}
+
+pub(crate) const CLOCK_MONOTONIC: u32 = 1;
+
+impl State {
+    pub(crate) fn new(dh: DisplayHandle, config: Config) -> Result<Self, Error> {
+        let compositor = CompositorState::new_v6::<State>(&dh);
+        let shm_formats: Vec<u32> =
+            config.shm_formats.iter().copied().filter(|f| crate::shm::bytes_per_pixel(*f).is_some()).collect();
+        dh.create_global::<State, smithay::reexports::wayland_server::protocol::wl_shm::WlShm, _>(
+            1,
+            crate::shm::ShmGlobalData { formats: shm_formats },
+        );
+        let mut dmabuf = DmabufState::new();
+        let dmabuf_global = match &config.dmabuf {
+            Some(cfg) => {
+                let feedback = build_feedback(cfg)?;
+                Some(dmabuf.create_global_with_default_feedback::<State>(&dh, &feedback))
+            }
+            None => None,
+        };
+        let xdg_shell = XdgShellState::new::<State>(&dh);
+        let xdg_decoration = XdgDecorationState::new::<State>(&dh);
+        let viewporter = ViewporterState::new::<State>(&dh);
+        let fractional_scale = FractionalScaleManagerState::new::<State>(&dh);
+        let presentation = PresentationState::new::<State>(&dh, CLOCK_MONOTONIC);
+        let mut seat_state = SeatState::new();
+        let mut seat = seat_state.new_wl_seat(&dh, config.seat_name.clone());
+        let kb = &config.keyboard;
+        let xkb = smithay::input::keyboard::XkbConfig {
+            rules: &kb.rules,
+            model: &kb.model,
+            layout: &kb.layout,
+            variant: &kb.variant,
+            options: kb.options.clone(),
+        };
+        seat.add_keyboard(xkb, kb.repeat_delay_ms, kb.repeat_rate)
+            .map_err(|e| Error::Keymap(format!("{e:?}")))?;
+        seat.add_pointer();
+        seat.add_touch();
+        let cursor_shape = CursorShapeManagerState::new::<State>(&dh);
+        let data_device = DataDeviceState::new::<State>(&dh);
+        let primary_selection = PrimarySelectionState::new::<State>(&dh);
+        let activation = XdgActivationState::new::<State>(&dh);
+        let layer_shell = WlrLayerShellState::new_with_filter::<State, _>(&dh, |c| caps_of(c).layer_shell);
+        let session_lock = SessionLockManagerState::new::<State, _>(&dh, |c| caps_of(c).session_lock);
+        let pointer_constraints = PointerConstraintsState::new::<State>(&dh);
+        let relative_pointer = RelativePointerManagerState::new::<State>(&dh);
+        let text_input = TextInputManagerState::new::<State>(&dh);
+        let input_method = InputMethodManagerState::new::<State, _>(&dh, |c| caps_of(c).input_method);
+        let idle_inhibit = IdleInhibitManagerState::new::<State>(&dh);
+        let shortcuts_inhibit = KeyboardShortcutsInhibitState::new::<State>(&dh);
+        let output_manager = OutputManagerState::new_with_xdg_output::<State>(&dh);
+        let single_pixel = SinglePixelBufferState::new::<State>(&dh);
+
+        Ok(State {
+            dh,
+            config,
+            compositor,
+            _globals: Globals {
+                xdg_decoration,
+                viewporter,
+                fractional_scale,
+                presentation,
+                cursor_shape,
+                pointer_constraints,
+                relative_pointer,
+                text_input,
+                input_method,
+                idle_inhibit,
+                output_manager,
+                single_pixel,
+            },
+            dmabuf,
+            dmabuf_global,
+            xdg_shell,
+            seat_state,
+            seat,
+            data_device,
+            primary_selection,
+            activation,
+            layer_shell,
+            session_lock,
+            shortcuts_inhibit,
+            events: Vec::new(),
+            next_id: 0,
+            clients: HashMap::new(),
+            disconnected: Arc::new(Mutex::new(Vec::new())),
+            surfaces: HashMap::new(),
+            toplevels: HashMap::new(),
+            popups: HashMap::new(),
+            layers: HashMap::new(),
+            lock_surfaces: HashMap::new(),
+            lock_handles: HashMap::new(),
+            outputs: HashMap::new(),
+            active_output: None,
+            buffers: BufferRegistry::default(),
+            pending_group: Vec::new(),
+            dirty_trees: HashSet::new(),
+            trees: HashMap::new(),
+            dirty_outputs: HashSet::new(),
+            popup_constraints: HashMap::new(),
+            popup_grab: None,
+            lock: LockState::Unlocked,
+            keyboard_target: None,
+            pointer_target: None,
+            active_constraints: HashSet::new(),
+            caller_tokens: HashSet::new(),
+            recent_serials: Default::default(),
+        })
+    }
+
+    pub(crate) fn next_id(&mut self) -> u64 {
+        self.next_id += 1;
+        self.next_id
+    }
+
+    pub(crate) fn new_client_state(&mut self, caps: ClientCaps) -> ClientState {
+        let id = ClientId(self.next_id());
+        ClientState { compositor: CompositorClientState::default(), id, caps, disconnected: self.disconnected.clone() }
+    }
+
+    pub(crate) fn emit(&mut self, event: Event) {
+        self.events.push(event);
+    }
+
+    /// The compositor's id for a Wayland surface, if it has one.
+    pub(crate) fn id_of(surface: &WlSurface) -> Option<SurfaceId> {
+        if !surface.is_alive() {
+            return None;
+        }
+        compositor::with_states(surface, |s| s.data_map.get::<SurfaceIdCell>().map(|c| c.0))
+    }
+
+    pub(crate) fn wl(&self, id: SurfaceId) -> Option<WlSurface> {
+        self.surfaces.get(&id).map(|r| r.wl.clone()).filter(|s| s.is_alive())
+    }
+
+    pub(crate) fn client_of_surface(&self, id: SurfaceId) -> Option<ClientId> {
+        self.surfaces.get(&id).map(|r| r.client)
+    }
+
+    pub(crate) fn output_of(&self, wl_output: &smithay::reexports::wayland_server::protocol::wl_output::WlOutput) -> Option<OutputId> {
+        let output = Output::from_resource(wl_output)?;
+        self.outputs.iter().find(|(_, r)| r.output == output).map(|(id, _)| *id)
+    }
+
+    /// The root of a surface's subsurface tree.
+    pub(crate) fn subsurface_root(surface: &WlSurface) -> WlSurface {
+        let mut s = surface.clone();
+        while let Some(p) = compositor::get_parent(&s) {
+            s = p;
+        }
+        s
+    }
+
+    pub(crate) fn is_locked(&self) -> bool {
+        !matches!(self.lock, LockState::Unlocked)
+    }
+}
+
+/// Capabilities of a client, from its data.
+pub(crate) fn caps_of(client: &Client) -> ClientCaps {
+    client.get_data::<ClientState>().map(|d| d.caps).unwrap_or(ClientCaps::none())
+}
+
+pub(crate) fn client_id_of(client: &Client) -> Option<ClientId> {
+    client.get_data::<ClientState>().map(|d| d.id)
+}
+
+pub(crate) fn build_feedback(cfg: &DmabufConfig) -> Result<smithay::wayland::dmabuf::DmabufFeedback, Error> {
+    use smithay::backend::allocator::{Format, Fourcc, Modifier};
+    use smithay::reexports::wayland_protocols::wp::linux_dmabuf::zv1::server::zwp_linux_dmabuf_feedback_v1::TrancheFlags;
+    fn formats(map: &std::collections::BTreeMap<u32, Vec<u64>>) -> Vec<Format> {
+        let mut out = Vec::new();
+        for (fourcc, modifiers) in map {
+            let Ok(code) = Fourcc::try_from(*fourcc) else { continue };
+            out.extend(modifiers.iter().map(|m| Format { code, modifier: Modifier::from(*m) }));
+        }
+        out
+    }
+    let mut builder = DmabufFeedbackBuilder::new(cfg.main_device, formats(&cfg.formats));
+    for t in &cfg.tranches {
+        let flags = if t.scanout { TrancheFlags::Scanout } else { TrancheFlags::empty() };
+        builder = builder.add_preference_tranche(t.target_device, Some(flags), formats(&t.formats));
+    }
+    builder.build().map_err(|e| Error::Dmabuf(e.to_string()))
+}
+
+smithay::delegate_compositor!(State);
+smithay::delegate_dmabuf!(State);
+smithay::delegate_xdg_shell!(State);
+smithay::delegate_xdg_decoration!(State);
+smithay::delegate_viewporter!(State);
+smithay::delegate_fractional_scale!(State);
+smithay::delegate_presentation!(State);
+smithay::delegate_seat!(State);
+smithay::delegate_cursor_shape!(State);
+smithay::delegate_data_device!(State);
+smithay::delegate_primary_selection!(State);
+smithay::delegate_xdg_activation!(State);
+smithay::delegate_layer_shell!(State);
+smithay::delegate_session_lock!(State);
+smithay::delegate_pointer_constraints!(State);
+smithay::delegate_relative_pointer!(State);
+smithay::delegate_text_input_manager!(State);
+smithay::delegate_input_method_manager!(State);
+smithay::delegate_idle_inhibit!(State);
+smithay::delegate_keyboard_shortcuts_inhibit!(State);
+smithay::delegate_output!(State);
+smithay::delegate_single_pixel_buffer!(State);

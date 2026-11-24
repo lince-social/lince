@@ -5,7 +5,35 @@ edition = "2024"
 publish = false
 description = "The protocol side of the new interface core: other programs' windows on Smithay, driven from the Stage thread."
 
+[lib]
+name = "lince_compositor"
+path = "src/lib.rs"
+
+# Hosts one real Wayland program on a socket of its own, nested in the running compositor
+# (Niri), shows its shared-memory frames in a window there, and logs every commit.
+[[bin]]
+name = "compositor-demo"
+path = "src/bin/compositor-demo.rs"
+required-features = ["demo"]
+
+[features]
+default = []
+demo = ["dep:wayland-client", "dep:wayland-protocols"]
+
 [dependencies]
+smithay = { version = "=0.7.0", default-features = false, features = ["wayland_frontend"] }
+rustix = { version = "=1.1.6", features = ["event", "fs", "net", "pipe"] }
+smallvec = "=1.16.6"
+tracing = "=0.1.44"
+# demo only
+wayland-client = { version = "=0.31.15", optional = true }
+wayland-protocols = { version = "=0.32.13", features = ["client"], optional = true }
+
+[dev-dependencies]
+wayland-client = "=0.31.15"
+wayland-protocols = { version = "=0.32.13", features = ["client", "staging", "unstable"] }
+wayland-protocols-wlr = { version = "=0.3.12", features = ["client"] }
+wayland-protocols-misc = { version = "=0.3.12", features = ["client"] }
 
 [lints]
 workspace = true

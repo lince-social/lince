@@ -1,0 +1,432 @@
+//! The seat: keyboard (xkbcommon), pointer and touch, as the Stage routes them.
+//!
+//! The Stage hit-tests and decides every target (`02e` §10.2, `04c` C12); these calls only
+//! deliver. Coordinates are always surface-local: the Stage maps the device position through
+//! the window's placement, zoom, rotation or 3D mounting into the surface itself. Smithay's
+//! pointer is therefore given each target with origin (0, 0), and the Stage keeps the implicit
+//! grab — the same target from a press to its release — as its own routing does.
+//!
+//! The compositor still enforces two rules of its own: while the session is locked only lock
+//! surfaces receive input (`02e` N4), and while a program holds an explicit popup grab no other
+//! program receives pointer events and a press outside dismisses the popups.
+
+use std::collections::VecDeque;
+
+use smithay::backend::input::{Axis, AxisRelativeDirection, AxisSource as SAxisSource, ButtonState, KeyState, TouchSlot};
+use smithay::input::keyboard::{xkb, Keycode, ModifiersState};
+use smithay::input::pointer::{AxisFrame, ButtonEvent, CursorImageStatus, MotionEvent, RelativeMotionEvent};
+use smithay::input::touch::{DownEvent, MotionEvent as TouchMotionEvent, UpEvent};
+use smithay::input::{Seat, SeatHandler, SeatState};
+use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::reexports::wayland_server::Resource;
+use smithay::utils::{Logical, Point, Serial, SERIAL_COUNTER};
+use smithay::wayland::idle_inhibit::IdleInhibitHandler;
+use smithay::wayland::input_method::{InputMethodHandler, PopupSurface as ImPopupSurface};
+use smithay::wayland::keyboard_shortcuts_inhibit::{
+    KeyboardShortcutsInhibitHandler, KeyboardShortcutsInhibitState, KeyboardShortcutsInhibitor,
+};
+use smithay::wayland::pointer_constraints::{with_pointer_constraint, PointerConstraint, PointerConstraintsHandler};
+use smithay::wayland::selection::data_device::set_data_device_focus;
+use smithay::wayland::selection::primary_selection::set_primary_focus;
+use smithay::wayland::tablet_manager::TabletSeatHandler;
+
+use crate::event::Event;
+use crate::state::State;
+use crate::surface::region_from;
+use crate::types::*;
+
+/// How many recent input serials are remembered for validating requests that must answer an
+/// input event (popup grabs, activation tokens).
+const RECENT_SERIALS: usize = 32;
+
+fn mods_from(m: &ModifiersState) -> Mods {
+    Mods {
+        ctrl: m.ctrl,
+        alt: m.alt,
+        shift: m.shift,
+        logo: m.logo,
+        caps_lock: m.caps_lock,
+        num_lock: m.num_lock,
+        iso_level3_shift: m.iso_level3_shift,
+        iso_level5_shift: m.iso_level5_shift,
+        layout: m.serialized.layout_effective,
+    }
+}
+
+impl State {
+    pub(crate) fn remember_serial(&mut self, serial: Serial, client: Option<ClientId>) {
+        let Some(client) = client else { return };
+        if self.recent_serials.len() == RECENT_SERIALS {
+            self.recent_serials.pop_front();
+        }
+        self.recent_serials.push_back((serial, client));
+    }
+
+    /// Whether `serial` belongs to an input event delivered to `client` recently.
+    pub(crate) fn serial_was_sent_to(&self, serial: Serial, client: Option<ClientId>) -> bool {
+        let Some(client) = client else { return false };
+        self.recent_serials.iter().any(|(s, c)| *s == serial && *c == client)
+    }
+
+    /// May input go to this surface now?
+    fn input_allowed(&self, id: SurfaceId) -> bool {
+        if self.is_locked() {
+            return self.lock_surfaces.contains_key(&id);
+        }
+        true
+    }
+
+    /// The surface that gets keys: the caller's choice, or the newest popup of a grab, or only a
+    /// lock surface while locked.
+    pub(crate) fn effective_keyboard_focus(&self) -> Option<SurfaceId> {
+        if self.is_locked() {
+            return self.keyboard_target.filter(|t| self.lock_surfaces.contains_key(t));
+        }
+        if let Some(top) = self.popup_grab.as_ref().and_then(|g| g.stack.last()) {
+            return Some(*top);
+        }
+        self.keyboard_target
+    }
+
+    pub(crate) fn apply_keyboard_focus(&mut self) {
+        let target = self.effective_keyboard_focus().and_then(|id| self.wl(id));
+        let Some(kb) = self.seat.get_keyboard() else { return };
+        if kb.current_focus() != target {
+            kb.set_focus(self, target, SERIAL_COUNTER.next_serial());
+        }
+    }
+
+    pub(crate) fn set_keyboard_focus(&mut self, target: Option<SurfaceId>) {
+        let target = target.filter(|t| self.surfaces.contains_key(t));
+        if let Some(g) = &self.popup_grab {
+            let other_client = target.and_then(|t| self.client_of_surface(t)) != Some(g.client);
+            if other_client {
+                self.dismiss_popup_grab();
+            }
+        }
+        self.keyboard_target = target;
+        self.apply_keyboard_focus();
+    }
+
+    /// Updates the keymap state with a key and interprets it. Every key goes through here
+    /// first, whoever receives it (`02e` N3).
+    pub(crate) fn key(&mut self, code: u32, pressed: bool) -> KeyEvent {
+        let state = if pressed { KeyState::Pressed } else { KeyState::Released };
+        let Some(kb) = self.seat.get_keyboard() else {
+            return KeyEvent { code, pressed, keysym: 0, raw_keysym: 0, utf8: None, mods: Mods::default(), mods_changed: false };
+        };
+        let ((keysym, raw_keysym, utf8, mods), mods_changed) =
+            kb.input_intercept(self, Keycode::new(code + 8), state, |_, mods, handle| {
+                let sym = handle.modified_sym();
+                let raw = handle.raw_syms().first().copied().unwrap_or(sym);
+                let text = xkb::keysym_to_utf8(sym);
+                let utf8 = (!text.is_empty() && !text.chars().any(|c| c.is_control())).then_some(text);
+                (sym.raw(), raw.raw(), utf8, mods_from(mods))
+            });
+        KeyEvent { code, pressed, keysym, raw_keysym, utf8, mods, mods_changed }
+    }
+
+    /// Sends a key to the program with keyboard focus (through the input method's grab when one
+    /// is active).
+    pub(crate) fn forward_key(&mut self, ev: &KeyEvent, time_ms: u32) {
+        let Some(kb) = self.seat.get_keyboard() else { return };
+        let state = if ev.pressed { KeyState::Pressed } else { KeyState::Released };
+        let serial = SERIAL_COUNTER.next_serial();
+        let client = self.effective_keyboard_focus().and_then(|id| self.client_of_surface(id));
+        self.remember_serial(serial, client);
+        kb.input_forward(self, Keycode::new(ev.code + 8), state, serial, time_ms, ev.mods_changed);
+    }
+
+    fn pointer_focus_for(&self, target: Option<(SurfaceId, [f64; 2])>) -> Option<(WlSurface, Point<f64, Logical>)> {
+        let (id, _) = target?;
+        if !self.input_allowed(id) {
+            return None;
+        }
+        if let Some(g) = &self.popup_grab {
+            if self.client_of_surface(id) != Some(g.client) {
+                return None;
+            }
+        }
+        Some((self.wl(id)?, Point::from((0.0, 0.0))))
+    }
+
+    pub(crate) fn pointer_motion(&mut self, target: Option<(SurfaceId, [f64; 2])>, time_ms: u32) {
+        let Some(ptr) = self.seat.get_pointer() else { return };
+        let focus = self.pointer_focus_for(target);
+        let location: Point<f64, Logical> = match (&focus, target) {
+            (Some(_), Some((_, p))) => Point::from((p[0], p[1])),
+            _ => ptr.current_location(),
+        };
+        let new_target = focus.as_ref().and_then(|(s, _)| State::id_of(s));
+        ptr.motion(self, focus, &MotionEvent { location, serial: SERIAL_COUNTER.next_serial(), time: time_ms });
+        ptr.frame(self);
+        if self.pointer_target != new_target {
+            if let Some(old) = self.pointer_target {
+                self.constraint_focus_lost(old);
+            }
+            self.pointer_target = new_target;
+        }
+        if let Some(id) = new_target {
+            self.maybe_activate_constraint(id, location);
+        }
+    }
+
+    pub(crate) fn pointer_relative_motion(&mut self, delta: [f64; 2], unaccelerated: [f64; 2], time_us: u64) {
+        let Some(ptr) = self.seat.get_pointer() else { return };
+        let focus = self.pointer_target.and_then(|id| self.wl(id)).map(|s| (s, Point::from((0.0, 0.0))));
+        ptr.relative_motion(
+            self,
+            focus,
+            &RelativeMotionEvent { delta: (delta[0], delta[1]).into(), delta_unaccel: (unaccelerated[0], unaccelerated[1]).into(), utime: time_us },
+        );
+        ptr.frame(self);
+    }
+
+    pub(crate) fn pointer_button(&mut self, button: u32, pressed: bool, time_ms: u32) {
+        let Some(ptr) = self.seat.get_pointer() else { return };
+        if pressed {
+            if let Some(g) = &self.popup_grab {
+                let inside = self.pointer_target.and_then(|t| self.client_of_surface(t)) == Some(g.client);
+                if !inside {
+                    self.dismiss_popup_grab();
+                }
+            }
+        }
+        let serial = SERIAL_COUNTER.next_serial();
+        let client = self.pointer_target.and_then(|t| self.client_of_surface(t));
+        self.remember_serial(serial, client);
+        let state = if pressed { ButtonState::Pressed } else { ButtonState::Released };
+        ptr.button(self, &ButtonEvent { serial, time: time_ms, button, state });
+        ptr.frame(self);
+    }
+
+    pub(crate) fn pointer_axis(&mut self, ev: &AxisEvent, time_ms: u32) {
+        let Some(ptr) = self.seat.get_pointer() else { return };
+        let mut frame = AxisFrame::new(time_ms).source(match ev.source {
+            AxisSource::Wheel => SAxisSource::Wheel,
+            AxisSource::Finger => SAxisSource::Finger,
+            AxisSource::Continuous => SAxisSource::Continuous,
+            AxisSource::WheelTilt => SAxisSource::WheelTilt,
+        });
+        for (axis, value) in [(Axis::Vertical, ev.vertical), (Axis::Horizontal, ev.horizontal)] {
+            let Some(v) = value else { continue };
+            frame = frame.value(axis, v.value);
+            if let Some(steps) = v.v120 {
+                frame = frame.v120(axis, steps);
+            }
+            if v.stop {
+                frame = frame.stop(axis);
+            }
+            frame = frame.relative_direction(
+                axis,
+                if v.inverted { AxisRelativeDirection::Inverted } else { AxisRelativeDirection::Identical },
+            );
+        }
+        ptr.axis(self, frame);
+        ptr.frame(self);
+    }
+
+    pub(crate) fn touch_down(&mut self, target: Option<(SurfaceId, [f64; 2])>, slot: u32, time_ms: u32) {
+        let Some(touch) = self.seat.get_touch() else { return };
+        let focus = target.filter(|(id, _)| self.input_allowed(*id)).and_then(|(id, _)| Some((self.wl(id)?, Point::from((0.0, 0.0)))));
+        let location = target.map(|(_, p)| Point::from((p[0], p[1]))).unwrap_or_default();
+        let serial = SERIAL_COUNTER.next_serial();
+        let client = target.and_then(|(id, _)| self.client_of_surface(id));
+        self.remember_serial(serial, client);
+        touch.down(self, focus, &DownEvent { slot: TouchSlot::from(Some(slot)), location, serial, time: time_ms });
+    }
+
+    pub(crate) fn touch_motion(&mut self, target: Option<(SurfaceId, [f64; 2])>, slot: u32, time_ms: u32) {
+        let Some(touch) = self.seat.get_touch() else { return };
+        let focus = target.filter(|(id, _)| self.input_allowed(*id)).and_then(|(id, _)| Some((self.wl(id)?, Point::from((0.0, 0.0)))));
+        let location = target.map(|(_, p)| Point::from((p[0], p[1]))).unwrap_or_default();
+        touch.motion(self, focus, &TouchMotionEvent { slot: TouchSlot::from(Some(slot)), location, time: time_ms });
+    }
+
+    pub(crate) fn touch_up(&mut self, slot: u32, time_ms: u32) {
+        let Some(touch) = self.seat.get_touch() else { return };
+        touch.up(self, &UpEvent { slot: TouchSlot::from(Some(slot)), serial: SERIAL_COUNTER.next_serial(), time: time_ms });
+    }
+
+    pub(crate) fn touch_frame(&mut self) {
+        if let Some(touch) = self.seat.get_touch() {
+            touch.frame(self);
+        }
+    }
+
+    pub(crate) fn touch_cancel(&mut self) {
+        if let Some(touch) = self.seat.get_touch() {
+            touch.cancel(self);
+        }
+    }
+
+    // ── pointer constraints ───────────────────────────────────────────────────────────────────
+
+    fn constraint_kind(c: &PointerConstraint) -> PointerConstraintKind {
+        match c {
+            PointerConstraint::Locked(l) => {
+                PointerConstraintKind::Lock { cursor_hint: l.cursor_position_hint().map(|p| [p.x, p.y]) }
+            }
+            PointerConstraint::Confined(c) => PointerConstraintKind::Confine { region: c.region().map(region_from) },
+        }
+    }
+
+    /// Activates the constraint of the surface under the pointer when the pointer is inside its
+    /// region (`zwp_pointer_constraints_v1`: the compositor decides when).
+    fn maybe_activate_constraint(&mut self, id: SurfaceId, location: Point<f64, Logical>) {
+        let Some(wl) = self.wl(id) else { return };
+        let Some(ptr) = self.seat.get_pointer() else { return };
+        let activated = with_pointer_constraint(&wl, &ptr, |c| {
+            let c = c?;
+            if c.is_active() {
+                return None;
+            }
+            let inside = c.region().map(|r| r.contains(location.to_i32_round())).unwrap_or(true);
+            if !inside {
+                return None;
+            }
+            c.activate();
+            Some(Self::constraint_kind(&c))
+        });
+        if let Some(kind) = activated {
+            self.active_constraints.insert(id);
+            self.emit(Event::PointerConstraintChanged { surface: id, kind, active: true });
+        }
+    }
+
+    /// Smithay deactivates a constraint when its surface loses the pointer; report it.
+    fn constraint_focus_lost(&mut self, id: SurfaceId) {
+        if !self.active_constraints.remove(&id) {
+            return;
+        }
+        let kind = self
+            .wl(id)
+            .zip(self.seat.get_pointer())
+            .and_then(|(wl, ptr)| with_pointer_constraint(&wl, &ptr, |c| c.map(|c| Self::constraint_kind(&c))));
+        match kind {
+            Some(kind) => self.emit(Event::PointerConstraintChanged { surface: id, kind, active: false }),
+            None => self.emit(Event::PointerConstraintRemoved { surface: id }),
+        }
+    }
+}
+
+impl SeatHandler for State {
+    type KeyboardFocus = WlSurface;
+    type PointerFocus = WlSurface;
+    type TouchFocus = WlSurface;
+
+    fn seat_state(&mut self) -> &mut SeatState<State> {
+        &mut self.seat_state
+    }
+
+    fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&WlSurface>) {
+        let client = focused.and_then(|s| self.dh.get_client(s.id()).ok());
+        set_data_device_focus(&self.dh, seat, client.clone());
+        set_primary_focus(&self.dh, seat, client);
+    }
+
+    fn cursor_image(&mut self, _seat: &Seat<Self>, image: CursorImageStatus) {
+        let image = match image {
+            CursorImageStatus::Hidden => CursorImage::Hidden,
+            CursorImageStatus::Named(icon) => CursorImage::Named(icon.name()),
+            CursorImageStatus::Surface(s) => match State::id_of(&s) {
+                Some(id) => {
+                    if let Some(r) = self.surfaces.get_mut(&id) {
+                        r.role = Some(Role::Cursor);
+                    }
+                    CursorImage::Surface(id)
+                }
+                None => CursorImage::Hidden,
+            },
+        };
+        self.emit(Event::CursorChanged { image });
+    }
+}
+
+impl TabletSeatHandler for State {}
+
+impl PointerConstraintsHandler for State {
+    fn new_constraint(&mut self, surface: &WlSurface, _pointer: &smithay::input::pointer::PointerHandle<Self>) {
+        let Some(id) = State::id_of(surface) else { return };
+        if self.pointer_target == Some(id) {
+            let location = self.seat.get_pointer().map(|p| p.current_location()).unwrap_or_default();
+            self.maybe_activate_constraint(id, location);
+        }
+    }
+
+    fn cursor_position_hint(&mut self, surface: &WlSurface, _pointer: &smithay::input::pointer::PointerHandle<Self>, location: Point<f64, Logical>) {
+        let Some(id) = State::id_of(surface) else { return };
+        if self.active_constraints.contains(&id) {
+            self.emit(Event::PointerConstraintChanged {
+                surface: id,
+                kind: PointerConstraintKind::Lock { cursor_hint: Some([location.x, location.y]) },
+                active: true,
+            });
+        }
+    }
+}
+
+impl IdleInhibitHandler for State {
+    fn inhibit(&mut self, surface: WlSurface) {
+        if let Some(id) = State::id_of(&surface) {
+            self.emit(Event::IdleInhibitChanged { surface: id, inhibit: true });
+        }
+    }
+
+    fn uninhibit(&mut self, surface: WlSurface) {
+        if let Some(id) = State::id_of(&surface) {
+            self.emit(Event::IdleInhibitChanged { surface: id, inhibit: false });
+        }
+    }
+}
+
+impl KeyboardShortcutsInhibitHandler for State {
+    fn keyboard_shortcuts_inhibit_state(&mut self) -> &mut KeyboardShortcutsInhibitState {
+        &mut self.shortcuts_inhibit
+    }
+
+    fn new_inhibitor(&mut self, inhibitor: KeyboardShortcutsInhibitor) {
+        // Granted at once; the Stage applies it only while the window has the keyboard, and
+        // never to the session scope (`01b` R11).
+        inhibitor.activate();
+        if let Some(id) = State::id_of(inhibitor.wl_surface()) {
+            self.emit(Event::ShortcutsInhibitChanged { surface: id, inhibit: true });
+        }
+    }
+
+    fn inhibitor_destroyed(&mut self, inhibitor: KeyboardShortcutsInhibitor) {
+        if let Some(id) = State::id_of(inhibitor.wl_surface()) {
+            self.emit(Event::ShortcutsInhibitChanged { surface: id, inhibit: false });
+        }
+    }
+}
+
+impl InputMethodHandler for State {
+    fn new_popup(&mut self, surface: ImPopupSurface) {
+        let Some(id) = State::id_of(surface.wl_surface()) else { return };
+        if let Some(r) = self.surfaces.get_mut(&id) {
+            r.role = Some(Role::InputMethodPopup);
+        }
+        let parent = surface.get_parent().map(|p| p.surface.clone()).as_ref().and_then(State::id_of);
+        self.emit(Event::InputMethodPopupCreated { surface: id, parent });
+    }
+
+    fn dismiss_popup(&mut self, surface: ImPopupSurface) {
+        if let Some(id) = State::id_of(surface.wl_surface()) {
+            self.emit(Event::InputMethodPopupDestroyed { surface: id });
+        }
+    }
+
+    fn popup_repositioned(&mut self, _surface: ImPopupSurface) {}
+
+    fn parent_geometry(&self, parent: &WlSurface) -> smithay::utils::Rectangle<i32, Logical> {
+        // The text field's window frame: the window geometry when the program set one.
+        smithay::wayland::compositor::with_states(parent, |s| {
+            s.cached_state.get::<smithay::wayland::shell::xdg::SurfaceCachedState>().current().geometry
+        })
+        .unwrap_or_default()
+    }
+}
+
+/// Recent input serials: a bounded queue of (serial, client).
+pub(crate) type RecentSerials = VecDeque<(Serial, ClientId)>;

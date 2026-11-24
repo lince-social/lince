@@ -1,0 +1,187 @@
+//! What the compositor tells its caller. Collected during [`crate::Compositor::dispatch`] and the
+//! calls that cause protocol traffic; taken with [`crate::Compositor::take_events`].
+
+use std::os::fd::OwnedFd;
+
+use crate::buffer::Buffer;
+use crate::types::*;
+
+/// What a commit did to the surface's buffer.
+#[derive(Clone, Debug)]
+pub enum BufferUpdate {
+    /// No buffer was attached: the previous one stays.
+    Unchanged,
+    /// A null buffer was attached: the surface shows nothing (a window unmaps).
+    Removed,
+    /// A new buffer, holding one hold for the caller to give back with
+    /// [`crate::Compositor::release_buffer`].
+    New(Buffer),
+}
+
+/// One surface's state as it became current.
+#[derive(Clone, Debug)]
+pub struct SurfaceCommit {
+    pub surface: SurfaceId,
+    pub serial: CommitSerial,
+    pub role: Option<Role>,
+    pub buffer: BufferUpdate,
+    /// Size of the current buffer in pixels; `[0, 0]` without a buffer.
+    pub buffer_size: [i32; 2],
+    pub buffer_scale: i32,
+    pub buffer_transform: Transform,
+    pub viewport_src: Option<RectF>,
+    pub viewport_dst: Option<[i32; 2]>,
+    /// Size in surface-local logical units, after scale, transform and viewport; `[0, 0]` without a
+    /// buffer.
+    pub size: [i32; 2],
+    /// `wl_surface.offset` of this commit (the new content's origin relative to the old one).
+    pub offset: [i32; 2],
+    /// Changed area in surface-local logical units.
+    pub damage_surface: Damage,
+    /// Changed area in buffer pixels (what a shared-memory copy needs).
+    pub damage_buffer: Damage,
+    /// Area guaranteed opaque; `None` means none of it.
+    pub opaque: Option<Region>,
+    /// Area that takes input; `None` means all of it.
+    pub input: Option<Region>,
+    /// This commit asked for a frame callback.
+    pub wants_frame: bool,
+    /// Frame callbacks waiting on this surface after this commit (this one's and older ones').
+    pub frame_callbacks: u32,
+    /// Presentation feedback was asked for this content update.
+    pub wants_feedback: bool,
+    /// xdg surfaces: the window geometry (the visible frame without client-side shadows), in
+    /// surface-local units.
+    pub window_geometry: Option<Rect>,
+    /// xdg, layer and lock surfaces: the configure this content answers.
+    pub acked_configure: Option<ConfigureSerial>,
+    /// Toplevels: minimum and maximum size (0 = unconstrained).
+    pub min_size: [i32; 2],
+    pub max_size: [i32; 2],
+    /// Cursor surfaces: the hotspot.
+    pub cursor_hotspot: Option<[i32; 2]>,
+}
+
+impl SurfaceCommit {
+    /// Damage in buffer pixels as `[x, y, width, height]` rectangles; a full damage is the whole
+    /// buffer, no buffer gives none.
+    pub fn buffer_damage_rects(&self) -> Vec<[i32; 4]> {
+        match &self.damage_buffer {
+            Damage::None => Vec::new(),
+            Damage::Full => vec![[0, 0, self.buffer_size[0], self.buffer_size[1]]],
+            Damage::Rects(r) => r.iter().map(|r| [r.x, r.y, r.w, r.h]).collect(),
+        }
+    }
+}
+
+/// Surfaces whose state became current together: synchronised subsurfaces first, the surface
+/// the client committed last. Apply the group as one update.
+#[derive(Clone, Debug)]
+pub struct Commit {
+    pub surfaces: Vec<SurfaceCommit>,
+}
+
+/// One surface of a flattened surface tree.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TreeEntry {
+    pub surface: SurfaceId,
+    /// Origin of this surface relative to the root surface's origin, logical units.
+    pub offset: [i32; 2],
+}
+
+/// Everything the compositor reports.
+#[derive(Debug)]
+pub enum Event {
+    ClientConnected { client: ClientId },
+    ClientDisconnected { client: ClientId },
+
+    SurfaceCreated { surface: SurfaceId, client: ClientId },
+    SurfaceDestroyed { surface: SurfaceId },
+    /// A content update (see [`Commit`]).
+    Commit(Commit),
+    /// The subsurface tree of `root` changed: every surface of it in paint order, bottom to top,
+    /// the root included. Popups are separate roots.
+    TreeChanged { root: SurfaceId, entries: Vec<TreeEntry> },
+    /// The client destroyed a buffer; drop its import once no frame reads it.
+    BufferDestroyed { buffer: BufferId },
+
+    // ── windows (xdg_toplevel) ────────────────────────────────────────────────────────────────
+    ToplevelCreated { surface: SurfaceId, client: ClientId },
+    /// The window's initial commit (or its first after an unmap): it waits for a configure.
+    /// Answer with [`crate::Compositor::configure_toplevel`].
+    ToplevelNeedsConfigure {
+        surface: SurfaceId,
+        title: Option<String>,
+        app_id: Option<String>,
+        parent: Option<SurfaceId>,
+        min_size: [i32; 2],
+        max_size: [i32; 2],
+    },
+    /// The window committed its first buffer after a configure: it is shown.
+    Mapped { surface: SurfaceId, role: Role },
+    /// The window attached a null buffer, or its role object was destroyed.
+    Unmapped { surface: SurfaceId, role: Role },
+    ToplevelDestroyed { surface: SurfaceId },
+    TitleChanged { surface: SurfaceId, title: String },
+    AppIdChanged { surface: SurfaceId, app_id: String },
+    ParentChanged { surface: SurfaceId, parent: Option<SurfaceId> },
+    /// An interactive move answering a press the window received.
+    MoveRequested { surface: SurfaceId, source: InputSource },
+    ResizeRequested { surface: SurfaceId, edges: Edges, source: InputSource },
+    MaximizeRequested { surface: SurfaceId, maximized: bool },
+    FullscreenRequested { surface: SurfaceId, fullscreen: bool, output: Option<OutputId> },
+    MinimizeRequested { surface: SurfaceId },
+    WindowMenuRequested { surface: SurfaceId, at: [i32; 2] },
+    /// The decoration mode told to the window changed.
+    DecorationChanged { surface: SurfaceId, mode: DecorationMode },
+
+    // ── popups ───────────────────────────────────────────────────────────────────────────────
+    /// A popup was placed. `geometry` is relative to the parent's window geometry; the root is
+    /// the toplevel or layer surface at the top of the popup chain.
+    PopupCreated { surface: SurfaceId, parent: SurfaceId, root: SurfaceId, geometry: Rect, positioner: Positioner },
+    PopupRepositioned { surface: SurfaceId, geometry: Rect },
+    /// The popup took an explicit grab: it has the keyboard until dismissed.
+    PopupGrabbed { surface: SurfaceId },
+    /// The compositor dismissed the popup (a press outside its program, or a focus change).
+    PopupDismissed { surface: SurfaceId },
+    PopupDestroyed { surface: SurfaceId },
+
+    // ── layer-shell ──────────────────────────────────────────────────────────────────────────
+    LayerCreated { surface: SurfaceId, output: OutputId, layer: Layer, namespace: String },
+    /// Where a layer surface goes, in output-local logical coordinates.
+    LayerPlaced { surface: SurfaceId, output: OutputId, layer: Layer, rect: Rect, keyboard: KeyboardInteractivity, exclusive_zone: i32 },
+    LayerDestroyed { surface: SurfaceId },
+    /// The output's area left after exclusive zones: what tiling and camera-follow may use.
+    UsableAreaChanged { output: OutputId, area: Rect },
+
+    // ── session lock ─────────────────────────────────────────────────────────────────────────
+    /// A locker asks to lock. Show lock surfaces (or black) on every presentable output, then
+    /// call [`crate::Compositor::confirm_lock`] (`01b` R2).
+    LockRequested,
+    LockSurfaceCreated { surface: SurfaceId, output: OutputId },
+    /// The locker unlocked.
+    Unlocked,
+
+    // ── seat ─────────────────────────────────────────────────────────────────────────────────
+    CursorChanged { image: CursorImage },
+    PointerConstraintChanged { surface: SurfaceId, kind: PointerConstraintKind, active: bool },
+    PointerConstraintRemoved { surface: SurfaceId },
+    /// A program asks for a window to be focused. `token_valid` says whether the token answers a
+    /// recent input event of a focused program (or was made by the caller).
+    ActivationRequested { surface: SurfaceId, token_valid: bool, app_id: Option<String> },
+    IdleInhibitChanged { surface: SurfaceId, inhibit: bool },
+    ShortcutsInhibitChanged { surface: SurfaceId, inhibit: bool },
+    InputMethodPopupCreated { surface: SurfaceId, parent: Option<SurfaceId> },
+    InputMethodPopupDestroyed { surface: SurfaceId },
+
+    // ── selections and drag-and-drop ─────────────────────────────────────────────────────────
+    /// A program set a selection (`None`: cleared). The compositor's own selection, set with
+    /// [`crate::Compositor::set_selection`], is not reported.
+    SelectionChanged { kind: SelectionKind, mime_types: Option<Vec<String>> },
+    /// A program wants the compositor's own selection: write the data for `mime_type` into `fd`
+    /// on a worker, then close it.
+    SelectionRequested { kind: SelectionKind, mime_type: String, fd: OwnedFd },
+    DragStarted { mime_types: Vec<String>, icon: Option<SurfaceId>, origin: Option<SurfaceId> },
+    /// The drag ended over `target` (a program surface) or over nothing a program owns.
+    DragEnded { target: Option<SurfaceId>, validated: bool },
+}

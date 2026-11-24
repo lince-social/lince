@@ -1,0 +1,562 @@
+//! Headless harness: real Wayland clients (`wayland-client`) against the compositor, in process.
+//!
+//! Each client talks over one end of a socket pair whose other end is inserted into the
+//! compositor. Everything runs on the test thread: [`Harness::roundtrip`] flushes the clients,
+//! dispatches the compositor and reads the clients until each client's `wl_display.sync` has come
+//! back. Compositor events accumulate in [`Harness::events`].
+
+#![allow(dead_code, reason = "each test file uses a different part of the shared harness")]
+
+use std::collections::HashMap;
+use std::io::Write;
+use std::os::fd::{AsFd, OwnedFd};
+use std::os::unix::fs::FileExt;
+use std::os::unix::net::UnixStream;
+
+use lince_compositor::{ClientCaps, ClientId, Compositor, Config, Event, OutputDesc, OutputId, SurfaceId, Transform};
+use wayland_client::backend::ObjectId;
+use wayland_client::protocol::{
+    wl_buffer, wl_callback, wl_compositor, wl_data_device, wl_data_device_manager, wl_data_offer, wl_data_source,
+    wl_keyboard, wl_output, wl_pointer, wl_region, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_subcompositor,
+    wl_subsurface, wl_surface,
+};
+use wayland_client::{event_created_child, Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum};
+use wayland_protocols::ext::session_lock::v1::client::{
+    ext_session_lock_manager_v1, ext_session_lock_surface_v1, ext_session_lock_v1,
+};
+use wayland_protocols::wp::fractional_scale::v1::client::{wp_fractional_scale_manager_v1, wp_fractional_scale_v1};
+use wayland_protocols::wp::presentation_time::client::{wp_presentation, wp_presentation_feedback};
+use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
+use wayland_protocols::xdg::shell::client::{xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base};
+use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
+
+/// Tag of a buffer, reported back on release.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BufTag(pub u32);
+/// Tag of a frame callback.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FrameTag(pub u32);
+/// Tag of a presentation feedback.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FbTag(pub u32);
+pub struct SyncTag(pub u32);
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Feedback {
+    Presented { sec: u64, nsec: u32, refresh: u32, seq: u64, flags: u32 },
+    Discarded,
+}
+
+#[derive(Default)]
+pub struct Globals {
+    pub compositor: Option<wl_compositor::WlCompositor>,
+    pub subcompositor: Option<wl_subcompositor::WlSubcompositor>,
+    pub shm: Option<wl_shm::WlShm>,
+    pub wm_base: Option<xdg_wm_base::XdgWmBase>,
+    pub seat: Option<wl_seat::WlSeat>,
+    pub ddm: Option<wl_data_device_manager::WlDataDeviceManager>,
+    pub output: Option<wl_output::WlOutput>,
+    pub layer_shell: Option<zwlr_layer_shell_v1::ZwlrLayerShellV1>,
+    pub lock_manager: Option<ext_session_lock_manager_v1::ExtSessionLockManagerV1>,
+    pub presentation: Option<wp_presentation::WpPresentation>,
+    pub viewporter: Option<wp_viewporter::WpViewporter>,
+    pub fractional: Option<wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1>,
+    /// Interface names the registry announced.
+    pub names: Vec<String>,
+}
+
+/// Everything a test client saw.
+#[derive(Default)]
+pub struct TestState {
+    pub g: Globals,
+    pub synced: u32,
+    pub sync_seq: u32,
+    pub shm_formats: Vec<u32>,
+    // xdg
+    pub surface_configures: Vec<u32>,
+    pub toplevel_configures: Vec<(i32, i32, Vec<u32>)>,
+    pub popup_configures: Vec<(i32, i32, i32, i32)>,
+    pub popup_done: u32,
+    pub repositioned: Vec<u32>,
+    pub closed: u32,
+    // surfaces
+    pub frames_done: Vec<(u32, u32)>,
+    pub released: Vec<u32>,
+    pub feedback: Vec<(u32, Feedback)>,
+    pub preferred_scale: Vec<i32>,
+    pub fractional_scale: Vec<u32>,
+    pub entered_outputs: u32,
+    // seat
+    pub kb_enter: Vec<ObjectId>,
+    pub kb_leave: u32,
+    pub keymap_size: u32,
+    pub keys: Vec<(u32, u32, u32)>,
+    pub ptr_enter: Vec<(ObjectId, f64, f64, u32)>,
+    pub ptr_leave: u32,
+    pub ptr_motion: Vec<(f64, f64)>,
+    pub buttons: Vec<(u32, u32, u32)>,
+    // selections
+    pub offers: HashMap<ObjectId, Vec<String>>,
+    pub selection: Option<wl_data_offer::WlDataOffer>,
+    pub source_data: Vec<u8>,
+    pub source_sends: Vec<String>,
+    // layer and lock
+    pub layer_configures: Vec<(u32, u32, u32)>,
+    pub layer_closed: u32,
+    pub locked: bool,
+    pub lock_finished: bool,
+    pub lock_configures: Vec<(u32, u32, u32)>,
+}
+
+pub struct Client {
+    pub conn: Connection,
+    pub queue: EventQueue<TestState>,
+    pub qh: QueueHandle<TestState>,
+    pub state: TestState,
+    pub id: ClientId,
+}
+
+pub struct Harness {
+    pub comp: Compositor,
+    pub events: Vec<Event>,
+    pub output: OutputId,
+}
+
+pub fn output_desc() -> OutputDesc {
+    OutputDesc {
+        name: "TEST-1".into(),
+        description: "test output".into(),
+        make: "Lince".into(),
+        model: "Headless".into(),
+        physical_size_mm: [527, 296],
+        mode: [1920, 1080],
+        refresh_mhz: 60_000,
+        scale: 1.0,
+        transform: Transform::Normal,
+        position: [0, 0],
+    }
+}
+
+impl Harness {
+    pub fn new() -> Self {
+        Self::with_config(Config::default())
+    }
+
+    pub fn with_config(config: Config) -> Self {
+        let mut comp = Compositor::new(config).expect("compositor");
+        let output = comp.add_output(output_desc());
+        let mut h = Harness { comp, events: Vec::new(), output };
+        h.pump();
+        h
+    }
+
+    /// One compositor turn with no client traffic.
+    pub fn pump(&mut self) {
+        self.comp.dispatch().expect("dispatch");
+        self.comp.take_events(&mut self.events);
+    }
+
+    pub fn client(&mut self, caps: ClientCaps) -> Client {
+        let (server, client) = UnixStream::pair().expect("socketpair");
+        server.set_nonblocking(true).expect("nonblocking");
+        client.set_nonblocking(true).expect("nonblocking");
+        let id = self.comp.insert_client(server, caps).expect("insert client");
+        let conn = Connection::from_socket(client).expect("connection");
+        let queue = conn.new_event_queue();
+        let qh = queue.handle();
+        conn.display().get_registry(&qh, ());
+        let mut c = Client { conn, queue, qh, state: TestState::default(), id };
+        self.roundtrip(&mut [&mut c]);
+        self.roundtrip(&mut [&mut c]);
+        c
+    }
+
+    /// Pumps until every client's sync request has been answered, then once more so requests the
+    /// clients made while handling events reach the compositor.
+    pub fn roundtrip(&mut self, clients: &mut [&mut Client]) {
+        for c in clients.iter_mut() {
+            c.state.sync_seq += 1;
+            let seq = c.state.sync_seq;
+            c.conn.display().sync(&c.qh, SyncTag(seq));
+        }
+        for _ in 0..500 {
+            for c in clients.iter_mut() {
+                c.conn.flush().expect("client flush");
+            }
+            self.comp.dispatch().expect("dispatch");
+            self.comp.take_events(&mut self.events);
+            for c in clients.iter_mut() {
+                c.read();
+            }
+            if clients.iter().all(|c| c.state.synced >= c.state.sync_seq) {
+                break;
+            }
+        }
+        for c in clients.iter_mut() {
+            c.conn.flush().expect("client flush");
+        }
+        self.comp.dispatch().expect("dispatch");
+        self.comp.take_events(&mut self.events);
+        for c in clients.iter_mut() {
+            c.read();
+        }
+    }
+
+    /// Flushes what the compositor's calls produced and lets the clients read it.
+    pub fn deliver(&mut self, clients: &mut [&mut Client]) {
+        self.comp.flush();
+        self.roundtrip(clients);
+    }
+
+    /// Takes the events gathered so far.
+    pub fn take(&mut self) -> Vec<Event> {
+        std::mem::take(&mut self.events)
+    }
+}
+
+impl Client {
+    pub fn read(&mut self) {
+        loop {
+            self.queue.dispatch_pending(&mut self.state).expect("dispatch pending");
+            let Some(guard) = self.queue.prepare_read() else { continue };
+            match guard.read() {
+                Ok(_) => continue,
+                Err(wayland_client::backend::WaylandError::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock => break,
+                Err(e) => panic!("client read failed: {e}"),
+            }
+        }
+        self.queue.dispatch_pending(&mut self.state).expect("dispatch pending");
+    }
+
+    pub fn compositor(&self) -> &wl_compositor::WlCompositor {
+        self.state.g.compositor.as_ref().expect("wl_compositor")
+    }
+
+    pub fn surface(&self) -> wl_surface::WlSurface {
+        self.compositor().create_surface(&self.qh, ())
+    }
+
+    /// A shared-memory buffer filled with one ARGB colour.
+    pub fn shm_buffer(&self, w: i32, h: i32, argb: u32, tag: u32) -> wl_buffer::WlBuffer {
+        let stride = w * 4;
+        let size = stride * h;
+        let fd = rustix::fs::memfd_create("lince-test", rustix::fs::MemfdFlags::CLOEXEC).expect("memfd");
+        rustix::fs::ftruncate(&fd, size as u64).expect("ftruncate");
+        let file = std::fs::File::from(fd);
+        let mut bytes = Vec::with_capacity(size as usize);
+        for _ in 0..(w * h) {
+            bytes.extend_from_slice(&argb.to_le_bytes());
+        }
+        file.write_all_at(&bytes, 0).expect("write pixels");
+        let shm = self.state.g.shm.as_ref().expect("wl_shm");
+        let pool = shm.create_pool(file.as_fd(), size, &self.qh, ());
+        let buffer = pool.create_buffer(0, w, h, stride, wl_shm::Format::Argb8888, &self.qh, BufTag(tag));
+        pool.destroy();
+        buffer
+    }
+
+    /// An xdg toplevel on a new surface (not yet committed).
+    pub fn toplevel(&self) -> (wl_surface::WlSurface, xdg_surface::XdgSurface, xdg_toplevel::XdgToplevel) {
+        let surface = self.surface();
+        let wm = self.state.g.wm_base.as_ref().expect("xdg_wm_base");
+        let xs = wm.get_xdg_surface(&surface, &self.qh, ());
+        let tl = xs.get_toplevel(&self.qh, ());
+        (surface, xs, tl)
+    }
+
+    pub fn keyboard(&self) -> wl_keyboard::WlKeyboard {
+        self.state.g.seat.as_ref().expect("wl_seat").get_keyboard(&self.qh, ())
+    }
+
+    pub fn pointer(&self) -> wl_pointer::WlPointer {
+        self.state.g.seat.as_ref().expect("wl_seat").get_pointer(&self.qh, ())
+    }
+
+    pub fn data_device(&self) -> wl_data_device::WlDataDevice {
+        let seat = self.state.g.seat.as_ref().expect("wl_seat");
+        self.state.g.ddm.as_ref().expect("wl_data_device_manager").get_data_device(seat, &self.qh, ())
+    }
+}
+
+/// The compositor's id for a client surface: the newest `SurfaceCreated` of that client.
+pub fn newest_surface(events: &[Event], client: ClientId) -> Option<SurfaceId> {
+    events.iter().rev().find_map(|e| match e {
+        Event::SurfaceCreated { surface, client: c } if *c == client => Some(*surface),
+        _ => None,
+    })
+}
+
+/// Reads everything from a pipe's read end (blocking until the writer closes it).
+pub fn read_all(fd: OwnedFd) -> Vec<u8> {
+    use std::io::Read;
+    let mut f = std::fs::File::from(fd);
+    let mut out = Vec::new();
+    f.read_to_end(&mut out).expect("read pipe");
+    out
+}
+
+pub fn write_all(fd: OwnedFd, data: &[u8]) {
+    let mut f = std::fs::File::from(fd);
+    f.write_all(data).expect("write pipe");
+}
+
+// ── Dispatch ─────────────────────────────────────────────────────────────────────────────────
+
+impl Dispatch<wl_registry::WlRegistry, ()> for TestState {
+    fn event(state: &mut Self, reg: &wl_registry::WlRegistry, event: wl_registry::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
+        let wl_registry::Event::Global { name, interface, version } = event else { return };
+        state.g.names.push(interface.clone());
+        let g = &mut state.g;
+        match interface.as_str() {
+            "wl_compositor" => g.compositor = Some(reg.bind(name, version.min(6), qh, ())),
+            "wl_subcompositor" => g.subcompositor = Some(reg.bind(name, 1, qh, ())),
+            "wl_shm" => g.shm = Some(reg.bind(name, 1, qh, ())),
+            "xdg_wm_base" => g.wm_base = Some(reg.bind(name, version.min(6), qh, ())),
+            "wl_seat" => g.seat = Some(reg.bind(name, version.min(8), qh, ())),
+            "wl_data_device_manager" => g.ddm = Some(reg.bind(name, version.min(3), qh, ())),
+            "wl_output" if g.output.is_none() => g.output = Some(reg.bind(name, version.min(4), qh, ())),
+            "zwlr_layer_shell_v1" => g.layer_shell = Some(reg.bind(name, version.min(4), qh, ())),
+            "ext_session_lock_manager_v1" => g.lock_manager = Some(reg.bind(name, 1, qh, ())),
+            "wp_presentation" => g.presentation = Some(reg.bind(name, version.min(2), qh, ())),
+            "wp_viewporter" => g.viewporter = Some(reg.bind(name, 1, qh, ())),
+            "wp_fractional_scale_manager_v1" => g.fractional = Some(reg.bind(name, 1, qh, ())),
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<wl_callback::WlCallback, SyncTag> for TestState {
+    fn event(state: &mut Self, _: &wl_callback::WlCallback, event: wl_callback::Event, tag: &SyncTag, _: &Connection, _: &QueueHandle<Self>) {
+        if let wl_callback::Event::Done { .. } = event {
+            state.synced = state.synced.max(tag.0);
+        }
+    }
+}
+
+impl Dispatch<wl_callback::WlCallback, FrameTag> for TestState {
+    fn event(state: &mut Self, _: &wl_callback::WlCallback, event: wl_callback::Event, tag: &FrameTag, _: &Connection, _: &QueueHandle<Self>) {
+        if let wl_callback::Event::Done { callback_data } = event {
+            state.frames_done.push((tag.0, callback_data));
+        }
+    }
+}
+
+impl Dispatch<wl_shm::WlShm, ()> for TestState {
+    fn event(state: &mut Self, _: &wl_shm::WlShm, event: wl_shm::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let wl_shm::Event::Format { format } = event {
+            state.shm_formats.push(match format {
+                WEnum::Value(f) => f as u32,
+                WEnum::Unknown(c) => c,
+            });
+        }
+    }
+}
+
+impl Dispatch<wl_buffer::WlBuffer, BufTag> for TestState {
+    fn event(state: &mut Self, _: &wl_buffer::WlBuffer, event: wl_buffer::Event, tag: &BufTag, _: &Connection, _: &QueueHandle<Self>) {
+        if let wl_buffer::Event::Release = event {
+            state.released.push(tag.0);
+        }
+    }
+}
+
+impl Dispatch<wl_surface::WlSurface, ()> for TestState {
+    fn event(state: &mut Self, _: &wl_surface::WlSurface, event: wl_surface::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            wl_surface::Event::Enter { .. } => state.entered_outputs += 1,
+            wl_surface::Event::PreferredBufferScale { factor } => state.preferred_scale.push(factor),
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<xdg_wm_base::XdgWmBase, ()> for TestState {
+    fn event(_: &mut Self, wm: &xdg_wm_base::XdgWmBase, event: xdg_wm_base::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let xdg_wm_base::Event::Ping { serial } = event {
+            wm.pong(serial);
+        }
+    }
+}
+
+impl Dispatch<xdg_surface::XdgSurface, ()> for TestState {
+    fn event(state: &mut Self, _: &xdg_surface::XdgSurface, event: xdg_surface::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let xdg_surface::Event::Configure { serial } = event {
+            state.surface_configures.push(serial);
+        }
+    }
+}
+
+impl Dispatch<xdg_toplevel::XdgToplevel, ()> for TestState {
+    fn event(state: &mut Self, _: &xdg_toplevel::XdgToplevel, event: xdg_toplevel::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            xdg_toplevel::Event::Configure { width, height, states } => {
+                let states = states.chunks_exact(4).map(|c| u32::from_ne_bytes([c[0], c[1], c[2], c[3]])).collect();
+                state.toplevel_configures.push((width, height, states));
+            }
+            xdg_toplevel::Event::Close => state.closed += 1,
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<xdg_popup::XdgPopup, ()> for TestState {
+    fn event(state: &mut Self, _: &xdg_popup::XdgPopup, event: xdg_popup::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            xdg_popup::Event::Configure { x, y, width, height } => state.popup_configures.push((x, y, width, height)),
+            xdg_popup::Event::PopupDone => state.popup_done += 1,
+            xdg_popup::Event::Repositioned { token } => state.repositioned.push(token),
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<wl_seat::WlSeat, ()> for TestState {
+    fn event(_: &mut Self, _: &wl_seat::WlSeat, _: wl_seat::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+}
+
+impl Dispatch<wl_keyboard::WlKeyboard, ()> for TestState {
+    fn event(state: &mut Self, _: &wl_keyboard::WlKeyboard, event: wl_keyboard::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            wl_keyboard::Event::Keymap { size, .. } => state.keymap_size = size,
+            wl_keyboard::Event::Enter { surface, .. } => state.kb_enter.push(surface.id()),
+            wl_keyboard::Event::Leave { .. } => state.kb_leave += 1,
+            wl_keyboard::Event::Key { serial, key, state: s, .. } => {
+                let s = match s {
+                    WEnum::Value(v) => v as u32,
+                    WEnum::Unknown(v) => v,
+                };
+                state.keys.push((key, s, serial));
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<wl_pointer::WlPointer, ()> for TestState {
+    fn event(state: &mut Self, _: &wl_pointer::WlPointer, event: wl_pointer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            wl_pointer::Event::Enter { serial, surface, surface_x, surface_y } => {
+                state.ptr_enter.push((surface.id(), surface_x, surface_y, serial))
+            }
+            wl_pointer::Event::Leave { .. } => state.ptr_leave += 1,
+            wl_pointer::Event::Motion { surface_x, surface_y, .. } => state.ptr_motion.push((surface_x, surface_y)),
+            wl_pointer::Event::Button { serial, button, state: s, .. } => {
+                let s = match s {
+                    WEnum::Value(v) => v as u32,
+                    WEnum::Unknown(v) => v,
+                };
+                state.buttons.push((serial, button, s));
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<wl_data_device::WlDataDevice, ()> for TestState {
+    fn event(state: &mut Self, _: &wl_data_device::WlDataDevice, event: wl_data_device::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            wl_data_device::Event::DataOffer { id } => {
+                state.offers.insert(id.id(), Vec::new());
+            }
+            wl_data_device::Event::Selection { id } => state.selection = id,
+            _ => {}
+        }
+    }
+
+    event_created_child!(TestState, wl_data_device::WlDataDevice, [
+        wl_data_device::EVT_DATA_OFFER_OPCODE => (wl_data_offer::WlDataOffer, ()),
+    ]);
+}
+
+impl Dispatch<wl_data_offer::WlDataOffer, ()> for TestState {
+    fn event(state: &mut Self, offer: &wl_data_offer::WlDataOffer, event: wl_data_offer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let wl_data_offer::Event::Offer { mime_type } = event {
+            state.offers.entry(offer.id()).or_default().push(mime_type);
+        }
+    }
+}
+
+impl Dispatch<wl_data_source::WlDataSource, ()> for TestState {
+    fn event(state: &mut Self, _: &wl_data_source::WlDataSource, event: wl_data_source::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let wl_data_source::Event::Send { mime_type, fd } = event {
+            state.source_sends.push(mime_type);
+            write_all(fd, &state.source_data);
+        }
+    }
+}
+
+impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, ()> for TestState {
+    fn event(state: &mut Self, _: &zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, event: zwlr_layer_surface_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            zwlr_layer_surface_v1::Event::Configure { serial, width, height } => state.layer_configures.push((serial, width, height)),
+            zwlr_layer_surface_v1::Event::Closed => state.layer_closed += 1,
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<ext_session_lock_v1::ExtSessionLockV1, ()> for TestState {
+    fn event(state: &mut Self, _: &ext_session_lock_v1::ExtSessionLockV1, event: ext_session_lock_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            ext_session_lock_v1::Event::Locked => state.locked = true,
+            ext_session_lock_v1::Event::Finished => state.lock_finished = true,
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<ext_session_lock_surface_v1::ExtSessionLockSurfaceV1, ()> for TestState {
+    fn event(state: &mut Self, _: &ext_session_lock_surface_v1::ExtSessionLockSurfaceV1, event: ext_session_lock_surface_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let ext_session_lock_surface_v1::Event::Configure { serial, width, height } = event {
+            state.lock_configures.push((serial, width, height));
+        }
+    }
+}
+
+impl Dispatch<wp_presentation_feedback::WpPresentationFeedback, FbTag> for TestState {
+    fn event(state: &mut Self, _: &wp_presentation_feedback::WpPresentationFeedback, event: wp_presentation_feedback::Event, tag: &FbTag, _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            wp_presentation_feedback::Event::Presented { tv_sec_hi, tv_sec_lo, tv_nsec, refresh, seq_hi, seq_lo, flags } => {
+                let flags = match flags {
+                    WEnum::Value(f) => f.bits(),
+                    WEnum::Unknown(v) => v,
+                };
+                state.feedback.push((
+                    tag.0,
+                    Feedback::Presented {
+                        sec: (u64::from(tv_sec_hi) << 32) | u64::from(tv_sec_lo),
+                        nsec: tv_nsec,
+                        refresh,
+                        seq: (u64::from(seq_hi) << 32) | u64::from(seq_lo),
+                        flags,
+                    },
+                ));
+            }
+            wp_presentation_feedback::Event::Discarded => state.feedback.push((tag.0, Feedback::Discarded)),
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<wp_fractional_scale_v1::WpFractionalScaleV1, ()> for TestState {
+    fn event(state: &mut Self, _: &wp_fractional_scale_v1::WpFractionalScaleV1, event: wp_fractional_scale_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let wp_fractional_scale_v1::Event::PreferredScale { scale } = event {
+            state.fractional_scale.push(scale);
+        }
+    }
+}
+
+wayland_client::delegate_noop!(TestState: ignore wl_compositor::WlCompositor);
+wayland_client::delegate_noop!(TestState: ignore wl_subcompositor::WlSubcompositor);
+wayland_client::delegate_noop!(TestState: ignore wl_subsurface::WlSubsurface);
+wayland_client::delegate_noop!(TestState: ignore wl_shm_pool::WlShmPool);
+wayland_client::delegate_noop!(TestState: ignore wl_region::WlRegion);
+wayland_client::delegate_noop!(TestState: ignore wl_output::WlOutput);
+wayland_client::delegate_noop!(TestState: ignore wl_data_device_manager::WlDataDeviceManager);
+wayland_client::delegate_noop!(TestState: ignore xdg_positioner::XdgPositioner);
+wayland_client::delegate_noop!(TestState: ignore zwlr_layer_shell_v1::ZwlrLayerShellV1);
+wayland_client::delegate_noop!(TestState: ignore ext_session_lock_manager_v1::ExtSessionLockManagerV1);
+wayland_client::delegate_noop!(TestState: ignore wp_presentation::WpPresentation);
+wayland_client::delegate_noop!(TestState: ignore wp_viewporter::WpViewporter);
+wayland_client::delegate_noop!(TestState: ignore wp_viewport::WpViewport);
+wayland_client::delegate_noop!(TestState: ignore wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1);

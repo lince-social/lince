@@ -1,1 +1,480 @@
-//! The protocol side of the new interface core: Wayland clients through Smithay, on the Stage thread.
+//! The protocol side of the new interface core: other programs' windows, through Smithay, on the
+//! Stage thread.
+//!
+//! A [`Compositor`] owns the Wayland display and every global. It is a library, not a loop: the
+//! Stage puts [`Compositor::poll_fd`] in its own epoll set, calls [`Compositor::dispatch`] when it
+//! is readable, takes the [`Event`]s that dispatch produced, answers with calls (configure, focus,
+//! input in surface-local coordinates, frame done, presentation feedback, buffer release) and
+//! ends its turn with [`Compositor::flush`]. Nothing here starts a thread or blocks: requests that
+//! need slow work (reading a selection, copying shared memory) hand descriptors to the caller.
+//!
+//! Design: `04c` C7 and C12, `02d` Part 9, `02e` Part 10; the gaps this crate fills are in its
+//! `DECISIONS.md`.
+
+mod buffer;
+mod event;
+mod geom;
+mod layer;
+mod seat;
+mod selection;
+mod session;
+mod shell;
+mod shm;
+mod state;
+mod surface;
+mod types;
+
+use std::io;
+use std::mem::MaybeUninit;
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::os::unix::net::UnixStream;
+use std::sync::Arc;
+
+use rustix::event::epoll;
+use smithay::reexports::wayland_server::{Display, ListeningSocket};
+
+pub use buffer::{fourcc_name, Buffer, BufferContent, DmabufDesc, DmabufPlane, ShmAccessError, ShmDesc};
+pub use shm::bytes_per_pixel;
+pub use event::{BufferUpdate, Commit, Event, SurfaceCommit, TreeEntry};
+pub use geom::ContentGeometry;
+pub use layer::{arrange as arrange_layers, LayerWish};
+pub use selection::SelectionError;
+pub use types::*;
+
+use state::State;
+
+/// The Wayland server of the interface core. See the crate documentation.
+pub struct Compositor {
+    display: Display<State>,
+    state: State,
+    socket: Option<ListeningSocket>,
+    epoll: OwnedFd,
+}
+
+impl Compositor {
+    /// Creates the display and every global. With [`SocketConfig::Auto`] or
+    /// [`SocketConfig::Named`] it also listens for clients.
+    pub fn new(config: Config) -> Result<Self, Error> {
+        let display = Display::<State>::new().map_err(|e| Error::Io(io::Error::other(e.to_string())))?;
+        let socket = match &config.socket {
+            SocketConfig::None => None,
+            SocketConfig::Auto => Some(ListeningSocket::bind_auto("wayland", 1..33).map_err(|e| Error::Socket(e.to_string()))?),
+            SocketConfig::Named(name) => Some(ListeningSocket::bind(name).map_err(|e| Error::Socket(e.to_string()))?),
+        };
+        let state = State::new(display.handle(), config)?;
+        let epoll_fd = epoll::create(epoll::CreateFlags::CLOEXEC).map_err(io::Error::from)?;
+        let mut display = display;
+        epoll::add(&epoll_fd, display.backend().poll_fd(), epoll::EventData::new_u64(0), epoll::EventFlags::IN)
+            .map_err(io::Error::from)?;
+        if let Some(s) = &socket {
+            epoll::add(&epoll_fd, s, epoll::EventData::new_u64(1), epoll::EventFlags::IN).map_err(io::Error::from)?;
+        }
+        Ok(Compositor { display, state, socket, epoll: epoll_fd })
+    }
+
+    /// Name of the listening socket in `XDG_RUNTIME_DIR` (the value for `WAYLAND_DISPLAY`).
+    pub fn socket_name(&self) -> Option<String> {
+        self.socket.as_ref().and_then(|s| s.socket_name()).map(|n| n.to_string_lossy().into_owned())
+    }
+
+    /// A file descriptor that becomes readable when [`Compositor::dispatch`] has work: a client
+    /// connected or sent requests.
+    pub fn poll_fd(&self) -> BorrowedFd<'_> {
+        self.epoll.as_fd()
+    }
+
+    /// Accepts new clients, handles every pending request, and sends what that produced.
+    /// Never blocks.
+    pub fn dispatch(&mut self) -> Result<(), Error> {
+        let mut ready = [MaybeUninit::<epoll::Event>::uninit(); 4];
+        let _ = epoll::wait(&self.epoll, &mut ready, Some(&rustix::event::Timespec { tv_sec: 0, tv_nsec: 0 }));
+        if let Some(socket) = &self.socket {
+            let mut accepted = Vec::new();
+            while let Some(stream) = socket.accept()? {
+                accepted.push(stream);
+            }
+            let caps = self.state.config.socket_caps;
+            for stream in accepted {
+                self.insert_client(stream, caps)?;
+            }
+        }
+        self.display.dispatch_clients(&mut self.state)?;
+        self.after_dispatch();
+        self.flush();
+        Ok(())
+    }
+
+    /// Sends buffered events to clients. Call once at the end of each turn in which calls were
+    /// made outside [`Compositor::dispatch`].
+    pub fn flush(&mut self) {
+        // A client whose socket is full keeps its data for the next flush; a broken one is dropped
+        // by the backend.
+        let _ = self.display.flush_clients();
+    }
+
+    /// Moves every event produced since the last call into `out`.
+    pub fn take_events(&mut self, out: &mut Vec<Event>) {
+        out.append(&mut self.state.events);
+    }
+
+    /// Adds a client connected through an already-open socket: a helper started by the Program
+    /// (`WAYLAND_SOCKET`), or a test client. `caps` decides which privileged globals it sees.
+    pub fn insert_client(&mut self, stream: UnixStream, caps: ClientCaps) -> Result<ClientId, Error> {
+        let data = self.state.new_client_state(caps);
+        let id = data.id;
+        let client = self.display.handle().insert_client(stream, Arc::new(data))?;
+        self.state.clients.insert(id, client);
+        self.state.emit(Event::ClientConnected { client: id });
+        Ok(id)
+    }
+
+    /// Process id, user id and group id of a client, from its socket.
+    pub fn client_credentials(&self, client: ClientId) -> Option<(i32, u32, u32)> {
+        let c = self.state.clients.get(&client)?;
+        let cred = c.get_credentials(&self.state.dh).ok()?;
+        Some((cred.pid, cred.uid, cred.gid))
+    }
+
+    /// Disconnects a client.
+    pub fn kill_client(&mut self, client: ClientId) {
+        if let Some(c) = self.state.clients.get(&client) {
+            c.kill(&self.state.dh, smithay::reexports::wayland_server::backend::protocol::ProtocolError {
+                code: 0,
+                object_id: 1,
+                object_interface: "wl_display".into(),
+                message: "killed by the compositor".into(),
+            });
+        }
+    }
+
+    fn after_dispatch(&mut self) {
+        let gone: Vec<ClientId> = match self.state.disconnected.lock() {
+            Ok(mut l) => std::mem::take(&mut *l),
+            Err(e) => std::mem::take(&mut *e.into_inner()),
+        };
+        for c in gone {
+            self.state.clients.remove(&c);
+            if self.state.popup_grab.as_ref().is_some_and(|g| g.client == c) {
+                self.state.popup_grab = None;
+            }
+            self.state.emit(Event::ClientDisconnected { client: c });
+        }
+        self.state.close_group();
+        let trees: Vec<SurfaceId> = self.state.dirty_trees.drain().collect();
+        for root in trees {
+            self.state.refresh_tree(root);
+        }
+        let outputs: Vec<OutputId> = self.state.dirty_outputs.drain().collect();
+        for o in outputs {
+            self.state.arrange_output(o);
+        }
+    }
+
+    // ── outputs ──────────────────────────────────────────────────────────────────────────────
+
+    /// Announces an output (`wl_output` and `xdg_output`).
+    pub fn add_output(&mut self, desc: OutputDesc) -> OutputId {
+        self.state.add_output(desc)
+    }
+
+    /// Changes an output's mode, scale, transform or position; re-arranges its layer surfaces.
+    pub fn update_output(&mut self, output: OutputId, desc: OutputDesc) {
+        self.state.update_output(output, desc);
+    }
+
+    /// Removes an output; its layer surfaces are closed.
+    pub fn remove_output(&mut self, output: OutputId) {
+        self.state.remove_output(output);
+    }
+
+    /// The output given to layer surfaces that name none (the focused output).
+    pub fn set_active_output(&mut self, output: OutputId) {
+        if self.state.outputs.contains_key(&output) {
+            self.state.active_output = Some(output);
+        }
+    }
+
+    /// What exclusive zones leave of an output, in its logical coordinates.
+    pub fn usable_area(&self, output: OutputId) -> Option<Rect> {
+        self.state.outputs.get(&output).map(|o| o.usable)
+    }
+
+    // ── windows and popups ───────────────────────────────────────────────────────────────────
+
+    /// Configures a window: size, states, bounds, decoration. Returns the serial the window will
+    /// ack (see [`SurfaceCommit::acked_configure`]), or `None` when nothing changed or the window
+    /// has not made its initial commit yet (the configure is then sent at that commit).
+    pub fn configure_toplevel(&mut self, surface: SurfaceId, configure: &ToplevelConfigure) -> Option<ConfigureSerial> {
+        self.state.configure_toplevel(surface, configure)
+    }
+
+    /// Asks a window to close (`xdg_toplevel.close`).
+    pub fn close_toplevel(&mut self, surface: SurfaceId) {
+        if let Some(rec) = self.state.toplevels.get(&surface) {
+            rec.toplevel.send_close();
+        }
+    }
+
+    /// Where the popups of a window may go, in the window's window-geometry coordinates: the
+    /// usable rectangle mapped into the window while it is axis-aligned, `None` otherwise
+    /// (`02d` §9.2). Reactive popups are placed again.
+    pub fn set_popup_constraint(&mut self, root: SurfaceId, rect: Option<Rect>) {
+        match rect {
+            Some(r) => self.state.popup_constraints.insert(root, r),
+            None => self.state.popup_constraints.remove(&root),
+        };
+        self.state.reconstrain_popups(root);
+    }
+
+    /// Dismisses a popup (and those above it in its grab).
+    pub fn dismiss_popup(&mut self, popup: SurfaceId) {
+        self.state.dismiss_popup(popup);
+    }
+
+    /// Placement of a popup relative to its parent's window geometry.
+    pub fn popup_geometry(&self, popup: SurfaceId) -> Option<(SurfaceId, Rect)> {
+        let p = self.state.popups.get(&popup)?;
+        Some((p.parent?, p.geometry))
+    }
+
+    /// Asks a layer surface to close.
+    pub fn close_layer(&mut self, surface: SurfaceId) {
+        if let Some(l) = self.state.layers.get(&surface) {
+            l.layer.send_close();
+        }
+    }
+
+    // ── surfaces ─────────────────────────────────────────────────────────────────────────────
+
+    /// The preferred scale of a surface tree (`02d` D6): fractional where the program supports
+    /// it, the integer above otherwise.
+    pub fn set_surface_scale(&mut self, root: SurfaceId, scale: f64) {
+        self.state.send_scale(root, scale);
+    }
+
+    /// Which outputs show a surface tree.
+    pub fn set_surface_outputs(&mut self, root: SurfaceId, outputs: &[OutputId]) {
+        self.state.set_surface_outputs(root, outputs);
+    }
+
+    /// The flattened subsurface tree of a root, as last reported.
+    pub fn tree(&self, root: SurfaceId) -> Option<&[TreeEntry]> {
+        self.state.trees.get(&root).map(|v| v.as_slice())
+    }
+
+    /// The client that owns a surface.
+    pub fn surface_client(&self, surface: SurfaceId) -> Option<ClientId> {
+        self.state.client_of_surface(surface)
+    }
+
+    /// The role of a surface, once it has one.
+    pub fn surface_role(&self, surface: SurfaceId) -> Option<Role> {
+        self.state.surfaces.get(&surface).and_then(|r| r.role)
+    }
+
+    /// Which surface of a window takes input at a point given in the root surface's local
+    /// coordinates — popups first, then subsurfaces top-down, honouring input regions — and the
+    /// point in that surface's own coordinates.
+    pub fn surface_under(&self, root: SurfaceId, point: [f64; 2]) -> Option<(SurfaceId, [f64; 2])> {
+        self.state.surface_under(root, point)
+    }
+
+    // ── input ────────────────────────────────────────────────────────────────────────────────
+
+    /// Gives the keyboard to a surface, or to nobody. While locked only lock surfaces can have
+    /// it; while a popup grab is active its newest popup does.
+    pub fn set_keyboard_focus(&mut self, target: Option<SurfaceId>) {
+        self.state.set_keyboard_focus(target);
+    }
+
+    /// The surface that receives keys now.
+    pub fn keyboard_focus(&self) -> Option<SurfaceId> {
+        self.state.effective_keyboard_focus()
+    }
+
+    /// Updates the keymap with a key (evdev code) and interprets it. Call for every key, whoever
+    /// receives it; then [`Compositor::forward_key`] when it goes to a program.
+    pub fn key(&mut self, code: u32, pressed: bool) -> KeyEvent {
+        self.state.key(code, pressed)
+    }
+
+    /// Delivers an interpreted key to the focused program.
+    pub fn forward_key(&mut self, key: &KeyEvent, time_ms: u32) {
+        self.state.forward_key(key, time_ms);
+    }
+
+    /// The pointer is over `target` at a surface-local position, or over no program surface.
+    pub fn pointer_motion(&mut self, target: Option<(SurfaceId, [f64; 2])>, time_ms: u32) {
+        self.state.pointer_motion(target, time_ms);
+    }
+
+    /// Relative motion for programs that locked or confined the pointer, or asked for it.
+    pub fn pointer_relative_motion(&mut self, delta: [f64; 2], unaccelerated: [f64; 2], time_us: u64) {
+        self.state.pointer_relative_motion(delta, unaccelerated, time_us);
+    }
+
+    /// A button (evdev code, e.g. `BTN_LEFT` = 0x110) changed on the surface under the pointer.
+    pub fn pointer_button(&mut self, button: u32, pressed: bool, time_ms: u32) {
+        self.state.pointer_button(button, pressed, time_ms);
+    }
+
+    /// A scroll over the surface under the pointer.
+    pub fn pointer_axis(&mut self, axis: &AxisEvent, time_ms: u32) {
+        self.state.pointer_axis(axis, time_ms);
+    }
+
+    pub fn touch_down(&mut self, target: Option<(SurfaceId, [f64; 2])>, slot: u32, time_ms: u32) {
+        self.state.touch_down(target, slot, time_ms);
+    }
+
+    pub fn touch_motion(&mut self, target: Option<(SurfaceId, [f64; 2])>, slot: u32, time_ms: u32) {
+        self.state.touch_motion(target, slot, time_ms);
+    }
+
+    pub fn touch_up(&mut self, slot: u32, time_ms: u32) {
+        self.state.touch_up(slot, time_ms);
+    }
+
+    pub fn touch_frame(&mut self) {
+        self.state.touch_frame();
+    }
+
+    pub fn touch_cancel(&mut self) {
+        self.state.touch_cancel();
+    }
+
+    // ── presentation and buffers ─────────────────────────────────────────────────────────────
+
+    /// Sends every waiting frame callback of a surface (`wl_callback.done`). For surfaces shown
+    /// nowhere, at the reduced rate the Stage chooses (`02d` D14); visible ones use
+    /// [`Compositor::presented`].
+    pub fn frame_done(&mut self, surface: SurfaceId, time_ms: u32) {
+        self.state.frame_done(surface, time_ms);
+    }
+
+    /// The surface's content up to commit `through` was shown at a flip: its frame callbacks are
+    /// done and its presentation feedback is sent — presented for the newest commit, discarded for
+    /// commits it superseded.
+    pub fn presented(&mut self, surface: SurfaceId, through: CommitSerial, info: &PresentInfo) {
+        self.state.presented(surface, through, info);
+    }
+
+    /// Content of the commits up to `through` will never be shown (the Stage replaced it before a
+    /// flip): their presentation feedback is discarded. Frame callbacks wait for the next
+    /// [`Compositor::presented`] or [`Compositor::frame_done`].
+    pub fn discarded(&mut self, surface: SurfaceId, through: CommitSerial) {
+        self.state.discarded(surface, through);
+    }
+
+    /// Gives back one hold on a buffer (one per [`BufferUpdate::New`]). The program gets
+    /// `wl_buffer.release` when the last hold is gone.
+    pub fn release_buffer(&mut self, buffer: BufferId) {
+        self.state.buffers.release(buffer);
+    }
+
+    /// Holds the caller still has on a buffer.
+    pub fn buffer_holds(&self, buffer: BufferId) -> u32 {
+        self.state.buffers.holds(buffer)
+    }
+
+    /// Sets or replaces the GPU buffer formats offered to programs (linux-dmabuf v4 feedback),
+    /// for a Stage that knows its device only after the compositor exists.
+    pub fn set_dmabuf_feedback(&mut self, config: DmabufConfig) -> Result<(), Error> {
+        self.state.set_dmabuf_feedback(config)
+    }
+
+    // ── selections ───────────────────────────────────────────────────────────────────────────
+
+    /// Makes the caller (a native editor) the owner of a selection, offering these types.
+    pub fn set_selection(&mut self, kind: SelectionKind, mime_types: Vec<String>) {
+        self.state.set_selection(kind, mime_types);
+    }
+
+    /// Clears a selection.
+    pub fn clear_selection(&mut self, kind: SelectionKind) {
+        self.state.clear_selection(kind);
+    }
+
+    /// Asks the program that owns a selection to write it as `mime_type` into `fd` (the write end
+    /// of a pipe whose read end a worker reads).
+    pub fn request_selection(&mut self, kind: SelectionKind, mime_type: String, fd: OwnedFd) -> Result<(), SelectionError> {
+        self.state.request_selection(kind, mime_type, fd)
+    }
+
+    // ── session ──────────────────────────────────────────────────────────────────────────────
+
+    /// Tells the locker the session is locked: call once every presentable output has shown a
+    /// locked frame (`01b` R2).
+    pub fn confirm_lock(&mut self) {
+        self.state.confirm_lock();
+    }
+
+    pub fn is_locked(&self) -> bool {
+        self.state.is_locked()
+    }
+
+    /// An activation token for a program the caller launches (`XDG_ACTIVATION_TOKEN`).
+    pub fn create_activation_token(&mut self, app_id: Option<String>) -> String {
+        self.state.create_activation_token(app_id)
+    }
+}
+
+impl State {
+    fn surface_under(&self, root: SurfaceId, point: [f64; 2]) -> Option<(SurfaceId, [f64; 2])> {
+        // Popups of this window, newest on top.
+        let mut popups: Vec<SurfaceId> = self
+            .popups
+            .iter()
+            .filter(|(id, p)| p.announced && self.popup_root(**id) == root && self.surfaces.get(id).is_some_and(|r| r.mapped))
+            .map(|(id, _)| *id)
+            .collect();
+        popups.sort();
+        let root_wg = self.surfaces.get(&root).and_then(|r| r.window_geometry).map(|g| [g.x, g.y]).unwrap_or([0, 0]);
+        for p in popups.iter().rev() {
+            let off = self.popup_window_offset(*p);
+            let own_wg = self.surfaces.get(p).and_then(|r| r.window_geometry).map(|g| [g.x, g.y]).unwrap_or([0, 0]);
+            let origin = [root_wg[0] + off[0] - own_wg[0], root_wg[1] + off[1] - own_wg[1]];
+            if let Some(hit) = self.tree_hit(*p, [point[0] - f64::from(origin[0]), point[1] - f64::from(origin[1])]) {
+                return Some(hit);
+            }
+        }
+        self.tree_hit(root, point)
+    }
+
+    fn popup_window_offset(&self, mut id: SurfaceId) -> [i32; 2] {
+        let mut off = [0, 0];
+        for _ in 0..64 {
+            let Some(p) = self.popups.get(&id) else { break };
+            off[0] += p.geometry.x;
+            off[1] += p.geometry.y;
+            match p.parent {
+                Some(parent) if self.popups.contains_key(&parent) => {
+                    // the parent popup's own window geometry shifts its children
+                    id = parent;
+                }
+                _ => break,
+            }
+        }
+        off
+    }
+
+    fn tree_hit(&self, root: SurfaceId, point: [f64; 2]) -> Option<(SurfaceId, [f64; 2])> {
+        let entries = match self.trees.get(&root) {
+            Some(e) => e.clone(),
+            None => vec![TreeEntry { surface: root, offset: [0, 0] }],
+        };
+        for e in entries.iter().rev() {
+            let Some(rec) = self.surfaces.get(&e.surface) else { continue };
+            if rec.buffer.is_none() {
+                continue;
+            }
+            let local = [point[0] - f64::from(e.offset[0]), point[1] - f64::from(e.offset[1])];
+            let inside_surface = Rect::new(0, 0, rec.size[0], rec.size[1]).contains(local[0], local[1]);
+            let inside_input = rec.input.as_ref().map(|r| r.contains(local[0], local[1])).unwrap_or(true);
+            if inside_surface && inside_input {
+                return Some((e.surface, local));
+            }
+        }
+        None
+    }
+}

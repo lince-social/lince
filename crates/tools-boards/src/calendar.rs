@@ -17,7 +17,7 @@ use crate::date::{civil_from_days, days_from_civil, days_in_month, iso, month_in
 use crate::kit;
 use lince_content::bus::{FieldId, RecordId, Request, RowKey, SubDemand, SubId, Value};
 use lince_content::list::{ListDef, RowBuilder};
-use lince_content::reactive::{EventName, Memo, RtExt, Signal};
+use lince_content::reactive::{EventName, RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing, Visual};
 use lince_content::world::World;
@@ -145,6 +145,8 @@ struct F {
 #[derive(Clone, Debug, PartialEq)]
 struct Entry {
     key: RowKey,
+    /// The row's place in the answer: entries of a day keep the answer's order (C33).
+    pos: u32,
     opens: RecordId,
     label: Arc<str>,
     name: Arc<str>,
@@ -185,6 +187,43 @@ fn day(w: &mut World, r: RecordId, f: Option<FieldId>) -> Result<Option<i32>, ()
         Some(Value::Date(d)) => Ok(Some(d)),
         Some(Value::Text(t)) => crate::date::parse_iso(&t).map(Some).ok_or(()),
         Some(_) => Err(()),
+    }
+}
+
+/// What one row contributes: the days of the shown month it is on, and its entry (C16–C19,
+/// C29–C31). `None`: not drawn (no date, an unreadable one, a start after the due date) or
+/// outside the month.
+fn contribution(w: &mut World, f: F, r: RecordId, key: RowKey, month: i32) -> Option<(Vec<i32>, Entry)> {
+    let (first, next) = first_day(month);
+    let origin = text(w, r, f.origin);
+    if origin.as_deref() == Some("status") {
+        return None;
+    }
+    let (Ok(a), Ok(b)) = (day(w, r, f.start), day(w, r, f.due)) else { return None };
+    let (from, to) = match (a, b) {
+        (Some(a), Some(b)) if a <= b => (a, b),
+        (Some(a), None) | (None, Some(a)) => (a, a),
+        _ => return None,
+    };
+    if to < first || from >= next {
+        return None;
+    }
+    let title = text(w, r, f.head).unwrap_or_else(|| Arc::from(format!("#{r}")));
+    let projected = origin.as_deref() == Some("projection");
+    let opens = if projected { f.source.and_then(|sf| if let Value::Ids(ids) = w.cell(r, sf) { ids.first().copied() } else { None }).unwrap_or(r) } else { r };
+    let label: Arc<str> = if projected { format!("{title} · {} projected", text(w, r, f.amount).unwrap_or_default()).into() } else { title.clone() };
+    let last = if projected { "Projected from Karma; may change when your data changes." } else { "Scheduled work" };
+    let name: Arc<str> = format!("{title}\n{} – {}\n{last}", iso(from), iso(to)).into();
+    Some(((from.max(first)..=to.min(next - 1)).collect(), Entry { key, pos: 0, opens, label, name }))
+}
+
+/// Sets the cell of day `d` of `month`, if it shows one, to that day's entries.
+fn publish_day(w: &mut World, cells: &[Signal<Vec<Entry>>], by_day: &std::cell::RefCell<FxHashMap<i32, Vec<Entry>>>, month: i32, d: i32) {
+    let (first, _) = first_day(month);
+    let i = d - (first - weekday(first) as i32);
+    if (0..42).contains(&i) && day_of_cell(month, i as u32) == Some(d) {
+        let e = by_day.borrow().get(&d).cloned().unwrap_or_default();
+        w.set(cells[i as usize], e);
     }
 }
 
@@ -234,58 +273,80 @@ pub fn calendar(w: &mut World, root: NodeIdx, def: &CalendarDef, st: Rc<State>, 
             }
         });
     });
-    // Entries per day of the shown month, in the answer's order (C33), and the rows not drawn
-    // (C17).
-    let s = st.clone();
-    let days: Memo<(FxHashMap<i32, Vec<Entry>>, usize)> = w.memo(move |w| {
-        let month = w.get(s.month);
-        let (first, next) = first_day(month);
-        let keys = w.sub_keys(sub);
-        let recs = w.store.subs.get(&sub).map(|x| x.records.clone()).unwrap_or_default();
-        let mut out: FxHashMap<i32, Vec<Entry>> = FxHashMap::default();
-        let mut hidden = 0usize;
-        for k in keys {
-            let r = recs.get(&k).copied().unwrap_or(k);
-            let origin = text(w, r, f.origin);
-            if origin.as_deref() == Some("status") {
-                continue;
-            }
-            let (Ok(a), Ok(b)) = (day(w, r, f.start), day(w, r, f.due)) else {
-                hidden += 1;
-                continue;
-            };
-            let (from, to) = match (a, b) {
-                (Some(a), Some(b)) if a <= b => (a, b),
-                (Some(a), None) | (None, Some(a)) => (a, a),
-                _ => {
-                    hidden += 1;
-                    continue;
-                }
-            };
-            if to < first || from >= next {
-                continue;
-            }
-            let title = text(w, r, f.head).unwrap_or_else(|| Arc::from(format!("#{r}")));
-            let projected = origin.as_deref() == Some("projection");
-            let opens = if projected { f.source.and_then(|sf| if let Value::Ids(ids) = w.cell(r, sf) { ids.first().copied() } else { None }).unwrap_or(r) } else { r };
-            let label: Arc<str> = if projected { format!("{title} · {} projected", text(w, r, f.amount).unwrap_or_default()).into() } else { title.clone() };
-            let last = if projected { "Projected from Karma; may change when your data changes." } else { "Scheduled work" };
-            let name: Arc<str> = format!("{title}\n{} – {}\n{last}", iso(from), iso(to)).into();
-            for d in from.max(first)..=to.min(next - 1) {
-                out.entry(d).or_default().push(Entry { key: k, opens, label: label.clone(), name: name.clone() });
-            }
-        }
-        (out, hidden)
-    });
+    // Entries per day, kept by per-Record contributions (`05aj` §3): each row has a computation
+    // of its own that reads only its cells and the month, and updates only the days it enters or
+    // leaves; a cell's signal is set only when its entries change. A date change costs the Records
+    // it touches, not the rows of the month.
     let cells: Vec<Signal<Vec<Entry>>> = (0..42).map(|_| w.signal(Vec::new())).collect();
-    let (s, cs) = (st.clone(), cells.clone());
+    let by_day: Rc<std::cell::RefCell<FxHashMap<i32, Vec<Entry>>>> = Rc::default();
+    let order = w.memo(move |w| w.sub_keys(sub).into_iter().enumerate().map(|(i, k)| (k, i as u32)).collect::<FxHashMap<RowKey, u32>>());
+    let host = w.current_scope();
+    let rows: Rc<std::cell::RefCell<FxHashMap<RowKey, lince_content::reactive::ScopeId>>> = Rc::default();
+    let (s, cs, bd, rs) = (st.clone(), cells.clone(), by_day.clone(), rows.clone());
     w.effect(move |w| {
-        let map = w.read(days).0;
+        let ord = w.read(order);
+        w.untrack(|w| {
+            // Rows that left: their scopes go and their entries with them.
+            let gone: Vec<RowKey> = rs.borrow().keys().copied().filter(|k| !ord.contains_key(k)).collect();
+            for k in gone {
+                if let Some(scope) = rs.borrow_mut().remove(&k) {
+                    w.dispose(scope);
+                }
+                let month = w.peek(s.month).unwrap_or(0);
+                let touched: Vec<i32> = bd.borrow().iter().filter(|(_, v)| v.iter().any(|e| e.key == k)).map(|(d, _)| *d).collect();
+                for d in touched {
+                    bd.borrow_mut().entry(d).or_default().retain(|e| e.key != k);
+                    publish_day(w, &cs, &bd, month, d);
+                }
+            }
+            // Rows that came: a computation each.
+            let new: Vec<RowKey> = ord.keys().copied().filter(|k| !rs.borrow().contains_key(k)).collect();
+            for k in new {
+                let scope = w.new_scope_in(host);
+                rs.borrow_mut().insert(k, scope);
+                let (s2, cs2, bd2) = (s.clone(), cs.clone(), bd.clone());
+                let mut had: Vec<i32> = Vec::new();
+                w.within(scope, |w| {
+                    w.effect(move |w| {
+                        let month = w.get(s2.month);
+                        let r = w.store.subs.get(&sub).and_then(|x| x.records.get(&k).copied()).unwrap_or(k);
+                        let now = contribution(w, f, r, k, month);
+                        let pos = w.untrack(|w| w.read(order)).get(&k).copied().unwrap_or(u32::MAX);
+                        w.untrack(|w| {
+                            let days: Vec<i32> = now.as_ref().map_or_else(Vec::new, |(d, _)| d.clone());
+                            for d in had.iter().filter(|d| !days.contains(d)).copied().collect::<Vec<_>>() {
+                                bd2.borrow_mut().entry(d).or_default().retain(|e| e.key != k);
+                                publish_day(w, &cs2, &bd2, month, d);
+                            }
+                            if let Some((days, e)) = &now {
+                                for &d in days {
+                                    let mut map = bd2.borrow_mut();
+                                    let v = map.entry(d).or_default();
+                                    v.retain(|x| x.key != k);
+                                    let at = v.iter().position(|x| x.pos > pos).unwrap_or(v.len());
+                                    v.insert(at, Entry { pos, ..e.clone() });
+                                    drop(map);
+                                    publish_day(w, &cs2, &bd2, month, d);
+                                }
+                            }
+                            had = now.map(|(d, _)| d).unwrap_or_default();
+                        });
+                    });
+                });
+            }
+        });
+    });
+    // A new month shows its own cells: every cell is published again.
+    let (s, cs, bd) = (st.clone(), cells.clone(), by_day.clone());
+    w.effect(move |w| {
         let month = w.get(s.month);
-        for (i, sig) in cs.iter().enumerate() {
-            let e = day_of_cell(month, i as u32).and_then(|d| map.get(&d).cloned()).unwrap_or_default();
-            w.set(*sig, e);
-        }
+        w.untrack(|w| {
+            bd.borrow_mut().retain(|d, _| (first_day(month).0 - 7..first_day(month).1 + 7).contains(d));
+            for (i, sig) in cs.iter().enumerate() {
+                let e = day_of_cell(month, i as u32).and_then(|d| bd.borrow().get(&d).cloned()).unwrap_or_default();
+                w.set(*sig, e);
+            }
+        });
     });
     let cal = Rc::new(Cal { st, env, sub, cells, date_selected: w.rt.event_name(DATE_SELECTED), open_record: w.rt.event_name(crate::assertions::view::OPEN_RECORD), scope: w.current_scope() });
     let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0).gap(6.0).clip(), Visual { fill: kit::SURFACE, border: 1.0, border_colour: kit::ACCENT, radius: 6.0, shadow: None });

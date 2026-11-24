@@ -155,6 +155,11 @@ workstream delivers; **reading**: a choice between possible readings.
   feature meanings (O63, O64) are not built in this round** (remaining). Their commands exist in the backend;
   each is a form over actions and a few queries.
 
+- **B-32 — The calendar's day map is kept by per-Record contributions** (round 2, `main`'s cost fix). Each row
+  has a computation that reads only its cells and the month and updates only the days it enters or leaves; a
+  cell's entries are set only when they change. A date change costs that Record (89.5 µs at 200 Records, was
+  0.83–0.93 ms); a new month re-runs every row's computation once.
+
 ## Needs sent to `main` (with the local stand-in used meanwhile)
 
 Recorded as they are sent; each names the capability, its owner and the stand-in.
@@ -197,14 +202,15 @@ of the run medians. Computations: the most one event ran (also asserted under a 
 | Assertion view: choosing the assertion that orders 1,000 Records | 5.69 ms (5.59–6.39) | 6.29 ms (5.77–11.81) | — |
 | Assertion view: renumbering 1,000 Records at once | 3.29 ms (3.17–3.77) | 4.39 ms (3.58–6.42) | — |
 | Calendar: one Record's date moving its entry (200 Records in the month) | 830 µs (773–853) | 931 µs (915–1,034) | ≤ 18 |
+| … the same with per-Record contributions (round 2, session 3: load 5.5–11, 95–96 °C, builds running) | 89.5 µs (78.0–90.2) | — | ≤ 17 |
 | Calendar: the next month (the range and 42 cells) | 344 µs (328–350) | 355 µs (348–360) | — |
 
 Idle: no computation and no transaction (asserted in the notification tests); on the real Stage an idle scene
 composes no frame (`tests/null_stage.rs`).
 
 Readings: a notice, a repeat and a renamed target cost what the design expects (tens of µs, a handful of
-computations). Three costs are above it and are the next work: the calendar recomputes its day map over every
-row of the month on a date change (O(rows); per-Record contributions would make it the two cells' work), and the
+computations). The calendar's date change was above it while the day map was recomputed over every row; with
+per-Record contributions (B-32) it costs the Record it touches: about ten times less. Still above it: the
 assertion view parses every listed Record's assertions JSON and sorts all of them when the assertion is chosen
 (the backend's order and assertion rows remove both, B-15). Renumbering 1,000 Records is one action each, sent
 at once.

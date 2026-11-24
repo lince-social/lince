@@ -1,0 +1,11 @@
+[package]
+name = "lince-journal"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The saved scene of the new interface core: operations, journal file, snapshots, recovery."
+
+[dependencies]
+
+[lints]
+workspace = true

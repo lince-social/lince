@@ -1,0 +1,182 @@
+# Building a tool on the content core
+
+How to port one of the product's tools to the new interface core. The design is `05ah`
+(moving a component, seven steps), `05e` (components as rows), `05f` (data) and `05y` (the
+Protein Area). The Todo (`src/todo.rs`) is the worked example throughout; the Record card, the
+Protein Area and the Kanban (`src/card.rs`, `src/protein.rs`, `src/kanban.rs`) show the rest.
+
+A tool lives in its own crate (`crates/components`, `crates/tools-boards`, ...) and depends on
+`lince-content` only (`05x`): never on `lince-stage`, `lince-wire`, a GPU binding or a backend
+crate. Everything you need is `lince_content::world::World`'s API and the plain types in
+`lince_content::vocab`. Tests may use `lince-stage` and `lince-wire` as dev-dependencies.
+
+## 1. The five lists, and where each goes
+
+`05ah` step 2 describes a tool by five lists. Each maps onto one part of the API.
+
+| List (`05ah`) | What it is in code | Todo |
+| --- | --- | --- |
+| **Its data** | `w.subscribe(sub, query, SubDemand { live, window, fields, keys_only })` once; then `w.sub_keys(sub)` (tracked) for membership and `w.cell(record, field)` (tracked) for values. Field ids by name: `w.schema.id("quantity")` | the focus queue or a named Protein; `head`, `slug`, `body`, `quantity` |
+| **Its view state** | signals or plain state *outside the item's rows*: created in the builder but kept in a struct the tool owns (an `Rc<State>`), or in a store outside every item's scope (see §5) | `selected`, `show_ids`, `status`, remembered completions |
+| **Its rows** | the builder: `w.node`, `w.owner_node`, `w.label`, `w.bound_label`, `w.field`, `w.list`, or a compiled template (§2) | frame, Protein field, buttons, status, the task list and its row builder |
+| **Its handlers** | `w.on_click(node, Action::Fn(..))`, `Handlers::key`, a field's `on_submit`, receipts through the store | j/k/Space/Enter on the list; "Done"; "Undo completion"; "Add task" |
+| **Its bindings to the outside** | named events (`w.emit` / `w.listen`, §6), Area rules (§7), requests to the backend through the store | none (it emits and hears nothing) |
+
+A tool is a function `fn(Def) -> Builder`: the builder runs inside the item's scope when the
+views first ask for the item at a readable size (Live demand), and everything it creates is
+disposed when the item is released. The Todo:
+
+```rust
+pub fn todo(def: TodoDef) -> Builder {
+    Rc::new(move |w: &mut World, _item, root| {
+        let q = w.schema.id("quantity");
+        if !w.store.subs.contains_key(&def.sub) {
+            w.subscribe(def.sub, FOCUS_QUEUE.into(), SubDemand { live: true, window: 0..u32::MAX, fields, keys_only: false });
+        }
+        // Derived values: memos re-run only when what they read changes.
+        let open = w.memo(move |w| /* keys of open tasks: sub_keys + cells, overlay-aware */);
+        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(6.0), visual);
+        let title = w.label(col, LayoutStyle::default(), text(15.0, INK), "Todo focus");
+        w.semantics(title, Semantics { role: Role::Label, ..Default::default() });
+        // ... buttons with w.on_click, the status as a bound_label, the list (§3)
+    })
+}
+```
+
+## 2. Rows and templates
+
+- **Rows**: `w.node(parent, kind, LayoutStyle, Visual)`; `w.owner_node(..)` for a row with its
+  own chunk and transform node (list rows, anything that moves or changes alone); `w.label`
+  (fixed text, shaped once per distinct word); `w.bound_label(parent, l, style, |w| text)` (an
+  effect keeps it current); `w.field(parent, l, v, style, FieldBinding, multiline)` (an editor;
+  `FieldBinding::Cell { record, field }` edits a Record field through its text session).
+- **Layout**: `LayoutStyle` (`dir`, `size: [Sizing; 2]` with `Fixed`, `Fit`, `Fill(weight)`,
+  `min`, `max`, `padding`, `gap`, `align`, `overflow`: `Visible`, `Clip`, `Scroll`). Layout
+  never reads position, camera or scroll offset. An item whose root is `Fit` on an axis
+  reports its natural size; the Stage resizes the placement.
+- **Semantics**: give every control a role and a name (`w.semantics(node, Semantics { role,
+  name, .. })`, X3). The test protocol finds controls by them.
+- **Templates** (a card, a row repeated many times): `let mut t = w.template("name");` then
+  `t.node`, `t.label`, `t.field_text` / `t.field_text_or` (a Record field, with a local value),
+  `t.done_box` (a colour rule), `t.edit` (an editable field), `t.kind_node` (a scroll container),
+  `t.on_click(k, action, name)`; `let tpl = t.compile();` once per definition, then
+  `w.instantiate(tpl, parent, record)` per instance. Slot bindings are function pointers: no
+  allocation per binding. A recycled instance is rebound with `w.rebind_instance(id, record)`.
+
+## 3. Lists
+
+`w.list(parent, l, v, ListDef { count, row_h, estimate }, row_builder)` makes a virtual list:
+only the rows near the viewport exist. `estimate: None` gives uniform rows (arithmetic); an
+estimate function gives measured rows with anchoring. The row builder gets the row's `index`
+as a signal: read it in your bindings, and a pooled row is rebound by setting it (its rows get a
+new binding generation, so a press aimed at the old content does nothing). Change the length
+with `w.set_list_count(list, n)`; ask the Stage to show a row with `w.list_scroll_to(list, i)`;
+keep a log at its end with `w.list_stick_end(list, true)`. The scroll offset is the Stage's:
+never set it, never read it to draw.
+
+## 4. The Record store and receipts
+
+- Read with `w.cell(record, field)` inside computations (tracked: the cell names its readers)
+  and `w.store.peek(record, field)` outside them. What you show is always the cell's value
+  (C1): never copy Record data into your state.
+- Write a scalar with `w.mutate(record, field, value)`: shown at once through an overlay, sent
+  to the backend, confirmed or reverted by its receipt. Create and delete Records with
+  `w.create_record(values)` and `w.delete_record(record)`. Text goes through fields bound to
+  cells; operations leave in the turn they are made.
+- Show save state with `w.save_status_tracked(record, field).label()`: "Saving locally…",
+  "Saved locally · syncing…", "Saved", or the error.
+- Membership: `w.sub_keys(sub)` (tracked), `w.take_ops(sub)` (insert, remove, move), and
+  `w.store.subs[&sub]` for `records` (row key → Record) and `groups` (from the backend).
+- Messages for a status line (receipt errors and warnings) are in `w.store.messages`.
+
+## 5. Handlers, focus and view state
+
+- `w.on_click(node, Action::Fn(Rc::new(|w, node| ..)))` or a registered action
+  (`w.register_action(..)`, `Action::Id(id, args)`) for templates. A press acts only on the
+  control the user saw; that check is Content's, not yours.
+- Keys: `w.rows.handlers.entry(node).or_default().key = Some(Rc::new(|w, node, keysym, repeat|
+  .. -> bool))` on a focusable node; return `true` when you used the key. Fields handle their
+  own editing keys; set `fields[&n].on_submit` for Enter.
+- Focus: `w.set_focus(Some(node))`; Tab order is tree order of focusable nodes.
+- **View state survives the item being released and rebuilt**: keep it in signals created in a
+  scope outside every item (`card::ViewStore` does: `w.new_scope_in(w.rt.root())`), keyed by
+  what it belongs to (a Record, the item's saved settings), with `snapshot()` / `restore()` for
+  the Program to save and load. Never put it in rows: rows are disposed.
+- Writes inside an effect are applied in the next turn; a handler reads its own writes at once.
+  An effect owns what it creates while running and disposes it before re-running, so building
+  rows inside an effect is the way to show or hide a part (`card.rs`, property slots).
+
+## 6. Events between tools
+
+`let name = w.rt().event_name("record-selected"); w.emit(scope, name, Rc::new(payload));` and
+`w.listen(name, |w, msg| ..)` in the listener's scope. An event reaches every listener of its
+name in the emitter's boundary (`w.set_boundary(scope, Some(Boundary::Names(..)))`), queued,
+never nested, cut after 16 hops and 4,096 events per flush. Listeners go with their scope.
+
+## 7. Areas, placements and `content::vocab`
+
+- A data-bound view places one card per result row: `w.spawn(owner, rows, mode, builder)` with
+  `vocab`'s `SpawnRow { key, record, order, group, size, title, colour }`; later
+  `w.despawn(owner, keys)`, `w.reorder(owner, moves)`; `w.arrange(owner, Arrangement::grid(..)
+  | Groups { .. } | Graph(..))`. The Stage owns positions and computes targets; Content never
+  sends a position. Spawned items are built by `builder` when Live; `w.item_of_row(owner, key)`
+  finds an item; `w.placed_signal()` re-runs a computation when the Stage answers.
+- Arrows: `w.set_edges(owner, &[(item_a, item_b)], colour)`.
+- Areas inside an item: `w.areas(owner, defs)`; once named (`AreaOf`),
+  `w.set_area_rules(owner, key, Some(AreaRules { entry, leaving, enabled, filter }))` sends the
+  rules (Kanban columns) or a match-only filter to Dynamics.
+- Where the item takes input: `w.items[&item].body = BodyHit::Whole` (default: a press anywhere
+  hits it), `Band(px)` (only the outline, as a Protein Area), or `None`. An item is transparent
+  wherever it has no region.
+
+## 8. Testing
+
+- **Headless, no GPU, no threads**: `lince_content::harness::headless_content(fonts)` and
+  `StageDouble::new(content, block, [w, h])`. Then `place(item, pos, size, Lod::Live)`,
+  `pump()` (runs Content to rest, applies transactions, flips a frame), `attach()` (the
+  accessibility tree with its name index), and the protocol: `find(role, name)`,
+  `click(role, name)` (through the hit test, with binding generations), `text(s)` (the
+  input-method commit path), `press(keysym)`, `type_keys(s)`, `ime(ev)`, `wheel(pos, dy)`,
+  `wait(Wait::Visible | Absent | Value | Focused, turns)`, and `readable(node)` (the `05am` §4
+  definition on published prims). Feed data with `d.c.bus.push_back(Envelope { .. })` after the
+  tool has subscribed. `d.zoom`, `d.owned`, `d.arrangement`, `d.edges_of`, `d.rules_sent` show
+  placements and Dynamics commands.
+- **The real Stage, no GPU**: `lince_stage::harness::spawn_null(..)` with `Content::run(ends,
+  Some(BusEnds { rx, req, acked, access, access_actions }))` on its own thread, data through
+  `bus::bus_ring`, input through `StageCtl::{KeyEvent, Ime, Resize, Pointer}`
+  (`components/tests/null_stage.rs`, `content/tests/null_stage.rs`).
+- Run cargo only through the measuring-lock guard (07-workstreams §4: the check inside the dev
+  shell, right before `exec cargo`).
+
+## 9. Parity, counters, measurement
+
+- **Step 1, the parity list**: collect every capability from the product's code, tests,
+  Laboratory rules and handbook text, as numbered lines (the Todo has 35). Behaviour is designed
+  fresh; a line where the new core differs is marked "changed" with its default (the Todo's
+  continuous list, edits shown at once).
+- **Step 5, the parity run**: every line becomes a protocol test against the new tool; a line
+  that differs without a decision is settled before the switch.
+- **Step 6, measure**: Content time per event (`StageDouble::content_ns` around each input, or
+  `Content::records`), computations per field change (`w.rt.stats.runs_last_flush`, assert an
+  upper bound in a test), no frames while idle (the real-Stage test), and the daily scene.
+  Measure under the lock; report median and spread of three runs with the conditions.
+
+## 10. What a tool may not do (`05ah`)
+
+| It cannot | Because, in this API |
+| --- | --- |
+| run every frame | there is no frame callback; it reacts to input and to values that changed |
+| know where it is on the canvas | positions are the Stage's; layout never reads them |
+| keep its own copy of a Record | it reads cells; `w.cell` is the only way to show data |
+| call the backend and wait | it can only request (`mutate`, `subscribe`, `create_record`) |
+| hold a subscription, listener or resource after it is gone | all of them belong to its scope |
+| draw into a texture of its own | it builds rows; Content encodes primitives |
+
+## 11. Installing a tool for the Program
+
+A crate exposes `fn tool(def: Def) -> Builder` (and a `Def` the Program saves with the
+workspace). The Program creates the item with `w.add_item(item, title, builder)`, sets
+`w.items[&item].record` for an item that shows one Record, and gives the Stage its placement.
+In `crates/components`, `Tools::install(w)` returns the shared view state and
+`Tools::builder(Kind)` the builder of each kind. Keep `Def` types plain data so the Program can
+save and restore them.

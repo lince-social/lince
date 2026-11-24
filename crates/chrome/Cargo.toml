@@ -1,0 +1,11 @@
+[package]
+name = "lince-chrome"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The shell's own interface on the content core: the shared controls (dropdown, slider, colour picker, question form, schedule editor), edit mode and its panel, the operation palette, overview, tooltips, confirmations, the shortcut editor, the tutorial overlay and the canvas corner controls."
+
+[dependencies]
+
+[lints]
+workspace = true

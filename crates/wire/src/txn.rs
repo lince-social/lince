@@ -5,6 +5,7 @@
 //! one layout and tables from another, and a hit map is swapped with the chunks it describes
 //! (N1).
 
+use crate::cards::{AreaDef, Arrangement, SpawnMode, SpawnRow};
 use crate::event::{ItemId, WindowId};
 use crate::geom::Rect;
 use crate::gpu::{ArenaRange, GlyphUses, StyleId};
@@ -207,6 +208,19 @@ pub enum ShellRequest {
     /// Paste into native item `item` for input `seq` (Ctrl+V in a field): a worker reads the
     /// current offer, size-capped, and the data comes back as `UiEvent::Paste`.
     Paste { item: ItemId, seq: InputSeq },
+    /// Cards for result rows of `owner` (`crate::cards`): a placement per row, answered by
+    /// `UiEvent::Spawned` with the new items, then `Configure` and `Demand` per item.
+    Spawn { owner: ItemId, batch: u32, rows: Vec<SpawnRow>, mode: SpawnMode },
+    /// Rows that left the result: their cards go.
+    Despawn { owner: ItemId, keys: Vec<u64> },
+    /// New order and groups of rows already spawned: `(key, order, group)`.
+    Reorder { owner: ItemId, rows: Vec<(u64, u32, [u32; 2])> },
+    /// How the owner's cards are laid out from now on.
+    Arrange { owner: ItemId, arrangement: Arrangement },
+    /// A dormant card's stored summary changed (`05f` §11).
+    SetSummary { item: ItemId, title: Arc<str>, colour: u32 },
+    /// The Areas inside `owner`, replaced whole; each is answered by `UiEvent::AreaOf`.
+    Areas { owner: ItemId, areas: Vec<AreaDef> },
 }
 
 /// A font instance the Stage must learn about.

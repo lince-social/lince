@@ -15,6 +15,9 @@
 pub mod compose;
 pub(crate) mod gfx;
 pub mod proto;
+pub(crate) mod windows;
+
+pub use windows::SurfaceProbe;
 
 use crate::geom::IRect;
 use crate::gpu::bindings::MappedTables;
@@ -145,6 +148,8 @@ pub struct StageStatus {
     pub txns: AtomicU64,
     /// Items whose summary chunk has arrived.
     pub summaries: AtomicU64,
+    /// Items whose content is demanded at Summary level or above now.
+    pub demanded: AtomicU64,
     /// No raster request in flight and no upload pending.
     pub text_quiet: AtomicBool,
     /// Raster requests sent to workers.
@@ -159,6 +164,10 @@ pub struct StageStatus {
     pub snapshots: std::sync::Mutex<Vec<SnapshotImage>>,
     /// Snapshot requests served, whether or not an image could be read.
     pub snapshot_count: AtomicU64,
+    /// Surface events of a Stage that runs without a protocol front end ([`Stage::run`]): the
+    /// releases, frame callbacks and presentation of the surfaces a test or a synthetic
+    /// producer committed through `StageCtl::Surface`.
+    pub surface_events: std::sync::Mutex<Vec<crate::surfaces::SurfaceEvent>>,
 }
 
 struct InFlight {
@@ -282,6 +291,8 @@ pub struct Stage<H: Host> {
     pub(crate) outputs: Vec<OutputState>,
     pub(crate) gpu_queue: GpuQueue,
     sweeps: Vec<Option<Sweep>>,
+    /// Other programs' buffers, surfaces and windows (C7).
+    pub(crate) surfaces: windows::Surfaces,
 
     // Rings.
     links: StageLinks,
@@ -403,7 +414,7 @@ impl<H: Host> Stage<H> {
         let (glyph_table, glyph_writer) = lince_wire::PlainTable::new::<GlyphInfo>(GLYPH_CAPACITY);
         let (stage_block, stage_grant) = lince_wire::PlainBlock::new(crate::scene::types::BLOCK_PRIMS);
         let (content_block, content_grant) = lince_wire::PlainBlock::new(crate::scene::types::BLOCK_PRIMS);
-        let gfx = gfx::Gfx::Null(gfx::NullGfx { blocks: vec![stage_block, content_block], tables: [styles_table, font_table, glyph_table], last_submitted: 0, sink: Default::default() });
+        let gfx = gfx::Gfx::Null(gfx::NullGfx { blocks: vec![stage_block, content_block], tables: [styles_table, font_table, glyph_table], last_submitted: 0, sink: Default::default(), next_tex: 0 });
         let grants = ContentGrants { block_index: 1, block: content_grant, styles: styles_writer, font_insts: font_writer, glyph_info: glyph_writer };
         Self::assemble(gfx, host, links, cfg, stats, status, stage_grant, grants)
     }
@@ -480,6 +491,7 @@ impl<H: Host> Stage<H> {
             outputs,
             gpu_queue: GpuQueue::default(),
             sweeps: Vec::new(),
+            surfaces: Default::default(),
             links,
             epoll,
             in_flight: std::array::from_fn(|_| None),
@@ -711,7 +723,7 @@ impl<H: Host> Stage<H> {
                 continue;
             }
             self.outputs[o].dirty = false;
-            if self.outputs[o].damage.current.is_empty() && !self.continuous(o) && !self.text.has_pending() {
+            if self.outputs[o].damage.current.is_empty() && !self.continuous(o) && !self.text.has_pending() && !self.surfaces_want_frame(o) {
                 continue;
             }
             let ctx = self.arm_ctx(o, now);
@@ -754,9 +766,28 @@ impl<H: Host> Stage<H> {
         !self.links.txn_rx.is_empty() || !self.links.dyn_evt.is_empty() || !self.links.raster_rx.is_empty() || !self.links.ctl_rx.is_empty()
     }
 
-    /// Runs until `StageCtl::Stop`. The only blocking call is `epoll_wait`.
+    /// Runs until `StageCtl::Stop`, with no protocol front end: surface events go to the shared
+    /// status. The only blocking call is `epoll_wait`.
     pub fn run(&mut self) -> StageReport {
+        self.run_with(&mut crate::surfaces::NoExtension)
+    }
+
+    /// Runs until `StageCtl::Stop` with a protocol front end in the loop (the Compositor): its
+    /// sources join the epoll set, it is dispatched at step 4 ("other programs' requests"), and
+    /// it receives the surface events after every turn that produced some.
+    pub fn run_with<E: crate::surfaces::StageExtension<H>>(&mut self, ext: &mut E) -> StageReport {
         self.stats.register();
+        // The extension keeps its fds open while the Stage runs; the set holds their numbers.
+        let ext_count = {
+            let sources = ext.sources();
+            for (i, fd) in sources.iter().enumerate() {
+                if epoll::add(&self.epoll, fd, epoll::EventData::new_u64(windows::TOK_EXT + i as u64), epoll::EventFlags::IN).is_err() {
+                    self.status.fatal.store(true, Ordering::Relaxed);
+                }
+            }
+            sources.len() as u64
+        };
+        let mut surface_events: Vec<crate::surfaces::SurfaceEvent> = Vec::new();
         let mut events = [epoll::Event { flags: epoll::EventFlags::empty(), data: epoll::EventData::new_u64(0) }; 32];
         // Whatever was set up before the loop started is damage like any other.
         self.arm_dirty(now_ns());
@@ -781,6 +812,9 @@ impl<H: Host> Stage<H> {
             let mut timers = 0u32;
             let mut fences = 0u32;
             let mut host_ready = false;
+            let mut ext_ready = false;
+            let mut ready: [usize; 32] = [0; 32];
+            let mut n_ready = 0;
             for ev in &events[..n] {
                 let token = ev.data.u64();
                 if token == TOK_WAKE {
@@ -791,6 +825,11 @@ impl<H: Host> Stage<H> {
                     host_ready = true;
                 } else if (TOK_FENCE..TOK_FENCE + FRAME_SLOTS as u64).contains(&token) {
                     fences |= 1 << (token - TOK_FENCE);
+                } else if (windows::TOK_READY..windows::TOK_READY + windows::MAX_WATCHES as u64).contains(&token) {
+                    ready[n_ready] = (token - windows::TOK_READY) as usize;
+                    n_ready += 1;
+                } else if (windows::TOK_EXT..windows::TOK_EXT + ext_count).contains(&token) {
+                    ext_ready = true;
                 }
             }
 
@@ -798,6 +837,13 @@ impl<H: Host> Stage<H> {
             if fences != 0 {
                 self.on_fences(fences);
                 self.compose_due();
+            }
+            // Program buffers whose rendering finished: shown at the next latch.
+            if n_ready > 0 {
+                for &i in &ready[..n_ready] {
+                    self.on_surface_ready(i);
+                }
+                self.arm_dirty(now_ns());
             }
             // 1. Flips (and whatever else the host reports).
             if host_ready || self.host_wants_poll() {
@@ -811,9 +857,21 @@ impl<H: Host> Stage<H> {
             // 3. Input.
             self.on_ctl();
             self.compose_due();
+            // 4. Other programs' requests.
+            if ext_ready {
+                ext.dispatch(self, now_ns());
+                self.arm_dirty(now_ns());
+                self.compose_due();
+            }
             // 5. Transactions, dynamics events, job replies.
             self.on_mail();
             self.compose_due();
+            // What the programs learn from this turn: releases, frame callbacks, presentation.
+            if !self.surfaces.events.is_empty() {
+                surface_events.clear();
+                std::mem::swap(&mut surface_events, &mut self.surfaces.events);
+                ext.surface_events(self, &surface_events);
+            }
             self.stats.worked();
         }
         self.report()
@@ -922,6 +980,9 @@ impl<H: Host> Stage<H> {
         if !self.outputs[o].desc.reports_presentation && !discarded {
             self.on_presented(o, serial, ts);
         }
+        if !discarded {
+            self.surfaces_shown(o, serial, ts, true);
+        }
     }
 
     /// Frame `serial` of output `o` reached the screen at `ts`: lateness, the safety margin,
@@ -1004,6 +1065,7 @@ impl<H: Host> Stage<H> {
                 self.links.free_tx.send(msg);
             }
         }
+        self.surfaces_completed(serial);
         self.host.frame_completed(o, serial, now);
         self.gpu_queue.completed(now, predicted_ns);
         let out = &mut self.outputs[o];
@@ -1041,6 +1103,14 @@ impl<H: Host> Stage<H> {
     // ── input and control ───────────────────────────────────────────────────────────────────
 
     fn on_input(&mut self, class: InputClass, code: u32, t_dev: Ns) {
+        // The proof's driver injects characters: the text a key types is the character itself.
+        let text = char::from_u32(code).filter(|c| !c.is_control()).map(|c| c.to_string().into_boxed_str());
+        self.route_key(class, code, code, true, false, lince_wire::Mods::default(), text, t_dev);
+    }
+
+    /// A resolved key to the focused item: one input sequence, one target (F1).
+    #[allow(clippy::too_many_arguments, reason = "the fields of one key event, as the keymap resolved it")]
+    fn route_key(&mut self, class: InputClass, keysym: lince_wire::Keysym, code: u32, pressed: bool, repeat: bool, mods: lince_wire::Mods, text: Option<Box<str>>, t_dev: Ns) {
         let t_stage = now_ns();
         self.input_seq += 1;
         let seq = self.input_seq;
@@ -1048,13 +1118,53 @@ impl<H: Host> Stage<H> {
             self.counters.inputs_dropped += 1;
             return;
         };
-        // The proof's driver injects characters: the text a key types is the character itself.
-        let text = char::from_u32(code).filter(|c| !c.is_control()).map(|c| c.to_string().into_boxed_str());
-        self.links.ui_tx.send(UiEvent::Key { seq, item, keysym: code, code, pressed: true, repeat: false, mods: lince_wire::Mods::default(), text, time: t_dev });
+        self.links.ui_tx.send(UiEvent::Key { seq, item, keysym, code, pressed, repeat, mods, text, time: t_dev });
         let rec = InputRec { seq, class, t_dev, t_stage, t_routed: now_ns(), t_completed: 0, t_flip: 0, output: 0, frame: 0 };
         if self.pending_inputs.len() < 4096 {
             self.pending_inputs.push_back(rec);
         }
+    }
+
+    /// An input-method event to the focused item, in the same ordered stream as keys.
+    fn route_ime(&mut self, ev: lince_wire::ImeEvent, t_dev: Ns) {
+        self.input_seq += 1;
+        let seq = self.input_seq;
+        let Some(item) = self.focus else {
+            self.counters.inputs_dropped += 1;
+            return;
+        };
+        self.links.ui_tx.send(UiEvent::Ime { seq, item, ev, time: t_dev });
+    }
+
+    /// An item's box changes size: the placement's box, a new size serial and a `Configure`.
+    /// The old chunks are drawn, anchored at the top left, until content for the new serial
+    /// arrives (02c §6.2).
+    pub fn resize_item(&mut self, item: ItemId, size: [f32; 2]) {
+        let Some(row) = self.item_row(item) else {
+            return;
+        };
+        if !(size[0] > 0.0 && size[1] > 0.0 && size[0].is_finite() && size[1].is_finite()) {
+            return;
+        }
+        let old = self.row_text_bounds(row);
+        self.damage_row(row, &old);
+        // The box grows from its top-left corner: the centre moves by half the change.
+        let pl = &mut self.shell.placements;
+        let h = pl.half_ext[row as usize];
+        let (dx, dy) = ((size[0] * 0.5 - h[0]) as f64, (size[1] * 0.5 - h[1]) as f64);
+        let s = pl.resolved[row as usize].scale as f64;
+        pl.resolved[row as usize].pos[0] += dx * s;
+        pl.resolved[row as usize].pos[1] += dy * s;
+        pl.half_ext[row as usize] = [size[0] * 0.5, size[1] * 0.5, h[2]];
+        pl.refresh_bounds(row);
+        self.tables.roots.write(row, self.shell.placements.root(row));
+        self.shell.mark_placements_changed(self.shell.placements.workspace[row as usize]);
+        let new = self.row_text_bounds(row);
+        self.damage_row(row, &new);
+        let it = &mut self.items[item as usize];
+        it.size_serial += 1;
+        let size_serial = it.size_serial;
+        self.links.ui_tx.send(UiEvent::Configure { item, size_serial, size, px_per_logical: 1.0 });
     }
 
     fn on_ctl(&mut self) {
@@ -1063,6 +1173,10 @@ impl<H: Host> Stage<H> {
             any = true;
             match ctl {
                 StageCtl::Key { code, t_dev } => self.on_input(InputClass::Key, code, t_dev),
+                StageCtl::KeyEvent { keysym, code, pressed, repeat, mods, text, t_dev } => self.route_key(InputClass::Key, keysym, code, pressed, repeat, mods, text, t_dev),
+                StageCtl::Ime { ev, t_dev } => self.route_ime(ev, t_dev),
+                StageCtl::Resize { item, size } => self.resize_item(item, size),
+                StageCtl::Surface(op) => self.on_surface_ctl(op),
                 StageCtl::Focus { item } => self.focus = Some(item),
                 StageCtl::Camera { view, centre, zoom } => self.set_camera(view, centre, zoom),
                 StageCtl::Sweep { view, x0, x1, speed } => {
@@ -1202,6 +1316,7 @@ impl<H: Host> Stage<H> {
 
     /// Tells the stand-in threads to stop. Call after `run` has returned.
     pub fn shutdown(&mut self) {
+        self.stop_surfaces();
         self.links.ui_tx.send(UiEvent::Stop);
         self.links.dyn_cmd.send(DynCmd::Stop);
         self.links.raster_tx.send(RasterRequest { set: u32::MAX, ..Default::default() });
@@ -1253,6 +1368,7 @@ impl<H: Host> Stage<H> {
             }
             any = true;
         }
+        any |= self.on_uploads();
         while let Some(done) = self.links.raster_rx.recv() {
             // The chunks that use these glyphs are damaged (C6.5 "on batch done").
             for &row in &done.rows {
@@ -1608,6 +1724,17 @@ impl<H: Host> Stage<H> {
             self.status.raster_requests.fetch_add(1, Ordering::Relaxed);
         }
         self.status.text_quiet.store(false, Ordering::Relaxed);
+    }
+
+    /// A Stage-owned arena range is no longer drawn: freed once the frames that may still read it
+    /// have completed (G5).
+    pub(crate) fn retire_stage_range(&mut self, range: ArenaRange) {
+        let last = self.gfx.last_submitted();
+        if last <= self.last_completed {
+            self.arena_alloc.free(range);
+        } else {
+            self.stage_retire.push_back((last, range));
+        }
     }
 
     /// Content's arena is full: create a block and hand it over.

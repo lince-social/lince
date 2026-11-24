@@ -26,9 +26,9 @@
 //!
 //! | Type | From → to | Role |
 //! | --- | --- | --- |
-//! | [`UiEvent`] | Stage → Content | Keys (with their text) and input-method events, pointer events on native controls (with the control's binding generation), focus changes, commands, Area crossings, demand per item, box sizes with their serial, scroll offsets, selection requests and pastes, assistive actions, arena blocks, stop. Ordered; only scroll offsets are coalesced |
+//! | [`UiEvent`] | Stage → Content | Keys (with their text) and input-method events, pointer events on native controls (with the control's binding generation), focus changes, commands, Area crossings, demand per item, box sizes with their serial, scroll offsets, selection requests and pastes, assistive actions, arena blocks, spawned cards and their Areas' ids, stop. Ordered; only scroll offsets are coalesced |
 //! | [`FreeMsg`] | Stage → Content | Arena ranges, inner and clip slots, image slots, hit maps and emptied transactions whose last frame has completed (G5) |
-//! | [`Txn`] | Content → Stage | One atomic change: per item ([`ItemUpdate`]) chunk swaps ([`ChunkPatch`]), inner nodes with parents, clips and Stage-owned scrollers ([`PropPatch`]), opaque region, hit map, size serial and natural size; shell requests ([`ShellRequest`]: edges, blocks, images, drags, selection, paste); first-used font and glyph definitions; focus reports ([`FocusChange`]); input-method state ([`ImeState`]); the newest input it covers |
+//! | [`Txn`] | Content → Stage | One atomic change: per item ([`ItemUpdate`]) chunk swaps ([`ChunkPatch`]), inner nodes with parents, clips and Stage-owned scrollers ([`PropPatch`]), opaque region, hit map, size serial and natural size; shell requests ([`ShellRequest`]: edges, blocks, images, drags, selection, paste; cards for result rows with their arrangement and Areas, [`cards`]); first-used font and glyph definitions; focus reports ([`FocusChange`]); input-method state ([`ImeState`]); the newest input it covers |
 //! | [`Prim`], [`Style`], [`FontInstGpu`], [`GlyphInfo`] | Content → GPU | Written by Content into mapped memory through [`ArenaWriter`] and [`TableWriter`] before the transaction that names them |
 //! | [`HitMap`], [`HitRegion`] | Content → Stage | Where an item's controls are, swapped with its chunks; the Stage hit-tests against them |
 //! | [`PoseSnapshot`] | Dynamics → Stage | Poses and velocities of the bodies that changed, in ascending rows, through an exchange slot that always holds the newest ([`snapshot_slot`]); returned for reuse |
@@ -63,6 +63,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_debug_implementations)]
 
+pub mod cards;
 pub mod dynamics;
 pub mod event;
 pub mod fonts;
@@ -76,6 +77,7 @@ pub mod time;
 pub mod txn;
 pub mod watchdog;
 
+pub use cards::{AreaDef, Arrangement, NO_GROUP, SpawnMode, SpawnRow};
 pub use dynamics::{
     AreaChange, AreaId, AreaRules, AreaSpec, Axis, BatchId, BodyChange, BodyKind, BodySpec, Change, Conflict, DT, Decimal, DynCmd, DynContentEvent, DynEvent, Edge, Force, ForceKind, ForceLaw, GraphLayout,
     GroupId, Immunity, Influence, InfluenceLine, PauseReason, Pose, PoseSnapshot, QuantityOp, Reach, RecordKey, RecordSet, Row, Rule, Shape, Sort, TICK_HZ, TICK_NS, Vel, WorldId, WorldSettings, body_flags,

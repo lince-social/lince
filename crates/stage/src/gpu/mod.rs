@@ -17,10 +17,12 @@ pub mod device;
 pub mod frame;
 pub mod memory;
 pub mod pipelines;
+pub mod producer;
 pub mod shaders;
 pub mod staging;
 pub mod swapchain;
 pub mod target;
+pub mod textures;
 pub mod wsi;
 
 use ash::vk;
@@ -30,11 +32,12 @@ pub use arena::{ArenaBlock, ArenaWriter, MappedTable};
 pub use lince_wire::{BlockGrant, TableWriter};
 pub use bindings::{Binding, MappedTables, SceneBindings, TableId};
 pub use device::{DeviceConfig, DeviceInfo, DeviceShared, Gpu};
-pub use frame::{AcquireWait, AtlasUpload, CopyRegion, FrameEncoder, FramePool, FrameTimes, GridParams, LoadKind, PresentWait, SubmitInfo, Submitted};
+pub use frame::{AcquireWait, AtlasUpload, CopyRegion, TexCopy, FrameEncoder, FramePool, FrameTimes, GridParams, LoadKind, PresentWait, SubmitInfo, Submitted};
 pub use memory::{Buffer, Image};
 pub use pipelines::PipelineSet;
 pub use staging::{StagingRing, StagingSlice};
 pub use target::{OffscreenTarget, TargetImage};
+pub use textures::{MAX_TEXTURES, TexKind, TextureSet, UploadBuffer};
 
 /// Error of the GPU layer.
 #[derive(Debug)]

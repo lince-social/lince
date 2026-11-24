@@ -34,7 +34,7 @@ use crate::scene::streams::{encode_edges, encode_proxies};
 use crate::scene::table::Table;
 use crate::scene::types::{DrawCmd, StyleId, ViewGpu, root_flags, view_flags};
 use crate::shell::placements::{Authority, ContentRef, Row};
-use crate::shell::view::{FlatCamera, thresholds};
+use crate::shell::view::{FlatCamera, Lod, thresholds};
 use crate::shell::{DynState, Shell, Stream};
 use crate::stage::proto::UiEvent;
 use crate::stage::{GlidePolicy, set_timer};
@@ -161,6 +161,9 @@ impl<H: Host> Stage<H> {
             self.settle(t_latch);
         }
 
+        // 4. Program buffers whose fence has signalled (or whose rows were copied) are latched.
+        self.latch_surfaces();
+
         // 3 + 5. Cameras, visibility and level of detail, view uniforms.
         let tier = self.outputs[o].governor.settings();
         let text_mode = self.config().text_mode as u32;
@@ -202,7 +205,8 @@ impl<H: Host> Stage<H> {
                 let pl = &self.shell.placements;
                 let opaque = |row: Row| match pl.content[row as usize] {
                     ContentRef::Native(i) => items.get(i as usize).and_then(|it| it.opaque).map(|r| owner_world_rect(pl, row, &r)),
-                    ContentRef::None => None,
+                    // A window's opaque region comes with the Compositor's opaque-region support.
+                    ContentRef::Window(_) | ContentRef::None => None,
                 };
                 view.update(pl, &ws.members, &ws.z_list, opaque, &mut self.demand_scratch);
                 // One coalesced Demand per content whose level over all views changed (W4: a
@@ -219,6 +223,14 @@ impl<H: Host> Stage<H> {
                         self.row_demand.resize(slot + 1, 0);
                     }
                     if self.row_demand[slot] != level as u8 {
+                        let (was, now) = (self.row_demand[slot] >= Lod::Summary as u8, level >= Lod::Summary);
+                        if was != now {
+                            if now {
+                                self.status.demanded.fetch_add(1, Ordering::Relaxed);
+                            } else {
+                                self.status.demanded.fetch_sub(1, Ordering::Relaxed);
+                            }
+                        }
                         self.row_demand[slot] = level as u8;
                         self.links.ui_tx.send(UiEvent::Demand { item, level, scale: d.scale });
                         self.counters.demand_events += 1;
@@ -261,6 +273,8 @@ impl<H: Host> Stage<H> {
                 self.outputs[o].governor.on_idle();
                 self.outputs[o].clock.compose_idle()
             };
+            // Frame callbacks owed to surfaces shown here: this vblank is their frame.
+            self.surfaces_shown(o, self.serial, target_vblank, false);
             self.apply_timer(o, action);
             self.status.idle[o].store(self.outputs[o].clock.state == ClockState::Idle, Ordering::Relaxed);
             return;
@@ -606,8 +620,13 @@ impl<H: Host> Stage<H> {
     fn rebuild_list(&mut self, vi: u32) {
         let view = &self.shell.views[vi as usize];
         let ws = &self.shell.workspaces[view.workspace as usize];
-        self.lists[vi as usize].build(vi, &view.visible, &self.shell.placements, ws, &mut self.items);
+        let windows = &self.surfaces.windows;
+        let window = |w: u32| windows.get(w as usize).filter(|w| w.mapped).map(|w| (w.chunk, w.bounds));
+        self.lists[vi as usize].build(vi, &view.visible, &self.shell.placements, ws, &mut self.items, &window);
         self.counters.list_rebuilds += 1;
+        let visible = std::mem::take(&mut self.shell.views[vi as usize].visible);
+        self.note_window_visibility(vi, &visible);
+        self.shell.views[vi as usize].visible = visible;
         // C6.5 ensure_text for the view's visible text chunks: O(visible text chunks).
         for k in 0..self.shell.views[vi as usize].visible.len() {
             let v = self.shell.views[vi as usize].visible[k];
@@ -641,7 +660,7 @@ impl<H: Host> Stage<H> {
             }
             match pl.content[owner as usize] {
                 ContentRef::Native(item) => items[item as usize].span_for(vi).is_some_and(|s| s.level == crate::shell::view::Lod::Summary && s.first as usize == i),
-                ContentRef::None => false,
+                ContentRef::Window(_) | ContentRef::None => false,
             }
         };
         // Gather the prims of every Summary command, in list order.
@@ -752,10 +771,14 @@ impl<H: Host> Stage<H> {
     /// Steps 9–11: stage, record, submit.
     fn record(&mut self, o: usize, serial: u64, target: TargetImage, wait: Option<AcquireWait>, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT], n: &mut FrameCounts) -> GpuResult<Recorded> {
         if self.gfx.is_null() {
-            return self.record_null(o, serial, target, views, n);
+            let r = self.record_null(o, serial, target, views, n);
+            if r.is_ok() {
+                self.surfaces.record_uploads_null(serial);
+            }
+            return r;
         }
         let filter_below = self.config().filter_below;
-        let Stage { gfx, tables, text, shell, lists, outputs, upload_scratch, rows_scratch, cmd_scratch, .. } = self;
+        let Stage { gfx, tables, text, shell, lists, outputs, upload_scratch, rows_scratch, cmd_scratch, surfaces, .. } = self;
         let Gfx::Vulkan(vk) = gfx else {
             return Err(crate::gpu::GpuError::Missing("a Vulkan device".into()));
         };
@@ -836,6 +859,10 @@ impl<H: Host> Stage<H> {
             total_cmds += count;
         }
 
+        // Program surfaces: shared-memory rows into their textures; dmabufs taken from their
+        // producers for this frame.
+        surfaces.record_uploads(&mut enc, serial)?;
+
         // 10. The output pass, under the damage scissor.
         enc.begin_pass(&target, if region.is_full() { LoadKind::Discard } else { LoadKind::Load })?;
         let (scissors, scissor_count) = region.scissors(bounds);
@@ -855,6 +882,7 @@ impl<H: Host> Stage<H> {
             }
         }
         enc.end_pass();
+        enc.release_foreign(&surfaces.foreign);
 
         // 11. Submit.
         let t_recorded = now_ns();

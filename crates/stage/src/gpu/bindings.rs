@@ -12,6 +12,7 @@ use super::arena::{ArenaBlock, MappedTable};
 use super::device::DeviceShared;
 use super::memory::{Buffer, Image, MemoryKind};
 use super::staging::StagingRing;
+use super::textures::{MAX_TEXTURES, TextureSet};
 use super::{Gpu, GpuError, GpuResult, VkCtx};
 use crate::scene::types::{MAX_BLOCKS, ViewGpu};
 use ash::vk;
@@ -37,6 +38,9 @@ pub enum Binding {
     Surfaces = 13,
     CurveBase = 14,
     Curves = 15,
+    /// Program buffers, shared-memory windows and Content's images, by texture index
+    /// (`textures::MAX_TEXTURES` elements; index 0 is empty).
+    SurfaceTex = 16,
 }
 
 /// The mutable tables: one GPU copy each, changed only by staged copy commands (invariant G3).
@@ -109,6 +113,8 @@ pub struct SceneBindings {
     tables: [Buffer; TABLE_COUNT],
     mapped: MappedTables,
     atlas: Image,
+    /// Sampled textures other than the atlas (C7).
+    pub(crate) textures: TextureSet,
     /// The atlas image has not been cleared yet; the next frame does it.
     pub(crate) atlas_fresh: bool,
     /// Previous atlas whose layers the next frame copies into the new one.
@@ -145,6 +151,7 @@ fn layout_bindings() -> Vec<vk::DescriptorSetLayoutBinding<'static>> {
         b(Binding::Surfaces, T::STORAGE_BUFFER, 1, S::VERTEX),
         b(Binding::CurveBase, T::STORAGE_BUFFER, 1, S::VERTEX),
         b(Binding::Curves, T::STORAGE_BUFFER, 1, S::FRAGMENT),
+        b(Binding::SurfaceTex, T::SAMPLED_IMAGE, MAX_TEXTURES, S::FRAGMENT),
     ]
 }
 
@@ -159,6 +166,9 @@ impl SceneBindings {
         let storage_buffers = MAX_BLOCKS + 12;
         if shared.info.max_per_stage_descriptor_storage_buffers < storage_buffers {
             return Err(GpuError::Missing(format!("{storage_buffers} storage buffers per stage")));
+        }
+        if !shared.info.sampled_image_non_uniform {
+            return Err(GpuError::Missing("non-uniform indexing of sampled image arrays".into()));
         }
         if shared.info.min_uniform_buffer_offset_alignment > size_of::<ViewGpu>() as u64 {
             return Err(GpuError::Missing("uniform offset alignment of at most 256 bytes".into()));
@@ -177,6 +187,7 @@ impl SceneBindings {
             table(table_bytes[8])?,
         ];
         let atlas = new_atlas(gpu, 1)?;
+        let textures = TextureSet::new(gpu)?;
 
         let bindings = layout_bindings();
         let layout_info = vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings);
@@ -184,7 +195,7 @@ impl SceneBindings {
         let layout = unsafe { dev.create_descriptor_set_layout(&layout_info, None) }.ctx("vkCreateDescriptorSetLayout")?;
         let sizes = [
             vk::DescriptorPoolSize { ty: vk::DescriptorType::STORAGE_BUFFER, descriptor_count: storage_buffers * MAX_SETS },
-            vk::DescriptorPoolSize { ty: vk::DescriptorType::SAMPLED_IMAGE, descriptor_count: MAX_SETS },
+            vk::DescriptorPoolSize { ty: vk::DescriptorType::SAMPLED_IMAGE, descriptor_count: MAX_SETS * (1 + MAX_TEXTURES) },
             vk::DescriptorPoolSize { ty: vk::DescriptorType::SAMPLER, descriptor_count: MAX_SETS },
             vk::DescriptorPoolSize { ty: vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC, descriptor_count: MAX_SETS },
         ];
@@ -232,6 +243,7 @@ impl SceneBindings {
             tables,
             mapped,
             atlas,
+            textures,
             atlas_fresh: true,
             atlas_copy_from: None,
             staging: staging.buffer.handle,
@@ -312,6 +324,10 @@ impl SceneBindings {
 
     /// The set to bind for the frame about to be recorded. Writes a new set if a binding changed.
     pub fn prepare(&mut self, last_submitted: u64) -> GpuResult<vk::DescriptorSet> {
+        if self.textures.changed {
+            self.stale = true;
+            self.textures.changed = false;
+        }
         if self.stale {
             let new = self.write_set()?;
             let old = std::mem::replace(&mut self.current, new);
@@ -324,6 +340,7 @@ impl SceneBindings {
     /// Every frame with a serial up to `completed` has finished on the GPU: free what only
     /// those frames could still reference.
     pub fn reclaim(&mut self, completed: u64) {
+        self.textures.reclaim(completed);
         if self.retired.is_empty() {
             return;
         }
@@ -371,6 +388,12 @@ impl SceneBindings {
         let view_info = [vk::DescriptorBufferInfo { buffer: self.staging, offset: 0, range: size_of::<ViewGpu>() as u64 }];
         let atlas_info = [vk::DescriptorImageInfo { sampler: vk::Sampler::null(), image_view: self.atlas.view, image_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL }];
         let sampler_info = [vk::DescriptorImageInfo { sampler: self.sampler, image_view: vk::ImageView::null(), image_layout: vk::ImageLayout::UNDEFINED }];
+        let tex_infos: Vec<vk::DescriptorImageInfo> = self
+            .textures
+            .views()
+            .into_iter()
+            .map(|view| vk::DescriptorImageInfo { sampler: vk::Sampler::null(), image_view: view, image_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL })
+            .collect();
 
         let mut writes: Vec<vk::WriteDescriptorSet> = Vec::with_capacity(16);
         writes.push(
@@ -388,6 +411,7 @@ impl SceneBindings {
         writes.push(vk::WriteDescriptorSet::default().dst_set(set).dst_binding(Binding::View as u32).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).buffer_info(&view_info));
         writes.push(vk::WriteDescriptorSet::default().dst_set(set).dst_binding(Binding::Atlas as u32).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&atlas_info));
         writes.push(vk::WriteDescriptorSet::default().dst_set(set).dst_binding(Binding::AtlasSampler as u32).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&sampler_info));
+        writes.push(vk::WriteDescriptorSet::default().dst_set(set).dst_binding(Binding::SurfaceTex as u32).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&tex_infos));
         // SAFETY: `set` is fresh and bound nowhere; every buffer, view and sampler named is
         // alive and stays alive at least as long as the set (they are retired together).
         unsafe { dev.update_descriptor_sets(&writes, &[]) };

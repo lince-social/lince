@@ -37,6 +37,7 @@ pub mod scene;
 pub mod shell;
 pub mod stage;
 pub mod standin;
+pub mod surfaces;
 pub mod sync;
 pub mod text;
 pub mod time;

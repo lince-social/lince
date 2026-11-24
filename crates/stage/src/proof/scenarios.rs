@@ -113,14 +113,17 @@ fn all_idle(s: &StageStatus, outputs: usize) -> bool {
     (0..outputs).all(|o| s.idle[o].load(Ordering::Relaxed))
 }
 
-/// Waits until every item has its summary, every glyph its raster, and every output is idle
-/// and stays idle for 400 ms (the settle frames of C6.4 come 150 ms after the last change).
+/// Waits until every item in view has its summary, every glyph its raster, and every output is
+/// idle and stays idle for 400 ms (the settle frames of C6.4 come 150 ms after the last change).
 pub fn bring_up(rig: &Rig) -> Result<f64, String> {
     let t0 = std::time::Instant::now();
-    let want = (rig.info.items + rig.info.idle_items) as u64;
     let outputs = rig.info.outputs.len();
-    if !rig.wait_until(Duration::from_secs(60), |s| s.summaries.load(Ordering::Relaxed) >= want && s.text_quiet.load(Ordering::Relaxed)) {
-        return Err(format!("content did not arrive: {} of {want} summaries", rig.status.summaries.load(Ordering::Relaxed)));
+    let arrived = |s: &StageStatus| {
+        let demanded = s.demanded.load(Ordering::Relaxed);
+        demanded > 0 && s.summaries.load(Ordering::Relaxed) >= demanded && s.text_quiet.load(Ordering::Relaxed)
+    };
+    if !rig.wait_until(Duration::from_secs(60), arrived) {
+        return Err(format!("content did not arrive: {} summaries for {} demanded", rig.status.summaries.load(Ordering::Relaxed), rig.status.demanded.load(Ordering::Relaxed)));
     }
     settle(rig, outputs)?;
     Ok(t0.elapsed().as_secs_f64() * 1e3)

@@ -148,6 +148,17 @@ where
     R: Send + 'static,
     F: FnOnce(&mut Stage<NullHost>) -> R + Send + 'static,
 {
+    spawn_null_with(cfg, ends, move |stage| (setup(stage), crate::surfaces::NoExtension))
+}
+
+/// [`spawn_null`] with a protocol front end in the loop: `setup` also returns the extension the
+/// Stage runs with (`Stage::run_with`), made on the Stage thread.
+pub fn spawn_null_with<R, E, F>(cfg: NullStageConfig, ends: StageEnds, setup: F) -> Result<(StageHandle, ContentGrants, R), String>
+where
+    R: Send + 'static,
+    E: crate::surfaces::StageExtension<NullHost> + 'static,
+    F: FnOnce(&mut Stage<NullHost>) -> (R, E) + Send + 'static,
+{
     let io = |e: std::io::Error| e.to_string();
     let fonts = match cfg.fonts.clone() {
         Some(f) => f,
@@ -183,11 +194,11 @@ where
                     return Err(e);
                 }
             };
-            let r = setup(&mut stage);
+            let (r, mut ext) = setup(&mut stage);
             if ready_tx.send(Ok((grants, r))).is_err() {
                 return Err("the caller went away".into());
             }
-            let report = stage.run();
+            let report = stage.run_with(&mut ext);
             stage.shutdown();
             Ok(report)
         })

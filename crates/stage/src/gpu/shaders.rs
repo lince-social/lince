@@ -30,7 +30,11 @@ pub struct Checked {
 
 /// Capabilities the engine's own shaders use.
 fn capabilities() -> Capabilities {
-    Capabilities::STORAGE_BUFFER_BINDING_ARRAY | Capabilities::STORAGE_BUFFER_BINDING_ARRAY_NON_UNIFORM_INDEXING | Capabilities::IMMEDIATES
+    Capabilities::STORAGE_BUFFER_BINDING_ARRAY
+        | Capabilities::STORAGE_BUFFER_BINDING_ARRAY_NON_UNIFORM_INDEXING
+        | Capabilities::TEXTURE_AND_SAMPLER_BINDING_ARRAY
+        | Capabilities::TEXTURE_AND_SAMPLER_BINDING_ARRAY_NON_UNIFORM_INDEXING
+        | Capabilities::IMMEDIATES
 }
 
 /// Parses and validates WGSL. Errors carry the source excerpt.

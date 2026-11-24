@@ -32,6 +32,8 @@ pub(crate) struct NullGfx {
     /// Stands in for the staging ring: table payloads and texture bytes go here and are
     /// dropped at the next frame.
     pub sink: VecSink,
+    /// Texture ids handed out so far (no textures exist: surfaces are tested for their logic).
+    pub next_tex: u32,
 }
 
 pub(crate) enum Gfx {
@@ -106,5 +108,61 @@ impl Gfx {
 
     pub fn is_null(&self) -> bool {
         matches!(self, Gfx::Null(_))
+    }
+
+    /// The dmabuf formats this backend samples. With no GPU: the linear 8-bit RGB formats, so
+    /// that surface logic can be tested.
+    pub fn dmabuf_formats(&self) -> crate::surfaces::DmabufFormats {
+        match self {
+            Gfx::Vulkan(v) => v.bindings.textures.dmabuf_formats(),
+            Gfx::Null(_) => {
+                use crate::surfaces::drm_format as f;
+                crate::surfaces::DmabufFormats { main_device: 0, formats: [f::ARGB8888, f::XRGB8888].into_iter().map(|c| (c, vec![f::MOD_LINEAR])).collect() }
+            }
+        }
+    }
+
+    /// Imports a program's dmabuf; its texture index.
+    pub fn import_dmabuf(&mut self, desc: &crate::surfaces::DmabufDesc) -> Result<u32, crate::surfaces::ImportError> {
+        match self {
+            Gfx::Vulkan(v) => v.bindings.textures.import_dmabuf(desc),
+            Gfx::Null(n) => {
+                if crate::surfaces::drm_format::info(desc.fourcc).is_none() || desc.planes.is_empty() {
+                    return Err(crate::surfaces::ImportError::Unsupported { fourcc: desc.fourcc, modifier: desc.modifier });
+                }
+                n.next_tex += 1;
+                Ok(n.next_tex)
+            }
+        }
+    }
+
+    /// A texture the Stage writes by copies (a shared-memory window, an image).
+    pub fn create_owned(&mut self, width: u32, height: u32, fourcc: u32) -> GpuResult<u32> {
+        match self {
+            Gfx::Vulkan(v) => {
+                let VulkanGfx { bindings, gpu, .. } = &mut **v;
+                bindings.textures.create_owned(gpu, width, height, fourcc)
+            }
+            Gfx::Null(n) => {
+                n.next_tex += 1;
+                Ok(n.next_tex)
+            }
+        }
+    }
+
+    /// Drops a texture once the frames that may sample it have completed.
+    pub fn drop_texture(&mut self, tex: u32) {
+        if let Gfx::Vulkan(v) = self {
+            let last = v.frames.last_submitted();
+            v.bindings.textures.drop_texture(tex, last);
+        }
+    }
+
+    /// Host memory for a shared-memory window's rows.
+    pub fn upload_mem(&self, len: usize) -> GpuResult<super::windows::UploadMem> {
+        match self {
+            Gfx::Vulkan(v) => Ok(super::windows::UploadMem::Gpu(crate::gpu::UploadBuffer::new(&v.gpu, len)?)),
+            Gfx::Null(_) => Ok(super::windows::UploadMem::Plain(vec![0; len])),
+        }
     }
 }

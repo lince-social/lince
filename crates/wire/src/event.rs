@@ -163,6 +163,11 @@ pub enum UiEvent {
     Access { item: ItemId, node: NodeRef, action: AccessAction },
     /// A further arena block for Content's allocator (answer to [`crate::ShellRequest::NeedBlock`]).
     Block { index: u16, grant: BlockGrant },
+    /// The cards of a `ShellRequest::Spawn` exist: `(row key, item)` for each.
+    Spawned { owner: ItemId, batch: u32, items: Vec<(u64, ItemId)> },
+    /// Area `key` of `item` (0: the item's own Area) is `area` of `world` in Dynamics, so that
+    /// Content can send it rules (`DynCmd::SetRules`) and resume it.
+    AreaOf { item: ItemId, key: u32, world: crate::dynamics::WorldId, area: crate::dynamics::AreaId },
     /// Shut down: finish the turn and exit.
     Stop,
 }

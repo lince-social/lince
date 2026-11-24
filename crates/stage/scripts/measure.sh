@@ -11,15 +11,16 @@
 #   - store the ambient conditions at the start and at the end of the batch;
 #   - every figure is taken three times (median and spread are computed by summarize.py).
 #
-# usage: measure.sh <out dir> <batch>        batch: headless | nested | variants
+# usage: measure.sh <out dir> <batch>        batch: headless | nested | variants | text
+#        BIN=<path> overrides the proof binary (default target/next-stage/release/stage-proof)
 # Run from the repository root inside the development shell (it provides the Vulkan loader).
 set -u
 out=$1; batch=$2
 root=$(pwd)
-bin=$root/target/stage/release/stage-proof
+bin=${BIN:-$root/target/next-stage/release/stage-proof}
 scripts=$root/crates/stage/scripts
 lock=$root/target/.measuring.lock
-mine="lince-stage P1 proof"
+mine="Stage workstream: lince-stage proof"
 mkdir -p "$out"
 
 foreign_lock() {
@@ -60,6 +61,7 @@ run() {  # run <name> <scenario and options...>
   sample_clocks > "$out/$name.clocks" & local sampler=$!
   "$bin" "$@" > "$out/$name.json" 2> "$out/$name.err"
   local code=$?
+  last_code=$code
   kill "$sampler" 2>/dev/null; wait "$sampler" 2>/dev/null
   echo "$name: exit $code ($(date +%T))"
 }
@@ -70,6 +72,7 @@ run3() {  # three instances at once: together they keep the GPU busy, so it runs
   "$bin" "$@" > "$out/$name.c.json" 2> "$out/$name.c.err" & local p3=$!
   "$bin" "$@" > "$out/$name.json" 2> "$out/$name.err"
   local code=$?
+  last_code=$code
   wait "$p2" "$p3"
   kill "$sampler" 2>/dev/null; wait "$sampler" 2>/dev/null
   echo "$name: exit $code ($(date +%T))"
@@ -113,6 +116,20 @@ for rep in 1 2 3; do
       run "packed-typing-$rep" typing --seconds 15 --pack-summaries
       run3 "packed-b2b-h1-$rep" h1-synthetic --seconds 8 --hz 1000 --pack-summaries
       run "snap-h1-$rep" h1-synthetic --seconds 15 --snap
+      ;;
+    text)
+      # The three text paths against each other (P0's rule, per fragment): the text-dense pan
+      # (about 11,000 glyphs in view) with each path forced, and with no text as the baseline;
+      # back to back (1000 Hz) and paced at 60 Hz. Then H1 as designed, labels gliding on the
+      # ladder.
+      for mode in none exact ladder curve; do
+        run3 "text-b2b-$mode-$rep" pan --one-output --zoom 0.42 --body-lines 3 --text-mode $mode --seconds 6 --hz 1000
+        if [ "$rep" = 1 ] && [ "$mode" = none ] && [ "$last_code" != 0 ]; then
+          echo "the first run failed: giving the lock back"; rm -f "$lock"; trap - EXIT INT TERM; exit 4
+        fi
+        run "text-60-$mode-$rep" pan --one-output --zoom 0.42 --body-lines 3 --text-mode $mode --seconds 6
+      done
+      run "h1-auto-$rep" h1-synthetic --seconds 20
       ;;
     *) echo "unknown batch $batch"; exit 2 ;;
   esac

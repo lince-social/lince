@@ -119,12 +119,16 @@ struct ViewGpu {
 @group(0) @binding(13) var<storage, read> surfaces: array<SurfaceGpu>;
 @group(0) @binding(14) var<storage, read> curve_base: array<u32>;
 @group(0) @binding(15) var<storage, read> curves: array<u32>;
+// Program buffers, shared-memory windows, Content's images; element 0 is empty (C7).
+@group(0) @binding(16) var surface_tex: binding_array<texture_2d<f32>, 256>;
 
 // ── constants (shared with src/scene/types.rs) ─────────────────────────────────────────────────
 
 const KIND_RECT: u32 = 0u;
 const KIND_SHADOW: u32 = 1u;
 const KIND_GLYPH: u32 = 2u;
+const KIND_IMAGE: u32 = 3u;
+const KIND_SURFACE: u32 = 4u;
 const KIND_LINE: u32 = 5u;
 const KIND_EDGE: u32 = 6u;
 const KIND_SCRIM: u32 = 10u;
@@ -159,6 +163,7 @@ const MODE_SHADOW: u32 = 1u;
 const MODE_GLYPH_ATLAS: u32 = 2u;  // EXACT and LADDER: one atlas sample
 const MODE_SEGMENT: u32 = 3u;      // line, edge
 const MODE_GLYPH_CURVE: u32 = 4u;  // CURVE: analytic coverage from the glyph's curves
+const MODE_TEXTURE: u32 = 5u;      // image, program surface: one texture sample
 
 // Text path forcing (view.text_mode; `stage::TextMode`): measurements only.
 const TM_AUTO: u32 = 0u;
@@ -623,8 +628,20 @@ fn vs_main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
         out.shape = vec4<f32>(half, 0.0, 0.0);
         out.radii = min(style.radii * smin, vec4<f32>(min(half.x, half.y)));
         out.info = vec4<u32>(kind, mode, 0u, 0u);
+    } else if kind == KIND_IMAGE || kind == KIND_SURFACE {
+        // A texture over the rectangle a = (x, y, w, h) of the node; the surface record says
+        // which texture is shown now and how the rectangle maps onto it (C7 point 1).
+        let surf = surfaces[prim.style >> 12u];
+        if surf.tex == 0u {
+            return culled(); // nothing latched yet: draws nothing
+        }
+        let p = prim.a.xy + prim.a.zw * corner;
+        dev = f.o + f.bx * p.x + f.by * p.y;
+        out.local = surf.uv0 * corner.x + surf.uv1 * corner.y + surf.uv2;
+        out.colour = colour * surf.alpha;
+        out.info = vec4<u32>(kind, MODE_TEXTURE, surf.tex, 0u);
     } else {
-        // Image, Surface, Gradient, PickerHsv, PickerHue: later packages.
+        // Gradient, PickerHsv, PickerHue: later packages.
         return culled();
     }
     out.pos = to_clip(dev);
@@ -856,6 +873,10 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         cov = textureSampleLevel(atlas, atlas_samp, in.local * ATLAS_INV, in.info.z, 0.0).r;
     } else if mode == MODE_GLYPH_CURVE {
         cov = curve_coverage(in.info.w, in.local, in.shape.xy);
+    } else if mode == MODE_TEXTURE {
+        // Premultiplied texels times the premultiplied tint.
+        colour = textureSampleLevel(surface_tex[in.info.z], atlas_samp, in.local, 0.0) * in.colour;
+        cov = 1.0;
     } else if mode == MODE_SEGMENT {
         let len = in.shape.x;
         let hw = in.shape.y;

@@ -6,7 +6,11 @@
 //! another. Everything that crosses to Content or Dynamics is defined in `lince-wire`; what
 //! remains here is the proof driver's control of the Stage.
 
+use crate::shell::placements::Pose;
+use crate::surfaces::{Commit, DmabufDesc, DmabufFormats, ImportError, ShmDesc, TreeSurface};
 use crate::time::Ns;
+use lince_wire::{ImeEvent, Keysym, Mods};
+use std::sync::mpsc;
 
 /// The messages between the Stage, Content and Dynamics are the contract of `lince-wire`.
 pub use lince_wire::{
@@ -30,12 +34,42 @@ pub struct ViewProbe {
     pub zoom: f64,
 }
 
-/// Driver → Stage: what the proof's scenarios do to the Stage. Stands in for device input and
-/// shell commands.
-#[derive(Clone, Debug)]
+/// Driver → Stage: the surface API of [`crate::surfaces`], for tests and synthetic producers
+/// (the Compositor calls the same `Stage` methods from its extension). Replies, where there
+/// are any, come back on the channel given.
+#[derive(Debug)]
+pub enum SurfaceCtl {
+    ImportDmabuf { buffer: u64, desc: DmabufDesc, reply: Option<mpsc::Sender<Result<(), ImportError>>> },
+    ImportShm { buffer: u64, desc: ShmDesc, reply: Option<mpsc::Sender<Result<(), ImportError>>> },
+    DestroyBuffer { buffer: u64 },
+    Commit { surface: u64, commit: Commit },
+    DestroySurface { surface: u64 },
+    /// Maps a window; the reply is its id.
+    MapWindow { workspace: u8, pose: Pose, size: [f32; 2], tree: Vec<TreeSurface>, reply: mpsc::Sender<Option<u32>> },
+    SetWindowTree { window: u32, size: [f32; 2], tree: Vec<TreeSurface> },
+    UnmapWindow { window: u32 },
+    Formats { reply: mpsc::Sender<DmabufFormats> },
+    /// What the Stage holds for a surface.
+    Probe { surface: u64, reply: mpsc::Sender<Option<crate::stage::SurfaceProbe>> },
+}
+
+/// Driver → Stage: what the proof's scenarios and tests do to the Stage. Stands in for device
+/// input and shell commands.
+#[derive(Debug)]
 pub enum StageCtl {
-    /// A key press from a device, with its device timestamp.
+    /// A key press from a device, with its device timestamp. The key's text is the character
+    /// `code` names (the proof's driver types characters).
     Key { code: u32, t_dev: Ns },
+    /// A key as the keymap and compose state resolved it (C12.2): to the focused item, in the
+    /// ordered stream.
+    KeyEvent { keysym: Keysym, code: u32, pressed: bool, repeat: bool, mods: Mods, text: Option<Box<str>>, t_dev: Ns },
+    /// An input-method event for the focused native field.
+    Ime { ev: ImeEvent, t_dev: Ns },
+    /// An item's box changes size (a resize handle, an arrangement): a new size serial and a
+    /// `UiEvent::Configure`. Until content for the new serial arrives, the old chunks stay.
+    Resize { item: ItemId, size: [f32; 2] },
+    /// The surface API.
+    Surface(SurfaceCtl),
     /// Keyboard focus to an item.
     Focus { item: ItemId },
     /// Camera of a view.

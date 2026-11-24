@@ -31,6 +31,8 @@ pub enum ContentRef {
     None,
     /// A native item, by its slot in the scene's item table.
     Native(u32),
+    /// A program window, by its id (`Stage::map_window`).
+    Window(u32),
 }
 
 pub mod pl_flags {

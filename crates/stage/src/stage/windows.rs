@@ -1,0 +1,1066 @@
+//! Other programs' surfaces and windows on the Stage (design: `04c` C7, `02d` §9.1–9.2,
+//! `05c` §1–2). The types the Compositor passes are in [`crate::surfaces`].
+//!
+//! ```text
+//! commit (attach B, ready R)      dmabuf: R joins the epoll set            shm: a worker copies the
+//!         │                                                                damaged rows of B into
+//!         ▼                                                                the surface's upload
+//! R readable / copy done ────────► the window's damage, mapped through     buffer; B is released
+//!         │                        its placement; the output arms          at once
+//!         ▼
+//! latch (compose step 4)          the surface record names B's texture (32 bytes in the shadow
+//!         │                       table); the previous dmabuf is released once the last frame
+//!         ▼                       that sampled it has completed
+//! flip                            FrameDone and Presented for surfaces visible on that output
+//! ```
+//!
+//! A buffer whose rendering has not finished is never sampled and never waited for: until its
+//! fence signals, the previous buffer stays on screen (K2). Programs' surfaces are drawn by
+//! `Surface` prims the Stage encodes into its own arena, one per surface of a window's tree,
+//! pointing straight at the window's placement (`05c` §1).
+
+use super::Stage;
+use crate::geom::Rect;
+use crate::gpu::{FrameEncoder, GpuResult, TexCopy, UploadBuffer};
+use crate::host::Host;
+use crate::scene::alloc::ArenaRange;
+use crate::scene::types::{Kind, Prim, SurfaceGpu, prim_flags};
+use crate::shell::placements::{Authority, ContentRef, Pose, Row};
+use crate::shell::view::{Lod, VisRow};
+use crate::surfaces::{Attach, Commit, DmabufDesc, DmabufFormats, ImportError, ShmCopy, ShmDesc, SurfaceEvent, TreeSurface, drm_format, presentation_flags};
+use crate::sync::{Receiver, Sender, Wake, mailbox};
+use crate::time::{Ns, now_ns};
+use rustix::event::epoll;
+use std::collections::{HashMap, VecDeque};
+use std::os::fd::OwnedFd;
+use std::sync::Arc;
+
+/// epoll tokens of buffers' readiness fences: `TOK_READY + watch index`.
+pub(crate) const TOK_READY: u64 = 0x400;
+/// Readiness fences watched at once, over all surfaces.
+pub(crate) const MAX_WATCHES: usize = 1024;
+/// epoll tokens of the extension's sources: `TOK_EXT + index`.
+pub(crate) const TOK_EXT: u64 = 0x1_0000;
+
+/// Host memory a shared-memory window's rows are copied into: mapped GPU memory, or plain
+/// memory on the null host.
+#[derive(Debug)]
+pub(crate) enum UploadMem {
+    Gpu(UploadBuffer),
+    Plain(Vec<u8>),
+}
+
+impl UploadMem {
+    fn bytes_mut(&mut self) -> &mut [u8] {
+        match self {
+            UploadMem::Gpu(b) => b.bytes_mut(),
+            UploadMem::Plain(v) => v,
+        }
+    }
+
+    fn len(&self) -> usize {
+        match self {
+            UploadMem::Gpu(b) => b.len(),
+            UploadMem::Plain(v) => v.len(),
+        }
+    }
+}
+
+/// A copy of damaged rows for the upload worker.
+pub(crate) struct UploadJob {
+    surface: u64,
+    serial: u64,
+    mem: UploadMem,
+    copy: ShmCopy,
+    /// Rectangles in buffer px, clipped to the buffer.
+    rects: Vec<[i32; 4]>,
+    /// Row length of the upload buffer, in texels: the buffer's width.
+    width: u32,
+}
+
+pub(crate) struct UploadDone {
+    surface: u64,
+    serial: u64,
+    mem: UploadMem,
+    rects: Vec<[i32; 4]>,
+    ok: bool,
+}
+
+/// The upload worker: copies damaged rows out of programs' shared-memory pools (02d §9.2). Runs
+/// until its ring closes.
+fn upload_worker(wake: Arc<Wake>, mut rx: Receiver<UploadJob>, mut tx: Sender<UploadDone>) {
+    loop {
+        wake.arm();
+        let Some(mut job) = rx.recv() else {
+            if rx.is_abandoned() {
+                return;
+            }
+            std::thread::park();
+            wake.disarm();
+            continue;
+        };
+        wake.disarm();
+        let stride = job.width as usize * 4;
+        let mut ok = true;
+        for r in &job.rects {
+            let at = (r[1] as usize * job.width as usize + r[0] as usize) * 4;
+            let bytes = job.mem.bytes_mut();
+            if at >= bytes.len() {
+                ok = false;
+                continue;
+            }
+            ok &= (job.copy)(*r, &mut bytes[at..], stride);
+        }
+        tx.send(UploadDone { surface: job.surface, serial: job.serial, mem: job.mem, rects: std::mem::take(&mut job.rects), ok });
+        tx.flush();
+    }
+}
+
+#[derive(Debug)]
+enum BufKind {
+    Dmabuf { tex: u32 },
+    Shm(ShmDesc),
+}
+
+#[derive(Debug)]
+struct BufferEntry {
+    kind: BufKind,
+    size: [u32; 2],
+    y_inverted: bool,
+    /// The program destroyed the `wl_buffer`; the texture goes once no surface holds it.
+    destroyed: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PendState {
+    /// The readiness fence is in the epoll set (`watches[index]`).
+    Waiting(usize),
+    /// The buffer may be sampled: latched at the next compose.
+    Ready,
+    /// Shared memory: the copy waits for the surface's upload buffer to come back.
+    Queued,
+    /// Shared memory: the worker is copying.
+    Uploading,
+    /// Shared memory: rows copied; the GPU copy is recorded at the next compose.
+    Copied,
+}
+
+#[derive(Debug)]
+struct Pending {
+    serial: u64,
+    buffer: u64,
+    damage: Vec<[i32; 4]>,
+    state: PendState,
+    wants_frame: bool,
+    wants_feedback: bool,
+}
+
+/// One program surface (02d §9.1 `SurfaceEntry`).
+#[derive(Debug)]
+pub(crate) struct SurfaceEntry {
+    /// Its record in the `surfaces` table.
+    slot: u32,
+    /// The buffer latched now.
+    current: Option<u64>,
+    /// The texture shown now (0: nothing).
+    tex: u32,
+    size: [u32; 2],
+    pending: Option<Pending>,
+    /// Shared memory: the surface's own texture, its size, and the upload buffer when it is
+    /// home (`None` while at the worker or read by a frame in flight).
+    shm_tex: u32,
+    shm_size: [u32; 2],
+    mem: Option<UploadMem>,
+    /// Frame whose copy reads `busy_mem`; the buffer comes home when that frame completes.
+    busy: Option<(u64, UploadMem)>,
+    /// Damage not yet copied into the texture (commits that were replaced before their copy).
+    shm_damage: Vec<[i32; 4]>,
+    /// Copies the next frame records: (rectangles, upload buffer).
+    copies: Option<(Vec<[i32; 4]>, UploadMem)>,
+    frame_requested: bool,
+    /// Latched commits that asked for presentation feedback: (commit serial, frame).
+    feedback: Vec<(u64, u64)>,
+    window: Option<u32>,
+}
+
+/// What the Stage holds for a surface (`Stage::surface_probe`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SurfaceProbe {
+    /// Its record in the `surfaces` table.
+    pub slot: u32,
+    /// The buffer shown now (dmabufs; a shared-memory surface shows its own copy).
+    pub current: Option<u64>,
+    /// The texture shown now; 0 for none.
+    pub tex: u32,
+    pub size: [u32; 2],
+    /// A committed buffer not shown yet.
+    pub pending: Option<u64>,
+    pub window: Option<u32>,
+}
+
+/// A program window: a placement whose content is a surface tree (02d §9.1 `WindowContent`).
+#[derive(Debug)]
+pub(crate) struct WindowContent {
+    pub row: Row,
+    pub tree: Vec<TreeSurface>,
+    /// The Surface prims, Stage-encoded; rebuilt only when the tree's geometry changes.
+    pub chunk: ArenaRange,
+    pub bounds: Rect,
+    /// Views whose draw list includes the window (bit per view id below 64).
+    pub views: u64,
+    pub mapped: bool,
+}
+
+/// Program surfaces, their buffers and windows.
+#[derive(Default)]
+pub(crate) struct Surfaces {
+    buffers: HashMap<u64, BufferEntry>,
+    surfaces: HashMap<u64, SurfaceEntry>,
+    pub windows: Vec<WindowContent>,
+    free_slots: Vec<u32>,
+    next_slot: u32,
+    /// Readiness fences in the epoll set: (surface, fence).
+    watches: Vec<Option<(u64, OwnedFd)>>,
+    /// Surfaces with a pending buffer that may be latched.
+    to_latch: Vec<u64>,
+    /// Events for the Compositor, delivered after the turn.
+    pub events: Vec<SurfaceEvent>,
+    /// Releases that wait for a frame to complete: (frame, buffer).
+    retire: VecDeque<(u64, u64)>,
+    /// Dmabuf textures latched now: acquired from and released to their producers by every frame.
+    pub foreign: Vec<u32>,
+    upload_tx: Option<Sender<UploadJob>>,
+    upload_rx: Option<Receiver<UploadDone>>,
+    upload_join: Option<std::thread::JoinHandle<()>>,
+}
+
+impl std::fmt::Debug for Surfaces {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Surfaces").field("buffers", &self.buffers.len()).field("surfaces", &self.surfaces.len()).field("windows", &self.windows.len()).finish_non_exhaustive()
+    }
+}
+
+impl Surfaces {
+    fn alloc_slot(&mut self) -> Option<u32> {
+        if let Some(s) = self.free_slots.pop() {
+            return Some(s);
+        }
+        // Slot 0 is never a surface: a prim naming it draws nothing.
+        self.next_slot = self.next_slot.max(1);
+        (self.next_slot < crate::scene::STAGE_SURFACE_SLOTS).then(|| {
+            self.next_slot += 1;
+            self.next_slot - 1
+        })
+    }
+
+    /// The record of a surface showing texture `tex` of a buffer of `size`.
+    fn record(tex: u32, y_inverted: bool) -> SurfaceGpu {
+        if y_inverted {
+            SurfaceGpu { tex, alpha: 1.0, uv_xf: [1.0, 0.0, 0.0, -1.0, 0.0, 1.0] }
+        } else {
+            SurfaceGpu { tex, alpha: 1.0, uv_xf: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0] }
+        }
+    }
+
+    /// Records this frame's texture copies and takes the program buffers it samples. Before
+    /// the pass. Copied upload buffers are busy until `serial` completes.
+    pub(crate) fn record_uploads(&mut self, enc: &mut FrameEncoder<'_>, serial: u64) -> GpuResult<()> {
+        for s in self.surfaces.values_mut() {
+            let Some((rects, mem)) = s.copies.take() else {
+                continue;
+            };
+            if let UploadMem::Gpu(buf) = &mem {
+                let width = s.shm_size[0];
+                let copies: Vec<TexCopy> = rects.iter().map(|r| TexCopy { src: (r[1] as u64 * width as u64 + r[0] as u64) * 4, row_texels: width, x: r[0] as u32, y: r[1] as u32, w: r[2] as u32, h: r[3] as u32 }).collect();
+                enc.upload_texture(s.shm_tex, buf, &copies)?;
+            }
+            s.busy = Some((serial, mem));
+        }
+        enc.acquire_foreign(&self.foreign);
+        Ok(())
+    }
+
+    /// With no GPU: the copies "happen" at once; the upload buffers are busy until `serial`.
+    pub(crate) fn record_uploads_null(&mut self, serial: u64) {
+        for s in self.surfaces.values_mut() {
+            if let Some((_, mem)) = s.copies.take() {
+                s.busy = Some((serial, mem));
+            }
+        }
+    }
+}
+
+/// Clips `[x, y, w, h]` rectangles to a `size` buffer; empty damage means all of it.
+fn clip_rects(rects: &[[i32; 4]], size: [u32; 2]) -> Vec<[i32; 4]> {
+    let (bw, bh) = (size[0] as i32, size[1] as i32);
+    if rects.is_empty() {
+        return vec![[0, 0, bw, bh]];
+    }
+    rects
+        .iter()
+        .filter_map(|r| {
+            let (x0, y0) = (r[0].max(0), r[1].max(0));
+            let (x1, y1) = (r[0].saturating_add(r[2]).min(bw), r[1].saturating_add(r[3]).min(bh));
+            (x1 > x0 && y1 > y0).then_some([x0, y0, x1 - x0, y1 - y0])
+        })
+        .collect()
+}
+
+/// More than eight rectangles become their bounding box (the copy is one region then).
+fn merge_rects(into: &mut Vec<[i32; 4]>, more: &[[i32; 4]]) {
+    into.extend_from_slice(more);
+    if into.len() > 8 {
+        let (mut x0, mut y0, mut x1, mut y1) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
+        for r in into.iter() {
+            x0 = x0.min(r[0]);
+            y0 = y0.min(r[1]);
+            x1 = x1.max(r[0] + r[2]);
+            y1 = y1.max(r[1] + r[3]);
+        }
+        into.clear();
+        into.push([x0, y0, x1 - x0, y1 - y0]);
+    }
+}
+
+impl<H: Host> Stage<H> {
+    // ── the Compositor's API ────────────────────────────────────────────────────────────────
+
+    /// The dmabuf formats and modifiers this Stage samples, for linux-dmabuf feedback: the only
+    /// ones to advertise (C7 point 4).
+    pub fn dmabuf_formats(&self) -> DmabufFormats {
+        self.gfx.dmabuf_formats()
+    }
+
+    /// Imports a program's dmabuf as buffer `buffer` (the Compositor's id). Once per
+    /// `wl_buffer`: the import is cached until [`Stage::destroy_buffer`].
+    pub fn import_dmabuf(&mut self, buffer: u64, desc: &DmabufDesc) -> Result<(), ImportError> {
+        if self.surfaces.buffers.contains_key(&buffer) {
+            return Err(ImportError::Duplicate);
+        }
+        let tex = self.gfx.import_dmabuf(desc)?;
+        self.surfaces.buffers.insert(buffer, BufferEntry { kind: BufKind::Dmabuf { tex }, size: [desc.width, desc.height], y_inverted: desc.y_inverted, destroyed: false });
+        Ok(())
+    }
+
+    /// Registers a shared-memory buffer. Its rows are copied by a worker when a commit shows it.
+    pub fn import_shm(&mut self, buffer: u64, desc: ShmDesc) -> Result<(), ImportError> {
+        if self.surfaces.buffers.contains_key(&buffer) {
+            return Err(ImportError::Duplicate);
+        }
+        if drm_format::info(desc.fourcc).is_none() {
+            return Err(ImportError::Unsupported { fourcc: desc.fourcc, modifier: drm_format::MOD_LINEAR });
+        }
+        if desc.width == 0 || desc.height == 0 || desc.width > 16_384 || desc.height > 16_384 || desc.stride < desc.width * 4 {
+            return Err(ImportError::Malformed(format!("{}x{} with stride {}", desc.width, desc.height, desc.stride)));
+        }
+        let size = [desc.width, desc.height];
+        self.surfaces.buffers.insert(buffer, BufferEntry { kind: BufKind::Shm(desc), size, y_inverted: false, destroyed: false });
+        Ok(())
+    }
+
+    /// The program destroyed a `wl_buffer`. A buffer still shown stays until it is replaced.
+    pub fn destroy_buffer(&mut self, buffer: u64) {
+        let held = self.surfaces.surfaces.values().any(|s| s.current == Some(buffer) || s.pending.as_ref().is_some_and(|p| p.buffer == buffer));
+        if held {
+            if let Some(b) = self.surfaces.buffers.get_mut(&buffer) {
+                b.destroyed = true;
+            }
+        } else {
+            self.forget_buffer(buffer);
+        }
+    }
+
+    fn forget_buffer(&mut self, buffer: u64) {
+        if let Some(b) = self.surfaces.buffers.remove(&buffer)
+            && let BufKind::Dmabuf { tex } = b.kind
+        {
+            self.gfx.drop_texture(tex);
+        }
+    }
+
+    /// `wl_surface.commit` of surface `surface` (the Compositor's id). Never blocks: a buffer
+    /// with a readiness fence is shown once the fence signals; until then the previous one stays.
+    pub fn commit(&mut self, surface: u64, commit: Commit) {
+        if !self.surfaces.surfaces.contains_key(&surface) {
+            let Some(slot) = self.surfaces.alloc_slot() else {
+                self.counters.requests_ignored += 1;
+                return;
+            };
+            self.tables.surfaces.write(slot, SurfaceGpu::default());
+            let entry = SurfaceEntry {
+                slot,
+                current: None,
+                tex: 0,
+                size: [0, 0],
+                pending: None,
+                shm_tex: 0,
+                shm_size: [0, 0],
+                mem: None,
+                busy: None,
+                shm_damage: Vec::new(),
+                copies: None,
+                frame_requested: false,
+                feedback: Vec::new(),
+                window: None,
+            };
+            self.surfaces.surfaces.insert(surface, entry);
+        }
+        let Commit { serial, attach, damage, ready, wants_frame, wants_feedback } = commit;
+        match attach {
+            Attach::Buffer(buffer) => {
+                let Some(b) = self.surfaces.buffers.get(&buffer) else {
+                    self.counters.requests_ignored += 1;
+                    return;
+                };
+                let is_shm = matches!(b.kind, BufKind::Shm(_));
+                let size = b.size;
+                self.supersede_pending(surface, Some(buffer));
+                let state = if is_shm {
+                    let s = self.surfaces.surfaces.get_mut(&surface).expect("inserted above");
+                    // A new size (or the first buffer) needs a whole copy into a new texture.
+                    let whole = s.shm_size != size || s.shm_tex == 0;
+                    let rects = if whole { vec![[0, 0, size[0] as i32, size[1] as i32]] } else { clip_rects(&damage, size) };
+                    merge_rects(&mut s.shm_damage, &rects);
+                    PendState::Queued
+                } else {
+                    match ready {
+                        Some(fd) => match self.watch(surface, fd) {
+                            Some(i) => PendState::Waiting(i),
+                            None => PendState::Ready,
+                        },
+                        None => PendState::Ready,
+                    }
+                };
+                let s = self.surfaces.surfaces.get_mut(&surface).expect("inserted above");
+                s.pending = Some(Pending { serial, buffer, damage, state, wants_frame, wants_feedback });
+                match state {
+                    PendState::Ready => {
+                        self.surfaces.to_latch.push(surface);
+                        self.damage_surface_pending(surface);
+                    }
+                    PendState::Queued => self.start_upload(surface),
+                    _ => {}
+                }
+            }
+            Attach::Unchanged => {
+                let s = self.surfaces.surfaces.get_mut(&surface).expect("inserted above");
+                if wants_frame {
+                    s.frame_requested = true;
+                }
+                if wants_feedback {
+                    s.feedback.push((serial, self.serial + 1));
+                }
+                let size = s.size;
+                if !damage.is_empty() {
+                    self.damage_surface(surface, &clip_rects(&damage, size));
+                } else if wants_frame {
+                    // No new pixels: the outputs that show it compose nothing and answer at
+                    // their next vblank.
+                    self.dirty_surface_outputs(surface);
+                }
+            }
+            Attach::Detach => {
+                self.supersede_pending(surface, None);
+                let last = self.gfx.last_submitted();
+                let s = self.surfaces.surfaces.get_mut(&surface).expect("inserted above");
+                let old = s.current.take();
+                s.tex = 0;
+                let slot = s.slot;
+                if wants_frame {
+                    s.frame_requested = true;
+                }
+                self.tables.surfaces.write(slot, SurfaceGpu::default());
+                if let Some(old) = old {
+                    self.release_after(old, last);
+                }
+                self.refresh_foreign();
+                self.damage_surface(surface, &[]);
+            }
+        }
+        self.arm_dirty(now_ns());
+    }
+
+    /// The program destroyed a surface: its buffers are released once no frame samples them.
+    pub fn destroy_surface(&mut self, surface: u64) {
+        self.supersede_pending(surface, None);
+        let last = self.gfx.last_submitted();
+        let Some(s) = self.surfaces.surfaces.remove(&surface) else {
+            return;
+        };
+        self.tables.surfaces.write(s.slot, SurfaceGpu::default());
+        self.surfaces.free_slots.push(s.slot);
+        if let Some(old) = s.current {
+            self.release_after(old, last);
+        }
+        if s.shm_tex != 0 {
+            self.gfx.drop_texture(s.shm_tex);
+        }
+        if let Some(w) = s.window
+            && let Some(win) = self.surfaces.windows.get(w as usize)
+        {
+            let tree: Vec<TreeSurface> = win.tree.iter().copied().filter(|t| t.surface != surface).collect();
+            let h = self.shell.placements.half_ext[win.row as usize];
+            self.set_window_tree(w, [2.0 * h[0], 2.0 * h[1]], &tree);
+        }
+        self.refresh_foreign();
+    }
+
+    /// Maps a program window: a placement in `workspace` at `pose` whose content is the surface
+    /// tree `tree` (window-local logical px, paint order). Returns the window's id.
+    pub fn map_window(&mut self, workspace: u8, pose: Pose, size: [f32; 2], tree: &[TreeSurface]) -> Option<u32> {
+        let row = self.shell.add_placement(workspace, pose, [size[0] * 0.5, size[1] * 0.5, 0.0], 0, Authority::Authored)?;
+        self.tables.roots.write(row, self.shell.placements.root(row));
+        let id = self.surfaces.windows.len() as u32;
+        self.surfaces.windows.push(WindowContent { row, tree: Vec::new(), chunk: ArenaRange::EMPTY, bounds: Rect::from_xywh(0.0, 0.0, size[0], size[1]), views: 0, mapped: true });
+        self.shell.placements.content[row as usize] = ContentRef::Window(id);
+        self.set_window_tree(id, size, tree);
+        Some(id)
+    }
+
+    /// Replaces a window's surface tree (a popup opened, a subsurface moved) and its size.
+    /// Re-encodes its Surface prims: O(surfaces of the tree).
+    pub fn set_window_tree(&mut self, window: u32, size: [f32; 2], tree: &[TreeSurface]) {
+        let Some(win) = self.surfaces.windows.get(window as usize) else {
+            return;
+        };
+        let row = win.row;
+        let old_bounds = win.bounds;
+        // Surfaces leave the window they were in.
+        let old_tree = win.tree.clone();
+        for t in &old_tree {
+            if let Some(s) = self.surfaces.surfaces.get_mut(&t.surface) {
+                s.window = None;
+            }
+        }
+        let mut prims = std::mem::take(&mut self.scratch_prims);
+        prims.clear();
+        for t in tree {
+            // A surface that has never committed gets its record now; it draws nothing yet.
+            if !self.surfaces.surfaces.contains_key(&t.surface) {
+                self.commit(t.surface, Commit { attach: Attach::Unchanged, ..Default::default() });
+            }
+            if let Some(s) = self.surfaces.surfaces.get_mut(&t.surface) {
+                s.window = Some(window);
+                prims.push(Prim::surface(Kind::Surface, [t.offset[0], t.offset[1], t.size[0], t.size[1]], s.slot, 0xFFFF_FFFF, prim_flags::ROOT_DIRECT, row, 0));
+            }
+        }
+        let count = prims.len() as u32;
+        let chunk = match self.arena_alloc.alloc(count) {
+            Some(range) if count == 0 || self.arena.write(range.block, range.first, &prims).is_ok() => range,
+            Some(range) => {
+                self.arena_alloc.free(range);
+                ArenaRange::EMPTY
+            }
+            None => ArenaRange::EMPTY,
+        };
+        self.scratch_prims = prims;
+        let bounds = tree.iter().fold(Rect::from_xywh(0.0, 0.0, size[0], size[1]), |b, t| b.union(&Rect::from_xywh(t.offset[0], t.offset[1], t.size[0], t.size[1])));
+        let old_chunk = std::mem::replace(&mut self.surfaces.windows[window as usize].chunk, chunk);
+        {
+            let win = &mut self.surfaces.windows[window as usize];
+            win.tree = tree.to_vec();
+            win.bounds = bounds;
+        }
+        if !old_chunk.is_empty() {
+            self.retire_stage_range(old_chunk);
+        }
+        // A new size changes the placement's box.
+        let half = [size[0] * 0.5, size[1] * 0.5];
+        let pl = &mut self.shell.placements;
+        if pl.half_ext[row as usize][0] != half[0] || pl.half_ext[row as usize][1] != half[1] {
+            pl.half_ext[row as usize] = [half[0], half[1], 0.0];
+            pl.refresh_bounds(row);
+            self.tables.roots.write(row, self.shell.placements.root(row));
+        }
+        let ws = self.shell.placements.workspace[row as usize];
+        self.shell.mark_placements_changed(ws);
+        if let Some(w) = self.shell.workspaces.get(ws as usize) {
+            for &v in &w.shown_by {
+                self.shell.views[v as usize].list_dirty = true;
+            }
+        }
+        self.damage_row(row, &old_bounds.union(&bounds));
+        self.arm_dirty(now_ns());
+    }
+
+    /// Unmaps a window: its placement is hidden and its prims are no longer drawn.
+    pub fn unmap_window(&mut self, window: u32) {
+        let Some(win) = self.surfaces.windows.get_mut(window as usize) else {
+            return;
+        };
+        if !win.mapped {
+            return;
+        }
+        win.mapped = false;
+        let row = win.row;
+        self.set_hidden(row, true);
+        self.arm_dirty(now_ns());
+    }
+
+    /// The placement of a window.
+    pub fn window_row(&self, window: u32) -> Option<Row> {
+        self.surfaces.windows.get(window as usize).map(|w| w.row)
+    }
+
+    /// Takes the surface events produced so far (releases, frame callbacks, presentation).
+    pub fn take_surface_events(&mut self, out: &mut Vec<SurfaceEvent>) {
+        out.append(&mut self.surfaces.events);
+    }
+
+    /// The surface API through the control ring (tests, synthetic producers).
+    pub(crate) fn on_surface_ctl(&mut self, op: crate::stage::proto::SurfaceCtl) {
+        use crate::stage::proto::SurfaceCtl as C;
+        match op {
+            C::ImportDmabuf { buffer, desc, reply } => {
+                let r = self.import_dmabuf(buffer, &desc);
+                if let Some(tx) = reply {
+                    let _ = tx.send(r);
+                }
+            }
+            C::ImportShm { buffer, desc, reply } => {
+                let r = self.import_shm(buffer, desc);
+                if let Some(tx) = reply {
+                    let _ = tx.send(r);
+                }
+            }
+            C::DestroyBuffer { buffer } => self.destroy_buffer(buffer),
+            C::Commit { surface, commit } => self.commit(surface, commit),
+            C::DestroySurface { surface } => self.destroy_surface(surface),
+            C::MapWindow { workspace, pose, size, tree, reply } => {
+                let _ = reply.send(self.map_window(workspace, pose, size, &tree));
+            }
+            C::SetWindowTree { window, size, tree } => self.set_window_tree(window, size, &tree),
+            C::UnmapWindow { window } => self.unmap_window(window),
+            C::Formats { reply } => {
+                let _ = reply.send(self.dmabuf_formats());
+            }
+            C::Probe { surface, reply } => {
+                let _ = reply.send(self.surface_probe(surface));
+            }
+        }
+    }
+
+    // ── internals ───────────────────────────────────────────────────────────────────────────
+
+    /// Puts a readiness fence into the epoll set. `None` if it cannot be watched (then the
+    /// buffer is treated as ready: an fd that cannot be polled cannot be waited for either).
+    fn watch(&mut self, surface: u64, fd: OwnedFd) -> Option<usize> {
+        let w = &mut self.surfaces.watches;
+        let i = match w.iter().position(Option::is_none) {
+            Some(i) => i,
+            None if w.len() < MAX_WATCHES => {
+                w.push(None);
+                w.len() - 1
+            }
+            None => return None,
+        };
+        epoll::add(&self.epoll, &fd, epoll::EventData::new_u64(TOK_READY + i as u64), epoll::EventFlags::IN).ok()?;
+        self.surfaces.watches[i] = Some((surface, fd));
+        Some(i)
+    }
+
+    fn unwatch(&mut self, i: usize) {
+        if let Some((_, fd)) = self.surfaces.watches.get_mut(i).and_then(Option::take) {
+            let _ = epoll::delete(&self.epoll, &fd);
+        }
+    }
+
+    /// A readiness fence signalled: the buffer may be shown. Damage follows at the latch.
+    pub(crate) fn on_surface_ready(&mut self, i: usize) {
+        let Some((surface, fd)) = self.surfaces.watches.get_mut(i).and_then(Option::take) else {
+            return;
+        };
+        let _ = epoll::delete(&self.epoll, &fd);
+        if let Some(p) = self.surfaces.surfaces.get_mut(&surface).and_then(|s| s.pending.as_mut())
+            && p.state == PendState::Waiting(i)
+        {
+            p.state = PendState::Ready;
+            self.surfaces.to_latch.push(surface);
+            self.damage_surface_pending(surface);
+        }
+    }
+
+    /// A pending commit is replaced (or the surface goes): its buffer goes back to the program
+    /// unless it is shown, and its feedback is discarded.
+    fn supersede_pending(&mut self, surface: u64, next: Option<u64>) {
+        let Some(s) = self.surfaces.surfaces.get_mut(&surface) else {
+            return;
+        };
+        let Some(p) = s.pending.take() else {
+            return;
+        };
+        let current = s.current;
+        if p.wants_feedback {
+            self.surfaces.events.push(SurfaceEvent::Discarded { surface, through: p.serial });
+        }
+        if p.wants_frame {
+            s.frame_requested = true;
+        }
+        if let PendState::Waiting(i) = p.state {
+            self.unwatch(i);
+        }
+        // A shm copy in flight comes back to a pending commit with another serial: discarded then.
+        if p.buffer != current.unwrap_or(u64::MAX) && Some(p.buffer) != next && !matches!(p.state, PendState::Copied) {
+            self.surfaces.events.push(SurfaceEvent::Release { buffer: p.buffer });
+            if self.surfaces.buffers.get(&p.buffer).is_some_and(|b| b.destroyed) {
+                self.forget_buffer(p.buffer);
+            }
+        }
+    }
+
+    /// Buffer `buffer` goes back to its program once frame `last` has completed.
+    fn release_after(&mut self, buffer: u64, last: u64) {
+        if last <= self.last_completed {
+            self.surfaces.events.push(SurfaceEvent::Release { buffer });
+            if self.surfaces.buffers.get(&buffer).is_some_and(|b| b.destroyed) {
+                self.forget_buffer(buffer);
+            }
+        } else {
+            self.surfaces.retire.push_back((last, buffer));
+        }
+    }
+
+    /// Hands a shared-memory commit to the upload worker if the surface's upload buffer is home.
+    fn start_upload(&mut self, surface: u64) {
+        let Some(s) = self.surfaces.surfaces.get(&surface) else {
+            return;
+        };
+        let Some(p) = s.pending.as_ref() else {
+            return;
+        };
+        if p.state != PendState::Queued || s.busy.is_some() {
+            return;
+        }
+        let Some(BufferEntry { kind: BufKind::Shm(desc), size, .. }) = self.surfaces.buffers.get(&p.buffer) else {
+            return;
+        };
+        let (size, copy, fourcc) = (*size, desc.copy.clone(), desc.fourcc);
+        let serial = p.serial;
+        // The surface's texture and upload buffer, at the buffer's size.
+        if s.shm_size != size || s.shm_tex == 0 {
+            let old_tex = s.shm_tex;
+            let tex = match self.gfx.create_owned(size[0], size[1], fourcc) {
+                Ok(t) => t,
+                Err(_) => {
+                    self.counters.frames_skipped += 1;
+                    return;
+                }
+            };
+            if old_tex != 0 {
+                self.gfx.drop_texture(old_tex);
+            }
+            let s = self.surfaces.surfaces.get_mut(&surface).expect("checked above");
+            s.shm_tex = tex;
+            s.shm_size = size;
+            s.mem = None;
+        }
+        let need = size[0] as usize * size[1] as usize * 4;
+        let mem = match self.surfaces.surfaces.get_mut(&surface).and_then(|s| s.mem.take()) {
+            Some(m) if m.len() >= need => m,
+            _ => match self.gfx.upload_mem(need) {
+                Ok(m) => m,
+                Err(_) => {
+                    self.counters.frames_skipped += 1;
+                    return;
+                }
+            },
+        };
+        self.ensure_upload_worker();
+        let s = self.surfaces.surfaces.get_mut(&surface).expect("checked above");
+        let rects = std::mem::take(&mut s.shm_damage);
+        if let Some(p) = s.pending.as_mut() {
+            p.state = PendState::Uploading;
+        }
+        if let Some(tx) = self.surfaces.upload_tx.as_mut() {
+            tx.send(UploadJob { surface, serial, mem, copy, rects, width: size[0] });
+            tx.flush();
+        }
+    }
+
+    fn ensure_upload_worker(&mut self) {
+        if self.surfaces.upload_tx.is_some() {
+            return;
+        }
+        let wake = Wake::parked();
+        let (tx, worker_rx) = mailbox::<UploadJob>(64, Some(wake.clone()));
+        let (worker_tx, rx) = mailbox::<UploadDone>(64, Some(self.links.wake.clone()));
+        if let Ok(join) = std::thread::Builder::new().name("upload".into()).spawn(move || upload_worker(wake, worker_rx, worker_tx)) {
+            self.surfaces.upload_tx = Some(tx);
+            self.surfaces.upload_rx = Some(rx);
+            self.surfaces.upload_join = Some(join);
+        }
+    }
+
+    /// Copies the worker finished: the shm buffer goes back to its program at once; the GPU copy
+    /// and the latch happen at the next compose. Returns whether anything arrived.
+    pub(crate) fn on_uploads(&mut self) -> bool {
+        let mut done = Vec::new();
+        if let Some(rx) = self.surfaces.upload_rx.as_mut() {
+            while let Some(d) = rx.recv() {
+                done.push(d);
+            }
+        }
+        let any = !done.is_empty();
+        for d in done {
+            let UploadDone { surface, serial, mem, rects, ok } = d;
+            let Some(s) = self.surfaces.surfaces.get_mut(&surface) else {
+                continue;
+            };
+            let current_pending = s.pending.as_ref().is_some_and(|p| p.serial == serial && p.state == PendState::Uploading);
+            if !current_pending || !ok {
+                // Replaced while copying (or the pool went away): the rows copied are kept for the
+                // next copy's damage, the buffer is home again.
+                merge_rects(&mut s.shm_damage, &rects);
+                s.mem = Some(mem);
+                if let Some(p) = s.pending.as_mut()
+                    && p.state == PendState::Uploading
+                {
+                    p.state = PendState::Queued;
+                }
+                self.start_upload(surface);
+                continue;
+            }
+            s.copies = Some((rects, mem));
+            if let Some(p) = s.pending.as_mut() {
+                p.state = PendState::Copied;
+                let buffer = p.buffer;
+                // The rows are the Stage's now: the program may reuse its buffer.
+                self.surfaces.events.push(SurfaceEvent::Release { buffer });
+            }
+            self.surfaces.to_latch.push(surface);
+            self.damage_surface_pending(surface);
+        }
+        any
+    }
+
+    /// Compose step 4: every pending buffer that may be shown becomes current. O(commits).
+    pub(crate) fn latch_surfaces(&mut self) {
+        if self.surfaces.to_latch.is_empty() {
+            return;
+        }
+        let frame = self.serial + 1;
+        let last = self.gfx.last_submitted();
+        let mut latched = std::mem::take(&mut self.surfaces.to_latch);
+        latched.sort_unstable();
+        latched.dedup();
+        for &surface in &latched {
+            let Some(s) = self.surfaces.surfaces.get_mut(&surface) else {
+                continue;
+            };
+            let Some(p) = s.pending.take_if(|p| matches!(p.state, PendState::Ready | PendState::Copied)) else {
+                continue;
+            };
+            let Some(b) = self.surfaces.buffers.get(&p.buffer) else {
+                continue;
+            };
+            let (tex, y_inverted, size) = match b.kind {
+                BufKind::Dmabuf { tex } => (tex, b.y_inverted, b.size),
+                BufKind::Shm(_) => (s.shm_tex, false, b.size),
+            };
+            let old = if matches!(b.kind, BufKind::Dmabuf { .. }) { s.current.replace(p.buffer) } else { s.current.take() };
+            s.tex = tex;
+            s.size = size;
+            if p.wants_frame {
+                s.frame_requested = true;
+            }
+            if p.wants_feedback {
+                s.feedback.push((p.serial, frame));
+            }
+            let slot = s.slot;
+            let damage = clip_rects(&p.damage, size);
+            self.tables.surfaces.write(slot, Surfaces::record(tex, y_inverted));
+            if let Some(old) = old
+                && old != p.buffer
+                && matches!(self.surfaces.buffers.get(&old).map(|b| &b.kind), Some(BufKind::Dmabuf { .. }))
+            {
+                self.release_after(old, last);
+            }
+            self.damage_surface(surface, &damage);
+        }
+        self.surfaces.to_latch = latched;
+        self.surfaces.to_latch.clear();
+        self.refresh_foreign();
+    }
+
+    /// The dmabuf textures latched now: every frame takes them from their producers.
+    fn refresh_foreign(&mut self) {
+        let Surfaces { surfaces, buffers, foreign, .. } = &mut self.surfaces;
+        foreign.clear();
+        for s in surfaces.values() {
+            if let Some(BufferEntry { kind: BufKind::Dmabuf { tex }, .. }) = s.current.and_then(|b| buffers.get(&b)) {
+                foreign.push(*tex);
+            }
+        }
+        foreign.sort_unstable();
+        foreign.dedup();
+    }
+
+    /// Marks the outputs that show a surface's window as needing a look (a frame callback is owed).
+    fn dirty_surface_outputs(&mut self, surface: u64) {
+        let Some(row) = self.surfaces.surfaces.get(&surface).and_then(|s| s.window).and_then(|w| self.surfaces.windows.get(w as usize)).map(|w| w.row) else {
+            return;
+        };
+        let ws = self.shell.placements.workspace[row as usize] as usize;
+        if let Some(w) = self.shell.workspaces.get(ws) {
+            for &v in &w.shown_by {
+                let o = self.shell.views[v as usize].output as usize;
+                self.outputs[o].dirty = true;
+            }
+        }
+    }
+
+    /// What the Stage holds for a surface: tests and the proof.
+    pub fn surface_probe(&self, surface: u64) -> Option<SurfaceProbe> {
+        let s = self.surfaces.surfaces.get(&surface)?;
+        Some(SurfaceProbe { slot: s.slot, current: s.current, tex: s.tex, size: s.size, pending: s.pending.as_ref().map(|p| p.buffer), window: s.window })
+    }
+
+    /// Damages rectangles of a surface (buffer px), mapped into its window's placement.
+    fn damage_surface(&mut self, surface: u64, rects: &[[i32; 4]]) {
+        let Some(s) = self.surfaces.surfaces.get(&surface) else {
+            return;
+        };
+        let Some(win) = s.window.and_then(|w| self.surfaces.windows.get(w as usize)) else {
+            return;
+        };
+        let Some(t) = win.tree.iter().find(|t| t.surface == surface) else {
+            return;
+        };
+        let row = win.row;
+        let size = s.size;
+        let (sx, sy) = if size[0] > 0 && size[1] > 0 { (t.size[0] / size[0] as f32, t.size[1] / size[1] as f32) } else { (1.0, 1.0) };
+        let whole = Rect::from_xywh(t.offset[0], t.offset[1], t.size[0], t.size[1]);
+        let mut area = Rect::EMPTY;
+        if rects.is_empty() || size[0] == 0 {
+            area = whole;
+        } else {
+            for r in rects {
+                area = area.union(&Rect::from_xywh(t.offset[0] + r[0] as f32 * sx, t.offset[1] + r[1] as f32 * sy, r[2] as f32 * sx, r[3] as f32 * sy));
+            }
+        }
+        self.damage_row(row, &area);
+    }
+
+    /// Damage for a pending buffer that became ready: its whole surface when its size differs.
+    fn damage_surface_pending(&mut self, surface: u64) {
+        let Some(s) = self.surfaces.surfaces.get(&surface) else {
+            return;
+        };
+        let damage = s.pending.as_ref().map(|p| p.damage.clone()).unwrap_or_default();
+        let new_size = s.pending.as_ref().and_then(|p| self.surfaces.buffers.get(&p.buffer)).map(|b| b.size);
+        let rects = if new_size.is_some_and(|n| n != s.size) { Vec::new() } else { clip_rects(&damage, s.size) };
+        self.damage_surface(surface, &rects);
+    }
+
+    /// Frame `serial` of output `o` was shown at `ts` (or, with `presented == false`, the
+    /// output went idle without a frame): frame callbacks and presentation feedback for the
+    /// surfaces of windows visible there.
+    pub(crate) fn surfaces_shown(&mut self, o: usize, serial: u64, ts: Ns, presented: bool) {
+        if self.surfaces.surfaces.is_empty() {
+            return;
+        }
+        let views: u64 = self.outputs[o].views.iter().filter(|&&v| v < 64).fold(0, |m, &v| m | 1 << v);
+        let period = self.outputs[o].desc.period_ns;
+        let seq = self.status.flips[o].load(std::sync::atomic::Ordering::Relaxed);
+        let Surfaces { surfaces, windows, events, .. } = &mut self.surfaces;
+        for (&id, s) in surfaces.iter_mut() {
+            let visible = s.window.and_then(|w| windows.get(w as usize)).is_some_and(|w| w.mapped && w.views & views != 0);
+            if !visible {
+                continue;
+            }
+            if s.frame_requested {
+                s.frame_requested = false;
+                events.push(SurfaceEvent::FrameDone { surface: id, time_ms: (ts / 1_000_000) as u32 });
+            }
+            if presented && !s.feedback.is_empty() {
+                let mut through = None;
+                s.feedback.retain(|&(commit, frame)| {
+                    if frame <= serial {
+                        through = Some(through.map_or(commit, |t: u64| t.max(commit)));
+                        false
+                    } else {
+                        true
+                    }
+                });
+                if let Some(through) = through {
+                    events.push(SurfaceEvent::Presented {
+                        surface: id,
+                        through,
+                        output: o,
+                        time_ns: ts,
+                        refresh_ns: period,
+                        variable_refresh: false,
+                        seq,
+                        flags: presentation_flags::VSYNC | presentation_flags::HW_COMPLETION,
+                    });
+                }
+            }
+        }
+    }
+
+    /// Whether an output must compose (or at least latch) for surfaces: a frame callback is
+    /// owed to a surface visible there.
+    pub(crate) fn surfaces_want_frame(&self, o: usize) -> bool {
+        if self.surfaces.surfaces.is_empty() {
+            return false;
+        }
+        let views: u64 = self.outputs[o].views.iter().filter(|&&v| v < 64).fold(0, |m, &v| m | 1 << v);
+        self.surfaces.surfaces.values().any(|s| s.frame_requested && s.window.and_then(|w| self.surfaces.windows.get(w as usize)).is_some_and(|w| w.mapped && w.views & views != 0))
+    }
+
+    /// Frame `serial` completed: releases that waited for it, upload buffers it read.
+    pub(crate) fn surfaces_completed(&mut self, serial: u64) {
+        while let Some(&(s, buffer)) = self.surfaces.retire.front() {
+            if s > serial {
+                break;
+            }
+            self.surfaces.retire.pop_front();
+            self.surfaces.events.push(SurfaceEvent::Release { buffer });
+            if self.surfaces.buffers.get(&buffer).is_some_and(|b| b.destroyed) {
+                self.forget_buffer(buffer);
+            }
+        }
+        let mut waiting = Vec::new();
+        for (&id, s) in self.surfaces.surfaces.iter_mut() {
+            if s.busy.as_ref().is_some_and(|(f, _)| *f <= serial) {
+                s.mem = s.busy.take().map(|(_, m)| m);
+                if s.pending.as_ref().is_some_and(|p| p.state == PendState::Queued) {
+                    waiting.push(id);
+                }
+            }
+        }
+        for id in waiting {
+            self.start_upload(id);
+        }
+    }
+
+    /// Which views draw which windows: called when a view's list is rebuilt.
+    pub(crate) fn note_window_visibility(&mut self, view: u32, visible: &[VisRow]) {
+        if view >= 64 || self.surfaces.windows.is_empty() {
+            return;
+        }
+        let bit = 1u64 << view;
+        for w in &mut self.surfaces.windows {
+            w.views &= !bit;
+        }
+        for v in visible {
+            if v.occluded || v.lod == Lod::Hidden {
+                continue;
+            }
+            if let ContentRef::Window(w) = self.shell.placements.content[v.row as usize]
+                && let Some(win) = self.surfaces.windows.get_mut(w as usize)
+            {
+                win.views |= bit;
+            }
+        }
+    }
+
+    /// Stops the upload worker. Called at shutdown.
+    pub(crate) fn stop_surfaces(&mut self) {
+        self.surfaces.upload_tx = None;
+        if let Some(j) = self.surfaces.upload_join.take() {
+            j.thread().unpark();
+            let _ = j.join();
+        }
+    }
+}

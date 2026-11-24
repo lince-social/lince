@@ -67,8 +67,10 @@ impl DrawList {
     /// the edge stream (relation arrows lie under the items), then the visible rows in
     /// stacking order — consecutive proxies extend one command over the proxy stream, a Summary
     /// item is one command for its summary chunk, a Live item one command per chunk — then the
-    /// mark stream. Records the span of every item that got commands of its own.
-    pub fn build(&mut self, view_id: u32, visible: &[VisRow], pl: &Placements, ws: &Workspace, items: &mut [ItemContent]) {
+    /// mark stream. Records the span of every item that got commands of its own. A program
+    /// window is one command for its Stage-encoded Surface prims (`window` gives its range and
+    /// bounds), at any level but hidden.
+    pub fn build(&mut self, view_id: u32, visible: &[VisRow], pl: &Placements, ws: &Workspace, items: &mut [ItemContent], window: &dyn Fn(u32) -> Option<(crate::scene::alloc::ArenaRange, Rect)>) {
         self.clear();
         self.rebuilds += 1;
         self.push_stream(&ws.edge_stream);
@@ -92,6 +94,16 @@ impl DrawList {
             let row = v.row as usize;
             let item = match pl.content[row] {
                 ContentRef::Native(i) => items.get_mut(i as usize),
+                ContentRef::Window(w) => {
+                    if v.lod != Lod::Hidden
+                        && let Some((range, bounds)) = window(w)
+                        && !range.is_empty()
+                    {
+                        close(self, &mut run);
+                        self.push(DrawCmd::quads(range.block, range.first, range.count), bounds, v.row);
+                    }
+                    continue;
+                }
                 ContentRef::None => None,
             };
             let drawn = item.as_ref().map_or(if v.lod == Lod::Hidden { Lod::Hidden } else { Lod::Proxy }, |it| it.drawn_level(v.lod));
@@ -229,7 +241,7 @@ mod tests {
         use Lod::*;
         let (shell, mut items, visible) = fixture(&[Proxy, Proxy, Summary, Proxy, Live, Proxy]);
         let mut list = DrawList::default();
-        list.build(0, &visible, &shell.placements, &shell.workspaces[0], &mut items);
+        list.build(0, &visible, &shell.placements, &shell.workspaces[0], &mut items, &|_| None);
         let firsts: Vec<(u32, u32)> = list.cmds.iter().map(|c| (c.first_instance, c.instance_count)).collect();
         assert_eq!(
             firsts,
@@ -255,7 +267,7 @@ mod tests {
     fn all_proxies_make_one_command_whatever_their_number() {
         let (shell, mut items, visible) = fixture(&[Lod::Proxy; 6]);
         let mut list = DrawList::default();
-        list.build(0, &visible, &shell.placements, &shell.workspaces[0], &mut items);
+        list.build(0, &visible, &shell.placements, &shell.workspaces[0], &mut items, &|_| None);
         assert_eq!(list.cmds.len(), 2, "edge stream + one proxy command");
         assert_eq!((list.cmds[1].first_instance, list.cmds[1].instance_count), (1000, 6));
     }
@@ -266,7 +278,7 @@ mod tests {
         let (shell, mut items, visible) = fixture(&[Summary, Summary]);
         items[1].summary_chunk = None; // not built yet
         let mut list = DrawList::default();
-        list.build(0, &visible, &shell.placements, &shell.workspaces[0], &mut items);
+        list.build(0, &visible, &shell.placements, &shell.workspaces[0], &mut items, &|_| None);
         let firsts: Vec<u32> = list.cmds.iter().map(|c| c.first_instance).collect();
         assert_eq!(firsts, vec![0, (1 << 17), 1001], "row 1 falls back to its proxy");
     }
@@ -277,7 +289,7 @@ mod tests {
         let (shell, mut items, mut visible) = fixture(&[Summary, Summary, Summary]);
         visible[1].occluded = true;
         let mut list = DrawList::default();
-        list.build(0, &visible, &shell.placements, &shell.workspaces[0], &mut items);
+        list.build(0, &visible, &shell.placements, &shell.workspaces[0], &mut items, &|_| None);
         assert_eq!(list.owner, vec![OWNER_MANY, 0, 2]);
     }
 
@@ -286,7 +298,7 @@ mod tests {
         use Lod::*;
         let (shell, mut items, visible) = fixture(&[Summary, Summary, Summary]);
         let mut list = DrawList::default();
-        list.build(0, &visible, &shell.placements, &shell.workspaces[0], &mut items);
+        list.build(0, &visible, &shell.placements, &shell.workspaces[0], &mut items, &|_| None);
         let before = list.cmds.clone();
         let rebuilds = list.rebuilds;
         let span = items[1].span_for(0).unwrap();
@@ -308,7 +320,7 @@ mod tests {
         use Lod::*;
         let (shell, mut items, visible) = fixture(&[Summary, Summary, Summary, Summary, Summary, Summary]);
         let mut list = DrawList::default();
-        list.build(0, &visible, &shell.placements, &shell.workspaces[0], &mut items);
+        list.build(0, &visible, &shell.placements, &shell.workspaces[0], &mut items, &|_| None);
         let view = &shell.views[0];
         // Damage exactly over row 3's box (zoom 1, centre x = 750: row 3 sits at x = 900).
         let out_rect = IRect::from_size(1920, 1080);

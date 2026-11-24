@@ -65,6 +65,18 @@ pub struct AtlasUpload {
     pub h: u32,
 }
 
+/// One rectangle to copy from an upload buffer into a texture: rows of `row_texels` texels
+/// starting at byte `src`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TexCopy {
+    pub src: u64,
+    pub row_texels: u32,
+    pub x: u32,
+    pub y: u32,
+    pub w: u32,
+    pub h: u32,
+}
+
 /// What the output pass does with the target's previous contents.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LoadKind {
@@ -271,6 +283,7 @@ impl FramePool {
             submitted: false,
         };
         enc.prepare_atlas();
+        enc.prepare_textures();
         Ok(enc)
     }
 
@@ -458,6 +471,133 @@ impl<'a> FrameEncoder<'a> {
         }
         self.barrier_image(image, L::TRANSFER_DST_OPTIMAL, L::SHADER_READ_ONLY_OPTIMAL, (S::CLEAR | S::COPY, A::TRANSFER_WRITE), (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ));
         self.atlas_prepared = true;
+    }
+
+    /// The empty texture (index 0 of the texture array, and every unused element) is cleared and
+    /// made readable before the first frame binds it.
+    fn prepare_textures(&mut self) {
+        if !self.bindings.textures.empty_fresh {
+            return;
+        }
+        use vk::AccessFlags2 as A;
+        use vk::ImageLayout as L;
+        use vk::PipelineStageFlags2 as S;
+        let image = self.bindings.textures.empty_image();
+        self.barrier_image(image, L::UNDEFINED, L::TRANSFER_DST_OPTIMAL, (S::NONE, A::NONE), (S::CLEAR, A::TRANSFER_WRITE));
+        let clear = vk::ClearColorValue { float32: [0.0; 4] };
+        // SAFETY: the image is in TRANSFER_DST_OPTIMAL (barrier above) and has TRANSFER_DST usage.
+        unsafe { self.dev().cmd_clear_color_image(self.cb, image, L::TRANSFER_DST_OPTIMAL, &clear, &[COLOR_RANGE]) };
+        self.barrier_image(image, L::TRANSFER_DST_OPTIMAL, L::SHADER_READ_ONLY_OPTIMAL, (S::CLEAR, A::TRANSFER_WRITE), (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ));
+        self.bindings.textures.empty_fresh = false;
+    }
+
+    /// Copies rectangles of `src` into the owned texture `tex` (a shared-memory window, an
+    /// image). `src` must stay alive and unwritten until this frame has completed. The first
+    /// copy into a texture must cover all of it. Before the pass only.
+    pub fn upload_texture(&mut self, tex: u32, src: &super::textures::UploadBuffer, copies: &[TexCopy]) -> GpuResult<()> {
+        if copies.is_empty() {
+            return Ok(());
+        }
+        if self.in_pass.is_some() {
+            return Err(GpuError::Exhausted("texture upload inside a pass"));
+        }
+        let Some((image, kind, initialised)) = self.bindings.textures.image(tex) else {
+            return Err(GpuError::Missing(format!("texture {tex}")));
+        };
+        if kind != super::textures::TexKind::Owned {
+            return Err(GpuError::Missing("an owned texture to copy into".into()));
+        }
+        let size = self.bindings.textures.size(tex).unwrap_or([0, 0]);
+        use vk::AccessFlags2 as A;
+        use vk::ImageLayout as L;
+        use vk::PipelineStageFlags2 as S;
+        let old = if initialised { L::SHADER_READ_ONLY_OPTIMAL } else { L::UNDEFINED };
+        self.barrier_image(image, old, L::TRANSFER_DST_OPTIMAL, (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ), (S::COPY, A::TRANSFER_WRITE));
+        for chunk in copies.chunks(16) {
+            let mut regions = [vk::BufferImageCopy::default(); 16];
+            for (dst, c) in regions.iter_mut().zip(chunk) {
+                if c.x + c.w > size[0] || c.y + c.h > size[1] || (c.src + (c.row_texels as u64 * (c.h.max(1) as u64 - 1) + c.w as u64) * 4) > src.len() as u64 {
+                    return Err(GpuError::Exhausted("texture copy outside its image or buffer"));
+                }
+                *dst = vk::BufferImageCopy::default()
+                    .buffer_offset(c.src)
+                    .buffer_row_length(c.row_texels)
+                    .image_subresource(vk::ImageSubresourceLayers { aspect_mask: vk::ImageAspectFlags::COLOR, mip_level: 0, base_array_layer: 0, layer_count: 1 })
+                    .image_offset(vk::Offset3D { x: c.x as i32, y: c.y as i32, z: 0 })
+                    .image_extent(vk::Extent3D { width: c.w, height: c.h, depth: 1 });
+            }
+            // SAFETY: the image is in TRANSFER_DST_OPTIMAL; every region was checked against the
+            // image and the buffer; the caller keeps `src` alive past this frame.
+            unsafe { self.dev().cmd_copy_buffer_to_image(self.cb, src.handle(), image, L::TRANSFER_DST_OPTIMAL, &regions[..chunk.len()]) };
+        }
+        self.barrier_image(image, L::TRANSFER_DST_OPTIMAL, L::SHADER_READ_ONLY_OPTIMAL, (S::COPY, A::TRANSFER_WRITE), (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ));
+        self.bindings.textures.set_initialised(tex);
+        Ok(())
+    }
+
+    /// Takes the program buffers this frame samples from their producers: a queue family
+    /// ownership transfer from the foreign family, into a readable layout. Before the pass.
+    pub fn acquire_foreign(&mut self, texs: &[u32]) {
+        let family = self.pool.shared.queue_family;
+        let mut barriers: Vec<vk::ImageMemoryBarrier2> = Vec::with_capacity(texs.len());
+        for &t in texs {
+            let Some((image, super::textures::TexKind::Foreign, initialised)) = self.bindings.textures.image(t) else {
+                continue;
+            };
+            // The first acquisition comes from the import's initial state; later ones from the
+            // layout the release left (02d §9.2; the pattern every Vulkan compositor uses).
+            let old = if initialised { vk::ImageLayout::GENERAL } else { vk::ImageLayout::PREINITIALIZED };
+            barriers.push(
+                vk::ImageMemoryBarrier2::default()
+                    .src_stage_mask(vk::PipelineStageFlags2::NONE)
+                    .src_access_mask(vk::AccessFlags2::NONE)
+                    .dst_stage_mask(vk::PipelineStageFlags2::FRAGMENT_SHADER)
+                    .dst_access_mask(vk::AccessFlags2::SHADER_SAMPLED_READ)
+                    .old_layout(old)
+                    .new_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)
+                    .src_queue_family_index(vk::QUEUE_FAMILY_FOREIGN_EXT)
+                    .dst_queue_family_index(family)
+                    .image(image)
+                    .subresource_range(COLOR_RANGE),
+            );
+            self.bindings.textures.set_initialised(t);
+        }
+        if barriers.is_empty() {
+            return;
+        }
+        // SAFETY: recording into this frame's command buffer; the images are alive past this
+        // frame (dropped textures are retired), and their producers committed them and do not
+        // write them until released.
+        unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().image_memory_barriers(&barriers)) };
+    }
+
+    /// Gives the program buffers back to their producers after the pass.
+    pub fn release_foreign(&mut self, texs: &[u32]) {
+        let family = self.pool.shared.queue_family;
+        let mut barriers: Vec<vk::ImageMemoryBarrier2> = Vec::with_capacity(texs.len());
+        for &t in texs {
+            let Some((image, super::textures::TexKind::Foreign, _)) = self.bindings.textures.image(t) else {
+                continue;
+            };
+            barriers.push(
+                vk::ImageMemoryBarrier2::default()
+                    .src_stage_mask(vk::PipelineStageFlags2::FRAGMENT_SHADER)
+                    .src_access_mask(vk::AccessFlags2::SHADER_SAMPLED_READ)
+                    .dst_stage_mask(vk::PipelineStageFlags2::NONE)
+                    .dst_access_mask(vk::AccessFlags2::NONE)
+                    .old_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)
+                    .new_layout(vk::ImageLayout::GENERAL)
+                    .src_queue_family_index(family)
+                    .dst_queue_family_index(vk::QUEUE_FAMILY_FOREIGN_EXT)
+                    .image(image)
+                    .subresource_range(COLOR_RANGE),
+            );
+        }
+        if barriers.is_empty() {
+            return;
+        }
+        // SAFETY: as for `acquire_foreign`; each image was acquired earlier in this frame.
+        unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().image_memory_barriers(&barriers)) };
     }
 
     /// Staged update of one mutable table (invariant G3). Before the pass only.

@@ -225,6 +225,17 @@ impl Image {
     }
 }
 
+impl Image {
+    /// Takes the image, its memory and its view out of the wrapper; the caller destroys them.
+    pub(crate) fn into_parts(self) -> (vk::Image, vk::DeviceMemory, vk::ImageView) {
+        let this = std::mem::ManuallyDrop::new(self);
+        // SAFETY: `this` is never dropped or used again, so moving the `Arc` out of it once is
+        // the only access; it is dropped here, which releases the wrapper's device reference.
+        drop(unsafe { std::ptr::read(&this.shared) });
+        (this.handle, this.memory, this.view)
+    }
+}
+
 impl Drop for Image {
     fn drop(&mut self) {
         // SAFETY: as for `Buffer`: owners retire images past the last frame that used them.

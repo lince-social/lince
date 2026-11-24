@@ -13,8 +13,10 @@
 //! `DECISIONS.md`.
 
 pub mod areas;
+pub mod engine;
 pub mod geom;
 pub mod graph;
+pub mod plane;
 pub mod thread;
 pub mod triggers;
 pub mod world;
@@ -29,4 +31,7 @@ pub use thread::{Config, Links, LocalEnds, Report, WorldLog, local_links, replay
 pub use world::{Outbox, StepStats, World, WorldCmd};
 
 /// The physics engine, for tools that inspect it.
+#[cfg(not(feature = "f32"))]
 pub use rapier3d_f64 as rapier;
+#[cfg(feature = "f32")]
+pub use rapier3d as rapier;

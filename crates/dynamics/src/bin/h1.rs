@@ -40,6 +40,7 @@ struct Phase {
     snapshot_ns: Vec<u64>,
     awake: u64,
     pairs: u64,
+    contacts: Vec<usize>,
 }
 
 fn quantile(sorted: &[u64], q: f64) -> f64 {
@@ -82,15 +83,29 @@ fn main() {
     let links: u32 = arg("--links").and_then(|v| v.parse().ok()).unwrap_or(2 * cards);
     let iterations: u8 = arg("--iterations").and_then(|v| v.parse().ok()).unwrap_or(4);
     let json = std::env::args().any(|a| a == "--json");
+    // `spread`: the cards far apart on a grid, no layout, kept awake by a faint pull: the solver's
+    // cost per awake body with no contacts (an exploratory floor, not H1).
+    let spread = arg("--scene").as_deref() == Some("spread");
 
     let mut w = World::new(1, WorldSettings { solver_iterations: iterations, ..WorldSettings::default() });
     let mut out = Outbox::default();
     let mut rng = Lcg(0x5eed_0001);
-    let mut g = AreaSpec::rect([0.0, 0.0], [20_000.0, 20_000.0]);
-    g.graph = Some(GraphLayout::default());
+    let mut g = AreaSpec::rect([0.0, 0.0], [200_000.0, 200_000.0]);
+    if spread {
+        g.forces.push(lince_dynamics::Force { kind: lince_dynamics::ForceKind::Attract, law: lince_dynamics::ForceLaw::Simple, strength: 50.0, target: None });
+        g.selector = Some(std::sync::Arc::new(lince_dynamics::RecordSet::from_query_order(0..cards as u64)));
+    } else {
+        g.graph = Some(GraphLayout::default());
+    }
     w.apply(WorldCmd::SetArea { area: 1, spec: Box::new(g) }, &mut out);
+    let side = (cards as f64).sqrt().ceil() as u32;
     for i in 0..cards {
-        let spec = BodySpec::card(rng.f() * 8_000.0 - 4_000.0, rng.f() * 5_000.0 - 2_500.0, 280.0, 112.0);
+        let mut spec = if spread {
+            BodySpec::card((i % side) as f64 * 1_000.0 - 50_000.0, (i / side) as f64 * 1_000.0 - 50_000.0, 280.0, 112.0)
+        } else {
+            BodySpec::card(rng.f() * 8_000.0 - 4_000.0, rng.f() * 5_000.0 - 2_500.0, 280.0, 112.0)
+        };
+        spec.record = Some(i as u64);
         w.apply(WorldCmd::AddBody { row: i, spec }, &mut out);
     }
     let cluster = 20u32.min(cards.max(1));
@@ -109,7 +124,9 @@ fn main() {
             l.push((a, b));
         }
     }
-    w.apply(WorldCmd::SetLinks { links: l.into() }, &mut out);
+    if !spread {
+        w.apply(WorldCmd::SetLinks { links: l.into() }, &mut out);
+    }
 
     let mut poses = Vec::new();
     let mut run = |w: &mut World, phase: &mut Phase, steps: usize, drive: &mut dyn FnMut(&mut World, usize, &mut Outbox)| {
@@ -131,6 +148,9 @@ fn main() {
             phase.after_ns += s.after_ns;
             phase.awake += s.awake as u64;
             phase.pairs += s.pairs;
+            if k % 60 == 59 {
+                phase.contacts.push(w.contact_count());
+            }
         }
     };
 
@@ -173,7 +193,15 @@ fn main() {
     let elapsed = t_all.elapsed().as_secs_f64();
     let loadavg = std::fs::read_to_string("/proc/loadavg").unwrap_or_default();
     let summary = format!(
-        "{{\"cards\":{cards},\"links\":{links},\"solver_iterations\":{iterations},\"profile\":\"{}\",\"avx2\":{},\"heat_after_layout\":{heat_after_layout:.4},\"elapsed_s\":{elapsed:.2},\"loadavg_end\":\"{}\",\"phases\":[{},{},{}]}}",
+        "{{\"cards\":{cards},\"links\":{links},\"engine\":\"{}\",\"block_solver\":{},\"solver_iterations\":{iterations},\"profile\":\"{}\",\"avx2\":{},\"heat_after_layout\":{heat_after_layout:.4},\"elapsed_s\":{elapsed:.2},\"loadavg_end\":\"{}\",\"phases\":[{},{},{}]}}",
+        if cfg!(feature = "plane") {
+            "planar engine (flat world of unturned cards)"
+        } else if cfg!(feature = "f32") {
+            "rapier3d f32, workspace-local frame"
+        } else {
+            "rapier3d-f64"
+        },
+        cfg!(feature = "block-solver"),
         if cfg!(debug_assertions) { "debug" } else { "release" },
         cfg!(target_feature = "avx2"),
         loadavg.trim(),
@@ -186,7 +214,7 @@ fn main() {
         s.sort_unstable();
         let mean = s.iter().sum::<u64>() as f64 / s.len().max(1) as f64;
         eprintln!(
-            "{name:<12} step mean {:.3} ms  p50 {:.3}  p95 {:.3}  p99 {:.3}  max {:.3} | forces {:.3} solver {:.3} after {:.3} | awake {:.0} pairs {:.0}",
+            "{name:<12} step mean {:.3} ms  p50 {:.3}  p95 {:.3}  p99 {:.3}  max {:.3} | forces {:.3} solver {:.3} after {:.3} | awake {:.0} pairs {:.0} | contacts {:?}",
             mean / 1e6,
             quantile(&s, 0.5) / 1e6,
             quantile(&s, 0.95) / 1e6,
@@ -197,6 +225,7 @@ fn main() {
             p.after_ns as f64 / s.len().max(1) as f64 / 1e6,
             p.awake as f64 / s.len().max(1) as f64,
             p.pairs as f64 / s.len().max(1) as f64,
+            p.contacts,
         );
     }
     if json {

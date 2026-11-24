@@ -18,24 +18,14 @@ use lince_wire::{
 use crate::geom::V2;
 use crate::graph::{Graph, LayoutScratch, layout_acc};
 use crate::triggers::{Decision, RecordMove, RuleBook, TriggerSettings, TriggerState, decide};
-use rapier3d_f64::dynamics::{
-    CCDSolver, ImpulseJointSet, IntegrationParameters, IslandManager, LockedAxes, MultibodyJointSet, RigidBodyBuilder, RigidBodyHandle, RigidBodySet,
-    RigidBodyType, SoftBodySet,
-};
-use rapier3d_f64::geometry::{BroadPhaseBvh, ColliderBuilder, ColliderHandle, ColliderSet, NarrowPhase, SharedShape, SolverFlags};
-use rapier3d_f64::math::{Pose as RPose, Rotation, Vector};
-use rapier3d_f64::pipeline::{ActiveHooks, PairFilterContext, PhysicsHooks, PhysicsPipeline};
+use crate::engine::{BodyHandle, Engine, EngineSettings, Motion};
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::sync::Arc;
 use std::time::Instant;
 
-/// Rapier scales its tolerances for objects about this many units across (cards are hundreds).
-const LENGTH_UNIT: f64 = 100.0;
 /// The physics thread's own flag: an obstacle of a batch settle — dominant over the batch's
 /// cards, given no force (DECISIONS.md D-13).
 const FROZEN: u32 = 1 << 31;
-const OBSTACLE_DOMINANCE: i8 = 100;
-const FRICTION: f64 = 0.3;
 /// "Initial physics steps": 120 by default, up to 600 (`05g` §5).
 pub const MAX_BATCH_TICKS: u32 = 600;
 /// A held card whose pointer has not moved for this many steps is dropped without a throw.
@@ -110,106 +100,6 @@ pub struct StepStats {
     pub layout_members: u32,
 }
 
-/// No contacts inside a group (`05al` §1); and, since a filter replaces rapier's default, none
-/// between two bodies that are not dynamic.
-struct GroupFilter;
-
-impl PhysicsHooks for GroupFilter {
-    fn filter_contact_pair(&self, ctx: &PairFilterContext) -> Option<SolverFlags> {
-        let g1 = ctx.colliders[ctx.collider1].user_data >> 32;
-        let g2 = ctx.colliders[ctx.collider2].user_data >> 32;
-        if g1 != 0 && g1 == g2 {
-            return None;
-        }
-        let dynamic = |h: Option<RigidBodyHandle>| h.is_some_and(|h| ctx.bodies[h].is_dynamic());
-        if !dynamic(ctx.rigid_body1) && !dynamic(ctx.rigid_body2) {
-            return None;
-        }
-        Some(SolverFlags::COMPUTE_RIGID_IMPULSES)
-    }
-}
-
-fn collider_data(row: Row, group: Option<GroupId>) -> u128 {
-    (group.map_or(0, |g| g as u128 + 1) << 32) | row as u128
-}
-
-struct Phys {
-    params: IntegrationParameters,
-    pipeline: PhysicsPipeline,
-    islands: IslandManager,
-    broad: BroadPhaseBvh,
-    narrow: NarrowPhase,
-    bodies: RigidBodySet,
-    colliders: ColliderSet,
-    impulse_joints: ImpulseJointSet,
-    multibody_joints: MultibodyJointSet,
-    soft: SoftBodySet,
-    ccd: CCDSolver,
-}
-
-impl Phys {
-    fn new(iterations: u8) -> Phys {
-        let params = IntegrationParameters { dt: DT, length_unit: LENGTH_UNIT, num_solver_iterations: iterations.max(1) as usize, ..IntegrationParameters::default() };
-        Phys {
-            params,
-            pipeline: PhysicsPipeline::new(),
-            islands: IslandManager::new(),
-            broad: BroadPhaseBvh::new(),
-            narrow: NarrowPhase::new(),
-            bodies: RigidBodySet::new(),
-            colliders: ColliderSet::new(),
-            impulse_joints: ImpulseJointSet::new(),
-            multibody_joints: MultibodyJointSet::new(),
-            soft: SoftBodySet::new(),
-            ccd: CCDSolver::new(),
-        }
-    }
-
-    fn step(&mut self, gravity: Vector, hooks: &GroupFilter) {
-        self.pipeline.step(
-            gravity,
-            &self.params,
-            &mut self.islands,
-            &mut self.broad,
-            &mut self.narrow,
-            &mut self.bodies,
-            &mut self.colliders,
-            &mut self.impulse_joints,
-            &mut self.multibody_joints,
-            &mut self.soft,
-            &mut self.ccd,
-            hooks,
-            &(),
-        );
-    }
-
-    fn translation(&self, h: RigidBodyHandle) -> [f64; 3] {
-        let t = self.bodies[h].translation();
-        [t.x, t.y, t.z]
-    }
-
-    fn wake(&mut self, h: RigidBodyHandle) {
-        self.islands.wake_up(&mut self.bodies, h, true);
-    }
-
-    fn remove(&mut self, h: RigidBodyHandle) {
-        self.bodies.remove(h, &mut self.islands, &mut self.colliders, &mut self.impulse_joints, &mut self.multibody_joints, &mut self.soft, true);
-    }
-}
-
-fn to_rpose(p: &Pose) -> RPose {
-    let q = Rotation::from_xyzw(p.rot[0] as f64, p.rot[1] as f64, p.rot[2] as f64, p.rot[3] as f64);
-    let l = q.length();
-    let q = if l.is_finite() && l > 1e-9 { q / l } else { Rotation::IDENTITY };
-    RPose::from_parts(Vector::new(p.pos[0], p.pos[1], p.pos[2]), q)
-}
-
-fn from_rpose(p: &RPose, scale: f64) -> Pose {
-    let t = p.translation;
-    let r = p.rotation.to_array();
-    Pose { pos: [t.x, t.y, t.z], rot: [r[0] as f32, r[1] as f32, r[2] as f32, r[3] as f32], scale: scale as f32 }
-}
-
 #[derive(Clone, Debug)]
 struct Held {
     target: [f64; 3],
@@ -225,8 +115,7 @@ struct Held {
 #[derive(Clone, Debug)]
 struct Body {
     row: Row,
-    handle: RigidBodyHandle,
-    collider: ColliderHandle,
+    handle: BodyHandle,
     size: [f64; 2],
     scale: f64,
     kind: BodyKind,
@@ -264,10 +153,10 @@ impl Body {
         self.kind == BodyKind::Dynamic && self.held.is_none() && self.flags & (FROZEN | body_flags::LAYOUT_HOLD) == 0
     }
 
-    fn rapier_type(&self) -> RigidBodyType {
+    fn motion(&self) -> Motion {
         match self.kind {
-            BodyKind::Dynamic => RigidBodyType::Dynamic,
-            BodyKind::Pinned => RigidBodyType::Fixed,
+            BodyKind::Dynamic => Motion::Dynamic,
+            BodyKind::Pinned => Motion::Fixed,
         }
     }
 }
@@ -287,7 +176,8 @@ struct Scratch {
     cand: Vec<u16>,
     entered: Vec<AreaId>,
     left: Vec<AreaId>,
-    active: Vec<(Row, RigidBodyHandle)>,
+    active: Vec<(Row, BodyHandle)>,
+    active_after: Vec<(Row, BodyHandle)>,
     moved: Vec<Row>,
     pos: Vec<V2>,
     half: Vec<V2>,
@@ -383,13 +273,24 @@ fn sanitize_settings(s: WorldSettings) -> WorldSettings {
     }
 }
 
+fn engine_settings(s: &WorldSettings) -> EngineSettings {
+    EngineSettings {
+        spatial: s.spatial,
+        rotation: s.rotation,
+        slab: s.slab,
+        damping: s.damping,
+        sleep_speed: s.sleep_speed,
+        iterations: s.solver_iterations,
+        gravity: s.gravity,
+    }
+}
+
 /// One world.
 pub struct World {
     id: WorldId,
     settings: WorldSettings,
     tick: u64,
-    phys: Phys,
-    hooks: GroupFilter,
+    eng: Engine,
     slots: Vec<Option<Body>>,
     free: Vec<u32>,
     rows: FxHashMap<Row, u32>,
@@ -408,7 +309,7 @@ pub struct World {
     /// Held rows, sorted.
     held: Vec<Row>,
     changed: Vec<Row>,
-    forced: Vec<RigidBodyHandle>,
+    forced: Vec<BodyHandle>,
     pending_resize: Vec<Row>,
     batches: Vec<Batch>,
     log: Option<Vec<(u64, WorldCmd)>>,
@@ -430,10 +331,9 @@ impl World {
         let settings = sanitize_settings(settings);
         World {
             id,
-            phys: Phys::new(settings.solver_iterations),
+            eng: Engine::new(&engine_settings(&settings)),
             settings,
             tick: 0,
-            hooks: GroupFilter,
             slots: Vec::new(),
             free: Vec::new(),
             rows: FxHashMap::default(),
@@ -509,29 +409,26 @@ impl World {
     }
 
     pub fn pose(&self, row: Row) -> Option<Pose> {
-        self.body(row).map(|b| from_rpose(self.phys.bodies[b.handle].position(), b.scale))
+        self.body(row).map(|b| self.eng.pose(b.handle, b.scale))
     }
 
     pub fn vel(&self, row: Row) -> Option<Vel> {
         self.body(row).map(|b| self.vel_of(b.handle))
     }
 
-    fn vel_of(&self, h: RigidBodyHandle) -> Vel {
-        let rb = &self.phys.bodies[h];
-        if rb.is_sleeping() || rb.is_fixed() {
-            return Vel::default();
-        }
-        let (l, a) = (rb.linvel(), rb.angvel());
-        Vel { lin: [l.x as f32, l.y as f32, l.z as f32], ang: [a.x as f32, a.y as f32, a.z as f32] }
+    fn vel_of(&self, h: BodyHandle) -> Vel {
+        self.eng.vel(h)
     }
 
     pub fn is_sleeping(&self, row: Row) -> Option<bool> {
-        self.body(row).map(|b| self.phys.bodies[b.handle].is_sleeping())
+        self.body(row).map(|b| self.eng.is_sleeping(b.handle))
     }
 
     /// Rows of the bodies the solver is moving, ascending.
     pub fn awake_rows(&self) -> Vec<Row> {
-        let mut v: Vec<Row> = self.phys.islands.active_bodies().map(|h| self.phys.bodies[h].user_data as Row).collect();
+        let mut a = Vec::new();
+        self.eng.active(&mut a);
+        let mut v: Vec<Row> = a.into_iter().map(|e| e.0).collect();
         v.sort_unstable();
         v
     }
@@ -552,10 +449,7 @@ impl World {
 
     /// The collider's half-sizes in the plane.
     pub fn collider_half(&self, row: Row) -> Option<V2> {
-        self.body(row).map(|b| {
-            let c = self.phys.colliders[b.collider].shape().as_cuboid().map(|c| c.half_extents);
-            c.map_or([0.0, 0.0], |h| [h.x, h.y])
-        })
+        self.body(row).map(|b| self.eng.half(b.handle))
     }
 
     pub fn heat(&self, area: AreaId) -> Option<f64> {
@@ -564,6 +458,11 @@ impl World {
 
     pub fn graph_members(&self, area: AreaId) -> Option<&[Row]> {
         self.graph_index(area).map(|g| self.graphs[g].members.as_slice())
+    }
+
+    /// Contact pairs with at least one active contact (O(pairs): for measurements).
+    pub fn contact_count(&self) -> usize {
+        self.eng.contact_count()
     }
 
     /// The sorted place of a body in a sorting Area.
@@ -589,7 +488,7 @@ impl World {
         out.clear();
         for row in self.rows() {
             let b = self.body(row).expect("row map");
-            out.push((row, from_rpose(self.phys.bodies[b.handle].position(), b.scale), self.vel_of(b.handle)));
+            out.push((row, self.eng.pose(b.handle, b.scale), self.vel_of(b.handle)));
         }
     }
 
@@ -601,7 +500,7 @@ impl World {
                 && self.held.is_empty()
                 && self.pending_resize.is_empty()
                 && self.graphs.iter().all(|g| !g.is_warm() || !self.graph_running(g))
-                && self.phys.islands.num_active_bodies() == 0)
+                && self.eng.num_active() == 0)
     }
 
     pub fn has_batches(&self) -> bool {
@@ -662,17 +561,6 @@ impl World {
         }
     }
 
-    fn locks(&self) -> LockedAxes {
-        if self.settings.spatial {
-            return LockedAxes::empty();
-        }
-        let mut l = LockedAxes::TRANSLATION_LOCKED_Z | LockedAxes::ROTATION_LOCKED_X | LockedAxes::ROTATION_LOCKED_Y;
-        if !self.settings.rotation {
-            l |= LockedAxes::ROTATION_LOCKED_Z;
-        }
-        l
-    }
-
     fn sanitize_pose(&self, mut p: Pose) -> Pose {
         for v in &mut p.pos {
             *v = finite_or(*v, 0.0);
@@ -686,32 +574,24 @@ impl World {
         p
     }
 
+    fn engine_settings(&self) -> EngineSettings {
+        engine_settings(&self.settings)
+    }
+
     fn set_settings(&mut self, s: WorldSettings, out: &mut Outbox) {
         let s = sanitize_settings(s);
         let old = std::mem::replace(&mut self.settings, s);
-        self.phys.params.num_solver_iterations = self.settings.solver_iterations as usize;
-        let locks = self.locks();
-        let relock = old.spatial != self.settings.spatial || old.rotation != self.settings.rotation;
-        let damp = old.damping != self.settings.damping;
-        let sleep = old.sleep_speed != self.settings.sleep_speed;
-        if relock || damp || sleep {
-            for b in self.slots.iter().flatten() {
-                let rb = &mut self.phys.bodies[b.handle];
-                if relock {
-                    rb.set_locked_axes(locks, true);
+        let (old_es, es) = (engine_settings(&old), self.engine_settings());
+        if old.spatial != self.settings.spatial || old.rotation != self.settings.rotation {
+            // Locks, collider depths and possibly the engine itself change: rebuild it.
+            self.rebuild_engine();
+        } else {
+            let handles: Vec<BodyHandle> = self.slots.iter().flatten().map(|b| b.handle).collect();
+            self.eng.apply_settings(&old_es, &es, &handles);
+            if old.slab != self.settings.slab {
+                for row in self.rows() {
+                    self.schedule_resize(row);
                 }
-                if damp {
-                    rb.set_linear_damping(self.settings.damping);
-                    rb.set_angular_damping(self.settings.damping);
-                }
-                if sleep {
-                    rb.activation_mut().normalized_linear_threshold = self.settings.sleep_speed / LENGTH_UNIT;
-                }
-            }
-        }
-        if old.slab != self.settings.slab || old.spatial != self.settings.spatial {
-            for row in self.rows() {
-                self.schedule_resize(row);
             }
         }
         if old.rules_paused != self.settings.rules_paused || old.spatial != self.settings.spatial {
@@ -723,32 +603,29 @@ impl World {
         }
     }
 
-    fn insert_rapier(&mut self, row: Row, spec: &BodySpec, flags: u32) -> (RigidBodyHandle, ColliderHandle) {
-        let frozen = flags & FROZEN != 0;
-        let builder = match spec.kind {
-            BodyKind::Dynamic => RigidBodyBuilder::dynamic(),
-            BodyKind::Pinned => RigidBodyBuilder::fixed(),
-        };
-        let rb = builder
-            .pose(to_rpose(&spec.pose))
-            .linear_damping(self.settings.damping)
-            .angular_damping(self.settings.damping)
-            .locked_axes(self.locks())
-            .user_data(row as u128)
-            .dominance_group(if frozen { OBSTACLE_DOMINANCE } else { 0 })
-            .sleeping(frozen)
-            .build();
-        let h = self.phys.bodies.insert(rb);
-        self.phys.bodies[h].activation_mut().normalized_linear_threshold = self.settings.sleep_speed / LENGTH_UNIT;
-        let co = ColliderBuilder::cuboid(spec.size[0] * 0.5, spec.size[1] * 0.5, self.depth_half([spec.size[0] * 0.5, spec.size[1] * 0.5]))
-            .density(1.0)
-            .friction(FRICTION)
-            .restitution(0.0)
-            .user_data(collider_data(row, spec.group))
-            .active_hooks(if spec.group.is_some() { ActiveHooks::FILTER_CONTACT_PAIRS } else { ActiveHooks::empty() })
-            .build();
-        let c = self.phys.colliders.insert_with_parent(co, h, &mut self.phys.bodies);
-        (h, c)
+    /// A new engine for the current settings, with every body carried over: pose, velocity,
+    /// motion, sleep.
+    fn rebuild_engine(&mut self) {
+        let es = self.engine_settings();
+        let mut eng = Engine::new(&es);
+        for slot in 0..self.slots.len() {
+            let Some(b) = &self.slots[slot] else { continue };
+            let pose = self.sanitize_pose(self.eng.pose(b.handle, 1.0));
+            let vel = self.eng.vel(b.handle);
+            let sleeping = self.eng.is_sleeping(b.handle);
+            let motion = if b.held.is_some() { Motion::Kinematic } else { b.motion() };
+            let h = eng.insert(&es, b.row, motion, &pose, b.half(), b.group, b.flags & FROZEN != 0);
+            if motion == Motion::Dynamic {
+                eng.set_linvel(h, vel.lin.map(|v| v as f64), false);
+                if sleeping {
+                    eng.sleep(h);
+                }
+            }
+            self.slots[slot].as_mut().expect("slot").handle = h;
+        }
+        self.eng = eng;
+        self.forced.clear();
+        self.fresh = true;
     }
 
     fn add_body(&mut self, row: Row, spec: BodySpec, internal_flags: u32, out: &mut Outbox) {
@@ -759,11 +636,15 @@ impl World {
         spec.pose = self.sanitize_pose(spec.pose);
         spec.size = spec.size.map(|v| finite_or(v, 1.0).clamp(1.0, 100_000.0));
         let flags = (spec.flags & body_flags::PUBLIC) | internal_flags;
-        let (handle, collider) = self.insert_rapier(row, &spec, flags);
+        let es = self.engine_settings();
+        let motion = match spec.kind {
+            BodyKind::Dynamic => Motion::Dynamic,
+            BodyKind::Pinned => Motion::Fixed,
+        };
+        let handle = self.eng.insert(&es, row, motion, &spec.pose, [spec.size[0] * 0.5, spec.size[1] * 0.5], spec.group, flags & FROZEN != 0);
         let body = Body {
             row,
             handle,
-            collider,
             size: spec.size,
             scale: 1.0,
             kind: spec.kind,
@@ -815,7 +696,7 @@ impl World {
         sorted_remove(&mut self.held, row);
         self.forced.retain(|h| *h != b.handle);
         self.pending_resize.retain(|r| *r != row);
-        self.phys.remove(b.handle);
+        self.eng.remove(b.handle);
     }
 
     fn schedule_resize(&mut self, row: Row) {
@@ -858,7 +739,7 @@ impl World {
         self.update_scale(s, out);
         self.mark_dirty_around(&reach);
         self.restart_graphs_of(row);
-        self.phys.wake(h);
+        self.eng.wake(h);
     }
 
     fn set_group(&mut self, row: Row, group: Option<GroupId>) {
@@ -868,11 +749,8 @@ impl World {
             return;
         }
         b.group = group;
-        let (c, h) = (b.collider, b.handle);
-        let co = &mut self.phys.colliders[c];
-        co.user_data = collider_data(row, group);
-        co.set_active_hooks(if group.is_some() { ActiveHooks::FILTER_CONTACT_PAIRS } else { ActiveHooks::empty() });
-        self.phys.wake(h);
+        let h = b.handle;
+        self.eng.set_group(h, row, group);
     }
 
     fn set_kind(&mut self, row: Row, kind: BodyKind) {
@@ -882,9 +760,9 @@ impl World {
             return;
         }
         b.kind = kind;
-        let (h, held, ty, reach) = (b.handle, b.held.is_some(), b.rapier_type(), b.reach.clone());
+        let (h, held, m, reach) = (b.handle, b.held.is_some(), b.motion(), b.reach.clone());
         if !held {
-            self.phys.bodies[h].set_body_type(ty, true);
+            self.eng.set_motion(h, m);
         }
         self.mark_dirty_around(&reach);
     }
@@ -900,7 +778,7 @@ impl World {
         let (h, reach) = (b.handle, b.reach.clone());
         self.update_membership(s, false, out);
         self.mark_dirty_around(&reach);
-        self.phys.wake(h);
+        self.eng.wake(h);
     }
 
     fn move_body(&mut self, row: Row, pose: Pose, out: &mut Outbox) {
@@ -912,10 +790,9 @@ impl World {
         }
         let pose = self.sanitize_pose(pose);
         let h = self.slots[s].as_ref().expect("row map").handle;
-        let rb = &mut self.phys.bodies[h];
-        rb.set_position(to_rpose(&pose), true);
-        rb.set_linvel(Vector::ZERO, true);
-        rb.set_angvel(Vector::ZERO, true);
+        self.eng.set_pose(h, &pose, true);
+        self.eng.set_linvel(h, [0.0; 3], true);
+        self.eng.stop_turning(h);
         self.mark_changed(row);
         self.update_membership(s, true, out);
         self.restart_graphs_of(row);
@@ -941,7 +818,7 @@ impl World {
             }
             None => {
                 b.held = Some(Held { target: t, target_tick: tick, prev_target: pose.pos, prev_tick: tick, pickup: pose, pickup_inside: b.inside.clone() });
-                self.phys.bodies[h].set_body_type(RigidBodyType::KinematicPositionBased, true);
+                self.eng.set_motion(h, Motion::Kinematic);
                 sorted_insert(&mut self.held, row);
                 self.mark_changed(row);
             }
@@ -950,7 +827,7 @@ impl World {
             // No stepping: the body is where the Stage puts the card; membership follows it.
             let mut p = self.pose(row).expect("row map");
             p.pos = t;
-            self.phys.bodies[h].set_position(to_rpose(&p), false);
+            self.eng.set_pose(h, &p, false);
             self.update_membership(s, true, out);
         }
         self.restart_graphs_of(row);
@@ -960,7 +837,7 @@ impl World {
         let Some(s) = self.slot_of(row) else { return };
         let b = self.slots[s].as_ref().expect("row map");
         let Some(held) = b.held.clone() else { return };
-        let (h, ty, dynamic) = (b.handle, b.rapier_type(), b.kind == BodyKind::Dynamic);
+        let (h, m, dynamic) = (b.handle, b.motion(), b.kind == BodyKind::Dynamic);
         // The throw: the velocity of the drag's last movement, unless the pointer had stopped.
         let v = vel.map(|v| v.map(|x| finite_or(x, 0.0))).unwrap_or_else(|| {
             if self.tick.saturating_sub(held.target_tick) > THROW_STALE_TICKS || held.target_tick == held.prev_tick {
@@ -973,16 +850,15 @@ impl World {
         let speed = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
         let v = if speed > self.settings.max_drag_speed { v.map(|x| x * self.settings.max_drag_speed / speed) } else { v };
         let spatial = self.settings.spatial;
-        let rb = &mut self.phys.bodies[h];
-        rb.set_body_type(ty, true);
+        self.eng.set_motion(h, m);
         if cancel {
-            rb.set_position(to_rpose(&held.pickup), true);
-            rb.set_linvel(Vector::ZERO, true);
+            self.eng.set_pose(h, &held.pickup, true);
+            self.eng.set_linvel(h, [0.0; 3], true);
         } else if dynamic {
-            rb.set_linvel(Vector::new(v[0], v[1], if spatial { v[2] } else { 0.0 }), true);
+            self.eng.set_linvel(h, [v[0], v[1], if spatial { v[2] } else { 0.0 }], true);
         }
         if dynamic {
-            rb.set_angvel(Vector::ZERO, true);
+            self.eng.stop_turning(h);
         }
         // Geometry first, while the card still counts as where it was picked up.
         self.update_membership(s, false, out);
@@ -1075,7 +951,7 @@ impl World {
     fn explain(&mut self, row: Row, query: u32, out: &mut Outbox) {
         let lines = match self.body(row) {
             Some(b) => {
-                let p = self.phys.translation(b.handle);
+                let p = self.eng.translation(b.handle);
                 self.areas.explain(&b.who(), p, self.settings.spatial, self.settings.rules_paused)
             }
             None => Vec::new(),
@@ -1099,7 +975,7 @@ impl World {
         // The world's other bodies hold still: obstacles the batch collides with and sorts among.
         for row in self.rows() {
             let b = self.body(row).expect("row map");
-            let pose = from_rpose(self.phys.bodies[b.handle].position(), 1.0);
+            let pose = self.eng.pose(b.handle, 1.0);
             let spec = BodySpec { pose, size: b.size, kind: b.kind, group: b.group, record: b.record, source: b.source, flags: b.flags & body_flags::PUBLIC };
             w.add_body(row, spec, FROZEN, &mut sink);
         }
@@ -1193,7 +1069,7 @@ impl World {
         }
         for b in self.slots.iter().flatten() {
             if b.held.is_none() && b.kind == BodyKind::Dynamic {
-                self.phys.bodies[b.handle].sleep();
+                self.eng.sleep(b.handle);
             }
         }
     }
@@ -1284,7 +1160,7 @@ impl World {
             let b = self.slots[slot].as_ref().expect("slot");
             (b.row, b.handle, b.exempt())
         };
-        let p = self.phys.translation(h);
+        let p = self.eng.translation(h);
         let mut inside = std::mem::take(&mut self.scr.inside);
         let mut reach = std::mem::take(&mut self.scr.reach);
         if exempt {
@@ -1399,9 +1275,9 @@ impl World {
     }
 
     fn wake_all(&mut self) {
-        let hs: Vec<RigidBodyHandle> = self.slots.iter().flatten().map(|b| b.handle).collect();
+        let hs: Vec<BodyHandle> = self.slots.iter().flatten().map(|b| b.handle).collect();
         for h in hs {
-            self.phys.wake(h);
+            self.eng.wake(h);
         }
     }
 
@@ -1409,7 +1285,7 @@ impl World {
         for row in rows {
             if let Some(b) = self.body(row) {
                 let h = b.handle;
-                self.phys.wake(h);
+                self.eng.wake(h);
             }
         }
     }
@@ -1420,9 +1296,9 @@ impl World {
         let cold = !self.graphs[g].is_warm();
         self.graphs[g].restart();
         if cold {
-            let hs: Vec<RigidBodyHandle> = self.graphs[g].members.iter().filter_map(|&r| self.body(r).map(|b| b.handle)).collect();
+            let hs: Vec<BodyHandle> = self.graphs[g].members.iter().filter_map(|&r| self.body(r).map(|b| b.handle)).collect();
             for h in hs {
-                self.phys.wake(h);
+                self.eng.wake(h);
             }
         }
     }
@@ -1532,25 +1408,17 @@ impl World {
         self.apply_resizes();
         self.drive_held();
         for h in self.forced.drain(..) {
-            if let Some(rb) = self.phys.bodies.get_mut(h) {
-                rb.reset_forces(false);
-            }
+            self.eng.reset_force(h);
         }
         // The bodies the solver will move, ascending rows.
-        self.scr.active.clear();
-        {
-            let Phys { islands, bodies, .. } = &self.phys;
-            for h in islands.active_bodies() {
-                self.scr.active.push((bodies[h].user_data as Row, h));
-            }
-        }
+        self.eng.active(&mut self.scr.active);
         self.scr.active.sort_unstable_by_key(|e| e.0);
         self.stats.awake = self.scr.active.len() as u32;
         self.apply_area_forces();
         self.apply_layout_forces();
         let t1 = Instant::now();
-        let g = self.settings.gravity;
-        self.phys.step(Vector::new(g[0], g[1], g[2]), &self.hooks);
+        let es = self.engine_settings();
+        self.eng.step(&es);
         let t2 = Instant::now();
         for gi in 0..self.graphs.len() {
             if self.graph_running(&self.graphs[gi]) {
@@ -1561,10 +1429,8 @@ impl World {
         let mut moved = std::mem::take(&mut self.scr.moved);
         moved.clear();
         moved.extend(self.scr.active.iter().map(|e| e.0));
-        {
-            let Phys { islands, bodies, .. } = &self.phys;
-            moved.extend(islands.active_bodies().map(|h| bodies[h].user_data as Row));
-        }
+        self.eng.active(&mut self.scr.active_after);
+        moved.extend(self.scr.active_after.iter().map(|e| e.0));
         moved.sort_unstable();
         moved.dedup();
         for &row in &moved {
@@ -1585,23 +1451,14 @@ impl World {
 
     fn apply_resizes(&mut self) {
         let rows = std::mem::take(&mut self.pending_resize);
+        let es = self.engine_settings();
         for row in rows {
             let Some(s) = self.slot_of(row) else { continue };
             let b = self.slots[s].as_mut().expect("row map");
             b.resize = false;
-            let half = b.half();
-            let (c, h) = (b.collider, b.handle);
-            let hz = self.depth_half(half);
-            self.phys.colliders[c].set_shape(SharedShape::cuboid(half[0], half[1], hz));
-            self.phys.wake(h);
+            let (half, h) = (b.half(), b.handle);
+            self.eng.set_half(&es, h, half);
         }
-    }
-
-    /// Half the collider's depth. Spatial: the slab. Flat: deeper than the card is wide, so
-    /// that two overlapping cards always separate in the plane — with translation along z
-    /// locked, a contact whose shallowest axis is z could never be resolved (DECISIONS.md D-09).
-    fn depth_half(&self, half: V2) -> f64 {
-        if self.settings.spatial { self.settings.slab * 0.5 } else { half[0].max(half[1]) + 1.0 }
     }
 
     /// A held body moves toward the pointer, at most `max_drag_speed` (`02f` §12.2).
@@ -1612,15 +1469,15 @@ impl World {
             let Some(&s) = self.rows.get(&row) else { continue };
             let b = self.slots[s as usize].as_ref().expect("row map");
             let Some(held) = &b.held else { continue };
-            let rb = &mut self.phys.bodies[b.handle];
-            let cur = rb.translation();
-            let mut d = [held.target[0] - cur.x, held.target[1] - cur.y, if spatial { held.target[2] - cur.z } else { 0.0 }];
+            let cur = self.eng.translation(b.handle);
+            let mut d = [held.target[0] - cur[0], held.target[1] - cur[1], if spatial { held.target[2] - cur[2] } else { 0.0 }];
             let l = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
             if l > max_step {
                 let k = max_step / l;
                 d = d.map(|v| v * k);
             }
-            rb.set_next_kinematic_translation(Vector::new(cur.x + d[0], cur.y + d[1], cur.z + d[2]));
+            let h = b.handle;
+            self.eng.set_target(h, [cur[0] + d[0], cur[1] + d[1], cur[2] + d[2]]);
         }
     }
 
@@ -1635,12 +1492,10 @@ impl World {
             if !b.receives_area() {
                 continue;
             }
-            let t = self.phys.bodies[h].translation();
-            let acc = self.areas.area_acc(&b.who(), &b.reach, [t.x, t.y], false);
+            let t = self.eng.translation(h);
+            let acc = self.areas.area_acc(&b.who(), &b.reach, [t[0], t[1]], false);
             if acc != [0.0, 0.0] {
-                let rb = &mut self.phys.bodies[h];
-                let m = rb.mass();
-                rb.add_force(Vector::new(acc[0] * m, acc[1] * m, 0.0), false);
+                self.eng.add_acc(h, acc, false);
                 self.forced.push(h);
             }
         }
@@ -1661,8 +1516,8 @@ impl World {
             half.clear();
             for &row in &g.members {
                 let b = self.body(row).expect("layout member");
-                let t = self.phys.bodies[b.handle].translation();
-                pos.push([t.x - target[0], t.y - target[1]]);
+                let t = self.eng.translation(b.handle);
+                pos.push([t[0] - target[0], t[1] - target[1]]);
                 half.push(b.half());
             }
             layout_acc(&g.settings, g.heat, &pos, &half, &g.links, &mut acc, &mut self.scr.layout);
@@ -1677,11 +1532,10 @@ impl World {
                 if a == [0.0, 0.0] {
                     continue;
                 }
-                let rb = &mut self.phys.bodies[b.handle];
-                let m = rb.mass();
                 // A warm layout keeps its members awake (R26: it rests once it has cooled).
-                rb.add_force(Vector::new(a[0] * m, a[1] * m, 0.0), true);
-                self.forced.push(b.handle);
+                let h = b.handle;
+                self.eng.add_acc(h, a, true);
+                self.forced.push(h);
             }
             self.scr.pos = pos;
             self.scr.half = half;
@@ -1700,7 +1554,7 @@ impl World {
             let b = self.slots[s as usize].as_mut().expect("row map");
             b.changed = false;
             let (h, scale) = (b.handle, b.scale);
-            poses.push((row, from_rpose(self.phys.bodies[h].position(), scale), self.vel_of(h)));
+            poses.push((row, self.eng.pose(h, scale), self.vel_of(h)));
         }
         changed.clear();
         self.changed = changed;
@@ -1717,15 +1571,5 @@ mod tests {
         diff_sorted(&[1, 3, 5], &[2, 3, 6], &mut e, &mut l);
         assert_eq!(e, vec![2, 6]);
         assert_eq!(l, vec![1, 5]);
-    }
-
-    #[test]
-    fn pose_round_trip() {
-        let p = Pose { pos: [1.5, -2.25, 0.0], rot: [0.0, 0.0, 0.38268343, 0.9238795], scale: 0.5 };
-        let q = from_rpose(&to_rpose(&p), 0.5);
-        assert_eq!(q.pos, p.pos);
-        for k in 0..4 {
-            assert!((q.rot[k] - p.rot[k]).abs() < 1e-6);
-        }
     }
 }

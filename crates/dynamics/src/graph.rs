@@ -25,7 +25,7 @@ use crate::geom::{V2, box_edge_distance};
 /// Stiffness of a link spring, per second squared (R49).
 pub const LINK_STIFFNESS: f64 = 8.0;
 /// Stiffness of the clearance push, per second squared (DECISIONS.md D-10).
-pub const CLEARANCE_STIFFNESS: f64 = 60.0;
+pub const CLEARANCE_STIFFNESS: f64 = 250.0;
 /// Limit of one member's acceleration (R49).
 pub const MAX_ACC: f64 = 100_000.0;
 /// Below this the heat is zero and the layout computes nothing (R49).
@@ -217,10 +217,15 @@ pub fn layout_acc(s: &GraphLayout, heat: f64, pos: &[V2], half: &[V2], links: &[
                         }
                         pairs += 1;
                         let d = d2.sqrt();
-                        let u = if d > 1e-9 { [dx / d, dy / d] } else { fallback_dir(i as u32, j as u32) };
+                        let u = if d > 1e-9 {
+                            let inv_d = 1.0 / d;
+                            [dx * inv_d, dy * inv_d]
+                        } else {
+                            fallback_dir(i as u32, j as u32)
+                        };
                         if s.repulsion > 0.0 {
                             let r = d / sum;
-                            let t = 1.0 - r / REPULSION_REACH;
+                            let t = 1.0 - r * (1.0 / REPULSION_REACH);
                             let q = r.max(0.25);
                             let mag = s.repulsion * t * t / (q * q);
                             scr.rep[i][0] -= mag * u[0];
@@ -402,9 +407,14 @@ mod tests {
             }
         }
         for i in 0..n {
+            // A member's total is limited in magnitude (R49).
+            let mut w = [want[i][0] + clr[i][0], want[i][1] + clr[i][1]];
+            let m = (w[0] * w[0] + w[1] * w[1]).sqrt();
+            if m > MAX_ACC {
+                w = [w[0] * MAX_ACC / m, w[1] * MAX_ACC / m];
+            }
             for k in 0..2 {
-                let w = (want[i][k] + clr[i][k]).clamp(-MAX_ACC, MAX_ACC);
-                assert!((got[i][k] - w).abs() < 1e-6 * (1.0 + w.abs()), "member {i}: {} vs {w}", got[i][k]);
+                assert!((got[i][k] - w[k]).abs() < 1e-6 * (1.0 + w[k].abs()), "member {i}: {} vs {}", got[i][k], w[k]);
             }
         }
     }

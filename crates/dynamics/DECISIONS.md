@@ -1,0 +1,213 @@
+# Decisions taken while building `lince-dynamics`
+
+This crate implements the physics thread of the reference design: `04c-rendering-core.md` C10
+("Dynamics sampling", "Dynamics engine settings") and C13 (the relation view's forces),
+`02f-dynamics-resources-ops.md` Part 12 where `04*` keeps it, and the worked examples `05g` §1–6
+and `05z`. The rules of Areas, triggers and the graph layout start from `01b` R24–R29 and R40–R49;
+where the design's judgement is better it is taken and said so here.
+
+Entries marked **gap** record something the design does not cover; **deviation** something done
+differently from what it says; **reading** a choice between possible readings; **interim**
+something that stands in until a later step.
+
+## Vocabulary and threads
+
+- **D-01 — The contract types were proposed from here and now live in `lince-wire`** (interim,
+  resolved). The commands, events, specs and rule types this crate needs were written in the shape
+  they would have in `wire` and sent to the coordinator; the Stage workstream added them verbatim
+  (`cbc85a06`). The crate now uses `lince_wire::*` directly.
+
+- **D-02 — One thread for every world, one 120 Hz grid, one snapshot per tick** (reading). `02f`
+  §12.2 steps worlds in workspace order and publishes per world; `wire`'s `PoseSnapshot` has no
+  world field. All worlds step on the same grid boundaries, so one snapshot carries every awake
+  world at one simulation time; rows are unique across the canvas. A world that falls more than two
+  steps behind skips ahead (Y1: the step never changes size; the simulation runs slower).
+
+- **D-03 — Commands are applied at a world's tick boundary, logged as `(tick, command)`** (design,
+  Y2). The thread translates `DynCmd` (addressed by row, Area or world) into per-world
+  `WorldCmd`s. A world at rest that receives a command wakes on the next grid boundary (at most
+  8.3 ms later). The log plus the initial settings replays the world bit for bit (`replay`;
+  tested against a live threaded run whose commands landed on arbitrary ticks).
+
+- **D-04 — Snapshots list every body changed since the reader's previous take; an exchange slot,
+  not a ring** (deviation from `04c` C10 "awake bodies only", accepted into `wire`). With
+  awake-only snapshots, a reader that skips a snapshot loses the final pose of a body that fell
+  asleep in it, and the `settled` snapshot could be dropped by a full ring, leaving the Stage with
+  wrong poses. Now: bodies awake during a step, bodies woken during it, bodies moved by commands,
+  in ascending rows, sleeping ones with zero velocity; when the Stage has not taken the previous
+  snapshot the thread takes it back and merges its rows (rows of removed bodies dropped). Both
+  sides do one atomic exchange; nothing waits; no timer runs at rest (Y3).
+
+- **D-05 — Leaving rest is announced with `DynEvent::Awake` before any other event of that turn**
+  (design, `wire`). Snapshots do not wake the Stage.
+
+## Bodies
+
+- **D-06 — Engine: rapier3d-f64 0.36.1, single-threaded, SIMD always on, no
+  `enhanced-determinism`** (design). In 0.36 the batched 4-lane solver is always on (the `simd`
+  switch of older versions is gone). Same-binary determinism holds without `enhanced-determinism`
+  (tested: two worlds, 600 busy ticks, bit-identical poses and events). `length_unit` 100: cards
+  are hundreds of units, and rapier scales its tolerances by it. The block contact solver (a
+  default feature of rapier) is a feature of this crate so H1 can be measured with and without it
+  (§H1).
+
+- **D-07 — Flat workspaces: translation along z and rotations about x and y locked; rotation about
+  z locked unless the workspace opts in; no gravity** (design, `04c` C10).
+
+- **D-08 — In flat worlds a collider is deeper than it is wide** (gap). With z locked, two cards
+  that overlap by more than the slab depth get a contact whose shallowest axis is z, which the
+  solver can never resolve: they stayed overlapped forever (found by a test). The collider's half
+  depth is the card's larger half-size plus one unit, so the separating axis is always in the
+  plane. Spatial worlds use the slab depth (default 16).
+
+- **D-09 — Groups through a contact-pair hook, not collision groups** (gap). Rapier's collision
+  groups are 32 bits; a canvas may have any number of groups. The group is stored in the
+  collider's user data; only grouped colliders run the hook. The hook also keeps rapier's default
+  of no contact between two non-dynamic bodies, which a hook replaces.
+
+- **D-10 — Held bodies are kinematic; the drag's velocity is the throw** (reading). `02f`
+  §12.1 has `Release(row, Vel)`; `wire`'s `Release { row }` carries none. The body is driven to
+  the pointer's newest target, at most `max_drag_speed` per step (a pointer jump does not tunnel
+  through the cluster; the Stage draws the held card at the pointer itself). On release the
+  velocity is the last pointer movement over its interval, zero if the pointer had not moved for
+  three steps. `Cancel` (Escape) puts the card back where it was picked up, at rest.
+
+- **D-11 — Forces are accelerations; Area forces do not wake sleeping bodies** (gap). R45 and R49
+  give strengths without masses: applied as force = mass × strength, so a card's size does not
+  change how it is pulled (mass still matters in collisions). Area forces are added to awake bodies
+  only, without waking them, so a card pressed against its neighbours by an attraction can sleep
+  (`02f` §12.2: forces for awake bodies). A consequence: a body whose speed under a weak far pull
+  stays below the sleep speed (2 units/s) sleeps — a Newtonian pull of 500 is about 1.25 units/s²
+  at ten R and moves nothing visible; cutting it keeps a settled workspace free (R26). A warm graph
+  layout keeps its members awake (forces with wake), and cooling ends it.
+
+- **D-12 — Sleep is rapier's, per island** (design). "A drag wakes only what it touches" holds for
+  touching islands: a dragged card wakes the cards it pushes and what they push, nothing else
+  (tested on a 5 × 5 grid). The sleep speed is a world setting (2 units/s; `02f`'s "sleep
+  thresholds scale with the settle rate" is not needed with the heat, D-17).
+
+- **D-13 — A world is not at rest before one step after any command** (gap). Rapier learns of new
+  and changed bodies only when it steps; before that its active set is empty and the world looked
+  settled (found by a test).
+
+## Areas
+
+- **D-14 — Membership in spatial worlds: inside the drawn shape and within the Area's depth of its
+  plane, on both sides** (reading). R45 bounds a limited reach by "the Area's depth below its
+  plane"; for the drawn shape in 3D the description says nothing. Cards may stand above the plane
+  in 3D, so the slab is symmetric. To confirm with the owner when the 3D workspace is built.
+
+- **D-15 — Membership changes caused by an Area or by a body appearing are not crossings**
+  (reading of R43, "enabling changes nothing for Records already inside; only later crossings
+  count"). A card added inside an Area, an Area drawn, moved or redrawn over cards, a filter
+  changed: the counts move silently. Only a body's own movement (physics, a drag settled on
+  release, a `Move`) is a crossing. Removing a card is not a leaving.
+
+- **D-16 — Record-level membership is kept here** (design: R43). Per Record and Area, the number of
+  its cards inside; a Record enters on 0 → 1 and leaves on 1 → 0. While a card is held its
+  membership for the rules stays where it was picked up; on release one change from the pickup to
+  the final place is settled (`AreaChange { held: false }` for the Stage, a Record move for the
+  triggers); while held, per-step previews (`held: true`) go to the Stage for highlighting.
+
+- **D-17 — Scale follows the card's actual place, also while held** (reading). The Stage gets
+  `DynEvent::Scale` and applies it to the root; the collider follows at the next step. Previewing
+  the scale during a drag shows where the card would land.
+
+- **D-18 — Sorting** (gaps). Pinned cards take no place in the row (they cannot move to it); held
+  cards keep theirs, so a drag does not reshuffle the row. The first item is at the negative end of
+  the axis (left, or top with y growing downward). Sorted rows are recomputed only when their
+  members, sizes, Records or shields change, and the members are woken when a place moves.
+
+- **D-19 — Pausing an Area by repeated crossings stops its forces too** (reading of `05z` §3,
+  "is the Area active? enabled, not paused"). The cycle is usually forces pushing a card back and
+  forth across a boundary; the pause ends it. A suspension by conflict or by a refused write stops
+  only the property changes.
+
+## Triggers
+
+- **D-20 — Triggers run on the physics thread; the writes go to Content** (coordinator's
+  decision; `05z` §1 put the rules on Content). Content sends each Area's rules
+  (`DynCmd::SetRules`); the physics thread decides with the pure function `triggers::decide` on
+  every settled Record move and sends `DynContentEvent::Write` (or `Suspended`, `Paused`). Content
+  writes through the ordinary edit path and answers with `DynCmd::Receipt`. A `Write` counts as
+  pending from the moment it is sent until its receipt: further crossings of that Record, and any
+  crossing once the workspace's limit of waiting changes is reached, are deferred and decided when
+  receipts arrive; the cycle limit counts each application when it is sent. A refused write
+  suspends the Areas whose rules made it (R22). The decision function touches no physics.
+
+- **D-21 — On leaving, eligibility is "eligible now, or eligible when it entered"** (reading of
+  R43, "whether it was eligible while inside"). The pairs that entered while eligible are
+  remembered until they leave.
+
+## Graph layout
+
+- **D-22 — Clearance as a soft push, cooling by heat: the product's rules, not the design's
+  collider growth and damping** (deviation from `04c` C13, keeping R49). Clearance by grown
+  colliders puts every neighbour at the clearance distance into rigid contact, so the solver would
+  carry the whole spacing in a settled layout and cards would stop hard; the soft push (stiffer
+  relative to the other forces as the layout cools, ∝ √heat) leaves the spacing to the force pass.
+  The heat gives a time to rest that does not depend on damping or sleep thresholds: forces are
+  exactly zero once it is cut, and the world then rests.
+
+- **D-23 — The clearance push's stiffness is 250 per second squared per unit of overlap** (gap:
+  R49 says "proportional to the overlap" without a constant). Chosen so that the band holds against
+  moderate compression with a spring of about 2.5 Hz at full heat, stable at 1/120 s. At 60 the
+  band gave way entirely under a 1,000-card layout (about 3,000 rigid contacts that never
+  declined); at 1,000 contacts fell faster as the layout cooled but the spring rang at 5 Hz. One
+  constant, to be tuned by eye with the owner, like the other product thresholds (`04d` §8 #15).
+
+- **D-24 — Repulsion keeps the product's law** (reading). R49's repulsion is normalised by the
+  pair's summed half-sizes plus clearance and reaches three times that; the design's linear law on
+  the edge gap was a guess. Pairs are found through a uniform grid whose cell is the largest pair
+  reach, so only the 3 × 3 neighbouring cells are visited, each pair once, in a fixed order.
+
+- **D-25 — Forces in world axes, positions relative to the Area's default target** (reading). Only
+  the target turns with the Area; the forces themselves do not depend on its angle (boxes are
+  axis-aligned).
+
+## Batches
+
+- **D-26 — A batch is settled in a scratch world** (gap: `05u` #32 chose "a real settle,
+  collisions included" without saying what the rest of the world does). The scratch world holds
+  the Areas, the links, the batch's cards, and every other body of the world as a frozen obstacle:
+  dominant, asleep, given no force, but counted in sorted rows and layouts so places are right.
+  The world's own bodies therefore do not jump when the batch is published. The thread runs the
+  scratch world in slices of 8 steps while the next tick is not due and no command waits; when
+  done, `ApplyBatch` joins the cards at rest at the next tick boundary — recorded in the log, and
+  replay finishes the batch at that tick (tested equal to the sliced run).
+
+## Engines
+
+- **D-27 — One engine interface, two engines; the contract does not change with them**
+  (deviation, sanctioned by `04d` §8 #7). `engine::Engine` gives a world every operation it needs
+  (insert, place, push, hold, wake, sleep, resize, regroup, step, the awake set); a world never
+  touches an engine's types. Rapier runs spatial worlds and flat worlds whose cards may turn;
+  the planar engine of `plane.rs` runs flat worlds of unturned cards (feature `plane`, D-29).
+  Changing a world between flat and spatial, or the rotation switch, rebuilds its engine with
+  every body's pose, velocity, motion and sleep carried over. Commands, events and snapshots are
+  the same whichever runs (the coordinator's condition), and the whole test suite runs on both.
+
+- **D-28 — Single precision is a build of the same code** (`04d` §8 #7, first fallback). With the
+  feature `f32` the engine is rapier3d in `f32`; positions cross into it relative to an origin
+  set where the world's first body appears (a whole multiple of 1,024 units, so the shift is
+  exact) — the "workspace-local frame". Everything outside the engine stays `f64`.
+
+- **D-29 — The planar engine** (gap: `04d` names "a purpose-built planar solver for flat
+  workspaces" and nothing more). Cards in a flat workspace that do not turn are axis-aligned
+  boxes, so contact is two interval overlaps and its normal the axis of least overlap. Each step:
+  integrate awake bodies (forces, then damping as rapier applies it, `v / (1 + c·dt)`); kinematic
+  bodies jump to their target; a sorted-cell broad phase gives each awake body the bodies of the
+  cells its box covers, sleeping and fixed ones included, and a sleeping body touched by an awake
+  one wakes; four passes of position correction along the axis of least overlap, shared by
+  inverse mass, with friction 0.3 bounded by the correction; velocities from the corrected
+  motion. Overlap made by the step's own motion is removed at once (no tunnelling, crisp
+  pushes); overlap that already existed — two cards placed on each other by a command — is
+  recovered at most 300 units/s, as rapier's corrective velocity, so they are not thrown apart.
+  Sleep as rapier: slower than the sleep speed for half a second, per island of this step's
+  contacts; a moving kinematic body keeps the island it touches awake. Mass is area (density one
+  per unit²): layout and Area forces are accelerations, so mass matters only between colliding
+  cards of different sizes. Deterministic: slots, cells and contacts in a fixed order.
+
+## H1
+
+To be filled after the measurement.

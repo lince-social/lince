@@ -9416,6 +9416,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "lince-journal"
+version = "0.1.0"
+dependencies = [
+ "crc",
+ "getrandom 0.4.3",
+ "rtrb",
+ "rustix 1.1.6",
+ "tempfile",
+]
+
+[[package]]
 name = "lince-karma"
 version = "0.8.0"
 dependencies = [

@@ -1,0 +1,309 @@
+//! The journal thread on a real directory, and a real process killed while it saves.
+
+use std::io::{BufRead, BufReader, Write};
+use std::process::{Command, Stdio};
+use std::time::Duration;
+
+use super::*;
+use crate::model::{Scene, Value};
+use crate::op::{SceneOp, WorkspaceValue};
+use crate::pid::Pid;
+use crate::recover::recover;
+use crate::storage::DirStorage;
+use crate::testkit::{Rng, random_batch};
+
+fn recover_dir(dir: &Path) -> Recovered {
+    let storage = DirStorage::open(dir).expect("open directory");
+    recover(&storage).expect("recover")
+}
+
+fn quick() -> Options {
+    Options { config: Config { autosave: Duration::from_millis(150), ..Config::default() }, queue: 256, senders: 2 }
+}
+
+#[test]
+fn the_thread_saves_what_it_is_given() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (journal, recovered, mut senders) = Journal::open(dir.path(), quick()).expect("open");
+    assert_eq!(recovered.scene, Scene::new());
+    let mut rng = Rng::new(1);
+    let mut live = Scene::new();
+    for g in 1..=3_000u64 {
+        let batch = random_batch(&mut rng, &mut live, g);
+        senders[0].push(batch);
+        if g % 500 == 0 {
+            std::thread::sleep(Duration::from_millis(60));
+        }
+    }
+    while !senders[0].pump() {
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let stats = journal.close();
+    assert!(stats.entries > 3_000, "{stats:?}");
+    assert!(stats.snapshots >= 1, "{stats:?}");
+    let recovered = recover_dir(dir.path());
+    assert!(recovered.notices.is_empty(), "{:?}", recovered.notices);
+    assert_eq!(recovered.scene, live);
+    // Reopen, continue, close: still equal.
+    let (journal, recovered, mut senders) = Journal::open(dir.path(), quick()).expect("reopen");
+    assert_eq!(recovered.scene, live);
+    for g in 1..=200u64 {
+        senders[1].push(random_batch(&mut rng, &mut live, g));
+    }
+    drop(senders);
+    journal.close();
+    assert_eq!(recover_dir(dir.path()).scene, live);
+}
+
+#[test]
+fn two_senders_from_two_threads() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (journal, _, mut senders) = Journal::open(dir.path(), quick()).expect("open");
+    let mut second = senders.pop().expect("second sender");
+    let mut first = senders.pop().expect("first sender");
+    // The second thread writes settings of an owner nothing else touches: they commute with
+    // whatever the first thread does.
+    let owner = Pid(0xC0FFEE);
+    let settings = std::thread::spawn(move || {
+        for i in 0..2_000i64 {
+            second.push(Batch::one(SceneOp::Setting { pid: owner, key: format!("k{}", i % 50).into(), value: Some(Value::Int(i)) }));
+        }
+        second.flush_blocking(Duration::from_secs(5)).expect("flush");
+    });
+    let mut rng = Rng::new(2);
+    let mut live = Scene::new();
+    for g in 1..=2_000u64 {
+        first.push(random_batch(&mut rng, &mut live, g));
+    }
+    first.flush_blocking(Duration::from_secs(5)).expect("flush");
+    settings.join().expect("settings thread");
+    journal.close();
+    for i in 1_950..2_000i64 {
+        live.settings.insert((owner, format!("k{}", i % 50).into()), Value::Int(i));
+    }
+    assert_eq!(recover_dir(dir.path()).scene, live);
+}
+
+#[test]
+fn a_flush_is_acknowledged() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (journal, _, mut senders) = Journal::open(dir.path(), quick()).expect("open");
+    let mut rng = Rng::new(3);
+    let mut live = Scene::new();
+    senders[0].push(random_batch(&mut rng, &mut live, 1));
+    let token = senders[0].flush();
+    let t0 = Instant::now();
+    while !senders[0].is_flushed(token) {
+        assert!(t0.elapsed() < Duration::from_secs(5), "no acknowledgement");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    senders[0].flush_blocking(Duration::from_secs(5)).expect("blocking flush");
+    assert!(!journal.has_failed());
+    journal.close();
+}
+
+#[test]
+fn snapshots_are_written_on_their_own_and_reported() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (mut journal, _, mut senders) = Journal::open(dir.path(), quick()).expect("open");
+    let mut rng = Rng::new(4);
+    let mut live = Scene::new();
+    let first = SceneOp::AddWorkspace(Box::new(crate::op::NewWorkspace { workspace: crate::model::Workspace::new(Pid(7), "w", 0), settings: vec![] }));
+    live.apply(&first).expect("apply");
+    senders[0].push(Batch::one(first));
+    for g in 1..=50u64 {
+        senders[0].push(random_batch(&mut rng, &mut live, g));
+    }
+    let t0 = Instant::now();
+    let mut seen = None;
+    while seen.is_none() && t0.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(20));
+        while let Some(e) = journal.poll_event() {
+            if let Event::Snapshot { seq, .. } = e {
+                seen = Some(seq);
+            }
+        }
+    }
+    let seq = seen.expect("a snapshot within the autosave interval");
+    assert!(dir.path().join(format!("snapshot-{seq:020}.scene")).exists());
+    journal.close();
+    assert_eq!(recover_dir(dir.path()).scene, live);
+}
+
+#[test]
+fn camera_moves_are_coalesced_but_lifetimes_are_respected() {
+    let ws = Pid(1);
+    let camera = |x: f64| {
+        let mut cams = crate::model::Cameras::default();
+        cams.flat.centre = crate::model::WorldPos::from_units([x, 0.0, 0.0]);
+        Msg::Batch(Batch::one(SceneOp::SetWorkspace { pid: ws, value: WorkspaceValue::Cameras(cams) }))
+    };
+    let mut drained = vec![(0, camera(1.0)), (0, camera(2.0)), (0, camera(3.0))];
+    coalesce(&mut drained);
+    assert_eq!(drained.len(), 1, "only the newest camera of a workspace is kept");
+    let mut drained = vec![(0, camera(1.0)), (0, Msg::Batch(Batch::one(SceneOp::RemoveWorkspace(ws)))), (0, camera(3.0))];
+    coalesce(&mut drained);
+    assert_eq!(drained.len(), 3, "never across the workspace's removal");
+    let mut undoable = Batch::one(SceneOp::SetWorkspace { pid: ws, value: WorkspaceValue::Physics(true) });
+    undoable.group = 5;
+    let mut drained = vec![(0, camera(1.0)), (0, Msg::Batch(undoable)), (0, camera(3.0))];
+    coalesce(&mut drained);
+    assert_eq!(drained.len(), 2);
+}
+
+/// How long entries wait to be durable on this machine's disk, through the real thread.
+/// A measurement: run it explicitly, ideally under the measuring lock.
+#[test]
+#[ignore = "measurement; run explicitly"]
+fn measure_time_to_durable() {
+    let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).expect("temp dir on the repository's disk");
+    let (journal, _, mut senders) = Journal::open(dir.path(), Options::default()).expect("open");
+    let mut rng = Rng::new(6);
+    let mut live = Scene::new();
+    let t0 = Instant::now();
+    for g in 1..=1_500u64 {
+        senders[0].push(random_batch(&mut rng, &mut live, g));
+        std::thread::sleep(Duration::from_micros(rng.below(15_000)));
+    }
+    let elapsed = t0.elapsed();
+    let stats = journal.close();
+    let mean_sync = stats.sync_ns_total as f64 / stats.syncs.max(1) as f64 / 1e6;
+    println!(
+        "batches {} in {:.1} s · syncs {} · sync mean {:.2} ms max {:.2} ms · durable max {:.2} ms · durable by 10 ms bucket {:?} · bytes {}",
+        stats.batches,
+        elapsed.as_secs_f64(),
+        stats.syncs,
+        mean_sync,
+        stats.sync_ns_max as f64 / 1e6,
+        stats.durable_ns_max as f64 / 1e6,
+        stats.durable_hist_10ms,
+        stats.bytes
+    );
+    let over = stats.durable_hist_10ms[5..].iter().sum::<u64>();
+    assert!(over * 100 <= stats.syncs, "{over} of {} syncs ended later than 50 ms", stats.syncs);
+}
+
+// ── a process killed while it saves ──────────────────────────────────────────────────────────
+
+const CHILD_ENV: &str = "LINCE_JOURNAL_KILL_CHILD";
+
+fn mono_ns() -> u64 {
+    let t = rustix::time::clock_gettime(rustix::time::ClockId::Monotonic);
+    t.tv_sec as u64 * 1_000_000_000 + t.tv_nsec as u64
+}
+
+/// The batches a child with `seed` pushes, starting from `start`: the scene after each one.
+fn child_history(start: &Scene, seed: u64, count: usize) -> Vec<Scene> {
+    let mut rng = Rng::new(seed);
+    let mut live = start.clone();
+    (0..count)
+        .map(|i| {
+            let _ = random_batch(&mut rng, &mut live, i as u64 + 1);
+            live.clone()
+        })
+        .collect()
+}
+
+/// Not a test on its own: the body of the child process of the kill test.
+#[test]
+fn kill_child() {
+    let Ok(spec) = std::env::var(CHILD_ENV) else { return };
+    let (dir, seed) = spec.split_once('|').expect("dir|seed");
+    let seed: u64 = seed.parse().expect("seed");
+    let options = Options { config: Config { autosave: Duration::from_millis(120), ..Config::default() }, queue: 4_096, senders: 1 };
+    let (_journal, recovered, mut senders) = Journal::open(Path::new(dir), options).expect("open");
+    let mut rng = Rng::new(seed);
+    let mut live = recovered.scene;
+    let mut out = std::io::stdout().lock();
+    writeln!(out, "READY").expect("stdout");
+    out.flush().expect("stdout");
+    // Runs until the parent kills the process.
+    let mut i = 0u64;
+    loop {
+        let batch = random_batch(&mut rng, &mut live, i + 1);
+        if !batch.ops.is_empty() {
+            senders[0].push(batch);
+            writeln!(out, "PUSHED {i} {}", mono_ns()).expect("stdout");
+            out.flush().expect("stdout");
+        }
+        senders[0].pump();
+        if i.is_multiple_of(7) {
+            std::thread::sleep(Duration::from_micros(500 + i % 1_500));
+        }
+        i += 1;
+    }
+}
+
+/// Kills a process that is saving, at random moments, nine times over three directories; each
+/// time, recovery must return a prefix of what it pushed, with everything pushed at least 50 ms
+/// before the kill, and no notice.
+#[test]
+fn a_killed_process_loses_at_most_50ms() {
+    if std::env::var(CHILD_ENV).is_ok() {
+        return;
+    }
+    let exe = std::env::current_exe().expect("test binary");
+    let mut rng = Rng::new(0xDEAD);
+    let mut worst_ms = 0.0f64;
+    let mut kills = 0;
+    for _ in 0..3 {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let mut start = Scene::new();
+        for _ in 0..3 {
+            let seed = rng.next();
+            let mut child = Command::new(&exe)
+                .args(["--exact", "service::tests::kill_child", "--nocapture", "--test-threads=1"])
+                .env(CHILD_ENV, format!("{}|{seed}", dir.path().display()))
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+                .expect("spawn child");
+            let stdout = child.stdout.take().expect("child stdout");
+            let (ready_tx, ready_rx) = mpsc::channel();
+            let reader = std::thread::spawn(move || {
+                let mut pushed = Vec::new();
+                for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                    // The test harness prints "test … " before our first line.
+                    if line.ends_with("READY") {
+                        let _ = ready_tx.send(());
+                    } else if let Some(rest) = line.strip_prefix("PUSHED ") {
+                        let mut parts = rest.split(' ');
+                        if let (Some(Ok(i)), Some(Ok(t))) = (parts.next().map(str::parse::<usize>), parts.next().map(str::parse::<u64>)) {
+                            pushed.push((i, t));
+                        }
+                    }
+                }
+                pushed
+            });
+            ready_rx.recv_timeout(Duration::from_secs(20)).expect("child ready");
+            std::thread::sleep(Duration::from_millis(150 + rng.below(450)));
+            let crash_ns = mono_ns();
+            child.kill().expect("kill");
+            child.wait().expect("wait");
+            let pushed = reader.join().expect("reader");
+            assert!(pushed.len() > 50, "the child pushed only {} batches", pushed.len());
+            kills += 1;
+
+            let recovered = recover_dir(dir.path());
+            assert!(recovered.notices.is_empty(), "a kill raised {:?}", recovered.notices);
+            let last = pushed.last().map_or(0, |(i, _)| *i);
+            let history = child_history(&start, seed, last + 64);
+            let k = std::iter::once(&start)
+                .chain(&history)
+                .collect::<Vec<_>>()
+                .iter()
+                .rposition(|s| **s == recovered.scene)
+                .expect("the recovered scene is a prefix of what the child pushed");
+            // Position 0 is the start; history[i] is position i + 1.
+            for (i, t) in &pushed {
+                if i + 1 > k {
+                    worst_ms = worst_ms.max(crash_ns.saturating_sub(*t) as f64 / 1e6);
+                    assert!(*t + 50_000_000 > crash_ns, "batch {i}, pushed {:.1} ms before the kill, was lost", (crash_ns - t) as f64 / 1e6);
+                }
+            }
+            start = recovered.scene;
+        }
+    }
+    assert_eq!(kills, 9);
+    println!("worst loss on a kill: {worst_ms:.2} ms");
+}

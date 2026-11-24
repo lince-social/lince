@@ -1,0 +1,927 @@
+//! Operations on the saved scene, how they apply, and their inverses.
+//!
+//! Every change to persisted scene state is one small [`SceneOp`] (`02f` §15). Applying an op to
+//! a [`Scene`] returns its inverse: the ops that undo it, each guarded by the state the forward op
+//! left behind, so an undo can compare before it applies and report a conflict instead of
+//! overwriting a later change (R20).
+
+use std::collections::BTreeSet;
+use std::fmt;
+
+use crate::model::*;
+use crate::pid::Pid;
+
+/// The undo group of a user action; 0 = not undoable.
+pub type UndoGroup = u64;
+
+/// Where a placement goes in its workspace's stacking order.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ZAt {
+    Top,
+    Bottom,
+    /// Directly above the given member.
+    Above(Pid),
+}
+
+impl ZAt {
+    fn above(below: Option<Pid>) -> ZAt {
+        match below {
+            Some(pid) => ZAt::Above(pid),
+            None => ZAt::Bottom,
+        }
+    }
+}
+
+/// A workspace to add, with the settings it owns.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NewWorkspace {
+    pub workspace: Workspace,
+    pub settings: Vec<(Text, Value)>,
+}
+
+/// A placement to add: where it goes in the stacking order, its Area record when its content is
+/// an Area, and the settings it owns.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NewPlacement {
+    pub placement: Placement,
+    pub at: ZAt,
+    pub area: Option<Area>,
+    pub settings: Vec<(Text, Value)>,
+}
+
+/// One field of a placement and its value.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PlacementValue {
+    Pos(WorldPos),
+    Natural([f32; 2]),
+    Depth(f32),
+    Orientation(Option<Quat>),
+    Pin(Option<Pin>),
+    Flags(PlacementFlags),
+    Group(Option<Pid>),
+    Room(Option<RoomMember>),
+    Content(Content),
+    Summary(Summary),
+}
+
+impl PlacementValue {
+    /// The current value of the same field of `p`.
+    fn read(&self, p: &Placement) -> PlacementValue {
+        match self {
+            PlacementValue::Pos(_) => PlacementValue::Pos(p.pos),
+            PlacementValue::Natural(_) => PlacementValue::Natural(p.natural),
+            PlacementValue::Depth(_) => PlacementValue::Depth(p.depth),
+            PlacementValue::Orientation(_) => PlacementValue::Orientation(p.orientation),
+            PlacementValue::Pin(_) => PlacementValue::Pin(p.pin),
+            PlacementValue::Flags(_) => PlacementValue::Flags(p.flags),
+            PlacementValue::Group(_) => PlacementValue::Group(p.group),
+            PlacementValue::Room(_) => PlacementValue::Room(p.room),
+            PlacementValue::Content(_) => PlacementValue::Content(p.content.clone()),
+            PlacementValue::Summary(_) => PlacementValue::Summary(p.summary.clone()),
+        }
+    }
+
+    fn write(&self, p: &mut Placement) {
+        match self {
+            PlacementValue::Pos(v) => p.pos = *v,
+            PlacementValue::Natural(v) => p.natural = *v,
+            PlacementValue::Depth(v) => p.depth = *v,
+            PlacementValue::Orientation(v) => p.orientation = *v,
+            PlacementValue::Pin(v) => p.pin = *v,
+            PlacementValue::Flags(v) => p.flags = *v,
+            PlacementValue::Group(v) => p.group = *v,
+            PlacementValue::Room(v) => p.room = *v,
+            PlacementValue::Content(v) => p.content = v.clone(),
+            PlacementValue::Summary(v) => p.summary = v.clone(),
+        }
+    }
+
+    fn matches(&self, p: &Placement) -> bool {
+        self.read(p) == *self
+    }
+}
+
+/// One field of a workspace and its value.
+#[derive(Clone, Debug, PartialEq)]
+pub enum WorkspaceValue {
+    Name(Text),
+    Order(i32),
+    Cameras(Cameras),
+    Arrangement(Box<Arrangement>),
+    View3d(View3d),
+    Physics(bool),
+}
+
+impl WorkspaceValue {
+    fn read(&self, w: &Workspace) -> WorkspaceValue {
+        match self {
+            WorkspaceValue::Name(_) => WorkspaceValue::Name(w.name.clone()),
+            WorkspaceValue::Order(_) => WorkspaceValue::Order(w.order),
+            WorkspaceValue::Cameras(_) => WorkspaceValue::Cameras(w.cameras),
+            WorkspaceValue::Arrangement(_) => WorkspaceValue::Arrangement(Box::new(w.arrangement.clone())),
+            WorkspaceValue::View3d(_) => WorkspaceValue::View3d(w.view3d),
+            WorkspaceValue::Physics(_) => WorkspaceValue::Physics(w.physics),
+        }
+    }
+
+    fn write(&self, w: &mut Workspace) {
+        match self {
+            WorkspaceValue::Name(v) => w.name = v.clone(),
+            WorkspaceValue::Order(v) => w.order = *v,
+            WorkspaceValue::Cameras(v) => w.cameras = *v,
+            WorkspaceValue::Arrangement(v) => w.arrangement = (**v).clone(),
+            WorkspaceValue::View3d(v) => w.view3d = *v,
+            WorkspaceValue::Physics(v) => w.physics = *v,
+        }
+    }
+
+    fn matches(&self, w: &Workspace) -> bool {
+        match self {
+            WorkspaceValue::Arrangement(v) => **v == w.arrangement,
+            other => other.read(w) == *other,
+        }
+    }
+}
+
+/// A change to the saved scene.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SceneOp {
+    AddWorkspace(Box<NewWorkspace>),
+    /// Removes an empty workspace (no placements, no rooms) and the settings it owns.
+    RemoveWorkspace(Pid),
+    SetWorkspace { pid: Pid, value: WorkspaceValue },
+    AddPlacement(Box<NewPlacement>),
+    /// Removes a placement, its Area record and the settings it owns.
+    RemovePlacement(Pid),
+    SetPlacement { pid: Pid, value: PlacementValue },
+    /// Puts a placement into `workspace` at `at` in its stacking order; the same workspace
+    /// restacks it.
+    Stack { pid: Pid, workspace: Pid, at: ZAt },
+    /// Replaces the Area record of a placement whose content is an Area.
+    SetArea(Box<Area>),
+    AddGroup { group: Box<Group>, settings: Vec<(Text, Value)> },
+    /// Removes a group no placement or group refers to.
+    RemoveGroup(Pid),
+    SetGroup(Box<Group>),
+    AddRoom { room: Box<Room>, settings: Vec<(Text, Value)> },
+    /// Removes a room no placement or room refers to.
+    RemoveRoom(Pid),
+    SetRoom(Box<Room>),
+    /// Sets or clears what an output shows.
+    SetOutput { key: Text, output: Option<Box<Output>> },
+    /// Sets or clears one setting.
+    Setting { pid: Pid, key: Text, value: Option<Value> },
+}
+
+impl SceneOp {
+    /// Ops with the same key replace each other in the journal queue: only the newest is kept
+    /// (`05n` §2, "camera positions: newest per workspace"; summaries likewise).
+    pub fn coalesce_key(&self) -> Option<(u8, Pid)> {
+        match self {
+            SceneOp::SetWorkspace { pid, value: WorkspaceValue::Cameras(_) } => Some((1, *pid)),
+            SceneOp::SetPlacement { pid, value: PlacementValue::Summary(_) } => Some((2, *pid)),
+            _ => None,
+        }
+    }
+
+    /// The entity whose existence this op creates or ends, if any: coalescing never crosses it.
+    pub fn lifetime_of(&self) -> Option<Pid> {
+        match self {
+            SceneOp::AddWorkspace(nw) => Some(nw.workspace.pid),
+            SceneOp::AddPlacement(np) => Some(np.placement.pid),
+            SceneOp::RemoveWorkspace(pid) | SceneOp::RemovePlacement(pid) => Some(*pid),
+            _ => None,
+        }
+    }
+}
+
+/// An entity of the scene, by kind and id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Entity {
+    Workspace(Pid),
+    Placement(Pid),
+    Group(Pid),
+    Room(Pid),
+}
+
+/// A state an inverse op expects to find before it applies.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Expect {
+    Nothing,
+    Exists(Entity),
+    Absent(Entity),
+    Placement { pid: Pid, value: PlacementValue },
+    Stacked { pid: Pid, workspace: Pid, below: Option<Pid> },
+    Workspace { pid: Pid, value: WorkspaceValue },
+    Area(Box<Area>),
+    Group(Box<Group>),
+    Room(Box<Room>),
+    Output { key: Text, output: Option<Box<Output>> },
+    Setting { pid: Pid, key: Text, value: Option<Value> },
+}
+
+/// An op with the state it expects.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Guarded {
+    pub op: SceneOp,
+    pub expect: Expect,
+}
+
+/// Why an op could not apply. The scene is unchanged when an op fails.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ApplyError {
+    Exists(Entity),
+    Missing(Entity),
+    /// The entity is still referred to (members, children, rooms).
+    InUse(Entity),
+    /// The placement's content is not an Area, or an Area record does not match its placement.
+    NotArea(Pid),
+    /// A stacking position names something that is not a member of the workspace.
+    BadStack(Pid),
+    /// A value is out of range or not finite.
+    Invalid(&'static str),
+}
+
+impl fmt::Display for ApplyError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ApplyError::Exists(e) => write!(f, "{e:?} already exists"),
+            ApplyError::Missing(e) => write!(f, "{e:?} does not exist"),
+            ApplyError::InUse(e) => write!(f, "{e:?} is still in use"),
+            ApplyError::NotArea(p) => write!(f, "placement {p} is not an Area"),
+            ApplyError::BadStack(p) => write!(f, "{p} is not in that stacking order"),
+            ApplyError::Invalid(why) => write!(f, "invalid value: {why}"),
+        }
+    }
+}
+
+impl std::error::Error for ApplyError {}
+
+/// A user action or a system change: ops that are saved, and recovered, all or none.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Batch {
+    /// The undo group these ops belong to; 0 = not undoable.
+    pub group: UndoGroup,
+    pub ops: Vec<SceneOp>,
+}
+
+impl Batch {
+    /// One op, not undoable.
+    pub fn one(op: SceneOp) -> Batch {
+        Batch { group: 0, ops: vec![op] }
+    }
+}
+
+type Inverse = Result<Vec<Guarded>, ApplyError>;
+
+impl Scene {
+    /// Applies `op` and returns its inverse, in the order its ops must be applied to undo it.
+    /// On error the scene is unchanged.
+    pub fn apply(&mut self, op: &SceneOp) -> Inverse {
+        validate(op)?;
+        match op {
+            SceneOp::AddWorkspace(nw) => self.add_workspace(nw),
+            SceneOp::RemoveWorkspace(pid) => self.remove_workspace(*pid),
+            SceneOp::SetWorkspace { pid, value } => {
+                let ws = self.workspaces.get_mut(pid).ok_or(ApplyError::Missing(Entity::Workspace(*pid)))?;
+                let old = value.read(ws);
+                value.write(ws);
+                Ok(vec![Guarded {
+                    op: SceneOp::SetWorkspace { pid: *pid, value: old },
+                    expect: Expect::Workspace { pid: *pid, value: value.clone() },
+                }])
+            }
+            SceneOp::AddPlacement(np) => self.add_placement(np),
+            SceneOp::RemovePlacement(pid) => self.remove_placement(*pid),
+            SceneOp::SetPlacement { pid, value } => self.set_placement(*pid, value),
+            SceneOp::Stack { pid, workspace, at } => self.stack(*pid, *workspace, at),
+            SceneOp::SetArea(area) => {
+                let p = self.placements.get(&area.pid).ok_or(ApplyError::Missing(Entity::Placement(area.pid)))?;
+                if p.content != Content::Area || !self.areas.contains_key(&area.pid) {
+                    return Err(ApplyError::NotArea(area.pid));
+                }
+                let old = self.areas.insert(area.pid, (**area).clone()).ok_or(ApplyError::NotArea(area.pid))?;
+                Ok(vec![Guarded { op: SceneOp::SetArea(Box::new(old)), expect: Expect::Area(area.clone()) }])
+            }
+            SceneOp::AddGroup { group, settings } => {
+                if self.groups.contains_key(&group.pid) {
+                    return Err(ApplyError::Exists(Entity::Group(group.pid)));
+                }
+                self.check_group_parent(group)?;
+                self.groups.insert(group.pid, (**group).clone());
+                let mut inverse = vec![Guarded { op: SceneOp::RemoveGroup(group.pid), expect: Expect::Exists(Entity::Group(group.pid)) }];
+                inverse.extend(self.put_settings(group.pid, settings));
+                Ok(inverse)
+            }
+            SceneOp::RemoveGroup(pid) => {
+                if !self.groups.contains_key(pid) {
+                    return Err(ApplyError::Missing(Entity::Group(*pid)));
+                }
+                if self.placements.values().any(|p| p.group == Some(*pid)) || self.groups.values().any(|g| g.parent == Some(*pid)) {
+                    return Err(ApplyError::InUse(Entity::Group(*pid)));
+                }
+                let old = self.groups.remove(pid).ok_or(ApplyError::Missing(Entity::Group(*pid)))?;
+                let settings = self.take_settings(*pid);
+                Ok(vec![Guarded {
+                    op: SceneOp::AddGroup { group: Box::new(old), settings },
+                    expect: Expect::Absent(Entity::Group(*pid)),
+                }])
+            }
+            SceneOp::SetGroup(group) => {
+                if !self.groups.contains_key(&group.pid) {
+                    return Err(ApplyError::Missing(Entity::Group(group.pid)));
+                }
+                self.check_group_parent(group)?;
+                let old = self.groups.insert(group.pid, (**group).clone()).ok_or(ApplyError::Missing(Entity::Group(group.pid)))?;
+                Ok(vec![Guarded { op: SceneOp::SetGroup(Box::new(old)), expect: Expect::Group(group.clone()) }])
+            }
+            SceneOp::AddRoom { room, settings } => {
+                if self.rooms.contains_key(&room.pid) {
+                    return Err(ApplyError::Exists(Entity::Room(room.pid)));
+                }
+                self.check_room(room)?;
+                self.rooms.insert(room.pid, (**room).clone());
+                let mut inverse = vec![Guarded { op: SceneOp::RemoveRoom(room.pid), expect: Expect::Exists(Entity::Room(room.pid)) }];
+                inverse.extend(self.put_settings(room.pid, settings));
+                Ok(inverse)
+            }
+            SceneOp::RemoveRoom(pid) => {
+                if !self.rooms.contains_key(pid) {
+                    return Err(ApplyError::Missing(Entity::Room(*pid)));
+                }
+                if self.placements.values().any(|p| p.room.is_some_and(|r| r.room == *pid)) || self.rooms.values().any(|r| r.parent == Some(*pid)) {
+                    return Err(ApplyError::InUse(Entity::Room(*pid)));
+                }
+                let old = self.rooms.remove(pid).ok_or(ApplyError::Missing(Entity::Room(*pid)))?;
+                let settings = self.take_settings(*pid);
+                Ok(vec![Guarded {
+                    op: SceneOp::AddRoom { room: Box::new(old), settings },
+                    expect: Expect::Absent(Entity::Room(*pid)),
+                }])
+            }
+            SceneOp::SetRoom(room) => {
+                if !self.rooms.contains_key(&room.pid) {
+                    return Err(ApplyError::Missing(Entity::Room(room.pid)));
+                }
+                self.check_room(room)?;
+                let old = self.rooms.insert(room.pid, (**room).clone()).ok_or(ApplyError::Missing(Entity::Room(room.pid)))?;
+                Ok(vec![Guarded { op: SceneOp::SetRoom(Box::new(old)), expect: Expect::Room(room.clone()) }])
+            }
+            SceneOp::SetOutput { key, output } => {
+                let old = match output {
+                    Some(o) => self.outputs.insert(key.clone(), (**o).clone()),
+                    None => self.outputs.remove(key),
+                };
+                Ok(vec![Guarded {
+                    op: SceneOp::SetOutput { key: key.clone(), output: old.map(Box::new) },
+                    expect: Expect::Output { key: key.clone(), output: output.clone() },
+                }])
+            }
+            SceneOp::Setting { pid, key, value } => {
+                let slot = (*pid, key.clone());
+                let old = match value {
+                    Some(v) => self.settings.insert(slot, v.clone()),
+                    None => self.settings.remove(&slot),
+                };
+                Ok(vec![Guarded {
+                    op: SceneOp::Setting { pid: *pid, key: key.clone(), value: old },
+                    expect: Expect::Setting { pid: *pid, key: key.clone(), value: value.clone() },
+                }])
+            }
+        }
+    }
+
+    /// Whether the scene is in the state `expect` describes.
+    pub fn holds(&self, expect: &Expect) -> bool {
+        match expect {
+            Expect::Nothing => true,
+            Expect::Exists(e) => self.exists(*e),
+            Expect::Absent(e) => !self.exists(*e),
+            Expect::Placement { pid, value } => self.placements.get(pid).is_some_and(|p| value.matches(p)),
+            Expect::Stacked { pid, workspace, below } => {
+                self.placements.get(pid).is_some_and(|p| p.workspace == *workspace) && self.below(*pid) == Some(*below)
+            }
+            Expect::Workspace { pid, value } => self.workspaces.get(pid).is_some_and(|w| value.matches(w)),
+            Expect::Area(a) => self.areas.get(&a.pid) == Some(&**a),
+            Expect::Group(g) => self.groups.get(&g.pid) == Some(&**g),
+            Expect::Room(r) => self.rooms.get(&r.pid) == Some(&**r),
+            Expect::Output { key, output } => self.outputs.get(key) == output.as_deref(),
+            Expect::Setting { pid, key, value } => self.settings.get(&(*pid, key.clone())) == value.as_ref(),
+        }
+    }
+
+    /// Whether an entity exists.
+    pub fn exists(&self, e: Entity) -> bool {
+        match e {
+            Entity::Workspace(p) => self.workspaces.contains_key(&p),
+            Entity::Placement(p) => self.placements.contains_key(&p),
+            Entity::Group(p) => self.groups.contains_key(&p),
+            Entity::Room(p) => self.rooms.contains_key(&p),
+        }
+    }
+
+    /// The member directly below `pid` in its stacking order: `Some(None)` at the bottom, `None`
+    /// when `pid` is not stacked.
+    pub fn below(&self, pid: Pid) -> Option<Option<Pid>> {
+        let p = self.placements.get(&pid)?;
+        let z = &self.workspaces.get(&p.workspace)?.z_order;
+        let i = z.iter().position(|m| *m == pid)?;
+        Some(if i == 0 { None } else { Some(z[i - 1]) })
+    }
+
+    fn add_workspace(&mut self, nw: &NewWorkspace) -> Inverse {
+        let ws = &nw.workspace;
+        if self.workspaces.contains_key(&ws.pid) {
+            return Err(ApplyError::Exists(Entity::Workspace(ws.pid)));
+        }
+        if !ws.z_order.is_empty() {
+            return Err(ApplyError::Invalid("a new workspace has no members"));
+        }
+        self.workspaces.insert(ws.pid, ws.clone());
+        let mut inverse = vec![Guarded { op: SceneOp::RemoveWorkspace(ws.pid), expect: Expect::Exists(Entity::Workspace(ws.pid)) }];
+        inverse.extend(self.put_settings(ws.pid, &nw.settings));
+        Ok(inverse)
+    }
+
+    fn remove_workspace(&mut self, pid: Pid) -> Inverse {
+        let ws = self.workspaces.get(&pid).ok_or(ApplyError::Missing(Entity::Workspace(pid)))?;
+        if !ws.z_order.is_empty() || self.rooms.values().any(|r| r.workspace == pid) {
+            return Err(ApplyError::InUse(Entity::Workspace(pid)));
+        }
+        let old = self.workspaces.remove(&pid).ok_or(ApplyError::Missing(Entity::Workspace(pid)))?;
+        let settings = self.take_settings(pid);
+        Ok(vec![Guarded {
+            op: SceneOp::AddWorkspace(Box::new(NewWorkspace { workspace: old, settings })),
+            expect: Expect::Absent(Entity::Workspace(pid)),
+        }])
+    }
+
+    fn add_placement(&mut self, np: &NewPlacement) -> Inverse {
+        let p = &np.placement;
+        if self.placements.contains_key(&p.pid) {
+            return Err(ApplyError::Exists(Entity::Placement(p.pid)));
+        }
+        self.check_references(p.group, p.room)?;
+        match (&p.content, &np.area) {
+            (Content::Area, Some(area)) if area.pid == p.pid => {}
+            (Content::Area, _) | (_, Some(_)) => return Err(ApplyError::NotArea(p.pid)),
+            _ => {}
+        }
+        let ws = self.workspaces.get_mut(&p.workspace).ok_or(ApplyError::Missing(Entity::Workspace(p.workspace)))?;
+        let index = stack_index(&ws.z_order, &np.at, p.pid)?;
+        ws.z_order.insert(index, p.pid);
+        self.placements.insert(p.pid, p.clone());
+        if let Some(area) = &np.area {
+            self.areas.insert(p.pid, area.clone());
+        }
+        let mut inverse = vec![Guarded { op: SceneOp::RemovePlacement(p.pid), expect: Expect::Exists(Entity::Placement(p.pid)) }];
+        inverse.extend(self.put_settings(p.pid, &np.settings));
+        Ok(inverse)
+    }
+
+    fn remove_placement(&mut self, pid: Pid) -> Inverse {
+        let p = self.placements.get(&pid).ok_or(ApplyError::Missing(Entity::Placement(pid)))?;
+        let ws = self.workspaces.get_mut(&p.workspace).ok_or(ApplyError::Missing(Entity::Workspace(p.workspace)))?;
+        let index = ws.z_order.iter().position(|m| *m == pid).ok_or(ApplyError::BadStack(pid))?;
+        let below = index.checked_sub(1).map(|i| ws.z_order[i]);
+        ws.z_order.remove(index);
+        let old = self.placements.remove(&pid).ok_or(ApplyError::Missing(Entity::Placement(pid)))?;
+        let area = self.areas.remove(&pid);
+        let settings = self.take_settings(pid);
+        Ok(vec![Guarded {
+            op: SceneOp::AddPlacement(Box::new(NewPlacement { placement: old, at: ZAt::above(below), area, settings })),
+            expect: Expect::Absent(Entity::Placement(pid)),
+        }])
+    }
+
+    fn set_placement(&mut self, pid: Pid, value: &PlacementValue) -> Inverse {
+        match value {
+            PlacementValue::Group(g) => self.check_references(*g, None)?,
+            PlacementValue::Room(r) => self.check_references(None, *r)?,
+            _ => {}
+        }
+        let p = self.placements.get_mut(&pid).ok_or(ApplyError::Missing(Entity::Placement(pid)))?;
+        if let PlacementValue::Content(c) = value
+            && (*c == Content::Area) != (p.content == Content::Area)
+        {
+            return Err(ApplyError::NotArea(pid));
+        }
+        let old = value.read(p);
+        value.write(p);
+        Ok(vec![Guarded {
+            op: SceneOp::SetPlacement { pid, value: old },
+            expect: Expect::Placement { pid, value: value.clone() },
+        }])
+    }
+
+    fn stack(&mut self, pid: Pid, workspace: Pid, at: &ZAt) -> Inverse {
+        let from = self.placements.get(&pid).ok_or(ApplyError::Missing(Entity::Placement(pid)))?.workspace;
+        if !self.workspaces.contains_key(&workspace) {
+            return Err(ApplyError::Missing(Entity::Workspace(workspace)));
+        }
+        if let ZAt::Above(other) = at
+            && (*other == pid || self.placements.get(other).is_none_or(|o| o.workspace != workspace))
+        {
+            return Err(ApplyError::BadStack(*other));
+        }
+        let source = self.workspaces.get_mut(&from).ok_or(ApplyError::Missing(Entity::Workspace(from)))?;
+        let old_index = source.z_order.iter().position(|m| *m == pid).ok_or(ApplyError::BadStack(pid))?;
+        let old_below = old_index.checked_sub(1).map(|i| source.z_order[i]);
+        source.z_order.remove(old_index);
+        let dest = self.workspaces.get_mut(&workspace).ok_or(ApplyError::Missing(Entity::Workspace(workspace)))?;
+        // Cannot fail: `at` was checked against the destination above, and `pid` is out of it.
+        let index = stack_index(&dest.z_order, at, pid).unwrap_or(dest.z_order.len());
+        dest.z_order.insert(index, pid);
+        let new_below = index.checked_sub(1).map(|i| dest.z_order[i]);
+        if let Some(p) = self.placements.get_mut(&pid) {
+            p.workspace = workspace;
+        }
+        Ok(vec![Guarded {
+            op: SceneOp::Stack { pid, workspace: from, at: ZAt::above(old_below) },
+            expect: Expect::Stacked { pid, workspace, below: new_below },
+        }])
+    }
+
+    fn check_references(&self, group: Option<Pid>, room: Option<RoomMember>) -> Result<(), ApplyError> {
+        if let Some(g) = group
+            && !self.groups.contains_key(&g)
+        {
+            return Err(ApplyError::Missing(Entity::Group(g)));
+        }
+        if let Some(r) = room
+            && !self.rooms.contains_key(&r.room)
+        {
+            return Err(ApplyError::Missing(Entity::Room(r.room)));
+        }
+        Ok(())
+    }
+
+    fn check_group_parent(&self, group: &Group) -> Result<(), ApplyError> {
+        let mut seen = BTreeSet::from([group.pid]);
+        let mut next = group.parent;
+        while let Some(parent) = next {
+            if !seen.insert(parent) {
+                return Err(ApplyError::Invalid("groups may not contain themselves"));
+            }
+            next = self.groups.get(&parent).ok_or(ApplyError::Missing(Entity::Group(parent)))?.parent;
+        }
+        Ok(())
+    }
+
+    fn check_room(&self, room: &Room) -> Result<(), ApplyError> {
+        if !self.workspaces.contains_key(&room.workspace) {
+            return Err(ApplyError::Missing(Entity::Workspace(room.workspace)));
+        }
+        let mut seen = BTreeSet::from([room.pid]);
+        let mut next = room.parent;
+        while let Some(parent) = next {
+            if !seen.insert(parent) {
+                return Err(ApplyError::Invalid("rooms may not contain themselves"));
+            }
+            if seen.len() > 8 {
+                return Err(ApplyError::Invalid("rooms nest at most 8 deep"));
+            }
+            next = self.rooms.get(&parent).ok_or(ApplyError::Missing(Entity::Room(parent)))?.parent;
+        }
+        Ok(())
+    }
+
+    /// Writes `settings` for `owner`; returns the ops that restore what they replaced. The
+    /// owner's removal (the other half of the inverse) clears every setting it holds.
+    fn put_settings(&mut self, owner: Pid, settings: &[(Text, Value)]) -> Vec<Guarded> {
+        let earlier: Vec<(Text, Value)> = self.settings_of(owner).map(|(k, v)| (k.clone(), v.clone())).collect();
+        for (key, value) in settings {
+            self.settings.insert((owner, key.clone()), value.clone());
+        }
+        earlier
+            .into_iter()
+            .map(|(key, value)| Guarded {
+                op: SceneOp::Setting { pid: owner, key: key.clone(), value: Some(value) },
+                expect: Expect::Setting { pid: owner, key, value: None },
+            })
+            .collect()
+    }
+
+    fn take_settings(&mut self, owner: Pid) -> Vec<(Text, Value)> {
+        let keys: Vec<Text> = self.settings_of(owner).map(|(k, _)| k.clone()).collect();
+        keys.into_iter()
+            .filter_map(|key| {
+                let value = self.settings.remove(&(owner, key.clone()))?;
+                Some((key, value))
+            })
+            .collect()
+    }
+}
+
+/// Index at which `pid` goes into `z` (which does not contain it).
+fn stack_index(z: &[Pid], at: &ZAt, pid: Pid) -> Result<usize, ApplyError> {
+    match at {
+        ZAt::Top => Ok(z.len()),
+        ZAt::Bottom => Ok(0),
+        ZAt::Above(other) if *other == pid => Err(ApplyError::BadStack(*other)),
+        ZAt::Above(other) => z.iter().position(|m| m == other).map(|i| i + 1).ok_or(ApplyError::BadStack(*other)),
+    }
+}
+
+// ── validation ───────────────────────────────────────────────────────────────────────────────
+
+fn finite(values: &[f32]) -> bool {
+    values.iter().all(|v| v.is_finite())
+}
+
+fn check(ok: bool, why: &'static str) -> Result<(), ApplyError> {
+    if ok { Ok(()) } else { Err(ApplyError::Invalid(why)) }
+}
+
+fn validate_pos(p: &WorldPos) -> Result<(), ApplyError> {
+    check(p.is_finite(), "a position is not finite")
+}
+
+fn validate_natural(n: [f32; 2]) -> Result<(), ApplyError> {
+    check(n.iter().all(|v| v.is_finite() && *v > 0.0 && *v <= MAX_SIZE), "a natural size is out of range")
+}
+
+fn validate_placement_value(v: &PlacementValue) -> Result<(), ApplyError> {
+    match v {
+        PlacementValue::Pos(p) => validate_pos(p),
+        PlacementValue::Natural(n) => validate_natural(*n),
+        PlacementValue::Depth(d) => check(d.is_finite() && *d >= 0.0, "a depth is out of range"),
+        PlacementValue::Orientation(q) => check(q.is_none_or(|q| finite(&q)), "an orientation is not finite"),
+        PlacementValue::Pin(p) => check(p.is_none_or(|p| finite(&p.anchor) && p.scale.is_finite() && p.scale > 0.0), "a pin is out of range"),
+        PlacementValue::Flags(_)
+        | PlacementValue::Group(_)
+        | PlacementValue::Room(_)
+        | PlacementValue::Content(_)
+        | PlacementValue::Summary(_) => Ok(()),
+    }
+}
+
+fn validate_placement(p: &Placement) -> Result<(), ApplyError> {
+    validate_pos(&p.pos)?;
+    validate_natural(p.natural)?;
+    validate_placement_value(&PlacementValue::Depth(p.depth))?;
+    validate_placement_value(&PlacementValue::Orientation(p.orientation))?;
+    validate_placement_value(&PlacementValue::Pin(p.pin))
+}
+
+fn validate_flat(c: &FlatCamera) -> Result<(), ApplyError> {
+    validate_pos(&c.centre)?;
+    check(c.zoom.is_finite() && c.zoom > 0.0 && c.rot.is_finite(), "a flat camera is out of range")
+}
+
+fn validate_cameras(c: &Cameras) -> Result<(), ApplyError> {
+    validate_flat(&c.flat)?;
+    validate_pos(&c.spatial.pos)?;
+    check(
+        finite(&c.spatial.orient) && c.spatial.fov_y.is_finite() && c.spatial.fov_y > 0.0 && c.spatial.near.is_finite() && c.spatial.near > 0.0,
+        "a 3D camera is out of range",
+    )
+}
+
+fn validate_width(w: &WidthSpec) -> Result<(), ApplyError> {
+    match w {
+        WidthSpec::Fraction(f) => check(f.is_finite() && *f > 0.0 && *f <= 1.0, "a column fraction is out of range"),
+        WidthSpec::Px(px) => check(px.is_finite() && *px >= 1.0, "a column width is out of range"),
+        _ => Ok(()),
+    }
+}
+
+fn validate_arrangement(a: &Arrangement) -> Result<(), ApplyError> {
+    check(a.gap.is_finite() && a.gap >= 0.0 && a.strip_x.is_finite() && a.zoom.is_finite() && a.zoom > 0.0, "an arrangement is out of range")?;
+    check(a.width_presets.len() <= 32, "more than 32 width presets")?;
+    for w in &a.width_presets {
+        validate_width(w)?;
+    }
+    for column in &a.columns {
+        validate_width(&column.width)?;
+        for tile in &column.tiles {
+            let height_ok = match tile.height {
+                HeightSpec::Auto(w) => w.is_finite() && w > 0.0,
+                HeightSpec::Px(px) => px.is_finite() && px >= 1.0,
+            };
+            check(height_ok, "a tile height is out of range")?;
+            check(!tile.members.is_empty() && usize::from(tile.active) < tile.members.len(), "a tile has no active member")?;
+        }
+    }
+    if let Some(c) = &a.saved_camera {
+        validate_flat(c)?;
+    }
+    Ok(())
+}
+
+fn validate_area(a: &Area) -> Result<(), ApplyError> {
+    let points_ok = |points: &[[f32; 2]], max: usize| points.len() >= 3 && points.len() <= max && points.iter().all(|p| finite(p));
+    match &a.shape {
+        Shape::Box | Shape::Ellipse => {}
+        Shape::Polygon(points) => check(points_ok(points, 128), "a polygon needs 3 to 128 finite points")?,
+        Shape::Freehand(points) => check(points_ok(points, 4_096), "a freehand outline needs 3 to 4,096 finite points")?,
+    }
+    match a.reach {
+        Reach::Unlimited => {}
+        Reach::Square { radius } | Reach::Shape { radius } => check(radius.is_finite() && radius >= 0.0, "a reach is out of range")?,
+    }
+    check(a.depth.is_none_or(|d| d.is_finite() && d >= 0.0), "an Area depth is out of range")
+}
+
+fn validate_settings(settings: &[(Text, Value)]) -> Result<(), ApplyError> {
+    check(settings.iter().all(|(_, v)| v.is_finite()), "a setting is not finite")
+}
+
+fn validate(op: &SceneOp) -> Result<(), ApplyError> {
+    match op {
+        SceneOp::AddWorkspace(nw) => {
+            validate_cameras(&nw.workspace.cameras)?;
+            validate_arrangement(&nw.workspace.arrangement)?;
+            check(nw.workspace.view3d.working_plane.is_finite() && nw.workspace.view3d.selection_depth.is_finite(), "a 3D view setting is not finite")?;
+            validate_settings(&nw.settings)
+        }
+        SceneOp::SetWorkspace { value, .. } => match value {
+            WorkspaceValue::Cameras(c) => validate_cameras(c),
+            WorkspaceValue::Arrangement(a) => validate_arrangement(a),
+            WorkspaceValue::View3d(v) => check(v.working_plane.is_finite() && v.selection_depth.is_finite(), "a 3D view setting is not finite"),
+            WorkspaceValue::Name(_) | WorkspaceValue::Order(_) | WorkspaceValue::Physics(_) => Ok(()),
+        },
+        SceneOp::AddPlacement(np) => {
+            validate_placement(&np.placement)?;
+            if let Some(a) = &np.area {
+                validate_area(a)?;
+            }
+            validate_settings(&np.settings)
+        }
+        SceneOp::SetPlacement { value, .. } => validate_placement_value(value),
+        SceneOp::SetArea(a) => validate_area(a),
+        SceneOp::AddGroup { group, settings } => {
+            check(group.orientation.is_none_or(|q| finite(&q)), "an orientation is not finite")?;
+            validate_settings(settings)
+        }
+        SceneOp::SetGroup(group) => check(group.orientation.is_none_or(|q| finite(&q)), "an orientation is not finite"),
+        SceneOp::AddRoom { room, settings } => {
+            validate_room(room)?;
+            validate_settings(settings)
+        }
+        SceneOp::SetRoom(room) => validate_room(room),
+        SceneOp::SetOutput { output, .. } => check(output.as_ref().is_none_or(|o| o.history.len() <= 16), "an output history holds at most 16"),
+        SceneOp::Setting { value, .. } => check(value.as_ref().is_none_or(Value::is_finite), "a setting is not finite"),
+        SceneOp::RemoveWorkspace(_)
+        | SceneOp::RemovePlacement(_)
+        | SceneOp::Stack { .. }
+        | SceneOp::RemoveGroup(_)
+        | SceneOp::RemoveRoom(_) => Ok(()),
+    }
+}
+
+fn validate_room(room: &Room) -> Result<(), ApplyError> {
+    validate_pos(&room.home)?;
+    check(finite(&room.home_orient) && finite(&room.ambient), "a room is not finite")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testkit::{Rng, random_op, seed_scene};
+
+    fn ws(scene: &mut Scene, n: u128) -> Pid {
+        let pid = Pid(n);
+        scene.apply(&SceneOp::AddWorkspace(Box::new(NewWorkspace { workspace: Workspace::new(pid, "w", 0), settings: vec![] }))).expect("workspace");
+        pid
+    }
+
+    fn card(scene: &mut Scene, n: u128, workspace: Pid) -> Pid {
+        let pid = Pid(n);
+        let p = Placement::new(pid, workspace, Content::Native { kind: "card".into() }, WorldPos::from_units([n as f64, 0.0, 0.0]), [320.0, 96.0]);
+        scene.apply(&SceneOp::AddPlacement(Box::new(NewPlacement { placement: p, at: ZAt::Top, area: None, settings: vec![] }))).expect("card");
+        pid
+    }
+
+    fn undo(scene: &mut Scene, inverse: Vec<Guarded>) {
+        for g in inverse {
+            assert!(scene.holds(&g.expect), "expectation {:?} does not hold", g.expect);
+            scene.apply(&g.op).expect("inverse applies");
+        }
+    }
+
+    #[test]
+    fn stacking_and_its_inverse() {
+        let mut s = Scene::new();
+        let w = ws(&mut s, 1);
+        let (a, b, c) = (card(&mut s, 10, w), card(&mut s, 11, w), card(&mut s, 12, w));
+        assert_eq!(s.workspaces[&w].z_order, [a, b, c]);
+        let before = s.clone();
+        let inv = s.apply(&SceneOp::Stack { pid: a, workspace: w, at: ZAt::Top }).expect("raise");
+        assert_eq!(s.workspaces[&w].z_order, [b, c, a]);
+        undo(&mut s, inv);
+        assert_eq!(s, before);
+        let inv = s.apply(&SceneOp::Stack { pid: c, workspace: w, at: ZAt::Above(a) }).expect("restack");
+        assert_eq!(s.workspaces[&w].z_order, [a, c, b]);
+        undo(&mut s, inv);
+        assert_eq!(s, before);
+        assert_eq!(s.apply(&SceneOp::Stack { pid: a, workspace: w, at: ZAt::Above(a) }), Err(ApplyError::BadStack(a)));
+        assert_eq!(s, before, "a failed op changes nothing");
+    }
+
+    #[test]
+    fn moving_to_another_workspace_and_back() {
+        let mut s = Scene::new();
+        let (w1, w2) = (ws(&mut s, 1), ws(&mut s, 2));
+        let (a, b) = (card(&mut s, 10, w1), card(&mut s, 11, w1));
+        let before = s.clone();
+        let inv = s.apply(&SceneOp::Stack { pid: a, workspace: w2, at: ZAt::Top }).expect("move");
+        assert_eq!(s.placements[&a].workspace, w2);
+        assert_eq!(s.workspaces[&w1].z_order, [b]);
+        assert_eq!(s.workspaces[&w2].z_order, [a]);
+        s.check().expect("invariants");
+        undo(&mut s, inv);
+        assert_eq!(s, before);
+    }
+
+    #[test]
+    fn removing_restores_area_settings_and_stacking() {
+        let mut s = Scene::new();
+        let w = ws(&mut s, 1);
+        let a = card(&mut s, 10, w);
+        let area_pid = Pid(20);
+        let mut p = Placement::new(area_pid, w, Content::Area, WorldPos::ORIGIN, [400.0, 400.0]);
+        p.summary.title = "Review".into();
+        s.apply(&SceneOp::AddPlacement(Box::new(NewPlacement {
+            placement: p,
+            at: ZAt::Bottom,
+            area: Some(Area::new(area_pid)),
+            settings: vec![("area.forces".into(), Value::Text("attract 500".into()))],
+        })))
+        .expect("area");
+        let b = card(&mut s, 11, w);
+        assert_eq!(s.workspaces[&w].z_order, [area_pid, a, b]);
+        let before = s.clone();
+        let inv = s.apply(&SceneOp::RemovePlacement(area_pid)).expect("remove");
+        assert!(s.areas.is_empty() && s.settings.is_empty());
+        s.check().expect("invariants");
+        undo(&mut s, inv);
+        assert_eq!(s, before);
+        // An Area placement needs its Area record and nothing else may carry one.
+        let q = Placement::new(Pid(30), w, Content::Area, WorldPos::ORIGIN, [10.0, 10.0]);
+        let missing = SceneOp::AddPlacement(Box::new(NewPlacement { placement: q, at: ZAt::Top, area: None, settings: vec![] }));
+        assert_eq!(s.apply(&missing), Err(ApplyError::NotArea(Pid(30))));
+    }
+
+    #[test]
+    fn removal_needs_an_unused_entity() {
+        let mut s = Scene::new();
+        let w = ws(&mut s, 1);
+        let a = card(&mut s, 10, w);
+        let g = Pid(40);
+        s.apply(&SceneOp::AddGroup { group: Box::new(Group { pid: g, parent: None, name: None, orientation: None }), settings: vec![] }).expect("group");
+        s.apply(&SceneOp::SetPlacement { pid: a, value: PlacementValue::Group(Some(g)) }).expect("join");
+        assert_eq!(s.apply(&SceneOp::RemoveGroup(g)), Err(ApplyError::InUse(Entity::Group(g))));
+        assert_eq!(s.apply(&SceneOp::RemoveWorkspace(w)), Err(ApplyError::InUse(Entity::Workspace(w))));
+        assert_eq!(
+            s.apply(&SceneOp::SetPlacement { pid: a, value: PlacementValue::Group(Some(Pid(41))) }),
+            Err(ApplyError::Missing(Entity::Group(Pid(41))))
+        );
+        let cyclic = Group { pid: g, parent: Some(g), name: None, orientation: None };
+        assert!(matches!(s.apply(&SceneOp::SetGroup(Box::new(cyclic))), Err(ApplyError::Invalid(_))));
+    }
+
+    #[test]
+    fn invalid_values_are_refused() {
+        let mut s = Scene::new();
+        let w = ws(&mut s, 1);
+        let a = card(&mut s, 10, w);
+        for value in [
+            PlacementValue::Pos(WorldPos { cell: [0; 3], offset: [f64::NAN, 0.0, 0.0] }),
+            PlacementValue::Natural([0.0, 10.0]),
+            PlacementValue::Natural([f32::INFINITY, 10.0]),
+            PlacementValue::Depth(-1.0),
+        ] {
+            assert!(matches!(s.apply(&SceneOp::SetPlacement { pid: a, value }), Err(ApplyError::Invalid(_))));
+        }
+    }
+
+    /// The central property: for any op that applies, applying its inverse restores the scene
+    /// exactly, and the inverse's expectations hold right after the op.
+    #[test]
+    fn every_inverse_restores_the_scene() {
+        let mut rng = Rng::new(0x5EED_0001);
+        let mut applied = 0;
+        for round in 0..300 {
+            let mut scene = seed_scene(&mut rng, 3, 12);
+            for _ in 0..40 {
+                let op = random_op(&mut rng, &scene);
+                let before = scene.clone();
+                match scene.apply(&op) {
+                    Ok(inverse) => {
+                        applied += 1;
+                        scene.check().unwrap_or_else(|e| panic!("round {round}: {op:?} broke {e}"));
+                        let after = scene.clone();
+                        undo(&mut scene, inverse.clone());
+                        assert_eq!(scene, before, "round {round}: the inverse of {op:?} did not restore the scene");
+                        // Redo by applying the op again: same result.
+                        scene.apply(&op).expect("the op applies again");
+                        assert_eq!(scene, after);
+                    }
+                    Err(_) => assert_eq!(scene, before, "a failed op changed the scene"),
+                }
+            }
+        }
+        assert!(applied > 5_000, "only {applied} ops applied");
+    }
+}

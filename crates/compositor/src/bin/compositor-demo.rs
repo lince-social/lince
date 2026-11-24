@@ -22,6 +22,9 @@ use wayland_client::protocol::{
 };
 use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, WEnum};
 use wayland_protocols::wp::cursor_shape::v1::client::{wp_cursor_shape_device_v1, wp_cursor_shape_manager_v1};
+use wayland_protocols::wp::linux_dmabuf::zv1::client::{
+    zwp_linux_buffer_params_v1, zwp_linux_dmabuf_feedback_v1, zwp_linux_dmabuf_v1,
+};
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
 const FOOT: &str = "/nix/store/6zh8ihkd4986785dlhgvi1rpq3402c9d-foot-1.28.0/bin/foot";
@@ -58,6 +61,25 @@ struct NiriBuffers {
     height: i32,
     generation: u32,
 }
+
+/// Niri's dmabuf feedback, as it arrives.
+#[derive(Default)]
+struct Feedback {
+    main_device: Option<u64>,
+    table: Vec<(u32, u64)>,
+    formats: std::collections::BTreeMap<u32, Vec<u64>>,
+    done: bool,
+}
+
+/// Which kind of content the window shows.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Shm,
+    Dmabuf,
+}
+
+/// Tag of a Niri buffer made from one of the program's dmabufs.
+struct Passthrough(BufferId);
 
 #[derive(Default)]
 struct Stats {
@@ -98,6 +120,13 @@ struct App {
     pointer_device: Option<wp_cursor_shape_device_v1::WpCursorShapeDeviceV1>,
     frames_shown: u64,
     quit: bool,
+    // GPU buffers handed straight to Niri
+    niri_dmabuf: Option<zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1>,
+    feedback: Feedback,
+    mode: Mode,
+    passthrough: std::collections::HashMap<BufferId, wl_buffer::WlBuffer>,
+    pending_dmabuf: Option<BufferId>,
+    attached_holds: std::collections::HashMap<BufferId, u32>,
 }
 
 impl App {
@@ -144,7 +173,12 @@ impl App {
                         self.on_commit(sc);
                     }
                 }
-                Event::BufferDestroyed { buffer } => log!(self, "buffer {buffer} destroyed"),
+                Event::BufferDestroyed { buffer } => {
+                    log!(self, "buffer {buffer} destroyed");
+                    if let Some(nb) = self.passthrough.remove(&buffer) {
+                        nb.destroy();
+                    }
+                }
                 Event::ToplevelDestroyed { surface } => {
                     log!(self, "toplevel {surface} destroyed");
                     if Some(surface) == self.hosted {
@@ -188,9 +222,17 @@ impl App {
         );
         let in_window = self.hosted.is_some_and(|root| self.comp.tree(root).is_some_and(|t| t.iter().any(|e| e.surface == sc.surface)));
         match &sc.buffer {
+            BufferUpdate::New(b) if Some(sc.surface) == self.hosted && matches!(b.content, BufferContent::Dmabuf(_)) => {
+                if !self.pass_dmabuf(b) {
+                    self.comp.release_buffer(b.id);
+                }
+            }
             BufferUpdate::New(b) => {
                 if let BufferContent::Shm(shm) = &b.content {
                     self.copy_from(sc.surface, shm, b.width as i32, b.height as i32, &rects);
+                    if Some(sc.surface) == self.hosted {
+                        self.mode = Mode::Shm;
+                    }
                 }
                 // Copied (or not showable): the program may reuse it now.
                 self.comp.release_buffer(b.id);
@@ -209,6 +251,34 @@ impl App {
             let ms = self.started.elapsed().as_millis() as u32;
             self.comp.frame_done(sc.surface, ms);
         }
+    }
+
+    /// Makes (once per buffer) a Niri buffer from the program's dmabuf planes and queues it.
+    /// The program's hold is kept until Niri releases the buffer.
+    fn pass_dmabuf(&mut self, b: &Buffer) -> bool {
+        let BufferContent::Dmabuf(d) = &b.content else { return false };
+        let Some(dmabuf) = self.niri_dmabuf.clone() else { return false };
+        if !self.window {
+            return false;
+        }
+        if !self.passthrough.contains_key(&b.id) {
+            let params = dmabuf.create_params(&self.qh, ());
+            for (i, p) in d.planes.iter().enumerate() {
+                params.add(p.fd.as_fd(), i as u32, p.offset, p.stride, (d.modifier >> 32) as u32, d.modifier as u32);
+            }
+            let flags = if d.y_inverted { zwp_linux_buffer_params_v1::Flags::YInvert } else { zwp_linux_buffer_params_v1::Flags::empty() };
+            let nb = params.create_immed(d.width as i32, d.height as i32, d.fourcc, flags, &self.qh, Passthrough(b.id));
+            params.destroy();
+            log!(self, "dmabuf {} handed to Niri unchanged ({}x{} {} modifier {:#x})", b.id, d.width, d.height, fourcc_name(d.fourcc), d.modifier);
+            self.passthrough.insert(b.id, nb);
+        }
+        if let Some(old) = self.pending_dmabuf.replace(b.id) {
+            // Superseded before it was shown.
+            self.comp.release_buffer(old);
+        }
+        self.mode = Mode::Dmabuf;
+        self.dirty = true;
+        true
     }
 
     /// Copies the damaged rows of a program buffer into the surface's image.
@@ -292,6 +362,18 @@ impl App {
             return;
         }
         let Some(surface) = self.surface.clone() else { return };
+        if self.mode == Mode::Dmabuf {
+            let Some(id) = self.pending_dmabuf.take() else { return };
+            let Some(nb) = self.passthrough.get(&id) else { return };
+            surface.attach(Some(nb), 0, 0);
+            surface.damage_buffer(0, 0, i32::MAX, i32::MAX);
+            surface.frame(&self.qh, ());
+            surface.commit();
+            *self.attached_holds.entry(id).or_insert(0) += 1;
+            self.frame_pending = true;
+            self.dirty = false;
+            return;
+        }
         if self.dirty {
             self.compose();
         }
@@ -559,12 +641,30 @@ fn main() {
         pointer_device: None,
         frames_shown: 0,
         quit: false,
+        niri_dmabuf: None,
+        feedback: Feedback::default(),
+        mode: Mode::Shm,
+        passthrough: std::collections::HashMap::new(),
+        pending_dmabuf: None,
+        attached_holds: std::collections::HashMap::new(),
     };
     log!(app, "compositor listening on WAYLAND_DISPLAY={socket}");
 
     if let (Some(conn), Some(queue)) = (&conn, &mut queue) {
         conn.display().get_registry(&qh, ());
         queue.roundtrip(&mut app).expect("registry roundtrip");
+        if let Some(d) = &app.niri_dmabuf {
+            d.get_default_feedback(&qh, ());
+            queue.roundtrip(&mut app).expect("feedback roundtrip");
+        }
+        if let (Some(dev), true) = (app.feedback.main_device, app.feedback.done) {
+            let formats = std::mem::take(&mut app.feedback.formats);
+            let n: usize = formats.values().map(|m| m.len()).sum();
+            match app.comp.set_dmabuf_feedback(DmabufConfig::new(dev, formats)) {
+                Ok(()) => log!(app, "GPU buffers offered: Niri's {n} format/modifier pairs on device {}:{}", dev >> 8, dev & 0xff),
+                Err(e) => eprintln!("dmabuf feedback: {e}"),
+            }
+        }
         let (Some(compositor), Some(wm)) = (app.compositor.clone(), app.wm_base.clone()) else {
             panic!("the parent compositor lacks wl_compositor or xdg_wm_base");
         };
@@ -678,6 +778,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for App {
             "xdg_wm_base" => app.wm_base = Some(reg.bind(name, version.min(5), qh, ())),
             "wl_seat" => app.seat = Some(reg.bind(name, version.min(7), qh, ())),
             "wp_cursor_shape_manager_v1" => app.cursor_shape = Some(reg.bind(name, 1, qh, ())),
+            "zwp_linux_dmabuf_v1" if version >= 4 => app.niri_dmabuf = Some(reg.bind(name, 4, qh, ())),
             _ => {}
         }
     }
@@ -820,6 +921,61 @@ impl Dispatch<wl_buffer::WlBuffer, (u32, usize)> for App {
     }
 }
 
+impl Dispatch<zwp_linux_dmabuf_feedback_v1::ZwpLinuxDmabufFeedbackV1, ()> for App {
+    fn event(app: &mut Self, _: &zwp_linux_dmabuf_feedback_v1::ZwpLinuxDmabufFeedbackV1, event: zwp_linux_dmabuf_feedback_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        use zwp_linux_dmabuf_feedback_v1::Event as E;
+        match event {
+            E::MainDevice { device } => {
+                if let Ok(b) = <[u8; 8]>::try_from(device.as_slice()) {
+                    app.feedback.main_device = Some(u64::from_ne_bytes(b));
+                }
+            }
+            E::FormatTable { fd, size } => {
+                let mut buf = vec![0u8; size as usize];
+                if rustix::io::pread(fd.as_fd(), &mut buf, 0).is_ok() {
+                    app.feedback.table = buf
+                        .as_chunks::<16>()
+                        .0
+                        .iter()
+                        .map(|e| (u32::from_ne_bytes([e[0], e[1], e[2], e[3]]), u64::from_ne_bytes([e[8], e[9], e[10], e[11], e[12], e[13], e[14], e[15]])))
+                        .collect();
+                }
+            }
+            E::TrancheFormats { indices } => {
+                for i in indices.as_chunks::<2>().0 {
+                    if let Some(&(fourcc, modifier)) = app.feedback.table.get(u16::from_ne_bytes(*i) as usize) {
+                        let mods = app.feedback.formats.entry(fourcc).or_default();
+                        if !mods.contains(&modifier) {
+                            mods.push(modifier);
+                        }
+                    }
+                }
+            }
+            E::Done => app.feedback.done = true,
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<wl_buffer::WlBuffer, Passthrough> for App {
+    fn event(app: &mut Self, _: &wl_buffer::WlBuffer, event: wl_buffer::Event, tag: &Passthrough, _: &Connection, _: &QueueHandle<Self>) {
+        if let wl_buffer::Event::Release = event {
+            for _ in 0..app.attached_holds.remove(&tag.0).unwrap_or(0) {
+                app.comp.release_buffer(tag.0);
+            }
+        }
+    }
+}
+
+impl Dispatch<zwp_linux_buffer_params_v1::ZwpLinuxBufferParamsV1, ()> for App {
+    fn event(app: &mut Self, _: &zwp_linux_buffer_params_v1::ZwpLinuxBufferParamsV1, event: zwp_linux_buffer_params_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let zwp_linux_buffer_params_v1::Event::Failed = event {
+            log!(app, "Niri refused a passed-through dmabuf");
+        }
+    }
+}
+
+wayland_client::delegate_noop!(App: ignore zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1);
 wayland_client::delegate_noop!(App: ignore wl_compositor::WlCompositor);
 wayland_client::delegate_noop!(App: ignore wl_surface::WlSurface);
 wayland_client::delegate_noop!(App: ignore wl_shm::WlShm);

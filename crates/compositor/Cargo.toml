@@ -25,7 +25,7 @@ smithay = { version = "=0.7.0", default-features = false, features = ["wayland_f
 rustix = { version = "=1.1.6", features = ["event", "fs", "net", "pipe"] }
 # demo only
 wayland-client = { version = "=0.31.15", optional = true }
-wayland-protocols = { version = "=0.32.13", features = ["client", "staging"], optional = true }
+wayland-protocols = { version = "=0.32.13", features = ["client", "staging", "unstable"], optional = true }
 
 [dev-dependencies]
 wayland-client = "=0.31.15"

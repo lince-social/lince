@@ -28,6 +28,9 @@ use wayland_protocols::wp::pointer_constraints::zv1::client::{
 use wayland_protocols::wp::relative_pointer::zv1::client::{zwp_relative_pointer_manager_v1, zwp_relative_pointer_v1};
 use wayland_protocols::xdg::activation::v1::client::{xdg_activation_token_v1, xdg_activation_v1};
 use wayland_protocols::xdg::decoration::zv1::client::{zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1};
+use wayland_protocols::wp::linux_dmabuf::zv1::client::{
+    zwp_linux_buffer_params_v1, zwp_linux_dmabuf_feedback_v1, zwp_linux_dmabuf_v1,
+};
 use wayland_client::{event_created_child, Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum};
 use wayland_protocols::ext::session_lock::v1::client::{
     ext_session_lock_manager_v1, ext_session_lock_surface_v1, ext_session_lock_v1,
@@ -75,6 +78,7 @@ pub struct Globals {
     pub activation: Option<xdg_activation_v1::XdgActivationV1>,
     pub decoration: Option<zxdg_decoration_manager_v1::ZxdgDecorationManagerV1>,
     pub idle_inhibit: Option<zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1>,
+    pub dmabuf: Option<zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1>,
     /// Interface names the registry announced.
     pub names: Vec<String>,
 }
@@ -116,6 +120,13 @@ pub struct TestState {
     pub locked_events: Vec<bool>,
     pub activation_tokens: Vec<String>,
     pub decoration_modes: Vec<u32>,
+    // dmabuf
+    pub fb_main_device: Vec<u8>,
+    pub fb_format_table: Option<(OwnedFd, u32)>,
+    pub fb_tranches: Vec<Vec<u16>>,
+    pub fb_done: u32,
+    pub dmabuf_created: Vec<wl_buffer::WlBuffer>,
+    pub dmabuf_failed: u32,
     // selections
     pub offers: HashMap<ObjectId, Vec<String>>,
     pub selection: Option<wl_data_offer::WlDataOffer>,
@@ -351,6 +362,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for TestState {
             "xdg_activation_v1" => g.activation = Some(reg.bind(name, 1, qh, ())),
             "zxdg_decoration_manager_v1" => g.decoration = Some(reg.bind(name, 1, qh, ())),
             "zwp_idle_inhibit_manager_v1" => g.idle_inhibit = Some(reg.bind(name, 1, qh, ())),
+            "zwp_linux_dmabuf_v1" => g.dmabuf = Some(reg.bind(name, version.min(4), qh, ())),
             _ => {}
         }
     }
@@ -547,6 +559,35 @@ impl Dispatch<zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1, ()> for Tes
     }
 }
 
+impl Dispatch<zwp_linux_dmabuf_feedback_v1::ZwpLinuxDmabufFeedbackV1, ()> for TestState {
+    fn event(state: &mut Self, _: &zwp_linux_dmabuf_feedback_v1::ZwpLinuxDmabufFeedbackV1, event: zwp_linux_dmabuf_feedback_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        use zwp_linux_dmabuf_feedback_v1::Event as E;
+        match event {
+            E::MainDevice { device } => state.fb_main_device = device,
+            E::FormatTable { fd, size } => state.fb_format_table = Some((fd, size)),
+            E::TrancheFormats { indices } => {
+                state.fb_tranches.push(indices.as_chunks::<2>().0.iter().map(|c| u16::from_ne_bytes(*c)).collect())
+            }
+            E::Done => state.fb_done += 1,
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<zwp_linux_buffer_params_v1::ZwpLinuxBufferParamsV1, ()> for TestState {
+    fn event(state: &mut Self, _: &zwp_linux_buffer_params_v1::ZwpLinuxBufferParamsV1, event: zwp_linux_buffer_params_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            zwp_linux_buffer_params_v1::Event::Created { buffer } => state.dmabuf_created.push(buffer),
+            zwp_linux_buffer_params_v1::Event::Failed => state.dmabuf_failed += 1,
+            _ => {}
+        }
+    }
+
+    event_created_child!(TestState, zwp_linux_buffer_params_v1::ZwpLinuxBufferParamsV1, [
+        zwp_linux_buffer_params_v1::EVT_CREATED_OPCODE => (wl_buffer::WlBuffer, BufTag(9999)),
+    ]);
+}
+
 impl Dispatch<wl_data_device::WlDataDevice, ()> for TestState {
     fn event(state: &mut Self, _: &wl_data_device::WlDataDevice, event: wl_data_device::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         match event {
@@ -664,3 +705,4 @@ wayland_client::delegate_noop!(TestState: ignore xdg_activation_v1::XdgActivatio
 wayland_client::delegate_noop!(TestState: ignore zxdg_decoration_manager_v1::ZxdgDecorationManagerV1);
 wayland_client::delegate_noop!(TestState: ignore zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1);
 wayland_client::delegate_noop!(TestState: ignore zwp_idle_inhibitor_v1::ZwpIdleInhibitorV1);
+wayland_client::delegate_noop!(TestState: ignore zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1);

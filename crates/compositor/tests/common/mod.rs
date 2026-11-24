@@ -49,6 +49,9 @@ use wayland_protocols::ext::session_lock::v1::client::{
 };
 use wayland_protocols::wp::fractional_scale::v1::client::{wp_fractional_scale_manager_v1, wp_fractional_scale_v1};
 use wayland_protocols::wp::presentation_time::client::{wp_presentation, wp_presentation_feedback};
+use wayland_protocols::wp::linux_drm_syncobj::v1::client::{
+    wp_linux_drm_syncobj_manager_v1, wp_linux_drm_syncobj_surface_v1, wp_linux_drm_syncobj_timeline_v1,
+};
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 use wayland_protocols::xdg::shell::client::{xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base};
 use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
@@ -96,6 +99,7 @@ pub struct Globals {
     pub virtual_keyboard: Option<zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1>,
     pub primary: Option<zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1>,
     pub gestures: Option<zwp_pointer_gestures_v1::ZwpPointerGesturesV1>,
+    pub syncobj: Option<wp_linux_drm_syncobj_manager_v1::WpLinuxDrmSyncobjManagerV1>,
     /// Interface names the registry announced.
     pub names: Vec<String>,
 }
@@ -405,6 +409,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for TestState {
             "zwp_virtual_keyboard_manager_v1" => g.virtual_keyboard = Some(reg.bind(name, 1, qh, ())),
             "zwp_primary_selection_device_manager_v1" => g.primary = Some(reg.bind(name, 1, qh, ())),
             "zwp_pointer_gestures_v1" => g.gestures = Some(reg.bind(name, version.min(3), qh, ())),
+            "wp_linux_drm_syncobj_manager_v1" => g.syncobj = Some(reg.bind(name, 1, qh, ())),
             _ => {}
         }
     }
@@ -908,3 +913,17 @@ wayland_client::delegate_noop!(TestState: ignore zwp_pointer_gestures_v1::ZwpPoi
 wayland_client::delegate_noop!(TestState: ignore zwp_input_method_manager_v2::ZwpInputMethodManagerV2);
 wayland_client::delegate_noop!(TestState: ignore zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1);
 wayland_client::delegate_noop!(TestState: ignore zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1);
+
+macro_rules! no_events {
+    ($($t:ty),*) => {$(
+        impl Dispatch<$t, ()> for TestState {
+            fn event(_: &mut Self, _: &$t, _: <$t as Proxy>::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+        }
+    )*};
+}
+no_events!(
+    wp_linux_drm_syncobj_manager_v1::WpLinuxDrmSyncobjManagerV1,
+    wp_linux_drm_syncobj_timeline_v1::WpLinuxDrmSyncobjTimelineV1,
+    wp_linux_drm_syncobj_surface_v1::WpLinuxDrmSyncobjSurfaceV1
+);
+

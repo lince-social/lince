@@ -303,6 +303,10 @@ impl State {
         let single_pixel = SinglePixelBufferState::new::<State>(&dh);
         let xwayland_shell = smithay::wayland::xwayland_shell::XWaylandShellState::new::<State>(&dh);
         let mask_keymap = crate::seat::MaskKeymap::from_config(&config.keyboard);
+        if config.explicit_sync {
+            use smithay::reexports::wayland_protocols::wp::linux_drm_syncobj::v1::server::wp_linux_drm_syncobj_manager_v1::WpLinuxDrmSyncobjManagerV1;
+            dh.create_global::<State, WpLinuxDrmSyncobjManagerV1, _>(1, crate::syncobj::SyncobjGlobal);
+        }
         // Capture: managers and the window list only for clients with the capability.
         let foreign_toplevels =
             smithay::wayland::foreign_toplevel_list::ForeignToplevelListState::new_with_filter::<State>(&dh, |c| caps_of(c).capture);

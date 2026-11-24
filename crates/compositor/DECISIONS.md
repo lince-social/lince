@@ -112,6 +112,17 @@ something that stands in until a later round.
   `rustix::ioctl`, with its `SAFETY:` comment. A plain fd that is no dmabuf makes it fail
   cleanly (tested).
 
+- **B-05 — Explicit synchronization hands plain points to the Stage** (`main`'s brief, round 2).
+  `linux-drm-syncobj-v1` is offered only with `Config::explicit_sync` (the Stage must wait and
+  signal). Timelines are not imported here, since the compositor holds no DRM device: a timeline
+  is accepted when its descriptor is a DRM syncobj file, and travels as `Arc<OwnedFd>`.
+  `SurfaceCommit::sync` carries the acquire point (wait before reading) and the release point
+  (signal when the buffer is no longer read, shown or not). The protocol's rules are checked
+  before a commit applies: points if and only if a new buffer, a dmabuf buffer, release after
+  acquire on one timeline. Delivery takes the points out of the surface's current state, so a
+  synchronised subsurface's cached commit replaced before it applies is recognised: its release
+  point arrives in `release_unused` with the commit that does apply, and is never lost.
+
 ## Windows, popups, bars
 
 - **W-01 — The Stage sizes every window** (gap: opening rules are Records, `01` §6). A window's

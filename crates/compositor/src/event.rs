@@ -60,6 +60,11 @@ pub struct SurfaceCommit {
     pub max_size: [i32; 2],
     /// Cursor surfaces: the hotspot.
     pub cursor_hotspot: Option<[i32; 2]>,
+    /// Explicit synchronization of this commit's new buffer (`linux-drm-syncobj-v1`).
+    pub sync: Option<ExplicitSync>,
+    /// Release points of earlier commits whose buffers were replaced before they ever applied
+    /// (a synchronised subsurface committed twice): signal them now.
+    pub release_unused: Vec<SyncPoint>,
 }
 
 impl SurfaceCommit {

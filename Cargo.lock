@@ -9204,6 +9204,7 @@ dependencies = [
 name = "lince-compositor"
 version = "0.1.0"
 dependencies = [
+ "drm",
  "rustix 1.1.6",
  "smithay",
  "wayland-client",

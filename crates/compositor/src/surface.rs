@@ -96,9 +96,11 @@ struct Raw {
     max_size: [i32; 2],
     acked: Option<ConfigureSerial>,
     hotspot: Option<[i32; 2]>,
+    sync: Option<ExplicitSync>,
+    release_unused: Vec<SyncPoint>,
 }
 
-fn read_current(states: &SurfaceData, role: Option<Role>) -> Raw {
+fn read_current(states: &SurfaceData, role: Option<Role>, explicit_sync: bool) -> Raw {
     let mut guard = states.cached_state.get::<SurfaceAttributes>();
     let attrs = guard.current();
     let assignment = attrs.buffer.take();
@@ -165,6 +167,11 @@ fn read_current(states: &SurfaceData, role: Option<Role>) -> Raw {
         }
         _ => {}
     }
+    // Delivery takes the points out, so a later merge knows they were delivered.
+    let (sync, release_unused) = match explicit_sync {
+        true => states.cached_state.get::<crate::syncobj::SyncCached>().current().take_delivery(),
+        false => (None, Vec::new()),
+    };
     Raw {
         assignment,
         delta,
@@ -182,6 +189,8 @@ fn read_current(states: &SurfaceData, role: Option<Role>) -> Raw {
         max_size,
         acked,
         hotspot,
+        sync,
+        release_unused,
     }
 }
 
@@ -195,7 +204,8 @@ impl State {
             }
             rec.role
         };
-        let raw = compositor::with_states(surface, |states| read_current(states, role));
+        let explicit_sync = self.config.explicit_sync;
+        let raw = compositor::with_states(surface, |states| read_current(states, role, explicit_sync));
 
         let candidate = BufferId(self.next_id());
         let (update, prev_size) = {
@@ -295,6 +305,8 @@ impl State {
             min_size: raw.min_size,
             max_size: raw.max_size,
             cursor_hotspot: raw.hotspot,
+            sync: raw.sync,
+            release_unused: raw.release_unused,
         })
     }
 

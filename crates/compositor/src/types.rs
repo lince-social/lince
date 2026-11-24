@@ -551,6 +551,24 @@ pub enum DropAction {
     Ask,
 }
 
+/// A point on a DRM syncobj timeline (`linux-drm-syncobj-v1`): the client's timeline file
+/// descriptor and the point's value. The Stage imports the descriptor into its DRM device.
+#[derive(Clone, Debug)]
+pub struct SyncPoint {
+    pub timeline: std::sync::Arc<std::os::fd::OwnedFd>,
+    pub point: u64,
+}
+
+/// Explicit synchronization of one commit's buffer.
+#[derive(Clone, Debug)]
+pub struct ExplicitSync {
+    /// Wait until this point is signalled before reading the buffer.
+    pub acquire: SyncPoint,
+    /// Signal this point when this commit's buffer is no longer read (shown and replaced, or
+    /// dropped unshown). Buffer release events are then not needed by the program.
+    pub release: SyncPoint,
+}
+
 /// What a capture shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CaptureSource {
@@ -655,6 +673,9 @@ pub struct Config {
     pub decoration: DecorationPolicy,
     /// Preferred scale told to surfaces that the Stage has not given one yet.
     pub default_scale: f64,
+    /// Offer explicit synchronization (`linux-drm-syncobj-v1`): only when the Stage waits on
+    /// acquire points and signals release points ([`ExplicitSync`]).
+    pub explicit_sync: bool,
 }
 
 impl Default for Config {
@@ -668,6 +689,7 @@ impl Default for Config {
             shm_formats: [*b"AR24", *b"XR24", *b"AB24", *b"XB24"].map(u32::from_le_bytes).to_vec(),
             decoration: DecorationPolicy::default(),
             default_scale: 1.0,
+            explicit_sync: false,
         }
     }
 }

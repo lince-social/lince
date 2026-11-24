@@ -25,6 +25,7 @@ mod shell;
 mod shm;
 mod state;
 mod surface;
+mod syncobj;
 mod types;
 mod window;
 mod xwayland;

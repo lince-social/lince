@@ -14,6 +14,7 @@
 
 pub mod compose;
 pub(crate) mod gfx;
+pub mod images;
 pub mod proto;
 pub(crate) mod windows;
 pub(crate) mod cards;
@@ -174,6 +175,13 @@ pub struct StageStatus {
     pub surface_events: std::sync::Mutex<Vec<crate::surfaces::SurfaceEvent>>,
     /// Input routed to program windows, for a Stage with no protocol front end.
     pub program_input: std::sync::Mutex<Vec<input::ProgramInput>>,
+    /// Bytes of Content's picture textures allocated and not yet dropped, mips included
+    /// (`stage::images`).
+    pub image_bytes: AtomicU64,
+    /// Pictures refused (answered with `UiEvent::ImageFailed`).
+    pub images_failed: AtomicU64,
+    /// Pictures that landed: their slot's record names their texture.
+    pub images_landed: AtomicU64,
 }
 
 struct InFlight {
@@ -1578,6 +1586,8 @@ impl<H: Host> Stage<H> {
                 ShellRequest::Despawn { owner, keys } => self.despawn_cards(owner, &keys),
                 ShellRequest::Reorder { owner, rows } => self.reorder_cards(owner, &rows),
                 ShellRequest::Arrange { owner, arrangement } => self.arrange_cards(owner, arrangement),
+                ShellRequest::Image { slot, width, height, pixels } => self.request_image(slot, width, height, pixels),
+                ShellRequest::DropImage { slot } => self.drop_image(slot),
                 _ => self.counters.requests_ignored += 1,
             }
         }
@@ -1686,6 +1696,7 @@ impl<H: Host> Stage<H> {
             if let Some(map) = upd.hit {
                 self.push_hit_map(upd.item, map, txn.turn);
             }
+            self.note_image_chunks(upd.item, &upd.chunks);
             for patch in upd.chunks {
                 self.apply_chunk_patch(upd.item, row, patch);
             }

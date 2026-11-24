@@ -77,6 +77,18 @@ pub struct TexCopy {
     pub h: u32,
 }
 
+/// One band of rows of one mip level of a picture, copied from its upload buffer: rows
+/// `y .. y + rows` of level `level`, which is `width` texels wide and starts at byte `src`
+/// (tightly packed RGBA8 rows).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LevelCopy {
+    pub src: u64,
+    pub level: u32,
+    pub width: u32,
+    pub y: u32,
+    pub rows: u32,
+}
+
 /// What the output pass does with the target's previous contents.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LoadKind {
@@ -383,8 +395,9 @@ impl std::fmt::Debug for FrameEncoder<'_> {
     }
 }
 
+/// Every level and layer of a colour image.
 const COLOR_RANGE: vk::ImageSubresourceRange =
-    vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::COLOR, base_mip_level: 0, level_count: 1, base_array_layer: 0, layer_count: vk::REMAINING_ARRAY_LAYERS };
+    vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::COLOR, base_mip_level: 0, level_count: vk::REMAINING_MIP_LEVELS, base_array_layer: 0, layer_count: vk::REMAINING_ARRAY_LAYERS };
 
 impl<'a> FrameEncoder<'a> {
     #[inline]
@@ -532,6 +545,58 @@ impl<'a> FrameEncoder<'a> {
         }
         self.barrier_image(image, L::TRANSFER_DST_OPTIMAL, L::SHADER_READ_ONLY_OPTIMAL, (S::COPY, A::TRANSFER_WRITE), (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ));
         self.bindings.textures.set_initialised(tex);
+        Ok(())
+    }
+
+    /// Copies bands of one of Content's pictures from its upload buffer (C7 point 3: one-off
+    /// uploads paced under the frame's budget). `first`: the picture's first copies, which take it
+    /// out of UNDEFINED (every level). `last`: its final copies, after which every level is made
+    /// readable; until then nothing samples it, and the copies of later frames continue in
+    /// TRANSFER_DST. `src` must stay alive and unwritten until this frame has completed. Before
+    /// the pass only.
+    pub fn upload_image(&mut self, tex: u32, src: &super::textures::UploadBuffer, copies: &[LevelCopy], first: bool, last: bool) -> GpuResult<()> {
+        if self.in_pass.is_some() {
+            return Err(GpuError::Exhausted("image upload inside a pass"));
+        }
+        let Some((image, kind, _)) = self.bindings.textures.image(tex) else {
+            return Err(GpuError::Missing(format!("texture {tex}")));
+        };
+        if kind != super::textures::TexKind::Owned {
+            return Err(GpuError::Missing("an owned texture to copy into".into()));
+        }
+        let size = self.bindings.textures.size(tex).unwrap_or([0, 0]);
+        let levels = self.bindings.textures.levels(tex).unwrap_or(1);
+        for c in copies {
+            let [lw, lh] = super::textures::level_size(size[0], size[1], c.level);
+            if c.level >= levels || c.width != lw || c.y + c.rows > lh || c.src + c.width as u64 * c.rows as u64 * 4 > src.len() as u64 {
+                return Err(GpuError::Exhausted("image copy outside its level or buffer"));
+            }
+        }
+        use vk::AccessFlags2 as A;
+        use vk::ImageLayout as L;
+        use vk::PipelineStageFlags2 as S;
+        if first {
+            self.barrier_image(image, L::UNDEFINED, L::TRANSFER_DST_OPTIMAL, (S::NONE, A::NONE), (S::COPY, A::TRANSFER_WRITE));
+        }
+        for chunk in copies.chunks(16) {
+            let mut regions = [vk::BufferImageCopy::default(); 16];
+            for (dst, c) in regions.iter_mut().zip(chunk) {
+                *dst = vk::BufferImageCopy::default()
+                    .buffer_offset(c.src)
+                    .buffer_row_length(c.width)
+                    .image_subresource(vk::ImageSubresourceLayers { aspect_mask: vk::ImageAspectFlags::COLOR, mip_level: c.level, base_array_layer: 0, layer_count: 1 })
+                    .image_offset(vk::Offset3D { x: 0, y: c.y as i32, z: 0 })
+                    .image_extent(vk::Extent3D { width: c.width, height: c.rows, depth: 1 });
+            }
+            // SAFETY: the image is in TRANSFER_DST_OPTIMAL (this frame's barrier above, or an
+            // earlier frame's, executed before this one on the one queue); every region was checked
+            // against its level and the buffer; the caller keeps `src` alive past this frame.
+            unsafe { self.dev().cmd_copy_buffer_to_image(self.cb, src.handle(), image, L::TRANSFER_DST_OPTIMAL, &regions[..chunk.len()]) };
+        }
+        if last {
+            self.barrier_image(image, L::TRANSFER_DST_OPTIMAL, L::SHADER_READ_ONLY_OPTIMAL, (S::COPY, A::TRANSFER_WRITE), (S::VERTEX_SHADER | S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ));
+            self.bindings.textures.set_initialised(tex);
+        }
         Ok(())
     }
 

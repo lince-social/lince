@@ -31,6 +31,10 @@ pub struct DeviceInfo {
     pub max_storage_buffer_range: u32,
     pub min_uniform_buffer_offset_alignment: u64,
     pub max_push_constants_size: u32,
+    /// Longest side of a 2D image (pictures are refused above `min(this, MAX_IMAGE_SIDE)`).
+    pub max_image_dimension_2d: u32,
+    /// Sampled images one stage may see: bounds the texture array (`textures::MAX_TEXTURES`).
+    pub max_per_stage_descriptor_sampled_images: u32,
     pub incremental_present: bool,
     pub validation: bool,
     pub memory_types: Vec<String>,
@@ -68,6 +72,8 @@ impl DeviceInfo {
             max_storage_buffer_range: 0,
             min_uniform_buffer_offset_alignment: 0,
             max_push_constants_size: 0,
+            max_image_dimension_2d: 0,
+            max_per_stage_descriptor_sampled_images: 0,
             incremental_present: false,
             validation: false,
             memory_types: Vec::new(),
@@ -436,6 +442,8 @@ fn check_device(instance: &ash::Instance, pdev: vk::PhysicalDevice, cfg: DeviceC
         max_storage_buffer_range: l.max_storage_buffer_range,
         min_uniform_buffer_offset_alignment: l.min_uniform_buffer_offset_alignment,
         max_push_constants_size: l.max_push_constants_size,
+        max_image_dimension_2d: l.max_image_dimension2_d,
+        max_per_stage_descriptor_sampled_images: l.max_per_stage_descriptor_sampled_images,
         incremental_present,
         validation: false,
         memory_types: Vec::new(),

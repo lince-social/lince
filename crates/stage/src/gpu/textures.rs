@@ -14,6 +14,9 @@
 //!   (`FrameEncoder::acquire_foreign`, `release_foreign`). The import is cached per buffer.
 //! - **Owned** (shared-memory windows, Content's images). Written only by copy commands from an
 //!   [`UploadBuffer`] that a worker filled; sampled once its first copy has been recorded.
+//!   Content's pictures are [`ImageTexture`]s: sRGB-encoded with a full mip chain, created on the
+//!   image worker (any thread), placed into the array on the Stage thread, filled over several
+//!   frames, and named by a surface record only once their last copy is recorded.
 
 use super::device::DeviceShared;
 use super::memory::{Buffer, Image, MemoryKind};
@@ -25,8 +28,56 @@ use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd, OwnedFd};
 use std::ptr::NonNull;
 use std::sync::Arc;
 
-/// Elements of the texture array binding.
-pub const MAX_TEXTURES: u32 = 256;
+/// Elements of the texture array binding: program buffers, shared-memory windows and Content's
+/// images together. DECISIONS.md DR-2.
+pub const MAX_TEXTURES: u32 = 4096;
+
+/// Format of Content's pictures: premultiplied, sRGB-encoded RGBA8, filtered in linear light
+/// (the fragment stage encodes the sample again, as the scene blends in encoded space).
+pub const IMAGE_FORMAT: vk::Format = vk::Format::R8G8B8A8_SRGB;
+
+/// Mip levels of a full chain for a `width × height` image.
+pub fn full_levels(width: u32, height: u32) -> u32 {
+    32 - width.max(height).max(1).leading_zeros()
+}
+
+/// Size of mip level `level` of a `width × height` image.
+pub fn level_size(width: u32, height: u32, level: u32) -> [u32; 2] {
+    [(width >> level).max(1), (height >> level).max(1)]
+}
+
+/// Bytes of an RGBA8 image with `levels` mip levels, tightly packed level after level.
+pub fn image_bytes(width: u32, height: u32, levels: u32) -> u64 {
+    (0..levels).map(|l| level_size(width, height, l)).map(|[w, h]| w as u64 * h as u64 * 4).sum()
+}
+
+/// One of Content's pictures before it is placed into the texture array: made on the image
+/// worker, so the allocation never runs on the Stage thread.
+pub struct ImageTexture {
+    image: Image,
+}
+
+impl std::fmt::Debug for ImageTexture {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ImageTexture").field("width", &self.image.width).field("height", &self.image.height).field("levels", &self.image.levels).finish()
+    }
+}
+
+impl ImageTexture {
+    /// An sRGB image of `levels` mip levels, written only by copies.
+    pub fn new(gpu: &Gpu, width: u32, height: u32, levels: u32) -> GpuResult<ImageTexture> {
+        let image = Image::with_levels(gpu, width.max(1), height.max(1), levels, IMAGE_FORMAT, vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST)?;
+        Ok(ImageTexture { image })
+    }
+
+    pub fn size(&self) -> [u32; 2] {
+        [self.image.width, self.image.height]
+    }
+
+    pub fn levels(&self) -> u32 {
+        self.image.levels
+    }
+}
 
 /// The Vulkan format a DRM fourcc is sampled as, and whether its alpha channel is ignored (the
 /// view then reads alpha as one).
@@ -129,6 +180,7 @@ struct Texture {
     memory: vk::DeviceMemory,
     kind: TexKind,
     size: [u32; 2],
+    levels: u32,
     /// Owned: a copy has been recorded (the image left UNDEFINED). Foreign: it was acquired once
     /// (later acquisitions come from GENERAL).
     initialised: bool,
@@ -207,6 +259,21 @@ impl TextureSet {
 
     pub fn size(&self, tex: u32) -> Option<[u32; 2]> {
         self.slots.get(tex as usize)?.as_ref().map(|t| t.size)
+    }
+
+    pub fn levels(&self, tex: u32) -> Option<u32> {
+        self.slots.get(tex as usize)?.as_ref().map(|t| t.levels)
+    }
+
+    /// Places one of Content's pictures into the array; its index, or the picture back when every
+    /// element is taken.
+    pub fn place_image(&mut self, img: ImageTexture) -> Result<u32, ImageTexture> {
+        let Some(slot) = self.free.pop() else {
+            return Err(img);
+        };
+        let (size, levels) = (img.size(), img.levels());
+        let (image, memory, view) = img.image.into_parts();
+        Ok(self.place(slot, Texture { shared: self.shared.clone(), image, view, memory, kind: TexKind::Owned, size, levels, initialised: false }))
     }
 
     fn take_slot(&mut self) -> Result<u32, ImportError> {
@@ -320,7 +387,7 @@ impl TextureSet {
             }
         })();
         match result {
-            Ok((memory, view)) => Ok(self.place(slot, Texture { shared: self.shared.clone(), image, view, memory, kind: TexKind::Foreign, size: [desc.width, desc.height], initialised: false })),
+            Ok((memory, view)) => Ok(self.place(slot, Texture { shared: self.shared.clone(), image, view, memory, kind: TexKind::Foreign, size: [desc.width, desc.height], levels: 1, initialised: false })),
             Err(e) => {
                 // SAFETY: the image was never used.
                 unsafe { self.shared.device.destroy_image(image, None) };
@@ -364,7 +431,7 @@ impl TextureSet {
         } else {
             view
         };
-        Ok(self.place(slot, Texture { shared: self.shared.clone(), image, view, memory, kind: TexKind::Owned, size: [width, height], initialised: false }))
+        Ok(self.place(slot, Texture { shared: self.shared.clone(), image, view, memory, kind: TexKind::Owned, size: [width, height], levels: 1, initialised: false }))
     }
 
     /// Drops texture `tex` once frame `last_submitted` (the newest that may sample it) has

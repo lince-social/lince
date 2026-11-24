@@ -634,6 +634,61 @@ differently from what it says; **interim** something that stands in until a late
   takes a fraction of that). It happens at start and when the layout configuration changes; the
   watchdog records it as an overrun of the "flips and host events" unit.
 
+## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
+
+- **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**
+  (gap: C7 point 3 and wire's `ShellRequest::Image` say what lands, not where the work runs).
+  The image worker allocates the texture (`R8G8B8A8_SRGB`, a full mip chain) and a host-visible
+  upload buffer, copies level 0 and builds every further level on the CPU in linear light: each
+  byte decoded through a 256-entry table, 2 × 2 blocks averaged, encoded through a 65,536-entry
+  table; alpha averaged linearly; a last odd row or column folds into its neighbour's block. The
+  Stage thread only places the texture in the array and records copies. Allocating tens of MiB
+  and building a 4096² chain (tens of milliseconds) never runs on the Stage thread; a chain of GPU
+  blits would put about 4 ms of copies for one such picture into a single frame.
+
+- **DR-2 — The texture array has 4,096 elements** (was 256, D-67). Program buffers, shared-memory
+  windows and Content's pictures share it; Content keeps hundreds of pictures resident under its
+  256 MiB budget. The set is still rewritten whole when a texture comes or goes (D-04), at most
+  once per frame: 4,096 image descriptors per rewrite. Start-up checks
+  `maxPerStageDescriptorSampledImages`. Should the rewrite show in the frame time, the remedy is
+  update-after-bind of single elements, with indices then reused only after their last frame.
+
+- **DR-3 — Uploads are paced: at most 4 MiB of bands per frame, and the frame that records the
+  last band switches the record** (C7 point 3, Content's needs 1, 2 and 5). Bands are rows of one
+  level (at least one row, so a wide level still progresses), pictures in the order they became
+  ready. While bands wait, output 0 composes even with no damage (an upload-only frame acquires
+  and presents like a frame that only uploads glyph rasters). The switch and the damage of the
+  slot's chunks happen inside the frame's recording, before its damage region is taken, so that
+  frame shows the picture; a frame abandoned after recording bands undoes its switches and its
+  bands are recorded again. A 4096² picture with its mips (85 MiB) lands in 22 frames. The old
+  texture draws until the switch and goes after the last frame that sampled it; a newer request
+  for the slot drops an older one still on its way.
+
+- **DR-4 — Pictures are sampled through an sRGB view, trilinear, at a level of detail the vertex
+  stage computes; the fragment stage encodes the sample again** (Content's need 4, with D-16).
+  `SurfaceGpu` grows to 48 bytes: texture size, level count and a flag word beside the texture
+  index. The level is log2 of texels per device px along the rectangle's two axes, a flat varying:
+  exact in an affine frame and free of derivatives, so a partial redraw still equals a full one.
+  The scene blends in encoded space (02d §9.2 for SDR outputs), so the decoded, filtered sample is
+  encoded back to sRGB before the tint; a picture drawn 1:1 gives back its bytes. Program buffers
+  keep their `UNORM` view, one level, pixel for pixel. A prim whose slot lies past the table's
+  buffer draws nothing (the shader tests `arrayLength`), never another slot's picture.
+
+- **DR-5 — Which chunks name a slot: Content flags them, the Stage reads them once** (gap; the
+  coordinator's ruling, `chunk_flags::HAS_IMAGE`). Arena memory is write-combined on the
+  reference GPU, so reading every applied chunk would cost about a millisecond on a large
+  transaction. A flagged chunk is read when it is applied, for the slots of its `Image` prims;
+  the index (arena range → item, slots) is pruned lazily when a slot is damaged. A slot that
+  lands, is replaced, fails or is dropped damages exactly its chunks.
+
+- **DR-6 — Counting and refusing** (Content's need 6). `StageStatus::image_bytes` counts picture
+  textures with their mips (Σ over levels of w·h·4) from the moment they are placed in the array
+  until they are dropped; `images_landed` and `images_failed` count. A side above
+  `min(maxImageDimension2D, slots::MAX_IMAGE_SIDE)`, a pixel count that does not match the size, a
+  slot outside Content's range, an allocation that fails or an array with no free element answers
+  `UiEvent::ImageFailed { slot }` and leaves the slot empty (what it showed is dropped). A
+  `DropImage` is answered with `FreeMsg::Surface` even for a slot that held nothing.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

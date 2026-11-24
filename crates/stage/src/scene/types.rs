@@ -90,13 +90,46 @@ pub struct ClipGpu {
     pub mask: u32,
 }
 
-/// External image source. 32 bytes. Present for the table set; unused by this package's shader.
+/// What an `Image` or `Surface` prim samples now: one record per surface slot (`02d` §8.1,
+/// D-54). 48 bytes. Latching a program buffer or landing a picture is one write of this record.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable, Default)]
 pub struct SurfaceGpu {
+    /// Texture index in the array (0: nothing, the prim draws nothing), in the low 16 bits;
+    /// [`surface_flags`] above.
     pub tex: u32,
     pub alpha: f32,
+    /// Texture size in texels: `width | height << 16`. With the uv transform it gives the level
+    /// of detail the vertex stage computes.
+    pub size: u32,
+    /// Mip levels of the texture (1 for program buffers).
+    pub levels: u32,
+    /// Prim rectangle → texture coordinates: `uv = uv_xf[0..2] · s + uv_xf[2..4] · t + uv_xf[4..6]`
+    /// for `(s, t)` in the unit square over the rectangle.
     pub uv_xf: [f32; 6],
+    pub _pad: [u32; 2],
+}
+
+impl SurfaceGpu {
+    /// The identity mapping: the rectangle shows the whole texture.
+    pub const UV_IDENTITY: [f32; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+
+    /// A record naming texture `tex` of `size` with `levels` mip levels.
+    pub fn new(tex: u32, flags: u32, size: [u32; 2], levels: u32, uv_xf: [f32; 6]) -> SurfaceGpu {
+        SurfaceGpu { tex: (tex & 0xFFFF) | (flags << 16), alpha: 1.0, size: (size[0] & 0xFFFF) | (size[1] << 16), levels: levels.max(1), uv_xf, _pad: [0; 2] }
+    }
+
+    /// The texture index, without the flags.
+    pub fn texture(&self) -> u32 {
+        self.tex & 0xFFFF
+    }
+}
+
+/// Flags of a surface record (`SurfaceGpu::tex >> 16`).
+pub mod surface_flags {
+    /// The texture is sampled through an sRGB view (decoded to linear light, filtered there): the
+    /// fragment stage encodes the sample again, because the scene blends in encoded space.
+    pub const SRGB: u32 = 1;
 }
 
 // ── view uniform ──────────────────────────────────────────────────────────────────────────────
@@ -196,7 +229,7 @@ const _: () = {
     assert!(size_of::<RootGpu>() == 80);
     assert!(size_of::<InnerGpu>() == 40);
     assert!(size_of::<ClipGpu>() == 48);
-    assert!(size_of::<SurfaceGpu>() == 32);
+    assert!(size_of::<SurfaceGpu>() == 48);
     assert!(size_of::<ViewGpu>() == 256);
     assert!(size_of::<FontInstGpu>() == 16);
     assert!(size_of::<GlyphInfo>() == 20);

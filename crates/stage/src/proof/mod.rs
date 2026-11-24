@@ -4,6 +4,7 @@
 //! The driver is the measurement harness. It is the only thread here that sleeps on a timer,
 //! and it is outside the design: its wake-ups are reported separately.
 
+pub mod device;
 pub mod procfs;
 pub mod scenarios;
 

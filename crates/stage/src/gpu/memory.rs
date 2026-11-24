@@ -153,25 +153,37 @@ pub struct Image {
     pub width: u32,
     pub height: u32,
     pub layers: u32,
+    /// Mip levels; the view covers all of them.
+    pub levels: u32,
     pub(crate) format: vk::Format,
 }
 
 impl std::fmt::Debug for Image {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Image").field("width", &self.width).field("height", &self.height).field("layers", &self.layers).field("format", &self.format).finish()
+        f.debug_struct("Image").field("width", &self.width).field("height", &self.height).field("layers", &self.layers).field("levels", &self.levels).field("format", &self.format).finish()
     }
 }
 
 impl Image {
     /// Creates a 2D image (`array == false`) or a 2D array image with `layers` layers.
     pub fn new(gpu: &Gpu, width: u32, height: u32, layers: u32, array: bool, format: vk::Format, usage: vk::ImageUsageFlags) -> GpuResult<Image> {
+        Self::create(gpu, width, height, layers, 1, array, format, usage)
+    }
+
+    /// Creates a 2D image with `levels` mip levels (a picture whose mips are uploaded).
+    pub fn with_levels(gpu: &Gpu, width: u32, height: u32, levels: u32, format: vk::Format, usage: vk::ImageUsageFlags) -> GpuResult<Image> {
+        Self::create(gpu, width, height, 1, levels.max(1), false, format, usage)
+    }
+
+    #[allow(clippy::too_many_arguments, reason = "the fields of one image description")]
+    fn create(gpu: &Gpu, width: u32, height: u32, layers: u32, levels: u32, array: bool, format: vk::Format, usage: vk::ImageUsageFlags) -> GpuResult<Image> {
         let shared = gpu.shared.clone();
         let dev = &shared.device;
         let info = vk::ImageCreateInfo::default()
             .image_type(vk::ImageType::TYPE_2D)
             .format(format)
             .extent(vk::Extent3D { width, height, depth: 1 })
-            .mip_levels(1)
+            .mip_levels(levels)
             .array_layers(layers)
             .samples(vk::SampleCountFlags::TYPE_1)
             .tiling(vk::ImageTiling::OPTIMAL)
@@ -200,7 +212,7 @@ impl Image {
                 .subresource_range(vk::ImageSubresourceRange {
                     aspect_mask: vk::ImageAspectFlags::COLOR,
                     base_mip_level: 0,
-                    level_count: 1,
+                    level_count: levels,
                     base_array_layer: 0,
                     layer_count: layers,
                 });
@@ -215,7 +227,7 @@ impl Image {
             }
         })();
         match result {
-            Ok((memory, view)) => Ok(Image { shared, handle, view, memory, width, height, layers, format }),
+            Ok((memory, view)) => Ok(Image { shared, handle, view, memory, width, height, layers, levels, format }),
             Err(e) => {
                 // SAFETY: the image was never used.
                 unsafe { dev.destroy_image(handle, None) };

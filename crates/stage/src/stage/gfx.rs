@@ -150,6 +150,19 @@ impl Gfx {
         }
     }
 
+    /// Places one of Content's pictures (made on the image worker) into the texture array: its
+    /// index, or `None` when every element is taken. With no GPU there is no picture to place
+    /// and an index is handed out all the same.
+    pub fn place_image(&mut self, image: Option<crate::gpu::ImageTexture>) -> Option<u32> {
+        match self {
+            Gfx::Vulkan(v) => image.and_then(|i| v.bindings.textures.place_image(i).ok()),
+            Gfx::Null(n) => {
+                n.next_tex += 1;
+                Some(n.next_tex)
+            }
+        }
+    }
+
     /// Drops a texture once the frames that may sample it have completed.
     pub fn drop_texture(&mut self, tex: u32) {
         if let Gfx::Vulkan(v) = self {

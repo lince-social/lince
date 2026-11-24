@@ -162,7 +162,18 @@ mod tests {
         assert!(src.contains(&format!("const MAX_FONT_INST: u32 = {}u;", t::MAX_FONT_INST)));
         assert!(src.contains(&format!("ii >> {}u", t::BLOCK_SHIFT)));
         assert!(src.contains(&format!("0x{:X}u", t::BLOCK_PRIMS - 1)));
-        let kinds = [("RECT", t::Kind::Rect), ("SHADOW", t::Kind::Shadow), ("GLYPH", t::Kind::Glyph), ("LINE", t::Kind::Line), ("EDGE", t::Kind::Edge), ("SCRIM", t::Kind::Scrim)];
+        assert!(src.contains(&format!("binding_array<texture_2d<f32>, {}>", super::super::textures::MAX_TEXTURES)));
+        assert!(src.contains(&format!("const SURF_SRGB: u32 = {}u;", t::surface_flags::SRGB)));
+        let kinds = [
+            ("RECT", t::Kind::Rect),
+            ("SHADOW", t::Kind::Shadow),
+            ("GLYPH", t::Kind::Glyph),
+            ("IMAGE", t::Kind::Image),
+            ("SURFACE", t::Kind::Surface),
+            ("LINE", t::Kind::Line),
+            ("EDGE", t::Kind::Edge),
+            ("SCRIM", t::Kind::Scrim),
+        ];
         for (name, kind) in kinds {
             assert!(src.contains(&format!("const KIND_{name}: u32 = {}u;", kind as u32)), "KIND_{name}");
         }

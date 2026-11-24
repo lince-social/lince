@@ -66,7 +66,7 @@ struct Recorded {
 }
 
 /// Damages the box of `row`, grown to its chunk bounds, on every output that shows it.
-fn damage_row_in(shell: &Shell, outputs: &mut [OutputState], row: Row, bounds: &crate::geom::Rect) {
+pub(super) fn damage_row_in(shell: &Shell, outputs: &mut [OutputState], row: Row, bounds: &crate::geom::Rect) {
     let pl = &shell.placements;
     let world = owner_world_rect(pl, row, bounds);
     let rank = pl.z_rank[row as usize];
@@ -270,7 +270,7 @@ impl<H: Host> Stage<H> {
 
         // 6 + 7. No damage and nothing forced: nothing to draw.
         let continuous = self.continuous(o);
-        if self.outputs[o].damage.current.is_empty() && !self.text.has_pending() {
+        if self.outputs[o].damage.current.is_empty() && !self.text.has_pending() && !self.surfaces.images.wants_frame(o) {
             let action = if continuous {
                 // A continuous source is visible but changed nothing this period: look again
                 // at the next vblank.
@@ -315,12 +315,14 @@ impl<H: Host> Stage<H> {
                 // again next time, and so are its program-surface copies.
                 self.mark_tables_dirty();
                 self.surfaces.requeue_uploads(serial);
+                self.images_rolled_back();
                 self.defer(o, t_latch);
                 return;
             }
         };
         let t_submitted = now_ns();
         self.serial = serial;
+        self.images_committed(serial);
         self.status.submissions.fetch_add(1, Ordering::Relaxed);
         self.status.frames[o].fetch_add(1, Ordering::Relaxed);
 
@@ -733,7 +735,7 @@ impl<H: Host> Stage<H> {
     /// into memory that is dropped at the next frame. The frame completes as it is "submitted".
     fn record_null(&mut self, o: usize, serial: u64, target: TargetImage, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT], n: &mut FrameCounts) -> GpuResult<Recorded> {
         let filter_below = self.config().filter_below;
-        let Stage { gfx, tables, text, shell, lists, outputs, upload_scratch, rows_scratch, cmd_scratch, .. } = self;
+        let Stage { gfx, tables, text, shell, lists, outputs, upload_scratch, rows_scratch, cmd_scratch, surfaces, items, .. } = self;
         let Gfx::Null(null) = gfx else {
             return Err(crate::gpu::GpuError::Missing("the null backend".into()));
         };
@@ -745,6 +747,8 @@ impl<H: Host> Stage<H> {
             let h = shell.placements.half_ext[row as usize];
             damage_row_in(shell, outputs, row, &crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]));
         }
+        // Pictures: the same bands as on a device, copied nowhere.
+        n.image_bytes = super::images::frame_step(&mut surfaces.images, tables, items, shell, outputs, &mut |_, _, _, _, _| Ok(()))? as u32;
         let out = &mut outputs[o];
         let bounds = out.damage.bounds();
         let region = out.damage.for_age(target.age).for_drawing(bounds);
@@ -786,7 +790,7 @@ impl<H: Host> Stage<H> {
             return r;
         }
         let filter_below = self.config().filter_below;
-        let Stage { gfx, tables, text, shell, lists, outputs, upload_scratch, rows_scratch, cmd_scratch, surfaces, .. } = self;
+        let Stage { gfx, tables, text, shell, lists, outputs, upload_scratch, rows_scratch, cmd_scratch, surfaces, items, .. } = self;
         let Gfx::Vulkan(vk) = gfx else {
             return Err(crate::gpu::GpuError::Missing("a Vulkan device".into()));
         };
@@ -820,6 +824,13 @@ impl<H: Host> Stage<H> {
             let h = shell.placements.half_ext[row as usize];
             damage_row_in(shell, outputs, row, &crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]));
         }
+
+        // Pictures: this frame's bands (C7 point 3). One that lands switches its record and
+        // damages its chunks here, before the region is taken, so this frame shows it.
+        n.image_bytes = super::images::frame_step(&mut surfaces.images, tables, items, shell, outputs, &mut |tex, mem, bands, first, last| match mem {
+            super::windows::UploadMem::Gpu(b) => enc.upload_image(tex, b, bands, first, last),
+            super::windows::UploadMem::Plain(_) => Ok(()),
+        })? as u32;
 
         // The region this target needs: what changed since it last held a frame.
         let out = &mut outputs[o];

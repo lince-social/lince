@@ -109,6 +109,8 @@ pub struct FrameCounts {
     pub list_rebuilds: u32,
     pub view_updates: u32,
     pub poses_sampled: u32,
+    /// Bytes of picture bands copied into textures (at most `stage::images::IMAGE_UPLOAD_BYTES`).
+    pub image_bytes: u32,
 }
 
 /// One composed frame.

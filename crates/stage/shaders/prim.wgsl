@@ -62,9 +62,12 @@ struct Style {
 struct SurfaceGpu {
     tex: u32,
     alpha: f32,
+    size: u32,
+    levels: u32,
     uv0: vec2<f32>,
     uv1: vec2<f32>,
     uv2: vec2<f32>,
+    pad: vec2<u32>,
 }
 struct FontInstGpu {
     size: f32,
@@ -120,7 +123,9 @@ struct ViewGpu {
 @group(0) @binding(14) var<storage, read> curve_base: array<u32>;
 @group(0) @binding(15) var<storage, read> curves: array<u32>;
 // Program buffers, shared-memory windows, Content's images; element 0 is empty (C7).
-@group(0) @binding(16) var surface_tex: binding_array<texture_2d<f32>, 256>;
+@group(0) @binding(16) var surface_tex: binding_array<texture_2d<f32>, 4096>;
+// Trilinear over every level, clamped to the edge.
+@group(0) @binding(17) var tex_samp: sampler;
 
 // ── constants (shared with src/scene/types.rs) ─────────────────────────────────────────────────
 
@@ -152,6 +157,9 @@ const VF_CAPTURE: u32 = 4u;
 const VF_SCALING: u32 = 8u;
 const VF_MOVING: u32 = 16u;
 const VF_NO_SHADOW: u32 = 32u;
+
+// Surface record flags (SurfaceGpu.tex >> 16).
+const SURF_SRGB: u32 = 1u;
 
 const NONE: u32 = 0xFFFFFFFFu;
 const MAX_FONT_INST: u32 = 256u;
@@ -631,15 +639,27 @@ fn vs_main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     } else if kind == KIND_IMAGE || kind == KIND_SURFACE {
         // A texture over the rectangle a = (x, y, w, h) of the node; the surface record says
         // which texture is shown now and how the rectangle maps onto it (C7 point 1).
-        let surf = surfaces[prim.style >> 12u];
-        if surf.tex == 0u {
-            return culled(); // nothing latched yet: draws nothing
+        let slot = prim.style >> 12u;
+        if slot >= arrayLength(&surfaces) {
+            return culled(); // a slot no record covers yet: draws nothing (never another's)
+        }
+        let surf = surfaces[slot];
+        let tex = surf.tex & 0xFFFFu;
+        if tex == 0u {
+            return culled(); // nothing latched or landed yet: draws nothing
         }
         let p = prim.a.xy + prim.a.zw * corner;
         dev = f.o + f.bx * p.x + f.by * p.y;
         out.local = surf.uv0 * corner.x + surf.uv1 * corner.y + surf.uv2;
         out.colour = colour * surf.alpha;
-        out.info = vec4<u32>(kind, MODE_TEXTURE, surf.tex, 0u);
+        // Level of detail from texels per device px along the rectangle's two axes, here and not
+        // from derivatives in the fragment stage (D-16): the frame is affine, so it is exact.
+        let tsize = vec2<f32>(f32(surf.size & 0xFFFFu), f32(surf.size >> 16u));
+        let rx = length(surf.uv0 * tsize) / max(abs(prim.a.z) * sx, 1e-6);
+        let ry = length(surf.uv1 * tsize) / max(abs(prim.a.w) * sy, 1e-6);
+        let top = f32(max(surf.levels, 1u) - 1u);
+        out.shape = vec4<f32>(clamp(log2(max(max(rx, ry), 1e-6)), 0.0, top), 0.0, 0.0, 0.0);
+        out.info = vec4<u32>(kind, MODE_TEXTURE, tex, surf.tex >> 16u);
     } else {
         // Gradient, PickerHsv, PickerHue: later packages.
         return culled();
@@ -698,6 +718,13 @@ fn sd_rrect(p: vec2<f32>, half: vec2<f32>, radii: vec4<f32>) -> f32 {
     let r = select(r_top, r_bot, bottom);
     let q = abs(p) - half + vec2<f32>(r, r);
     return min(max(q.x, q.y), 0.0) + length(max(q, vec2<f32>(0.0, 0.0))) - r;
+}
+
+// Linear light → sRGB encoding, per channel.
+fn srgb_encode(c: vec3<f32>) -> vec3<f32> {
+    let lo = c * 12.92;
+    let hi = 1.055 * pow(max(c, vec3<f32>(0.0031308)), vec3<f32>(1.0 / 2.4)) - vec3<f32>(0.055);
+    return select(hi, lo, c <= vec3<f32>(0.0031308));
 }
 
 fn coverage(d: f32) -> f32 {
@@ -874,8 +901,13 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     } else if mode == MODE_GLYPH_CURVE {
         cov = curve_coverage(in.info.w, in.local, in.shape.xy);
     } else if mode == MODE_TEXTURE {
-        // Premultiplied texels times the premultiplied tint.
-        colour = textureSampleLevel(surface_tex[in.info.z], atlas_samp, in.local, 0.0) * in.colour;
+        // Premultiplied texels times the premultiplied tint. An sRGB picture was decoded and
+        // filtered in linear light; it is encoded again, as everything blends in encoded space.
+        var t = textureSampleLevel(surface_tex[in.info.z], tex_samp, in.local, in.shape.x);
+        if (in.info.w & SURF_SRGB) != 0u {
+            t = vec4<f32>(srgb_encode(t.rgb), t.a);
+        }
+        colour = t * in.colour;
         cov = 1.0;
     } else if mode == MODE_SEGMENT {
         let len = in.shape.x;

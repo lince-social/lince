@@ -41,6 +41,8 @@ pub enum Binding {
     /// Program buffers, shared-memory windows and Content's images, by texture index
     /// (`textures::MAX_TEXTURES` elements; index 0 is empty).
     SurfaceTex = 16,
+    /// The sampler of `SurfaceTex`: trilinear, clamped to the edge, every mip level.
+    TexSampler = 17,
 }
 
 /// The mutable tables: one GPU copy each, changed only by staged copy commands (invariant G3).
@@ -105,6 +107,8 @@ pub struct SceneBindings {
     pub(crate) layout: vk::DescriptorSetLayout,
     pool: vk::DescriptorPool,
     sampler: vk::Sampler,
+    /// Trilinear, every level: pictures and program surfaces.
+    tex_sampler: vk::Sampler,
     current: vk::DescriptorSet,
     /// A binding changed since `current` was written.
     stale: bool,
@@ -152,6 +156,7 @@ fn layout_bindings() -> Vec<vk::DescriptorSetLayoutBinding<'static>> {
         b(Binding::CurveBase, T::STORAGE_BUFFER, 1, S::VERTEX),
         b(Binding::Curves, T::STORAGE_BUFFER, 1, S::FRAGMENT),
         b(Binding::SurfaceTex, T::SAMPLED_IMAGE, MAX_TEXTURES, S::FRAGMENT),
+        b(Binding::TexSampler, T::SAMPLER, 1, S::FRAGMENT),
     ]
 }
 
@@ -169,6 +174,9 @@ impl SceneBindings {
         }
         if !shared.info.sampled_image_non_uniform {
             return Err(GpuError::Missing("non-uniform indexing of sampled image arrays".into()));
+        }
+        if shared.info.max_per_stage_descriptor_sampled_images < MAX_TEXTURES + 1 {
+            return Err(GpuError::Missing(format!("{} sampled images per stage", MAX_TEXTURES + 1)));
         }
         if shared.info.min_uniform_buffer_offset_alignment > size_of::<ViewGpu>() as u64 {
             return Err(GpuError::Missing("uniform offset alignment of at most 256 bytes".into()));
@@ -196,7 +204,7 @@ impl SceneBindings {
         let sizes = [
             vk::DescriptorPoolSize { ty: vk::DescriptorType::STORAGE_BUFFER, descriptor_count: storage_buffers * MAX_SETS },
             vk::DescriptorPoolSize { ty: vk::DescriptorType::SAMPLED_IMAGE, descriptor_count: MAX_SETS * (1 + MAX_TEXTURES) },
-            vk::DescriptorPoolSize { ty: vk::DescriptorType::SAMPLER, descriptor_count: MAX_SETS },
+            vk::DescriptorPoolSize { ty: vk::DescriptorType::SAMPLER, descriptor_count: 2 * MAX_SETS },
             vk::DescriptorPoolSize { ty: vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC, descriptor_count: MAX_SETS },
         ];
         let pool_info = vk::DescriptorPoolCreateInfo::default().max_sets(MAX_SETS).pool_sizes(&sizes).flags(vk::DescriptorPoolCreateFlags::FREE_DESCRIPTOR_SET);
@@ -231,11 +239,36 @@ impl SceneBindings {
             }
         };
 
+        // Pictures and program surfaces: trilinear over whatever levels a texture has (a level
+        // of detail the vertex stage computes; a single-level texture always samples level 0).
+        let tex_info = vk::SamplerCreateInfo::default()
+            .mag_filter(vk::Filter::LINEAR)
+            .min_filter(vk::Filter::LINEAR)
+            .mipmap_mode(vk::SamplerMipmapMode::LINEAR)
+            .max_lod(vk::LOD_CLAMP_NONE)
+            .address_mode_u(vk::SamplerAddressMode::CLAMP_TO_EDGE)
+            .address_mode_v(vk::SamplerAddressMode::CLAMP_TO_EDGE)
+            .address_mode_w(vk::SamplerAddressMode::CLAMP_TO_EDGE);
+        // SAFETY: valid create info.
+        let tex_sampler = match unsafe { dev.create_sampler(&tex_info, None) } {
+            Ok(s) => s,
+            Err(e) => {
+                // SAFETY: the three objects are unused.
+                unsafe {
+                    dev.destroy_sampler(sampler, None);
+                    dev.destroy_descriptor_pool(pool, None);
+                    dev.destroy_descriptor_set_layout(layout, None);
+                }
+                return Err(GpuError::Vk(e, "vkCreateSampler"));
+            }
+        };
+
         let mut this = SceneBindings {
             shared,
             layout,
             pool,
             sampler,
+            tex_sampler,
             current: vk::DescriptorSet::null(),
             stale: true,
             retired: Vec::with_capacity(16),
@@ -388,6 +421,7 @@ impl SceneBindings {
         let view_info = [vk::DescriptorBufferInfo { buffer: self.staging, offset: 0, range: size_of::<ViewGpu>() as u64 }];
         let atlas_info = [vk::DescriptorImageInfo { sampler: vk::Sampler::null(), image_view: self.atlas.view, image_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL }];
         let sampler_info = [vk::DescriptorImageInfo { sampler: self.sampler, image_view: vk::ImageView::null(), image_layout: vk::ImageLayout::UNDEFINED }];
+        let tex_sampler_info = [vk::DescriptorImageInfo { sampler: self.tex_sampler, image_view: vk::ImageView::null(), image_layout: vk::ImageLayout::UNDEFINED }];
         let tex_infos: Vec<vk::DescriptorImageInfo> = self
             .textures
             .views()
@@ -412,6 +446,7 @@ impl SceneBindings {
         writes.push(vk::WriteDescriptorSet::default().dst_set(set).dst_binding(Binding::Atlas as u32).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&atlas_info));
         writes.push(vk::WriteDescriptorSet::default().dst_set(set).dst_binding(Binding::AtlasSampler as u32).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&sampler_info));
         writes.push(vk::WriteDescriptorSet::default().dst_set(set).dst_binding(Binding::SurfaceTex as u32).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&tex_infos));
+        writes.push(vk::WriteDescriptorSet::default().dst_set(set).dst_binding(Binding::TexSampler as u32).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&tex_sampler_info));
         // SAFETY: `set` is fresh and bound nowhere; every buffer, view and sampler named is
         // alive and stays alive at least as long as the set (they are retired together).
         unsafe { dev.update_descriptor_sets(&writes, &[]) };
@@ -438,6 +473,7 @@ impl Drop for SceneBindings {
         // its sets.
         unsafe {
             self.shared.device.destroy_sampler(self.sampler, None);
+            self.shared.device.destroy_sampler(self.tex_sampler, None);
             self.shared.device.destroy_descriptor_pool(self.pool, None);
             self.shared.device.destroy_descriptor_set_layout(self.layout, None);
         }

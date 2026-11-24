@@ -51,14 +51,14 @@ pub(crate) enum UploadMem {
 }
 
 impl UploadMem {
-    fn bytes_mut(&mut self) -> &mut [u8] {
+    pub(crate) fn bytes_mut(&mut self) -> &mut [u8] {
         match self {
             UploadMem::Gpu(b) => b.bytes_mut(),
             UploadMem::Plain(v) => v,
         }
     }
 
-    fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         match self {
             UploadMem::Gpu(b) => b.len(),
             UploadMem::Plain(v) => v.len(),
@@ -234,6 +234,8 @@ pub(crate) struct Surfaces {
     upload_tx: Option<Sender<UploadJob>>,
     upload_rx: Option<Receiver<UploadDone>>,
     upload_join: Option<std::thread::JoinHandle<()>>,
+    /// Content's pictures (`stage::images`): they share the texture array and the records.
+    pub(crate) images: super::images::Images,
 }
 
 impl std::fmt::Debug for Surfaces {
@@ -255,13 +257,11 @@ impl Surfaces {
         })
     }
 
-    /// The record of a surface showing texture `tex` of a buffer of `size`.
-    fn record(tex: u32, y_inverted: bool) -> SurfaceGpu {
-        if y_inverted {
-            SurfaceGpu { tex, alpha: 1.0, uv_xf: [1.0, 0.0, 0.0, -1.0, 0.0, 1.0] }
-        } else {
-            SurfaceGpu { tex, alpha: 1.0, uv_xf: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0] }
-        }
+    /// The record of a surface showing texture `tex` of a buffer of `size` (single level,
+    /// sampled as its bytes are: program buffers are composed in encoded space as they are).
+    fn record(tex: u32, size: [u32; 2], y_inverted: bool) -> SurfaceGpu {
+        let uv = if y_inverted { [1.0, 0.0, 0.0, -1.0, 0.0, 1.0] } else { SurfaceGpu::UV_IDENTITY };
+        SurfaceGpu::new(tex, 0, size, 1, uv)
     }
 
     /// Records this frame's texture copies and takes the program buffers it samples. Before
@@ -817,13 +817,14 @@ impl<H: Host> Stage<H> {
     /// Copies the worker finished: the shm buffer goes back to its program at once; the GPU copy
     /// and the latch happen at the next compose. Returns whether anything arrived.
     pub(crate) fn on_uploads(&mut self) -> bool {
+        let pictures = self.on_image_results();
         let mut done = Vec::new();
         if let Some(rx) = self.surfaces.upload_rx.as_mut() {
             while let Some(d) = rx.recv() {
                 done.push(d);
             }
         }
-        let any = !done.is_empty();
+        let any = pictures || !done.is_empty();
         for d in done {
             let UploadDone { surface, serial, mem, rects, ok } = d;
             let Some(s) = self.surfaces.surfaces.get_mut(&surface) else {
@@ -892,7 +893,7 @@ impl<H: Host> Stage<H> {
             }
             let slot = s.slot;
             let damage = if first_or_resized { vec![full(size)] } else { clip_rects(&p.damage, size) };
-            self.tables.surfaces.write(slot, Surfaces::record(tex, y_inverted));
+            self.tables.surfaces.write(slot, Surfaces::record(tex, size, y_inverted));
             if let Some(old) = old
                 && old != p.buffer
                 && matches!(self.surfaces.buffers.get(&old).map(|b| &b.kind), Some(BufKind::Dmabuf { .. }))
@@ -1053,6 +1054,10 @@ impl<H: Host> Stage<H> {
     /// Whether an output must compose (or at least latch) for surfaces: a frame callback is
     /// owed to a surface visible there.
     pub(crate) fn surfaces_want_frame(&self, o: usize) -> bool {
+        // Pictures on their way ride on this output's frames.
+        if self.surfaces.images.wants_frame(o) {
+            return true;
+        }
         if self.surfaces.surfaces.is_empty() {
             return false;
         }
@@ -1062,6 +1067,7 @@ impl<H: Host> Stage<H> {
 
     /// Frame `serial` completed: releases that waited for it, upload buffers it read.
     pub(crate) fn surfaces_completed(&mut self, serial: u64) {
+        self.images_completed(serial);
         while let Some(&(s, buffer)) = self.surfaces.retire.front() {
             if s > serial {
                 break;

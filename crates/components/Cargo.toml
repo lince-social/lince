@@ -20,3 +20,5 @@ smallvec = { version = "=1.16.6", features = ["union", "const_generics"] }
 # Tests only: the tools driven through the real Stage on its null host.
 lince-stage = { path = "../stage" }
 lince-wire = { path = "../wire" }
+# Tests only: the tools with the real Dynamics thread (an Area's rules decided there).
+lince-dynamics = { path = "../dynamics" }

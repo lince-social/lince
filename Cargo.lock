@@ -9194,6 +9194,7 @@ name = "lince-components"
 version = "0.1.0"
 dependencies = [
  "lince-content",
+ "lince-dynamics",
  "lince-stage",
  "lince-wire",
  "rustc-hash 2.1.3",

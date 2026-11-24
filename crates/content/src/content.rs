@@ -197,8 +197,15 @@ impl Content {
                 }
             }
             UiEvent::Focus { item, gained, .. } => {
-                if !gained && self.w.focus.is_some_and(|f| f.0 == item) {
-                    self.w.set_focus(None);
+                if gained {
+                    self.w.stage_focus = Some(item);
+                } else {
+                    if self.w.stage_focus == Some(item) {
+                        self.w.stage_focus = None;
+                    }
+                    if self.w.focus.is_some_and(|f| f.0 == item) {
+                        self.w.set_focus(None);
+                    }
                 }
             }
             UiEvent::Spawned { owner, batch, items } => self.w.spawned(owner, batch, items),
@@ -245,21 +252,21 @@ impl Content {
             DynContentEvent::Suspended { areas, conflict, .. } => {
                 for a in areas.iter() {
                     self.areas.insert(*a, AreaStatus::Suspended(conflict.clone()));
+                    self.w.set_area_status(*a, AreaStatus::Suspended(conflict.clone()));
                 }
-                self.w.session_status_changed(0, 0);
             }
             DynContentEvent::Paused { area, reason, .. } => {
                 self.areas.insert(area, AreaStatus::Paused(reason));
-                self.w.session_status_changed(0, 0);
+                self.w.set_area_status(area, AreaStatus::Paused(reason));
             }
             _ => {}
         }
     }
 
-    /// Resumes a suspended or paused Area.
+    /// Resumes a suspended or paused Area ([`World::resume_area`]).
     pub fn resume_area(&mut self, area: AreaId) {
         self.areas.insert(area, AreaStatus::Active);
-        self.w.dyn_out.push(DynCmd::Resume { area });
+        self.w.resume_area(area);
     }
 
     /// Receipts of Area writes go back to Dynamics.
@@ -592,6 +599,8 @@ impl Content {
         publish(&mut self.w, &mut txn);
         txn.shell.append(&mut self.w.shell);
         txn.ime = self.ime_state();
+        // A tool handed the keyboard focus to another item: the Stage's focus follows (C12.2).
+        txn.focused = self.w.focus_moved.take();
         self.w.text.take_defs(&mut txn.font_defs, &mut txn.glyph_defs);
         self.w.flush_text_ops();
         if let Some(a) = &mut self.access {

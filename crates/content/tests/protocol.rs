@@ -440,6 +440,8 @@ fn the_wheel_reaches_a_nodes_handler() {
     d.attach();
     let n = d.find(Role::Label, "November").unwrap();
     let ver = d.c.w.rows.ver[n as usize];
+    let map = d.items[&1].hit.last().unwrap().0.clone();
+    assert!(map.regions().iter().any(|r| r.target.0 == n && r.flags & lince_wire::hit_flags::WHEEL != 0), "its region asks the Stage for the wheel");
     let wheel = |d: &mut StageDouble, bind_gen: u32, seq: u64| d.send(UiEvent::Pointer { seq, source: PointerSource::Mouse, item: 1, node: NodeRef(n), bind_gen, kind: PointerKind::Wheel { delta: [0.0, 24.0], steps: [0.0, 1.0] }, local: [10.0, 10.0], mods: Mods(0), pen: None, time: 0 });
     wheel(&mut d, ver, 900);
     d.pump();
@@ -447,4 +449,29 @@ fn the_wheel_reaches_a_nodes_handler() {
     wheel(&mut d, ver.wrapping_add(7), 901);
     d.pump();
     assert_eq!(months.get(), 1, "a wheel aimed at another binding does nothing");
+}
+
+/// A tool hands the keyboard focus to another item (a notification opening its thread): the
+/// Stage's focus follows with the next transaction, and keys go there.
+#[test]
+fn a_tool_hands_the_keyboard_focus_to_another_item() {
+    let mut d = double();
+    for (item, name) in [(1u32, "First"), (2, "Second")] {
+        d.w().add_item(item, name, Rc::new(move |w: &mut World, _, root| {
+            let f = w.field(root, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), panel(), ink(14.0), lince_content::world::FieldBinding::Local, false);
+            w.semantics(f, Semantics { role: Role::TextInput, name: Some(name.into()), ..Default::default() });
+        }));
+        d.place(item, [0.0, (item as f32 - 1.0) * 100.0], [300.0, 60.0], Lod::Live);
+    }
+    d.pump();
+    d.attach();
+    d.click(Role::TextInput, "First").unwrap();
+    assert_eq!(d.focus, Some(1));
+    let second = d.find(Role::TextInput, "Second").unwrap();
+    d.w().set_focus(Some(second));
+    d.pump();
+    assert_eq!(d.focus, Some(2), "the Stage's focus followed");
+    d.text("hello");
+    d.wait(lince_content::harness::Wait::Value(Role::TextInput, "Second".into(), "hello".into()), 3).unwrap();
+    d.wait(lince_content::harness::Wait::Value(Role::TextInput, "First".into(), "".into()), 3).unwrap();
 }

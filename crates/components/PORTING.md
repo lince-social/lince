@@ -119,7 +119,9 @@ Stage's: never set it, never read it to draw.
   typed (a completion list, a live search) reads `w.field_value(field)`: text and caret,
   tracked. The wheel over a node that wants it (a calendar's months): `.wheel = Some(Rc::new(|w,
   node, steps| ..))` in its handlers.
-- Focus: `w.set_focus(Some(node))`; Tab order is tree order of focusable nodes.
+- Focus: `w.set_focus(Some(node))`; Tab order is tree order of focusable nodes. A node in
+  another item hands the keyboard focus over (a notification opening its thread): the Stage's
+  focus follows with the next transaction, and keys go there.
 - **View state survives the item being released and rebuilt**: keep it in signals created in a
   scope outside every item's rows, keyed by what it belongs to: a Record (`card::ViewStore`) or
   the item (`lince_content::view_state::PerItem<T>`: `store.get_or_make(w, item, |w| ..)` in the

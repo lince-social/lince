@@ -11,12 +11,13 @@
 use crate::card::{self, MUTED};
 use crate::protein::{protein_area, ProteinDef};
 use lince_content::bus::{SubId, Value};
+use lince_content::content::AreaStatus;
 use lince_content::place::{AreaDef, SpawnMode};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{Action, NodeKind, Role, Semantics};
 use lince_content::style::{rgba, LayoutStyle, Sizing, Visual};
 use lince_content::view_state::PerItem;
-use lince_content::vocab::{AreaRules, Decimal, ItemId, QuantityOp, Rule};
+use lince_content::vocab::{AreaRules, Conflict, Decimal, ItemId, PauseReason, QuantityOp, Rule};
 use lince_content::world::{Builder, FieldBinding, World};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -131,7 +132,7 @@ pub fn kanban_in(def: KanbanDef, store: Rc<KanbanStore>) -> Builder {
                 });
             });
         });
-        for &(title, qty, concept) in COLUMNS.iter() {
+        for (k, &(title, qty, concept)) in COLUMNS.iter().enumerate() {
             let col = w.node(board, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).gap(4.0).pad(6.0), Visual { fill: rgba(246, 247, 250, 255), radius: 6.0, ..Visual::NONE });
             let head = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
             w.label(head, LayoutStyle::default(), card::text(14.0, card::INK), title);
@@ -158,8 +159,31 @@ pub fn kanban_in(def: KanbanDef, store: Rc<KanbanStore>) -> Builder {
                 w.create_record(values);
             })));
             w.semantics(add, Semantics { role: Role::Button, name: Some(format!("Add a task to {title}").into()), ..Default::default() });
+            column_status(w, col, item, k as u32 + 1, title);
         }
     })
+}
+
+/// A column whose rules Dynamics suspended or paused says so, with "Resume" (`05z` §6, R22).
+fn column_status(w: &mut World, col: lince_content::rows::NodeIdx, item: ItemId, key: u32, title: &'static str) {
+    let holder = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0), Visual::NONE);
+    w.effect(move |w| {
+        // Named by the Stage first; then what Dynamics says about it.
+        let _ = w.placed_signal();
+        let Some(area) = w.area_id(item, key) else { return };
+        let why = match w.area_status(area) {
+            AreaStatus::Active => return,
+            AreaStatus::Suspended(Conflict::Refused) => "Property changes inactive. The backend refused a change this column asked for.",
+            AreaStatus::Suspended(_) => "Property changes inactive. Overlapping Areas request conflicting Record changes.",
+            AreaStatus::Paused(PauseReason::Cycle) => "Paused: cards crossed this column back and forth too often.",
+            AreaStatus::Paused(_) => "Paused: too many Records are remembered.",
+        };
+        let l = w.label(holder, LayoutStyle::default().w(Sizing::Fill(1.0)), card::text(11.0, MUTED), why);
+        w.semantics(l, Semantics { role: Role::Label, name: Some(format!("{title} rules").into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
+        let b = w.label(holder, LayoutStyle::default().pad(2.0), card::text(12.0, card::ACCENT), "Resume");
+        w.on_click(b, Action::Fn(Rc::new(move |w: &mut World, _| w.resume_area(area))));
+        w.semantics(b, Semantics { role: Role::Button, name: Some(format!("Resume {title}").into()), ..Default::default() });
+    });
 }
 
 /// The settings panel: the Protein reference, "Apply" (the board's query is issued again with

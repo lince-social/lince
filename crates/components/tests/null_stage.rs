@@ -257,3 +257,44 @@ fn a_protein_area_groups_its_cards_through_the_real_stage() {
     assert!(b[0] > a[0], "row 2's card now right of row 1's: {a:?} {b:?}");
     rig.stop();
 }
+
+/// A plain scroll node (a stack of notices, a card's scrolling property) comes to rest with
+/// short content and with long content: idle makes no frames (P1).
+#[test]
+fn a_plain_scroll_node_comes_to_rest() {
+    use lince_content::rows::NodeKind;
+    use lince_content::style::{LayoutStyle, Sizing, Visual};
+    use lince_content::world::World;
+    for (n, body) in [(0u32, lince_content::world::BodyHit::Whole), (2, lince_content::world::BodyHit::Whole), (40, lince_content::world::BodyHit::Whole), (0, lince_content::world::BodyHit::None), (2, lince_content::world::BodyHit::None)] {
+        let fonts = lince_stage::text::font::ui_font_db().unwrap();
+        let (stage_ends, content_ends, _dynamics) = lince_wire::channels().unwrap();
+        let cfg = NullStageConfig { fonts: Some(fonts.clone()), ..NullStageConfig::default() };
+        let (stage, grants, item) = spawn_null(cfg, stage_ends, |stage| {
+            let ws = stage.add_workspace();
+            let view = stage.add_view(0, ws);
+            stage.set_camera(view, [400.0, 240.0], 1.0);
+            stage.add_item(ws, Pose::flat(400.0, 240.0), [150.0, 100.0, 0.0], 0xFF20_2020, Authority::Authored).unwrap()
+        })
+        .expect("the null host starts");
+        let content = std::thread::spawn(move || {
+            let mut c = Content::new(grants, fonts).expect("content");
+            c.w.add_item(item, "Stack", std::rc::Rc::new(move |w: &mut World, it, root| {
+                if let Some(i) = w.items.get_mut(&it) {
+                    i.body = body;
+                }
+                // Bottom-aligned, as a stack of notices; each notice its own chunk with a shadow.
+                let sc = w.node(root, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y().align(lince_content::style::Align::Start, lince_content::style::Align::End).gap(8.0), Visual::NONE);
+                for i in 0..n {
+                    let b = w.owner_node(sc, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(12.0).gap(8.0), Visual { fill: lince_content::style::rgba(250, 250, 252, 255), radius: 8.0, shadow: Some(([0.0, 3.0, 10.0, 0.0], lince_content::style::rgba(0, 0, 0, 60))), ..Visual::NONE });
+                    w.bound_label(b, LayoutStyle::default().w(Sizing::Fill(1.0)), lince_components::card::text(13.0, lince_components::card::INK), move |_| format!("notice {i}").into());
+                }
+            }));
+            let _ = c.run(content_ends, None);
+        });
+        let rest = stage.settle(Duration::from_millis(250), Duration::from_secs(10));
+        let (txns, frames) = (stage.status.txns.load(Ordering::Relaxed), stage.status.frames[0].load(Ordering::Relaxed));
+        stage.stop().unwrap();
+        content.join().unwrap();
+        assert!(rest, "{n} notices, body {body:?}: at rest (Content sent {txns} transactions, the Stage composed {frames} frames)");
+    }
+}

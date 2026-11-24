@@ -218,6 +218,13 @@ pub struct World {
     kept: FxHashMap<ItemId, ScopeId>,
     /// Stick-to-end intents of plain scroll nodes, sent with their next update.
     pub(crate) scroll_sticks: FxHashMap<NodeIdx, bool>,
+    /// What each Area of Influence is doing, from Dynamics (absent: active).
+    pub area_status: FxHashMap<lince_wire::dynamics::AreaId, crate::content::AreaStatus>,
+    area_sig: Option<crate::reactive::SignalId>,
+    /// The native item the Stage's keyboard focus is on, as Content last heard or said.
+    pub stage_focus: Option<ItemId>,
+    /// A focus hand-over to another item, for the next transaction (`Txn::focused`).
+    pub focus_moved: Option<Option<ItemId>>,
 }
 
 /// Named user operations (`05ah` #35: "completing and undoing are operations the tutorial can
@@ -338,6 +345,10 @@ impl World {
             ops: Operations::default(),
             kept: FxHashMap::default(),
             scroll_sticks: FxHashMap::default(),
+            area_status: FxHashMap::default(),
+            area_sig: None,
+            stage_focus: None,
+            focus_moved: None,
         }
     }
 
@@ -740,9 +751,17 @@ impl World {
 
     // ── focus ────────────────────────────────────────────────────────────────────────────────
 
-    /// Moves Content's focus to `n` (or nowhere). Leaving a field ends its composition.
+    /// Moves Content's focus to `n` (or nowhere). Leaving a field ends its composition. A node
+    /// in another item than the one the Stage's focus is on hands the keyboard focus over: the
+    /// Stage's focus follows with the next transaction (a notification opening its thread).
     pub fn set_focus(&mut self, to: Option<NodeIdx>) {
         let new = to.filter(|n| self.rows.is_live(*n)).map(|n| (self.rows.item[n as usize], n));
+        if let Some((item, _)) = new
+            && self.stage_focus != Some(item)
+        {
+            self.stage_focus = Some(item);
+            self.focus_moved = Some(Some(item));
+        }
         if new == self.focus {
             return;
         }
@@ -871,6 +890,46 @@ impl World {
 
     /// Tracks the Stage's answers to placements: a computation that reads it re-runs when items
     /// are spawned or Areas named.
+    /// What an Area of Influence is doing (`05z` §6, R22), tracked: a computation that reads it
+    /// re-runs when Dynamics suspends or pauses the Area, or the user resumes it.
+    pub fn area_status(&mut self, area: lince_wire::dynamics::AreaId) -> crate::content::AreaStatus {
+        let s = self.area_signal();
+        self.track_signal(s);
+        self.area_status.get(&area).cloned().unwrap_or(crate::content::AreaStatus::Active)
+    }
+
+    /// The Dynamics Area that the Stage made for Area `key` of `owner`, once named.
+    pub fn area_id(&self, owner: ItemId, key: u32) -> Option<lince_wire::dynamics::AreaId> {
+        self.placed.get(&owner).and_then(|o| o.areas.get(&key)).map(|a| a.1)
+    }
+
+    /// Dynamics suspended or paused an Area, or it is active again.
+    pub fn set_area_status(&mut self, area: lince_wire::dynamics::AreaId, status: crate::content::AreaStatus) {
+        let changed = if status == crate::content::AreaStatus::Active { self.area_status.remove(&area).is_some() } else { self.area_status.insert(area, status.clone()) != Some(status) };
+        if changed {
+            let s = self.area_signal();
+            self.notify(s);
+        }
+    }
+
+    /// The user resumes a suspended or paused Area: its rules apply again.
+    pub fn resume_area(&mut self, area: lince_wire::dynamics::AreaId) {
+        self.set_area_status(area, crate::content::AreaStatus::Active);
+        self.dyn_out.push(lince_wire::DynCmd::Resume { area });
+    }
+
+    fn area_signal(&mut self) -> crate::reactive::SignalId {
+        match self.area_sig {
+            Some(s) => s,
+            None => {
+                let root = self.rt.root();
+                let s = self.within(root, |w| w.signal(())).id;
+                self.area_sig = Some(s);
+                s
+            }
+        }
+    }
+
     pub fn placed_signal(&mut self) -> crate::reactive::SignalId {
         let s = match self.placed_sig {
             Some(s) => s,

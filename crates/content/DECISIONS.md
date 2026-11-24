@@ -255,6 +255,18 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   steps, checked against the binding generation like a press, for the Stage's coming
   wheel-asking regions (S2). C4 is C-48. C1 and C2 wait for the bus change.
 
+- **C-53 — What an Area is doing is the World's, tracked** (`05z` §6, R22). Dynamics' `Suspended`
+  and `Paused` set `World::area_status`; a tool reads `w.area_status(area)` (tracked; the Area of
+  `(owner, key)` is `w.area_id(owner, key)`) and resumes it with `w.resume_area(area)`
+  (`DynCmd::Resume`). A Kanban column says why its rules stopped and offers "Resume". Tested
+  with the real Dynamics thread: a move across two columns is decided there and written once;
+  a refused write suspends the column.
+- **C-54 — Focus hand-over** (C12.2). `set_focus` on a node of another item than the one the
+  Stage's focus is on sets `Txn::focused = Some(Some(item))`; Content follows the Stage's
+  `UiEvent::Focus` to know which item that is.
+- **C-55 — Regions with a wheel handler carry `hit_flags::WHEEL`** (Stage fa370882): the Stage
+  sends them the wheel instead of scrolling or zooming.
+
 ## Not built in this round
 
 Static template layout (C-11); user compositions and their expression programs; Markdown

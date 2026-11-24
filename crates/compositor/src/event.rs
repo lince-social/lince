@@ -65,6 +65,13 @@ pub struct SurfaceCommit {
     /// Release points of earlier commits whose buffers were replaced before they ever applied
     /// (a synchronised subsurface committed twice): signal them now.
     pub release_unused: Vec<SyncPoint>,
+    /// Do not show this content before this time (`commit-timing-v1`, CLOCK_MONOTONIC).
+    pub target_time: Option<std::time::Duration>,
+    /// `fifo-v1`: this content sets a barrier, cleared when it is presented (or, while the surface
+    /// is not visible, at a refresh); and it may not be latched before the barrier set by earlier
+    /// content is cleared. Together they make one frame per refresh, in order.
+    pub fifo_barrier: bool,
+    pub fifo_wait: bool,
 }
 
 impl SurfaceCommit {

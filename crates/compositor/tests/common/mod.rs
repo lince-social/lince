@@ -49,6 +49,8 @@ use wayland_protocols::ext::session_lock::v1::client::{
 };
 use wayland_protocols::wp::fractional_scale::v1::client::{wp_fractional_scale_manager_v1, wp_fractional_scale_v1};
 use wayland_protocols::wp::presentation_time::client::{wp_presentation, wp_presentation_feedback};
+use wayland_protocols::wp::commit_timing::v1::client::{wp_commit_timer_v1, wp_commit_timing_manager_v1};
+use wayland_protocols::wp::fifo::v1::client::{wp_fifo_manager_v1, wp_fifo_v1};
 use wayland_protocols::wp::linux_drm_syncobj::v1::client::{
     wp_linux_drm_syncobj_manager_v1, wp_linux_drm_syncobj_surface_v1, wp_linux_drm_syncobj_timeline_v1,
 };
@@ -100,6 +102,8 @@ pub struct Globals {
     pub primary: Option<zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1>,
     pub gestures: Option<zwp_pointer_gestures_v1::ZwpPointerGesturesV1>,
     pub syncobj: Option<wp_linux_drm_syncobj_manager_v1::WpLinuxDrmSyncobjManagerV1>,
+    pub commit_timing: Option<wp_commit_timing_manager_v1::WpCommitTimingManagerV1>,
+    pub fifo: Option<wp_fifo_manager_v1::WpFifoManagerV1>,
     /// Interface names the registry announced.
     pub names: Vec<String>,
 }
@@ -415,6 +419,8 @@ impl Dispatch<wl_registry::WlRegistry, ()> for TestState {
             "zwp_primary_selection_device_manager_v1" => g.primary = Some(reg.bind(name, 1, qh, ())),
             "zwp_pointer_gestures_v1" => g.gestures = Some(reg.bind(name, version.min(3), qh, ())),
             "wp_linux_drm_syncobj_manager_v1" => g.syncobj = Some(reg.bind(name, 1, qh, ())),
+            "wp_commit_timing_manager_v1" => g.commit_timing = Some(reg.bind(name, 1, qh, ())),
+            "wp_fifo_manager_v1" => g.fifo = Some(reg.bind(name, 1, qh, ())),
             _ => {}
         }
     }
@@ -939,6 +945,10 @@ macro_rules! no_events {
 no_events!(
     wp_linux_drm_syncobj_manager_v1::WpLinuxDrmSyncobjManagerV1,
     wp_linux_drm_syncobj_timeline_v1::WpLinuxDrmSyncobjTimelineV1,
-    wp_linux_drm_syncobj_surface_v1::WpLinuxDrmSyncobjSurfaceV1
+    wp_linux_drm_syncobj_surface_v1::WpLinuxDrmSyncobjSurfaceV1,
+    wp_commit_timing_manager_v1::WpCommitTimingManagerV1,
+    wp_commit_timer_v1::WpCommitTimerV1,
+    wp_fifo_manager_v1::WpFifoManagerV1,
+    wp_fifo_v1::WpFifoV1
 );
 

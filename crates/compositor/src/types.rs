@@ -676,6 +676,9 @@ pub struct Config {
     /// Offer explicit synchronization (`linux-drm-syncobj-v1`): only when the Stage waits on
     /// acquire points and signals release points ([`ExplicitSync`]).
     pub explicit_sync: bool,
+    /// Offer content-update timing (`commit-timing-v1`, `fifo-v1`): only when the Stage honours
+    /// [`crate::SurfaceCommit::target_time`] and the FIFO barriers when it latches content.
+    pub content_timing: bool,
 }
 
 impl Default for Config {
@@ -690,6 +693,7 @@ impl Default for Config {
             decoration: DecorationPolicy::default(),
             default_scale: 1.0,
             explicit_sync: false,
+            content_timing: false,
         }
     }
 }

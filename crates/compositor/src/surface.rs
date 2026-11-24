@@ -98,9 +98,10 @@ struct Raw {
     hotspot: Option<[i32; 2]>,
     sync: Option<ExplicitSync>,
     release_unused: Vec<SyncPoint>,
+    timing: crate::timing::TimingCached,
 }
 
-fn read_current(states: &SurfaceData, role: Option<Role>, explicit_sync: bool) -> Raw {
+fn read_current(states: &SurfaceData, role: Option<Role>, explicit_sync: bool, content_timing: bool) -> Raw {
     let mut guard = states.cached_state.get::<SurfaceAttributes>();
     let attrs = guard.current();
     let assignment = attrs.buffer.take();
@@ -172,6 +173,10 @@ fn read_current(states: &SurfaceData, role: Option<Role>, explicit_sync: bool) -
         true => states.cached_state.get::<crate::syncobj::SyncCached>().current().take_delivery(),
         false => (None, Vec::new()),
     };
+    let timing = match content_timing {
+        true => std::mem::take(states.cached_state.get::<crate::timing::TimingCached>().current()),
+        false => Default::default(),
+    };
     Raw {
         assignment,
         delta,
@@ -191,6 +196,7 @@ fn read_current(states: &SurfaceData, role: Option<Role>, explicit_sync: bool) -
         hotspot,
         sync,
         release_unused,
+        timing,
     }
 }
 
@@ -204,8 +210,8 @@ impl State {
             }
             rec.role
         };
-        let explicit_sync = self.config.explicit_sync;
-        let raw = compositor::with_states(surface, |states| read_current(states, role, explicit_sync));
+        let (explicit_sync, content_timing) = (self.config.explicit_sync, self.config.content_timing);
+        let raw = compositor::with_states(surface, |states| read_current(states, role, explicit_sync, content_timing));
 
         let candidate = BufferId(self.next_id());
         let (update, prev_size) = {
@@ -307,6 +313,9 @@ impl State {
             cursor_hotspot: raw.hotspot,
             sync: raw.sync,
             release_unused: raw.release_unused,
+            target_time: raw.timing.target,
+            fifo_barrier: raw.timing.set_barrier,
+            fifo_wait: raw.timing.wait_barrier,
         })
     }
 

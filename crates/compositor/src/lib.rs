@@ -26,6 +26,7 @@ mod shm;
 mod state;
 mod surface;
 mod syncobj;
+mod timing;
 mod types;
 mod window;
 mod xwayland;

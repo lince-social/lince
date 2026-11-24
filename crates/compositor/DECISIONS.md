@@ -88,6 +88,14 @@ something that stands in until a later round.
   next commit of the tree. Real programs commit child and parent together, so nothing visible
   differs in practice; noted so a test against the letter of the protocol is not a surprise.
 
+- **S-10 — Content-update timing goes to the Stage with the commit** (round 2). `commit-timing-v1`
+  and `fifo-v1`, offered only with `Config::content_timing`. A commit's target time
+  (`SurfaceCommit::target_time`, CLOCK_MONOTONIC) and FIFO flags (`fifo_barrier`, `fifo_wait`)
+  are double-buffered with it, through a synchronised subsurface's cache (the newer time wins,
+  barriers accumulate). Nothing is held back here: the Stage latches content no earlier than its
+  time, and after the barrier of earlier content is cleared (at its presentation, or at a refresh
+  while the surface is not visible), which gives one frame per refresh, in order (S-02).
+
 ## Buffers
 
 - **B-01 — `wl_shm` is served here** (gap). Smithay keeps a pool's file descriptor private and the

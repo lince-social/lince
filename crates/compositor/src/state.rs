@@ -307,6 +307,12 @@ impl State {
         let single_pixel = SinglePixelBufferState::new::<State>(&dh);
         let xwayland_shell = smithay::wayland::xwayland_shell::XWaylandShellState::new::<State>(&dh);
         let mask_keymap = crate::seat::MaskKeymap::from_config(&config.keyboard);
+        if config.content_timing {
+            use smithay::reexports::wayland_protocols::wp::commit_timing::v1::server::wp_commit_timing_manager_v1::WpCommitTimingManagerV1;
+            use smithay::reexports::wayland_protocols::wp::fifo::v1::server::wp_fifo_manager_v1::WpFifoManagerV1;
+            dh.create_global::<State, WpCommitTimingManagerV1, _>(1, crate::timing::TimingGlobal);
+            dh.create_global::<State, WpFifoManagerV1, _>(1, crate::timing::TimingGlobal);
+        }
         if config.explicit_sync {
             use smithay::reexports::wayland_protocols::wp::linux_drm_syncobj::v1::server::wp_linux_drm_syncobj_manager_v1::WpLinuxDrmSyncobjManagerV1;
             dh.create_global::<State, WpLinuxDrmSyncobjManagerV1, _>(1, crate::syncobj::SyncobjGlobal);

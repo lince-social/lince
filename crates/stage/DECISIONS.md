@@ -439,6 +439,91 @@ differently from what it says; **interim** something that stands in until a late
   paths cover glyphs with quads of different sizes; a pipeline-statistics query around the output
   pass gives the exact count per frame (`FrameRec::fragments`).
 
+- **D-67 — Program textures are one array binding of 256 sampled images, indexed per prim**
+  (reading of 02d §9.1 `TextureTable`). Index 0 is an empty texture and every unused element names
+  it, so the set is always fully valid without partially-bound descriptors; a new texture marks the
+  set stale and the next frame writes a fresh one (D-04), a dropped one is retired with that set.
+  The fragment stage indexes with a flat varying (non-uniform indexing, which the device must
+  have). The surface record (`SurfaceGpu`) names the texture; latching a buffer is one write to it.
+
+- **D-68 — Every frame takes the dmabufs it samples from the foreign queue family and gives them
+  back** (precision of C7). The latched dmabufs of all surfaces are acquired before the pass and
+  released after it (the first acquisition from the import's initial state, later ones from
+  `GENERAL`), so between frames the producer owns its buffers and a release after the frame's
+  completion is exact. A handful of barriers per frame per window.
+
+- **D-69 — A shared-memory window has its own texture; a worker copies damaged rows into the
+  surface's upload buffer, the frame copies them on** (02d §9.2). The `wl_buffer` is released as
+  soon as the rows are copied. The upload buffer is busy until the frame that read it completes;
+  commits in between accumulate their damage and the newest buffer is copied when it comes back.
+  First content and a new size copy the whole buffer whatever the damage says.
+
+- **D-70 — Readiness fences join the epoll set; latching is compose step 4** (C7, K2). A pending
+  buffer is never sampled before its fence signals and the Stage never waits for one. A commit
+  replaced before it was latched is released at once and its feedback discarded. A surface that no
+  output shows is latched as soon as it is ready (no frame can sample it).
+
+- **D-71 — Damage of a commit: empty means no pixels changed** (agreed with the Compositor). A
+  frame-callback or feedback-only commit, or a buffer whose program damaged nothing, redraws
+  nothing: the outputs that show the surface compose at their next vblank only to latch, find no
+  damage, and answer frame callbacks and presentation feedback at that vblank (flags `VSYNC`
+  only). The whole buffer is an explicit `[0, 0, w, h]`.
+
+- **D-72 — Hidden windows get no frame callbacks** (02d §9.2, D14). A window is "shown" on an
+  output when a view of that output had it in its last rebuilt draw list.
+
+- **D-73 — The protocol front end runs inside the Stage loop through `StageExtension`** (C1, `05n`
+  §3 step 4). Its fds join the epoll set; it is dispatched after input and before transactions;
+  surface events and program input are handed to it after each turn that produced some. Without a
+  front end (`Stage::run`) they go to `StageStatus`, for tests and synthetic producers.
+
+- **D-74 — The router of C12.2 is one pure type, used by the Stage and checked by a model test**
+  (`input::route`). Keys follow the focus; a press goes to the region under the pointer and a focus
+  change does not move it. Re-sent keys keep their times; repeats among them are dropped. `hold`
+  holds 256 events; a full `hold` gives up waiting like the 50 ms deadline, which wakes the loop
+  through the epoll timeout.
+
+- **D-75 — The hit-map version of a press: the newest map whose turn is at most the output's
+  flipped turn; before anything flipped, the oldest kept** (C12.3). The older map goes back to
+  Content once every output has flipped past the newer one. Held-back geometry (C12.3 "which
+  geometry") is not built yet: a press during a Stage-driven scroll or slide is tested at the
+  current positions.
+
+- **D-76 — Wheel zoom ×1.2 per step about the pointer, kept 250 ms; a press ends the keep**
+  (`05u` #34). Over a region that scrolls, the nearest Stage-owned scroller that can still move takes
+  the wheel (24 px per line, `Shift` horizontal) and it never turns into a zoom; over content that
+  does not scroll, nothing happens.
+
+- **D-77 — The focus slide is a critically damped spring, ω = 18.8 rad/s, evaluated in closed form
+  per axis** (`05u` #35, `02f` §13.2). Most of the way in 200 ms, within half a device pixel by
+  0.5 s. Only focus "with follow" slides (keyboard navigation, commands); click-to-focus does not
+  move the camera. A user camera change (pan, wheel, `set_camera` from a gesture) releases the
+  follow.
+
+- **D-78 — The watchdog records each unit once, growing it while it runs; stacks are not captured**
+  (`05n` §8). The Stage names its handlers (completed frames, flips, timers, input, program
+  requests, transactions, compose, buffers ready); limits 4 ms (Stage) and 2 ms (Content); a unit
+  over 50 ms is marked long. Capturing the thread's stack needs a signal handler and an unwinder:
+  left out.
+
+- **D-79 — `StageCtl::Key` keeps its fields; resolved keys are `StageCtl::KeyEvent`.** Other
+  workstreams construct `Key { code, t_dev }`; changing its fields would break their builds.
+
+- **D-80 — Cards are placed by arithmetic at once; the spring that slides them comes with the
+  Stage animations** (`05y` §2–§4). `Spawn` makes a placement per row in the owner's workspace and
+  answers `Spawned`; grid and group-band targets are recomputed when the arrangement, the order or
+  a card's natural size changes (a taller card makes its line taller and the cards below move).
+  A spawned card starts as an ordinary native item (`Configure`, then `Demand` as views see it).
+  Not built yet: `SpawnMode` (cards appear at their targets), `Graph` arrangements (Dynamics
+  bodies and links), `Areas`/`AreaOf`, the dormant cards' stored titles (`SetSummary`), and
+  journalling of user changes to a card.
+
+- **D-81 — The proof's synthetic program renders on its own Vulkan device in the driver thread**
+  (C7 proof). Three 480 × 270 dmabufs with the device's single-plane modifier; a frame every 60 Hz
+  period when a buffer has been released, committed with the SYNC_FD of its submission; a slow
+  variant adds 1,500 full clears (about 15 ms of GPU work per frame). The window shows its buffer
+  1:1 beside H1's cards.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

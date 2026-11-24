@@ -222,7 +222,7 @@ pub(crate) struct Surfaces {
     /// Readiness fences in the epoll set: (surface, fence).
     watches: Vec<Option<(u64, OwnedFd)>>,
     /// Surfaces with a pending buffer that may be latched.
-    to_latch: Vec<u64>,
+    pub(crate) to_latch: Vec<u64>,
     /// Events for the Compositor, delivered after the turn.
     pub events: Vec<SurfaceEvent>,
     /// Releases that wait for a frame to complete: (frame, buffer).
@@ -290,12 +290,15 @@ impl Surfaces {
     }
 }
 
-/// Clips `[x, y, w, h]` rectangles to a `size` buffer; empty damage means all of it.
+/// The whole of a `size` buffer as one rectangle.
+fn full(size: [u32; 2]) -> [i32; 4] {
+    [0, 0, size[0] as i32, size[1] as i32]
+}
+
+/// Clips `[x, y, w, h]` rectangles to a `size` buffer. Empty damage stays empty: no pixels
+/// changed.
 fn clip_rects(rects: &[[i32; 4]], size: [u32; 2]) -> Vec<[i32; 4]> {
     let (bw, bh) = (size[0] as i32, size[1] as i32);
-    if rects.is_empty() {
-        return vec![[0, 0, bw, bh]];
-    }
     rects
         .iter()
         .filter_map(|r| {
@@ -474,7 +477,7 @@ impl<H: Host> Stage<H> {
                     self.release_after(old, last);
                 }
                 self.refresh_foreign();
-                self.damage_surface(surface, &[]);
+                self.damage_surface_whole(surface);
             }
         }
         self.arm_dirty(now_ns());
@@ -858,6 +861,7 @@ impl<H: Host> Stage<H> {
                 BufKind::Shm(_) => (s.shm_tex, false, b.size),
             };
             let old = if matches!(b.kind, BufKind::Dmabuf { .. }) { s.current.replace(p.buffer) } else { s.current.take() };
+            let first_or_resized = s.tex == 0 || s.size != size;
             s.tex = tex;
             s.size = size;
             if p.wants_frame {
@@ -867,7 +871,7 @@ impl<H: Host> Stage<H> {
                 s.feedback.push((p.serial, frame));
             }
             let slot = s.slot;
-            let damage = clip_rects(&p.damage, size);
+            let damage = if first_or_resized { vec![full(size)] } else { clip_rects(&p.damage, size) };
             self.tables.surfaces.write(slot, Surfaces::record(tex, y_inverted));
             if let Some(old) = old
                 && old != p.buffer
@@ -929,16 +933,26 @@ impl<H: Host> Stage<H> {
         let row = win.row;
         let size = s.size;
         let (sx, sy) = if size[0] > 0 && size[1] > 0 { (t.size[0] / size[0] as f32, t.size[1] / size[1] as f32) } else { (1.0, 1.0) };
-        let whole = Rect::from_xywh(t.offset[0], t.offset[1], t.size[0], t.size[1]);
+        if rects.is_empty() {
+            return;
+        }
         let mut area = Rect::EMPTY;
-        if rects.is_empty() || size[0] == 0 {
-            area = whole;
-        } else {
-            for r in rects {
-                area = area.union(&Rect::from_xywh(t.offset[0] + r[0] as f32 * sx, t.offset[1] + r[1] as f32 * sy, r[2] as f32 * sx, r[3] as f32 * sy));
-            }
+        for r in rects {
+            area = area.union(&Rect::from_xywh(t.offset[0] + r[0] as f32 * sx, t.offset[1] + r[1] as f32 * sy, r[2] as f32 * sx, r[3] as f32 * sy));
         }
         self.damage_row(row, &area);
+    }
+
+    /// Damages a surface's whole box in its window.
+    fn damage_surface_whole(&mut self, surface: u64) {
+        let Some(s) = self.surfaces.surfaces.get(&surface) else {
+            return;
+        };
+        let Some(t) = s.window.and_then(|w| self.surfaces.windows.get(w as usize)).and_then(|win| win.tree.iter().find(|t| t.surface == surface).map(|t| (win.row, *t))) else {
+            return;
+        };
+        let (row, t) = t;
+        self.damage_row(row, &Rect::from_xywh(t.offset[0], t.offset[1], t.size[0], t.size[1]));
     }
 
     /// Damage for a pending buffer that became ready: its whole surface when its size differs.
@@ -948,8 +962,22 @@ impl<H: Host> Stage<H> {
         };
         let damage = s.pending.as_ref().map(|p| p.damage.clone()).unwrap_or_default();
         let new_size = s.pending.as_ref().and_then(|p| self.surfaces.buffers.get(&p.buffer)).map(|b| b.size);
-        let rects = if new_size.is_some_and(|n| n != s.size) { Vec::new() } else { clip_rects(&damage, s.size) };
-        self.damage_surface(surface, &rects);
+        let visible = s.window.and_then(|w| self.surfaces.windows.get(w as usize)).is_some_and(|w| w.mapped && w.views != 0);
+        if !visible {
+            // No output shows it: nothing can sample it, so it is latched now (and the buffer it
+            // replaces released once no frame in flight samples it).
+            self.latch_surfaces();
+            return;
+        }
+        if s.tex == 0 || new_size.is_some_and(|n| n != s.size) {
+            self.damage_surface_whole(surface);
+        } else {
+            let rects = clip_rects(&damage, s.size);
+            self.damage_surface(surface, &rects);
+        }
+        // Even with no pixels changed the buffer must be latched (and the old one released):
+        // the outputs that show it compose, and go idle if nothing else changed.
+        self.dirty_surface_outputs(surface);
     }
 
     /// Frame `serial` of output `o` was shown at `ts` (or, with `presented == false`, the
@@ -972,10 +1000,14 @@ impl<H: Host> Stage<H> {
                 s.frame_requested = false;
                 events.push(SurfaceEvent::FrameDone { surface: id, time_ms: (ts / 1_000_000) as u32 });
             }
-            if presented && !s.feedback.is_empty() {
+            // A commit latched at a vblank that composed nothing (no pixels changed) is on screen
+            // from that vblank: frame `serial + 1` would have shown it.
+            let limit = if presented { serial } else { serial + 1 };
+            let flags = if presented { presentation_flags::VSYNC | presentation_flags::HW_COMPLETION } else { presentation_flags::VSYNC };
+            if !s.feedback.is_empty() {
                 let mut through = None;
                 s.feedback.retain(|&(commit, frame)| {
-                    if frame <= serial {
+                    if frame <= limit {
                         through = Some(through.map_or(commit, |t: u64| t.max(commit)));
                         false
                     } else {
@@ -991,7 +1023,7 @@ impl<H: Host> Stage<H> {
                         refresh_ns: period,
                         variable_refresh: false,
                         seq,
-                        flags: presentation_flags::VSYNC | presentation_flags::HW_COMPLETION,
+                        flags,
                     });
                 }
             }

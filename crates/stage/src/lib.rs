@@ -1,24 +1,87 @@
-//! Rendering spine of the Lince compositor core.
+//! The Stage of Lince's interface core: the thread that owns the scene, the frame clocks and
+//! every GPU submission, and — through a protocol front end in its loop — other programs'
+//! windows (design: `.agents/reports/interface-architecture/04c-rendering-core.md` C1–C7, C10,
+//! C12; `05n` for threads).
 //!
-//! This crate is the Stage side of the reference design in
-//! `.agents/reports/interface-architecture/04c-rendering-core.md` (sections C1–C6, C10) together
-//! with stand-ins for the parts that do not exist yet (Content, Dynamics, the raster worker).
+//! # The Program's API
 //!
-//! Module map, bottom up:
+//! The Program builds a Stage on its own thread, gives the other threads their ends of the rings,
+//! sets up the scene, and calls [`stage::Stage::run_with`] (or `run`). Everything below is
+//! called on the Stage thread, before the loop or from the front end's `dispatch`.
+//!
+//! **Building.** `lince_wire::channels()` makes the rings of the contract. The Stage takes
+//! [`stage::StageLinks::new`]`(stage_ends, raster_tx, raster_rx, ctl_rx)`. With a device:
+//! [`stage::Stage::new`]`(gpu, host, links, cfg, stats, status)`; with none (tests):
+//! [`stage::Stage::new_null`]. Both return the [`lince_wire::ContentGrants`] that Content
+//! writes its prims and tables with. [`harness::spawn_null`] runs a GPU-less Stage on a thread
+//! for tests of the Stage and Content together.
+//!
+//! **Hosts** ([`host`]): where frames go. [`host::headless::HeadlessHost`] (off-screen images,
+//! virtual vblanks), [`host::nested::NestedHost`] (windows in a running compositor),
+//! [`host::null::NullHost`] (no GPU). The display-plane host implements the same [`host::Host`].
+//!
+//! **Workspaces, views, cameras.**
+//! - `add_workspace() -> u8`;
+//! - `add_view(output, workspace) -> view`, a view filling an output;
+//! - `set_camera(view, centre, zoom)`, a camera the Program sets;
+//! - `set_focus(Target, follow)`: with follow, the camera slides to the focused item on a ~200 ms
+//!   spring and tracks it (`05u` #35);
+//! - `pointer(output, pos, PointerCtl, t)`: hit testing, presses by mode (`05d` §3) and the wheel
+//!   (×1.2 per step around the pointer, `05u` #34);
+//! - `set_mode`, `set_mods`.
+//!
+//! **Placements.**
+//! - `add_item(workspace, pose, half_extent, colour, authority) -> ItemId`: a placement with
+//!   native content; Content gets `UiEvent::Configure`, then `Demand` as views see it.
+//! - `move_item`, `resize_item` (a new size serial), `set_hidden`, `set_area_scale`, `item_row`.
+//! - `set_edges` / `set_edges_of` for relation arrows.
+//! - `set_dynamics(workspace, state)`.
+//! - Styles below the Stage's boundary: `define_style`.
+//!
+//! **Content and Dynamics channels.** These are the [`lince_wire`] rings. Content sends a
+//! `Txn` per turn: chunks, inner nodes and scrollers, hit maps, focus reports, the input-method
+//! state, shell requests. It receives `UiEvent`s: keys with their text, pointer events with
+//! binding generations, focus, demand, sizes, scroll offsets, Area crossings, blocks. Dynamics
+//! publishes pose snapshots and `DynEvent`s, and receives `DynCmd`s. The Stage applies a
+//! transaction whole between frames and returns what frames no longer use through the free ring
+//! (G5).
+//!
+//! **Program windows** ([`surfaces`]). A protocol front end implements
+//! [`surfaces::StageExtension`]: its fds join the Stage's epoll set, it is dispatched at step 4
+//! of the loop, and it receives surface events and program input after each turn. It calls:
+//! - `dmabuf_formats` (only verified pairs);
+//! - `import_dmabuf`, `import_shm`, `destroy_buffer`;
+//! - `commit(surface, Commit { attach, damage, ready, .. })`: a buffer is shown only once its
+//!   readiness fence signals; the Stage never waits for one;
+//! - `destroy_surface`;
+//! - `map_window(workspace, pose, size, tree)`, `set_window_tree`, `unmap_window`, `window_row`.
+//!
+//! What comes back: `SurfaceEvent::{Release, FrameDone, Presented, Discarded}`, and
+//! [`stage::ProgramInput`] (keys, buttons, wheels, focus) in the order the router decided (C12).
+//!
+//! **Inspection.** `probe(view)` (what a view draws), `hit_probe(item)` (hit maps, focus, the
+//! newest input-method state), `surface_probe(surface)`, [`stage::StageStatus`] (counters a
+//! driver reads live), and the `StageReport` at the end (frame records, inputs, overruns).
+//!
+//! # Module map
 //!
 //! | Module | Design section | Contents |
 //! | --- | --- | --- |
-//! | [`gpu`] | C1, C2 | Vulkan 1.3 through `ash`: device, mapped arenas, staging ring, table buffers, pipelines, frame recording, swapchain. **All `unsafe` of the crate lives here.** |
-//! | [`scene`] | C2, C3, C4 | Prims, styles, tables with staged updates, arena ranges, chunks, Stage-encoded streams, draw lists, damage. |
+//! | [`gpu`] | C1, C2, C7 | Vulkan 1.3 through `ash`: device, mapped arenas, staging ring, table buffers, textures and dmabuf import, pipelines, frame recording, swapchain, a synthetic dmabuf producer. **All `unsafe` of the crate lives here.** |
+//! | [`scene`] | C2, C3, C4 | Prims, styles, tables with staged updates, arena ranges, chunks, inner nodes and scrollers, Stage-encoded streams, draw lists, damage. |
 //! | [`shell`] | C3 | Placements (struct of arrays), workspaces, views, visibility and level of detail. |
 //! | [`present`] | C10 | Frame clock per output, lead estimator, GPU queue model, flat-frame governor, dynamics sampling. |
-//! | [`text`] | C6 | Font instances, glyph directory, exact atlas (shelves, raster sets), hinted raster. |
-//! | [`host`] | 02a §1.1 | The `Host` interface, the headless host and the nested (ordinary-window) host. |
-//! | [`sync`] | 02a §1.1 | Mailboxes (wait-free ring + wake), pooled snapshot hand-off. |
+//! | [`text`] | C6 | Font instances, glyph directory, exact atlas, ladder sets, glyph curves, raster requests. |
+//! | [`surfaces`] | C7 | The API types for the Compositor: buffers, commits, surface trees, events, the extension trait. |
+//! | [`input`] | C12 | Ordered input against focus changes, hit-map versions, gestures by mode, camera motion. |
+//! | [`watchdog`] | `05n` §8 | Overrun records from the threads' heartbeats. |
+//! | [`host`] | 02a §1.1 | The `Host` interface; headless, nested and null hosts. |
+//! | [`sync`] | 02a §1.1 | Mailboxes (wait-free ring and wake), the snapshot slot. |
 //! | [`measure`] | 02f Part 17 | Causality-tagged input, turn and frame records, histograms, wake counters. |
-//! | [`stage`] | C4 | The Stage thread: event loop and `compose`. |
-//! | [`standin`] | — | Stand-ins: Content, Dynamics (fake 120 Hz pose source), raster worker. |
-//! | [`proof`] | 04d §7 P1 | Scenario scaffolding shared by the proof binary and the image test. |
+//! | [`stage`] | C4, C7, C12 | The Stage thread: the loop, `compose`, windows, input. |
+//! | [`harness`] | — | A GPU-less Stage on a thread, for tests with Content. |
+//! | [`standin`] | — | Stand-ins for the proof: Content, Dynamics (a 120 Hz pose source), the raster worker. |
+//! | [`proof`] | 04d §7 | Scenario scaffolding shared by the proof binary and the image tests. |
 //!
 //! Deviations from the design, and decisions where it is silent, are recorded in `DECISIONS.md`.
 
@@ -42,3 +105,4 @@ pub mod surfaces;
 pub mod sync;
 pub mod text;
 pub mod time;
+pub mod watchdog;

@@ -170,6 +170,33 @@ fn a_frame_callback_without_new_pixels_is_answered_at_the_next_vblank_without_a_
 }
 
 #[test]
+fn an_empty_damage_list_means_no_pixels_changed_yet_the_buffer_is_latched_and_the_old_one_released() {
+    let mut stage = start();
+    let _window = map(&mut stage, &[WIN]);
+    import(&mut stage, 1);
+    import(&mut stage, 2);
+    // First content: the whole surface is drawn whatever the damage says.
+    commit(&mut stage, WIN, Commit { serial: 1, attach: Attach::Buffer(1), ..Default::default() });
+    wait_current(&mut stage, WIN, 1);
+    assert!(stage.settle(Duration::from_millis(30), Duration::from_secs(3)), "settles");
+    let frames = stage.status.frames[0].load(Ordering::Relaxed);
+    assert!(frames > 0, "first content was drawn");
+    // A new buffer of the same size whose program damaged nothing: latched at the next vblank,
+    // buffer 1 released, nothing redrawn; its feedback reports that vblank.
+    commit(&mut stage, WIN, Commit { serial: 2, attach: Attach::Buffer(2), wants_feedback: true, ..Default::default() });
+    wait_current(&mut stage, WIN, 2);
+    wait_event(&stage, "release of 1", |e| matches!(e, SurfaceEvent::Release { buffer: 1 }));
+    wait_event(&stage, "presented 2", |e| matches!(e, SurfaceEvent::Presented { surface: WIN, through: 2, .. }));
+    assert!(stage.settle(Duration::from_millis(30), Duration::from_secs(3)), "settles");
+    assert_eq!(stage.status.frames[0].load(Ordering::Relaxed), frames, "no pixels changed: no frame");
+    // An explicit full rectangle redraws.
+    commit(&mut stage, WIN, Commit { serial: 3, attach: Attach::Buffer(1), damage: vec![[0, 0, 200, 100]], ..Default::default() });
+    wait_current(&mut stage, WIN, 1);
+    assert!(stage.wait_until(Duration::from_secs(3), |s| s.frames[0].load(Ordering::Relaxed) > frames), "a full rectangle draws");
+    stage.stop().expect("clean stop");
+}
+
+#[test]
 fn a_hidden_window_gets_no_frame_callbacks() {
     let mut stage = start();
     let window = map(&mut stage, &[WIN]);

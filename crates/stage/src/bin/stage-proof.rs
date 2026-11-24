@@ -78,6 +78,13 @@ fn main() -> ExitCode {
                     }
                 }
                 "--body-lines" => opts.body_lines = value("--body-lines")?.parse().map_err(|e| format!("--body-lines: {e}"))?,
+                "--producer" => {
+                    opts.producer = match value("--producer")?.as_str() {
+                        "normal" => Some(false),
+                        "slow" => Some(true),
+                        other => return Err(format!("--producer: normal or slow, not {other}")),
+                    }
+                }
                 "--zoom" => opts.zoom = Some(value("--zoom")?.parse().map_err(|e| format!("--zoom: {e}"))?),
                 "--label-px" => opts.label_px = Some(value("--label-px")?.parse().map_err(|e| format!("--label-px: {e}"))?),
                 "--fullscreen" => nested_opts.fullscreen = true,

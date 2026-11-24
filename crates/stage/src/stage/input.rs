@@ -4,8 +4,9 @@
 //! ```text
 //! pointer event (output, device px)
 //!   → the view under it → world point
-//!   → hit test, top to bottom over the view's visible rows: a window, an item (its hit map of
-//!     the content that reached this screen, C12.3), or the background
+//!   → hit test, top to bottom over the view's visible rows: a window, an item's region (its
+//!     hit map of the content that reached this screen, C12.3; an item is transparent where it
+//!     has no region), or the background
 //!   → by mode: content press | pan | move | resize | select (input::gesture)
 //!   → ordered events (keys, buttons, scrolls) through the router (input::route): to Content as
 //!     UiEvent, to programs as ProgramInput, held behind unanswered native input when they cross
@@ -35,10 +36,14 @@ pub enum PointerCtl {
 }
 
 /// Input for a program window, for the Compositor to deliver on its seat.
+///
+/// Every `local` is in the window's own space, logical px: relative to the window's root
+/// surface origin, the space of [`crate::surfaces::TreeSurface`] offsets. The Compositor finds
+/// the subsurface or popup under it (its `surface_under`) and keeps the pressed surface during
+/// an implicit grab.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ProgramEv {
     Key { keysym: u32, code: u32, pressed: bool, mods: Mods, text: Option<Box<str>> },
-    /// `local`: the point in the window's own space (logical px).
     Button { button: u32, pressed: bool, local: [f32; 2] },
     Motion { local: [f32; 2] },
     Wheel { steps: [f32; 2], local: [f32; 2] },
@@ -133,7 +138,9 @@ impl Default for Seat {
 pub(crate) enum Hit {
     Background { view: u32, world: [f64; 2] },
     /// A native item: its region (if one is under the point) and the point in item space.
-    Item { view: u32, world: [f64; 2], row: Row, item: ItemId, region: Option<(NodeRef, u32, u32, [f32; 2], CursorShape)>, local: [f32; 2] },
+    /// `region`: (target, binding generation, flags, point in the region's space, cursor, the
+    /// region's inner node).
+    Item { view: u32, world: [f64; 2], row: Row, item: ItemId, region: Option<(NodeRef, u32, u32, [f32; 2], CursorShape, u32)>, local: [f32; 2] },
     Window { view: u32, world: [f64; 2], row: Row, window: WindowId, local: [f32; 2] },
 }
 
@@ -209,6 +216,14 @@ impl<H: Host> Stage<H> {
     /// rows of the view under it. A native item is tested against its hit map of the content
     /// that has reached this output (C12.3).
     pub(crate) fn hit(&self, o: usize, pos: [f64; 2]) -> Option<Hit> {
+        self.hit_for(o, pos, false)
+    }
+
+    /// Hit test for the wheel (`wheel`) or for presses and hover. A region that scrolls
+    /// (`SCROLL_X`/`SCROLL_Y`) catches the wheel only: it names the scroller node and covers its
+    /// whole viewport, in the scroller's unscrolled viewport space (its parent's space), and
+    /// presses and hover pass through it to the regions below.
+    pub(crate) fn hit_for(&self, o: usize, pos: [f64; 2], wheel: bool) -> Option<Hit> {
         let (view, world) = self.view_at(o, pos)?;
         let flipped = self.outputs[o].flipped_turn;
         let pl = &self.shell.placements;
@@ -232,20 +247,51 @@ impl<H: Host> Stage<H> {
             match pl.content[i] {
                 ContentRef::Window(window) => return Some(Hit::Window { view, world, row, window, local }),
                 ContentRef::Native(item) => {
-                    let region = self.items.get(item as usize).and_then(|it| it.hits.for_flipped(flipped)).and_then(|map| {
-                        let nodes = &self.nodes;
-                        let to_node = |slot: u32, p: [f32; 2]| nodes.composed(slot).and_then(|xf| crate::scene::nodes::invert(&xf)).map(|inv| crate::scene::nodes::apply(&inv, p));
-                        map.lookup(local, to_node, |_, _| true).map(|(k, q)| {
-                            let r = &map.regions()[k];
-                            (r.target, r.bind_gen, r.flags, q, r.cursor)
-                        })
-                    });
+                    let region = self.items.get(item as usize).and_then(|it| it.hits.for_flipped(flipped)).and_then(|map| self.region_at(map, local, wheel));
+                    // A native item is transparent wherever its hit map has no region: the test
+                    // continues down the rows (a relation Area under its cards leaves its interior
+                    // to the background; a card is opaque through its body region).
+                    if region.is_none() {
+                        continue;
+                    }
                     return Some(Hit::Item { view, world, row, item, region, local });
                 }
                 ContentRef::None => continue,
             }
         }
         Some(Hit::Background { view, world })
+    }
+
+    /// The topmost region of `map` under the item-space point `p` (later regions lie above
+    /// earlier ones), for the wheel or for presses and hover.
+    fn region_at(&self, map: &HitMap, p: [f32; 2], wheel: bool) -> Option<(NodeRef, u32, u32, [f32; 2], CursorShape, u32)> {
+        use crate::scene::nodes::{apply, invert};
+        let nodes = &self.nodes;
+        // Item space → the space of node `slot` (0: the item's own space).
+        let into = |slot: u32, p: [f32; 2]| -> Option<[f32; 2]> {
+            if slot == 0 {
+                return Some(p);
+            }
+            nodes.composed(slot).and_then(|xf| invert(&xf)).map(|inv| apply(&inv, p))
+        };
+        for r in map.regions().iter().rev() {
+            if r.flags & hit_flags::PASS != 0 {
+                continue;
+            }
+            let scrolls = r.flags & (hit_flags::SCROLL_X | hit_flags::SCROLL_Y) != 0;
+            if scrolls != wheel {
+                continue;
+            }
+            // A scroll region lives in its scroller's viewport space: the scroller's parent.
+            let space = if scrolls { nodes.parent_of(r.node).unwrap_or(0) } else { r.node };
+            let Some(q) = into(space, p) else {
+                continue;
+            };
+            if r.contains(q) {
+                return Some((r.target, r.bind_gen, r.flags, q, r.cursor, r.node));
+            }
+        }
+        None
     }
 
     // ── pointer ─────────────────────────────────────────────────────────────────────────────
@@ -312,7 +358,7 @@ impl<H: Host> Stage<H> {
             Grab::None => {
                 let hit = self.hit(o, pos);
                 let (hover, cursor) = match hit {
-                    Some(Hit::Item { item, region: Some((node, _, flags, _, cursor)), .. }) => ((flags & hit_flags::WANTS_MOTION != 0).then_some((item, node)), cursor),
+                    Some(Hit::Item { item, region: Some((node, _, flags, _, cursor, _)), .. }) => ((flags & hit_flags::WANTS_MOTION != 0).then_some((item, node)), cursor),
                     _ => (None, CursorShape::Default),
                 };
                 self.seat.cursor = cursor;
@@ -325,7 +371,7 @@ impl<H: Host> Stage<H> {
                         self.send_pointer(item, node, 0, PointerKind::Enter, local, t_dev);
                     }
                     self.seat.hover = hover;
-                } else if let (Some((item, node)), Some(Hit::Item { region: Some((_, _, _, q, _)), .. })) = (hover, hit) {
+                } else if let (Some((item, node)), Some(Hit::Item { region: Some((_, _, _, q, _, _)), .. })) = (hover, hit) {
                     self.send_pointer(item, node, 0, PointerKind::Motion, q, t_dev);
                 }
                 if let Some(Hit::Window { window, local, .. }) = hit {
@@ -375,7 +421,7 @@ impl<H: Host> Stage<H> {
                 // Click-to-focus, decided by the Stage inside the handler of this press (C12.2).
                 self.set_focus(Target::Native(item), false);
                 let (node, bind_gen, q) = match region {
-                    Some((node, bind_gen, _, q, _)) => (node, bind_gen, q),
+                    Some((node, bind_gen, _, q, _, _)) => (node, bind_gen, q),
                     // The item's body, outside every region: the item itself.
                     None => (NodeRef(0), 0, local),
                 };
@@ -440,7 +486,11 @@ impl<H: Host> Stage<H> {
             }
             Grab::Move { row, .. } | Grab::Resize { row, .. } => {
                 self.counters.gestures_ended += 1;
-                let _ = row;
+                // A derived card the user moved or resized becomes a member (`05y`, the Program's
+                // saved overrides).
+                if let ContentRef::Native(item) = self.shell.placements.content[row as usize] {
+                    self.card_changed_by_user(item);
+                }
             }
             other => {
                 // A release of another button keeps the grab.
@@ -455,15 +505,21 @@ impl<H: Host> Stage<H> {
         let now = now_ns();
         // A started zoom keeps the canvas for 250 ms after its last step.
         let kept = self.seat.wheel_keep.filter(|&(_, until)| now < until).map(|(v, _)| v);
-        let hit = self.hit(o, pos);
+        // The wheel is caught by a scroll region first; otherwise what a press would hit.
+        let hit = match self.hit_for(o, pos, true) {
+            Some(h @ Hit::Item { .. }) => Some(h),
+            _ => self.hit(o, pos),
+        };
         let shift = self.seat.mods.0 & Mods::SHIFT != 0;
         if kept.is_none() {
             match hit {
-                Some(Hit::Item { item, region: Some((node, _, flags, _, _)), .. }) if flags & (hit_flags::SCROLL_X | hit_flags::SCROLL_Y) != 0 => {
+                Some(Hit::Item { item, region: Some((_, _, flags, _, _, scroller)), .. }) if flags & (hit_flags::SCROLL_X | hit_flags::SCROLL_Y) != 0 => {
                     // 24 px per line; Shift turns a vertical wheel horizontal (`05d` §9).
                     let (axis, lines) = if shift || steps[1] == 0.0 { (0, if steps[1] != 0.0 { steps[1] } else { steps[0] }) } else { (1, steps[1]) };
                     let delta = lines * 24.0;
-                    if let Some(slot) = self.nodes.scroller_for(node.0, axis, delta) {
+                    // The region names the scroller node; from it, the nearest scroller outward
+                    // that can still move takes the step. At its limit the wheel stops there.
+                    if let Some(slot) = self.nodes.scroller_for(scroller, axis, delta) {
                         let crate::stage::Stage { nodes, tables, .. } = self;
                         let mut write = |s: u32, v: crate::scene::types::InnerGpu| tables.inners.write(s, v);
                         nodes.update_scroller(

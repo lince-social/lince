@@ -145,6 +145,7 @@ impl<H: Host> Stage<H> {
     pub(crate) fn compose(&mut self, o: usize) {
         let cpu0 = thread_cpu_ns();
         let t_latch = now_ns();
+        self.heartbeat.begin(self.hb.compose, t_latch);
         let ClockState::Armed { target: target_vblank, .. } = self.outputs[o].clock.state else {
             return;
         };

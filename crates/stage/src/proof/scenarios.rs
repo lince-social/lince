@@ -50,6 +50,9 @@ pub struct Options {
     pub zoom: Option<f64>,
     /// Label size in logical px; default 11.
     pub label_px: Option<f32>,
+    /// A synthetic program window beside the scene, rendering on its own device (C7): `Some(false)`
+    /// at an ordinary GPU cost per frame, `Some(true)` slow on the GPU.
+    pub producer: Option<bool>,
 }
 
 impl Default for Options {
@@ -71,6 +74,7 @@ impl Default for Options {
             body_lines: 0,
             zoom: None,
             label_px: None,
+            producer: None,
         }
     }
 }
@@ -454,12 +458,19 @@ fn run_window(scenario: &str, opts: &Options, default_seconds: f64, start: impl 
     let period = rig.info.outputs[0].period_ns;
     let outputs = rig.info.outputs.len();
     start(&mut rig);
+    let mut producer = match opts.producer {
+        Some(slow) => Some(Producer::start(&mut rig, slow)?),
+        None => None,
+    };
     // Warm-up: the lead estimators fill their windows and the first full frame is behind us.
-    sleep(2.0);
+    drive(&mut rig, &mut producer, 2.0);
     let a = sample(&rig);
-    sleep(seconds);
+    let p0 = producer.as_ref().map(|p| (p.committed, p.skipped));
+    drive(&mut rig, &mut producer, seconds);
     let b = sample(&rig);
+    let p1 = producer.as_ref().map(|p| (p.committed, p.skipped));
     stop(&mut rig);
+    drop(producer);
     let settled = settle(&rig, outputs).is_ok();
     let (threads, others) = thread_deltas(&a, &b);
     let idle_frames: Vec<u64> = (1..outputs).map(|o| b.frames[o] - a.frames[o]).collect();
@@ -491,6 +502,10 @@ fn run_window(scenario: &str, opts: &Options, default_seconds: f64, start: impl 
             "text_mode": format!("{:?}", opts.text_mode),
             "body_lines": opts.body_lines,
             "bring_up_ms": round(bring_up_ms, 1),
+            "producer": match (opts.producer, p0, p1) {
+                (Some(slow), Some(a), Some(b)) => json!({ "slow": slow, "frames_committed": b.0 - a.0, "frames_skipped_no_free_buffer": b.1 - a.1, "size": [PRODUCER_W, PRODUCER_H], "extra_clears": if slow { PRODUCER_SLOW_CLEARS } else { 0 } }),
+                _ => Value::Null,
+            },
             "notes": notes,
         }),
     );
@@ -505,6 +520,102 @@ fn run_window(scenario: &str, opts: &Options, default_seconds: f64, start: impl 
     );
     m.insert("totals".into(), tail(&report));
     Ok(Value::Object(m))
+}
+
+/// Size of the synthetic program's buffers, px.
+const PRODUCER_W: u32 = 480;
+const PRODUCER_H: u32 = 270;
+/// Further full clears per frame of the slow program: about 15 ms of GPU work at this size.
+const PRODUCER_SLOW_CLEARS: u32 = 1500;
+
+/// A synthetic program beside the scene: its own Vulkan device, three dmabufs, a frame every
+/// 60 Hz period when a buffer is free, committed with its sync file (`05c` §2).
+struct Producer {
+    p: crate::gpu::producer::SyntheticProducer,
+    free: std::collections::VecDeque<usize>,
+    slow: bool,
+    next: std::time::Instant,
+    frame: u64,
+    committed: u64,
+    skipped: u64,
+}
+
+impl Producer {
+    fn start(rig: &mut Rig, slow: bool) -> Result<Producer, String> {
+        use crate::stage::proto::SurfaceCtl;
+        let p = crate::gpu::producer::SyntheticProducer::new(PRODUCER_W, PRODUCER_H, 3).map_err(|e| format!("producer: {e}"))?;
+        for i in 0..p.buffers() {
+            let (tx, rx) = std::sync::mpsc::channel();
+            rig.send(StageCtl::Surface(SurfaceCtl::ImportDmabuf { buffer: i as u64 + 1, desc: p.desc(i).map_err(|e| e.to_string())?, reply: Some(tx) }));
+            rx.recv_timeout(Duration::from_secs(5)).map_err(|_| "no import reply")?.map_err(|e| format!("import: {e}"))?;
+        }
+        // At the view's zoom the window shows its buffer 1:1, a quarter of the view right of centre.
+        let info = rig.info.clone();
+        let size = [PRODUCER_W as f32 / info.zoom as f32, PRODUCER_H as f32 / info.zoom as f32];
+        let x = info.centre[0] + 0.25 * info.outputs[0].width as f64 / info.zoom;
+        let (tx, rx) = std::sync::mpsc::channel();
+        rig.send(StageCtl::Surface(SurfaceCtl::MapWindow {
+            workspace: 0,
+            pose: crate::shell::placements::Pose::flat(x, info.centre[1]),
+            size,
+            tree: vec![crate::surfaces::TreeSurface { surface: 1, offset: [0.0, 0.0], size }],
+            reply: tx,
+        }));
+        rx.recv_timeout(Duration::from_secs(5)).map_err(|_| "no map reply")?.ok_or("window not mapped")?;
+        Ok(Producer { free: (0..p.buffers()).collect(), p, slow, next: std::time::Instant::now(), frame: 0, committed: 0, skipped: 0 })
+    }
+
+    /// One period: take back released buffers, render and commit the next frame if one is free.
+    fn tick(&mut self, rig: &mut Rig) {
+        use crate::stage::proto::SurfaceCtl;
+        use crate::surfaces::{Attach, Commit, SurfaceEvent};
+        if let Ok(mut ev) = rig.status.surface_events.lock() {
+            for e in ev.drain(..) {
+                if let SurfaceEvent::Release { buffer } = e {
+                    self.free.push_back(buffer as usize - 1);
+                }
+            }
+        }
+        let Some(i) = self.free.pop_front() else {
+            self.skipped += 1;
+            return;
+        };
+        self.frame += 1;
+        let k = self.frame as f32;
+        let colour = [0.2 + 0.2 * (k * 0.05).sin().abs(), 0.25, 0.35, 1.0];
+        let at = [((self.frame * 4) % (PRODUCER_W as u64 - 64)) as u32, ((self.frame * 2) % (PRODUCER_H as u64 - 64)) as u32];
+        let extra = if self.slow { PRODUCER_SLOW_CLEARS } else { 0 };
+        match self.p.render(i, colour, [1.0, 0.8, 0.2, 1.0], at, extra) {
+            Ok(ready) => {
+                rig.send(StageCtl::Surface(SurfaceCtl::Commit { surface: 1, commit: Commit { serial: self.frame, attach: Attach::Buffer(i as u64 + 1), damage: vec![[0, 0, PRODUCER_W as i32, PRODUCER_H as i32]], ready: Some(ready), wants_frame: true, wants_feedback: false } }));
+                self.committed += 1;
+            }
+            Err(_) => {
+                self.free.push_back(i);
+                self.skipped += 1;
+            }
+        }
+    }
+}
+
+/// Lets `seconds` pass, driving the synthetic program at 60 Hz when there is one.
+fn drive(rig: &mut Rig, producer: &mut Option<Producer>, seconds: f64) {
+    let Some(p) = producer.as_mut() else {
+        sleep(seconds);
+        return;
+    };
+    let end = std::time::Instant::now() + Duration::from_secs_f64(seconds);
+    let period = Duration::from_nanos(16_666_667);
+    while std::time::Instant::now() < end {
+        p.tick(rig);
+        p.next += period;
+        let now = std::time::Instant::now();
+        if p.next > now {
+            std::thread::sleep(p.next - now);
+        } else {
+            p.next = now;
+        }
+    }
 }
 
 /// `h1-synthetic`: everything moves, driven by the fake 120 Hz pose source.

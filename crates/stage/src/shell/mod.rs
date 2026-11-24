@@ -4,6 +4,7 @@
 //! placement with a size, here), and view (a camera on a workspace; any number, they own
 //! nothing).
 
+pub mod arrange;
 pub mod placements;
 pub mod view;
 

@@ -11,7 +11,7 @@
 #   - store the ambient conditions at the start and at the end of the batch;
 #   - every figure is taken three times (median and spread are computed by summarize.py).
 #
-# usage: measure.sh <out dir> <batch>        batch: headless | nested | variants | text
+# usage: measure.sh <out dir> <batch>        batch: headless | nested | variants | text | round
 #        BIN=<path> overrides the proof binary (default target/next-stage/release/stage-proof)
 # Run from the repository root inside the development shell (it provides the Vulkan loader).
 set -u
@@ -117,7 +117,7 @@ for rep in 1 2 3; do
       run3 "packed-b2b-h1-$rep" h1-synthetic --seconds 8 --hz 1000 --pack-summaries
       run "snap-h1-$rep" h1-synthetic --seconds 15 --snap
       ;;
-    text)
+    text|round)
       # The three text paths against each other (P0's rule, per fragment): the text-dense pan
       # (about 11,000 glyphs in view) with each path forced, and with no text as the baseline;
       # back to back (1000 Hz) and paced at 60 Hz. Then H1 as designed, labels gliding on the
@@ -129,7 +129,13 @@ for rep in 1 2 3; do
         fi
         run "text-60-$mode-$rep" pan --one-output --zoom 0.42 --body-lines 3 --text-mode $mode --seconds 6
       done
-      run "h1-auto-$rep" h1-synthetic --seconds 20
+      run "h1-auto-$rep" h1-synthetic --seconds 15
+      if [ "$batch" = round ]; then
+        # A synthetic program window beside H1 (C7): its own device, 60 Hz dmabufs with sync
+        # files; then the same program slow on the GPU (about 15 ms per frame).
+        run "h1-producer-$rep" h1-synthetic --seconds 15 --producer normal
+        run "h1-slow-$rep" h1-synthetic --seconds 15 --producer slow
+      fi
       ;;
     *) echo "unknown batch $batch"; exit 2 ;;
   esac

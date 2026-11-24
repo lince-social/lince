@@ -24,6 +24,8 @@ const H: u32 = 360;
 /// The window's size in px at zoom 1, centred on the output.
 const WIN_W: u32 = 200;
 const WIN_H: u32 = 120;
+/// Damage of a whole buffer (an empty list means no pixels changed).
+const FULL: [i32; 4] = [0, 0, WIN_W as i32, WIN_H as i32];
 
 fn snapshot(rig: &mut Rig) -> Vec<u8> {
     let before = rig.status.snapshot_count.load(Ordering::Relaxed);
@@ -146,7 +148,7 @@ fn a_programs_dmabufs_and_shared_memory_are_shown_pixel_for_pixel_and_only_when_
     // Frame 2 on the other buffer: blue, slow on the producer's GPU (many clears). Shown when
     // its fence signals; buffer 1 is released after the frame that last sampled it completed.
     let ready = producer.render(1, [0.0, 0.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0], [WIN_W - BLOCK, WIN_H - BLOCK], 40).expect("render");
-    rig.send(StageCtl::Surface(SurfaceCtl::Commit { surface: 1, commit: Commit { serial: 2, attach: Attach::Buffer(2), ready: Some(ready), wants_feedback: true, ..Default::default() } }));
+    rig.send(StageCtl::Surface(SurfaceCtl::Commit { surface: 1, commit: Commit { serial: 2, attach: Attach::Buffer(2), damage: vec![FULL], ready: Some(ready), wants_feedback: true, ..Default::default() } }));
     wait_for(&mut rig, "buffer 2 shown", |r| probe(r, 1).and_then(|p| p.current) == Some(2));
     wait_for(&mut rig, "release of buffer 1", |r| has_event(r, |e| matches!(e, SurfaceEvent::Release { buffer: 1 })));
     settle(&rig, 1).expect("settles");
@@ -156,7 +158,7 @@ fn a_programs_dmabufs_and_shared_memory_are_shown_pixel_for_pixel_and_only_when_
 
     // Buffer 1 is the program's again: render it yellow and show it.
     let ready = producer.render(0, [1.0, 1.0, 0.0, 1.0], [0.0, 0.0, 0.0, 1.0], [0, 0], 0).expect("render");
-    rig.send(StageCtl::Surface(SurfaceCtl::Commit { surface: 1, commit: Commit { serial: 3, attach: Attach::Buffer(1), ready: Some(ready), ..Default::default() } }));
+    rig.send(StageCtl::Surface(SurfaceCtl::Commit { surface: 1, commit: Commit { serial: 3, attach: Attach::Buffer(1), damage: vec![FULL], ready: Some(ready), ..Default::default() } }));
     wait_for(&mut rig, "buffer 1 again", |r| probe(r, 1).and_then(|p| p.current) == Some(1));
     settle(&rig, 1).expect("settles");
     let img = snapshot(&mut rig);

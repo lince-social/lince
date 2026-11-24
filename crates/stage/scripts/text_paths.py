@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Summarizes the `text` batch of measure.sh: the three text paths against each other.
+"""Summarizes the `text` and `round` batches of measure.sh: the three text paths against each
+other, and H1 alone and beside a synthetic program window.
 
 usage: text_paths.py <measure dir>
 
@@ -72,13 +73,25 @@ def main():
                     costs[mode]["per_fragment_vs_exact"] = round(costs[mode]["ns_per_fragment"] / e, 2)
                     costs[mode]["per_frame_vs_exact"] = round(costs[mode]["text_gpu_ms"] / costs["exact"]["text_gpu_ms"], 2) if costs["exact"]["text_gpu_ms"] > 0 else None
         result["per_fragment"][pacing] = costs
-    h1 = sorted(glob.glob(os.path.join(root, "h1-auto-[0-9].json")))
-    if h1:
-        result["h1_auto"] = {
-            "on_time": [figure(load(p), "on_time") for p in h1],
-            "gpu_mean_ms": [figure(load(p), "gpu_mean_ms") for p in h1],
-            "gpu_p95_ms": [figure(load(p), "gpu_p95_ms") for p in h1],
-            "stage_p95_ms": [load(p)["result"]["busy_output"]["stage_compose_wall_ms"]["p95_ms"] for p in h1],
+    # H1 as designed, alone and beside a synthetic program window (the `round` batch).
+    for name in ("h1-auto", "h1-producer", "h1-slow"):
+        runs = sorted(glob.glob(os.path.join(root, f"{name}-[0-9].json")))
+        if not runs:
+            continue
+        ds = [load(p) for p in runs]
+        b = [d["result"]["busy_output"] for d in ds]
+
+        def med(xs):
+            return {"median": statistics.median(xs), "min": min(xs), "max": max(xs)}
+
+        result[name] = {
+            "on_time": med([x["share_on_time_of_due"] for x in b]),
+            "stage_compose_wall_p50_ms": med([x["stage_compose_wall_ms"]["p50_ms"] for x in b]),
+            "stage_compose_wall_p95_ms": med([x["stage_compose_wall_ms"]["p95_ms"] for x in b]),
+            "gpu_p50_ms": med([x["gpu_ms"]["p50_ms"] for x in b]),
+            "gpu_p95_ms": med([x["gpu_ms"]["p95_ms"] for x in b]),
+            "late": med([x["late"] for x in b]),
+            "producer": [d["result"].get("producer") for d in ds],
         }
     print(json.dumps(result, indent=2))
 

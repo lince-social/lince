@@ -81,6 +81,8 @@ pub enum StageCtl {
     FocusFollow { item: ItemId },
     /// What the Stage holds about an item's hit maps, the focus and the newest `Txn::ime`.
     HitProbe { item: ItemId, reply: mpsc::Sender<crate::stage::HitProbe> },
+    /// An item's placement: its centre (world) and its box size, or `None`.
+    ItemBox { item: ItemId, reply: mpsc::Sender<Option<([f64; 2], [f32; 2])>> },
     /// Keyboard focus to an item.
     Focus { item: ItemId },
     /// Camera of a view.

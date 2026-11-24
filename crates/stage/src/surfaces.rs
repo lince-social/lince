@@ -119,7 +119,10 @@ pub struct Commit {
     /// The Compositor's commit serial for this surface.
     pub serial: u64,
     pub attach: Attach,
-    /// Damaged rectangles `[x, y, w, h]` in buffer pixels; empty means the whole buffer.
+    /// Damaged rectangles `[x, y, w, h]` in buffer pixels. Empty means no pixels changed (a
+    /// commit for a frame callback, feedback or state only, or a buffer whose program damaged
+    /// nothing); the whole buffer is `[[0, 0, w, h]]`. The Stage redraws the whole surface by
+    /// itself on its first content and when the buffer's size changes.
     pub damage: Vec<[i32; 4]>,
     /// The buffer's "rendering finished" fence, a sync file (`export_read_fence`, or an explicit
     /// acquire point); `None` when the buffer is ready now (shared memory).

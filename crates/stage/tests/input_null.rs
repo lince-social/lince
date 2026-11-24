@@ -1,0 +1,257 @@
+//! Input routing on a Stage with no GPU (`04c` C12, `05d`): the test plays Content, publishing
+//! hit maps in transactions and reading the events the Stage routes.
+
+use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
+use lince_stage::shell::placements::{Authority, Pose};
+use lince_stage::stage::proto::{StageCtl, SurfaceCtl};
+use lince_stage::stage::{HitProbe, PointerCtl, ProgramEv};
+use lince_stage::surfaces::TreeSurface;
+use lince_wire::{ContentEnds, CursorShape, FocusChange, FocusRequest, HitMap, HitRegion, ItemId, ItemUpdate, NodeRef, PointerKind, Txn, UiEvent, button, hit_flags};
+use std::sync::Arc;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+/// One item of 200 × 100 at the world origin; the view's camera at the origin, zoom 1, on an
+/// 800 × 480 output: the item covers device px (300, 190)–(500, 290).
+fn start() -> (StageHandle, ContentEnds, ItemId) {
+    let (ends, content, dynamics) = lince_wire::channels().expect("channels");
+    std::mem::forget(dynamics);
+    let (stage, _grants, item) = spawn_null(NullStageConfig::default(), ends, |s| {
+        let ws = s.add_workspace();
+        let v = s.add_view(0, ws);
+        s.set_camera(v, [0.0, 0.0], 1.0);
+        s.add_item(ws, Pose::flat(0.0, 0.0), [100.0, 50.0, 0.0], 0xFF20_2020, Authority::Authored).expect("item")
+    })
+    .expect("stage");
+    (stage, content, item)
+}
+
+fn send_txn(content: &mut ContentEnds, turn: u64, covers: u64, f: impl FnOnce(&mut Txn)) {
+    let mut txn = Box::new(Txn { turn, covers_input: covers, ..Default::default() });
+    f(&mut txn);
+    content.txn_tx.send(txn);
+    content.txn_tx.flush();
+}
+
+/// A map with a button at item (20, 20, 60 × 30), generation `g`, over the card's body (later
+/// regions lie above earlier ones).
+fn map(g: u32) -> Arc<HitMap> {
+    Arc::new(HitMap::new(vec![
+        HitRegion::rect([0.0, 0.0, 200.0, 100.0], NodeRef(1), 1, hit_flags::DRAG, CursorShape::Default),
+        HitRegion::rect([20.0, 20.0, 60.0, 30.0], NodeRef(7), g, hit_flags::CLICK | hit_flags::FOCUSABLE, CursorShape::Pointer),
+    ]))
+}
+
+fn events(content: &mut ContentEnds, timeout: Duration, mut stop: impl FnMut(&UiEvent) -> bool) -> Vec<UiEvent> {
+    let deadline = Instant::now() + timeout;
+    let mut out = Vec::new();
+    while Instant::now() < deadline {
+        while let Some(e) = content.ui_rx.recv() {
+            let done = stop(&e);
+            out.push(e);
+            if done {
+                return out;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    out
+}
+
+fn hit_probe(stage: &mut StageHandle, item: ItemId) -> HitProbe {
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::HitProbe { item, reply: tx });
+    rx.recv_timeout(Duration::from_secs(2)).expect("probe")
+}
+
+fn wait(stage: &mut StageHandle, what: &str, mut pred: impl FnMut(&mut StageHandle) -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < deadline {
+        if pred(stage) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    panic!("timed out: {what}");
+}
+
+#[test]
+fn a_press_reaches_the_control_under_the_pointer_with_its_generation_and_focuses_the_item() {
+    let (mut stage, mut content, item) = start();
+    send_txn(&mut content, 1, 0, |t| t.items.push(ItemUpdate { item, hit: Some(map(3)), ..Default::default() }));
+    wait(&mut stage, "the map arrives", |s| hit_probe(s, item).maps.len() == 1);
+    // Nothing can be pressed before it is on screen: wait for a frame.
+    assert!(stage.wait_until(Duration::from_secs(3), |s| s.frames[0].load(std::sync::atomic::Ordering::Relaxed) > 0), "a frame");
+    // Item (30, 30) is device (330, 220): inside the button.
+    stage.send(StageCtl::Pointer { output: 0, pos: [330.0, 220.0], kind: PointerCtl::Press { button: button::LEFT } });
+    stage.send(StageCtl::Pointer { output: 0, pos: [331.0, 220.0], kind: PointerCtl::Release { button: button::LEFT } });
+    let ev = events(&mut content, Duration::from_secs(2), |e| matches!(e, UiEvent::Pointer { kind: PointerKind::Release { .. }, .. }));
+    assert!(ev.iter().any(|e| matches!(e, UiEvent::Focus { item: i, gained: true, .. } if *i == item)), "click-to-focus: {ev:?}");
+    let press = ev.iter().find_map(|e| match e {
+        UiEvent::Pointer { item: i, node, bind_gen, kind: PointerKind::Press { button: b, .. }, local, .. } => Some((*i, *node, *bind_gen, *b, *local)),
+        _ => None,
+    });
+    let (i, node, g, b, local) = press.expect("a press");
+    assert_eq!((i, node, g, b), (item, NodeRef(7), 3, button::LEFT));
+    assert!((local[0] - 30.0).abs() < 0.01 && (local[1] - 30.0).abs() < 0.01, "local {local:?}");
+    let release = ev.iter().find_map(|e| match e {
+        UiEvent::Pointer { node, bind_gen, kind: PointerKind::Release { .. }, .. } => Some((*node, *bind_gen)),
+        _ => None,
+    });
+    assert_eq!(release, Some((NodeRef(7), 3)), "the release follows the press (implicit grab)");
+    assert_eq!(hit_probe(&mut stage, item).focus_item, Some(item));
+    stage.stop().expect("clean stop");
+}
+
+#[test]
+fn the_wheel_zooms_by_1_2_per_step_around_the_pointer_over_the_background() {
+    let (mut stage, _content, _item) = start();
+    let p0 = stage.probe(0).expect("probe");
+    assert_eq!((p0.centre, p0.zoom), ([0.0, 0.0], 1.0));
+    // Device (700, 100) is world (300, −140): one step in.
+    stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 100.0], kind: PointerCtl::Wheel { steps: [0.0, -1.0] } });
+    wait(&mut stage, "zoomed", |s| s.probe(0).is_some_and(|p| (p.zoom - 1.2).abs() < 1e-9));
+    let p = stage.probe(0).expect("probe");
+    // The world point under the pointer is still under it.
+    let world = [p.centre[0] + (700.0 - 400.0) / p.zoom, p.centre[1] + (100.0 - 240.0) / p.zoom];
+    assert!((world[0] - 300.0).abs() < 1e-6 && (world[1] + 140.0).abs() < 1e-6, "{world:?}");
+    stage.stop().expect("clean stop");
+}
+
+#[test]
+fn a_press_on_the_background_pans_from_the_press() {
+    let (mut stage, _content, _item) = start();
+    stage.send(StageCtl::Pointer { output: 0, pos: [100.0, 100.0], kind: PointerCtl::Press { button: button::LEFT } });
+    stage.send(StageCtl::Pointer { output: 0, pos: [150.0, 120.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer { output: 0, pos: [150.0, 120.0], kind: PointerCtl::Release { button: button::LEFT } });
+    wait(&mut stage, "panned", |s| s.probe(0).is_some_and(|p| (p.centre[0] + 50.0).abs() < 1e-6 && (p.centre[1] + 20.0).abs() < 1e-6));
+    stage.stop().expect("clean stop");
+}
+
+#[test]
+fn keys_content_passed_on_after_handing_focus_to_a_program_reach_the_program_in_order() {
+    let (mut stage, mut content, item) = start();
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::Surface(SurfaceCtl::MapWindow { workspace: 0, pose: Pose::flat(300.0, 0.0), size: [100.0, 100.0], tree: vec![TreeSurface { surface: 4, offset: [0.0, 0.0], size: [100.0, 100.0] }], reply: tx }));
+    let window = rx.recv_timeout(Duration::from_secs(2)).expect("reply").expect("window");
+    stage.send(StageCtl::Focus { item });
+    for ch in ['a', 'b', 'c'] {
+        stage.send(StageCtl::Key { code: ch as u32, t_dev: lince_wire::now_ns() });
+    }
+    let ev = events(&mut content, Duration::from_secs(2), |e| matches!(e, UiEvent::Key { text: Some(t), .. } if &**t == "c"));
+    let seqs: Vec<u64> = ev.iter().filter_map(|e| if let UiEvent::Key { seq, .. } = e { Some(*seq) } else { None }).collect();
+    assert_eq!(seqs.len(), 3, "{ev:?}");
+    // Content handled 'a' and handed focus to the window: 'b' and 'c' are the window's.
+    send_txn(&mut content, 1, seqs[2], |t| t.focus_change = Some(FocusChange { to: FocusRequest::Window(window), at_seq: seqs[0] }));
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let mut got = Vec::new();
+    while Instant::now() < deadline && got.len() < 2 {
+        got = stage.status.program_input.lock().expect("input").iter().filter_map(|p| if let ProgramEv::Key { text, .. } = &p.ev { text.clone() } else { None }).collect();
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(got, vec![Box::<str>::from("b"), Box::<str>::from("c")], "re-sent to the program, in order");
+    assert_eq!(hit_probe(&mut stage, item).focus_window, Some(window));
+    // A key typed now goes straight to the program.
+    stage.send(StageCtl::Key { code: 'd' as u32, t_dev: lince_wire::now_ns() });
+    wait(&mut stage, "d to the program", |s| s.status.program_input.lock().expect("input").iter().any(|p| matches!(&p.ev, ProgramEv::Key { text: Some(t), .. } if &**t == "d")));
+    stage.stop().expect("clean stop");
+}
+
+#[test]
+fn focus_with_follow_slides_the_camera_to_the_item() {
+    let (ends, content, dynamics) = lince_wire::channels().expect("channels");
+    std::mem::forget((content, dynamics));
+    let (mut stage, _grants, far) = spawn_null(NullStageConfig::default(), ends, |s| {
+        let ws = s.add_workspace();
+        let v = s.add_view(0, ws);
+        s.set_camera(v, [0.0, 0.0], 1.0);
+        s.add_item(ws, Pose::flat(0.0, 0.0), [100.0, 50.0, 0.0], 0xFF20_2020, Authority::Authored).expect("item");
+        s.add_item(ws, Pose::flat(600.0, 300.0), [100.0, 50.0, 0.0], 0xFF20_2020, Authority::Authored).expect("item")
+    })
+    .expect("stage");
+    let t0 = Instant::now();
+    stage.send(StageCtl::FocusFollow { item: far });
+    // Part of the way after a few frames, there within half a second or so.
+    std::thread::sleep(Duration::from_millis(60));
+    let mid = stage.probe(0).expect("probe").centre;
+    assert!(mid[0] > 10.0 && mid[0] < 590.0, "sliding, not jumping: {mid:?}");
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let mut last = mid;
+    while Instant::now() < deadline {
+        last = stage.probe(0).expect("probe").centre;
+        if (last[0] - 600.0).abs() < 0.6 && (last[1] - 300.0).abs() < 0.6 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!((last[0] - 600.0).abs() < 0.6 && (last[1] - 300.0).abs() < 0.6, "arrived: {last:?} (mid {mid:?})");
+    assert!(t0.elapsed() < Duration::from_millis(1500));
+    stage.stop().expect("clean stop");
+}
+
+#[test]
+fn an_items_empty_interior_lets_presses_through_to_the_background_and_its_regions_take_them() {
+    // An Area of 600 × 400 at the origin with a region on its title band only.
+    let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
+    std::mem::forget(dynamics);
+    let (mut stage, _grants, area) = spawn_null(NullStageConfig::default(), ends, |s| {
+        let ws = s.add_workspace();
+        let v = s.add_view(0, ws);
+        s.set_camera(v, [0.0, 0.0], 1.0);
+        s.add_item(ws, Pose::flat(0.0, 0.0), [300.0, 200.0, 0.0], 0xFF20_2020, Authority::Authored).expect("area")
+    })
+    .expect("stage");
+    let title = Arc::new(HitMap::new(vec![HitRegion::rect([0.0, 0.0, 600.0, 40.0], NodeRef(9), 2, hit_flags::CLICK, CursorShape::Default)]));
+    send_txn(&mut content, 1, 0, |t| t.items.push(ItemUpdate { item: area, hit: Some(title), ..Default::default() }));
+    wait(&mut stage, "the map arrives", |s| hit_probe(s, area).maps.len() == 1);
+    assert!(stage.wait_until(Duration::from_secs(3), |s| s.frames[0].load(std::sync::atomic::Ordering::Relaxed) > 0), "a frame");
+    // The Area spans device (100, 40)–(700, 440); its interior at (400, 300) has no region: a pan.
+    stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 300.0], kind: PointerCtl::Press { button: button::LEFT } });
+    stage.send(StageCtl::Pointer { output: 0, pos: [430.0, 300.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer { output: 0, pos: [430.0, 300.0], kind: PointerCtl::Release { button: button::LEFT } });
+    wait(&mut stage, "panned", |s| s.probe(0).is_some_and(|p| (p.centre[0] + 30.0).abs() < 1e-6));
+    // Its title at (400, 60) takes the press.
+    stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 60.0], kind: PointerCtl::Press { button: button::LEFT } });
+    stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 60.0], kind: PointerCtl::Release { button: button::LEFT } });
+    let ev = events(&mut content, Duration::from_secs(2), |e| matches!(e, UiEvent::Pointer { kind: PointerKind::Release { .. }, .. }));
+    assert!(
+        ev.iter().any(|e| matches!(e, UiEvent::Pointer { item, node: NodeRef(9), bind_gen: 2, kind: PointerKind::Press { .. }, .. } if *item == area)),
+        "the title region takes the press: {ev:?}"
+    );
+    assert!(!ev.iter().any(|e| matches!(e, UiEvent::Pointer { node: NodeRef(0), .. })), "no press reached the interior");
+    stage.stop().expect("clean stop");
+}
+
+#[test]
+fn a_wheel_over_a_lists_empty_tail_scrolls_the_list_and_presses_pass_through_its_scroll_region() {
+    use lince_wire::PropPatch;
+    let (mut stage, mut content, item) = start();
+    // Inner node 300 is a scroller: viewport (0, 0, 200 × 100) in the item, content 400 tall.
+    // Its scroll region covers the whole viewport and names it; the rows' region only the top
+    // 30 px; the card's body lies under everything.
+    let map = Arc::new(HitMap::new(vec![
+        HitRegion::rect([0.0, 0.0, 200.0, 100.0], NodeRef(1), 1, hit_flags::DRAG, CursorShape::Default),
+        HitRegion { node: 300, ..HitRegion::rect([0.0, 0.0, 200.0, 100.0], NodeRef(50), 1, hit_flags::SCROLL_Y, CursorShape::Default) },
+        HitRegion { node: 300, ..HitRegion::rect([0.0, 0.0, 200.0, 30.0], NodeRef(51), 4, hit_flags::CLICK, CursorShape::Pointer) },
+    ]));
+    send_txn(&mut content, 1, 0, |t| {
+        t.items.push(ItemUpdate {
+            item,
+            props: vec![PropPatch::Add { slot: 300, parent: 0, xf: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], flags: 0, opacity: 1.0 }, PropPatch::Scroll { slot: 300, viewport: [0.0, 0.0, 200.0, 100.0], content: [200.0, 400.0] }],
+            hit: Some(map),
+            ..Default::default()
+        })
+    });
+    wait(&mut stage, "the map arrives", |s| hit_probe(s, item).maps.len() == 1);
+    assert!(stage.wait_until(Duration::from_secs(3), |s| s.frames[0].load(std::sync::atomic::Ordering::Relaxed) > 0), "a frame");
+    // Device (400, 270) is item (100, 80): the empty tail of the list.
+    stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 270.0], kind: PointerCtl::Wheel { steps: [0.0, 1.0] } });
+    let ev = events(&mut content, Duration::from_secs(2), |e| matches!(e, UiEvent::Scroll { .. }));
+    assert!(ev.iter().any(|e| matches!(e, UiEvent::Scroll { slot: 300, offset, .. } if offset[1] == 24.0)), "the list scrolled 24 px: {ev:?}");
+    assert_eq!(stage.probe(0).expect("probe").zoom, 1.0, "never a zoom");
+    // A press there passes through the scroll region to the body.
+    stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 270.0], kind: PointerCtl::Press { button: button::LEFT } });
+    let ev = events(&mut content, Duration::from_secs(2), |e| matches!(e, UiEvent::Pointer { kind: PointerKind::Press { .. }, .. }));
+    assert!(ev.iter().any(|e| matches!(e, UiEvent::Pointer { node: NodeRef(1), kind: PointerKind::Press { .. }, .. })), "the body took the press: {ev:?}");
+    stage.stop().expect("clean stop");
+}

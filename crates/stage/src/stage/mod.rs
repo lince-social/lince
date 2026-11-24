@@ -16,8 +16,10 @@ pub mod compose;
 pub(crate) mod gfx;
 pub mod proto;
 pub(crate) mod windows;
+pub(crate) mod cards;
 pub mod input;
 
+pub use cards::CardChange;
 pub use input::{HitProbe, PointerCtl, ProgramEv, ProgramInput};
 pub use windows::SurfaceProbe;
 
@@ -264,6 +266,8 @@ pub struct StageReport {
     pub wakes_sent_to_stage: u64,
     /// Host-specific counters.
     pub host: serde_json::Value,
+    /// Units of work of the Stage and Content that ran over their limits (`05n` §8).
+    pub overruns: Vec<crate::watchdog::Overrun>,
 }
 
 /// The Stage.
@@ -305,6 +309,12 @@ pub struct Stage<H: Host> {
     pub(crate) surfaces: windows::Surfaces,
     /// The pointer, the keyboard focus and the routing of ordered input (C12).
     pub(crate) seat: input::Seat,
+    /// Cards placed for owner items (`05y`).
+    pub(crate) cards: cards::Cards,
+    /// "Running since, in what" for the watchdog (`05n` §8), with the names of the handlers.
+    heartbeat: Arc<Heartbeat>,
+    hb: HbLabels,
+    overruns: Vec<crate::watchdog::Overrun>,
 
     // Rings.
     links: StageLinks,
@@ -355,6 +365,34 @@ pub struct Stage<H: Host> {
 impl<H: Host> std::fmt::Debug for Stage<H> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Stage").field("outputs", &self.outputs).field("serial", &self.serial).finish_non_exhaustive()
+    }
+}
+
+/// The Stage's units of work, as the watchdog names them.
+#[derive(Clone, Copy, Debug)]
+struct HbLabels {
+    fences: lince_wire::Label,
+    host: lince_wire::Label,
+    timers: lince_wire::Label,
+    input: lince_wire::Label,
+    programs: lince_wire::Label,
+    mail: lince_wire::Label,
+    compose: lince_wire::Label,
+    ready: lince_wire::Label,
+}
+
+impl HbLabels {
+    fn new(hb: &Heartbeat) -> HbLabels {
+        HbLabels {
+            fences: hb.label("completed frames"),
+            host: hb.label("flips and host events"),
+            timers: hb.label("frame-clock timers"),
+            input: hb.label("input"),
+            programs: hb.label("program requests"),
+            mail: hb.label("transactions and replies"),
+            compose: hb.label("compose"),
+            ready: hb.label("program buffers ready"),
+        }
     }
 }
 
@@ -482,6 +520,7 @@ impl<H: Host> Stage<H> {
             return Err(GpuError::Exhausted("outputs"));
         }
 
+        let heartbeat = Heartbeat::new("stage");
         let stage = Stage {
             gfx,
             host,
@@ -506,6 +545,10 @@ impl<H: Host> Stage<H> {
             sweeps: Vec::new(),
             surfaces: Default::default(),
             seat: Default::default(),
+            cards: Default::default(),
+            hb: HbLabels::new(&heartbeat),
+            heartbeat,
+            overruns: Vec::new(),
             links,
             epoll,
             in_flight: std::array::from_fn(|_| None),
@@ -738,7 +781,7 @@ impl<H: Host> Stage<H> {
                 continue;
             }
             self.outputs[o].dirty = false;
-            if self.outputs[o].damage.current.is_empty() && !self.continuous(o) && !self.text.has_pending() && !self.surfaces_want_frame(o) {
+            if self.outputs[o].damage.current.is_empty() && !self.continuous(o) && !self.text.has_pending() && !self.surfaces_want_frame(o) && self.surfaces.to_latch.is_empty() {
                 continue;
             }
             let ctx = self.arm_ctx(o, now);
@@ -804,6 +847,7 @@ impl<H: Host> Stage<H> {
         };
         let mut surface_events: Vec<crate::surfaces::SurfaceEvent> = Vec::new();
         let mut program_input: Vec<input::ProgramInput> = Vec::new();
+        let watchdog = crate::watchdog::Watchdog::start(vec![(self.heartbeat.clone(), crate::watchdog::STAGE_LIMIT_NS), (self.links.content_heartbeat.clone(), crate::watchdog::CONTENT_LIMIT_NS)]).ok();
         let mut events = [epoll::Event { flags: epoll::EventFlags::empty(), data: epoll::EventData::new_u64(0) }; 32];
         // Whatever was set up before the loop started is damage like any other.
         self.arm_dirty(now_ns());
@@ -818,6 +862,7 @@ impl<H: Host> Stage<H> {
                 Timespec { tv_sec: (left / NS_PER_SEC) as i64, tv_nsec: (left % NS_PER_SEC) as i64 }
             });
             let timeout = if !block { Some(&zero) } else { until.as_ref() };
+            self.heartbeat.end();
             let n = match epoll::wait(&self.epoll, &mut events[..], timeout) {
                 Ok(n) => n,
                 Err(rustix::io::Errno::INTR) => 0,
@@ -857,11 +902,13 @@ impl<H: Host> Stage<H> {
 
             // 0. Completed frames: frees what they held and corrects the GPU queue model.
             if fences != 0 {
+                self.heartbeat.begin(self.hb.fences, now_ns());
                 self.on_fences(fences);
                 self.compose_due();
             }
             // Program buffers whose rendering finished: shown at the next latch.
             if n_ready > 0 {
+                self.heartbeat.begin(self.hb.ready, now_ns());
                 for &i in &ready[..n_ready] {
                     self.on_surface_ready(i);
                 }
@@ -869,24 +916,29 @@ impl<H: Host> Stage<H> {
             }
             // 1. Flips (and whatever else the host reports).
             if host_ready || self.host_wants_poll() {
+                self.heartbeat.begin(self.hb.host, now_ns());
                 self.on_host();
                 self.compose_due();
             }
             // 2. Frame-clock timers that have expired.
             if timers != 0 {
+                self.heartbeat.begin(self.hb.timers, now_ns());
                 self.on_timers(timers);
             }
             // 3. Input.
+            self.heartbeat.begin(self.hb.input, now_ns());
             self.on_ctl();
             self.input_tick();
             self.compose_due();
             // 4. Other programs' requests.
             if ext_ready {
+                self.heartbeat.begin(self.hb.programs, now_ns());
                 ext.dispatch(self, now_ns());
                 self.arm_dirty(now_ns());
                 self.compose_due();
             }
             // 5. Transactions, dynamics events, job replies.
+            self.heartbeat.begin(self.hb.mail, now_ns());
             self.on_mail();
             self.compose_due();
             // What the programs learn from this turn: releases, frame callbacks, presentation,
@@ -903,6 +955,8 @@ impl<H: Host> Stage<H> {
             }
             self.stats.worked();
         }
+        self.heartbeat.end();
+        self.overruns = watchdog.map(|w| w.stop()).unwrap_or_default();
         self.report()
     }
 
@@ -1218,6 +1272,15 @@ impl<H: Host> Stage<H> {
                 StageCtl::HitProbe { item, reply } => {
                     let _ = reply.send(self.hit_probe(item));
                 }
+                StageCtl::ItemBox { item, reply } => {
+                    let b = self.item_row(item).map(|row| {
+                        let pl = &self.shell.placements;
+                        let p = pl.resolved[row as usize].pos;
+                        let h = pl.half_ext[row as usize];
+                        ([p[0], p[1]], [2.0 * h[0], 2.0 * h[1]])
+                    });
+                    let _ = reply.send(b);
+                }
                 StageCtl::Camera { view, centre, zoom } => self.set_camera(view, centre, zoom),
                 StageCtl::Sweep { view, x0, x1, speed } => {
                     let now = now_ns();
@@ -1487,6 +1550,10 @@ impl<H: Host> Stage<H> {
             match req {
                 ShellRequest::SetEdges { owner, edges } => self.set_edges_of(owner, &edges),
                 ShellRequest::NeedBlock => self.grant_block(),
+                ShellRequest::Spawn { owner, batch, rows, .. } => self.spawn_cards(owner, batch, &rows),
+                ShellRequest::Despawn { owner, keys } => self.despawn_cards(owner, &keys),
+                ShellRequest::Reorder { owner, rows } => self.reorder_cards(owner, &rows),
+                ShellRequest::Arrange { owner, arrangement } => self.arrange_cards(owner, arrangement),
                 _ => self.counters.requests_ignored += 1,
             }
         }
@@ -1584,8 +1651,9 @@ impl<H: Host> Stage<H> {
             if upd.size_serial != 0 {
                 it.size_serial_drawn = upd.size_serial;
             }
-            if upd.natural.is_some() {
-                it.natural = upd.natural;
+            let natural = upd.natural;
+            if natural.is_some() {
+                it.natural = natural;
             }
             if let Some(opaque) = upd.opaque {
                 self.items[upd.item as usize].opaque = opaque;
@@ -1596,6 +1664,10 @@ impl<H: Host> Stage<H> {
             }
             for patch in upd.chunks {
                 self.apply_chunk_patch(upd.item, row, patch);
+            }
+            if let Some(n) = natural {
+                // A card that grows makes its line taller (`05y`).
+                self.card_natural_size(upd.item, n);
             }
             self.items[upd.item as usize].serial += 1;
         }
@@ -1865,6 +1937,7 @@ impl<H: Host> Stage<H> {
             text: self.text.stats,
             wakes_sent_to_stage: self.links.wake.wakes_sent(),
             host: self.host.stats(),
+            overruns: std::mem::take(&mut self.overruns),
         }
     }
 

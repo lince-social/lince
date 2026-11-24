@@ -228,6 +228,9 @@ pub(crate) struct State {
     /// The keymap as text when the Stage supplied one, and the copy that reads its masks.
     pub keymap_string: Option<String>,
     pub mask_keymap: Option<crate::seat::MaskKeymap>,
+    /// Capture sessions, frames in flight, allowed windows, and the list of allowed windows.
+    pub capture: crate::capture::Capture,
+    pub foreign_toplevels: smithay::wayland::foreign_toplevel_list::ForeignToplevelListState,
     /// The Stage's modifier state, once it gives masks; programs receive exactly this.
     pub stage_mods: Option<smithay::input::keyboard::ModifiersState>,
     /// Windows whose whole tree must be recomputed, and the trees last reported.
@@ -300,6 +303,21 @@ impl State {
         let single_pixel = SinglePixelBufferState::new::<State>(&dh);
         let xwayland_shell = smithay::wayland::xwayland_shell::XWaylandShellState::new::<State>(&dh);
         let mask_keymap = crate::seat::MaskKeymap::from_config(&config.keyboard);
+        // Capture: managers and the window list only for clients with the capability.
+        let foreign_toplevels =
+            smithay::wayland::foreign_toplevel_list::ForeignToplevelListState::new_with_filter::<State>(&dh, |c| caps_of(c).capture);
+        {
+            use smithay::reexports::wayland_protocols::ext::image_capture_source::v1::server as src;
+            use smithay::reexports::wayland_protocols::ext::image_copy_capture::v1::server as copy;
+            use smithay::reexports::wayland_protocols_wlr::screencopy::v1::server as wlr;
+            dh.create_global::<State, src::ext_output_image_capture_source_manager_v1::ExtOutputImageCaptureSourceManagerV1, _>(1, crate::capture::CaptureGlobal);
+            dh.create_global::<State, src::ext_foreign_toplevel_image_capture_source_manager_v1::ExtForeignToplevelImageCaptureSourceManagerV1, _>(
+                1,
+                crate::capture::CaptureGlobal,
+            );
+            dh.create_global::<State, copy::ext_image_copy_capture_manager_v1::ExtImageCopyCaptureManagerV1, _>(1, crate::capture::CaptureGlobal);
+            dh.create_global::<State, wlr::zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1, _>(3, crate::capture::CaptureGlobal);
+        }
 
         Ok(State {
             dh,
@@ -358,6 +376,8 @@ impl State {
             keymap_string: None,
             mask_keymap,
             stage_mods: None,
+            capture: Default::default(),
+            foreign_toplevels,
             xwayland_shell,
             xwm: None,
             xwayland_client: None,
@@ -381,6 +401,9 @@ impl State {
     }
 
     pub(crate) fn emit(&mut self, event: Event) {
+        if self.capture.active() && matches!(event, Event::TitleChanged { .. } | Event::AppIdChanged { .. } | Event::ToplevelDestroyed { .. }) {
+            self.capture_track(&event);
+        }
         self.events.push(event);
     }
 
@@ -476,3 +499,4 @@ smithay::delegate_keyboard_shortcuts_inhibit!(State);
 smithay::delegate_output!(State);
 smithay::delegate_single_pixel_buffer!(State);
 smithay::delegate_xwayland_shell!(State);
+smithay::delegate_foreign_toplevel_list!(State);

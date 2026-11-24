@@ -302,7 +302,11 @@ impl State {
     pub(crate) fn close_group(&mut self) {
         if !self.pending_group.is_empty() {
             let surfaces = std::mem::take(&mut self.pending_group);
+            let captured: Vec<SurfaceId> = if self.capture.active() { surfaces.iter().map(|s| s.surface).collect() } else { Vec::new() };
             self.emit(Event::Commit(Commit { surfaces }));
+            for id in captured {
+                self.capture_source_changed(CaptureSource::Window(id));
+            }
         }
     }
 

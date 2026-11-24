@@ -78,6 +78,9 @@ impl State {
         rec.desc = desc;
         self.apply_output_state(id);
         self.arrange_output(id);
+        if self.capture.active() {
+            self.capture_source_changed(CaptureSource::Output(id));
+        }
         // Lock surfaces always cover their output.
         let lock_ids: Vec<SurfaceId> = self.lock_surfaces.iter().filter(|(_, o)| **o == id).map(|(s, _)| *s).collect();
         for s in lock_ids {
@@ -87,6 +90,7 @@ impl State {
 
     pub(crate) fn remove_output(&mut self, id: OutputId) {
         let Some(rec) = self.outputs.remove(&id) else { return };
+        self.capture_output_removed(id);
         // The global goes away; clients see wl_registry.global_remove.
         rec.output.cleanup();
         if self.active_output == Some(id) {
@@ -206,6 +210,8 @@ impl SessionLockHandler for State {
                     ptr.frame(self);
                 }
                 self.pointer_target = None;
+                // Nothing is captured while locking or locked (`02d` K3).
+                self.stop_all_captures();
                 self.emit(Event::LockRequested);
             }
         }

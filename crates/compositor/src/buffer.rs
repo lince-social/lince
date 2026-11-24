@@ -147,6 +147,52 @@ impl ShmDesc {
     }
 }
 
+impl ShmDesc {
+    /// Writes a rectangle of pixels into the buffer (a capture target the Stage fills): `src`
+    /// holds the rows `src_stride` bytes apart, in the buffer's format. Positioned writes, so a
+    /// pool the client shrank is an error or grows its file, never a fault.
+    pub fn write_rect(&self, rect: Rect, src: &[u8], src_stride: usize) -> Result<(), ShmAccessError> {
+        if rect.is_empty() {
+            return Ok(());
+        }
+        let bpp = self.bytes_per_pixel as usize;
+        if rect.x < 0 || rect.y < 0 || rect.x + rect.w > self.width as i32 || rect.y + rect.h > self.height as i32 || bpp == 0 {
+            return Err(ShmAccessError::OutOfBounds);
+        }
+        let row_bytes = rect.w as usize * bpp;
+        let rows = rect.h as usize;
+        if src_stride < row_bytes || src.len() < (rows - 1) * src_stride + row_bytes {
+            return Err(ShmAccessError::OutOfBounds);
+        }
+        let stride = self.stride as usize;
+        let first = self.offset as u64 + rect.y as u64 * stride as u64 + rect.x as u64 * bpp as u64;
+        if src_stride == stride && rect.x == 0 && rect.w as u32 == self.width {
+            let len = (rows - 1) * stride + row_bytes;
+            return write_all_at(&self.pool_fd, &src[..len], first);
+        }
+        for row in 0..rows {
+            let s = row * src_stride;
+            write_all_at(&self.pool_fd, &src[s..s + row_bytes], first + (row * stride) as u64)?;
+        }
+        Ok(())
+    }
+}
+
+fn write_all_at(fd: &OwnedFd, mut buf: &[u8], mut offset: u64) -> Result<(), ShmAccessError> {
+    while !buf.is_empty() {
+        match rustix::io::pwrite(fd.as_fd(), buf, offset) {
+            Ok(0) => return Err(ShmAccessError::Truncated),
+            Ok(n) => {
+                buf = &buf[n..];
+                offset += n as u64;
+            }
+            Err(rustix::io::Errno::INTR) => {}
+            Err(_) => return Err(ShmAccessError::Io),
+        }
+    }
+    Ok(())
+}
+
 fn read_exact_at(fd: &OwnedFd, mut buf: &mut [u8], mut offset: u64) -> Result<(), ShmAccessError> {
     while !buf.is_empty() {
         match rustix::io::pread(fd.as_fd(), &mut *buf, offset) {
@@ -220,19 +266,29 @@ impl BufferRegistry {
     /// Describes a newly attached buffer and takes one hold on it. `None` for a buffer kind the
     /// compositor cannot describe.
     pub(crate) fn attach(&mut self, buffer: &WlBuffer, candidate: BufferId) -> Option<Buffer> {
-        let (id, first) = match self.by_object.get(&buffer.id()) {
-            Some(id) => (*id, false),
-            None => {
-                let content = describe(buffer)?;
-                self.by_object.insert(buffer.id(), candidate);
-                self.recs.insert(candidate, BufferRec { buffer: buffer.clone(), holds: 0, content: Some(content) });
-                (candidate, true)
-            }
-        };
+        let (id, first) = self.lookup(buffer, candidate)?;
         let rec = self.recs.get_mut(&id)?;
         rec.holds += 1;
         let (content, width, height) = rec.content.clone()?;
         Some(Buffer { id, first, width, height, content })
+    }
+
+    /// Describes a buffer the compositor writes into (a capture target) without holding it: no
+    /// `wl_buffer.release` follows. A known buffer keeps its id; `first` says it is new.
+    pub(crate) fn peek(&mut self, buffer: &WlBuffer, candidate: BufferId) -> Option<Buffer> {
+        let (id, first) = self.lookup(buffer, candidate)?;
+        let (content, width, height) = self.recs.get(&id)?.content.clone()?;
+        Some(Buffer { id, first, width, height, content })
+    }
+
+    fn lookup(&mut self, buffer: &WlBuffer, candidate: BufferId) -> Option<(BufferId, bool)> {
+        if let Some(id) = self.by_object.get(&buffer.id()) {
+            return Some((*id, false));
+        }
+        let content = describe(buffer)?;
+        self.by_object.insert(buffer.id(), candidate);
+        self.recs.insert(candidate, BufferRec { buffer: buffer.clone(), holds: 0, content: Some(content) });
+        Some((candidate, true))
     }
 
     /// Gives one hold back; sends `wl_buffer.release` when it was the last.

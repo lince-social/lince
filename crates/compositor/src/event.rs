@@ -99,6 +99,25 @@ pub struct WindowSurface {
     pub size: [i32; 2],
 }
 
+/// A frame for the Stage to fill ([`Event::CaptureFrame`]).
+#[derive(Clone, Debug)]
+pub struct CaptureFrame {
+    pub frame: CaptureFrameId,
+    pub session: CaptureSessionId,
+    pub source: CaptureSource,
+    /// Part of the output to show, in the output's logical coordinates (`wlr-screencopy`).
+    pub region: Option<Rect>,
+    /// The client's buffer, described as for commits; `first` means not seen before (import it).
+    /// No `wl_buffer.release` follows; a destroyed buffer gives [`Event::BufferDestroyed`].
+    pub buffer: Buffer,
+    /// Pixels the client needs rewritten at least, in buffer coordinates.
+    pub buffer_damage: Vec<[i32; 4]>,
+    /// Draw the cursor into the picture.
+    pub paint_cursors: bool,
+    /// Fill it now; otherwise at the source's next change (the protocols let capture wait).
+    pub immediate: bool,
+}
+
 /// Everything the compositor reports.
 #[derive(Debug)]
 pub enum Event {
@@ -174,6 +193,21 @@ pub enum Event {
     XwaylandReady { display: u32 },
     /// Xwayland failed to start, or exited.
     XwaylandExited,
+
+    // ── capture (private by default: `05u` #14, `01b` R5) ──────────────────────────────────────
+    /// A program started capturing: show that the screen or a window is being shared.
+    CaptureSessionStarted { session: CaptureSessionId, source: CaptureSource, client: ClientId, paint_cursors: bool },
+    /// The session ended: the program stopped, the source went away, capture was forbidden, or
+    /// the session is locking.
+    CaptureSessionEnded { session: CaptureSessionId },
+    /// A program asked to capture a window not allowed, or anything while locked. Nothing was
+    /// captured; the shell may ask the person.
+    CaptureRefused { source: CaptureSource, client: ClientId },
+    /// Fill this frame, then call [`crate::Compositor::capture_done`] or
+    /// [`crate::Compositor::capture_failed`]. An output leaves out what is not allowed.
+    CaptureFrame(CaptureFrame),
+    /// A frame given earlier is no longer wanted: drop it without answering.
+    CaptureFrameCancelled { frame: CaptureFrameId },
 
     // ── session lock ─────────────────────────────────────────────────────────────────────────
     /// A locker asks to lock. Show lock surfaces (or black) on every presentable output, then

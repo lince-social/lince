@@ -12,6 +12,7 @@
 //! `DECISIONS.md`.
 
 mod buffer;
+mod capture;
 mod event;
 mod geom;
 mod ime;
@@ -38,7 +39,7 @@ use smithay::reexports::wayland_server::{Display, ListeningSocket};
 
 pub use buffer::{fourcc_name, Buffer, BufferContent, DmabufDesc, DmabufPlane, ShmAccessError, ShmDesc};
 pub use shm::bytes_per_pixel;
-pub use event::{BufferUpdate, Commit, Event, SurfaceCommit, TreeEntry, WindowSurface};
+pub use event::{BufferUpdate, CaptureFrame, Commit, Event, SurfaceCommit, TreeEntry, WindowSurface};
 pub use geom::ContentGeometry;
 pub use layer::{arrange as arrange_layers, LayerWish};
 pub use selection::SelectionError;
@@ -349,6 +350,44 @@ impl Compositor {
     /// it, the integer above otherwise.
     pub fn set_surface_scale(&mut self, root: SurfaceId, scale: f64) {
         self.state.send_scale(root, scale);
+        if self.state.capture.active() {
+            self.state.capture_source_changed(CaptureSource::Window(root));
+        }
+    }
+
+    // ── capture (`05u` #14: nothing is captured until allowed) ──────────────────────────────────
+
+    /// Allows or forbids capturing a window. Allowed windows are listed for capture clients;
+    /// forbidding one unlists it and stops its sessions. Whole outputs need no permission: the
+    /// Stage leaves out of them everything not allowed.
+    pub fn set_capture_allowed(&mut self, surface: SurfaceId, allowed: bool) {
+        self.state.set_capture_allowed(surface, allowed);
+    }
+
+    pub fn capture_allowed(&self, surface: SurfaceId) -> bool {
+        self.state.capture_allowed(surface)
+    }
+
+    /// The Stage filled a frame. `damage` is what changed since the session's previous frame, in
+    /// buffer coordinates (the first frame is always reported whole); `time` is when the content
+    /// was presented (CLOCK_MONOTONIC); `transform` is how the picture lies in the buffer.
+    pub fn capture_done(&mut self, frame: CaptureFrameId, damage: &[[i32; 4]], time: std::time::Duration, transform: Transform) {
+        self.state.capture_done(frame, damage, time, transform);
+    }
+
+    /// The Stage could not fill a frame.
+    pub fn capture_failed(&mut self, frame: CaptureFrameId, reason: CaptureFailure) {
+        self.state.capture_failed(frame, reason);
+    }
+
+    /// Ends a capture session (the person stopped sharing).
+    pub fn stop_capture(&mut self, session: CaptureSessionId) {
+        self.state.stop_capture(session);
+    }
+
+    /// Sessions running now, for a "being captured" indicator.
+    pub fn capture_sessions(&self) -> Vec<(CaptureSessionId, CaptureSource, ClientId)> {
+        self.state.capture_sessions()
     }
 
     /// Which outputs show a surface tree.

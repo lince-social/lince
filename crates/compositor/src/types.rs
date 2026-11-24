@@ -27,6 +27,14 @@ pub struct BufferId(pub u64);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct CommitSerial(pub u64);
 
+/// A capture session: an `ext-image-copy-capture` session, or one `wlr-screencopy` frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct CaptureSessionId(pub u64);
+
+/// One frame a capture client asked to have filled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct CaptureFrameId(pub u64);
+
 /// The serial of a configure event sent to a client (xdg, layer or lock surface).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ConfigureSerial(pub u32);
@@ -45,7 +53,7 @@ macro_rules! raw_id {
         }
     )*};
 }
-raw_id!(ClientId, SurfaceId, OutputId, BufferId, CommitSerial);
+raw_id!(ClientId, SurfaceId, OutputId, BufferId, CommitSerial, CaptureSessionId, CaptureFrameId);
 
 macro_rules! display_id {
     ($($t:ty => $p:literal),*) => {$(
@@ -519,16 +527,38 @@ pub struct ClientCaps {
     pub session_lock: bool,
     /// The input method (`zwp_input_method_manager_v2`).
     pub input_method: bool,
+    /// Screenshots and screen sharing (`ext-image-copy-capture-v1`, `wlr-screencopy-unstable-v1`)
+    /// and the list of windows allowed for capture (`ext-foreign-toplevel-list-v1`).
+    pub capture: bool,
 }
 
 impl ClientCaps {
     pub const fn all() -> Self {
-        Self { layer_shell: true, session_lock: true, input_method: true }
+        Self { layer_shell: true, session_lock: true, input_method: true, capture: true }
     }
 
     pub const fn none() -> Self {
-        Self { layer_shell: false, session_lock: false, input_method: false }
+        Self { layer_shell: false, session_lock: false, input_method: false, capture: false }
     }
+}
+
+/// What a capture shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CaptureSource {
+    /// A whole output (or a region of it): everything not allowed for capture is left out.
+    Output(OutputId),
+    /// One window: its root surface with its subsurfaces and popups. Only allowed windows.
+    Window(SurfaceId),
+}
+
+/// Why the Stage could not fill a capture frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CaptureFailure {
+    /// The buffer does not fit the source any more (it changed size): the client reallocates.
+    BufferConstraints,
+    /// The source is gone or capture was stopped.
+    Stopped,
+    Unknown,
 }
 
 /// Where the listening socket goes.

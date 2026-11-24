@@ -228,8 +228,8 @@ something that stands in until a later round.
   on every presentable output and calls `confirm_lock`. A second request while locking is refused;
   a new locker while locked is confirmed at once; a dead locker leaves the session locked.
 
-- **X-04 — Privileged globals by capability** (`02e` §10.2). Layer shell, session lock and input
-  method are visible only to clients with the capability. Clients inserted with `insert_client`
+- **X-04 — Privileged globals by capability** (`02e` §10.2). Layer shell, session lock, input
+  method and capture are visible only to clients with the capability. Clients inserted with `insert_client`
   get the caps the Program gives; clients of the listening socket get `Config::socket_caps`
   (all, this round, so bars and lockers work nested).
 
@@ -253,6 +253,36 @@ something that stands in until a later round.
   `configure_notify`. Configure requests are honoured; the Stage can override at any time.
   Keyboard focus also sets X input focus. Selections cross both ways through Smithay's window
   manager; an X11 program reads one only while one of its windows has the keyboard.
+
+## Capture
+
+- **C-01 — Nothing is captured until allowed** (`05u` #14, `01b` R5, `04c` C7.5, `02d` K3).
+  `ext-image-capture-source-v1` with `ext-image-copy-capture-v1`, and `wlr-screencopy-unstable-v1`
+  (v3) for older tools; all three, and `ext-foreign-toplevel-list-v1`, only for clients with the
+  `capture` capability. A window is listed, and can be captured, only after
+  `set_capture_allowed(window, true)`: a capture client cannot even learn other windows' titles.
+  A session on a window not allowed (a stale handle) stops at once and is reported as
+  `CaptureRefused`; forbidding a window unlists it and stops its sessions. A whole output may be
+  captured: the Stage renders it with everything not allowed left out. Locking stops every session
+  and refuses new ones until unlocked. Cursor sessions are not offered (their capture session stops
+  at once).
+
+- **C-02 — The Stage fills frames; the compositor checks them** (gap). A `capture` request becomes
+  `Event::CaptureFrame`: source, optional output region (screencopy), the client's buffer described
+  as for commits (`first` says import it; it is never released, `BufferDestroyed` ends it), the
+  client's buffer damage, whether to draw the cursor, and `immediate` (the first frame of a session
+  and `copy` are filled at once; later frames and `copy_with_damage` at the source's next change).
+  The Stage answers `capture_done(frame, damage, time, transform)` or `capture_failed`. The
+  compositor checks buffers against the session's constraints first: size, and a format among the
+  8-bit RGB shared-memory formats and the RGB subset of the Stage's dmabuf formats. A session's
+  first frame always reports full damage. A frame the Stage holds is withdrawn with
+  `CaptureFrameCancelled` when its client lets go of it, its session stops, or its source changes
+  size (the client then gets new constraints and reallocates). `ShmDesc::write_rect` writes a
+  shared-memory target with positioned writes, as `copy_rect` reads.
+
+- **C-03 — Capture sizes** (gap). An output: its mode in pixels; a screencopy region: its logical
+  size at the output's scale, clipped to the output. A window: its surface size at its preferred
+  scale, so a viewport-scaled buffer is captured at the size it is shown.
 
 ## Tests and demo
 

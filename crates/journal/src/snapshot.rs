@@ -245,6 +245,27 @@ pub fn repair(scene: &mut Scene) -> Vec<String> {
         scene.areas.remove(&pid);
         notices.push(format!("Area record {pid} without its placement was dropped"));
     }
+    // An override of a derived card whose owner was lost, or a second one of the same row, goes
+    // (J-22); until nothing changes, in case an owner was itself one of them.
+    loop {
+        let mut rows = std::collections::BTreeSet::new();
+        let dropped: Vec<Pid> = scene
+            .placements
+            .values()
+            .filter_map(|p| match &p.content {
+                Content::Member { owner, key, .. } if !scene.placements.contains_key(owner) || !rows.insert((*owner, *key)) => Some(p.pid),
+                _ => None,
+            })
+            .collect();
+        if dropped.is_empty() {
+            break;
+        }
+        for pid in dropped {
+            scene.placements.remove(&pid);
+            scene.settings.retain(|(owner, _), _| *owner != pid);
+            notices.push(format!("the override {pid} of a card of a lost Area was dropped"));
+        }
+    }
     let mut stacked = std::collections::BTreeSet::new();
     for ws in scene.workspaces.values_mut() {
         let before = ws.z_order.len();

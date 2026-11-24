@@ -23,6 +23,8 @@ pub struct Owned {
     /// Areas of the owner, by key: (world, area).
     pub areas: rustc_hash::FxHashMap<u32, (WorldId, AreaId)>,
     next_batch: u32,
+    /// The rules last sent per Area key, so an unchanged rule is not sent again.
+    rules_sent: rustc_hash::FxHashMap<u32, Option<AreaRules>>,
 }
 
 impl World {
@@ -79,11 +81,19 @@ impl World {
     }
 
     /// Entry and leaving rules, and the match-only filter, of one of `owner`'s Areas (`05z`,
-    /// `05y` §9). Sent once the Stage has named the Area.
+    /// `05y` §9). Sent once the Stage has named the Area, and again only when they change.
+    /// Returns whether the Area is named.
     pub fn set_area_rules(&mut self, owner: ItemId, key: u32, rules: Option<AreaRules>) -> bool {
-        let Some(&(world, area)) = self.placed.get(&owner).and_then(|o| o.areas.get(&key)) else {
+        let Some(o) = self.placed.get_mut(&owner) else {
             return false;
         };
+        let Some(&(world, area)) = o.areas.get(&key) else {
+            return false;
+        };
+        if o.rules_sent.get(&key) == Some(&rules) {
+            return true;
+        }
+        o.rules_sent.insert(key, rules.clone());
         self.dyn_out.push(DynCmd::SetRules { world, area, rules: rules.map(Box::new) });
         true
     }
@@ -120,9 +130,12 @@ impl World {
         }
     }
 
-    /// The Stage named an Area of `item` (`UiEvent::AreaOf`).
+    /// The Stage named an Area of `item` (`UiEvent::AreaOf`). A renamed Area gets its rules again.
     pub fn area_of(&mut self, item: ItemId, key: u32, world: WorldId, area: AreaId) {
-        self.placed.entry(item).or_default().areas.insert(key, (world, area));
+        let o = self.placed.entry(item).or_default();
+        if o.areas.insert(key, (world, area)) != Some((world, area)) {
+            o.rules_sent.remove(&key);
+        }
         if let Some(s) = self.placed_sig {
             crate::reactive::RtExt::notify(self, s);
         }

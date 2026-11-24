@@ -12,7 +12,8 @@
 //! | [`kanban`] | the Kanban board |
 //!
 //! The Program installs the tools once ([`Tools::install`]) and gives each native item the
-//! builder of its kind ([`Tools::builder`]).
+//! builder of its kind ([`Tools::builder`]). It reads what a tool saves with the workspace with
+//! [`Tools::settings`] and closes an item with [`Tools::close`].
 
 pub mod card;
 pub mod kanban;
@@ -37,6 +38,7 @@ pub enum Kind {
 #[derive(Clone)]
 pub struct Tools {
     pub views: Rc<card::ViewStore>,
+    pub todos: Rc<todo::TodoStore>,
 }
 
 impl std::fmt::Debug for Tools {
@@ -48,7 +50,20 @@ impl std::fmt::Debug for Tools {
 impl Tools {
     /// Installs the tools into Content's state.
     pub fn install(w: &mut World) -> Tools {
-        Tools { views: Rc::new(card::ViewStore::new(w)) }
+        Tools { views: Rc::new(card::ViewStore::new(w)), todos: Rc::new(todo::TodoStore::default()) }
+    }
+
+    /// What an item saves with the workspace, as the kind to rebuild it with: today the Todo's
+    /// settings (`05ah` #34). `None` for an item whose kind keeps nothing of its own here.
+    pub fn settings(&self, w: &World, item: lince_content::vocab::ItemId) -> Option<Kind> {
+        self.todos.settings(w, item).map(Kind::Todo)
+    }
+
+    /// Closes an item: its rows, its placements and the queries it opened go
+    /// ([`World::remove_item`]), and so does the state its tool kept for it.
+    pub fn close(&self, w: &mut World, item: lince_content::vocab::ItemId) {
+        w.remove_item(item);
+        self.todos.forget(w, item);
     }
 
     /// The builder of an item of `kind`.
@@ -56,7 +71,7 @@ impl Tools {
         match kind {
             Kind::RecordCard => card::record_card(self.views.clone()),
             Kind::ProteinArea(def) => protein::protein_area(def),
-            Kind::Todo(def) => todo::todo(def),
+            Kind::Todo(def) => todo::todo_in(def, self.todos.clone()),
             Kind::Kanban(def) => kanban::kanban(def),
         }
     }

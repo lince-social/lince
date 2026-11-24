@@ -211,6 +211,29 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   an item after its placement was configured. Content keeps the newest `Configure` and `Demand`
   of an undeclared item (`World::early`) and applies them when the item is declared; a Live
   demand queues its build like any other. Either order works.
+- **C-45 — A query can belong to an item** (`05ah` step 3: "the Todo is on a hidden workspace:
+  no rows; the query is paused"; #34: "closing the Todo ends its subscription").
+  `World::open_query(item, ..)` opens it owned by the item; releasing the item sends
+  `SetDemand { live: false }`, the builder's next `open_query` resumes it, `remove_item` ends
+  it. A subscription someone else opened stays theirs (the Program's relation view opens its
+  own before the Area is built). `subscribe` on an open one issues it again from nothing and
+  its readers see the empty result at once (#11).
+- **C-46 — Receipt waiters, named operations** (additive). `World::on_receipt(id, f)` runs `f`
+  with the final receipt of a mutation or a creation (#32). `World::ops` holds what the tutorial
+  forbids and what tools report having done (#35); the Program bridges it to the tutorial.
+- **C-47 — An Area's rules are sent again only when they change**, per (owner, key); a renamed
+  Area gets them again. Tools may set them on every answer from the Stage.
+- **C-48 — Enter in a single-line field submits once**: not on key repeat, not while an input
+  method is composing (`05ah` #31).
+- **C-49 — The Todo** (`05ah` lines 9, 11, 12, 14, 21, 24, 27, 30–35). Its view state lives in
+  `todo::TodoStore`, per item. The status line shows a message, else the save state of its last
+  edit, else the query's state; a closed query shows why; a message from before the first
+  result gives way to "Live · …". The list's empty state ("Waiting for tasks…", "Nothing needs
+  doing.") is a line inside the list's area. A row hides its task only when the task was
+  completed here and shows quantity 0, so a named Protein's completed tasks stay listed (and
+  "This task is already complete" can be reached). "The task is no longer in this queue" is the
+  answer when a row's "Done" names a Record the result no longer holds; rows rebind when their
+  Record changes, so a stale press is dropped before that. Rows are measured: a body adds lines.
 
 ## Not built in this round
 

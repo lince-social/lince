@@ -5,7 +5,7 @@ use lince_components::kanban::KanbanDef;
 use lince_components::protein::{ProteinDef, View};
 use lince_components::todo::TodoDef;
 use lince_components::{Kind, Tools};
-use lince_content::bus::{Body, Delta, Envelope, FieldCatalogue, ListOp, Patch, Request, Row, Snapshot, Value};
+use lince_content::bus::{Body, Delta, Envelope, FieldCatalogue, ListOp, MutationOk, Patch, Receipt, Request, Row, Snapshot, Value};
 use lince_content::harness::{headless_content, StageDouble, Wait};
 use lince_content::rows::Role;
 use lince_content::text::face_from_bytes;
@@ -164,6 +164,142 @@ fn the_todo_completes_at_once_and_undoes() {
     d.text("  write the report  ");
     d.click(Role::Button, "Add task").unwrap();
     assert!(d.c.w.store.out.iter().any(|r| matches!(r, Request::Create { values, .. } if values.contains(&(1, Value::Text("write the report".into()))) && values.contains(&(3, Value::Int(-1))))));
+}
+
+#[test]
+fn the_todo_keeps_its_settings_and_its_query_belongs_to_it() {
+    let (mut d, tools) = setup();
+    // Restored settings (`05ah` #34): nothing is asked of the backend until the Todo is shown.
+    let def = TodoDef { sub: 5, protein: "Groceries".into(), show_ids: true, new_task: "half typed".into() };
+    d.w().add_item(1, "Todo", tools.builder(Kind::Todo(def.clone())));
+    d.pump();
+    let subscribes = |d: &StageDouble| d.c.w.store.out.iter().filter(|r| matches!(r, Request::Subscribe { sub: 5, query, .. } if &**query == "Groceries")).count();
+    assert_eq!(subscribes(&d), 0, "restoring started no query");
+    d.place(1, [0.0, 0.0], [420.0, 500.0], Lod::Live);
+    d.pump();
+    d.attach();
+    assert_eq!(subscribes(&d), 1, "shown: the saved Protein's query");
+    let ids = d.find(Role::Button, "Show ids").unwrap();
+    assert_eq!(d.c.w.text_of(ids).as_deref(), Some("Show ids: on"));
+    d.wait(Wait::Value(Role::TextInput, "New task".into(), "half typed".into()), 3).unwrap();
+    // What is saved is what the fields hold now.
+    d.click(Role::TextInput, "New task").unwrap();
+    d.text(" more");
+    let saved = |d: &StageDouble| match tools.settings(&d.c.w, 1) {
+        Some(Kind::Todo(s)) => Some(s),
+        _ => None,
+    };
+    assert_eq!(saved(&d), Some(TodoDef { new_task: "half typed more".into(), ..def.clone() }));
+    // Released: the query pauses and the text is kept. Built again: resumed, the text back.
+    let demands = |d: &StageDouble| d.c.w.store.out.iter().filter_map(|r| if let Request::SetDemand { sub: 5, demand } = r { Some(demand.live) } else { None }).collect::<Vec<_>>();
+    d.w().release_item(1);
+    d.pump();
+    assert_eq!(demands(&d), vec![false], "no rows: nothing live");
+    d.w().build_item(1);
+    d.pump();
+    d.attach();
+    assert_eq!(demands(&d), vec![false, true], "built again: resumed, not issued again");
+    assert_eq!(subscribes(&d), 1);
+    d.wait(Wait::Value(Role::TextInput, "New task".into(), "half typed more".into()), 3).unwrap();
+    // Closed: its query ends, and what it kept goes.
+    tools.close(d.w(), 1);
+    d.pump();
+    assert!(d.c.w.store.out.iter().any(|r| matches!(r, Request::Unsubscribe { sub: 5 })), "closing ended its subscription");
+    assert!(saved(&d).is_none());
+}
+
+#[test]
+fn the_todo_refuses_with_its_reasons_and_reports_its_operations() {
+    let (mut d, tools) = setup();
+    d.w().add_item(1, "Todo", tools.builder(Kind::Todo(TodoDef { sub: 3, ..Default::default() })));
+    d.place(1, [0.0, 0.0], [420.0, 500.0], Lod::Live);
+    d.pump();
+    d.attach();
+    let status = |d: &mut StageDouble, s: &str| d.wait(Wait::Value(Role::Label, "status".into(), s.into()), 3);
+    // Before the first result (#21, #27).
+    d.wait(Wait::Visible(Role::Label, "Waiting for tasks…".into()), 3).unwrap();
+    let list = d.find(Role::List, "tasks").unwrap();
+    d.focus = Some(1);
+    d.w().set_focus(Some(list));
+    d.press(keysym::SPACE);
+    status(&mut d, "Wait for the task queue to load").unwrap();
+    // A row shows the first 1,000 characters of its body (#14).
+    let long = format!("{}end", "lorem ipsum dolor ".repeat(80));
+    let mut rows: Vec<Row> = (1..=5u64).map(|r| row(r, &format!("Task {r}"), -1, "plain", &[])).collect();
+    rows[0].values.push((2, Value::Text(long.clone().into())));
+    snapshot(&mut d, 3, rows);
+    d.pump();
+    d.attach();
+    assert!(d.find(Role::Label, &long.chars().take(1000).collect::<String>()).is_some(), "the body's first 1,000 characters");
+    assert!(d.find(Role::Label, "Waiting for tasks…").is_none());
+    status(&mut d, "Live · j/k or arrows select; Enter or Space completes").unwrap();
+    // The tutorial forbids completing (#35): refused with its message; allowed, it is reported.
+    d.w().ops.forbidden.insert(lince_components::todo::OP_COMPLETE.into());
+    d.press(keysym::SPACE);
+    status(&mut d, "The tutorial does not allow completing a task now").unwrap();
+    assert_eq!(d.c.w.store.peek(1, 3), Value::Int(-1));
+    d.w().ops.forbidden.clear();
+    d.press(keysym::SPACE);
+    assert_eq!(d.c.w.store.peek(1, 3), Value::Int(0));
+    status(&mut d, "Saving locally…").unwrap();
+    d.click(Role::Button, "Undo completion").unwrap();
+    let done: Vec<&str> = d.c.w.ops.done.iter().map(|o| &*o.1).collect();
+    assert_eq!(done, vec!["complete a task", "undo a task"]);
+    // A row's Record that left the result before its "Done" was handled is refused (#27).
+    d.pump();
+    let title = d.find(Role::Button, "Task 1").unwrap();
+    let line = d.c.w.rows.parent[title as usize];
+    let done_b = d.c.w.rows.first[line as usize];
+    d.c.w.apply_envelope(&Envelope { stamp: 9, body: Body::Delta(Box::new(Delta { sub: 3, base: 1, rev: 2, total: 4, list: smallvec![ListOp::Remove { at: 0 }], patches: smallvec![] })) });
+    let Some(lince_content::rows::Action::Fn(f)) = d.c.w.rows.handlers.get(&done_b).and_then(|h| h.click.clone()) else { panic!("Done has an action") };
+    f(&mut d.c.w, done_b);
+    d.pump();
+    status(&mut d, "The task is no longer in this queue").unwrap();
+    // "Use Protein" issues the query again with the name: "Loading tasks…", an empty list (#9,
+    // #11); a reference over 1,024 bytes is refused.
+    d.click(Role::TextInput, "Saved Protein name, slug or uid (blank uses the focus queue)").unwrap();
+    d.text(&"p".repeat(1025));
+    d.click(Role::Button, "Use Protein").unwrap();
+    status(&mut d, "Protein reference is too long").unwrap();
+    let pf = d.find(Role::TextInput, "Saved Protein name, slug or uid (blank uses the focus queue)").unwrap();
+    d.w().set_field_text(pf, "Groceries");
+    d.click(Role::Button, "Use Protein").unwrap();
+    assert!(d.c.w.store.out.iter().any(|r| matches!(r, Request::Subscribe { sub: 3, query, .. } if &**query == "Groceries")));
+    status(&mut d, "Loading tasks…").unwrap();
+    assert!(d.find(Role::Button, "Task 2").is_none(), "an empty list until the new result");
+    d.wait(Wait::Visible(Role::Label, "Waiting for tasks…".into()), 3).unwrap();
+}
+
+#[test]
+fn a_new_task_clears_its_field_only_if_it_still_holds_what_was_sent() {
+    let (mut d, tools) = setup();
+    d.w().add_item(1, "Todo", tools.builder(Kind::Todo(TodoDef { sub: 3, ..Default::default() })));
+    d.place(1, [0.0, 0.0], [420.0, 500.0], Lod::Live);
+    d.pump();
+    d.attach();
+    snapshot(&mut d, 3, vec![row(1, "Task 1", -1, "plain", &[])]);
+    d.pump();
+    let creates = |d: &StageDouble| d.c.w.store.out.iter().filter_map(|r| if let Request::Create { id, .. } = r { Some(*id) } else { None }).collect::<Vec<_>>();
+    let receipt = |d: &mut StageDouble, id| {
+        d.c.bus.push_back(Envelope { stamp: 7, body: Body::Receipt(Receipt::Mutation { id, result: Ok(MutationOk { record_rev: 1, warnings: Vec::new() }) }) });
+        d.pump();
+    };
+    // Enter sends; the user types on before the receipt: the later typing is kept (#32).
+    d.click(Role::TextInput, "New task").unwrap();
+    d.text("write the report");
+    d.press(keysym::RETURN);
+    let first = creates(&d);
+    assert_eq!(first.len(), 1, "Enter sent the task once");
+    d.text(" now");
+    receipt(&mut d, first[0]);
+    d.wait(Wait::Value(Role::TextInput, "New task".into(), "write the report now".into()), 3).unwrap();
+    d.wait(Wait::Value(Role::Label, "status".into(), "Saved".into()), 3).unwrap();
+    // Unchanged when saved: cleared.
+    d.click(Role::Button, "Add task").unwrap();
+    let second = creates(&d);
+    assert_eq!(second.len(), 2);
+    receipt(&mut d, second[1]);
+    d.wait(Wait::Value(Role::TextInput, "New task".into(), "".into()), 3).unwrap();
 }
 
 #[test]

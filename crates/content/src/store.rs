@@ -85,6 +85,17 @@ struct PendingMutation {
     journaled: bool,
 }
 
+/// What runs when a mutation's final receipt arrives: `Ok`, or the backend's reason.
+pub type ReceiptFn = Box<dyn FnOnce(&mut World, Result<(), Arc<str>>)>;
+
+struct Waiter(ReceiptFn);
+
+impl std::fmt::Debug for Waiter {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Waiter")
+    }
+}
+
 /// State of one subscription on the interface side (`02b` §5.1 `SubState`).
 #[derive(Clone, Debug)]
 pub struct SubState {
@@ -101,6 +112,14 @@ pub struct SubState {
     pub closed: Option<Arc<str>>,
     /// Groups from the backend, when it arranges the result.
     pub groups: Option<Arc<crate::bus::Groups>>,
+    /// The query and demand it was opened with.
+    pub query: Arc<str>,
+    pub demand: SubDemand,
+    /// The item that opened it with [`World::open_query`]: paused while that item is released,
+    /// ended when it is removed. `None`: whoever subscribed ends it.
+    pub owner: Option<lince_wire::ItemId>,
+    /// Paused: the backend sends nothing live until it is resumed.
+    pub paused: bool,
 }
 
 /// Counters (`05f` §3: cost per change; tests assert bounds on them).
@@ -134,6 +153,8 @@ pub struct Store {
     pub receipts: Vec<(MutationId, bool)>,
     /// Revisions applied, (subscription, revision), for the backend's in-flight bound (B3).
     pub acked: Vec<(SubId, u64)>,
+    /// What runs when a mutation's final receipt arrives ([`World::on_receipt`]).
+    waiters: FxHashMap<MutationId, Waiter>,
     /// Signals of subscriptions read before they were opened.
     early: FxHashMap<SubId, SignalId>,
     pub stats: StoreStats,
@@ -141,7 +162,7 @@ pub struct Store {
 
 impl Default for Store {
     fn default() -> Self {
-        Store { records: FxHashMap::default(), sessions: FxHashMap::default(), pending: VecDeque::new(), next_mutation: 1, subs: FxHashMap::default(), out: Vec::new(), messages: Vec::new(), errors: FxHashMap::default(), scope: None, receipts: Vec::new(), acked: Vec::new(), early: FxHashMap::default(), stats: StoreStats::default() }
+        Store { records: FxHashMap::default(), sessions: FxHashMap::default(), pending: VecDeque::new(), next_mutation: 1, subs: FxHashMap::default(), out: Vec::new(), messages: Vec::new(), errors: FxHashMap::default(), scope: None, receipts: Vec::new(), acked: Vec::new(), waiters: FxHashMap::default(), early: FxHashMap::default(), stats: StoreStats::default() }
     }
 }
 
@@ -308,7 +329,20 @@ impl World {
         id
     }
 
+    /// Runs `f` when the final receipt of mutation `id` arrives (applied, or refused with the
+    /// backend's reason): a created Record, a change whose outcome a tool waits on.
+    pub fn on_receipt(&mut self, id: MutationId, f: impl FnOnce(&mut World, Result<(), Arc<str>>) + 'static) {
+        self.store.waiters.insert(id, Waiter(Box::new(f)));
+    }
+
     fn on_mutation_receipt(&mut self, id: MutationId, result: &Result<crate::bus::MutationOk, Arc<str>>) {
+        self.apply_mutation_receipt(id, result);
+        if let Some(Waiter(f)) = self.store.waiters.remove(&id) {
+            f(self, result.as_ref().map(|_| ()).map_err(Arc::clone));
+        }
+    }
+
+    fn apply_mutation_receipt(&mut self, id: MutationId, result: &Result<crate::bus::MutationOk, Arc<str>>) {
         self.store.receipts.push((id, result.is_ok()));
         let Some(pos) = self.store.pending.iter().position(|m| m.id == id) else {
             return;
@@ -420,12 +454,70 @@ impl World {
         s
     }
 
-    /// Opens a subscription: the request goes to the backend; rows arrive as a snapshot.
+    /// Opens a subscription: the request goes to the backend; rows arrive as a snapshot. Opening
+    /// one that is open issues it again from nothing (its owner stays).
     pub fn subscribe(&mut self, sub: SubId, query: Arc<str>, demand: SubDemand) {
         let signal = self.sub_signal(sub);
         self.store.early.remove(&sub);
-        self.store.subs.insert(sub, SubState { rev: 0, keys: Vec::new(), records: FxHashMap::default(), total: 0, ops: Vec::new(), signal, catching_up: false, closed: None, groups: None });
+        let owner = self.store.subs.get(&sub).and_then(|s| s.owner);
+        let old = self.store.subs.insert(sub, SubState { rev: 0, keys: Vec::new(), records: FxHashMap::default(), total: 0, ops: Vec::new(), signal, catching_up: false, closed: None, groups: None, query: query.clone(), demand: demand.clone(), owner, paused: false });
+        if let Some(old) = old
+            && !old.keys.is_empty()
+        {
+            // Readers see the empty result until the new snapshot.
+            self.notify(signal);
+        }
         self.store.out.push(Request::Subscribe { sub, query, demand });
+    }
+
+    /// Opens `item`'s data (`05ah` step 3): a subscription that belongs to the item. It is
+    /// paused while the item is released (no rows, nothing live) and resumed when the item is
+    /// built again and opens it again; it ends when the item is removed ([`World::remove_item`]).
+    /// With the query it is already open with, nothing is sent (a subscription someone else
+    /// opened stays theirs); with another query it is issued again ("Use Protein").
+    pub fn open_query(&mut self, item: lince_wire::ItemId, sub: SubId, query: Arc<str>, demand: SubDemand) {
+        match self.store.subs.get_mut(&sub) {
+            Some(s) if s.query == query => {
+                if s.paused {
+                    s.paused = false;
+                    let demand = s.demand.clone();
+                    self.store.out.push(Request::SetDemand { sub, demand });
+                }
+            }
+            Some(_) => self.subscribe(sub, query, demand),
+            None => {
+                self.subscribe(sub, query, demand);
+                if let Some(s) = self.store.subs.get_mut(&sub) {
+                    s.owner = Some(item);
+                }
+            }
+        }
+    }
+
+    /// Ends a subscription: the backend stops, and its rows go from the store's index.
+    pub fn unsubscribe(&mut self, sub: SubId) {
+        if let Some(s) = self.store.subs.remove(&sub) {
+            // Its readers keep the signal: a later subscription with this id reaches them.
+            self.store.early.insert(sub, s.signal);
+            self.notify(s.signal);
+            self.store.out.push(Request::Unsubscribe { sub });
+        }
+    }
+
+    /// Pauses (or resumes) the subscriptions `item` owns: nothing live while it has no rows.
+    pub(crate) fn pause_owned(&mut self, item: lince_wire::ItemId, paused: bool) {
+        let mut out = Vec::new();
+        for (&sub, s) in self.store.subs.iter_mut() {
+            if s.owner == Some(item) && s.paused != paused {
+                s.paused = paused;
+                out.push(Request::SetDemand { sub, demand: SubDemand { live: !paused, ..s.demand.clone() } });
+            }
+        }
+        out.sort_by_key(|r| match r {
+            Request::SetDemand { sub, .. } => *sub,
+            _ => 0,
+        });
+        self.store.out.extend(out);
     }
 
     /// Row keys of a subscription, tracked.

@@ -210,6 +210,19 @@ pub struct World {
     pub early: FxHashMap<ItemId, Early>,
     /// Items declared with Live demand already given: Content queues their builds.
     pub wants_build: Vec<ItemId>,
+    /// Named user operations: reported by tools, asked for or forbidden by the tutorial.
+    pub ops: Operations,
+}
+
+/// Named user operations (`05ah` #35: "completing and undoing are operations the tutorial can
+/// ask for or forbid"). A tool checks [`World::operation_allowed`] before it acts and reports
+/// what it did with [`World::report_operation`]; the Program's tutorial sets `forbidden` and
+/// takes `done`.
+#[derive(Clone, Debug, Default)]
+pub struct Operations {
+    pub forbidden: FxHashSet<Arc<str>>,
+    /// Performed since the Program last took them: (item, operation), in order.
+    pub done: Vec<(ItemId, Arc<str>)>,
 }
 
 /// What the Stage said about an item before Content heard of it (C-44). The Stage makes a
@@ -316,6 +329,7 @@ impl World {
             placed_sig: None,
             early: FxHashMap::default(),
             wants_build: Vec::new(),
+            ops: Operations::default(),
         }
     }
 
@@ -389,6 +403,26 @@ impl World {
         self.layout_dirty.remove(&id);
         self.hit_dirty.insert(id);
         self.stats.items_released += 1;
+        // No rows, nothing live: the queries it opened pause until it is built again.
+        self.pause_owned(id, true);
+    }
+
+    /// Closes an item (the user closed it, or its workspace went): its rows, the placements it
+    /// owns and the subscriptions it opened ([`World::open_query`]) go with it.
+    pub fn remove_item(&mut self, id: ItemId) {
+        self.release_item(id);
+        if let Some(keys) = self.placed.get(&id).map(|o| o.items.keys().copied().collect::<Vec<u64>>()) {
+            self.despawn(id, keys);
+        }
+        self.placed.remove(&id);
+        let mut owned: Vec<crate::bus::SubId> = self.store.subs.iter().filter(|(_, s)| s.owner == Some(id)).map(|(k, _)| *k).collect();
+        owned.sort_unstable();
+        for sub in owned {
+            self.unsubscribe(sub);
+        }
+        self.items.remove(&id);
+        self.early.remove(&id);
+        self.wants_build.retain(|i| *i != id);
     }
 
     /// Replaces an item's root layout style (its sizing on the canvas).
@@ -562,6 +596,42 @@ impl World {
         self.rows.mark(n, dirty::MEASURE | dirty::PLACE | dirty::HIT);
         self.layout_dirty.insert(self.rows.item[n as usize]);
         self.paint_dirty.insert(self.rows.boundary[n as usize]);
+    }
+
+    /// Whether the named operation may be performed now (the tutorial may forbid it).
+    pub fn operation_allowed(&self, op: &str) -> bool {
+        !self.ops.forbidden.contains(op)
+    }
+
+    /// `item` performed the named operation.
+    pub fn report_operation(&mut self, item: ItemId, op: &str) {
+        self.ops.done.push((item, op.into()));
+    }
+
+    /// The committed text of an editable field.
+    pub fn field_text(&self, n: NodeIdx) -> Option<&str> {
+        self.fields.get(&n).map(|f| f.field.text())
+    }
+
+    /// Replaces an editable field's text (clearing it after a send, restoring a draft).
+    pub fn set_field_text(&mut self, n: NodeIdx, text: &str) {
+        let World { fields, text: sys, .. } = self;
+        let Some(fs) = fields.get_mut(&n) else {
+            return;
+        };
+        fs.field.replace_text(sys, text);
+        self.field_changed(n);
+    }
+
+    /// A row now shows other data (a list row whose index holds another Record): presses aimed
+    /// at what it showed before do nothing (C12.3). Moves the binding generation of `n` and of
+    /// everything under it.
+    pub fn rebind(&mut self, n: NodeIdx) {
+        if !self.rows.is_live(n) {
+            return;
+        }
+        self.rows.rebind(n);
+        self.hit_dirty.insert(self.rows.item[n as usize]);
     }
 
     /// New text style for a text node.

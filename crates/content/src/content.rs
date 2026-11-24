@@ -302,7 +302,12 @@ impl Content {
             }
             return;
         };
-        if self.w.fields.contains_key(&n) {
+        if let Some(fs) = self.w.fields.get(&n) {
+            // Enter in a single-line field submits once: not on key repeat, not while an input
+            // method is composing (`05ah` #31).
+            if ks == keysym::RETURN && !fs.field.multiline && (repeat || fs.field.is_composing()) {
+                return;
+            }
             self.edit_field(n, |f, sys| f.key(sys, ks, mods, text), seq);
             return;
         }

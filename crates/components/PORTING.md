@@ -16,11 +16,11 @@ crate. Everything you need is `lince_content::world::World`'s API and the plain 
 
 | List (`05ah`) | What it is in code | Todo |
 | --- | --- | --- |
-| **Its data** | `w.subscribe(sub, query, SubDemand { live, window, fields, keys_only })` once; then `w.sub_keys(sub)` (tracked) for membership and `w.cell(record, field)` (tracked) for values. Field ids by name: `w.schema.id("quantity")` | the focus queue or a named Protein; `head`, `slug`, `body`, `quantity` |
-| **Its view state** | signals or plain state *outside the item's rows*: created in the builder but kept in a struct the tool owns (an `Rc<State>`), or in a store outside every item's scope (see §5) | `selected`, `show_ids`, `status`, remembered completions |
+| **Its data** | `w.open_query(item, sub, query, SubDemand { live, window, fields, keys_only })` in the builder; then `w.sub_keys(sub)` (tracked) for membership and `w.cell(record, field)` (tracked) for values. Field ids by name: `w.schema.id("quantity")` | the focus queue or a named Protein; `head`, `slug`, `body`, `quantity` |
+| **Its view state** | signals and plain state *outside the item's rows*, in a store outside every item's scope, per item (see §5) | the Protein name, `show_ids`, the selection, the status, remembered completions, the unsent "New task" |
 | **Its rows** | the builder: `w.node`, `w.owner_node`, `w.label`, `w.bound_label`, `w.field`, `w.list`, or a compiled template (§2) | frame, Protein field, buttons, status, the task list and its row builder |
 | **Its handlers** | `w.on_click(node, Action::Fn(..))`, `Handlers::key`, a field's `on_submit`, receipts through the store | j/k/Space/Enter on the list; "Done"; "Undo completion"; "Add task" |
-| **Its bindings to the outside** | named events (`w.emit` / `w.listen`, §6), Area rules (§7), requests to the backend through the store | none (it emits and hears nothing) |
+| **Its bindings to the outside** | named events (`w.emit` / `w.listen`, §6), Area rules (§7), requests to the backend through the store, named operations for the tutorial (`w.operation_allowed`, `w.report_operation`) | it reports "complete a task" and "undo a task", which the tutorial may forbid |
 
 A tool is a function `fn(Def) -> Builder`: the builder runs inside the item's scope when the
 views first ask for the item at a readable size (Live demand), and everything it creates is
@@ -28,14 +28,13 @@ disposed when the item is released. The Todo:
 
 ```rust
 pub fn todo(def: TodoDef) -> Builder {
-    Rc::new(move |w: &mut World, _item, root| {
+    Rc::new(move |w: &mut World, item, root| {
         let sub = def.sub;
         // Field ids come from the Program's catalogue, never from constants.
         let (q, head) = (w.schema.id("quantity"), w.schema.id("head"));
-        if !w.store.subs.contains_key(&sub) {
-            let fields: Vec<_> = ["head", "slug", "body", "quantity"].iter().filter_map(|f| w.schema.id(f)).collect();
-            w.subscribe(sub, FOCUS_QUEUE.into(), SubDemand { live: true, window: 0..u32::MAX, fields: fields.into(), keys_only: false });
-        }
+        // The query belongs to the item: paused while it has no rows, ended when it is closed.
+        let fields: Vec<_> = ["head", "slug", "body", "quantity"].iter().filter_map(|f| w.schema.id(f)).collect();
+        w.open_query(item, sub, FOCUS_QUEUE.into(), SubDemand { live: true, window: 0..u32::MAX, fields: fields.into(), keys_only: false });
         // Derived values: memos re-run only when what they read changes.
         let open = w.memo(move |w| /* sub_keys(sub), minus the rows whose quantity cell is 0 */);
         let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(6.0), visual);
@@ -92,7 +91,13 @@ never set it, never read it to draw.
   `w.create_record(values)` and `w.delete_record(record)`. Text goes through fields bound to
   cells; operations leave in the turn they are made.
 - Show save state with `w.save_status_tracked(record, field).label()`: "Saving locally…",
-  "Saved locally · syncing…", "Saved", or the error.
+  "Saved locally · syncing…", "Saved", or the error. To act when a change or a created Record
+  is saved or refused, `w.on_receipt(id, |w, result| ..)` with the id `mutate` or
+  `create_record` returned (the Todo clears "New task" only if it still holds what was sent).
+- A query is opened with `w.open_query(item, sub, query, demand)`: it belongs to the item, is
+  paused while the item is released, resumed when the builder opens it again, and ended by
+  `w.remove_item(item)`. Opening it with another query issues it again ("Use Protein");
+  `w.subscribe` issues one from nothing (an empty result until the snapshot, "Refresh").
 - Membership: `w.sub_keys(sub)` (tracked), `w.take_ops(sub)` (insert, remove, move), and
   `w.store.subs[&sub]` for `records` (row key → Record) and `groups` (from the backend).
 - Messages for a status line (receipt errors and warnings) are in `w.store.messages`.
@@ -107,9 +112,14 @@ never set it, never read it to draw.
   own editing keys; for Enter, set `on_submit` in `w.fields.get_mut(&field_node)`.
 - Focus: `w.set_focus(Some(node))`; Tab order is tree order of focusable nodes.
 - **View state survives the item being released and rebuilt**: keep it in signals created in a
-  scope outside every item (`card::ViewStore` does: `w.new_scope_in(w.rt.root())`), keyed by
-  what it belongs to (a Record, the item's saved settings), with `snapshot()` / `restore()` for
-  the Program to save and load. Never put it in rows: rows are disposed.
+  scope outside every item, keyed by what it belongs to: a Record (`card::ViewStore`) or the
+  item (`todo::TodoStore`, one child scope per item, disposed when the item is closed). The
+  builder finds or creates its state there; field text is kept on release with `w.on_cleanup`
+  (registered after the fields, it runs before they go). The Program reads what to save with
+  `Tools::settings` and gives it back as the tool's `Def`. Never put view state in rows: rows
+  are disposed.
+- A list row bound by index shows another Record when the result changes: call
+  `w.rebind(row)` when its Record changes, so a press aimed at what it showed does nothing.
 - Writes inside an effect are applied in the next turn; a handler reads its own writes at once.
   An effect owns what it creates while running and disposes it before re-running, so building
   rows inside an effect is the way to show or hide a part (`card.rs`, property slots).
@@ -185,7 +195,7 @@ never nested, cut after 16 hops and 4,096 events per flush. Listeners go with th
 | know where it is on the canvas | positions are the Stage's; layout never reads them |
 | keep its own copy of a Record | it reads cells; `w.cell` is the only way to show data |
 | call the backend and wait | it can only request (`mutate`, `subscribe`, `create_record`) |
-| hold a subscription, listener or resource after it is gone | all of them belong to its scope |
+| hold a query, listener or resource after it is gone | listeners and rows belong to its scope; a query opened with `open_query` pauses with the item and ends when it is closed |
 | draw into a texture of its own | it builds rows; Content encodes primitives |
 
 ## 11. Installing a tool for the Program
@@ -194,6 +204,8 @@ A crate exposes `fn tool(def: Def) -> Builder` (and a `Def` the Program saves wi
 workspace). The Program creates the item with `w.add_item(item, title, builder)`, sets
 `record` in `w.items.get_mut(&item)` for an item that shows one Record, and gives the Stage
 its placement (in either order: a `Configure` or `Demand` that arrives first is kept, C-44).
+It closes an item with `Tools::close` (or `w.remove_item` for a kind with no kept state): the
+rows, the placements it owns, the queries it opened and its kept state go.
 In `crates/components`, `Tools::install(w)` returns the shared view state and
 `Tools::builder(Kind)` the builder of each kind. Keep `Def` types plain data so the Program can
 save and restore them.

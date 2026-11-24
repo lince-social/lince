@@ -101,6 +101,7 @@ enum Field {
     Scale(usize),
     Opacity,
     Dc(usize),
+    Rest(usize),
     Visibility,
     Other,
 }
@@ -156,6 +157,7 @@ pub fn read_ply(reader: &mut impl BufRead) -> Result<Vec<Gaussian>, ImportError>
                     n if n.starts_with("rot_") => n[4..].parse().ok().filter(|&i: &usize| i < 4).map(Field::Rot).unwrap_or(Field::Other),
                     n if n.starts_with("scale_") => n[6..].parse().ok().filter(|&i: &usize| i < 3).map(Field::Scale).unwrap_or(Field::Other),
                     n if n.starts_with("f_dc_") => n[5..].parse().ok().filter(|&i: &usize| i < 3).map(Field::Dc).unwrap_or(Field::Other),
+                    n if n.starts_with("f_rest_") => n[7..].parse().ok().filter(|&i: &usize| i < 45).map(Field::Rest).unwrap_or(Field::Other),
                     _ => Field::Other,
                 };
                 props.push((ty, field));
@@ -183,6 +185,16 @@ pub fn read_ply(reader: &mut impl BufRead) -> Result<Vec<Gaussian>, ImportError>
             return err(format!("Missing Gaussian PLY property: scale_{i} or f_dc_{i}"));
         }
     }
+    // Degrees 1–3: 9, 24 or 45 `f_rest_*`, channel-major (all of red's, then green's, blue's).
+    let rest = props.iter().filter(|(_, f)| matches!(f, Field::Rest(_))).count();
+    let degree: u8 = match rest {
+        0 => 0,
+        9 => 1,
+        24 => 2,
+        45 => 3,
+        _ => return err("Supported appearance degrees are 0, 1, 2 and 3"),
+    };
+    let per = rest / 3;
     let stride: usize = props.iter().map(|(t, _)| t.size()).sum();
     let mut out = Vec::with_capacity(count);
     let mut row = vec![0u8; stride];
@@ -204,6 +216,7 @@ pub fn read_ply(reader: &mut impl BufRead) -> Result<Vec<Gaussian>, ImportError>
             }
         }
         let (mut pos, mut rot, mut scale, mut dc, mut opacity, mut visible) = ([0.0f32; 3], [0.0f32; 4], [0.0f32; 3], [0.0f32; 3], 0.0f32, true);
+        let mut sh = [0.0f32; super::SH_REST];
         for (v, (_, f)) in values.iter().zip(&props) {
             if !v.is_finite() {
                 return err("PLY contains a non-finite value");
@@ -216,6 +229,12 @@ pub fn read_ply(reader: &mut impl BufRead) -> Result<Vec<Gaussian>, ImportError>
                 Field::Scale(i) => scale[*i] = v.exp(),
                 Field::Opacity => opacity = 1.0 / (1.0 + (-v).exp()),
                 Field::Dc(i) => dc[*i] = *v,
+                Field::Rest(i) if per > 0 => {
+                    // Coefficient k (1-based) of channel c lands at (k − 1) · 3 + c.
+                    let (channel, k) = (i / per, i % per);
+                    sh[k * 3 + channel] = *v;
+                }
+                Field::Rest(_) => {}
                 Field::Visibility => visible = *v != 0.0,
                 Field::Other => {}
             }
@@ -229,6 +248,7 @@ pub fn read_ply(reader: &mut impl BufRead) -> Result<Vec<Gaussian>, ImportError>
             scale: Vec3::from_array(scale),
             colour: dc.map(|d| (0.5 + SH_C0 * d).clamp(0.0, 1.0)),
             opacity,
+            sh: super::ShCoeffs::from_f32(degree, &sh),
         };
         if g.rot.length() == 0.0 {
             return err("PLY contains a zero rotation");
@@ -270,7 +290,9 @@ pub fn read_gcloud(bytes: &[u8]) -> Result<Vec<Gaussian>, ImportError> {
         let q = floats(field(&rot, i, "rotation")?, 4)?;
         let s = floats(field(&so, i, "scale")?, 3)?;
         let opacity = field(&so, i, "opacity")?.as_f32();
-        let c = floats(field(&sh, i, "coefficients")?, 3)?;
+        let c = floats(field(&sh, i, "coefficients")?, 48)?;
+        let mut rest = [0.0f32; super::SH_REST];
+        rest.copy_from_slice(&c[3..48]);
         if visibility == 0.0 || opacity <= 0.0 {
             continue;
         }
@@ -280,6 +302,7 @@ pub fn read_gcloud(bytes: &[u8]) -> Result<Vec<Gaussian>, ImportError> {
             scale: Vec3::new(s[0], s[1], s[2]),
             colour: [(0.5 + SH_C0 * c[0]).clamp(0.0, 1.0), (0.5 + SH_C0 * c[1]).clamp(0.0, 1.0), (0.5 + SH_C0 * c[2]).clamp(0.0, 1.0)],
             opacity: opacity.clamp(0.0, 1.0),
+            sh: super::ShCoeffs::from_f32(3, &rest),
         };
         if g.is_valid() {
             out.push(y_up_to_z_up(g));
@@ -335,6 +358,23 @@ mod tests {
         assert!((s.opacity - 0.5).abs() < 1e-6);
         assert!((s.colour[0] - 0.5).abs() < 1e-6 && s.colour[1] > 0.5 && s.colour[2] < 0.5);
         assert_eq!(s.rot, Quat { x: -0.0, y: -0.0, z: -0.0, w: 1.0 });
+    }
+
+    #[test]
+    fn degree_one_colour_reads_from_f_rest() {
+        let mut text = String::from("ply\nformat ascii 1.0\nelement vertex 1\nproperty float x\nproperty float y\nproperty float z\nproperty float f_dc_0\nproperty float f_dc_1\nproperty float f_dc_2\n");
+        for i in 0..9 {
+            text.push_str(&format!("property float f_rest_{i}\n"));
+        }
+        text.push_str("property float opacity\nproperty float scale_0\nproperty float scale_1\nproperty float scale_2\nproperty float rot_0\nproperty float rot_1\nproperty float rot_2\nproperty float rot_3\nend_header\n");
+        // f_rest is channel-major: red's three coefficients, then green's, then blue's.
+        text.push_str("0 0 0 0 0 0 0.1 0.2 0.3 0 0 0 0 0 0.6 0 0 0 0 1 0 0 0\n");
+        let g = read_ply(&mut text.as_bytes()).unwrap();
+        assert_eq!(g[0].sh.degree, 1);
+        // Red coefficient k=1 → index 0, k=2 → 3, k=3 → 6; blue k=3 → index 8.
+        assert!((g[0].sh.get(0) - 0.1).abs() < 0.01 && (g[0].sh.get(3) - 0.2).abs() < 0.01 && (g[0].sh.get(6) - 0.3).abs() < 0.01);
+        assert!((g[0].sh.get(8) - 0.6).abs() < 0.01);
+        assert_eq!(g[0].sh.get(1), 0.0);
     }
 
     #[test]

@@ -212,7 +212,14 @@ fn reflected_layouts_match_rust() {
         &splat,
         "SplatChunkGpu",
         size_of::<SplatChunkGpu>(),
-        &[("base", offset_of!(SplatChunkGpu, base)), ("blocks", offset_of!(SplatChunkGpu, blocks)), ("count", offset_of!(SplatChunkGpu, count)), ("object", offset_of!(SplatChunkGpu, object))],
+        &[
+            ("base", offset_of!(SplatChunkGpu, base)),
+            ("blocks", offset_of!(SplatChunkGpu, blocks)),
+            ("count", offset_of!(SplatChunkGpu, count)),
+            ("object", offset_of!(SplatChunkGpu, object)),
+            ("sh_base", offset_of!(SplatChunkGpu, sh_base)),
+            ("sh_degree", offset_of!(SplatChunkGpu, sh_degree)),
+        ],
     );
     same(
         &splat,
@@ -268,6 +275,9 @@ fn shader_constants_match_rust() {
     assert!(src.contains(&format!("array<LightGpu, {}>", gpu::MAX_LIGHTS)));
     assert!(src.contains(&format!("array<ShadowGpu, {}>", gpu::MAX_SHADOWS)));
     assert!(shaders::SPLAT_WGSL.contains(&format!("(i / {}u) * {}u", gpu::SPLAT_BLOCK, gpu::BLOCK_HEADER_RECORDS)));
+    for (name, value) in [("SV_FLAT", gpu::splat_view_flags::FLAT), ("SV_SH", gpu::splat_view_flags::SH), ("NO_SH", gpu::NO_SH)] {
+        assert!(shaders::SPLAT_WGSL.contains(&format!("const {name}: u32 = {value}u;")), "{name}");
+    }
     for (name, value) in [("VF_NO_SHADOWS", gpu::world_view_flags::NO_SHADOWS), ("VF_NO_GROUND", gpu::world_view_flags::NO_GROUND)] {
         assert!(src.contains(&format!("const {name}: u32 = {value}u;")), "{name}");
     }

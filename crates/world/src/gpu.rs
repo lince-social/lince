@@ -273,8 +273,16 @@ pub struct SplatChunkGpu {
     pub count: u32,
     /// Object slot of the cloud: its frame and cell.
     pub object: u32,
-    pub _pad: [u32; 4],
+    /// First record of the chunk's view-dependent colour in the SH arena, [`NO_SH`] while it is
+    /// not resident (tier 0 and rest refinement upload it: DECISIONS.md W-41).
+    pub sh_base: u32,
+    /// Spherical-harmonic degree of those records, 0–3.
+    pub sh_degree: u32,
+    pub _pad: [u32; 2],
 }
+
+/// No view-dependent colour resident for a chunk.
+pub const NO_SH: u32 = u32::MAX;
 
 /// The uniform of a splat pass: the `over` pass of a spatial view, or one flat-view tile. 176 bytes.
 #[repr(C)]
@@ -305,6 +313,8 @@ pub struct SplatViewGpu {
 pub mod splat_view_flags {
     /// Orthographic, looking straight down (C9.5).
     pub const FLAT: u32 = 1;
+    /// Add view-dependent colour where a chunk has it resident (tier 0 and rest refinement).
+    pub const SH: u32 = 2;
 }
 
 #[cfg(test)]

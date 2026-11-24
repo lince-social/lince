@@ -12,20 +12,26 @@
 //! | [`math`], [`coords`], [`camera`] | vectors, cells and precision, cameras and their projections |
 //! | [`gpu`], [`shaders`] | `#[repr(C)]` layouts, WGSL and pipeline descriptions |
 //! | [`world`] | objects, materials, lights; the object and material tables; the view block |
-//! | [`mesh`] | the shared vertex and index arena, detail levels |
+//! | [`mesh`], [`simplify`] | the shared vertex and index arena, detail levels and their chains |
+//! | [`model`], [`bvh`] | glTF / GLB import, triangle BVHs for collision and picking |
+//! | [`collide`] | the camera's sphere against slabs, proxies, models and the ground; picking rays |
 //! | [`cull`] | the world list: culling, detail, order, indirect draws, triangles per tier |
 //! | [`shadow`] | shadow maps: light cameras, receiver matrices, caster lists |
 //! | [`terrain`] | effects, tiles by demand, stitched levels, ground holes |
 //! | [`splat`] | clouds: import, the octree file, the cut and its sort, residency, the flat image |
 
+pub mod bvh;
 pub mod camera;
+pub mod collide;
 pub mod coords;
 pub mod cull;
 pub mod gpu;
 pub mod math;
 pub mod mesh;
+pub mod model;
 pub mod shaders;
 pub mod shadow;
+pub mod simplify;
 pub mod splat;
 pub mod terrain;
 pub mod world;

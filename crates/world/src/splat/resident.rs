@@ -13,16 +13,29 @@ use crate::gpu::SplatChunkGpu;
 use std::collections::{HashMap, VecDeque};
 use std::ops::Range;
 
+/// What a residency keeps on the GPU.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stream {
+    /// The chunks' splats, in the splat arena; each resident chunk has a slot.
+    Splats,
+    /// The chunks' view-dependent colour, in the SH arena: only for chunks whose splats are
+    /// resident, only at tier 0 and in rest refinement (DECISIONS.md W-41).
+    Colour,
+}
+
 /// One chunk to upload this frame.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ChunkUpload {
     pub chunk: u32,
+    /// Splats: the chunk's new slot. Colour: unused (the slot is the splats' residency's).
     pub slot: u32,
-    /// Bytes of the cloud file to copy ([`SplatCloud::chunk_byte_range`]).
+    /// Bytes of the cloud file to copy ([`SplatCloud::chunk_byte_range`] or
+    /// [`SplatCloud::chunk_sh_byte_range`]).
     pub src: Range<usize>,
     /// Destination in the arena, in 16-byte records.
     pub dst_record: u32,
-    /// The slot table row to write.
+    /// Splats: the slot table row to write. Colour: write `sh_base = dst_record` and `sh_degree`
+    /// into the chunk's row instead ([`Residency::colour_patch`]).
     pub row: SplatChunkGpu,
 }
 
@@ -36,6 +49,8 @@ struct Entry {
 /// The residency of one cloud's chunks in a shared arena.
 #[derive(Clone, Debug)]
 pub struct Residency {
+    stream: Stream,
+    evicted: Vec<u32>,
     capacity: u32,
     object: u32,
     resident: HashMap<u32, Entry>,
@@ -51,7 +66,18 @@ impl Residency {
     /// A residency over an arena of `capacity` records, for the cloud drawn through object slot
     /// `object`. The root chunk is never evicted.
     pub fn new(cloud: &SplatCloud, capacity_records: u32, object: u32) -> Residency {
+        Residency::of(Stream::Splats, cloud, capacity_records, object)
+    }
+
+    /// The residency of the chunks' view-dependent colour.
+    pub fn colour(cloud: &SplatCloud, capacity_records: u32, object: u32) -> Residency {
+        Residency::of(Stream::Colour, cloud, capacity_records, object)
+    }
+
+    fn of(stream: Stream, cloud: &SplatCloud, capacity_records: u32, object: u32) -> Residency {
         Residency {
+            stream,
+            evicted: Vec::new(),
             capacity: capacity_records,
             object,
             resident: HashMap::new(),
@@ -60,8 +86,20 @@ impl Residency {
             next_slot: 0,
             wanted: VecDeque::new(),
             retiring: Vec::new(),
-            pinned: cloud.root(),
+            pinned: if stream == Stream::Splats { cloud.root() } else { super::format::NONE },
         }
+    }
+
+    /// For a colour upload: the chunk's slot (from the splats' residency) and the fields to write
+    /// into its row.
+    pub fn colour_patch(splats: &Residency, up: &ChunkUpload, cloud: &SplatCloud) -> Option<(u32, u32, u32)> {
+        Some((splats.slot(up.chunk)?, up.dst_record, cloud.chunk(up.chunk).sh_degree))
+    }
+
+    /// Chunks evicted since the last call. For colour: their rows' `sh_base` must be reset to
+    /// `NO_SH` in this frame's table update.
+    pub fn take_evicted(&mut self) -> Vec<u32> {
+        std::mem::take(&mut self.evicted)
     }
 
     pub fn is_resident(&self, chunk: u32) -> bool {
@@ -104,16 +142,19 @@ impl Residency {
     pub fn plan(&mut self, cloud: &SplatCloud, budget: usize, frame: u64, keep_frames: u64) -> Vec<ChunkUpload> {
         let mut out = Vec::new();
         let mut left = budget;
-        if !self.resident.contains_key(&self.pinned) && !self.wanted.contains(&self.pinned) {
+        if self.pinned != super::format::NONE && !self.resident.contains_key(&self.pinned) && !self.wanted.contains(&self.pinned) {
             self.wanted.push_front(self.pinned);
         }
         while let Some(&chunk) = self.wanted.front() {
-            if self.resident.contains_key(&chunk) {
+            let rec = cloud.chunk(chunk);
+            let need = match self.stream {
+                Stream::Splats => rec.records(),
+                Stream::Colour => rec.sh_records(),
+            };
+            if self.resident.contains_key(&chunk) || need == 0 {
                 self.wanted.pop_front();
                 continue;
             }
-            let rec = cloud.chunk(chunk);
-            let need = rec.records();
             let bytes = need as usize * 16;
             if bytes > left && !out.is_empty() {
                 break;
@@ -126,12 +167,16 @@ impl Residency {
             self.wanted.pop_front();
             left = left.saturating_sub(bytes);
             self.resident.insert(chunk, Entry { slot, records: start..start + need, last_used: frame });
+            let src = match self.stream {
+                Stream::Splats => cloud.chunk_byte_range(chunk),
+                Stream::Colour => cloud.chunk_sh_byte_range(chunk),
+            };
             out.push(ChunkUpload {
                 chunk,
                 slot,
-                src: cloud.chunk_byte_range(chunk),
+                src,
                 dst_record: start,
-                row: SplatChunkGpu { base: start, blocks: rec.n_blocks, count: rec.n_splats, object: self.object, _pad: [0; 4] },
+                row: SplatChunkGpu { base: start, blocks: rec.n_blocks, count: rec.n_splats, object: self.object, sh_base: crate::gpu::NO_SH, sh_degree: 0, _pad: [0; 2] },
             });
         }
         out
@@ -156,6 +201,7 @@ impl Residency {
                 .min_by_key(|(_, e)| e.last_used)
                 .map(|(c, _)| *c)?;
             let e = self.resident.remove(&victim)?;
+            self.evicted.push(victim);
             self.retiring.push((e.last_used.max(frame), e.slot, e.records));
             if n > self.capacity {
                 return None;

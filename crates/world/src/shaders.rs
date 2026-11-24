@@ -165,8 +165,15 @@ const SPLAT_OBJECTS: Binding = b(1, BindingKind::StorageRead, true, false, "the 
 const SPLAT_CHUNKS: Binding = b(2, BindingKind::StorageRead, true, false, "the chunk-slot table, [SplatChunkGpu]");
 const SPLAT_ARENA: Binding = b(3, BindingKind::StorageRead, true, false, "the splat arena, [SplatGpu] (block headers and splats)");
 const SPLAT_ORDER: Binding = b(4, BindingKind::StorageRead, true, false, "the order of the latest SplatFrame or flat tile, [u32]");
-const SPLAT_BINDINGS: &[Binding] =
-    &[SPLAT_UNIFORM, SPLAT_OBJECTS, SPLAT_CHUNKS, SPLAT_ARENA, SPLAT_ORDER, b(5, BindingKind::DepthTexture, false, true, "the world layer's depth (D32F)")];
+const SPLAT_BINDINGS: &[Binding] = &[
+    SPLAT_UNIFORM,
+    SPLAT_OBJECTS,
+    SPLAT_CHUNKS,
+    SPLAT_ARENA,
+    SPLAT_ORDER,
+    b(5, BindingKind::DepthTexture, false, true, "the world layer's depth (D32F)"),
+    b(6, BindingKind::StorageRead, true, false, "the SH arena: view-dependent colour, [u32] (any valid buffer when no chunk has it)"),
+];
 const FLAT_SPLAT_BINDINGS: &[Binding] = &[SPLAT_UNIFORM, SPLAT_OBJECTS, SPLAT_CHUNKS, SPLAT_ARENA, SPLAT_ORDER];
 
 /// The `over` pass: `vkCmdDraw(4, n, 0, 0)` with `n` = the order's length, into `over` cleared to

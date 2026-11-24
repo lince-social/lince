@@ -14,8 +14,14 @@ struct SplatChunkGpu {
     blocks: u32,
     count: u32,
     object: u32,
-    pad0: vec4<u32>,
+    sh_base: u32,
+    sh_degree: u32,
+    pad0: vec2<u32>,
 };
+
+const SV_FLAT: u32 = 1u;
+const SV_SH: u32 = 2u;
+const NO_SH: u32 = 4294967295u;
 
 struct SplatViewGpu {
     cell: vec3<i32>,
@@ -39,6 +45,7 @@ struct SplatViewGpu {
 @group(0) @binding(3) var<storage, read> splats: array<SplatGpu>;
 @group(0) @binding(4) var<storage, read> order: array<u32>;
 @group(0) @binding(5) var world_depth: texture_depth_2d;
+@group(0) @binding(6) var<storage, read> sh_arena: array<u32>;
 
 struct SplatOut {
     @builtin(position) clip: vec4<f32>,
@@ -130,17 +137,34 @@ fn culled() -> SplatOut {
     return out;
 }
 
+struct Projected {
+    out: SplatOut,
+    // Camera → splat, world, and the cloud's object slot: for view-dependent colour.
+    rel: vec3<f32>,
+    object: u32,
+    visible: bool,
+};
+
+fn hidden() -> Projected {
+    var p: Projected;
+    p.out = culled();
+    p.rel = vec3<f32>(0.0);
+    p.object = 0u;
+    p.visible = false;
+    return p;
+}
+
 // Shared by both entry points: `flat` selects the orthographic Jacobian.
-fn splat_vertex(vi: u32, ii: u32, flat: bool) -> SplatOut {
+fn splat_vertex(vi: u32, ii: u32, flat: bool) -> Projected {
     let d = decode(order[ii]);
     if d.colour.a < sv.alpha_min {
-        return culled();
+        return hidden();
     }
     let o = objects[d.object];
     let rel = cell_rel(o.cell, sv.cell, object_local(o, d.p), sv.off);
     let t = vec3<f32>(dot(sv.right.xyz, rel), dot(sv.down.xyz, rel), dot(sv.forward.xyz, rel));
     if !flat && t.z < sv.near {
-        return culled();
+        return hidden();
     }
     // N = W · A · R · S: world → camera rotation, the object's frame, the splat's own axes.
     let a = transpose(mat3x3<f32>(object_row(o, 0u).xyz, object_row(o, 1u).xyz, object_row(o, 2u).xyz));
@@ -182,7 +206,7 @@ fn splat_vertex(vi: u32, ii: u32, flat: bool) -> SplatOut {
     // Quads entirely outside the view are dropped.
     let centre_px = (clip.xy / clip.w * 0.5 + 0.5) * sv.target_px;
     if centre_px.x + e1 < 0.0 || centre_px.y + e1 < 0.0 || centre_px.x - e1 > sv.target_px.x || centre_px.y - e1 > sv.target_px.y {
-        return culled();
+        return hidden();
     }
     let corner = vec2<f32>(f32(vi & 1u) * 2.0 - 1.0, f32(vi >> 1u) * 2.0 - 1.0);
     let offset = corner.x * e1 * v1 + corner.y * e2 * v2;
@@ -192,17 +216,70 @@ fn splat_vertex(vi: u32, ii: u32, flat: bool) -> SplatOut {
     out.quad = corner * vec2<f32>(e1 / sqrt(l1), e2 / sqrt(l2));
     out.colour = d.colour;
     out.depth = select(sv.near / t.z, 0.0, flat);
-    return out;
+    var p: Projected;
+    p.out = out;
+    p.rel = rel;
+    p.object = d.object;
+    p.visible = true;
+    return p;
+}
+
+// Coefficient byte `j` of a splat's view-dependent colour, in −1…1.
+fn sh_byte(first: u32, j: u32) -> f32 {
+    let w = sh_arena[first + (j >> 2u)];
+    let b = (w >> ((j & 3u) * 8u)) & 0xFFu;
+    return max(f32(bitcast<i32>(b << 24u) >> 24u) / 127.0, -1.0);
+}
+
+// Degrees 1–3 of 3D Gaussian splatting, at unit direction `d` in the source file's axes.
+fn sh_colour(ch: SplatChunkGpu, i: u32, d: vec3<f32>) -> vec3<f32> {
+    let x = d.x;
+    let y = d.y;
+    let z = d.z;
+    let xx = x * x;
+    let yy = y * y;
+    let zz = z * z;
+    var basis = array<f32, 15>(
+        -0.4886025 * y, 0.4886025 * z, -0.4886025 * x,
+        1.0925484 * x * y, -1.0925484 * y * z, 0.31539157 * (2.0 * zz - xx - yy), -1.0925484 * x * z, 0.5462742 * (xx - yy),
+        -0.5900436 * y * (3.0 * xx - yy), 2.8906114 * x * y * z, -0.4570458 * y * (4.0 * zz - xx - yy),
+        0.37317633 * z * (2.0 * zz - 3.0 * xx - 3.0 * yy), -0.4570458 * x * (4.0 * zz - xx - yy),
+        1.4453057 * z * (xx - yy), -0.5900436 * x * (xx - 3.0 * yy),
+    );
+    let n = min((ch.sh_degree + 1u) * (ch.sh_degree + 1u) - 1u, 15u);
+    let per = (3u * n + 15u) / 16u;
+    let scale = bitcast<f32>(sh_arena[(ch.sh_base + i / 256u) * 4u]);
+    let first = (ch.sh_base + ch.blocks + i * per) * 4u;
+    var c = vec3<f32>(0.0);
+    for (var k = 0u; k < n; k += 1u) {
+        let j = k * 3u;
+        c += basis[k] * vec3<f32>(sh_byte(first, j), sh_byte(first, j + 1u), sh_byte(first, j + 2u));
+    }
+    return c * scale;
 }
 
 @vertex
 fn vs_splat(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> SplatOut {
-    return splat_vertex(vi, ii, false);
+    let p = splat_vertex(vi, ii, false);
+    var out = p.out;
+    let key = order[ii];
+    let ch = chunks[key >> 16u];
+    if p.visible && (sv.flags & SV_SH) != 0u && ch.sh_base != NO_SH && ch.sh_degree > 0u {
+        // The view direction in the cloud's own axes, then in its source file's (y and z swapped:
+        // the import's reflection, W-42).
+        let o = objects[p.object];
+        let a = transpose(mat3x3<f32>(object_row(o, 0u).xyz, object_row(o, 1u).xyz, object_row(o, 2u).xyz));
+        let dw = normalize(p.rel);
+        let dl = normalize(vec3<f32>(dot(a[0], dw), dot(a[1], dw), dot(a[2], dw)));
+        let extra = sh_colour(ch, key & 0xFFFFu, vec3<f32>(dl.x, dl.z, dl.y));
+        out.colour = vec4<f32>(clamp(out.colour.rgb + extra, vec3<f32>(0.0), vec3<f32>(1.0)), out.colour.a);
+    }
+    return out;
 }
 
 @vertex
 fn vs_flat(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> SplatOut {
-    return splat_vertex(vi, ii, true);
+    return splat_vertex(vi, ii, true).out;
 }
 
 fn splat_alpha(in: SplatOut) -> f32 {

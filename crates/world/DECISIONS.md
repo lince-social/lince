@@ -165,13 +165,19 @@ the new world must load, with where it was learned) or **interim** (stands in un
   conversion to `.gcloud` (same codec: properties `x y z rot_0..3 scale_0..2 opacity f_dc_0..2`,
   optional `f_rest_*` of degree 1–3 and `visibility`; log scales, logit opacity; ASCII or binary;
   header ≤ 64 KiB). The new world reads both PLY and `.gcloud` directly.
-- **W-41 — 16 bytes per splat, quantised per block of 256** (reading of `02e` §11.1). Position
-  11-10-11 bits and log₂ scale 11-10-11 bits relative to the block's bounds, rotation as the three
-  smallest components at 10 bits with the largest's index, colour and opacity at 8 bits. A
-  block header is three 16-byte records (0.19 bytes per splat). Spatially compact blocks
-  (Morton order inside each chunk) keep positions within about a millimetre. View-dependent
-  colour (spherical-harmonic degrees 1–3, which the product renders) is dropped: the design's
-  16 bytes per splat has no room for it (deviation; a second buffer could restore it).
+- **W-41 — 16 bytes per splat for every tier; view-dependent colour as a second stream**
+  (reading of `02e` §11.1, with the coordinator's ruling of 24 November). The base splat is the
+  design's 16 bytes: position 11-10-11 bits and log₂ scale 11-10-11 bits relative to the bounds of
+  its block of 256, rotation as the three smallest components at 10 bits with the largest's index,
+  colour and opacity at 8 bits; a block header is three 16-byte records (0.19 bytes per splat), and
+  Morton order inside each chunk (one scale for all axes) keeps blocks compact. The product renders
+  view-dependent colour — spherical harmonics of degree 3 (fact: `bevy_gaussian_splatting` is
+  built with `sh3`, `crates/interface/Cargo.toml` line 166) — so that capability stays: degrees 1–3
+  live in a separate per-chunk stream (one scale record per block, then 1, 2 or 3 records of signed
+  8-bit coefficients per splat), uploaded into a second arena only at tier 0 and in rest
+  refinement, and evaluated in the vertex stage when the pass sets `splat_view_flags::SH`, with the
+  view direction mapped back to the source's own axes. Detail adapts in motion; the rate does not.
+  The flat view's image uses the base colour.
 - **W-42 — Clouds and models are converted from Y-up** (fact, reading). The product's 3D poses
   are Bevy's, Y up: a saved position is (canvas x, elevation, canvas y)
   (`crates/interface/src/native/topology/ui.rs` line 92; `topology/physics.rs` line 805), and
@@ -207,3 +213,33 @@ the new world must load, with where it was learned) or **interim** (stands in un
 - **W-49 — The sort trigger's distance** (reading of "moved more than 5 % of its distance"). The
   distance is the previous cut's splat-weighted median view depth: the distance to what is seen,
   meaningful inside the cloud too.
+
+## Models and collision
+
+- **W-50 — glTF import** (reading of `02e` §11.2). Buffers come from the GLB chunk, `data:`
+  URIs, or files beside the document (never outside its folder; 128 MiB per file, 256 MiB in all,
+  the product's limits). The node hierarchy is flattened, primitives are merged per material,
+  triangle lists only. Materials: base colour factor (linear, stored as the sRGB the user would
+  pick), metallic and roughness factors, emissive with its strength extension, `KHR_materials_unlit`
+  as the unlit flag, alpha mask as cutout; a double-sided material gets its back faces as extra
+  triangles (one pipeline culls back faces). Base-colour textures are not decoded yet (interim:
+  the factor stands in; the Stage's image path brings textures). Units stay metres.
+- **W-51 — The product scales imported models and clouds by 100** (fact). An imported asset's
+  default scale is 100 units per metre, adjustable within (0, 100,000] and multiplied by an Area's
+  scale (`crates/interface/src/native/topology/assets.rs` lines 41–60, 450, 572). The new world
+  puts that scale in the instance's pose.
+- **W-52 — Detail chains by half-edge collapse** (gap). Quadric error metrics where a vertex only
+  moves onto a neighbour, so all levels share one vertex range; collapses that break the link
+  condition, turn a triangle by more than about 75° or make one degenerate are refused; vertices on
+  attribute seams stay put; boundaries carry a perpendicular plane. Levels halve the triangle count
+  (four levels, not below 96 triangles), stopping where a vertex would move by more than a
+  twentieth of the mesh's size (root-mean-square over its accumulated planes). Each level's error is
+  then measured: the largest distance from its triangles' centres to the full mesh.
+- **W-53 — Collision snapshot** (reading of `02e` §11.2 and `05g` §15). `collide::Colliders` holds
+  oriented boxes (slabs, room proxies), models through their BVHs (a camera deep inside a closed
+  model is found behind the nearest face) and the ground (the canvas plane lifted by the terrain).
+  The camera sphere has the product's 8-unit radius; a move is cut into sub-steps of half a radius
+  with at most three corrections each, the motion into a contact removed (sliding). A camera inside
+  geometry is pushed out; `clear_spot` then tries the 32 positions of C9.6. The product instead
+  falls back to the last clear position (`05an`); the caller can keep that position and use
+  either, with the product's notice when nothing is free.

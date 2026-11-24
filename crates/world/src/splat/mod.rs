@@ -23,6 +23,57 @@ pub mod sort;
 
 use crate::math::{Quat, Vec3};
 
+/// Spherical-harmonic coefficients of degrees 1–3 per splat: view-dependent colour, as the
+/// product renders it (DECISIONS.md W-41).
+pub const SH_REST: usize = 45;
+
+/// Degrees 1–3 of a splat's colour, quantised: coefficient `j = (k − 1) · 3 + channel` for
+/// k = 1..15 is `q[j] / 127 · scale`. In the source file's own axes (Y up): evaluated with the
+/// view direction mapped back to them (W-42).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ShCoeffs {
+    pub degree: u8,
+    pub scale: f32,
+    pub q: [i8; SH_REST],
+}
+
+impl ShCoeffs {
+    pub const NONE: ShCoeffs = ShCoeffs { degree: 0, scale: 0.0, q: [0; SH_REST] };
+
+    /// Coefficients a degree uses, all channels: 9, 24 or 45.
+    pub fn count(degree: u8) -> usize {
+        let d = degree.min(3) as usize;
+        3 * ((d + 1) * (d + 1) - 1)
+    }
+
+    /// Quantises `v` (the first [`ShCoeffs::count`] values matter). All zero → no coefficients.
+    pub fn from_f32(degree: u8, v: &[f32; SH_REST]) -> ShCoeffs {
+        let n = ShCoeffs::count(degree);
+        let max = v[..n].iter().fold(0.0f32, |m, x| m.max(x.abs()));
+        if degree == 0 || max == 0.0 || !max.is_finite() {
+            return ShCoeffs::NONE;
+        }
+        let mut q = [0i8; SH_REST];
+        for j in 0..n {
+            q[j] = (v[j] / max * 127.0).round().clamp(-127.0, 127.0) as i8;
+        }
+        ShCoeffs { degree: degree.min(3), scale: max, q }
+    }
+
+    #[inline]
+    pub fn get(&self, j: usize) -> f32 {
+        self.q[j] as f32 / 127.0 * self.scale
+    }
+
+    pub fn to_f32(&self) -> [f32; SH_REST] {
+        let mut v = [0.0; SH_REST];
+        for (j, x) in v.iter_mut().enumerate() {
+            *x = self.get(j);
+        }
+        v
+    }
+}
+
 /// One Gaussian, in the cloud's own coordinates (z up: DECISIONS.md W-42).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Gaussian {
@@ -30,9 +81,55 @@ pub struct Gaussian {
     pub rot: Quat,
     /// Standard deviations along the Gaussian's own axes, units.
     pub scale: Vec3,
-    /// Colour as trained (display-referred), 0–1.
+    /// Colour as trained (display-referred), 0–1: the degree-0 term.
     pub colour: [f32; 3],
     pub opacity: f32,
+    /// Degrees 1–3, if the source has them.
+    pub sh: ShCoeffs,
+}
+
+/// The degree-1–3 basis of 3D Gaussian splatting at unit direction `d` (in the source's axes),
+/// in the order of [`ShCoeffs`] (per coefficient, before the channel).
+pub fn sh_basis(d: Vec3) -> [f32; 15] {
+    let (x, y, z) = (d.x, d.y, d.z);
+    let (xx, yy, zz, xy, yz, xz) = (x * x, y * y, z * z, x * y, y * z, x * z);
+    const C1: f32 = 0.488_602_5;
+    const C2: [f32; 5] = [1.092_548_4, -1.092_548_4, 0.315_391_57, -1.092_548_4, 0.546_274_2];
+    const C3: [f32; 7] = [-0.590_043_6, 2.890_611_4, -0.457_045_8, 0.373_176_33, -0.457_045_8, 1.445_305_7, -0.590_043_6];
+    [
+        -C1 * y,
+        C1 * z,
+        -C1 * x,
+        C2[0] * xy,
+        C2[1] * yz,
+        C2[2] * (2.0 * zz - xx - yy),
+        C2[3] * xz,
+        C2[4] * (xx - yy),
+        C3[0] * y * (3.0 * xx - yy),
+        C3[1] * xy * z,
+        C3[2] * y * (4.0 * zz - xx - yy),
+        C3[3] * z * (2.0 * zz - 3.0 * xx - 3.0 * yy),
+        C3[4] * x * (4.0 * zz - xx - yy),
+        C3[5] * z * (xx - yy),
+        C3[6] * x * (xx - 3.0 * yy),
+    ]
+}
+
+impl Gaussian {
+    /// The colour seen along unit direction `d` (camera → splat, in the cloud's z-up axes).
+    pub fn colour_towards(&self, d: Vec3) -> [f32; 3] {
+        let mut c = self.colour;
+        if self.sh.degree > 0 {
+            let basis = sh_basis(Vec3::new(d.x, d.z, d.y));
+            let n = ShCoeffs::count(self.sh.degree) / 3;
+            for (k, b) in basis.iter().enumerate().take(n) {
+                for (ch, v) in c.iter_mut().enumerate() {
+                    *v += b * self.sh.get(k * 3 + ch);
+                }
+            }
+        }
+        c.map(|v| v.max(0.0))
+    }
 }
 
 impl Gaussian {
@@ -84,7 +181,7 @@ mod tests {
     fn axis_change_keeps_the_covariance_physical() {
         let mut rng = crate::math::Rng::new(11);
         for _ in 0..200 {
-            let g = Gaussian { pos: Vec3::new(1.0, 2.0, 3.0), rot: rng.quat(), scale: Vec3::new(0.5, 2.0, 7.0), colour: [0.5; 3], opacity: 0.8 };
+            let g = Gaussian { pos: Vec3::new(1.0, 2.0, 3.0), rot: rng.quat(), scale: Vec3::new(0.5, 2.0, 7.0), colour: [0.5; 3], opacity: 0.8, sh: ShCoeffs::NONE };
             let h = y_up_to_z_up(g);
             let a = covariance(g.rot, g.scale);
             let b = covariance(h.rot, h.scale);

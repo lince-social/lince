@@ -9,8 +9,8 @@
 //! covered area's opacity). A node's `error` is its grid's cell size: the cut refines it when that
 //! size would show as more than a pixel (DECISIONS.md W-43).
 
-use super::Gaussian;
-use super::format::{BlockHeader, ChunkRecord, Header, MAGIC, NONE, VERSION, encode_rotation, pack_11_10_11};
+use super::format::{BlockHeader, ChunkRecord, Header, MAGIC, NONE, VERSION, encode_rotation, pack_11_10_11, sh_records_per_splat};
+use super::{Gaussian, SH_REST, ShCoeffs};
 use crate::gpu::{BLOCK_HEADER_RECORDS, SPLAT_BLOCK, SplatGpu};
 use crate::math::{Quat, Vec3, pack_rgba8};
 use std::collections::HashMap;
@@ -141,7 +141,8 @@ pub fn build(mut gaussians: Vec<Gaussian>, opts: &BuildOptions) -> Vec<u8> {
         }
     }
     drop(gaussians);
-    write(&nodes, root_lo, half)
+    let sh_degree = nodes.iter().flat_map(|n| n.splats.iter()).map(|g| g.sh.degree).max().unwrap_or(0);
+    write(nodes, root_lo, half, sh_degree)
 }
 
 /// Clusters `input` on a voxel grid over the cube `lo`, `half` so that about `target` cells are
@@ -179,7 +180,7 @@ fn merge(input: &[Gaussian], lo: [f32; 3], half: f32, target: usize) -> (Vec<Gau
     (out, side / g)
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 struct Acc {
     count: u32,
     w: f64,
@@ -188,6 +189,14 @@ struct Acc {
     colour: [f64; 3],
     mass: f64,
     first: Option<Gaussian>,
+    sh_degree: u8,
+    sh: [f32; SH_REST],
+}
+
+impl Default for Acc {
+    fn default() -> Acc {
+        Acc { count: 0, w: 0.0, mean: [0.0; 3], second: [0.0; 6], colour: [0.0; 3], mass: 0.0, first: None, sh_degree: 0, sh: [0.0; SH_REST] }
+    }
 }
 
 impl Acc {
@@ -211,6 +220,12 @@ impl Acc {
             self.second[k] += w * (c[k] as f64 + p[*i] * p[*j]);
         }
         self.mass += s.opacity as f64 * area;
+        if s.sh.degree > 0 {
+            self.sh_degree = self.sh_degree.max(s.sh.degree);
+            for (j, acc) in self.sh.iter_mut().enumerate().take(ShCoeffs::count(s.sh.degree)) {
+                *acc += (w * s.sh.get(j) as f64) as f32;
+            }
+        }
     }
 
     fn finish(&self, centre: Vec3) -> Option<Gaussian> {
@@ -234,14 +249,16 @@ impl Acc {
         let (c0, c1) = (col(0).normalize_or_zero(), col(1).normalize_or_zero());
         let c2 = c0.cross(c1);
         let rot = Quat::from_basis(c0, c1, c2);
-        let probe = Gaussian { pos: Vec3::ZERO, rot, scale, colour: [0.0; 3], opacity: 1.0 };
+        let probe = Gaussian { pos: Vec3::ZERO, rot, scale, colour: [0.0; 3], opacity: 1.0, sh: ShCoeffs::NONE };
         let opacity = (self.mass / probe.area_unit().max(1e-30) as f64).clamp(1.0 / 255.0, 1.0) as f32;
+        let sh = if self.sh_degree > 0 { ShCoeffs::from_f32(self.sh_degree, &self.sh.map(|v| (v as f64 * inv) as f32)) } else { ShCoeffs::NONE };
         Some(Gaussian {
             pos: centre + Vec3::new(m[0] as f32, m[1] as f32, m[2] as f32),
             rot,
             scale,
             colour: [(self.colour[0] * inv) as f32, (self.colour[1] * inv) as f32, (self.colour[2] * inv) as f32],
             opacity,
+            sh,
         })
     }
 }
@@ -302,10 +319,12 @@ fn quantise(splats: &mut [Gaussian]) -> (Vec<SplatGpu>, u32) {
         lo = lo.min(s.pos);
         hi = hi.max(s.pos);
     }
-    let ext = (hi - lo).max(Vec3::splat(1e-6));
+    // One scale for all three axes: a thin layer must not have its thin axis blown up to the
+    // full code range, or the order (and so every block) would run across the whole chunk.
+    let ext = (hi - lo).max_element().max(1e-6);
     let morton = |p: Vec3| {
-        let q = |v: f32, l: f32, e: f32| (((v - l) / e) * 1023.0) as u32;
-        spread10(q(p.x, lo.x, ext.x)) | (spread10(q(p.y, lo.y, ext.y)) << 1) | (spread10(q(p.z, lo.z, ext.z)) << 2)
+        let q = |v: f32, l: f32| (((v - l) / ext) * 1023.0) as u32;
+        spread10(q(p.x, lo.x)) | (spread10(q(p.y, lo.y)) << 1) | (spread10(q(p.z, lo.z)) << 2)
     };
     splats.sort_by_cached_key(|s| morton(s.pos));
     let blocks = splats.len().div_ceil(SPLAT_BLOCK);
@@ -343,15 +362,49 @@ fn quantise(splats: &mut [Gaussian]) -> (Vec<SplatGpu>, u32) {
     (headers, blocks as u32)
 }
 
-fn write(nodes: &[Node], root_lo: Vec3, half: f32) -> Vec<u8> {
+/// The colour-by-direction records of one chunk (splats already in their final order): per block
+/// a scale record, then per splat the coefficients as signed bytes.
+fn quantise_sh(splats: &[Gaussian], degree: u8) -> Vec<SplatGpu> {
+    let n = ShCoeffs::count(degree);
+    let per = sh_records_per_splat(degree as u32) as usize;
+    let blocks = splats.len().div_ceil(SPLAT_BLOCK);
+    let mut out = vec![SplatGpu::default(); blocks + splats.len() * per];
+    for (b, block) in splats.chunks(SPLAT_BLOCK).enumerate() {
+        let scale = block.iter().flat_map(|s| (0..n).map(|j| s.sh.get(j).abs())).fold(0.0f32, f32::max).max(1e-12);
+        out[b].w[0] = scale.to_bits();
+        for (i, s) in block.iter().enumerate() {
+            let mut bytes = [0u8; 48];
+            for (j, byte) in bytes.iter_mut().enumerate().take(n) {
+                *byte = ((s.sh.get(j) / scale * 127.0).round().clamp(-127.0, 127.0) as i8) as u8;
+            }
+            let at = blocks + (b * SPLAT_BLOCK + i) * per;
+            let words: &[u32] = bytemuck::cast_slice(&bytes);
+            for r in 0..per {
+                out[at + r].w.copy_from_slice(&words[r * 4..r * 4 + 4]);
+            }
+        }
+    }
+    out
+}
+
+fn write(mut nodes: Vec<Node>, root_lo: Vec3, half: f32, sh_degree: u8) -> Vec<u8> {
     let mut chunks = Vec::with_capacity(nodes.len());
     let mut records: Vec<SplatGpu> = Vec::new();
+    let mut sh_records: Vec<SplatGpu> = Vec::new();
+    let n_leaf_splats: u64 = nodes.iter().filter(|n| n.children.is_empty()).map(|n| n.splats.len() as u64).sum();
     let mut heights: Vec<(u32, u32)> = Vec::new();
     let mut area_total = 0.0f64;
     let mut depth = 0;
-    for (id, node) in nodes.iter().enumerate() {
-        let mut splats = node.splats.clone();
+    for (id, node) in nodes.iter_mut().enumerate() {
+        let mut splats = std::mem::take(&mut node.splats);
         let (recs, blocks) = quantise(&mut splats);
+        let sh_record = if sh_degree > 0 {
+            let first = sh_records.len() as u32;
+            sh_records.extend_from_slice(&quantise_sh(&splats, sh_degree));
+            first
+        } else {
+            NONE
+        };
         // Bounding sphere of the quads (±3σ).
         let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
         let mut area = 0.0f64;
@@ -390,7 +443,8 @@ fn write(nodes: &[Node], root_lo: Vec3, half: f32) -> Vec<u8> {
             radius,
             area_unit: area as f32,
             error: node.error,
-            _pad: [0; 2],
+            sh_record,
+            sh_degree: sh_degree as u32,
         });
         records.extend_from_slice(&recs);
     }
@@ -399,13 +453,14 @@ fn write(nodes: &[Node], root_lo: Vec3, half: f32) -> Vec<u8> {
     let chunks_offset = header_size;
     let records_offset = (chunks_offset + (chunks.len() * size_of::<ChunkRecord>()) as u64).next_multiple_of(16);
     let height_offset = (records_offset + records.len() as u64 * 16).next_multiple_of(16);
-    let total = height_offset + heights.len() as u64 * 4;
+    let sh_offset = (height_offset + heights.len() as u64 * 4).next_multiple_of(16);
+    let total = sh_offset + sh_records.len() as u64 * 16;
     let hi = root_lo + Vec3::splat(2.0 * half);
     let header = Header {
         magic: MAGIC,
         version: VERSION,
         n_chunks: chunks.len() as u32,
-        n_splats: nodes.iter().filter(|n| n.children.is_empty()).map(|n| n.splats.len() as u64).sum(),
+        n_splats: n_leaf_splats,
         n_records: records.len() as u64,
         chunks_offset,
         records_offset,
@@ -416,7 +471,10 @@ fn write(nodes: &[Node], root_lo: Vec3, half: f32) -> Vec<u8> {
         bounds_hi: hi.to_array(),
         depth,
         area_total: area_total as f32,
-        _reserved: [0; 7],
+        sh_degree: sh_degree as u32,
+        sh_offset,
+        n_sh_records: sh_records.len() as u64,
+        _reserved: [0; 2],
     };
     let mut out = vec![0u8; total as usize];
     out[..header_size as usize].copy_from_slice(bytemuck::bytes_of(&header));
@@ -427,6 +485,8 @@ fn write(nodes: &[Node], root_lo: Vec3, half: f32) -> Vec<u8> {
     let order: Vec<u32> = heights.iter().map(|&(_, e)| e).collect();
     let o = bytemuck::cast_slice::<u32, u8>(&order);
     out[height_offset as usize..height_offset as usize + o.len()].copy_from_slice(o);
+    let sh = bytemuck::cast_slice::<SplatGpu, u8>(&sh_records);
+    out[sh_offset as usize..sh_offset as usize + sh.len()].copy_from_slice(sh);
     out
 }
 
@@ -456,6 +516,7 @@ pub(crate) mod tests {
                     scale: Vec3::new(rng.range(1.0, 6.0), rng.range(1.0, 6.0), rng.range(0.2, 1.0)),
                     colour: [rng.f32(), rng.f32(), rng.f32()],
                     opacity: rng.range(0.2, 1.0),
+                    sh: super::super::ShCoeffs::NONE,
                 }
             })
             .collect()
@@ -465,7 +526,7 @@ pub(crate) mod tests {
     fn eigen_decomposition_reconstructs() {
         let mut rng = Rng::new(3);
         for _ in 0..200 {
-            let g = Gaussian { pos: Vec3::ZERO, rot: rng.quat(), scale: Vec3::new(rng.range(0.1, 5.0), rng.range(0.1, 5.0), rng.range(0.1, 5.0)), colour: [0.0; 3], opacity: 1.0 };
+            let g = Gaussian { pos: Vec3::ZERO, rot: rng.quat(), scale: Vec3::new(rng.range(0.1, 5.0), rng.range(0.1, 5.0), rng.range(0.1, 5.0)), colour: [0.0; 3], opacity: 1.0, sh: super::super::ShCoeffs::NONE };
             let c = super::super::covariance(g.rot, g.scale);
             let m = [[c[0] as f64, c[1] as f64, c[2] as f64], [c[1] as f64, c[3] as f64, c[4] as f64], [c[2] as f64, c[4] as f64, c[5] as f64]];
             let (vals, vecs) = eigen_sym3(m);
@@ -521,6 +582,45 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn view_dependent_colour_survives_the_file() {
+        let mut rng = Rng::new(21);
+        let src: Vec<Gaussian> = (0..3000)
+            .map(|i| {
+                let mut v = [0.0f32; SH_REST];
+                for x in v.iter_mut() {
+                    *x = rng.range(-0.3, 0.3);
+                }
+                Gaussian {
+                    pos: Vec3::new(i as f32 * 3.0, (i % 7) as f32 * 2.0, 0.0),
+                    rot: Quat::IDENTITY,
+                    scale: Vec3::new(1.0, 1.0, 0.2),
+                    colour: [0.5; 3],
+                    opacity: 0.9,
+                    sh: ShCoeffs::from_f32(3, &v),
+                }
+            })
+            .collect();
+        let bytes = build(src.clone(), &BuildOptions { leaf_max: 1024, max_depth: 21 });
+        let cloud = SplatCloud::from_bytes(&bytes).unwrap();
+        assert_eq!(cloud.header.sh_degree, 3);
+        let leaf = (0..cloud.header.n_chunks).find(|&c| cloud.chunk(c).is_leaf()).unwrap();
+        assert_eq!(cloud.chunk_sh_records(leaf).len() as u32, cloud.chunk(leaf).sh_records());
+        for i in (0..cloud.chunk(leaf).n_splats).step_by(37) {
+            let g = cloud.decode(leaf, i);
+            let s = src.iter().min_by(|a, b| (a.pos - g.pos).length().total_cmp(&(b.pos - g.pos).length())).unwrap();
+            assert!((s.pos - g.pos).length() < 0.5);
+            for j in 0..SH_REST {
+                assert!((g.sh.get(j) - s.sh.get(j)).abs() < 0.01, "coefficient {j}: {} vs {}", g.sh.get(j), s.sh.get(j));
+            }
+            let d = Vec3::new(0.3, -0.5, 0.81).normalize_or_zero();
+            let (a, b) = (g.colour_towards(d), s.colour_towards(d));
+            assert!((a[0] - b[0]).abs() < 0.05, "{a:?} {b:?}");
+        }
+        // Inner nodes carry averaged coefficients.
+        assert!(cloud.decode_sh(cloud.root(), 0).degree == 3);
+    }
+
+    #[test]
     fn merged_levels_keep_colour_and_coverage() {
         // One uniform patch: its merged root must keep the colour and roughly the opacity-area.
         let mut rng = Rng::new(2);
@@ -531,6 +631,7 @@ pub(crate) mod tests {
                 scale: Vec3::new(4.0, 4.0, 0.5),
                 colour: [0.8, 0.4, 0.2],
                 opacity: 0.6,
+                sh: super::super::ShCoeffs::NONE,
             })
             .collect();
         let bytes = build(src, &BuildOptions { leaf_max: 1024, max_depth: 21 });

@@ -28,6 +28,7 @@
 pub mod geom;
 #[allow(unsafe_code, reason = "the GPU layer is the one place with unsafe code; every block carries its SAFETY argument")]
 pub mod gpu;
+pub mod harness;
 pub mod host;
 pub mod measure;
 pub mod present;

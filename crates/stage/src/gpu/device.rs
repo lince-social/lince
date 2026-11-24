@@ -36,6 +36,30 @@ pub struct DeviceInfo {
     pub memory_types: Vec<String>,
 }
 
+impl DeviceInfo {
+    /// What a Stage with no GPU reports (the null host).
+    pub fn none() -> DeviceInfo {
+        DeviceInfo {
+            name: "none (null host)".into(),
+            device_type: "none".into(),
+            api_version: String::new(),
+            driver_version: 0,
+            vendor_id: 0,
+            device_id: 0,
+            timestamp_period_ns: 0.0,
+            timestamp_valid_bits: 0,
+            max_draw_indirect_count: 0,
+            max_per_stage_descriptor_storage_buffers: 0,
+            max_storage_buffer_range: 0,
+            min_uniform_buffer_offset_alignment: 0,
+            max_push_constants_size: 0,
+            incremental_present: false,
+            validation: false,
+            memory_types: Vec::new(),
+        }
+    }
+}
+
 /// The device and everything that must outlive every GPU object. Shared by reference count;
 /// destroyed when the last GPU object and the last writer of mapped memory are gone.
 pub struct DeviceShared {

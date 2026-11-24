@@ -39,7 +39,7 @@ use crate::sync::{Receiver, Sender, ThreadStats, Wake};
 use crate::text::exact::{ExactAtlas, GlyphMeta};
 use crate::text::raster::{RasterDone, RasterRequest};
 use crate::time::{NS_PER_SEC, Ns, now_ns};
-use proto::{ChunkPatch, DynCmd, DynEvent, FreeMsg, ItemId, PropPatch, ShellRequest, StageCtl, Txn, UiEvent};
+use proto::{ChunkPatch, DynCmd, DynEvent, FreeMsg, ItemId, PropPatch, ShellRequest, StageCtl, Txn, UiEvent, ViewProbe};
 use rustix::event::epoll;
 use rustix::time::{Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec, timerfd_create, timerfd_settime};
 use std::collections::VecDeque;
@@ -1075,6 +1075,9 @@ impl<H: Host> Stage<H> {
                 }
                 StageCtl::Move { item, x, y } => self.move_item(item, x, y),
                 StageCtl::Snapshot { output } => self.snapshot(output as usize),
+                StageCtl::Probe { view, reply } => {
+                    let _ = reply.send(self.probe(view));
+                }
                 StageCtl::Stop => self.stop = true,
             }
         }
@@ -1102,6 +1105,36 @@ impl<H: Host> Stage<H> {
         self.shell.mark_placements_changed(self.shell.placements.workspace[row as usize]);
         self.damage_row(row, &extent);
         compose::damage_edges_in(&self.shell, &mut self.outputs, row, self.edge_width);
+    }
+
+    /// What a view draws: its visible rows, its draw list and every prim the list names, read
+    /// back from the arena. Test path; allocates.
+    pub fn probe(&self, view: u32) -> ViewProbe {
+        use crate::scene::types::{BLOCK_PRIMS, BLOCK_SHIFT, Kind, Prim, StyleId};
+        let Some(v) = self.shell.views.get(view as usize) else {
+            return ViewProbe { view, ..Default::default() };
+        };
+        let o = v.output as usize;
+        let commands = self.lists.get(view as usize).map(|l| l.cmds.clone()).unwrap_or_default();
+        let mut prims = Vec::new();
+        for c in &commands {
+            let (block, first) = ((c.first_instance >> BLOCK_SHIFT) as u16, c.first_instance & (BLOCK_PRIMS - 1));
+            let at = prims.len();
+            prims.resize(at + c.instance_count as usize, Prim::rect(Kind::Rect, [0.0; 4], 0, 0, StyleId(0), 0, 0));
+            if !self.gfx.read_prims(block, first, &mut prims[at..]) {
+                prims.truncate(at);
+            }
+        }
+        ViewProbe {
+            view,
+            output: o,
+            frames: self.outputs.get(o).map_or(0, |out| out.recs.total()),
+            visible: v.visible.iter().map(|r| (r.row, r.lod)).collect(),
+            commands,
+            prims,
+            centre: v.camera.centre,
+            zoom: v.camera.zoom,
+        }
     }
 
     /// Reads an output's image back into the shared status. Test and dump path: blocks.

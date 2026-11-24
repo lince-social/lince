@@ -33,6 +33,8 @@ use std::time::{Duration, Instant};
 pub enum HostChoice {
     /// Off-screen outputs with virtual vblanks: E (1920×1080) and, if asked, L (1366×768).
     Headless,
+    /// The same outputs with no GPU at all (DECISIONS.md D-60).
+    Null,
     /// Windows in the running Wayland compositor.
     Nested(NestedOptions),
 }
@@ -276,14 +278,16 @@ struct StageStart {
     info_tx: mpsc::Sender<Result<RigInfo, String>>,
 }
 
+/// How the stage thread builds its Stage once a host exists.
+type BuildStage<H> = Box<dyn FnOnce(StageLinks, StageConfig, Arc<ThreadStats>, Arc<StageStatus>) -> crate::gpu::GpuResult<(Stage<H>, lince_wire::ContentGrants)>>;
+
 /// Body of the stage thread once a host exists: build the Stage and the scene, start the
 /// stand-ins, run, shut down.
-fn stage_main<H: Host>(gpu: Gpu, host: H, host_name: String, start: StageStart) -> Result<StageReport, String> {
+fn stage_main<H: Host>(build: BuildStage<H>, device: DeviceInfo, host_name: String, start: StageStart) -> Result<StageReport, String> {
     let StageStart { cfg, links, status, stats, content_start, content_links, dyn_start, dyn_links, raster_start, raster_links, info_tx } = start;
-    let device = gpu.info().clone();
     let fonts = crate::text::font::ui_font_db()?;
     let built = (|| {
-        let (mut stage, grants) = Stage::new(gpu, host, links, cfg.stage, stats, status).map_err(|e| e.to_string())?;
+        let (mut stage, grants) = build(links, cfg.stage, stats, status).map_err(|e| e.to_string())?;
         let built = build_scene(&mut stage, &cfg.scene, cfg.second_output, device, host_name)?;
         Ok::<_, String>((stage, grants, built))
     })();
@@ -381,22 +385,33 @@ impl Rig {
                     let _ = start.info_tx.send(Err(e.clone()));
                     e
                 };
+                let headless_outputs = |start: &StageStart| {
+                    start.cfg.headless_outputs.clone().unwrap_or_else(|| {
+                        let mut outputs = vec![HeadlessOutput::reference_e()];
+                        if start.cfg.second_output {
+                            outputs.push(HeadlessOutput::reference_l());
+                        }
+                        outputs
+                    })
+                };
+                if matches!(start.cfg.host, HostChoice::Null) {
+                    let outputs = headless_outputs(&start);
+                    return match crate::host::null::NullHost::new(&outputs) {
+                        Ok(host) => stage_main(Box::new(move |links, cfg, stats, status| Stage::new_null(host, links, cfg, stats, status)), DeviceInfo::none(), "null".into(), start),
+                        Err(e) => Err(fail(&start, e.to_string())),
+                    };
+                }
                 let wsi = matches!(start.cfg.host, HostChoice::Nested(_));
                 let gpu = match Gpu::new(DeviceConfig { wsi, validation: start.cfg.validation }) {
                     Ok(g) => g,
                     Err(e) => return Err(fail(&start, e.to_string())),
                 };
+                let device = gpu.info().clone();
                 match start.cfg.host.clone() {
-                    HostChoice::Headless => {
-                        let outputs = start.cfg.headless_outputs.clone().unwrap_or_else(|| {
-                            let mut outputs = vec![HeadlessOutput::reference_e()];
-                            if start.cfg.second_output {
-                                outputs.push(HeadlessOutput::reference_l());
-                            }
-                            outputs
-                        });
+                    HostChoice::Headless | HostChoice::Null => {
+                        let outputs = headless_outputs(&start);
                         match HeadlessHost::new(&gpu, &outputs) {
-                            Ok(host) => stage_main(gpu, host, "headless".into(), start),
+                            Ok(host) => stage_main(Box::new(move |links, cfg, stats, status| Stage::new(gpu, host, links, cfg, stats, status)), device, "headless".into(), start),
                             Err(e) => Err(fail(&start, e.to_string())),
                         }
                     }
@@ -404,7 +419,7 @@ impl Rig {
                         let mut opts = opts;
                         opts.outputs = if start.cfg.second_output { 2 } else { 1 };
                         match NestedHost::new(&gpu, opts) {
-                            Ok(host) => stage_main(gpu, host, "nested".into(), start),
+                            Ok(host) => stage_main(Box::new(move |links, cfg, stats, status| Stage::new(gpu, host, links, cfg, stats, status)), device, "nested".into(), start),
                             Err(e) => Err(fail(&start, e.to_string())),
                         }
                     }

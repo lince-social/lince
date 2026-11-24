@@ -13,9 +13,26 @@ pub use lince_wire::{
     AreaChange, ChunkPatch, DynCmd, DynEvent, EdgeSpec, FocusChange, FocusRequest, FreeMsg, ItemId, ItemUpdate, PropPatch, ShellRequest, Txn, UiEvent, WindowId,
 };
 
+/// What a view draws, as the Stage holds it: for tests on any host (DECISIONS.md D-60).
+#[derive(Clone, Debug, Default)]
+pub struct ViewProbe {
+    pub view: u32,
+    pub output: usize,
+    /// Frames composed on the view's output so far.
+    pub frames: u64,
+    /// The view's visible rows, bottom to top, with their level of detail.
+    pub visible: Vec<(crate::shell::placements::Row, lince_wire::Lod)>,
+    /// The draw list.
+    pub commands: Vec<crate::scene::types::DrawCmd>,
+    /// Every prim the list draws, in draw order, read back from the arena.
+    pub prims: Vec<lince_wire::Prim>,
+    pub centre: [f64; 2],
+    pub zoom: f64,
+}
+
 /// Driver → Stage: what the proof's scenarios do to the Stage. Stands in for device input and
 /// shell commands.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub enum StageCtl {
     /// A key press from a device, with its device timestamp.
     Key { code: u32, t_dev: Ns },
@@ -36,5 +53,7 @@ pub enum StageCtl {
     /// Read an output's image back into the shared status. Blocks the Stage until the GPU is
     /// idle: tests and image dumps only.
     Snapshot { output: u8 },
+    /// Answer with what a view draws.
+    Probe { view: u32, reply: std::sync::mpsc::Sender<ViewProbe> },
     Stop,
 }

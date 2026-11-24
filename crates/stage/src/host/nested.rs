@@ -21,7 +21,13 @@
 //!
 //! DECISIONS.md D-22: partial redraw relies on swapchain images keeping their contents
 //! between acquisitions, which Vulkan does not promise and Mesa's Wayland swapchain provides.
+//!
+//! Input comes from a seat of the host's own on the toolkit's connection ([`super::seat`]): the
+//! parent compositor's keymap, keys by evdev code with its modifier state and repeat settings,
+//! for the Stage's xkb state; the pointer with exact scroll frames. Should the parent have no
+//! seat, the toolkit's typed characters stand in for keys.
 
+use super::seat::{SeatEvent, SeatReader};
 use super::{AcquiredTarget, CursorUpdate, Host, HostEvent, OutputDesc, OutputId, PresentInfo};
 use crate::gpu::swapchain::{PresentCmd, PresentEvt, PresentLinks, Swapchain, present_thread};
 use crate::gpu::target::TargetFormat;
@@ -31,6 +37,7 @@ use crate::measure::InputClass;
 use crate::scene::damage::Region;
 use crate::sync::{Receiver, Sender, ThreadStats, Wake, mailbox};
 use crate::time::{NS_PER_SEC, Ns, now_ns};
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use rustix::time::{Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec, timerfd_create, timerfd_settime};
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::sync::Arc;
@@ -169,12 +176,19 @@ pub struct NestedInfo {
     pub swapchain_images: u32,
     pub presentation_feedback: bool,
     pub fullscreen: bool,
+    /// Input comes from the host's own seat (else from the toolkit's typed characters).
+    pub seat: bool,
 }
 
 /// Windows with swapchains in the running Wayland compositor.
 pub struct NestedHost {
-    // Drop order: the present threads and the tap are joined in `Drop` before the windows go.
+    // Drop order: the present threads, the seat reader and the tap are joined in `Drop` before
+    // the windows go.
     outs: Vec<Out>,
+    seat: Option<SeatReader>,
+    seat_rx: Receiver<SeatEvent>,
+    /// The newest keymap from the seat, until the Stage takes it.
+    keymap: Option<String>,
     tap_rx: Receiver<WlEvent>,
     tap_stop: TapStopper,
     tap_join: Option<JoinHandle<()>>,
@@ -235,7 +249,7 @@ impl NestedHost {
         let mut descs = Vec::new();
         let mut helper_stats = Vec::new();
         let mut format = None;
-        let mut info = NestedInfo { present_mode: String::new(), swapchain_images: 0, presentation_feedback: has_presentation, fullscreen: opts.fullscreen };
+        let mut info = NestedInfo { present_mode: String::new(), swapchain_images: 0, presentation_feedback: has_presentation, fullscreen: opts.fullscreen, seat: false };
         for (i, window) in app.windows.iter().enumerate() {
             let ww = WaylandWindow::of(window.clone())?;
             let size = window.inner_size();
@@ -280,6 +294,23 @@ impl NestedHost {
             outs.push(Out { tx, rx, join: Some(join), acquired: None, generation: 0, frame_no: 0, image_frame: vec![0; sc.images as usize], pending: None, last_presented: None, period_ns, stats, counts: OutCounts::default() });
         }
 
+        // The seat, on a queue of its own on the toolkit's connection.
+        let surfaces: Vec<usize> = app
+            .windows
+            .iter()
+            .map(|w| match w.window_handle().map(|h| h.as_raw()) {
+                Ok(RawWindowHandle::Wayland(h)) => h.surface.as_ptr() as usize,
+                _ => 0,
+            })
+            .collect();
+        let (seat_tx, seat_rx) = mailbox::<SeatEvent>(1024, Some(wake.clone()));
+        let seat_stats = ThreadStats::new();
+        let seat = SeatReader::start(tap.connection(), surfaces, seat_tx, seat_stats.clone()).ok();
+        if seat.is_some() {
+            helper_stats.push(("wl-seat".into(), seat_stats));
+        }
+        info.seat = seat.is_some();
+
         let (tap_tx, tap_rx) = mailbox::<WlEvent>(256, Some(wake.clone()));
         let tap_stop = tap.stopper();
         let tap_stats = ThreadStats::new();
@@ -287,7 +318,7 @@ impl NestedHost {
         let stopper = tap_stop.clone();
         let tap_join = std::thread::Builder::new().name("wl-tap".into()).spawn(move || tap.run(stopper, tap_tx, tap_stats)).map_err(platform)?;
 
-        Ok(NestedHost { outs, tap_rx, tap_stop, tap_join: Some(tap_join), wake, timer, descs, format: format.unwrap_or(crate::gpu::target::SDR_TARGET), info, helper_stats, app, event_loop })
+        Ok(NestedHost { outs, seat, seat_rx, keymap: None, tap_rx, tap_stop, tap_join: Some(tap_join), wake, timer, descs, format: format.unwrap_or(crate::gpu::target::SDR_TARGET), info, helper_stats, app, event_loop })
     }
 
     fn arm_timeout(&self) {
@@ -347,6 +378,10 @@ impl Host for NestedHost {
 
     fn frame_completed(&mut self, _o: OutputId, _serial: u64, _t_done: Ns) {}
 
+    fn take_keymap(&mut self) -> Option<String> {
+        self.keymap.take()
+    }
+
     fn helper_threads(&self) -> Vec<(String, Arc<ThreadStats>)> {
         self.helper_stats.clone()
     }
@@ -365,7 +400,9 @@ impl Host for NestedHost {
         for ev in self.app.events.drain(..) {
             match ev {
                 AppEvent::Close => events.push(HostEvent::Close),
-                AppEvent::Key(code) => events.push(HostEvent::Input { class: InputClass::Key, code, t_dev: now }),
+                // Typed characters stand in for keys only without a seat of our own.
+                AppEvent::Key(code) if self.seat.is_none() => events.push(HostEvent::Input { class: InputClass::Key, code, t_dev: now }),
+                AppEvent::Key(_) => {}
                 AppEvent::Resized(i, w, h) => {
                     if let Some(out) = self.outs.get_mut(i)
                         && (w, h) != (self.descs[i].width, self.descs[i].height)
@@ -380,6 +417,24 @@ impl Host for NestedHost {
         self.wake.drain();
         let mut buf = [0u8; 8];
         let _ = rustix::io::read(&self.timer, &mut buf);
+
+        // The seat: keys for the Stage's xkb state, the pointer in device px.
+        while let Some(ev) = self.seat_rx.recv() {
+            match ev {
+                SeatEvent::Keymap(text) => {
+                    self.keymap = Some(text);
+                    events.push(HostEvent::Keymap);
+                }
+                SeatEvent::Key { code, pressed, t } => events.push(HostEvent::Key { code, pressed, t_dev: t }),
+                SeatEvent::Modifiers { masks } => events.push(HostEvent::Modifiers { masks }),
+                SeatEvent::Repeat { rate_hz, delay_ms } => events.push(HostEvent::Repeat { rate_hz, delay_ms }),
+                SeatEvent::KeyboardLeft => events.push(HostEvent::KeyboardLeft),
+                SeatEvent::Pointer { output, pos, kind, t } => {
+                    let scale = self.descs.get(output).map_or(1.0, |d| f64::from(d.scale));
+                    events.push(HostEvent::Pointer { output, pos: [pos[0] * scale, pos[1] * scale], kind, t_dev: t });
+                }
+            }
+        }
 
         // The present threads.
         for (o, out) in self.outs.iter_mut().enumerate() {
@@ -480,6 +535,8 @@ impl Drop for NestedHost {
             }
             let _ = &out.stats;
         }
+        // The seat reader before the tap: both read the toolkit's connection.
+        drop(self.seat.take());
         self.tap_stop.stop();
         if let Some(j) = self.tap_join.take() {
             let _ = j.join();

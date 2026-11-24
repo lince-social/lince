@@ -17,6 +17,7 @@
 pub mod headless;
 pub mod nested;
 pub mod null;
+pub mod seat;
 
 use crate::gpu::{PresentWait, TargetImage};
 use crate::measure::InputClass;
@@ -89,6 +90,20 @@ pub enum HostEvent {
     Resized { output: OutputId, width: u32, height: u32 },
     /// Host-window input.
     Input { class: InputClass, code: u32, t_dev: Ns },
+    /// A key of the host's keyboard by evdev code (a nested host's parent compositor), for the
+    /// Stage's xkb state.
+    Key { code: u32, pressed: bool, t_dev: Ns },
+    /// The host keyboard's modifier state `[depressed, latched, locked, group]`, after a key or
+    /// at enter. Authoritative over the Stage's own prediction.
+    Modifiers { masks: [u32; 4] },
+    /// The host's keymap changed: [`Host::take_keymap`] has its text.
+    Keymap,
+    /// The host's key repeat: repeats per second (0: off) and the delay.
+    Repeat { rate_hz: u32, delay_ms: u32 },
+    /// The host keyboard left every output of this host: held keys count as released.
+    KeyboardLeft,
+    /// The host's pointer on `output` at device point `pos`.
+    Pointer { output: OutputId, pos: [f64; 2], kind: crate::stage::input::PointerCtl, t_dev: Ns },
     /// The host asks the session to end (window closed).
     Close,
 }
@@ -119,6 +134,11 @@ pub trait Host {
 
     /// Collects pending events. Never blocks.
     fn poll(&mut self, now: Ns, events: &mut Vec<HostEvent>);
+
+    /// The newest keymap the host reported with [`HostEvent::Keymap`], as XKB text (v1).
+    fn take_keymap(&mut self) -> Option<String> {
+        None
+    }
 
     /// Helper threads the host runs (present threads, protocol readers), for the wake-up
     /// counters.

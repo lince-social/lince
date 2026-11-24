@@ -63,6 +63,18 @@ pub enum StageCtl {
     /// A key as the keymap and compose state resolved it (C12.2): to the focused item, in the
     /// ordered stream.
     KeyEvent { keysym: Keysym, code: u32, pressed: bool, repeat: bool, mods: Mods, text: Option<Box<str>>, t_dev: Ns },
+    /// A key by its evdev code, through the Stage's xkb state (N3) as a host's keys go:
+    /// keysym, text, compose and masks come from the keymap.
+    RawKey { code: u32, pressed: bool, t_dev: Ns },
+    /// The keymap of the Stage's xkb state, as XKB text (v1).
+    Keymap { text: String },
+    /// Key repeat for native content: rate (0 turns it off) and delay.
+    Repeat { rate_hz: u32, delay_ms: u32 },
+    /// A host's modifier state `[depressed, latched, locked, group]`, as a nested host's
+    /// parent compositor reports it.
+    HostModifiers { masks: [u32; 4] },
+    /// The host lost the keyboard: held keys are released.
+    KeyboardLeft,
     /// An input-method event for the focused native field.
     Ime { ev: ImeEvent, t_dev: Ns },
     /// An item's box changes size (a resize handle, an arrangement): a new size serial and a

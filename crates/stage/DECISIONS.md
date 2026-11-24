@@ -576,6 +576,64 @@ differently from what it says; **interim** something that stands in until a late
   `CAP_SYS_NICE` on i915, which the owner has not granted yet). A frame whose recording fails
   after its program-surface copies were recorded gives them back to the next frame.
 
+## Round 3: Stage · shell (input, shell, cards)
+
+- **DS-1 — The Stage's xkb state takes every key, and a nested host's parent stays
+  authoritative over the modifiers** (reading of `02e` N3 and the Compositor's I-09). Every key
+  (`Stage::raw_key`, by evdev code) is resolved with the state before it (keysym, text) and then
+  taken by the state (`update_key`), so the masks after it travel with the event to Content and to
+  programs. libxkbcommon advises against mixing `update_key` with `update_mask`; a nested host
+  nevertheless applies the parent's `wl_keyboard.modifiers` over the state (`host_modifiers`):
+  with the same keymap the prediction equals the parent's masks and the update changes nothing,
+  and when they differ (a lock toggled while another client had focus, a layout switched by the
+  parent's own binding) the parent wins, and a focused program hears it as
+  `ProgramEv::Modifiers`. Losing the host keyboard releases every held key to whoever has focus,
+  so no program keeps a key down.
+
+- **DS-2 — Compose and key repeat live on the Stage, for native content only** (reading of R8 and
+  `02e` §10.2; the wire contract of `UiEvent::Key`). A press bound to native focus feeds the
+  locale's compose table (`LC_ALL`, `LC_CTYPE`, `LANG`); a sequence is reset whenever focus changes
+  (the Stage's or Content's report), so it never straddles two targets. The key that cancels a
+  sequence types nothing (libxkbcommon's advice). Repeat runs on the Stage's loop (its epoll
+  timeout includes the next repeat) for native focus: 600 ms then 25 per second by default, the
+  host's settings when it reports them (Niri: 300 ms, 35/s); a modifier press does not end the
+  repeat of the held key. Programs repeat for themselves: a repeat is never sent to a program, nor
+  re-delivered to one after a hand-off.
+
+- **DS-3 — `ProgramEv` broke once, and cannot break again** (the coordinator's ruling). The enum
+  and every variant are `#[non_exhaustive]`: `Key` gained `masks`, `Focus { gained, masks }`
+  replaced `Focus(bool)`, `Axis { frame, local }` replaced `Wheel`, `Modifiers` is new. New events
+  (touch, relative motion, gestures, the drag mode) and new fields are additions the glue absorbs
+  with its wildcard arm and `..`. The Program's glue was patched in the same step, so the tree
+  never stopped compiling.
+
+- **DS-4 — A scroll frame is what the device reported; the Stage reads it by source**
+  (`05d` §5, §9; the item's brief). `AxisFrame { source, delta (logical px), steps (v120/120),
+  stop, inverted }` goes to a program 1:1. A native scroller moves 24 px per wheel line (`Shift`
+  turning a vertical wheel horizontal) and by the delta itself for fingers and continuous sources,
+  on both axes of one frame. The zoom takes ×1.2 per wheel step and, for sources without steps,
+  per 15 logical px of delta (what the reference compositors report per notch, so a touchpad
+  zooms in proportion, `05d` §5); fingers lifting end a started zoom's hold on the canvas. A
+  frame with neither steps nor vertical delta does not zoom. `PointerCtl::Wheel { steps }` stays
+  as the shorthand of a wheel frame of 15 px per step.
+
+- **DS-5 — The nested host reads its own `wl_seat` on the toolkit's connection** (gap; the
+  ordinary-window host's input). The toolkit hides the parent's keymap, modifier state and exact
+  scroll frames, so the host binds the seat on an event queue of its own on the window's
+  connection (through the tap's safe `connection()`, render's) with its own reader thread, as the
+  tap does (D-24), and forwards keys, modifiers, repeat settings, the keymap text, and pointer
+  motion, buttons and scroll frames (surface-local, scaled to device px) as `HostEvent`s.
+  Millisecond event times are mapped onto `CLOCK_MONOTONIC` nanoseconds when they agree with it
+  to within 10 s, else the time of reading stands in. Without a seat the toolkit's typed
+  characters remain the stand-in.
+
+- **DS-6 — A keymap is compiled on the Stage thread** (accepted cost). libxkbcommon objects
+  cannot cross threads without `unsafe` outside the GPU layer, so the Stage compiles each keymap
+  itself: the default one while it is built, the parent's when its host reports it. Measured
+  against Niri's 37 KB keymap: 19.5 ms in a debug build under the desktop's load (a release build
+  takes a fraction of that). It happens at start and when the layout configuration changes; the
+  watchdog records it as an overrun of the "flips and host events" unit.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

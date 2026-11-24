@@ -26,8 +26,13 @@
 //! - `set_camera(view, centre, zoom)`, a camera the Program sets;
 //! - `set_focus(Target, follow)`: with follow, the camera slides to the focused item on a ~200 ms
 //!   spring and tracks it (`05u` #35);
-//! - `pointer(output, pos, PointerCtl, t)`: hit testing, presses by mode (`05d` §3) and the wheel
-//!   (×1.2 per step around the pointer, `05u` #34);
+//! - `pointer(output, pos, PointerCtl, t)`: hit testing, presses by mode (`05d` §3) and scroll
+//!   frames (`PointerCtl::Axis`: ×1.2 per wheel step around the pointer, `05u` #34; native
+//!   scrollers; programs get the frame 1:1);
+//! - keys: `raw_key(code, pressed, t)` by evdev code through the Stage's xkb state, the only one
+//!   (keysym, text, compose, repeat for native content, masks after the key); `keymap()` (XKB
+//!   text and a serial the glue polls), `modifier_masks()`, `set_keymap_string`, `set_repeat`;
+//!   a host's own keyboard arrives the same way (`HostEvent::Key`, `Modifiers`, `Keymap`);
 //! - `set_mode`, `set_mods`.
 //!
 //! **Placements.**
@@ -57,7 +62,8 @@
 //! - `map_window(workspace, pose, size, tree)`, `set_window_tree`, `unmap_window`, `window_row`.
 //!
 //! What comes back: `SurfaceEvent::{Release, FrameDone, Presented, Discarded}`, and
-//! [`stage::ProgramInput`] (keys, buttons, wheels, focus) in the order the router decided (C12).
+//! [`stage::ProgramInput`] (keys with the xkb masks after them, buttons, motion, scroll frames,
+//! focus with the masks, modifier changes) in the order the router decided (C12).
 //!
 //! **Inspection.** `probe(view)` (what a view draws), `hit_probe(item)` (hit maps, focus, the
 //! newest input-method state), `surface_probe(surface)`, [`stage::StageStatus`] (counters a

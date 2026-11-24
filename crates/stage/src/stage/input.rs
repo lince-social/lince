@@ -17,13 +17,68 @@ use crate::host::Host;
 use crate::input::camera::{Slide, WHEEL_KEEP_NS, wheel_zoom};
 use crate::input::gesture::{self, Gesture, Mode, Under};
 use crate::input::hits::ItemHits;
+use crate::input::keyboard::{Keyboard, KeymapError};
 use crate::input::route::{Delivery, Ordered, Router};
 pub use crate::input::route::Target;
+use crate::measure::InputClass;
 use crate::shell::placements::{ContentRef, Row};
 use crate::shell::view::Lod;
 use crate::time::{Ns, now_ns};
 use lince_wire::{CursorShape, FocusRequest, HitMap, ImeState, InputSeq, ItemId, Mods, NodeRef, PointerKind, PointerSource, UiEvent, WindowId, button, hit_flags};
 use std::sync::Arc;
+
+/// Where a scroll comes from (`wl_pointer.axis_source`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum AxisSource {
+    /// A mouse wheel, in steps.
+    #[default]
+    Wheel,
+    /// Fingers on a touchpad: continuous, with a stop when they lift.
+    Finger,
+    /// A continuous device without a stop (a trackpoint's scroll button).
+    Continuous,
+    /// A wheel tilted sideways.
+    WheelTilt,
+}
+
+/// One scroll frame, both axes, as the device reported it (`wl_pointer.frame` with its axis
+/// events). Positive values scroll right and down.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct AxisFrame {
+    pub source: AxisSource,
+    /// Distance in logical px (already inverted by the device's settings under natural
+    /// scrolling).
+    pub delta: [f32; 2],
+    /// Wheel steps: `v120 / 120`, fractional for high-resolution wheels; 0 for fingers and
+    /// continuous sources.
+    pub steps: [f32; 2],
+    /// The scroll stopped on this axis (fingers lifted): kinetic scrolling may start.
+    pub stop: [bool; 2],
+    /// Natural scrolling is on: the content follows the fingers (`axis_relative_direction`).
+    pub inverted: bool,
+}
+
+impl AxisFrame {
+    /// Logical px a wheel step stands for when a frame has no steps (and the delta of
+    /// [`PointerCtl::Wheel`]): what the reference compositors report per notch.
+    pub const PX_PER_STEP: f32 = 15.0;
+
+    /// A plain wheel frame of `steps` per axis.
+    pub fn wheel(steps: [f32; 2]) -> AxisFrame {
+        AxisFrame { source: AxisSource::Wheel, delta: [steps[0] * Self::PX_PER_STEP, steps[1] * Self::PX_PER_STEP], steps, stop: [false; 2], inverted: false }
+    }
+
+    /// Whether the source scrolls in steps.
+    pub fn is_wheel(&self) -> bool {
+        matches!(self.source, AxisSource::Wheel | AxisSource::WheelTilt)
+    }
+
+    /// Wheel steps; for a source without steps, the delta in steps of
+    /// [`AxisFrame::PX_PER_STEP`] (`05d` §5: touchpads zoom proportionally).
+    pub fn step_equiv(&self) -> [f32; 2] {
+        if self.is_wheel() && self.steps != [0.0; 2] { self.steps } else { [self.delta[0] / Self::PX_PER_STEP, self.delta[1] / Self::PX_PER_STEP] }
+    }
+}
 
 /// What a test or driver does with the pointer (`StageCtl::Pointer`).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -31,8 +86,11 @@ pub enum PointerCtl {
     Motion,
     Press { button: u32 },
     Release { button: u32 },
-    /// Wheel steps along x and y (positive y: towards the user, i.e. scroll down / zoom out).
+    /// Wheel steps along x and y (positive y: towards the user, i.e. scroll down / zoom out):
+    /// shorthand for [`AxisFrame::wheel`].
     Wheel { steps: [f32; 2] },
+    /// A full scroll frame.
+    Axis(AxisFrame),
 }
 
 /// Input for a program window, for the Compositor to deliver on its seat.
@@ -45,14 +103,35 @@ pub enum PointerCtl {
 /// that adds the frame offset back exactly once, in the glue). The Compositor finds the
 /// subsurface or popup under `local` from the same offsets (its `surface_under`) and keeps the
 /// pressed surface during an implicit grab.
+///
+/// Masks are the Stage's xkb state `[depressed, latched, locked, group]`; the Stage's state is
+/// the only one that interprets keys (the Compositor's I-09): the glue hands them to
+/// `forward_key_masks` and `set_modifier_masks` and the keymap text ([`Stage::keymap`]) to
+/// `set_keymap_string`.
+///
+/// The enum and its variants are `#[non_exhaustive]`: new events and fields are added without
+/// breaking the glue, which keeps a wildcard arm and `..` in its patterns.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum ProgramEv {
-    Key { keysym: u32, code: u32, pressed: bool, mods: Mods, text: Option<Box<str>> },
+    /// A key; `masks` after it.
+    #[non_exhaustive]
+    Key { keysym: u32, code: u32, pressed: bool, mods: Mods, text: Option<Box<str>>, masks: [u32; 4] },
+    #[non_exhaustive]
     Button { button: u32, pressed: bool, local: [f32; 2] },
+    #[non_exhaustive]
     Motion { local: [f32; 2] },
-    Wheel { steps: [f32; 2], local: [f32; 2] },
-    /// Keyboard focus came (`true`) or went.
-    Focus(bool),
+    /// A scroll frame over the window.
+    #[non_exhaustive]
+    Axis { frame: AxisFrame, local: [f32; 2] },
+    /// Keyboard focus came (`gained`, with the masks at that moment, to give before the first
+    /// key) or went.
+    #[non_exhaustive]
+    Focus { gained: bool, masks: [u32; 4] },
+    /// The modifiers of the focused window changed without a key of its own (a lock toggled or a
+    /// layout switched by the parent compositor of a nested host).
+    #[non_exhaustive]
+    Modifiers { masks: [u32; 4] },
 }
 
 /// One event for a program window, in the order the Stage decided.
@@ -67,10 +146,10 @@ pub struct ProgramInput {
 /// An ordered event as the router carries it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum RoutedEv {
-    Key { keysym: u32, code: u32, pressed: bool, repeat: bool, mods: Mods, text: Option<Box<str>> },
+    Key { keysym: u32, code: u32, pressed: bool, repeat: bool, mods: Mods, text: Option<Box<str>>, masks: [u32; 4] },
     Press { button: u32, node: NodeRef, bind_gen: u32, local: [f32; 2], window_local: [f32; 2] },
     Release { button: u32, node: NodeRef, bind_gen: u32, local: [f32; 2], window_local: [f32; 2] },
-    Wheel { steps: [f32; 2], local: [f32; 2] },
+    Axis { frame: AxisFrame, local: [f32; 2] },
 }
 
 /// What the pointer is doing between a press and its release.
@@ -113,12 +192,15 @@ pub(crate) struct Seat {
     pub program: Vec<ProgramInput>,
     /// Items that keep two hit maps (the older goes once every output has flipped past it).
     pub two_maps: Vec<ItemId>,
+    /// The xkb state, keymap, compose and repeat: the only interpretation of keys (N3).
+    pub keyboard: Keyboard,
     deliveries: Vec<Delivery<RoutedEv>>,
 }
 
 impl Default for Seat {
     fn default() -> Self {
         Seat {
+            keyboard: Keyboard::new(),
             router: Router::default(),
             mode: Mode::Normal,
             mods: Mods::default(),
@@ -177,6 +259,9 @@ pub struct HitProbe {
     pub in_flight: usize,
     pub held: usize,
     pub overruns: u64,
+    /// The keyboard's xkb masks `[depressed, latched, locked, group]` and its keymap's serial.
+    pub masks: [u32; 4],
+    pub keymap_serial: u64,
 }
 
 impl<H: Host> Stage<H> {
@@ -312,7 +397,8 @@ impl<H: Host> Stage<H> {
             PointerCtl::Motion => self.pointer_motion(o, pos, t_dev),
             PointerCtl::Press { button } => self.pointer_press(o, pos, button, t_dev),
             PointerCtl::Release { button } => self.pointer_release(o, pos, button, t_dev),
-            PointerCtl::Wheel { steps } => self.pointer_wheel(o, pos, steps, t_dev),
+            PointerCtl::Wheel { steps } => self.pointer_axis(o, pos, AxisFrame::wheel(steps), t_dev),
+            PointerCtl::Axis(frame) => self.pointer_axis(o, pos, frame, t_dev),
         }
         self.flush_deliveries();
         self.arm_dirty(now_ns());
@@ -505,10 +591,16 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    fn pointer_wheel(&mut self, o: usize, pos: [f64; 2], steps: [f32; 2], t_dev: Ns) {
+    /// A scroll frame (`05d` §5, §9; `02e` §10.2 wheel rule): a native scroll region scrolls,
+    /// a program gets the frame, the background zooms.
+    fn pointer_axis(&mut self, o: usize, pos: [f64; 2], frame: AxisFrame, t_dev: Ns) {
         let now = now_ns();
-        // A started zoom keeps the canvas for 250 ms after its last step.
+        // A started zoom keeps the canvas for 250 ms after its last step; fingers lifting end
+        // the gesture.
         let kept = self.seat.wheel_keep.filter(|&(_, until)| now < until).map(|(v, _)| v);
+        if frame.stop.iter().any(|&s| s) && frame.delta == [0.0; 2] {
+            self.seat.wheel_keep = None;
+        }
         // The wheel is caught by a scroll region first; otherwise what a press would hit.
         let hit = match self.hit_for(o, pos, true) {
             Some(h @ Hit::Item { .. }) => Some(h),
@@ -518,28 +610,33 @@ impl<H: Host> Stage<H> {
         if kept.is_none() {
             match hit {
                 Some(Hit::Item { item, region: Some((_, _, flags, _, _, scroller)), .. }) if flags & (hit_flags::SCROLL_X | hit_flags::SCROLL_Y) != 0 => {
-                    // 24 px per line; Shift turns a vertical wheel horizontal (`05d` §9).
-                    let (axis, lines) = if shift || steps[1] == 0.0 { (0, if steps[1] != 0.0 { steps[1] } else { steps[0] }) } else { (1, steps[1]) };
-                    let delta = lines * 24.0;
-                    // The region names the scroller node; from it, the nearest scroller outward
-                    // that can still move takes the step. At its limit the wheel stops there.
-                    if let Some(slot) = self.nodes.scroller_for(scroller, axis, delta) {
-                        let crate::stage::Stage { nodes, tables, .. } = self;
-                        let mut write = |s: u32, v: crate::scene::types::InnerGpu| tables.inners.write(s, v);
-                        nodes.update_scroller(
-                            slot,
-                            |s| {
-                                let mut o = s.offset;
-                                o[axis] += delta;
-                                s.offset = s.clamp(o);
-                            },
-                            &mut write,
-                        );
-                        self.queue_scroll_event_pub(item, slot);
-                        if let Some(row) = self.item_row(item) {
-                            let b = crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * self.shell.placements.half_ext[row as usize][0], 2.0 * self.shell.placements.half_ext[row as usize][1]);
-                            self.damage_row(row, &b);
+                    let d = native_scroll(&frame, shift);
+                    let mut moved = false;
+                    for (axis, &delta) in d.iter().enumerate() {
+                        if delta == 0.0 {
+                            continue;
                         }
+                        // The region names the scroller node; from it, the nearest scroller outward
+                        // that can still move takes the step. At its limit the wheel stops there.
+                        if let Some(slot) = self.nodes.scroller_for(scroller, axis, delta) {
+                            let crate::stage::Stage { nodes, tables, .. } = self;
+                            let mut write = |s: u32, v: crate::scene::types::InnerGpu| tables.inners.write(s, v);
+                            nodes.update_scroller(
+                                slot,
+                                |s| {
+                                    let mut o = s.offset;
+                                    o[axis] += delta;
+                                    s.offset = s.clamp(o);
+                                },
+                                &mut write,
+                            );
+                            self.queue_scroll_event_pub(item, slot);
+                            moved = true;
+                        }
+                    }
+                    if moved && let Some(row) = self.item_row(item) {
+                        let b = crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * self.shell.placements.half_ext[row as usize][0], 2.0 * self.shell.placements.half_ext[row as usize][1]);
+                        self.damage_row(row, &b);
                     }
                     // At the end it stops; it never turns into a zoom.
                     return;
@@ -547,7 +644,7 @@ impl<H: Host> Stage<H> {
                 Some(Hit::Window { window, local, .. }) => {
                     self.input_seq += 1;
                     let seq = self.input_seq;
-                    let ev = Ordered { seq, time: t_dev, at: Some(Target::Program(window)), ev: RoutedEv::Wheel { steps, local } };
+                    let ev = Ordered { seq, time: t_dev, at: Some(Target::Program(window)), ev: RoutedEv::Axis { frame, local } };
                     let mut out = std::mem::take(&mut self.seat.deliveries);
                     self.seat.router.route(ev, now, &mut out);
                     self.seat.deliveries = out;
@@ -557,13 +654,18 @@ impl<H: Host> Stage<H> {
                 _ => {}
             }
         }
-        // Zoom around the point under the pointer: × 1.2 per step, wheel up zooms in.
+        // Zoom around the point under the pointer: × 1.2 per step (proportionally for fine
+        // steps and fingers), wheel up zooms in.
+        let steps = frame.step_equiv()[1];
+        if steps == 0.0 {
+            return;
+        }
         let Some((view, world)) = self.view_at(o, pos) else {
             return;
         };
         let view = kept.unwrap_or(view);
         let v = &self.shell.views[view as usize];
-        let (centre, zoom) = wheel_zoom(v.camera.centre, v.camera.zoom, world, -(steps[1] as f64));
+        let (centre, zoom) = wheel_zoom(v.camera.centre, v.camera.zoom, world, -(steps as f64));
         self.user_camera(view, centre, zoom);
         self.seat.wheel_keep = Some((view, now + WHEEL_KEEP_NS));
     }
@@ -628,13 +730,16 @@ impl<H: Host> Stage<H> {
 
     // ── keys and focus ──────────────────────────────────────────────────────────────────────
 
-    /// A resolved key: to the keyboard focus, through the router (F1, F2, the barrier).
+    /// A resolved key: to the keyboard focus, through the router (F1, F2, the barrier). The
+    /// masks it carries are the keyboard's now: after the key, when it came through
+    /// [`Stage::raw_key`].
     #[allow(clippy::too_many_arguments, reason = "the fields of one key event, as the keymap resolved it")]
     pub(crate) fn key_event(&mut self, keysym: u32, code: u32, pressed: bool, repeat: bool, mods: Mods, text: Option<Box<str>>, t_dev: Ns) -> InputSeq {
         self.seat.mods = mods;
         self.input_seq += 1;
         let seq = self.input_seq;
-        let ev = Ordered { seq, time: t_dev, at: None, ev: RoutedEv::Key { keysym, code, pressed, repeat, mods, text } };
+        let masks = self.seat.keyboard.masks();
+        let ev = Ordered { seq, time: t_dev, at: None, ev: RoutedEv::Key { keysym, code, pressed, repeat, mods, text, masks } };
         let mut out = std::mem::take(&mut self.seat.deliveries);
         self.seat.router.route(ev, now_ns(), &mut out);
         self.seat.deliveries = out;
@@ -642,20 +747,100 @@ impl<H: Host> Stage<H> {
         seq
     }
 
+    /// A key from a device or a host, by evdev code: through the Stage's xkb state first (N3),
+    /// then to the keyboard focus. A press bound to native content feeds the compose state and
+    /// arms the repeat (programs repeat for themselves).
+    pub fn raw_key(&mut self, code: u32, pressed: bool, t_dev: Ns) {
+        let native = self.seat.router.focus().is_native();
+        let r = self.seat.keyboard.key(code, pressed, native);
+        if pressed && native {
+            self.seat.keyboard.arm_repeat(code, now_ns());
+        }
+        self.seat.mods = r.mods;
+        self.route_key(InputClass::Key, r.keysym, r.code, r.pressed, false, r.mods, r.text, t_dev);
+    }
+
+    /// The host's modifier state (a nested host's parent compositor, after a key or at keyboard
+    /// enter): applied over the xkb state; a focused program hears of a change that no key of its
+    /// own carried.
+    pub fn host_modifiers(&mut self, masks: [u32; 4]) {
+        if !self.seat.keyboard.set_masks(masks) {
+            return;
+        }
+        self.seat.mods = self.seat.keyboard.mods();
+        if let Target::Program(window) = self.seat.router.focus() {
+            let masks = self.seat.keyboard.masks();
+            self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Modifiers { masks }, time: now_ns() });
+        }
+    }
+
+    /// The host lost the keyboard (its window was unfocused): every held key is released to
+    /// whoever has the focus, so nothing keeps repeating.
+    pub fn host_keyboard_left(&mut self, t_dev: Ns) {
+        for r in self.seat.keyboard.release_all() {
+            self.seat.mods = r.mods;
+            self.route_key(InputClass::Key, r.keysym, r.code, false, false, r.mods, None, t_dev);
+        }
+    }
+
+    /// Replaces the keymap of the Stage's xkb state with XKB text (v1): the parent compositor's
+    /// when nested, the configured one on the displays. Programs get it through the glue
+    /// ([`Stage::keymap`]).
+    pub fn set_keymap_string(&mut self, text: &str) -> Result<(), KeymapError> {
+        self.seat.keyboard.set_keymap(text)?;
+        self.seat.mods = self.seat.keyboard.mods();
+        Ok(())
+    }
+
+    /// The keymap as XKB text (v1) with a serial that changes with every keymap, for the glue
+    /// to poll and hand to the Compositor's `set_keymap_string`. `None` without a keymap.
+    pub fn keymap(&self) -> Option<(u64, Arc<str>)> {
+        self.seat.keyboard.keymap()
+    }
+
+    /// The xkb masks `[depressed, latched, locked, group]` now.
+    pub fn modifier_masks(&self) -> [u32; 4] {
+        self.seat.keyboard.masks()
+    }
+
+    /// Delay and rate of key repeat for native content (a host's repeat information, or the
+    /// configuration).
+    pub fn set_repeat(&mut self, rate_hz: u32, delay_ms: u32) {
+        self.seat.keyboard.repeat = crate::input::keyboard::RepeatInfo { rate_hz: rate_hz.min(100), delay_ms };
+        if rate_hz == 0 {
+            self.seat.keyboard.cancel_repeat();
+        }
+    }
+
+    /// When the input part of the loop must run next: the barrier's deadline or the next key
+    /// repeat.
+    pub(crate) fn input_deadline(&self) -> Option<Ns> {
+        match (self.seat.router.deadline(), self.seat.keyboard.repeat_due()) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
+    }
+
     /// Moves keyboard focus (the Stage decides: a click, a binding). With `follow`, the camera
     /// slides to the item on a spring and tracks it (`05u` #35).
     pub fn set_focus(&mut self, to: Target, follow: bool) {
         let old = self.seat.router.focus();
         if old != to {
+            // A compose sequence never straddles two targets; a repeat ends with its target.
+            self.seat.keyboard.reset_compose();
+            self.seat.keyboard.cancel_repeat();
             match old {
                 Target::Native(item) => self.links.ui_tx.send(UiEvent::Focus { item, gained: false, by_keyboard: follow }),
-                Target::Program(window) => self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Focus(false), time: now_ns() }),
+                Target::Program(window) => self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Focus { gained: false, masks: [0; 4] }, time: now_ns() }),
                 Target::None => {}
             }
             self.seat.router.set_focus(to);
             match to {
                 Target::Native(item) => self.links.ui_tx.send(UiEvent::Focus { item, gained: true, by_keyboard: follow }),
-                Target::Program(window) => self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Focus(true), time: now_ns() }),
+                Target::Program(window) => {
+                    let masks = self.seat.keyboard.masks();
+                    self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Focus { gained: true, masks }, time: now_ns() });
+                }
                 Target::None => {}
             }
         }
@@ -732,9 +917,20 @@ impl<H: Host> Stage<H> {
             // Content moved focus inside native content: the record follows.
             let to = focused.map_or(Target::None, Target::Native);
             if self.seat.router.focus().is_native() || to.is_native() {
+                if self.seat.router.focus() != to {
+                    self.seat.keyboard.reset_compose();
+                    if !to.is_native() {
+                        self.seat.keyboard.cancel_repeat();
+                    }
+                }
                 self.seat.router.set_focus(to);
                 self.focus = focused;
             }
+        }
+        if txn.focus_change.is_some() {
+            // Focus leaves native content: no sequence or repeat carries over.
+            self.seat.keyboard.reset_compose();
+            self.seat.keyboard.cancel_repeat();
         }
         if let Some(ime) = &txn.ime {
             self.seat.ime = ime.clone();
@@ -792,7 +988,8 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The barrier's 50 ms: held events go on without Content's answer (an overrun record).
+    /// The barrier's 50 ms: held events go on without Content's answer (an overrun record). Then
+    /// a key repeat that came due, for native content only.
     pub(crate) fn input_tick(&mut self) {
         if self.seat.router.deadline().is_some_and(|d| now_ns() >= d) {
             let mut out = std::mem::take(&mut self.seat.deliveries);
@@ -801,6 +998,13 @@ impl<H: Host> Stage<H> {
             }
             self.seat.deliveries = out;
             self.flush_deliveries();
+        }
+        if self.seat.keyboard.repeat_due().is_some_and(|d| now_ns() >= d) {
+            if !self.seat.router.focus().is_native() {
+                self.seat.keyboard.cancel_repeat();
+            } else if let Some((r, due)) = self.seat.keyboard.take_repeat(now_ns()) {
+                self.route_key(InputClass::Key, r.keysym, r.code, true, true, r.mods, r.text, due);
+            }
         }
     }
 
@@ -811,7 +1015,7 @@ impl<H: Host> Stage<H> {
         for d in &out {
             let Ordered { seq, time, ev, .. } = &d.event;
             match (d.to, ev) {
-                (Target::Native(item), RoutedEv::Key { keysym, code, pressed, repeat, mods, text }) => {
+                (Target::Native(item), RoutedEv::Key { keysym, code, pressed, repeat, mods, text, .. }) => {
                     self.links.ui_tx.send(UiEvent::Key { seq: *seq, item, keysym: *keysym, code: *code, pressed: *pressed, repeat: *repeat, mods: *mods, text: text.clone(), time: *time });
                 }
                 (Target::Native(item), RoutedEv::Press { button, node, bind_gen, local, .. }) => {
@@ -820,17 +1024,19 @@ impl<H: Host> Stage<H> {
                 (Target::Native(item), RoutedEv::Release { button, node, bind_gen, local, .. }) => {
                     self.links.ui_tx.send(UiEvent::Pointer { seq: *seq, source: PointerSource::Mouse, item, node: *node, bind_gen: *bind_gen, kind: PointerKind::Release { button: *button }, local: *local, mods: self.seat.mods, pen: None, time: *time });
                 }
-                (Target::Native(item), RoutedEv::Wheel { steps, local }) => {
-                    self.links.ui_tx.send(UiEvent::Pointer { seq: *seq, source: PointerSource::Mouse, item, node: NodeRef(0), bind_gen: 0, kind: PointerKind::Wheel { delta: [steps[0] * 24.0, steps[1] * 24.0], steps: *steps }, local: *local, mods: self.seat.mods, pen: None, time: *time });
+                (Target::Native(item), RoutedEv::Axis { frame, local }) => {
+                    let delta = native_scroll(frame, self.seat.mods.has(Mods::SHIFT));
+                    self.links.ui_tx.send(UiEvent::Pointer { seq: *seq, source: PointerSource::Mouse, item, node: NodeRef(0), bind_gen: 0, kind: PointerKind::Wheel { delta, steps: frame.steps }, local: *local, mods: self.seat.mods, pen: None, time: *time });
                 }
                 (Target::Program(window), ev) => {
-                    // Key repeats among re-sent keys are dropped (C12.2).
+                    // Key repeats among re-sent keys are dropped (C12.2); programs repeat for
+                    // themselves, so a repeat is never sent to one.
                     let pe = match ev {
-                        RoutedEv::Key { repeat: true, .. } if d.redelivered => continue,
-                        RoutedEv::Key { keysym, code, pressed, mods, text, .. } => ProgramEv::Key { keysym: *keysym, code: *code, pressed: *pressed, mods: *mods, text: text.clone() },
+                        RoutedEv::Key { repeat: true, .. } => continue,
+                        RoutedEv::Key { keysym, code, pressed, mods, text, masks, .. } => ProgramEv::Key { keysym: *keysym, code: *code, pressed: *pressed, mods: *mods, text: text.clone(), masks: *masks },
                         RoutedEv::Press { button, window_local, .. } => ProgramEv::Button { button: *button, pressed: true, local: *window_local },
                         RoutedEv::Release { button, window_local, .. } => ProgramEv::Button { button: *button, pressed: false, local: *window_local },
-                        RoutedEv::Wheel { steps, local } => ProgramEv::Wheel { steps: *steps, local: *local },
+                        RoutedEv::Axis { frame, local } => ProgramEv::Axis { frame: *frame, local: *local },
                     };
                     self.seat.program.push(ProgramInput { seq: *seq, window, ev: pe, time: *time });
                 }
@@ -860,6 +1066,8 @@ impl<H: Host> Stage<H> {
             in_flight: self.seat.router.in_flight(),
             held: self.seat.router.held(),
             overruns: self.seat.router.overruns,
+            masks: self.seat.keyboard.masks(),
+            keymap_serial: self.seat.keyboard.serial(),
         }
     }
 
@@ -881,3 +1089,18 @@ impl<H: Host> Stage<H> {
 
 /// Hit maps of an item: the field of `ItemContent`.
 pub type Hits = ItemHits;
+
+/// Logical px of one wheel line in a native scroller (`05d` §9).
+pub const LINE_PX: f32 = 24.0;
+
+/// How far a frame scrolls a native scroller, per axis: wheels in lines of 24 px, `Shift`
+/// turning a vertical wheel horizontal; fingers and continuous sources by their delta, as the
+/// device reported it.
+pub fn native_scroll(frame: &AxisFrame, shift: bool) -> [f32; 2] {
+    if !frame.is_wheel() {
+        return frame.delta;
+    }
+    let s = frame.step_equiv();
+    let d = [s[0] * LINE_PX, s[1] * LINE_PX];
+    if shift && d[1] != 0.0 { [d[1], 0.0] } else { d }
+}

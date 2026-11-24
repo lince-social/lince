@@ -9587,6 +9587,7 @@ dependencies = [
  "engine",
  "lince-cell",
  "lince-components",
+ "lince-compositor",
  "lince-content",
  "lince-dynamics",
  "lince-journal",
@@ -9603,6 +9604,8 @@ dependencies = [
  "tempfile",
  "tokio",
  "transport",
+ "wayland-client",
+ "wayland-protocols",
 ]
 
 [[package]]
@@ -9820,6 +9823,18 @@ dependencies = [
  "wayland-client",
  "wayland-protocols",
  "winit",
+ "xkbcommon",
+]
+
+[[package]]
+name = "lince-tools-boards"
+version = "0.1.0"
+dependencies = [
+ "lince-content",
+ "lince-stage",
+ "lince-wire",
+ "rustc-hash 2.1.3",
+ "smallvec",
 ]
 
 [[package]]
@@ -9863,6 +9878,17 @@ dependencies = [
  "crossbeam-utils",
  "rtrb",
  "rustix 1.1.6",
+]
+
+[[package]]
+name = "lince-world"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "flexbuffers",
+ "gltf",
+ "memmap2",
+ "naga",
 ]
 
 [[package]]

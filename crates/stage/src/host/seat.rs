@@ -1,0 +1,387 @@
+//! The nested host's seat: a `wl_seat` of its own on an event queue of the toolkit's connection
+//! (design: `02e` §10.1–10.2; the ordinary-window host of `02` §4).
+//!
+//! The parent compositor sends this client's keyboard what a compositor's own keyboard would
+//! give the Stage on the displays: the keymap as XKB text, keys by evdev code, the modifier state
+//! after each key and at enter, the repeat settings. The Stage interprets keys with its own xkb
+//! state (`input::keyboard`), so native content, programs and bindings read one keymap: the
+//! parent's. The pointer gives exact scroll frames (source, logical delta, `value120` steps,
+//! stops, the relative direction), which the toolkit would reduce to lines or pixels.
+//!
+//! The toolkit reads the socket on its own thread and wakes only its own queue, so the seat's
+//! queue has a reader of its own, like the tap's (DECISIONS.md D-24): libwayland lets several
+//! threads read one connection. Events go to the Stage's thread through a mailbox on the host's
+//! wake; `NestedHost::poll` turns them into `HostEvent`s.
+
+use crate::stage::input::{AxisFrame, AxisSource, PointerCtl};
+use crate::sync::{Sender, ThreadStats};
+use crate::time::{Ns, now_ns};
+use std::os::fd::OwnedFd;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use wayland_client::protocol::{wl_callback, wl_keyboard, wl_pointer, wl_registry, wl_seat};
+use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum};
+
+/// Highest `wl_seat` version the reader understands (9: `axis_relative_direction`).
+const SEAT_VERSION: u32 = 9;
+
+/// What the seat reported, in the order the parent compositor sent it.
+#[derive(Debug)]
+pub enum SeatEvent {
+    /// The keymap as XKB text (v1).
+    Keymap(String),
+    Key { code: u32, pressed: bool, t: Ns },
+    /// `[depressed, latched, locked, group]`.
+    Modifiers { masks: [u32; 4] },
+    /// Repeats per second (0: off) and delay in ms.
+    Repeat { rate_hz: u32, delay_ms: u32 },
+    /// The keyboard left this client's windows: held keys count as released.
+    KeyboardLeft,
+    /// The pointer on output `output` at a surface-local point (logical px).
+    Pointer { output: usize, pos: [f64; 2], kind: PointerCtl, t: Ns },
+}
+
+/// A scroll frame being gathered until `wl_pointer.frame`.
+#[derive(Clone, Copy, Debug, Default)]
+struct AxisAcc {
+    frame: AxisFrame,
+    t: Ns,
+    any: bool,
+}
+
+struct SeatState {
+    seat: Option<wl_seat::WlSeat>,
+    keyboard: Option<wl_keyboard::WlKeyboard>,
+    pointer: Option<wl_pointer::WlPointer>,
+    /// The `wl_surface` of each output's window (its libwayland proxy address), by output.
+    surfaces: Vec<usize>,
+    /// The output under the pointer, and the pointer's last surface-local position.
+    pointer_at: Option<(usize, [f64; 2])>,
+    axis: AxisAcc,
+    out: Vec<SeatEvent>,
+}
+
+impl SeatState {
+    fn output_of(&self, surface: &wayland_client::protocol::wl_surface::WlSurface) -> Option<usize> {
+        let ptr = surface.id().as_ptr() as usize;
+        self.surfaces.iter().position(|&s| s == ptr)
+    }
+
+    /// The gathered scroll frame, if any axis event arrived since the last one.
+    fn flush_axis(&mut self) {
+        if !self.axis.any {
+            return;
+        }
+        let acc = std::mem::take(&mut self.axis);
+        if let Some((output, pos)) = self.pointer_at {
+            self.out.push(SeatEvent::Pointer { output, pos, kind: PointerCtl::Axis(acc.frame), t: acc.t });
+        }
+    }
+}
+
+/// The parent compositor's time of an event (ms on its clock, `CLOCK_MONOTONIC` in practice) on
+/// the Stage's clock: the same instant when the clocks agree, else now.
+pub fn wl_time_ns(ms: u32) -> Ns {
+    let now = now_ns();
+    let age = ((now / 1_000_000) as u32).wrapping_sub(ms);
+    if age < 10_000 { now.saturating_sub(u64::from(age) * 1_000_000) } else { now }
+}
+
+/// Reads the keymap the parent compositor shared (a memory file of `size` bytes).
+fn read_keymap(fd: OwnedFd, size: u32) -> Option<String> {
+    use std::os::unix::fs::FileExt;
+    let file = std::fs::File::from(fd);
+    let mut buf = vec![0u8; size as usize];
+    let mut at = 0;
+    while at < buf.len() {
+        match file.read_at(&mut buf[at..], at as u64) {
+            Ok(0) => break,
+            Ok(n) => at += n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => return None,
+        }
+    }
+    buf.truncate(at);
+    while buf.last() == Some(&0) {
+        buf.pop();
+    }
+    String::from_utf8(buf).ok()
+}
+
+impl Dispatch<wl_registry::WlRegistry, ()> for SeatState {
+    fn event(state: &mut Self, registry: &wl_registry::WlRegistry, event: wl_registry::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
+        if let wl_registry::Event::Global { name, interface, version } = event
+            && interface == "wl_seat"
+            && state.seat.is_none()
+        {
+            // The first seat: a window toolkit's own seat is the same one.
+            state.seat = Some(registry.bind::<wl_seat::WlSeat, _, _>(name, version.min(SEAT_VERSION), qh, ()));
+        }
+    }
+}
+
+impl Dispatch<wl_seat::WlSeat, ()> for SeatState {
+    fn event(state: &mut Self, seat: &wl_seat::WlSeat, event: wl_seat::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
+        let wl_seat::Event::Capabilities { capabilities: WEnum::Value(caps) } = event else {
+            return;
+        };
+        let release = seat.version() >= 3;
+        if caps.contains(wl_seat::Capability::Keyboard) {
+            if state.keyboard.is_none() {
+                state.keyboard = Some(seat.get_keyboard(qh, ()));
+            }
+        } else if let Some(k) = state.keyboard.take() {
+            if release {
+                k.release();
+            }
+            state.out.push(SeatEvent::KeyboardLeft);
+        }
+        if caps.contains(wl_seat::Capability::Pointer) {
+            if state.pointer.is_none() {
+                state.pointer = Some(seat.get_pointer(qh, ()));
+            }
+        } else if let Some(p) = state.pointer.take() {
+            if release {
+                p.release();
+            }
+            state.pointer_at = None;
+        }
+    }
+}
+
+impl Dispatch<wl_keyboard::WlKeyboard, ()> for SeatState {
+    fn event(state: &mut Self, _: &wl_keyboard::WlKeyboard, event: wl_keyboard::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            wl_keyboard::Event::Keymap { format: WEnum::Value(wl_keyboard::KeymapFormat::XkbV1), fd, size } => {
+                if let Some(text) = read_keymap(fd, size) {
+                    state.out.push(SeatEvent::Keymap(text));
+                }
+            }
+            wl_keyboard::Event::Key { time, key, state: WEnum::Value(s), .. } => {
+                state.out.push(SeatEvent::Key { code: key, pressed: s == wl_keyboard::KeyState::Pressed, t: wl_time_ns(time) });
+            }
+            wl_keyboard::Event::Modifiers { mods_depressed, mods_latched, mods_locked, group, .. } => {
+                state.out.push(SeatEvent::Modifiers { masks: [mods_depressed, mods_latched, mods_locked, group] });
+            }
+            wl_keyboard::Event::RepeatInfo { rate, delay } => {
+                state.out.push(SeatEvent::Repeat { rate_hz: rate.max(0) as u32, delay_ms: delay.max(0) as u32 });
+            }
+            // Keys held at enter are not presses (the protocol); the modifiers event that follows
+            // gives the state.
+            wl_keyboard::Event::Leave { .. } => state.out.push(SeatEvent::KeyboardLeft),
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<wl_pointer::WlPointer, ()> for SeatState {
+    fn event(state: &mut Self, pointer: &wl_pointer::WlPointer, event: wl_pointer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        let now = now_ns();
+        match event {
+            wl_pointer::Event::Enter { surface, surface_x, surface_y, .. } => {
+                state.pointer_at = state.output_of(&surface).map(|o| (o, [surface_x, surface_y]));
+                if let Some((output, pos)) = state.pointer_at {
+                    state.out.push(SeatEvent::Pointer { output, pos, kind: PointerCtl::Motion, t: now });
+                }
+            }
+            wl_pointer::Event::Leave { .. } => {
+                state.flush_axis();
+                state.pointer_at = None;
+            }
+            wl_pointer::Event::Motion { time, surface_x, surface_y } => {
+                if let Some((output, pos)) = state.pointer_at.as_mut() {
+                    *pos = [surface_x, surface_y];
+                    let (output, pos) = (*output, *pos);
+                    state.out.push(SeatEvent::Pointer { output, pos, kind: PointerCtl::Motion, t: wl_time_ns(time) });
+                }
+            }
+            wl_pointer::Event::Button { time, button, state: WEnum::Value(s), .. } => {
+                if let Some((output, pos)) = state.pointer_at {
+                    let kind = if s == wl_pointer::ButtonState::Pressed { PointerCtl::Press { button } } else { PointerCtl::Release { button } };
+                    state.out.push(SeatEvent::Pointer { output, pos, kind, t: wl_time_ns(time) });
+                }
+            }
+            wl_pointer::Event::Axis { time, axis: WEnum::Value(axis), value } => {
+                let k = usize::from(axis == wl_pointer::Axis::VerticalScroll);
+                state.axis.frame.delta[k] += value as f32;
+                state.axis.t = wl_time_ns(time);
+                state.axis.any = true;
+            }
+            wl_pointer::Event::AxisSource { axis_source: WEnum::Value(source) } => {
+                state.axis.frame.source = match source {
+                    wl_pointer::AxisSource::Finger => AxisSource::Finger,
+                    wl_pointer::AxisSource::Continuous => AxisSource::Continuous,
+                    wl_pointer::AxisSource::WheelTilt => AxisSource::WheelTilt,
+                    _ => AxisSource::Wheel,
+                };
+                state.axis.any = true;
+            }
+            wl_pointer::Event::AxisStop { time, axis: WEnum::Value(axis) } => {
+                state.axis.frame.stop[usize::from(axis == wl_pointer::Axis::VerticalScroll)] = true;
+                state.axis.t = wl_time_ns(time);
+                state.axis.any = true;
+            }
+            wl_pointer::Event::AxisDiscrete { axis: WEnum::Value(axis), discrete } => {
+                // Versions 5–7: whole steps (from 8 on, `axis_value120` replaces it).
+                state.axis.frame.steps[usize::from(axis == wl_pointer::Axis::VerticalScroll)] += discrete as f32;
+                state.axis.any = true;
+            }
+            wl_pointer::Event::AxisValue120 { axis: WEnum::Value(axis), value120 } => {
+                state.axis.frame.steps[usize::from(axis == wl_pointer::Axis::VerticalScroll)] += value120 as f32 / 120.0;
+                state.axis.any = true;
+            }
+            wl_pointer::Event::AxisRelativeDirection { direction: WEnum::Value(d), .. } => {
+                state.axis.frame.inverted = d == wl_pointer::AxisRelativeDirection::Inverted;
+            }
+            wl_pointer::Event::Frame => state.flush_axis(),
+            _ => {}
+        }
+        // Before version 5 there are no frames: each axis event is its own frame.
+        if pointer.version() < 5 {
+            state.flush_axis();
+        }
+    }
+}
+
+impl Dispatch<wl_callback::WlCallback, ()> for SeatState {
+    fn event(_: &mut Self, _: &wl_callback::WlCallback, _: wl_callback::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+}
+
+/// The running seat reader.
+pub struct SeatReader {
+    conn: Connection,
+    qh: QueueHandle<SeatState>,
+    stop: Arc<AtomicBool>,
+    join: Option<std::thread::JoinHandle<()>>,
+}
+
+impl std::fmt::Debug for SeatReader {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SeatReader").field("running", &self.join.is_some()).finish()
+    }
+}
+
+impl SeatReader {
+    /// Binds the seat on a queue of `conn` and starts its reader thread. `surfaces` are the
+    /// windows' `wl_surface` proxy addresses, by output. The first keymap and repeat settings
+    /// are read before this returns (two round trips, start-up only).
+    pub fn start(conn: Connection, surfaces: Vec<usize>, mut tx: Sender<SeatEvent>, stats: Arc<ThreadStats>) -> Result<SeatReader, String> {
+        let mut queue: EventQueue<SeatState> = conn.new_event_queue();
+        let qh = queue.handle();
+        let _registry = conn.display().get_registry(&qh, ());
+        let mut state = SeatState { seat: None, keyboard: None, pointer: None, surfaces, pointer_at: None, axis: AxisAcc::default(), out: Vec::new() };
+        // The globals; then the seat's capabilities; then the keyboard's keymap and repeat.
+        for _ in 0..3 {
+            queue.roundtrip(&mut state).map_err(|e| format!("wayland roundtrip: {e}"))?;
+        }
+        if state.seat.is_none() {
+            return Err("the host compositor has no seat".into());
+        }
+        for ev in state.out.drain(..) {
+            tx.send(ev);
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        let flag = stop.clone();
+        let join = std::thread::Builder::new()
+            .name("wl-seat".into())
+            .spawn(move || {
+                stats.register();
+                loop {
+                    tx.flush();
+                    if queue.blocking_dispatch(&mut state).is_err() {
+                        return;
+                    }
+                    stats.woke();
+                    for ev in state.out.drain(..) {
+                        tx.send(ev);
+                    }
+                    tx.flush();
+                    if flag.load(Ordering::Relaxed) {
+                        return;
+                    }
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(SeatReader { conn, qh, stop, join: Some(join) })
+    }
+}
+
+impl Drop for SeatReader {
+    fn drop(&mut self) {
+        // Set the flag, then make the compositor send this queue one event so the blocking
+        // dispatch returns.
+        self.stop.store(true, Ordering::Relaxed);
+        let _ = self.conn.display().sync(&self.qh, ());
+        let _ = self.conn.flush();
+        if let Some(j) = self.join.take() {
+            let _ = j.join();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_parents_millisecond_times_land_on_the_stages_clock() {
+        let now = now_ns();
+        let ms = (now / 1_000_000) as u32;
+        let t = wl_time_ns(ms.wrapping_sub(5));
+        // Milliseconds are whole: the instant is known to within one.
+        assert!(now.saturating_sub(t) >= 4_000_000 && now.saturating_sub(t) < 7_000_000, "5 ms ago: {}", now.saturating_sub(t));
+        // A clock that does not agree: now.
+        let t = wl_time_ns(ms.wrapping_add(1_000_000));
+        assert!(t >= now);
+    }
+
+    #[test]
+    fn a_shared_keymap_is_read_whole_without_its_terminating_nul() {
+        let mut f = tempfile_with(b"xkb_keymap { };\0");
+        let fd: OwnedFd = std::mem::replace(&mut f, None).expect("file").into();
+        assert_eq!(read_keymap(fd, 16).as_deref(), Some("xkb_keymap { };"));
+    }
+
+    /// Against the running compositor, when there is one: the seat binds, and the keymap and
+    /// repeat settings it gives every client compile in the Stage's keyboard. (A separate client
+    /// never has keyboard focus, so no key arrives here; the nested host's reader shares the
+    /// window's connection for that.)
+    #[test]
+    fn the_running_compositors_keymap_arrives_and_compiles() {
+        let Ok(conn) = Connection::connect_to_env() else {
+            return;
+        };
+        let (tx, mut rx) = crate::sync::mailbox::<SeatEvent>(64, None);
+        let t0 = std::time::Instant::now();
+        let Ok(reader) = SeatReader::start(conn, Vec::new(), tx, ThreadStats::new()) else {
+            return;
+        };
+        let started = t0.elapsed();
+        let (mut keymap, mut repeat) = (None, None);
+        while let Some(ev) = rx.recv() {
+            match ev {
+                SeatEvent::Keymap(text) => keymap = Some(text),
+                SeatEvent::Repeat { rate_hz, delay_ms } => repeat = Some((rate_hz, delay_ms)),
+                _ => {}
+            }
+        }
+        let Some(text) = keymap else {
+            return; // a seat without a keyboard
+        };
+        let mut kb = crate::input::keyboard::Keyboard::new();
+        let t1 = std::time::Instant::now();
+        kb.set_keymap(&text).expect("the compositor's keymap compiles");
+        eprintln!("seat bound and read in {started:?}; keymap of {} bytes compiled in {:?}; repeat {repeat:?}", text.len(), t1.elapsed());
+        drop(reader);
+    }
+
+    fn tempfile_with(bytes: &[u8]) -> Option<std::fs::File> {
+        use std::io::Write;
+        let path = std::env::temp_dir().join(format!("lince-stage-keymap-{}", std::process::id()));
+        let mut f = std::fs::File::create(&path).ok()?;
+        f.write_all(bytes).ok()?;
+        let f = std::fs::File::open(&path).ok();
+        let _ = std::fs::remove_file(&path);
+        f
+    }
+}

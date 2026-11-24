@@ -20,7 +20,7 @@ pub(crate) mod cards;
 pub mod input;
 
 pub use cards::CardChange;
-pub use input::{HitProbe, PointerCtl, ProgramEv, ProgramInput};
+pub use input::{AxisFrame, AxisSource, HitProbe, PointerCtl, ProgramEv, ProgramInput};
 pub use windows::SurfaceProbe;
 
 use crate::geom::IRect;
@@ -858,8 +858,9 @@ impl<H: Host> Stage<H> {
             self.links.wake.arm();
             let block = !self.has_mail();
             let zero = Timespec { tv_sec: 0, tv_nsec: 0 };
-            // Held input gives up on Content at its deadline (the barrier's 50 ms): wake then.
-            let until = self.seat.router.deadline().map(|d| {
+            // Held input gives up on Content at its deadline (the barrier's 50 ms), and a held key
+            // repeats: wake then.
+            let until = self.input_deadline().map(|d| {
                 let left = d.saturating_sub(now_ns());
                 Timespec { tv_sec: (left / NS_PER_SEC) as i64, tv_nsec: (left % NS_PER_SEC) as i64 }
             });
@@ -1016,6 +1017,18 @@ impl<H: Host> Stage<H> {
                 }
                 HostEvent::Resized { output, width, height } => self.on_resize(output, width, height),
                 HostEvent::Input { class, code, t_dev } => self.on_input(class, code, t_dev),
+                HostEvent::Key { code, pressed, t_dev } => self.raw_key(code, pressed, t_dev),
+                HostEvent::Modifiers { masks } => self.host_modifiers(masks),
+                HostEvent::Keymap => {
+                    if let Some(text) = self.host.take_keymap()
+                        && self.set_keymap_string(&text).is_err()
+                    {
+                        self.counters.requests_ignored += 1;
+                    }
+                }
+                HostEvent::Repeat { rate_hz, delay_ms } => self.set_repeat(rate_hz, delay_ms),
+                HostEvent::KeyboardLeft => self.host_keyboard_left(now_ns()),
+                HostEvent::Pointer { output, pos, kind, t_dev } => self.pointer(output, pos, kind, t_dev),
                 HostEvent::Close => self.status.close_requested.store(true, Ordering::Relaxed),
             }
         }
@@ -1263,6 +1276,15 @@ impl<H: Host> Stage<H> {
             match ctl {
                 StageCtl::Key { code, t_dev } => self.on_input(InputClass::Key, code, t_dev),
                 StageCtl::KeyEvent { keysym, code, pressed, repeat, mods, text, t_dev } => self.route_key(InputClass::Key, keysym, code, pressed, repeat, mods, text, t_dev),
+                StageCtl::RawKey { code, pressed, t_dev } => self.raw_key(code, pressed, t_dev),
+                StageCtl::Keymap { text } => {
+                    if self.set_keymap_string(&text).is_err() {
+                        self.counters.requests_ignored += 1;
+                    }
+                }
+                StageCtl::Repeat { rate_hz, delay_ms } => self.set_repeat(rate_hz, delay_ms),
+                StageCtl::HostModifiers { masks } => self.host_modifiers(masks),
+                StageCtl::KeyboardLeft => self.host_keyboard_left(now_ns()),
                 StageCtl::Ime { ev, t_dev } => self.route_ime(ev, t_dev),
                 StageCtl::Resize { item, size } => self.resize_item(item, size),
                 StageCtl::Surface(op) => self.on_surface_ctl(op),

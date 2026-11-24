@@ -117,7 +117,7 @@ pub fn protein_area(def: ProteinDef) -> Builder {
                 _ => format!("Live · {n} results").into(),
             }
         });
-        w.semantics(status, Semantics { role: Role::Label, name: Some("status".into()), ..Default::default() });
+        w.semantics(status, Semantics { role: Role::Label, name: Some("status".into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
 
         // The data binding lives as long as the Area, not only its rows (C-50): its query, the
         // placements it makes and their arrows go on while its own box is not shown.

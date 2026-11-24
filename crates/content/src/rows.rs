@@ -114,6 +114,8 @@ impl std::fmt::Debug for Action {
 
 /// A key on a focused node: (keysym, repeat) → whether it was used.
 pub type KeyHandler = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, u32, bool) -> bool>;
+/// What a node does with the wheel: (world, node, steps along x and y).
+pub type WheelHandler = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, [f32; 2])>;
 
 /// Handlers of a node: what its hit region does.
 #[derive(Clone, Default)]
@@ -124,6 +126,8 @@ pub struct Handlers {
     pub cursor: CursorShape,
     /// Keys while the node has focus, before the defaults (Tab, Enter, Space, Escape).
     pub key: Option<KeyHandler>,
+    /// The wheel over the node, in wheel steps (x, y): its region asks the Stage for wheels.
+    pub wheel: Option<WheelHandler>,
 }
 
 impl std::fmt::Debug for Handlers {
@@ -158,6 +162,17 @@ pub struct Semantics {
     pub secret: bool,
     /// Position in set and set size (virtual lists, X3).
     pub set: Option<(u32, u32)>,
+    /// Changes are announced to assistive technology (a status line, a toast).
+    pub live: Option<Live>,
+}
+
+/// How a changing node is announced (`02f` §16.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Live {
+    /// When the user is idle (a status line, a toast).
+    Polite,
+    /// At once (an error that needs attention now).
+    Assertive,
 }
 
 /// The node table.

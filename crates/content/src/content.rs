@@ -440,6 +440,14 @@ impl Content {
                 }
             }
             PointerKind::Cancel => self.w.pressed = None,
+            // A wheel over a region that asked for it (a calendar moves months): the node's
+            // wheel handler, if the node is still the one the Stage saw.
+            PointerKind::Wheel { steps, .. } => {
+                let valid = self.w.rows.is_live(n) && self.w.rows.ver[n as usize] == bind_gen && self.w.rows.item[n as usize] == item;
+                if valid && let Some(h) = self.w.rows.handlers.get(&n).and_then(|h| h.wheel.clone()) {
+                    h(&mut self.w, n, steps);
+                }
+            }
             _ => {}
         }
     }

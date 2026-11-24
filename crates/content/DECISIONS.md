@@ -245,6 +245,16 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   most 1,024 bytes, as the Todo's); applying issues the board's query again, and the settings
   are kept per item and saved. The columns' Areas and rules are made once per board.
 
+- **C-52 — What the lists-and-boards porter asked of the core** (additive; `main` approved C1–C7):
+  `World::field_value(n)` is a tracked read of a field's text and caret (C3; every field has a
+  change signal, owned by the scope that builds it); `Semantics::live` announces a node's
+  changes politely or at once (C5; the Todo's and the Area's status lines are polite); a list
+  keeps its row estimate (its `row_h`, or `World::set_list_estimate`) for rows added later, so
+  a list emptied and refilled builds only what it shows (C6); `World::scroll_stick_end` keeps a
+  plain scroll node at its end too (C7); `Handlers::wheel` receives the wheel over its node in
+  steps, checked against the binding generation like a press, for the Stage's coming
+  wheel-asking regions (S2). C4 is C-48. C1 and C2 wait for the bus change.
+
 ## Not built in this round
 
 Static template layout (C-11); user compositions and their expression programs; Markdown

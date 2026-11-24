@@ -184,6 +184,10 @@ pub struct ListState {
     pub scroll_to: Option<[f32; 4]>,
     pub scope: ScopeId,
     pub stats: ListStats,
+    /// The height a row is estimated at until it is measured: the list's `row_h`, or what
+    /// [`World::set_list_estimate`] gave, for rows added later too.
+    pub estimate: Option<Rc<dyn Fn(u32) -> f32>>,
+    pub row_h: f32,
 }
 
 impl ListState {
@@ -244,12 +248,12 @@ impl World {
         };
         let scope = self.current_scope();
         let scope = self.new_scope_in(scope);
-        self.lists.insert(n, ListState { node: n, count, extents, rows: FxHashMap::default(), pool: Vec::new(), build, offset: 0.0, painted: (0.0, 0.0), adjusts: Vec::new(), painted_sent: (-1.0, -1.0), stick_end: None, scroll_to: None, scope, stats: ListStats::default() });
+        self.lists.insert(n, ListState { node: n, count, extents, rows: FxHashMap::default(), pool: Vec::new(), build, offset: 0.0, painted: (0.0, 0.0), adjusts: Vec::new(), painted_sent: (-1.0, -1.0), stick_end: None, scroll_to: None, scope, stats: ListStats::default(), estimate: None, row_h });
         n
     }
 
     /// Changes a list's length (rows added or removed at the end; a measured list estimates the
-    /// new rows with the uniform height).
+    /// new rows as it estimates the others: its estimate, or its `row_h`).
     pub fn set_list_count(&mut self, list: NodeIdx, count: u32) {
         let Some(l) = self.lists.get_mut(&list) else {
             return;
@@ -258,9 +262,11 @@ impl World {
             return;
         }
         l.count = count;
+        let (estimate, row_h) = (l.estimate.clone(), l.row_h);
         if let Extents::Measured { tree, measured } = &mut l.extents {
             while tree.len() < count as usize {
-                tree.insert(tree.len(), 20.0);
+                let i = tree.len();
+                tree.insert(i, estimate.as_ref().map_or(row_h, |f| f(i as u32)));
                 measured.push(false);
             }
             while tree.len() > count as usize {
@@ -287,6 +293,38 @@ impl World {
         self.rows.mark(list, dirty::STRUCT | dirty::MEASURE);
         self.layout_dirty.insert(item);
         self.moved_owners.insert(list);
+    }
+
+    /// A lasting estimate of a measured list's row heights, for the rows it has not measured and
+    /// for rows added later ([`World::set_list_count`]).
+    pub fn set_list_estimate(&mut self, list: NodeIdx, f: Rc<dyn Fn(u32) -> f32>) {
+        let Some(l) = self.lists.get_mut(&list) else {
+            return;
+        };
+        if let Extents::Measured { tree, measured } = &mut l.extents {
+            for (i, m) in measured.iter().enumerate() {
+                if !m {
+                    tree.set(i, f(i as u32));
+                }
+            }
+        }
+        l.estimate = Some(f);
+        let item = self.rows.item[list as usize];
+        self.rows.mark(list, dirty::MEASURE);
+        self.layout_dirty.insert(item);
+        self.moved_owners.insert(list);
+    }
+
+    /// Keeps a scroll container at its end while its content grows: a list (a chat, a log) or a
+    /// plain scroll node (a stack of notices).
+    pub fn scroll_stick_end(&mut self, n: NodeIdx, on: bool) {
+        if self.lists.contains_key(&n) {
+            return self.list_stick_end(n, on);
+        }
+        if self.rows.is_live(n) && self.rows.kind[n as usize] == crate::rows::NodeKind::Scroll {
+            self.scroll_sticks.insert(n, on);
+            self.moved_owners.insert(n);
+        }
     }
 
     /// Keeps a list at its end while its content grows (a chat, a log).
@@ -334,6 +372,10 @@ pub fn row_roots(w: &World, list: NodeIdx) -> Vec<NodeIdx> {
 /// The scroll patches a list owes the Stage, after its `Scroll` patch (the Stage's adjustment
 /// only moves the offset, so the new content size goes first, in the same update).
 pub fn take_scroll_props(w: &mut World, list: NodeIdx, slot: u32, out: &mut Vec<PropPatch>) {
+    // A plain scroll node's intents.
+    if let Some(on) = w.scroll_sticks.remove(&list) {
+        out.push(PropPatch::ScrollStickEnd { slot, on });
+    }
     let Some(l) = w.lists.get_mut(&list) else {
         return;
     };

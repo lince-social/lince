@@ -108,7 +108,13 @@ impl Rig {
     }
 
     fn settle(&self) {
-        assert!(self.stage.settle(Duration::from_millis(250), Duration::from_secs(30)), "the scene comes to rest");
+        let ok = self.stage.settle(Duration::from_millis(250), Duration::from_secs(30));
+        if !ok {
+            let s = &self.stage.status;
+            // What kept the Stage busy, for whoever reads the failure.
+            eprintln!("not at rest: idle {} text_quiet {} frames {} txns {} raster requests {} demanded {}", s.idle[0].load(Ordering::Relaxed), s.text_quiet.load(Ordering::Relaxed), s.frames[0].load(Ordering::Relaxed), s.txns.load(Ordering::Relaxed), s.raster_requests.load(Ordering::Relaxed), s.demanded.load(Ordering::Relaxed));
+        }
+        assert!(ok, "the scene comes to rest");
     }
 
     /// The Stage's box of an item: its centre (world) and its size.

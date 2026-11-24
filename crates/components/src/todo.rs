@@ -9,7 +9,7 @@ use crate::card::{self, MUTED};
 use lince_content::bus::{FieldId, RecordId, RowKey, SubDemand, SubId, Value};
 use lince_content::list::{ListDef, RowBuilder};
 use lince_content::reactive::{Memo, RtExt, Signal};
-use lince_content::rows::{Action, NodeIdx, NodeKind, Role, Semantics};
+use lince_content::rows::{Action, Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{rgba, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::view_state::PerItem;
@@ -305,7 +305,8 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
             }
             if is_loaded { LIVE.into() } else if msg.is_empty() { CONNECTING.into() } else { msg }
         });
-        w.semantics(status, Semantics { role: Role::Label, name: Some("status".into()), ..Default::default() });
+        // Announced to assistive technology when it changes (`05ah` step 2).
+        w.semantics(status, Semantics { role: Role::Label, name: Some("status".into()), live: Some(Live::Polite), ..Default::default() });
         // Once a result has arrived, what was said before it (a refusal while waiting) gives way
         // to the live status (#12).
         let is_loaded = w.memo(move |w| {

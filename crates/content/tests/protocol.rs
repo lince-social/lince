@@ -312,3 +312,139 @@ fn area_writes_go_through_the_store_and_their_receipts_go_back() {
     assert_eq!(d.c.w.save_status(9, QUANTITY_FIELD).label(), "Refused by a rule", "the error is the field's state");
     assert!(matches!(d.c.w.dyn_out.as_slice(), [DynCmd::Receipt { world: 1, record: 9, accepted: false }]));
 }
+
+// ── what the lists-and-boards porter asked of the core (C3, C5, C6, C7, the wheel) ──────────
+
+/// C3: a tracked read of a local field (a completion list, a live search) re-runs when its text
+/// or caret changes, and at no other time.
+#[test]
+fn a_tracked_field_read_follows_text_and_caret() {
+    let mut d = double();
+    let runs = Rc::new(Cell::new(0u32));
+    let seen = Rc::new(std::cell::RefCell::new(String::new()));
+    let (r2, s2) = (runs.clone(), seen.clone());
+    d.w().add_item(1, "Search", Rc::new(move |w: &mut World, _, root| {
+        let f = w.field(root, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), panel(), ink(14.0), lince_content::world::FieldBinding::Local, false);
+        w.semantics(f, Semantics { role: Role::TextInput, name: Some("Search".into()), ..Default::default() });
+        let (r3, s3) = (r2.clone(), s2.clone());
+        w.effect(move |w| {
+            r3.set(r3.get() + 1);
+            if let Some((t, caret)) = w.field_value(f) {
+                *s3.borrow_mut() = format!("{t}|{caret}");
+            }
+        });
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 60.0], Lod::Live);
+    d.pump();
+    d.attach();
+    let before = runs.get();
+    d.click(Role::TextInput, "Search").unwrap();
+    d.text("lin");
+    assert_eq!(&*seen.borrow(), "lin|3");
+    d.press(lince_content::text::keys::keysym::LEFT);
+    assert_eq!(&*seen.borrow(), "lin|2", "the caret moved");
+    assert!(runs.get() > before && runs.get() <= before + 4, "one run per change: {}", runs.get() - before);
+    let quiet = runs.get();
+    d.pump();
+    assert_eq!(runs.get(), quiet, "nothing changed, nothing ran");
+}
+
+/// C5: a status line announces its changes politely.
+#[test]
+fn a_live_status_line_is_announced_politely() {
+    let mut d = double();
+    d.w().add_item(1, "Toasts", Rc::new(|w: &mut World, _, root| {
+        let l = w.label(root, LayoutStyle::default(), ink(13.0), "Saved");
+        w.semantics(l, Semantics { role: Role::Label, name: Some("status".into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 60.0], Lod::Live);
+    d.pump();
+    d.attach();
+    d.pump();
+    let updates = d.c.take_access_updates();
+    let live = updates.iter().flat_map(|u| u.nodes.iter()).any(|(_, n)| n.live() == Some(accesskit::Live::Polite) && n.label() == Some("status"));
+    assert!(live, "the status node is live: polite");
+}
+
+/// C6: a measured list emptied and refilled estimates its new rows as it estimated the first
+/// ones, so it builds only the rows near the viewport.
+#[test]
+fn a_refilled_list_builds_only_what_it_shows() {
+    let mut d = double();
+    let list = Rc::new(Cell::new(0));
+    let l2 = list.clone();
+    d.w().add_item(1, "Notices", Rc::new(move |w: &mut World, _, root| {
+        let build: RowBuilder = Rc::new(|w: &mut World, list: NodeIdx, index| {
+            let row = w.owner_node(list, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).pad(4.0), Visual::NONE);
+            w.bound_label(row, LayoutStyle::default(), ink(13.0), move |w| format!("notice {}", w.get(index)).into());
+            row
+        });
+        let est = |_: u32| 60.0;
+        l2.set(w.list(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), panel(), ListDef { count: 50, row_h: 60.0, estimate: Some(&est) }, build));
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 300.0], Lod::Live);
+    d.pump();
+    let l = list.get();
+    d.w().set_list_count(l, 0);
+    d.pump();
+    d.w().set_list_count(l, 5_000);
+    d.pump();
+    let rows = d.c.w.lists[&l].rows.len();
+    assert!(rows > 0 && rows <= 40, "rows near the viewport only, at 60 px each: {rows}");
+}
+
+/// C7: a plain scroll node (a stack of notices) stays at its end as its content grows.
+#[test]
+fn a_plain_scroll_node_sticks_to_its_end() {
+    let mut d = double();
+    let scroller = Rc::new(Cell::new(0));
+    let s2 = scroller.clone();
+    let count = Rc::new(Cell::new(None::<lince_content::reactive::Signal<u32>>));
+    let c2 = count.clone();
+    d.w().add_item(1, "Stack", Rc::new(move |w: &mut World, _, root| {
+        let n = w.signal(3u32);
+        c2.set(Some(n));
+        let sc = w.owner_node(root, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y(), panel());
+        s2.set(sc);
+        w.effect(move |w| {
+            for i in 0..w.get(n) {
+                w.label(sc, LayoutStyle::default().h(Sizing::Fixed(40.0)), ink(13.0), &format!("toast {i}"));
+            }
+        });
+        w.scroll_stick_end(sc, true);
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 200.0], Lod::Live);
+    d.pump();
+    let slot = d.c.w.rows.inner[scroller.get() as usize];
+    d.w().set(count.get().unwrap(), 20);
+    d.pump();
+    d.pump();
+    assert_eq!(d.scroll_offset(1, slot), Some(20.0 * 40.0 - 200.0), "at the end of 20 toasts of 40 px in 200 px");
+}
+
+/// The wheel over a region that asked for it reaches the node's handler (a calendar's wheel
+/// moves months), with the binding generation checked like a press.
+#[test]
+fn the_wheel_reaches_a_nodes_handler() {
+    let mut d = double();
+    let months = Rc::new(Cell::new(0i32));
+    let m2 = months.clone();
+    d.w().add_item(1, "Calendar", Rc::new(move |w: &mut World, _, root| {
+        let grid = w.label(root, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), ink(13.0), "November");
+        let m3 = m2.clone();
+        w.rows.handlers.entry(grid).or_default().wheel = Some(Rc::new(move |_, _, steps| m3.set(m3.get() + steps[1].signum() as i32)));
+        w.semantics(grid, Semantics { role: Role::Label, ..Default::default() });
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 200.0], Lod::Live);
+    d.pump();
+    d.attach();
+    let n = d.find(Role::Label, "November").unwrap();
+    let ver = d.c.w.rows.ver[n as usize];
+    let wheel = |d: &mut StageDouble, bind_gen: u32, seq: u64| d.send(UiEvent::Pointer { seq, source: PointerSource::Mouse, item: 1, node: NodeRef(n), bind_gen, kind: PointerKind::Wheel { delta: [0.0, 24.0], steps: [0.0, 1.0] }, local: [10.0, 10.0], mods: Mods(0), pen: None, time: 0 });
+    wheel(&mut d, ver, 900);
+    d.pump();
+    assert_eq!(months.get(), 1);
+    wheel(&mut d, ver.wrapping_add(7), 901);
+    d.pump();
+    assert_eq!(months.get(), 1, "a wheel aimed at another binding does nothing");
+}

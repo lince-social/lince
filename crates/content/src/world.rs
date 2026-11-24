@@ -40,6 +40,8 @@ pub struct FieldState {
     pub field: crate::text::field::Field,
     pub binding: FieldBinding,
     pub on_submit: Option<Action>,
+    /// Marked when the text or the caret changes ([`World::field_value`]).
+    pub changed: crate::reactive::SignalId,
 }
 
 /// A chunk owner: a node that has its own chunk and inner node (an item root, a list row, an
@@ -214,6 +216,8 @@ pub struct World {
     pub ops: Operations,
     /// Per item, the scope of what lives as long as the item and not only its rows (C-50).
     kept: FxHashMap<ItemId, ScopeId>,
+    /// Stick-to-end intents of plain scroll nodes, sent with their next update.
+    pub(crate) scroll_sticks: FxHashMap<NodeIdx, bool>,
 }
 
 /// Named user operations (`05ah` #35: "completing and undoing are operations the tutorial can
@@ -333,6 +337,7 @@ impl World {
             wants_build: Vec::new(),
             ops: Operations::default(),
             kept: FxHashMap::default(),
+            scroll_sticks: FxHashMap::default(),
         }
     }
 
@@ -635,6 +640,15 @@ impl World {
         self.fields.get(&n).map(|f| f.field.text())
     }
 
+    /// The committed text of an editable field and its caret (a byte offset), tracked: a
+    /// computation that reads it re-runs when either changes (a completion list, a live search).
+    pub fn field_value(&mut self, n: NodeIdx) -> Option<(Arc<str>, usize)> {
+        let fs = self.fields.get(&n)?;
+        let (sig, text, caret) = (fs.changed, Arc::from(fs.field.text()), fs.field.selection_bytes().0);
+        self.track_signal(sig);
+        Some((text, caret))
+    }
+
     /// Replaces an editable field's text (clearing it after a send, restoring a draft).
     pub fn set_field_text(&mut self, n: NodeIdx, text: &str) {
         let World { fields, text: sys, .. } = self;
@@ -673,6 +687,9 @@ impl World {
     pub fn field_changed(&mut self, n: NodeIdx) {
         if !self.rows.is_live(n) {
             return;
+        }
+        if let Some(s) = self.fields.get(&n).map(|f| f.changed) {
+            self.notify(s);
         }
         self.rows.mark(n, dirty::MEASURE);
         self.layout_dirty.insert(self.rows.item[n as usize]);

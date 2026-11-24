@@ -187,6 +187,11 @@ impl Access {
         {
             self.values.insert(n, t);
         }
+        match sem.live {
+            Some(crate::rows::Live::Polite) => node.set_live(accesskit::Live::Polite),
+            Some(crate::rows::Live::Assertive) => node.set_live(accesskit::Live::Assertive),
+            None => {}
+        }
         if let Some(c) = sem.checked {
             node.set_toggled(if c { Toggled::True } else { Toggled::False });
         }

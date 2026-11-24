@@ -205,5 +205,5 @@ fn settings_panel(w: &mut World, panel: lince_content::rows::NodeIdx, k: &Rc<Kep
     w.on_click(cancel, Action::Fn(Rc::new(move |w: &mut World, _| w.set(kc.settings, false))));
     w.semantics(cancel, Semantics { role: Role::Button, name: Some("Cancel".into()), ..Default::default() });
     let m = w.bound_label(panel, LayoutStyle::default(), card::text(12.0, MUTED), move |w| w.get(msg));
-    w.semantics(m, Semantics { role: Role::Label, name: Some("settings status".into()), ..Default::default() });
+    w.semantics(m, Semantics { role: Role::Label, name: Some("settings status".into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
 }

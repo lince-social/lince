@@ -62,7 +62,8 @@ pub fn todo(def: TodoDef) -> Builder {
 - **Scrolling**: a `NodeKind::Scroll` or `List` node gets the wheel's region by itself (C-41:
   it catches the wheel only, so presses reach the controls inside); there is nothing to add.
 - **Semantics**: give every control a role and a name (`w.semantics(node, Semantics { role,
-  name, .. })`, X3). The test protocol finds controls by them.
+  name, .. })`, X3). The test protocol finds controls by them. A status line or a toast also
+  says `live: Some(Live::Polite)`, so its changes are announced.
 - **Templates** (a card, a row repeated many times): `let mut t = w.template("name");` then
   `t.node`, `t.label`, `t.field_text` / `t.field_text_or` (a Record field, with a local value),
   `t.done_box` (a colour rule), `t.edit` (an editable field), `t.kind_node` (a scroll container),
@@ -78,8 +79,10 @@ estimate function gives measured rows with anchoring. The row builder gets the r
 as a signal: read it in your bindings, and a pooled row is rebound by setting it (its rows get a
 new binding generation, so a press aimed at the old content does nothing). Change the length
 with `w.set_list_count(list, n)`; ask the Stage to show a row with `w.list_scroll_to(list, i)`;
-keep a log at its end with `w.list_stick_end(list, true)`. The scroll offset is the Stage's:
-never set it, never read it to draw.
+keep a log at its end with `w.scroll_stick_end(list, true)` (a plain `NodeKind::Scroll` node
+too, a stack of notices). A measured list estimates rows it has not measured, and rows added
+later, at its `row_h` or at what `w.set_list_estimate(list, f)` gives. The scroll offset is the
+Stage's: never set it, never read it to draw.
 
 ## 4. The Record store and receipts
 
@@ -111,7 +114,11 @@ never set it, never read it to draw.
   control the user saw; that check is Content's, not yours.
 - Keys: `w.rows.handlers.entry(node).or_default().key = Some(Rc::new(|w, node, keysym, repeat|
   .. -> bool))` on a focusable node; return `true` when you used the key. Fields handle their
-  own editing keys; for Enter, set `on_submit` in `w.fields.get_mut(&field_node)`.
+  own editing keys; for Enter, set `on_submit` in `w.fields.get_mut(&field_node)` (it runs once:
+  not on key repeat, not while an input method composes). A computation that follows what is
+  typed (a completion list, a live search) reads `w.field_value(field)`: text and caret,
+  tracked. The wheel over a node that wants it (a calendar's months): `.wheel = Some(Rc::new(|w,
+  node, steps| ..))` in its handlers.
 - Focus: `w.set_focus(Some(node))`; Tab order is tree order of focusable nodes.
 - **View state survives the item being released and rebuilt**: keep it in signals created in a
   scope outside every item's rows, keyed by what it belongs to: a Record (`card::ViewStore`) or

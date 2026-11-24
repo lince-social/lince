@@ -113,7 +113,7 @@ impl World {
                 self.rows.semantics.insert(n, s.clone());
             }
             if let Some(a) = tn.click {
-                self.rows.handlers.insert(n, Handlers { click: Some(Action::Id(a, [id, 0])), focusable: true, drag: false, cursor: CursorShape::Pointer, key: None });
+                self.rows.handlers.insert(n, Handlers { click: Some(Action::Id(a, [id, 0])), focusable: true, drag: false, cursor: CursorShape::Pointer, ..Default::default() });
             }
             nodes.push(n);
         }
@@ -301,7 +301,10 @@ impl World {
             },
         };
         let f = crate::text::field::Field::new(&self.text, &text, style, multiline);
-        self.fields.insert(n, crate::world::FieldState { field: f, binding, on_submit: None });
+        // Marked when its text or caret changes: a tracked read of the field (completion lists,
+        // live search) re-runs then. Owned by the scope that builds the field.
+        let changed = self.signal(()).id;
+        self.fields.insert(n, crate::world::FieldState { field: f, binding, on_submit: None, changed });
         let h = self.rows.handlers.entry(n).or_default();
         h.focusable = true;
         h.cursor = CursorShape::Text;

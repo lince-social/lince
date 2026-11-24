@@ -23,20 +23,31 @@
 //!   on a spiral around the owner and the layout moves them in view. A drag holds the card
 //!   (kinematic, pushing its neighbours) and releases it into the layout.
 //!
-//! Areas inside items, `SpawnMode::InAreas` and the dormant cards' stored titles are not built
-//! yet: those requests are counted and ignored.
+//! - **Areas inside an owner** (`ShellRequest::Areas`: a Kanban's columns, group Areas) are
+//!   Areas of the workspace's world, replaced whole and kept by key; each new one is answered with
+//!   `UiEvent::AreaOf`. Columns side by side never share a card on their common edge (the right
+//!   edge does not count as inside). They follow the owner when the user moves it.
+//! - **`SpawnMode::InAreas`**: a new card starts at the centre of one of the named Areas (all the
+//!   owner's when none is named), the same one for the same Record; a graph's cards are bodies
+//!   from there.
+//! - **`SetSummary`**: a card's stored title and colour (the Member placement's summary, the
+//!   proxy's colour).
 
 use super::Stage;
 use crate::host::Host;
 use crate::shell::arrange::{Card, arrange, graph_seeds};
 use crate::shell::placements::{Authority, Pose, Row};
 use crate::shell::DynState;
-use lince_wire::{AreaId, AreaSpec, Arrangement, BatchId, BodyKind, BodySpec, DynCmd, GraphLayout, ItemId, Reach, SpawnMode, SpawnRow, UiEvent, WorldId, WorldSettings};
+use lince_wire::{AreaDef, AreaId, AreaSpec, Arrangement, BatchId, BodyKind, BodySpec, DynCmd, Force, ForceKind, ForceLaw, GraphLayout, ItemId, Reach, SpawnMode, SpawnRow, UiEvent, WorldId, WorldSettings};
 use std::collections::HashMap;
 use std::sync::Arc;
 
 /// Area ids the Stage gives start here, clear of ids other components chose by hand.
 const FIRST_AREA: AreaId = 1 << 20;
+
+/// The pull of an Area that attracts its cards (`AreaDef::attract`): the product's default group
+/// attraction (`05y` §4), an acceleration in units per second squared.
+const ATTRACTION: f64 = 100.0;
 
 /// One card of an owner.
 #[derive(Debug)]
@@ -63,6 +74,8 @@ pub(crate) struct Owner {
     cards: Vec<CardRec>,
     /// Under a graph arrangement: the owner's own Area in its workspace's world.
     graph: Option<GraphOwner>,
+    /// Areas inside the owner: (Content's key, the Area's id, its definition).
+    areas: Vec<(u32, AreaId, AreaDef)>,
 }
 
 /// The Dynamics side of a graph owner.
@@ -121,7 +134,7 @@ impl Cards {
 }
 
 fn new_owner() -> Owner {
-    Owner { arrangement: Arrangement::grid(3, 220.0, 16.0), cards: Vec::new(), graph: None }
+    Owner { arrangement: Arrangement::grid(3, 220.0, 16.0), cards: Vec::new(), graph: None, areas: Vec::new() }
 }
 
 /// The body of a card: dynamic, or pinned where the user placed it (a member, R27).
@@ -211,7 +224,16 @@ impl<H: Host> Stage<H> {
             sizes.push([2.0 * h[0], 2.0 * h[1]]);
             records.push(record);
         }
-        let seeds = graph_seeds([p[0], p[1]], &sizes, clearance);
+        let mut seeds = graph_seeds([p[0], p[1]], &sizes, clearance);
+        // In named Areas: each card from the centre of its Area, spread like a small spiral there.
+        if let SpawnMode::InAreas { areas } = mode {
+            for (k, seed) in seeds.iter_mut().enumerate() {
+                if let Some(c) = self.in_area_seed(owner, areas, records[k]) {
+                    let off = graph_seeds([0.0, 0.0], &sizes[..=k], clearance)[k];
+                    *seed = [c[0] + off[0] * 0.25, c[1] + off[1] * 0.25];
+                }
+            }
+        }
         let mut bodies = Vec::with_capacity(rows.len());
         for (k, &(item, row)) in rows.iter().enumerate() {
             self.move_item(item, seeds[k][0], seeds[k][1]);
@@ -237,6 +259,126 @@ impl<H: Host> Stage<H> {
             }
         }
         self.send_links(self.shell.placements.workspace[owner_row as usize]);
+    }
+
+    /// The owner's box in world units: top-left and scale (owners are not rotated).
+    fn owner_frame(&self, owner: ItemId) -> Option<([f64; 2], f64)> {
+        let row = self.item_row(owner)?;
+        let p = self.shell.placements.resolved[row as usize];
+        let h = self.shell.placements.half_ext[row as usize];
+        let s = f64::from(p.scale);
+        Some(([p.pos[0] - f64::from(h[0]) * s, p.pos[1] - f64::from(h[1]) * s], s))
+    }
+
+    /// An Area inside the owner as Dynamics holds it.
+    fn inner_area(&self, owner: ItemId, def: &AreaDef) -> Option<AreaSpec> {
+        let (tl, s) = self.owner_frame(owner)?;
+        let [x, y, w, h] = def.rect.map(f64::from);
+        let mut spec = AreaSpec::rect([tl[0] + (x + w * 0.5) * s, tl[1] + (y + h * 0.5) * s], [w * 0.5 * s, h * 0.5 * s]);
+        // Columns side by side: a card on the shared edge is in the left one only.
+        spec.exclude_right_edge = true;
+        spec.sort = def.sort;
+        if def.attract {
+            spec.forces.push(Force { kind: ForceKind::Attract, law: ForceLaw::Simple, strength: ATTRACTION, target: None });
+        }
+        Some(spec)
+    }
+
+    /// `ShellRequest::Areas`: the Areas inside `owner`, replaced whole. An Area keeps its id while
+    /// its key stays; a new one is answered with `UiEvent::AreaOf`; one that left is removed.
+    pub fn set_owner_areas(&mut self, owner: ItemId, areas: &[AreaDef]) {
+        let Some(owner_row) = self.item_row(owner) else {
+            return;
+        };
+        let world = self.ensure_world(self.shell.placements.workspace[owner_row as usize]);
+        let old = self.cards.owners.get_mut(&owner).map(|o| std::mem::take(&mut o.areas)).unwrap_or_default();
+        let mut next = Vec::with_capacity(areas.len());
+        for def in areas {
+            let known = old.iter().find(|(k, ..)| *k == def.key).map(|(_, a, _)| *a);
+            let area = known.unwrap_or_else(|| {
+                let a = self.cards.next_area;
+                self.cards.next_area += 1;
+                a
+            });
+            if let Some(spec) = self.inner_area(owner, def) {
+                self.links.dyn_cmd.send(DynCmd::SetArea { world, area, spec: Box::new(spec) });
+            }
+            if known.is_none() {
+                self.links.ui_tx.send(UiEvent::AreaOf { item: owner, key: def.key, world, area });
+            }
+            next.push((def.key, area, def.clone()));
+        }
+        for (key, area, _) in &old {
+            if !areas.iter().any(|d| d.key == *key) {
+                self.links.dyn_cmd.send(DynCmd::RemoveArea { area: *area });
+            }
+        }
+        self.cards.owners.entry(owner).or_insert_with(new_owner).areas = next;
+    }
+
+    /// The user moved or resized an owner: its Areas follow, and its arranged cards take their
+    /// new targets.
+    pub(crate) fn owner_moved(&mut self, owner: ItemId) {
+        let Some(o) = self.cards.owners.get(&owner) else {
+            return;
+        };
+        let areas = o.areas.clone();
+        let graph = o.graph;
+        let layout = match &o.arrangement {
+            Arrangement::Graph(l) => Some(*l),
+            _ => None,
+        };
+        for (_, area, def) in &areas {
+            if let (Some(spec), Some(g)) = (self.inner_area(owner, def), self.item_row(owner).map(|r| WorldId::from(self.shell.placements.workspace[r as usize]))) {
+                self.links.dyn_cmd.send(DynCmd::SetArea { world: g, area: *area, spec: Box::new(spec) });
+            }
+        }
+        if let (Some(g), Some(l)) = (graph, layout)
+            && let Some(spec) = self.graph_area(owner, l)
+        {
+            self.links.dyn_cmd.send(DynCmd::SetArea { world: g.world, area: g.area, spec: Box::new(spec) });
+        }
+        self.place_cards(owner);
+    }
+
+    /// Whether `item` owns cards or Areas.
+    pub(crate) fn is_owner(&self, item: ItemId) -> bool {
+        self.cards.owners.contains_key(&item)
+    }
+
+    /// `ShellRequest::SetSummary`: a card's stored title and colour changed (`05f` §11). The
+    /// proxy shows the colour at once; the title is the Member placement's when the card is saved.
+    pub fn set_card_summary(&mut self, item: ItemId, title: Arc<str>, colour: u32) {
+        if let Some(c) = self.cards.owner_of.get(&item).and_then(|o| self.cards.owners.get_mut(o)).and_then(|o| o.cards.iter_mut().find(|c| c.item == item)) {
+            c.title = title;
+            c.colour = colour;
+        }
+        if let Some(row) = self.item_row(item)
+            && self.shell.placements.summary_colour[row as usize] != colour
+        {
+            self.shell.placements.summary_colour[row as usize] = colour;
+            self.tables.roots.write(row, self.shell.placements.root(row));
+            self.shell.workspaces[self.shell.placements.workspace[row as usize] as usize].proxies.dirty = true;
+            let b = crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * self.shell.placements.half_ext[row as usize][0], 2.0 * self.shell.placements.half_ext[row as usize][1]);
+            self.damage_row(row, &b);
+        }
+    }
+
+    /// Where `SpawnMode::InAreas` starts a card: the centre of one of the named Areas of the
+    /// owner (all of them when none is named), the same one for the same Record.
+    fn in_area_seed(&self, owner: ItemId, areas: &[AreaId], record: u64) -> Option<[f64; 2]> {
+        let o = self.cards.owners.get(&owner)?;
+        let pool: Vec<&(u32, AreaId, AreaDef)> = o.areas.iter().filter(|(_, a, _)| areas.is_empty() || areas.contains(a)).collect();
+        if pool.is_empty() {
+            return None;
+        }
+        // A stable choice per Record: SplitMix64 of its key.
+        let mut z = record.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        let (_, _, def) = pool[((z ^ (z >> 31)) % pool.len() as u64) as usize];
+        let (tl, s) = self.owner_frame(owner)?;
+        Some([tl[0] + (f64::from(def.rect[0]) + f64::from(def.rect[2]) * 0.5) * s, tl[1] + (f64::from(def.rect[1]) + f64::from(def.rect[3]) * 0.5) * s])
     }
 
     /// A batch Dynamics placed: its cards are shown (their poses came with the snapshot).

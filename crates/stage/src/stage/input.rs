@@ -165,9 +165,10 @@ pub(crate) enum Grab {
     /// The camera follows the pointer: `anchor` (world) stays under it.
     Pan { view: u32, anchor: [f64; 2] },
     /// The item follows the pointer at the offset of the press; `start` is its centre then.
-    Move { row: Row, offset: [f64; 2], start: [f64; 2] },
+    /// Points are in the world of `view`, the view it was pressed in.
+    Move { row: Row, view: u32, offset: [f64; 2], start: [f64; 2] },
     /// The named edges follow the pointer.
-    Resize { row: Row, edges: u8, start: [f64; 2], size: [f32; 2], pos: [f64; 2] },
+    Resize { row: Row, view: u32, edges: u8, start: [f64; 2], size: [f32; 2], pos: [f64; 2] },
     /// A selection rectangle from `start` (world).
     Select { view: u32, start: [f64; 2] },
 }
@@ -269,24 +270,48 @@ pub struct HitProbe {
 impl<H: Host> Stage<H> {
     // ── geometry ────────────────────────────────────────────────────────────────────────────
 
-    /// The view of output `o` under device point `pos`, and the world point there.
+    /// The canvas view of output `o` under device point `pos`, and the world point there:
+    /// what pans and zooms. Overlay views are skipped.
     pub(crate) fn view_at(&self, o: usize, pos: [f64; 2]) -> Option<(u32, [f64; 2])> {
         let out = self.outputs.get(o)?;
         // The topmost view whose rectangle contains the point (views are listed bottom up).
         for &v in out.views.iter().rev() {
             let view = &self.shell.views[v as usize];
-            let t = view.target;
-            if pos[0] < t.x0 as f64 || pos[1] < t.y0 as f64 || pos[0] >= t.x1 as f64 || pos[1] >= t.y1 as f64 {
+            if view.is_overlay() || !view_contains(view, pos) {
                 continue;
             }
-            let ppu = view.px_per_unit();
-            let (cx, cy) = (t.x0 as f64 + t.width() as f64 * 0.5, t.y0 as f64 + t.height() as f64 * 0.5);
-            let (u, w) = ((pos[0] - cx) / ppu, (pos[1] - cy) / ppu);
-            let (s, c) = (view.camera.rot as f64).sin_cos();
-            let world = [view.camera.centre[0] + c * u - s * w, view.camera.centre[1] + s * u + c * w];
-            return Some((v, world));
+            return Some((v, self.view_point(v, pos)));
         }
         None
+    }
+
+    /// Device point `pos` in the world of view `v`.
+    pub(crate) fn view_point(&self, v: u32, pos: [f64; 2]) -> [f64; 2] {
+        let view = &self.shell.views[v as usize];
+        let t = view.target;
+        let ppu = view.px_per_unit();
+        let (cx, cy) = (t.x0 as f64 + t.width() as f64 * 0.5, t.y0 as f64 + t.height() as f64 * 0.5);
+        let (u, w) = ((pos[0] - cx) / ppu, (pos[1] - cy) / ppu);
+        let (s, c) = (view.camera.rot as f64).sin_cos();
+        [view.camera.centre[0] + c * u - s * w, view.camera.centre[1] + s * u + c * w]
+    }
+
+    /// The topmost view of output `o` that shows the workspace of `row`.
+    fn view_of_row(&self, o: usize, row: Row) -> Option<u32> {
+        let ws = *self.shell.placements.workspace.get(row as usize)?;
+        self.outputs.get(o)?.views.iter().rev().copied().find(|&v| self.shell.views[v as usize].workspace == ws)
+    }
+
+    /// An overlay view on `output` showing `workspace` (a screen layer: the bell, panels,
+    /// toasts): one world unit is one logical px with the origin at the output's top-left, kept
+    /// on resize; above the views added before it; no background; the pointer falls through
+    /// wherever it shows no item.
+    pub fn add_overlay_view(&mut self, output: usize, workspace: u8) -> u32 {
+        let v = self.add_view(output, workspace);
+        let view = &mut self.shell.views[v as usize];
+        view.kind = crate::shell::view::ViewKind::Overlay;
+        view.fit_overlay();
+        v
     }
 
     /// A world point in the item space of placement `row` (top-left origin, item units).
@@ -318,7 +343,26 @@ impl<H: Host> Stage<H> {
     /// `WHEEL`), else the press region that makes it opaque there (the wheel ends on it); only an
     /// item transparent at the point lets the wheel through to what lies below.
     pub(crate) fn hit_for(&self, o: usize, pos: [f64; 2], wheel: bool) -> Option<Hit> {
-        let (view, world) = self.view_at(o, pos)?;
+        let out = self.outputs.get(o)?;
+        // Views top to bottom: an overlay that shows nothing at the point lets it through.
+        for &v in out.views.iter().rev() {
+            let view = &self.shell.views[v as usize];
+            if !view_contains(view, pos) {
+                continue;
+            }
+            let world = self.view_point(v, pos);
+            if let Some(h) = self.hit_in_view(o, v, world, wheel) {
+                return Some(h);
+            }
+            if !view.is_overlay() {
+                return Some(Hit::Background { view: v, world });
+            }
+        }
+        None
+    }
+
+    /// The topmost item or window of view `view` at world point `world`, if any.
+    fn hit_in_view(&self, o: usize, view: u32, world: [f64; 2], wheel: bool) -> Option<Hit> {
         let flipped = self.outputs[o].flipped_turn;
         let pl = &self.shell.placements;
         let v = &self.shell.views[view as usize];
@@ -356,7 +400,7 @@ impl<H: Host> Stage<H> {
                 ContentRef::None => continue,
             }
         }
-        Some(Hit::Background { view, world })
+        None
     }
 
     /// The topmost region of `map` under the item-space point `p` (later regions lie above
@@ -418,21 +462,20 @@ impl<H: Host> Stage<H> {
         match self.seat.grab {
             Grab::Pan { view, anchor } => {
                 // Keep the anchor under the pointer.
-                if let Some((_, world)) = self.view_at(o, pos) {
-                    let v = &self.shell.views[view as usize];
-                    let centre = [v.camera.centre[0] + (anchor[0] - world[0]), v.camera.centre[1] + (anchor[1] - world[1])];
-                    let zoom = v.camera.zoom;
-                    self.user_camera(view, centre, zoom);
-                }
+                let world = self.view_point(view, pos);
+                let v = &self.shell.views[view as usize];
+                let centre = [v.camera.centre[0] + (anchor[0] - world[0]), v.camera.centre[1] + (anchor[1] - world[1])];
+                let zoom = v.camera.zoom;
+                self.user_camera(view, centre, zoom);
             }
-            Grab::Move { row, offset, .. } => {
-                if let Some((_, world)) = self.view_at(o, pos) {
-                    self.move_row(row, world[0] - offset[0], world[1] - offset[1]);
-                    self.hold_moved(row);
-                }
+            Grab::Move { row, view, offset, .. } => {
+                let world = self.view_point(view, pos);
+                self.move_row(row, world[0] - offset[0], world[1] - offset[1]);
+                self.hold_moved(row);
             }
-            Grab::Resize { row, edges, start, size, pos: p0 } => {
-                if let Some((_, world)) = self.view_at(o, pos) {
+            Grab::Resize { row, view, edges, start, size, pos: p0 } => {
+                {
+                    let world = self.view_point(view, pos);
                     let s = self.shell.placements.resolved[row as usize].scale.max(1e-6) as f64;
                     let d = [((world[0] - start[0]) / s) as f32, ((world[1] - start[1]) / s) as f32];
                     let (shift, new) = gesture::resized(size, edges, d, [48.0, 24.0]);
@@ -489,13 +532,15 @@ impl<H: Host> Stage<H> {
     }
 
     fn item_local_at(&self, o: usize, pos: [f64; 2], item: ItemId) -> Option<[f32; 2]> {
-        let (_, world) = self.view_at(o, pos)?;
-        self.world_to_item(self.item_row(item)?, world)
+        let row = self.item_row(item)?;
+        let world = self.view_point(self.view_of_row(o, row)?, pos);
+        self.world_to_item(row, world)
     }
 
     fn window_local_at(&self, o: usize, pos: [f64; 2], window: WindowId) -> Option<[f32; 2]> {
-        let (_, world) = self.view_at(o, pos)?;
-        self.world_to_item(self.window_row(window)?, world)
+        let row = self.window_row(window)?;
+        let world = self.view_point(self.view_of_row(o, row)?, pos);
+        self.world_to_item(row, world)
     }
 
     fn pointer_press(&mut self, o: usize, pos: [f64; 2], btn: u32, t_dev: Ns) {
@@ -551,7 +596,7 @@ impl<H: Host> Stage<H> {
                     self.set_focus(Target::None, false);
                 }
                 let p = self.shell.placements.resolved[row as usize].pos;
-                self.seat.grab = Grab::Move { row, offset: [world[0] - p[0], world[1] - p[1]], start: [p[0], p[1]] };
+                self.seat.grab = Grab::Move { row, view, offset: [world[0] - p[0], world[1] - p[1]], start: [p[0], p[1]] };
                 // A graph card is held in Dynamics: kinematic, pushing its neighbours (`05d` §4).
                 if self.is_graph_body(row) {
                     self.hold_body(row);
@@ -560,7 +605,7 @@ impl<H: Host> Stage<H> {
             (Gesture::Resize(edges), Hit::Item { row, world, .. } | Hit::Window { row, world, .. }) => {
                 let h = self.shell.placements.half_ext[row as usize];
                 let p = self.shell.placements.resolved[row as usize].pos;
-                self.seat.grab = Grab::Resize { row, edges, start: world, size: [2.0 * h[0], 2.0 * h[1]], pos: [p[0], p[1]] };
+                self.seat.grab = Grab::Resize { row, view, edges, start: world, size: [2.0 * h[0], 2.0 * h[1]], pos: [p[0], p[1]] };
             }
             (Gesture::Select, _) => {
                 self.seat.grab = Grab::Select { view, start: hit.world() };
@@ -593,6 +638,12 @@ impl<H: Host> Stage<H> {
                 self.counters.gestures_ended += 1;
                 // A held graph card joins the layout again.
                 self.release_body(row);
+                // An owner's Areas and cards follow it.
+                if let ContentRef::Native(item) = self.shell.placements.content[row as usize]
+                    && self.is_owner(item)
+                {
+                    self.owner_moved(item);
+                }
                 // Saved: one batch for the action; a derived card becomes a saved member (J-21).
                 let p = self.shell.placements.resolved[row as usize].pos;
                 if p[0] != start[0] || p[1] != start[1] {
@@ -606,6 +657,11 @@ impl<H: Host> Stage<H> {
                 if [2.0 * h[0], 2.0 * h[1]] != size || p[0] != pos[0] || p[1] != pos[1] {
                     if self.is_graph_body(row) {
                         self.body_resized(row);
+                    }
+                    if let ContentRef::Native(item) = self.shell.placements.content[row as usize]
+                        && self.is_owner(item)
+                    {
+                        self.owner_moved(item);
                     }
                     self.placement_changed_by_user(row, true);
                 }
@@ -706,7 +762,11 @@ impl<H: Host> Stage<H> {
     }
 
     /// A camera change that the user made: it ends a focus slide (the follow is released).
+    /// Overlay cameras never move.
     fn user_camera(&mut self, view: u32, centre: [f64; 2], zoom: f64) {
+        if self.shell.views[view as usize].is_overlay() {
+            return;
+        }
         if let Some(s) = self.seat.slides.get_mut(view as usize) {
             *s = None;
         }
@@ -911,6 +971,9 @@ impl<H: Host> Stage<H> {
         };
         for k in 0..w.shown_by.len() {
             let v = self.shell.workspaces[ws].shown_by[k];
+            if self.shell.views[v as usize].is_overlay() {
+                continue;
+            }
             if self.seat.slides.len() <= v as usize {
                 self.seat.slides.resize(v as usize + 1, None);
             }
@@ -1135,6 +1198,12 @@ impl<H: Host> Stage<H> {
 
 /// Hit maps of an item: the field of `ItemContent`.
 pub type Hits = ItemHits;
+
+/// Whether device point `pos` lies in the view's rectangle.
+fn view_contains(view: &crate::shell::view::View, pos: [f64; 2]) -> bool {
+    let t = view.target;
+    pos[0] >= t.x0 as f64 && pos[1] >= t.y0 as f64 && pos[0] < t.x1 as f64 && pos[1] < t.y1 as f64
+}
 
 /// Logical px of one wheel line in a native scroller (`05d` §9).
 pub const LINE_PX: f32 = 24.0;

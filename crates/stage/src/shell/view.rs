@@ -104,9 +104,22 @@ pub struct DemandChange {
     pub scale: f32,
 }
 
+/// What a view is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ViewKind {
+    /// A camera on a canvas workspace: it pans and zooms, and its background is the canvas.
+    #[default]
+    Canvas,
+    /// A screen layer over the views below it on the same output (the bell, panels, toasts): one
+    /// world unit is one logical px with the origin at the output's top-left, kept on resize. It
+    /// draws no background, and the pointer falls through it wherever it shows no item.
+    Overlay,
+}
+
 /// A view: a camera on one workspace, shown in a device rectangle of one output.
 #[derive(Debug)]
 pub struct View {
+    pub kind: ViewKind,
     pub workspace: u8,
     pub output: u8,
     pub camera: FlatCamera,
@@ -151,6 +164,7 @@ pub struct View {
 impl View {
     pub fn new(workspace: u8, output: u8, target: IRect, px_per_logical: f32) -> View {
         View {
+            kind: ViewKind::Canvas,
             workspace,
             output,
             camera: FlatCamera::default(),
@@ -174,6 +188,18 @@ impl View {
             live_bias: 1.0,
             ladder_key: None,
         }
+    }
+
+    pub fn is_overlay(&self) -> bool {
+        self.kind == ViewKind::Overlay
+    }
+
+    /// An overlay's camera: one world unit per logical px, the origin at the target's top-left.
+    pub fn fit_overlay(&mut self) {
+        let s = f64::from(self.px_per_logical.max(1e-6));
+        self.camera = FlatCamera { centre: [self.target.width() as f64 * 0.5 / s, self.target.height() as f64 * 0.5 / s], zoom: 1.0, rot: 0.0 };
+        self.placements_changed = true;
+        self.list_dirty = true;
     }
 
     /// Device px per world unit.

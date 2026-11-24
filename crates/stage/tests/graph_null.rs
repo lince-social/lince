@@ -232,3 +232,63 @@ fn leaving_the_graph_removes_the_bodies_and_the_area_and_the_grid_takes_the_card
     assert_eq!(item_box(&mut stage, items[0].1).0, [-1_000.0 + 12.0 + 140.0, -1_000.0 + 12.0 + 56.0]);
     stage.stop().expect("clean stop");
 }
+
+#[test]
+fn areas_inside_an_owner_go_to_dynamics_kept_by_key_and_each_new_one_is_announced() {
+    use lince_wire::{AreaDef, Axis, Shape, Sort};
+    let (stage, mut content, mut dynamics, owner) = start();
+    let todo = AreaDef { key: 1, rect: [0.0, 0.0, 500.0, 2_000.0], sort: Some(Sort { axis: Axis::Vertical, reversed: false, strength: 100.0 }), attract: false };
+    let done = AreaDef { key: 2, rect: [500.0, 0.0, 500.0, 2_000.0], sort: None, attract: true };
+    send(&mut content, 1, |t| t.shell.push(ShellRequest::Areas { owner, areas: vec![todo.clone(), done.clone()] }));
+    let mut set = 0;
+    let cmds = commands(&mut dynamics, |c| {
+        set += usize::from(matches!(c, DynCmd::SetArea { .. }));
+        set == 2
+    });
+    let specs: Vec<(u32, [f64; 2], bool, usize, bool)> = cmds
+        .iter()
+        .filter_map(|c| match c {
+            DynCmd::SetArea { world: 0, area, spec } => Some((*area, spec.centre, spec.exclude_right_edge, spec.forces.len(), spec.sort.is_some())),
+            _ => None,
+        })
+        .collect();
+    // The owner's top-left is (−1,000, −1,000): the columns' centres follow from their rects.
+    assert_eq!(specs.iter().map(|s| (s.1, s.2, s.3, s.4)).collect::<Vec<_>>(), vec![([-750.0, 0.0], true, 0, true), ([-250.0, 0.0], true, 1, false)], "{cmds:?}");
+    let ids = [specs[0].0, specs[1].0];
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let mut announced = Vec::new();
+    while Instant::now() < deadline && announced.len() < 2 {
+        while let Some(e) = content.ui_rx.recv() {
+            if let UiEvent::AreaOf { item, key, world: 0, area } = e {
+                announced.push((item, key, area));
+            }
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(announced, vec![(owner, 1, ids[0]), (owner, 2, ids[1])]);
+    // Replaced whole: column 2 stays (same id, new width), column 1 goes; nothing is announced.
+    let wider = AreaDef { rect: [500.0, 0.0, 600.0, 2_000.0], ..done };
+    send(&mut content, 2, |t| t.shell.push(ShellRequest::Areas { owner, areas: vec![wider] }));
+    let cmds = commands(&mut dynamics, |c| matches!(c, DynCmd::RemoveArea { .. }));
+    assert!(cmds.iter().any(|c| matches!(c, DynCmd::SetArea { area, spec, .. } if *area == ids[1] && spec.shape == Shape::Rect { half: [300.0, 1_000.0] })), "{cmds:?}");
+    assert!(matches!(cmds.last(), Some(DynCmd::RemoveArea { area }) if *area == ids[0]));
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(!std::iter::from_fn(|| content.ui_rx.recv()).any(|e| matches!(e, UiEvent::AreaOf { .. })));
+    // A graph owner's cards spawned into its Areas start in the one their Record falls to.
+    send(&mut content, 3, |t| {
+        t.shell.push(ShellRequest::Arrange { owner, arrangement: Arrangement::Graph(GraphLayout::default()) });
+        t.shell.push(ShellRequest::Spawn { owner, batch: 1, rows: vec![row(1), row(2)], mode: SpawnMode::InAreas { areas: vec![] } });
+    });
+    let mut links_sent = 0;
+    let cmds = commands(&mut dynamics, |c| {
+        links_sent += usize::from(matches!(c, DynCmd::SetLinks { .. }));
+        links_sent == 2
+    });
+    let poses: Vec<[f64; 3]> = cmds.iter().filter_map(|c| if let DynCmd::AddBody { body, .. } = c { Some(body.pose.pos) } else { None }).collect();
+    assert_eq!(poses.len(), 2);
+    // The one Area left is centred at (−200, 0), 600 × 2,000: both cards start inside it.
+    for p in &poses {
+        assert!((p[0] + 200.0).abs() < 300.0 && p[1].abs() < 1_000.0, "{p:?}");
+    }
+    stage.stop().expect("clean stop");
+}

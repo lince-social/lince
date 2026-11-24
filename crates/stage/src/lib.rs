@@ -23,6 +23,8 @@
 //! **Workspaces, views, cameras.**
 //! - `add_workspace() -> u8`;
 //! - `add_view(output, workspace) -> view`, a view filling an output;
+//! - `add_overlay_view(output, workspace) -> view`, a screen layer above it (one unit per logical
+//!   px from the top-left; the pointer falls through where it shows no item);
 //! - `set_camera(view, centre, zoom)`, a camera the Program sets;
 //! - `set_focus(Target, follow)`: with follow, the camera slides to the focused item on a ~200 ms
 //!   spring and tracks it (`05u` #35);
@@ -40,7 +42,12 @@
 //!   native content; Content gets `UiEvent::Configure`, then `Demand` as views see it.
 //! - `move_item`, `resize_item` (a new size serial), `set_hidden`, `set_area_scale`, `item_row`.
 //! - `set_edges` / `set_edges_of` for relation arrows.
-//! - `set_dynamics(workspace, state)`.
+//! - `set_dynamics(workspace, state)`; `set_world_settings(workspace, WorldSettings)` for the
+//!   workspace's Dynamics world (world `w` is workspace `w`).
+//! - Cards (`ShellRequest::Spawn` and friends): grid and groups by arithmetic, graph through
+//!   Dynamics (`AfterPhysics` settles a hidden batch), Areas inside owners; `bind_member`.
+//! - Saving the user's changes (J-21): `set_batch_sink`, `set_workspace_pid`, `set_item_pid`,
+//!   `set_window_pid`; one `lince_scene::Batch` per gesture end.
 //! - Styles below the Stage's boundary: `define_style`.
 //!
 //! **Content and Dynamics channels.** These are the [`lince_wire`] rings. Content sends a

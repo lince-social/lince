@@ -690,6 +690,32 @@ differently from what it says; **interim** something that stands in until a late
   move or resize in a graph creates no Member; a member's is saved like any placement's, and a
   resize reaches its collider. Pinning, when it exists, will be the gesture that saves a graph card.
 
+- **DS-12 — Screen layers are overlay views** (the coordinator's choice for the bell, panels and
+  toasts; `02e` §10.2 "screen-space layers first"). `add_overlay_view(output, workspace)` adds a
+  view of kind `Overlay` above the views added before it: its camera puts one world unit on one
+  logical px with the origin at the output's top-left, refitted on resize, and nothing moves it
+  (pans, wheel zooms and focus slides act on canvas views only). Items placed in its workspace are
+  ordinary placements in logical px — pinned to the screen by construction, with Content, hit
+  maps, focus and saving unchanged. Hit testing walks an output's views top down: an overlay that
+  shows no item at the point lets it through to the views below, a canvas view ends the walk at
+  its background. Grabs keep the view they started in, so an overlay item moves in logical px
+  whatever the canvas's zoom. Drawing no background and composing over the view below inside the
+  same damage is render's part.
+
+- **DS-13 — Areas inside an owner are Areas of its workspace's world; `InAreas` starts cards in
+  them** (`05y` §3–4, the Kanban's columns; gaps filled). `ShellRequest::Areas` is replaced whole
+  and kept by Content's key: an Area keeps its id while its key stays, a new one is announced with
+  `AreaOf`, one that left is removed. The rectangle is in the owner's space; the right edge does not
+  count as inside, so two columns never both hold a card on their shared edge; `sort` passes on;
+  `attract` is the product's default group attraction, 100 units/s² by the simple law (the wire
+  carries only the switch). The Areas, a graph owner's own Area and its arranged cards follow the
+  owner when the user moves or resizes it. `SpawnMode::InAreas` starts a graph owner's new card at
+  the centre of one of the named Areas (all of the owner's when none is named), the same one for
+  the same Record (a hash of its key), spread on a small spiral there; a grid or groups owner keeps
+  placing its cards by arithmetic. `SetSummary` updates a card's stored title (the Member
+  placement's summary when it is saved) and its proxy colour at once; drawing a dormant card's
+  title without Content is not built.
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

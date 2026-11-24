@@ -17,6 +17,7 @@ pub mod compose;
 pub(crate) mod gfx;
 pub mod images;
 pub mod proto;
+pub mod spatial;
 pub(crate) mod windows;
 pub(crate) mod cards;
 pub mod input;
@@ -323,6 +324,8 @@ pub struct Stage<H: Host> {
     pub(crate) seat: input::Seat,
     /// Cards placed for owner items (`05y`).
     pub(crate) cards: cards::Cards,
+    /// Worlds and spatial views (C9).
+    pub(crate) spatial: spatial::Spatial,
     /// The user's changes saved as scene operations (J-21): persistent ids and the batch sink.
     pub(crate) saved: crate::shell::saved::Saved,
     /// "Running since, in what" for the watchdog (`05n` §8), with the names of the handlers.
@@ -560,6 +563,7 @@ impl<H: Host> Stage<H> {
             surfaces: Default::default(),
             seat: Default::default(),
             cards: Default::default(),
+            spatial: Default::default(),
             saved: Default::default(),
             hb: HbLabels::new(&heartbeat),
             heartbeat,
@@ -802,7 +806,7 @@ impl<H: Host> Stage<H> {
         let now = now_ns();
         self.outputs[o].views.iter().any(|&v| {
             let view = &self.shell.views[v as usize];
-            self.sweeps[v as usize].is_some() || self.shell.workspaces[view.workspace as usize].dynamics == DynState::Awake || self.sliding(v, now)
+            self.sweeps[v as usize].is_some() || self.shell.workspaces[view.workspace as usize].dynamics == DynState::Awake || self.sliding(v, now) || self.spatial.moving(v, now)
         })
     }
 
@@ -1083,6 +1087,10 @@ impl<H: Host> Stage<H> {
             let view = &mut self.shell.views[v as usize];
             view.target = IRect::from_size(width, height);
             view.placements_changed = true;
+            // A screen layer keeps one unit per logical px from the top-left corner.
+            if view.is_overlay() {
+                view.fit_overlay();
+            }
         }
     }
 
@@ -1228,6 +1236,9 @@ impl<H: Host> Stage<H> {
         out.clock.lead.record_gpu(class, latency.min(u32::MAX as u64) as u32);
         if times.valid && class == FrameClass::FullFlat {
             out.governor.observe(times.total_ns);
+        }
+        if times.valid && class == FrameClass::Spatial {
+            self.spatial_observe(o, serial, times.total_ns);
         }
         // Input attribution: the first completed frame that covers a sequence.
         for rec in self.pending_inputs.iter_mut() {
@@ -1613,6 +1624,8 @@ impl<H: Host> Stage<H> {
                 ShellRequest::Despawn { owner, keys } => self.despawn_cards(owner, &keys),
                 ShellRequest::Reorder { owner, rows } => self.reorder_cards(owner, &rows),
                 ShellRequest::Arrange { owner, arrangement } => self.arrange_cards(owner, arrangement),
+                ShellRequest::Areas { owner, areas } => self.set_owner_areas(owner, &areas),
+                ShellRequest::SetSummary { item, title, colour } => self.set_card_summary(item, title, colour),
                 ShellRequest::Image { slot, width, height, pixels } => self.request_image(slot, width, height, pixels),
                 ShellRequest::DropImage { slot } => self.drop_image(slot),
                 _ => self.counters.requests_ignored += 1,

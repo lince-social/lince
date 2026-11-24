@@ -37,10 +37,14 @@ pub enum PointerCtl {
 
 /// Input for a program window, for the Compositor to deliver on its seat.
 ///
-/// Every `local` is in the window's own space, logical px: relative to the window's root
-/// surface origin, the space of [`crate::surfaces::TreeSurface`] offsets. The Compositor finds
-/// the subsurface or popup under it (its `surface_under`) and keeps the pressed surface during
-/// an implicit grab.
+/// Every `local` is in the window's own space, logical px: the space of the
+/// [`crate::surfaces::TreeSurface`] offsets passed to `map_window` and `set_window_tree`, whose
+/// origin is the top-left corner of the window's placement box. It is **not** relative to the
+/// root surface's own origin: a point in the root surface is `local − root.offset` (when the
+/// box is aligned with the window geometry and the root surface sits at `−frame` in the tree,
+/// that adds the frame offset back exactly once, in the glue). The Compositor finds the
+/// subsurface or popup under `local` from the same offsets (its `surface_under`) and keeps the
+/// pressed surface during an implicit grab.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ProgramEv {
     Key { keysym: u32, code: u32, pressed: bool, mods: Mods, text: Option<Box<str>> },

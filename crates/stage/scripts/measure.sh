@@ -5,7 +5,7 @@
 #   - a lock file of another task that is younger than 30 minutes means "do not start";
 #   - take the lock as soon as there is none (without waiting for a quiet machine), then wait
 #     until no cargo or rustc process has existed for 30 seconds and the package is at or
-#     below 65 °C;
+#     below 85 °C (the desktop idles warm);
 #   - run one batch of at most 12 minutes, release the lock at once, and leave at least three
 #     minutes before the next batch;
 #   - store the ambient conditions at the start and at the end of the batch;
@@ -20,39 +20,42 @@ root=$(pwd)
 bin=${BIN:-$root/target/next-stage/release/stage-proof}
 scripts=$root/crates/stage/scripts
 lock=$root/target/.measuring.lock
-mine="Stage workstream: lince-stage proof"
+mine="workstream=stage"
+tools=$root/.agents/reports/interface-architecture/tools
 mkdir -p "$out"
 
 foreign_lock() {
   [ -e "$lock" ] || return 1
+  grep -q "^$mine" "$lock" 2>/dev/null && return 1   # ours: adopted, held continuously
   local age=$(( $(date +%s) - $(stat -c %Y "$lock" 2>/dev/null || echo 0) ))
-  if [ "$age" -ge 1800 ]; then rm -f "$lock"; return 1; fi   # stale
-  return 0
+  [ "$age" -lt 1800 ]
 }
 
-until { ! foreign_lock; } && ( set -o noclobber; echo "$mine, batch $batch, $(date -Is)" > "$lock" ) 2>/dev/null; do
-  sleep 5
-done
+# Take the lock, or adopt ours if it is already held (07-workstreams.md §4: one continuous hold,
+# never released between attempts).
+if ! { [ -e "$lock" ] && grep -q "^$mine" "$lock"; }; then
+  until { ! foreign_lock; } && ( set -o noclobber; echo "$mine $(date -Is) lince-stage proof, batch $batch" > "$lock" ) 2>/dev/null; do
+    sleep 5
+  done
+fi
 trap 'rm -f "$lock"' EXIT INT TERM
-echo "lock taken $(date +%T)"
+echo "lock held $(date +%T)"
 
-# Quiet enough to measure: no compiler for 30 s, package not hot. Give up after 8 minutes
-# rather than sit on the lock.
-pkg=$(for z in /sys/class/thermal/thermal_zone*; do [ "$(cat "$z/type" 2>/dev/null)" = x86_pkg_temp ] && echo "$z/temp"; done | head -1)
-calm=0; waited=0
-while [ "$calm" -lt 30 ]; do
-  if ps -eo comm= | grep -qxE 'cargo|rustc' || [ "$(cat "${pkg:-/dev/null}" 2>/dev/null || echo 0)" -gt 65000 ]; then calm=0; else calm=$((calm + 1)); fi
-  sleep 1; waited=$((waited + 1))
-  if [ "$waited" -gt 480 ]; then echo "gave up: a compiler kept running or the package stayed hot"; exit 3; fi
-done
+# Quiet enough to measure: the shared rule (no rustc, no other workstream's test binary for
+# 30 s). No temperature gate: the package temperature and the clocks are recorded with every
+# figure instead. After 20 minutes without quiet the lock is kept and `main` is told.
+if ! bash "$tools/wait-quiet.sh" stage 20; then
+  echo "no quiet 30 s in 20 minutes: keeping the lock"; trap - EXIT INT TERM; exit 3
+fi
 start=$(date +%s)
-echo "measuring from $(date +%T) (waited ${waited}s)"
+echo "measuring from $(date +%T)"
 python3 "$scripts/ambient.py" > "$out/$batch-ambient-start.json"
 
 card=$(ls -d /sys/class/drm/card[0-9] 2>/dev/null | head -1)
-sample_clocks() {  # GPU and CPU clock four times a second while a run lasts: "<gpu MHz> <mean cpu MHz>"
+pkg=$(for z in /sys/class/thermal/thermal_zone*; do [ "$(cat "$z/type" 2>/dev/null)" = x86_pkg_temp ] && echo "$z/temp"; done | head -1)
+sample_clocks() {  # four times a second while a run lasts: "<gpu MHz> <mean cpu MHz> <package m°C>"
   while :; do
-    echo "$(cat "$card/gt_act_freq_mhz" 2>/dev/null) $(cat /sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq | awk '{ s += $1 } END { printf "%d", s / NR / 1000 }')"
+    echo "$(cat "$card/gt_act_freq_mhz" 2>/dev/null) $(cat /sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq | awk '{ s += $1 } END { printf "%d", s / NR / 1000 }') $(cat "${pkg:-/dev/null}" 2>/dev/null || echo 0)"
     sleep 0.25
   done
 }

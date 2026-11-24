@@ -91,7 +91,7 @@ differently from what it says; **interim** something that stands in until a late
   the clip truncate a label. Glyphs past the box would otherwise be rasterised and then
   multiplied by zero coverage; at the overview zoom that is about half of every title.
 
-- **D-12 — While no ladder atlas exists, a glyph that C6.3 sends to LADDER is drawn from its
+- **D-12 (superseded by D-82) — While no ladder atlas exists, a glyph that C6.3 sends to LADDER is drawn from its
   exact raster, unsnapped and bilinear; a glyph with no raster at all is not drawn** (interim).
   The brief leaves the ladder and the curve path to a later step. Under H1 every label glides,
   so by C6.3 every label would take LADDER, then CURVE, and nothing would be drawn. The
@@ -523,6 +523,49 @@ differently from what it says; **interim** something that stands in until a late
   period when a buffer has been released, committed with the SYNC_FD of its submission; a slow
   variant adds 1,500 full clears (about 15 ms of GPU work per frame). The window shows its buffer
   1:1 beside H1's cards.
+
+- **D-82 — The text paths measured on the reference GPU: the C6 policy stands, the ladder stays**
+  (P0's decision rule; supersedes D-12, whose stopgap is gone since the ladder and curve paths
+  exist). Text-dense pan (zoom 0.42, three body lines: about 1 M text fragments per frame), each
+  path forced, against no text. Intel Iris Xe (TGL GT2), 24 November 10:42–10:49, the owner's
+  desktop in use: load average 6.1, the owner's Lince at 190–215 % of a core, Firefox open,
+  package 74–100 °C (median 84–94), CPU about 2.96 GHz. Three repetitions each; medians [min–max].
+
+  | Back to back (1000 Hz, 3 processes) | GPU ms per frame | Fragments per frame | Text: ns per fragment | Text: G fragments/s |
+  | --- | --- | --- | --- | --- |
+  | none | 1.448 [1.300–1.525] | 3.746 M | — | — |
+  | exact | 1.788 [1.298–2.221] | 4.480 M | 0.46 | 2.2 |
+  | ladder | 1.545 [1.403–1.797] | 5.005 M | 0.077 | 13 |
+  | curve | 4.093 [4.057–4.126] | 4.745 M | 2.65 | 0.38 |
+
+  Per fragment, curves cost 5.7× the exact atlas and 34× the ladder; per frame 7.8× and 27×.
+  The GPU clock was not the same across the modes even back to back (sampled medians 250–500 MHz
+  for the light modes, 900 MHz for curves), which biases the times against the atlas; normalised
+  by the sampled clocks the exact-to-curve ratio is about 4.6×, the ladder's still above 20×. Paced
+  at 60 Hz the clock follows the duty and per-fragment differences are not usable (the ladder came
+  out "negative"); per frame, curves add about 3 ms at this density (5.2 ms against 2.2 ms).
+  Decision by the rule: the atlas paths are at least 5× cheaper per fragment than curves (clearly
+  for the ladder, at the threshold for exact), so text rests on the exact atlas, moves and scales
+  on the ladder, and curves remain the fallback for glyphs without a raster and for transforms
+  the atlas cannot serve. Curves at 0.38 G fragments/s are far below the 1 G/s that would make the
+  ladder droppable (`04d` §8 item 2).
+
+- **D-83 — A program beside H1: the Stage's frame work does not move; a program that saturates the
+  GPU makes its frames late** (C7 proof; design issue raised). H1 at its overview, paced 60 Hz, the
+  same conditions as D-82; a synthetic program on its own device at 60 Hz (D-81), every frame
+  committed (901 per 15 s window, none skipped).
+
+  | | On time | Stage compose p95 ms | Stage GPU p95 ms | Late frames |
+  | --- | --- | --- | --- | --- |
+  | H1 alone | 98.7 % [95.6–98.7] | 0.70 [0.69–0.86] | 3.88 [2.90–7.52] | 6 [6–20] |
+  | beside a program | 95.0 % [95.0–99.1] | 0.71 [0.63–0.75] | 2.79 [2.77–4.01] | 19 [4–23] |
+  | beside a slow program (≈15 ms GPU per frame) | 77.4 % [66.5–90.9] | 0.75 [0.72–0.99] | 1.30 [1.29–1.56] | 72 [40–78] |
+
+  The Stage never waits for a program: its compose time is unchanged, and its own GPU time per
+  frame even falls (the clock rises with the load). Lateness comes from GPU contention: a
+  submission that occupies the GPU for 15 ms delays the Stage's frame behind it. The remedy is a
+  higher GPU priority for the Stage's queue (`VK_EXT_global_priority`; high priority on i915
+  needs `CAP_SYS_NICE`) — not built; raised with the round report.
 
 ## Design issues found
 

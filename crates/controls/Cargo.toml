@@ -1,0 +1,11 @@
+[package]
+name = "lince-controls"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Shared controls built on the content core — dropdown, slider, colour picker, question form, schedule editor — ordinary components any tool composes."
+
+[dependencies]
+
+[lints]
+workspace = true

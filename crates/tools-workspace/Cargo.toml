@@ -1,0 +1,11 @@
+[package]
+name = "lince-tools-workspace"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Tools that act on the workspace, built on the content core as ordinary elements: the edit panel, the operation palette, overview, the shortcut editor, the tutorial, confirmations, and the default buttons and toolbar."
+
+[dependencies]
+
+[lints]
+workspace = true

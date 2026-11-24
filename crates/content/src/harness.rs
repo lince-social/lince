@@ -1,0 +1,817 @@
+//! The headless harness: a stage double, the test protocol, and the "readable" definition
+//! (`02f` §16.2, `05h` §9, `05am` §4).
+//!
+//! **Interim** (DECISIONS.md C-30). The Stage's null host does not yet take pointer, wheel or
+//! input-method input from a test; until it does, this double plays the Stage's part with the
+//! design's semantics so that switching changes nothing in the protocol: transactions are
+//! applied whole; an item keeps its two newest hit maps and a press is tested against the one
+//! whose content has flipped (C12.3); a press carries the region's binding generation; scroll
+//! offsets are the Stage's, clamped, anchored by `ScrollAdjust`, kept at the end by
+//! `ScrollStickEnd`, moved by `ScrollTo`, and reported as `UiEvent::Scroll`; a size the content
+//! asks for becomes a new size serial and `Configure`; what a frame stopped drawing comes back
+//! through the free ring after the next flip (G5). One flat view at zoom 1: one logical px is one
+//! device px.
+
+use crate::access::Access;
+use crate::content::Content;
+use crate::rows::{NodeIdx, Role, NIL};
+use crate::text::keys::keysym;
+use crate::world::World;
+use lince_wire::gpu::{BLOCK_PRIMS, NONE};
+use lince_wire::{
+    button, hit_flags, ArenaRange, BlockGrant, ChunkPatch, FreeMsg, HitMap, ImeEvent, ImeState, InputSeq, ItemId, Kind, Lod, Mods, NodeRef, PlainBlock, PointerKind, PointerSource, Prim, PropPatch, ShellRequest, Txn, UiEvent,
+};
+use rustc_hash::FxHashMap;
+use std::collections::VecDeque;
+use std::sync::Arc;
+
+/// A Stage-owned scroll node.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ScrollNode {
+    pub viewport: [f32; 4],
+    pub content: [f32; 2],
+    pub offset: f32,
+    pub stick_end: bool,
+    pub painted: [f32; 4],
+}
+
+impl ScrollNode {
+    fn max(&self) -> f32 {
+        (self.content[1] - self.viewport[3]).max(0.0)
+    }
+}
+
+/// An inner node as the Stage holds it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Inner {
+    pub parent: u32,
+    pub t: [f32; 2],
+    pub flags: u32,
+    pub scroll: Option<ScrollNode>,
+}
+
+/// A placement with native content.
+#[derive(Clone, Debug, Default)]
+pub struct StageItem {
+    pub pos: [f32; 2],
+    pub size: [f32; 2],
+    pub serial: u32,
+    pub chunks: Vec<ArenaRange>,
+    pub summary: Option<ArenaRange>,
+    /// The two newest hit maps with the turn that produced them, newest last.
+    pub hit: Vec<(Arc<HitMap>, u64)>,
+    pub nodes: FxHashMap<u32, Inner>,
+    pub clips: FxHashMap<u32, (u32, [f32; 4])>,
+    pub level: Lod,
+}
+
+/// Counters of the double.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DoubleStats {
+    pub txns: u64,
+    pub frames: u64,
+    pub presses: u64,
+    pub scroll_events: u64,
+    /// Frames on which a scroll viewport showed content outside its painted range.
+    pub blank_frames: u64,
+    pub configures: u64,
+}
+
+/// What a wait waits for (`02f` §16.1 `Wait`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Wait {
+    Visible(Role, String),
+    Absent(Role, String),
+    Value(Role, String, String),
+    Focused(Role, String),
+}
+
+/// The Stage's part, without a GPU.
+pub struct StageDouble {
+    pub c: Content,
+    pub blocks: Vec<Arc<PlainBlock>>,
+    pub items: FxHashMap<ItemId, StageItem>,
+    pub output: [f32; 2],
+    seq: InputSeq,
+    pub focus: Option<ItemId>,
+    queue: VecDeque<UiEvent>,
+    flipped_turn: u64,
+    applied_turn: u64,
+    to_free: Vec<FreeMsg>,
+    pub ime: Option<ImeState>,
+    pub shell: Vec<ShellRequest>,
+    /// The newest transaction's input acknowledgement.
+    pub covered: InputSeq,
+    pub stats: DoubleStats,
+    /// Every transaction applied, kept when `keep_txns` is set (tests read them).
+    pub keep_txns: bool,
+    pub txns: Vec<Box<Txn>>,
+}
+
+impl StageDouble {
+    pub fn new(c: Content, block: Arc<PlainBlock>, output: [f32; 2]) -> Self {
+        StageDouble { c, blocks: vec![block], items: FxHashMap::default(), output, seq: 0, focus: None, queue: VecDeque::new(), flipped_turn: 0, applied_turn: 0, to_free: Vec::new(), ime: None, shell: Vec::new(), covered: 0, stats: DoubleStats::default(), keep_txns: false, txns: Vec::new() }
+    }
+
+    pub fn w(&mut self) -> &mut World {
+        &mut self.c.w
+    }
+
+    /// Places a native item: the Stage configures it and the views ask for it Live.
+    pub fn place(&mut self, item: ItemId, pos: [f32; 2], size: [f32; 2], level: Lod) {
+        self.items.insert(item, StageItem { pos, size, serial: 1, level, ..Default::default() });
+        self.queue.push_back(UiEvent::Configure { item, size_serial: 1, size, px_per_logical: 1.0 });
+        self.queue.push_back(UiEvent::Demand { item, level, scale: 1.0 });
+    }
+
+    /// A user resize: a new size serial (`05e` §6).
+    pub fn resize(&mut self, item: ItemId, size: [f32; 2]) {
+        if let Some(it) = self.items.get_mut(&item) {
+            it.size = size;
+            it.serial += 1;
+            self.queue.push_back(UiEvent::Configure { item, size_serial: it.serial, size, px_per_logical: 1.0 });
+            self.stats.configures += 1;
+        }
+    }
+
+    /// Changes what the views ask of an item.
+    pub fn demand(&mut self, item: ItemId, level: Lod) {
+        if let Some(it) = self.items.get_mut(&item) {
+            it.level = level;
+        }
+        self.queue.push_back(UiEvent::Demand { item, level, scale: 1.0 });
+    }
+
+    pub fn send(&mut self, ev: UiEvent) {
+        self.queue.push_back(ev);
+    }
+
+    fn next_seq(&mut self) -> InputSeq {
+        self.seq += 1;
+        self.seq
+    }
+
+    /// Runs Content until it is quiet: its turns, its deferred units, and a frame after each
+    /// transaction. Returns the number of transactions applied.
+    pub fn pump(&mut self) -> usize {
+        let mut n = 0;
+        for _ in 0..10_000 {
+            while let Some(ev) = self.queue.pop_front() {
+                self.c.handle(ev);
+            }
+            if let Some(t) = self.c.turn() {
+                self.apply(t);
+                n += 1;
+            }
+            let mut more = false;
+            while self.queue.is_empty() && !self.c.deferred.is_empty() {
+                more = self.c.unit();
+                if let Some(t) = self.c.turn() {
+                    self.apply(t);
+                    n += 1;
+                }
+            }
+            self.frame();
+            if self.queue.is_empty() && !more && !self.c.has_work() {
+                break;
+            }
+        }
+        n
+    }
+
+    /// A frame flips: what it stopped drawing comes back to Content (G5).
+    fn frame(&mut self) {
+        self.flipped_turn = self.applied_turn;
+        self.stats.frames += 1;
+        for m in self.to_free.drain(..) {
+            self.c.free(m);
+        }
+        // A viewport showing content that was not painted is a blank strip.
+        for it in self.items.values() {
+            for n in it.nodes.values() {
+                if let Some(s) = n.scroll {
+                    let (top, bottom) = (s.offset, s.offset + s.viewport[3]);
+                    let (a, b) = (s.painted[1], s.painted[1] + s.painted[3]);
+                    if s.painted[3] > 0.0 && (top < a - 0.5 || bottom > b + 0.5) && s.content[1] > 0.0 {
+                        self.stats.blank_frames += 1;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Applies one transaction whole.
+    pub fn apply(&mut self, mut txn: Box<Txn>) {
+        self.stats.txns += 1;
+        self.applied_turn = txn.turn;
+        self.covered = self.covered.max(txn.covers_input);
+        for up in std::mem::take(&mut txn.items) {
+            let mut events = Vec::new();
+            let it = self.items.entry(up.item).or_default();
+            for p in up.chunks {
+                match p {
+                    ChunkPatch::Summary { range, glyph_uses, .. } => {
+                        if let Some(old) = it.summary.replace(range) {
+                            self.to_free.push(FreeMsg::Chunk { range: old, glyph_uses: None });
+                        }
+                        drop(glyph_uses);
+                    }
+                    ChunkPatch::Replace { slot, range, .. } => {
+                        if let Some(c) = it.chunks.get_mut(slot as usize) {
+                            let old = std::mem::replace(c, range);
+                            self.to_free.push(FreeMsg::Chunk { range: old, glyph_uses: None });
+                        }
+                    }
+                    ChunkPatch::Insert { at, range, .. } => {
+                        let at = (at as usize).min(it.chunks.len());
+                        it.chunks.insert(at, range);
+                    }
+                    ChunkPatch::Remove { slot } => {
+                        if (slot as usize) < it.chunks.len() {
+                            let old = it.chunks.remove(slot as usize);
+                            self.to_free.push(FreeMsg::Chunk { range: old, glyph_uses: None });
+                        }
+                    }
+                }
+            }
+            for p in up.props {
+                match p {
+                    PropPatch::Add { slot, parent, xf, flags, .. } => {
+                        it.nodes.insert(slot, Inner { parent, t: [xf[4], xf[5]], flags, scroll: None });
+                    }
+                    PropPatch::SetLocal { slot, xf } => {
+                        if let Some(n) = it.nodes.get_mut(&slot) {
+                            n.t = [xf[4], xf[5]];
+                        }
+                    }
+                    PropPatch::Remove { slot } => {
+                        it.nodes.remove(&slot);
+                        self.to_free.push(FreeMsg::Inner(slot));
+                    }
+                    PropPatch::AddClip { slot, node, rect, .. } => {
+                        it.clips.insert(slot, (node, rect));
+                    }
+                    PropPatch::RemoveClip { slot } => {
+                        it.clips.remove(&slot);
+                        self.to_free.push(FreeMsg::Clip(slot));
+                    }
+                    PropPatch::Scroll { slot, viewport, content } => {
+                        if let Some(n) = it.nodes.get_mut(&slot) {
+                            let s = n.scroll.get_or_insert(ScrollNode { viewport, content, offset: 0.0, stick_end: false, painted: [0.0; 4] });
+                            let at_end = s.offset >= s.max() - 0.5;
+                            s.viewport = viewport;
+                            s.content = content;
+                            let old = s.offset;
+                            if s.stick_end && at_end {
+                                s.offset = s.max();
+                            }
+                            s.offset = s.offset.clamp(0.0, s.max());
+                            if s.offset != old {
+                                events.push((slot, s.offset));
+                            }
+                        }
+                    }
+                    PropPatch::ScrollPainted { slot, rect } => {
+                        if let Some(s) = it.nodes.get_mut(&slot).and_then(|n| n.scroll.as_mut()) {
+                            s.painted = rect;
+                        }
+                    }
+                    PropPatch::ScrollAdjust { slot, at, delta } => {
+                        if let Some(s) = it.nodes.get_mut(&slot).and_then(|n| n.scroll.as_mut())
+                            && at < s.offset
+                        {
+                            // Anchoring: what is on screen stays put (L4). Content already
+                            // counted this adjustment in its own copy of the offset.
+                            s.offset = (s.offset + delta).clamp(0.0, s.max());
+                        }
+                    }
+                    PropPatch::ScrollStickEnd { slot, on } => {
+                        if let Some(s) = it.nodes.get_mut(&slot).and_then(|n| n.scroll.as_mut()) {
+                            s.stick_end = on;
+                            if on {
+                                let old = s.offset;
+                                s.offset = s.max();
+                                if old != s.offset {
+                                    events.push((slot, s.offset));
+                                }
+                            }
+                        }
+                    }
+                    PropPatch::ScrollTo { slot, rect } => {
+                        if let Some(s) = it.nodes.get_mut(&slot).and_then(|n| n.scroll.as_mut()) {
+                            let old = s.offset;
+                            let (y, h, vh) = (rect[1], rect[3], s.viewport[3]);
+                            if y < s.offset {
+                                s.offset = y;
+                            } else if y + h > s.offset + vh {
+                                s.offset = y + h - vh;
+                            }
+                            s.offset = s.offset.clamp(0.0, s.max());
+                            if s.offset != old {
+                                events.push((slot, s.offset));
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if let Some(map) = up.hit {
+                it.hit.push((map, txn.turn));
+                if it.hit.len() > 2 {
+                    let old = it.hit.remove(0);
+                    self.to_free.push(FreeMsg::Hit(old.0));
+                }
+            }
+            if let Some(sz) = up.natural
+                && sz != it.size
+            {
+                // The content wants another size: the placement follows, with a new serial.
+                it.size = sz;
+                it.serial += 1;
+                self.queue.push_back(UiEvent::Configure { item: up.item, size_serial: it.serial, size: sz, px_per_logical: 1.0 });
+                self.stats.configures += 1;
+            }
+            for (slot, offset) in events {
+                self.stats.scroll_events += 1;
+                self.queue.push_back(UiEvent::Scroll { item: up.item, slot, offset: [0.0, offset] });
+            }
+        }
+        if let Some(ime) = txn.ime.take() {
+            self.ime = ime;
+        }
+        if let Some(f) = txn.focused.take() {
+            self.focus = f;
+        }
+        self.shell.append(&mut txn.shell);
+        if self.shell.iter().any(|r| matches!(r, ShellRequest::NeedBlock)) {
+            self.shell.retain(|r| !matches!(r, ShellRequest::NeedBlock));
+            let (block, grant): (Arc<PlainBlock>, BlockGrant) = PlainBlock::new(BLOCK_PRIMS);
+            self.blocks.push(block);
+            let index = (self.blocks.len() - 1) as u16;
+            self.queue.push_back(UiEvent::Block { index, grant });
+        }
+        if self.keep_txns {
+            self.txns.push(txn);
+        } else {
+            txn.clear();
+            self.to_free.push(FreeMsg::Txn(txn));
+        }
+    }
+
+    // ── geometry ─────────────────────────────────────────────────────────────────────────────
+
+    /// Origin of inner node `slot` in item space, with the Stage's scroll offsets.
+    pub fn node_origin(&self, item: ItemId, slot: u32) -> [f32; 2] {
+        let Some(it) = self.items.get(&item) else {
+            return [0.0, 0.0];
+        };
+        let mut p = [0.0f32, 0.0];
+        let mut s = slot;
+        for _ in 0..64 {
+            if s == NONE || s == 0 {
+                break;
+            }
+            let Some(n) = it.nodes.get(&s) else {
+                break;
+            };
+            p[0] += n.t[0];
+            p[1] += n.t[1] - n.scroll.map_or(0.0, |sc| sc.offset);
+            s = n.parent;
+        }
+        p
+    }
+
+    fn clip_contains(&self, item: ItemId, clip: u32, p_item: [f32; 2]) -> bool {
+        let Some(&(node, r)) = self.items.get(&item).and_then(|it| it.clips.get(&clip)) else {
+            return true;
+        };
+        let o = self.node_origin(item, node);
+        let q = [p_item[0] - o[0], p_item[1] - o[1]];
+        q[0] >= r[0] && q[0] < r[0] + r[2] && q[1] >= r[1] && q[1] < r[1] + r[3]
+    }
+
+    /// The hit map a press on `item` is tested against: the newest whose content has flipped.
+    fn shown_map(&self, item: ItemId) -> Option<Arc<HitMap>> {
+        let it = self.items.get(&item)?;
+        it.hit.iter().rev().find(|(_, t)| *t <= self.flipped_turn).or(it.hit.first()).map(|(m, _)| m.clone())
+    }
+
+    /// Hit test at a device point: the topmost item, then its regions (`02e` §10.2).
+    pub fn hit(&self, p: [f32; 2]) -> Option<(ItemId, NodeRef, u32, [f32; 2], u32)> {
+        let mut ids: Vec<ItemId> = self.items.keys().copied().collect();
+        ids.sort_unstable_by(|a, b| b.cmp(a));
+        for id in ids {
+            let it = &self.items[&id];
+            let local = [p[0] - it.pos[0], p[1] - it.pos[1]];
+            if !(local[0] >= 0.0 && local[1] >= 0.0 && local[0] < it.size[0] && local[1] < it.size[1]) {
+                continue;
+            }
+            let map = self.shown_map(id)?;
+            let to_node = |slot: u32, q: [f32; 2]| {
+                let o = self.node_origin(id, slot);
+                Some([q[0] - o[0], q[1] - o[1]])
+            };
+            let in_clip = |clip: u32, q: [f32; 2]| self.clip_contains(id, clip, q);
+            if let Some((i, q)) = map.lookup(local, to_node, in_clip) {
+                let r = map.regions()[i];
+                return Some((id, r.target, r.bind_gen, q, r.flags));
+            }
+            return None;
+        }
+        None
+    }
+
+    // ── input ────────────────────────────────────────────────────────────────────────────────
+
+    /// A click at a device point: press and release through the hit test, with the binding
+    /// generation of the region the user saw.
+    pub fn click_at(&mut self, p: [f32; 2]) -> bool {
+        let Some((item, node, bind_gen, local, _)) = self.hit(p) else {
+            return false;
+        };
+        self.focus = Some(item);
+        self.stats.presses += 1;
+        let s1 = self.next_seq();
+        self.queue.push_back(UiEvent::Pointer { seq: s1, source: PointerSource::Mouse, item, node, bind_gen, kind: PointerKind::Press { button: button::LEFT, clicks: 1 }, local, mods: Mods(0), pen: None, time: 0 });
+        let s2 = self.next_seq();
+        self.queue.push_back(UiEvent::Pointer { seq: s2, source: PointerSource::Mouse, item, node, bind_gen, kind: PointerKind::Release { button: button::LEFT }, local, mods: Mods(0), pen: None, time: 0 });
+        self.pump();
+        true
+    }
+
+    /// A key for the focused item, with the text the Stage's keymap gives it.
+    pub fn key(&mut self, ks: u32, mods: Mods, text: Option<&str>) {
+        let Some(item) = self.focus else {
+            return;
+        };
+        let seq = self.next_seq();
+        self.queue.push_back(UiEvent::Key { seq, item, keysym: ks, code: ks, pressed: true, repeat: false, mods, text: text.map(Into::into), time: 0 });
+    }
+
+    /// Types `s`, one key per character.
+    pub fn type_keys(&mut self, s: &str) {
+        for ch in s.chars() {
+            let ks = if (ch as u32) < 0x100 { ch as u32 } else { 0x0100_0000 + ch as u32 };
+            self.key(ks, Mods(0), Some(&ch.to_string()));
+        }
+    }
+
+    /// An input-method event for the focused item.
+    pub fn ime(&mut self, ev: ImeEvent) {
+        let Some(item) = self.focus else {
+            return;
+        };
+        let seq = self.next_seq();
+        self.queue.push_back(UiEvent::Ime { seq, item, ev, time: 0 });
+    }
+
+    /// Wheel over a device point: the Stage scrolls the innermost scroll viewport under it and
+    /// tells Content the new offset; Content is not needed for the scroll itself.
+    pub fn wheel(&mut self, p: [f32; 2], dy: f32) -> bool {
+        let mut best: Option<(ItemId, u32, f32)> = None;
+        for (&id, it) in &self.items {
+            let local = [p[0] - it.pos[0], p[1] - it.pos[1]];
+            for (&slot, n) in &it.nodes {
+                if let Some(s) = n.scroll {
+                    let o = self.node_origin(id, n.parent);
+                    let v = s.viewport;
+                    let (x0, y0) = (o[0] + v[0], o[1] + v[1]);
+                    if local[0] >= x0 && local[0] < x0 + v[2] && local[1] >= y0 && local[1] < y0 + v[3] {
+                        let area = v[2] * v[3];
+                        if best.is_none_or(|b| area < b.2) {
+                            best = Some((id, slot, area));
+                        }
+                    }
+                }
+            }
+        }
+        let Some((id, slot, _)) = best else {
+            return false;
+        };
+        let Some(s) = self.items.get_mut(&id).and_then(|it| it.nodes.get_mut(&slot)).and_then(|n| n.scroll.as_mut()) else {
+            return false;
+        };
+        let old = s.offset;
+        s.offset = (s.offset + dy).clamp(0.0, s.max());
+        if s.offset != old {
+            self.stats.scroll_events += 1;
+            let off = s.offset;
+            self.queue.push_back(UiEvent::Scroll { item: id, slot, offset: [0.0, off] });
+        }
+        true
+    }
+
+    /// The Stage's offset of a scroll node.
+    pub fn scroll_offset(&self, item: ItemId, slot: u32) -> Option<f32> {
+        self.items.get(&item)?.nodes.get(&slot)?.scroll.map(|s| s.offset)
+    }
+
+    // ── what was published ───────────────────────────────────────────────────────────────────
+
+    fn read(&self, r: ArenaRange) -> Vec<Prim> {
+        let mut out = vec![Prim { a: [0.0; 4], colour: 0, style: 0, node: 0, clip: 0 }; r.count as usize];
+        if let Some(b) = self.blocks.get(r.block as usize) {
+            let _ = b.read(r.first, &mut out);
+        }
+        out
+    }
+
+    /// Every prim an item draws at its level, in draw order, with its node's origin in item
+    /// space.
+    pub fn prims(&self, item: ItemId) -> Vec<(Prim, [f32; 2])> {
+        let Some(it) = self.items.get(&item) else {
+            return Vec::new();
+        };
+        let ranges: Vec<ArenaRange> = if it.level == Lod::Live && !it.chunks.is_empty() { it.chunks.clone() } else { it.summary.into_iter().collect() };
+        let mut out = Vec::new();
+        for r in ranges {
+            for p in self.read(r) {
+                let o = self.node_origin(item, p.node);
+                out.push((p, o));
+            }
+        }
+        out
+    }
+
+    /// Glyph prims drawn by an item.
+    pub fn glyph_count(&self, item: ItemId) -> usize {
+        self.prims(item).iter().filter(|(p, _)| p.kind_bits() == Kind::Glyph as u32).count()
+    }
+}
+
+// ── the test protocol ────────────────────────────────────────────────────────────────────────
+
+/// Why a text is not readable (`05am` §4: the five failures it rejects by name).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unreadable {
+    Missing,
+    Transparent,
+    Moved,
+    Clipped,
+    Covered,
+}
+
+/// The result of the readable check.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Readable {
+    pub glyphs: u32,
+    pub inked_px: u32,
+    pub visible_px: u32,
+    pub min_contrast: f32,
+    pub verdict: Result<(), Unreadable>,
+}
+
+fn lin(c: f32) -> f32 {
+    if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+}
+
+fn luminance(rgba: u32) -> f32 {
+    let a = ((rgba >> 24) & 255) as f32 / 255.0;
+    let un = |s: u32| if a > 0.0 { (((rgba >> s) & 255) as f32 / 255.0 / a).min(1.0) } else { 0.0 };
+    0.2126 * lin(un(0)) + 0.7152 * lin(un(8)) + 0.0722 * lin(un(16))
+}
+
+fn contrast(a: u32, b: u32) -> f32 {
+    let (la, lb) = (luminance(a), luminance(b));
+    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+}
+
+/// Canvas background behind items that draw no opaque box.
+pub const CANVAS: u32 = crate::style::rgba(30, 33, 40, 255);
+
+impl StageDouble {
+    /// Attaches a test session: the accessibility tree with its name index.
+    pub fn attach(&mut self) {
+        self.c.access = Some(Access::attach(true));
+        let w = &mut self.c.w;
+        let all: Vec<NodeIdx> = (0..w.rows.live.len() as u32).filter(|n| w.rows.is_live(*n)).collect();
+        w.sem_dirty.extend(all);
+        self.pump();
+    }
+
+    fn access(&self) -> Option<&Access> {
+        self.c.access.as_ref()
+    }
+
+    /// `find(name, role)`: an index lookup (`02f` §16.2).
+    pub fn find(&self, role: Role, name: &str) -> Option<NodeIdx> {
+        self.access()?.find(role, name)
+    }
+
+    /// The device rectangle of a row: its box through its owner's node, with scroll offsets.
+    pub fn node_rect(&self, n: NodeIdx) -> Option<[f32; 4]> {
+        let w = &self.c.w;
+        if !w.rows.is_live(n) {
+            return None;
+        }
+        let item = w.rows.item[n as usize];
+        let it = self.items.get(&item)?;
+        let owner = if w.owners.contains_key(&n) && !matches!(w.rows.kind[n as usize], crate::rows::NodeKind::Scroll | crate::rows::NodeKind::List) { n } else { w.rows.boundary[n as usize] };
+        let root = w.items.get(&item).map_or(NIL, |i| i.root);
+        let slot = w.rows.inner[owner as usize];
+        let o = if owner == root { [0.0, 0.0] } else { self.node_origin(item, slot) };
+        let p = if owner == n { [0.0, 0.0] } else { w.pos_in(n, owner) };
+        let b = w.rows.lbox[n as usize];
+        Some([it.pos[0] + o[0] + p[0], it.pos[1] + o[1] + p[1], b.w, b.h])
+    }
+
+    /// `Click`: resolves the control by name, takes the centre of its region and synthesises
+    /// the press and release through the hit test, so the real routing is exercised.
+    pub fn click(&mut self, role: Role, name: &str) -> Result<(), String> {
+        let n = self.find(role, name).ok_or_else(|| format!("no {role:?} named {name:?}"))?;
+        let r = self.node_rect(n).ok_or("the control has no box")?;
+        let p = [r[0] + r[2] * 0.5, r[1] + r[3] * 0.5];
+        match self.hit(p) {
+            Some((_, target, _, _, _)) if target.0 == n => {}
+            Some((_, target, _, _, _)) => return Err(format!("{name:?} is covered by row {}", target.0)),
+            None => return Err(format!("nothing to press at {p:?}")),
+        }
+        self.click_at(p);
+        Ok(())
+    }
+
+    /// `Text`: enters through the input-method commit path (`02e` §10.2).
+    pub fn text(&mut self, s: &str) {
+        self.ime(ImeEvent::Commit { text: s.into() });
+        self.pump();
+    }
+
+    /// `Key`.
+    pub fn press_key(&mut self, ks: u32, mods: Mods) {
+        let text = match ks {
+            keysym::RETURN | keysym::TAB | keysym::ESCAPE | keysym::BACKSPACE => None,
+            k if (0x20..0x7f).contains(&k) && !mods.has(Mods::CTRL) => char::from_u32(k).map(|c| c.to_string()),
+            _ => None,
+        };
+        self.key(ks, mods, text.as_deref());
+        self.pump();
+    }
+
+    fn holds(&self, wait: &Wait) -> bool {
+        let Some(a) = self.access() else {
+            return false;
+        };
+        match wait {
+            Wait::Visible(role, name) => a.find_all(*role, name).into_iter().any(|n| self.visible(n)),
+            Wait::Absent(role, name) => a.find_all(*role, name).is_empty(),
+            Wait::Value(role, name, v) => a.find_all(*role, name).into_iter().any(|n| a.values.get(&n).is_some_and(|x| &**x == v)),
+            Wait::Focused(role, name) => a.find_all(*role, name).into_iter().any(|n| self.c.w.focus.is_some_and(|f| f.1 == n)),
+        }
+    }
+
+    /// A row is visible when its item is shown and its box has a non-empty part inside the item,
+    /// inside every scroll viewport above it, and on the output.
+    pub fn visible(&self, n: NodeIdx) -> bool {
+        let Some(r) = self.node_rect(n) else {
+            return false;
+        };
+        let item = self.c.w.rows.item[n as usize];
+        let Some(it) = self.items.get(&item) else {
+            return false;
+        };
+        let mut x0 = r[0].max(it.pos[0]).max(0.0);
+        let mut y0 = r[1].max(it.pos[1]).max(0.0);
+        let mut x1 = (r[0] + r[2]).min(it.pos[0] + it.size[0]).min(self.output[0]);
+        let mut y1 = (r[1] + r[3]).min(it.pos[1] + it.size[1]).min(self.output[1]);
+        let w = &self.c.w;
+        let mut p = w.rows.parent[n as usize];
+        while p != NIL {
+            if w.lists.contains_key(&p)
+                && let Some(v) = self.node_rect(p)
+            {
+                x0 = x0.max(v[0]);
+                y0 = y0.max(v[1]);
+                x1 = x1.min(v[0] + v[2]);
+                y1 = y1.min(v[1] + v[3]);
+            }
+            p = w.rows.parent[p as usize];
+        }
+        x1 > x0 && y1 > y0
+    }
+
+    /// `Wait`: re-evaluated at the end of turns, with a deadline in turns.
+    pub fn wait(&mut self, wait: Wait, turns: u32) -> Result<(), String> {
+        for _ in 0..turns.max(1) {
+            if self.holds(&wait) {
+                return Ok(());
+            }
+            self.pump();
+        }
+        if self.holds(&wait) { Ok(()) } else { Err(format!("timed out waiting for {wait:?}")) }
+    }
+
+    /// The "readable" definition (`05am` §4) evaluated on what Content published, with no GPU:
+    /// glyph prims inside the control's box, rasterised on the CPU at the size shown; ink against
+    /// the nearest opaque prim beneath; pixels inside the output, the clip and not under an
+    /// opaque prim drawn later.
+    pub fn readable(&mut self, n: NodeIdx) -> Readable {
+        let none = Readable { glyphs: 0, inked_px: 0, visible_px: 0, min_contrast: 0.0, verdict: Err(Unreadable::Missing) };
+        let Some(r) = self.node_rect(n) else {
+            return none;
+        };
+        let item = self.c.w.rows.item[n as usize];
+        let Some(it) = self.items.get(&item) else {
+            return none;
+        };
+        let pos = it.pos;
+        let prims = self.prims(item);
+        let mut glyphs = 0u32;
+        let mut inked = 0u32;
+        let mut visible = 0u32;
+        let mut min_c = f32::MAX;
+        let mut transparent = false;
+        let mut elsewhere = 0u32;
+        let (rx0, ry0, rx1, ry1) = (r[0], r[1], r[0] + r[2], r[1] + r[3]);
+        for (k, (p, o)) in prims.iter().enumerate() {
+            if p.kind_bits() != Kind::Glyph as u32 {
+                continue;
+            }
+            let (gx, gy) = (pos[0] + o[0] + p.a[0], pos[1] + o[1] + p.a[1]);
+            let inside = gx >= rx0 - 1.0 && gx < rx1 && gy > ry0 && gy <= ry1 + 1.0;
+            if !inside {
+                elsewhere += 1;
+                continue;
+            }
+            let (slot, inst) = (p.a[2].to_bits(), p.a[3].to_bits());
+            let (Some((face, gid)), Some((_, size))) = (self.c.w.text.glyph_of_slot(slot), self.c.w.text.font_of_inst(inst)) else {
+                continue;
+            };
+            let bin = ((gx.fract() * 4.0 + 0.5) as u8) & 3;
+            let Some(mask) = self.c.w.text.coverage(face, gid, size, bin) else {
+                continue;
+            };
+            glyphs += 1;
+            // Background: the nearest opaque rect drawn before the glyph under its origin.
+            let bg = prims[..k]
+                .iter()
+                .rev()
+                .find(|(q, qo)| {
+                    q.kind_bits() == Kind::Rect as u32 && (q.colour >> 24) == 255 && {
+                        let (x, y) = (pos[0] + qo[0] + q.a[0], pos[1] + qo[1] + q.a[1]);
+                        gx >= x && gx < x + q.a[2] && gy - 1.0 >= y && gy - 1.0 < y + q.a[3]
+                    }
+                })
+                .map_or(CANVAS, |(q, _)| q.colour);
+            let c = if p.colour >> 24 == 0 { 1.0 } else { contrast(p.colour, bg) };
+            if p.colour >> 24 == 0 {
+                transparent = true;
+            }
+            min_c = min_c.min(c);
+            let (x0, y0) = (gx.floor() as i32 + mask.left, gy.round() as i32 - mask.top);
+            for yy in 0..mask.height as i32 {
+                for xx in 0..mask.width as i32 {
+                    if mask.alpha[(yy as u32 * mask.width + xx as u32) as usize] < 64 {
+                        continue;
+                    }
+                    inked += 1;
+                    let (px, py) = ((x0 + xx) as f32 + 0.5, (y0 + yy) as f32 + 0.5);
+                    if px < 0.0 || py < 0.0 || px >= self.output[0] || py >= self.output[1] {
+                        continue;
+                    }
+                    if p.clip != 0 && !self.clip_contains(item, p.clip, [px - pos[0], py - pos[1]]) {
+                        continue;
+                    }
+                    let covered = prims[k + 1..].iter().any(|(q, qo)| {
+                        q.kind_bits() == Kind::Rect as u32 && (q.colour >> 24) == 255 && {
+                            let (x, y) = (pos[0] + qo[0] + q.a[0], pos[1] + qo[1] + q.a[1]);
+                            px >= x && px < x + q.a[2] && py >= y && py < y + q.a[3]
+                        }
+                    });
+                    if !covered {
+                        visible += 1;
+                    }
+                }
+            }
+        }
+        let verdict = if glyphs == 0 {
+            if elsewhere > 0 && self.c.w.text_of(n).is_some_and(|t| !t.trim().is_empty()) { Err(Unreadable::Moved) } else { Err(Unreadable::Missing) }
+        } else if transparent || min_c < 3.0 {
+            Err(Unreadable::Transparent)
+        } else if (visible as f32) < 0.75 * inked as f32 {
+            // Tell clipping from covering: count again without the covering test.
+            Err(if self.uncovered_but_clipped(&prims, n) { Unreadable::Clipped } else { Unreadable::Covered })
+        } else {
+            Ok(())
+        };
+        Readable { glyphs, inked_px: inked, visible_px: visible, min_contrast: if min_c == f32::MAX { 0.0 } else { min_c }, verdict }
+    }
+
+    fn uncovered_but_clipped(&self, prims: &[(Prim, [f32; 2])], n: NodeIdx) -> bool {
+        let item = self.c.w.rows.item[n as usize];
+        let pos = self.items.get(&item).map_or([0.0, 0.0], |i| i.pos);
+        prims.iter().any(|(p, o)| p.kind_bits() == Kind::Glyph as u32 && p.clip != 0 && !self.clip_contains(item, p.clip, [o[0] + p.a[0], o[1] + p.a[1] - 2.0]) && pos[0] >= 0.0)
+    }
+}
+
+/// A headless Content with one block of plain memory and plain tables, over `fonts`.
+pub fn headless_content(fonts: Arc<lince_wire::FontDb>) -> Result<(Content, Arc<PlainBlock>), String> {
+    let (block, grant) = PlainBlock::new(BLOCK_PRIMS);
+    let (_, styles) = lince_wire::PlainTable::new::<lince_wire::Style>(4096);
+    let (_, styles) = styles.split_at(lince_wire::slots::STAGE_STYLES);
+    let (_, fonts_w) = lince_wire::PlainTable::new::<lince_wire::FontInstGpu>(256);
+    let (_, glyphs) = lince_wire::PlainTable::new::<lince_wire::GlyphInfo>(16_384);
+    let grants = lince_wire::ContentGrants { block_index: 0, block: grant, styles, font_insts: fonts_w, glyph_info: glyphs };
+    let c = Content::new(grants, fonts)?;
+    let _ = hit_flags::CLICK;
+    Ok((c, block))
+}

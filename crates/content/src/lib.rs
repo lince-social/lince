@@ -1,1 +1,31 @@
-//! The Content thread of the new interface core (`04c` C11, `02b`, `02c`).
+//! The Content thread of the new interface core (`04c` C11, `02b` Parts 4–5, `02c` Parts 6–7,
+//! `02f` Part 16; examples `05e`, `05b`, `05f`, `05h` §8–9).
+//!
+//! | Module | Contents |
+//! | --- | --- |
+//! | [`reactive`] | values that name their readers, computations, turns, scopes, named events |
+//! | [`rows`], [`style`] | components as rows; interned styles |
+//! | [`template`] | a definition compiled once, instanced many times |
+//! | [`layout`], [`list`] | five passes with boundaries; Stage-owned scrolling; virtual lists |
+//! | [`text`] | the word path, Parley paragraphs and fields, sessions, keys |
+//! | [`encode`] | rows into primitives in granted arena blocks; chunks, props, hit maps |
+//! | [`store`], [`bus`] | the Record store; the row changes it takes in |
+//! | [`access`] | the accessibility tree and the name index of the test protocol |
+//! | [`content`] | the thread: events, turns, deferred units, the loop |
+//! | [`harness`] | a stage double, the test protocol, the "readable" definition |
+//! | [`world`] | all Content state and the API components build with |
+
+pub mod access;
+pub mod bus;
+pub mod content;
+pub mod encode;
+pub mod harness;
+pub mod layout;
+pub mod list;
+pub mod reactive;
+pub mod rows;
+pub mod store;
+pub mod style;
+pub mod template;
+pub mod text;
+pub mod world;

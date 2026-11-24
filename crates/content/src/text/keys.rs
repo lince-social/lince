@@ -1,0 +1,23 @@
+//! XKB keysyms of the keys native fields act on. Text comes from the Stage with the key
+//! (`UiEvent::Key::text`, composed there from the keymap and the compose state, R8); Content
+//! never maps keysyms to characters (`main`, 24 November).
+
+pub mod keysym {
+    pub const BACKSPACE: u32 = 0xff08;
+    pub const TAB: u32 = 0xff09;
+    pub const RETURN: u32 = 0xff0d;
+    pub const ESCAPE: u32 = 0xff1b;
+    pub const DELETE: u32 = 0xffff;
+    pub const HOME: u32 = 0xff50;
+    pub const LEFT: u32 = 0xff51;
+    pub const UP: u32 = 0xff52;
+    pub const RIGHT: u32 = 0xff53;
+    pub const DOWN: u32 = 0xff54;
+    pub const END: u32 = 0xff57;
+    pub const SPACE: u32 = 0x20;
+    pub const LOWER_A: u32 = 0x61;
+    pub const LOWER_C: u32 = 0x63;
+    pub const LOWER_V: u32 = 0x76;
+    pub const LOWER_X: u32 = 0x78;
+    pub const LOWER_Z: u32 = 0x7a;
+}

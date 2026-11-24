@@ -1,0 +1,694 @@
+//! All the state of the Content thread, and the API components build with (`02b` §4.1:
+//! "Built-in tools are Rust functions that create nodes and bindings inside a scope").
+//!
+//! A component cannot move an item, touch the GPU, keep Record data of its own, call the
+//! backend and wait, or hold anything after its scope is gone (`05ah`, last table): it gets
+//! rows to build, values to read (the store's cells) and edits to request.
+
+use crate::bus::{FieldId, RecordId};
+use crate::encode::Encoder;
+use crate::list::ListState;
+use crate::reactive::{Host, Rt, RtExt, ScopeId};
+use crate::rows::{dirty, Action, NodeIdx, NodeKind, Rows, Semantics, TextData, TextSource, NIL};
+use crate::store::Store;
+use crate::style::{LayoutStyle, Styles, TextStyle, TextStyleId, Visual};
+use crate::template::{Instance, Template};
+use crate::text::TextSys;
+use lince_wire::gpu::NONE;
+use lince_wire::{CursorShape, ItemId, Lod, PropPatch, ShellRequest};
+use rustc_hash::{FxHashMap, FxHashSet};
+use std::rc::Rc;
+use std::sync::Arc;
+
+/// Builds an item's presentation under its root node, inside the item's scope.
+pub type Builder = Rc<dyn Fn(&mut World, ItemId, NodeIdx)>;
+
+/// A registered action: what a click on a control with `Action::Id(id, args)` runs.
+pub type ActionFn = Rc<dyn Fn(&mut World, NodeIdx, [u32; 2])>;
+
+/// Where an editable field's text lives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FieldBinding {
+    /// The field's own text (a search box, a new task).
+    Local,
+    /// A Record's field, through its text session (C3).
+    Cell { record: RecordId, field: FieldId },
+}
+
+/// An editable field node's side data.
+pub struct FieldState {
+    pub field: crate::text::field::Field,
+    pub binding: FieldBinding,
+    pub on_submit: Option<Action>,
+}
+
+/// A chunk owner: a node that has its own chunk and inner node (an item root, a list row, an
+/// editable field) or a scroll container (its inner node is the Stage-owned content node).
+#[derive(Clone, Debug, Default)]
+pub struct Owner {
+    pub slot: u32,
+    /// Parent inner slot, `NONE` for the item's own space.
+    pub parent_slot: u32,
+    /// Local translation inside the parent node.
+    pub xf: [f32; 2],
+    /// The `PropPatch::Add` has been sent.
+    pub added: bool,
+    /// Range of the published chunk, if any.
+    pub chunk: Option<lince_wire::ArenaRange>,
+    /// Clip slot the owner's content is clipped by (a scroll viewport), 0 = none.
+    pub clip: u32,
+    pub clip_rect: [f32; 4],
+    /// Scroll viewport and content size last sent.
+    pub scroll: Option<([f32; 4], [f32; 2])>,
+}
+
+/// An item's presentation (`02b` §4.2 "Activation by demand").
+pub struct Item {
+    pub id: ItemId,
+    pub root: NodeIdx,
+    pub scope: Option<ScopeId>,
+    pub size: [f32; 2],
+    pub size_serial: u32,
+    pub px_per_logical: f32,
+    pub demand: Lod,
+    pub builder: Option<Builder>,
+    /// Published Live chunk owners, in paint order.
+    pub chunks: Vec<NodeIdx>,
+    /// Range of the published summary chunk.
+    pub summary: Option<lince_wire::ArenaRange>,
+    /// The stored title: the summary label and the accessible name of the placement.
+    pub title: Arc<str>,
+    /// The Record the item shows, when it shows one (a card): its title is the summary.
+    pub record: Option<RecordId>,
+    /// Inner slots of the summary chunk (identity, label) and its clip.
+    pub summary_slots: Option<(u32, u32, u32)>,
+    pub summary_dirty: bool,
+    /// Last natural size reported.
+    pub natural: Option<[f32; 2]>,
+    /// Props to send with the next update (removals, clips).
+    pub props: Vec<PropPatch>,
+    /// Content laid out for `size_serial` not yet published.
+    pub serial_dirty: bool,
+    /// Live demand ended at this time; released 2 s later.
+    pub release_at: Option<u64>,
+}
+
+impl Item {
+    pub fn new(id: ItemId, title: &str) -> Self {
+        Item {
+            id,
+            root: NIL,
+            scope: None,
+            size: [0.0, 0.0],
+            size_serial: 0,
+            px_per_logical: 1.0,
+            demand: Lod::Hidden,
+            builder: None,
+            chunks: Vec::new(),
+            summary: None,
+            title: title.into(),
+            record: None,
+            summary_slots: None,
+            summary_dirty: false,
+            natural: None,
+            props: Vec::new(),
+            serial_dirty: false,
+            release_at: None,
+        }
+    }
+
+    pub fn is_live(&self) -> bool {
+        self.root != NIL
+    }
+}
+
+/// Counters for the turn records, tests and measurements.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WorldStats {
+    pub nodes_built: u64,
+    pub layouts: u64,
+    pub text_layouts: u64,
+    pub chunks_encoded: u64,
+    pub prims_encoded: u64,
+    pub hit_maps: u64,
+    pub presses_dropped: u64,
+    pub items_built: u64,
+    pub items_released: u64,
+}
+
+/// The state of the Content thread.
+pub struct World {
+    pub rt: Rt<World>,
+    pub rows: Rows,
+    pub styles: Styles,
+    pub text: TextSys,
+    pub fields: FxHashMap<NodeIdx, FieldState>,
+    pub store: Store,
+    pub items: FxHashMap<ItemId, Item>,
+    pub lists: FxHashMap<NodeIdx, ListState>,
+    pub templates: Vec<Arc<Template>>,
+    pub instances: Vec<Option<Instance>>,
+    pub(crate) instance_free: Vec<u32>,
+    pub actions: Vec<ActionFn>,
+    pub enc: Encoder,
+    pub owners: FxHashMap<NodeIdx, Owner>,
+    /// Content's keyboard focus inside native content (C12.1: the Stage's focus names the item).
+    pub focus: Option<(ItemId, NodeIdx)>,
+    /// The press being held: (item, node, button); its release acts on it.
+    pub pressed: Option<(ItemId, NodeIdx)>,
+    /// Owners to re-encode.
+    pub paint_dirty: FxHashSet<NodeIdx>,
+    pub layout_dirty: FxHashSet<ItemId>,
+    pub hit_dirty: FxHashSet<ItemId>,
+    pub sem_dirty: FxHashSet<NodeIdx>,
+    /// Owners whose position inside their parent may have changed.
+    pub moved_owners: FxHashSet<NodeIdx>,
+    pub(crate) layout_resized: FxHashSet<NodeIdx>,
+    /// The item whose presentation is being built.
+    pub building: Option<ItemId>,
+    pub ime_dirty: bool,
+    /// Native selections offered to the Stage, by id.
+    pub selections: FxHashMap<u32, Arc<str>>,
+    pub next_selection: u32,
+    /// Shell requests for the next transaction.
+    pub shell: Vec<ShellRequest>,
+    pub now_ns: u64,
+    pub stats: WorldStats,
+    /// Messages for a status line (refusals, warnings).
+    pub notices: Vec<Arc<str>>,
+    /// Marked when any text session's save state changes; read by save-state labels.
+    pub(crate) status_signal: Option<crate::reactive::SignalId>,
+}
+
+impl Host for World {
+    fn rt(&mut self) -> &mut Rt<World> {
+        &mut self.rt
+    }
+
+    fn rt_ref(&self) -> &Rt<World> {
+        &self.rt
+    }
+
+    /// A row whose scope is disposed: its slot, chunk and clip go back through the Stage (G5),
+    /// and nothing can act on it any more (its version moves).
+    fn release_node(&mut self, n: u32) {
+        if !self.rows.is_live(n) {
+            return;
+        }
+        let item = self.rows.item[n as usize];
+        let parent = self.rows.parent[n as usize];
+        if let Some(o) = self.owners.remove(&n)
+            && let Some(it) = self.items.get_mut(&item)
+        {
+            if o.added {
+                it.props.push(PropPatch::Remove { slot: o.slot });
+            } else {
+                self.enc.unused_inner(o.slot);
+            }
+            if o.clip != 0 {
+                it.props.push(PropPatch::RemoveClip { slot: o.clip });
+            }
+        }
+        self.fields.remove(&n);
+        if let Some(l) = self.lists.remove(&n) {
+            crate::list::release(self, l);
+        }
+        if self.focus.is_some_and(|f| f.1 == n) {
+            self.focus = None;
+            self.ime_dirty = true;
+        }
+        if self.pressed.is_some_and(|p| p.1 == n) {
+            self.pressed = None;
+        }
+        if parent != NIL && self.rows.is_live(parent) {
+            self.rows.mark(parent, dirty::STRUCT | dirty::MEASURE);
+            self.paint_dirty.insert(self.rows.content_boundary(parent));
+            self.layout_dirty.insert(item);
+        }
+        self.paint_dirty.remove(&n);
+        self.moved_owners.remove(&n);
+        self.sem_dirty.remove(&n);
+        self.hit_dirty.insert(item);
+        self.rows.free_node(n);
+    }
+}
+
+impl World {
+    pub fn new(text: TextSys, styles: Styles, enc: Encoder) -> Self {
+        World {
+            rt: Rt::new(),
+            rows: Rows::new(),
+            styles,
+            text,
+            fields: FxHashMap::default(),
+            store: Store::default(),
+            items: FxHashMap::default(),
+            lists: FxHashMap::default(),
+            templates: Vec::new(),
+            instances: Vec::new(),
+            instance_free: Vec::new(),
+            actions: Vec::new(),
+            enc,
+            owners: FxHashMap::default(),
+            focus: None,
+            pressed: None,
+            paint_dirty: FxHashSet::default(),
+            layout_dirty: FxHashSet::default(),
+            hit_dirty: FxHashSet::default(),
+            sem_dirty: FxHashSet::default(),
+            moved_owners: FxHashSet::default(),
+            layout_resized: FxHashSet::default(),
+            building: None,
+            ime_dirty: false,
+            selections: FxHashMap::default(),
+            next_selection: 1,
+            shell: Vec::new(),
+            now_ns: 0,
+            stats: WorldStats::default(),
+            notices: Vec::new(),
+            status_signal: None,
+        }
+    }
+
+    // ── items ────────────────────────────────────────────────────────────────────────────────
+
+    /// Declares a native item and how its presentation is built. Nothing is built until the
+    /// views ask for it (Live demand).
+    pub fn add_item(&mut self, id: ItemId, title: &str, builder: Builder) {
+        let mut it = Item::new(id, title);
+        it.builder = Some(builder);
+        self.items.insert(id, it);
+    }
+
+    /// Builds an item's presentation: a root row and whatever the builder makes, all owned by
+    /// one scope (`02b` §4.2 "Live → build nodes ... bind signals, lay out, encode").
+    pub fn build_item(&mut self, id: ItemId) {
+        let Some(it) = self.items.get(&id) else {
+            return;
+        };
+        if it.is_live() {
+            return;
+        }
+        let Some(builder) = it.builder.clone() else {
+            return;
+        };
+        let root_scope = self.rt.root();
+        let scope = self.new_scope_in(root_scope);
+        let saved = self.building.replace(id);
+        let root = self.within(scope, |w| {
+            let root = w.owner_node(NIL, NodeKind::Box, LayoutStyle::column().w(crate::style::Sizing::Fill(1.0)).h(crate::style::Sizing::Fill(1.0)), Visual::NONE);
+            builder(w, id, root);
+            root
+        });
+        self.building = saved;
+        let it = self.items.get_mut(&id).expect("checked above");
+        it.root = root;
+        it.scope = Some(scope);
+        it.serial_dirty = true;
+        self.layout_dirty.insert(id);
+        self.hit_dirty.insert(id);
+        self.stats.items_built += 1;
+    }
+
+    /// Disposes an item's presentation (rows, bindings, chunks, demand); its settings, its text
+    /// sessions with unsaved edits and its stored title stay (`05e` §11).
+    pub fn release_item(&mut self, id: ItemId) {
+        let Some(it) = self.items.get_mut(&id) else {
+            return;
+        };
+        let Some(scope) = it.scope.take() else {
+            return;
+        };
+        it.root = NIL;
+        self.dispose(scope);
+        self.layout_dirty.remove(&id);
+        self.hit_dirty.insert(id);
+        self.stats.items_released += 1;
+    }
+
+    /// Replaces an item's root layout style (its sizing on the canvas).
+    pub fn set_root_style(&mut self, id: ItemId, l: LayoutStyle, v: Visual) {
+        let Some(root) = self.items.get(&id).map(|i| i.root) else {
+            return;
+        };
+        if root == NIL {
+            return;
+        }
+        let (lid, vid) = (self.styles.intern_layout(l), self.styles.intern_visual(v));
+        self.rows.lstyle[root as usize] = lid;
+        self.rows.vstyle[root as usize] = vid;
+        self.rows.mark(root, dirty::MEASURE);
+        self.layout_dirty.insert(id);
+        self.paint_dirty.insert(root);
+    }
+
+    // ── building rows ────────────────────────────────────────────────────────────────────────
+
+    fn item_of(&self, parent: NodeIdx) -> ItemId {
+        if parent != NIL { self.rows.item[parent as usize] } else { self.building.unwrap_or(0) }
+    }
+
+    fn attach(&mut self, parent: NodeIdx, n: NodeIdx) {
+        let item = self.rows.item[n as usize];
+        if parent != NIL {
+            self.rows.append(parent, n);
+            self.rows.mark(parent, dirty::STRUCT | dirty::MEASURE);
+        }
+        self.own_node(n);
+        self.layout_dirty.insert(item);
+        self.hit_dirty.insert(item);
+        self.sem_dirty.insert(n);
+        self.paint_dirty.insert(self.rows.boundary[n as usize]);
+        if self.owners.contains_key(&n) {
+            self.paint_dirty.insert(n);
+            self.moved_owners.insert(n);
+        }
+        self.stats.nodes_built += 1;
+    }
+
+    /// A row under `parent`, owned by the current scope.
+    pub fn node(&mut self, parent: NodeIdx, kind: NodeKind, l: LayoutStyle, v: Visual) -> NodeIdx {
+        let item = self.item_of(parent);
+        let (lid, vid) = (self.styles.intern_layout(l), self.styles.intern_visual(v));
+        let n = self.rows.alloc(kind, item, lid, vid);
+        if matches!(kind, NodeKind::Scroll | NodeKind::List) {
+            self.make_owner(n);
+        }
+        self.attach(parent, n);
+        n
+    }
+
+    /// A row with its own chunk and inner node: moving it never re-encodes it, and changing it
+    /// re-encodes only it (`02c` §6.2: list items, fields, repaint boundaries).
+    pub fn owner_node(&mut self, parent: NodeIdx, kind: NodeKind, l: LayoutStyle, v: Visual) -> NodeIdx {
+        let item = self.item_of(parent);
+        let (lid, vid) = (self.styles.intern_layout(l), self.styles.intern_visual(v));
+        let n = self.rows.alloc(kind, item, lid, vid);
+        self.make_owner(n);
+        self.attach(parent, n);
+        n
+    }
+
+    fn make_owner(&mut self, n: NodeIdx) {
+        let slot = self.enc.alloc_inner();
+        self.rows.inner[n as usize] = slot;
+        self.owners.insert(n, Owner { slot, parent_slot: NONE, ..Default::default() });
+    }
+
+    /// A label with fixed text (shaped once per distinct text through the word cache).
+    pub fn label(&mut self, parent: NodeIdx, l: LayoutStyle, style: TextStyle, text: &str) -> NodeIdx {
+        let ts = self.styles.intern_text(style);
+        let n = self.node(parent, NodeKind::Text, l, Visual::NONE);
+        let text: Arc<str> = text.into();
+        self.rows.text.insert(n, TextData { text: text.clone(), style: ts, source: TextSource::Static(text), layout: None, version: 0 });
+        n
+    }
+
+    /// A label whose text a computation keeps up to date (it re-runs when what it read changes).
+    pub fn bound_label(&mut self, parent: NodeIdx, l: LayoutStyle, style: TextStyle, f: impl FnMut(&mut World) -> Arc<str> + 'static) -> NodeIdx {
+        let ts = self.styles.intern_text(style);
+        let n = self.node(parent, NodeKind::Text, l, Visual::NONE);
+        self.rows.text.insert(n, TextData { text: Arc::from(""), style: ts, source: TextSource::Bound, layout: None, version: 0 });
+        let mut f = f;
+        self.effect(move |w| {
+            let t = f(w);
+            w.set_text(n, t);
+        });
+        n
+    }
+
+    /// An editable field. Bound to a cell, its text is the cell's (through the field's text
+    /// session); a change made elsewhere reaches it in the same turn.
+    pub fn field(&mut self, parent: NodeIdx, l: LayoutStyle, v: Visual, style: TextStyle, binding: FieldBinding, multiline: bool) -> NodeIdx {
+        let n = self.owner_node(parent, NodeKind::Editable, l, v);
+        self.init_field(n, style, binding, multiline);
+        n
+    }
+
+    /// Makes a node clickable.
+    pub fn on_click(&mut self, n: NodeIdx, action: Action) {
+        let h = self.rows.handlers.entry(n).or_default();
+        h.click = Some(action);
+        if h.cursor == CursorShape::Default {
+            h.cursor = CursorShape::Pointer;
+        }
+        // A replaced action is a new binding: presses aimed at the old one must not act (C12.3).
+        self.rows.ver[n as usize] = self.rows.ver[n as usize].wrapping_add(1);
+        self.hit_dirty.insert(self.rows.item[n as usize]);
+    }
+
+    /// Sets a node's semantics.
+    pub fn semantics(&mut self, n: NodeIdx, s: Semantics) {
+        self.rows.semantics.insert(n, s);
+        self.sem_dirty.insert(n);
+    }
+
+    /// Registers an action; returns its id.
+    pub fn register_action(&mut self, f: ActionFn) -> u32 {
+        self.actions.push(f);
+        (self.actions.len() - 1) as u32
+    }
+
+    // ── changing rows ────────────────────────────────────────────────────────────────────────
+
+    /// New text for a text node: measured, laid out and re-encoded this turn only if it differs.
+    pub fn set_text(&mut self, n: NodeIdx, text: Arc<str>) {
+        let Some(td) = self.rows.text.get_mut(&n) else {
+            return;
+        };
+        if td.text == text {
+            return;
+        }
+        td.text = text;
+        td.layout = None;
+        td.version = td.version.wrapping_add(1);
+        self.rows.mark(n, dirty::MEASURE);
+        let item = self.rows.item[n as usize];
+        self.layout_dirty.insert(item);
+        self.paint_dirty.insert(self.rows.boundary[n as usize]);
+        self.sem_dirty.insert(n);
+    }
+
+    /// New look for a node: re-encoded, never laid out (a colour rule, `05e` §4).
+    pub fn set_visual(&mut self, n: NodeIdx, v: Visual) {
+        let vid = self.styles.intern_visual(v);
+        if self.rows.vstyle[n as usize] == vid {
+            return;
+        }
+        self.rows.vstyle[n as usize] = vid;
+        self.paint_dirty.insert(self.rows.boundary[n as usize]);
+    }
+
+    /// New text style for a text node.
+    pub fn set_text_style(&mut self, n: NodeIdx, style: TextStyleId) {
+        if let Some(td) = self.rows.text.get_mut(&n)
+            && td.style != style
+        {
+            td.style = style;
+            td.layout = None;
+            self.rows.mark(n, dirty::MEASURE);
+            self.layout_dirty.insert(self.rows.item[n as usize]);
+            self.paint_dirty.insert(self.rows.boundary[n as usize]);
+        }
+    }
+
+    /// A field's text, caret or preedit changed: re-encode its chunk; its size may change.
+    pub fn field_changed(&mut self, n: NodeIdx) {
+        if !self.rows.is_live(n) {
+            return;
+        }
+        self.rows.mark(n, dirty::MEASURE);
+        self.layout_dirty.insert(self.rows.item[n as usize]);
+        self.paint_dirty.insert(n);
+        self.sem_dirty.insert(n);
+        if self.focus.is_some_and(|f| f.1 == n) {
+            self.ime_dirty = true;
+        }
+    }
+
+    /// Layout moved node `c` inside its parent.
+    pub(crate) fn moved(&mut self, c: NodeIdx) {
+        if self.owners.contains_key(&c) {
+            self.moved_owners.insert(c);
+        }
+        let b = self.rows.boundary[c as usize];
+        self.paint_dirty.insert(b);
+        self.hit_dirty.insert(self.rows.item[c as usize]);
+    }
+
+    /// Layout changed the size of node `n`.
+    pub(crate) fn resized(&mut self, n: NodeIdx) {
+        self.paint_dirty.insert(self.rows.boundary[n as usize]);
+        if self.owners.contains_key(&n) {
+            self.paint_dirty.insert(n);
+            self.moved_owners.insert(n);
+        }
+        self.hit_dirty.insert(self.rows.item[n as usize]);
+    }
+
+    /// The position of `n` in the space of its chunk owner (`owner` exclusive).
+    pub fn pos_in(&self, mut n: NodeIdx, owner: NodeIdx) -> [f32; 2] {
+        let mut p = [0.0f32, 0.0];
+        while n != owner && n != NIL {
+            let b = self.rows.lbox[n as usize];
+            p[0] += b.x;
+            p[1] += b.y;
+            n = self.rows.parent[n as usize];
+        }
+        p
+    }
+
+    /// The owner whose space `n`'s box is drawn in: the owner of its parent's content.
+    pub fn space_of(&self, n: NodeIdx) -> NodeIdx {
+        let p = self.rows.parent[n as usize];
+        if p == NIL { n } else { self.rows.content_boundary(p) }
+    }
+
+    // ── focus ────────────────────────────────────────────────────────────────────────────────
+
+    /// Moves Content's focus to `n` (or nowhere). Leaving a field ends its composition.
+    pub fn set_focus(&mut self, to: Option<NodeIdx>) {
+        let new = to.filter(|n| self.rows.is_live(*n)).map(|n| (self.rows.item[n as usize], n));
+        if new == self.focus {
+            return;
+        }
+        if let Some((_, old)) = self.focus
+            && let Some(fs) = self.fields.get_mut(&old)
+        {
+            fs.field.focused = false;
+            if fs.field.is_composing() {
+                let World { fields, text, .. } = self;
+                if let Some(fs) = fields.get_mut(&old) {
+                    fs.field.ime(text, &lince_wire::ImeEvent::Preedit { text: "".into(), cursor: None });
+                }
+            }
+            self.field_changed(old);
+        }
+        self.focus = new;
+        if let Some((_, n)) = new
+            && let Some(fs) = self.fields.get_mut(&n)
+        {
+            fs.field.focused = true;
+            self.field_changed(n);
+        }
+        self.ime_dirty = true;
+        if let Some(n) = to {
+            self.sem_dirty.insert(n);
+        }
+    }
+
+    /// Focusable nodes of an item, in tree order (Tab order, `02e` §10.2 "Focus").
+    pub fn focus_order(&self, item: ItemId) -> Vec<NodeIdx> {
+        let Some(root) = self.items.get(&item).map(|i| i.root).filter(|r| *r != NIL) else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        let mut stack = vec![root];
+        while let Some(n) = stack.pop() {
+            if self.rows.handlers.get(&n).is_some_and(|h| h.focusable) {
+                out.push(n);
+            }
+            let kids: Vec<NodeIdx> = self.rows.children(n).collect();
+            stack.extend(kids.into_iter().rev());
+        }
+        out
+    }
+
+    /// Text of a text, field or the first text below a node: the accessible name of controls
+    /// without a static one.
+    pub fn text_of(&self, n: NodeIdx) -> Option<Arc<str>> {
+        if let Some(t) = self.rows.text.get(&n) {
+            return Some(t.text.clone());
+        }
+        if let Some(f) = self.fields.get(&n) {
+            return Some(Arc::from(f.field.text()));
+        }
+        let mut stack: Vec<NodeIdx> = self.rows.children(n).collect();
+        stack.reverse();
+        while let Some(c) = stack.pop() {
+            if let Some(t) = self.rows.text.get(&c) {
+                return Some(t.text.clone());
+            }
+            let mut k: Vec<NodeIdx> = self.rows.children(c).collect();
+            k.reverse();
+            stack.extend(k);
+        }
+        None
+    }
+
+    /// The stored title of the items showing `record` changed (`05f` §11): their summary
+    /// chunks are rebuilt only if the revision is newer.
+    pub fn summary_title(&mut self, record: RecordId, title: Arc<str>, _rev: u64) {
+        let ids: Vec<ItemId> = self.items.values().filter(|i| i.record == Some(record)).map(|i| i.id).collect();
+        for id in ids {
+            if let Some(it) = self.items.get_mut(&id)
+                && it.title != title
+            {
+                it.title = title.clone();
+                it.summary_dirty = true;
+            }
+        }
+    }
+
+    /// The draft of a session has loaded: fields bound to it apply their held input (R19).
+    pub fn draft_loaded(&mut self, record: RecordId, field: FieldId, text: Arc<str>) {
+        let nodes: Vec<NodeIdx> = self.fields.iter().filter(|(_, f)| f.binding == FieldBinding::Cell { record, field }).map(|(n, _)| *n).collect();
+        for n in nodes {
+            let edits = {
+                let World { fields, text: sys, .. } = self;
+                let Some(fs) = fields.get_mut(&n) else { continue };
+                fs.field.draft_loaded(sys, &text)
+            };
+            for e in edits {
+                if let crate::text::field::Edit::Text(sp) = e {
+                    self.edit_text(record, field, sp.at, sp.delete, &sp.insert);
+                }
+            }
+            self.field_changed(n);
+        }
+    }
+
+    /// The save state of a field, tracked: a label showing it re-runs when it changes
+    /// ("Saving locally…", "Saved locally · syncing…", "Saved", `05f` §9).
+    pub fn save_status_tracked(&mut self, record: RecordId, field: FieldId) -> crate::text::session::SaveStatus {
+        let s = match self.status_signal {
+            Some(s) => s,
+            None => {
+                let root = self.rt.root();
+                let s = self.within(root, |w| w.signal(())).id;
+                self.status_signal = Some(s);
+                s
+            }
+        };
+        self.track_signal(s);
+        self.save_status(record, field)
+    }
+
+    /// A session's save state changed.
+    pub(crate) fn session_status_changed(&mut self, _record: RecordId, _field: FieldId) {
+        if let Some(s) = self.status_signal {
+            self.notify(s);
+        }
+    }
+
+    /// A template instance.
+    pub fn instance(&self, id: u32) -> Option<&Instance> {
+        self.instances.get(id as usize).and_then(|i| i.as_ref())
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::style::rgba;
+    use lince_wire::{FontInstGpu, GlyphInfo, PlainTable, Style};
+
+    pub fn world() -> World {
+        let text = crate::text::tests::text_sys();
+        let (_, styles) = PlainTable::new::<Style>(4096);
+        let (_, st) = styles.split_at(lince_wire::slots::STAGE_STYLES);
+        let _ = (FontInstGpu::default(), GlyphInfo::default());
+        let styles = Styles::new(st, TextStyle { face: 0, size: 14.0, line_height: 1.3, colour: rgba(20, 20, 20, 255) });
+        World::new(text, styles, Encoder::headless().0)
+    }
+}

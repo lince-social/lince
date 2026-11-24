@@ -1,0 +1,435 @@
+//! Components as rows (`02b` §4.1 "Nodes", `05e` §2).
+//!
+//! A node is not an object: it is a row in a set of columns. Hot columns are dense vectors
+//! indexed by [`NodeIdx`]; data only some nodes have (text, an editor, a scroll container, a
+//! virtual list, handlers, semantics) lives in sparse side tables keyed by the index. A node's
+//! version (`ver`) changes when its slot is freed and when it is rebound to another row of
+//! data; hit regions carry it as the binding generation (C12.3).
+
+use crate::style::{LayoutStyleId, TextStyleId, VisualId};
+use lince_wire::gpu::NONE;
+use lince_wire::{CursorShape, ItemId};
+use rustc_hash::FxHashMap;
+use std::sync::Arc;
+
+/// Index of a row in the node table.
+pub type NodeIdx = u32;
+/// "No node".
+pub const NIL: NodeIdx = u32::MAX;
+
+/// What a node is (`02b` §4.1, with the tuned design's real nodes for templates).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum NodeKind {
+    #[default]
+    Box,
+    /// A label or paragraph.
+    Text,
+    /// An editable text field.
+    Editable,
+    /// A scroll container: its content node is a Stage-owned scroll node.
+    Scroll,
+    /// A virtualising list: only rows near the viewport exist.
+    List,
+}
+
+/// Change propagation bits (`02a` §3.1).
+pub mod dirty {
+    /// Children list changed.
+    pub const STRUCT: u8 = 1;
+    /// Intrinsic size may have changed.
+    pub const MEASURE: u8 = 2;
+    /// Position inside the parent may have changed.
+    pub const PLACE: u8 = 4;
+    /// Prims must be re-encoded.
+    pub const PAINT: u8 = 8;
+    /// Accessible name, value or state changed.
+    pub const SEMANTIC: u8 = 16;
+    /// Some descendant has a bit (for traversal).
+    pub const CHILD: u8 = 32;
+    /// Hit geometry or handlers changed.
+    pub const HIT: u8 = 64;
+}
+
+/// A node's box, relative to its parent's border box, in logical px.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct LayoutBox {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+/// Layout caches (`02c` §6.1 `MeasureCache`).
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct MeasureCache {
+    pub nat_w: f32,
+    pub nat_w_ok: bool,
+    /// Height measured for width `h_for_w`.
+    pub nat_h: f32,
+    pub h_for_w: f32,
+    pub nat_h_ok: bool,
+}
+
+/// Where the text of a text node comes from.
+#[derive(Clone, Debug, PartialEq)]
+pub enum TextSource {
+    /// Fixed text (template labels: shaped once per template).
+    Static(Arc<str>),
+    /// Set by a binding.
+    Bound,
+}
+
+/// Side data of a `Text` node.
+#[derive(Clone, Debug)]
+pub struct TextData {
+    pub text: Arc<str>,
+    pub style: TextStyleId,
+    pub source: TextSource,
+    /// Laid-out text at the current wrap width; `None` until measured.
+    pub layout: Option<Arc<crate::text::TextLayout>>,
+    /// Bumped on every text change.
+    pub version: u32,
+}
+
+/// A built-in tool's action.
+pub type ActionClosure = Arc<dyn Fn(&mut crate::world::World, NodeIdx)>;
+
+/// What a press, click or key on a node does.
+#[derive(Clone)]
+pub enum Action {
+    /// A registered action with two arguments (templates, compositions).
+    Id(u32, [u32; 2]),
+    /// A closure (built-in tools).
+    Fn(ActionClosure),
+}
+
+impl std::fmt::Debug for Action {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Action::Id(id, a) => write!(f, "Action::Id({id}, {a:?})"),
+            Action::Fn(_) => write!(f, "Action::Fn"),
+        }
+    }
+}
+
+/// Handlers of a node: what its hit region does.
+#[derive(Clone, Debug, Default)]
+pub struct Handlers {
+    pub click: Option<Action>,
+    pub focusable: bool,
+    pub drag: bool,
+    pub cursor: CursorShape,
+}
+
+/// Accessible role (`02f` §16.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum Role {
+    #[default]
+    Group,
+    Label,
+    Button,
+    TextInput,
+    CheckBox,
+    List,
+    ListItem,
+    Window,
+}
+
+/// Semantics of a node (`02f` §16.1 `Semantics`).
+#[derive(Clone, Debug, Default)]
+pub struct Semantics {
+    pub role: Role,
+    /// Static name; when `None` and the node (or its first text descendant) has text, the text
+    /// is the name.
+    pub name: Option<Arc<str>>,
+    pub checked: Option<bool>,
+    pub disabled: bool,
+    pub secret: bool,
+    /// Position in set and set size (virtual lists, X3).
+    pub set: Option<(u32, u32)>,
+}
+
+/// The node table.
+#[derive(Default)]
+pub struct Rows {
+    pub parent: Vec<NodeIdx>,
+    pub first: Vec<NodeIdx>,
+    pub last: Vec<NodeIdx>,
+    pub next: Vec<NodeIdx>,
+    pub prev: Vec<NodeIdx>,
+    pub kind: Vec<NodeKind>,
+    pub lstyle: Vec<LayoutStyleId>,
+    pub vstyle: Vec<VisualId>,
+    pub dirty: Vec<u8>,
+    pub lbox: Vec<LayoutBox>,
+    pub cache: Vec<MeasureCache>,
+    pub item: Vec<ItemId>,
+    pub ver: Vec<u32>,
+    /// Inner slot when the node is a paint boundary (owns a chunk and a transform node). A
+    /// scroll container's inner slot is its Stage-owned content node.
+    pub inner: Vec<u32>,
+    /// The paint boundary whose chunk draws this node.
+    pub boundary: Vec<NodeIdx>,
+    /// Clip slot when the node clips its descendants.
+    pub clip: Vec<u32>,
+    pub live: Vec<bool>,
+    free: Vec<NodeIdx>,
+    count: usize,
+    // sparse side tables
+    pub text: FxHashMap<NodeIdx, TextData>,
+    pub handlers: FxHashMap<NodeIdx, Handlers>,
+    pub semantics: FxHashMap<NodeIdx, Semantics>,
+    /// Template instance a node is the root of.
+    pub instance: FxHashMap<NodeIdx, u32>,
+}
+
+impl Rows {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Live rows.
+    pub fn len(&self) -> usize {
+        self.count
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.count == 0
+    }
+
+    pub fn is_live(&self, n: NodeIdx) -> bool {
+        self.live.get(n as usize).copied().unwrap_or(false)
+    }
+
+    /// A new detached row.
+    pub fn alloc(&mut self, kind: NodeKind, item: ItemId, lstyle: LayoutStyleId, vstyle: VisualId) -> NodeIdx {
+        self.count += 1;
+        if let Some(n) = self.free.pop() {
+            let i = n as usize;
+            self.parent[i] = NIL;
+            self.first[i] = NIL;
+            self.last[i] = NIL;
+            self.next[i] = NIL;
+            self.prev[i] = NIL;
+            self.kind[i] = kind;
+            self.lstyle[i] = lstyle;
+            self.vstyle[i] = vstyle;
+            self.dirty[i] = dirty::MEASURE | dirty::PAINT | dirty::SEMANTIC | dirty::HIT;
+            self.lbox[i] = LayoutBox::default();
+            self.cache[i] = MeasureCache::default();
+            self.item[i] = item;
+            self.inner[i] = NONE;
+            self.boundary[i] = n;
+            self.clip[i] = NONE;
+            self.live[i] = true;
+            return n;
+        }
+        let n = self.parent.len() as NodeIdx;
+        self.parent.push(NIL);
+        self.first.push(NIL);
+        self.last.push(NIL);
+        self.next.push(NIL);
+        self.prev.push(NIL);
+        self.kind.push(kind);
+        self.lstyle.push(lstyle);
+        self.vstyle.push(vstyle);
+        self.dirty.push(dirty::MEASURE | dirty::PAINT | dirty::SEMANTIC | dirty::HIT);
+        self.lbox.push(LayoutBox::default());
+        self.cache.push(MeasureCache::default());
+        self.item.push(item);
+        self.ver.push(0);
+        self.inner.push(NONE);
+        self.boundary.push(n);
+        self.clip.push(NONE);
+        self.live.push(true);
+        n
+    }
+
+    /// The boundary that draws the children of `n`: `n` itself when it has its own chunk or is
+    /// a scroll container, else the one that draws `n`.
+    pub fn content_boundary(&self, n: NodeIdx) -> NodeIdx {
+        let i = n as usize;
+        if self.inner[i] != NONE || matches!(self.kind[i], NodeKind::Scroll | NodeKind::List) { n } else { self.boundary[i] }
+    }
+
+    /// Appends `child` as the last child of `parent`.
+    pub fn append(&mut self, parent: NodeIdx, child: NodeIdx) {
+        let (p, c) = (parent as usize, child as usize);
+        // A scroll container draws its own box in its parent's chunk; its inner slot is the
+        // content node that its children hang under.
+        if self.inner[c] == NONE || matches!(self.kind[c], NodeKind::Scroll | NodeKind::List) {
+            self.boundary[c] = self.content_boundary(parent);
+        }
+        self.parent[c] = parent;
+        self.prev[c] = self.last[p];
+        self.next[c] = NIL;
+        if self.last[p] != NIL {
+            let l = self.last[p] as usize;
+            self.next[l] = child;
+        } else {
+            self.first[p] = child;
+        }
+        self.last[p] = child;
+        self.dirty[p] |= dirty::STRUCT;
+    }
+
+    /// Detaches `n` from its parent.
+    pub fn detach(&mut self, n: NodeIdx) {
+        let i = n as usize;
+        let p = self.parent[i];
+        if p == NIL {
+            return;
+        }
+        let (pr, nx) = (self.prev[i], self.next[i]);
+        if pr != NIL {
+            self.next[pr as usize] = nx;
+        } else {
+            self.first[p as usize] = nx;
+        }
+        if nx != NIL {
+            self.prev[nx as usize] = pr;
+        } else {
+            self.last[p as usize] = pr;
+        }
+        self.parent[i] = NIL;
+        self.prev[i] = NIL;
+        self.next[i] = NIL;
+        self.dirty[p as usize] |= dirty::STRUCT;
+    }
+
+    /// Frees a row: detaches it, bumps its version (old hit regions stop matching) and drops
+    /// its side data. Children must have been freed or detached already.
+    pub fn free_node(&mut self, n: NodeIdx) {
+        if !self.is_live(n) {
+            return;
+        }
+        self.detach(n);
+        let i = n as usize;
+        // Children still attached are orphaned (their own scope frees them).
+        let mut c = self.first[i];
+        while c != NIL {
+            let nx = self.next[c as usize];
+            self.parent[c as usize] = NIL;
+            self.prev[c as usize] = NIL;
+            self.next[c as usize] = NIL;
+            c = nx;
+        }
+        self.first[i] = NIL;
+        self.last[i] = NIL;
+        self.live[i] = false;
+        self.ver[i] = self.ver[i].wrapping_add(1);
+        self.text.remove(&n);
+        self.handlers.remove(&n);
+        self.semantics.remove(&n);
+        self.instance.remove(&n);
+        self.free.push(n);
+        self.count -= 1;
+    }
+
+    /// Children of `n`, in order.
+    pub fn children(&self, n: NodeIdx) -> Children<'_> {
+        Children { rows: self, cur: self.first[n as usize] }
+    }
+
+    /// Sets bits on `n` and `CHILD` on every ancestor.
+    pub fn mark(&mut self, n: NodeIdx, bits: u8) {
+        if !self.is_live(n) {
+            return;
+        }
+        self.dirty[n as usize] |= bits;
+        let mut p = self.parent[n as usize];
+        while p != NIL && self.dirty[p as usize] & dirty::CHILD == 0 {
+            self.dirty[p as usize] |= dirty::CHILD;
+            p = self.parent[p as usize];
+        }
+    }
+
+    /// The item root above `n`.
+    pub fn root_of(&self, mut n: NodeIdx) -> NodeIdx {
+        while self.parent[n as usize] != NIL {
+            n = self.parent[n as usize];
+        }
+        n
+    }
+
+    /// Bumps the version of `n` and every descendant: a recycled row now shows other data, so
+    /// a press aimed at its old content must not land (C12.3).
+    pub fn rebind(&mut self, n: NodeIdx) {
+        let mut stack = vec![n];
+        while let Some(x) = stack.pop() {
+            self.ver[x as usize] = self.ver[x as usize].wrapping_add(1);
+            self.dirty[x as usize] |= dirty::HIT;
+            let mut c = self.first[x as usize];
+            while c != NIL {
+                stack.push(c);
+                c = self.next[c as usize];
+            }
+        }
+    }
+
+    /// Text style of a text node.
+    pub fn text_style(&self, n: NodeIdx) -> Option<TextStyleId> {
+        self.text.get(&n).map(|t| t.style)
+    }
+}
+
+/// Iterator over a node's children.
+pub struct Children<'a> {
+    rows: &'a Rows,
+    cur: NodeIdx,
+}
+
+impl Iterator for Children<'_> {
+    type Item = NodeIdx;
+
+    fn next(&mut self) -> Option<NodeIdx> {
+        if self.cur == NIL {
+            return None;
+        }
+        let c = self.cur;
+        self.cur = self.rows.next[c as usize];
+        Some(c)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn append_detach_and_free_keep_links_consistent() {
+        let mut r = Rows::new();
+        let root = r.alloc(NodeKind::Box, 1, LayoutStyleId(0), VisualId(0));
+        let a = r.alloc(NodeKind::Box, 1, LayoutStyleId(0), VisualId(0));
+        let b = r.alloc(NodeKind::Text, 1, LayoutStyleId(0), VisualId(0));
+        let c = r.alloc(NodeKind::Box, 1, LayoutStyleId(0), VisualId(0));
+        r.append(root, a);
+        r.append(root, b);
+        r.append(root, c);
+        assert_eq!(r.children(root).collect::<Vec<_>>(), vec![a, b, c]);
+        r.detach(b);
+        assert_eq!(r.children(root).collect::<Vec<_>>(), vec![a, c]);
+        let v = r.ver[a as usize];
+        r.free_node(a);
+        assert_eq!(r.children(root).collect::<Vec<_>>(), vec![c]);
+        assert_ne!(r.ver[a as usize], v, "a freed row's version moves");
+        let d = r.alloc(NodeKind::Box, 1, LayoutStyleId(0), VisualId(0));
+        assert_eq!(d, a, "slots are reused");
+        assert_eq!(r.len(), 4);
+    }
+
+    #[test]
+    fn mark_walks_up_only_until_a_marked_ancestor() {
+        let mut r = Rows::new();
+        let root = r.alloc(NodeKind::Box, 1, LayoutStyleId(0), VisualId(0));
+        let a = r.alloc(NodeKind::Box, 1, LayoutStyleId(0), VisualId(0));
+        let b = r.alloc(NodeKind::Box, 1, LayoutStyleId(0), VisualId(0));
+        r.append(root, a);
+        r.append(a, b);
+        r.dirty.iter_mut().for_each(|d| *d = 0);
+        r.mark(b, dirty::PAINT);
+        assert_eq!(r.dirty[b as usize], dirty::PAINT);
+        assert_eq!(r.dirty[a as usize], dirty::CHILD);
+        assert_eq!(r.dirty[root as usize], dirty::CHILD);
+    }
+}

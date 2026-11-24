@@ -1,0 +1,526 @@
+//! Content layout (`02c` §6.1–6.2, `05e` §4–6).
+//!
+//! Five linear passes over the marked part of an item's rows: natural width (bottom-up), set
+//! width (top-down), natural height at the known widths (bottom-up), set height, place. Width
+//! is always settled before height, because the height of text depends on its width (L2). A
+//! clean subtree whose assigned size did not change is skipped with everything under it.
+//! Layout never reads where the item is, the camera or a scroll offset (L1), which is why moving,
+//! panning and scrolling never cause layout.
+//!
+//! What layout changes is recorded for painting: a node whose size changed repaints its paint
+//! boundary; a paint boundary that only moved gets a new local transform (no repaint); any
+//! other node that moved repaints its boundary (`02c` pass 5).
+
+use crate::rows::{dirty, NodeIdx, NodeKind};
+use crate::style::{Align, Dir, LayoutStyle, Overflow, Sizing};
+use crate::text::TextLayout;
+use crate::world::World;
+use smallvec::SmallVec;
+use std::sync::Arc;
+
+/// Bits that mean "the natural size below may have changed".
+const MEASURE_BITS: u8 = dirty::MEASURE | dirty::STRUCT | dirty::CHILD;
+
+type Kids = SmallVec<[NodeIdx; 16]>;
+
+#[inline]
+fn pad_x(l: &LayoutStyle) -> f32 {
+    l.padding[0] + l.padding[2]
+}
+
+#[inline]
+fn pad_y(l: &LayoutStyle) -> f32 {
+    l.padding[1] + l.padding[3]
+}
+
+#[inline]
+fn clamp_axis(l: &LayoutStyle, axis: usize, v: f32) -> f32 {
+    // min wins over max when they cross.
+    v.min(l.max[axis]).max(l.min[axis])
+}
+
+fn kids(w: &World, n: NodeIdx) -> Kids {
+    w.rows.children(n).collect()
+}
+
+#[inline]
+fn style(w: &World, n: NodeIdx) -> LayoutStyle {
+    *w.styles.l(w.rows.lstyle[n as usize])
+}
+
+#[inline]
+fn is_dirty(w: &World, n: NodeIdx) -> bool {
+    w.rows.dirty[n as usize] & MEASURE_BITS != 0
+}
+
+// ── text measurement ─────────────────────────────────────────────────────────────────────────
+
+/// The laid-out text of a text node at wrap width `wrap`, cached on the node. A layout that
+/// broke no line serves every width at least as wide as its text.
+pub fn text_layout(w: &mut World, n: NodeIdx, wrap: f32) -> Arc<TextLayout> {
+    let Some(td) = w.rows.text.get(&n) else {
+        return Arc::new(TextLayout::default());
+    };
+    if let Some(l) = &td.layout
+        && (l.wrap == wrap || (wrap >= l.max_content && l.wrap >= l.max_content))
+    {
+        return l.clone();
+    }
+    let st = *w.styles.t(td.style);
+    let text = td.text.clone();
+    let l = Arc::new(w.text.label(&text, &st, wrap));
+    w.stats.text_layouts += 1;
+    if let Some(td) = w.rows.text.get_mut(&n) {
+        td.layout = Some(l.clone());
+    }
+    l
+}
+
+fn field_measure(w: &mut World, n: NodeIdx, wrap: Option<f32>) -> (f32, f32) {
+    let World { fields, text, .. } = w;
+    match fields.get_mut(&n) {
+        Some(f) => {
+            if let Some(wr) = wrap {
+                f.field.set_width(wr);
+            }
+            f.field.measure(text)
+        }
+        None => (0.0, 0.0),
+    }
+}
+
+// ── pass 1: natural width ────────────────────────────────────────────────────────────────────
+
+/// Natural width of `n`, cached until something below it changes.
+pub fn nat_w(w: &mut World, n: NodeIdx) -> f32 {
+    let i = n as usize;
+    let c = w.rows.cache[i];
+    if c.nat_w_ok && !is_dirty(w, n) {
+        return c.nat_w;
+    }
+    let l = style(w, n);
+    let v = match l.size[0] {
+        Sizing::Fixed(v) => v,
+        _ => {
+            let content = match w.rows.kind[i] {
+                NodeKind::Text => text_layout(w, n, f32::INFINITY).max_content,
+                NodeKind::Editable => field_measure(w, n, None).0,
+                NodeKind::List => 0.0,
+                _ => children_nat_w(w, n, &l),
+            };
+            content + pad_x(&l)
+        }
+    };
+    let v = clamp_axis(&l, 0, v);
+    let c = &mut w.rows.cache[i];
+    c.nat_w = v;
+    c.nat_w_ok = true;
+    v
+}
+
+fn children_nat_w(w: &mut World, n: NodeIdx, l: &LayoutStyle) -> f32 {
+    let ks = kids(w, n);
+    if ks.is_empty() {
+        return 0.0;
+    }
+    let gaps = l.gap[0] * (ks.len() as f32 - 1.0);
+    match l.dir {
+        Dir::Row => ks.iter().map(|&c| nat_w(w, c)).sum::<f32>() + gaps,
+        Dir::Column => ks.iter().map(|&c| nat_w(w, c)).fold(0.0, f32::max),
+        Dir::Free => ks.iter().map(|&c| style(w, c).free_pos[0] + nat_w(w, c)).fold(0.0, f32::max),
+        Dir::Grid { cols } => {
+            let cols = cols.max(1) as f32;
+            let cell = ks.iter().map(|&c| nat_w(w, c)).fold(0.0, f32::max);
+            cols * cell + l.gap[0] * (cols - 1.0)
+        }
+    }
+}
+
+// ── pass 2: set width ────────────────────────────────────────────────────────────────────────
+
+/// Assigns `width` to `n` and distributes its content width to the children.
+pub fn set_w(w: &mut World, n: NodeIdx, width: f32) {
+    let i = n as usize;
+    let old = w.rows.lbox[i].w;
+    w.rows.lbox[i].w = width;
+    if old != width {
+        w.layout_resized.insert(n);
+    } else if !is_dirty(w, n) {
+        return;
+    }
+    let l = style(w, n);
+    let inner = (width - pad_x(&l)).max(0.0);
+    match w.rows.kind[i] {
+        NodeKind::Text | NodeKind::Editable => return,
+        NodeKind::List => {
+            for c in kids(w, n) {
+                set_w(w, c, inner);
+            }
+            return;
+        }
+        _ => {}
+    }
+    let ks = kids(w, n);
+    if ks.is_empty() {
+        return;
+    }
+    let scroll_x = l.overflow[0] == Overflow::Scroll;
+    let avail = if scroll_x { f32::INFINITY } else { inner };
+    match l.dir {
+        Dir::Row => {
+            let mut widths: SmallVec<[f32; 16]> = SmallVec::new();
+            let mut fixed = 0.0;
+            let mut fills: SmallVec<[(usize, f32); 8]> = SmallVec::new();
+            for (k, &c) in ks.iter().enumerate() {
+                let cl = style(w, c);
+                let wc = match cl.size[0] {
+                    Sizing::Fixed(v) => clamp_axis(&cl, 0, v),
+                    Sizing::Fit => nat_w(w, c).min(avail).max(cl.min[0]),
+                    Sizing::Fill(weight) => {
+                        fills.push((k, weight.max(0.0)));
+                        if scroll_x { nat_w(w, c) } else { 0.0 }
+                    }
+                };
+                if !matches!(cl.size[0], Sizing::Fill(_)) {
+                    fixed += wc;
+                }
+                widths.push(wc);
+            }
+            if !scroll_x && !fills.is_empty() {
+                let gaps = l.gap[0] * (ks.len() as f32 - 1.0);
+                distribute(w, &ks, &mut widths, &fills, (inner - fixed - gaps).max(0.0), 0);
+            }
+            for (k, &c) in ks.iter().enumerate() {
+                set_w(w, c, widths[k]);
+            }
+        }
+        Dir::Column | Dir::Free => {
+            for c in ks {
+                let cl = style(w, c);
+                let wc = match cl.size[0] {
+                    Sizing::Fixed(v) => clamp_axis(&cl, 0, v),
+                    Sizing::Fill(_) => clamp_axis(&cl, 0, if scroll_x { nat_w(w, c) } else { inner }),
+                    Sizing::Fit if l.align[0] == Align::Stretch && !scroll_x => clamp_axis(&cl, 0, inner),
+                    Sizing::Fit => nat_w(w, c).min(avail).max(cl.min[0]),
+                };
+                set_w(w, c, wc);
+            }
+        }
+        Dir::Grid { cols } => {
+            let cols = cols.max(1) as f32;
+            let cell = ((inner - l.gap[0] * (cols - 1.0)) / cols).max(0.0);
+            for c in ks {
+                let cl = style(w, c);
+                let wc = match cl.size[0] {
+                    Sizing::Fixed(v) => clamp_axis(&cl, 0, v),
+                    Sizing::Fill(_) => clamp_axis(&cl, 0, cell),
+                    Sizing::Fit => nat_w(w, c).min(cell).max(cl.min[0]),
+                };
+                set_w(w, c, wc);
+            }
+        }
+    }
+}
+
+/// Shares `leftover` among the `Fill` children by weight, clamped to their min and max, with
+/// redistribution among the unclamped (at most one round per child, `02c` pass 2).
+fn distribute(w: &World, ks: &[NodeIdx], sizes: &mut [f32], fills: &[(usize, f32)], mut leftover: f32, axis: usize) {
+    let mut open: SmallVec<[(usize, f32); 8]> = fills.iter().copied().collect();
+    for _ in 0..=fills.len() {
+        let total: f32 = open.iter().map(|f| f.1).sum();
+        if open.is_empty() {
+            break;
+        }
+        let mut clamped = false;
+        let mut next: SmallVec<[(usize, f32); 8]> = SmallVec::new();
+        for &(k, weight) in &open {
+            let share = if total > 0.0 { leftover * weight / total } else { leftover / open.len() as f32 };
+            let cl = *w.styles.l(w.rows.lstyle[ks[k] as usize]);
+            let v = clamp_axis(&cl, axis, share);
+            if v != share {
+                sizes[k] = v;
+                clamped = true;
+            } else {
+                next.push((k, weight));
+                sizes[k] = v;
+            }
+        }
+        if !clamped {
+            return;
+        }
+        // Clamped children keep their size; the rest share what remains.
+        let taken: f32 = open.iter().filter(|f| !next.iter().any(|x| x.0 == f.0)).map(|f| sizes[f.0]).sum();
+        leftover = (leftover - taken).max(0.0);
+        open = next;
+    }
+}
+
+// ── pass 3: natural height ───────────────────────────────────────────────────────────────────
+
+/// Natural height of `n` at its assigned width.
+pub fn nat_h(w: &mut World, n: NodeIdx) -> f32 {
+    let i = n as usize;
+    let width = w.rows.lbox[i].w;
+    let c = w.rows.cache[i];
+    if c.nat_h_ok && c.h_for_w == width && !is_dirty(w, n) {
+        return c.nat_h;
+    }
+    let l = style(w, n);
+    let v = match l.size[1] {
+        Sizing::Fixed(v) => v,
+        _ => {
+            let inner_w = (width - pad_x(&l)).max(0.0);
+            let content = match w.rows.kind[i] {
+                NodeKind::Text => text_layout(w, n, inner_w).height,
+                NodeKind::Editable => field_measure(w, n, Some(inner_w)).1,
+                NodeKind::List => 0.0,
+                _ => children_nat_h(w, n, &l),
+            };
+            content + pad_y(&l)
+        }
+    };
+    let v = clamp_axis(&l, 1, v);
+    let c = &mut w.rows.cache[i];
+    c.nat_h = v;
+    c.h_for_w = width;
+    c.nat_h_ok = true;
+    v
+}
+
+fn children_nat_h(w: &mut World, n: NodeIdx, l: &LayoutStyle) -> f32 {
+    let ks = kids(w, n);
+    if ks.is_empty() {
+        return 0.0;
+    }
+    let gaps = l.gap[1] * (ks.len() as f32 - 1.0);
+    match l.dir {
+        Dir::Column => ks.iter().map(|&c| nat_h(w, c)).sum::<f32>() + gaps,
+        Dir::Row => ks.iter().map(|&c| nat_h(w, c)).fold(0.0, f32::max),
+        Dir::Free => ks.iter().map(|&c| style(w, c).free_pos[1] + nat_h(w, c)).fold(0.0, f32::max),
+        Dir::Grid { cols } => {
+            let cols = cols.max(1) as usize;
+            let mut total = 0.0;
+            let rows = ks.len().div_ceil(cols);
+            for r in 0..rows {
+                let row_h = ks[r * cols..((r + 1) * cols).min(ks.len())].iter().map(|&c| nat_h(w, c)).fold(0.0, f32::max);
+                total += row_h;
+            }
+            total + l.gap[1] * (rows as f32 - 1.0)
+        }
+    }
+}
+
+// ── pass 4: set height ───────────────────────────────────────────────────────────────────────
+
+/// Assigns `height` to `n` and distributes its content height to the children.
+pub fn set_h(w: &mut World, n: NodeIdx, height: f32) {
+    let i = n as usize;
+    let old = w.rows.lbox[i].h;
+    w.rows.lbox[i].h = height;
+    if old != height {
+        w.layout_resized.insert(n);
+    } else if !is_dirty(w, n) && !w.layout_resized.contains(&n) {
+        return;
+    }
+    let l = style(w, n);
+    let inner = (height - pad_y(&l)).max(0.0);
+    match w.rows.kind[i] {
+        NodeKind::Text | NodeKind::Editable => return,
+        NodeKind::List => {
+            crate::list::layout_rows(w, n);
+            return;
+        }
+        _ => {}
+    }
+    let ks = kids(w, n);
+    if ks.is_empty() {
+        return;
+    }
+    let scroll_y = l.overflow[1] == Overflow::Scroll;
+    let avail = if scroll_y { f32::INFINITY } else { inner };
+    match l.dir {
+        Dir::Column => {
+            let mut hs: SmallVec<[f32; 16]> = SmallVec::new();
+            let mut fixed = 0.0;
+            let mut fills: SmallVec<[(usize, f32); 8]> = SmallVec::new();
+            for (k, &c) in ks.iter().enumerate() {
+                let cl = style(w, c);
+                let hc = match cl.size[1] {
+                    Sizing::Fixed(v) => clamp_axis(&cl, 1, v),
+                    Sizing::Fit => nat_h(w, c).min(avail).max(cl.min[1]),
+                    Sizing::Fill(weight) => {
+                        fills.push((k, weight.max(0.0)));
+                        if scroll_y { nat_h(w, c) } else { 0.0 }
+                    }
+                };
+                if !matches!(cl.size[1], Sizing::Fill(_)) {
+                    fixed += hc;
+                }
+                hs.push(hc);
+            }
+            if !scroll_y && !fills.is_empty() {
+                let gaps = l.gap[1] * (ks.len() as f32 - 1.0);
+                distribute(w, &ks, &mut hs, &fills, (inner - fixed - gaps).max(0.0), 1);
+            }
+            for (k, &c) in ks.iter().enumerate() {
+                set_h(w, c, hs[k]);
+            }
+        }
+        Dir::Row | Dir::Free => {
+            for c in ks {
+                let cl = style(w, c);
+                let hc = match cl.size[1] {
+                    Sizing::Fixed(v) => clamp_axis(&cl, 1, v),
+                    Sizing::Fill(_) => clamp_axis(&cl, 1, if scroll_y { nat_h(w, c) } else { inner }),
+                    Sizing::Fit if l.align[1] == Align::Stretch && !scroll_y => clamp_axis(&cl, 1, inner),
+                    Sizing::Fit => nat_h(w, c).min(avail).max(cl.min[1]),
+                };
+                set_h(w, c, hc);
+            }
+        }
+        Dir::Grid { cols } => {
+            let cols = cols.max(1) as usize;
+            for r in 0..ks.len().div_ceil(cols) {
+                let row = &ks[r * cols..((r + 1) * cols).min(ks.len())];
+                let row_h = row.iter().map(|&c| nat_h(w, c)).fold(0.0, f32::max);
+                for &c in row {
+                    let cl = style(w, c);
+                    let hc = match cl.size[1] {
+                        Sizing::Fixed(v) => clamp_axis(&cl, 1, v),
+                        Sizing::Fill(_) => row_h,
+                        Sizing::Fit => nat_h(w, c),
+                    };
+                    set_h(w, c, hc);
+                }
+            }
+        }
+    }
+}
+
+// ── pass 5: place ────────────────────────────────────────────────────────────────────────────
+
+fn offset(align: Align, free: f32) -> f32 {
+    match align {
+        Align::Centre => free * 0.5,
+        Align::End => free,
+        Align::Start | Align::Stretch => 0.0,
+    }
+}
+
+/// Positions the children of `n` and records what moved. Visits only dirty or resized nodes,
+/// and clears the layout bits of what it visits.
+pub fn place(w: &mut World, n: NodeIdx, resized: bool) {
+    let i = n as usize;
+    let was_dirty = is_dirty(w, n);
+    w.rows.dirty[i] &= !(MEASURE_BITS | dirty::PLACE);
+    if !was_dirty && !resized {
+        return;
+    }
+    let l = style(w, n);
+    let b = w.rows.lbox[i];
+    match w.rows.kind[i] {
+        NodeKind::Text | NodeKind::Editable => return,
+        NodeKind::List => {
+            crate::list::place_rows(w, n);
+            return;
+        }
+        _ => {}
+    }
+    let ks = kids(w, n);
+    let (inner_w, inner_h) = ((b.w - pad_x(&l)).max(0.0), (b.h - pad_y(&l)).max(0.0));
+    let (px, py) = (l.padding[0], l.padding[1]);
+    match l.dir {
+        Dir::Row => {
+            let total: f32 = ks.iter().map(|&c| w.rows.lbox[c as usize].w).sum::<f32>() + l.gap[0] * (ks.len().max(1) as f32 - 1.0);
+            let mut x = px + offset(l.align[0], (inner_w - total).max(0.0));
+            for &c in &ks {
+                let cb = w.rows.lbox[c as usize];
+                set_pos(w, c, x, py + offset(l.align[1], inner_h - cb.h));
+                x += cb.w + l.gap[0];
+            }
+        }
+        Dir::Column => {
+            let total: f32 = ks.iter().map(|&c| w.rows.lbox[c as usize].h).sum::<f32>() + l.gap[1] * (ks.len().max(1) as f32 - 1.0);
+            let mut y = py + offset(l.align[1], (inner_h - total).max(0.0));
+            for &c in &ks {
+                let cb = w.rows.lbox[c as usize];
+                set_pos(w, c, px + offset(l.align[0], inner_w - cb.w), y);
+                y += cb.h + l.gap[1];
+            }
+        }
+        Dir::Free => {
+            for &c in &ks {
+                let fp = style(w, c).free_pos;
+                set_pos(w, c, px + fp[0], py + fp[1]);
+            }
+        }
+        Dir::Grid { cols } => {
+            let cols = cols.max(1) as usize;
+            let cell = ((inner_w - l.gap[0] * (cols as f32 - 1.0)) / cols as f32).max(0.0);
+            let mut y = py;
+            for r in 0..ks.len().div_ceil(cols) {
+                let row = &ks[r * cols..((r + 1) * cols).min(ks.len())];
+                let row_h = row.iter().map(|&c| w.rows.lbox[c as usize].h).fold(0.0, f32::max);
+                for (k, &c) in row.iter().enumerate() {
+                    set_pos(w, c, px + k as f32 * (cell + l.gap[0]), y);
+                }
+                y += row_h + l.gap[1];
+            }
+        }
+    }
+    for c in ks {
+        let r = w.layout_resized.contains(&c);
+        place(w, c, r);
+    }
+}
+
+/// Moves a node inside its parent. A paint boundary only gets a new local transform; any other
+/// node repaints the boundary that draws it.
+pub fn set_pos(w: &mut World, c: NodeIdx, x: f32, y: f32) {
+    let b = &mut w.rows.lbox[c as usize];
+    if b.x == x && b.y == y {
+        return;
+    }
+    b.x = x;
+    b.y = y;
+    w.moved(c);
+}
+
+/// Lays out an item from its root at `size`. An axis whose root style is `Fit` takes the
+/// content's natural size; the other takes the configured size. Returns the root's size.
+pub fn layout_root(w: &mut World, root: NodeIdx, size: [f32; 2]) -> [f32; 2] {
+    w.layout_resized.clear();
+    let l = style(w, root);
+    let width = match l.size[0] {
+        Sizing::Fit => nat_w(w, root),
+        Sizing::Fixed(v) => v,
+        Sizing::Fill(_) => size[0],
+    };
+    set_w(w, root, width);
+    let height = match l.size[1] {
+        Sizing::Fit => nat_h(w, root),
+        Sizing::Fixed(v) => v,
+        Sizing::Fill(_) => size[1],
+    };
+    set_h(w, root, height);
+    place(w, root, true);
+    for n in std::mem::take(&mut w.layout_resized) {
+        w.resized(n);
+    }
+    w.stats.layouts += 1;
+    [width, height]
+}
+
+/// Lays out one detached subtree (a list row) at a width; its height is its natural height,
+/// or `height` when given.
+pub fn layout_subtree(w: &mut World, n: NodeIdx, width: f32, height: Option<f32>) -> f32 {
+    let saved = std::mem::take(&mut w.layout_resized);
+    set_w(w, n, width);
+    let h = height.unwrap_or_else(|| nat_h(w, n));
+    set_h(w, n, h);
+    place(w, n, true);
+    for x in std::mem::replace(&mut w.layout_resized, saved) {
+        w.resized(x);
+    }
+    h
+}

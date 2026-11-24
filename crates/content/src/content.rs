@@ -1,0 +1,575 @@
+//! The Content thread (`02a` §1.2 "Content loop", `05e` §1, `04c` C12).
+//!
+//! Content sleeps until something arrives, then runs one turn, always in this order: every
+//! waiting input event; dependents of what changed; changes from the backend (bounded, and it
+//! stops as soon as input arrives); dependents again; layout of what is marked, for items being
+//! shown; encoding of the changed chunks into GPU-mapped memory; one transaction, applied whole by
+//! the Stage. Then, while no input waits, one unit of deferred work at a time (building an item
+//! that is about to be shown), at most 0.5 ms each.
+
+use crate::bus::Envelope;
+use crate::encode::{publish, Encoder};
+use crate::reactive::RtExt;
+use crate::rows::{Action, NodeIdx, NIL};
+use crate::store::Store;
+use crate::style::{rgba, Styles, TextStyle};
+use crate::text::field::{Edit, Source};
+use crate::text::keys::keysym;
+use crate::text::TextSys;
+use crate::world::{FieldBinding, World};
+use lince_wire::{
+    AccessAction, ContentEnds, ContentGrants, FontDb, FreeMsg, ImeEvent, ImeState, InputSeq, ItemId, Lod, Mods, PointerKind, ShellRequest, Txn, UiEvent, now_ns,
+};
+use std::collections::VecDeque;
+use std::sync::Arc;
+
+/// Longest deferred unit (`02a` §1.2 step 8).
+pub const UNIT_NS: u64 = 500_000;
+/// Budget for backend messages per turn (`02a` §1.2 step 3).
+pub const BUS_BUDGET_NS: u64 = 2_000_000;
+/// Live demand that ended this long ago releases the presentation (`02b` §4.2).
+pub const RELEASE_GRACE_NS: u64 = 2_000_000_000;
+/// MIME type of native text selections.
+pub const TEXT_MIME: &str = "text/plain;charset=utf-8";
+
+/// One Content turn, for the measurement records (`02f` Part 17).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TurnRec {
+    pub turn: u64,
+    pub covers_input: InputSeq,
+    pub events: u32,
+    pub t_begin: u64,
+    pub t_handlers: u64,
+    pub t_flush: u64,
+    pub t_layout: u64,
+    pub t_publish: u64,
+    pub runs: u64,
+    pub chunks: u32,
+}
+
+/// The Content thread's state.
+pub struct Content {
+    pub w: World,
+    pub turn: u64,
+    covers_input: InputSeq,
+    published_input: InputSeq,
+    #[allow(clippy::vec_box, reason = "transactions travel through the rings as boxes; the boxes are what is recycled")]
+    txn_pool: Vec<Box<Txn>>,
+    /// Items waiting to be built, nearest first (the Stage's demand order).
+    pub deferred: VecDeque<ItemId>,
+    /// Backend messages not yet applied (the Program fills it from the Bus).
+    pub bus: VecDeque<Envelope>,
+    /// Presses dropped by the binding-generation rule: their releases are dropped too (C12.3).
+    dropped_press: Vec<(ItemId, u32)>,
+    pub records: Vec<TurnRec>,
+    pub access: Option<crate::access::Access>,
+    stop: bool,
+}
+
+/// The default text style of Content's own UI.
+pub fn default_text() -> TextStyle {
+    TextStyle { face: 0, size: 14.0, line_height: 1.3, colour: rgba(24, 26, 32, 255) }
+}
+
+impl Content {
+    /// Content over the grants the Stage made and the font database shared with it.
+    pub fn new(grants: ContentGrants, fonts: Arc<FontDb>) -> Result<Content, String> {
+        let ContentGrants { block_index, block, styles, font_insts, glyph_info } = grants;
+        let text = TextSys::new(fonts, font_insts, glyph_info)?;
+        let styles = Styles::new(styles, default_text());
+        let enc = Encoder::new(block_index, block);
+        Ok(Content::from_world(World::new(text, styles, enc)))
+    }
+
+    pub fn from_world(w: World) -> Content {
+        Content { w, turn: 0, covers_input: 0, published_input: 0, txn_pool: Vec::new(), deferred: VecDeque::new(), bus: VecDeque::new(), dropped_press: Vec::new(), records: Vec::new(), access: None, stop: false }
+    }
+
+    pub fn stopped(&self) -> bool {
+        self.stop
+    }
+
+    /// Something the Stage gave back (G5).
+    pub fn free(&mut self, msg: FreeMsg) {
+        match msg {
+            FreeMsg::Chunk { range, glyph_uses: _ } => self.w.enc.alloc.free(range),
+            FreeMsg::Inner(s) => self.w.enc.free_inner(s),
+            FreeMsg::Clip(s) => self.w.enc.free_clip(s),
+            FreeMsg::Txn(mut t) if self.txn_pool.len() < 8 => {
+                t.clear();
+                self.txn_pool.push(t);
+            }
+            _ => {}
+        }
+    }
+
+    // ── step 1: input ────────────────────────────────────────────────────────────────────────
+
+    /// Handles one event from the Stage.
+    pub fn handle(&mut self, ev: UiEvent) {
+        let w = &mut self.w;
+        match ev {
+            UiEvent::Configure { item, size_serial, size, px_per_logical } => {
+                if let Some(it) = w.items.get_mut(&item) {
+                    if it.size != size || it.px_per_logical != px_per_logical {
+                        it.size = size;
+                        it.px_per_logical = px_per_logical;
+                        if it.root != NIL {
+                            w.rows.mark(it.root, crate::rows::dirty::MEASURE);
+                        }
+                        w.layout_dirty.insert(item);
+                        if it.summary.is_some() {
+                            it.summary_dirty = true;
+                        }
+                    }
+                    it.size_serial = size_serial;
+                    it.serial_dirty = true;
+                }
+            }
+            UiEvent::Demand { item, level, .. } => {
+                let now = w.now_ns;
+                if let Some(it) = w.items.get_mut(&item) {
+                    it.demand = level;
+                    if level == Lod::Live {
+                        it.release_at = None;
+                        if !it.is_live() && !self.deferred.contains(&item) {
+                            self.deferred.push_back(item);
+                        }
+                    } else if it.is_live() && it.release_at.is_none() {
+                        it.release_at = Some(now + RELEASE_GRACE_NS);
+                    }
+                    if level >= Lod::Summary && it.summary.is_none() {
+                        it.summary_dirty = true;
+                    }
+                }
+            }
+            UiEvent::Key { seq, item, keysym, pressed, mods, text, .. } => {
+                self.covers_input = self.covers_input.max(seq);
+                if pressed {
+                    self.key(seq, item, keysym, mods, text.as_deref());
+                }
+            }
+            UiEvent::Ime { seq, item, ev, .. } => {
+                self.covers_input = self.covers_input.max(seq);
+                self.ime(item, &ev);
+            }
+            UiEvent::Pointer { seq, item, node, bind_gen, kind, local, mods, .. } => {
+                self.covers_input = self.covers_input.max(seq);
+                self.pointer(item, node.0, bind_gen, kind, local, mods);
+            }
+            UiEvent::Paste { seq, item: _, mime: _, data } => {
+                self.covers_input = self.covers_input.max(seq);
+                let text = String::from_utf8_lossy(&data).into_owned();
+                if let Some((_, n)) = self.w.focus {
+                    self.edit_field(n, |f, sys| f.insert_text(sys, &text, Source::Paste), seq);
+                }
+            }
+            UiEvent::SelectionRequest { id, mime } => {
+                if let Some(t) = self.w.selections.get(&id).cloned() {
+                    let data: Arc<[u8]> = Arc::from(t.as_bytes());
+                    self.w.shell.push(ShellRequest::SelectionData { id, mime, data });
+                }
+            }
+            UiEvent::Access { item, node, action } => self.access_action(item, node.0, action),
+            UiEvent::Scroll { item: _, slot, offset } => {
+                let list = self.w.lists.iter().find(|(n, _)| self.w.rows.inner[**n as usize] == slot).map(|(n, _)| *n);
+                if let Some(l) = list {
+                    crate::list::on_scroll(&mut self.w, l, offset[1]);
+                }
+            }
+            UiEvent::Focus { item, gained, .. } => {
+                if !gained && self.w.focus.is_some_and(|f| f.0 == item) {
+                    self.w.set_focus(None);
+                }
+            }
+            UiEvent::Block { index, grant } => self.w.enc.add_block(index, grant),
+            UiEvent::Stop => self.stop = true,
+            _ => {}
+        }
+    }
+
+    fn run_action(&mut self, a: &Action, n: NodeIdx) {
+        match a {
+            Action::Id(id, args) => {
+                if let Some(f) = self.w.actions.get(*id as usize).cloned() {
+                    f(&mut self.w, n, *args);
+                }
+            }
+            Action::Fn(f) => {
+                let f = f.clone();
+                f(&mut self.w, n);
+            }
+        }
+    }
+
+    /// A key, delivered to Content's own focus inside native content (C12.2).
+    fn key(&mut self, seq: InputSeq, item: ItemId, ks: u32, mods: Mods, text: Option<&str>) {
+        let focus = self.w.focus.map(|f| f.1);
+        let Some(n) = focus else {
+            // Nothing focused inside the item: Tab enters it.
+            if ks == keysym::TAB {
+                let order = self.w.focus_order(item);
+                self.w.set_focus(order.first().copied());
+            }
+            return;
+        };
+        if self.w.fields.contains_key(&n) {
+            self.edit_field(n, |f, sys| f.key(sys, ks, mods, text), seq);
+            return;
+        }
+        match ks {
+            keysym::TAB => self.focus_next(n, mods.has(Mods::SHIFT)),
+            keysym::RETURN | keysym::SPACE => {
+                if let Some(a) = self.w.rows.handlers.get(&n).and_then(|h| h.click.clone()) {
+                    self.run_action(&a, n);
+                }
+            }
+            keysym::ESCAPE => self.w.set_focus(None),
+            _ => {}
+        }
+    }
+
+    fn focus_next(&mut self, n: NodeIdx, back: bool) {
+        let item = self.w.rows.item[n as usize];
+        let order = self.w.focus_order(item);
+        let Some(i) = order.iter().position(|x| *x == n) else {
+            return;
+        };
+        let k = order.len();
+        let next = if back { (i + k - 1) % k } else { (i + 1) % k };
+        self.w.set_focus(Some(order[next]));
+    }
+
+    /// Runs an edit on field `n` and carries out what it asks for.
+    fn edit_field(&mut self, n: NodeIdx, f: impl FnOnce(&mut crate::text::field::Field, &mut TextSys) -> Edit, seq: InputSeq) {
+        let (edit, binding, item) = {
+            let World { fields, text, rows, .. } = &mut self.w;
+            let Some(fs) = fields.get_mut(&n) else {
+                return;
+            };
+            (f(&mut fs.field, text), fs.binding, rows.item[n as usize])
+        };
+        match edit {
+            Edit::None => {}
+            Edit::View => self.w.field_changed(n),
+            Edit::Text(sp) => {
+                if let FieldBinding::Cell { record, field } = binding {
+                    self.w.edit_text(record, field, sp.at, sp.delete, &sp.insert);
+                }
+                self.w.field_changed(n);
+            }
+            Edit::Submit => {
+                if let Some(a) = self.w.fields.get(&n).and_then(|f| f.on_submit.clone()) {
+                    self.run_action(&a, n);
+                }
+            }
+            Edit::FocusNext(back) => self.focus_next(n, back),
+            Edit::Blur => self.w.set_focus(None),
+            Edit::Copy(t) => self.offer_selection(t),
+            Edit::Cut(t, sp) => {
+                self.offer_selection(t);
+                if let FieldBinding::Cell { record, field } = binding {
+                    self.w.edit_text(record, field, sp.at, sp.delete, &sp.insert);
+                }
+                self.w.field_changed(n);
+            }
+            Edit::Paste => self.w.shell.push(ShellRequest::Paste { item, seq }),
+            Edit::Undo => {
+                if let FieldBinding::Cell { record, field } = binding
+                    && let Some((at, del, ins)) = self.w.store.sessions.get_mut(&(record, field)).and_then(|s| s.undo_edit())
+                {
+                    let e = {
+                        let World { fields, text, .. } = &mut self.w;
+                        fields.get_mut(&n).map(|fs| fs.field.apply_splice(text, at, del, &ins))
+                    };
+                    if let Some(Edit::Text(sp)) = e {
+                        // The undo is itself an edit of the session (an inverse operation).
+                        self.w.edit_text(record, field, sp.at, sp.delete, &sp.insert);
+                    }
+                    self.w.field_changed(n);
+                }
+            }
+        }
+    }
+
+    fn offer_selection(&mut self, t: String) {
+        let id = self.w.next_selection;
+        self.w.next_selection += 1;
+        self.w.selections.insert(id, t.into());
+        if self.w.selections.len() > 4 {
+            let oldest = *self.w.selections.keys().min().unwrap_or(&id);
+            self.w.selections.remove(&oldest);
+        }
+        self.w.shell.push(ShellRequest::SetSelection { id, mimes: vec![TEXT_MIME.into()] });
+    }
+
+    fn ime(&mut self, _item: ItemId, ev: &ImeEvent) {
+        let Some((_, n)) = self.w.focus else {
+            return;
+        };
+        self.edit_field(n, |f, sys| f.ime(sys, ev), self.covers_input);
+    }
+
+    /// A pointer event on a control (C12.3): a press acts only on the control that was displayed
+    /// — the node must exist with the binding generation the Stage saw — or on nothing, and
+    /// then its release is dropped with it.
+    fn pointer(&mut self, item: ItemId, n: NodeIdx, bind_gen: u32, kind: PointerKind, local: [f32; 2], mods: Mods) {
+        match kind {
+            PointerKind::Press { button, clicks } => {
+                let valid = self.w.rows.is_live(n) && self.w.rows.ver[n as usize] == bind_gen && self.w.rows.item[n as usize] == item;
+                if !valid {
+                    self.w.stats.presses_dropped += 1;
+                    self.dropped_press.push((item, button));
+                    return;
+                }
+                self.w.pressed = Some((item, n));
+                if self.w.rows.handlers.get(&n).is_some_and(|h| h.focusable) {
+                    self.w.set_focus(Some(n));
+                }
+                if self.w.fields.contains_key(&n) {
+                    let l = *self.w.styles.l(self.w.rows.lstyle[n as usize]);
+                    let (x, y) = (local[0] - l.padding[0], local[1] - l.padding[1]);
+                    let shift = mods.has(Mods::SHIFT);
+                    self.edit_field(n, |f, sys| f.press(sys, x, y, clicks, shift), self.covers_input);
+                }
+            }
+            PointerKind::Release { button } => {
+                if let Some(i) = self.dropped_press.iter().position(|p| *p == (item, button)) {
+                    self.dropped_press.remove(i);
+                    return;
+                }
+                let pressed = self.w.pressed.take();
+                if pressed == Some((item, n)) && self.w.rows.is_live(n) && self.w.rows.ver[n as usize] == bind_gen
+                    && let Some(a) = self.w.rows.handlers.get(&n).and_then(|h| h.click.clone())
+                {
+                    self.run_action(&a, n);
+                }
+            }
+            PointerKind::Cancel => self.w.pressed = None,
+            _ => {}
+        }
+    }
+
+    fn access_action(&mut self, item: ItemId, n: NodeIdx, action: AccessAction) {
+        if !self.w.rows.is_live(n) || self.w.rows.item[n as usize] != item {
+            return;
+        }
+        match action {
+            AccessAction::Click => {
+                if let Some(a) = self.w.rows.handlers.get(&n).and_then(|h| h.click.clone()) {
+                    self.run_action(&a, n);
+                }
+            }
+            AccessAction::Focus => self.w.set_focus(Some(n)),
+            AccessAction::Blur => self.w.set_focus(None),
+            AccessAction::SetValue(v) => {
+                let seq = self.covers_input;
+                self.edit_field(
+                    n,
+                    |f, sys| {
+                        f.key(sys, keysym::LOWER_A, Mods(Mods::CTRL), None);
+                        f.insert_text(sys, &v, Source::Typing)
+                    },
+                    seq,
+                );
+            }
+            AccessAction::ScrollIntoView => {
+                let mut p = self.w.rows.parent[n as usize];
+                let mut child = n;
+                while p != NIL {
+                    if self.w.lists.contains_key(&p) {
+                        let idx = self.w.lists.get(&p).and_then(|l| l.rows.iter().find(|(_, r)| r.root == child).map(|(i, _)| *i));
+                        if let Some(i) = idx {
+                            self.w.list_scroll_to(p, i);
+                        }
+                        break;
+                    }
+                    child = p;
+                    p = self.w.rows.parent[p as usize];
+                }
+            }
+        }
+    }
+
+    // ── steps 2–7 ────────────────────────────────────────────────────────────────────────────
+
+    /// The input-method state of the focused field, when it changed (C12.2, R10).
+    fn ime_state(&mut self) -> Option<Option<ImeState>> {
+        if !self.w.ime_dirty {
+            return None;
+        }
+        self.w.ime_dirty = false;
+        let Some((item, n)) = self.w.focus else {
+            return Some(None);
+        };
+        let Some(fs) = self.w.fields.get(&n) else {
+            return Some(None);
+        };
+        let l = *self.w.styles.l(self.w.rows.lstyle[n as usize]);
+        let a = fs.field.ime_area();
+        let caret = [a[0] + l.padding[0], a[1] + l.padding[1], a[2] - a[0], a[3] - a[1]];
+        let (head, anchor) = fs.field.selection_bytes();
+        let surrounding = if fs.field.secret { None } else { Some((Arc::from(fs.field.text()), head as u32, anchor as u32)) };
+        Some(Some(ImeState { item, node: self.w.rows.inner[n as usize], caret, surrounding, multiline: fs.field.multiline, secret: fs.field.secret }))
+    }
+
+    /// Lays out every item marked for layout that is being shown, then brings list rows into
+    /// existence; repeats while that creates new work (rows built this turn are laid out this
+    /// turn).
+    fn layout(&mut self) {
+        for _ in 0..4 {
+            let items: Vec<ItemId> = self.w.layout_dirty.drain().collect();
+            if items.is_empty() {
+                break;
+            }
+            let mut created = false;
+            for item in items {
+                let Some(it) = self.w.items.get(&item) else {
+                    continue;
+                };
+                if it.root == NIL || it.size[0] <= 0.0 {
+                    continue;
+                }
+                let (root, size) = (it.root, it.size);
+                let got = crate::layout::layout_root(&mut self.w, root, size);
+                let natural = (got != size).then_some(got);
+                if let Some(it) = self.w.items.get_mut(&item)
+                    && it.natural != natural
+                {
+                    it.natural = natural;
+                    it.serial_dirty = true;
+                }
+                let lists: Vec<NodeIdx> = self.w.lists.keys().copied().filter(|l| self.w.rows.item[*l as usize] == item).collect();
+                for l in lists {
+                    created |= crate::list::materialise(&mut self.w, l);
+                }
+            }
+            if created {
+                self.w.flush();
+            }
+        }
+    }
+
+    /// One turn after the input of this turn was handled (`05e` §1 steps 2–7). Returns the
+    /// transaction, if anything changed or input must be acknowledged.
+    pub fn turn(&mut self) -> Option<Box<Txn>> {
+        self.turn += 1;
+        let mut rec = TurnRec { turn: self.turn, t_begin: self.w.now_ns, ..Default::default() };
+        let t0 = now_ns();
+        self.w.now_ns = t0;
+        // 2. Dependents of the input.
+        let runs0 = self.w.rt.stats.runs;
+        self.w.flush();
+        // 3. The backend, bounded.
+        let deadline = now_ns() + BUS_BUDGET_NS;
+        while let Some(env) = self.bus.pop_front() {
+            self.w.apply_envelope(&env);
+            if now_ns() > deadline {
+                break;
+            }
+        }
+        // 4. Dependents again.
+        self.w.flush();
+        rec.t_flush = now_ns();
+        // Releases whose grace ran out.
+        let now = rec.t_flush;
+        let expired: Vec<ItemId> = self.w.items.values().filter(|i| i.release_at.is_some_and(|t| now >= t)).map(|i| i.id).collect();
+        for id in expired {
+            if let Some(it) = self.w.items.get_mut(&id) {
+                it.release_at = None;
+            }
+            self.w.release_item(id);
+        }
+        // 5. Layout.
+        self.layout();
+        rec.t_layout = now_ns();
+        // 6–7. Encode and publish.
+        let mut txn = self.txn_pool.pop().unwrap_or_default();
+        publish(&mut self.w, &mut txn);
+        txn.shell.append(&mut self.w.shell);
+        txn.ime = self.ime_state();
+        self.w.text.take_defs(&mut txn.font_defs, &mut txn.glyph_defs);
+        self.w.flush_text_ops();
+        if let Some(a) = &mut self.access {
+            a.update(&mut self.w);
+        }
+        rec.t_publish = now_ns();
+        rec.runs = self.w.rt.stats.runs - runs0;
+        rec.chunks = txn.items.iter().map(|u| u.chunks.len() as u32).sum();
+        rec.covers_input = self.covers_input;
+        rec.t_handlers = t0;
+        self.records.push(rec);
+        if txn.is_empty() && self.covers_input <= self.published_input {
+            self.txn_pool.push(txn);
+            return None;
+        }
+        self.published_input = self.covers_input;
+        txn.turn = self.turn;
+        txn.covers_input = self.covers_input;
+        Some(txn)
+    }
+
+    /// One unit of deferred work (step 8): builds waiting items until 0.5 ms have passed.
+    /// Returns whether more remains.
+    pub fn unit(&mut self) -> bool {
+        let t0 = now_ns();
+        while let Some(item) = self.deferred.pop_front() {
+            let live = self.w.items.get(&item).is_some_and(|i| i.demand == Lod::Live);
+            if live {
+                self.w.build_item(item);
+            }
+            if now_ns() - t0 >= UNIT_NS {
+                break;
+            }
+        }
+        !self.deferred.is_empty()
+    }
+
+    /// Whether deferred work waits.
+    pub fn has_work(&self) -> bool {
+        !self.deferred.is_empty() || !self.bus.is_empty() || self.w.rt.pending()
+    }
+
+    /// Runs the thread until `UiEvent::Stop` (the real loop over the wire rings).
+    pub fn run(mut self, mut ends: ContentEnds) -> Content {
+        let label = ends.heartbeat.label("turn");
+        let unit_label = ends.heartbeat.label("deferred unit");
+        while !self.stop {
+            ends.wake.arm();
+            if ends.ui_rx.is_empty() && !self.has_work() {
+                ends.heartbeat.end();
+                std::thread::park();
+            }
+            ends.wake.disarm();
+            ends.heartbeat.begin(label, now_ns());
+            ends.txn_tx.flush();
+            while let Some(m) = ends.free_rx.recv() {
+                self.free(m);
+            }
+            while let Some(ev) = ends.ui_rx.recv() {
+                self.handle(ev);
+                if self.stop {
+                    break;
+                }
+            }
+            if let Some(t) = self.turn() {
+                ends.txn_tx.send(t);
+            }
+            // Deferred units while no input waits; each unit's work is published.
+            while ends.ui_rx.is_empty() && !self.stop && !self.deferred.is_empty() {
+                ends.heartbeat.begin(unit_label, now_ns());
+                self.unit();
+                if let Some(t) = self.turn() {
+                    ends.txn_tx.send(t);
+                }
+            }
+        }
+        ends.heartbeat.end();
+        self
+    }
+
+    /// The store, for the Program to drain requests from.
+    pub fn store(&mut self) -> &mut Store {
+        &mut self.w.store
+    }
+}

@@ -1,0 +1,137 @@
+# Decisions taken while building `lince-content`
+
+This crate is the Content thread of the reference design (`04-tuned-architecture.md`, `04c` C2,
+C3, C6, C11, C12; `02b` Parts 4–5, `02c` Parts 6–7, `02f` Part 16; examples `05e`, `05b`, `05f`,
+`05h` §8–9, `05am` §4). Every place where the code departs from the design, fills a gap the
+design leaves, or chooses between readings is listed here. **gap**: the design does not cover
+it; **deviation**: done differently; **interim**: stands in until another workstream delivers;
+**reading**: a choice between possible readings.
+
+## Contract
+
+- **C-01 — The contract is `lince-wire`** (interim history). Content first mirrored the Stage's
+  types locally, then switched to `crates/wire` (03cd0a93) and asked for six additions, which
+  landed in 8a4acf9e: input-method events and state (with the caret's inner node), key text
+  composed on the Stage, clipboard requests and events, Stage-owned scrolling (inner-node
+  parents, `Scroll`, `ScrollPainted`, `ScrollAdjust`, `ScrollStickEnd`, `ScrollTo`,
+  `UiEvent::Scroll`), size serials and natural sizes, assistive-technology actions. Nothing
+  local is left.
+- **C-02 — Key text and compose are the Stage's** (deviation, `main`'s decision). C12.2 resolves
+  compose and dead keys in Content. `main` moved them to the Stage, where the keymap lives
+  (xkb compose, one key may yield several code points); Content uses `UiEvent::Key::text` and
+  never maps keysyms to characters. A sequence cannot straddle two fields as long as the Stage
+  resets compose on any press and on focus changes it decides; a Content-decided focus change
+  (Tab) is itself a key, which xkb compose cancels on.
+- **C-03 — Content sends `ScrollAdjust` after the `Scroll` patch that carries the new content
+  size, in the same update** (reading of the Stage's rule: the adjustment only moves the
+  offset). Content applies the same rule to its own copy of the offset, so rows materialise
+  around the right place before the Stage's `UiEvent::Scroll` arrives.
+- **C-04 — The backend boundary types live in `content::bus`** (interim). `05x` puts them in a
+  `bus` crate shared with the backend. Until the backend-boundary workstream makes it, Content
+  defines its input (row changes, receipts, text operations) and its requests there; the
+  Program feeds the store from the backend.
+
+## Reactive core
+
+- **C-05 — A per-flush event budget of 4,096** (gap, found by the property test). `02b` cuts an
+  event chain after 16 hops. Listeners that re-emit what they hear fan out exponentially well
+  inside that bound (four listeners: 4^16 events); the first property test run exhausted 4 GiB.
+  Events queued between two quiet points are bounded; the rest are dropped and counted
+  (`RtStats::events_dropped`), like over-long chains. A hostile composition cannot stall Content.
+- **C-06 — "At most once per turn" means: writes made while a turn propagates are deferred to
+  the next turn** (reading of C2). A flush runs turns until quiet: each turn applies the writes
+  deferred by the previous one, runs every marked computation at most once in scope order
+  (parents first), then delivers queued events (never nested). Writes outside propagation
+  (input handlers, listeners) apply at once, so a handler reads its own write. The property
+  test checks both halves: no computation runs twice in a turn, and every read during a turn
+  equals the value recomputed from the committed signals (consistency); at rest no effect is
+  stale. Cycles through effects end after 64 turns with `rounds_overflowed` counted.
+- **C-07 — Three kinds of computation** (reading). Memos (pulled, cut off on equality),
+  effects (closures) and bindings (`fn` pointer plus four integers, no allocation; templates
+  use them). `02b`'s `Sub::Slot` flyweight subscriptions are gone with the flyweights (`04`
+  change 12).
+- **C-08 — A computation owns a scope for what it creates while running, disposed before each
+  re-run** (gap). `02b` says scopes own computations but not what a re-running effect does
+  with what it built last time; without this, a re-run would leak rows.
+- **C-09 — Store cells are signals of unit type whose value lives in the cell** (reading of
+  C1). The cell's signal names its readers; readers read the cell. A change of the shown value
+  notifies; an equal value or a receipt that confirms an overlay notifies nothing.
+
+## Rows, templates, layout
+
+- **C-10 — Paint boundaries are "chunk owners"**: item roots, list rows, editable fields and
+  rows a component marks; a scroll container's inner node is its Stage-owned content node, and
+  its own box is drawn by the chunk around it (reading of `02c` "a node gets its own transform
+  node when..." and C2.3).
+- **C-11 — No static layout per template** (deviation, small). `02b` precomputes boxes when no
+  slot can change a box. Real-row instancing lays out about 20 rows per card in a few µs; the
+  measured cost of a card is dominated by text and encoding, so the extra path was not built.
+- **C-12 — Layout runs from the item root and skips clean subtrees** (reading). Dirty bits walk
+  up as `CHILD`; passes skip clean subtrees whose assigned size did not change. The effect is
+  the design's relayout boundaries without a separate root list; measured, a keystroke lays out
+  the field and the card it shows in.
+- **C-13 — `SumTree` is chunked prefix sums** (deviation). `02c` names a B-tree with 64-entry
+  leaves. Leaves of 64 heights with per-leaf sums and a lazily rebuilt prefix over leaves give
+  O(log n) lookups, O(1) updates, and O(n/64) for inserts in the middle — at 20,000 rows a
+  third of a microsecond.
+
+## Text
+
+- **C-14 — Labels take a word-cached path; paragraphs and fields take Parley** (reading).
+  `04b` §7 says Parley for "paragraphs, labels and editable fields"; `05b` §1 and the brief
+  shape labels word by word through a cache. Both hold: a label with one style and no
+  right-to-left or complex-script text is split at break opportunities, each word looked up in
+  a cache keyed by face and word and shaped once (with Parley, at a reference size, so faces,
+  features and kerning inside a word are Parley's), then broken greedily. Everything else goes
+  to Parley. A test checks that the word path places every glyph within 0.05 px of Parley's
+  layout of the same text, at several wrap widths. Measured: 200 cards use 323 distinct words
+  and hit the cache 5,944 times.
+- **C-15 — Parley shapes the field; the committed text excludes the preedit** (reading of
+  `02c` §7.2). `PlainEditor` keeps the preedit in its buffer; the field reports splices of the
+  committed text only, so the session never sees uncommitted text.
+- **C-16 — Text sessions are byte splices on a `String`** (interim). The collaborative replica
+  (the backend's CRDT) belongs to the backend boundary; it plugs in behind
+  `TextSession::apply_local` / `apply_remote`, the only two ways the text changes.
+- **C-17 — Long documents are measured virtual lists of blocks** (reading). `02c`'s
+  `DocLayout` is a sum tree of block heights estimated from bytes, blocks laid out near the
+  viewport, corrections as `ScrollAdjust`. That is exactly a measured virtual list whose rows
+  are text blocks; the list machinery serves both. Markdown parsing is not built.
+
+## Encoding
+
+- **C-18 — Clips are one level** (interim, matches stage D-36). A prim names the innermost clip
+  (a scroll viewport or an `overflow: Clip` box); nested clips intersect only when the Stage
+  supports clip parents.
+- **C-19 — Chunk-list diffing** (gap). Removes in descending order, inserts at their final
+  positions in ascending order, then replaces — the order in which the Stage applies patches.
+  If owners that stay change their relative order, the item's list is re-sent whole.
+- **C-20 — Hit regions use node 0 for rows in the item's own space** (reading of wire), so the
+  Stage's grid covers them; rows inside list rows, fields and scrollers name their owner's
+  inner node.
+
+## Accessibility and the test protocol
+
+- **C-21 — Node ids** hash the item, then the row's path; inside a virtual list the row index
+  replaces the position, so a recycled row keeps the id of the row it shows (R17).
+- **C-22 — A field's accessible name is its static label; its text is its value** (reading of
+  `05h` §8: text field "Title", value "Buy milk"). Secret fields expose role and state only.
+- **C-23 — The stage double** (interim). The null host has no pointer, wheel or input-method
+  controls yet (requested; endorsed by `main`, after the Stage's text paths). Until then,
+  `harness::StageDouble` plays the Stage's part with the design's semantics: transactions whole;
+  two hit maps per item, a press tested against the one whose content flipped; binding
+  generations; Stage-owned scrolling with clamping, anchoring, stick-to-end and scroll-to;
+  new size serials for natural sizes; the free ring after each frame. The real Stage is used
+  for everything it takes from a test (`tests/null_stage.rs`).
+- **C-24 — "Readable" is evaluated on published prims** (`05am` §4). Glyph prims inside the
+  control's box, rasterised on the CPU at the size shown (swash, quarter-pixel bins); ink
+  against the nearest opaque rect drawn before the glyph under its origin (the canvas colour
+  otherwise); pixels inside the output and the clip and not under an opaque rect drawn later.
+  It names the five failures: missing, transparent, moved, clipped, covered.
+
+## Not built in this round
+
+Static template layout (C-11); user compositions and their expression programs; Markdown
+blocks, the code buffer and the terminal grid; images; the Summary chunk's colours from rules;
+release of a session's editors on demand loss beyond the 2 s grace; the AccessKit adapter thread
+(updates are queued for it); the Dynamics ↔ Content rings (an Area write becomes an ordinary
+`mutate` and its receipt goes back to Dynamics, when the rings are in `wire`).

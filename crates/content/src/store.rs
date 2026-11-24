@@ -1,0 +1,622 @@
+//! The Record store (`02b` §4.1 "Record store, sessions, mutations", §4.2 write paths, §5.2
+//! "Interface side"; `05f` §3, §8, §9).
+//!
+//! - **One cell per field.** What any component shows is read from the cell (C1): there is no
+//!   second copy of Record data in components, so two views of one field cannot disagree.
+//! - **Readers by signal.** A cell gets a signal the first time a computation reads it; a change
+//!   marks exactly its readers. An unchanged value marks nothing (B4, "unchanged messages cause
+//!   no rebuild").
+//! - **Local overlays.** A scalar edit shows at once through an overlay; its receipt removes the
+//!   overlay (nothing visible changes on success) or reverts it (a visible revert on error).
+//!   Receipts for one Record come in mutation order, so overlays unwind correctly; a change from
+//!   elsewhere updates `confirmed` silently while an overlay exists.
+//! - **Text** edits go through the field's session (`text::session`); its text is the cell's
+//!   overlay while the session has local edits.
+//! - **Subscriptions** apply revisioned row changes: a delta whose base is not the revision held
+//!   is not applied; a resynchronisation is requested (B1).
+
+use crate::bus::{Body, Delta, Envelope, FieldId, ListOp, MutationId, Patch, Receipt, RecordId, Request, Row, RowKey, Snapshot, SubDemand, SubId, Value};
+use crate::reactive::{RtExt, ScopeId, SignalId};
+use crate::text::session::{SaveStatus, TextSession};
+use crate::world::World;
+use rustc_hash::FxHashMap;
+use smallvec::SmallVec;
+use std::collections::VecDeque;
+use std::sync::Arc;
+
+/// Who an overlay belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OverlayBy {
+    Mutation(MutationId),
+    Session,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Overlay {
+    value: Value,
+    by: OverlayBy,
+}
+
+#[derive(Clone, Debug)]
+struct Cell {
+    field: FieldId,
+    confirmed: Value,
+    rev: u64,
+    overlay: Option<Overlay>,
+    signal: Option<SignalId>,
+}
+
+impl Cell {
+    fn read(&self) -> &Value {
+        self.overlay.as_ref().map_or(&self.confirmed, |o| &o.value)
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+struct Entry {
+    rev: u64,
+    /// Sorted by field.
+    cells: SmallVec<[Cell; 8]>,
+}
+
+impl Entry {
+    fn find(&self, f: FieldId) -> Result<usize, usize> {
+        self.cells.binary_search_by_key(&f, |c| c.field)
+    }
+
+    fn cell_mut(&mut self, f: FieldId) -> &mut Cell {
+        let i = match self.find(f) {
+            Ok(i) => i,
+            Err(i) => {
+                self.cells.insert(i, Cell { field: f, confirmed: Value::None, rev: 0, overlay: None, signal: None });
+                i
+            }
+        };
+        &mut self.cells[i]
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct PendingMutation {
+    id: MutationId,
+    record: RecordId,
+    field: FieldId,
+}
+
+/// State of one subscription on the interface side (`02b` §5.1 `SubState`).
+#[derive(Clone, Debug)]
+pub struct SubState {
+    pub rev: u64,
+    pub keys: Vec<RowKey>,
+    /// Record of each row key, for rows that arrived in full.
+    pub records: FxHashMap<RowKey, RecordId>,
+    pub total: u32,
+    /// Membership operations not yet taken by the query host, in order.
+    pub ops: Vec<ListOp>,
+    /// Marked when membership or revision changes.
+    pub signal: SignalId,
+    pub catching_up: bool,
+    pub closed: Option<Arc<str>>,
+}
+
+/// Counters (`05f` §3: cost per change; tests assert bounds on them).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StoreStats {
+    pub patches: u64,
+    pub unchanged: u64,
+    pub stale: u64,
+    pub notified: u64,
+    pub resyncs: u64,
+    pub reverts: u64,
+}
+
+/// The Record store.
+#[derive(Debug)]
+pub struct Store {
+    records: FxHashMap<RecordId, Entry>,
+    pub sessions: FxHashMap<(RecordId, FieldId), TextSession>,
+    pending: VecDeque<PendingMutation>,
+    next_mutation: MutationId,
+    pub subs: FxHashMap<SubId, SubState>,
+    /// Requests for the backend; the Program drains them at the end of each turn.
+    pub out: Vec<Request>,
+    /// Messages for the user (receipt errors, warnings), newest last.
+    pub messages: Vec<Arc<str>>,
+    /// Owns the cells' signals; never disposed while the store lives.
+    scope: Option<ScopeId>,
+    pub stats: StoreStats,
+}
+
+impl Default for Store {
+    fn default() -> Self {
+        Store { records: FxHashMap::default(), sessions: FxHashMap::default(), pending: VecDeque::new(), next_mutation: 1, subs: FxHashMap::default(), out: Vec::new(), messages: Vec::new(), scope: None, stats: StoreStats::default() }
+    }
+}
+
+impl Store {
+    /// Records held.
+    pub fn len(&self) -> usize {
+        self.records.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.records.is_empty()
+    }
+
+    /// The value shown for a field, without tracking: overlay, else confirmed.
+    pub fn peek(&self, record: RecordId, field: FieldId) -> Value {
+        self.records.get(&record).and_then(|e| e.find(field).ok().map(|i| e.cells[i].read().clone())).unwrap_or_default()
+    }
+
+    /// The confirmed value of a field (tests of the overlay model).
+    pub fn confirmed(&self, record: RecordId, field: FieldId) -> Value {
+        self.records.get(&record).and_then(|e| e.find(field).ok().map(|i| e.cells[i].confirmed.clone())).unwrap_or_default()
+    }
+
+    pub fn has_overlay(&self, record: RecordId, field: FieldId) -> bool {
+        self.records.get(&record).and_then(|e| e.find(field).ok().map(|i| e.cells[i].overlay.is_some())).unwrap_or(false)
+    }
+
+    /// Readers of a field's cell (`05e` §3: "the cell knows exactly who reads it").
+    pub fn signal_of(&self, record: RecordId, field: FieldId) -> Option<SignalId> {
+        self.records.get(&record).and_then(|e| e.find(field).ok().and_then(|i| e.cells[i].signal))
+    }
+
+    pub fn pending_mutations(&self) -> usize {
+        self.pending.len()
+    }
+}
+
+impl World {
+    fn store_scope(&mut self) -> ScopeId {
+        if let Some(s) = self.store.scope {
+            return s;
+        }
+        let root = self.rt.root();
+        let s = self.new_scope_in(root);
+        self.store.scope = Some(s);
+        s
+    }
+
+    /// Reads a field, tracking its cell when a computation runs (the cell's signal is made on
+    /// the first read).
+    pub fn cell(&mut self, record: RecordId, field: FieldId) -> Value {
+        let tracking = true;
+        let sig = {
+            let e = self.store.records.entry(record).or_default();
+            let c = e.cell_mut(field);
+            c.signal
+        };
+        let sig = match sig {
+            Some(s) => s,
+            None if tracking => {
+                let scope = self.store_scope();
+                let s = self.within(scope, |w| w.signal(())).id;
+                if let Some(e) = self.store.records.get_mut(&record) {
+                    e.cell_mut(field).signal = Some(s);
+                }
+                s
+            }
+            None => return Value::None,
+        };
+        self.track_signal(sig);
+        self.store.peek(record, field)
+    }
+
+    fn notify_cell(&mut self, record: RecordId, field: FieldId) {
+        if let Some(s) = self.store.signal_of(record, field) {
+            self.store.stats.notified += 1;
+            self.notify(s);
+        }
+    }
+
+    /// Takes in a row (snapshot or inserted row).
+    fn upsert_row(&mut self, row: &Row) {
+        for (f, v) in &row.values {
+            self.store_patch(&Patch { record: row.record, rev: row.rev, field: *f, value: v.clone() });
+        }
+    }
+
+    /// One field changed in the backend (`02b` §5.2 `store.patch`).
+    pub fn store_patch(&mut self, p: &Patch) {
+        self.store.stats.patches += 1;
+        let e = self.store.records.entry(p.record).or_default();
+        e.rev = e.rev.max(p.rev);
+        let c = e.cell_mut(p.field);
+        if p.rev < c.rev {
+            self.store.stats.stale += 1;
+            return;
+        }
+        c.rev = p.rev;
+        if c.confirmed == p.value {
+            self.store.stats.unchanged += 1;
+            return;
+        }
+        c.confirmed = p.value.clone();
+        let shown_changed = c.overlay.is_none();
+        if shown_changed {
+            self.notify_cell(p.record, p.field);
+        }
+    }
+
+    /// A scalar edit (`02b` §4.2 "Write path, scalar fields"): shown at once through an
+    /// overlay, sent to the backend with the revision it is based on.
+    pub fn mutate(&mut self, record: RecordId, field: FieldId, value: Value) -> MutationId {
+        let id = self.store.next_mutation;
+        self.store.next_mutation += 1;
+        let e = self.store.records.entry(record).or_default();
+        let base_rev = e.rev;
+        let c = e.cell_mut(field);
+        let changed = *c.read() != value;
+        c.overlay = Some(Overlay { value: value.clone(), by: OverlayBy::Mutation(id) });
+        self.store.pending.push_back(PendingMutation { id, record, field });
+        self.store.out.push(Request::Mutate { id, record, field, value, base_rev });
+        if changed {
+            self.notify_cell(record, field);
+        }
+        id
+    }
+
+    fn on_mutation_receipt(&mut self, id: MutationId, result: &Result<crate::bus::MutationOk, Arc<str>>) {
+        let Some(pos) = self.store.pending.iter().position(|m| m.id == id) else {
+            return;
+        };
+        let Some(m) = self.store.pending.remove(pos) else {
+            return;
+        };
+        let e = self.store.records.entry(m.record).or_default();
+        if let Ok(ok) = result {
+            e.rev = e.rev.max(ok.record_rev);
+        }
+        let c = e.cell_mut(m.field);
+        let ours = c.overlay.as_ref().is_some_and(|o| o.by == OverlayBy::Mutation(id));
+        match result {
+            Ok(ok) => {
+                if ours {
+                    // The value shown does not change: no notification, no layout, no paint.
+                    let o = c.overlay.take().map(|o| o.value).unwrap_or_default();
+                    c.confirmed = o;
+                }
+                for w in &ok.warnings {
+                    self.store.messages.push(w.clone());
+                }
+            }
+            Err(msg) => {
+                if ours {
+                    c.overlay = None;
+                    self.store.stats.reverts += 1;
+                    self.notify_cell(m.record, m.field);
+                }
+                self.store.messages.push(msg.clone());
+            }
+        }
+    }
+
+    // ── text sessions ────────────────────────────────────────────────────────────────────────
+
+    /// The session of a field, opened from the shown value on first use (C3).
+    pub fn session(&mut self, record: RecordId, field: FieldId) -> &mut TextSession {
+        if !self.store.sessions.contains_key(&(record, field)) {
+            let text = self.store.peek(record, field).display();
+            self.store.sessions.insert((record, field), TextSession::new(&text));
+        }
+        self.store.sessions.get_mut(&(record, field)).expect("inserted above")
+    }
+
+    /// A local text edit of a field: the session applies it, its text becomes the cell's
+    /// overlay, and every other view of the field is marked in this turn (`02b` §4.2).
+    pub fn edit_text(&mut self, record: RecordId, field: FieldId, at: usize, delete: usize, insert: &str) -> bool {
+        let now = self.now_ns;
+        let s = self.session(record, field);
+        if s.apply_local(at, delete, insert, now).is_none() {
+            return false;
+        }
+        let text: Arc<str> = Arc::from(s.text.as_str());
+        let e = self.store.records.entry(record).or_default();
+        e.cell_mut(field).overlay = Some(Overlay { value: Value::Text(text), by: OverlayBy::Session });
+        self.notify_cell(record, field);
+        true
+    }
+
+    /// Queues the operations made in this turn: they leave in the turn they are made (no
+    /// debounce beyond the turn, `05f` §9).
+    pub fn flush_text_ops(&mut self) {
+        let mut reqs = Vec::new();
+        for (&(record, field), s) in self.store.sessions.iter_mut() {
+            let ops = s.take_unsent();
+            if let Some(first) = ops.first() {
+                reqs.push(Request::TextOps { record, field, from: first.seq, ops: ops.into() });
+            }
+        }
+        reqs.sort_by_key(|r| match r {
+            Request::TextOps { record, field, .. } => (*record, *field),
+            _ => (0, 0),
+        });
+        self.store.out.extend(reqs);
+    }
+
+    /// The save state of a field's session.
+    pub fn save_status(&self, record: RecordId, field: FieldId) -> SaveStatus {
+        self.store.sessions.get(&(record, field)).map_or(SaveStatus::Clean, |s| s.status.clone())
+    }
+
+    // ── subscriptions ────────────────────────────────────────────────────────────────────────
+
+    /// Opens a subscription: the request goes to the backend; rows arrive as a snapshot.
+    pub fn subscribe(&mut self, sub: SubId, query: Arc<str>, demand: SubDemand) {
+        let scope = self.store_scope();
+        let signal = self.within(scope, |w| w.signal(())).id;
+        self.store.subs.insert(sub, SubState { rev: 0, keys: Vec::new(), records: FxHashMap::default(), total: 0, ops: Vec::new(), signal, catching_up: false, closed: None });
+        self.store.out.push(Request::Subscribe { sub, query, demand });
+    }
+
+    /// Row keys of a subscription, tracked.
+    pub fn sub_keys(&mut self, sub: SubId) -> Vec<RowKey> {
+        let Some(s) = self.store.subs.get(&sub) else {
+            return Vec::new();
+        };
+        let sig = s.signal;
+        self.track_signal(sig);
+        self.store.subs.get(&sub).map(|s| s.keys.clone()).unwrap_or_default()
+    }
+
+    /// Takes the membership operations a query host has not applied yet.
+    pub fn take_ops(&mut self, sub: SubId) -> Vec<ListOp> {
+        self.store.subs.get_mut(&sub).map(|s| std::mem::take(&mut s.ops)).unwrap_or_default()
+    }
+
+    fn apply_snapshot(&mut self, sn: &Snapshot) {
+        let Some(s) = self.store.subs.get_mut(&sn.sub) else {
+            return;
+        };
+        // A keyed diff against the old keys, as operations for the host (`02b` §5.2).
+        let old = std::mem::take(&mut s.keys);
+        s.ops.push(ListOp::Splice { at: 0, remove: old.len() as u32, insert: sn.keys.clone() });
+        s.keys = sn.keys.to_vec();
+        s.rev = sn.rev;
+        s.total = sn.total;
+        s.catching_up = false;
+        for r in sn.rows.iter() {
+            s.records.insert(r.key, r.record);
+        }
+        let sig = s.signal;
+        for r in sn.rows.iter() {
+            self.upsert_row(r);
+        }
+        self.notify(sig);
+    }
+
+    fn apply_delta(&mut self, d: &Delta) {
+        let Some(s) = self.store.subs.get_mut(&d.sub) else {
+            return;
+        };
+        if d.base != s.rev {
+            if !s.catching_up {
+                s.catching_up = true;
+                self.store.stats.resyncs += 1;
+                self.store.out.push(Request::Resync { sub: d.sub });
+            }
+            return;
+        }
+        let mut rows: Vec<Row> = Vec::new();
+        for op in &d.list {
+            match op {
+                ListOp::Insert { at, key, row } => {
+                    let at = (*at as usize).min(s.keys.len());
+                    s.keys.insert(at, *key);
+                    if let Some(r) = row {
+                        s.records.insert(*key, r.record);
+                        rows.push((**r).clone());
+                    }
+                }
+                ListOp::Remove { at } => {
+                    if (*at as usize) < s.keys.len() {
+                        let k = s.keys.remove(*at as usize);
+                        s.records.remove(&k);
+                    }
+                }
+                ListOp::Move { from, to } => {
+                    if (*from as usize) < s.keys.len() {
+                        let k = s.keys.remove(*from as usize);
+                        let to = (*to as usize).min(s.keys.len());
+                        s.keys.insert(to, k);
+                    }
+                }
+                ListOp::Splice { at, remove, insert } => {
+                    let at = (*at as usize).min(s.keys.len());
+                    let end = (at + *remove as usize).min(s.keys.len());
+                    s.keys.splice(at..end, insert.iter().copied());
+                }
+            }
+            s.ops.push(op.clone());
+        }
+        s.rev = d.rev;
+        s.total = d.total;
+        let sig = s.signal;
+        let membership = !d.list.is_empty();
+        for r in &rows {
+            self.upsert_row(r);
+        }
+        for p in &d.patches {
+            self.store_patch(p);
+        }
+        if membership {
+            self.notify(sig);
+        }
+    }
+
+    /// Applies one message from the backend (`02b` §5.2 `drain_bus`).
+    pub fn apply_envelope(&mut self, env: &Envelope) {
+        match &env.body {
+            Body::Snapshot(sn) => self.apply_snapshot(sn),
+            Body::Delta(d) => self.apply_delta(d),
+            Body::Receipt(Receipt::Mutation { id, result }) => self.on_mutation_receipt(*id, result),
+            Body::Receipt(Receipt::Journaled { record, field, through }) => {
+                if let Some(s) = self.store.sessions.get_mut(&(*record, *field)) {
+                    s.on_journaled(*through);
+                }
+                self.session_status_changed(*record, *field);
+            }
+            Body::Receipt(Receipt::Synced { record, field, through }) => {
+                if let Some(s) = self.store.sessions.get_mut(&(*record, *field)) {
+                    s.on_synced(*through);
+                    if s.outbox.is_empty() && s.status == SaveStatus::Clean {
+                        // Nothing outstanding: the confirmed value is the session's text.
+                        let text: Arc<str> = Arc::from(s.text.as_str());
+                        let e = self.store.records.entry(*record).or_default();
+                        let c = e.cell_mut(*field);
+                        c.confirmed = Value::Text(text);
+                        c.overlay = None;
+                    }
+                }
+                self.session_status_changed(*record, *field);
+            }
+            Body::Receipt(Receipt::Draft { record, field, text }) => {
+                self.session(*record, *field).loaded(text);
+                self.draft_loaded(*record, *field, text.clone());
+            }
+            Body::TextOps { record, field, ops } => {
+                let key = (*record, *field);
+                if let Some(s) = self.store.sessions.get_mut(&key) {
+                    for op in ops.iter() {
+                        s.apply_remote(op.at as usize, op.delete as usize, &op.insert);
+                    }
+                    let text: Arc<str> = Arc::from(s.text.as_str());
+                    let e = self.store.records.entry(*record).or_default();
+                    e.cell_mut(*field).overlay = Some(Overlay { value: Value::Text(text), by: OverlayBy::Session });
+                } else {
+                    // No local session: the remote text is the confirmed value.
+                    let mut text = self.store.peek(*record, *field).display().to_string();
+                    for op in ops.iter() {
+                        let (a, d) = (op.at as usize, op.delete as usize);
+                        if text.is_char_boundary(a) && a + d <= text.len() && text.is_char_boundary(a + d) {
+                            text.replace_range(a..a + d, &op.insert);
+                        }
+                    }
+                    let e = self.store.records.entry(*record).or_default();
+                    e.cell_mut(*field).confirmed = Value::Text(text.into());
+                }
+                self.notify_cell(*record, *field);
+            }
+            Body::Summary { record, title, rev } => {
+                self.summary_title(*record, title.clone(), *rev);
+            }
+            Body::Closed { sub, reason } => {
+                if let Some(s) = self.store.subs.get_mut(sub) {
+                    s.closed = Some(reason.clone());
+                    let sig = s.signal;
+                    self.notify(sig);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::bus::*;
+    use crate::reactive::RtExt;
+    use crate::world::tests::world;
+    use smallvec::smallvec;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use std::sync::Arc;
+
+    const TITLE: FieldId = 1;
+    const QTY: FieldId = 2;
+
+    fn row(record: RecordId, title: &str, qty: i64, rev: u64) -> Row {
+        Row { key: record, record, rev, values: smallvec![(TITLE, Value::Text(title.into())), (QTY, Value::Int(qty))] }
+    }
+
+    #[test]
+    fn a_field_names_its_readers_and_unchanged_values_mark_nothing() {
+        let mut w = world();
+        w.subscribe(7, "tasks".into(), SubDemand { live: true, window: 0..200, fields: Arc::from(vec![TITLE, QTY]), keys_only: false });
+        w.apply_envelope(&Envelope { stamp: 1, body: Body::Snapshot(Box::new(Snapshot { sub: 7, rev: 5530, total: 2, keys: Arc::from(vec![10, 11]), window: 0..2, rows: Arc::from(vec![row(10, "Buy milk", -1, 88), row(11, "Call the plumber", 0, 40)]) })) });
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        let s2 = seen.clone();
+        w.effect(move |w| {
+            let t = w.cell(10, TITLE).display();
+            s2.borrow_mut().push(t);
+        });
+        w.flush();
+        assert_eq!(w.rt.readers(w.store.signal_of(10, TITLE).unwrap()).len(), 1);
+        // Same value: nothing runs.
+        w.apply_envelope(&Envelope { stamp: 2, body: Body::Delta(Box::new(Delta { sub: 7, base: 5530, rev: 5531, total: 2, list: smallvec![], patches: smallvec![Patch { record: 10, rev: 89, field: TITLE, value: Value::Text("Buy milk".into()) }] })) });
+        assert_eq!(w.flush(), 0);
+        // A new value: exactly the reader runs.
+        w.apply_envelope(&Envelope { stamp: 3, body: Body::Delta(Box::new(Delta { sub: 7, base: 5531, rev: 5532, total: 2, list: smallvec![], patches: smallvec![Patch { record: 10, rev: 90, field: TITLE, value: Value::Text("Buy oat milk".into()) }] })) });
+        assert_eq!(w.flush(), 1);
+        assert_eq!(seen.borrow().last().map(|s| &**s), Some("Buy oat milk"));
+        // A delta out of chain is not applied; a resync is asked for once.
+        w.apply_envelope(&Envelope { stamp: 4, body: Body::Delta(Box::new(Delta { sub: 7, base: 1, rev: 2, total: 2, list: smallvec![], patches: smallvec![Patch { record: 10, rev: 91, field: TITLE, value: Value::Text("x".into()) }] })) });
+        assert_eq!(w.store.peek(10, TITLE), Value::Text("Buy oat milk".into()));
+        assert!(w.store.out.contains(&Request::Resync { sub: 7 }));
+        assert_eq!(w.store.stats.resyncs, 1);
+    }
+
+    /// The overlay model (`02b` §4.6): mutations m1, m2 on one field; receipts in order; a delta
+    /// at any time; errors.
+    #[test]
+    fn overlays_unwind_with_interleaved_receipts_deltas_and_errors() {
+        let mut w = world();
+        w.store_patch(&Patch { record: 1, rev: 88, field: QTY, value: Value::Int(-1) });
+        let m1 = w.mutate(1, QTY, Value::Int(-4));
+        assert_eq!(w.store.peek(1, QTY), Value::Int(-4), "echoed at once");
+        let m2 = w.mutate(1, QTY, Value::Int(-2));
+        // A change from elsewhere: confirmed moves silently; the user's value stays.
+        w.store_patch(&Patch { record: 1, rev: 89, field: QTY, value: Value::Int(7) });
+        assert_eq!(w.store.peek(1, QTY), Value::Int(-2));
+        assert_eq!(w.store.confirmed(1, QTY), Value::Int(7));
+        // m1 succeeds: m2's overlay is newer and stays.
+        w.apply_envelope(&Envelope { stamp: 1, body: Body::Receipt(Receipt::Mutation { id: m1, result: Ok(MutationOk { record_rev: 90, warnings: vec![] }) }) });
+        assert_eq!(w.store.peek(1, QTY), Value::Int(-2));
+        assert!(w.store.has_overlay(1, QTY));
+        // m2 fails: its overlay goes, the confirmed value shows at once, the message is kept.
+        w.apply_envelope(&Envelope { stamp: 2, body: Body::Receipt(Receipt::Mutation { id: m2, result: Err("No permission".into()) }) });
+        assert!(!w.store.has_overlay(1, QTY));
+        assert_eq!(w.store.peek(1, QTY), Value::Int(7));
+        assert_eq!(w.store.messages.last().map(|m| &**m), Some("No permission"));
+        assert_eq!(w.store.pending_mutations(), 0);
+        // A success leaves nothing to redraw: the shown value is unchanged.
+        let m3 = w.mutate(1, QTY, Value::Int(0));
+        let reads = Rc::new(RefCell::new(0));
+        let r2 = reads.clone();
+        w.effect(move |w| {
+            let _ = w.cell(1, QTY);
+            *r2.borrow_mut() += 1;
+        });
+        w.apply_envelope(&Envelope { stamp: 3, body: Body::Receipt(Receipt::Mutation { id: m3, result: Ok(MutationOk { record_rev: 91, warnings: vec![] }) }) });
+        w.flush();
+        assert_eq!(*reads.borrow(), 1, "the receipt changed nothing visible");
+        assert_eq!(w.store.confirmed(1, QTY), Value::Int(0));
+    }
+
+    #[test]
+    fn text_edits_echo_to_every_view_and_leave_in_the_turn() {
+        let mut w = world();
+        w.store_patch(&Patch { record: 3, rev: 1, field: TITLE, value: Value::Text("Buy milk".into()) });
+        let views = Rc::new(RefCell::new(0));
+        for _ in 0..2 {
+            let v = views.clone();
+            w.effect(move |w| {
+                let _ = w.cell(3, TITLE);
+                *v.borrow_mut() += 1;
+            });
+        }
+        *views.borrow_mut() = 0;
+        assert!(w.edit_text(3, TITLE, 4, 0, "oat "));
+        w.flush();
+        assert_eq!(*views.borrow(), 2, "both views of the title in the same turn");
+        assert_eq!(w.store.peek(3, TITLE), Value::Text("Buy oat milk".into()));
+        w.flush_text_ops();
+        assert!(matches!(w.store.out.last(), Some(Request::TextOps { record: 3, field: TITLE, from: 1, .. })));
+        assert_eq!(w.save_status(3, TITLE).label(), "Saving locally…");
+        w.apply_envelope(&Envelope { stamp: 1, body: Body::Receipt(Receipt::Journaled { record: 3, field: TITLE, through: 1 }) });
+        assert_eq!(w.save_status(3, TITLE).label(), "Saved locally · syncing…");
+        w.apply_envelope(&Envelope { stamp: 2, body: Body::Receipt(Receipt::Synced { record: 3, field: TITLE, through: 1 }) });
+        assert_eq!(w.save_status(3, TITLE).label(), "Saved");
+        assert_eq!(w.store.confirmed(3, TITLE), Value::Text("Buy oat milk".into()));
+    }
+}

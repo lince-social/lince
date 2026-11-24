@@ -1,0 +1,750 @@
+//! Encoding and publication (`02d` §8.2 "Encoding", "Publication"; `04c` C2.1–C2.3, C3
+//! "Summary chunk", C12.3; `05a` §3).
+//!
+//! Rows become 32-byte primitives written straight into the arena blocks the Stage granted, in
+//! ranges no chunk references yet (G1). Each chunk owner (an item root, a list row, a field, a
+//! scroll container's content) is one chunk, in the coordinates of its own inner node, so moving
+//! it is a transform write and never a re-encode. The transaction then names the new ranges, the
+//! inner nodes and clips, the hit map that matches the chunks (N1), and the binding generations
+//! a press must still match (C12.3). Old ranges and slots come back from the Stage only after the
+//! last frame that drew them (G5).
+
+use crate::layout::text_layout;
+use crate::rows::{NodeIdx, NodeKind, NIL};
+use crate::style::Overflow;
+use crate::world::{Owner, World};
+use lince_wire::gpu::{BLOCK_PRIMS, NONE};
+use lince_wire::hit::NO_PARENT;
+use lince_wire::{
+    chunk_flags, hit_flags, inner_flags, slots, ArenaRange, ArenaWriter, BlockGrant, ChunkPatch, CursorShape, GlyphUses, HitMap, HitRegion, HitShape, ItemId, ItemUpdate, Kind, NodeRef, PlainBlock, Prim, PropPatch, Rect, ShellRequest, StyleId, Txn,
+};
+use rustc_hash::FxHashMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+/// Best-fit allocator of prim ranges in Content's blocks (stage D-06: the bookkeeping lives on
+/// the CPU, never in the write-only mapped memory).
+#[derive(Debug, Default)]
+pub struct RangeAlloc {
+    by_addr: BTreeMap<(u16, u32), u32>,
+    by_size: BTreeSet<(u32, u16, u32)>,
+    free_prims: u64,
+}
+
+impl RangeAlloc {
+    pub fn add_block(&mut self, block: u16, capacity: u32) {
+        self.insert(block, 0, capacity);
+    }
+
+    pub fn free_prims(&self) -> u64 {
+        self.free_prims
+    }
+
+    fn insert(&mut self, block: u16, first: u32, count: u32) {
+        self.by_addr.insert((block, first), count);
+        self.by_size.insert((count, block, first));
+        self.free_prims += count as u64;
+    }
+
+    fn remove(&mut self, block: u16, first: u32, count: u32) {
+        self.by_addr.remove(&(block, first));
+        self.by_size.remove(&(count, block, first));
+        self.free_prims -= count as u64;
+    }
+
+    pub fn alloc(&mut self, count: u32) -> Option<ArenaRange> {
+        if count == 0 {
+            return Some(ArenaRange::EMPTY);
+        }
+        let &(len, block, first) = self.by_size.range((count, 0, 0)..).next()?;
+        self.remove(block, first, len);
+        if len > count {
+            self.insert(block, first + count, len - count);
+        }
+        Some(ArenaRange { block, first, count })
+    }
+
+    /// Returns a range the Stage gave back (G5).
+    pub fn free(&mut self, r: ArenaRange) {
+        if r.count == 0 {
+            return;
+        }
+        let (mut first, mut count) = (r.first, r.count);
+        if let Some((&(b, f), &c)) = self.by_addr.range(..(r.block, r.first)).next_back()
+            && b == r.block
+            && f + c == r.first
+        {
+            self.remove(b, f, c);
+            first = f;
+            count += c;
+        }
+        if let Some(&c) = self.by_addr.get(&(r.block, r.first + r.count)) {
+            self.remove(r.block, r.first + r.count, c);
+            count += c;
+        }
+        self.insert(r.block, first, count);
+    }
+}
+
+/// A clip a node with `overflow: Clip` or a scroll viewport owns.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ClipRec {
+    pub slot: u32,
+    pub node: u32,
+    pub rect: [f32; 4],
+}
+
+/// Counters.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct EncodeStats {
+    pub chunks: u64,
+    pub prims: u64,
+    pub bytes: u64,
+    pub blocks_requested: u64,
+}
+
+/// Content's writer of GPU memory and allocator of slots.
+#[derive(Debug)]
+pub struct Encoder {
+    pub arena: ArenaWriter,
+    pub alloc: RangeAlloc,
+    inner_next: u32,
+    inner_free: Vec<u32>,
+    clip_next: u32,
+    clip_free: Vec<u32>,
+    pub clips: FxHashMap<NodeIdx, ClipRec>,
+    scratch: Vec<Prim>,
+    uses: Vec<(u32, u32)>,
+    block_requested: bool,
+    pub stats: EncodeStats,
+}
+
+impl Encoder {
+    /// An encoder over the block the Stage granted at start.
+    pub fn new(index: u16, grant: BlockGrant) -> Self {
+        let mut arena = ArenaWriter::new();
+        let cap = grant.capacity();
+        arena.attach(index, grant);
+        let mut alloc = RangeAlloc::default();
+        alloc.add_block(index, cap);
+        Encoder {
+            arena,
+            alloc,
+            inner_next: slots::INNER,
+            inner_free: Vec::new(),
+            clip_next: slots::CLIP,
+            clip_free: Vec::new(),
+            clips: FxHashMap::default(),
+            scratch: Vec::with_capacity(1024),
+            uses: Vec::with_capacity(256),
+            block_requested: false,
+            stats: EncodeStats::default(),
+        }
+    }
+
+    /// An encoder over one block of plain memory (no GPU), with the reader the harness checks
+    /// published content through.
+    pub fn headless() -> (Encoder, Arc<PlainBlock>) {
+        let (block, grant) = PlainBlock::new(BLOCK_PRIMS);
+        (Encoder::new(0, grant), block)
+    }
+
+    /// A further block from the Stage (`UiEvent::Block`).
+    pub fn add_block(&mut self, index: u16, grant: BlockGrant) {
+        let cap = grant.capacity();
+        self.arena.attach(index, grant);
+        self.alloc.add_block(index, cap);
+        self.block_requested = false;
+    }
+
+    pub fn alloc_inner(&mut self) -> u32 {
+        self.inner_free.pop().unwrap_or_else(|| {
+            self.inner_next += 1;
+            self.inner_next - 1
+        })
+    }
+
+    /// A slot that was allocated but never sent: reusable at once.
+    pub fn unused_inner(&mut self, slot: u32) {
+        self.inner_free.push(slot);
+    }
+
+    /// A slot the Stage gave back (G5).
+    pub fn free_inner(&mut self, slot: u32) {
+        self.inner_free.push(slot);
+    }
+
+    pub fn alloc_clip(&mut self) -> u32 {
+        self.clip_free.pop().unwrap_or_else(|| {
+            self.clip_next += 1;
+            self.clip_next - 1
+        })
+    }
+
+    pub fn free_clip(&mut self, slot: u32) {
+        self.clip_free.push(slot);
+    }
+
+    /// Writes `prims` into a fresh range. `None` when no block has room: the Stage is asked for
+    /// one (once) and the owner stays dirty.
+    fn write(&mut self, shell: &mut Vec<ShellRequest>, prims: &[Prim]) -> Option<ArenaRange> {
+        let Some(r) = self.alloc.alloc(prims.len() as u32) else {
+            if !self.block_requested {
+                self.block_requested = true;
+                self.stats.blocks_requested += 1;
+                shell.push(ShellRequest::NeedBlock);
+            }
+            return None;
+        };
+        if r.count > 0 && self.arena.write(r.block, r.first, prims).is_err() {
+            self.alloc.free(r);
+            return None;
+        }
+        self.stats.chunks += 1;
+        self.stats.prims += prims.len() as u64;
+        self.stats.bytes += size_of_val(prims) as u64;
+        Some(r)
+    }
+}
+
+/// Selection highlight and caret colours of fields.
+const SELECTION: u32 = crate::style::rgba(80, 140, 255, 90);
+const CARET: u32 = crate::style::rgba(30, 90, 220, 255);
+
+/// The glyph list of a chunk, grouped by font instance (C6.5).
+fn glyph_uses(uses: &mut Vec<(u32, u32)>) -> Option<GlyphUses> {
+    if uses.is_empty() {
+        return None;
+    }
+    uses.sort_unstable();
+    uses.dedup();
+    let mut out: Vec<(u32, Box<[u32]>)> = Vec::new();
+    let mut i = 0;
+    while i < uses.len() {
+        let fi = uses[i].0;
+        let j = uses[i..].iter().position(|u| u.0 != fi).map_or(uses.len(), |k| i + k);
+        out.push((fi, uses[i..j].iter().map(|u| u.1).collect()));
+        i = j;
+    }
+    Some(out.into_boxed_slice())
+}
+
+struct Emit {
+    prims: Vec<Prim>,
+    uses: Vec<(u32, u32)>,
+    bounds: Rect,
+    has_text: bool,
+}
+
+impl Emit {
+    fn push(&mut self, p: Prim, r: Rect) {
+        self.prims.push(p);
+        self.bounds = self.bounds.union(&r);
+    }
+}
+
+/// Prims of one node at `pos` in the space of inner node `slot`, clipped by `clip`.
+fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own_box: bool, out: &mut Emit) {
+    let i = n as usize;
+    let b = w.rows.lbox[i];
+    let v = *w.styles.v(w.rows.vstyle[i]);
+    let (rect_style, shadow_style) = w.styles.visual_gpu[w.rows.vstyle[i].0 as usize];
+    let r = Rect::from_xywh(pos[0], pos[1], b.w, b.h);
+    if own_box && v.draws() {
+        if let Some((p, _)) = v.shadow {
+            let grow = p[0].abs().max(p[1].abs()) + 3.0 * p[2] + p[3];
+            out.push(Prim::rect(Kind::Shadow, [pos[0], pos[1], b.w, b.h], 0, 0, shadow_style, slot, clip), Rect::from_xywh(pos[0] - grow, pos[1] - grow, b.w + 2.0 * grow, b.h + 2.0 * grow));
+        }
+        if v.fill >> 24 != 0 || v.border > 0.0 {
+            let flags = if v.opaque() { lince_wire::prim_flags::OPAQUE } else { 0 };
+            out.push(Prim::rect(Kind::Rect, [pos[0], pos[1], b.w, b.h], v.fill, flags, rect_style, slot, clip), r);
+        }
+    }
+    let l = *w.styles.l(w.rows.lstyle[i]);
+    match w.rows.kind[i] {
+        NodeKind::Text => {
+            let Some(ts) = w.rows.text_style(n) else {
+                return;
+            };
+            let st = *w.styles.t(ts);
+            let inner_w = (b.w - l.padding[0] - l.padding[2]).max(0.0);
+            let tl = text_layout(w, n, inner_w);
+            let fi = w.text.font_inst(st.face, st.size);
+            let o = [pos[0] + l.padding[0], pos[1] + l.padding[1]];
+            for g in &tl.glyphs {
+                let Some((gs, visible)) = w.text.glyph_slot(g.face, g.gid) else {
+                    continue;
+                };
+                if !visible || fi == NONE {
+                    continue;
+                }
+                let gp = [o[0] + g.x, o[1] + g.y];
+                out.push(Prim::glyph(gp, gs, fi, st.colour, slot, clip), Rect::from_xywh(gp[0], gp[1] - st.size, st.size, st.size * 1.3));
+                out.uses.push((fi, gs));
+            }
+            out.has_text |= !tl.glyphs.is_empty();
+        }
+        NodeKind::Editable => {
+            let World { fields, text, .. } = &mut *w;
+            let Some(fs) = fields.get_mut(&n) else {
+                return;
+            };
+            let o = [pos[0] + l.padding[0], pos[1] + l.padding[1]];
+            let tl = fs.field.layout(text);
+            let st = fs.field.style;
+            if fs.field.focused {
+                for s in fs.field.selection() {
+                    out.push(Prim::rect(Kind::Rect, [o[0] + s[0], o[1] + s[1], s[2] - s[0], s[3] - s[1]], SELECTION, 0, StyleId(0), slot, clip), Rect::from_xywh(o[0] + s[0], o[1] + s[1], s[2] - s[0], s[3] - s[1]));
+                }
+            }
+            let fi = text.font_inst(st.face, st.size);
+            for g in &tl.glyphs {
+                let Some((gs, visible)) = text.glyph_slot(g.face, g.gid) else {
+                    continue;
+                };
+                if !visible || fi == NONE {
+                    continue;
+                }
+                let gp = [o[0] + g.x, o[1] + g.y];
+                out.prims.push(Prim::glyph(gp, gs, fi, st.colour, slot, clip));
+                out.bounds = out.bounds.union(&Rect::from_xywh(gp[0], gp[1] - st.size, st.size, st.size * 1.3));
+                out.uses.push((fi, gs));
+            }
+            out.has_text |= !tl.glyphs.is_empty();
+            // The preedit is underlined, not yet part of the field (`02c` §7.2).
+            for r in fs.field.preedit() {
+                let u = [o[0] + r[0], o[1] + r[3] - 1.5, r[2] - r[0], 1.5];
+                out.prims.push(Prim::rect(Kind::Rect, u, st.colour, 0, StyleId(0), slot, clip));
+                out.bounds = out.bounds.union(&Rect::from_xywh(u[0], u[1], u[2], u[3]));
+            }
+            if fs.field.focused
+                && let Some(c) = fs.field.caret()
+            {
+                let cr = [o[0] + c[0], o[1] + c[1], (c[2] - c[0]).max(1.5), c[3] - c[1]];
+                out.prims.push(Prim::rect(Kind::Rect, cr, CARET, 0, StyleId(0), slot, clip));
+                out.bounds = out.bounds.union(&Rect::from_xywh(cr[0], cr[1], cr[2], cr[3]));
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The clip slot a node with `overflow: Clip` applies to its descendants (its box, in its owner's
+/// space), made or moved as needed.
+fn node_clip(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, item: ItemId) -> u32 {
+    let b = w.rows.lbox[n as usize];
+    let rect = [pos[0], pos[1], b.w, b.h];
+    match w.enc.clips.get(&n).copied() {
+        Some(c) if c.rect == rect && c.node == slot => c.slot,
+        old => {
+            let s = w.enc.alloc_clip();
+            let radius = w.styles.v(w.rows.vstyle[n as usize]).radius;
+            if let Some(it) = w.items.get_mut(&item) {
+                if let Some(o) = old {
+                    it.props.push(PropPatch::RemoveClip { slot: o.slot });
+                }
+                it.props.push(PropPatch::AddClip { slot: s, node: slot, rect, radii: [radius; 4] });
+            }
+            w.enc.clips.insert(n, ClipRec { slot: s, node: slot, rect });
+            s
+        }
+    }
+}
+
+/// Encodes one chunk owner: its own box (unless it is a scroll container, whose box belongs to
+/// the chunk around it) and its descendants, stopping at nested owners.
+fn encode_owner(w: &mut World, owner: NodeIdx) -> Emit {
+    let mut out = Emit { prims: std::mem::take(&mut w.enc.scratch), uses: std::mem::take(&mut w.enc.uses), bounds: Rect::EMPTY, has_text: false };
+    out.prims.clear();
+    out.uses.clear();
+    let item = w.rows.item[owner as usize];
+    let slot = w.rows.inner[owner as usize];
+    let scroll = matches!(w.rows.kind[owner as usize], NodeKind::Scroll | NodeKind::List);
+    let base_clip = w.owners.get(&owner).map_or(0, |o| o.clip);
+    if !scroll {
+        emit_node(w, owner, [0.0, 0.0], slot, base_clip, true, &mut out);
+    }
+    let own_clip = if !scroll && w.styles.l(w.rows.lstyle[owner as usize]).overflow[0] == Overflow::Clip { node_clip(w, owner, [0.0, 0.0], slot, item) } else { base_clip };
+    // Depth-first over the owner's subtree; nested owners are drawn by their own chunk.
+    let mut stack: Vec<(NodeIdx, [f32; 2], u32)> = Vec::with_capacity(32);
+    let kids: Vec<NodeIdx> = w.rows.children(owner).collect();
+    for &c in kids.iter().rev() {
+        let b = w.rows.lbox[c as usize];
+        stack.push((c, [b.x, b.y], own_clip));
+    }
+    while let Some((n, pos, clip)) = stack.pop() {
+        let nested = w.owners.contains_key(&n);
+        let is_scroll = matches!(w.rows.kind[n as usize], NodeKind::Scroll | NodeKind::List);
+        if nested && !is_scroll {
+            continue;
+        }
+        emit_node(w, n, pos, slot, clip, true, &mut out);
+        if is_scroll {
+            continue;
+        }
+        let clip = if w.styles.l(w.rows.lstyle[n as usize]).overflow[0] == Overflow::Clip { node_clip(w, n, pos, slot, item) } else { clip };
+        let kids: Vec<NodeIdx> = w.rows.children(n).collect();
+        for &c in kids.iter().rev() {
+            let b = w.rows.lbox[c as usize];
+            stack.push((c, [pos[0] + b.x, pos[1] + b.y], clip));
+        }
+    }
+    w.stats.chunks_encoded += 1;
+    w.stats.prims_encoded += out.prims.len() as u64;
+    out
+}
+
+/// Owners of an item in paint order: an owner's chunk comes before those nested in it.
+fn owner_order(w: &World, root: NodeIdx) -> Vec<NodeIdx> {
+    let mut out = Vec::new();
+    let mut stack = vec![root];
+    while let Some(n) = stack.pop() {
+        if w.owners.contains_key(&n) {
+            out.push(n);
+        }
+        let kids: Vec<NodeIdx> = w.rows.children(n).collect();
+        stack.extend(kids.into_iter().rev());
+    }
+    out
+}
+
+/// Inner-node props of an owner that is new or moved: its parent slot, its translation, and for
+/// a scroll container its Stage-owned scroll node and viewport clip.
+fn owner_props(w: &mut World, owner: NodeIdx, item: ItemId, props: &mut Vec<PropPatch>) {
+    let root = w.items.get(&item).map_or(NIL, |i| i.root);
+    let space = if owner == root { NIL } else { w.space_of(owner) };
+    let parent_slot = if space == NIL { NONE } else { w.rows.inner[space as usize] };
+    let pos = if space == NIL { [0.0, 0.0] } else { w.pos_in(owner, space) };
+    let b = w.rows.lbox[owner as usize];
+    let scroll = matches!(w.rows.kind[owner as usize], NodeKind::Scroll | NodeKind::List);
+    let Some(o) = w.owners.get(&owner).cloned() else {
+        return;
+    };
+    let xf = [1.0, 0.0, 0.0, 1.0, pos[0], pos[1]];
+    let mut o2: Owner = o.clone();
+    if !o.added {
+        props.push(PropPatch::Add { slot: o.slot, parent: parent_slot, xf, flags: 0, opacity: 1.0 });
+        o2.added = true;
+    } else if o.xf != pos || o.parent_slot != parent_slot {
+        props.push(PropPatch::SetLocal { slot: o.slot, xf });
+    }
+    o2.xf = pos;
+    o2.parent_slot = parent_slot;
+    if scroll {
+        // The viewport, in the parent node's space; content prims are clipped by it.
+        let viewport = [pos[0], pos[1], b.w, b.h];
+        let content = crate::list::content_size(w, owner);
+        if o.scroll != Some((viewport, content)) {
+            props.push(PropPatch::Scroll { slot: o.slot, viewport, content });
+            o2.scroll = Some((viewport, content));
+        }
+        if o.clip == 0 || o.clip_rect != viewport {
+            if o.clip != 0 {
+                props.push(PropPatch::RemoveClip { slot: o.clip });
+            }
+            let c = w.enc.alloc_clip();
+            props.push(PropPatch::AddClip { slot: c, node: if parent_slot == NONE { 0 } else { parent_slot }, rect: viewport, radii: [0.0; 4] });
+            o2.clip = c;
+            o2.clip_rect = viewport;
+            // Everything drawn inside must name the new clip.
+            w.paint_dirty.insert(owner);
+            for c in crate::list::row_roots(w, owner) {
+                w.paint_dirty.insert(c);
+            }
+        }
+    }
+    w.owners.insert(owner, o2);
+}
+
+/// The clip a nested owner inherits: the nearest scroll container's viewport clip above it.
+fn inherited_clip(w: &World, owner: NodeIdx) -> u32 {
+    let mut n = w.rows.parent[owner as usize];
+    while n != NIL {
+        if matches!(w.rows.kind[n as usize], NodeKind::Scroll | NodeKind::List)
+            && let Some(o) = w.owners.get(&n)
+        {
+            return o.clip;
+        }
+        n = w.rows.parent[n as usize];
+    }
+    0
+}
+
+/// Builds the hit map of an item (`02e` §10.1): one region per node with handlers, in paint
+/// order, in the space of its owner's inner node, with the node's binding generation.
+fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
+    let mut regions: Vec<HitRegion> = Vec::new();
+    // (node, region index of the enclosing scroll viewport)
+    let mut stack: Vec<(NodeIdx, u16)> = vec![(root, NO_PARENT)];
+    while let Some((n, parent)) = stack.pop() {
+        let i = n as usize;
+        let mut child_parent = parent;
+        let kind = w.rows.kind[i];
+        let owner = w.rows.boundary[i];
+        let space = if n == root { root } else { w.space_of(n) };
+        let node_slot = if n == root || space == root { 0 } else { w.rows.inner[space as usize] };
+        let pos = if n == root { [0.0, 0.0] } else { w.pos_in(n, space) };
+        let b = w.rows.lbox[i];
+        let clip = if owner == root { 0 } else { w.owners.get(&owner).map_or(0, |o| o.clip) };
+        if matches!(kind, NodeKind::Scroll | NodeKind::List) {
+            let idx = regions.len().min(u16::MAX as usize - 1) as u16;
+            regions.push(HitRegion { rect: [pos[0], pos[1], b.w, b.h], node: node_slot, clip: 0, target: NodeRef(n), bind_gen: w.rows.ver[i], parent, shape: HitShape::Rect, cursor: CursorShape::Default, flags: hit_flags::SCROLL_Y });
+            child_parent = idx;
+        }
+        if let Some(h) = w.rows.handlers.get(&n) {
+            let mut flags = 0;
+            if h.click.is_some() {
+                flags |= hit_flags::CLICK;
+            }
+            if h.focusable {
+                flags |= hit_flags::FOCUSABLE;
+            }
+            if h.drag {
+                flags |= hit_flags::DRAG;
+            }
+            if kind == NodeKind::Editable {
+                flags |= hit_flags::TEXT;
+            }
+            let radius = w.styles.v(w.rows.vstyle[i]).radius;
+            let shape = if radius > 0.0 { HitShape::RRect(radius) } else { HitShape::Rect };
+            regions.push(HitRegion { rect: [pos[0], pos[1], b.w, b.h], node: node_slot, clip, target: NodeRef(n), bind_gen: w.rows.ver[i], parent, shape, cursor: h.cursor, flags });
+        }
+        let kids: Vec<NodeIdx> = w.rows.children(n).collect();
+        for c in kids.into_iter().rev() {
+            stack.push((c, child_parent));
+        }
+    }
+    let _ = item;
+    HitMap::new(regions)
+}
+
+/// Summary chunk of an item (`04c` C3): one frame `Rect` under the item's identity node and the
+/// title as glyph prims under a `SCREEN_SIZED` node, clipped by the box.
+fn encode_summary(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
+    let Some(it) = w.items.get(&item) else {
+        return;
+    };
+    let (title, size) = (it.title.clone(), it.size);
+    let first = it.summary_slots.is_none();
+    let (id_slot, label_slot, clip) = match it.summary_slots {
+        Some(s) => s,
+        None => (w.enc.alloc_inner(), w.enc.alloc_inner(), w.enc.alloc_clip()),
+    };
+    if first {
+        up.props.push(PropPatch::Add { slot: id_slot, parent: NONE, xf: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], flags: 0, opacity: 1.0 });
+        up.props.push(PropPatch::Add { slot: label_slot, parent: NONE, xf: [1.0, 0.0, 0.0, 1.0, 4.0, 2.0], flags: inner_flags::SCREEN_SIZED, opacity: 1.0 });
+        up.props.push(PropPatch::AddClip { slot: clip, node: id_slot, rect: [0.0, 0.0, size[0], size[1]], radii: [0.0; 4] });
+    }
+    let st = crate::style::TextStyle { face: 0, size: 11.0, line_height: 1.2, colour: crate::style::rgba(226, 230, 238, 255) };
+    let frame = w.styles.intern_visual(crate::style::Visual { fill: crate::style::rgba(52, 58, 72, 255), border_colour: crate::style::rgba(96, 108, 132, 255), border: 2.0, radius: 8.0, shadow: None });
+    let (frame_style, _) = w.styles.visual_gpu[frame.0 as usize];
+    let layout = w.text.label(&title, &st, f32::INFINITY);
+    let fi = w.text.font_inst(st.face, st.size);
+    let mut prims = vec![Prim::rect(Kind::Rect, [0.0, 0.0, size[0], size[1]], crate::style::rgba(52, 58, 72, 255), 0, frame_style, id_slot, 0)];
+    let mut uses = Vec::new();
+    for g in &layout.glyphs {
+        if let Some((gs, true)) = w.text.glyph_slot(g.face, g.gid) {
+            prims.push(Prim::glyph([g.x, g.y], gs, fi, st.colour, label_slot, clip));
+            uses.push((fi, gs));
+        }
+    }
+    let World { enc, shell, .. } = &mut *w;
+    let Some(range) = enc.write(shell, &prims) else {
+        return;
+    };
+    let gu = glyph_uses(&mut uses);
+    up.chunks.push(ChunkPatch::Summary { range, bounds: Rect::from_xywh(0.0, 0.0, size[0], size[1]), flags: if gu.is_some() { chunk_flags::HAS_TEXT } else { 0 }, glyph_uses: gu });
+    if let Some(it) = w.items.get_mut(&item) {
+        it.summary = Some(range);
+        it.summary_slots = Some((id_slot, label_slot, clip));
+        it.summary_dirty = false;
+    }
+}
+
+/// Publishes everything that changed into `txn`: per item, chunk swaps, props, the hit map, the
+/// size serial and the natural size (`05e` §1 steps 6–7).
+pub fn publish(w: &mut World, txn: &mut Txn) {
+    let mut items: Vec<ItemId> = Vec::new();
+    let add = |items: &mut Vec<ItemId>, i: ItemId| {
+        if !items.contains(&i) {
+            items.push(i);
+        }
+    };
+    for &o in &w.paint_dirty {
+        if w.rows.is_live(o) {
+            add(&mut items, w.rows.item[o as usize]);
+        }
+    }
+    for &o in &w.moved_owners {
+        if w.rows.is_live(o) {
+            add(&mut items, w.rows.item[o as usize]);
+        }
+    }
+    for &i in &w.hit_dirty {
+        add(&mut items, i);
+    }
+    for it in w.items.values() {
+        if it.serial_dirty || !it.props.is_empty() || it.summary_dirty {
+            add(&mut items, it.id);
+        }
+    }
+    items.sort_unstable();
+    for item in items {
+        let mut up = ItemUpdate { item, ..Default::default() };
+        publish_item(w, item, &mut up);
+        let empty = up.chunks.is_empty() && up.props.is_empty() && up.hit.is_none() && up.natural.is_none() && up.opaque.is_none();
+        if !empty || w.items.get(&item).is_some_and(|i| i.serial_dirty) {
+            if let Some(it) = w.items.get_mut(&item) {
+                up.size_serial = it.size_serial;
+                it.serial_dirty = false;
+            }
+            txn.items.push(up);
+        }
+    }
+    w.paint_dirty.clear();
+    w.moved_owners.clear();
+    w.hit_dirty.clear();
+}
+
+fn publish_item(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
+    let Some(it) = w.items.get_mut(&item) else {
+        return;
+    };
+    up.props.append(&mut it.props);
+    let root = it.root;
+    let wants_summary = it.summary_dirty || (it.summary.is_none() && it.demand >= lince_wire::Lod::Summary && it.size[0] > 0.0);
+    if wants_summary {
+        encode_summary(w, item, up);
+    }
+    let Some(it) = w.items.get(&item) else {
+        return;
+    };
+    let old_order = it.chunks.clone();
+    if root == NIL {
+        // Released: every Live chunk goes.
+        for slot in (0..old_order.len()).rev() {
+            up.chunks.push(ChunkPatch::Remove { slot: slot as u32 });
+        }
+        if !old_order.is_empty() {
+            up.hit = Some(Arc::new(HitMap::empty()));
+        }
+        if let Some(it) = w.items.get_mut(&item) {
+            it.chunks.clear();
+        }
+        return;
+    }
+    let order = owner_order(w, root);
+    // Inner nodes first, parents before children (pre-order).
+    for &o in &order {
+        let o_rec = w.owners.get(&o).cloned().unwrap_or_default();
+        if !o_rec.added || w.moved_owners.contains(&o) || matches!(w.rows.kind[o as usize], NodeKind::Scroll | NodeKind::List) {
+            owner_props(w, o, item, &mut up.props);
+        }
+        let inherited = if matches!(w.rows.kind[o as usize], NodeKind::Scroll | NodeKind::List) { None } else { Some(inherited_clip(w, o)) };
+        if let Some(c) = inherited
+            && let Some(rec) = w.owners.get_mut(&o)
+            && rec.clip != c
+        {
+            rec.clip = c;
+            w.paint_dirty.insert(o);
+        }
+    }
+    // Chunks: removals (descending), insertions (ascending, at final positions), replacements.
+    let new_set: rustc_hash::FxHashSet<NodeIdx> = order.iter().copied().collect();
+    let kept: Vec<NodeIdx> = old_order.iter().copied().filter(|o| new_set.contains(o)).collect();
+    let new_kept: Vec<NodeIdx> = order.iter().copied().filter(|o| old_order.contains(o)).collect();
+    let reordered = kept != new_kept;
+    let mut chunks = Vec::new();
+    if reordered {
+        for slot in (0..old_order.len()).rev() {
+            chunks.push(ChunkPatch::Remove { slot: slot as u32 });
+        }
+    } else {
+        for (slot, o) in old_order.iter().enumerate().rev() {
+            if !new_set.contains(o) {
+                chunks.push(ChunkPatch::Remove { slot: slot as u32 });
+            }
+        }
+    }
+    let mut replaces = Vec::new();
+    for (at, &o) in order.iter().enumerate() {
+        let is_new = reordered || !old_order.contains(&o);
+        let dirty = w.paint_dirty.contains(&o);
+        if !is_new && !dirty {
+            continue;
+        }
+        let e = encode_owner(w, o);
+        let flags = if e.has_text { chunk_flags::HAS_TEXT } else { 0 };
+        let mut uses = e.uses;
+        let gu = glyph_uses(&mut uses);
+        let range = {
+            let World { enc, shell, .. } = &mut *w;
+            enc.write(shell, &e.prims)
+        };
+        w.enc.scratch = e.prims;
+        w.enc.uses = uses;
+        let Some(range) = range else {
+            // No room: try again next turn, once the Stage granted a block.
+            w.paint_dirty.insert(o);
+            continue;
+        };
+        let bounds = if e.bounds.is_empty() { Rect::from_xywh(0.0, 0.0, 0.0, 0.0) } else { e.bounds };
+        if let Some(rec) = w.owners.get_mut(&o) {
+            rec.chunk = Some(range);
+        }
+        if is_new {
+            chunks.push(ChunkPatch::Insert { at: at as u32, range, bounds, flags, glyph_uses: gu });
+        } else {
+            replaces.push(ChunkPatch::Replace { slot: at as u32, range, bounds, flags, glyph_uses: gu });
+        }
+        w.paint_dirty.remove(&o);
+    }
+    chunks.extend(replaces);
+    up.chunks.extend(chunks);
+    if w.hit_dirty.contains(&item) || reordered || order != old_order {
+        up.hit = Some(Arc::new(hit_map(w, item, root)));
+        w.stats.hit_maps += 1;
+    }
+    if let Some(it) = w.items.get_mut(&item) {
+        it.chunks = order;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ranges_never_overlap_under_churn() {
+        let mut a = RangeAlloc::default();
+        a.add_block(0, 4096);
+        a.add_block(1, 4096);
+        let mut live: Vec<ArenaRange> = Vec::new();
+        let mut s = 0x9E37_79B9_7F4A_7C15u64;
+        for _ in 0..4000 {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            if !s.is_multiple_of(3) || live.is_empty() {
+                if let Some(r) = a.alloc(1 + (s % 200) as u32) {
+                    assert!(live.iter().all(|o| o.block != r.block || o.first + o.count <= r.first || r.first + r.count <= o.first));
+                    live.push(r);
+                }
+            } else {
+                let i = (s % live.len() as u64) as usize;
+                a.free(live.swap_remove(i));
+            }
+        }
+        let used: u64 = live.iter().map(|r| r.count as u64).sum();
+        assert_eq!(a.free_prims() + used, 8192);
+    }
+
+    #[test]
+    fn glyph_uses_group_by_font_instance() {
+        let mut u = vec![(2, 7), (1, 3), (2, 7), (1, 9), (2, 4)];
+        let g = glyph_uses(&mut u).unwrap();
+        assert_eq!(g.len(), 2);
+        assert_eq!((g[0].0, &*g[0].1), (1, &[3, 9][..]));
+        assert_eq!((g[1].0, &*g[1].1), (2, &[4, 7][..]));
+    }
+}

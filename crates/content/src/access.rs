@@ -1,0 +1,273 @@
+//! Accessibility (`02f` Part 16, `05h` §8).
+//!
+//! The tree is a projection of the same rows that are laid out and drawn (X1): there is no
+//! second model to keep in step. With no client attached the only cost is the dirty marks the
+//! rows already carry (X2). Attached, the first turn builds the whole tree from Live rows and
+//! stored titles; later turns send only the nodes whose semantics changed, with their parent.
+//! Node ids are stable: a hash of the item, the path of the row inside it and, inside a virtual
+//! list, the row index rather than the recycled row's position (R17).
+//!
+//! A test session also keeps an index from (role, name) to rows, so `find` is a lookup.
+
+use crate::rows::{NodeIdx, Role, NIL};
+use crate::world::World;
+use accesskit::{Node, NodeId, Toggled, Tree, TreeId, TreeUpdate};
+use lince_wire::ItemId;
+use rustc_hash::{FxHashMap, FxHashSet, FxHasher};
+use smallvec::SmallVec;
+use std::hash::{Hash, Hasher};
+use std::sync::Arc;
+
+const ROOT: NodeId = NodeId(1);
+
+fn ak_role(r: Role) -> accesskit::Role {
+    match r {
+        Role::Group => accesskit::Role::Group,
+        Role::Label => accesskit::Role::Label,
+        Role::Button => accesskit::Role::Button,
+        Role::TextInput => accesskit::Role::TextInput,
+        Role::CheckBox => accesskit::Role::CheckBox,
+        Role::List => accesskit::Role::List,
+        Role::ListItem => accesskit::Role::ListItem,
+        Role::Window => accesskit::Role::Window,
+    }
+}
+
+/// The accessibility tree of the Content thread, while a client or a test is attached.
+#[derive(Debug, Default)]
+pub struct Access {
+    /// Keep the (role, name) index for the test protocol.
+    pub test: bool,
+    index: FxHashMap<(Role, Arc<str>), SmallVec<[NodeIdx; 2]>>,
+    named: FxHashMap<NodeIdx, (Role, Arc<str>)>,
+    /// Updates for the adapter (its own thread), oldest first.
+    pub updates: Vec<TreeUpdate>,
+    built: bool,
+    pub nodes_sent: u64,
+    /// Values of nodes with a value (fields), for `Wait::Value`.
+    pub values: FxHashMap<NodeIdx, Arc<str>>,
+}
+
+impl Access {
+    /// Attaches a client; `test` keeps the name index.
+    pub fn attach(test: bool) -> Access {
+        Access { test, ..Default::default() }
+    }
+
+    /// Rows with the role and name, newest first.
+    pub fn find(&self, role: Role, name: &str) -> Option<NodeIdx> {
+        self.index.get(&(role, Arc::from(name))).and_then(|v| v.last().copied())
+    }
+
+    pub fn find_all(&self, role: Role, name: &str) -> Vec<NodeIdx> {
+        self.index.get(&(role, Arc::from(name))).map(|v| v.to_vec()).unwrap_or_default()
+    }
+
+    /// The role and name a row is known by.
+    pub fn name_of(&self, n: NodeIdx) -> Option<&(Role, Arc<str>)> {
+        self.named.get(&n)
+    }
+
+    /// One turn's update: the whole tree the first time, then the changed rows.
+    pub fn update(&mut self, w: &mut World) {
+        let dirty: Vec<NodeIdx> = w.sem_dirty.drain().collect();
+        // Rows that went away leave the index.
+        let gone: Vec<NodeIdx> = self.named.keys().copied().filter(|n| !w.rows.is_live(*n)).collect();
+        for n in gone {
+            self.unindex(n);
+            self.values.remove(&n);
+        }
+        let mut nodes: Vec<(NodeId, Node)> = Vec::new();
+        if !self.built {
+            self.built = true;
+            let mut root = Node::new(accesskit::Role::Window);
+            let mut items: Vec<ItemId> = w.items.keys().copied().collect();
+            items.sort_unstable();
+            root.set_children(items.iter().map(|i| item_id(*i)).collect::<Vec<_>>());
+            nodes.push((ROOT, root));
+            for i in items {
+                self.item_subtree(w, i, &mut nodes);
+            }
+        } else {
+            let mut seen: FxHashSet<NodeIdx> = FxHashSet::default();
+            let mut items: FxHashSet<ItemId> = FxHashSet::default();
+            for n in dirty {
+                if !w.rows.is_live(n) {
+                    continue;
+                }
+                let up = semantic_parent(w, n);
+                for x in [Some(n), up].into_iter().flatten() {
+                    if seen.insert(x) {
+                        if x == w.items.get(&w.rows.item[x as usize]).map_or(NIL, |i| i.root) {
+                            items.insert(w.rows.item[x as usize]);
+                        } else if is_semantic(w, x) {
+                            nodes.push((node_id(w, x), self.node(w, x)));
+                        }
+                    }
+                }
+            }
+            for i in items {
+                let it = &w.items[&i];
+                nodes.push((item_id(i), self.item_node(w, i, it.root)));
+            }
+        }
+        if nodes.is_empty() {
+            return;
+        }
+        self.nodes_sent += nodes.len() as u64;
+        let focus = w.focus.map_or(ROOT, |(_, n)| node_id(w, n));
+        let tree = if self.updates.is_empty() && self.nodes_sent == nodes.len() as u64 { Some(Tree::new(ROOT)) } else { None };
+        self.updates.push(TreeUpdate { nodes, tree, tree_id: TreeId::ROOT, focus });
+        if self.updates.len() > 64 {
+            self.updates.drain(..self.updates.len() - 64);
+        }
+    }
+
+    fn item_subtree(&mut self, w: &World, item: ItemId, out: &mut Vec<(NodeId, Node)>) {
+        let root = w.items.get(&item).map_or(NIL, |i| i.root);
+        out.push((item_id(item), self.item_node(w, item, root)));
+        if root == NIL {
+            return;
+        }
+        let mut stack: Vec<NodeIdx> = w.rows.children(root).collect();
+        while let Some(n) = stack.pop() {
+            if is_semantic(w, n) {
+                out.push((node_id(w, n), self.node(w, n)));
+            }
+            stack.extend(w.rows.children(n));
+        }
+    }
+
+    /// The placement node: named from the stored title, so a dormant item is present too.
+    fn item_node(&mut self, w: &World, item: ItemId, root: NodeIdx) -> Node {
+        let mut node = Node::new(accesskit::Role::Group);
+        if let Some(it) = w.items.get(&item) {
+            node.set_label(&*it.title);
+            node.set_bounds(accesskit::Rect { x0: 0.0, y0: 0.0, x1: it.size[0] as f64, y1: it.size[1] as f64 });
+        }
+        if root != NIL {
+            node.set_children(semantic_children(w, root).into_iter().map(|c| node_id(w, c)).collect::<Vec<_>>());
+        }
+        node
+    }
+
+    fn node(&mut self, w: &World, n: NodeIdx) -> Node {
+        let sem = w.rows.semantics.get(&n).cloned().unwrap_or_default();
+        let mut node = Node::new(ak_role(sem.role));
+        let name: Option<Arc<str>> = match sem.role {
+            // A field's name is its static label; its text is its value.
+            Role::TextInput => sem.name.clone(),
+            _ => sem.name.clone().or_else(|| w.text_of(n)),
+        };
+        if let Some(nm) = &name {
+            node.set_label(&**nm);
+        }
+        if sem.role == Role::TextInput {
+            let v = w.fields.get(&n).map(|f| Arc::<str>::from(f.field.text())).unwrap_or_else(|| Arc::from(""));
+            if !sem.secret {
+                node.set_value(&*v);
+            }
+            self.values.insert(n, if sem.secret { Arc::from("") } else { v });
+        } else if sem.role == Role::Label
+            && let Some(t) = w.text_of(n)
+        {
+            self.values.insert(n, t);
+        }
+        if let Some(c) = sem.checked {
+            node.set_toggled(if c { Toggled::True } else { Toggled::False });
+        }
+        if sem.disabled {
+            node.set_disabled();
+        }
+        if let Some((pos, size)) = sem.set {
+            node.set_position_in_set(pos as usize);
+            node.set_size_of_set(size as usize);
+        }
+        if w.rows.handlers.get(&n).is_some_and(|h| h.click.is_some()) {
+            node.add_action(accesskit::Action::Click);
+        }
+        if w.rows.handlers.get(&n).is_some_and(|h| h.focusable) {
+            node.add_action(accesskit::Action::Focus);
+        }
+        let root = w.rows.root_of(n);
+        let p = w.pos_in(n, root);
+        let b = w.rows.lbox[n as usize];
+        node.set_bounds(accesskit::Rect { x0: p[0] as f64, y0: p[1] as f64, x1: (p[0] + b.w) as f64, y1: (p[1] + b.h) as f64 });
+        node.set_children(semantic_children(w, n).into_iter().map(|c| node_id(w, c)).collect::<Vec<_>>());
+        if self.test {
+            self.unindex(n);
+            if let Some(nm) = name {
+                self.index.entry((sem.role, nm.clone())).or_default().push(n);
+                self.named.insert(n, (sem.role, nm));
+            }
+        }
+        node
+    }
+
+    fn unindex(&mut self, n: NodeIdx) {
+        if let Some(k) = self.named.remove(&n)
+            && let Some(v) = self.index.get_mut(&k)
+        {
+            v.retain(|x| *x != n);
+            if v.is_empty() {
+                self.index.remove(&k);
+            }
+        }
+    }
+}
+
+fn is_semantic(w: &World, n: NodeIdx) -> bool {
+    w.rows.semantics.contains_key(&n)
+}
+
+/// The nearest semantic rows below `n`.
+fn semantic_children(w: &World, n: NodeIdx) -> Vec<NodeIdx> {
+    let mut out = Vec::new();
+    let mut stack: Vec<NodeIdx> = w.rows.children(n).collect();
+    stack.reverse();
+    while let Some(c) = stack.pop() {
+        if is_semantic(w, c) {
+            out.push(c);
+        } else {
+            let mut k: Vec<NodeIdx> = w.rows.children(c).collect();
+            k.reverse();
+            stack.extend(k);
+        }
+    }
+    out
+}
+
+fn semantic_parent(w: &World, n: NodeIdx) -> Option<NodeIdx> {
+    let mut p = w.rows.parent[n as usize];
+    while p != NIL {
+        if is_semantic(w, p) || w.rows.parent[p as usize] == NIL {
+            return Some(p);
+        }
+        p = w.rows.parent[p as usize];
+    }
+    None
+}
+
+fn item_id(item: ItemId) -> NodeId {
+    NodeId(0x8000_0000_0000_0000 | item as u64)
+}
+
+/// A stable id: the item, then the row's path (inside a list, the row index).
+fn node_id(w: &World, n: NodeIdx) -> NodeId {
+    let mut h = FxHasher::default();
+    w.rows.item[n as usize].hash(&mut h);
+    let mut x = n;
+    while x != NIL {
+        let p = w.rows.parent[x as usize];
+        if p == NIL {
+            break;
+        }
+        let key = match w.lists.get(&p).and_then(|l| l.rows.iter().find(|(_, r)| r.root == x).map(|(i, _)| *i)) {
+            Some(i) => 0x1_0000_0000u64 | i as u64,
+            None => w.rows.children(p).position(|c| c == x).unwrap_or(0) as u64,
+        };
+        key.hash(&mut h);
+        x = p;
+    }
+    NodeId((h.finish() & 0x7FFF_FFFF_FFFF_FFFF) | 2)
+}

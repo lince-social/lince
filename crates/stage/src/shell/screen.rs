@@ -70,21 +70,57 @@ impl<H: Host> Stage<H> {
         }
         self.screen.usable[output] = rect;
         self.screen_resized(output);
+        self.work_rect_changed();
     }
 
-    /// The usable rectangle for tiling and camera-follow: the usable one, less the edit panel
-    /// while edit mode is on (the viewport and covers keep the whole usable rectangle).
+    /// The usable rectangle for tiling and camera-follow (logical px): the usable one, less the
+    /// edit panel while edit mode is on. The panel lies flush against the usable rectangle's
+    /// left edge, 420 px wide or the whole usable width where that is narrower (`05am`
+    /// edit-panel-geometry, `05m` §11), so the rectangle shrinks from the left. The viewport and
+    /// covering items keep the whole usable rectangle.
     pub fn work_rect(&self, output: usize) -> Option<[f32; 4]> {
         let mut r = self.screen_rect(output, CoverRect::Usable)?;
         if self.screen.edit {
-            r[2] -= EDIT_PANEL.min(r[2]);
+            let panel = EDIT_PANEL.min(r[2]);
+            r[0] += panel;
+            r[2] -= panel;
         }
         Some(r)
     }
 
-    /// The usable width of an output, logical px.
-    pub(crate) fn screen_usable_width(&self, output: usize) -> Option<f32> {
-        self.screen_rect(output, CoverRect::Usable).map(|r| r[2])
+    /// Camera-follow's offset for view `v`: the camera's centre minus the followed item's centre
+    /// (world units) that shows the item at the centre of the part of the work rectangle the view
+    /// covers. Zero when nothing of the work rectangle is left in the view (a panel as wide as
+    /// the viewport): the item then centres in the view.
+    pub(crate) fn follow_offset(&self, v: u32) -> [f64; 2] {
+        let Some(view) = self.shell.views.get(v as usize) else {
+            return [0.0; 2];
+        };
+        let o = view.output as usize;
+        let (Some(r), Some(out)) = (self.work_rect(o), self.outputs.get(o)) else {
+            return [0.0; 2];
+        };
+        // The work rectangle in device px, cut to the view's own rectangle.
+        let s = f64::from(out.desc.scale.max(1e-3));
+        let t = view.target;
+        let x0 = (f64::from(r[0]) * s).max(f64::from(t.x0));
+        let y0 = (f64::from(r[1]) * s).max(f64::from(t.y0));
+        let x1 = (f64::from(r[0] + r[2]) * s).min(f64::from(t.x1));
+        let y1 = (f64::from(r[1] + r[3]) * s).min(f64::from(t.y1));
+        if x1 - x0 < 1.0 || y1 - y0 < 1.0 {
+            return [0.0; 2];
+        }
+        // The item at device point w needs the camera at item + R · (view centre − w) / ppu.
+        let ppu = view.px_per_unit().max(1e-12);
+        let (u, w) = ((f64::from(t.x0) + f64::from(t.width()) * 0.5 - (x0 + x1) * 0.5) / ppu, (f64::from(t.y0) + f64::from(t.height()) * 0.5 - (y0 + y1) * 0.5) / ppu);
+        let (sn, c) = f64::from(view.camera.rot).sin_cos();
+        [c * u - sn * w, sn * u + c * w]
+    }
+
+    /// The edit mode or a usable rectangle changed: a camera that follows an item slides to its
+    /// new place in the work rectangle.
+    fn work_rect_changed(&mut self) {
+        self.follows_moved();
     }
 
     /// An output changed size or usable rectangle: covering items follow.
@@ -160,6 +196,7 @@ impl<H: Host> Stage<H> {
         for item in items {
             self.apply_visible(item);
         }
+        self.work_rect_changed();
         self.send_ui(UiEvent::Mode { edit: on });
     }
 

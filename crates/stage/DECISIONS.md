@@ -751,6 +751,18 @@ differently from what it says; **interim** something that stands in until a late
   in wire; the Stage does not send tooltips or reveal the corner toolbar yet, and items Content
   declares itself need ids the Stage can index (proposed: a block of ids granted at start).
 
+- **DS-16 — The edit panel lies at the left; camera-follow centres in what it leaves, on both
+  axes, every frame** (correction of DS-15; `05am` edit-panel-geometry, `05m` §4, §11). The
+  owner's written requirement puts the panel flush against the left edge of the usable rectangle,
+  420 px wide or the whole usable width where that is narrower, so `work_rect(output)` — the
+  rectangle tiling and camera-follow use — shrinks from the left; the viewport and covering
+  elements keep the whole usable rectangle. Camera-follow aims the camera at the item's centre
+  plus the offset that shows it at the centre of the work rectangle cut to the view (x and y, so
+  a bar at the top counts too; nothing left of it: the view's centre), recomputed every frame,
+  so the follow slides when the edit mode, a usable rectangle or the zoom changes. The old
+  right-hand shift was lost after the first frame (the slide retracked to the bare item centre).
+  Tiling is not built on the Stage yet; it will use the same rectangle.
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

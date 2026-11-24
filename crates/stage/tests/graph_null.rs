@@ -54,8 +54,11 @@ fn commands(dynamics: &mut DynamicsEnds, mut stop: impl FnMut(&DynCmd) -> bool) 
     panic!("timed out; got {out:?}");
 }
 
+/// An Area Content learnt: `(item, key, world, area)` of `UiEvent::AreaOf`.
+type AreaOfRec = (ItemId, u32, u32, u32);
+
 /// The cards of the next `Spawned`, and the owner Areas Content learnt before it.
-fn spawned_with_areas(content: &mut ContentEnds) -> (Vec<(u64, ItemId)>, Vec<(ItemId, u32, u32, u32)>) {
+fn spawned_with_areas(content: &mut ContentEnds) -> (Vec<(u64, ItemId)>, Vec<AreaOfRec>) {
     let deadline = Instant::now() + Duration::from_secs(3);
     let mut areas = Vec::new();
     while Instant::now() < deadline {

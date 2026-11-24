@@ -213,3 +213,30 @@ fn a_modal_item_takes_the_keys_and_dismiss_gives_focus_back() {
     });
     stage.stop().expect("clean stop");
 }
+
+#[test]
+fn the_edit_panel_takes_the_left_of_the_work_rectangle_and_camera_follow_centres_in_the_rest() {
+    let (mut stage, mut content, _window, [card, ..]) = start();
+    let centre = |stage: &mut StageHandle| stage.probe(0).expect("probe").centre;
+    let near = |c: [f64; 2], x: f64, y: f64| (c[0] - x).abs() < 0.6 && (c[1] - y).abs() < 0.6;
+    // Edit mode: the panel is flush against the left edge, 420 of the output's 800 px; the card
+    // shows at the centre of x 420–800, so the camera's centre is 210 left of the card's.
+    send(&mut content, 2, |t| t.shell.push(ShellRequest::SetEditMode(true)));
+    stage.send(StageCtl::FocusFollow { item: card });
+    wait("centred right of the panel", || near(centre(&mut stage), -210.0, 0.0));
+    // Leaving edit mode, the follow slides the card back to the middle of the output.
+    send(&mut content, 3, |t| t.shell.push(ShellRequest::SetEditMode(false)));
+    wait("centred", || near(centre(&mut stage), 0.0, 0.0));
+    // A bar of 40 px at the top: the card centres in the usable rectangle below it.
+    stage.send(StageCtl::Usable { output: 0, rect: Some([0.0, 40.0, 800.0, 440.0]) });
+    wait("centred below the bar", || near(centre(&mut stage), 0.0, -20.0));
+    // Both, at zoom 2: the same screen offsets are half as many world units.
+    stage.send(StageCtl::EditMode { on: true });
+    stage.send(StageCtl::Camera { view: 0, centre: [0.0, 0.0], zoom: 2.0 });
+    wait("centred right of the panel and below the bar at zoom 2", || near(centre(&mut stage), -105.0, -10.0));
+    // A viewport narrower than the panel leaves nothing of the work rectangle: the card centres
+    // in the view.
+    stage.send(StageCtl::Usable { output: 0, rect: Some([0.0, 40.0, 360.0, 440.0]) });
+    wait("centred in the view", || near(centre(&mut stage), 0.0, 0.0));
+    stage.stop().expect("clean stop");
+}

@@ -1315,7 +1315,6 @@ impl<H: Host> Stage<H> {
     /// The views that show `row` slide to it.
     fn follow_row(&mut self, row: Row) {
         let ws = self.shell.placements.workspace[row as usize] as usize;
-        let p = self.shell.placements.resolved[row as usize].pos;
         let now = now_ns();
         let Some(w) = self.shell.workspaces.get(ws) else {
             return;
@@ -1329,24 +1328,43 @@ impl<H: Host> Stage<H> {
                 self.seat.slides.resize(v as usize + 1, None);
             }
             let from = self.shell.views[v as usize].camera.centre;
-            // With the edit panel open the item centres in what the panel leaves (Chrome's rule 7).
-            let o = self.shell.views[v as usize].output as usize;
-            let shift = match (self.screen.edit, self.screen_usable_width(o)) {
-                (true, Some(w)) => f64::from(crate::shell::screen::EDIT_PANEL.min(w)) * 0.5 * f64::from(self.shell.views[v as usize].px_per_logical) / self.shell.views[v as usize].px_per_unit(),
-                _ => 0.0,
-            };
-            self.seat.slides[v as usize] = Some((Slide::new(from, [p[0] + shift, p[1]], now), row));
+            // The item centres in the work rectangle: the usable one, less the edit panel at its
+            // left edge while edit mode is on (`05m` §4, §11).
+            let to = self.follow_target(v, row);
+            self.seat.slides[v as usize] = Some((Slide::new(from, to, now), row));
             let o = self.shell.views[v as usize].output as usize;
             self.outputs[o].dirty = true;
         }
+    }
+
+    /// What a following camera aims at changed (the work rectangle): the outputs of the views
+    /// that follow an item need frames to slide there.
+    pub(crate) fn follows_moved(&mut self) {
+        for v in 0..self.seat.slides.len() {
+            if self.seat.slides[v].is_some()
+                && let Some(view) = self.shell.views.get(v)
+                && let Some(out) = self.outputs.get_mut(view.output as usize)
+            {
+                out.dirty = true;
+            }
+        }
+    }
+
+    /// Where the camera of view `v` goes to follow placement `row`: the item's centre, offset so
+    /// it shows at the centre of the work rectangle. Recomputed every frame, so a zoom, the edit
+    /// mode or a usable rectangle that changes moves the camera with it.
+    fn follow_target(&self, v: u32, row: Row) -> [f64; 2] {
+        let p = self.shell.placements.resolved[row as usize].pos;
+        let off = self.follow_offset(v);
+        [p[0] + off[0], p[1] + off[1]]
     }
 
     /// Compose step 3 for a view's slide: the camera's centre at `t`, tracking the item.
     /// Returns `Some(centre)` while the slide moves the camera.
     pub(crate) fn slide_centre(&mut self, view: u32, t: Ns) -> Option<[f64; 2]> {
         let (mut slide, row) = (*self.seat.slides.get(view as usize)?)?;
-        let p = self.shell.placements.resolved[row as usize].pos;
-        slide.track(t, [p[0], p[1]]);
+        let to = self.follow_target(view, row);
+        slide.track(t, to);
         let ppu = self.shell.views[view as usize].px_per_unit();
         let at = slide.at(t);
         let arrived = slide.arrived(t, ppu);
@@ -1361,9 +1379,9 @@ impl<H: Host> Stage<H> {
     pub(crate) fn sliding(&self, view: u32, t: Ns) -> bool {
         match self.seat.slides.get(view as usize).copied().flatten() {
             Some((s, row)) => {
-                let p = self.shell.placements.resolved[row as usize].pos;
+                let to = self.follow_target(view, row);
                 let ppu = self.shell.views[view as usize].px_per_unit();
-                !s.arrived(t, ppu) || s.x.to != p[0] || s.y.to != p[1]
+                !s.arrived(t, ppu) || s.x.to != to[0] || s.y.to != to[1]
             }
             None => false,
         }

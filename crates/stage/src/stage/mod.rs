@@ -1349,6 +1349,7 @@ impl<H: Host> Stage<H> {
                 StageCtl::Pointer { output, pos, kind } => self.pointer(output as usize, pos, kind, now_ns()),
                 StageCtl::Modifiers { mods } => self.set_mods(mods),
                 StageCtl::EditMode { on } => self.set_edit_mode(on),
+                StageCtl::Usable { output, rect } => self.set_usable(output as usize, rect),
                 StageCtl::HitProbe { item, reply } => {
                     let _ = reply.send(self.hit_probe(item));
                 }

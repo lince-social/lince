@@ -169,23 +169,26 @@ fn focus_with_follow_slides_the_camera_to_the_item() {
         s.add_item(ws, Pose::flat(600.0, 300.0), [100.0, 50.0, 0.0], 0xFF20_2020, Authority::Authored).expect("item")
     })
     .expect("stage");
-    let t0 = Instant::now();
     stage.send(StageCtl::FocusFollow { item: far });
-    // Part of the way after a few frames, there within half a second or so.
-    std::thread::sleep(Duration::from_millis(60));
-    let mid = stage.probe(0).expect("probe").centre;
-    assert!(mid[0] > 10.0 && mid[0] < 590.0, "sliding, not jumping: {mid:?}");
-    let deadline = Instant::now() + Duration::from_secs(3);
-    let mut last = mid;
+    // Sampled as fast as the Stage answers, so a loaded machine cannot make the test miss the
+    // slide (it once slept 60 ms and, at a load average of 17, woke after the camera had
+    // arrived): at least one frame on the way, none past the target, and there in the end. The
+    // spring's path is a function of time, so the samples need no timing of their own.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let (mut on_the_way, mut last) = (None, [0.0, 0.0]);
     while Instant::now() < deadline {
         last = stage.probe(0).expect("probe").centre;
+        assert!(last[0] <= 600.0 + 0.6 && last[1] <= 300.0 + 0.6, "no overshoot: {last:?}");
+        if last[0] > 10.0 && last[0] < 590.0 {
+            on_the_way.get_or_insert(last);
+        }
         if (last[0] - 600.0).abs() < 0.6 && (last[1] - 300.0).abs() < 0.6 {
             break;
         }
-        std::thread::sleep(Duration::from_millis(2));
+        std::thread::sleep(Duration::from_micros(500));
     }
-    assert!((last[0] - 600.0).abs() < 0.6 && (last[1] - 300.0).abs() < 0.6, "arrived: {last:?} (mid {mid:?})");
-    assert!(t0.elapsed() < Duration::from_millis(1500));
+    assert!(on_the_way.is_some(), "sliding, not jumping: no frame between the start and the item (last {last:?})");
+    assert!((last[0] - 600.0).abs() < 0.6 && (last[1] - 300.0).abs() < 0.6, "arrived: {last:?} (on the way {on_the_way:?})");
     stage.stop().expect("clean stop");
 }
 

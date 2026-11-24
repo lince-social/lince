@@ -107,6 +107,8 @@ pub enum StageCtl {
     Modifiers { mods: Mods },
     /// Edit mode on or off (pointer gestures, `05d` §3).
     EditMode { on: bool },
+    /// The usable rectangle of an output, logical px (`Stage::set_usable`); `None`: all of it.
+    Usable { output: u8, rect: Option<[f32; 4]> },
     /// Keyboard focus to an item, the camera sliding to it and tracking it (`05u` #35).
     FocusFollow { item: ItemId },
     /// What the Stage holds about an item's hit maps, the focus and the newest `Txn::ime`.

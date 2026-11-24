@@ -52,6 +52,7 @@ members = [
     "crates/world",
     "crates/tools-boards",
     "crates/chrome",
+    "crates/host-drm",
     "crates/vendor/laya",
     "crates/vendor/flexaudio-mic",
     "crates/vendor/smithay-capture",

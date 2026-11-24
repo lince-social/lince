@@ -172,7 +172,13 @@ impl<H: Host> Stage<H> {
         for k in 0..view_count {
             let vi = self.outputs[o].views[k];
             let sweep_x = self.sweep_centre(vi, t_present);
+            // A focus slide moves the camera to the followed item, then tracks it (`05u` #35).
+            let slide = self.slide_centre(vi, t_present);
             let view = &mut self.shell.views[vi as usize];
+            if let Some(c) = slide {
+                let steady = t_present.saturating_sub(view.last_scale_change_ns) >= thresholds::SETTLE_NS;
+                view.set_centre(c, t_latch, steady);
+            }
             let (prev_cam, prev_flags): (FlatCamera, u32) = (view.camera, view.gpu_flags);
             if let Some(x) = sweep_x {
                 let steady = t_present.saturating_sub(view.last_scale_change_ns) >= thresholds::SETTLE_NS;

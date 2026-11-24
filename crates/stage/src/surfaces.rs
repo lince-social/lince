@@ -212,6 +212,13 @@ pub trait StageExtension<H: Host> {
     /// The Stage produced surface events (a flip, a release, a presentation): send them to the
     /// programs and flush. Called after a turn of the loop that produced any.
     fn surface_events(&mut self, stage: &mut Stage<H>, events: &[SurfaceEvent]);
+
+    /// Input the Stage routed to program windows, in order (C12: keys after a focus hand-off,
+    /// presses, wheels, focus changes): deliver it on the seat. Called after a turn that
+    /// produced any.
+    fn program_input(&mut self, stage: &mut Stage<H>, input: &[crate::stage::ProgramInput]) {
+        let _ = (stage, input);
+    }
 }
 
 /// The extension of a Stage with no protocol front end ([`Stage::run`]): surface events go to
@@ -230,6 +237,12 @@ impl<H: Host> StageExtension<H> for NoExtension {
     fn surface_events(&mut self, stage: &mut Stage<H>, events: &[SurfaceEvent]) {
         if let Ok(mut out) = stage.status.surface_events.lock() {
             out.extend_from_slice(events);
+        }
+    }
+
+    fn program_input(&mut self, stage: &mut Stage<H>, input: &[crate::stage::ProgramInput]) {
+        if let Ok(mut out) = stage.status.program_input.lock() {
+            out.extend_from_slice(input);
         }
     }
 }

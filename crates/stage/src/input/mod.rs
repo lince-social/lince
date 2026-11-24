@@ -1,0 +1,11 @@
+//! Input routing (design: `04c` C12, `02e` Part 10, `05d`): which target an input acts on.
+//!
+//! The pure parts live here and are tested alone: the ordering of keys, buttons and scrolls
+//! against focus changes ([`route`]), the hit-map versions a press is tested against
+//! ([`hits`]), what a press starts by mode ([`gesture`]), and the camera motions input causes
+//! ([`camera`]). The Stage drives them from `stage::input`.
+
+pub mod camera;
+pub mod gesture;
+pub mod hits;
+pub mod route;

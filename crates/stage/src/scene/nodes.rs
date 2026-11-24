@@ -106,6 +106,30 @@ impl NodeTree {
         self.get(slot).is_some()
     }
 
+    /// The parent of a node (0: the item's own space).
+    pub fn parent_of(&self, slot: u32) -> Option<u32> {
+        self.get(slot).map(|n| n.parent)
+    }
+
+    /// The nearest node from `slot` outward (itself first) that is a Stage-owned scroller
+    /// which can still move along `axis` (0: x, 1: y) in the direction of `delta`.
+    pub fn scroller_for(&self, mut slot: u32, axis: usize, delta: f32) -> Option<u32> {
+        let mut guard = 0;
+        while slot != 0 && guard < 64 {
+            let n = self.get(slot)?;
+            if let Some(s) = n.scroll {
+                let max = s.max_offset()[axis];
+                let at = s.offset[axis];
+                if (delta > 0.0 && at < max) || (delta < 0.0 && at > 0.0) {
+                    return Some(slot);
+                }
+            }
+            slot = n.parent;
+            guard += 1;
+        }
+        None
+    }
+
     /// The item a node belongs to.
     pub fn item_of(&self, slot: u32) -> Option<u32> {
         self.get(slot).map(|n| n.item)

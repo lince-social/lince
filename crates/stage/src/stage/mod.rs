@@ -16,7 +16,9 @@ pub mod compose;
 pub(crate) mod gfx;
 pub mod proto;
 pub(crate) mod windows;
+pub mod input;
 
+pub use input::{HitProbe, PointerCtl, ProgramEv, ProgramInput};
 pub use windows::SurfaceProbe;
 
 use crate::geom::IRect;
@@ -168,6 +170,8 @@ pub struct StageStatus {
     /// releases, frame callbacks and presentation of the surfaces a test or a synthetic
     /// producer committed through `StageCtl::Surface`.
     pub surface_events: std::sync::Mutex<Vec<crate::surfaces::SurfaceEvent>>,
+    /// Input routed to program windows, for a Stage with no protocol front end.
+    pub program_input: std::sync::Mutex<Vec<input::ProgramInput>>,
 }
 
 struct InFlight {
@@ -214,6 +218,8 @@ pub struct OutputState {
     /// Class of the last composed frame: the prediction for the next one while a continuous
     /// source is visible, whose damage only appears when the frame is composed.
     last_class: FrameClass,
+    /// The newest Content turn contained in the last frame that flipped (C12.3).
+    pub flipped_turn: u64,
 }
 
 impl std::fmt::Debug for OutputState {
@@ -236,6 +242,10 @@ pub struct StageCounters {
     pub frames_skipped: u64,
     pub arena_bytes: u64,
     pub inputs_dropped: u64,
+    /// Move and resize gestures that ended.
+    pub gestures_ended: u64,
+    /// The input barrier gave up waiting for Content (50 ms).
+    pub input_overruns: u64,
     /// Shell requests this build does not handle yet.
     pub requests_ignored: u64,
 }
@@ -293,6 +303,8 @@ pub struct Stage<H: Host> {
     sweeps: Vec<Option<Sweep>>,
     /// Other programs' buffers, surfaces and windows (C7).
     pub(crate) surfaces: windows::Surfaces,
+    /// The pointer, the keyboard focus and the routing of ordered input (C12).
+    pub(crate) seat: input::Seat,
 
     // Rings.
     links: StageLinks,
@@ -460,6 +472,7 @@ impl<H: Host> Stage<H> {
                 recs: Ring::new(8192),
                 dirty: true,
                 last_class: FrameClass::FullFlat,
+                flipped_turn: 0,
             });
             if let Some(idle) = status.idle.get(i) {
                 idle.store(true, Ordering::Relaxed);
@@ -492,6 +505,7 @@ impl<H: Host> Stage<H> {
             gpu_queue: GpuQueue::default(),
             sweeps: Vec::new(),
             surfaces: Default::default(),
+            seat: Default::default(),
             links,
             epoll,
             in_flight: std::array::from_fn(|_| None),
@@ -709,9 +723,10 @@ impl<H: Host> Stage<H> {
 
     /// Whether a visible continuous source wants a frame on every vblank of this output.
     pub(crate) fn continuous(&self, o: usize) -> bool {
+        let now = now_ns();
         self.outputs[o].views.iter().any(|&v| {
             let view = &self.shell.views[v as usize];
-            self.sweeps[v as usize].is_some() || self.shell.workspaces[view.workspace as usize].dynamics == DynState::Awake
+            self.sweeps[v as usize].is_some() || self.shell.workspaces[view.workspace as usize].dynamics == DynState::Awake || self.sliding(v, now)
         })
     }
 
@@ -788,6 +803,7 @@ impl<H: Host> Stage<H> {
             sources.len() as u64
         };
         let mut surface_events: Vec<crate::surfaces::SurfaceEvent> = Vec::new();
+        let mut program_input: Vec<input::ProgramInput> = Vec::new();
         let mut events = [epoll::Event { flags: epoll::EventFlags::empty(), data: epoll::EventData::new_u64(0) }; 32];
         // Whatever was set up before the loop started is damage like any other.
         self.arm_dirty(now_ns());
@@ -796,7 +812,13 @@ impl<H: Host> Stage<H> {
             self.links.wake.arm();
             let block = !self.has_mail();
             let zero = Timespec { tv_sec: 0, tv_nsec: 0 };
-            let n = match epoll::wait(&self.epoll, &mut events[..], if block { None } else { Some(&zero) }) {
+            // Held input gives up on Content at its deadline (the barrier's 50 ms): wake then.
+            let until = self.seat.router.deadline().map(|d| {
+                let left = d.saturating_sub(now_ns());
+                Timespec { tv_sec: (left / NS_PER_SEC) as i64, tv_nsec: (left % NS_PER_SEC) as i64 }
+            });
+            let timeout = if !block { Some(&zero) } else { until.as_ref() };
+            let n = match epoll::wait(&self.epoll, &mut events[..], timeout) {
                 Ok(n) => n,
                 Err(rustix::io::Errno::INTR) => 0,
                 Err(_) => {
@@ -856,6 +878,7 @@ impl<H: Host> Stage<H> {
             }
             // 3. Input.
             self.on_ctl();
+            self.input_tick();
             self.compose_due();
             // 4. Other programs' requests.
             if ext_ready {
@@ -866,11 +889,17 @@ impl<H: Host> Stage<H> {
             // 5. Transactions, dynamics events, job replies.
             self.on_mail();
             self.compose_due();
-            // What the programs learn from this turn: releases, frame callbacks, presentation.
+            // What the programs learn from this turn: releases, frame callbacks, presentation,
+            // and the input routed to them.
             if !self.surfaces.events.is_empty() {
                 surface_events.clear();
                 std::mem::swap(&mut surface_events, &mut self.surfaces.events);
                 ext.surface_events(self, &surface_events);
+            }
+            if !self.seat.program.is_empty() {
+                program_input.clear();
+                std::mem::swap(&mut program_input, &mut self.seat.program);
+                ext.program_input(self, &program_input);
             }
             self.stats.worked();
         }
@@ -969,6 +998,9 @@ impl<H: Host> Stage<H> {
         self.status.idle[o].store(out.clock.state == ClockState::Idle, Ordering::Relaxed);
         if let Some(rec) = out.recs.find_recent_mut(16, |r| r.serial == serial) {
             rec.t_flip = ts;
+            if !discarded {
+                out.flipped_turn = out.flipped_turn.max(rec.covers_turn);
+            }
         }
         if out.clock.state == ClockState::Idle {
             // Back to full quality: the next frame of this output is drawn at tier 0.
@@ -982,6 +1014,7 @@ impl<H: Host> Stage<H> {
         }
         if !discarded {
             self.surfaces_shown(o, serial, ts, true);
+            self.hit_maps_flipped();
         }
     }
 
@@ -1108,17 +1141,17 @@ impl<H: Host> Stage<H> {
         self.route_key(class, code, code, true, false, lince_wire::Mods::default(), text, t_dev);
     }
 
-    /// A resolved key to the focused item: one input sequence, one target (F1).
+    /// A resolved key to the keyboard focus, through the router: one input sequence, one target
+    /// (F1), decided after every earlier focus effect (F2).
     #[allow(clippy::too_many_arguments, reason = "the fields of one key event, as the keymap resolved it")]
     fn route_key(&mut self, class: InputClass, keysym: lince_wire::Keysym, code: u32, pressed: bool, repeat: bool, mods: lince_wire::Mods, text: Option<Box<str>>, t_dev: Ns) {
         let t_stage = now_ns();
-        self.input_seq += 1;
-        let seq = self.input_seq;
-        let Some(item) = self.focus else {
+        if self.seat.router.focus() == input::Target::None {
+            self.input_seq += 1;
             self.counters.inputs_dropped += 1;
             return;
-        };
-        self.links.ui_tx.send(UiEvent::Key { seq, item, keysym, code, pressed, repeat, mods, text, time: t_dev });
+        }
+        let seq = self.key_event(keysym, code, pressed, repeat, mods, text, t_dev);
         let rec = InputRec { seq, class, t_dev, t_stage, t_routed: now_ns(), t_completed: 0, t_flip: 0, output: 0, frame: 0 };
         if self.pending_inputs.len() < 4096 {
             self.pending_inputs.push_back(rec);
@@ -1129,7 +1162,7 @@ impl<H: Host> Stage<H> {
     fn route_ime(&mut self, ev: lince_wire::ImeEvent, t_dev: Ns) {
         self.input_seq += 1;
         let seq = self.input_seq;
-        let Some(item) = self.focus else {
+        let input::Target::Native(item) = self.seat.router.focus() else {
             self.counters.inputs_dropped += 1;
             return;
         };
@@ -1177,7 +1210,14 @@ impl<H: Host> Stage<H> {
                 StageCtl::Ime { ev, t_dev } => self.route_ime(ev, t_dev),
                 StageCtl::Resize { item, size } => self.resize_item(item, size),
                 StageCtl::Surface(op) => self.on_surface_ctl(op),
-                StageCtl::Focus { item } => self.focus = Some(item),
+                StageCtl::Focus { item } => self.set_focus(input::Target::Native(item), false),
+                StageCtl::FocusFollow { item } => self.set_focus(input::Target::Native(item), true),
+                StageCtl::Pointer { output, pos, kind } => self.pointer(output as usize, pos, kind, now_ns()),
+                StageCtl::Modifiers { mods } => self.set_mods(mods),
+                StageCtl::EditMode { on } => self.set_mode(if on { crate::input::gesture::Mode::Edit } else { crate::input::gesture::Mode::Normal }),
+                StageCtl::HitProbe { item, reply } => {
+                    let _ = reply.send(self.hit_probe(item));
+                }
                 StageCtl::Camera { view, centre, zoom } => self.set_camera(view, centre, zoom),
                 StageCtl::Sweep { view, x0, x1, speed } => {
                     let now = now_ns();
@@ -1388,6 +1428,10 @@ impl<H: Host> Stage<H> {
     }
 
     /// Notes that a scroller's offset changed; reported once per turn, newest offset only.
+    pub(crate) fn queue_scroll_event_pub(&mut self, item: ItemId, slot: u32) {
+        self.queue_scroll_event(item, slot);
+    }
+
     fn queue_scroll_event(&mut self, item: ItemId, slot: u32) {
         if !self.scroll_events.contains(&(item, slot)) {
             self.scroll_events.push((item, slot));
@@ -1408,6 +1452,11 @@ impl<H: Host> Stage<H> {
     fn row_text_bounds(&self, row: Row) -> crate::geom::Rect {
         let h = self.shell.placements.half_ext[row as usize];
         crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1])
+    }
+
+    /// A hit map no press can be tested against any more goes back to Content (G5 for maps).
+    pub(crate) fn retire_hit_map(&mut self, map: Arc<lince_wire::HitMap>) {
+        self.retire_to_content(FreeMsg::Hit(map));
     }
 
     /// Queues something for Content until the frames that may still use it have completed.
@@ -1543,7 +1592,7 @@ impl<H: Host> Stage<H> {
                 self.shell.mark_placements_changed(self.shell.placements.workspace[row as usize]);
             }
             if let Some(map) = upd.hit {
-                self.retire_to_content(FreeMsg::Hit(map));
+                self.push_hit_map(upd.item, map, txn.turn);
             }
             for patch in upd.chunks {
                 self.apply_chunk_patch(upd.item, row, patch);
@@ -1551,6 +1600,8 @@ impl<H: Host> Stage<H> {
             self.items[upd.item as usize].serial += 1;
         }
         txn.items = updates;
+        // Focus reports, a hand-off of focus, the input-method state, what the turn covers.
+        self.apply_txn_input(&txn);
         self.covers_input = self.covers_input.max(txn.covers_input);
         self.covers_turn = self.covers_turn.max(txn.turn);
         self.counters.txns_applied += 1;

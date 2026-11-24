@@ -70,6 +70,17 @@ pub enum StageCtl {
     Resize { item: ItemId, size: [f32; 2] },
     /// The surface API.
     Surface(SurfaceCtl),
+    /// The pointer on output `output` at device point `pos` (C12: hit testing, presses by mode,
+    /// the wheel). Content's real-Stage tests drive input with it.
+    Pointer { output: u8, pos: [f64; 2], kind: crate::stage::PointerCtl },
+    /// The modifier state from the keymap.
+    Modifiers { mods: Mods },
+    /// Edit mode on or off (pointer gestures, `05d` §3).
+    EditMode { on: bool },
+    /// Keyboard focus to an item, the camera sliding to it and tracking it (`05u` #35).
+    FocusFollow { item: ItemId },
+    /// What the Stage holds about an item's hit maps, the focus and the newest `Txn::ime`.
+    HitProbe { item: ItemId, reply: mpsc::Sender<crate::stage::HitProbe> },
     /// Keyboard focus to an item.
     Focus { item: ItemId },
     /// Camera of a view.

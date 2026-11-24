@@ -63,6 +63,8 @@ pub struct ItemContent {
     pub size_serial_drawn: u32,
     /// Natural size Content reported, logical px.
     pub natural: Option<[f32; 2]>,
+    /// Its two newest hit maps with their Content turns (C12.3).
+    pub hits: crate::input::hits::ItemHits,
 }
 
 impl ItemContent {

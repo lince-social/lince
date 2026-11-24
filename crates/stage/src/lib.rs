@@ -30,6 +30,7 @@ pub mod geom;
 pub mod gpu;
 pub mod harness;
 pub mod host;
+pub mod input;
 pub mod measure;
 pub mod present;
 pub mod proof;

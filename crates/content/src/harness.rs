@@ -108,11 +108,17 @@ pub struct StageDouble {
     pub txns: Vec<Box<Txn>>,
     /// Time spent in Content (its event handlers, turns and deferred units), not in the double.
     pub content_ns: u64,
+    /// View scale of the double's one flat view (zoom): device px per logical px.
+    pub zoom: f32,
+    next_item: ItemId,
+    /// Placements owned by data-bound views: owner → (key → (item, order, group)).
+    pub owned: FxHashMap<ItemId, FxHashMap<u64, (ItemId, u32, [u32; 2])>>,
+    pub arrangement: FxHashMap<ItemId, crate::place::Arrangement>,
 }
 
 impl StageDouble {
     pub fn new(c: Content, block: Arc<PlainBlock>, output: [f32; 2]) -> Self {
-        StageDouble { c, blocks: vec![block], items: FxHashMap::default(), output, seq: 0, focus: None, queue: VecDeque::new(), flipped_turn: 0, applied_turn: 0, to_free: Vec::new(), ime: None, shell: Vec::new(), covered: 0, stats: DoubleStats::default(), keep_txns: false, txns: Vec::new(), content_ns: 0 }
+        StageDouble { c, blocks: vec![block], items: FxHashMap::default(), output, seq: 0, focus: None, queue: VecDeque::new(), flipped_turn: 0, applied_turn: 0, to_free: Vec::new(), ime: None, shell: Vec::new(), covered: 0, stats: DoubleStats::default(), keep_txns: false, txns: Vec::new(), content_ns: 0, zoom: 1.0, next_item: 100_000, owned: FxHashMap::default(), arrangement: FxHashMap::default() }
     }
 
     pub fn w(&mut self) -> &mut World {
@@ -168,6 +174,7 @@ impl StageDouble {
                 self.apply(t);
                 n += 1;
             }
+            self.place_requests();
             let mut more = false;
             while self.queue.is_empty() && !self.c.deferred.is_empty() {
                 let t0 = lince_wire::now_ns();
@@ -178,6 +185,7 @@ impl StageDouble {
                     self.apply(t);
                     n += 1;
                 }
+                self.place_requests();
             }
             self.frame();
             if self.queue.is_empty() && !more && !self.c.has_work() {
@@ -185,6 +193,119 @@ impl StageDouble {
             }
         }
         n
+    }
+
+    /// The Stage's side of placements (C-29): items for spawned rows, targets from the
+    /// arrangement, demand by what the view can read (C3: Live from content scale 0.45).
+    fn place_requests(&mut self) {
+        use crate::place::{Arrangement, PlaceEvent, PlaceReq};
+        let reqs: Vec<PlaceReq> = self.c.w.place_out.drain(..).collect();
+        let mut touched: Vec<ItemId> = Vec::new();
+        for r in reqs {
+            match r {
+                PlaceReq::Spawn { owner, batch, rows, .. } => {
+                    let mut items = Vec::new();
+                    for row in rows {
+                        let id = self.next_item;
+                        self.next_item += 1;
+                        self.items.insert(id, StageItem { size: row.size, serial: 1, ..Default::default() });
+                        self.owned.entry(owner).or_default().insert(row.key, (id, row.order, row.group));
+                        items.push((row.key, id));
+                    }
+                    self.c.w.placed_event(PlaceEvent::Spawned { owner, batch, items });
+                    touched.push(owner);
+                }
+                PlaceReq::Despawn { owner, keys } => {
+                    if let Some(m) = self.owned.get_mut(&owner) {
+                        for k in keys {
+                            if let Some((id, _, _)) = m.remove(&k) {
+                                self.items.remove(&id);
+                            }
+                        }
+                    }
+                    touched.push(owner);
+                }
+                PlaceReq::Reorder { owner, rows } => {
+                    if let Some(m) = self.owned.get_mut(&owner) {
+                        for (k, o, g) in rows {
+                            if let Some(e) = m.get_mut(&k) {
+                                e.1 = o;
+                                e.2 = g;
+                            }
+                        }
+                    }
+                    touched.push(owner);
+                }
+                PlaceReq::Arrange { owner, arrangement } => {
+                    self.arrangement.insert(owner, arrangement);
+                    touched.push(owner);
+                }
+                PlaceReq::SetSummary { .. } => {}
+                PlaceReq::Areas { owner, areas } => {
+                    for a in areas {
+                        self.c.w.placed_event(PlaceEvent::AreaOf { item: owner, key: a.key, world: 1, area: owner * 64 + a.key });
+                    }
+                }
+            }
+        }
+        for owner in touched {
+            let origin = self.items.get(&owner).map_or([0.0, 0.0], |i| [i.pos[0], i.pos[1] + i.size[1] + 16.0]);
+            let (cols, width, gap) = match self.arrangement.get(&owner) {
+                Some(Arrangement::Grid { columns, card_width, gap, .. }) | Some(Arrangement::Groups { columns, card_width, gap, .. }) => (*columns.max(&1) as usize, *card_width, *gap),
+                _ => (8, 320.0, 16.0),
+            };
+            let Some(m) = self.owned.get(&owner) else { continue };
+            let mut rows: Vec<(u32, ItemId)> = m.values().map(|(id, o, _)| (*o, *id)).collect();
+            rows.sort_unstable();
+            // A line is as tall as its tallest card (`05y` §3).
+            let mut y = origin[1];
+            for line in rows.chunks(cols) {
+                let h = line.iter().map(|(_, id)| self.items.get(id).map_or(0.0, |i| i.size[1])).fold(48.0, f32::max);
+                for (k, (_, id)) in line.iter().enumerate() {
+                    if let Some(it) = self.items.get_mut(id) {
+                        it.pos = [origin[0] + k as f32 * (width + gap), y];
+                    }
+                }
+                y += h + gap;
+            }
+            let ids: Vec<ItemId> = rows.iter().map(|r| r.1).collect();
+            for id in ids {
+                let level = self.level_of(id);
+                let (size, cur) = match self.items.get_mut(&id) {
+                    Some(it) => {
+                        let cur = it.level;
+                        it.level = level;
+                        (it.size, cur)
+                    }
+                    None => continue,
+                };
+                if cur == Lod::Hidden && level != Lod::Hidden {
+                    self.queue.push_back(UiEvent::Configure { item: id, size_serial: 1, size, px_per_logical: 1.0 });
+                }
+                if cur != level {
+                    self.queue.push_back(UiEvent::Demand { item: id, level, scale: self.zoom });
+                }
+            }
+        }
+    }
+
+    /// The level of detail the double's view asks of an item (`04c` C3).
+    fn level_of(&self, id: ItemId) -> Lod {
+        let Some(it) = self.items.get(&id) else {
+            return Lod::Hidden;
+        };
+        let z = self.zoom;
+        let (x0, y0, w, h) = (it.pos[0] * z, it.pos[1] * z, it.size[0] * z, it.size[1] * z);
+        if x0 + w < 0.0 || y0 + h < 0.0 || x0 > self.output[0] || y0 > self.output[1] {
+            return Lod::Hidden;
+        }
+        if w < 40.0 || h < 14.0 {
+            Lod::Proxy
+        } else if z < 0.45 {
+            Lod::Summary
+        } else {
+            Lod::Live
+        }
     }
 
     /// A frame flips: what it stopped drawing comes back to Content (G5).
@@ -642,6 +763,27 @@ impl StageDouble {
     pub fn text(&mut self, s: &str) {
         self.ime(ImeEvent::Commit { text: s.into() });
         self.pump();
+    }
+
+    /// A key with no modifiers.
+    pub fn press(&mut self, ks: u32) {
+        self.press_key(ks, Mods(0));
+    }
+
+    /// Number of arrows in the newest edge set `owner` published.
+    pub fn edges_of(&self, owner: ItemId) -> Option<usize> {
+        self.shell.iter().rev().find_map(|r| match r {
+            ShellRequest::SetEdges { owner: o, edges } if *o == owner => Some(edges.len()),
+            _ => None,
+        })
+    }
+
+    /// Rules Content sent to Dynamics, as the size of each Area's filter (`None`: no filter).
+    pub fn rules_sent(&self) -> Vec<Option<usize>> {
+        self.c.w.dyn_out.iter().filter_map(|c| match c {
+            lince_wire::DynCmd::SetRules { rules, .. } => Some(rules.as_ref().and_then(|r| r.filter.as_ref().map(|f| f.len()))),
+            _ => None,
+        }).collect()
     }
 
     /// `Key`.

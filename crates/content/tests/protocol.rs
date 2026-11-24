@@ -294,8 +294,8 @@ fn area_writes_go_through_the_store_and_their_receipts_go_back() {
     };
     d.c.bus.push_back(Envelope { stamp: 1, body: Body::Receipt(Receipt::Mutation { id, result: Ok(MutationOk { record_rev: 2, warnings: vec![] }) }) });
     d.pump();
-    assert!(matches!(d.c.dyn_out.as_slice(), [DynCmd::Receipt { world: 1, record: 9, accepted: true }]));
-    d.c.dyn_out.clear();
+    assert!(matches!(d.c.w.dyn_out.as_slice(), [DynCmd::Receipt { world: 1, record: 9, accepted: true }]));
+    d.c.w.dyn_out.clear();
     d.c.dynamics(write(5));
     let id = match d.c.w.store.out.last() {
         Some(Request::Change { id, .. }) => *id,
@@ -304,5 +304,5 @@ fn area_writes_go_through_the_store_and_their_receipts_go_back() {
     d.c.bus.push_back(Envelope { stamp: 2, body: Body::Receipt(Receipt::Mutation { id, result: Err("Refused by a rule".into()) }) });
     d.pump();
     assert_eq!(d.c.w.store.peek(9, QUANTITY_FIELD), Value::Int(-4), "the refused write is reverted at once");
-    assert!(matches!(d.c.dyn_out.as_slice(), [DynCmd::Receipt { world: 1, record: 9, accepted: false }]));
+    assert!(matches!(d.c.w.dyn_out.as_slice(), [DynCmd::Receipt { world: 1, record: 9, accepted: false }]));
 }

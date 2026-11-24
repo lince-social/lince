@@ -248,6 +248,47 @@ impl World {
         n
     }
 
+    /// Changes a list's length (rows added or removed at the end; a measured list estimates the
+    /// new rows with the uniform height).
+    pub fn set_list_count(&mut self, list: NodeIdx, count: u32) {
+        let Some(l) = self.lists.get_mut(&list) else {
+            return;
+        };
+        if l.count == count {
+            return;
+        }
+        l.count = count;
+        if let Extents::Measured { tree, measured } = &mut l.extents {
+            while tree.len() < count as usize {
+                tree.insert(tree.len(), 20.0);
+                measured.push(false);
+            }
+            while tree.len() > count as usize {
+                tree.remove(tree.len() - 1);
+                measured.pop();
+            }
+        }
+        // Rows past the end go to the pool; the painted range is recomputed.
+        let gone: Vec<u32> = l.rows.keys().copied().filter(|i| *i >= count).collect();
+        let mut pooled = Vec::new();
+        for i in gone {
+            if let Some(r) = l.rows.remove(&i) {
+                pooled.push(r);
+            }
+        }
+        l.painted = (0.0, 0.0);
+        for r in &pooled {
+            self.rows.detach(r.root);
+        }
+        if let Some(l) = self.lists.get_mut(&list) {
+            l.pool.extend(pooled);
+        }
+        let item = self.rows.item[list as usize];
+        self.rows.mark(list, dirty::STRUCT | dirty::MEASURE);
+        self.layout_dirty.insert(item);
+        self.moved_owners.insert(list);
+    }
+
     /// Keeps a list at its end while its content grows (a chat, a log).
     pub fn list_stick_end(&mut self, list: NodeIdx, on: bool) {
         if let Some(l) = self.lists.get_mut(&list) {
@@ -328,7 +369,8 @@ pub fn materialise(w: &mut World, list: NodeIdx) -> bool {
     let (a, b) = l.painted;
     let top = l.offset;
     // Inside the painted range shrunk by half the overscan: nothing to do (`02c` §6.2).
-    let covered = !l.rows.is_empty() && (top - half >= a || a <= 0.0) && (top + viewport + half <= b || b >= l.total() - 0.5);
+    let total = l.total();
+    let covered = !l.rows.is_empty() && (top - half >= a || a <= 0.0) && (top + viewport + half <= b || b >= total - 0.5) && b > a;
     if covered {
         return false;
     }

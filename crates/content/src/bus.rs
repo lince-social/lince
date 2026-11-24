@@ -174,6 +174,10 @@ pub enum Request {
     Change { id: MutationId, record: RecordId, quantity: Option<(FieldId, Value)>, assert: Arc<[String]>, retract: Arc<[String]>, assign: Arc<[String]>, unassign: Arc<[String]>, base_rev: u64 },
     TextOps { record: RecordId, field: FieldId, from: u64, ops: Arc<[crate::text::session::TextOp]> },
     Summaries { records: Arc<[RecordId]>, watch: bool },
+    /// A new Record with these values; its receipt carries the mutation id.
+    Create { id: MutationId, values: Vec<(FieldId, Value)> },
+    /// Deletes a Record (`05y` §6 "Delete this Record": the Record, not only its card).
+    Delete { id: MutationId, record: RecordId },
 }
 
 /// The names of Record fields and their ids, given by the Program at start-up (the backend's
@@ -214,6 +218,13 @@ impl FieldCatalogue {
 pub struct BusEnds {
     pub rx: lince_wire::Receiver<Envelope>,
     pub req: Box<dyn FnMut(Request) + Send>,
+    /// Called with (subscription, revision) after each snapshot or delta is applied: what the
+    /// backend's bound of eight unacknowledged deltas reads (`02b` §5.1 `acked`, B3).
+    pub acked: Option<Arc<dyn Fn(SubId, u64) + Send + Sync>>,
+    /// The accessibility updates of each turn, for the adapter's thread, while attached. With a
+    /// sink, Content attaches its tree at start; screen-reader actions come back as
+    /// `UiEvent::Access`.
+    pub access: Option<Box<dyn FnMut(accesskit::TreeUpdate) + Send>>,
 }
 
 impl std::fmt::Debug for BusEnds {

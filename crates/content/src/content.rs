@@ -76,8 +76,6 @@ pub struct Content {
     pub access: Option<crate::access::Access>,
     /// Area writes waiting for their receipt: mutation → (world, Record).
     dyn_pending: rustc_hash::FxHashMap<crate::bus::MutationId, (WorldId, RecordKey)>,
-    /// Commands for Dynamics (receipts, rules, resumes), sent at the end of each turn.
-    pub dyn_out: Vec<DynCmd>,
     pub areas: rustc_hash::FxHashMap<AreaId, AreaStatus>,
     stop: bool,
 }
@@ -98,7 +96,7 @@ impl Content {
     }
 
     pub fn from_world(w: World) -> Content {
-        Content { w, turn: 0, covers_input: 0, published_input: 0, txn_pool: Vec::new(), deferred: VecDeque::new(), bus: VecDeque::new(), dropped_press: Vec::new(), records: Vec::new(), access: None, dyn_pending: Default::default(), dyn_out: Vec::new(), areas: Default::default(), stop: false }
+        Content { w, turn: 0, covers_input: 0, published_input: 0, txn_pool: Vec::new(), deferred: VecDeque::new(), bus: VecDeque::new(), dropped_press: Vec::new(), records: Vec::new(), access: None, dyn_pending: Default::default(), areas: Default::default(), stop: false }
     }
 
     pub fn stopped(&self) -> bool {
@@ -159,10 +157,10 @@ impl Content {
                     }
                 }
             }
-            UiEvent::Key { seq, item, keysym, pressed, mods, text, .. } => {
+            UiEvent::Key { seq, item, keysym, pressed, repeat, mods, text, .. } => {
                 self.covers_input = self.covers_input.max(seq);
                 if pressed {
-                    self.key(seq, item, keysym, mods, text.as_deref());
+                    self.key(seq, item, keysym, mods, text.as_deref(), repeat);
                 }
             }
             UiEvent::Ime { seq, item, ev, .. } => {
@@ -213,7 +211,7 @@ impl Content {
                 let record = change.record;
                 // The quantity field by name, from the Program's catalogue.
                 let Some(qf) = self.w.schema.id("quantity") else {
-                    self.dyn_out.push(DynCmd::Receipt { world, record, accepted: false });
+                    self.w.dyn_out.push(DynCmd::Receipt { world, record, accepted: false });
                     return;
                 };
                 let quantity = change.quantity.map(|op| {
@@ -254,14 +252,14 @@ impl Content {
     /// Resumes a suspended or paused Area.
     pub fn resume_area(&mut self, area: AreaId) {
         self.areas.insert(area, AreaStatus::Active);
-        self.dyn_out.push(DynCmd::Resume { area });
+        self.w.dyn_out.push(DynCmd::Resume { area });
     }
 
     /// Receipts of Area writes go back to Dynamics.
     fn dyn_receipts(&mut self) {
         for (id, accepted) in self.w.store.receipts.drain(..) {
             if let Some((world, record)) = self.dyn_pending.remove(&id) {
-                self.dyn_out.push(DynCmd::Receipt { world, record, accepted });
+                self.w.dyn_out.push(DynCmd::Receipt { world, record, accepted });
             }
         }
     }
@@ -281,8 +279,14 @@ impl Content {
     }
 
     /// A key, delivered to Content's own focus inside native content (C12.2).
-    fn key(&mut self, seq: InputSeq, item: ItemId, ks: u32, mods: Mods, text: Option<&str>) {
+    fn key(&mut self, seq: InputSeq, item: ItemId, ks: u32, mods: Mods, text: Option<&str>, repeat: bool) {
         let focus = self.w.focus.map(|f| f.1);
+        if let Some(n) = focus
+            && let Some(h) = self.w.rows.handlers.get(&n).and_then(|h| h.key.clone())
+            && h(&mut self.w, n, ks, repeat)
+        {
+            return;
+        }
         let Some(n) = focus else {
             // Nothing focused inside the item: Tab enters it.
             if ks == keysym::TAB {
@@ -297,7 +301,7 @@ impl Content {
         }
         match ks {
             keysym::TAB => self.focus_next(n, mods.has(Mods::SHIFT)),
-            keysym::RETURN | keysym::SPACE => {
+            keysym::RETURN | keysym::SPACE if !repeat => {
                 if let Some(a) = self.w.rows.handlers.get(&n).and_then(|h| h.click.clone()) {
                     self.run_action(&a, n);
                 }
@@ -611,6 +615,9 @@ impl Content {
 
     /// Runs the thread until `UiEvent::Stop` (the real loop over the wire rings and the bus).
     pub fn run(mut self, mut ends: ContentEnds, mut bus: Option<crate::bus::BusEnds>) -> Content {
+        if bus.as_ref().is_some_and(|b| b.access.is_some()) && self.access.is_none() {
+            self.attach_access();
+        }
         let label = ends.heartbeat.label("turn");
         let unit_label = ends.heartbeat.label("deferred unit");
         while !self.stop {
@@ -666,14 +673,39 @@ impl Content {
 
     /// Requests for the backend and commands for Dynamics leave after each turn.
     fn send_out(&mut self, ends: &mut ContentEnds, bus: &mut Option<crate::bus::BusEnds>) {
-        for c in self.dyn_out.drain(..) {
+        for c in self.w.dyn_out.drain(..) {
             ends.dyn_tx.send(c);
         }
+        // Placement requests wait for `wire` (C-29); the real Stage cannot take them yet.
+        self.w.place_out.clear();
         if let Some(b) = bus {
             for r in self.w.store.out.drain(..) {
                 (b.req)(r);
             }
+            for (sub, rev) in self.w.store.acked.drain(..) {
+                if let Some(a) = &b.acked {
+                    a(sub, rev);
+                }
+            }
+            if let Some(sink) = &mut b.access {
+                for u in self.access.as_mut().map(|a| std::mem::take(&mut a.updates)).unwrap_or_default() {
+                    sink(u);
+                }
+            }
         }
+    }
+
+    /// Attaches an assistive-technology client (the Program's AccessKit adapter thread): the
+    /// next turn builds the whole tree, later turns only what changed.
+    pub fn attach_access(&mut self) {
+        self.access = Some(crate::access::Access::attach(false));
+        let all: Vec<NodeIdx> = (0..self.w.rows.live.len() as u32).filter(|n| self.w.rows.is_live(*n)).collect();
+        self.w.sem_dirty.extend(all);
+    }
+
+    /// The tree updates produced since the last call, oldest first, for the adapter.
+    pub fn take_access_updates(&mut self) -> Vec<accesskit::TreeUpdate> {
+        self.access.as_mut().map(|a| std::mem::take(&mut a.updates)).unwrap_or_default()
     }
 
     /// The store, for the Program to drain requests from.

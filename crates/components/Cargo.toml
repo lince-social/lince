@@ -5,7 +5,15 @@ edition = "2024"
 publish = false
 description = "The built-in tools of the new interface, on the content core."
 
+# `05x`: components depend on `content` (and view-model crates) only; never on stage, wire, a
+# GPU binding or the backend.
+
 [dependencies]
+lince-content = { path = "../content" }
+rustc-hash = "=2.1.3"
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+smallvec = { version = "=1.16.6", features = ["union", "const_generics"] }

@@ -9190,6 +9190,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "lince-components"
+version = "0.1.0"
+dependencies = [
+ "lince-content",
+ "rustc-hash 2.1.3",
+ "smallvec",
+]
+
+[[package]]
 name = "lince-compositor"
 version = "0.1.0"
 dependencies = [

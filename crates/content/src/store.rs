@@ -126,12 +126,16 @@ pub struct Store {
     scope: Option<ScopeId>,
     /// Receipts of mutations, (id, accepted), for whoever waits on them (Dynamics' writes).
     pub receipts: Vec<(MutationId, bool)>,
+    /// Revisions applied, (subscription, revision), for the backend's in-flight bound (B3).
+    pub acked: Vec<(SubId, u64)>,
+    /// Signals of subscriptions read before they were opened.
+    early: FxHashMap<SubId, SignalId>,
     pub stats: StoreStats,
 }
 
 impl Default for Store {
     fn default() -> Self {
-        Store { records: FxHashMap::default(), sessions: FxHashMap::default(), pending: VecDeque::new(), next_mutation: 1, subs: FxHashMap::default(), out: Vec::new(), messages: Vec::new(), scope: None, receipts: Vec::new(), stats: StoreStats::default() }
+        Store { records: FxHashMap::default(), sessions: FxHashMap::default(), pending: VecDeque::new(), next_mutation: 1, subs: FxHashMap::default(), out: Vec::new(), messages: Vec::new(), scope: None, receipts: Vec::new(), acked: Vec::new(), early: FxHashMap::default(), stats: StoreStats::default() }
     }
 }
 
@@ -259,6 +263,22 @@ impl World {
         id
     }
 
+    /// Asks the backend for a new Record; its id arrives with the row changes.
+    pub fn create_record(&mut self, values: Vec<(FieldId, Value)>) -> MutationId {
+        let id = self.store.next_mutation;
+        self.store.next_mutation += 1;
+        self.store.out.push(Request::Create { id, values });
+        id
+    }
+
+    /// Asks the backend to delete a Record.
+    pub fn delete_record(&mut self, record: RecordId) -> MutationId {
+        let id = self.store.next_mutation;
+        self.store.next_mutation += 1;
+        self.store.out.push(Request::Delete { id, record });
+        id
+    }
+
     /// An edit made by an Area's rule (`DynContentEvent::Write`): the quantity shows at once
     /// through an overlay, and the whole change goes to the backend as one edit.
     pub fn mutate_change(&mut self, record: RecordId, quantity: Option<(FieldId, Value)>, assert: Arc<[String]>, retract: Arc<[String]>, assign: Arc<[String]>, unassign: Arc<[String]>) -> MutationId {
@@ -367,20 +387,33 @@ impl World {
 
     // ── subscriptions ────────────────────────────────────────────────────────────────────────
 
+    /// The signal a subscription marks, made on first use (before or after `subscribe`).
+    fn sub_signal(&mut self, sub: SubId) -> SignalId {
+        if let Some(s) = self.store.subs.get(&sub) {
+            return s.signal;
+        }
+        if let Some(&s) = self.store.early.get(&sub) {
+            return s;
+        }
+        let scope = self.store_scope();
+        let s = self.within(scope, |w| w.signal(())).id;
+        self.store.early.insert(sub, s);
+        s
+    }
+
     /// Opens a subscription: the request goes to the backend; rows arrive as a snapshot.
     pub fn subscribe(&mut self, sub: SubId, query: Arc<str>, demand: SubDemand) {
-        let scope = self.store_scope();
-        let signal = self.within(scope, |w| w.signal(())).id;
+        let signal = self.sub_signal(sub);
+        self.store.early.remove(&sub);
         self.store.subs.insert(sub, SubState { rev: 0, keys: Vec::new(), records: FxHashMap::default(), total: 0, ops: Vec::new(), signal, catching_up: false, closed: None });
         self.store.out.push(Request::Subscribe { sub, query, demand });
     }
 
     /// Row keys of a subscription, tracked.
     pub fn sub_keys(&mut self, sub: SubId) -> Vec<RowKey> {
-        let Some(s) = self.store.subs.get(&sub) else {
-            return Vec::new();
-        };
-        let sig = s.signal;
+        // A reader may come before the subscription: it tracks the signal the subscription will
+        // use, so it hears the first snapshot.
+        let sig = self.sub_signal(sub);
         self.track_signal(sig);
         self.store.subs.get(&sub).map(|s| s.keys.clone()).unwrap_or_default()
     }
@@ -401,6 +434,10 @@ impl World {
         s.rev = sn.rev;
         s.total = sn.total;
         s.catching_up = false;
+        self.store.acked.push((sn.sub, sn.rev));
+        let Some(s) = self.store.subs.get_mut(&sn.sub) else {
+            return;
+        };
         for r in sn.rows.iter() {
             s.records.insert(r.key, r.record);
         }
@@ -459,6 +496,7 @@ impl World {
         s.total = d.total;
         let sig = s.signal;
         let membership = !d.list.is_empty();
+        self.store.acked.push((d.sub, d.rev));
         for r in &rows {
             self.upsert_row(r);
         }

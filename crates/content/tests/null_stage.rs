@@ -68,9 +68,18 @@ fn content_and_the_real_stage_without_a_gpu() {
         let requests = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let r2 = requests.clone();
         bus_tx.send(Envelope { stamp: 2, body: Body::Summary { record: 2, title: "Card 2".into(), rev: 1 } });
-        let bus = lince_content::bus::BusEnds { rx: bus_rx, req: Box::new(move |r| r2.lock().unwrap().push(r)) };
+        let acks = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let tree = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let t2 = tree.clone();
+        let bus = lince_content::bus::BusEnds {
+            rx: bus_rx,
+            req: Box::new(move |r| r2.lock().unwrap().push(r)),
+            acked: Some(std::sync::Arc::new(move |_, rev| acks.store(rev, std::sync::atomic::Ordering::Relaxed))),
+            access: Some(Box::new(move |u: accesskit::TreeUpdate| { t2.fetch_add(u.nodes.len() as u64, std::sync::atomic::Ordering::Relaxed); })),
+        };
         let c = c.run(content_ends, Some(bus));
         assert!(requests.lock().unwrap().iter().any(|r| matches!(r, lince_content::bus::Request::TextOps { record: 1, .. })), "the typed text left for the backend");
+        assert!(tree.load(std::sync::atomic::Ordering::Relaxed) > 0, "the accessibility tree reached the adapter's sink");
         // Content's state stays on its thread; only facts come back.
         (c.w.store.peek(1, TITLE), c.w.save_status(1, TITLE).label().to_string())
     });

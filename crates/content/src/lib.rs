@@ -11,6 +11,7 @@
 //! | [`encode`] | rows into primitives in granted arena blocks; chunks, props, hit maps |
 //! | [`store`], [`bus`] | the Record store; the row changes it takes in |
 //! | [`access`] | the accessibility tree and the name index of the test protocol |
+//! | [`place`] | placements of data-bound views (interim stand-in for `wire`) |
 //! | [`content`] | the thread: events, turns, deferred units, the loop |
 //! | [`harness`] | a stage double, the test protocol, the "readable" definition |
 //! | [`world`] | all Content state and the API components build with |
@@ -22,6 +23,7 @@ pub mod encode;
 pub mod harness;
 pub mod layout;
 pub mod list;
+pub mod place;
 pub mod reactive;
 pub mod rows;
 pub mod store;
@@ -29,3 +31,9 @@ pub mod style;
 pub mod template;
 pub mod text;
 pub mod world;
+
+/// The plain data types components use, so that they depend on `content` alone (`05x`).
+pub mod vocab {
+    pub use lince_wire::dynamics::{AreaRules, Decimal, GraphLayout, QuantityOp, RecordSet, Rule};
+    pub use lince_wire::{ItemId, Lod};
+}

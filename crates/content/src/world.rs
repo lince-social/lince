@@ -80,6 +80,8 @@ pub struct Item {
     pub title: Arc<str>,
     /// The Record the item shows, when it shows one (a card): its title is the summary.
     pub record: Option<RecordId>,
+    /// The data-bound view whose result row this item places.
+    pub owner: Option<ItemId>,
     /// Inner slots of the summary chunk (identity, label) and its clip.
     pub summary_slots: Option<(u32, u32, u32)>,
     pub summary_dirty: bool,
@@ -109,6 +111,7 @@ impl Item {
             summary: None,
             title: title.into(),
             record: None,
+            owner: None,
             summary_slots: None,
             summary_dirty: false,
             natural: None,
@@ -182,6 +185,14 @@ pub struct World {
     pub(crate) status_signal: Option<crate::reactive::SignalId>,
     /// Record field names → ids, from the Program.
     pub schema: crate::bus::FieldCatalogue,
+    /// Placements owned by data-bound views, by owner item.
+    pub placed: FxHashMap<ItemId, crate::place::Owned>,
+    /// Placement requests for the Stage (C-29).
+    pub place_out: Vec<crate::place::PlaceReq>,
+    /// Commands for Dynamics (rules, receipts, resumes), sent after each turn.
+    pub dyn_out: Vec<lince_wire::DynCmd>,
+    /// Marked when the Stage answers placements (items spawned, Areas named).
+    pub(crate) placed_sig: Option<crate::reactive::SignalId>,
 }
 
 impl Host for World {
@@ -272,6 +283,10 @@ impl World {
             notices: Vec::new(),
             status_signal: None,
             schema: crate::bus::FieldCatalogue::default(),
+            placed: FxHashMap::default(),
+            place_out: Vec::new(),
+            dyn_out: Vec::new(),
+            placed_sig: None,
         }
     }
 
@@ -446,6 +461,12 @@ impl World {
     pub fn semantics(&mut self, n: NodeIdx, s: Semantics) {
         self.rows.semantics.insert(n, s);
         self.sem_dirty.insert(n);
+    }
+
+    /// The arrows of a data-bound view between the items of linked rows (`05y` §7, C13).
+    pub fn set_edges(&mut self, owner: ItemId, pairs: &[(ItemId, ItemId)], colour: u32) {
+        let edges = pairs.iter().map(|&(a, b)| lince_wire::EdgeSpec { a, b, style: lince_wire::StyleId(0), colour, flags: lince_wire::prim_flags::ARROW_B }).collect();
+        self.shell.push(ShellRequest::SetEdges { owner, edges });
     }
 
     /// Registers an action; returns its id.
@@ -678,6 +699,22 @@ impl World {
         if let Some(s) = self.status_signal {
             self.notify(s);
         }
+    }
+
+    /// Tracks the Stage's answers to placements: a computation that reads it re-runs when items
+    /// are spawned or Areas named.
+    pub fn placed_signal(&mut self) -> crate::reactive::SignalId {
+        let s = match self.placed_sig {
+            Some(s) => s,
+            None => {
+                let root = self.rt.root();
+                let s = self.within(root, |w| w.signal(())).id;
+                self.placed_sig = Some(s);
+                s
+            }
+        };
+        self.track_signal(s);
+        s
     }
 
     /// A template instance.

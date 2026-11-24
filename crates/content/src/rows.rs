@@ -112,13 +112,24 @@ impl std::fmt::Debug for Action {
     }
 }
 
+/// A key on a focused node: (keysym, repeat) → whether it was used.
+pub type KeyHandler = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, u32, bool) -> bool>;
+
 /// Handlers of a node: what its hit region does.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Default)]
 pub struct Handlers {
     pub click: Option<Action>,
     pub focusable: bool,
     pub drag: bool,
     pub cursor: CursorShape,
+    /// Keys while the node has focus, before the defaults (Tab, Enter, Space, Escape).
+    pub key: Option<KeyHandler>,
+}
+
+impl std::fmt::Debug for Handlers {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Handlers").field("click", &self.click).field("focusable", &self.focusable).field("key", &self.key.is_some()).finish_non_exhaustive()
+    }
 }
 
 /// Accessible role (`02f` §16.1).

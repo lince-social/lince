@@ -25,11 +25,14 @@ pub enum SlotProp {
 }
 
 /// A data-dependent part of a template.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TplSlot {
     pub node: u16,
     pub field: FieldId,
     pub prop: SlotProp,
+    /// Shown when the Record has no value for the field: a local value of the item, not of the
+    /// Record (`05y` §6 "Missing fields: show and fill locally").
+    pub fallback: Option<Arc<str>>,
 }
 
 /// One row of a template, in pre-order.
@@ -110,7 +113,7 @@ impl World {
                 self.rows.semantics.insert(n, s.clone());
             }
             if let Some(a) = tn.click {
-                self.rows.handlers.insert(n, Handlers { click: Some(Action::Id(a, [id, 0])), focusable: true, drag: false, cursor: CursorShape::Pointer });
+                self.rows.handlers.insert(n, Handlers { click: Some(Action::Id(a, [id, 0])), focusable: true, drag: false, cursor: CursorShape::Pointer, key: None });
             }
             nodes.push(n);
         }
@@ -127,6 +130,7 @@ impl World {
         }
         self.instances[id as usize] = Some(Instance { tpl, record: rec, root, nodes: nodes.clone().into_boxed_slice() });
         for (s, slot) in t.slots.iter().enumerate() {
+            let _ = &slot.fallback;
             let n = nodes[slot.node as usize];
             self.bind(bind_slot, [id, s as u32, n, tpl]);
         }
@@ -185,11 +189,14 @@ fn bind_slot(w: &mut World, a: [u32; 4]) {
         return;
     };
     let record = w.get(rec);
-    let slot = w.templates[tpl as usize].slots[s as usize];
+    let slot = w.templates[tpl as usize].slots[s as usize].clone();
     let v = w.cell(record, slot.field);
     match slot.prop {
         SlotProp::Text => {
-            let t = v.display();
+            let t = match (&v, &slot.fallback) {
+                (Value::None, Some(f)) => f.clone(),
+                _ => v.display(),
+            };
             w.set_text(n, t);
         }
         SlotProp::DoneColour { done, open } => {
@@ -229,8 +236,22 @@ impl TemplateDef<'_> {
         let k = self.push(Some(parent), NodeKind::Text, l, Visual::NONE);
         self.nodes[k as usize].text = Some(self.w.styles.intern_text(style));
         self.nodes[k as usize].semantics = Some(Semantics { role: Role::Label, name: if name.is_empty() { None } else { Some(name.into()) }, ..Default::default() });
-        self.slots.push(TplSlot { node: k, field, prop: SlotProp::Text });
+        self.slots.push(TplSlot { node: k, field, prop: SlotProp::Text, fallback: None });
         k
+    }
+
+    /// A label showing a field, or `fallback` when the Record has no value for it.
+    pub fn field_text_or(&mut self, parent: u16, l: LayoutStyle, style: TextStyle, field: FieldId, name: &str, fallback: &str) -> u16 {
+        let k = self.field_text(parent, l, style, field, name);
+        if let Some(s) = self.slots.last_mut() {
+            s.fallback = Some(fallback.into());
+        }
+        k
+    }
+
+    /// A box row of any kind (scroll containers for the "scroll" overflow modes).
+    pub fn kind_node(&mut self, parent: Option<u16>, kind: NodeKind, l: LayoutStyle, v: Visual) -> u16 {
+        self.push(parent, kind, l, v)
     }
 
     /// A box whose colour follows a rule on an integer field.
@@ -238,7 +259,7 @@ impl TemplateDef<'_> {
         let k = self.push(Some(parent), NodeKind::Box, l, open);
         let done = self.w.styles.intern_visual(done);
         let open = self.w.styles.intern_visual(open);
-        self.slots.push(TplSlot { node: k, field, prop: SlotProp::DoneColour { done, open } });
+        self.slots.push(TplSlot { node: k, field, prop: SlotProp::DoneColour { done, open }, fallback: None });
         self.nodes[k as usize].semantics = Some(Semantics { role: Role::CheckBox, name: Some(name.into()), ..Default::default() });
         k
     }

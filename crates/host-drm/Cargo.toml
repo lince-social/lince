@@ -5,7 +5,40 @@ edition = "2024"
 publish = false
 description = "The physical-session host of the new interface core: a session through libseat, outputs through KMS atomic commits with one clock each, input through libinput, behind the Stage's Host trait."
 
+[lib]
+name = "lince_host_drm"
+path = "src/lib.rs"
+
+# Reads this machine's KMS resources without DRM master and prints them (connectors, modes,
+# planes, IN_FORMATS, properties). Safe inside a running desktop session.
+[[bin]]
+name = "drm-probe"
+path = "src/bin/drm-probe.rs"
+
+# The check the owner runs on a free virtual terminal: session, mode sets, page flips at the
+# refresh rate, the cursor plane, input, VT switching and hot-plug, without the Stage's GPU side.
+[[bin]]
+name = "drm-check"
+path = "src/bin/drm-check.rs"
+
 [dependencies]
+# the Host trait and the Stage's input types
+lince-stage = { path = "../stage" }
+# KMS: raw, safe ioctl wrappers (the crate Smithay's DRM backend is built on)
+drm-ffi = "=0.9.1"
+# the seat: devices without root, pause and resume on VT switches
+libseat = { version = "=0.2.4", default-features = false }
+# input devices
+input = { version = "=0.9.1", default-features = false, features = ["udev", "libinput_1_19"] }
+# hot-plug of connectors and the primary GPU
+udev = "=0.9.3"
+# epoll, eventfd, timerfd, mmap of dumb buffers
+rustix = { version = "=1.1.6", features = ["event", "time", "fs", "mm"] }
+# a configured keymap compiled to XKB text for the Stage's xkb state
+xkbcommon = { version = "=0.8.0", default-features = false }
+# the probe's snapshot and the host's reports
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
 
 [lints]
 workspace = true

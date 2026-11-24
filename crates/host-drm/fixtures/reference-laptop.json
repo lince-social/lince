@@ -1,0 +1,5892 @@
+{
+ "source": "drm-probe on the reference laptop (i7-1165G7, Iris Xe, /dev/dri/card1), 24 November 2026; read without DRM master while Niri ran; planes trimmed to primaries, cursors and one overlay per pipe, formats to the 8- and 10-bit RGB ones; EDID blob ids zeroed",
+ "node": [
+  226,
+  1
+ ],
+ "snapshot": {
+  "caps": {
+   "addfb2_modifiers": true,
+   "async_page_flip": true,
+   "atomic_async_page_flip": true,
+   "crtc_in_vblank_event": true,
+   "cursor_height": 256,
+   "cursor_width": 256,
+   "prime": 3,
+   "timestamp_monotonic": true
+  },
+  "connectors": [
+   {
+    "connection": "Connected",
+    "encoder": 341,
+    "encoders": [
+     341
+    ],
+    "id": 342,
+    "kind": 14,
+    "kind_id": 1,
+    "mm": [
+     340,
+     190
+    ],
+    "modes": [
+     {
+      "clock": 76300,
+      "flags": 10,
+      "hdisplay": 1366,
+      "hskew": 0,
+      "hsync_end": 1426,
+      "hsync_start": 1404,
+      "htotal": 1592,
+      "kind": 72,
+      "name": "1366x768",
+      "vdisplay": 768,
+      "vrefresh": 60,
+      "vscan": 0,
+      "vsync_end": 777,
+      "vsync_start": 771,
+      "vtotal": 798
+     }
+    ],
+    "name": "eDP-1",
+    "props": [
+     {
+      "atomic": false,
+      "id": 1,
+      "immutable": true,
+      "kind": "Blob",
+      "name": "EDID",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 2,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "On",
+         0
+        ],
+        [
+         "Standby",
+         1
+        ],
+        [
+         "Suspend",
+         2
+        ],
+        [
+         "Off",
+         3
+        ]
+       ]
+      },
+      "name": "DPMS",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 5,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "Good",
+         0
+        ],
+        [
+         "Bad",
+         1
+        ]
+       ]
+      },
+      "name": "link-status",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 6,
+      "immutable": true,
+      "kind": {
+       "Range": {
+        "max": 1,
+        "min": 0
+       }
+      },
+      "name": "non-desktop",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 4,
+      "immutable": true,
+      "kind": "Blob",
+      "name": "TILE",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 20,
+      "immutable": false,
+      "kind": "Object",
+      "name": "CRTC_ID",
+      "value": 108
+     },
+     {
+      "atomic": false,
+      "id": 344,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "Full",
+         1
+        ],
+        [
+         "Center",
+         2
+        ],
+        [
+         "Full aspect",
+         3
+        ]
+       ]
+      },
+      "name": "scaling mode",
+      "value": 3
+     },
+     {
+      "atomic": false,
+      "id": 345,
+      "immutable": true,
+      "kind": {
+       "Enum": [
+        [
+         "Normal",
+         0
+        ],
+        [
+         "Upside Down",
+         1
+        ],
+        [
+         "Left Side Up",
+         2
+        ],
+        [
+         "Right Side Up",
+         3
+        ]
+       ]
+      },
+      "name": "panel orientation",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 346,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "Automatic",
+         0
+        ],
+        [
+         "Full",
+         1
+        ],
+        [
+         "Limited 16:235",
+         2
+        ]
+       ]
+      },
+      "name": "Broadcast RGB",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 347,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 12,
+        "min": 6
+       }
+      },
+      "name": "max bpc",
+      "value": 12
+     },
+     {
+      "atomic": false,
+      "id": 348,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "Default",
+         0
+        ],
+        [
+         "BT709_YCC",
+         2
+        ],
+        [
+         "XVYCC_601",
+         3
+        ],
+        [
+         "XVYCC_709",
+         4
+        ],
+        [
+         "SYCC_601",
+         5
+        ],
+        [
+         "opYCC_601",
+         6
+        ],
+        [
+         "opRGB",
+         7
+        ],
+        [
+         "BT2020_CYCC",
+         8
+        ],
+        [
+         "BT2020_RGB",
+         9
+        ],
+        [
+         "BT2020_YCC",
+         10
+        ],
+        [
+         "DCI-P3_RGB_D65",
+         11
+        ],
+        [
+         "RGB_WIDE_FIXED",
+         13
+        ],
+        [
+         "RGB_WIDE_FLOAT",
+         14
+        ],
+        [
+         "BT601_YCC",
+         15
+        ]
+       ]
+      },
+      "name": "Colorspace",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 7,
+      "immutable": false,
+      "kind": "Blob",
+      "name": "HDR_OUTPUT_METADATA",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 349,
+      "immutable": true,
+      "kind": {
+       "Range": {
+        "max": 1,
+        "min": 0
+       }
+      },
+      "name": "vrr_capable",
+      "value": 0
+     }
+    ]
+   },
+   {
+    "connection": "Connected",
+    "encoder": 350,
+    "encoders": [
+     350
+    ],
+    "id": 351,
+    "kind": 11,
+    "kind_id": 1,
+    "mm": [
+     410,
+     230
+    ],
+    "modes": [
+     {
+      "clock": 148500,
+      "flags": 5,
+      "hdisplay": 1920,
+      "hskew": 0,
+      "hsync_end": 2052,
+      "hsync_start": 2008,
+      "htotal": 2200,
+      "kind": 72,
+      "name": "1920x1080",
+      "vdisplay": 1080,
+      "vrefresh": 60,
+      "vscan": 0,
+      "vsync_end": 1089,
+      "vsync_start": 1084,
+      "vtotal": 1125
+     },
+     {
+      "clock": 148500,
+      "flags": 1048581,
+      "hdisplay": 1920,
+      "hskew": 0,
+      "hsync_end": 2052,
+      "hsync_start": 2008,
+      "htotal": 2200,
+      "kind": 64,
+      "name": "1920x1080",
+      "vdisplay": 1080,
+      "vrefresh": 60,
+      "vscan": 0,
+      "vsync_end": 1089,
+      "vsync_start": 1084,
+      "vtotal": 1125
+     },
+     {
+      "clock": 148352,
+      "flags": 1048581,
+      "hdisplay": 1920,
+      "hskew": 0,
+      "hsync_end": 2052,
+      "hsync_start": 2008,
+      "htotal": 2200,
+      "kind": 64,
+      "name": "1920x1080",
+      "vdisplay": 1080,
+      "vrefresh": 60,
+      "vscan": 0,
+      "vsync_end": 1089,
+      "vsync_start": 1084,
+      "vtotal": 1125
+     },
+     {
+      "clock": 148500,
+      "flags": 1048581,
+      "hdisplay": 1920,
+      "hskew": 0,
+      "hsync_end": 2492,
+      "hsync_start": 2448,
+      "htotal": 2640,
+      "kind": 64,
+      "name": "1920x1080",
+      "vdisplay": 1080,
+      "vrefresh": 50,
+      "vscan": 0,
+      "vsync_end": 1089,
+      "vsync_start": 1084,
+      "vtotal": 1125
+     },
+     {
+      "clock": 74250,
+      "flags": 1048581,
+      "hdisplay": 1920,
+      "hskew": 0,
+      "hsync_end": 2052,
+      "hsync_start": 2008,
+      "htotal": 2200,
+      "kind": 64,
+      "name": "1920x1080",
+      "vdisplay": 1080,
+      "vrefresh": 30,
+      "vscan": 0,
+      "vsync_end": 1089,
+      "vsync_start": 1084,
+      "vtotal": 1125
+     },
+     {
+      "clock": 74176,
+      "flags": 1048581,
+      "hdisplay": 1920,
+      "hskew": 0,
+      "hsync_end": 2052,
+      "hsync_start": 2008,
+      "htotal": 2200,
+      "kind": 64,
+      "name": "1920x1080",
+      "vdisplay": 1080,
+      "vrefresh": 30,
+      "vscan": 0,
+      "vsync_end": 1089,
+      "vsync_start": 1084,
+      "vtotal": 1125
+     },
+     {
+      "clock": 74250,
+      "flags": 1048581,
+      "hdisplay": 1920,
+      "hskew": 0,
+      "hsync_end": 2492,
+      "hsync_start": 2448,
+      "htotal": 2640,
+      "kind": 64,
+      "name": "1920x1080",
+      "vdisplay": 1080,
+      "vrefresh": 25,
+      "vscan": 0,
+      "vsync_end": 1089,
+      "vsync_start": 1084,
+      "vtotal": 1125
+     },
+     {
+      "clock": 74250,
+      "flags": 1048581,
+      "hdisplay": 1920,
+      "hskew": 0,
+      "hsync_end": 2602,
+      "hsync_start": 2558,
+      "htotal": 2750,
+      "kind": 64,
+      "name": "1920x1080",
+      "vdisplay": 1080,
+      "vrefresh": 24,
+      "vscan": 0,
+      "vsync_end": 1089,
+      "vsync_start": 1084,
+      "vtotal": 1125
+     },
+     {
+      "clock": 74176,
+      "flags": 1048581,
+      "hdisplay": 1920,
+      "hskew": 0,
+      "hsync_end": 2602,
+      "hsync_start": 2558,
+      "htotal": 2750,
+      "kind": 64,
+      "name": "1920x1080",
+      "vdisplay": 1080,
+      "vrefresh": 24,
+      "vscan": 0,
+      "vsync_end": 1089,
+      "vsync_start": 1084,
+      "vtotal": 1125
+     },
+     {
+      "clock": 119000,
+      "flags": 9,
+      "hdisplay": 1680,
+      "hskew": 0,
+      "hsync_end": 1760,
+      "hsync_start": 1728,
+      "htotal": 1840,
+      "kind": 64,
+      "name": "1680x1050",
+      "vdisplay": 1050,
+      "vrefresh": 60,
+      "vscan": 0,
+      "vsync_end": 1059,
+      "vsync_start": 1053,
+      "vtotal": 1080
+     },
+     {
+      "clock": 108000,
+      "flags": 5,
+      "hdisplay": 1600,
+      "hskew": 0,
+      "hsync_end": 1704,
+      "hsync_start": 1624,
+      "htotal": 1800,
+      "kind": 64,
+      "name": "1600x900",
+      "vdisplay": 900,
+      "vrefresh": 60,
+      "vscan": 0,
+      "vsync_end": 904,
+      "vsync_start": 901,
+      "vtotal": 1000
+     },
+     {
+      "clock": 135000,
+      "flags": 5,
+      "hdisplay": 1280,
+      "hskew": 0,
+      "hsync_end": 1440,
+      "hsync_start": 1296,
+      "htotal": 1688,
+      "kind": 64,
+      "name": "1280x1024",
+      "vdisplay": 1024,
+      "vrefresh": 75,
+      "vscan": 0,
+      "vsync_end": 1028,
+      "vsync_start": 1025,
+      "vtotal": 1066
+     },
+     {
+      "clock": 108000,
+      "flags": 5,
+      "hdisplay": 1280,
+      "hskew": 0,
+      "hsync_end": 1440,
+      "hsync_start": 1328,
+      "htotal": 1688,
+      "kind": 64,
+      "name": "1280x1024",
+      "vdisplay": 1024,
+      "vrefresh": 60,
+      "vscan": 0,
+      "vsync_end": 1028,
+      "vsync_start": 1025,
+      "vtotal": 1066
+     },
+     {
+      "clock": 88750,
+      "flags": 9,
+      "hdisplay": 1440,
+      "hskew": 0,
+      "hsync_end": 1520,
+      "hsync_start": 1488,
+      "htotal": 1600,
+      "kind": 64,
+      "name": "1440x900",
+      "vdisplay": 900,
+      "vrefresh": 60,
+      "vscan": 0,
+      "vsync_end": 909,
+      "vsync_start": 903,
+      "vtotal": 926
+     },
+     {
+      "clock": 85500,
+      "flags": 5,
+      "hdisplay": 1366,
+      "hskew": 0,
+      "hsync_end": 1579,
+      "hsync_start": 1436,
+      "htotal": 1792,
+      "kind": 64,
+      "name": "1366x768",
+      "vdisplay": 768,
+      "vrefresh": 60,
+      "vscan": 0,
+      "vsync_end": 774,
+      "vsync_start": 771,
+      "vtotal": 798
+     },
+     {
+      "clock": 71000,
+      "flags": 9,
+      "hdisplay": 1280,
+      "hskew": 0,
+      "hsync_end": 1360,
+      "hsync_start": 1328,
+      "htotal": 1440,
+      "kind": 64,
+      "name": "1280x800",
+      "vdisplay": 800,
+      "vrefresh": 60,
+      "vscan": 0,
+      "vsync_end": 809,
+      "vsync_start": 803,
+      "vtotal": 823
+     },
+     {
+      "clock": 108000,
+      "flags": 5,
+      "hdisplay": 1152,
+      "hskew": 0,
+      "hsync_end": 1344,
+      "hsync_start": 1216,
+      "htotal": 1600,
+      "kind": 64,
+      "name": "1152x864",
+      "vdisplay": 864,
+      "vrefresh": 75,
+      "vscan": 0,
+      "vsync_end": 868,
+      "vsync_start": 865,
+      "vtotal": 900
+     },
+     {
+      "clock": 74250,
+      "flags": 5,
+      "hdisplay": 1280,
+      "hskew": 0,
+      "hsync_end": 1430,
+      "hsync_start": 1390,
+      "htotal": 1650,
+      "kind": 64,
+      "name": "1280x720",
+      "vdisplay": 720,
+      "vrefresh": 60,
+      "vscan": 0,
+      "vsync_end": 730,
+      "vsync_start": 725,
+      "vtotal": 750
+     },
+     {
+      "clock": 74250,
+      "flags": 1048581,
+      "hdisplay": 1280,
+      "hskew": 0,
+      "hsync_end": 1430,
+      "hsync_start": 1390,
+      "htotal": 1650,
+      "kind": 64,
+      "name": "1280x720",
+      "vdisplay": 720,
+      "vrefresh": 60,
+      "vscan": 0,
+      "vsync_end": 730,
+      "vsync_start": 725,
+      "vtotal": 750
+     },
+     {
+      "clock": 74176,
+      "flags": 1048581,
+      "hdisplay": 1280,
+      "hskew": 0,
+      "hsync_end": 1430,
+      "hsync_start": 1390,
+      "htotal": 1650,
+      "kind": 64,
+      "name": "1280x720",
+      "vdisplay": 720,
+      "vrefresh": 60,
+      "vscan": 0,
+      "vsync_end": 730,
+      "vsync_start": 725,
+      "vtotal": 750
+     },
+     {
+      "clock": 74250,
+      "flags": 5,
+      "hdisplay": 1280,
+      "hskew": 0,
+      "hsync_end": 1760,
+      "hsync_start": 1720,
+      "htotal": 1980,
+      "kind": 64,
+      "name": "1280x720",
+      "vdisplay": 720,
+      "vrefresh": 50,
+      "vscan": 0,
+      "vsync_end": 730,
+      "vsync_start": 725,
+      "vtotal": 750
+     },
+     {
+      "clock": 74250,
+      "flags": 1048581,
+      "hdisplay": 1280,
+      "hskew": 0,
+      "hsync_end": 1760,
+      "hsync_start": 1720,
+      "htotal": 1980,
+      "kind": 64,
+      "name": "1280x720",
+      "vdisplay": 720,
+      "vrefresh": 50,
+      "vscan": 0,
+      "vsync_end": 730,
+      "vsync_start": 725,
+      "vtotal": 750
+     },
+     {
+      "clock": 78750,
+      "flags": 5,
+      "hdisplay": 1024,
+      "hskew": 0,
+      "hsync_end": 1136,
+      "hsync_start": 1040,
+      "htotal": 1312,
+      "kind": 64,
+      "name": "1024x768",
+      "vdisplay": 768,
+      "vrefresh": 75,
+      "vscan": 0,
+      "vsync_end": 772,
+      "vsync_start": 769,
+      "vtotal": 800
+     },
+     {
+      "clock": 75000,
+      "flags": 10,
+      "hdisplay": 1024,
+      "hskew": 0,
+      "hsync_end": 1184,
+      "hsync_start": 1048,
+      "htotal": 1328,
+      "kind": 64,
+      "name": "1024x768",
+      "vdisplay": 768,
+      "vrefresh": 70,
+      "vscan": 0,
+      "vsync_end": 777,
+      "vsync_start": 771,
+      "vtotal": 806
+     },
+     {
+      "clock": 65000,
+      "flags": 10,
+      "hdisplay": 1024,
+      "hskew": 0,
+      "hsync_end": 1184,
+      "hsync_start": 1048,
+      "htotal": 1344,
+      "kind": 64,
+      "name": "1024x768",
+      "vdisplay": 768,
+      "vrefresh": 60,
+      "vscan": 0,
+      "vsync_end": 777,
+      "vsync_start": 771,
+      "vtotal": 806
+     },
+     {
+      "clock": 57284,
+      "flags": 10,
+      "hdisplay": 832,
+      "hskew": 0,
+      "hsync_end": 928,
+      "hsync_start": 864,
+      "htotal": 1152,
+      "kind": 64,
+      "name": "832x624",
+      "vdisplay": 624,
+      "vrefresh": 75,
+      "vscan": 0,
+      "vsync_end": 628,
+      "vsync_start": 625,
+      "vtotal": 667
+     },
+     {
+      "clock": 49500,
+      "flags": 5,
+      "hdisplay": 800,
+      "hskew": 0,
+      "hsync_end": 896,
+      "hsync_start": 816,
+      "htotal": 1056,
+      "kind": 64,
+      "name": "800x600",
+      "vdisplay": 600,
+      "vrefresh": 75,
+      "vscan": 0,
+      "vsync_end": 604,
+      "vsync_start": 601,
+      "vtotal": 625
+     },
+     {
+      "clock": 50000,
+      "flags": 5,
+      "hdisplay": 800,
+      "hskew": 0,
+      "hsync_end": 976,
+      "hsync_start": 856,
+      "htotal": 1040,
+      "kind": 64,
+      "name": "800x600",
+      "vdisplay": 600,
+      "vrefresh": 72,
+      "vscan": 0,
+      "vsync_end": 643,
+      "vsync_start": 637,
+      "vtotal": 666
+     },
+     {
+      "clock": 40000,
+      "flags": 5,
+      "hdisplay": 800,
+      "hskew": 0,
+      "hsync_end": 968,
+      "hsync_start": 840,
+      "htotal": 1056,
+      "kind": 64,
+      "name": "800x600",
+      "vdisplay": 600,
+      "vrefresh": 60,
+      "vscan": 0,
+      "vsync_end": 605,
+      "vsync_start": 601,
+      "vtotal": 628
+     },
+     {
+      "clock": 27000,
+      "flags": 10,
+      "hdisplay": 720,
+      "hskew": 0,
+      "hsync_end": 796,
+      "hsync_start": 732,
+      "htotal": 864,
+      "kind": 64,
+      "name": "720x576",
+      "vdisplay": 576,
+      "vrefresh": 50,
+      "vscan": 0,
+      "vsync_end": 586,
+      "vsync_start": 581,
+      "vtotal": 625
+     },
+     {
+      "clock": 27000,
+      "flags": 1048586,
+      "hdisplay": 720,
+      "hskew": 0,
+      "hsync_end": 796,
+      "hsync_start": 732,
+      "htotal": 864,
+      "kind": 64,
+      "name": "720x576",
+      "vdisplay": 576,
+      "vrefresh": 50,
+      "vscan": 0,
+      "vsync_end": 586,
+      "vsync_start": 581,
+      "vtotal": 625
+     },
+     {
+      "clock": 27027,
+      "flags": 1048586,
+      "hdisplay": 720,
+      "hskew": 0,
+      "hsync_end": 798,
+      "hsync_start": 736,
+      "htotal": 858,
+      "kind": 64,
+      "name": "720x480",
+      "vdisplay": 480,
+      "vrefresh": 60,
+      "vscan": 0,
+      "vsync_end": 495,
+      "vsync_start": 489,
+      "vtotal": 525
+     },
+     {
+      "clock": 27000,
+      "flags": 1048586,
+      "hdisplay": 720,
+      "hskew": 0,
+      "hsync_end": 798,
+      "hsync_start": 736,
+      "htotal": 858,
+      "kind": 64,
+      "name": "720x480",
+      "vdisplay": 480,
+      "vrefresh": 60,
+      "vscan": 0,
+      "vsync_end": 495,
+      "vsync_start": 489,
+      "vtotal": 525
+     },
+     {
+      "clock": 31500,
+      "flags": 10,
+      "hdisplay": 640,
+      "hskew": 0,
+      "hsync_end": 720,
+      "hsync_start": 656,
+      "htotal": 840,
+      "kind": 64,
+      "name": "640x480",
+      "vdisplay": 480,
+      "vrefresh": 75,
+      "vscan": 0,
+      "vsync_end": 484,
+      "vsync_start": 481,
+      "vtotal": 500
+     },
+     {
+      "clock": 31500,
+      "flags": 10,
+      "hdisplay": 640,
+      "hskew": 0,
+      "hsync_end": 704,
+      "hsync_start": 664,
+      "htotal": 832,
+      "kind": 64,
+      "name": "640x480",
+      "vdisplay": 480,
+      "vrefresh": 73,
+      "vscan": 0,
+      "vsync_end": 492,
+      "vsync_start": 489,
+      "vtotal": 520
+     },
+     {
+      "clock": 30240,
+      "flags": 10,
+      "hdisplay": 640,
+      "hskew": 0,
+      "hsync_end": 768,
+      "hsync_start": 704,
+      "htotal": 864,
+      "kind": 64,
+      "name": "640x480",
+      "vdisplay": 480,
+      "vrefresh": 67,
+      "vscan": 0,
+      "vsync_end": 486,
+      "vsync_start": 483,
+      "vtotal": 525
+     },
+     {
+      "clock": 25200,
+      "flags": 524298,
+      "hdisplay": 640,
+      "hskew": 0,
+      "hsync_end": 752,
+      "hsync_start": 656,
+      "htotal": 800,
+      "kind": 64,
+      "name": "640x480",
+      "vdisplay": 480,
+      "vrefresh": 60,
+      "vscan": 0,
+      "vsync_end": 492,
+      "vsync_start": 490,
+      "vtotal": 525
+     },
+     {
+      "clock": 25175,
+      "flags": 10,
+      "hdisplay": 640,
+      "hskew": 0,
+      "hsync_end": 752,
+      "hsync_start": 656,
+      "htotal": 800,
+      "kind": 64,
+      "name": "640x480",
+      "vdisplay": 480,
+      "vrefresh": 60,
+      "vscan": 0,
+      "vsync_end": 492,
+      "vsync_start": 490,
+      "vtotal": 525
+     },
+     {
+      "clock": 28320,
+      "flags": 6,
+      "hdisplay": 720,
+      "hskew": 0,
+      "hsync_end": 846,
+      "hsync_start": 738,
+      "htotal": 900,
+      "kind": 64,
+      "name": "720x400",
+      "vdisplay": 400,
+      "vrefresh": 70,
+      "vscan": 0,
+      "vsync_end": 414,
+      "vsync_start": 412,
+      "vtotal": 449
+     }
+    ],
+    "name": "HDMI-A-1",
+    "props": [
+     {
+      "atomic": false,
+      "id": 1,
+      "immutable": true,
+      "kind": "Blob",
+      "name": "EDID",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 2,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "On",
+         0
+        ],
+        [
+         "Standby",
+         1
+        ],
+        [
+         "Suspend",
+         2
+        ],
+        [
+         "Off",
+         3
+        ]
+       ]
+      },
+      "name": "DPMS",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 5,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "Good",
+         0
+        ],
+        [
+         "Bad",
+         1
+        ]
+       ]
+      },
+      "name": "link-status",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 6,
+      "immutable": true,
+      "kind": {
+       "Range": {
+        "max": 1,
+        "min": 0
+       }
+      },
+      "name": "non-desktop",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 4,
+      "immutable": true,
+      "kind": "Blob",
+      "name": "TILE",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 20,
+      "immutable": false,
+      "kind": "Object",
+      "name": "CRTC_ID",
+      "value": 185
+     },
+     {
+      "atomic": false,
+      "id": 352,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "force-dvi",
+         18446744073709551614
+        ],
+        [
+         "off",
+         18446744073709551615
+        ],
+        [
+         "auto",
+         0
+        ],
+        [
+         "on",
+         1
+        ]
+       ]
+      },
+      "name": "audio",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 346,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "Automatic",
+         0
+        ],
+        [
+         "Full",
+         1
+        ],
+        [
+         "Limited 16:235",
+         2
+        ]
+       ]
+      },
+      "name": "Broadcast RGB",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 353,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "Automatic",
+         0
+        ],
+        [
+         "4:3",
+         1
+        ],
+        [
+         "16:9",
+         2
+        ]
+       ]
+      },
+      "name": "aspect ratio",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 354,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "Default",
+         0
+        ],
+        [
+         "SMPTE_170M_YCC",
+         1
+        ],
+        [
+         "BT709_YCC",
+         2
+        ],
+        [
+         "XVYCC_601",
+         3
+        ],
+        [
+         "XVYCC_709",
+         4
+        ],
+        [
+         "SYCC_601",
+         5
+        ],
+        [
+         "opYCC_601",
+         6
+        ],
+        [
+         "opRGB",
+         7
+        ],
+        [
+         "BT2020_CYCC",
+         8
+        ],
+        [
+         "BT2020_RGB",
+         9
+        ],
+        [
+         "BT2020_YCC",
+         10
+        ],
+        [
+         "DCI-P3_RGB_D65",
+         11
+        ],
+        [
+         "DCI-P3_RGB_Theater",
+         12
+        ]
+       ]
+      },
+      "name": "Colorspace",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 355,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "No Data",
+         0
+        ],
+        [
+         "Graphics",
+         1
+        ],
+        [
+         "Photo",
+         2
+        ],
+        [
+         "Cinema",
+         3
+        ],
+        [
+         "Game",
+         4
+        ]
+       ]
+      },
+      "name": "content type",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 7,
+      "immutable": false,
+      "kind": "Blob",
+      "name": "HDR_OUTPUT_METADATA",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 356,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 12,
+        "min": 8
+       }
+      },
+      "name": "max bpc",
+      "value": 12
+     },
+     {
+      "atomic": false,
+      "id": 357,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "Undesired",
+         0
+        ],
+        [
+         "Desired",
+         1
+        ],
+        [
+         "Enabled",
+         2
+        ]
+       ]
+      },
+      "name": "Content Protection",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 358,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "HDCP Type0",
+         0
+        ],
+        [
+         "HDCP Type1",
+         1
+        ]
+       ]
+      },
+      "name": "HDCP Content Type",
+      "value": 0
+     }
+    ]
+   }
+  ],
+  "crtcs": [
+   {
+    "id": 108,
+    "index": 0,
+    "mode": {
+     "clock": 76300,
+     "flags": 10,
+     "hdisplay": 1366,
+     "hskew": 0,
+     "hsync_end": 1426,
+     "hsync_start": 1404,
+     "htotal": 1592,
+     "kind": 72,
+     "name": "1366x768",
+     "vdisplay": 768,
+     "vrefresh": 60,
+     "vscan": 0,
+     "vsync_end": 777,
+     "vsync_start": 771,
+     "vtotal": 798
+    },
+    "props": [
+     {
+      "atomic": true,
+      "id": 22,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 1,
+        "min": 0
+       }
+      },
+      "name": "ACTIVE",
+      "value": 1
+     },
+     {
+      "atomic": true,
+      "id": 23,
+      "immutable": false,
+      "kind": "Blob",
+      "name": "MODE_ID",
+      "value": 367
+     },
+     {
+      "atomic": true,
+      "id": 19,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 18446744073709551615,
+        "min": 0
+       }
+      },
+      "name": "OUT_FENCE_PTR",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 24,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 1,
+        "min": 0
+       }
+      },
+      "name": "VRR_ENABLED",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 109,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "Default",
+         0
+        ],
+        [
+         "Nearest Neighbor",
+         1
+        ]
+       ]
+      },
+      "name": "SCALING_FILTER",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 25,
+      "immutable": false,
+      "kind": "Blob",
+      "name": "DEGAMMA_LUT",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 26,
+      "immutable": true,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "DEGAMMA_LUT_SIZE",
+      "value": 33
+     },
+     {
+      "atomic": false,
+      "id": 27,
+      "immutable": false,
+      "kind": "Blob",
+      "name": "CTM",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 28,
+      "immutable": false,
+      "kind": "Blob",
+      "name": "GAMMA_LUT",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 29,
+      "immutable": true,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "GAMMA_LUT_SIZE",
+      "value": 262145
+     }
+    ]
+   },
+   {
+    "id": 185,
+    "index": 1,
+    "mode": {
+     "clock": 148500,
+     "flags": 5,
+     "hdisplay": 1920,
+     "hskew": 0,
+     "hsync_end": 2052,
+     "hsync_start": 2008,
+     "htotal": 2200,
+     "kind": 72,
+     "name": "1920x1080",
+     "vdisplay": 1080,
+     "vrefresh": 60,
+     "vscan": 0,
+     "vsync_end": 1089,
+     "vsync_start": 1084,
+     "vtotal": 1125
+    },
+    "props": [
+     {
+      "atomic": true,
+      "id": 22,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 1,
+        "min": 0
+       }
+      },
+      "name": "ACTIVE",
+      "value": 1
+     },
+     {
+      "atomic": true,
+      "id": 23,
+      "immutable": false,
+      "kind": "Blob",
+      "name": "MODE_ID",
+      "value": 362
+     },
+     {
+      "atomic": true,
+      "id": 19,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 18446744073709551615,
+        "min": 0
+       }
+      },
+      "name": "OUT_FENCE_PTR",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 24,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 1,
+        "min": 0
+       }
+      },
+      "name": "VRR_ENABLED",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 186,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "Default",
+         0
+        ],
+        [
+         "Nearest Neighbor",
+         1
+        ]
+       ]
+      },
+      "name": "SCALING_FILTER",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 25,
+      "immutable": false,
+      "kind": "Blob",
+      "name": "DEGAMMA_LUT",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 26,
+      "immutable": true,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "DEGAMMA_LUT_SIZE",
+      "value": 33
+     },
+     {
+      "atomic": false,
+      "id": 27,
+      "immutable": false,
+      "kind": "Blob",
+      "name": "CTM",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 28,
+      "immutable": false,
+      "kind": "Blob",
+      "name": "GAMMA_LUT",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 29,
+      "immutable": true,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "GAMMA_LUT_SIZE",
+      "value": 262145
+     }
+    ]
+   },
+   {
+    "id": 262,
+    "index": 2,
+    "mode": null,
+    "props": [
+     {
+      "atomic": true,
+      "id": 22,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 1,
+        "min": 0
+       }
+      },
+      "name": "ACTIVE",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 23,
+      "immutable": false,
+      "kind": "Blob",
+      "name": "MODE_ID",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 19,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 18446744073709551615,
+        "min": 0
+       }
+      },
+      "name": "OUT_FENCE_PTR",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 24,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 1,
+        "min": 0
+       }
+      },
+      "name": "VRR_ENABLED",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 263,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "Default",
+         0
+        ],
+        [
+         "Nearest Neighbor",
+         1
+        ]
+       ]
+      },
+      "name": "SCALING_FILTER",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 25,
+      "immutable": false,
+      "kind": "Blob",
+      "name": "DEGAMMA_LUT",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 26,
+      "immutable": true,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "DEGAMMA_LUT_SIZE",
+      "value": 33
+     },
+     {
+      "atomic": false,
+      "id": 27,
+      "immutable": false,
+      "kind": "Blob",
+      "name": "CTM",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 28,
+      "immutable": false,
+      "kind": "Blob",
+      "name": "GAMMA_LUT",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 29,
+      "immutable": true,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "GAMMA_LUT_SIZE",
+      "value": 262145
+     }
+    ]
+   },
+   {
+    "id": 339,
+    "index": 3,
+    "mode": null,
+    "props": [
+     {
+      "atomic": true,
+      "id": 22,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 1,
+        "min": 0
+       }
+      },
+      "name": "ACTIVE",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 23,
+      "immutable": false,
+      "kind": "Blob",
+      "name": "MODE_ID",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 19,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 18446744073709551615,
+        "min": 0
+       }
+      },
+      "name": "OUT_FENCE_PTR",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 24,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 1,
+        "min": 0
+       }
+      },
+      "name": "VRR_ENABLED",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 340,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "Default",
+         0
+        ],
+        [
+         "Nearest Neighbor",
+         1
+        ]
+       ]
+      },
+      "name": "SCALING_FILTER",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 25,
+      "immutable": false,
+      "kind": "Blob",
+      "name": "DEGAMMA_LUT",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 26,
+      "immutable": true,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "DEGAMMA_LUT_SIZE",
+      "value": 33
+     },
+     {
+      "atomic": false,
+      "id": 27,
+      "immutable": false,
+      "kind": "Blob",
+      "name": "CTM",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 28,
+      "immutable": false,
+      "kind": "Blob",
+      "name": "GAMMA_LUT",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 29,
+      "immutable": true,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "GAMMA_LUT_SIZE",
+      "value": 262145
+     }
+    ]
+   }
+  ],
+  "driver": "i915",
+  "encoders": [
+   {
+    "crtc": 108,
+    "id": 341,
+    "kind": 2,
+    "possible_crtcs": 15
+   },
+   {
+    "crtc": 185,
+    "id": 350,
+    "kind": 2,
+    "possible_crtcs": 15
+   }
+  ],
+  "planes": [
+   {
+    "crtc": 108,
+    "fb": 373,
+    "formats": [
+     875713112,
+     875709016,
+     875713089,
+     875708993,
+     808669784
+    ],
+    "id": 33,
+    "in_formats": [
+     {
+      "fourcc": 875713112,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 875709016,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 875713089,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 875708993,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 808669784,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     }
+    ],
+    "kind": "Primary",
+    "possible_crtcs": 1,
+    "props": [
+     {
+      "atomic": false,
+      "id": 8,
+      "immutable": true,
+      "kind": {
+       "Enum": [
+        [
+         "Overlay",
+         0
+        ],
+        [
+         "Primary",
+         1
+        ],
+        [
+         "Cursor",
+         2
+        ]
+       ]
+      },
+      "name": "type",
+      "value": 1
+     },
+     {
+      "atomic": true,
+      "id": 17,
+      "immutable": false,
+      "kind": "Object",
+      "name": "FB_ID",
+      "value": 373
+     },
+     {
+      "atomic": true,
+      "id": 18,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -1
+       }
+      },
+      "name": "IN_FENCE_FD",
+      "value": 18446744073709551615
+     },
+     {
+      "atomic": true,
+      "id": 20,
+      "immutable": false,
+      "kind": "Object",
+      "name": "CRTC_ID",
+      "value": 108
+     },
+     {
+      "atomic": true,
+      "id": 13,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -2147483648
+       }
+      },
+      "name": "CRTC_X",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 14,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -2147483648
+       }
+      },
+      "name": "CRTC_Y",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 15,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 2147483647,
+        "min": 0
+       }
+      },
+      "name": "CRTC_W",
+      "value": 1366
+     },
+     {
+      "atomic": true,
+      "id": 16,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 2147483647,
+        "min": 0
+       }
+      },
+      "name": "CRTC_H",
+      "value": 768
+     },
+     {
+      "atomic": true,
+      "id": 9,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_X",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 10,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_Y",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 11,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_W",
+      "value": 89522176
+     },
+     {
+      "atomic": true,
+      "id": 12,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_H",
+      "value": 50331648
+     },
+     {
+      "atomic": false,
+      "id": 30,
+      "immutable": true,
+      "kind": "Blob",
+      "name": "IN_FORMATS",
+      "value": 34
+     },
+     {
+      "atomic": false,
+      "id": 31,
+      "immutable": true,
+      "kind": "Blob",
+      "name": "IN_FORMATS_ASYNC",
+      "value": 35
+     },
+     {
+      "atomic": false,
+      "id": 36,
+      "immutable": false,
+      "kind": {
+       "Bitmask": [
+        [
+         "rotate-0",
+         0
+        ],
+        [
+         "rotate-90",
+         1
+        ],
+        [
+         "rotate-180",
+         2
+        ],
+        [
+         "rotate-270",
+         3
+        ],
+        [
+         "reflect-x",
+         4
+        ]
+       ]
+      },
+      "name": "rotation",
+      "value": 1
+     },
+     {
+      "atomic": false,
+      "id": 37,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "ITU-R BT.601 YCbCr",
+         0
+        ],
+        [
+         "ITU-R BT.709 YCbCr",
+         1
+        ],
+        [
+         "ITU-R BT.2020 YCbCr",
+         2
+        ]
+       ]
+      },
+      "name": "COLOR_ENCODING",
+      "value": 1
+     },
+     {
+      "atomic": false,
+      "id": 38,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "YCbCr limited range",
+         0
+        ],
+        [
+         "YCbCr full range",
+         1
+        ]
+       ]
+      },
+      "name": "COLOR_RANGE",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 39,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 65535,
+        "min": 0
+       }
+      },
+      "name": "alpha",
+      "value": 65535
+     },
+     {
+      "atomic": false,
+      "id": 40,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "None",
+         2
+        ],
+        [
+         "Pre-multiplied",
+         0
+        ],
+        [
+         "Coverage",
+         1
+        ]
+       ]
+      },
+      "name": "pixel blend mode",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 41,
+      "immutable": true,
+      "kind": {
+       "Range": {
+        "max": 0,
+        "min": 0
+       }
+      },
+      "name": "zpos",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 21,
+      "immutable": false,
+      "kind": "Blob",
+      "name": "FB_DAMAGE_CLIPS",
+      "value": 369
+     },
+     {
+      "atomic": false,
+      "id": 42,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "Default",
+         0
+        ],
+        [
+         "Nearest Neighbor",
+         1
+        ]
+       ]
+      },
+      "name": "SCALING_FILTER",
+      "value": 0
+     }
+    ]
+   },
+   {
+    "crtc": 0,
+    "fb": 0,
+    "formats": [
+     875713112,
+     875709016,
+     875713089,
+     875708993,
+     808669784
+    ],
+    "id": 43,
+    "in_formats": [
+     {
+      "fourcc": 875713112,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 875709016,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 875713089,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 875708993,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 808669784,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     }
+    ],
+    "kind": "Overlay",
+    "possible_crtcs": 1,
+    "props": [
+     {
+      "atomic": false,
+      "id": 8,
+      "immutable": true,
+      "kind": {
+       "Enum": [
+        [
+         "Overlay",
+         0
+        ],
+        [
+         "Primary",
+         1
+        ],
+        [
+         "Cursor",
+         2
+        ]
+       ]
+      },
+      "name": "type",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 17,
+      "immutable": false,
+      "kind": "Object",
+      "name": "FB_ID",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 18,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -1
+       }
+      },
+      "name": "IN_FENCE_FD",
+      "value": 18446744073709551615
+     },
+     {
+      "atomic": true,
+      "id": 20,
+      "immutable": false,
+      "kind": "Object",
+      "name": "CRTC_ID",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 13,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -2147483648
+       }
+      },
+      "name": "CRTC_X",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 14,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -2147483648
+       }
+      },
+      "name": "CRTC_Y",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 15,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 2147483647,
+        "min": 0
+       }
+      },
+      "name": "CRTC_W",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 16,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 2147483647,
+        "min": 0
+       }
+      },
+      "name": "CRTC_H",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 9,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_X",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 10,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_Y",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 11,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_W",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 12,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_H",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 30,
+      "immutable": true,
+      "kind": "Blob",
+      "name": "IN_FORMATS",
+      "value": 44
+     },
+     {
+      "atomic": false,
+      "id": 31,
+      "immutable": true,
+      "kind": "Blob",
+      "name": "IN_FORMATS_ASYNC",
+      "value": 45
+     },
+     {
+      "atomic": false,
+      "id": 46,
+      "immutable": false,
+      "kind": {
+       "Bitmask": [
+        [
+         "rotate-0",
+         0
+        ],
+        [
+         "rotate-90",
+         1
+        ],
+        [
+         "rotate-180",
+         2
+        ],
+        [
+         "rotate-270",
+         3
+        ],
+        [
+         "reflect-x",
+         4
+        ]
+       ]
+      },
+      "name": "rotation",
+      "value": 1
+     },
+     {
+      "atomic": false,
+      "id": 47,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "ITU-R BT.601 YCbCr",
+         0
+        ],
+        [
+         "ITU-R BT.709 YCbCr",
+         1
+        ],
+        [
+         "ITU-R BT.2020 YCbCr",
+         2
+        ]
+       ]
+      },
+      "name": "COLOR_ENCODING",
+      "value": 1
+     },
+     {
+      "atomic": false,
+      "id": 48,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "YCbCr limited range",
+         0
+        ],
+        [
+         "YCbCr full range",
+         1
+        ]
+       ]
+      },
+      "name": "COLOR_RANGE",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 49,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 65535,
+        "min": 0
+       }
+      },
+      "name": "alpha",
+      "value": 65535
+     },
+     {
+      "atomic": false,
+      "id": 50,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "None",
+         2
+        ],
+        [
+         "Pre-multiplied",
+         0
+        ],
+        [
+         "Coverage",
+         1
+        ]
+       ]
+      },
+      "name": "pixel blend mode",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 51,
+      "immutable": true,
+      "kind": {
+       "Range": {
+        "max": 1,
+        "min": 1
+       }
+      },
+      "name": "zpos",
+      "value": 1
+     },
+     {
+      "atomic": true,
+      "id": 21,
+      "immutable": false,
+      "kind": "Blob",
+      "name": "FB_DAMAGE_CLIPS",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 52,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "Default",
+         0
+        ],
+        [
+         "Nearest Neighbor",
+         1
+        ]
+       ]
+      },
+      "name": "SCALING_FILTER",
+      "value": 0
+     }
+    ]
+   },
+   {
+    "crtc": 0,
+    "fb": 0,
+    "formats": [
+     875713089
+    ],
+    "id": 103,
+    "in_formats": [
+     {
+      "fourcc": 875713089,
+      "modifiers": [
+       0
+      ]
+     }
+    ],
+    "kind": "Cursor",
+    "possible_crtcs": 1,
+    "props": [
+     {
+      "atomic": false,
+      "id": 8,
+      "immutable": true,
+      "kind": {
+       "Enum": [
+        [
+         "Overlay",
+         0
+        ],
+        [
+         "Primary",
+         1
+        ],
+        [
+         "Cursor",
+         2
+        ]
+       ]
+      },
+      "name": "type",
+      "value": 2
+     },
+     {
+      "atomic": true,
+      "id": 17,
+      "immutable": false,
+      "kind": "Object",
+      "name": "FB_ID",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 18,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -1
+       }
+      },
+      "name": "IN_FENCE_FD",
+      "value": 18446744073709551615
+     },
+     {
+      "atomic": true,
+      "id": 20,
+      "immutable": false,
+      "kind": "Object",
+      "name": "CRTC_ID",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 13,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -2147483648
+       }
+      },
+      "name": "CRTC_X",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 14,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -2147483648
+       }
+      },
+      "name": "CRTC_Y",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 15,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 2147483647,
+        "min": 0
+       }
+      },
+      "name": "CRTC_W",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 16,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 2147483647,
+        "min": 0
+       }
+      },
+      "name": "CRTC_H",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 9,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_X",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 10,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_Y",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 11,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_W",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 12,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_H",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 30,
+      "immutable": true,
+      "kind": "Blob",
+      "name": "IN_FORMATS",
+      "value": 104
+     },
+     {
+      "atomic": false,
+      "id": 105,
+      "immutable": false,
+      "kind": {
+       "Bitmask": [
+        [
+         "rotate-0",
+         0
+        ],
+        [
+         "rotate-180",
+         2
+        ]
+       ]
+      },
+      "name": "rotation",
+      "value": 1
+     },
+     {
+      "atomic": false,
+      "id": 32,
+      "immutable": true,
+      "kind": "Blob",
+      "name": "SIZE_HINTS",
+      "value": 106
+     },
+     {
+      "atomic": false,
+      "id": 107,
+      "immutable": true,
+      "kind": {
+       "Range": {
+        "max": 7,
+        "min": 7
+       }
+      },
+      "name": "zpos",
+      "value": 7
+     },
+     {
+      "atomic": true,
+      "id": 21,
+      "immutable": false,
+      "kind": "Blob",
+      "name": "FB_DAMAGE_CLIPS",
+      "value": 0
+     }
+    ]
+   },
+   {
+    "crtc": 185,
+    "fb": 365,
+    "formats": [
+     875713112,
+     875709016,
+     875713089,
+     875708993,
+     808669784
+    ],
+    "id": 110,
+    "in_formats": [
+     {
+      "fourcc": 875713112,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 875709016,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 875713089,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 875708993,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 808669784,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     }
+    ],
+    "kind": "Primary",
+    "possible_crtcs": 2,
+    "props": [
+     {
+      "atomic": false,
+      "id": 8,
+      "immutable": true,
+      "kind": {
+       "Enum": [
+        [
+         "Overlay",
+         0
+        ],
+        [
+         "Primary",
+         1
+        ],
+        [
+         "Cursor",
+         2
+        ]
+       ]
+      },
+      "name": "type",
+      "value": 1
+     },
+     {
+      "atomic": true,
+      "id": 17,
+      "immutable": false,
+      "kind": "Object",
+      "name": "FB_ID",
+      "value": 365
+     },
+     {
+      "atomic": true,
+      "id": 18,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -1
+       }
+      },
+      "name": "IN_FENCE_FD",
+      "value": 18446744073709551615
+     },
+     {
+      "atomic": true,
+      "id": 20,
+      "immutable": false,
+      "kind": "Object",
+      "name": "CRTC_ID",
+      "value": 185
+     },
+     {
+      "atomic": true,
+      "id": 13,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -2147483648
+       }
+      },
+      "name": "CRTC_X",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 14,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -2147483648
+       }
+      },
+      "name": "CRTC_Y",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 15,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 2147483647,
+        "min": 0
+       }
+      },
+      "name": "CRTC_W",
+      "value": 1920
+     },
+     {
+      "atomic": true,
+      "id": 16,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 2147483647,
+        "min": 0
+       }
+      },
+      "name": "CRTC_H",
+      "value": 1080
+     },
+     {
+      "atomic": true,
+      "id": 9,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_X",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 10,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_Y",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 11,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_W",
+      "value": 125829120
+     },
+     {
+      "atomic": true,
+      "id": 12,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_H",
+      "value": 70778880
+     },
+     {
+      "atomic": false,
+      "id": 30,
+      "immutable": true,
+      "kind": "Blob",
+      "name": "IN_FORMATS",
+      "value": 111
+     },
+     {
+      "atomic": false,
+      "id": 31,
+      "immutable": true,
+      "kind": "Blob",
+      "name": "IN_FORMATS_ASYNC",
+      "value": 112
+     },
+     {
+      "atomic": false,
+      "id": 113,
+      "immutable": false,
+      "kind": {
+       "Bitmask": [
+        [
+         "rotate-0",
+         0
+        ],
+        [
+         "rotate-90",
+         1
+        ],
+        [
+         "rotate-180",
+         2
+        ],
+        [
+         "rotate-270",
+         3
+        ],
+        [
+         "reflect-x",
+         4
+        ]
+       ]
+      },
+      "name": "rotation",
+      "value": 1
+     },
+     {
+      "atomic": false,
+      "id": 114,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "ITU-R BT.601 YCbCr",
+         0
+        ],
+        [
+         "ITU-R BT.709 YCbCr",
+         1
+        ],
+        [
+         "ITU-R BT.2020 YCbCr",
+         2
+        ]
+       ]
+      },
+      "name": "COLOR_ENCODING",
+      "value": 1
+     },
+     {
+      "atomic": false,
+      "id": 115,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "YCbCr limited range",
+         0
+        ],
+        [
+         "YCbCr full range",
+         1
+        ]
+       ]
+      },
+      "name": "COLOR_RANGE",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 116,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 65535,
+        "min": 0
+       }
+      },
+      "name": "alpha",
+      "value": 65535
+     },
+     {
+      "atomic": false,
+      "id": 117,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "None",
+         2
+        ],
+        [
+         "Pre-multiplied",
+         0
+        ],
+        [
+         "Coverage",
+         1
+        ]
+       ]
+      },
+      "name": "pixel blend mode",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 118,
+      "immutable": true,
+      "kind": {
+       "Range": {
+        "max": 0,
+        "min": 0
+       }
+      },
+      "name": "zpos",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 21,
+      "immutable": false,
+      "kind": "Blob",
+      "name": "FB_DAMAGE_CLIPS",
+      "value": 368
+     },
+     {
+      "atomic": false,
+      "id": 119,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "Default",
+         0
+        ],
+        [
+         "Nearest Neighbor",
+         1
+        ]
+       ]
+      },
+      "name": "SCALING_FILTER",
+      "value": 0
+     }
+    ]
+   },
+   {
+    "crtc": 0,
+    "fb": 0,
+    "formats": [
+     875713112,
+     875709016,
+     875713089,
+     875708993,
+     808669784
+    ],
+    "id": 120,
+    "in_formats": [
+     {
+      "fourcc": 875713112,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 875709016,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 875713089,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 875708993,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 808669784,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     }
+    ],
+    "kind": "Overlay",
+    "possible_crtcs": 2,
+    "props": [
+     {
+      "atomic": false,
+      "id": 8,
+      "immutable": true,
+      "kind": {
+       "Enum": [
+        [
+         "Overlay",
+         0
+        ],
+        [
+         "Primary",
+         1
+        ],
+        [
+         "Cursor",
+         2
+        ]
+       ]
+      },
+      "name": "type",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 17,
+      "immutable": false,
+      "kind": "Object",
+      "name": "FB_ID",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 18,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -1
+       }
+      },
+      "name": "IN_FENCE_FD",
+      "value": 18446744073709551615
+     },
+     {
+      "atomic": true,
+      "id": 20,
+      "immutable": false,
+      "kind": "Object",
+      "name": "CRTC_ID",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 13,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -2147483648
+       }
+      },
+      "name": "CRTC_X",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 14,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -2147483648
+       }
+      },
+      "name": "CRTC_Y",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 15,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 2147483647,
+        "min": 0
+       }
+      },
+      "name": "CRTC_W",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 16,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 2147483647,
+        "min": 0
+       }
+      },
+      "name": "CRTC_H",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 9,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_X",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 10,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_Y",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 11,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_W",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 12,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_H",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 30,
+      "immutable": true,
+      "kind": "Blob",
+      "name": "IN_FORMATS",
+      "value": 121
+     },
+     {
+      "atomic": false,
+      "id": 31,
+      "immutable": true,
+      "kind": "Blob",
+      "name": "IN_FORMATS_ASYNC",
+      "value": 122
+     },
+     {
+      "atomic": false,
+      "id": 123,
+      "immutable": false,
+      "kind": {
+       "Bitmask": [
+        [
+         "rotate-0",
+         0
+        ],
+        [
+         "rotate-90",
+         1
+        ],
+        [
+         "rotate-180",
+         2
+        ],
+        [
+         "rotate-270",
+         3
+        ],
+        [
+         "reflect-x",
+         4
+        ]
+       ]
+      },
+      "name": "rotation",
+      "value": 1
+     },
+     {
+      "atomic": false,
+      "id": 124,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "ITU-R BT.601 YCbCr",
+         0
+        ],
+        [
+         "ITU-R BT.709 YCbCr",
+         1
+        ],
+        [
+         "ITU-R BT.2020 YCbCr",
+         2
+        ]
+       ]
+      },
+      "name": "COLOR_ENCODING",
+      "value": 1
+     },
+     {
+      "atomic": false,
+      "id": 125,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "YCbCr limited range",
+         0
+        ],
+        [
+         "YCbCr full range",
+         1
+        ]
+       ]
+      },
+      "name": "COLOR_RANGE",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 126,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 65535,
+        "min": 0
+       }
+      },
+      "name": "alpha",
+      "value": 65535
+     },
+     {
+      "atomic": false,
+      "id": 127,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "None",
+         2
+        ],
+        [
+         "Pre-multiplied",
+         0
+        ],
+        [
+         "Coverage",
+         1
+        ]
+       ]
+      },
+      "name": "pixel blend mode",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 128,
+      "immutable": true,
+      "kind": {
+       "Range": {
+        "max": 1,
+        "min": 1
+       }
+      },
+      "name": "zpos",
+      "value": 1
+     },
+     {
+      "atomic": true,
+      "id": 21,
+      "immutable": false,
+      "kind": "Blob",
+      "name": "FB_DAMAGE_CLIPS",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 129,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "Default",
+         0
+        ],
+        [
+         "Nearest Neighbor",
+         1
+        ]
+       ]
+      },
+      "name": "SCALING_FILTER",
+      "value": 0
+     }
+    ]
+   },
+   {
+    "crtc": 185,
+    "fb": 370,
+    "formats": [
+     875713089
+    ],
+    "id": 180,
+    "in_formats": [
+     {
+      "fourcc": 875713089,
+      "modifiers": [
+       0
+      ]
+     }
+    ],
+    "kind": "Cursor",
+    "possible_crtcs": 2,
+    "props": [
+     {
+      "atomic": false,
+      "id": 8,
+      "immutable": true,
+      "kind": {
+       "Enum": [
+        [
+         "Overlay",
+         0
+        ],
+        [
+         "Primary",
+         1
+        ],
+        [
+         "Cursor",
+         2
+        ]
+       ]
+      },
+      "name": "type",
+      "value": 2
+     },
+     {
+      "atomic": true,
+      "id": 17,
+      "immutable": false,
+      "kind": "Object",
+      "name": "FB_ID",
+      "value": 370
+     },
+     {
+      "atomic": true,
+      "id": 18,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -1
+       }
+      },
+      "name": "IN_FENCE_FD",
+      "value": 18446744073709551615
+     },
+     {
+      "atomic": true,
+      "id": 20,
+      "immutable": false,
+      "kind": "Object",
+      "name": "CRTC_ID",
+      "value": 185
+     },
+     {
+      "atomic": true,
+      "id": 13,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -2147483648
+       }
+      },
+      "name": "CRTC_X",
+      "value": 400
+     },
+     {
+      "atomic": true,
+      "id": 14,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -2147483648
+       }
+      },
+      "name": "CRTC_Y",
+      "value": 133
+     },
+     {
+      "atomic": true,
+      "id": 15,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 2147483647,
+        "min": 0
+       }
+      },
+      "name": "CRTC_W",
+      "value": 64
+     },
+     {
+      "atomic": true,
+      "id": 16,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 2147483647,
+        "min": 0
+       }
+      },
+      "name": "CRTC_H",
+      "value": 64
+     },
+     {
+      "atomic": true,
+      "id": 9,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_X",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 10,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_Y",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 11,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_W",
+      "value": 4194304
+     },
+     {
+      "atomic": true,
+      "id": 12,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_H",
+      "value": 4194304
+     },
+     {
+      "atomic": false,
+      "id": 30,
+      "immutable": true,
+      "kind": "Blob",
+      "name": "IN_FORMATS",
+      "value": 181
+     },
+     {
+      "atomic": false,
+      "id": 182,
+      "immutable": false,
+      "kind": {
+       "Bitmask": [
+        [
+         "rotate-0",
+         0
+        ],
+        [
+         "rotate-180",
+         2
+        ]
+       ]
+      },
+      "name": "rotation",
+      "value": 1
+     },
+     {
+      "atomic": false,
+      "id": 32,
+      "immutable": true,
+      "kind": "Blob",
+      "name": "SIZE_HINTS",
+      "value": 183
+     },
+     {
+      "atomic": false,
+      "id": 184,
+      "immutable": true,
+      "kind": {
+       "Range": {
+        "max": 7,
+        "min": 7
+       }
+      },
+      "name": "zpos",
+      "value": 7
+     },
+     {
+      "atomic": true,
+      "id": 21,
+      "immutable": false,
+      "kind": "Blob",
+      "name": "FB_DAMAGE_CLIPS",
+      "value": 0
+     }
+    ]
+   },
+   {
+    "crtc": 0,
+    "fb": 0,
+    "formats": [
+     875713112,
+     875709016,
+     875713089,
+     875708993,
+     808669784
+    ],
+    "id": 187,
+    "in_formats": [
+     {
+      "fourcc": 875713112,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 875709016,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 875713089,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 875708993,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 808669784,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     }
+    ],
+    "kind": "Primary",
+    "possible_crtcs": 4,
+    "props": [
+     {
+      "atomic": false,
+      "id": 8,
+      "immutable": true,
+      "kind": {
+       "Enum": [
+        [
+         "Overlay",
+         0
+        ],
+        [
+         "Primary",
+         1
+        ],
+        [
+         "Cursor",
+         2
+        ]
+       ]
+      },
+      "name": "type",
+      "value": 1
+     },
+     {
+      "atomic": true,
+      "id": 17,
+      "immutable": false,
+      "kind": "Object",
+      "name": "FB_ID",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 18,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -1
+       }
+      },
+      "name": "IN_FENCE_FD",
+      "value": 18446744073709551615
+     },
+     {
+      "atomic": true,
+      "id": 20,
+      "immutable": false,
+      "kind": "Object",
+      "name": "CRTC_ID",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 13,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -2147483648
+       }
+      },
+      "name": "CRTC_X",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 14,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -2147483648
+       }
+      },
+      "name": "CRTC_Y",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 15,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 2147483647,
+        "min": 0
+       }
+      },
+      "name": "CRTC_W",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 16,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 2147483647,
+        "min": 0
+       }
+      },
+      "name": "CRTC_H",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 9,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_X",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 10,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_Y",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 11,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_W",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 12,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_H",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 30,
+      "immutable": true,
+      "kind": "Blob",
+      "name": "IN_FORMATS",
+      "value": 188
+     },
+     {
+      "atomic": false,
+      "id": 31,
+      "immutable": true,
+      "kind": "Blob",
+      "name": "IN_FORMATS_ASYNC",
+      "value": 189
+     },
+     {
+      "atomic": false,
+      "id": 190,
+      "immutable": false,
+      "kind": {
+       "Bitmask": [
+        [
+         "rotate-0",
+         0
+        ],
+        [
+         "rotate-90",
+         1
+        ],
+        [
+         "rotate-180",
+         2
+        ],
+        [
+         "rotate-270",
+         3
+        ],
+        [
+         "reflect-x",
+         4
+        ]
+       ]
+      },
+      "name": "rotation",
+      "value": 1
+     },
+     {
+      "atomic": false,
+      "id": 191,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "ITU-R BT.601 YCbCr",
+         0
+        ],
+        [
+         "ITU-R BT.709 YCbCr",
+         1
+        ],
+        [
+         "ITU-R BT.2020 YCbCr",
+         2
+        ]
+       ]
+      },
+      "name": "COLOR_ENCODING",
+      "value": 1
+     },
+     {
+      "atomic": false,
+      "id": 192,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "YCbCr limited range",
+         0
+        ],
+        [
+         "YCbCr full range",
+         1
+        ]
+       ]
+      },
+      "name": "COLOR_RANGE",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 193,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 65535,
+        "min": 0
+       }
+      },
+      "name": "alpha",
+      "value": 65535
+     },
+     {
+      "atomic": false,
+      "id": 194,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "None",
+         2
+        ],
+        [
+         "Pre-multiplied",
+         0
+        ],
+        [
+         "Coverage",
+         1
+        ]
+       ]
+      },
+      "name": "pixel blend mode",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 195,
+      "immutable": true,
+      "kind": {
+       "Range": {
+        "max": 0,
+        "min": 0
+       }
+      },
+      "name": "zpos",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 21,
+      "immutable": false,
+      "kind": "Blob",
+      "name": "FB_DAMAGE_CLIPS",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 196,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "Default",
+         0
+        ],
+        [
+         "Nearest Neighbor",
+         1
+        ]
+       ]
+      },
+      "name": "SCALING_FILTER",
+      "value": 0
+     }
+    ]
+   },
+   {
+    "crtc": 0,
+    "fb": 0,
+    "formats": [
+     875713112,
+     875709016,
+     875713089,
+     875708993,
+     808669784
+    ],
+    "id": 197,
+    "in_formats": [
+     {
+      "fourcc": 875713112,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 875709016,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 875713089,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 875708993,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 808669784,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     }
+    ],
+    "kind": "Overlay",
+    "possible_crtcs": 4,
+    "props": [
+     {
+      "atomic": false,
+      "id": 8,
+      "immutable": true,
+      "kind": {
+       "Enum": [
+        [
+         "Overlay",
+         0
+        ],
+        [
+         "Primary",
+         1
+        ],
+        [
+         "Cursor",
+         2
+        ]
+       ]
+      },
+      "name": "type",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 17,
+      "immutable": false,
+      "kind": "Object",
+      "name": "FB_ID",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 18,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -1
+       }
+      },
+      "name": "IN_FENCE_FD",
+      "value": 18446744073709551615
+     },
+     {
+      "atomic": true,
+      "id": 20,
+      "immutable": false,
+      "kind": "Object",
+      "name": "CRTC_ID",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 13,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -2147483648
+       }
+      },
+      "name": "CRTC_X",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 14,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -2147483648
+       }
+      },
+      "name": "CRTC_Y",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 15,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 2147483647,
+        "min": 0
+       }
+      },
+      "name": "CRTC_W",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 16,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 2147483647,
+        "min": 0
+       }
+      },
+      "name": "CRTC_H",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 9,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_X",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 10,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_Y",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 11,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_W",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 12,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_H",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 30,
+      "immutable": true,
+      "kind": "Blob",
+      "name": "IN_FORMATS",
+      "value": 198
+     },
+     {
+      "atomic": false,
+      "id": 31,
+      "immutable": true,
+      "kind": "Blob",
+      "name": "IN_FORMATS_ASYNC",
+      "value": 199
+     },
+     {
+      "atomic": false,
+      "id": 200,
+      "immutable": false,
+      "kind": {
+       "Bitmask": [
+        [
+         "rotate-0",
+         0
+        ],
+        [
+         "rotate-90",
+         1
+        ],
+        [
+         "rotate-180",
+         2
+        ],
+        [
+         "rotate-270",
+         3
+        ],
+        [
+         "reflect-x",
+         4
+        ]
+       ]
+      },
+      "name": "rotation",
+      "value": 1
+     },
+     {
+      "atomic": false,
+      "id": 201,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "ITU-R BT.601 YCbCr",
+         0
+        ],
+        [
+         "ITU-R BT.709 YCbCr",
+         1
+        ],
+        [
+         "ITU-R BT.2020 YCbCr",
+         2
+        ]
+       ]
+      },
+      "name": "COLOR_ENCODING",
+      "value": 1
+     },
+     {
+      "atomic": false,
+      "id": 202,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "YCbCr limited range",
+         0
+        ],
+        [
+         "YCbCr full range",
+         1
+        ]
+       ]
+      },
+      "name": "COLOR_RANGE",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 203,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 65535,
+        "min": 0
+       }
+      },
+      "name": "alpha",
+      "value": 65535
+     },
+     {
+      "atomic": false,
+      "id": 204,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "None",
+         2
+        ],
+        [
+         "Pre-multiplied",
+         0
+        ],
+        [
+         "Coverage",
+         1
+        ]
+       ]
+      },
+      "name": "pixel blend mode",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 205,
+      "immutable": true,
+      "kind": {
+       "Range": {
+        "max": 1,
+        "min": 1
+       }
+      },
+      "name": "zpos",
+      "value": 1
+     },
+     {
+      "atomic": true,
+      "id": 21,
+      "immutable": false,
+      "kind": "Blob",
+      "name": "FB_DAMAGE_CLIPS",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 206,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "Default",
+         0
+        ],
+        [
+         "Nearest Neighbor",
+         1
+        ]
+       ]
+      },
+      "name": "SCALING_FILTER",
+      "value": 0
+     }
+    ]
+   },
+   {
+    "crtc": 0,
+    "fb": 0,
+    "formats": [
+     875713089
+    ],
+    "id": 257,
+    "in_formats": [
+     {
+      "fourcc": 875713089,
+      "modifiers": [
+       0
+      ]
+     }
+    ],
+    "kind": "Cursor",
+    "possible_crtcs": 4,
+    "props": [
+     {
+      "atomic": false,
+      "id": 8,
+      "immutable": true,
+      "kind": {
+       "Enum": [
+        [
+         "Overlay",
+         0
+        ],
+        [
+         "Primary",
+         1
+        ],
+        [
+         "Cursor",
+         2
+        ]
+       ]
+      },
+      "name": "type",
+      "value": 2
+     },
+     {
+      "atomic": true,
+      "id": 17,
+      "immutable": false,
+      "kind": "Object",
+      "name": "FB_ID",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 18,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -1
+       }
+      },
+      "name": "IN_FENCE_FD",
+      "value": 18446744073709551615
+     },
+     {
+      "atomic": true,
+      "id": 20,
+      "immutable": false,
+      "kind": "Object",
+      "name": "CRTC_ID",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 13,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -2147483648
+       }
+      },
+      "name": "CRTC_X",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 14,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -2147483648
+       }
+      },
+      "name": "CRTC_Y",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 15,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 2147483647,
+        "min": 0
+       }
+      },
+      "name": "CRTC_W",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 16,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 2147483647,
+        "min": 0
+       }
+      },
+      "name": "CRTC_H",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 9,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_X",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 10,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_Y",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 11,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_W",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 12,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_H",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 30,
+      "immutable": true,
+      "kind": "Blob",
+      "name": "IN_FORMATS",
+      "value": 258
+     },
+     {
+      "atomic": false,
+      "id": 259,
+      "immutable": false,
+      "kind": {
+       "Bitmask": [
+        [
+         "rotate-0",
+         0
+        ],
+        [
+         "rotate-180",
+         2
+        ]
+       ]
+      },
+      "name": "rotation",
+      "value": 1
+     },
+     {
+      "atomic": false,
+      "id": 32,
+      "immutable": true,
+      "kind": "Blob",
+      "name": "SIZE_HINTS",
+      "value": 260
+     },
+     {
+      "atomic": false,
+      "id": 261,
+      "immutable": true,
+      "kind": {
+       "Range": {
+        "max": 7,
+        "min": 7
+       }
+      },
+      "name": "zpos",
+      "value": 7
+     },
+     {
+      "atomic": true,
+      "id": 21,
+      "immutable": false,
+      "kind": "Blob",
+      "name": "FB_DAMAGE_CLIPS",
+      "value": 0
+     }
+    ]
+   },
+   {
+    "crtc": 0,
+    "fb": 0,
+    "formats": [
+     875713112,
+     875709016,
+     875713089,
+     875708993,
+     808669784
+    ],
+    "id": 264,
+    "in_formats": [
+     {
+      "fourcc": 875713112,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 875709016,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 875713089,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 875708993,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 808669784,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     }
+    ],
+    "kind": "Primary",
+    "possible_crtcs": 8,
+    "props": [
+     {
+      "atomic": false,
+      "id": 8,
+      "immutable": true,
+      "kind": {
+       "Enum": [
+        [
+         "Overlay",
+         0
+        ],
+        [
+         "Primary",
+         1
+        ],
+        [
+         "Cursor",
+         2
+        ]
+       ]
+      },
+      "name": "type",
+      "value": 1
+     },
+     {
+      "atomic": true,
+      "id": 17,
+      "immutable": false,
+      "kind": "Object",
+      "name": "FB_ID",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 18,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -1
+       }
+      },
+      "name": "IN_FENCE_FD",
+      "value": 18446744073709551615
+     },
+     {
+      "atomic": true,
+      "id": 20,
+      "immutable": false,
+      "kind": "Object",
+      "name": "CRTC_ID",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 13,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -2147483648
+       }
+      },
+      "name": "CRTC_X",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 14,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -2147483648
+       }
+      },
+      "name": "CRTC_Y",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 15,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 2147483647,
+        "min": 0
+       }
+      },
+      "name": "CRTC_W",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 16,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 2147483647,
+        "min": 0
+       }
+      },
+      "name": "CRTC_H",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 9,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_X",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 10,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_Y",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 11,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_W",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 12,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_H",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 30,
+      "immutable": true,
+      "kind": "Blob",
+      "name": "IN_FORMATS",
+      "value": 265
+     },
+     {
+      "atomic": false,
+      "id": 31,
+      "immutable": true,
+      "kind": "Blob",
+      "name": "IN_FORMATS_ASYNC",
+      "value": 266
+     },
+     {
+      "atomic": false,
+      "id": 267,
+      "immutable": false,
+      "kind": {
+       "Bitmask": [
+        [
+         "rotate-0",
+         0
+        ],
+        [
+         "rotate-90",
+         1
+        ],
+        [
+         "rotate-180",
+         2
+        ],
+        [
+         "rotate-270",
+         3
+        ],
+        [
+         "reflect-x",
+         4
+        ]
+       ]
+      },
+      "name": "rotation",
+      "value": 1
+     },
+     {
+      "atomic": false,
+      "id": 268,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "ITU-R BT.601 YCbCr",
+         0
+        ],
+        [
+         "ITU-R BT.709 YCbCr",
+         1
+        ],
+        [
+         "ITU-R BT.2020 YCbCr",
+         2
+        ]
+       ]
+      },
+      "name": "COLOR_ENCODING",
+      "value": 1
+     },
+     {
+      "atomic": false,
+      "id": 269,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "YCbCr limited range",
+         0
+        ],
+        [
+         "YCbCr full range",
+         1
+        ]
+       ]
+      },
+      "name": "COLOR_RANGE",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 270,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 65535,
+        "min": 0
+       }
+      },
+      "name": "alpha",
+      "value": 65535
+     },
+     {
+      "atomic": false,
+      "id": 271,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "None",
+         2
+        ],
+        [
+         "Pre-multiplied",
+         0
+        ],
+        [
+         "Coverage",
+         1
+        ]
+       ]
+      },
+      "name": "pixel blend mode",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 272,
+      "immutable": true,
+      "kind": {
+       "Range": {
+        "max": 0,
+        "min": 0
+       }
+      },
+      "name": "zpos",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 21,
+      "immutable": false,
+      "kind": "Blob",
+      "name": "FB_DAMAGE_CLIPS",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 273,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "Default",
+         0
+        ],
+        [
+         "Nearest Neighbor",
+         1
+        ]
+       ]
+      },
+      "name": "SCALING_FILTER",
+      "value": 0
+     }
+    ]
+   },
+   {
+    "crtc": 0,
+    "fb": 0,
+    "formats": [
+     875713112,
+     875709016,
+     875713089,
+     875708993,
+     808669784
+    ],
+    "id": 274,
+    "in_formats": [
+     {
+      "fourcc": 875713112,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 875709016,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 875713089,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 875708993,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     },
+     {
+      "fourcc": 808669784,
+      "modifiers": [
+       72057594037927942,
+       72057594037927944,
+       72057594037927938,
+       72057594037927937,
+       0
+      ]
+     }
+    ],
+    "kind": "Overlay",
+    "possible_crtcs": 8,
+    "props": [
+     {
+      "atomic": false,
+      "id": 8,
+      "immutable": true,
+      "kind": {
+       "Enum": [
+        [
+         "Overlay",
+         0
+        ],
+        [
+         "Primary",
+         1
+        ],
+        [
+         "Cursor",
+         2
+        ]
+       ]
+      },
+      "name": "type",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 17,
+      "immutable": false,
+      "kind": "Object",
+      "name": "FB_ID",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 18,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -1
+       }
+      },
+      "name": "IN_FENCE_FD",
+      "value": 18446744073709551615
+     },
+     {
+      "atomic": true,
+      "id": 20,
+      "immutable": false,
+      "kind": "Object",
+      "name": "CRTC_ID",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 13,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -2147483648
+       }
+      },
+      "name": "CRTC_X",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 14,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -2147483648
+       }
+      },
+      "name": "CRTC_Y",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 15,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 2147483647,
+        "min": 0
+       }
+      },
+      "name": "CRTC_W",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 16,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 2147483647,
+        "min": 0
+       }
+      },
+      "name": "CRTC_H",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 9,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_X",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 10,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_Y",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 11,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_W",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 12,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_H",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 30,
+      "immutable": true,
+      "kind": "Blob",
+      "name": "IN_FORMATS",
+      "value": 275
+     },
+     {
+      "atomic": false,
+      "id": 31,
+      "immutable": true,
+      "kind": "Blob",
+      "name": "IN_FORMATS_ASYNC",
+      "value": 276
+     },
+     {
+      "atomic": false,
+      "id": 277,
+      "immutable": false,
+      "kind": {
+       "Bitmask": [
+        [
+         "rotate-0",
+         0
+        ],
+        [
+         "rotate-90",
+         1
+        ],
+        [
+         "rotate-180",
+         2
+        ],
+        [
+         "rotate-270",
+         3
+        ],
+        [
+         "reflect-x",
+         4
+        ]
+       ]
+      },
+      "name": "rotation",
+      "value": 1
+     },
+     {
+      "atomic": false,
+      "id": 278,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "ITU-R BT.601 YCbCr",
+         0
+        ],
+        [
+         "ITU-R BT.709 YCbCr",
+         1
+        ],
+        [
+         "ITU-R BT.2020 YCbCr",
+         2
+        ]
+       ]
+      },
+      "name": "COLOR_ENCODING",
+      "value": 1
+     },
+     {
+      "atomic": false,
+      "id": 279,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "YCbCr limited range",
+         0
+        ],
+        [
+         "YCbCr full range",
+         1
+        ]
+       ]
+      },
+      "name": "COLOR_RANGE",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 280,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 65535,
+        "min": 0
+       }
+      },
+      "name": "alpha",
+      "value": 65535
+     },
+     {
+      "atomic": false,
+      "id": 281,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "None",
+         2
+        ],
+        [
+         "Pre-multiplied",
+         0
+        ],
+        [
+         "Coverage",
+         1
+        ]
+       ]
+      },
+      "name": "pixel blend mode",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 282,
+      "immutable": true,
+      "kind": {
+       "Range": {
+        "max": 1,
+        "min": 1
+       }
+      },
+      "name": "zpos",
+      "value": 1
+     },
+     {
+      "atomic": true,
+      "id": 21,
+      "immutable": false,
+      "kind": "Blob",
+      "name": "FB_DAMAGE_CLIPS",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 283,
+      "immutable": false,
+      "kind": {
+       "Enum": [
+        [
+         "Default",
+         0
+        ],
+        [
+         "Nearest Neighbor",
+         1
+        ]
+       ]
+      },
+      "name": "SCALING_FILTER",
+      "value": 0
+     }
+    ]
+   },
+   {
+    "crtc": 0,
+    "fb": 0,
+    "formats": [
+     875713089
+    ],
+    "id": 334,
+    "in_formats": [
+     {
+      "fourcc": 875713089,
+      "modifiers": [
+       0
+      ]
+     }
+    ],
+    "kind": "Cursor",
+    "possible_crtcs": 8,
+    "props": [
+     {
+      "atomic": false,
+      "id": 8,
+      "immutable": true,
+      "kind": {
+       "Enum": [
+        [
+         "Overlay",
+         0
+        ],
+        [
+         "Primary",
+         1
+        ],
+        [
+         "Cursor",
+         2
+        ]
+       ]
+      },
+      "name": "type",
+      "value": 2
+     },
+     {
+      "atomic": true,
+      "id": 17,
+      "immutable": false,
+      "kind": "Object",
+      "name": "FB_ID",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 18,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -1
+       }
+      },
+      "name": "IN_FENCE_FD",
+      "value": 18446744073709551615
+     },
+     {
+      "atomic": true,
+      "id": 20,
+      "immutable": false,
+      "kind": "Object",
+      "name": "CRTC_ID",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 13,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -2147483648
+       }
+      },
+      "name": "CRTC_X",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 14,
+      "immutable": false,
+      "kind": {
+       "SignedRange": {
+        "max": 2147483647,
+        "min": -2147483648
+       }
+      },
+      "name": "CRTC_Y",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 15,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 2147483647,
+        "min": 0
+       }
+      },
+      "name": "CRTC_W",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 16,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 2147483647,
+        "min": 0
+       }
+      },
+      "name": "CRTC_H",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 9,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_X",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 10,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_Y",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 11,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_W",
+      "value": 0
+     },
+     {
+      "atomic": true,
+      "id": 12,
+      "immutable": false,
+      "kind": {
+       "Range": {
+        "max": 4294967295,
+        "min": 0
+       }
+      },
+      "name": "SRC_H",
+      "value": 0
+     },
+     {
+      "atomic": false,
+      "id": 30,
+      "immutable": true,
+      "kind": "Blob",
+      "name": "IN_FORMATS",
+      "value": 335
+     },
+     {
+      "atomic": false,
+      "id": 336,
+      "immutable": false,
+      "kind": {
+       "Bitmask": [
+        [
+         "rotate-0",
+         0
+        ],
+        [
+         "rotate-180",
+         2
+        ]
+       ]
+      },
+      "name": "rotation",
+      "value": 1
+     },
+     {
+      "atomic": false,
+      "id": 32,
+      "immutable": true,
+      "kind": "Blob",
+      "name": "SIZE_HINTS",
+      "value": 337
+     },
+     {
+      "atomic": false,
+      "id": 338,
+      "immutable": true,
+      "kind": {
+       "Range": {
+        "max": 7,
+        "min": 7
+       }
+      },
+      "name": "zpos",
+      "value": 7
+     },
+     {
+      "atomic": true,
+      "id": 21,
+      "immutable": false,
+      "kind": "Blob",
+      "name": "FB_DAMAGE_CLIPS",
+      "value": 0
+     }
+    ]
+   }
+  ]
+ }
+}

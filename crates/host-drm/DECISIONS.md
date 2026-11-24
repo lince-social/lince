@@ -1,0 +1,285 @@
+# host-drm — decisions
+
+The display-plane host of package B5 (`05s-work-items.md`), the Seat workstream
+(`07-workstreams.md`). The authority is the clean-room design: `04-tuned-architecture.md` §2,
+`04c` C4 step 11, C7, C10, C12.4; `02a` §1.1–1.2; `05c`; `05m` §6, §8. Each entry is a gap the
+design leaves (gap), a reading of it (reading), a departure from it (deviation), or something
+that holds only until another workstream's piece exists (interim). Numbered `H-`.
+
+## Structure
+
+- **H-01 — Every rule is logic over data, behind five seams** (reading). The design wants the
+  host's behaviour tested; hardware cannot be touched while the owner's desktop runs. So the KMS
+  resources are plain data (`kms::model`), commits are data (`kms::commit::AtomicRequest`), and
+  the host talks to five traits: `KmsDevice`, `Session`, `InputSource`, `HotplugSource`,
+  `ScanoutAllocator`. The real implementations are thin (`kms/real.rs`, `session/libseat.rs`,
+  `input/libinput.rs`, `hotplug.rs`, `scanout.rs`); tests drive the host with a recording device,
+  a scripted session, input and hot-plug, and an allocator of fake buffers (`src/testing.rs`).
+
+- **H-02 — KMS through `drm-ffi`, not Smithay's DRM backend** (choice the brief leaves open).
+  Smithay's `DrmDevice` / `DrmSurface` is built around calloop sources and its own renderer and
+  allocator types. It keeps a surface state machine of its own, with its own test commits, and
+  it builds the atomic request where nothing outside can see it. The Stage needs other things:
+  plain fds in its own epoll set, each output's clock taken straight from page-flip events, and
+  every property of every commit visible to tests. `drm-ffi` 0.9.1, the crate Smithay's DRM
+  backend uses, already in `Cargo.lock`, gives safe raw ioctls. The request is our own data
+  (H-01). The DRM event records are parsed by a pure function that yields CRTC, sequence and the
+  vblank's `CLOCK_MONOTONIC` time. Neither the `drm` crate's typed layer nor Smithay is used.
+
+- **H-03 — The session through `libseat` directly** (choice). Smithay's `LibSeatSession` is a
+  calloop source. libseat itself is four calls: open a device, close it, switch session, and
+  acknowledge a pause. Its listener runs inside `libseat_dispatch` and only queues the event; the
+  host stops using the devices first and acknowledges after (libseat asks for this order). The
+  device fds are the caller's (libseat never closes them); the one `unsafe` block takes them.
+
+- **H-04 — Input through `input` (libinput) directly, as plain data** (choice). Every libinput
+  event becomes a `RawInput`, a plain enum of what the seat's rules need. The rules
+  (`input::SeatInput`) are tested on `RawInput` sequences. Devices get the configured
+  acceleration, natural scrolling, tapping, left-handed mode, disable-while-typing and middle
+  emulation as they appear.
+
+## Outputs
+
+- **H-05 — The Stage's outputs are fixed when it is built: slots** (interim; needs shell).
+  `Stage::new` reads `Host::outputs()` once. The outputs are the connectors connected at start:
+  built-in panels first, then by connector id, at most `MAX_OUTPUTS`. A connector plugged in
+  later takes the slot of one that was unplugged, and the Stage hears `Resized` with its size. A
+  connector that finds no free slot waits for the next start, with a log line and a counter.
+
+  An output that cannot present (unplugged, mode set in progress, session paused) refuses
+  targets: `acquire` returns `None`. On today's Stage, an output that still has damage then
+  retries its compose once per period without GPU work. That is a wake-up per period where the
+  design (C10, R1–R3) disarms the clock. The fix is a `Presentable` event (proposal P-1 below).
+
+- **H-06 — Mode sets and forced probes on a helper thread; never on the Stage thread**
+  (reading of `05m` §6 and `02a` §1.2). The `drm-display` thread runs blocking commits with
+  `ALLOW_MODESET` and forced connector probes, which read EDID. Each result comes back through a
+  channel and an eventfd in the host's epoll set. The Stage thread makes only non-blocking flips
+  and reads events. Outputs in a mode set are not presentable meanwhile.
+
+  At start-up the first mode set is blocking on the calling thread, before the Stage runs. On a
+  return from another virtual terminal, every output gets a full-state commit with
+  `ALLOW_MODESET`: the kernel keeps the other master's state, and re-applying ours turns into a
+  fast set when nothing really changed. A mode set shows the buffer that was on screen, so the
+  old picture is back at once and the Stage's full redraw follows.
+
+- **H-07 — Scan-out modifiers: the allocator's ∩ the primary plane's `IN_FORMATS`, in tiers**
+  (gap). The design does not say how a modifier is picked. Tiers are tried in order:
+  1. every shared modifier, compressed (several memory planes) first;
+  2. single-plane modifiers only;
+  3. linear.
+
+  Each tier gets a test commit (`TEST_ONLY | ALLOW_MODESET`) of the whole configuration, so
+  limits that only appear with several pipes are caught. Within a tier the GPU driver picks
+  (`VkImageDrmFormatModifierListCreateInfoEXT`). Rings are made by Stage · render's
+  `create_scanout_image` (`GpuScanout`), or in dumb buffers for the TTY check (`DumbScanout`).
+
+- **H-08 — The cursor plane** (interim for the Stage-driven part; C7 points 2 and 6, C4 step 7).
+  - Each output with a cursor plane has two linear ARGB8888 buffers holding the built-in arrow,
+    at the device's cursor size, scaled by the output's scale. An image is never rewritten while
+    it is shown.
+  - A frame commit carries the cursor plane whenever it moved.
+  - An output with nothing else in the kernel gets a cursor-only commit 0.75 ms before its next
+    vblank. Any frame the Stage composes for that vblank latches earlier (its lead is at least
+    1.5 ms), so the two never compete for the CRTC (EBUSY), and 0.75 ms is enough to make the
+    vblank.
+  - Until the Stage sends `CursorUpdate::Move`, the plane follows the host's own pointer. From
+    the first `Move` on, it follows the Stage, which knows grabs, locks and the cursor shape.
+
+  The design's form is cursor-only commits driven by the Stage's clock (proposal P-6).
+
+- **H-09 — A frame is one non-blocking commit; the host never waits** (C4 step 11). The commit
+  carries:
+  - `FB_ID`;
+  - `IN_FENCE_FD`: the sync file from `Host::render_done`, duplicated until `present`. No
+    `render_done` means the frame had completed when it was submitted, so it goes out without a
+    fence;
+  - `FB_DAMAGE_CLIPS`: from the region `present` gets, the age-accumulated one, which is a valid
+    superset of what changed since the last flip;
+  - the cursor plane, when it moved.
+
+  One commit per CRTC is in the kernel at a time. If the CRTC is busy (`EBUSY`), the frame waits
+  for that commit's flip, or is retried after 1 ms when nothing of ours is pending (another
+  client's mode set). Any other error discards the frame (`Discarded` + `TargetReady`). Events
+  produced inside `present` are queued and reported at the next `poll`, through an eventfd that
+  wakes the Stage.
+
+- **H-10 — The host keeps three keys** (reading of C12.2 "`ParkSession` … virtual-terminal
+  switching … is never suppressed"). A session on the displays has no way out without them, and
+  they must work whatever the Stage's bindings are:
+  - Ctrl+Alt+F1…F12 switch virtual terminals through libseat;
+  - Ctrl+Alt+Backspace sends `HostEvent::Close`.
+
+  They are recognised by evdev codes, independent of the keymap. The F key's press and release
+  never reach the Stage; Ctrl and Alt do. Both can be turned off (`LINCE_DRM_VT_KEYS`,
+  `LINCE_DRM_EMERGENCY_EXIT`). This is the hardware half of the `ParkSession` scope. A Stage
+  binding that asks for a switch needs `Host::switch_session` (proposal P-7).
+
+- **H-11 — Touch and tablets act as the mouse until the Stage takes them** (interim; R15). The
+  Stage has `Stage::touch` and `touch_frame`, but no host event reaches them yet. Until one does:
+  - the first touch point acts as the mouse (down = left press at the point, motion, up =
+    release);
+  - a tablet tool's tip is the left button;
+  - absolute devices map onto the built-in panel (or `LINCE_DRM_TOUCH_OUTPUT`).
+
+  Both can be turned off. Touchpad gestures already reach the Stage (`PointerCtl::Gesture`).
+  Switches (the lid) are counted. Proposals P-4 and P-5.
+
+- **H-12 — Relative motion goes to the Stage with its deltas** (reading). `PointerCtl::Relative
+  { delta, unaccel }` carries the point the motion would reach, so programs get deltas
+  (`wp_relative_pointer`) and the Stage applies locks and confinement. The host integrates the
+  pointer in a plane of logical px where each output is a rectangle (`input::layout`). By
+  default outputs sit side by side in slot order; `pos=` sets them. The pointer slides along
+  edges and crosses only where outputs touch.
+
+  While a program holds a lock, the host's point keeps moving while the Stage's stands still,
+  and with H-08's host-driven cursor the plane follows the host's point. Both end when the Stage
+  drives the cursor (P-6).
+
+- **H-13 — Two scan-out buffers per output by default** (reading). The Stage's clock never has
+  two frames in flight on one output. When a frame flips, the previous one is free before the
+  next latch. Two buffers give the smallest buffer age (2) and so the smallest redraw.
+  `LINCE_DRM_RING=3` is the other choice.
+
+- **H-14 — Buffer age counts frames composed into the output** (reading, as the nested host
+  does). A frame that was refused still counts: its buffer holds that frame. A mode set or a
+  resume voids every buffer (age 0).
+
+- **H-15 — `Resized` asks the Stage to redraw everything after a mode set or a resume**
+  (interim). The Stage resets its damage on a resize even to the same size ("its targets were
+  recreated"). A mode change on hot-plug also changes the period, which the Stage does not hear
+  (proposal P-2).
+
+- **H-16 — Periods from the timings, phase from the flips** (reading of `02a` §1.1). The period
+  is computed from clock, htotal, vtotal, interlace, double scan and vscan, not from the rounded
+  `vrefresh`: at 59.94 Hz the rounded rate drifts by half a frame in about eight seconds of
+  idle. The phase comes from the start-up mode set's flip. For its own cursor scheduling, the
+  host reads the phase back from the kernel (`WAIT_VBLANK` relative 0, no wait) after a second
+  without a flip (`02a` A14). Proposal P-9 gives the Stage the same.
+
+- **H-17 — A mode set takes the output over completely** (gap; C10 "re-apply … gamma and colour
+  properties"). It routes the connector, sets the mode and `ACTIVE`, and resets what another
+  master may have left: `link-status` back to Good, colour management cleared (`GAMMA_LUT`,
+  `DEGAMMA_LUT`, `CTM` = 0), and on the primary plane rotation 0, alpha opaque, blend
+  premultiplied, no damage clips.
+
+  With the full state (start, resume), it also turns off what is not ours: planes left on our
+  CRTCs, other active CRTCs, and the connectors routed to them. A connector turned off by
+  configuration is unrouted and its CRTC stopped.
+
+- **H-18 — VRR is on wherever the output supports it, unless turned off** (reading of B5 and
+  of the owner's priority of 24 November, "with variable refresh"). It needs the connector's
+  `vrr_capable` and the CRTC's `VRR_ENABLED`; `vrr=0` turns it off per output. Under VRR the
+  output's description says `shows_at_once_when_idle`: the Stage's clock then composes the
+  first frame after idle at once, which is the design's VRR branch of `on_damage` in the clock's
+  current form. Neither connector of the reference machine is capable.
+
+- **H-23 — The plane step is built on the host's side now** (brought forward from "deferred",
+  C7, for the owner's priority: a frame that needs no composition costs no GPU time). The Stage
+  offers opaque, axis-aligned program buffers with nothing composed above them, in paint order.
+  The host decides:
+  - **Direct scan-out:** the bottom candidate covers the output 1:1 and the primary plane
+    accepts its format and modifier. The frame composes nothing, and `present_direct` commits
+    the program's buffer.
+  - **Overlay planes:** the rest go onto the CRTC's overlay planes in zpos order, where formats
+    match. Composed frames carry them; planes no longer planned are turned off.
+
+  Each plan's shape (formats, modifiers, sizes, planes) is checked with a `TEST_ONLY` commit
+  without `ALLOW_MODESET` and cached, so a shape that needs a mode set falls back to
+  composition. When the kernel refuses, the overlays drop from the top. A program buffer's
+  framebuffer is made once and kept by the Stage's buffer id. A buffer is released when the
+  commit that stopped showing it flips. A pause, or a mode set that takes the output over,
+  releases everything. No fence is needed: the Stage latches only buffers whose readiness has
+  signalled (C7 K2). Ring buffers age through direct frames, so the first composed frame after
+  them redraws what changed. The Stage's side is proposal P-11.
+
+## Input and keys
+
+- **H-19 — Keymap and repeat from configuration, else the Stage's defaults** (reading).
+  `LINCE_DRM_XKB_LAYOUT`, `_VARIANT`, `_OPTIONS` and `_MODEL` are compiled with xkbcommon into XKB text
+  for `HostEvent::Keymap`; without it the Stage compiles its default (`XKB_DEFAULT_*`).
+  `LINCE_DRM_REPEAT` gives `HostEvent::Repeat`. Keyboard LEDs are not driven: the lock state
+  lives in the Stage's xkb state (proposal P-8).
+
+- **H-20 — Keys are deduplicated across keyboards; stray releases are dropped** (reading).
+  libinput's seat-wide count decides: a press counts when it is the first of its code on the
+  seat, a release when it is the last. A release whose press the Stage never got (a key held
+  across a session switch) is dropped, so the Stage's xkb state stays balanced. On a pause the
+  host sends `KeyboardLeft` and a release for every held button.
+
+## The probe, and facts about this machine
+
+- **H-21 — The read-only probe** (B5). `drm-probe` opens a card node and gives back at once
+  any master the kernel made it implicitly (`DROP_MASTER`, a no-op while another master exists).
+  It sets per-file capabilities (universal planes, atomic) and reads connectors with
+  `count_modes = 1`, so the kernel never re-probes a connector for it. It reads CRTCs, encoders,
+  planes, properties and `IN_FORMATS`. It never commits, sets a mode or opens an input device.
+  Fixtures written from it zero the EDID blob id.
+
+- **H-22 — Facts about the environment** (read, not design). Observed on 24 November:
+  - The live desktop is Niri 26.04 on tty7, started by SDDM (logind session 12, seat0, type
+    wayland). Lince's Park session is available as the "Lince (Park)" entries
+    (`lince-park-session`, also under UWSM).
+  - logind is the seat manager; no seatd runs, and libseat uses its logind backend.
+  - The KMS device is `/dev/dri/card1` (i915 at PCI 00:02.0; `card0` was the boot
+    simple-framebuffer and is gone). The render node is `renderD128`. The user has an ACL on
+    `card1` (uaccess).
+  - The connectors are eDP-1 (1366×768) and HDMI-A-1 (1920×1080), both connected.
+  - Fuller probe facts are below, under "Probe of the reference machine".
+
+## Proposals sent to `main` for Stage · shell (Host-trait additions)
+
+Each is additive: a default method or a new `HostEvent` variant.
+
+- **P-1** `HostEvent::Presentable { output, presentable }`: unplug, power-off and losing the
+  displays (C10, R1–R3). The Stage disarms the clock instead of deferring each period (H-05).
+- **P-2** `HostEvent::OutputChanged { output }`: the description changed (mode, period, name,
+  VRR). The Stage re-reads `outputs()[o]` and updates the clock's period, phase and
+  `at_once_when_idle` (H-15).
+- **P-3** `HostEvent::Session { active }`: on a switch away, the Stage cancels grabs and drags
+  (C10). The host already releases keys and buttons.
+- **P-4** `HostEvent::Touch { output, id, phase: TouchPhase, pos, t_dev }` and
+  `HostEvent::TouchFrame`, to `Stage::touch` and `touch_frame`, which exist (H-11).
+- **P-5** Tablet tools: an event with tool id, proximity, tip, position, pressure, tilt,
+  rotation and buttons; the Stage's pen samples (`PenSample`) already exist on the wire.
+- **P-6** `fn present_cursor(&mut self, o, target_vblank, cursor: CursorUpdate) -> Option<u64>`,
+  the cursor-only commit of C4 step 7 from the Stage's clock, reporting its flip like a frame's.
+  Plus `CursorUpdate::Hide` and an image variant for the cursor's shape (H-08, H-12).
+- **P-7** `fn switch_session(&mut self, vt: u32)`, for the `ParkSession` binding (H-10).
+- **P-8** `fn set_leds(&mut self, caps: bool, num: bool, scroll: bool)`, from the Stage's xkb
+  lock state (H-19).
+- **P-9** `fn vblank_time(&self, o) -> Option<Ns>`, to re-phase a clock after idle (`02a` A14,
+  H-16).
+- **P-10** `HostEvent::Lid { closed }`, for the built-in panel's power policy.
+- **P-11** The plane step in the trait (H-23): `fn plan_planes(&mut self, o, &[PlaneCandidate])
+  -> PlanePlan`, `fn present_direct(&mut self, o, serial, cursor) -> bool`, overlays carried by
+  `present`, and `HostEvent::BufferReleased { output, buffer }` in place of `take_released`.
+  The Stage's side, in compose's plane step:
+  - choose candidates (opaque, axis-aligned, topmost in their rectangle, a latched dmabuf);
+  - when the plan is direct, record nothing;
+  - leave overlay surfaces out of the draw list and their damage out of the frame;
+  - give buffers back to their programs only when released.
+
+## Probe of the reference machine
+
+`drm-probe` on 24 November, without DRM master while Niri ran. A trimmed copy is
+`fixtures/reference-laptop.json`, and a test runs the host's start-up on it.
+
+- `/dev/dri/card1`, char 226:1, driver i915.
+  - Caps: cursor 256×256, `ADDFB2` modifiers, monotonic timestamps, CRTC in vblank event,
+    async page flip, atomic async page flip, PRIME import and export.
+- Connectors:
+  - **eDP-1** (id 342): 340×190 mm, one mode 1366×768 at 60.059 Hz (clock 76.3 MHz, period
+    16,650,275 ns), not VRR-capable, `max bpc` 12. Driven by CRTC 108 through encoder 341.
+  - **HDMI-A-1** (id 351): 410×230 mm, 39 modes, preferred 1920×1080 at 60.000 Hz, not
+    VRR-capable. Driven by CRTC 185 through encoder 350.
+- **Four CRTCs** (108, 185, 262, 339; the last two idle), each with `VRR_ENABLED`, `GAMMA_LUT`,
+  `DEGAMMA_LUT`, `CTM`, `OUT_FENCE_PTR` and `SCALING_FILTER`.
+- **Per pipe, one primary, six overlays and one cursor plane.**
+  - Primary and overlays take `XRGB8888`, `ARGB8888` and `XRGB2101010` with `Y_TILED_GEN12_RC_CCS`,
+    `Y_TILED_GEN12_RC_CCS_CC`, `Y_TILED`, `X_TILED` and `LINEAR`.
+  - They have `IN_FENCE_FD`, `FB_DAMAGE_CLIPS`, `rotation`, `alpha`, `pixel blend mode`, `zpos`,
+    `IN_FORMATS_ASYNC` and `SCALING_FILTER`.
+  - The cursor plane takes only `ARGB8888` `LINEAR` (the host's cursor images are exactly that)
+    and has `SIZE_HINTS`.
+- The run showed Niri's cursor on pipe B (plane 180 on CRTC 185).

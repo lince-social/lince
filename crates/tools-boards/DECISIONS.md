@@ -16,6 +16,11 @@ workstream delivers; **reading**: a choice between possible readings.
   lines (`05ah` step 1). The old modules were read for *what* only; nothing of their structure,
   state handling or update loops is carried over. A line where the design has a better answer is
   marked "changed" with the design's default.
+- **B-28 — The contracts with the Program are typed, in this crate** (`main`'s request). The queries the boards
+  subscribe to are `queries::BoardQuery` (one variant per query, typed fields; `to_query` writes the text a
+  subscription carries, `queries::parse` reads it back for the Program's adapter); the actions are
+  `outbox::Action` (`json` writes a `Request::Action`'s action, `Action::parse` reads it). Both round-trip in
+  tests. The crate has no date library, so days are day counts (`date`).
 - **B-02 — Line prefixes**: N notifications, A the assertion view, E the assertion editor, C the
   calendar, T threads, M communication (media preview and calls), O the ontology. Tests name the
   lines they check.
@@ -145,13 +150,45 @@ Sent on 24 November (11:20):
 | P1 — serve `notices` from the backend's log (key range apart from Record ids; fields `source`, `message`, `occurrences`, `last_seen`; `Request::Delete` → dismiss) | Program | N34–N43 | tests feed the rows |
 | P2 — place the bell, the panel and the toast stack in a screen-space layer | Program, Stage | N1, N7, N23 | placed on the canvas in tests |
 | P3 — shell events `open-information`, `notifications-opened`, `edit-mode-opened` | Program | N6, N17 | emitted and heard in tests |
-| C1 — receipts per mutation id observable by components | Content | refusals of creates and deletes (B-12) | none: hidden until removed |
-| C2 — a generic backend action request with the created id in its receipt | Content, Program | assertions, threads, ontology, calls | a typed outbox drained by tests |
-| C3 — a change signal for Local fields (text, caret) | Content | completion while typing (E23, T56) | completion on Tab |
-| C4 — Enter on key repeat must not submit a field | Content | Todo #31, T36 | none |
-| C5 — polite live regions in `Semantics` | Content | N31, status lines | none |
-| C6 — a list keeps its estimate for rows added later | Content | lists made empty then filled build every row | lists made with their current count |
+| C1 — receipts per mutation id observable by components | Content | refusals of creates and deletes (B-12) | landed (0d16c214): `World::receipt`, in use |
+| C2 — a generic backend action request with the created id in its receipt | Content, Program | assertions, threads, ontology, calls | landed (0d16c214): `Request::Action`, in use; the Program translates after its measurements |
+| C3 — a change signal for Local fields (text, caret) | Content | completion while typing (E23, T56) | landed (4cb6c8de): `World::field_value`, in use |
+| C4 — Enter on key repeat must not submit a field | Content | Todo #31, T36 | already in (C-48) |
+| C5 — polite live regions in `Semantics` | Content | N31, status lines | landed (4cb6c8de), in use |
+| C6 — a list keeps its estimate for rows added later | Content | lists made empty then filled build every row | landed (4cb6c8de); lists still made with their current count |
 | C7 — stick-to-end for plain scroll containers | Content | the toast stack (B-14) | landed (4cb6c8de), in use |
-| S1 — focus hand-over across items | Stage, wire | N9, N30 | Content's own focus moves |
-| S2 — wheel delivery to regions that ask for it | Stage, Content | C38 | buttons and keys |
+| S1 — focus hand-over across items | Stage, wire | N9, N30 | in (fa370882, C-54): Content's focus call on another item moves the Stage's focus |
+| S2 — wheel delivery to regions that ask for it | Stage, Content | C38 | in (fa370882): `Handlers::wheel`, in use |
 | S3 — image and surface rows in Content | Content, Stage | M29, T72 | placeholders |
+
+## Measurements (24 November, `05ah` step 6)
+
+Content time per event on the stage double (Content's handlers, turns and deferred units; no GPU), from
+`examples/measure.rs` built with the `fast` profile, run three times per session under the measuring lock
+(`scripts/measure.sh`). **Conditions: taken under load** — the owner's desktop in use, other workstreams' builds
+running (session 1: one `lince-interface` test build, load average about 20; session 2: load average 9–15),
+package temperature 91–94 °C, CPU at 2.8 GHz. Each figure: the median of the three runs' medians, and the range
+of the run medians. Computations: the most one event ran (also asserted under a bound in the tests).
+
+| Event | Session 1 | Session 2 | Computations |
+| --- | --- | --- | --- |
+| Notifications: a new notice (toast, badge, the oldest evicted) | — | 94.5 µs (85.0–157.4) | ≤ 11 |
+| Notifications: a repeat (one count patch) | — | 47.2 µs (45.6–94.1) | ≤ 2 |
+| Notifications: opening the panel over 63 notices | — | 565 µs (481–692) | — |
+| Notifications: deleting a notice from the panel | — | 574 µs (467–702) | — |
+| Assertion editor: a renamed target reaching its chip | 33.7 µs (31.2–36.0) | 36.7 µs (33.7–38.7) | 1 |
+| Assertion editor: an entry of two assertions becoming chips | 303 µs (282–444) | 421 µs (318–436) | — |
+| Assertion view: choosing the assertion that orders 1,000 Records | 5.69 ms (5.59–6.39) | 6.29 ms (5.77–11.81) | — |
+| Assertion view: renumbering 1,000 Records at once | 3.29 ms (3.17–3.77) | 4.39 ms (3.58–6.42) | — |
+| Calendar: one Record's date moving its entry (200 Records in the month) | 830 µs (773–853) | 931 µs (915–1,034) | ≤ 18 |
+| Calendar: the next month (the range and 42 cells) | 344 µs (328–350) | 355 µs (348–360) | — |
+
+Idle: no computation and no transaction (asserted in the notification tests); on the real Stage an idle scene
+composes no frame (`tests/null_stage.rs`).
+
+Readings: a notice, a repeat and a renamed target cost what the design expects (tens of µs, a handful of
+computations). Three costs are above it and are the next work: the calendar recomputes its day map over every
+row of the month on a date change (O(rows); per-Record contributions would make it the two cells' work), and the
+assertion view parses every listed Record's assertions JSON and sorts all of them when the assertion is chosen
+(the backend's order and assertion rows remove both, B-15). Renumbering 1,000 Records is one action each, sent
+at once.

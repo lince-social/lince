@@ -191,14 +191,20 @@ fn main() {
         let c0 = d.content_ns;
         d.click_at([r[0] + r[2] * 0.5, r[1] + r[3] * 0.5]);
         open.push((d.content_ns - c0) as f64 / 1e3);
-        let del = d.find(Role::Button, "Delete notification").expect("a card");
+        let all = d.c.access.as_ref().map(|a| a.find_all(Role::Button, "Delete notification")).unwrap_or_default();
+        let del = all.into_iter().filter(|n| d.visible(*n)).min_by(|a, b| d.node_rect(*a).unwrap()[1].total_cmp(&d.node_rect(*b).unwrap()[1])).expect("a card");
         let r = d.node_rect(del).unwrap();
         let c0 = d.content_ns;
         d.click_at([r[0] + r[2] * 0.5, r[1] + r[3] * 0.5]);
         delete.push((d.content_ns - c0) as f64 / 1e3);
         // The backend confirms the deletion and a new notice replaces it; the panel closes.
         let gone = d.c.w.store.out.iter().rev().find_map(|q| if let lince_content::bus::Request::Delete { record, .. } = q { Some(*record) } else { None }).unwrap();
-        let at = d.c.w.store.subs[&SUB].keys.iter().position(|k| *k == gone).unwrap() as u32;
+        let Some(at) = d.c.w.store.subs[&SUB].keys.iter().position(|k| *k == gone).map(|i| i as u32) else {
+            let log = b.notices(d.w(), SUB);
+            d.w().set(log.panel_open, false);
+            d.pump();
+            continue;
+        };
         let key = 9000 + rev;
         d.c.bus.push_back(Envelope { stamp: rev + 1, body: Body::Delta(Box::new(Delta { sub: SUB, base: rev, rev: rev + 1, total: 63, list: smallvec![ListOp::Remove { at }, ListOp::Insert { at: 62, key, row: Some(Box::new(notice(key, "Replacement", 1))) }], patches: smallvec![] })) });
         rev += 1;

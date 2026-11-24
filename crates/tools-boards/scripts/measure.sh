@@ -20,7 +20,11 @@ fi
 ( set -o noclobber; printf 'workstream=boards %s measure: Content time per event of the boards\n' "$(date -Is)" > "$LOCK" ) 2>/dev/null || { echo "measure: could not take the lock" >&2; exit 75; }
 trap 'rm -f "$LOCK"' EXIT
 mkdir -p "$OUT"
-"$REPO/.agents/reports/interface-architecture/tools/wait-quiet.sh" boards 15 || { echo "measure: the machine never went quiet" >&2; exit 1; }
+# Quiet for 30 s, or after MEASURE_QUIET_MAX minutes (default 10) measure anyway, labelled with
+# MEASURE_LABEL (what was running), as `main` asks when another workstream's build cannot be waited out.
+LABEL="quiet"
+"$REPO/.agents/reports/interface-architecture/tools/wait-quiet.sh" boards "${MEASURE_QUIET_MAX:-10}" || LABEL="${MEASURE_LABEL:-not quiet: other work running}"
+echo "conditions: $LABEL" > "$OUT/label.txt"
 ambient() {
   echo "date: $(date -Is)"
   echo "loadavg: $(cat /proc/loadavg)"
@@ -34,7 +38,7 @@ ambient() {
   echo "top cpu users:"; top -b -n 1 -o %CPU | sed -n '7,14p'
 }
 for run in 1 2 3; do
-  ambient > "$OUT/run$run.ambient.txt"
+  { echo "label: $LABEL"; ambient; } > "$OUT/run$run.ambient.txt"
   "$BIN" > "$OUT/run$run.txt" 2>&1
   echo "run $run done" >&2
 done

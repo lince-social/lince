@@ -71,6 +71,17 @@ something that stands in until a later round.
   geometry; the Stage appends them after the window ("popups last"). `surface_under(root, p)`
   walks popups then subsurfaces top-down with input regions, for the Stage's hit test.
 
+- **S-08 — Whole windows for the Stage** (gap; fits `lince_stage::surfaces`). Besides the raw
+  subsurface trees, `WindowTreeChanged` reports every visible surface of a toplevel, bar or lock
+  surface — subsurfaces, then popups (newest on top) with their own subtrees — in paint order,
+  with offsets from the root surface's origin and sizes: what `set_window_tree` takes. Offsets are
+  from the root *surface*, not its window geometry; a toplevel's commits carry the geometry for a
+  caller that places by the frame. `surface_under` walks the same list in reverse.
+
+- **S-09 — The first attach says when to import** (gap). `Buffer::first` is true at the commit
+  that attaches a buffer for the first time; the Program imports it then (the Stage refuses a
+  duplicate import) and destroys the import at `BufferDestroyed`.
+
 - **S-07 — Subsurface position and stacking follow Smithay** (deviation, inherited). The protocol
   applies `set_position` and `place_above/below` on the parent's commit. Smithay applies the
   position with the child's own state and the stacking at once; this crate reports both at the

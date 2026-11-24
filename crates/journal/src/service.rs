@@ -15,8 +15,8 @@ use std::sync::mpsc;
 use std::thread::{self, JoinHandle, Thread};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use crate::core::{Config, JournalCore, SnapshotJob, Stats};
-use crate::op::{ApplyError, Batch, UndoGroup};
+use crate::core::{Cleanup, Config, JournalCore, Nanos, SnapshotJob, Stats, SyncTask};
+use lince_scene::op::{ApplyError, Batch, UndoGroup};
 use crate::recover::Recovered;
 use crate::storage::{DirStorage, Storage};
 
@@ -275,7 +275,7 @@ fn wall_ms() -> u64 {
 /// Among drained messages, drops a single-op, non-undoable batch when a later one replaces the
 /// same field of the same item (camera, summary) and nothing in between creates or removes it.
 fn coalesce(drained: &mut Vec<(usize, Msg)>) {
-    let mut newest: HashSet<(u8, crate::Pid)> = HashSet::new();
+    let mut newest: HashSet<(u8, lince_scene::Pid)> = HashSet::new();
     let mut drop = vec![false; drained.len()];
     for (i, (_, msg)) in drained.iter().enumerate().rev() {
         let Msg::Batch(batch) = msg else { continue };
@@ -299,8 +299,41 @@ fn coalesce(drained: &mut Vec<(usize, Msg)>) {
     });
 }
 
+/// Work of the writer thread.
+enum WriterJob {
+    Write(SnapshotJob),
+    Remove(Cleanup),
+}
+
+/// A snapshot written by the writer thread, or old files removed.
+enum Written {
+    Snapshot { seq: u64, bytes: u64, encode: Duration, write: Duration, result: io::Result<()> },
+    Removed(io::Result<()>),
+}
+
+/// A sync run by the syncer thread.
+struct Synced {
+    id: u64,
+    took: Duration,
+    ended: Nanos,
+    result: io::Result<()>,
+}
+
+/// One helper thread that runs jobs in order and wakes the journal after each.
+fn helper<J: Send + 'static, D: Send + 'static>(name: &str, journal: Thread, mut work: impl FnMut(J) -> D + Send + 'static) -> io::Result<(mpsc::Sender<J>, mpsc::Receiver<D>, JoinHandle<()>)> {
+    let (job_tx, job_rx) = mpsc::channel::<J>();
+    let (done_tx, done_rx) = mpsc::channel::<D>();
+    let handle = thread::Builder::new().name(name.into()).spawn(move || {
+        while let Ok(job) = job_rx.recv() {
+            let _ = done_tx.send(work(job));
+            journal.unpark();
+        }
+    })?;
+    Ok((job_tx, done_rx, handle))
+}
+
 fn run<S: Storage>(mut core: JournalCore<S>, mut lanes: Vec<Lane>, mut events: rtrb::Producer<Event>, shared: Arc<Shared>, epoch: Instant) -> Stats {
-    let now = || epoch.elapsed().as_nanos() as u64;
+    let now = move || epoch.elapsed().as_nanos() as u64;
     let emit = |events: &mut rtrb::Producer<Event>, e: Event| {
         let _ = events.push(e);
     };
@@ -308,28 +341,40 @@ fn run<S: Storage>(mut core: JournalCore<S>, mut lanes: Vec<Lane>, mut events: r
         shared.failed.store(true, Ordering::Release);
         let _ = events.push(Event::SaveFailed(e.to_string()));
     };
-    let (job_tx, job_rx) = mpsc::channel::<SnapshotJob>();
-    let (done_tx, done_rx) = mpsc::channel::<(u64, u64, io::Result<()>, Duration)>();
-    let mut writer_storage = core.storage().snapshot_writer();
     let me = thread::current();
-    let writer = thread::Builder::new().name("journal-snapshot".into()).spawn(move || {
-        while let Ok(job) = job_rx.recv() {
-            let t0 = Instant::now();
-            let result = writer_storage.write(job.seq, &job.bytes);
-            let _ = done_tx.send((job.seq, job.bytes.len() as u64, result, t0.elapsed()));
-            me.unpark();
-        }
+    // `fdatasync` on its own thread: a slow disk delays durability, never the next append, so a
+    // crash of the process loses only what has not reached this thread.
+    let syncer = helper("journal-sync", me.clone(), move |task: SyncTask| {
+        let t0 = Instant::now();
+        let result = task.run.run();
+        Synced { id: task.id, took: t0.elapsed(), ended: now(), result }
     });
-    let writer = match writer {
-        Ok(handle) => Some(handle),
-        Err(e) => {
-            fail(&mut events, &e);
-            None
+    let mut writer_storage = core.storage().snapshot_writer();
+    let writer = helper("journal-snapshot", me, move |job: WriterJob| match job {
+        WriterJob::Write(job) => {
+            let t0 = Instant::now();
+            let bytes = job.encode();
+            let encode = t0.elapsed();
+            let result = writer_storage.write(job.seq, &bytes);
+            Written::Snapshot { seq: job.seq, bytes: bytes.len() as u64, encode, write: t0.elapsed() - encode, result }
         }
+        WriterJob::Remove(cleanup) => Written::Removed(writer_storage.remove(&cleanup.snapshots, &cleanup.segments)),
+    });
+    let (Ok((sync_tx, sync_rx, sync_thread)), Ok((snap_tx, snap_rx, snap_thread))) = (syncer, writer) else {
+        fail(&mut events, &io::Error::other("the journal's helper threads could not start"));
+        let _ = core.sync_now(&now);
+        return core.stats().clone();
     };
     let mut drained: Vec<(usize, Msg)> = Vec::new();
-    let mut flushes: Vec<(usize, u64, Option<Thread>)> = Vec::new();
+    // Flushes waiting for a sync task: (task, lane, token, waiter).
+    let mut waiting: Vec<(u64, usize, u64, Option<Thread>)> = Vec::new();
     let mut want_snapshot = false;
+    let ack = |lanes: &[Lane], lane: usize, token: u64, waiter: Option<Thread>| {
+        lanes[lane].acked.fetch_max(token, Ordering::AcqRel);
+        if let Some(w) = waiter {
+            w.unpark();
+        }
+    };
     loop {
         let stopping = shared.stop.load(Ordering::Acquire);
         for (i, lane) in lanes.iter_mut().enumerate() {
@@ -339,6 +384,7 @@ fn run<S: Storage>(mut core: JournalCore<S>, mut lanes: Vec<Lane>, mut events: r
         }
         coalesce(&mut drained);
         let (t, wall) = (now(), wall_ms());
+        let mut flushes = Vec::new();
         for (lane, msg) in drained.drain(..) {
             match msg {
                 Msg::Batch(batch) => {
@@ -355,20 +401,33 @@ fn run<S: Storage>(mut core: JournalCore<S>, mut lanes: Vec<Lane>, mut events: r
             }
         }
         if !flushes.is_empty() {
-            if let Err(e) = core.sync() {
-                fail(&mut events, &e);
-            }
-            for (lane, token, waiter) in flushes.drain(..) {
-                lanes[lane].acked.fetch_max(token, Ordering::AcqRel);
-                if let Some(w) = waiter {
-                    w.unpark();
+            // A flush waits for a sync that covers everything its sender pushed before it.
+            let covering = match core.begin_sync() {
+                Ok(Some(task)) => {
+                    let id = task.id;
+                    let _ = sync_tx.send(task);
+                    Some(id)
+                }
+                Ok(None) => core.last_sync_in_flight(),
+                Err(e) => {
+                    fail(&mut events, &e);
+                    None
+                }
+            };
+            for (lane, token, waiter) in flushes {
+                match covering {
+                    Some(id) => waiting.push((id, lane, token, waiter)),
+                    None => ack(&lanes, lane, token, waiter),
                 }
             }
         }
         match core.tick(now(), wall) {
             Ok(tick) => {
+                for task in tick.syncs {
+                    let _ = sync_tx.send(task);
+                }
                 if let Some(job) = tick.snapshot {
-                    let _ = job_tx.send(job);
+                    let _ = snap_tx.send(WriterJob::Write(job));
                 }
                 if tick.overrun {
                     emit(&mut events, Event::SnapshotSlow);
@@ -379,29 +438,52 @@ fn run<S: Storage>(mut core: JournalCore<S>, mut lanes: Vec<Lane>, mut events: r
         if want_snapshot && !core.snapshot_pending() {
             want_snapshot = false;
             match core.start_snapshot(now(), wall) {
-                Ok(Some(job)) => {
-                    let _ = job_tx.send(job);
+                Ok((sync, job)) => {
+                    if let Some(task) = sync {
+                        let _ = sync_tx.send(task);
+                    }
+                    if let Some(job) = job {
+                        let _ = snap_tx.send(WriterJob::Write(job));
+                    }
                 }
-                Ok(None) => {}
                 Err(e) => fail(&mut events, &e),
             }
         }
-        while let Ok((seq, bytes, result, write)) = done_rx.try_recv() {
-            let ok = result.is_ok();
-            match core.finish_snapshot(seq, result, now()) {
-                Ok(()) if ok => emit(&mut events, Event::Snapshot { seq, bytes, write }),
-                Ok(()) => {}
-                Err(e) => fail(&mut events, &e),
-            }
-        }
-        if stopping {
-            if lanes.iter().any(|l| !l.rx.is_empty()) {
-                continue;
-            }
-            if let Err(e) = core.close() {
+        while let Ok(done) = sync_rx.try_recv() {
+            if let Err(e) = core.finish_sync(done.id, done.result, done.took, done.ended) {
                 fail(&mut events, &e);
             }
+            waiting.retain(|(id, lane, token, waiter)| {
+                let done_now = *id <= done.id;
+                if done_now {
+                    ack(&lanes, *lane, *token, waiter.clone());
+                }
+                !done_now
+            });
+        }
+        while let Ok(written) = snap_rx.try_recv() {
+            match written {
+                Written::Snapshot { seq, bytes, encode, write, result } => {
+                    core.note_snapshot(bytes, encode);
+                    match core.finish_snapshot(seq, result, now()) {
+                        Ok(cleanup) => {
+                            emit(&mut events, Event::Snapshot { seq, bytes, write });
+                            if !cleanup.is_empty() {
+                                let _ = snap_tx.send(WriterJob::Remove(cleanup));
+                            }
+                        }
+                        Err(e) => fail(&mut events, &e),
+                    }
+                }
+                Written::Removed(Err(e)) => fail(&mut events, &e),
+                Written::Removed(Ok(())) => {}
+            }
+        }
+        if stopping && lanes.iter().all(|l| l.rx.is_empty()) {
             break;
+        }
+        if stopping {
+            continue;
         }
         let t = now();
         match core.due() {
@@ -410,13 +492,26 @@ fn run<S: Storage>(mut core: JournalCore<S>, mut lanes: Vec<Lane>, mut events: r
             None => thread::park(),
         }
     }
-    // Let a snapshot being written finish, so its file is either complete or absent.
-    drop(job_tx);
-    if let Some(w) = writer {
-        let _ = w.join();
+    // Quitting (J4): the syncer ends its tasks, then one last sync covers everything received.
+    drop(sync_tx);
+    let _ = sync_thread.join();
+    while let Ok(done) = sync_rx.try_recv() {
+        let _ = core.finish_sync(done.id, done.result, done.took, done.ended);
     }
-    while let Ok((seq, _, result, _)) = done_rx.try_recv() {
-        let _ = core.finish_snapshot(seq, result, now());
+    if let Err(e) = core.sync_now(&now) {
+        fail(&mut events, &e);
+    }
+    for (_, lane, token, waiter) in waiting.drain(..) {
+        ack(&lanes, lane, token, waiter);
+    }
+    // A snapshot being written finishes, so its file is either complete or absent.
+    drop(snap_tx);
+    let _ = snap_thread.join();
+    while let Ok(written) = snap_rx.try_recv() {
+        if let Written::Snapshot { seq, result, .. } = written {
+            // What a last snapshot made unnecessary is removed at the next start.
+            let _ = core.finish_snapshot(seq, result, now());
+        }
     }
     core.stats().clone()
 }

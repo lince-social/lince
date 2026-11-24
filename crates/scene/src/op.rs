@@ -184,6 +184,49 @@ impl SceneOp {
         }
     }
 
+    /// Bytes this op holds, roughly: what an undo receipt costs.
+    pub fn weight(&self) -> usize {
+        fn settings(list: &[(Text, Value)]) -> usize {
+            list.iter().map(|(k, v)| k.len() + v.weight()).sum()
+        }
+        fn content(c: &Content) -> usize {
+            match c {
+                Content::Native { kind } => kind.len(),
+                Content::Record { record, .. } => record.len() + 16,
+                Content::Program { app_id, command } => app_id.len() + command.as_ref().map_or(0, |c| c.len()),
+                Content::Model { source } | Content::Splat { source } => source.len(),
+                _ => 0,
+            }
+        }
+        fn shape(s: &Shape) -> usize {
+            match s {
+                Shape::Polygon(p) | Shape::Freehand(p) => p.len() * 8,
+                _ => 0,
+            }
+        }
+        fn arrangement(a: &Arrangement) -> usize {
+            96 + a.columns.iter().map(|c| 16 + c.tiles.iter().map(|t| 16 + t.members.len() * 16).sum::<usize>()).sum::<usize>()
+        }
+        48 + match self {
+            SceneOp::AddWorkspace(nw) => 256 + nw.workspace.name.len() + nw.workspace.z_order.len() * 16 + arrangement(&nw.workspace.arrangement) + settings(&nw.settings),
+            SceneOp::AddPlacement(np) => {
+                200 + np.placement.summary.title.len() + content(&np.placement.content) + np.area.as_ref().map_or(0, |a| 64 + shape(&a.shape)) + settings(&np.settings)
+            }
+            SceneOp::SetWorkspace { value: WorkspaceValue::Arrangement(a), .. } => arrangement(a),
+            SceneOp::SetWorkspace { value: WorkspaceValue::Name(n), .. } => n.len(),
+            SceneOp::SetPlacement { value: PlacementValue::Content(c), .. } => content(c),
+            SceneOp::SetPlacement { value: PlacementValue::Summary(s), .. } => s.title.len(),
+            SceneOp::SetArea(a) => 64 + shape(&a.shape),
+            SceneOp::AddGroup { group, settings: list } => 64 + group.name.as_ref().map_or(0, |n| n.len()) + settings(list),
+            SceneOp::SetGroup(group) => 64 + group.name.as_ref().map_or(0, |n| n.len()),
+            SceneOp::AddRoom { room, settings: list } => 128 + room.name.len() + settings(list),
+            SceneOp::SetRoom(room) => 128 + room.name.len(),
+            SceneOp::SetOutput { key, output } => key.len() + output.as_ref().map_or(0, |o| 32 + o.history.len() * 16),
+            SceneOp::Setting { key, value, .. } => key.len() + value.as_ref().map_or(0, Value::weight),
+            _ => 48,
+        }
+    }
+
     /// The entity whose existence this op creates or ends, if any: coalescing never crosses it.
     pub fn lifetime_of(&self) -> Option<Pid> {
         match self {

@@ -5,9 +5,9 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use super::*;
-use crate::model::{Scene, Value};
-use crate::op::{SceneOp, WorkspaceValue};
-use crate::pid::Pid;
+use lince_scene::model::{Scene, Value};
+use lince_scene::op::{SceneOp, WorkspaceValue};
+use lince_scene::pid::Pid;
 use crate::recover::recover;
 use crate::storage::DirStorage;
 use crate::testkit::{Rng, random_batch};
@@ -108,7 +108,7 @@ fn snapshots_are_written_on_their_own_and_reported() {
     let (mut journal, _, mut senders) = Journal::open(dir.path(), quick()).expect("open");
     let mut rng = Rng::new(4);
     let mut live = Scene::new();
-    let first = SceneOp::AddWorkspace(Box::new(crate::op::NewWorkspace { workspace: crate::model::Workspace::new(Pid(7), "w", 0), settings: vec![] }));
+    let first = SceneOp::AddWorkspace(Box::new(lince_scene::op::NewWorkspace { workspace: lince_scene::model::Workspace::new(Pid(7), "w", 0), settings: vec![] }));
     live.apply(&first).expect("apply");
     senders[0].push(Batch::one(first));
     for g in 1..=50u64 {
@@ -134,8 +134,8 @@ fn snapshots_are_written_on_their_own_and_reported() {
 fn camera_moves_are_coalesced_but_lifetimes_are_respected() {
     let ws = Pid(1);
     let camera = |x: f64| {
-        let mut cams = crate::model::Cameras::default();
-        cams.flat.centre = crate::model::WorldPos::from_units([x, 0.0, 0.0]);
+        let mut cams = lince_scene::model::Cameras::default();
+        cams.flat.centre = lince_scene::model::WorldPos::from_units([x, 0.0, 0.0]);
         Msg::Batch(Batch::one(SceneOp::SetWorkspace { pid: ws, value: WorkspaceValue::Cameras(cams) }))
     };
     let mut drained = vec![(0, camera(1.0)), (0, camera(2.0)), (0, camera(3.0))];
@@ -250,7 +250,7 @@ fn a_killed_process_loses_at_most_50ms() {
         let dir = tempfile::tempdir().expect("temp dir");
         let mut start = Scene::new();
         for _ in 0..3 {
-            let seed = rng.next();
+            let seed = rng.next_u64();
             let mut child = Command::new(&exe)
                 .args(["--exact", "service::tests::kill_child", "--nocapture", "--test-threads=1"])
                 .env(CHILD_ENV, format!("{}|{seed}", dir.path().display()))

@@ -9,9 +9,9 @@
 use std::fmt;
 use std::sync::Arc;
 
-use crate::model::*;
-use crate::op::*;
-use crate::pid::Pid;
+use lince_scene::model::*;
+use lince_scene::op::*;
+use lince_scene::pid::Pid;
 
 /// Why bytes could not be decoded.
 #[derive(Clone, Debug, PartialEq, Eq)]

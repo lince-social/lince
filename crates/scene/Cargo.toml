@@ -5,7 +5,13 @@ edition = "2024"
 publish = false
 description = "The saved-scene model of the new interface core and its operations: pure data, no I/O."
 
+[features]
+# The seeded generator of scenes, ops and batches, for other crates' tests.
+testkit = []
+
 [dependencies]
+# The random part of persistent ids.
+getrandom = "=0.4.3"
 
 [lints]
 workspace = true

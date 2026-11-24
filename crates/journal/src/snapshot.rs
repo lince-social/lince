@@ -6,8 +6,8 @@
 
 use crate::codec::{Codec, Decoded, Reader, Writer};
 use crate::frame::{self, Frames, Step};
-use crate::model::*;
-use crate::pid::Pid;
+use lince_scene::model::*;
+use lince_scene::pid::Pid;
 
 const HEADER_LEN: usize = 40;
 

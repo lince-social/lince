@@ -4,8 +4,8 @@ use std::io;
 
 use crate::codec::Entry;
 use crate::frame::{self, Frames, Step};
-use crate::model::Scene;
-use crate::op::SceneOp;
+use lince_scene::model::Scene;
+use lince_scene::op::SceneOp;
 use crate::snapshot;
 use crate::storage::{Listing, Storage};
 
@@ -80,7 +80,6 @@ pub fn recover(storage: &dyn Storage) -> io::Result<Recovered> {
     let mut dropped = 0;
     let mut torn_tail = false;
     let mut pending: Vec<(u64, Result<SceneOp, crate::codec::DecodeError>)> = Vec::new();
-    let last_segment = listing.segments.last().copied();
 
     for &base in &listing.segments {
         let bytes = match storage.read_segment(base) {
@@ -93,14 +92,18 @@ pub fn recover(storage: &dyn Storage) -> io::Result<Recovered> {
         // A batch never spans segments: one left open by the previous segment was cut by a crash.
         dropped += pending.len() as u64;
         pending.clear();
-        let Some(header_base) = frame::read_segment_header(&bytes) else {
-            if bytes.len() > frame::SEGMENT_HEADER || Some(base) != last_segment {
-                notices.push(format!("journal segment {base} has an unreadable header and was skipped"));
-            } else {
-                // Created by a crash before its header was durable: nothing was ever in it.
+        let header_base = match frame::read_segment_header(&bytes) {
+            Some(header_base) => header_base,
+            // A durable entry is always a whole frame. With none after the header, the crash
+            // came before the segment's first sync and nothing durable was in it.
+            None if !Frames::new(&bytes, frame::SEGMENT_HEADER).any(|s| matches!(s, Step::Frame { .. })) => {
                 torn_tail = true;
+                continue;
             }
-            continue;
+            None => {
+                notices.push(format!("the header of journal segment {base} is damaged; its entries were read anyway"));
+                base
+            }
         };
         if header_base != base {
             notices.push(format!("journal segment {base} names itself {header_base}"));

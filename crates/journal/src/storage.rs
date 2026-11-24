@@ -16,6 +16,8 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The files present, by number, ascending.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -29,29 +31,47 @@ pub trait Storage: Send + 'static {
     fn list(&self) -> io::Result<Listing>;
     fn read_snapshot(&self, seq: u64) -> io::Result<Vec<u8>>;
     fn read_segment(&self, base: u64) -> io::Result<Vec<u8>>;
-    /// Creates segment `base` holding `header`, durably, and makes it the one appended to. A
-    /// segment of that number that exists already is replaced.
+    /// Creates segment `base` holding `header` and makes it the one appended to; a segment of
+    /// that number that exists already is replaced. Waits for no disk: the file and its name in
+    /// the directory become durable with the segment's first sync.
     fn begin_segment(&mut self, base: u64, header: &[u8]) -> io::Result<()>;
-    /// Appends to the current segment. Not durable until [`Storage::sync`].
+    /// Appends to the current segment. Not durable until a sync of it has run.
     fn append(&mut self, bytes: &[u8]) -> io::Result<()>;
-    /// Makes everything appended so far durable.
-    fn sync(&mut self) -> io::Result<()>;
+    /// A sync of everything appended so far, to run on another thread while appends go on. What
+    /// is appended after this call is not covered by it.
+    fn sync_job(&mut self) -> io::Result<Box<dyn Fsync>>;
+    /// Makes everything appended so far durable, on this thread.
+    fn sync(&mut self) -> io::Result<()> {
+        self.sync_job()?.run()
+    }
     fn remove_segment(&mut self, base: u64) -> io::Result<()>;
     fn remove_snapshot(&mut self, seq: u64) -> io::Result<()>;
-    /// A handle that writes snapshots from another thread.
+    /// A handle that writes snapshots and removes old files from another thread.
     fn snapshot_writer(&self) -> Box<dyn SnapshotWriter>;
 }
 
-/// Writes a snapshot atomically: after a crash either the whole snapshot is there or none of it.
+/// Writes snapshots and removes old files, on the journal's writer thread.
 pub trait SnapshotWriter: Send + 'static {
+    /// Writes a snapshot atomically: after a crash either the whole snapshot is there or none of
+    /// it.
     fn write(&mut self, seq: u64, bytes: &[u8]) -> io::Result<()>;
+    /// Removes snapshots and segments a newer snapshot made unnecessary. A file already gone is
+    /// not an error.
+    fn remove(&mut self, snapshots: &[u64], segments: &[u64]) -> io::Result<()>;
+}
+
+/// A sync made by [`Storage::sync_job`]: `fdatasync` of the segment as it stood.
+pub trait Fsync: Send + 'static {
+    fn run(self: Box<Self>) -> io::Result<()>;
 }
 
 /// The journal's files in a directory.
 #[derive(Debug)]
 pub struct DirStorage {
     dir: PathBuf,
-    current: Option<File>,
+    current: Option<Arc<File>>,
+    /// Whether the current segment's name in the directory is durable yet.
+    named: Arc<AtomicBool>,
     _lock: File,
 }
 
@@ -89,7 +109,7 @@ impl DirStorage {
                 fs::remove_file(dir.join(&name))?;
             }
         }
-        Ok(DirStorage { dir: dir.to_path_buf(), current: None, _lock: lock })
+        Ok(DirStorage { dir: dir.to_path_buf(), current: None, named: Arc::new(AtomicBool::new(false)), _lock: lock })
     }
 
     /// The directory.
@@ -127,23 +147,23 @@ impl Storage for DirStorage {
         let path = self.dir.join(segment_name(base));
         let mut file = OpenOptions::new().create(true).write(true).truncate(true).open(&path)?;
         file.write_all(header)?;
-        file.sync_all()?;
-        sync_dir(&self.dir)?;
-        self.current = Some(file);
+        self.current = Some(Arc::new(file));
+        self.named = Arc::new(AtomicBool::new(false));
         Ok(())
     }
 
     fn append(&mut self, bytes: &[u8]) -> io::Result<()> {
-        match &mut self.current {
-            Some(file) => file.write_all(bytes),
+        match &self.current {
+            // `Write` is implemented for `&File`: the syncer holds the same file meanwhile.
+            Some(file) => (&**file).write_all(bytes),
             None => Err(io::Error::other("no journal segment is open")),
         }
     }
 
-    fn sync(&mut self) -> io::Result<()> {
+    fn sync_job(&mut self) -> io::Result<Box<dyn Fsync>> {
         match &self.current {
-            Some(file) => file.sync_data(),
-            None => Ok(()),
+            Some(file) => Ok(Box::new(DirSync { file: Arc::clone(file), named: Arc::clone(&self.named), dir: self.dir.clone() })),
+            None => Err(io::Error::other("no journal segment is open")),
         }
     }
 
@@ -160,6 +180,24 @@ impl Storage for DirStorage {
     }
 }
 
+struct DirSync {
+    file: Arc<File>,
+    named: Arc<AtomicBool>,
+    dir: PathBuf,
+}
+
+impl Fsync for DirSync {
+    fn run(self: Box<Self>) -> io::Result<()> {
+        self.file.sync_data()?;
+        // The first sync of a segment also makes its name durable.
+        if !self.named.load(Ordering::Acquire) {
+            sync_dir(&self.dir)?;
+            self.named.store(true, Ordering::Release);
+        }
+        Ok(())
+    }
+}
+
 struct DirSnapshotWriter {
     dir: PathBuf,
 }
@@ -173,6 +211,17 @@ impl SnapshotWriter for DirSnapshotWriter {
         drop(file);
         fs::rename(&temp, self.dir.join(snapshot_name(seq)))?;
         sync_dir(&self.dir)
+    }
+
+    fn remove(&mut self, snapshots: &[u64], segments: &[u64]) -> io::Result<()> {
+        let names = snapshots.iter().map(|s| snapshot_name(*s)).chain(segments.iter().map(|b| segment_name(*b)));
+        for name in names {
+            match fs::remove_file(self.dir.join(name)) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+                _ => {}
+            }
+        }
+        Ok(())
     }
 }
 

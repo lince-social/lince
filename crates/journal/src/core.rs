@@ -2,20 +2,23 @@
 //! simulated time against a disk that crashes (`02f` §15.2).
 //!
 //! On every batch: apply to the shadow, append whole checksummed entries at once. Within 50 ms of
-//! the first entry not yet durable: one `fdatasync`. When the oldest change not in a snapshot is
-//! older than the autosave interval: serialise the shadow, start a new segment, hand the bytes to
-//! a writer; when the snapshot is durable, drop what it covers.
+//! the first entry not yet durable: a sync task, which the caller runs on another thread while
+//! appends continue — so a crash of the process loses only what never reached the journal, and a
+//! slow disk delays durability, never the next append. When the oldest change not in a snapshot
+//! is older than the autosave interval: a snapshot task over a copy of the shadow, and a new
+//! segment; when the snapshot is durable, what it covers is dropped.
 
+use std::collections::VecDeque;
 use std::io;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::codec::{Writer, put_entry};
 use crate::frame;
-use crate::model::Scene;
-use crate::op::{ApplyError, Batch};
 use crate::recover::{Recovered, recover};
 use crate::snapshot;
-use crate::storage::Storage;
+use crate::storage::{Fsync, Storage};
+use lince_scene::model::Scene;
+use lince_scene::op::{ApplyError, Batch};
 
 /// Monotonic time in nanoseconds, from an epoch the caller chooses.
 pub type Nanos = u64;
@@ -23,7 +26,8 @@ pub type Nanos = u64;
 /// Timing and retention of the journal.
 #[derive(Clone, Debug)]
 pub struct Config {
-    /// An entry is durable at most this long after it reached the journal (design: 50 ms).
+    /// An entry is durable at most this long after it reached the journal (design: 50 ms), as
+    /// long as the disk's syncs are fast enough to allow it.
     pub durable_within: Duration,
     /// How long the journal waits after the first entry not yet durable to gather more before it
     /// syncs. Shortened automatically when syncs are slow, so `durable_within` still holds.
@@ -49,11 +53,31 @@ impl Default for Config {
     }
 }
 
-/// A snapshot to write, from the shadow as it stood after entry `seq`.
+/// A snapshot to encode and write, of the shadow as it stood after entry `seq`.
 #[derive(Debug)]
 pub struct SnapshotJob {
     pub seq: u64,
-    pub bytes: Vec<u8>,
+    pub wall_ms: u64,
+    pub scene: Scene,
+}
+
+impl SnapshotJob {
+    /// The snapshot file's bytes.
+    pub fn encode(&self) -> Vec<u8> {
+        snapshot::encode(&self.scene, self.seq, self.wall_ms)
+    }
+}
+
+/// A sync to run, then report with [`JournalCore::finish_sync`] in the order the tasks were made.
+pub struct SyncTask {
+    pub id: u64,
+    pub run: Box<dyn Fsync>,
+}
+
+impl std::fmt::Debug for SyncTask {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SyncTask").field("id", &self.id).finish_non_exhaustive()
+    }
 }
 
 /// What one batch did.
@@ -65,10 +89,10 @@ pub struct Pushed {
     pub rejected: Vec<(usize, ApplyError)>,
 }
 
-/// What a tick did.
+/// What a tick asks the caller to do.
 #[derive(Debug, Default)]
 pub struct Tick {
-    pub synced: bool,
+    pub syncs: Vec<SyncTask>,
     pub snapshot: Option<SnapshotJob>,
     /// The snapshot being written passed its deadline (reported once per snapshot).
     pub overrun: bool,
@@ -100,14 +124,18 @@ struct Pending {
     warned: bool,
 }
 
-/// The journal, without its thread.
+/// The journal, without its threads.
 pub struct JournalCore<S: Storage> {
     storage: S,
     shadow: Scene,
     next_seq: u64,
     segments: Vec<u64>,
     snapshots: Vec<u64>,
+    /// The first append not covered by any sync task made so far.
     unsynced_since: Option<Nanos>,
+    /// Sync tasks made and not yet reported, oldest first, with the first append each covers.
+    syncing: VecDeque<(u64, Option<Nanos>)>,
+    next_sync: u64,
     dirty_since: Option<Nanos>,
     pending: Option<Pending>,
     /// Entries framed but not yet handed to the disk (after a write error they wait here).
@@ -166,6 +194,8 @@ impl<S: Storage> JournalCore<S> {
             segments,
             snapshots: recovered.listing.snapshots.clone(),
             unsynced_since: None,
+            syncing: VecDeque::new(),
+            next_sync: 1,
             dirty_since: consolidate.then_some(now),
             pending: None,
             unwritten: Vec::new(),
@@ -199,7 +229,12 @@ impl<S: Storage> JournalCore<S> {
 
     /// Whether everything received so far is durable.
     pub fn is_synced(&self) -> bool {
-        self.unsynced_since.is_none() && self.unwritten.is_empty()
+        self.unsynced_since.is_none() && self.unwritten.is_empty() && self.syncing.is_empty()
+    }
+
+    /// The newest sync task made and not yet reported.
+    pub fn last_sync_in_flight(&self) -> Option<u64> {
+        self.syncing.back().map(|(id, _)| *id)
     }
 
     pub fn snapshot_pending(&self) -> bool {
@@ -267,7 +302,8 @@ impl<S: Storage> JournalCore<S> {
         self.config.commit_delay.min(budget)
     }
 
-    /// The next moment [`JournalCore::tick`] has work, if any.
+    /// The next moment [`JournalCore::tick`] has work, if any. A sync in flight wakes the caller
+    /// when it ends; nothing is due for it before.
     pub fn due(&self) -> Option<Nanos> {
         let floor = self.retry_at.unwrap_or(0);
         let mut due: Option<Nanos> = None;
@@ -275,7 +311,9 @@ impl<S: Storage> JournalCore<S> {
         if !self.unwritten.is_empty() {
             consider(floor);
         }
-        if let Some(t) = self.unsynced_since {
+        if let Some(t) = self.unsynced_since
+            && self.syncing.is_empty()
+        {
             consider((t + ns(self.commit_delay())).max(floor));
         }
         if self.pending.is_none()
@@ -291,7 +329,7 @@ impl<S: Storage> JournalCore<S> {
         due
     }
 
-    /// Does what is due at `now`: writes what a disk error held back, syncs, starts a snapshot.
+    /// What is due at `now`: writes what a disk error held back, a sync task, a snapshot task.
     pub fn tick(&mut self, now: Nanos, wall_ms: u64) -> io::Result<Tick> {
         self.see(now);
         let mut out = Tick::default();
@@ -307,60 +345,92 @@ impl<S: Storage> JournalCore<S> {
         }
         self.write_out()?;
         if let Some(t) = self.unsynced_since
+            && self.syncing.is_empty()
             && now >= t + ns(self.commit_delay())
+            && let Some(task) = self.begin_sync()?
         {
-            self.sync()?;
-            out.synced = true;
+            out.syncs.push(task);
         }
         if self.pending.is_none()
             && let Some(d) = self.dirty_since
             && now >= d + ns(self.config.autosave)
         {
-            out.snapshot = self.start_snapshot(now, wall_ms)?;
+            let (sync, job) = self.start_snapshot(now, wall_ms)?;
+            out.syncs.extend(sync);
+            out.snapshot = job;
         }
         Ok(out)
     }
 
-    /// Makes everything received so far durable, now.
-    pub fn sync(&mut self) -> io::Result<()> {
+    /// A sync task covering everything appended so far; `None` when nothing new needs one.
+    pub fn begin_sync(&mut self) -> io::Result<Option<SyncTask>> {
         self.write_out()?;
-        let Some(since) = self.unsynced_since else { return Ok(()) };
-        let t0 = Instant::now();
-        if let Err(e) = self.storage.sync() {
+        if self.unsynced_since.is_none() {
+            return Ok(None);
+        }
+        let run = match self.storage.sync_job() {
+            Ok(run) => run,
+            Err(e) => return Err(self.disk_error(e)),
+        };
+        let id = self.next_sync;
+        self.next_sync += 1;
+        self.syncing.push_back((id, self.unsynced_since.take()));
+        Ok(Some(SyncTask { id, run }))
+    }
+
+    /// Takes the outcome of sync task `id`, which took `took`. Tasks are reported in the order
+    /// they were made. A failed sync leaves its entries not durable; they are synced again.
+    pub fn finish_sync(&mut self, id: u64, result: io::Result<()>, took: Duration, now: Nanos) -> io::Result<()> {
+        self.see(now);
+        let Some(at) = self.syncing.iter().position(|(task, _)| *task == id) else { return Ok(()) };
+        let (_, covers) = self.syncing.remove(at).unwrap_or((id, None));
+        if let Err(e) = result {
+            if let Some(since) = covers {
+                self.unsynced_since = Some(self.unsynced_since.map_or(since, |u| u.min(since)));
+            }
             return Err(self.disk_error(e));
         }
-        let took = t0.elapsed().as_nanos() as u64;
+        let took = ns(took);
         self.recent_sync_ns[self.recent_at] = took;
         self.recent_at = (self.recent_at + 1) % self.recent_sync_ns.len();
         self.stats.syncs += 1;
         self.stats.sync_ns_total += took;
         self.stats.sync_ns_max = self.stats.sync_ns_max.max(took);
-        let durable = self.clock.saturating_sub(since) + took;
-        self.stats.durable_ns_max = self.stats.durable_ns_max.max(durable);
-        self.stats.durable_hist_10ms[((durable / 10_000_000) as usize).min(7)] += 1;
-        self.unsynced_since = None;
-        self.retry_at = None;
+        if let Some(since) = covers {
+            let durable = now.saturating_sub(since);
+            self.stats.durable_ns_max = self.stats.durable_ns_max.max(durable);
+            self.stats.durable_hist_10ms[((durable / 10_000_000) as usize).min(7)] += 1;
+        }
         Ok(())
     }
 
-    /// Serialises the shadow and begins a new segment; the returned job must be written and then
-    /// reported with [`JournalCore::finish_snapshot`]. `None` when nothing changed since the last
-    /// snapshot or one is being written.
-    pub fn start_snapshot(&mut self, now: Nanos, wall_ms: u64) -> io::Result<Option<SnapshotJob>> {
+    /// Makes everything received so far durable on this thread (quitting, tests). `clock` reads
+    /// the caller's time before and after the sync. Tasks in flight elsewhere are reported as
+    /// usual.
+    pub fn sync_now(&mut self, clock: &dyn Fn() -> Nanos) -> io::Result<()> {
+        let start = clock();
+        self.see(start);
+        let Some(task) = self.begin_sync()? else { return Ok(()) };
+        let result = task.run.run();
+        let end = clock();
+        self.finish_sync(task.id, result, Duration::from_nanos(end.saturating_sub(start)), end)
+    }
+
+    /// Starts a snapshot of the shadow after the last entry and begins a new segment. Returns the
+    /// sync task that makes the old segment durable on its own (the snapshot is not durable yet)
+    /// and the job, to encode and write elsewhere and report with
+    /// [`JournalCore::finish_snapshot`]. No job when nothing changed or one is being written.
+    pub fn start_snapshot(&mut self, now: Nanos, wall_ms: u64) -> io::Result<(Option<SyncTask>, Option<SnapshotJob>)> {
         self.see(now);
         if self.pending.is_some() {
-            return Ok(None);
+            return Ok((None, None));
         }
         let seq = self.next_seq - 1;
         if seq == 0 || self.snapshots.last() == Some(&seq) {
             self.dirty_since = None;
-            return Ok(None);
+            return Ok((None, None));
         }
-        // Until the snapshot is durable, the old segment must be durable on its own.
-        self.sync()?;
-        let t0 = Instant::now();
-        let bytes = snapshot::encode(&self.shadow, seq, wall_ms);
-        self.stats.snapshot_encode_ns_max = self.stats.snapshot_encode_ns_max.max(t0.elapsed().as_nanos() as u64);
+        let sync = self.begin_sync()?;
         let base = self.next_seq;
         if let Err(e) = self.storage.begin_segment(base, &frame::segment_header(base)) {
             return Err(self.disk_error(e));
@@ -370,14 +440,20 @@ impl<S: Storage> JournalCore<S> {
         }
         self.pending = Some(Pending { seq, started: now, warned: false });
         self.dirty_since = None;
-        self.stats.snapshot_bytes_last = bytes.len() as u64;
-        Ok(Some(SnapshotJob { seq, bytes }))
+        Ok((sync, Some(SnapshotJob { seq, wall_ms, scene: self.shadow.clone() })))
     }
 
-    /// Takes the outcome of writing snapshot `seq`. On success, drops snapshots beyond the kept
-    /// number and every segment that only covers entries in the oldest kept snapshot. On failure
-    /// nothing is dropped and another snapshot is attempted after the autosave interval.
-    pub fn finish_snapshot(&mut self, seq: u64, result: io::Result<()>, now: Nanos) -> io::Result<()> {
+    /// Notes the size and encoding time of a snapshot for the stats.
+    pub fn note_snapshot(&mut self, bytes: u64, encode: Duration) {
+        self.stats.snapshot_bytes_last = bytes;
+        self.stats.snapshot_encode_ns_max = self.stats.snapshot_encode_ns_max.max(ns(encode));
+    }
+
+    /// Takes the outcome of writing snapshot `seq`. On success, returns the snapshots beyond the
+    /// kept number and every segment that only covers entries in the oldest kept snapshot, to be
+    /// removed on the writer thread. On failure nothing is dropped and another snapshot is
+    /// attempted after the autosave interval.
+    pub fn finish_snapshot(&mut self, seq: u64, result: io::Result<()>, now: Nanos) -> io::Result<Cleanup> {
         self.see(now);
         if self.pending.as_ref().is_some_and(|p| p.seq == seq) {
             self.pending = None;
@@ -392,10 +468,8 @@ impl<S: Storage> JournalCore<S> {
             self.snapshots.sort_unstable();
         }
         let keep = self.config.keep_snapshots.max(1);
-        while self.snapshots.len() > keep {
-            let old = self.snapshots.remove(0);
-            ignore_missing(self.storage.remove_snapshot(old))?;
-        }
+        let excess = self.snapshots.len().saturating_sub(keep);
+        let snapshots: Vec<u64> = self.snapshots.drain(..excess).collect();
         let oldest = self.snapshots[0];
         // Segment i holds entries [base_i, base_(i+1)); it can go when all of them are in `oldest`.
         let mut keep_from = 0;
@@ -404,23 +478,21 @@ impl<S: Storage> JournalCore<S> {
                 keep_from = i + 1;
             }
         }
-        for base in self.segments.drain(..keep_from).collect::<Vec<_>>() {
-            ignore_missing(self.storage.remove_segment(base))?;
-        }
-        Ok(())
-    }
-
-    /// Writes and syncs everything received; for quitting (J4).
-    pub fn close(&mut self) -> io::Result<()> {
-        self.retry_at = None;
-        self.sync()
+        let segments = self.segments.drain(..keep_from).collect();
+        Ok(Cleanup { snapshots, segments })
     }
 }
 
-fn ignore_missing(r: io::Result<()>) -> io::Result<()> {
-    match r {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-        other => other,
+/// Files a durable snapshot made unnecessary.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Cleanup {
+    pub snapshots: Vec<u64>,
+    pub segments: Vec<u64>,
+}
+
+impl Cleanup {
+    pub fn is_empty(&self) -> bool {
+        self.snapshots.is_empty() && self.segments.is_empty()
     }
 }
 

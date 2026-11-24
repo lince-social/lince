@@ -1,3 +1,33 @@
 //! The saved-scene model of the new interface core and its operations: pure data, no I/O.
 //!
-//! Owned by the Program workstream. The Stage emits these operations; the journal stores them.
+//! What survives a restart of the canvas (`02a` §2.1, `02c` §6.1, `02f` Part 15): placements
+//! with persistent ids, workspaces with their cameras, arrangement and stacking order, Areas,
+//! groups, rooms, outputs and settings. Every change to it is one [`SceneOp`]; applying an op to
+//! a [`Scene`] returns its guarded inverse, from which [`UndoHistory`] undoes user actions without
+//! overwriting later changes (R20).
+//!
+//! The Stage emits these ops; the journal (`lince-journal`) stores them and keeps a copy of the
+//! scene. This crate opens no file and starts no thread, so the Stage may depend on it (I1).
+//! Owned by the Program workstream; decisions are in `crates/next/DECISIONS.md` (J-*).
+//!
+//! | Module | Contents |
+//! | --- | --- |
+//! | [`pid`] | Persistent ids |
+//! | [`model`] | The saved scene |
+//! | [`op`] | Scene operations, how they apply, their guarded inverses |
+//! | [`undo`] | Receipts of the last 16 user actions, checked before they apply |
+
+#![forbid(unsafe_code)]
+
+pub mod model;
+pub mod op;
+pub mod pid;
+pub mod undo;
+
+#[cfg(any(test, feature = "testkit"))]
+pub mod testkit;
+
+pub use model::*;
+pub use op::{ApplyError, Batch, Entity, Expect, Guarded, NewPlacement, NewWorkspace, PlacementValue, SceneOp, UndoGroup, WorkspaceValue, ZAt};
+pub use pid::Pid;
+pub use undo::{Conflict, SceneState, UndoHistory, UndoReceipt, Undone};

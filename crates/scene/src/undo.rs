@@ -8,7 +8,6 @@
 
 use std::collections::VecDeque;
 
-use crate::codec::encoded_len;
 use crate::model::Scene;
 use crate::op::{ApplyError, Expect, Guarded, SceneOp, UndoGroup};
 
@@ -105,7 +104,7 @@ impl UndoHistory {
         if group == 0 || inverse.is_empty() {
             return;
         }
-        let bytes: usize = inverse.iter().map(|g| encoded_len(&g.op) + 32).sum();
+        let bytes: usize = inverse.iter().map(|g| g.op.weight() + 32).sum();
         match self.receipts.back_mut() {
             Some(last) if last.group == group => {
                 last.parts.push(inverse);

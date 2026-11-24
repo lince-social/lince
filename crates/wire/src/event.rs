@@ -165,6 +165,10 @@ pub enum UiEvent {
     Block { index: u16, grant: BlockGrant },
     /// The cards of a `ShellRequest::Spawn` exist: `(row key, item)` for each.
     Spawned { owner: ItemId, batch: u32, items: Vec<(u64, ItemId)> },
+    /// A `ShellRequest::Image` for `slot` was refused: a side above the device's limit (at most
+    /// [`crate::gpu::slots::MAX_IMAGE_SIDE`]), malformed pixels, or no GPU memory or texture
+    /// slot for it. The slot is left empty (its prims draw nothing); Content may retry smaller.
+    ImageFailed { slot: u32 },
     /// Area `key` of `item` (0: the item's own Area) is `area` of `world` in Dynamics, so that
     /// Content can send it rules (`DynCmd::SetRules`) and resume it.
     AreaOf { item: ItemId, key: u32, world: crate::dynamics::WorldId, area: crate::dynamics::AreaId },

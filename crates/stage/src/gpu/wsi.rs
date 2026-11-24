@@ -223,6 +223,12 @@ impl WaylandTap {
         TapStopper { conn: self.conn.clone(), qh: self.queue.handle(), stop: Arc::new(std::sync::atomic::AtomicBool::new(false)) }
     }
 
+    /// The toolkit's Wayland connection, as a safe handle: for objects of the host's own (a seat
+    /// on an event queue of the nested host's), so that reaching the foreign display stays here.
+    pub fn connection(&self) -> Connection {
+        self.conn.clone()
+    }
+
     /// Body of the tap thread: blocks on the connection, dispatches this queue, and forwards
     /// what the host compositor reported. The toolkit's own reader may consume the socket's
     /// readiness without waking anyone for this queue, so the tap has a reader of its own

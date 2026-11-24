@@ -203,6 +203,10 @@ pub mod chunk_flags {
     pub const HAS_TEXT: u32 = 1;
     pub const OPAQUE: u32 = 2;
     pub const OVER_EFFECT: u32 = 4;
+    /// The chunk contains `Image` prims. The Stage reads flagged chunks once, when they are
+    /// applied, to learn their image slots, and damages them itself when a slot's texture lands,
+    /// is replaced or is dropped. Image prims in an unflagged chunk get no such damage.
+    pub const HAS_IMAGE: u32 = 8;
 }
 
 /// "No entry" marker.
@@ -233,6 +237,9 @@ pub mod slots {
     pub const SURFACE: u32 = 4_096;
     /// Highest surface slot + 1 (the id field of a prim has 20 bits).
     pub const SURFACE_END: u32 = 1 << 20;
+    /// Longest side of an image Content may send (`ShellRequest::Image`). The Stage refuses a
+    /// side above `min(device limit, MAX_IMAGE_SIDE)` with `UiEvent::ImageFailed`.
+    pub const MAX_IMAGE_SIDE: u32 = 8192;
 }
 
 /// A run of prims in one arena block.

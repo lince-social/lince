@@ -1051,3 +1051,21 @@ assertions, Terms and translations, Record history, Knowledge sources.
 | O79 | no search | each list and chooser has a filter field that narrows its query | **changed** (a long list needs a way in) |
 | O82 | one shared name for every chooser; the status silent; tabs not a tab list | each chooser named by its caption; the status a polite live status; the tabs a tab list with a selected state | **changed** (X3) |
 | O69 | knowledge requests polled every 300 ms | a request's state arrives as a live row | **changed** (nothing runs while idle) |
+
+---
+
+## Status after round 1 (24 November)
+
+What the protocol tests check (the stage double; the real Stage where noted), what is built but not yet
+checked, and what is not built. "Shell or Program" marks lines that belong to the shell, the Program or the
+backend (DECISIONS B-07).
+
+| Tool | Checked by tests | Built, not yet checked | Not built (remaining) | Shell, Program or backend |
+| --- | --- | --- | --- | --- |
+| N | N2–N6, N8–N12, N13 changed, N14–N19, N21–N23, N25–N28, N30, N32, N34, N36, N38, N50–N59, N63 (N5, N21, N63 also through the real Stage) | N20, N24, N29, N31 (polite live region), N33 changed, N65 | N60, N61 (tutorial operations), N64 (Portuguese labels) | N1, N7, N35, N37, N39–N49, N62 |
+| A | A1–A7, A10, A12–A17, A19, A21–A25, A27 changed, A28, A31, A34 changed, A35, A36, A38, A39 changed | A11 (the same Record twice), A15 (choice ignored when gone), A18, A20, A26, A29 | A30, A32, A33 (dragging: B-17) | A8, A9, A37, A40–A45 |
+| E | E3, E5, E7, E9, E11, E12, E15–E33 (E33 changed), E35, E36 changed, E38 changed, E40 changed | E8, E10, E13 ("×" always shown, B-18), E47 | E1, E2, E4 (hosting in cards and forms), E6 (multi-line input), E14, E39, E41–E46, E48 | E34, E37 |
+| C | C2, C5–C7 (C7 changed), C9, C10, C13, C16, C17, C23 changed, C24, C26, C29, C31, C32, C36–C40, C42, C44–C51, C53, C54, C56 | C8, C11, C27, C28, C30, C33, C34/C35 changed, C41, C43 | C58–C69 (the date picker, B-23), C71's toggle | C1, C3, C12, C14, C15, C18–C22, C25, C52, C55, C57, C70, C72–C80 |
+| T | T4–T7, T11, T12, T18, T21, T22 changed, T23 changed, T26 changed, T27, T29, T32, T33 changed, T34, T35, T37 changed, T41 changed, T43, T76 changed | T8, T9, T25, T28 (B-25), T38, T40 | T1–T3, T10, T13–T17, T19, T20, T24, T30, T31, T36, T39, T42, T44–T75, T77–T91 (B-27) | — |
+| M | — | — | M1–M59: not built this round | M2, M3, M51–M54, M57 |
+| O | — | — | O1–O83: not built this round | O5–O10 (queries), O80, O81 |

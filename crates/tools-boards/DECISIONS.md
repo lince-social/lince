@@ -51,6 +51,107 @@ workstream delivers; **reading**: a choice between possible readings.
   it; only `crates/sandbox/examples/media_probe.rs` shows it. It is a developer probe of the media crate, not a
   product capability, so it has no parity lines (M section preamble).
 
+## Notifications
+
+- **B-09 — The notice log reaches Content as a live query, `notices`** (reading of `05ac` §4 and `05f` §1). The
+  design lists notices on the ordered lane; the product's notices are not a stream but a log the backend keeps
+  (64, repeats merged, kept across restarts). Its rows (one per notice: source, message, occurrences, last seen)
+  give the panel and the badge "data as row changes" with no new bus type. The interface keeps only view state
+  (which toasts show, deletions not yet confirmed, the panel open), outside every item. Under load the result
+  lane may skip intermediate states; a skipped count is harmless (a toast shows the newest count), and a notice
+  reported and deleted within one burst may never toast.
+- **B-10 — A toast is a row group of the toast-stack item** (deviation, small). `05ac` §4 makes each toast an item
+  in a screen-space layer. Content cannot create screen-space placements, so the stack is one item the Program
+  places there, and each toast is a keyed group of rows in it: built when it appears, disposed when it closes,
+  moved (not rebuilt) when its notice repeats. What the user sees is the same; per-toast placements wait for a
+  Stage capability.
+- **B-11 — The panel item stays placed while closed** (reading). Content cannot show or hide a placement. The
+  panel draws nothing and has no hit region while closed (the Stage treats an item without regions as
+  transparent), and builds its rows only while open.
+- **B-12 — Deleting is shown at once by hiding** (interim, C1 below). A deleted notice is hidden at once in the
+  panel, the badge and the toasts, and the request goes to the log; it stays hidden until the log removes it.
+  A refused deletion cannot bring it back until receipts are observable by components.
+- **B-13 — A notice's toast returns on any rise of its count** (reading of N27, N28). The count each notice last
+  toasted (or was closed) at is remembered; a higher count toasts again, a closed toast stays closed otherwise.
+- **B-14 — The toast stack scrolls and stays at its end** (resolved). Few toasts sit at the bottom (a
+  bottom-aligned column); past the stack's height it scrolls, kept at its end (`World::scroll_stick_end`) so
+  the newest toast is in view. An earlier real-Stage run never settled with a scroll container; it came from
+  the Stage's then-uncommitted image path, and every run since settles.
+
+## Assertions
+
+- **B-15 — The assertion view reads each Record's `assertions` field as JSON** (interim). Today's backend sends a
+  Record's assertions as a JSON array in a text cell; the view parses it (a small reader of flat objects) to
+  order by the chosen assertion's exact quantity. Ordering by the backend (`{"asc":"#concept"}`) with the
+  chosen quantity as a row field would make a quantity change one list move; asked with the assertion rows
+  (below).
+- **B-16 — The editor's chips are the rows of a per-Record assertion query** (gap, a need for the backend
+  boundary): `assertions of record <id>`, one row per active assertion with the names resolved (`predicate`,
+  `predicate_id`, `target`, `address`, `amount` as exact text, `unit_name`, `role`). A renamed target is then one
+  patch and one chip's text (E11). Completions are a query re-issued per word: `complete concepts: <text>` or
+  `complete records: <text>`, at most 12 rows ranked by the backend (E26).
+- **B-17 — Rows of the assertion view move with "Move up" and "Move down"** (deviation, interim). Content
+  delivers no pointer motion to content nodes yet, so a row cannot be dragged inside the view; the buttons
+  reorder from the pointer and the keyboard alike (A34 changed: the product had no keyboard reordering).
+  Dragging returns when content nodes can receive motion after a press.
+- **B-18 — Chips stack in a column** (deviation, small). The product's chip box wraps chips into lines;
+  Content's rows do not wrap. One chip per line keeps every chip readable; "×" is always shown (Content has no
+  hover yet).
+- **B-19 — An added assertion stays a chip until a row shows it** (reading of `05f` §8 for creates). Accepted
+  and not yet in the rows, it stays; refused, it leaves and only its own text returns to the input with the
+  reason (E36 changed). Through the outbox stand-in until receipts and actions are Content's (C1, C2).
+
+## Calendar
+
+- **B-20 — The backend places timestamps on local dates** (reading of C13, C52). The calendar's query names the
+  month and the zone; rows carry `start_date` and `due_date` as days already in that zone, so Content needs no
+  time-zone database and an unknown zone is the backend's refusal (C50: the zone returns to the last that
+  loaded, with the reason).
+- **B-21 — Each day cell lists all its entries in a list of its own** (C34 changed). 42 virtual lists, each
+  holding only the entries in view; a cell whose entries did not change does not run.
+- **B-22 — Today and the canvas's Areas come from the Program** (gap). `Boards::set_today` (the local date;
+  the Program sets it at local midnight, the one timer the calendar needs, C7) and `Boards::set_areas` (the
+  Protein Areas of the canvas and workspace, C54). Until set, today is UTC's date.
+- **B-23 — The date picker of a Record's date field is not built in this round** (remaining). It belongs with
+  the Record card's date fields (Content's card): a small month grid that writes the field with `mutate`, so
+  the date shows at once everywhere and a refusal reverts it (C65, C66 changed).
+
+## Threads
+
+- **B-24 — Two queries: a Record's threads, and the shown thread's messages newest first** (gap, a need for
+  the backend boundary): `threads of record <id>` and `messages of thread <id>`, the latter with a window of
+  the newest messages in full and keys for the rest. Rows come into view by being built or rebound, so a row
+  beyond the window asks for the next page itself (T23 changed: no "Older messages" button, no 2,000 cap).
+- **B-25 — Tabs are buttons; the shown thread is renamed in its page's title field** (deviation, small). A tab
+  that is itself an editable field cannot tell a click that shows its thread from one that places the caret;
+  the shown thread's title is a field bound to its `head` cell (saved as typed, T28) above the messages.
+- **B-26 — A sent message stays "Sending…" until a row with its text arrives** (reading of `05aa` A, through
+  the outbox until receipts carry the created id). A refusal returns its text to the composer before anything
+  typed meanwhile, with "Not sent: {reason}".
+- **B-27 — This round builds the threads' core** (remaining). Tabs, messages, editing, deleting, sending, Stop
+  and older pages are built and tested; the message tools panel (attachments, references, step lists,
+  questions, dictation, commands, literal text), @mentions, rich message bodies (Markdown, plans, content
+  parts), tool transcripts, the Fiote session controls and conversation pane, private conversations and drafts
+  kept across restarts are not (PARITY T status).
+
 ## Needs sent to `main` (with the local stand-in used meanwhile)
 
 Recorded as they are sent; each names the capability, its owner and the stand-in.
+
+Sent on 24 November (11:20):
+
+| Need | Owner | Why | Stand-in meanwhile |
+| --- | --- | --- | --- |
+| P1 — serve `notices` from the backend's log (key range apart from Record ids; fields `source`, `message`, `occurrences`, `last_seen`; `Request::Delete` → dismiss) | Program | N34–N43 | tests feed the rows |
+| P2 — place the bell, the panel and the toast stack in a screen-space layer | Program, Stage | N1, N7, N23 | placed on the canvas in tests |
+| P3 — shell events `open-information`, `notifications-opened`, `edit-mode-opened` | Program | N6, N17 | emitted and heard in tests |
+| C1 — receipts per mutation id observable by components | Content | refusals of creates and deletes (B-12) | none: hidden until removed |
+| C2 — a generic backend action request with the created id in its receipt | Content, Program | assertions, threads, ontology, calls | a typed outbox drained by tests |
+| C3 — a change signal for Local fields (text, caret) | Content | completion while typing (E23, T56) | completion on Tab |
+| C4 — Enter on key repeat must not submit a field | Content | Todo #31, T36 | none |
+| C5 — polite live regions in `Semantics` | Content | N31, status lines | none |
+| C6 — a list keeps its estimate for rows added later | Content | lists made empty then filled build every row | lists made with their current count |
+| C7 — stick-to-end for plain scroll containers | Content | the toast stack (B-14) | landed (4cb6c8de), in use |
+| S1 — focus hand-over across items | Stage, wire | N9, N30 | Content's own focus moves |
+| S2 — wheel delivery to regions that ask for it | Stage, Content | C38 | buttons and keys |
+| S3 — image and surface rows in Content | Content, Stage | M29, T72 | placeholders |

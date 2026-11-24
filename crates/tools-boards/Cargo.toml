@@ -5,7 +5,18 @@ edition = "2024"
 publish = false
 description = "Lists and boards on the content core: calendar, threads, communication, notifications, assertions, ontology."
 
+# `05x`: tools depend on `content` (and view-model crates) only; never on stage, wire, a GPU
+# binding or the backend.
+
 [dependencies]
+lince-content = { path = "../content" }
+rustc-hash = "=2.1.3"
+
+[dev-dependencies]
+smallvec = { version = "=1.16.6", features = ["union", "const_generics"] }
+# Tests only: the tools driven through the real Stage on its null host.
+lince-stage = { path = "../stage" }
+lince-wire = { path = "../wire" }
 
 [lints]
 workspace = true

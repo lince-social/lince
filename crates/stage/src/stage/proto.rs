@@ -51,6 +51,14 @@ pub enum SurfaceCtl {
     Formats { reply: mpsc::Sender<DmabufFormats> },
     /// What the Stage holds for a surface.
     Probe { surface: u64, reply: mpsc::Sender<Option<crate::stage::SurfaceProbe>> },
+    /// `Stage::import_capture_dmabuf`.
+    ImportCaptureDmabuf { buffer: u64, desc: DmabufDesc, reply: Option<mpsc::Sender<Result<(), ImportError>>> },
+    /// `Stage::capture`.
+    Capture { frame: u64, session: u64, target: crate::surfaces::CaptureTarget, dst: crate::surfaces::CaptureDst, damage: Vec<[i32; 4]>, immediate: bool },
+    /// `Stage::cancel_capture`.
+    CancelCapture { frame: u64 },
+    /// `Stage::set_window_capture_allowed`.
+    AllowWindowCapture { window: u32, allowed: bool },
 }
 
 /// Driver → Stage: what the proof's scenarios and tests do to the Stage. Stands in for device

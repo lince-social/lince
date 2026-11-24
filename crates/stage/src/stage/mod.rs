@@ -12,6 +12,7 @@
 //! - I3: every piece of mutable state here has this thread as its only writer.
 //! - I4: no timer is armed for an output that has no damage and no visible continuous source.
 
+pub mod capture;
 pub mod compose;
 pub(crate) mod gfx;
 pub mod images;
@@ -182,6 +183,8 @@ pub struct StageStatus {
     pub images_failed: AtomicU64,
     /// Pictures that landed: their slot's record names their texture.
     pub images_landed: AtomicU64,
+    /// Capture events of a Stage with no protocol front end.
+    pub capture_events: std::sync::Mutex<Vec<crate::surfaces::CaptureEvent>>,
 }
 
 struct InFlight {
@@ -963,6 +966,10 @@ impl<H: Host> Stage<H> {
                 program_input.clear();
                 std::mem::swap(&mut program_input, &mut self.seat.program);
                 ext.program_input(self, &program_input);
+            }
+            if !self.surfaces.captures.events.is_empty() {
+                let events = std::mem::take(&mut self.surfaces.captures.events);
+                ext.capture_events(self, &events);
             }
             self.stats.worked();
         }

@@ -13,6 +13,7 @@
 
 pub mod arena;
 pub mod bindings;
+pub mod capture;
 pub mod device;
 pub mod frame;
 pub mod memory;

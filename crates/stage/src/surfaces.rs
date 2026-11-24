@@ -158,6 +158,62 @@ pub enum SurfaceEvent {
     Discarded { surface: u64, through: u64 },
 }
 
+/// What a capture frame shows (`04c` C7 point 5, `05c` §12).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CaptureTarget {
+    /// The Stage's output `output` (its index), or the part `region` of it: `[x, y, w, h]` in the
+    /// output's logical px. Every root without `CAPTURE_OK` is left out (R5).
+    Output { output: usize, region: Option<[i32; 4]> },
+    /// The program window whose root surface is `root` (the Compositor's id), alone: its root
+    /// surface's rectangle with every subsurface and popup over it. Refused unless the window is
+    /// allowed for capture.
+    Window { root: u64 },
+}
+
+/// Writes a rectangle of a capture into a client's shared-memory buffer: `[x, y, w, h]` in buffer
+/// px, its rows starting at `bytes[0]`, `stride` bytes apart. `false` if the pool can no longer
+/// be written. Called on the Stage's capture worker, so it must be callable from any thread.
+pub type ShmWrite = Arc<dyn Fn([i32; 4], &[u8], usize) -> bool + Send + Sync>;
+
+/// Where a capture frame goes.
+#[derive(Clone)]
+pub enum CaptureDst {
+    /// A client's dmabuf, imported with [`Stage::import_capture_dmabuf`].
+    Dmabuf { buffer: u64 },
+    /// A client's shared-memory buffer in one of the 8-bit RGB formats.
+    Shm { width: u32, height: u32, stride: u32, fourcc: u32, write: ShmWrite },
+}
+
+impl std::fmt::Debug for CaptureDst {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            CaptureDst::Dmabuf { buffer } => f.debug_struct("Dmabuf").field("buffer", buffer).finish(),
+            CaptureDst::Shm { width, height, stride, fourcc, .. } => f.debug_struct("Shm").field("width", width).field("height", height).field("stride", stride).field("fourcc", fourcc).finish_non_exhaustive(),
+        }
+    }
+}
+
+/// Why a capture frame was not filled.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CaptureFailure {
+    Unknown = 0,
+    /// The buffer does not fit the source (size or format): the client reallocates.
+    BufferConstraints = 1,
+    /// The source is gone, or no longer allowed for capture.
+    Stopped = 2,
+}
+
+/// What the Stage reports about capture frames, after the turn that produced it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum CaptureEvent {
+    /// The frame's buffer holds the picture. `damage`: what changed since the session's previous
+    /// frame, in buffer px (everything for a session's first frame); `time_ns`: when the picture
+    /// was to be shown on its output; `transform`: `wl_output.transform` of the picture.
+    Done { frame: u64, damage: Vec<[i32; 4]>, time_ns: Ns, transform: u32 },
+    Failed { frame: u64, reason: CaptureFailure },
+}
+
 /// `wp_presentation_feedback` flags.
 pub mod presentation_flags {
     pub const VSYNC: u32 = 0x1;
@@ -222,6 +278,12 @@ pub trait StageExtension<H: Host> {
     fn program_input(&mut self, stage: &mut Stage<H>, input: &[crate::stage::ProgramInput]) {
         let _ = (stage, input);
     }
+
+    /// Capture frames the Stage filled or gave up on (`Stage::capture`): tell their clients.
+    /// Called after a turn that produced any.
+    fn capture_events(&mut self, stage: &mut Stage<H>, events: &[CaptureEvent]) {
+        let _ = (stage, events);
+    }
 }
 
 /// The extension of a Stage with no protocol front end ([`Stage::run`]): surface events go to
@@ -246,6 +308,12 @@ impl<H: Host> StageExtension<H> for NoExtension {
     fn program_input(&mut self, stage: &mut Stage<H>, input: &[crate::stage::ProgramInput]) {
         if let Ok(mut out) = stage.status.program_input.lock() {
             out.extend_from_slice(input);
+        }
+    }
+
+    fn capture_events(&mut self, stage: &mut Stage<H>, events: &[CaptureEvent]) {
+        if let Ok(mut out) = stage.status.capture_events.lock() {
+            out.extend_from_slice(events);
         }
     }
 }

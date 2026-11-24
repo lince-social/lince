@@ -73,10 +73,11 @@ impl PipelineSet {
         let grid_vs = Module::new(dev, &shaders.grid_vs)?;
         let grid_fs = Module::new(dev, &shaders.grid_fs)?;
 
+        // The hosts' target formats, and the two formats capture passes render in.
         let mut unique: Vec<vk::Format> = Vec::new();
-        for f in formats {
-            if !unique.contains(&f.0) {
-                unique.push(f.0);
+        for f in formats.iter().map(|f| f.0).chain(super::capture::CAPTURE_VK_FORMATS) {
+            if !unique.contains(&f) {
+                unique.push(f);
             }
         }
         for format in unique {

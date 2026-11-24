@@ -48,11 +48,11 @@ const MAX_VIEWS_PER_OUTPUT: usize = 4;
 
 /// A view's part of a frame, kept between the build and the record steps.
 #[derive(Clone, Copy)]
-struct ViewFrame {
-    id: u32,
-    gpu: ViewGpu,
-    grid: GridParams,
-    target: IRect,
+pub(super) struct ViewFrame {
+    pub(super) id: u32,
+    pub(super) gpu: ViewGpu,
+    pub(super) grid: GridParams,
+    pub(super) target: IRect,
 }
 
 /// What `record` produced.
@@ -270,7 +270,7 @@ impl<H: Host> Stage<H> {
 
         // 6 + 7. No damage and nothing forced: nothing to draw.
         let continuous = self.continuous(o);
-        if self.outputs[o].damage.current.is_empty() && !self.text.has_pending() && !self.surfaces.images.wants_frame(o) {
+        if self.outputs[o].damage.current.is_empty() && !self.text.has_pending() && !self.surfaces.images.wants_frame(o) && !self.surfaces.captures.wants_frame(o) {
             let action = if continuous {
                 // A continuous source is visible but changed nothing this period: look again
                 // at the next vblank.
@@ -305,9 +305,10 @@ impl<H: Host> Stage<H> {
         self.send_raster_requests();
         let t_built = now_ns();
 
-        // 9–11. Stage, record, submit.
+        // 9–11. Stage, record, submit. Window captures this frame carries get their pass first.
+        self.prepare_window_captures(o);
         let serial = self.serial + 1;
-        let recorded = match self.record(o, serial, acquired.image, acquired.wait, &views, &mut n) {
+        let recorded = match self.record(o, serial, acquired.image, acquired.wait, &views, t_present, &mut n) {
             Ok(r) => r,
             Err(_) => {
                 // Staging or a frame slot ran out before anything was changed, or the device
@@ -316,6 +317,7 @@ impl<H: Host> Stage<H> {
                 self.mark_tables_dirty();
                 self.surfaces.requeue_uploads(serial);
                 self.images_rolled_back();
+                self.captures_rolled_back();
                 self.defer(o, t_latch);
                 return;
             }
@@ -323,6 +325,7 @@ impl<H: Host> Stage<H> {
         let t_submitted = now_ns();
         self.serial = serial;
         self.images_committed(serial);
+        self.captures_committed(serial);
         self.status.submissions.fetch_add(1, Ordering::Relaxed);
         self.status.frames[o].fetch_add(1, Ordering::Relaxed);
 
@@ -491,6 +494,11 @@ impl<H: Host> Stage<H> {
                 continue;
             }
             let i = row as usize;
+            // A held card is drawn at the pointer by the Stage itself (`05g` §2); Dynamics moves its
+            // kinematic body only to push its neighbours (`05d` §4).
+            if self.shell.placements.authority[i] == Authority::Held {
+                continue;
+            }
             let wsi = self.shell.placements.workspace[i];
             let Some(&(_, vi)) = shown.iter().find(|s| s.0 == wsi) else {
                 continue;
@@ -733,7 +741,8 @@ impl<H: Host> Stage<H> {
 
     /// Steps 9–11 with no GPU (the null host): the same staging, region and command filtering,
     /// into memory that is dropped at the next frame. The frame completes as it is "submitted".
-    fn record_null(&mut self, o: usize, serial: u64, target: TargetImage, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT], n: &mut FrameCounts) -> GpuResult<Recorded> {
+    #[allow(clippy::too_many_arguments, reason = "the parts of one frame")]
+    fn record_null(&mut self, o: usize, serial: u64, target: TargetImage, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT], t_present: Ns, n: &mut FrameCounts) -> GpuResult<Recorded> {
         let filter_below = self.config().filter_below;
         let Stage { gfx, tables, text, shell, lists, outputs, upload_scratch, rows_scratch, cmd_scratch, surfaces, items, .. } = self;
         let Gfx::Null(null) = gfx else {
@@ -752,6 +761,8 @@ impl<H: Host> Stage<H> {
         let out = &mut outputs[o];
         let bounds = out.damage.bounds();
         let region = out.damage.for_age(target.age).for_drawing(bounds);
+        let current = out.damage.current;
+        super::capture::record_captures_null(&mut surfaces.captures, outputs, o, &current, t_present);
         flush_table_null(&mut null.sink, &mut tables.roots, n)?;
         flush_table_null(&mut null.sink, &mut tables.inners, n)?;
         flush_table_null(&mut null.sink, &mut tables.clips, n)?;
@@ -781,9 +792,10 @@ impl<H: Host> Stage<H> {
     }
 
     /// Steps 9–11: stage, record, submit.
-    fn record(&mut self, o: usize, serial: u64, target: TargetImage, wait: Option<AcquireWait>, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT], n: &mut FrameCounts) -> GpuResult<Recorded> {
+    #[allow(clippy::too_many_arguments, reason = "the parts of one frame")]
+    fn record(&mut self, o: usize, serial: u64, target: TargetImage, wait: Option<AcquireWait>, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT], t_present: Ns, n: &mut FrameCounts) -> GpuResult<Recorded> {
         if self.gfx.is_null() {
-            let r = self.record_null(o, serial, target, views, n);
+            let r = self.record_null(o, serial, target, views, t_present, n);
             if r.is_ok() {
                 self.surfaces.record_uploads_null(serial);
             }
@@ -838,6 +850,8 @@ impl<H: Host> Stage<H> {
         // More than four rectangles collapse to their bounding box; the filter below and the
         // scissors must see the same region.
         let region = out.damage.for_age(target.age).for_drawing(bounds);
+        let current = out.damage.current;
+        let present_wait = out.desc.needs_present_wait;
 
         // 9. Flush the tables: one copy command per table (G3).
         flush_table(&mut enc, &mut tables.roots, n)?;
@@ -901,11 +915,14 @@ impl<H: Host> Stage<H> {
             }
         }
         enc.end_pass();
+        // Capture passes this frame carries (C4 step 10, C7 point 5), while the program buffers
+        // they sample are still this frame's.
+        super::capture::record_captures(&mut enc, &mut surfaces.captures, outputs, o, &current, views, lists, t_present)?;
         enc.release_foreign(&surfaces.foreign);
 
         // 11. Submit.
         let t_recorded = now_ns();
-        let submitted = enc.submit(SubmitInfo { signal_present: out.desc.needs_present_wait, wait_acquire: wait })?;
+        let submitted = enc.submit(SubmitInfo { signal_present: present_wait, wait_acquire: wait })?;
         Ok(Recorded { submitted, region, commands: total_cmds, prims: total_prims, t_recorded })
     }
 }

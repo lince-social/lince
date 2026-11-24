@@ -699,6 +699,45 @@ differently from what it says; **interim** something that stands in until a late
   `UiEvent::ImageFailed { slot }` and leaves the slot empty (what it showed is dropped). A
   `DropImage` is answered with `FreeMsg::Surface` even for a slot that held nothing.
 
+- **DR-7 — A captured frame is always a scene pass of its own; the copy shortcut is not built**
+  (C7 point 5 allows a copy of the frame just rendered when every visible root carries
+  `CAPTURE_OK`). The pass is recorded after the output pass of the frame that carries it, before
+  the program buffers go back to their producers, with the view's `CAPTURE` flag: every root
+  without `CAPTURE_OK` is culled in the vertex stage (edges unless both ends are allowed) and what
+  lies beneath shows. It replays the whole list of every view of the output (not the
+  damage-filtered subset): 0.5–2 ms at 1080p, the design's figure. The shortcut needs the host's
+  target to be copyable and a per-output count of visible private roots; it is the next step if
+  screen sharing shows in the frame time. Both kinds are 8-bit RGB (`B8G8R8A8` or `R8G8B8A8`
+  pipelines, made by Prep with the others, G6).
+
+- **DR-8 — A client's dmabuf is rendered into directly; shared memory goes through an image of
+  the Stage's and a worker** (gap). A capture dmabuf is imported once per buffer as a colour
+  attachment (only modifiers verified for that at start-up: `Stage::capture_dmabuf_formats`,
+  which the Compositor should advertise as the capture constraints, rather than the sampling
+  set), taken from the foreign queue family for its pass and given back after; `Done` follows
+  the frame's fence. A shared-memory capture renders into a Stage image per session, copied into a
+  mapped buffer in the same frame; once the frame completes, a worker writes the client's damaged
+  rectangles (its `buffer_damage` with what changed, at most eight, else their box) into the pool
+  and `Done` follows. One shared-memory frame per session is in flight at a time.
+
+- **DR-9 — When a frame is filled, and its damage** (the Compositor's C-02). Immediate: the
+  carrier output composes at its next vblank, damage or not. Otherwise an output's next frame with
+  damage, or the next change of a window (a buffer latched, its tree changed). A window's carrier
+  is an output that shows it, else output 0. A session's first frame reports its whole buffer;
+  later output frames report the output's damage since the session's previous frame, mapped into
+  the buffer; a window's frames are whole (its damage is not tracked by rectangle). `transform`
+  is 0: outputs are not rotated yet. The cursor is not drawn: the Stage draws no cursor of its own
+  yet.
+
+- **DR-10 — A window is captured through a root of the Stage's own** (gap: "a window frame
+  renders that window's tree alone"). Its surfaces are encoded as `Surface` prims through a root
+  at the origin, in the first slot above the placement rows (C2.4), with `CAPTURE_OK`: so the
+  capture is unrotated and unfaded whatever the window's placement, and works while no output
+  shows it. Its rectangle is its root surface's; the scale is the buffer's width over that
+  rectangle's, and a buffer whose aspect does not match is refused (`BufferConstraints`). A window
+  whose placement lacks `CAPTURE_OK` is refused (`Stopped`), and forbidding it stops its queued
+  frames.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

@@ -236,6 +236,8 @@ pub(crate) struct Surfaces {
     upload_join: Option<std::thread::JoinHandle<()>>,
     /// Content's pictures (`stage::images`): they share the texture array and the records.
     pub(crate) images: super::images::Images,
+    /// Capture of outputs and windows (`stage::capture`).
+    pub(crate) captures: super::capture::Captures,
 }
 
 impl std::fmt::Debug for Surfaces {
@@ -245,6 +247,16 @@ impl std::fmt::Debug for Surfaces {
 }
 
 impl Surfaces {
+    /// The window a surface belongs to.
+    pub(crate) fn window_of(&self, surface: u64) -> Option<u32> {
+        self.surfaces.get(&surface)?.window
+    }
+
+    /// A surface's record slot.
+    pub(crate) fn slot_of(&self, surface: u64) -> Option<u32> {
+        self.surfaces.get(&surface).map(|s| s.slot)
+    }
+
     fn alloc_slot(&mut self) -> Option<u32> {
         if let Some(s) = self.free_slots.pop() {
             return Some(s);
@@ -382,6 +394,7 @@ impl<H: Host> Stage<H> {
 
     /// The program destroyed a `wl_buffer`. A buffer still shown stays until it is replaced.
     pub fn destroy_buffer(&mut self, buffer: u64) {
+        self.forget_capture_buffer(buffer);
         let held = self.surfaces.surfaces.values().any(|s| s.current == Some(buffer) || s.pending.as_ref().is_some_and(|p| p.buffer == buffer));
         if held {
             if let Some(b) = self.surfaces.buffers.get_mut(&buffer) {
@@ -505,6 +518,7 @@ impl<H: Host> Stage<H> {
 
     /// The program destroyed a surface: its buffers are released once no frame samples them.
     pub fn destroy_surface(&mut self, surface: u64) {
+        self.capture_window_gone(surface);
         self.supersede_pending(surface, None);
         let last = self.gfx.last_submitted();
         let Some(s) = self.surfaces.surfaces.remove(&surface) else {
@@ -603,6 +617,7 @@ impl<H: Host> Stage<H> {
             }
         }
         self.damage_row(row, &old_bounds.union(&bounds));
+        self.capture_window_changed(window);
         self.arm_dirty(now_ns());
     }
 
@@ -616,6 +631,10 @@ impl<H: Host> Stage<H> {
         }
         win.mapped = false;
         let row = win.row;
+        let roots: Vec<u64> = win.tree.iter().map(|t| t.surface).collect();
+        for root in roots {
+            self.capture_window_gone(root);
+        }
         self.set_hidden(row, true);
         self.arm_dirty(now_ns());
     }
@@ -660,6 +679,15 @@ impl<H: Host> Stage<H> {
             C::Probe { surface, reply } => {
                 let _ = reply.send(self.surface_probe(surface));
             }
+            C::ImportCaptureDmabuf { buffer, desc, reply } => {
+                let r = self.import_capture_dmabuf(buffer, &desc);
+                if let Some(tx) = reply {
+                    let _ = tx.send(r);
+                }
+            }
+            C::Capture { frame, session, target, dst, damage, immediate } => self.capture(frame, session, target, dst, &damage, false, immediate),
+            C::CancelCapture { frame } => self.cancel_capture(frame),
+            C::AllowWindowCapture { window, allowed } => self.set_window_capture_allowed(window, allowed),
         }
     }
 
@@ -817,7 +845,7 @@ impl<H: Host> Stage<H> {
     /// Copies the worker finished: the shm buffer goes back to its program at once; the GPU copy
     /// and the latch happen at the next compose. Returns whether anything arrived.
     pub(crate) fn on_uploads(&mut self) -> bool {
-        let pictures = self.on_image_results();
+        let pictures = self.on_image_results() | self.on_capture_results();
         let mut done = Vec::new();
         if let Some(rx) = self.surfaces.upload_rx.as_mut() {
             while let Some(d) = rx.recv() {
@@ -901,6 +929,9 @@ impl<H: Host> Stage<H> {
                 self.release_after(old, last);
             }
             self.damage_surface(surface, &damage);
+            if let Some(w) = self.surfaces.window_of(surface) {
+                self.capture_window_changed(w);
+            }
         }
         self.surfaces.to_latch = latched;
         self.surfaces.to_latch.clear();
@@ -1054,8 +1085,8 @@ impl<H: Host> Stage<H> {
     /// Whether an output must compose (or at least latch) for surfaces: a frame callback is
     /// owed to a surface visible there.
     pub(crate) fn surfaces_want_frame(&self, o: usize) -> bool {
-        // Pictures on their way ride on this output's frames.
-        if self.surfaces.images.wants_frame(o) {
+        // Pictures on their way, and captures due, ride on this output's frames.
+        if self.surfaces.images.wants_frame(o) || self.surfaces.captures.wants_frame(o) {
             return true;
         }
         if self.surfaces.surfaces.is_empty() {
@@ -1068,6 +1099,7 @@ impl<H: Host> Stage<H> {
     /// Frame `serial` completed: releases that waited for it, upload buffers it read.
     pub(crate) fn surfaces_completed(&mut self, serial: u64) {
         self.images_completed(serial);
+        self.captures_completed(serial);
         while let Some(&(s, buffer)) = self.surfaces.retire.front() {
             if s > serial {
                 break;

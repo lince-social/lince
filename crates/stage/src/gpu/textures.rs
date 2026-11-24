@@ -164,6 +164,97 @@ pub(crate) fn verify_formats(shared: &DeviceShared) -> BTreeMap<u32, Vec<Verifie
     out
 }
 
+/// Imports a dmabuf as a single-level image with `usage` (sampling for program windows, colour
+/// attachment for capture targets): the image, its memory and a view. The plane fds are
+/// duplicated; the descriptor keeps its own. The caller checked format, modifier, planes and size
+/// against what was verified at start-up. Destroys whatever it made on failure.
+pub(crate) fn import_dmabuf_image(
+    shared: &DeviceShared,
+    mem_fd: &ash::khr::external_memory_fd::Device,
+    desc: &DmabufDesc,
+    format: vk::Format,
+    opaque: bool,
+    usage: vk::ImageUsageFlags,
+) -> Result<(vk::Image, vk::DeviceMemory, vk::ImageView), String> {
+    let dev = &shared.device;
+    let layouts: Vec<vk::SubresourceLayout> = desc.planes.iter().map(|p| vk::SubresourceLayout { offset: p.offset as u64, size: 0, row_pitch: p.stride as u64, array_pitch: 0, depth_pitch: 0 }).collect();
+    let mut explicit = vk::ImageDrmFormatModifierExplicitCreateInfoEXT::default().drm_format_modifier(desc.modifier).plane_layouts(&layouts);
+    let mut external = vk::ExternalMemoryImageCreateInfo::default().handle_types(vk::ExternalMemoryHandleTypeFlags::DMA_BUF_EXT);
+    let info = vk::ImageCreateInfo::default()
+        .image_type(vk::ImageType::TYPE_2D)
+        .format(format)
+        .extent(vk::Extent3D { width: desc.width, height: desc.height, depth: 1 })
+        .mip_levels(1)
+        .array_layers(1)
+        .samples(vk::SampleCountFlags::TYPE_1)
+        .tiling(vk::ImageTiling::DRM_FORMAT_MODIFIER_EXT)
+        .usage(usage)
+        .sharing_mode(vk::SharingMode::EXCLUSIVE)
+        .initial_layout(vk::ImageLayout::UNDEFINED)
+        .push_next(&mut external)
+        .push_next(&mut explicit);
+    // SAFETY: valid create info; the modifier and format were verified at start-up and the plane
+    // count matches the modifier. Destroyed on every error path below.
+    let image = unsafe { dev.create_image(&info, None) }.map_err(|e| format!("vkCreateImage: {e:?}"))?;
+    // The import consumes a duplicate of plane 0's fd: the buffer object. A non-disjoint image
+    // binds all its planes from that one object.
+    let result = (|| -> Result<(vk::DeviceMemory, vk::ImageView), String> {
+        let fd: OwnedFd = desc.planes[0].fd.try_clone().map_err(|e| format!("dup: {e}"))?;
+        let mut fd_props = vk::MemoryFdPropertiesKHR::default();
+        // SAFETY: `fd` is a live dmabuf fd; the call only inspects it.
+        unsafe { mem_fd.get_memory_fd_properties(vk::ExternalMemoryHandleTypeFlags::DMA_BUF_EXT, fd.as_raw_fd(), &mut fd_props) }.map_err(|e| format!("vkGetMemoryFdPropertiesKHR: {e:?}"))?;
+        // SAFETY: `image` is a live image of this device.
+        let req = unsafe { dev.get_image_memory_requirements(image) };
+        let bits = req.memory_type_bits & fd_props.memory_type_bits;
+        let ty = (0..32).find(|i| bits & (1 << i) != 0).ok_or("no memory type fits the dmabuf")?;
+        let raw = fd.into_raw_fd();
+        let mut dedicated = vk::MemoryDedicatedAllocateInfo::default().image(image);
+        let mut import = vk::ImportMemoryFdInfoKHR::default().handle_type(vk::ExternalMemoryHandleTypeFlags::DMA_BUF_EXT).fd(raw);
+        let alloc = vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(ty).push_next(&mut import).push_next(&mut dedicated);
+        // SAFETY: valid allocate info; on success the implementation owns `raw`.
+        let memory = match unsafe { dev.allocate_memory(&alloc, None) } {
+            Ok(m) => m,
+            Err(e) => {
+                // SAFETY: the import failed, so `raw` is still ours: close it.
+                drop(unsafe { OwnedFd::from_raw_fd(raw) });
+                return Err(format!("vkAllocateMemory (import): {e:?}"));
+            }
+        };
+        // SAFETY: the memory was imported for this image (dedicated allocation).
+        if let Err(e) = unsafe { dev.bind_image_memory(image, memory, 0) } {
+            // SAFETY: bound to nothing.
+            unsafe { dev.free_memory(memory, None) };
+            return Err(format!("vkBindImageMemory: {e:?}"));
+        }
+        let one = vk::ComponentSwizzle::ONE;
+        let identity = vk::ComponentSwizzle::IDENTITY;
+        let components = vk::ComponentMapping { r: identity, g: identity, b: identity, a: if opaque { one } else { identity } };
+        let view_info = vk::ImageViewCreateInfo::default()
+            .image(image)
+            .view_type(vk::ImageViewType::TYPE_2D)
+            .format(format)
+            .components(components)
+            .subresource_range(vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::COLOR, base_mip_level: 0, level_count: 1, base_array_layer: 0, layer_count: 1 });
+        // SAFETY: the image is bound and the range lies inside it.
+        match unsafe { dev.create_image_view(&view_info, None) } {
+            Ok(v) => Ok((memory, v)),
+            Err(e) => {
+                // SAFETY: no view exists; the memory is bound only to the image destroyed below.
+                unsafe { dev.free_memory(memory, None) };
+                Err(format!("vkCreateImageView: {e:?}"))
+            }
+        }
+    })();
+    match result {
+        Ok((memory, view)) => Ok((image, memory, view)),
+        Err(e) => {
+            // SAFETY: the image was never used.
+            unsafe { dev.destroy_image(image, None) };
+            Err(e)
+        }
+    }
+}
+
 /// What a texture is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TexKind {
@@ -309,89 +400,11 @@ impl TextureSet {
             return Err(ImportError::Malformed(format!("stride {} under {} bytes per row", desc.planes[0].stride, desc.width * 4)));
         }
         let slot = self.take_slot()?;
-        let dev = &self.shared.device;
-        let layouts: Vec<vk::SubresourceLayout> =
-            desc.planes.iter().map(|p| vk::SubresourceLayout { offset: p.offset as u64, size: 0, row_pitch: p.stride as u64, array_pitch: 0, depth_pitch: 0 }).collect();
-        let mut explicit = vk::ImageDrmFormatModifierExplicitCreateInfoEXT::default().drm_format_modifier(desc.modifier).plane_layouts(&layouts);
-        let mut external = vk::ExternalMemoryImageCreateInfo::default().handle_types(vk::ExternalMemoryHandleTypeFlags::DMA_BUF_EXT);
-        let info = vk::ImageCreateInfo::default()
-            .image_type(vk::ImageType::TYPE_2D)
-            .format(format)
-            .extent(vk::Extent3D { width: desc.width, height: desc.height, depth: 1 })
-            .mip_levels(1)
-            .array_layers(1)
-            .samples(vk::SampleCountFlags::TYPE_1)
-            .tiling(vk::ImageTiling::DRM_FORMAT_MODIFIER_EXT)
-            .usage(vk::ImageUsageFlags::SAMPLED)
-            .sharing_mode(vk::SharingMode::EXCLUSIVE)
-            .initial_layout(vk::ImageLayout::UNDEFINED)
-            .push_next(&mut external)
-            .push_next(&mut explicit);
-        let fail = |this: &mut TextureSet, e: String| {
-            this.free.push(slot);
-            ImportError::Device(e)
-        };
-        // SAFETY: valid create info; the modifier and format were verified at start-up and the
-        // plane count matches the modifier. Destroyed on every error path below.
-        let image = match unsafe { dev.create_image(&info, None) } {
-            Ok(i) => i,
-            Err(e) => return Err(fail(self, format!("vkCreateImage: {e:?}"))),
-        };
-        // The import consumes a duplicate of plane 0's fd: the buffer object. A non-disjoint
-        // image binds all its planes from that one object.
-        let result = (|| -> Result<(vk::DeviceMemory, vk::ImageView), String> {
-            let fd: OwnedFd = desc.planes[0].fd.try_clone().map_err(|e| format!("dup: {e}"))?;
-            let mut fd_props = vk::MemoryFdPropertiesKHR::default();
-            // SAFETY: `fd` is a live dmabuf fd; the call only inspects it.
-            unsafe { mem_fd.get_memory_fd_properties(vk::ExternalMemoryHandleTypeFlags::DMA_BUF_EXT, fd.as_raw_fd(), &mut fd_props) }.map_err(|e| format!("vkGetMemoryFdPropertiesKHR: {e:?}"))?;
-            // SAFETY: `image` is a live image of this device.
-            let req = unsafe { dev.get_image_memory_requirements(image) };
-            let bits = req.memory_type_bits & fd_props.memory_type_bits;
-            let ty = (0..32).find(|i| bits & (1 << i) != 0).ok_or("no memory type fits the dmabuf")?;
-            let raw = fd.into_raw_fd();
-            let mut dedicated = vk::MemoryDedicatedAllocateInfo::default().image(image);
-            let mut import = vk::ImportMemoryFdInfoKHR::default().handle_type(vk::ExternalMemoryHandleTypeFlags::DMA_BUF_EXT).fd(raw);
-            let alloc = vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(ty).push_next(&mut import).push_next(&mut dedicated);
-            // SAFETY: valid allocate info; on success the implementation owns `raw`.
-            let memory = match unsafe { dev.allocate_memory(&alloc, None) } {
-                Ok(m) => m,
-                Err(e) => {
-                    // SAFETY: the import failed, so `raw` is still ours: close it.
-                    drop(unsafe { OwnedFd::from_raw_fd(raw) });
-                    return Err(format!("vkAllocateMemory (import): {e:?}"));
-                }
-            };
-            // SAFETY: the memory was imported for this image (dedicated allocation).
-            if let Err(e) = unsafe { dev.bind_image_memory(image, memory, 0) } {
-                // SAFETY: bound to nothing.
-                unsafe { dev.free_memory(memory, None) };
-                return Err(format!("vkBindImageMemory: {e:?}"));
-            }
-            let one = vk::ComponentSwizzle::ONE;
-            let identity = vk::ComponentSwizzle::IDENTITY;
-            let components = vk::ComponentMapping { r: identity, g: identity, b: identity, a: if opaque { one } else { identity } };
-            let view_info = vk::ImageViewCreateInfo::default()
-                .image(image)
-                .view_type(vk::ImageViewType::TYPE_2D)
-                .format(format)
-                .components(components)
-                .subresource_range(vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::COLOR, base_mip_level: 0, level_count: 1, base_array_layer: 0, layer_count: 1 });
-            // SAFETY: the image is bound and the range lies inside it.
-            match unsafe { dev.create_image_view(&view_info, None) } {
-                Ok(v) => Ok((memory, v)),
-                Err(e) => {
-                    // SAFETY: no view exists; the memory is bound only to the image destroyed below.
-                    unsafe { dev.free_memory(memory, None) };
-                    Err(format!("vkCreateImageView: {e:?}"))
-                }
-            }
-        })();
-        match result {
-            Ok((memory, view)) => Ok(self.place(slot, Texture { shared: self.shared.clone(), image, view, memory, kind: TexKind::Foreign, size: [desc.width, desc.height], levels: 1, initialised: false })),
+        match import_dmabuf_image(&self.shared, &mem_fd, desc, format, opaque, vk::ImageUsageFlags::SAMPLED) {
+            Ok((image, memory, view)) => Ok(self.place(slot, Texture { shared: self.shared.clone(), image, view, memory, kind: TexKind::Foreign, size: [desc.width, desc.height], levels: 1, initialised: false })),
             Err(e) => {
-                // SAFETY: the image was never used.
-                unsafe { self.shared.device.destroy_image(image, None) };
-                Err(fail(self, e))
+                self.free.push(slot);
+                Err(ImportError::Device(e))
             }
         }
     }

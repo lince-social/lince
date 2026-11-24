@@ -370,6 +370,8 @@ impl Drop for FramePool {
 struct PassState {
     image: vk::Image,
     rest_layout: vk::ImageLayout,
+    /// The frame's fragment-statistics query is open inside this pass (the output pass only).
+    query: bool,
 }
 
 /// Records one frame. Obtain with [`FramePool::begin`]; finish with [`FrameEncoder::submit`].
@@ -407,6 +409,11 @@ impl<'a> FrameEncoder<'a> {
 
     pub fn serial(&self) -> u64 {
         self.serial
+    }
+
+    /// The device, for images a pass needs that are made on first use (a capture's image).
+    pub fn gpu(&self) -> &Gpu {
+        &self.pool.gpu
     }
 
     /// The frame's part of the staging ring.
@@ -777,10 +784,121 @@ impl<'a> FrameEncoder<'a> {
         }
         // SAFETY: the view belongs to a live image in COLOR_ATTACHMENT_OPTIMAL (barrier above).
         unsafe { self.dev().cmd_begin_rendering(self.cb, &info) };
-        self.in_pass = Some(PassState { image: target.image, rest_layout: target.rest_layout });
+        self.in_pass = Some(PassState { image: target.image, rest_layout: target.rest_layout, query: self.pool.stats != vk::QueryPool::null() });
         self.fmt = Some(fmt);
         self.bound = vk::Pipeline::null();
         Ok(())
+    }
+
+    /// Begins a capture pass into `cap` (C7 point 5), cleared to `clear` (premultiplied). A
+    /// client's dmabuf is taken from the foreign queue family, its old contents discarded. After
+    /// the output pass and before `release_foreign`, so the program buffers it samples are still
+    /// this frame's.
+    pub fn begin_capture(&mut self, cap: &super::capture::CaptureImage, clear: [f32; 4]) -> GpuResult<()> {
+        if self.in_pass.is_some() {
+            return Err(GpuError::Exhausted("nested pass"));
+        }
+        let (image, view, format) = cap.handles();
+        let Some(fmt) = self.pipelines.for_format(format) else {
+            return Err(GpuError::Missing(format!("pipelines for {format:?}")));
+        };
+        if self.copies_pending {
+            let b = [vk::MemoryBarrier2::default()
+                .src_stage_mask(vk::PipelineStageFlags2::COPY)
+                .src_access_mask(vk::AccessFlags2::TRANSFER_WRITE)
+                .dst_stage_mask(vk::PipelineStageFlags2::VERTEX_SHADER)
+                .dst_access_mask(vk::AccessFlags2::SHADER_STORAGE_READ)];
+            // SAFETY: recording into this frame's command buffer.
+            unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().memory_barriers(&b)) };
+            self.copies_pending = false;
+        }
+        let foreign = matches!(cap, super::capture::CaptureImage::Dmabuf(_));
+        let family = self.pool.shared.queue_family;
+        let b = [vk::ImageMemoryBarrier2::default()
+            .src_stage_mask(vk::PipelineStageFlags2::NONE)
+            .src_access_mask(vk::AccessFlags2::NONE)
+            .dst_stage_mask(vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT)
+            .dst_access_mask(vk::AccessFlags2::COLOR_ATTACHMENT_WRITE)
+            .old_layout(vk::ImageLayout::UNDEFINED)
+            .new_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
+            .src_queue_family_index(if foreign { vk::QUEUE_FAMILY_FOREIGN_EXT } else { vk::QUEUE_FAMILY_IGNORED })
+            .dst_queue_family_index(if foreign { family } else { vk::QUEUE_FAMILY_IGNORED })
+            .image(image)
+            .subresource_range(COLOR_RANGE)];
+        // SAFETY: recording into this frame's command buffer; the image is alive past this frame
+        // (capture targets are retired after their last frame); a client's buffer is not written
+        // by its client between its capture request and the capture's completion.
+        unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().image_memory_barriers(&b)) };
+        let [w, h] = cap.size();
+        let attachments = [vk::RenderingAttachmentInfo::default()
+            .image_view(view)
+            .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
+            .load_op(vk::AttachmentLoadOp::CLEAR)
+            .clear_value(vk::ClearValue { color: vk::ClearColorValue { float32: clear } })
+            .store_op(vk::AttachmentStoreOp::STORE)];
+        let area = vk::Rect2D { offset: vk::Offset2D { x: 0, y: 0 }, extent: vk::Extent2D { width: w, height: h } };
+        let info = vk::RenderingInfo::default().render_area(area).layer_count(1).color_attachments(&attachments);
+        // SAFETY: the view belongs to a live image in COLOR_ATTACHMENT_OPTIMAL (barrier above).
+        unsafe { self.dev().cmd_begin_rendering(self.cb, &info) };
+        self.in_pass = Some(PassState { image, rest_layout: vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL, query: false });
+        self.fmt = Some(fmt);
+        self.bound = vk::Pipeline::null();
+        Ok(())
+    }
+
+    /// Ends a capture pass: a client's dmabuf goes back to the foreign queue family; a
+    /// shared-memory capture is copied into its mapped buffer, readable once the frame completes.
+    pub fn end_capture(&mut self, cap: &super::capture::CaptureImage) {
+        if self.in_pass.take().is_none() {
+            return;
+        }
+        // SAFETY: a capture pass is open on this command buffer.
+        unsafe { self.dev().cmd_end_rendering(self.cb) };
+        let (image, _, _) = cap.handles();
+        let [w, h] = cap.size();
+        use vk::AccessFlags2 as A;
+        use vk::ImageLayout as L;
+        use vk::PipelineStageFlags2 as S;
+        match cap.readback() {
+            None => {
+                let family = self.pool.shared.queue_family;
+                let b = [vk::ImageMemoryBarrier2::default()
+                    .src_stage_mask(S::COLOR_ATTACHMENT_OUTPUT)
+                    .src_access_mask(A::COLOR_ATTACHMENT_WRITE)
+                    .dst_stage_mask(S::NONE)
+                    .dst_access_mask(A::NONE)
+                    .old_layout(L::COLOR_ATTACHMENT_OPTIMAL)
+                    .new_layout(L::GENERAL)
+                    .src_queue_family_index(family)
+                    .dst_queue_family_index(vk::QUEUE_FAMILY_FOREIGN_EXT)
+                    .image(image)
+                    .subresource_range(COLOR_RANGE)];
+                // SAFETY: recording into this frame's command buffer; the image was acquired by
+                // `begin_capture` in this frame.
+                unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().image_memory_barriers(&b)) };
+            }
+            Some(buffer) => {
+                self.barrier_image(image, L::COLOR_ATTACHMENT_OPTIMAL, L::TRANSFER_SRC_OPTIMAL, (S::COLOR_ATTACHMENT_OUTPUT, A::COLOR_ATTACHMENT_WRITE), (S::COPY, A::TRANSFER_READ));
+                let region = [vk::BufferImageCopy::default()
+                    .image_subresource(vk::ImageSubresourceLayers { aspect_mask: vk::ImageAspectFlags::COLOR, mip_level: 0, base_array_layer: 0, layer_count: 1 })
+                    .image_extent(vk::Extent3D { width: w, height: h, depth: 1 })];
+                let host = [vk::BufferMemoryBarrier2::default()
+                    .src_stage_mask(S::COPY)
+                    .src_access_mask(A::TRANSFER_WRITE)
+                    .dst_stage_mask(S::HOST)
+                    .dst_access_mask(A::HOST_READ)
+                    .buffer(buffer)
+                    .offset(0)
+                    .size(vk::WHOLE_SIZE)];
+                // SAFETY: the image is in TRANSFER_SRC_OPTIMAL (barrier above) and the buffer holds
+                // w × h × 4 bytes (made with the image); the Stage reads it only after this frame
+                // has completed and records no other pass into it before then.
+                unsafe {
+                    self.dev().cmd_copy_image_to_buffer(self.cb, image, L::TRANSFER_SRC_OPTIMAL, buffer, &region);
+                    self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().buffer_memory_barriers(&host));
+                }
+            }
+        }
     }
 
     /// Selects the view whose uniform is at `view_offset` in staging and whose device
@@ -858,7 +976,7 @@ impl<'a> FrameEncoder<'a> {
         };
         // SAFETY: a pass is open on this command buffer.
         unsafe { self.dev().cmd_end_rendering(self.cb) };
-        if self.pool.stats != vk::QueryPool::null() {
+        if pass.query {
             // SAFETY: the query was begun with the pass, outside the rendering instance.
             unsafe { self.dev().cmd_end_query(self.cb, self.pool.stats, self.slot as u32) };
         }
@@ -939,12 +1057,12 @@ impl Drop for FrameEncoder<'_> {
         if !self.submitted {
             // Abandoned frame: nothing was submitted, so the staging bytes are free again and
             // the slot was never marked busy. The command buffer is reset by its next `begin`.
-            if self.in_pass.take().is_some() {
-                // SAFETY: a pass is open on this command buffer; closing it (and its query) keeps
-                // the buffer in a valid recording state until it is reset.
+            if let Some(pass) = self.in_pass.take() {
+                // SAFETY: a pass is open on this command buffer; closing it (and its query, when
+                // it has one) keeps the buffer in a valid recording state until it is reset.
                 unsafe {
                     self.pool.shared.device.cmd_end_rendering(self.cb);
-                    if self.pool.stats != vk::QueryPool::null() {
+                    if pass.query {
                         self.pool.shared.device.cmd_end_query(self.cb, self.pool.stats, self.slot as u32);
                     }
                 }

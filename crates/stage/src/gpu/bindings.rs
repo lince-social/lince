@@ -119,6 +119,8 @@ pub struct SceneBindings {
     atlas: Image,
     /// Sampled textures other than the atlas (C7).
     pub(crate) textures: TextureSet,
+    /// Capture clients' dmabufs and the formats they may have (C7 point 5).
+    pub(crate) captures: super::capture::CaptureTargets,
     /// The atlas image has not been cleared yet; the next frame does it.
     pub(crate) atlas_fresh: bool,
     /// Previous atlas whose layers the next frame copies into the new one.
@@ -196,6 +198,7 @@ impl SceneBindings {
         ];
         let atlas = new_atlas(gpu, 1)?;
         let textures = TextureSet::new(gpu)?;
+        let captures = super::capture::CaptureTargets::new(gpu);
 
         let bindings = layout_bindings();
         let layout_info = vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings);
@@ -277,6 +280,7 @@ impl SceneBindings {
             mapped,
             atlas,
             textures,
+            captures,
             atlas_fresh: true,
             atlas_copy_from: None,
             staging: staging.buffer.handle,

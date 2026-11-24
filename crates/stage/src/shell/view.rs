@@ -144,6 +144,8 @@ pub struct View {
     pub drawn_camera: Option<FlatCamera>,
     /// Live-threshold factor from the flat governor (tier 4: 1.25).
     pub live_bias: f32,
+    /// Half-octave of the device scale at which the ladder sets were last ensured.
+    pub ladder_key: Option<i32>,
 }
 
 impl View {
@@ -170,6 +172,7 @@ impl View {
             gpu_flags: 0,
             drawn_camera: None,
             live_bias: 1.0,
+            ladder_key: None,
         }
     }
 
@@ -368,7 +371,8 @@ impl View {
             depth_tex: 0,
             root_base: 0,
             label_ctx: self.label_ctx,
-            _reserved: [0; 30],
+            text_mode: 0,
+            _reserved: [0; 29],
         }
     }
 

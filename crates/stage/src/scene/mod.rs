@@ -39,6 +39,10 @@ pub struct Tables {
     pub exact_base: Table<u32>,
     pub ladder_base: Table<u32>,
     pub raster_entries: Table<RasterEntry>,
+    /// Glyph slot → first word of its curves, or `NONE` (C6, the curve path).
+    pub curve_base: Table<u32>,
+    /// The curve words of every glyph that has them (`text::curves` layout). Append-only.
+    pub curves: Table<u32>,
 }
 
 impl Default for Tables {
@@ -58,6 +62,8 @@ impl Tables {
             exact_base: Table::new(TableId::ExactBase, NONE, 0, 0),
             ladder_base: Table::new(TableId::LadderBase, NONE, 0, 0),
             raster_entries: Table::new(TableId::RasterEntries, RasterEntry::default(), 0, 0),
+            curve_base: Table::new(TableId::CurveBase, NONE, 0, 0),
+            curves: Table::new(TableId::Curves, 0, 0, 0),
         }
     }
 

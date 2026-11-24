@@ -38,7 +38,7 @@ use crate::shell::view::{FlatCamera, thresholds};
 use crate::shell::{DynState, Shell, Stream};
 use crate::stage::proto::UiEvent;
 use crate::stage::{GlidePolicy, set_timer};
-use crate::text::exact::UPLOAD_BUDGET_BYTES;
+use crate::text::exact::{TextTables, UPLOAD_BUDGET_BYTES};
 use crate::time::{Ns, now_ns, thread_cpu_ns};
 use bytemuck::Pod;
 use std::sync::atomic::Ordering;
@@ -163,6 +163,7 @@ impl<H: Host> Stage<H> {
 
         // 3 + 5. Cameras, visibility and level of detail, view uniforms.
         let tier = self.outputs[o].governor.settings();
+        let text_mode = self.config().text_mode as u32;
         let mut views: [Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT] = [None; MAX_VIEWS_PER_OUTPUT];
         let view_count = self.outputs[o].views.len().min(MAX_VIEWS_PER_OUTPUT);
         for k in 0..view_count {
@@ -180,7 +181,8 @@ impl<H: Host> Stage<H> {
                 view.placements_changed = true;
             }
             let extra = if tier.no_shadows { view_flags::NO_SHADOW } else { 0 };
-            let gpu = view.view_gpu(t_present, extra);
+            let mut gpu = view.view_gpu(t_present, extra);
+            gpu.text_mode = text_mode;
             // A camera change moves every pixel; a flag that changes what is drawn (scaling
             // begins or settles, shadows switch) redraws the output once.
             let mut redraw_flags = view_flags::SCALING | view_flags::NO_SHADOW;
@@ -239,6 +241,10 @@ impl<H: Host> Stage<H> {
                 pad: 0.0,
             };
             views[k] = Some(ViewFrame { id: vi, gpu, grid, target: view.target });
+            if gpu.flags & view_flags::SCALING != 0 {
+                // Text that scales with the view takes the ladder while the zoom moves (C6.5).
+                self.ensure_view_ladder(vi);
+            }
         }
         let t_built_views = now_ns();
         let _ = t_built_views;
@@ -398,6 +404,8 @@ impl<H: Host> Stage<H> {
         t.exact_base.mark_all_dirty();
         t.ladder_base.mark_all_dirty();
         t.raster_entries.mark_all_dirty();
+        t.curve_base.mark_all_dirty();
+        t.curves.mark_all_dirty();
     }
 
     /// C10 "Dynamics sampling": writes the root shadows and bounds of every body whose
@@ -449,6 +457,8 @@ impl<H: Host> Stage<H> {
         let rows = self.shell.placements.len();
         let mut moved = 0u32;
         let mut moved_ws: u64 = 0;
+        let mut started_gliding = std::mem::take(&mut self.rows_scratch);
+        started_gliding.clear();
         for (k, b) in s1.poses.iter().enumerate() {
             let row = b.0;
             if row >= rows {
@@ -481,6 +491,7 @@ impl<H: Host> Stage<H> {
             if glide && matches!(pl.authority[i], Authority::Physics | Authority::Spring) && pl.motion_flags[i] & root_flags::GLIDE == 0 {
                 pl.motion_flags[i] |= root_flags::GLIDE;
                 self.gliding.push(row);
+                started_gliding.push(row);
             }
             self.tables.roots.write(row, pl.root(row));
             let out = &mut self.outputs[o];
@@ -511,6 +522,13 @@ impl<H: Host> Stage<H> {
                 }
             }
         }
+        // Text that starts gliding takes the ladder (C6.4): its sets are filled once.
+        for &row in &started_gliding {
+            if let ContentRef::Native(item) = self.shell.placements.content[row as usize] {
+                self.ensure_item_text(item);
+            }
+        }
+        self.rows_scratch = started_gliding;
         if last {
             self.snap_fresh[o] = false;
             if s1.settled {
@@ -692,7 +710,7 @@ impl<H: Host> Stage<H> {
         null.sink.0.clear();
         upload_scratch.clear();
         rows_scratch.clear();
-        text.take_uploads(&mut null.sink, &mut tables.raster_entries, UPLOAD_BUDGET_BYTES, upload_scratch, rows_scratch)?;
+        text.take_uploads(&mut null.sink, TextTables { entries: &mut tables.raster_entries, curve_base: &mut tables.curve_base, curves: &mut tables.curves }, UPLOAD_BUDGET_BYTES, upload_scratch, rows_scratch)?;
         for &row in rows_scratch.iter() {
             let h = shell.placements.half_ext[row as usize];
             damage_row_in(shell, outputs, row, &crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]));
@@ -707,6 +725,8 @@ impl<H: Host> Stage<H> {
         flush_table_null(&mut null.sink, &mut tables.exact_base, n)?;
         flush_table_null(&mut null.sink, &mut tables.ladder_base, n)?;
         flush_table_null(&mut null.sink, &mut tables.raster_entries, n)?;
+        flush_table_null(&mut null.sink, &mut tables.curve_base, n)?;
+        flush_table_null(&mut null.sink, &mut tables.curves, n)?;
         let partial = !region.is_full() && region.coverage(bounds) < filter_below;
         let (mut total_cmds, mut total_prims) = (0u32, 0u64);
         for vf in views.iter().flatten() {
@@ -743,7 +763,7 @@ impl<H: Host> Stage<H> {
         let need = [tables.roots.dirty().slots() as u64 * 80, tables.inners.dirty().slots() as u64 * 40, tables.clips.dirty().slots() as u64 * 48, tables.raster_entries.dirty().slots() as u64 * 16]
             .iter()
             .sum::<u64>()
-            + (tables.exact_base.dirty().slots() + tables.ladder_base.dirty().slots() + tables.surfaces.dirty().slots() * 8) as u64 * 4
+            + (tables.exact_base.dirty().slots() + tables.ladder_base.dirty().slots() + tables.surfaces.dirty().slots() * 8 + tables.curve_base.dirty().slots() + tables.curves.dirty().slots()) as u64 * 4
             + commands * size_of::<DrawCmd>() as u64
             + 1024 * MAX_VIEWS_PER_OUTPUT as u64
             + if text.has_pending() { UPLOAD_BUDGET_BYTES as u64 } else { 0 }
@@ -757,7 +777,7 @@ impl<H: Host> Stage<H> {
         // Finished glyph rasters: atlas copies and entry writes travel in the same frame.
         upload_scratch.clear();
         rows_scratch.clear();
-        let pages = text.take_uploads(&mut enc.staging(), &mut tables.raster_entries, UPLOAD_BUDGET_BYTES, upload_scratch, rows_scratch)?;
+        let pages = text.take_uploads(&mut enc.staging(), TextTables { entries: &mut tables.raster_entries, curve_base: &mut tables.curve_base, curves: &mut tables.curves }, UPLOAD_BUDGET_BYTES, upload_scratch, rows_scratch)?;
         if pages > enc.atlas_layers() {
             enc.grow_atlas(pages)?;
         }
@@ -782,6 +802,8 @@ impl<H: Host> Stage<H> {
         flush_table(&mut enc, &mut tables.exact_base, n)?;
         flush_table(&mut enc, &mut tables.ladder_base, n)?;
         flush_table(&mut enc, &mut tables.raster_entries, n)?;
+        flush_table(&mut enc, &mut tables.curve_base, n)?;
+        flush_table(&mut enc, &mut tables.curves, n)?;
 
         // View uniforms and commands into staging.
         let partial = !region.is_full() && region.coverage(bounds) < filter_below;

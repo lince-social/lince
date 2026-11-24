@@ -98,6 +98,7 @@ struct ViewGpu {
     depth_tex: u32,
     root_base: u32,
     label_ctx: u32,
+    text_mode: u32,
 }
 
 // ── bindings (set 0; numbers shared with src/gpu/bindings.rs) ──────────────────────────────────
@@ -116,6 +117,8 @@ struct ViewGpu {
 @group(0) @binding(11) var atlas_samp: sampler;
 @group(0) @binding(12) var<uniform> view: ViewGpu;
 @group(0) @binding(13) var<storage, read> surfaces: array<SurfaceGpu>;
+@group(0) @binding(14) var<storage, read> curve_base: array<u32>;
+@group(0) @binding(15) var<storage, read> curves: array<u32>;
 
 // ── constants (shared with src/scene/types.rs) ─────────────────────────────────────────────────
 
@@ -153,14 +156,19 @@ const ATLAS_INV: f32 = 0.00048828125; // 1 / 2048
 // Fragment modes (VsOut.info.y).
 const MODE_SOLID: u32 = 0u;        // rect, scrim
 const MODE_SHADOW: u32 = 1u;
-const MODE_GLYPH_ATLAS: u32 = 2u;  // EXACT and, later, LADDER: one atlas sample
+const MODE_GLYPH_ATLAS: u32 = 2u;  // EXACT and LADDER: one atlas sample
 const MODE_SEGMENT: u32 = 3u;      // line, edge
-const MODE_GLYPH_CURVE: u32 = 4u;  // reserved for the curve path (C6); not generated yet
+const MODE_GLYPH_CURVE: u32 = 4u;  // CURVE: analytic coverage from the glyph's curves
 
-// Whether the ladder atlas and the curve path exist. Both arrive with the text package (P2);
-// the selection in `glyph_vertex` already has their branches.
-const HAVE_LADDER: bool = false;
-const HAVE_CURVES: bool = false;
+// Text path forcing (view.text_mode; `stage::TextMode`): measurements only.
+const TM_AUTO: u32 = 0u;
+const TM_EXACT: u32 = 1u;
+const TM_LADDER: u32 = 2u;
+const TM_CURVE: u32 = 3u;
+const TM_NONE: u32 = 4u;
+
+// Device px per em of the eight ladder buckets: 64 · 2^(−(7 − j)/2) (C6.2).
+const LADDER_PPEM = array<f32, 8>(5.656854, 8.0, 11.313708, 16.0, 22.627417, 32.0, 45.254834, 64.0);
 
 // ── stage interface ────────────────────────────────────────────────────────────────────────────
 
@@ -331,25 +339,58 @@ fn edge_vertex(prim: Prim, style: Style, pflags: u32, corner: vec2<f32>) -> VsOu
 
 struct GlyphQuad {
     ok: bool,
-    origin: vec2<f32>, // device px of the quad's top-left
-    size: vec2<f32>,   // device px
-    uv0: vec2<f32>,    // atlas texels at the top-left
-    page: u32,
     mode: u32,
+    page: u32,
+    // EXACT: a quad in device px, snapped, and its atlas texels.
+    origin: vec2<f32>,
+    size: vec2<f32>,
+    uv0: vec2<f32>,
+    uv_size: vec2<f32>,
+    // LADDER and CURVE: a rectangle in font units (y up) laid in the node's frame, and the varying
+    // at its two corners: atlas texels (LADDER) or font units (CURVE).
+    em0: vec2<f32>,
+    em1: vec2<f32>,
+    var0: vec2<f32>,
+    var1: vec2<f32>,
+    curve: u32,
+}
+
+fn bearing_of(e: RasterEntry) -> vec2<f32> {
+    return vec2<f32>(f32(bitcast<i32>(e.bearing << 16u) >> 16u), f32(bitcast<i32>(e.bearing) >> 16u));
 }
 
 fn raster_quad(e: RasterEntry, pen: vec2<f32>, pad: f32) -> GlyphQuad {
     var g: GlyphQuad;
     let w = f32(e.wh & 0xFFFFu);
     let h = f32(e.wh >> 16u);
-    let left = f32(bitcast<i32>(e.bearing << 16u) >> 16u);
-    let top = f32(bitcast<i32>(e.bearing) >> 16u);
+    let b = bearing_of(e);
     let ax = f32((e.page_xy >> 13u) & 0x1FFFu);
     let ay = f32(e.page_xy & 0x1FFFu);
     g.ok = (e.valid & 0xFFFFu) != 0u && w > 0.0 && h > 0.0;
-    g.origin = pen + vec2<f32>(left - pad, -top - pad);
+    g.origin = pen + vec2<f32>(b.x - pad, -b.y - pad);
     g.size = vec2<f32>(w + 2.0 * pad, h + 2.0 * pad);
     g.uv0 = vec2<f32>(ax - pad, ay - pad);
+    g.uv_size = g.size;
+    g.page = e.page_xy >> 26u;
+    g.mode = MODE_GLYPH_ATLAS;
+    return g;
+}
+
+// A ladder raster of bucket ppem `bucket` drawn at `ppem`: the image, with its one-texel border,
+// as a rectangle in font units, so the node's frame scales and rotates it like the outline.
+fn ladder_quad(e: RasterEntry, bucket: f32, upem: f32) -> GlyphQuad {
+    var g: GlyphQuad;
+    let w = f32(e.wh & 0xFFFFu);
+    let h = f32(e.wh >> 16u);
+    let b = bearing_of(e);
+    let ax = f32((e.page_xy >> 13u) & 0x1FFFu);
+    let ay = f32(e.page_xy & 0x1FFFu);
+    g.ok = (e.valid & 0xFFFFu) != 0u && w > 0.0 && h > 0.0;
+    let u = upem / bucket;                                       // font units per bucket texel
+    g.em0 = vec2<f32>((b.x - 1.0) * u, (b.y - h - 1.0) * u);    // bottom-left
+    g.em1 = vec2<f32>((b.x + w + 1.0) * u, (b.y + 1.0) * u);    // top-right
+    g.var0 = vec2<f32>(ax - 1.0, ay + h + 1.0);                  // texels at the bottom-left
+    g.var1 = vec2<f32>(ax + w + 1.0, ay - 1.0);
     g.page = e.page_xy >> 26u;
     g.mode = MODE_GLYPH_ATLAS;
     return g;
@@ -361,9 +402,14 @@ fn raster_quad(e: RasterEntry, pen: vec2<f32>, pad: f32) -> GlyphQuad {
 fn glyph_select(prim: Prim, pen: vec2<f32>, s: f32, snap: bool, exactable: bool, screen_sized: bool, in_motion: bool) -> GlyphQuad {
     var g: GlyphQuad;
     g.ok = false;
+    let tm = view.text_mode;
+    if tm == TM_NONE {
+        return g;
+    }
+    let slot = bitcast<u32>(prim.a.z);
     let font_inst = bitcast<u32>(prim.a.w);
     let fi = font_insts[font_inst];
-    let gi = glyph_info[bitcast<u32>(prim.a.z)];
+    let gi = glyph_info[slot];
     let ppem = fi.size * s;
     if ppem < 3.5 {
         return g;
@@ -375,47 +421,65 @@ fn glyph_select(prim: Prim, pen: vec2<f32>, s: f32, snap: bool, exactable: bool,
     }
 
     // EXACT: hinted raster at the exact device size, four horizontal sub-pixel bins, snapped.
-    if snap && base != NONE {
-        let fx = fract(pen.x) * 4.0 + 0.5;
-        var bin = u32(floor(fx));
-        var px = floor(pen.x);
-        if bin >= 4u {
-            bin = 0u;
-            px = px + 1.0;
-        }
-        let e = raster_entries[base + gi.g_local * 4u + bin];
-        let q = raster_quad(e, vec2<f32>(px, floor(pen.y + 0.5)), 0.0);
-        if q.ok {
-            return q;
-        }
-    }
-
-    // LADDER: unhinted raster at the nearest of eight size buckets, bilinear, not snapped.
-    if in_motion || (exactable && ppem <= 64.0) {
-        if HAVE_LADDER {
-            let j = u32(clamp(round(2.0 * log2(ppem / 5.66)), 0.0, 7.0));
-            let lb = ladder_base[fi.face * 8u + j];
-            if lb != NONE {
-                // The ladder quad (gi.bbox scaled to ppem, uv scaled by ppem / bucket ppem)
-                // arrives with the text package.
-            }
-        }
-        // INTERIM, until the ladder exists (DECISIONS.md D-12): the exact raster of bin 0,
-        // placed at the unrounded position and sampled bilinearly. Same fragment cost as the
-        // ladder path; text that glides is slightly soft instead of missing.
+    if (snap && tm == TM_AUTO) || tm == TM_EXACT {
         if base != NONE {
-            let e = raster_entries[base + gi.g_local * 4u];
-            let q = raster_quad(e, pen, 1.0);
+            let fx = fract(pen.x) * 4.0 + 0.5;
+            var bin = u32(floor(fx));
+            var px = floor(pen.x);
+            if bin >= 4u {
+                bin = 0u;
+                px = px + 1.0;
+            }
+            let e = raster_entries[base + gi.g_local * 4u + bin];
+            let q = raster_quad(e, vec2<f32>(px, floor(pen.y + 0.5)), 0.0);
             if q.ok {
                 return q;
             }
         }
+        if tm == TM_EXACT {
+            return g;
+        }
     }
 
-    // CURVE: band-accelerated analytic coverage. Not built yet; the glyph is not drawn until
-    // one of the rasters above exists.
-    if HAVE_CURVES {
+    // LADDER: unhinted raster at the nearest of eight size buckets, bilinear, not snapped.
+    let upem = 1.0 / fi.inv_upem;
+    if (tm == TM_AUTO && (in_motion || (exactable && ppem <= 64.0))) || tm == TM_LADDER {
+        let j = u32(clamp(round(2.0 * log2(ppem / 5.656854)), 0.0, 7.0));
+        let lb = ladder_base[fi.face * 8u + j];
+        if lb != NONE {
+            let q = ladder_quad(raster_entries[lb + gi.g_local], LADDER_PPEM[j], upem);
+            if q.ok {
+                return q;
+            }
+        }
+        if tm == TM_LADDER {
+            return g;
+        }
+    }
+
+    // CURVE: band-accelerated analytic coverage from the glyph's own curves.
+    let cb = curve_base[slot];
+    if cb != NONE {
+        let pad = upem / max(ppem, 1.0);                         // one device px, in font units
+        let lo = vec2<f32>(f32(bitcast<i32>(gi.bbox_lo << 16u) >> 16u), f32(bitcast<i32>(gi.bbox_lo) >> 16u));
+        let hi = vec2<f32>(f32(bitcast<i32>(gi.bbox_hi << 16u) >> 16u), f32(bitcast<i32>(gi.bbox_hi) >> 16u));
+        g.em0 = lo - vec2<f32>(pad, pad);
+        g.em1 = hi + vec2<f32>(pad, pad);
+        g.var0 = g.em0;
+        g.var1 = g.em1;
+        g.curve = cb;
         g.mode = MODE_GLYPH_CURVE;
+        g.ok = hi.x > lo.x && hi.y > lo.y;
+        return g;
+    }
+
+    // Last resort, until the glyph's curves have landed: the exact raster of bin 0, unsnapped
+    // and bilinear (DECISIONS.md D-12): soft rather than missing.
+    if tm == TM_AUTO && base != NONE {
+        let q = raster_quad(raster_entries[base + gi.g_local * 4u], pen, 1.0);
+        if q.ok {
+            return q;
+        }
     }
     return g;
 }
@@ -505,11 +569,30 @@ fn vs_main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
         if !g.ok {
             return culled();
         }
-        dev = g.origin + g.size * corner;
-        quad_min = g.origin;
-        quad_max = g.origin + g.size;
-        out.local = g.uv0 + g.size * corner;
-        out.info = vec4<u32>(kind, g.mode, g.page, 0u);
+        let fi = font_insts[bitcast<u32>(prim.a.w)];
+        let u = fi.size * fi.inv_upem;                          // node units per font unit
+        let exact_quad = g.mode == MODE_GLYPH_ATLAS && g.size.x > 0.0;
+        if exact_quad {
+            dev = g.origin + g.size * corner;
+            quad_min = g.origin;
+            quad_max = g.origin + g.size;
+            out.local = g.uv0 + g.uv_size * corner;
+        } else {
+            // A rectangle in font units, y up: corner (0, 0) is its top-left.
+            let t = vec2<f32>(corner.x, 1.0 - corner.y);
+            let em = mix(g.em0, g.em1, t);
+            dev = pen + f.bx * (em.x * u) - f.by * (em.y * u);
+            let c00 = pen + f.bx * (g.em0.x * u) - f.by * (g.em1.y * u);
+            let c11 = pen + f.bx * (g.em1.x * u) - f.by * (g.em0.y * u);
+            let c10 = pen + f.bx * (g.em1.x * u) - f.by * (g.em1.y * u);
+            let c01 = pen + f.bx * (g.em0.x * u) - f.by * (g.em0.y * u);
+            quad_min = min(min(c00, c11), min(c10, c01));
+            quad_max = max(max(c00, c11), max(c10, c01));
+            out.local = mix(g.var0, g.var1, t);
+        }
+        // Curve mode: device px per font unit along the glyph's two axes.
+        out.shape = vec4<f32>(length(f.bx) * u, length(f.by) * u, 0.0, 0.0);
+        out.info = vec4<u32>(kind, g.mode, g.page, g.curve);
     } else if kind == KIND_LINE {
         let pa = f.o + f.bx * prim.a.x + f.by * prim.a.y;
         let pb = f.o + f.bx * prim.a.z + f.by * prim.a.w;
@@ -643,6 +726,107 @@ fn shadow(p: vec2<f32>, half: vec2<f32>, sigma: f32, corner: f32) -> f32 {
     return value;
 }
 
+// ── the curve path (C6.1 CURVE; layout of `src/text/curves.rs`, whose `coverage` is this code) ──
+
+fn unpack_pt(w: u32) -> vec2<f32> {
+    return vec2<f32>(f32(bitcast<i32>(w << 16u) >> 16u), f32(bitcast<i32>(w) >> 16u)) * 0.5;
+}
+
+fn unpack_box(w: u32) -> vec2<f32> {
+    return vec2<f32>(f32(bitcast<i32>(w << 16u) >> 16u), f32(bitcast<i32>(w) >> 16u));
+}
+
+// Which crossings of a curve count, from the signs of its control points' heights: bit 0 the
+// first root (+), bit 1 the second (−).
+fn root_code(y1: f32, y2: f32, y3: f32) -> u32 {
+    let i = select(0u, 2u, y1 > 0.0) + select(0u, 4u, y2 > 0.0) + select(0u, 8u, y3 > 0.0);
+    return (0x2E74u >> i) & 3u;
+}
+
+// The x of the two crossings of the ray along +x through the origin with a quadratic curve.
+fn solve_quad(p1: vec2<f32>, p2: vec2<f32>, p3: vec2<f32>) -> vec2<f32> {
+    let a = p1 - 2.0 * p2 + p3;
+    let b = p1 - p2;
+    var t1: f32;
+    var t2: f32;
+    if abs(a.y) < 1.0 / 65536.0 {
+        t1 = p1.y * 0.5 / b.y;
+        t2 = t1;
+    } else {
+        let d = sqrt(max(b.y * b.y - a.y * p1.y, 0.0));
+        t1 = (b.y - d) / a.y;
+        t2 = (b.y + d) / a.y;
+    }
+    return vec2<f32>((a.x * t1 - b.x * 2.0) * t1 + p1.x, (a.x * t2 - b.x * 2.0) * t2 + p1.x);
+}
+
+fn band_of(v: f32, lo: f32, hi: f32, n: u32) -> u32 {
+    let size = max((hi - lo) / f32(n), 0.001);
+    return min(u32(max(floor((v - lo) / size), 0.0)), n - 1u);
+}
+
+// Coverage of the pixel centred at `q` (font units), `ppu` device px per font unit along x, y.
+fn curve_coverage(base: u32, q: vec2<f32>, ppu: vec2<f32>) -> f32 {
+    let w0 = curves[base];
+    let at = base + curves[base + 1u];
+    let n_h = (w0 >> 16u) & 0xFFu;
+    let n_v = w0 >> 24u;
+    let lo = unpack_box(curves[base + 2u]);
+    let hi = unpack_box(curves[base + 3u]);
+
+    var xcov = 0.0;
+    var xwgt = 0.0;
+    let hb = curves[base + 4u + band_of(q.y, lo.y, hi.y, n_h)];
+    for (var i = 0u; i < (hb >> 16u); i++) {
+        let c = at + 3u * curves[base + (hb & 0xFFFFu) + i];
+        let p1 = unpack_pt(curves[c]) - q;
+        let p2 = unpack_pt(curves[c + 1u]) - q;
+        let p3 = unpack_pt(curves[c + 2u]) - q;
+        if max(max(p1.x, p2.x), p3.x) * ppu.x < -0.5 {
+            break;
+        }
+        let code = root_code(p1.y, p2.y, p3.y);
+        if code != 0u {
+            let r = solve_quad(p1, p2, p3) * ppu.x;
+            if (code & 1u) != 0u {
+                xcov += clamp(r.x + 0.5, 0.0, 1.0);
+                xwgt = max(xwgt, clamp(1.0 - abs(r.x) * 2.0, 0.0, 1.0));
+            }
+            if code > 1u {
+                xcov -= clamp(r.y + 0.5, 0.0, 1.0);
+                xwgt = max(xwgt, clamp(1.0 - abs(r.y) * 2.0, 0.0, 1.0));
+            }
+        }
+    }
+
+    var ycov = 0.0;
+    var ywgt = 0.0;
+    let vb = curves[base + 4u + n_h + band_of(q.x, lo.x, hi.x, n_v)];
+    for (var i = 0u; i < (vb >> 16u); i++) {
+        let c = at + 3u * curves[base + (vb & 0xFFFFu) + i];
+        let p1 = (unpack_pt(curves[c]) - q).yx;
+        let p2 = (unpack_pt(curves[c + 1u]) - q).yx;
+        let p3 = (unpack_pt(curves[c + 2u]) - q).yx;
+        if max(max(p1.x, p2.x), p3.x) * ppu.y < -0.5 {
+            break;
+        }
+        let code = root_code(p1.y, p2.y, p3.y);
+        if code != 0u {
+            let r = solve_quad(p1, p2, p3) * ppu.y;
+            if (code & 1u) != 0u {
+                ycov -= clamp(r.x + 0.5, 0.0, 1.0);
+                ywgt = max(ywgt, clamp(1.0 - abs(r.x) * 2.0, 0.0, 1.0));
+            }
+            if code > 1u {
+                ycov += clamp(r.y + 0.5, 0.0, 1.0);
+                ywgt = max(ywgt, clamp(1.0 - abs(r.y) * 2.0, 0.0, 1.0));
+            }
+        }
+    }
+    let weighted = abs(xcov * xwgt + ycov * ywgt) / max(xwgt + ywgt, 1.0 / 65536.0);
+    return clamp(max(weighted, min(abs(xcov), abs(ycov))), 0.0, 1.0);
+}
+
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let mode = in.info.y;
@@ -664,6 +848,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         }
     } else if mode == MODE_GLYPH_ATLAS {
         cov = textureSampleLevel(atlas, atlas_samp, in.local * ATLAS_INV, in.info.z, 0.0).r;
+    } else if mode == MODE_GLYPH_CURVE {
+        cov = curve_coverage(in.info.w, in.local, in.shape.xy);
     } else if mode == MODE_SEGMENT {
         let len = in.shape.x;
         let hw = in.shape.y;

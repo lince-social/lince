@@ -60,10 +60,24 @@ pub enum GlidePolicy {
     Snap,
 }
 
+/// Which text path the vertex stage may take (C6). `Auto` is the design; the others force one
+/// path for every glyph, to measure the paths against each other (P0's decision rule).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum TextMode {
+    #[default]
+    Auto,
+    Exact,
+    Ladder,
+    Curve,
+    /// No glyph is drawn: the baseline of the text measurements.
+    None,
+}
+
 /// Stage settings.
 #[derive(Clone, Copy, Debug)]
 pub struct StageConfig {
     pub glide: GlidePolicy,
+    pub text_mode: TextMode,
     /// Below this fraction of the output, the damage-filtered command subset is used (C4 step 9).
     pub filter_below: f32,
     /// The fallback of `04d` §8 item 5: pack the Summary items of a view into one Stage-owned
@@ -74,7 +88,7 @@ pub struct StageConfig {
 
 impl Default for StageConfig {
     fn default() -> Self {
-        StageConfig { glide: GlidePolicy::Glide, filter_below: 0.25, pack_summaries: false }
+        StageConfig { glide: GlidePolicy::Glide, text_mode: TextMode::Auto, filter_below: 0.25, pack_summaries: false }
     }
 }
 
@@ -1153,7 +1167,7 @@ impl<H: Host> Stage<H> {
     pub fn shutdown(&mut self) {
         self.links.ui_tx.send(UiEvent::Stop);
         self.links.dyn_cmd.send(DynCmd::Stop);
-        self.links.raster_tx.send(RasterRequest { set: u32::MAX, face: 0, ppem_64: 0, glyphs: Vec::new(), rows: Vec::new() });
+        self.links.raster_tx.send(RasterRequest { set: u32::MAX, ..Default::default() });
     }
 
     /// Camera position of a swept view at time `t`.
@@ -1253,6 +1267,11 @@ impl<H: Host> Stage<H> {
         }
         for d in &txn.glyph_defs {
             self.text.define_glyph(d.slot, GlyphMeta { face: d.face, gid: d.gid, g_local: d.g_local });
+        }
+        if !txn.glyph_defs.is_empty() {
+            // Curves for every new glyph, so the curve path can draw it whatever its state (T2).
+            let slots: Vec<u32> = txn.glyph_defs.iter().map(|d| d.slot).collect();
+            self.text.ensure_curves(&slots, &mut self.raster_scratch);
         }
         for req in txn.shell.drain(..) {
             match req {
@@ -1470,26 +1489,67 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// C6.5 `ensure_text` for one item, in every view that shows it.
+    /// C6.5 `ensure_text` for one item, in every view that shows it: the exact sets of its
+    /// resting text; the ladder sets of text that scales or glides (or of all text, when the
+    /// ladder path is forced for measurement); and a wait for glyphs whose curves are not built.
     pub(crate) fn ensure_item_text(&mut self, item_id: ItemId) {
+        use crate::scene::types::view_flags;
         let item = &self.items[item_id as usize];
         let row = item.row;
         let wsi = self.shell.placements.workspace[row as usize] as usize;
         let Some(ws) = self.shell.workspaces.get(wsi) else {
             return;
         };
+        let force_ladder = self.cfg.text_mode == TextMode::Ladder;
+        let gliding = self.shell.placements.motion_flags[row as usize] & (root_flags::GLIDE | root_flags::SCALING) != 0;
+        let item_scale = self.shell.placements.resolved[row as usize].scale;
         for &v in &ws.shown_by {
             let view = &self.shell.views[v as usize];
+            let view_moving = view.gpu_flags & view_flags::SCALING != 0 || (view.gpu_flags & view_flags::MOVING != 0 && view.camera.rot != 0.0);
             // Labels of the Summary level rest at px_per_logical; Live text at the view's scale.
             if let Some(uses) = item.summary_chunk.as_ref().and_then(|c| c.glyph_uses.as_ref()) {
                 self.text.ensure(view.label_ctx, uses, row, &mut self.tables.exact_base, &mut self.tables.raster_entries, &mut self.raster_scratch);
-            }
-            if view.exact_ctx != crate::scene::types::NONE {
-                for c in &item.chunks {
-                    if let Some(uses) = c.glyph_uses.as_ref() {
-                        self.text.ensure(view.exact_ctx, uses, row, &mut self.tables.exact_base, &mut self.tables.raster_entries, &mut self.raster_scratch);
-                    }
+                if gliding || force_ladder {
+                    self.text.ensure_ladder(view.px_per_logical, uses, row, &mut self.tables.ladder_base, &mut self.tables.raster_entries, &mut self.raster_scratch);
                 }
+            }
+            for c in &item.chunks {
+                let Some(uses) = c.glyph_uses.as_ref() else {
+                    continue;
+                };
+                if view.exact_ctx != crate::scene::types::NONE {
+                    self.text.ensure(view.exact_ctx, uses, row, &mut self.tables.exact_base, &mut self.tables.raster_entries, &mut self.raster_scratch);
+                }
+                if gliding || view_moving || force_ladder {
+                    let scale = view.px_per_unit() as f32 * item_scale;
+                    self.text.ensure_ladder(scale, uses, row, &mut self.tables.ladder_base, &mut self.tables.raster_entries, &mut self.raster_scratch);
+                }
+            }
+        }
+        // Glyphs whose curves have not landed: this placement is redrawn when they do.
+        let waits = item.summary_chunk.iter().chain(item.chunks.iter()).filter_map(|c| c.glyph_uses.as_ref()).any(|u| u.iter().any(|(_, slots)| slots.iter().any(|&s| !self.text.has_curves(s))));
+        if waits {
+            self.text.wait_for_curves(row);
+        }
+    }
+
+    /// The ladder sets a view needs while its scale changes (C6.5: when `SCALING` begins, and at
+    /// every bucket the zoom crosses): its visible Live text. O(visible text chunks); runs only
+    /// when the zoom enters a new half-octave.
+    pub(crate) fn ensure_view_ladder(&mut self, vi: u32) {
+        let view = &self.shell.views[vi as usize];
+        let key = (2.0 * view.px_per_unit().log2()).round() as i32;
+        if view.ladder_key == Some(key) {
+            return;
+        }
+        self.shell.views[vi as usize].ladder_key = Some(key);
+        for k in 0..self.shell.views[vi as usize].visible.len() {
+            let r = self.shell.views[vi as usize].visible[k];
+            if r.occluded || r.lod != lince_wire::Lod::Live {
+                continue;
+            }
+            if let ContentRef::Native(item) = self.shell.placements.content[r.row as usize] {
+                self.ensure_item_text(item);
             }
         }
     }

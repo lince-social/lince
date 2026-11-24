@@ -6,7 +6,6 @@
 //! snaps to pixel rows while layout advances stay identical on every output (invariant T4).
 
 use super::font::{FaceId, FontDb};
-use crate::scene::types::EXACT_BINS;
 use crate::shell::placements::Row;
 use swash::scale::{Render, ScaleContext, Source};
 use swash::zeno::{Format, Vector};
@@ -20,16 +19,22 @@ pub struct GlyphReq {
     pub g_local: u32,
 }
 
-/// A batch of glyphs missing from one raster set.
-#[derive(Clone, Debug)]
+/// A batch of glyphs missing from one raster set, and glyphs whose curves are to be built.
+#[derive(Clone, Debug, Default)]
 pub struct RasterRequest {
     pub set: u32,
     pub face: FaceId,
     /// Device pixels per em × 64.
     pub ppem_64: u32,
+    /// Sub-pixel bins per glyph: 4 for an exact set, 1 for a ladder set.
+    pub bins: u8,
+    /// Vertically hinted (exact) or not (ladder).
+    pub hinted: bool,
     pub glyphs: Vec<GlyphReq>,
     /// Placements whose chunks wait for these glyphs: damaged when the rasters land.
     pub rows: Vec<Row>,
+    /// Glyph slots whose curves to build: (slot, glyph id).
+    pub curves: Vec<(u32, u16)>,
 }
 
 /// One rastered image: coverage of one glyph at one sub-pixel bin.
@@ -55,6 +60,8 @@ pub struct RasterDone {
     /// R8 coverage, images back to back.
     pub data: Vec<u8>,
     pub rows: Vec<Row>,
+    /// Curve data per glyph slot (`text::curves` layout); empty words for a glyph with no outline.
+    pub curves: Vec<(u32, Vec<u32>)>,
     /// Worker time spent.
     pub worker_ns: u64,
 }
@@ -81,11 +88,20 @@ impl Rasterizer {
         Rasterizer { ctx: ScaleContext::new() }
     }
 
-    /// Rasters every glyph of the request at its four bins. Glyphs without an outline (space)
-    /// yield empty images, so the set still learns that they are present.
+    /// Rasters every glyph of the request at its bins (hinted with four bins for an exact set,
+    /// unhinted with one for a ladder set), and builds the curves the request asks for. Glyphs
+    /// without an outline (space) yield empty images, so the set still learns they are present.
     pub fn raster(&mut self, db: &FontDb, req: &RasterRequest) -> RasterDone {
         let t0 = crate::time::now_ns();
-        let mut done = RasterDone { set: req.set, images: Vec::with_capacity(req.glyphs.len() * EXACT_BINS as usize), data: Vec::new(), rows: req.rows.clone(), worker_ns: 0 };
+        let bins = req.bins.max(1);
+        let mut done = RasterDone { set: req.set, images: Vec::with_capacity(req.glyphs.len() * bins as usize), data: Vec::new(), rows: req.rows.clone(), curves: Vec::with_capacity(req.curves.len()), worker_ns: 0 };
+        for &(slot, gid) in &req.curves {
+            done.curves.push((slot, super::curves::build(db, req.face, gid).unwrap_or_default()));
+        }
+        if req.glyphs.is_empty() {
+            done.worker_ns = crate::time::now_ns() - t0;
+            return done;
+        }
         let Some(face) = db.face(req.face) else {
             return done;
         };
@@ -93,12 +109,12 @@ impl Rasterizer {
             return done;
         };
         let ppem = req.ppem_64 as f32 / 64.0;
-        let mut scaler = self.ctx.builder(font).size(ppem).hint(true).build();
+        let mut scaler = self.ctx.builder(font).size(ppem).hint(req.hinted).build();
         let sources = [Source::Outline];
         for g in &req.glyphs {
-            for bin in 0..EXACT_BINS as u8 {
+            for bin in 0..bins {
                 let mut render = Render::new(&sources);
-                render.format(Format::Alpha).offset(Vector::new(bin as f32 / EXACT_BINS as f32, 0.0));
+                render.format(Format::Alpha).offset(Vector::new(bin as f32 / bins as f32, 0.0));
                 let offset = done.data.len() as u32;
                 let mut img = RasterImage { g_local: g.g_local, bin, w: 0, h: 0, left: 0, top: 0, offset };
                 if let Some(image) = render.render(&mut scaler, g.gid) {
@@ -132,7 +148,7 @@ mod tests {
     fn four_bins_per_glyph_with_plausible_sizes() {
         let db = crate::text::font::ui_font_db().unwrap();
         let mut r = Rasterizer::new();
-        let req = RasterRequest { set: 0, face: 0, ppem_64: 11 * 64, glyphs: vec![GlyphReq { gid: gid_of(&db, 'H'), g_local: 0 }, GlyphReq { gid: gid_of(&db, ' '), g_local: 1 }], rows: vec![] };
+        let req = RasterRequest { set: 0, face: 0, ppem_64: 11 * 64, bins: 4, hinted: true, glyphs: vec![GlyphReq { gid: gid_of(&db, 'H'), g_local: 0 }, GlyphReq { gid: gid_of(&db, ' '), g_local: 1 }], ..Default::default() };
         let done = r.raster(&db, &req);
         assert_eq!(done.images.len(), 8);
         for img in &done.images[..4] {
@@ -149,7 +165,7 @@ mod tests {
     #[test]
     fn bins_shift_the_image_and_the_raster_is_deterministic() {
         let db = crate::text::font::ui_font_db().unwrap();
-        let req = RasterRequest { set: 0, face: 0, ppem_64: 11 * 64, glyphs: vec![GlyphReq { gid: gid_of(&db, 'l'), g_local: 0 }], rows: vec![] };
+        let req = RasterRequest { set: 0, face: 0, ppem_64: 11 * 64, bins: 4, hinted: true, glyphs: vec![GlyphReq { gid: gid_of(&db, 'l'), g_local: 0 }], ..Default::default() };
         let a = Rasterizer::new().raster(&db, &req);
         let b = Rasterizer::new().raster(&db, &req);
         assert_eq!(a.images, b.images);
@@ -163,11 +179,24 @@ mod tests {
     }
 
     #[test]
+    fn a_ladder_request_gives_one_unhinted_image_per_glyph_and_curves_on_request() {
+        let db = FontDb::clone(&crate::text::font::ui_font_db().unwrap());
+        let (h, o) = (gid_of(&db, 'H'), gid_of(&db, 'O'));
+        let req = RasterRequest { set: 3, face: 0, ppem_64: (11.3137 * 64.0) as u32, bins: 1, hinted: false, glyphs: vec![GlyphReq { gid: h, g_local: 0 }], curves: vec![(40, o)], ..Default::default() };
+        let done = Rasterizer::new().raster(&db, &req);
+        assert_eq!(done.images.len(), 1, "one bin");
+        assert!(done.images[0].w > 0);
+        assert_eq!(done.curves.len(), 1);
+        assert_eq!(done.curves[0].0, 40);
+        assert!(!done.curves[0].1.is_empty());
+    }
+
+    #[test]
     fn hinting_keeps_stems_on_pixel_rows() {
         // With vertical hinting, the top row of a flat-topped capital is fully covered or
         // nearly so, rather than a half-covered row.
         let db = crate::text::font::ui_font_db().unwrap();
-        let req = RasterRequest { set: 0, face: 0, ppem_64: 12 * 64, glyphs: vec![GlyphReq { gid: gid_of(&db, 'T'), g_local: 0 }], rows: vec![] };
+        let req = RasterRequest { set: 0, face: 0, ppem_64: 12 * 64, bins: 4, hinted: true, glyphs: vec![GlyphReq { gid: gid_of(&db, 'T'), g_local: 0 }], ..Default::default() };
         let done = Rasterizer::new().raster(&db, &req);
         let img = done.images[0];
         let row0 = &done.data[img.offset as usize..img.offset as usize + img.w as usize];

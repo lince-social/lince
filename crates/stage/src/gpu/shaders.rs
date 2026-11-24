@@ -96,7 +96,7 @@ pub fn check_layouts(prim: &naga::Module, grid: &naga::Module) -> GpuResult<()> 
             got => return Err(GpuError::Shader(format!("layout of {name}: WGSL {got:?} bytes, Rust {want}"))),
         }
     }
-    let offsets: [(&str, &str, usize); 8] = [
+    let offsets: [(&str, &str, usize); 9] = [
         ("ViewGpu", "flags", 12),
         ("ViewGpu", "off", 16),
         ("ViewGpu", "rel_to_clip", 32),
@@ -105,6 +105,7 @@ pub fn check_layouts(prim: &naga::Module, grid: &naga::Module) -> GpuResult<()> 
         ("ViewGpu", "exact_ctx", 120),
         ("ViewGpu", "root_base", 128),
         ("ViewGpu", "label_ctx", 132),
+        ("ViewGpu", "text_mode", 136),
     ];
     for (s, m, want) in offsets {
         match member_offset(prim, s, m) {

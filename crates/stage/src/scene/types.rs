@@ -122,7 +122,10 @@ pub struct ViewGpu {
     pub root_base: u32,
     /// Exact raster context for scale = `px_per_logical` (labels, HUD, panels). DECISIONS.md D-09.
     pub label_ctx: u32,
-    pub _reserved: [u32; 30],
+    /// Text path forcing for measurements: 0 the design's choice, 1 exact, 2 ladder, 3 curve,
+    /// 4 none (`stage::TextMode`).
+    pub text_mode: u32,
+    pub _reserved: [u32; 29],
 }
 
 impl Default for ViewGpu {

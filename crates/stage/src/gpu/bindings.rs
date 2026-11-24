@@ -35,6 +35,8 @@ pub enum Binding {
     AtlasSampler = 11,
     View = 12,
     Surfaces = 13,
+    CurveBase = 14,
+    Curves = 15,
 }
 
 /// The mutable tables: one GPU copy each, changed only by staged copy commands (invariant G3).
@@ -48,13 +50,15 @@ pub enum TableId {
     ExactBase = 4,
     LadderBase = 5,
     RasterEntries = 6,
+    CurveBase = 7,
+    Curves = 8,
 }
 
-pub const TABLE_COUNT: usize = 7;
+pub const TABLE_COUNT: usize = 9;
 
 impl TableId {
     pub const ALL: [TableId; TABLE_COUNT] =
-        [TableId::Roots, TableId::Inners, TableId::Clips, TableId::Surfaces, TableId::ExactBase, TableId::LadderBase, TableId::RasterEntries];
+        [TableId::Roots, TableId::Inners, TableId::Clips, TableId::Surfaces, TableId::ExactBase, TableId::LadderBase, TableId::RasterEntries, TableId::CurveBase, TableId::Curves];
 
     /// The binding number of the table in the scene set.
     pub fn binding(self) -> Binding {
@@ -66,6 +70,8 @@ impl TableId {
             TableId::ExactBase => Binding::ExactBase,
             TableId::LadderBase => Binding::LadderBase,
             TableId::RasterEntries => Binding::RasterEntries,
+            TableId::CurveBase => Binding::CurveBase,
+            TableId::Curves => Binding::Curves,
         }
     }
 }
@@ -137,6 +143,8 @@ fn layout_bindings() -> Vec<vk::DescriptorSetLayoutBinding<'static>> {
         b(Binding::AtlasSampler, T::SAMPLER, 1, S::FRAGMENT),
         b(Binding::View, T::UNIFORM_BUFFER_DYNAMIC, 1, S::VERTEX | S::FRAGMENT),
         b(Binding::Surfaces, T::STORAGE_BUFFER, 1, S::VERTEX),
+        b(Binding::CurveBase, T::STORAGE_BUFFER, 1, S::VERTEX),
+        b(Binding::Curves, T::STORAGE_BUFFER, 1, S::FRAGMENT),
     ]
 }
 
@@ -148,7 +156,7 @@ impl SceneBindings {
     pub fn new(gpu: &Gpu, staging: &StagingRing, first_block: ArenaBlock, mapped: MappedTables, table_bytes: [u64; TABLE_COUNT]) -> GpuResult<SceneBindings> {
         let shared = gpu.shared.clone();
         let dev = &shared.device;
-        let storage_buffers = MAX_BLOCKS + 10;
+        let storage_buffers = MAX_BLOCKS + 12;
         if shared.info.max_per_stage_descriptor_storage_buffers < storage_buffers {
             return Err(GpuError::Missing(format!("{storage_buffers} storage buffers per stage")));
         }
@@ -165,6 +173,8 @@ impl SceneBindings {
             table(table_bytes[4])?,
             table(table_bytes[5])?,
             table(table_bytes[6])?,
+            table(table_bytes[7])?,
+            table(table_bytes[8])?,
         ];
         let atlas = new_atlas(gpu, 1)?;
 
@@ -344,7 +354,7 @@ impl SceneBindings {
         // Unused block slots name block 0, so every array element is a valid descriptor.
         let block_infos: Vec<vk::DescriptorBufferInfo> =
             (0..MAX_BLOCKS as usize).map(|i| whole(self.blocks.get(i).unwrap_or(&self.blocks[0]).buffer.handle)).collect();
-        let single: [(Binding, vk::DescriptorBufferInfo); 10] = [
+        let single: [(Binding, vk::DescriptorBufferInfo); 12] = [
             (Binding::Roots, whole(self.tables[TableId::Roots as usize].handle)),
             (Binding::Inners, whole(self.tables[TableId::Inners as usize].handle)),
             (Binding::Clips, whole(self.tables[TableId::Clips as usize].handle)),
@@ -355,6 +365,8 @@ impl SceneBindings {
             (Binding::RasterEntries, whole(self.tables[TableId::RasterEntries as usize].handle)),
             (Binding::LadderBase, whole(self.tables[TableId::LadderBase as usize].handle)),
             (Binding::Surfaces, whole(self.tables[TableId::Surfaces as usize].handle)),
+            (Binding::CurveBase, whole(self.tables[TableId::CurveBase as usize].handle)),
+            (Binding::Curves, whole(self.tables[TableId::Curves as usize].handle)),
         ];
         let view_info = [vk::DescriptorBufferInfo { buffer: self.staging, offset: 0, range: size_of::<ViewGpu>() as u64 }];
         let atlas_info = [vk::DescriptorImageInfo { sampler: vk::Sampler::null(), image_view: self.atlas.view, image_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL }];

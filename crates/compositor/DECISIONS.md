@@ -242,6 +242,13 @@ something that stands in until a later round.
   would lose both. A private copy of the keymap turns masks into the booleans Smithay keeps. The
   `key()` path of I-02 stays for callers without masks (tests, the demo).
 
+- **I-10 — Tablet tools are pointers of their own** (`04c` C12, R13). Through Smithay's
+  `zwp_tablet_manager_v2`: the Stage announces tablets and tools (`add_tablet`,
+  `add_tablet_tool`) and routes each tool like the pointer, with a surface-local target, the axes
+  that changed (pressure, distance, tilt, rotation, slider, wheel), tip and buttons; proximity in
+  and out follow from the target. A program's cursor for one tool arrives as
+  `TabletToolCursorChanged`. While locked, tools reach only lock surfaces. Pads are not offered yet.
+
 ## Selections and the session
 
 - **X-01 — Selections are never read by the compositor** (`02e` §10.2). Data travels through

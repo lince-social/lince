@@ -50,6 +50,9 @@ use wayland_protocols::ext::session_lock::v1::client::{
 use wayland_protocols::wp::fractional_scale::v1::client::{wp_fractional_scale_manager_v1, wp_fractional_scale_v1};
 use wayland_protocols::wp::presentation_time::client::{wp_presentation, wp_presentation_feedback};
 use wayland_protocols::wp::commit_timing::v1::client::{wp_commit_timer_v1, wp_commit_timing_manager_v1};
+use wayland_protocols::wp::tablet::zv2::client::{
+    zwp_tablet_manager_v2, zwp_tablet_pad_v2, zwp_tablet_seat_v2, zwp_tablet_tool_v2, zwp_tablet_v2,
+};
 use wayland_protocols::wp::fifo::v1::client::{wp_fifo_manager_v1, wp_fifo_v1};
 use wayland_protocols::wp::linux_drm_syncobj::v1::client::{
     wp_linux_drm_syncobj_manager_v1, wp_linux_drm_syncobj_surface_v1, wp_linux_drm_syncobj_timeline_v1,
@@ -104,6 +107,7 @@ pub struct Globals {
     pub syncobj: Option<wp_linux_drm_syncobj_manager_v1::WpLinuxDrmSyncobjManagerV1>,
     pub commit_timing: Option<wp_commit_timing_manager_v1::WpCommitTimingManagerV1>,
     pub fifo: Option<wp_fifo_manager_v1::WpFifoManagerV1>,
+    pub tablet_manager: Option<zwp_tablet_manager_v2::ZwpTabletManagerV2>,
     /// Interface names the registry announced.
     pub names: Vec<String>,
 }
@@ -146,6 +150,10 @@ pub struct TestState {
     pub axis_v120: Vec<(u32, i32)>,
     pub touches: Vec<(&'static str, i32, f64, f64)>,
     pub touch_serials: Vec<u32>,
+    /// Tablets and tools announced, and what the tools reported.
+    pub tablets: Vec<zwp_tablet_v2::ZwpTabletV2>,
+    pub tools: Vec<zwp_tablet_tool_v2::ZwpTabletToolV2>,
+    pub tool_events: Vec<String>,
     pub relative: Vec<(f64, f64, f64, f64)>,
     pub locked_events: Vec<bool>,
     pub activation_tokens: Vec<String>,
@@ -421,6 +429,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for TestState {
             "wp_linux_drm_syncobj_manager_v1" => g.syncobj = Some(reg.bind(name, 1, qh, ())),
             "wp_commit_timing_manager_v1" => g.commit_timing = Some(reg.bind(name, 1, qh, ())),
             "wp_fifo_manager_v1" => g.fifo = Some(reg.bind(name, 1, qh, ())),
+            "zwp_tablet_manager_v2" => g.tablet_manager = Some(reg.bind(name, 1, qh, ())),
             _ => {}
         }
     }
@@ -949,6 +958,45 @@ no_events!(
     wp_commit_timing_manager_v1::WpCommitTimingManagerV1,
     wp_commit_timer_v1::WpCommitTimerV1,
     wp_fifo_manager_v1::WpFifoManagerV1,
-    wp_fifo_v1::WpFifoV1
+    wp_fifo_v1::WpFifoV1,
+    zwp_tablet_manager_v2::ZwpTabletManagerV2,
+    zwp_tablet_v2::ZwpTabletV2,
+    zwp_tablet_pad_v2::ZwpTabletPadV2
 );
+
+impl Dispatch<zwp_tablet_seat_v2::ZwpTabletSeatV2, ()> for TestState {
+    fn event(state: &mut Self, _: &zwp_tablet_seat_v2::ZwpTabletSeatV2, event: zwp_tablet_seat_v2::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            zwp_tablet_seat_v2::Event::TabletAdded { id } => state.tablets.push(id),
+            zwp_tablet_seat_v2::Event::ToolAdded { id } => state.tools.push(id),
+            _ => {}
+        }
+    }
+
+    event_created_child!(TestState, zwp_tablet_seat_v2::ZwpTabletSeatV2, [
+        zwp_tablet_seat_v2::EVT_TABLET_ADDED_OPCODE => (zwp_tablet_v2::ZwpTabletV2, ()),
+        zwp_tablet_seat_v2::EVT_TOOL_ADDED_OPCODE => (zwp_tablet_tool_v2::ZwpTabletToolV2, ()),
+        zwp_tablet_seat_v2::EVT_PAD_ADDED_OPCODE => (zwp_tablet_pad_v2::ZwpTabletPadV2, ()),
+    ]);
+}
+
+impl Dispatch<zwp_tablet_tool_v2::ZwpTabletToolV2, ()> for TestState {
+    fn event(state: &mut Self, _: &zwp_tablet_tool_v2::ZwpTabletToolV2, event: zwp_tablet_tool_v2::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        use zwp_tablet_tool_v2::Event as E;
+        let s = match event {
+            E::HardwareSerial { hardware_serial_lo, .. } => format!("serial {hardware_serial_lo}"),
+            E::ProximityIn { .. } => "in".into(),
+            E::ProximityOut => "out".into(),
+            E::Down { .. } => "down".into(),
+            E::Up => "up".into(),
+            E::Motion { x, y } => format!("motion {x} {y}"),
+            E::Pressure { pressure } => format!("pressure {pressure}"),
+            E::Tilt { tilt_x, tilt_y } => format!("tilt {tilt_x} {tilt_y}"),
+            E::Button { button, state: s, .. } => format!("button {button} {}", u32::from(s)),
+            E::Frame { .. } => "frame".into(),
+            _ => return,
+        };
+        state.tool_events.push(s);
+    }
+}
 

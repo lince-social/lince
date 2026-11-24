@@ -26,6 +26,7 @@ mod shm;
 mod state;
 mod surface;
 mod syncobj;
+mod tablet;
 mod timing;
 mod types;
 mod window;
@@ -228,6 +229,47 @@ impl Compositor {
         let c = self.state.clients.get(&client)?;
         let cred = c.get_credentials(&self.state.dh).ok()?;
         Some((cred.pid, cred.uid, cred.gid))
+    }
+
+    // ── tablets (R13: each tool is its own pointer, with its own cursor) ──────────────────────
+
+    /// Announces a tablet to programs.
+    pub fn add_tablet(&mut self, desc: &TabletDesc) -> TabletId {
+        self.state.add_tablet(desc)
+    }
+
+    pub fn remove_tablet(&mut self, tablet: TabletId) {
+        self.state.remove_tablet(tablet);
+    }
+
+    /// Announces a tool (it may be used with any tablet).
+    pub fn add_tablet_tool(&mut self, desc: &ToolDesc) -> TabletToolId {
+        self.state.add_tablet_tool(desc)
+    }
+
+    pub fn remove_tablet_tool(&mut self, tool: TabletToolId) {
+        self.state.remove_tablet_tool(tool);
+    }
+
+    /// The tool moved over a program surface (surface-local position) or over nothing, with the
+    /// axes that changed. Proximity in and out follow from the target.
+    pub fn tablet_tool_motion(&mut self, tool: TabletToolId, tablet: TabletId, target: Option<(SurfaceId, [f64; 2])>, axes: &ToolAxes, time_ms: u32) {
+        self.state.tablet_tool_motion(tool, tablet, target, axes, time_ms);
+    }
+
+    /// The tip touched the tablet, or left it.
+    pub fn tablet_tool_tip(&mut self, tool: TabletToolId, down: bool, time_ms: u32) {
+        self.state.tablet_tool_tip(tool, down, time_ms);
+    }
+
+    /// A button on the tool (evdev code: `BTN_STYLUS`, `BTN_STYLUS2`, …).
+    pub fn tablet_tool_button(&mut self, tool: TabletToolId, button: u32, pressed: bool, time_ms: u32) {
+        self.state.tablet_tool_button(tool, button, pressed, time_ms);
+    }
+
+    /// The tool left the tablet's range.
+    pub fn tablet_tool_proximity_out(&mut self, tool: TabletToolId, time_ms: u32) {
+        self.state.tablet_tool_proximity_out(tool, time_ms);
     }
 
     /// Pings the program owning a window (`xdg_wm_base.ping`); false when it cannot be pinged

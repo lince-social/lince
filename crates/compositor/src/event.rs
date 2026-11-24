@@ -199,6 +199,9 @@ pub enum Event {
     /// The output's area left after exclusive zones: what tiling and camera-follow may use.
     UsableAreaChanged { output: OutputId, area: Rect },
 
+    /// A program set the cursor of one tablet tool (each tool has its own cursor, R13).
+    TabletToolCursorChanged { tool: TabletToolId, image: CursorImage },
+
     // ── responsiveness ───────────────────────────────────────────────────────────────────────
     /// A program did not answer a ping in time ([`crate::Compositor::check_pings`]): show it
     /// as not responding, and offer to end it ([`crate::Compositor::kill_client`]).

@@ -235,6 +235,8 @@ pub(crate) struct State {
     /// Capture sessions, frames in flight, allowed windows, and the list of allowed windows.
     pub capture: crate::capture::Capture,
     pub foreign_toplevels: smithay::wayland::foreign_toplevel_list::ForeignToplevelListState,
+    /// Tablets and tools announced to programs.
+    pub tablets: crate::tablet::Tablets,
     /// The Stage's modifier state, once it gives masks; programs receive exactly this.
     pub stage_mods: Option<smithay::input::keyboard::ModifiersState>,
     /// Windows whose whole tree must be recomputed, and the trees last reported.
@@ -307,6 +309,7 @@ impl State {
         let single_pixel = SinglePixelBufferState::new::<State>(&dh);
         let xwayland_shell = smithay::wayland::xwayland_shell::XWaylandShellState::new::<State>(&dh);
         let mask_keymap = crate::seat::MaskKeymap::from_config(&config.keyboard);
+        let _tablet_manager = smithay::wayland::tablet_manager::TabletManagerState::new::<State>(&dh);
         if config.content_timing {
             use smithay::reexports::wayland_protocols::wp::commit_timing::v1::server::wp_commit_timing_manager_v1::WpCommitTimingManagerV1;
             use smithay::reexports::wayland_protocols::wp::fifo::v1::server::wp_fifo_manager_v1::WpFifoManagerV1;
@@ -392,6 +395,7 @@ impl State {
             keymap_string: None,
             mask_keymap,
             stage_mods: None,
+            tablets: Default::default(),
             capture: Default::default(),
             foreign_toplevels,
             xwayland_shell,
@@ -515,3 +519,4 @@ smithay::delegate_output!(State);
 smithay::delegate_single_pixel_buffer!(State);
 smithay::delegate_xwayland_shell!(State);
 smithay::delegate_foreign_toplevel_list!(State);
+smithay::delegate_tablet_manager!(State);

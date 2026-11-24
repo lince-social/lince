@@ -35,6 +35,14 @@ pub struct CaptureSessionId(pub u64);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct CaptureFrameId(pub u64);
 
+/// A graphics tablet announced to programs (`zwp_tablet_v2`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct TabletId(pub u64);
+
+/// A tablet tool (pen, eraser, …) announced to programs (`zwp_tablet_tool_v2`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct TabletToolId(pub u64);
+
 /// The serial of a configure event sent to a client (xdg, layer or lock surface).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ConfigureSerial(pub u32);
@@ -53,7 +61,7 @@ macro_rules! raw_id {
         }
     )*};
 }
-raw_id!(ClientId, SurfaceId, OutputId, BufferId, CommitSerial, CaptureSessionId, CaptureFrameId);
+raw_id!(ClientId, SurfaceId, OutputId, BufferId, CommitSerial, CaptureSessionId, CaptureFrameId, TabletId, TabletToolId);
 
 macro_rules! display_id {
     ($($t:ty => $p:literal),*) => {$(
@@ -540,6 +548,59 @@ impl ClientCaps {
     pub const fn none() -> Self {
         Self { layer_shell: false, session_lock: false, input_method: false, capture: false }
     }
+}
+
+/// A graphics tablet as the host reports it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TabletDesc {
+    pub name: String,
+    /// USB (vendor, product).
+    pub usb_id: Option<(u32, u32)>,
+    pub syspath: Option<std::path::PathBuf>,
+}
+
+/// The physical kind of a tablet tool.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ToolKind {
+    Pen,
+    Eraser,
+    Brush,
+    Pencil,
+    Airbrush,
+    Mouse,
+    Lens,
+    Totem,
+}
+
+/// A tablet tool and the axes it has beyond position and tip.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ToolDesc {
+    pub kind: ToolKind,
+    pub hardware_serial: u64,
+    pub hardware_id_wacom: u64,
+    pub tilt: bool,
+    pub pressure: bool,
+    pub distance: bool,
+    pub rotation: bool,
+    pub slider: bool,
+    pub wheel: bool,
+}
+
+/// Axes of one tool sample: only the ones that changed.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ToolAxes {
+    /// 0 to 1.
+    pub pressure: Option<f64>,
+    /// 0 to 1.
+    pub distance: Option<f64>,
+    /// Degrees, x and y.
+    pub tilt: Option<[f64; 2]>,
+    /// Degrees.
+    pub rotation: Option<f64>,
+    /// -1 to 1.
+    pub slider: Option<f64>,
+    /// Degrees and clicks.
+    pub wheel: Option<(f64, i32)>,
 }
 
 /// What a drop does with the data: the dragging program keeps it (copy), deletes it after the

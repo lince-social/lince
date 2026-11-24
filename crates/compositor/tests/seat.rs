@@ -350,3 +350,48 @@ fn the_stage_xkb_masks_are_the_only_modifier_state() {
     assert_eq!(d.state.kb_mods.last(), Some(&[0, 4, 2, 1]));
 }
 
+#[test]
+fn tablet_tools_reach_programs_with_their_axes() {
+    let mut h = Harness::new();
+    let mut c = h.client(ClientCaps::none());
+    let seat = c.state.g.seat.clone().expect("seat");
+    let _tseat = c.state.g.tablet_manager.as_ref().expect("zwp_tablet_manager_v2").get_tablet_seat(&seat, &c.qh, ());
+    let (_s, id) = mapped(&mut h, &mut c);
+    let tablet = h.comp.add_tablet(&TabletDesc { name: "Test Tablet".into(), usb_id: Some((0x056a, 0x0357)), syspath: None });
+    let pen = h.comp.add_tablet_tool(&ToolDesc {
+        kind: ToolKind::Pen,
+        hardware_serial: 42,
+        hardware_id_wacom: 0x802,
+        tilt: true,
+        pressure: true,
+        distance: false,
+        rotation: false,
+        slider: false,
+        wheel: false,
+    });
+    h.deliver(&mut [&mut c]);
+    assert_eq!((c.state.tablets.len(), c.state.tools.len()), (1, 1));
+    assert!(c.state.tool_events.iter().any(|e| e == "serial 42"));
+
+    // A stroke over the window, in surface coordinates, with pressure and tilt; then away.
+    c.state.tool_events.clear();
+    h.comp.tablet_tool_motion(pen, tablet, Some((id, [10.0, 20.0])), &ToolAxes { tilt: Some([5.0, -5.0]), ..ToolAxes::default() }, 1);
+    h.comp.tablet_tool_tip(pen, true, 2);
+    h.comp.tablet_tool_motion(pen, tablet, Some((id, [11.0, 21.0])), &ToolAxes { pressure: Some(0.5), ..ToolAxes::default() }, 3);
+    h.comp.tablet_tool_button(pen, 0x14b, true, 4);
+    h.comp.tablet_tool_tip(pen, false, 5);
+    h.comp.tablet_tool_motion(pen, tablet, None, &ToolAxes::default(), 6);
+    h.deliver(&mut [&mut c]);
+    let ev = &c.state.tool_events;
+    let at = |name: &str| ev.iter().position(|e| e == name).unwrap_or_else(|| panic!("no {name} in {ev:?}"));
+    assert!(at("in") < at("down") && at("down") < at("motion 11 21") && at("motion 11 21") < at("up") && at("up") < at("out"), "{ev:?}");
+    assert!(ev.iter().any(|e| e == "motion 10 20"));
+    assert!(ev.iter().any(|e| e.starts_with("pressure 32")), "half pressure: {ev:?}");
+    assert!(ev.iter().any(|e| e == "tilt 5 -5"), "{ev:?}");
+    assert!(ev.iter().any(|e| e == "button 331 1"), "{ev:?}");
+
+    h.comp.remove_tablet_tool(pen);
+    h.comp.remove_tablet(tablet);
+    h.deliver(&mut [&mut c]);
+}
+

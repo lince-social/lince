@@ -26,7 +26,6 @@ use smithay::wayland::keyboard_shortcuts_inhibit::{
 };
 use smithay::wayland::pointer_constraints::{with_pointer_constraint, PointerConstraint, PointerConstraintsHandler};
 use smithay::wayland::selection::primary_selection::set_primary_focus;
-use smithay::wayland::tablet_manager::TabletSeatHandler;
 
 use crate::event::Event;
 use crate::state::State;
@@ -67,7 +66,7 @@ impl State {
     }
 
     /// May input go to this surface now?
-    fn input_allowed(&self, id: SurfaceId) -> bool {
+    pub(crate) fn input_allowed(&self, id: SurfaceId) -> bool {
         if self.is_locked() {
             return self.lock_surfaces.contains_key(&id);
         }
@@ -478,7 +477,6 @@ impl SeatHandler for State {
     }
 }
 
-impl TabletSeatHandler for State {}
 
 impl PointerConstraintsHandler for State {
     fn new_constraint(&mut self, surface: &WlSurface, _pointer: &smithay::input::pointer::PointerHandle<Self>) {

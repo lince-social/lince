@@ -1,0 +1,11 @@
+[package]
+name = "lince-components"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The built-in tools of the new interface, on the content core."
+
+[dependencies]
+
+[lints]
+workspace = true

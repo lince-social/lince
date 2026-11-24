@@ -49,6 +49,7 @@ members = [
     "crates/journal",
     "crates/scene",
     "crates/components",
+    "crates/world",
     "crates/vendor/laya",
     "crates/vendor/flexaudio-mic",
     "crates/vendor/smithay-capture",

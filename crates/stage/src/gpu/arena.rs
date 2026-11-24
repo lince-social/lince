@@ -10,18 +10,20 @@
 //! - A freed range comes back to the writer only after the last frame that drew it has completed
 //!   (invariant G5).
 //!
-//! The first point is enforced by types here. The other two are logic invariants of the callers;
-//! breaking them tears a primitive on screen but cannot corrupt CPU memory, because the GPU's
-//! reads are not Rust accesses.
+//! The first point is enforced by types (the grant and the writers are `lince-wire` types; this
+//! module implements their memory for mapped GPU buffers). The other two are logic invariants of
+//! the callers; breaking them tears a primitive on screen but cannot corrupt CPU memory, because
+//! the GPU's reads are not Rust accesses.
 
 use super::memory::{Buffer, MemoryKind};
 use super::{Gpu, GpuError, GpuResult};
 use crate::scene::types::{BLOCK_PRIMS, Prim};
 use ash::vk;
 use bytemuck::Pod;
-use std::marker::PhantomData;
-use std::ops::Range;
+use lince_wire::{BlockGrant, BlockMemory, MappedError, TableMemory, TableWriter};
 use std::sync::Arc;
+
+pub use lince_wire::ArenaWriter;
 
 /// Bytes per arena block: 4 MiB.
 pub const BLOCK_BYTES: u64 = BLOCK_PRIMS as u64 * size_of::<Prim>() as u64;
@@ -53,66 +55,43 @@ impl ArenaBlock {
     }
 }
 
-/// The exclusive right to write one arena block. Send it to the thread that owns the block.
-#[derive(Debug)]
-pub struct BlockGrant {
+/// The memory of an arena block behind its one [`BlockGrant`].
+struct GpuBlockMemory {
     buffer: Arc<Buffer>,
 }
 
-impl Gpu {
-    /// Creates one arena block: a persistently mapped storage buffer of 131,072 prims.
-    pub fn create_arena_block(&self) -> GpuResult<(ArenaBlock, BlockGrant)> {
-        let buffer = Arc::new(Buffer::new(self, BLOCK_BYTES, vk::BufferUsageFlags::STORAGE_BUFFER, MemoryKind::HostWrite)?);
-        Ok((ArenaBlock { buffer: buffer.clone() }, BlockGrant { buffer }))
-    }
-}
-
-/// Writes prims into the blocks it holds grants for. One per writing thread.
-#[derive(Debug, Default)]
-pub struct ArenaWriter {
-    /// Indexed by block number; `None` for blocks this writer does not own.
-    blocks: Vec<Option<BlockGrant>>,
-}
-
-impl ArenaWriter {
-    pub fn new() -> Self {
-        Self::default()
+impl BlockMemory for GpuBlockMemory {
+    fn capacity(&self) -> u32 {
+        BLOCK_PRIMS
     }
 
-    /// Takes over block number `index`.
-    pub fn attach(&mut self, index: u16, grant: BlockGrant) {
-        let i = index as usize;
-        if self.blocks.len() <= i {
-            self.blocks.resize_with(i + 1, || None);
+    fn write(&self, first: u32, prims: &[Prim]) -> Result<(), MappedError> {
+        if first as u64 + prims.len() as u64 > BLOCK_PRIMS as u64 {
+            return Err(MappedError::OutOfBounds);
         }
-        self.blocks[i] = Some(grant);
-    }
-
-    pub fn owns(&self, index: u16) -> bool {
-        self.blocks.get(index as usize).is_some_and(|b| b.is_some())
-    }
-
-    /// Copies `prims` to `[first, first + prims.len())` of block `block`.
-    pub fn write(&mut self, block: u16, first: u32, prims: &[Prim]) -> GpuResult<()> {
-        let Some(Some(grant)) = self.blocks.get(block as usize) else {
-            return Err(GpuError::Exhausted("arena block not owned by this writer"));
+        let Some(base) = self.buffer.mapped() else {
+            return Err(MappedError::Unmapped);
         };
-        let end = first as u64 + prims.len() as u64;
-        if end > BLOCK_PRIMS as u64 {
-            return Err(GpuError::Exhausted("arena write past the end of its block"));
-        }
-        let Some(base) = grant.buffer.mapped() else {
-            return Err(GpuError::Missing("arena block is not mapped".into()));
-        };
-        // SAFETY: the destination range lies inside the block's mapping (bounds checked above,
-        // and the mapping covers BLOCK_BYTES). `&mut self` plus the uniqueness of `BlockGrant`
-        // make this the only CPU access to the block. `Prim` is plain data, and the mapping is
-        // page-aligned, so the destination is aligned for `Prim`.
+        // SAFETY: the destination range lies inside the block's mapping (bounds checked above;
+        // the mapping covers BLOCK_BYTES). This object is reachable only through the one
+        // `BlockGrant` made for it in `create_arena_block`, which writes through `&mut`, so this is
+        // the only CPU write to the block and no two writes overlap in time. The ranges written
+        // are not yet referenced by any chunk (G1), so neither the GPU nor the Stage reads them
+        // meanwhile. `Prim` is plain data and the mapping is page-aligned.
         unsafe {
             let dst = base.as_ptr().cast::<Prim>().add(first as usize);
             std::ptr::copy_nonoverlapping(prims.as_ptr(), dst, prims.len());
         }
         Ok(())
+    }
+}
+
+impl Gpu {
+    /// Creates one arena block: a persistently mapped storage buffer of 131,072 prims, and the
+    /// exclusive right to write it.
+    pub fn create_arena_block(&self) -> GpuResult<(ArenaBlock, BlockGrant)> {
+        let buffer = Arc::new(Buffer::new(self, BLOCK_BYTES, vk::BufferUsageFlags::STORAGE_BUFFER, MemoryKind::HostWrite)?);
+        Ok((ArenaBlock { buffer: buffer.clone() }, BlockGrant::new(Arc::new(GpuBlockMemory { buffer }))))
     }
 }
 
@@ -124,56 +103,43 @@ pub struct MappedTable {
     pub capacity: u32,
 }
 
-/// The exclusive right to write the slots `range` of a mapped table.
-#[derive(Debug)]
-pub struct MappedTableWriter<T: Pod> {
+/// The memory of an append-only table behind its writers.
+struct GpuTableMemory {
     buffer: Arc<Buffer>,
-    range: Range<u32>,
-    _t: PhantomData<fn(T)>,
+}
+
+impl TableMemory for GpuTableMemory {
+    fn len_bytes(&self) -> usize {
+        self.buffer.size() as usize
+    }
+
+    fn write_bytes(&self, offset: usize, bytes: &[u8]) -> Result<(), MappedError> {
+        if offset + bytes.len() > self.buffer.size() as usize {
+            return Err(MappedError::OutOfBounds);
+        }
+        let Some(base) = self.buffer.mapped() else {
+            return Err(MappedError::Unmapped);
+        };
+        // SAFETY: the range lies inside the mapping (checked above). This object is reachable
+        // only through the `TableWriter`s made from the one writer `create_mapped_table` returns;
+        // `split_at` gives them disjoint slot ranges and each writes only its own slots, so no two
+        // CPU writes overlap. A slot is written before any reference to it is published, so the
+        // GPU does not read it meanwhile. Byte copy: no alignment requirement.
+        unsafe {
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), base.as_ptr().add(offset), bytes.len());
+        }
+        Ok(())
+    }
 }
 
 impl Gpu {
-    /// Creates an append-only table of `capacity` entries of `T`, with the one writer for all of it.
-    pub fn create_mapped_table<T: Pod>(&self, capacity: u32) -> GpuResult<(MappedTable, MappedTableWriter<T>)> {
+    /// Creates an append-only table of `capacity` entries of `T`, with the one writer for all of
+    /// it.
+    pub fn create_mapped_table<T: Pod>(&self, capacity: u32) -> GpuResult<(MappedTable, TableWriter<T>)> {
         let bytes = capacity as u64 * size_of::<T>() as u64;
         let buffer = Arc::new(Buffer::new(self, bytes.max(16), vk::BufferUsageFlags::STORAGE_BUFFER, MemoryKind::HostWrite)?);
-        Ok((MappedTable { buffer: buffer.clone(), capacity }, MappedTableWriter { buffer, range: 0..capacity, _t: PhantomData }))
-    }
-}
-
-impl<T: Pod> MappedTableWriter<T> {
-    /// Splits the slot range at `mid`: `[start, mid)` and `[mid, end)`. Used to give the Stage
-    /// and Content disjoint parts of one table.
-    pub fn split_at(self, mid: u32) -> (MappedTableWriter<T>, MappedTableWriter<T>) {
-        let mid = mid.clamp(self.range.start, self.range.end);
-        (
-            MappedTableWriter { buffer: self.buffer.clone(), range: self.range.start..mid, _t: PhantomData },
-            MappedTableWriter { buffer: self.buffer, range: mid..self.range.end, _t: PhantomData },
-        )
-    }
-
-    pub fn range(&self) -> Range<u32> {
-        self.range.clone()
-    }
-
-    /// Writes entry `slot`. The caller writes each slot once, before publishing a reference to it.
-    pub fn write(&mut self, slot: u32, value: &T) -> GpuResult<()> {
-        if !self.range.contains(&slot) {
-            return Err(GpuError::Exhausted("mapped table slot outside this writer's range"));
-        }
-        let Some(base) = self.buffer.mapped() else {
-            return Err(GpuError::Missing("table is not mapped".into()));
-        };
-        let bytes = bytemuck::bytes_of(value);
-        // SAFETY: `slot` is inside this writer's range, which is inside the buffer (the range
-        // was derived from the capacity the buffer was sized for). Writers of one table hold
-        // disjoint ranges (`split_at` consumes its input), and `&mut self` serialises this
-        // writer, so no two CPU writes overlap. Byte copy: no alignment requirement.
-        unsafe {
-            let dst = base.as_ptr().add(slot as usize * size_of::<T>());
-            std::ptr::copy_nonoverlapping(bytes.as_ptr(), dst, bytes.len());
-        }
-        Ok(())
+        let writer = TableWriter::new(Arc::new(GpuTableMemory { buffer: buffer.clone() }), capacity);
+        Ok((MappedTable { buffer, capacity }, writer))
     }
 }
 

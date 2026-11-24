@@ -7,30 +7,17 @@
 //! touching font data.
 
 use super::font::{FaceId, FontDb};
-use crate::gpu::{GpuError, GpuResult, MappedTableWriter};
 use crate::scene::types::{FontInstGpu, GlyphInfo, MAX_FONT_INST, NONE};
+use lince_wire::{MappedError, TableWriter};
 use parley::fontique::{Blob, Collection, CollectionOptions, SourceCache};
 use parley::{FontContext, FontFamily, Layout, LayoutContext, PositionedLayoutItem, StyleProperty};
 use skrifa::MetadataProvider;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// A font instance the Stage must learn about.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct FontDef {
-    pub font_inst: u32,
-    pub face: FaceId,
-    pub size: f32,
-}
-
-/// A glyph slot the Stage must learn about.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct GlyphDef {
-    pub slot: u32,
-    pub face: FaceId,
-    pub gid: u16,
-    pub g_local: u32,
-}
+/// Definitions of font instances and glyph slots travel with the transaction that first uses
+/// them.
+pub use lince_wire::{FontDef, GlyphDef};
 
 /// One positioned glyph of a shaped line.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -131,26 +118,26 @@ impl Shaper {
 #[derive(Debug)]
 pub struct FontInsts {
     map: HashMap<(FaceId, u32), u32>,
-    writer: MappedTableWriter<FontInstGpu>,
+    writer: TableWriter<FontInstGpu>,
     next: u32,
     /// Definitions not yet sent to the Stage.
     pub new_defs: Vec<FontDef>,
 }
 
 impl FontInsts {
-    pub fn new(writer: MappedTableWriter<FontInstGpu>) -> Self {
+    pub fn new(writer: TableWriter<FontInstGpu>) -> Self {
         let next = writer.range().start;
         FontInsts { map: HashMap::new(), writer, next, new_defs: Vec::new() }
     }
 
     /// The instance of `face` at `size`, defined on first use.
-    pub fn get(&mut self, db: &FontDb, face: FaceId, size: f32) -> GpuResult<u32> {
+    pub fn get(&mut self, db: &FontDb, face: FaceId, size: f32) -> Result<u32, MappedError> {
         if let Some(&id) = self.map.get(&(face, size.to_bits())) {
             return Ok(id);
         }
         let id = self.next;
         if id >= MAX_FONT_INST || !self.writer.range().contains(&id) {
-            return Err(GpuError::Exhausted("font instances"));
+            return Err(MappedError::NotInRange);
         }
         let upem = db.face(face).map_or(1000, |f| f.units_per_em);
         self.writer.write(id, &FontInstGpu { size, inv_upem: 1.0 / upem as f32, face: face as u32, flags: 0 })?;
@@ -166,7 +153,7 @@ impl FontInsts {
 pub struct GlyphDir {
     /// (face, glyph id) → (slot, whether the glyph has an outline).
     map: HashMap<(FaceId, u16), (u32, bool)>,
-    writer: MappedTableWriter<GlyphInfo>,
+    writer: TableWriter<GlyphInfo>,
     next: u32,
     /// Glyphs used so far per face: the next `g_local`.
     per_face: Vec<u32>,
@@ -175,7 +162,7 @@ pub struct GlyphDir {
 }
 
 impl GlyphDir {
-    pub fn new(writer: MappedTableWriter<GlyphInfo>) -> Self {
+    pub fn new(writer: TableWriter<GlyphInfo>) -> Self {
         let next = writer.range().start;
         GlyphDir { map: HashMap::new(), writer, next, per_face: Vec::new(), new_defs: Vec::new() }
     }
@@ -183,13 +170,13 @@ impl GlyphDir {
     /// The slot of a glyph, defined on first use: writes its `GlyphInfo` (bounding box in font
     /// units, dense index) before any prim can name it. Also says whether the glyph has an
     /// outline at all (a space has none and needs no prim).
-    pub fn get(&mut self, db: &FontDb, face: FaceId, gid: u16) -> GpuResult<(u32, bool)> {
+    pub fn get(&mut self, db: &FontDb, face: FaceId, gid: u16) -> Result<(u32, bool), MappedError> {
         if let Some(&hit) = self.map.get(&(face, gid)) {
             return Ok(hit);
         }
         let slot = self.next;
         if !self.writer.range().contains(&slot) {
-            return Err(GpuError::Exhausted("glyph slots"));
+            return Err(MappedError::NotInRange);
         }
         if self.per_face.len() <= face as usize {
             self.per_face.resize(face as usize + 1, 0);

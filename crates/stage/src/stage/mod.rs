@@ -18,7 +18,7 @@ pub mod proto;
 use crate::geom::IRect;
 use crate::gpu::bindings::MappedTables;
 use crate::gpu::frame::FRAME_SLOTS;
-use crate::gpu::{ArenaWriter, BlockGrant, FramePool, Gpu, GpuError, GpuResult, MappedTableWriter, PipelineSet, SceneBindings};
+use crate::gpu::{ArenaWriter, FramePool, Gpu, GpuError, GpuResult, PipelineSet, SceneBindings, TableWriter};
 use crate::host::{Host, HostEvent, OutputDesc};
 use crate::measure::{FrameRec, InputClass, InputRec, InputSeq, MissReason, Ring};
 use crate::present::clock::{ArmCtx, ClockState, FrameClass, FrameClock, GpuQueue, TimerAction, look_ahead};
@@ -29,6 +29,7 @@ use crate::scene::chunk::{Chunk, ChunkKind, ItemContent};
 use crate::scene::damage::OutputDamage;
 use crate::scene::drawlist::{DrawList, owner_world_rect};
 use crate::scene::types::{ClipGpu, DrawCmd, FontInstGpu, GlyphInfo, InnerGpu, Prim, Style, StyleId, root_flags};
+use lince_wire::{ContentGrants, Heartbeat, StageEnds};
 use crate::scene::{STAGE_STYLE_SLOTS, Tables};
 use crate::shell::placements::{Authority, ContentRef, Pose, Row};
 use crate::shell::view::{DemandChange, Lod, View, thresholds};
@@ -88,20 +89,20 @@ pub struct StageLinks {
     pub snap_ret: Sender<Box<PoseSnapshot>>,
     pub dyn_cmd: Sender<DynCmd>,
     pub dyn_evt: Receiver<DynEvent>,
+    /// Content's heartbeat, for the watchdog.
+    pub content_heartbeat: Arc<Heartbeat>,
     pub raster_tx: Sender<RasterRequest>,
     pub raster_rx: Receiver<RasterDone>,
     pub ctl_rx: Receiver<StageCtl>,
 }
 
-/// What Content needs from the GPU layer: its arena block and its parts of the append-only
-/// tables.
-#[derive(Debug)]
-pub struct ContentGrants {
-    pub block_index: u16,
-    pub block: BlockGrant,
-    pub styles: MappedTableWriter<Style>,
-    pub font_insts: MappedTableWriter<FontInstGpu>,
-    pub glyph_info: MappedTableWriter<GlyphInfo>,
+impl StageLinks {
+    /// The Stage's ends: those of `lince_wire::channels` plus the Stage's own rings (raster
+    /// workers, control).
+    pub fn new(ends: StageEnds, raster_tx: Sender<RasterRequest>, raster_rx: Receiver<RasterDone>, ctl_rx: Receiver<StageCtl>) -> StageLinks {
+        let StageEnds { wake, txn_rx, ui_tx, free_tx, snap_rx, snap_ret, dyn_cmd, dyn_evt, content_heartbeat } = ends;
+        StageLinks { wake, txn_rx, ui_tx, free_tx, snap_rx, snap_ret, dyn_cmd, dyn_evt, content_heartbeat, raster_tx, raster_rx, ctl_rx }
+    }
 }
 
 /// An output image read back on request: tightly packed BGRA8 rows.
@@ -211,6 +212,8 @@ pub struct StageCounters {
     pub frames_skipped: u64,
     pub arena_bytes: u64,
     pub inputs_dropped: u64,
+    /// Shell requests this build does not handle yet.
+    pub requests_ignored: u64,
 }
 
 /// What the Stage hands back when it stops.
@@ -242,7 +245,7 @@ pub struct Stage<H: Host> {
     // The Stage's own arena block and append-only table parts.
     pub(crate) arena: ArenaWriter,
     pub(crate) arena_alloc: RangeAlloc,
-    styles: MappedTableWriter<Style>,
+    styles: TableWriter<Style>,
     /// Widest line width among the Stage's edge styles, in units: bounds the damage of arrows.
     pub(crate) edge_width: f32,
     pub(crate) scratch_prims: Vec<Prim>,
@@ -351,7 +354,7 @@ impl<H: Host> Stage<H> {
         let (glyph_table, glyph_writer) = gpu.create_mapped_table::<GlyphInfo>(GLYPH_CAPACITY)?;
         let (mut stage_styles, content_styles) = styles_writer.split_at(STAGE_STYLE_SLOTS);
         // Style 0 is the default style of prims that name none.
-        stage_styles.write(0, &Style::default())?;
+        stage_styles.write(0, &Style::default()).map_err(GpuError::from)?;
 
         let (stage_block, stage_grant) = gpu.create_arena_block()?;
         let (content_block, content_grant) = gpu.create_arena_block()?;
@@ -475,7 +478,7 @@ impl<H: Host> Stage<H> {
     /// Defines a Stage-owned style (id below the fixed boundary). Append-only: once per id.
     pub fn define_style(&mut self, id: StyleId, style: Style) -> GpuResult<()> {
         self.edge_width = self.edge_width.max(style.params[0]);
-        self.styles.write(id.0, &style)
+        self.styles.write(id.0, &style).map_err(GpuError::from)
     }
 
     pub fn add_workspace(&mut self) -> u8 {
@@ -507,8 +510,28 @@ impl<H: Host> Stage<H> {
         Some(item)
     }
 
+    /// Replaces the Stage-owned edge set of a workspace (rows given directly).
     pub fn set_edges(&mut self, workspace: u8, edges: Vec<EdgeRec>) {
-        self.shell.set_edges(workspace, edges);
+        self.shell.set_edge_set(workspace, None, edges);
+        self.damage_workspace(workspace);
+    }
+
+    /// `ShellRequest::SetEdges`: replaces the edge set that item `owner` (a relation view)
+    /// supplies, in the owner's workspace. Ends that are not items of that workspace are left out.
+    pub fn set_edges_of(&mut self, owner: ItemId, edges: &[lince_wire::EdgeSpec]) {
+        let Some(owner_row) = self.item_row(owner) else {
+            return;
+        };
+        let workspace = self.shell.placements.workspace[owner_row as usize];
+        let rows: Vec<EdgeRec> = edges
+            .iter()
+            .filter_map(|e| {
+                let (a, b) = (self.item_row(e.a)?, self.item_row(e.b)?);
+                let pl = &self.shell.placements;
+                (pl.workspace[a as usize] == workspace && pl.workspace[b as usize] == workspace).then_some(EdgeRec { a, b, style: e.style, colour: e.colour, flags: e.flags })
+            })
+            .collect();
+        self.shell.set_edge_set(workspace, Some(owner), rows);
         self.damage_workspace(workspace);
     }
 
@@ -972,7 +995,7 @@ impl<H: Host> Stage<H> {
             self.counters.inputs_dropped += 1;
             return;
         };
-        self.links.ui_tx.send(UiEvent::Key { seq, item, code, pressed: true, time_ns: t_dev });
+        self.links.ui_tx.send(UiEvent::Key { seq, item, keysym: code, code, pressed: true, repeat: false, mods: lince_wire::Mods::default(), time: t_dev });
         let rec = InputRec { seq, class, t_dev, t_stage, t_routed: now_ns(), t_completed: 0, t_flip: 0, output: 0, frame: 0 };
         if self.pending_inputs.len() < 4096 {
             self.pending_inputs.push_back(rec);
@@ -1087,6 +1110,13 @@ impl<H: Host> Stage<H> {
                     }
                     self.status.dyn_awake.store(true, Ordering::Relaxed);
                 }
+                DynEvent::Area(change) => {
+                    // To the item the placement shows, in the ordered ring.
+                    if let Some(ContentRef::Native(item)) = self.shell.placements.content.get(change.row as usize).copied() {
+                        self.links.ui_tx.send(UiEvent::Area { item, change });
+                    }
+                }
+                _ => {}
             }
             any = true;
         }
@@ -1131,8 +1161,9 @@ impl<H: Host> Stage<H> {
         }
         for req in txn.shell.drain(..) {
             match req {
-                ShellRequest::SetEdges { workspace, edges } => self.set_edges(workspace, edges),
+                ShellRequest::SetEdges { owner, edges } => self.set_edges_of(owner, &edges),
                 ShellRequest::NeedBlock => self.grant_block(),
+                _ => self.counters.requests_ignored += 1,
             }
         }
         let mut updates = std::mem::take(&mut txn.items);
@@ -1152,6 +1183,11 @@ impl<H: Host> Stage<H> {
                         n.xf = xf;
                         self.tables.inners.write(slot, n);
                     }
+                    PropPatch::SetOpacity { slot, opacity } => {
+                        let mut n = self.tables.inners.get(slot);
+                        n.opacity = opacity;
+                        self.tables.inners.write(slot, n);
+                    }
                     PropPatch::Remove { slot } => {
                         self.items[upd.item as usize].inner_slots.retain(|&s| s != slot);
                         self.retire_to_content(FreeMsg::Inner(slot));
@@ -1166,6 +1202,9 @@ impl<H: Host> Stage<H> {
             if let Some(opaque) = upd.opaque {
                 self.items[upd.item as usize].opaque = opaque;
                 self.shell.mark_placements_changed(self.shell.placements.workspace[row as usize]);
+            }
+            if let Some(map) = upd.hit {
+                self.retire_to_content(FreeMsg::Hit(map));
             }
             for patch in upd.chunks {
                 self.apply_chunk_patch(upd.item, row, patch);

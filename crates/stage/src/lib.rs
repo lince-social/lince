@@ -26,7 +26,7 @@
 #![warn(missing_debug_implementations)]
 
 pub mod geom;
-#[allow(unsafe_code)]
+#[allow(unsafe_code, reason = "the GPU layer is the one place with unsafe code; every block carries its SAFETY argument")]
 pub mod gpu;
 pub mod host;
 pub mod measure;

@@ -6,7 +6,7 @@
 use super::alloc::ArenaRange;
 use crate::geom::Rect;
 use crate::shell::placements::Row;
-use crate::shell::view::Lod;
+use lince_wire::Lod;
 
 /// What a chunk is. Meshes and pass breaks arrive with later packages.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -15,15 +15,7 @@ pub enum ChunkKind {
     Prims,
 }
 
-pub mod chunk_flags {
-    pub const HAS_TEXT: u32 = 1;
-    pub const OPAQUE: u32 = 2;
-    pub const OVER_EFFECT: u32 = 4;
-}
-
-/// Unique glyphs of a chunk, grouped by font instance: `(font instance, glyph slots)`. The
-/// Stage resolves them against raster sets without looking at prims (C6.5).
-pub type GlyphUses = Box<[(u32, Box<[u32]>)]>;
+pub use lince_wire::gpu::{GlyphUses, chunk_flags};
 
 /// Unit of replacement and of drawing.
 #[derive(Clone, Debug, Default)]

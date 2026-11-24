@@ -8,33 +8,12 @@
 use crate::geom::{DRect, split_cell};
 use crate::scene::types::{RootGpu, root_flags};
 
-/// Row of the placement table; also the placement's `RootGpu` slot.
-pub type Row = u32;
+/// Row of the placement table; also the placement's `RootGpu` slot. Resolved pose: position of
+/// the box centre in world units, orientation, uniform scale. Both cross to Dynamics.
+pub use lince_wire::dynamics::{Pose, Row};
 
 /// Rows per canvas today.
 pub const ROW_CAPACITY: u32 = 16_384;
-
-/// Resolved pose: position of the box centre in world units, orientation, uniform scale.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Pose {
-    pub pos: [f64; 3],
-    /// Unit quaternion x, y, z, w.
-    pub rot: [f32; 4],
-    pub scale: f32,
-}
-
-impl Pose {
-    pub const IDENTITY_ROT: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
-
-    pub fn flat(x: f64, y: f64) -> Pose {
-        Pose { pos: [x, y, 0.0], rot: Self::IDENTITY_ROT, scale: 1.0 }
-    }
-
-    #[inline]
-    pub fn is_rotated(&self) -> bool {
-        self.rot != Self::IDENTITY_ROT
-    }
-}
 
 /// Who decides a placement's pose.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -26,9 +26,9 @@ use crate::scene::alloc::{ArenaRange, RangeAlloc};
 use crate::scene::chunk::{GlyphUses, chunk_flags};
 use crate::scene::types::{InnerGpu, Kind, Prim, Style, StyleId, inner_flags};
 use crate::shell::view::Lod;
-use crate::stage::ContentGrants;
 use crate::stage::proto::{ChunkPatch, FreeMsg, ItemId, ItemUpdate, PropPatch, ShellRequest, Txn, UiEvent};
-use crate::sync::{Receiver, Sender, ThreadStats, Wake};
+use crate::sync::ThreadStats;
+use lince_wire::{ContentEnds, ContentGrants};
 use crate::text::font::FontDb;
 use crate::text::shape::{FontInsts, GlyphDir, ShapedLine, Shaper};
 use crate::time::now_ns;
@@ -81,13 +81,7 @@ pub struct ContentInit {
 }
 
 /// The Content thread's ends of its rings.
-#[derive(Debug)]
-pub struct ContentLinks {
-    pub wake: Arc<Wake>,
-    pub ui_rx: Receiver<UiEvent>,
-    pub free_rx: Receiver<FreeMsg>,
-    pub txn_tx: Sender<Box<Txn>>,
-}
+pub type ContentLinks = ContentEnds;
 
 /// What the thread returns when it stops.
 #[derive(Debug)]
@@ -136,7 +130,7 @@ struct Content {
     deferred: VecDeque<ItemId>,
     /// Emptied transactions returned by the Stage. The boxes themselves are what is recycled:
     /// a transaction travels through the rings as a `Box<Txn>`.
-    #[allow(clippy::vec_box)]
+    #[allow(clippy::vec_box, reason = "the boxes themselves are what is recycled")]
     txn_pool: Vec<Box<Txn>>,
     txn: Box<Txn>,
     scratch: Vec<Prim>,
@@ -233,16 +227,20 @@ pub fn run(init: ContentInit, links: ContentLinks, stats: Arc<ThreadStats>) -> R
 
 impl Content {
     fn run(&mut self) {
+        let turn = self.links.heartbeat.label("turn");
         while !self.stop {
             // Block on the mailbox, only when no work is queued.
             self.links.wake.arm();
             if self.links.ui_rx.is_empty() && self.deferred.is_empty() {
+                self.links.heartbeat.end();
                 std::thread::park();
                 self.stats.woke();
             }
             self.links.wake.disarm();
+            self.links.heartbeat.begin(turn, now_ns());
             self.turn();
         }
+        self.links.heartbeat.end();
     }
 
     /// One turn (02a §1.2): input first, then encode, then commit, then deferred units.
@@ -284,11 +282,9 @@ impl Content {
                 FreeMsg::Chunk { range, glyph_uses: _ } => self.alloc.free(range),
                 FreeMsg::Inner(slot) => self.inner_free.push(slot),
                 FreeMsg::Clip(slot) => self.clip_free.push(slot),
-                FreeMsg::Txn(txn) => {
-                    if self.txn_pool.len() < 8 {
-                        self.txn_pool.push(txn);
-                    }
-                }
+                FreeMsg::Txn(txn) if self.txn_pool.len() < 8 => self.txn_pool.push(txn),
+                // Hit maps, image slots: the stand-in makes none.
+                _ => {}
             }
         }
     }
@@ -310,7 +306,7 @@ impl Content {
                     }
                 }
             }
-            UiEvent::Key { seq, item, code, pressed, .. } => {
+            UiEvent::Key { seq, item, keysym, pressed, .. } => {
                 self.covers_input = self.covers_input.max(seq);
                 if !pressed {
                     return;
@@ -320,7 +316,7 @@ impl Content {
                 };
                 // One text operation on the title: a printable character appends, backspace
                 // removes. Titles stay short enough for a label.
-                match char::from_u32(code) {
+                match char::from_u32(keysym) {
                     Some('\u{8}') => {
                         it.title.pop();
                     }
@@ -344,6 +340,7 @@ impl Content {
                 self.block_requested = false;
             }
             UiEvent::Stop => self.stop = true,
+            _ => {}
         }
     }
 
@@ -466,7 +463,7 @@ impl Content {
             }
             None => Rect::from_xywh(0.0, 0.0, size[0], size[1]),
         };
-        self.txn.items.push(ItemUpdate { item, chunks: vec![ChunkPatch::Summary { range, bounds, flags: chunk_flags::HAS_TEXT, glyph_uses }], props, opaque: None });
+        self.txn.items.push(ItemUpdate { item, chunks: vec![ChunkPatch::Summary { range, bounds, flags: chunk_flags::HAS_TEXT, glyph_uses }], props, ..Default::default() });
     }
 
     /// Pushes the open transaction if it holds anything.

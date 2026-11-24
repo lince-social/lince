@@ -13,27 +13,8 @@
 use crate::shell::placements::{Pose, Row};
 use crate::time::Ns;
 
-/// The fixed step of the simulation: 1/120 s.
-pub const TICK_NS: u64 = 8_333_333;
-
-/// Linear and angular velocity of a body, units per second and radians per second.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Vel {
-    pub lin: [f32; 3],
-    pub ang: [f32; 3],
-}
-
-/// Poses and velocities of the awake bodies of one workspace at one tick.
-#[derive(Clone, Debug, Default)]
-pub struct PoseSnapshot {
-    pub tick: u64,
-    /// Simulation time of the tick on `CLOCK_MONOTONIC`.
-    pub t_ns: Ns,
-    /// Awake bodies only, in a stable order.
-    pub poses: Vec<(Row, Pose, Vel)>,
-    /// Every body sleeps: the last snapshot before the source parks.
-    pub settled: bool,
-}
+/// The fixed step, velocities and snapshots cross from Dynamics through `lince-wire`.
+pub use lince_wire::dynamics::{PoseSnapshot, TICK_NS, Vel};
 
 /// `D = max(1 tick, lead + ½ tick)`.
 #[inline]

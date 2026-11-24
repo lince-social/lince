@@ -1,0 +1,351 @@
+//! Hit regions: where an item's controls are, published by Content with the chunks they
+//! describe (design: `02e` §10.1 `HitMap`, `04c` C12.1, C12.3; `05d` §2, §8).
+//!
+//! A region names the inner node its rectangle lives in, so a region inside scrolled content is
+//! tested at the content's current position. It names its control by an opaque [`NodeRef`] and
+//! the control's binding generation: a press carries both, and Content acts on it only if the
+//! control still exists with that generation (R7, invariant F3).
+
+use crate::geom::Rect;
+
+/// A control inside native content: opaque to the Stage, meaningful to Content.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, PartialOrd, Ord)]
+pub struct NodeRef(pub u32);
+
+/// Behaviour of a region.
+pub mod hit_flags {
+    /// A press acts on it (a button, a checkbox).
+    pub const CLICK: u32 = 1;
+    /// It can be dragged (Content asks for the drag after 5 px).
+    pub const DRAG: u32 = 2;
+    /// Editable or selectable text.
+    pub const TEXT: u32 = 4;
+    /// The wheel scrolls it horizontally / vertically.
+    pub const SCROLL_X: u32 = 8;
+    pub const SCROLL_Y: u32 = 16;
+    /// Content wants pointer motion inside it (hover feedback). Others get none.
+    pub const WANTS_MOTION: u32 = 32;
+    /// It can take keyboard focus.
+    pub const FOCUSABLE: u32 = 64;
+    /// A shell handle (resize corner, title bar): the Stage acts on it itself.
+    pub const SHELL_HANDLE: u32 = 128;
+    /// Transparent to the pointer: the test continues below it.
+    pub const PASS: u32 = 256;
+    /// Pen and touch samples inside it are batched, not coalesced (a drawing surface).
+    pub const WANTS_SAMPLES: u32 = 512;
+}
+
+/// Shape of a region inside its rectangle.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub enum HitShape {
+    #[default]
+    Rect,
+    /// Rounded rectangle with one corner radius (node units).
+    RRect(f32),
+    /// The ellipse inscribed in the rectangle.
+    Ellipse,
+}
+
+/// Cursor shown over a region (names of the cursor-shape protocol).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
+pub enum CursorShape {
+    #[default]
+    Default,
+    Pointer,
+    Text,
+    Move,
+    Grab,
+    Grabbing,
+    Crosshair,
+    NotAllowed,
+    Wait,
+    ResizeN,
+    ResizeS,
+    ResizeE,
+    ResizeW,
+    ResizeNe,
+    ResizeNw,
+    ResizeSe,
+    ResizeSw,
+}
+
+/// No enclosing region.
+pub const NO_PARENT: u16 = u16::MAX;
+
+/// One region. Regions of a map are in paint order: a later region lies above an earlier one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HitRegion {
+    /// x, y, w, h in the space of `node`.
+    pub rect: [f32; 4],
+    /// Inner-node slot the rectangle lives in (absolute); 0 = the item's own space.
+    pub node: u32,
+    /// Clip slot that bounds the region (absolute), 0 = none: a row inside a scroll viewport is
+    /// hit only where the viewport shows it.
+    pub clip: u32,
+    pub target: NodeRef,
+    /// Binding generation of the control: changes when the node is disposed, when a recycled row
+    /// is bound to another row key, or when the control's action is replaced (C12.3).
+    pub bind_gen: u32,
+    /// Enclosing region (a scroll container), or [`NO_PARENT`].
+    pub parent: u16,
+    pub shape: HitShape,
+    pub cursor: CursorShape,
+    /// [`hit_flags`].
+    pub flags: u32,
+}
+
+impl HitRegion {
+    /// A rectangular region in the item's own space.
+    pub fn rect(rect: [f32; 4], target: NodeRef, bind_gen: u32, flags: u32, cursor: CursorShape) -> HitRegion {
+        HitRegion { rect, node: 0, clip: 0, target, bind_gen, parent: NO_PARENT, shape: HitShape::Rect, cursor, flags }
+    }
+
+    /// Whether the point `p`, in the region's node space, lies inside its shape.
+    pub fn contains(&self, p: [f32; 2]) -> bool {
+        let [x, y, w, h] = self.rect;
+        if !(p[0] >= x && p[0] < x + w && p[1] >= y && p[1] < y + h) {
+            return false;
+        }
+        match self.shape {
+            HitShape::Rect => true,
+            HitShape::RRect(r) => {
+                let r = r.min(w * 0.5).min(h * 0.5).max(0.0);
+                let qx = (p[0] - (x + w * 0.5)).abs() - (w * 0.5 - r);
+                let qy = (p[1] - (y + h * 0.5)).abs() - (h * 0.5 - r);
+                qx <= 0.0 || qy <= 0.0 || qx * qx + qy * qy <= r * r
+            }
+            HitShape::Ellipse => {
+                let (rx, ry) = (w * 0.5, h * 0.5);
+                if rx <= 0.0 || ry <= 0.0 {
+                    return false;
+                }
+                let (dx, dy) = ((p[0] - (x + rx)) / rx, (p[1] - (y + ry)) / ry);
+                dx * dx + dy * dy <= 1.0
+            }
+        }
+    }
+}
+
+/// Cells per side of the lookup grid.
+pub const GRID: usize = 16;
+/// Maps with more regions than this in the item's own space get a grid (`05t` §11).
+pub const GRID_FROM: usize = 64;
+
+#[derive(Clone, Debug, PartialEq)]
+struct Grid {
+    bounds: Rect,
+    /// Region indices per cell, ascending; `cells[c]` is `index[start[c]..start[c + 1]]`.
+    start: Box<[u32]>,
+    index: Box<[u16]>,
+}
+
+/// The hit regions of one item at one Content turn. Immutable; shared by `Arc`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HitMap {
+    regions: Box<[HitRegion]>,
+    /// Over the regions in the item's own space (`node == 0`), when there are more than
+    /// [`GRID_FROM`] of them. Regions under an inner node move with it (scrolling, an animated
+    /// child), so they are always tested in order.
+    grid: Option<Grid>,
+    /// Regions with `node != 0`, ascending.
+    loose: Box<[u16]>,
+}
+
+impl HitMap {
+    /// Builds a map. Regions are in paint order (later above earlier); at most 65,535.
+    pub fn new(regions: Vec<HitRegion>) -> HitMap {
+        let regions: Box<[HitRegion]> = regions.into_iter().take(u16::MAX as usize).collect();
+        let loose: Box<[u16]> = regions.iter().enumerate().filter(|(_, r)| r.node != 0).map(|(i, _)| i as u16).collect();
+        let fixed = regions.len() - loose.len();
+        let grid = (fixed > GRID_FROM).then(|| build_grid(&regions));
+        HitMap { regions, grid, loose }
+    }
+
+    pub fn empty() -> HitMap {
+        HitMap::new(Vec::new())
+    }
+
+    pub fn regions(&self) -> &[HitRegion] {
+        &self.regions
+    }
+
+    pub fn len(&self) -> usize {
+        self.regions.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.regions.is_empty()
+    }
+
+    /// The topmost region under `p` (item space) that is not [`hit_flags::PASS`].
+    ///
+    /// `to_node(slot, p)` maps an item-space point into the space of inner node `slot` (the
+    /// Stage's current transform; `None` if the node is gone); `in_clip(slot, p)` says whether the
+    /// item-space point lies inside clip `slot`. Returns the region's index and the point in its
+    /// node space. O(regions), or O(regions in one grid cell + loose regions) with a grid.
+    pub fn lookup(&self, p: [f32; 2], to_node: impl Fn(u32, [f32; 2]) -> Option<[f32; 2]>, in_clip: impl Fn(u32, [f32; 2]) -> bool) -> Option<(usize, [f32; 2])> {
+        let test = |i: usize| -> Option<(usize, [f32; 2])> {
+            let r = &self.regions[i];
+            if r.flags & hit_flags::PASS != 0 {
+                return None;
+            }
+            let q = if r.node == 0 { p } else { to_node(r.node, p)? };
+            if !r.contains(q) || (r.clip != 0 && !in_clip(r.clip, p)) {
+                return None;
+            }
+            Some((i, q))
+        };
+        let Some(grid) = &self.grid else {
+            return (0..self.regions.len()).rev().find_map(test);
+        };
+        // Merge the cell's list with the loose list, both ascending, from the top down.
+        let cell: &[u16] = match grid_cell(grid, p) {
+            Some(c) => &grid.index[grid.start[c] as usize..grid.start[c + 1] as usize],
+            None => &[],
+        };
+        let (mut a, mut b) = (cell.len(), self.loose.len());
+        while a > 0 || b > 0 {
+            let take_cell = b == 0 || (a > 0 && cell[a - 1] > self.loose[b - 1]);
+            let i = if take_cell {
+                a -= 1;
+                cell[a]
+            } else {
+                b -= 1;
+                self.loose[b]
+            };
+            if let Some(hit) = test(i as usize) {
+                return Some(hit);
+            }
+        }
+        None
+    }
+}
+
+fn region_bounds(r: &HitRegion) -> Rect {
+    Rect::from_xywh(r.rect[0], r.rect[1], r.rect[2], r.rect[3])
+}
+
+fn grid_cell(g: &Grid, p: [f32; 2]) -> Option<usize> {
+    if !g.bounds.contains(p) {
+        return None;
+    }
+    let cx = (((p[0] - g.bounds.x0) / g.bounds.width()) * GRID as f32) as usize;
+    let cy = (((p[1] - g.bounds.y0) / g.bounds.height()) * GRID as f32) as usize;
+    Some(cy.min(GRID - 1) * GRID + cx.min(GRID - 1))
+}
+
+fn build_grid(regions: &[HitRegion]) -> Grid {
+    let mut bounds = Rect::EMPTY;
+    for r in regions.iter().filter(|r| r.node == 0) {
+        bounds = bounds.union(&region_bounds(r));
+    }
+    // A degenerate extent still gets a usable grid.
+    if bounds.width() <= 0.0 {
+        bounds.x1 = bounds.x0 + 1.0;
+    }
+    if bounds.height() <= 0.0 {
+        bounds.y1 = bounds.y0 + 1.0;
+    }
+    let (cw, ch) = (bounds.width() / GRID as f32, bounds.height() / GRID as f32);
+    let mut cells: Vec<Vec<u16>> = vec![Vec::new(); GRID * GRID];
+    for (i, r) in regions.iter().enumerate() {
+        if r.node != 0 {
+            continue;
+        }
+        let b = region_bounds(r);
+        let x0 = (((b.x0 - bounds.x0) / cw).floor().max(0.0) as usize).min(GRID - 1);
+        let x1 = (((b.x1 - bounds.x0) / cw).ceil().max(1.0) as usize).min(GRID);
+        let y0 = (((b.y0 - bounds.y0) / ch).floor().max(0.0) as usize).min(GRID - 1);
+        let y1 = (((b.y1 - bounds.y0) / ch).ceil().max(1.0) as usize).min(GRID);
+        for cy in y0..y1 {
+            for cx in x0..x1 {
+                cells[cy * GRID + cx].push(i as u16);
+            }
+        }
+    }
+    let mut start = Vec::with_capacity(GRID * GRID + 1);
+    let mut index = Vec::new();
+    for c in &cells {
+        start.push(index.len() as u32);
+        index.extend_from_slice(c);
+    }
+    start.push(index.len() as u32);
+    Grid { bounds, start: start.into_boxed_slice(), index: index.into_boxed_slice() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn region(x: f32, y: f32, w: f32, h: f32, id: u32) -> HitRegion {
+        HitRegion::rect([x, y, w, h], NodeRef(id), 1, hit_flags::CLICK, CursorShape::Pointer)
+    }
+
+    fn identity(_: u32, p: [f32; 2]) -> Option<[f32; 2]> {
+        Some(p)
+    }
+
+    #[test]
+    fn the_topmost_region_wins() {
+        // The card of `05d` §2: body under three controls.
+        let map = HitMap::new(vec![region(0.0, 0.0, 320.0, 96.0, 0), region(16.0, 12.0, 288.0, 24.0, 1), region(256.0, 60.0, 48.0, 24.0, 2), region(16.0, 60.0, 24.0, 24.0, 3)]);
+        let at = |x, y| map.lookup([x, y], identity, |_, _| true).map(|(i, _)| map.regions()[i].target.0);
+        assert_eq!(at(19.6, 20.25), Some(1), "the title");
+        assert_eq!(at(260.0, 70.0), Some(2), "the quantity");
+        assert_eq!(at(100.0, 80.0), Some(0), "the body");
+        assert_eq!(at(400.0, 10.0), None);
+    }
+
+    #[test]
+    fn pass_regions_are_transparent_and_shapes_are_respected() {
+        let mut top = region(0.0, 0.0, 100.0, 100.0, 9);
+        top.flags |= hit_flags::PASS;
+        let mut round = region(0.0, 0.0, 100.0, 100.0, 5);
+        round.shape = HitShape::Ellipse;
+        let map = HitMap::new(vec![region(0.0, 0.0, 100.0, 100.0, 1), round, top]);
+        let at = |x, y| map.lookup([x, y], identity, |_, _| true).map(|(i, _)| map.regions()[i].target.0);
+        assert_eq!(at(50.0, 50.0), Some(5), "PASS falls through to the ellipse");
+        assert_eq!(at(2.0, 2.0), Some(1), "the ellipse's corner falls through to the square");
+    }
+
+    #[test]
+    fn regions_under_an_inner_node_follow_it_and_respect_their_clip() {
+        let mut row = region(0.0, 0.0, 100.0, 20.0, 7);
+        row.node = 300;
+        row.clip = 17_000;
+        let map = HitMap::new(vec![row]);
+        // The scroll node is offset by 50 in y: item point (10, 55) is node point (10, 5).
+        let scrolled = |slot: u32, p: [f32; 2]| (slot == 300).then_some([p[0], p[1] - 50.0]);
+        let viewport = |slot: u32, p: [f32; 2]| slot == 17_000 && p[1] >= 40.0 && p[1] < 100.0;
+        assert_eq!(map.lookup([10.0, 55.0], scrolled, viewport), Some((0, [10.0, 5.0])));
+        assert_eq!(map.lookup([10.0, 5.0], scrolled, viewport), None, "outside the row");
+        let hidden = |_: u32, p: [f32; 2]| p[1] >= 60.0;
+        assert_eq!(map.lookup([10.0, 55.0], scrolled, hidden), None, "clipped away");
+        assert_eq!(map.lookup([10.0, 55.0], |_, _| None, viewport), None, "node gone");
+    }
+
+    #[test]
+    fn the_grid_answers_exactly_like_the_scan() {
+        // 400 regions in a 20 × 20 lattice with overlaps, a few loose regions on top.
+        let mut regions = Vec::new();
+        for k in 0..400u32 {
+            let (x, y) = ((k % 20) as f32 * 15.0, (k / 20) as f32 * 11.0);
+            regions.push(region(x, y, 22.0, 17.0, k));
+        }
+        let mut loose = region(30.0, 30.0, 40.0, 40.0, 1000);
+        loose.node = 260;
+        regions.insert(150, loose);
+        let with_grid = HitMap::new(regions.clone());
+        assert!(with_grid.grid.is_some());
+        let plain = HitMap { regions: with_grid.regions.clone(), grid: None, loose: with_grid.loose.clone() };
+        let mut state = 7u32;
+        for _ in 0..5000 {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let x = (state >> 8) as f32 / (1 << 24) as f32 * 330.0 - 10.0;
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let y = (state >> 8) as f32 / (1 << 24) as f32 * 240.0 - 10.0;
+            assert_eq!(with_grid.lookup([x, y], identity, |_, _| true), plain.lookup([x, y], identity, |_, _| true), "at ({x}, {y})");
+        }
+    }
+}

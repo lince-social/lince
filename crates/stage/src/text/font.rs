@@ -5,8 +5,8 @@
 
 use std::sync::Arc;
 
-/// Index of a face in the [`FontDb`].
-pub type FaceId = u16;
+/// Index of a face in the [`FontDb`] (crosses in font and glyph definitions).
+pub use lince_wire::FaceId;
 
 /// The UI face. DECISIONS.md D-13: Lato Regular from the project's font assets.
 pub const UI_FACE_BYTES: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"));

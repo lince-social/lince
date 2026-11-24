@@ -18,12 +18,15 @@ use types::{ClipGpu, InnerGpu, NONE, RasterEntry, RootGpu, SurfaceGpu};
 
 /// Slots of `inners` below this belong to the Stage; Content allocates the rest (C2.3).
 /// DECISIONS.md D-08.
-pub const STAGE_INNER_SLOTS: u32 = 256;
+pub const STAGE_INNER_SLOTS: u32 = lince_wire::slots::INNER;
 /// Slots of `clips` below this belong to the Stage (placement-level clips, portals). Slot 0 is
 /// "no clip".
-pub const STAGE_CLIP_SLOTS: u32 = 16_640;
+pub const STAGE_CLIP_SLOTS: u32 = lince_wire::slots::CLIP;
 /// Style ids below this belong to the Stage (streams); Content interns the rest.
-pub const STAGE_STYLE_SLOTS: u32 = 64;
+pub const STAGE_STYLE_SLOTS: u32 = lince_wire::slots::STAGE_STYLES;
+/// Surface slots below this belong to the Stage (program surfaces); Content allocates image
+/// slots from here up.
+pub const STAGE_SURFACE_SLOTS: u32 = lince_wire::slots::SURFACE;
 
 /// The mutable tables: one copy each (C2.1 `Tables`).
 #[derive(Debug)]

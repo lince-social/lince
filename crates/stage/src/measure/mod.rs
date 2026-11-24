@@ -18,7 +18,7 @@ use crate::time::Ns;
 use serde::Serialize;
 
 /// Sequence number of a device event.
-pub type InputSeq = u64;
+pub use lince_wire::InputSeq;
 
 /// Class of an input, for the histograms.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

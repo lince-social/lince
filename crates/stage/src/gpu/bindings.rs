@@ -85,8 +85,8 @@ pub struct MappedTables {
 
 enum Retired {
     Set(vk::DescriptorSet),
-    Buffer(#[allow(dead_code)] Buffer),
-    Image(#[allow(dead_code)] Image),
+    Buffer(#[allow(dead_code, reason = "held only to be dropped once its last frame completes")] Buffer),
+    Image(#[allow(dead_code, reason = "held only to be dropped once its last frame completes")] Image),
 }
 
 /// The scene's descriptor set and the objects behind it.

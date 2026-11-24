@@ -12,22 +12,8 @@
 use crate::scene::types::BLOCK_PRIMS;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// A run of prims in one arena block.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
-pub struct ArenaRange {
-    pub block: u16,
-    pub first: u32,
-    pub count: u32,
-}
-
-impl ArenaRange {
-    pub const EMPTY: ArenaRange = ArenaRange { block: 0, first: 0, count: 0 };
-
-    #[inline]
-    pub fn is_empty(&self) -> bool {
-        self.count == 0
-    }
-}
+/// A run of prims in one arena block (part of the contract with Content).
+pub use lince_wire::gpu::ArenaRange;
 
 /// Best-fit allocator of prim ranges.
 ///

@@ -11,17 +11,16 @@ use crate::gpu::{DeviceConfig, DeviceInfo, Gpu};
 use crate::host::headless::{HeadlessHost, HeadlessOutput};
 use crate::host::nested::{NestedHost, NestedOptions};
 use crate::host::{Host, OutputDesc};
-use crate::present::sampling::PoseSnapshot;
 use crate::scene::types::{Style, StyleId, premul_rgba8, prim_flags};
 use crate::shell::placements::{Authority, Pose};
 use crate::shell::{DynState, EdgeRec};
-use crate::stage::proto::{DynCmd, DynEvent, FreeMsg, ItemId, StageCtl, Txn, UiEvent};
+use crate::stage::proto::{ItemId, StageCtl};
 use crate::stage::{Stage, StageConfig, StageLinks, StageReport, StageStatus};
 use crate::standin::content::{ContentInit, ContentLinks, ContentReport, ItemSeed, SummaryLook};
 use crate::standin::dynamics::{BodySeed, DynLinks, DynReport};
 use crate::standin::raster::{RasterLinks, RasterReport};
 use crate::standin::{content, dynamics, raster};
-use crate::sync::{Sender, ThreadStats, Wake, bounded_ring, mailbox};
+use crate::sync::{Sender, ThreadStats, Wake, mailbox};
 use crate::text::font::FontDb;
 use crate::text::raster::{RasterDone, RasterRequest};
 use std::sync::Arc;
@@ -316,11 +315,15 @@ impl Rig {
     pub fn start(cfg: RigConfig) -> Result<Rig, String> {
         let io = |e: std::io::Error| e.to_string();
         let status = Arc::new(StageStatus::default());
-        let stage_wake = Wake::eventfd().map_err(io)?;
         let (stage_stats, content_stats, dyn_stats, raster_stats) = (ThreadStats::new(), ThreadStats::new(), ThreadStats::new(), ThreadStats::new());
 
-        // The stand-in threads start first and wait for their start package, so that their
-        // thread handles exist when the mailboxes that wake them are created.
+        // The rings of the contract (`lince_wire::channels`): their wakes bind to the threads
+        // that consume them, so the threads can start in any order.
+        let (stage_ends, content_links, dyn_links) = lince_wire::channels().map_err(io)?;
+        let stage_wake = stage_ends.wake.clone();
+
+        // The stand-in threads wait for their start package (Content's needs the grants the
+        // Stage makes on its own thread).
         let (content_start, content_rx) = mpsc::channel::<(ContentInit, ContentLinks)>();
         let cs = content_stats.clone();
         let content_join = std::thread::Builder::new()
@@ -348,23 +351,14 @@ impl Rig {
                 Err(_) => RasterReport::default(),
             })
             .map_err(io)?;
-        let content_wake = Wake::for_thread(content_join.thread().clone());
-        let dyn_wake = Wake::for_thread(dyn_join.thread().clone());
-        let raster_wake = Wake::for_thread(raster_join.thread().clone());
+        let raster_wake = Wake::parked();
 
-        // Rings (02a §1.1 "The mailboxes that exist").
-        let (ui_tx, ui_rx) = mailbox::<UiEvent>(4096, Some(content_wake.clone()));
-        let (free_tx, free_rx) = mailbox::<FreeMsg>(4096, None);
-        let (txn_tx, txn_rx) = mailbox::<Box<Txn>>(64, Some(stage_wake.clone()));
-        let (dyn_cmd, dyn_cmd_rx) = mailbox::<DynCmd>(64, Some(dyn_wake.clone()));
-        let (dyn_evt_tx, dyn_evt) = mailbox::<DynEvent>(64, Some(stage_wake.clone()));
-        let (snap_tx, snap_rx) = bounded_ring::<Box<PoseSnapshot>>(8);
-        let (snap_ret, snap_ret_rx) = mailbox::<Box<PoseSnapshot>>(16, None);
+        // The Stage's own rings: raster workers and the driver's control.
         let (raster_tx, raster_req_rx) = mailbox::<RasterRequest>(64, Some(raster_wake.clone()));
         let (raster_done_tx, raster_rx) = mailbox::<RasterDone>(64, Some(stage_wake.clone()));
         let (ctl, ctl_rx) = mailbox::<StageCtl>(4096, Some(stage_wake.clone()));
 
-        let links = StageLinks { wake: stage_wake, txn_rx, ui_tx, free_tx, snap_rx, snap_ret, dyn_cmd, dyn_evt, raster_tx, raster_rx, ctl_rx };
+        let links = StageLinks::new(stage_ends, raster_tx, raster_rx, ctl_rx);
         let (info_tx, info_rx) = mpsc::channel();
         let start = StageStart {
             cfg: cfg.clone(),
@@ -372,9 +366,9 @@ impl Rig {
             status: status.clone(),
             stats: stage_stats.clone(),
             content_start,
-            content_links: ContentLinks { wake: content_wake, ui_rx, free_rx, txn_tx },
+            content_links,
             dyn_start,
-            dyn_links: DynLinks { wake: dyn_wake, cmd_rx: dyn_cmd_rx, evt_tx: dyn_evt_tx, snap_tx, snap_ret: snap_ret_rx },
+            dyn_links,
             raster_start,
             raster_links: RasterLinks { wake: raster_wake, rx: raster_req_rx, tx: raster_done_tx },
             info_tx,

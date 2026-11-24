@@ -26,7 +26,8 @@ pub mod wsi;
 use ash::vk;
 use std::fmt;
 
-pub use arena::{ArenaBlock, ArenaWriter, BlockGrant, MappedTable, MappedTableWriter};
+pub use arena::{ArenaBlock, ArenaWriter, MappedTable};
+pub use lince_wire::{BlockGrant, TableWriter};
 pub use bindings::{Binding, MappedTables, SceneBindings, TableId};
 pub use device::{DeviceConfig, DeviceInfo, DeviceShared, Gpu};
 pub use frame::{AcquireWait, AtlasUpload, CopyRegion, FrameEncoder, FramePool, FrameTimes, GridParams, LoadKind, PresentWait, SubmitInfo, Submitted};
@@ -63,6 +64,17 @@ impl fmt::Display for GpuError {
 }
 
 impl std::error::Error for GpuError {}
+
+impl From<lince_wire::MappedError> for GpuError {
+    fn from(e: lince_wire::MappedError) -> Self {
+        GpuError::Exhausted(match e {
+            lince_wire::MappedError::NotOwned => "arena block not owned by this writer",
+            lince_wire::MappedError::OutOfBounds => "write past the end of mapped memory",
+            lince_wire::MappedError::NotInRange => "mapped table slot outside this writer's range",
+            lince_wire::MappedError::Unmapped => "memory is not mapped",
+        })
+    }
+}
 
 pub type GpuResult<T> = Result<T, GpuError>;
 

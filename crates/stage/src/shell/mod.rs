@@ -68,7 +68,10 @@ pub struct Workspace {
     pub z_list: Vec<Row>,
     /// Bitmap over rows: member of this workspace.
     pub members: Vec<u64>,
+    /// Every edge drawn in the workspace: the concatenation of `edge_sets`.
     pub edges: Vec<EdgeRec>,
+    /// Edge sets by owner: `None` for the Stage's own, `Some(item)` for a relation view's.
+    pub edge_sets: Vec<(Option<u32>, Vec<EdgeRec>)>,
     /// Incidence of the edge list: (row, row at the other end), sorted by the first row. An
     /// `Edge` prim needs no CPU work when an end moves, but the arrow's old and new extent
     /// must still be damaged; this index finds the arrows of a row. Rebuilt with the edge set.
@@ -151,19 +154,40 @@ impl Shell {
         self.mark_placements_changed(wsi);
     }
 
-    /// Replaces the edge list of a workspace (`ShellRequest::SetEdges`).
+    /// Replaces the whole edge list of a workspace with one Stage-owned set.
     pub fn set_edges(&mut self, workspace: u8, edges: Vec<EdgeRec>) {
         if let Some(ws) = self.workspaces.get_mut(workspace as usize) {
-            ws.incident.clear();
-            ws.incident.reserve(edges.len() * 2);
-            for e in &edges {
-                ws.incident.push((e.a, e.b));
-                ws.incident.push((e.b, e.a));
-            }
-            ws.incident.sort_unstable();
-            ws.edges = edges;
-            ws.edge_stream.dirty = true;
+            ws.edge_sets.clear();
         }
+        self.set_edge_set(workspace, None, edges);
+    }
+
+    /// Replaces the edge set of one owner (`ShellRequest::SetEdges`); the workspace draws the
+    /// union of its sets. An empty set removes the owner's entry.
+    pub fn set_edge_set(&mut self, workspace: u8, owner: Option<u32>, edges: Vec<EdgeRec>) {
+        let Some(ws) = self.workspaces.get_mut(workspace as usize) else {
+            return;
+        };
+        match ws.edge_sets.iter().position(|(o, _)| *o == owner) {
+            Some(i) if edges.is_empty() => {
+                ws.edge_sets.remove(i);
+            }
+            Some(i) => ws.edge_sets[i].1 = edges,
+            None if edges.is_empty() => {}
+            None => ws.edge_sets.push((owner, edges)),
+        }
+        ws.edges.clear();
+        for (_, set) in &ws.edge_sets {
+            ws.edges.extend_from_slice(set);
+        }
+        ws.incident.clear();
+        ws.incident.reserve(ws.edges.len() * 2);
+        for e in &ws.edges {
+            ws.incident.push((e.a, e.b));
+            ws.incident.push((e.b, e.a));
+        }
+        ws.incident.sort_unstable();
+        ws.edge_stream.dirty = true;
     }
 
     /// A placement of `workspace` moved, resized or was reordered: its views must re-check

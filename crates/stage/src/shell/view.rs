@@ -10,31 +10,8 @@ use crate::geom::{DRect, IRect, split_cell};
 use crate::scene::types::{ViewGpu, view_flags};
 use crate::time::Ns;
 
-/// Level of detail of a placement in a view.
-#[repr(u8)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Default)]
-pub enum Lod {
-    #[default]
-    Hidden = 0,
-    /// No room for a label: one flat quad from the placement row.
-    Proxy = 1,
-    /// Frame plus the title at a constant device size.
-    Summary = 2,
-    /// Full content.
-    Live = 3,
-}
-
-impl Lod {
-    #[inline]
-    pub fn from_u8(v: u8) -> Lod {
-        match v {
-            1 => Lod::Proxy,
-            2 => Lod::Summary,
-            3 => Lod::Live,
-            _ => Lod::Hidden,
-        }
-    }
-}
+/// Level of detail of a placement in a view (crosses to Content in `Demand`).
+pub use lince_wire::Lod;
 
 /// Thresholds of C3. Product constants; all are single numbers (`04d` §8 item 15).
 pub mod thresholds {

@@ -330,6 +330,65 @@ differently from what it says; **interim** something that stands in until a late
   with a head at one end, zoom 0.164. The pose source moves each card on its own Lissajous path
   of 15–70 units amplitude. The idle output shows 30 static cards of another workspace.
 
+## Round 2 (24 November): the contract crate `lince-wire`
+
+- **D-50 — `lince-wire` holds every type that crosses threads, the records Content writes into
+  GPU memory, and the rings that carry them** (reading). The skeleton said "only plain data
+  types". The rings are there too, because Content and Dynamics consume them and must not
+  depend on this crate, which links Vulkan and Wayland (the inverse of I1). Layouts only the
+  Stage writes stay here: `RootGpu`, `InnerGpu`, `ClipGpu`, `SurfaceGpu`, `ViewGpu`,
+  `RasterEntry`, `DrawCmd`. `stage::scene::types`, `stage::stage::proto` and `stage::sync`
+  re-export the wire types, so the Stage's code reads as before.
+
+- **D-51 — Arena grants and table writers do not know what memory they write** (gap). D-45 made
+  the grant a non-copyable type around a Vulkan buffer. Wire now defines `BlockMemory` and
+  `TableMemory`; the GPU layer implements them for persistently mapped buffers (its `unsafe`
+  stays under `gpu`, each block with its argument), and wire implements them for plain memory
+  made of atomic words (`PlainBlock`, `PlainTable`) for the null host and tests. Wire is
+  `forbid(unsafe_code)`: a reader that breaks the publication protocol on plain memory sees torn
+  values, never undefined behaviour. Cost: one indirect call per chunk written.
+
+- **D-52 — A parked wake binds to its consumer thread when that thread first arms it** (gap).
+  `lince_wire::channels()` makes every ring between the Stage, Content and Dynamics before any of
+  the threads exists; the proof's rig no longer spawns threads first to learn their handles.
+
+- **D-53 — Pose snapshots do not wake the Stage** (reading, now explicit in the contract). The
+  Stage samples them when it composes and its clock keeps composing while a world is awake;
+  leaving rest is announced by `DynEvent::Awake`. The ring hands a snapshot back to Dynamics when
+  full (`LossySender`).
+
+- **D-54 — `Image` and `Surface` prims carry a surface slot in the 20-bit id of their style word;
+  the `SurfaceGpu` entry holds the texture, alpha and uv transform** (reading of `02d` §8.1,
+  "Surface prims index it through their style field", extended to images). An image therefore
+  needs no style of its own, the style table does not grow with pictures, and rounded images use
+  clips. Content allocates image slots from `slots::SURFACE` (4,096) up; program surfaces take
+  the slots below, allocated by the Stage.
+
+- **D-55 — Enums that will grow are `#[non_exhaustive]`** (gap): `UiEvent`, `FreeMsg`,
+  `ShellRequest`, `DynCmd`, `DynEvent`, `CursorShape`. The workstreams build in parallel; a new
+  variant must not break another crate's build. Every consumer keeps a wildcard arm.
+
+- **D-56 — Edge sets are owned by items** (design's `SetEdges { owner, edges }`; the spine had
+  one list of rows per workspace). `ShellRequest::SetEdges` names items; the Stage maps them to
+  rows of the owner's workspace and draws the union of every owner's set. The Stage's own set
+  (`Stage::set_edges`, rows given directly) is the owner `None`.
+
+- **D-57 — `UiEvent::Key` carries keysym and evdev code; every time is in nanoseconds on
+  `CLOCK_MONOTONIC`** (deviation from `time_us`). One time base across the threads.
+
+- **D-58 — Heartbeats are part of the contract** (gap). Content must publish one for the
+  watchdog (`05n` §8), so `Heartbeat` lives in wire: labels interned at start-up, `begin` and
+  `end` are two atomic stores, plus a swap that wakes the watchdog only when it sleeps.
+
+- **D-59 — A raster set's whole entry region is in the table from the start, and a placement
+  that drew while one of its glyphs was on its way is damaged when the set's next batch lands**
+  (fix of a latent fault). The wire refactor changed thread timing and exposed it: a glyph whose
+  raster had not arrived read an entry past the end of `raster_entries`; the `Restrict` bounds
+  policy (D-33) clamped the read to the last entry, a valid one of another glyph, so the glyph was
+  drawn wrong instead of not at all. And only the placement that had issued the request was
+  damaged when it landed, so other placements kept the wrong glyph until a full redraw. The
+  image test caught it (`tests/partial_redraw.rs`).
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

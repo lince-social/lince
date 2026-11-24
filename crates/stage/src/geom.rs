@@ -1,48 +1,7 @@
 //! Small geometry types shared by the scene, the shell and the hosts.
 
-/// Axis-aligned rectangle in `f32`, min/max form. Used for item-local bounds.
-#[derive(Clone, Copy, Debug, PartialEq, Default)]
-pub struct Rect {
-    pub x0: f32,
-    pub y0: f32,
-    pub x1: f32,
-    pub y1: f32,
-}
-
-impl Rect {
-    pub const EMPTY: Rect = Rect { x0: f32::MAX, y0: f32::MAX, x1: f32::MIN, y1: f32::MIN };
-
-    #[inline]
-    pub fn from_xywh(x: f32, y: f32, w: f32, h: f32) -> Self {
-        Rect { x0: x, y0: y, x1: x + w, y1: y + h }
-    }
-
-    #[inline]
-    pub fn is_empty(&self) -> bool {
-        self.x1 <= self.x0 || self.y1 <= self.y0
-    }
-
-    #[inline]
-    pub fn union(&self, o: &Rect) -> Rect {
-        if self.is_empty() {
-            return *o;
-        }
-        if o.is_empty() {
-            return *self;
-        }
-        Rect { x0: self.x0.min(o.x0), y0: self.y0.min(o.y0), x1: self.x1.max(o.x1), y1: self.y1.max(o.y1) }
-    }
-
-    #[inline]
-    pub fn width(&self) -> f32 {
-        self.x1 - self.x0
-    }
-
-    #[inline]
-    pub fn height(&self) -> f32 {
-        self.y1 - self.y0
-    }
-}
+/// Axis-aligned rectangle in `f32`, min/max form: item-local bounds (part of the contract).
+pub use lince_wire::geom::Rect;
 
 /// Axis-aligned rectangle in world units (`f64`), min/max form.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]

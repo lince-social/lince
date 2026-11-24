@@ -1,3 +1,83 @@
-//! Shared vocabulary between the Stage, Content and Dynamics threads of the new interface core.
+//! The contract between the threads of the new interface core.
 //!
-//! Only plain data types live here (`05x-crates-and-boundaries.md`). Owned by the Stage workstream.
+//! Every type that crosses from one thread to another, and every record a thread other than the
+//! Stage writes into GPU memory, is defined here, together with the rings that carry them. The
+//! Stage (`lince-stage`), Content (`lince-content`) and Dynamics (`lince-dynamics`) depend on this
+//! crate and not on each other. Only the Stage workstream edits it; another workstream that needs
+//! a change asks the coordinator, with the exact type and the reason.
+//!
+//! Design references: `04c-rendering-core.md` C2 (GPU data), C3 (demand), C10 (dynamics
+//! sampling), C12 (input targeting); `02a` §1.1 (rings); `02b` §4.1 (transactions); `05n` §2.
+//!
+//! # The threads and what crosses between them
+//!
+//! ```text
+//!            UiEvent ring (ordered)            ┌──────────┐   DynCmd           ┌──────────┐
+//!   ┌──────────────────────────────────────────►│          ├───────────────────►│          │
+//!   │        free ring (FreeMsg)                │  STAGE   │   PoseSnapshot,    │ DYNAMICS │
+//! ┌─┴───────┐◄───────────────────────────────── │  epoll   │◄───────────────────┤  parks   │
+//! │ CONTENT │  Txn ring                         │          │   DynEvent         │          │
+//! │  parks  ├──────────────────────────────────►│          │                    └──────────┘
+//! └─────────┘  prims written straight into      └──────────┘
+//!              mapped arena blocks (ArenaWriter)
+//! ```
+//!
+//! | Type | From → to | Role |
+//! | --- | --- | --- |
+//! | [`UiEvent`] | Stage → Content | Keys, pointer events on native controls (with the control's binding generation), focus changes, commands, Area crossings, demand per item, box sizes, arena blocks, stop. Ordered; never merged |
+//! | [`FreeMsg`] | Stage → Content | Arena ranges, inner and clip slots, image slots, hit maps and emptied transactions whose last frame has completed (G5) |
+//! | [`Txn`] | Content → Stage | One atomic change: per item ([`ItemUpdate`]) chunk swaps ([`ChunkPatch`]), inner nodes and clips ([`PropPatch`]), opaque region, hit map; shell requests ([`ShellRequest`]); first-used font and glyph definitions; focus reports ([`FocusChange`]); the newest input it covers |
+//! | [`Prim`], [`Style`], [`FontInstGpu`], [`GlyphInfo`] | Content → GPU | Written by Content into mapped memory through [`ArenaWriter`] and [`TableWriter`] before the transaction that names them |
+//! | [`HitMap`], [`HitRegion`] | Content → Stage | Where an item's controls are, swapped with its chunks; the Stage hit-tests against them |
+//! | [`PoseSnapshot`] | Dynamics → Stage | Poses and velocities of awake bodies at a tick, handed over whole; returned for reuse |
+//! | [`DynCmd`], [`DynEvent`], [`AreaChange`] | Stage ↔ Dynamics | Wake, settle, held cards; leaving rest; Area crossings |
+//! | [`ContentGrants`] | Stage → Content, once | Content's first arena block and its parts of the append-only tables |
+//! | [`Heartbeat`] | Content, Stage → watchdog | "Running since, in what": overrun records (`05n` §8) |
+//!
+//! # Rules every user of this crate keeps
+//!
+//! - **G1** Published prims and styles are never modified: a change is a new range or a new id,
+//!   then a swap. Content writes a range, then pushes the transaction that names it.
+//! - **G5** A slot or range comes back (through [`FreeMsg`]) only after the last frame that could
+//!   read it has completed. Content reuses only what came back.
+//! - **N1** A hit map is published in the same [`ItemUpdate`] as the chunks it describes.
+//! - **F1–F3** (C12) Every key, button and scroll has one [`InputSeq`] and acts on exactly one
+//!   target; a press acts on the control that was displayed, or on nothing: Content drops a press
+//!   whose node no longer exists with the event's `bind_gen`, and drops its release with it.
+//! - Slot spaces are split at the fixed boundaries of [`gpu::slots`]: Content allocates inner,
+//!   clip, style and image slots at or above them.
+//! - No ring blocks. A full ring keeps the item on the producer's side ([`Sender::send`] spills);
+//!   call [`Sender::flush`] at the start of each turn.
+//!
+//! # Making the rings
+//!
+//! [`links::channels`] creates every ring at once: the Stage's ends ([`StageEnds`]) wake an
+//! eventfd for its `epoll` loop; Content's and Dynamics' ends park their thread, binding to it the
+//! first time the thread arms its wake.
+
+#![forbid(unsafe_code)]
+#![warn(missing_debug_implementations)]
+
+pub mod dynamics;
+pub mod event;
+pub mod geom;
+pub mod gpu;
+pub mod hit;
+pub mod links;
+pub mod mapped;
+pub mod sync;
+pub mod time;
+pub mod txn;
+pub mod watchdog;
+
+pub use dynamics::{AreaChange, AreaId, DynCmd, DynEvent, Pose, PoseSnapshot, Row, TICK_NS, Vel};
+pub use event::{FreeMsg, ItemId, Keysym, Lod, Mods, PenSample, PointerKind, PointerSource, UiEvent, WindowId, button};
+pub use geom::Rect;
+pub use gpu::{ArenaRange, FontInstGpu, GlyphInfo, GlyphUses, Kind, Prim, Style, StyleId, chunk_flags, inner_flags, premul_rgba8, prim_flags, slots};
+pub use hit::{CursorShape, HitMap, HitRegion, HitShape, NodeRef, hit_flags};
+pub use links::{ContentEnds, ContentGrants, DynamicsEnds, StageEnds, channels};
+pub use mapped::{ArenaWriter, BlockGrant, BlockMemory, MappedError, PlainBlock, PlainTable, TableMemory, TableWriter};
+pub use sync::{LossySender, Receiver, Sender, ThreadStats, Wake, lossy_ring, mailbox};
+pub use time::{InputSeq, Ns, now_ns};
+pub use txn::{ChunkPatch, EdgeSpec, FaceId, FocusChange, FocusRequest, FontDef, GlyphDef, ItemUpdate, PropPatch, ShellRequest, Txn};
+pub use watchdog::{Heartbeat, Label};

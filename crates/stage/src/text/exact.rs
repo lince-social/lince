@@ -64,6 +64,11 @@ struct RasterSet {
     requested: Vec<u64>,
     /// `exact_base` cells that point at this set: (context, font instance).
     users: Vec<(u32, u32)>,
+    /// Requests for this set that are in flight or waiting to be uploaded.
+    in_flight: u32,
+    /// Placements that drew a chunk while one of its glyphs was still on its way: damaged when
+    /// the set's next batch lands, so the glyph appears (whichever request carries it).
+    waiting: Vec<Row>,
 }
 
 fn bit(v: &[u64], i: u32) -> bool {
@@ -175,14 +180,15 @@ impl ExactAtlas {
         self.pending.is_empty() && self.in_flight == 0
     }
 
-    fn set_for(&mut self, face: FaceId, ppem_64: u32, min_rows: u32) -> u32 {
+    fn set_for(&mut self, face: FaceId, ppem_64: u32, min_rows: u32, entries: &mut Table<RasterEntry>) -> u32 {
         if let Some(&id) = self.by_key.get(&(face, ppem_64)) {
             return id;
         }
         let cap = (min_rows.max(128) * 2).next_power_of_two();
         let base = self.entries_next;
         self.entries_next += cap * EXACT_BINS;
-        self.sets.push(RasterSet { face, ppem_64, base, cap, present: Vec::new(), requested: Vec::new(), users: Vec::new() });
+        cover_region(entries, base, cap);
+        self.sets.push(RasterSet { face, ppem_64, base, cap, present: Vec::new(), requested: Vec::new(), users: Vec::new(), in_flight: 0, waiting: Vec::new() });
         self.stats.sets += 1;
         let id = (self.sets.len() - 1) as u32;
         self.by_key.insert((face, ppem_64), id);
@@ -196,6 +202,7 @@ impl ExactAtlas {
         let new_cap = ((g_local + 1) * 2).next_power_of_two();
         let new_base = self.entries_next;
         self.entries_next += new_cap * EXACT_BINS;
+        cover_region(entries, new_base, new_cap);
         let set = &mut self.sets[id as usize];
         for k in 0..set.cap * EXACT_BINS {
             let e = entries.get(set.base + k);
@@ -228,7 +235,7 @@ impl ExactAtlas {
             }
             let ppem_64 = (ppem * 64.0).round() as u32;
             let rows_hint = slots.iter().filter_map(|&s| self.glyphs.get(s as usize).copied().flatten()).map(|g| g.g_local + 1).max().unwrap_or(0);
-            let id = self.set_for(font.face, ppem_64, rows_hint);
+            let id = self.set_for(font.face, ppem_64, rows_hint, entries);
             let cell = ctx * MAX_FONT_INST + font_inst;
             if exact_base.get(cell) != self.sets[id as usize].base {
                 exact_base.write(cell, self.sets[id as usize].base);
@@ -248,7 +255,15 @@ impl ExactAtlas {
                     self.grow_set(id, g.g_local, exact_base, entries);
                 }
                 let set = &mut self.sets[id as usize];
-                if bit(&set.present, g.g_local) || bit(&set.requested, g.g_local) {
+                if bit(&set.present, g.g_local) {
+                    continue;
+                }
+                if bit(&set.requested, g.g_local) {
+                    // On its way in another request: this placement waits for the set's next
+                    // batch, which damages it.
+                    if !set.waiting.contains(&row) {
+                        set.waiting.push(row);
+                    }
                     continue;
                 }
                 set_bit(&mut set.requested, g.g_local);
@@ -258,6 +273,7 @@ impl ExactAtlas {
                 self.stats.requests += 1;
                 self.stats.glyphs_requested += r.glyphs.len() as u64;
                 self.in_flight += 1;
+                self.sets[id as usize].in_flight += 1;
                 out.push(r);
             }
         }
@@ -328,10 +344,15 @@ impl ExactAtlas {
                 spent += group_bytes;
                 *cursor = group_end;
             }
-            for &r in &done.rows {
+            let set = &mut self.sets[set_id as usize];
+            set.in_flight = set.in_flight.saturating_sub(1);
+            for &r in done.rows.iter().chain(set.waiting.iter()) {
                 if !damaged.contains(&r) {
                     damaged.push(r);
                 }
+            }
+            if set.in_flight == 0 {
+                set.waiting.clear();
             }
             self.pending.pop_front();
         }
@@ -351,6 +372,17 @@ impl ExactAtlas {
 
 /// The value of never-written `exact_base` cells.
 pub const EXACT_BASE_FILL: u32 = NONE;
+
+/// Makes the entries table cover a set's whole region, as invalid entries. The vertex stage
+/// reads the entry of a glyph whose raster has not arrived; past the end of the buffer the
+/// bounds policy would clamp the read to the last entry, a valid one of another glyph, and draw
+/// the wrong glyph (DECISIONS.md D-59).
+fn cover_region(entries: &mut Table<RasterEntry>, base: u32, cap: u32) {
+    let last = base + cap * EXACT_BINS - 1;
+    if entries.len() <= last {
+        entries.write(last, RasterEntry::default());
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -527,6 +559,42 @@ mod tests {
         out.clear();
         a.ensure(ctx, &uses(&[100]), 0, &mut eb, &mut en, &mut out);
         assert!(out.is_empty(), "a space is not requested twice");
+    }
+
+    #[test]
+    fn a_new_set_covers_its_whole_region_with_invalid_entries() {
+        let mut a = atlas_with_glyphs(3);
+        let (mut eb, mut en) = tables();
+        let ctx = a.ctx_for_scale(1.0);
+        let mut out = Vec::new();
+        a.ensure(ctx, &uses(&[100]), 0, &mut eb, &mut en, &mut out);
+        let base = a.set_base(0, 11 * 64).unwrap();
+        let cap = a.sets()[0].2;
+        // A glyph whose raster has not arrived reads an in-bounds, invalid entry: nothing is
+        // drawn, rather than a clamped read of another glyph's entry.
+        assert!(en.len() >= base + cap * EXACT_BINS);
+        assert_eq!(en.get(base + 2 * EXACT_BINS).valid, 0);
+    }
+
+    #[test]
+    fn a_placement_that_waits_for_a_glyph_in_flight_is_damaged_when_it_lands() {
+        let mut a = atlas_with_glyphs(3);
+        let (mut eb, mut en) = tables();
+        let ctx = a.ctx_for_scale(1.0);
+        let mut out = Vec::new();
+        // Row 7 asks for glyphs 0 and 1; row 9 then needs glyph 1, already on its way.
+        a.ensure(ctx, &uses(&[100, 101]), 7, &mut eb, &mut en, &mut out);
+        a.ensure(ctx, &uses(&[101]), 9, &mut eb, &mut en, &mut out);
+        assert_eq!(out.len(), 1, "no second request for glyph 1");
+        a.raster_done(fake_done(&out[0], 5, 7));
+        let mut sink = VecSink::default();
+        let (mut uploads, mut damaged) = (Vec::new(), Vec::new());
+        a.take_uploads(&mut sink, &mut en, UPLOAD_BUDGET_BYTES, &mut uploads, &mut damaged).unwrap();
+        damaged.sort_unstable();
+        assert_eq!(damaged, vec![7, 9], "both placements redraw once the glyph is there");
+        // Nothing waits any more.
+        a.ensure(ctx, &uses(&[100, 101]), 11, &mut eb, &mut en, &mut out);
+        assert_eq!(out.len(), 1);
     }
 
     #[test]

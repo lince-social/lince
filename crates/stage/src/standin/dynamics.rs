@@ -15,7 +15,8 @@
 use crate::present::sampling::{PoseSnapshot, TICK_NS, Vel};
 use crate::shell::placements::{Pose, Row};
 use crate::stage::proto::{DynCmd, DynEvent};
-use crate::sync::{Receiver, Sender, ThreadStats, Wake};
+use crate::sync::ThreadStats;
+use lince_wire::DynamicsEnds;
 use crate::time::{NS_PER_SEC, Ns, now_ns};
 use rustix::thread::{ClockId, clock_nanosleep_absolute};
 use rustix::time::Timespec;
@@ -34,14 +35,7 @@ pub struct BodySeed {
 }
 
 /// The Dynamics thread's ends of its rings.
-#[derive(Debug)]
-pub struct DynLinks {
-    pub wake: Arc<Wake>,
-    pub cmd_rx: Receiver<DynCmd>,
-    pub evt_tx: Sender<DynEvent>,
-    pub snap_tx: rtrb::Producer<Box<PoseSnapshot>>,
-    pub snap_ret: Receiver<Box<PoseSnapshot>>,
-}
+pub type DynLinks = DynamicsEnds;
 
 /// What the thread returns when it stops.
 #[derive(Clone, Copy, Debug, Default, serde::Serialize)]
@@ -107,6 +101,8 @@ pub fn run(bodies: Vec<BodySeed>, mut links: DynLinks, stats: Arc<ThreadStats>) 
                 }
                 DynCmd::Settle => settle = awake,
                 DynCmd::Stop => return report,
+                // The fake world has no held cards.
+                _ => {}
             }
         }
         if !awake {
@@ -136,9 +132,9 @@ pub fn run(bodies: Vec<BodySeed>, mut links: DynLinks, stats: Arc<ThreadStats>) 
             snap.poses.push((b.row, pose, if settle { Vel::default() } else { vel }));
         }
         report.step_ns_total += now_ns() - t0;
-        match links.snap_tx.push(snap) {
+        match links.snap_tx.try_send(snap) {
             Ok(()) => report.snapshots_published += 1,
-            Err(rtrb::PushError::Full(s)) => {
+            Err(s) => {
                 // The Stage is not consuming (nothing shows this world): keep the buffer.
                 report.snapshots_dropped += 1;
                 pool.push(s);

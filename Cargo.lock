@@ -9709,6 +9709,7 @@ version = "0.1.0"
 dependencies = [
  "ash",
  "bytemuck",
+ "lince-wire",
  "naga",
  "parley",
  "raw-window-handle",
@@ -9760,6 +9761,11 @@ dependencies = [
 [[package]]
 name = "lince-wire"
 version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "rtrb",
+ "rustix 1.1.6",
+]
 
 [[package]]
 name = "linebender_resource_handle"

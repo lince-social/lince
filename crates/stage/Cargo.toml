@@ -16,6 +16,8 @@ name = "stage-proof"
 path = "src/bin/stage-proof.rs"
 
 [dependencies]
+# the contract with Content and Dynamics
+lince-wire = { path = "../wire" }
 # GPU layer
 ash = "=0.38.0"
 naga = { version = "=30.0.2", features = ["wgsl-in", "spv-out"] }

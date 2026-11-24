@@ -106,11 +106,13 @@ pub struct StageDouble {
     /// Every transaction applied, kept when `keep_txns` is set (tests read them).
     pub keep_txns: bool,
     pub txns: Vec<Box<Txn>>,
+    /// Time spent in Content (its event handlers, turns and deferred units), not in the double.
+    pub content_ns: u64,
 }
 
 impl StageDouble {
     pub fn new(c: Content, block: Arc<PlainBlock>, output: [f32; 2]) -> Self {
-        StageDouble { c, blocks: vec![block], items: FxHashMap::default(), output, seq: 0, focus: None, queue: VecDeque::new(), flipped_turn: 0, applied_turn: 0, to_free: Vec::new(), ime: None, shell: Vec::new(), covered: 0, stats: DoubleStats::default(), keep_txns: false, txns: Vec::new() }
+        StageDouble { c, blocks: vec![block], items: FxHashMap::default(), output, seq: 0, focus: None, queue: VecDeque::new(), flipped_turn: 0, applied_turn: 0, to_free: Vec::new(), ime: None, shell: Vec::new(), covered: 0, stats: DoubleStats::default(), keep_txns: false, txns: Vec::new(), content_ns: 0 }
     }
 
     pub fn w(&mut self) -> &mut World {
@@ -156,17 +158,23 @@ impl StageDouble {
     pub fn pump(&mut self) -> usize {
         let mut n = 0;
         for _ in 0..10_000 {
+            let t0 = lince_wire::now_ns();
             while let Some(ev) = self.queue.pop_front() {
                 self.c.handle(ev);
             }
-            if let Some(t) = self.c.turn() {
+            let t = self.c.turn();
+            self.content_ns += lince_wire::now_ns() - t0;
+            if let Some(t) = t {
                 self.apply(t);
                 n += 1;
             }
             let mut more = false;
             while self.queue.is_empty() && !self.c.deferred.is_empty() {
+                let t0 = lince_wire::now_ns();
                 more = self.c.unit();
-                if let Some(t) = self.c.turn() {
+                let t = self.c.turn();
+                self.content_ns += lince_wire::now_ns() - t0;
+                if let Some(t) = t {
                     self.apply(t);
                     n += 1;
                 }

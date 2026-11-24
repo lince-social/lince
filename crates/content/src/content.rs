@@ -618,7 +618,12 @@ impl Content {
             let bus_empty = bus.as_ref().is_none_or(|b| b.rx.is_empty());
             if ends.ui_rx.is_empty() && ends.dyn_rx.is_empty() && bus_empty && !self.has_work() {
                 ends.heartbeat.end();
-                std::thread::park();
+                // A pending release (`02b` §4.2: 2 s after Live demand ends) is the only timer
+                // Content has; with none, it parks until something arrives.
+                match self.w.items.values().filter_map(|i| i.release_at).min() {
+                    Some(t) => std::thread::park_timeout(std::time::Duration::from_nanos(t.saturating_sub(now_ns()).max(1_000_000))),
+                    None => std::thread::park(),
+                }
             }
             ends.wake.disarm();
             ends.heartbeat.begin(label, now_ns());

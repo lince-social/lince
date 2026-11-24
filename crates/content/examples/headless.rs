@@ -157,15 +157,17 @@ fn pct(v: &mut [f64], p: f64) -> f64 {
 }
 
 /// Cost to build one card: all 200 cards built, laid out, encoded and published, divided by
-/// 200. Content's turns only (the double's work is excluded).
+/// 200. Content's time only: its handlers, deferred units and turns (the double's work is
+/// excluded).
 fn measure_cards(fonts: &Arc<FontDb>) -> (f64, f64, usize) {
     let mut d = scene(fonts.clone());
     place_cards(&mut d);
     // Configure and demand reach Content; the build itself runs in deferred units.
     let t0 = Instant::now();
+    let c0 = d.content_ns;
     d.pump();
     let total = t0.elapsed().as_secs_f64();
-    let content_ns: u64 = d.c.records.iter().map(|r| r.t_publish.saturating_sub(r.t_handlers)).sum();
+    let content_ns = d.content_ns - c0;
     let prims: usize = (1..=CARDS).map(|i| d.prims(i).len()).sum();
     (total * 1e6 / CARDS as f64, content_ns as f64 / 1e3 / CARDS as f64, prims)
 }
@@ -184,10 +186,9 @@ fn measure_keys(fonts: &Arc<FontDb>, n: usize) -> Vec<f64> {
     for k in 0..n {
         let ch = if k % 10 == 9 { ' ' } else { (b'a' + (k % 26) as u8) as char };
         d.key(ch as u32, Mods(0), Some(&ch.to_string()));
-        let before = d.c.records.len();
+        let c0 = d.content_ns;
         d.pump();
-        let t: u64 = d.c.records[before..].iter().map(|r| r.t_publish.saturating_sub(r.t_handlers)).sum();
-        out.push(t as f64 / 1e3);
+        out.push((d.content_ns - c0) as f64 / 1e3);
         if k % 40 == 39 {
             // Keep the title short enough for one line: clear it.
             d.key(keysym::LOWER_A, Mods(Mods::CTRL), None);

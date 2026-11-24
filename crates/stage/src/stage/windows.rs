@@ -27,7 +27,7 @@ use crate::scene::alloc::ArenaRange;
 use crate::scene::types::{Kind, Prim, SurfaceGpu, prim_flags};
 use crate::shell::placements::{Authority, ContentRef, Pose, Row};
 use crate::shell::view::{Lod, VisRow};
-use crate::surfaces::{Attach, Commit, DmabufDesc, DmabufFormats, ImportError, ShmCopy, ShmDesc, SurfaceEvent, TreeSurface, drm_format, presentation_flags};
+use crate::surfaces::{Attach, Commit, DmabufDesc, DmabufFormats, ExplicitSync, ImportError, ShmCopy, ShmDesc, SurfaceEvent, SyncPoint, TreeSurface, drm_format, presentation_flags};
 use crate::sync::{Receiver, Sender, Wake, mailbox};
 use crate::time::{Ns, now_ns};
 use rustix::event::epoll;
@@ -153,6 +153,8 @@ struct Pending {
     state: PendState,
     wants_frame: bool,
     wants_feedback: bool,
+    /// Explicit sync: the point to signal once nothing reads this commit's buffer any more.
+    release: Option<SyncPoint>,
 }
 
 /// One program surface (02d §9.1 `SurfaceEntry`).
@@ -183,6 +185,8 @@ pub(crate) struct SurfaceEntry {
     /// Latched commits that asked for presentation feedback: (commit serial, frame).
     feedback: Vec<(u64, u64)>,
     window: Option<u32>,
+    /// Explicit sync: the release point of the commit shown now.
+    current_release: Option<SyncPoint>,
 }
 
 /// What the Stage holds for a surface (`Stage::surface_probe`).
@@ -238,6 +242,12 @@ pub(crate) struct Surfaces {
     pub(crate) images: super::images::Images,
     /// Capture of outputs and windows (`stage::capture`).
     pub(crate) captures: super::capture::Captures,
+    /// The DRM render node for programs' syncobjs, opened at the first explicit commit.
+    drm: Option<crate::gpu::syncobj::DrmSync>,
+    /// Release points that wait for a frame to complete: (frame, point).
+    release_points: VecDeque<(u64, SyncPoint)>,
+    /// Syncobj calls that failed (a timeline that would not import, a signal refused).
+    pub(crate) sync_errors: u64,
 }
 
 impl std::fmt::Debug for Surfaces {
@@ -416,6 +426,66 @@ impl<H: Host> Stage<H> {
     /// `wl_surface.commit` of surface `surface` (the Compositor's id). Never blocks: a buffer
     /// with a readiness fence is shown once the fence signals; until then the previous one stays.
     pub fn commit(&mut self, surface: u64, commit: Commit) {
+        self.commit_with_release(surface, commit, None);
+    }
+
+    /// A commit with explicit synchronisation (`linux-drm-syncobj-v1`, DR-11): the buffer is read
+    /// only once `sync.acquire` has signalled (that point replaces `commit.ready`), and
+    /// `sync.release` is signalled once nothing reads the buffer for this commit. Each point of
+    /// `release_unused` (commits replaced before they ever applied) is signalled at once.
+    pub fn commit_explicit(&mut self, surface: u64, mut commit: Commit, sync: Option<ExplicitSync>, release_unused: Vec<SyncPoint>) {
+        for p in release_unused {
+            self.signal_release(&p);
+        }
+        let mut release = None;
+        if let Some(sync) = sync {
+            if matches!(commit.attach, Attach::Buffer(_)) {
+                let acquire = sync.acquire;
+                match self.sync_device().map(|d| d.watch(std::os::fd::AsFd::as_fd(&*acquire.timeline), acquire.point)) {
+                    Some(Ok(fd)) => commit.ready = Some(fd),
+                    // A point that cannot be watched cannot be waited for either (as `watch`).
+                    _ => self.surfaces.sync_errors += 1,
+                }
+                release = Some(sync.release);
+            } else {
+                // No buffer for this commit: nothing will read one.
+                self.signal_release(&sync.release);
+            }
+        }
+        self.commit_with_release(surface, commit, release);
+    }
+
+    /// The DRM render node of the Stage's device, opened on first use.
+    fn sync_device(&mut self) -> Option<&crate::gpu::syncobj::DrmSync> {
+        if self.surfaces.drm.is_none() {
+            let minor = self.gfx.gpu().and_then(|g| g.info().drm_render).map(|(_, m)| m);
+            match crate::gpu::syncobj::DrmSync::open(minor) {
+                Ok(d) => self.surfaces.drm = Some(d),
+                Err(_) => self.surfaces.sync_errors += 1,
+            }
+        }
+        self.surfaces.drm.as_ref()
+    }
+
+    /// Signals a program's release point now.
+    fn signal_release(&mut self, p: &SyncPoint) {
+        let ok = self.sync_device().is_some_and(|d| d.signal_point(std::os::fd::AsFd::as_fd(&*p.timeline), p.point).is_ok());
+        if !ok {
+            self.surfaces.sync_errors += 1;
+        }
+    }
+
+    /// Signals a release point once frame `last` (the newest that may read its buffer) has
+    /// completed.
+    fn release_point_after(&mut self, p: SyncPoint, last: u64) {
+        if last <= self.last_completed {
+            self.signal_release(&p);
+        } else {
+            self.surfaces.release_points.push_back((last, p));
+        }
+    }
+
+    fn commit_with_release(&mut self, surface: u64, commit: Commit, release: Option<SyncPoint>) {
         if !self.surfaces.surfaces.contains_key(&surface) {
             let Some(slot) = self.surfaces.alloc_slot() else {
                 self.counters.requests_ignored += 1;
@@ -438,6 +508,7 @@ impl<H: Host> Stage<H> {
                 frame_requested: false,
                 feedback: Vec::new(),
                 window: None,
+                current_release: None,
             };
             self.surfaces.surfaces.insert(surface, entry);
         }
@@ -468,7 +539,7 @@ impl<H: Host> Stage<H> {
                     }
                 };
                 let s = self.surfaces.surfaces.get_mut(&surface).expect("inserted above");
-                s.pending = Some(Pending { serial, buffer, damage, state, wants_frame, wants_feedback });
+                s.pending = Some(Pending { serial, buffer, damage, state, wants_frame, wants_feedback, release });
                 match state {
                     PendState::Ready => {
                         self.surfaces.to_latch.push(surface);
@@ -499,6 +570,7 @@ impl<H: Host> Stage<H> {
                 self.supersede_pending(surface, None);
                 let last = self.gfx.last_submitted();
                 let s = self.surfaces.surfaces.get_mut(&surface).expect("inserted above");
+                let old_release = s.current_release.take();
                 let old = s.current.take();
                 s.tex = 0;
                 let slot = s.slot;
@@ -508,6 +580,9 @@ impl<H: Host> Stage<H> {
                 self.tables.surfaces.write(slot, SurfaceGpu::default());
                 if let Some(old) = old {
                     self.release_after(old, last);
+                }
+                if let Some(r) = old_release {
+                    self.release_point_after(r, last);
                 }
                 self.refresh_foreign();
                 self.damage_surface_whole(surface);
@@ -528,6 +603,9 @@ impl<H: Host> Stage<H> {
         self.surfaces.free_slots.push(s.slot);
         if let Some(old) = s.current {
             self.release_after(old, last);
+        }
+        if let Some(r) = s.current_release {
+            self.release_point_after(r, last);
         }
         if s.shm_tex != 0 {
             self.gfx.drop_texture(s.shm_tex);
@@ -667,6 +745,7 @@ impl<H: Host> Stage<H> {
             }
             C::DestroyBuffer { buffer } => self.destroy_buffer(buffer),
             C::Commit { surface, commit } => self.commit(surface, commit),
+            C::CommitExplicit { surface, commit, sync, release_unused } => self.commit_explicit(surface, commit, sync, release_unused),
             C::DestroySurface { surface } => self.destroy_surface(surface),
             C::MapWindow { workspace, pose, size, tree, reply } => {
                 let _ = reply.send(self.map_window(workspace, pose, size, &tree));
@@ -756,6 +835,10 @@ impl<H: Host> Stage<H> {
             if self.surfaces.buffers.get(&p.buffer).is_some_and(|b| b.destroyed) {
                 self.forget_buffer(p.buffer);
             }
+        }
+        if let Some(r) = p.release {
+            // This commit never became current: nothing read its buffer for it.
+            self.signal_release(&r);
         }
     }
 
@@ -913,6 +996,9 @@ impl<H: Host> Stage<H> {
             let first_or_resized = s.tex == 0 || s.size != size;
             s.tex = tex;
             s.size = size;
+            // Explicit sync: the commit shown until now is released once the frames that may
+            // read it have completed, whatever its buffer (the same buffer may come back).
+            let old_release = std::mem::replace(&mut s.current_release, p.release.clone());
             if p.wants_frame {
                 s.frame_requested = true;
             }
@@ -927,6 +1013,9 @@ impl<H: Host> Stage<H> {
                 && matches!(self.surfaces.buffers.get(&old).map(|b| &b.kind), Some(BufKind::Dmabuf { .. }))
             {
                 self.release_after(old, last);
+            }
+            if let Some(r) = old_release {
+                self.release_point_after(r, last);
             }
             self.damage_surface(surface, &damage);
             if let Some(w) = self.surfaces.window_of(surface) {
@@ -1100,6 +1189,11 @@ impl<H: Host> Stage<H> {
     pub(crate) fn surfaces_completed(&mut self, serial: u64) {
         self.images_completed(serial);
         self.captures_completed(serial);
+        while self.surfaces.release_points.front().is_some_and(|(f, _)| *f <= serial) {
+            if let Some((_, p)) = self.surfaces.release_points.pop_front() {
+                self.signal_release(&p);
+            }
+        }
         while let Some(&(s, buffer)) = self.surfaces.retire.front() {
             if s > serial {
                 break;

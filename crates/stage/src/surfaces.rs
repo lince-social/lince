@@ -158,6 +158,23 @@ pub enum SurfaceEvent {
     Discarded { surface: u64, through: u64 },
 }
 
+/// A point on a program's DRM syncobj timeline (`linux-drm-syncobj-v1`): the timeline's file
+/// descriptor, as the program handed it over, and the point's value.
+#[derive(Clone, Debug)]
+pub struct SyncPoint {
+    pub timeline: Arc<OwnedFd>,
+    pub point: u64,
+}
+
+/// Explicit synchronisation of one commit's buffer: the Stage reads the buffer only once
+/// `acquire` has signalled, and signals `release` once nothing reads it for this commit any more
+/// (replaced after it was shown, replaced unshown, or its surface destroyed). DECISIONS.md DR-11.
+#[derive(Clone, Debug)]
+pub struct ExplicitSync {
+    pub acquire: SyncPoint,
+    pub release: SyncPoint,
+}
+
 /// What a capture frame shows (`04c` C7 point 5, `05c` §12).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CaptureTarget {

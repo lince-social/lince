@@ -738,6 +738,21 @@ differently from what it says; **interim** something that stands in until a late
   whose placement lacks `CAPTURE_OK` is refused (`Stopped`), and forbidding it stops its queued
   frames.
 
+- **DR-11 — Explicit sync: an acquire point becomes an eventfd in the Stage's `epoll` set; a
+  release point is signalled from the CPU after the frame's fence** (the coordinator left the
+  choice: a sync file at the point, or a Vulkan timeline semaphore). The Stage opens its device's
+  render node, imports each timeline a commit names (`SYNCOBJ_FD_TO_HANDLE`, the handle destroyed
+  at once: the kernel's entry holds the syncobj) and registers `DRM_IOCTL_SYNCOBJ_EVENTFD` for the
+  acquire point (kernel 6.6 and later): the eventfd takes the place of the implicit readiness
+  fence, so a buffer is never sampled before its point and the Stage never waits (K2). A sync file
+  exported at the point needs the point's fence to exist already (or a wait for its submission); a
+  timeline semaphore waited on by the GPU would put a slow program's work in front of the Stage's
+  frames. Release: a commit replaced after it was shown is released once the last frame that may
+  have read it completes (`SYNCOBJ_TIMELINE_SIGNAL`), whatever its buffer (the same buffer may come
+  back with the next commit); a commit replaced before it was shown, a commit without a buffer and
+  every `release_unused` point at once. A point that cannot be watched is treated as ready, as an
+  fd that cannot be polled is; failures are counted.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

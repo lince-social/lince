@@ -22,6 +22,7 @@ pub mod producer;
 pub mod shaders;
 pub mod staging;
 pub mod swapchain;
+pub mod syncobj;
 pub mod target;
 pub mod textures;
 pub mod wsi;

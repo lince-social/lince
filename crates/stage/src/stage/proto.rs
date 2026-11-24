@@ -57,6 +57,8 @@ pub enum SurfaceCtl {
     Capture { frame: u64, session: u64, target: crate::surfaces::CaptureTarget, dst: crate::surfaces::CaptureDst, damage: Vec<[i32; 4]>, immediate: bool },
     /// `Stage::cancel_capture`.
     CancelCapture { frame: u64 },
+    /// `Stage::commit_explicit`.
+    CommitExplicit { surface: u64, commit: Commit, sync: Option<crate::surfaces::ExplicitSync>, release_unused: Vec<crate::surfaces::SyncPoint> },
     /// `Stage::set_window_capture_allowed`.
     AllowWindowCapture { window: u32, allowed: bool },
 }

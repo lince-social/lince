@@ -137,19 +137,48 @@ Crates it talks to:
    overlay surfaces out of the draw list and out of the damage, and giving buffers back from
    `take_released` (P-11).
 
+## Interims, and the P-item that removes each
+
+The coordinator routed P-1 … P-10 to Stage · shell (P-1 and P-6 first) and P-11 to Stage ·
+render (after H2). When one lands in `lince_stage::host`, do what its row says in this crate and
+delete the interim's text from `DECISIONS.md`.
+
+| P-item | What falls away here | Where |
+| --- | --- | --- |
+| **P-1** `HostEvent::Presentable` | H-05's workaround. An output that cannot present only refuses targets (`acquire` → `None`), which on today's Stage means a deferred compose per period while it has damage. Send `Presentable { false }` when a slot goes `Paused`, `Off` or `Modesetting`, and `{ true }` when it is `Active` again; keep `acquire`'s `None` as a guard only | `host/mod.rs`: `pause`, `reconcile`, `modeset_done`, `start` |
+| **P-2** `HostEvent::OutputChanged` | H-15: `Resized` sent as "redraw everything" after a mode set, and a hot-plugged mode whose period the clock never hears. Send `OutputChanged` whenever `rebuild_descs` changes a description; keep `Resized` only for a real size change | `host/mod.rs`: `modeset_done`, `rebuild_descs` |
+| **P-3** `HostEvent::Session` | Nothing falls away: the host's `KeyboardLeft` and button releases on a pause stay. Send `Session { active }` in `pause` and `resume` so the Stage cancels grabs and drags | `host/mod.rs`: `pause`, `resume` |
+| **P-4** `HostEvent::Touch`, `TouchFrame` | H-11 for touch: `touch_as_pointer` and its emulation. Emit `Touch { output, id, phase, pos }` and `TouchFrame`, mapping `norm` onto the absolute output | `input/mod.rs`: the `Touch*` arms; `config.rs` |
+| **P-5** tablet event | H-11 for tablets: `tablet_as_pointer` and its emulation | `input/mod.rs`: the `Tablet*` arms; `config.rs` |
+| **P-6** `present_cursor`, `CursorUpdate::Hide` / `Image` | H-08's host-driven cursor: `update_cursors`, `schedule_cursor`, `commit_cursor`, `cursor_due`, the 0.75 ms lead, `stage_cursor`. H-12's divergence under pointer locks. The built-in arrow (images come with `Image`, painted into the idle cursor buffer and swapped in). `present_cursor` becomes a cursor-only commit reporting `Flip` for its serial, like a frame | `host/mod.rs` cursor path; `cursor.rs` |
+| **P-7** `switch_session` | Nothing falls away: Ctrl+Alt+F stays as the safety net (H-10). Implement it as `self.session.switch_vt(vt)` | `Host` impl |
+| **P-8** `set_leds` | H-19's undriven LEDs. `InputSource` gains `set_leds`, which calls libinput's `led_update` on every keyboard | `Host` impl; `input/libinput.rs` |
+| **P-9** `vblank_time` | H-16's host-only re-phase becomes the Stage's too. Implement it as `dev.vblank_time(crtc_index)` | `Host` impl |
+| **P-10** `HostEvent::Lid` | The switch counted and dropped. Emit `Lid { closed }` | `input/mod.rs`: the `Switch` arm |
+| **P-11** the plane step in the trait | The inherent `plan_planes`, `present_direct` and `take_released` become the trait's. `take_released` gives way to `HostEvent::BufferReleased`, emitted in `planes_flipped` | `host/planes.rs` |
+
 ## Next steps, in order
 
 1. The owner runs `TRY-ON-A-TTY.md`. Read the log: flip intervals, missed vblanks, stats. Fix
    what it shows.
 2. The Program wires `lince-next --host drm` through `lince_host_drm::open`. Then the owner runs
    it the same way: the whole interface on KMS, with GPU scan-out images.
-3. Stage · shell takes P-1, P-2, P-3, P-4, P-6, P-7 (the routing is small: `Stage::touch` and
-   the clock exist). Then remove the interims of H-05, H-08, H-11, H-12 and H-15.
-4. Stage · render takes the plane step's Stage side (P-11), with `present_direct` and overlays.
-   Measure a full-screen video and a windowed video: GPU time should drop to zero for the
-   direct case.
-5. Measure on the TTY under the workloads (`05-staged-plan.md` "Priority"): flip intervals,
-   late frames in a row, input-to-light with the cursor plane, VRR on a capable monitor.
-6. Later: HDR and 10-bit scan-out (`XRGB2101010` is on the planes), output control from the
-   Stage (mode, scale, rotation; `05m` §6, with test and preview through the helper thread),
-   gamma and colour, and leases for VR.
+3. As each P-item lands, do its row in the table above.
+4. An integration test of the real GPU-less Stage (`Stage::new_null`) on `DrmHost`. The mock
+   device gets a kernel-like scheduler: a non-blocking commit flips at the next vblank of its
+   CRTC's grid, and a second commit on a busy CRTC gets `EBUSY`. Drive frames with
+   `StageCtl::Sweep`, then check: flips at the period, `frames ≈ flips`, no `EBUSY`, and a full
+   redraw after a scripted pause and resume. It needs `lince-wire` as a dev-dependency (for
+   `channels()`). Begun and set aside at the coordinator's stop: it is not in the tree.
+5. Stage · render's side of the plane step (P-11). Measure a full-screen video and a windowed
+   video: GPU time should drop to zero in the direct case.
+6. Measure on the TTY under the workloads (`05-staged-plan.md` "Priority"): flip intervals, late
+   frames in a row, input-to-light with the cursor plane, VRR on a capable monitor.
+7. Later:
+   - HDR and 10-bit scan-out (`XRGB2101010` is on the planes);
+   - output control from the Stage (mode, scale, rotation; `05m` §6, with test and preview
+     through the helper thread);
+   - gamma and colour;
+   - async page flips for a direct-scanned game that asks for tearing (the device reports atomic
+     async flips);
+   - leases for VR.

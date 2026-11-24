@@ -48,6 +48,10 @@ struct OpenDoc {
 pub struct DocRegistry {
     docs: HashMap<String, OpenDoc>,
     tick: u64,
+    /// Bumped whenever a document leaves the cache for a write, a write
+    /// caches its result, or a document is invalidated. A load that overlaps
+    /// any of these is not cached, so a stale document can never be.
+    writes: u64,
 }
 
 pub fn limits() -> Limits {
@@ -86,11 +90,9 @@ pub fn encode_update(document: &LoroDoc, before: &VersionVector) -> Result<Strin
 
 impl crate::Engine {
     pub(crate) fn invalidate_record_doc(&self, uid: &str) {
-        self.collab_docs
-            .lock()
-            .expect("document registry")
-            .docs
-            .remove(uid);
+        let mut registry = self.collab_docs.lock().expect("document registry");
+        registry.writes = registry.writes.wrapping_add(1);
+        registry.docs.remove(uid);
     }
 
     pub(crate) async fn stage_record_text_on(
@@ -192,6 +194,11 @@ impl crate::Engine {
 
     fn cache_doc(&self, uid: &str, doc: Arc<AcceptedDoc>) {
         let mut registry = self.collab_docs.lock().expect("document registry");
+        registry.writes = registry.writes.wrapping_add(1);
+        Self::insert_doc(&mut registry, uid, doc);
+    }
+
+    fn insert_doc(registry: &mut DocRegistry, uid: &str, doc: Arc<AcceptedDoc>) {
         registry.tick = registry.tick.wrapping_add(1);
         let last_used = registry.tick;
         registry.docs.insert(uid.into(), OpenDoc { doc, last_used });
@@ -208,7 +215,7 @@ impl crate::Engine {
     }
 
     async fn accepted_doc(&self, uid: &str) -> Result<Arc<AcceptedDoc>, EngineError> {
-        {
+        let writes = {
             let mut registry = self.collab_docs.lock().map_err(refused)?;
             registry.tick = registry.tick.wrapping_add(1);
             let tick = registry.tick;
@@ -216,7 +223,38 @@ impl crate::Engine {
                 entry.last_used = tick;
                 return Ok(entry.doc.clone());
             }
+            registry.writes
+        };
+        let doc = Arc::new(self.load_accepted_doc(uid).await?);
+        let mut registry = self.collab_docs.lock().map_err(refused)?;
+        if registry.writes == writes {
+            Self::insert_doc(&mut registry, uid, doc.clone());
         }
+        Ok(doc)
+    }
+
+    /// The accepted document of a Record, owned, for a change made in place.
+    /// It leaves the cache: until the change commits, a reader that needs the
+    /// document loads the committed state again, and if the change fails the
+    /// document is dropped. When another holder still shares the cached copy,
+    /// the document is loaded from the database instead.
+    async fn take_accepted_doc(&self, uid: &str) -> Result<AcceptedDoc, EngineError> {
+        let cached = {
+            let mut registry = self.collab_docs.lock().map_err(refused)?;
+            registry.writes = registry.writes.wrapping_add(1);
+            registry.docs.remove(uid).map(|entry| entry.doc)
+        };
+        if let Some(doc) = cached {
+            match Arc::try_unwrap(doc) {
+                Ok(doc) => return Ok(doc),
+                Err(shared) => drop(shared),
+            }
+        }
+        crate::performance::add("record-accepted-document-reloads", 1);
+        self.load_accepted_doc(uid).await
+    }
+
+    async fn load_accepted_doc(&self, uid: &str) -> Result<AcceptedDoc, EngineError> {
         let stored = store::record_docs::get(&self.store.pool, uid).await?;
         let through = stored.as_ref().map_or(0, |row| row.through_seq);
         let tail = store::record_docs::doc_tail(&self.store.pool, uid, through).await?;
@@ -248,9 +286,7 @@ impl crate::Engine {
                 .map_err(refused)?
                 .into_accepted_after_commit();
         }
-        let doc = Arc::new(accepted);
-        self.cache_doc(uid, doc.clone());
-        Ok(doc)
+        Ok(accepted)
     }
 
     pub async fn may_read_record(
@@ -455,6 +491,7 @@ impl crate::Engine {
             .map(|(id, _)| crate::performance::Operation::new(id))
             .unwrap_or_default();
         if prepared.is_duplicate() && incoming.is_none() && receipt.is_none() {
+            self.cache_doc(uid, Arc::new(prepared.into_accepted_after_commit()));
             return Ok(None);
         }
         let publish = publish && !prepared.is_duplicate();
@@ -653,13 +690,13 @@ impl crate::Engine {
             ));
         }
         let _serial = self.import_lock.lock().await;
-        let doc = self.accepted_doc(uid).await?;
         let cell = store::cells::local(&self.store.pool)
             .await?
             .ok_or_else(|| refused("local Cell is unavailable"))?;
+        let doc = self.take_accepted_doc(uid).await?;
         let peer = seed_peer_id(&cell.uid, "author", uid);
         let prepared = doc
-            .prepare_text(peer, head, body, &limits())
+            .author_text(peer, head, body, &limits())
             .map_err(refused)?;
         let fact = self
             .persist_text(uid, prepared, true, actor, None, None)
@@ -711,11 +748,11 @@ impl crate::Engine {
             drop(waiting);
             let held = crate::performance::Span::new("record-import-lock-hold-await");
             let lookup = crate::performance::Span::new("record-accepted-document-await");
-            let doc = self.accepted_doc(uid).await?;
+            let doc = self.take_accepted_doc(uid).await?;
             drop(lookup);
             let preparation = crate::performance::Span::new("record-canonical-prepare");
             let prepared = doc
-                .prepare_delta(&raw, &permissions, &limits())
+                .apply_delta(&raw, &permissions, &limits())
                 .map_err(refused)?;
             drop(preparation);
             let fact = self

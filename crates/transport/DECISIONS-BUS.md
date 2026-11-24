@@ -203,16 +203,63 @@ messages and costs the Cell at most 8 + 1 evaluations of that query.
    as `Mutation::Text` inside the same request and are journaled the same way; collaborative
    sessions (`collab_update`) still use their own path.
 
+## D6 — text edits as changes
+
+Before, every collaborative text request (a client's delta, or the Cell's own `EditRecordText`)
+did three passes proportional to the document or its history: it imported the accepted snapshot
+into a candidate document (Loro's `fork` is the same encode and decode), re-validated the
+candidate's whole history (a JSON export of every change, its inspection, its delete targets and
+its metadata size), and exported a new snapshot.
+
+1. **In place, owned by the writer.** `AcceptedDoc::apply_delta` and `AcceptedDoc::author_text`
+   consume the accepted document and change it in place, with the same checks as
+   `prepare_delta` and `prepare_text`. The writer takes the document out of the cache (under the
+   import lock, which `collab_state` and `collab_since` take too): until its change commits no
+   reader can see it, and a reader that needs the document meanwhile loads the committed state.
+   On any failure the document is dropped and the next access reloads it from the database. If
+   another holder still shares the cached copy, the writer loads its own.
+
+2. **No stale cache.** The registry counts writes (a document taken for a write, a write's result
+   cached, an invalidation). A load that overlapped any of them is returned but not cached, so an
+   unlocked reader that loaded the old state during a write can never put it back after the
+   write's result.
+
+3. **The history byte limit stays exact without re-exporting the history.** The guard keeps the
+   exact length of the whole history as JSON and its number of changes. The whole history is a
+   header, the changes, and one separator between each two; changes are encoded independently
+   (no peer compression). Before an apply, the last stored change of each peer the delta touches
+   is measured; after it, that peer's changes from the same start are measured again (Loro merges
+   a peer's consecutive changes, so the old last change may have grown) and replace it. Every
+   oracle test now also checks this length against a full export, and new tests drive 60 mixed
+   in-place applies from two peers (with merges) and 40 merged authoring steps against the
+   candidate path, plus the exact-limit test on the in-place path.
+
+4. **Snapshots on demand.** An in-place change drops the snapshot; `snapshot()` exports it when
+   first needed: at compaction (every 100 operations) or for a joining client. The candidate paths
+   (replicas from sync, the seed, `stage_record_text_on`) are unchanged and still export eagerly
+   and check the snapshot size; on the in-place path the exact history limit bounds the document
+   (a binary snapshot is smaller than the JSON history).
+
+5. **What stays proportional to the text.** The database row keeps the whole title and body
+   (`UPDATE record SET head, body`), and the touched text is materialised for it; the record's
+   previous body is still read once to check for compositions. Those follow the text's length,
+   not its history.
+
 ## Not built in this round
 
 - **Relation views (C13).** A watch with `window: None` and a summary field mask already sends every
   member's summary fields, and the Record `links` include gives the links; "full rows for the Live
   members, by key" needs a key list in `Demand` beside the window.
-- **D6, text edits as changes.** The engine already keeps accepted documents in memory and reuses
-  history validation, but each text request still imports the accepted snapshot into a candidate
-  document and exports a whole new snapshot, and `persist_text` reads and decodes the previous body.
-  The plan: apply validated deltas to the live accepted document (discarding it from the cache on
-  any failure, so the next access reloads from the database), export a snapshot only when the
-  compaction is due, and skip the body decoding unless the body is a composition document.
 - **Signed journaled edits** for authenticated remote sessions, and lanes (D2) as separate queues.
 - **D8, remeasurement** in an optimised build under the measuring lock.
+
+## Failures found that predate package D (left for the owner)
+
+- `protein` test `entries_and_rules::recurrences::an_applied_date_leaves_the_pending_inbox` fails
+  with "an applied date points at the change it made": after `ApplyRecurrenceOccurrence`, the
+  occurrence row's `entry` is null. It fails identically on the parent of d13378ff, extracted with
+  `git archive` and given only the `BinaryAssertionRow: Clone` fix (without which protein's library
+  tests did not compile, so this suite had not been run). Recurrence code is not touched by D.
+- `nucleus` test `supply_trail` does not compile on this checkout: it `include_str!`s
+  `institute/trails/lince/habits/simple/Supply.lingua`, which is not in the repository (nor in the
+  parent of d13378ff).

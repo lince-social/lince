@@ -229,6 +229,10 @@ async fn a_commit_runs_only_the_queries_it_can_affect_and_every_view_stays_exact
     ];
     let mut report = Vec::new();
     let mut totals = (0, 0, 0);
+    let mut previous = BTreeMap::new();
+    for (name, protein) in &queries {
+        previous.insert(*name, protein::execute(&engine.store, protein).await.unwrap());
+    }
     for (round, (kind, index)) in edits.iter().enumerate() {
         let uid = &ids[*index];
         match *kind {
@@ -282,8 +286,13 @@ async fn a_commit_runs_only_the_queries_it_can_affect_and_every_view_stays_exact
         let replies = session.on_sync_event(SyncEvent::Facts(committed)).await;
         let runs = difference(session.query_runs(), before);
         settle(&mut session, &mut views, replies).await;
+        let mut affected = 0u64;
         for (name, protein) in &queries {
             let expected = protein::execute(&engine.store, protein).await.unwrap();
+            if previous.get(name) != Some(&expected) {
+                affected += 1;
+            }
+            previous.insert(*name, expected.clone());
             assert_eq!(views.whole(name), expected, "{kind} {index}: {name}");
             assert_eq!(
                 views.whole(&format!("watch-{name}")),
@@ -297,7 +306,9 @@ async fn a_commit_runs_only_the_queries_it_can_affect_and_every_view_stays_exact
         totals.2 += runs.rows;
         report.push(json!({
             "edit": kind, "record": index, "baseline_runs": runs.baseline,
-            "full_runs": runs.full, "row_rereads": runs.rows, "unaffected": runs.unaffected
+            "full_runs": runs.full, "row_rereads": runs.rows,
+            "queries_changed": affected, "subscriptions_changed": 2 * affected,
+            "unaffected": runs.unaffected
         }));
     }
     println!(

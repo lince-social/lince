@@ -47,7 +47,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::io::{self, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use loro::{
     ContainerID, ContainerType, ExportMode, Frontiers, ID, IdSpan, JsonChange, JsonOp,
@@ -129,9 +130,17 @@ pub struct AcceptedDoc {
     version: VersionVector,
     validated_limits: Limits,
     history_text_json_bytes: usize,
+    /// The exact length of the whole history as JSON, the measure the history
+    /// byte limit applies to, kept up to date by in-place applies. Exporting a
+    /// snapshot flushes Loro's change store, which can merge adjacent changes
+    /// and so shorten this JSON: every real export measures it again.
+    history_bytes: AtomicUsize,
+    /// The number of changes in that JSON history.
+    history_changes: AtomicUsize,
     head: Arc<String>,
     body: Arc<String>,
-    snapshot: Vec<u8>,
+    /// Exported when first needed: at compaction or for a joining client.
+    snapshot: OnceLock<Vec<u8>>,
 }
 
 pub struct PreparedDelta {
@@ -200,7 +209,8 @@ impl AcceptedDoc {
     ) -> Result<Self, GuardError> {
         let _building = crate::performance::Span::new("record-guard-candidate-build");
         validate_limits(limits)?;
-        let history_text_json_bytes = validate_document(&doc, limits, history_text_json_bytes)?;
+        let measured = measure_document(&doc, limits, history_text_json_bytes)?;
+        let history_text_json_bytes = measured.text_bytes;
         let materialize = |property, field: &str| {
             if let Some((previous, touched)) = previous
                 && !touched.contains(&property)
@@ -229,14 +239,21 @@ impl AcceptedDoc {
         drop(exporting);
         crate::performance::add("record-canonical-snapshot-bytes", snapshot.len() as u64);
         bounded(snapshot.len(), limits.snapshot_bytes, "snapshot bytes")?;
+        let (history_bytes, history_changes) = if measured.changes == 0 {
+            (measured.encoded_bytes, 0)
+        } else {
+            history_sizes(&doc)?
+        };
         Ok(Self {
             version: doc.oplog_vv(),
             validated_limits: limits.clone(),
             history_text_json_bytes,
+            history_bytes: AtomicUsize::new(history_bytes),
+            history_changes: AtomicUsize::new(history_changes),
             doc,
             head,
             body,
-            snapshot,
+            snapshot: OnceLock::from(snapshot),
         })
     }
 
@@ -248,8 +265,21 @@ impl AcceptedDoc {
         &self.body
     }
 
+    /// The document as a snapshot, exported on first use after an in-place
+    /// change.
     pub fn snapshot(&self) -> &[u8] {
-        &self.snapshot
+        self.snapshot.get_or_init(|| {
+            let _exporting = crate::performance::Span::new("record-canonical-snapshot-export");
+            let snapshot = self
+                .doc
+                .export(ExportMode::Snapshot)
+                .expect("an accepted document exports a snapshot");
+            if let Ok((bytes, changes)) = history_sizes(&self.doc) {
+                self.history_bytes.store(bytes, Ordering::Release);
+                self.history_changes.store(changes, Ordering::Release);
+            }
+            snapshot
+        })
     }
 
     pub fn version(&self) -> VersionVector {
@@ -269,7 +299,7 @@ impl AcceptedDoc {
         body: Option<&str>,
         limits: &Limits,
     ) -> Result<PreparedDelta, GuardError> {
-        let doc = import_snapshot(&self.snapshot)?;
+        let doc = import_snapshot(self.snapshot())?;
         doc.set_peer_id(peer).map_err(|_| GuardError::InvalidId)?;
         for (field, value) in [("head", head), ("body", body)] {
             if let Some(value) = value {
@@ -297,7 +327,7 @@ impl AcceptedDoc {
         limits: &Limits,
     ) -> Result<PreparedDelta, GuardError> {
         bounded(bytes.len(), limits.snapshot_bytes, "replica bytes")?;
-        let doc = isolate_import(import_snapshot(&self.snapshot)?, |doc| {
+        let doc = isolate_import(import_snapshot(self.snapshot())?, |doc| {
             let status = doc.import(bytes).map_err(|_| GuardError::ImportRefused)?;
             if status.pending.is_some_and(|pending| !pending.is_empty()) {
                 return Err(GuardError::PendingDependencies);
@@ -339,7 +369,7 @@ impl AcceptedDoc {
     ) -> Result<PreparedDelta, GuardError> {
         validate_limits(limits)?;
         bounded(raw_json.len(), limits.delta_bytes, "delta bytes")?;
-        bounded(self.snapshot.len(), limits.snapshot_bytes, "snapshot bytes")?;
+        bounded(self.snapshot().len(), limits.snapshot_bytes, "snapshot bytes")?;
         let base_validation = crate::performance::Span::new("record-guard-base-validation");
         let history_text_json_bytes = if self.validated_limits != *limits
             || self.doc.oplog_vv() != self.version
@@ -390,7 +420,7 @@ impl AcceptedDoc {
             candidate
         } else {
             let _importing = crate::performance::Span::new("record-guard-candidate-import");
-            let candidate = import_snapshot(&self.snapshot)?;
+            let candidate = import_snapshot(self.snapshot())?;
             if candidate.oplog_vv() != base_version {
                 return Err(GuardError::InvalidState);
             }
@@ -438,6 +468,336 @@ impl AcceptedDoc {
             touched_properties: inspection.touched,
         })
     }
+}
+
+/// The last stored change of one peer before an in-place apply, as the
+/// whole-history JSON shows it: where it starts, and its encoded length.
+struct Boundary {
+    peer: u64,
+    start: i32,
+    bytes: usize,
+    changes: usize,
+}
+
+impl AcceptedDoc {
+    /// Applies a client's delta to this document in place: the same checks
+    /// as [`AcceptedDoc::prepare_delta`], without copying the document,
+    /// re-validating its whole history or exporting a snapshot. The history
+    /// byte limit stays exact: the length of the history as JSON is kept, and
+    /// only the changes the delta touched are measured again.
+    ///
+    /// On an error the document may already hold the delta: discard it.
+    pub fn apply_delta(
+        mut self,
+        raw_json: &[u8],
+        selected_grant_properties: &BTreeSet<Property>,
+        limits: &Limits,
+    ) -> Result<PreparedDelta, GuardError> {
+        validate_limits(limits)?;
+        bounded(raw_json.len(), limits.delta_bytes, "delta bytes")?;
+        self.revalidate_if_needed(limits)?;
+        let raw: RawSchema =
+            serde_json::from_slice(raw_json).map_err(|_| GuardError::InvalidJson)?;
+        let schema = raw.into_schema(limits)?;
+        let base_version = self.version.clone();
+        let inspection = inspect_schema(
+            &schema,
+            selected_grant_properties,
+            limits,
+            false,
+            &base_version,
+        )?;
+        verify_known_operations(&self.doc, &schema, &base_version)?;
+        verify_delete_targets(&self.doc, &schema, &base_version)?;
+        let new_atoms = novel_atoms(&schema, &base_version)?;
+        let expected_atoms = bounded_sum(
+            self.doc.len_ops(),
+            new_atoms,
+            limits.history_atoms,
+            "history atoms",
+        )?;
+        let novel_changes: Vec<&JsonChange> = schema
+            .changes
+            .iter()
+            .filter(|change| {
+                change.id.counter + change.op_len() as i32
+                    > base_version.get(&change.id.peer).copied().unwrap_or(0)
+            })
+            .collect();
+        bounded_sum(
+            self.doc.len_changes(),
+            novel_changes.len(),
+            limits.history_changes,
+            "history changes",
+        )?;
+        let peers: BTreeSet<u64> = novel_changes.iter().map(|change| change.id.peer).collect();
+        let boundaries = boundaries(&self.doc, &base_version, &peers)?;
+        let applying = crate::performance::Span::new("record-guard-in-place-import");
+        let doc = std::mem::replace(&mut self.doc, LoroDoc::new());
+        self.doc = import_complete(doc, schema.clone())?;
+        drop(applying);
+        if self.doc.len_ops() != expected_atoms {
+            return Err(GuardError::InvalidState);
+        }
+        let version = self.doc.oplog_vv();
+        verify_known_operations(&self.doc, &schema, &version)?;
+        self.settle(
+            base_version,
+            &boundaries,
+            selected_grant_properties,
+            inspection.touched,
+            new_atoms,
+            limits,
+        )
+    }
+
+    /// Authors a text change of this document in place, as the given peer:
+    /// the Cell's own edit of a Record's title or body. The same limits as
+    /// [`AcceptedDoc::prepare_text`], without copying the document.
+    ///
+    /// On an error the document may already hold the change: discard it.
+    pub fn author_text(
+        mut self,
+        peer: u64,
+        head: Option<&str>,
+        body: Option<&str>,
+        limits: &Limits,
+    ) -> Result<PreparedDelta, GuardError> {
+        validate_limits(limits)?;
+        self.revalidate_if_needed(limits)?;
+        let base_version = self.version.clone();
+        let atoms = self.doc.len_ops();
+        let boundaries = boundaries(&self.doc, &base_version, &BTreeSet::from([peer]))?;
+        self.doc
+            .set_peer_id(peer)
+            .map_err(|_| GuardError::InvalidId)?;
+        for (field, value) in [("head", head), ("body", body)] {
+            if let Some(value) = value {
+                bounded(value.len(), limits.text_bytes, "text bytes")?;
+                self.doc
+                    .get_text(field)
+                    .update(value, loro::UpdateOptions::default())
+                    .map_err(|_| GuardError::InvalidState)?;
+            }
+        }
+        self.doc.commit();
+        let new_atoms = self
+            .doc
+            .len_ops()
+            .checked_sub(atoms)
+            .ok_or(GuardError::InvalidState)?;
+        bounded(self.doc.len_ops(), limits.history_atoms, "history atoms")?;
+        let touched = [(Property::Head, head), (Property::Body, body)]
+            .into_iter()
+            .filter(|(_, value)| value.is_some())
+            .map(|(property, _)| property)
+            .collect();
+        self.settle(
+            base_version,
+            &boundaries,
+            &both_properties(),
+            touched,
+            new_atoms,
+            limits,
+        )
+    }
+
+    /// Runs the full validation again when the document was validated under
+    /// other limits or is in a state the cached sizes do not describe.
+    fn revalidate_if_needed(&mut self, limits: &Limits) -> Result<(), GuardError> {
+        if self.validated_limits != *limits
+            || self.doc.oplog_vv() != self.version
+            || self.doc.get_pending_txn_len() != 0
+            || self.doc.is_detached()
+            || self.doc.is_shallow()
+        {
+            let measured = measure_document(&self.doc, limits, None)?;
+            self.history_text_json_bytes = measured.text_bytes;
+            *self.history_bytes.get_mut() = measured.encoded_bytes;
+            *self.history_changes.get_mut() = measured.changes;
+            self.validated_limits = limits.clone();
+        } else {
+            crate::performance::add("record-guard-bases-reused", 1);
+        }
+        Ok(())
+    }
+
+    /// Finishes an in-place change: checks the new operations as the delta
+    /// path does, brings the exact history sizes up to date from the touched
+    /// changes alone, enforces every history limit, and refreshes the texts.
+    fn settle(
+        mut self,
+        base_version: VersionVector,
+        boundaries: &[Boundary],
+        selected_grant_properties: &BTreeSet<Property>,
+        touched: BTreeSet<Property>,
+        new_atoms: usize,
+        limits: &Limits,
+    ) -> Result<PreparedDelta, GuardError> {
+        let _settling = crate::performance::Span::new("record-guard-in-place-settle");
+        let version = self.doc.oplog_vv();
+        let normalized = self
+            .doc
+            .export_json_updates_without_peer_compression(&base_version, &version)
+            .map_err(|_| GuardError::ExportRefused)?;
+        let normalized_inspection = inspect_schema(
+            &normalized,
+            selected_grant_properties,
+            limits,
+            false,
+            &base_version,
+        )?;
+        if !normalized_inspection.touched.is_subset(&touched) {
+            return Err(GuardError::InvalidState);
+        }
+        let normalized_delta = encode_bounded(&normalized, limits.delta_bytes, "delta bytes")?;
+        let normalized_metadata_bytes =
+            metadata_bytes(normalized, limits.delta_bytes, "delta bytes")?;
+        let added_text_bytes = normalized_delta
+            .len()
+            .checked_sub(normalized_metadata_bytes)
+            .ok_or(GuardError::InvalidState)?;
+        let history_text_json_bytes = self
+            .history_text_json_bytes
+            .checked_add(added_text_bytes)
+            .ok_or(GuardError::Limit("history bytes"))?;
+        let mut history_bytes = *self.history_bytes.get_mut();
+        let mut history_changes = *self.history_changes.get_mut();
+        // The whole history is a header, its changes, and a separator
+        // between each two: replace the touched changes by what they became.
+        for boundary in boundaries {
+            let (bytes, changes) =
+                measure_changes(&self.doc, &version, boundary.peer, boundary.start)?;
+            let after = history_changes
+                .checked_sub(boundary.changes)
+                .and_then(|remaining| remaining.checked_add(changes))
+                .ok_or(GuardError::InvalidState)?;
+            history_bytes = history_bytes
+                .checked_add(bytes + separators(after))
+                .and_then(|total| total.checked_sub(boundary.bytes + separators(history_changes)))
+                .ok_or(GuardError::InvalidState)?;
+            history_changes = after;
+        }
+        bounded(history_bytes, limits.history_bytes, "history bytes")?;
+        bounded(self.doc.len_changes(), limits.history_changes, "history changes")?;
+        bounded(version.len(), limits.peers, "peers")?;
+        bounded_sum(
+            self.doc.get_text("head").len_utf8(),
+            self.doc.get_text("body").len_utf8(),
+            limits.text_bytes,
+            "text bytes",
+        )?;
+        for (property, field) in [(Property::Head, "head"), (Property::Body, "body")] {
+            if normalized_inspection.touched.contains(&property) {
+                let text = Arc::new(self.doc.get_text(field).to_string());
+                crate::performance::add(
+                    "record-canonical-text-bytes-materialized",
+                    text.len() as u64,
+                );
+                match property {
+                    Property::Head => self.head = text,
+                    _ => self.body = text,
+                }
+            }
+        }
+        self.history_text_json_bytes = history_text_json_bytes;
+        *self.history_bytes.get_mut() = history_bytes;
+        *self.history_changes.get_mut() = history_changes;
+        self.snapshot = OnceLock::new();
+        let duplicate = version == base_version;
+        self.version = version;
+        crate::performance::add("record-guard-in-place-applies", 1);
+        Ok(PreparedDelta {
+            new_atoms,
+            duplicate,
+            candidate: self,
+            base_version,
+            normalized_delta,
+            touched_properties: touched,
+        })
+    }
+}
+
+/// The exact length of a document's whole history as JSON, and its number
+/// of changes.
+fn history_sizes(doc: &LoroDoc) -> Result<(usize, usize), GuardError> {
+    let history = doc
+        .export_json_updates_without_peer_compression(&VersionVector::default(), &doc.oplog_vv())
+        .map_err(|_| GuardError::ExportRefused)?;
+    let bytes = serde_json::to_vec(&history)
+        .map_err(|_| GuardError::ExportRefused)?
+        .len();
+    Ok((bytes, history.changes.len()))
+}
+
+/// The JSON separators between `changes` entries of a history.
+fn separators(changes: usize) -> usize {
+    changes.saturating_sub(1)
+}
+
+/// For each peer about to receive changes, its last stored change as the
+/// whole-history JSON encodes it, so that after the apply only that change
+/// and the new ones are measured.
+fn boundaries(
+    doc: &LoroDoc,
+    version: &VersionVector,
+    peers: &BTreeSet<u64>,
+) -> Result<Vec<Boundary>, GuardError> {
+    let mut boundaries = Vec::with_capacity(peers.len());
+    for &peer in peers {
+        let end = version.get(&peer).copied().unwrap_or(0);
+        if end == 0 {
+            boundaries.push(Boundary {
+                peer,
+                start: 0,
+                bytes: 0,
+                changes: 0,
+            });
+            continue;
+        }
+        let start = doc
+            .get_change(ID::new(peer, end - 1))
+            .ok_or(GuardError::InvalidState)?
+            .id
+            .counter;
+        let (bytes, changes) = measure_changes(doc, version, peer, start)?;
+        boundaries.push(Boundary {
+            peer,
+            start,
+            bytes,
+            changes,
+        });
+    }
+    Ok(boundaries)
+}
+
+/// The encoded length and number of the changes of one peer from `start`
+/// to `version`, exactly as they appear in the whole-history JSON.
+fn measure_changes(
+    doc: &LoroDoc,
+    version: &VersionVector,
+    peer: u64,
+    start: i32,
+) -> Result<(usize, usize), GuardError> {
+    let end = version.get(&peer).copied().unwrap_or(0);
+    if end <= start {
+        return Ok((0, 0));
+    }
+    let mut from = version.clone();
+    from.insert(peer, start);
+    let part = doc
+        .export_json_updates_without_peer_compression(&from, version)
+        .map_err(|_| GuardError::ExportRefused)?;
+    let mut bytes = 0usize;
+    for change in &part.changes {
+        if change.id.peer != peer {
+            return Err(GuardError::InvalidState);
+        }
+        bytes = bytes
+            .checked_add(serde_json::to_vec(change).map_err(|_| GuardError::ExportRefused)?.len())
+            .ok_or(GuardError::Limit("history bytes"))?;
+    }
+    Ok((bytes, part.changes.len()))
 }
 
 impl PreparedDelta {
@@ -570,11 +930,26 @@ fn import_complete(doc: LoroDoc, schema: JsonSchema) -> Result<LoroDoc, GuardErr
     })
 }
 
+/// What a full validation measured of a document's history.
+struct Measured {
+    text_bytes: usize,
+    encoded_bytes: usize,
+    changes: usize,
+}
+
 fn validate_document(
     doc: &LoroDoc,
     limits: &Limits,
     history_text_json_bytes: Option<usize>,
 ) -> Result<usize, GuardError> {
+    measure_document(doc, limits, history_text_json_bytes).map(|measured| measured.text_bytes)
+}
+
+fn measure_document(
+    doc: &LoroDoc,
+    limits: &Limits,
+    history_text_json_bytes: Option<usize>,
+) -> Result<Measured, GuardError> {
     if doc.get_pending_txn_len() != 0 {
         return Err(GuardError::UncommittedState);
     }
@@ -614,6 +989,7 @@ fn validate_document(
         &VersionVector::default(),
     )?;
     verify_delete_targets(doc, &history, &doc.oplog_vv())?;
+    let changes = history.changes.len();
     let _encoding = crate::performance::Span::new("record-guard-history-encoding");
     let (text_bytes, encoded_bytes) = if let Some(text_bytes) = history_text_json_bytes {
         let metadata_bytes = metadata_bytes(history, limits.history_bytes, "history bytes")?;
@@ -638,7 +1014,11 @@ fn validate_document(
         (text_bytes, encoded_bytes)
     };
     crate::performance::add("record-guard-history-validated-bytes", encoded_bytes as u64);
-    Ok(text_bytes)
+    Ok(Measured {
+        text_bytes,
+        encoded_bytes,
+        changes,
+    })
 }
 
 struct Inspection {
@@ -1329,6 +1709,12 @@ mod tests {
             .sum();
         assert_eq!(accepted.history_text_json_bytes, text_bytes);
         assert_eq!(
+            accepted.history_bytes.load(Ordering::Acquire),
+            encoded_bytes,
+            "the kept history length is exact"
+        );
+        assert_eq!(accepted.history_changes.load(Ordering::Acquire), history.changes.len());
+        assert_eq!(
             metadata_bytes(history, usize::MAX, "history bytes").unwrap() + text_bytes,
             encoded_bytes,
         );
@@ -1414,6 +1800,102 @@ mod tests {
                 after_second.history_text_json_bytes,
             );
         }
+    }
+
+    #[test]
+    fn in_place_applies_keep_the_exact_history_length_through_merged_changes() {
+        let controls: String = (0..32).map(char::from).collect();
+        let values = [controls.as_str(), "\"\\/é新👩‍💻עברית", "x", " ", "\n\t\r"];
+        let mut base = accepted("Head\"", &"Body\\é ".repeat(64));
+        let mut editors: Vec<LoroDoc> = [7u64, 9].iter().map(|peer| client(&base, *peer)).collect();
+        for index in 0..60 {
+            let editor = &editors[index % 2];
+            let field = if index % 3 == 0 { "head" } else { "body" };
+            let text = editor.get_text(field);
+            if index % 5 == 4 && text.len_unicode() > 1 {
+                text.delete(text.len_unicode() - 1, 1).unwrap();
+            } else {
+                text.insert(text.len_unicode(), values[index % values.len()]).unwrap();
+            }
+            let raw = delta(editor, &base.version());
+            let reference = base
+                .prepare_delta(&raw, &both_properties(), &Limits::default())
+                .unwrap();
+            let prepared = base
+                .apply_delta(&raw, &both_properties(), &Limits::default())
+                .unwrap();
+            assert_history_size_oracle(&prepared.candidate);
+            assert_eq!(prepared.normalized_delta(), reference.normalized_delta());
+            assert_eq!(prepared.head(), reference.head());
+            assert_eq!(prepared.body(), reference.body());
+            base = prepared.into_accepted_after_commit();
+            for other in &mut editors {
+                other.import(base.snapshot()).unwrap();
+            }
+        }
+        let replay = AcceptedDoc::from_trusted_snapshot(base.snapshot(), &Limits::default()).unwrap();
+        let _ = base.snapshot();
+        assert_eq!(
+            replay.history_bytes.load(Ordering::Acquire),
+            base.history_bytes.load(Ordering::Acquire)
+        );
+        assert_eq!(replay.body(), base.body());
+    }
+
+    #[test]
+    fn in_place_authoring_merges_and_stays_exact() {
+        let mut base = accepted("Title", &"words ".repeat(200));
+        for round in 0..40 {
+            let body = format!("{}{}", base.body(), if round % 4 == 3 { " " } else { "y" });
+            let head = (round % 10 == 9).then(|| format!("Title {round}"));
+            let reference = base
+                .prepare_text(77, head.as_deref(), Some(&body), &Limits::default())
+                .unwrap();
+            let prepared = base
+                .author_text(77, head.as_deref(), Some(&body), &Limits::default())
+                .unwrap();
+            assert_history_size_oracle(&prepared.candidate);
+            assert_eq!(prepared.body(), body);
+            assert_eq!(prepared.body(), reference.body());
+            base = prepared.into_accepted_after_commit();
+        }
+        let unchanged = base.body().to_owned();
+        let same = base.author_text(77, None, Some(&unchanged), &Limits::default()).unwrap();
+        assert!(same.is_duplicate());
+        assert_history_size_oracle(&same.candidate);
+    }
+
+    #[test]
+    fn in_place_applies_enforce_the_exact_history_limit_and_the_grants() {
+        let base = accepted("H", &"\0\"é".repeat(128));
+        let editor = client(&base, 7);
+        editor.get_text("body").insert(0, "\n\\👩‍💻").unwrap();
+        let raw = delta(&editor, &base.version());
+        let actual = base
+            .prepare_delta(&raw, &body_only(), &Limits::default())
+            .unwrap()
+            .candidate
+            .history_bytes
+            .load(Ordering::Acquire);
+        for maximum in [actual - 1, actual] {
+            let limits = Limits {
+                history_bytes: maximum,
+                delta_bytes: maximum,
+                ..Limits::default()
+            };
+            let cached = AcceptedDoc::from_trusted_snapshot(base.snapshot(), &limits).unwrap();
+            let applied = cached.apply_delta(&raw, &body_only(), &limits);
+            if maximum < actual {
+                assert!(matches!(applied, Err(GuardError::Limit("history bytes"))));
+            } else {
+                assert_history_size_oracle(&applied.unwrap().candidate);
+            }
+        }
+        let title = client(&base, 8);
+        title.get_text("head").insert(0, "x").unwrap();
+        let raw = delta(&title, &base.version());
+        let cached = AcceptedDoc::from_trusted_snapshot(base.snapshot(), &Limits::default()).unwrap();
+        assert!(cached.apply_delta(&raw, &body_only(), &Limits::default()).is_err());
     }
 
     #[test]

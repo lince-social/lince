@@ -174,6 +174,15 @@ impl Sender {
     }
 }
 
+impl lince_scene::BatchSink for Sender {
+    fn push(&mut self, batch: Batch) {
+        Sender::push(self, batch);
+    }
+    fn pump(&mut self) -> bool {
+        Sender::pump(self)
+    }
+}
+
 impl Drop for Sender {
     /// Batches still waiting for room are handed over before the sender goes, for at most two
     /// seconds: senders are dropped when their thread ends, not on a frame path.

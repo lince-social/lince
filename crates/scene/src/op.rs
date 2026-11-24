@@ -315,6 +315,29 @@ impl Batch {
     }
 }
 
+/// Where saved-scene changes go. The journal's sender implements it; the Stage holds one and
+/// never names the journal (I1).
+pub trait BatchSink: Send {
+    /// Hands a batch over. Never blocks: when the queue is full the batch waits with the sink and
+    /// goes first next time.
+    fn push(&mut self, batch: Batch);
+    /// Moves batches that waited for room; call once per turn. True when none waits any more.
+    fn pump(&mut self) -> bool;
+}
+
+/// A sink that keeps what it is given, for tests and for running without a journal.
+#[derive(Debug, Default)]
+pub struct VecSink(pub Vec<Batch>);
+
+impl BatchSink for VecSink {
+    fn push(&mut self, batch: Batch) {
+        self.0.push(batch);
+    }
+    fn pump(&mut self) -> bool {
+        true
+    }
+}
+
 type Inverse = Result<Vec<Guarded>, ApplyError>;
 
 impl Scene {

@@ -28,6 +28,6 @@ pub mod undo;
 pub mod testkit;
 
 pub use model::*;
-pub use op::{ApplyError, Batch, Entity, Expect, Guarded, NewPlacement, NewWorkspace, PlacementValue, SceneOp, UndoGroup, WorkspaceValue, ZAt};
+pub use op::{ApplyError, Batch, BatchSink, Entity, Expect, Guarded, NewPlacement, NewWorkspace, PlacementValue, SceneOp, UndoGroup, VecSink, WorkspaceValue, ZAt};
 pub use pid::Pid;
 pub use undo::{Conflict, SceneState, UndoHistory, UndoReceipt, Undone};

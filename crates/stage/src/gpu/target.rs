@@ -31,13 +31,17 @@ pub struct TargetImage {
     pub age: u8,
     /// Index of the image within its host (swapchain image index; 0 for a single image).
     pub index: u32,
+    /// A scan-out buffer the display owns between frames (`gpu::scanout`): each frame takes it
+    /// from the foreign queue family before its pass and gives it back after, as program
+    /// buffers are (D-68).
+    pub(crate) foreign: bool,
 }
 
 impl TargetImage {
     /// A target with no image behind it, for the null host: the Stage composes into it without
     /// recording anything. `age` is what the host tracked, as for a real image.
     pub fn null(width: u32, height: u32, age: u8) -> TargetImage {
-        TargetImage { image: vk::Image::null(), view: vk::ImageView::null(), format: vk::Format::UNDEFINED, rest_layout: vk::ImageLayout::UNDEFINED, width, height, age, index: 0 }
+        TargetImage { image: vk::Image::null(), view: vk::ImageView::null(), format: vk::Format::UNDEFINED, rest_layout: vk::ImageLayout::UNDEFINED, width, height, age, index: 0, foreign: false }
     }
 }
 
@@ -68,6 +72,7 @@ impl OffscreenTarget {
             height: self.image.height,
             age,
             index: 0,
+            foreign: false,
         }
     }
 

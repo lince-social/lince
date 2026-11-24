@@ -904,6 +904,17 @@ differently from what it says; **interim** something that stands in until a late
   value 1 → 0 top to bottom; `PickerHue`: hue 0 → 1 along the longer side. HSV is taken on encoded
   values, as the colours it yields are picked.
 
+- **DR-18 — Scan-out images and the device of a DRM node** (the Seat workstream's KMS host).
+  `Gpu::new_on_node(cfg, node)` picks the physical device whose primary or render node matches
+  (an additive constructor: `DeviceConfig` is built by literal in other crates).
+  `Gpu::scanout_modifiers` keeps, of a plane's modifiers, those this device creates as exportable
+  colour attachments (compressed first, then tiled, then linear); `create_scanout_image` makes a
+  DRM-modifier image with dedicated exportable memory; `ScanoutImage::dmabuf` describes it with
+  one plane per memory plane. Its target is marked `foreign`: each frame takes it from the
+  foreign queue family before the output pass (its contents discarded at age 0) and gives it back
+  in `GENERAL` after, as program buffers are (D-68). `Host::render_done(o, serial, fence)` hands
+  the host the frame's render-finished sync file just before `present`, for `IN_FENCE_FD`.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

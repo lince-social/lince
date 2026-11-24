@@ -443,6 +443,33 @@ impl State {
     }
 
     /// Creates the dmabuf global, or replaces its default feedback.
+    /// Per-surface feedback (`get_surface_feedback`): `tranches` go first, before the default
+    /// ones (a plane's formats flagged scan-out while the surface could be scanned out
+    /// directly); `None` returns the surface to the default feedback.
+    pub(crate) fn set_surface_dmabuf_feedback(&mut self, id: SurfaceId, tranches: Option<Vec<DmabufTranche>>) -> Result<(), Error> {
+        let Some(cfg) = self.config.dmabuf.clone() else { return Ok(()) };
+        let feedback = match &tranches {
+            Some(t) => {
+                let mut c = cfg.clone();
+                c.tranches = t.iter().cloned().chain(cfg.tranches.iter().cloned()).collect();
+                crate::state::build_feedback(&c)?
+            }
+            None => crate::state::build_feedback(&cfg)?,
+        };
+        match tranches {
+            Some(_) => self.surface_feedback.insert(id, feedback.clone()),
+            None => self.surface_feedback.remove(&id),
+        };
+        if let Some(wl) = self.wl(id) {
+            compositor::with_states(&wl, |states| {
+                if let Some(f) = smithay::wayland::dmabuf::SurfaceDmabufFeedbackState::from_states(states) {
+                    f.set_feedback(&feedback);
+                }
+            });
+        }
+        Ok(())
+    }
+
     pub(crate) fn set_dmabuf_feedback(&mut self, config: DmabufConfig) -> Result<(), Error> {
         let feedback = crate::state::build_feedback(&config)?;
         match &self.dmabuf_global {
@@ -623,6 +650,7 @@ impl CompositorHandler for State {
         self.trees.remove(&id);
         self.dirty_trees.remove(&id);
         self.popup_constraints.remove(&id);
+        self.surface_feedback.remove(&id);
         if self.keyboard_target == Some(id) {
             self.keyboard_target = None;
         }
@@ -644,6 +672,15 @@ impl BufferHandler for State {
 impl DmabufHandler for State {
     fn dmabuf_state(&mut self) -> &mut DmabufState {
         &mut self.dmabuf
+    }
+
+    fn new_surface_feedback(&mut self, surface: &WlSurface, _global: &DmabufGlobal) -> Option<smithay::wayland::dmabuf::DmabufFeedback> {
+        // Smithay calls this with the surface's state locked: find the id without locking it.
+        if self.surface_feedback.is_empty() {
+            return None;
+        }
+        let id = self.surfaces.iter().find(|(_, r)| r.wl == *surface).map(|(id, _)| *id)?;
+        self.surface_feedback.get(&id).cloned()
     }
 
     fn dmabuf_imported(&mut self, _global: &DmabufGlobal, dmabuf: smithay::backend::allocator::dmabuf::Dmabuf, notifier: ImportNotifier) {

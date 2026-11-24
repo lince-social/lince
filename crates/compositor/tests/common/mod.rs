@@ -152,6 +152,11 @@ pub struct TestState {
     pub fb_format_table: Option<(OwnedFd, u32)>,
     pub fb_tranches: Vec<Vec<u16>>,
     pub fb_done: u32,
+    /// Tranche flags with the number of feedback batches done before them.
+    pub fb_tranche_flags: Vec<(u32, u32)>,
+    /// A hung program: pings are kept here instead of answered.
+    pub ignore_pings: bool,
+    pub pings: Vec<u32>,
     pub dmabuf_created: Vec<wl_buffer::WlBuffer>,
     pub dmabuf_failed: u32,
     // text input (program side)
@@ -461,9 +466,12 @@ impl Dispatch<wl_surface::WlSurface, ()> for TestState {
 }
 
 impl Dispatch<xdg_wm_base::XdgWmBase, ()> for TestState {
-    fn event(_: &mut Self, wm: &xdg_wm_base::XdgWmBase, event: xdg_wm_base::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(state: &mut Self, wm: &xdg_wm_base::XdgWmBase, event: xdg_wm_base::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         if let xdg_wm_base::Event::Ping { serial } = event {
-            wm.pong(serial);
+            state.pings.push(serial);
+            if !state.ignore_pings {
+                wm.pong(serial);
+            }
         }
     }
 }
@@ -623,6 +631,13 @@ impl Dispatch<zwp_linux_dmabuf_feedback_v1::ZwpLinuxDmabufFeedbackV1, ()> for Te
             E::FormatTable { fd, size } => state.fb_format_table = Some((fd, size)),
             E::TrancheFormats { indices } => {
                 state.fb_tranches.push(indices.as_chunks::<2>().0.iter().map(|c| u16::from_ne_bytes(*c)).collect())
+            }
+            E::TrancheFlags { flags } => {
+                let f = match flags {
+                    WEnum::Value(f) => f.bits(),
+                    WEnum::Unknown(f) => f,
+                };
+                state.fb_tranche_flags.push((state.fb_done, f));
             }
             E::Done => state.fb_done += 1,
             _ => {}

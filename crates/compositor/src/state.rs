@@ -202,6 +202,10 @@ pub(crate) struct State {
 
     /// Popup constraint rectangles per root, in the root's window-geometry coordinates.
     pub popup_constraints: HashMap<SurfaceId, Rect>,
+    /// Per-surface dmabuf feedback the Stage gave (direct scan-out candidates).
+    pub surface_feedback: HashMap<SurfaceId, smithay::wayland::dmabuf::DmabufFeedback>,
+    /// Pings sent and not answered: when, and whether the client was reported unresponsive.
+    pub pings: HashMap<ClientId, (std::time::Instant, bool)>,
     pub popup_grab: Option<PopupGrab>,
     pub lock: LockState,
 
@@ -369,6 +373,8 @@ impl State {
             trees: HashMap::new(),
             dirty_outputs: HashSet::new(),
             popup_constraints: HashMap::new(),
+            surface_feedback: HashMap::new(),
+            pings: HashMap::new(),
             popup_grab: None,
             lock: LockState::Unlocked,
             keyboard_target: None,

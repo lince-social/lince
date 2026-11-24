@@ -155,3 +155,35 @@ fn feedback_can_be_set_after_start() {
     table.sort();
     assert_eq!(table, vec![(XR24, LINEAR), (XR24, X_TILED)]);
 }
+
+#[test]
+fn surface_feedback_prefers_scanout_while_the_stage_could_scan_out() {
+    let mut h = Harness::with_config(config());
+    let mut c = h.client(ClientCaps::none());
+    let dmabuf = c.state.g.dmabuf.clone().expect("zwp_linux_dmabuf_v1 v4");
+    let surface = c.surface();
+    h.roundtrip(&mut [&mut c]);
+    let id = newest_surface(&h.take(), c.id).expect("surface");
+    let _fb = dmabuf.get_surface_feedback(&surface, &c.qh, ());
+    h.roundtrip(&mut [&mut c]);
+    assert_eq!(c.state.fb_done, 1);
+    let flags = |c: &Client, batch: u32| c.state.fb_tranche_flags.iter().filter(|(d, _)| *d == batch).map(|(_, f)| *f).collect::<Vec<_>>();
+    assert_eq!(flags(&c, 0), vec![0], "the default feedback: one tranche, not scan-out");
+
+    // A scan-out candidate: the plane's format comes first, flagged scan-out.
+    let mut plane = BTreeMap::new();
+    plane.insert(XR24, vec![LINEAR]);
+    h.comp
+        .set_surface_dmabuf_feedback(id, Some(vec![DmabufTranche { target_device: DEV, scanout: true, formats: plane }]))
+        .expect("feedback");
+    h.deliver(&mut [&mut c]);
+    assert_eq!(c.state.fb_done, 2);
+    assert_eq!(flags(&c, 1), vec![1, 0], "scan-out tranche first, then the default one");
+
+    // No longer a candidate: back to the default feedback.
+    h.comp.set_surface_dmabuf_feedback(id, None).expect("feedback");
+    h.deliver(&mut [&mut c]);
+    assert_eq!(c.state.fb_done, 3);
+    assert_eq!(flags(&c, 2), vec![0]);
+}
+

@@ -229,6 +229,19 @@ impl Compositor {
         Some((cred.pid, cred.uid, cred.gid))
     }
 
+    /// Pings the program owning a window (`xdg_wm_base.ping`); false when it cannot be pinged
+    /// (not an xdg window, or a ping is already pending). See [`Self::check_pings`].
+    pub fn ping(&mut self, window: SurfaceId) -> bool {
+        self.state.ping(window)
+    }
+
+    /// Reports, once each, programs that have not answered a ping within `timeout`
+    /// ([`Event::ClientUnresponsive`]); a late answer gives [`Event::ClientResponsive`]. The
+    /// Stage owns the clock: it pings (say, every second while a program has input) and checks.
+    pub fn check_pings(&mut self, timeout: std::time::Duration) {
+        self.state.check_pings(timeout);
+    }
+
     /// Disconnects a client.
     pub fn kill_client(&mut self, client: ClientId) {
         if let Some(c) = self.state.clients.get(&client) {
@@ -609,6 +622,13 @@ impl Compositor {
     /// for a Stage that knows its device only after the compositor exists.
     pub fn set_dmabuf_feedback(&mut self, config: DmabufConfig) -> Result<(), Error> {
         self.state.set_dmabuf_feedback(config)
+    }
+
+    /// Per-surface dmabuf feedback for direct scan-out: `tranches` (a plane's formats, flagged
+    /// scan-out, on the scan-out device) are preferred before the default ones while the Stage
+    /// could put the surface on a plane; `None` returns it to the default feedback.
+    pub fn set_surface_dmabuf_feedback(&mut self, surface: SurfaceId, tranches: Option<Vec<DmabufTranche>>) -> Result<(), Error> {
+        self.state.set_surface_dmabuf_feedback(surface, tranches)
     }
 
     // ── selections ───────────────────────────────────────────────────────────────────────────

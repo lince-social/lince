@@ -14,7 +14,7 @@ use smithay::utils::Serial;
 use smithay::wayland::compositor;
 use smithay::wayland::shell::xdg::decoration::XdgDecorationHandler;
 use smithay::wayland::shell::xdg::{
-    PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState, XdgToplevelSurfaceData,
+    PopupSurface, PositionerState, ShellClient, ToplevelSurface, XdgShellHandler, XdgShellState, XdgToplevelSurfaceData,
 };
 
 use crate::event::Event;
@@ -425,9 +425,47 @@ impl State {
     }
 }
 
+/// The compositor's id for a shell client, kept in its data.
+struct PingClient(ClientId);
+
+impl State {
+    /// Pings the program owning a window; false when it cannot be pinged (not an xdg window, or
+    /// a ping is pending).
+    pub(crate) fn ping(&mut self, id: SurfaceId) -> bool {
+        let Some(rec) = self.toplevels.get(&id) else { return false };
+        let Some(client) = self.surfaces.get(&id).map(|r| r.client) else { return false };
+        let shell = rec.toplevel.client();
+        let _ = shell.with_data(|d| d.insert_if_missing(|| PingClient(client)));
+        if shell.send_ping(smithay::utils::SERIAL_COUNTER.next_serial()).is_err() {
+            return false;
+        }
+        self.pings.entry(client).or_insert((std::time::Instant::now(), false));
+        true
+    }
+
+    /// Reports, once each, programs that have not answered a ping within `timeout`.
+    pub(crate) fn check_pings(&mut self, timeout: std::time::Duration) {
+        let now = std::time::Instant::now();
+        let late: Vec<ClientId> = self.pings.iter().filter(|(_, (t, reported))| !reported && now.duration_since(*t) >= timeout).map(|(c, _)| *c).collect();
+        for client in late {
+            if let Some(p) = self.pings.get_mut(&client) {
+                p.1 = true;
+            }
+            self.emit(Event::ClientUnresponsive { client });
+        }
+    }
+}
+
 impl XdgShellHandler for State {
     fn xdg_shell_state(&mut self) -> &mut XdgShellState {
         &mut self.xdg_shell
+    }
+
+    fn client_pong(&mut self, shell: ShellClient) {
+        let Ok(Some(client)) = shell.with_data(|d| d.get::<PingClient>().map(|c| c.0)) else { return };
+        if let Some((_, true)) = self.pings.remove(&client) {
+            self.emit(Event::ClientResponsive { client });
+        }
     }
 
     fn new_toplevel(&mut self, surface: ToplevelSurface) {

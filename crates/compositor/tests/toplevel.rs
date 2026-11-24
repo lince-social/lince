@@ -236,3 +236,46 @@ fn closing_a_window_and_activation_state() {
     // A configure that changes nothing is not sent again.
     assert!(h.comp.configure_toplevel(id, &ToplevelConfigure::default()).is_none());
 }
+
+#[test]
+fn unanswered_pings_are_reported_once_and_late_answers_too() {
+    let mut h = Harness::new();
+    let mut c = h.client(ClientCaps::none());
+    let (surface, xdg, _tl) = c.toplevel();
+    surface.commit();
+    h.roundtrip(&mut [&mut c]);
+    let id = newest_surface(&h.take(), c.id).expect("surface");
+    let serial = h.comp.configure_toplevel(id, &ToplevelConfigure::default()).expect("configure");
+    h.deliver(&mut [&mut c]);
+    xdg.ack_configure(serial.0);
+
+    // A responsive program answers at once: nothing to report.
+    assert!(h.comp.ping(id));
+    h.deliver(&mut [&mut c]);
+    h.comp.check_pings(Duration::ZERO);
+    h.pump();
+    assert!(!h.take().iter().any(|e| matches!(e, Event::ClientUnresponsive { .. })));
+
+    // A hung program: reported once, however often the Stage checks; no second ping meanwhile.
+    c.state.ignore_pings = true;
+    assert!(h.comp.ping(id));
+    h.deliver(&mut [&mut c]);
+    assert!(!h.comp.ping(id), "a ping is already pending");
+    h.take();
+    h.comp.check_pings(Duration::from_secs(3600));
+    h.pump();
+    assert!(!h.take().iter().any(|e| matches!(e, Event::ClientUnresponsive { .. })), "not late yet");
+    h.comp.check_pings(Duration::ZERO);
+    h.comp.check_pings(Duration::ZERO);
+    h.pump();
+    let late: Vec<_> = h.take().into_iter().filter(|e| matches!(e, Event::ClientUnresponsive { client } if *client == c.id)).collect();
+    assert_eq!(late.len(), 1);
+
+    // It answers after all.
+    let pending = *c.state.pings.last().expect("ping");
+    c.state.g.wm_base.as_ref().expect("wm").pong(pending);
+    h.roundtrip(&mut [&mut c]);
+    assert!(h.take().iter().any(|e| matches!(e, Event::ClientResponsive { client } if *client == c.id)));
+    assert!(h.comp.ping(id), "a new ping may go out");
+}
+

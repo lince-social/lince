@@ -192,6 +192,13 @@ pub enum Event {
     /// The output's area left after exclusive zones: what tiling and camera-follow may use.
     UsableAreaChanged { output: OutputId, area: Rect },
 
+    // ── responsiveness ───────────────────────────────────────────────────────────────────────
+    /// A program did not answer a ping in time ([`crate::Compositor::check_pings`]): show it
+    /// as not responding, and offer to end it ([`crate::Compositor::kill_client`]).
+    ClientUnresponsive { client: ClientId },
+    /// A program reported unresponsive answered after all.
+    ClientResponsive { client: ClientId },
+
     // ── Xwayland ──────────────────────────────────────────────────────────────────────────────
     /// Xwayland is running: X11 programs can be started with `DISPLAY=:{display}`. Their windows
     /// arrive as toplevels and popups like any other.

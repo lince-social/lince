@@ -123,6 +123,12 @@ something that stands in until a later round.
   synchronised subsurface's cached commit replaced before it applies is recognised: its release
   point arrives in `release_unused` with the commit that does apply, and is never lost.
 
+- **B-06 — Per-surface feedback for direct scan-out** (`04c` C7.4, round 2). The Stage, which
+  chooses planes, gives a surface `set_surface_dmabuf_feedback(surface, tranches)`: the plane's
+  formats on the scan-out device, flagged scan-out, preferred before the default tranches, while
+  the surface could be scanned out; `None` returns it to the default feedback. A surface that asks
+  for feedback later gets what the Stage set.
+
 ## Windows, popups, bars
 
 - **W-01 — The Stage sizes every window** (gap: opening rules are Records, `01` §6). A window's
@@ -165,6 +171,12 @@ something that stands in until a later round.
 
 - **W-08 — Bars without an output go to the active output** (gap). `set_active_output` names it;
   with no output a bar is closed; removing an output closes its bars.
+
+- **W-09 — Responsiveness: the compositor pings, the Stage keeps time** (gap). `ping(window)`
+  sends `xdg_wm_base.ping` to the window's program (one pending at a time); `check_pings(timeout)`
+  reports programs that have not answered as `ClientUnresponsive`, once; a late answer gives
+  `ClientResponsive`. No timer lives here: the Stage pings, say, every second while a program has
+  input, shows "not responding" and offers `kill_client`. X11 programs are not pinged yet.
 
 ## Input
 

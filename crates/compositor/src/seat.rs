@@ -242,6 +242,27 @@ impl State {
         ptr.frame(self);
     }
 
+    pub(crate) fn pointer_gesture(&mut self, g: &Gesture, time: u32) {
+        use smithay::input::pointer::{
+            GestureHoldBeginEvent, GestureHoldEndEvent, GesturePinchBeginEvent, GesturePinchEndEvent,
+            GesturePinchUpdateEvent, GestureSwipeBeginEvent, GestureSwipeEndEvent, GestureSwipeUpdateEvent,
+        };
+        let Some(ptr) = self.seat.get_pointer() else { return };
+        let serial = SERIAL_COUNTER.next_serial();
+        match *g {
+            Gesture::SwipeBegin { fingers } => ptr.gesture_swipe_begin(self, &GestureSwipeBeginEvent { serial, time, fingers }),
+            Gesture::SwipeUpdate { dx, dy } => ptr.gesture_swipe_update(self, &GestureSwipeUpdateEvent { time, delta: (dx, dy).into() }),
+            Gesture::SwipeEnd { cancelled } => ptr.gesture_swipe_end(self, &GestureSwipeEndEvent { serial, time, cancelled }),
+            Gesture::PinchBegin { fingers } => ptr.gesture_pinch_begin(self, &GesturePinchBeginEvent { serial, time, fingers }),
+            Gesture::PinchUpdate { dx, dy, scale, rotation } => {
+                ptr.gesture_pinch_update(self, &GesturePinchUpdateEvent { time, delta: (dx, dy).into(), scale, rotation })
+            }
+            Gesture::PinchEnd { cancelled } => ptr.gesture_pinch_end(self, &GesturePinchEndEvent { serial, time, cancelled }),
+            Gesture::HoldBegin { fingers } => ptr.gesture_hold_begin(self, &GestureHoldBeginEvent { serial, time, fingers }),
+            Gesture::HoldEnd { cancelled } => ptr.gesture_hold_end(self, &GestureHoldEndEvent { serial, time, cancelled }),
+        }
+    }
+
     pub(crate) fn touch_down(&mut self, target: Option<(SurfaceId, [f64; 2])>, slot: u32, time_ms: u32) {
         let Some(touch) = self.seat.get_touch() else { return };
         let focus = target.filter(|(id, _)| self.input_allowed(*id)).and_then(|(id, _)| Some((self.wl(id)?, Point::from((0.0, 0.0)))));

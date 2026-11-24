@@ -355,7 +355,8 @@ impl State {
     /// Content up to `through` was shown: frame callbacks of those commits are done, their
     /// feedback presented (the newest) or discarded (superseded ones).
     pub(crate) fn presented(&mut self, id: SurfaceId, through: CommitSerial, info: &PresentInfo) {
-        let Some(output) = self.outputs.get(&info.output).map(|o| o.output.clone()) else { return };
+        // An output removed since the flip: callbacks still complete, feedback is discarded.
+        let output = self.outputs.get(&info.output).map(|o| o.output.clone());
         let Some(rec) = self.surfaces.get_mut(&id) else { return };
         let time_ms = info.time.as_millis() as u32;
         let mut kept = Vec::new();
@@ -396,9 +397,9 @@ impl State {
         for (serial, cbs) in rec.feedbacks.drain(..) {
             if serial > through.0 {
                 kept.push((serial, cbs));
-            } else if Some(serial) == newest {
+            } else if let (true, Some(output)) = (Some(serial) == newest, &output) {
                 for cb in cbs {
-                    cb.presented(&output, info.time, refresh, info.seq, flags);
+                    cb.presented(output, info.time, refresh, info.seq, flags);
                 }
             } else {
                 for cb in cbs {

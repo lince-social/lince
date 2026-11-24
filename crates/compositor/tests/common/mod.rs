@@ -29,6 +29,9 @@ use wayland_protocols::wp::relative_pointer::zv1::client::{zwp_relative_pointer_
 use wayland_protocols::xdg::activation::v1::client::{xdg_activation_token_v1, xdg_activation_v1};
 use wayland_protocols::xdg::decoration::zv1::client::{zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1};
 use wayland_protocols::wp::text_input::zv3::client::{zwp_text_input_manager_v3, zwp_text_input_v3};
+use wayland_protocols::wp::pointer_gestures::zv1::client::{
+    zwp_pointer_gesture_hold_v1, zwp_pointer_gesture_pinch_v1, zwp_pointer_gesture_swipe_v1, zwp_pointer_gestures_v1,
+};
 use wayland_protocols::wp::primary_selection::zv1::client::{
     zwp_primary_selection_device_manager_v1, zwp_primary_selection_device_v1, zwp_primary_selection_offer_v1,
     zwp_primary_selection_source_v1,
@@ -92,6 +95,7 @@ pub struct Globals {
     pub input_method: Option<zwp_input_method_manager_v2::ZwpInputMethodManagerV2>,
     pub virtual_keyboard: Option<zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1>,
     pub primary: Option<zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1>,
+    pub gestures: Option<zwp_pointer_gestures_v1::ZwpPointerGesturesV1>,
     /// Interface names the registry announced.
     pub names: Vec<String>,
 }
@@ -133,6 +137,7 @@ pub struct TestState {
     pub locked_events: Vec<bool>,
     pub activation_tokens: Vec<String>,
     pub decoration_modes: Vec<u32>,
+    pub gesture_events: Vec<String>,
     // dmabuf
     pub fb_main_device: Vec<u8>,
     pub fb_format_table: Option<(OwnedFd, u32)>,
@@ -394,6 +399,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for TestState {
             "zwp_input_method_manager_v2" => g.input_method = Some(reg.bind(name, 1, qh, ())),
             "zwp_virtual_keyboard_manager_v1" => g.virtual_keyboard = Some(reg.bind(name, 1, qh, ())),
             "zwp_primary_selection_device_manager_v1" => g.primary = Some(reg.bind(name, 1, qh, ())),
+            "zwp_pointer_gestures_v1" => g.gestures = Some(reg.bind(name, version.min(3), qh, ())),
             _ => {}
         }
     }
@@ -676,6 +682,41 @@ impl Dispatch<zwp_input_popup_surface_v2::ZwpInputPopupSurfaceV2, ()> for TestSt
     }
 }
 
+impl Dispatch<zwp_pointer_gesture_swipe_v1::ZwpPointerGestureSwipeV1, ()> for TestState {
+    fn event(state: &mut Self, _: &zwp_pointer_gesture_swipe_v1::ZwpPointerGestureSwipeV1, event: zwp_pointer_gesture_swipe_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        use zwp_pointer_gesture_swipe_v1::Event as E;
+        state.gesture_events.push(match event {
+            E::Begin { fingers, .. } => format!("swipe begin {fingers}"),
+            E::Update { dx, dy, .. } => format!("swipe update {dx} {dy}"),
+            E::End { cancelled, .. } => format!("swipe end {cancelled}"),
+            _ => "swipe other".into(),
+        });
+    }
+}
+
+impl Dispatch<zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1, ()> for TestState {
+    fn event(state: &mut Self, _: &zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1, event: zwp_pointer_gesture_pinch_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        use zwp_pointer_gesture_pinch_v1::Event as E;
+        state.gesture_events.push(match event {
+            E::Begin { fingers, .. } => format!("pinch begin {fingers}"),
+            E::Update { dx, dy, scale, rotation, .. } => format!("pinch update {dx} {dy} {scale} {rotation}"),
+            E::End { cancelled, .. } => format!("pinch end {cancelled}"),
+            _ => "pinch other".into(),
+        });
+    }
+}
+
+impl Dispatch<zwp_pointer_gesture_hold_v1::ZwpPointerGestureHoldV1, ()> for TestState {
+    fn event(state: &mut Self, _: &zwp_pointer_gesture_hold_v1::ZwpPointerGestureHoldV1, event: zwp_pointer_gesture_hold_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        use zwp_pointer_gesture_hold_v1::Event as E;
+        state.gesture_events.push(match event {
+            E::Begin { fingers, .. } => format!("hold begin {fingers}"),
+            E::End { cancelled, .. } => format!("hold end {cancelled}"),
+            _ => "hold other".into(),
+        });
+    }
+}
+
 impl Dispatch<wl_data_device::WlDataDevice, ()> for TestState {
     fn event(state: &mut Self, _: &wl_data_device::WlDataDevice, event: wl_data_device::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         match event {
@@ -849,6 +890,7 @@ wayland_client::delegate_noop!(TestState: ignore zwp_idle_inhibitor_v1::ZwpIdleI
 wayland_client::delegate_noop!(TestState: ignore zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1);
 wayland_client::delegate_noop!(TestState: ignore zwp_text_input_manager_v3::ZwpTextInputManagerV3);
 wayland_client::delegate_noop!(TestState: ignore zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1);
+wayland_client::delegate_noop!(TestState: ignore zwp_pointer_gestures_v1::ZwpPointerGesturesV1);
 wayland_client::delegate_noop!(TestState: ignore zwp_input_method_manager_v2::ZwpInputMethodManagerV2);
 wayland_client::delegate_noop!(TestState: ignore zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1);
 wayland_client::delegate_noop!(TestState: ignore zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1);

@@ -404,6 +404,20 @@ pub struct AxisEvent {
     pub horizontal: Option<AxisValue>,
 }
 
+/// A touchpad gesture for the program under the pointer (`zwp_pointer_gestures_v1`). Swipes of
+/// three or four fingers that the Stage keeps for itself (`05d` §10) are never sent.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Gesture {
+    SwipeBegin { fingers: u32 },
+    SwipeUpdate { dx: f64, dy: f64 },
+    SwipeEnd { cancelled: bool },
+    PinchBegin { fingers: u32 },
+    PinchUpdate { dx: f64, dy: f64, scale: f64, rotation: f64 },
+    PinchEnd { cancelled: bool },
+    HoldBegin { fingers: u32 },
+    HoldEnd { cancelled: bool },
+}
+
 /// Flags of a presentation (`wp_presentation_feedback.kind`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub struct PresentFlags {

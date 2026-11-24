@@ -18,6 +18,7 @@ use smithay::wayland::idle_inhibit::IdleInhibitManagerState;
 use smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitState;
 use smithay::wayland::output::OutputManagerState;
 use smithay::wayland::pointer_constraints::PointerConstraintsState;
+use smithay::wayland::pointer_gestures::PointerGesturesState;
 use smithay::wayland::presentation::{PresentationFeedbackCallback, PresentationState};
 use smithay::wayland::relative_pointer::RelativePointerManagerState;
 use smithay::wayland::selection::data_device::DataDeviceState;
@@ -143,6 +144,7 @@ pub(crate) struct Globals {
     pub cursor_shape: CursorShapeManagerState,
     pub pointer_constraints: PointerConstraintsState,
     pub relative_pointer: RelativePointerManagerState,
+    pub pointer_gestures: PointerGesturesState,
     pub idle_inhibit: IdleInhibitManagerState,
     pub output_manager: OutputManagerState,
     pub single_pixel: SinglePixelBufferState,
@@ -255,6 +257,7 @@ impl State {
         let session_lock = SessionLockManagerState::new::<State, _>(&dh, |c| caps_of(c).session_lock);
         let pointer_constraints = PointerConstraintsState::new::<State>(&dh);
         let relative_pointer = RelativePointerManagerState::new::<State>(&dh);
+        let pointer_gestures = PointerGesturesState::new::<State>(&dh);
         {
             use smithay::reexports::wayland_protocols::wp::text_input::zv3::server::zwp_text_input_manager_v3::ZwpTextInputManagerV3;
             use smithay::reexports::wayland_protocols_misc::zwp_input_method_v2::server::zwp_input_method_manager_v2::ZwpInputMethodManagerV2;
@@ -280,6 +283,7 @@ impl State {
                 cursor_shape,
                 pointer_constraints,
                 relative_pointer,
+                pointer_gestures,
                 idle_inhibit,
                 output_manager,
                 single_pixel,
@@ -417,6 +421,7 @@ smithay::delegate_layer_shell!(State);
 smithay::delegate_session_lock!(State);
 smithay::delegate_pointer_constraints!(State);
 smithay::delegate_relative_pointer!(State);
+smithay::delegate_pointer_gestures!(State);
 smithay::delegate_idle_inhibit!(State);
 smithay::delegate_keyboard_shortcuts_inhibit!(State);
 smithay::delegate_output!(State);

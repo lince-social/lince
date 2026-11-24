@@ -258,3 +258,46 @@ fn idle_inhibitors_are_reported() {
     h.roundtrip(&mut [&mut c]);
     assert!(h.take().iter().any(|e| matches!(e, Event::IdleInhibitChanged { surface, inhibit: false } if *surface == id)));
 }
+
+#[test]
+fn touchpad_gestures_reach_the_program_under_the_pointer() {
+    let mut h = Harness::new();
+    let mut c = h.client(ClientCaps::none());
+    let ptr = c.pointer();
+    let (_s, id) = mapped(&mut h, &mut c);
+    let g = c.state.g.gestures.clone().expect("pointer gestures");
+    let _swipe = g.get_swipe_gesture(&ptr, &c.qh, ());
+    let _pinch = g.get_pinch_gesture(&ptr, &c.qh, ());
+    let _hold = g.get_hold_gesture(&ptr, &c.qh, ());
+    h.comp.pointer_motion(Some((id, [10.0, 10.0])), 1);
+    h.deliver(&mut [&mut c]);
+    for (i, ev) in [
+        Gesture::SwipeBegin { fingers: 2 },
+        Gesture::SwipeUpdate { dx: 5.0, dy: -1.5 },
+        Gesture::SwipeEnd { cancelled: false },
+        Gesture::PinchBegin { fingers: 2 },
+        Gesture::PinchUpdate { dx: 0.0, dy: 0.0, scale: 1.5, rotation: 10.0 },
+        Gesture::PinchEnd { cancelled: true },
+        Gesture::HoldBegin { fingers: 3 },
+        Gesture::HoldEnd { cancelled: false },
+    ]
+    .iter()
+    .enumerate()
+    {
+        h.comp.pointer_gesture(ev, 2 + i as u32);
+    }
+    h.deliver(&mut [&mut c]);
+    assert_eq!(
+        c.state.gesture_events,
+        vec![
+            "swipe begin 2",
+            "swipe update 5 -1.5",
+            "swipe end 0",
+            "pinch begin 2",
+            "pinch update 0 0 1.5 10",
+            "pinch end 1",
+            "hold begin 3",
+            "hold end 0",
+        ]
+    );
+}

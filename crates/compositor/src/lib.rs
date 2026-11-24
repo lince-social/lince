@@ -342,6 +342,11 @@ impl Compositor {
         self.state.pointer_axis(axis, time_ms);
     }
 
+    /// A touchpad gesture for the program under the pointer.
+    pub fn pointer_gesture(&mut self, gesture: &Gesture, time_ms: u32) {
+        self.state.pointer_gesture(gesture, time_ms);
+    }
+
     pub fn touch_down(&mut self, target: Option<(SurfaceId, [f64; 2])>, slot: u32, time_ms: u32) {
         self.state.touch_down(target, slot, time_ms);
     }

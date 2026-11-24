@@ -116,7 +116,8 @@ impl ShmDesc {
     ///
     /// Reads the pool with `pread`, from any thread: a client that truncates its file produces an
     /// error, never a fault. When `dst_stride` equals the buffer's stride the rows are read in one
-    /// call.
+    /// call; the bytes between the rectangle's rows are then copied too (they are the buffer's own
+    /// pixels, valid content as the protocol requires of an attached buffer).
     pub fn copy_rect(&self, rect: Rect, dst: &mut [u8], dst_stride: usize) -> Result<(), ShmAccessError> {
         if rect.is_empty() {
             return Ok(());

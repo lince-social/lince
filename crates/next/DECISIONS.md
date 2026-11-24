@@ -130,6 +130,11 @@ requirement needs it).
   keeps the file format the journal's own and does not need serde derives on types that may move
   to `wire`.
 
+- **J-21 — The Stage hands batches to a `BatchSink`** (reading of I1, asked by the coordinator).
+  `lince_scene::BatchSink { push, pump }` is the journal's sender seen through a trait: the Stage
+  holds a `Box<dyn BatchSink>` and pumps it once per turn, and never names the journal crate.
+  `VecSink` keeps batches in memory for tests and for running without a journal.
+
 - **J-20 — Checks** (record). 45 tests (journal 30, scene 15). The crash test drives the state
   machine in simulated time against a disk model that keeps only synced bytes plus any prefix of
   the rest, sometimes with garbage, and may lose files whose name was never synced: 250 trials × 3
@@ -139,3 +144,255 @@ requirement needs it).
   times while it saves (worst loss 0.12 ms, debug build, load average 7–15). Others: every inverse restores the scene exactly (over 5,000
   random ops that apply), random undo back to the start, codec round trips and truncation, bit rot survived and
   reported, fallback to the previous snapshot, unknown ops skipped, slow syncs shorten the delay.
+
+## The program (`crates/next`)
+
+- **J-22 — The user's changes to derived cards are saved, keyed by owner and row** (`05y` §3; the
+  saving rule). A card an Area derives from its result is not a placement of the saved scene. When
+  the user changes one (moves and pins it, resizes it, turns or restacks it) the change is saved as
+  a placement whose content is `Member { owner, key, record }`: the owner's id and the row's key in
+  its result (the backend's fixed key of the Record's uid, transport D3.3), with the Record's uid
+  for reading. A placement keeps all the ways the user can change a card (position, natural size,
+  orientation, pin, flags, stacking) and its ops and undo apply as to any placement. There is at
+  most one override per (owner, row key) and its owner exists; an owner goes only after its
+  overrides (`InUse`). `Scene::member(owner, key)` and `members_of(owner)` look them up; the codec
+  gives the content tag 9.
+
+- **P-01 — The development data directory** (requirement of this round). Default
+  `$XDG_DATA_HOME/lince-next/dev` (or `--data DIR`, or `LINCE_NEXT_DATA`); the Cell's data in
+  `cell/`, the scene journal in `scene/`. Before anything else, the program computes where
+  today's Lince keeps the owner's data (today's resolver, `~/.config/lince`, a path — nothing is
+  opened) and refuses a directory that is it, inside it, or contains it, as given and resolved.
+  Then it sets the process-wide data directory override to `cell/` and checks that it took, so no
+  code in the process can resolve the owner's directory afterwards.
+
+- **P-02 — The development Cell stays on this machine** (gap). The Cell starts its peer services
+  as in today's program. `LINCE_DISCOVERY_INTERNET=0` keeps it off relays (LAN discovery is off by
+  default); the environment may only be changed before any thread exists, and `set_var` is unsafe
+  in this edition, so the program restarts itself once with the variable set. Peer port 0 lets
+  the system choose a free port, so the owner's running Cell keeps its own (6175).
+
+- **P-03 — The adapter speaks Content's bus types** (interim until the `bus` crate of `05x`). Rows,
+  patches, list operations, snapshots, deltas, groups, receipts and requests are the shapes
+  Content's store takes in. Since the Backend boundary's revisioned changes landed (transport
+  DECISIONS-BUS, d13378ff) the adapter is a translation between the session's messages and these
+  types (P-05).
+
+- **P-04 — Field ids are a fixed catalogue** (interim). `fields.rs` numbers the Record fields of
+  today's Protein (head 1, body 2, quantity 3, kind 4, … links 16); a Record's uid is the row's
+  Record id, not a field. Content takes the catalogue at start-up. The backend should name its
+  fields itself; until then this table is the contract.
+
+- **P-05 — The adapter translates the Cell's revisioned changes, on the Cell's runtime** (reading
+  of `02b` §5.6; supersedes the first round's client-side diffing). One local session drives
+  `watch`, `demand`, `acknowledge`, `resync` and `edit`, polling the engine's events and
+  `Session::completion` beside Content's requests. Each subscription keeps the backend's own
+  reference consumer (`nucleus::rows::Mirror`): it checks the chain (a gap is answered with
+  `resync`, never applied) and names the Record of each patched row. Translation: keys pass
+  through; rows become Record ids and field ids; `Insert` carries its row when the delta brought
+  it; `Splice` passes through (Content keeps rows by key); a delta whose rows enter the window
+  without an insertion (a demand change, a splice with new keys) goes to Content as a snapshot of
+  the mirror, because Content's delta takes rows only with insertions. Content's demand becomes the
+  backend's (`0..u32::MAX` is no window, no fields is every field); Content's acknowledgements
+  (`BusEnds::acked`, any thread, never blocking) reach the adapter on a channel and the newest per
+  subscription goes as `acknowledge`, whose answer may be the one catch-up delta (D7). Row
+  revisions are the session's evaluation epochs (D3.7).
+
+- **P-06 — List operations are the Cell's** (superseded). The first round computed them here
+  (longest increasing subsequence, moves before the right neighbour); the Cell now does the same
+  (D3.5) and the adapter passes them through.
+
+- **P-07 — Edits through the adapter**: see P-17. The receipt's Record revision is 0 until the
+  backend reports per-Record revisions.
+
+- **P-08 — Fixtures go through the engine** (reading of `05o` §3). Records and links are made
+  with the engine's actions, not written into the store, so facts, indexes and the live queries
+  behave as they do for real edits. The relation view's 1,000 Records and the daily scene's 300
+  carry a tag in their body (`[h1]`, `[daily]`) that their queries select with `text_contains`;
+  links are of the kind `relates`, 2,000 among the 1,000 in 25 clusters with 80 % inside a
+  cluster, so the force layout forms visible groups. The scene is written through the journal:
+  two daily workspaces (30 native items of 13 kinds, 8 inactive Areas, a terminal and a GL
+  program), and a graph workspace with physics on and one relation Area (its query, its card's
+  fields, its graph layout), camera at zoom 0.164 for H3. The Area's 1,000 cards are derived from
+  its result and not saved (J-22). Seeded; re-running keeps what is there.
+
+- **P-09 — Text operations through the adapter** (interim). Content's sessions send byte splices
+  (Content C-12). The adapter applies them in order to the field's text as it last saw it, saves
+  the whole new text with `EditRecordText`, and answers with `Journaled` and `Synced` receipts for
+  the last operation (a development Cell has no other replica, so "synced" means "nothing
+  outstanding"). Operations already applied are skipped by sequence number. A save that fails
+  sends no receipt: the field stays "Saving locally…" and warns after 10 s, which is true.
+  Collaborative text is the backend boundary's (package D).
+
+- **P-10 — The headless runs** (record). `headless` checks the adapter alone: the scene recovered
+  from the journal, the Cell, the relation view's query live, edits through the engine (rename,
+  quantity, create, delete, link), each answered by one delta; at the end a second subscription's
+  fresh snapshot must equal what the deltas built, key for key and field for field, in a stand-in
+  of Content's store. Quantity edits go as Content's `Mutate` through the adapter, so they are
+  journaled (P-17) and their receipts counted. `e2e` runs the whole path: the adapter feeds
+  Content's own bus ring (`bus_ring` on Content's wake) and takes Content's requests and
+  acknowledgements; Content builds the relation view with the tools (P-16); the real Stage on its
+  null host draws it; the accessibility tree goes to the adapter thread without a platform side
+  (P-20).
+
+- **P-11 — The first window's interactions are scripted, through the Stage's input** (record).
+  The window is the real Stage on its nested host inside the host compositor, with Content and
+  the backend behind it. H3 goes through the Stage's pointer path (`StageCtl::Pointer`: hit
+  testing, gestures by mode), so the measurement includes it: a left press on the background
+  (a screen point over no card, found from the cards' saved boxes) and the pointer back and forth
+  ±600 px at 750 px a second for four seconds (3,000 units at zoom 1); from zoom 0.164, 16 wheel
+  steps in and 16 out over a background point at 120 ms (× 1.2 per step around the pointer,
+  `05o` §3); at zoom 0.5 a right press on a card (the Stage's move) carried 425 px each way
+  (a 1,200-unit diagonal) over four seconds at 120 Hz; two idle seconds. The camera is set
+  between phases, untimed. H1's held card goes through the physics thread (P-15) while the
+  camera sweeps. Each phase is measured from the Stage's own frame records: frames, late frames
+  and the longest run of them, Stage CPU and GPU time, latch to presented.
+
+- **P-12 — The process's threads this round** (record against `05n` §1).
+
+  | Thread | In `lince-next` |
+  | --- | --- |
+  | `stage` | the real Stage: nested host in `window`, null host in `e2e` (stage D-60) |
+  | `raster` | the Stage's raster worker |
+  | `content` | Content's own loop over the wire rings and the backend bus |
+  | `journal`, `journal-sync`, `journal-snapshot` | the saved scene (J-13) |
+  | `backend` × 2 | the Cell's runtime; the adapter runs on it as a task (P-05) |
+  | `dynamics` | with `window --physics`: the physics thread, one world for the shown workspace (P-15) |
+  | main | the program: start-up, scripted interactions, the run's record |
+
+  Not yet: worlds made from the saved scene in general (one per shown workspace with physics on,
+  its Areas and bodies from the placements; today only the relation view's world), the general
+  worker lanes with demand tokens (`05n` §5; the Stage's raster worker is the only worker so
+  far), a program watchdog over the Stage's and Content's heartbeats, priorities (`05n` §7).
+  Since this table was written: `access` (P-20) and, with `--compositor`, the Compositor inside
+  the `stage` thread (P-19).
+
+- **P-13 — Ownership** (record). `crates/components` moved to the Content workstream on
+  24 November; the program wires components into `lince-next`.
+
+- **P-14 — The window is measured with the frame path optimised and the backend not** (reading
+  of "optimized build", `05o` §7, for a program that links the whole backend). A release build of
+  `lince-next` rebuilds the backend's ~600 crates optimised while the Backend workstream changes
+  them under the shared target. The backend is not on the frame path: it answers once at the start
+  and once per edit, never during pan, zoom or drag. `scripts/build-measure.sh` builds the
+  development profile with the Stage, Content, wire, the text stack and the Vulkan binding at
+  opt-level 3 without debug assertions, through `cargo --config` profile overrides (the root
+  manifest is the coordinator's), leaving crates the backend shares alone so it is not rebuilt.
+  Figures are labelled with this.
+
+- **P-15 — H1 in the window: the physics thread and the arrows** (wiring of the Dynamics and
+  Stage workstreams' interfaces). The links among the cards come from one query at start (the
+  backend's `links` include; only links whose both ends are shown, R28) as pairs of placement
+  rows. The Stage draws one edge primitive per link (its own edge set, one Stage style); with
+  `--physics` the program starts the physics thread on the wire's Dynamics ends with a second
+  command source of its own, and gives it world 0 (physics on), the relation Area's graph layout
+  (the Dynamics workstream's defaults), one body per card at its row, and the links. The Stage
+  marks the workspace's dynamics settled so the thread's `Awake` makes it sample poses. The H1
+  drag is a held body (`Hold` at 120 Hz along the diagonal, then `Release`), as the Stage will
+  send during a pointer drag. Only the shown workspace gets a world (hidden means no work).
+
+- **P-16 — The tools on the saved scene** (wiring of `lince-components`). Content installs the
+  tools once (`Tools::install`). The relation view's Area is an item of its own, the bottom of its
+  workspace, built by `Tools::builder(Kind::ProteinArea(def))`; its definition comes from the
+  saved settings (`area.protein` the query, `area.layout` the view, `area.card` the card's field
+  list, default title, quantity and kind), each card property sized so the card fits its members'
+  natural size (280 × 112 in the fixture: three clipped lines). Its members are the rows of its
+  result, each a template card of the Area's definition bound to its Record (`items[..].record`),
+  as the Area's own spawned members would be. The program subscribes for the Area (its
+  subscription id, every field) before anything is built, so members have rows whether or not the
+  Area item is shown; the Area finds the subscription open. A standalone Record placement gets
+  `Kind::RecordCard`.
+
+- **P-17 — Edits: journaled where the edit journal takes them** (reading of the Backend's D1).
+  A scalar edit — quantity (an exact decimal; Content's U+2212 minus becomes `-`), start and due
+  date (`YYYY-MM-DD` or none), slug — goes as `edit` with a fresh `op_` id: the session answers
+  "saved locally" when the edit journal's flush returns, which becomes Content's
+  `MutationJournaled`, and the applied result later from `Session::completion`, which becomes the
+  `Mutation` receipt with its warnings or error. Titles and bodies still go through
+  `EditRecordText`: a journaled text edit is a Loro update against the Record's text document,
+  which the adapter does not hold yet (the session would have to open the Record's collaborative
+  document; the Backend's D6). An Area's `Change` journals its quantity; concept and assignee
+  changes are not supported by the backend's edit request yet, so they are refused, with a warning
+  on the receipt when the quantity was saved. Creation and deletion are today's actions.
+
+- **P-18 — A saved Area's query carries its arrangement** (gap: Content's subscribe has no
+  arrangement, the backend's `watch` does). An `"arrange"` member of the query (groups on two axes,
+  nearest date; the backend's `Arrange`) is split off and given to `watch`; the rest is the
+  Protein. Content passes the query through unchanged, so a grouped Area is one saved string. When
+  a snapshot or delta brings groups, the adapter sends Content the whole `Groups` from the mirror
+  right after it: each axis's titles in order and every key's group index per axis (no group:
+  `u32::MAX`); a result that stops being grouped sends empty groups.
+
+- **P-19 — Other programs' windows** (the Compositor workstream's glue map, `04c` C7). With
+  `window --compositor` (or `--program CMD`), the Compositor runs inside the Stage thread as the
+  Stage's extension: its fd in the Stage's epoll set, dispatched at step 4, its events mapped to
+  the Stage's surface calls (import on a buffer's first attach, dmabufs with their plane fds
+  duplicated, shared memory through the Compositor's pread copy on the Stage's upload worker,
+  single-pixel buffers as a 1 × 1 shared-memory buffer; each commit with the buffer's read fence;
+  whole-window trees in the frame's own space, client-side shadows outside it), and the Stage's
+  surface events back (release, frame done, presented with the output mapped to the
+  Compositor's id, discarded). It listens on the first free `wayland-N` and offers the Stage's
+  verified dmabuf formats and one output per Stage output. A new toplevel takes the saved Program
+  placement of the shown workspace with its app id (once), else the next place in a row from the
+  camera's centre, 900 × 600; it is configured to that size and activated. Input the Stage routes
+  to a window (`program_input`, in the Stage's order) goes on the Compositor's seat: keys with the
+  Stage's xkb masks (the Stage's keymap is handed to the Compositor whenever its serial changes;
+  modifier masks on focus and on changes), pointer motion, buttons and the full axis frame at the
+  surface under the point, keyboard focus as the Stage gives and takes it (Stage · shell's patch
+  of 24 November). The Stage measures `local` from the origin of the tree's offsets
+  (the placement box's top-left, settled with the Stage); root-surface coordinates are `local`
+  minus the root surface's offset, which here is minus the frame's offset, so the glue adds the
+  frame's offset back once — guarded by an end-to-end test: the real Stage on its null host, the
+  Compositor in its loop, a real Wayland program whose frame sits at (26, 23) in its surface, a
+  press on a known pixel arriving at the surface point under it. With `--xwayland` the Compositor starts Xwayland (from `PATH`)
+  and programs the window starts get `DISPLAY` for it; X11 windows arrive as ordinary windows.
+  Not yet: saving a new window's placement into the scene (through the Stage's `BatchSink`,
+  P-22), starting the saved Programs' commands, popups' grabs and layer surfaces beyond the Compositor's
+  defaults.
+
+- **P-20 — The AccessKit adapter thread** (`05n` §1, `02f` §16). Content's per-turn updates
+  (`BusEnds::access`) go to the `access` thread on a channel (never blocking Content). The thread
+  keeps the whole tree — Content sends it whole once, and an assistive technology may start at
+  any time, when AccessKit asks for all of it — pruning nodes no longer reachable when it builds a
+  whole tree, and hands each update to AccessKit's Unix adapter, which does nothing while no
+  client is active. If AccessKit asks before Content's first update, the next update it gets is
+  the whole tree. Actions go from AccessKit's thread straight into Content's ring
+  (`BusEnds::access_actions`, on Content's wake); Content resolves its node ids. The window's
+  focus state is reported as focused (the host compositor's to tell). `e2e` runs the thread
+  without the platform side and records the tree's size.
+
+- **P-21 — Record ids are the backend's row keys** (supersedes the interned small numbers of
+  P-05's first round). A Record's id in Content is `nucleus::rows::key_of(uid)`: the same in every
+  process and every run, so state kept per Record (a card's accordion, `ViewStore`) can be saved by
+  id, and the key of a Record's first row in any result is its id (membership in a keys-only
+  result needs no row). The program keeps the uid of each id for edits; two uids with one key
+  (about 2⁻⁶⁴ per pair) give the later one the next free number.
+
+- **P-22 — The relation Area's members are placed by a stand-in for now** (gap, raised with
+  `main`). The saving rule is the design's: derived cards are not saved, only the user's changes
+  to them, keyed by (owner, row key) (J-22). Since stage 2bf79bbc an item is transparent to input
+  where its hit map has no region (an Area's interior pans), and `Spawn` places a grid's or
+  groups' cards, idempotent per (owner, row key), keeping members bound with `bind_member` where
+  the user left them. The relation view's graph arrangement (with Dynamics) is not built in the
+  Stage yet, so its Area's own item would spawn cards nobody places: until it is, the program
+  places the relation view's cards itself, from one query of its result at start — a card with
+  an override where the user left it; a fixture Record (slug `h1-NNNN`) in its cluster on the
+  ring of radius 6,000, the layout the fixture's links cluster by; any other Record in a grid at
+  the centre — and does not place the Area's item. Cards entering or leaving the result after the
+  start are not placed or removed by the stand-in. Grid and grouped Areas can move onto `Spawn`.
+  The ops of the user's gestures on placements — among them the op creating a derived card's
+  `Member` on its first change — will be pushed by the Stage itself into the journal sender the
+  program gives it as its `BatchSink` (J-21; agreed, in the Stage's next round), the program
+  supplying each saved placement's id when it maps it and filling a Member's Record uid from the
+  adapter's key → uid map if the Stage cannot know it.
+
+- **P-23 — Drops on the canvas** (the Compositor's 1a0aac2f; `05d` §11). When a program starts a
+  drag, the canvas accepts the best kind its offer can become — files and URIs, then images
+  (PNG, JPEG, GIF, WebP), models (GLB, glTF), documents (PDF, EPUB), text — as a copy, and refuses
+  the rest. A drop on the canvas is read on a worker through a pipe, never on the Stage thread, cut
+  at the limit of its kind (64 KiB of URIs, 64 MiB of image, 128 MiB of model, 256 MiB of
+  document, 16 KiB of text); the worker wakes the Stage's loop through a socket in its epoll set,
+  and the next dispatch tells the dragging program the drop is finished. Not yet: routing the
+  pointer to the drag while it runs (the Stage's drag mode), the placeholder ("Release to choose
+  a Sand"), and making the item at the drop's place through Content — the data is counted and
+  dropped until then.

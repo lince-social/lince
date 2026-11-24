@@ -10,6 +10,41 @@ name = "lince-next"
 path = "src/main.rs"
 
 [dependencies]
+# The saved scene and its journal.
+lince-scene = { path = "../scene" }
+lince-journal = { path = "../journal" }
+# The backend, in process (as today's program runs it).
+cell = { workspace = true }
+engine = { workspace = true }
+nucleus = { workspace = true }
+protein = { workspace = true }
+store = { workspace = true }
+transport = { workspace = true }
+utils = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }
+serde_json = { workspace = true }
+# The core: the Stage, Content and the rings between them.
+lince-content = { path = "../content" }
+lince-stage = { path = "../stage" }
+lince-wire = { path = "../wire" }
+lince-dynamics = { path = "../dynamics" }
+# The built-in tools: the Record card, the Protein Area, the Todo, the Kanban.
+lince-components = { path = "../components" }
+# Other programs' windows: the Wayland server, run inside the Stage's loop.
+lince-compositor = { path = "../compositor" }
+# The platform side of Content's accessibility tree (AT-SPI over D-Bus), on its own thread.
+accesskit = "=0.24.1"
+accesskit_unix = "=0.22.1"
+# Rows as Content's store takes them.
+smallvec = { version = "=1.16.6", features = ["union", "const_generics"] }
+# Wait-free rings between the program's threads.
+rtrb = "=0.3.5"
+
+[dev-dependencies]
+tempfile = "=3.27.0"
+# A real Wayland program for the program-window glue's tests.
+wayland-client = "=0.31.15"
+wayland-protocols = { version = "=0.32.13", features = ["client"] }
 
 [lints]
 workspace = true

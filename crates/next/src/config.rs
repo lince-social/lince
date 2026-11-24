@@ -1,0 +1,309 @@
+//! What the program is told to do, and where its data lives.
+//!
+//! The development data directory is separate from the owner's: the owner's Lince is running and
+//! holds the real one. The program computes where the owner's directory is (a path, nothing is
+//! opened) and refuses any data directory that is it, inside it, or contains it.
+
+use std::path::{Path, PathBuf};
+
+/// Environment variable that names the development data directory.
+pub const DATA_ENV: &str = "LINCE_NEXT_DATA";
+
+/// What to run.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Command {
+    /// Fill the development data directory with the fixture Records and scenes.
+    Fixtures(FixtureOptions),
+    /// The backend, the adapter and its checks, without a window.
+    Headless(HeadlessOptions),
+    /// The whole path without a window: backend, adapter, Content, the Stage on its null host.
+    E2e(E2eOptions),
+    /// The first window: the relation view's cards in a window inside the host compositor.
+    Window(WindowOptions),
+    Help,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FixtureOptions {
+    /// Records of the relation view (H1, H3).
+    pub records: usize,
+    /// Links among them.
+    pub links: usize,
+    /// Records behind the daily scene's Areas.
+    pub daily_records: usize,
+    pub seed: u64,
+    /// Rebuild the scene journal even if one exists.
+    pub fresh_scene: bool,
+}
+
+impl Default for FixtureOptions {
+    fn default() -> Self {
+        FixtureOptions { records: 1_000, links: 2_000, daily_records: 300, seed: 0x11CE, fresh_scene: false }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct HeadlessOptions {
+    /// Edits made through the backend while the query is live, to watch the row changes.
+    pub edits: usize,
+    /// Write the run's record as JSON here.
+    pub record: Option<PathBuf>,
+}
+
+impl Default for HeadlessOptions {
+    fn default() -> Self {
+        HeadlessOptions { edits: 40, record: None }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct E2eOptions {
+    /// Edits made through the backend once the cards are drawn.
+    pub edits: usize,
+    /// The camera's zoom; 1.0 shows cards large enough to be built.
+    pub zoom: f64,
+    /// The camera's centre; the saved camera's when absent.
+    pub centre: Option<[f64; 2]>,
+    pub record: Option<PathBuf>,
+}
+
+impl Default for E2eOptions {
+    fn default() -> Self {
+        // The first cluster of the fixture's relation view sits at (6,000, 0).
+        E2eOptions { edits: 10, zoom: 1.0, centre: Some([6_000.0, 0.0]), record: None }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct WindowOptions {
+    /// Scripted pan, zoom and drag, each measured.
+    pub script: bool,
+    /// The physics thread runs the relation view's graph layout (H1): the cards move.
+    pub physics: bool,
+    /// Keep the window open this long after the script.
+    pub seconds: u64,
+    pub zoom: f64,
+    pub centre: Option<[f64; 2]>,
+    pub fullscreen: bool,
+    pub width: u32,
+    pub height: u32,
+    pub record: Option<PathBuf>,
+    /// Other programs' windows: the Compositor runs in the Stage's loop (`--compositor`), and
+    /// these commands are started on its socket (`--program CMD`, repeatable).
+    pub compositor: bool,
+    pub programs: Vec<String>,
+    /// Xwayland for X11 programs (`--xwayland`; implies the Compositor).
+    pub xwayland: bool,
+    /// Content's accessibility tree goes to the AccessKit adapter thread (off: `--no-access`).
+    pub access: bool,
+}
+
+impl Default for WindowOptions {
+    fn default() -> Self {
+        WindowOptions { script: true, physics: false, seconds: 0, zoom: 1.0, centre: Some([6_000.0, 0.0]), fullscreen: false, width: 1600, height: 900, record: None, compositor: false, programs: Vec::new(), xwayland: false, access: true }
+    }
+}
+
+/// The program's configuration.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Config {
+    /// The development data directory: the Cell's data in `cell/`, the scene journal in `scene/`.
+    pub data_dir: PathBuf,
+    /// Worker threads of the backend's runtime.
+    pub backend_threads: usize,
+    pub command: Command,
+}
+
+impl Config {
+    pub fn cell_dir(&self) -> PathBuf {
+        self.data_dir.join("cell")
+    }
+
+    pub fn scene_dir(&self) -> PathBuf {
+        self.data_dir.join("scene")
+    }
+}
+
+/// The default development data directory: `$XDG_DATA_HOME/lince-next/dev`.
+pub fn default_data_dir() -> Option<PathBuf> {
+    let base = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))?;
+    Some(base.join("lince-next").join("dev"))
+}
+
+fn same_or_nested(a: &Path, b: &Path) -> bool {
+    a.starts_with(b) || b.starts_with(a)
+}
+
+/// Refuses a data directory that is the owner's, inside it, or contains it. `owner` is where
+/// today's Lince keeps its data; it is compared as given and, when it exists, resolved.
+pub fn check_separate(data_dir: &Path, owner: Option<&Path>) -> Result<(), String> {
+    if !data_dir.is_absolute() {
+        return Err(format!("the data directory must be an absolute path, not {}", data_dir.display()));
+    }
+    let Some(owner) = owner else { return Ok(()) };
+    let resolved = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    if same_or_nested(data_dir, owner) || same_or_nested(&resolved(data_dir), &resolved(owner)) {
+        return Err(format!(
+            "{} is the owner's Lince data directory or overlaps it ({}); lince-next uses its own",
+            data_dir.display(),
+            owner.display()
+        ));
+    }
+    Ok(())
+}
+
+pub const USAGE: &str = "usage: lince-next [--data DIR] [--backend-threads N] <command> [options]
+
+commands:
+  fixtures [--records N] [--links N] [--daily N] [--seed S] [--fresh-scene]
+           fill the development data directory: Records and links for H1/H3, the daily scene
+  headless [--edits N] [--record FILE.json]
+           the backend and the adapter on the fixture query: row changes, checked
+  e2e      [--edits N] [--zoom Z] [--centre X,Y] [--record FILE.json]
+           backend, adapter, Content and the Stage on its null host, on the relation view
+  window   [--no-script] [--physics] [--seconds N] [--zoom Z] [--centre X,Y] [--fullscreen] [--size WxH]
+           [--compositor] [--xwayland] [--program CMD]... [--no-access] [--record FILE.json]
+           the relation view in a window inside the host compositor; pan, zoom and drag measured;
+           with --physics the graph layout moves the 1,000 cards (H1); with --compositor other
+           programs' windows (each --program CMD is started on its socket)
+  help
+
+The data directory defaults to $XDG_DATA_HOME/lince-next/dev (or $LINCE_NEXT_DATA). It is never
+the owner's Lince data directory.";
+
+fn number<T: std::str::FromStr>(flag: &str, value: Option<String>) -> Result<T, String> {
+    value.ok_or_else(|| format!("{flag} needs a value"))?.parse().map_err(|_| format!("{flag}: not a number"))
+}
+
+/// Parses the arguments after the program name.
+pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Config, String> {
+    let mut args = args.into_iter();
+    let mut data_dir = std::env::var_os(DATA_ENV).map(PathBuf::from);
+    let mut backend_threads = 2;
+    let mut command = None;
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--data" => data_dir = Some(PathBuf::from(args.next().ok_or("--data needs a directory")?)),
+            "--backend-threads" => backend_threads = number("--backend-threads", args.next())?,
+            "fixtures" => {
+                let mut o = FixtureOptions::default();
+                while let Some(arg) = args.next() {
+                    match arg.as_str() {
+                        "--records" => o.records = number("--records", args.next())?,
+                        "--links" => o.links = number("--links", args.next())?,
+                        "--daily" => o.daily_records = number("--daily", args.next())?,
+                        "--seed" => o.seed = number("--seed", args.next())?,
+                        "--fresh-scene" => o.fresh_scene = true,
+                        other => return Err(format!("fixtures: unknown option {other}")),
+                    }
+                }
+                command = Some(Command::Fixtures(o));
+            }
+            "headless" => {
+                let mut o = HeadlessOptions::default();
+                while let Some(arg) = args.next() {
+                    match arg.as_str() {
+                        "--edits" => o.edits = number("--edits", args.next())?,
+                        "--record" => o.record = Some(PathBuf::from(args.next().ok_or("--record needs a file")?)),
+                        other => return Err(format!("headless: unknown option {other}")),
+                    }
+                }
+                command = Some(Command::Headless(o));
+            }
+            "e2e" => {
+                let mut o = E2eOptions::default();
+                while let Some(arg) = args.next() {
+                    match arg.as_str() {
+                        "--edits" => o.edits = number("--edits", args.next())?,
+                        "--zoom" => o.zoom = number("--zoom", args.next())?,
+                        "--centre" => {
+                            let v = args.next().ok_or("--centre needs X,Y")?;
+                            let (x, y) = v.split_once(',').ok_or("--centre needs X,Y")?;
+                            o.centre = Some([x.trim().parse().map_err(|_| "--centre: not a number")?, y.trim().parse().map_err(|_| "--centre: not a number")?]);
+                        }
+                        "--record" => o.record = Some(PathBuf::from(args.next().ok_or("--record needs a file")?)),
+                        other => return Err(format!("e2e: unknown option {other}")),
+                    }
+                }
+                command = Some(Command::E2e(o));
+            }
+            "window" => {
+                let mut o = WindowOptions::default();
+                while let Some(arg) = args.next() {
+                    match arg.as_str() {
+                        "--no-script" => o.script = false,
+                        "--physics" => {
+                            // H1's overview: every card in view at zoom 0.164 (`05o` §3).
+                            o.physics = true;
+                            o.zoom = 0.164;
+                            o.centre = Some([0.0, 0.0]);
+                        }
+                        "--seconds" => o.seconds = number("--seconds", args.next())?,
+                        "--zoom" => o.zoom = number("--zoom", args.next())?,
+                        "--centre" => {
+                            let v = args.next().ok_or("--centre needs X,Y")?;
+                            let (x, y) = v.split_once(',').ok_or("--centre needs X,Y")?;
+                            o.centre = Some([x.trim().parse().map_err(|_| "--centre: not a number")?, y.trim().parse().map_err(|_| "--centre: not a number")?]);
+                        }
+                        "--fullscreen" => o.fullscreen = true,
+                        "--size" => {
+                            let v = args.next().ok_or("--size needs WxH")?;
+                            let (w, h) = v.split_once('x').ok_or("--size needs WxH")?;
+                            o.width = w.parse().map_err(|_| "--size: not a number")?;
+                            o.height = h.parse().map_err(|_| "--size: not a number")?;
+                        }
+                        "--record" => o.record = Some(PathBuf::from(args.next().ok_or("--record needs a file")?)),
+                        "--compositor" => o.compositor = true,
+                        "--no-access" => o.access = false,
+                        "--xwayland" => o.xwayland = true,
+                        "--program" => o.programs.push(args.next().ok_or("--program needs a command")?),
+                        other => return Err(format!("window: unknown option {other}")),
+                    }
+                }
+                command = Some(Command::Window(o));
+            }
+            "help" | "--help" | "-h" => command = Some(Command::Help),
+            other => return Err(format!("unknown argument {other}")),
+        }
+    }
+    let data_dir = data_dir.or_else(default_data_dir).ok_or("no data directory: pass --data DIR")?;
+    Ok(Config { data_dir, backend_threads: backend_threads.max(1), command: command.unwrap_or(Command::Help) })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_owners_directory_is_refused() {
+        let owner = Path::new("/home/someone/.config/lince");
+        assert!(check_separate(Path::new("/home/someone/.config/lince"), Some(owner)).is_err());
+        assert!(check_separate(Path::new("/home/someone/.config/lince/next"), Some(owner)).is_err());
+        assert!(check_separate(Path::new("/home/someone/.config"), Some(owner)).is_err());
+        assert!(check_separate(Path::new("relative/dir"), Some(owner)).is_err());
+        assert!(check_separate(Path::new("/home/someone/.local/share/lince-next/dev"), Some(owner)).is_ok());
+    }
+
+    #[test]
+    fn arguments() {
+        let c = parse(["--data", "/tmp/x", "fixtures", "--records", "50", "--fresh-scene"].map(String::from)).expect("parse");
+        assert_eq!(c.data_dir, PathBuf::from("/tmp/x"));
+        assert_eq!(c.command, Command::Fixtures(FixtureOptions { records: 50, fresh_scene: true, ..FixtureOptions::default() }));
+        assert!(parse(["--data", "/tmp/x", "headless", "--nope"].map(String::from)).is_err());
+        assert_eq!(parse(["--data", "/tmp/x"].map(String::from)).expect("parse").command, Command::Help);
+    }
+
+    #[test]
+    fn window_arguments() {
+        let c = parse(["--data", "/tmp/x", "window", "--physics", "--program", "foot", "--program", "vkcube --wsi wayland", "--no-access", "--size", "1280x720"].map(String::from)).expect("parse");
+        let Command::Window(o) = c.command else { panic!("a window") };
+        assert!(o.physics && !o.access && !o.compositor);
+        assert_eq!((o.zoom, o.centre), (0.164, Some([0.0, 0.0])), "H1's overview");
+        assert_eq!(o.programs, ["foot", "vkcube --wsi wayland"]);
+        assert_eq!((o.width, o.height), (1_280, 720));
+        assert!(parse(["--data", "/tmp/x", "window", "--program"].map(String::from)).is_err());
+    }
+}

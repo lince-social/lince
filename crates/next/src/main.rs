@@ -1,5 +1,147 @@
-//! Lince next: the new interface, built directly on the new core.
+//! Lince next: the new interface, built directly on the new core (`05-staged-plan.md`,
+//! "Execution from 24 November").
+//!
+//! The program wires the core's parts into one process (`05n` §1): the Stage, Content and
+//! Dynamics threads, the journal of the saved scene, workers, and today's backend in process with
+//! an adapter that turns its whole-row results into row changes. This round: the fixtures, a
+//! headless check of the adapter, the whole path on the Stage's null host (`e2e`), and the first
+//! window inside the host compositor. Decisions are in `DECISIONS.md` (P-12 lists the threads).
+//!
+//! | Module | Contents |
+//! | --- | --- |
+//! | [`config`] | Commands, options, the development data directory and its guard |
+//! | [`backend`] | The Cell in process |
+//! | [`adapter`] | Whole-row results into snapshots and deltas, on the Cell's runtime |
+//! | [`bus`] | What the adapter sends Content (interim copy of Content's input types) |
+//! | [`fields`] | Field ids of Record rows |
+//! | [`mirror`] | A stand-in for Content's store, for checks |
+//! | [`fixtures`] | The workloads' Records and scenes |
+//! | [`headless`] | The headless run and its record |
+//! | [`e2e`] | Backend, adapter, Content and the Stage on its null host, together |
+//! | [`window`] | The first window: the same inside the host compositor, measured |
+//! | [`physics`] | The physics thread for the relation view |
 
-fn main() {
-    eprintln!("lince-next: under construction");
+#![forbid(unsafe_code)]
+
+mod access;
+mod adapter;
+mod backend;
+mod bus;
+mod config;
+mod e2e;
+mod fields;
+mod fixtures;
+mod headless;
+mod mirror;
+mod physics;
+mod programs;
+mod tools;
+mod window;
+
+use std::os::unix::process::CommandExt;
+use std::process::ExitCode;
+
+use config::Command;
+
+fn fail(message: impl std::fmt::Display) -> ExitCode {
+    eprintln!("lince-next: {message}");
+    ExitCode::FAILURE
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let config = match config::parse(args.clone()) {
+        Ok(config) => config,
+        Err(e) => {
+            eprintln!("lince-next: {e}\n\n{}", config::USAGE);
+            return ExitCode::from(2);
+        }
+    };
+    if config.command == Command::Help {
+        println!("{}", config::USAGE);
+        return ExitCode::SUCCESS;
+    }
+    // The development Cell stays off relays and LAN discovery. Its discovery setting is read from
+    // the environment, which may only be changed before any thread exists: restart once with it.
+    if std::env::var("LINCE_DISCOVERY_INTERNET").as_deref() != Ok("0") {
+        let exe = match std::env::current_exe() {
+            Ok(exe) => exe,
+            Err(e) => return fail(format!("cannot find this program to restart it: {e}")),
+        };
+        let error = std::process::Command::new(exe).args(&args).env("LINCE_DISCOVERY_INTERNET", "0").exec();
+        return fail(format!("could not restart with networking off: {error}"));
+    }
+    // Where the owner's Lince keeps its data: a path, computed before the override, never opened.
+    let owner = utils::config::lince_data_dir();
+    if let Err(e) = config::check_separate(&config.data_dir, owner.as_deref()) {
+        return fail(e);
+    }
+    if let Err(e) = std::fs::create_dir_all(config.cell_dir()) {
+        return fail(format!("cannot create {}: {e}", config.cell_dir().display()));
+    }
+    if let Err(e) = utils::config::set_lince_data_dir_override(config.cell_dir()) {
+        return fail(e);
+    }
+    if utils::config::lince_data_dir().as_deref() != Some(config.cell_dir().as_path()) {
+        return fail("the data directory override did not take");
+    }
+    // The backend's warnings on standard error, as today's program shows them.
+    let _ = utils::logging::init();
+    match &config.command {
+        Command::Fixtures(options) => {
+            let backend = match backend::Backend::open(&config.cell_dir(), config.backend_threads) {
+                Ok(b) => b,
+                Err(e) => return fail(format!("cannot open the development Cell: {e}")),
+            };
+            let result = fixtures::generate(&backend, &config.scene_dir(), options);
+            backend.shutdown();
+            match result {
+                Ok(report) => {
+                    println!("{report:#?}");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => fail(format!("fixtures: {e}")),
+            }
+        }
+        Command::Headless(options) => match headless::run(&config, options) {
+            Ok(record) => {
+                let text = format!("{record:#}");
+                println!("{text}");
+                if let Some(path) = &options.record
+                    && let Err(e) = std::fs::write(path, &text)
+                {
+                    return fail(format!("cannot write {}: {e}", path.display()));
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(format!("headless: {e}")),
+        },
+        Command::E2e(options) => match e2e::run(&config, options) {
+            Ok(record) => {
+                let text = format!("{record:#}");
+                println!("{text}");
+                if let Some(path) = &options.record
+                    && let Err(e) = std::fs::write(path, &text)
+                {
+                    return fail(format!("cannot write {}: {e}", path.display()));
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(format!("e2e: {e}")),
+        },
+        Command::Window(options) => match window::run(&config, options) {
+            Ok(record) => {
+                let text = format!("{record:#}");
+                println!("{text}");
+                if let Some(path) = &options.record
+                    && let Err(e) = std::fs::write(path, &text)
+                {
+                    return fail(format!("cannot write {}: {e}", path.display()));
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(format!("window: {e}")),
+        },
+        Command::Help => ExitCode::SUCCESS,
+    }
 }

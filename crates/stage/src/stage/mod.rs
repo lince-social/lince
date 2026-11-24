@@ -268,6 +268,8 @@ pub struct StageReport {
     pub host: serde_json::Value,
     /// Units of work of the Stage and Content that ran over their limits (`05n` §8).
     pub overruns: Vec<crate::watchdog::Overrun>,
+    /// The global priority the Stage's GPU queue was granted (D-83); "none" without a device.
+    pub queue_priority: String,
 }
 
 /// The Stage.
@@ -1938,6 +1940,7 @@ impl<H: Host> Stage<H> {
             wakes_sent_to_stage: self.links.wake.wakes_sent(),
             host: self.host.stats(),
             overruns: std::mem::take(&mut self.overruns),
+            queue_priority: self.gfx.gpu().map_or_else(|| "none".to_string(), |g| g.info().queue_priority.clone()),
         }
     }
 

@@ -567,6 +567,15 @@ differently from what it says; **interim** something that stands in until a late
   higher GPU priority for the Stage's queue (`VK_EXT_global_priority`; high priority on i915
   needs `CAP_SYS_NICE`) — not built; raised with the round report.
 
+- **D-84 — The Stage's queue asks for REALTIME, then HIGH, then MEDIUM global priority**
+  (D-83's remedy, the coordinator's decision). With `VK_KHR_global_priority` (or the EXT) the
+  device is created with `DeviceQueueGlobalPriorityCreateInfoKHR`; `VK_ERROR_NOT_PERMITTED` (and
+  an initialisation failure) tries the next priority down, and without the extension the queue
+  has the default. The granted priority is in `DeviceInfo::queue_priority`, the `StageReport` and
+  every measurement record. On the reference machine today: "medium" (REALTIME and HIGH need
+  `CAP_SYS_NICE` on i915, which the owner has not granted yet). A frame whose recording fails
+  after its program-surface copies were recorded gives them back to the next frame.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

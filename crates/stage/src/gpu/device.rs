@@ -44,6 +44,11 @@ pub struct DeviceInfo {
     /// DRM primary and render node of the device as (major, minor), when the driver reports them.
     pub drm_primary: Option<(i64, i64)>,
     pub drm_render: Option<(i64, i64)>,
+    /// The device can create queues with a global priority (`VK_KHR/EXT_global_priority`).
+    pub global_priority: bool,
+    /// The priority the Stage's queue was granted: "realtime", "high", "medium" or "default"
+    /// (D-83: a program that saturates the GPU delays a queue of equal priority).
+    pub queue_priority: String,
 }
 
 impl DeviceInfo {
@@ -71,6 +76,8 @@ impl DeviceInfo {
             sampled_image_non_uniform: false,
             drm_primary: None,
             drm_render: None,
+            global_priority: false,
+            queue_priority: "none".into(),
         }
     }
 }
@@ -196,24 +203,57 @@ impl Gpu {
             .shader_storage_buffer_array_dynamic_indexing(true)
             .shader_sampled_image_array_dynamic_indexing(picked.info.sampled_image_non_uniform)
             .pipeline_statistics_query(picked.info.pipeline_statistics);
-        let mut f12 = vk::PhysicalDeviceVulkan12Features::default()
+        let f12 = vk::PhysicalDeviceVulkan12Features::default()
             .shader_storage_buffer_array_non_uniform_indexing(true)
             .shader_sampled_image_array_non_uniform_indexing(picked.info.sampled_image_non_uniform)
             .runtime_descriptor_array(picked.info.sampled_image_non_uniform);
-        let mut f13 = vk::PhysicalDeviceVulkan13Features::default().dynamic_rendering(true).synchronization2(true);
-        let mut f2 = vk::PhysicalDeviceFeatures2::default().features(f10).push_next(&mut f12).push_next(&mut f13);
+        let f13 = vk::PhysicalDeviceVulkan13Features::default().dynamic_rendering(true).synchronization2(true);
         let prio = [1.0f32];
-        let qci = [vk::DeviceQueueCreateInfo::default().queue_family_index(picked.queue_family).queue_priorities(&prio)];
-        let dev_info = vk::DeviceCreateInfo::default().queue_create_infos(&qci).enabled_extension_names(&dev_exts).push_next(&mut f2);
-        // SAFETY: the create info chain lives until the call returns; `picked.pdev` came from
-        // this instance.
-        let device = match unsafe { instance.create_device(picked.pdev, &dev_info, None) } {
-            Ok(d) => d,
-            Err(e) => {
-                // SAFETY: nothing else was created from the instance.
-                unsafe { instance.destroy_instance(None) };
-                return Err(GpuError::Vk(e, "vkCreateDevice"));
+        // The Stage's queue asks for the highest global priority it is allowed (D-83): REALTIME,
+        // then HIGH, then MEDIUM; a refusal (VK_ERROR_NOT_PERMITTED) tries the next one down, and
+        // without the extension the queue has the default priority.
+        let khr = picked.info.queue_priority == "khr";
+        let mut ladder: Vec<(Option<vk::QueueGlobalPriorityKHR>, &str)> = Vec::new();
+        if picked.info.global_priority {
+            ladder.push((Some(vk::QueueGlobalPriorityKHR::REALTIME), "realtime"));
+            ladder.push((Some(vk::QueueGlobalPriorityKHR::HIGH), "high"));
+            ladder.push((Some(vk::QueueGlobalPriorityKHR::MEDIUM), "medium"));
+        }
+        ladder.push((None, "default"));
+        let mut granted = "default";
+        let mut created = None;
+        for (p, name) in ladder {
+            let mut exts = dev_exts.clone();
+            if p.is_some() {
+                exts.push(if khr { ash::khr::global_priority::NAME.as_ptr() } else { ash::ext::global_priority::NAME.as_ptr() });
             }
+            let mut gp = vk::DeviceQueueGlobalPriorityCreateInfoKHR::default().global_priority(p.unwrap_or(vk::QueueGlobalPriorityKHR::MEDIUM));
+            let base = vk::DeviceQueueCreateInfo::default().queue_family_index(picked.queue_family).queue_priorities(&prio);
+            let qci = [if p.is_some() { base.push_next(&mut gp) } else { base }];
+            let mut f12c = f12;
+            let mut f13c = f13;
+            let mut f2c = vk::PhysicalDeviceFeatures2::default().features(f10).push_next(&mut f12c).push_next(&mut f13c);
+            let dev_info = vk::DeviceCreateInfo::default().queue_create_infos(&qci).enabled_extension_names(&exts).push_next(&mut f2c);
+            // SAFETY: the create info chain lives until the call returns; `picked.pdev` came
+            // from this instance.
+            match unsafe { instance.create_device(picked.pdev, &dev_info, None) } {
+                Ok(d) => {
+                    granted = name;
+                    created = Some(d);
+                    break;
+                }
+                Err(vk::Result::ERROR_NOT_PERMITTED_KHR | vk::Result::ERROR_INITIALIZATION_FAILED) if p.is_some() => continue,
+                Err(e) => {
+                    // SAFETY: nothing else was created from the instance.
+                    unsafe { instance.destroy_instance(None) };
+                    return Err(GpuError::Vk(e, "vkCreateDevice"));
+                }
+            }
+        }
+        let Some(device) = created else {
+            // SAFETY: nothing else was created from the instance.
+            unsafe { instance.destroy_instance(None) };
+            return Err(GpuError::Missing("a device at any queue priority".into()));
         };
         // SAFETY: family and index 0 were requested at device creation.
         let queue = unsafe { device.get_device_queue(picked.queue_family, 0) };
@@ -233,6 +273,7 @@ impl Gpu {
 
         let mut info = picked.info;
         info.validation = validation;
+        info.queue_priority = granted.into();
         info.memory_types = (0..mem_props.memory_type_count as usize).map(|i| format!("{:?}", mem_props.memory_types[i].property_flags)).collect();
 
         Ok(Gpu {
@@ -334,6 +375,8 @@ fn check_device(instance: &ash::Instance, pdev: vk::PhysicalDevice, cfg: DeviceC
     }
     let incremental_present = cfg.wsi && has(ash::khr::incremental_present::NAME);
     let dmabuf_import = DMABUF_EXTENSIONS.iter().all(|n| has(n));
+    let global_priority = has(ash::khr::global_priority::NAME) || has(ash::ext::global_priority::NAME);
+    let priority_ext_khr = has(ash::khr::global_priority::NAME);
     // The DRM nodes of the device, for the dmabuf feedback of the protocol (linux-dmabuf v4).
     let (mut drm_primary, mut drm_render) = (None, None);
     if has(ash::ext::physical_device_drm::NAME) {
@@ -401,6 +444,8 @@ fn check_device(instance: &ash::Instance, pdev: vk::PhysicalDevice, cfg: DeviceC
         sampled_image_non_uniform: f12.shader_sampled_image_array_non_uniform_indexing == vk::TRUE && f12.runtime_descriptor_array == vk::TRUE && f10.shader_sampled_image_array_dynamic_indexing == vk::TRUE,
         drm_primary,
         drm_render,
+        global_priority,
+        queue_priority: if priority_ext_khr { "khr".into() } else { "default".into() },
     };
     Ok((rank, Picked { pdev, queue_family: queue_family as u32, incremental_present, info }))
 }

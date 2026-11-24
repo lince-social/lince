@@ -177,6 +177,8 @@ pub(crate) struct SurfaceEntry {
     shm_damage: Vec<[i32; 4]>,
     /// Copies the next frame records: (rectangles, upload buffer).
     copies: Option<(Vec<[i32; 4]>, UploadMem)>,
+    /// The rectangles of the copy in `busy`, kept until that frame is submitted.
+    recorded_rects: Option<Vec<[i32; 4]>>,
     frame_requested: bool,
     /// Latched commits that asked for presentation feedback: (commit serial, frame).
     feedback: Vec<(u64, u64)>,
@@ -272,12 +274,29 @@ impl Surfaces {
             if let UploadMem::Gpu(buf) = &mem {
                 let width = s.shm_size[0];
                 let copies: Vec<TexCopy> = rects.iter().map(|r| TexCopy { src: (r[1] as u64 * width as u64 + r[0] as u64) * 4, row_texels: width, x: r[0] as u32, y: r[1] as u32, w: r[2] as u32, h: r[3] as u32 }).collect();
-                enc.upload_texture(s.shm_tex, buf, &copies)?;
+                if let Err(e) = enc.upload_texture(s.shm_tex, buf, &copies) {
+                    s.copies = Some((rects, mem));
+                    return Err(e);
+                }
             }
+            s.recorded_rects = Some(rects);
             s.busy = Some((serial, mem));
         }
         enc.acquire_foreign(&self.foreign);
         Ok(())
+    }
+
+    /// A frame that recorded copies was abandoned before submission: its copies go back to be
+    /// recorded by the next frame (the GPU never ran them).
+    pub(crate) fn requeue_uploads(&mut self, serial: u64) {
+        for s in self.surfaces.values_mut() {
+            if s.busy.as_ref().is_some_and(|(f, _)| *f == serial)
+                && let Some((_, mem)) = s.busy.take()
+            {
+                let rects = s.recorded_rects.take().unwrap_or_default();
+                s.copies = Some((rects, mem));
+            }
+        }
     }
 
     /// With no GPU: the copies "happen" at once; the upload buffers are busy until `serial`.
@@ -402,6 +421,7 @@ impl<H: Host> Stage<H> {
                 busy: None,
                 shm_damage: Vec::new(),
                 copies: None,
+                recorded_rects: None,
                 frame_requested: false,
                 feedback: Vec::new(),
                 window: None,

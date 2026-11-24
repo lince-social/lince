@@ -341,7 +341,7 @@ fn describe(rig: &Rig, scenario: &str) -> serde_json::Map<String, Value> {
     if !rig.info.host_info.is_null() {
         m.insert("host_info".into(), rig.info.host_info.clone());
     }
-    m.insert("device".into(), json!({ "name": rig.info.device.name, "api": rig.info.device.api_version, "timestamp_period_ns": rig.info.device.timestamp_period_ns }));
+    m.insert("device".into(), json!({ "name": rig.info.device.name, "api": rig.info.device.api_version, "timestamp_period_ns": rig.info.device.timestamp_period_ns, "queue_priority": rig.info.device.queue_priority }));
     m.insert(
         "outputs".into(),
         Value::Array(

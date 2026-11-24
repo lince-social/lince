@@ -312,8 +312,9 @@ impl<H: Host> Stage<H> {
             Err(_) => {
                 // Staging or a frame slot ran out before anything was changed, or the device
                 // failed. Table contents that were staged for the abandoned frame are staged
-                // again next time.
+                // again next time, and so are its program-surface copies.
                 self.mark_tables_dirty();
+                self.surfaces.requeue_uploads(serial);
                 self.defer(o, t_latch);
                 return;
             }

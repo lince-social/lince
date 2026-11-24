@@ -126,6 +126,21 @@ impl State {
         KeyEvent { code, pressed, keysym, raw_keysym, utf8, mods, mods_changed }
     }
 
+    pub(crate) fn set_keyboard_config(&mut self, config: KeyboardConfig) -> Result<(), Error> {
+        let Some(kb) = self.seat.get_keyboard() else { return Ok(()) };
+        let xkb = smithay::input::keyboard::XkbConfig {
+            rules: &config.rules,
+            model: &config.model,
+            layout: &config.layout,
+            variant: &config.variant,
+            options: config.options.clone(),
+        };
+        kb.set_xkb_config(self, xkb).map_err(|e| Error::Keymap(format!("{e:?}")))?;
+        kb.change_repeat_info(config.repeat_rate, config.repeat_delay_ms);
+        self.config.keyboard = config;
+        Ok(())
+    }
+
     /// Sends a key to the program with keyboard focus (through the input method's grab when one
     /// is active).
     pub(crate) fn forward_key(&mut self, ev: &KeyEvent, time_ms: u32) {

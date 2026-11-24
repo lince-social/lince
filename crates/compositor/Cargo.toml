@@ -23,11 +23,9 @@ demo = ["dep:wayland-client", "dep:wayland-protocols"]
 [dependencies]
 smithay = { version = "=0.7.0", default-features = false, features = ["wayland_frontend"] }
 rustix = { version = "=1.1.6", features = ["event", "fs", "net", "pipe"] }
-smallvec = "=1.16.6"
-tracing = "=0.1.44"
 # demo only
 wayland-client = { version = "=0.31.15", optional = true }
-wayland-protocols = { version = "=0.32.13", features = ["client"], optional = true }
+wayland-protocols = { version = "=0.32.13", features = ["client", "staging"], optional = true }
 
 [dev-dependencies]
 wayland-client = "=0.31.15"

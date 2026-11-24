@@ -298,6 +298,12 @@ impl Compositor {
         self.state.key(code, pressed)
     }
 
+    /// Replaces the keymap (layouts, variant, options) and the repeat settings; programs receive
+    /// the new keymap at once.
+    pub fn set_keyboard_config(&mut self, config: KeyboardConfig) -> Result<(), Error> {
+        self.state.set_keyboard_config(config)
+    }
+
     /// Delivers an interpreted key to the focused program.
     pub fn forward_key(&mut self, key: &KeyEvent, time_ms: u32) {
         self.state.forward_key(key, time_ms);

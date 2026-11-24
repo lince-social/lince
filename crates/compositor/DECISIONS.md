@@ -1,0 +1,206 @@
+# Decisions taken while building `lince-compositor`
+
+This crate is the protocol side of the new interface core: other programs' windows, through
+Smithay 0.7, driven from the Stage thread. Design: `04c-rendering-core.md` C7 and C12,
+`02d-paint-compositing.md` Part 9, `02e-input-spatial.md` Part 10, `02a` Part 1 (the session and
+outputs), with the examples `05c` and `05d`. "Design" means those files.
+
+Entries marked **gap** record something the design does not cover; **deviation** something done
+differently from what it says; **reading** a choice between possible readings; **interim**
+something that stands in until a later round.
+
+## Shape
+
+- **P-01 — A library on the Stage thread: one pollable fd, `dispatch()`, no threads** (reading).
+  `Compositor::poll_fd()` is an epoll set holding the display's fd and the listening socket; the
+  Stage puts it in its own epoll and calls `dispatch()`, which accepts clients, handles every
+  pending request, runs the work that requests left (trees, layer arrangement) and flushes.
+  Nothing blocks and no thread is started. `02a` §1.2 puts "Wayland clients → dispatch requests"
+  in the Stage loop; the crate is that step.
+
+- **P-02 — Events out, calls in, answered in the same turn** (gap). Requests become a list of
+  `Event`s the caller takes after `dispatch()`; the caller answers with calls (configure, focus,
+  input, frame done, presentation, release) before `flush()`. Because the Stage handles the
+  events right after dispatching, a decision that needs the Stage (a window's first size) costs
+  no extra round trip: the configure leaves in the same flush as the request's other replies.
+
+- **P-03 — Plain ids and plain descriptors; no Smithay type crosses** (reading of `05x`).
+  `ClientId`, `SurfaceId`, `OutputId`, `BufferId` and `CommitSerial` are `u64` newtypes with
+  conversions both ways, so the Stage can key everything by `u64`. Every role (window, popup,
+  bar, lock surface, cursor, drag icon) is named by its surface: there is no separate window id.
+  Buffer descriptors follow the Stage's import interface exactly as the coordinator relayed it.
+
+## Surfaces and commits
+
+- **S-01 — A commit group is one event** (gap). Smithay applies a synchronised subsurface's
+  cached state together with its parent's and calls the commit handler for each surface,
+  children first. Those calls are gathered into one `Event::Commit` with the surfaces in that
+  order; the Stage applies a group as one update, so a video subsurface and its controls never
+  show different moments.
+
+- **S-02 — Readiness stays with the Stage** (reading of `02d` K2 and §9.2). Commits are reported
+  at once. For a dmabuf, `DmabufDesc::export_read_fence()` gives the implicit-sync file the Stage
+  adds to its epoll; it keeps showing the previous buffer until the fence signals and latches a
+  group when all its buffers are ready. Rejected: Smithay's commit blockers in this crate. They
+  would hold the client's state and frame callbacks inside the protocol side, out of sight of
+  the clock that decides when to latch.
+
+- **S-03 — Buffer holds** (gap). Each commit that attaches a buffer takes one hold; the caller
+  gives each back with `release_buffer`. `wl_buffer.release` is sent when the last hold is gone,
+  so a buffer attached twice before it was released stays busy until both are given back. Smithay
+  never releases a buffer behind the Stage's back: the commit handler takes the attachment out
+  of the current state, so Smithay's own release-on-replace does not fire.
+
+- **S-04 — Frame callbacks and feedback belong to commits** (gap). Both are taken out of the
+  surface state at each commit and queued under that commit's serial. `presented(surface,
+  through, info)` completes the frame callbacks of every commit up to `through`, presents the
+  newest feedback up to it and discards older ones; `discarded(surface, through)` discards;
+  `frame_done(surface, ms)` sends every waiting callback — for surfaces shown nowhere, at the
+  reduced rate the Stage chooses (`02d` D14). "Callbacks at flips" (`02d` §9.2) is therefore the
+  Stage's call per visible surface.
+
+- **S-05 — Damage in both spaces, rounded outward** (reading of `02d` §9.2). Client damage in
+  either space is converted to the other through buffer scale, buffer transform and viewport
+  (transform semantics as Weston's `weston_transformed_coord` and Smithay), clipped, and kept to
+  at most 16 rectangles, else full. A new buffer of another size, a changed scale, transform or
+  viewport, or first content is full damage.
+
+- **S-06 — Trees are reported when they change** (reading of `02d` §9.1). `TreeChanged` gives a
+  root's surfaces in paint order with offsets from the root's origin; the Stage rebuilds the
+  window's chunk only then. Popups are separate roots placed relative to their parent's window
+  geometry; the Stage appends them after the window ("popups last"). `surface_under(root, p)`
+  walks popups then subsurfaces top-down with input regions, for the Stage's hit test.
+
+- **S-07 — Subsurface position and stacking follow Smithay** (deviation, inherited). The protocol
+  applies `set_position` and `place_above/below` on the parent's commit. Smithay applies the
+  position with the child's own state and the stacking at once; this crate reports both at the
+  next commit of the tree. Real programs commit child and parent together, so nothing visible
+  differs in practice; noted so a test against the letter of the protocol is not a surprise.
+
+## Buffers
+
+- **B-01 — `wl_shm` is served here** (gap). Smithay keeps a pool's file descriptor private and the
+  Stage's import takes the pool fd. The crate therefore implements `wl_shm` itself (about 200
+  lines): a pool is a regular file at least as large as the pool; buffers are checked against
+  format, stride and pool size as the protocol asks. The compositor never maps a pool.
+
+- **B-02 — Shared memory is read with `pread`, never mapped** (gap). `ShmDesc::copy_rect` (and
+  `copy`, in the Stage's callback shape) reads rows with `pread`: a client that truncates its
+  file produces an error, never a SIGBUS, and no signal handler is needed anywhere. One call
+  reads every row when the destination stride equals the buffer's. `pool_sealed()` tells the
+  Stage when mapping the pool for a zero-copy upload is safe (the file is sealed against
+  shrinking). This also removed the only `unsafe` copy from the crate.
+
+- **B-03 — dmabuf formats are exactly the Stage's** (`04c` C7.4). `DmabufConfig` is the main
+  device's `dev_t` and `fourcc → modifiers`, supplied by the Stage, given at construction or
+  later through `set_dmabuf_feedback` (the device may be known only after the compositor
+  exists). Smithay refuses an unadvertised fourcc with a protocol error; this crate refuses an
+  unadvertised modifier with `failed`. A real import failure later is the Stage's notice (R4).
+
+- **B-04 — The only `unsafe` is one ioctl** (FFI). `DMA_BUF_IOCTL_EXPORT_SYNC_FILE` through
+  `rustix::ioctl`, with its `SAFETY:` comment. A plain fd that is no dmabuf makes it fail
+  cleanly (tested).
+
+## Windows, popups, bars
+
+- **W-01 — The Stage sizes every window** (gap: opening rules are Records, `01` §6). A window's
+  initial commit produces `ToplevelNeedsConfigure` with title, app id, parent and size limits; the
+  caller answers with `configure_toplevel`. A configure requested before the initial commit is
+  kept and sent at it. There is no default configure: a window waits for the Stage.
+
+- **W-02 — Unmapping is detected here** (gap). Smithay's xdg code detects a null buffer only
+  through its renderer utilities, which this crate does not use. A null buffer on a mapped role
+  produces `Unmapped` and resets the initial-configure state, so the next commit starts over.
+
+- **W-03 — Popups are placed here** (reading of `02d` §9.2). The caller keeps one constraint
+  rectangle per window, in window-geometry coordinates (the usable rectangle mapped into the
+  window while it is axis-aligned; none otherwise), with `set_popup_constraint`. A popup is then
+  placed from its positioner — flip, slide, resize — and configured in the turn of its first
+  commit. Nested popups translate the constraint down the chain; a bar's popups default to its
+  output; reactive popups are placed again when the constraint changes.
+
+- **W-04 — Explicit popup grabs are implemented here** (deviation from Smithay's desktop module).
+  Smithay's popup grabs need a focus type convertible from popups and assume Smithay finds the
+  surface under the pointer. Here: the newest grabbing popup gets the keyboard; pointer events to
+  other programs are withheld; a press outside the program, or a keyboard focus change to
+  another program, dismisses the grab's popups newest first. A grab must answer a recent press or
+  key delivered to that program, else the popup is dismissed at once.
+
+- **W-05 — Decorations by policy** (reading). `DecorationPolicy::ClientSide` (default),
+  `ServerSide` or `FollowClient`, overridable per window in `ToplevelConfigure`. The design names
+  client-side decorations; Lince draws shadows, not title bars, so client-side is the default.
+
+- **W-06 — Requests that must answer input are checked** (`02e` §10.2). Move, resize and window
+  menu need the serial of the current pointer or touch implicit grab; popup grabs also accept a
+  recent key serial delivered to the same program (a ring of the last 32 input serials).
+
+- **W-07 — Layer arrangement** (gap: the design says only that a bar "reserves its edge").
+  Per output: surfaces with an exclusive zone first, by layer from overlay down and by creation,
+  each placed in the area still usable and shrinking it on its edge; zone-0 surfaces in what is
+  left; zone −1 in the whole output. A zone counts only while the surface is mapped and anchored
+  to one edge or to one edge and both neighbours. The result is `LayerPlaced` per surface and
+  `UsableAreaChanged` per output (`05m` §3: a 32-px bar on 1920 × 1080 leaves 1920 × 1048).
+
+- **W-08 — Bars without an output go to the active output** (gap). `set_active_output` names it;
+  with no output a bar is closed; removing an output closes its bars.
+
+## Input
+
+- **I-01 — Coordinates are surface-local; the Stage keeps the implicit grab** (reading of `02e`
+  §10.2 and C12). Each call names its target surface and a position in it; Smithay's pointer is
+  given the target with origin (0, 0). Smithay's click grab pins the pressed surface, which
+  agrees with the Stage's `Grab::Implicit` as long as the Stage keeps addressing it.
+
+- **I-02 — xkb state lives here; every key goes through it** (`02e` N3). `key()` updates the
+  keymap state and returns keysym, text and modifiers; `forward_key()` delivers it (through the
+  input method's grab when there is one). A key the Stage holds behind the barrier (C12.2) is
+  delivered later with the modifiers current then; the barrier lasts at most one Content turn.
+
+- **I-03 — The lock is enforced here too** (`02e` N4). While a lock is requested or held, only
+  lock surfaces can have the keyboard or the pointer, whatever the caller asks.
+
+- **I-04 — Pointer constraints are activated by the pointer** (gap). A constraint activates when
+  the pointer is over its surface and inside its region, and ends when the surface loses the
+  pointer. `PointerConstraintChanged` tells the Stage to hold the cursor (lock) or clamp it in
+  surface-local space (confine, `02e` §10.6).
+
+- **I-05 — Shortcut inhibitors are granted and reported** (`01b` R11). The Stage applies an
+  inhibitor only while its window has the keyboard, and never to the session scope.
+
+- **I-06 — Activation tokens carry a validity** (gap). A token is valid when made with the serial
+  of an input event delivered to the requesting program while it had the keyboard, and used
+  within 10 s; tokens the caller makes for programs it launches are always valid. The Stage
+  decides what an activation does.
+
+## Selections and the session
+
+- **X-01 — Selections are never read by the compositor** (`02e` §10.2). Data travels through
+  pipes the caller's workers own; the compositor's own selection uses Smithay's server-side
+  selection and reports requests with the fd to write.
+
+- **X-02 — Drag-and-drop between programs uses Smithay's grab** (interim). A drop on the native
+  canvas is not possible with Smithay 0.7's grab, which cancels any drop without a program target.
+
+- **X-03 — Session lock** (`02d` §9.2, `01b` R2). `LockRequested`; the Stage shows a locked frame
+  on every presentable output and calls `confirm_lock`. A second request while locking is refused;
+  a new locker while locked is confirmed at once; a dead locker leaves the session locked.
+
+- **X-04 — Privileged globals by capability** (`02e` §10.2). Layer shell, session lock and input
+  method are visible only to clients with the capability. Clients inserted with `insert_client`
+  get the caps the Program gives; clients of the listening socket get `Config::socket_caps`
+  (all, this round, so bars and lockers work nested).
+
+- **X-05 — Outputs and scale** (reading). `wl_output` and `xdg_output` from `OutputDesc`;
+  `wl_surface.enter/leave` from `set_surface_outputs`, because only the Stage knows where a
+  window is visible. `set_surface_scale` sends fractional scale and the integer above it to a
+  whole tree; popups and subsurfaces inherit their parent's; bars get their output's.
+
+## Tests and demo
+
+- **T-01 — In-process clients** (gap). Tests run real `wayland-client` connections over socket
+  pairs, all on the test thread: a round trip flushes the clients, dispatches the compositor and
+  reads the clients until each `wl_display.sync` has come back.
+
+- **T-02 — The demo writes into Niri's pool with `pwrite`** (reading). No mapping and no
+  `unsafe`: program pixels go through `copy` into a CPU frame and from there into Niri's pool.
+  GPU buffers are handed to Niri unchanged, the program's hold kept until Niri releases them.

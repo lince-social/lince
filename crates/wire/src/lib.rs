@@ -24,15 +24,16 @@
 //!
 //! | Type | From → to | Role |
 //! | --- | --- | --- |
-//! | [`UiEvent`] | Stage → Content | Keys, pointer events on native controls (with the control's binding generation), focus changes, commands, Area crossings, demand per item, box sizes, arena blocks, stop. Ordered; never merged |
+//! | [`UiEvent`] | Stage → Content | Keys (with their text) and input-method events, pointer events on native controls (with the control's binding generation), focus changes, commands, Area crossings, demand per item, box sizes with their serial, scroll offsets, selection requests and pastes, assistive actions, arena blocks, stop. Ordered; only scroll offsets are coalesced |
 //! | [`FreeMsg`] | Stage → Content | Arena ranges, inner and clip slots, image slots, hit maps and emptied transactions whose last frame has completed (G5) |
-//! | [`Txn`] | Content → Stage | One atomic change: per item ([`ItemUpdate`]) chunk swaps ([`ChunkPatch`]), inner nodes and clips ([`PropPatch`]), opaque region, hit map; shell requests ([`ShellRequest`]); first-used font and glyph definitions; focus reports ([`FocusChange`]); the newest input it covers |
+//! | [`Txn`] | Content → Stage | One atomic change: per item ([`ItemUpdate`]) chunk swaps ([`ChunkPatch`]), inner nodes with parents, clips and Stage-owned scrollers ([`PropPatch`]), opaque region, hit map, size serial and natural size; shell requests ([`ShellRequest`]: edges, blocks, images, drags, selection, paste); first-used font and glyph definitions; focus reports ([`FocusChange`]); input-method state ([`ImeState`]); the newest input it covers |
 //! | [`Prim`], [`Style`], [`FontInstGpu`], [`GlyphInfo`] | Content → GPU | Written by Content into mapped memory through [`ArenaWriter`] and [`TableWriter`] before the transaction that names them |
 //! | [`HitMap`], [`HitRegion`] | Content → Stage | Where an item's controls are, swapped with its chunks; the Stage hit-tests against them |
 //! | [`PoseSnapshot`] | Dynamics → Stage | Poses and velocities of awake bodies at a tick, handed over whole; returned for reuse |
 //! | [`DynCmd`], [`DynEvent`], [`AreaChange`] | Stage ↔ Dynamics | Wake, settle, held cards; leaving rest; Area crossings |
 //! | [`ContentGrants`] | Stage → Content, once | Content's first arena block and its parts of the append-only tables |
 //! | [`Heartbeat`] | Content, Stage → watchdog | "Running since, in what": overrun records (`05n` §8) |
+//! | [`FontDb`] | Program → Content and Stage, once | The font faces by [`FaceId`]: the same `Arc` on both sides |
 //!
 //! # Rules every user of this crate keeps
 //!
@@ -60,6 +61,7 @@
 
 pub mod dynamics;
 pub mod event;
+pub mod fonts;
 pub mod geom;
 pub mod gpu;
 pub mod hit;
@@ -71,7 +73,8 @@ pub mod txn;
 pub mod watchdog;
 
 pub use dynamics::{AreaChange, AreaId, DynCmd, DynEvent, Pose, PoseSnapshot, Row, TICK_NS, Vel};
-pub use event::{FreeMsg, ItemId, Keysym, Lod, Mods, PenSample, PointerKind, PointerSource, UiEvent, WindowId, button};
+pub use event::{AccessAction, FreeMsg, ImeEvent, ItemId, Keysym, Lod, Mods, PenSample, PointerKind, PointerSource, UiEvent, WindowId, button};
+pub use fonts::{Face, FontDb};
 pub use geom::Rect;
 pub use gpu::{ArenaRange, FontInstGpu, GlyphInfo, GlyphUses, Kind, Prim, Style, StyleId, chunk_flags, inner_flags, premul_rgba8, prim_flags, slots};
 pub use hit::{CursorShape, HitMap, HitRegion, HitShape, NodeRef, hit_flags};
@@ -79,5 +82,5 @@ pub use links::{ContentEnds, ContentGrants, DynamicsEnds, StageEnds, channels};
 pub use mapped::{ArenaWriter, BlockGrant, BlockMemory, MappedError, PlainBlock, PlainTable, TableMemory, TableWriter};
 pub use sync::{LossySender, Receiver, Sender, ThreadStats, Wake, lossy_ring, mailbox};
 pub use time::{InputSeq, Ns, now_ns};
-pub use txn::{ChunkPatch, EdgeSpec, FaceId, FocusChange, FocusRequest, FontDef, GlyphDef, ItemUpdate, PropPatch, ShellRequest, Txn};
+pub use txn::{ChunkPatch, EdgeSpec, FaceId, FocusChange, FocusRequest, FontDef, GlyphDef, ImeState, ItemUpdate, PropPatch, ShellRequest, Txn};
 pub use watchdog::{Heartbeat, Label};

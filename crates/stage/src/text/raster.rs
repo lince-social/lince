@@ -130,7 +130,7 @@ mod tests {
 
     #[test]
     fn four_bins_per_glyph_with_plausible_sizes() {
-        let db = FontDb::with_ui_face().unwrap();
+        let db = crate::text::font::ui_font_db().unwrap();
         let mut r = Rasterizer::new();
         let req = RasterRequest { set: 0, face: 0, ppem_64: 11 * 64, glyphs: vec![GlyphReq { gid: gid_of(&db, 'H'), g_local: 0 }, GlyphReq { gid: gid_of(&db, ' '), g_local: 1 }], rows: vec![] };
         let done = r.raster(&db, &req);
@@ -148,7 +148,7 @@ mod tests {
 
     #[test]
     fn bins_shift_the_image_and_the_raster_is_deterministic() {
-        let db = FontDb::with_ui_face().unwrap();
+        let db = crate::text::font::ui_font_db().unwrap();
         let req = RasterRequest { set: 0, face: 0, ppem_64: 11 * 64, glyphs: vec![GlyphReq { gid: gid_of(&db, 'l'), g_local: 0 }], rows: vec![] };
         let a = Rasterizer::new().raster(&db, &req);
         let b = Rasterizer::new().raster(&db, &req);
@@ -166,7 +166,7 @@ mod tests {
     fn hinting_keeps_stems_on_pixel_rows() {
         // With vertical hinting, the top row of a flat-topped capital is fully covered or
         // nearly so, rather than a half-covered row.
-        let db = FontDb::with_ui_face().unwrap();
+        let db = crate::text::font::ui_font_db().unwrap();
         let req = RasterRequest { set: 0, face: 0, ppem_64: 12 * 64, glyphs: vec![GlyphReq { gid: gid_of(&db, 'T'), g_local: 0 }], rows: vec![] };
         let done = Rasterizer::new().raster(&db, &req);
         let img = done.images[0];

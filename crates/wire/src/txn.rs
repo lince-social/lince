@@ -35,6 +35,27 @@ pub struct Txn {
     /// Focus leaves native content (a program window, the previous target). See
     /// [`FocusChange`].
     pub focus_change: Option<FocusChange>,
+    /// The input-method state of the focused native field changed: `Some(Some(state))`
+    /// activates or updates the input method, `Some(None)` deactivates it (no native field has
+    /// focus).
+    pub ime: Option<Option<ImeState>>,
+}
+
+/// What the input method needs to know about the focused native field (02e §10.2, R10).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ImeState {
+    pub item: ItemId,
+    /// Inner-node slot the caret rectangle lives in (a scroll content node, a row), or 0 for the
+    /// item's own space. The Stage maps it to output coordinates through the node, so the
+    /// rectangle stays right while the Stage scrolls.
+    pub node: u32,
+    /// x, y, w, h of the caret in that space, logical px.
+    pub caret: [f32; 4],
+    /// The field's text with the caret and anchor byte offsets. `None` for a secret field: the
+    /// input method is given no surrounding text (R10).
+    pub surrounding: Option<(Arc<str>, u32, u32)>,
+    pub multiline: bool,
+    pub secret: bool,
 }
 
 impl Txn {
@@ -48,11 +69,12 @@ impl Txn {
         self.glyph_defs.clear();
         self.focused = None;
         self.focus_change = None;
+        self.ime = None;
     }
 
     /// Whether the transaction changes nothing (it may still acknowledge input).
     pub fn is_empty(&self) -> bool {
-        self.items.is_empty() && self.shell.is_empty() && self.font_defs.is_empty() && self.glyph_defs.is_empty() && self.focused.is_none() && self.focus_change.is_none()
+        self.items.is_empty() && self.shell.is_empty() && self.font_defs.is_empty() && self.glyph_defs.is_empty() && self.focused.is_none() && self.focus_change.is_none() && self.ime.is_none()
     }
 }
 
@@ -88,6 +110,10 @@ pub struct ItemUpdate {
     /// update. The Stage keeps the two newest maps and tests a press against the one whose
     /// content has reached that screen (C12.3).
     pub hit: Option<Arc<HitMap>>,
+    /// The `Configure` serial this content was laid out for; 0 before any.
+    pub size_serial: u32,
+    /// The content grew or shrank by itself (its natural size changed), logical px.
+    pub natural: Option<[f32; 2]>,
 }
 
 /// A change to an item's chunk list. Ranges are in Content's arena blocks, fully written before
@@ -106,13 +132,15 @@ pub enum ChunkPatch {
 
 /// A change to an item's inner nodes and clips. Content allocates the slot (at or above the
 /// fixed boundary of [`crate::gpu::slots`]), writes that number into the prims it encodes, and
-/// describes the node here; the Stage composes the transform, sets the owning root and writes the
-/// table entry (C2.3).
+/// describes the node here; the Stage composes the transform with the node's parents, sets the
+/// owning root and writes the table entry (C2.3).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PropPatch {
-    /// A new inner node: `xf` is the 2×3 affine node-local → item-local, column major
-    /// `[c0.x, c0.y, c1.x, c1.y, t.x, t.y]`; `flags` from [`crate::gpu::inner_flags`].
-    Add { slot: u32, xf: [f32; 6], flags: u32, opacity: f32 },
+    /// A new inner node under `parent` (an inner slot of the same item, or [`crate::gpu::NONE`]
+    /// for the item's own space): `xf` is the 2×3 affine node-local → parent-local, column major
+    /// `[c0.x, c0.y, c1.x, c1.y, t.x, t.y]`; `flags` from [`crate::gpu::inner_flags`]. A parent is
+    /// added before its children (in the same or an earlier transaction).
+    Add { slot: u32, parent: u32, xf: [f32; 6], flags: u32, opacity: f32 },
     /// New local transform of an existing node.
     SetLocal { slot: u32, xf: [f32; 6] },
     /// New opacity of an existing node.
@@ -122,6 +150,22 @@ pub enum PropPatch {
     /// corner radii (top-left, top-right, bottom-right, bottom-left).
     AddClip { slot: u32, node: u32, rect: [f32; 4], radii: [f32; 4] },
     RemoveClip { slot: u32 },
+    /// Makes node `slot` the content of a Stage-owned scroller (02c §6.2, L4): its translation is
+    /// its local one minus the scroll offset, which the Stage owns, clamps to
+    /// `[0, content − viewport size]`, quantises to device pixels and changes for the wheel over
+    /// `viewport` (x, y, w, h in the parent node's space). `content` is the scrollable size.
+    /// Sent again to change the viewport or the content size.
+    Scroll { slot: u32, viewport: [f32; 4], content: [f32; 2] },
+    /// Where content chunks of the scroller exist (x, y, w, h in content space). Outside it the
+    /// Stage shows the item's background while scrolling and never waits for Content.
+    ScrollPainted { slot: u32, rect: [f32; 4] },
+    /// The content grew by `delta` at content y `at` (rows inserted above or below): if `at` is
+    /// above the offset, the offset moves by `delta`, so what is on screen stays put (anchoring).
+    ScrollAdjust { slot: u32, at: f32, delta: f32 },
+    /// Keep the scroller at the end of its content as the content grows (a log, a chat).
+    ScrollStickEnd { slot: u32, on: bool },
+    /// Bring this content rectangle into view with the smallest move.
+    ScrollTo { slot: u32, rect: [f32; 4] },
 }
 
 /// A relation arrow of a data-bound view: one `Edge` prim between the boxes of two items.
@@ -154,6 +198,15 @@ pub enum ShellRequest {
     /// Content decided that a press on `node` became a drag (5 px of travel): the item follows
     /// the pointer until the release (`Grab::ContentDrag`).
     StartDrag { item: ItemId },
+    /// A native copy or cut: the Stage takes the selection, offering it as `mimes`. Programs'
+    /// requests come back as `UiEvent::SelectionRequest`.
+    SetSelection { id: u32, mimes: Vec<Box<str>> },
+    /// The data of selection `id` as `mime`, answering a `SelectionRequest`; a worker writes it
+    /// to the requester's pipe.
+    SelectionData { id: u32, mime: Box<str>, data: Arc<[u8]> },
+    /// Paste into native item `item` for input `seq` (Ctrl+V in a field): a worker reads the
+    /// current offer, size-capped, and the data comes back as `UiEvent::Paste`.
+    Paste { item: ItemId, seq: InputSeq },
 }
 
 /// A font instance the Stage must learn about.

@@ -8,6 +8,7 @@ pub mod alloc;
 pub mod chunk;
 pub mod damage;
 pub mod drawlist;
+pub mod nodes;
 pub mod streams;
 pub mod table;
 pub mod types;

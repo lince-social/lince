@@ -122,7 +122,13 @@ impl Lod {
 pub enum UiEvent {
     /// A key for native content. Addressed to an item (a focus scope); Content delivers it to its
     /// own current focus inside native content, whatever item it is addressed to (C12.2).
-    Key { seq: InputSeq, item: ItemId, keysym: Keysym, code: u32, pressed: bool, repeat: bool, mods: Mods, time: Ns },
+    /// `text` is what the key types, from the keymap and the compose state, which live on the
+    /// Stage: dead keys and compose sequences complete there (R8), and one key may yield several
+    /// code points. Content uses `text` and never maps keysyms to characters itself.
+    Key { seq: InputSeq, item: ItemId, keysym: Keysym, code: u32, pressed: bool, repeat: bool, mods: Mods, text: Option<Box<str>>, time: Ns },
+    /// An input-method event for the focused native field, in the same ordered stream as keys
+    /// (02e §10.2). The Stage plays the text-input side of the protocol.
+    Ime { seq: InputSeq, item: ItemId, ev: ImeEvent, time: Ns },
     /// A pointer event on a native control. For a press, `node` and `bind_gen` are those of the
     /// region the user saw: Content acts only if the node exists with that generation, else drops
     /// the press and its release (C12.3). `local` is in the region's node space.
@@ -139,12 +145,48 @@ pub enum UiEvent {
     Area { item: ItemId, change: AreaChange },
     /// What the views ask of an item's content: the maximum level over all views.
     Demand { item: ItemId, level: Lod, scale: f32 },
-    /// The box an item is laid out for, in logical px.
-    Configure { item: ItemId, size: [f32; 2], px_per_logical: f32 },
+    /// The box an item is laid out for, in logical px. Content states the serial it laid out for
+    /// in `ItemUpdate::size_serial`; until content for the newest serial arrives the Stage draws
+    /// the old chunks, anchored (02c §6.2).
+    Configure { item: ItemId, size_serial: u32, size: [f32; 2], px_per_logical: f32 },
+    /// The offset of a Stage-owned scroll node changed (the wheel, a drag, an anchoring
+    /// adjustment). Coalesced: only the newest per node is delivered. Content uses it to bring
+    /// rows into existence ahead of the viewport, never to move what is drawn.
+    Scroll { item: ItemId, slot: u32, offset: [f32; 2] },
+    /// A program asks for the native selection `id` as `mime`: answer with
+    /// `ShellRequest::SelectionData`.
+    SelectionRequest { id: u32, mime: Box<str> },
+    /// The data of a paste Content asked for (`ShellRequest::Paste`), read by a worker,
+    /// size-capped. `seq` is the input that asked.
+    Paste { seq: InputSeq, item: ItemId, mime: Box<str>, data: Arc<[u8]> },
+    /// An assistive technology acts on a node (02f §16.2).
+    Access { item: ItemId, node: NodeRef, action: AccessAction },
     /// A further arena block for Content's allocator (answer to [`crate::ShellRequest::NeedBlock`]).
     Block { index: u16, grant: BlockGrant },
     /// Shut down: finish the turn and exit.
     Stop,
+}
+
+/// What an input method sends to a native field.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ImeEvent {
+    /// Text being composed: shown in place, not yet part of the field. `cursor` is a byte range
+    /// in `text`; `None` hides the caret.
+    Preedit { text: Box<str>, cursor: Option<(u32, u32)> },
+    /// Text to insert at the caret, replacing any preedit (`insert_text`, R9).
+    Commit { text: Box<str> },
+    /// Delete `before` bytes before and `after` bytes after the caret.
+    DeleteSurrounding { before: u32, after: u32 },
+}
+
+/// What an assistive technology asks of a node.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AccessAction {
+    Click,
+    Focus,
+    Blur,
+    SetValue(Box<str>),
+    ScrollIntoView,
 }
 
 /// Stage → Content, through the free ring: things whose last frame has completed (G5). Not a

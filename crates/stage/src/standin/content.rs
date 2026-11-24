@@ -306,7 +306,7 @@ impl Content {
                     }
                 }
             }
-            UiEvent::Key { seq, item, keysym, pressed, .. } => {
+            UiEvent::Key { seq, item, pressed, text, .. } => {
                 self.covers_input = self.covers_input.max(seq);
                 if !pressed {
                     return;
@@ -314,20 +314,15 @@ impl Content {
                 let Some(it) = self.items.get_mut(item as usize) else {
                     return;
                 };
-                // One text operation on the title: a printable character appends, backspace
-                // removes. Titles stay short enough for a label.
-                match char::from_u32(keysym) {
-                    Some('\u{8}') => {
-                        it.title.pop();
-                    }
-                    Some(ch) if !ch.is_control() => {
-                        if it.title.chars().count() >= 24 {
-                            it.title.clear();
-                        }
-                        it.title.push(ch);
-                    }
-                    _ => return,
+                // One text operation on the title: the key's text appends. Titles stay short enough
+                // for a label.
+                let Some(text) = text else {
+                    return;
+                };
+                if it.title.chars().count() + text.chars().count() > 24 {
+                    it.title.clear();
                 }
+                it.title.push_str(&text);
                 it.shape_valid = false;
                 // Input class: encoded in this turn, never deferred.
                 if it.has_summary || it.demand >= Lod::Summary {
@@ -448,8 +443,8 @@ impl Content {
         let mut props = Vec::new();
         if let Some((identity, label, clip)) = new_slots {
             // Slots Content picked; the Stage sets the root and writes the values (C2.3).
-            props.push(PropPatch::Add { slot: identity, xf: InnerGpu::IDENTITY_XF, flags: 0, opacity: 1.0 });
-            props.push(PropPatch::Add { slot: label, xf: [1.0, 0.0, 0.0, 1.0, look.label_pad[0], look.label_pad[1]], flags: inner_flags::SCREEN_SIZED, opacity: 1.0 });
+            props.push(PropPatch::Add { slot: identity, parent: lince_wire::gpu::NONE, xf: InnerGpu::IDENTITY_XF, flags: 0, opacity: 1.0 });
+            props.push(PropPatch::Add { slot: label, parent: lince_wire::gpu::NONE, xf: [1.0, 0.0, 0.0, 1.0, look.label_pad[0], look.label_pad[1]], flags: inner_flags::SCREEN_SIZED, opacity: 1.0 });
             // The box, in the space of the identity node.
             props.push(PropPatch::AddClip { slot: clip, node: identity, rect: [0.0, 0.0, size[0], size[1]], radii: [0.0; 4] });
         }

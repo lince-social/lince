@@ -225,7 +225,7 @@ mod tests {
 
     #[test]
     fn shapes_a_title_on_one_line() {
-        let db = FontDb::with_ui_face().unwrap();
+        let db = crate::text::font::ui_font_db().unwrap();
         let mut shaper = Shaper::new(db).unwrap();
         let mut line = ShapedLine::default();
         shaper.shape_line("Record 0417", 0, 11.0, &mut line);
@@ -245,7 +245,7 @@ mod tests {
 
     #[test]
     fn empty_text_shapes_to_nothing() {
-        let db = FontDb::with_ui_face().unwrap();
+        let db = crate::text::font::ui_font_db().unwrap();
         let mut shaper = Shaper::new(db).unwrap();
         let mut line = ShapedLine::default();
         shaper.shape_line("", 0, 11.0, &mut line);
@@ -254,7 +254,7 @@ mod tests {
 
     #[test]
     fn glyph_boxes_are_in_font_units() {
-        let db = FontDb::with_ui_face().unwrap();
+        let db = crate::text::font::ui_font_db().unwrap();
         let face = db.face(0).unwrap();
         let gid = swash::FontRef::from_index(&face.data, 0).unwrap().charmap().map('H');
         let b = glyph_bbox(&db, 0, gid);

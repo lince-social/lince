@@ -13,6 +13,7 @@
 //! - I4: no timer is armed for an output that has no damage and no visible continuous source.
 
 pub mod compose;
+pub(crate) mod gfx;
 pub mod proto;
 
 use crate::geom::IRect;
@@ -234,12 +235,10 @@ pub struct StageReport {
 
 /// The Stage.
 pub struct Stage<H: Host> {
-    // Field order is drop order: frames first (it drains the queue), then the objects frames use.
-    pub(crate) frames: FramePool,
-    pub(crate) pipelines: PipelineSet,
-    pub(crate) bindings: SceneBindings,
+    // Field order is drop order: the GPU backend first (its frame pool drains the queue), then
+    // the host whose images frames render into.
+    pub(crate) gfx: gfx::Gfx,
     pub(crate) host: H,
-    pub(crate) gpu: Gpu,
     cfg: StageConfig,
 
     // The Stage's own arena block and append-only table parts.
@@ -256,6 +255,10 @@ pub struct Stage<H: Host> {
 
     // Scene and shell.
     pub(crate) tables: Tables,
+    /// Inner nodes as a tree: composition with parents, Stage-owned scrollers.
+    pub(crate) nodes: crate::scene::nodes::NodeTree,
+    /// Scroll offsets that changed and are not yet reported to Content: (item, slot).
+    scroll_events: Vec<(ItemId, u32)>,
     pub(crate) items: Vec<ItemContent>,
     pub(crate) lists: Vec<DrawList>,
     /// Packed summary stream of each view (only with `pack_summaries`).
@@ -352,9 +355,6 @@ impl<H: Host> Stage<H> {
         let (styles_table, styles_writer) = gpu.create_mapped_table::<Style>(STYLE_CAPACITY)?;
         let (font_table, font_writer) = gpu.create_mapped_table::<FontInstGpu>(FONT_INST_CAPACITY)?;
         let (glyph_table, glyph_writer) = gpu.create_mapped_table::<GlyphInfo>(GLYPH_CAPACITY)?;
-        let (mut stage_styles, content_styles) = styles_writer.split_at(STAGE_STYLE_SLOTS);
-        // Style 0 is the default style of prims that name none.
-        stage_styles.write(0, &Style::default()).map_err(GpuError::from)?;
 
         let (stage_block, stage_grant) = gpu.create_arena_block()?;
         let (content_block, content_grant) = gpu.create_arena_block()?;
@@ -374,6 +374,34 @@ impl<H: Host> Stage<H> {
                 Err(e) => Err(GpuError::Platform(format!("spawn prep: {e}"))),
             }
         })?;
+
+        let gfx = gfx::Gfx::Vulkan(Box::new(gfx::VulkanGfx { frames, pipelines, bindings, gpu }));
+        let grants = ContentGrants { block_index: content_index, block: content_grant, styles: styles_writer, font_insts: font_writer, glyph_info: glyph_writer };
+        Self::assemble(gfx, host, links, cfg, stats, status, stage_grant, grants)
+    }
+
+    /// Builds the Stage with no GPU, for the null host: the same loop, scene, clocks and input
+    /// routing; frames complete as soon as they are composed, at their virtual vblank, and Content
+    /// writes into plain memory the Stage can read back (DECISIONS.md D-60).
+    pub fn new_null(host: H, links: StageLinks, cfg: StageConfig, stats: Arc<ThreadStats>, status: Arc<StageStatus>) -> GpuResult<(Stage<H>, ContentGrants)> {
+        let (styles_table, styles_writer) = lince_wire::PlainTable::new::<Style>(STYLE_CAPACITY);
+        let (font_table, font_writer) = lince_wire::PlainTable::new::<FontInstGpu>(FONT_INST_CAPACITY);
+        let (glyph_table, glyph_writer) = lince_wire::PlainTable::new::<GlyphInfo>(GLYPH_CAPACITY);
+        let (stage_block, stage_grant) = lince_wire::PlainBlock::new(crate::scene::types::BLOCK_PRIMS);
+        let (content_block, content_grant) = lince_wire::PlainBlock::new(crate::scene::types::BLOCK_PRIMS);
+        let gfx = gfx::Gfx::Null(gfx::NullGfx { blocks: vec![stage_block, content_block], tables: [styles_table, font_table, glyph_table], last_submitted: 0, sink: Default::default() });
+        let grants = ContentGrants { block_index: 1, block: content_grant, styles: styles_writer, font_insts: font_writer, glyph_info: glyph_writer };
+        Self::assemble(gfx, host, links, cfg, stats, status, stage_grant, grants)
+    }
+
+    /// The part of construction that does not depend on the GPU backend. `grants.styles` is the
+    /// whole style table; the Stage keeps the ids below the boundary.
+    #[allow(clippy::too_many_arguments, reason = "the two constructors hand over everything they built")]
+    fn assemble(gfx: gfx::Gfx, host: H, links: StageLinks, cfg: StageConfig, stats: Arc<ThreadStats>, status: Arc<StageStatus>, stage_grant: lince_wire::BlockGrant, grants: ContentGrants) -> GpuResult<(Stage<H>, ContentGrants)> {
+        let ContentGrants { block_index, block, styles, font_insts, glyph_info } = grants;
+        let (mut stage_styles, content_styles) = styles.split_at(STAGE_STYLE_SLOTS);
+        // Style 0 is the default style of prims that name none.
+        stage_styles.write(0, &Style::default()).map_err(GpuError::from)?;
 
         let mut arena = ArenaWriter::new();
         arena.attach(0, stage_grant);
@@ -417,11 +445,8 @@ impl<H: Host> Stage<H> {
         }
 
         let stage = Stage {
-            frames,
-            pipelines,
-            bindings,
+            gfx,
             host,
-            gpu,
             cfg,
             arena,
             arena_alloc,
@@ -431,6 +456,8 @@ impl<H: Host> Stage<H> {
             stage_retire: VecDeque::new(),
             content_retire: VecDeque::new(),
             tables: Tables::new(),
+            nodes: Default::default(),
+            scroll_events: Vec::new(),
             items: Vec::new(),
             lists: Vec::new(),
             packs: Vec::new(),
@@ -469,7 +496,7 @@ impl<H: Host> Stage<H> {
             cmd_scratch: Vec::with_capacity(4096),
             host_events: Vec::with_capacity(16),
         };
-        let grants = ContentGrants { block_index: content_index, block: content_grant, styles: content_styles, font_insts: font_writer, glyph_info: glyph_writer };
+        let grants = ContentGrants { block_index, block, styles: content_styles, font_insts, glyph_info };
         Ok((stage, grants))
     }
 
@@ -506,7 +533,8 @@ impl<H: Host> Stage<H> {
         let item = self.items.len() as ItemId;
         self.items.push(ItemContent { row, ..Default::default() });
         self.shell.placements.content[row as usize] = ContentRef::Native(item);
-        self.links.ui_tx.send(UiEvent::Configure { item, size: [2.0 * half_ext[0], 2.0 * half_ext[1]], px_per_logical: 1.0 });
+        self.items[item as usize].size_serial = 1;
+        self.links.ui_tx.send(UiEvent::Configure { item, size_serial: 1, size: [2.0 * half_ext[0], 2.0 * half_ext[1]], px_per_logical: 1.0 });
         Some(item)
     }
 
@@ -573,8 +601,18 @@ impl<H: Host> Stage<H> {
         &mut self.host
     }
 
-    pub fn gpu(&self) -> &Gpu {
-        &self.gpu
+    /// The Vulkan device; `None` on the null host.
+    pub fn gpu(&self) -> Option<&Gpu> {
+        self.gfx.gpu()
+    }
+
+    /// With no GPU: entry `slot` of an append-only table as Content wrote it (0 styles, 1 font
+    /// instances, 2 glyph info). `None` on a GPU host. For tests of what Content publishes.
+    pub fn plain_table_entry<T: bytemuck::Pod>(&self, table: usize, slot: u32) -> Option<T> {
+        match &self.gfx {
+            gfx::Gfx::Null(n) => n.tables.get(table)?.read::<T>(slot),
+            gfx::Gfx::Vulkan(_) => None,
+        }
     }
 
     pub fn shell(&self) -> &Shell {
@@ -936,9 +974,9 @@ impl<H: Host> Stage<H> {
     /// The GPU work of a frame has completed.
     pub(crate) fn frame_completed(&mut self, serial: u64, slot: usize, o: usize, class: FrameClass, predicted_ns: u32) {
         let now = now_ns();
-        let times = self.frames.complete(serial, slot);
+        let times = self.gfx.complete(serial, slot);
         self.last_completed = self.last_completed.max(serial);
-        self.bindings.reclaim(serial);
+        self.gfx.reclaim(serial);
         self.tables.reclaim(serial);
         while let Some(&(s, range)) = self.stage_retire.front() {
             if s > serial {
@@ -995,7 +1033,9 @@ impl<H: Host> Stage<H> {
             self.counters.inputs_dropped += 1;
             return;
         };
-        self.links.ui_tx.send(UiEvent::Key { seq, item, keysym: code, code, pressed: true, repeat: false, mods: lince_wire::Mods::default(), time: t_dev });
+        // The proof's driver injects characters: the text a key types is the character itself.
+        let text = char::from_u32(code).filter(|c| !c.is_control()).map(|c| c.to_string().into_boxed_str());
+        self.links.ui_tx.send(UiEvent::Key { seq, item, keysym: code, code, pressed: true, repeat: false, mods: lince_wire::Mods::default(), text, time: t_dev });
         let rec = InputRec { seq, class, t_dev, t_stage, t_routed: now_ns(), t_completed: 0, t_flip: 0, output: 0, frame: 0 };
         if self.pending_inputs.len() < 4096 {
             self.pending_inputs.push_back(rec);
@@ -1066,8 +1106,9 @@ impl<H: Host> Stage<H> {
 
     /// Reads an output's image back into the shared status. Test and dump path: blocks.
     fn snapshot(&mut self, output: usize) {
-        let _ = self.gpu.wait_idle();
-        if let Some((width, height, bgra)) = self.host.read_back(&self.gpu, output)
+        self.gfx.wait_idle();
+        if let Some(gpu) = self.gfx.gpu()
+            && let Some((width, height, bgra)) = self.host.read_back(gpu, output)
             && let Ok(mut snaps) = self.status.snapshots.lock()
         {
             snaps.push(SnapshotImage { output, width, height, bgra });
@@ -1129,10 +1170,31 @@ impl<H: Host> Stage<H> {
             self.text.raster_done(done);
             any = true;
         }
+        if !self.scroll_events.is_empty() {
+            self.flush_scroll_events();
+        }
         if any {
             self.status.text_quiet.store(self.text.is_quiet(), Ordering::Relaxed);
             self.arm_dirty(now_ns());
         }
+    }
+
+    /// Notes that a scroller's offset changed; reported once per turn, newest offset only.
+    fn queue_scroll_event(&mut self, item: ItemId, slot: u32) {
+        if !self.scroll_events.contains(&(item, slot)) {
+            self.scroll_events.push((item, slot));
+        }
+    }
+
+    /// Reports the newest offset of every scroller that moved (coalesced: one event per node).
+    pub(crate) fn flush_scroll_events(&mut self) {
+        for k in 0..self.scroll_events.len() {
+            let (item, slot) = self.scroll_events[k];
+            if let Some(s) = self.nodes.scroller(slot) {
+                self.links.ui_tx.send(UiEvent::Scroll { item, slot, offset: s.offset });
+            }
+        }
+        self.scroll_events.clear();
     }
 
     fn row_text_bounds(&self, row: Row) -> crate::geom::Rect {
@@ -1142,7 +1204,7 @@ impl<H: Host> Stage<H> {
 
     /// Queues something for Content until the frames that may still use it have completed.
     fn retire_to_content(&mut self, msg: FreeMsg) {
-        let last = self.frames.last_submitted();
+        let last = self.gfx.last_submitted();
         if last <= self.last_completed {
             self.links.free_tx.send(msg);
         } else {
@@ -1171,33 +1233,97 @@ impl<H: Host> Stage<H> {
             let Some(row) = self.items.get(upd.item as usize).map(|i| i.row) else {
                 continue;
             };
+            let mut scrolled = false;
             for p in &upd.props {
+                let Stage { nodes, tables, items, .. } = self;
+                let mut write = |s: u32, v: InnerGpu| tables.inners.write(s, v);
                 match *p {
-                    PropPatch::Add { slot, xf, flags, opacity } => {
-                        // The Stage sets the owning root; inner nodes do not nest in this package.
-                        self.tables.inners.write(slot, InnerGpu { xf, opacity, flags, root: row, _pad: 0 });
-                        self.items[upd.item as usize].inner_slots.push(slot);
+                    PropPatch::Add { slot, parent, xf, flags, opacity } => {
+                        // The Stage composes the node with its parents and sets the owning root.
+                        nodes.add(slot, upd.item, row, parent, xf, flags, opacity, &mut write);
+                        items[upd.item as usize].inner_slots.push(slot);
                     }
-                    PropPatch::SetLocal { slot, xf } => {
-                        let mut n = self.tables.inners.get(slot);
-                        n.xf = xf;
-                        self.tables.inners.write(slot, n);
-                    }
-                    PropPatch::SetOpacity { slot, opacity } => {
-                        let mut n = self.tables.inners.get(slot);
-                        n.opacity = opacity;
-                        self.tables.inners.write(slot, n);
-                    }
+                    PropPatch::SetLocal { slot, xf } => nodes.set_local(slot, xf, &mut write),
+                    PropPatch::SetOpacity { slot, opacity } => nodes.set_opacity(slot, opacity, &mut write),
                     PropPatch::Remove { slot } => {
-                        self.items[upd.item as usize].inner_slots.retain(|&s| s != slot);
+                        nodes.remove(slot);
+                        items[upd.item as usize].inner_slots.retain(|&s| s != slot);
                         self.retire_to_content(FreeMsg::Inner(slot));
                     }
                     PropPatch::AddClip { slot, node, rect, radii } => {
                         let kind = u32::from(radii.iter().any(|&r| r > 0.0));
-                        self.tables.clips.write(slot, ClipGpu { rect, radii, node, parent: 0, kind, mask: 0 });
+                        tables.clips.write(slot, ClipGpu { rect, radii, node, parent: 0, kind, mask: 0 });
                     }
                     PropPatch::RemoveClip { slot } => self.retire_to_content(FreeMsg::Clip(slot)),
+                    PropPatch::Scroll { slot, viewport, content } => {
+                        let before = nodes.scroller(slot).map(|s| s.offset);
+                        nodes.set_scroller(slot, viewport, content, &mut write);
+                        let after = nodes.scroller(slot).map(|s| s.offset);
+                        if before.is_some() && after != before {
+                            scrolled = true;
+                            self.queue_scroll_event(upd.item, slot);
+                        }
+                    }
+                    PropPatch::ScrollPainted { slot, rect } => {
+                        nodes.update_scroller(slot, |s| s.painted = rect, &mut write);
+                    }
+                    PropPatch::ScrollAdjust { slot, at, delta } => {
+                        // Anchoring: content that grew above the offset pushes it down by as much.
+                        if nodes.update_scroller(slot, |s| if at < s.offset[1] { s.offset[1] += delta }, &mut write).is_some() {
+                            scrolled = true;
+                            self.queue_scroll_event(upd.item, slot);
+                        }
+                    }
+                    PropPatch::ScrollStickEnd { slot, on } => {
+                        let moved = nodes.update_scroller(
+                            slot,
+                            |s| {
+                                s.stick_end = on;
+                                if on {
+                                    s.offset = s.max_offset();
+                                }
+                            },
+                            &mut write,
+                        );
+                        if moved.is_some() {
+                            scrolled = true;
+                            self.queue_scroll_event(upd.item, slot);
+                        }
+                    }
+                    PropPatch::ScrollTo { slot, rect } => {
+                        // The smallest move that brings the rectangle into view, per axis.
+                        let moved = nodes.update_scroller(
+                            slot,
+                            |s| {
+                                for k in 0..2 {
+                                    let (lo, len, view) = (rect[k], rect[k + 2], s.viewport[k + 2]);
+                                    if lo < s.offset[k] {
+                                        s.offset[k] = lo;
+                                    } else if lo + len > s.offset[k] + view {
+                                        s.offset[k] = lo + len - view;
+                                    }
+                                }
+                            },
+                            &mut write,
+                        );
+                        if moved.is_some() {
+                            scrolled = true;
+                            self.queue_scroll_event(upd.item, slot);
+                        }
+                    }
                 }
+            }
+            if scrolled {
+                // The scrolled content moved inside the item: its box is redrawn.
+                let bounds = self.row_text_bounds(row);
+                self.damage_row(row, &bounds);
+            }
+            let it = &mut self.items[upd.item as usize];
+            if upd.size_serial != 0 {
+                it.size_serial_drawn = upd.size_serial;
+            }
+            if upd.natural.is_some() {
+                it.natural = upd.natural;
             }
             if let Some(opaque) = upd.opaque {
                 self.items[upd.item as usize].opaque = opaque;
@@ -1348,11 +1474,8 @@ impl<H: Host> Stage<H> {
 
     /// Content's arena is full: create a block and hand it over.
     fn grant_block(&mut self) {
-        match self.gpu.create_arena_block() {
-            Ok((block, grant)) => match self.bindings.add_block(block) {
-                Ok(index) => self.links.ui_tx.send(UiEvent::Block { index, grant }),
-                Err(_) => self.counters.frames_skipped += 1,
-            },
+        match self.gfx.new_block() {
+            Ok((index, grant)) => self.links.ui_tx.send(UiEvent::Block { index, grant }),
             Err(_) => self.counters.frames_skipped += 1,
         }
     }
@@ -1408,7 +1531,7 @@ impl<H: Host> Stage<H> {
 
     fn report(&mut self) -> StageReport {
         // Let the frames in flight finish so their records are complete.
-        let _ = self.gpu.wait_idle();
+        self.gfx.wait_idle();
         for slot in 0..FRAME_SLOTS {
             if let Some(f) = self.in_flight[slot].take() {
                 let _ = epoll::delete(&self.epoll, &f.fd);
@@ -1434,7 +1557,7 @@ impl<H: Host> Stage<H> {
             Ok(()) => self.in_flight[slot] = Some(InFlight { fd, serial, output, class, predicted_ns }),
             // Cannot watch it: treat the frame as complete once the queue is idle. Not expected.
             Err(_) => {
-                let _ = self.gpu.wait_idle();
+                self.gfx.wait_idle();
                 self.frame_completed(serial, slot, output, class, predicted_ns);
             }
         }

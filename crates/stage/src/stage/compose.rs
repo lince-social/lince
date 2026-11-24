@@ -22,6 +22,7 @@
 
 use super::{MAX_OUTPUTS, OutputState, Stage};
 use crate::geom::IRect;
+use super::gfx::{Gfx, VulkanGfx};
 use crate::gpu::{AcquireWait, FrameEncoder, GpuResult, GridParams, LoadKind, SubmitInfo, Submitted, TargetImage};
 use crate::host::{CursorUpdate, Host, PresentInfo};
 use crate::measure::{FrameCounts, FrameRec, MissReason};
@@ -110,6 +111,18 @@ pub(super) fn damage_edges_in(shell: &Shell, outputs: &mut [OutputState], row: R
         }
         out.dirty = true;
     }
+}
+
+/// With no GPU: stages a table's dirty ranges into memory that is dropped, so the table's
+/// bookkeeping (dirty ranges, counters) is the same as with one.
+fn flush_table_null<T: Pod>(sink: &mut crate::scene::table::VecSink, table: &mut Table<T>, n: &mut FrameCounts) -> GpuResult<()> {
+    if table.dirty().is_empty() {
+        return Ok(());
+    }
+    n.nodes_written += table.dirty().slots();
+    let regions = table.flush(sink)?;
+    n.table_regions += regions.as_slice().len() as u32;
+    Ok(())
 }
 
 /// Stages a table's dirty ranges and records its copy (C2.3 `flush` and `record`).
@@ -555,7 +568,7 @@ impl<H: Host> Stage<H> {
             return None;
         }
         if !old.range.is_empty() {
-            let last = self.frames.last_submitted();
+            let last = self.gfx.last_submitted();
             if last <= self.last_completed {
                 self.arena_alloc.free(old.range);
             } else {
@@ -597,7 +610,7 @@ impl<H: Host> Stage<H> {
     fn pack_summaries(&mut self, vi: u32) {
         use crate::scene::drawlist::OWNER_MANY;
         use crate::scene::types::{BLOCK_PRIMS, BLOCK_SHIFT, Prim};
-        let Stage { lists, items, shell, bindings, scratch_prims, .. } = self;
+        let Stage { lists, items, shell, gfx, scratch_prims, .. } = self;
         let list = &mut lists[vi as usize];
         let pl = &shell.placements;
         let is_summary = |list: &crate::scene::drawlist::DrawList, i: usize| -> bool {
@@ -626,7 +639,7 @@ impl<H: Host> Stage<H> {
                 let (block, first, count) = ((cmd.first_instance >> BLOCK_SHIFT) as u16, cmd.first_instance & (BLOCK_PRIMS - 1), cmd.instance_count as usize);
                 let at = scratch_prims.len();
                 scratch_prims.resize(at + count, Prim::rect(crate::scene::types::Kind::Rect, [0.0; 4], 0, 0, StyleId(0), 0, 0));
-                if bindings.block(block).is_none_or(|b| b.read(first, &mut scratch_prims[at..]).is_err()) {
+                if !gfx.read_prims(block, first, &mut scratch_prims[at..]) {
                     return; // leave the list unpacked
                 }
                 i += 1;
@@ -668,10 +681,62 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    /// Steps 9–11 with no GPU (the null host): the same staging, region and command filtering,
+    /// into memory that is dropped at the next frame. The frame completes as it is "submitted".
+    fn record_null(&mut self, o: usize, serial: u64, target: TargetImage, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT], n: &mut FrameCounts) -> GpuResult<Recorded> {
+        let filter_below = self.config().filter_below;
+        let Stage { gfx, tables, text, shell, lists, outputs, upload_scratch, rows_scratch, cmd_scratch, .. } = self;
+        let Gfx::Null(null) = gfx else {
+            return Err(crate::gpu::GpuError::Missing("the null backend".into()));
+        };
+        null.sink.0.clear();
+        upload_scratch.clear();
+        rows_scratch.clear();
+        text.take_uploads(&mut null.sink, &mut tables.raster_entries, UPLOAD_BUDGET_BYTES, upload_scratch, rows_scratch)?;
+        for &row in rows_scratch.iter() {
+            let h = shell.placements.half_ext[row as usize];
+            damage_row_in(shell, outputs, row, &crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]));
+        }
+        let out = &mut outputs[o];
+        let bounds = out.damage.bounds();
+        let region = out.damage.for_age(target.age).for_drawing(bounds);
+        flush_table_null(&mut null.sink, &mut tables.roots, n)?;
+        flush_table_null(&mut null.sink, &mut tables.inners, n)?;
+        flush_table_null(&mut null.sink, &mut tables.clips, n)?;
+        flush_table_null(&mut null.sink, &mut tables.surfaces, n)?;
+        flush_table_null(&mut null.sink, &mut tables.exact_base, n)?;
+        flush_table_null(&mut null.sink, &mut tables.ladder_base, n)?;
+        flush_table_null(&mut null.sink, &mut tables.raster_entries, n)?;
+        let partial = !region.is_full() && region.coverage(bounds) < filter_below;
+        let (mut total_cmds, mut total_prims) = (0u32, 0u64);
+        for vf in views.iter().flatten() {
+            let list = &lists[vf.id as usize];
+            if partial {
+                cmd_scratch.resize(list.cmds.len(), DrawCmd::default());
+                let kept = list.filter_into(&region, &shell.views[vf.id as usize], &shell.placements, cmd_scratch);
+                total_prims += cmd_scratch[..kept].iter().map(|c| c.instance_count as u64).sum::<u64>();
+                total_cmds += kept as u32;
+            } else {
+                total_prims += list.prims;
+                total_cmds += list.cmds.len() as u32;
+            }
+        }
+        null.last_submitted = serial;
+        let staging_bytes = null.sink.0.len() as u64;
+        Ok(Recorded { submitted: Submitted { serial, slot: 0, fence: None, present_wait: None, staging_bytes }, region, commands: total_cmds, prims: total_prims, t_recorded: now_ns() })
+    }
+
     /// Steps 9–11: stage, record, submit.
     fn record(&mut self, o: usize, serial: u64, target: TargetImage, wait: Option<AcquireWait>, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT], n: &mut FrameCounts) -> GpuResult<Recorded> {
+        if self.gfx.is_null() {
+            return self.record_null(o, serial, target, views, n);
+        }
         let filter_below = self.config().filter_below;
-        let Stage { frames, bindings, pipelines, tables, text, shell, lists, outputs, upload_scratch, rows_scratch, cmd_scratch, .. } = self;
+        let Stage { gfx, tables, text, shell, lists, outputs, upload_scratch, rows_scratch, cmd_scratch, .. } = self;
+        let Gfx::Vulkan(vk) = gfx else {
+            return Err(crate::gpu::GpuError::Missing("a Vulkan device".into()));
+        };
+        let VulkanGfx { frames, bindings, pipelines, .. } = &mut **vk;
 
         // Before anything is changed: is there room for this frame's transient data?
         let commands: u64 = views.iter().flatten().map(|v| lists[v.id as usize].cmds.len() as u64).sum();

@@ -1,0 +1,139 @@
+//! The null host: outputs with a virtual vblank and no GPU behind them (DECISIONS.md D-60).
+//!
+//! Paired with a Stage built by `Stage::new_null`, it lets the Stage and Content run together
+//! without a device: every frame is composed as on a display plane — at its latch, for its
+//! vblank, with the same damage, draw lists and clocks — and "completes" at once; it flips at the
+//! first virtual vblank at or after its target, as an atomic commit would. Each output's vblank
+//! is `phase + k · period` on `CLOCK_MONOTONIC`. An output with no frame pending holds no timer.
+
+use super::headless::HeadlessOutput;
+use super::{AcquiredTarget, CursorUpdate, Host, HostEvent, OutputDesc, OutputId, PresentInfo};
+use crate::gpu::target::TargetFormat;
+use crate::gpu::TargetImage;
+use crate::scene::damage::Region;
+use crate::time::{NS_PER_SEC, Ns, now_ns};
+use rustix::time::{Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec, timerfd_create, timerfd_settime};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+
+#[derive(Clone, Copy, Debug)]
+struct Pending {
+    serial: u64,
+    check_at: Ns,
+    done: bool,
+}
+
+struct Out {
+    width: u32,
+    height: u32,
+    /// Frames shown so far: the age of the one virtual image is 1 after the first.
+    shown: u64,
+    pending: Option<Pending>,
+    timer: OwnedFd,
+    period_ns: u64,
+}
+
+/// Outputs with virtual vblanks and no images.
+pub struct NullHost {
+    descs: Vec<OutputDesc>,
+    outs: Vec<Out>,
+    /// Frames presented, per output (for tests).
+    pub presented: Vec<u64>,
+}
+
+impl std::fmt::Debug for NullHost {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NullHost").field("outputs", &self.descs).finish()
+    }
+}
+
+fn arm_timer(fd: &OwnedFd, at: Ns) {
+    let spec = Itimerspec { it_interval: Timespec { tv_sec: 0, tv_nsec: 0 }, it_value: Timespec { tv_sec: (at / NS_PER_SEC) as i64, tv_nsec: (at % NS_PER_SEC).max(1) as i64 } };
+    let _ = timerfd_settime(fd, TimerfdTimerFlags::ABSTIME, &spec);
+}
+
+impl NullHost {
+    pub fn new(outputs: &[HeadlessOutput]) -> std::io::Result<NullHost> {
+        let start = now_ns();
+        let mut descs = Vec::new();
+        let mut outs = Vec::new();
+        for o in outputs {
+            let timer = timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC)?;
+            descs.push(OutputDesc {
+                name: o.name.clone(),
+                width: o.width,
+                height: o.height,
+                period_ns: o.period_ns,
+                scale: o.scale,
+                phase: Some(start + o.phase_offset_ns),
+                present_latency_ns: 0,
+                needs_present_wait: false,
+                reports_presentation: false,
+                shows_at_once_when_idle: false,
+            });
+            outs.push(Out { width: o.width, height: o.height, shown: 0, pending: None, timer, period_ns: o.period_ns });
+        }
+        let presented = vec![0; outs.len()];
+        Ok(NullHost { descs, outs, presented })
+    }
+}
+
+impl Host for NullHost {
+    fn outputs(&self) -> &[OutputDesc] {
+        &self.descs
+    }
+
+    fn sources(&self) -> Vec<BorrowedFd<'_>> {
+        self.outs.iter().map(|o| o.timer.as_fd()).collect()
+    }
+
+    fn target_formats(&self) -> Vec<TargetFormat> {
+        Vec::new()
+    }
+
+    fn acquire(&mut self, o: OutputId) -> Option<AcquiredTarget> {
+        let out = self.outs.get(o)?;
+        if out.pending.is_some() {
+            return None;
+        }
+        Some(AcquiredTarget { image: TargetImage::null(out.width, out.height, u8::from(out.shown > 0)), wait: None })
+    }
+
+    fn present(&mut self, o: OutputId, frame: PresentInfo, _damage: &Region, _cursor: CursorUpdate) {
+        let Some(out) = self.outs.get_mut(o) else {
+            return;
+        };
+        out.pending = Some(Pending { serial: frame.serial, check_at: frame.target_vblank, done: false });
+        arm_timer(&out.timer, frame.target_vblank);
+        self.presented[o] += 1;
+    }
+
+    fn frame_completed(&mut self, o: OutputId, serial: u64, _t_done: Ns) {
+        if let Some(Some(p)) = self.outs.get_mut(o).map(|out| out.pending.as_mut())
+            && p.serial == serial
+        {
+            p.done = true;
+        }
+    }
+
+    fn poll(&mut self, now: Ns, events: &mut Vec<HostEvent>) {
+        for (o, out) in self.outs.iter_mut().enumerate() {
+            let Some(p) = out.pending.as_mut() else {
+                continue;
+            };
+            if now < p.check_at {
+                continue;
+            }
+            let mut buf = [0u8; 8];
+            let _ = rustix::io::read(&out.timer, &mut buf);
+            if p.done {
+                events.push(HostEvent::Flip { output: o, serial: p.serial, ts: p.check_at });
+                out.pending = None;
+                out.shown += 1;
+                events.push(HostEvent::TargetReady { output: o });
+            } else {
+                p.check_at += out.period_ns;
+                arm_timer(&out.timer, p.check_at);
+            }
+        }
+    }
+}

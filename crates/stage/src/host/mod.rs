@@ -8,12 +8,15 @@
 //!   first vblank at or after its target at which its GPU work has completed.
 //! - [`nested::NestedHost`]: windows in the running Wayland compositor, each with a Vulkan
 //!   swapchain (the ordinary-window host of `02` §4).
+//! - [`null::NullHost`]: virtual vblanks and no images, for a Stage with no GPU
+//!   (`Stage::new_null`): the Stage and Content tested together without a device.
 //!
 //! The display-plane host (KMS) comes in a later package; nothing in this interface is
 //! specific to the two hosts above, and every method takes an output index.
 
 pub mod headless;
 pub mod nested;
+pub mod null;
 
 use crate::gpu::{PresentWait, TargetImage};
 use crate::measure::InputClass;

@@ -389,6 +389,29 @@ differently from what it says; **interim** something that stands in until a late
   damaged when it landed, so other placements kept the wrong glyph until a full redraw. The
   image test caught it (`tests/partial_redraw.rs`).
 
+- **D-60 — With no GPU the Stage runs the same loop; frames complete as they are composed**
+  (gap: "a null host so Stage and Content can be tested headless"). The Stage's GPU objects
+  are one value, `Gfx::Vulkan` or `Gfx::Null`. With `Null`, Content's blocks and tables are plain
+  memory (D-51), table payloads and texture bytes are staged into memory that is dropped, nothing
+  is recorded, and a frame completes the instant it is composed; the null host
+  (`host::null::NullHost`) flips it at the first virtual vblank at or after its target. Clocks,
+  damage, draw lists, demand, transactions, the free ring and input routing are exactly those of
+  a device host, so a test that passes on the null host exercises the real Stage.
+
+- **D-61 — Inner nodes are a tree on the Stage; transforms, opacities and motion flags compose
+  with the parents; a scroller's content node is the one value a scroll changes** (gap: D-37
+  listed nested inner nodes as not built; Content's proposal of 24 November). Content gives each
+  node a parent (`PropPatch::Add { parent }`) and a local transform; the Stage writes the composed
+  `InnerGpu` and recomposes a subtree when a node, or a scroller's offset, changes: O(descendants).
+  `HIDDEN`, `SCALED`, `ROTATED` and `SCALING` pass down; `SCREEN_SIZED` does not. A scroller's
+  offset is clamped to the content and reported to Content once per turn (`UiEvent::Scroll`,
+  newest offset only). `ScrollAdjust` only moves the offset: a transaction that grows content
+  sends the new content size (`PropPatch::Scroll`) before the adjustment.
+
+- **D-62 — `ImeState` names the node its caret lives in** (deviation from Content's proposal,
+  which gave the caret in item space). A field inside a Stage-owned scroller does not know the
+  scroll offset; with the node named, the Stage maps the caret through the current transform.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

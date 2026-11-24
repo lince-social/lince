@@ -57,6 +57,12 @@ pub struct ItemContent {
     pub spans: Vec<Span>,
     /// Inner slots Content allocated for this item (released with it).
     pub inner_slots: Vec<u32>,
+    /// Serial of the newest `Configure` sent for the item.
+    pub size_serial: u32,
+    /// The `Configure` serial the drawn content was laid out for.
+    pub size_serial_drawn: u32,
+    /// Natural size Content reported, logical px.
+    pub natural: Option<[f32; 2]>,
 }
 
 impl ItemContent {

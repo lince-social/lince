@@ -281,7 +281,7 @@ struct StageStart {
 fn stage_main<H: Host>(gpu: Gpu, host: H, host_name: String, start: StageStart) -> Result<StageReport, String> {
     let StageStart { cfg, links, status, stats, content_start, content_links, dyn_start, dyn_links, raster_start, raster_links, info_tx } = start;
     let device = gpu.info().clone();
-    let fonts = FontDb::with_ui_face()?;
+    let fonts = crate::text::font::ui_font_db()?;
     let built = (|| {
         let (mut stage, grants) = Stage::new(gpu, host, links, cfg.stage, stats, status).map_err(|e| e.to_string())?;
         let built = build_scene(&mut stage, &cfg.scene, cfg.second_output, device, host_name)?;

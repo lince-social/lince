@@ -214,6 +214,15 @@ something that stands in until a later step.
   (rooms, models, terrain to come) and flat workspaces where cards may turn. Building without the
   feature `plane` puts every world on rapier.
 
+## Scope
+
+- **D-31 — Camera collision belongs to the World workstream; static colliders to this crate**
+  (coordinator, after round 1). `05g` §15 put the camera's sphere-and-slide on the physics thread;
+  instead it is a pure sweep query of the World workstream, which the Stage runs at compose so the
+  camera is latched late. This crate keeps the bodies, including the static colliders of rooms,
+  models and terrain, built from World's data (round 2, with a cheaper layout force pass and H1 at
+  2,048 members).
+
 ## H1
 
 Workload (`04d` §1, `05o` H1; `src/bin/h1.rs`): 1,000 cards of 280 × 112 units and 2,000 links

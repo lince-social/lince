@@ -50,6 +50,7 @@ members = [
     "crates/scene",
     "crates/components",
     "crates/world",
+    "crates/tools-boards",
     "crates/vendor/laya",
     "crates/vendor/flexaudio-mic",
     "crates/vendor/smithay-capture",

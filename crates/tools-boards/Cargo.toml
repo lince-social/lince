@@ -1,0 +1,11 @@
+[package]
+name = "lince-tools-boards"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Lists and boards on the content core: calendar, threads, communication, notifications, assertions, ontology."
+
+[dependencies]
+
+[lints]
+workspace = true

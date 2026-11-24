@@ -321,7 +321,9 @@ something that stands in until a later round.
   and `copy` are filled at once; later frames and `copy_with_damage` at the source's next change).
   The Stage answers `capture_done(frame, damage, time, transform)` or `capture_failed`. The
   compositor checks buffers against the session's constraints first: size, and a format among the
-  8-bit RGB shared-memory formats and the RGB subset of the Stage's dmabuf formats. A session's
+  8-bit RGB shared-memory formats and the Stage's capture formats (`Config::capture_formats` or
+  `set_capture_formats`: formats it verified as colour attachments; without them, the RGB subset
+  of its sampling formats). New capture formats reach running sessions as new constraints. A session's
   first frame always reports full damage. A frame the Stage holds is withdrawn with
   `CaptureFrameCancelled` when its client lets go of it, its session stops, or its source changes
   size (the client then gets new constraints and reallocates). `ShmDesc::write_rect` writes a

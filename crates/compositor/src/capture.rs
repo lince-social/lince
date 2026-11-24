@@ -173,10 +173,23 @@ impl State {
         }
     }
 
-    /// Dmabuf formats offered as capture targets: the RGB subset of what the Stage imports.
+    /// Dmabuf formats offered as capture targets: the Stage's render-target formats when it gave
+    /// them, else the RGB subset of what it imports.
     fn capture_dmabuf_formats(&self) -> Vec<(u32, Vec<u64>)> {
         let Some(d) = &self.config.dmabuf else { return Vec::new() };
-        d.formats.iter().filter(|(f, _)| CAPTURE_FOURCCS.contains(f)).map(|(f, m)| (*f, m.clone())).collect()
+        match &self.config.capture_formats {
+            Some(f) => f.iter().map(|(f, m)| (*f, m.clone())).collect(),
+            None => d.formats.iter().filter(|(f, _)| CAPTURE_FOURCCS.contains(f)).map(|(f, m)| (*f, m.clone())).collect(),
+        }
+    }
+
+    /// The Stage's render-target formats for capture changed: running sessions hear the new
+    /// constraints (a frame in flight with an unsuitable buffer then fails when it is answered).
+    pub(crate) fn set_capture_formats(&mut self, formats: std::collections::BTreeMap<u32, Vec<u64>>) {
+        self.config.capture_formats = Some(formats);
+        for id in self.sessions_of(|r| matches!(r.kind, SessionKind::Ext(_))) {
+            self.send_constraints(id);
+        }
     }
 
     /// Sends an ext session its buffer constraints: size, shared-memory and GPU formats.

@@ -740,6 +740,9 @@ pub struct Config {
     /// Offer content-update timing (`commit-timing-v1`, `fifo-v1`): only when the Stage honours
     /// [`crate::SurfaceCommit::target_time`] and the FIFO barriers when it latches content.
     pub content_timing: bool,
+    /// dmabuf formats the Stage renders capture frames into (verified as colour attachments), on
+    /// `dmabuf.main_device`. `None`: the 8-bit RGB subset of `dmabuf.formats`.
+    pub capture_formats: Option<std::collections::BTreeMap<u32, Vec<u64>>>,
 }
 
 impl Default for Config {
@@ -755,6 +758,7 @@ impl Default for Config {
             default_scale: 1.0,
             explicit_sync: false,
             content_timing: false,
+            capture_formats: None,
         }
     }
 }

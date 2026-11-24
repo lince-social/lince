@@ -478,6 +478,13 @@ impl Compositor {
         self.state.capture_failed(frame, reason);
     }
 
+    /// The dmabuf formats the Stage can render capture frames into (verified colour
+    /// attachments); running sessions get the new constraints. Also settable at start through
+    /// [`Config::capture_formats`].
+    pub fn set_capture_formats(&mut self, formats: std::collections::BTreeMap<u32, Vec<u64>>) {
+        self.state.set_capture_formats(formats);
+    }
+
     /// Ends a capture session (the person stopped sharing).
     pub fn stop_capture(&mut self, session: CaptureSessionId) {
         self.state.stop_capture(session);

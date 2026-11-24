@@ -46,6 +46,7 @@ struct Handle {
 struct Session {
     size: Option<(u32, u32)>,
     shm_formats: Vec<u32>,
+    dmabuf_formats: Vec<(u32, Vec<u64>)>,
     done: u32,
     stopped: bool,
 }
@@ -211,6 +212,9 @@ impl Dispatch<session_v1::ExtImageCopyCaptureSessionV1, Tag> for Cap {
                 wayland_client::WEnum::Value(f) => f as u32,
                 wayland_client::WEnum::Unknown(f) => f,
             }),
+            session_v1::Event::DmabufFormat { format, modifiers } => {
+                s.dmabuf_formats.push((format, modifiers.as_chunks::<8>().0.iter().map(|m| u64::from_ne_bytes(*m)).collect()))
+            }
             session_v1::Event::Done => s.done += 1,
             session_v1::Event::Stopped => s.stopped = true,
             _ => {}
@@ -586,3 +590,37 @@ fn grim_captures_the_output_and_only_allowed_windows() {
     let (ok, image, _) = run_grim(&mut h, &["-T", &ident, "-t", "ppm", "-"], [0, 0, 0]);
     assert!(!ok && image.is_empty());
 }
+
+#[test]
+fn capture_targets_use_the_stages_render_formats() {
+    let ab24 = u32::from_le_bytes(*b"AB24");
+    let nv12 = u32::from_le_bytes(*b"NV12");
+    let mut sampling = std::collections::BTreeMap::new();
+    sampling.insert(XR24, vec![0u64, 0x0100_0000_0000_0001]);
+    sampling.insert(nv12, vec![0u64]);
+    let mut render = std::collections::BTreeMap::new();
+    render.insert(XR24, vec![0u64]);
+    let config = Config {
+        dmabuf: Some(DmabufConfig::new((226 << 8) | 128, sampling)),
+        capture_formats: Some(render),
+        ..Config::default()
+    };
+    let mut h = Harness::with_config(config);
+    let mut cap = CapClient::new(&mut h, capture_caps());
+    let output = cap.st.output.clone().expect("output");
+    let source = cap.st.out_src.as_ref().expect("output sources").create_source(&output, &cap.qh, ());
+    let _session = cap.st.copy.as_ref().expect("copy").create_session(&source, copy_v1::Options::empty(), &cap.qh, Tag(1));
+    cap.sync(&mut h);
+    // Exactly the render formats: no tiled modifier and no NV12 that are only sampled.
+    assert_eq!(cap.st.sessions[&1].dmabuf_formats, vec![(XR24, vec![0])]);
+
+    // New render formats reach the running session as new constraints.
+    let mut render = std::collections::BTreeMap::new();
+    render.insert(ab24, vec![0u64]);
+    h.comp.set_capture_formats(render);
+    cap.sync(&mut h);
+    let s = &cap.st.sessions[&1];
+    assert_eq!(s.done, 2);
+    assert_eq!(s.dmabuf_formats.last(), Some(&(ab24, vec![0])));
+}
+

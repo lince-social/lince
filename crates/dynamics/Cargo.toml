@@ -6,6 +6,18 @@ publish = false
 description = "The physics thread of the new interface core: rigid bodies, Areas of Influence, the graph layout, pose snapshots."
 
 [dependencies]
+# The design's engine (`04c` C10): double precision, the batched SIMD solver (always on since 0.32),
+# no `enhanced-determinism`. Same version as the calibration program (`crates/calibration`).
+rapier3d-f64 = "=0.36.1"
+lince-wire = { path = "../wire" }
+# Versions pinned to the root Cargo.lock.
+rtrb = "=0.3.5"
+crossbeam-utils = "=0.8.23"
+rustc-hash = "=2.1.3"
+
+[[bin]]
+name = "dynamics-h1"
+path = "src/bin/h1.rs"
 
 [lints]
 workspace = true

@@ -1,1 +1,31 @@
-//! The physics thread of the new interface core (`02f` Part 12, `04c`, `05g`, `05z`).
+//! The physics thread of the new interface core (`02f` Part 12, `04c` C10 and C13, `05g` §1–6,
+//! `05z`).
+//!
+//! - [`world`]: one workspace's physics — rigid bodies on rapier3d-f64 at a fixed 1/120 s,
+//!   held bodies, sleep, Areas, the graph layout, batches settled "after physics steps",
+//!   triggers; deterministic for a given `(tick, command)` log.
+//! - [`thread`]: the thread that owns the worlds, on `lince-wire`'s rings; one snapshot of every
+//!   changed body per tick; parked when every world is at rest.
+//! - [`areas`], [`graph`], [`geom`]: the laws of Areas and of the relation view's layout.
+//! - [`triggers`]: Record triggers as a pure decision.
+//! - [`ring`]: the snapshot exchange slot proposed for `lince-wire`.
+//! - [`contract`]: `lince-wire`'s types, and the additions proposed for it.
+//!
+//! Decisions taken where the design leaves a gap or where this crate departs from it:
+//! `DECISIONS.md`.
+
+pub mod areas;
+pub mod contract;
+pub mod geom;
+pub mod graph;
+pub mod ring;
+pub mod thread;
+pub mod triggers;
+pub mod world;
+
+pub use contract::*;
+pub use thread::{Config, Links, LocalEnds, Report, WorldLog, local_links, replay, spawn};
+pub use world::{Outbox, StepStats, World, WorldCmd};
+
+/// The physics engine, for tools that inspect it.
+pub use rapier3d_f64 as rapier;

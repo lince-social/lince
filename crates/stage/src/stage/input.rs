@@ -164,8 +164,8 @@ pub(crate) enum Grab {
     Program { window: WindowId, button: u32 },
     /// The camera follows the pointer: `anchor` (world) stays under it.
     Pan { view: u32, anchor: [f64; 2] },
-    /// The item follows the pointer at the offset of the press.
-    Move { row: Row, offset: [f64; 2] },
+    /// The item follows the pointer at the offset of the press; `start` is its centre then.
+    Move { row: Row, offset: [f64; 2], start: [f64; 2] },
     /// The named edges follow the pointer.
     Resize { row: Row, edges: u8, start: [f64; 2], size: [f32; 2], pos: [f64; 2] },
     /// A selection rectangle from `start` (world).
@@ -425,9 +425,10 @@ impl<H: Host> Stage<H> {
                     self.user_camera(view, centre, zoom);
                 }
             }
-            Grab::Move { row, offset } => {
+            Grab::Move { row, offset, .. } => {
                 if let Some((_, world)) = self.view_at(o, pos) {
                     self.move_row(row, world[0] - offset[0], world[1] - offset[1]);
+                    self.hold_moved(row);
                 }
             }
             Grab::Resize { row, edges, start, size, pos: p0 } => {
@@ -550,7 +551,11 @@ impl<H: Host> Stage<H> {
                     self.set_focus(Target::None, false);
                 }
                 let p = self.shell.placements.resolved[row as usize].pos;
-                self.seat.grab = Grab::Move { row, offset: [world[0] - p[0], world[1] - p[1]] };
+                self.seat.grab = Grab::Move { row, offset: [world[0] - p[0], world[1] - p[1]], start: [p[0], p[1]] };
+                // A graph card is held in Dynamics: kinematic, pushing its neighbours (`05d` §4).
+                if self.is_graph_body(row) {
+                    self.hold_body(row);
+                }
             }
             (Gesture::Resize(edges), Hit::Item { row, world, .. } | Hit::Window { row, world, .. }) => {
                 let h = self.shell.placements.half_ext[row as usize];
@@ -584,12 +589,25 @@ impl<H: Host> Stage<H> {
                 self.seat.router.route(ev, now, &mut out);
                 self.seat.deliveries = out;
             }
-            Grab::Move { row, .. } | Grab::Resize { row, .. } => {
+            Grab::Move { row, start, .. } => {
                 self.counters.gestures_ended += 1;
-                // A derived card the user moved or resized becomes a member (`05y`, the Program's
-                // saved overrides).
-                if let ContentRef::Native(item) = self.shell.placements.content[row as usize] {
-                    self.card_changed_by_user(item);
+                // A held graph card joins the layout again.
+                self.release_body(row);
+                // Saved: one batch for the action; a derived card becomes a saved member (J-21).
+                let p = self.shell.placements.resolved[row as usize].pos;
+                if p[0] != start[0] || p[1] != start[1] {
+                    self.placement_changed_by_user(row, false);
+                }
+            }
+            Grab::Resize { row, size, pos, .. } => {
+                self.counters.gestures_ended += 1;
+                let h = self.shell.placements.half_ext[row as usize];
+                let p = self.shell.placements.resolved[row as usize].pos;
+                if [2.0 * h[0], 2.0 * h[1]] != size || p[0] != pos[0] || p[1] != pos[1] {
+                    if self.is_graph_body(row) {
+                        self.body_resized(row);
+                    }
+                    self.placement_changed_by_user(row, true);
                 }
             }
             other => {
@@ -832,10 +850,16 @@ impl<H: Host> Stage<H> {
     /// When the input part of the loop must run next: the barrier's deadline or the next key
     /// repeat.
     pub(crate) fn input_deadline(&self) -> Option<Ns> {
-        match (self.seat.router.deadline(), self.seat.keyboard.repeat_due()) {
+        let d = match (self.seat.router.deadline(), self.seat.keyboard.repeat_due()) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
+        };
+        // Items waiting for room in a ring are retried every millisecond until they fit.
+        if self.links.ui_tx.spilled() > 0 || self.links.dyn_cmd.spilled() > 0 {
+            let soon = now_ns() + 1_000_000;
+            return Some(d.map_or(soon, |d| d.min(soon)));
         }
+        d
     }
 
     /// Moves keyboard focus (the Stage decides: a click, a binding). With `follow`, the camera
@@ -1016,6 +1040,11 @@ impl<H: Host> Stage<H> {
             self.seat.deliveries = out;
             self.flush_deliveries();
         }
+        // The held graph card's newest target: one Hold per turn.
+        self.flush_hold();
+        // What waited for room in the rings to Content and Dynamics.
+        self.links.ui_tx.flush();
+        self.links.dyn_cmd.flush();
         if self.seat.keyboard.repeat_due().is_some_and(|d| now_ns() >= d) {
             if !self.seat.router.focus().is_native() {
                 self.seat.keyboard.cancel_repeat();

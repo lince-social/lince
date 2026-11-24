@@ -9810,6 +9810,7 @@ version = "0.1.0"
 dependencies = [
  "ash",
  "bytemuck",
+ "lince-scene",
  "lince-wire",
  "naga",
  "parley",

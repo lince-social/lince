@@ -1,0 +1,234 @@
+//! The graph arrangement through Dynamics on a Stage with no GPU (`05g` §5–6, C13; `05y` §3):
+//! the test plays Content and Dynamics, reading the commands the Stage sends and answering with
+//! the events and snapshots Dynamics would publish.
+
+use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
+use lince_stage::shell::placements::{Authority, Pose};
+use lince_stage::stage::PointerCtl;
+use lince_stage::stage::proto::StageCtl;
+use lince_wire::{
+    Arrangement, BodyKind, ContentEnds, CursorShape, DynCmd, DynEvent, DynamicsEnds, EdgeSpec, GraphLayout, HitMap, HitRegion, ItemId, ItemUpdate, NO_GROUP, NodeRef, ShellRequest, SpawnMode, SpawnRow, StyleId, Txn, UiEvent,
+    Vel, button, hit_flags,
+};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+/// An owner of 2,000 × 2,000 centred at the origin; the view at the origin, zoom 1.
+fn start() -> (StageHandle, ContentEnds, DynamicsEnds, ItemId) {
+    let (ends, content, dynamics) = lince_wire::channels().expect("channels");
+    let (stage, _grants, owner) = spawn_null(NullStageConfig::default(), ends, |s| {
+        let ws = s.add_workspace();
+        let v = s.add_view(0, ws);
+        s.set_camera(v, [0.0, 0.0], 1.0);
+        s.add_item(ws, Pose::flat(0.0, 0.0), [1_000.0, 1_000.0, 0.0], 0xFF10_1010, Authority::Authored).expect("owner")
+    })
+    .expect("stage");
+    (stage, content, dynamics, owner)
+}
+
+fn send(content: &mut ContentEnds, turn: u64, f: impl FnOnce(&mut Txn)) {
+    let mut txn = Box::new(Txn { turn, ..Default::default() });
+    f(&mut txn);
+    content.txn_tx.send(txn);
+    content.txn_tx.flush();
+}
+
+fn row(key: u64) -> SpawnRow {
+    SpawnRow { key, record: 1_000 + key, order: key as u32, group: [NO_GROUP, NO_GROUP], size: [280.0, 112.0], title: "card".into(), colour: 0xFF30_3030 }
+}
+
+/// Commands the Stage sent to Dynamics until `stop` says enough.
+fn commands(dynamics: &mut DynamicsEnds, mut stop: impl FnMut(&DynCmd) -> bool) -> Vec<DynCmd> {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let mut out = Vec::new();
+    while Instant::now() < deadline {
+        while let Some(c) = dynamics.cmd_rx.recv() {
+            let done = stop(&c);
+            out.push(c);
+            if done {
+                return out;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    panic!("timed out; got {out:?}");
+}
+
+/// The cards of the next `Spawned`, and the owner Areas Content learnt before it.
+fn spawned_with_areas(content: &mut ContentEnds) -> (Vec<(u64, ItemId)>, Vec<(ItemId, u32, u32, u32)>) {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let mut areas = Vec::new();
+    while Instant::now() < deadline {
+        while let Some(e) = content.ui_rx.recv() {
+            match e {
+                UiEvent::Spawned { items, .. } => return (items, areas),
+                UiEvent::AreaOf { item, key, world, area } => areas.push((item, key, world, area)),
+                _ => {}
+            }
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    panic!("no Spawned");
+}
+
+fn spawned(content: &mut ContentEnds) -> Vec<(u64, ItemId)> {
+    spawned_with_areas(content).0
+}
+
+fn item_box(stage: &mut StageHandle, item: ItemId) -> ([f64; 2], [f32; 2]) {
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::ItemBox { item, reply: tx });
+    rx.recv_timeout(Duration::from_secs(2)).expect("reply").expect("a placement")
+}
+
+fn visible_rows(stage: &mut StageHandle) -> usize {
+    stage.probe(0).expect("probe").visible.len()
+}
+
+#[test]
+fn cards_spawned_after_physics_stay_hidden_until_dynamics_places_them_at_rest() {
+    let (mut stage, mut content, mut dynamics, owner) = start();
+    let layout = GraphLayout { link_spacing: 90.0, ..GraphLayout::default() };
+    send(&mut content, 1, |t| {
+        t.shell.push(ShellRequest::Arrange { owner, arrangement: Arrangement::Graph(layout) });
+        t.shell.push(ShellRequest::Spawn { owner, batch: 1, rows: vec![row(1), row(2), row(3)], mode: SpawnMode::AfterPhysics { ticks: 0 } });
+    });
+    // The world of workspace 0, the owner's own Area with its layout, then one batch to settle.
+    let cmds = commands(&mut dynamics, |c| matches!(c, DynCmd::SettleBatch { .. }));
+    assert!(matches!(cmds[0], DynCmd::World { world: 0, ref settings } if settings.physics), "{cmds:?}");
+    let area = cmds.iter().find_map(|c| match c {
+        DynCmd::SetArea { world: 0, area, spec } if spec.graph == Some(layout) && spec.own_cards_only => Some(*area),
+        _ => None,
+    });
+    let area = area.expect("the owner's Area");
+    let Some(DynCmd::SettleBatch { world: 0, batch, bodies, ticks: SpawnMode::DEFAULT_TICKS }) = cmds.last() else {
+        panic!("a batch of the default length: {cmds:?}");
+    };
+    assert_eq!(bodies.len(), 3);
+    assert!(bodies.iter().all(|(_, b)| b.source == Some(area) && b.kind == BodyKind::Dynamic && b.size == [280.0, 112.0]));
+    assert_eq!(bodies.iter().map(|(_, b)| b.record).collect::<Vec<_>>(), vec![Some(1_001), Some(1_002), Some(1_003)]);
+    // Content learns the Area's id, to give it rules, before the cards.
+    let (items, areas) = spawned_with_areas(&mut content);
+    assert_eq!(areas, vec![(owner, 0, 0, area)]);
+    // While Dynamics settles the batch, only the owner is visible.
+    assert!(stage.wait_until(Duration::from_secs(3), |s| s.frames[0].load(std::sync::atomic::Ordering::Relaxed) > 0), "a frame");
+    assert_eq!(visible_rows(&mut stage), 1, "the cards are hidden");
+    // Dynamics publishes the settled poses, then says the batch joined.
+    let rows: Vec<u32> = bodies.iter().map(|(r, _)| *r).collect();
+    let mut snap = dynamics.snapshots.buffer();
+    snap.tick = 120;
+    snap.t_ns = lince_wire::now_ns();
+    snap.settled = true;
+    snap.poses = rows.iter().enumerate().map(|(k, &r)| (r, Pose::flat(-400.0 + 400.0 * k as f64, 150.0), Vel::default())).collect();
+    dynamics.snapshots.publish(snap);
+    dynamics.evt_tx.send(DynEvent::Placed { batch: *batch, rows: rows.clone().into() });
+    dynamics.evt_tx.flush();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < deadline && visible_rows(&mut stage) < 4 {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(visible_rows(&mut stage), 4, "the cards appear");
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < deadline && item_box(&mut stage, items[2].1).0 != [400.0, 150.0] {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    for (k, &(_, item)) in items.iter().enumerate() {
+        assert_eq!(item_box(&mut stage, item).0, [-400.0 + 400.0 * k as f64, 150.0], "at rest where Dynamics placed it");
+    }
+    stage.stop().expect("clean stop");
+}
+
+#[test]
+fn a_graph_owners_edges_are_its_cards_links_and_a_drag_holds_then_releases_a_card() {
+    let (mut stage, mut content, mut dynamics, owner) = start();
+    send(&mut content, 1, |t| {
+        t.shell.push(ShellRequest::Arrange { owner, arrangement: Arrangement::Graph(GraphLayout::default()) });
+        t.shell.push(ShellRequest::Spawn { owner, batch: 1, rows: vec![row(1), row(2)], mode: SpawnMode::AtSource });
+    });
+    // The owner's start sends the (empty) links once; the spawn's bodies, then the links again.
+    let mut links_sent = 0;
+    let cmds = commands(&mut dynamics, |c| {
+        links_sent += usize::from(matches!(c, DynCmd::SetLinks { .. }));
+        links_sent == 2
+    });
+    let bodies: Vec<(u32, [f64; 3])> = cmds
+        .iter()
+        .filter_map(|c| match c {
+            DynCmd::AddBody { world: 0, row, body } => Some((*row, body.pose.pos)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(bodies.len(), 2, "cards spawned at the source are bodies at once: {cmds:?}");
+    let items = spawned(&mut content);
+    // The cards start on a spiral around the owner, where their bodies are.
+    for (k, &(_, item)) in items.iter().enumerate() {
+        let (c, _) = item_box(&mut stage, item);
+        assert_eq!([c[0], c[1], 0.0], bodies[k].1);
+    }
+    // The owner's arrows become the world's links.
+    send(&mut content, 2, |t| {
+        t.shell.push(ShellRequest::SetEdges { owner, edges: vec![EdgeSpec { a: items[1].1, b: items[0].1, style: StyleId(0), colour: 0xFFFF_FFFF, flags: 0 }] });
+    });
+    let cmds = commands(&mut dynamics, |c| matches!(c, DynCmd::SetLinks { links, .. } if !links.is_empty()));
+    let Some(DynCmd::SetLinks { world: 0, links }) = cmds.last() else {
+        panic!("{cmds:?}");
+    };
+    let (ra, rb) = (bodies[0].0, bodies[1].0);
+    assert_eq!(&**links, &[(ra.min(rb), ra.max(rb))]);
+    // A right drag on card 1 holds it, follows the pointer, and releases it into the layout. The
+    // card needs a body region (an item is transparent without one), on screen.
+    let map = std::sync::Arc::new(HitMap::new(vec![HitRegion::rect([0.0, 0.0, 280.0, 112.0], NodeRef(1), 1, hit_flags::DRAG, CursorShape::Default)]));
+    send(&mut content, 3, |t| t.items.push(ItemUpdate { item: items[0].1, hit: Some(map), ..Default::default() }));
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        // A map alone damages nothing: a forced frame carries its turn to the screen.
+        stage.send(StageCtl::Redraw { output: 0 });
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::HitProbe { item: items[0].1, reply: tx });
+        let p = rx.recv_timeout(Duration::from_secs(2)).expect("probe");
+        if !p.maps.is_empty() && p.flipped_turn.iter().all(|&t| t >= 3) {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the map reached the screen");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let (c, _) = item_box(&mut stage, items[0].1);
+    let at = [c[0] + 400.0, c[1] + 240.0];
+    stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Press { button: button::RIGHT } });
+    for k in 1..=5 {
+        stage.send(StageCtl::Pointer { output: 0, pos: [at[0] + 10.0 * k as f64, at[1]], kind: PointerCtl::Motion });
+    }
+    stage.send(StageCtl::Pointer { output: 0, pos: [at[0] + 50.0, at[1]], kind: PointerCtl::Release { button: button::RIGHT } });
+    let cmds = commands(&mut dynamics, |c| matches!(c, DynCmd::Release { .. }));
+    let holds: Vec<f64> = cmds.iter().filter_map(|c| if let DynCmd::Hold { row, target } = c { (*row == ra).then_some(target.pos[0]) } else { None }).collect();
+    assert!(!holds.is_empty() && holds.len() <= 6, "at most one hold per turn: {holds:?}");
+    assert_eq!(*holds.last().expect("hold"), c[0] + 50.0, "the last target is where the pointer let go");
+    assert!(matches!(cmds.last(), Some(DynCmd::Release { row }) if *row == ra));
+    assert_eq!(item_box(&mut stage, items[0].1).0, [c[0] + 50.0, c[1]], "drawn at the pointer");
+    stage.stop().expect("clean stop");
+}
+
+#[test]
+fn leaving_the_graph_removes_the_bodies_and_the_area_and_the_grid_takes_the_cards() {
+    let (mut stage, mut content, mut dynamics, owner) = start();
+    send(&mut content, 1, |t| {
+        t.shell.push(ShellRequest::Arrange { owner, arrangement: Arrangement::Graph(GraphLayout::default()) });
+        t.shell.push(ShellRequest::Spawn { owner, batch: 1, rows: vec![row(1)], mode: SpawnMode::AtSource });
+    });
+    let cmds = commands(&mut dynamics, |c| matches!(c, DynCmd::AddBody { .. }));
+    let Some(DynCmd::AddBody { row: card_row, .. }) = cmds.last() else {
+        panic!("{cmds:?}");
+    };
+    let card_row = *card_row;
+    let items = spawned(&mut content);
+    send(&mut content, 2, |t| t.shell.push(ShellRequest::Arrange { owner, arrangement: Arrangement::grid(2, 280.0, 16.0) }));
+    let cmds = commands(&mut dynamics, |c| matches!(c, DynCmd::RemoveArea { .. }));
+    assert!(cmds.iter().any(|c| matches!(c, DynCmd::RemoveBody { row } if *row == card_row)), "{cmds:?}");
+    // The grid's first slot: the owner's top-left (−1,000, −1,000) plus the inset and half a card.
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < deadline && item_box(&mut stage, items[0].1).0 != [-1_000.0 + 12.0 + 140.0, -1_000.0 + 12.0 + 56.0] {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(item_box(&mut stage, items[0].1).0, [-1_000.0 + 12.0 + 140.0, -1_000.0 + 12.0 + 56.0]);
+    stage.stop().expect("clean stop");
+}

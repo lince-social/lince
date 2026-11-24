@@ -644,6 +644,52 @@ differently from what it says; **interim** something that stands in until a late
   the Stage's focused item (S1, the panel giving the keyboard back to the bell) needs nothing new:
   `Txn::focused` already does it, and the node inside stays Content's own state (C12.1).
 
+- **DS-8 — The Stage saves the user's changes itself, through a `BatchSink`** (J-21, J-22; the
+  ops agreed with the Program). `shell::saved` keeps the persistent ids the Program gives when it
+  maps saved placements and workspaces, and at the end of a gesture that changed something pushes
+  one `Batch` with a fresh undo group (a counter seeded with the wall-clock milliseconds, so groups
+  never repeat across runs): a move is `SetPlacement { Pos }`; a resize `{ Natural }` then
+  `{ Pos }`; a derived card's first change is `AddPlacement` of `Content::Member { owner, key,
+  record: "" }` (the Program's sink fills the uid) at the card's pose and size, with the row's
+  stored title and colour (rewritten from the wire's literal to the scene's `0xRRGGBBAA`), stacked
+  `Above` the nearest saved placement below it in the Stage's order, else at the `Bottom`. A click
+  that moved nothing saves nothing. The sink is pumped once per turn. The journal may refuse an op
+  (an owner it does not know, a pid not in that workspace); later ops on a refused pid are
+  refused in turn, which is harmless, so the Stage keeps the new pid regardless. `CardChange` and
+  `take_card_changes` are gone. Turn, restack, pin and moves between workspaces will push
+  `Orientation`, `Stack` and `Pin` when those gestures exist.
+
+- **DS-9 — `Spawned` comes before the new cards' `Configure`** (fix; wire's order was right).
+  `add_item` sent `Configure` at once, so a spawned card's came before `Spawned`. Spawn now makes
+  its placements quietly, sends `Spawned`, places the cards, and then sends each new card's
+  `Configure` at its target size (hidden cards included); `Demand` follows when views see them.
+
+- **DS-10 — The graph arrangement runs through Dynamics** (`05g` §5–6, C13, `05y` §3; the
+  contract of `lince_wire::dynamics`). World `w` is workspace `w`, made by the Stage with physics
+  on when a graph owner first needs it (or by `set_world_settings`), and the workspace's dynamics
+  state goes from Off to Settled so `DynEvent::Awake` brings frames. The owner's own Area (ids from
+  2²⁰, clear of hand-chosen ones) is its box with the graph layout, unlimited reach and
+  `own_cards_only`; every card names it as its body's `source`, with its Record. Content learns the
+  Area through `UiEvent::AreaOf { key: 0 }`. `AfterPhysics` sends one `SettleBatch` (ticks 0 means
+  the default 120, at most 600) and keeps the placements hidden until `DynEvent::Placed`, whose
+  snapshot carries the settled poses. Other modes add the bodies at once. In both, cards start on
+  a sunflower spiral around the owner, each with three times its box and clearance in area, so a
+  settle never starts from a pile (gap: the design gives no start). The world's links are the union
+  of its graph owners' edge sets, both ends bodies (R28). A natural size change resizes the box and
+  the collider (neighbours move away by the growth, C13); despawn removes the body; leaving the
+  graph removes the bodies and the Area and the new arrangement places the cards. Members are
+  pinned bodies where the user put them (R27). Commands that do not fit Dynamics' ring of 64 are
+  retried every millisecond until they do.
+
+- **DS-11 — In a graph layout a drag holds the card; it does not save it** (reading of R27 and
+  J-22: "moves *and pins* it"). The layout owns its cards' places, so a moved card that is not
+  pinned has no place worth saving. A right drag (or any move gesture) holds the body in Dynamics
+  (kinematic, pushing its neighbours, `05d` §4), the newest target sent at most once per Stage turn,
+  and releases it into the layout with the drag's velocity; the Stage draws the card at the pointer
+  (`Authority::Held`, which compose's sampling skips — render's part, `05g` §2). A derived card's
+  move or resize in a graph creates no Member; a member's is saved like any placement's, and a
+  resize reaches its collider. Pinning, when it exists, will be the gesture that saves a graph card.
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

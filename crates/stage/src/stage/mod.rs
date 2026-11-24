@@ -21,7 +21,6 @@ pub(crate) mod windows;
 pub(crate) mod cards;
 pub mod input;
 
-pub use cards::CardChange;
 pub use input::{AxisFrame, AxisSource, HitProbe, PointerCtl, ProgramEv, ProgramInput};
 pub use windows::SurfaceProbe;
 
@@ -324,6 +323,8 @@ pub struct Stage<H: Host> {
     pub(crate) seat: input::Seat,
     /// Cards placed for owner items (`05y`).
     pub(crate) cards: cards::Cards,
+    /// The user's changes saved as scene operations (J-21): persistent ids and the batch sink.
+    pub(crate) saved: crate::shell::saved::Saved,
     /// "Running since, in what" for the watchdog (`05n` §8), with the names of the handlers.
     heartbeat: Arc<Heartbeat>,
     hb: HbLabels,
@@ -559,6 +560,7 @@ impl<H: Host> Stage<H> {
             surfaces: Default::default(),
             seat: Default::default(),
             cards: Default::default(),
+            saved: Default::default(),
             hb: HbLabels::new(&heartbeat),
             heartbeat,
             overruns: Vec::new(),
@@ -624,14 +626,30 @@ impl<H: Host> Stage<H> {
     /// Adds a placement with native content: a placement row, its root and an item. Tells
     /// Content the box it lays out for.
     pub fn add_item(&mut self, workspace: u8, pose: Pose, half_ext: [f32; 3], colour: u32, authority: Authority) -> Option<ItemId> {
+        let item = self.add_item_quiet(workspace, pose, half_ext, colour, authority)?;
+        self.send_configure(item);
+        Some(item)
+    }
+
+    /// [`Stage::add_item`] without the `Configure`, for callers that announce the item first
+    /// (cards: `Spawned`, then `Configure`).
+    pub(crate) fn add_item_quiet(&mut self, workspace: u8, pose: Pose, half_ext: [f32; 3], colour: u32, authority: Authority) -> Option<ItemId> {
         let row = self.shell.add_placement(workspace, pose, half_ext, colour, authority)?;
         self.tables.roots.write(row, self.shell.placements.root(row));
         let item = self.items.len() as ItemId;
         self.items.push(ItemContent { row, ..Default::default() });
         self.shell.placements.content[row as usize] = ContentRef::Native(item);
         self.items[item as usize].size_serial = 1;
-        self.links.ui_tx.send(UiEvent::Configure { item, size_serial: 1, size: [2.0 * half_ext[0], 2.0 * half_ext[1]], px_per_logical: 1.0 });
         Some(item)
+    }
+
+    /// Tells Content the box an item is laid out for, at its current size serial.
+    pub(crate) fn send_configure(&mut self, item: ItemId) {
+        let Some(it) = self.items.get(item as usize) else {
+            return;
+        };
+        let h = self.shell.placements.half_ext[it.row as usize];
+        self.links.ui_tx.send(UiEvent::Configure { item, size_serial: it.size_serial, size: [2.0 * h[0], 2.0 * h[1]], px_per_logical: 1.0 });
     }
 
     /// Replaces the Stage-owned edge set of a workspace (rows given directly).
@@ -657,6 +675,8 @@ impl<H: Host> Stage<H> {
             .collect();
         self.shell.set_edge_set(workspace, Some(owner), rows);
         self.damage_workspace(workspace);
+        // A graph owner's edges are its cards' links in Dynamics.
+        self.graph_edges_changed(owner);
     }
 
     pub fn set_camera(&mut self, view: u32, centre: [f64; 2], zoom: f64) {
@@ -971,6 +991,8 @@ impl<H: Host> Stage<H> {
                 let events = std::mem::take(&mut self.surfaces.captures.events);
                 ext.capture_events(self, &events);
             }
+            // Saved-scene batches that waited for room in the journal's queue (J-21).
+            self.pump_batches();
             self.stats.worked();
         }
         self.heartbeat.end();
@@ -1499,12 +1521,10 @@ impl<H: Host> Stage<H> {
                     }
                 }
                 DynEvent::Scale { row, scale } => self.set_area_scale(row, scale),
-                DynEvent::Placed { rows, .. } => {
+                DynEvent::Placed { batch, rows } => {
                     // The batch's cards joined at rest: their placements become visible; their
                     // poses arrive with the snapshot published with this event.
-                    for &row in rows.iter() {
-                        self.set_hidden(row, false);
-                    }
+                    self.batch_placed(batch, &rows);
                 }
                 _ => {}
             }
@@ -1589,7 +1609,7 @@ impl<H: Host> Stage<H> {
             match req {
                 ShellRequest::SetEdges { owner, edges } => self.set_edges_of(owner, &edges),
                 ShellRequest::NeedBlock => self.grant_block(),
-                ShellRequest::Spawn { owner, batch, rows, .. } => self.spawn_cards(owner, batch, &rows),
+                ShellRequest::Spawn { owner, batch, rows, mode } => self.spawn_cards(owner, batch, &rows, &mode),
                 ShellRequest::Despawn { owner, keys } => self.despawn_cards(owner, &keys),
                 ShellRequest::Reorder { owner, rows } => self.reorder_cards(owner, &rows),
                 ShellRequest::Arrange { owner, arrangement } => self.arrange_cards(owner, arrangement),

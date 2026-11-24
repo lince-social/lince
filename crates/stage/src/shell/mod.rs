@@ -6,6 +6,7 @@
 
 pub mod arrange;
 pub mod placements;
+pub(crate) mod saved;
 pub mod view;
 
 use crate::scene::alloc::ArenaRange;

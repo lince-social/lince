@@ -1,0 +1,206 @@
+//! The user's changes to placements are saved by the Stage itself (design: `02f` §15; the
+//! Program's J-21 and J-22): at the end of each gesture on a placement, one batch of scene
+//! operations goes into the journal's sender, which the Program hands over as a
+//! [`lince_scene::BatchSink`]. The Stage names no journal (I1) and pumps the sink once per turn.
+//!
+//! - **Saved placements** carry the persistent id the Program gave when it mapped them from the
+//!   saved scene (`set_item_pid`, `set_window_pid`; workspaces with `set_workspace_pid`). A move
+//!   is `SetPlacement { Pos }`; a resize is `SetPlacement { Natural }` then `{ Pos }`.
+//! - **Derived cards** (an Area's members placed by its arrangement) are not saved; the first
+//!   time the user moves or resizes one, the Stage creates its `Member { owner, key }` placement
+//!   (`AddPlacement`, a fresh id, stacked just above the nearest saved placement below it) and
+//!   from then on it is a saved placement like any other. The Record's uid is the Program's to
+//!   fill (its sink knows the key → uid map).
+//! - A gesture on a placement without an id (an unsaved window, a card whose owner or workspace
+//!   has none) saves nothing.
+//! - Each user action is one undo group, never reused across runs (a counter seeded with the
+//!   wall-clock milliseconds).
+
+use crate::host::Host;
+use crate::shell::placements::{ContentRef, Row};
+use crate::stage::Stage;
+use lince_scene::{Batch, BatchSink, Content, NewPlacement, Pid, Placement, PlacementValue, SceneOp, Summary, UndoGroup, WorldPos, ZAt};
+use lince_wire::{ItemId, WindowId};
+
+/// The Stage's side of the saved scene.
+pub(crate) struct Saved {
+    sink: Option<Box<dyn BatchSink>>,
+    /// Persistent id of each placement row the Program mapped from the saved scene (NIL: none).
+    row_pids: Vec<Pid>,
+    /// Persistent id of each workspace.
+    ws_pids: Vec<Pid>,
+    next_group: UndoGroup,
+    /// Batches handed to the sink.
+    pub pushed: u64,
+}
+
+impl std::fmt::Debug for Saved {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Saved").field("sink", &self.sink.is_some()).field("pushed", &self.pushed).finish_non_exhaustive()
+    }
+}
+
+impl Default for Saved {
+    fn default() -> Self {
+        let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+        Saved { sink: None, row_pids: Vec::new(), ws_pids: Vec::new(), next_group: (ms << 16).max(1), pushed: 0 }
+    }
+}
+
+impl Saved {
+    pub fn pid(&self, row: Row) -> Option<Pid> {
+        self.row_pids.get(row as usize).copied().filter(|p| !p.is_nil())
+    }
+
+    fn set_pid(&mut self, row: Row, pid: Pid) {
+        let i = row as usize;
+        if self.row_pids.len() <= i {
+            self.row_pids.resize(i + 1, Pid::NIL);
+        }
+        self.row_pids[i] = pid;
+    }
+
+    fn ws_pid(&self, workspace: u8) -> Option<Pid> {
+        self.ws_pids.get(workspace as usize).copied().filter(|p| !p.is_nil())
+    }
+
+    fn group(&mut self) -> UndoGroup {
+        let g = self.next_group;
+        self.next_group += 1;
+        g
+    }
+
+    fn push(&mut self, batch: Batch) {
+        if let Some(s) = self.sink.as_mut() {
+            s.push(batch);
+            self.pushed += 1;
+        }
+    }
+}
+
+/// A placement colour of the wire's literal form (`r | g << 8 | b << 16 | a << 24`) as the saved
+/// scene writes it (`0xRRGGBBAA`); both premultiplied.
+pub fn scene_colour(literal: u32) -> u32 {
+    let [r, g, b, a] = literal.to_le_bytes();
+    u32::from_be_bytes([r, g, b, a])
+}
+
+impl<H: Host> Stage<H> {
+    /// Where the user's changes go: the journal's sender (`lince_scene::BatchSink`). Call before
+    /// `run`. Without one, nothing is saved.
+    pub fn set_batch_sink(&mut self, sink: Box<dyn BatchSink>) {
+        self.saved.sink = Some(sink);
+    }
+
+    /// The persistent id of a workspace of the saved scene.
+    pub fn set_workspace_pid(&mut self, workspace: u8, pid: Pid) {
+        let i = workspace as usize;
+        if self.saved.ws_pids.len() <= i {
+            self.saved.ws_pids.resize(i + 1, Pid::NIL);
+        }
+        self.saved.ws_pids[i] = pid;
+    }
+
+    /// The persistent id of the saved placement an item shows.
+    pub fn set_item_pid(&mut self, item: ItemId, pid: Pid) {
+        if let Some(row) = self.item_row(item) {
+            self.saved.set_pid(row, pid);
+        }
+    }
+
+    /// The persistent id of the saved placement a window shows.
+    pub fn set_window_pid(&mut self, window: WindowId, pid: Pid) {
+        if let Some(row) = self.window_row(window) {
+            self.saved.set_pid(row, pid);
+        }
+    }
+
+    /// The persistent id of the placement an item shows, if it is saved (a derived card gets one
+    /// at its first change).
+    pub fn item_pid(&self, item: ItemId) -> Option<Pid> {
+        self.item_row(item).and_then(|row| self.saved.pid(row))
+    }
+
+    /// Batches handed to the sink so far.
+    pub fn batches_pushed(&self) -> u64 {
+        self.saved.pushed
+    }
+
+    /// Moves batches that waited for room in the journal's queue: once per turn.
+    pub(crate) fn pump_batches(&mut self) {
+        if let Some(s) = self.saved.sink.as_mut() {
+            s.pump();
+        }
+    }
+
+    /// A gesture on placement `row` ended: it moved, and with `resized` its box changed size.
+    /// One batch for the action; a derived card becomes a saved member — except in a graph
+    /// layout, which owns its cards' places: there a drag is held and released into the layout,
+    /// and only a member (pinned, R27) keeps a saved place.
+    pub(crate) fn placement_changed_by_user(&mut self, row: Row, resized: bool) {
+        let pl = &self.shell.placements;
+        let Some(pose) = pl.resolved.get(row as usize) else {
+            return;
+        };
+        let pos = WorldPos::from_units(pose.pos);
+        let h = pl.half_ext[row as usize];
+        let natural = [2.0 * h[0], 2.0 * h[1]];
+        if let Some(pid) = self.saved.pid(row) {
+            let mut ops = Vec::with_capacity(2);
+            if resized {
+                ops.push(SceneOp::SetPlacement { pid, value: PlacementValue::Natural(natural) });
+            }
+            ops.push(SceneOp::SetPlacement { pid, value: PlacementValue::Pos(pos) });
+            let group = self.saved.group();
+            self.saved.push(Batch { group, ops });
+            return;
+        }
+        // A derived card: from now on it stays where the user put it, saved as a member.
+        let ContentRef::Native(item) = pl.content[row as usize] else {
+            return;
+        };
+        if self.is_graph_body(row) {
+            return;
+        }
+        let Some(card) = self.cards.make_member(item) else {
+            return;
+        };
+        let workspace = pl.workspace[row as usize];
+        let (Some(owner), Some(ws)) = (self.item_row(card.owner).and_then(|r| self.saved.pid(r)), self.saved.ws_pid(workspace)) else {
+            return;
+        };
+        let pid = Pid::generate();
+        let mut placement = Placement::new(pid, ws, Content::Member { owner, key: card.key, record: "".into() }, pos, natural);
+        placement.summary = Summary { title: card.title, colour: scene_colour(card.colour), ..Summary::default() };
+        let at = self.saved_below(row).map_or(ZAt::Bottom, ZAt::Above);
+        let group = self.saved.group();
+        self.saved.push(Batch { group, ops: vec![SceneOp::AddPlacement(Box::new(NewPlacement { placement, at, area: None, settings: Vec::new() }))] });
+        self.saved.set_pid(row, pid);
+    }
+
+    /// The nearest saved placement below `row` in its workspace's stacking order.
+    fn saved_below(&self, row: Row) -> Option<Pid> {
+        let pl = &self.shell.placements;
+        let ws = self.shell.workspaces.get(pl.workspace[row as usize] as usize)?;
+        let rank = pl.z_rank[row as usize] as usize;
+        ws.z_list.get(..rank)?.iter().rev().find_map(|&r| self.saved.pid(r))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn colours_are_rewritten_from_the_wire_literal_to_the_scenes_order() {
+        assert_eq!(scene_colour(lince_wire::premul_rgba8(0x10, 0x20, 0x30, 0xFF)), 0x1020_30FF);
+    }
+
+    #[test]
+    fn undo_groups_are_fresh_and_never_zero() {
+        let mut s = Saved::default();
+        let a = s.group();
+        let b = s.group();
+        assert!(a > 0 && b == a + 1);
+    }
+}

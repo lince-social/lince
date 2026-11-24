@@ -108,3 +108,181 @@ fn spawn_is_idempotent_per_owner_and_key_and_returns_a_bound_member() {
     assert_eq!(rx.recv_timeout(Duration::from_secs(2)).expect("reply").expect("box").0, [650.0, 500.0]);
     stage.stop().expect("clean stop");
 }
+
+// ── saving the user's changes (J-21) and the order of Spawned and Configure ──────────────────
+
+use lince_scene::{Batch, BatchSink, Content, PlacementValue, Pid, SceneOp, WorldPos, ZAt};
+use lince_stage::stage::PointerCtl;
+use lince_wire::button;
+
+/// A sink the test reads: batches cross back on a channel.
+struct ChanSink(mpsc::Sender<Batch>);
+
+impl BatchSink for ChanSink {
+    fn push(&mut self, batch: Batch) {
+        let _ = self.0.send(batch);
+    }
+    fn pump(&mut self) -> bool {
+        true
+    }
+}
+
+const WS: Pid = Pid(0x100);
+const OWNER: Pid = Pid(0x200);
+const NOTE: Pid = Pid(0x300);
+
+/// An owner of 800 × 600 with its top-left at the origin (saved), and a saved note of 200 × 100
+/// centred at (1,000, 300); the view shows device = world (camera at (400, 300) on 800 × 480).
+fn saved_stage() -> (lince_stage::harness::StageHandle, lince_wire::ContentEnds, ItemId, ItemId, mpsc::Receiver<Batch>) {
+    let (ends, content, dynamics) = lince_wire::channels().expect("channels");
+    std::mem::forget(dynamics);
+    let (tx, rx) = mpsc::channel();
+    let (stage, _grants, (owner, note)) = spawn_null(NullStageConfig::default(), ends, move |s| {
+        let ws = s.add_workspace();
+        let v = s.add_view(0, ws);
+        s.set_camera(v, [400.0, 300.0], 1.0);
+        let owner = s.add_item(ws, Pose::flat(400.0, 300.0), [400.0, 300.0, 0.0], 0xFF10_1010, Authority::Authored).expect("owner");
+        let note = s.add_item(ws, Pose::flat(1_000.0, 300.0), [100.0, 50.0, 0.0], 0xFF30_3030, Authority::Authored).expect("note");
+        s.set_batch_sink(Box::new(ChanSink(tx)));
+        s.set_workspace_pid(ws, WS);
+        s.set_item_pid(owner, OWNER);
+        s.set_item_pid(note, NOTE);
+        (owner, note)
+    })
+    .expect("stage");
+    (stage, content, owner, note, rx)
+}
+
+/// A drag with `btn` from device `from` by `d`.
+fn drag(stage: &mut lince_stage::harness::StageHandle, btn: u32, from: [f64; 2], d: [f64; 2]) {
+    let to = [from[0] + d[0], from[1] + d[1]];
+    stage.send(StageCtl::Pointer { output: 0, pos: from, kind: PointerCtl::Press { button: btn } });
+    stage.send(StageCtl::Pointer { output: 0, pos: to, kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer { output: 0, pos: to, kind: PointerCtl::Release { button: btn } });
+}
+
+fn next_batch(rx: &mpsc::Receiver<Batch>) -> Batch {
+    rx.recv_timeout(Duration::from_secs(3)).expect("a batch")
+}
+
+/// Content gives `item` a body region over its whole box (items are transparent without one),
+/// and the test waits until a frame has shown it.
+fn body_region(stage: &mut lince_stage::harness::StageHandle, content: &mut lince_wire::ContentEnds, turn: u64, item: ItemId, size: [f32; 2]) {
+    use lince_wire::{CursorShape, HitMap, HitRegion, NodeRef, hit_flags};
+    let map = std::sync::Arc::new(HitMap::new(vec![HitRegion::rect([0.0, 0.0, size[0], size[1]], NodeRef(1), 1, hit_flags::DRAG, CursorShape::Default)]));
+    let mut txn = Box::new(Txn { turn, ..Default::default() });
+    txn.items.push(ItemUpdate { item, hit: Some(map), ..Default::default() });
+    content.txn_tx.send(txn);
+    content.txn_tx.flush();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        // A map alone damages nothing: a forced frame carries its turn to the screen.
+        stage.send(StageCtl::Redraw { output: 0 });
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::HitProbe { item, reply: tx });
+        let p = rx.recv_timeout(Duration::from_secs(2)).expect("probe");
+        if !p.maps.is_empty() && p.flipped_turn.iter().all(|&t| t >= turn) {
+            return;
+        }
+        assert!(Instant::now() < deadline, "the map reached the screen");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+#[test]
+fn a_move_of_a_saved_placement_is_one_batch_with_its_new_position_and_a_click_saves_nothing() {
+    let (mut stage, mut content, _owner, note, rx) = saved_stage();
+    body_region(&mut stage, &mut content, 1, note, [200.0, 100.0]);
+    // The note is at device (1,000 − 400 + 400, …): off screen; bring it in view first.
+    stage.send(StageCtl::Camera { view: 0, centre: [900.0, 300.0], zoom: 1.0 });
+    // Device (500, 240) is world (1,000, 300): the note's centre. A right drag moves it.
+    stage.send(StageCtl::Pointer { output: 0, pos: [500.0, 240.0], kind: PointerCtl::Press { button: button::RIGHT } });
+    stage.send(StageCtl::Pointer { output: 0, pos: [500.0, 240.0], kind: PointerCtl::Release { button: button::RIGHT } });
+    drag(&mut stage, button::RIGHT, [500.0, 240.0], [50.0, -20.0]);
+    let b = next_batch(&rx);
+    assert_ne!(b.group, 0, "undoable");
+    assert_eq!(b.ops, vec![SceneOp::SetPlacement { pid: NOTE, value: PlacementValue::Pos(WorldPos::from_units([1_050.0, 280.0, 0.0])) }], "the click before it saved nothing");
+    drag(&mut stage, button::RIGHT, [550.0, 220.0], [10.0, 0.0]);
+    let b2 = next_batch(&rx);
+    assert_ne!(b2.group, b.group, "one group per gesture");
+    stage.stop().expect("clean stop");
+}
+
+#[test]
+fn a_resize_saves_the_natural_size_then_the_position() {
+    let (mut stage, mut content, _owner, note, rx) = saved_stage();
+    body_region(&mut stage, &mut content, 1, note, [200.0, 100.0]);
+    stage.send(StageCtl::Camera { view: 0, centre: [900.0, 300.0], zoom: 1.0 });
+    stage.send(StageCtl::EditMode { on: true });
+    // The note's right edge is at device x = 600; a left drag from x = 596 moves it 40 right.
+    drag(&mut stage, button::LEFT, [596.0, 240.0], [40.0, 0.0]);
+    let b = next_batch(&rx);
+    assert_eq!(
+        b.ops,
+        vec![
+            SceneOp::SetPlacement { pid: NOTE, value: PlacementValue::Natural([240.0, 100.0]) },
+            SceneOp::SetPlacement { pid: NOTE, value: PlacementValue::Pos(WorldPos::from_units([1_020.0, 300.0, 0.0])) },
+        ],
+        "the left edge stays put"
+    );
+    stage.stop().expect("clean stop");
+}
+
+#[test]
+fn spawned_comes_before_the_cards_configure_and_a_derived_cards_first_change_saves_its_member() {
+    let (mut stage, mut content, owner, note, rx) = saved_stage();
+    let row = |key: u64, order: u32| SpawnRow { key, record: key, order, group: [NO_GROUP, NO_GROUP], size: [200.0, 60.0], title: format!("card {key}").into(), colour: lince_wire::premul_rgba8(0x30, 0x40, 0x50, 0xFF) };
+    let mut txn = Box::new(Txn { turn: 1, ..Default::default() });
+    txn.shell.push(ShellRequest::Arrange { owner, arrangement: Arrangement::grid(2, 200.0, 16.0) });
+    txn.shell.push(ShellRequest::Spawn { owner, batch: 3, rows: vec![row(10, 0), row(11, 1)], mode: SpawnMode::AtSource });
+    content.txn_tx.send(txn);
+    content.txn_tx.flush();
+    // The order on the ring: Spawned, then each new card's Configure at its target size.
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let mut seen: Vec<UiEvent> = Vec::new();
+    while Instant::now() < deadline && seen.iter().filter(|e| matches!(e, UiEvent::Configure { .. })).count() < 2 {
+        while let Some(e) = content.ui_rx.recv() {
+            // The owner's and the note's own Configure came when they were made.
+            if matches!(e, UiEvent::Spawned { .. }) || matches!(e, UiEvent::Configure { item, .. } if item != owner && item != note) {
+                seen.push(e);
+            }
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let Some(UiEvent::Spawned { items, .. }) = seen.first() else {
+        panic!("Spawned first: {seen:?}");
+    };
+    let items = items.clone();
+    for (k, e) in seen[1..].iter().enumerate() {
+        assert!(matches!(e, UiEvent::Configure { item, size, .. } if *item == items[k].1 && *size == [200.0, 60.0]), "{seen:?}");
+    }
+    // Card 10 sits at the grid's first slot: centre (112, 42). With the camera at (400, 240)
+    // device is world. A right drag.
+    stage.send(StageCtl::Camera { view: 0, centre: [400.0, 240.0], zoom: 1.0 });
+    body_region(&mut stage, &mut content, 2, items[0].1, [200.0, 60.0]);
+    drag(&mut stage, button::RIGHT, [112.0, 42.0], [0.0, 100.0]);
+    let b = next_batch(&rx);
+    let [SceneOp::AddPlacement(np)] = b.ops.as_slice() else {
+        panic!("one AddPlacement: {b:?}");
+    };
+    let p = &np.placement;
+    assert_eq!(p.content, Content::Member { owner: OWNER, key: 10, record: "".into() });
+    assert_eq!((p.workspace, p.pos, p.natural), (WS, WorldPos::from_units([112.0, 142.0, 0.0]), [200.0, 60.0]));
+    assert_eq!(&*p.summary.title, "card 10");
+    assert_eq!(p.summary.colour, 0x3040_50FF);
+    assert_eq!(np.at, ZAt::Above(NOTE), "just above the nearest saved placement below it");
+    let member = p.pid;
+    // From now on it is saved like any other placement, and the arrangement leaves it alone.
+    drag(&mut stage, button::RIGHT, [112.0, 142.0], [30.0, 0.0]);
+    let b2 = next_batch(&rx);
+    assert_eq!(b2.ops, vec![SceneOp::SetPlacement { pid: member, value: PlacementValue::Pos(WorldPos::from_units([142.0, 142.0, 0.0])) }]);
+    let mut txn = Box::new(Txn { turn: 3, ..Default::default() });
+    txn.shell.push(ShellRequest::Reorder { owner, rows: vec![(10, 1, [NO_GROUP, NO_GROUP]), (11, 0, [NO_GROUP, NO_GROUP])] });
+    content.txn_tx.send(txn);
+    content.txn_tx.flush();
+    let (tx, rxb) = mpsc::channel();
+    std::thread::sleep(Duration::from_millis(50));
+    stage.send(StageCtl::ItemBox { item: items[0].1, reply: tx });
+    assert_eq!(rxb.recv_timeout(Duration::from_secs(2)).expect("reply").expect("box").0, [142.0, 142.0], "a member stays where the user put it");
+    stage.stop().expect("clean stop");
+}

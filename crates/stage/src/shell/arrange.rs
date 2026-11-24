@@ -69,6 +69,26 @@ pub fn arrange(arrangement: &Arrangement, cards: &[Card]) -> Vec<Option<Slot>> {
     }
 }
 
+/// Where the cards of a graph arrangement start, before Dynamics moves them: a sunflower
+/// (golden-angle) spiral around `centre`, card `k` at radius ∝ √k, so `n` cards cover a disc
+/// about `spread` times the area of their boxes with their clearance, evenly and without
+/// overlap at the start. Deterministic: the same batch starts the same way.
+pub fn graph_seeds(centre: [f64; 2], sizes: &[[f32; 2]], clearance: f64) -> Vec<[f64; 2]> {
+    const GOLDEN: f64 = 2.399_963_229_728_653; // π (3 − √5)
+    const SPREAD: f64 = 3.0;
+    let n = sizes.len().max(1) as f64;
+    let area: f64 = sizes.iter().map(|s| (s[0] as f64 + clearance) * (s[1] as f64 + clearance)).sum::<f64>() / n;
+    // Each card owns a disc of `SPREAD × area` on average: r(k) = c √(k + ½), c² π = SPREAD × area.
+    let c = (SPREAD * area / std::f64::consts::PI).sqrt();
+    (0..sizes.len())
+        .map(|k| {
+            let r = c * (k as f64 + 0.5).sqrt();
+            let a = k as f64 * GOLDEN;
+            [centre[0] + r * a.cos(), centre[1] + r * a.sin()]
+        })
+        .collect()
+}
+
 /// The group index along one axis: `NO_GROUP` (and anything past the titles) is the first band.
 fn group_of(g: u32, n: usize) -> usize {
     if g == NO_GROUP || g as usize >= n.max(1) { 0 } else { g as usize }
@@ -128,5 +148,24 @@ mod tests {
         assert_eq!(a0.centre, [12.0 + groups::ROW_TITLES + 100.0, 12.0 + groups::COLUMN_TITLES + 25.0]);
         assert_eq!(b.centre[0] - a0.centre[0], 200.0 + groups::BAND_GAP, "column group B to the right of A");
         assert!(arrange(&Arrangement::Graph(Default::default()), &cards).iter().all(Option::is_none));
+    }
+
+    #[test]
+    fn graph_seeds_spread_a_batch_around_the_owner_without_overlap() {
+        let sizes = vec![[280.0f32, 112.0]; 200];
+        let seeds = graph_seeds([1_000.0, -500.0], &sizes, 24.0);
+        assert_eq!(seeds.len(), 200);
+        assert_eq!(seeds, graph_seeds([1_000.0, -500.0], &sizes, 24.0), "deterministic");
+        // Centred on the owner.
+        let mean = seeds.iter().fold([0.0, 0.0], |a, s| [a[0] + s[0] / 200.0, a[1] + s[1] / 200.0]);
+        assert!((mean[0] - 1_000.0).abs() < 60.0 && (mean[1] + 500.0).abs() < 60.0, "{mean:?}");
+        // No two seeds closer than a card's height: Dynamics starts from a loose disc.
+        let mut nearest = f64::INFINITY;
+        for i in 0..seeds.len() {
+            for j in i + 1..seeds.len() {
+                nearest = nearest.min(((seeds[i][0] - seeds[j][0]).powi(2) + (seeds[i][1] - seeds[j][1]).powi(2)).sqrt());
+            }
+        }
+        assert!(nearest > 112.0, "nearest {nearest}");
     }
 }

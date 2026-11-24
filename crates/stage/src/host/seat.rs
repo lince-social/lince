@@ -337,8 +337,7 @@ mod tests {
 
     #[test]
     fn a_shared_keymap_is_read_whole_without_its_terminating_nul() {
-        let mut f = tempfile_with(b"xkb_keymap { };\0");
-        let fd: OwnedFd = std::mem::replace(&mut f, None).expect("file").into();
+        let fd: OwnedFd = tempfile_with(b"xkb_keymap { };\0").expect("file").into();
         assert_eq!(read_keymap(fd, 16).as_deref(), Some("xkb_keymap { };"));
     }
 

@@ -14,6 +14,7 @@
 mod buffer;
 mod event;
 mod geom;
+mod ime;
 mod layer;
 mod seat;
 mod selection;
@@ -302,6 +303,18 @@ impl Compositor {
     /// the new keymap at once.
     pub fn set_keyboard_config(&mut self, config: KeyboardConfig) -> Result<(), Error> {
         self.state.set_keyboard_config(config)
+    }
+
+    /// A native field gained the text focus or changed (`Some`), or lost it (`None`). The input
+    /// method is activated for it, and its updates arrive as [`Event::NativeIme`].
+    pub fn set_native_text_field(&mut self, field: Option<TextFieldState>) {
+        self.state.set_native_text_field(field);
+    }
+
+    /// The input method holds the keyboard for the active text field: route keys for a native
+    /// field through [`Compositor::forward_key`] while this is true.
+    pub fn ime_grabs_keys(&self) -> bool {
+        self.state.ime_grabs_keys()
     }
 
     /// Delivers an interpreted key to the focused program.

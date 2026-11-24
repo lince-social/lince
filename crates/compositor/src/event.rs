@@ -172,6 +172,13 @@ pub enum Event {
     IdleInhibitChanged { surface: SurfaceId, inhibit: bool },
     ShortcutsInhibitChanged { surface: SurfaceId, inhibit: bool },
     InputMethodPopupCreated { surface: SurfaceId, parent: Option<SurfaceId> },
+    /// The input method's update for the native field (see [`ImeUpdate`]).
+    NativeIme(ImeUpdate),
+    /// A key the input method passed back while a native field had it; deliver it to the field
+    /// like a key that bypasses the input method.
+    NativeImeKey(KeyEvent),
+    /// A program's text field moved its caret (surface-local): the magnifier may follow (R12).
+    TextInputCaret { surface: SurfaceId, rect: Rect },
     InputMethodPopupDestroyed { surface: SurfaceId },
 
     // ── selections and drag-and-drop ─────────────────────────────────────────────────────────

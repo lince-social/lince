@@ -15,7 +15,6 @@ use smithay::wayland::cursor_shape::CursorShapeManagerState;
 use smithay::wayland::dmabuf::{DmabufFeedbackBuilder, DmabufGlobal, DmabufState};
 use smithay::wayland::fractional_scale::FractionalScaleManagerState;
 use smithay::wayland::idle_inhibit::IdleInhibitManagerState;
-use smithay::wayland::input_method::InputMethodManagerState;
 use smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitState;
 use smithay::wayland::output::OutputManagerState;
 use smithay::wayland::pointer_constraints::PointerConstraintsState;
@@ -28,7 +27,6 @@ use smithay::wayland::shell::wlr_layer::{LayerSurface, WlrLayerShellState};
 use smithay::wayland::shell::xdg::decoration::XdgDecorationState;
 use smithay::wayland::shell::xdg::{PopupSurface, PositionerState, ToplevelSurface, XdgShellState};
 use smithay::wayland::single_pixel_buffer::SinglePixelBufferState;
-use smithay::wayland::text_input::TextInputManagerState;
 use smithay::wayland::viewporter::ViewporterState;
 use smithay::wayland::xdg_activation::XdgActivationState;
 
@@ -145,8 +143,6 @@ pub(crate) struct Globals {
     pub cursor_shape: CursorShapeManagerState,
     pub pointer_constraints: PointerConstraintsState,
     pub relative_pointer: RelativePointerManagerState,
-    pub text_input: TextInputManagerState,
-    pub input_method: InputMethodManagerState,
     pub idle_inhibit: IdleInhibitManagerState,
     pub output_manager: OutputManagerState,
     pub single_pixel: SinglePixelBufferState,
@@ -209,6 +205,8 @@ pub(crate) struct State {
     pub caller_tokens: HashSet<String>,
     /// Serials of recent input events and the client each went to.
     pub recent_serials: crate::seat::RecentSerials,
+    /// Text input, input method and virtual keyboards.
+    pub ime: crate::ime::Ime,
 }
 
 pub(crate) const CLOCK_MONOTONIC: u32 = 1;
@@ -257,8 +255,14 @@ impl State {
         let session_lock = SessionLockManagerState::new::<State, _>(&dh, |c| caps_of(c).session_lock);
         let pointer_constraints = PointerConstraintsState::new::<State>(&dh);
         let relative_pointer = RelativePointerManagerState::new::<State>(&dh);
-        let text_input = TextInputManagerState::new::<State>(&dh);
-        let input_method = InputMethodManagerState::new::<State, _>(&dh, |c| caps_of(c).input_method);
+        {
+            use smithay::reexports::wayland_protocols::wp::text_input::zv3::server::zwp_text_input_manager_v3::ZwpTextInputManagerV3;
+            use smithay::reexports::wayland_protocols_misc::zwp_input_method_v2::server::zwp_input_method_manager_v2::ZwpInputMethodManagerV2;
+            use smithay::reexports::wayland_protocols_misc::zwp_virtual_keyboard_v1::server::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1;
+            dh.create_global::<State, ZwpTextInputManagerV3, _>(1, ());
+            dh.create_global::<State, ZwpInputMethodManagerV2, _>(1, crate::ime::Privileged);
+            dh.create_global::<State, ZwpVirtualKeyboardManagerV1, _>(1, crate::ime::Privileged);
+        }
         let idle_inhibit = IdleInhibitManagerState::new::<State>(&dh);
         let shortcuts_inhibit = KeyboardShortcutsInhibitState::new::<State>(&dh);
         let output_manager = OutputManagerState::new_with_xdg_output::<State>(&dh);
@@ -276,8 +280,6 @@ impl State {
                 cursor_shape,
                 pointer_constraints,
                 relative_pointer,
-                text_input,
-                input_method,
                 idle_inhibit,
                 output_manager,
                 single_pixel,
@@ -318,6 +320,7 @@ impl State {
             active_constraints: HashSet::new(),
             caller_tokens: HashSet::new(),
             recent_serials: Default::default(),
+            ime: Default::default(),
         })
     }
 
@@ -414,8 +417,6 @@ smithay::delegate_layer_shell!(State);
 smithay::delegate_session_lock!(State);
 smithay::delegate_pointer_constraints!(State);
 smithay::delegate_relative_pointer!(State);
-smithay::delegate_text_input_manager!(State);
-smithay::delegate_input_method_manager!(State);
 smithay::delegate_idle_inhibit!(State);
 smithay::delegate_keyboard_shortcuts_inhibit!(State);
 smithay::delegate_output!(State);

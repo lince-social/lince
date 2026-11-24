@@ -458,6 +458,33 @@ impl OutputDesc {
     }
 }
 
+/// What a native text field tells the input method; the Stage plays the text-input side for
+/// Content's fields (`02e` §10.2).
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct TextFieldState {
+    /// Text around the caret, with caret and anchor as byte offsets into it. `None` for a secret
+    /// field: the input method then receives no surrounding text (R10).
+    pub surrounding: Option<(String, u32, u32)>,
+    /// The last change came from the input method itself.
+    pub changed_by_input_method: bool,
+    /// `zwp_text_input_v3` content hint bits and purpose.
+    pub hint: u32,
+    pub purpose: u32,
+    /// The caret rectangle, for placing the input method's candidate popup.
+    pub cursor_rect: Option<Rect>,
+}
+
+/// One update of the input method for the native field, applied in this order: replace the
+/// preedit, delete around the caret, insert the commit text, show the new preedit.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct ImeUpdate {
+    /// Preedit text with its cursor span (byte offsets); `None` clears the preedit.
+    pub preedit: Option<(String, i32, i32)>,
+    pub commit: Option<String>,
+    /// Bytes to delete before and after the caret.
+    pub delete_surrounding: Option<(u32, u32)>,
+}
+
 /// Which privileged globals a client may see (`02e` §10.2: helpers by granted capability).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ClientCaps {

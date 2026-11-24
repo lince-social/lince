@@ -21,7 +21,6 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::Resource;
 use smithay::utils::{Logical, Point, Serial, SERIAL_COUNTER};
 use smithay::wayland::idle_inhibit::IdleInhibitHandler;
-use smithay::wayland::input_method::{InputMethodHandler, PopupSurface as ImPopupSurface};
 use smithay::wayland::keyboard_shortcuts_inhibit::{
     KeyboardShortcutsInhibitHandler, KeyboardShortcutsInhibitState, KeyboardShortcutsInhibitor,
 };
@@ -92,8 +91,9 @@ impl State {
         let target = self.effective_keyboard_focus().and_then(|id| self.wl(id));
         let Some(kb) = self.seat.get_keyboard() else { return };
         if kb.current_focus() != target {
-            kb.set_focus(self, target, SERIAL_COUNTER.next_serial());
+            kb.set_focus(self, target.clone(), SERIAL_COUNTER.next_serial());
         }
+        self.ime_focus_changed(target);
     }
 
     pub(crate) fn set_keyboard_focus(&mut self, target: Option<SurfaceId>) {
@@ -144,6 +144,9 @@ impl State {
     /// Sends a key to the program with keyboard focus (through the input method's grab when one
     /// is active).
     pub(crate) fn forward_key(&mut self, ev: &KeyEvent, time_ms: u32) {
+        if self.ime_take_key(ev, time_ms) {
+            return;
+        }
         let Some(kb) = self.seat.get_keyboard() else { return };
         let state = if ev.pressed { KeyState::Pressed } else { KeyState::Released };
         let serial = SERIAL_COUNTER.next_serial();
@@ -411,33 +414,6 @@ impl KeyboardShortcutsInhibitHandler for State {
         if let Some(id) = State::id_of(inhibitor.wl_surface()) {
             self.emit(Event::ShortcutsInhibitChanged { surface: id, inhibit: false });
         }
-    }
-}
-
-impl InputMethodHandler for State {
-    fn new_popup(&mut self, surface: ImPopupSurface) {
-        let Some(id) = State::id_of(surface.wl_surface()) else { return };
-        if let Some(r) = self.surfaces.get_mut(&id) {
-            r.role = Some(Role::InputMethodPopup);
-        }
-        let parent = surface.get_parent().map(|p| p.surface.clone()).as_ref().and_then(State::id_of);
-        self.emit(Event::InputMethodPopupCreated { surface: id, parent });
-    }
-
-    fn dismiss_popup(&mut self, surface: ImPopupSurface) {
-        if let Some(id) = State::id_of(surface.wl_surface()) {
-            self.emit(Event::InputMethodPopupDestroyed { surface: id });
-        }
-    }
-
-    fn popup_repositioned(&mut self, _surface: ImPopupSurface) {}
-
-    fn parent_geometry(&self, parent: &WlSurface) -> smithay::utils::Rectangle<i32, Logical> {
-        // The text field's window frame: the window geometry when the program set one.
-        smithay::wayland::compositor::with_states(parent, |s| {
-            s.cached_state.get::<smithay::wayland::shell::xdg::SurfaceCachedState>().current().geometry
-        })
-        .unwrap_or_default()
     }
 }
 

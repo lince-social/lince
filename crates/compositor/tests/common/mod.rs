@@ -28,6 +28,11 @@ use wayland_protocols::wp::pointer_constraints::zv1::client::{
 use wayland_protocols::wp::relative_pointer::zv1::client::{zwp_relative_pointer_manager_v1, zwp_relative_pointer_v1};
 use wayland_protocols::xdg::activation::v1::client::{xdg_activation_token_v1, xdg_activation_v1};
 use wayland_protocols::xdg::decoration::zv1::client::{zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1};
+use wayland_protocols::wp::text_input::zv3::client::{zwp_text_input_manager_v3, zwp_text_input_v3};
+use wayland_protocols_misc::zwp_input_method_v2::client::{
+    zwp_input_method_keyboard_grab_v2, zwp_input_method_manager_v2, zwp_input_method_v2, zwp_input_popup_surface_v2,
+};
+use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::{zwp_virtual_keyboard_manager_v1, zwp_virtual_keyboard_v1};
 use wayland_protocols::wp::linux_dmabuf::zv1::client::{
     zwp_linux_buffer_params_v1, zwp_linux_dmabuf_feedback_v1, zwp_linux_dmabuf_v1,
 };
@@ -79,6 +84,9 @@ pub struct Globals {
     pub decoration: Option<zxdg_decoration_manager_v1::ZxdgDecorationManagerV1>,
     pub idle_inhibit: Option<zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1>,
     pub dmabuf: Option<zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1>,
+    pub text_input: Option<zwp_text_input_manager_v3::ZwpTextInputManagerV3>,
+    pub input_method: Option<zwp_input_method_manager_v2::ZwpInputMethodManagerV2>,
+    pub virtual_keyboard: Option<zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1>,
     /// Interface names the registry announced.
     pub names: Vec<String>,
 }
@@ -127,6 +135,14 @@ pub struct TestState {
     pub fb_done: u32,
     pub dmabuf_created: Vec<wl_buffer::WlBuffer>,
     pub dmabuf_failed: u32,
+    // text input (program side)
+    pub ti_events: Vec<String>,
+    // input method side
+    pub im_events: Vec<String>,
+    pub im_dones: u32,
+    pub grab_keymap: Option<(OwnedFd, u32)>,
+    pub grab_keys: Vec<(u32, u32)>,
+    pub popup_rects: Vec<(i32, i32, i32, i32)>,
     // selections
     pub offers: HashMap<ObjectId, Vec<String>>,
     pub selection: Option<wl_data_offer::WlDataOffer>,
@@ -363,6 +379,9 @@ impl Dispatch<wl_registry::WlRegistry, ()> for TestState {
             "zxdg_decoration_manager_v1" => g.decoration = Some(reg.bind(name, 1, qh, ())),
             "zwp_idle_inhibit_manager_v1" => g.idle_inhibit = Some(reg.bind(name, 1, qh, ())),
             "zwp_linux_dmabuf_v1" => g.dmabuf = Some(reg.bind(name, version.min(4), qh, ())),
+            "zwp_text_input_manager_v3" => g.text_input = Some(reg.bind(name, 1, qh, ())),
+            "zwp_input_method_manager_v2" => g.input_method = Some(reg.bind(name, 1, qh, ())),
+            "zwp_virtual_keyboard_manager_v1" => g.virtual_keyboard = Some(reg.bind(name, 1, qh, ())),
             _ => {}
         }
     }
@@ -588,6 +607,63 @@ impl Dispatch<zwp_linux_buffer_params_v1::ZwpLinuxBufferParamsV1, ()> for TestSt
     ]);
 }
 
+impl Dispatch<zwp_text_input_v3::ZwpTextInputV3, ()> for TestState {
+    fn event(state: &mut Self, _: &zwp_text_input_v3::ZwpTextInputV3, event: zwp_text_input_v3::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        use zwp_text_input_v3::Event as E;
+        state.ti_events.push(match event {
+            E::Enter { .. } => "enter".into(),
+            E::Leave { .. } => "leave".into(),
+            E::PreeditString { text, cursor_begin, cursor_end } => format!("preedit {text:?} {cursor_begin} {cursor_end}"),
+            E::CommitString { text } => format!("commit {text:?}"),
+            E::DeleteSurroundingText { before_length, after_length } => format!("delete {before_length} {after_length}"),
+            E::Done { serial } => format!("done {serial}"),
+            _ => "other".into(),
+        });
+    }
+}
+
+impl Dispatch<zwp_input_method_v2::ZwpInputMethodV2, ()> for TestState {
+    fn event(state: &mut Self, _: &zwp_input_method_v2::ZwpInputMethodV2, event: zwp_input_method_v2::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        use zwp_input_method_v2::Event as E;
+        let e = match event {
+            E::Activate => "activate".to_string(),
+            E::Deactivate => "deactivate".into(),
+            E::SurroundingText { text, cursor, anchor } => format!("surrounding {text:?} {cursor} {anchor}"),
+            E::TextChangeCause { .. } => "cause".into(),
+            E::ContentType { purpose, .. } => format!("content {}", match purpose { WEnum::Value(p) => p as u32, WEnum::Unknown(p) => p }),
+            E::Done => {
+                state.im_dones += 1;
+                "done".into()
+            }
+            E::Unavailable => "unavailable".into(),
+            _ => "other".into(),
+        };
+        state.im_events.push(e);
+    }
+}
+
+impl Dispatch<zwp_input_method_keyboard_grab_v2::ZwpInputMethodKeyboardGrabV2, ()> for TestState {
+    fn event(state: &mut Self, _: &zwp_input_method_keyboard_grab_v2::ZwpInputMethodKeyboardGrabV2, event: zwp_input_method_keyboard_grab_v2::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        use zwp_input_method_keyboard_grab_v2::Event as E;
+        match event {
+            E::Keymap { fd, size, .. } => state.grab_keymap = Some((fd, size)),
+            E::Key { key, state: s, .. } => {
+                let s = match s { WEnum::Value(v) => v as u32, WEnum::Unknown(v) => v };
+                state.grab_keys.push((key, s));
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<zwp_input_popup_surface_v2::ZwpInputPopupSurfaceV2, ()> for TestState {
+    fn event(state: &mut Self, _: &zwp_input_popup_surface_v2::ZwpInputPopupSurfaceV2, event: zwp_input_popup_surface_v2::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let zwp_input_popup_surface_v2::Event::TextInputRectangle { x, y, width, height } = event {
+            state.popup_rects.push((x, y, width, height));
+        }
+    }
+}
+
 impl Dispatch<wl_data_device::WlDataDevice, ()> for TestState {
     fn event(state: &mut Self, _: &wl_data_device::WlDataDevice, event: wl_data_device::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         match event {
@@ -706,3 +782,7 @@ wayland_client::delegate_noop!(TestState: ignore zxdg_decoration_manager_v1::Zxd
 wayland_client::delegate_noop!(TestState: ignore zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1);
 wayland_client::delegate_noop!(TestState: ignore zwp_idle_inhibitor_v1::ZwpIdleInhibitorV1);
 wayland_client::delegate_noop!(TestState: ignore zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1);
+wayland_client::delegate_noop!(TestState: ignore zwp_text_input_manager_v3::ZwpTextInputManagerV3);
+wayland_client::delegate_noop!(TestState: ignore zwp_input_method_manager_v2::ZwpInputMethodManagerV2);
+wayland_client::delegate_noop!(TestState: ignore zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1);
+wayland_client::delegate_noop!(TestState: ignore zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1);

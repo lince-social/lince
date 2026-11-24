@@ -172,14 +172,36 @@ something that stands in until a later round.
   within 10 s; tokens the caller makes for programs it launches are always valid. The Stage
   decides what an activation does.
 
+- **I-07 — Text input, input method and virtual keyboard are served here** (gap; deviation from
+  Smithay). Smithay routes every input-method request to a program's text-input object and keeps
+  the input-method object private, so a native field could neither activate the input method nor
+  receive its text. This crate serves `zwp_text_input_v3`, `zwp_input_method_v2` (with its popup
+  and keyboard grab) and `zwp_virtual_keyboard_v1` itself. The input method serves one target at
+  a time: a program's enabled text input (relayed, `done` carrying the program's commit count) or
+  the native field the Stage reports with `set_native_text_field` (updates as `NativeIme`, one
+  per input-method commit, preedit, deletion and commit together). A commit whose serial does not
+  match the `done` events sent is dropped. A secret field sends no surrounding text (R10).
+
+- **I-08 — The grab takes the keys of an active field only** (reading). `forward_key` sends a key
+  to the input method's grab while a text field is active and the grab exists, else to the
+  focused program; for a native field the Stage asks `ime_grabs_keys()` to know whether a key
+  goes to the input method or straight to Content. Keys the input method passes back through its
+  virtual keyboard go to the focused program (with the seat's keymap and modifiers, which is what
+  input methods echo) or, while a native field is active, become `NativeImeKey`, interpreted with
+  the virtual keyboard's own keymap and state.
+
 ## Selections and the session
 
 - **X-01 — Selections are never read by the compositor** (`02e` §10.2). Data travels through
   pipes the caller's workers own; the compositor's own selection uses Smithay's server-side
   selection and reports requests with the fd to write.
 
-- **X-02 — Drag-and-drop between programs uses Smithay's grab** (interim). A drop on the native
-  canvas is not possible with Smithay 0.7's grab, which cancels any drop without a program target.
+- **X-02 — Drag-and-drop between programs uses Smithay's grab** (interim). Enter, motion, action
+  negotiation, drop, data and finish work between programs (tested); Smithay 0.7 does not send
+  `wl_data_source.target` when the target accepts a type, so a source sees the chosen action
+  only. A drop on the native canvas is not possible with that grab, which cancels any drop
+  without a program target; the canvas as a drop target needs a grab of this crate's own (the
+  Stage then reads the offer through a pipe, as for the clipboard).
 
 - **X-03 — Session lock** (`02d` §9.2, `01b` R2). `LockRequested`; the Stage shows a locked frame
   on every presentable output and calls `confirm_lock`. A second request while locking is refused;

@@ -19,7 +19,7 @@
 //! only the 3 × 3 cells around a member hold its neighbours. Iteration order is fixed (cells in
 //! key order, members by index), so the sums are the same on every run (Y2).
 
-use crate::contract::{AreaId, GraphLayout, Row};
+use lince_wire::{AreaId, GraphLayout, Row};
 use crate::geom::{V2, box_edge_distance};
 
 /// Stiffness of a link spring, per second squared (R49).

@@ -1,0 +1,213 @@
+//! The physics thread: parked at rest, snapshots with velocities, leaving rest announced, the
+//! settled snapshot always delivered, batches placed in one snapshot, a live run replayed bit for
+//! bit (`02f` §12.2, `04c` C10, Y2, Y3).
+
+use lince_dynamics::{
+    AreaSpec, BodySpec, Config, DynCmd, DynContentEvent, DynEvent, Force, ForceKind, ForceLaw, GraphLayout, Links, Pose, PoseSnapshot, RecordSet, Row, WorldSettings,
+    local_links, replay, spawn,
+};
+use lince_wire::ThreadStats;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+fn send_world(cmd: &mut lince_wire::Sender<DynCmd>, n: u32) {
+    cmd.send(DynCmd::World { world: 1, settings: WorldSettings::default() });
+    for i in 0..n {
+        cmd.send(DynCmd::AddBody { world: 1, row: i, body: BodySpec::card(i as f64 * 400.0, 0.0, 280.0, 112.0) });
+    }
+}
+
+/// Takes snapshots until one is settled, or the deadline.
+fn until_settled(reader: &mut lince_wire::SnapshotReader, secs: f64) -> Vec<PoseSnapshot> {
+    let end = Instant::now() + Duration::from_secs_f64(secs);
+    let mut seen = Vec::new();
+    while Instant::now() < end {
+        if let Some(s) = reader.take() {
+            let done = s.settled;
+            seen.push(*s);
+            if done {
+                break;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(4));
+    }
+    seen
+}
+
+#[test]
+fn a_world_at_rest_parks_the_thread_with_no_timer() {
+    let (mut links, mut ends) = local_links();
+    let stats = Arc::new(ThreadStats::default());
+    links.stats = Some(stats.clone());
+    let h = spawn(Config::default(), links);
+    send_world(&mut ends.cmd, 5);
+    let snaps = until_settled(&mut ends.snapshots, 5.0);
+    assert!(snaps.last().is_some_and(|s| s.settled), "the world settled");
+    std::thread::sleep(Duration::from_millis(50));
+    let (wakes, work) = (stats.wakes.load(std::sync::atomic::Ordering::Relaxed), stats.work.load(std::sync::atomic::Ordering::Relaxed));
+    std::thread::sleep(Duration::from_millis(400));
+    assert_eq!(stats.wakes.load(std::sync::atomic::Ordering::Relaxed), wakes, "no wake-up while at rest");
+    assert_eq!(stats.work.load(std::sync::atomic::Ordering::Relaxed), work, "no turn while at rest");
+    assert!(ends.snapshots.take().is_none(), "nothing published while at rest");
+    ends.cmd.send(DynCmd::Stop);
+    let report = h.join().unwrap();
+    assert!(report.steps > 0 && report.late_ticks == 0, "{report:?}");
+}
+
+#[test]
+fn a_drag_publishes_velocities_and_leaving_rest_is_announced() {
+    let (links, mut ends) = local_links();
+    let h = spawn(Config::default(), links);
+    send_world(&mut ends.cmd, 3);
+    until_settled(&mut ends.snapshots, 5.0);
+    while ends.stage.recv().is_some() {}
+    ends.cmd.send(DynCmd::Hold { row: 0, target: Pose::flat(0.0, 0.0) });
+    let mut moving = false;
+    for k in 1..=30 {
+        ends.cmd.send(DynCmd::Hold { row: 0, target: Pose::flat(0.0, k as f64 * 15.0) });
+        std::thread::sleep(Duration::from_millis(8));
+        if let Some(s) = ends.snapshots.take() {
+            assert!(s.poses.windows(2).all(|w| w[0].0 < w[1].0), "ascending rows");
+            if s.poses.iter().any(|(r, _, v)| *r == 0 && v.lin[1] > 100.0) {
+                moving = true;
+            }
+            ends.snapshots.give_back(s);
+        }
+    }
+    assert!(moving, "the held card's velocity is published");
+    assert_eq!(ends.stage.recv(), Some(DynEvent::Awake), "leaving rest comes first");
+    ends.cmd.send(DynCmd::Release { row: 0 });
+    let snaps = until_settled(&mut ends.snapshots, 10.0);
+    let last = snaps.last().expect("snapshots");
+    assert!(last.settled);
+    ends.cmd.send(DynCmd::Stop);
+    let report = h.join().unwrap();
+    // The settled snapshot's view of card 0 is where the thread left it.
+    let fin = &report.final_poses[0].2;
+    let card0 = fin.iter().find(|e| e.0 == 0).unwrap();
+    assert!(card0.1.pos[1] > 400.0, "the card was carried and thrown: {:?}", card0.1.pos);
+}
+
+#[test]
+fn a_reader_that_never_looks_still_gets_every_change_and_the_settled_state() {
+    let (links, mut ends) = local_links();
+    let h = spawn(Config::default(), links);
+    send_world(&mut ends.cmd, 6);
+    // Throw every card; read nothing for two seconds.
+    for i in 0..6u32 {
+        ends.cmd.send(DynCmd::Move { row: i, pose: Pose::flat(i as f64 * 400.0, 0.0) });
+    }
+    std::thread::sleep(Duration::from_millis(1_500));
+    let s = until_settled(&mut ends.snapshots, 5.0);
+    let last = s.last().expect("a snapshot");
+    assert!(last.settled, "the newest is the settled one");
+    let rows: Vec<Row> = last.poses.iter().map(|e| e.0).collect();
+    assert_eq!(rows, (0..6).collect::<Vec<_>>(), "every body that moved since the reader last looked");
+    ends.cmd.send(DynCmd::Stop);
+    let report = h.join().unwrap();
+    assert!(report.reclaimed > 0, "snapshots were taken back and merged");
+    for (row, pose, _) in &report.final_poses[0].2 {
+        let seen = last.poses.iter().find(|e| e.0 == *row).unwrap();
+        assert_eq!(seen.1.pos, pose.pos, "row {row}: the settled snapshot holds the final pose");
+    }
+}
+
+#[test]
+fn a_batch_is_placed_in_one_snapshot() {
+    let (links, mut ends) = local_links();
+    let h = spawn(Config::default(), links);
+    ends.cmd.send(DynCmd::World { world: 1, settings: WorldSettings::default() });
+    let mut a = AreaSpec::rect([0.0, 0.0], [600.0, 600.0]);
+    a.forces.push(Force { kind: ForceKind::Attract, law: ForceLaw::Simple, strength: 300.0, target: None });
+    a.selector = Some(Arc::new(RecordSet::from_query_order(0..100)));
+    ends.cmd.send(DynCmd::SetArea { world: 1, area: 1, spec: Box::new(a) });
+    let bodies: Vec<(Row, BodySpec)> = (0..10u32)
+        .map(|i| {
+            let mut s = BodySpec::card(200.0 + i as f64 * 7.0, i as f64 * 11.0, 280.0, 112.0);
+            s.record = Some(i as u64);
+            (50 + i, s)
+        })
+        .collect();
+    ends.cmd.send(DynCmd::SettleBatch { world: 1, batch: 4, bodies, ticks: 240 });
+    let end = Instant::now() + Duration::from_secs(10);
+    let mut placed = None;
+    while placed.is_none() && Instant::now() < end {
+        while let Some(e) = ends.stage.recv() {
+            if let DynEvent::Placed { batch: 4, rows } = e {
+                placed = Some(rows);
+            }
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let rows = placed.expect("the batch was placed");
+    assert_eq!(&*rows, &(50..60).collect::<Vec<Row>>()[..]);
+    let mut seen = std::collections::BTreeSet::new();
+    for s in until_settled(&mut ends.snapshots, 5.0) {
+        seen.extend(s.poses.iter().map(|e| e.0));
+    }
+    assert!((50..60).all(|r| seen.contains(&r)), "the placed cards' poses were published");
+    let mut content = Vec::new();
+    while let Some(e) = ends.content.recv() {
+        content.push(e);
+    }
+    assert!(content.iter().any(|e| matches!(e, DynContentEvent::BatchPlaced { batch: 4, .. })));
+    ends.cmd.send(DynCmd::Stop);
+    h.join().unwrap();
+}
+
+#[test]
+fn a_live_run_replays_bit_for_bit() {
+    let (links, mut ends) = local_links();
+    let h = spawn(Config { record_log: true }, links);
+    ends.cmd.send(DynCmd::World { world: 1, settings: WorldSettings::default() });
+    let mut g = AreaSpec::rect([0.0, 0.0], [3_000.0, 3_000.0]);
+    g.graph = Some(GraphLayout::default());
+    ends.cmd.send(DynCmd::SetArea { world: 1, area: 1, spec: Box::new(g) });
+    for i in 0..30u32 {
+        ends.cmd.send(DynCmd::AddBody { world: 1, row: i, body: BodySpec::card((i % 6) as f64 * 300.0, (i / 6) as f64 * 150.0, 280.0, 112.0) });
+    }
+    ends.cmd.send(DynCmd::SetLinks { world: 1, links: (0..29u32).map(|i| (i, i + 1)).collect::<Vec<_>>().into() });
+    // Commands arrive at whatever ticks the clock gives them.
+    std::thread::sleep(Duration::from_millis(150));
+    ends.cmd.send(DynCmd::Hold { row: 3, target: Pose::flat(0.0, -500.0) });
+    for k in 0..20 {
+        ends.cmd.send(DynCmd::Hold { row: 3, target: Pose::flat(k as f64 * 40.0, -500.0) });
+        std::thread::sleep(Duration::from_millis(9));
+    }
+    ends.cmd.send(DynCmd::Release { row: 3 });
+    std::thread::sleep(Duration::from_millis(300));
+    ends.cmd.send(DynCmd::Stop);
+    let report = h.join().unwrap();
+    let log = &report.logs[0];
+    let again = replay(log);
+    let mut poses = Vec::new();
+    again.all_poses(&mut poses);
+    let live = &report.final_poses[0];
+    assert_eq!(again.tick(), live.1);
+    assert_eq!(poses.len(), live.2.len());
+    for (a, b) in poses.iter().zip(&live.2) {
+        assert_eq!(a.0, b.0);
+        assert_eq!(a.1.pos.map(f64::to_bits), b.1.pos.map(f64::to_bits), "row {}", a.0);
+        assert_eq!(a.2.lin.map(f32::to_bits), b.2.lin.map(f32::to_bits), "row {}", a.0);
+    }
+}
+
+#[test]
+fn the_rings_of_wire_drive_the_thread() {
+    let (mut stage, _content, dynamics) = lince_wire::channels().unwrap();
+    let h = spawn(Config::default(), Links::from_wire(dynamics));
+    stage.dyn_cmd.send(DynCmd::World { world: 1, settings: WorldSettings::default() });
+    stage.dyn_cmd.send(DynCmd::AddBody { world: 1, row: 0, body: BodySpec::card(0.0, 0.0, 280.0, 112.0) });
+    let end = Instant::now() + Duration::from_secs(5);
+    let mut settled = false;
+    while !settled && Instant::now() < end {
+        if let Some(s) = stage.snapshots.take() {
+            settled = s.settled;
+            stage.snapshots.give_back(s);
+        }
+        std::thread::sleep(Duration::from_millis(4));
+    }
+    assert!(settled);
+    stage.dyn_cmd.send(DynCmd::Stop);
+    h.join().unwrap();
+}

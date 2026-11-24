@@ -3,7 +3,7 @@
 //! Everything here is in the plane of the canvas (x, y). Shapes live in their Area's frame:
 //! origin at the Area's centre, axes turned by the Area's angle.
 
-use crate::contract::Shape;
+use lince_wire::Shape;
 use std::sync::Arc;
 
 pub type V2 = [f64; 2];

@@ -8,22 +8,23 @@
 //!   changed body per tick; parked when every world is at rest.
 //! - [`areas`], [`graph`], [`geom`]: the laws of Areas and of the relation view's layout.
 //! - [`triggers`]: Record triggers as a pure decision.
-//! - [`ring`]: the snapshot exchange slot proposed for `lince-wire`.
-//! - [`contract`]: `lince-wire`'s types, and the additions proposed for it.
 //!
 //! Decisions taken where the design leaves a gap or where this crate departs from it:
 //! `DECISIONS.md`.
 
 pub mod areas;
-pub mod contract;
 pub mod geom;
 pub mod graph;
-pub mod ring;
 pub mod thread;
 pub mod triggers;
 pub mod world;
 
-pub use contract::*;
+/// The dynamics vocabulary of `lince-wire`, for convenience.
+pub use lince_wire::{
+    AreaChange, AreaId, AreaRules, AreaSpec, Axis, BatchId, BodyChange, BodyKind, BodySpec, Change, Conflict, DT, Decimal, DynCmd, DynContentEvent, DynEvent, Edge,
+    Force, ForceKind, ForceLaw, GraphLayout, GroupId, Immunity, Influence, InfluenceLine, PauseReason, Pose, PoseSnapshot, QuantityOp, Reach, RecordKey, RecordSet, Row,
+    Rule, Shape, Sort, TICK_HZ, TICK_NS, Vel, WorldId, WorldSettings, body_flags,
+};
 pub use thread::{Config, Links, LocalEnds, Report, WorldLog, local_links, replay, spawn};
 pub use world::{Outbox, StepStats, World, WorldCmd};
 

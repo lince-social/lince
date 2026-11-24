@@ -9242,10 +9242,8 @@ dependencies = [
 name = "lince-dynamics"
 version = "0.1.0"
 dependencies = [
- "crossbeam-utils",
  "lince-wire",
  "rapier3d-f64",
- "rtrb",
  "rustc-hash 2.1.3",
 ]
 
@@ -9568,6 +9566,22 @@ dependencies = [
 [[package]]
 name = "lince-next"
 version = "0.1.0"
+dependencies = [
+ "engine",
+ "lince-cell",
+ "lince-journal",
+ "lince-scene",
+ "lince-utils",
+ "nucleus",
+ "protein",
+ "rtrb",
+ "serde_json",
+ "smallvec",
+ "store",
+ "tempfile",
+ "tokio",
+ "transport",
+]
 
 [[package]]
 name = "lince-park"
@@ -9824,6 +9838,7 @@ name = "lince-wire"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "crossbeam-utils",
  "rtrb",
  "rustix 1.1.6",
 ]

@@ -2,7 +2,8 @@
 //!
 //! ```text
 //! loop:
-//!    flush outgoing spills; drain the command rings, routing each command to its world
+//!    flush outgoing spills; drain the command rings (Stage's, then Content's), routing each
+//!    command to its world
 //!    for every awake world, in id order, when its next tick is due:
 //!        apply its commands, then step — at most two catch-up steps per wake; beyond that the
 //!        world runs slower than real time (Y1: the step never changes size)
@@ -11,15 +12,14 @@
 //!    sleep until the next tick; or, with every world at rest, park (Y3: no work, no timer)
 //! ```
 //!
-//! All worlds step on one 120 Hz grid, so one snapshot carries every awake world at one time:
-//! that is what `lince_wire::PoseSnapshot` (no world field) describes. A snapshot that could not
-//! be handed over is merged into the next, so nothing that moved is lost and the settled
-//! snapshot always arrives (DECISIONS.md D-04).
+//! All worlds step on one 120 Hz grid, so one snapshot carries every awake world at one time.
+//! Snapshots go through `lince_wire`'s exchange slot: a snapshot the Stage has not taken when
+//! the next is ready is taken back and merged into it, so nothing that moved is lost and the
+//! settled snapshot always arrives (DECISIONS.md D-04).
 
-use crate::contract::{AreaId, BatchId, DynCmd, DynContentEvent, DynEvent, Pose, PoseSnapshot, Row, TICK_NS, Vel, WorldId, WorldSettings};
-use crate::ring::{SnapshotPublisher, SnapshotReader, merge_unread, snapshot_ring};
+use lince_wire::{AreaId, BatchId, DynCmd, DynContentEvent, DynEvent, Pose, Row, TICK_NS, Vel, WorldId, WorldSettings};
 use crate::world::{Outbox, World, WorldCmd};
-use lince_wire::{DynamicsEnds, LossySender, Receiver, Sender, ThreadStats, Wake, mailbox, now_ns};
+use lince_wire::{DynamicsEnds, Receiver, Sender, SnapshotPublisher, SnapshotReader, ThreadStats, Wake, mailbox, merge_unread, now_ns, snapshot_slot};
 use rustc_hash::FxHashMap;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -30,116 +30,17 @@ use std::time::Duration;
 const BATCH_SLICE: u32 = 8;
 /// Batch work stops this long before the next tick is due.
 const BATCH_MARGIN_NS: u64 = 1_000_000;
-/// While a snapshot waits for room in a lossy ring, look again this often.
-const RETRY_NS: u64 = 50_000_000;
-
-/// Where snapshots go: wire's lossy ring today, or the exchange slot proposed in [`crate::ring`].
-pub trait SnapshotOut: Send {
-    /// An empty buffer, recycled when possible.
-    fn buffer(&mut self) -> Box<PoseSnapshot>;
-    /// The previous snapshot, if the reader has not taken it (exchange) or it could not be sent
-    /// (lossy): the next snapshot merges its rows.
-    fn reclaim(&mut self) -> Option<Box<PoseSnapshot>>;
-    /// Hands a snapshot over. `false`: kept back, to be merged into the next.
-    fn publish(&mut self, s: Box<PoseSnapshot>) -> bool;
-    fn recycle(&mut self, s: Box<PoseSnapshot>);
-    /// A snapshot waits to be delivered.
-    fn pending(&self) -> bool;
-}
-
-/// Snapshots through `lince_wire`'s lossy ring and its return ring.
-pub struct WireSnapshots {
-    tx: LossySender<Box<PoseSnapshot>>,
-    ret: Receiver<Box<PoseSnapshot>>,
-    #[expect(clippy::vec_box, reason = "snapshots travel between threads as boxes and are recycled as such")]
-    pool: Vec<Box<PoseSnapshot>>,
-    pending: Option<Box<PoseSnapshot>>,
-}
-
-impl WireSnapshots {
-    pub fn new(tx: LossySender<Box<PoseSnapshot>>, ret: Receiver<Box<PoseSnapshot>>) -> WireSnapshots {
-        WireSnapshots { tx, ret, pool: Vec::new(), pending: None }
-    }
-}
-
-impl SnapshotOut for WireSnapshots {
-    fn buffer(&mut self) -> Box<PoseSnapshot> {
-        while let Some(b) = self.ret.recv() {
-            self.recycle(b);
-        }
-        let mut b = self.pool.pop().unwrap_or_default();
-        b.poses.clear();
-        b.settled = false;
-        b
-    }
-
-    fn reclaim(&mut self) -> Option<Box<PoseSnapshot>> {
-        self.pending.take()
-    }
-
-    fn publish(&mut self, s: Box<PoseSnapshot>) -> bool {
-        match self.tx.try_send(s) {
-            Ok(()) => true,
-            Err(s) => {
-                self.pending = Some(s);
-                false
-            }
-        }
-    }
-
-    fn recycle(&mut self, s: Box<PoseSnapshot>) {
-        if self.pool.len() < 8 {
-            self.pool.push(s);
-        }
-    }
-
-    fn pending(&self) -> bool {
-        self.pending.is_some()
-    }
-}
-
-impl SnapshotOut for SnapshotPublisher {
-    fn buffer(&mut self) -> Box<PoseSnapshot> {
-        SnapshotPublisher::buffer(self)
-    }
-
-    fn reclaim(&mut self) -> Option<Box<PoseSnapshot>> {
-        self.reclaim_unread()
-    }
-
-    fn publish(&mut self, s: Box<PoseSnapshot>) -> bool {
-        SnapshotPublisher::publish(self, s);
-        true
-    }
-
-    fn recycle(&mut self, s: Box<PoseSnapshot>) {
-        SnapshotPublisher::recycle(self, s);
-    }
-
-    fn pending(&self) -> bool {
-        false
-    }
-}
-
-/// A ring of commands into the thread.
-#[derive(Debug)]
-pub enum CmdSource {
-    /// `lince_wire::DynCmd`, as the Stage sends it today.
-    Wire(Receiver<lince_wire::DynCmd>),
-    /// The full vocabulary of [`DynCmd`] (stand-in until wire carries it).
-    Local(Receiver<DynCmd>),
-}
+/// While an event waits for room in a full ring, look again this often.
+const RETRY_NS: u64 = 20_000_000;
 
 /// The thread's ends of its rings.
 pub struct Links {
     pub wake: Arc<Wake>,
-    pub sources: Vec<CmdSource>,
-    /// Events wire can carry go here.
-    pub stage_wire: Option<Sender<lince_wire::DynEvent>>,
-    /// Events wire cannot carry yet go here; with no wire sender, every event does.
-    pub stage_local: Option<Sender<DynEvent>>,
+    /// Command rings, drained in this order every turn.
+    pub sources: Vec<Receiver<DynCmd>>,
+    pub stage: Option<Sender<DynEvent>>,
     pub content: Option<Sender<DynContentEvent>>,
-    pub snapshots: Box<dyn SnapshotOut>,
+    pub snapshots: SnapshotPublisher,
     pub stats: Option<Arc<ThreadStats>>,
 }
 
@@ -149,44 +50,15 @@ impl std::fmt::Debug for Links {
     }
 }
 
-/// Capacity of the stand-in rings.
-pub const LOCAL_RING: usize = 1024;
-
 impl Links {
-    /// The rings of `lince_wire::channels()` as they are today.
+    /// The rings of `lince_wire::channels()`.
     pub fn from_wire(ends: DynamicsEnds) -> Links {
-        Links {
-            wake: ends.wake,
-            sources: vec![CmdSource::Wire(ends.cmd_rx)],
-            stage_wire: Some(ends.evt_tx),
-            stage_local: None,
-            content: None,
-            snapshots: Box::new(WireSnapshots::new(ends.snap_tx, ends.snap_ret)),
-            stats: None,
-        }
-    }
-
-    /// A ring for the commands wire does not carry yet, woken like the others.
-    pub fn add_command_ring(&mut self) -> Sender<DynCmd> {
-        let (tx, rx) = mailbox(LOCAL_RING, Some(self.wake.clone()));
-        self.sources.push(CmdSource::Local(rx));
-        tx
-    }
-
-    /// A ring for the events to the Stage wire does not carry yet.
-    pub fn add_stage_ring(&mut self, wake: Option<Arc<Wake>>) -> Receiver<DynEvent> {
-        let (tx, rx) = mailbox(LOCAL_RING, wake);
-        self.stage_local = Some(tx);
-        rx
-    }
-
-    /// The ring to Content (proposed).
-    pub fn add_content_ring(&mut self, wake: Option<Arc<Wake>>) -> Receiver<DynContentEvent> {
-        let (tx, rx) = mailbox(LOCAL_RING, wake);
-        self.content = Some(tx);
-        rx
+        Links { wake: ends.wake, sources: vec![ends.cmd_rx, ends.content_rx], stage: Some(ends.evt_tx), content: Some(ends.content_tx), snapshots: ends.snapshots, stats: None }
     }
 }
+
+/// Capacity of the rings [`local_links`] makes.
+pub const LOCAL_RING: usize = 1024;
 
 /// The far ends of [`local_links`].
 #[derive(Debug)]
@@ -197,23 +69,15 @@ pub struct LocalEnds {
     pub snapshots: SnapshotReader,
 }
 
-/// Every ring local, snapshots through the exchange slot: for tests and tools.
+/// One command ring and the outgoing rings, made here: for tests and tools.
 pub fn local_links() -> (Links, LocalEnds) {
     let wake = Wake::parked();
     let (cmd, rx) = mailbox(LOCAL_RING, Some(wake.clone()));
     let (stage_tx, stage) = mailbox(LOCAL_RING, None);
     let (content_tx, content) = mailbox(LOCAL_RING, None);
-    let (publisher, snapshots) = snapshot_ring();
+    let (publisher, snapshots) = snapshot_slot();
     (
-        Links {
-            wake,
-            sources: vec![CmdSource::Local(rx)],
-            stage_wire: None,
-            stage_local: Some(stage_tx),
-            content: Some(content_tx),
-            snapshots: Box::new(publisher),
-            stats: None,
-        },
+        Links { wake, sources: vec![rx], stage: Some(stage_tx), content: Some(content_tx), snapshots: publisher, stats: None },
         LocalEnds { cmd, stage, content, snapshots },
     )
 }
@@ -244,8 +108,6 @@ pub struct Report {
     /// World steps taken.
     pub steps: u64,
     pub snapshots: u64,
-    /// Snapshots kept back because the ring was full, then merged into the next.
-    pub undelivered: u64,
     /// Snapshots taken back unread and merged into the next.
     pub reclaimed: u64,
     /// Ticks skipped because the thread fell more than two steps behind.
@@ -361,15 +223,10 @@ impl Router {
                 let w = self.area_world.get(&area).copied();
                 self.push(w, WorldCmd::Resume { area });
             }
+            // A command this build does not know (wire's enum is non-exhaustive).
+            _ => {}
         }
         false
-    }
-}
-
-fn source_empty(s: &CmdSource) -> bool {
-    match s {
-        CmdSource::Wire(rx) => rx.is_empty(),
-        CmdSource::Local(rx) => rx.is_empty(),
     }
 }
 
@@ -377,24 +234,6 @@ fn source_empty(s: &CmdSource) -> bool {
 fn grid_at_or_after(base: u64, t: u64) -> u64 {
     let k = t.saturating_sub(base).div_ceil(TICK_NS);
     base + k * TICK_NS
-}
-
-fn send_events(links: &mut Links, out: &mut Outbox) {
-    for e in out.stage.drain(..) {
-        match (&mut links.stage_wire, e.to_wire()) {
-            (Some(w), Some(we)) => w.send(we),
-            _ => {
-                if let Some(l) = &mut links.stage_local {
-                    l.send(e);
-                }
-            }
-        }
-    }
-    for e in out.content.drain(..) {
-        if let Some(c) = &mut links.content {
-            c.send(e);
-        }
-    }
 }
 
 fn run(config: Config, mut links: Links) -> Report {
@@ -410,32 +249,17 @@ fn run(config: Config, mut links: Links) -> Report {
     let mut grid_tick: u64 = 0;
     let mut resting = true;
     loop {
-        if let Some(t) = &mut links.stage_wire {
-            t.flush();
-        }
-        if let Some(t) = &mut links.stage_local {
+        if let Some(t) = &mut links.stage {
             t.flush();
         }
         if let Some(t) = &mut links.content {
             t.flush();
         }
-        // Commands, in ring order.
+        // Commands, ring by ring, each in order.
         let mut stop = false;
-        for src in &mut links.sources {
-            loop {
-                let cmd = match src {
-                    CmdSource::Wire(rx) => match rx.recv() {
-                        Some(c) => DynCmd::from_wire(c),
-                        None => break,
-                    },
-                    CmdSource::Local(rx) => match rx.recv() {
-                        Some(c) => Some(c),
-                        None => break,
-                    },
-                };
-                if let Some(c) = cmd {
-                    stop |= r.route(c);
-                }
+        for rx in &mut links.sources {
+            while let Some(c) = rx.recv() {
+                stop |= r.route(c);
             }
         }
         if stop {
@@ -505,7 +329,7 @@ fn run(config: Config, mut links: Links) -> Report {
             let mut snap = links.snapshots.buffer();
             // The buffer's own (empty) vector becomes the next tick's collection buffer.
             std::mem::swap(&mut snap.poses, &mut rows);
-            if let Some(unread) = links.snapshots.reclaim() {
+            if let Some(unread) = links.snapshots.reclaim_unread() {
                 report.reclaimed += 1;
                 let rw = &r.row_world;
                 merge_unread(&mut snap.poses, &unread.poses, |row| rw.contains_key(&row), &mut scratch);
@@ -520,31 +344,31 @@ fn run(config: Config, mut links: Links) -> Report {
                 // Nothing changed and nothing moves: the reader already has the final state.
                 links.snapshots.recycle(snap);
             } else {
-                if links.snapshots.publish(snap) {
-                    report.snapshots += 1;
-                } else {
-                    report.undelivered += 1;
-                }
+                links.snapshots.publish(snap);
+                report.snapshots += 1;
                 resting = settled;
                 if leaving_rest {
                     out.stage.insert(0, DynEvent::Awake);
                 }
             }
-        } else if links.snapshots.pending()
-            && let Some(s) = links.snapshots.reclaim()
-            && links.snapshots.publish(s)
-        {
-            // The kept-back snapshot found room.
-            report.snapshots += 1;
         }
-        send_events(&mut links, &mut out);
+        for e in out.stage.drain(..) {
+            if let Some(t) = &mut links.stage {
+                t.send(e);
+            }
+        }
+        for e in out.content.drain(..) {
+            if let Some(t) = &mut links.content {
+                t.send(e);
+            }
+        }
         if let Some(s) = &links.stats {
             s.worked();
         }
 
         // Batches, in slices of 8 steps, while the next tick is not due and no command waits.
         loop {
-            if !r.worlds.values().any(|s| s.world.has_batches()) || links.sources.iter().any(|s| !source_empty(s)) {
+            if !r.worlds.values().any(|s| s.world.has_batches()) || links.sources.iter().any(|rx| !rx.is_empty()) {
                 break;
             }
             let next_due = r.worlds.values().filter(|s| s.awake).map(|s| s.next_t).min();
@@ -564,7 +388,7 @@ fn run(config: Config, mut links: Links) -> Report {
             }
         }
 
-        // Sleep.
+        // Sleep until the next tick, or park.
         let next_due = r.worlds.values().filter(|s| s.awake).map(|s| s.next_t).min();
         let batches_left = r.worlds.values().any(|s| s.world.has_batches());
         match next_due {
@@ -577,12 +401,10 @@ fn run(config: Config, mut links: Links) -> Report {
             None if batches_left => {}
             None => {
                 links.wake.arm();
-                let empty = links.sources.iter().all(source_empty);
-                let spilled = links.stage_wire.as_ref().is_some_and(|t| t.spilled() > 0)
-                    || links.stage_local.as_ref().is_some_and(|t| t.spilled() > 0)
-                    || links.content.as_ref().is_some_and(|t| t.spilled() > 0);
-                if empty {
-                    if links.snapshots.pending() || spilled {
+                if links.sources.iter().all(|rx| rx.is_empty()) {
+                    let spilled = links.stage.as_ref().is_some_and(|t| t.spilled() > 0) || links.content.as_ref().is_some_and(|t| t.spilled() > 0);
+                    if spilled {
+                        // An event waits for room: look again soon, but only while it waits.
                         std::thread::park_timeout(Duration::from_nanos(RETRY_NS));
                     } else {
                         std::thread::park();

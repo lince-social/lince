@@ -5,7 +5,7 @@
 //! grid over those boxes so that a body finds the few Areas near it, and a table of which
 //! Area centres lie inside which shields (immunity needs it for every pull).
 
-use crate::contract::{AreaId, AreaSpec, Axis, Force, ForceKind, ForceLaw, Immunity, Influence, InfluenceLine, RecordKey, Reach, Row};
+use lince_wire::{AreaId, AreaSpec, Axis, Force, ForceKind, ForceLaw, Immunity, Influence, InfluenceLine, RecordKey, Reach, Row};
 use crate::geom::{Aabb, Frame, ShapeGeom, V2, add, len, scale, sub};
 
 /// Units between two sorted items (R46).
@@ -512,7 +512,7 @@ impl Areas {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::contract::{RecordSet, Shape, Sort};
+    use lince_wire::{RecordSet, Shape, Sort};
     use std::sync::Arc;
 
     fn who(inside: &[AreaId], record: Option<RecordKey>) -> Who<'_> {

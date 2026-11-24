@@ -10,9 +10,7 @@ description = "The physics thread of the new interface core: rigid bodies, Areas
 # no `enhanced-determinism`. Same version as the calibration program (`crates/calibration`).
 rapier3d-f64 = "=0.36.1"
 lince-wire = { path = "../wire" }
-# Versions pinned to the root Cargo.lock.
-rtrb = "=0.3.5"
-crossbeam-utils = "=0.8.23"
+# Pinned to the root Cargo.lock.
 rustc-hash = "=2.1.3"
 
 [[bin]]

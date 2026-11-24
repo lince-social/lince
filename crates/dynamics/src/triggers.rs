@@ -7,7 +7,7 @@
 //! [`TriggerState::commit`] records what was decided. Nothing here depends on the physics
 //! engine (DECISIONS.md D-15).
 
-use crate::contract::{AreaId, AreaRules, Change, Conflict, Edge, PauseReason, QuantityOp, RecordKey, Row, Rule, TICK_HZ};
+use lince_wire::{AreaId, AreaRules, Change, Conflict, Edge, PauseReason, QuantityOp, RecordKey, Row, Rule, TICK_HZ};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// The message of a suspension by conflict (`05z` §6).
@@ -352,7 +352,7 @@ impl TriggerState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::contract::Decimal;
+    use lince_wire::Decimal;
     use std::collections::HashMap;
 
     struct Book {

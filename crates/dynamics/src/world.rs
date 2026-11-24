@@ -11,7 +11,7 @@
 //! id, grid cells by key); the solver runs on one thread. [`World::record_log`] keeps the log.
 
 use crate::areas::{Areas, Effect, SortItem, Who, affects};
-use crate::contract::{
+use lince_wire::{
     AreaChange, AreaId, AreaRules, AreaSpec, BatchId, BodyChange, BodyKind, BodySpec, DT, DynContentEvent, DynEvent, Edge, GroupId, Pose, RecordKey,
     Row, Vel, WorldId, WorldSettings, body_flags,
 };
@@ -42,7 +42,7 @@ pub const MAX_BATCH_TICKS: u32 = 600;
 const THROW_STALE_TICKS: u64 = 3;
 
 /// A command to one world, as the world applies and logs it. The physics thread translates the
-/// wire's [`crate::contract::DynCmd`] into these.
+/// wire's [`lince_wire::DynCmd`] into these.
 #[derive(Clone, Debug, PartialEq)]
 pub enum WorldCmd {
     Settings(WorldSettings),
@@ -1169,7 +1169,7 @@ impl World {
     fn receipt(&mut self, record: RecordKey, accepted: bool, out: &mut Outbox) {
         let refused = self.trig.completed(record, accepted);
         if !refused.is_empty() {
-            out.content.push(DynContentEvent::Suspended { world: self.id, areas: refused.into(), conflict: crate::contract::Conflict::Refused });
+            out.content.push(DynContentEvent::Suspended { world: self.id, areas: refused.into(), conflict: lince_wire::Conflict::Refused });
         }
         let settings = self.trigger_settings();
         for mv in self.trig.take_ready(&settings) {

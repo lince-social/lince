@@ -1,0 +1,263 @@
+// The opaque pass of a spatial view (C9.1–C9.2): one pipeline for all world geometry — slab
+// bodies, room proxies, models, terrain tiles, shader meshes — with materials from a table, at
+// most four lights per object and shadow taps by tier; then the ground, depth-tested.
+// Prefixed by common.wgsl.
+
+@group(0) @binding(0) var<uniform> view: WorldViewGpu;
+@group(0) @binding(1) var<storage, read> objects: array<ObjectGpu>;
+@group(0) @binding(2) var<storage, read> materials: array<MaterialGpu>;
+@group(0) @binding(3) var<storage, read> vertices: array<Vertex>;
+@group(0) @binding(4) var shadow_maps: texture_depth_2d_array;
+@group(0) @binding(5) var shadow_sampler: sampler_comparison;
+@group(0) @binding(6) var<storage, read> holes: array<u32>;
+@group(0) @binding(7) var world_textures: binding_array<texture_2d<f32>, 64>;
+@group(0) @binding(8) var texture_sampler: sampler;
+
+struct WorldOut {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) rel: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+    @location(2) uv: vec2<f32>,
+    @location(3) colour: vec4<f32>,
+    @location(4) @interpolate(flat) object: u32,
+};
+
+@vertex
+fn vs_main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> WorldOut {
+    let o = objects[ii];
+    let v = vertices[vi];
+    var out: WorldOut;
+    let rel = cell_rel(o.cell, view.cell, object_local(o, vec3<f32>(v.pos[0], v.pos[1], v.pos[2])), view.off);
+    out.rel = rel;
+    out.clip = view.rel_to_clip * vec4<f32>(rel, 1.0);
+    if (o.material_flags & (OF_HIDDEN | OF_SPLATS)) != 0u {
+        out.clip = vec4<f32>(0.0, 0.0, 2.0, 1.0); // outside the depth range: clipped
+    }
+    out.normal = object_normal(o, oct_decode(v.normal));
+    out.uv = vec2<f32>(v.uv[0], v.uv[1]);
+    let tint = select(unpack_srgb8(o.tint), vec4<f32>(1.0), o.tint == 0xFFFFFFFFu);
+    out.colour = unpack_srgb8(v.colour) * tint;
+    out.object = ii;
+    return out;
+}
+
+// ── shading ─────────────────────────────────────────────────────────────────────────────────
+
+fn shadow_visibility(index: u32, rel: vec3<f32>, n: vec3<f32>) -> f32 {
+    let s = view.shadows[index];
+    let p = rel + n * s.normal_offset;
+    let c = s.rel_to_clip * vec4<f32>(p, 1.0);
+    if c.w <= 0.0 {
+        return 1.0;
+    }
+    let ndc = c.xyz / c.w;
+    if abs(ndc.x) >= 1.0 || abs(ndc.y) >= 1.0 || ndc.z <= 0.0 || ndc.z > 1.0 {
+        return 1.0; // outside the map: lit
+    }
+    let uv = ndc.xy * 0.5 + 0.5;
+    // Reversed Z: lit where this point is at least as near to the light as the stored occluder.
+    let reference = ndc.z + s.bias;
+    if view.params.y >= 4u {
+        let t = 0.5 * s.texel;
+        var sum = 0.0;
+        sum += textureSampleCompareLevel(shadow_maps, shadow_sampler, uv + vec2<f32>(-t, -t), s.layer, reference);
+        sum += textureSampleCompareLevel(shadow_maps, shadow_sampler, uv + vec2<f32>(t, -t), s.layer, reference);
+        sum += textureSampleCompareLevel(shadow_maps, shadow_sampler, uv + vec2<f32>(-t, t), s.layer, reference);
+        sum += textureSampleCompareLevel(shadow_maps, shadow_sampler, uv + vec2<f32>(t, t), s.layer, reference);
+        return sum * 0.25;
+    }
+    return textureSampleCompareLevel(shadow_maps, shadow_sampler, uv, s.layer, reference);
+}
+
+// Lambert + GGX for up to `params.x` of the object's lights, with a hemispheric ambient.
+fn shade(rel: vec3<f32>, n_in: vec3<f32>, base: vec3<f32>, m: MaterialGpu, lights_word: u32, receive: bool) -> vec3<f32> {
+    let n = normalize(n_in);
+    let v = normalize(-rel);
+    var c = base * view.ambient.rgb * (0.75 + 0.25 * n.z);
+    let rough = clamp(m.roughness, 0.089, 1.0);
+    let a2 = rough * rough * rough * rough;
+    let f0 = mix(vec3<f32>(0.04), base, m.metallic);
+    let diffuse = base * (1.0 - m.metallic) / PI;
+    let k = (rough + 1.0) * (rough + 1.0) / 8.0;
+    let ndv = max(dot(n, v), 1e-4);
+    let gv = ndv / (ndv * (1.0 - k) + k);
+    let shadows = receive && view.params.y > 0u && (view.flags & VF_NO_SHADOWS) == 0u;
+    let count = min(view.params.x, 4u);
+    for (var i = 0u; i < count; i += 1u) {
+        let li = (lights_word >> (8u * i)) & 0xFFu;
+        if li == NO_LIGHT {
+            break;
+        }
+        let lt = view.lights[li];
+        var l = -lt.dir;
+        var att = 1.0;
+        if lt.kind != LK_DIRECTIONAL {
+            let d = lt.pos - rel;
+            let dist = max(length(d), 1e-3);
+            l = d / dist;
+            let x = dist / lt.range;
+            let window = clamp(1.0 - x * x * x * x, 0.0, 1.0);
+            let metres = max(dist * 0.01, 0.01);
+            att = window * window / (metres * metres);
+            if lt.kind == LK_SPOT {
+                att *= smoothstep(lt.cos_outer, lt.cos_inner, dot(-l, lt.dir));
+            }
+        }
+        let ndl = dot(n, l);
+        if ndl <= 0.0 || att <= 0.0 {
+            continue;
+        }
+        var vis = 1.0;
+        if shadows && lt.shadow >= 0 {
+            vis = shadow_visibility(u32(lt.shadow), rel, n);
+        }
+        let h = normalize(l + v);
+        let ndh = max(dot(n, h), 0.0);
+        let vdh = max(dot(v, h), 0.0);
+        let dd = ndh * ndh * (a2 - 1.0) + 1.0;
+        let d_ggx = a2 / (PI * dd * dd);
+        let g = gv * (ndl / (ndl * (1.0 - k) + k));
+        let f = f0 + (vec3<f32>(1.0) - f0) * pow(1.0 - vdh, 5.0);
+        let spec = d_ggx * g * f / (4.0 * ndv * ndl + 1e-4);
+        c += ((vec3<f32>(1.0) - f) * diffuse + spec) * lt.colour * (att * ndl * vis);
+    }
+    return c + m.emissive;
+}
+
+fn hash12(p: vec2<f32>) -> f32 {
+    var q = fract(p * vec2<f32>(0.1031, 0.1030));
+    q += dot(q, q.yx + 33.33);
+    return fract((q.x + q.y) * q.x);
+}
+
+fn value_noise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    let a = hash12(i);
+    let b = hash12(i + vec2<f32>(1.0, 0.0));
+    let c = hash12(i + vec2<f32>(0.0, 1.0));
+    let d = hash12(i + vec2<f32>(1.0, 1.0));
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+// The canvas grid on the ground (`05t` §12): marks at the crossings whose four arms reach
+// `reach` of the way to the next crossing; lines at least a pixel wide; faded where the grid
+// would be finer than the pixels. `q`: world xy (any multiple of `spacing` off), `upp`: units per
+// pixel at this fragment. Returns coverage.
+fn ground_pattern(q: vec2<f32>, upp: f32, spacing: f32, thickness_px: f32, reach: f32) -> f32 {
+    if reach <= 0.0 || spacing <= 0.0 {
+        return 0.0;
+    }
+    let m = q - spacing * floor(q / spacing);
+    let d = min(m, vec2<f32>(spacing) - m);
+    let half_w = 0.5 * max(thickness_px, 1.0) * upp;
+    let aa = 0.5 * upp;
+    let arm = 0.5 * clamp(reach, 0.0, 1.0) * spacing + aa;
+    let line = vec2<f32>(1.0) - smoothstep(vec2<f32>(half_w - aa), vec2<f32>(half_w + aa), d);
+    let along = vec2<f32>(1.0) - smoothstep(vec2<f32>(arm - aa), vec2<f32>(arm + aa), d.yx);
+    let cov = max(line.x * along.x, line.y * along.y);
+    let fade = clamp((spacing / upp - 3.0) / 6.0, 0.0, 1.0);
+    return cov * fade;
+}
+
+// Base colour of material `m` at a fragment: vertex colour and tint, texture, pattern.
+fn base_colour(m: MaterialGpu, colour: vec4<f32>, uv: vec2<f32>, duvdx: vec2<f32>, duvdy: vec2<f32>, world_q: vec2<f32>, upp: f32) -> vec4<f32> {
+    var base = m.base * colour;
+    if (m.flags & MF_TEXTURED) != 0u && m.tex < 64u {
+        let r = m.repeat;
+        base *= textureSampleGrad(world_textures[m.tex], texture_sampler, uv * r, duvdx * r, duvdy * r);
+    }
+    let pattern = (m.flags >> PATTERN_SHIFT) & 0xFu;
+    let pc = unpack_srgb8(m.pattern_colour);
+    if pattern == PATTERN_GROUND {
+        let cov = ground_pattern(world_q, upp, m.repeat.x, m.pattern_a, m.pattern_b);
+        base = vec4<f32>(mix(base.rgb, pc.rgb, cov * pc.a), base.a);
+    } else if pattern == PATTERN_GRAIN {
+        let g = value_noise(uv * m.repeat * 64.0) * 0.6 + value_noise(uv * m.repeat * 211.0) * 0.4;
+        base = vec4<f32>(mix(base.rgb, pc.rgb, g * pc.a), base.a);
+    } else if pattern == PATTERN_TILES {
+        let t = fract(uv * m.repeat);
+        let e = min(t, vec2<f32>(1.0) - t);
+        let grout = 1.0 - step(m.pattern_a * 0.5, min(e.x, e.y));
+        base = vec4<f32>(mix(base.rgb, pc.rgb, grout * pc.a), base.a);
+    } else if pattern == PATTERN_BRUSHED {
+        let s = value_noise(vec2<f32>(uv.x * m.repeat.x * 4.0, uv.y * m.repeat.y * 400.0));
+        base = vec4<f32>(base.rgb * (0.9 + 0.2 * s), base.a);
+    }
+    return base;
+}
+
+@fragment
+fn fs_main(in: WorldOut) -> @location(0) vec4<f32> {
+    // Derivatives first, in uniform control flow.
+    let duvdx = dpdx(in.uv);
+    let duvdy = dpdy(in.uv);
+    let dq = fwidth(in.rel.xy);
+    let upp = max(max(dq.x, dq.y), 1e-6);
+    let o = objects[in.object];
+    let m = materials[o.material_flags & 0xFFFFu];
+    let world_q = view.ground.yz + in.rel.xy;
+    let base = base_colour(m, in.colour, in.uv, duvdx, duvdy, world_q, upp);
+    if (m.flags & MF_CUTOUT) != 0u && base.a < 0.5 {
+        discard;
+    }
+    if (m.flags & MF_LIT) == 0u {
+        return vec4<f32>(base.rgb + m.emissive, 1.0);
+    }
+    let receive = (m.flags & MF_RECEIVE) != 0u && (o.material_flags & OF_NO_RECEIVE) == 0u;
+    return vec4<f32>(shade(in.rel, in.normal, base.rgb, m, o.lights, receive), 1.0);
+}
+
+// ── the ground: the canvas plane z = 0, drawn after opaque geometry, depth-tested ───────────
+
+struct GroundOut {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) rel: vec3<f32>,
+};
+
+@vertex
+fn vs_ground(@builtin(vertex_index) vi: u32) -> GroundOut {
+    var corners = array<vec2<f32>, 6>(
+        vec2<f32>(-1.0, -1.0), vec2<f32>(1.0, -1.0), vec2<f32>(1.0, 1.0),
+        vec2<f32>(-1.0, -1.0), vec2<f32>(1.0, 1.0), vec2<f32>(-1.0, 1.0),
+    );
+    // A square under the camera large enough that its edge lies within a hundredth of a pixel of
+    // the horizon.
+    let half = max(1.0e5, abs(view.ground.x) * 1.0e4);
+    var out: GroundOut;
+    out.rel = vec3<f32>(corners[min(vi, 5u)] * half, view.ground.x);
+    out.clip = view.rel_to_clip * vec4<f32>(out.rel, 1.0);
+    if (view.flags & VF_NO_GROUND) != 0u {
+        out.clip = vec4<f32>(0.0, 0.0, 2.0, 1.0);
+    }
+    return out;
+}
+
+// Whether the ground point at camera-relative `rel` lies on a terrain tile (one bit per tile in a
+// window around the camera): there the tile's mesh is the ground.
+fn in_hole(rel: vec2<f32>) -> bool {
+    let side = i32(view.holes.z);
+    let t = vec2<i32>(floor((view.holes.xy + rel) / view.holes.w));
+    if t.x < 0 || t.y < 0 || t.x >= side || t.y >= side {
+        return false;
+    }
+    let bit = u32(t.y * side + t.x);
+    return ((holes[bit >> 5u] >> (bit & 31u)) & 1u) != 0u;
+}
+
+@fragment
+fn fs_ground(in: GroundOut) -> @location(0) vec4<f32> {
+    let dq = fwidth(in.rel.xy);
+    let upp = max(max(dq.x, dq.y), 1e-6);
+    if in_hole(in.rel.xy) {
+        discard;
+    }
+    let m = materials[view.params.z];
+    let world_q = view.ground.yz + in.rel.xy;
+    let base = base_colour(m, vec4<f32>(1.0), in.rel.xy, vec2<f32>(0.0), vec2<f32>(0.0), world_q, upp);
+    if (m.flags & MF_LIT) == 0u {
+        return vec4<f32>(base.rgb + m.emissive, 1.0);
+    }
+    return vec4<f32>(shade(in.rel, vec3<f32>(0.0, 0.0, 1.0), base.rgb, m, view.params.w, (m.flags & MF_RECEIVE) != 0u), 1.0);
+}

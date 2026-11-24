@@ -5,7 +5,28 @@ edition = "2024"
 publish = false
 description = "The 3D world of the new interface core as data and jobs: objects, materials, lights, models, terrain, splat clouds, culling and splat ordering, and the world shaders. No GPU objects: the Stage records every pass."
 
+[lib]
+name = "lince_world"
+path = "src/lib.rs"
+
+[[bin]]
+name = "world-bench"
+path = "src/bin/world-bench.rs"
+
 [dependencies]
+# GPU layouts shared with WGSL (same version as the Stage).
+bytemuck = { version = "=1.25.2", features = ["derive"] }
+# Splat clouds are memory-mapped (`02e` §11.2).
+memmap2 = "=0.9.11"
+# glTF 2.0 / GLB import. No `import` feature: buffers are resolved here (GLB chunk, files beside the
+# document, data URIs), so no image codecs are pulled in.
+gltf = { version = "=1.4.1", default-features = false, features = ["utils", "KHR_materials_unlit", "KHR_materials_emissive_strength"] }
+# `.gcloud` splat files of saved workspaces are FlexBuffers (DECISIONS.md W-40).
+flexbuffers = "=25.12.19"
+
+[dev-dependencies]
+# Shader validation and layout reflection, at the Stage's version and features.
+naga = { version = "=30.0.2", features = ["wgsl-in", "spv-out"] }
 
 [lints]
 workspace = true

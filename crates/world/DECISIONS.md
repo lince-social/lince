@@ -1,0 +1,209 @@
+# Decisions taken while building `lince-world`
+
+This crate is package F's world side of the new interface core: the world model as data, the GPU
+layouts and world shaders, and the jobs the Stage runs (culling and detail, the splat cut and
+sort, terrain, model and cloud import, camera collision, the H2 fixture). Reference:
+`.agents/reports/interface-architecture/04c-rendering-core.md` C9 (with C2.3, C5, C7),
+`02e` §10–11, `04d` §2 and §7, `05g` §10–15, `05af`, `05s` F1–F8. "Design" means those files.
+
+Entries are marked **gap** (the design does not cover it), **deviation** (done differently from
+what it says), **reading** (a choice between readings), **fact** (something about the user data
+the new world must load, with where it was learned) or **interim** (stands in until later).
+
+## Structure
+
+- **W-01 — Pure crate; the Stage makes every Vulkan object from plain descriptions** (reading).
+  No threads, no device. `shaders::PassDesc` gives, per pass, the WGSL, entry points,
+  topology, culling and winding, depth test and bias, blending and the exact bindings; the
+  Stage translates with its naga (same version, 30.0.2) on its Prep thread (G6). Tests validate
+  every shader at the Stage's capabilities, translate each entry point to SPIR-V with the
+  Stage's options, check that each pass's binding list is exactly what its entry points use, and
+  reflect every WGSL struct against its Rust twin (size and every member offset).
+
+## Coordinates and cameras
+
+- **W-02 — World axes: x east, y south, z up** (reading). The flat view draws canvas y downward
+  (the Stage's `rel_to_clip` maps world y to clip y positively, Vulkan y down) and the scene puts
+  elevation in z (`lince_scene::Placement`, `02e` G1). So the world's coordinate frame is
+  left-handed. Every rule that depends on handedness is stated by formula (the cross product's
+  formula, `math::Vec3::cross`), never by a "right-hand rule".
+- **W-03 — Camera local axes: right, down, toward the viewer** (gap). `Camera::orient` takes
+  them into the world; the identity looks straight down at the canvas exactly as the flat view
+  does, so the scene's default spatial camera (identity, 1,000 units up) shows what the flat view
+  shows. Heading and elevation (`Camera::from_yaw_pitch`) count as the product's flight rules do:
+  yaw 0 looks north (−y), positive pitch looks up. Projection: Vulkan clip space, reversed Z with
+  an infinite far plane, stored depth `near / z_view`. Faces in 3D must use the same
+  `Camera::rel_to_clip` (C9.2: one camera latched per compose).
+- **W-04 — Winding rule** (gap). A triangle (a, b, c) faces where `(b − a) × (c − a)` points.
+  Under W-02/W-03 such a triangle facing the camera winds clockwise in framebuffer coordinates
+  (checked numerically against the Vulkan specification's area formula:
+  `cull::tests::front_faces_are_clockwise_on_screen`), hence `front_face_clockwise = true`.
+  Meshes in Y-up right-handed files (glTF, the product's clouds) are converted by a reflection
+  (W-42), so their triangles' second and third indices are swapped at import.
+- **W-05 — Cells of 64 units, as the Stage's** (reading). `coords::split` is the Stage's
+  `split_cell` plus one guard: a value a hair below a cell boundary can round its offset up to
+  64.0; it becomes (cell + 1, 0.0), keeping offsets in [0, 64). The scene's sectors of 2²⁰ units
+  sit above this; the world works in units from one sector-group origin per view. Precision far
+  from the origin is checked by test (`05g` §14).
+
+## GPU data
+
+- **W-10 — `ObjectGpu` is the design's 72 bytes, the last four a tint** (gap). C9.1 lists
+  model (48), cell (12), material (2), lights (4) and flags (2) = 68 bytes and says 72. The four
+  spare bytes hold an sRGB8 tint multiplied into the material's base colour, so the 30 slabs of
+  H2 share one material and still show their items' summary colours (the material table is
+  limited to 64 user materials). Material and flags share one `u32`; WGSL reads the model rows
+  and the cell as scalar arrays so no vector alignment pads the struct.
+- **W-11 — Materials: the product's fields, procedural patterns, textures by index** (fact,
+  reading). Fields from `nucleus::canvas::appearance::Material` (`crates/nucleus/src/canvas/appearance.rs`):
+  lit, colour, texture (Plain, Grain, Tiles, Brushed or an imported asset), repeat 0.25–64,
+  roughness 0.089–1, metallic, emissive 0–32 (one number times the colour), cast and receive.
+  Limits: 64 materials, 16 textures of at most 1,024 px, 8 lights, 2 casting shadows. Grain,
+  tiles and brushed are procedural in the shader; an asset texture is an index into a binding
+  array of 64 (the Stage's bindless image table may stand behind it).
+- **W-12 — `LightGpu` is 64 bytes, not 16** (deviation). C2.1 sketches
+  `WorldViewGpu { lights: [LightGpu; 8] /* 16 bytes each */ }`; a light with a position, a
+  direction, a colour, a range, a cone and a shadow layer does not fit in 16 bytes. Lights are
+  written camera-relative every frame into the view block (the block is per frame anyway), so
+  the shader does no cell arithmetic for them. `WorldViewGpu` is 848 bytes.
+- **W-13 — One 2D shadow map per shadowed light** (reading). `04d` §2.3 budgets 8 MiB for two
+  maps at 1,024 px: one D32F image each, so no cube maps. Directional lights get an orthographic
+  map fitted to a sphere around the view up to 4,000 units (its size does not change as the
+  camera turns) and snapped to whole texels (no shimmer as it moves); spot lights a perspective
+  map over their cone; a shadowed point light (the product's lights are point lights) casts into
+  a downward cone of 1.2 rad half-angle — a room lamp — and lights without shadow above it.
+- **W-14 — Light units and exposure** (gap). Lights keep the product's units (point and spot in
+  lumens with a range, directional in lux). Pixel values are radiance times
+  `Exposure::scale`, chosen so the product's default point light (8,000 lm) shows a white wall
+  2 m away at full white. Attenuation: inverse square in metres, windowed to zero at the range.
+- **W-15 — Vertices are pulled** (reading). 28-byte vertices (position, octahedral normal,
+  uv, sRGB8 colour) read from a storage buffer by `vertex_index`; indices are `u32` in one
+  index arena; `first_instance` is the object slot. The pipelines have no vertex input state.
+- **W-16 — Normals through the cofactor matrix** (gap). Slabs and proxies are unit boxes scaled
+  non-uniformly; the vertex shader transforms normals by the 3 × 3 cofactor (three cross products)
+  with a sign fix for mirroring transforms, instead of storing a normal matrix per object.
+
+## The world model
+
+- **W-20 — A slab is a box behind its face** (gap). Item-local axes are x right, y down, z out of
+  the face (identity: lying face-up on the canvas, as `wire::Pose::flat`). The body spans
+  local z ∈ [−depth, 0], so its front is coplanar with the face. The Stage's face depth test
+  (C5) therefore needs a relative tolerance: discard a face fragment only when its depth is
+  smaller than the world depth by more than about 2⁻¹⁴ of it (D32F reversed Z keeps about 2⁻²³
+  relative precision).
+- **W-21 — Each object's four strongest lights** (reading of C9.1). Ranked by estimated
+  illuminance at the object's bounding sphere (zero beyond a light's range); rewritten when the
+  object moves or a light changes. The ground gets the four strongest at the camera's position.
+- **W-22 — The CPU side of the two mutable tables** (reading of C2.3). `world::Table` keeps rows
+  and at most eight dirty ranges, merging ranges closer than 64 slots; `take_dirty` is the
+  Stage's flush. A removed object is hidden at once and its slot reused only after
+  `frames_completed` passes its frame (G5); the arena does the same for meshes.
+- **W-23 — Staleness from version counters** (reading of C9.2). `Serials` counts world changes
+  (OPAQUE), caster changes (every SHADOW) and per-light changes (SHADOW(i)); the Stage compares
+  them with what each layer last showed.
+
+## The world list
+
+- **W-24 — Cull, then count, then emit** (reading of C9.2–C9.3). The governor needs triangles per
+  tier before it picks the tier, and detail depends on the tier's resolution. `cull` scans the
+  object columns (positions relative to the view in double precision, one pass per plane over
+  the columns, then compaction), sorts the visible ones front to back by distance and picks a
+  level for every tier; `Culled::commands(tier)` writes the draws of the chosen tier. No tree is
+  kept, as for placements (C3). The Stage's multi-draw runs of 96 (`crates/stage` DECISIONS)
+  apply to these commands too.
+- **W-25 — Detail by projected error** (reading). Each level stores its largest distance to the
+  full mesh in mesh units; a level is used while that error, times the object's largest scale,
+  projects to at most one pixel of the world layer at the tier's scale `s`.
+
+## Terrain
+
+- **W-30 — Stitched levels instead of skirts** (deviation from `02e` §11.2 "with skirts"). One
+  65 × 65 vertex grid per tile (8 units apart); level k draws every 2^k-th vertex. Neighbouring
+  tiles differ by at most one level (the world list enforces it), and a tile's edge next to a
+  coarser neighbour skips its odd vertices: 4 levels × 16 edge masks of index lists, shared by all
+  tiles, built once. Edges are exact (heights evaluated in world coordinates; tile corners on cell
+  boundaries, so shared vertices round identically in the shader). Skirts were rejected because
+  a skirt on a terrain region's outer edge is seen through the ground plane from outside.
+- **W-31 — The ground is a camera-centred square at z = 0, drawn after the opaque geometry**
+  (reading of C9.2 "then the ground grid, procedural, depth-tested"). Rasterised, so the
+  depth test happens before shading; large enough that its edge is within a hundredth of a pixel
+  of the horizon. Where terrain tiles exist the tile mesh is the ground: the plane discards
+  inside tiles marked in a 64 × 64-tile bit window around the camera (512 bytes, binding 6).
+  Terrain tiles use the same ground material and pattern, so the seam does not show. Beyond the
+  window, a distant tile and the plane coexist (a valley there is covered by the plane).
+- **W-32 — The ground pattern in 3D** (fact, `05t` §12). Marks at grid crossings with arms reaching
+  "Pattern" of the way to the next crossing; spacing 32 (8–128), thickness 1 px (0.5–4), lines
+  widened to at least one pixel, faded where the grid is finer than about three pixels; colours
+  18, 18, 20 and 44, 44, 49 by default. The camera's position modulo the spacing comes in the
+  view block so the pattern stays exact far from the origin.
+- **W-33 — Terrain effects are the product's** (fact). `nucleus::terrain::TopologyEffect`
+  (`crates/nucleus/src/terrain.rs`): name, enabled, preset (hill, valley, slope, ring, formula),
+  amplitude (|a| ≤ 100,000), two radii (32–100,000), rotation, falloff (2–16), formula text.
+  Height = amplitude · f(x, y) · (1 − r²)^falloff inside the unit disk of the turned and stretched
+  local coordinates, zero outside; presets are "1", "−1", "x" and `exp(-((r-0.6)/0.15)^2)`. Saved
+  workspaces hold each effect as a placement of native kind `topology-effect` whose setting
+  `state` is the effect's JSON, at the placement's canvas position, anchored by its spatial
+  binding (`crates/interface/src/native/canvas_host/registry.rs` around line 243,
+  `crates/interface/src/native/topology/terrain.rs` lines 168–200). Tiles are 512 units; the
+  product limits a workspace to 4,096 tiles (same file, lines 32–34).
+- **W-34 — Formula effects arrive compiled** (reading). The backend already evaluates the
+  formula language (`nucleus::terrain::Formula`); the Program hands a compiled formula over as a
+  `terrain::HeightFn`, so this crate neither parses formula text nor depends on the backend.
+
+## Splats
+
+- **W-40 — The splat files saved workspaces contain** (fact). Imported assets live in
+  `<asset directory>/<32-hex id>/source.{gltf,glb,gcloud}` with resources beside them; models are
+  limited to 128 MiB (256 MiB with resources), clouds to 1 GiB
+  (`crates/interface/src/native/topology/assets.rs` lines 31–58, 468–480). A `.gcloud` is the
+  FlexBuffers serialisation of `bevy_gaussian_splatting::PlanarGaussian3d` (9.0.0): a map of four
+  equal-length vectors — `position_visibility` {position [3], visibility}, `rotation`
+  {rotation [w, x, y, z]}, `scale_opacity` {scale [3] linear, opacity 0–1},
+  `spherical_harmonic` {coefficients [48], coefficient-major, channel inner}
+  (`crates/interface/src/native/topology/splats/codec.rs`; the crate's `src/gaussian/f32.rs`,
+  `formats/planar_3d.rs`, `covariance.rs`). The product accepts Gaussian PLY only through a
+  conversion to `.gcloud` (same codec: properties `x y z rot_0..3 scale_0..2 opacity f_dc_0..2`,
+  optional `f_rest_*` of degree 1–3 and `visibility`; log scales, logit opacity; ASCII or binary;
+  header ≤ 64 KiB). The new world reads both PLY and `.gcloud` directly.
+- **W-41 — 16 bytes per splat, quantised per block of 256** (reading of `02e` §11.1). Position
+  11-10-11 bits and log₂ scale 11-10-11 bits relative to the block's bounds, rotation as the three
+  smallest components at 10 bits with the largest's index, colour and opacity at 8 bits. A
+  block header is three 16-byte records (0.19 bytes per splat). Spatially compact blocks
+  (Morton order inside each chunk) keep positions within about a millimetre. View-dependent
+  colour (spherical-harmonic degrees 1–3, which the product renders) is dropped: the design's
+  16 bytes per splat has no room for it (deviation; a second buffer could restore it).
+- **W-42 — Clouds and models are converted from Y-up** (fact, reading). The product's 3D poses
+  are Bevy's, Y up: a saved position is (canvas x, elevation, canvas y)
+  (`crates/interface/src/native/topology/ui.rs` line 92; `topology/physics.rs` line 805), and
+  clouds and glTF models are drawn in their own Y-up axes under that pose. The new world maps
+  (x, y, z) to (x, z, y): positions and scales permute, a rotation q becomes
+  (−q.x, −q.z, −q.y, q.w) (the map is a reflection; checked on covariances by test).
+- **W-43 — The octree and its merged levels** (gap). Leaves of at most 8,192 splats; every inner
+  node holds about a quarter of its children's splats, merged on a voxel grid by moment matching
+  (weighted mean and covariance, weights opacity × area), colour by weight, opacity chosen to keep
+  the covered opacity-area, the covariance split into scale and rotation by a Jacobi
+  eigen-decomposition. A node's `error` is its grid's cell size; leaves have none. `area_unit` per
+  splat is 12 (ab + bc + ca): the mean area of the ±3σ quad the shader draws, at unit distance.
+- **W-44 — Splats blend display-referred** (reading). Gaussian splats were trained blending in
+  display-referred colour, so the `over` target is UNORM and receives the stored colours as they
+  are; the opaque world is lit in linear light into an sRGB image.
+- **W-45 — All tiers' cuts from one refinement** (reading of C9.3). Greedy refinement in order of
+  projected error; each tier's cut is the prefix that stops at its own budget, so one run yields
+  every tier's splat count and predicted fragments, and the cut of the tier asked for. A chunk is
+  refined only when its visible children are resident (the missing ones are requested), so a cut
+  never has holes. Predicted fragments: Σ `area_unit · (focal / distance)²`, each chunk capped at
+  its splats' largest quads, plus one per splat.
+- **W-46 — Sort keys** (gap). The depth of each splat is one affine function of its position
+  codes per block; the key is the depth's float bits above the near plane in 22 bits (relative
+  precision about 10⁻⁵ at every distance), sorted far to near by two 11-bit radix passes.
+- **W-47 — Residency** (reading of `02e` §11.2). Chunk slots (≤ 65,535: the high half of an order
+  key) and record ranges in the Stage's splat arena; uploads in the order wanted within the frame's
+  byte budget, the root first and never evicted; least recently used chunks evicted when full,
+  their space reusable once their last frame has completed.
+- **W-48 — The flat view never sorts** (C9.5). The height order of every splat of every chunk is
+  stored at import; a refresh filters it to the cut's chunks and splits it into tiles by each
+  splat's ±3σ footprint, keeping the order. It holds while the cloud's own up is the world's up; a
+  tilted cloud needs a sort per refresh (not built yet).
+- **W-49 — The sort trigger's distance** (reading of "moved more than 5 % of its distance"). The
+  distance is the previous cut's splat-weighted median view depth: the distance to what is seen,
+  meaningful inside the cloud too.

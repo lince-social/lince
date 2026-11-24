@@ -5,8 +5,9 @@
 //! Stage puts [`Compositor::poll_fd`] in its own epoll set, calls [`Compositor::dispatch`] when it
 //! is readable, takes the [`Event`]s that dispatch produced, answers with calls (configure, focus,
 //! input in surface-local coordinates, frame done, presentation feedback, buffer release) and
-//! ends its turn with [`Compositor::flush`]. Nothing here starts a thread or blocks: requests that
-//! need slow work (reading a selection, copying shared memory) hand descriptors to the caller.
+//! ends its turn with [`Compositor::flush`]. Nothing here blocks, and nothing starts a thread
+//! except Smithay's X11 reader while Xwayland runs: requests that need slow work (reading a
+//! selection or a drop, copying shared memory, filling a capture) hand descriptors to the caller.
 //!
 //! Design: `04c` C7 and C12, `02d` Part 9, `02e` Part 10; the gaps this crate fills are in its
 //! `DECISIONS.md`.
@@ -107,8 +108,13 @@ impl Compositor {
     /// Accepts new clients, handles every pending request, and sends what that produced.
     /// Never blocks.
     pub fn dispatch(&mut self) -> Result<(), Error> {
-        let mut ready = [MaybeUninit::<epoll::Event>::uninit(); 4];
-        let _ = epoll::wait(&self.epoll, &mut ready, Some(&rustix::event::Timespec { tv_sec: 0, tv_nsec: 0 }));
+        let mut ready = [MaybeUninit::<epoll::Event>::uninit(); 8];
+        // The X11 window manager's loop is dispatched only when one of its sources is ready (it
+        // has no idle callbacks): a turn without X11 traffic costs no extra system call.
+        let loop_ready = match epoll::wait(&self.epoll, &mut ready, Some(&rustix::event::Timespec { tv_sec: 0, tv_nsec: 0 })) {
+            Ok((events, _)) => events.iter().any(|e| e.data.u64() == EPOLL_LOOP),
+            Err(_) => true,
+        };
         if let Some(socket) = &self.socket {
             let mut accepted = Vec::new();
             while let Some(stream) = socket.accept()? {
@@ -121,7 +127,9 @@ impl Compositor {
         }
         self.display.dispatch_clients(&mut self.state)?;
         self.poll_xwayland();
-        let _ = self.event_loop.dispatch(Some(std::time::Duration::ZERO), &mut self.state);
+        if loop_ready {
+            let _ = self.event_loop.dispatch(Some(std::time::Duration::ZERO), &mut self.state);
+        }
         self.after_dispatch();
         self.flush();
         Ok(())

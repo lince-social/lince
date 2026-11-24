@@ -288,7 +288,8 @@ something that stands in until a later round.
   `start_xwayland` spawns Xwayland with a socket pair and returns the display at once;
   `XwaylandReady` follows when the server and Smithay's window manager run. Smithay's window
   manager needs a calloop loop: one is embedded in the compositor's epoll set and dispatched with
-  zero timeout in `dispatch()`. Its X11 reader thread is the one thread the protocol needs. X11
+  zero timeout in `dispatch()`, only when one of its sources is ready (it has no idle callbacks),
+  so a turn without X11 traffic costs nothing extra. Its X11 reader thread is the one thread the protocol needs. X11
   windows arrive like xdg ones: `ToplevelCreated`, `ToplevelNeedsConfigure` (title, class,
   transient parent, size hints), `Mapped`, commits with ordinary buffers. `configure_toplevel`
   sends an X11 configure and returns no serial; `close_toplevel` sends `WM_DELETE_WINDOW` or

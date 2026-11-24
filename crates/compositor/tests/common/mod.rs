@@ -49,6 +49,12 @@ use wayland_protocols::ext::session_lock::v1::client::{
 };
 use wayland_protocols::wp::fractional_scale::v1::client::{wp_fractional_scale_manager_v1, wp_fractional_scale_v1};
 use wayland_protocols::wp::presentation_time::client::{wp_presentation, wp_presentation_feedback};
+use wayland_protocols::ext::image_capture_source::v1::client::{
+    ext_image_capture_source_v1, ext_output_image_capture_source_manager_v1,
+};
+use wayland_protocols::ext::image_copy_capture::v1::client::{
+    ext_image_copy_capture_frame_v1, ext_image_copy_capture_manager_v1, ext_image_copy_capture_session_v1,
+};
 use wayland_protocols::wp::commit_timing::v1::client::{wp_commit_timer_v1, wp_commit_timing_manager_v1};
 use wayland_protocols::wp::tablet::zv2::client::{
     zwp_tablet_manager_v2, zwp_tablet_pad_v2, zwp_tablet_seat_v2, zwp_tablet_tool_v2, zwp_tablet_v2,
@@ -108,6 +114,8 @@ pub struct Globals {
     pub commit_timing: Option<wp_commit_timing_manager_v1::WpCommitTimingManagerV1>,
     pub fifo: Option<wp_fifo_manager_v1::WpFifoManagerV1>,
     pub tablet_manager: Option<zwp_tablet_manager_v2::ZwpTabletManagerV2>,
+    pub copy_capture: Option<ext_image_copy_capture_manager_v1::ExtImageCopyCaptureManagerV1>,
+    pub output_capture: Option<ext_output_image_capture_source_manager_v1::ExtOutputImageCaptureSourceManagerV1>,
     /// Interface names the registry announced.
     pub names: Vec<String>,
 }
@@ -154,6 +162,11 @@ pub struct TestState {
     pub tablets: Vec<zwp_tablet_v2::ZwpTabletV2>,
     pub tools: Vec<zwp_tablet_tool_v2::ZwpTabletToolV2>,
     pub tool_events: Vec<String>,
+    /// Capture: the session's buffer size, constraint batches, frames ready and failed.
+    pub capture_size: Option<(u32, u32)>,
+    pub capture_done: u32,
+    pub capture_ready: u32,
+    pub capture_failed: u32,
     pub relative: Vec<(f64, f64, f64, f64)>,
     pub locked_events: Vec<bool>,
     pub activation_tokens: Vec<String>,
@@ -430,6 +443,8 @@ impl Dispatch<wl_registry::WlRegistry, ()> for TestState {
             "wp_commit_timing_manager_v1" => g.commit_timing = Some(reg.bind(name, 1, qh, ())),
             "wp_fifo_manager_v1" => g.fifo = Some(reg.bind(name, 1, qh, ())),
             "zwp_tablet_manager_v2" => g.tablet_manager = Some(reg.bind(name, 1, qh, ())),
+            "ext_image_copy_capture_manager_v1" => g.copy_capture = Some(reg.bind(name, 1, qh, ())),
+            "ext_output_image_capture_source_manager_v1" => g.output_capture = Some(reg.bind(name, 1, qh, ())),
             _ => {}
         }
     }
@@ -961,8 +976,31 @@ no_events!(
     wp_fifo_v1::WpFifoV1,
     zwp_tablet_manager_v2::ZwpTabletManagerV2,
     zwp_tablet_v2::ZwpTabletV2,
-    zwp_tablet_pad_v2::ZwpTabletPadV2
+    zwp_tablet_pad_v2::ZwpTabletPadV2,
+    ext_image_copy_capture_manager_v1::ExtImageCopyCaptureManagerV1,
+    ext_output_image_capture_source_manager_v1::ExtOutputImageCaptureSourceManagerV1,
+    ext_image_capture_source_v1::ExtImageCaptureSourceV1
 );
+
+impl Dispatch<ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1, ()> for TestState {
+    fn event(state: &mut Self, _: &ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1, event: ext_image_copy_capture_session_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            ext_image_copy_capture_session_v1::Event::BufferSize { width, height } => state.capture_size = Some((width, height)),
+            ext_image_copy_capture_session_v1::Event::Done => state.capture_done += 1,
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<ext_image_copy_capture_frame_v1::ExtImageCopyCaptureFrameV1, ()> for TestState {
+    fn event(state: &mut Self, _: &ext_image_copy_capture_frame_v1::ExtImageCopyCaptureFrameV1, event: ext_image_copy_capture_frame_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            ext_image_copy_capture_frame_v1::Event::Ready => state.capture_ready += 1,
+            ext_image_copy_capture_frame_v1::Event::Failed { .. } => state.capture_failed += 1,
+            _ => {}
+        }
+    }
+}
 
 impl Dispatch<zwp_tablet_seat_v2::ZwpTabletSeatV2, ()> for TestState {
     fn event(state: &mut Self, _: &zwp_tablet_seat_v2::ZwpTabletSeatV2, event: zwp_tablet_seat_v2::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {

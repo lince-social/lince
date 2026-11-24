@@ -109,9 +109,11 @@ the new world must load, with where it was learned) or **interim** (stands in un
 
 - **W-24 — Cull, then count, then emit** (reading of C9.2–C9.3). The governor needs triangles per
   tier before it picks the tier, and detail depends on the tier's resolution. `cull` scans the
-  object columns (positions relative to the view in double precision, one pass per plane over
-  the columns, then compaction), sorts the visible ones front to back by distance and picks a
-  level for every tier; `Culled::commands(tier)` writes the draws of the chosen tier. No tree is
+  object columns in one pass (W-26), compacts the visible ones, sorts them front to back by
+  distance and picks a level for every tier (levels only coarsen from tier to tier, so each tier
+  continues from the last); it also sums the visible spheres' projected areas, from which the
+  governor estimates overdraw. `Culled::commands(tier)` writes the draws of the chosen tier.
+  Terrain tiles count at their chosen level before the neighbour rule raises some. No tree is
   kept, as for placements (C3). The Stage's multi-draw runs of 96 (`crates/stage` DECISIONS)
   apply to these commands too.
 - **W-25 — Detail by projected error** (reading). Each level stores its largest distance to the
@@ -276,3 +278,28 @@ the new world must load, with where it was learned) or **interim** (stands in un
   over the hills, into the grove with quick looks around (the cut and sort restart many times),
   and back up to see the whole scene. The test checks that the camera never touches geometry and
   that something of the world is always in view.
+
+## Measured (24 November)
+
+`world-bench`, `fast` profile, one thread (a job on one worker lane), three runs under the measuring
+lock, 12:05–12:06. Conditions: the owner's desktop in use (the installed Lince at 1–2 cores), load
+average 7.6–9.6, package 85–94 °C, CPU 2.9–3.7 GHz (powersave governor), GPU idle (2–4 % busy);
+no other compile during the runs. Median of the three runs' medians, spread in brackets.
+
+| Job | Figure | Design target |
+| --- | --- | --- |
+| World list, H2 scene along the fly-through (3,601 frames; 25 objects visible, 16,342 triangles at tier 2, medians) | 5.1 µs (4.7–5.3), p95 10.3 µs (9.2–13.8) | — |
+| World list, 10,000 spheres, scan only | 14.3 µs (14.0–23.5) | ≤ 60 µs (C9.2) |
+| World list, 10,000 spheres, ~560 visible (the `04d` §2.1 case of ~500) | 41.6 µs (40.0–45.7) | ≤ 60 µs |
+| World list, 10,000 spheres, ~2,900 visible | 162 µs (141–166) | — |
+| Splat cut + sort, 150,000 budget of the 1.5 M cloud (139,000 splats, 468 sorts along the path) | 1.69 ms (1.68–2.05), p95 1.95 ms (1.87–2.95), max 2.96 ms | 1.5–2.3 ms (`04d` §2.1) |
+| of which the cut | 0.01–0.02 ms | — |
+| Predicted fragments of that cut | 241 px per splat at full resolution; 4.2 M at tier 2 | 3 M at tier 2 |
+| Terrain tile, three effects | 0.42 ms (0.38–0.56) | — |
+| Model import with detail chain and BVH: 120 k / 99 k / 81 k triangles | 1.21 / 0.89 / 0.81 s | background |
+| Cloud import, 1.5 M splats with degree-3 colour (octree, merged levels, quantisation, height order) | 2.30 s (2.23–2.78); 133 MiB file | background |
+| Camera slide per frame | 0.7 µs (0.7–0.8) | — |
+| The whole H2 fixture | 7.5 s (7.4–8.3) | — |
+
+Earlier, before the sort and the simplifier were reworked (11:41–11:43, same conditions): cut + sort
+2.19–2.28 ms median; model import 7.1–7.4 s for 120 k triangles.

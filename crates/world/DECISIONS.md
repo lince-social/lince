@@ -266,6 +266,11 @@ the new world must load, with where it was learned) or **interim** (stands in un
   1,024-px shadows (plus an unshadowed fill light), and a grove of 1.5 million splats on rolling
   ground (55 % ground cover, 35 % trees, 10 % rocks) with view-dependent colour of degree 3, as
   scanned clouds have. The ground material is lit so terrain shows the sun and its shadows.
+- **W-62 — Splat sizes of a scan** (gap). The grove's splats are sized so the cut's predicted
+  fragments match the design's figures: about 120 px per splat at full resolution in `02e` §11.3,
+  3 M fragments for 150,000 splats at tier 2 in `04d` §2.1. A first fixture with splats 2.5 times
+  larger predicted about 1,000 px per splat; the governor would then have chosen tier 4 for
+  any view of the grove.
 - **W-61 — The fly-through** (gap). 60 s of Catmull–Rom keys through positions and looked-at
   points: from above, in through the doorway, round the statue with turns above 1 rad/s, out and
   over the hills, into the grove with quick looks around (the cut and sort restart many times),

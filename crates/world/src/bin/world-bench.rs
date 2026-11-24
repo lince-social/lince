@@ -200,9 +200,14 @@ fn main() {
     let _ = Quat::IDENTITY;
 
     let (lh, l10, cu, so, to, ti, sl) = (stats(list_h2), stats(list_10k), stats(t_cut), stats(t_sort), stats(t_total), stats(tiles), stats(slide));
-    let n_med = stats(n_cut).median;
-    let f_med = stats(frags).median;
-    let (vis_h2, t0, t2, vis10) = (stats(vis).median, stats(tri0).median, stats(tri2).median, stats(vis_10k).median);
+    let n_med = stats(n_cut.clone()).median;
+    let f = stats(frags.clone());
+    let f_med = f.median;
+    // Fragments per splat at full resolution, and what tier 2 (s 0.7, over 0.5) draws.
+    let px_per_splat = stats(frags.iter().zip(&n_cut).map(|(f, n)| f / n.max(1.0)).collect()).median;
+    let t2_frags = f.median * (0.7f64 * 0.5).powi(2);
+    let tri2s = stats(tri2.clone());
+    let (vis_h2, t0, t2, vis10) = (stats(vis).median, stats(tri0).median, tri2s.median, stats(vis_10k).median);
     let (scan, l500, vis500) = (stats(list_scan), stats(list_500), stats(vis_500).median);
     let models = format!("[{}]", import_s.iter().map(|s| format!("{s:.3}")).collect::<Vec<_>>().join(","));
     if as_json {
@@ -218,7 +223,10 @@ fn main() {
             json("splat_cut", &cu, "ms"),
             json("splat_sort", &so, "ms"),
             json("splat_cut_sort", &to, "ms"),
-            format!("\"splat_n_median\":{n_med:.0},\"splat_pred_fragments_median\":{f_med:.0}"),
+            format!(
+                "\"splat_n_median\":{n_med:.0},\"splat_pred_fragments_median\":{f_med:.0},\"splat_pred_fragments_p95\":{:.0},\"splat_px_per_splat_median\":{px_per_splat:.1},\"splat_tier2_fragments_median\":{t2_frags:.0},\"list_h2_triangles_t2_p95\":{:.0},\"list_h2_triangles_t2_max\":{:.0}",
+                f.p95, tri2s.p95, tri2s.max
+            ),
             json("terrain_tile", &ti, "ms"),
             format!("\"models_import_s\":{models},\"cloud_build_s\":{cloud_s:.3},\"cloud_file_mib\":{cloud_mb:.1}"),
             json("slide", &sl, "us"),
@@ -226,7 +234,7 @@ fn main() {
         println!("{{{}}}", fields.join(","));
     }
     eprintln!(
-        "fixture {fixture_s:.2} s | list H2 {:.1} µs median, {:.1} p95 ({vis_h2:.0} visible, {t2:.0} triangles at tier 2) | list 10k {:.1} µs median, {:.1} p95 ({vis10:.0} visible); scan only {:.1} µs; {vis500:.0} visible {:.1} µs | cut+sort {:.2} ms median, {:.2} p95, {:.2} max over {} sorts ({n_med:.0} splats; cut {:.2}, sort {:.2}) | tile {:.2} ms | models {models} s | cloud {cloud_s:.2} s ({cloud_mb:.0} MiB) | slide {:.1} µs",
+        "fixture {fixture_s:.2} s | list H2 {:.1} µs median, {:.1} p95 ({vis_h2:.0} visible, {t2:.0} triangles at tier 2) | list 10k {:.1} µs median, {:.1} p95 ({vis10:.0} visible); scan only {:.1} µs; {vis500:.0} visible {:.1} µs | cut+sort {:.2} ms median, {:.2} p95, {:.2} max over {} sorts ({n_med:.0} splats; cut {:.2}, sort {:.2}; {px_per_splat:.0} px per splat, {t2_frags:.0} fragments at tier 2) | tile {:.2} ms | models {models} s | cloud {cloud_s:.2} s ({cloud_mb:.0} MiB) | slide {:.1} µs",
         lh.median, lh.p95, l10.median, l10.p95, scan.median, l500.median, to.median, to.p95, to.max, to.n, cu.median, so.median, ti.median, sl.median,
     );
 }

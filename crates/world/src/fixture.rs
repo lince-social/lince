@@ -351,6 +351,9 @@ fn align_z(n: Vec3, spin: f32) -> Quat {
 }
 
 /// `n` Gaussians of a grove on rolling ground, centred on the origin, about 4,400 × 3,400 units.
+/// Splat sizes are a scan's: at 1.5 million splats the ground cover's spacing is about 4 units and
+/// its splats 1.6–4.4 units across (σ), so a frame sees on the order of 100–200 px per splat at
+/// full resolution, as the design's figures assume (`02e` §11.3, `04d` §2.1; DECISIONS.md W-62).
 pub fn grove(n: usize, sh_degree: u8, rng: &mut Rng) -> Vec<Gaussian> {
     let mut out = Vec::with_capacity(n);
     let height = |x: f32, y: f32| 40.0 * (x / 380.0).sin() * (y / 470.0).cos() + 15.0 * (x / 97.0 + y / 131.0).sin();
@@ -370,7 +373,7 @@ pub fn grove(n: usize, sh_degree: u8, rng: &mut Rng) -> Vec<Gaussian> {
         out.push(Gaussian {
             pos: Vec3::new(x, y, z + rng.normal() * 0.8),
             rot: align_z(normal(x, y), rng.range(0.0, std::f32::consts::TAU)),
-            scale: Vec3::new(rng.range(4.0, 11.0), rng.range(4.0, 11.0), rng.range(0.6, 1.6)),
+            scale: Vec3::new(rng.range(1.6, 4.4), rng.range(1.6, 4.4), rng.range(0.25, 0.65)),
             colour: [0.22 + 0.25 * g, 0.38 + 0.2 * rng.f32(), 0.16 + 0.12 * g],
             opacity: rng.range(0.55, 1.0),
             sh: sh_for(sh_degree, rng, 0.05),
@@ -390,7 +393,7 @@ pub fn grove(n: usize, sh_degree: u8, rng: &mut Rng) -> Vec<Gaussian> {
             out.push(Gaussian {
                 pos: Vec3::new(x + rng.normal() * 6.0, y + rng.normal() * 6.0, base + t * tall * 0.7),
                 rot: Quat::from_axis_angle(Vec3::Z, rng.range(0.0, std::f32::consts::TAU)),
-                scale: Vec3::new(rng.range(5.0, 9.0), rng.range(5.0, 9.0), rng.range(18.0, 40.0)),
+                scale: Vec3::new(rng.range(2.0, 3.6), rng.range(2.0, 3.6), rng.range(7.0, 16.0)),
                 colour: [0.33 + 0.1 * rng.f32(), 0.24 + 0.06 * rng.f32(), 0.16],
                 opacity: rng.range(0.7, 1.0),
                 sh: sh_for(sh_degree, rng, 0.03),
@@ -403,7 +406,7 @@ pub fn grove(n: usize, sh_degree: u8, rng: &mut Rng) -> Vec<Gaussian> {
             out.push(Gaussian {
                 pos: Vec3::new(x, y, base + tall * 0.75) + d,
                 rot: rng.quat(),
-                scale: Vec3::new(rng.range(4.0, 14.0), rng.range(4.0, 14.0), rng.range(2.0, 6.0)),
+                scale: Vec3::new(rng.range(1.6, 5.6), rng.range(1.6, 5.6), rng.range(0.8, 2.4)),
                 colour: [0.12 + 0.15 * g * shade, 0.32 + 0.3 * g, 0.1 + 0.1 * shade],
                 opacity: rng.range(0.4, 0.95),
                 sh: sh_for(sh_degree, rng, 0.08),
@@ -421,7 +424,7 @@ pub fn grove(n: usize, sh_degree: u8, rng: &mut Rng) -> Vec<Gaussian> {
             out.push(Gaussian {
                 pos: Vec3::new(cx + d.x, cy + d.y, height(cx, cy) + d.z),
                 rot: align_z(d, rng.range(0.0, std::f32::consts::TAU)),
-                scale: Vec3::new(rng.range(3.0, 9.0), rng.range(3.0, 9.0), rng.range(0.5, 2.0)),
+                scale: Vec3::new(rng.range(1.2, 3.6), rng.range(1.2, 3.6), rng.range(0.2, 0.8)),
                 colour: [g, g * 0.98, g * 0.94],
                 opacity: rng.range(0.7, 1.0),
                 sh: sh_for(sh_degree, rng, 0.12),

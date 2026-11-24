@@ -407,6 +407,15 @@ pub struct Columns {
     pub cy: Vec<f64>,
     pub cz: Vec<f64>,
     pub radius: Vec<f32>,
+    /// The centre relative to [`Columns::origin`] in single precision, and the radius grown by
+    /// that rounding: what the culling scan reads, so its loop is single precision throughout
+    /// (DECISIONS.md W-26).
+    pub fx: Vec<f32>,
+    pub fy: Vec<f32>,
+    pub fz: Vec<f32>,
+    pub fr: Vec<f32>,
+    /// Fixed at the world's first object.
+    pub origin: Option<DVec3>,
     /// Mesh of each slot; `MeshId::NONE` for a free slot.
     pub mesh: Vec<MeshId>,
     /// Bit 0 visible-capable (live, not hidden, not a splat frame); bit 1 casts shadows; bit 2 a
@@ -538,6 +547,10 @@ impl World {
             c.cy.resize(i + 1, 0.0);
             c.cz.resize(i + 1, 0.0);
             c.radius.resize(i + 1, 0.0);
+            c.fx.resize(i + 1, 0.0);
+            c.fy.resize(i + 1, 0.0);
+            c.fz.resize(i + 1, 0.0);
+            c.fr.resize(i + 1, -1.0);
             c.mesh.resize(i + 1, MeshId::NONE);
             c.bits.resize(i + 1, 0);
             c.scale.resize(i + 1, 1.0);
@@ -638,6 +651,14 @@ impl World {
         c.cy[i] = centre.y;
         c.cz[i] = centre.z;
         c.radius[i] = radius;
+        let origin = *c.origin.get_or_insert(centre);
+        let rel = centre - origin;
+        c.fx[i] = rel.x as f32;
+        c.fy[i] = rel.y as f32;
+        c.fz[i] = rel.z as f32;
+        // Single precision rounds each coordinate by at most 2⁻²⁴ of its size: grow the radius by
+        // more than that, so the scan never rejects what touches the frustum.
+        c.fr[i] = radius + (rel.length() * 1.0e-6) as f32 + 1.0e-3;
         c.mesh[i] = o.mesh;
         c.scale[i] = o.pose.scale.abs().max_element();
         let material = self.material_desc.get(o.material as usize).copied().unwrap_or_default();

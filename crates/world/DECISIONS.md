@@ -115,6 +115,14 @@ the new world must load, with where it was learned) or **interim** (stands in un
   full mesh in mesh units; a level is used while that error, times the object's largest scale,
   projects to at most one pixel of the world layer at the tier's scale `s`.
 
+- **W-26 — The culling scan is single precision against a fixed origin** (gap). Each object's
+  bounding sphere is also kept relative to the world's first object in `f32`, its radius grown by
+  more than the rounding (10⁻⁶ of the distance plus a thousandth of a unit), and the frustum's
+  planes are moved to that origin once per list in double precision. The scan is then six dot
+  products and a minimum per object over zipped columns, which the compiler vectorises; it can
+  only accept more than the exact test, never less. Exactness on screen is unaffected: the GPU
+  works from cells.
+
 ## Terrain
 
 - **W-30 — Stitched levels instead of skirts** (deviation from `02e` §11.2 "with skirts"). One
@@ -243,3 +251,20 @@ the new world must load, with where it was learned) or **interim** (stands in un
   geometry is pushed out; `clear_spot` then tries the 32 positions of C9.6. The product instead
   falls back to the last clear position (`05an`); the caller can keep that position and use
   either, with the product's notice when nothing is free.
+
+## The H2 fixture
+
+- **W-60 — The H2 scene, procedural and seeded** (gap: `04d` §2 names the parts, not their
+  shapes). A room of six proxies (floor, north, east and west walls, a south wall split by a 3 m
+  doorway; open above), 30 cards of 2.8 × 1.8 m as slabs (18 on the inner walls, 12 in two rows
+  outside the door with a corridor), three models of 40, 33 and 27 % of 300,000 triangles (a
+  statue, a torus knot, a rock on the hill) built through the import path so each has its detail
+  chain, a 5 × 5 block of terrain tiles of hills, a ring and a valley, a sun and a room lamp with
+  1,024-px shadows (plus an unshadowed fill light), and a grove of 1.5 million splats on rolling
+  ground (55 % ground cover, 35 % trees, 10 % rocks) with view-dependent colour of degree 3, as
+  scanned clouds have. The ground material is lit so terrain shows the sun and its shadows.
+- **W-61 — The fly-through** (gap). 60 s of Catmull–Rom keys through positions and looked-at
+  points: from above, in through the doorway, round the statue with turns above 1 rad/s, out and
+  over the hills, into the grove with quick looks around (the cut and sort restart many times),
+  and back up to see the whole scene. The test checks that the camera never touches geometry and
+  that something of the world is always in view.

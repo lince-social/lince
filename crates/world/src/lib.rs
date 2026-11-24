@@ -15,6 +15,7 @@
 //! | [`mesh`], [`simplify`] | the shared vertex and index arena, detail levels and their chains |
 //! | [`model`], [`bvh`] | glTF / GLB import, triangle BVHs for collision and picking |
 //! | [`collide`] | the camera's sphere against slabs, proxies, models and the ground; picking rays |
+//! | [`fixture`] | the H2 scene, seeded and procedural, and its scripted fly-through |
 //! | [`cull`] | the world list: culling, detail, order, indirect draws, triangles per tier |
 //! | [`shadow`] | shadow maps: light cameras, receiver matrices, caster lists |
 //! | [`terrain`] | effects, tiles by demand, stitched levels, ground holes |
@@ -25,6 +26,7 @@ pub mod camera;
 pub mod collide;
 pub mod coords;
 pub mod cull;
+pub mod fixture;
 pub mod gpu;
 pub mod math;
 pub mod mesh;

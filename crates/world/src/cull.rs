@@ -48,9 +48,6 @@ struct Entry {
 /// Reusable buffers of the hot loop.
 #[derive(Clone, Debug, Default)]
 pub struct Scratch {
-    rx: Vec<f32>,
-    ry: Vec<f32>,
-    rz: Vec<f32>,
     margin: Vec<f32>,
     keys: Vec<u64>,
 }
@@ -90,40 +87,43 @@ pub fn cull(world: &World, meshes: &Meshes, view: &ListView, purpose: Purpose, s
     out.triangles = [0; TIERS];
     out.tested = n as u32;
     let s = scratch;
-    s.rx.resize(n, 0.0);
-    s.ry.resize(n, 0.0);
-    s.rz.resize(n, 0.0);
     s.margin.resize(n, 0.0);
-    // Pass 1: positions relative to the view origin, single precision (exact enough: the
-    // difference is formed in double precision).
-    for i in 0..n {
-        s.rx[i] = (c.cx[i] - origin.x) as f32;
-        s.ry[i] = (c.cy[i] - origin.y) as f32;
-        s.rz[i] = (c.cz[i] - origin.z) as f32;
-        s.margin[i] = c.radius[i];
+    // One pass over single-precision columns relative to the world's fixed culling origin: the
+    // planes are moved to that origin once (in double precision), so each object costs six dot
+    // products and a minimum. Six planes always (a missing one lies at infinity) and zipped
+    // slices: straight-line arithmetic the compiler vectorises.
+    let world_origin = c.origin.unwrap_or(origin);
+    let shift = origin - world_origin;
+    let mut planes = [[0.0f32, 0.0, 0.0, f32::MAX]; 6];
+    for (p, q) in planes.iter_mut().zip(&frustum.planes[..frustum.n]) {
+        let w = q[3] as f64 - (q[0] as f64 * shift.x + q[1] as f64 * shift.y + q[2] as f64 * shift.z);
+        *p = [q[0], q[1], q[2], w as f32];
     }
-    // Pass 2: the smallest signed distance to any plane, plus the radius. Plane by plane, so the
-    // inner loop is straight-line arithmetic over columns.
-    for p in &frustum.planes[..frustum.n] {
-        for i in 0..n {
-            let d = p[0] * s.rx[i] + p[1] * s.ry[i] + p[2] * s.rz[i] + p[3] + c.radius[i];
-            s.margin[i] = s.margin[i].min(d);
+    for ((((m, &x), &y), &z), &r) in s.margin.iter_mut().zip(&c.fx[..n]).zip(&c.fy[..n]).zip(&c.fz[..n]).zip(&c.fr[..n]) {
+        let mut d = f32::MAX;
+        for p in &planes {
+            let e = p[0] * x + p[1] * y + p[2] * z + p[3];
+            // A plain comparison (not `f32::min`, whose NaN rule blocks vector code).
+            d = if e < d { e } else { d };
         }
+        *m = d + r;
     }
+    let (ox, oy, oz) = (origin.x, origin.y, origin.z);
     let want = match purpose {
         Purpose::Opaque => BIT_DRAWN,
         Purpose::Shadow => BIT_DRAWN | BIT_CASTS,
     };
-    // Pass 3: compact, with the distance as the sort key.
+    // Compact, with the distance to the sphere as the sort key.
     s.keys.clear();
-    for i in 0..n {
-        if s.margin[i] >= 0.0 && c.bits[i] & want == want {
-            let d2 = s.rx[i] * s.rx[i] + s.ry[i] * s.ry[i] + s.rz[i] * s.rz[i];
-            let d = (d2.sqrt() - c.radius[i]).max(0.0);
+    for (i, (&m, &bits)) in s.margin.iter().zip(&c.bits[..n]).enumerate() {
+        if m >= 0.0 && bits & want == want {
+            let (rx, ry, rz) = ((c.cx[i] - ox) as f32, (c.cy[i] - oy) as f32, (c.cz[i] - oz) as f32);
+            let d = ((rx * rx + ry * ry + rz * rz).sqrt() - c.radius[i]).max(0.0);
             s.keys.push(((d.to_bits() as u64) << 32) | i as u64);
         }
     }
     s.keys.sort_unstable();
+    let inv_scales = detail.scales.map(|s| 1.0 / s.max(1e-6));
     for &k in &s.keys {
         let slot = (k & 0xFFFF_FFFF) as u32;
         let i = slot as usize;
@@ -133,11 +133,19 @@ pub fn cull(world: &World, meshes: &Meshes, view: &ListView, purpose: Purpose, s
             continue;
         }
         let dist = f32::from_bits((k >> 32) as u32).max(detail.near);
+        // The error allowed at tier 0, then larger at each lower tier: levels only coarsen, so
+        // each tier continues from the previous tier's level.
+        let base = TOLERANCE_PX * dist / (detail.focal_px * c.scale[i].max(1e-6));
         let mut levels = [0u8; TIERS];
+        let mut level = 0usize;
+        let n_levels = mesh.n_levels as usize;
         for (t, l) in levels.iter_mut().enumerate() {
-            let k = mesh.pick(dist, detail.focal_px * detail.scales[t], c.scale[i], TOLERANCE_PX);
-            *l = k as u8;
-            let tris = if mesh.terrain { crate::terrain::level_triangles(k) } else { mesh.level(k).index_count / 3 };
+            let limit = base * inv_scales[t];
+            while level + 1 < n_levels && mesh.levels[level + 1].error <= limit {
+                level += 1;
+            }
+            *l = level as u8;
+            let tris = if mesh.terrain { crate::terrain::level_triangles(level) } else { mesh.levels[level].index_count / 3 };
             out.triangles[t] += tris as u64;
         }
         if c.bits[i] & BIT_TERRAIN != 0

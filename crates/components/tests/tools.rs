@@ -281,7 +281,7 @@ fn a_new_task_clears_its_field_only_if_it_still_holds_what_was_sent() {
     d.pump();
     let creates = |d: &StageDouble| d.c.w.store.out.iter().filter_map(|r| if let Request::Create { id, .. } = r { Some(*id) } else { None }).collect::<Vec<_>>();
     let receipt = |d: &mut StageDouble, id| {
-        d.c.bus.push_back(Envelope { stamp: 7, body: Body::Receipt(Receipt::Mutation { id, result: Ok(MutationOk { record_rev: 1, warnings: Vec::new() }) }) });
+        d.c.bus.push_back(Envelope { stamp: 7, body: Body::Receipt(Receipt::Mutation { id, result: Ok(MutationOk { record_rev: 1, warnings: Vec::new(), created: None }) }) });
         d.pump();
     };
     // Enter sends; the user types on before the receipt: the later typing is kept (#32).
@@ -346,7 +346,7 @@ fn a_drop_through_the_dynamics_ring_is_one_edit_with_its_receipt_back() {
         Some(Request::Change { id, record: 1, quantity: Some((3, Value::Int(-4))), assert, retract, .. }) if &*assert[0] == "review" && &*retract[0] == "todo" => *id,
         other => panic!("one edit with the quantity and both concepts: {other:?}"),
     };
-    d.c.bus.push_back(Envelope { stamp: 3, body: Body::Receipt(Receipt::Mutation { id, result: Ok(MutationOk { record_rev: 2, warnings: Vec::new() }) }) });
+    d.c.bus.push_back(Envelope { stamp: 3, body: Body::Receipt(Receipt::Mutation { id, result: Ok(MutationOk { record_rev: 2, warnings: Vec::new(), created: None }) }) });
     d.pump();
     assert!(d.c.w.dyn_out.iter().any(|c| matches!(c, DynCmd::Receipt { world: 1, record: 1, accepted: true })), "the receipt went back to Dynamics");
 }

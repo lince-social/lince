@@ -85,7 +85,7 @@ fn a_move_across_two_columns_is_decided_by_dynamics_and_written_once() {
         other => panic!("one edit with the quantity and the concepts: {other:?}"),
     };
     // The backend saves it: the receipt goes back to Dynamics.
-    d.c.bus.push_back(Envelope { stamp: 2, body: Body::Receipt(Receipt::Mutation { id, result: Ok(MutationOk { record_rev: 2, warnings: Vec::new() }) }) });
+    d.c.bus.push_back(Envelope { stamp: 2, body: Body::Receipt(Receipt::Mutation { id, result: Ok(MutationOk { record_rev: 2, warnings: Vec::new(), created: None }) }) });
     d.pump();
     let back: Vec<DynCmd> = std::mem::take(&mut d.c.w.dyn_out);
     assert!(back.iter().any(|c| matches!(c, DynCmd::Receipt { world: 1, record: 1, accepted: true })), "{back:?}");

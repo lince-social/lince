@@ -296,7 +296,7 @@ fn area_writes_go_through_the_store_and_their_receipts_go_back() {
     d.c.bus.push_back(Envelope { stamp: 1, body: Body::Receipt(Receipt::MutationJournaled { id }) });
     d.pump();
     assert_eq!(d.c.w.save_status(9, QUANTITY_FIELD).label(), "Saved locally · syncing…");
-    d.c.bus.push_back(Envelope { stamp: 1, body: Body::Receipt(Receipt::Mutation { id, result: Ok(MutationOk { record_rev: 2, warnings: vec![] }) }) });
+    d.c.bus.push_back(Envelope { stamp: 1, body: Body::Receipt(Receipt::Mutation { id, result: Ok(MutationOk { record_rev: 2, warnings: vec![], created: None }) }) });
     d.pump();
     assert_eq!(d.c.w.save_status(9, QUANTITY_FIELD).label(), "Saved");
     assert!(matches!(d.c.w.dyn_out.as_slice(), [DynCmd::Receipt { world: 1, record: 9, accepted: true }]));

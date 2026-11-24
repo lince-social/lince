@@ -94,9 +94,15 @@ Stage's: never set it, never read it to draw.
   `w.create_record(values)` and `w.delete_record(record)`. Text goes through fields bound to
   cells; operations leave in the turn they are made.
 - Show save state with `w.save_status_tracked(record, field).label()`: "Saving locally…",
-  "Saved locally · syncing…", "Saved", or the error. To act when a change or a created Record
-  is saved or refused, `w.on_receipt(id, |w, result| ..)` with the id `mutate` or
-  `create_record` returned (the Todo clears "New task" only if it still holds what was sent).
+  "Saved locally · syncing…", "Saved", or the error. Where any mutation stands is
+  `w.receipt(id)`, tracked: `Pending`, `Journaled`, `Accepted { created, warnings }` (the
+  Record a creation or an action made) or `Refused(reason)`. To act once when it is saved or
+  refused, `w.on_receipt(id, |w, result| ..)` (the Todo clears "New task" only if it still
+  holds what was sent).
+- What is not a field write (an assertion, a thread message, an ontology change) is
+  `w.action(record, json)`: an engine action as JSON, answered like a mutation. The bytes of a
+  resource a Record names: `w.fetch(source, max_bytes)`, then `w.fetched(id)` (tracked), and
+  `w.cancel_fetch(id)` when it is no longer wanted.
 - A query is opened with `w.open_query(item, sub, query, demand)`: it belongs to the item, is
   paused while the item is released, resumed when the builder opens it again, and ended by
   `w.remove_item(item)`. Opening it with another query issues it again ("Use Protein");

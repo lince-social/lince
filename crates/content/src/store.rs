@@ -15,7 +15,7 @@
 //! - **Subscriptions** apply revisioned row changes: a delta whose base is not the revision held
 //!   is not applied; a resynchronisation is requested (B1).
 
-use crate::bus::{Body, Delta, Envelope, FieldId, ListOp, MutationId, Patch, Receipt, RecordId, Request, Row, RowKey, Snapshot, SubDemand, SubId, Value};
+use crate::bus::{Body, Delta, Envelope, FetchId, FieldId, ListOp, MutationId, Patch, Receipt, RecordId, Request, Row, RowKey, Snapshot, SubDemand, SubId, Value};
 use crate::reactive::{RtExt, ScopeId, SignalId};
 use crate::text::session::{SaveStatus, TextSession};
 use crate::world::World;
@@ -88,6 +88,25 @@ struct PendingMutation {
 /// What runs when a mutation's final receipt arrives: `Ok`, or the backend's reason.
 pub type ReceiptFn = Box<dyn FnOnce(&mut World, Result<(), Arc<str>>)>;
 
+/// Where a mutation, a creation or an action stands ([`World::receipt`]).
+#[derive(Clone, Debug, PartialEq)]
+pub enum ReceiptState {
+    /// Sent; nothing heard yet.
+    Pending,
+    /// In the journal (saved locally); the applied result follows.
+    Journaled,
+    /// Applied, with the Record it made, if any, and the backend's warnings.
+    Accepted { created: Option<RecordId>, warnings: Arc<[Arc<str>]> },
+    /// Refused, with the backend's reason.
+    Refused(Arc<str>),
+}
+
+/// The answer to a fetch: the bytes, shared, or why not.
+pub type FetchResult = Result<Arc<[u8]>, Arc<str>>;
+
+/// How many turns a final receipt state is kept for its readers.
+const RECEIPT_TURNS: u64 = 64;
+
 struct Waiter(ReceiptFn);
 
 impl std::fmt::Debug for Waiter {
@@ -157,6 +176,15 @@ pub struct Store {
     pub acked: Vec<(SubId, u64)>,
     /// What runs when a mutation's final receipt arrives ([`World::on_receipt`]).
     waiters: FxHashMap<MutationId, Waiter>,
+    /// Where each recent mutation stands ([`World::receipt`]), with the turn it got there.
+    receipt_states: FxHashMap<MutationId, (ReceiptState, u64)>,
+    receipt_sig: Option<SignalId>,
+    /// Fetches: asked, and their answers until taken ([`World::fetched`]).
+    next_fetch: FetchId,
+    fetched: FxHashMap<FetchId, Option<FetchResult>>,
+    fetch_sig: Option<SignalId>,
+    /// Content's turn, for keeping receipt states a few turns.
+    pub turn: u64,
     /// Signals of subscriptions read before they were opened.
     early: FxHashMap<SubId, SignalId>,
     pub stats: StoreStats,
@@ -164,7 +192,7 @@ pub struct Store {
 
 impl Default for Store {
     fn default() -> Self {
-        Store { records: FxHashMap::default(), sessions: FxHashMap::default(), pending: VecDeque::new(), next_mutation: 1, subs: FxHashMap::default(), out: Vec::new(), messages: Vec::new(), errors: FxHashMap::default(), scope: None, receipts: Vec::new(), acked: Vec::new(), waiters: FxHashMap::default(), early: FxHashMap::default(), stats: StoreStats::default() }
+        Store { records: FxHashMap::default(), sessions: FxHashMap::default(), pending: VecDeque::new(), next_mutation: 1, subs: FxHashMap::default(), out: Vec::new(), messages: Vec::new(), errors: FxHashMap::default(), scope: None, receipts: Vec::new(), acked: Vec::new(), waiters: FxHashMap::default(), receipt_states: FxHashMap::default(), receipt_sig: None, next_fetch: 1, fetched: FxHashMap::default(), fetch_sig: None, turn: 0, early: FxHashMap::default(), stats: StoreStats::default() }
     }
 }
 
@@ -278,8 +306,7 @@ impl World {
     /// overlay, sent to the backend with the revision it is based on.
     pub fn mutate(&mut self, record: RecordId, field: FieldId, value: Value) -> MutationId {
         self.store.errors.remove(&(record, field));
-        let id = self.store.next_mutation;
-        self.store.next_mutation += 1;
+        let id = self.next_mutation_id();
         let e = self.store.records.entry(record).or_default();
         let base_rev = e.rev;
         let c = e.cell_mut(field);
@@ -295,16 +322,14 @@ impl World {
 
     /// Asks the backend for a new Record; its id arrives with the row changes.
     pub fn create_record(&mut self, values: Vec<(FieldId, Value)>) -> MutationId {
-        let id = self.store.next_mutation;
-        self.store.next_mutation += 1;
+        let id = self.next_mutation_id();
         self.store.out.push(Request::Create { id, values });
         id
     }
 
     /// Asks the backend to delete a Record.
     pub fn delete_record(&mut self, record: RecordId) -> MutationId {
-        let id = self.store.next_mutation;
-        self.store.next_mutation += 1;
+        let id = self.next_mutation_id();
         self.store.out.push(Request::Delete { id, record });
         id
     }
@@ -312,8 +337,7 @@ impl World {
     /// An edit made by an Area's rule (`DynContentEvent::Write`): the quantity shows at once
     /// through an overlay, and the whole change goes to the backend as one edit.
     pub fn mutate_change(&mut self, record: RecordId, quantity: Option<(FieldId, Value)>, assert: Arc<[String]>, retract: Arc<[String]>, assign: Arc<[String]>, unassign: Arc<[String]>) -> MutationId {
-        let id = self.store.next_mutation;
-        self.store.next_mutation += 1;
+        let id = self.next_mutation_id();
         let e = self.store.records.entry(record).or_default();
         let base_rev = e.rev;
         if let Some((field, value)) = &quantity {
@@ -331,6 +355,88 @@ impl World {
         id
     }
 
+    /// A new mutation id, Pending.
+    fn next_mutation_id(&mut self) -> MutationId {
+        let id = self.store.next_mutation;
+        self.store.next_mutation += 1;
+        self.set_receipt_state(id, ReceiptState::Pending);
+        id
+    }
+
+    fn set_receipt_state(&mut self, id: MutationId, state: ReceiptState) {
+        let turn = self.store.turn;
+        self.store.receipt_states.insert(id, (state, turn));
+        if let Some(s) = self.store.receipt_sig {
+            self.notify(s);
+        }
+    }
+
+    /// Where mutation `id` stands (a field edit, a creation, a deletion, an action), tracked: a
+    /// computation that reads it re-runs when its receipts arrive. Final states are kept for 64
+    /// turns; `None` before the id was issued or after that.
+    pub fn receipt(&mut self, id: MutationId) -> Option<ReceiptState> {
+        let s = match self.store.receipt_sig {
+            Some(s) => s,
+            None => {
+                let scope = self.store_scope();
+                let s = self.within(scope, |w| w.signal(())).id;
+                self.store.receipt_sig = Some(s);
+                s
+            }
+        };
+        self.track_signal(s);
+        self.store.receipt_states.get(&id).map(|e| e.0.clone())
+    }
+
+    /// Final receipt states older than 64 turns go (called once per turn).
+    pub(crate) fn prune_receipts(&mut self, turn: u64) {
+        self.store.turn = turn;
+        self.store.receipt_states.retain(|_, (st, at)| matches!(st, ReceiptState::Pending | ReceiptState::Journaled) || turn.saturating_sub(*at) <= RECEIPT_TURNS);
+    }
+
+    /// An action that is not a field write (an assertion, a thread message, an ontology change):
+    /// an engine action as JSON, on `record` if it concerns one. Its receipt names the Record it
+    /// made ([`World::receipt`]).
+    pub fn action(&mut self, record: Option<RecordId>, action: &str) -> MutationId {
+        let id = self.next_mutation_id();
+        self.store.out.push(Request::Action { id, record, action: Arc::from(action) });
+        id
+    }
+
+    /// Asks for the bytes of a resource a Record names, at most `max_bytes`.
+    pub fn fetch(&mut self, source: &str, max_bytes: u64) -> FetchId {
+        let id = self.store.next_fetch;
+        self.store.next_fetch += 1;
+        self.store.fetched.insert(id, None);
+        self.store.out.push(Request::Fetch { id, source: Arc::from(source), max_bytes });
+        id
+    }
+
+    /// The answer to fetch `id` (the bytes, or why not), tracked: `None` while it is on its way.
+    pub fn fetched(&mut self, id: FetchId) -> Option<FetchResult> {
+        let s = match self.store.fetch_sig {
+            Some(s) => s,
+            None => {
+                let scope = self.store_scope();
+                let s = self.within(scope, |w| w.signal(())).id;
+                self.store.fetch_sig = Some(s);
+                s
+            }
+        };
+        self.track_signal(s);
+        self.store.fetched.get(&id).cloned().flatten()
+    }
+
+    /// The answer is no longer wanted (what asked is gone), or it was taken: forgotten, and the
+    /// backend told if it is still on its way.
+    pub fn cancel_fetch(&mut self, id: FetchId) {
+        if let Some(answer) = self.store.fetched.remove(&id)
+            && answer.is_none()
+        {
+            self.store.out.push(Request::CancelFetch { id });
+        }
+    }
+
     /// Runs `f` when the final receipt of mutation `id` arrives (applied, or refused with the
     /// backend's reason): a created Record, a change whose outcome a tool waits on.
     pub fn on_receipt(&mut self, id: MutationId, f: impl FnOnce(&mut World, Result<(), Arc<str>>) + 'static) {
@@ -339,6 +445,11 @@ impl World {
 
     fn on_mutation_receipt(&mut self, id: MutationId, result: &Result<crate::bus::MutationOk, Arc<str>>) {
         self.apply_mutation_receipt(id, result);
+        let state = match result {
+            Ok(ok) => ReceiptState::Accepted { created: ok.created, warnings: Arc::from(ok.warnings.as_slice()) },
+            Err(reason) => ReceiptState::Refused(reason.clone()),
+        };
+        self.set_receipt_state(id, state);
         if let Some(Waiter(f)) = self.store.waiters.remove(&id) {
             f(self, result.as_ref().map(|_| ()).map_err(Arc::clone));
         }
@@ -646,7 +757,19 @@ impl World {
                 if let Some(m) = self.store.pending.iter_mut().find(|m| m.id == *id) {
                     m.journaled = true;
                 }
+                if matches!(self.store.receipt_states.get(id), Some((ReceiptState::Pending, _))) {
+                    self.set_receipt_state(*id, ReceiptState::Journaled);
+                }
                 self.session_status_changed(0, 0);
+            }
+            Body::Fetched { id, result } => {
+                // Kept only while someone waits for it.
+                if let Some(answer) = self.store.fetched.get_mut(id) {
+                    *answer = Some(result.clone());
+                    if let Some(s) = self.store.fetch_sig {
+                        self.notify(s);
+                    }
+                }
             }
             Body::Groups { sub, groups } => {
                 if let Some(s) = self.store.subs.get_mut(sub) {
@@ -774,7 +897,7 @@ mod tests {
         assert_eq!(w.store.peek(1, QTY), Value::Int(-2));
         assert_eq!(w.store.confirmed(1, QTY), Value::Int(7));
         // m1 succeeds: m2's overlay is newer and stays.
-        w.apply_envelope(&Envelope { stamp: 1, body: Body::Receipt(Receipt::Mutation { id: m1, result: Ok(MutationOk { record_rev: 90, warnings: vec![] }) }) });
+        w.apply_envelope(&Envelope { stamp: 1, body: Body::Receipt(Receipt::Mutation { id: m1, result: Ok(MutationOk { record_rev: 90, warnings: vec![], created: None }) }) });
         assert_eq!(w.store.peek(1, QTY), Value::Int(-2));
         assert!(w.store.has_overlay(1, QTY));
         // m2 fails: its overlay goes, the confirmed value shows at once, the message is kept.
@@ -791,7 +914,7 @@ mod tests {
             let _ = w.cell(1, QTY);
             *r2.borrow_mut() += 1;
         });
-        w.apply_envelope(&Envelope { stamp: 3, body: Body::Receipt(Receipt::Mutation { id: m3, result: Ok(MutationOk { record_rev: 91, warnings: vec![] }) }) });
+        w.apply_envelope(&Envelope { stamp: 3, body: Body::Receipt(Receipt::Mutation { id: m3, result: Ok(MutationOk { record_rev: 91, warnings: vec![], created: None }) }) });
         w.flush();
         assert_eq!(*reads.borrow(), 1, "the receipt changed nothing visible");
         assert_eq!(w.store.confirmed(1, QTY), Value::Int(0));
@@ -822,5 +945,53 @@ mod tests {
         w.apply_envelope(&Envelope { stamp: 2, body: Body::Receipt(Receipt::Synced { record: 3, field: TITLE, through: 1 }) });
         assert_eq!(w.save_status(3, TITLE).label(), "Saved");
         assert_eq!(w.store.confirmed(3, TITLE), Value::Text("Buy oat milk".into()));
+    }
+
+    /// Boards' C1 and C2: where a mutation stands is a tracked read, with the Record a creation
+    /// or an action made; an action is a request of its own.
+    #[test]
+    fn receipts_are_tracked_states_with_the_created_record() {
+        let mut w = world();
+        let id = w.action(Some(7), r#"{"AddAssertion":{"target":"r7","concept":"dep"}}"#);
+        assert!(matches!(w.store.out.last(), Some(Request::Action { id: i, record: Some(7), action }) if *i == id && action.contains("AddAssertion")));
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        let s2 = seen.clone();
+        w.effect(move |w| {
+            let st = w.receipt(id);
+            s2.borrow_mut().push(st);
+        });
+        assert_eq!(seen.borrow().last().cloned().flatten(), Some(crate::store::ReceiptState::Pending));
+        w.apply_envelope(&Envelope { stamp: 1, body: Body::Receipt(Receipt::MutationJournaled { id }) });
+        w.flush();
+        assert_eq!(seen.borrow().last().cloned().flatten(), Some(crate::store::ReceiptState::Journaled));
+        w.apply_envelope(&Envelope { stamp: 2, body: Body::Receipt(Receipt::Mutation { id, result: Ok(MutationOk { record_rev: 3, warnings: vec!["noted".into()], created: Some(42) }) }) });
+        w.flush();
+        assert_eq!(seen.borrow().last().cloned().flatten(), Some(crate::store::ReceiptState::Accepted { created: Some(42), warnings: Arc::from(vec![Arc::<str>::from("noted")]) }));
+        // A refusal, and the state is kept a few turns, then forgotten.
+        let id2 = w.create_record(vec![(TITLE, Value::Text("x".into()))]);
+        w.apply_envelope(&Envelope { stamp: 3, body: Body::Receipt(Receipt::Mutation { id: id2, result: Err("no".into()) }) });
+        assert_eq!(w.receipt(id2), Some(crate::store::ReceiptState::Refused("no".into())));
+        w.prune_receipts(1_000);
+        assert_eq!(w.receipt(id2), None, "final states go after 64 turns");
+    }
+
+    /// Fetches: asked, answered with shared bytes, forgotten when taken or no longer wanted.
+    #[test]
+    fn a_fetch_is_answered_with_shared_bytes_or_cancelled() {
+        let mut w = world();
+        let id = w.fetch("files/photo.png", 64 << 20);
+        assert!(matches!(w.store.out.last(), Some(Request::Fetch { id: i, source, max_bytes }) if *i == id && &**source == "files/photo.png" && *max_bytes == 64 << 20));
+        assert_eq!(w.fetched(id), None, "on its way");
+        let bytes: Arc<[u8]> = Arc::from(vec![1u8, 2, 3]);
+        w.apply_envelope(&Envelope { stamp: 1, body: Body::Fetched { id, result: Ok(bytes.clone()) } });
+        assert_eq!(w.fetched(id), Some(Ok(bytes)));
+        w.cancel_fetch(id);
+        assert!(!w.store.out.iter().any(|r| matches!(r, Request::CancelFetch { .. })), "answered: nothing to cancel");
+        let id2 = w.fetch("https://example.org/a.jpg", 4 << 20);
+        w.cancel_fetch(id2);
+        assert!(matches!(w.store.out.last(), Some(Request::CancelFetch { id: i }) if *i == id2));
+        // An answer nobody waits for is dropped.
+        w.apply_envelope(&Envelope { stamp: 2, body: Body::Fetched { id: id2, result: Err("gone".into()) } });
+        assert_eq!(w.fetched(id2), None);
     }
 }

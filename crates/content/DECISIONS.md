@@ -267,6 +267,17 @@ it; **deviation**: done differently; **interim**: stands in until another workst
 - **C-55 — Regions with a wheel handler carry `hit_flags::WHEEL`** (Stage fa370882): the Stage
   sends them the wheel instead of scrolling or zooming.
 
+- **C-56 — The bus change** (approved by `main`, landed with the Program adapter's mechanical
+  migration). `Request::Action { id, record, action }` carries an engine action as JSON for
+  what is not a field write (Boards' C2); `MutationOk::created` names the Record a creation or
+  an action made; `Request::Fetch` / `CancelFetch` and `Body::Fetched` carry a resource's bytes,
+  shared, within a per-source limit; `Request`, `Body` and `Receipt` are `#[non_exhaustive]`.
+  On the World: `receipt(id)` is a tracked read of where a mutation stands (`Pending`,
+  `Journaled`, `Accepted { created, warnings }`, `Refused`), final states kept 64 turns
+  (Boards' C1); `action(record, json)`; `fetch(source, max_bytes)`, `fetched(id)` (tracked),
+  `cancel_fetch(id)`. The adapter answers Action and Fetch with "not supported yet" until the
+  Program builds them.
+
 ## Not built in this round
 
 Static template layout (C-11); user compositions and their expression programs; Markdown

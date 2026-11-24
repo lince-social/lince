@@ -344,7 +344,7 @@ impl Adapter {
                         add_max(&self.stats.apply_ns_total, &self.stats.apply_ns_max, p.sent.elapsed().as_nanos() as u64);
                         let mut all = p.warnings;
                         all.extend(warnings.into_iter().map(Arc::from));
-                        self.receipt(p.mutation, Ok(MutationOk { record_rev: 0, warnings: all }));
+                        self.receipt(p.mutation, Ok(MutationOk { record_rev: 0, warnings: all, created: None }));
                     }
                 }
                 ServerMessage::Error { id, message, .. } => {
@@ -432,7 +432,7 @@ impl Adapter {
                         self.edit(session, id, record, field, value, warnings).await;
                     }
                     None if refused => self.receipt(id, Err(Arc::from("concept and assignee changes are not supported yet"))),
-                    None => self.receipt(id, Ok(MutationOk { record_rev: 0, warnings: Vec::new() })),
+                    None => self.receipt(id, Ok(MutationOk { record_rev: 0, warnings: Vec::new(), created: None })),
                 }
             }
             Request::Create { id, values } => {
@@ -459,12 +459,21 @@ impl Adapter {
                     }
                 }
             }
+            // Stubs until the Program builds them (Content's bus change; the Program follows up).
+            Request::Action { id, .. } => self.receipt(id, Err(Arc::from("not supported yet"))),
+            Request::Fetch { id, .. } => self.emit(Body::Fetched { id, result: Err(Arc::from("not supported yet")) }),
+            Request::CancelFetch { .. } => {}
+            _ => {}
         }
     }
 
     async fn act(&mut self, action: engine::actions::Action) -> Result<MutationOk, Arc<str>> {
         match self.runtime.engine.act(action, None).await {
-            Ok(outcome) => Ok(MutationOk { record_rev: 0, warnings: outcome.warnings.into_iter().map(Arc::from).collect() }),
+            Ok(outcome) => {
+                // The Record the action made (the create() path), as Content's id.
+                let created = outcome.created.as_deref().map(|uid| lock(&self.interner).id(uid));
+                Ok(MutationOk { record_rev: 0, warnings: outcome.warnings.into_iter().map(Arc::from).collect(), created })
+            }
             Err(e) => Err(Arc::from(e.to_string())),
         }
     }

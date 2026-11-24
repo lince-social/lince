@@ -14,6 +14,8 @@ pub type RecordId = u64;
 pub type FieldId = u32;
 pub type SubId = u32;
 pub type MutationId = u64;
+/// A fetch of a resource's bytes.
+pub type FetchId = u64;
 /// A row of a result. Usually the Record id, but a Record that appears twice in a result has
 /// two rows (`05ah` #17).
 pub type RowKey = u64;
@@ -116,6 +118,7 @@ pub struct Groups {
 
 /// Ordered transitions (lane 1): never coalesced, dropped or reordered.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum Receipt {
     /// The edit is in the journal (saved locally); its applied result follows.
     MutationJournaled { id: MutationId },
@@ -132,6 +135,8 @@ pub enum Receipt {
 pub struct MutationOk {
     pub record_rev: u64,
     pub warnings: Vec<Arc<str>>,
+    /// The Record a creation or an action made, when it made one.
+    pub created: Option<RecordId>,
 }
 
 /// A text operation of another replica.
@@ -144,6 +149,7 @@ pub struct RemoteOp {
 
 /// One message from the backend.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum Body {
     Receipt(Receipt),
     TextOps { record: RecordId, field: FieldId, ops: Arc<[RemoteOp]> },
@@ -156,6 +162,8 @@ pub enum Body {
     /// The groups of a subscription's result, replaced whole, sent with the snapshot or delta
     /// that changed them (the backend arranges; Content groups itself only without one).
     Groups { sub: SubId, groups: Arc<Groups> },
+    /// The bytes of a resource Content asked for ([`Request::Fetch`]), shared, or why not.
+    Fetched { id: FetchId, result: Result<Arc<[u8]>, Arc<str>> },
 }
 
 /// A message with the emit order the backend assigned (lanes 1 and 2 share it, B2).
@@ -177,6 +185,7 @@ pub struct SubDemand {
 
 /// Interface → backend.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum Request {
     Subscribe { sub: SubId, query: Arc<str>, demand: SubDemand },
     SetDemand { sub: SubId, demand: SubDemand },
@@ -192,6 +201,15 @@ pub enum Request {
     Create { id: MutationId, values: Vec<(FieldId, Value)> },
     /// Deletes a Record (`05y` §6 "Delete this Record": the Record, not only its card).
     Delete { id: MutationId, record: RecordId },
+    /// What is not a field write (an assertion, a thread message, an ontology change, a call):
+    /// an engine action as JSON, which the Program translates. Answered like a mutation, with
+    /// the Record it made in the receipt.
+    Action { id: MutationId, record: Option<RecordId>, action: Arc<str> },
+    /// The bytes of a resource a Record names (a stored file or blob, a URL), at most
+    /// `max_bytes` (64 MiB local, 4 MiB remote: 01 §7.5). Answered with [`Body::Fetched`].
+    Fetch { id: FetchId, source: Arc<str>, max_bytes: u64 },
+    /// What asked for it is gone: the answer is no longer wanted.
+    CancelFetch { id: FetchId },
 }
 
 /// The names of Record fields and their ids, given by the Program at start-up (the backend's

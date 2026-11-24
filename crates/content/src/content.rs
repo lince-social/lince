@@ -564,6 +564,7 @@ impl Content {
     pub fn turn(&mut self) -> Option<Box<Txn>> {
         self.take_wanted();
         self.turn += 1;
+        self.w.prune_receipts(self.turn);
         let mut rec = TurnRec { turn: self.turn, t_begin: self.w.now_ns, ..Default::default() };
         let t0 = now_ns();
         self.w.now_ns = t0;

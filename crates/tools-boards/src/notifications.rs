@@ -8,7 +8,7 @@
 //! view state, kept in a [`Log`] outside every item's rows: which toasts are shown, which notices
 //! were deleted here and not yet confirmed, whether the panel is open.
 //!
-//! Three items show it, each placed by the Stage in a screen-space layer: the bell with its badge
+//! Three ordinary elements show it, each pinned to the screen (`05u` #38): the bell with its badge
 //! in the canvas corner controls ([`Kind::NotificationBell`](crate::Kind)), the panel
 //! (`NotificationPanel`) and the toast stack (`NotificationToasts`). Nothing runs while nothing
 //! changes: a notice arriving or repeating costs its row, its toast and the badge.

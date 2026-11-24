@@ -1068,4 +1068,4 @@ backend (DECISIONS B-07).
 | C | C2, C5–C7 (C7 changed), C9, C10, C13, C16, C17, C23 changed, C24, C26, C29, C31, C32, C36–C40, C42, C44–C51, C53, C54, C56 | C8, C11, C27, C28, C30, C33, C34/C35 changed, C41, C43 | C58–C69 (the date picker, B-23), C71's toggle | C1, C3, C12, C14, C15, C18–C22, C25, C52, C55, C57, C70, C72–C80 |
 | T | T4–T7, T11, T12, T18, T21, T22 changed, T23 changed, T26 changed, T27, T29, T32, T33 changed, T34, T35, T37 changed, T41 changed, T43, T76 changed | T8, T9, T25, T28 (B-25), T38, T40 | T1–T3, T10, T13–T17, T19, T20, T24, T30, T31, T36, T39, T42, T44–T75, T77–T91 (B-27) | — |
 | M | — | — | M1–M59: not built this round | M2, M3, M51–M54, M57 |
-| O | — | — | O1–O83: not built this round | O5–O10 (queries), O80, O81 |
+| O | O2, O3, O13, O17, O19, O21–O26, O37–O45 (O45 changed), O46–O49, O55, O57, O59, O60, O65, O79 changed (round 2) | O14 changed, O18, O38, O47 changed, O50, O54, O61, O62, O72 changed, O78 changed | O27–O36 (publishing, packages), O51 context fields, O58, O63, O64, O66–O71 (knowledge sources) | O1, O5–O11, O80, O81, O83 |

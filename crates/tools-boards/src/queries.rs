@@ -35,6 +35,22 @@ pub enum BoardQuery {
     Threads { record: RecordId },
     /// A thread's messages, newest first, windowed (T7): `body`, `author_name`, `message_state`.
     Messages { thread: RecordId },
+    /// Every Lingua (O21–O23): `name`, `visibility`, `concept_count`, `organ_count`, `permanent`.
+    /// Renaming writes `name`.
+    Linguas,
+    /// Every concept (O37–O45): `name`, `parents` and `linguas` (Record ids). Renaming writes
+    /// `name`; including, removing and parent links write `linguas` and `parents`.
+    Concepts,
+    /// Every active assertion, when no subject is chosen (O47 changed): the assertion row fields.
+    AllAssertions,
+    /// A concept's terms (O55): `name`, `language`, `preferred`, `personal`. Editing writes them.
+    Terms { concept: RecordId },
+    /// A concept's definition versions, newest first (O54): `definition`, `revision`,
+    /// `created_at`.
+    Definitions { concept: RecordId },
+    /// A Record's saved content versions, newest first (O65): `head`, `body`, `amount`,
+    /// `revision`, `created_at`.
+    History { record: RecordId },
 }
 
 impl BoardQuery {
@@ -48,14 +64,34 @@ impl BoardQuery {
             BoardQuery::Calendar { from, until, zone, area } => format!("calendar from {} until {} in {zone}: {area}", iso(*from), iso(*until)).into(),
             BoardQuery::Threads { record } => format!("threads of record {record}").into(),
             BoardQuery::Messages { thread } => format!("messages of thread {thread}").into(),
+            BoardQuery::Linguas => "linguas".into(),
+            BoardQuery::Concepts => "concepts".into(),
+            BoardQuery::AllAssertions => "all assertions".into(),
+            BoardQuery::Terms { concept } => format!("terms of concept {concept}").into(),
+            BoardQuery::Definitions { concept } => format!("definitions of concept {concept}").into(),
+            BoardQuery::History { record } => format!("history of record {record}").into(),
         }
     }
 }
 
 /// The board query a subscription's text names, if it is one.
 pub fn parse(q: &str) -> Option<BoardQuery> {
-    if q == "notices" {
-        return Some(BoardQuery::Notices);
+    match q {
+        "notices" => return Some(BoardQuery::Notices),
+        "linguas" => return Some(BoardQuery::Linguas),
+        "concepts" => return Some(BoardQuery::Concepts),
+        "all assertions" => return Some(BoardQuery::AllAssertions),
+        _ => {}
+    }
+    let id_after = |p: &str| q.strip_prefix(p).and_then(|r| r.parse::<RecordId>().ok());
+    if let Some(concept) = id_after("terms of concept ") {
+        return Some(BoardQuery::Terms { concept });
+    }
+    if let Some(concept) = id_after("definitions of concept ") {
+        return Some(BoardQuery::Definitions { concept });
+    }
+    if let Some(record) = id_after("history of record ") {
+        return Some(BoardQuery::History { record });
     }
     if let Some(r) = q.strip_prefix("assertions of record ") {
         return r.parse().ok().map(|record| BoardQuery::Assertions { record });
@@ -93,6 +129,12 @@ mod tests {
             BoardQuery::Calendar { from: crate::date::days_from_civil(2026, 11, 1), until: crate::date::days_from_civil(2026, 12, 1), zone: "America/Sao_Paulo".into(), area: r#"{"source":"record","where":[{"kind_eq":"task"}]}"#.into() },
             BoardQuery::Threads { record: 7 },
             BoardQuery::Messages { thread: 201 },
+            BoardQuery::Linguas,
+            BoardQuery::Concepts,
+            BoardQuery::AllAssertions,
+            BoardQuery::Terms { concept: 5 },
+            BoardQuery::Definitions { concept: 5 },
+            BoardQuery::History { record: 9 },
         ];
         for q in all {
             assert_eq!(parse(&q.to_query()), Some(q.clone()), "{}", q.to_query());

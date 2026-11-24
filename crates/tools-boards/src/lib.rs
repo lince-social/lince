@@ -18,6 +18,7 @@
 //! | [`calendar`] | the calendar: a month of day cells over a Protein Area's dated Records |
 //! | [`threads`] | a Record's conversations: tabs, messages, the composer |
 //! | [`queries`] | the queries the boards subscribe to: the typed contract with the Program |
+//! | [`ontology`] | Vocabularies, concepts and their tree, assertions, terms, Record history |
 //!
 //! The Program installs the boards once ([`Boards::install`]) and gives each native item the
 //! builder of its kind ([`Boards::builder`]).
@@ -28,6 +29,7 @@ pub mod date;
 pub(crate) mod json;
 pub mod kit;
 pub mod notifications;
+pub mod ontology;
 pub mod outbox;
 pub mod queries;
 pub mod threads;
@@ -42,7 +44,7 @@ use std::rc::Rc;
 
 /// Fields the boards read beyond the Program's Record fields, by name: the Program's catalogue must
 /// name them (`05x`: Content never hard-codes an id).
-pub const FIELDS: [&str; 18] = ["source", "message", "occurrences", "last_seen", "predicate", "predicate_id", "target", "address", "amount", "unit_name", "role", "name", "original_name", "concept_id", "origin", "source_record", "author_name", "message_state"];
+pub const FIELDS: [&str; 27] = ["source", "message", "occurrences", "last_seen", "predicate", "predicate_id", "target", "address", "amount", "unit_name", "role", "name", "original_name", "concept_id", "origin", "source_record", "author_name", "message_state", "visibility", "concept_count", "organ_count", "permanent", "parents", "linguas", "language", "preferred", "personal"];
 
 /// What a native item of the boards is.
 #[derive(Clone, Debug, PartialEq)]
@@ -61,6 +63,8 @@ pub enum Kind {
     Calendar(calendar::CalendarDef),
     /// A Record's threads (T1–T91).
     Threads(threads::ThreadsDef),
+    /// The ontology (O1–O83).
+    Ontology(ontology::OntologyDef),
 }
 
 struct Shared {
@@ -71,6 +75,7 @@ struct Shared {
     outbox: Rc<outbox::Outbox>,
     env: Rc<calendar::Env>,
     calendars: lince_content::view_state::PerItem<calendar::State>,
+    ontologies: lince_content::view_state::PerItem<ontology::State>,
 }
 
 /// The installed boards and the view state they keep apart from their rows.
@@ -95,7 +100,7 @@ impl Boards {
         // Today as a day count: the Program sets the local date (`set_today`); until then UTC's.
         let utc = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| (d.as_secs() / 86_400) as i32);
         let env = w.within(scope, |w| Rc::new(calendar::Env { today: w.signal(utc), areas: w.signal(Vec::new()) }));
-        Boards { shared: Rc::new(Shared { scope, notices: RefCell::new(FxHashMap::default()), views: RefCell::new(FxHashMap::default()), outbox, env, calendars: Default::default() }) }
+        Boards { shared: Rc::new(Shared { scope, notices: RefCell::new(FxHashMap::default()), views: RefCell::new(FxHashMap::default()), outbox, env, calendars: Default::default(), ontologies: Default::default() }) }
     }
 
     /// The notice log of subscription `sub`, opened on first use; the bell, the panel and the
@@ -172,6 +177,10 @@ impl Boards {
             }),
             Kind::Threads(d) => Rc::new(move |w: &mut World, _item, root| {
                 threads::threads(w, root, d, b.outbox());
+            }),
+            Kind::Ontology(d) => Rc::new(move |w: &mut World, item, root| {
+                let st = b.shared.ontologies.get_or_make(w, item, ontology::State::new);
+                ontology::ontology(w, root, d, st, b.outbox());
             }),
         }
     }

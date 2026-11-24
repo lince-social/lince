@@ -28,6 +28,16 @@ pub enum Action {
     CreateMessage { thread: RecordId, body: Arc<str> },
     /// Asks the assistant writing in `thread` to stop (`FioteRequest::Stop`, T76).
     Stop { thread: RecordId },
+    /// A private Lingua named `name` (`Command::CreateVocabulary`, O24).
+    CreateLingua { name: Arc<str> },
+    /// A concept in `lingua` (`Action::CreateConcept`, O39).
+    CreateConcept { lingua: RecordId, name: Arc<str> },
+    /// Makes `concept` the main identity of `record` (`Action::SetIdentity`, O49).
+    SetIdentity { record: RecordId, concept: RecordId },
+    /// A term of `concept` (`Command::AddTerm`, O59); `language` empty: every language.
+    AddTerm { concept: RecordId, name: Arc<str>, language: Arc<str>, preferred: bool, personal: bool },
+    /// A new definition version of `concept` (`Command::ReviseDefinition`, O57).
+    ReviseDefinition { concept: RecordId, definition: Arc<str> },
 }
 
 /// How the backend answered an action.
@@ -66,6 +76,10 @@ impl Action {
         match self {
             Action::Assert { record, .. } | Action::Retract { record, .. } | Action::Number { record, .. } | Action::CreateThread { record, .. } => Some(*record),
             Action::CreateMessage { thread, .. } | Action::Stop { thread } => Some(*thread),
+            Action::CreateLingua { .. } => None,
+            Action::CreateConcept { lingua, .. } => Some(*lingua),
+            Action::SetIdentity { record, .. } => Some(*record),
+            Action::AddTerm { concept, .. } | Action::ReviseDefinition { concept, .. } => Some(*concept),
         }
     }
 
@@ -87,6 +101,11 @@ impl Action {
             Action::CreateThread { record, title } => format!(r#"{{"create_thread":{{"record":{record},"title":{}}}}}"#, quote(title)),
             Action::CreateMessage { thread, body } => format!(r#"{{"create_message":{{"thread":{thread},"body":{}}}}}"#, quote(body)),
             Action::Stop { thread } => format!(r#"{{"stop":{{"thread":{thread}}}}}"#),
+            Action::CreateLingua { name } => format!(r#"{{"create_lingua":{{"name":{}}}}}"#, quote(name)),
+            Action::CreateConcept { lingua, name } => format!(r#"{{"create_concept":{{"lingua":{lingua},"name":{}}}}}"#, quote(name)),
+            Action::SetIdentity { record, concept } => format!(r#"{{"set_identity":{{"record":{record},"concept":{concept}}}}}"#),
+            Action::AddTerm { concept, name, language, preferred, personal } => format!(r#"{{"add_term":{{"concept":{concept},"name":{},"language":{},"preferred":{preferred},"personal":{personal}}}}}"#, quote(name), quote(language)),
+            Action::ReviseDefinition { concept, definition } => format!(r#"{{"revise_definition":{{"concept":{concept},"definition":{}}}}}"#, quote(definition)),
         }
     }
 }
@@ -112,6 +131,11 @@ impl Action {
             "create_thread" => Action::CreateThread { record: id("record")?, title: text("title")? },
             "create_message" => Action::CreateMessage { thread: id("thread")?, body: text("body")? },
             "stop" => Action::Stop { thread: id("thread")? },
+            "create_lingua" => Action::CreateLingua { name: text("name")? },
+            "create_concept" => Action::CreateConcept { lingua: id("lingua")?, name: text("name")? },
+            "set_identity" => Action::SetIdentity { record: id("record")?, concept: id("concept")? },
+            "add_term" => Action::AddTerm { concept: id("concept")?, name: text("name")?, language: text("language")?, preferred: matches!(a.get("preferred"), Some(crate::json::J::Bool(true))), personal: matches!(a.get("personal"), Some(crate::json::J::Bool(true))) },
+            "revise_definition" => Action::ReviseDefinition { concept: id("concept")?, definition: text("definition")? },
             _ => return None,
         })
     }
@@ -177,6 +201,11 @@ mod tests {
             Action::CreateThread { record: 7, title: "Thread 2".into() },
             Action::CreateMessage { thread: 201, body: "Hello\nthere ☕".into() },
             Action::Stop { thread: 201 },
+            Action::CreateLingua { name: "Kitchen".into() },
+            Action::CreateConcept { lingua: 3, name: "meal".into() },
+            Action::SetIdentity { record: 9, concept: 5 },
+            Action::AddTerm { concept: 5, name: "onde".into(), language: "pt-br".into(), preferred: true, personal: false },
+            Action::ReviseDefinition { concept: 5, definition: "A place.".into() },
         ];
         for a in all {
             assert_eq!(Action::parse(&a.json()), Some(a.clone()), "{}", a.json());

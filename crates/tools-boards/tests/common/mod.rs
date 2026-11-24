@@ -13,7 +13,7 @@ use std::sync::Arc;
 pub const LATO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"));
 
 /// The Program's interim field numbering (`crates/next/src/fields.rs`), and the boards' fields (`lince_tools_boards::FIELDS`) numbered after them.
-pub const FIELDS: [(&str, u32); 35] = [
+pub const FIELDS: [(&str, u32); 45] = [
     ("head", 1),
     ("body", 2),
     ("quantity", 3),
@@ -49,6 +49,16 @@ pub const FIELDS: [(&str, u32); 35] = [
     ("source_record", 45),
     ("author_name", 46),
     ("message_state", 47),
+    ("visibility", 48),
+    ("concept_count", 49),
+    ("organ_count", 50),
+    ("permanent", 51),
+    ("parents", 52),
+    ("linguas", 53),
+    ("language", 54),
+    ("preferred", 55),
+    ("personal", 56),
+    ("definition", 57),
 ];
 
 pub fn catalogue() -> FieldCatalogue {

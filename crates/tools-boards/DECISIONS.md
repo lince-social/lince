@@ -65,11 +65,12 @@ workstream delivers; **reading**: a choice between possible readings.
   (which toasts show, deletions not yet confirmed, the panel open), outside every item. Under load the result
   lane may skip intermediate states; a skipped count is harmless (a toast shows the newest count), and a notice
   reported and deleted within one burst may never toast.
-- **B-10 — A toast is a row group of the toast-stack item** (deviation, small). `05ac` §4 makes each toast an item
-  in a screen-space layer. Content cannot create screen-space placements, so the stack is one item the Program
-  places there, and each toast is a keyed group of rows in it: built when it appears, disposed when it closes,
-  moved (not rebuilt) when its notice repeats. What the user sees is the same; per-toast placements wait for a
-  Stage capability.
+- **B-10 — A toast is a row group of the toast-stack element** (reading, `05u` #38). There is no separate class
+  of interface elements: the bell, the panel and the toast stack are ordinary elements pinned to the screen. The
+  bell is one of a new workspace's default elements (an ordinary saved placement the user can remove, move or
+  restyle; the Program seeds it); the panel and the toast stack are declared like any element. Each toast is a
+  keyed group of rows in the stack: built when it appears, disposed when it closes, moved (not rebuilt) when its
+  notice repeats.
 - **B-11 — The panel item stays placed while closed** (reading). Content cannot show or hide a placement. The
   panel draws nothing and has no hit region while closed (the Stage treats an item without regions as
   transparent), and builds its rows only while open.
@@ -139,6 +140,21 @@ workstream delivers; **reading**: a choice between possible readings.
   parts), tool transcripts, the Fiote session controls and conversation pane, private conversations and drafts
   kept across restarts are not (PARITY T status).
 
+## Ontology
+
+- **B-29 — Renames, inclusions, parent links and term edits are field writes** (reading of `05f` §8). The
+  ontology's queries carry `name`, `linguas`, `parents`, `language`, `preferred` and `personal` as fields, so a
+  change is `World::mutate`: shown at once, reverted with its reason by the store on refusal, and changes overlap
+  (O72 changed). The Program's adapter maps each field write to its engine command (RenameConcept, AdoptConcept,
+  AddConceptParent, EditTerm, …). Creations are actions (`CreateLingua`, `CreateConcept`, `AddTerm`,
+  `ReviseDefinition`, `SetIdentity`); deletions are Record deletions, hidden at once.
+- **B-30 — Lists are the choosers** (O14, O79 changed). Each tab's list is a continuous list with a filter field;
+  pressing a row chooses it (the selection is shared across tabs, O17). Records are chosen from a search of at
+  most 12 rows. The concepts are a tree indented by depth; a concept with several parents appears under each.
+- **B-31 — Knowledge sources (O66–O71), publishing and translation packages (O27–O36), terminology contexts and
+  feature meanings (O63, O64) are not built in this round** (remaining). Their commands exist in the backend;
+  each is a form over actions and a few queries.
+
 ## Needs sent to `main` (with the local stand-in used meanwhile)
 
 Recorded as they are sent; each names the capability, its owner and the stand-in.
@@ -148,7 +164,7 @@ Sent on 24 November (11:20):
 | Need | Owner | Why | Stand-in meanwhile |
 | --- | --- | --- | --- |
 | P1 — serve `notices` from the backend's log (key range apart from Record ids; fields `source`, `message`, `occurrences`, `last_seen`; `Request::Delete` → dismiss) | Program | N34–N43 | tests feed the rows |
-| P2 — place the bell, the panel and the toast stack in a screen-space layer | Program, Stage | N1, N7, N23 | placed on the canvas in tests |
+| P2 — the bell, the panel and the toast stack as ordinary elements pinned to the screen (the bell a default element the Program seeds, `05u` #38) | Program, Stage | N1, N7, N23 | placed on the canvas in tests |
 | P3 — shell events `open-information`, `notifications-opened`, `edit-mode-opened` | Program | N6, N17 | emitted and heard in tests |
 | C1 — receipts per mutation id observable by components | Content | refusals of creates and deletes (B-12) | landed (0d16c214): `World::receipt`, in use |
 | C2 — a generic backend action request with the created id in its receipt | Content, Program | assertions, threads, ontology, calls | landed (0d16c214): `Request::Action`, in use; the Program translates after its measurements |

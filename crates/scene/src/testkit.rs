@@ -191,7 +191,15 @@ pub fn random_op(rng: &mut Rng, scene: &Scene) -> SceneOp {
             let pid = rng.pid();
             let workspace = some(rng, &workspaces);
             let is_area = rng.chance(0.15);
-            let mut p = Placement::new(pid, workspace, if is_area { Content::Area } else { rng.content() }, rng.pos(), [rng.range(10.0, 900.0) as f32, rng.range(10.0, 900.0) as f32]);
+            let content = if is_area {
+                Content::Area
+            } else if rng.chance(0.1) {
+                // An override of an Area's derived card; few keys, so some collide.
+                Content::Member { owner: some(rng, &areas), key: rng.below(16), record: Text::from(format!("rec_{:026}", rng.below(1_000_000))) }
+            } else {
+                rng.content()
+            };
+            let mut p = Placement::new(pid, workspace, content, rng.pos(), [rng.range(10.0, 900.0) as f32, rng.range(10.0, 900.0) as f32]);
             p.summary = rng.summary();
             p.flags = PlacementFlags(rng.next_u64() as u32 & PlacementFlags::KNOWN);
             if rng.chance(0.2) {

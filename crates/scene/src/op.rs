@@ -193,6 +193,7 @@ impl SceneOp {
             match c {
                 Content::Native { kind } => kind.len(),
                 Content::Record { record, .. } => record.len() + 16,
+                Content::Member { record, .. } => record.len() + 24,
                 Content::Program { app_id, command } => app_id.len() + command.as_ref().map_or(0, |c| c.len()),
                 Content::Model { source } | Content::Splat { source } => source.len(),
                 _ => 0,
@@ -522,12 +523,26 @@ impl Scene {
         }])
     }
 
+    /// A member override needs its owner and is the only one of its (owner, row key).
+    fn check_member(&self, pid: Pid, content: &Content) -> Result<(), ApplyError> {
+        if let Content::Member { owner, key, .. } = content {
+            if !self.placements.contains_key(owner) {
+                return Err(ApplyError::Missing(Entity::Placement(*owner)));
+            }
+            if let Some(other) = self.member(*owner, *key).filter(|o| o.pid != pid) {
+                return Err(ApplyError::Exists(Entity::Placement(other.pid)));
+            }
+        }
+        Ok(())
+    }
+
     fn add_placement(&mut self, np: &NewPlacement) -> Inverse {
         let p = &np.placement;
         if self.placements.contains_key(&p.pid) {
             return Err(ApplyError::Exists(Entity::Placement(p.pid)));
         }
         self.check_references(p.group, p.room)?;
+        self.check_member(p.pid, &p.content)?;
         match (&p.content, &np.area) {
             (Content::Area, Some(area)) if area.pid == p.pid => {}
             (Content::Area, _) | (_, Some(_)) => return Err(ApplyError::NotArea(p.pid)),
@@ -546,6 +561,10 @@ impl Scene {
     }
 
     fn remove_placement(&mut self, pid: Pid) -> Inverse {
+        // An Area whose members' overrides are saved goes after them.
+        if self.members_of(pid).next().is_some() {
+            return Err(ApplyError::InUse(Entity::Placement(pid)));
+        }
         let p = self.placements.get(&pid).ok_or(ApplyError::Missing(Entity::Placement(pid)))?;
         let ws = self.workspaces.get_mut(&p.workspace).ok_or(ApplyError::Missing(Entity::Workspace(p.workspace)))?;
         let index = ws.z_order.iter().position(|m| *m == pid).ok_or(ApplyError::BadStack(pid))?;
@@ -564,6 +583,14 @@ impl Scene {
         match value {
             PlacementValue::Group(g) => self.check_references(*g, None)?,
             PlacementValue::Room(r) => self.check_references(None, *r)?,
+            PlacementValue::Content(c) => {
+                self.check_member(pid, c)?;
+                // An owner of saved overrides stays their owner: its content cannot become one
+                // of them.
+                if matches!(c, Content::Member { owner, .. } if *owner == pid) {
+                    return Err(ApplyError::Invalid("a card cannot be its own owner"));
+                }
+            }
             _ => {}
         }
         let p = self.placements.get_mut(&pid).ok_or(ApplyError::Missing(Entity::Placement(pid)))?;
@@ -927,6 +954,49 @@ mod tests {
         let q = Placement::new(Pid(30), w, Content::Area, WorldPos::ORIGIN, [10.0, 10.0]);
         let missing = SceneOp::AddPlacement(Box::new(NewPlacement { placement: q, at: ZAt::Top, area: None, settings: vec![] }));
         assert_eq!(s.apply(&missing), Err(ApplyError::NotArea(Pid(30))));
+    }
+
+    #[test]
+    fn member_overrides_are_keyed_by_owner_and_row() {
+        let mut s = Scene::new();
+        let w = ws(&mut s, 1);
+        let area = Pid(20);
+        let p = Placement::new(area, w, Content::Area, WorldPos::ORIGIN, [20_000.0, 20_000.0]);
+        s.apply(&SceneOp::AddPlacement(Box::new(NewPlacement { placement: p, at: ZAt::Bottom, area: Some(Area::new(area)), settings: vec![] }))).expect("area");
+        let member = |pid: u128, owner: Pid, key: u64| {
+            let p = Placement::new(Pid(pid), w, Content::Member { owner, key, record: "r_A".into() }, WorldPos::from_units([5.0, 6.0, 0.0]), [280.0, 112.0]);
+            SceneOp::AddPlacement(Box::new(NewPlacement { placement: p, at: ZAt::Top, area: None, settings: vec![] }))
+        };
+        // The user moved row 7's card: one override, found by (owner, row key).
+        s.apply(&member(30, area, 7)).expect("an override");
+        assert_eq!(s.member(area, 7).map(|p| p.pid), Some(Pid(30)));
+        assert_eq!(s.member(area, 8), None);
+        assert_eq!(s.members_of(area).map(|(k, _)| k).collect::<Vec<_>>(), [7]);
+        // One override per row of an owner; an owner must exist.
+        assert_eq!(s.apply(&member(31, area, 7)), Err(ApplyError::Exists(Entity::Placement(Pid(30)))));
+        assert_eq!(s.apply(&member(32, Pid(99), 1)), Err(ApplyError::Missing(Entity::Placement(Pid(99)))));
+        let other = card(&mut s, 40, w);
+        assert_eq!(
+            s.apply(&SceneOp::SetPlacement { pid: other, value: PlacementValue::Content(Content::Member { owner: area, key: 7, record: "r_B".into() }) }),
+            Err(ApplyError::Exists(Entity::Placement(Pid(30))))
+        );
+        // The owner goes after its overrides.
+        assert_eq!(s.apply(&SceneOp::RemovePlacement(area)), Err(ApplyError::InUse(Entity::Placement(area))));
+        let before = s.clone();
+        let inv = s.apply(&SceneOp::RemovePlacement(Pid(30))).expect("the override goes");
+        s.apply(&SceneOp::RemovePlacement(area)).expect("then its owner");
+        s.check().expect("invariants");
+        let mut back = s.clone();
+        back.apply(&SceneOp::AddPlacement(Box::new(NewPlacement {
+            placement: before.placements[&area].clone(),
+            at: ZAt::Bottom,
+            area: before.areas.get(&area).cloned(),
+            settings: vec![],
+        })))
+        .expect("the owner back");
+        undo(&mut back, inv);
+        back.check().expect("invariants");
+        assert_eq!(back.member(area, 7).map(|p| p.pid), Some(Pid(30)));
     }
 
     #[test]

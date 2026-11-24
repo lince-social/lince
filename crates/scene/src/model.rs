@@ -150,6 +150,11 @@ pub enum Content {
     Native { kind: Text },
     /// A card for one Record, spawned and kept by a component (an Area) or placed by the user.
     Record { record: Text, owner: Option<Pid> },
+    /// What the user changed of a card an Area derives from its result (moved, pinned, resized,
+    /// turned, stacked): keyed by the Area's id and the row's key in its result (the backend's
+    /// fixed key of the Record's uid). Derived cards are not saved; only these overrides are, and
+    /// the Area's other members are placed by its spawn mode (`05y` §3).
+    Member { owner: Pid, key: u64, record: Text },
     /// An Area of influence; its data is in [`Scene::areas`] under the same id.
     Area,
     /// Another program's window: what to start to bring it back.
@@ -560,6 +565,19 @@ impl Scene {
         out
     }
 
+    /// The saved override of the card `owner` derives for row `key`, if the user changed it.
+    pub fn member(&self, owner: Pid, key: u64) -> Option<&Placement> {
+        self.placements.values().find(|p| matches!(&p.content, Content::Member { owner: o, key: k, .. } if *o == owner && *k == key))
+    }
+
+    /// Every saved override of `owner`'s cards: (row key, placement).
+    pub fn members_of(&self, owner: Pid) -> impl Iterator<Item = (u64, &Placement)> {
+        self.placements.values().filter_map(move |p| match &p.content {
+            Content::Member { owner: o, key, .. } if *o == owner => Some((*key, p)),
+            _ => None,
+        })
+    }
+
     /// Settings owned by `pid`, in key order.
     pub fn settings_of(&self, pid: Pid) -> impl Iterator<Item = (&Text, &Value)> {
         let start = (pid, Text::from(""));
@@ -570,6 +588,7 @@ impl Scene {
     /// diagnostics.
     pub fn check(&self) -> Result<(), String> {
         let mut seen = std::collections::BTreeSet::new();
+        let mut members = std::collections::BTreeSet::new();
         for (pid, ws) in &self.workspaces {
             if ws.pid != *pid {
                 return Err(format!("workspace {pid} is filed under another id"));
@@ -595,6 +614,14 @@ impl Scene {
             }
             if (p.content == Content::Area) != self.areas.contains_key(pid) {
                 return Err(format!("placement {pid}: Area content and Area record disagree"));
+            }
+            if let Content::Member { owner, key, .. } = &p.content {
+                if !self.placements.contains_key(owner) {
+                    return Err(format!("member {pid} of missing owner {owner}"));
+                }
+                if !members.insert((*owner, *key)) {
+                    return Err(format!("two overrides of row {key} of {owner}"));
+                }
             }
             if let Some(g) = p.group
                 && !self.groups.contains_key(&g)

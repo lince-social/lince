@@ -391,6 +391,12 @@ impl Codec for Content {
                 w.text(source);
             }
             Content::Light => w.u8(8),
+            Content::Member { owner, key, record } => {
+                w.u8(9);
+                w.pid(*owner);
+                w.var(*key);
+                w.text(record);
+            }
         }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
@@ -404,6 +410,7 @@ impl Codec for Content {
             6 => Content::Model { source: r.text()? },
             7 => Content::Splat { source: r.text()? },
             8 => Content::Light,
+            9 => Content::Member { owner: r.pid()?, key: r.var()?, record: r.text()? },
             tag => return Err(bad("content", tag)),
         })
     }

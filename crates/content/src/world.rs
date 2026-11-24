@@ -225,6 +225,55 @@ pub struct World {
     pub stage_focus: Option<ItemId>,
     /// A focus hand-over to another item, for the next transaction (`Txn::focused`).
     pub focus_moved: Option<Option<ItemId>>,
+    /// The focus came by keyboard (Tab, arrows, a key handler): the focused control shows the
+    /// focus ring (`05d` §14). A press clears it.
+    pub focus_by_keyboard: bool,
+    /// Set while a key is handled, so a focus move it makes counts as by keyboard.
+    pub(crate) in_key: bool,
+    focus_sig: Option<crate::reactive::SignalId>,
+    /// The focus ring's look: drawn around the focused control, outside its box.
+    pub focus_ring: Visual,
+    /// Command handlers by command id, run in input order ([`World::on_command`]).
+    commands: FxHashMap<u32, Vec<(u64, CommandFn)>>,
+    /// Shell event listeners ([`World::on_shell`]).
+    shell_listeners: Vec<(u64, ShellFn)>,
+    next_handler: u64,
+    /// Paints other than a solid fill, by node ([`World::set_paint`]).
+    pub paints: FxHashMap<NodeIdx, Paint>,
+    /// Item ids the Stage granted Content (first, count, next), for items it declares itself.
+    pub item_block: Option<(ItemId, u32, u32)>,
+}
+
+/// What runs once when an item is declared ([`World::add_bound_item`]).
+pub type Binder = Rc<dyn Fn(&mut World, ItemId)>;
+
+/// What a command handler gets: the item the command is for, if any, and its input sequence.
+pub type CommandFn = Rc<dyn Fn(&mut World, Option<ItemId>, lince_wire::InputSeq)>;
+/// What a shell event listener gets.
+pub type ShellFn = Rc<dyn Fn(&mut World, &ShellEvent)>;
+
+/// What the shell tells tools (`05d`): content's own words, never wire's.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub enum ShellEvent {
+    /// A press outside a popup's chain and its anchor closed the popup.
+    PopupDismissed { popup: ItemId },
+    /// A control with a tooltip was dwelt on or reached by keyboard (`on`), or left.
+    Tooltip { item: ItemId, node: NodeIdx, bind_gen: u32, on: bool, by_keyboard: bool },
+    /// Edit mode on or off.
+    Mode { edit: bool },
+    /// Delete these items (the shared "delete the selection" command).
+    DeleteRequest { items: Vec<ItemId> },
+}
+
+/// How a box is painted, when not with its visual's solid fill (`05d`: the colour picker).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Paint {
+    Solid,
+    /// Saturation along x and value along y for one hue (degrees).
+    PickerHsv { hue: f32 },
+    /// Every hue along the longer side.
+    PickerHue,
 }
 
 /// Named user operations (`05ah` #35: "completing and undoing are operations the tutorial can
@@ -279,6 +328,8 @@ impl Host for World {
             }
         }
         self.fields.remove(&n);
+        self.paints.remove(&n);
+        self.scroll_sticks.remove(&n);
         if let Some(l) = self.lists.remove(&n) {
             crate::list::release(self, l);
         }
@@ -349,6 +400,15 @@ impl World {
             area_sig: None,
             stage_focus: None,
             focus_moved: None,
+            focus_by_keyboard: false,
+            in_key: false,
+            focus_sig: None,
+            focus_ring: Visual { fill: 0, border_colour: crate::style::rgba(70, 120, 230, 255), border: 2.0, radius: 4.0, shadow: None },
+            commands: FxHashMap::default(),
+            shell_listeners: Vec::new(),
+            next_handler: 1,
+            paints: FxHashMap::default(),
+            item_block: None,
         }
     }
 
@@ -376,6 +436,15 @@ impl World {
             }
         }
         self.items.insert(id, it);
+    }
+
+    /// Declares an item whose tool binds data that must live whether or not the item is shown
+    /// (a Protein Area's query and the placements it makes, C-50): `binder` runs now, once, and
+    /// what it makes in the item's kept scope lives until the item is removed; `builder` builds
+    /// the rows when the views ask for them.
+    pub fn add_bound_item(&mut self, id: ItemId, title: &str, builder: Builder, binder: Binder) {
+        self.add_item(id, title, builder);
+        binder(self, id);
     }
 
     /// Builds an item's presentation: a root row and whatever the builder makes, all owned by
@@ -762,8 +831,21 @@ impl World {
             self.stage_focus = Some(item);
             self.focus_moved = Some(Some(item));
         }
+        let by_keyboard = self.in_key;
         if new == self.focus {
+            if self.focus_by_keyboard != by_keyboard && new.is_some() {
+                self.focus_by_keyboard = by_keyboard;
+                self.repaint_focus_ring(new.map(|f| f.1));
+            }
             return;
+        }
+        // The ring leaves the old control and, by keyboard, comes to the new one.
+        let old = self.focus.map(|f| f.1);
+        self.focus_by_keyboard = by_keyboard;
+        self.repaint_focus_ring(old);
+        self.repaint_focus_ring(new.map(|f| f.1));
+        if let Some(s) = self.focus_sig {
+            self.notify(s);
         }
         if let Some((_, old)) = self.focus
             && let Some(fs) = self.fields.get_mut(&old)
@@ -791,6 +873,161 @@ impl World {
         self.ime_dirty = true;
         if let Some(n) = to {
             self.sem_dirty.insert(n);
+        }
+    }
+
+    /// The focused control, tracked: a computation that reads it re-runs on every focus change
+    /// (a dropdown closes when the focus leaves it and its menu).
+    pub fn focus_tracked(&mut self) -> Option<NodeIdx> {
+        let s = match self.focus_sig {
+            Some(s) => s,
+            None => {
+                let root = self.rt.root();
+                let s = self.within(root, |w| w.signal(())).id;
+                self.focus_sig = Some(s);
+                s
+            }
+        };
+        self.track_signal(s);
+        self.focus.map(|f| f.1)
+    }
+
+    fn repaint_focus_ring(&mut self, n: Option<NodeIdx>) {
+        if let Some(n) = n
+            && self.rows.is_live(n)
+        {
+            self.paint_dirty.insert(self.rows.boundary[n as usize]);
+        }
+    }
+
+    /// Runs `f` when the Stage delivers command `command` (a shared shortcut, a menu entry), in
+    /// input order: what it builds is there for the keys queued behind the command (`05d` §7).
+    /// Goes with the scope that registers it.
+    pub fn on_command(&mut self, command: u32, f: CommandFn) {
+        let id = self.next_handler;
+        self.next_handler += 1;
+        self.commands.entry(command).or_default().push((id, f));
+        self.on_cleanup(move |w| {
+            if let Some(v) = w.commands.get_mut(&command) {
+                v.retain(|(i, _)| *i != id);
+            }
+        });
+    }
+
+    /// Runs `f` for every shell event (a dismissed popup, a tooltip, the edit mode). Goes with
+    /// the scope that registers it.
+    pub fn on_shell(&mut self, f: ShellFn) {
+        let id = self.next_handler;
+        self.next_handler += 1;
+        self.shell_listeners.push((id, f));
+        self.on_cleanup(move |w| w.shell_listeners.retain(|(i, _)| *i != id));
+    }
+
+    /// Delivers a command to its handlers.
+    pub(crate) fn command(&mut self, command: u32, item: Option<ItemId>, seq: lince_wire::InputSeq) {
+        let hs: Vec<CommandFn> = self.commands.get(&command).map(|v| v.iter().map(|(_, f)| f.clone()).collect()).unwrap_or_default();
+        for f in hs {
+            f(self, item, seq);
+        }
+    }
+
+    /// Delivers a shell event to the listeners.
+    pub fn shell_event(&mut self, ev: &ShellEvent) {
+        let ls: Vec<ShellFn> = self.shell_listeners.iter().map(|(_, f)| f.clone()).collect();
+        for f in ls {
+            f(self, ev);
+        }
+    }
+
+    // ── elements on the screen (`lince_wire::screen`, re-exported in `vocab`) ───────────────────
+    //
+    // Any tool may use these for any element: a control pinned to the screen, a panel, a popup,
+    // a dialog (`05u` #38: interface controls are ordinary elements).
+
+    /// An element keeps the output's usable rectangle or the whole output as its box, in `layer`
+    /// (`vocab::layer`), with a `Configure` on every change.
+    pub fn cover(&mut self, item: ItemId, output: u8, rect: lince_wire::screen::CoverRect, layer: u8) {
+        self.shell.push(ShellRequest::Cover { item, output, rect, layer });
+    }
+
+    /// When an element is shown: always, exactly in edit mode, or shown or hidden by request.
+    pub fn set_visible(&mut self, item: ItemId, visible: lince_wire::screen::Visible) {
+        self.shell.push(ShellRequest::Visible { item, visible });
+    }
+
+    /// Shown while the pointer is over `trigger` or the item, hidden `hide_ms` after it leaves
+    /// (the corner toolbar).
+    pub fn reveal(&mut self, item: ItemId, trigger: ItemId, hide_ms: u32) {
+        self.shell.push(ShellRequest::Reveal { item, trigger, hide_ms });
+    }
+
+    /// Opens item `popup` (`size` logical px) against control `anchor`, on `side`, in `layer`;
+    /// the Stage keeps it there while the control moves. False if the control is gone.
+    pub fn popup(&mut self, popup: ItemId, anchor: NodeIdx, size: [f32; 2], side: lince_wire::screen::PopupSide, layer: u8) -> bool {
+        let Some((item, slot, rect)) = self.region_of(anchor) else {
+            return false;
+        };
+        self.shell.push(ShellRequest::Popup { popup, anchor: item, slot, rect, size, side, layer });
+        true
+    }
+
+    pub fn close_popup(&mut self, popup: ItemId) {
+        self.shell.push(ShellRequest::ClosePopup { popup });
+    }
+
+    /// Edit mode on or off; every tool hears `ShellEvent::Mode` when the Stage confirms.
+    pub fn set_edit_mode(&mut self, on: bool) {
+        self.shell.push(ShellRequest::SetEditMode(on));
+    }
+
+    /// Hides a shown item and gives the keyboard focus back to what had it before.
+    pub fn dismiss(&mut self, item: ItemId) {
+        self.shell.push(ShellRequest::Dismiss { item });
+    }
+
+    /// A modal item (a dialog, Overview) takes the keys while `on`.
+    pub fn modal(&mut self, item: ItemId, on: bool) {
+        self.shell.push(ShellRequest::Modal { item, on });
+    }
+
+    /// The item takes every key first while `on` (the shortcut editor).
+    pub fn capture_keys(&mut self, item: ItemId, on: bool) {
+        self.shell.push(ShellRequest::CaptureKeys { item, on });
+    }
+
+    /// A fresh item id from the block the Stage granted, so a tool can declare a popup or a toast
+    /// without a round trip; `None` until the Stage grants one.
+    pub fn alloc_item(&mut self) -> Option<ItemId> {
+        let (first, count, next) = self.item_block.as_mut()?;
+        if *next >= *count {
+            return None;
+        }
+        let id = *first + *next;
+        *next += 1;
+        Some(id)
+    }
+
+    /// Where control `n` is as its hit region names it: its item, the inner slot its box lives
+    /// in (0: the item's own space) and the box in that slot's space.
+    pub fn region_of(&self, n: NodeIdx) -> Option<(ItemId, u32, [f32; 4])> {
+        if !self.rows.is_live(n) {
+            return None;
+        }
+        let item = self.rows.item[n as usize];
+        let root = self.items.get(&item).map(|i| i.root)?;
+        let space = if n == root { root } else { self.space_of(n) };
+        let slot = if n == root || space == root { 0 } else { self.rows.inner[space as usize] };
+        let pos = if n == root { [0.0, 0.0] } else { self.pos_in(n, space) };
+        let b = self.rows.lbox[n as usize];
+        Some((item, slot, [pos[0], pos[1], b.w, b.h]))
+    }
+
+    /// Paints a node's box otherwise than with its visual's fill (the colour picker's square and
+    /// hue strip); `Paint::Solid` goes back to the fill.
+    pub fn set_paint(&mut self, n: NodeIdx, p: Paint) {
+        let changed = if p == Paint::Solid { self.paints.remove(&n).is_some() } else { self.paints.insert(n, p) != Some(p) };
+        if changed && self.rows.is_live(n) {
+            self.paint_dirty.insert(self.rows.boundary[n as usize]);
         }
     }
 

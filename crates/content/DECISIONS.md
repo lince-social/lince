@@ -278,6 +278,28 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   `cancel_fetch(id)`. The adapter answers Action and Fetch with "not supported yet" until the
   Program builds them.
 
+- **C-57 — What interface controls asked of the core** (additive; approved by `main`; the
+  controls are ordinary elements, `05u` #38). `World::on_command(id, f)` runs command handlers in input order with
+  `covers_input` advanced, so what a handler builds (the palette) takes the keys queued behind
+  the command in the same turn; `World::on_shell(f)` delivers `ShellEvent::{PopupDismissed,
+  Tooltip, Mode}` in content's own words (mapped from the Stage's events once Stage · shell
+  commits them in wire), and `Handlers::tooltip` holds a control's tooltip (the region's
+  `TOOLTIP` flag comes with the same wire commit). Roles `Image`, `Slider`, `ComboBox`,
+  `Dialog`, `TabList`, `Tab`, and `Semantics::{expanded, selected, value, range, modal}`, mapped
+  to AccessKit; `value` is what `Wait::Value` reads for a control that is not a text field.
+  The keyboard focus ring (`05d` §14): a 2 px accent outline outside the focused control when
+  the focus came by keyboard (Tab, arrows, any focus move a key handler makes), none after a
+  press (`World::focus_ring` is its look). `Handlers::key_mods` gets keys with modifiers before
+  `key`. `World::focus_tracked()` is a tracked read of the focused control. Picker paints are a
+  per-node side table, `World::set_paint(node, Paint::{PickerHsv { hue }, PickerHue})`, not a
+  `Visual` field: a field would break every `Visual` literal written without `..` (16 in
+  the tool crates). The prims follow Stage 198a621a: opaque alpha in bits 24–31,
+  the hue in turns × 65535 in bits 0–15.
+- **C-58 — A relation view's cards are spawned after physics** (`05u` #32): unless its settings
+  name another mode, a relation view spawns with `SpawnMode::AfterPhysics { ticks: 0 }` (the
+  Stage's default 120); the Stage settles them in Dynamics while hidden and shows them at rest.
+  Tested on the real Stage with the real Dynamics thread: 1,000 linked cards.
+
 ## Not built in this round
 
 Static template layout (C-11); user compositions and their expression programs; Markdown

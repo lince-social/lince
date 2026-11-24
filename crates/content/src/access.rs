@@ -30,6 +30,12 @@ fn ak_role(r: Role) -> accesskit::Role {
         Role::List => accesskit::Role::List,
         Role::ListItem => accesskit::Role::ListItem,
         Role::Window => accesskit::Role::Window,
+        Role::Image => accesskit::Role::Image,
+        Role::Slider => accesskit::Role::Slider,
+        Role::ComboBox => accesskit::Role::ComboBox,
+        Role::Dialog => accesskit::Role::Dialog,
+        Role::TabList => accesskit::Role::TabList,
+        Role::Tab => accesskit::Role::Tab,
     }
 }
 
@@ -182,10 +188,31 @@ impl Access {
                 node.set_value(&*v);
             }
             self.values.insert(n, if sem.secret { Arc::from("") } else { v });
+        } else if let Some(v) = &sem.value {
+            // A control that is not a text field states its value (a slider's text, a choice).
+            node.set_value(&**v);
+            self.values.insert(n, v.clone());
         } else if sem.role == Role::Label
             && let Some(t) = w.text_of(n)
         {
             self.values.insert(n, t);
+        }
+        if let Some(e) = sem.expanded {
+            node.set_expanded(e);
+        }
+        if let Some(sel) = sem.selected {
+            node.set_selected(sel);
+        }
+        if let Some([v, lo, hi, step]) = sem.range {
+            node.set_numeric_value(v);
+            node.set_min_numeric_value(lo);
+            node.set_max_numeric_value(hi);
+            if step > 0.0 {
+                node.set_numeric_value_step(step);
+            }
+        }
+        if sem.modal {
+            node.set_modal();
         }
         match sem.live {
             Some(crate::rows::Live::Polite) => node.set_live(accesskit::Live::Polite),

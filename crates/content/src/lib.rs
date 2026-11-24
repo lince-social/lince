@@ -36,5 +36,6 @@ pub mod world;
 /// The plain data types components use, so that they depend on `content` alone (`05x`).
 pub mod vocab {
     pub use lince_wire::dynamics::{AreaId, AreaRules, Conflict, Decimal, GraphLayout, PauseReason, QuantityOp, RecordSet, Rule};
+    pub use lince_wire::screen::{command, layer, CoverRect, PopupSide, Visible};
     pub use lince_wire::{ItemId, Lod};
 }

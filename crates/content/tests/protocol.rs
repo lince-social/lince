@@ -475,3 +475,170 @@ fn a_tool_hands_the_keyboard_focus_to_another_item() {
     d.wait(lince_content::harness::Wait::Value(Role::TextInput, "Second".into(), "hello".into()), 3).unwrap();
     d.wait(lince_content::harness::Wait::Value(Role::TextInput, "First".into(), "".into()), 3).unwrap();
 }
+
+// ── what interface controls asked of the core (`05u` #38: ordinary elements) ────────────────
+
+/// A command runs its handler in input order; what it builds (the palette) takes the
+/// keys queued behind the command, in the same pump.
+#[test]
+fn a_command_builds_the_palette_and_the_keys_behind_it_reach_it() {
+    let mut d = double();
+    d.w().add_item(1, "Canvas", Rc::new(|w: &mut World, _, root| {
+        w.label(root, LayoutStyle::default(), ink(13.0), "canvas");
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 100.0], Lod::Live);
+    d.place(2, [0.0, 200.0], [300.0, 60.0], Lod::Live);
+    d.pump();
+    d.w().on_command(7, Rc::new(|w: &mut World, _item, _seq| {
+        w.add_item(2, "Palette", Rc::new(|w: &mut World, _, root| {
+            let f = w.field(root, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), panel(), ink(14.0), lince_content::world::FieldBinding::Local, false);
+            w.semantics(f, Semantics { role: Role::TextInput, name: Some("Command".into()), ..Default::default() });
+            w.set_focus(Some(f));
+        }));
+        w.build_item(2);
+    }));
+    d.focus = Some(2);
+    d.send(UiEvent::Command { seq: 50, item: None, command: 7 });
+    d.type_keys("ne");
+    d.pump();
+    d.attach();
+    d.wait(Wait::Value(Role::TextInput, "Command".into(), "ne".into()), 3).unwrap();
+}
+
+/// Shell events reach listeners; keys with modifiers reach their handler
+/// first; a tracked focus read follows every focus change.
+#[test]
+fn shell_events_modifier_keys_and_the_tracked_focus() {
+    let mut d = double();
+    let seen = Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+    let s2 = seen.clone();
+    d.w().add_item(1, "Dialog", Rc::new(move |w: &mut World, _, root| {
+        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), panel());
+        for name in ["First", "Second"] {
+            let b = w.label(col, LayoutStyle::default().pad(4.0), ink(13.0), name);
+            w.semantics(b, Semantics { role: Role::Button, ..Default::default() });
+            let s3 = s2.clone();
+            let h = w.rows.handlers.entry(b).or_default();
+            h.focusable = true;
+            h.key_mods = Some(Rc::new(move |_, _, ks, mods, _| {
+                if ks == lince_content::text::keys::keysym::TAB && mods.has(Mods::SHIFT) {
+                    s3.borrow_mut().push(format!("shift-tab on {name}"));
+                    return true;
+                }
+                false
+            }));
+        }
+        let s4 = s2.clone();
+        w.effect(move |w| {
+            let f = w.focus_tracked();
+            s4.borrow_mut().push(format!("focus {}", f.is_some()));
+        });
+        let s5 = s2.clone();
+        w.on_shell(Rc::new(move |_, ev| s5.borrow_mut().push(format!("{ev:?}"))));
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 100.0], Lod::Live);
+    d.pump();
+    d.attach();
+    d.click(Role::Button, "First").unwrap();
+    d.press_key(lince_content::text::keys::keysym::TAB, Mods(Mods::SHIFT));
+    // The Stage's shell events reach the listeners in content's words.
+    d.send(UiEvent::Mode { edit: true });
+    d.send(UiEvent::PopupDismissed { popup: 9 });
+    d.send(UiEvent::DeleteRequest { items: vec![4, 5] });
+    d.pump();
+    {
+        let seen = seen.borrow();
+        assert!(seen.iter().any(|s| s == "shift-tab on First"), "{seen:?}");
+        assert!(seen.iter().filter(|s| s.starts_with("focus")).count() >= 2, "the tracked read ran on the focus change: {seen:?}");
+        assert!(seen.iter().any(|s| s.contains("Mode { edit: true }")), "{seen:?}");
+        assert!(seen.iter().any(|s| s.contains("PopupDismissed { popup: 9 }")), "{seen:?}");
+        assert!(seen.iter().any(|s| s.contains("DeleteRequest { items: [4, 5] }")), "{seen:?}");
+    }
+    // A popup against a control: the Stage gets the control's slot and box as its region has
+    // them; a control with a tooltip asks the Stage for tooltip events.
+    let first = d.find(Role::Button, "First").unwrap();
+    d.w().rows.handlers.entry(first).or_default().tooltip = Some("The first".into());
+    d.w().hit_dirty.insert(1);
+    assert!(d.w().popup(30, first, [200.0, 120.0], lince_content::vocab::PopupSide::Below, lince_content::vocab::layer::MENU));
+    d.w().set_edit_mode(true);
+    d.pump();
+    let (_, slot, rect) = d.c.w.region_of(first).unwrap();
+    assert!(d.shell.iter().any(|r| matches!(r, lince_wire::ShellRequest::Popup { popup: 30, anchor: 1, slot: s, rect: q, .. } if *s == slot && *q == rect)), "{:?}", d.shell);
+    assert!(d.shell.iter().any(|r| matches!(r, lince_wire::ShellRequest::SetEditMode(true))));
+    let map = d.items[&1].hit.last().unwrap().0.clone();
+    assert!(map.regions().iter().any(|r| r.target.0 == first && r.flags & lince_wire::hit_flags::TOOLTIP != 0));
+    assert_eq!(d.w().alloc_item(), None, "no block granted yet");
+}
+
+/// A slider, a combo box, tabs and a modal dialog state what they are; `Wait::Value`
+/// reads a non-text control's value.
+#[test]
+fn sliders_combo_boxes_tabs_and_dialogs_state_what_they_are() {
+    let mut d = double();
+    d.w().add_item(1, "Controls", Rc::new(|w: &mut World, _, root| {
+        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), panel());
+        let dialog = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+        w.semantics(dialog, Semantics { role: Role::Dialog, name: Some("Edit".into()), modal: true, ..Default::default() });
+        let s = w.label(dialog, LayoutStyle::default(), ink(13.0), "Size");
+        w.semantics(s, Semantics { role: Role::Slider, name: Some("Size".into()), value: Some("14 px".into()), range: Some([14.0, 8.0, 72.0, 1.0]), ..Default::default() });
+        let c = w.label(dialog, LayoutStyle::default(), ink(13.0), "Lato");
+        w.semantics(c, Semantics { role: Role::ComboBox, name: Some("Font".into()), value: Some("Lato".into()), expanded: Some(false), ..Default::default() });
+        let tabs = w.node(dialog, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
+        w.semantics(tabs, Semantics { role: Role::TabList, name: Some("Sections".into()), ..Default::default() });
+        for (name, on) in [("Text", true), ("Colour", false)] {
+            let t = w.label(tabs, LayoutStyle::default(), ink(13.0), name);
+            w.semantics(t, Semantics { role: Role::Tab, selected: Some(on), ..Default::default() });
+        }
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 200.0], Lod::Live);
+    d.pump();
+    d.attach();
+    d.wait(Wait::Value(Role::Slider, "Size".into(), "14 px".into()), 3).unwrap();
+    d.wait(Wait::Value(Role::ComboBox, "Font".into(), "Lato".into()), 3).unwrap();
+    d.pump();
+    let updates = d.c.take_access_updates();
+    let nodes: Vec<&accesskit::Node> = updates.iter().flat_map(|u| u.nodes.iter().map(|(_, n)| n)).collect();
+    assert!(nodes.iter().any(|n| n.role() == accesskit::Role::Slider && n.numeric_value() == Some(14.0) && n.max_numeric_value() == Some(72.0)));
+    assert!(nodes.iter().any(|n| n.role() == accesskit::Role::ComboBox && n.is_expanded() == Some(false)));
+    assert!(nodes.iter().any(|n| n.role() == accesskit::Role::Tab && n.is_selected() == Some(true) && n.label() == Some("Text")));
+    assert!(nodes.iter().any(|n| n.role() == accesskit::Role::Dialog && n.is_modal()));
+}
+
+/// The focus ring shows around a control the keyboard focused and not after a
+/// press; a picker paint is drawn by the Stage's picker kinds.
+#[test]
+fn the_focus_ring_follows_the_keyboard_and_pickers_are_painted() {
+    let mut d = double();
+    let swatch = Rc::new(Cell::new(0));
+    let s2 = swatch.clone();
+    d.w().add_item(1, "Picker", Rc::new(move |w: &mut World, _, root| {
+        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(6.0).pad(6.0), panel());
+        for name in ["One", "Two"] {
+            let b = w.label(col, LayoutStyle::default().pad(4.0), ink(13.0), name);
+            w.semantics(b, Semantics { role: Role::Button, ..Default::default() });
+            w.on_click(b, Action::Fn(Rc::new(|_, _| {})));
+            w.rows.handlers.entry(b).or_default().focusable = true;
+        }
+        let sq = w.node(col, NodeKind::Box, LayoutStyle::default().fixed(100.0, 100.0), Visual { fill: rgba(255, 0, 0, 255), ..Visual::NONE });
+        s2.set(sq);
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 200.0], Lod::Live);
+    d.pump();
+    d.attach();
+    let ring = |d: &StageDouble| d.prims(1).iter().filter(|(p, _)| p.kind_bits() == lince_wire::Kind::Rect as u32 && p.colour == 0 && p.a[2] > 0.0).count();
+    let before = ring(&d);
+    // Tab into the item: by keyboard, the ring shows.
+    d.focus = Some(1);
+    d.press_key(lince_content::text::keys::keysym::TAB, Mods(0));
+    assert!(d.c.w.focus_by_keyboard);
+    assert_eq!(ring(&d), before + 1, "a ring around the control the keyboard focused");
+    // A press: no ring.
+    d.click(Role::Button, "Two").unwrap();
+    assert!(!d.c.w.focus_by_keyboard);
+    assert_eq!(ring(&d), before);
+    // The colour picker's square, by the Stage's picker kind, carrying its hue.
+    d.w().set_paint(swatch.get(), lince_content::world::Paint::PickerHsv { hue: 120.0 });
+    d.pump();
+    let hsv: Vec<u32> = d.prims(1).iter().filter(|(p, _)| p.kind_bits() == lince_wire::Kind::PickerHsv as u32).map(|(p, _)| p.colour).collect();
+    assert_eq!(hsv, vec![0xFF00_0000 | (65535.0f32 / 3.0).round() as u32], "opaque, a third of a turn");
+}

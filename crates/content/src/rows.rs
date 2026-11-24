@@ -116,6 +116,9 @@ impl std::fmt::Debug for Action {
 pub type KeyHandler = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, u32, bool) -> bool>;
 /// What a node does with the wheel: (world, node, steps along x and y).
 pub type WheelHandler = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, [f32; 2])>;
+/// A key with its modifiers while the node has focus: (world, node, keysym, mods, repeat);
+/// `true` when it used the key. Tried before [`Handlers::key`].
+pub type KeyModsHandler = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, u32, lince_wire::Mods, bool) -> bool>;
 
 /// Handlers of a node: what its hit region does.
 #[derive(Clone, Default)]
@@ -128,6 +131,10 @@ pub struct Handlers {
     pub key: Option<KeyHandler>,
     /// The wheel over the node, in wheel steps (x, y): its region asks the Stage for wheels.
     pub wheel: Option<WheelHandler>,
+    /// Keys with their modifiers (Shift+Tab inside a dialog), before `key`.
+    pub key_mods: Option<KeyModsHandler>,
+    /// A tooltip the Stage shows for the region after a hover or a keyboard focus.
+    pub tooltip: Option<Arc<str>>,
 }
 
 impl std::fmt::Debug for Handlers {
@@ -148,6 +155,17 @@ pub enum Role {
     List,
     ListItem,
     Window,
+    /// A picture; its name is the alternative text.
+    Image,
+    /// A value along a range (`Semantics::range`, `value` as its text).
+    Slider,
+    /// A field or button that opens a list of choices (`Semantics::expanded`).
+    ComboBox,
+    /// A dialog (`Semantics::modal`).
+    Dialog,
+    TabList,
+    /// A tab of a tab list (`Semantics::selected`).
+    Tab,
 }
 
 /// Semantics of a node (`02f` §16.1 `Semantics`).
@@ -164,6 +182,17 @@ pub struct Semantics {
     pub set: Option<(u32, u32)>,
     /// Changes are announced to assistive technology (a status line, a toast).
     pub live: Option<Live>,
+    /// A combo box or a disclosure: whether its list is open.
+    pub expanded: Option<bool>,
+    /// A tab, an option: whether it is the selected one.
+    pub selected: Option<bool>,
+    /// The value of a control that is not a text field (a slider's text, a combo box's choice);
+    /// `Wait::Value` reads it.
+    pub value: Option<Arc<str>>,
+    /// A slider's value, minimum, maximum and step.
+    pub range: Option<[f64; 4]>,
+    /// A dialog that keeps input to itself while open.
+    pub modal: bool,
 }
 
 /// How a changing node is announced (`02f` §16.1).

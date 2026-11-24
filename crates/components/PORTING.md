@@ -127,7 +127,18 @@ Stage's: never set it, never read it to draw.
   node, steps| ..))` in its handlers.
 - Focus: `w.set_focus(Some(node))`; Tab order is tree order of focusable nodes. A node in
   another item hands the keyboard focus over (a notification opening its thread): the Stage's
-  focus follows with the next transaction, and keys go there.
+  focus follows with the next transaction, and keys go there. A focus the keyboard moved (Tab,
+  arrows, a key handler) shows the focus ring; a press does not. `w.focus_tracked()` re-runs a
+  computation on every focus change (a dropdown closing when the focus leaves it). Keys with
+  modifiers (Shift+Tab inside a dialog) reach `.key_mods` before `.key`.
+- Commands and the shell: `w.on_command(id, Rc::new(|w, item, seq| ..))` runs in input order,
+  so what it builds (a palette) gets the keys typed right after; `w.on_shell(Rc::new(|w, ev|
+  ..))` hears `ShellEvent::{PopupDismissed, Tooltip, Mode}`; `.tooltip = Some(text)` in a node's
+  handlers gives it a tooltip. Both registrations go with the scope that makes them.
+- Controls that are not text say so: `Role::{Slider, ComboBox, Dialog, TabList, Tab, Image}`
+  with `Semantics { value, range, expanded, selected, modal, .. }`; `Wait::Value` reads
+  `value`. The colour picker's square and strip are `w.set_paint(node, Paint::PickerHsv { hue })`
+  and `Paint::PickerHue`.
 - **View state survives the item being released and rebuilt**: keep it in signals created in a
   scope outside every item's rows, keyed by what it belongs to: a Record (`card::ViewStore`) or
   the item (`lince_content::view_state::PerItem<T>`: `store.get_or_make(w, item, |w| ..)` in the

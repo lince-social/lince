@@ -11,7 +11,7 @@
 
 use crate::layout::text_layout;
 use crate::rows::{NodeIdx, NodeKind, NIL};
-use crate::style::Overflow;
+use crate::style::{Overflow, Visual};
 use crate::world::{Owner, World};
 use lince_wire::gpu::{BLOCK_PRIMS, NONE};
 use lince_wire::hit::NO_PARENT;
@@ -255,10 +255,26 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
             let grow = p[0].abs().max(p[1].abs()) + 3.0 * p[2] + p[3];
             out.push(Prim::rect(Kind::Shadow, [pos[0], pos[1], b.w, b.h], 0, 0, shadow_style, slot, clip), Rect::from_xywh(pos[0] - grow, pos[1] - grow, b.w + 2.0 * grow, b.h + 2.0 * grow));
         }
-        if v.fill >> 24 != 0 || v.border > 0.0 {
-            let flags = if v.opaque() { lince_wire::prim_flags::OPAQUE } else { 0 };
-            out.push(Prim::rect(Kind::Rect, [pos[0], pos[1], b.w, b.h], v.fill, flags, rect_style, slot, clip), r);
+        match w.paints.get(&n).copied() {
+            // The colour picker's square and strip, drawn by the Stage's shader.
+            Some(crate::world::Paint::PickerHsv { hue }) => out.push(Prim::rect(Kind::PickerHsv, [pos[0], pos[1], b.w, b.h], picker_word(Some(hue)), 0, rect_style, slot, clip), r),
+            Some(crate::world::Paint::PickerHue) => out.push(Prim::rect(Kind::PickerHue, [pos[0], pos[1], b.w, b.h], picker_word(None), 0, rect_style, slot, clip), r),
+            _ => {
+                if v.fill >> 24 != 0 || v.border > 0.0 {
+                    let flags = if v.opaque() { lince_wire::prim_flags::OPAQUE } else { 0 };
+                    out.push(Prim::rect(Kind::Rect, [pos[0], pos[1], b.w, b.h], v.fill, flags, rect_style, slot, clip), r);
+                }
+            }
         }
+    }
+    // The focus ring around a control the keyboard focused (`05d` §14), outside its box.
+    if own_box && w.focus_by_keyboard && w.focus.is_some_and(|f| f.1 == n) {
+        let ring = Visual { radius: v.radius + w.focus_ring.border, ..w.focus_ring };
+        let id = w.styles.intern_visual(ring);
+        let (ring_style, _) = w.styles.visual_gpu[id.0 as usize];
+        let g = ring.border;
+        let rr = Rect::from_xywh(pos[0] - g, pos[1] - g, b.w + 2.0 * g, b.h + 2.0 * g);
+        out.push(Prim::rect(Kind::Rect, [pos[0] - g, pos[1] - g, b.w + 2.0 * g, b.h + 2.0 * g], 0, 0, ring_style, slot, clip), rr);
     }
     let l = *w.styles.l(w.rows.lstyle[i]);
     match w.rows.kind[i] {
@@ -531,6 +547,10 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
             if h.wheel.is_some() {
                 flags |= hit_flags::WHEEL;
             }
+            // The Stage tells Content when its tooltip should show (`ShellEvent::Tooltip`).
+            if h.tooltip.is_some() {
+                flags |= hit_flags::TOOLTIP;
+            }
             if kind == NodeKind::Editable {
                 flags |= hit_flags::TEXT;
             }
@@ -545,6 +565,13 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
     }
     let _ = item;
     HitMap::new(regions)
+}
+
+/// The colour word of a picker prim (Stage 198a621a): opaque alpha in bits 24–31 and, for the
+/// saturation–value square, the hue in turns × 65535 in bits 0–15.
+fn picker_word(hue_degrees: Option<f32>) -> u32 {
+    let turns = hue_degrees.map_or(0.0, |h| h.rem_euclid(360.0) / 360.0);
+    0xFF00_0000 | ((turns * 65535.0).round() as u32 & 0xFFFF)
 }
 
 /// A chunk's flags: text, and images, which the Stage indexes to damage the chunks that show a

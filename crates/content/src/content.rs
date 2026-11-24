@@ -208,6 +208,17 @@ impl Content {
                     }
                 }
             }
+            // A command, in input order: what its handler builds is there for the keys queued
+            // behind it (`05d` §7).
+            UiEvent::Command { seq, item, command } => {
+                self.covers_input = self.covers_input.max(seq);
+                self.w.command(command, item, seq);
+            }
+            // The shell's events, in content's words, to the tools that listen.
+            UiEvent::Mode { edit } => self.w.shell_event(&crate::world::ShellEvent::Mode { edit }),
+            UiEvent::PopupDismissed { popup } => self.w.shell_event(&crate::world::ShellEvent::PopupDismissed { popup }),
+            UiEvent::Tooltip { item, node, bind_gen, on, by_keyboard } => self.w.shell_event(&crate::world::ShellEvent::Tooltip { item, node: node.0, bind_gen, on, by_keyboard }),
+            UiEvent::DeleteRequest { items } => self.w.shell_event(&crate::world::ShellEvent::DeleteRequest { items }),
             UiEvent::Spawned { owner, batch, items } => self.w.spawned(owner, batch, items),
             UiEvent::AreaOf { item, key, world, area } => self.w.area_of(item, key, world, area),
             UiEvent::Block { index, grant } => self.w.enc.add_block(index, grant),
@@ -294,7 +305,20 @@ impl Content {
 
     /// A key, delivered to Content's own focus inside native content (C12.2).
     fn key(&mut self, seq: InputSeq, item: ItemId, ks: u32, mods: Mods, text: Option<&str>, repeat: bool) {
+        // A focus move a key makes is by keyboard: the focused control shows the ring.
+        self.w.in_key = true;
+        self.key_inner(seq, item, ks, mods, text, repeat);
+        self.w.in_key = false;
+    }
+
+    fn key_inner(&mut self, seq: InputSeq, item: ItemId, ks: u32, mods: Mods, text: Option<&str>, repeat: bool) {
         let focus = self.w.focus.map(|f| f.1);
+        if let Some(n) = focus
+            && let Some(h) = self.w.rows.handlers.get(&n).and_then(|h| h.key_mods.clone())
+            && h(&mut self.w, n, ks, mods, repeat)
+        {
+            return;
+        }
         if let Some(n) = focus
             && let Some(h) = self.w.rows.handlers.get(&n).and_then(|h| h.key.clone())
             && h(&mut self.w, n, ks, repeat)

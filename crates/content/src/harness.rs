@@ -545,7 +545,9 @@ impl StageDouble {
             if !(local[0] >= 0.0 && local[1] >= 0.0 && local[0] < it.size[0] && local[1] < it.size[1]) {
                 continue;
             }
-            let map = self.shown_map(id)?;
+            let Some(map) = self.shown_map(id) else {
+                continue;
+            };
             let to_node = |slot: u32, q: [f32; 2]| {
                 let o = self.node_origin(id, slot);
                 Some([q[0] - o[0], q[1] - o[1]])
@@ -555,7 +557,7 @@ impl StageDouble {
                 let r = map.regions()[i];
                 return Some((id, r.target, r.bind_gen, q, r.flags));
             }
-            return None;
+            // No region here: the item is transparent to input; what is below takes it.
         }
         None
     }

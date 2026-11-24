@@ -62,6 +62,18 @@ pub struct Owner {
     pub scroll: Option<([f32; 4], [f32; 2])>,
 }
 
+/// Where an item takes input on its body (the Stage treats an item as transparent wherever its
+/// hit map has no region: a press there falls through to what is below).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum BodyHit {
+    /// One region over the whole box: a press anywhere hits the item (cards, tools, forms).
+    Whole,
+    /// Only a band of this width along the outline (a Protein Area: its interior is canvas).
+    Band(f32),
+    /// No body region: only the controls take input.
+    None,
+}
+
 /// An item's presentation (`02b` §4.2 "Activation by demand").
 pub struct Item {
     pub id: ItemId,
@@ -82,6 +94,8 @@ pub struct Item {
     pub record: Option<RecordId>,
     /// The data-bound view whose result row this item places.
     pub owner: Option<ItemId>,
+    /// Where the item's body takes input.
+    pub body: BodyHit,
     /// Inner slots of the summary chunk (identity, label) and its clip.
     pub summary_slots: Option<(u32, u32, u32)>,
     pub summary_dirty: bool,
@@ -112,6 +126,7 @@ impl Item {
             title: title.into(),
             record: None,
             owner: None,
+            body: BodyHit::Whole,
             summary_slots: None,
             summary_dirty: false,
             natural: None,

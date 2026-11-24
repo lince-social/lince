@@ -176,6 +176,26 @@ it; **deviation**: done differently; **interim**: stands in until another workst
 - **C-37 — Program hooks on `BusEnds`**: `acked` gets every applied revision (B3) and `access`
   gets each turn's tree updates for the adapter's thread.
 
+- **C-38 — Assistive-technology actions come to Content directly** (`main`'s decision for the
+  Program's adapter thread). AccessKit addresses node ids, which are Content's hashes; the tree
+  keeps an index from id to row (a placement's id to its item's root), and actions run through
+  the input handlers. `SetTextSelection` waits for inline text-box nodes.
+- **C-39 — The backend's groups win** (package D5 landed): `Body::Groups` replaces a Protein
+  Area's own grouping; client-side grouping is the fallback with no backend groups.
+- **C-40 — Scalar edits have two receipts** (`05f` §9 with the backend's journal): journaled
+  ("Saved locally · syncing…"), then applied ("Saved") or the error, which stays the field's
+  state until its next edit.
+
+- **C-41 — A scroll region names its scroller as its target** (accommodation of the Stage's
+  wheel routing, which looks the scroller up from `HitRegion::target`). Its binding generation is
+  `u32::MAX`, which no row reaches, so a press landing on the bare scroll area is dropped by the
+  press rule. The cleaner key would be the region's `node` (the scroller's content slot); sent to
+  `main`.
+- **C-42 — Every item has a body region** (`main`'s hit-map rule: an item is transparent wherever
+  its hit map has no region). By default one region over the whole box, under the controls
+  (`05d` §2, the card's "body ... drag"); a Protein Area has only a 12 px band along its outline
+  and its title as a drag handle, so its interior is canvas.
+
 ## Not built in this round
 
 Static template layout (C-11); user compositions and their expression programs; Markdown

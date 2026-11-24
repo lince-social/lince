@@ -474,9 +474,31 @@ fn inherited_clip(w: &World, owner: NodeIdx) -> u32 {
 /// order, in the space of its owner's inner node, with the node's binding generation.
 fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
     let mut regions: Vec<HitRegion> = Vec::new();
+    // The body first, so every control drawn on it is above it (`05d` §2: "body ... drag ... the
+    // card itself"). Without a region the Stage lets a press fall through.
+    let b = w.rows.lbox[root as usize];
+    let body = |rect: [f32; 4]| HitRegion { rect, node: 0, clip: 0, target: NodeRef(root), bind_gen: w.rows.ver[root as usize], parent: NO_PARENT, shape: HitShape::Rect, cursor: CursorShape::Default, flags: hit_flags::DRAG };
+    match w.items.get(&item).map_or(crate::world::BodyHit::Whole, |i| i.body) {
+        crate::world::BodyHit::Whole => regions.push(body([0.0, 0.0, b.w, b.h])),
+        crate::world::BodyHit::Band(t) => {
+            let t = t.min(b.w * 0.5).min(b.h * 0.5);
+            for r in [[0.0, 0.0, b.w, t], [0.0, b.h - t, b.w, t], [0.0, t, t, b.h - 2.0 * t], [b.w - t, t, t, b.h - 2.0 * t]] {
+                regions.push(body(r));
+            }
+        }
+        crate::world::BodyHit::None => {}
+    }
     // (node, region index of the enclosing scroll viewport)
     let mut stack: Vec<(NodeIdx, u16)> = vec![(root, NO_PARENT)];
     while let Some((n, parent)) = stack.pop() {
+        if n == root && !w.rows.handlers.contains_key(&n) {
+            // The root's region is the body above.
+            let kids: Vec<NodeIdx> = w.rows.children(n).collect();
+            for c in kids.into_iter().rev() {
+                stack.push((c, parent));
+            }
+            continue;
+        }
         let i = n as usize;
         let mut child_parent = parent;
         let kind = w.rows.kind[i];
@@ -488,7 +510,10 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
         let clip = if owner == root { 0 } else { w.owners.get(&owner).map_or(0, |o| o.clip) };
         if matches!(kind, NodeKind::Scroll | NodeKind::List) {
             let idx = regions.len().min(u16::MAX as usize - 1) as u16;
-            regions.push(HitRegion { rect: [pos[0], pos[1], b.w, b.h], node: node_slot, clip: 0, target: NodeRef(n), bind_gen: w.rows.ver[i], parent, shape: HitShape::Rect, cursor: CursorShape::Default, flags: hit_flags::SCROLL_Y });
+            // The Stage scrolls the scroller this region names (C-41): its target is the
+            // scroller's inner slot, and its binding generation matches no row, so a press that
+            // lands on it acts on nothing.
+            regions.push(HitRegion { rect: [pos[0], pos[1], b.w, b.h], node: node_slot, clip: 0, target: NodeRef(w.rows.inner[i]), bind_gen: u32::MAX, parent, shape: HitShape::Rect, cursor: CursorShape::Default, flags: hit_flags::SCROLL_Y });
             child_parent = idx;
         }
         if let Some(h) = w.rows.handlers.get(&n) {

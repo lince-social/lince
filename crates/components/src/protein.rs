@@ -100,6 +100,12 @@ pub fn protein_area(def: ProteinDef) -> Builder {
         let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(4.0), Visual { fill: rgba(236, 239, 245, 255), border_colour: rgba(150, 160, 190, 255), border: 1.0, radius: 10.0, shadow: None });
         let t = w.label(col, LayoutStyle::default(), card::text(15.0, card::INK), &def.title);
         w.semantics(t, Semantics { role: Role::Label, ..Default::default() });
+        // Input only on the outline band, the title and the controls: the interior is canvas
+        // (a press there pans or starts a selection).
+        if let Some(it) = w.items.get_mut(&item) {
+            it.body = lince_content::world::BodyHit::Band(12.0);
+        }
+        w.rows.handlers.entry(t).or_default().drag = true;
         let sub = def.sub;
         let status = w.bound_label(col, LayoutStyle::default(), card::text(12.0, MUTED), move |w| {
             let n = w.sub_keys(sub).len();

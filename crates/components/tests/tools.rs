@@ -111,6 +111,16 @@ fn a_protein_area_places_every_result_and_builds_only_readable_cards() {
         .collect();
     snapshot(&mut d, 7, rows);
     d.pump();
+    // The Area's interior is canvas: no region there; its band and title take input.
+    let it = d.items[&1].clone();
+    assert!(d.hit([it.pos[0] + it.size[0] * 0.5, it.pos[1] + it.size[1] - 20.0]).is_none() || it.size[1] < 40.0, "nothing to hit inside the Area");
+    assert!(d.hit([it.pos[0] + 3.0, it.pos[1] + 3.0]).is_some(), "its outline band takes input");
+    // A card's body is one region: a press anywhere on it hits the card.
+    let card = d.c.w.items.values().find(|i| i.owner == Some(1) && i.is_live()).map(|i| i.id);
+    if let Some(card) = card {
+        let c = d.items[&card].clone();
+        assert!(d.hit([c.pos[0] + c.size[0] - 6.0, c.pos[1] + c.size[1] - 6.0]).is_some(), "a press on the card's body hits the card");
+    }
     // No pages: 1,000 placements.
     assert_eq!(d.owned.get(&1).map_or(0, |m| m.len()), 1000);
     let live = d.c.w.items.values().filter(|i| i.owner == Some(1) && i.is_live()).count();

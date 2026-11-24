@@ -54,6 +54,7 @@ pub mod directory;
 pub mod demeter;
 pub mod optimization;
 pub use nucleus::performance;
+pub mod edit_journal;
 pub mod effects;
 pub mod enrolment;
 pub mod error;
@@ -221,6 +222,7 @@ pub struct Engine {
     pub(crate) effects_changed: watch::Sender<u64>,
     pub(crate) effect_execution: Mutex<()>,
     pub(crate) collab_docs: std::sync::Mutex<collab::DocRegistry>,
+    pub(crate) edit_journal: std::sync::OnceLock<edit_journal::EditJournal>,
     pub(crate) root_key_path: std::sync::Mutex<Option<std::path::PathBuf>>,
     pub(crate) sealing_keyring_path: std::sync::Mutex<Option<std::path::PathBuf>>,
     pub(crate) nearby: std::sync::Mutex<Option<wire::Nearby>>,
@@ -327,6 +329,7 @@ impl Engine {
             effects_changed,
             effect_execution: Mutex::new(()),
             collab_docs: std::sync::Mutex::new(collab::DocRegistry::default()),
+            edit_journal: std::sync::OnceLock::new(),
             root_key_path: std::sync::Mutex::new(None),
             sealing_keyring_path: std::sync::Mutex::new(None),
             nearby: std::sync::Mutex::new(None),

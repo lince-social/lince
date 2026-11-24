@@ -39,6 +39,7 @@ use protein::Protein;
 
 mod actions;
 mod collaboration;
+mod edits;
 mod subscriptions;
 mod workspace;
 
@@ -48,6 +49,8 @@ use self::{
     subscriptions::{Subscription, SubscriptionChange},
     workspace::WorkspaceSubscription,
 };
+
+pub use self::subscriptions::QueryRuns;
 
 use crate::lane::{LaneEvent, LaneHub};
 use crate::protocol::{ClientMessage, ServerMessage};
@@ -60,6 +63,9 @@ pub struct Session {
     connection_id: String,
     workspace_participant: String,
     subscriptions: HashMap<String, Subscription>,
+    /// The data revision of the newest evaluation; rows sent carry it.
+    epoch: u64,
+    query_runs: QueryRuns,
     workspace_subscriptions: HashMap<String, WorkspaceSubscription>,
     joined_rooms: Vec<String>,
     collaboration: Collaboration,
@@ -67,6 +73,11 @@ pub struct Session {
     local_sync: bool,
     fiote: Option<Arc<dyn crate::fiote::Service>>,
     speech: Option<Arc<dyn crate::speech::Service>>,
+    /// Results of work finished after its request was answered.
+    completions: (
+        tokio::sync::mpsc::UnboundedSender<ServerMessage>,
+        tokio::sync::mpsc::UnboundedReceiver<ServerMessage>,
+    ),
 }
 
 impl Drop for Session {
@@ -91,6 +102,8 @@ impl Session {
             connection_id: connection_id.into(),
             workspace_participant: nucleus::new_uid("participant"),
             subscriptions: HashMap::new(),
+            epoch: 0,
+            query_runs: QueryRuns::default(),
             workspace_subscriptions: HashMap::new(),
             joined_rooms: Vec::new(),
             collaboration: Collaboration::default(),
@@ -98,6 +111,7 @@ impl Session {
             local_sync: false,
             fiote: None,
             speech: None,
+            completions: tokio::sync::mpsc::unbounded_channel(),
         }
     }
 
@@ -192,6 +206,8 @@ impl Session {
             }
             return self.handle_inner(msg).await;
         }
+        // A journaled edit never waits for the engine gate: it is saved when
+        // the journal flush returns, and applied afterwards.
         if self.local_sync
             && self.login.is_none()
             && matches!(
@@ -199,6 +215,7 @@ impl Session {
                 ClientMessage::Fiote { .. }
                     | ClientMessage::FioteTerminal { .. }
                     | ClientMessage::Speech { .. }
+                    | ClientMessage::Edit { .. }
             )
         {
             return self.handle_inner(msg).await;
@@ -390,6 +407,17 @@ impl Session {
                 self.unsubscribe_workspace(&id);
                 vec![]
             }
+            ClientMessage::Watch {
+                id,
+                protein,
+                demand,
+                arrange,
+            } => self.watch(id, protein, demand, arrange).await,
+            ClientMessage::Demand { id, demand } => self.set_demand(id, demand).await,
+            ClientMessage::Arrange { id, arrange } => self.rearrange(id, arrange).await,
+            ClientMessage::Acknowledge { id, revision } => self.acknowledge(id, revision).await,
+            ClientMessage::Resync { id } => self.resync(id).await,
+            ClientMessage::Edit { request } => self.edit(request).await,
             message @ (ClientMessage::Act { .. } | ClientMessage::SignedAct { .. }) => {
                 self.handle_action(message).await
             }
@@ -698,12 +726,15 @@ mod tests {
                 matches!(response.as_slice(), [ServerMessage::Snapshot { rows, .. }] if rows.len() == 1)
             );
         }
-        let retained = Arc::downgrade(session.subscriptions["a"].rows.as_ref().unwrap());
-        assert_eq!(retained.strong_count(), 2);
-        assert!(Arc::ptr_eq(
-            session.subscriptions["a"].rows.as_ref().unwrap(),
-            session.subscriptions["b"].rows.as_ref().unwrap(),
-        ));
+        let rows = |session: &Session, id: &str| {
+            Arc::clone(session.subscriptions[id].result.as_ref().unwrap().rows())
+        };
+        // With debug assertions each subscription's revisioned check also
+        // holds the delivered result it would diff against.
+        let holders = if cfg!(debug_assertions) { 2 } else { 1 };
+        let retained = Arc::downgrade(&rows(&session, "a"));
+        assert_eq!(retained.strong_count(), 2 * holders);
+        assert!(Arc::ptr_eq(&rows(&session, "a"), &rows(&session, "b")));
         for _ in 0..3 {
             assert!(
                 session
@@ -711,12 +742,12 @@ mod tests {
                     .await
                     .is_empty()
             );
-            assert_eq!(retained.strong_count(), 2);
+            assert_eq!(retained.strong_count(), 2 * holders);
         }
         session
             .handle(ClientMessage::Unsubscribe { id: "a".into() })
             .await;
-        assert_eq!(retained.strong_count(), 1);
+        assert_eq!(retained.strong_count(), holders);
         session
             .handle(ClientMessage::Unsubscribe { id: "b".into() })
             .await;

@@ -6,7 +6,12 @@ use engine::{
     action_intent::payload_requests_karma_preview, actions::Action, calls, workspace_sync,
 };
 use fiote::{acp::terminal, config};
-use nucleus::{component::Presentation, description_asset, sync};
+use nucleus::{
+    component::Presentation,
+    description_asset,
+    rows::{Arrange, Delta, Demand, Snapshot},
+    sync,
+};
 use protein::Protein;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -93,6 +98,46 @@ pub enum ClientMessage {
     },
     Unsubscribe {
         id: String,
+    },
+    /// Opens a revisioned subscription: one `row_snapshot`, then `row_delta`s,
+    /// shaped by the demand and ordered by the arrangement. `unsubscribe`
+    /// closes it.
+    Watch {
+        id: String,
+        protein: Protein,
+        #[serde(default)]
+        demand: Demand,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        arrange: Option<Arrange>,
+    },
+    /// Changes what a revisioned subscription sends: paused or live, the
+    /// window of rows, the fields, keys only.
+    Demand {
+        id: String,
+        demand: Demand,
+    },
+    /// Changes how a revisioned subscription's result is ordered and grouped.
+    Arrange {
+        id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        arrange: Option<Arrange>,
+    },
+    /// Reports the revision of a revisioned subscription the consumer applied.
+    Acknowledge {
+        id: String,
+        revision: u64,
+    },
+    /// Asks for a fresh snapshot after a gap in revisions.
+    Resync {
+        id: String,
+    },
+    /// Saves a Record edit through the Cell's edit journal. Answered with
+    /// `journaled` (id = the change id) once the edit is on disk here, and
+    /// later, from `Session::completion`, with `action_ok` or `error` when it
+    /// is applied. A repeated request has no second effect: it returns the
+    /// result of the first.
+    Edit {
+        request: engine::record_change::Request,
     },
     Act {
         id: String,
@@ -193,6 +238,12 @@ impl fmt::Debug for ClientMessage {
             Self::Subscribe { .. } => "Subscribe",
             Self::SubscribeSaved { .. } => "SubscribeSaved",
             Self::Unsubscribe { .. } => "Unsubscribe",
+            Self::Watch { .. } => "Watch",
+            Self::Demand { .. } => "Demand",
+            Self::Arrange { .. } => "Arrange",
+            Self::Acknowledge { .. } => "Acknowledge",
+            Self::Resync { .. } => "Resync",
+            Self::Edit { .. } => "Edit",
             Self::Act { .. } => "Act",
             Self::SessionAuthenticate { .. } => "SessionAuthenticate",
             Self::SignedAct { .. } => "SignedAct",
@@ -279,6 +330,24 @@ pub enum ServerMessage {
     Update {
         id: String,
         rows: Arc<Vec<Value>>,
+    },
+    /// The state of a revisioned subscription at one revision: every key, the
+    /// rows of the window, the groups.
+    RowSnapshot {
+        id: String,
+        snapshot: Arc<Snapshot>,
+    },
+    /// The change of a revisioned subscription from `delta.base` to
+    /// `delta.revision`. A consumer holding another revision applies nothing
+    /// and sends `resync`.
+    RowDelta {
+        id: String,
+        delta: Arc<Delta>,
+    },
+    /// The edit with this change id is saved locally: it is in the Cell's
+    /// edit journal on disk. Its applied result follows.
+    Journaled {
+        id: String,
     },
     ActionOk {
         id: String,

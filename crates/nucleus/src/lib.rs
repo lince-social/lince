@@ -66,6 +66,8 @@ pub mod question;
 pub mod record;
 /// Typed extension fields and schemas.
 pub mod record_extension;
+/// Revisioned results of live queries: row keys, snapshots, deltas, and replicas.
+pub mod rows;
 /// Sand package metadata and contents.
 pub mod sand_package;
 pub mod schedule;

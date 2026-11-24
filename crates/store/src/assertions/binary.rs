@@ -8,6 +8,7 @@ use super::model::read_quantity;
 use crate::StoreError;
 
 /// An active Assertion with a resolved Record at both ends.
+#[derive(Clone)]
 pub struct BinaryAssertionRow {
     pub uid: String,
     pub subject_uid: String,

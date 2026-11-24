@@ -1,8 +1,19 @@
-//! Protein subscription execution, invalidation, and retained result sharing.
+//! Protein subscriptions: evaluation chosen by the dependency index, retained
+//! results, whole-row and revisioned delivery.
+//!
+//! Every subscription keeps the last result computed for it as a
+//! [`ResultSet`]. A change is first compared with each query's
+//! [`Footprint`]: a query the change cannot affect is not evaluated; a query
+//! whose membership and order cannot change re-reads only the changed rows; any
+//! other query runs again. A whole-row subscriber (`subscribe`) receives the
+//! new rows when the result changed; a revisioned subscriber (`watch`) receives
+//! what its [`Feed`] makes of the new result. A paused or lagging revisioned
+//! subscription is not evaluated at all: it is marked stale and evaluated once
+//! when it can send again.
 
 use std::{
-    collections::HashMap,
-    sync::{Arc, Weak},
+    collections::{HashMap, HashSet},
+    sync::Arc,
 };
 
 use engine::{
@@ -12,11 +23,13 @@ use engine::{
 };
 use nucleus::{
     Fact,
+    rows::{Arrange, BACKLOG_CHANGES, Demand, Feed, Output, ResultSet, identity},
     sync::{Activity, Direction, Instance, Outcome, Summary, Update},
 };
 use protein::{
-    FactChanges, Protein, ProteinError, Source, depends_on_forecast, error_code, is_ephemeral,
-    uses_signer,
+    FactChanges, Predicate, Protein, ProteinError, Source, depends_on_forecast,
+    dependencies::{Change, Effect, Footprint, TitleOrder},
+    error_code, is_ephemeral, uses_signer,
 };
 use serde_json::{Value, from_value};
 
@@ -27,42 +40,136 @@ const MAX_SUBSCRIPTIONS: usize = 64;
 pub(super) const MAX_SUBSCRIPTION_ID_BYTES: usize = 512;
 type Rows = Arc<Vec<Value>>;
 
-pub(super) struct Subscription {
-    query: Arc<Protein>,
-    pub(super) rows: Option<Rows>,
+/// A query as subscriptions share it: the Protein as executed, the
+/// arrangement applied to its result, and its footprint.
+#[derive(Debug)]
+pub(super) struct Query {
+    protein: Protein,
+    arrange: Option<Arrange>,
+    footprint: Footprint,
 }
 
-struct QueryResult {
-    rows: Rows,
-    compared: Option<(Weak<Vec<Value>>, bool)>,
-}
-
-impl QueryResult {
-    fn unchanged(&mut self, previous: Option<&Rows>, first: bool) -> bool {
-        let Some(previous) = previous else {
-            return false;
-        };
-        if Arc::ptr_eq(previous, &self.rows) {
-            return true;
+impl Query {
+    fn new(protein: Protein, arrange: Option<Arrange>, subject: Option<&str>) -> Self {
+        let arrange = arrange.filter(Arrange::is_active);
+        let protein = executed(protein, arrange.as_ref());
+        let mut footprint = Footprint::of(&protein, subject);
+        if let Some(arrange) = &arrange {
+            footprint = footprint.ordered_by(arrange.fields());
         }
-        if let Some((compared, equal)) = &self.compared
-            && compared.as_ptr() == Arc::as_ptr(previous)
-        {
-            add("cell-query-result-comparison-reuses", 1);
-            return *equal;
+        Self {
+            protein,
+            arrange,
+            footprint,
         }
-        let equal = {
-            let _comparison = Span::new("cell-query-result-comparison");
-            add("cell-query-result-comparisons", 1);
-            previous.as_ref() == self.rows.as_ref()
-        };
-        if first && equal {
-            self.rows = Arc::clone(previous);
-        } else {
-            self.compared = Some((Arc::downgrade(previous), equal));
-        }
-        equal
     }
+
+    fn matches(&self, protein: &Protein, arrange: Option<&Arrange>) -> bool {
+        let arrange = arrange.filter(|arrange| arrange.is_active());
+        self.arrange.as_ref() == arrange
+            && match arrange {
+                None => self.protein == *protein,
+                Some(arrange) => self.protein == executed(protein.clone(), Some(arrange)),
+            }
+    }
+}
+
+/// The Protein as executed: an arranged query must return the fields its
+/// arrangement reads.
+fn executed(mut protein: Protein, arrange: Option<&Arrange>) -> Protein {
+    if let (Some(arrange), Some(fields)) = (arrange, &mut protein.fields) {
+        for field in arrange.fields() {
+            if !fields.iter().any(|present| present == field) {
+                fields.push(field.to_string());
+            }
+        }
+    }
+    protein
+}
+
+pub(super) struct Subscription {
+    query: Arc<Query>,
+    /// The last result computed; stale while `stale` is set.
+    pub(super) result: Option<ResultSet>,
+    /// A change that could affect the result was not evaluated.
+    stale: bool,
+    /// `None` for a whole-row subscriber.
+    feed: Option<Feed>,
+    #[cfg(debug_assertions)]
+    adapter: Adapter,
+}
+
+impl Subscription {
+    fn new(query: Arc<Query>, result: Option<ResultSet>, feed: Option<Feed>) -> Self {
+        Self {
+            query,
+            result,
+            stale: false,
+            feed,
+            #[cfg(debug_assertions)]
+            adapter: Adapter::default(),
+        }
+    }
+
+    /// Reports whether a new result would be delivered now.
+    fn wants_evaluation(&self) -> bool {
+        self.feed.as_ref().is_none_or(Feed::is_open)
+    }
+}
+
+/// In builds with debug assertions, every whole-row delivery is also sent
+/// through a revisioned feed and replayed into a mirror, which must rebuild
+/// exactly the rows delivered: every test of whole-row consumers is also a
+/// test of the revisioned chain.
+#[cfg(debug_assertions)]
+#[derive(Default)]
+struct Adapter {
+    chain: Option<(Feed, nucleus::rows::Mirror)>,
+}
+
+#[cfg(debug_assertions)]
+impl Adapter {
+    fn check(&mut self, set: &ResultSet) {
+        let (feed, mirror) = self
+            .chain
+            .get_or_insert_with(|| (Feed::new(Demand::everything()), nucleus::rows::Mirror::new()));
+        let Some(output) = feed.offer(set) else {
+            assert_eq!(mirror.values().as_deref(), Some(set.rows().as_slice()));
+            return;
+        };
+        match &output {
+            Output::Snapshot(snapshot) => mirror.apply_snapshot(snapshot),
+            Output::Delta(delta) => mirror
+                .apply_delta(delta)
+                .expect("the revisioned chain applies without a gap"),
+        }
+        feed.acknowledge(output.revision());
+        assert_eq!(
+            mirror.values().as_deref(),
+            Some(set.rows().as_slice()),
+            "the revisioned chain rebuilds the delivered rows"
+        );
+    }
+
+    fn reset(&mut self) {
+        self.chain = None;
+    }
+}
+
+/// Counts of how subscriptions met changes, for measurement.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct QueryRuns {
+    /// Queries run in full.
+    pub full: u64,
+    /// Queries that re-read only changed rows.
+    pub rows: u64,
+    /// Subscriptions a change could not affect.
+    pub unaffected: u64,
+    /// Affected subscriptions left stale because nothing could be sent.
+    pub deferred: u64,
+    /// Queries the invalidation rule before the dependency index would have
+    /// run for the same changes (aliases counted once per pass, as they ran).
+    pub baseline: u64,
 }
 
 #[derive(Clone, Copy)]
@@ -80,7 +187,15 @@ struct QueryScope<'a> {
     connection_id: &'a str,
 }
 
+/// An evaluated result, or the message and code of its failure.
+type Evaluated = Result<ResultSet, (String, Option<String>)>;
+
 impl Session {
+    /// How subscriptions met changes since the session started.
+    pub fn query_runs(&self) -> QueryRuns {
+        self.query_runs
+    }
+
     pub(super) async fn update_subscriptions(
         &mut self,
         change: SubscriptionChange<'_>,
@@ -96,137 +211,324 @@ impl Session {
             action_intent: self.action_intent.ready(),
             connection_id: &self.connection_id,
         };
-        let subscriptions: Vec<_> = {
-            let _selection = Span::new("cell-query-invalidation");
-            let facts = match change {
-                SubscriptionChange::Facts(facts) => Some(FactChanges::new(facts, scope.subject)),
-                _ => None,
-            };
-            self.subscriptions
-                .iter_mut()
-                .filter(|(_, subscription)| match change {
-                    SubscriptionChange::All => true,
-                    SubscriptionChange::Facts(_) => facts
-                        .as_ref()
-                        .is_some_and(|facts| facts.affects(&subscription.query)),
-                    SubscriptionChange::Projection => depends_on_forecast(&subscription.query),
-                    SubscriptionChange::Ephemeral => is_ephemeral(&subscription.query),
-                })
-                .collect()
+        let selection = Span::new("cell-query-invalidation");
+        let facts = match change {
+            SubscriptionChange::Facts(facts) => Some((
+                FactChanges::new(facts, scope.subject),
+                Change::of_facts(facts),
+            )),
+            _ => None,
         };
-        let mut out = Vec::with_capacity(subscriptions.len());
-        let mut results: HashMap<usize, QueryResult> = HashMap::with_capacity(subscriptions.len());
-        for (id, subscription) in subscriptions {
-            let query = &subscription.query;
-            let key = Arc::as_ptr(query).addr();
-            let reused = results.get(&key).map(|result| &result.rows);
-            let first_result = reused.is_none();
-            let result = if matches!(change, SubscriptionChange::Ephemeral) {
-                match reused {
-                    Some(rows) => {
-                        add("cell-query-batch-reuses", 1);
-                        Ok(Arc::clone(rows))
-                    }
-                    None => scope.execute(query).await.map(Arc::new),
-                }
-            } else {
-                scope.execute_sync(id, query, reused).await
-            };
-            match result {
-                Ok(rows) => {
-                    let result = results.entry(key).or_insert(QueryResult {
-                        rows,
-                        compared: None,
-                    });
-                    let changed = !result.unchanged(subscription.rows.as_ref(), first_result);
-                    let rows = Arc::clone(&result.rows);
-                    if full_snapshot || changed {
-                        out.push(ServerMessage::Update {
-                            id: id.clone(),
-                            rows: Arc::clone(&rows),
-                        });
+        let mut affected = Vec::new();
+        let mut baseline_runs = HashSet::new();
+        for (id, subscription) in &self.subscriptions {
+            let protein = &subscription.query.protein;
+            let (baseline, effect) = match (change, &facts) {
+                (SubscriptionChange::All, _) => (true, Effect::Full),
+                (SubscriptionChange::Facts(_), Some((before, change))) => {
+                    let effect = if is_ephemeral(protein) {
+                        Effect::None
+                    } else if subscription.stale || subscription.result.is_none() {
+                        Effect::Full
                     } else {
-                        add("cell-query-results-unchanged", 1);
-                    }
-                    subscription.rows = Some(rows);
+                        let result = subscription.result.as_ref();
+                        subscription
+                            .query
+                            .footprint
+                            .effect(change, |record| result.is_some_and(|set| set.contains(record)))
+                    };
+                    (before.affects(protein), effect)
                 }
-                Err(error) => {
-                    subscription.rows = None;
-                    out.push(ServerMessage::Error {
-                        id: id.clone(),
-                        message: error.to_string(),
-                        code: error_code(&error),
-                    });
+                (SubscriptionChange::Projection, _) => {
+                    let affected = depends_on_forecast(protein);
+                    (affected, if affected { Effect::Full } else { Effect::None })
                 }
+                (SubscriptionChange::Ephemeral, _) => {
+                    let affected = is_ephemeral(protein);
+                    (affected, if affected { Effect::Full } else { Effect::None })
+                }
+                (SubscriptionChange::Facts(_), None) => (true, Effect::Full),
+            };
+            if baseline {
+                // Aliases always shared one run per pass.
+                baseline_runs.insert(Arc::as_ptr(&subscription.query).addr());
             }
+            if effect == Effect::None {
+                self.query_runs.unaffected += 1;
+                add("cell-query-unaffected", 1);
+            } else {
+                affected.push((id.clone(), effect));
+            }
+        }
+        drop(selection);
+        self.query_runs.baseline += baseline_runs.len() as u64;
+        self.epoch += 1;
+        let epoch = self.epoch;
+        let mut out = Vec::with_capacity(affected.len());
+        let mut evaluated: HashMap<usize, Evaluated> = HashMap::with_capacity(affected.len());
+        for (id, effect) in affected {
+            let Some(subscription) = self.subscriptions.get_mut(&id) else {
+                continue;
+            };
+            if !subscription.wants_evaluation() {
+                subscription.stale = true;
+                self.query_runs.deferred += 1;
+                add("cell-query-deferred", 1);
+                continue;
+            }
+            let key = Arc::as_ptr(&subscription.query).addr();
+            let ephemeral = matches!(change, SubscriptionChange::Ephemeral);
+            if let Some(shared) = evaluated.get(&key) {
+                let shared = shared.clone();
+                add("cell-query-batch-reuses", 1);
+                if let (Ok(set), false) = (&shared, ephemeral) {
+                    scope.record(&id, set.rows()).await;
+                }
+                out.extend(deliver(&id, subscription, shared, full_snapshot));
+                continue;
+            }
+            let reread = match &effect {
+                Effect::Rows(records) => Some((records.as_slice(), None)),
+                Effect::Place(records, order) => Some((records.as_slice(), Some(*order))),
+                Effect::None | Effect::Full => None,
+            };
+            let result = match (reread, ephemeral) {
+                (Some((records, order)), false) => {
+                    match scope.reread(subscription, records, order, epoch).await {
+                        Ok(Some(set)) => {
+                            self.query_runs.rows += 1;
+                            scope.record(&id, set.rows()).await;
+                            Ok(set)
+                        }
+                        Ok(None) => {
+                            self.query_runs.full += 1;
+                            scope.evaluate(&id, &subscription.query, epoch).await
+                        }
+                        Err(error) => Err(error),
+                    }
+                }
+                (_, ephemeral) => {
+                    self.query_runs.full += 1;
+                    if ephemeral {
+                        scope.evaluate_plain(&subscription.query, epoch).await
+                    } else {
+                        scope.evaluate(&id, &subscription.query, epoch).await
+                    }
+                }
+            };
+            let result = result.map_err(|error| (error.to_string(), error_code(&error)));
+            // A failure is not shared: each alias tries again.
+            if result.is_ok() {
+                evaluated.insert(key, result.clone());
+            }
+            out.extend(deliver(&id, subscription, result, full_snapshot));
         }
         out
     }
 
     pub(super) fn clear_subscription_rows(&mut self) {
         for subscription in self.subscriptions.values_mut() {
-            subscription.rows = None;
+            subscription.result = None;
+            if let Some(feed) = &mut subscription.feed {
+                feed.resync();
+            }
+            #[cfg(debug_assertions)]
+            subscription.adapter.reset();
         }
     }
 
+    fn admit(&self, id: &str) -> bool {
+        id.len() <= MAX_SUBSCRIPTION_ID_BYTES
+            && !self.workspace_subscriptions.contains_key(id)
+            && (self.subscriptions.len() < MAX_SUBSCRIPTIONS || self.subscriptions.contains_key(id))
+    }
+
+    /// The shared query for a Protein and an arrangement: an alias of an
+    /// existing subscription's query when one matches.
+    fn query_for(&self, protein: Protein, arrange: Option<Arrange>) -> Arc<Query> {
+        self.subscriptions
+            .values()
+            .find(|subscription| subscription.query.matches(&protein, arrange.as_ref()))
+            .map(|subscription| Arc::clone(&subscription.query))
+            .unwrap_or_else(|| Arc::new(Query::new(protein, arrange, self.subject.as_deref())))
+    }
+
+    /// A result computed for `query` that an alias already retains and that
+    /// equals `set`, so that aliases share one allocation.
+    fn shared_result(&self, query: &Arc<Query>, set: ResultSet) -> ResultSet {
+        self.subscriptions
+            .values()
+            .filter(|subscription| Arc::ptr_eq(&subscription.query, query))
+            .filter_map(|subscription| subscription.result.as_ref())
+            .find(|previous| previous.same(&set))
+            .cloned()
+            .unwrap_or(set)
+    }
+
     pub(super) async fn subscribe(&mut self, id: String, protein: Protein) -> Vec<ServerMessage> {
-        if id.len() > MAX_SUBSCRIPTION_ID_BYTES
-            || self.workspace_subscriptions.contains_key(&id)
-            || (self.subscriptions.len() >= MAX_SUBSCRIPTIONS
-                && !self.subscriptions.contains_key(&id))
-        {
+        if !self.admit(&id) {
             return vec![session_denied("subscription limit")];
         }
-        let scope = QueryScope {
+        let query = self.query_for(protein, None);
+        self.epoch += 1;
+        let scope = self.scope();
+        match scope.evaluate(&id, &query, self.epoch).await {
+            Ok(set) => {
+                let set = self.shared_result(&query, set);
+                let message = ServerMessage::Snapshot {
+                    id: id.clone(),
+                    rows: Arc::clone(set.rows()),
+                };
+                let mut subscription = Subscription::new(query, Some(set), None);
+                #[cfg(debug_assertions)]
+                if let Some(set) = &subscription.result {
+                    subscription.adapter.check(set);
+                }
+                self.subscriptions.insert(id, subscription);
+                vec![message]
+            }
+            Err(error) => {
+                if let Some(subscription) = self.subscriptions.get_mut(&id) {
+                    subscription.result = None;
+                }
+                vec![ServerMessage::Error {
+                    id,
+                    message: error.to_string(),
+                    code: error_code(&error),
+                }]
+            }
+        }
+    }
+
+    pub(super) async fn watch(
+        &mut self,
+        id: String,
+        protein: Protein,
+        demand: Demand,
+        arrange: Option<Arrange>,
+    ) -> Vec<ServerMessage> {
+        if !self.admit(&id) {
+            return vec![session_denied("subscription limit")];
+        }
+        let query = self.query_for(protein, arrange);
+        let mut subscription = Subscription::new(query, None, Some(Feed::new(demand)));
+        subscription.stale = true;
+        self.subscriptions.insert(id.clone(), subscription);
+        self.pump(&id).await
+    }
+
+    pub(super) async fn set_demand(&mut self, id: String, demand: Demand) -> Vec<ServerMessage> {
+        let Some(feed) = self.feed(&id) else {
+            return vec![not_watched(id)];
+        };
+        if !feed.set_demand(demand) {
+            return Vec::new();
+        }
+        let sent = self.pump(&id).await;
+        if sent.is_empty()
+            && let Some(subscription) = self.subscriptions.get_mut(&id)
+            && subscription.feed.as_ref().is_some_and(|feed| !feed.is_open())
+        {
+            // The backlog is full: the new demand is answered by the catch-up.
+            subscription.stale = true;
+        }
+        sent
+    }
+
+    pub(super) async fn rearrange(
+        &mut self,
+        id: String,
+        arrange: Option<Arrange>,
+    ) -> Vec<ServerMessage> {
+        let Some(subscription) = self.subscriptions.get(&id) else {
+            return vec![not_watched(id)];
+        };
+        if subscription.feed.is_none() {
+            return vec![not_watched(id)];
+        }
+        let protein = subscription.query.protein.clone();
+        let query = self.query_for(protein, arrange);
+        if let Some(subscription) = self.subscriptions.get_mut(&id) {
+            if Arc::ptr_eq(&subscription.query, &query) {
+                return Vec::new();
+            }
+            subscription.query = query;
+            subscription.stale = true;
+        }
+        self.pump(&id).await
+    }
+
+    /// Records the consumer's progress. When the backlog has drained to half
+    /// the bound and changes were held back meanwhile (the feed lagged, or
+    /// the query was left stale), answers with one catch-up.
+    pub(super) async fn acknowledge(&mut self, id: String, revision: u64) -> Vec<ServerMessage> {
+        let Some(subscription) = self.subscriptions.get_mut(&id) else {
+            return vec![not_watched(id)];
+        };
+        let stale = subscription.stale;
+        let Some(feed) = subscription.feed.as_mut() else {
+            return vec![not_watched(id)];
+        };
+        let lagged = feed.acknowledge(revision);
+        if lagged || (stale && feed.is_live() && feed.outstanding() <= BACKLOG_CHANGES / 2) {
+            add("cell-query-catch-ups", 1);
+            self.pump(&id).await
+        } else {
+            Vec::new()
+        }
+    }
+
+    pub(super) async fn resync(&mut self, id: String) -> Vec<ServerMessage> {
+        let Some(feed) = self.feed(&id) else {
+            return vec![not_watched(id)];
+        };
+        feed.resync();
+        self.pump(&id).await
+    }
+
+    fn feed(&mut self, id: &str) -> Option<&mut Feed> {
+        self.subscriptions.get_mut(id)?.feed.as_mut()
+    }
+
+    fn scope(&self) -> QueryScope<'_> {
+        QueryScope {
             engine: &self.engine,
             subject: self.subject.as_deref(),
             action_intent: self.action_intent.ready(),
             connection_id: &self.connection_id,
-        };
-        match scope.execute_sync(&id, &protein, None).await {
-            Ok(rows) => {
-                let alias = self
-                    .subscriptions
-                    .values()
-                    .find(|subscription| subscription.query.as_ref() == &protein);
-                let (query, rows) = if let Some(alias) = alias {
-                    let query = Arc::clone(&alias.query);
-                    let rows = self
-                        .subscriptions
-                        .values()
-                        .filter(|subscription| Arc::ptr_eq(&subscription.query, &query))
-                        .filter_map(|subscription| subscription.rows.as_ref())
-                        .find(|previous| previous.as_ref() == rows.as_ref())
-                        .cloned()
-                        .unwrap_or(rows);
-                    (query, rows)
-                } else {
-                    (Arc::new(protein), rows)
-                };
-                let message = ServerMessage::Snapshot {
-                    id: id.clone(),
-                    rows: Arc::clone(&rows),
-                };
-                self.subscriptions.insert(
-                    id,
-                    Subscription {
-                        query,
-                        rows: Some(rows),
-                    },
-                );
-                vec![message]
-            }
-            Err(e) => {
-                if let Some(subscription) = self.subscriptions.get_mut(&id) {
-                    subscription.rows = None;
-                }
-                vec![ServerMessage::Error {
-                    id,
-                    message: e.to_string(),
-                    code: error_code(&e),
-                }]
-            }
         }
+    }
+
+    /// Sends a revisioned subscription what it is owed now, evaluating its
+    /// query first when its result is stale.
+    async fn pump(&mut self, id: &str) -> Vec<ServerMessage> {
+        let Some(subscription) = self.subscriptions.get(id) else {
+            return Vec::new();
+        };
+        if !subscription.feed.as_ref().is_some_and(Feed::is_open) {
+            return Vec::new();
+        }
+        if subscription.stale || subscription.result.is_none() {
+            let query = Arc::clone(&subscription.query);
+            self.epoch += 1;
+            self.query_runs.full += 1;
+            let result = self.scope().evaluate(id, &query, self.epoch).await;
+            let result = match result {
+                Ok(set) => Ok(self.shared_result(&query, set)),
+                Err(error) => Err((error.to_string(), error_code(&error))),
+            };
+            let Some(subscription) = self.subscriptions.get_mut(id) else {
+                return Vec::new();
+            };
+            return deliver(id, subscription, result, false).into_iter().collect();
+        }
+        let Some(subscription) = self.subscriptions.get_mut(id) else {
+            return Vec::new();
+        };
+        let (Some(feed), Some(set)) = (&mut subscription.feed, &subscription.result) else {
+            return Vec::new();
+        };
+        feed.offer(set).map(|output| message(id, output)).into_iter().collect()
     }
 
     /// Reports whether nearby or collaborative updates still need periodic polling.
@@ -235,7 +537,7 @@ impl Session {
             || self
                 .subscriptions
                 .values()
-                .any(|subscription| is_ephemeral(&subscription.query))
+                .any(|subscription| is_ephemeral(&subscription.query.protein))
     }
 
     pub(super) async fn subscribe_saved(&mut self, id: String, name: &str) -> Vec<ServerMessage> {
@@ -243,7 +545,7 @@ impl Session {
             Ok(protein) => protein,
             Err(e) => {
                 if let Some(subscription) = self.subscriptions.get_mut(&id) {
-                    subscription.rows = None;
+                    subscription.result = None;
                 }
                 return vec![ServerMessage::Error {
                     id,
@@ -256,12 +558,146 @@ impl Session {
     }
 }
 
+/// Records a new result for a subscription and produces what its consumer is
+/// owed: whole rows when they changed (or always, for a full snapshot), or the
+/// feed's next message.
+fn deliver(
+    id: &str,
+    subscription: &mut Subscription,
+    result: Evaluated,
+    full_snapshot: bool,
+) -> Option<ServerMessage> {
+    let set = match result {
+        Ok(set) => set,
+        Err((message, code)) => {
+            subscription.result = None;
+            #[cfg(debug_assertions)]
+            subscription.adapter.reset();
+            return Some(ServerMessage::Error {
+                id: id.to_string(),
+                message,
+                code,
+            });
+        }
+    };
+    subscription.stale = false;
+    let changed = match &subscription.result {
+        Some(previous) if previous.same(&set) => false,
+        _ => {
+            subscription.result = Some(set);
+            true
+        }
+    };
+    let Some(set) = subscription.result.as_ref() else {
+        return None;
+    };
+    match &mut subscription.feed {
+        Some(feed) => feed.offer(set).map(|output| message(id, output)),
+        None => {
+            #[cfg(debug_assertions)]
+            subscription.adapter.check(set);
+            if full_snapshot || changed {
+                Some(ServerMessage::Update {
+                    id: id.to_string(),
+                    rows: Arc::clone(set.rows()),
+                })
+            } else {
+                add("cell-query-results-unchanged", 1);
+                None
+            }
+        }
+    }
+}
+
+fn message(id: &str, output: Output) -> ServerMessage {
+    match output {
+        Output::Snapshot(snapshot) => ServerMessage::RowSnapshot {
+            id: id.to_string(),
+            snapshot: Arc::new(snapshot),
+        },
+        Output::Delta(delta) => ServerMessage::RowDelta {
+            id: id.to_string(),
+            delta: Arc::new(delta),
+        },
+    }
+}
+
+fn not_watched(id: String) -> ServerMessage {
+    ServerMessage::Error {
+        id,
+        message: "No revisioned subscription has this id".into(),
+        code: Some("subscription_unknown".into()),
+    }
+}
+
 impl QueryScope<'_> {
-    async fn execute_sync(
+    /// Runs the query and arranges its result, recording the run in the
+    /// sync activity history.
+    async fn evaluate(&self, id: &str, query: &Query, epoch: u64) -> Result<ResultSet, ProteinError> {
+        let rows = self.execute_sync(id, &query.protein).await?;
+        Ok(arranged(query, rows, epoch))
+    }
+
+    /// Runs the query and arranges its result without recording it.
+    async fn evaluate_plain(&self, query: &Query, epoch: u64) -> Result<ResultSet, ProteinError> {
+        let rows = self.execute(&query.protein).await?;
+        Ok(arranged(query, Arc::new(rows), epoch))
+    }
+
+    /// Re-reads only the rows of the given Records and puts them in place:
+    /// where they were, or where `order` puts them when their titles may have
+    /// changed. `None` means the rows did not come back as expected; the
+    /// caller then runs the whole query.
+    async fn reread(
+        &self,
+        subscription: &Subscription,
+        records: &[String],
+        order: Option<TitleOrder>,
+        epoch: u64,
+    ) -> Result<Option<ResultSet>, ProteinError> {
+        let Some(previous) = subscription.result.as_ref() else {
+            return Ok(None);
+        };
+        let mut protein = subscription.query.protein.clone();
+        protein.filter.push(match records {
+            [record] => Predicate::UidEq(record.clone()),
+            records => Predicate::Any(records.iter().cloned().map(Predicate::UidEq).collect()),
+        });
+        add("cell-query-rereads", 1);
+        let rows = self.execute(&protein).await?;
+        if rows.len() != records.len() {
+            return Ok(None);
+        }
+        let mut replacements = Vec::with_capacity(rows.len());
+        for row in rows {
+            let Some(position) = identity(&row).and_then(|record| previous.position_of(record))
+            else {
+                return Ok(None);
+            };
+            replacements.push((position, row));
+        }
+        Ok(match order {
+            None => previous.replaced(replacements, epoch),
+            Some(order) => placed(previous, replacements, order, epoch),
+        })
+    }
+
+    async fn execute_sync(&self, id: &str, protein: &Protein) -> Result<Rows, ProteinError> {
+        self.recorded(id, async { self.execute(protein).await.map(Arc::new) })
+            .await
+    }
+
+    /// Records a subscription's refresh in the sync activity history when its
+    /// result came from a shared evaluation or a re-read of rows.
+    async fn record(&self, id: &str, rows: &Rows) {
+        let rows = Arc::clone(rows);
+        let _ = self.recorded(id, async { Ok(rows) }).await;
+    }
+
+    async fn recorded(
         &self,
         id: &str,
-        protein: &Protein,
-        reused: Option<&Rows>,
+        work: impl Future<Output = Result<Rows, ProteinError>>,
     ) -> Result<Rows, ProteinError> {
         self.engine
             .sync_service
@@ -272,14 +708,7 @@ impl QueryScope<'_> {
                     direction: Direction::Outgoing,
                     update: Update::Full,
                 },
-                async {
-                    if let Some(rows) = reused {
-                        add("cell-query-batch-reuses", 1);
-                        Ok(Arc::clone(rows))
-                    } else {
-                        self.execute(protein).await.map(Arc::new)
-                    }
-                },
+                work,
                 |rows| {
                     let mut summary = Summary::new(Outcome::Refreshed, rows.len());
                     summary.subjects = rows
@@ -362,6 +791,47 @@ impl QueryScope<'_> {
         }
         self.engine.signer_actor_uid().await
     }
+}
+
+/// The result with re-read rows moved to where the title order puts them.
+/// The other rows are already in that order, so each finds its place by
+/// binary search.
+fn placed(
+    previous: &ResultSet,
+    replacements: Vec<(usize, Value)>,
+    order: TitleOrder,
+    epoch: u64,
+) -> Option<ResultSet> {
+    if previous.groups().is_some() {
+        return None;
+    }
+    let mut positions: Vec<usize> = replacements.iter().map(|(position, _)| *position).collect();
+    positions.sort_unstable();
+    let mut rows = Vec::clone(previous.rows());
+    for position in positions.iter().rev() {
+        rows.remove(*position);
+    }
+    for (_, row) in replacements {
+        let at = rows.partition_point(|other| order.compare(other, &row).is_lt());
+        rows.insert(at, row);
+    }
+    debug_assert!(
+        rows.windows(2)
+            .all(|pair| order.compare(&pair[0], &pair[1]).is_le()),
+        "a title-ordered result stays in title order"
+    );
+    Some(ResultSet::new(Arc::new(rows), epoch))
+}
+
+/// Builds the result set of executed rows, ordered and grouped by the query's
+/// arrangement. Rows are moved, never copied.
+fn arranged(query: &Query, rows: Rows, epoch: u64) -> ResultSet {
+    let Some(arrange) = &query.arrange else {
+        return ResultSet::new(rows, epoch);
+    };
+    let mut rows = Arc::unwrap_or_clone(rows);
+    let groups = arrange.apply(&mut rows).map(Arc::new);
+    ResultSet::new(Arc::new(rows), epoch).with_groups(groups)
 }
 
 async fn load_saved(engine: &Engine, name: &str) -> Result<Protein, String> {

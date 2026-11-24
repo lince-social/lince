@@ -5,6 +5,7 @@
 mod assertion_order;
 pub mod calendar;
 mod conjunction;
+pub mod dependencies;
 mod execution;
 mod invalidation;
 mod karma_rules;

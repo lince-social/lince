@@ -229,6 +229,13 @@ impl Cell {
             .set_organ_signer(organ_signer)
             .await
             .map_err(IoError::other)?;
+        let replayed = engine
+            .open_edit_journal(&key_dir.join("edits"))
+            .await
+            .map_err(IoError::other)?;
+        if replayed > 0 {
+            tracing::info!(replayed, "Applied the edits journaled before the last stop");
+        }
 
         let mut tasks = Vec::new();
         let lanes = Arc::new(LaneHub::new());

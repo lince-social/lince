@@ -338,7 +338,10 @@ async fn refresh_and_fact_batches_preserve_aliases_query_shapes_history_and_fres
             .map(|(id, value)| (id.clone(), value.clone())).collect()
     );
     assert!(session.on_sync_event(SyncEvent::Refresh).await.is_empty());
-    assert_eq!(QUERIES.load(Ordering::Relaxed), 16);
+    // The quantity fact cannot change the query that returns only ids, so the
+    // dependency index does not run it: 7 runs for the fact (the Record rows
+    // re-read, the opaque queries in full), 8 for the refresh.
+    assert_eq!(QUERIES.load(Ordering::Relaxed), 15);
     assert_eq!(REUSES.load(Ordering::Relaxed), 14);
     session
         .handle(ClientMessage::Unsubscribe {

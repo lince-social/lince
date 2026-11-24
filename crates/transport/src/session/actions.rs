@@ -232,7 +232,7 @@ impl Session {
     }
 }
 
-fn action_ok(id: String, outcome: ActionOutcome) -> ServerMessage {
+pub(super) fn action_ok(id: String, outcome: ActionOutcome) -> ServerMessage {
     ServerMessage::ActionOk {
         id,
         created: outcome.created,

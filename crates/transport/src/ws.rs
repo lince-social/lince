@@ -163,6 +163,9 @@ pub async fn serve(
                 if !session.subject_may_act().await { break; }
                 if !send_replies(&out_tx, session.on_sync_event(event).await).await { break; }
             }
+            Some(message) = session.completion() => {
+                if out_tx.send(message).await.is_err() { break; }
+            }
             Ok(()) = notifications.changed() => {
                 let Ok(items) = engine.notifications().await else { continue };
                 if out_tx.send(ServerMessage::Notifications { items }).await.is_err() { break; }

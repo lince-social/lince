@@ -29,6 +29,10 @@ use wayland_protocols::wp::relative_pointer::zv1::client::{zwp_relative_pointer_
 use wayland_protocols::xdg::activation::v1::client::{xdg_activation_token_v1, xdg_activation_v1};
 use wayland_protocols::xdg::decoration::zv1::client::{zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1};
 use wayland_protocols::wp::text_input::zv3::client::{zwp_text_input_manager_v3, zwp_text_input_v3};
+use wayland_protocols::wp::primary_selection::zv1::client::{
+    zwp_primary_selection_device_manager_v1, zwp_primary_selection_device_v1, zwp_primary_selection_offer_v1,
+    zwp_primary_selection_source_v1,
+};
 use wayland_protocols_misc::zwp_input_method_v2::client::{
     zwp_input_method_keyboard_grab_v2, zwp_input_method_manager_v2, zwp_input_method_v2, zwp_input_popup_surface_v2,
 };
@@ -87,6 +91,7 @@ pub struct Globals {
     pub text_input: Option<zwp_text_input_manager_v3::ZwpTextInputManagerV3>,
     pub input_method: Option<zwp_input_method_manager_v2::ZwpInputMethodManagerV2>,
     pub virtual_keyboard: Option<zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1>,
+    pub primary: Option<zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1>,
     /// Interface names the registry announced.
     pub names: Vec<String>,
 }
@@ -148,6 +153,12 @@ pub struct TestState {
     pub selection: Option<wl_data_offer::WlDataOffer>,
     pub source_data: Vec<u8>,
     pub source_sends: Vec<String>,
+    pub source_events: Vec<String>,
+    pub dnd_events: Vec<String>,
+    pub dnd_offer: Option<wl_data_offer::WlDataOffer>,
+    pub dnd_serial: u32,
+    pub primary_offers: HashMap<ObjectId, Vec<String>>,
+    pub primary_selection: Option<zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1>,
     // layer and lock
     pub layer_configures: Vec<(u32, u32, u32)>,
     pub layer_closed: u32,
@@ -382,6 +393,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for TestState {
             "zwp_text_input_manager_v3" => g.text_input = Some(reg.bind(name, 1, qh, ())),
             "zwp_input_method_manager_v2" => g.input_method = Some(reg.bind(name, 1, qh, ())),
             "zwp_virtual_keyboard_manager_v1" => g.virtual_keyboard = Some(reg.bind(name, 1, qh, ())),
+            "zwp_primary_selection_device_manager_v1" => g.primary = Some(reg.bind(name, 1, qh, ())),
             _ => {}
         }
     }
@@ -671,6 +683,14 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for TestState {
                 state.offers.insert(id.id(), Vec::new());
             }
             wl_data_device::Event::Selection { id } => state.selection = id,
+            wl_data_device::Event::Enter { serial, x, y, id, .. } => {
+                state.dnd_serial = serial;
+                state.dnd_offer = id;
+                state.dnd_events.push(format!("enter {x} {y}"));
+            }
+            wl_data_device::Event::Motion { x, y, .. } => state.dnd_events.push(format!("motion {x} {y}")),
+            wl_data_device::Event::Leave => state.dnd_events.push("leave".into()),
+            wl_data_device::Event::Drop => state.dnd_events.push("drop".into()),
             _ => {}
         }
     }
@@ -678,6 +698,39 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for TestState {
     event_created_child!(TestState, wl_data_device::WlDataDevice, [
         wl_data_device::EVT_DATA_OFFER_OPCODE => (wl_data_offer::WlDataOffer, ()),
     ]);
+}
+
+impl Dispatch<zwp_primary_selection_device_v1::ZwpPrimarySelectionDeviceV1, ()> for TestState {
+    fn event(state: &mut Self, _: &zwp_primary_selection_device_v1::ZwpPrimarySelectionDeviceV1, event: zwp_primary_selection_device_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            zwp_primary_selection_device_v1::Event::DataOffer { offer } => {
+                state.primary_offers.insert(offer.id(), Vec::new());
+            }
+            zwp_primary_selection_device_v1::Event::Selection { id } => state.primary_selection = id,
+            _ => {}
+        }
+    }
+
+    event_created_child!(TestState, zwp_primary_selection_device_v1::ZwpPrimarySelectionDeviceV1, [
+        zwp_primary_selection_device_v1::EVT_DATA_OFFER_OPCODE => (zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1, ()),
+    ]);
+}
+
+impl Dispatch<zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1, ()> for TestState {
+    fn event(state: &mut Self, offer: &zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1, event: zwp_primary_selection_offer_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let zwp_primary_selection_offer_v1::Event::Offer { mime_type } = event {
+            state.primary_offers.entry(offer.id()).or_default().push(mime_type);
+        }
+    }
+}
+
+impl Dispatch<zwp_primary_selection_source_v1::ZwpPrimarySelectionSourceV1, ()> for TestState {
+    fn event(state: &mut Self, _: &zwp_primary_selection_source_v1::ZwpPrimarySelectionSourceV1, event: zwp_primary_selection_source_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let zwp_primary_selection_source_v1::Event::Send { mime_type, fd } = event {
+            state.source_sends.push(mime_type);
+            write_all(fd, &state.source_data);
+        }
+    }
 }
 
 impl Dispatch<wl_data_offer::WlDataOffer, ()> for TestState {
@@ -690,9 +743,21 @@ impl Dispatch<wl_data_offer::WlDataOffer, ()> for TestState {
 
 impl Dispatch<wl_data_source::WlDataSource, ()> for TestState {
     fn event(state: &mut Self, _: &wl_data_source::WlDataSource, event: wl_data_source::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        if let wl_data_source::Event::Send { mime_type, fd } = event {
-            state.source_sends.push(mime_type);
-            write_all(fd, &state.source_data);
+        use wl_data_source::Event as E;
+        match event {
+            E::Send { mime_type, fd } => {
+                state.source_sends.push(mime_type);
+                write_all(fd, &state.source_data);
+            }
+            E::Target { mime_type } => state.source_events.push(format!("target {mime_type:?}")),
+            E::Action { dnd_action } => {
+                let a = match dnd_action { WEnum::Value(a) => a.bits(), WEnum::Unknown(a) => a };
+                state.source_events.push(format!("action {a}"));
+            }
+            E::DndDropPerformed => state.source_events.push("drop performed".into()),
+            E::DndFinished => state.source_events.push("finished".into()),
+            E::Cancelled => state.source_events.push("cancelled".into()),
+            _ => {}
         }
     }
 }
@@ -783,6 +848,7 @@ wayland_client::delegate_noop!(TestState: ignore zwp_idle_inhibit_manager_v1::Zw
 wayland_client::delegate_noop!(TestState: ignore zwp_idle_inhibitor_v1::ZwpIdleInhibitorV1);
 wayland_client::delegate_noop!(TestState: ignore zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1);
 wayland_client::delegate_noop!(TestState: ignore zwp_text_input_manager_v3::ZwpTextInputManagerV3);
+wayland_client::delegate_noop!(TestState: ignore zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1);
 wayland_client::delegate_noop!(TestState: ignore zwp_input_method_manager_v2::ZwpInputMethodManagerV2);
 wayland_client::delegate_noop!(TestState: ignore zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1);
 wayland_client::delegate_noop!(TestState: ignore zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1);

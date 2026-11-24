@@ -1,0 +1,499 @@
+//! The shared controls through the test protocol on the stage double (parity DD, SL, CP, QF,
+//! SE): every press goes through the hit test, every key through Content's focus, and the
+//! Stage's part of the popups is played by the rig (`common`).
+
+mod common;
+
+use common::{receipt, Rig};
+use lince_controls::{self as controls, schedule, DropdownDef, ScheduleTarget, SliderDef};
+use lince_controls::look;
+use lince_content::bus::Value;
+use lince_content::harness::Wait;
+use lince_content::reactive::{RtExt, Signal};
+use lince_content::rows::{NodeIdx, Role};
+use lince_content::style::{LayoutStyle, Sizing, Visual};
+use lince_content::text::keys::keysym;
+use lince_content::world::{Builder, World};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::sync::Arc;
+
+const HOST: u32 = 7;
+
+/// A panel item at (40, 40) of `w` × 600 whose rows `build` makes.
+fn host(rig: &mut Rig, width: f32, build: impl Fn(&mut World, NodeIdx) + 'static) {
+    let b: Builder = Rc::new(move |w: &mut World, _item, root| {
+        let col = w.node(root, lince_content::rows::NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(8.0), Visual { fill: look::PANEL, ..Visual::NONE });
+        build(w, col);
+    });
+    rig.item(HOST, "Panel", [40.0, 40.0], [width, 600.0], b);
+    rig.d.attach();
+    rig.pump();
+}
+
+fn signal<T: 'static>(rig: &mut Rig, v: T) -> Signal<T> {
+    let root = rig.w().rt.root();
+    rig.w().within(root, |w| w.signal(v))
+}
+
+fn opts(v: &[&str]) -> Vec<Arc<str>> {
+    v.iter().map(|s| Arc::from(*s)).collect()
+}
+
+// ── DD: the dropdown ─────────────────────────────────────────────────────────────────────────
+
+#[test]
+fn dd_the_mandatory_cases_steps_on_a_dropdown() {
+    // `05am` §3 steps 1–12, on the shared dropdown (DD1–DD12).
+    let mut rig = Rig::new([1280.0, 800.0]);
+    let v = signal(&mut rig, 0usize);
+    host(&mut rig, 360.0, move |w, col| {
+        controls::select(w, col, "Condition", opts(&["Text contains", "Kind"]), v);
+    });
+    let toggle = rig.find(Role::Button, "Condition");
+    assert_eq!(rig.text_of(toggle), "Text contains");
+    assert!(rig.readable(Role::Label, "Text contains"), "the caption is shaped and readable");
+    assert!(!rig.has(Role::Button, "Kind"), "closed: no choices exist, none in the Tab order");
+    // Steps 2–7: the click opens the menu as a popup and gives the toggle the keyboard.
+    rig.click(Role::Button, "Condition");
+    assert_eq!(rig.popups().len(), 1, "the menu is a popup above the item");
+    rig.wait(Wait::Visible(Role::Button, "Kind".into()));
+    assert!(rig.readable(Role::Button, "Text contains"));
+    assert!(rig.readable(Role::Button, "Kind"));
+    assert!(rig.focused_is(Role::Button, "Condition"));
+    // The popup lies below the toggle, outside the host item's box when it must.
+    let tb = rig.d.node_rect(toggle).unwrap();
+    let pb = rig.item_box(rig.popups()[0]).unwrap();
+    assert!((pb[1] - (tb[1] + tb[3] + 4.0)).abs() < 0.5 && (pb[0] - tb[0]).abs() < 0.5, "{pb:?} under {tb:?}");
+    // Step 8: Tab, Tab: focus moves inside the popup.
+    rig.tab();
+    assert!(rig.focused_is(Role::Button, "Text contains"));
+    rig.tab();
+    assert!(rig.focused_is(Role::Button, "Kind"));
+    // Step 9: Escape: focus back on the toggle, the menu gone, nothing chosen.
+    rig.press(keysym::ESCAPE);
+    assert!(rig.focused_is(Role::Button, "Condition"));
+    assert!(!rig.has(Role::Button, "Kind") && rig.popups().is_empty());
+    assert_eq!(rig.text_of(toggle), "Text contains");
+    // Step 10: Enter on the toggle opens it again.
+    rig.press(keysym::RETURN);
+    assert!(rig.has(Role::Button, "Kind"));
+    // Step 11: Tab, Tab, Enter on "Kind": the menu goes and the caption is "Kind".
+    rig.tab();
+    rig.tab();
+    rig.press(keysym::RETURN);
+    assert!(rig.popups().is_empty());
+    assert_eq!(rig.text_of(toggle), "Kind");
+    assert_eq!(rig.w().peek(v), Some(1));
+    assert!(rig.focused_is(Role::Button, "Condition"), "choosing gives the keyboard back");
+    assert!(rig.readable(Role::Label, "Kind"));
+}
+
+#[test]
+fn dd_arrows_clicks_and_closing() {
+    let mut rig = Rig::new([1280.0, 800.0]);
+    let v = signal(&mut rig, 2usize);
+    host(&mut rig, 360.0, move |w, col| {
+        controls::select(w, col, "Selected Area", opts(&["First", "Second", "Third"]), v);
+    });
+    // Down on a closed toggle opens it; Down again goes to the chosen entry.
+    let t = rig.find(Role::Button, "Selected Area");
+    rig.focus(t);
+    rig.press(keysym::DOWN);
+    assert_eq!(rig.popups().len(), 1);
+    rig.press(keysym::DOWN);
+    assert!(rig.focused_is(Role::Button, "Third"));
+    rig.press(keysym::DOWN);
+    assert!(rig.focused_is(Role::Button, "First"), "Down wraps");
+    rig.press(keysym::UP);
+    assert!(rig.focused_is(Role::Button, "Third"));
+    // A click on a choice chooses it.
+    rig.click(Role::Button, "Second");
+    assert_eq!(rig.w().peek(v), Some(1));
+    assert!(rig.popups().is_empty());
+    // A second click on the toggle closes the menu it opened.
+    rig.click(Role::Button, "Selected Area");
+    rig.click(Role::Button, "Selected Area");
+    assert!(rig.popups().is_empty());
+    // The menu goes with the toggle's rows.
+    rig.click(Role::Button, "Selected Area");
+    assert_eq!(rig.popups().len(), 1);
+    rig.w().release_item(HOST);
+    rig.pump();
+    assert!(rig.popups().is_empty(), "releasing the item closes its popup");
+}
+
+#[test]
+fn dd_placeholders_empty_menus_and_new_choices() {
+    let mut rig = Rig::new([1280.0, 800.0]);
+    let choices = signal(&mut rig, Vec::<Arc<str>>::new());
+    let picked = Rc::new(Cell::new(None));
+    let p = picked.clone();
+    host(&mut rig, 360.0, move |w, col| {
+        let p = p.clone();
+        controls::dropdown(w, col, DropdownDef { name: "Output to magnify", placeholder: "No active outputs" }, move |w| w.get(choices), |_| None, move |_, i| p.set(Some(i)));
+    });
+    let t = rig.find(Role::Button, "Output to magnify");
+    assert_eq!(rig.text_of(t), "No active outputs");
+    rig.click(Role::Button, "Output to magnify");
+    assert!(rig.has(Role::Label, controls::dropdown::NO_CHOICES));
+    // New choices while the menu is open close it.
+    rig.w().set(choices, opts(&["DP-1", "HDMI-A-1"]));
+    rig.pump();
+    assert!(rig.popups().is_empty());
+    rig.click(Role::Button, "Output to magnify");
+    rig.click(Role::Button, "HDMI-A-1");
+    assert_eq!(picked.get(), Some(1));
+    // A long list scrolls: eight rows are shown.
+    rig.w().set(choices, (0..30).map(|i| Arc::from(format!("Output {i}"))).collect());
+    rig.pump();
+    rig.click(Role::Button, "Output to magnify");
+    let pb = rig.item_box(rig.popups()[0]).unwrap();
+    assert!((pb[3] - (8.0 * (controls::dropdown::ROW_H + 2.0) + 8.0)).abs() < 0.5, "{pb:?}");
+}
+
+#[test]
+fn dd_captions_follow_the_available_width() {
+    // The product's `shared_dropdown_captions_follow_available_width_and_theme` (DD13).
+    for width in [120.0, 300.0] {
+        let mut rig = Rig::new([1280.0, 800.0]);
+        let v = signal(&mut rig, 0usize);
+        host(&mut rig, width, move |w, col| {
+            controls::select(w, col, "Shared selector", opts(&["First option", "Second option"]), v);
+        });
+        assert!(rig.readable(Role::Label, "First option"), "caption at {width}");
+        rig.click(Role::Button, "Shared selector");
+        for name in ["First option", "Second option"] {
+            assert!(rig.readable(Role::Button, name), "{name} at {width}");
+        }
+        rig.click(Role::Button, "Second option");
+        assert!(!rig.has(Role::Button, "Second option"));
+    }
+}
+
+// ── SL: the slider ───────────────────────────────────────────────────────────────────────────
+
+#[test]
+fn sl_keys_presses_and_the_wheel_move_the_value_by_steps() {
+    let mut rig = Rig::new([1280.0, 800.0]);
+    let v = signal(&mut rig, 48.0f64);
+    let built = Rc::new(Cell::new(None));
+    let b = built.clone();
+    host(&mut rig, 400.0, move |w, col| {
+        b.set(controls::slider(w, col, "Volume", SliderDef::new(0.0, 100.0, 5.0, 0, "%"), v));
+    });
+    let track = built.get().expect("a valid range builds a slider");
+    // Snapped at once (SL4): 48 → 50.
+    assert_eq!(rig.w().peek(v), Some(50.0));
+    assert_eq!(rig.value(Role::Label, "Volume value"), "50%");
+    assert!(rig.readable(Role::Label, "Volume value"));
+    rig.focus(track);
+    rig.press(keysym::RIGHT);
+    assert_eq!(rig.w().peek(v), Some(55.0));
+    rig.press(keysym::DOWN);
+    rig.press(keysym::DOWN);
+    assert_eq!(rig.w().peek(v), Some(45.0));
+    rig.press(keysym::END);
+    assert_eq!(rig.w().peek(v), Some(100.0));
+    rig.press(0xff56);
+    assert_eq!(rig.w().peek(v), Some(50.0), "Page Down: ten steps");
+    rig.press(keysym::HOME);
+    assert_eq!(rig.w().peek(v), Some(0.0));
+    rig.press(keysym::LEFT);
+    assert_eq!(rig.w().peek(v), Some(0.0), "it stops at the start");
+    assert_eq!(rig.value(Role::Label, "Volume value"), "0%");
+    // A press near the right end of the track takes the value there.
+    let r = rig.d.node_rect(track).unwrap();
+    assert!(rig.d.click_at([r[0] + r[2] - 2.0, r[1] + r[3] * 0.5]));
+    rig.pump();
+    assert_eq!(rig.w().peek(v), Some(100.0));
+    assert!(rig.d.click_at([r[0] + r[2] * 0.5, r[1] + r[3] * 0.5]));
+    rig.pump();
+    let mid = rig.w().peek(v).unwrap();
+    assert!((40.0..=60.0).contains(&mid), "{mid}");
+    // Two wheel steps down lower it by two steps.
+    let (_, seg, _, _, _) = rig.d.hit([r[0] + r[2] * 0.5, r[1] + r[3] * 0.5]).unwrap();
+    rig.wheel_on(seg.0, 2.0);
+    assert_eq!(rig.w().peek(v), Some(mid - 10.0));
+    // An invalid range builds nothing.
+    let w = rig.w();
+    let x = w.signal(1.0f64);
+    let root = w.items[&HOST].root;
+    assert!(controls::slider(w, root, "Bad", SliderDef::new(0.0, 0.0, 1.0, 0, ""), x).is_none());
+}
+
+// ── CP: the colour picker ────────────────────────────────────────────────────────────────────
+
+fn picker(rig: &mut Rig, start: [u8; 4], alpha: bool) -> (Signal<[u8; 4]>, Rc<RefCell<Vec<[u8; 4]>>>) {
+    let v = signal(rig, start);
+    let changes = Rc::new(RefCell::new(Vec::new()));
+    let c = changes.clone();
+    let root = rig.w().rt.root();
+    rig.w().within(root, |w| {
+        let mut first = true;
+        w.effect(move |w| {
+            let x = w.get(v);
+            if !std::mem::take(&mut first) {
+                c.borrow_mut().push(x);
+            }
+        });
+    });
+    host(rig, 400.0, move |w, col| {
+        controls::colour_picker(w, col, "Test", v, alpha);
+    });
+    (v, changes)
+}
+
+#[test]
+fn cp_sliders_square_strip_and_hex_share_one_colour_without_duplicate_changes() {
+    // The product's `sliders_and_hex_share_color_without_duplicate_events` (CP1–CP12).
+    let mut rig = Rig::new([1280.0, 800.0]);
+    let (v, changes) = picker(&mut rig, [18, 52, 86, 128], true);
+    assert_eq!(rig.value(Role::TextInput, "Test color, hex value"), "#12345680");
+    rig.click(Role::Button, "Choose Test color");
+    assert_eq!(rig.popups().len(), 1);
+    for name in ["Test Red", "Test Green", "Test Blue", "Test Opacity"] {
+        assert!(rig.has(Role::Group, name), "{name}");
+    }
+    assert_eq!(rig.value(Role::Label, "Test Red value"), "18");
+    assert_eq!(rig.value(Role::Label, "Test Opacity value"), "50%");
+    // The hex field: the sliders and the swatch follow, once.
+    rig.set_value(Role::TextInput, "Test color, hex value", "#C8645600");
+    assert_eq!(rig.w().peek(v), Some([200, 100, 86, 0]));
+    assert_eq!(rig.value(Role::Label, "Test Red value"), "200");
+    assert_eq!(rig.value(Role::Label, "Test Opacity value"), "0%");
+    assert_eq!(*changes.borrow(), [[200, 100, 86, 0]]);
+    rig.set_value(Role::TextInput, "Test color, hex value", "#aBc");
+    assert_eq!(rig.w().peek(v), Some([170, 187, 204, 255]));
+    for (name, want) in [("Test Red value", "170"), ("Test Green value", "187"), ("Test Blue value", "204"), ("Test Opacity value", "100%")] {
+        assert_eq!(rig.value(Role::Label, name), want);
+    }
+    assert_eq!(changes.borrow().len(), 2);
+    // A slider: the hex text follows.
+    let blue = rig.find(Role::Group, "Test Blue");
+    rig.focus(blue);
+    rig.press(keysym::RIGHT);
+    assert_eq!(rig.w().peek(v), Some([170, 187, 205, 255]));
+    assert_eq!(rig.value(Role::TextInput, "Test color, hex value"), "#AABBCD");
+    assert_eq!(changes.borrow().len(), 3);
+    // The square's top-right cell: full saturation and value at the current hue.
+    let sq = rig.find(Role::Group, "Test saturation and value");
+    let r = rig.d.node_rect(sq).unwrap();
+    assert!(rig.d.click_at([r[0] + r[2] - 2.0, r[1] + 2.0]));
+    rig.pump();
+    let c = rig.w().peek(v).unwrap();
+    let [h, s, val] = controls::colour::to_hsv(c);
+    assert!((s - 1.0).abs() < 0.01 && (val - 1.0).abs() < 0.01 && (h - 210.0).abs() < 3.0, "{c:?}");
+    // The strip's first cell: red.
+    let strip = rig.find(Role::Group, "Test hue");
+    let r = rig.d.node_rect(strip).unwrap();
+    assert!(rig.d.click_at([r[0] + 2.0, r[1] + r[3] * 0.5]));
+    rig.pump();
+    assert_eq!(rig.w().peek(v), Some([255, 0, 0, 255]));
+    assert_eq!(rig.value(Role::TextInput, "Test color, hex value"), "#FF0000");
+    // Escape closes the picker and gives the swatch the keyboard back.
+    let n = changes.borrow().len();
+    rig.press(keysym::ESCAPE);
+    assert!(rig.popups().is_empty());
+    assert!(rig.focused_is(Role::Button, "Choose Test color"));
+    assert_eq!(changes.borrow().len(), n);
+}
+
+#[test]
+fn cp_invalid_hex_keeps_the_last_colour_and_opaque_pickers_reject_alpha() {
+    // The product's `invalid_hex_keeps_last_color_and_opaque_pickers_reject_alpha`.
+    let mut rig = Rig::new([1280.0, 800.0]);
+    let (v, changes) = picker(&mut rig, [18, 52, 86, 128], false);
+    assert_eq!(rig.w().peek(v), Some([18, 52, 86, 255]), "forced opaque");
+    changes.borrow_mut().clear();
+    for bad in ["#12", "#12ggff", "💜ab", "ééé", "#12345600"] {
+        rig.set_value(Role::TextInput, "Test color, hex value", bad);
+        assert_eq!(rig.w().peek(v), Some([18, 52, 86, 255]), "{bad}");
+        assert_eq!(rig.value(Role::Label, "Test color error"), "Use an opaque color: #RGB or #RRGGBB.");
+    }
+    assert!(changes.borrow().is_empty());
+    rig.click(Role::Button, "Choose Test color");
+    assert!(!rig.has(Role::Group, "Test Opacity"), "no opacity without transparency");
+    let blue = rig.find(Role::Group, "Test Blue");
+    rig.focus(blue);
+    rig.press(keysym::END);
+    assert_eq!(rig.value(Role::TextInput, "Test color, hex value"), "#1234FF");
+    assert_eq!(rig.value(Role::Label, "Test color error"), "");
+    assert_eq!(*changes.borrow(), [[18, 52, 255, 255]]);
+}
+
+// ── QF: the question form ────────────────────────────────────────────────────────────────────
+
+#[test]
+fn qf_forms_keep_edits_check_required_fields_and_collect_choices() {
+    // The product's `forms_preserve_edits_validate_required_fields_and_collect_choices`.
+    let mut rig = Rig::new([1280.0, 800.0]);
+    let form = Rc::new(RefCell::new(None));
+    let f = form.clone();
+    let schema = r#"{"type":"object","properties":{
+        "name":{"type":"string","minLength":2,"title":"Name"},
+        "count":{"type":"integer","minimum":1,"default":2},
+        "agree":{"type":"boolean","description":"Shared with the thread"},
+        "choices":{"type":"array","items":{"type":"string","enum":["left","right"]},"minItems":1}
+    },"required":["name","count","agree","choices"]}"#;
+    host(&mut rig, 500.0, move |w, col| {
+        *f.borrow_mut() = Some(controls::question_form(w, col, schema, None).expect("a valid form"));
+    });
+    let form = form.borrow().clone().unwrap();
+    for label in ["Name *", "count *", "agree *", "choices *", "Shared with the thread"] {
+        assert!(rig.has(Role::Label, label), "{label}");
+    }
+    assert_eq!(rig.value(Role::Label, "agree selection"), "No selection");
+    assert_eq!(rig.value(Role::TextInput, "count (required)"), "2", "the default");
+    assert!(form.answers(&rig.d.c.w).is_err());
+    rig.set_value(Role::TextInput, "Name (required)", "Edited name");
+    rig.click(Role::Button, "No");
+    rig.click(Role::Button, "left");
+    rig.click(Role::Button, "right");
+    rig.click(Role::Button, "left");
+    assert_eq!(rig.value(Role::Label, "agree selection"), "Selected: No");
+    assert_eq!(rig.value(Role::Label, "choices selection"), "Selected: right");
+    assert_eq!(form.answers(&rig.d.c.w).unwrap(), r#"{"name":"Edited name","count":2,"agree":false,"choices":["right"]}"#);
+    let clears = rig.find_all(Role::Button, "Clear selection");
+    rig.click_node(clears[0]);
+    assert_eq!(form.answers(&rig.d.c.w).unwrap_err(), "Answer the required field agree.");
+    rig.set_value(Role::TextInput, "count (required)", "two");
+    assert_eq!(form.answers(&rig.d.c.w).unwrap_err(), "Enter a number for count.");
+    // A form the backend would refuse is refused before it is shown.
+    let w = rig.w();
+    let root = w.items[&HOST].root;
+    assert_eq!(controls::question_form(w, root, r#"{"type":"object","properties":{}}"#, None).unwrap_err(), "Use 1–32 question fields.");
+}
+
+// ── SE: the schedule editor ──────────────────────────────────────────────────────────────────
+
+/// Two zones: UTC, and one whose 01:30 occurs twice.
+struct Fold;
+impl schedule::Zones for Fold {
+    fn local_zone(&self) -> Option<String> {
+        Some("Test/Fold".into())
+    }
+    fn today(&self, _zone: &str) -> String {
+        "2026-11-01".into()
+    }
+    fn civil_instants(&self, date: &str, time: &str, zone: &str) -> Result<Vec<String>, String> {
+        match (zone, time) {
+            ("Test/Fold", "01:30") => Ok(vec![format!("{date}T01:30:00-04:00"), format!("{date}T01:30:00-05:00")]),
+            ("Test/Fold", "02:30") => Err("This local time does not exist in the selected timezone".into()),
+            ("Test/Fold" | "UTC", _) => schedule::UtcOnly.civil_instants(date, time, "UTC"),
+            _ => Err("Unknown IANA timezone".into()),
+        }
+    }
+    fn in_zone(&self, instant: &str, zone: &str) -> Option<(String, String)> {
+        schedule::UtcOnly.in_zone(instant, if zone == "Test/Fold" { "UTC" } else { zone })
+    }
+    fn known(&self, zone: &str) -> bool {
+        matches!(zone, "UTC" | "Test/Fold")
+    }
+}
+
+#[test]
+fn se_the_editor_sets_dates_instants_and_folded_times() {
+    let mut rig = Rig::new([1280.0, 800.0]);
+    let target = Rc::new(Cell::new(lince_content::rows::NIL));
+    let t = target.clone();
+    host(&mut rig, 300.0, move |w, col| {
+        // The date field sits in a property 32 px high that clips it.
+        let prop = w.node(col, lince_content::rows::NodeKind::Box, LayoutStyle::row().w(Sizing::Fixed(240.0)).h(Sizing::Fixed(32.0)).clip(), Visual::NONE);
+        let f = look::input(w, prop, LayoutStyle::default().w(Sizing::Fill(1.0)), "Start date", "2026-10-08", 64);
+        t.set(f);
+        controls::schedule_button(w, col, ScheduleTarget::Field(f));
+    });
+    let field = target.get();
+    // Without the Program's zones: UTC, and it says so (SE7).
+    rig.click(Role::Button, "Date / time");
+    assert_eq!(rig.popups().len(), 1);
+    assert!(rig.has(Role::Label, "Scheduled time"));
+    assert_eq!(rig.value(Role::TextInput, "Date (YYYY-MM-DD)"), "2026-10-08");
+    assert_eq!(rig.value(Role::TextInput, "Time (HH:MM, optional seconds; blank for all day)"), "");
+    assert_eq!(rig.value(Role::TextInput, "IANA timezone"), "UTC");
+    assert_eq!(rig.value(Role::Label, "Scheduled time status"), "Device timezone unavailable; using UTC.");
+    // It is drawn above everything, not clipped by the property (SE20), and opening it again
+    // replaces it (SE2).
+    let pb = rig.item_box(rig.popups()[0]).unwrap();
+    assert!(pb[3] > 300.0, "{pb:?}");
+    rig.click(Role::Button, "Date / time");
+    assert_eq!(rig.popups().len(), 1);
+    // An all-day date.
+    rig.set_value(Role::TextInput, "Date (YYYY-MM-DD)", "2026-10-9");
+    rig.click(Role::Button, "Apply");
+    assert_eq!(rig.value(Role::Label, "Scheduled time status"), "Enter an exact YYYY-MM-DD date");
+    rig.set_value(Role::TextInput, "Date (YYYY-MM-DD)", "2026-10-09");
+    rig.click(Role::Button, "Apply");
+    assert!(rig.popups().is_empty());
+    assert_eq!(rig.d.c.w.field_text(field), Some("2026-10-09"));
+    // A precise time.
+    rig.click(Role::Button, "Date / time");
+    rig.set_value(Role::TextInput, "Time (HH:MM, optional seconds; blank for all day)", "12:30");
+    rig.click(Role::Button, "Apply");
+    assert_eq!(rig.d.c.w.field_text(field), Some("2026-10-09T12:30:00+00:00"));
+    // Reopened on an instant: its date and time in the zone; "All day" keeps only the date.
+    rig.click(Role::Button, "Date / time");
+    assert_eq!(rig.value(Role::TextInput, "Time (HH:MM, optional seconds; blank for all day)"), "12:30:00");
+    rig.click(Role::Button, "All day");
+    assert_eq!(rig.d.c.w.field_text(field), Some("2026-10-09"));
+    // "Clear" empties it; "Close" leaves it.
+    rig.click(Role::Button, "Date / time");
+    rig.click(Role::Button, "Close");
+    assert_eq!(rig.d.c.w.field_text(field), Some("2026-10-09"));
+    rig.click(Role::Button, "Date / time");
+    rig.click(Role::Button, "Clear");
+    assert_eq!(rig.d.c.w.field_text(field), Some(""));
+    // With the Program's zones: a time that occurs twice offers both instants (SE11).
+    schedule::set_zones(Rc::new(Fold));
+    rig.click(Role::Button, "Date / time");
+    assert_eq!(rig.value(Role::TextInput, "IANA timezone"), "Test/Fold");
+    assert_eq!(rig.value(Role::TextInput, "Date (YYYY-MM-DD)"), "2026-11-01", "an empty field starts today");
+    rig.set_value(Role::TextInput, "Time (HH:MM, optional seconds; blank for all day)", "02:30");
+    rig.click(Role::Button, "Apply");
+    assert_eq!(rig.value(Role::Label, "Scheduled time status"), "This local time does not exist in the selected timezone");
+    rig.set_value(Role::TextInput, "Time (HH:MM, optional seconds; blank for all day)", "01:30");
+    rig.click(Role::Button, "Apply");
+    assert_eq!(rig.value(Role::Label, "Scheduled time status"), "This time occurs twice. Choose its timezone offset:");
+    rig.click(Role::Button, "2026-11-01T01:30:00-05:00");
+    assert_eq!(rig.d.c.w.field_text(field), Some("2026-11-01T01:30:00-05:00"));
+    // "Show saved time in this zone".
+    rig.click(Role::Button, "Date / time");
+    rig.set_value(Role::TextInput, "IANA timezone", "Mars/Olympus");
+    rig.click(Role::Button, "Show saved time in this zone");
+    assert_eq!(rig.value(Role::Label, "Scheduled time status"), "Enter a valid IANA timezone");
+    rig.set_value(Role::TextInput, "IANA timezone", "UTC");
+    rig.click(Role::Button, "Show saved time in this zone");
+    assert_eq!(rig.value(Role::Label, "Scheduled time status"), "Showing the saved instant in the selected zone");
+    assert_eq!(rig.value(Role::TextInput, "Time (HH:MM, optional seconds; blank for all day)"), "06:30:00");
+    schedule::set_zones(Rc::new(schedule::UtcOnly));
+}
+
+#[test]
+fn se_a_records_date_is_an_edit_confirmed_or_refused_by_the_backend() {
+    let mut rig = Rig::new([1280.0, 800.0]);
+    let due = common::field("due_date");
+    host(&mut rig, 300.0, move |w, col| {
+        w.subscribe(9, Arc::from("fixture"), lince_content::bus::SubDemand { live: true, window: 0..u32::MAX, fields: Arc::from(vec![due]), keys_only: false });
+        controls::schedule_button(w, col, ScheduleTarget::Cell { record: 42, field: due });
+    });
+    common::snapshot(&mut rig.d, 9, 1, vec![common::row(42, &[("due_date", Value::Text("2026-10-08".into()))])]);
+    rig.pump();
+    rig.click(Role::Button, "Date / time");
+    assert_eq!(rig.value(Role::TextInput, "Date (YYYY-MM-DD)"), "2026-10-08");
+    rig.set_value(Role::TextInput, "Date (YYYY-MM-DD)", "2026-10-12");
+    rig.click(Role::Button, "Apply");
+    // Shown at once; the editor waits for the backend.
+    assert_eq!(rig.d.c.w.store.peek(42, due), Value::Text("2026-10-12".into()));
+    assert_eq!(rig.value(Role::Label, "Scheduled time status"), "Saving…");
+    let id = common::last_mutation(&rig);
+    receipt(&mut rig.d, 2, id, Some("Wait for this Record's dates to finish saving"));
+    rig.pump();
+    assert_eq!(rig.value(Role::Label, "Scheduled time status"), "Wait for this Record's dates to finish saving");
+    assert_eq!(rig.popups().len(), 1);
+    rig.click(Role::Button, "Apply");
+    let id = common::last_mutation(&rig);
+    receipt(&mut rig.d, 3, id, None);
+    rig.pump();
+    assert!(rig.popups().is_empty());
+}

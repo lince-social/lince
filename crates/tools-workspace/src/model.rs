@@ -1,0 +1,270 @@
+//! The workspace's state as these tools show it, and what they ask the Program to do.
+//!
+//! Workspaces, settings, the selection, the store's catalogue and the edit mode are not Records:
+//! they belong to the saved scene, the backend's configuration and the Stage. The Program keeps
+//! them and sets them here ([`Model`]); the tools' rows read them as signals. What the user does
+//! with them leaves as [`Op`]s that the Program takes ([`Model::take_ops`]) and turns into
+//! scene operations, configuration writes and Stage requests (`05ac` §1: "each change is one scene
+//! operation"). Nothing here keeps a copy of a Record.
+
+use lince_content::reactive::{RtExt, ScopeId, Signal};
+use lince_content::vocab::ItemId;
+use lince_content::world::World;
+use std::cell::RefCell;
+use std::sync::Arc;
+
+/// One workspace in the edit panel's list (EM51).
+#[derive(Clone, Debug, PartialEq)]
+pub struct WorkspaceRow {
+    pub id: u32,
+    /// Its number, if it has one ("·" otherwise).
+    pub number: Option<u32>,
+    pub name: Arc<str>,
+    /// The open workspace.
+    pub active: bool,
+}
+
+/// A workspace in the trash (EM56, CF27).
+#[derive(Clone, Debug, PartialEq)]
+pub struct TrashRow {
+    pub id: u32,
+    pub name: Arc<str>,
+    /// Days left, rounded up.
+    pub days_left: u32,
+}
+
+/// The store's groups (EM69).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StoreGroup {
+    Sands,
+    Castles,
+}
+
+/// An item kind the store offers (EM70).
+#[derive(Clone, Debug, PartialEq)]
+pub struct StoreKind {
+    /// The kind's id, given back in [`Op::AddItem`].
+    pub kind: Arc<str>,
+    pub name: Arc<str>,
+    pub description: Arc<str>,
+    /// Logical px.
+    pub size: [f32; 2],
+    pub group: StoreGroup,
+}
+
+/// An item of the open workspace, as the store's "In this workspace" lists it (EM71).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlacedItem {
+    pub item: ItemId,
+    /// "{kind} {n}".
+    pub name: Arc<str>,
+    pub size: [f32; 2],
+    /// It holds text areas the text page edits.
+    pub has_text: bool,
+}
+
+/// A dependency's licence (EM82).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Licence {
+    pub name: Arc<str>,
+    pub author: Arc<str>,
+    pub text: Arc<str>,
+}
+
+/// The inspection overlays the General tab switches (EM45).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Inspect {
+    Click,
+    Hover,
+    Groups,
+    Events,
+    Hidden,
+}
+
+impl Inspect {
+    pub const ALL: [Inspect; 5] = [Inspect::Click, Inspect::Hover, Inspect::Groups, Inspect::Events, Inspect::Hidden];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Inspect::Click => "Click",
+            Inspect::Hover => "Hover",
+            Inspect::Groups => "Groups",
+            Inspect::Events => "Events",
+            Inspect::Hidden => "Hidden",
+        }
+    }
+}
+
+/// The settings the edit panel shows and changes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Settings {
+    /// "Always show controls" (EM42, CC6).
+    pub always_controls: bool,
+    /// Physics in the open workspace (EM43).
+    pub physics: bool,
+    /// The workspace settings file, for "Reload workspace settings from {path}".
+    pub settings_path: Arc<str>,
+    /// "Settings error" and its reason (EM43).
+    pub settings_error: Option<Arc<str>>,
+    /// Tiling in the open workspace (EM44).
+    pub tiling: bool,
+    /// The inspection overlays, in [`Inspect::ALL`] order (EM45).
+    pub inspect: [bool; 5],
+    pub shader_effects: bool,
+    pub reduced_motion: bool,
+    /// Window and canvas appearance (EM46): logical units, logical units, milliseconds.
+    pub shadow_radius: f32,
+    pub blur_radius: f32,
+    pub fade_ms: u32,
+    /// Deletion confirmation (EM49, CF18–CF20).
+    pub confirm_items: bool,
+    pub confirm_records: bool,
+    /// A deletion setting is being saved.
+    pub saving_deletion: bool,
+    pub deletion_error: Option<Arc<str>>,
+    /// The trash's retention, 1–365 days (EM55).
+    pub retention_days: u32,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            always_controls: false,
+            physics: true,
+            settings_path: Arc::from("workspace.toml"),
+            settings_error: None,
+            tiling: false,
+            inspect: [false; 5],
+            shader_effects: true,
+            reduced_motion: false,
+            shadow_radius: 12.0,
+            blur_radius: 0.0,
+            fade_ms: 0,
+            confirm_items: true,
+            confirm_records: true,
+            saving_deletion: false,
+            deletion_error: None,
+            retention_days: 10,
+        }
+    }
+}
+
+/// One setting's new value.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Setting {
+    AlwaysControls(bool),
+    Physics(bool),
+    Tiling(bool),
+    Inspect(Inspect, bool),
+    ShaderEffects(bool),
+    ReducedMotion(bool),
+    ShadowRadius(f32),
+    BlurRadius(f32),
+    FadeMs(u32),
+    ConfirmItems(bool),
+    ConfirmRecords(bool),
+    RetentionDays(u32),
+}
+
+/// What the user asked of the workspace, for the Program to carry out.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Op {
+    Set(Setting),
+    ReloadWorkspaceSettings,
+    CreateWorkspace,
+    RenameWorkspace { id: u32, name: Arc<str> },
+    SwitchWorkspace(u32),
+    TrashWorkspace(u32),
+    RestoreWorkspace(u32),
+    /// Add an item of the store's kind at the centre of the view, in the open workspace.
+    AddItem { kind: Arc<str> },
+    /// Remove an item (through the deletion confirmation).
+    RemoveItem(ItemId),
+    /// Remove these canvas items, as one undo step, if the workspace they were gathered in is
+    /// still the active one; Records are never touched (CF10–CF13).
+    DeleteItems(Vec<ItemId>),
+    /// Open the text page of an item.
+    EditText(ItemId),
+    EditComponent(ItemId),
+    SurfaceEffect(ItemId),
+    /// Run a desktop command by its Operation path ("/launch/terminal"), as its shortcut would.
+    RunCommand(Arc<str>),
+    /// Save these bindings to `interface.lingua`, replacing it atomically; the Stage then uses them
+    /// (SK59).
+    SaveBindings(crate::keys::Bindings),
+    /// What the user chose on the tutorial's card.
+    Tutorial(crate::tutorial::TutorialOp),
+    /// Open a workspace on this output, focusing an item of it (Overview, OV21).
+    OpenWorkspace { workspace: u32, item: Option<ItemId> },
+}
+
+/// The workspace's state, set by the Program, and its outbox.
+pub struct Model {
+    /// The Stage's edit mode for this output (from `UiEvent::Mode`, approved).
+    pub edit: Signal<bool>,
+    pub workspaces: Signal<Vec<WorkspaceRow>>,
+    pub trash: Signal<Vec<TrashRow>>,
+    pub settings: Signal<Settings>,
+    /// The canvas item selected in edit mode.
+    pub selected: Signal<Option<ItemId>>,
+    pub store: Signal<Vec<StoreKind>>,
+    pub placed: Signal<Vec<PlacedItem>>,
+    pub licences: Signal<Vec<Licence>>,
+    /// The canvas's zoom, for the corner controls' percentage (CC17).
+    pub zoom: Signal<f64>,
+    /// The desktop commands the palette lists after its own (OP14–OP16), from the shortcut table.
+    pub commands: Signal<Vec<crate::palette::CommandRow>>,
+    /// Every command that can be bound, in the editor's order (SK16).
+    pub command_table: Signal<Vec<crate::keys::CommandDef>>,
+    /// The active bindings (the accepted `interface.lingua`).
+    pub bindings: Signal<crate::keys::Bindings>,
+    /// The lesson the tutorial's card shows, while one runs.
+    pub lesson: Signal<Option<crate::tutorial::Lesson>>,
+    /// The items Overview shows, by workspace id, with their boxes in the preview (from the Stage).
+    pub overview_items: Signal<Vec<(u32, crate::overview::OverviewItem)>>,
+    ops: RefCell<Vec<Op>>,
+}
+
+impl std::fmt::Debug for Model {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Model").field("ops", &self.ops.borrow().len()).finish_non_exhaustive()
+    }
+}
+
+impl Model {
+    /// The model, its signals owned by `scope` (outside every item's rows).
+    pub fn new(w: &mut World, scope: ScopeId) -> Model {
+        w.within(scope, |w| Model {
+            edit: w.signal(false),
+            workspaces: w.signal(Vec::new()),
+            trash: w.signal(Vec::new()),
+            settings: w.signal(Settings::default()),
+            selected: w.signal(None),
+            store: w.signal(Vec::new()),
+            placed: w.signal(Vec::new()),
+            licences: w.signal(Vec::new()),
+            zoom: w.signal(1.0),
+            commands: w.signal(Vec::new()),
+            command_table: w.signal(Vec::new()),
+            bindings: w.signal(crate::keys::Bindings::default()),
+            lesson: w.signal(None),
+            overview_items: w.signal(Vec::new()),
+            ops: RefCell::new(Vec::new()),
+        })
+    }
+
+    /// Queues an operation for the Program.
+    pub fn push(&self, op: Op) {
+        self.ops.borrow_mut().push(op);
+    }
+
+    /// The operations queued since the last call, oldest first.
+    pub fn take_ops(&self) -> Vec<Op> {
+        std::mem::take(&mut *self.ops.borrow_mut())
+    }
+
+    /// The settings as they stand (untracked).
+    pub fn settings_now(&self, w: &World) -> Settings {
+        w.peek(self.settings).unwrap_or_default()
+    }
+}

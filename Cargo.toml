@@ -51,7 +51,6 @@ members = [
     "crates/components",
     "crates/world",
     "crates/tools-boards",
-    "crates/chrome",
     "crates/controls",
     "crates/tools-workspace",
     "crates/host-drm",

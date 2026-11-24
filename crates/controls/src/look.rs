@@ -1,0 +1,246 @@
+//! The look the controls and the workspace tools share, and the small parts they are made of: colours, text styles,
+//! labels, buttons, text inputs, status lines. Every control has a role and a name (X3), so screen
+//! readers and the test protocol find it; buttons take the keyboard (Tab reaches them, Enter and
+//! Space press them, Content's defaults).
+//!
+//! Colours are literals (`04` change 13). They keep every text at a contrast of at least 3.0
+//! against the surface it sits on (`05am` §4).
+
+use lince_content::reactive::RtExt;
+use lince_content::rows::{Action, Live, NodeIdx, NodeKind, Role, Semantics};
+use lince_content::style::{rgba, Align, LayoutStyle, Sizing, TextStyle, Visual};
+use lince_content::world::{FieldBinding, World};
+use std::rc::Rc;
+use std::sync::Arc;
+
+/// Text on the light surfaces.
+pub const INK: u32 = rgba(28, 30, 36, 255);
+/// Secondary text: hints, descriptions, counts.
+pub const MUTED: u32 = rgba(84, 90, 104, 255);
+/// Controls.
+pub const ACCENT: u32 = rgba(36, 82, 190, 255);
+/// Errors and destructive controls.
+pub const DANGER: u32 = rgba(166, 32, 32, 255);
+/// A panel's frame.
+pub const PANEL: u32 = rgba(244, 245, 249, 255);
+/// Fields, menus, cards.
+pub const SURFACE: u32 = rgba(255, 255, 255, 255);
+/// The highlighted or chosen row.
+pub const SELECTED: u32 = rgba(214, 225, 248, 255);
+/// Field borders and separators.
+pub const BORDER: u32 = rgba(160, 167, 182, 255);
+/// A slider's track.
+pub const TRACK: u32 = rgba(196, 201, 212, 255);
+/// The screen behind a modal (`05ac` §6: "the screen behind is dimmed").
+pub const SCRIM: u32 = rgba(10, 12, 16, 120);
+
+/// Body text size (the product's panels use 14 px labels and 12 px descriptions).
+pub const BODY: f32 = 14.0;
+pub const SMALL: f32 = 12.0;
+
+/// A text style of the shared face.
+pub fn text(size: f32, colour: u32) -> TextStyle {
+    TextStyle { face: 0, size, line_height: 1.3, colour }
+}
+
+/// The look of an editable field.
+pub fn field_visual() -> Visual {
+    Visual { fill: SURFACE, border: 1.0, border_colour: BORDER, radius: 4.0, shadow: None }
+}
+
+/// The look of a bordered control (a dropdown's toggle, a menu's choice).
+pub fn control_visual() -> Visual {
+    Visual { fill: SURFACE, border: 1.0, border_colour: ACCENT, radius: 4.0, shadow: None }
+}
+
+/// The look of a popup or a panel floating above the canvas.
+pub fn floating_visual() -> Visual {
+    Visual { fill: SURFACE, border: 1.0, border_colour: BORDER, radius: 6.0, shadow: Some(([0.0, 2.0, 6.0, 0.0], rgba(0, 0, 0, 70))) }
+}
+
+/// A row of controls.
+pub fn row(w: &mut World, parent: NodeIdx, gap: f32) -> NodeIdx {
+    w.node(parent, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(gap).align(Align::Start, Align::Centre), Visual::NONE)
+}
+
+/// A column filling its parent's width.
+pub fn column(w: &mut World, parent: NodeIdx, gap: f32) -> NodeIdx {
+    w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(gap), Visual::NONE)
+}
+
+/// A fixed label with a role and a name.
+pub fn label(w: &mut World, parent: NodeIdx, size: f32, colour: u32, s: &str) -> NodeIdx {
+    let n = w.label(parent, LayoutStyle::default(), text(size, colour), s);
+    w.semantics(n, Semantics { role: Role::Label, name: Some(s.into()), ..Default::default() });
+    n
+}
+
+/// A label that wraps inside its parent's width.
+pub fn paragraph(w: &mut World, parent: NodeIdx, size: f32, colour: u32, s: &str) -> NodeIdx {
+    let n = w.label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), text(size, colour), s);
+    w.semantics(n, Semantics { role: Role::Label, name: Some(s.into()), ..Default::default() });
+    n
+}
+
+/// A label kept current by a computation, named `name` for the test protocol (its text is its
+/// value).
+pub fn value_label(w: &mut World, parent: NodeIdx, l: LayoutStyle, size: f32, colour: u32, name: &str, f: impl FnMut(&mut World) -> Arc<str> + 'static) -> NodeIdx {
+    let n = w.bound_label(parent, l, text(size, colour), f);
+    w.semantics(n, Semantics { role: Role::Label, name: Some(name.into()), ..Default::default() });
+    n
+}
+
+/// A status line: named `name`, its text its value, announced politely when it changes.
+pub fn status(w: &mut World, parent: NodeIdx, name: &str, f: impl FnMut(&mut World) -> Arc<str> + 'static) -> NodeIdx {
+    let n = w.bound_label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), text(SMALL, MUTED), f);
+    w.semantics(n, Semantics { role: Role::Label, name: Some(name.into()), live: Some(Live::Polite), ..Default::default() });
+    n
+}
+
+/// Makes `n` a focusable button named `name` that runs `f`.
+pub fn make_button(w: &mut World, n: NodeIdx, name: Option<Arc<str>>, f: impl Fn(&mut World) + 'static) {
+    w.on_click(n, Action::Fn(Rc::new(move |w: &mut World, _| f(w))));
+    w.rows.handlers.entry(n).or_default().focusable = true;
+    w.semantics(n, Semantics { role: Role::Button, name, ..Default::default() });
+}
+
+/// A text button with a fixed label; its accessible name is the label.
+pub fn button(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+    let n = w.label(parent, LayoutStyle::default().pad(4.0), text(BODY, ACCENT), s);
+    make_button(w, n, Some(s.into()), f);
+    n
+}
+
+/// A bordered button (the product's square buttons), its label centred.
+pub fn boxed_button(w: &mut World, parent: NodeIdx, l: LayoutStyle, s: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+    let b = w.node(parent, NodeKind::Box, l.align(Align::Centre, Align::Centre), control_visual());
+    w.label(b, LayoutStyle::default(), text(BODY, INK), s);
+    make_button(w, b, Some(s.into()), f);
+    b
+}
+
+/// A button whose label a computation keeps current, under a fixed accessible name.
+pub fn bound_button(w: &mut World, parent: NodeIdx, name: &str, label: impl FnMut(&mut World) -> Arc<str> + 'static, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+    let n = w.bound_label(parent, LayoutStyle::default().pad(4.0), text(BODY, ACCENT), label);
+    make_button(w, n, Some(name.into()), f);
+    n
+}
+
+/// A one-line text input of its own (not bound to a Record), at most `max_chars` characters,
+/// starting with `initial`.
+pub fn input(w: &mut World, parent: NodeIdx, l: LayoutStyle, name: &str, initial: &str, max_chars: usize) -> NodeIdx {
+    let f = w.field(parent, l, field_visual(), text(BODY, INK), FieldBinding::Local, false);
+    w.semantics(f, Semantics { role: Role::TextInput, name: Some(name.into()), ..Default::default() });
+    if let Some(fs) = w.fields.get_mut(&f) {
+        fs.field.max_chars = max_chars;
+    }
+    if !initial.is_empty() {
+        w.set_field_text(f, initial);
+    }
+    f
+}
+
+/// The committed text of a field, trimmed.
+pub fn field_text(w: &World, f: NodeIdx) -> String {
+    w.field_text(f).map(|s| s.trim().to_string()).unwrap_or_default()
+}
+
+/// Runs `action` when Enter is pressed in field `f` (not while composing, not on key repeat).
+pub fn on_submit(w: &mut World, f: NodeIdx, action: impl Fn(&mut World) + 'static) {
+    if let Some(fs) = w.fields.get_mut(&f) {
+        fs.on_submit = Some(Action::Fn(Rc::new(move |w: &mut World, _| action(w))));
+    }
+}
+
+/// Gives `n` a key handler (it runs before Content's defaults; return `true` when the key was
+/// used) and makes it focusable.
+pub fn on_key(w: &mut World, n: NodeIdx, f: impl Fn(&mut World, NodeIdx, u32, bool) -> bool + 'static) {
+    let h = w.rows.handlers.entry(n).or_default();
+    h.focusable = true;
+    h.key = Some(Rc::new(f));
+}
+
+/// A region that takes presses without acting on them: the canvas below does not get them (a
+/// panel's background, a dialog's card).
+pub fn block_input(w: &mut World, n: NodeIdx) {
+    w.rows.handlers.entry(n).or_default();
+    let item = w.rows.item[n as usize];
+    w.hit_dirty.insert(item);
+}
+
+/// A signal-backed message for a status line, set from handlers.
+pub fn say(w: &mut World, s: lince_content::reactive::Signal<Arc<str>>, msg: &str) {
+    w.set(s, Arc::from(msg));
+}
+
+/// A button whose text a computation keeps current and whose accessible name is that text (a
+/// toggle that reads "Tiling on" or "Tiling off").
+pub fn toggle(w: &mut World, parent: NodeIdx, label: impl FnMut(&mut World) -> Arc<str> + 'static, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+    let n = w.bound_label(parent, LayoutStyle::default().pad(4.0), text(BODY, ACCENT), label);
+    make_button(w, n, None, f);
+    n
+}
+
+/// A section heading.
+pub fn heading(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
+    let n = w.label(parent, LayoutStyle::default(), text(16.0, INK), s);
+    w.semantics(n, Semantics { role: Role::Label, name: Some(s.into()), ..Default::default() });
+    n
+}
+
+/// Children of `parent` kept in step with a list of keys: a key that appears gets its rows,
+/// built by `build` in a scope of its own; a key that goes has its scope disposed; a key that
+/// stays keeps its rows (and the text, caret and focus of its fields), moved into place, not
+/// rebuilt. Everything belongs to the scope this is called in.
+pub fn keyed<K: Clone + PartialEq + 'static>(w: &mut World, parent: NodeIdx, mut keys: impl FnMut(&mut World) -> Vec<K> + 'static, build: impl Fn(&mut World, NodeIdx, &K) -> NodeIdx + 'static) {
+    use lince_content::reactive::ScopeId;
+    let host = w.current_scope();
+    let mut shown: Vec<(K, ScopeId, NodeIdx)> = Vec::new();
+    w.effect(move |w| {
+        let want = keys(w);
+        w.untrack(|w| {
+            let mut kept: Vec<(K, ScopeId, NodeIdx)> = Vec::with_capacity(want.len());
+            for (k, s, n) in shown.drain(..) {
+                if want.contains(&k) {
+                    kept.push((k, s, n));
+                } else if w.rt.scope_alive(s) {
+                    w.dispose(s);
+                }
+            }
+            let mut next: Vec<(K, ScopeId, NodeIdx)> = Vec::with_capacity(want.len());
+            for k in &want {
+                if next.iter().any(|e| e.0 == *k) {
+                    continue;
+                }
+                match kept.iter().position(|x| x.0 == *k) {
+                    Some(j) => next.push(kept.swap_remove(j)),
+                    None => {
+                        let s = w.new_scope_in(host);
+                        let n = w.within(s, |w| build(w, parent, k));
+                        next.push((k.clone(), s, n));
+                    }
+                }
+            }
+            // Children in the wanted order (owners move without being re-encoded).
+            let order: Vec<NodeIdx> = next.iter().map(|e| e.2).filter(|n| w.rows.is_live(*n)).collect();
+            let actual: Vec<NodeIdx> = w.rows.children(parent).filter(|c| order.contains(c)).collect();
+            if actual != order {
+                for &n in &order {
+                    w.rows.detach(n);
+                    w.rows.append(parent, n);
+                    w.rows.mark(n, lince_content::rows::dirty::PLACE);
+                    if w.owners.contains_key(&n) {
+                        w.moved_owners.insert(n);
+                    }
+                }
+                let item = w.rows.item[parent as usize];
+                w.rows.mark(parent, lince_content::rows::dirty::STRUCT | lince_content::rows::dirty::MEASURE);
+                let b = w.rows.content_boundary(parent);
+                w.paint_dirty.insert(b);
+                w.layout_dirty.insert(item);
+                w.hit_dirty.insert(item);
+            }
+            shown = next;
+        });
+    });
+}

@@ -1,0 +1,536 @@
+//! Edit mode's panel (`05ac` §1, parity EM; the owner's requirement `edit-panel-geometry`).
+//!
+//! The panel is an item of the screen layer that covers the output's usable rectangle and that the
+//! Stage shows exactly while edit mode is on ([`lince_controls::screen::Visible::EditMode`]): it appears in
+//! the frame the mode flips, in place, and its rows are kept for 2 s after the mode ends. Content
+//! lays it out against that rectangle: a frame flush against its left edge, 420 px wide or the
+//! rectangle's width where that is narrower, from its top to [`GAP`] px above the Edit toggle of the
+//! workspace toolbar ([`crate::toolbar`]), which stays visible and usable below it. The rest of the
+//! item lets input through to the canvas. Inside the frame, the tabs, then the chosen tab's page in a
+//! scroll view, so every control is reachable on a narrow output.
+//!
+//! The first tab shown is General (`05ac` §1). A page is built when its tab is chosen; what it holds
+//! that the user typed (the store's filter, a workspace's name) is kept apart from its rows, so
+//! switching tabs loses nothing (DECISIONS.md EL-11).
+
+use lince_controls::look::{self, ACCENT, BODY, BORDER, DANGER, INK, MUTED, SELECTED, SMALL, SURFACE};
+use lince_controls::screen::{self, Request};
+use crate::model::{Inspect, Model, Setting, Op, StoreGroup};
+use crate::toolbar;
+use lince_content::reactive::{RtExt, Signal};
+use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
+use lince_content::style::{Align, Dir, LayoutStyle, Sizing, Visual};
+use lince_content::text::keys::keysym;
+use lince_content::vocab::ItemId;
+use lince_content::world::{BodyHit, Builder, World};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::sync::Arc;
+
+/// The panel's standard width (`05am` §6: "a little wider than the current panel").
+pub const WIDTH: f32 = 420.0;
+/// Between the panel's bottom and the top of the Edit toggle.
+pub const GAP: f32 = 8.0;
+/// What the usable rectangle keeps free below the panel: the gap and the toolbar's control with
+/// the row's bottom padding.
+pub const RESERVE: f32 = GAP + toolbar::CONTROL_H + toolbar::PAD;
+/// The longest workspace name (EM51).
+pub const MAX_NAME: usize = 80;
+/// The longest store filter (EM68).
+pub const MAX_FILTER: usize = 200;
+/// Store names are cut at this many characters (EM70).
+pub const NAME_CHARS: usize = 22;
+
+/// The panel's tabs, in order (EM37).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Tab {
+    General,
+    Store,
+    Customization,
+    Workspaces,
+    Information,
+    Shortcuts,
+    Park,
+    Areas,
+    Licenses,
+}
+
+impl Tab {
+    pub const ALL: [Tab; 9] = [Tab::General, Tab::Store, Tab::Customization, Tab::Workspaces, Tab::Information, Tab::Shortcuts, Tab::Park, Tab::Areas, Tab::Licenses];
+
+    /// The tab's accessible name.
+    pub fn name(self) -> &'static str {
+        match self {
+            Tab::General => "General",
+            Tab::Store => "Sand store",
+            Tab::Customization => "Customization",
+            Tab::Workspaces => "Workspaces",
+            Tab::Information => "Information",
+            Tab::Shortcuts => "Shortcuts",
+            Tab::Park => "Park",
+            Tab::Areas => "Areas of influence",
+            Tab::Licenses => "Licenses and credits",
+        }
+    }
+
+    /// What the tab shows (the product's tabs are icons; the new core writes their names).
+    pub fn caption(self) -> &'static str {
+        match self {
+            Tab::Store => "Store",
+            Tab::Areas => "Areas",
+            Tab::Licenses => "Licenses",
+            t => t.name(),
+        }
+    }
+
+    /// The page's heading (EM41).
+    pub fn heading(self) -> &'static str {
+        match self {
+            Tab::Workspaces => "Workspace",
+            Tab::Areas => "Areas",
+            t => t.name(),
+        }
+    }
+}
+
+/// What the panel keeps apart from its rows (per output; it outlives the rows the Stage releases
+/// 2 s after edit mode ends).
+pub struct PanelState {
+    pub tab: Signal<Tab>,
+    /// The store's filter, kept while its page is not shown.
+    pub filter: RefCell<String>,
+    /// The workspace whose removal is being asked (EM54).
+    pub removing: Signal<Option<u32>>,
+    /// The tab buttons while the panel has rows.
+    tabs: RefCell<Vec<(Tab, NodeIdx)>>,
+    /// The panel's frame while it has rows.
+    pub frame: Cell<NodeIdx>,
+    /// The panel's item.
+    pub item: Cell<ItemId>,
+    /// The shortcut editor's draft and state (the Shortcuts page).
+    pub editor: Rc<crate::shortcuts::EditorState>,
+}
+
+impl PanelState {
+    pub fn new(w: &mut World) -> PanelState {
+        PanelState { tab: w.signal(Tab::General), filter: RefCell::new(String::new()), removing: w.signal(None), tabs: RefCell::new(Vec::new()), frame: Cell::new(lince_content::rows::NIL), item: Cell::new(0), editor: Rc::new(crate::shortcuts::EditorState::new(w)) }
+    }
+
+    /// The button of `tab` while the panel has rows.
+    pub fn tab_button(&self, tab: Tab) -> Option<NodeIdx> {
+        self.tabs.borrow().iter().find(|(t, _)| *t == tab).map(|(_, n)| *n)
+    }
+}
+
+/// The edit panel's builder.
+pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>) -> Builder {
+    Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
+        if let Some(it) = w.items.get_mut(&item) {
+            it.body = BodyHit::None;
+        }
+        st.item.set(item);
+        // The usable rectangle, less what stays free for the toolbar under it.
+        w.set_layout(root, LayoutStyle { padding: [0.0, 0.0, 0.0, RESERVE], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)) });
+        let frame = w.node(root, NodeKind::Box, LayoutStyle { max: [WIDTH, f32::INFINITY], padding: [16.0, 12.0, 16.0, 12.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0) }, Visual { fill: SURFACE, border: 1.0, border_colour: ACCENT, ..Visual::NONE });
+        w.semantics(frame, Semantics { role: Role::Group, name: Some("Edit panel".into()), ..Default::default() });
+        look::block_input(w, frame);
+        st.frame.set(frame);
+        // The title, and "Close edit mode" at the right.
+        let head = w.node(frame, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).align(Align::Start, Align::Centre).gap(8.0), Visual::NONE);
+        let title = w.label(head, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, MUTED), "Edit");
+        w.semantics(title, Semantics { role: Role::Label, name: Some("Edit".into()), ..Default::default() });
+        let close = w.label(head, LayoutStyle::default().pad(4.0), look::text(18.0, INK), "×");
+        look::make_button(w, close, Some("Close edit mode".into()), |_w| screen::push(Request::SetEditMode(false)));
+        // The tabs: every name shown, in rows of three, so all are reachable on a narrow output.
+        let strip = w.node(frame, NodeKind::Box, LayoutStyle { dir: Dir::Grid { cols: 3 }, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+        w.semantics(strip, Semantics { role: Role::Group, name: Some("Edit panel tabs".into()), ..Default::default() });
+        let mut tabs = Vec::with_capacity(Tab::ALL.len());
+        for t in Tab::ALL {
+            let b = w.node(strip, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(32.0)).align(Align::Centre, Align::Centre), Visual::NONE);
+            w.label(b, LayoutStyle::default(), look::text(SMALL, INK), t.caption());
+            let s = st.clone();
+            look::make_button(w, b, Some(t.name().into()), move |w| w.set(s.tab, t));
+            let tab = st.tab;
+            w.effect(move |w| {
+                let on = w.get(tab) == t;
+                w.set_visual(b, Visual { fill: if on { SELECTED } else { 0 }, border: 1.0, border_colour: if on { ACCENT } else { BORDER }, radius: 4.0, shadow: None });
+                if let Some(sem) = w.rows.semantics.get_mut(&b) {
+                    sem.checked = Some(on);
+                }
+                w.sem_dirty.insert(b);
+            });
+            tabs.push((t, b));
+        }
+        *st.tabs.borrow_mut() = tabs;
+        // The page, scrolling inside the frame.
+        let scroll = w.node(frame, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y(), Visual::NONE);
+        let page = w.node(scroll, NodeKind::Box, LayoutStyle { padding: [0.0, 0.0, 0.0, 16.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0) }, Visual::NONE);
+        let (m, s) = (model.clone(), st.clone());
+        w.effect(move |w| {
+            let t = w.get(s.tab);
+            w.untrack(|w| build_page(w, page, t, &m, &s));
+        });
+        // Opening edit mode gives the keyboard to the shown tab's button (EM9).
+        let s = st.clone();
+        let mut was = false;
+        w.effect(move |w| {
+            let on = w.get(edit);
+            if on && !was {
+                let t = w.untrack(|w| w.peek(s.tab).unwrap_or(Tab::General));
+                if let Some(b) = s.tab_button(t) {
+                    w.untrack(|w| w.set_focus(Some(b)));
+                }
+            }
+            was = on;
+        });
+        let s = st.clone();
+        w.on_cleanup(move |_w| {
+            s.tabs.borrow_mut().clear();
+            s.frame.set(lince_content::rows::NIL);
+        });
+    })
+}
+
+fn build_page(w: &mut World, page: NodeIdx, t: Tab, m: &Rc<Model>, st: &Rc<PanelState>) {
+    look::heading(w, page, t.heading());
+    match t {
+        Tab::General => general(w, page, m),
+        Tab::Workspaces => workspaces(w, page, m, st),
+        Tab::Store => store(w, page, m, st),
+        Tab::Licenses => licences(w, page, m),
+        Tab::Park => {
+            look::paragraph(w, page, SMALL, MUTED, "Session status, sharing and desktop automation. Desktop settings are in Customization.");
+        }
+        Tab::Shortcuts => crate::shortcuts::editor(w, page, m, &st.editor, st.item.get()),
+        Tab::Customization | Tab::Information | Tab::Areas => {}
+    }
+}
+
+fn on_off(on: bool) -> &'static str {
+    if on { "On" } else { "Off" }
+}
+
+/// A toggle over one setting: its caption from the settings, a press asking for the opposite.
+fn setting_toggle(w: &mut World, parent: NodeIdx, m: &Rc<Model>, caption: fn(&crate::model::Settings) -> String, flip: fn(&crate::model::Settings) -> Setting) {
+    let (m1, m2) = (m.clone(), m.clone());
+    look::toggle(w, parent, move |w| w.with(m1.settings, caption).into(), move |w| {
+        let s = m2.settings_now(w);
+        m2.push(Op::Set(flip(&s)));
+    });
+}
+
+/// A field that takes a number in a range: applied on Enter, the previous value kept with a
+/// message when the text is not one; Escape puts the applied value back (EM46).
+fn number_field(w: &mut World, parent: NodeIdx, m: &Rc<Model>, name: &'static str, now: fn(&crate::model::Settings) -> String, parse: fn(&str) -> Result<Setting, &'static str>) {
+    look::label(w, parent, SMALL, MUTED, name);
+    let start = now(&m.settings_now(w));
+    let f = look::input(w, parent, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), name, &start, 16);
+    let err = w.signal(Arc::<str>::from(""));
+    let e = w.bound_label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, DANGER), move |w| w.get(err));
+    w.semantics(e, Semantics { role: Role::Label, name: Some(format!("{name} error").into()), live: Some(Live::Polite), ..Default::default() });
+    let m1 = m.clone();
+    look::on_submit(w, f, move |w| match parse(&look::field_text(w, f)) {
+        Ok(s) => {
+            w.set(err, Arc::from(""));
+            m1.push(Op::Set(s));
+        }
+        Err(msg) => w.set(err, Arc::from(msg)),
+    });
+    let m2 = m.clone();
+    look::on_key(w, f, move |w, n, ks, _r| {
+        if ks == keysym::ESCAPE {
+            let v = now(&m2.settings_now(w));
+            w.set_field_text(n, &v);
+            w.set(err, Arc::from(""));
+            return true;
+        }
+        false
+    });
+}
+
+fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
+    setting_toggle(w, page, m, |s| format!("Always show controls: {}", on_off(s.always_controls)), |s| Setting::AlwaysControls(!s.always_controls));
+    // Physics, with its file and its error (EM43).
+    look::label(w, page, BODY, INK, "Physics");
+    let row = look::row(w, page, 8.0);
+    setting_toggle(w, row, m, |s| format!("Physics: {}", on_off(s.physics)), |s| Setting::Physics(!s.physics));
+    let m1 = m.clone();
+    look::bound_button(w, row, "Reload workspace settings", move |w| format!("Reload workspace settings from {}", w.with(m1.settings, |s| s.settings_path.clone())).into(), {
+        let m = m.clone();
+        move |_w| m.push(Op::ReloadWorkspaceSettings)
+    });
+    let m1 = m.clone();
+    let err = w.bound_label(page, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, DANGER), move |w| w.with(m1.settings, |s| s.settings_error.as_ref().map(|e| format!("Settings error: {e}")).unwrap_or_default()).into());
+    w.semantics(err, Semantics { role: Role::Label, name: Some("Settings error".into()), live: Some(Live::Polite), ..Default::default() });
+    setting_toggle(w, page, m, |s| if s.tiling { "Tiling on".into() } else { "Tiling off".into() }, |s| Setting::Tiling(!s.tiling));
+    // Inspection (EM45).
+    let row = look::row(w, page, 4.0);
+    for (k, kind) in Inspect::ALL.into_iter().enumerate() {
+        let (m1, m2) = (m.clone(), m.clone());
+        look::toggle(w, row, move |w| format!("{}: {}", kind.label(), if w.with(m1.settings, |s| s.inspect[k]) { "on" } else { "off" }).into(), move |w| {
+            let on = m2.settings_now(w).inspect[k];
+            m2.push(Op::Set(Setting::Inspect(kind, !on)));
+        });
+    }
+    // Shader effects and appearance (EM46).
+    setting_toggle(w, page, m, |s| format!("Shader effects: {}", on_off(s.shader_effects)), |s| Setting::ShaderEffects(!s.shader_effects));
+    setting_toggle(w, page, m, |s| format!("Shader reduced motion: {}", on_off(s.reduced_motion)), |s| Setting::ReducedMotion(!s.reduced_motion));
+    look::label(w, page, BODY, INK, "Window and canvas appearance");
+    look::paragraph(w, page, SMALL, MUTED, "These settings apply to Lince items and, in Park, application windows. Enter applies a field's value; Escape restores it. Save the workspace to keep changes.");
+    number_field(w, page, m, "Shadow radius (0–32 logical units)", |s| format!("{}", s.shadow_radius), |t| {
+        t.trim().parse::<f32>().ok().filter(|v| v.is_finite() && (0.0..=32.0).contains(v)).map(Setting::ShadowRadius).ok_or("Enter a finite radius from 0 to 32.")
+    });
+    number_field(w, page, m, "Background blur radius (0–24 logical units)", |s| format!("{}", s.blur_radius), |t| {
+        t.trim().parse::<f32>().ok().filter(|v| v.is_finite() && (0.0..=24.0).contains(v)).map(Setting::BlurRadius).ok_or("Enter a finite radius from 0 to 24.")
+    });
+    number_field(w, page, m, "Appearance fade (0–200 milliseconds)", |s| format!("{}", s.fade_ms), |t| t.trim().parse::<u32>().ok().filter(|v| *v <= 200).map(Setting::FadeMs).ok_or("Enter a whole number of milliseconds from 0 to 200."));
+    // With an item selected (EM47).
+    let holder = look::column(w, page, 4.0);
+    let m1 = m.clone();
+    w.effect(move |w| {
+        if let Some(item) = w.get(m1.selected) {
+            let (a, b) = (m1.clone(), m1.clone());
+            look::button(w, holder, "Edit native component", move |_w| a.push(Op::EditComponent(item)));
+            look::button(w, holder, "Sand surface effect…", move |_w| b.push(Op::SurfaceEffect(item)));
+        }
+    });
+    // Rules affecting a Sand: the influence report is its own element (EM48).
+    look::label(w, page, BODY, INK, "Rules affecting a Sand");
+    look::paragraph(w, page, SMALL, MUTED, "Click a Sand in edit mode. This explanation stays available while you adjust its Areas. Pauses stop Area effects, sounds and boundary changes. Submitted Record changes may still finish.");
+    look::paragraph(w, page, SMALL, MUTED, "Select a Sand to inspect its evaluated rules.");
+    // Deletion confirmation (EM49, CF18–CF20).
+    look::label(w, page, BODY, INK, "Deletion confirmation");
+    let row = look::row(w, page, 8.0);
+    for records in [false, true] {
+        let (m1, m2) = (m.clone(), m.clone());
+        let b = look::toggle(
+            w,
+            row,
+            move |w| {
+                w.with(m1.settings, |s| match records {
+                    false => if s.confirm_items { "Canvas items: ask" } else { "Canvas items: do not ask" },
+                    true => if s.confirm_records { "Records: ask" } else { "Records: do not ask" },
+                })
+                .into()
+            },
+            move |w| {
+                let s = m2.settings_now(w);
+                if s.saving_deletion {
+                    return;
+                }
+                m2.push(Op::Set(if records { Setting::ConfirmRecords(!s.confirm_records) } else { Setting::ConfirmItems(!s.confirm_items) }));
+            },
+        );
+        let m3 = m.clone();
+        w.effect(move |w| {
+            let saving = w.with(m3.settings, |s| s.saving_deletion);
+            if let Some(sem) = w.rows.semantics.get_mut(&b) {
+                sem.disabled = saving;
+            }
+            w.sem_dirty.insert(b);
+        });
+    }
+    let m1 = m.clone();
+    look::status(w, page, "Deletion confirmation status", move |w| {
+        w.with(m1.settings, |s| if s.saving_deletion { Arc::from("Saving settings…") } else { s.deletion_error.clone().unwrap_or_else(|| Arc::from("")) })
+    });
+}
+
+fn workspaces(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>) {
+    let m1 = m.clone();
+    look::button(w, page, "New workspace", move |_w| m1.push(Op::CreateWorkspace));
+    let list = look::column(w, page, 4.0);
+    w.semantics(list, Semantics { role: Role::List, name: Some("Workspaces".into()), ..Default::default() });
+    // One row per workspace, kept by (id, open): the open workspace's name field keeps its text,
+    // caret and focus while the list changes around it (EM52).
+    let m1 = m.clone();
+    let (m2, st2) = (m.clone(), st.clone());
+    look::keyed(
+        w,
+        list,
+        move |w| {
+            let rows = w.get(m1.workspaces);
+            let many = rows.len() > 1;
+            rows.iter().map(|r| (r.id, r.active, many)).collect::<Vec<_>>()
+        },
+        move |w, parent, &(id, active, many)| {
+            let row = w.owner_node(parent, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(8.0).align(Align::Start, Align::Centre), Visual::NONE);
+            w.semantics(row, Semantics { role: Role::ListItem, ..Default::default() });
+            let m = m2.clone();
+            let lookup = move |w: &mut World| w.with(m.workspaces, |v| v.iter().find(|r| r.id == id).cloned());
+            let num = lookup.clone();
+            w.bound_label(row, LayoutStyle::default().w(Sizing::Fixed(24.0)), look::text(BODY, MUTED), move |w| num(w).and_then(|r| r.number).map_or(Arc::from("·"), |n| n.to_string().into()));
+            let name_now = lookup(w).map(|r| r.name).unwrap_or_default();
+            if active {
+                let f = look::input(w, row, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), "Workspace name", &name_now, MAX_NAME * 2);
+                // Typing renames at once, trimmed; a blank or too long name, or text being composed,
+                // is not applied (EM52).
+                let m = m2.clone();
+                let sent = RefCell::new(name_now.to_string());
+                w.effect(move |w| {
+                    let Some((text, _)) = w.field_value(f) else { return };
+                    let composing = w.fields.get(&f).is_some_and(|fs| fs.field.is_composing());
+                    let name = text.trim();
+                    if composing || name.is_empty() || name.chars().count() > MAX_NAME || *sent.borrow() == name {
+                        return;
+                    }
+                    *sent.borrow_mut() = name.to_string();
+                    m.push(Op::RenameWorkspace { id, name: Arc::from(name) });
+                });
+            } else {
+                let m = m2.clone();
+                let label = lookup.clone();
+                let b = w.bound_label(row, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), look::text(BODY, ACCENT), move |w| label(w).map(|r| r.name).unwrap_or_default());
+                look::make_button(w, b, None, move |_w| m.push(Op::SwitchWorkspace(id)));
+            }
+            if many {
+                let st = st2.clone();
+                let rm = w.label(row, LayoutStyle::default().pad(4.0), look::text(BODY, INK), "×");
+                look::make_button(w, rm, Some(format!("Remove {name_now}").into()), move |w| w.set(st.removing, Some(id)));
+            }
+            row
+        },
+    );
+    // The removal question (EM54).
+    let holder = look::column(w, page, 4.0);
+    let (m1, st1) = (m.clone(), st.clone());
+    w.effect(move |w| {
+        let Some(id) = w.get(st1.removing) else { return };
+        let Some(r) = w.with(m1.workspaces, |v| v.iter().find(|r| r.id == id).cloned()) else { return };
+        let days = w.with(m1.settings, |s| s.retention_days);
+        look::paragraph(w, holder, BODY, INK, &format!("Remove {}? It and its Sands will stay in Trash for {days} days.", r.name));
+        let row = look::row(w, holder, 8.0);
+        let (m, st) = (m1.clone(), st1.clone());
+        let yes = w.label(row, LayoutStyle::default().pad(4.0), look::text(BODY, INK), "✓");
+        look::make_button(w, yes, Some("Move workspace to Trash".into()), move |w| {
+            w.set(st.removing, None);
+            m.push(Op::TrashWorkspace(id));
+        });
+        let st = st1.clone();
+        let no = w.label(row, LayoutStyle::default().pad(4.0), look::text(BODY, INK), "×");
+        look::make_button(w, no, Some("Keep workspace".into()), move |w| w.set(st.removing, None));
+    });
+    // The trash and its retention (EM55, EM56).
+    let m1 = m.clone();
+    look::value_label(w, page, LayoutStyle::default(), BODY, INK, "Trash", move |w| format!("Trash · kept for {} days", w.with(m1.settings, |s| s.retention_days)).into());
+    let row = look::row(w, page, 8.0);
+    let m1 = m.clone();
+    w.effect(move |w| {
+        let days = w.with(m1.settings, |s| s.retention_days);
+        if days > 1 {
+            let m = m1.clone();
+            look::button(w, row, "Keep 1 day less", move |_w| m.push(Op::Set(Setting::RetentionDays(days - 1))));
+        }
+        if days < 365 {
+            let m = m1.clone();
+            look::button(w, row, "Keep 1 day more", move |_w| m.push(Op::Set(Setting::RetentionDays(days + 1))));
+        }
+    });
+    let trash = look::column(w, page, 4.0);
+    let m1 = m.clone();
+    w.effect(move |w| {
+        let rows = w.get(m1.trash);
+        for r in rows {
+            let row = look::row(w, trash, 8.0);
+            look::label(w, row, BODY, MUTED, &format!("{} · {} days left", r.name, r.days_left));
+            let m = m1.clone();
+            let b = w.label(row, LayoutStyle::default().pad(4.0), look::text(BODY, INK), "↺");
+            look::make_button(w, b, Some(format!("Restore {}", r.name).into()), move |_w| m.push(Op::RestoreWorkspace(r.id)));
+        }
+    });
+}
+
+/// `s` cut at `n` characters with "…".
+pub fn cut(s: &str, n: usize) -> String {
+    if s.chars().count() <= n { s.to_string() } else { format!("{}…", s.chars().take(n).collect::<String>()) }
+}
+
+fn store(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>) {
+    look::label(w, page, SMALL, MUTED, "Filter");
+    let start = st.filter.borrow().clone();
+    let f = look::input(w, page, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(36.0)).pad(6.0), "Filter Sand store", &start, MAX_FILTER);
+    // The filter is kept for the next time the page is shown (EM72).
+    let s = st.clone();
+    let filter = w.memo(move |w| {
+        let t = w.field_value(f).map(|v| v.0).unwrap_or_default();
+        *s.filter.borrow_mut() = t.to_string();
+        t.trim().to_lowercase()
+    });
+    for (group, title) in [(Some(StoreGroup::Sands), "Sands"), (Some(StoreGroup::Castles), "Castles"), (None, "In this workspace")] {
+        let section = look::column(w, page, 6.0);
+        let m1 = m.clone();
+        w.effect(move |w| {
+            let q = w.read(filter);
+            let hit = |texts: &[&str]| q.is_empty() || texts.iter().any(|t| t.to_lowercase().contains(&q));
+            match group {
+                Some(g) => {
+                    let kinds: Vec<_> = w.with(m1.store, |v| v.iter().filter(|k| k.group == g && hit(&[&k.name, &k.description])).cloned().collect());
+                    if kinds.is_empty() {
+                        return;
+                    }
+                    look::label(w, section, BODY, INK, title);
+                    for k in kinds {
+                        let card = w.node(section, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(8.0).gap(2.0), look::control_visual());
+                        w.label(card, LayoutStyle::default(), look::text(BODY, INK), &cut(&k.name, NAME_CHARS));
+                        w.label(card, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, MUTED), &k.description);
+                        w.label(card, LayoutStyle::default(), look::text(SMALL, MUTED), &format!("{} × {}", k.size[0], k.size[1]));
+                        let (m, kind) = (m1.clone(), k.kind.clone());
+                        look::make_button(w, card, Some(k.name.clone()), move |_w| m.push(Op::AddItem { kind: kind.clone() }));
+                    }
+                }
+                None => {
+                    let items: Vec<_> = w.with(m1.placed, |v| v.iter().filter(|p| hit(&[&p.name])).cloned().collect());
+                    if items.is_empty() {
+                        return;
+                    }
+                    look::label(w, section, BODY, INK, title);
+                    for p in items {
+                        let card = w.node(section, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(8.0).gap(2.0), look::field_visual());
+                        look::label(w, card, BODY, INK, &cut(&p.name, NAME_CHARS));
+                        look::label(w, card, SMALL, MUTED, &format!("{} × {}", p.size[0], p.size[1]));
+                        let row = look::row(w, card, 8.0);
+                        if p.has_text {
+                            let m = m1.clone();
+                            let b = w.label(row, LayoutStyle::default().pad(4.0), look::text(SMALL, ACCENT), "Edit text");
+                            look::make_button(w, b, Some(format!("Edit text in {}", p.name).into()), move |_w| m.push(Op::EditText(p.item)));
+                        }
+                        let m = m1.clone();
+                        let b = w.label(row, LayoutStyle::default().pad(4.0), look::text(SMALL, DANGER), "Remove");
+                        look::make_button(w, b, Some(format!("Remove {}", p.name).into()), move |_w| m.push(Op::RemoveItem(p.item)));
+                    }
+                }
+            }
+        });
+    }
+}
+
+fn licences(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
+    let list = look::column(w, page, 4.0);
+    let m1 = m.clone();
+    w.effect(move |w| {
+        let all = w.get(m1.licences);
+        for l in all {
+            // Each entry opens on its own and says whether it is open (EM82).
+            let entry = look::column(w, list, 2.0);
+            let open = w.signal(false);
+            let name = l.name.clone();
+            let b = w.bound_label(entry, LayoutStyle::default().pad(4.0), look::text(BODY, ACCENT), move |w| format!("{} {}", if w.get(open) { "−" } else { "+" }, name).into());
+            look::make_button(w, b, Some(l.name.clone()), move |w| {
+                let o = w.peek(open).unwrap_or(false);
+                w.set(open, !o);
+            });
+            let body = look::column(w, entry, 2.0);
+            w.effect(move |w| {
+                let o = w.get(open);
+                if let Some(sem) = w.rows.semantics.get_mut(&b) {
+                    sem.checked = Some(o);
+                }
+                w.sem_dirty.insert(b);
+                if o {
+                    look::label(w, body, SMALL, MUTED, &l.author);
+                    look::paragraph(w, body, SMALL, INK, &l.text);
+                }
+            });
+        }
+    });
+}

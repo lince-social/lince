@@ -1,0 +1,90 @@
+//! The tutorial's card and Overview through the test protocol on the stage double (parity TU, OV).
+
+mod common;
+
+use common::Rig;
+use lince_tools_workspace::overview::{item_name, OverviewItem};
+use lince_tools_workspace::model::{Op, WorkspaceRow};
+use lince_tools_workspace::tutorial::{Lesson, Mode, TutorialOp};
+use lince_tools_workspace::{toolbar, Env, Workspace};
+use lince_content::reactive::RtExt;
+use lince_content::rows::Role;
+use lince_content::text::keys::keysym;
+
+fn start() -> (Rig, Workspace, common::Seeded) {
+    let mut rig = Rig::new([1280.0, 800.0]);
+    let ws = Workspace::install(rig.w(), Env::default());
+    let items = rig.seed(&ws);
+    rig.pump();
+    rig.d.attach();
+    rig.pump();
+    (rig, ws, items)
+}
+
+#[test]
+fn tu_the_card_shows_the_lesson_and_hands_the_choices_to_the_program() {
+    let (mut rig, ws, items) = start();
+    let m = ws.model();
+    // No lesson: the card's layer takes no press (the toolbar under it still works).
+    rig.click(Role::Button, "Recenter");
+    assert_eq!(rig.camera.len(), 1);
+    let lesson = Lesson { title: "Edit mode and the store".into(), mode: Mode::Assisted, intro: None, instructions: "Open Edit mode. Find the store and the workspace controls.".into(), status: "Try the highlighted action, or use Next to perform it. Skip leaves it unchanged.".into(), can_perform: true, next_page: Some("Canvas navigation".into()), can_retry: false, closed_summary: None };
+    rig.w().set(m.lesson, Some(lesson));
+    rig.pump();
+    // TU6, TU7, TU10.
+    let card = rig.find(Role::Group, "Tutorial");
+    let r = rig.d.node_rect(card).unwrap();
+    assert!((r[0] - 16.0).abs() < 0.5 && (r[1] - 16.0).abs() < 0.5 && r[2] <= 360.0 + 0.5, "{r:?}");
+    assert!(rig.has(Role::Label, "Assisted · disposable practice. Close offers Keep or Discard."));
+    assert_eq!(rig.value(Role::Label, "Tutorial status"), "Try the highlighted action, or use Next to perform it. Skip leaves it unchanged.");
+    for (b, op) in [("Next", TutorialOp::Next), ("Perform this sample action", TutorialOp::Perform), ("Continue: Canvas navigation", TutorialOp::Continue), ("Free", TutorialOp::Mode(Mode::Free)), ("Close", TutorialOp::Close)] {
+        rig.click(Role::Button, b);
+        assert_eq!(m.take_ops(), [Op::Tutorial(op)], "{b}");
+    }
+    // The highlight is the Stage's: a cut-out over the target control.
+    let target = rig.find(Role::Button, toolbar::EDIT_OFF);
+    ws.highlight(&rig.d.c.w, Some(target));
+    rig.pump();
+    assert_eq!(rig.highlight, Some(items.toolbar));
+    ws.highlight(&rig.d.c.w, None);
+    rig.pump();
+    assert_eq!(rig.highlight, None);
+}
+
+#[test]
+fn ov_cards_titles_items_and_the_keyboard() {
+    let (mut rig, ws, items) = start();
+    let m = ws.model();
+    rig.w().set(m.workspaces, vec![WorkspaceRow { id: 1, number: Some(1), name: "Home".into(), active: true }, WorkspaceRow { id: 2, number: Some(2), name: "Lab".into(), active: false }]);
+    rig.w().set(m.overview_items, vec![
+        (1, OverviewItem { item: 10, name: item_name("Notes\u{7}"), rect: [0.1, 0.1, 0.2, 0.3], focused: true }),
+        (1, OverviewItem { item: 11, name: item_name("   "), rect: [0.5, 0.1, 0.2, 0.3], focused: false }),
+        (2, OverviewItem { item: 20, name: "Terminal".into(), rect: [0.2, 0.2, 0.3, 0.3], focused: false }),
+    ]);
+    ws.open_overview(rig.w(), items.overview);
+    rig.pump();
+    assert!(rig.modal.contains(&items.overview));
+    // OV8, OV11, OV16.
+    assert!(rig.has(Role::Label, "Overview · Monitor 1"));
+    assert!(rig.has(Role::Button, "1 · Home · Current") && rig.has(Role::Button, "2 · Lab"));
+    assert!(rig.has(Role::Button, "Notes") && rig.has(Role::Button, "Item"));
+    // OV18: the keyboard starts on the focused item of the active workspace.
+    assert!(rig.focused_is(Role::Button, "Notes"));
+    // OV19: Right along the card, Down to the next card's title, Up back.
+    rig.press(keysym::RIGHT);
+    assert!(rig.focused_is(Role::Button, "Item"));
+    rig.press(keysym::DOWN);
+    assert!(rig.focused_is(Role::Button, "2 · Lab"));
+    rig.press(keysym::RIGHT);
+    assert!(rig.focused_is(Role::Button, "Terminal"));
+    // OV21: Enter opens that workspace and focuses the item; Overview closes.
+    rig.press(keysym::RETURN);
+    assert_eq!(m.take_ops(), [Op::OpenWorkspace { workspace: 2, item: Some(20) }]);
+    assert!(!rig.d.items.contains_key(&items.overview) && rig.modal.is_empty());
+    // OV5: Escape closes.
+    ws.open_overview(rig.w(), items.overview);
+    rig.pump();
+    rig.press(keysym::ESCAPE);
+    assert!(!rig.d.items.contains_key(&items.overview));
+    assert_eq!(item_name(&"x".repeat(200)).chars().count(), 160);
+}

@@ -1,0 +1,202 @@
+//! The slider (parity SL): a track with a thumb and a readout of the value, over a range with a
+//! step and a number of decimals. Every value it takes is snapped to the range's steps.
+//!
+//! Keys on the focused track: Left or Down one step less, Right or Up one step more, Page Down and
+//! Page Up ten steps, Home the start, End the end. The wheel over it moves it by steps. A press on
+//! the track moves the value there.
+//!
+//! **Interim** (tools-workspace DECISIONS.md EL-07): dragging the thumb is the Stage's (`05k`: "slider
+//! dragging"). Until the Stage drags value regions, a press on the track lands on one of
+//! [`SEGMENTS`] equal parts of it and takes the value at that part.
+
+use crate::look::{self, ACCENT, BORDER, INK, SURFACE, TRACK};
+use lince_content::reactive::{RtExt, Signal};
+use lince_content::rows::{Handlers, NodeIdx, NodeKind, Role, Semantics};
+use lince_content::style::{Align, Dir, LayoutStyle, Sizing, Visual};
+use lince_content::text::keys::keysym;
+use lince_content::world::World;
+use std::rc::Rc;
+use std::sync::Arc;
+
+/// Height of the track's row and of the readout.
+pub const HEIGHT: f32 = 36.0;
+/// The thumb's diameter.
+pub const THUMB: f32 = 16.0;
+/// Most parts a press on the track can land on (interim, until the Stage drags the thumb).
+pub const SEGMENTS: usize = 32;
+const PAGE_UP: u32 = 0xff55;
+const PAGE_DOWN: u32 = 0xff56;
+
+/// A slider's range (the product's `SliderSand`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SliderDef {
+    pub start: f64,
+    pub end: f64,
+    pub step: f64,
+    /// Decimals shown and kept: 0–6.
+    pub decimals: u8,
+    /// After the number in the readout ("%", " ms").
+    pub suffix: Arc<str>,
+}
+
+impl SliderDef {
+    pub fn new(start: f64, end: f64, step: f64, decimals: u8, suffix: &str) -> SliderDef {
+        SliderDef { start, end, step, decimals, suffix: suffix.into() }
+    }
+
+    /// Finite bounds with the end above the start, a positive step no finer than the decimals
+    /// shown, at most six decimals.
+    pub fn valid(&self) -> bool {
+        self.start.is_finite()
+            && self.end.is_finite()
+            && (self.end - self.start).is_finite()
+            && self.end > self.start
+            && self.step.is_finite()
+            && self.step > 0.0
+            && self.decimals <= 6
+            && self.step >= 10f64.powi(-i32::from(self.decimals)) - f64::EPSILON
+    }
+
+    /// `v` clamped to the range and rounded to the nearest step from the start, then to the
+    /// decimals; the end itself is always reachable. `None` for an invalid range or value.
+    pub fn snap(&self, v: f64) -> Option<f64> {
+        if !self.valid() || !v.is_finite() {
+            return None;
+        }
+        let v = v.clamp(self.start, self.end);
+        if v == self.end {
+            return Some(self.end);
+        }
+        let steps = ((v - self.start) / self.step).round();
+        let f = 10f64.powi(i32::from(self.decimals));
+        Some((((self.start + steps * self.step) * f).round() / f).clamp(self.start, self.end))
+    }
+
+    /// The readout of `v`: its decimals, then the suffix.
+    pub fn format(&self, v: f64) -> String {
+        format!("{:.*}{}", usize::from(self.decimals), v, self.suffix)
+    }
+
+    /// Where `v` lies along the range, 0–1.
+    pub fn fraction(&self, v: f64) -> f64 {
+        if self.end > self.start { ((v - self.start) / (self.end - self.start)).clamp(0.0, 1.0) } else { 0.0 }
+    }
+}
+
+/// A slider titled `title` (its accessible name) over `def`, showing and setting `value`. The
+/// value is snapped at once; an invalid range builds nothing and returns `None`. Returns the track.
+pub fn slider(w: &mut World, parent: NodeIdx, title: &str, def: SliderDef, value: Signal<f64>) -> Option<NodeIdx> {
+    let first = w.untrack(|w| w.get(value));
+    let snapped = def.snap(first).or_else(|| def.snap(def.start))?;
+    if snapped != first {
+        w.set(value, snapped);
+    }
+    let def = Rc::new(def);
+    let row = w.node(parent, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(12.0).align(Align::Start, Align::Centre), Visual::NONE);
+    // The track: the thumb between the filled and the empty part of the line, and over them the
+    // parts a press can land on.
+    let mut tl = LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fixed(HEIGHT));
+    tl.min[0] = 80.0;
+    let track = w.node(row, NodeKind::Box, tl, Visual::NONE);
+    let line = w.node(track, NodeKind::Box, LayoutStyle { free_pos: [0.0, (HEIGHT - THUMB) * 0.5], ..LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(THUMB)).align(Align::Start, Align::Centre) }, Visual::NONE);
+    let part = |w: &mut World, colour: u32| {
+        let p = w.node(line, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(0.5)).h(Sizing::Fixed(THUMB)).align(Align::Start, Align::Centre), Visual::NONE);
+        w.node(p, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(2.0)), Visual { fill: colour, ..Visual::NONE });
+        p
+    };
+    let filled = part(w, ACCENT);
+    w.node(line, NodeKind::Box, LayoutStyle::default().fixed(THUMB, THUMB), Visual { fill: INK, radius: THUMB * 0.5, ..Visual::NONE });
+    // `part` appended the filled part before the thumb; the empty part goes after it.
+    let empty = part(w, TRACK);
+    let d = def.clone();
+    w.effect(move |w| {
+        let f = d.fraction(w.get(value)) as f32;
+        // Weights never reach zero, so both parts keep a defined share.
+        let (a, b) = (f.max(1e-4), (1.0 - f).max(1e-4));
+        w.set_layout(filled, LayoutStyle::column().w(Sizing::Fill(a)).h(Sizing::Fixed(THUMB)).align(Align::Start, Align::Centre));
+        w.set_layout(empty, LayoutStyle::column().w(Sizing::Fill(b)).h(Sizing::Fixed(THUMB)).align(Align::Start, Align::Centre));
+    });
+    w.semantics(track, Semantics { role: Role::Group, name: Some(title.into()), ..Default::default() });
+    let d = def.clone();
+    let nudge = Rc::new(move |w: &mut World, by: f64, to: Option<f64>| {
+        let cur = w.untrack(|w| w.get(value));
+        if let Some(v) = d.snap(to.unwrap_or(cur + by)) {
+            w.set(value, v);
+        }
+    });
+    let span = def.end - def.start;
+    let step = def.step;
+    let (start, end) = (def.start, def.end);
+    let k = nudge.clone();
+    let key: lince_content::rows::KeyHandler = Rc::new(move |w: &mut World, _n, ks, _repeat| {
+        match ks {
+            keysym::LEFT | keysym::DOWN => k(w, -step, None),
+            keysym::RIGHT | keysym::UP => k(w, step, None),
+            PAGE_DOWN => k(w, -(10.0 * step).max(span / 10.0), None),
+            PAGE_UP => k(w, (10.0 * step).max(span / 10.0), None),
+            keysym::HOME => k(w, 0.0, Some(start)),
+            keysym::END => k(w, 0.0, Some(end)),
+            _ => return false,
+        }
+        true
+    });
+    // A wheel step down (positive) lowers the value.
+    let wheel: lince_content::rows::WheelHandler = Rc::new(move |w: &mut World, _n, steps: [f32; 2]| {
+        let s = if steps[1] != 0.0 { steps[1] } else { steps[0] };
+        nudge(w, -(s as f64) * step, None);
+    });
+    let h: &mut Handlers = w.rows.handlers.entry(track).or_default();
+    h.focusable = true;
+    h.key = Some(key);
+    h.wheel = Some(wheel.clone());
+    // The parts a press can land on, above the line.
+    let steps = ((def.end - def.start) / def.step).round().max(1.0) as usize;
+    let n = steps.clamp(1, SEGMENTS - 1) + 1;
+    let parts = w.node(track, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(HEIGHT)), Visual::NONE);
+    for i in 0..n {
+        let seg = w.node(parts, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(HEIGHT)), Visual::NONE);
+        let d = def.clone();
+        w.on_click(
+            seg,
+            lince_content::rows::Action::Fn(Rc::new(move |w: &mut World, _| {
+                let f = if n > 1 { i as f64 / (n - 1) as f64 } else { 0.0 };
+                if let Some(v) = d.snap(d.start + f * (d.end - d.start)) {
+                    w.set(value, v);
+                }
+                w.set_focus(Some(track));
+            })),
+        );
+        w.rows.handlers.entry(seg).or_default().wheel = Some(wheel.clone());
+    }
+    w.hit_dirty.insert(w.rows.item[track as usize]);
+    // The readout.
+    let rb = w.node(row, NodeKind::Box, LayoutStyle { padding: [8.0, 0.0, 8.0, 0.0], min: [68.0, 0.0], ..LayoutStyle::row().h(Sizing::Fixed(HEIGHT)).align(Align::Centre, Align::Centre) }, Visual { fill: SURFACE, border: 1.0, border_colour: BORDER, ..Visual::NONE });
+    let d = def.clone();
+    look::value_label(w, rb, LayoutStyle::default(), 16.0, INK, &format!("{title} value"), move |w| d.format(w.get(value)).into());
+    Some(track)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ranges_snap_to_steps_and_support_decimal_precision() {
+        // SL3, SL4 (the product's `ranges_snap_to_steps_and_support_decimal_precision`).
+        let int = SliderDef::new(0.0, 100.0, 5.0, 0, "");
+        for (input, expected) in [(-5.0, 0.0), (2.0, 0.0), (3.0, 5.0), (98.0, 100.0), (110.0, 100.0)] {
+            assert_eq!(int.snap(input), Some(expected), "{input}");
+        }
+        let float = SliderDef::new(-1.0, 1.0, 0.01, 2, "");
+        assert_eq!(float.snap(0.126), Some(0.13));
+        assert_eq!(float.snap(-0.126), Some(-0.13));
+        assert_eq!(int.snap(f64::NAN), None);
+        for bad in [SliderDef { step: 0.0, ..int.clone() }, SliderDef { end: 0.0, ..int.clone() }, SliderDef { start: f64::NEG_INFINITY, ..int.clone() }, SliderDef { decimals: 7, ..int.clone() }, SliderDef::new(0.0, 1.0, 0.001, 2, "")] {
+            assert!(!bad.valid(), "{bad:?}");
+        }
+        // The end is reachable even off the step grid.
+        assert_eq!(SliderDef { end: 99.0, ..int.clone() }.snap(99.0), Some(99.0));
+        assert_eq!(SliderDef::new(0.0, 100.0, 1.0, 0, "%").format(50.0), "50%");
+        assert_eq!(float.format(0.5), "0.50");
+    }
+}

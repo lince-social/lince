@@ -1,0 +1,300 @@
+//! The edit panel and the toolbar through the test protocol on the stage double (parity EM, CC).
+//! The Program's part (seeding the default elements) and the Stage's (covering the usable
+//! rectangle, showing the panel exactly while edit mode is on) are played by the rig (`common`).
+
+mod common;
+
+use common::Rig;
+use lince_tools_workspace::edit::{self, Tab};
+use lince_controls::screen::{CameraOp, Request};
+use lince_tools_workspace::model::{Setting, Op, StoreGroup, StoreKind, TrashRow, WorkspaceRow};
+use lince_tools_workspace::{toolbar, Env, Workspace};
+use lince_content::harness::Wait;
+use lince_content::reactive::RtExt;
+use lince_content::rows::Role;
+use lince_content::text::keys::keysym;
+use std::sync::Arc;
+
+/// A rig over an output of `size` with a 40 px bar at the top, the tools installed and the default
+/// elements seeded.
+fn start(size: [f32; 2], scale: f32) -> (Rig, Workspace, common::Seeded) {
+    let mut rig = Rig::new(size);
+    rig.scale = scale;
+    let ws = Workspace::install(rig.w(), Env::default());
+    let items = rig.seed(&ws);
+    rig.pump();
+    rig.d.attach();
+    rig.pump();
+    (rig, ws, items)
+}
+
+/// Applies the tools' operations to the model, as the Program does.
+fn program(rig: &mut Rig, ws: &Workspace) -> Vec<Op> {
+    let m = ws.model();
+    let ops = m.take_ops();
+    for op in &ops {
+        match op {
+            Op::Set(s) => {
+                let mut v = m.settings_now(&rig.d.c.w);
+                match s {
+                    Setting::AlwaysControls(b) => v.always_controls = *b,
+                    Setting::Physics(b) => v.physics = *b,
+                    Setting::Tiling(b) => v.tiling = *b,
+                    Setting::Inspect(k, b) => v.inspect[lince_tools_workspace::model::Inspect::ALL.iter().position(|x| x == k).unwrap()] = *b,
+                    Setting::ShaderEffects(b) => v.shader_effects = *b,
+                    Setting::ReducedMotion(b) => v.reduced_motion = *b,
+                    Setting::ShadowRadius(r) => v.shadow_radius = *r,
+                    Setting::BlurRadius(r) => v.blur_radius = *r,
+                    Setting::FadeMs(f) => v.fade_ms = *f,
+                    Setting::ConfirmItems(b) => v.confirm_items = *b,
+                    Setting::ConfirmRecords(b) => v.confirm_records = *b,
+                    Setting::RetentionDays(d) => v.retention_days = *d,
+                }
+                rig.w().set(m.settings, v);
+            }
+            Op::RenameWorkspace { id, name } => {
+                let mut rows = rig.w().peek(m.workspaces).unwrap();
+                if let Some(r) = rows.iter_mut().find(|r| r.id == *id) {
+                    r.name = name.clone();
+                }
+                rig.w().set(m.workspaces, rows);
+            }
+            Op::SwitchWorkspace(id) => {
+                let mut rows = rig.w().peek(m.workspaces).unwrap();
+                for r in rows.iter_mut() {
+                    r.active = r.id == *id;
+                }
+                rig.w().set(m.workspaces, rows);
+            }
+            Op::TrashWorkspace(id) => {
+                let mut rows = rig.w().peek(m.workspaces).unwrap();
+                let gone: Vec<WorkspaceRow> = rows.iter().filter(|r| r.id == *id).cloned().collect();
+                rows.retain(|r| r.id != *id);
+                if !rows.iter().any(|r| r.active) {
+                    rows[0].active = true;
+                }
+                rig.w().set(m.workspaces, rows);
+                let mut t = rig.w().peek(m.trash).unwrap();
+                t.extend(gone.into_iter().map(|r| TrashRow { id: r.id, name: r.name, days_left: 10 }));
+                rig.w().set(m.trash, t);
+            }
+            _ => {}
+        }
+    }
+    rig.pump();
+    ops
+}
+
+fn rect(rig: &Rig, role: Role, name: &str) -> [f32; 4] {
+    let n = rig.find(role, name);
+    rig.d.node_rect(n).unwrap_or_else(|| panic!("{name:?} has no box"))
+}
+
+#[test]
+fn edit_panel_usable_bounds() {
+    // The owner's requirement `edit-panel-geometry` (`05am` §6, parity EM31, EM97): two viewports,
+    // 360 × 640 at scale 1 and 1,000 × 1,200 at scale 1.25, with 40 px of bar at the top.
+    for (size, scale) in [([360.0f32, 640.0f32], 1.0f32), ([1000.0, 1200.0], 1.25)] {
+        let (mut rig, ws, _items) = start(size, scale);
+        if scale == 1.0 {
+            // On the narrow viewport, Edit is entered by clicking its control, found by its name.
+            rig.click(Role::Button, toolbar::EDIT_OFF);
+        } else {
+            // A binding (Alt+E) sets the Stage's flag.
+            lince_controls::screen::push(Request::SetEditMode(true));
+            rig.pump();
+        }
+        assert!(ws.edit_mode(&rig.d.c.w), "edit mode is on at {size:?}");
+        rig.wait(Wait::Visible(Role::Group, "Edit panel".into()));
+        let panel = rect(&rig, Role::Group, "Edit panel");
+        let toggle = rect(&rig, Role::Button, toolbar::EDIT_ON);
+        // Flush against the left edge of the usable rectangle, from its top.
+        assert!(panel[0].abs() < 0.1 && (panel[1] - 40.0).abs() < 0.1, "panel inset {panel:?} at {size:?}");
+        // Its bottom 8 px above the top of the workspace controls.
+        assert!((panel[1] + panel[3] - (toggle[1] - 8.0)).abs() < 0.1, "panel {panel:?} does not fill the usable height above {toggle:?}");
+        // 420 px wide, or the viewport's width where that is narrower.
+        assert!((panel[2] - 420.0f32.min(size[0])).abs() < 0.1, "panel width {panel:?}");
+        // Inside the viewport and above the controls.
+        assert!(panel[0] + panel[2] <= size[0] + 0.1 && panel[1] + panel[3] <= toggle[1], "{panel:?}");
+        // The controls stay visible and usable: the toggle is shown, readable, and closes edit mode.
+        let t = rig.find(Role::Button, toolbar::EDIT_ON);
+        assert!(rig.d.visible(t));
+        assert!(rig.readable(Role::Button, toolbar::EDIT_ON));
+        assert!(rig.readable(Role::Button, "General"));
+        rig.click(Role::Button, toolbar::EDIT_ON);
+        assert!(!ws.edit_mode(&rig.d.c.w));
+        rig.wait(Wait::Visible(Role::Button, toolbar::EDIT_OFF.into()));
+        assert!(!rig.d.items.contains_key(&_items.panel), "the panel goes with edit mode, at once");
+    }
+}
+
+#[test]
+fn em_opening_gives_the_keyboard_to_the_tab_and_closing_to_the_toggle() {
+    // EM9, EM10, EM39 (changed: General first), EM6.
+    let (mut rig, ws, _) = start([1280.0, 800.0], 1.0);
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    assert!(rig.focused_is(Role::Button, "General"), "focus on the General tab");
+    assert!(rig.has(Role::Label, "Always show controls: Off") || rig.has(Role::Button, "Always show controls: Off"));
+    rig.click(Role::Button, "Close edit mode");
+    assert!(!ws.edit_mode(&rig.d.c.w));
+    assert!(rig.focused_is(Role::Button, toolbar::EDIT_OFF), "focus back on the Edit toggle");
+    // Reopened: the page last shown.
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    rig.click(Role::Button, "Licenses and credits");
+    rig.click(Role::Button, toolbar::EDIT_ON);
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    assert_eq!(Some(rig.d.c.w.peek(ws.panel_state().tab)), Some(Some(Tab::Licenses)));
+    assert!(rig.focused_is(Role::Button, "Licenses and credits"));
+}
+
+#[test]
+fn em_the_general_tabs_settings_follow_the_model_and_ask_the_program() {
+    let (mut rig, ws, _) = start([1280.0, 900.0], 1.0);
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    for (off, on) in [("Always show controls: Off", "Always show controls: On"), ("Physics: On", "Physics: Off"), ("Tiling off", "Tiling on"), ("Click: off", "Click: on"), ("Hidden: off", "Hidden: on"), ("Shader effects: On", "Shader effects: Off"), ("Shader reduced motion: Off", "Shader reduced motion: On"), ("Canvas items: ask", "Canvas items: do not ask"), ("Records: ask", "Records: do not ask")] {
+        rig.click(Role::Button, off);
+        let ops = program(&mut rig, &ws);
+        assert!(matches!(ops.as_slice(), [Op::Set(_)]), "{off}: {ops:?}");
+        assert!(rig.has(Role::Button, on), "{on}");
+    }
+    // A saving deletion setting disables both and says so (EM49).
+    let m = ws.model();
+    let mut s = m.settings_now(&rig.d.c.w);
+    s.saving_deletion = true;
+    rig.w().set(m.settings, s);
+    rig.pump();
+    assert_eq!(rig.value(Role::Label, "Deletion confirmation status"), "Saving settings…");
+    rig.click(Role::Button, "Canvas items: do not ask");
+    assert!(program(&mut rig, &ws).is_empty(), "disabled while saving");
+    // The appearance fields: Enter applies, a bad value keeps the old one and says why, Escape
+    // restores (EM46).
+    let name = "Shadow radius (0–32 logical units)";
+    rig.set_value(Role::TextInput, name, "40");
+    let f = rig.find(Role::TextInput, name);
+    rig.focus(f);
+    rig.press(keysym::RETURN);
+    assert_eq!(rig.value(Role::Label, &format!("{name} error")), "Enter a finite radius from 0 to 32.");
+    assert!(program(&mut rig, &ws).is_empty());
+    rig.press(keysym::ESCAPE);
+    assert_eq!(rig.value(Role::TextInput, name), "12");
+    rig.set_value(Role::TextInput, name, "20");
+    rig.focus(f);
+    rig.press(keysym::RETURN);
+    assert_eq!(program(&mut rig, &ws), [Op::Set(Setting::ShadowRadius(20.0))]);
+    // With an item selected (EM47).
+    rig.w().set(m.selected, Some(77));
+    rig.pump();
+    rig.click(Role::Button, "Edit native component");
+    assert_eq!(program(&mut rig, &ws), [Op::EditComponent(77)]);
+}
+
+#[test]
+fn em_workspaces_create_rename_remove_trash_and_restore() {
+    // EM50–EM56, CF22–CF27.
+    let (mut rig, ws, _) = start([1280.0, 900.0], 1.0);
+    let m = ws.model();
+    let rows = vec![WorkspaceRow { id: 1, number: Some(1), name: "Home".into(), active: true }, WorkspaceRow { id: 2, number: Some(2), name: "Lab".into(), active: false }];
+    rig.w().set(m.workspaces, rows);
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    rig.click(Role::Button, "Workspaces");
+    assert_eq!(rig.value(Role::TextInput, "Workspace name"), "Home");
+    rig.click(Role::Button, "New workspace");
+    assert_eq!(program(&mut rig, &ws), [Op::CreateWorkspace]);
+    // Typing renames at once; a blank name is not applied.
+    let f = rig.find(Role::TextInput, "Workspace name");
+    rig.focus(f);
+    rig.text(" Base");
+    assert_eq!(program(&mut rig, &ws), [Op::RenameWorkspace { id: 1, name: "Home Base".into() }]);
+    // The field keeps its caret and focus while the list follows the rename.
+    assert!(rig.focused_is(Role::TextInput, "Workspace name"));
+    rig.set_value(Role::TextInput, "Workspace name", "   ");
+    assert!(program(&mut rig, &ws).is_empty());
+    // Another workspace: its button switches to it.
+    rig.click(Role::Button, "Lab");
+    assert_eq!(program(&mut rig, &ws), [Op::SwitchWorkspace(2)]);
+    assert_eq!(rig.value(Role::TextInput, "Workspace name"), "Lab");
+    // Removing asks first, with the retention.
+    rig.click(Role::Button, "Remove Lab");
+    assert!(rig.has(Role::Label, "Remove Lab? It and its Sands will stay in Trash for 10 days."));
+    rig.click(Role::Button, "Keep workspace");
+    assert!(!rig.has(Role::Label, "Remove Lab? It and its Sands will stay in Trash for 10 days."));
+    rig.click(Role::Button, "Remove Lab");
+    rig.click(Role::Button, "Move workspace to Trash");
+    assert_eq!(program(&mut rig, &ws), [Op::TrashWorkspace(2)]);
+    assert!(rig.has(Role::Label, "Lab · 10 days left"));
+    assert!(!rig.has(Role::Button, "Remove   "), "one workspace left: no removal");
+    rig.click(Role::Button, "Restore Lab");
+    assert_eq!(program(&mut rig, &ws), [Op::RestoreWorkspace(2)]);
+    // The retention: 1–365 days.
+    assert_eq!(rig.value(Role::Label, "Trash"), "Trash · kept for 10 days");
+    rig.click(Role::Button, "Keep 1 day more");
+    assert_eq!(program(&mut rig, &ws), [Op::Set(Setting::RetentionDays(11))]);
+    let mut s = m.settings_now(&rig.d.c.w);
+    s.retention_days = 1;
+    rig.w().set(m.settings, s);
+    rig.pump();
+    assert!(!rig.has(Role::Button, "Keep 1 day less"));
+}
+
+#[test]
+fn em_the_store_filters_adds_and_keeps_its_filter_across_tabs() {
+    // EM68–EM72; EM40 (changed: what was typed stays when the tab is chosen again).
+    let (mut rig, ws, _) = start([1280.0, 900.0], 1.0);
+    let m = ws.model();
+    let kind = |k: &str, name: &str, d: &str, g| StoreKind { kind: k.into(), name: name.into(), description: d.into(), size: [248.0, 184.0], group: g };
+    rig.w().set(m.store, vec![kind("square", "Square", "An empty square.", StoreGroup::Sands), kind("todo", "Todo", "Tasks from the focus queue.", StoreGroup::Sands), kind("kanban", "Kanban", "Columns over a Protein.", StoreGroup::Castles)]);
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    rig.click(Role::Button, "Sand store");
+    assert!(rig.has(Role::Label, "Sands") && rig.has(Role::Label, "Castles"));
+    rig.set_value(Role::TextInput, "Filter Sand store", "  TASK ");
+    assert!(rig.has(Role::Button, "Todo") && !rig.has(Role::Button, "Square"));
+    assert!(!rig.has(Role::Label, "Castles"), "a group with no match hides its heading");
+    rig.click(Role::Button, "Todo");
+    assert_eq!(program(&mut rig, &ws), [Op::AddItem { kind: "todo".into() }]);
+    rig.click(Role::Button, "General");
+    rig.click(Role::Button, "Sand store");
+    assert_eq!(rig.value(Role::TextInput, "Filter Sand store"), "  TASK ");
+    assert!(!rig.has(Role::Button, "Square"));
+    assert_eq!(edit::cut("A very long store item name", edit::NAME_CHARS), "A very long store item…");
+}
+
+#[test]
+fn em_every_control_is_reachable_on_a_narrow_viewport() {
+    // `edit-panel-geometry`: "with all controls reachable on narrow viewports".
+    let (mut rig, _ws, _) = start([360.0, 640.0], 1.0);
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    // Every tab is on screen.
+    for t in Tab::ALL {
+        let n = rig.find(Role::Button, t.name());
+        assert!(rig.d.visible(n), "tab {t:?}");
+    }
+    // The page scrolls to its last control.
+    let last = rig.find(Role::Button, "Records: ask");
+    let panel = rect(&rig, Role::Group, "Edit panel");
+    let before = rig.d.node_rect(last).unwrap();
+    assert!(before[1] > panel[1] + panel[3], "the page is taller than the panel");
+    for _ in 0..60 {
+        rig.d.wheel([panel[0] + 100.0, panel[1] + panel[3] - 40.0], 48.0);
+        rig.pump();
+    }
+    assert!(rig.d.visible(last), "scrolled into view");
+    rig.click(Role::Button, "Records: ask");
+}
+
+#[test]
+fn cc_the_toolbar_asks_the_stage_for_its_camera_actions() {
+    // CC14–CC17.
+    let (mut rig, ws, _) = start([1280.0, 800.0], 1.0);
+    for name in ["Recenter", "Bring Sands here", "Zoom out", "Zoom in", "Reset zoom to 100%"] {
+        rig.click(Role::Button, name);
+    }
+    assert_eq!(rig.camera, [CameraOp::Recenter, CameraOp::BringHere, CameraOp::Zoom(1.0 / 1.2), CameraOp::Zoom(1.2), CameraOp::ResetZoom]);
+    let m = ws.model();
+    rig.w().set(m.zoom, 0.05);
+    rig.pump();
+    assert_eq!(rig.text_of(rig.find(Role::Button, "Reset zoom to 100%")), "5.0%");
+    rig.click(Role::Button, "Tiling off");
+    assert_eq!(program(&mut rig, &ws), [Op::Set(Setting::Tiling(true))]);
+    assert!(rig.has(Role::Button, "Tiling on"));
+    let _ = Arc::<str>::from("");
+}

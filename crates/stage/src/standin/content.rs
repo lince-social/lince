@@ -62,12 +62,17 @@ pub struct SummaryLook {
     /// Drop shadow under the frame: offset x, offset y, sigma, spread in item-local units, and
     /// its colour. Off by default: the Summary level of the design has none.
     pub shadow: Option<([f32; 4], u32)>,
+    /// Lines of body text under the title, clipped by the box: a text-dense scene for the text
+    /// measurements (none in the design's Summary level).
+    pub body_lines: u32,
+    /// Distance between lines, logical px.
+    pub line_px: f32,
 }
 
 impl Default for SummaryLook {
     fn default() -> Self {
         use crate::scene::types::premul_rgba8;
-        SummaryLook { label_px: 11.0, label_pad: [4.0, 2.0], text_colour: premul_rgba8(226, 230, 238, 255), border_colour: premul_rgba8(96, 108, 132, 255), radius: 8.0, border: 2.0, shadow: None }
+        SummaryLook { label_px: 11.0, label_pad: [4.0, 2.0], text_colour: premul_rgba8(226, 230, 238, 255), border_colour: premul_rgba8(96, 108, 132, 255), radius: 8.0, border: 2.0, shadow: None, body_lines: 0, line_px: 13.0 }
     }
 }
 
@@ -105,6 +110,8 @@ struct Item {
     inner: Option<(u32, u32, u32)>,
     shape: ShapedLine,
     shape_valid: bool,
+    /// The body line, shaped once (only with `body_lines`).
+    body: ShapedLine,
     has_summary: bool,
     queued: bool,
 }
@@ -172,7 +179,7 @@ pub fn run(init: ContentInit, links: ContentLinks, stats: Arc<ThreadStats>) -> R
 
     let max_item = items.iter().map(|s| s.item as usize + 1).max().unwrap_or(0);
     let mut table: Vec<Item> = (0..max_item)
-        .map(|_| Item { title: String::new(), frame_colour: 0, size: [0.0, 0.0], demand: Lod::Hidden, inner: None, shape: ShapedLine::default(), shape_valid: false, has_summary: false, queued: false })
+        .map(|_| Item { title: String::new(), frame_colour: 0, size: [0.0, 0.0], demand: Lod::Hidden, inner: None, shape: ShapedLine::default(), shape_valid: false, body: ShapedLine::default(), has_summary: false, queued: false })
         .collect();
     for seed in items {
         let it = &mut table[seed.item as usize];
@@ -391,6 +398,11 @@ impl Content {
             self.shaper.shape_line(&it.title, 0, look.label_px, &mut it.shape);
             it.shape_valid = true;
             self.counts.glyphs_shaped += it.shape.glyphs.len() as u32;
+            if look.body_lines > 0 {
+                let words: Vec<&str> = it.title.split(' ').collect();
+                let body = format!("{} · {} · {} · {}", words.last().unwrap_or(&""), it.title, words.first().unwrap_or(&""), it.title.to_uppercase());
+                self.shaper.shape_line(&body, 0, look.label_px, &mut it.body);
+            }
         }
         let size = it.size;
 
@@ -412,6 +424,21 @@ impl Content {
             self.scratch.push(Prim::glyph([g.x, g.y], slot, font_inst, look.text_colour, label, clip));
             if !self.slots_scratch.contains(&slot) {
                 self.slots_scratch.push(slot);
+            }
+        }
+        for line in 1..=look.body_lines {
+            let dy = line as f32 * look.line_px;
+            for g in &it.body.glyphs {
+                let Ok((slot, visible)) = self.glyphs.get(&self.fonts, g.face, g.gid) else {
+                    continue;
+                };
+                if !visible {
+                    continue;
+                }
+                self.scratch.push(Prim::glyph([g.x, g.y + dy], slot, font_inst, look.text_colour, label, clip));
+                if !self.slots_scratch.contains(&slot) {
+                    self.slots_scratch.push(slot);
+                }
             }
         }
         let Some(range) = self.alloc.alloc(self.scratch.len() as u32) else {

@@ -42,16 +42,49 @@ pub struct Options {
     /// clock composes frames back to back, which shows their cost with CPU and GPU at full
     /// clock; the default is the reference 60 Hz.
     pub headless_hz: Option<f64>,
+    /// Text path forcing (measurements of the three paths).
+    pub text_mode: crate::stage::TextMode,
+    /// Lines of body text under each title (a text-dense scene).
+    pub body_lines: u32,
+    /// Zoom of the busy view; default the H1 overview (0.164).
+    pub zoom: Option<f64>,
+    /// Label size in logical px; default 11.
+    pub label_px: Option<f32>,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { host: HostChoice::Headless, seconds: 0.0, records: None, dump: None, glide: GlidePolicy::Glide, items: 1000, edges: 2000, second_output: true, validation: false, shadows: false, pack_summaries: false, headless_hz: None }
+        Options {
+            host: HostChoice::Headless,
+            seconds: 0.0,
+            records: None,
+            dump: None,
+            glide: GlidePolicy::Glide,
+            items: 1000,
+            edges: 2000,
+            second_output: true,
+            validation: false,
+            shadows: false,
+            pack_summaries: false,
+            headless_hz: None,
+            text_mode: crate::stage::TextMode::Auto,
+            body_lines: 0,
+            zoom: None,
+            label_px: None,
+        }
     }
 }
 
 fn rig_config(opts: &Options) -> RigConfig {
     let mut scene = SceneSpec { items: opts.items, edges: opts.edges, ..Default::default() };
+    scene.look.body_lines = opts.body_lines;
+    if let Some(z) = opts.zoom {
+        scene.zoom = z;
+    }
+    if let Some(px) = opts.label_px {
+        scene.look.label_px = px;
+        scene.look.line_px = (px * 1.2).ceil();
+    }
     if opts.shadows {
         scene.look.shadow = Some(([0.0, 6.0, 10.0, 0.0], crate::scene::types::premul_rgba8(0, 0, 0, 110)));
     }
@@ -62,7 +95,14 @@ fn rig_config(opts: &Options) -> RigConfig {
         }
         outputs
     });
-    RigConfig { host: opts.host.clone(), scene, stage: StageConfig { glide: opts.glide, pack_summaries: opts.pack_summaries, ..Default::default() }, second_output: opts.second_output, validation: opts.validation, headless_outputs }
+    RigConfig {
+        host: opts.host.clone(),
+        scene,
+        stage: StageConfig { glide: opts.glide, pack_summaries: opts.pack_summaries, text_mode: opts.text_mode, ..Default::default() },
+        second_output: opts.second_output,
+        validation: opts.validation,
+        headless_outputs,
+    }
 }
 
 fn sleep(seconds: f64) {
@@ -250,6 +290,7 @@ fn frame_stats(frames: &[FrameRec], t0: Ns, t1: Ns, period: u64) -> Value {
             "host_present": round(mean(&|r| r.t_committed - r.t_submitted) / 1e6, 4),
         },
         "gpu_ms": ms_summary(f.iter().filter(|r| r.gpu_total_ns != 0).map(|r| r.gpu_total_ns as u64).collect()),
+        "fragments_per_frame_mean": round(mean(&|r| r.fragments), 0),
         // From submission to the fence: the frame's GPU time plus its wait behind other users
         // of the GPU. This, not the frame's own time, is what the lead has to cover.
         "submit_to_complete_ms": ms_summary(f.iter().filter(|r| r.t_gpu_done != 0).map(|r| r.t_gpu_done.saturating_sub(r.t_submitted)).collect()),
@@ -444,6 +485,8 @@ fn run_window(scenario: &str, opts: &Options, default_seconds: f64, start: impl 
             "settled_afterwards": settled,
             "glide_policy": format!("{glide:?}"),
             "summaries_packed": packed,
+            "text_mode": format!("{:?}", opts.text_mode),
+            "body_lines": opts.body_lines,
             "bring_up_ms": round(bring_up_ms, 1),
             "notes": notes,
         }),

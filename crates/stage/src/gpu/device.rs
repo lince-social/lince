@@ -34,6 +34,16 @@ pub struct DeviceInfo {
     pub incremental_present: bool,
     pub validation: bool,
     pub memory_types: Vec<String>,
+    /// Fragment-shader invocation counts per frame (`pipelineStatisticsQuery`), for measurements.
+    pub pipeline_statistics: bool,
+    /// Import of other programs' buffers: dmabuf with DRM format modifiers, and the extensions
+    /// it needs (C7).
+    pub dmabuf_import: bool,
+    /// Sampled images indexed per prim in the fragment stage (images and program surfaces).
+    pub sampled_image_non_uniform: bool,
+    /// DRM primary and render node of the device as (major, minor), when the driver reports them.
+    pub drm_primary: Option<(i64, i64)>,
+    pub drm_render: Option<(i64, i64)>,
 }
 
 impl DeviceInfo {
@@ -56,6 +66,11 @@ impl DeviceInfo {
             incremental_present: false,
             validation: false,
             memory_types: Vec::new(),
+            pipeline_statistics: false,
+            dmabuf_import: false,
+            sampled_image_non_uniform: false,
+            drm_primary: None,
+            drm_render: None,
         }
     }
 }
@@ -164,6 +179,11 @@ impl Gpu {
         };
 
         let mut dev_exts: Vec<*const i8> = vec![ash::khr::external_fence_fd::NAME.as_ptr()];
+        if picked.info.dmabuf_import {
+            for n in DMABUF_EXTENSIONS {
+                dev_exts.push(n.as_ptr());
+            }
+        }
         if cfg.wsi {
             dev_exts.push(ash::khr::swapchain::NAME.as_ptr());
             if picked.incremental_present {
@@ -173,8 +193,13 @@ impl Gpu {
         let f10 = vk::PhysicalDeviceFeatures::default()
             .multi_draw_indirect(true)
             .draw_indirect_first_instance(true)
-            .shader_storage_buffer_array_dynamic_indexing(true);
-        let mut f12 = vk::PhysicalDeviceVulkan12Features::default().shader_storage_buffer_array_non_uniform_indexing(true);
+            .shader_storage_buffer_array_dynamic_indexing(true)
+            .shader_sampled_image_array_dynamic_indexing(picked.info.sampled_image_non_uniform)
+            .pipeline_statistics_query(picked.info.pipeline_statistics);
+        let mut f12 = vk::PhysicalDeviceVulkan12Features::default()
+            .shader_storage_buffer_array_non_uniform_indexing(true)
+            .shader_sampled_image_array_non_uniform_indexing(picked.info.sampled_image_non_uniform)
+            .runtime_descriptor_array(picked.info.sampled_image_non_uniform);
         let mut f13 = vk::PhysicalDeviceVulkan13Features::default().dynamic_rendering(true).synchronization2(true);
         let mut f2 = vk::PhysicalDeviceFeatures2::default().features(f10).push_next(&mut f12).push_next(&mut f13);
         let prio = [1.0f32];
@@ -267,6 +292,9 @@ fn pick_device(instance: &ash::Instance, cfg: DeviceConfig) -> GpuResult<Picked>
     best.map(|(_, p)| p).ok_or_else(|| GpuError::Missing(format!("no suitable Vulkan 1.3 device ({})", reasons.join("; "))))
 }
 
+/// Device extensions the import of program buffers needs: dmabuf with DRM format modifiers.
+const DMABUF_EXTENSIONS: [&CStr; 4] = [ash::khr::external_memory_fd::NAME, ash::ext::external_memory_dma_buf::NAME, ash::ext::image_drm_format_modifier::NAME, ash::ext::queue_family_foreign::NAME];
+
 fn check_device(instance: &ash::Instance, pdev: vk::PhysicalDevice, cfg: DeviceConfig) -> Result<(u32, Picked), String> {
     // SAFETY: all calls below are queries on a physical device handle that came from `instance`;
     // the output structures live on this stack frame.
@@ -305,6 +333,21 @@ fn check_device(instance: &ash::Instance, pdev: vk::PhysicalDevice, cfg: DeviceC
         missing.push("VK_KHR_swapchain");
     }
     let incremental_present = cfg.wsi && has(ash::khr::incremental_present::NAME);
+    let dmabuf_import = DMABUF_EXTENSIONS.iter().all(|n| has(n));
+    // The DRM nodes of the device, for the dmabuf feedback of the protocol (linux-dmabuf v4).
+    let (mut drm_primary, mut drm_render) = (None, None);
+    if has(ash::ext::physical_device_drm::NAME) {
+        let mut drm = vk::PhysicalDeviceDrmPropertiesEXT::default();
+        let mut p2 = vk::PhysicalDeviceProperties2::default().push_next(&mut drm);
+        // SAFETY: a query on a physical device of this instance; the output chain lives here.
+        unsafe { instance.get_physical_device_properties2(pdev, &mut p2) };
+        if drm.has_primary == vk::TRUE {
+            drm_primary = Some((drm.primary_major, drm.primary_minor));
+        }
+        if drm.has_render == vk::TRUE {
+            drm_render = Some((drm.render_major, drm.render_minor));
+        }
+    }
 
     // A fence must be exportable as a sync file: that is how frame completion reaches epoll.
     let fence_info = vk::PhysicalDeviceExternalFenceInfo::default().handle_type(vk::ExternalFenceHandleTypeFlags::SYNC_FD);
@@ -353,6 +396,11 @@ fn check_device(instance: &ash::Instance, pdev: vk::PhysicalDevice, cfg: DeviceC
         incremental_present,
         validation: false,
         memory_types: Vec::new(),
+        pipeline_statistics: f10.pipeline_statistics_query == vk::TRUE,
+        dmabuf_import,
+        sampled_image_non_uniform: f12.shader_sampled_image_array_non_uniform_indexing == vk::TRUE && f12.runtime_descriptor_array == vk::TRUE && f10.shader_sampled_image_array_dynamic_indexing == vk::TRUE,
+        drm_primary,
+        drm_render,
     };
     Ok((rank, Picked { pdev, queue_family: queue_family as u32, incremental_present, info }))
 }

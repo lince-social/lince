@@ -15,6 +15,10 @@
 //!             --shadows                  drop shadows under Summary frames
 //!             --pack-summaries           fallback: one Stage-owned stream for all Summary items
 //!             --hz N                     refresh rate of the headless busy output (1000: back to back)
+//!             --text-mode M              auto | exact | ladder | curve | none (measurements)
+//!             --body-lines N             lines of body text under each title (text-dense scene)
+//!             --zoom Z                   zoom of the busy view (default 0.164)
+//!             --label-px N               label size in logical px (default 11)
 //!             --fullscreen               nested host: fullscreen windows
 //!             --validation               enable the Vulkan validation layer when installed
 //! ```
@@ -23,12 +27,14 @@ use lince_stage::gpu::{DeviceConfig, Gpu};
 use lince_stage::host::nested::NestedOptions;
 use lince_stage::proof::HostChoice;
 use lince_stage::proof::scenarios::{self, Options};
-use lince_stage::stage::GlidePolicy;
+use lince_stage::stage::{GlidePolicy, TextMode};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 fn usage() -> ExitCode {
-    eprintln!("usage: stage-proof <idle|h1-synthetic|pan|typing|probe> [--host headless|nested] [--seconds N] [--records FILE] [--dump FILE.ppm] [--snap] [--items N] [--edges N] [--one-output] [--shadows] [--pack-summaries] [--hz N] [--fullscreen] [--validation]");
+    eprintln!(
+        "usage: stage-proof <idle|h1-synthetic|pan|typing|probe> [--host headless|nested|null] [--seconds N] [--records FILE] [--dump FILE.ppm] [--snap] [--items N] [--edges N] [--one-output] [--shadows] [--pack-summaries] [--hz N] [--text-mode auto|exact|ladder|curve|none] [--body-lines N] [--zoom Z] [--label-px N] [--fullscreen] [--validation]"
+    );
     ExitCode::from(2)
 }
 
@@ -39,6 +45,7 @@ fn main() -> ExitCode {
     };
     let mut opts = Options::default();
     let mut nested = false;
+    let mut null = false;
     let mut nested_opts = NestedOptions::default();
     while let Some(arg) = args.next() {
         let mut value = |what: &str| args.next().ok_or_else(|| format!("{what} needs a value"));
@@ -47,6 +54,7 @@ fn main() -> ExitCode {
                 "--host" => match value("--host")?.as_str() {
                     "headless" => nested = false,
                     "nested" => nested = true,
+                    "null" => null = true,
                     other => return Err(format!("unknown host {other:?}")),
                 },
                 "--seconds" => opts.seconds = value("--seconds")?.parse().map_err(|e| format!("--seconds: {e}"))?,
@@ -59,6 +67,19 @@ fn main() -> ExitCode {
                 "--shadows" => opts.shadows = true,
                 "--pack-summaries" => opts.pack_summaries = true,
                 "--hz" => opts.headless_hz = Some(value("--hz")?.parse().map_err(|e| format!("--hz: {e}"))?),
+                "--text-mode" => {
+                    opts.text_mode = match value("--text-mode")?.as_str() {
+                        "auto" => TextMode::Auto,
+                        "exact" => TextMode::Exact,
+                        "ladder" => TextMode::Ladder,
+                        "curve" => TextMode::Curve,
+                        "none" => TextMode::None,
+                        other => return Err(format!("unknown text mode {other:?}")),
+                    }
+                }
+                "--body-lines" => opts.body_lines = value("--body-lines")?.parse().map_err(|e| format!("--body-lines: {e}"))?,
+                "--zoom" => opts.zoom = Some(value("--zoom")?.parse().map_err(|e| format!("--zoom: {e}"))?),
+                "--label-px" => opts.label_px = Some(value("--label-px")?.parse().map_err(|e| format!("--label-px: {e}"))?),
                 "--fullscreen" => nested_opts.fullscreen = true,
                 "--validation" => opts.validation = true,
                 other => return Err(format!("unknown option {other:?}")),
@@ -72,6 +93,8 @@ fn main() -> ExitCode {
     }
     if nested {
         opts.host = HostChoice::Nested(nested_opts);
+    } else if null {
+        opts.host = HostChoice::Null;
     }
 
     if scenario == "probe" {

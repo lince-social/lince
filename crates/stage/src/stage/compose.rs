@@ -356,6 +356,7 @@ impl<H: Host> Stage<H> {
             t_presented: 0,
             gpu_ns: [0; 6],
             gpu_total_ns: 0,
+            fragments: 0,
             cpu_ns,
             n,
             late: false,

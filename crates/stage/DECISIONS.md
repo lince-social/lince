@@ -412,6 +412,33 @@ differently from what it says; **interim** something that stands in until a late
   which gave the caret in item space). A field inside a Stage-owned scroller does not know the
   scroll offset; with the node named, the Stage maps the caret through the current transform.
 
+- **D-63 — The curve path solves its quadratics in the cancellation-free form** (deviation from
+  the Slug solver as published). Slug tests `|a| < 1/65536` for the linear case, a threshold made
+  for em-normalised coordinates. Curve data here is in font units (thousands); a straight segment
+  crossed at a height that is not a whole unit gets `a ≈ 10⁻⁴` from rounding, the quadratic branch
+  cancels, and the crossing lands at the segment's end: 265 stray pixels over printable ASCII at
+  three sizes and four offsets. The roots t1 = (b − d)/a and t2 = (b + d)/a are computed as c/q
+  and q/a with q = b ± d, which is exact for lines and needs no threshold; the unused root of a
+  line is infinite and never selected by the root code. A test scans for stray pixels.
+
+- **D-64 — Ladder and curve quads are laid in the node's frame; exact quads in device pixels**
+  (reading of C6.3). The ladder raster and the outline are rectangles in font units mapped through
+  the node's two axes, so a scaled or rotated item, or a non-axis-aligned view, draws them in place;
+  the exact path stays a snapped, axis-aligned device quad, as it only serves axis-aligned text.
+
+- **D-65 — Curves are built for every glyph when Content defines it; ladder sets are filled when
+  text starts to glide or a view starts to scale** (reading of C6.5). The curve path is the
+  fallback that can draw any glyph (T2), including one whose raster has not arrived, so its data
+  must exist before the glyph is first drawn; a glyph costs 20–50 µs of worker time once. Ladder
+  requests come from `ensure_item_text` when a row gets `GLIDE` (labels at `px_per_logical`, Live
+  text at the view's scale), and per view when its zoom enters a new half-octave while `SCALING`.
+  A placement drawn while a glyph's curves or raster were on their way is damaged when they land.
+
+- **D-66 — Frames count their fragment-shader invocations when the device has pipeline
+  statistics** (measurement). P0's decision rule for the text paths is per fragment, and the three
+  paths cover glyphs with quads of different sizes; a pipeline-statistics query around the output
+  pass gives the exact count per frame (`FrameRec::fragments`).
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

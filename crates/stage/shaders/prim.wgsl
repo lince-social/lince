@@ -743,19 +743,25 @@ fn root_code(y1: f32, y2: f32, y3: f32) -> u32 {
     return (0x2E74u >> i) & 3u;
 }
 
-// The x of the two crossings of the ray along +x through the origin with a quadratic curve.
+// The x of the two crossings of the ray along +x through the origin with a quadratic curve: the
+// roots (b − d)/a and (b + d)/a in the cancellation-free form c/q, q/a (q = b ± d), exact for the
+// straight segments whose `a` is not exactly zero after rounding (DECISIONS.md D-63).
 fn solve_quad(p1: vec2<f32>, p2: vec2<f32>, p3: vec2<f32>) -> vec2<f32> {
     let a = p1 - 2.0 * p2 + p3;
     let b = p1 - p2;
+    let d = sqrt(max(b.y * b.y - a.y * p1.y, 0.0));
+    var q = select(b.y - d, b.y + d, b.y >= 0.0);
+    if abs(q) < 1e-30 {
+        q = select(-1e-30, 1e-30, q >= 0.0);
+    }
     var t1: f32;
     var t2: f32;
-    if abs(a.y) < 1.0 / 65536.0 {
-        t1 = p1.y * 0.5 / b.y;
-        t2 = t1;
+    if b.y >= 0.0 {
+        t1 = p1.y / q;
+        t2 = q / a.y;
     } else {
-        let d = sqrt(max(b.y * b.y - a.y * p1.y, 0.0));
-        t1 = (b.y - d) / a.y;
-        t2 = (b.y + d) / a.y;
+        t1 = q / a.y;
+        t2 = p1.y / q;
     }
     return vec2<f32>((a.x * t1 - b.x * 2.0) * t1 + p1.x, (a.x * t2 - b.x * 2.0) * t2 + p1.x);
 }

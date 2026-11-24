@@ -144,6 +144,8 @@ pub struct FrameRec {
     /// Per pass, from timestamp queries: [table copies and uploads, output pass, 0, 0, 0, 0].
     pub gpu_ns: [u32; 6],
     pub gpu_total_ns: u32,
+    /// Fragment-shader invocations of the frame (pipeline statistics); 0 when not measured.
+    pub fragments: u64,
     /// CPU time of the Stage thread spent in `compose` for this frame.
     pub cpu_ns: u32,
     pub n: FrameCounts,

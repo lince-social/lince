@@ -123,6 +123,8 @@ pub struct FrameTimes {
     pub total_ns: u32,
     /// False when the queries were not available (never expected once the fence has signalled).
     pub valid: bool,
+    /// Fragment-shader invocations of the frame's passes; 0 without pipeline statistics.
+    pub fragments: u64,
 }
 
 struct Slot {
@@ -140,6 +142,8 @@ pub struct FramePool {
     cmd_pool: vk::CommandPool,
     slots: Vec<Slot>,
     queries: vk::QueryPool,
+    /// One pipeline-statistics query per slot (fragment invocations), when the device has them.
+    stats: vk::QueryPool,
     staging: StagingRing,
     last_submitted: u64,
     ns_per_tick: f64,
@@ -166,6 +170,7 @@ impl FramePool {
             cmd_pool,
             slots: Vec::with_capacity(FRAME_SLOTS),
             queries: vk::QueryPool::null(),
+            stats: vk::QueryPool::null(),
             staging,
             last_submitted: 0,
             ns_per_tick: shared.info.timestamp_period_ns as f64,
@@ -175,6 +180,14 @@ impl FramePool {
         let q_info = vk::QueryPoolCreateInfo::default().query_type(vk::QueryType::TIMESTAMP).query_count(FRAME_SLOTS as u32 * QUERIES_PER_FRAME);
         // SAFETY: valid create info.
         this.queries = unsafe { dev.create_query_pool(&q_info, None) }.ctx("vkCreateQueryPool")?;
+        if shared.info.pipeline_statistics {
+            let s_info = vk::QueryPoolCreateInfo::default()
+                .query_type(vk::QueryType::PIPELINE_STATISTICS)
+                .query_count(FRAME_SLOTS as u32)
+                .pipeline_statistics(vk::QueryPipelineStatisticFlags::FRAGMENT_SHADER_INVOCATIONS);
+            // SAFETY: valid create info; the feature was enabled at device creation.
+            this.stats = unsafe { dev.create_query_pool(&s_info, None) }.ctx("vkCreateQueryPool(statistics)")?;
+        }
         let alloc = vk::CommandBufferAllocateInfo::default().command_pool(cmd_pool).level(vk::CommandBufferLevel::PRIMARY).command_buffer_count(FRAME_SLOTS as u32);
         // SAFETY: the pool is live.
         let cbs = unsafe { dev.allocate_command_buffers(&alloc) }.ctx("vkAllocateCommandBuffers")?;
@@ -236,6 +249,9 @@ impl FramePool {
         unsafe {
             dev.begin_command_buffer(cb, &begin).ctx("vkBeginCommandBuffer")?;
             dev.cmd_reset_query_pool(cb, self.queries, first_query, QUERIES_PER_FRAME);
+            if self.stats != vk::QueryPool::null() {
+                dev.cmd_reset_query_pool(cb, self.stats, slot as u32, 1);
+            }
             dev.cmd_write_timestamp2(cb, vk::PipelineStageFlags2::ALL_COMMANDS, self.queries, first_query);
         }
         self.staging.begin_frame();
@@ -293,6 +309,14 @@ impl FramePool {
             times.total_ns = ns(data[0][0], data[2][0]);
             times.valid = true;
         }
+        if self.stats != vk::QueryPool::null() {
+            let mut st = [[0u64; 2]; 1];
+            // SAFETY: the query belongs to this slot, whose frame has completed; no WAIT flag.
+            let ok = unsafe { self.shared.device.get_query_pool_results(self.stats, slot as u32, &mut st, vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WITH_AVAILABILITY) };
+            if ok.is_ok() && st[0][1] != 0 {
+                times.fragments = st[0][0];
+            }
+        }
         times
     }
 }
@@ -309,6 +333,9 @@ impl Drop for FramePool {
             }
             if self.queries != vk::QueryPool::null() {
                 dev.destroy_query_pool(self.queries, None);
+            }
+            if self.stats != vk::QueryPool::null() {
+                dev.destroy_query_pool(self.stats, None);
             }
             dev.destroy_command_pool(self.cmd_pool, None);
         }
@@ -539,6 +566,10 @@ impl<'a> FrameEncoder<'a> {
             .store_op(vk::AttachmentStoreOp::STORE)];
         let area = vk::Rect2D { offset: vk::Offset2D { x: 0, y: 0 }, extent: vk::Extent2D { width: target.width, height: target.height } };
         let info = vk::RenderingInfo::default().render_area(area).layer_count(1).color_attachments(&attachments);
+        if self.pool.stats != vk::QueryPool::null() {
+            // SAFETY: the query was reset at the head of this command buffer and is not active.
+            unsafe { self.dev().cmd_begin_query(self.cb, self.pool.stats, self.slot as u32, vk::QueryControlFlags::empty()) };
+        }
         // SAFETY: the view belongs to a live image in COLOR_ATTACHMENT_OPTIMAL (barrier above).
         unsafe { self.dev().cmd_begin_rendering(self.cb, &info) };
         self.in_pass = Some(PassState { image: target.image, rest_layout: target.rest_layout });
@@ -622,6 +653,10 @@ impl<'a> FrameEncoder<'a> {
         };
         // SAFETY: a pass is open on this command buffer.
         unsafe { self.dev().cmd_end_rendering(self.cb) };
+        if self.pool.stats != vk::QueryPool::null() {
+            // SAFETY: the query was begun with the pass, outside the rendering instance.
+            unsafe { self.dev().cmd_end_query(self.cb, self.pool.stats, self.slot as u32) };
+        }
         if pass.rest_layout != vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL {
             use vk::AccessFlags2 as A;
             use vk::PipelineStageFlags2 as S;
@@ -700,9 +735,14 @@ impl Drop for FrameEncoder<'_> {
             // Abandoned frame: nothing was submitted, so the staging bytes are free again and
             // the slot was never marked busy. The command buffer is reset by its next `begin`.
             if self.in_pass.take().is_some() {
-                // SAFETY: a pass is open on this command buffer; closing it keeps the buffer
-                // in a valid recording state until it is reset.
-                unsafe { self.pool.shared.device.cmd_end_rendering(self.cb) };
+                // SAFETY: a pass is open on this command buffer; closing it (and its query) keeps
+                // the buffer in a valid recording state until it is reset.
+                unsafe {
+                    self.pool.shared.device.cmd_end_rendering(self.cb);
+                    if self.pool.stats != vk::QueryPool::null() {
+                        self.pool.shared.device.cmd_end_query(self.cb, self.pool.stats, self.slot as u32);
+                    }
+                }
             }
             self.pool.staging.abort_frame();
         }

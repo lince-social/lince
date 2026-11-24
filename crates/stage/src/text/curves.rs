@@ -211,17 +211,17 @@ pub fn build(db: &FontDb, face: FaceId, gid: u16) -> Option<Vec<u32>> {
 }
 
 /// The two crossings of the ray along +x through the origin with the curve `p` (relative to the
-/// sample), as x coordinates; the Slug solver.
+/// sample), as x coordinates: the roots t1 = (b − d)/a and t2 = (b + d)/a of the Slug solver,
+/// computed in the cancellation-free form (t = c/q and q/a with q = b ± d). Coordinates are font
+/// units (thousands), where a straight segment's `a` is never exactly zero after rounding, so the
+/// formula must not depend on a threshold for the linear case (DECISIONS.md D-63).
 fn solve(p1: [f32; 2], p2: [f32; 2], p3: [f32; 2]) -> (f32, f32) {
     let a = [p1[0] - 2.0 * p2[0] + p3[0], p1[1] - 2.0 * p2[1] + p3[1]];
     let b = [p1[0] - p2[0], p1[1] - p2[1]];
-    let (t1, t2) = if a[1].abs() < 1.0 / 65536.0 {
-        let t = p1[1] * 0.5 / b[1];
-        (t, t)
-    } else {
-        let d = (b[1] * b[1] - a[1] * p1[1]).max(0.0).sqrt();
-        ((b[1] - d) / a[1], (b[1] + d) / a[1])
-    };
+    let d = (b[1] * b[1] - a[1] * p1[1]).max(0.0).sqrt();
+    let q = if b[1] >= 0.0 { b[1] + d } else { b[1] - d };
+    let q = if q.abs() < 1e-30 { 1e-30f32.copysign(q) } else { q };
+    let (t1, t2) = if b[1] >= 0.0 { (p1[1] / q, q / a[1]) } else { (q / a[1], p1[1] / q) };
     ((a[0] * t1 - b[0] * 2.0) * t1 + p1[0], (a[0] * t2 - b[0] * 2.0) * t2 + p1[0])
 }
 
@@ -414,3 +414,52 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod stray {
+    use super::*;
+    use crate::text::font::ui_font_db;
+    use swash::scale::{Render, ScaleContext, Source};
+    use swash::zeno::{Format, Vector};
+
+    /// No pixel gets ink from the curve path where the reference raster has none, for every glyph
+    /// of the UI face's printable ASCII at three sizes and four sub-pixel offsets. (Before D-63, a
+    /// straight segment crossed at a non-integral height gave a root at its end: 265 such pixels.)
+    #[test]
+    fn no_stray_pixels() {
+        let db = ui_font_db().unwrap();
+        let face = db.face(0).unwrap();
+        let font = swash::FontRef::from_index(&face.data, 0).unwrap();
+        let upem = face.units_per_em as f32;
+        let mut ctx = ScaleContext::new();
+        let mut found = 0;
+        for ch in '!'..='~' {
+            let g = font.charmap().map(ch);
+            let Some(words) = build(&db, 0, g) else { continue };
+            for ppem in [11.0f32, 14.0, 17.0] {
+                for off in [0.0f32, 0.25, 0.5, 0.75] {
+                    let mut scaler = ctx.builder(font).size(ppem).hint(false).build();
+                    let Some(img) = Render::new(&[Source::Outline]).format(Format::Alpha).offset(Vector::new(off, 0.0)).render(&mut scaler, g) else { continue };
+                    let p = img.placement;
+                    let ppu = ppem / upem;
+                    for j in -2..p.height as i32 + 2 {
+                        for i in -2..p.width as i32 + 2 {
+                            let inside = i >= 0 && j >= 0 && i < p.width as i32 && j < p.height as i32;
+                            let reference = if inside { img.data[(j * p.width as i32 + i) as usize] as f32 / 255.0 } else { 0.0 };
+                            let q = [(p.left as f32 + i as f32 + 0.5 - off) / ppu, (p.top as f32 - j as f32 - 0.5) / ppu];
+                            let c = coverage(&words, q, [ppu, ppu]);
+                            if c > 0.25 && reference < 0.02 {
+                                found += 1;
+                                if found < 30 {
+                                    eprintln!("{ch:?} ppem {ppem} off {off}: pixel ({i},{j}) curve {c:.2} reference {reference:.2} q {q:?}");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(found, 0, "stray pixels");
+    }
+}
+

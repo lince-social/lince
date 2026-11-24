@@ -927,6 +927,21 @@ differently from what it says; **interim** something that stands in until a late
   in `GENERAL` after, as program buffers are (D-68). `Host::render_done(o, serial, fence)` hands
   the host the frame's render-finished sync file just before `present`, for `IN_FENCE_FD`.
 
+- **DR-19 — Every raster batch is uploaded by a frame, also one that names no placement** (C6.5;
+  found by Content's real-Stage test). The next frame of any output uploads a batch, and a batch
+  damages the placements it names. The curves of glyphs nothing draws yet name none (Content
+  defines glyphs as it shapes, and a typed character whose exact rasters are present makes only
+  such a batch): nothing composed, the batch stayed pending, and `text_quiet` stayed false with
+  the Stage idle, so `settle` never returned. Such a batch now makes output 0 compose. Test:
+  text_quiet_null.
+
+- **DR-20 — The loop's re-check after arming covers the Stage's own workers** (`02a` §1.1's
+  protocol). The picture, capture-write and shared-memory copy workers reply through rings that
+  wake the Stage, but `has_mail` did not look at them: a result sent while the wake was disarmed
+  (the Stage busy with the previous result) fired nothing, and the idle Stage then slept on it
+  (a newer picture never landed in 7 of 25 runs of images_null). `Surfaces::has_mail` covers the
+  three. Test: images_null's replacement runs four rounds.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

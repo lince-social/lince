@@ -257,6 +257,12 @@ impl std::fmt::Debug for Surfaces {
 }
 
 impl Surfaces {
+    /// One of the Stage's own workers (shared-memory copies, pictures, capture writes) has
+    /// results the Stage has not taken yet. Part of the loop's re-check after arming its wake.
+    pub(crate) fn has_mail(&self) -> bool {
+        self.upload_rx.as_ref().is_some_and(|rx| !rx.is_empty()) || self.images.has_mail() || self.captures.has_mail()
+    }
+
     /// The window a surface belongs to.
     pub(crate) fn window_of(&self, surface: u64) -> Option<u32> {
         self.surfaces.get(&surface)?.window

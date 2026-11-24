@@ -861,7 +861,7 @@ impl<H: Host> Stage<H> {
     // ── the loop ────────────────────────────────────────────────────────────────────────────
 
     fn has_mail(&self) -> bool {
-        !self.links.txn_rx.is_empty() || !self.links.dyn_evt.is_empty() || !self.links.raster_rx.is_empty() || !self.links.ctl_rx.is_empty()
+        !self.links.txn_rx.is_empty() || !self.links.dyn_evt.is_empty() || !self.links.raster_rx.is_empty() || !self.links.ctl_rx.is_empty() || self.surfaces.has_mail()
     }
 
     /// Runs until `StageCtl::Stop`, with no protocol front end: surface events go to the shared
@@ -1556,6 +1556,14 @@ impl<H: Host> Stage<H> {
             for &row in &done.rows {
                 let bounds = self.row_text_bounds(row);
                 self.damage_row(row, &bounds);
+            }
+            // The next frame of any output uploads the batch. One that names no placement (the
+            // curves of glyphs nothing draws yet) damages nothing: output 0 composes for it, or
+            // it would wait for an unrelated change and the text would never be quiet (DR-19).
+            if done.rows.is_empty()
+                && let Some(out) = self.outputs.first_mut()
+            {
+                out.dirty = true;
             }
             self.text.raster_done(done);
             any = true;

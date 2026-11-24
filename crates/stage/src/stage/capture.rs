@@ -212,6 +212,11 @@ impl std::fmt::Debug for Captures {
 }
 
 impl Captures {
+    /// The worker finished writes the Stage has not taken yet (see `Images::has_mail`).
+    pub(crate) fn has_mail(&self) -> bool {
+        self.worker.as_ref().is_some_and(|w| !w.rx.is_empty())
+    }
+
     /// Whether output `o` must compose for a capture, damage or not.
     pub(crate) fn wants_frame(&self, o: usize) -> bool {
         self.queued.iter().any(|r| r.ready && r.carrier == o && !self.shm_busy(r))

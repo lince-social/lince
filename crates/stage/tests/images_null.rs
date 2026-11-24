@@ -154,20 +154,24 @@ fn a_newer_picture_replaces_the_old_one_when_it_lands_and_the_newest_request_win
     assert_eq!(stage.status.image_bytes.load(Ordering::Relaxed), small);
 
     // Two requests for the slot in one turn: the first (large) never lands; the second does,
-    // and only then is the old texture dropped.
-    let big = (1024, 1024);
-    let newest = (96, 48);
-    content.push(Txn {
-        shell: vec![
-            ShellRequest::Image { slot: SLOT, width: big.0, height: big.1, pixels: pixels(big.0, big.1, [255, 0, 0, 255]) },
-            ShellRequest::Image { slot: SLOT, width: newest.0, height: newest.1, pixels: pixels(newest.0, newest.1, [0, 255, 0, 255]) },
-        ],
-        ..Default::default()
-    });
-    assert!(stage.wait_until(Duration::from_secs(10), |s| s.images_landed.load(Ordering::Relaxed) == 2), "the newest lands");
-    assert!(stage.settle(Duration::from_millis(100), Duration::from_secs(10)));
-    assert_eq!(landed(&stage), 2, "the superseded request never landed");
-    assert_eq!(stage.status.image_bytes.load(Ordering::Relaxed), image_bytes(newest.0, newest.1, full_levels(newest.0, newest.1)), "only the newest texture is held");
+    // and only then is the old texture dropped. Four rounds: the newest one's result often
+    // arrives while the Stage is still busy with the first one's, which it must not miss.
+    for round in 0..4u32 {
+        let big = (1024, 1024);
+        let newest = (96 + 8 * round, 48);
+        content.push(Txn {
+            shell: vec![
+                ShellRequest::Image { slot: SLOT, width: big.0, height: big.1, pixels: pixels(big.0, big.1, [255, 0, 0, 255]) },
+                ShellRequest::Image { slot: SLOT, width: newest.0, height: newest.1, pixels: pixels(newest.0, newest.1, [0, 255, 0, 255]) },
+            ],
+            ..Default::default()
+        });
+        let expect = 2 + round as u64;
+        assert!(stage.wait_until(Duration::from_secs(10), |s| s.images_landed.load(Ordering::Relaxed) == expect), "the newest lands (round {round})");
+        assert!(stage.settle(Duration::from_millis(100), Duration::from_secs(10)));
+        assert_eq!(landed(&stage), expect, "the superseded request never landed");
+        assert_eq!(stage.status.image_bytes.load(Ordering::Relaxed), image_bytes(newest.0, newest.1, full_levels(newest.0, newest.1)), "only the newest texture is held");
+    }
     content.drain();
     assert!(!content.events.iter().any(|e| matches!(e, UiEvent::ImageFailed { .. })));
     stage.stop().unwrap();

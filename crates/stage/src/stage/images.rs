@@ -164,6 +164,13 @@ impl std::fmt::Debug for Images {
 }
 
 impl Images {
+    /// The worker finished pictures the Stage has not taken yet. The Stage's loop checks this
+    /// after it arms its wake, as it checks every ring that wakes it: a result sent while the
+    /// wake was disarmed fires nothing.
+    pub(crate) fn has_mail(&self) -> bool {
+        self.worker.as_ref().is_some_and(|w| !w.rx.is_empty())
+    }
+
     /// An upload waits for frames.
     pub(crate) fn has_copies(&self) -> bool {
         !self.queue.is_empty()

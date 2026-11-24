@@ -58,9 +58,6 @@ pub enum AreaStatus {
     Paused(PauseReason),
 }
 
-/// The Record field an Area's quantity writes go to (the Program sets it from the schema).
-pub const QUANTITY_FIELD: crate::bus::FieldId = 2;
-
 /// The Content thread's state.
 pub struct Content {
     pub w: World,
@@ -214,8 +211,13 @@ impl Content {
         match ev {
             DynContentEvent::Write { world, change, .. } => {
                 let record = change.record;
+                // The quantity field by name, from the Program's catalogue.
+                let Some(qf) = self.w.schema.id("quantity") else {
+                    self.dyn_out.push(DynCmd::Receipt { world, record, accepted: false });
+                    return;
+                };
                 let quantity = change.quantity.map(|op| {
-                    let cur = self.w.store.peek(record, QUANTITY_FIELD);
+                    let cur = self.w.store.peek(record, qf);
                     let cur = match cur {
                         crate::bus::Value::Int(i) => i as f64,
                         crate::bus::Value::Float(f) => f,
@@ -230,7 +232,7 @@ impl Content {
                         QuantityOp::Div(d) => if dec(d) != 0.0 { cur / dec(d) } else { cur },
                     };
                     let value = if v.fract() == 0.0 && v.abs() < 9.0e15 { crate::bus::Value::Int(v as i64) } else { crate::bus::Value::Float(v) };
-                    (QUANTITY_FIELD, value)
+                    (qf, value)
                 });
                 let id = self.w.mutate_change(record, quantity, change.assert.into(), change.retract.into(), change.assign.into(), change.unassign.into());
                 self.dyn_pending.insert(id, (world, record));
@@ -607,19 +609,21 @@ impl Content {
         !self.deferred.is_empty() || !self.bus.is_empty() || self.w.rt.pending()
     }
 
-    /// Runs the thread until `UiEvent::Stop` (the real loop over the wire rings).
-    pub fn run(mut self, mut ends: ContentEnds) -> Content {
+    /// Runs the thread until `UiEvent::Stop` (the real loop over the wire rings and the bus).
+    pub fn run(mut self, mut ends: ContentEnds, mut bus: Option<crate::bus::BusEnds>) -> Content {
         let label = ends.heartbeat.label("turn");
         let unit_label = ends.heartbeat.label("deferred unit");
         while !self.stop {
             ends.wake.arm();
-            if ends.ui_rx.is_empty() && ends.dyn_rx.is_empty() && !self.has_work() {
+            let bus_empty = bus.as_ref().is_none_or(|b| b.rx.is_empty());
+            if ends.ui_rx.is_empty() && ends.dyn_rx.is_empty() && bus_empty && !self.has_work() {
                 ends.heartbeat.end();
                 std::thread::park();
             }
             ends.wake.disarm();
             ends.heartbeat.begin(label, now_ns());
             ends.txn_tx.flush();
+            ends.dyn_tx.flush();
             while let Some(m) = ends.free_rx.recv() {
                 self.free(m);
             }
@@ -632,12 +636,15 @@ impl Content {
             while let Some(ev) = ends.dyn_rx.recv() {
                 self.dynamics(ev);
             }
+            if let Some(b) = &mut bus {
+                while let Some(env) = b.rx.recv() {
+                    self.bus.push_back(env);
+                }
+            }
             if let Some(t) = self.turn() {
                 ends.txn_tx.send(t);
             }
-            for c in self.dyn_out.drain(..) {
-                ends.dyn_tx.send(c);
-            }
+            self.send_out(&mut ends, &mut bus);
             // Deferred units while no input waits; each unit's work is published.
             while ends.ui_rx.is_empty() && !self.stop && !self.deferred.is_empty() {
                 ends.heartbeat.begin(unit_label, now_ns());
@@ -645,10 +652,23 @@ impl Content {
                 if let Some(t) = self.turn() {
                     ends.txn_tx.send(t);
                 }
+                self.send_out(&mut ends, &mut bus);
             }
         }
         ends.heartbeat.end();
         self
+    }
+
+    /// Requests for the backend and commands for Dynamics leave after each turn.
+    fn send_out(&mut self, ends: &mut ContentEnds, bus: &mut Option<crate::bus::BusEnds>) {
+        for c in self.dyn_out.drain(..) {
+            ends.dyn_tx.send(c);
+        }
+        if let Some(b) = bus {
+            for r in self.w.store.out.drain(..) {
+                (b.req)(r);
+            }
+        }
     }
 
     /// The store, for the Program to drain requests from.

@@ -279,10 +279,11 @@ fn releasing_an_item_returns_everything() {
 #[test]
 fn area_writes_go_through_the_store_and_their_receipts_go_back() {
     use lince_content::bus::{Body, Envelope, MutationOk, Patch, Receipt, Request, Value};
-    use lince_content::content::QUANTITY_FIELD;
+    const QUANTITY_FIELD: u32 = 3;
     use lince_wire::dynamics::{Change, Decimal, DynContentEvent, QuantityOp};
     use lince_wire::DynCmd;
     let mut d = double();
+    d.w().schema = lince_content::bus::FieldCatalogue::new(&[("head", 1), ("body", 2), ("quantity", QUANTITY_FIELD)]);
     d.w().store_patch(&Patch { record: 9, rev: 1, field: QUANTITY_FIELD, value: Value::Int(-1) });
     let write = |q: i64| DynContentEvent::Write { world: 1, tick: 7, row: 3, change: Change { record: 9, quantity: Some(QuantityOp::Set(Decimal::int(q))), assert: vec!["review".into()], retract: vec!["todo".into()], assign: vec![], unassign: vec![], fired: vec![] } };
     d.c.dynamics(write(-4));

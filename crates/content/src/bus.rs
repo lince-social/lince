@@ -5,6 +5,7 @@
 //! here; the Program workstream feeds it. Everything is passed by reference (`Arc`): rows are
 //! shared, never copied.
 
+use rustc_hash::FxHashMap;
 use smallvec::SmallVec;
 use std::ops::Range;
 use std::sync::Arc;
@@ -173,4 +174,57 @@ pub enum Request {
     Change { id: MutationId, record: RecordId, quantity: Option<(FieldId, Value)>, assert: Arc<[String]>, retract: Arc<[String]>, assign: Arc<[String]>, unassign: Arc<[String]>, base_rev: u64 },
     TextOps { record: RecordId, field: FieldId, from: u64, ops: Arc<[crate::text::session::TextOp]> },
     Summaries { records: Arc<[RecordId]>, watch: bool },
+}
+
+/// The names of Record fields and their ids, given by the Program at start-up (the backend's
+/// field numbering is interim; Content never hard-codes an id).
+#[derive(Clone, Debug, Default)]
+pub struct FieldCatalogue {
+    by_name: FxHashMap<Arc<str>, FieldId>,
+    by_id: FxHashMap<FieldId, Arc<str>>,
+}
+
+impl FieldCatalogue {
+    pub fn new(pairs: &[(&str, FieldId)]) -> Self {
+        let mut c = FieldCatalogue::default();
+        for &(n, id) in pairs {
+            c.insert(n, id);
+        }
+        c
+    }
+
+    pub fn insert(&mut self, name: &str, id: FieldId) {
+        let name: Arc<str> = name.into();
+        self.by_name.insert(name.clone(), id);
+        self.by_id.insert(id, name);
+    }
+
+    /// The id of a named field ("quantity", "head", ...).
+    pub fn id(&self, name: &str) -> Option<FieldId> {
+        self.by_name.get(name).copied()
+    }
+
+    pub fn name(&self, id: FieldId) -> Option<&str> {
+        self.by_id.get(&id).map(|s| &**s)
+    }
+}
+
+/// The backend's ends of the bus as the Content thread holds them (`02b` Part 5): envelopes
+/// arrive through a ring that wakes Content; requests leave through a sink after each turn.
+pub struct BusEnds {
+    pub rx: lince_wire::Receiver<Envelope>,
+    pub req: Box<dyn FnMut(Request) + Send>,
+}
+
+impl std::fmt::Debug for BusEnds {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BusEnds").field("rx", &self.rx).finish_non_exhaustive()
+    }
+}
+
+/// A bus ring into Content: the producer's `Sender::send` never blocks and wakes Content's
+/// thread (the same wake its `UiEvent` ring uses). The Program makes it from
+/// `ContentEnds::wake` before moving the ends to Content's thread.
+pub fn bus_ring(wake: &Arc<lince_wire::Wake>, capacity: usize) -> (lince_wire::Sender<Envelope>, lince_wire::Receiver<Envelope>) {
+    lince_wire::mailbox(capacity, Some(wake.clone()))
 }

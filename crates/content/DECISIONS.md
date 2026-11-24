@@ -28,8 +28,21 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   around the right place before the Stage's `UiEvent::Scroll` arrives.
 - **C-04 — The backend boundary types live in `content::bus`** (interim). `05x` puts them in a
   `bus` crate shared with the backend. Until the backend-boundary workstream makes it, Content
-  defines its input (row changes, receipts, text operations) and its requests there; the
-  Program feeds the store from the backend.
+  defines its input (row changes, receipts, text operations) and its requests there.
+- **C-25 — The live bus is a wire mailbox on Content's own wake** (gap, decided with `main` for
+  the Program). `bus::bus_ring(&content_ends.wake, n)` gives the producer (the adapter on the
+  Cell's runtime) a `Sender<Envelope>` whose `send` never blocks and unparks Content; `run`
+  takes `BusEnds { rx, req }`, drains the ring into the turn's bounded backend step, includes it
+  in the park condition, and drains the store's requests into `req` after each turn.
+- **C-26 — Field ids come from a catalogue the Program gives** (gap). The backend's field
+  numbering is interim (`crates/next/src/fields.rs`); Content looks fields up by name
+  (`World::schema`, `bus::FieldCatalogue`) and hard-codes none. An Area write that needs a field
+  the catalogue lacks is refused back to Dynamics.
+- **C-27 — An Area's write is one store edit** (`main`'s rule for the Dynamics rings, R22). The
+  quantity shows at once through an overlay; the quantity and the concept changes leave as one
+  `Request::Change` (`05f` §8: one edit); its receipt goes back as `DynCmd::Receipt`, so a
+  refused write suspends the Area and is reverted on screen at once. `Suspended` and `Paused`
+  become the Area's status (`Content::areas`).
 
 ## Reactive core
 
@@ -86,6 +99,8 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   to Parley. A test checks that the word path places every glyph within 0.05 px of Parley's
   layout of the same text, at several wrap widths. Measured: 200 cards use 323 distinct words
   and hit the cache 5,944 times.
+- **C-28 — Keyboard focus puts a field's caret after its text** (gap); a press then moves it
+  to the pointer. Found by the real-Stage test: Tab into a field typed at its start.
 - **C-15 — Parley shapes the field; the committed text excludes the preedit** (reading of
   `02c` §7.2). `PlainEditor` keeps the preedit in its buffer; the field reports splices of the
   committed text only, so the session never sees uncommitted text.
@@ -133,5 +148,5 @@ it; **deviation**: done differently; **interim**: stands in until another workst
 Static template layout (C-11); user compositions and their expression programs; Markdown
 blocks, the code buffer and the terminal grid; images; the Summary chunk's colours from rules;
 release of a session's editors on demand loss beyond the 2 s grace; the AccessKit adapter thread
-(updates are queued for it); the Dynamics ↔ Content rings (an Area write becomes an ordinary
-`mutate` and its receipt goes back to Dynamics, when the rings are in `wire`).
+(updates are queued for it); Area rules and selectors sent from Content (`DynCmd::SetRules`,
+`SetArea`) wait for the Protein Area component.

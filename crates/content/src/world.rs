@@ -180,6 +180,8 @@ pub struct World {
     pub notices: Vec<Arc<str>>,
     /// Marked when any text session's save state changes; read by save-state labels.
     pub(crate) status_signal: Option<crate::reactive::SignalId>,
+    /// Record field names → ids, from the Program.
+    pub schema: crate::bus::FieldCatalogue,
 }
 
 impl Host for World {
@@ -269,6 +271,7 @@ impl World {
             stats: WorldStats::default(),
             notices: Vec::new(),
             status_signal: None,
+            schema: crate::bus::FieldCatalogue::default(),
         }
     }
 

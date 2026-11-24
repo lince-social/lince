@@ -301,3 +301,52 @@ fn touchpad_gestures_reach_the_program_under_the_pointer() {
         ]
     );
 }
+
+/// The Stage's host keymap as text, with two layouts so the group shows.
+fn two_layout_keymap() -> String {
+    use smithay::input::keyboard::xkb;
+    let ctx = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+    let keymap = xkb::Keymap::new_from_names(&ctx, "", "", "us,de", "", None, xkb::KEYMAP_COMPILE_NO_FLAGS).expect("keymap");
+    keymap.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1)
+}
+
+#[test]
+fn the_stage_xkb_masks_are_the_only_modifier_state() {
+    let mut h = Harness::new();
+    let mut c = h.client(ClientCaps::none());
+    let _kb = c.keyboard();
+    let (_s, id) = mapped(&mut h, &mut c);
+
+    // The keymap is the Stage's, given as text; programs receive exactly it.
+    let keymap = two_layout_keymap();
+    h.comp.set_keymap_string(keymap.clone()).expect("keymap");
+    h.comp.set_keyboard_focus(Some(id));
+    h.deliver(&mut [&mut c]);
+    let received = String::from_utf8_lossy(&c.state.keymap_text);
+    assert_eq!(received.trim_end_matches('\0'), keymap);
+    assert!(h.comp.set_keymap_string("not a keymap".into()).is_err());
+
+    // Focus with Shift held and the second layout active: the masks arrive as they are.
+    h.comp.set_modifier_masks([1, 0, 0, 1]);
+    h.deliver(&mut [&mut c]);
+    assert_eq!(c.state.kb_mods.last(), Some(&[1, 0, 0, 1]));
+
+    // Keys carry the masks after them. Latched Control and locked Caps come through unchanged
+    // (the compositor interprets nothing); unchanged masks send no second modifiers event.
+    let before = c.state.kb_mods.len();
+    h.comp.forward_key_masks(KEY_A, true, 7, [0, 4, 2, 1]);
+    h.comp.forward_key_masks(KEY_A, false, 8, [0, 4, 2, 1]);
+    h.deliver(&mut [&mut c]);
+    assert_eq!(c.state.keys.iter().map(|k| (k.0, k.1)).collect::<Vec<_>>(), vec![(KEY_A, 1), (KEY_A, 0)]);
+    assert_eq!(c.state.kb_mods.len(), before + 1);
+    assert_eq!(c.state.kb_mods.last(), Some(&[0, 4, 2, 1]));
+
+    // A window that gets the keyboard later enters with the Stage's masks, not stale ones.
+    let mut d = h.client(ClientCaps::none());
+    let _kb2 = d.keyboard();
+    let (_s2, id2) = mapped(&mut h, &mut d);
+    h.comp.set_keyboard_focus(Some(id2));
+    h.deliver(&mut [&mut c, &mut d]);
+    assert_eq!(d.state.kb_mods.last(), Some(&[0, 4, 2, 1]));
+}
+

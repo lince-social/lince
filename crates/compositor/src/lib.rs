@@ -25,6 +25,7 @@ mod state;
 mod surface;
 mod types;
 mod window;
+mod xwayland;
 
 use std::io;
 use std::mem::MaybeUninit;
@@ -51,7 +52,17 @@ pub struct Compositor {
     state: State,
     socket: Option<ListeningSocket>,
     epoll: OwnedFd,
+    /// Runs Smithay's X11 window manager (its X11 reader and selection transfers).
+    event_loop: smithay::reexports::calloop::EventLoop<'static, State>,
+    /// The Xwayland server, while it starts and runs.
+    xwayland: Option<smithay::xwayland::XWayland>,
+    xwayland_starting: bool,
 }
+
+const EPOLL_DISPLAY: u64 = 0;
+const EPOLL_SOCKET: u64 = 1;
+const EPOLL_LOOP: u64 = 2;
+const EPOLL_XWAYLAND: u64 = 3;
 
 impl Compositor {
     /// Creates the display and every global. With [`SocketConfig::Auto`] or
@@ -63,15 +74,18 @@ impl Compositor {
             SocketConfig::Auto => Some(ListeningSocket::bind_auto("wayland", 1..33).map_err(|e| Error::Socket(e.to_string()))?),
             SocketConfig::Named(name) => Some(ListeningSocket::bind(name).map_err(|e| Error::Socket(e.to_string()))?),
         };
-        let state = State::new(display.handle(), config)?;
+        let event_loop = smithay::reexports::calloop::EventLoop::try_new().map_err(|e| Error::Io(io::Error::other(e.to_string())))?;
+        let state = State::new(display.handle(), config, event_loop.handle())?;
         let epoll_fd = epoll::create(epoll::CreateFlags::CLOEXEC).map_err(io::Error::from)?;
         let mut display = display;
-        epoll::add(&epoll_fd, display.backend().poll_fd(), epoll::EventData::new_u64(0), epoll::EventFlags::IN)
+        epoll::add(&epoll_fd, display.backend().poll_fd(), epoll::EventData::new_u64(EPOLL_DISPLAY), epoll::EventFlags::IN)
             .map_err(io::Error::from)?;
         if let Some(s) = &socket {
-            epoll::add(&epoll_fd, s, epoll::EventData::new_u64(1), epoll::EventFlags::IN).map_err(io::Error::from)?;
+            epoll::add(&epoll_fd, s, epoll::EventData::new_u64(EPOLL_SOCKET), epoll::EventFlags::IN).map_err(io::Error::from)?;
         }
-        Ok(Compositor { display, state, socket, epoll: epoll_fd })
+        epoll::add(&epoll_fd, event_loop.as_fd(), epoll::EventData::new_u64(EPOLL_LOOP), epoll::EventFlags::IN)
+            .map_err(io::Error::from)?;
+        Ok(Compositor { display, state, socket, epoll: epoll_fd, event_loop, xwayland: None, xwayland_starting: false })
     }
 
     /// Name of the listening socket in `XDG_RUNTIME_DIR` (the value for `WAYLAND_DISPLAY`).
@@ -101,9 +115,84 @@ impl Compositor {
             }
         }
         self.display.dispatch_clients(&mut self.state)?;
+        self.poll_xwayland();
+        let _ = self.event_loop.dispatch(Some(std::time::Duration::ZERO), &mut self.state);
         self.after_dispatch();
         self.flush();
         Ok(())
+    }
+
+    /// Starts Xwayland for X11 programs (`Xwayland` is looked up in `xwayland_dir` first, then
+    /// on `PATH`). Returns the X display number at once; [`Event::XwaylandReady`] follows when
+    /// the server and its window manager run. X11 windows then arrive as ordinary windows.
+    pub fn start_xwayland(&mut self, xwayland_dir: Option<&std::path::Path>) -> Result<u32, Error> {
+        if self.xwayland.is_some() {
+            return Err(Error::Io(io::Error::from(io::ErrorKind::AlreadyExists)));
+        }
+        let mut envs: Vec<(String, String)> = Vec::new();
+        if let Some(dir) = xwayland_dir {
+            let path = std::env::var("PATH").unwrap_or_default();
+            envs.push(("PATH".into(), format!("{}:{path}", dir.display())));
+        }
+        let (xw, client) = smithay::xwayland::XWayland::spawn(
+            &self.state.dh,
+            None,
+            envs,
+            true,
+            std::process::Stdio::null(),
+            std::process::Stdio::null(),
+            |_| {},
+        )?;
+        let id = ClientId(self.state.next_id());
+        self.state.xwayland_client = Some((client.clone(), id));
+        self.state.clients.insert(id, client);
+        self.state.emit(Event::ClientConnected { client: id });
+        epoll::add(&self.epoll, xw.poll_fd(), epoll::EventData::new_u64(EPOLL_XWAYLAND), epoll::EventFlags::IN)
+            .map_err(io::Error::from)?;
+        let display = xw.display_number();
+        self.xwayland = Some(xw);
+        self.xwayland_starting = true;
+        Ok(display)
+    }
+
+    /// The client that is the Xwayland server.
+    pub fn xwayland_client(&self) -> Option<ClientId> {
+        self.state.xwayland_client.as_ref().map(|(_, id)| *id)
+    }
+
+    /// Whether a surface belongs to an X11 window.
+    pub fn is_x11(&self, surface: SurfaceId) -> bool {
+        self.state.is_x11_surface(surface)
+    }
+
+    /// Starts the X11 window manager once Xwayland is ready.
+    fn poll_xwayland(&mut self) {
+        if !self.xwayland_starting {
+            return;
+        }
+        let Some(xw) = self.xwayland.as_mut() else { return };
+        let ready = match xw.take_socket() {
+            Ok(None) => return,
+            Ok(Some(socket)) => Some(socket),
+            Err(_) => None,
+        };
+        let _ = epoll::delete(&self.epoll, xw.poll_fd());
+        self.xwayland_starting = false;
+        let display = xw.display_number();
+        let client = self.state.xwayland_client.as_ref().map(|(c, _)| c.clone());
+        match (ready, client) {
+            (Some(socket), Some(client)) => match smithay::xwayland::X11Wm::start_wm(self.event_loop.handle(), socket, client) {
+                Ok(wm) => {
+                    self.state.xwm = Some(wm);
+                    self.state.emit(Event::XwaylandReady { display });
+                }
+                Err(e) => {
+                    tracing_free_log(&format!("X11 window manager failed to start: {e}"));
+                    self.state.emit(Event::XwaylandExited);
+                }
+            },
+            _ => self.state.emit(Event::XwaylandExited),
+        }
     }
 
     /// Sends buffered events to clients. Call once at the end of each turn in which calls were
@@ -208,11 +297,18 @@ impl Compositor {
     /// ack (see [`SurfaceCommit::acked_configure`]), or `None` when nothing changed or the window
     /// has not made its initial commit yet (the configure is then sent at that commit).
     pub fn configure_toplevel(&mut self, surface: SurfaceId, configure: &ToplevelConfigure) -> Option<ConfigureSerial> {
+        if self.state.configure_x11(surface, configure) {
+            // X11 windows have no configure serial; their next commit shows the new size.
+            return None;
+        }
         self.state.configure_toplevel(surface, configure)
     }
 
     /// Asks a window to close (`xdg_toplevel.close`).
     pub fn close_toplevel(&mut self, surface: SurfaceId) {
+        if self.state.close_x11(surface) {
+            return;
+        }
         if let Some(rec) = self.state.toplevels.get(&surface) {
             rec.toplevel.send_close();
         }
@@ -264,6 +360,12 @@ impl Compositor {
     /// offsets from the root surface's origin; as reported by [`Event::WindowTreeChanged`].
     pub fn window_tree(&self, root: SurfaceId) -> Vec<WindowSurface> {
         self.state.window_tree(root)
+    }
+
+    /// Offset of a surface inside its window (from the root surface's origin), for turning
+    /// window-local coordinates into the surface's own during an implicit grab.
+    pub fn surface_offset(&self, root: SurfaceId, surface: SurfaceId) -> Option<[i32; 2]> {
+        self.state.window_tree(root).into_iter().find(|e| e.surface == surface).map(|e| e.offset)
     }
 
     /// The flattened subsurface tree of a root, as last reported.
@@ -323,6 +425,27 @@ impl Compositor {
     /// field through [`Compositor::forward_key`] while this is true.
     pub fn ime_grabs_keys(&self) -> bool {
         self.state.ime_grabs_keys()
+    }
+
+    /// Replaces the keymap with XKB text: the Stage's host keymap (the parent compositor's when
+    /// nested, the configured one on the displays). Programs receive it at once.
+    pub fn set_keymap_string(&mut self, keymap: String) -> Result<(), Error> {
+        self.state.set_keymap_string(keymap)
+    }
+
+    /// Takes the modifier state from the Stage's xkb masks `[depressed, latched, locked,
+    /// layout]`; call before giving a program the keyboard so it enters with the right modifiers.
+    pub fn set_modifier_masks(&mut self, masks: [u32; 4]) {
+        if self.state.set_modifier_masks(masks) {
+            self.state.send_modifiers_now();
+        }
+    }
+
+    /// A key the Stage routed to the focused program, with the xkb masks after it. The Stage's
+    /// xkb state is the only one that interprets keys; this sends the modifiers (when they
+    /// changed) and the key, through the input method's grab when it holds the keyboard.
+    pub fn forward_key_masks(&mut self, code: u32, pressed: bool, time_ms: u32, masks: [u32; 4]) {
+        self.state.forward_key_masks(code, pressed, time_ms, masks);
     }
 
     /// Delivers an interpreted key to the focused program.
@@ -449,4 +572,9 @@ impl Compositor {
     pub fn create_activation_token(&mut self, app_id: Option<String>) -> String {
         self.state.create_activation_token(app_id)
     }
+}
+
+/// Startup diagnostics go to standard error; the crate has no logger of its own.
+fn tracing_free_log(msg: &str) {
+    eprintln!("lince-compositor: {msg}");
 }

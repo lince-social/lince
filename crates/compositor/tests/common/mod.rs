@@ -125,6 +125,10 @@ pub struct TestState {
     pub kb_enter: Vec<ObjectId>,
     pub kb_leave: u32,
     pub keymap_size: u32,
+    /// The keymap text programs received, and every modifiers event (depressed, latched,
+    /// locked, group).
+    pub keymap_text: Vec<u8>,
+    pub kb_mods: Vec<[u32; 4]>,
     pub keys: Vec<(u32, u32, u32)>,
     pub ptr_enter: Vec<(ObjectId, f64, f64, u32)>,
     pub ptr_leave: u32,
@@ -497,7 +501,13 @@ impl Dispatch<wl_seat::WlSeat, ()> for TestState {
 impl Dispatch<wl_keyboard::WlKeyboard, ()> for TestState {
     fn event(state: &mut Self, _: &wl_keyboard::WlKeyboard, event: wl_keyboard::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         match event {
-            wl_keyboard::Event::Keymap { size, .. } => state.keymap_size = size,
+            wl_keyboard::Event::Keymap { size, fd, .. } => {
+                state.keymap_size = size;
+                state.keymap_text = read_all(fd);
+            }
+            wl_keyboard::Event::Modifiers { mods_depressed, mods_latched, mods_locked, group, .. } => {
+                state.kb_mods.push([mods_depressed, mods_latched, mods_locked, group]);
+            }
             wl_keyboard::Event::Enter { surface, .. } => state.kb_enter.push(surface.id()),
             wl_keyboard::Event::Leave { .. } => state.kb_leave += 1,
             wl_keyboard::Event::Key { serial, key, state: s, .. } => {

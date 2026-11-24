@@ -26,7 +26,7 @@ use smithay::wayland::viewporter::ViewportCachedState;
 
 use crate::event::{BufferUpdate, Commit, Event, SurfaceCommit, TreeEntry};
 use crate::geom::{collect_damage, ContentGeometry};
-use crate::state::{client_id_of, State, SurfaceIdCell, SurfaceRec};
+use crate::state::{State, SurfaceIdCell, SurfaceRec};
 use crate::types::*;
 
 pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -321,7 +321,7 @@ impl State {
     }
 
     /// Mapped or unmapped, for the roles that map.
-    fn update_mapping(&mut self, id: SurfaceId) {
+    pub(crate) fn update_mapping(&mut self, id: SurfaceId) {
         let Some(rec) = self.surfaces.get(&id) else { return };
         let Some(role) = rec.role else { return };
         if !matches!(role, Role::Toplevel | Role::Popup | Role::Layer | Role::Lock) {
@@ -509,10 +509,13 @@ impl CompositorHandler for State {
     fn client_compositor_state<'a>(&self, client: &'a Client) -> &'a CompositorClientState {
         // Every client is inserted with a `ClientState`; the fallback only guards a foreign one.
         static FALLBACK: std::sync::OnceLock<CompositorClientState> = std::sync::OnceLock::new();
-        match client.get_data::<crate::state::ClientState>() {
-            Some(d) => &d.compositor,
-            None => FALLBACK.get_or_init(CompositorClientState::default),
+        if let Some(d) = client.get_data::<crate::state::ClientState>() {
+            return &d.compositor;
         }
+        if let Some(d) = client.get_data::<smithay::xwayland::XWaylandClientData>() {
+            return &d.compositor_state;
+        }
+        FALLBACK.get_or_init(CompositorClientState::default)
     }
 
     fn new_surface(&mut self, surface: &WlSurface) {
@@ -520,7 +523,7 @@ impl CompositorHandler for State {
         compositor::with_states(surface, |s| {
             s.data_map.insert_if_missing_threadsafe(|| SurfaceIdCell(id));
         });
-        let client = surface.client().and_then(|c| client_id_of(&c)).unwrap_or(ClientId(0));
+        let client = surface.client().and_then(|c| self.client_id(&c)).unwrap_or(ClientId(0));
         self.surfaces.insert(
             id,
             SurfaceRec {
@@ -587,6 +590,7 @@ impl CompositorHandler for State {
 
     fn destroyed(&mut self, surface: &WlSurface) {
         let Some(id) = State::id_of(surface) else { return };
+        self.x11_surface_destroyed(id);
         if let Some(parent) = compositor::get_parent(surface)
             && let Some(root) = State::id_of(&State::subsurface_root(&parent))
         {

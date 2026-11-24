@@ -51,6 +51,13 @@ impl ClientData for ClientState {
     }
 }
 
+/// Who owns a selection the compositor set: a native editor, or an X11 program bridged in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SelectionOwner {
+    Native,
+    X11,
+}
+
 /// The compositor's id for a surface, stored in the surface's data map.
 pub(crate) struct SurfaceIdCell(pub SurfaceId);
 
@@ -209,6 +216,20 @@ pub(crate) struct State {
     pub recent_serials: crate::seat::RecentSerials,
     /// Text input, input method and virtual keyboards.
     pub ime: crate::ime::Ime,
+    /// Xwayland: the shell global, the window manager once running, the server's client, the X11
+    /// windows by X id and by surface, override-redirect windows placed as popups.
+    pub xwayland_shell: smithay::wayland::xwayland_shell::XWaylandShellState,
+    pub xwm: Option<smithay::xwayland::X11Wm>,
+    pub xwayland_client: Option<(Client, ClientId)>,
+    pub x11: HashMap<u32, crate::xwayland::X11Rec>,
+    pub x11_by_surface: HashMap<SurfaceId, u32>,
+    pub x11_popups: HashMap<SurfaceId, (SurfaceId, Rect)>,
+    pub loop_handle: smithay::reexports::calloop::LoopHandle<'static, State>,
+    /// The keymap as text when the Stage supplied one, and the copy that reads its masks.
+    pub keymap_string: Option<String>,
+    pub mask_keymap: Option<crate::seat::MaskKeymap>,
+    /// The Stage's modifier state, once it gives masks; programs receive exactly this.
+    pub stage_mods: Option<smithay::input::keyboard::ModifiersState>,
     /// Windows whose whole tree must be recomputed, and the trees last reported.
     pub dirty_windows: HashSet<SurfaceId>,
     pub window_trees: HashMap<SurfaceId, Vec<crate::event::WindowSurface>>,
@@ -217,7 +238,11 @@ pub(crate) struct State {
 pub(crate) const CLOCK_MONOTONIC: u32 = 1;
 
 impl State {
-    pub(crate) fn new(dh: DisplayHandle, config: Config) -> Result<Self, Error> {
+    pub(crate) fn new(
+        dh: DisplayHandle,
+        config: Config,
+        loop_handle: smithay::reexports::calloop::LoopHandle<'static, State>,
+    ) -> Result<Self, Error> {
         let compositor = CompositorState::new_v6::<State>(&dh);
         let shm_formats: Vec<u32> =
             config.shm_formats.iter().copied().filter(|f| crate::shm::bytes_per_pixel(*f).is_some()).collect();
@@ -273,6 +298,8 @@ impl State {
         let shortcuts_inhibit = KeyboardShortcutsInhibitState::new::<State>(&dh);
         let output_manager = OutputManagerState::new_with_xdg_output::<State>(&dh);
         let single_pixel = SinglePixelBufferState::new::<State>(&dh);
+        let xwayland_shell = smithay::wayland::xwayland_shell::XWaylandShellState::new::<State>(&dh);
+        let mask_keymap = crate::seat::MaskKeymap::from_config(&config.keyboard);
 
         Ok(State {
             dh,
@@ -328,6 +355,16 @@ impl State {
             caller_tokens: HashSet::new(),
             recent_serials: Default::default(),
             ime: Default::default(),
+            keymap_string: None,
+            mask_keymap,
+            stage_mods: None,
+            xwayland_shell,
+            xwm: None,
+            xwayland_client: None,
+            x11: HashMap::new(),
+            x11_by_surface: HashMap::new(),
+            x11_popups: HashMap::new(),
+            loop_handle,
             dirty_windows: HashSet::new(),
             window_trees: HashMap::new(),
         })
@@ -375,6 +412,13 @@ impl State {
             s = p;
         }
         s
+    }
+
+    /// The compositor's id for a client: ours, or the Xwayland server's.
+    pub(crate) fn client_id(&self, client: &Client) -> Option<ClientId> {
+        client_id_of(client).or_else(|| {
+            self.xwayland_client.as_ref().filter(|(c, _)| c.id() == client.id()).map(|(_, id)| *id)
+        })
     }
 
     pub(crate) fn is_locked(&self) -> bool {
@@ -431,3 +475,4 @@ smithay::delegate_idle_inhibit!(State);
 smithay::delegate_keyboard_shortcuts_inhibit!(State);
 smithay::delegate_output!(State);
 smithay::delegate_single_pixel_buffer!(State);
+smithay::delegate_xwayland_shell!(State);

@@ -168,6 +168,13 @@ pub enum Event {
     /// The output's area left after exclusive zones: what tiling and camera-follow may use.
     UsableAreaChanged { output: OutputId, area: Rect },
 
+    // ── Xwayland ──────────────────────────────────────────────────────────────────────────────
+    /// Xwayland is running: X11 programs can be started with `DISPLAY=:{display}`. Their windows
+    /// arrive as toplevels and popups like any other.
+    XwaylandReady { display: u32 },
+    /// Xwayland failed to start, or exited.
+    XwaylandExited,
+
     // ── session lock ─────────────────────────────────────────────────────────────────────────
     /// A locker asks to lock. Show lock surfaces (or black) on every presentable output, then
     /// call [`crate::Compositor::confirm_lock`] (`01b` R2).

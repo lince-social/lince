@@ -35,6 +35,18 @@ impl State {
             let own = wg(p);
             self.push_subtree(p, [root_wg[0] + off[0] - own[0], root_wg[1] + off[1] - own[1]], &mut out);
         }
+        // X11 menus and tooltips, relative to the X11 window they belong to.
+        let mut x11: Vec<(SurfaceId, SurfaceId, Rect)> = self
+            .x11_popups
+            .iter()
+            .filter(|(id, _)| self.popup_root(**id) == root && self.surfaces.get(id).is_some_and(|r| r.mapped))
+            .map(|(id, (parent, r))| (*id, *parent, *r))
+            .collect();
+        x11.sort_by_key(|(id, _, _)| *id);
+        for (id, parent, r) in x11 {
+            let base = out.iter().find(|e| e.surface == parent).map(|e| e.offset).unwrap_or([0, 0]);
+            self.push_subtree(id, [base[0] + r.x, base[1] + r.y], &mut out);
+        }
         out
     }
 

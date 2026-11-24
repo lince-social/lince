@@ -91,7 +91,7 @@ pub(crate) struct Ime {
     /// `done` events sent to the input method.
     dones: u32,
     pending: ImPending,
-    grab: Option<ZwpInputMethodKeyboardGrabV2>,
+    pub(crate) grab: Option<ZwpInputMethodKeyboardGrabV2>,
     popups: Vec<(ZwpInputPopupSurfaceV2, SurfaceId)>,
     native: Option<TextFieldState>,
     virtuals: HashMap<ObjectId, Virtual>,
@@ -115,10 +115,8 @@ impl State {
         }
         let Some(grab) = self.ime.grab.clone() else { return false };
         let state = if ev.pressed { WlKeyState::Pressed } else { WlKeyState::Released };
-        if ev.mods_changed
-            && let Some(kb) = self.seat.get_keyboard()
-        {
-            let m = kb.modifier_state().serialized;
+        if ev.mods_changed {
+            let m = self.current_serialized_mods();
             grab.modifiers(SERIAL_COUNTER.next_serial().into(), m.depressed, m.latched, m.locked, m.layout_effective);
         }
         grab.key(SERIAL_COUNTER.next_serial().into(), time_ms, ev.code, state);
@@ -326,21 +324,26 @@ impl State {
     }
 
     /// The keymap the input method's grab receives: the seat's layout, compiled once more.
-    fn send_grab_keymap(&self, grab: &ZwpInputMethodKeyboardGrabV2) {
+    pub(crate) fn send_grab_keymap(&self, grab: &ZwpInputMethodKeyboardGrabV2) {
         let kb = &self.config.keyboard;
-        let ctx = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
-        let Some(keymap) = xkb::Keymap::new_from_names(
-            &ctx,
-            &kb.rules,
-            &kb.model,
-            &kb.layout,
-            &kb.variant,
-            kb.options.clone(),
-            xkb::KEYMAP_COMPILE_NO_FLAGS,
-        ) else {
-            return;
+        let text = match &self.keymap_string {
+            Some(t) => t.clone(),
+            None => {
+                let ctx = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+                let Some(keymap) = xkb::Keymap::new_from_names(
+                    &ctx,
+                    &kb.rules,
+                    &kb.model,
+                    &kb.layout,
+                    &kb.variant,
+                    kb.options.clone(),
+                    xkb::KEYMAP_COMPILE_NO_FLAGS,
+                ) else {
+                    return;
+                };
+                keymap.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1)
+            }
         };
-        let text = keymap.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1);
         let Ok(fd) = rustix::fs::memfd_create("lince-keymap", rustix::fs::MemfdFlags::CLOEXEC) else { return };
         let mut bytes = text.into_bytes();
         bytes.push(0);

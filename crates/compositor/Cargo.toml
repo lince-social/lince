@@ -21,13 +21,14 @@ default = []
 demo = ["dep:wayland-client", "dep:wayland-protocols"]
 
 [dependencies]
-smithay = { version = "=0.7.0", default-features = false, features = ["wayland_frontend"] }
+smithay = { version = "=0.7.0", default-features = false, features = ["wayland_frontend", "xwayland"] }
 rustix = { version = "=1.1.6", features = ["event", "fs", "net", "pipe"] }
 # demo only
 wayland-client = { version = "=0.31.15", optional = true }
 wayland-protocols = { version = "=0.32.13", features = ["client", "staging", "unstable"], optional = true }
 
 [dev-dependencies]
+x11rb = { version = "=0.13.2", default-features = false }
 wayland-client = "=0.31.15"
 wayland-protocols = { version = "=0.32.13", features = ["client", "staging", "unstable"] }
 wayland-protocols-wlr = { version = "=0.3.12", features = ["client"] }

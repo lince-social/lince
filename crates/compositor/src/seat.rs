@@ -88,12 +88,13 @@ impl State {
     }
 
     pub(crate) fn apply_keyboard_focus(&mut self) {
-        let target = self.effective_keyboard_focus().and_then(|id| self.wl(id));
+        let target = self.effective_keyboard_focus().and_then(|id| self.kb_focus_for(id));
         let Some(kb) = self.seat.get_keyboard() else { return };
         if kb.current_focus() != target {
             kb.set_focus(self, target.clone(), SERIAL_COUNTER.next_serial());
         }
-        self.ime_focus_changed(target);
+        use smithay::wayland::seat::WaylandFocus;
+        self.ime_focus_changed(target.and_then(|t| t.wl_surface().map(|s| s.into_owned())));
     }
 
     pub(crate) fn set_keyboard_focus(&mut self, target: Option<SurfaceId>) {
@@ -139,6 +140,81 @@ impl State {
         kb.change_repeat_info(config.repeat_rate, config.repeat_delay_ms);
         self.config.keyboard = config;
         Ok(())
+    }
+
+    /// Replaces the keymap with one given as XKB text (the Stage's host keymap).
+    pub(crate) fn set_keymap_string(&mut self, keymap: String) -> Result<(), Error> {
+        let Some(kb) = self.seat.get_keyboard() else { return Ok(()) };
+        kb.set_keymap_from_string(self, keymap.clone()).map_err(|e| Error::Keymap(format!("{e:?}")))?;
+        self.mask_keymap = MaskKeymap::from_string(&keymap);
+        self.keymap_string = Some(keymap);
+        if let Some(grab) = self.ime.grab.clone() {
+            self.send_grab_keymap(&grab);
+        }
+        Ok(())
+    }
+
+    /// Takes the modifier state from the Stage's xkb masks (depressed, latched, locked, layout).
+    /// Returns whether it changed.
+    /// From then on every modifiers event programs receive carries exactly these masks
+    /// (`KbFocus::modifiers` substitutes them), including the layout group and latched ones.
+    pub(crate) fn set_modifier_masks(&mut self, masks: [u32; 4]) -> bool {
+        let mods = match self.mask_keymap.as_mut() {
+            Some(k) => k.mods(masks),
+            None => {
+                let mut m = ModifiersState::default();
+                m.serialized.depressed = masks[0];
+                m.serialized.latched = masks[1];
+                m.serialized.locked = masks[2];
+                m.serialized.layout_effective = masks[3];
+                m
+            }
+        };
+        let changed = self.stage_mods.map(|m| m.serialized) != Some(mods.serialized);
+        self.stage_mods = Some(mods);
+        changed
+    }
+
+    /// Sends the current modifiers to the focused program (and the input method's grab).
+    pub(crate) fn send_modifiers_now(&mut self) {
+        let Some(kb) = self.seat.get_keyboard() else { return };
+        let serial = SERIAL_COUNTER.next_serial();
+        if self.ime_grabs_keys()
+            && let Some(grab) = self.ime.grab.clone()
+        {
+            let m = self.current_serialized_mods();
+            grab.modifiers(serial.into(), m.depressed, m.latched, m.locked, m.layout_effective);
+            return;
+        }
+        if let Some(focus) = kb.current_focus() {
+            let mods = self.stage_mods.unwrap_or_else(|| kb.modifier_state());
+            let seat = self.seat.clone();
+            smithay::input::keyboard::KeyboardTarget::modifiers(&focus, &seat, self, mods, serial);
+        }
+    }
+
+    /// The modifier masks programs see: the Stage's when it gives them, else the seat's own.
+    pub(crate) fn current_serialized_mods(&self) -> smithay::input::keyboard::SerializedMods {
+        match (self.stage_mods, self.seat.get_keyboard()) {
+            (Some(m), _) => m.serialized,
+            (None, Some(kb)) => kb.modifier_state().serialized,
+            (None, None) => Default::default(),
+        }
+    }
+
+    /// A key routed to a program by the Stage, with the modifier masks after it.
+    pub(crate) fn forward_key_masks(&mut self, code: u32, pressed: bool, time_ms: u32, masks: [u32; 4]) {
+        let changed = self.set_modifier_masks(masks);
+        let ev = KeyEvent { code, pressed, keysym: 0, raw_keysym: 0, utf8: None, mods: Mods::default(), mods_changed: changed };
+        if self.ime_take_key(&ev, time_ms) {
+            return;
+        }
+        let Some(kb) = self.seat.get_keyboard() else { return };
+        let state = if pressed { KeyState::Pressed } else { KeyState::Released };
+        let serial = SERIAL_COUNTER.next_serial();
+        let client = self.effective_keyboard_focus().and_then(|id| self.client_of_surface(id));
+        self.remember_serial(serial, client);
+        kb.input_forward(self, Keycode::new(code + 8), state, serial, time_ms, changed);
     }
 
     /// Sends a key to the program with keyboard focus (through the input method's grab when one
@@ -348,7 +424,7 @@ impl State {
 }
 
 impl SeatHandler for State {
-    type KeyboardFocus = WlSurface;
+    type KeyboardFocus = crate::xwayland::KbFocus;
     type PointerFocus = WlSurface;
     type TouchFocus = WlSurface;
 
@@ -356,8 +432,9 @@ impl SeatHandler for State {
         &mut self.seat_state
     }
 
-    fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&WlSurface>) {
-        let client = focused.and_then(|s| self.dh.get_client(s.id()).ok());
+    fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&crate::xwayland::KbFocus>) {
+        use smithay::wayland::seat::WaylandFocus;
+        let client = focused.and_then(|f| f.wl_surface()).and_then(|s| self.dh.get_client(s.id()).ok());
         set_data_device_focus(&self.dh, seat, client.clone());
         set_primary_focus(&self.dh, seat, client);
     }
@@ -435,6 +512,47 @@ impl KeyboardShortcutsInhibitHandler for State {
         if let Some(id) = State::id_of(inhibitor.wl_surface()) {
             self.emit(Event::ShortcutsInhibitChanged { surface: id, inhibit: false });
         }
+    }
+}
+
+/// A private copy of the keymap, used only to turn the Stage's xkb masks into the modifier
+/// flags Smithay keeps (the Stage's xkb state is the only one that interprets keys).
+pub(crate) struct MaskKeymap {
+    state: xkb::State,
+}
+
+impl MaskKeymap {
+    pub(crate) fn from_config(kb: &KeyboardConfig) -> Option<Self> {
+        let ctx = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+        let keymap = xkb::Keymap::new_from_names(&ctx, &kb.rules, &kb.model, &kb.layout, &kb.variant, kb.options.clone(), xkb::KEYMAP_COMPILE_NO_FLAGS)?;
+        Some(Self { state: xkb::State::new(&keymap) })
+    }
+
+    pub(crate) fn from_string(text: &str) -> Option<Self> {
+        let ctx = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+        let keymap = xkb::Keymap::new_from_string(&ctx, text.to_string(), xkb::KEYMAP_FORMAT_TEXT_V1, xkb::KEYMAP_COMPILE_NO_FLAGS)?;
+        Some(Self { state: xkb::State::new(&keymap) })
+    }
+
+    fn mods(&mut self, [depressed, latched, locked, layout]: [u32; 4]) -> ModifiersState {
+        self.state.update_mask(depressed, latched, locked, 0, 0, layout);
+        let on = |name: &str| self.state.mod_name_is_active(name, xkb::STATE_MODS_EFFECTIVE);
+        let mut m = ModifiersState {
+            ctrl: on(xkb::MOD_NAME_CTRL),
+            alt: on(xkb::MOD_NAME_ALT),
+            shift: on(xkb::MOD_NAME_SHIFT),
+            caps_lock: on(xkb::MOD_NAME_CAPS),
+            logo: on(xkb::MOD_NAME_LOGO),
+            num_lock: on(xkb::MOD_NAME_NUM),
+            iso_level3_shift: on(xkb::MOD_NAME_ISO_LEVEL3_SHIFT),
+            iso_level5_shift: on(xkb::MOD_NAME_MOD3),
+            ..ModifiersState::default()
+        };
+        m.serialized.depressed = depressed;
+        m.serialized.latched = latched;
+        m.serialized.locked = locked;
+        m.serialized.layout_effective = layout;
+        m
     }
 }
 

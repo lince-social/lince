@@ -151,7 +151,8 @@ impl State {
     /// The toplevel or layer surface at the top of a popup chain.
     pub(crate) fn popup_root(&self, mut id: SurfaceId) -> SurfaceId {
         for _ in 0..64 {
-            match self.popups.get(&id).and_then(|p| p.parent) {
+            let parent = self.popups.get(&id).and_then(|p| p.parent).or_else(|| self.x11_popups.get(&id).map(|(p, _)| *p));
+            match parent {
                 Some(parent) => id = parent,
                 None => break,
             }

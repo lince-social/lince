@@ -230,6 +230,11 @@ fn the_whole_window_is_reported_in_paint_order() {
     let shape: Vec<([i32; 2], [i32; 2])> = entries.iter().map(|e| (e.offset, e.size)).collect();
     assert_eq!(shape, vec![([0, 0], [400, 300]), ([5, 6], [20, 20]), ([10, 10], [100, 50])]);
     assert_eq!(h.comp.window_tree(id), entries);
+    // Each surface's place inside its window, for implicit grabs.
+    for e in &entries {
+        assert_eq!(h.comp.surface_offset(id, e.surface), Some(e.offset));
+    }
+    assert_eq!(h.comp.surface_offset(id, SurfaceId(u64::MAX)), None);
     // Input finds the menu first, then the subsurface, then the window.
     assert_eq!(h.comp.surface_under(id, [12.0, 12.0]).map(|(_, p)| p), Some([2.0, 2.0]));
     assert_eq!(h.comp.surface_under(id, [6.0, 7.0]).map(|(_, p)| p), Some([1.0, 1.0]));

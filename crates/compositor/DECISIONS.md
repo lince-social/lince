@@ -201,6 +201,16 @@ something that stands in until a later round.
   input methods echo) or, while a native field is active, become `NativeImeKey`, interpreted with
   the virtual keyboard's own keymap and state.
 
+- **I-09 — With the Stage's masks, the Stage's xkb state is the only one** (`main`'s ruling, round
+  2). `set_keymap_string` takes the keymap as text (the parent compositor's when nested, the
+  configured one on the displays); `forward_key_masks(code, pressed, time, [depressed, latched,
+  locked, layout])` delivers a key with the masks after it, and `set_modifier_masks` gives them at
+  focus. From the first masks on, every `wl_keyboard.modifiers` (after a key, at keyboard enter,
+  after a keymap change) carries exactly those masks, layout group and latched modifiers included:
+  the keyboard focus type substitutes them, since Smithay rebuilds modifiers from booleans and
+  would lose both. A private copy of the keymap turns masks into the booleans Smithay keeps. The
+  `key()` path of I-02 stays for callers without masks (tests, the demo).
+
 ## Selections and the session
 
 - **X-01 — Selections are never read by the compositor** (`02e` §10.2). Data travels through
@@ -227,6 +237,22 @@ something that stands in until a later round.
   `wl_surface.enter/leave` from `set_surface_outputs`, because only the Stage knows where a
   window is visible. `set_surface_scale` sends fractional scale and the integer above it to a
   whole tree; popups and subsurfaces inherit their parent's; bars get their output's.
+
+- **X-06 — Xwayland through Smithay, inside the pollable fd** (`main`'s brief, round 2).
+  `start_xwayland` spawns Xwayland with a socket pair and returns the display at once;
+  `XwaylandReady` follows when the server and Smithay's window manager run. Smithay's window
+  manager needs a calloop loop: one is embedded in the compositor's epoll set and dispatched with
+  zero timeout in `dispatch()`. Its X11 reader thread is the one thread the protocol needs. X11
+  windows arrive like xdg ones: `ToplevelCreated`, `ToplevelNeedsConfigure` (title, class,
+  transient parent, size hints), `Mapped`, commits with ordinary buffers. `configure_toplevel`
+  sends an X11 configure and returns no serial; `close_toplevel` sends `WM_DELETE_WINDOW` or
+  destroys the window. Each map is a new toplevel: Xwayland makes a new surface every time a
+  window is mapped, so an unmap ends the window (`Unmapped`, `ToplevelDestroyed`) whichever side
+  reports it first. Override-redirect windows (menus, tooltips) are popups of their transient
+  parent, else of the X11 window under the pointer or with the keyboard; their geometry follows
+  `configure_notify`. Configure requests are honoured; the Stage can override at any time.
+  Keyboard focus also sets X input focus. Selections cross both ways through Smithay's window
+  manager; an X11 program reads one only while one of its windows has the keyboard.
 
 ## Tests and demo
 

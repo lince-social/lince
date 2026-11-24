@@ -137,6 +137,7 @@ pub struct TestState {
     pub axis: Vec<(u32, f64)>,
     pub axis_v120: Vec<(u32, i32)>,
     pub touches: Vec<(&'static str, i32, f64, f64)>,
+    pub touch_serials: Vec<u32>,
     pub relative: Vec<(f64, f64, f64, f64)>,
     pub locked_events: Vec<bool>,
     pub activation_tokens: Vec<String>,
@@ -559,7 +560,10 @@ impl Dispatch<wl_pointer::WlPointer, ()> for TestState {
 impl Dispatch<wl_touch::WlTouch, ()> for TestState {
     fn event(state: &mut Self, _: &wl_touch::WlTouch, event: wl_touch::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         match event {
-            wl_touch::Event::Down { id, x, y, .. } => state.touches.push(("down", id, x, y)),
+            wl_touch::Event::Down { id, x, y, serial, .. } => {
+                state.touches.push(("down", id, x, y));
+                state.touch_serials.push(serial);
+            }
             wl_touch::Event::Motion { id, x, y, .. } => state.touches.push(("motion", id, x, y)),
             wl_touch::Event::Up { id, .. } => state.touches.push(("up", id, 0.0, 0.0)),
             wl_touch::Event::Frame => state.touches.push(("frame", -1, 0.0, 0.0)),

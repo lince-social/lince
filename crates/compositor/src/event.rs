@@ -246,4 +246,9 @@ pub enum Event {
     DragStarted { mime_types: Vec<String>, icon: Option<SurfaceId>, origin: Option<SurfaceId> },
     /// The drag ended over `target` (a program surface) or over nothing a program owns.
     DragEnded { target: Option<SurfaceId>, validated: bool },
+    /// A drag was released over the native canvas, which accepted it
+    /// ([`crate::Compositor::set_canvas_drop`]); `DragEnded { target: None, validated: true }`
+    /// comes with it. Read the data with [`crate::Compositor::read_canvas_drop`] (a worker reads
+    /// the pipe, size-capped), then call [`crate::Compositor::finish_canvas_drop`] (`05d` §11).
+    CanvasDrop { mime_types: Vec<String>, mime_type: String, action: DropAction },
 }

@@ -13,6 +13,7 @@
 
 mod buffer;
 mod capture;
+mod datadevice;
 mod event;
 mod geom;
 mod ime;
@@ -353,6 +354,38 @@ impl Compositor {
         if self.state.capture.active() {
             self.state.capture_source_changed(CaptureSource::Window(root));
         }
+    }
+
+    // ── drops onto the native canvas (`05d` §11) ────────────────────────────────────────────────
+
+    /// During a drag, what the native canvas accepts: one of the MIME types the drag offers and
+    /// an action, or `None` to refuse (the default). The dragging program sees the choice while
+    /// the Stage's pointer target is the canvas (`None`); a release there gives
+    /// [`Event::CanvasDrop`], a release over a refusing canvas cancels the drag.
+    pub fn set_canvas_drop(&mut self, accept: Option<(String, DropAction)>) {
+        self.state.set_canvas_accept(accept);
+    }
+
+    /// Whether a drag runs: pointer and touch targets then name drop targets.
+    pub fn drag_active(&self) -> bool {
+        self.state.drag_active()
+    }
+
+    /// Reads the data of a drop on the canvas: the dragging program writes `mime_type` into `fd`
+    /// (a pipe's write end; a worker reads the other end). More than one type may be read.
+    pub fn read_canvas_drop(&mut self, mime_type: String, fd: OwnedFd) -> Result<(), SelectionError> {
+        self.state.canvas_drop_receive(mime_type, fd)
+    }
+
+    /// The Stage has the dropped data: the dragging program is told the drop finished.
+    pub fn finish_canvas_drop(&mut self) {
+        self.state.canvas_drop_finish();
+    }
+
+    /// Ends the drag now (Escape), or gives up a drop on the canvas not yet finished: the
+    /// dragging program is told it was cancelled.
+    pub fn cancel_drag(&mut self) {
+        self.state.drag_cancel();
     }
 
     // ── capture (`05u` #14: nothing is captured until allowed) ──────────────────────────────────

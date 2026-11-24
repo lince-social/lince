@@ -542,6 +542,15 @@ impl ClientCaps {
     }
 }
 
+/// What a drop does with the data: the dragging program keeps it (copy), deletes it after the
+/// drop (move), or the target asks the person (ask).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DropAction {
+    Copy,
+    Move,
+    Ask,
+}
+
 /// What a capture shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CaptureSource {

@@ -25,7 +25,6 @@ use smithay::wayland::keyboard_shortcuts_inhibit::{
     KeyboardShortcutsInhibitHandler, KeyboardShortcutsInhibitState, KeyboardShortcutsInhibitor,
 };
 use smithay::wayland::pointer_constraints::{with_pointer_constraint, PointerConstraint, PointerConstraintsHandler};
-use smithay::wayland::selection::data_device::set_data_device_focus;
 use smithay::wayland::selection::primary_selection::set_primary_focus;
 use smithay::wayland::tablet_manager::TabletSeatHandler;
 
@@ -245,6 +244,11 @@ impl State {
     }
 
     pub(crate) fn pointer_motion(&mut self, target: Option<(SurfaceId, [f64; 2])>, time_ms: u32) {
+        if self.drag_by_pointer() {
+            // During a drag the target is the drop target: a program, or nothing (the canvas).
+            self.drag_motion(target, time_ms);
+            return;
+        }
         let Some(ptr) = self.seat.get_pointer() else { return };
         let focus = self.pointer_focus_for(target);
         let location: Point<f64, Logical> = match (&focus, target) {
@@ -278,6 +282,15 @@ impl State {
 
     pub(crate) fn pointer_button(&mut self, button: u32, pressed: bool, time_ms: u32) {
         let Some(ptr) = self.seat.get_pointer() else { return };
+        if self.drag_by_pointer() {
+            if !pressed {
+                // No program has the pointer during a drag: Smithay only records the release.
+                ptr.button(self, &ButtonEvent { serial: SERIAL_COUNTER.next_serial(), time: time_ms, button, state: ButtonState::Released });
+                ptr.frame(self);
+                self.drag_drop();
+            }
+            return;
+        }
         if pressed
             && let Some(g) = &self.popup_grab
             && self.pointer_target.and_then(|t| self.client_of_surface(t)) != Some(g.client)
@@ -350,6 +363,10 @@ impl State {
     }
 
     pub(crate) fn touch_motion(&mut self, target: Option<(SurfaceId, [f64; 2])>, slot: u32, time_ms: u32) {
+        if self.drag_touch_slot() == Some(slot) {
+            self.drag_motion(target, time_ms);
+            return;
+        }
         let Some(touch) = self.seat.get_touch() else { return };
         let focus = target.filter(|(id, _)| self.input_allowed(*id)).and_then(|(id, _)| Some((self.wl(id)?, Point::from((0.0, 0.0)))));
         let location = target.map(|(_, p)| Point::from((p[0], p[1]))).unwrap_or_default();
@@ -358,7 +375,11 @@ impl State {
 
     pub(crate) fn touch_up(&mut self, slot: u32, time_ms: u32) {
         let Some(touch) = self.seat.get_touch() else { return };
+        let dropping = self.drag_touch_slot() == Some(slot);
         touch.up(self, &UpEvent { slot: TouchSlot::from(Some(slot)), serial: SERIAL_COUNTER.next_serial(), time: time_ms });
+        if dropping {
+            self.drag_drop();
+        }
     }
 
     pub(crate) fn touch_frame(&mut self) {
@@ -435,7 +456,7 @@ impl SeatHandler for State {
     fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&crate::xwayland::KbFocus>) {
         use smithay::wayland::seat::WaylandFocus;
         let client = focused.and_then(|f| f.wl_surface()).and_then(|s| self.dh.get_client(s.id()).ok());
-        set_data_device_focus(&self.dh, seat, client.clone());
+        self.clipboard_focus_changed(client.as_ref().map(|c| c.id()));
         set_primary_focus(&self.dh, seat, client);
     }
 

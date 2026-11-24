@@ -18,10 +18,6 @@ use smithay::input::Seat;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{IsAlive, Logical, Rectangle, Serial};
 use smithay::wayland::seat::WaylandFocus;
-use smithay::wayland::selection::data_device::{
-    clear_data_device_selection, current_data_device_selection_userdata, request_data_device_client_selection,
-    set_data_device_selection,
-};
 use smithay::wayland::selection::primary_selection::{
     clear_primary_selection, current_primary_selection_userdata, request_primary_client_selection, set_primary_selection,
 };
@@ -442,46 +438,44 @@ impl XwmHandler for State {
     }
 
     fn send_selection(&mut self, _xwm: XwmId, selection: SelectionTarget, mime_type: String, fd: std::os::fd::OwnedFd) {
-        // The selection is native: the Stage writes it. Otherwise a program owns it.
-        let native = match selection {
-            SelectionTarget::Clipboard => current_data_device_selection_userdata(&self.seat).is_some_and(|u| *u == SelectionOwner::Native),
-            SelectionTarget::Primary => current_primary_selection_userdata(&self.seat).is_some_and(|u| *u == SelectionOwner::Native),
-        };
-        if native {
-            self.emit(Event::SelectionRequested { kind: kind_of(selection), mime_type, fd });
-            return;
-        }
         match selection {
-            SelectionTarget::Clipboard => {
-                let _ = request_data_device_client_selection(&self.seat, mime_type, fd);
-            }
+            // A program's or the Stage's clipboard, written for an X11 program.
+            SelectionTarget::Clipboard => self.clipboard_to_x11(mime_type, fd),
             SelectionTarget::Primary => {
-                let _ = request_primary_client_selection(&self.seat, mime_type, fd);
+                if current_primary_selection_userdata(&self.seat).is_some_and(|u| *u == SelectionOwner::Native) {
+                    self.emit(Event::SelectionRequested { kind: kind_of(selection), mime_type, fd });
+                } else {
+                    let _ = request_primary_client_selection(&self.seat, mime_type, fd);
+                }
             }
         }
     }
 
     fn new_selection(&mut self, _xwm: XwmId, selection: SelectionTarget, mime_types: Vec<String>) {
-        let seat = self.seat.clone();
         match selection {
-            SelectionTarget::Clipboard => set_data_device_selection(&self.dh, &seat, mime_types.clone(), SelectionOwner::X11),
-            SelectionTarget::Primary => set_primary_selection(&self.dh, &seat, mime_types.clone(), SelectionOwner::X11),
+            SelectionTarget::Clipboard => self.set_clipboard(crate::datadevice::Clipboard::X11(mime_types), true),
+            SelectionTarget::Primary => {
+                let seat = self.seat.clone();
+                set_primary_selection(&self.dh, &seat, mime_types.clone(), SelectionOwner::X11);
+                self.emit(Event::SelectionChanged { kind: kind_of(selection), mime_types: Some(mime_types) });
+            }
         }
-        self.emit(Event::SelectionChanged { kind: kind_of(selection), mime_types: Some(mime_types) });
     }
 
     fn cleared_selection(&mut self, _xwm: XwmId, selection: SelectionTarget) {
-        let seat = self.seat.clone();
-        let ours = match selection {
-            SelectionTarget::Clipboard => current_data_device_selection_userdata(&seat).is_some_and(|u| *u == SelectionOwner::X11),
-            SelectionTarget::Primary => current_primary_selection_userdata(&seat).is_some_and(|u| *u == SelectionOwner::X11),
-        };
-        if ours {
-            match selection {
-                SelectionTarget::Clipboard => clear_data_device_selection(&self.dh, &seat),
-                SelectionTarget::Primary => clear_primary_selection(&self.dh, &seat),
+        match selection {
+            SelectionTarget::Clipboard => {
+                if self.clipboard_is_x11() {
+                    self.set_clipboard(crate::datadevice::Clipboard::Empty, true);
+                }
             }
-            self.emit(Event::SelectionChanged { kind: kind_of(selection), mime_types: None });
+            SelectionTarget::Primary => {
+                let seat = self.seat.clone();
+                if current_primary_selection_userdata(&seat).is_some_and(|u| *u == SelectionOwner::X11) {
+                    clear_primary_selection(&self.dh, &seat);
+                    self.emit(Event::SelectionChanged { kind: kind_of(selection), mime_types: None });
+                }
+            }
         }
     }
 

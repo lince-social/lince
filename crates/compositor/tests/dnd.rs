@@ -71,7 +71,8 @@ fn drag_from_one_program_and_drop_on_another() {
     offer.accept(b.state.dnd_serial, Some("text/plain".into()));
     offer.set_actions(wl_data_device_manager::DndAction::Copy, wl_data_device_manager::DndAction::Copy);
     h.roundtrip(&mut [&mut b, &mut a]);
-    // Smithay 0.7 tells the source the chosen action, not the accepted type (no `target` event).
+    // The source hears the accepted type and the chosen action.
+    assert!(a.state.source_events.iter().any(|e| e == "target Some(\"text/plain\")"), "{:?}", a.state.source_events);
     assert!(a.state.source_events.iter().any(|e| e == "action 1"), "copy chosen: {:?}", a.state.source_events);
 
     // Released over B: dropped there; B reads the data and finishes.
@@ -164,3 +165,136 @@ fn primary_selection_round_trips() {
     write_all(fd.expect("primary requested"), b"native words");
     assert_eq!(read_all(r), b"native words");
 }
+
+/// A drag begun on program A with a press, offering URIs and text.
+fn drag_from(h: &mut Harness, a: &mut Client, sa: &wl_surface::WlSurface, ida: SurfaceId) -> wayland_client::protocol::wl_data_source::WlDataSource {
+    let dda = a.data_device();
+    h.comp.pointer_motion(Some((ida, [5.0, 5.0])), 1);
+    h.comp.pointer_button(BTN_LEFT, true, 2);
+    h.deliver(&mut [&mut *a]);
+    let press = a.state.buttons.last().expect("press").0;
+    let src = a.state.g.ddm.as_ref().expect("ddm").create_data_source(&a.qh, ());
+    src.offer("text/uri-list".into());
+    src.offer("text/plain".into());
+    src.set_actions(wl_data_device_manager::DndAction::Copy | wl_data_device_manager::DndAction::Move);
+    a.state.source_data = b"file:///home/user/photo.png\r\n".to_vec();
+    dda.start_drag(Some(&src), sa, None, press);
+    h.roundtrip(&mut [&mut *a]);
+    src
+}
+
+#[test]
+fn a_drop_on_the_canvas_reaches_the_stage() {
+    let mut h = Harness::new();
+    let mut a = h.client(ClientCaps::none());
+    let mut b = h.client(ClientCaps::none());
+    let (_pa, _pb) = (a.pointer(), b.pointer());
+    let _ddb = b.data_device();
+    let (sa, ida) = mapped(&mut h, &mut a);
+    let (sb, idb) = mapped(&mut h, &mut b);
+    let _src = drag_from(&mut h, &mut a, &sa, ida);
+    assert!(h.comp.drag_active());
+    let started = h.take().into_iter().find_map(|e| match e {
+        Event::DragStarted { mime_types, .. } => Some(mime_types),
+        _ => None,
+    });
+    assert_eq!(started, Some(vec!["text/uri-list".to_string(), "text/plain".to_string()]));
+    // The Stage takes URIs, as a copy.
+    h.comp.set_canvas_drop(Some(("text/uri-list".into(), DropAction::Copy)));
+
+    // Over program B first: B takes plain text and the source hears it.
+    h.comp.pointer_motion(Some((idb, [20.0, 30.0])), 3);
+    h.deliver(&mut [&mut a, &mut b]);
+    let offer = b.state.dnd_offer.clone().expect("drag offer");
+    offer.accept(b.state.dnd_serial, Some("text/plain".into()));
+    offer.set_actions(wl_data_device_manager::DndAction::Copy, wl_data_device_manager::DndAction::Copy);
+    h.roundtrip(&mut [&mut b, &mut a]);
+    assert!(a.state.source_events.iter().any(|e| e == "target Some(\"text/plain\")"));
+
+    // Over the canvas: B is left, and the source hears the canvas's choice.
+    a.state.source_events.clear();
+    h.comp.pointer_motion(None, 4);
+    h.deliver(&mut [&mut a, &mut b]);
+    assert_eq!(b.state.dnd_events.last().map(String::as_str), Some("leave"));
+    assert_eq!(a.state.source_events, vec!["target Some(\"text/uri-list\")".to_string(), "action 1".to_string()]);
+
+    // Released there: a native drop.
+    h.comp.pointer_button(BTN_LEFT, false, 5);
+    h.deliver(&mut [&mut a, &mut b]);
+    let ev = h.take();
+    assert!(ev.iter().any(|e| matches!(e, Event::DragEnded { target: None, validated: true })));
+    let dropped = ev.iter().find_map(|e| match e {
+        Event::CanvasDrop { mime_types, mime_type, action } => Some((mime_types.clone(), mime_type.clone(), *action)),
+        _ => None,
+    });
+    assert_eq!(dropped, Some((vec!["text/uri-list".to_string(), "text/plain".to_string()], "text/uri-list".to_string(), DropAction::Copy)));
+    assert!(a.state.source_events.iter().any(|e| e == "drop performed"));
+    assert!(!b.state.dnd_events.iter().any(|e| e == "drop"));
+    assert!(!h.comp.drag_active());
+
+    // The Stage reads the data through a pipe, then finishes.
+    let (r, w) = pipe();
+    h.comp.read_canvas_drop("text/uri-list".into(), w).expect("readable");
+    assert_eq!(h.comp.read_canvas_drop("image/png".into(), pipe().1), Err(SelectionError::Unavailable));
+    h.deliver(&mut [&mut a]);
+    assert_eq!(read_all(r), b"file:///home/user/photo.png\r\n");
+    h.comp.finish_canvas_drop();
+    h.deliver(&mut [&mut a]);
+    assert!(a.state.source_events.iter().any(|e| e == "finished"));
+
+    // Programs have the pointer again.
+    use wayland_client::Proxy;
+    let entered = b.state.ptr_enter.len();
+    h.comp.pointer_motion(Some((idb, [1.0, 2.0])), 6);
+    h.deliver(&mut [&mut a, &mut b]);
+    assert_eq!(b.state.ptr_enter.len(), entered + 1);
+    assert_eq!(b.state.ptr_enter.last().map(|e| e.0.clone()), Some(sb.id()));
+}
+
+#[test]
+fn a_refusing_canvas_cancels_and_touch_drags_drop_too() {
+    let mut h = Harness::new();
+    let mut a = h.client(ClientCaps::none());
+    let _pa = a.pointer();
+    let (sa, ida) = mapped(&mut h, &mut a);
+
+    // The canvas refuses a type the drag does not offer: the release cancels.
+    let _src = drag_from(&mut h, &mut a, &sa, ida);
+    h.comp.set_canvas_drop(Some(("image/png".into(), DropAction::Copy)));
+    h.comp.pointer_motion(None, 3);
+    h.deliver(&mut [&mut a]);
+    assert!(a.state.source_events.iter().any(|e| e == "target None"));
+    h.comp.pointer_button(BTN_LEFT, false, 4);
+    h.deliver(&mut [&mut a]);
+    assert!(a.state.source_events.iter().any(|e| e == "cancelled"));
+    assert!(!h.take().iter().any(|e| matches!(e, Event::CanvasDrop { .. })));
+
+    // A drag begun by touch follows that touch point and drops on the canvas when it lifts.
+    let _touch = a.touch();
+    let dda = a.data_device();
+    h.roundtrip(&mut [&mut a]);
+    h.comp.touch_down(Some((ida, [8.0, 8.0])), 3, 10);
+    h.comp.touch_frame();
+    h.deliver(&mut [&mut a]);
+    let serial = *a.state.touch_serials.last().expect("touch serial");
+    let src = a.state.g.ddm.as_ref().expect("ddm").create_data_source(&a.qh, ());
+    src.offer("text/plain".into());
+    src.set_actions(wl_data_device_manager::DndAction::Copy);
+    a.state.source_events.clear();
+    dda.start_drag(Some(&src), &sa, None, serial);
+    h.roundtrip(&mut [&mut a]);
+    assert!(h.comp.drag_active());
+    h.comp.set_canvas_drop(Some(("text/plain".into(), DropAction::Copy)));
+    h.comp.touch_motion(None, 3, 11);
+    h.comp.touch_up(3, 12);
+    h.deliver(&mut [&mut a]);
+    assert!(h.take().iter().any(|e| matches!(e, Event::CanvasDrop { mime_type, .. } if mime_type == "text/plain")));
+    assert!(a.state.source_events.iter().any(|e| e == "drop performed"));
+    // The Stage gives the drop up instead of finishing it: the source hears it was cancelled.
+    h.comp.cancel_drag();
+    h.deliver(&mut [&mut a]);
+    assert!(a.state.source_events.iter().any(|e| e == "cancelled"));
+    assert!(!a.state.source_events.iter().any(|e| e == "finished"));
+    assert_eq!(h.comp.read_canvas_drop("text/plain".into(), pipe().1), Err(SelectionError::Unavailable));
+}
+

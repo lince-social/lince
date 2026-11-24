@@ -217,12 +217,20 @@ something that stands in until a later round.
   pipes the caller's workers own; the compositor's own selection uses Smithay's server-side
   selection and reports requests with the fd to write.
 
-- **X-02 — Drag-and-drop between programs uses Smithay's grab** (interim). Enter, motion, action
-  negotiation, drop, data and finish work between programs (tested); Smithay 0.7 does not send
-  `wl_data_source.target` when the target accepts a type, so a source sees the chosen action
-  only. A drop on the native canvas is not possible with that grab, which cancels any drop
-  without a program target; the canvas as a drop target needs a grab of this crate's own (the
-  Stage then reads the offer through a pipe, as for the clipboard).
+- **X-02 — The clipboard and drag-and-drop are served here** (`05d` §11, `02e` §10.2; replaces
+  round 1's interim use of Smithay). `wl_data_device_manager` v3 is this crate's (`datadevice`):
+  Smithay installs its own grab at `start_drag`, which cancels any drop without a program
+  target, and replacing that grab sends `cancelled`. The primary selection stays Smithay's.
+  Only the program with the keyboard sets the clipboard; offers follow the keyboard; an offer made
+  for an older clipboard reads nothing; the Stage reads a program's or an X11 program's clipboard.
+  While a drag runs, the pointer (or the touch point that began it) drives the drag and programs
+  see no pointer: the Stage's target names a program surface (enter, motion, leave, drop;
+  `wl_data_source.target` and `action` reach the source) or nothing, which is the canvas.
+  `set_canvas_drop` says what the canvas takes (one offered type and an action) and the source
+  hears it while over the canvas. A release there gives `DragEnded { target: None, validated:
+  true }` and `CanvasDrop { mime_types, mime_type, action }`; the Stage reads with
+  `read_canvas_drop` (a pipe, as for the clipboard) and ends with `finish_canvas_drop`, or gives up
+  with `cancel_drag`. A canvas that refuses cancels the drag; locking cancels it too.
 
 - **X-03 — Session lock** (`02d` §9.2, `01b` R2). `LockRequested`; the Stage shows a locked frame
   on every presentable output and calls `confirm_lock`. A second request while locking is refused;

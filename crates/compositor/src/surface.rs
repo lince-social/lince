@@ -64,14 +64,14 @@ pub(crate) fn region_from(attrs: &RegionAttributes) -> Region {
 }
 
 pub(crate) fn role_from_name(name: Option<&'static str>) -> Option<Role> {
-    use smithay::wayland::{compositor::SUBSURFACE_ROLE, input_method, seat, selection, shell};
+    use smithay::wayland::{compositor::SUBSURFACE_ROLE, input_method, seat, shell};
     Some(match name? {
         shell::xdg::XDG_TOPLEVEL_ROLE => Role::Toplevel,
         shell::xdg::XDG_POPUP_ROLE => Role::Popup,
         SUBSURFACE_ROLE => Role::Subsurface,
         shell::wlr_layer::LAYER_SURFACE_ROLE => Role::Layer,
         seat::CURSOR_IMAGE_ROLE => Role::Cursor,
-        selection::data_device::DND_ICON_ROLE => Role::DragIcon,
+        crate::datadevice::DND_ICON_ROLE => Role::DragIcon,
         input_method::INPUT_POPUP_SURFACE_ROLE => Role::InputMethodPopup,
         "ext_session_lock_surface_v1" => Role::Lock,
         _ => return None,

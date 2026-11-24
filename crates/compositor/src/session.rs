@@ -210,8 +210,9 @@ impl SessionLockHandler for State {
                     ptr.frame(self);
                 }
                 self.pointer_target = None;
-                // Nothing is captured while locking or locked (`02d` K3).
+                // Nothing is captured while locking or locked (`02d` K3), and a drag ends.
                 self.stop_all_captures();
+                self.drag_cancel();
                 self.emit(Event::LockRequested);
             }
         }

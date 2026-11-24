@@ -21,7 +21,6 @@ use smithay::wayland::pointer_constraints::PointerConstraintsState;
 use smithay::wayland::pointer_gestures::PointerGesturesState;
 use smithay::wayland::presentation::{PresentationFeedbackCallback, PresentationState};
 use smithay::wayland::relative_pointer::RelativePointerManagerState;
-use smithay::wayland::selection::data_device::DataDeviceState;
 use smithay::wayland::selection::primary_selection::PrimarySelectionState;
 use smithay::wayland::session_lock::{SessionLockManagerState, SessionLocker};
 use smithay::wayland::shell::wlr_layer::{LayerSurface, WlrLayerShellState};
@@ -169,7 +168,8 @@ pub(crate) struct State {
     pub xdg_shell: XdgShellState,
     pub seat_state: SeatState<State>,
     pub seat: Seat<State>,
-    pub data_device: DataDeviceState,
+    /// Clipboard and drag-and-drop, served here (`datadevice`).
+    pub dd: crate::datadevice::DataDevices,
     pub primary_selection: PrimarySelectionState,
     pub activation: XdgActivationState,
     pub layer_shell: WlrLayerShellState,
@@ -281,7 +281,7 @@ impl State {
         seat.add_pointer();
         seat.add_touch();
         let cursor_shape = CursorShapeManagerState::new::<State>(&dh);
-        let data_device = DataDeviceState::new::<State>(&dh);
+        dh.create_global::<State, smithay::reexports::wayland_server::protocol::wl_data_device_manager::WlDataDeviceManager, _>(3, ());
         let primary_selection = PrimarySelectionState::new::<State>(&dh);
         let activation = XdgActivationState::new::<State>(&dh);
         let layer_shell = WlrLayerShellState::new_with_filter::<State, _>(&dh, |c| caps_of(c).layer_shell);
@@ -341,7 +341,7 @@ impl State {
             xdg_shell,
             seat_state,
             seat,
-            data_device,
+            dd: Default::default(),
             primary_selection,
             activation,
             layer_shell,
@@ -486,7 +486,6 @@ smithay::delegate_fractional_scale!(State);
 smithay::delegate_presentation!(State);
 smithay::delegate_seat!(State);
 smithay::delegate_cursor_shape!(State);
-smithay::delegate_data_device!(State);
 smithay::delegate_primary_selection!(State);
 smithay::delegate_xdg_activation!(State);
 smithay::delegate_layer_shell!(State);

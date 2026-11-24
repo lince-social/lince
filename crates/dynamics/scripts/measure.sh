@@ -25,13 +25,17 @@ trap 'rm -f "$LOCK"; say "lock released"' EXIT
 say "lock taken"
 START=$(date +%s)
 
+# Compiles that started before the lock may finish (§4); none may start while it is held.
+WAIT_MAX="${MEASURE_WAIT_MAX:-300}"
 quiet=0
 while [ $quiet -lt 30 ]; do
   if pgrep -x cargo >/dev/null || pgrep -x rustc >/dev/null; then quiet=0; else quiet=$((quiet + 2)); fi
   sleep 2
-  if [ $(( $(date +%s) - START )) -gt 300 ]; then say "compiles did not stop within 5 minutes; measuring anyway, labelled"; break; fi
+  if [ $(( $(date +%s) - START )) -gt "$WAIT_MAX" ]; then say "compiles did not stop within $WAIT_MAX s; measuring anyway, labelled"; break; fi
 done
 say "no cargo or rustc for ${quiet} s"
+# The 12 minutes of measuring count from here.
+START=$(date +%s)
 
 ambient() {
   local f="$1"

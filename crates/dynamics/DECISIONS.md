@@ -49,12 +49,13 @@ something that stands in until a later step.
   (tested: two worlds, 600 busy ticks, bit-identical poses and events). `length_unit` 100: cards
   are hundreds of units, and rapier scales its tolerances by it. The block contact solver (a
   default feature of rapier) is a feature of this crate so H1 can be measured with and without it
-  (§H1).
+  (§H1: it costs nothing here, so rapier's default stays).
 
 - **D-07 — Flat workspaces: translation along z and rotations about x and y locked; rotation about
   z locked unless the workspace opts in; no gravity** (design, `04c` C10).
 
-- **D-08 — In flat worlds a collider is deeper than it is wide** (gap). With z locked, two cards
+- **D-08 — In flat worlds on rapier a collider is deeper than it is wide** (gap; since D-30 this
+  concerns flat workspaces whose cards may turn). With z locked, two cards
   that overlap by more than the slab depth get a contact whose shallowest axis is z, which the
   solver can never resolve: they stayed overlapped forever (found by a test). The collider's half
   depth is the card's larger half-size plus one unit, so the separating axis is always in the
@@ -81,7 +82,7 @@ something that stands in until a later step.
   at ten R and moves nothing visible; cutting it keeps a settled workspace free (R26). A warm graph
   layout keeps its members awake (forces with wake), and cooling ends it.
 
-- **D-12 — Sleep is rapier's, per island** (design). "A drag wakes only what it touches" holds for
+- **D-12 — Sleep is per island** (design; rapier's, and the planar engine's by the same rule, D-29). "A drag wakes only what it touches" holds for
   touching islands: a dragged card wakes the cards it pushes and what they push, nothing else
   (tested on a 5 × 5 grid). The sleep speed is a world setting (2 units/s; `02f`'s "sleep
   thresholds scale with the settle rate" is not needed with the heat, D-17).
@@ -208,6 +209,59 @@ something that stands in until a later step.
   per unit²): layout and Area forces are accelerations, so mass matters only between colliding
   cards of different sizes. Deterministic: slots, cells and contacts in a fixed order.
 
+- **D-30 — The planar engine is the default for flat workspaces of unturned cards** (decision,
+  by the measurements below; confirmed by the coordinator). Rapier3d-f64 keeps spatial worlds
+  (rooms, models, terrain to come) and flat workspaces where cards may turn. Building without the
+  feature `plane` puts every world on rapier.
+
 ## H1
 
-To be filled after the measurement.
+Workload (`04d` §1, `05o` H1; `src/bin/h1.rs`): 1,000 cards of 280 × 112 units and 2,000 links
+(50 clusters of 20 cards: 1,600 links inside clusters, 400 between), one relation-view graph Area
+with the five default settings and unlimited reach, cards starting at random in an 8,000 × 5,000
+box. The layout runs 10 s (1,200 steps from full heat; it cools at 9.6 s); then one card near the
+centre is dragged along a 1,200-unit diagonal through the cluster for 4 s (480 steps; the heat is
+restarted every step). Timed: `World::step` (forces, solver, membership, events, caches); the
+snapshot assembly is reported apart (0.01–0.03 ms). Release builds (full LTO), x86-64 baseline code
+generation, as the workspace builds. Every figure: three runs in one locked window, configurations
+round-robin, median of the run means, spread = (max − min) ÷ median. Raw results with the ambient
+record of each run: `measurements/2026-11-24-dynamics-h1*/`.
+
+**Quiet window** (10:14:49–10:16:57; no cargo or rustc for 30 s before, none during; the owner's
+desktop running; load average 5.1 → 3.9; package 95–98 °C, at its thermal limit; cores mostly
+3.4–3.8 GHz; GPU idle). Mean step over the whole 14 s:
+
+| Configuration | Median (runs), ms | Spread | p95 / p99 / max, ms | Solver / forces, ms | CPU while hot |
+| --- | --- | --- | --- | --- | --- |
+| rapier3d-f64, block solver, 4 iterations (the design's) | **6.49** (6.51, 5.23, 6.49) | 20 % | 8.9 / 10.1 / 13.6 | 5.42 / 0.94 | 78 % of a core |
+| Fallback 1: single precision, workspace-local frame | **4.51** (4.51, 3.66, 4.75) | 24 % | 6.1 / 7.0 / 9.6 | 3.47 / 0.92 | 54 % |
+| Fallback 2: planar engine | **2.23** (2.23, 2.04, 2.41) | 16 % | 3.6 / 4.2 / 4.7 | 0.92 / 1.22 | **27 %** |
+| Fallback 3 alone: rapier3d-f64, 2 iterations | 5.68 (4.72, 5.68, 5.83) | 19 % | 8.1 / 9.3 / 12.7 | 4.62 / 0.93 | 68 % |
+| Fallbacks 1 + 3: single precision, 2 iterations | 3.76 (3.16, 3.76, 4.08) | 24 % | 5.5 / 6.4 / 9.0 | 2.72 / 0.92 | 45 % |
+
+Planar engine by phase: layout 1.95 ms (p95 2.86, max 4.19; 23 % of a core), drag 2.94 ms (p95 4.09,
+max 4.65; 35 %). Active contacts fall from about 3,700 to 300 as the layout cools; 47,000 layout
+pairs within reach while it settles, 76,000 while a drag keeps it hot.
+
+"CPU while hot" is the mean step × 120 steps per second. It lasts while the layout is warm: 9.6 s
+after the last disturbance with the default cooling rate (plus about a second for the bodies to
+come to rest), or a drag plus 9.6 s. After that the world sleeps, publishes a settled snapshot and
+the thread parks: zero.
+
+**Earlier windows.** 03:19–03:21 (quiet, 95–96 °C, the code before the engine interface):
+rapier3d-f64 5.05 ms (5.09, 5.05, 5.05), 2 iterations 4.4, 1 iteration 4.5–5.6 (the layout packs
+tighter and makes more contacts), block solver off 4.9–5.1 — so the block solver is kept, it costs
+nothing here. 09:57–10:00 (under two compiles that predated the lock; marked, superseded):
+rapier3d-f64 7.4–9.1, single precision 6.0–6.4, planar 2.0–2.8.
+
+**Decision rule** (`04d` §8 #7: "if the chosen rapier configuration misses 4 ms per step, the
+options in order"). The design's configuration misses (6.5 ms; 5.05 in the cooler morning window).
+Single precision misses (4.5 ms). The planar engine meets it with margin (2.2 ms; its p99 is at the
+target and its single worst step 4.7 ms, both in the drag phase). Fewer iterations, the third
+option, was not needed; measured anyway, it does not reach the target on rapier alone. Hence D-30.
+The planar step is now led by the layout's force pass (1.1–1.6 ms at this density, six times the
+design's estimate of pairs): the next thing to make cheaper if headroom is wanted.
+
+The difference between the two quiet windows (5.05 and 6.49 ms for the same rapier configuration)
+is the machine: the same thermal ceiling, a different desktop load. Only figures from one window are
+compared with each other.

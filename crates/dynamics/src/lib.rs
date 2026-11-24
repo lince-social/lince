@@ -1,9 +1,11 @@
 //! The physics thread of the new interface core (`02f` Part 12, `04c` C10 and C13, `05g` §1–6,
 //! `05z`).
 //!
-//! - [`world`]: one workspace's physics — rigid bodies on rapier3d-f64 at a fixed 1/120 s,
-//!   held bodies, sleep, Areas, the graph layout, batches settled "after physics steps",
-//!   triggers; deterministic for a given `(tick, command)` log.
+//! - [`world`]: one workspace's physics at a fixed 1/120 s — held bodies, sleep, Areas, the graph
+//!   layout, batches settled "after physics steps", triggers; deterministic for a given
+//!   `(tick, command)` log.
+//! - [`engine`]: the engine under a world — [`plane`], the planar engine, for flat workspaces of
+//!   unturned cards; rapier3d-f64 for spatial worlds and turned cards. Same contract either way.
 //! - [`thread`]: the thread that owns the worlds, on `lince-wire`'s rings; one snapshot of every
 //!   changed body per tick; parked when every world is at rest.
 //! - [`areas`], [`graph`], [`geom`]: the laws of Areas and of the relation view's layout.

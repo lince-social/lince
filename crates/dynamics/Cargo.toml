@@ -17,11 +17,13 @@ lince-wire = { path = "../wire" }
 rustc-hash = "=2.1.3"
 
 [features]
-default = ["f64", "block-solver"]
+# Flat workspaces of unturned cards run on the planar engine; spatial worlds and turned cards on
+# rapier3d-f64 (DECISIONS.md D-27, D-30).
+default = ["f64", "block-solver", "plane"]
 f64 = ["dep:rapier3d-f64"]
 f32 = ["dep:rapier3d"]
-# `04d` §8 #7, the second fallback: the purpose-built planar engine for flat workspaces of cards
-# that do not turn (`src/plane.rs`). Spatial worlds keep rapier.
+# `04d` §8 #7, the second fallback, adopted: the purpose-built planar engine for flat workspaces
+# of cards that do not turn (`src/plane.rs`). Spatial worlds keep rapier. Off: rapier everywhere.
 plane = []
 # rapier's 2 × 2 block contact solver, on in rapier's own defaults. A feature so that H1 can be
 # measured with and without it.

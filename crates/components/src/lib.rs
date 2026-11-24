@@ -68,6 +68,23 @@ impl Tools {
         self.kanbans.forget(w, item);
     }
 
+    /// Declares item `item` of `kind`: a Protein Area's or a Kanban's data binding (its query
+    /// and the placements it makes) is made now, so it places its cards even while the item is
+    /// shown only as a summary (C-50); other kinds as `w.add_item(item, title, builder(kind))`.
+    pub fn declare(&self, w: &mut World, item: lince_content::vocab::ItemId, title: &str, kind: Kind) {
+        match kind {
+            Kind::ProteinArea(def) => {
+                let (b, bind) = protein::protein_area_parts(def);
+                w.add_bound_item(item, title, b, bind);
+            }
+            Kind::Kanban(def) => {
+                let (b, bind) = kanban::kanban_parts(def, self.kanbans.clone());
+                w.add_bound_item(item, title, b, bind);
+            }
+            other => w.add_item(item, title, self.builder(other)),
+        }
+    }
+
     /// The builder of an item of `kind`.
     pub fn builder(&self, kind: Kind) -> Builder {
         match kind {

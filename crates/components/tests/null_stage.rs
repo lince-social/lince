@@ -58,14 +58,21 @@ struct Rig {
     bus: lince_wire::Sender<Envelope>,
     requests: Arc<Mutex<Vec<Request>>>,
     item: ItemId,
-    _dynamics: lince_wire::DynamicsEnds,
+    /// The Dynamics thread's ends, or the thread itself running on them.
+    _dynamics: Option<lince_wire::DynamicsEnds>,
 }
 
 /// Starts the Stage with one item (its centre and size in world units) under the camera
 /// (centre, zoom), and Content with the tool `kind` declared for it.
 fn start(centre: [f64; 2], size: [f32; 2], camera: ([f64; 2], f64), kind: Kind) -> Rig {
+    start_with(centre, size, camera, kind, false)
+}
+
+/// As [`start`]; with `dynamics`, the real Dynamics thread runs on the Stage's and Content's
+/// rings (a relation view's graph layout, an Area's rules).
+fn start_with(centre: [f64; 2], size: [f32; 2], camera: ([f64; 2], f64), kind: Kind, dynamics: bool) -> Rig {
     let fonts = lince_stage::text::font::ui_font_db().unwrap();
-    let (stage_ends, content_ends, dynamics) = lince_wire::channels().unwrap();
+    let (stage_ends, content_ends, dynamics_ends) = lince_wire::channels().unwrap();
     let cfg = NullStageConfig { fonts: Some(fonts.clone()), ..NullStageConfig::default() };
     let (stage, grants, item) = spawn_null(cfg, stage_ends, move |stage| {
         let ws = stage.add_workspace();
@@ -86,7 +93,13 @@ fn start(centre: [f64; 2], size: [f32; 2], camera: ([f64; 2], f64), kind: Kind) 
         let c = c.run(content_ends, Some(ends));
         Facts { built: c.w.items.values().filter(|i| i.owner == Some(item) && i.is_live()).count(), placed: c.w.placed.get(&item).map_or(0, |o| o.items.len()) }
     });
-    Rig { stage, content, bus, requests, item, _dynamics: dynamics }
+    let _dynamics = if dynamics {
+        drop(lince_dynamics::spawn(lince_dynamics::Config::default(), lince_dynamics::Links::from_wire(dynamics_ends)));
+        None
+    } else {
+        Some(dynamics_ends)
+    };
+    Rig { stage, content, bus, requests, item, _dynamics }
 }
 
 impl Rig {
@@ -297,4 +310,65 @@ fn a_plain_scroll_node_comes_to_rest() {
         content.join().unwrap();
         assert!(rest, "{n} notices, body {body:?}: at rest (Content sent {txns} transactions, the Stage composed {frames} frames)");
     }
+}
+
+/// A relation view through the real Stage and the real Dynamics thread (`05g` §5–6, C13): the
+/// cards are spawned after physics, settled by the graph layout while hidden, then shown where
+/// they came to rest. `n` linked Records (each to the one before); the camera at zoom 0.5, where
+/// the Area is drawn Live and opens its query.
+fn relation_view(n: u64) -> Rig {
+    use lince_components::protein::View;
+    let mut def = ProteinDef::new("Relations", "tasks", 9);
+    def.view = View::Relation;
+    def.arrows = true;
+    let mut rig = start_with([0.0, 0.0], [2_000.0, 2_000.0], ([0.0, 0.0], 0.5), Kind::ProteinArea(def), true);
+    rig.subscribed(9);
+    let rows: Vec<Row> = (1..=n)
+        .map(|r| {
+            let links: Vec<u64> = if r > 1 { vec![r - 1] } else { Vec::new() };
+            Row { key: r, record: r, rev: 1, values: smallvec![(1, Value::Text(format!("Task {r}").into())), (3, Value::Int(-1)), (16, Value::Ids(Arc::from(links)))] }
+        })
+        .collect();
+    rig.snapshot(9, rows);
+    rig
+}
+
+/// Waits until the view shows more than the Area itself: the settled cards joined.
+fn cards_shown(rig: &mut Rig) -> bool {
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    while std::time::Instant::now() < deadline {
+        if rig.stage.probe(0).map_or(0, |p| p.visible.len()) > 1 {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    false
+}
+
+#[test]
+fn a_relation_view_of_a_thousand_cards_is_placed_by_dynamics() {
+    let mut rig = relation_view(1000);
+    let area = rig.item;
+    // A placement per member, hidden until Dynamics placed the batch, then shown.
+    assert!(wait(|| rig.item_box(area + 1000).is_some()), "1,000 placements");
+    assert!(cards_shown(&mut rig), "the settled cards are shown");
+    // Where they were settled: spread out by the layout, not on one spot.
+    let boxes: Vec<[f64; 2]> = (1..=1000).filter_map(|k| rig.item_box(area + k)).map(|b| b.0).collect();
+    assert_eq!(boxes.len(), 1000);
+    let distinct = boxes.iter().map(|p| ((p[0] / 10.0).round() as i64, (p[1] / 10.0).round() as i64)).collect::<std::collections::HashSet<_>>().len();
+    assert!(distinct > 900, "the graph layout spread the cards: {distinct} distinct places");
+    let facts = rig.stop();
+    assert_eq!(facts.placed, 1000);
+    assert!(facts.built <= 250, "only readable cards were built: {}", facts.built);
+}
+
+/// A smaller relation view comes to rest: once the layout cools, nothing is composed (P1).
+#[test]
+fn a_small_relation_view_comes_to_rest() {
+    let mut rig = relation_view(60);
+    let area = rig.item;
+    assert!(wait(|| rig.item_box(area + 60).is_some()), "60 placements");
+    assert!(cards_shown(&mut rig), "the settled cards are shown");
+    rig.settle();
+    rig.stop();
 }

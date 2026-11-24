@@ -94,10 +94,23 @@ fn group_of(titles: &[Arc<str>], v: &Value) -> u32 {
     titles.iter().position(|x| *x == t).map_or(u32::MAX, |i| i as u32)
 }
 
-/// The builder of a Protein Area item.
+/// The builder of a Protein Area item. Its data binding is made the first time it is built; with
+/// [`protein_area_parts`] and `World::add_bound_item` it is made when the Area is declared, so an
+/// Area shown only as a summary still places its cards.
 pub fn protein_area(def: ProteinDef) -> Builder {
+    protein_area_parts(def).0
+}
+
+/// The builder of a Protein Area item and its binder: the binder makes the Area's data binding
+/// (query, placements, groups, filter, arrows) once, in the item's kept scope; the builder makes
+/// its rows, and makes the binding too if the binder never ran.
+pub fn protein_area_parts(def: ProteinDef) -> (Builder, lince_content::world::Binder) {
     let bound: Rc<PerItem<()>> = Rc::default();
-    Rc::new(move |w: &mut World, item, root| {
+    let (b2, d2) = (bound.clone(), def.clone());
+    let binder: lince_content::world::Binder = Rc::new(move |w: &mut World, item| {
+        b2.get_or_make(w, item, |w| bind(w, item, &d2));
+    });
+    let builder: Builder = Rc::new(move |w: &mut World, item, root| {
         let def = def.clone();
         let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(4.0), Visual { fill: rgba(236, 239, 245, 255), border_colour: rgba(150, 160, 190, 255), border: 1.0, radius: 10.0, shadow: None });
         let t = w.label(col, LayoutStyle::default(), card::text(15.0, card::INK), &def.title);
@@ -122,7 +135,8 @@ pub fn protein_area(def: ProteinDef) -> Builder {
         // The data binding lives as long as the Area, not only its rows (C-50): its query, the
         // placements it makes and their arrows go on while its own box is not shown.
         bound.get_or_make(w, item, |w| bind(w, item, &def));
-    })
+    });
+    (builder, binder)
 }
 
 /// The Area's data binding: the query, membership as placement operations, groups, the
@@ -145,10 +159,15 @@ fn bind(w: &mut World, item: ItemId, def: &ProteinDef) {
     // box is shown or not, ended when it is closed; one the Program opened stays the Program's.
     w.hold_query(item, sub, def.query.clone(), SubDemand { live: true, window: 0..u32::MAX, fields: fields.into(), keys_only });
     let tpl = card::compile(w, &def.card, None);
+    let fit_height = def.view != View::Relation;
     let card_builder: Builder = Rc::new(move |w: &mut World, it, root| {
-        // As tall as its content: the card reports its natural height and the Stage's
-        // arrangement sizes its line by it (`05y` §4, C-43).
-        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit));
+        // In a grid, as tall as its content: the card reports its natural height and the Stage's
+        // arrangement sizes its line by it (`05y` §4, C-43). In a relation view the card keeps
+        // the size it was spawned with: a body that changes size as it is built would stir the
+        // layout every time a card comes into view.
+        if fit_height {
+            w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit));
+        }
         if let Some(r) = w.items.get(&it).and_then(|i| i.record) {
             w.instantiate(tpl, root, r);
         }
@@ -221,7 +240,13 @@ fn bind(w: &mut World, item: ItemId, def: &ProteinDef) {
             drop(p);
             w.despawn(item, gone);
             w.reorder(item, moved);
-            w.spawn(item, spawn, def2.spawn.clone(), card_builder.clone());
+            // A relation view's cards are settled by a real step with collisions before they
+            // are shown (`05u` #32): the graph layout places them (0 ticks: the default 120).
+            let mode = match (&def2.view, &def2.spawn) {
+                (View::Relation, SpawnMode::AtSource) => SpawnMode::AfterPhysics { ticks: 0 },
+                (_, m) => m.clone(),
+            };
+            w.spawn(item, spawn, mode, card_builder.clone());
         });
     });
     // Arrows between linked members, once their items exist (`05y` §7, C13).

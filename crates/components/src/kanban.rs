@@ -9,7 +9,7 @@
 //! the board (C-50); its settings (which Protein feeds it) are kept per item and saved.
 
 use crate::card::{self, MUTED};
-use crate::protein::{protein_area, ProteinDef};
+use crate::protein::{protein_area_parts, ProteinDef};
 use lince_content::bus::{SubId, Value};
 use lince_content::content::AreaStatus;
 use lince_content::place::{AreaDef, SpawnMode};
@@ -83,14 +83,41 @@ pub fn kanban(def: KanbanDef) -> Builder {
 
 /// The builder of a Kanban item whose kept state lives in `store`.
 pub fn kanban_in(def: KanbanDef, store: Rc<KanbanStore>) -> Builder {
-    // The cards: one live query, spawned into the matching column Areas. Made once per board,
-    // so their data binding is made once (C-50).
+    kanban_parts(def, store).0
+}
+
+/// The columns' Areas and their rules, which go to Dynamics once the Stage has named the Areas
+/// and again only when they change (C-47): 680 × 640 each, side by side (`05e` §12).
+fn columns(w: &mut World, item: ItemId) {
+    let defs: Vec<AreaDef> = (0..COLUMNS.len()).map(|k| AreaDef { key: k as u32 + 1, rect: [8.0 + k as f32 * 688.0, 48.0, 680.0, 640.0], sort: None, attract: true }).collect();
+    w.areas(item, defs);
+    w.effect(move |w| {
+        let _ = w.placed_signal();
+        w.untrack(|w| {
+            for (k, &(_, qty, concept)) in COLUMNS.iter().enumerate() {
+                w.set_area_rules(item, k as u32 + 1, Some(column_rules(qty, concept)));
+            }
+        });
+    });
+}
+
+/// The builder of a Kanban item and its binder: the binder makes the board's data binding (its
+/// cards' query and placements, the columns and their rules) once, when the board is declared
+/// (`World::add_bound_item`); the builder makes its rows, and the binding too if the binder never
+/// ran.
+pub fn kanban_parts(def: KanbanDef, store: Rc<KanbanStore>) -> (Builder, lince_content::world::Binder) {
+    // The cards: one live query, spawned into the matching column Areas.
     let mut p = ProteinDef::new("Tasks", &def.query, def.sub);
     p.spawn = SpawnMode::InAreas { areas: Vec::new() };
     p.columns = 1;
-    let cards = protein_area(p);
-    let columns: Rc<PerItem<()>> = Rc::default();
-    Rc::new(move |w: &mut World, item, root| {
+    let (cards, cards_bind) = protein_area_parts(p);
+    let made: Rc<PerItem<()>> = Rc::default();
+    let (m2, cb) = (made.clone(), cards_bind.clone());
+    let binder: lince_content::world::Binder = Rc::new(move |w: &mut World, item| {
+        cb(w, item);
+        m2.get_or_make(w, item, |w| columns(w, item));
+    });
+    let builder: Builder = Rc::new(move |w: &mut World, item, root| {
         let k = store.kept.get_or_make(w, item, |w| Kept { sub: def.sub, query: w.signal(def.query.clone()), settings: w.signal(false), draft: RefCell::new(def.query.clone()) });
         let sub = k.sub;
         let q = w.schema.id("quantity");
@@ -118,20 +145,7 @@ pub fn kanban_in(def: KanbanDef, store: Rc<KanbanStore>) -> Builder {
         let board = w.node(outer, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
         let src = w.node(board, NodeKind::Box, LayoutStyle::column().w(Sizing::Fixed(0.0)).h(Sizing::Fixed(0.0)).clip(), Visual::NONE);
         cards(w, item, src);
-        // The column Areas, 680 × 640 each side by side (`05e` §12), and their rules, which go to
-        // Dynamics once the Stage has named the Areas and again only when they change (C-47).
-        columns.get_or_make(w, item, |w| {
-            let defs: Vec<AreaDef> = (0..COLUMNS.len()).map(|k| AreaDef { key: k as u32 + 1, rect: [8.0 + k as f32 * 688.0, 48.0, 680.0, 640.0], sort: None, attract: true }).collect();
-            w.areas(item, defs);
-            w.effect(move |w| {
-                let _ = w.placed_signal();
-                w.untrack(|w| {
-                    for (k, &(_, qty, concept)) in COLUMNS.iter().enumerate() {
-                        w.set_area_rules(item, k as u32 + 1, Some(column_rules(qty, concept)));
-                    }
-                });
-            });
-        });
+        made.get_or_make(w, item, |w| columns(w, item));
         for (k, &(title, qty, concept)) in COLUMNS.iter().enumerate() {
             let col = w.node(board, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).gap(4.0).pad(6.0), Visual { fill: rgba(246, 247, 250, 255), radius: 6.0, ..Visual::NONE });
             let head = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
@@ -161,7 +175,8 @@ pub fn kanban_in(def: KanbanDef, store: Rc<KanbanStore>) -> Builder {
             w.semantics(add, Semantics { role: Role::Button, name: Some(format!("Add a task to {title}").into()), ..Default::default() });
             column_status(w, col, item, k as u32 + 1, title);
         }
-    })
+    });
+    (builder, binder)
 }
 
 /// A column whose rules Dynamics suspended or paused says so, with "Resume" (`05z` §6, R22).

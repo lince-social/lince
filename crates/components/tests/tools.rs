@@ -381,3 +381,23 @@ fn the_kanban_settings_choose_its_protein_and_are_saved() {
     d.pump();
     assert_eq!(d.c.w.store.out.iter().filter(|r| matches!(r, Request::Subscribe { sub: 4, .. })).count(), 2, "no query issued again by the rebuild");
 }
+
+/// An Area declared with `Tools::declare` binds its data at once: shown only as a summary
+/// (zoomed out, or right after a workspace is restored), it still opens its query and places a
+/// card per member (C-50).
+#[test]
+fn a_declared_area_places_its_cards_while_shown_as_a_summary() {
+    let (mut d, tools) = setup();
+    tools.declare(d.w(), 1, "Tasks", Kind::ProteinArea(ProteinDef::new("Tasks", "tasks", 7)));
+    d.place(1, [0.0, 0.0], [600.0, 60.0], Lod::Summary);
+    d.pump();
+    assert!(d.c.w.store.out.iter().any(|r| matches!(r, Request::Subscribe { sub: 7, .. })), "the query opened at declaration");
+    assert!(!d.c.w.items[&1].is_live(), "the Area's own rows were never built");
+    snapshot(&mut d, 7, (1..=5u64).map(|r| row(r, &format!("Task {r}"), -1, "task", &[])).collect());
+    d.pump();
+    assert_eq!(d.owned.get(&1).map_or(0, |m| m.len()), 5, "a card per member");
+    // Built later: the binding is not made twice.
+    d.place(1, [0.0, 0.0], [600.0, 60.0], Lod::Live);
+    d.pump();
+    assert_eq!(d.c.w.store.out.iter().filter(|r| matches!(r, Request::Subscribe { sub: 7, .. })).count(), 1);
+}

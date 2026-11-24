@@ -138,6 +138,17 @@ impl<H: Host> Stage<H> {
     /// layout, which owns its cards' places: there a drag is held and released into the layout,
     /// and only a member (pinned, R27) keeps a saved place.
     pub(crate) fn placement_changed_by_user(&mut self, row: Row, resized: bool) {
+        if self.shell.placements.workspace.get(row as usize).is_some_and(|&w| self.is_screen_workspace(w)) {
+            // A pinned element: its pin keeps its anchor and takes the new place. Its `pos` is left
+            // alone; the scene's `Pin` is saved once it carries the offset (the Program's change).
+            let _pin = self.pinned_moved(row);
+            if resized && let Some(pid) = self.saved.pid(row) {
+                let h = self.shell.placements.half_ext[row as usize];
+                let group = self.saved.group();
+                self.saved.push(Batch { group, ops: vec![SceneOp::SetPlacement { pid, value: PlacementValue::Natural([2.0 * h[0], 2.0 * h[1]]) }] });
+            }
+            return;
+        }
         let pl = &self.shell.placements;
         let Some(pose) = pl.resolved.get(row as usize) else {
             return;

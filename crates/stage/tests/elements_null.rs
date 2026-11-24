@@ -1,0 +1,215 @@
+//! Properties any element can take (`05u` #38): pinned to the screen, filling the usable
+//! rectangle, a stacking layer, revealed on hover, focus given back on dismiss — on a Stage with no
+//! GPU. The test plays Content.
+
+use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
+use lince_stage::shell::placements::{Authority, Pose};
+use lince_stage::stage::PointerCtl;
+use lince_stage::stage::proto::StageCtl;
+use lince_wire::screen::{CoverRect, ScreenPin, Visible};
+use lince_wire::{ContentEnds, CursorShape, HitMap, HitRegion, ItemId, ItemUpdate, NodeRef, PointerKind, ShellRequest, Txn, UiEvent, button, hit_flags};
+use std::sync::{Arc, mpsc};
+use std::time::{Duration, Instant};
+
+/// One canvas workspace on an 800 × 480 output, camera at the origin, zoom 1, and three canvas
+/// elements, each opaque through one region: a card of 200 × 100 (row 0), a toolbar of 300 × 40
+/// (row 1) and a corner of 22 × 22 (row 2). No screen layer exists until something is pinned.
+fn start() -> (StageHandle, ContentEnds, [ItemId; 3]) {
+    let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
+    std::mem::forget(dynamics);
+    let (mut stage, _grants, items) = spawn_null(NullStageConfig::default(), ends, |s| {
+        let canvas = s.add_workspace();
+        let v = s.add_view(0, canvas);
+        s.set_camera(v, [0.0, 0.0], 1.0);
+        let card = s.add_item(canvas, Pose::flat(0.0, 0.0), [100.0, 50.0, 0.0], 0xFF20_2020, Authority::Authored).expect("card");
+        let toolbar = s.add_item(canvas, Pose::flat(0.0, 0.0), [150.0, 20.0, 0.0], 0xFF30_3030, Authority::Authored).expect("toolbar");
+        let corner = s.add_item(canvas, Pose::flat(0.0, 0.0), [11.0, 11.0, 0.0], 0xFF40_4040, Authority::Authored).expect("corner");
+        [card, toolbar, corner]
+    })
+    .expect("stage");
+    let region = |w: f32, h: f32, n: u32| Arc::new(HitMap::new(vec![HitRegion::rect([0.0, 0.0, w, h], NodeRef(n), 1, hit_flags::CLICK, CursorShape::Default)]));
+    send(&mut content, 1, |t| {
+        t.items.push(ItemUpdate { item: items[0], hit: Some(region(200.0, 100.0, 1)), ..Default::default() });
+        t.items.push(ItemUpdate { item: items[1], hit: Some(region(300.0, 40.0, 2)), ..Default::default() });
+        t.items.push(ItemUpdate { item: items[2], hit: Some(region(22.0, 22.0, 3)), ..Default::default() });
+    });
+    wait("the maps reached the screen", || {
+        stage.send(StageCtl::Redraw { output: 0 });
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::HitProbe { item: items[2], reply: tx });
+        let p = rx.recv_timeout(Duration::from_secs(2)).expect("probe");
+        !p.maps.is_empty() && p.flipped_turn.iter().all(|&t| t >= 1)
+    });
+    (stage, content, items)
+}
+
+fn send(content: &mut ContentEnds, turn: u64, f: impl FnOnce(&mut Txn)) {
+    let mut txn = Box::new(Txn { turn, ..Default::default() });
+    f(&mut txn);
+    content.txn_tx.send(txn);
+    content.txn_tx.flush();
+}
+
+fn wait(what: &str, mut pred: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < deadline {
+        if pred() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    panic!("timed out: {what}");
+}
+
+/// Waits until `item`'s box is `want`, naming the last box seen if it never is.
+fn wait_box(stage: &mut StageHandle, item: ItemId, want: ([f64; 2], [f32; 2]), what: &str) {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let mut last = None;
+    while Instant::now() < deadline {
+        last = item_box(stage, item);
+        if last == Some(want) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    panic!("timed out: {what}: the box is {last:?}, not {want:?}");
+}
+
+/// Waits until view `view` shows `rows`, naming what it shows if it never does.
+fn wait_shown(stage: &mut StageHandle, view: u32, mut ok: impl FnMut(&[u32]) -> bool, what: &str) {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let mut last = Vec::new();
+    while Instant::now() < deadline {
+        last = shown(stage, view);
+        if ok(&last) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    panic!("timed out: {what}: view {view} shows rows {last:?}");
+}
+
+fn item_box(stage: &mut StageHandle, item: ItemId) -> Option<([f64; 2], [f32; 2])> {
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::ItemBox { item, reply: tx });
+    rx.recv_timeout(Duration::from_secs(2)).expect("reply")
+}
+
+/// The rows view `view` shows, bottom to top.
+fn shown(stage: &mut StageHandle, view: u32) -> Vec<u32> {
+    stage.send(StageCtl::Redraw { output: 0 });
+    stage.probe(view).map(|p| p.visible.iter().map(|v| v.0).collect()).unwrap_or_default()
+}
+
+fn pin(anchor: [f32; 2], offset: [f32; 2]) -> Option<ScreenPin> {
+    Some(ScreenPin { anchor, offset, scale: 1.0 })
+}
+
+#[test]
+fn a_pinned_card_keeps_its_corner_of_the_screen_whatever_the_canvas_does_and_unpins_where_it_shows() {
+    let (mut stage, mut content, [card, ..]) = start();
+    // Its bottom-left corner 16 px from the left and the bottom of the 800 × 480 output.
+    send(&mut content, 2, |t| t.shell.push(ShellRequest::Pin { item: card, pin: pin([0.0, 1.0], [16.0, -16.0]) }));
+    wait_box(&mut stage, card, ([116.0, 414.0], [200.0, 100.0]), "pinned");
+    // The canvas pans and zooms under it; it stays.
+    stage.send(StageCtl::Camera { view: 0, centre: [500.0, 500.0], zoom: 2.0 });
+    std::thread::sleep(Duration::from_millis(20));
+    assert_eq!(item_box(&mut stage, card), Some(([116.0, 414.0], [200.0, 100.0])));
+    // A press where it shows reaches it, through the screen layer.
+    stage.send(StageCtl::Pointer { output: 0, pos: [116.0, 414.0], kind: PointerCtl::Press { button: button::LEFT } });
+    stage.send(StageCtl::Pointer { output: 0, pos: [116.0, 414.0], kind: PointerCtl::Release { button: button::LEFT } });
+    let mut evs = Vec::new();
+    wait("the press", || {
+        while let Some(e) = content.ui_rx.recv() {
+            evs.push(e);
+        }
+        evs.iter().any(|e| matches!(e, UiEvent::Pointer { item, kind: PointerKind::Press { .. }, .. } if *item == card))
+    });
+    // A bar takes the top 40 px and the bottom 40: the corner keeps its distance from the
+    // usable rectangle's bottom-left.
+    stage.send(StageCtl::Usable { output: 0, rect: Some([0.0, 40.0, 800.0, 400.0]) });
+    wait_box(&mut stage, card, ([116.0, 374.0], [200.0, 100.0]), "placed again");
+    // Let go: back on the canvas at the world point under where it shows (camera (500, 500),
+    // zoom 2: screen (116, 374) is world (358, 567)).
+    send(&mut content, 3, |t| t.shell.push(ShellRequest::Pin { item: card, pin: None }));
+    wait_box(&mut stage, card, ([358.0, 567.0], [200.0, 100.0]), "unpinned");
+    stage.stop().expect("clean stop");
+}
+
+#[test]
+fn layers_stack_pinned_elements_and_fill_covers_the_usable_rectangle() {
+    let (mut stage, mut content, [card, toolbar, _corner]) = start();
+    send(&mut content, 2, |t| {
+        t.shell.push(ShellRequest::Pin { item: card, pin: pin([0.5, 0.5], [0.0, 0.0]) });
+        t.shell.push(ShellRequest::Pin { item: toolbar, pin: pin([0.5, 0.5], [0.0, 0.0]) });
+        t.shell.push(ShellRequest::Layer { item: toolbar, layer: 9 });
+        t.shell.push(ShellRequest::Layer { item: card, layer: 5 });
+    });
+    // View 1 is the screen layer the Stage made for the canvas: the card below the toolbar.
+    wait_shown(&mut stage, 1, |r| r == [0, 1], "stacked by layer");
+    assert_eq!(shown(&mut stage, 0), vec![2], "the canvas keeps only what is not pinned");
+    send(&mut content, 3, |t| t.shell.push(ShellRequest::Layer { item: card, layer: 10 }));
+    wait_shown(&mut stage, 1, |r| r == [1, 0], "restacked");
+    // Filling the usable rectangle, and following it.
+    send(&mut content, 4, |t| t.shell.push(ShellRequest::Fill { item: card, fill: Some(CoverRect::Usable) }));
+    wait_box(&mut stage, card, ([400.0, 240.0], [800.0, 480.0]), "fills the output");
+    stage.send(StageCtl::Usable { output: 0, rect: Some([0.0, 40.0, 800.0, 440.0]) });
+    wait_box(&mut stage, card, ([400.0, 260.0], [800.0, 440.0]), "fills what the bar leaves");
+    // A canvas element asked to fill is pinned first.
+    send(&mut content, 5, |t| t.shell.push(ShellRequest::Fill { item: _corner, fill: Some(CoverRect::Output) }));
+    wait_box(&mut stage, _corner, ([400.0, 240.0], [800.0, 480.0]), "the corner fills the whole output");
+    stage.stop().expect("clean stop");
+}
+
+#[test]
+fn a_revealed_toolbar_shows_on_its_trigger_stays_a_moment_and_stays_in_edit_mode_or_with_the_keyboard() {
+    let (mut stage, mut content, [_card, toolbar, corner]) = start();
+    send(&mut content, 2, |t| {
+        t.shell.push(ShellRequest::Pin { item: corner, pin: pin([0.0, 1.0], [0.0, 0.0]) });
+        t.shell.push(ShellRequest::Pin { item: toolbar, pin: pin([0.0, 1.0], [30.0, -4.0]) });
+        t.shell.push(ShellRequest::Reveal { item: toolbar, trigger: corner, hide_ms: 80 });
+    });
+    let has_toolbar = |stage: &mut StageHandle| shown(stage, 1).contains(&1);
+    wait_shown(&mut stage, 1, |r| r == [2], "hidden at first");
+    // Over the corner (0–22, 458–480): shown.
+    stage.send(StageCtl::Pointer { output: 0, pos: [11.0, 469.0], kind: PointerCtl::Motion });
+    wait("revealed", || has_toolbar(&mut stage));
+    // Over the toolbar itself (30–330, 436–476): still shown.
+    stage.send(StageCtl::Pointer { output: 0, pos: [180.0, 456.0], kind: PointerCtl::Motion });
+    std::thread::sleep(Duration::from_millis(150));
+    assert!(has_toolbar(&mut stage), "kept while the pointer is over it");
+    // Away from both: shown a moment longer, then hidden.
+    let left = Instant::now();
+    stage.send(StageCtl::Pointer { output: 0, pos: [600.0, 100.0], kind: PointerCtl::Motion });
+    wait("hidden after the delay", || !has_toolbar(&mut stage));
+    assert!(left.elapsed() >= Duration::from_millis(80), "not before its 80 ms");
+    // Edit mode keeps it shown; leaving edit mode hides it again.
+    stage.send(StageCtl::EditMode { on: true });
+    wait("shown in edit mode", || has_toolbar(&mut stage));
+    stage.send(StageCtl::EditMode { on: false });
+    wait("hidden out of edit mode", || !has_toolbar(&mut stage));
+    // The keyboard on the corner keeps it shown.
+    stage.send(StageCtl::Focus { item: corner });
+    wait("shown with the keyboard on its trigger", || has_toolbar(&mut stage));
+    stage.stop().expect("clean stop");
+}
+
+#[test]
+fn dismiss_gives_the_keyboard_back_to_what_had_it_when_content_moved_it() {
+    let (mut stage, mut content, [card, toolbar, _corner]) = start();
+    stage.send(StageCtl::Focus { item: card });
+    // Content shows the toolbar on demand and gives it the keyboard itself.
+    send(&mut content, 2, |t| {
+        t.shell.push(ShellRequest::Visible { item: toolbar, visible: Visible::Shown(true) });
+        t.focused = Some(Some(toolbar));
+    });
+    let focus = |stage: &mut StageHandle| {
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::HitProbe { item: card, reply: tx });
+        rx.recv_timeout(Duration::from_secs(2)).expect("probe").focus_item
+    };
+    wait("the toolbar has the keyboard", || focus(&mut stage) == Some(toolbar));
+    send(&mut content, 3, |t| t.shell.push(ShellRequest::Dismiss { item: toolbar }));
+    wait("back to the card", || focus(&mut stage) == Some(card));
+    stage.stop().expect("clean stop");
+}

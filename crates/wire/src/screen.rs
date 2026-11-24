@@ -1,11 +1,55 @@
-//! The shell's own items in screen layers (overlay views): how Chrome asks the Stage to cover,
-//! show, stack and anchor them (design: `05ac` shell UI, `05m` §10 layers, `05d` §6–7).
+//! Properties any element can take (design: `05u` #38 — there is no separate class of interface
+//! elements; `05m` §10–11, `05ac`, `05d` §6–7): pinned to the screen, filling the usable
+//! rectangle or the output, shown always, only in edit mode, on demand or revealed on hover,
+//! a stacking layer, a popup anchored to a control.
 //!
-//! Shell items live in a screen workspace shown by an overlay view (one unit per logical px from
-//! the output's top-left). Their content is ordinary native content; these requests only decide
-//! their boxes, their visibility, their stacking and the keys they take.
+//! A pinned element is drawn in the screen layer of the output that shows its workspace, in
+//! logical px from the output's top-left, and does not scale with the canvas. Its content is
+//! ordinary native content (or a program window); these requests only decide its box, its
+//! visibility, its stacking and the keys it takes. The scene saves the same properties
+//! (`lince_scene`: `Pin`, the `MAXIMISED` and `FULLSCREEN` flags, visibility, layer).
 
-/// The rectangle a covering item keeps (`ShellRequest::Cover`).
+/// Where an element pinned to the screen sits (`ShellRequest::Pin`; the scene's `Pin`): the point
+/// at fraction `anchor` of its own box is at fraction `anchor` of the usable rectangle, plus
+/// `offset` logical px; its box is its natural size times `scale`. Anchor `[0, 1]` with offset
+/// `[16, -64]` keeps its bottom-left corner 16 px from the left and 64 px above the bottom on any
+/// screen; `[0.5, 0.5]` with no offset keeps it centred.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ScreenPin {
+    pub anchor: [f32; 2],
+    pub offset: [f32; 2],
+    pub scale: f32,
+}
+
+impl ScreenPin {
+    /// Pinned at the top-left corner of the usable rectangle plus `offset`, unscaled.
+    pub fn at(offset: [f32; 2]) -> ScreenPin {
+        ScreenPin { anchor: [0.0, 0.0], offset, scale: 1.0 }
+    }
+
+    /// Anchor in `[0, 1]`, offset finite, scale finite and positive (the scene's validation).
+    pub fn is_valid(&self) -> bool {
+        self.anchor.iter().all(|a| (0.0..=1.0).contains(a)) && self.offset.iter().all(|o| o.is_finite()) && self.scale.is_finite() && self.scale > 0.0
+    }
+
+    /// The box (x, y, w, h, logical px) of an element of natural `size` pinned in `area`.
+    pub fn place(&self, size: [f32; 2], area: [f32; 4]) -> [f32; 4] {
+        let (w, h) = (size[0] * self.scale, size[1] * self.scale);
+        let x = area[0] + self.anchor[0] * (area[2] - w) + self.offset[0];
+        let y = area[1] + self.anchor[1] * (area[3] - h) + self.offset[1];
+        [x, y, w, h]
+    }
+
+    /// The pin with the same anchor and scale that puts a box at `top_left` in `area`: what a
+    /// drag of a pinned element saves.
+    pub fn moved_to(&self, top_left: [f32; 2], size: [f32; 2], area: [f32; 4]) -> ScreenPin {
+        let (w, h) = (size[0] * self.scale, size[1] * self.scale);
+        let offset = [top_left[0] - area[0] - self.anchor[0] * (area[2] - w), top_left[1] - area[1] - self.anchor[1] * (area[3] - h)];
+        ScreenPin { offset, ..*self }
+    }
+}
+
+/// The rectangle a filling element keeps (`ShellRequest::Fill`, `ShellRequest::Cover`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CoverRect {
     /// The output's usable rectangle: below the bars; the edit panel does not shrink it.
@@ -14,13 +58,14 @@ pub enum CoverRect {
     Output,
 }
 
-/// When a shell item is shown (`ShellRequest::Visible`).
+/// When an element is shown (`ShellRequest::Visible`; revealed on hover is
+/// `ShellRequest::Reveal`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Visible {
     Always,
     /// Exactly while edit mode is on, flipped in the same frame as the mode.
     EditMode,
-    /// Shown or hidden by request.
+    /// On demand, shown or hidden by request; whether it is shown is runtime state, not saved.
     Shown(bool),
 }
 
@@ -31,8 +76,9 @@ pub enum PopupSide {
     Above,
 }
 
-/// Stacking of shell items (`05m` §10): a higher layer is drawn above and hit first. Every layer
-/// is above the canvas.
+/// Default stacking values (`05m` §10): an element of a higher layer is drawn above and hit
+/// before every element of a lower one; inside a layer the saved order decides. Canvas elements
+/// default to 0; these are the defaults of the elements a new workspace pins to the screen.
 pub mod layer {
     pub const CORNER: u8 = 5;
     pub const PANEL: u8 = 7;
@@ -84,6 +130,22 @@ pub fn place_popup(anchor: [f32; 4], size: [f32; 2], area: [f32; 4], side: Popup
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pin_keeps_its_corner_whatever_the_screen() {
+        let small = [0.0, 40.0, 360.0, 600.0];
+        let big = [0.0, 40.0, 1920.0, 1040.0];
+        let corner = ScreenPin { anchor: [0.0, 1.0], offset: [16.0, -64.0], scale: 1.0 };
+        assert_eq!(corner.place([200.0, 40.0], small), [16.0, 40.0 + 600.0 - 40.0 - 64.0, 200.0, 40.0]);
+        assert_eq!(corner.place([200.0, 40.0], big), [16.0, 40.0 + 1040.0 - 40.0 - 64.0, 200.0, 40.0]);
+        let centred = ScreenPin { anchor: [0.5, 0.5], offset: [0.0, 0.0], scale: 2.0 };
+        assert_eq!(centred.place([100.0, 50.0], [0.0, 0.0, 800.0, 600.0]), [300.0, 250.0, 200.0, 100.0]);
+        // A drag keeps the anchor and finds the offset that puts the box where it was dropped.
+        let moved = corner.moved_to([30.0, 400.0], [200.0, 40.0], big);
+        assert_eq!(moved.place([200.0, 40.0], big)[..2], [30.0, 400.0]);
+        assert_eq!(moved.anchor, corner.anchor);
+        assert!(corner.is_valid() && !ScreenPin { anchor: [1.5, 0.0], ..corner }.is_valid() && !ScreenPin { scale: 0.0, ..corner }.is_valid());
+    }
 
     /// Chrome's own cases, so the two copies stay one rule.
     #[test]

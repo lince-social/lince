@@ -221,13 +221,15 @@ pub enum ShellRequest {
     SetSummary { item: ItemId, title: Arc<str>, colour: u32 },
     /// The Areas inside `owner`, replaced whole; each is answered by `UiEvent::AreaOf`.
     Areas { owner: ItemId, areas: Vec<AreaDef> },
-    /// A shell item of a screen workspace keeps the output's usable rectangle or the whole
-    /// output as its box, with a `Configure` on every change (`crate::screen`).
+    /// Shorthand of `Pin` (when the element is not pinned yet), `Fill { Some(rect) }` and
+    /// `Layer`; `output` is not used: an element fills the screen of the output that shows its
+    /// workspace. Kept until Content's callers move to the three requests.
     Cover { item: ItemId, output: u8, rect: crate::screen::CoverRect, layer: u8 },
-    /// When a shell item is shown.
+    /// When an element is shown (any element, `05u` #38).
     Visible { item: ItemId, visible: crate::screen::Visible },
     /// Shown while the pointer is over `trigger` or the item's regions, hidden `hide_ms` after it
-    /// leaves; kept while edit mode is on or keyboard focus is inside (the corner toolbar).
+    /// leaves both; kept while edit mode is on or keyboard focus is on the item or the trigger
+    /// (the corner toolbar). Replaces the item's `Visible` rule, and a `Visible` replaces it.
     Reveal { item: ItemId, trigger: ItemId, hide_ms: u32 },
     /// Places item `popup` against a control of `anchor` (inner slot `slot`, `rect` in its space,
     /// as the control's hit region names it), following it while it moves.
@@ -241,6 +243,28 @@ pub enum ShellRequest {
     Modal { item: ItemId, on: bool },
     /// The item takes every key first (`05d` §6 step 1, the shortcut editor) while `on`.
     CaptureKeys { item: ItemId, on: bool },
+    /// Places an element Content declares itself, with no round trip: `item` is an id of a
+    /// [`crate::UiEvent::ItemBlock`] grant; its placement is made in `workspace`, centred at
+    /// `pose`, `size` logical px (its size serial is 1: Content lays it out for `size` and states
+    /// serial 1, no `Configure` comes for it), stacked by `layer` ([`crate::screen::layer`]; 0 for
+    /// the canvas), shown. Shell requests are applied before the transaction's item updates, so
+    /// the same transaction carries its content and the requests that pin, anchor or show it.
+    /// Declaring an id again places the same element anew (pose, size, workspace, layer) and
+    /// shows it: keep the ids of closed popups for the next ones rather than taking fresh ones.
+    /// An id that was never granted is ignored.
+    Declare { item: ItemId, workspace: u8, pose: crate::dynamics::Pose, size: [f32; 2], layer: u8 },
+    /// Pins an element to the screen (`Some`: drawn in the screen layer of the output that shows
+    /// its workspace, placed by the pin, not scaled by the canvas) or lets it go back to the canvas
+    /// (`None`: at the world point under where it shows). Applied, not saved: the element's UI
+    /// saves the scene's `Pin` itself; the Stage saves only its own gestures (`05u` #38).
+    Pin { item: ItemId, pin: Option<crate::screen::ScreenPin> },
+    /// The element's box fills the usable rectangle or the whole output of its screen, with a
+    /// `Configure` on every change (`Some` pins it first if it is not pinned); `None` lets its
+    /// box be its own again.
+    Fill { item: ItemId, fill: Option<crate::screen::CoverRect> },
+    /// The element's stacking layer ([`crate::screen::layer`]): above every element of a lower
+    /// layer in its workspace (or in its screen), below every element of a higher one.
+    Layer { item: ItemId, layer: u8 },
 }
 
 /// A font instance the Stage must learn about.

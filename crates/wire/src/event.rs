@@ -180,6 +180,13 @@ pub enum UiEvent {
     Tooltip { item: ItemId, node: NodeRef, bind_gen: u32, on: bool, by_keyboard: bool },
     /// Delete these items (`screen::command::DELETE_SELECTION`).
     DeleteRequest { items: Vec<ItemId> },
+    /// Item ids Content may give the elements it declares itself (`ShellRequest::Declare`: a
+    /// popup, a toast, a tooltip), `first .. first + count`, so the handler that opens one builds
+    /// it at once and the next key finds its rows (`05d` §7). Sent when the Stage starts and again
+    /// whenever no more than half a block of the ids granted so far is left undeclared. Content
+    /// keeps every block it was granted and uses the older ones first; a block is contiguous with
+    /// the one before it only when the Stage made no other item in between.
+    ItemBlock { first: ItemId, count: u32 },
     /// Shut down: finish the turn and exit.
     Stop,
 }

@@ -198,9 +198,15 @@ where
             if ready_tx.send(Ok((grants, r))).is_err() {
                 return Err("the caller went away".into());
             }
-            let report = stage.run_with(&mut ext);
+            // A Stage that panics still stops the raster worker, so a failing test fails instead
+            // of hanging in the handle's drop.
+            let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| stage.run_with(&mut ext)));
             stage.shutdown();
-            Ok(report)
+            stage.flush_links();
+            match run {
+                Ok(report) => Ok(report),
+                Err(p) => std::panic::resume_unwind(p),
+            }
         })
         .map_err(io)?;
     let (grants, r) = match ready_rx.recv_timeout(Duration::from_secs(30)) {

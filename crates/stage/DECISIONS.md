@@ -763,6 +763,54 @@ differently from what it says; **interim** something that stands in until a late
   right-hand shift was lost after the first frame (the slide retracked to the bare item centre).
   Tiling is not built on the Stage yet; it will use the same rectangle.
 
+- **DS-17 — Elements Content declares itself take ids the Stage granted ahead of time**
+  (`05d` §7, C12.2; the coordinator's item). A popup, a toast or a tooltip is built in the handler
+  that opens it, so the next key finds its rows; Content cannot wait for a placement. The Stage
+  sends `UiEvent::ItemBlock { first, count }` (64 ids, slots made without placements, their row
+  `NO_ROW`, so `item_row` says none) when its loop first runs, and again whenever no more than half
+  a block of the ids granted so far is undeclared. `ShellRequest::Declare { item, workspace,
+  pose, size, layer }` makes the placement at once — shell requests are applied before the
+  transaction's item updates, so the same transaction carries its content, hit map and the
+  requests that pin, anchor or show it; its size serial is 1 and no `Configure` comes for it.
+  Placement rows are not recycled, so declaring a declared id again places the same element anew
+  (moved between workspaces if needed, resized, restacked, shown): Content keeps closed popups'
+  ids for the next ones instead of spending a row per popup. A never-granted id is ignored.
+
+- **DS-18 — Pinned to the screen is a placement property; each output's screen layer shows the
+  pinned elements of the workspace its canvas shows** (`05u` #38: no separate class of interface
+  elements; `05m` §10–11). Any placement — card, tool, program window — can be pinned
+  (`ShellRequest::Pin`, `Stage::set_item_pin` / `set_window_pin`), fill the usable rectangle or
+  the output (`Fill`), take a stacking layer (`Layer`; the `screen::layer` values are only
+  defaults), be shown always, in edit mode, on demand or revealed on hover, or be a popup
+  anchored to a control; all are keyed by the placement row. The Stage keeps a canvas workspace's
+  pinned elements in a companion workspace it makes when the first one is pinned (or the one
+  `add_overlay_view` names), shown by an overlay view on every output whose canvas shows the
+  workspace: the canvas's own streams (edges, proxies, marks) never mix screen and world
+  coordinates, and the draw path is unchanged. A pin (`ScreenPin { anchor, offset, scale }`,
+  the scene's `Pin` as agreed with the Program) puts the point at fraction `anchor` of the box at
+  fraction `anchor` of the usable rectangle plus `offset`, so a corner control keeps its corner on
+  any screen; pinned elements are placed again when the output or its usable rectangle changes.
+  Unpinning puts the element back on the canvas at the world point under where it shows, scale 1.
+  A popup moves into the screen that shows its control. A gesture that moves or resizes a pinned
+  element keeps its pin's anchor and takes the new offset; the Stage saves the scene's `Pin` for
+  it once the scene type carries the offset (the Program's change) and saves a resize's natural
+  size now; a pinned element's `pos` is never written. Requests from Content are applied, not
+  saved: an element's UI saves the scene op itself. **Known limit:** a workspace shown on two
+  outputs at once places its pinned elements for the first of them; the later fix is render's
+  per-view placement of pinned rows on the GPU (`05m` §11, "a fraction of the view, resolved on the
+  GPU").
+
+- **DS-19 — Revealed on hover; focus given back by the element that took it** (`05ac` §9, parity
+  CC4–CC7; `05d` §7). `Reveal { item, trigger, hide_ms }` replaces an element's `Visible` rule
+  (and a `Visible` replaces it): the element is shown while the pointer's topmost element is the
+  trigger or the element itself, `hide_ms` after it leaves both (a deadline in the loop's epoll
+  timeout), and all the while edit mode is on or the keyboard is on either; hidden, it is not hit,
+  so it cannot be clicked (CC7). A trigger the Stage does not know never reveals. Every element
+  remembers the target it took the keyboard from — whether the Stage moved focus (a click, a
+  binding) or Content did (`Txn::focused`, a `FocusChange` to an item) — and `Dismiss` gives the
+  keyboard back there, passing over targets that are hidden by now; the single "focus before"
+  of DS-15 returned the wrong target when Content had moved focus.
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

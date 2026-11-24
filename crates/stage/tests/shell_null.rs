@@ -240,3 +240,76 @@ fn the_edit_panel_takes_the_left_of_the_work_rectangle_and_camera_follow_centres
     wait("centred in the view", || near(centre(&mut stage), 0.0, 0.0));
     stage.stop().expect("clean stop");
 }
+
+/// The next `UiEvent::ItemBlock` Content receives, collecting the events before it into `seen`.
+fn item_block(content: &mut ContentEnds, seen: &mut Vec<UiEvent>) -> (ItemId, u32) {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < deadline {
+        while let Some(e) = content.ui_rx.recv() {
+            if let UiEvent::ItemBlock { first, count } = e {
+                return (first, count);
+            }
+            seen.push(e);
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    panic!("no item block; got {seen:?}");
+}
+
+fn try_item_box(stage: &mut StageHandle, item: ItemId) -> Option<([f64; 2], [f32; 2])> {
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::ItemBox { item, reply: tx });
+    rx.recv_timeout(Duration::from_secs(2)).expect("reply")
+}
+
+#[test]
+fn content_declares_an_element_with_a_granted_id_and_its_content_lands_with_it() {
+    let (mut stage, mut content, _window, _items) = start();
+    let mut seen = Vec::new();
+    // The first block came when the Stage started.
+    let (first, count) = item_block(&mut content, &mut seen);
+    assert_eq!(count, 64);
+    assert_eq!(try_item_box(&mut stage, first), None, "granted ids have no placement until declared");
+    // Declared and filled in one transaction: a 120 × 40 element at screen (300, 200), with a
+    // button region, in the menu layer.
+    let button = Arc::new(HitMap::new(vec![HitRegion::rect([0.0, 0.0, 120.0, 40.0], NodeRef(9), 4, hit_flags::CLICK, CursorShape::Pointer)]));
+    send(&mut content, 2, |t| {
+        t.shell.push(ShellRequest::Declare { item: first, workspace: 1, pose: Pose::flat(300.0, 200.0), size: [120.0, 40.0], layer: layer::MENU });
+        t.items.push(ItemUpdate { item: first, size_serial: 1, hit: Some(button.clone()), ..Default::default() });
+    });
+    wait("placed", || try_item_box(&mut stage, first) == Some(([300.0, 200.0], [120.0, 40.0])));
+    wait("its map reached the screen", || {
+        stage.send(StageCtl::Redraw { output: 0 });
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::HitProbe { item: first, reply: tx });
+        let p = rx.recv_timeout(Duration::from_secs(2)).expect("probe");
+        !p.maps.is_empty() && p.flipped_turn.iter().all(|&t| t >= 2)
+    });
+    // A press on it is a press on the declared element, above the card below it.
+    stage.send(StageCtl::Pointer { output: 0, pos: [300.0, 200.0], kind: PointerCtl::Press { button: button::LEFT } });
+    stage.send(StageCtl::Pointer { output: 0, pos: [300.0, 200.0], kind: PointerCtl::Release { button: button::LEFT } });
+    wait("the press", || {
+        while let Some(e) = content.ui_rx.recv() {
+            seen.push(e);
+        }
+        seen.iter().any(|e| matches!(e, UiEvent::Pointer { item, node: NodeRef(9), bind_gen: 4, kind: PointerKind::Press { .. }, .. } if *item == first))
+    });
+    // Thirty-two more declarations leave half a block undeclared: the next block comes, after
+    // the first one's ids.
+    send(&mut content, 3, |t| {
+        for k in 1..=32 {
+            t.shell.push(ShellRequest::Declare { item: first + k, workspace: 1, pose: Pose::flat(10.0, 10.0), size: [4.0, 4.0], layer: 0 });
+        }
+    });
+    let (second, n) = item_block(&mut content, &mut seen);
+    assert!(second >= first + 64 && n == 64, "a fresh block: {second} {n}");
+    // An id that was never granted is ignored; declaring an id again places the same element
+    // anew.
+    send(&mut content, 4, |t| {
+        t.shell.push(ShellRequest::Declare { item: second + 1000, workspace: 1, pose: Pose::flat(50.0, 50.0), size: [10.0, 10.0], layer: 0 });
+        t.shell.push(ShellRequest::Declare { item: first, workspace: 1, pose: Pose::flat(500.0, 100.0), size: [100.0, 50.0], layer: layer::MENU });
+    });
+    wait("placed anew", || try_item_box(&mut stage, first) == Some(([500.0, 100.0], [100.0, 50.0])));
+    assert_eq!(try_item_box(&mut stage, second + 1000), None);
+    stage.stop().expect("clean stop");
+}

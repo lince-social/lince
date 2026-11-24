@@ -15,6 +15,10 @@ pub use lince_wire::dynamics::{Pose, Row};
 /// Rows per canvas today.
 pub const ROW_CAPACITY: u32 = 16_384;
 
+/// The row of an item that has no placement yet: an id granted to Content for an element it will
+/// declare (`UiEvent::ItemBlock`).
+pub const NO_ROW: Row = Row::MAX;
+
 /// Who decides a placement's pose.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Authority {

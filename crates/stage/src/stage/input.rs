@@ -387,6 +387,7 @@ impl<H: Host> Stage<H> {
         let view = &mut self.shell.views[v as usize];
         view.kind = crate::shell::view::ViewKind::Overlay;
         view.fit_overlay();
+        self.note_screen_workspace(output, workspace);
         v
     }
 
@@ -829,6 +830,12 @@ impl<H: Host> Stage<H> {
             Grab::Select { .. } => {}
             Grab::None => {
                 let hit = self.hit(o, pos);
+                // Elements revealed on hover note where the pointer is.
+                let hit_item = match hit {
+                    Some(Hit::Item { item, .. }) => Some(item),
+                    _ => None,
+                };
+                self.reveal_hover(hit_item, now_ns());
                 let (hover, cursor) = match hit {
                     Some(Hit::Item { item, region: Some((node, _, flags, _, cursor, _)), .. }) => ((flags & hit_flags::WANTS_MOTION != 0).then_some((item, node)), cursor),
                     _ => (None, CursorShape::Default),
@@ -1120,7 +1127,7 @@ impl<H: Host> Stage<H> {
     }
 
     /// Moves a placement so its centre is at (x, y): item or window.
-    fn move_row(&mut self, row: Row, x: f64, y: f64) {
+    pub(crate) fn move_row(&mut self, row: Row, x: f64, y: f64) {
         match self.shell.placements.content[row as usize] {
             ContentRef::Native(item) => self.move_item(item, x, y),
             _ => {
@@ -1140,7 +1147,7 @@ impl<H: Host> Stage<H> {
 
     /// Gives a placement a new box size and centre: an item gets a `Configure`, a window a new
     /// size (its tree stays; the Compositor configures the program).
-    fn resize_row(&mut self, row: Row, size: [f32; 2], centre: [f64; 2]) {
+    pub(crate) fn resize_row(&mut self, row: Row, size: [f32; 2], centre: [f64; 2]) {
         match self.shell.placements.content[row as usize] {
             ContentRef::Native(item) => {
                 self.resize_item(item, size);
@@ -1260,7 +1267,16 @@ impl<H: Host> Stage<H> {
     /// When the input part of the loop must run next: the barrier's deadline or the next key
     /// repeat.
     pub(crate) fn input_deadline(&self) -> Option<Ns> {
+        // The first block of item ids goes out as soon as the loop runs.
+        if !self.screen.grants.started {
+            return Some(now_ns());
+        }
         let d = match (self.seat.router.deadline(), self.seat.keyboard.repeat_due()) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+        // A revealed element that hides once its delay after the pointer left has passed.
+        let d = match (d, self.reveal_deadline()) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         };
@@ -1278,6 +1294,7 @@ impl<H: Host> Stage<H> {
         let old = self.seat.router.focus();
         if old != to {
             self.seat.before = old;
+            self.note_focus_taken(old, to);
             // A compose sequence never straddles two targets; a repeat ends with its target.
             self.seat.keyboard.reset_compose();
             self.seat.keyboard.cancel_repeat();
@@ -1396,11 +1413,15 @@ impl<H: Host> Stage<H> {
             // Content moved focus inside native content: the record follows.
             let to = focused.map_or(Target::None, Target::Native);
             if self.seat.router.focus().is_native() || to.is_native() {
-                if self.seat.router.focus() != to {
+                let from = self.seat.router.focus();
+                if from != to {
                     self.seat.keyboard.reset_compose();
                     if !to.is_native() {
                         self.seat.keyboard.cancel_repeat();
                     }
+                    // Content gave another item the keyboard: it remembers where it came from.
+                    self.seat.before = from;
+                    self.note_focus_taken(from, to);
                 }
                 self.seat.router.set_focus(to);
                 self.focus = focused;
@@ -1424,6 +1445,8 @@ impl<H: Host> Stage<H> {
             (to, fc.at_seq)
         });
         if let Some((to, _)) = change {
+            let from = self.seat.router.focus();
+            self.note_focus_taken(from, to);
             self.focus = match to {
                 Target::Native(i) => Some(i),
                 _ => None,
@@ -1470,6 +1493,7 @@ impl<H: Host> Stage<H> {
     /// The barrier's 50 ms: held events go on without Content's answer (an overrun record). Then
     /// a key repeat that came due, for native content only.
     pub(crate) fn input_tick(&mut self) {
+        self.grant_first_items();
         if self.seat.router.deadline().is_some_and(|d| now_ns() >= d) {
             let mut out = std::mem::take(&mut self.seat.deliveries);
             if self.seat.router.tick(now_ns(), &mut out) {
@@ -1481,6 +1505,7 @@ impl<H: Host> Stage<H> {
         // The held graph card's newest target: one Hold per turn; popups follow their controls.
         self.flush_hold();
         self.place_popups();
+        self.update_reveals(now_ns());
         // What waited for room in the rings to Content and Dynamics.
         self.links.ui_tx.flush();
         self.links.dyn_cmd.flush();
@@ -1561,6 +1586,14 @@ impl<H: Host> Stage<H> {
     /// Takes the program input decided so far, for the protocol front end.
     pub fn take_program_input(&mut self, out: &mut Vec<ProgramInput>) {
         out.append(&mut self.seat.program);
+    }
+
+    /// Pushes what waits for room in the rings to Content, Dynamics and the raster worker: the
+    /// harness calls it after `shutdown`, so the stop requests are not left behind.
+    pub fn flush_links(&mut self) {
+        self.links.ui_tx.flush();
+        self.links.dyn_cmd.flush();
+        self.links.raster_tx.flush();
     }
 
     /// Sends an event to Content (for the shell modules that hold no ring).

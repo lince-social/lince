@@ -712,8 +712,9 @@ impl<H: Host> Stage<H> {
         self.outputs.iter().map(|o| o.desc.clone()).collect()
     }
 
+    /// The placement of an item; `None` for an id granted to Content that has none yet.
     pub fn item_row(&self, item: ItemId) -> Option<Row> {
-        self.items.get(item as usize).map(|i| i.row)
+        self.items.get(item as usize).map(|i| i.row).filter(|&r| r != crate::shell::placements::NO_ROW)
     }
 
     pub fn host(&self) -> &H {
@@ -1651,6 +1652,11 @@ impl<H: Host> Stage<H> {
                 ShellRequest::Dismiss { item } => self.dismiss(item),
                 ShellRequest::Modal { item, on } => self.screen.modal = if on { Some(item) } else { self.screen.modal.filter(|&m| m != item) },
                 ShellRequest::CaptureKeys { item, on } => self.screen.capture = if on { Some(item) } else { self.screen.capture.filter(|&m| m != item) },
+                ShellRequest::Declare { item, workspace, pose, size, layer } => self.declare_item(item, workspace, pose, size, layer),
+                ShellRequest::Reveal { item, trigger, hide_ms } => self.set_reveal(item, trigger, hide_ms),
+                ShellRequest::Pin { item, pin } => self.set_item_pin(item, pin),
+                ShellRequest::Fill { item, fill } => self.set_item_fill(item, fill),
+                ShellRequest::Layer { item, layer } => self.set_layer(item, layer),
                 ShellRequest::Image { slot, width, height, pixels } => self.request_image(slot, width, height, pixels),
                 ShellRequest::DropImage { slot } => self.drop_image(slot),
                 _ => self.counters.requests_ignored += 1,
@@ -1658,7 +1664,7 @@ impl<H: Host> Stage<H> {
         }
         let mut updates = std::mem::take(&mut txn.items);
         for upd in updates.drain(..) {
-            let Some(row) = self.items.get(upd.item as usize).map(|i| i.row) else {
+            let Some(row) = self.item_row(upd.item) else {
                 continue;
             };
             let mut scrolled = false;

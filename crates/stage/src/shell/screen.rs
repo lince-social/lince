@@ -1,13 +1,25 @@
-//! The shell's own items in screen layers (Chrome's rules; design: `05ac`, `05m` §10, `05d`
-//! §6–7; `lince_wire::screen`): covering the usable rectangle or the output, visibility tied
-//! to the Stage's state, stacking by layer, popups anchored to a control, edit mode, and the
-//! items that take keys first.
+//! Properties any element can take (design: `05u` #38 — one kind of element, no separate class
+//! for the interface's own controls; `05m` §10–11, `05ac`, `05d` §6–7; `lince_wire::screen`):
+//! pinned to the screen, filling the usable rectangle or the output, shown always, only in edit
+//! mode, on demand or revealed on hover, a stacking layer, a popup anchored to a control. Also edit
+//! mode, the elements that take keys first, and the work rectangle that tiling and camera-follow
+//! use. Every property is keyed by the placement row, so cards, tools and program windows take
+//! them alike.
+//!
+//! **The screen layer.** Each output's overlay view shows the pinned elements of the workspace its
+//! canvas view shows. The Stage keeps them in a companion workspace of that canvas workspace,
+//! made when the first element is pinned (or named by `add_overlay_view`), so the canvas's own
+//! streams (edges, proxies) never mix screen and world coordinates. A pinned element's pose is in
+//! logical px of the output that shows it, placed by its pin in the usable rectangle and placed
+//! again when the output or its usable rectangle changes. A workspace shown on two outputs at
+//! once places its pinned elements for the first of them (DS-18).
 
 use crate::host::Host;
 use crate::input::route::Target;
-use crate::shell::placements::Row;
+use crate::shell::placements::{ContentRef, Row};
 use crate::stage::Stage;
-use lince_wire::screen::{CoverRect, PopupSide, Visible, place_popup};
+use crate::time::{Ns, now_ns};
+use lince_wire::screen::{CoverRect, PopupSide, ScreenPin, Visible, place_popup};
 use lince_wire::{ItemId, UiEvent};
 use std::collections::HashMap;
 
@@ -26,21 +38,43 @@ struct PopupRec {
     placed: [f32; 4],
 }
 
-/// The Stage's side of the shell items.
+/// An element revealed on hover (`ShellRequest::Reveal`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct RevealRec {
+    trigger: ItemId,
+    hide_ms: u32,
+    /// The pointer is over the trigger or the element.
+    over: bool,
+    /// When it hides, after the pointer left both.
+    until: Option<Ns>,
+}
+
+/// The Stage's side of the element properties.
 #[derive(Debug, Default)]
 pub(crate) struct Screen {
     /// Usable rectangle per output (logical px), when bars reserve part of it.
     usable: Vec<Option<[f32; 4]>>,
-    covers: Vec<(ItemId, u8, CoverRect)>,
-    layers: HashMap<ItemId, u8>,
-    visible: HashMap<ItemId, Visible>,
+    /// The screen workspace that holds the pinned elements of each canvas workspace, and back.
+    companion: HashMap<u8, u8>,
+    canvas_of: HashMap<u8, u8>,
+    pins: HashMap<Row, ScreenPin>,
+    fills: HashMap<Row, CoverRect>,
+    layers: HashMap<Row, u8>,
+    visible: HashMap<Row, Visible>,
+    reveals: HashMap<Row, RevealRec>,
     popups: Vec<PopupRec>,
     pub edit: bool,
     pub modal: Option<ItemId>,
     pub capture: Option<ItemId>,
+    /// Item ids granted to Content for the elements it declares (`shell::declare`).
+    pub grants: crate::shell::declare::ItemGrants,
+    /// Which target each element took the keyboard from, for `Dismiss` (`05d` §7).
+    restore: HashMap<ItemId, Target>,
 }
 
 impl<H: Host> Stage<H> {
+    // ── screens and the work rectangle ──────────────────────────────────────────────────────
+
     /// The output's rectangle in logical px: the whole output, or its usable part.
     fn screen_rect(&self, output: usize, rect: CoverRect) -> Option<[f32; 4]> {
         let d = &self.outputs.get(output)?.desc;
@@ -49,18 +83,6 @@ impl<H: Host> Stage<H> {
             CoverRect::Output => whole,
             CoverRect::Usable => self.screen.usable.get(output).copied().flatten().unwrap_or(whole),
         })
-    }
-
-    /// Puts an item's box at a screen rectangle (logical px of its overlay view).
-    fn set_screen_box(&mut self, item: ItemId, r: [f32; 4]) {
-        let Some(row) = self.item_row(item) else {
-            return;
-        };
-        let h = self.shell.placements.half_ext[row as usize];
-        if (2.0 * h[0] - r[2]).abs() > 0.01 || (2.0 * h[1] - r[3]).abs() > 0.01 {
-            self.resize_item(item, [r[2].max(1.0), r[3].max(1.0)]);
-        }
-        self.move_item(item, f64::from(r[0] + r[2] * 0.5), f64::from(r[1] + r[3] * 0.5));
     }
 
     /// The usable rectangle of an output (logical px), below its bars; `None`: the whole output.
@@ -77,7 +99,7 @@ impl<H: Host> Stage<H> {
     /// edit panel while edit mode is on. The panel lies flush against the usable rectangle's
     /// left edge, 420 px wide or the whole usable width where that is narrower (`05am`
     /// edit-panel-geometry, `05m` §11), so the rectangle shrinks from the left. The viewport and
-    /// covering items keep the whole usable rectangle.
+    /// filling elements keep the whole usable rectangle.
     pub fn work_rect(&self, output: usize) -> Option<[f32; 4]> {
         let mut r = self.screen_rect(output, CoverRect::Usable)?;
         if self.screen.edit {
@@ -123,55 +145,315 @@ impl<H: Host> Stage<H> {
         self.follows_moved();
     }
 
-    /// An output changed size or usable rectangle: covering items follow.
-    pub(crate) fn screen_resized(&mut self, output: usize) {
-        let covers: Vec<(ItemId, CoverRect)> = self.screen.covers.iter().filter(|c| c.1 as usize == output).map(|c| (c.0, c.2)).collect();
-        for (item, rect) in covers {
-            if let Some(r) = self.screen_rect(output, rect) {
-                self.set_screen_box(item, r);
+    /// The first output with a view of `workspace`.
+    pub(crate) fn output_of_workspace(&self, workspace: u8) -> Option<usize> {
+        self.outputs.iter().position(|out| out.views.iter().any(|&v| self.shell.views[v as usize].workspace == workspace))
+    }
+
+    /// Whether `workspace` holds pinned elements (a screen workspace).
+    pub(crate) fn is_screen_workspace(&self, workspace: u8) -> bool {
+        self.screen.canvas_of.contains_key(&workspace)
+    }
+
+    /// Registers `screen` as the workspace of the pinned elements of the canvas workspace that
+    /// output `output` shows (`add_overlay_view`).
+    pub(crate) fn note_screen_workspace(&mut self, output: usize, screen: u8) {
+        let canvas = self.outputs.get(output).and_then(|out| out.views.iter().rev().map(|&v| &self.shell.views[v as usize]).find(|v| !v.is_overlay()).map(|v| v.workspace));
+        match canvas {
+            Some(canvas) if canvas != screen && !self.screen.companion.contains_key(&canvas) => {
+                self.screen.companion.insert(canvas, screen);
+                self.screen.canvas_of.insert(screen, canvas);
+            }
+            // A screen layer with no canvas of its own under it is still a screen.
+            _ => {
+                self.screen.canvas_of.entry(screen).or_insert(screen);
             }
         }
     }
 
-    /// `ShellRequest::Cover`.
-    pub fn cover(&mut self, item: ItemId, output: u8, rect: CoverRect, layer: u8) {
-        self.screen.covers.retain(|c| c.0 != item);
-        self.screen.covers.push((item, output, rect));
-        self.set_layer(item, layer);
-        if let Some(r) = self.screen_rect(output as usize, rect) {
-            self.set_screen_box(item, r);
+    /// The screen workspace of canvas workspace `canvas`, made with an overlay view on every output
+    /// that shows the canvas when it is first needed.
+    fn ensure_companion(&mut self, canvas: u8) -> u8 {
+        if let Some(&s) = self.screen.companion.get(&canvas) {
+            return s;
+        }
+        let s = self.add_workspace();
+        self.screen.companion.insert(canvas, s);
+        self.screen.canvas_of.insert(s, canvas);
+        for o in 0..self.outputs.len() {
+            let shows = self.outputs[o].views.iter().any(|&v| !self.shell.views[v as usize].is_overlay() && self.shell.views[v as usize].workspace == canvas);
+            if shows {
+                self.add_overlay_view(o, s);
+            }
+        }
+        s
+    }
+
+    /// The screen workspace an element of `row`'s workspace is pinned into.
+    fn screen_for(&mut self, row: Row) -> u8 {
+        let ws = self.shell.placements.workspace[row as usize];
+        if self.is_screen_workspace(ws) { ws } else { self.ensure_companion(ws) }
+    }
+
+    /// A rectangle of the output that shows a screen workspace.
+    fn screen_area(&self, workspace: u8, rect: CoverRect) -> Option<[f32; 4]> {
+        self.screen_rect(self.output_of_workspace(workspace)?, rect)
+    }
+
+    // ── boxes ───────────────────────────────────────────────────────────────────────────────
+
+    /// Puts a placement's box at a rectangle of its workspace (logical px for a screen
+    /// workspace): an item gets a `Configure` when its size changes, a window a new size.
+    fn set_row_box(&mut self, row: Row, r: [f32; 4]) {
+        let h = self.shell.placements.half_ext[row as usize];
+        let size = [r[2].max(1.0), r[3].max(1.0)];
+        let centre = [f64::from(r[0] + r[2] * 0.5), f64::from(r[1] + r[3] * 0.5)];
+        if (2.0 * h[0] - size[0]).abs() > 0.01 || (2.0 * h[1] - size[1]).abs() > 0.01 {
+            self.resize_row(row, size, centre);
+        } else {
+            self.move_row(row, centre[0], centre[1]);
         }
     }
 
-    /// Stacks a shell item by its layer (`05m` §10): above every item of a lower or equal layer
-    /// of its workspace, below the higher ones.
-    pub fn set_layer(&mut self, item: ItemId, layer: u8) {
-        self.screen.layers.insert(item, layer);
-        let Some(row) = self.item_row(item) else {
+    /// Places a pinned element by its fill or its pin, in the screen that shows it.
+    fn place_pinned(&mut self, row: Row) {
+        let ws = self.shell.placements.workspace[row as usize];
+        if let Some(&rect) = self.screen.fills.get(&row) {
+            if let Some(r) = self.screen_area(ws, rect) {
+                self.set_row_box(row, r);
+            }
+            return;
+        }
+        let (Some(&pin), Some(area)) = (self.screen.pins.get(&row), self.screen_area(ws, CoverRect::Usable)) else {
             return;
         };
+        let h = self.shell.placements.half_ext[row as usize];
+        let b = pin.place([2.0 * h[0], 2.0 * h[1]], area);
+        let pl = &mut self.shell.placements;
+        if pl.resolved[row as usize].scale != pin.scale {
+            pl.resolved[row as usize].scale = pin.scale;
+            pl.refresh_bounds(row);
+        }
+        self.move_row(row, f64::from(b[0] + b[2] * 0.5), f64::from(b[1] + b[3] * 0.5));
+    }
+
+    /// An output changed size or usable rectangle: the pinned elements of its screens are placed
+    /// again.
+    pub(crate) fn screen_resized(&mut self, output: usize) {
+        let mut rows: Vec<Row> = self.screen.pins.keys().chain(self.screen.fills.keys()).copied().collect();
+        rows.sort_unstable();
+        rows.dedup();
+        for row in rows {
+            if self.output_of_workspace(self.shell.placements.workspace[row as usize]) == Some(output) {
+                self.place_pinned(row);
+            }
+        }
+    }
+
+    // ── pinned, fill, layer ─────────────────────────────────────────────────────────────────
+
+    /// Pins a placement to the screen of the output that shows its workspace (`Some`), or lets
+    /// it go back to the canvas at the world point under where it shows (`None`).
+    pub fn pin_row(&mut self, row: Row, pin: Option<ScreenPin>) {
+        if row as usize >= self.shell.placements.workspace.len() {
+            return;
+        }
+        match pin {
+            Some(pin) if pin.is_valid() => {
+                let s = self.screen_for(row);
+                if self.shell.placements.workspace[row as usize] != s {
+                    self.move_row_to_workspace(row, s);
+                }
+                self.screen.pins.insert(row, pin);
+                self.place_pinned(row);
+                self.restack(row);
+            }
+            Some(_) => self.counters.requests_ignored += 1,
+            None => self.unpin_row(row),
+        }
+    }
+
+    /// Lets a pinned element go back to its canvas, where it shows now.
+    fn unpin_row(&mut self, row: Row) {
+        self.screen.pins.remove(&row);
+        self.screen.fills.remove(&row);
+        let ws = self.shell.placements.workspace[row as usize];
+        let Some(&canvas) = self.screen.canvas_of.get(&ws).filter(|&&c| c != ws) else {
+            return;
+        };
+        // The world point under its centre, through the canvas view of the output that shows it.
+        let p = self.shell.placements.resolved[row as usize].pos;
+        let world = self.output_of_workspace(ws).and_then(|o| {
+            let scale = f64::from(self.outputs[o].desc.scale.max(1e-3));
+            let view = self.outputs[o].views.iter().rev().copied().find(|&v| !self.shell.views[v as usize].is_overlay() && self.shell.views[v as usize].workspace == canvas)?;
+            Some(self.view_point(view, [p[0] * scale, p[1] * scale]))
+        });
+        self.move_row_to_workspace(row, canvas);
+        let pl = &mut self.shell.placements;
+        if pl.resolved[row as usize].scale != 1.0 {
+            pl.resolved[row as usize].scale = 1.0;
+            pl.refresh_bounds(row);
+        }
+        let w = world.unwrap_or([p[0], p[1]]);
+        self.move_row(row, w[0], w[1]);
+        self.restack(row);
+    }
+
+    /// The pin of a pinned element, if it has one.
+    pub fn row_pin(&self, row: Row) -> Option<ScreenPin> {
+        self.screen.pins.get(&row).copied()
+    }
+
+    /// `ShellRequest::Pin`.
+    pub fn set_item_pin(&mut self, item: ItemId, pin: Option<ScreenPin>) {
+        match self.item_row(item) {
+            Some(row) => self.pin_row(row, pin),
+            None => self.counters.requests_ignored += 1,
+        }
+    }
+
+    /// Pins a program window to the screen, or lets it go.
+    pub fn set_window_pin(&mut self, window: lince_wire::WindowId, pin: Option<ScreenPin>) {
+        if let Some(row) = self.window_row(window) {
+            self.pin_row(row, pin);
+        }
+    }
+
+    /// The element's box fills the usable rectangle or the output of its screen (`Some`: pinned
+    /// first if it is not), or is its own again, pinned where it is.
+    pub fn fill_row(&mut self, row: Row, fill: Option<CoverRect>) {
+        if row as usize >= self.shell.placements.workspace.len() {
+            return;
+        }
+        match fill {
+            Some(rect) => {
+                let ws = self.shell.placements.workspace[row as usize];
+                if !self.is_screen_workspace(ws) {
+                    self.pin_row(row, Some(ScreenPin::at([0.0, 0.0])));
+                }
+                self.screen.fills.insert(row, rect);
+                self.place_pinned(row);
+            }
+            None => {
+                if self.screen.fills.remove(&row).is_some() {
+                    let ws = self.shell.placements.workspace[row as usize];
+                    let pl = &self.shell.placements;
+                    let (p, h) = (pl.resolved[row as usize].pos, pl.half_ext[row as usize]);
+                    if let Some(area) = self.screen_area(ws, CoverRect::Usable) {
+                        let pin = ScreenPin::at([0.0, 0.0]).moved_to([p[0] as f32 - h[0], p[1] as f32 - h[1]], [2.0 * h[0], 2.0 * h[1]], area);
+                        self.screen.pins.insert(row, pin);
+                    }
+                }
+            }
+        }
+    }
+
+    /// `ShellRequest::Fill`.
+    pub fn set_item_fill(&mut self, item: ItemId, fill: Option<CoverRect>) {
+        match self.item_row(item) {
+            Some(row) => self.fill_row(row, fill),
+            None => self.counters.requests_ignored += 1,
+        }
+    }
+
+    /// `ShellRequest::Cover` (shorthand): fill and layer; the output is the one that shows the
+    /// element's workspace.
+    pub fn cover(&mut self, item: ItemId, _output: u8, rect: CoverRect, layer: u8) {
+        let Some(row) = self.item_row(item) else {
+            self.counters.requests_ignored += 1;
+            return;
+        };
+        self.screen.layers.insert(row, layer);
+        self.fill_row(row, Some(rect));
+        self.restack(row);
+    }
+
+    /// The stacking layer of a placement: above every placement of a lower or equal layer of its
+    /// workspace, below the higher ones (`05m` §10; the `screen::layer` values are defaults).
+    pub fn set_row_layer(&mut self, row: Row, layer: u8) {
+        if row as usize >= self.shell.placements.workspace.len() {
+            return;
+        }
+        self.screen.layers.insert(row, layer);
+        self.restack(row);
+    }
+
+    /// `ShellRequest::Layer` (and the layer of a `Popup` or a `Declare`).
+    pub fn set_layer(&mut self, item: ItemId, layer: u8) {
+        if let Some(row) = self.item_row(item) {
+            self.set_row_layer(row, layer);
+        }
+    }
+
+    /// The stacking layer of a program window.
+    pub fn set_window_layer(&mut self, window: lince_wire::WindowId, layer: u8) {
+        if let Some(row) = self.window_row(window) {
+            self.set_row_layer(row, layer);
+        }
+    }
+
+    /// The layer of a placement (0 unless set).
+    pub(crate) fn row_layer(&self, row: Row) -> u8 {
+        self.screen.layers.get(&row).copied().unwrap_or(0)
+    }
+
+    /// Puts a row at the top of its layer in its workspace's stacking order.
+    fn restack(&mut self, row: Row) {
         let ws = self.shell.placements.workspace[row as usize] as usize;
         let Some(w) = self.shell.workspaces.get(ws) else {
             return;
         };
-        let layer_of = |r: Row| match self.shell.placements.content[r as usize] {
-            crate::shell::placements::ContentRef::Native(i) => self.screen.layers.get(&i).copied().unwrap_or(0),
-            _ => 0,
-        };
-        let at = w.z_list.iter().filter(|&&r| r != row && layer_of(r) <= layer).count();
+        let layer = self.row_layer(row);
+        let at = w.z_list.iter().filter(|&&r| r != row && self.row_layer(r) <= layer).count();
         self.shell.place_in_stack(row, at);
         let b = crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * self.shell.placements.half_ext[row as usize][0], 2.0 * self.shell.placements.half_ext[row as usize][1]);
         self.damage_row(row, &b);
     }
 
-    /// `ShellRequest::Visible`.
-    pub fn set_visible(&mut self, item: ItemId, visible: Visible) {
-        self.screen.visible.insert(item, visible);
-        self.apply_visible(item);
+    /// A gesture moved or resized a pinned element: its pin keeps its anchor and takes the offset
+    /// of where it was dropped, so the next resize of the screen keeps it there. Returns the new
+    /// pin (what the Stage saves), or `None` for an element that is not pinned.
+    pub(crate) fn pinned_moved(&mut self, row: Row) -> Option<ScreenPin> {
+        let pin = *self.screen.pins.get(&row)?;
+        if self.screen.fills.contains_key(&row) {
+            return Some(pin);
+        }
+        let ws = self.shell.placements.workspace[row as usize];
+        let area = self.screen_area(ws, CoverRect::Usable)?;
+        let pl = &self.shell.placements;
+        let (p, h) = (pl.resolved[row as usize].pos, pl.half_ext[row as usize]);
+        let s = pin.scale;
+        let moved = pin.moved_to([p[0] as f32 - h[0] * s, p[1] as f32 - h[1] * s], [2.0 * h[0], 2.0 * h[1]], area);
+        self.screen.pins.insert(row, moved);
+        Some(moved)
     }
 
-    fn apply_visible(&mut self, item: ItemId) {
-        let Some(v) = self.screen.visible.get(&item).copied() else {
+    // ── visibility ──────────────────────────────────────────────────────────────────────────
+
+    /// The visibility rule an item was given, if any.
+    pub(crate) fn screen_visible(&self, item: ItemId) -> Option<Visible> {
+        self.item_row(item).and_then(|row| self.screen.visible.get(&row).copied())
+    }
+
+    /// `ShellRequest::Visible`: replaces the element's rule (a reveal included).
+    pub fn set_visible(&mut self, item: ItemId, visible: Visible) {
+        if let Some(row) = self.item_row(item) {
+            self.set_row_visible(row, visible);
+        }
+    }
+
+    /// The visibility rule of any placement (a program window as much as an item).
+    pub fn set_row_visible(&mut self, row: Row, visible: Visible) {
+        if row as usize >= self.shell.placements.flags.len() {
+            return;
+        }
+        self.screen.reveals.remove(&row);
+        self.screen.visible.insert(row, visible);
+        self.apply_visible(row);
+    }
+
+    fn apply_visible(&mut self, row: Row) {
+        let Some(v) = self.screen.visible.get(&row).copied() else {
             return;
         };
         let shown = match v {
@@ -179,36 +461,132 @@ impl<H: Host> Stage<H> {
             Visible::EditMode => self.screen.edit,
             Visible::Shown(b) => b,
         };
-        if let Some(row) = self.item_row(item) {
+        if self.shell.placements.hidden(row) == shown {
             self.set_hidden(row, !shown);
         }
     }
 
-    /// Edit mode on or off: pointer gestures by mode, edit-mode items shown or hidden in the same
-    /// frame, Content told (`UiEvent::Mode`).
+    /// `ShellRequest::Reveal`: shown while the pointer is over `trigger` or the element, hidden
+    /// `hide_ms` after it leaves both; kept while edit mode is on or the keyboard is on either.
+    pub fn set_reveal(&mut self, item: ItemId, trigger: ItemId, hide_ms: u32) {
+        let Some(row) = self.item_row(item) else {
+            self.counters.requests_ignored += 1;
+            return;
+        };
+        self.screen.visible.remove(&row);
+        self.screen.reveals.insert(row, RevealRec { trigger, hide_ms, over: false, until: None });
+        self.update_reveals(now_ns());
+    }
+
+    /// The pointer moved over `hit` (the topmost element under it, if any): revealed elements
+    /// note whether it is over them or their trigger.
+    pub(crate) fn reveal_hover(&mut self, hit: Option<ItemId>, now: Ns) {
+        if self.screen.reveals.is_empty() {
+            return;
+        }
+        let rows: Vec<Row> = self.screen.reveals.keys().copied().collect();
+        for row in rows {
+            let item = match self.shell.placements.content.get(row as usize) {
+                Some(ContentRef::Native(i)) => Some(*i),
+                _ => None,
+            };
+            let Some(r) = self.screen.reveals.get_mut(&row) else {
+                continue;
+            };
+            let over = hit.is_some() && (hit == item || hit == Some(r.trigger));
+            if r.over && !over {
+                r.until = Some(now + Ns::from(r.hide_ms) * 1_000_000);
+            }
+            if over {
+                r.until = None;
+            }
+            r.over = over;
+        }
+        self.update_reveals(now);
+    }
+
+    /// Shows or hides each revealed element by its state: once per turn, and on every change.
+    pub(crate) fn update_reveals(&mut self, now: Ns) {
+        if self.screen.reveals.is_empty() {
+            return;
+        }
+        let focus = match self.seat.router.focus() {
+            Target::Native(i) => Some(i),
+            _ => None,
+        };
+        let recs: Vec<(Row, RevealRec)> = self.screen.reveals.iter().map(|(r, v)| (*r, *v)).collect();
+        for (row, mut r) in recs {
+            let item = match self.shell.placements.content.get(row as usize) {
+                Some(ContentRef::Native(i)) => Some(*i),
+                _ => None,
+            };
+            if r.until.is_some_and(|u| now >= u) {
+                r.until = None;
+                self.screen.reveals.insert(row, r);
+            }
+            let keyboard = focus.is_some() && (focus == item || focus == Some(r.trigger));
+            let shown = self.screen.edit || keyboard || r.over || r.until.is_some();
+            if (row as usize) < self.shell.placements.flags.len() && self.shell.placements.hidden(row) == shown {
+                self.set_hidden(row, !shown);
+            }
+        }
+    }
+
+    /// When a revealed element hides next, if one is waiting to.
+    pub(crate) fn reveal_deadline(&self) -> Option<Ns> {
+        self.screen.reveals.values().filter_map(|r| r.until).min()
+    }
+
+    /// Edit mode on or off: pointer gestures by mode, edit-mode elements shown or hidden in the
+    /// same frame, Content told (`UiEvent::Mode`).
     pub fn set_edit_mode(&mut self, on: bool) {
         self.set_mode(if on { crate::input::gesture::Mode::Edit } else { crate::input::gesture::Mode::Normal });
         if self.screen.edit == on {
             return;
         }
         self.screen.edit = on;
-        let items: Vec<ItemId> = self.screen.visible.iter().filter(|(_, v)| **v == Visible::EditMode).map(|(i, _)| *i).collect();
-        for item in items {
-            self.apply_visible(item);
+        let rows: Vec<Row> = self.screen.visible.iter().filter(|(_, v)| **v == Visible::EditMode).map(|(r, _)| *r).collect();
+        for row in rows {
+            self.apply_visible(row);
         }
+        self.update_reveals(now_ns());
         self.work_rect_changed();
         self.send_ui(UiEvent::Mode { edit: on });
     }
 
-    /// `ShellRequest::Dismiss`: hides a shown item and gives keyboard focus back to what had it
-    /// before (`05d` §7).
+    // ── keys ────────────────────────────────────────────────────────────────────────────────
+
+    /// Keyboard focus moved from `from` to native item `to` (the Stage's decision or Content's):
+    /// `to` remembers where to give it back when it is dismissed.
+    pub(crate) fn note_focus_taken(&mut self, from: Target, to: Target) {
+        if let Target::Native(item) = to
+            && from != to
+        {
+            self.screen.restore.insert(item, from);
+        }
+    }
+
+    /// `ShellRequest::Dismiss`: hides a shown element and gives keyboard focus back to what had it
+    /// before the element took it (`05d` §7), passing over targets that are hidden by now.
     pub fn dismiss(&mut self, item: ItemId) {
         self.set_visible(item, Visible::Shown(false));
         if self.screen.modal == Some(item) {
             self.screen.modal = None;
         }
         if self.seat.router.focus() == Target::Native(item) {
-            let back = self.seat.before;
+            let mut back = self.screen.restore.get(&item).copied().unwrap_or(self.seat.before);
+            for _ in 0..8 {
+                let Target::Native(i) = back else {
+                    break;
+                };
+                if i == item || self.item_row(i).is_some_and(|r| !self.shell.placements.hidden(r)) {
+                    break;
+                }
+                back = self.screen.restore.get(&i).copied().unwrap_or(Target::None);
+            }
+            if back == Target::Native(item) {
+                back = Target::None;
+            }
             self.set_focus(back, false);
         }
     }
@@ -218,13 +596,25 @@ impl<H: Host> Stage<H> {
         self.screen.capture.or(self.screen.modal)
     }
 
-    /// `ShellRequest::Popup`: places `popup` against the control and follows it.
+    // ── popups ──────────────────────────────────────────────────────────────────────────────
+
+    /// `ShellRequest::Popup`: places `popup` against the control, in the screen of the output
+    /// that shows the control, and follows it.
     #[allow(clippy::too_many_arguments, reason = "the fields of one popup request")]
     pub fn open_popup(&mut self, popup: ItemId, anchor: ItemId, slot: u32, rect: [f32; 4], size: [f32; 2], side: PopupSide, layer: u8) {
+        let (Some(row), Some(anchor_row)) = (self.item_row(popup), self.item_row(anchor)) else {
+            self.counters.requests_ignored += 1;
+            return;
+        };
+        // In the screen that shows its control.
+        let s = self.screen_for(anchor_row);
+        if self.shell.placements.workspace[row as usize] != s {
+            self.move_row_to_workspace(row, s);
+        }
         self.screen.popups.retain(|p| p.popup != popup);
         self.screen.popups.push(PopupRec { popup, anchor, slot, rect, size, side, placed: [f32::NAN; 4] });
-        self.set_layer(popup, layer);
-        self.set_visible(popup, Visible::Shown(true));
+        self.set_row_layer(row, layer);
+        self.set_row_visible(row, Visible::Shown(true));
         self.place_popups();
     }
 
@@ -265,10 +655,10 @@ impl<H: Host> Stage<H> {
     pub(crate) fn place_popups(&mut self) {
         for k in 0..self.screen.popups.len() {
             let p = self.screen.popups[k];
-            let Some(o) = self.item_row(p.popup).and_then(|row| {
-                let ws = self.shell.placements.workspace[row as usize];
-                self.outputs.iter().position(|out| out.views.iter().any(|&v| self.shell.views[v as usize].workspace == ws))
-            }) else {
+            let Some(row) = self.item_row(p.popup) else {
+                continue;
+            };
+            let Some(o) = self.output_of_workspace(self.shell.placements.workspace[row as usize]) else {
                 continue;
             };
             let (Some(anchor), Some(area)) = (self.control_on_screen(o, p.anchor, p.slot, p.rect), self.screen_rect(o, CoverRect::Output)) else {
@@ -277,7 +667,7 @@ impl<H: Host> Stage<H> {
             let r = place_popup(anchor, p.size, area, p.side);
             if r != p.placed {
                 self.screen.popups[k].placed = r;
-                self.set_screen_box(p.popup, r);
+                self.set_row_box(row, r);
             }
         }
     }

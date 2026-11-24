@@ -5,6 +5,7 @@
 //! nothing).
 
 pub mod arrange;
+pub(crate) mod declare;
 pub mod placements;
 pub(crate) mod saved;
 pub(crate) mod screen;
@@ -176,6 +177,44 @@ impl Shell {
         }
         ws.proxies.dirty = true;
         self.mark_placements_changed(wsi);
+    }
+
+    /// Moves a row to the top of another workspace's stacking order (an element pinned to the
+    /// screen or let go of it, a declared element placed anew). Returns whether it moved. O(n)
+    /// in the two stacking orders, on requests and gestures only.
+    pub fn move_to_workspace(&mut self, row: Row, to: u8) -> bool {
+        let Some(&from) = self.placements.workspace.get(row as usize) else {
+            return false;
+        };
+        if from == to || to as usize >= self.workspaces.len() {
+            return false;
+        }
+        let rank = self.placements.z_rank[row as usize] as usize;
+        if let Some(ws) = self.workspaces.get_mut(from as usize) {
+            if ws.z_list.get(rank) == Some(&row) {
+                ws.z_list.remove(rank);
+                for (k, &r) in ws.z_list.iter().enumerate().skip(rank) {
+                    self.placements.z_rank[r as usize] = k as u32;
+                }
+            }
+            if let Some(w) = ws.members.get_mut((row >> 6) as usize) {
+                *w &= !(1u64 << (row & 63));
+            }
+            ws.proxies.dirty = true;
+        }
+        self.mark_placements_changed(from);
+        let ws = &mut self.workspaces[to as usize];
+        self.placements.z_rank[row as usize] = ws.z_list.len() as u32;
+        ws.z_list.push(row);
+        let w = (row >> 6) as usize;
+        if ws.members.len() <= w {
+            ws.members.resize(w + 1, 0);
+        }
+        ws.members[w] |= 1u64 << (row & 63);
+        ws.proxies.dirty = true;
+        self.placements.workspace[row as usize] = to;
+        self.mark_placements_changed(to);
+        true
     }
 
     /// Replaces the whole edge list of a workspace with one Stage-owned set.

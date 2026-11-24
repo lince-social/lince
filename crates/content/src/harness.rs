@@ -77,6 +77,9 @@ pub struct DoubleStats {
     pub configures: u64,
 }
 
+/// The placements of one owner: row key → (item, order, group).
+pub type OwnedRows = FxHashMap<u64, (ItemId, u32, [u32; 2])>;
+
 /// What a wait waits for (`02f` §16.1 `Wait`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Wait {
@@ -112,13 +115,15 @@ pub struct StageDouble {
     pub zoom: f32,
     next_item: ItemId,
     /// Placements owned by data-bound views: owner → (key → (item, order, group)).
-    pub owned: FxHashMap<ItemId, FxHashMap<u64, (ItemId, u32, [u32; 2])>>,
+    pub owned: FxHashMap<ItemId, OwnedRows>,
     pub arrangement: FxHashMap<ItemId, crate::place::Arrangement>,
+    /// Placement requests of applied transactions, for the double's arrangement step.
+    placements: Vec<ShellRequest>,
 }
 
 impl StageDouble {
     pub fn new(c: Content, block: Arc<PlainBlock>, output: [f32; 2]) -> Self {
-        StageDouble { c, blocks: vec![block], items: FxHashMap::default(), output, seq: 0, focus: None, queue: VecDeque::new(), flipped_turn: 0, applied_turn: 0, to_free: Vec::new(), ime: None, shell: Vec::new(), covered: 0, stats: DoubleStats::default(), keep_txns: false, txns: Vec::new(), content_ns: 0, zoom: 1.0, next_item: 100_000, owned: FxHashMap::default(), arrangement: FxHashMap::default() }
+        StageDouble { c, blocks: vec![block], items: FxHashMap::default(), output, seq: 0, focus: None, queue: VecDeque::new(), flipped_turn: 0, applied_turn: 0, to_free: Vec::new(), ime: None, shell: Vec::new(), covered: 0, stats: DoubleStats::default(), keep_txns: false, txns: Vec::new(), content_ns: 0, zoom: 1.0, next_item: 100_000, owned: FxHashMap::default(), arrangement: FxHashMap::default(), placements: Vec::new() }
     }
 
     pub fn w(&mut self) -> &mut World {
@@ -198,12 +203,12 @@ impl StageDouble {
     /// The Stage's side of placements (C-29): items for spawned rows, targets from the
     /// arrangement, demand by what the view can read (C3: Live from content scale 0.45).
     fn place_requests(&mut self) {
-        use crate::place::{Arrangement, PlaceEvent, PlaceReq};
-        let reqs: Vec<PlaceReq> = self.c.w.place_out.drain(..).collect();
+        use crate::place::Arrangement;
+        let reqs: Vec<ShellRequest> = std::mem::take(&mut self.placements);
         let mut touched: Vec<ItemId> = Vec::new();
         for r in reqs {
             match r {
-                PlaceReq::Spawn { owner, batch, rows, .. } => {
+                ShellRequest::Spawn { owner, batch, rows, .. } => {
                     let mut items = Vec::new();
                     for row in rows {
                         let id = self.next_item;
@@ -212,10 +217,10 @@ impl StageDouble {
                         self.owned.entry(owner).or_default().insert(row.key, (id, row.order, row.group));
                         items.push((row.key, id));
                     }
-                    self.c.w.placed_event(PlaceEvent::Spawned { owner, batch, items });
+                    self.queue.push_back(UiEvent::Spawned { owner, batch, items });
                     touched.push(owner);
                 }
-                PlaceReq::Despawn { owner, keys } => {
+                ShellRequest::Despawn { owner, keys } => {
                     if let Some(m) = self.owned.get_mut(&owner) {
                         for k in keys {
                             if let Some((id, _, _)) = m.remove(&k) {
@@ -225,7 +230,7 @@ impl StageDouble {
                     }
                     touched.push(owner);
                 }
-                PlaceReq::Reorder { owner, rows } => {
+                ShellRequest::Reorder { owner, rows } => {
                     if let Some(m) = self.owned.get_mut(&owner) {
                         for (k, o, g) in rows {
                             if let Some(e) = m.get_mut(&k) {
@@ -236,16 +241,16 @@ impl StageDouble {
                     }
                     touched.push(owner);
                 }
-                PlaceReq::Arrange { owner, arrangement } => {
+                ShellRequest::Arrange { owner, arrangement } => {
                     self.arrangement.insert(owner, arrangement);
                     touched.push(owner);
                 }
-                PlaceReq::SetSummary { .. } => {}
-                PlaceReq::Areas { owner, areas } => {
+                ShellRequest::Areas { owner, areas } => {
                     for a in areas {
-                        self.c.w.placed_event(PlaceEvent::AreaOf { item: owner, key: a.key, world: 1, area: owner * 64 + a.key });
+                        self.queue.push_back(UiEvent::AreaOf { item: owner, key: a.key, world: 1, area: owner * 64 + a.key });
                     }
                 }
+                _ => {}
             }
         }
         for owner in touched {
@@ -471,7 +476,12 @@ impl StageDouble {
         if let Some(f) = txn.focused.take() {
             self.focus = f;
         }
-        self.shell.append(&mut txn.shell);
+        for r in txn.shell.drain(..) {
+            match r {
+                ShellRequest::Spawn { .. } | ShellRequest::Despawn { .. } | ShellRequest::Reorder { .. } | ShellRequest::Arrange { .. } | ShellRequest::SetSummary { .. } | ShellRequest::Areas { .. } => self.placements.push(r),
+                other => self.shell.push(other),
+            }
+        }
         if self.shell.iter().any(|r| matches!(r, ShellRequest::NeedBlock)) {
             self.shell.retain(|r| !matches!(r, ShellRequest::NeedBlock));
             let (block, grant): (Arc<PlainBlock>, BlockGrant) = PlainBlock::new(BLOCK_PRIMS);

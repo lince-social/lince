@@ -46,6 +46,8 @@ pub struct Access {
     pub nodes_sent: u64,
     /// Values of nodes with a value (fields), for `Wait::Value`.
     pub values: FxHashMap<NodeIdx, Arc<str>>,
+    /// AccessKit node id → row, for actions from assistive technology.
+    by_id: FxHashMap<u64, NodeIdx>,
 }
 
 impl Access {
@@ -63,6 +65,11 @@ impl Access {
         self.index.get(&(role, Arc::from(name))).map(|v| v.to_vec()).unwrap_or_default()
     }
 
+    /// The row an AccessKit node id stands for (a placement's id stands for its item's root).
+    pub fn resolve(&self, id: NodeId) -> Option<NodeIdx> {
+        self.by_id.get(&id.0).copied()
+    }
+
     /// The role and name a row is known by.
     pub fn name_of(&self, n: NodeIdx) -> Option<&(Role, Arc<str>)> {
         self.named.get(&n)
@@ -76,6 +83,9 @@ impl Access {
         for n in gone {
             self.unindex(n);
             self.values.remove(&n);
+        }
+        if !self.by_id.is_empty() {
+            self.by_id.retain(|_, n| w.rows.is_live(*n));
         }
         let mut nodes: Vec<(NodeId, Node)> = Vec::new();
         if !self.built {
@@ -140,6 +150,9 @@ impl Access {
 
     /// The placement node: named from the stored title, so a dormant item is present too.
     fn item_node(&mut self, w: &World, item: ItemId, root: NodeIdx) -> Node {
+        if root != NIL {
+            self.by_id.insert(item_id(item).0, root);
+        }
         let mut node = Node::new(accesskit::Role::Group);
         if let Some(it) = w.items.get(&item) {
             node.set_label(&*it.title);
@@ -152,6 +165,7 @@ impl Access {
     }
 
     fn node(&mut self, w: &World, n: NodeIdx) -> Node {
+        self.by_id.insert(node_id(w, n).0, n);
         let sem = w.rows.semantics.get(&n).cloned().unwrap_or_default();
         let mut node = Node::new(ak_role(sem.role));
         let name: Option<Arc<str>> = match sem.role {

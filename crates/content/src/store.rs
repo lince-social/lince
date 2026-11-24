@@ -81,6 +81,8 @@ struct PendingMutation {
     id: MutationId,
     record: RecordId,
     field: FieldId,
+    /// The journal has it (the first of its two receipts).
+    journaled: bool,
 }
 
 /// State of one subscription on the interface side (`02b` §5.1 `SubState`).
@@ -97,6 +99,8 @@ pub struct SubState {
     pub signal: SignalId,
     pub catching_up: bool,
     pub closed: Option<Arc<str>>,
+    /// Groups from the backend, when it arranges the result.
+    pub groups: Option<Arc<crate::bus::Groups>>,
 }
 
 /// Counters (`05f` §3: cost per change; tests assert bounds on them).
@@ -122,6 +126,8 @@ pub struct Store {
     pub out: Vec<Request>,
     /// Messages for the user (receipt errors, warnings), newest last.
     pub messages: Vec<Arc<str>>,
+    /// The last error of an edit, per field, until the next edit of it.
+    pub errors: FxHashMap<(RecordId, FieldId), Arc<str>>,
     /// Owns the cells' signals; never disposed while the store lives.
     scope: Option<ScopeId>,
     /// Receipts of mutations, (id, accepted), for whoever waits on them (Dynamics' writes).
@@ -135,7 +141,7 @@ pub struct Store {
 
 impl Default for Store {
     fn default() -> Self {
-        Store { records: FxHashMap::default(), sessions: FxHashMap::default(), pending: VecDeque::new(), next_mutation: 1, subs: FxHashMap::default(), out: Vec::new(), messages: Vec::new(), scope: None, receipts: Vec::new(), acked: Vec::new(), early: FxHashMap::default(), stats: StoreStats::default() }
+        Store { records: FxHashMap::default(), sessions: FxHashMap::default(), pending: VecDeque::new(), next_mutation: 1, subs: FxHashMap::default(), out: Vec::new(), messages: Vec::new(), errors: FxHashMap::default(), scope: None, receipts: Vec::new(), acked: Vec::new(), early: FxHashMap::default(), stats: StoreStats::default() }
     }
 }
 
@@ -248,6 +254,7 @@ impl World {
     /// A scalar edit (`02b` §4.2 "Write path, scalar fields"): shown at once through an
     /// overlay, sent to the backend with the revision it is based on.
     pub fn mutate(&mut self, record: RecordId, field: FieldId, value: Value) -> MutationId {
+        self.store.errors.remove(&(record, field));
         let id = self.store.next_mutation;
         self.store.next_mutation += 1;
         let e = self.store.records.entry(record).or_default();
@@ -255,7 +262,7 @@ impl World {
         let c = e.cell_mut(field);
         let changed = *c.read() != value;
         c.overlay = Some(Overlay { value: value.clone(), by: OverlayBy::Mutation(id) });
-        self.store.pending.push_back(PendingMutation { id, record, field });
+        self.store.pending.push_back(PendingMutation { id, record, field, journaled: false });
         self.store.out.push(Request::Mutate { id, record, field, value, base_rev });
         if changed {
             self.notify_cell(record, field);
@@ -290,12 +297,12 @@ impl World {
             let c = e.cell_mut(*field);
             let changed = c.read() != value;
             c.overlay = Some(Overlay { value: value.clone(), by: OverlayBy::Mutation(id) });
-            self.store.pending.push_back(PendingMutation { id, record, field: *field });
+            self.store.pending.push_back(PendingMutation { id, record, field: *field, journaled: false });
             if changed {
                 self.notify_cell(record, *field);
             }
         } else {
-            self.store.pending.push_back(PendingMutation { id, record, field: FieldId::MAX });
+            self.store.pending.push_back(PendingMutation { id, record, field: FieldId::MAX, journaled: false });
         }
         self.store.out.push(Request::Change { id, record, quantity, assert, retract, assign, unassign, base_rev });
         id
@@ -333,6 +340,7 @@ impl World {
                     self.notify_cell(m.record, m.field);
                 }
                 self.store.messages.push(msg.clone());
+                self.store.errors.insert((m.record, m.field), msg.clone());
             }
         }
     }
@@ -380,9 +388,20 @@ impl World {
         self.store.out.extend(reqs);
     }
 
-    /// The save state of a field's session.
+    /// The save state of a field (`05f` §9): its text session's, or its newest scalar edit's
+    /// (sent: "Saving locally…"; journaled: "Saved locally · syncing…"; applied: "Saved"; or the
+    /// error).
     pub fn save_status(&self, record: RecordId, field: FieldId) -> SaveStatus {
-        self.store.sessions.get(&(record, field)).map_or(SaveStatus::Clean, |s| s.status.clone())
+        if let Some(s) = self.store.sessions.get(&(record, field)) {
+            return s.status.clone();
+        }
+        if let Some(m) = self.store.pending.iter().rev().find(|m| m.record == record && m.field == field) {
+            return if m.journaled { SaveStatus::Journaled } else { SaveStatus::Dirty { since_ns: 0 } };
+        }
+        match self.store.errors.get(&(record, field)) {
+            Some(e) => SaveStatus::Failed(e.clone()),
+            None => SaveStatus::Clean,
+        }
     }
 
     // ── subscriptions ────────────────────────────────────────────────────────────────────────
@@ -405,7 +424,7 @@ impl World {
     pub fn subscribe(&mut self, sub: SubId, query: Arc<str>, demand: SubDemand) {
         let signal = self.sub_signal(sub);
         self.store.early.remove(&sub);
-        self.store.subs.insert(sub, SubState { rev: 0, keys: Vec::new(), records: FxHashMap::default(), total: 0, ops: Vec::new(), signal, catching_up: false, closed: None });
+        self.store.subs.insert(sub, SubState { rev: 0, keys: Vec::new(), records: FxHashMap::default(), total: 0, ops: Vec::new(), signal, catching_up: false, closed: None, groups: None });
         self.store.out.push(Request::Subscribe { sub, query, demand });
     }
 
@@ -513,7 +532,23 @@ impl World {
         match &env.body {
             Body::Snapshot(sn) => self.apply_snapshot(sn),
             Body::Delta(d) => self.apply_delta(d),
-            Body::Receipt(Receipt::Mutation { id, result }) => self.on_mutation_receipt(*id, result),
+            Body::Receipt(Receipt::Mutation { id, result }) => {
+                self.on_mutation_receipt(*id, result);
+                self.session_status_changed(0, 0);
+            }
+            Body::Receipt(Receipt::MutationJournaled { id }) => {
+                if let Some(m) = self.store.pending.iter_mut().find(|m| m.id == *id) {
+                    m.journaled = true;
+                }
+                self.session_status_changed(0, 0);
+            }
+            Body::Groups { sub, groups } => {
+                if let Some(s) = self.store.subs.get_mut(sub) {
+                    s.groups = Some(groups.clone());
+                    let sig = s.signal;
+                    self.notify(sig);
+                }
+            }
             Body::Receipt(Receipt::Journaled { record, field, through }) => {
                 if let Some(s) = self.store.sessions.get_mut(&(*record, *field)) {
                     s.on_journaled(*through);

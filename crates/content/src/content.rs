@@ -196,6 +196,8 @@ impl Content {
                     self.w.set_focus(None);
                 }
             }
+            UiEvent::Spawned { owner, batch, items } => self.w.spawned(owner, batch, items),
+            UiEvent::AreaOf { item, key, world, area } => self.w.area_of(item, key, world, area),
             UiEvent::Block { index, grant } => self.w.enc.add_block(index, grant),
             UiEvent::Stop => self.stop = true,
             _ => {}
@@ -622,7 +624,7 @@ impl Content {
         let unit_label = ends.heartbeat.label("deferred unit");
         while !self.stop {
             ends.wake.arm();
-            let bus_empty = bus.as_ref().is_none_or(|b| b.rx.is_empty());
+            let bus_empty = bus.as_ref().is_none_or(|b| b.rx.is_empty() && b.access_actions.as_ref().is_none_or(|a| a.is_empty()));
             if ends.ui_rx.is_empty() && ends.dyn_rx.is_empty() && bus_empty && !self.has_work() {
                 ends.heartbeat.end();
                 // A pending release (`02b` §4.2: 2 s after Live demand ends) is the only timer
@@ -652,6 +654,15 @@ impl Content {
                 while let Some(env) = b.rx.recv() {
                     self.bus.push_back(env);
                 }
+                let mut actions = Vec::new();
+                if let Some(rx) = &mut b.access_actions {
+                    while let Some(a) = rx.recv() {
+                        actions.push(a);
+                    }
+                }
+                for a in actions {
+                    self.access_request(a);
+                }
             }
             if let Some(t) = self.turn() {
                 ends.txn_tx.send(t);
@@ -676,8 +687,6 @@ impl Content {
         for c in self.w.dyn_out.drain(..) {
             ends.dyn_tx.send(c);
         }
-        // Placement requests wait for `wire` (C-29); the real Stage cannot take them yet.
-        self.w.place_out.clear();
         if let Some(b) = bus {
             for r in self.w.store.out.drain(..) {
                 (b.req)(r);
@@ -692,6 +701,51 @@ impl Content {
                     sink(u);
                 }
             }
+        }
+    }
+
+    /// An action from assistive technology, addressed to an AccessKit node id (the Program's
+    /// adapter thread): resolved to its row and run through the same handlers as input. A focus
+    /// change it makes reaches the Stage in the transaction as usual.
+    pub fn access_request(&mut self, req: accesskit::ActionRequest) {
+        let Some(n) = self.access.as_ref().and_then(|a| a.resolve(req.target_node)) else {
+            return;
+        };
+        if !self.w.rows.is_live(n) {
+            return;
+        }
+        let item = self.w.rows.item[n as usize];
+        let value = match &req.data {
+            Some(accesskit::ActionData::Value(v)) => Some(v.clone()),
+            _ => None,
+        };
+        match req.action {
+            accesskit::Action::Click => self.access_action(item, n, AccessAction::Click),
+            accesskit::Action::Focus => self.access_action(item, n, AccessAction::Focus),
+            accesskit::Action::Blur => self.access_action(item, n, AccessAction::Blur),
+            accesskit::Action::SetValue => {
+                if let Some(v) = value {
+                    self.access_action(item, n, AccessAction::SetValue(v));
+                }
+            }
+            accesskit::Action::ReplaceSelectedText => {
+                if let Some(v) = value {
+                    let seq = self.covers_input;
+                    self.edit_field(n, |f, sys| f.insert_text(sys, &v, Source::Dictation), seq);
+                }
+            }
+            accesskit::Action::ScrollIntoView => self.access_action(item, n, AccessAction::ScrollIntoView),
+            accesskit::Action::ScrollDown | accesskit::Action::ScrollUp => {
+                // The Stage owns the offset: Content asks for the row one viewport away.
+                let down = req.action == accesskit::Action::ScrollDown;
+                if let Some(l) = self.w.lists.get_mut(&n) {
+                    let rows = (self.w.rows.lbox[n as usize].h / 24.0).max(1.0) as u32;
+                    let top = (l.offset / 24.0) as u32;
+                    let to = if down { (top + rows).min(l.count.saturating_sub(1)) } else { top.saturating_sub(rows) };
+                    self.w.list_scroll_to(n, to);
+                }
+            }
+            _ => {}
         }
     }
 

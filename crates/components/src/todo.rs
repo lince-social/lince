@@ -240,7 +240,7 @@ pub fn todo(def: TodoDef) -> Builder {
         let nf = w.field(nrow, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), Visual { fill: rgba(255, 255, 255, 255), border: 1.0, border_colour: rgba(170, 176, 190, 255), radius: 4.0, shadow: None }, card::text(13.0, card::INK), FieldBinding::Local, false);
         w.semantics(nf, Semantics { role: Role::TextInput, name: Some("New task".into()), ..Default::default() });
         let s15 = st.clone();
-        let add: Rc<dyn Fn(&mut World, NodeIdx)> = Rc::new(move |w: &mut World, _| {
+        let add: lince_content::rows::ActionClosure = Rc::new(move |w: &mut World, _| {
             let text = w.fields.get(&nf).map(|f| f.field.text().trim().to_string()).unwrap_or_default();
             let n = text.chars().count();
             if n == 0 || n > 4096 {

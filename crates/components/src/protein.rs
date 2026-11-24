@@ -149,11 +149,19 @@ pub fn protein_area(def: ProteinDef) -> Builder {
                     w.set_area_rules(item, 0, Some(AreaRules { entry: None, leaving: None, enabled: true, filter: Some(Arc::new(set)) }));
                     return;
                 }
-                // Groups on two axes, from the rows' fields.
-                let xs = gx.map(|f| order_groups(keys.iter().map(|k| w.store.peek(rec(*k), f)).collect())).unwrap_or_default();
-                let ys = gy.map(|f| order_groups(keys.iter().map(|k| w.store.peek(rec(*k), f)).collect())).unwrap_or_default();
+                // Groups on two axes: the backend's when it arranges the result (package D5);
+                // computed here from the rows' fields only without one.
+                let backend = w.store.subs.get(&sub).and_then(|s| s.groups.clone());
+                let (xs, ys) = match &backend {
+                    Some(g) => (g.x.clone(), g.y.clone()),
+                    None => (
+                        gx.map(|f| order_groups(keys.iter().map(|k| w.store.peek(rec(*k), f)).collect())).unwrap_or_default(),
+                        gy.map(|f| order_groups(keys.iter().map(|k| w.store.peek(rec(*k), f)).collect())).unwrap_or_default(),
+                    ),
+                };
+                let cells: FxHashMap<RowKey, [u32; 2]> = backend.as_ref().map(|g| g.cells.iter().copied().collect()).unwrap_or_default();
                 let mut p = p2.borrow_mut();
-                let grouped = gx.is_some() || gy.is_some();
+                let grouped = gx.is_some() || gy.is_some() || backend.is_some();
                 if !p.arranged || p.groups != (xs.clone(), ys.clone()) {
                     let arrangement = match def2.view {
                         View::Relation => Arrangement::Graph(GraphLayout::default()),
@@ -170,7 +178,11 @@ pub fn protein_area(def: ProteinDef) -> Builder {
                 for (i, &k) in keys.iter().enumerate() {
                     seen.insert(k, ());
                     let r = rec(k);
-                    let group = [gx.map_or(u32::MAX, |f| group_of(&xs, &w.store.peek(r, f))), gy.map_or(u32::MAX, |f| group_of(&ys, &w.store.peek(r, f)))];
+                    let group = match cells.get(&k) {
+                        Some(c) => *c,
+                        None if backend.is_some() => [u32::MAX, u32::MAX],
+                        None => [gx.map_or(u32::MAX, |f| group_of(&xs, &w.store.peek(r, f))), gy.map_or(u32::MAX, |f| group_of(&ys, &w.store.peek(r, f)))],
+                    };
                     match p.rows.get(&k) {
                         None => {
                             let title = head.map_or_else(|| Arc::from(""), |f| w.store.peek(r, f).display());

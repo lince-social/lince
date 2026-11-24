@@ -143,10 +143,44 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   otherwise); pixels inside the output and the clip and not under an opaque rect drawn later.
   It names the five failures: missing, transparent, moved, clipped, covered.
 
+## Round 2: the tools and their placements
+
+- **C-29 — Placements of data-bound views** (interim stand-in, types sent to `main`, endorsed).
+  A Protein Area's rows become placements the Stage owns: Content sends `Spawn` (rows with
+  key, Record, order, group, natural size, stored summary), `Despawn`, `Reorder`, `Arrange`
+  (grid, groups on two axes, graph), `SetSummary` and `Areas`; the Stage answers `Spawned` and
+  `AreaOf`. The Stage computes targets: natural sizes, which decide line heights, are its data.
+  Spawned cards are re-derived from the query on load and not journaled one by one; only a user's
+  change to a card is saved, keyed by (owner placement, row key) (`main`'s rule) — so row keys
+  are stable. `place.rs` and the stage double carry this until `wire` has it.
+- **C-30 — Components see `content`, never `wire`** (`05x`). The few plain data types they need
+  (Area rules, decimals, Record sets, graph settings, item ids, levels) are re-exported through
+  `content::vocab`; everything else is `World`'s API.
+- **C-31 — A Record card's filled and unfilled rows are built by effects inside slot rows**
+  (reading of `05y` §6: "a row in the wrong place takes no space"). Each property has a slot in
+  the filled section and one in its accordion group; an effect builds its row in the right slot
+  and re-runs only when a memo of "is it filled" flips, so typing in a value never rebuilds its
+  row. The accordion's state is per Record in `ViewStore`, outside every item's scope, and the
+  Program saves `ViewStore::snapshot`.
+- **C-32 — Grouping on two axes is computed in Content** (interim, until the backend's D5 sends
+  groups): numbers numerically, text alphabetically, "Unset" last; dates order as text.
+- **C-33 — Links of a relation view come from the members' links field** (interim, until
+  snapshots carry links, C13); only links whose two ends are members are drawn (R28).
+- **C-34 — The Todo's list is the result minus rows whose shown quantity is 0** (the design's
+  "edits shown at once", `05f` §8): the overlay of a completion removes the row in the same
+  turn; a refusal brings it back. "Use Protein" and "Refresh" resynchronise the subscription.
+- **C-35 — Column rules go to Dynamics once the Stage has named the Areas** (`AreaOf`); a Kanban
+  count is a memo over membership and the members' quantities.
+- **C-36 — A reader of a subscription that is not open yet tracks the signal it will use**
+  (gap found by the Kanban test: counts made before the cards' query never updated).
+- **C-37 — Program hooks on `BusEnds`**: `acked` gets every applied revision (B3) and `access`
+  gets each turn's tree updates for the adapter's thread.
+
 ## Not built in this round
 
 Static template layout (C-11); user compositions and their expression programs; Markdown
 blocks, the code buffer and the terminal grid; images; the Summary chunk's colours from rules;
 release of a session's editors on demand loss beyond the 2 s grace; the AccessKit adapter thread
-(updates are queued for it); Area rules and selectors sent from Content (`DynCmd::SetRules`,
-`SetArea`) wait for the Protein Area component.
+(the Program runs it through `BusEnds::access`); the real-Stage input switch (waits for
+`StageCtl` pointer, wheel and input-method controls); Markdown blocks; images; the summary
+chunk's look; nearest-first building of deferred items.

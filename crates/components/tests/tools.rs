@@ -139,11 +139,18 @@ fn grouping_and_the_match_only_filter() {
         Some(lince_content::place::Arrangement::Groups { x, .. }) => assert_eq!(x.iter().map(|s| &**s).collect::<Vec<_>>(), vec!["plain", "task"], "alphabetical"),
         other => panic!("{other:?}"),
     }
+    // The backend arranges: its groups replace the client's.
+    d.c.bus.push_back(Envelope { stamp: 5, body: Body::Groups { sub: 8, groups: Arc::new(lince_content::bus::Groups { x: vec!["Idea".into(), "Task".into(), "Note".into()], y: Vec::new(), cells: Arc::from(vec![(1, [1, u32::MAX]), (2, [0, u32::MAX]), (3, [1, u32::MAX])]) }) } });
+    d.pump();
+    match d.arrangement.get(&1) {
+        Some(lince_content::place::Arrangement::Groups { x, .. }) => assert_eq!(x.len(), 3, "the backend's three groups, in its order"),
+        other => panic!("{other:?}"),
+    }
     let mut mo = ProteinDef::new("Match", "filter", 9);
     mo.view = View::MatchOnly;
     d.w().add_item(2, "Match", tools.builder(Kind::ProteinArea(mo)));
     d.place(2, [0.0, 400.0], [300.0, 60.0], Lod::Live);
-    d.w().areas(2, vec![lince_content::place::AreaDef { key: 0, rect: [0.0, 0.0, 300.0, 60.0] }]);
+    d.w().areas(2, vec![lince_content::place::AreaDef { key: 0, rect: [0.0, 0.0, 300.0, 60.0], sort: None, attract: false }]);
     d.pump();
     snapshot(&mut d, 9, vec![row(2, "b", -1, "plain", &[])]);
     d.pump();

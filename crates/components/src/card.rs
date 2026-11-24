@@ -176,8 +176,11 @@ pub const GROUPS: [(&str, &[&str]); 4] = [
 /// ... saved, so it survives the card being released and rebuilt").
 pub struct ViewStore {
     scope: ScopeId,
-    per_record: RefCell<FxHashMap<RecordId, (Signal<bool>, Signal<bool>)>>,
+    per_record: RefCell<FxHashMap<RecordId, CardState>>,
 }
+
+/// A card's view state: (accordion open, filled properties shown).
+pub type CardState = (Signal<bool>, Signal<bool>);
 
 impl ViewStore {
     pub fn new(w: &mut World) -> Self {

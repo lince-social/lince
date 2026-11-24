@@ -187,8 +187,6 @@ pub struct World {
     pub schema: crate::bus::FieldCatalogue,
     /// Placements owned by data-bound views, by owner item.
     pub placed: FxHashMap<ItemId, crate::place::Owned>,
-    /// Placement requests for the Stage (C-29).
-    pub place_out: Vec<crate::place::PlaceReq>,
     /// Commands for Dynamics (rules, receipts, resumes), sent after each turn.
     pub dyn_out: Vec<lince_wire::DynCmd>,
     /// Marked when the Stage answers placements (items spawned, Areas named).
@@ -284,7 +282,6 @@ impl World {
             status_signal: None,
             schema: crate::bus::FieldCatalogue::default(),
             placed: FxHashMap::default(),
-            place_out: Vec::new(),
             dyn_out: Vec::new(),
             placed_sig: None,
         }

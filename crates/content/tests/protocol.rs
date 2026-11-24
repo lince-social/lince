@@ -292,8 +292,13 @@ fn area_writes_go_through_the_store_and_their_receipts_go_back() {
         Some(Request::Change { id, record: 9, quantity: Some((_, Value::Int(-4))), assert, .. }) if &*assert[0] == "review" => *id,
         other => panic!("{other:?}"),
     };
+    assert_eq!(d.c.w.save_status(9, QUANTITY_FIELD).label(), "Saving locally…");
+    d.c.bus.push_back(Envelope { stamp: 1, body: Body::Receipt(Receipt::MutationJournaled { id }) });
+    d.pump();
+    assert_eq!(d.c.w.save_status(9, QUANTITY_FIELD).label(), "Saved locally · syncing…");
     d.c.bus.push_back(Envelope { stamp: 1, body: Body::Receipt(Receipt::Mutation { id, result: Ok(MutationOk { record_rev: 2, warnings: vec![] }) }) });
     d.pump();
+    assert_eq!(d.c.w.save_status(9, QUANTITY_FIELD).label(), "Saved");
     assert!(matches!(d.c.w.dyn_out.as_slice(), [DynCmd::Receipt { world: 1, record: 9, accepted: true }]));
     d.c.w.dyn_out.clear();
     d.c.dynamics(write(5));
@@ -304,5 +309,6 @@ fn area_writes_go_through_the_store_and_their_receipts_go_back() {
     d.c.bus.push_back(Envelope { stamp: 2, body: Body::Receipt(Receipt::Mutation { id, result: Err("Refused by a rule".into()) }) });
     d.pump();
     assert_eq!(d.c.w.store.peek(9, QUANTITY_FIELD), Value::Int(-4), "the refused write is reverted at once");
+    assert_eq!(d.c.w.save_status(9, QUANTITY_FIELD).label(), "Refused by a rule", "the error is the field's state");
     assert!(matches!(d.c.w.dyn_out.as_slice(), [DynCmd::Receipt { world: 1, record: 9, accepted: false }]));
 }

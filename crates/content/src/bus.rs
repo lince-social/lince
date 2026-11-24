@@ -105,9 +105,20 @@ pub struct Delta {
     pub patches: SmallVec<[Patch; 8]>,
 }
 
+/// Groups of a result on two axes, ordered by the backend (`05y` §4, package D5): the titles of
+/// each axis in order, and each row's group index per axis (`NO_GROUP` = u32::MAX).
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Groups {
+    pub x: Vec<Arc<str>>,
+    pub y: Vec<Arc<str>>,
+    pub cells: Arc<[(RowKey, [u32; 2])]>,
+}
+
 /// Ordered transitions (lane 1): never coalesced, dropped or reordered.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Receipt {
+    /// The edit is in the journal (saved locally); its applied result follows.
+    MutationJournaled { id: MutationId },
     Mutation { id: MutationId, result: Result<MutationOk, Arc<str>> },
     /// Text operations of a session are on disk up to `through`.
     Journaled { record: RecordId, field: FieldId, through: u64 },
@@ -142,6 +153,9 @@ pub enum Body {
     Summary { record: RecordId, title: Arc<str>, rev: u64 },
     /// The backend closed a subscription (permissions revoked, logged out).
     Closed { sub: SubId, reason: Arc<str> },
+    /// The groups of a subscription's result, replaced whole, sent with the snapshot or delta
+    /// that changed them (the backend arranges; Content groups itself only without one).
+    Groups { sub: SubId, groups: Arc<Groups> },
 }
 
 /// A message with the emit order the backend assigned (lanes 1 and 2 share it, B2).
@@ -225,6 +239,9 @@ pub struct BusEnds {
     /// sink, Content attaches its tree at start; screen-reader actions come back as
     /// `UiEvent::Access`.
     pub access: Option<Box<dyn FnMut(accesskit::TreeUpdate) + Send>>,
+    /// Actions from assistive technology, addressed to AccessKit node ids: drained each turn
+    /// after input and run through the same handlers as `UiEvent::Access`.
+    pub access_actions: Option<lince_wire::Receiver<accesskit::ActionRequest>>,
 }
 
 impl std::fmt::Debug for BusEnds {
@@ -237,5 +254,10 @@ impl std::fmt::Debug for BusEnds {
 /// thread (the same wake its `UiEvent` ring uses). The Program makes it from
 /// `ContentEnds::wake` before moving the ends to Content's thread.
 pub fn bus_ring(wake: &Arc<lince_wire::Wake>, capacity: usize) -> (lince_wire::Sender<Envelope>, lince_wire::Receiver<Envelope>) {
+    lince_wire::mailbox(capacity, Some(wake.clone()))
+}
+
+/// A ring of assistive-technology actions into Content, on Content's wake (like [`bus_ring`]).
+pub fn access_ring(wake: &Arc<lince_wire::Wake>, capacity: usize) -> (lince_wire::Sender<accesskit::ActionRequest>, lince_wire::Receiver<accesskit::ActionRequest>) {
     lince_wire::mailbox(capacity, Some(wake.clone()))
 }

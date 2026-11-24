@@ -76,6 +76,7 @@ fn content_and_the_real_stage_without_a_gpu() {
             req: Box::new(move |r| r2.lock().unwrap().push(r)),
             acked: Some(std::sync::Arc::new(move |_, rev| acks.store(rev, std::sync::atomic::Ordering::Relaxed))),
             access: Some(Box::new(move |u: accesskit::TreeUpdate| { t2.fetch_add(u.nodes.len() as u64, std::sync::atomic::Ordering::Relaxed); })),
+            access_actions: None,
         };
         let c = c.run(content_ends, Some(bus));
         assert!(requests.lock().unwrap().iter().any(|r| matches!(r, lince_content::bus::Request::TextOps { record: 1, .. })), "the typed text left for the backend");
@@ -111,9 +112,24 @@ fn content_and_the_real_stage_without_a_gpu() {
     // Two more glyphs in the field and two more in card 1's title: one cell, two views.
     assert_eq!(glyphs(&after.prims), g0 + 4, "the field and the card both show the typed text");
 
+    // Keys with their keysym and the Stage's text: Backspace removes "b".
+    let frames = stage.status.frames[0].load(Ordering::Relaxed);
+    stage.send(StageCtl::KeyEvent { keysym: 0xff08, code: 22, pressed: true, repeat: false, mods: lince_wire::Mods(0), text: None, t_dev: lince_wire::now_ns() });
+    // An input method composes and commits "日本" through the Stage, in order with keys.
+    stage.send(StageCtl::Ime { ev: lince_wire::ImeEvent::Preedit { text: "にほ".into(), cursor: Some((6, 6)) }, t_dev: lince_wire::now_ns() });
+    stage.send(StageCtl::Ime { ev: lince_wire::ImeEvent::Commit { text: "日本".into() }, t_dev: lince_wire::now_ns() });
+    // A user resize of card 2: a new size serial and a Configure; the card is laid out again.
+    stage.send(StageCtl::Resize { item: cards[1], size: [300.0, 160.0] });
+    assert!(stage.wait_until(Duration::from_secs(10), |s| s.frames[0].load(Ordering::Relaxed) > frames), "a frame followed");
+    assert!(stage.settle(Duration::from_millis(200), Duration::from_secs(20)));
+    let resized = stage.probe(0).unwrap();
+    // "Card 1a日本" in the field and on card 1: −1 + 2 glyphs each.
+    // Backspace −1 and "日本" +2, in each of the two views.
+    assert_eq!(glyphs(&resized.prims), g0 + 4 + 2, "both views show the composed text");
+
     let report = stage.stop().unwrap();
     let (title, status) = content.join().unwrap();
     assert_eq!(report.counters.frames_skipped, 0);
-    assert_eq!(title, Value::Text("Card 1ab".into()));
+    assert_eq!(title, Value::Text("Card 1a日本".into()));
     assert_eq!(status, "Saving locally…");
 }

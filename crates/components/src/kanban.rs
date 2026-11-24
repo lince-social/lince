@@ -45,13 +45,13 @@ pub fn kanban(def: KanbanDef) -> Builder {
         // The cards first: one live query, spawned into the matching column Areas. It opens the
         // subscription the column counts read.
         let mut p = ProteinDef::new("Tasks", &def.query, sub);
-        p.spawn = SpawnMode::InAreas(Vec::new());
+        p.spawn = SpawnMode::InAreas { areas: Vec::new() };
         p.columns = 1;
         let cards = protein_area(p);
         let src = w.node(board, NodeKind::Box, LayoutStyle::column().w(Sizing::Fixed(0.0)).h(Sizing::Fixed(0.0)).clip(), Visual::NONE);
         cards(w, item, src);
         // The column Areas: 680 × 640 each, side by side (`05e` §12).
-        let defs: Vec<AreaDef> = (0..COLUMNS.len()).map(|k| AreaDef { key: k as u32 + 1, rect: [8.0 + k as f32 * 688.0, 48.0, 680.0, 640.0] }).collect();
+        let defs: Vec<AreaDef> = (0..COLUMNS.len()).map(|k| AreaDef { key: k as u32 + 1, rect: [8.0 + k as f32 * 688.0, 48.0, 680.0, 640.0], sort: None, attract: true }).collect();
         w.areas(item, defs);
         // Rules go to Dynamics once the Stage has named the Areas.
         w.effect(move |w| {

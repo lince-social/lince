@@ -1,0 +1,215 @@
+//! Program input beyond keys and buttons (drag mode, pointer lock, touch) and the shell's own
+//! items in screen layers (Chrome's rules) on a Stage with no GPU.
+
+use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
+use lince_stage::shell::placements::{Authority, Pose};
+use lince_stage::stage::proto::{StageCtl, SurfaceCtl};
+use lince_stage::stage::{NO_WINDOW, PointerConstraint, PointerCtl, ProgramEv, TouchPhase};
+use lince_stage::surfaces::TreeSurface;
+use lince_wire::screen::{CoverRect, PopupSide, Visible, layer};
+use lince_wire::{ContentEnds, CursorShape, HitMap, HitRegion, ItemId, ItemUpdate, NodeRef, PointerKind, ShellRequest, Txn, UiEvent, WindowId, button, hit_flags};
+use std::sync::{Arc, mpsc};
+use std::time::{Duration, Instant};
+
+/// Canvas view 0 (camera at the origin) with a window of 100 × 100 at device (650, 190)–(750,
+/// 290) and a card at device (300, 190)–(500, 290); screen layer view 1 on workspace 1 with three
+/// shell items: a panel, a popup, and an empty full-output item with no regions.
+fn start() -> (StageHandle, ContentEnds, WindowId, [ItemId; 4]) {
+    let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
+    std::mem::forget(dynamics);
+    let (mut stage, _grants, items) = spawn_null(NullStageConfig::default(), ends, |s| {
+        let canvas = s.add_workspace();
+        let screen = s.add_workspace();
+        let v = s.add_view(0, canvas);
+        s.set_camera(v, [0.0, 0.0], 1.0);
+        s.add_overlay_view(0, screen);
+        let card = s.add_item(canvas, Pose::flat(0.0, 0.0), [100.0, 50.0, 0.0], 0xFF20_2020, Authority::Authored).expect("card");
+        let panel = s.add_item(screen, Pose::flat(100.0, 100.0), [50.0, 50.0, 0.0], 0xFF40_4040, Authority::Authored).expect("panel");
+        let popup = s.add_item(screen, Pose::flat(0.0, 0.0), [10.0, 10.0, 0.0], 0xFF50_5050, Authority::Authored).expect("popup");
+        let cover = s.add_item(screen, Pose::flat(0.0, 0.0), [10.0, 10.0, 0.0], 0xFF60_6060, Authority::Authored).expect("cover");
+        [card, panel, popup, cover]
+    })
+    .expect("stage");
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::Surface(SurfaceCtl::MapWindow { workspace: 0, pose: Pose::flat(300.0, 0.0), size: [100.0, 100.0], tree: vec![TreeSurface { surface: 4, offset: [0.0, 0.0], size: [100.0, 100.0] }], reply: tx }));
+    let window = rx.recv_timeout(Duration::from_secs(2)).expect("reply").expect("window");
+    // The card and the panel are opaque through a region; the cover item has none.
+    let region = |w: f32, h: f32| Arc::new(HitMap::new(vec![HitRegion::rect([0.0, 0.0, w, h], NodeRef(1), 1, hit_flags::CLICK, CursorShape::Default)]));
+    let mut txn = Box::new(Txn { turn: 1, ..Default::default() });
+    txn.items.push(ItemUpdate { item: items[0], hit: Some(region(200.0, 100.0)), ..Default::default() });
+    txn.items.push(ItemUpdate { item: items[1], hit: Some(region(100.0, 100.0)), ..Default::default() });
+    content.txn_tx.send(txn);
+    content.txn_tx.flush();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        stage.send(StageCtl::Redraw { output: 0 });
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::HitProbe { item: items[1], reply: tx });
+        let p = rx.recv_timeout(Duration::from_secs(2)).expect("probe");
+        if !p.maps.is_empty() && p.flipped_turn.iter().all(|&t| t >= 1) {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the maps reached the screen");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    (stage, content, window, items)
+}
+
+fn program(stage: &StageHandle) -> Vec<(WindowId, ProgramEv)> {
+    stage.status.program_input.lock().expect("input").iter().map(|p| (p.window, p.ev.clone())).collect()
+}
+
+fn wait(what: &str, mut pred: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < deadline {
+        if pred() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    panic!("timed out: {what}");
+}
+
+fn item_box(stage: &mut StageHandle, item: ItemId) -> ([f64; 2], [f32; 2]) {
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::ItemBox { item, reply: tx });
+    rx.recv_timeout(Duration::from_secs(2)).expect("reply").expect("box")
+}
+
+fn send(content: &mut ContentEnds, turn: u64, f: impl FnOnce(&mut Txn)) {
+    let mut txn = Box::new(Txn { turn, ..Default::default() });
+    f(&mut txn);
+    content.txn_tx.send(txn);
+    content.txn_tx.flush();
+}
+
+#[test]
+fn a_programs_drag_reports_its_targets_and_where_it_lands_and_escape_cancels_the_next() {
+    let (mut stage, mut content, window, [card, ..]) = start();
+    stage.send(StageCtl::ProgramDrag { on: true });
+    // Over the window, then over the canvas, then released on the canvas.
+    stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 240.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer { output: 0, pos: [100.0, 100.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer { output: 0, pos: [100.0, 100.0], kind: PointerCtl::Release { button: button::LEFT } });
+    wait("the release", || program(&stage).iter().any(|(_, e)| matches!(e, ProgramEv::DragRelease { .. })));
+    let evs = program(&stage);
+    assert!(evs.iter().any(|(w, e)| *w == window && matches!(e, ProgramEv::DragMotion { over: Some(o), local, .. } if *o == window && *local == [50.0, 50.0])), "{evs:?}");
+    assert!(evs.iter().any(|(w, e)| *w == NO_WINDOW && matches!(e, ProgramEv::DragRelease { over: None, world, output: 0, button: button::LEFT, .. } if *world == [-300.0, -140.0])), "{evs:?}");
+    // The drag mode ended with the release: a press reaches the card again.
+    stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 240.0], kind: PointerCtl::Press { button: button::LEFT } });
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let mut pressed = false;
+    while Instant::now() < deadline && !pressed {
+        while let Some(e) = content.ui_rx.recv() {
+            pressed |= matches!(e, UiEvent::Pointer { item, kind: PointerKind::Press { .. }, .. } if item == card);
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(pressed, "native presses work after the drag");
+    stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 240.0], kind: PointerCtl::Release { button: button::LEFT } });
+    // A new drag, cancelled by Escape (evdev 1, keysym Escape).
+    stage.send(StageCtl::ProgramDrag { on: true });
+    stage.send(StageCtl::RawKey { code: 1, pressed: true, t_dev: lince_wire::now_ns() });
+    wait("the cancel", || program(&stage).iter().any(|(_, e)| matches!(e, ProgramEv::DragCancel { .. })));
+    stage.stop().expect("clean stop");
+}
+
+#[test]
+fn a_locked_pointer_stays_still_and_the_window_gets_relative_motion_and_touch_points_are_its_own() {
+    let (mut stage, _content, window, _items) = start();
+    stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 240.0], kind: PointerCtl::Motion });
+    wait("the window has the pointer", || program(&stage).iter().any(|(_, e)| matches!(e, ProgramEv::Motion { .. })));
+    stage.send(StageCtl::Constraint { window, constraint: Some(PointerConstraint::Lock) });
+    let before = program(&stage).iter().filter(|(_, e)| matches!(e, ProgramEv::Motion { .. })).count();
+    stage.send(StageCtl::Pointer { output: 0, pos: [720.0, 250.0], kind: PointerCtl::Relative { delta: [20.0, 10.0], unaccel: [10.0, 5.0] } });
+    wait("relative motion", || program(&stage).iter().any(|(w, e)| *w == window && matches!(e, ProgramEv::RelativeMotion { delta: [20.0, 10.0], delta_unaccel: [10.0, 5.0], .. })));
+    assert_eq!(program(&stage).iter().filter(|(_, e)| matches!(e, ProgramEv::Motion { .. })).count(), before, "the cursor stays put: no motion");
+    // Touch: down on the window, a motion, up, then the frame marker.
+    stage.send(StageCtl::Touch { output: 0, id: 7, phase: TouchPhase::Down, pos: [660.0, 200.0] });
+    stage.send(StageCtl::Touch { output: 0, id: 7, phase: TouchPhase::Motion, pos: [670.0, 210.0] });
+    stage.send(StageCtl::Touch { output: 0, id: 7, phase: TouchPhase::Up, pos: [670.0, 210.0] });
+    stage.send(StageCtl::TouchFrame);
+    wait("the touch frame", || program(&stage).iter().any(|(_, e)| matches!(e, ProgramEv::TouchFrame { .. })));
+    let touches: Vec<(TouchPhase, [f32; 2])> = program(&stage).into_iter().filter_map(|(_, e)| if let ProgramEv::Touch { id: 7, phase, local, .. } = e { Some((phase, local)) } else { None }).collect();
+    assert_eq!(touches, vec![(TouchPhase::Down, [10.0, 10.0]), (TouchPhase::Motion, [20.0, 20.0]), (TouchPhase::Up, [20.0, 20.0])]);
+    stage.stop().expect("clean stop");
+}
+
+#[test]
+fn shell_items_cover_the_usable_rectangle_follow_edit_mode_stack_by_layer_and_anchor_popups() {
+    let (mut stage, mut content, _window, [card, panel, popup, cover]) = start();
+    // The empty cover item over the whole output lets presses through to the card (rule 2).
+    send(&mut content, 2, |t| t.shell.push(ShellRequest::Cover { item: cover, output: 0, rect: CoverRect::Output, layer: layer::PANEL }));
+    wait("covered", || item_box(&mut stage, cover) == ([400.0, 240.0], [800.0, 480.0]));
+    stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 240.0], kind: PointerCtl::Press { button: button::LEFT } });
+    stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 240.0], kind: PointerCtl::Release { button: button::LEFT } });
+    let mut evs = Vec::new();
+    wait("the card's press", || {
+        while let Some(e) = content.ui_rx.recv() {
+            evs.push(e);
+        }
+        evs.iter().any(|e| matches!(e, UiEvent::Pointer { item, kind: PointerKind::Press { .. }, .. } if *item == card))
+    });
+    // The panel shows exactly while edit mode is on; Content hears the mode.
+    send(&mut content, 3, |t| t.shell.push(ShellRequest::Visible { item: panel, visible: Visible::EditMode }));
+    let visible = |stage: &mut StageHandle| stage.probe(1).expect("probe").visible.len();
+    wait("panel hidden", || visible(&mut stage) == 2);
+    send(&mut content, 4, |t| t.shell.push(ShellRequest::SetEditMode(true)));
+    wait("panel shown", || visible(&mut stage) == 3);
+    let mut mode = false;
+    wait("the mode event", || {
+        while let Some(e) = content.ui_rx.recv() {
+            mode |= matches!(e, UiEvent::Mode { edit: true });
+        }
+        mode
+    });
+    // A popup under the panel's control (its whole box): below it with the 4 px gap, above the
+    // panel layer.
+    send(&mut content, 5, |t| t.shell.push(ShellRequest::Popup { popup, anchor: panel, slot: 0, rect: [0.0, 0.0, 100.0, 100.0], size: [160.0, 80.0], side: PopupSide::Below, layer: layer::MENU }));
+    wait("placed", || item_box(&mut stage, popup) == ([50.0 + 80.0, 154.0 + 40.0], [160.0, 80.0]));
+    // Stacked by layer, bottom up: the panel (no layer), the cover (panels), the popup (menus).
+    wait("stacked by layer", || {
+        stage.send(StageCtl::Redraw { output: 0 });
+        stage.probe(1).expect("probe").visible.iter().map(|v| v.0).collect::<Vec<u32>>() == vec![1, 3, 2]
+    });
+    // A press outside the popup and its anchor dismisses it.
+    stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 240.0], kind: PointerCtl::Press { button: button::LEFT } });
+    let mut dismissed = false;
+    wait("dismissed", || {
+        while let Some(e) = content.ui_rx.recv() {
+            dismissed |= matches!(e, UiEvent::PopupDismissed { popup: p } if p == popup);
+        }
+        dismissed
+    });
+    stage.stop().expect("clean stop");
+}
+
+#[test]
+fn a_modal_item_takes_the_keys_and_dismiss_gives_focus_back() {
+    let (mut stage, mut content, _window, [card, panel, ..]) = start();
+    stage.send(StageCtl::Focus { item: card });
+    send(&mut content, 2, |t| {
+        t.shell.push(ShellRequest::Visible { item: panel, visible: Visible::Shown(true) });
+        t.shell.push(ShellRequest::Modal { item: panel, on: true });
+    });
+    std::thread::sleep(Duration::from_millis(30));
+    stage.send(StageCtl::Key { code: 'q' as u32, t_dev: lince_wire::now_ns() });
+    let mut to = None;
+    wait("the key", || {
+        while let Some(e) = content.ui_rx.recv() {
+            if let UiEvent::Key { item, .. } = e {
+                to = Some(item);
+            }
+        }
+        to.is_some()
+    });
+    assert_eq!(to, Some(panel), "the modal takes it, not the focus");
+    stage.send(StageCtl::Focus { item: panel });
+    send(&mut content, 3, |t| t.shell.push(ShellRequest::Dismiss { item: panel }));
+    wait("focus back", || {
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::HitProbe { item: card, reply: tx });
+        rx.recv_timeout(Duration::from_secs(2)).expect("probe").focus_item == Some(card)
+    });
+    stage.stop().expect("clean stop");
+}

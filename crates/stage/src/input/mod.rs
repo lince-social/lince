@@ -10,4 +10,5 @@ pub mod camera;
 pub mod gesture;
 pub mod hits;
 pub mod keyboard;
+pub mod programs;
 pub mod route;

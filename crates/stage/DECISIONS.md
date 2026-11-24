@@ -716,6 +716,41 @@ differently from what it says; **interim** something that stands in until a late
   placement's summary when it is saved) and its proxy colour at once; drawing a dormant card's
   title without Content is not built.
 
+- **DS-14 — A program's drag, pointer constraints, touch and touchpad gestures** (`02e` §10.2,
+  §10.6; `05d` §10–12; the Compositor's I-04; the coordinator's drag mode). While the glue says a
+  program's drag is active (`set_program_drag`), every pointer motion and the release go to it as
+  `DragMotion` / `DragRelease { over, local, world, output }` — the window under the pointer or
+  none (`window` is then `NO_WINDOW`), and the canvas view's world point for a drop there — with no
+  native hover, press, wheel or gesture; the release ends the mode; `Escape` becomes `DragCancel`
+  and goes nowhere else; a touch moves and drops it as well. Relative device motion
+  (`PointerCtl::Relative`) reaches the window with the pointer as `RelativeMotion` (the Compositor
+  serves it to programs that asked); under that window's lock the cursor stays where it is, under
+  its confinement the new point is clamped into the region in the window's space (nearest point,
+  half a unit inside). A touch point that goes down on a window is that window's until it lifts
+  (down and up ordered like buttons, motion not; `TouchFrame` per window after a set), one on a
+  native control presses it with `PointerSource::Touch(id)`, one on the canvas is ignored for now
+  (touch panning is not built). Three- and four-finger swipes are the Stage's and go nowhere yet;
+  other gestures go to the window under the pointer at their start; a pinch over the canvas
+  background zooms it about the pointer by the gesture's scale.
+
+- **DS-15 — Chrome's rules for shell items** (the coordinator's list of 24 November; `05ac`,
+  `05m` §10). `Cover` keeps an item's box equal to the output's usable rectangle (`set_usable`,
+  the whole output until bars report one) or the whole output, refitted on resize with the
+  `Configure` a size change brings. `Visible::{Always, EditMode, Shown}` flips the placement's
+  hidden flag in the turn the cause changes. `SetEditMode` sets the pointer mode, flips the
+  edit-mode items, and answers `UiEvent::Mode`; while it is on, camera-follow centres the item in
+  what the 420 px edit panel (at most the usable width) leaves on the right. Items stack by layer
+  inside their workspace (above every item of a lower or equal layer). `Popup` places an item
+  against a control named as its hit region names it (inner slot and rectangle) with Chrome's
+  `place_popup`, mirrored in `lince_wire::screen` with its tests, and re-places it each turn the
+  control moved; `ClosePopup` hides it; a press outside every open popup and their anchors closes
+  them all with `PopupDismissed` and then goes on to what it hit. `Dismiss` hides an item and gives
+  focus back to the target before the Stage's last focus change; `Modal` and `CaptureKeys` route
+  keys to their item ahead of the focus (capture first). Shared command ids
+  (`screen::command`), `UiEvent::DeleteRequest`, `hit_flags::TOOLTIP` and `UiEvent::Tooltip` are
+  in wire; the Stage does not send tooltips or reveal the corner toolbar yet, and items Content
+  declares itself need ids the Stage can index (proposed: a block of ids granted at start).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**
@@ -868,17 +903,6 @@ differently from what it says; **interim** something that stands in until a late
   16 bits are the hue in turns × 65,535 (byte B is 0). `PickerHsv`: saturation 0 → 1 left to right,
   value 1 → 0 top to bottom; `PickerHue`: hue 0 → 1 along the longer side. HSV is taken on encoded
   values, as the colours it yields are picked.
-
-- **DR-18 — Scan-out images and the device of a DRM node** (the Seat workstream's KMS host).
-  `Gpu::new_on_node(cfg, node)` picks the physical device whose primary or render node matches
-  (an additive constructor: `DeviceConfig` is built by literal in other crates).
-  `Gpu::scanout_modifiers` keeps, of a plane's modifiers, those this device creates as exportable
-  colour attachments (compressed first, then tiled, then linear); `create_scanout_image` makes a
-  DRM-modifier image with dedicated exportable memory; `ScanoutImage::dmabuf` describes it with
-  one plane per memory plane. Its target is marked `foreign`: each frame takes it from the
-  foreign queue family before the output pass (its contents discarded at age 0) and gives it back
-  in `GENERAL` after, as program buffers are (D-68). `Host::render_done(o, serial, fence)` hands
-  the host the frame's render-finished sync file just before `present`, for `IN_FENCE_FD`.
 
 ## Design issues found
 

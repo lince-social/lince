@@ -7,6 +7,7 @@
 pub mod arrange;
 pub mod placements;
 pub(crate) mod saved;
+pub(crate) mod screen;
 pub mod view;
 
 use crate::scene::alloc::ArenaRange;
@@ -133,6 +134,27 @@ impl Shell {
         ws.proxies.dirty = true;
         self.mark_placements_changed(workspace);
         Some(row)
+    }
+
+    /// Moves a row to index `at` of its workspace's stacking order (0: the bottom), renumbering
+    /// the span between; O(n) with a 4-byte element, on shell requests only.
+    pub fn place_in_stack(&mut self, row: Row, at: usize) {
+        let wsi = self.placements.workspace[row as usize];
+        let Some(ws) = self.workspaces.get_mut(wsi as usize) else {
+            return;
+        };
+        let from = self.placements.z_rank[row as usize] as usize;
+        if ws.z_list.get(from) != Some(&row) {
+            return;
+        }
+        ws.z_list.remove(from);
+        let at = at.min(ws.z_list.len());
+        ws.z_list.insert(at, row);
+        for (k, &r) in ws.z_list.iter().enumerate().skip(from.min(at)) {
+            self.placements.z_rank[r as usize] = k as u32;
+        }
+        ws.proxies.dirty = true;
+        self.mark_placements_changed(wsi);
     }
 
     /// Raises a row to the top of its workspace: remove and insert in `z_list`, renumber the

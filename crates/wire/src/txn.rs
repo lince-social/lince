@@ -221,6 +221,26 @@ pub enum ShellRequest {
     SetSummary { item: ItemId, title: Arc<str>, colour: u32 },
     /// The Areas inside `owner`, replaced whole; each is answered by `UiEvent::AreaOf`.
     Areas { owner: ItemId, areas: Vec<AreaDef> },
+    /// A shell item of a screen workspace keeps the output's usable rectangle or the whole
+    /// output as its box, with a `Configure` on every change (`crate::screen`).
+    Cover { item: ItemId, output: u8, rect: crate::screen::CoverRect, layer: u8 },
+    /// When a shell item is shown.
+    Visible { item: ItemId, visible: crate::screen::Visible },
+    /// Shown while the pointer is over `trigger` or the item's regions, hidden `hide_ms` after it
+    /// leaves; kept while edit mode is on or keyboard focus is inside (the corner toolbar).
+    Reveal { item: ItemId, trigger: ItemId, hide_ms: u32 },
+    /// Places item `popup` against a control of `anchor` (inner slot `slot`, `rect` in its space,
+    /// as the control's hit region names it), following it while it moves.
+    Popup { popup: ItemId, anchor: ItemId, slot: u32, rect: [f32; 4], size: [f32; 2], side: crate::screen::PopupSide, layer: u8 },
+    ClosePopup { popup: ItemId },
+    /// Edit mode on or off; answered with `UiEvent::Mode` (also when the Stage changes it).
+    SetEditMode(bool),
+    /// Hides a shown item and gives keyboard focus back to what had it before.
+    Dismiss { item: ItemId },
+    /// A modal item (dialog, Overview) takes the keys (`05d` §6 step 5) while `on`.
+    Modal { item: ItemId, on: bool },
+    /// The item takes every key first (`05d` §6 step 1, the shortcut editor) while `on`.
+    CaptureKeys { item: ItemId, on: bool },
 }
 
 /// A font instance the Stage must learn about.

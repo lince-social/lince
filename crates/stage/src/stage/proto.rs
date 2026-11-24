@@ -85,6 +85,14 @@ pub enum StageCtl {
     HostModifiers { masks: [u32; 4] },
     /// The host lost the keyboard: held keys are released.
     KeyboardLeft,
+    /// A touch point on output `output` at device point `pos`.
+    Touch { output: u8, id: u32, phase: crate::stage::input::TouchPhase, pos: [f64; 2] },
+    /// The end of a set of touch events.
+    TouchFrame,
+    /// A program's pointer constraint became active (`Some`) or ended.
+    Constraint { window: WindowId, constraint: Option<crate::stage::input::PointerConstraint> },
+    /// A program's drag started or ended (`Stage::set_program_drag`).
+    ProgramDrag { on: bool },
     /// An input-method event for the focused native field.
     Ime { ev: ImeEvent, t_dev: Ns },
     /// An item's box changes size (a resize handle, an arrangement): a new size serial and a

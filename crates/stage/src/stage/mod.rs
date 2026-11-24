@@ -22,7 +22,7 @@ pub(crate) mod windows;
 pub(crate) mod cards;
 pub mod input;
 
-pub use input::{AxisFrame, AxisSource, HitProbe, PointerCtl, ProgramEv, ProgramInput};
+pub use input::{AxisFrame, AxisSource, HitProbe, NO_WINDOW, PadGesture, PointerConstraint, PointerCtl, ProgramEv, ProgramInput, TouchPhase};
 pub use windows::SurfaceProbe;
 
 use crate::geom::IRect;
@@ -328,6 +328,8 @@ pub struct Stage<H: Host> {
     pub(crate) spatial: spatial::Spatial,
     /// The user's changes saved as scene operations (J-21): persistent ids and the batch sink.
     pub(crate) saved: crate::shell::saved::Saved,
+    /// The shell's own items in screen layers (Chrome's rules).
+    pub(crate) screen: crate::shell::screen::Screen,
     /// "Running since, in what" for the watchdog (`05n` §8), with the names of the handlers.
     heartbeat: Arc<Heartbeat>,
     hb: HbLabels,
@@ -565,6 +567,7 @@ impl<H: Host> Stage<H> {
             cards: Default::default(),
             spatial: Default::default(),
             saved: Default::default(),
+            screen: Default::default(),
             hb: HbLabels::new(&heartbeat),
             heartbeat,
             overruns: Vec::new(),
@@ -1092,6 +1095,7 @@ impl<H: Host> Stage<H> {
                 view.fit_overlay();
             }
         }
+        self.screen_resized(output);
     }
 
     /// The host took the pending frame of output `o` at its vblank `ts`: the clock re-arms or
@@ -1333,6 +1337,10 @@ impl<H: Host> Stage<H> {
                 StageCtl::Repeat { rate_hz, delay_ms } => self.set_repeat(rate_hz, delay_ms),
                 StageCtl::HostModifiers { masks } => self.host_modifiers(masks),
                 StageCtl::KeyboardLeft => self.host_keyboard_left(now_ns()),
+                StageCtl::Touch { output, id, phase, pos } => self.touch(output as usize, id, phase, pos, now_ns()),
+                StageCtl::TouchFrame => self.touch_frame(),
+                StageCtl::Constraint { window, constraint } => self.set_pointer_constraint(window, constraint),
+                StageCtl::ProgramDrag { on } => self.set_program_drag(on),
                 StageCtl::Ime { ev, t_dev } => self.route_ime(ev, t_dev),
                 StageCtl::Resize { item, size } => self.resize_item(item, size),
                 StageCtl::Surface(op) => self.on_surface_ctl(op),
@@ -1340,7 +1348,7 @@ impl<H: Host> Stage<H> {
                 StageCtl::FocusFollow { item } => self.set_focus(input::Target::Native(item), true),
                 StageCtl::Pointer { output, pos, kind } => self.pointer(output as usize, pos, kind, now_ns()),
                 StageCtl::Modifiers { mods } => self.set_mods(mods),
-                StageCtl::EditMode { on } => self.set_mode(if on { crate::input::gesture::Mode::Edit } else { crate::input::gesture::Mode::Normal }),
+                StageCtl::EditMode { on } => self.set_edit_mode(on),
                 StageCtl::HitProbe { item, reply } => {
                     let _ = reply.send(self.hit_probe(item));
                 }
@@ -1626,6 +1634,14 @@ impl<H: Host> Stage<H> {
                 ShellRequest::Arrange { owner, arrangement } => self.arrange_cards(owner, arrangement),
                 ShellRequest::Areas { owner, areas } => self.set_owner_areas(owner, &areas),
                 ShellRequest::SetSummary { item, title, colour } => self.set_card_summary(item, title, colour),
+                ShellRequest::Cover { item, output, rect, layer } => self.cover(item, output, rect, layer),
+                ShellRequest::Visible { item, visible } => self.set_visible(item, visible),
+                ShellRequest::Popup { popup, anchor, slot, rect, size, side, layer } => self.open_popup(popup, anchor, slot, rect, size, side, layer),
+                ShellRequest::ClosePopup { popup } => self.close_popup(popup),
+                ShellRequest::SetEditMode(on) => self.set_edit_mode(on),
+                ShellRequest::Dismiss { item } => self.dismiss(item),
+                ShellRequest::Modal { item, on } => self.screen.modal = if on { Some(item) } else { self.screen.modal.filter(|&m| m != item) },
+                ShellRequest::CaptureKeys { item, on } => self.screen.capture = if on { Some(item) } else { self.screen.capture.filter(|&m| m != item) },
                 ShellRequest::Image { slot, width, height, pixels } => self.request_image(slot, width, height, pixels),
                 ShellRequest::DropImage { slot } => self.drop_image(slot),
                 _ => self.counters.requests_ignored += 1,

@@ -37,6 +37,9 @@ pub mod hit_flags {
     /// zooming or doing nothing (a calendar's months, a stepper). A region that scrolls takes the
     /// wheel on the Stage and never needs this. Only the topmost item under the pointer is asked.
     pub const WHEEL: u32 = 1024;
+    /// A control with a tooltip: Content gets `UiEvent::Tooltip` on hover dwell or keyboard
+    /// focus of the region.
+    pub const TOOLTIP: u32 = 2048;
 }
 
 /// Shape of a region inside its rectangle.

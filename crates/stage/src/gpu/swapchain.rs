@@ -252,7 +252,6 @@ impl Swapchain {
                     height: self.extent.height,
                     age: 0,
                     index,
-                    foreign: false,
                 };
                 Ok(Some((target, AcquireWait(sem))))
             }

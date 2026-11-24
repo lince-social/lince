@@ -129,13 +129,6 @@ pub trait Host {
     /// Never blocks.
     fn present(&mut self, o: OutputId, frame: PresentInfo, damage: &Region, cursor: CursorUpdate);
 
-    /// The sync file that signals when frame `serial` of output `o` has finished rendering,
-    /// handed over just before [`Host::present`] (a KMS host's `IN_FENCE_FD`). Duplicate it to
-    /// keep it. Not called for a frame that had completed already when it was submitted.
-    fn render_done(&mut self, o: OutputId, serial: u64, fence: std::os::fd::BorrowedFd<'_>) {
-        let _ = (o, serial, fence);
-    }
-
     /// The GPU work of frame `serial` has completed at `t_done`.
     fn frame_completed(&mut self, o: OutputId, serial: u64, t_done: Ns);
 

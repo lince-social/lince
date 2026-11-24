@@ -373,8 +373,6 @@ struct PassState {
     rest_layout: vk::ImageLayout,
     /// The frame's fragment-statistics query is open inside this pass (the output pass only).
     query: bool,
-    /// A scan-out buffer: released to the foreign queue family after the pass.
-    foreign: bool,
 }
 
 /// Records one frame. Obtain with [`FramePool::begin`]; finish with [`FrameEncoder::submit`].
@@ -786,27 +784,7 @@ impl<'a> FrameEncoder<'a> {
 
         let keep = load == LoadKind::Load && target.age > 0;
         let old = if keep { target.rest_layout } else { vk::ImageLayout::UNDEFINED };
-        if target.foreign {
-            // A scan-out buffer: taken from the display's (foreign) queue family; its contents are
-            // kept only when the frame redraws part of it (age > 0).
-            let family = self.pool.shared.queue_family;
-            let b = [vk::ImageMemoryBarrier2::default()
-                .src_stage_mask(S::NONE)
-                .src_access_mask(A::NONE)
-                .dst_stage_mask(S::COLOR_ATTACHMENT_OUTPUT)
-                .dst_access_mask(A::COLOR_ATTACHMENT_WRITE | A::COLOR_ATTACHMENT_READ)
-                .old_layout(old)
-                .new_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
-                .src_queue_family_index(vk::QUEUE_FAMILY_FOREIGN_EXT)
-                .dst_queue_family_index(family)
-                .image(target.image)
-                .subresource_range(COLOR_RANGE)];
-            // SAFETY: recording into this frame's command buffer; the display does not read the
-            // buffer between handing it back and this frame's release.
-            unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().image_memory_barriers(&b)) };
-        } else {
-            self.barrier_image(target.image, old, vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL, (S::COLOR_ATTACHMENT_OUTPUT, A::NONE), (S::COLOR_ATTACHMENT_OUTPUT, A::COLOR_ATTACHMENT_WRITE | A::COLOR_ATTACHMENT_READ));
-        }
+        self.barrier_image(target.image, old, vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL, (S::COLOR_ATTACHMENT_OUTPUT, A::NONE), (S::COLOR_ATTACHMENT_OUTPUT, A::COLOR_ATTACHMENT_WRITE | A::COLOR_ATTACHMENT_READ));
         let attachments = [vk::RenderingAttachmentInfo::default()
             .image_view(target.view)
             .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
@@ -820,7 +798,7 @@ impl<'a> FrameEncoder<'a> {
         }
         // SAFETY: the view belongs to a live image in COLOR_ATTACHMENT_OPTIMAL (barrier above).
         unsafe { self.dev().cmd_begin_rendering(self.cb, &info) };
-        self.in_pass = Some(PassState { image: target.image, rest_layout: target.rest_layout, query: self.pool.stats != vk::QueryPool::null(), foreign: target.foreign });
+        self.in_pass = Some(PassState { image: target.image, rest_layout: target.rest_layout, query: self.pool.stats != vk::QueryPool::null() });
         self.fmt = Some(fmt);
         self.bound = vk::Pipeline::null();
         Ok(())
@@ -876,7 +854,7 @@ impl<'a> FrameEncoder<'a> {
         let info = vk::RenderingInfo::default().render_area(area).layer_count(1).color_attachments(&attachments);
         // SAFETY: the view belongs to a live image in COLOR_ATTACHMENT_OPTIMAL (barrier above).
         unsafe { self.dev().cmd_begin_rendering(self.cb, &info) };
-        self.in_pass = Some(PassState { image, rest_layout: vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL, query: false, foreign: false });
+        self.in_pass = Some(PassState { image, rest_layout: vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL, query: false });
         self.fmt = Some(fmt);
         self.bound = vk::Pipeline::null();
         Ok(())
@@ -1173,25 +1151,7 @@ impl<'a> FrameEncoder<'a> {
             // SAFETY: the query was begun with the pass, outside the rendering instance.
             unsafe { self.dev().cmd_end_query(self.cb, self.pool.stats, self.slot as u32) };
         }
-        if pass.foreign {
-            use vk::AccessFlags2 as A;
-            use vk::PipelineStageFlags2 as S;
-            let family = self.pool.shared.queue_family;
-            let b = [vk::ImageMemoryBarrier2::default()
-                .src_stage_mask(S::COLOR_ATTACHMENT_OUTPUT)
-                .src_access_mask(A::COLOR_ATTACHMENT_WRITE)
-                .dst_stage_mask(S::NONE)
-                .dst_access_mask(A::NONE)
-                .old_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
-                .new_layout(pass.rest_layout)
-                .src_queue_family_index(family)
-                .dst_queue_family_index(vk::QUEUE_FAMILY_FOREIGN_EXT)
-                .image(pass.image)
-                .subresource_range(COLOR_RANGE)];
-            // SAFETY: recording into this frame's command buffer; the image was acquired by
-            // `begin_pass` in this frame.
-            unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().image_memory_barriers(&b)) };
-        } else if pass.rest_layout != vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL {
+        if pass.rest_layout != vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL {
             use vk::AccessFlags2 as A;
             use vk::PipelineStageFlags2 as S;
             self.barrier_image(pass.image, vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL, pass.rest_layout, (S::COLOR_ATTACHMENT_OUTPUT, A::COLOR_ATTACHMENT_WRITE), (S::NONE, A::NONE));

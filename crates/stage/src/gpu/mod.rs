@@ -19,7 +19,6 @@ pub mod frame;
 pub mod memory;
 pub mod pipelines;
 pub mod producer;
-pub mod scanout;
 pub mod shaders;
 pub mod staging;
 pub mod swapchain;

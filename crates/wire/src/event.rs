@@ -172,6 +172,14 @@ pub enum UiEvent {
     /// Area `key` of `item` (0: the item's own Area) is `area` of `world` in Dynamics, so that
     /// Content can send it rules (`DynCmd::SetRules`) and resume it.
     AreaOf { item: ItemId, key: u32, world: crate::dynamics::WorldId, area: crate::dynamics::AreaId },
+    /// Edit mode changed (by `ShellRequest::SetEditMode` or by the Stage).
+    Mode { edit: bool },
+    /// A press landed outside a popup's chain and its anchor: the popup was closed.
+    PopupDismissed { popup: ItemId },
+    /// A `TOOLTIP` region was dwelt on or reached by keyboard (`on`), or left.
+    Tooltip { item: ItemId, node: NodeRef, bind_gen: u32, on: bool, by_keyboard: bool },
+    /// Delete these items (`screen::command::DELETE_SELECTION`).
+    DeleteRequest { items: Vec<ItemId> },
     /// Shut down: finish the turn and exit.
     Stop,
 }

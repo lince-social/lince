@@ -17,7 +17,9 @@ use crate::host::Host;
 use crate::input::camera::{Slide, WHEEL_KEEP_NS, wheel_zoom};
 use crate::input::gesture::{self, Gesture, Mode, Under};
 use crate::input::hits::ItemHits;
-use crate::input::keyboard::{Keyboard, KeymapError};
+use crate::input::keyboard::{KEY_ESCAPE, Keyboard, KeymapError};
+pub use crate::input::programs::{PadGesture, PointerConstraint, TouchPhase};
+use crate::input::programs::confine;
 use crate::input::route::{Delivery, Ordered, Router};
 pub use crate::input::route::Target;
 use crate::measure::InputClass;
@@ -80,6 +82,9 @@ impl AxisFrame {
     }
 }
 
+/// `ProgramInput::window` of drag events over the canvas, where no window is under the pointer.
+pub const NO_WINDOW: WindowId = WindowId::MAX;
+
 /// What a test or driver does with the pointer (`StageCtl::Pointer`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PointerCtl {
@@ -91,6 +96,12 @@ pub enum PointerCtl {
     Wheel { steps: [f32; 2] },
     /// A full scroll frame.
     Axis(AxisFrame),
+    /// Device motion with its relative deltas (logical px, accelerated and not); `pos` is where
+    /// it would put the pointer. A lock keeps the cursor still and a confinement clamps it; the
+    /// window under the pointer gets the deltas as `ProgramEv::RelativeMotion`.
+    Relative { delta: [f64; 2], unaccel: [f64; 2] },
+    /// A touchpad gesture at the pointer.
+    Gesture(PadGesture),
 }
 
 /// Input for a program window, for the Compositor to deliver on its seat.
@@ -132,6 +143,31 @@ pub enum ProgramEv {
     /// layout switched by the parent compositor of a nested host).
     #[non_exhaustive]
     Modifiers { masks: [u32; 4] },
+    /// Relative motion for the window under the pointer (or the one that holds it): logical px,
+    /// accelerated and not, with the device time in µs (`pointer_relative_motion`).
+    #[non_exhaustive]
+    RelativeMotion { delta: [f32; 2], delta_unaccel: [f32; 2], time_us: u64 },
+    /// A touch point of this window: it went down on the window and stays its until it lifts.
+    #[non_exhaustive]
+    Touch { id: u32, phase: TouchPhase, local: [f32; 2] },
+    /// The end of one set of touch events for this window (`wl_touch.frame`).
+    #[non_exhaustive]
+    TouchFrame {},
+    /// A touchpad gesture the Stage does not keep, for the window under the pointer at its start.
+    #[non_exhaustive]
+    Gesture { gesture: PadGesture },
+    /// While a program's drag is active: the pointer moved, over window `over` at `local` (the
+    /// event's `window` is the same, or [`NO_WINDOW`] over the canvas), at `world` of the canvas
+    /// view of output `output`.
+    #[non_exhaustive]
+    DragMotion { over: Option<WindowId>, local: [f32; 2], world: [f64; 2], output: usize },
+    /// The drag's release: where it ends, for a drop on a window or on the canvas at `world`
+    /// (`05d` §11). The drag mode ends with it.
+    #[non_exhaustive]
+    DragRelease { over: Option<WindowId>, local: [f32; 2], world: [f64; 2], output: usize, button: u32 },
+    /// `Escape` during the drag: cancel it. The drag mode ends; the key goes nowhere else.
+    #[non_exhaustive]
+    DragCancel {},
 }
 
 /// One event for a program window, in the order the Stage decided.
@@ -147,8 +183,10 @@ pub struct ProgramInput {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum RoutedEv {
     Key { keysym: u32, code: u32, pressed: bool, repeat: bool, mods: Mods, text: Option<Box<str>>, masks: [u32; 4] },
-    Press { button: u32, node: NodeRef, bind_gen: u32, local: [f32; 2], window_local: [f32; 2] },
-    Release { button: u32, node: NodeRef, bind_gen: u32, local: [f32; 2], window_local: [f32; 2] },
+    Press { source: PointerSource, button: u32, node: NodeRef, bind_gen: u32, local: [f32; 2], window_local: [f32; 2] },
+    Release { source: PointerSource, button: u32, node: NodeRef, bind_gen: u32, local: [f32; 2], window_local: [f32; 2] },
+    /// A program's touch point going down or up (ordered like a button).
+    Touch { id: u32, phase: TouchPhase, local: [f32; 2] },
     /// A scroll frame: to a program window, or to a native region that asked for the wheel
     /// (`node`, `bind_gen`, `local` in its space).
     Axis { frame: AxisFrame, local: [f32; 2], node: NodeRef, bind_gen: u32 },
@@ -197,13 +235,51 @@ pub(crate) struct Seat {
     pub two_maps: Vec<ItemId>,
     /// The xkb state, keymap, compose and repeat: the only interpretation of keys (N3).
     pub keyboard: Keyboard,
+    /// Active pointer constraints of program windows.
+    pub constraints: std::collections::HashMap<WindowId, PointerConstraint>,
+    /// Touch points down, and what each went down on.
+    pub touches: Vec<(u32, TouchAt)>,
+    /// Windows that got touch events since the last frame marker.
+    pub touched: Vec<WindowId>,
+    /// The touchpad gesture in progress and who has it.
+    pub gesture: Option<GestureAt>,
+    /// A program's drag is active (`set_program_drag`).
+    pub program_drag: bool,
+    /// The keyboard focus before the last change the Stage made (`ShellRequest::Dismiss` returns
+    /// to it).
+    pub before: Target,
     deliveries: Vec<Delivery<RoutedEv>>,
+}
+
+/// What a touch point went down on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum TouchAt {
+    Window(WindowId),
+    Native { item: ItemId, node: NodeRef, bind_gen: u32 },
+    /// Nothing that takes touch (the canvas): the point is ignored until it lifts.
+    Nothing,
+}
+
+/// Who has the touchpad gesture in progress.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum GestureAt {
+    Window(WindowId),
+    /// A swipe of three or four fingers: the Stage's.
+    Kept,
+    /// A pinch over the canvas zooms it about the pointer: (view, world point, zoom at the start).
+    Pinch { view: u32, anchor: [f64; 2], zoom0: f64 },
 }
 
 impl Default for Seat {
     fn default() -> Self {
         Seat {
             keyboard: Keyboard::new(),
+            constraints: std::collections::HashMap::new(),
+            touches: Vec::new(),
+            touched: Vec::new(),
+            gesture: None,
+            program_drag: false,
+            before: Target::None,
             router: Router::default(),
             mode: Mode::Normal,
             mods: Mods::default(),
@@ -445,17 +521,269 @@ impl<H: Host> Stage<H> {
         if o >= self.outputs.len() {
             return;
         }
+        // Relative motion first: a lock keeps the cursor where it is, a confinement clamps it.
+        let pos = match kind {
+            PointerCtl::Relative { delta, unaccel } => match self.pointer_relative(o, pos, delta, unaccel, t_dev) {
+                Some(p) => p,
+                None => {
+                    self.flush_deliveries();
+                    return;
+                }
+            },
+            _ => pos,
+        };
         self.seat.output = o;
         self.seat.pos = pos;
+        if self.seat.program_drag {
+            // A program's drag: motion and the release go to the glue with the target under the
+            // pointer; nothing native happens meanwhile.
+            match kind {
+                PointerCtl::Motion | PointerCtl::Relative { .. } => self.drag_event(o, pos, None, t_dev),
+                PointerCtl::Release { button } => self.drag_event(o, pos, Some(button), t_dev),
+                _ => {}
+            }
+            self.arm_dirty(now_ns());
+            return;
+        }
         match kind {
-            PointerCtl::Motion => self.pointer_motion(o, pos, t_dev),
+            PointerCtl::Motion | PointerCtl::Relative { .. } => self.pointer_motion(o, pos, t_dev),
             PointerCtl::Press { button } => self.pointer_press(o, pos, button, t_dev),
             PointerCtl::Release { button } => self.pointer_release(o, pos, button, t_dev),
             PointerCtl::Wheel { steps } => self.pointer_axis(o, pos, AxisFrame::wheel(steps), t_dev),
             PointerCtl::Axis(frame) => self.pointer_axis(o, pos, frame, t_dev),
+            PointerCtl::Gesture(g) => self.pointer_gesture(o, pos, g, t_dev),
         }
         self.flush_deliveries();
         self.arm_dirty(now_ns());
+    }
+
+    /// The window that has the pointer now: the one an implicit grab holds, else the one under it.
+    fn pointer_window(&self, o: usize, pos: [f64; 2]) -> Option<WindowId> {
+        if let Grab::Program { window, .. } = self.seat.grab {
+            return Some(window);
+        }
+        match self.hit(o, pos) {
+            Some(Hit::Window { window, .. }) => Some(window),
+            _ => None,
+        }
+    }
+
+    /// Relative device motion: the window with the pointer gets the deltas; under its lock the
+    /// cursor stays (`None`: no motion at all), under its confinement the new point is clamped
+    /// into the region. Returns where the pointer goes.
+    fn pointer_relative(&mut self, o: usize, pos: [f64; 2], delta: [f64; 2], unaccel: [f64; 2], t_dev: Ns) -> Option<[f64; 2]> {
+        let window = self.pointer_window(o, self.seat.pos);
+        if let Some(w) = window {
+            let ev = ProgramEv::RelativeMotion { delta: [delta[0] as f32, delta[1] as f32], delta_unaccel: [unaccel[0] as f32, unaccel[1] as f32], time_us: t_dev / 1_000 };
+            self.seat.program.push(ProgramInput { seq: self.input_seq, window: w, ev, time: t_dev });
+        }
+        let Some(w) = window else {
+            return Some(pos);
+        };
+        match self.seat.constraints.get(&w).cloned() {
+            Some(PointerConstraint::Lock) => None,
+            Some(PointerConstraint::Confine { region }) => {
+                let row = self.window_row(w)?;
+                let view = self.view_of_row(o, row)?;
+                let local = self.world_to_item(row, self.view_point(view, pos))?;
+                let h = self.shell.placements.half_ext[row as usize];
+                let q = confine(local, &region, [2.0 * h[0], 2.0 * h[1]]);
+                if q == local {
+                    return Some(pos);
+                }
+                // Back to device px through the placement and the view.
+                let r = self.shell.placements.root(row);
+                let origin = [r.cell[0] as f64 * 64.0 + r.off[0] as f64, r.cell[1] as f64 * 64.0 + r.off[1] as f64];
+                let world = [origin[0] + r.m0[0] as f64 * q[0] as f64 + r.m1[0] as f64 * q[1] as f64, origin[1] + r.m0[1] as f64 * q[0] as f64 + r.m1[1] as f64 * q[1] as f64];
+                let v = &self.shell.views[view as usize];
+                let t = v.target;
+                let ppu = v.px_per_unit();
+                let (s, c) = (v.camera.rot as f64).sin_cos();
+                let (dx, dy) = (world[0] - v.camera.centre[0], world[1] - v.camera.centre[1]);
+                Some([t.x0 as f64 + t.width() as f64 * 0.5 + (c * dx + s * dy) * ppu, t.y0 as f64 + t.height() as f64 * 0.5 + (-s * dx + c * dy) * ppu])
+            }
+            None => Some(pos),
+        }
+    }
+
+    /// A program's pointer constraint became active (`Some`) or ended (`None`), as the
+    /// Compositor reports it (its I-04).
+    pub fn set_pointer_constraint(&mut self, window: WindowId, constraint: Option<PointerConstraint>) {
+        match constraint {
+            Some(c) => {
+                self.seat.constraints.insert(window, c);
+            }
+            None => {
+                self.seat.constraints.remove(&window);
+            }
+        }
+    }
+
+    /// A program's drag started (`true`) or ended. While it lasts every pointer motion and the
+    /// release go to the glue as `DragMotion` / `DragRelease`, `Escape` as `DragCancel`, and
+    /// nothing native happens.
+    pub fn set_program_drag(&mut self, on: bool) {
+        self.seat.program_drag = on;
+        if !on {
+            return;
+        }
+        // The press that started the drag in the program: its implicit grab is the drag now.
+        self.seat.hover = None;
+    }
+
+    /// One drag event at device point `pos`: the window under it (or none: the canvas), the
+    /// world point of the canvas view there; a release ends the drag mode.
+    fn drag_event(&mut self, o: usize, pos: [f64; 2], release: Option<u32>, t_dev: Ns) {
+        let (over, local) = match self.hit(o, pos) {
+            Some(Hit::Window { window, local, .. }) => (Some(window), local),
+            _ => (None, [0.0, 0.0]),
+        };
+        let world = self.view_at(o, pos).map_or([0.0, 0.0], |(_, w)| w);
+        let ev = match release {
+            Some(button) => {
+                self.seat.program_drag = false;
+                self.seat.grab = Grab::None;
+                ProgramEv::DragRelease { over, local, world, output: o, button }
+            }
+            None => ProgramEv::DragMotion { over, local, world, output: o },
+        };
+        self.seat.program.push(ProgramInput { seq: self.input_seq, window: over.unwrap_or(NO_WINDOW), ev, time: t_dev });
+    }
+
+    /// A touchpad gesture: three- and four-finger swipes are the Stage's; others go to the
+    /// window under the pointer at their start; a pinch over the canvas zooms it about the
+    /// pointer.
+    fn pointer_gesture(&mut self, o: usize, pos: [f64; 2], g: PadGesture, t_dev: Ns) {
+        if g.is_begin() {
+            self.seat.gesture = if g.kept_by_stage() {
+                Some(GestureAt::Kept)
+            } else {
+                match self.hit(o, pos) {
+                    Some(Hit::Window { window, .. }) => Some(GestureAt::Window(window)),
+                    Some(Hit::Background { view, world }) if matches!(g, PadGesture::PinchBegin { .. }) => Some(GestureAt::Pinch { view, anchor: world, zoom0: self.shell.views[view as usize].camera.zoom }),
+                    _ => None,
+                }
+            };
+        }
+        match self.seat.gesture {
+            Some(GestureAt::Window(window)) => self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Gesture { gesture: g }, time: t_dev }),
+            Some(GestureAt::Pinch { view, anchor, zoom0 }) => {
+                if let PadGesture::PinchUpdate { scale, .. } = g {
+                    let v = &self.shell.views[view as usize];
+                    let steps = (zoom0 * f64::from(scale.max(1e-3)) / v.camera.zoom).ln() / crate::input::camera::WHEEL_STEP.ln();
+                    let (centre, zoom) = wheel_zoom(v.camera.centre, v.camera.zoom, anchor, steps);
+                    self.user_camera(view, centre, zoom);
+                }
+            }
+            Some(GestureAt::Kept) | None => {}
+        }
+        if g.is_end() {
+            self.seat.gesture = None;
+        }
+    }
+
+    /// A touch point (`StageCtl::Touch`, a host's touch screen): down on a window it is that
+    /// window's until it lifts; down on a native control it presses it with the touch as the
+    /// source (C12.4: touch reaches native content too); elsewhere it is ignored. During a
+    /// program's drag a touch moves and drops it.
+    pub fn touch(&mut self, o: usize, id: u32, phase: TouchPhase, pos: [f64; 2], t_dev: Ns) {
+        if o >= self.outputs.len() {
+            return;
+        }
+        if self.seat.program_drag && phase != TouchPhase::Down {
+            self.drag_event(o, pos, (phase == TouchPhase::Up).then_some(button::LEFT), t_dev);
+            self.arm_dirty(now_ns());
+            return;
+        }
+        let now = now_ns();
+        let at = match phase {
+            TouchPhase::Down => {
+                let at = match self.hit(o, pos) {
+                    Some(Hit::Window { window, .. }) => TouchAt::Window(window),
+                    Some(Hit::Item { item, region: Some((node, bind_gen, ..)), .. }) => TouchAt::Native { item, node, bind_gen },
+                    _ => TouchAt::Nothing,
+                };
+                self.seat.touches.retain(|(t, _)| *t != id);
+                self.seat.touches.push((id, at));
+                at
+            }
+            TouchPhase::Cancel => {
+                for (tid, at) in std::mem::take(&mut self.seat.touches) {
+                    match at {
+                        TouchAt::Window(window) => {
+                            self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Touch { id: tid, phase: TouchPhase::Cancel, local: [0.0, 0.0] }, time: t_dev });
+                            if !self.seat.touched.contains(&window) {
+                                self.seat.touched.push(window);
+                            }
+                        }
+                        TouchAt::Native { item, node, bind_gen } => self.send_pointer_from(PointerSource::Touch(tid), item, node, bind_gen, PointerKind::Cancel, [0.0, 0.0], t_dev),
+                        TouchAt::Nothing => {}
+                    }
+                }
+                return;
+            }
+            _ => match self.seat.touches.iter().find(|(t, _)| *t == id) {
+                Some(&(_, at)) => at,
+                None => return,
+            },
+        };
+        if phase == TouchPhase::Up {
+            self.seat.touches.retain(|(t, _)| *t != id);
+        }
+        match at {
+            TouchAt::Window(window) => {
+                let local = self.window_local_at(o, pos, window).unwrap_or([0.0, 0.0]);
+                if !self.seat.touched.contains(&window) {
+                    self.seat.touched.push(window);
+                }
+                if phase == TouchPhase::Motion {
+                    self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Touch { id, phase, local }, time: t_dev });
+                } else {
+                    // Down and up are ordered like buttons (the barrier, C12.2).
+                    if phase == TouchPhase::Down {
+                        self.set_focus(Target::Program(window), false);
+                    }
+                    self.input_seq += 1;
+                    let ev = Ordered { seq: self.input_seq, time: t_dev, at: Some(Target::Program(window)), ev: RoutedEv::Touch { id, phase, local } };
+                    let mut out = std::mem::take(&mut self.seat.deliveries);
+                    self.seat.router.route(ev, now, &mut out);
+                    self.seat.deliveries = out;
+                }
+            }
+            TouchAt::Native { item, node, bind_gen } => {
+                let local = self.item_local_at(o, pos, item).unwrap_or([0.0, 0.0]);
+                let source = PointerSource::Touch(id);
+                match phase {
+                    TouchPhase::Motion => self.send_pointer_from(source, item, node, bind_gen, PointerKind::Motion, local, t_dev),
+                    TouchPhase::Down | TouchPhase::Up => {
+                        if phase == TouchPhase::Down {
+                            self.set_focus(Target::Native(item), false);
+                        }
+                        self.input_seq += 1;
+                        let routed = if phase == TouchPhase::Down {
+                            RoutedEv::Press { source, button: button::LEFT, node, bind_gen, local, window_local: local }
+                        } else {
+                            RoutedEv::Release { source, button: button::LEFT, node, bind_gen, local, window_local: local }
+                        };
+                        let ev = Ordered { seq: self.input_seq, time: t_dev, at: Some(Target::Native(item)), ev: routed };
+                        let mut out = std::mem::take(&mut self.seat.deliveries);
+                        self.seat.router.route(ev, now, &mut out);
+                        self.seat.deliveries = out;
+                    }
+                    TouchPhase::Cancel => {}
+                }
+            }
+            TouchAt::Nothing => {}
+        }
+        self.flush_deliveries();
+        self.arm_dirty(now_ns());
+    }
+
+    /// The end of a set of touch events: each window that got some gets its frame marker.
+    pub fn touch_frame(&mut self) {
+        for window in std::mem::take(&mut self.seat.touched) {
+            self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::TouchFrame {}, time: now_ns() });
+        }
     }
 
     fn pointer_motion(&mut self, o: usize, pos: [f64; 2], t_dev: Ns) {
@@ -526,9 +854,14 @@ impl<H: Host> Stage<H> {
     }
 
     fn send_pointer(&mut self, item: ItemId, node: NodeRef, bind_gen: u32, kind: PointerKind, local: [f32; 2], t_dev: Ns) {
+        self.send_pointer_from(PointerSource::Mouse, item, node, bind_gen, kind, local, t_dev);
+    }
+
+    #[allow(clippy::too_many_arguments, reason = "the fields of one pointer event")]
+    fn send_pointer_from(&mut self, source: PointerSource, item: ItemId, node: NodeRef, bind_gen: u32, kind: PointerKind, local: [f32; 2], t_dev: Ns) {
         self.input_seq += 1;
         let seq = self.input_seq;
-        self.links.ui_tx.send(UiEvent::Pointer { seq, source: PointerSource::Mouse, item, node, bind_gen, kind, local, mods: self.seat.mods, pen: None, time: t_dev });
+        self.links.ui_tx.send(UiEvent::Pointer { seq, source, item, node, bind_gen, kind, local, mods: self.seat.mods, pen: None, time: t_dev });
     }
 
     fn item_local_at(&self, o: usize, pos: [f64; 2], item: ItemId) -> Option<[f32; 2]> {
@@ -547,8 +880,14 @@ impl<H: Host> Stage<H> {
         let Some(hit) = self.hit(o, pos) else {
             return;
         };
-        // A press ends a wheel zoom's hold on the canvas.
+        // A press ends a wheel zoom's hold on the canvas, and one outside the open popups closes
+        // them.
         self.seat.wheel_keep = None;
+        let hit_item = match hit {
+            Hit::Item { item, .. } => Some(item),
+            _ => None,
+        };
+        self.press_dismisses_popups(hit_item);
         let view = hit.view();
         let ppu = self.shell.views[view as usize].px_per_unit() as f32;
         let under = match hit {
@@ -572,7 +911,7 @@ impl<H: Host> Stage<H> {
                     None => (NodeRef(0), 0, local),
                 };
                 self.seat.grab = Grab::Content { item, node, bind_gen, button: btn };
-                let ev = Ordered { seq, time: t_dev, at: Some(Target::Native(item)), ev: RoutedEv::Press { button: btn, node, bind_gen, local: q, window_local: local } };
+                let ev = Ordered { seq, time: t_dev, at: Some(Target::Native(item)), ev: RoutedEv::Press { source: PointerSource::Mouse, button: btn, node, bind_gen, local: q, window_local: local } };
                 let now = now_ns();
                 let mut out = std::mem::take(&mut self.seat.deliveries);
                 self.seat.router.route(ev, now, &mut out);
@@ -581,7 +920,7 @@ impl<H: Host> Stage<H> {
             (Gesture::Content, Hit::Window { window, local, .. }) => {
                 self.set_focus(Target::Program(window), false);
                 self.seat.grab = Grab::Program { window, button: btn };
-                let ev = Ordered { seq, time: t_dev, at: Some(Target::Program(window)), ev: RoutedEv::Press { button: btn, node: NodeRef(0), bind_gen: 0, local, window_local: local } };
+                let ev = Ordered { seq, time: t_dev, at: Some(Target::Program(window)), ev: RoutedEv::Press { source: PointerSource::Mouse, button: btn, node: NodeRef(0), bind_gen: 0, local, window_local: local } };
                 let now = now_ns();
                 let mut out = std::mem::take(&mut self.seat.deliveries);
                 self.seat.router.route(ev, now, &mut out);
@@ -622,14 +961,14 @@ impl<H: Host> Stage<H> {
         match grab {
             Grab::Content { item, node, bind_gen, button } if button == btn => {
                 let local = self.item_local_at(o, pos, item).unwrap_or([0.0, 0.0]);
-                let ev = Ordered { seq, time: t_dev, at: Some(Target::Native(item)), ev: RoutedEv::Release { button: btn, node, bind_gen, local, window_local: local } };
+                let ev = Ordered { seq, time: t_dev, at: Some(Target::Native(item)), ev: RoutedEv::Release { source: PointerSource::Mouse, button: btn, node, bind_gen, local, window_local: local } };
                 let mut out = std::mem::take(&mut self.seat.deliveries);
                 self.seat.router.route(ev, now, &mut out);
                 self.seat.deliveries = out;
             }
             Grab::Program { window, button } if button == btn => {
                 let local = self.window_local_at(o, pos, window).unwrap_or([0.0, 0.0]);
-                let ev = Ordered { seq, time: t_dev, at: Some(Target::Program(window)), ev: RoutedEv::Release { button: btn, node: NodeRef(0), bind_gen: 0, local, window_local: local } };
+                let ev = Ordered { seq, time: t_dev, at: Some(Target::Program(window)), ev: RoutedEv::Release { source: PointerSource::Mouse, button: btn, node: NodeRef(0), bind_gen: 0, local, window_local: local } };
                 let mut out = std::mem::take(&mut self.seat.deliveries);
                 self.seat.router.route(ev, now, &mut out);
                 self.seat.deliveries = out;
@@ -833,8 +1172,19 @@ impl<H: Host> Stage<H> {
         self.seat.mods = mods;
         self.input_seq += 1;
         let seq = self.input_seq;
+        // `Escape` during a program's drag cancels it, and goes nowhere else (`05d` §6 #2).
+        if self.seat.program_drag && keysym == KEY_ESCAPE {
+            if pressed {
+                self.seat.program_drag = false;
+                self.seat.grab = Grab::None;
+                self.seat.program.push(ProgramInput { seq, window: NO_WINDOW, ev: ProgramEv::DragCancel {}, time: t_dev });
+            }
+            return seq;
+        }
         let masks = self.seat.keyboard.masks();
-        let ev = Ordered { seq, time: t_dev, at: None, ev: RoutedEv::Key { keysym, code, pressed, repeat, mods, text, masks } };
+        // A capturing or modal shell item takes the keys before the focus (`05d` §6 steps 1, 5).
+        let at = self.key_owner().map(Target::Native);
+        let ev = Ordered { seq, time: t_dev, at, ev: RoutedEv::Key { keysym, code, pressed, repeat, mods, text, masks } };
         let mut out = std::mem::take(&mut self.seat.deliveries);
         self.seat.router.route(ev, now_ns(), &mut out);
         self.seat.deliveries = out;
@@ -927,6 +1277,7 @@ impl<H: Host> Stage<H> {
     pub fn set_focus(&mut self, to: Target, follow: bool) {
         let old = self.seat.router.focus();
         if old != to {
+            self.seat.before = old;
             // A compose sequence never straddles two targets; a repeat ends with its target.
             self.seat.keyboard.reset_compose();
             self.seat.keyboard.cancel_repeat();
@@ -978,7 +1329,13 @@ impl<H: Host> Stage<H> {
                 self.seat.slides.resize(v as usize + 1, None);
             }
             let from = self.shell.views[v as usize].camera.centre;
-            self.seat.slides[v as usize] = Some((Slide::new(from, [p[0], p[1]], now), row));
+            // With the edit panel open the item centres in what the panel leaves (Chrome's rule 7).
+            let o = self.shell.views[v as usize].output as usize;
+            let shift = match (self.screen.edit, self.screen_usable_width(o)) {
+                (true, Some(w)) => f64::from(crate::shell::screen::EDIT_PANEL.min(w)) * 0.5 * f64::from(self.shell.views[v as usize].px_per_logical) / self.shell.views[v as usize].px_per_unit(),
+                _ => 0.0,
+            };
+            self.seat.slides[v as usize] = Some((Slide::new(from, [p[0] + shift, p[1]], now), row));
             let o = self.shell.views[v as usize].output as usize;
             self.outputs[o].dirty = true;
         }
@@ -1103,8 +1460,9 @@ impl<H: Host> Stage<H> {
             self.seat.deliveries = out;
             self.flush_deliveries();
         }
-        // The held graph card's newest target: one Hold per turn.
+        // The held graph card's newest target: one Hold per turn; popups follow their controls.
         self.flush_hold();
+        self.place_popups();
         // What waited for room in the rings to Content and Dynamics.
         self.links.ui_tx.flush();
         self.links.dyn_cmd.flush();
@@ -1127,12 +1485,13 @@ impl<H: Host> Stage<H> {
                 (Target::Native(item), RoutedEv::Key { keysym, code, pressed, repeat, mods, text, .. }) => {
                     self.links.ui_tx.send(UiEvent::Key { seq: *seq, item, keysym: *keysym, code: *code, pressed: *pressed, repeat: *repeat, mods: *mods, text: text.clone(), time: *time });
                 }
-                (Target::Native(item), RoutedEv::Press { button, node, bind_gen, local, .. }) => {
-                    self.links.ui_tx.send(UiEvent::Pointer { seq: *seq, source: PointerSource::Mouse, item, node: *node, bind_gen: *bind_gen, kind: PointerKind::Press { button: *button, clicks: 1 }, local: *local, mods: self.seat.mods, pen: None, time: *time });
+                (Target::Native(item), RoutedEv::Press { source, button, node, bind_gen, local, .. }) => {
+                    self.links.ui_tx.send(UiEvent::Pointer { seq: *seq, source: *source, item, node: *node, bind_gen: *bind_gen, kind: PointerKind::Press { button: *button, clicks: 1 }, local: *local, mods: self.seat.mods, pen: None, time: *time });
                 }
-                (Target::Native(item), RoutedEv::Release { button, node, bind_gen, local, .. }) => {
-                    self.links.ui_tx.send(UiEvent::Pointer { seq: *seq, source: PointerSource::Mouse, item, node: *node, bind_gen: *bind_gen, kind: PointerKind::Release { button: *button }, local: *local, mods: self.seat.mods, pen: None, time: *time });
+                (Target::Native(item), RoutedEv::Release { source, button, node, bind_gen, local, .. }) => {
+                    self.links.ui_tx.send(UiEvent::Pointer { seq: *seq, source: *source, item, node: *node, bind_gen: *bind_gen, kind: PointerKind::Release { button: *button }, local: *local, mods: self.seat.mods, pen: None, time: *time });
                 }
+                (Target::Native(_), RoutedEv::Touch { .. }) => {}
                 (Target::Native(item), RoutedEv::Axis { frame, local, node, bind_gen }) => {
                     let delta = native_scroll(frame, self.seat.mods.has(Mods::SHIFT));
                     self.links.ui_tx.send(UiEvent::Pointer { seq: *seq, source: PointerSource::Mouse, item, node: *node, bind_gen: *bind_gen, kind: PointerKind::Wheel { delta, steps: frame.steps }, local: *local, mods: self.seat.mods, pen: None, time: *time });
@@ -1146,6 +1505,7 @@ impl<H: Host> Stage<H> {
                         RoutedEv::Press { button, window_local, .. } => ProgramEv::Button { button: *button, pressed: true, local: *window_local },
                         RoutedEv::Release { button, window_local, .. } => ProgramEv::Button { button: *button, pressed: false, local: *window_local },
                         RoutedEv::Axis { frame, local, .. } => ProgramEv::Axis { frame: *frame, local: *local },
+                        RoutedEv::Touch { id, phase, local } => ProgramEv::Touch { id: *id, phase: *phase, local: *local },
                     };
                     self.seat.program.push(ProgramInput { seq: *seq, window, ev: pe, time: *time });
                 }
@@ -1183,6 +1543,11 @@ impl<H: Host> Stage<H> {
     /// Takes the program input decided so far, for the protocol front end.
     pub fn take_program_input(&mut self, out: &mut Vec<ProgramInput>) {
         out.append(&mut self.seat.program);
+    }
+
+    /// Sends an event to Content (for the shell modules that hold no ring).
+    pub(crate) fn send_ui(&mut self, ev: UiEvent) {
+        self.links.ui_tx.send(ev);
     }
 
     /// The pointer mode of the canvas.

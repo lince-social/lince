@@ -1,11 +1,11 @@
 //! The rings between the Stage, Content and Dynamics, made in one call (design: `05n` §2), and
 //! what Content needs to write GPU memory.
 
-use crate::dynamics::{DynCmd, DynEvent, PoseSnapshot};
+use crate::dynamics::{DynCmd, DynContentEvent, DynEvent};
 use crate::event::{FreeMsg, UiEvent};
 use crate::gpu::{FontInstGpu, GlyphInfo, Style};
 use crate::mapped::{BlockGrant, TableWriter};
-use crate::sync::{LossySender, Receiver, Sender, Wake, lossy_ring, mailbox};
+use crate::sync::{Receiver, Sender, SnapshotPublisher, SnapshotReader, Wake, mailbox, snapshot_slot};
 use crate::txn::Txn;
 use crate::watchdog::Heartbeat;
 use std::sync::Arc;
@@ -18,9 +18,9 @@ pub const TXN_RING: usize = 64;
 pub const FREE_RING: usize = 4096;
 /// Capacity of the command and event rings with Dynamics.
 pub const DYN_RING: usize = 64;
-/// Snapshots in flight from Dynamics, and in its return ring.
-pub const SNAPSHOT_RING: usize = 8;
-pub const SNAPSHOT_RETURN: usize = 16;
+/// Capacity of Dynamics → Content (the triggers' decisions) and Content → Dynamics (rules,
+/// receipts, selectors, links, batches).
+pub const DYN_CONTENT_RING: usize = 1024;
 
 /// The Stage's ends of the rings with Content and Dynamics. The Stage blocks in `epoll` on
 /// `wake`'s eventfd.
@@ -30,8 +30,8 @@ pub struct StageEnds {
     pub txn_rx: Receiver<Box<Txn>>,
     pub ui_tx: Sender<UiEvent>,
     pub free_tx: Sender<FreeMsg>,
-    pub snap_rx: Receiver<Box<PoseSnapshot>>,
-    pub snap_ret: Sender<Box<PoseSnapshot>>,
+    /// The newest pose snapshot; give the previous one back when done with it.
+    pub snapshots: SnapshotReader,
     pub dyn_cmd: Sender<DynCmd>,
     pub dyn_evt: Receiver<DynEvent>,
     /// Content's heartbeat, for the Stage's watchdog.
@@ -46,21 +46,29 @@ pub struct ContentEnds {
     pub ui_rx: Receiver<UiEvent>,
     pub free_rx: Receiver<FreeMsg>,
     pub txn_tx: Sender<Box<Txn>>,
+    /// The triggers' decisions, influence reports and the fate of batches, from Dynamics.
+    pub dyn_rx: Receiver<DynContentEvent>,
+    /// Commands to Dynamics that are Content's to give: rules, receipts, Area selectors, links,
+    /// batches.
+    pub dyn_tx: Sender<DynCmd>,
     /// Content's heartbeat, read by the Stage's watchdog: `begin` at the start of a turn,
     /// `end` before parking.
     pub heartbeat: Arc<Heartbeat>,
 }
 
-/// Dynamics' ends. Snapshots go through a ring that never spills: when the Stage does not
-/// consume (nothing shows this world), `try_send` hands the snapshot back and the tick is dropped.
+/// Dynamics' ends. Snapshots go through an exchange slot that always holds the newest: merge
+/// what `reclaim_unread` returns into the next one, so a reader that skipped one loses nothing.
 #[derive(Debug)]
 pub struct DynamicsEnds {
     pub wake: Arc<Wake>,
+    /// Commands from the Stage.
     pub cmd_rx: Receiver<DynCmd>,
+    /// Commands from Content (same vocabulary, Content's part of it).
+    pub content_rx: Receiver<DynCmd>,
     pub evt_tx: Sender<DynEvent>,
-    pub snap_tx: LossySender<Box<PoseSnapshot>>,
-    /// Snapshot buffers the Stage is done with, for reuse.
-    pub snap_ret: Receiver<Box<PoseSnapshot>>,
+    /// To Content: Record writes the triggers decide, pauses, influence reports, batches.
+    pub content_tx: Sender<DynContentEvent>,
+    pub snapshots: SnapshotPublisher,
 }
 
 /// Creates every ring between the three threads, with an eventfd wake for the Stage and parked
@@ -74,15 +82,16 @@ pub fn channels() -> std::io::Result<(StageEnds, ContentEnds, DynamicsEnds)> {
     let (txn_tx, txn_rx) = mailbox::<Box<Txn>>(TXN_RING, Some(stage_wake.clone()));
     let (dyn_cmd, cmd_rx) = mailbox::<DynCmd>(DYN_RING, Some(dyn_wake.clone()));
     let (evt_tx, dyn_evt) = mailbox::<DynEvent>(DYN_RING, Some(stage_wake.clone()));
+    let (dyn_tx, content_rx) = mailbox::<DynCmd>(DYN_CONTENT_RING, Some(dyn_wake.clone()));
+    let (content_tx, dyn_rx) = mailbox::<DynContentEvent>(DYN_CONTENT_RING, Some(content_wake.clone()));
     // Snapshots do not wake the Stage: it samples them when it composes, and its clock keeps
     // composing while a world is awake. Leaving rest is announced by `DynEvent::Awake`.
-    let (snap_tx, snap_rx) = lossy_ring::<Box<PoseSnapshot>>(SNAPSHOT_RING, None);
-    let (snap_ret, snap_ret_rx) = mailbox::<Box<PoseSnapshot>>(SNAPSHOT_RETURN, None);
+    let (publisher, reader) = snapshot_slot();
     let heartbeat = Heartbeat::new("content");
     Ok((
-        StageEnds { wake: stage_wake, txn_rx, ui_tx, free_tx, snap_rx, snap_ret, dyn_cmd, dyn_evt, content_heartbeat: heartbeat.clone() },
-        ContentEnds { wake: content_wake, ui_rx, free_rx, txn_tx, heartbeat },
-        DynamicsEnds { wake: dyn_wake, cmd_rx, evt_tx, snap_tx, snap_ret: snap_ret_rx },
+        StageEnds { wake: stage_wake, txn_rx, ui_tx, free_tx, snapshots: reader, dyn_cmd, dyn_evt, content_heartbeat: heartbeat.clone() },
+        ContentEnds { wake: content_wake, ui_rx, free_rx, txn_tx, dyn_rx, dyn_tx, heartbeat },
+        DynamicsEnds { wake: dyn_wake, cmd_rx, content_rx, evt_tx, content_tx, snapshots: publisher },
     ))
 }
 

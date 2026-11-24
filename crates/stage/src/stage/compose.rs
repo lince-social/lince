@@ -412,11 +412,12 @@ impl<H: Host> Stage<H> {
     /// sampled pose changed, and damages old ∪ new. O(moving). Returns the number of poses
     /// written.
     fn sample_dynamics(&mut self, o: usize, t_present: Ns, now: Ns) -> u32 {
-        // Keep the two newest snapshots; older ones go back to their producer.
+        // Keep the two newest snapshots; the older one goes back to its producer. The slot holds
+        // only the newest; snapshots this Stage skipped are merged into it by Dynamics.
         let mut fresh = false;
-        while let Some(s) = self.links.snap_rx.recv() {
+        if let Some(s) = self.links.snapshots.take() {
             if let Some(old) = self.snaps[0].take() {
-                self.links.snap_ret.send(old);
+                self.links.snapshots.give_back(old);
             }
             self.snaps[0] = self.snaps[1].take();
             self.snaps[1] = Some(s);
@@ -469,8 +470,9 @@ impl<H: Host> Stage<H> {
             let Some(&(_, vi)) = shown.iter().find(|s| s.0 == wsi) else {
                 continue;
             };
-            // Snapshots list awake bodies in a stable order: the same index, unless the set changed.
-            let a = s0.as_ref().and_then(|s| s.poses.get(k)).filter(|a| a.0 == row);
+            // Snapshots list their bodies in ascending rows: usually at the same index, else found
+            // by a binary search.
+            let a = s0.as_ref().and_then(|s| s.poses.get(k).filter(|a| a.0 == row).or_else(|| s.poses.binary_search_by_key(&row, |e| e.0).ok().map(|i| &s.poses[i])));
             let pose = sample_pose(a, b, blend);
             let pl = &mut self.shell.placements;
             if pose == pl.resolved[i] {

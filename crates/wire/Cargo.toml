@@ -7,6 +7,7 @@ description = "The contract between the threads of the new interface core: the t
 
 [dependencies]
 bytemuck = { version = "=1.25.2", features = ["derive"] }
+crossbeam-utils = "=0.8.23"
 rtrb = "=0.3.5"
 rustix = { version = "=1.1.6", features = ["event", "thread", "time"] }
 

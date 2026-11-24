@@ -100,8 +100,8 @@ pub struct StageLinks {
     pub txn_rx: Receiver<Box<Txn>>,
     pub ui_tx: Sender<UiEvent>,
     pub free_tx: Sender<FreeMsg>,
-    pub snap_rx: Receiver<Box<PoseSnapshot>>,
-    pub snap_ret: Sender<Box<PoseSnapshot>>,
+    /// The newest pose snapshot (an exchange slot); the previous one is given back.
+    pub snapshots: lince_wire::SnapshotReader,
     pub dyn_cmd: Sender<DynCmd>,
     pub dyn_evt: Receiver<DynEvent>,
     /// Content's heartbeat, for the watchdog.
@@ -115,8 +115,8 @@ impl StageLinks {
     /// The Stage's ends: those of `lince_wire::channels` plus the Stage's own rings (raster
     /// workers, control).
     pub fn new(ends: StageEnds, raster_tx: Sender<RasterRequest>, raster_rx: Receiver<RasterDone>, ctl_rx: Receiver<StageCtl>) -> StageLinks {
-        let StageEnds { wake, txn_rx, ui_tx, free_tx, snap_rx, snap_ret, dyn_cmd, dyn_evt, content_heartbeat } = ends;
-        StageLinks { wake, txn_rx, ui_tx, free_tx, snap_rx, snap_ret, dyn_cmd, dyn_evt, content_heartbeat, raster_tx, raster_rx, ctl_rx }
+        let StageEnds { wake, txn_rx, ui_tx, free_tx, snapshots, dyn_cmd, dyn_evt, content_heartbeat } = ends;
+        StageLinks { wake, txn_rx, ui_tx, free_tx, snapshots, dyn_cmd, dyn_evt, content_heartbeat, raster_tx, raster_rx, ctl_rx }
     }
 }
 
@@ -1151,6 +1151,42 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    /// An Area's scale for a placement (`DynEvent::Scale`): the root's uniform scale. Applied at
+    /// once; the spring of `02f` §12.2 that eases it comes with the Stage animations.
+    pub fn set_area_scale(&mut self, row: Row, scale: f32) {
+        if row >= self.shell.placements.len() || !(0.05..=20.0).contains(&scale) {
+            return;
+        }
+        let bounds = self.row_text_bounds(row);
+        self.damage_row(row, &bounds);
+        self.shell.placements.resolved[row as usize].scale = scale;
+        self.shell.placements.refresh_bounds(row);
+        self.tables.roots.write(row, self.shell.placements.root(row));
+        self.shell.mark_placements_changed(self.shell.placements.workspace[row as usize]);
+        self.damage_row(row, &bounds);
+    }
+
+    /// Hides or shows a placement (minimised, a batch not yet placed). One root write.
+    pub fn set_hidden(&mut self, row: Row, hidden: bool) {
+        use crate::shell::placements::pl_flags;
+        let Some(f) = self.shell.placements.flags.get_mut(row as usize) else {
+            return;
+        };
+        let was = *f & pl_flags::HIDDEN != 0;
+        if was == hidden {
+            return;
+        }
+        if hidden {
+            *f |= pl_flags::HIDDEN;
+        } else {
+            *f &= !pl_flags::HIDDEN;
+        }
+        self.tables.roots.write(row, self.shell.placements.root(row));
+        self.shell.mark_placements_changed(self.shell.placements.workspace[row as usize]);
+        let bounds = self.row_text_bounds(row);
+        self.damage_row(row, &bounds);
+    }
+
     /// Reads an output's image back into the shared status. Test and dump path: blocks.
     fn snapshot(&mut self, output: usize) {
         self.gfx.wait_idle();
@@ -1202,6 +1238,14 @@ impl<H: Host> Stage<H> {
                     // To the item the placement shows, in the ordered ring.
                     if let Some(ContentRef::Native(item)) = self.shell.placements.content.get(change.row as usize).copied() {
                         self.links.ui_tx.send(UiEvent::Area { item, change });
+                    }
+                }
+                DynEvent::Scale { row, scale } => self.set_area_scale(row, scale),
+                DynEvent::Placed { rows, .. } => {
+                    // The batch's cards joined at rest: their placements become visible; their
+                    // poses arrive with the snapshot published with this event.
+                    for &row in rows.iter() {
+                        self.set_hidden(row, false);
                     }
                 }
                 _ => {}

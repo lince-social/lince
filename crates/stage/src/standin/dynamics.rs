@@ -12,7 +12,7 @@
 //!   source does no work and holds no timer (Y3);
 //! - when it leaves rest it tells the Stage once.
 
-use crate::present::sampling::{PoseSnapshot, TICK_NS, Vel};
+use crate::present::sampling::{TICK_NS, Vel};
 use crate::shell::placements::{Pose, Row};
 use crate::stage::proto::{DynCmd, DynEvent};
 use crate::sync::ThreadStats;
@@ -42,7 +42,7 @@ pub type DynLinks = DynamicsEnds;
 pub struct DynReport {
     pub ticks: u64,
     pub snapshots_published: u64,
-    /// Snapshots not published because the Stage was not consuming.
+    /// Snapshots replaced before the Stage took them.
     pub snapshots_dropped: u64,
     /// Ticks that started more than half a tick late.
     pub late_ticks: u64,
@@ -73,7 +73,6 @@ fn sleep_until(t: Ns) {
 pub fn run(bodies: Vec<BodySeed>, mut links: DynLinks, stats: Arc<ThreadStats>) -> DynReport {
     stats.register();
     let mut report = DynReport::default();
-    let mut pool: Vec<Box<PoseSnapshot>> = Vec::new();
     let mut awake = false;
     // Simulation time continues across rests, so bodies resume where they stopped.
     let mut tick: u64 = 0;
@@ -115,12 +114,7 @@ pub fn run(bodies: Vec<BodySeed>, mut links: DynLinks, stats: Arc<ThreadStats>) 
         if t0 > t_tick + TICK_NS / 2 {
             report.late_ticks += 1;
         }
-        while let Some(b) = links.snap_ret.recv() {
-            if pool.len() < 16 {
-                pool.push(b);
-            }
-        }
-        let mut snap = pool.pop().unwrap_or_default();
+        let mut snap = links.snapshots.buffer();
         snap.tick = tick;
         snap.t_ns = t_tick;
         snap.settled = settle;
@@ -132,14 +126,14 @@ pub fn run(bodies: Vec<BodySeed>, mut links: DynLinks, stats: Arc<ThreadStats>) 
             snap.poses.push((b.row, pose, if settle { Vel::default() } else { vel }));
         }
         report.step_ns_total += now_ns() - t0;
-        match links.snap_tx.try_send(snap) {
-            Ok(()) => report.snapshots_published += 1,
-            Err(s) => {
-                // The Stage is not consuming (nothing shows this world): keep the buffer.
-                report.snapshots_dropped += 1;
-                pool.push(s);
-            }
+        // A snapshot the Stage has not taken is replaced by this one: every body is in each
+        // snapshot here, so nothing needs merging.
+        if let Some(unread) = links.snapshots.reclaim_unread() {
+            report.snapshots_dropped += 1;
+            links.snapshots.recycle(unread);
         }
+        links.snapshots.publish(snap);
+        report.snapshots_published += 1;
         report.ticks += 1;
         stats.worked();
         if settle {

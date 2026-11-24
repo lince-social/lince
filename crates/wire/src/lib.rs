@@ -17,9 +17,11 @@
 //!   │        free ring (FreeMsg)                │  STAGE   │   PoseSnapshot,    │ DYNAMICS │
 //! ┌─┴───────┐◄───────────────────────────────── │  epoll   │◄───────────────────┤  parks   │
 //! │ CONTENT │  Txn ring                         │          │   DynEvent         │          │
-//! │  parks  ├──────────────────────────────────►│          │                    └──────────┘
-//! └─────────┘  prims written straight into      └──────────┘
-//!              mapped arena blocks (ArenaWriter)
+//! │  parks  ├──────────────────────────────────►│          │                    └─┬────▲───┘
+//! └──┬───▲──┘  prims written straight into      └──────────┘                      │    │
+//!    │   │     mapped arena blocks (ArenaWriter)       DynContentEvent (Record writes)  │
+//!    │   └───────────────────────────────────────────────────────────────────────────┘    │
+//!    └────────────────────────────────────────── DynCmd (rules, receipts, links) ──────────┘
 //! ```
 //!
 //! | Type | From → to | Role |
@@ -29,8 +31,10 @@
 //! | [`Txn`] | Content → Stage | One atomic change: per item ([`ItemUpdate`]) chunk swaps ([`ChunkPatch`]), inner nodes with parents, clips and Stage-owned scrollers ([`PropPatch`]), opaque region, hit map, size serial and natural size; shell requests ([`ShellRequest`]: edges, blocks, images, drags, selection, paste); first-used font and glyph definitions; focus reports ([`FocusChange`]); input-method state ([`ImeState`]); the newest input it covers |
 //! | [`Prim`], [`Style`], [`FontInstGpu`], [`GlyphInfo`] | Content → GPU | Written by Content into mapped memory through [`ArenaWriter`] and [`TableWriter`] before the transaction that names them |
 //! | [`HitMap`], [`HitRegion`] | Content → Stage | Where an item's controls are, swapped with its chunks; the Stage hit-tests against them |
-//! | [`PoseSnapshot`] | Dynamics → Stage | Poses and velocities of awake bodies at a tick, handed over whole; returned for reuse |
-//! | [`DynCmd`], [`DynEvent`], [`AreaChange`] | Stage ↔ Dynamics | Wake, settle, held cards; leaving rest; Area crossings |
+//! | [`PoseSnapshot`] | Dynamics → Stage | Poses and velocities of the bodies that changed, in ascending rows, through an exchange slot that always holds the newest ([`snapshot_slot`]); returned for reuse |
+//! | [`DynCmd`] | Stage, Content → Dynamics | Wake, settle, held cards (Stage); worlds, bodies, Areas, links, batches, rules, receipts (Stage and Content, each its part) |
+//! | [`DynEvent`], [`AreaChange`] | Dynamics → Stage | Leaving rest; Area crossings; Area scale; batches placed |
+//! | [`DynContentEvent`] | Dynamics → Content | Record changes the triggers decide, suspensions and pauses, influence reports, batches |
 //! | [`ContentGrants`] | Stage → Content, once | Content's first arena block and its parts of the append-only tables |
 //! | [`Heartbeat`] | Content, Stage → watchdog | "Running since, in what": overrun records (`05n` §8) |
 //! | [`FontDb`] | Program → Content and Stage, once | The font faces by [`FaceId`]: the same `Arc` on both sides |
@@ -72,7 +76,10 @@ pub mod time;
 pub mod txn;
 pub mod watchdog;
 
-pub use dynamics::{AreaChange, AreaId, DynCmd, DynEvent, Pose, PoseSnapshot, Row, TICK_NS, Vel};
+pub use dynamics::{
+    AreaChange, AreaId, AreaRules, AreaSpec, Axis, BatchId, BodyChange, BodyKind, BodySpec, Change, Conflict, DT, Decimal, DynCmd, DynContentEvent, DynEvent, Edge, Force, ForceKind, ForceLaw, GraphLayout,
+    GroupId, Immunity, Influence, InfluenceLine, PauseReason, Pose, PoseSnapshot, QuantityOp, Reach, RecordKey, RecordSet, Row, Rule, Shape, Sort, TICK_HZ, TICK_NS, Vel, WorldId, WorldSettings, body_flags,
+};
 pub use event::{AccessAction, FreeMsg, ImeEvent, ItemId, Keysym, Lod, Mods, PenSample, PointerKind, PointerSource, UiEvent, WindowId, button};
 pub use fonts::{Face, FontDb};
 pub use geom::Rect;
@@ -80,7 +87,7 @@ pub use gpu::{ArenaRange, FontInstGpu, GlyphInfo, GlyphUses, Kind, Prim, Style, 
 pub use hit::{CursorShape, HitMap, HitRegion, HitShape, NodeRef, hit_flags};
 pub use links::{ContentEnds, ContentGrants, DynamicsEnds, StageEnds, channels};
 pub use mapped::{ArenaWriter, BlockGrant, BlockMemory, MappedError, PlainBlock, PlainTable, TableMemory, TableWriter};
-pub use sync::{LossySender, Receiver, Sender, ThreadStats, Wake, lossy_ring, mailbox};
+pub use sync::{LossySender, Receiver, Sender, SnapshotPublisher, SnapshotReader, ThreadStats, Wake, lossy_ring, mailbox, merge_unread, snapshot_slot};
 pub use time::{InputSeq, Ns, now_ns};
 pub use txn::{ChunkPatch, EdgeSpec, FaceId, FocusChange, FocusRequest, FontDef, GlyphDef, ImeState, ItemUpdate, PropPatch, ShellRequest, Txn};
 pub use watchdog::{Heartbeat, Label};

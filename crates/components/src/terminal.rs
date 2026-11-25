@@ -22,7 +22,7 @@ use lince_content::world::{Builder, World};
 use rustc_hash::FxHashMap;
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{Arc, Mutex};
 
 /// The default colours.
 pub const FG: u32 = rgba(220, 222, 228, 255);
@@ -568,12 +568,197 @@ impl Vt {
     }
 }
 
-/// A program's terminal session: its grid, the emulator thread that writes it, and the bytes the
-/// program has yet to receive (keys). It outlives the items that show it.
+/// The most bytes of the program's output in flight between the reader and the emulator: past
+/// it, [`SessionIo::write_output`] blocks, the pseudo-terminal's kernel buffer fills and the
+/// program itself waits (backpressure, never an unbounded queue).
+pub const MAX_IN_FLIGHT: usize = 256 * 1024;
+
+/// The most bytes parsed under one hold of the grid's lock (`02c` §7.2: the lock is held for
+/// about 150 µs at most, so Content's read never waits for a flood).
+pub const CHUNK: usize = 16 * 1024;
+
+/// The most bytes of keys and pastes a session holds for its program (a paste is at most 1 MiB).
+pub const MAX_INPUT: usize = 1 << 20;
+
+/// What the thread that writes the program's input wakes for ([`SessionIo::wait_input`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SessionEvent {
+    /// Keys typed and text pasted, in order.
+    Input(Vec<u8>),
+    /// The terminal's size in cells changed: tell the pseudo-terminal.
+    Resize { cols: u16, rows: u16 },
+    /// The session was closed (its item closed for good): end the program.
+    Close,
+    /// Nothing within the wait's time.
+    Timeout,
+}
+
+#[derive(Default)]
+struct Output {
+    chunks: std::collections::VecDeque<Vec<u8>>,
+    bytes: usize,
+    closed: bool,
+}
+
+#[derive(Default)]
+struct Input {
+    bytes: Vec<u8>,
+    resize: Option<(u16, u16)>,
+    closed: bool,
+}
+
+/// The thread-safe side of a session, what the Backend's adapter holds: the program's output
+/// goes in (bounded), its input, size changes and close come out (with a wake), its exit status
+/// goes in. `Send + Sync`; the meeting point needs no bus messages.
+#[derive(Default)]
+pub struct SessionIo {
+    output: Mutex<Output>,
+    output_room: std::sync::Condvar,
+    output_ready: std::sync::Condvar,
+    input: Mutex<Input>,
+    input_ready: std::sync::Condvar,
+    exit: Mutex<Option<i32>>,
+}
+
+impl std::fmt::Debug for SessionIo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SessionIo").finish_non_exhaustive()
+    }
+}
+
+impl SessionIo {
+    /// The program's output (the adapter's reader thread): queued for the emulator, blocking while
+    /// more than [`MAX_IN_FLIGHT`] bytes wait. False once the session is closed.
+    pub fn write_output(&self, bytes: &[u8]) -> bool {
+        let Ok(mut o) = self.output.lock() else {
+            return false;
+        };
+        while !o.closed && o.bytes > 0 && o.bytes + bytes.len() > MAX_IN_FLIGHT {
+            o = match self.output_room.wait(o) {
+                Ok(o) => o,
+                Err(_) => return false,
+            };
+        }
+        if o.closed {
+            return false;
+        }
+        o.bytes += bytes.len();
+        // Pieces of at most 16 KiB: the emulator holds the grid's lock for one piece at a time.
+        for piece in bytes.chunks(CHUNK) {
+            o.chunks.push_back(piece.to_vec());
+        }
+        self.output_ready.notify_one();
+        true
+    }
+
+    /// The emulator's side: everything queued, waiting for some; `None` once closed and empty.
+    fn take_output(&self) -> Option<Vec<Vec<u8>>> {
+        let mut o = self.output.lock().ok()?;
+        while o.chunks.is_empty() {
+            if o.closed {
+                return None;
+            }
+            o = self.output_ready.wait(o).ok()?;
+        }
+        let chunks: Vec<Vec<u8>> = o.chunks.drain(..).collect();
+        o.bytes = 0;
+        self.output_room.notify_all();
+        Some(chunks)
+    }
+
+    /// Waits for the program's next input, a size change or close (the adapter's writer thread):
+    /// no polling, so a key reaches the program as soon as it is typed.
+    pub fn wait_input(&self, timeout: Option<std::time::Duration>) -> SessionEvent {
+        let Ok(mut i) = self.input.lock() else {
+            return SessionEvent::Close;
+        };
+        let deadline = timeout.map(|t| std::time::Instant::now() + t);
+        loop {
+            if i.closed {
+                return SessionEvent::Close;
+            }
+            if let Some((cols, rows)) = i.resize.take() {
+                return SessionEvent::Resize { cols, rows };
+            }
+            if !i.bytes.is_empty() {
+                return SessionEvent::Input(std::mem::take(&mut i.bytes));
+            }
+            i = match deadline {
+                None => match self.input_ready.wait(i) {
+                    Ok(i) => i,
+                    Err(_) => return SessionEvent::Close,
+                },
+                Some(d) => {
+                    let left = d.saturating_duration_since(std::time::Instant::now());
+                    if left.is_zero() {
+                        return SessionEvent::Timeout;
+                    }
+                    match self.input_ready.wait_timeout(i, left) {
+                        Ok((i, _)) => i,
+                        Err(_) => return SessionEvent::Close,
+                    }
+                }
+            };
+        }
+    }
+
+    /// Bytes for the program, without waiting (what `wait_input` would return as `Input`).
+    pub fn take_input(&self) -> Vec<u8> {
+        self.input.lock().map(|mut i| std::mem::take(&mut i.bytes)).unwrap_or_default()
+    }
+
+    fn send_input(&self, bytes: &[u8]) {
+        if let Ok(mut i) = self.input.lock()
+            && i.bytes.len() + bytes.len() <= MAX_INPUT
+        {
+            i.bytes.extend_from_slice(bytes);
+            self.input_ready.notify_all();
+        }
+    }
+
+    fn resize(&self, cols: u16, rows: u16) {
+        if let Ok(mut i) = self.input.lock() {
+            i.resize = Some((cols, rows));
+            self.input_ready.notify_all();
+        }
+    }
+
+    /// Ends the session: the writer wakes with `Close`, the reader's next write returns false, the
+    /// emulator thread stops once it has parsed what came.
+    pub fn close(&self) {
+        if let Ok(mut i) = self.input.lock() {
+            i.closed = true;
+            self.input_ready.notify_all();
+        }
+        if let Ok(mut o) = self.output.lock() {
+            o.closed = true;
+            self.output_ready.notify_all();
+            self.output_room.notify_all();
+        }
+    }
+
+    /// The program ended with `code` (the adapter, when the child exits): the terminal shows it
+    /// after the program's last output.
+    pub fn exited(&self, code: i32) {
+        if let Ok(mut e) = self.exit.lock() {
+            *e = Some(code);
+        }
+        // The emulator writes the notice after what is queued.
+        let _ = self.write_output(format!("\r\n\x1b[2m[process exited with code {code}]\x1b[0m").as_bytes());
+    }
+
+    /// The program's exit status, once it ended.
+    pub fn exit_code(&self) -> Option<i32> {
+        self.exit.lock().ok().and_then(|e| *e)
+    }
+}
+
+/// A program's terminal session: its grid, the emulator thread that writes it, and its
+/// [`SessionIo`], the meeting point with the program's pseudo-terminal. It outlives the items
+/// that show it.
 pub struct Session {
     pub shared: Arc<TermShared>,
-    feed: mpsc::Sender<Vec<u8>>,
-    input: Arc<Mutex<Vec<u8>>>,
+    io: Arc<SessionIo>,
 }
 
 impl std::fmt::Debug for Session {
@@ -582,54 +767,59 @@ impl std::fmt::Debug for Session {
     }
 }
 
-/// The most bytes of keys and pastes a session holds for its program (a paste is at most 1 MiB).
-pub const MAX_INPUT: usize = 1 << 20;
-
 impl Session {
     /// A session of `cols` × `rows` with its emulator thread.
     pub fn new(cols: u16, rows: u16) -> Session {
         let shared = TermShared::new(Grid::new(cols, rows, Cell::blank(FG, BG)));
-        let (feed, rx) = mpsc::channel::<Vec<u8>>();
-        let s2 = shared.clone();
+        let io = Arc::new(SessionIo::default());
+        let (s2, io2) = (shared.clone(), io.clone());
         let _ = std::thread::Builder::new().name("terminal-emulator".into()).spawn(move || {
             let mut vt = Vt::new();
-            while let Ok(first) = rx.recv() {
-                // What came meanwhile is parsed under one lock.
-                let mut more: Vec<Vec<u8>> = vec![first];
-                while let Ok(b) = rx.try_recv() {
-                    more.push(b);
+            // One piece per hold of the grid's lock: Content reads between them.
+            while let Some(chunks) = io2.take_output() {
+                for b in &chunks {
+                    s2.write(|g| vt.feed(g, b));
                 }
-                s2.write(|g| {
-                    for b in &more {
-                        vt.feed(g, b);
-                    }
-                });
             }
         });
-        Session { shared, feed, input: Arc::new(Mutex::new(Vec::new())) }
+        Session { shared, io }
     }
 
-    /// The program's output, to be parsed on the emulator thread.
-    pub fn feed(&self, bytes: Vec<u8>) {
-        let _ = self.feed.send(bytes);
+    /// The thread-safe side, for the Backend's adapter.
+    pub fn io(&self) -> Arc<SessionIo> {
+        self.io.clone()
     }
 
-    /// A sender of the program's output, for the thread that reads it (the Backend's session).
-    pub fn feeder(&self) -> mpsc::Sender<Vec<u8>> {
-        self.feed.clone()
+    /// The program's output (tests, and a feeder on this thread); blocks past
+    /// [`MAX_IN_FLIGHT`].
+    pub fn feed(&self, bytes: &[u8]) {
+        let _ = self.io.write_output(bytes);
     }
 
-    /// Bytes for the program (keys typed, text pasted), taken by whoever writes its input.
+    /// Bytes for the program (keys typed, text pasted).
     pub fn take_input(&self) -> Vec<u8> {
-        self.input.lock().map(|mut v| std::mem::take(&mut *v)).unwrap_or_default()
+        self.io.take_input()
+    }
+
+    /// A new size in cells: the grid takes it and the program is told.
+    pub fn resize(&self, cols: u16, rows: u16) {
+        self.shared.write(|g| g.resize(cols, rows));
+        self.io.resize(cols, rows);
+    }
+
+    /// The program's exit status, once it ended.
+    pub fn exit_code(&self) -> Option<i32> {
+        self.io.exit_code()
     }
 
     fn send(&self, bytes: &[u8]) {
-        if let Ok(mut v) = self.input.lock()
-            && v.len() + bytes.len() <= MAX_INPUT
-        {
-            v.extend_from_slice(bytes);
-        }
+        self.io.send_input(bytes);
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.io.close();
     }
 }
 
@@ -666,9 +856,11 @@ impl SessionStore {
         self.sessions.borrow().get(key).cloned()
     }
 
-    /// Ends a session: its emulator thread stops.
+    /// Ends a session: the program is told to end and its emulator thread stops.
     pub fn close(&self, key: &str) {
-        self.sessions.borrow_mut().remove(key);
+        if let Some(s) = self.sessions.borrow_mut().remove(key) {
+            s.io.close();
+        }
     }
 }
 
@@ -774,6 +966,41 @@ mod tests {
         vt.feed(&mut g, b"\x1b[3;1H\x1b[K");
         assert_eq!(screen(&g)[2], "");
         assert_eq!(g.cursor, (2, 0));
+    }
+
+    /// The meeting point with the program: output bounded in flight, keys, size and close woken.
+    #[test]
+    fn a_session_bounds_its_output_and_wakes_its_writer() {
+        let s = Session::new(20, 4);
+        let io = s.io();
+        // The writer wakes for keys, a resize and close; nothing to poll.
+        let w = io.clone();
+        let writer = std::thread::spawn(move || {
+            let mut got = Vec::new();
+            loop {
+                match w.wait_input(Some(std::time::Duration::from_secs(5))) {
+                    SessionEvent::Close | SessionEvent::Timeout => break,
+                    e => got.push(e),
+                }
+            }
+            got
+        });
+        s.send(b"ls\r");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        s.resize(30, 5);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        // Output: a lot of it, never more than the bound in flight.
+        for _ in 0..64 {
+            assert!(io.write_output(&[b'x'; 16 * 1024]));
+            assert!(io.output.lock().unwrap().bytes <= MAX_IN_FLIGHT);
+        }
+        io.exited(3);
+        assert_eq!(s.exit_code(), Some(3));
+        io.close();
+        let got = writer.join().unwrap();
+        assert_eq!(got, vec![SessionEvent::Input(b"ls\r".to_vec()), SessionEvent::Resize { cols: 30, rows: 5 }]);
+        assert!(!io.write_output(b"after"), "closed");
+        assert_eq!(s.shared.read(|g| (g.cols(), g.rows())), (30, 5));
     }
 
     #[test]

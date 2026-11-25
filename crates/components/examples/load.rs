@@ -357,7 +357,7 @@ fn terminal_flood() -> String {
     d.w().add_item(1, "Terminal", tools.builder(Kind::Terminal(def)));
     d.place(1, [0.0, 0.0], [1800.0, 1100.0], Lod::Live);
     d.pump();
-    let feeder = tools.sessions.session("flood").expect("the session").feeder();
+    let feeder = tools.sessions.session("flood").expect("the session").io();
     let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let s2 = stop.clone();
     let writer = std::thread::spawn(move || {
@@ -370,7 +370,8 @@ fn terminal_flood() -> String {
                 i += 1;
             }
             sent += chunk.len();
-            if feeder.send(chunk).is_err() {
+            // Blocks while the emulator is behind: the program waits, nothing piles up.
+            if !feeder.write_output(&chunk) {
                 break;
             }
             // About 160 MiB/s at most: what a fast program prints.
@@ -454,6 +455,40 @@ fn composition_events() -> String {
     format!("a composition hearing \"Date selected\" and driving another: median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs of Content time per event (both answer; {rm:.0} computations); the two documents checked and compiled on a worker in {cm:.1} µs; {per:.1} KB per counter composition built")
 }
 
+/// An item of 50 parts: a composition against a built-in template of 50 labels (`05e` §9: "a
+/// template, exactly like a built-in card's"). Content time to build one item of each.
+fn composition_against_builtin() -> String {
+    use lince_components::composition::{composition, decode};
+    let parts: Vec<String> = (0..50).map(|i| format!(r#"{{"id":"p{i}","position":[{},{}],"size":[120,20],"component":{{"kind":"text","text":"Part {i}"}}}}"#, (i % 5) * 130, (i / 5) * 24)).collect();
+    let doc = format!(r#"{{"format":"lince.custom_component","composition":{{"name":"Fifty","parts":[{}]}}}}"#, parts.join(","));
+    let compiled = Arc::new(decode(&doc).expect("valid"));
+    let mut d = double([8000.0, 8000.0]);
+    let tpl = {
+        let mut t = d.w().template("fifty");
+        let root = t.node(None, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE);
+        for i in 0..50 {
+            t.label(root, LayoutStyle::default(), ink(13.0), &format!("Part {i}"));
+        }
+        t.compile()
+    };
+    let (mut builtin, mut comp) = (Vec::new(), Vec::new());
+    for k in 0..60u32 {
+        let item = 1000 + k;
+        d.w().add_item(item, "Built-in", Rc::new(move |w: &mut World, _, root| {
+            w.instantiate(tpl, root, 0);
+        }));
+        let (us, _) = timed(&mut d, |d| d.place(item, [(k % 10) as f32 * 700.0, (k / 10) as f32 * 300.0], [650.0, 260.0], Lod::Live));
+        builtin.push(us);
+        let item = 2000 + k;
+        d.w().add_item(item, "Composition", composition(compiled.clone()));
+        let (us, _) = timed(&mut d, |d| d.place(item, [(k % 10) as f32 * 700.0, 2000.0 + (k / 10) as f32 * 300.0], [650.0, 260.0], Lod::Live));
+        comp.push(us);
+    }
+    let (bm, bp, _) = spread(builtin);
+    let (cm, cp, _) = spread(comp);
+    format!("an item of 50 parts built: a built-in template median {bm:.1} µs (p95 {bp:.1}), a composition median {cm:.1} µs (p95 {cp:.1}) of Content time")
+}
+
 fn main() {
     for run in 0..3 {
         println!("run {run}:");
@@ -466,5 +501,6 @@ fn main() {
         println!("  {}", editor_typing());
         println!("  {}", terminal_flood());
         println!("  {}", composition_events());
+        println!("  {}", composition_against_builtin());
     }
 }

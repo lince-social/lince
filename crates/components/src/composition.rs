@@ -16,6 +16,8 @@ use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, World};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use rustc_hash::FxHashMap;
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -1041,12 +1043,37 @@ fn ink(size: f32) -> TextStyle {
 
 /// The builder of a compiled composition: real rows, like any tool's.
 pub fn composition(compiled: Arc<Compiled>) -> Builder {
-    Rc::new(move |w: &mut World, _item: ItemId, root: NodeIdx| instantiate(w, root, &compiled))
+    Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| instantiate(w, item, root, &compiled, &Parts::default()))
+}
+
+/// Builders of the part kinds other crates' tools provide (a calendar from the boards), by the
+/// kind's name in the document (`calendar`, `karma`, `frequency`, `transfer`, `area`). The Program
+/// registers them; a part of a kind nobody registered shows its frame and name.
+#[derive(Clone, Default)]
+pub struct Parts {
+    builders: Rc<RefCell<FxHashMap<Arc<str>, Builder>>>,
+}
+
+impl std::fmt::Debug for Parts {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Parts").field("kinds", &self.builders.borrow().len()).finish()
+    }
+}
+
+impl Parts {
+    /// Parts of `kind` are built by `builder`, under the part's node, in the composition's item.
+    pub fn register(&self, kind: &str, builder: Builder) {
+        self.builders.borrow_mut().insert(Arc::from(kind), builder);
+    }
+
+    fn get(&self, kind: &str) -> Option<Builder> {
+        self.builders.borrow().get(kind).cloned()
+    }
 }
 
 /// Builds a compiled composition's rows under `root`, its values and its listeners in the
 /// current scope.
-fn instantiate(w: &mut World, root: NodeIdx, compiled: &Arc<Compiled>) {
+fn instantiate(w: &mut World, item: ItemId, root: NodeIdx, compiled: &Arc<Compiled>, parts: &Parts) {
     let scope = w.current_scope();
     let mut slots = vec![w.signal(Val::Text(Arc::from("")))];
     for _ in &compiled.values {
@@ -1057,7 +1084,7 @@ fn instantiate(w: &mut World, root: NodeIdx, compiled: &Arc<Compiled>) {
     }
     let inst = Rc::new(Instance { compiled: compiled.clone(), slots, scope });
     let frame = w.node(root, NodeKind::Box, LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual { fill: rgba(248, 248, 250, 255), radius: 8.0, ..Visual::NONE });
-    build_parts(w, &inst, frame, &compiled.parts);
+    build_parts(w, &inst, frame, &compiled.parts, item, parts);
 }
 
 /// What a composition item shows (plain data): its saved document.
@@ -1075,6 +1102,8 @@ pub type Checked = Option<Result<Arc<Compiled>, Arc<str>>>;
 #[derive(Default)]
 pub struct CompositionStore {
     checked: lince_content::view_state::PerItem<Signal<Checked>>,
+    /// The part kinds other tools provide.
+    pub parts: Parts,
 }
 
 impl std::fmt::Debug for CompositionStore {
@@ -1099,6 +1128,7 @@ impl CompositionStore {
 /// (CC14, CC17); until then the item says so, and a rejected document shows its reason.
 pub fn composition_in(def: CompositionDef, store: Rc<CompositionStore>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
+        let parts = store.parts.clone();
         let body = def.body.clone();
         let checked = *store.checked.get_or_make(w, item, move |w| {
             let s: Signal<Checked> = w.signal(None);
@@ -1114,12 +1144,12 @@ pub fn composition_in(def: CompositionDef, store: Rc<CompositionStore>) -> Build
                 let n = w.label(root, LayoutStyle::default().pad(8.0), ink(13.0), &format!("This composition cannot be shown: {e}"));
                 w.semantics(n, Semantics { role: Role::Label, ..Default::default() });
             }
-            Some(Ok(c)) => instantiate(w, root, &c),
+            Some(Ok(c)) => instantiate(w, item, root, &c, &parts),
         });
     })
 }
 
-fn build_parts(w: &mut World, inst: &Rc<Instance>, parent: NodeIdx, parts: &[CPart]) {
+fn build_parts(w: &mut World, inst: &Rc<Instance>, parent: NodeIdx, parts: &[CPart], item: ItemId, kinds: &Parts) {
     for p in parts {
         let mut l = LayoutStyle::default().w(Sizing::Fixed(p.size[0])).h(Sizing::Fixed(p.size[1]));
         l.free_pos = p.position;
@@ -1147,16 +1177,24 @@ fn build_parts(w: &mut World, inst: &Rc<Instance>, parent: NodeIdx, parts: &[CPa
                 b
             }
             CKind::Record { record } => w.label(parent, l, ink(13.0), record),
-            CKind::Placeholder(kind) => {
-                let b = w.node(parent, NodeKind::Box, l.pad(6.0), Visual { fill: rgba(240, 240, 244, 255), border: 1.0, border_colour: rgba(200, 204, 214, 255), radius: 6.0, ..Visual::NONE });
-                w.label(b, LayoutStyle::default(), ink(12.0), kind);
-                b
-            }
+            CKind::Placeholder(kind) => match kinds.get(&kind.to_lowercase()) {
+                // Another crate's tool, built under the part's node.
+                Some(b) => {
+                    let n = w.node(parent, NodeKind::Box, l, Visual::NONE);
+                    b(w, item, n);
+                    n
+                }
+                None => {
+                    let b = w.node(parent, NodeKind::Box, l.pad(6.0), Visual { fill: rgba(240, 240, 244, 255), border: 1.0, border_colour: rgba(200, 204, 214, 255), radius: 6.0, ..Visual::NONE });
+                    w.label(b, LayoutStyle::default(), ink(12.0), kind);
+                    b
+                }
+            },
             CKind::Nested(c) => {
                 let mut fl = l;
                 fl.dir = Dir::Free;
                 let b = w.node(parent, NodeKind::Box, fl, Visual::NONE);
-                build_parts(w, inst, b, &c.parts);
+                build_parts(w, inst, b, &c.parts, item, kinds);
                 b
             }
         };

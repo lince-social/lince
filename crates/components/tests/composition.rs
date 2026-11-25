@@ -106,3 +106,26 @@ fn a_hostile_composition_shows_why_it_is_rejected_and_builds_nothing() {
     open(&mut d, &tools, 3, &huge, 400.0);
     assert!(text_of(&d, 3).join(" ").contains("256 KiB"));
 }
+
+/// A part of a kind another crate's tool provides is built by the tool the Program registered: a
+/// calendar part inside a composition, heard by the composition's own text part.
+#[test]
+fn a_calendar_part_is_built_by_the_tool_the_program_registered() {
+    let (mut d, tools, boards) = setup();
+    boards.set_today(d.w(), days_from_civil(2026, 11, 24));
+    tools.compositions.parts.register("calendar", boards.builder(Board::Calendar(CalendarDef::new(81))));
+    let doc = r#"{"format":"lince.custom_component","composition":{"name":"Habit calendar","parts":[
+      {"id":"cal","size":[840,680],"component":{"kind":"calendar"}},
+      {"id":"title","position":[0,690],"size":[260,24],"component":{"kind":"text","text":""},
+       "settings":{"text":"=\"Chosen: \" + day"},
+       "events":[{"event":"Date selected","action":{"action":"composition.set","value":"day","to":"=event"}}]}
+    ]}}"#;
+    d.w().add_item(2, "Composition", tools.builder(Tool::Composition(CompositionDef { body: Arc::from(doc) })));
+    d.place(2, [0.0, 0.0], [860.0, 730.0], Lod::Live);
+    d.pump();
+    d.pump();
+    d.attach();
+    d.click(Role::Button, "Select 2026-11-10").unwrap();
+    d.pump();
+    assert!(text_of(&d, 2).contains(&"Chosen: 2026-11-10".to_string()), "{:?}", text_of(&d, 2));
+}

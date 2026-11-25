@@ -11,5 +11,6 @@ pub mod gesture;
 pub mod held;
 pub mod hits;
 pub mod keyboard;
+pub mod latency;
 pub mod programs;
 pub mod route;

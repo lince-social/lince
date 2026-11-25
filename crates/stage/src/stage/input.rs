@@ -18,6 +18,7 @@ use crate::input::camera::{Slide, WHEEL_KEEP_NS, wheel_zoom};
 use crate::input::gesture::{self, Gesture, Mode, Under};
 use crate::input::held::{HeldBack, HeldKey, HeldOld};
 use crate::input::hits::ItemHits;
+use crate::input::latency::{InputTrace, TRACES, Traced};
 use crate::input::keyboard::{KEY_ESCAPE, Keyboard, KeymapError};
 pub use crate::input::programs::{PadGesture, PointerConstraint, TouchPhase};
 use crate::input::programs::confine;
@@ -270,6 +271,11 @@ pub(crate) struct Seat {
     /// Per output, the hit geometry the Stage changed since that output's last flip, with the
     /// values its screen still shows (C12.3).
     pub held: Vec<HeldBack>,
+    /// Inputs with a visible reaction, newest last, for the latency split (`input::latency`).
+    pub traces: std::collections::VecDeque<InputTrace>,
+    /// The Stage changed something visible for the input being handled (a camera, a scroll, a
+    /// placement the pointer drags).
+    pub reacted: bool,
     deliveries: Vec<Delivery<RoutedEv>>,
 }
 
@@ -343,6 +349,8 @@ impl Default for Seat {
             cursor_images: std::collections::HashMap::new(),
             cursor_sent: Vec::new(),
             held: Vec::new(),
+            traces: std::collections::VecDeque::new(),
+            reacted: false,
             deliveries: Vec::new(),
         }
     }
@@ -620,6 +628,8 @@ impl<H: Host> Stage<H> {
         };
         self.seat.output = o;
         self.seat.pos = pos;
+        let (t_stage, seq0, grab0) = (now_ns(), self.input_seq, self.seat.grab);
+        self.seat.reacted = false;
         if self.seat.program_drag {
             // A program's drag: motion and the release go to the glue with the target under the
             // pointer; nothing native happens meanwhile.
@@ -638,6 +648,17 @@ impl<H: Host> Stage<H> {
             PointerCtl::Wheel { steps } => self.pointer_axis(o, pos, AxisFrame::wheel(steps), t_dev),
             PointerCtl::Axis(frame) => self.pointer_axis(o, pos, frame, t_dev),
             PointerCtl::Gesture(g) => self.pointer_gesture(o, pos, g, t_dev),
+        }
+        // The latency trace: a Stage-only reaction (a pan, a drag, a wheel step) or a press that
+        // went to native content.
+        let traced = match kind {
+            PointerCtl::Motion | PointerCtl::Relative { .. } if self.seat.reacted && matches!(grab0, Grab::Pan { .. } | Grab::Move { .. } | Grab::Resize { .. }) => Some((InputClass::Motion, true)),
+            PointerCtl::Wheel { .. } | PointerCtl::Axis(_) if self.seat.reacted => Some((InputClass::Wheel, true)),
+            PointerCtl::Press { .. } if self.input_seq > seq0 && matches!(self.seat.grab, Grab::Content { .. }) => Some((InputClass::Button, false)),
+            _ => None,
+        };
+        if let Some((class, stage_only)) = traced {
+            self.trace(InputTrace { seq: self.input_seq, class, stage_only, output: o as u8, t_dev, t_stage, t_routed: now_ns(), t_answered: 0 });
         }
         self.flush_deliveries();
         self.arm_dirty(now_ns());
@@ -1147,6 +1168,7 @@ impl<H: Host> Stage<H> {
                             moved = true;
                         }
                     }
+                    self.seat.reacted |= moved;
                     if moved && let Some(row) = self.item_row(item) {
                         let b = crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * self.shell.placements.half_ext[row as usize][0], 2.0 * self.shell.placements.half_ext[row as usize][1]);
                         self.damage_row(row, &b);
@@ -1200,6 +1222,7 @@ impl<H: Host> Stage<H> {
             return;
         }
         self.hold_back_camera(view);
+        self.seat.reacted = true;
         if let Some(s) = self.seat.slides.get_mut(view as usize) {
             *s = None;
         }
@@ -1215,6 +1238,7 @@ impl<H: Host> Stage<H> {
 
     /// Moves a placement so its centre is at (x, y): item or window.
     pub(crate) fn move_row(&mut self, row: Row, x: f64, y: f64) {
+        self.seat.reacted = true;
         match self.shell.placements.content[row as usize] {
             ContentRef::Native(item) => self.move_item(item, x, y),
             _ => {
@@ -1236,6 +1260,7 @@ impl<H: Host> Stage<H> {
     /// Gives a placement a new box size and centre: an item gets a `Configure`, a window a new
     /// size (its tree stays; the Compositor configures the program).
     pub(crate) fn resize_row(&mut self, row: Row, size: [f32; 2], centre: [f64; 2]) {
+        self.seat.reacted = true;
         match self.shell.placements.content[row as usize] {
             ContentRef::Native(item) => {
                 self.resize_item(item, size);
@@ -1265,6 +1290,7 @@ impl<H: Host> Stage<H> {
     /// [`Stage::raw_key`].
     #[allow(clippy::too_many_arguments, reason = "the fields of one key event, as the keymap resolved it")]
     pub(crate) fn key_event(&mut self, keysym: u32, code: u32, pressed: bool, repeat: bool, mods: Mods, text: Option<Box<str>>, t_dev: Ns) -> InputSeq {
+        let t_stage = now_ns();
         self.seat.mods = mods;
         self.input_seq += 1;
         let seq = self.input_seq;
@@ -1280,11 +1306,17 @@ impl<H: Host> Stage<H> {
         let masks = self.seat.keyboard.masks();
         // A capturing or modal shell item takes the keys before the focus (`05d` §6 steps 1, 5).
         let at = self.key_owner().map(Target::Native);
+        let native = at.is_some() || self.seat.router.focus().is_native();
         let ev = Ordered { seq, time: t_dev, at, ev: RoutedEv::Key { keysym, code, pressed, repeat, mods, text, masks } };
         let mut out = std::mem::take(&mut self.seat.deliveries);
         self.seat.router.route(ev, now_ns(), &mut out);
         self.seat.deliveries = out;
         self.flush_deliveries();
+        // A key press for native content (a field) is answered by Content's transaction.
+        if pressed && native {
+            let output = self.seat.output as u8;
+            self.trace(InputTrace { seq, class: InputClass::Key, stage_only: false, output, t_dev, t_stage, t_routed: now_ns(), t_answered: 0 });
+        }
         seq
     }
 
@@ -1504,6 +1536,17 @@ impl<H: Host> Stage<H> {
     /// A transaction's input part (C12.2): hit maps, the focus Content reports, a hand-off of
     /// focus away from native content, the input-method state, and what it covers.
     pub(crate) fn apply_txn_input(&mut self, txn: &lince_wire::Txn) {
+        // Traced inputs this transaction answers.
+        let now = now_ns();
+        for t in self.seat.traces.iter_mut().rev() {
+            if t.stage_only || t.seq > txn.covers_input {
+                continue;
+            }
+            if t.t_answered != 0 {
+                break;
+            }
+            t.t_answered = now;
+        }
         if let Some(focused) = txn.focused {
             // Content moved focus inside native content: the record follows.
             let to = focused.map_or(Target::None, Target::Native);
@@ -2206,6 +2249,24 @@ fn item_point(pose: &crate::shell::placements::Pose, half: [f32; 3], world: [f64
     }
     let (dx, dy) = (world[0] - origin[0], world[1] - origin[1]);
     Some([((d * dx - c * dy) / det) as f32, ((a * dy - b * dx) / det) as f32])
+}
+
+impl<H: Host> Stage<H> {
+    // ── input-to-frame latency (input::latency) ─────────────────────────────────────────────
+
+    fn trace(&mut self, t: InputTrace) {
+        if self.seat.traces.len() >= TRACES {
+            self.seat.traces.pop_front();
+        }
+        self.seat.traces.push_back(t);
+    }
+
+    /// Every traced input, oldest first, with where its time went once a frame that shows it has
+    /// flipped (`input::latency`).
+    pub fn input_latency(&self) -> Traced {
+        let recs: Vec<Vec<crate::measure::FrameRec>> = self.outputs.iter().map(|o| o.recs.iter().copied().collect()).collect();
+        self.seat.traces.iter().map(|t| (*t, recs.get(t.output as usize).and_then(|r| t.split(r)))).collect()
+    }
 }
 
 /// Hit maps of an item: the field of `ItemContent`.

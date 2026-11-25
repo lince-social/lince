@@ -16,7 +16,8 @@
 //!   0.5 ms, with a check for pending input between units.
 //!
 //! A key event appends a character to the focused item's title and re-encodes that one label:
-//! the typing path of the proof.
+//! the typing path of the proof. A press on an item (its summary carries one region over its box)
+//! toggles its frame's colour, a pressed look, and re-encodes its summary: the press path.
 
 use crate::geom::Rect;
 use crate::gpu::ArenaWriter;
@@ -336,6 +337,18 @@ impl Content {
                     self.build_summary(item);
                 }
             }
+            UiEvent::Pointer { seq, item, kind: lince_wire::PointerKind::Press { .. }, .. } => {
+                self.covers_input = self.covers_input.max(seq);
+                let Some(it) = self.items.get_mut(item as usize) else {
+                    return;
+                };
+                // The pressed look: the frame's colour toggles; encoded in this turn.
+                it.frame_colour ^= 0x0030_3030;
+                if it.has_summary || it.demand >= Lod::Summary {
+                    self.build_summary(item);
+                }
+            }
+            UiEvent::Pointer { seq, .. } => self.covers_input = self.covers_input.max(seq),
             UiEvent::Block { index, grant } => {
                 self.writer.attach(index, grant);
                 self.alloc.add_block(index);
@@ -485,7 +498,9 @@ impl Content {
             }
             None => Rect::from_xywh(0.0, 0.0, size[0], size[1]),
         };
-        self.txn.items.push(ItemUpdate { item, chunks: vec![ChunkPatch::Summary { range, bounds, flags: chunk_flags::HAS_TEXT, glyph_uses }], props, ..Default::default() });
+        // One region over the box, so presses reach the item (swapped with the chunk, N1).
+        let hit = Some(Arc::new(lince_wire::HitMap::new(vec![lince_wire::HitRegion::rect([0.0, 0.0, size[0], size[1]], lince_wire::NodeRef(1), 1, lince_wire::hit_flags::CLICK, lince_wire::CursorShape::Pointer)])));
+        self.txn.items.push(ItemUpdate { item, chunks: vec![ChunkPatch::Summary { range, bounds, flags: chunk_flags::HAS_TEXT, glyph_uses }], props, hit, ..Default::default() });
     }
 
     /// Pushes the open transaction if it holds anything.

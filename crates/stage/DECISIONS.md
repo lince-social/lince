@@ -871,6 +871,43 @@ differently from what it says; **interim** something that stands in until a late
   promotes the rows that came to rest in view. Under `GlidePolicy::Snap` rows carry no `GLIDE`
   and only the core rule applies.
 
+- **DS-23 — Input-to-frame latency is traced per input and split by stage** (`02f` Part 17's
+  causality; the owner's priority; `input::latency`). Every input with a visible reaction is
+  traced: a pan, a drag or a wheel step (the Stage's reaction alone: its first frame is the first
+  latched after the reaction was applied), a press on a native control or a key for native content
+  (Content's answer: its first frame is the first whose transactions cover the input's sequence).
+  The split joins the trace with the output's frame records: device → Stage, Stage → Content →
+  back (until the covering transaction is applied), the wait for the latch, compose (latch to
+  submit) and submit → flip. Measured on the null host at 60 Hz (`tests/latency_null.rs`, ignored;
+  24 November 22:10–22:11, three runs; not quiet: another workstream's engine build at 520 % CPU,
+  load average 10.8–11.1, the owner's Lince at 168 %, package 93 °C, CPU 2.9 GHz), medians of the
+  three runs' medians [range], µs:
+
+  | | device → Stage | Stage → Content → back | wait for the latch | compose | submit → flip | total (p95) |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | pan (600 moves) | 22 [19–23] | — | 8,789 [8,528–8,793] | 53 [49–54] | 1,424 [1,420–1,425] | 10,245 [10,165–10,277] (17,566) |
+  | press (100) | 57 [56–60] | 183 [175–185] | 8,958 [8,865–9,143] | 75 [75–76] | 1,371 [1,366–1,379] | 12,674 [11,439–13,097] (28,020) |
+  | key (100) | 63 [63–63] | 759 [710–763] | 9,338 [9,137–10,359] | 77 [76–79] | 1,359 [1,354–1,364] | 10,903 [10,840–11,666] (18,781) |
+
+  Reading: the Stage's own share (reading, routing, composing) is under 0.15 ms and Content's
+  round trip 0.2–0.8 ms with the stand-in (the key re-shapes its label); the wait for the latch is
+  half a period on average, and submit → flip is the lead at its minimum (1.5 ms). What is left is
+  the refresh: only a variable refresh rate (flip when ready), a higher refresh or a shorter lead
+  takes it down — the clock's and the KMS host's levers, not the shell's. Under this load the
+  p95 of device → Stage (0.3–3 ms) and of a press's submit → flip (one period, about 5 % of
+  presses) show the threads being descheduled; a quiet measurement and the GPU hosts (render's
+  proof) come next. The stand-in Content now answers a press with a pressed look and publishes a
+  hit region over each summary, so the press path can be measured.
+
+- **DS-24 — Readability is a matter of scale, not of size** (fix; C3 `classify`; found by the
+  Elements workstream: a 22 × 22 corner mark pinned to the screen stayed a proxy, got no hit map,
+  and its toolbar's reveal never fired). `classify` returned a proxy for any box under
+  40 × 14 logical px before it looked at `MUST_BE_LIVE` or at the content scale. Now a must-be-live
+  element is Live; an element whose content scale reaches the Live threshold (0.45, hysteresis
+  0.8) is Live whatever its size — a small button at zoom 1, every element pinned to the screen at
+  scale 1; only below that scale does a box need room for a label (40 × 14, hysteresis 0.8) to be
+  a summary, and with less it is a proxy.
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

@@ -1347,6 +1347,9 @@ impl<H: Host> Stage<H> {
                 StageCtl::Cursor { output, reply } => {
                     let _ = reply.send(self.take_cursor_update(output as usize));
                 }
+                StageCtl::Latency { reply } => {
+                    let _ = reply.send(self.input_latency());
+                }
                 StageCtl::HitProbe { item, reply } => {
                     let _ = reply.send(self.hit_probe(item));
                 }

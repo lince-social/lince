@@ -39,24 +39,29 @@ pub mod thresholds {
 ///
 /// `s_w`, `s_h`: size of the item's box on the viewing output in logical px. `e`: content
 /// scale. `live_bias`: the flat governor's factor on the Live threshold (1.0 normally).
+///
+/// Readability is a matter of scale, not of size (DS-24): an element whose content scale is at
+/// least the Live threshold is Live whatever its size — a 22 × 22 button at zoom 1, a corner
+/// mark pinned to the screen — and one that must be live always is. Only below that scale does
+/// the box need room for a label to be a summary; with less it is a proxy.
 #[inline]
 pub fn classify(prev: Lod, s_w: f32, s_h: f32, e: f32, hidden: bool, must_be_live: bool, live_bias: f32) -> Lod {
     use thresholds::*;
     if hidden {
         return Lod::Hidden;
     }
-    let label_k = if prev >= Lod::Summary { HYSTERESIS } else { 1.0 };
-    if s_w < LABEL_MIN_W * label_k || s_h < LABEL_MIN_H * label_k {
-        return Lod::Proxy;
-    }
     if must_be_live {
         return Lod::Live;
     }
     let live_k = if prev == Lod::Live { HYSTERESIS } else { 1.0 };
-    if e < LIVE_SCALE * live_bias * live_k {
-        return Lod::Summary;
+    if e >= LIVE_SCALE * live_bias * live_k {
+        return Lod::Live;
     }
-    Lod::Live
+    let label_k = if prev >= Lod::Summary { HYSTERESIS } else { 1.0 };
+    if s_w < LABEL_MIN_W * label_k || s_h < LABEL_MIN_H * label_k {
+        return Lod::Proxy;
+    }
+    Lod::Summary
 }
 
 /// What is asked of Content for a placement (C3 `demand`): Live content is requested one zoom
@@ -507,10 +512,13 @@ mod tests {
         // Live from content scale 0.45.
         assert_eq!(c(Lod::Summary, 200.0, 80.0, 0.449), Lod::Summary);
         assert_eq!(c(Lod::Summary, 200.0, 80.0, 0.45), Lod::Live);
-        // Hidden wins; must-be-live wins over the scale but not over the size.
+        // Hidden wins; must-be-live wins over the scale and the size.
         assert_eq!(classify(Lod::Live, 500.0, 500.0, 1.0, true, true, 1.0), Lod::Hidden);
         assert_eq!(classify(Lod::Summary, 100.0, 50.0, 0.1, false, true, 1.0), Lod::Live);
-        assert_eq!(classify(Lod::Summary, 10.0, 5.0, 0.1, false, true, 1.0), Lod::Proxy);
+        assert_eq!(classify(Lod::Summary, 10.0, 5.0, 0.1, false, true, 1.0), Lod::Live);
+        // Readable at its scale: Live whatever its size (a 22 × 22 button at zoom 1).
+        assert_eq!(c(Lod::Hidden, 22.0, 22.0, 1.0), Lod::Live);
+        assert_eq!(c(Lod::Hidden, 22.0, 22.0, 0.2), Lod::Proxy, "too small for a label when zoomed out");
     }
 
     #[test]

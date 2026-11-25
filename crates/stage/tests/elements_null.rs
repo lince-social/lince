@@ -213,3 +213,33 @@ fn dismiss_gives_the_keyboard_back_to_what_had_it_when_content_moved_it() {
     wait("back to the card", || focus(&mut stage) == Some(card));
     stage.stop().expect("clean stop");
 }
+
+#[test]
+fn a_small_element_is_live_when_readable_pinned_or_on_the_canvas_at_zoom_one() {
+    let (mut stage, mut content, [_card, _toolbar, corner]) = start();
+    let lod_of = |stage: &mut StageHandle, view: u32, row: u32| {
+        stage.send(StageCtl::Redraw { output: 0 });
+        stage.probe(view).and_then(|p| p.visible.iter().find(|v| v.0 == row).map(|v| v.1))
+    };
+    // The 22 × 22 corner (row 2) on the canvas at zoom 1: readable, so Live, not a proxy.
+    wait("live on the canvas", || lod_of(&mut stage, 0, 2) == Some(lince_wire::Lod::Live));
+    // Pinned to the screen: Live there too, asked of Content, and a press on it reaches it.
+    send(&mut content, 2, |t| t.shell.push(ShellRequest::Pin { item: corner, pin: pin([0.0, 1.0], [0.0, 0.0]) }));
+    wait("live on the screen", || lod_of(&mut stage, 1, 2) == Some(lince_wire::Lod::Live));
+    let mut evs = Vec::new();
+    wait("Live demand", || {
+        while let Some(e) = content.ui_rx.recv() {
+            evs.push(e);
+        }
+        evs.iter().any(|e| matches!(e, UiEvent::Demand { item, level: lince_wire::Lod::Live, .. } if *item == corner))
+    });
+    // Its 22 × 22 box at the bottom-left corner (0–22, 458–480).
+    stage.send(StageCtl::Pointer { output: 0, pos: [11.0, 469.0], kind: PointerCtl::Press { button: button::LEFT } });
+    wait("the press", || {
+        while let Some(e) = content.ui_rx.recv() {
+            evs.push(e);
+        }
+        evs.iter().any(|e| matches!(e, UiEvent::Pointer { item, kind: PointerKind::Press { .. }, .. } if *item == corner))
+    });
+    stage.stop().expect("clean stop");
+}

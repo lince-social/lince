@@ -115,6 +115,8 @@ pub enum StageCtl {
     Outputs { reply: mpsc::Sender<Vec<crate::host::OutputDesc>> },
     /// Takes the cursor change for an output's next commit (`Stage::take_cursor_update`).
     Cursor { output: u8, reply: mpsc::Sender<crate::host::CursorUpdate> },
+    /// Every traced input with its latency split (`Stage::input_latency`).
+    Latency { reply: mpsc::Sender<crate::input::latency::Traced> },
     /// Keyboard focus to an item, the camera sliding to it and tracking it (`05u` #35).
     FocusFollow { item: ItemId },
     /// What the Stage holds about an item's hit maps, the focus and the newest `Txn::ime`.

@@ -28,8 +28,12 @@ threads). Shared with render, additive edits only: `src/lib.rs`, `src/stage/mod.
 | Cards for owners: grid, groups, graph through Dynamics, Areas inside owners | `stage/cards.rs`, `shell/arrange.rs` | built, tested (`tests/cards_null.rs`, `tests/graph_null.rs`); D-80, DS-9–DS-13 |
 | Saving the user's changes (J-21) | `shell/saved.rs` | built, tested; DS-8, DS-11 |
 | Overlay views (the screen layer) | `stage/input.rs`, `shell/view.rs` | built, tested (`tests/overlay_null.rs`); DS-12 |
-| Element rules: cover, visibility, stacking, popups, edit mode, modal and capture | `shell/screen.rs`, `lince_wire::screen` | built, tested (`tests/shell_null.rs`); DS-15; being generalised to properties of any element (`05u` #38) |
-| Elements Content declares itself: `UiEvent::ItemBlock`, `ShellRequest::Declare` | `shell/declare.rs` | built, tested (`tests/shell_null.rs`) |
+| Element properties of any placement (`05u` #38): pinned to the screen (anchor plus offset), fill, layer, visibility, reveal, popups anchored to a control, edit mode, modal and capture; the screen layer per output | `shell/screen.rs`, `lince_wire::screen` | built, tested (`tests/elements_null.rs`, `tests/shell_null.rs`); DS-15, DS-16, DS-18, DS-19 |
+| Elements Content declares itself: `UiEvent::ItemBlock`, `ShellRequest::Declare` | `shell/declare.rs` | built, tested (`tests/shell_null.rs`); DS-17 |
+| The physical session's host events (KMS host P-1 … P-10): presentable, output changed, session, touch, tablet, lid, cursor-only commits' Stage side, VT switch, LEDs, vblank time | `host/mod.rs`, `stage/input.rs` (`host_event`) | built, tested (`tests/host_null.rs`); DS-20; the clock side of cursor-only commits is render's |
+| Held-back geometry: a press reads what its output shows (C12.3) | `input/held.rs`, `stage/input.rs` | built, tested (`tests/input_null.rs`); DS-21; Dynamics poses sampled in compose wait for render's hook |
+| Demand during motion: nearest first, Live only at rest and inside the core | `shell/view.rs` | built, tested (unit); DS-22 |
+| Input-to-frame latency traces, split by stage | `input/latency.rs`, `stage/input.rs` | built, tested (`tests/latency_null.rs`); measured on the null host; DS-23 |
 | Watchdog | `watchdog.rs` | built; D-78 |
 
 ### Building and testing
@@ -39,24 +43,29 @@ Inside the development shell, with the shared guard (`07` §3–4):
 ```
 nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/lince/target/next-shell CARGO_BUILD_JOBS=2 \
   /home/user/git/lince-social/lince/.agents/reports/interface-architecture/tools/cargo-guarded.sh shell \
-  test -p lince-stage --lib --test input_null --test shell_null --test cards_null --test graph_null \
-  --test overlay_null --test keyboard_null --test surfaces_null --test images_null --test null_host
+  test -p lince-stage --lib --test input_null --test shell_null --test elements_null --test host_null \
+  --test cards_null --test graph_null --test overlay_null --test keyboard_null --test surfaces_null \
+  --test images_null --test null_host --test latency_null
 ```
 
 and `clippy -p lince-stage -p lince-wire --all-targets` the same way. The `*_null` tests run the
-real Stage loop on the null host (no GPU, D-60); the `*_gpu` tests are render's.
+real Stage loop on the null host (no GPU, D-60); the `*_gpu` tests are render's. The latency
+measurement is an ignored test, run under the measuring lock (07 §4):
+`test -p lince-stage --test latency_null -- --ignored --nocapture`.
 
 ### Next steps, in order
 
-1. Element properties of any placement (`05u` #38): pinned to the screen (anchor plus offset),
-   fill, layer, visibility and reveal, for items and windows; the Stage saves its own gestures
-   once the scene's `Pin` has its offset (the Program's change).
-2. Tooltip events, value dragging, the `Camera` request and the zoom report.
-3. Held-back geometry (C12.3 "which geometry") and input-to-frame latency (the owner's priority).
-4. The selection model (`05al`), touch panning and multi-touch gestures on the canvas, the nested
-   host's touch, gestures, relative pointer and cursor shape.
+1. Input-to-frame latency: the fixes the split points at (DS-23), then the same split on the
+   headless GPU host and the nested host (render's proof drives them).
+2. Tooltip events and placement (`ShellRequest::Tooltip`), value dragging (`hit_flags::VALUE`,
+   `UiEvent::Value`), the `Camera` request and the zoom report for the zoom percentage.
+3. The selection model (`05al`): selection flag and list, Ctrl+right rectangle, companions, the
+   marks stream's outlines.
+4. Touch panning and multi-touch shell gestures on the canvas; the nested host's touch, gestures,
+   relative pointer and cursor shape.
 5. `InAreas` for grid and groups owners; dormant cards' titles drawn without Content.
-6. The KMS host's additions to the `Host` trait (Seat), whenever they arrive: before 3–5.
+6. Saving the scene's `Pin` for pinned elements' gestures once the Program's scene type has the
+   offset.
 
 ### Known issues
 

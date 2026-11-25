@@ -38,6 +38,21 @@ pub struct DrawList {
     pub prims: u64,
     /// How many times this list was rebuilt (for the counters).
     pub rebuilds: u64,
+    /// Proxy runs cover only consecutive stacking ranks, in the order the rows are listed: a
+    /// spatial view's rows come far to near and each must be drawn once, in that order (DR-22).
+    /// Off, a run spans the ranks between its rows (cheap: they lie outside the fat bounds).
+    pub contiguous_runs: bool,
+}
+
+/// A command the GPU can run in bounded time: four vertices per instance, its instances inside
+/// their arena block. Anything else is a bug upstream; it draws nothing rather than asking the GPU
+/// for billions of instances (DR-22).
+#[inline]
+fn sane(cmd: DrawCmd) -> DrawCmd {
+    let first = cmd.first_instance & (lince_wire::gpu::BLOCK_PRIMS - 1);
+    let ok = cmd.vertex_count <= 4 && first as u64 + cmd.instance_count as u64 <= lince_wire::gpu::BLOCK_PRIMS as u64;
+    debug_assert!(ok, "a draw command past its block: {cmd:?}");
+    if ok { cmd } else { DrawCmd { instance_count: 0, ..cmd } }
 }
 
 impl DrawList {
@@ -51,6 +66,7 @@ impl DrawList {
 
     #[inline]
     fn push(&mut self, cmd: DrawCmd, bounds: Rect, owner: u32) {
+        let cmd = sane(cmd);
         self.prims += cmd.instance_count as u64;
         self.cmds.push(cmd);
         self.bounds.push(bounds);
@@ -75,15 +91,21 @@ impl DrawList {
         self.rebuilds += 1;
         self.push_stream(&ws.edge_stream);
 
-        // Open run of proxies: stream indices [first, last], which are stacking ranks.
+        // Open run of proxies: stream indices [first, last], which are stacking ranks. A run only
+        // grows upwards: a spatial view lists its rows far to near, not in stacking order, and a
+        // row ranked below the run's last starts a new run (DR-22; a run that wrapped below its
+        // first rank asked the GPU for four billion instances and hung it).
         let mut run: Option<(u32, u32)> = None;
         let proxies = ws.proxies.range;
         let close = |list: &mut DrawList, run: &mut Option<(u32, u32)>| {
+            // Checked arithmetic: measurements run optimised, where a wrap goes unnoticed.
             if let Some((first, last)) = run.take()
                 && !proxies.is_empty()
                 && last < proxies.count
+                && let Some(count) = last.checked_sub(first).and_then(|d| d.checked_add(1))
+                && let Some(at) = proxies.first.checked_add(first)
             {
-                list.push(DrawCmd::quads(proxies.block, proxies.first + first, last - first + 1), Rect::EMPTY, OWNER_MANY);
+                list.push(DrawCmd::quads(proxies.block, at, count), Rect::EMPTY, OWNER_MANY);
             }
         };
 
@@ -130,8 +152,13 @@ impl DrawList {
                     // between two proxies that are not in view lie outside the fat bounds, so
                     // extending the run over them draws nothing on screen.
                     let z = pl.z_rank[row];
+                    let contiguous = self.contiguous_runs;
                     run = Some(match run {
-                        Some((first, _)) => (first, z),
+                        Some((first, last)) if z > last && (!contiguous || z == last + 1) => (first, z),
+                        Some(_) => {
+                            close(self, &mut run);
+                            (z, z)
+                        }
                         None => (z, z),
                     });
                     if let Some(item) = item {
@@ -158,7 +185,8 @@ impl DrawList {
         if i >= self.cmds.len() {
             return false;
         }
-        self.prims = self.prims - self.cmds[i].instance_count as u64 + cmd.instance_count as u64;
+        let cmd = sane(cmd);
+        self.prims = self.prims.saturating_sub(self.cmds[i].instance_count as u64) + cmd.instance_count as u64;
         self.cmds[i] = cmd;
         self.bounds[i] = bounds;
         true
@@ -270,6 +298,25 @@ mod tests {
         list.build(0, &visible, &shell.placements, &shell.workspaces[0], &mut items, &|_| None);
         assert_eq!(list.cmds.len(), 2, "edge stream + one proxy command");
         assert_eq!((list.cmds[1].first_instance, list.cmds[1].instance_count), (1000, 6));
+    }
+
+    #[test]
+    fn proxies_listed_far_to_near_make_runs_that_only_grow_upwards() {
+        // A spatial view lists rows by depth, so stacking ranks come in any order (DR-22).
+        let (shell, mut items, mut visible) = fixture(&[Lod::Proxy; 6]);
+        let order = [3usize, 1, 2, 5, 0, 4];
+        visible = order.iter().map(|&k| visible[k]).collect();
+        let mut list = DrawList::default();
+        list.build(0, &visible, &shell.placements, &shell.workspaces[0], &mut items, &|_| None);
+        let runs: Vec<(u32, u32)> = list.cmds[1..].iter().map(|c| (c.first_instance - 1000, c.instance_count)).collect();
+        // Ranks 3 | 1 2 5 | 0 4: a new run whenever a rank is not above the run's last.
+        assert_eq!(runs, vec![(3, 1), (1, 5), (0, 5)]);
+        assert!(list.cmds[1..].iter().all(|c| c.instance_count <= 6), "no run wraps: {:?}", list.cmds);
+        // A spatial view's runs: consecutive ranks only, each row once, far to near.
+        list.contiguous_runs = true;
+        list.build(0, &visible, &shell.placements, &shell.workspaces[0], &mut items, &|_| None);
+        let runs: Vec<(u32, u32)> = list.cmds[1..].iter().map(|c| (c.first_instance - 1000, c.instance_count)).collect();
+        assert_eq!(runs, vec![(3, 1), (1, 2), (5, 1), (0, 1), (4, 1)]);
     }
 
     #[test]

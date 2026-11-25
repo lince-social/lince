@@ -89,6 +89,9 @@ fn main() -> ExitCode {
                 "--label-px" => opts.label_px = Some(value("--label-px")?.parse().map_err(|e| format!("--label-px: {e}"))?),
                 "--fullscreen" => nested_opts.fullscreen = true,
                 "--validation" => opts.validation = true,
+                "--path-at" => opts.path_at = Some(value("--path-at")?.parse().map_err(|e| format!("--path-at: {e}"))?),
+                "--path-start" => opts.path_start = value("--path-start")?.parse().map_err(|e| format!("--path-start: {e}"))?,
+                "--small-scene" => opts.small_scene = true,
                 other => return Err(format!("unknown option {other:?}")),
             }
             Ok(())

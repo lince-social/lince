@@ -204,7 +204,10 @@ impl Images {
             while left > 0 {
                 let [w, h] = level_size(tex.size[0], tex.size[1], level);
                 let row_bytes = w as u64 * 4;
-                let rows = ((left / row_bytes).max(1) as u32).min(h - row);
+                let rows = ((left / row_bytes).max(1) as u32).min(h.saturating_sub(row));
+                if rows == 0 {
+                    break; // a cursor past its level: nothing sensible to copy (never expected)
+                }
                 let offset: u64 = (0..level).map(|l| level_size(tex.size[0], tex.size[1], l)).map(|[w, h]| w as u64 * h as u64 * 4).sum();
                 self.bands.push(LevelCopy { src: offset + row as u64 * row_bytes, level, width: w, y: row, rows });
                 let n = rows as u64 * row_bytes;
@@ -288,7 +291,7 @@ fn scan_slots(gfx: &super::gfx::Gfx, range: ArenaRange) -> Box<[u32]> {
     let mut buf = [Prim::rect(Kind::Rect, [0.0; 4], 0, 0, lince_wire::StyleId(0), 0, 0); 64];
     let mut at = 0;
     while at < range.count {
-        let n = (range.count - at).min(buf.len() as u32) as usize;
+        let n = range.count.saturating_sub(at).min(buf.len() as u32) as usize;
         if !gfx.read_prims(range.block, range.first + at, &mut buf[..n]) {
             break;
         }

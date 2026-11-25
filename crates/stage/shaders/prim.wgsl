@@ -550,6 +550,11 @@ fn project(rel: vec3<f32>) -> vec4<f32> {
     return view.rel_to_clip * vec4<f32>(rel, 1.0);
 }
 
+// Whether every component is a finite number (NaN fails every comparison).
+fn finite4(v: vec4<f32>) -> bool {
+    return all(abs(v) < vec4<f32>(1e30));
+}
+
 // Device px of a clip position; for decisions (sizes, levels), not for positions.
 fn device_of(c: vec4<f32>) -> vec2<f32> {
     return (c.xy / max(c.w, 1e-6) * 0.5 + vec2<f32>(0.5, 0.5)) * view.viewport.zw;
@@ -590,10 +595,15 @@ fn vs_spatial(prim: Prim, kind: u32, pflags: u32, style: Style, corner: vec2<f32
     f.bx = root.m0.xyz * inner.c0.x + root.m1.xyz * inner.c0.y;
     f.by = root.m0.xyz * inner.c1.x + root.m1.xyz * inner.c1.y;
     let c0 = project(f.o);
+    if !finite4(c0) {
+        return culled(); // a root whose position is not a number draws nothing (DR-22)
+    }
     let d0 = device_of(c0);
-    // Device px per node unit at the node's origin: levels, line widths, the AA margin.
-    let sx = max(length(device_of(project(f.o + f.bx)) - d0), 1e-6);
-    let sy = max(length(device_of(project(f.o + f.by)) - d0), 1e-6);
+    // Device px per node unit at the node's origin: levels, line widths, the AA margin. Clamped:
+    // at the camera plane the projection says nothing useful, and nothing may grow without
+    // bound (DR-22).
+    let sx = clamp(length(device_of(project(f.o + f.bx)) - d0), 1e-4, 1e4);
+    let sy = clamp(length(device_of(project(f.o + f.by)) - d0), 1e-4, 1e4);
     let px_unit = 1.0 / min(sx, sy);
     let opacity = root.opacity * inner.opacity;
     let colour = unpack_colour(prim.colour) * opacity;
@@ -1072,6 +1082,9 @@ fn band_of(v: f32, lo: f32, hi: f32, n: u32) -> u32 {
     return min(u32(max(floor((v - lo) / size), 0.0)), n - 1u);
 }
 
+// Most curves a band may hold; the curve builder makes far fewer.
+const MAX_BAND_CURVES: u32 = 256u;
+
 // Coverage of the pixel centred at `q` (font units), `ppu` device px per font unit along x, y.
 fn curve_coverage(base: u32, q: vec2<f32>, ppu: vec2<f32>) -> f32 {
     let w0 = curves[base];
@@ -1084,7 +1097,8 @@ fn curve_coverage(base: u32, q: vec2<f32>, ppu: vec2<f32>) -> f32 {
     var xcov = 0.0;
     var xwgt = 0.0;
     let hb = curves[base + 4u + band_of(q.y, lo.y, hi.y, n_h)];
-    for (var i = 0u; i < (hb >> 16u); i++) {
+    // Bounded whatever the data says (DR-22): a band holds a few curves, never thousands.
+    for (var i = 0u; i < min(hb >> 16u, MAX_BAND_CURVES); i++) {
         let c = at + 3u * curves[base + (hb & 0xFFFFu) + i];
         let p1 = unpack_pt(curves[c]) - q;
         let p2 = unpack_pt(curves[c + 1u]) - q;
@@ -1109,7 +1123,7 @@ fn curve_coverage(base: u32, q: vec2<f32>, ppu: vec2<f32>) -> f32 {
     var ycov = 0.0;
     var ywgt = 0.0;
     let vb = curves[base + 4u + n_h + band_of(q.x, lo.x, hi.x, n_v)];
-    for (var i = 0u; i < (vb >> 16u); i++) {
+    for (var i = 0u; i < min(vb >> 16u, MAX_BAND_CURVES); i++) {
         let c = at + 3u * curves[base + (vb & 0xFFFFu) + i];
         let p1 = (unpack_pt(curves[c]) - q).yx;
         let p2 = (unpack_pt(curves[c + 1u]) - q).yx;

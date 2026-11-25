@@ -53,6 +53,12 @@ pub struct Options {
     /// A synthetic program window beside the scene, rendering on its own device (C7): `Some(false)`
     /// at an ordinary GPU cost per frame, `Some(true)` slow on the GPU.
     pub producer: Option<bool>,
+    /// h2: a still camera at this time of the fly path (seconds) instead of the flight.
+    pub path_at: Option<f64>,
+    /// h2: fly from this time of the path (seconds).
+    pub path_start: f64,
+    /// h2: the small scene of the World workstream's tests instead of the full one.
+    pub small_scene: bool,
 }
 
 impl Default for Options {
@@ -75,6 +81,9 @@ impl Default for Options {
             zoom: None,
             label_px: None,
             producer: None,
+            path_at: None,
+            path_start: 0.0,
+            small_scene: false,
         }
     }
 }
@@ -862,11 +871,15 @@ pub fn h2(opts: &Options) -> Result<Value, String> {
     out.period_ns = period;
     let (stage_ends, content, _dynamics) = lince_wire::channels().map_err(|e| e.to_string())?;
     std::mem::forget(content);
-    let scene_opts = lince_world::fixture::H2Options { splats: 40_000, ..Default::default() };
+    let scene_opts = if opts.small_scene { lince_world::fixture::H2Options::small() } else { lince_world::fixture::H2Options { splats: 40_000, ..Default::default() } };
+    let (path_at, path_start) = (opts.path_at, opts.path_start);
     let t_build = std::time::Instant::now();
     let (mut stage, _grants, built) = spawn_headless(vec![out], crate::stage::StageConfig::default(), stage_ends, move |s| {
         let b = crate::proof::h2::build(s, 0, &scene_opts);
-        s.fly(b.view, Some(b.path.clone()));
+        match path_at {
+            Some(t) => s.set_spatial_camera(b.view, b.path.camera(t as f32, crate::proof::h2::FOV_Y, 1920.0 / 1080.0)),
+            None => s.fly_from(b.view, Some(b.path.clone()), path_start),
+        }
         b
     })?;
     let build_s = t_build.elapsed().as_secs_f64();

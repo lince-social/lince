@@ -241,9 +241,15 @@ impl<H: Host> Stage<H> {
 
     /// Plays a scripted camera path on a spatial view, looping, from now.
     pub fn fly(&mut self, view: u32, path: Option<FlyPath>) {
+        self.fly_from(view, path, 0.0);
+    }
+
+    /// As [`Stage::fly`], from `start_s` seconds into the path.
+    pub fn fly_from(&mut self, view: u32, path: Option<FlyPath>, start_s: f64) {
         let now = crate::time::now_ns();
+        let t0 = now.saturating_sub((start_s.max(0.0) * 1e9) as u64);
         if let Some(s) = self.spatial.view_mut(view) {
-            s.path = path.map(|p| (p, now));
+            s.path = path.map(|p| (p, t0));
             s.last_move = now;
         }
         if let Some(v) = self.shell.views.get(view as usize) {
@@ -499,6 +505,14 @@ pub(super) fn record_world(enc: &mut crate::gpu::FrameEncoder<'_>, spatial: &mut
     let block = scene.world.view_gpu(&params);
     let view_off = enc.staging().push_pod(std::slice::from_ref(&block), 256)?;
     scene.culled.commands(sv.tier, &scene.meshes, &mut scene.cmds);
+    // Only draws inside the buffers reach the GPU: a range past them would read memory that
+    // is not there and stall it (DR-22). The CPU test `spatial_null` checks the World's lists.
+    let (index_cap, object_cap) = (wb.indices.size() / 4, wb.objects.size() / size_of::<lince_world::gpu::ObjectGpu>() as u64);
+    scene.cmds.retain(|c| {
+        let ok = c.instance_count == 1 && c.vertex_offset >= 0 && (c.first_index as u64 + c.index_count as u64) <= index_cap && (c.first_instance as u64) < object_cap;
+        debug_assert!(ok, "a world draw past its buffers: {c:?}");
+        ok
+    });
     let cmds_off = if scene.cmds.is_empty() { 0 } else { enc.staging().push_pod(&scene.cmds, 4)? };
     enc.world_pass(wb, layer, view_off, cmds_off, scene.cmds.len() as u32, extent)
 }

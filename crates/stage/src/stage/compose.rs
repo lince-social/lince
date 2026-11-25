@@ -667,6 +667,7 @@ impl<H: Host> Stage<H> {
         let ws = &self.shell.workspaces[view.workspace as usize];
         let windows = &self.surfaces.windows;
         let window = |w: u32| windows.get(w as usize).filter(|w| w.mapped).map(|w| (w.chunk, w.bounds));
+        self.lists[vi as usize].contiguous_runs = self.spatial.view(vi).is_some();
         self.lists[vi as usize].build(vi, &view.visible, &self.shell.placements, ws, &mut self.items, &window);
         self.counters.list_rebuilds += 1;
         let visible = std::mem::take(&mut self.shell.views[vi as usize].visible);

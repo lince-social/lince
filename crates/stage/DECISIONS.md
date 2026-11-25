@@ -1126,6 +1126,25 @@ differently from what it says; **interim** something that stands in until a late
   the last upload. Test: spatial_gpu (a face over its coplanar slab, hidden per pixel by a box;
   H2's first face on its slab).
 
+- **DR-22 — No draw count can run away: proxy runs only grow upwards, and every count is bounded
+  before it reaches the GPU** (the H2 GPU hang of 24 November).
+  - **Cause.** The draw list covers consecutive proxies with one command over the proxy stream,
+    and assumed its rows come in stacking order. A spatial view lists them far to near. When a
+    later row ranked below the run's first, `last - first + 1` wrapped and the command asked for
+    about four billion instances.
+  - **Effect.** The GPU ran that command until the kernel's preemption timeout reset the
+    context: every paced H2 run, at the doorway. Lavapipe reproduced it with no real GPU, with a
+    still camera at path times 11.9 and 12.5 but not at 11.7 or 12.1.
+  - **Fix.** A run now grows only upwards. In a spatial view (`contiguous_runs`) it grows only
+    by the next rank, so each face is drawn once, far to near.
+  - **Guards.** Every command entering a draw list is checked (four vertices, instances inside
+    their block), and every world draw is checked against its buffers; a bad one draws nothing.
+    The shader bounds the curve loops (256 curves a band) and the projected sizes behind
+    `px_unit`, and culls roots whose position is not finite.
+  - **Tests.** The draw list's `proxies_listed_far_to_near_make_runs_that_only_grow_upwards`;
+    spatial_null (every world draw of the H2 path inside its buffers, every 50 ms, at every
+    tier); lavapipe runs of the path.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

@@ -18,7 +18,7 @@
 //! settled snapshot always arrives (DECISIONS.md D-04).
 
 use lince_wire::{AreaId, BatchId, DynCmd, DynContentEvent, DynEvent, Pose, Row, TICK_NS, Vel, WorldId, WorldSettings};
-use crate::world::{Outbox, World, WorldCmd};
+use crate::world::{Outbox, Restart, World, WorldCmd};
 use lince_wire::{DynamicsEnds, Receiver, Sender, SnapshotPublisher, SnapshotReader, ThreadStats, Wake, mailbox, merge_unread, now_ns, snapshot_slot};
 use rustc_hash::FxHashMap;
 use std::collections::BTreeMap;
@@ -134,6 +134,73 @@ struct Slot {
     awake: bool,
     next_t: u64,
     label: u64,
+    trace: SlotTrace,
+}
+
+/// What a world did since its last trace line (`LINCE_DYNAMICS_TRACE`).
+#[derive(Default)]
+struct SlotTrace {
+    steps: u64,
+    step_ns: u64,
+    step_ns_max: u64,
+    /// The longest application of one tick's commands.
+    apply_ns_max: u64,
+    late: u64,
+    commands: Vec<(&'static str, u32)>,
+    restarts: [u64; Restart::COUNT],
+    /// Wall time it last left rest.
+    woke_ns: u64,
+}
+
+impl SlotTrace {
+    fn command(&mut self, kind: &'static str) {
+        match self.commands.iter_mut().find(|c| c.0 == kind) {
+            Some(c) => c.1 += 1,
+            None => self.commands.push((kind, 1)),
+        }
+    }
+
+    /// One line: what the world did since the last line.
+    fn line(&mut self, id: WorldId, world: &World, now_ns: u64, base: u64, what: &str) {
+        let restarts = world.restarts();
+        let mut causes = String::new();
+        for r in Restart::ALL {
+            let n = restarts[r as usize] - self.restarts[r as usize];
+            if n > 0 {
+                causes.push_str(&format!(" {}={n}", r.name()));
+            }
+        }
+        let mut cmds = String::new();
+        for (k, n) in &self.commands {
+            cmds.push_str(&format!(" {k}={n}"));
+        }
+        let heats: Vec<String> = world.heats().map(|(a, h, n)| format!("{a}:{h:.3}/{n}")).collect();
+        let seen = world.seen().map_or(String::new(), |s| format!(" deep={} deepest={:.1} fastest={:.1} restless={}", s.deep, s.deepest, s.fastest, s.restless));
+        eprintln!(
+            "dynamics-trace world={id} {what} wall={:.2}s since-wake={:.2}s tick={} sim={:.2}s steps={} step-mean={:.3}ms step-max={:.3}ms apply-max={:.3}ms late={} heat=[{}] awake={} contacts={}{seen} restarts:{} commands:{}",
+            now_ns.saturating_sub(base) as f64 / 1e9,
+            now_ns.saturating_sub(self.woke_ns) as f64 / 1e9,
+            world.tick(),
+            world.tick() as f64 * TICK_NS as f64 / 1e9,
+            self.steps,
+            if self.steps > 0 { self.step_ns as f64 / self.steps as f64 / 1e6 } else { 0.0 },
+            self.step_ns_max as f64 / 1e6,
+            self.apply_ns_max as f64 / 1e6,
+            self.late,
+            heats.join(" "),
+            world.stats().awake,
+            world.contact_count(),
+            if causes.is_empty() { " none" } else { &causes },
+            if cmds.is_empty() { " none".to_string() } else { cmds },
+        );
+        self.steps = 0;
+        self.step_ns = 0;
+        self.step_ns_max = 0;
+        self.apply_ns_max = 0;
+        self.late = 0;
+        self.commands.clear();
+        self.restarts = restarts;
+    }
 }
 
 struct Router {
@@ -170,7 +237,7 @@ impl Router {
                 None => {
                     let mut w = World::new(world, settings.clone());
                     w.record_log(self.record_log);
-                    self.worlds.insert(world, Slot { world: w, settings, inbox: Vec::new(), awake: false, next_t: 0, label: 0 });
+                    self.worlds.insert(world, Slot { world: w, settings, inbox: Vec::new(), awake: false, next_t: 0, label: 0, trace: SlotTrace::default() });
                 }
             },
             DynCmd::DropWorld { world } => {
@@ -223,6 +290,7 @@ impl Router {
                 let w = self.area_world.get(&area).copied();
                 self.push(w, WorldCmd::Resume { area });
             }
+            DynCmd::SetStatic { world, id, shape } => self.push(Some(world), WorldCmd::SetStatic { id, shape }),
             // A command this build does not know (wire's enum is non-exhaustive).
             _ => {}
         }
@@ -248,6 +316,9 @@ fn run(config: Config, mut links: Links) -> Report {
     let base = now_ns();
     let mut grid_tick: u64 = 0;
     let mut resting = true;
+    // `LINCE_DYNAMICS_TRACE`: a line per awake world each second, and one when it rests.
+    let trace = std::env::var_os("LINCE_DYNAMICS_TRACE").is_some_and(|v| !v.is_empty() && v != "0");
+    let mut trace_next = 0u64;
     loop {
         if let Some(t) = &mut links.stage {
             t.flush();
@@ -270,10 +341,13 @@ fn run(config: Config, mut links: Links) -> Report {
         let now = now_ns();
         let mut stepped = false;
         let mut label = 0;
-        for slot in r.worlds.values_mut() {
+        for (id, slot) in r.worlds.iter_mut() {
             if !slot.world.settings().physics {
                 // No stepping: commands apply at once; membership follows moves.
                 for cmd in slot.inbox.drain(..) {
+                    if trace {
+                        slot.trace.command(cmd.kind());
+                    }
                     slot.world.apply(cmd, &mut out);
                 }
                 slot.world.settle_commands();
@@ -285,6 +359,7 @@ fn run(config: Config, mut links: Links) -> Report {
             if !slot.awake && !slot.inbox.is_empty() {
                 slot.awake = true;
                 slot.next_t = grid_at_or_after(base, now);
+                slot.trace.woke_ns = now;
             }
             if !slot.awake || now < slot.next_t {
                 continue;
@@ -292,9 +367,14 @@ fn run(config: Config, mut links: Links) -> Report {
             let due = (now - slot.next_t) / TICK_NS + 1;
             for i in 0..due.min(2) {
                 if i == 0 {
+                    let a0 = now_ns();
                     for cmd in slot.inbox.drain(..) {
+                        if trace {
+                            slot.trace.command(cmd.kind());
+                        }
                         slot.world.apply(cmd, &mut out);
                     }
+                    slot.trace.apply_ns_max = slot.trace.apply_ns_max.max(now_ns() - a0);
                 }
                 let t0 = now_ns();
                 slot.world.step(&mut out);
@@ -302,18 +382,33 @@ fn run(config: Config, mut links: Links) -> Report {
                 report.steps += 1;
                 report.step_ns_total += dt;
                 report.step_ns_max = report.step_ns_max.max(dt);
+                slot.trace.steps += 1;
+                slot.trace.step_ns += dt;
+                slot.trace.step_ns_max = slot.trace.step_ns_max.max(dt);
                 slot.label = slot.next_t;
                 slot.next_t += TICK_NS;
             }
             if due > 2 {
                 report.late_ticks += due - 2;
+                slot.trace.late += due - 2;
                 slot.next_t = grid_at_or_after(base, now + 1);
             }
             stepped = true;
             label = label.max(slot.label);
             if slot.world.at_rest() && slot.inbox.is_empty() {
                 slot.awake = false;
+                if trace {
+                    slot.trace.line(*id, &slot.world, now_ns(), base, "rest");
+                }
             }
+        }
+        if trace && now >= trace_next {
+            for (id, slot) in r.worlds.iter_mut() {
+                if slot.awake {
+                    slot.trace.line(*id, &slot.world, now, base, "awake");
+                }
+            }
+            trace_next = now + 1_000_000_000;
         }
 
         // One snapshot of everything that changed.

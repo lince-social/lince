@@ -191,3 +191,56 @@ fn who_takes_part_in_a_layout() {
     steps(&mut w, 1);
     assert_eq!(w.graph_members(1), Some(&[20u32][..]));
 }
+
+#[test]
+fn restarts_are_counted_by_cause_and_the_same_size_is_no_change() {
+    use lince_dynamics::Restart;
+    let mut w = world();
+    layout_area(&mut w);
+    card(&mut w, 1, 0.0, 0.0);
+    card(&mut w, 2, 600.0, 0.0);
+    steps(&mut w, 1);
+    cool(&mut w);
+    let before = w.restarts();
+    apply(&mut w, WorldCmd::Resize { row: 1, size: [280.0, 112.0] });
+    steps(&mut w, 1);
+    assert_eq!(w.heat(1), Some(0.0), "the same size restarts nothing");
+    apply(&mut w, WorldCmd::Resize { row: 1, size: [280.0, 160.0] });
+    let after = w.restarts();
+    assert_eq!(after[Restart::Size as usize] - before[Restart::Size as usize], 1);
+    assert_eq!(after.iter().sum::<u64>() - before.iter().sum::<u64>(), 1, "one restart, by size");
+    assert_eq!(w.heat(1), Some(1.0));
+}
+
+#[test]
+fn a_local_cause_warms_only_the_cards_around_it_and_a_global_one_all() {
+    let mut w = world();
+    let mut a = AreaSpec::rect([0.0, 0.0], [100_000.0, 100_000.0]);
+    a.graph = Some(GraphLayout::default());
+    area(&mut w, 1, a);
+    // Two rows of five cards, 30,000 units apart.
+    for i in 0..5u32 {
+        card(&mut w, 1 + i, f64::from(i) * 400.0, 0.0);
+        card(&mut w, 11 + i, 30_000.0 + f64::from(i) * 400.0, 0.0);
+    }
+    let mut out = Outbox::default();
+    steps(&mut w, 1);
+    assert_eq!(w.heats().next().map(|h| h.2), Some(10), "the first members warm all");
+    settle(&mut w, 4_000, &mut out);
+    assert!(w.at_rest());
+    let far: Vec<[f64; 3]> = (11..16).map(|r| pos(&w, r)).collect();
+    let near: Vec<[f64; 3]> = (1..6).map(|r| pos(&w, r)).collect();
+    // Card 3 grows: its own row warms; the far row stays cold, asleep, where it was.
+    apply(&mut w, WorldCmd::Resize { row: 3, size: [280.0, 240.0] });
+    let (_, max, warm) = w.heats().next().expect("the layout");
+    assert_eq!(max, 1.0);
+    assert!((2..=5).contains(&warm), "only cards around card 3 ({warm} warm)");
+    steps(&mut w, 240);
+    assert_eq!((11..16).map(|r| pos(&w, r)).collect::<Vec<_>>(), far, "the far row did not move");
+    assert!((1..6).zip(&near).any(|(r, p)| pos(&w, r) != *p), "the near row made room");
+    settle(&mut w, 4_000, &mut out);
+    // A link is a global cause: every member warms.
+    links(&mut w, &[(1, 11)]);
+    steps(&mut w, 1);
+    assert_eq!(w.heats().next().map(|h| h.2), Some(10));
+}

@@ -8,7 +8,7 @@
 //! for 10 s (1,200 steps); then one card is dragged along a 1,200-unit diagonal through the
 //! cluster over 4 s (480 steps). Everything is deterministic: the same binary does the same work.
 //!
-//! Usage: `dynamics-h1 [--cards N] [--links M] [--iterations K] [--json]`
+//! Usage: `dynamics-h1 [--cards N] [--links M] [--iterations K] [--scene spiral|spread] [--json]`
 //! Output: a summary on stderr; with `--json`, one JSON object on stdout.
 
 use lince_dynamics::{AreaSpec, BodySpec, GraphLayout, Outbox, Pose, World, WorldCmd, WorldSettings};
@@ -38,9 +38,20 @@ struct Phase {
     solver_ns: u64,
     after_ns: u64,
     snapshot_ns: Vec<u64>,
+    /// Merging the skipped snapshot into the next, as for a reader at 60 Hz (every other tick).
+    merge_ns: Vec<u64>,
+    merged_rows: u64,
     awake: u64,
     pairs: u64,
+    listed: u64,
+    list_builds: u64,
+    broad_pairs: u64,
+    broad_builds: u64,
     contacts: Vec<usize>,
+    /// Cards whose boxes overlap beyond 0.5 at the phase's end: pairs, deepest and mean depth.
+    overlap: (usize, f64, f64),
+    /// The same without the dragged card.
+    overlap_others: (usize, f64, f64),
 }
 
 fn quantile(sorted: &[u64], q: f64) -> f64 {
@@ -61,7 +72,7 @@ impl Phase {
         let mut snap = self.snapshot_ns.clone();
         snap.sort_unstable();
         format!(
-            "{{\"phase\":\"{name}\",\"steps\":{},\"mean_ms\":{:.4},\"p50_ms\":{:.4},\"p95_ms\":{:.4},\"p99_ms\":{:.4},\"max_ms\":{:.4},\"forces_mean_ms\":{:.4},\"solver_mean_ms\":{:.4},\"after_mean_ms\":{:.4},\"snapshot_mean_ms\":{:.4},\"awake_mean\":{:.1},\"layout_pairs_mean\":{:.0}}}",
+            "{{\"phase\":\"{name}\",\"steps\":{},\"mean_ms\":{:.4},\"p50_ms\":{:.4},\"p95_ms\":{:.4},\"p99_ms\":{:.4},\"max_ms\":{:.4},\"forces_mean_ms\":{:.4},\"solver_mean_ms\":{:.4},\"after_mean_ms\":{:.4},\"snapshot_mean_ms\":{:.4},\"merge_mean_ms\":{:.4},\"merged_rows_mean\":{:.0},\"awake_mean\":{:.1},\"layout_pairs_mean\":{:.0},\"layout_listed_mean\":{:.0},\"layout_list_builds\":{},\"broad_pairs_mean\":{:.0},\"broad_builds\":{},\"cpu_share_hot\":{:.4},\"overlaps_end\":{},\"overlap_max_end\":{:.2},\"overlap_mean_end\":{:.2},\"overlaps_end_without_dragged\":{},\"overlap_max_end_without_dragged\":{:.2},\"overlap_mean_end_without_dragged\":{:.2}}}",
             s.len(),
             mean / 1e6,
             quantile(&s, 0.5) / 1e6,
@@ -72,10 +83,48 @@ impl Phase {
             self.solver_ns as f64 / n / 1e6,
             self.after_ns as f64 / n / 1e6,
             snap.iter().sum::<u64>() as f64 / snap.len().max(1) as f64 / 1e6,
+            self.merge_ns.iter().sum::<u64>() as f64 / self.merge_ns.len().max(1) as f64 / 1e6,
+            self.merged_rows as f64 / self.merge_ns.len().max(1) as f64,
             self.awake as f64 / n,
             self.pairs as f64 / n,
+            self.listed as f64 / n,
+            self.list_builds,
+            self.broad_pairs as f64 / n,
+            self.broad_builds,
+            mean / 1e9 * 120.0,
+            self.overlap.0,
+            self.overlap.1,
+            self.overlap.2,
+            self.overlap_others.0,
+            self.overlap_others.1,
+            self.overlap_others.2,
         )
     }
+}
+
+/// Pairs of cards whose boxes overlap beyond rapier's allowed error and the planar slop (0.5),
+/// the deepest overlap and the mean (along the shallower axis): how well contacts hold under the
+/// layout's compression. Pairs with `skip` (the dragged card) are left out.
+fn overlaps(w: &World, half: [f64; 2], skip: Option<u32>) -> (usize, f64, f64) {
+    let mut all = Vec::new();
+    w.all_poses(&mut all);
+    let (mut count, mut max, mut sum) = (0usize, 0.0f64, 0.0f64);
+    for i in 0..all.len() {
+        for j in (i + 1)..all.len() {
+            if skip.is_some_and(|r| all[i].0 == r || all[j].0 == r) {
+                continue;
+            }
+            let ox = 2.0 * half[0] - (all[i].1.pos[0] - all[j].1.pos[0]).abs();
+            let oy = 2.0 * half[1] - (all[i].1.pos[1] - all[j].1.pos[1]).abs();
+            let d = ox.min(oy);
+            if ox > 0.0 && oy > 0.0 && d > 0.5 {
+                count += 1;
+                sum += d;
+                max = max.max(d);
+            }
+        }
+    }
+    (count, max, if count > 0 { sum / count as f64 } else { 0.0 })
 }
 
 fn main() {
@@ -86,6 +135,9 @@ fn main() {
     // `spread`: the cards far apart on a grid, no layout, kept awake by a faint pull: the solver's
     // cost per awake body with no contacts (an exploratory floor, not H1).
     let spread = arg("--scene").as_deref() == Some("spread");
+    // `spiral`: the cards start where the Stage seeds a graph's cards (a golden-angle spiral, no
+    // overlap) instead of at random in the box (where many start on top of each other).
+    let spiral = arg("--scene").as_deref() == Some("spiral");
 
     let mut w = World::new(1, WorldSettings { solver_iterations: iterations, ..WorldSettings::default() });
     let mut out = Outbox::default();
@@ -102,6 +154,10 @@ fn main() {
     for i in 0..cards {
         let mut spec = if spread {
             BodySpec::card((i % side) as f64 * 1_000.0 - 50_000.0, (i / side) as f64 * 1_000.0 - 50_000.0, 280.0, 112.0)
+        } else if spiral {
+            let c = (3.0 * 304.0 * 136.0 / std::f64::consts::PI).sqrt();
+            let (r, a) = (c * (i as f64 + 0.5).sqrt(), i as f64 * 2.399_963_229_728_653);
+            BodySpec::card(r * a.cos(), r * a.sin(), 280.0, 112.0)
         } else {
             BodySpec::card(rng.f() * 8_000.0 - 4_000.0, rng.f() * 5_000.0 - 2_500.0, 280.0, 112.0)
         };
@@ -129,7 +185,11 @@ fn main() {
     }
 
     let mut poses = Vec::new();
-    let mut run = |w: &mut World, phase: &mut Phase, steps: usize, drive: &mut dyn FnMut(&mut World, usize, &mut Outbox)| {
+    let mut unread: Vec<(u32, Pose, lince_dynamics::Vel)> = Vec::new();
+    let mut merge_scratch = Vec::new();
+    let gone: std::collections::HashSet<u32> = std::collections::HashSet::new();
+    let mut run = |w: &mut World, phase: &mut Phase, steps: usize, skip: Option<u32>, drive: &mut dyn FnMut(&mut World, usize, &mut Outbox)| {
+        let broad0 = w.broad_phase().map_or(0, |b| b.1);
         for k in 0..steps {
             drive(w, k, &mut out);
             let t0 = Instant::now();
@@ -139,6 +199,17 @@ fn main() {
             w.drain_changed(&mut poses);
             poses.sort_unstable_by_key(|e| e.0);
             let t2 = Instant::now();
+            // A reader at 60 Hz takes every other snapshot: the one it skipped is merged into the
+            // next (the thread's `merge_unread`, keeping rows of live worlds: a hash lookup each).
+            if k % 2 == 1 {
+                let t3 = Instant::now();
+                lince_wire::merge_unread(&mut poses, &unread, |row| !gone.contains(&row), &mut merge_scratch);
+                phase.merge_ns.push((Instant::now() - t3).as_nanos() as u64);
+                phase.merged_rows += poses.len() as u64;
+            } else {
+                unread.clear();
+                unread.extend_from_slice(&poses);
+            }
             out.clear();
             phase.step_ns.push((t1 - t0).as_nanos() as u64);
             phase.snapshot_ns.push((t2 - t1).as_nanos() as u64);
@@ -148,15 +219,23 @@ fn main() {
             phase.after_ns += s.after_ns;
             phase.awake += s.awake as u64;
             phase.pairs += s.pairs;
+            phase.listed += s.listed;
+            phase.list_builds += u64::from(s.list_builds);
+            if let Some((pairs, _)) = w.broad_phase() {
+                phase.broad_pairs += pairs as u64;
+            }
             if k % 60 == 59 {
                 phase.contacts.push(w.contact_count());
             }
         }
+        phase.broad_builds = w.broad_phase().map_or(0, |b| b.1) - broad0;
+        phase.overlap = overlaps(w, [140.0, 56.0], None);
+        phase.overlap_others = overlaps(w, [140.0, 56.0], skip);
     };
 
     let t_all = Instant::now();
     let mut layout = Phase::default();
-    run(&mut w, &mut layout, 1_200, &mut |_, _, _| {});
+    run(&mut w, &mut layout, 1_200, None, &mut |_, _, _| {});
     let heat_after_layout = w.heat(1).unwrap_or(0.0);
 
     // The card nearest the cluster's centre, dragged along a 1,200-unit diagonal over 4 s.
@@ -172,7 +251,7 @@ fn main() {
     let (row, start) = dragged.map(|e| (e.0, e.1.pos)).unwrap_or((0, [0.0; 3]));
     let from = [start[0] - 424.0, start[1] - 424.0];
     let mut drag = Phase::default();
-    run(&mut w, &mut drag, 480, &mut |w, k, out| {
+    run(&mut w, &mut drag, 480, Some(row), &mut |w, k, out| {
         let t = k as f64 / 479.0;
         let target = Pose::flat(from[0] + 848.0 * t, from[1] + 848.0 * t);
         w.apply(WorldCmd::Hold { row, target }, out);
@@ -184,12 +263,20 @@ fn main() {
     for p in [&layout, &drag] {
         both.step_ns.extend_from_slice(&p.step_ns);
         both.snapshot_ns.extend_from_slice(&p.snapshot_ns);
+        both.merge_ns.extend_from_slice(&p.merge_ns);
+        both.merged_rows += p.merged_rows;
         both.forces_ns += p.forces_ns;
         both.solver_ns += p.solver_ns;
         both.after_ns += p.after_ns;
         both.awake += p.awake;
         both.pairs += p.pairs;
+        both.listed += p.listed;
+        both.list_builds += p.list_builds;
+        both.broad_pairs += p.broad_pairs;
+        both.broad_builds += p.broad_builds;
     }
+    both.overlap = drag.overlap;
+    both.overlap_others = drag.overlap_others;
     let elapsed = t_all.elapsed().as_secs_f64();
     let loadavg = std::fs::read_to_string("/proc/loadavg").unwrap_or_default();
     let summary = format!(
@@ -214,7 +301,7 @@ fn main() {
         s.sort_unstable();
         let mean = s.iter().sum::<u64>() as f64 / s.len().max(1) as f64;
         eprintln!(
-            "{name:<12} step mean {:.3} ms  p50 {:.3}  p95 {:.3}  p99 {:.3}  max {:.3} | forces {:.3} solver {:.3} after {:.3} | awake {:.0} pairs {:.0} | contacts {:?}",
+            "{name:<12} step mean {:.3} ms  p50 {:.3}  p95 {:.3}  p99 {:.3}  max {:.3} | forces {:.3} solver {:.3} after {:.3} | awake {:.0} pairs {:.0} listed {:.0} builds {} | broad {:.0} builds {} | overlaps {} max {:.1} mean {:.1} (without the dragged card {} max {:.1} mean {:.1}) | contacts {:?}",
             mean / 1e6,
             quantile(&s, 0.5) / 1e6,
             quantile(&s, 0.95) / 1e6,
@@ -225,6 +312,16 @@ fn main() {
             p.after_ns as f64 / s.len().max(1) as f64 / 1e6,
             p.awake as f64 / s.len().max(1) as f64,
             p.pairs as f64 / s.len().max(1) as f64,
+            p.listed as f64 / s.len().max(1) as f64,
+            p.list_builds,
+            p.broad_pairs as f64 / s.len().max(1) as f64,
+            p.broad_builds,
+            p.overlap.0,
+            p.overlap.1,
+            p.overlap.2,
+            p.overlap_others.0,
+            p.overlap_others.1,
+            p.overlap_others.2,
             p.contacts,
         );
     }

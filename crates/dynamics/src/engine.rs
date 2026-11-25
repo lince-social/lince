@@ -11,7 +11,9 @@
 
 use crate::geom::V2;
 use crate::plane::{self, Plane};
+use crate::statics::{StaticId, StaticShape};
 use lince_wire::{DT, GroupId, Pose, Row, Vel};
+use std::collections::BTreeMap;
 
 #[cfg(feature = "f32")]
 use rapier3d as rp;
@@ -21,7 +23,8 @@ use rp::dynamics::{
     CCDSolver, ImpulseJointSet, IntegrationParameters, IslandManager, LockedAxes, MultibodyJointSet, RigidBodyBuilder, RigidBodyHandle, RigidBodySet,
     RigidBodyType, SoftBodySet,
 };
-use rp::geometry::{BroadPhaseBvh, ColliderBuilder, ColliderSet, NarrowPhase, SharedShape, SolverFlags};
+use rp::geometry::{BroadPhaseBvh, Collider, ColliderBuilder, ColliderHandle, ColliderSet, NarrowPhase, SharedShape, SolverFlags};
+use rp::parry::utils::Array2;
 use rp::math::{Pose as RPose, Real, Rotation, Vector};
 use rp::pipeline::{ActiveHooks, PairFilterContext, PhysicsHooks, PhysicsPipeline};
 
@@ -83,7 +86,7 @@ impl EngineSettings {
     /// Half the collider's depth. Spatial: the slab. Flat: deeper than the card is wide, so two
     /// overlapping cards always separate in the plane — with translation along z locked, a
     /// contact whose shallowest axis is z could never be resolved (DECISIONS.md D-08).
-    fn depth_half(&self, half: V2) -> f64 {
+    pub(crate) fn depth_half(&self, half: V2) -> f64 {
         if self.spatial { self.slab * 0.5 } else { half[0].max(half[1]) + 1.0 }
     }
 
@@ -138,6 +141,8 @@ pub struct Rapier {
     hooks: GroupFilter,
     /// The engine frame's origin in world units (zero in double precision).
     origin: [f64; 3],
+    /// Static colliders: room proxies, models, terrain (no body; rapier's fixed colliders).
+    statics: BTreeMap<StaticId, ColliderHandle>,
 }
 
 /// The planar engine, with the row of each slot.
@@ -170,6 +175,37 @@ impl Rapier {
         Vector::new(r(p[0] - self.origin[0]), r(p[1] - self.origin[1]), r(p[2] - self.origin[2]))
     }
 
+    /// A static shape as a rapier collider without a body (fixed). `None`: not buildable.
+    fn static_collider(&self, shape: &StaticShape) -> Option<Collider> {
+        if !shape.is_valid() {
+            return None;
+        }
+        let (built, pose) = match shape {
+            StaticShape::Box { centre, rot, half } => (SharedShape::cuboid(r(f64::from(half[0])), r(f64::from(half[1])), r(f64::from(half[2]))), Pose { pos: *centre, rot: *rot, scale: 1.0 }),
+            StaticShape::Mesh { pose, vertices, triangles } => {
+                let s = f64::from(pose.scale);
+                let v: Vec<Vector> = vertices.iter().map(|p| Vector::new(r(f64::from(p[0]) * s), r(f64::from(p[1]) * s), r(f64::from(p[2]) * s))).collect();
+                (SharedShape::trimesh(v, triangles.to_vec()).ok()?, Pose { scale: 1.0, ..*pose })
+            }
+            StaticShape::Heights { origin, step, columns, rows, heights } => {
+                // Rapier's grid lies in its x-z plane with heights along y, rows along z, columns
+                // along x, centred on its origin. A quarter turn about x takes its y to our z and
+                // its z to our −y, so its first row is our last (greatest y).
+                let (nc, nr) = (*columns as usize, *rows as usize);
+                let mut data: Vec<Real> = vec![r(0.0); nc * nr];
+                for i in 0..nr {
+                    for c in 0..nc {
+                        data[i + c * nr] = r(f64::from(heights[(nr - 1 - i) * nc + c]));
+                    }
+                }
+                let (sx, sy) = (step * (nc - 1) as f64, step * (nr - 1) as f64);
+                let q = std::f32::consts::FRAC_1_SQRT_2;
+                (SharedShape::heightfield(Array2::new(nr, nc, data), Vector::new(r(sx), r(1.0), r(sy))), Pose { pos: [origin[0] + sx * 0.5, origin[1] + sy * 0.5, origin[2]], rot: [q, 0.0, 0.0, q], scale: 1.0 })
+            }
+        };
+        Some(ColliderBuilder::new(built).position(self.to_engine(&pose)).friction(r(FRICTION)).restitution(0.0).user_data(u128::from(u32::MAX)).build())
+    }
+
     fn to_engine(&self, p: &Pose) -> RPose {
         let q = Rotation::from_xyzw(r(p.rot[0] as f64), r(p.rot[1] as f64), r(p.rot[2] as f64), r(p.rot[3] as f64));
         let l = f(q.length());
@@ -181,7 +217,9 @@ impl Rapier {
 impl Engine {
     pub fn new(s: &EngineSettings) -> Engine {
         if s.planar() {
-            return Engine::Planar(Box::new(Planar { plane: Plane::new(DT, s.damping, s.sleep_speed), rows: Vec::new() }));
+            let mut plane = Plane::new(DT, s.damping, s.sleep_speed);
+            plane.set_iterations(s.iterations);
+            return Engine::Planar(Box::new(Planar { plane, rows: Vec::new() }));
         }
         let params = IntegrationParameters { dt: r(DT), length_unit: r(LENGTH_UNIT), num_solver_iterations: s.iterations.max(1) as usize, ..IntegrationParameters::default() };
         Engine::Rapier(Box::new(Rapier {
@@ -198,7 +236,30 @@ impl Engine {
             ccd: CCDSolver::new(),
             hooks: GroupFilter,
             origin: [0.0; 3],
+            statics: BTreeMap::new(),
         }))
+    }
+
+    /// Sets, replaces or (with `None`) removes a static collider. Only rapier runs them: the
+    /// planar engine serves flat workspaces, which have no rooms, models or terrain.
+    pub fn set_static(&mut self, id: StaticId, shape: Option<&StaticShape>) {
+        let Engine::Rapier(e) = self else { return };
+        if let Some(h) = e.statics.remove(&id) {
+            let Rapier { colliders, islands, bodies, soft, .. } = &mut **e;
+            colliders.remove(h, islands, bodies, soft, true);
+        }
+        if let Some(c) = shape.and_then(|s| e.static_collider(s)) {
+            let h = e.colliders.insert(c);
+            e.statics.insert(id, h);
+        }
+    }
+
+    /// Static colliders the engine runs.
+    pub fn static_count(&self) -> usize {
+        match self {
+            Engine::Rapier(e) => e.statics.len(),
+            Engine::Planar(_) => 0,
+        }
     }
 
     pub fn is_planar(&self) -> bool {
@@ -481,6 +542,7 @@ impl Engine {
             Engine::Planar(p) => {
                 p.plane.set_damping(s.damping);
                 p.plane.set_sleep_speed(s.sleep_speed);
+                p.plane.set_iterations(s.iterations);
             }
             Engine::Rapier(e) => {
                 e.params.num_solver_iterations = s.iterations.max(1) as usize;
@@ -533,6 +595,22 @@ impl Engine {
         match self {
             Engine::Planar(p) => p.plane.contact_count(),
             Engine::Rapier(e) => e.narrow.contact_pairs().filter(|p| p.has_any_active_contact()).count(),
+        }
+    }
+
+    /// What the planar engine's last step saw (rapier: none).
+    pub fn seen(&self) -> Option<crate::plane::Seen> {
+        match self {
+            Engine::Planar(p) => Some(p.plane.seen()),
+            Engine::Rapier(_) => None,
+        }
+    }
+
+    /// The planar engine's broad phase: pairs listed and times built (rapier: none).
+    pub fn broad_phase(&self) -> Option<(usize, u64)> {
+        match self {
+            Engine::Planar(p) => Some(p.plane.broad_phase()),
+            Engine::Rapier(_) => None,
         }
     }
 

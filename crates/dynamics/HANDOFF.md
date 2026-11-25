@@ -1,0 +1,133 @@
+# Dynamics — hand-off
+
+The physics thread of the new interface core (`02f` Part 12, `04c` C10 and C13, `05g` §1–6,
+`05z`; requirements R24–R27 and R40–R49). One world per workspace, stepped at a fixed 1/120 s on
+its own thread; cards are rigid bodies; Areas of Influence apply forces, sorting, scale,
+immunity and Record triggers; the relation view's graph layout; batches settled "after physics"
+before cards are shown; static colliders of spatial worlds. Every choice where the design left a
+gap or where this crate departs from it is in [`DECISIONS.md`](DECISIONS.md) (D-01 … D-36); this
+file does not repeat them.
+
+## Where it sits
+
+- **`lince-wire`** (owned by Stage · shell) is the contract: `DynCmd` in (from the Stage, Content
+  and the Program), `DynEvent` to the Stage, `DynContentEvent` to Content, and one
+  `PoseSnapshot` per tick through the exchange slot (`snapshot_slot`, newest wins; a snapshot the
+  reader skipped is merged into the next, `merge_unread`). Types this crate needs from the wire
+  go through `main`; meanwhile a local stand-in (today: `statics.rs`).
+- **The Program** (`crates/next/src/physics.rs`) spawns the thread from `DynamicsEnds`
+  (`Links::from_wire`, plus a second command source).
+- **The Stage** drives it for graph arrangements (`crates/stage/src/stage/cards.rs`: owner Area,
+  `SettleBatch` for `SpawnMode::AfterPhysics`, `SetLinks`, `Hold`/`Release`, `Resize` on natural
+  sizes) and reads snapshots in compose (`compose.rs`, `sample_dynamics`).
+- **Content / components** get Record-trigger change requests and send receipts
+  (`crates/components/tests/dynamics.rs`).
+
+## Modules
+
+| Module | What |
+| --- | --- |
+| `thread.rs` | the thread: routing, the 120 Hz grid, ≤ 2 catch-up steps, one snapshot per tick, batches in 8-step slices between ticks, park when all worlds rest, `LINCE_DYNAMICS_TRACE` (D-36), `replay` |
+| `world.rs` | one workspace: bodies, held bodies, Areas, layouts, batches, triggers, statics; `World::step`; restart counts by R49 cause |
+| `engine.rs` | one interface, two engines (D-27): rapier3d-f64 (spatial worlds, turned cards, static colliders) and the planar engine |
+| `plane.rs` | the planar engine for flat workspaces of unturned cards (D-29, D-33): kept pair list, speculative warm-started contacts, split-impulse recovery, islands |
+| `graph.rs` | R49's layout laws, the kept neighbour list (D-32) |
+| `areas.rs`, `geom.rs`, `triggers.rs` | Area laws, geometry, Record triggers as a pure decision |
+| `statics.rs` | static collider shapes from World's model (D-35) |
+| `src/bin/h1.rs` | H1 bench (`dynamics-h1`) |
+| `src/bin/view.rs` | the relation view as the Stage drives it, real thread in real time, time to rest (`dynamics-view`) |
+
+## State (24 November, round 2)
+
+Built and tested: everything in the table. 45 unit tests and 57 integration tests pass on the
+default build (planar engine for flat worlds); round 1 also ran the whole suite on rapier alone
+(`--no-default-features --features f64,block-solver`).
+
+Round 2, what changed and why (figures: the measurements section of `DECISIONS.md` and
+`.agents/reports/interface-architecture/measurements/2026-11-24-dynamics-round2/`):
+
+- **Layout force pass** (D-32): a neighbour list kept across steps; one root and one division per
+  pair; exact law.
+- **Planar contacts** (D-33): the old position passes let overlap ratchet up under the layout's
+  compression (after H1's drag: 4,211 overlapping pairs, mean 20.6, max 112 units). Now
+  speculative contacts, warm-started impulses, split-impulse recovery, in four parts per step as
+  rapier's solver iterations; contact axes persist. From the Stage's spiral seeds the end of H1's
+  layout has no overlap beyond the slop (rapier 0.4); pairs back at rapier's ~35,000.
+- **Rest** (D-34): a batch anneals within its steps and joining carries its heat, so cards
+  appear at rest (the Program's real run: the layout rested 0.48–0.50 s after showing); resizes
+  and removals of rows still in a batch reach it; a resize to the same size is no change.
+- **Local reheat** (D-37, approved, `05u` #39): a card held, moved, resized, rescaled or given
+  another Record warms only the cards within its reach and its linked neighbours; global causes
+  warm all. A drag through 1,000 linked cards moves about 130 cards instead of 1,000 and costs a
+  quarter of the thread's CPU; the time to rest after the release is still R49's cooling of the
+  warm cards (about 10.7 s).
+- **Static colliders** (D-35): boxes, meshes and height grids on rapier, routed from
+  `DynCmd::SetStatic` (wire 2877a285); tested in a world and through the thread's routing.
+- **Trace** (D-36): `LINCE_DYNAMICS_TRACE=1`.
+
+## Uncommitted or half-done
+
+- Nothing half-done in this crate. The Stage's sender of static shapes (beside
+  `Colliders::from_world`, Stage · render) is not written yet; until then spatial worlds have no
+  static geometry.
+
+## Build, test, measure
+
+All cargo commands through the shared guard (07 §4); `scripts/cargo.sh` wraps it.
+
+```sh
+# From the repository root.
+crates/dynamics/scripts/cargo.sh test -p lince-dynamics
+crates/dynamics/scripts/cargo.sh clippy -p lince-dynamics --all-targets --no-deps
+crates/dynamics/scripts/cargo.sh build --release -p lince-dynamics --bins
+# Rapier only (every world on rapier):
+crates/dynamics/scripts/cargo.sh test -p lince-dynamics --no-default-features --features f64,block-solver
+
+# Benches (any heavy run through the run guard):
+T=.agents/reports/interface-architecture/tools
+$T/run-guarded.sh dynamics target/next-dynamics/release/dynamics-h1 [--cards 2048] [--json]
+$T/run-guarded.sh dynamics target/next-dynamics/release/dynamics-view [--resize-window 5] [--json]
+$T/run-guarded.sh dynamics target/next-dynamics/release/dynamics-view --world-only   # deterministic, fast
+LINCE_DYNAMICS_TRACE=1 <any program running the thread>                               # heat, restarts, commands per second
+
+# Measured figures: under the lock, waits for quiet, three runs round-robin, ambient recorded.
+crates/dynamics/scripts/measure.sh <out-dir> "<what>" plane=target/next-dynamics/bins/<h1-binary> -- ...
+```
+
+Copy each measured binary into `target/next-dynamics/bins/` and check its JSON `engine` label
+(a pipeline once masked a failed build and measured a stale binary).
+
+## Public API
+
+`spawn(Config, Links) -> JoinHandle<Report>`, `Links::from_wire(DynamicsEnds)`, `local_links()`
+for tests and tools, `replay(&WorldLog) -> World`. `World::{new, apply(WorldCmd), step,
+drain_changed, at_rest, pose, all_poses, stats, restarts, heats, seen, broad_phase,
+static_counts}`. `WorldCmd` mirrors `DynCmd` per world, plus `SetStatic`. `Restart` (R49's
+causes), `StaticShape`, `StaticId`. The wire's dynamics vocabulary is re-exported.
+
+## Open questions and known issues
+
+- **Debug builds**: `lince-dynamics` and rapier compile at opt-level 0 in the dev profile, where a
+  1,000-card step cannot keep 120 Hz; simulated time then lags the wall clock and a layout's
+  ten seconds of cooling stretch. The Program's measurement build optimises the frame path;
+  debug runs of the relation view should optimise these two crates too (the root profile is
+  the coordinator's).
+- **Natural sizes after showing**: each card's natural size arriving after it is shown warms
+  the cards around it (D-37); a stream of them keeps those moving until ten seconds after the
+  last. Best avoided upstream: natural sizes before the batch settles.
+- **Big islands**: an island sleeps only when every body in it is still; one restless card keeps
+  a pile of hundreds awake.
+
+## Next steps, in order
+
+1. The time to rest after a local disturbance: today R49's cooling (9.6 s at the default rate)
+   bounds it even with local reheat. Options for the owner: a faster schedule for local heat, or
+   letting a warm card that has stopped sleep.
+2. H1's random start leaves pairs of cards that began on top of each other locked under the
+   layout's compression (the product does not spawn that way, but a `Move` onto another card
+   could); a recovery that can switch a deep contact's axis when its own is blocked would free
+   them.
+3. Static shapes from the Stage (Stage · render) and a spatial world measured with them.
+4. The planar engine's broad phase rebuilds its whole list when anything moves past the skin;
+   with thousands of sleeping cards and one moving, a static/dynamic split would make that
+   proportional to what moves.

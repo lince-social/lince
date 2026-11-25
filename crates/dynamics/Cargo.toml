@@ -33,5 +33,9 @@ block-solver = ["rapier3d-f64?/block-solver", "rapier3d?/block-solver"]
 name = "dynamics-h1"
 path = "src/bin/h1.rs"
 
+[[bin]]
+name = "dynamics-view"
+path = "src/bin/view.rs"
+
 [lints]
 workspace = true

@@ -211,3 +211,22 @@ fn the_rings_of_wire_drive_the_thread() {
     stage.dyn_cmd.send(DynCmd::Stop);
     h.join().unwrap();
 }
+
+#[test]
+fn static_colliders_reach_their_world_through_the_wire() {
+    let (links, mut ends) = local_links();
+    let h = spawn(Config::default(), links);
+    ends.cmd.send(DynCmd::World { world: 1, settings: WorldSettings { spatial: true, gravity: [0.0, 0.0, -2_000.0], ..WorldSettings::default() } });
+    let floor = lince_dynamics::StaticShape::Box { centre: [0.0, 0.0, -50.0], rot: [0.0, 0.0, 0.0, 1.0], half: [500.0, 500.0, 50.0] };
+    ends.cmd.send(DynCmd::SetStatic { world: 1, id: 1, shape: Some(Arc::new(floor)) });
+    let body = BodySpec { pose: Pose { pos: [0.0, 0.0, 120.0], rot: [0.0, 0.0, 0.0, 1.0], scale: 1.0 }, ..BodySpec::card(0.0, 0.0, 280.0, 112.0) };
+    ends.cmd.send(DynCmd::AddBody { world: 1, row: 1, body });
+    ends.cmd.flush();
+    let snaps = until_settled(&mut ends.snapshots, 10.0);
+    assert!(snaps.last().is_some_and(|s| s.settled), "the card came to rest");
+    let z = snaps.iter().rev().find_map(|s| s.poses.iter().find(|e| e.0 == 1).map(|e| e.1.pos[2])).expect("the card's pose");
+    assert!((z - 8.0).abs() < 1.5, "on the floor's top, not fallen through: {z}");
+    ends.cmd.send(DynCmd::Stop);
+    ends.cmd.flush();
+    h.join().unwrap();
+}

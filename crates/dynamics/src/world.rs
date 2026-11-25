@@ -16,9 +16,11 @@ use lince_wire::{
     Row, Vel, WorldId, WorldSettings, body_flags,
 };
 use crate::geom::V2;
-use crate::graph::{Graph, LayoutScratch, layout_acc};
+use crate::graph::{Graph, HEAT_FLOOR, LayoutScratch, layout_acc};
 use crate::triggers::{Decision, RecordMove, RuleBook, TriggerSettings, TriggerState, decide};
 use crate::engine::{BodyHandle, Engine, EngineSettings, Motion};
+use crate::statics::{StaticId, StaticShape};
+use std::collections::BTreeMap;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::sync::Arc;
 use std::time::Instant;
@@ -63,6 +65,38 @@ pub enum WorldCmd {
     Wake,
     /// Stop everything now: layouts cool, bodies sleep at the next step.
     Settle,
+    /// Sets, replaces or (with `None`) removes a static collider of World's model
+    /// ([`crate::statics`]).
+    SetStatic { id: StaticId, shape: Option<Arc<StaticShape>> },
+}
+
+impl WorldCmd {
+    /// The command's name, for traces.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            WorldCmd::Settings(_) => "settings",
+            WorldCmd::AddBody { .. } => "add",
+            WorldCmd::RemoveBody { .. } => "remove",
+            WorldCmd::Resize { .. } => "resize",
+            WorldCmd::SetBody { .. } => "set-body",
+            WorldCmd::Move { .. } => "move",
+            WorldCmd::Hold { .. } => "hold",
+            WorldCmd::Release { .. } => "release",
+            WorldCmd::SetArea { .. } => "set-area",
+            WorldCmd::RemoveArea { .. } => "remove-area",
+            WorldCmd::SetRules { .. } => "set-rules",
+            WorldCmd::SetLinks { .. } => "set-links",
+            WorldCmd::SettleBatch { .. } => "settle-batch",
+            WorldCmd::CancelBatch { .. } => "cancel-batch",
+            WorldCmd::ApplyBatch { .. } => "apply-batch",
+            WorldCmd::Explain { .. } => "explain",
+            WorldCmd::Receipt { .. } => "receipt",
+            WorldCmd::Resume { .. } => "resume",
+            WorldCmd::Wake => "wake",
+            WorldCmd::Settle => "settle",
+            WorldCmd::SetStatic { .. } => "set-static",
+        }
+    }
 }
 
 /// Events produced while applying commands and stepping.
@@ -96,8 +130,63 @@ pub struct StepStats {
     pub awake: u32,
     /// Layout pairs within repulsion reach.
     pub pairs: u64,
+    /// Layout pairs weighed (the neighbour lists' lengths).
+    pub listed: u64,
+    /// Neighbour lists built in this step.
+    pub list_builds: u32,
     /// Layout members receiving forces.
     pub layout_members: u32,
+}
+
+/// Why a layout's heat returned to 1: R49's causes, counted per world.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Restart {
+    /// A member joined or left.
+    Members,
+    /// A link was added or removed.
+    Links,
+    /// A layout setting, or the world's rules or dimension, changed.
+    Settings,
+    /// The Area moved or turned.
+    AreaMoved,
+    /// A member's size changed.
+    Size,
+    /// A member's scale changed.
+    Scale,
+    /// A member's Record changed.
+    Record,
+    /// A member was moved by a command.
+    Moved,
+    /// A member was taken by the pointer.
+    Held,
+    /// A member was let go.
+    Released,
+}
+
+impl Restart {
+    /// A cause that concerns one card: it warms only the cards around it (D-37). The others —
+    /// members, links, settings, the Area — warm the whole layout.
+    pub fn is_local(self) -> bool {
+        matches!(self, Restart::Size | Restart::Scale | Restart::Record | Restart::Moved | Restart::Held | Restart::Released)
+    }
+
+    pub const COUNT: usize = 10;
+    pub const ALL: [Restart; Restart::COUNT] = [Restart::Members, Restart::Links, Restart::Settings, Restart::AreaMoved, Restart::Size, Restart::Scale, Restart::Record, Restart::Moved, Restart::Held, Restart::Released];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Restart::Members => "members",
+            Restart::Links => "links",
+            Restart::Settings => "settings",
+            Restart::AreaMoved => "area",
+            Restart::Size => "size",
+            Restart::Scale => "scale",
+            Restart::Record => "record",
+            Restart::Moved => "moved",
+            Restart::Held => "held",
+            Restart::Released => "released",
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -169,6 +258,14 @@ struct Batch {
     ticks_left: u32,
 }
 
+/// The rows a batch just joined with and the heat its layouts ended at: the next refresh
+/// continues those layouts at that heat instead of restarting them (DECISIONS.md D-34).
+#[derive(Clone, Debug, Default)]
+struct Joined {
+    rows: Vec<Row>,
+    heats: Vec<(AreaId, f64)>,
+}
+
 #[derive(Default)]
 struct Scratch {
     inside: Vec<AreaId>,
@@ -208,6 +305,19 @@ impl RuleBook for Book<'_> {
 }
 
 /// Sorted-set difference: what is in `new` and not in `old` → `entered`; the reverse → `left`.
+/// Whether `new` is `old` plus rows of `from` only (all sorted).
+fn only_added_from(old: &[Row], new: &[Row], from: &[Row]) -> bool {
+    let mut i = 0;
+    for &r in new {
+        if i < old.len() && old[i] == r {
+            i += 1;
+        } else if from.binary_search(&r).is_err() {
+            return false;
+        }
+    }
+    i == old.len()
+}
+
 fn diff_sorted(old: &[AreaId], new: &[AreaId], entered: &mut Vec<AreaId>, left: &mut Vec<AreaId>) {
     entered.clear();
     left.clear();
@@ -318,6 +428,15 @@ pub struct World {
     fresh: bool,
     scr: Scratch,
     stats: StepStats,
+    /// Layout restarts by cause ([`Restart`]), since the world began.
+    restarts: [u64; Restart::COUNT],
+    /// A batch that joined since the last refresh.
+    joined: Option<Joined>,
+    /// Static colliders of World's model, kept whichever engine runs.
+    statics: BTreeMap<StaticId, Arc<StaticShape>>,
+    /// A batch's scratch world: its layouts start once, when the batch's cards first join, and
+    /// then only cool (the batch is the restart: D-34).
+    anneal: bool,
 }
 
 impl std::fmt::Debug for World {
@@ -354,6 +473,10 @@ impl World {
             fresh: false,
             scr: Scratch::default(),
             stats: StepStats::default(),
+            restarts: [0; Restart::COUNT],
+            joined: None,
+            statics: BTreeMap::new(),
+            anneal: false,
         }
     }
 
@@ -381,6 +504,16 @@ impl World {
 
     pub fn stats(&self) -> &StepStats {
         &self.stats
+    }
+
+    /// Layout restarts by cause, indexed by [`Restart`], since the world began.
+    pub fn restarts(&self) -> [u64; Restart::COUNT] {
+        self.restarts
+    }
+
+    /// Every graph layout by Area: its warmest member's heat and how many members are warm.
+    pub fn heats(&self) -> impl Iterator<Item = (AreaId, f64, usize)> + '_ {
+        self.graphs.iter().map(|g| (g.area, g.max_heat(), g.warm_members()))
     }
 
     // ── inspection ───────────────────────────────────────────────────────────────────────────
@@ -453,7 +586,7 @@ impl World {
     }
 
     pub fn heat(&self, area: AreaId) -> Option<f64> {
-        self.graph_index(area).map(|g| self.graphs[g].heat)
+        self.graph_index(area).map(|g| self.graphs[g].max_heat())
     }
 
     pub fn graph_members(&self, area: AreaId) -> Option<&[Row]> {
@@ -463,6 +596,16 @@ impl World {
     /// Contact pairs with at least one active contact (O(pairs): for measurements).
     pub fn contact_count(&self) -> usize {
         self.eng.contact_count()
+    }
+
+    /// The planar engine's broad phase: pairs listed and times built (`None` on rapier).
+    pub fn broad_phase(&self) -> Option<(usize, u64)> {
+        self.eng.broad_phase()
+    }
+
+    /// What the planar engine's last step saw (`None` on rapier).
+    pub fn seen(&self) -> Option<crate::plane::Seen> {
+        self.eng.seen()
     }
 
     /// The sorted place of a body in a sorting Area.
@@ -535,8 +678,16 @@ impl World {
         match cmd {
             WorldCmd::Settings(s) => self.set_settings(s, out),
             WorldCmd::AddBody { row, spec } => self.add_body(row, spec, 0, out),
-            WorldCmd::RemoveBody { row } => self.remove_body(row),
-            WorldCmd::Resize { row, size } => self.resize(row, size),
+            WorldCmd::RemoveBody { row } => {
+                if !self.batch_command(row, None) {
+                    self.remove_body(row);
+                }
+            }
+            WorldCmd::Resize { row, size } => {
+                if !self.batch_command(row, Some(size)) {
+                    self.resize(row, size);
+                }
+            }
             WorldCmd::SetBody { row, change } => match change {
                 BodyChange::Record(r) => self.set_record(row, r, out),
                 BodyChange::Group(g) => self.set_group(row, g),
@@ -558,6 +709,7 @@ impl World {
             WorldCmd::Resume { area } => self.resume(area, out),
             WorldCmd::Wake => self.wake_all(),
             WorldCmd::Settle => self.settle_now(),
+            WorldCmd::SetStatic { id, shape } => self.set_static(id, shape),
         }
     }
 
@@ -598,7 +750,7 @@ impl World {
             self.reevaluate_all(out);
             self.wake_all();
             for g in 0..self.graphs.len() {
-                self.restart_graph(g);
+                self.restart_graph(g, Restart::Settings);
             }
         }
     }
@@ -623,9 +775,54 @@ impl World {
             }
             self.slots[slot].as_mut().expect("slot").handle = h;
         }
+        for (id, shape) in &self.statics {
+            eng.set_static(*id, Some(shape));
+        }
         self.eng = eng;
         self.forced.clear();
         self.fresh = true;
+    }
+
+    /// A static collider set, replaced or removed: what rests on or against the old shape or the
+    /// new one wakes. An unbuildable shape removes the old one.
+    fn set_static(&mut self, id: StaticId, shape: Option<Arc<StaticShape>>) {
+        let shape = shape.filter(|s| s.is_valid());
+        let mut regions: Vec<([f64; 3], [f64; 3])> = Vec::with_capacity(2);
+        if let Some(old) = self.statics.get(&id) {
+            regions.push(old.bounds());
+        }
+        if let Some(new) = &shape {
+            regions.push(new.bounds());
+        }
+        match shape {
+            Some(s) => {
+                self.eng.set_static(id, Some(&s));
+                self.statics.insert(id, s);
+            }
+            None => {
+                self.eng.set_static(id, None);
+                self.statics.remove(&id);
+            }
+        }
+        let es = self.engine_settings();
+        let margin = 1.0;
+        let mut wake = Vec::new();
+        for b in self.slots.iter().flatten() {
+            let p = self.eng.translation(b.handle);
+            let h = b.half();
+            let r = h[0].max(h[1]).max(es.depth_half(h));
+            if regions.iter().any(|(lo, hi)| (0..3).all(|k| p[k] + r + margin >= lo[k] && p[k] - r - margin <= hi[k])) {
+                wake.push(b.handle);
+            }
+        }
+        for h in wake {
+            self.eng.wake(h);
+        }
+    }
+
+    /// Static colliders kept, and those the engine runs (none on the planar engine).
+    pub fn static_counts(&self) -> (usize, usize) {
+        (self.statics.len(), self.eng.static_count())
     }
 
     fn add_body(&mut self, row: Row, spec: BodySpec, internal_flags: u32, out: &mut Outbox) {
@@ -712,11 +909,16 @@ impl World {
     fn resize(&mut self, row: Row, size: [f64; 2]) {
         let Some(s) = self.slot_of(row) else { return };
         let b = self.slots[s].as_mut().expect("row map");
-        b.size = size.map(|v| finite_or(v, 1.0).clamp(1.0, 100_000.0));
+        let size = size.map(|v| finite_or(v, 1.0).clamp(1.0, 100_000.0));
+        // The same size is no change (R49 restarts the layout when a card's size changes).
+        if size == b.size {
+            return;
+        }
+        b.size = size;
         let reach = b.reach.clone();
         self.schedule_resize(row);
         self.mark_dirty_around(&reach);
-        self.restart_graphs_of(row);
+        self.restart_graphs_of(row, Restart::Size);
     }
 
     fn set_record(&mut self, row: Row, record: Option<RecordKey>, out: &mut Outbox) {
@@ -738,7 +940,7 @@ impl World {
         }
         self.update_scale(s, out);
         self.mark_dirty_around(&reach);
-        self.restart_graphs_of(row);
+        self.restart_graphs_of(row, Restart::Record);
         self.eng.wake(h);
     }
 
@@ -790,12 +992,14 @@ impl World {
         }
         let pose = self.sanitize_pose(pose);
         let h = self.slots[s].as_ref().expect("row map").handle;
+        // The cards around where it was warm as well as those around where it goes.
+        self.restart_graphs_of(row, Restart::Moved);
         self.eng.set_pose(h, &pose, true);
         self.eng.set_linvel(h, [0.0; 3], true);
         self.eng.stop_turning(h);
         self.mark_changed(row);
         self.update_membership(s, true, out);
-        self.restart_graphs_of(row);
+        self.restart_graphs_of(row, Restart::Moved);
     }
 
     /// Picks the body up, or moves its target. A held body is kinematic: it follows the pointer
@@ -830,7 +1034,7 @@ impl World {
             self.eng.set_pose(h, &p, false);
             self.update_membership(s, true, out);
         }
-        self.restart_graphs_of(row);
+        self.restart_graphs_of(row, Restart::Held);
     }
 
     fn release(&mut self, row: Row, vel: Option<[f64; 3]>, cancel: bool, out: &mut Outbox) {
@@ -879,7 +1083,7 @@ impl World {
             }
         }
         self.mark_changed(row);
-        self.restart_graphs_of(row);
+        self.restart_graphs_of(row, Restart::Released);
     }
 
     fn set_area(&mut self, id: AreaId, spec: AreaSpec, out: &mut Outbox) {
@@ -895,9 +1099,9 @@ impl World {
                 let s = crate::graph::sanitize(s);
                 if self.graphs[g].settings != s {
                     self.graphs[g].settings = s;
-                    self.restart_graph(g);
+                    self.restart_graph(g, Restart::Settings);
                 } else if moved {
-                    self.restart_graph(g);
+                    self.restart_graph(g, Restart::AreaMoved);
                 }
                 self.graphs[g].dirty = true;
             }
@@ -984,7 +1188,40 @@ impl World {
         for (row, spec) in &bodies {
             w.add_body(*row, spec.clone(), 0, &mut sink);
         }
-        self.batches.push(Batch { id: batch, world: Box::new(w), specs: bodies, ticks_left: ticks.clamp(1, MAX_BATCH_TICKS) });
+        // The cards are to appear at rest: a layout cools within the batch's steps (an anneal
+        // fitted to them), so the batch ends cold and joining moves nothing.
+        w.anneal = true;
+        let ticks = ticks.clamp(1, MAX_BATCH_TICKS);
+        let fitted = (1.0 / HEAT_FLOOR).ln() / (f64::from(ticks) * DT) * 1.001;
+        for g in &mut w.graphs {
+            g.settings.cooling = g.settings.cooling.max(fitted);
+        }
+        self.batches.push(Batch { id: batch, world: Box::new(w), specs: bodies, ticks_left: ticks });
+    }
+
+    /// A row waiting in a batch, if any: the batch's index.
+    fn batch_of(&self, row: Row) -> Option<usize> {
+        self.batches.iter().position(|b| b.specs.iter().any(|(r, _)| *r == row))
+    }
+
+    /// A command for a row still in a batch reaches the batch: its size, or its removal. The
+    /// batch's anneal goes on (a change inside it is not a restart: the batch is one).
+    fn batch_command(&mut self, row: Row, size: Option<[f64; 2]>) -> bool {
+        let Some(i) = self.batch_of(row) else { return false };
+        let b = &mut self.batches[i];
+        match size {
+            Some(size) => {
+                if let Some(spec) = b.specs.iter_mut().find(|(r, _)| *r == row) {
+                    spec.1.size = size;
+                }
+                b.world.resize(row, size);
+            }
+            None => {
+                b.specs.retain(|(r, _)| *r != row);
+                b.world.remove_body(row);
+            }
+        }
+        true
     }
 
     /// Advances the batches by at most `max_ticks` steps in all. Returns the batches that have
@@ -1031,6 +1268,15 @@ impl World {
             self.add_body(row, spec, 0, out);
             rows.push(row);
         }
+        let joined = self.joined.get_or_insert_with(Joined::default);
+        joined.rows.extend_from_slice(&rows);
+        joined.rows.sort_unstable();
+        for (area, heat, _) in b.world.heats() {
+            match joined.heats.iter_mut().find(|e| e.0 == area) {
+                Some(e) => e.1 = e.1.max(heat),
+                None => joined.heats.push((area, heat)),
+            }
+        }
         out.stage.push(DynEvent::Placed { batch, rows: rows.into() });
         out.content.push(DynContentEvent::BatchPlaced { world: self.id, batch });
     }
@@ -1065,7 +1311,7 @@ impl World {
 
     fn settle_now(&mut self) {
         for g in &mut self.graphs {
-            g.heat = 0.0;
+            g.heat.fill(0.0);
         }
         for b in self.slots.iter().flatten() {
             if b.held.is_none() && b.kind == BodyKind::Dynamic {
@@ -1234,7 +1480,7 @@ impl World {
         self.schedule_resize(row);
         self.mark_changed(row);
         self.mark_dirty_around(&reach);
-        self.restart_graphs_of(row);
+        self.restart_graphs_of(row, Restart::Scale);
     }
 
     /// Every body's membership again, without crossings (an Area or a setting changed).
@@ -1292,23 +1538,71 @@ impl World {
 
     // ── layouts and sorted rows ──────────────────────────────────────────────────────────────
 
-    fn restart_graph(&mut self, g: usize) {
+    /// Every member of a layout back to full heat (a global cause).
+    fn restart_graph(&mut self, g: usize, cause: Restart) {
+        if self.anneal {
+            return;
+        }
         let cold = !self.graphs[g].is_warm();
         self.graphs[g].restart();
+        self.restarts[cause as usize] += 1;
         if cold {
-            let hs: Vec<BodyHandle> = self.graphs[g].members.iter().filter_map(|&r| self.body(r).map(|b| b.handle)).collect();
-            for h in hs {
-                self.eng.wake(h);
+            self.wake_graph(g);
+        }
+    }
+
+    /// A local cause at member `k` (D-37): it, the members within its repulsion reach and its
+    /// linked neighbours back to full heat; the rest keep theirs.
+    fn restart_around(&mut self, g: usize, k: usize, cause: Restart) {
+        if self.anneal {
+            return;
+        }
+        let gr = &self.graphs[g];
+        let Some(bk) = self.body(gr.members[k]) else { return };
+        let (pk, hk) = (self.eng.translation(bk.handle), bk.half());
+        let clearance = gr.settings.clearance;
+        let mut warm = Vec::new();
+        for (j, &row) in gr.members.iter().enumerate() {
+            let Some(b) = self.body(row) else { continue };
+            let (p, h) = (self.eng.translation(b.handle), b.half());
+            let reach = crate::graph::REPULSION_REACH * ((hk[0] + h[0]).max(hk[1] + h[1]) + clearance);
+            let (dx, dy) = (p[0] - pk[0], p[1] - pk[1]);
+            if j == k || dx * dx + dy * dy < reach * reach {
+                warm.push(j);
             }
+        }
+        for &(i, j) in &gr.links {
+            if i as usize == k {
+                warm.push(j as usize);
+            } else if j as usize == k {
+                warm.push(i as usize);
+            }
+        }
+        let wake: Vec<BodyHandle> = warm.iter().filter(|&&j| self.graphs[g].heat[j] <= 0.0).filter_map(|&j| self.body(self.graphs[g].members[j]).map(|b| b.handle)).collect();
+        self.graphs[g].restart_members(&warm);
+        self.restarts[cause as usize] += 1;
+        for h in wake {
+            self.eng.wake(h);
+        }
+    }
+
+    fn wake_graph(&mut self, g: usize) {
+        let hs: Vec<BodyHandle> = self.graphs[g].members.iter().filter_map(|&r| self.body(r).map(|b| b.handle)).collect();
+        for h in hs {
+            self.eng.wake(h);
         }
     }
 
     /// A member moved by anything but the layout, resized, rescaled or given another Record:
     /// its layouts start again (R49).
-    fn restart_graphs_of(&mut self, row: Row) {
+    fn restart_graphs_of(&mut self, row: Row, cause: Restart) {
         for g in 0..self.graphs.len() {
-            if self.graphs[g].members.binary_search(&row).is_ok() {
-                self.restart_graph(g);
+            if let Ok(k) = self.graphs[g].members.binary_search(&row) {
+                if cause.is_local() {
+                    self.restart_around(g, k, cause);
+                } else {
+                    self.restart_graph(g, cause);
+                }
             }
         }
     }
@@ -1343,16 +1637,38 @@ impl World {
             self.recompute_sort(ai);
         }
         let links_changed = std::mem::take(&mut self.links_changed);
+        let joined = self.joined.take();
         for g in 0..self.graphs.len() {
-            if !self.graphs[g].dirty && !links_changed {
+            if !self.graphs[g].dirty && !links_changed && joined.is_none() {
                 continue;
             }
             let Some(ai) = self.areas.index(self.graphs[g].area) else { continue };
             let members: Vec<Row> = self.areas.list[ai].reach_members.iter().copied().filter(|&r| self.is_layout_member(ai, r)).collect();
+            // Members that only arrived from a settled batch, with the links among them, are the
+            // batch's own restart, already run: the layout goes on at the heat the batch ended at.
+            let from_batch = joined.as_ref().filter(|j| only_added_from(&self.graphs[g].members, &members, &j.rows)).map(|j| j.heats.iter().find(|e| e.0 == self.graphs[g].area).map_or(0.0, |e| e.1));
+            let had_members = !self.graphs[g].members.is_empty();
             let joined_or_left = self.graphs[g].set_members(members);
             let relinked = (joined_or_left || links_changed) && self.graphs[g].rebuild_links(&self.links);
-            if joined_or_left || relinked {
-                self.restart_graph(g);
+            match from_batch {
+                Some(heat) if joined_or_left => {
+                    // The batch's cards come at the heat the batch ended at; the others keep theirs.
+                    let cold = !self.graphs[g].is_warm();
+                    let rows = &joined.as_ref().expect("from a batch").rows;
+                    let gr = &mut self.graphs[g];
+                    for (i, r) in gr.members.iter().enumerate() {
+                        if rows.binary_search(r).is_ok() {
+                            gr.heat[i] = heat;
+                        }
+                    }
+                    if cold && heat > 0.0 {
+                        self.wake_graph(g);
+                    }
+                }
+                // A batch's scratch world: the cards' first arrival starts its anneal.
+                _ if self.anneal && joined_or_left && !had_members => self.graphs[g].restart(),
+                _ if joined_or_left || relinked => self.restart_graph(g, if joined_or_left { Restart::Members } else { Restart::Links }),
+                _ => {}
             }
         }
     }
@@ -1503,6 +1819,8 @@ impl World {
 
     fn apply_layout_forces(&mut self) {
         self.stats.pairs = 0;
+        self.stats.listed = 0;
+        self.stats.list_builds = 0;
         self.stats.layout_members = 0;
         for gi in 0..self.graphs.len() {
             let g = &self.graphs[gi];
@@ -1520,8 +1838,11 @@ impl World {
                 pos.push([t[0] - target[0], t[1] - target[1]]);
                 half.push(b.half());
             }
-            layout_acc(&g.settings, g.heat, &pos, &half, &g.links, &mut acc, &mut self.scr.layout);
+            let g = &mut self.graphs[gi];
+            layout_acc(&g.settings, &g.heat, &pos, &half, &g.links, &mut acc, &mut self.scr.layout, &mut g.near);
             self.stats.pairs += self.scr.layout.pairs;
+            self.stats.listed += self.scr.layout.candidates;
+            self.stats.list_builds += u32::from(self.scr.layout.built);
             for (k, &row) in self.graphs[gi].members.iter().enumerate() {
                 let b = self.slots[self.rows[&row] as usize].as_ref().expect("layout member");
                 if !b.receives_layout() {

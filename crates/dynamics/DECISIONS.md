@@ -166,6 +166,28 @@ something that stands in until a later step.
   the target turns with the Area; the forces themselves do not depend on its angle (boxes are
   axis-aligned).
 
+- **D-32 — The layout's neighbours come from a list kept across steps** (round 2: the force pass
+  was the planar step's largest cost). Pairs within reach plus a skin of a tenth of the largest
+  pair reach are listed through the grid (a Verlet list); the list holds until two members
+  together have moved more than the skin, or the members, their sizes or the clearance change.
+  Every step each listed pair is weighed exactly, so the forces are R49's whatever the list's age
+  (tested against a fresh list and against all pairs). The law is computed as
+  R/9 · (3s − d)² ÷ (max(d, s/4)² · d) times the centre line — one root and one division per pair
+  — with no branch on the reach (outside it the weight is zero). Barnes–Hut and coarse cells
+  were not needed: they approximate the law, and with contacts holding (D-33) the pairs fell to
+  the level rapier's layouts have, about 35,000 for H1.
+
+- **D-37 — A local cause warms only the cards around it; each member has its own heat**
+  (decision, approved by the coordinator, on the owner's list as a default he can reverse:
+  `05u` #39; deviation from R49's single heat, which is today's behaviour, not a requirement).
+  A card held, moved, resized, rescaled or given another Record warms itself, the members within
+  its repulsion reach and its linked neighbours (a move: around where it was and where it goes);
+  the members, links, settings or the Area changing warm every member, as before. Each member's
+  forces scale with its own heat (the clearance push with its square root) and cool on R49's
+  schedule; a pair of two cold members is skipped; cold members receive nothing and may sleep.
+  Why: one dragged card kept all 1,000 cards of a relation view moving, and at full force-pass
+  cost, for the drag and ten seconds after it. The alternative is today's single heat.
+
 ## Batches
 
 - **D-26 — A batch is settled in a scratch world** (gap: `05u` #32 chose "a real settle,
@@ -176,6 +198,19 @@ something that stands in until a later step.
   scratch world in slices of 8 steps while the next tick is not due and no command waits; when
   done, `ApplyBatch` joins the cards at rest at the next tick boundary — recorded in the log, and
   replay finishes the batch at that tick (tested equal to the sliced run).
+
+- **D-34 — A batch is the layout's restart, run hidden; joining continues it** (deviation from
+  R49's "heat returns to 1 when a member is added", for batches only). `SpawnMode::AfterPhysics`
+  promises cards that "appear already spread apart and at rest" (`05g` §5, `05u` #32), but a
+  layout needs about ten seconds to cool and a batch has 120–600 steps. So in the batch's scratch
+  world a layout cools within the batch's steps (its cooling rate raised to reach the cut-off at
+  the last step), and when the cards join, the layout goes on at the heat the batch ended at
+  (zero after a full anneal) instead of restarting at 1 — which made the shown cards move for ten
+  more seconds. A layout that had no members takes the batch's heat; one that had takes the
+  warmer of the two. Other joins and every other R49 cause restart as before. A `Resize` or
+  `RemoveBody` for a row still in a batch now reaches the batch (it was lost: the card joined at
+  its old size, or after it had left); a change inside a batch does not restart its anneal. A
+  resize to the same size is no change and restarts nothing.
 
 ## Engines
 
@@ -208,6 +243,39 @@ something that stands in until a later step.
   contacts; a moving kinematic body keeps the island it touches awake. Mass is area (density one
   per unit²): layout and Area forces are accelerations, so mass matters only between colliding
   cards of different sizes. Deterministic: slots, cells and contacts in a fixed order.
+  *Round 2: its contacts and broad phase are replaced by D-33.*
+
+- **D-33 — The planar engine's contacts: speculative, warm-started impulses with split-impulse
+  recovery; a kept pair list** (round 2; supersedes D-29's position passes). The position passes
+  of D-29 removed overlap a step made at once, but under the layout's compression four passes
+  left some, which the next step counted as overlap that "already existed" and recovered at
+  only 300 units/s: it ratcheted up. After H1's drag 4,211 pairs of cards overlapped, 20.6 units
+  deep on average and up to 112 (rapier: 2,850, 3.4, 26.9), and the compression nearly doubled the
+  layout's pairs. Now, as rapier does it: each listed pair with an awake body that touches or may
+  touch within the step is a contact (speculative: an approach is stopped where the gap closes,
+  so motion makes no overlap). The step runs in parts (substeps, the world's `solver_iterations`,
+  default 4, as rapier's), each with the forces for the part, the contacts' gaps recomputed, their
+  impulses of the part before applied again (warm start; the first part from the last step's), one
+  velocity pass with Coulomb friction, and four recovery passes: overlap beyond a slop of 0.5
+  units goes at most 300 units/s through velocities used for the part's positions only (split
+  impulse: no bounce, no thrown cards). A contact keeps its axis and side while its boxes overlap
+  on both axes, so two cards pushed deep into each other side by side are parted sideways, not
+  across their height into their neighbours. Slop, recovery speed and length scale are rapier's
+  at `length_unit` 100. The broad phase is a list of pairs whose boxes grown by a skin (a quarter
+  of the largest half-size) overlap, kept until two bodies together, with what they may move in
+  this step, have moved more than the skin less the slop; tested to always hold every touching
+  pair. Compared on H1 from the Stage's spiral seeds (no initial overlap): one part with four
+  velocity and four recovery passes left overlap up to 35.6 units after the layout; four parts
+  with one velocity pass and three recovery passes 3.8; with four recovery passes none beyond
+  the slop (rapier: 0.4). Cards that start on top of each other (H1's random start) can stay
+  locked under the layout's compression on any engine configuration tried here; the product
+  spawns cards without overlap (the Stage's seeds, batches). Sleep: a body is still when both
+  its own velocity and its net motion (recovery included) are below the sleep speed, but
+  recovery alone keeps it awake at most half a second (150 units at the recovery speed): a jam
+  that recovery cannot clear is left as it is, as rapier leaves it (whose sleep sees only
+  velocity), so the pile rests instead of being pushed about for ever. Found with 1,000 cards
+  all changing height within 5 s of being shown: before, about 960 stayed awake past 40 s;
+  rapier rested 1 s after the heat was cut with 258 pairs still overlapping (mean 9.9 units).
 
 - **D-30 — The planar engine is the default for flat workspaces of unturned cards** (decision,
   by the measurements below; confirmed by the coordinator). Rapier3d-f64 keeps spatial worlds
@@ -222,6 +290,24 @@ something that stands in until a later step.
   camera is latched late. This crate keeps the bodies, including the static colliders of rooms,
   models and terrain, built from World's data (round 2, with a cheaper layout force pass and H1 at
   2,048 members).
+
+- **D-35 — Static colliders are plain shapes sent by whoever holds World's model** (gap: D-31
+  gave this crate the static colliders of rooms, models and terrain; World's model lives in the
+  Stage, which does not depend on this crate). Three shapes, as World describes them: an oriented
+  box (a slab or room proxy, `collide::Obb`), triangles under a pose with uniform scale (a model
+  instance), a height grid (a terrain tile: heights along z, rows along y). Rapier runs them as
+  fixed colliders without a body: cards collide with them, they never move or meet each other.
+  The planar engine keeps them without running them (flat workspaces have no such geometry); a
+  world that becomes spatial gets them at once. Setting, replacing or removing one wakes only the
+  bodies around the old or new shape. Invalid shapes are refused. The types are the wire's
+  (`StaticShape`, `DynCmd::SetStatic`, 2877a285); the Stage's sender, beside its camera's
+  `Colliders::from_world`, is Stage · render's.
+
+- **D-36 — A trace for real runs** (gap). With `LINCE_DYNAMICS_TRACE` set, the thread prints one
+  line per awake world each second and one when it rests: steps and step times, late ticks, the
+  heat of each layout, awake bodies, contacts, overlap beyond the slop, the fastest body, bodies
+  not yet still, layout restarts by R49 cause, and commands by kind. It found why the 1,000-card
+  relation view kept moving (D-33, D-34).
 
 ## H1
 

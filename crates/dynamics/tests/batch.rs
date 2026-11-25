@@ -59,7 +59,7 @@ fn a_batch_settles_out_of_sight_and_joins_at_rest_without_overlap() {
         assert!(!overlap(pos(&w, a), pos(&w, 1), [140.0, 56.0], [140.0, 56.0], 2.0), "card {a} overlaps the existing card");
         for &b in &rows {
             if a < b {
-                assert!(!overlap(pos(&w, a), pos(&w, b), [140.0, 56.0], [140.0, 56.0], 2.0), "cards {a} and {b} overlap");
+                assert!(!overlap(pos(&w, a), pos(&w, b), [140.0, 56.0], [140.0, 56.0], 2.0), "cards {a} and {b} overlap: {:?} {:?}", pos(&w, a), pos(&w, b));
             }
         }
     }
@@ -98,4 +98,65 @@ fn a_cancelled_batch_never_joins() {
     assert!(out.content.iter().any(|e| matches!(e, DynContentEvent::BatchCancelled { batch: 3, .. })));
     let out = apply(&mut w, WorldCmd::ApplyBatch { batch: 3 });
     assert!(out.is_empty() && !w.contains(100) && !w.has_batches());
+}
+
+fn graph_world() -> World {
+    let mut w = world();
+    let mut a = AreaSpec::rect([0.0, 0.0], [600.0, 400.0]);
+    a.graph = Some(lince_dynamics::GraphLayout::default());
+    a.own_cards_only = true;
+    a.reach = lince_dynamics::Reach::Unlimited;
+    area(&mut w, 7, a);
+    w
+}
+
+fn seeded(n: u32) -> Vec<(u32, BodySpec)> {
+    // The Stage's spiral seeds: no overlap at the start.
+    let c = (3.0 * 304.0 * 136.0 / std::f64::consts::PI).sqrt();
+    (0..n)
+        .map(|i| {
+            let (r, a) = (c * (i as f64 + 0.5).sqrt(), i as f64 * 2.399_963_229_728_653);
+            let mut s = BodySpec::card(r * a.cos(), r * a.sin(), 280.0, 112.0);
+            s.source = Some(7);
+            (200 + i, s)
+        })
+        .collect()
+}
+
+fn run_to_end(w: &mut World, batch: u32) {
+    while w.run_batches(64).is_empty() {}
+    apply(w, WorldCmd::ApplyBatch { batch });
+}
+
+#[test]
+fn a_graph_batch_anneals_and_joins_cold_so_nothing_moves_after_it_is_shown() {
+    let mut w = graph_world();
+    apply(&mut w, WorldCmd::SettleBatch { batch: 1, bodies: seeded(60), ticks: 120 });
+    apply(&mut w, WorldCmd::SetLinks { links: (0..59).map(|i| (200 + i, 201 + i)).collect::<Vec<_>>().into() });
+    run_to_end(&mut w, 1);
+    let shown: Vec<[f64; 3]> = (200..260).map(|r| pos(&w, r)).collect();
+    let mut out = Outbox::default();
+    let n = settle(&mut w, 600, &mut out);
+    assert!(n < 120, "at rest within a second of joining ({n} steps)");
+    assert_eq!(w.heat(7), Some(0.0), "the batch's heat, not a restart");
+    let moved = (200..260).zip(&shown).map(|(r, p)| ((pos(&w, r)[0] - p[0]).powi(2) + (pos(&w, r)[1] - p[1]).powi(2)).sqrt()).fold(0.0f64, f64::max);
+    assert!(moved < 2.0, "the shown cards stay where they appeared (moved up to {moved:.2})");
+}
+
+#[test]
+fn a_resize_or_removal_of_a_card_still_in_a_batch_reaches_the_batch() {
+    let mut w = graph_world();
+    apply(&mut w, WorldCmd::SettleBatch { batch: 1, bodies: seeded(10), ticks: 60 });
+    w.run_batches(16);
+    apply(&mut w, WorldCmd::Resize { row: 203, size: [280.0, 200.0] });
+    apply(&mut w, WorldCmd::RemoveBody { row: 205 });
+    run_to_end(&mut w, 1);
+    assert!(!w.contains(205), "the card that left does not join");
+    assert!(w.contains(204));
+    // Its box is the new one: a neighbour cannot sit within 100 above or below its centre.
+    let p = pos(&w, 203);
+    for r in (200..210).filter(|&r| r != 203 && r != 205) {
+        let q = pos(&w, r);
+        assert!(!overlap(p, q, [140.0, 100.0], [140.0, 56.0], 2.0), "card {r} overlaps the resized card");
+    }
 }

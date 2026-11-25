@@ -9,6 +9,7 @@
 //! - [`thread`]: the thread that owns the worlds, on `lince-wire`'s rings; one snapshot of every
 //!   changed body per tick; parked when every world is at rest.
 //! - [`areas`], [`graph`], [`geom`]: the laws of Areas and of the relation view's layout.
+//! - [`statics`]: static colliders of spatial worlds from World's model (rooms, models, terrain).
 //! - [`triggers`]: Record triggers as a pure decision.
 //!
 //! Decisions taken where the design leaves a gap or where this crate departs from it:
@@ -19,6 +20,7 @@ pub mod engine;
 pub mod geom;
 pub mod graph;
 pub mod plane;
+pub mod statics;
 pub mod thread;
 pub mod triggers;
 pub mod world;
@@ -30,7 +32,8 @@ pub use lince_wire::{
     Rule, Shape, Sort, TICK_HZ, TICK_NS, Vel, WorldId, WorldSettings, body_flags,
 };
 pub use thread::{Config, Links, LocalEnds, Report, WorldLog, local_links, replay, spawn};
-pub use world::{Outbox, StepStats, World, WorldCmd};
+pub use statics::{StaticId, StaticShape};
+pub use world::{Outbox, Restart, StepStats, World, WorldCmd};
 
 /// The physics engine, for tools that inspect it.
 #[cfg(not(feature = "f32"))]

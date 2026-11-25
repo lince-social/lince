@@ -1,39 +1,41 @@
 #!/usr/bin/env bash
-# Runs H1 configurations under the shared measuring lock (07-workstreams.md §4) and records the
-# ambient conditions with every run.
+# Runs benchmark configurations (H1, the relation view) under the shared measuring lock
+# (07-workstreams.md §4) and records the ambient conditions with every run.
 #
-#   measure.sh <out-dir> <label>=<binary> [args...] [-- <label>=<binary> [args...]] ...
+#   measure.sh <out-dir> <what> <label>=<binary> [args...] [-- <label>=<binary> [args...]] ...
 #
-# Protocol: wait while a foreign lock younger than 30 minutes exists; take the lock; wait until no
-# cargo or rustc process has existed for 30 seconds; run each configuration three times; release the
-# lock. Configurations run round-robin. A batch never exceeds 12 minutes: runs left over are
-# reported as not run.
+# Protocol: wait while another workstream's lock younger than 30 minutes exists; take the lock
+# (one line: workstream=dynamics <time> <what>); wait for quiet with the shared wait-quiet.sh (no
+# rustc and no other workstream's test binary for 30 s, at most 10 minutes; past that, measure
+# anyway and label the runs with what was running); run each configuration three times,
+# round-robin; at most 12 minutes of measuring; release the lock.
 set -u
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+TOOLS="$REPO/.agents/reports/interface-architecture/tools"
 LOCK="$REPO/target/.measuring.lock"
 OUT="$1"; shift
+WHAT="$1"; shift
 mkdir -p "$OUT"
 LOG="$OUT/measure.log"
 say() { echo "$(date -Is) $*" | tee -a "$LOG" >&2; }
 
+owner() { grep -oiE 'shell|render|stage|content|dynamics|backend|program|compositor|world|boards|elements|chrome|seat' "$LOCK" 2>/dev/null | head -n 1 | tr 'A-Z' 'a-z'; }
 lock_age() { echo $(( $(date +%s) - $(stat -c %Y "$LOCK" 2>/dev/null || date +%s) )); }
-while [ -e "$LOCK" ] && ! grep -q "^workstream=dynamics" "$LOCK" 2>/dev/null && [ "$(lock_age)" -lt 1800 ]; do
-  say "waiting: foreign lock $(head -c 120 "$LOCK" | tr '\n' ' ')"; sleep 10
+while [ -e "$LOCK" ] && [ "$(owner)" != dynamics ] && [ "$(lock_age)" -lt 1800 ]; do
+  say "waiting: another workstream's lock: $(head -c 120 "$LOCK" | tr '\n' ' ')"; sleep 10
 done
-( set -o noclobber; printf 'workstream=dynamics\ntask=H1 step time\ntime=%s\npid=%s\n' "$(date -Is)" "$$" > "$LOCK" ) 2>/dev/null || { say "could not take the lock"; exit 75; }
+( set -o noclobber; printf 'workstream=dynamics %s %s (pid %s)\n' "$(date -Is)" "$WHAT" "$$" > "$LOCK" ) 2>/dev/null || { say "could not take the lock"; exit 75; }
 trap 'rm -f "$LOCK"; say "lock released"' EXIT
-say "lock taken"
-START=$(date +%s)
+say "lock taken: $WHAT"
 
-# Compiles that started before the lock may finish (§4); none may start while it is held.
-WAIT_MAX="${MEASURE_WAIT_MAX:-300}"
-quiet=0
-while [ $quiet -lt 30 ]; do
-  if pgrep -x cargo >/dev/null || pgrep -x rustc >/dev/null; then quiet=0; else quiet=$((quiet + 2)); fi
-  sleep 2
-  if [ $(( $(date +%s) - START )) -gt "$WAIT_MAX" ]; then say "compiles did not stop within $WAIT_MAX s; measuring anyway, labelled"; break; fi
-done
-say "no cargo or rustc for ${quiet} s"
+LABEL=quiet
+if "$TOOLS/wait-quiet.sh" dynamics 10; then
+  say "quiet"
+else
+  LABEL="under load: $(ps -eo args= | grep -E '^(/[^ ]*/)?rustc |/target/next-' | grep -v next-dynamics | awk '{print $1}' | sort | uniq -c | tr '\n' ';')"
+  say "not quiet within 10 minutes; measuring anyway, labelled: $LABEL"
+fi
+echo "$LABEL" > "$OUT/condition.txt"
 # The 12 minutes of measuring count from here.
 START=$(date +%s)
 

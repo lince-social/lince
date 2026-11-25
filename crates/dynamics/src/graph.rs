@@ -15,9 +15,13 @@
 //!               a member's total is limited to 100,000
 //! ```
 //!
-//! Neighbours are found through a uniform grid whose cell is the largest reach of any pair, so
-//! only the 3 × 3 cells around a member hold its neighbours. Iteration order is fixed (cells in
-//! key order, members by index), so the sums are the same on every run (Y2).
+//! Neighbours come from a list kept across steps (a Verlet list, [`Neighbours`]): the pairs within
+//! reach plus a skin, found through a uniform grid whose cell is the largest reach plus the skin,
+//! so only the 3 × 3 cells around a member hold its neighbours. The grid is walked again only when
+//! two members together may have moved more than the skin, or the members, their sizes or the
+//! clearance changed; every step each listed pair is weighed exactly, so the forces are R49's
+//! whatever the list's age. Iteration order is fixed (cells in key order, members by index), so
+//! the sums are the same on every run (Y2).
 
 use lince_wire::{AreaId, GraphLayout, Row};
 use crate::geom::{V2, box_edge_distance};
@@ -32,53 +36,84 @@ pub const MAX_ACC: f64 = 100_000.0;
 pub const HEAT_FLOOR: f64 = 0.01;
 /// Repulsion reaches this many times the pair's summed size (R49).
 pub const REPULSION_REACH: f64 = 3.0;
+/// The neighbour list's skin, as a fraction of the largest pair reach (DECISIONS.md D-32).
+pub const SKIN: f64 = 0.1;
 
 /// One graph layout.
 #[derive(Clone, Debug)]
 pub struct Graph {
     pub area: AreaId,
     pub settings: GraphLayout,
-    /// 1 after a disturbance, falling to 0.
-    pub heat: f64,
+    /// Each member's heat, aligned with `members`: 1 after a disturbance that reached it,
+    /// falling to 0 (D-37: a local cause warms only the cards around it).
+    pub heat: Vec<f64>,
     /// Sorted.
     pub members: Vec<Row>,
     /// Pairs of member indices, `i < j`, sorted, each link once.
     pub links: Vec<(u32, u32)>,
     /// Membership must be recomputed.
     pub dirty: bool,
+    /// Pairs of members that may be within repulsion reach.
+    pub near: Neighbours,
 }
 
 impl Graph {
     pub fn new(area: AreaId, settings: GraphLayout) -> Graph {
-        Graph { area, settings: sanitize(settings), heat: 1.0, members: Vec::new(), links: Vec::new(), dirty: true }
+        Graph { area, settings: sanitize(settings), heat: Vec::new(), members: Vec::new(), links: Vec::new(), dirty: true, near: Neighbours::default() }
     }
 
-    /// Back to full heat (R49's list of causes).
+    /// Every member back to full heat (a global cause: D-37).
     pub fn restart(&mut self) {
-        self.heat = 1.0;
+        self.heat.fill(1.0);
     }
 
-    pub fn is_warm(&self) -> bool {
-        self.heat > 0.0
-    }
-
-    /// One step of cooling.
-    pub fn cool(&mut self, dt: f64) {
-        if self.heat > 0.0 {
-            self.heat *= (-self.settings.cooling * dt).exp();
-            if self.heat < HEAT_FLOOR {
-                self.heat = 0.0;
+    /// These members back to full heat (a local cause).
+    pub fn restart_members(&mut self, members: &[usize]) {
+        for &k in members {
+            if let Some(h) = self.heat.get_mut(k) {
+                *h = 1.0;
             }
         }
     }
 
-    /// Replaces the member set. Returns whether it changed.
+    pub fn is_warm(&self) -> bool {
+        self.heat.iter().any(|&h| h > 0.0)
+    }
+
+    /// The warmest member's heat.
+    pub fn max_heat(&self) -> f64 {
+        self.heat.iter().fold(0.0, |m, &h| m.max(h))
+    }
+
+    /// Members with some heat.
+    pub fn warm_members(&self) -> usize {
+        self.heat.iter().filter(|&&h| h > 0.0).count()
+    }
+
+    /// One step of cooling.
+    pub fn cool(&mut self, dt: f64) {
+        let f = (-self.settings.cooling * dt).exp();
+        for h in &mut self.heat {
+            if *h > 0.0 {
+                *h *= f;
+                if *h < HEAT_FLOOR {
+                    *h = 0.0;
+                }
+            }
+        }
+    }
+
+    /// Replaces the member set. Returns whether it changed. Members that stay keep their heat;
+    /// new ones start cold (the caller restarts as the cause says).
     pub fn set_members(&mut self, members: Vec<Row>) -> bool {
         self.dirty = false;
         if members == self.members {
             return false;
         }
+        let heat = members.iter().map(|r| self.members.binary_search(r).map_or(0.0, |i| self.heat[i])).collect();
+        self.heat = heat;
         self.members = members;
+        self.near.invalidate();
         true
     }
 
@@ -123,8 +158,131 @@ pub struct LayoutScratch {
     clr: Vec<V2>,
     /// Pairs within repulsion reach in the last pass.
     pub pairs: u64,
-    /// Pairs whose boxes were tested in the last pass.
+    /// Pairs weighed in the last pass (the neighbour list's length).
     pub candidates: u64,
+    /// Whether the last pass built its neighbour list.
+    pub built: bool,
+}
+
+/// The pairs of a layout's members that may be within repulsion reach, kept across steps (a
+/// Verlet list). Built through the uniform grid with every pair's reach grown by a skin; it holds
+/// while no two members together have moved more than the skin since, and while the members,
+/// their sizes and the clearance are those it was built for: a pair outside it cannot have come
+/// within reach.
+#[derive(Clone, Debug, Default)]
+pub struct Neighbours {
+    valid: bool,
+    /// Positions, half-sizes and clearance when built.
+    at: Vec<V2>,
+    half: Vec<V2>,
+    clearance: f64,
+    skin: f64,
+    /// Members in cell order; member `order[a]`'s partners are `partner[first[a]..first[a + 1]]`,
+    /// each pair once.
+    order: Vec<u32>,
+    first: Vec<u32>,
+    partner: Vec<u32>,
+    /// Times built.
+    pub builds: u64,
+}
+
+impl Neighbours {
+    /// Forgets the list (the members changed).
+    pub fn invalidate(&mut self) {
+        self.valid = false;
+    }
+
+    /// Pairs listed.
+    pub fn len(&self) -> usize {
+        self.partner.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.partner.is_empty()
+    }
+
+    fn stale(&self, pos: &[V2], half: &[V2], clearance: f64) -> bool {
+        if !self.valid || clearance != self.clearance || pos.len() != self.at.len() || half != self.half.as_slice() {
+            return true;
+        }
+        // The two largest moves since the build: a pair outside the list has come within reach
+        // only if its two members together moved more than the skin.
+        let (mut m1, mut m2) = (0.0f64, 0.0f64);
+        for (p, q) in pos.iter().zip(&self.at) {
+            let (dx, dy) = (p[0] - q[0], p[1] - q[1]);
+            let d2 = dx * dx + dy * dy;
+            if d2 > m2 {
+                if d2 > m1 {
+                    m2 = m1;
+                    m1 = d2;
+                } else {
+                    m2 = d2;
+                }
+            }
+        }
+        m1.sqrt() + m2.sqrt() > self.skin
+    }
+
+    fn build(&mut self, pos: &[V2], half: &[V2], clearance: f64, keyed: &mut Vec<(i64, u32)>) {
+        let n = pos.len();
+        let max_half = half.iter().fold(0.0f64, |m, h| m.max(h[0]).max(h[1]));
+        let reach = REPULSION_REACH * (2.0 * max_half + clearance);
+        self.skin = SKIN * reach;
+        let cell = (reach + self.skin).max(1.0);
+        let inv = 1.0 / cell;
+        keyed.clear();
+        for (i, p) in pos.iter().enumerate() {
+            keyed.push((key((p[0] * inv).floor() as i64, (p[1] * inv).floor() as i64), i as u32));
+        }
+        keyed.sort_unstable();
+        self.order.clear();
+        self.first.clear();
+        self.partner.clear();
+        let mut run = 0;
+        while run < n {
+            let k0 = keyed[run].0;
+            let mut run_end = run + 1;
+            while run_end < n && keyed[run_end].0 == k0 {
+                run_end += 1;
+            }
+            let (cx, cy) = unkey(k0);
+            // The three columns of neighbour cells: each is one contiguous range of keys.
+            let mut ranges = [(0usize, 0usize); 3];
+            for (r, dx) in (-1..=1).enumerate() {
+                let lo = keyed.partition_point(|e| e.0 < key(cx + dx, cy - 1));
+                let hi = keyed.partition_point(|e| e.0 <= key(cx + dx, cy + 1));
+                ranges[r] = (lo, hi);
+            }
+            for a in run..run_end {
+                let i = keyed[a].1 as usize;
+                self.order.push(i as u32);
+                self.first.push(self.partner.len() as u32);
+                let (pi, hi) = (pos[i], half[i]);
+                for &(lo, hi_r) in &ranges {
+                    // Each pair once: only partners after this member in key order.
+                    for &(_, j) in &keyed[lo.max(a + 1)..hi_r.max(a + 1)] {
+                        let ju = j as usize;
+                        let dx = pos[ju][0] - pi[0];
+                        let dy = pos[ju][1] - pi[1];
+                        let sum = (hi[0] + half[ju][0]).max(hi[1] + half[ju][1]) + clearance;
+                        let lim = REPULSION_REACH * sum + self.skin;
+                        if dx * dx + dy * dy < lim * lim {
+                            self.partner.push(j);
+                        }
+                    }
+                }
+            }
+            run = run_end;
+        }
+        self.first.push(self.partner.len() as u32);
+        self.at.clear();
+        self.at.extend_from_slice(pos);
+        self.half.clear();
+        self.half.extend_from_slice(half);
+        self.clearance = clearance;
+        self.valid = true;
+        self.builds += 1;
+    }
 }
 
 /// Packs a cell so that keys sort by (x cell, y cell): the y index's sign bit is flipped, which
@@ -150,13 +308,15 @@ fn fallback_dir(i: u32, j: u32) -> V2 {
 /// Accelerations of the members of a graph layout (units per second squared), before the mask
 /// of which members receive forces. `pos` are relative to the Area's target; `half` are the
 /// half-sizes of the cards' boxes.
-pub fn layout_acc(s: &GraphLayout, heat: f64, pos: &[V2], half: &[V2], links: &[(u32, u32)], acc: &mut Vec<V2>, scr: &mut LayoutScratch) {
+#[expect(clippy::too_many_arguments, reason = "the kernel's inputs: settings, heat, members, links, and its three kinds of memory")]
+pub fn layout_acc(s: &GraphLayout, heat: &[f64], pos: &[V2], half: &[V2], links: &[(u32, u32)], acc: &mut Vec<V2>, scr: &mut LayoutScratch, near: &mut Neighbours) {
     let n = pos.len();
     acc.clear();
     acc.resize(n, [0.0, 0.0]);
     scr.pairs = 0;
     scr.candidates = 0;
-    if n == 0 || heat <= 0.0 {
+    scr.built = false;
+    if n == 0 || heat.iter().all(|&h| h <= 0.0) {
         return;
     }
     scr.rep.clear();
@@ -170,89 +330,76 @@ pub fn layout_acc(s: &GraphLayout, heat: f64, pos: &[V2], half: &[V2], links: &[
         scr.rep[i] = [-pos[i][0] * s.centre_pull, -pos[i][1] * s.centre_pull];
     }
 
-    // Repulsion and clearance between neighbours.
+    // Repulsion and clearance between neighbours; a pair of two cold members is skipped (they
+    // receive nothing).
     if s.repulsion > 0.0 || clearance > 0.0 {
-        let max_half = half.iter().fold(0.0f64, |m, h| m.max(h[0]).max(h[1]));
-        let cell = (REPULSION_REACH * (2.0 * max_half + clearance)).max(1.0);
-        let inv = 1.0 / cell;
-        scr.keyed.clear();
-        for (i, p) in pos.iter().enumerate() {
-            scr.keyed.push((key((p[0] * inv).floor() as i64, (p[1] * inv).floor() as i64), i as u32));
+        if near.stale(pos, half, clearance) {
+            near.build(pos, half, clearance, &mut scr.keyed);
+            scr.built = true;
         }
-        scr.keyed.sort_unstable();
-        let keyed = &scr.keyed;
-        let (mut pairs, mut candidates) = (0u64, 0u64);
-        let mut run = 0;
-        while run < n {
-            let k0 = keyed[run].0;
-            let mut run_end = run + 1;
-            while run_end < n && keyed[run_end].0 == k0 {
-                run_end += 1;
-            }
-            let (cx, cy) = unkey(k0);
-            // The three columns of neighbour cells: each is one contiguous range of keys.
-            let mut ranges = [(0usize, 0usize); 3];
-            for (r, dx) in (-1..=1).enumerate() {
-                let lo = keyed.partition_point(|e| e.0 < key(cx + dx, cy - 1));
-                let hi = keyed.partition_point(|e| e.0 <= key(cx + dx, cy + 1));
-                ranges[r] = (lo, hi);
-            }
-            for a in run..run_end {
-                let i = keyed[a].1 as usize;
-                let (pi, hi) = (pos[i], half[i]);
-                for &(lo, hi_r) in &ranges {
-                    // Each pair once: only partners after this member in key order.
-                    for &(_, j) in &keyed[lo.max(a + 1)..hi_r.max(a + 1)] {
-                        let j = j as usize;
-                        candidates += 1;
-                        let dx = pos[j][0] - pi[0];
-                        let dy = pos[j][1] - pi[1];
-                        let d2 = dx * dx + dy * dy;
-                        let sx = hi[0] + half[j][0];
-                        let sy = hi[1] + half[j][1];
-                        let sum = sx.max(sy) + clearance;
-                        let cut = REPULSION_REACH * sum;
-                        if d2 >= cut * cut {
-                            continue;
-                        }
-                        pairs += 1;
-                        let d = d2.sqrt();
-                        let u = if d > 1e-9 {
-                            let inv_d = 1.0 / d;
-                            [dx * inv_d, dy * inv_d]
-                        } else {
-                            fallback_dir(i as u32, j as u32)
-                        };
-                        if s.repulsion > 0.0 {
-                            let r = d / sum;
-                            let t = 1.0 - r * (1.0 / REPULSION_REACH);
-                            let q = r.max(0.25);
-                            let mag = s.repulsion * t * t / (q * q);
-                            scr.rep[i][0] -= mag * u[0];
-                            scr.rep[i][1] -= mag * u[1];
-                            scr.rep[j][0] += mag * u[0];
-                            scr.rep[j][1] += mag * u[1];
-                        }
-                        let ox = sx + clearance - dx.abs();
-                        let oy = sy + clearance - dy.abs();
-                        if ox > 0.0 && oy > 0.0 {
-                            if ox < oy {
-                                let push = CLEARANCE_STIFFNESS * ox * if dx >= 0.0 { 1.0 } else { -1.0 };
-                                scr.clr[i][0] -= push;
-                                scr.clr[j][0] += push;
-                            } else {
-                                let push = CLEARANCE_STIFFNESS * oy * if dy >= 0.0 { 1.0 } else { -1.0 };
-                                scr.clr[i][1] -= push;
-                                scr.clr[j][1] += push;
-                            }
-                        }
+        let rr = s.repulsion * (1.0 / 9.0);
+        let mut pairs = 0u64;
+        let (rep, clr) = (&mut scr.rep, &mut scr.clr);
+        for (a, &i) in near.order.iter().enumerate() {
+            let i = i as usize;
+            let (pi, hi) = (pos[i], half[i]);
+            let cold_i = heat[i] <= 0.0;
+            let (mut ri, mut ci) = ([0.0f64; 2], [0.0f64; 2]);
+            for &j in &near.partner[near.first[a] as usize..near.first[a + 1] as usize] {
+                let j = j as usize;
+                if cold_i && heat[j] <= 0.0 {
+                    continue;
+                }
+                let dx = pos[j][0] - pi[0];
+                let dy = pos[j][1] - pi[1];
+                let d2 = dx * dx + dy * dy;
+                let sx = hi[0] + half[j][0];
+                let sy = hi[1] + half[j][1];
+                let sum = sx.max(sy) + clearance;
+                let cut = REPULSION_REACH * sum;
+                let inside = d2 < cut * cut;
+                pairs += u64::from(inside);
+                let w = f64::from(u8::from(inside));
+                // R · (1 − r/3)² ÷ max(r, ¼)² along the centre line, r = d ÷ s, is
+                // R/9 · (3s − d)² ÷ (max(d, s/4)² · d) times (dx, dy): one root and one division
+                // per pair, and no branch on the reach (outside it the weight w is zero).
+                let f = if d2 > 1e-18 {
+                    let d = d2.sqrt();
+                    let de = d.max(0.25 * sum);
+                    let t = cut - d;
+                    let k = w * rr * t * t / (de * de * d);
+                    [k * dx, k * dy]
+                } else {
+                    // The same centre: a fixed direction, the law at r = 0.
+                    let u = fallback_dir(i as u32, j as u32);
+                    let m = w * 16.0 * s.repulsion;
+                    [m * u[0], m * u[1]]
+                };
+                ri[0] -= f[0];
+                ri[1] -= f[1];
+                rep[j][0] += f[0];
+                rep[j][1] += f[1];
+                let ox = sx + clearance - dx.abs();
+                let oy = sy + clearance - dy.abs();
+                if ox > 0.0 && oy > 0.0 {
+                    if ox < oy {
+                        let push = CLEARANCE_STIFFNESS * ox * if dx >= 0.0 { 1.0 } else { -1.0 };
+                        ci[0] -= push;
+                        clr[j][0] += push;
+                    } else {
+                        let push = CLEARANCE_STIFFNESS * oy * if dy >= 0.0 { 1.0 } else { -1.0 };
+                        ci[1] -= push;
+                        clr[j][1] += push;
                     }
                 }
             }
-            run = run_end;
+            rep[i][0] += ri[0];
+            rep[i][1] += ri[1];
+            clr[i][0] += ci[0];
+            clr[i][1] += ci[1];
         }
         scr.pairs = pairs;
-        scr.candidates = candidates;
+        scr.candidates = near.len() as u64;
     }
 
     // Link springs, on edge-to-edge gaps (R25).
@@ -274,9 +421,9 @@ pub fn layout_acc(s: &GraphLayout, heat: f64, pos: &[V2], half: &[V2], links: &[
         scr.rep[j][1] -= f * u[1];
     }
 
-    let soft = heat.sqrt();
     for i in 0..n {
-        let mut a = [heat * scr.rep[i][0] + soft * scr.clr[i][0], heat * scr.rep[i][1] + soft * scr.clr[i][1]];
+        let (h, soft) = (heat[i], heat[i].sqrt());
+        let mut a = [h * scr.rep[i][0] + soft * scr.clr[i][0], h * scr.rep[i][1] + soft * scr.clr[i][1]];
         let m = (a[0] * a[0] + a[1] * a[1]).sqrt();
         if m > MAX_ACC {
             a = [a[0] * MAX_ACC / m, a[1] * MAX_ACC / m];
@@ -292,7 +439,7 @@ mod tests {
     fn run(pos: &[V2], half: &[V2], links: &[(u32, u32)], s: &GraphLayout, heat: f64) -> Vec<V2> {
         let mut acc = Vec::new();
         let mut scr = LayoutScratch::default();
-        layout_acc(s, heat, pos, half, links, &mut acc, &mut scr);
+        layout_acc(s, &vec![heat; pos.len()], pos, half, links, &mut acc, &mut scr, &mut Neighbours::default());
         acc
     }
 
@@ -351,6 +498,8 @@ mod tests {
     fn cooling_reaches_zero_in_about_nine_and_a_half_seconds() {
         let mut g = Graph::new(1, GraphLayout::default());
         let mut steps = 0;
+        g.set_members(vec![1]);
+        g.restart();
         while g.is_warm() {
             g.cool(1.0 / 120.0);
             steps += 1;
@@ -417,6 +566,91 @@ mod tests {
                 assert!((got[i][k] - w[k]).abs() < 1e-6 * (1.0 + w[k].abs()), "member {i}: {} vs {}", got[i][k], w[k]);
             }
         }
+    }
+
+    #[test]
+    fn a_kept_neighbour_list_gives_the_forces_of_a_fresh_one() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let mut rnd = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let n = 300;
+        let mut pos: Vec<V2> = (0..n).map(|_| [rnd() * 6_000.0 - 3_000.0, rnd() * 4_000.0 - 2_000.0]).collect();
+        let half: Vec<V2> = (0..n).map(|_| [60.0 + rnd() * 150.0, 30.0 + rnd() * 60.0]).collect();
+        let s = GraphLayout { centre_pull: 0.0, ..GraphLayout::default() };
+        let (mut near, mut scr, mut acc) = (Neighbours::default(), LayoutScratch::default(), Vec::new());
+        layout_acc(&s, &vec![1.0; n], &pos, &half, &[], &mut acc, &mut scr, &mut near);
+        assert!(scr.built && near.builds == 1);
+        let skin = near.skin;
+        assert!(skin > 0.0);
+        let mut kept = 0;
+        for step in 0..40 {
+            // Every member drifts by up to 3 % of the skin per axis and step.
+            for p in &mut pos {
+                p[0] += (rnd() - 0.5) * 0.06 * skin;
+                p[1] += (rnd() - 0.5) * 0.06 * skin;
+            }
+            if step == 25 {
+                pos[7][0] += 2.0 * skin;
+            }
+            layout_acc(&s, &vec![1.0; n], &pos, &half, &[], &mut acc, &mut scr, &mut near);
+            kept += usize::from(!scr.built);
+            if step == 0 {
+                assert!(!scr.built, "small moves keep the list");
+            }
+            if step == 25 {
+                assert!(scr.built, "a move past the skin rebuilds it");
+            }
+            let fresh = run(&pos, &half, &[], &s, 1.0);
+            for i in 0..n {
+                for k in 0..2 {
+                    assert!((acc[i][k] - fresh[i][k]).abs() <= 1e-9 * (1.0 + fresh[i][k].abs()), "step {step}, member {i}: {} vs {}", acc[i][k], fresh[i][k]);
+                }
+            }
+        }
+        assert!(kept >= 20, "the list was kept for most steps ({kept} of 40)");
+    }
+
+    #[test]
+    fn a_pair_beyond_the_list_counts_once_it_comes_within_reach() {
+        let s = only_repulsion();
+        let half = [[100.0, 40.0], [100.0, 40.0]];
+        // Reach 3 × (200 + 24) = 672; the skin is a tenth of the largest reach, 67.2.
+        let (mut near, mut scr, mut acc) = (Neighbours::default(), LayoutScratch::default(), Vec::new());
+        let mut pos = [[0.0, 0.0], [672.0 + 1.05 * 67.2, 0.0]];
+        layout_acc(&s, &[1.0; 2], &pos, &half, &[], &mut acc, &mut scr, &mut near);
+        assert!((near.skin - 67.2).abs() < 1e-9);
+        assert!(near.is_empty(), "beyond reach plus skin: not listed");
+        // Together 0.6 of the skin closer: still beyond reach, and the list holds.
+        pos[0][0] += 0.3 * 67.2;
+        pos[1][0] -= 0.3 * 67.2;
+        layout_acc(&s, &[1.0; 2], &pos, &half, &[], &mut acc, &mut scr, &mut near);
+        assert!(!scr.built && acc[1][0] == 0.0);
+        // Together 1.2 of the skin: within reach, so the list must have been rebuilt.
+        pos[0][0] += 0.3 * 67.2;
+        pos[1][0] -= 0.3 * 67.2;
+        layout_acc(&s, &[1.0; 2], &pos, &half, &[], &mut acc, &mut scr, &mut near);
+        assert!(scr.built && scr.pairs == 1 && acc[1][0] > 0.0, "{:?}", acc);
+    }
+
+    #[test]
+    fn new_members_or_sizes_rebuild_the_list() {
+        let s = only_repulsion();
+        let mut g = Graph::new(1, s);
+        g.set_members(vec![1, 2]);
+        let (mut scr, mut acc) = (LayoutScratch::default(), Vec::new());
+        let pos = [[0.0, 0.0], [400.0, 0.0]];
+        layout_acc(&g.settings, &[1.0; 2], &pos, &[[100.0, 40.0]; 2], &[], &mut acc, &mut scr, &mut g.near);
+        layout_acc(&g.settings, &[1.0; 2], &pos, &[[100.0, 40.0]; 2], &[], &mut acc, &mut scr, &mut g.near);
+        assert!(!scr.built);
+        layout_acc(&g.settings, &[1.0; 2], &pos, &[[150.0, 40.0], [100.0, 40.0]], &[], &mut acc, &mut scr, &mut g.near);
+        assert!(scr.built, "a card opened");
+        g.set_members(vec![1, 3]);
+        layout_acc(&g.settings, &[1.0; 2], &pos, &[[150.0, 40.0], [100.0, 40.0]], &[], &mut acc, &mut scr, &mut g.near);
+        assert!(scr.built, "another member");
     }
 
     #[test]

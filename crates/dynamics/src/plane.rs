@@ -7,14 +7,20 @@
 //!
 //! ```text
 //! step:
-//!    integrate awake dynamic bodies: v += F/m·dt; v /= 1 + damping·dt; x' = x + v·dt
-//!    kinematic bodies move to their target; fixed bodies stay
-//!    broad phase: cells of a uniform grid, sorted by key; each awake body meets the bodies of
-//!       the cells its box covers (sleeping and fixed ones included); a sleeping body that an
-//!       awake one touches wakes
-//!    contacts, in a fixed order: K passes of position correction along the axis of least
-//!       overlap, shared by inverse mass; Coulomb friction on the tangential displacement
-//!    v = (x' − x)/dt; x = x'
+//!    velocities of awake dynamic bodies: v += F/m·dt; v /= 1 + damping·dt
+//!    a kinematic body heads for its target: v = (target − x)/dt; fixed bodies stay
+//!    broad phase: a list of the pairs whose boxes, grown by a skin, overlap (built through a
+//!       uniform grid, kept across steps until two bodies together, with this step's motion, may
+//!       have moved more than the skin)
+//!    contacts: each listed pair with an awake body that touches or may touch within the step,
+//!       its normal the axis of least overlap; a sleeping body in a contact wakes
+//!    the step in four parts (substeps, as rapier's), each: forces and damping for the part; the
+//!       contacts' gaps now, their impulses of the part before applied again (warm start, from
+//!       the last step's for the first part); one velocity pass, contacts in a fixed order: no
+//!       approach beyond closing the gap within the part (so motion makes no overlap), Coulomb
+//!       friction bounded by μ × the normal impulse; four recovery passes (split impulse): overlap
+//!       beyond a slop goes at most 300 units/s, through velocities used for the part's
+//!       positions only, so removing it gives no bounce; x += (v + recovery)·h
 //!    sleep: a body slower than the sleep speed for half a second may sleep; an island (bodies
 //!       joined by contacts this step) sleeps when all of it may
 //! ```
@@ -31,15 +37,27 @@ pub enum Kind {
     Fixed,
 }
 
-/// Passes of contact correction per step.
+/// Parts (substeps) of a step, each with one velocity pass and one recovery pass, unless the
+/// world sets another number (its solver iterations, as rapier's).
 const ITERATIONS: usize = 4;
 /// Time a body must stay slow before it may sleep, seconds.
 const TIME_TO_SLEEP: f64 = 0.5;
 const FRICTION: f64 = 0.3;
-/// Penetration that existed before a step is recovered at most this fast, units per second (as
-/// rapier's corrective velocity at `length_unit` 100): an overlap that a command created does not
-/// throw the cards apart. Overlap made by the step's own motion is resolved at once.
+/// Overlap is recovered at most this fast, units per second (as rapier's corrective velocity at
+/// `length_unit` 100): an overlap that a command created does not throw the cards apart.
 const MAX_RECOVERY_SPEED: f64 = 300.0;
+/// Overlap left alone, units: resting contacts keep touching, so their impulses carry over.
+pub const SLOP: f64 = 0.5;
+/// Share of the overlap beyond the slop recovered per part of a step, before the speed limit.
+const RECOVERY_RATE: f64 = 0.5;
+/// The longest a body may stay awake only because recovery moves it, seconds (enough for 150
+/// units of separation at the recovery speed).
+const MAX_RECOVERY_AWAKE: f64 = 0.5;
+/// Recovery passes per part: recovery starts from nothing in each part, so a pressed pile needs
+/// several to share the push out (four: no overlap left at the end of H1's layout).
+const RECOVERY_PASSES: usize = 4;
+/// The broad phase's skin, as a fraction of the largest half-size (DECISIONS.md D-33).
+const SKIN: f64 = 0.25;
 
 /// The planar engine.
 #[derive(Clone, Debug)]
@@ -47,6 +65,7 @@ pub struct Plane {
     dt: f64,
     damping: f64,
     sleep_speed: f64,
+    iterations: usize,
     x: Vec<[f64; 2]>,
     v: Vec<[f64; 2]>,
     half: Vec<[f64; 2]>,
@@ -58,19 +77,72 @@ pub struct Plane {
     target: Vec<Option<[f64; 2]>>,
     sleeping: Vec<bool>,
     still: Vec<f64>,
+    /// Time a body has been moved only by recovery, its own motion slow.
+    recovering: Vec<f64>,
     alive: Vec<bool>,
     generation: Vec<u32>,
     free: Vec<u32>,
+    // ── the broad phase's pairs, kept across steps ──
+    /// Pairs (lower slot, higher slot), sorted, of live bodies that may touch and whose boxes grown
+    /// by the skin overlapped when the list was built.
+    pairs: Vec<(u32, u32)>,
+    /// Positions when the list was built.
+    built_at: Vec<[f64; 2]>,
+    skin: f64,
+    pairs_valid: bool,
+    /// Times the list was built.
+    builds: u64,
+    /// Last step's contacts, for warm starting.
+    prev: Vec<Contact>,
     // ── per step ──
     awake: Vec<u32>,
-    x0: Vec<[f64; 2]>,
     cells: Vec<(i64, u32)>,
-    contacts: Vec<(u32, u32)>,
-    /// Per contact: the overlap along x and y that may remain after this step.
-    allowed: Vec<[f64; 2]>,
-    stamp: Vec<u32>,
-    stamp_now: u32,
+    contacts: Vec<Contact>,
+    /// Recovery velocities, for this part's positions only.
+    pv: Vec<[f64; 2]>,
+    /// Velocities and positions when the step began.
+    v0: Vec<[f64; 2]>,
+    x0: Vec<[f64; 2]>,
+    /// Kinematic bodies and where they end this step.
+    kin: Vec<(u32, [f64; 2])>,
+    /// What the last step saw, for traces.
+    seen: Seen,
+    woke: Vec<u32>,
+    restless: Vec<bool>,
     island: Vec<u32>,
+}
+
+/// What a step saw: contacts overlapping beyond the slop and the deepest, the fastest body
+/// (counting recovery), and the awake dynamic bodies not yet still long enough to sleep.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Seen {
+    pub deep: u32,
+    pub deepest: f64,
+    pub fastest: f64,
+    pub restless: u32,
+}
+
+/// One contact of a step.
+#[derive(Clone, Copy, Debug)]
+struct Contact {
+    a: u32,
+    b: u32,
+    /// The normal's axis.
+    axis: u8,
+    /// +1 when `b` lies on the positive side of `a` along the axis.
+    sign: f64,
+    /// The gap along the axis (negative: overlap) at the current part of the step; infinite
+    /// while the pair has slid apart sideways.
+    sep: f64,
+    /// 1 ÷ the sum of inverse masses (0: neither moves).
+    mass: f64,
+    /// The inverse masses this contact uses: a body left asleep counts as immovable.
+    wa: f64,
+    wb: f64,
+    /// Impulses of the last part: normal and tangential; the recovery impulse of this part.
+    normal: f64,
+    tangent: f64,
+    recover: f64,
 }
 
 /// A body's handle: its slot and the slot's generation.
@@ -100,6 +172,7 @@ impl Plane {
             dt,
             damping,
             sleep_speed,
+            iterations: ITERATIONS,
             x: Vec::new(),
             v: Vec::new(),
             half: Vec::new(),
@@ -111,16 +184,26 @@ impl Plane {
             target: Vec::new(),
             sleeping: Vec::new(),
             still: Vec::new(),
+            recovering: Vec::new(),
             alive: Vec::new(),
             generation: Vec::new(),
             free: Vec::new(),
+            pairs: Vec::new(),
+            built_at: Vec::new(),
+            skin: 0.0,
+            pairs_valid: false,
+            builds: 0,
+            prev: Vec::new(),
             awake: Vec::new(),
-            x0: Vec::new(),
             cells: Vec::new(),
             contacts: Vec::new(),
-            allowed: Vec::new(),
-            stamp: Vec::new(),
-            stamp_now: 0,
+            pv: Vec::new(),
+            v0: Vec::new(),
+            x0: Vec::new(),
+            kin: Vec::new(),
+            seen: Seen::default(),
+            woke: Vec::new(),
+            restless: Vec::new(),
             island: Vec::new(),
         }
     }
@@ -131,6 +214,11 @@ impl Plane {
 
     pub fn set_sleep_speed(&mut self, speed: f64) {
         self.sleep_speed = speed;
+    }
+
+    /// Parts (substeps) per step.
+    pub fn set_iterations(&mut self, n: u8) {
+        self.iterations = usize::from(n.max(1));
     }
 
     fn ok(&self, h: Handle) -> bool {
@@ -155,7 +243,9 @@ impl Plane {
                 self.target[i] = None;
                 self.sleeping[i] = sleeping;
                 self.still[i] = 0.0;
+                self.recovering[i] = 0.0;
                 self.alive[i] = true;
+                self.pv[i] = [0.0; 2];
                 self.generation[i] = self.generation[i].wrapping_add(1);
                 s
             }
@@ -171,12 +261,14 @@ impl Plane {
                 self.target.push(None);
                 self.sleeping.push(sleeping);
                 self.still.push(0.0);
+                self.recovering.push(0.0);
                 self.alive.push(true);
+                self.pv.push([0.0; 2]);
                 self.generation.push(0);
-                self.stamp.push(0);
                 (self.x.len() - 1) as u32
             }
         };
+        self.pairs_valid = false;
         Handle { slot, generation: self.generation[slot as usize] }
     }
 
@@ -189,6 +281,7 @@ impl Plane {
         self.wake_touching(i);
         self.alive[i] = false;
         self.free.push(h.slot);
+        self.pairs_valid = false;
     }
 
     fn wake_touching(&mut self, i: usize) {
@@ -262,6 +355,7 @@ impl Plane {
     pub fn set_kind(&mut self, h: Handle, kind: Kind) {
         let i = h.slot as usize;
         self.kind[i] = kind;
+        self.pairs_valid = false;
         self.inv_mass[i] = if kind == Kind::Dynamic { 1.0 / self.mass[i] } else { 0.0 };
         if kind != Kind::Kinematic {
             self.target[i] = None;
@@ -283,6 +377,7 @@ impl Plane {
     pub fn set_half(&mut self, h: Handle, half: [f64; 2]) {
         let i = h.slot as usize;
         self.half[i] = half;
+        self.pairs_valid = false;
         self.mass[i] = (4.0 * half[0] * half[1]).max(1e-9);
         if self.kind[i] == Kind::Dynamic {
             self.inv_mass[i] = 1.0 / self.mass[i];
@@ -293,6 +388,7 @@ impl Plane {
 
     pub fn set_group(&mut self, h: Handle, group: u32) {
         self.group[h.slot as usize] = group;
+        self.pairs_valid = false;
         self.wake(h);
         self.wake_touching(h.slot as usize);
     }
@@ -335,6 +431,95 @@ impl Plane {
         self.contacts.len()
     }
 
+    /// Pairs in the broad phase's list, and the times it was built.
+    pub fn broad_phase(&self) -> (usize, u64) {
+        (self.pairs.len(), self.builds)
+    }
+
+    /// What the last step saw.
+    pub fn seen(&self) -> Seen {
+        self.seen
+    }
+
+    /// Whether the pair list still holds: no two bodies together have moved, since it was built,
+    /// plus what they may move in this step, more than the skin less the slop (along either
+    /// axis), so a pair outside it can neither touch nor come within a speculative contact.
+    fn pairs_hold(&self) -> bool {
+        if !self.pairs_valid || self.built_at.len() != self.x.len() {
+            return false;
+        }
+        let dt = self.dt;
+        let (mut m1, mut m2) = (0.0f64, 0.0f64);
+        for i in 0..self.x.len() {
+            if !self.alive[i] {
+                continue;
+            }
+            let ahead = if self.sleeping[i] || self.kind[i] == Kind::Fixed { 0.0 } else { self.v[i][0].abs().max(self.v[i][1].abs()) * dt };
+            let m = (self.x[i][0] - self.built_at[i][0]).abs().max((self.x[i][1] - self.built_at[i][1]).abs()) + ahead;
+            if m > m2 {
+                if m > m1 {
+                    m2 = m1;
+                    m1 = m;
+                } else {
+                    m2 = m;
+                }
+            }
+        }
+        m1 + m2 + SLOP < self.skin
+    }
+
+    /// Lists every pair of live bodies that may touch and whose boxes, grown by the skin, overlap:
+    /// a uniform grid of bodies by centre, cells as large as the largest pair's reach, so a pair
+    /// shares a cell or neighbouring cells; each pair once, sorted.
+    fn build_pairs(&mut self) {
+        let n = self.x.len();
+        let max_half = (0..n).filter(|&i| self.alive[i]).fold(1.0f64, |m, i| m.max(self.half[i][0]).max(self.half[i][1]));
+        self.skin = SKIN * max_half;
+        let cell = 2.0 * max_half + self.skin;
+        let inv = 1.0 / cell;
+        self.cells.clear();
+        for i in 0..n {
+            if self.alive[i] {
+                self.cells.push((key((self.x[i][0] * inv).floor() as i64, (self.x[i][1] * inv).floor() as i64), i as u32));
+            }
+        }
+        self.cells.sort_unstable();
+        self.pairs.clear();
+        let m = self.cells.len();
+        let mut run = 0;
+        while run < m {
+            let k0 = self.cells[run].0;
+            let mut run_end = run + 1;
+            while run_end < m && self.cells[run_end].0 == k0 {
+                run_end += 1;
+            }
+            let (cx, cy) = (k0 >> 32, (((k0 & 0xffff_ffff) as u32) ^ 0x8000_0000) as i32 as i64);
+            let mut ranges = [(0usize, 0usize); 3];
+            for (r, dx) in (-1..=1).enumerate() {
+                let lo = self.cells.partition_point(|e| e.0 < key(cx + dx, cy - 1));
+                let hi = self.cells.partition_point(|e| e.0 <= key(cx + dx, cy + 1));
+                ranges[r] = (lo, hi);
+            }
+            for e in run..run_end {
+                let a = self.cells[e].1 as usize;
+                for &(lo, hi) in &ranges {
+                    for f in lo.max(e + 1)..hi.max(e + 1) {
+                        let b = self.cells[f].1 as usize;
+                        if self.may_touch(a, b) && self.touching(a, b, self.skin) {
+                            self.pairs.push((a.min(b) as u32, a.max(b) as u32));
+                        }
+                    }
+                }
+            }
+            run = run_end;
+        }
+        self.pairs.sort_unstable();
+        self.built_at.clear();
+        self.built_at.extend_from_slice(&self.x);
+        self.pairs_valid = true;
+        self.builds += 1;
+    }
+
     /// Whether two bodies may touch: not in one group, not both unmoved by contacts.
     #[inline]
     fn may_touch(&self, a: usize, b: usize) -> bool {
@@ -354,10 +539,13 @@ impl Plane {
                 self.awake.push(i as u32);
             }
         }
-        self.x0.clear();
-        self.x0.extend_from_slice(&self.x);
-        // Integrate.
+        // Velocities at the end of the step, as forces and damping alone would make them: what
+        // the broad phase and the speculative contacts must allow for. A kinematic body heads
+        // for its target.
+        self.v0.clear();
+        self.v0.extend_from_slice(&self.v);
         let damp = 1.0 / (1.0 + self.damping * dt);
+        self.kin.clear();
         for &a in &self.awake {
             let i = a as usize;
             match self.kind[i] {
@@ -365,146 +553,239 @@ impl Plane {
                     let im = self.inv_mass[i];
                     for k in 0..2 {
                         self.v[i][k] = (self.v[i][k] + self.force[i][k] * im * dt) * damp;
-                        self.x[i][k] += self.v[i][k] * dt;
                     }
                 }
                 Kind::Kinematic => {
-                    if let Some(t) = self.target[i].take() {
-                        self.v[i] = [(t[0] - self.x[i][0]) / dt, (t[1] - self.x[i][1]) / dt];
-                        self.x[i] = t;
-                    } else {
-                        self.v[i] = [0.0; 2];
-                    }
+                    let t = self.target[i].take().unwrap_or(self.x[i]);
+                    self.v[i] = [(t[0] - self.x[i][0]) / dt, (t[1] - self.x[i][1]) / dt];
+                    self.kin.push((a, t));
                 }
                 Kind::Fixed => {}
             }
         }
-        // Broad phase: every live body in the cells its box covers.
-        let max_half = (0..n).filter(|&i| self.alive[i]).fold(1.0f64, |m, i| m.max(self.half[i][0]).max(self.half[i][1]));
-        let cell = 2.0 * max_half;
-        let inv = 1.0 / cell;
-        self.cells.clear();
-        for i in 0..n {
-            if !self.alive[i] {
+        // Broad phase: the listed pairs, rebuilt when a pair outside the list may touch within
+        // this step. Contacts: listed pairs with an awake body that touch or may touch within
+        // this step (speculative contacts: an approach is stopped where the gap closes).
+        if !self.pairs_hold() {
+            self.build_pairs();
+        }
+        self.contacts.clear();
+        self.woke.clear();
+        let mut p = 0;
+        for &(a, b) in &self.pairs {
+            while p < self.prev.len() && (self.prev[p].a, self.prev[p].b) < (a, b) {
+                p += 1;
+            }
+            let before = (p < self.prev.len() && (self.prev[p].a, self.prev[p].b) == (a, b)).then(|| self.prev[p]);
+            let (a, b) = (a as usize, b as usize);
+            let a_awake = !self.sleeping[a] && self.kind[a] != Kind::Fixed;
+            let b_awake = !self.sleeping[b] && self.kind[b] != Kind::Fixed;
+            if !(a_awake || b_awake) {
                 continue;
             }
-            let (lo, hi) = (
-                [((self.x[i][0] - self.half[i][0]) * inv).floor() as i64, ((self.x[i][1] - self.half[i][1]) * inv).floor() as i64],
-                [((self.x[i][0] + self.half[i][0]) * inv).floor() as i64, ((self.x[i][1] + self.half[i][1]) * inv).floor() as i64],
-            );
-            for cx in lo[0]..=hi[0] {
-                for cy in lo[1]..=hi[1] {
-                    self.cells.push((key(cx, cy), i as u32));
+            let d = [self.x[b][0] - self.x[a][0], self.x[b][1] - self.x[a][1]];
+            let o = [self.half[a][0] + self.half[b][0] - d[0].abs(), self.half[a][1] + self.half[b][1] - d[1].abs()];
+            if o[0] + (self.v[b][0] - self.v[a][0]).abs() * dt + SLOP <= 0.0 || o[1] + (self.v[b][1] - self.v[a][1]).abs() * dt + SLOP <= 0.0 {
+                continue;
+            }
+            // The normal: the axis of least overlap for a new contact; a contact that goes on keeps
+            // the axis and side it began with while the boxes overlap on both axes, so two cards
+            // pushed deep into each other side by side are parted sideways, not across their
+            // height into their neighbours.
+            let (axis, sign) = match before {
+                Some(c) if o[0] > 0.0 && o[1] > 0.0 && c.sign * d[c.axis as usize] >= 0.0 => (c.axis as usize, c.sign),
+                _ => {
+                    let axis = if o[0] < o[1] || (o[0] == o[1] && d[0].abs() >= d[1].abs()) { 0 } else { 1 };
+                    (axis, if d[axis] > 0.0 || (d[axis] == 0.0 && a < b) { 1.0 } else { -1.0 })
+                }
+            };
+            // A sleeping body wakes when its partner really moves (its own velocity, not
+            // recovery): a dragged, falling or laid-out card wakes what it meets; a pile only
+            // pushed about by recovery does not keep waking its neighbours. One left asleep is
+            // immovable in this contact.
+            let moving = |k: usize| !self.sleeping[k] && self.kind[k] != Kind::Fixed && self.v[k][0].abs().max(self.v[k][1].abs()) >= self.sleep_speed;
+            let (mut wa, mut wb) = (self.inv_mass[a], self.inv_mass[b]);
+            if self.sleeping[a] {
+                if moving(b) {
+                    self.woke.push(a as u32);
+                } else {
+                    wa = 0.0;
                 }
             }
-        }
-        self.cells.sort_unstable();
-        // Narrow phase: each awake body against what shares a cell with it.
-        self.contacts.clear();
-        let mut woke = Vec::new();
-        for k in 0..self.awake.len() {
-            let a = self.awake[k] as usize;
-            self.stamp_now = self.stamp_now.wrapping_add(1);
-            let (lo, hi) = (
-                [((self.x[a][0] - self.half[a][0]) * inv).floor() as i64, ((self.x[a][1] - self.half[a][1]) * inv).floor() as i64],
-                [((self.x[a][0] + self.half[a][0]) * inv).floor() as i64, ((self.x[a][1] + self.half[a][1]) * inv).floor() as i64],
-            );
-            for cx in lo[0]..=hi[0] {
-                let from = self.cells.partition_point(|e| e.0 < key(cx, lo[1]));
-                let to = self.cells.partition_point(|e| e.0 <= key(cx, hi[1]));
-                for e in from..to {
-                    let b = self.cells[e].1 as usize;
-                    if b == a || self.stamp[b] == self.stamp_now {
-                        continue;
-                    }
-                    self.stamp[b] = self.stamp_now;
-                    let b_awake = !self.sleeping[b] && self.kind[b] != Kind::Fixed;
-                    // A pair of two awake bodies is taken once, from the lower slot.
-                    if b_awake && b < a {
-                        continue;
-                    }
-                    if !self.may_touch(a, b) || !self.touching(a, b, 0.0) {
-                        continue;
-                    }
-                    if self.sleeping[b] {
-                        woke.push(b as u32);
-                    }
-                    self.contacts.push((a.min(b) as u32, a.max(b) as u32));
+            if self.sleeping[b] {
+                if moving(a) {
+                    self.woke.push(b as u32);
+                } else {
+                    wb = 0.0;
                 }
             }
+            let w = wa + wb;
+            let mass = if w > 0.0 { 1.0 / w } else { 0.0 };
+            self.contacts.push(Contact { a: a as u32, b: b as u32, axis: axis as u8, sign, sep: -o[axis], mass, wa, wb, normal: 0.0, tangent: 0.0, recover: 0.0 });
         }
-        for b in woke {
-            let i = b as usize;
+        for k in 0..self.woke.len() {
+            let i = self.woke[k] as usize;
             if self.sleeping[i] {
                 self.sleeping[i] = false;
                 self.still[i] = 0.0;
                 self.v[i] = [0.0; 2];
+                self.awake.push(i as u32);
             }
         }
-        self.contacts.sort_unstable();
-        self.contacts.dedup();
-        // What overlap may remain: the part that existed before the step, less what may be
-        // recovered in one step.
-        let recover = MAX_RECOVERY_SPEED * dt;
-        self.allowed.clear();
-        for &(a, b) in &self.contacts {
-            let (a, b) = (a as usize, b as usize);
-            let ox0 = self.half[a][0] + self.half[b][0] - (self.x0[b][0] - self.x0[a][0]).abs();
-            let oy0 = self.half[a][1] + self.half[b][1] - (self.x0[b][1] - self.x0[a][1]).abs();
-            let before = ox0 > 0.0 && oy0 > 0.0;
-            self.allowed.push(if before { [(ox0 - recover).max(0.0), (oy0 - recover).max(0.0)] } else { [0.0, 0.0] });
-        }
-        // Resolve, along the axis of least overlap, shared by inverse mass.
-        for _ in 0..ITERATIONS {
-            for c in 0..self.contacts.len() {
-                let (a, b) = (self.contacts[c].0 as usize, self.contacts[c].1 as usize);
-                let (wa, wb) = (self.inv_mass[a], self.inv_mass[b]);
-                let w = wa + wb;
-                if w <= 0.0 {
-                    continue;
-                }
-                let d = [self.x[b][0] - self.x[a][0], self.x[b][1] - self.x[a][1]];
-                let ox = self.half[a][0] + self.half[b][0] - d[0].abs();
-                let oy = self.half[a][1] + self.half[b][1] - d[1].abs();
-                if ox <= 0.0 || oy <= 0.0 {
-                    continue;
-                }
-                let axis = if ox < oy || (ox == oy && d[0].abs() >= d[1].abs()) { 0 } else { 1 };
-                let depth = [ox, oy][axis] - self.allowed[c][axis];
-                if depth <= 0.0 {
-                    continue;
-                }
-                let sign = if d[axis] > 0.0 || (d[axis] == 0.0 && a < b) { 1.0 } else { -1.0 };
-                let (ca, cb) = (depth * wa / w, depth * wb / w);
-                self.x[a][axis] -= sign * ca;
-                self.x[b][axis] += sign * cb;
-                // Friction: the tangential slip of this step, bounded by μ × the correction.
-                let t = 1 - axis;
-                let slip = (self.x[b][t] - self.x0[b][t]) - (self.x[a][t] - self.x0[a][t]);
-                let limit = FRICTION * depth;
-                let s = slip.clamp(-limit, limit);
-                self.x[a][t] += s * wa / w;
-                self.x[b][t] -= s * wb / w;
-            }
-        }
-        // Velocities from the corrected motion; sleep.
+        // Substeps (as rapier's solver iterations are): the step's time in `iterations` equal
+        // parts, each with the forces, one velocity pass and one recovery pass, so a pile's
+        // pressure is met little by little instead of all at once.
+        let parts = self.iterations.max(1);
+        let h = dt / parts as f64;
+        let damp_h = 1.0 / (1.0 + self.damping * h);
+        self.x0.clear();
+        self.x0.extend_from_slice(&self.x);
         for &a in &self.awake {
             let i = a as usize;
             if self.kind[i] == Kind::Dynamic {
-                self.v[i] = [(self.x[i][0] - self.x0[i][0]) / dt, (self.x[i][1] - self.x0[i][1]) / dt];
+                self.v[i] = self.v0[i];
             }
         }
+        // Warm start: the impulses of the same contacts last step (same pair, axis and side).
+        let mut p = 0;
+        for c in 0..self.contacts.len() {
+            let ct = self.contacts[c];
+            while p < self.prev.len() && (self.prev[p].a, self.prev[p].b) < (ct.a, ct.b) {
+                p += 1;
+            }
+            if p < self.prev.len() && (self.prev[p].a, self.prev[p].b) == (ct.a, ct.b) && self.prev[p].axis == ct.axis && self.prev[p].sign == ct.sign {
+                self.contacts[c].normal = self.prev[p].normal;
+                self.contacts[c].tangent = self.prev[p].tangent;
+            }
+        }
+        for _ in 0..parts {
+            for &a in &self.awake {
+                let i = a as usize;
+                if self.kind[i] == Kind::Dynamic {
+                    let im = self.inv_mass[i];
+                    for k in 0..2 {
+                        self.v[i][k] = (self.v[i][k] + self.force[i][k] * im * h) * damp_h;
+                    }
+                }
+            }
+            // Each contact's gap now, along its axis; a pair slid apart sideways is no contact
+            // for this part. Its impulses of the part before are applied again (warm start).
+            for c in 0..self.contacts.len() {
+                let ct = self.contacts[c];
+                let (a, b, k) = (ct.a as usize, ct.b as usize, ct.axis as usize);
+                let t = 1 - k;
+                let side = self.half[a][t] + self.half[b][t] - (self.x[b][t] - self.x[a][t]).abs();
+                if side <= 0.0 || ct.mass == 0.0 {
+                    self.contacts[c].sep = f64::INFINITY;
+                    self.contacts[c].normal = 0.0;
+                    self.contacts[c].tangent = 0.0;
+                    continue;
+                }
+                self.contacts[c].sep = ct.sign * (self.x[b][k] - self.x[a][k]) - (self.half[a][k] + self.half[b][k]);
+                let (wa, wb) = (ct.wa, ct.wb);
+                self.v[a][k] -= ct.sign * ct.normal * wa;
+                self.v[b][k] += ct.sign * ct.normal * wb;
+                self.v[a][t] -= ct.tangent * wa;
+                self.v[b][t] += ct.tangent * wb;
+            }
+            // Velocity pass: no approach beyond closing the gap within this part; friction.
+            for c in 0..self.contacts.len() {
+                let ct = self.contacts[c];
+                if ct.sep == f64::INFINITY {
+                    continue;
+                }
+                let (a, b, k) = (ct.a as usize, ct.b as usize, ct.axis as usize);
+                let t = 1 - k;
+                let (wa, wb) = (ct.wa, ct.wb);
+                let vn = ct.sign * (self.v[b][k] - self.v[a][k]);
+                let target = if ct.sep > 0.0 { -ct.sep / h } else { 0.0 };
+                let jn = (ct.normal + (target - vn) * ct.mass).max(0.0);
+                let dj = jn - ct.normal;
+                self.v[a][k] -= ct.sign * dj * wa;
+                self.v[b][k] += ct.sign * dj * wb;
+                let vt = self.v[b][t] - self.v[a][t];
+                let limit = FRICTION * jn;
+                let jt = (ct.tangent - vt * ct.mass).clamp(-limit, limit);
+                let djt = jt - ct.tangent;
+                self.v[a][t] -= djt * wa;
+                self.v[b][t] += djt * wb;
+                self.contacts[c].normal = jn;
+                self.contacts[c].tangent = jt;
+            }
+            // Recovery passes (split impulse): overlap beyond the slop goes at most
+            // `MAX_RECOVERY_SPEED`, through velocities used for this part's positions only.
+            for &a in &self.awake {
+                self.pv[a as usize] = [0.0; 2];
+            }
+            for c in 0..self.contacts.len() {
+                self.contacts[c].recover = 0.0;
+            }
+            for _ in 0..RECOVERY_PASSES {
+                for c in 0..self.contacts.len() {
+                    let ct = self.contacts[c];
+                    if ct.sep >= -SLOP {
+                        continue;
+                    }
+                    let (a, b, k) = (ct.a as usize, ct.b as usize, ct.axis as usize);
+                    let (wa, wb) = (ct.wa, ct.wb);
+                    let target = (RECOVERY_RATE * (-ct.sep - SLOP) / h).min(MAX_RECOVERY_SPEED);
+                    let vn = ct.sign * (self.pv[b][k] - self.pv[a][k]);
+                    let j = (ct.recover + (target - vn) * ct.mass).max(0.0);
+                    let dj = j - ct.recover;
+                    self.pv[a][k] -= ct.sign * dj * wa;
+                    self.pv[b][k] += ct.sign * dj * wb;
+                    self.contacts[c].recover = j;
+                }
+            }
+            for &a in &self.awake {
+                let i = a as usize;
+                if self.kind[i] != Kind::Fixed {
+                    for k in 0..2 {
+                        self.x[i][k] += (self.v[i][k] + self.pv[i][k]) * h;
+                    }
+                }
+            }
+        }
+        // A kinematic body lands exactly on its target.
+        for &(a, t) in &self.kin {
+            self.x[a as usize] = t;
+        }
+        self.prev.clear();
+        self.prev.extend_from_slice(&self.contacts);
+        self.seen = Seen::default();
+        for c in &self.contacts {
+            let o = self.half[c.a as usize][c.axis as usize] + self.half[c.b as usize][c.axis as usize] - (self.x[c.b as usize][c.axis as usize] - self.x[c.a as usize][c.axis as usize]).abs();
+            if c.sep != f64::INFINITY && o > SLOP {
+                self.seen.deep += 1;
+                self.seen.deepest = self.seen.deepest.max(o);
+            }
+        }
+        // Sleep: a body slow in its own motion and in its net motion (recovery included) may
+        // become still. Recovery alone keeps a body awake for at most `MAX_RECOVERY_AWAKE`: a jam
+        // it cannot clear is left as it is, as rapier leaves it, and the pile sleeps.
         for i in 0..n {
             if self.alive[i] && !self.sleeping[i] && self.kind[i] == Kind::Dynamic {
-                let speed = (self.v[i][0] * self.v[i][0] + self.v[i][1] * self.v[i][1]).sqrt();
-                self.still[i] = if speed < self.sleep_speed { self.still[i] + dt } else { 0.0 };
+                let real = (self.v[i][0] * self.v[i][0] + self.v[i][1] * self.v[i][1]).sqrt();
+                let (vx, vy) = ((self.x[i][0] - self.x0[i][0]) / dt, (self.x[i][1] - self.x0[i][1]) / dt);
+                let net = (vx * vx + vy * vy).sqrt();
+                if real >= self.sleep_speed {
+                    self.still[i] = 0.0;
+                    self.recovering[i] = 0.0;
+                } else if net >= self.sleep_speed {
+                    self.recovering[i] += dt;
+                    self.still[i] = if self.recovering[i] > MAX_RECOVERY_AWAKE { self.still[i] + dt } else { 0.0 };
+                } else {
+                    self.still[i] += dt;
+                }
+                self.seen.fastest = self.seen.fastest.max(net);
+                self.seen.restless += u32::from(self.still[i] < TIME_TO_SLEEP);
             }
         }
         // Islands: awake dynamic bodies joined by this step's contacts.
         self.island.clear();
         self.island.extend(0..n as u32);
-        for &(a, b) in &self.contacts {
-            let (a, b) = (a as usize, b as usize);
+        for c in &self.contacts {
+            let (a, b) = (c.a as usize, c.b as usize);
             if self.kind[a] == Kind::Dynamic && self.kind[b] == Kind::Dynamic {
                 let (ra, rb) = (find(&mut self.island, a as u32), find(&mut self.island, b as u32));
                 if ra != rb {
@@ -514,25 +795,26 @@ impl Plane {
             }
         }
         // An island may sleep when every member may; a kinematic body touching it keeps it awake.
-        let mut restless = vec![false; n];
+        self.restless.clear();
+        self.restless.resize(n, false);
         for i in 0..n {
             if self.alive[i] && !self.sleeping[i] && self.kind[i] == Kind::Dynamic && self.still[i] < TIME_TO_SLEEP {
                 let r = find(&mut self.island, i as u32) as usize;
-                restless[r] = true;
+                self.restless[r] = true;
             }
         }
-        for &(a, b) in &self.contacts {
-            for (k, other) in [(a as usize, b as usize), (b as usize, a as usize)] {
+        for c in &self.contacts {
+            for (k, other) in [(c.a as usize, c.b as usize), (c.b as usize, c.a as usize)] {
                 if self.kind[k] == Kind::Kinematic && self.kind[other] == Kind::Dynamic && (self.v[k][0] != 0.0 || self.v[k][1] != 0.0) {
                     let r = find(&mut self.island, other as u32) as usize;
-                    restless[r] = true;
+                    self.restless[r] = true;
                 }
             }
         }
         for i in 0..n {
             if self.alive[i] && !self.sleeping[i] && self.kind[i] == Kind::Dynamic {
                 let r = find(&mut self.island, i as u32) as usize;
-                if !restless[r] {
+                if !self.restless[r] {
                     self.sleeping[i] = true;
                     self.v[i] = [0.0; 2];
                 }
@@ -559,7 +841,7 @@ mod tests {
             p.step();
         }
         let (pa, pb) = (p.position(a), p.position(b));
-        assert!(pb[0] - pa[0] >= 280.0 - 1e-6, "{pa:?} {pb:?}");
+        assert!(pb[0] - pa[0] >= 280.0 - SLOP - 1e-6, "{pa:?} {pb:?}");
         assert!((pa[1] - 0.0).abs() < 1.0 && (pb[1] - 10.0).abs() < 1.0, "separated along x only");
     }
 
@@ -576,7 +858,7 @@ mod tests {
         assert_eq!(p.position(a), [0.0, 0.0]);
         assert_eq!(p.position(b), [50.0, 0.0]);
         assert_eq!(p.position(f), [1_400.0, 0.0]);
-        assert!(p.position(c)[0] <= 1_200.0 + 1e-6, "pushed out of the fixed box: {:?}", p.position(c));
+        assert!(p.position(c)[0] <= 1_200.0 + SLOP + 1e-3, "pushed out of the fixed box: {:?}", p.position(c));
     }
 
     #[test]
@@ -626,5 +908,48 @@ mod tests {
             hs.iter().map(|h| p.position(*h).map(f64::to_bits)).collect::<Vec<_>>()
         };
         assert_eq!(run(), run());
+    }
+
+    #[test]
+    fn the_kept_pair_list_holds_every_touching_pair() {
+        let mut p = plane();
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        let mut rnd = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let mut hs = Vec::new();
+        for i in 0..150 {
+            let kind = if i % 25 == 0 { Kind::Fixed } else { Kind::Dynamic };
+            let group = if i % 7 == 0 { 2 } else { 0 };
+            hs.push(p.insert([rnd() * 3_000.0, rnd() * 2_000.0], [20.0 + rnd() * 120.0, 15.0 + rnd() * 50.0], kind, group, false));
+        }
+        let mut built = 0;
+        for step in 0..360 {
+            // Pushed about at random; every 40 steps one body is kicked hard.
+            for (k, &h) in hs.iter().enumerate() {
+                let strong = if step % 40 == 0 && k == (step / 40 * 37) % 150 { 100.0 } else { 1.0 };
+                let m = p.mass(h);
+                p.add_force(h, [(rnd() - 0.5) * 2_000.0 * m * strong, (rnd() - 0.5) * 2_000.0 * m * strong], step < 300);
+            }
+            let before = p.builds;
+            p.step();
+            built += usize::from(p.builds != before);
+            for &h in &hs {
+                p.reset_force(h);
+            }
+            if p.pairs_hold() {
+                for a in 0..hs.len() {
+                    for b in (a + 1)..hs.len() {
+                        if p.may_touch(a, b) && p.touching(a, b, 0.0) {
+                            assert!(p.pairs.binary_search(&(a as u32, b as u32)).is_ok(), "step {step}: {a}–{b} touch but are not listed");
+                        }
+                    }
+                }
+            }
+        }
+        assert!(built < 180, "the list was kept across steps ({built} builds in 360 steps)");
     }
 }

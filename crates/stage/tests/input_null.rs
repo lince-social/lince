@@ -448,3 +448,57 @@ fn a_press_right_after_the_camera_moves_acts_on_what_the_flipped_frame_showed() 
     assert_eq!(pressed(&mut content), Some((far, NodeRef(7))), "now the far card is there");
     stage.stop().expect("clean stop");
 }
+
+#[test]
+fn a_row_scrolled_out_of_its_viewport_is_never_hit_and_the_press_falls_through() {
+    use lince_wire::PropPatch;
+    // Card C (200 × 200, a body region) under item A (200 × 200) at the origin: device (300, 140)
+    // to (500, 340). A has a list in scroller 300 whose viewport is its top 100 px, clipped there
+    // (clip slot 16,640); its 20 rows of 30 px run far below the viewport, over C.
+    let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
+    std::mem::forget(dynamics);
+    let (mut stage, _grants, (c, a)) = spawn_null(NullStageConfig::default(), ends, |s| {
+        let ws = s.add_workspace();
+        let v = s.add_view(0, ws);
+        s.set_camera(v, [0.0, 0.0], 1.0);
+        let c = s.add_item(ws, Pose::flat(0.0, 0.0), [100.0, 100.0, 0.0], 0xFF20_2020, Authority::Authored).expect("c");
+        let a = s.add_item(ws, Pose::flat(0.0, 0.0), [100.0, 100.0, 0.0], 0xFF20_2020, Authority::Authored).expect("a");
+        (c, a)
+    })
+    .expect("stage");
+    let clip = lince_wire::slots::CLIP;
+    let mut regions = vec![HitRegion { node: 300, ..HitRegion::rect([0.0, 0.0, 200.0, 100.0], NodeRef(50), 1, hit_flags::SCROLL_Y, CursorShape::Default) }];
+    for k in 0..20u32 {
+        regions.push(HitRegion { node: 300, clip, parent: 0, ..HitRegion::rect([0.0, 30.0 * k as f32, 200.0, 30.0], NodeRef(100 + k), 1, hit_flags::CLICK, CursorShape::Pointer) });
+    }
+    send_txn(&mut content, 1, 0, |t| {
+        t.items.push(ItemUpdate { item: c, hit: Some(Arc::new(HitMap::new(vec![HitRegion::rect([0.0, 0.0, 200.0, 200.0], NodeRef(99), 1, hit_flags::CLICK, CursorShape::Default)]))), ..Default::default() });
+        t.items.push(ItemUpdate {
+            item: a,
+            props: vec![
+                PropPatch::Add { slot: 300, parent: 0, xf: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], flags: 0, opacity: 1.0 },
+                PropPatch::Scroll { slot: 300, viewport: [0.0, 0.0, 200.0, 100.0], content: [200.0, 600.0] },
+                PropPatch::AddClip { slot: clip, node: 0, rect: [0.0, 0.0, 200.0, 100.0], radii: [0.0; 4] },
+            ],
+            hit: Some(Arc::new(HitMap::new(regions))),
+            ..Default::default()
+        });
+    });
+    wait(&mut stage, "the maps reached the screen", |s| {
+        s.send(StageCtl::Redraw { output: 0 });
+        let p = hit_probe(s, a);
+        !p.maps.is_empty() && p.flipped_turn[0] >= 1
+    });
+    let pressed = |stage: &mut StageHandle, content: &mut ContentEnds, pos: [f64; 2]| {
+        stage.send(StageCtl::Pointer { output: 0, pos, kind: PointerCtl::Press { button: button::LEFT } });
+        stage.send(StageCtl::Pointer { output: 0, pos, kind: PointerCtl::Release { button: button::LEFT } });
+        let ev = events(content, Duration::from_secs(2), |e| matches!(e, UiEvent::Pointer { kind: PointerKind::Press { .. }, .. }));
+        ev.iter().find_map(|e| if let UiEvent::Pointer { item, node, kind: PointerKind::Press { .. }, .. } = e { Some((*item, *node)) } else { None })
+    };
+    // Inside the viewport: row 1 (content y 30–60).
+    assert_eq!(pressed(&mut stage, &mut content, [400.0, 190.0]), Some((a, NodeRef(101))));
+    // Below it (item y 150): row 5 lies there in content but is clipped away; the press falls
+    // through A, which has nothing else there, to the card below.
+    assert_eq!(pressed(&mut stage, &mut content, [400.0, 290.0]), Some((c, NodeRef(99))));
+    stage.stop().expect("clean stop");
+}

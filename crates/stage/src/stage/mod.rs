@@ -1672,7 +1672,7 @@ impl<H: Host> Stage<H> {
             self.hold_back_scrolls(upd.item, &upd.props);
             let mut scrolled = false;
             for p in &upd.props {
-                let Stage { nodes, tables, items, .. } = self;
+                let Stage { nodes, tables, items, seat, .. } = self;
                 let mut write = |s: u32, v: InnerGpu| tables.inners.write(s, v);
                 match *p {
                     PropPatch::Add { slot, parent, xf, flags, opacity } => {
@@ -1690,8 +1690,13 @@ impl<H: Host> Stage<H> {
                     PropPatch::AddClip { slot, node, rect, radii } => {
                         let kind = u32::from(radii.iter().any(|&r| r > 0.0));
                         tables.clips.write(slot, ClipGpu { rect, radii, node, parent: 0, kind, mask: 0 });
+                        // Hit testing reads it too: a region is hit only where its clip shows it.
+                        seat.clips.insert(slot, (node, rect, radii));
                     }
-                    PropPatch::RemoveClip { slot } => self.retire_to_content(FreeMsg::Clip(slot)),
+                    PropPatch::RemoveClip { slot } => {
+                        self.seat.clips.remove(&slot);
+                        self.retire_to_content(FreeMsg::Clip(slot));
+                    }
                     PropPatch::Scroll { slot, viewport, content } => {
                         let before = nodes.scroller(slot).map(|s| s.offset);
                         nodes.set_scroller(slot, viewport, content, &mut write);

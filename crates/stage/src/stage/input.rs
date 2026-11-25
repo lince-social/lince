@@ -275,6 +275,9 @@ pub(crate) struct Seat {
     pub traces: std::collections::VecDeque<InputTrace>,
     /// The canvas zoom last reported to Content, per output (`UiEvent::CanvasZoom`).
     pub zoom_reported: Vec<f64>,
+    /// Clips Content declared (`PropPatch::AddClip`): inner node, rectangle in its space, corner
+    /// radii. Hit testing applies them (a row scrolled out of its viewport is never hit).
+    pub clips: std::collections::HashMap<u32, (u32, [f32; 4], [f32; 4])>,
     /// The Stage changed something visible for the input being handled (a camera, a scroll, a
     /// placement the pointer drags).
     pub reacted: bool,
@@ -353,6 +356,7 @@ impl Default for Seat {
             held: Vec::new(),
             traces: std::collections::VecDeque::new(),
             zoom_reported: Vec::new(),
+            clips: std::collections::HashMap::new(),
             reacted: false,
             deliveries: Vec::new(),
         }
@@ -603,11 +607,51 @@ impl<H: Host> Stage<H> {
             let Some(q) = into(space, p) else {
                 continue;
             };
-            if r.contains(q) {
+            if r.contains(q) && self.region_unclipped(map, r, p, scrolls_held) {
                 return Some((r.target, r.bind_gen, r.flags, q, r.cursor, r.node));
             }
         }
         None
+    }
+
+    /// Whether the item-space point `p` lies inside the clip of region `r` and of every region
+    /// enclosing it (`HitRegion::clip`, `parent`): a row of a list is hit only where its viewport —
+    /// and any viewport around that one — shows it.
+    fn region_unclipped(&self, map: &HitMap, r: &lince_wire::HitRegion, p: [f32; 2], held: Option<&HeldBack>) -> bool {
+        let mut at = Some(r);
+        let mut guard = 0;
+        while let Some(reg) = at {
+            if reg.clip != 0 && !self.point_in_clip(reg.clip, p, held) {
+                return false;
+            }
+            guard += 1;
+            at = if reg.parent == lince_wire::hit::NO_PARENT || guard > 64 { None } else { map.regions().get(reg.parent as usize) };
+        }
+        true
+    }
+
+    /// Whether the item-space point `p` lies inside clip `slot` (its rectangle in its node's space,
+    /// rounded corners included). A clip the Stage does not know clips nothing.
+    fn point_in_clip(&self, slot: u32, p: [f32; 2], held: Option<&HeldBack>) -> bool {
+        use crate::scene::nodes::{apply, invert};
+        let Some(&(node, rect, radii)) = self.seat.clips.get(&slot) else {
+            return true;
+        };
+        let p = match held {
+            Some(h) if node != 0 => self.displayed_point(node, p, h),
+            _ => p,
+        };
+        let q = if node == 0 {
+            p
+        } else {
+            match self.nodes.composed(node).and_then(|xf| invert(&xf)) {
+                Some(inv) => apply(&inv, p),
+                None => return false,
+            }
+        };
+        let r = radii.iter().fold(0.0f32, |a, &b| a.max(b));
+        let shape = if r > 0.0 { lince_wire::HitShape::RRect(r) } else { lince_wire::HitShape::Rect };
+        lince_wire::HitRegion { shape, ..lince_wire::HitRegion::rect(rect, NodeRef(0), 0, 0, CursorShape::Default) }.contains(q)
     }
 
     // ── pointer ─────────────────────────────────────────────────────────────────────────────

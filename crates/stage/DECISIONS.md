@@ -926,6 +926,16 @@ differently from what it says; **interim** something that stands in until a late
   the origin and `BringHere` gathers the workspace, as `05ac` §9 and Chrome's parity list say;
   `Zoom` is the buttons' factor and `ZoomTo` the absolute zoom.
 
+- **DS-26 — A region is hit only where its clip shows it** (fix; found by the Elements workstream:
+  in edit mode a press on the toolbar's "Done editing" toggle landed on an edit-panel control
+  scrolled below the panel's viewport, breaking `05am` edit-panel-geometry's "keeping those
+  controls visible and usable" on the real Stage). The Stage's region lookup (`region_at`, which
+  maps through scroll offsets and held-back values itself) had left out `HitMap::lookup`'s clip
+  test. The Stage now keeps every clip Content declares (`PropPatch::AddClip`: node, rectangle,
+  radii) and tests a region's clip and those of every region enclosing it (`HitRegion::parent`) in
+  the clip node's space, rounded corners included, for presses, hover and the wheel; a region
+  clipped away lets the point through to what lies below, in its item or under it.
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

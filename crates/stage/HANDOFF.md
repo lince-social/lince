@@ -114,22 +114,26 @@ runs each figure three times, and stores clocks and ambient conditions beside th
 
 ### Figures
 
-H2 (`measure.sh h2`, 24 November 21:15–21:18, headless 1920×1080 at 60 Hz, three runs, median
-[spread]; package 100 °C throughout, CPU 2.9–3.5 GHz, GPU clock not readable through card0's
-sysfs, GPU 3–4 % busy before and after). World opaque and ground passes plus 30 faces; no splats,
-no shadows.
-- Paced: GPU per frame p50 5.3 ms [0.8], p95 7.4 [0.6], p99 9.4 [0.2], max 11.7 [2.5]. Stage
-  compose 0.42 ms p50, 0.59 p99. Lead 10.5 ms. 4–7 late frames per run, all GPU, never two in a
-  row: about 99 % on time while frames were composed. **But every paced run hit a GPU hang** about
-  11.7 s into the path, when the camera passes the doorway into the room: the i915 log says
-  "context reset due to GPU hang" and "preemption time out", and the frames stop. So the window's
-  26 frames per second and 43 % on time are an artifact of the hang. A 4 s run that stops before
-  it gave 235 of 240 frames, 5 late, longest run 1. **The hang is fixed (DR-22):** a proxy run of
-  depth-ordered faces wrapped to about four billion instances. Lavapipe with validation now runs
-  the whole path clean: no hang, and no message besides naga's SPIR-V layout decorations. These
-  figures are to be taken again.
-- Back to back (1000 Hz): 92.5 frames per second [32.5]; GPU p50 2.4 ms, p99 6.8. The governor
-  sits at its cheapest tier at a 1 ms period, so this is tier 4's cost, not full quality.
+H2 after the hang fix (DR-22) (`measure.sh h2full`, 24 November 22:50–22:52, one run of the whole
+60 s path on the real GPU, headless 1920×1080 at 60 Hz):
+- **Scene:** the full scene, World's opaque and ground passes plus 30 faces; no splats, no
+  shadows.
+- **Conditions:** package 84–100 °C; CPU about 3.3 GHz; the GPU busy in 76 of 251 samples, at a
+  median 250 MHz of its 1,300 MHz, so its clock follows the light 60 Hz load.
+- **Paced:**
+  - 3,433 of 3,480 frames composed; 97.3 % on time (the gate is ≥ 97 %);
+  - 47 late, all GPU, **never two in a row**; largest gap between shown frames 33.3 ms;
+  - GPU per frame p50 4.35 ms, p95 7.73, p99 9.57, max 12.4;
+  - by tier: tier 0 2,368 frames (p50 4.34 ms, p99 9.45), tier 1 957 (4.67, 9.60), tier 2 283
+    (3.54, 8.89);
+  - Stage compose p50 0.37 ms, p99 0.59; lead p50 10.2 ms;
+  - 56–60 frames in every second of the path; no hang (a kernel-log watcher was armed).
+- **Back to back (1000 Hz):** 95 frames per second; GPU p50 2.36 ms, p99 7.33. The governor sits
+  at tier 4 at a 1 ms period.
+
+Before the fix (21:15, three paced runs), every run hit a GPU hang at the doorway (i915: "context
+reset due to GPU hang", "preemption time out"): a proxy run of depth-ordered faces had wrapped to
+about four billion instances. Lavapipe with validation now runs the whole path clean.
 
 Earlier rounds' figures (H1, text paths, a program window) are in `DECISIONS.md` and the reports.
 
@@ -139,11 +143,10 @@ Nothing of render's.
 
 ### Next steps, in order
 
-1. **H2 after the hang fix (DR-22).**
-   - One confirming full run on the real GPU, announced to the coordinator first.
-   - Then the GPU-aware latch for the Spatial class: H2's late frames are all GPU, and the clock
-     does not lead spatial frames by their GPU time.
-   - Then H2 measured again.
+1. **H2 after the hang fix (DR-22):** confirmed on the real GPU with no hang (figures above).
+   - Next, the GPU-aware latch for the Spatial class: H2's 47 late frames are all GPU, and the
+     clock does not lead spatial frames by their GPU time.
+   - Then H2 measured three times (`measure.sh h2`), and with splats and shadows once they exist.
    - How to hunt such bugs without the GPU: `stage-proof h2 --small-scene --path-at T` or
      `--path-start T`, with `VK_DRIVER_FILES` set to the development shell's lavapipe and
      `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`, run through `tools/run-guarded.sh`.

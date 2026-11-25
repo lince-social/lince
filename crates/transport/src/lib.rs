@@ -24,6 +24,7 @@ pub mod speech;
 pub mod sync_events;
 #[cfg(feature = "terminal")]
 pub mod terminal;
+pub mod text_replica;
 #[cfg(feature = "axum")]
 pub mod ws;
 

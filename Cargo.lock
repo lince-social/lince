@@ -9621,6 +9621,7 @@ dependencies = [
  "lince-journal",
  "lince-scene",
  "lince-stage",
+ "lince-tools-boards",
  "lince-utils",
  "lince-wire",
  "nucleus",

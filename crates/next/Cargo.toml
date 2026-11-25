@@ -30,6 +30,8 @@ lince-wire = { path = "../wire" }
 lince-dynamics = { path = "../dynamics" }
 # The built-in tools: the Record card, the Protein Area, the Todo, the Kanban.
 lince-components = { path = "../components" }
+# The boards, and the typed contract of their queries and actions the adapter answers.
+lince-tools-boards = { path = "../tools-boards" }
 # Other programs' windows: the Wayland server, run inside the Stage's loop.
 lince-compositor = { path = "../compositor" }
 # The platform side of Content's accessibility tree (AT-SPI over D-Bus), on its own thread.

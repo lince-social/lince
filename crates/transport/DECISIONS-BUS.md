@@ -260,6 +260,61 @@ its metadata size), and exported a new snapshot.
    previous body is still read once to check for compositions. Those follow the text's length,
    not its history.
 
+## The adapter round (24 November, evening)
+
+The Program's backend adapter (`crates/next/src/adapter/**`) moved onto package D's messages;
+its hand-off is a section of `crates/next/HANDOFF.md`.
+
+1. **Content's text sessions as document updates (D6, continued).** Content edits by byte splices
+   on a `String` (Content C-12). The adapter keeps a replica of each Record document Content edits
+   (`transport::text_replica::TextReplica`, from the snapshot `CollabJoin` returns) and applies the
+   splices as the replica's own Loro operations; once no request is queued, each changed document
+   leaves as one `ClientMessage::Edit` with `Mutation::Text` (Loro's JSON updates), which the
+   edit journal saves and the Cell applies in place (D6). `Journaled` answers Content's
+   `Receipt::Journaled { through }`, the applied result `Receipt::Synced { through }`. Rejected:
+   positional splices applied by the Cell (positions not anchored to a version: a concurrent
+   writer's change would misplace them); the whole-text action (`EditRecordText`: Loro diffs the
+   whole body per keystroke, the 23.9 ms of D6's second figure); `CollabUpdate` (applied directly,
+   so no "saved locally" point before the apply).
+2. **Keeping Content's text and the replica equal.** The Cell's own changes (`CollabChange`)
+   merge into the replica and reach Content as `Body::TextOps`, one splice per field. When
+   Content's operations arrive made on a text that is not the replica's (a change it had not yet
+   seen), they are rebased over the single splice between the two, and Content gets that splice
+   rebased over its operations (`text::transform_lists`: insert/delete transformation, Content's
+   insertion first at one place; a randomised test checks convergence). An update the Cell
+   refuses leaves the replica holding what was refused: the adapter joins the document again
+   and sends Content the difference, so the field shows what the Cell has. Interim limit, from
+   Content's side: its session applies remote operations at their positions, so one that reaches
+   it while it holds unsent operations can land off by their length.
+3. **Fetch.** `engine::Engine::fetch_bytes(actor, source, max_bytes)`: a description asset
+   (`asset:<record>/<digest>`, through the asset store's own read check), a file under Lince's
+   data directory (`files/<path>`, normal components only, resolved and refused when it leaves the
+   directory, local interface only), or an http(s) address (5 s to connect, 30 s in all, five
+   redirects, read as it arrives and abandoned past the limit). Limits from requirements 01 §7.5:
+   64 MiB local, 4 MiB remote, and never more than the request asks. The adapter runs eight at once
+   and aborts a cancelled one without answering.
+4. **Boards' typed actions.** `assert`, `retract`, `number` become `Mutation::Assertion`,
+   `RetractAssertion`, `NumberAssertion` through the edit journal (the pinned concept when given,
+   else the name; a target or else an address); `create_thread` and `create_message` engine
+   actions, whose receipt names what they made; `stop` Fiote's `Stop`. The ontology's actions
+   (Boards' commit 4cdb1239): `create_lingua` is `Command::CreateVocabulary` owned by the Organ
+   this Cell manages (`store::cells::local`), `create_concept` and `set_identity` engine actions,
+   `add_term` `Command::AddTerm`, `revise_definition` `Command::ReviseDefinition` against the
+   newest version (the action carries no revision, so a concurrent revision is overwritten rather
+   than refused). A variant Boards adds later is refused until mapped (a wildcard arm, allowed to
+   be unreachable today).
+5. **Boards' queries are computed by the adapter.** The backend serves none of the six exactly as
+   one watch: the assertion source has no per-Record filter and resolves no slugs or unit names,
+   there is no ranked completion, the calendar's rows need renaming, and message authors are not
+   in a message's row. Each board query is computed on the Cell's runtime (store reads, or a
+   Protein run: the calendar source with one window of whole months from
+   `nucleus::projection::Window::month`), one computation at a time per subscription, and fed to a
+   `nucleus::rows::Feed`, so windows, acknowledgements and resynchronisation are D3/D5/D7's. It is
+   computed again on every fact batch or refresh (the calendar also on forecast changes; the
+   notices only when `utils::diagnostics` reports a change); an unchanged result sends nothing.
+   Coarse but bounded by the few board subscriptions shown at once; a finer rule is a next step.
+   The ontology's queries are closed with "not answered yet".
+
 ## Not built in this round
 
 - **Relation views (C13).** A watch with `window: None` and a summary field mask already sends every

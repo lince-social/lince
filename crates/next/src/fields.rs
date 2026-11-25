@@ -7,7 +7,7 @@
 use crate::bus::FieldId;
 
 /// Every known field: its id and the name today's rows use.
-pub const FIELDS: [(FieldId, &str); 17] = [
+pub const FIELDS: [(FieldId, &str); 35] = [
     (1, "head"),
     (2, "body"),
     (3, "quantity"),
@@ -26,6 +26,26 @@ pub const FIELDS: [(FieldId, &str); 17] = [
     // From includes.
     (16, "links"),
     (17, "extension"),
+    // The boards' rows (`lince_tools_boards::FIELDS`), as the adapter answers their queries: the
+    // notice log, assertions, completions, the calendar, threads and messages.
+    (18, "source"),
+    (19, "message"),
+    (20, "occurrences"),
+    (21, "last_seen"),
+    (22, "predicate"),
+    (23, "predicate_id"),
+    (24, "target"),
+    (25, "address"),
+    (26, "amount"),
+    (27, "unit_name"),
+    (28, "role"),
+    (29, "name"),
+    (30, "original_name"),
+    (31, "concept_id"),
+    (32, "origin"),
+    (33, "source_record"),
+    (34, "author_name"),
+    (35, "message_state"),
 ];
 
 pub const HEAD: FieldId = 1;
@@ -55,5 +75,16 @@ mod tests {
             assert_eq!(super::name(id), Some(name));
         }
         assert_eq!(super::id("uid"), None, "the uid is the Record id, not a field");
+    }
+
+    #[test]
+    fn names_are_unique_and_ids_dense() {
+        let mut names: Vec<&str> = super::FIELDS.iter().map(|(_, n)| *n).collect();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), super::FIELDS.len(), "every name once");
+        for (i, (id, _)) in super::FIELDS.iter().enumerate() {
+            assert_eq!(*id as usize, i + 1, "ids run 1, 2, 3… without gaps");
+        }
     }
 }

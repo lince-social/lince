@@ -59,6 +59,7 @@ pub mod effects;
 pub mod enrolment;
 pub mod error;
 pub mod expiry;
+pub mod fetch;
 pub mod file_sync;
 pub mod groups;
 pub mod identity;

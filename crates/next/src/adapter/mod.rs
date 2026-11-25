@@ -9,9 +9,13 @@
 //! whose answers come back as Content's receipts. It runs as a task on the Cell's runtime with one
 //! local session, so the translation happens on Cell threads, never on Content's (`02b` §5.6).
 
+pub mod boards;
+#[cfg(test)]
+mod live_tests;
 pub mod rows;
 #[cfg(test)]
 mod tests;
+pub mod text;
 pub mod translate;
 
 use std::collections::{HashMap, VecDeque};
@@ -23,10 +27,17 @@ use nucleus::rows as b;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use transport::{ClientMessage, ServerMessage};
 
-use crate::bus::{Body, Envelope, FieldId, MutationId, MutationOk, Receipt, RecordId, Request, Row, SubId, Value};
+use crate::bus::{Body, Envelope, FetchId, FieldId, MutationId, MutationOk, Receipt, RecordId, Request, Row, SubId, Value};
 use crate::fields;
 use rows::Interner;
+use text::Waiter;
 use translate::Dropped;
+
+/// Record documents kept joined at once (the session allows 64); the least recently edited one
+/// with nothing on its way is left first.
+const MAX_DOCS: usize = 32;
+/// Fetches running at once; the others wait their turn.
+const FETCHES: usize = 8;
 
 /// Where the adapter's messages go. Never blocks: a full queue keeps messages with the adapter,
 /// first in line, until [`BusOut::pump`].
@@ -131,6 +142,21 @@ pub struct AdapterStats {
     pub apply_ns_total: AtomicU64,
     pub apply_ns_max: AtomicU64,
     pub edit_errors: AtomicU64,
+    /// Text updates sent (one per document per flush), and Content's operations taken into them.
+    pub text_updates: AtomicU64,
+    pub text_ops: AtomicU64,
+    /// Batches rebased over a change Content had not seen; remote operations sent to Content.
+    pub text_rebases: AtomicU64,
+    pub remote_text_ops: AtomicU64,
+    /// Documents joined; replicas dropped after the Cell refused one of their updates.
+    pub docs_joined: AtomicU64,
+    pub replicas_dropped: AtomicU64,
+    /// Actions that are not field writes (Boards' typed actions).
+    pub actions: AtomicU64,
+    /// Fetches answered, the bytes they brought, and the ones refused.
+    pub fetches: AtomicU64,
+    pub fetched_bytes: AtomicU64,
+    pub fetch_errors: AtomicU64,
 }
 
 fn add_max(total: &AtomicU64, max: &AtomicU64, ns: u64) {
@@ -156,10 +182,23 @@ pub struct AdapterLink {
 
 /// An edit sent to the Cell, by its change id.
 struct Pending {
-    mutation: MutationId,
     sent: Instant,
-    warnings: Vec<Arc<str>>,
+    what: Waiting,
 }
+
+/// What an edit's answers become.
+enum Waiting {
+    /// A field write or a journaled action: Content's mutation receipts.
+    Mutation { mutation: MutationId, warnings: Vec<Arc<str>> },
+    /// A document's update: the receipts of every write and text operation it carried.
+    Text { record: RecordId, waiters: Vec<Waiter> },
+}
+
+/// A fetch's answer.
+type Fetched = (FetchId, Result<Arc<[u8]>, Arc<str>>);
+
+/// A board query's computed rows, for the result set of that epoch.
+type Computed = (SubId, u64, Result<Vec<serde_json::Value>, String>);
 
 struct Adapter {
     runtime: cell::CellRuntime,
@@ -172,15 +211,27 @@ struct Adapter {
     interner: Arc<Mutex<Interner>>,
     /// The newest value seen of each field (titles of dormant items, the base of text edits).
     seen: HashMap<(RecordId, FieldId), (u64, Value)>,
-    /// The text of each field being edited and the last text operation applied to it.
-    texts: HashMap<(RecordId, FieldId), (u64, String)>,
+    /// The Record documents Content edits.
+    docs: HashMap<RecordId, text::Doc>,
+    /// Bumped per text request: when each document was last edited.
+    clock: u64,
     pending: HashMap<String, Pending>,
     acked: HashMap<SubId, u64>,
+    /// Fetches on their way, to cancel; their answers arrive on the run loop's channel.
+    fetches: HashMap<FetchId, tokio::task::AbortHandle>,
+    fetched: UnboundedSender<Fetched>,
+    fetching: Arc<tokio::sync::Semaphore>,
+    /// Subscriptions to Boards' queries, whose results the adapter computes.
+    boards: HashMap<SubId, boards::Board>,
+    computed: UnboundedSender<Computed>,
+    /// Listening to the notice log while a board shows it; changes arrive on `notices_changed`.
+    notices: Option<utils::diagnostics::Subscription>,
+    notices_changed: UnboundedSender<()>,
     stamp: u64,
 }
 
-/// The journaled form of an edit of `field`, where the edit journal takes it; `None` for a title
-/// or body (P-17).
+/// The journaled form of an edit of `field`; `None` for a title or a body, which are writes to the
+/// Record's document (transport DECISIONS-BUS D6, text sessions).
 fn mutation(field: FieldId, value: &Value) -> Result<Option<engine::record_change::Mutation>, Arc<str>> {
     use engine::record_change::{Mutation, WorkField};
     let text = |v: &Value| match v {
@@ -330,27 +381,61 @@ impl Adapter {
                     }
                 }
                 ServerMessage::Journaled { id } => {
-                    if let Some(p) = self.pending.get(&id) {
-                        count(&self.stats.journaled, 1);
-                        add_max(&self.stats.journal_ns_total, &self.stats.journal_ns_max, p.sent.elapsed().as_nanos() as u64);
-                        // "Saved locally · syncing…"; the applied result follows (Content C-37).
-                        let mutation = p.mutation;
-                        self.emit(Body::Receipt(Receipt::MutationJournaled { id: mutation }));
+                    let Some(p) = self.pending.get(&id) else { continue };
+                    count(&self.stats.journaled, 1);
+                    add_max(&self.stats.journal_ns_total, &self.stats.journal_ns_max, p.sent.elapsed().as_nanos() as u64);
+                    // "Saved locally · syncing…"; the applied result follows (Content C-37).
+                    let receipts: Vec<Receipt> = match &p.what {
+                        Waiting::Mutation { mutation, .. } => vec![Receipt::MutationJournaled { id: *mutation }],
+                        Waiting::Text { waiters, .. } => waiters
+                            .iter()
+                            .map(|w| match w {
+                                Waiter::Session { record, field, through } => Receipt::Journaled { record: *record, field: *field, through: *through },
+                                Waiter::Mutation { id, .. } => Receipt::MutationJournaled { id: *id },
+                            })
+                            .collect(),
+                    };
+                    for r in receipts {
+                        self.emit(Body::Receipt(r));
                     }
                 }
                 ServerMessage::ActionOk { id, warnings, .. } => {
-                    if let Some(p) = self.pending.remove(&id) {
-                        count(&self.stats.applied, 1);
-                        add_max(&self.stats.apply_ns_total, &self.stats.apply_ns_max, p.sent.elapsed().as_nanos() as u64);
-                        let mut all = p.warnings;
-                        all.extend(warnings.into_iter().map(Arc::from));
-                        self.receipt(p.mutation, Ok(MutationOk { record_rev: 0, warnings: all, created: None }));
+                    let Some(p) = self.pending.remove(&id) else { continue };
+                    count(&self.stats.applied, 1);
+                    add_max(&self.stats.apply_ns_total, &self.stats.apply_ns_max, p.sent.elapsed().as_nanos() as u64);
+                    let warnings: Vec<Arc<str>> = warnings.into_iter().map(Arc::from).collect();
+                    match p.what {
+                        Waiting::Mutation { mutation, warnings: mut all } => {
+                            all.extend(warnings);
+                            self.receipt(mutation, Ok(MutationOk { record_rev: 0, warnings: all, created: None }));
+                        }
+                        Waiting::Text { record, waiters } => {
+                            if let Some(doc) = self.docs.get_mut(&record) {
+                                doc.in_flight = doc.in_flight.saturating_sub(1);
+                            }
+                            for w in waiters {
+                                match w {
+                                    // Applied: on every replica a local Cell has (interim, as before).
+                                    Waiter::Session { record, field, through } => self.emit(Body::Receipt(Receipt::Synced { record, field, through })),
+                                    Waiter::Mutation { id, warnings: mut all } => {
+                                        all.extend(warnings.iter().cloned());
+                                        self.receipt(id, Ok(MutationOk { record_rev: 0, warnings: all, created: None }));
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
-                ServerMessage::Error { id, message, .. } => {
+                ServerMessage::Error { id, message, code } => {
                     if let Some(p) = self.pending.remove(&id) {
                         count(&self.stats.edit_errors, 1);
-                        self.receipt(p.mutation, Err(Arc::from(message)));
+                        match p.what {
+                            Waiting::Mutation { mutation, .. } => self.receipt(mutation, Err(Arc::from(message))),
+                            Waiting::Text { record, waiters } => self.text_refused(session, record, waiters, &message, code.as_deref()).await,
+                        }
+                    } else if let Some(record) = self.docs.values().find(|d| *d.uid == *id).map(|d| d.record) {
+                        // The Record's document is no longer readable here.
+                        self.docs.remove(&record);
                     } else if let Ok(sub) = id.parse::<SubId>()
                         && self.subs.remove(&sub).is_some()
                     {
@@ -358,6 +443,7 @@ impl Adapter {
                         self.emit(Body::Closed { sub, reason: Arc::from(message) });
                     }
                 }
+                ServerMessage::CollabChange { record_uid, update_base64, .. } => self.text_changed(&record_uid, &update_base64),
                 _ => {}
             }
         }
@@ -372,6 +458,11 @@ impl Adapter {
             *e = (*e).max(rev);
         }
         for (sub, rev) in newest {
+            if let Some(board) = self.boards.get_mut(&sub) {
+                board.feed.acknowledge(rev);
+                self.board_offer(sub);
+                continue;
+            }
             if !self.subs.contains_key(&sub) || self.acked.get(&sub).is_some_and(|a| *a >= rev) {
                 continue;
             }
@@ -385,6 +476,10 @@ impl Adapter {
     async fn request(&mut self, session: &mut transport::Session, req: Request) {
         match req {
             Request::Subscribe { sub, query, demand } => {
+                if let Some(board) = lince_tools_boards::queries::parse(&query) {
+                    self.board_subscribe(sub, board, &demand);
+                    return;
+                }
                 let (protein, arrange) = match translate::split_arrange(&query) {
                     Ok(p) => p,
                     Err(e) => {
@@ -399,19 +494,30 @@ impl Adapter {
                 self.server(session, replies).await;
             }
             Request::SetDemand { sub, demand } => {
-                if self.subs.contains_key(&sub) {
+                if let Some(board) = self.boards.get_mut(&sub) {
+                    board.feed.set_demand(translate::demand(&demand));
+                    self.board_offer(sub);
+                } else if self.subs.contains_key(&sub) {
                     let replies = session.handle(ClientMessage::Demand { id: sub.to_string(), demand: translate::demand(&demand) }).await;
                     self.server(session, replies).await;
                 }
             }
             Request::Unsubscribe { sub } => {
                 self.acked.remove(&sub);
-                if self.subs.remove(&sub).is_some() {
+                if self.boards.remove(&sub).is_some() {
+                    self.subs.remove(&sub);
+                    if !self.boards.values().any(|b| matches!(b.query, lince_tools_boards::queries::BoardQuery::Notices)) {
+                        self.notices = None;
+                    }
+                } else if self.subs.remove(&sub).is_some() {
                     let _ = session.handle(ClientMessage::Unsubscribe { id: sub.to_string() }).await;
                 }
             }
             Request::Resync { sub } => {
-                if self.subs.contains_key(&sub) {
+                if let Some(board) = self.boards.get_mut(&sub) {
+                    board.feed.resync();
+                    self.board_offer(sub);
+                } else if self.subs.contains_key(&sub) {
                     let replies = session.handle(ClientMessage::Resync { id: sub.to_string() }).await;
                     self.server(session, replies).await;
                 }
@@ -420,7 +526,7 @@ impl Adapter {
                 count(&self.stats.mutations, 1);
                 self.edit(session, id, record, field, value, Vec::new()).await;
             }
-            Request::TextOps { record, field, from: _, ops } => self.text_ops(record, field, &ops).await,
+            Request::TextOps { record, field, from: _, ops } => self.text_ops(session, record, field, &ops).await,
             Request::Change { id, record, quantity, assert, retract, assign, unassign, base_rev: _ } => {
                 // An Area's write (Content and Dynamics, `05z` §6): the quantity is journaled;
                 // concepts and assignees wait for the backend's change request (P-17).
@@ -459,10 +565,19 @@ impl Adapter {
                     }
                 }
             }
-            // Stubs until the Program builds them (Content's bus change; the Program follows up).
-            Request::Action { id, .. } => self.receipt(id, Err(Arc::from("not supported yet"))),
-            Request::Fetch { id, .. } => self.emit(Body::Fetched { id, result: Err(Arc::from("not supported yet")) }),
-            Request::CancelFetch { .. } => {}
+            Request::Action { id, record: _, action } => {
+                count(&self.stats.actions, 1);
+                match lince_tools_boards::outbox::Action::parse(&action) {
+                    Some(action) => self.board_action(session, id, action).await,
+                    None => self.receipt(id, Err(Arc::from("this action is not one the Program knows"))),
+                }
+            }
+            Request::Fetch { id, source, max_bytes } => self.fetch(id, source, max_bytes),
+            Request::CancelFetch { id } => {
+                if let Some(task) = self.fetches.remove(&id) {
+                    task.abort();
+                }
+            }
             _ => {}
         }
     }
@@ -478,44 +593,27 @@ impl Adapter {
         }
     }
 
-    /// An edit of one field. Quantity, dates and slug are journaled through the Cell's edit
-    /// journal: the session answers "saved locally" at once and the applied result later, which
-    /// becomes Content's receipt. Titles and bodies go through today's text action (P-17).
+    /// An edit of one field, journaled through the Cell's edit journal: the session answers
+    /// "saved locally" at once and the applied result later, both Content's receipts. A title or a
+    /// body is a write to the Record's document, sent with the document's next update.
     async fn edit(&mut self, session: &mut transport::Session, id: MutationId, record: RecordId, field: FieldId, value: Value, warnings: Vec<Arc<str>>) {
-        let Some(uid) = lock(&self.interner).uid(record).map(|u| u.to_string()) else {
-            self.receipt(id, Err(Arc::from("unknown Record")));
-            return;
-        };
         match mutation(field, &value) {
-            Ok(Some(mutation)) => {
-                let request = engine::record_change::Request { id: nucleus::new_uid("op"), record_uid: uid, mutation };
-                self.pending.insert(request.id.clone(), Pending { mutation: id, sent: Instant::now(), warnings });
-                let replies = session.handle(ClientMessage::Edit { request }).await;
-                self.server(session, replies).await;
-            }
-            Ok(None) => {
-                let result = self.text_action(uid, field, &value).await.map(|mut ok| {
-                    ok.warnings.extend(warnings);
-                    ok
-                });
-                self.receipt(id, result);
-            }
+            Ok(Some(mutation)) => self.journal(session, id, record, mutation, warnings).await,
+            Ok(None) => self.text_set(session, id, record, field, &value, warnings).await,
             Err(e) => self.receipt(id, Err(e)),
         }
     }
 
-    async fn text_action(&mut self, target: String, field: FieldId, value: &Value) -> Result<MutationOk, Arc<str>> {
-        let text = match value {
-            Value::Text(t) => t.to_string(),
-            Value::None => String::new(),
-            _ => return Err(Arc::from("this field takes text")),
+    /// Sends a record change through the edit journal; its answers become `id`'s receipts.
+    async fn journal(&mut self, session: &mut transport::Session, id: MutationId, record: RecordId, mutation: engine::record_change::Mutation, warnings: Vec<Arc<str>>) {
+        let Some(uid) = lock(&self.interner).uid(record).map(|u| u.to_string()) else {
+            self.receipt(id, Err(Arc::from("unknown Record")));
+            return;
         };
-        let action = if field == fields::HEAD {
-            engine::actions::Action::EditRecordText { target, head: Some(text), body: None }
-        } else {
-            engine::actions::Action::EditRecordText { target, head: None, body: Some(text) }
-        };
-        self.act(action).await
+        let request = engine::record_change::Request { id: nucleus::new_uid("op"), record_uid: uid, mutation };
+        self.pending.insert(request.id.clone(), Pending { sent: Instant::now(), what: Waiting::Mutation { mutation: id, warnings } });
+        let replies = session.handle(ClientMessage::Edit { request }).await;
+        self.server(session, replies).await;
     }
 
     /// A new Record from field values (head, body, quantity; the rest is the backend's default).
@@ -539,36 +637,485 @@ impl Adapter {
         self.act(engine::actions::Action::CreateRecord { slug: None, kind: nucleus::RecordKind::Plain, head, body, quantity }).await
     }
 
-    /// Text operations of one field (byte splices, Content C-12), saved as the field's whole new
-    /// text; then the journaled and synced receipts (interim: a local Cell has no other replica).
-    async fn text_ops(&mut self, record: RecordId, field: FieldId, ops: &[lince_content::text::session::TextOp]) {
-        let Some(last) = ops.last().map(|o| o.seq) else { return };
-        let key = (record, field);
-        let mut text = match self.texts.get(&key) {
-            Some((_, t)) => t.clone(),
-            None => match self.seen.get(&key) {
-                Some((_, Value::Text(t))) => t.to_string(),
-                _ => String::new(),
-            },
+    /// The document of `record`, joined when it is not (or no longer) held.
+    async fn ensure_doc(&mut self, session: &mut transport::Session, record: RecordId) -> Result<(), Arc<str>> {
+        if self.docs.get(&record).is_some_and(|d| d.replica.is_some()) {
+            return Ok(());
+        }
+        let Some(uid) = lock(&self.interner).uid(record).cloned() else {
+            return Err(Arc::from("unknown Record"));
         };
-        let applied = self.texts.get(&key).map_or(0, |(seq, _)| *seq);
-        for op in ops.iter().filter(|o| o.seq > applied) {
-            let (at, end) = (op.at as usize, op.at as usize + op.delete as usize);
-            if end <= text.len() && text.is_char_boundary(at) && text.is_char_boundary(end) {
-                text.replace_range(at..end, &op.insert);
+        self.leave_idle(session).await;
+        let replies = session.handle(ClientMessage::CollabJoin { id: format!("join {uid}"), record_uid: uid.to_string() }).await;
+        for reply in replies {
+            match reply {
+                ServerMessage::CollabState { snapshot_base64, .. } => {
+                    let replica = transport::text_replica::TextReplica::from_snapshot(&snapshot_base64).map_err(Arc::<str>::from)?;
+                    count(&self.stats.docs_joined, 1);
+                    match self.docs.get_mut(&record) {
+                        Some(doc) => doc.replica = Some(replica),
+                        None => {
+                            self.docs.insert(record, text::Doc::new(record, uid, replica));
+                        }
+                    }
+                    return Ok(());
+                }
+                ServerMessage::Error { message, .. } => return Err(Arc::from(message)),
+                _ => {}
             }
         }
-        self.texts.insert(key, (last, text.clone()));
-        let Some(uid) = lock(&self.interner).uid(record).map(|u| u.to_string()) else { return };
-        match self.text_action(uid, field, &Value::Text(Arc::from(text))).await {
-            Ok(_) => {
-                self.emit(Body::Receipt(Receipt::Journaled { record, field, through: last }));
-                self.emit(Body::Receipt(Receipt::Synced { record, field, through: last }));
-            }
+        Err(Arc::from("the Record's text could not be opened"))
+    }
+
+    /// Leaves the least recently edited documents with nothing on their way, so that fewer than
+    /// [`MAX_DOCS`] stay joined.
+    async fn leave_idle(&mut self, session: &mut transport::Session) {
+        while self.docs.len() >= MAX_DOCS {
+            let idle = self
+                .docs
+                .values()
+                .filter(|d| d.in_flight == 0 && d.waiting.is_empty() && !d.replica.as_ref().is_some_and(|r| r.has_changes()))
+                .min_by_key(|d| d.used)
+                .map(|d| (d.record, Arc::clone(&d.uid)));
+            let Some((record, uid)) = idle else { return };
+            self.docs.remove(&record);
+            let _ = session.handle(ClientMessage::CollabLeave { record_uid: uid.to_string() }).await;
+        }
+    }
+
+    /// A whole-field write of a title or a body: the smallest splice of the document, sent with
+    /// its next update.
+    async fn text_set(&mut self, session: &mut transport::Session, id: MutationId, record: RecordId, field: FieldId, value: &Value, warnings: Vec<Arc<str>>) {
+        let text = match value {
+            Value::Text(t) => t.to_string(),
+            Value::None => String::new(),
+            _ => return self.receipt(id, Err(Arc::from("this field takes text"))),
+        };
+        let Some(tf) = text::text_field(field) else {
+            return self.receipt(id, Err(Arc::from("this field is not text")));
+        };
+        if let Err(e) = self.ensure_doc(session, record).await {
+            return self.receipt(id, Err(e));
+        }
+        self.clock += 1;
+        let clock = self.clock;
+        let Some(doc) = self.docs.get_mut(&record) else { return };
+        doc.used = clock;
+        let result = match doc.replica.as_mut() {
+            Some(replica) => text::set_text(replica, tf, &text),
+            None => Err("the Record's text is not open".to_string()),
+        };
+        match result {
+            Ok(()) => doc.wait(Waiter::Mutation { id, warnings }),
+            Err(e) => self.receipt(id, Err(Arc::from(e))),
+        }
+    }
+
+    /// Text operations of one field (Content's byte splices, C-12): applied to the Record's
+    /// document and sent with its next update, whose answers become their receipts.
+    async fn text_ops(&mut self, session: &mut transport::Session, record: RecordId, field: FieldId, ops: &[lince_content::text::session::TextOp]) {
+        let Some(last) = ops.last().map(|o| o.seq) else { return };
+        let Some(tf) = text::text_field(field) else {
+            eprintln!("lince-next: text operations of field {field}, which is not text, were not saved");
+            return;
+        };
+        if let Err(e) = self.ensure_doc(session, record).await {
             // Content's sessions have no failure receipt yet: the field stays "Saving locally…"
             // and warns after 10 s, which is the truth.
-            Err(e) => eprintln!("lince-next: the text of Record {record} field {field} was not saved: {e}"),
+            eprintln!("lince-next: the text of Record {record} field {field} was not saved: {e}");
+            return;
         }
+        self.clock += 1;
+        let clock = self.clock;
+        let seen = match self.seen.get(&(record, field)) {
+            Some((_, Value::Text(t))) => Some(t.to_string()),
+            Some((_, other)) => Some(other.display().to_string()),
+            None => None,
+        };
+        let Some(doc) = self.docs.get_mut(&record) else { return };
+        doc.used = clock;
+        let applied = doc.applied.get(&field).copied().unwrap_or(0);
+        let fresh: Vec<_> = ops.iter().filter(|o| o.seq > applied).cloned().collect();
+        let base = doc.base(field, seen.as_deref());
+        let Some(replica) = doc.replica.as_mut() else { return };
+        match text::apply_ops(replica, tf, &base, &fresh) {
+            Ok(remote) => {
+                doc.held.insert(field, replica.text(tf));
+                doc.applied.insert(field, last);
+                doc.wait(Waiter::Session { record, field, through: last });
+                count(&self.stats.text_ops, fresh.len());
+                if !remote.is_empty() {
+                    count(&self.stats.text_rebases, 1);
+                    self.send_remote(record, vec![(field, remote)]);
+                }
+            }
+            Err(e) => {
+                eprintln!("lince-next: the text of Record {record} field {field} could not be applied: {e}");
+                doc.replica = None;
+                count(&self.stats.replicas_dropped, 1);
+            }
+        }
+    }
+
+    /// Sends each document's changes as one journaled update: what Content wrote since the last
+    /// flush, in one `Mutation::Text`.
+    async fn flush_texts(&mut self, session: &mut transport::Session) {
+        let dirty: Vec<RecordId> = self.docs.values().filter(|d| !d.waiting.is_empty()).map(|d| d.record).collect();
+        for record in dirty {
+            let Some(doc) = self.docs.get_mut(&record) else { continue };
+            let waiters = std::mem::take(&mut doc.waiting);
+            let update = match doc.replica.as_mut().map(|r| r.take_update()) {
+                Some(Ok(Some(update))) => update,
+                // Nothing changed (a write of the text it had): saved as it is.
+                Some(Ok(None)) => {
+                    self.settle(waiters);
+                    continue;
+                }
+                Some(Err(e)) => {
+                    eprintln!("lince-next: Record {record}'s text could not be sent: {e}");
+                    doc.replica = None;
+                    count(&self.stats.replicas_dropped, 1);
+                    self.text_failed(waiters, &e);
+                    continue;
+                }
+                None => {
+                    self.text_failed(waiters, "the Record's text is not open");
+                    continue;
+                }
+            };
+            doc.in_flight += 1;
+            let request = engine::record_change::Request {
+                id: nucleus::new_uid("op"),
+                record_uid: doc.uid.to_string(),
+                mutation: engine::record_change::Mutation::Text { update_base64: update },
+            };
+            count(&self.stats.text_updates, 1);
+            self.pending.insert(request.id.clone(), Pending { sent: Instant::now(), what: Waiting::Text { record, waiters } });
+            let replies = session.handle(ClientMessage::Edit { request }).await;
+            self.server(session, replies).await;
+        }
+    }
+
+    /// Waiters whose writes changed nothing: saved as they are.
+    fn settle(&mut self, waiters: Vec<Waiter>) {
+        for w in waiters {
+            match w {
+                Waiter::Session { record, field, through } => {
+                    self.emit(Body::Receipt(Receipt::Journaled { record, field, through }));
+                    self.emit(Body::Receipt(Receipt::Synced { record, field, through }));
+                }
+                Waiter::Mutation { id, warnings } => self.receipt(id, Ok(MutationOk { record_rev: 0, warnings, created: None })),
+            }
+        }
+    }
+
+    /// Waiters whose update did not reach the Cell: writes are refused; text operations stay
+    /// unsaved (Content's sessions have no failure receipt: "Saving locally…" warns after 10 s).
+    fn text_failed(&mut self, waiters: Vec<Waiter>, message: &str) {
+        for w in waiters {
+            if let Waiter::Mutation { id, .. } = w {
+                self.receipt(id, Err(Arc::from(message)));
+            }
+        }
+    }
+
+    /// The Cell refused a document's update. The replica holds what was refused, so the document
+    /// is joined again and Content is shown the Cell's text. An update kept for when the Cell
+    /// starts again is not refused.
+    async fn text_refused(&mut self, session: &mut transport::Session, record: RecordId, waiters: Vec<Waiter>, message: &str, code: Option<&str>) {
+        if let Some(doc) = self.docs.get_mut(&record) {
+            doc.in_flight = doc.in_flight.saturating_sub(1);
+        }
+        self.text_failed(waiters, message);
+        if code == Some("edit_deferred") {
+            return;
+        }
+        eprintln!("lince-next: an edit of Record {record}'s text was refused: {message}");
+        self.rejoin(session, record).await;
+    }
+
+    /// Joins a document again and shows Content the Cell's text of the fields it edits.
+    async fn rejoin(&mut self, session: &mut transport::Session, record: RecordId) {
+        let Some(doc) = self.docs.get_mut(&record) else { return };
+        if doc.replica.take().is_some() {
+            count(&self.stats.replicas_dropped, 1);
+        }
+        let uid = Arc::clone(&doc.uid);
+        let _ = session.handle(ClientMessage::CollabLeave { record_uid: uid.to_string() }).await;
+        match self.ensure_doc(session, record).await {
+            Ok(()) => {
+                let changes = self.docs.get_mut(&record).map(text::Doc::follow).unwrap_or_default();
+                self.send_remote(record, changes);
+            }
+            Err(e) => {
+                eprintln!("lince-next: Record {record}'s text could not be opened again: {e}");
+                self.docs.remove(&record);
+            }
+        }
+    }
+
+    /// A change of a joined document from the Cell: merged, and shown to Content where it edits.
+    fn text_changed(&mut self, uid: &str, update: &str) {
+        let Some(doc) = self.docs.values_mut().find(|d| &*d.uid == uid) else { return };
+        let record = doc.record;
+        match doc.merge(update) {
+            Ok(changes) => self.send_remote(record, changes),
+            Err(e) => {
+                eprintln!("lince-next: a change of Record {record}'s text could not be merged: {e}");
+                doc.replica = None;
+                count(&self.stats.replicas_dropped, 1);
+            }
+        }
+    }
+
+    fn send_remote(&mut self, record: RecordId, changes: Vec<(FieldId, Vec<crate::bus::RemoteOp>)>) {
+        for (field, ops) in changes {
+            count(&self.stats.remote_text_ops, ops.len());
+            self.emit(Body::TextOps { record, field, ops: Arc::from(ops) });
+        }
+    }
+
+    /// One of Boards' typed actions (`lince_tools_boards::outbox::Action`): assertions through
+    /// the edit journal, threads and messages as engine actions (the receipt names what they
+    /// made), a Stop to the assistant.
+    async fn board_action(&mut self, session: &mut transport::Session, id: MutationId, action: lince_tools_boards::outbox::Action) {
+        use engine::record_change::Mutation;
+        use lince_tools_boards::outbox::Action as A;
+        let uid = |interner: &Arc<Mutex<Interner>>, record: RecordId| lock(interner).uid(record).map(|u| u.to_string());
+        match action {
+            A::Assert { record, concept, pinned, target, address, amount, unit } => {
+                // The exact concept when pinned, else the name; a Record or an address.
+                let mutation = Mutation::Assertion {
+                    predicate: pinned.unwrap_or(concept).to_string(),
+                    object: target.or(address).map(|t| t.to_string()),
+                    quantity: amount.map(|a| a.to_string()),
+                    unit: unit.map(|u| u.to_string()),
+                };
+                self.journal(session, id, record, mutation, Vec::new()).await;
+            }
+            A::Retract { record, assertion } => match uid(&self.interner, assertion) {
+                Some(assertion) => self.journal(session, id, record, Mutation::RetractAssertion { assertion }, Vec::new()).await,
+                None => self.receipt(id, Err(Arc::from("unknown assertion"))),
+            },
+            A::Number { record, concept, position } => {
+                self.journal(session, id, record, Mutation::NumberAssertion { predicate: concept.to_string(), position }, Vec::new()).await;
+            }
+            A::CreateThread { record, title } => {
+                let result = match uid(&self.interner, record) {
+                    Some(target) => self.act(engine::actions::Action::CreateThread { target, head: title.to_string() }).await,
+                    None => Err(Arc::from("unknown Record")),
+                };
+                self.receipt(id, result);
+            }
+            A::CreateMessage { thread, body } => {
+                let result = match uid(&self.interner, thread) {
+                    Some(thread) => {
+                        let action = engine::actions::Action::CreateMessage {
+                            thread,
+                            body: body.to_string(),
+                            content: Vec::new(),
+                            author: None,
+                            state: nucleus::MessageState::Finished,
+                            parent: None,
+                            references: Vec::new(),
+                        };
+                        self.act(action).await
+                    }
+                    None => Err(Arc::from("unknown thread")),
+                };
+                self.receipt(id, result);
+            }
+            A::Stop { thread } => {
+                let Some(thread) = uid(&self.interner, thread) else {
+                    return self.receipt(id, Err(Arc::from("unknown thread")));
+                };
+                let replies = session.handle(ClientMessage::Fiote { id: nucleus::new_uid("stop"), request: cell::FioteRequest::Stop { thread } }).await;
+                let result = match replies.into_iter().next() {
+                    Some(ServerMessage::Fiote { .. }) => Ok(MutationOk { record_rev: 0, warnings: Vec::new(), created: None }),
+                    Some(ServerMessage::Error { message, .. }) => Err(Arc::from(message)),
+                    _ => Err(Arc::from("the assistant did not answer")),
+                };
+                self.receipt(id, result);
+            }
+            A::CreateLingua { name } => {
+                // A private Lingua, owned by and adopted into the Organ this Cell manages (O24).
+                let result = match store::cells::local(&self.runtime.engine.store.pool).await {
+                    Ok(Some(cell)) => {
+                        let request = nucleus::vocabulary::Command::CreateVocabulary { name: name.to_string(), organ: cell.organ_uid };
+                        self.act(engine::actions::Action::Vocabulary { request }).await
+                    }
+                    Ok(None) => Err(Arc::from("this Cell has no Organ to own the Lingua")),
+                    Err(e) => Err(Arc::from(e.to_string())),
+                };
+                self.receipt(id, result);
+            }
+            A::CreateConcept { lingua, name } => {
+                let result = match uid(&self.interner, lingua) {
+                    Some(lingua) => self.act(engine::actions::Action::CreateConcept { lingua, name: name.to_string(), parents: Vec::new() }).await,
+                    None => Err(Arc::from("unknown Lingua")),
+                };
+                self.receipt(id, result);
+            }
+            A::SetIdentity { record, concept } => {
+                let result = match (uid(&self.interner, record), uid(&self.interner, concept)) {
+                    (Some(subject), Some(concept)) => self.act(engine::actions::Action::SetIdentity { subject, predicate: Some(concept) }).await,
+                    _ => Err(Arc::from("unknown Record or concept")),
+                };
+                self.receipt(id, result);
+            }
+            A::AddTerm { concept, name, language, preferred, personal } => {
+                let result = match uid(&self.interner, concept) {
+                    Some(concept) => {
+                        let request = nucleus::vocabulary::Command::AddTerm { concept, name: name.to_string(), language: language.to_string(), preferred, personal };
+                        self.act(engine::actions::Action::Vocabulary { request }).await
+                    }
+                    None => Err(Arc::from("unknown concept")),
+                };
+                self.receipt(id, result);
+            }
+            A::ReviseDefinition { concept, definition } => {
+                // Revises the newest version (the action does not carry the one the user read).
+                let result = match uid(&self.interner, concept) {
+                    Some(concept) => match store::vocabulary::definition_versions(&self.runtime.engine.store.pool).await {
+                        Ok(versions) => match versions.get(&concept).and_then(|v| v.last()).map(|v| v.revision) {
+                            Some(expected_revision) => {
+                                let request = nucleus::vocabulary::Command::ReviseDefinition { concept, expected_revision, definition: definition.to_string() };
+                                self.act(engine::actions::Action::Vocabulary { request }).await
+                            }
+                            None => Err(Arc::from("Choose a saved source Concept")),
+                        },
+                        Err(e) => Err(Arc::from(e.to_string())),
+                    },
+                    None => Err(Arc::from("unknown concept")),
+                };
+                self.receipt(id, result);
+            }
+            // Actions Boards adds later, until the adapter maps them.
+            #[allow(unreachable_patterns, reason = "Boards' Action grows; a new variant must not break the build")]
+            _ => self.receipt(id, Err(Arc::from("this action is not answered yet"))),
+        }
+    }
+
+    /// A subscription to one of Boards' queries: its result is computed here and fed like a
+    /// watched query's.
+    fn board_subscribe(&mut self, sub: SubId, query: lince_tools_boards::queries::BoardQuery, demand: &crate::bus::SubDemand) {
+        use lince_tools_boards::queries::BoardQuery;
+        if !boards::answered(&query) {
+            count(&self.stats.closed, 1);
+            self.emit(Body::Closed { sub, reason: Arc::from("this board query is not answered yet") });
+            return;
+        }
+        let target = match &query {
+            BoardQuery::Assertions { record } | BoardQuery::Threads { record } => lock(&self.interner).uid(*record).map(|u| u.to_string()),
+            BoardQuery::Messages { thread } => lock(&self.interner).uid(*thread).map(|u| u.to_string()),
+            _ => None,
+        };
+        if matches!(query, BoardQuery::Notices) && self.notices.is_none() {
+            let changed = self.notices_changed.clone();
+            self.notices = Some(utils::diagnostics::Diagnostics::global().subscribe(move || {
+                let _ = changed.send(());
+            }));
+        }
+        self.subs.insert(sub, b::Mirror::new());
+        self.acked.remove(&sub);
+        self.boards.insert(sub, boards::Board::new(query, target, b::Feed::new(translate::demand(demand))));
+        self.board_compute(sub);
+    }
+
+    /// Computes a board's result on the Cell's runtime; one computation at a time per board.
+    fn board_compute(&mut self, sub: SubId) {
+        let Some(board) = self.boards.get_mut(&sub) else { return };
+        if board.running {
+            board.again = true;
+            return;
+        }
+        board.running = true;
+        board.epoch += 1;
+        let (engine, query, target, epoch) = (Arc::clone(&self.runtime.engine), board.query.clone(), board.target.clone(), board.epoch);
+        let answers = self.computed.clone();
+        tokio::spawn(async move {
+            let rows = boards::rows(&engine, &query, target.as_deref()).await;
+            let _ = answers.send((sub, epoch, rows));
+        });
+    }
+
+    /// A board's computed result: offered to its feed, or the subscription closed with why.
+    fn board_computed(&mut self, (sub, epoch, rows): Computed) {
+        let Some(board) = self.boards.get_mut(&sub) else { return };
+        board.running = false;
+        match rows {
+            Ok(rows) => {
+                board.result = Some(b::ResultSet::new(Arc::new(rows), epoch));
+                self.board_offer(sub);
+                if self.boards.get_mut(&sub).is_some_and(|b| std::mem::take(&mut b.again)) {
+                    self.board_compute(sub);
+                }
+            }
+            Err(reason) => {
+                self.boards.remove(&sub);
+                self.subs.remove(&sub);
+                count(&self.stats.closed, 1);
+                self.emit(Body::Closed { sub, reason: Arc::from(reason) });
+            }
+        }
+    }
+
+    /// Sends what a board's feed has for Content now: a snapshot, a delta, or nothing.
+    fn board_offer(&mut self, sub: SubId) {
+        let Some(board) = self.boards.get_mut(&sub) else { return };
+        let Some(result) = board.result.as_ref() else { return };
+        let Some(out) = board.feed.offer(result) else { return };
+        let id = sub.to_string();
+        match out {
+            b::Output::Snapshot(snapshot) => self.row_snapshot(&id, &snapshot),
+            b::Output::Delta(delta) => {
+                if self.row_delta(&id, &delta).is_some() {
+                    // The adapter's replica did not follow its own feed: start again whole.
+                    count(&self.stats.gaps, 1);
+                    if let Some(board) = self.boards.get_mut(&sub) {
+                        board.feed.resync();
+                    }
+                    self.board_offer(sub);
+                }
+            }
+        }
+    }
+
+    /// A change from the Cell: the boards it may concern compute their results again.
+    fn board_event(&mut self, event: boards::Event) {
+        let due: Vec<SubId> = self.boards.iter().filter(|(_, b)| boards::concerns(&b.query, event)).map(|(sub, _)| *sub).collect();
+        for sub in due {
+            self.board_compute(sub);
+        }
+    }
+
+    /// Reads a resource's bytes on the Cell's runtime, at most [`FETCHES`] at once; the answer
+    /// comes back to the run loop.
+    fn fetch(&mut self, id: FetchId, source: Arc<str>, max_bytes: u64) {
+        let engine = Arc::clone(&self.runtime.engine);
+        let answers = self.fetched.clone();
+        let turns = Arc::clone(&self.fetching);
+        let task = tokio::spawn(async move {
+            let _turn = turns.acquire_owned().await;
+            let result = engine.fetch_bytes(None, &source, max_bytes).await.map_err(|e| Arc::<str>::from(e.to_string()));
+            let _ = answers.send((id, result));
+        });
+        self.fetches.insert(id, task.abort_handle());
+    }
+
+    /// A fetch's answer, unless it was cancelled meanwhile.
+    fn answer_fetch(&mut self, (id, result): Fetched) {
+        if self.fetches.remove(&id).is_none() {
+            return;
+        }
+        match &result {
+            Ok(bytes) => {
+                count(&self.stats.fetches, 1);
+                count(&self.stats.fetched_bytes, bytes.len());
+            }
+            Err(_) => count(&self.stats.fetch_errors, 1),
+        }
+        self.emit(Body::Fetched { id, result });
     }
 }
 
@@ -577,6 +1124,9 @@ impl Adapter {
 pub fn start(handle: &tokio::runtime::Handle, runtime: cell::CellRuntime, out: Box<dyn BusOut>, interner: Arc<Mutex<Interner>>) -> AdapterLink {
     let (requests, rx) = tokio::sync::mpsc::unbounded_channel();
     let (ack_tx, ack_rx) = tokio::sync::mpsc::unbounded_channel();
+    let (fetched, fetched_rx) = tokio::sync::mpsc::unbounded_channel();
+    let (computed, computed_rx) = tokio::sync::mpsc::unbounded_channel();
+    let (notices_changed, notices_rx) = tokio::sync::mpsc::unbounded_channel();
     let stats = Arc::new(AdapterStats::default());
     let adapter = Adapter {
         runtime,
@@ -585,20 +1135,44 @@ pub fn start(handle: &tokio::runtime::Handle, runtime: cell::CellRuntime, out: B
         subs: HashMap::new(),
         interner,
         seen: HashMap::new(),
-        texts: HashMap::new(),
+        docs: HashMap::new(),
+        clock: 0,
         pending: HashMap::new(),
         acked: HashMap::new(),
+        fetches: HashMap::new(),
+        fetched,
+        fetching: Arc::new(tokio::sync::Semaphore::new(FETCHES)),
+        boards: HashMap::new(),
+        computed,
+        notices: None,
+        notices_changed,
         stamp: 0,
     };
-    handle.spawn(run(adapter, rx, ack_rx));
+    handle.spawn(run(adapter, Channels { requests: rx, acks: ack_rx, fetched: fetched_rx, computed: computed_rx, notices: notices_rx }));
     AdapterLink { requests, acks: Arc::new(Acks { tx: ack_tx }), stats }
 }
 
-async fn run(mut adapter: Adapter, mut requests: UnboundedReceiver<Request>, mut acks: UnboundedReceiver<(SubId, u64)>) {
+/// What the adapter's loop listens to beside the session.
+struct Channels {
+    requests: UnboundedReceiver<Request>,
+    acks: UnboundedReceiver<(SubId, u64)>,
+    fetched: UnboundedReceiver<Fetched>,
+    computed: UnboundedReceiver<Computed>,
+    notices: UnboundedReceiver<()>,
+}
+
+async fn run(mut adapter: Adapter, channels: Channels) {
+    let Channels { mut requests, mut acks, mut fetched, mut computed, mut notices } = channels;
     let mut session = adapter.runtime.local_session();
     let mut events = transport::SyncEvents::new(&adapter.runtime.engine);
     let mut acks_open = true;
     loop {
+        // What was written to documents leaves as one update per document, once the requests
+        // already queued are taken (they may write more).
+        if requests.is_empty() {
+            adapter.flush_texts(&mut session).await;
+            adapter.out.pump();
+        }
         tokio::select! {
             biased;
             req = requests.recv() => match req {
@@ -615,10 +1189,35 @@ async fn run(mut adapter: Adapter, mut requests: UnboundedReceiver<Request>, mut
                     adapter.server(&mut session, vec![msg]).await;
                 }
             }
+            answer = fetched.recv() => {
+                if let Some(answer) = answer {
+                    adapter.answer_fetch(answer);
+                }
+            }
+            result = computed.recv() => {
+                if let Some(result) = result {
+                    adapter.board_computed(result);
+                }
+            }
+            changed = notices.recv() => {
+                if changed.is_some() {
+                    // Several changes at once are one computation.
+                    while notices.try_recv().is_ok() {}
+                    adapter.board_event(boards::Event::Notices);
+                }
+            }
             event = events.next(false) => match event {
                 Some(event) => {
+                    let board = match &event {
+                        transport::SyncEvent::Fact(_) | transport::SyncEvent::Facts(_) | transport::SyncEvent::Refresh => Some(boards::Event::Data),
+                        transport::SyncEvent::Projection => Some(boards::Event::Projection),
+                        _ => None,
+                    };
                     let msgs = session.on_sync_event(event).await;
                     adapter.server(&mut session, msgs).await;
+                    if let Some(board) = board {
+                        adapter.board_event(board);
+                    }
                 }
                 None => break,
             },

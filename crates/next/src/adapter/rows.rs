@@ -2,7 +2,7 @@
 //! Record ids, field names as field ids, JSON values as Content's values.
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use smallvec::SmallVec;
 
@@ -78,8 +78,12 @@ pub fn date(days: i32) -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
+/// The calendar's `source_record`: the Record a forecast came from, as Content's id.
+static SOURCE_RECORD: LazyLock<Option<FieldId>> = LazyLock::new(|| fields::id("source_record"));
+
 /// A JSON value of `field` as Content's value. Dates become day counts; a quantity given as text
-/// (an exact decimal) a number; links the Record ids of their other ends, once each.
+/// (an exact decimal) a number; links the Record ids of their other ends, once each; a source
+/// Record its id.
 pub fn value(field: FieldId, v: &serde_json::Value, interner: &mut Interner) -> Value {
     use serde_json::Value as J;
     match v {
@@ -91,6 +95,7 @@ pub fn value(field: FieldId, v: &serde_json::Value, interner: &mut Interner) -> 
         },
         J::String(s) if matches!(field, fields::START_DATE | fields::DUE_DATE) => days(s).map_or_else(|| Value::Text(Arc::from(s.as_str())), Value::Date),
         J::String(s) if field == fields::QUANTITY => s.parse::<f64>().map_or_else(|_| Value::Text(Arc::from(s.as_str())), Value::Float),
+        J::String(s) if Some(field) == *SOURCE_RECORD => Value::Ids(Arc::from([interner.id(s)])),
         J::String(s) => Value::Text(Arc::from(s.as_str())),
         J::Array(items) if field == fields::LINKS => {
             let mut ids: Vec<RecordId> = Vec::with_capacity(items.len());

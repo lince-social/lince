@@ -96,3 +96,111 @@ files of `target/` and of the owner's Lince directories.
 5. Then: the scene's screen-pinned element properties (05u #38: Pin with anchor and offset,
    Visibility, Layer) and default elements; Stage · shell's new program-input variants and drags;
    World's typed scene additions; installs of new tool crates; the DRM host entry point.
+
+## The backend adapter (`src/adapter/**`)
+
+Owner until now: the Backend boundary workstream. Its decisions are in
+[transport's DECISIONS-BUS.md](../transport/DECISIONS-BUS.md) (the adapter's are under "The
+adapter round"); the backend side's hand-off is [crates/transport/HANDOFF.md](../transport/HANDOFF.md).
+
+### What it is
+
+The adapter joins Content's store and the Cell: one task on the Cell's runtime with one local
+`transport::Session`, so translation happens on Cell threads, never on Content's (`02b` §5.6).
+`adapter::start(handle, cell, out, interner) -> AdapterLink` starts it. Content's requests arrive
+on `AdapterLink::requests`; its acknowledgements on `AdapterLink::acks`; the adapter's messages go
+to a `BusOut` (Content's wire mailbox, or a `RingOut` for checks). `AdapterLink::stats` counts what
+it did (`AdapterStats`).
+
+| File | Contents |
+| --- | --- |
+| `mod.rs` | the task: requests, the session's answers, receipts, the run loop |
+| `rows.rs` | Record uids ↔ Content's ids (`Interner`: an id is the backend's row key of the uid); JSON values as Content's |
+| `translate.rs` | the backend's snapshots and deltas as Content's; Content's demand as the backend's |
+| `text.rs` | titles and bodies as collaborative text: rebasing byte splices, the per-document state |
+| `boards.rs` | Boards' typed queries, computed by the adapter |
+| `tests.rs` | the translation against the backend's own feed |
+| `live_tests.rs` | the adapter against a Cell (a temporary database with its edit journal) |
+
+What each request becomes:
+
+- **Subscribe**: a Protein (with an optional `"arrange"`) becomes a `Watch`; snapshots and deltas
+  are checked against a replica (`nucleus::rows::Mirror`) and translated; a gap asks for `Resync`.
+  A query Boards' parser reads (`lince_tools_boards::queries::parse`) is a board query: notices,
+  a Record's assertions, completions of concepts and Records (at most 12), a month of an Area
+  (calendar), a Record's threads, a thread's messages. The adapter computes each on the Cell's
+  runtime (off its loop), feeds the result to a `nucleus::rows::Feed` (so windows,
+  acknowledgements and resynchronisation work as for watches), and computes it again on the sync
+  events that may change it; the notice log wakes it through `utils::diagnostics`. The ontology's
+  queries (Linguas, Concepts, AllAssertions, Terms, Definitions, History) are closed with "not
+  answered yet".
+- **Mutate**: quantity, dates and slug go through the edit journal (`ClientMessage::Edit`):
+  `MutationJournaled` when the journal's flush returns, `Mutation` when applied. A title or body
+  is a write to the Record's document (below), with the same two receipts.
+- **TextOps** (Content's byte splices, C-12): applied to a replica of the Record's document
+  (`transport::text_replica::TextReplica`, joined with `CollabJoin`), as the replica's own Loro
+  operations; once no request is queued, each changed document leaves as one journaled
+  `Mutation::Text` (applied in place by the Cell, D6). Receipts: `Journaled { through }` when the
+  journal's flush returns, `Synced { through }` when applied. The Cell's own changes
+  (`CollabChange`) merge into the replica and reach Content as `Body::TextOps`; if Content's text
+  was not the replica's when its operations arrived (a change it had not yet seen), the operations
+  are rebased over the difference and Content gets the difference rebased over them
+  (`text::transform_lists`). An update the Cell refuses makes the adapter join the document again
+  and show Content the Cell's text. At most 32 documents stay joined; the least recently edited
+  idle one is left first.
+- **Action**: Boards' typed actions (`lince_tools_boards::outbox::Action::parse`): `assert`,
+  `retract`, `number` through the edit journal; `create_thread`, `create_message` as engine actions
+  whose receipt names what they made; `stop` to Fiote. The ontology's: `create_lingua` (a private
+  Vocabulary owned by the Organ this Cell manages), `create_concept`, `set_identity`, `add_term`
+  and `revise_definition` (against the newest version: the action does not carry the revision
+  the user read), with what they made in the receipt. A variant Boards adds later, or other JSON,
+  is refused.
+- **Fetch / CancelFetch**: `engine::Engine::fetch_bytes`: a description asset (`asset:…`), a file
+  under Lince's data directory (`files/<path>`, never outside it), or an http(s) address; at most
+  64 MiB local and 4 MiB remote, and never more than asked; eight at once. A cancelled fetch is
+  aborted and not answered.
+- **Change**: the quantity is journaled; concept and assignee changes are refused (P-17).
+- **Create**, **Delete**: engine actions. **Summaries**: titles already seen.
+
+### State
+
+Written in the round of 24 November (evening); built and tested as recorded in the commit that
+lands it, with this section updated then. The field catalogue (`src/fields.rs`) names Boards' 18
+fields as ids 18–35 (a one-off exception agreed with the Program through `main`).
+
+### Build and test
+
+The adapter lives in the `lince-next` binary crate; through the guard (see transport's hand-off for
+the full command, target `target/next-backend`):
+
+```
+cargo test -p lince-next --bin lince-next -- adapter:: fields::
+```
+
+`adapter::live_tests` opens a Cell database in a temporary directory; the fetch test points
+Lince's data directory (a process-wide setting) at it.
+
+### Known issues
+
+- Content's text session is interim (C-12): it applies remote operations at their positions with
+  no rebasing of its own. A remote change that reaches Content while it still holds operations it
+  has not sent can land a few characters off; the adapter rebases what it can see. Content's
+  session also starts from the value shown when the editor attached: a change between that moment
+  and the first operation is only rebased when the adapter has already shown that value.
+- Board queries: threads and messages are ordered by the Records' creation (the include orders
+  by the link's); message authors are the message's own or its Organ's name; the calendar takes
+  whole months (Boards ask the 1st to the 1st); completions and assertions are computed again on
+  every fact batch while shown.
+
+### Next steps, in order
+
+1. Measure keystroke-to-journaled and keystroke-to-applied through `Mutation::Text` (the
+   `journal_ns_*` and `apply_ns_*` counters of `AdapterStats`, or a dedicated test like
+   `transport/tests/text_edit_cost.rs`) under the measuring lock.
+2. The ontology's board queries (Boards' commit 4cdb1239). With them, append Boards' nine
+   ontology field names (`visibility`, `concept_count`, `organ_count`, `permanent`, `parents`,
+   `linguas`, `language`, `preferred`, `personal`) to `src/fields.rs` as ids 36–44 (the same
+   one-off exception as ids 18–35, agreed with `main`) and extend its uniqueness and density
+   test. Also `revise_definition` carrying the revision the user read, so a concurrent revision
+   is refused rather than overwritten.
+3. Concept and assignee changes (`Request::Change`), when the backend's change request has them.

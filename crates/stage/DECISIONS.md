@@ -957,6 +957,17 @@ differently from what it says; **interim** something that stands in until a late
   element that must never take the pointer publishes an empty map. The wheel passes over an item
   with no map, so the canvas still zooms over a field of unbuilt cards (H3).
 
+- **DS-30 — An overrun says where the time went** (the Program's stalls of 0.6–1.9 s in H3, whose
+  frames recorded at most 18 ms of Stage CPU: the name of the handler alone could not tell work
+  from waiting). The heartbeat keeps its thread's kernel id; while a unit is over its limit the
+  watchdog reads `/proc/self/task/<tid>/{schedstat,stat}` at each look and records, between the
+  first and the last sighting, the CPU time, the run-queue wait, the rest as blocked, and the
+  major page faults; and what the thread was doing at each look — `running`, or `<state> <kernel
+  wait function> syscall <name>`, at most six kinds, most seen first. A wait in `futex` is a lock
+  (on the compose path only the queue lock, shared with the present thread), in `ioctl` or
+  `ppoll` a GPU fence, state `D` with major faults the disk. The thread's stack is still not
+  captured; these reads cost nothing until a unit overruns.
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

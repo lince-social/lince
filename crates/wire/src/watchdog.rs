@@ -23,6 +23,9 @@ pub struct Heartbeat {
     what: AtomicU32,
     /// Units begun, so the watchdog can tell one long unit from several short ones.
     units: AtomicU64,
+    /// The kernel id of the thread that owns it (taken at its first unit), so the watchdog can
+    /// read where that thread's time went during an overrun.
+    tid: AtomicU32,
     labels: Mutex<Vec<&'static str>>,
     watcher: OnceLock<Arc<Wake>>,
 }
@@ -35,7 +38,7 @@ impl std::fmt::Debug for Heartbeat {
 
 impl Heartbeat {
     pub fn new(name: &'static str) -> Arc<Heartbeat> {
-        Arc::new(Heartbeat { name, since: AtomicU64::new(0), what: AtomicU32::new(0), units: AtomicU64::new(0), labels: Mutex::new(vec!["(unlabelled)"]), watcher: OnceLock::new() })
+        Arc::new(Heartbeat { name, since: AtomicU64::new(0), what: AtomicU32::new(0), units: AtomicU64::new(0), tid: AtomicU32::new(0), labels: Mutex::new(vec!["(unlabelled)"]), watcher: OnceLock::new() })
     }
 
     pub fn name(&self) -> &'static str {
@@ -62,9 +65,17 @@ impl Heartbeat {
         let _ = self.watcher.set(wake);
     }
 
+    /// The kernel id of the owning thread; 0 before its first unit.
+    pub fn tid(&self) -> u32 {
+        self.tid.load(Ordering::Relaxed)
+    }
+
     /// A unit of work begins at `now` (`now` must not be 0).
     #[inline]
     pub fn begin(&self, what: Label, now: Ns) {
+        if self.tid.load(Ordering::Relaxed) == 0 {
+            self.tid.store(rustix::thread::gettid().as_raw_nonzero().get() as u32, Ordering::Relaxed);
+        }
         self.what.store(what.0, Ordering::Relaxed);
         self.units.fetch_add(1, Ordering::Relaxed);
         self.since.store(now.max(1), Ordering::Release);

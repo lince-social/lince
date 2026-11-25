@@ -88,13 +88,40 @@ impl WorldPos {
     }
 }
 
-/// A placement pinned to the screen: it keeps its fraction of the viewport and its scale when the
-/// viewport changes (`05m` §11).
+/// A placement pinned to the screen (`05u` #38, `05m` §11; the Stage's `ScreenPin`): the point at
+/// fraction `anchor` of its own box sits at fraction `anchor` of the usable rectangle, plus
+/// `offset` logical px, and its box is its natural size times `scale`. Anchor `[0, 1]` with offset
+/// `[16, -64]` keeps the bottom-left corner 16 px from the left and 64 px above the bottom on any
+/// screen. Filling the usable rectangle or the output is the `MAXIMISED` or `FULLSCREEN` flag.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pin {
-    /// Position of the item's centre as a fraction of the viewport, `[0, 1]` on each axis.
+    /// `[0, 1]` on each axis.
     pub anchor: [f32; 2],
+    /// Logical px.
+    pub offset: [f32; 2],
     pub scale: f32,
+}
+
+impl Pin {
+    /// Anchor in `[0, 1]`, offset finite, scale finite and positive.
+    pub fn is_valid(&self) -> bool {
+        self.anchor.iter().all(|a| (0.0..=1.0).contains(a)) && self.offset.iter().all(|o| o.is_finite()) && self.scale.is_finite() && self.scale > 0.0
+    }
+}
+
+/// When a placement is shown (`05u` #38: any element can take it). Whether an on-demand element is
+/// shown right now is runtime state, not saved.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Visibility {
+    #[default]
+    Always,
+    /// Exactly while edit mode is on.
+    EditMode,
+    /// Shown and hidden by request (a control, a key).
+    OnDemand,
+    /// Shown while the pointer is over `trigger` (another placement) or over it, hidden `hide_ms`
+    /// after it leaves both.
+    Reveal { trigger: Pid, hide_ms: u32 },
 }
 
 /// Persisted placement flags. Runtime flags (selected, held, visible, live slot) are not saved.
@@ -228,6 +255,10 @@ pub struct Placement {
     pub group: Option<Pid>,
     pub room: Option<RoomMember>,
     pub summary: Summary,
+    pub visibility: Visibility,
+    /// Stacking layer: a higher layer is above every placement of a lower one in the same
+    /// workspace; the stacking order applies within a layer.
+    pub layer: u8,
 }
 
 impl Placement {
@@ -246,6 +277,8 @@ impl Placement {
             group: None,
             room: None,
             summary: Summary::default(),
+            visibility: Visibility::Always,
+            layer: 0,
         }
     }
 }
@@ -571,6 +604,11 @@ impl Scene {
     }
 
     /// Every saved override of `owner`'s cards: (row key, placement).
+    /// The placements revealed by hovering `trigger`.
+    pub fn revealed_by(&self, trigger: Pid) -> impl Iterator<Item = &Placement> {
+        self.placements.values().filter(move |p| matches!(p.visibility, Visibility::Reveal { trigger: t, .. } if t == trigger))
+    }
+
     pub fn members_of(&self, owner: Pid) -> impl Iterator<Item = (u64, &Placement)> {
         self.placements.values().filter_map(move |p| match &p.content {
             Content::Member { owner: o, key, .. } if *o == owner => Some((*key, p)),
@@ -622,6 +660,11 @@ impl Scene {
                 if !members.insert((*owner, *key)) {
                     return Err(format!("two overrides of row {key} of {owner}"));
                 }
+            }
+            if let Visibility::Reveal { trigger, .. } = p.visibility
+                && (trigger == *pid || !self.placements.contains_key(&trigger))
+            {
+                return Err(format!("placement {pid} is revealed by missing placement {trigger}"));
             }
             if let Some(g) = p.group
                 && !self.groups.contains_key(&g)

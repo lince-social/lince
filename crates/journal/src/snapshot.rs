@@ -18,6 +18,8 @@ const GROUP: u8 = 4;
 const ROOM: u8 = 5;
 const OUTPUT: u8 = 6;
 const SETTING: u8 = 7;
+/// A placement in the codec's second layout (the first, `PLACEMENT`, is read only).
+const PLACEMENT2: u8 = 8;
 const END: u8 = 0xFF;
 
 /// Encodes `scene`, the state after entry `seq`.
@@ -49,7 +51,7 @@ pub fn encode(scene: &Scene, seq: u64, time_ms: u64) -> Vec<u8> {
         item(&mut out, WORKSPACE, |w| w.put(ws));
     }
     for p in scene.placements.values() {
-        item(&mut out, PLACEMENT, |w| w.put(p));
+        item(&mut out, PLACEMENT2, |w| w.put(p));
     }
     for a in scene.areas.values() {
         item(&mut out, AREA, |w| w.put(a));
@@ -149,6 +151,11 @@ fn read_item(scene: &mut Scene, payload: &[u8]) -> Decoded<Option<()>> {
             scene.workspaces.insert(ws.pid, ws);
         }
         PLACEMENT => {
+            let p = crate::codec::placement_v1(&mut r)?;
+            r.finish()?;
+            scene.placements.insert(p.pid, p);
+        }
+        PLACEMENT2 => {
             let p = Placement::get(&mut r)?;
             r.finish()?;
             scene.placements.insert(p.pid, p);
@@ -264,6 +271,16 @@ pub fn repair(scene: &mut Scene) -> Vec<String> {
             scene.placements.remove(&pid);
             scene.settings.retain(|(owner, _), _| *owner != pid);
             notices.push(format!("the override {pid} of a card of a lost Area was dropped"));
+        }
+    }
+    // A placement revealed by a lost placement (or by itself) is shown always.
+    let pids: std::collections::BTreeSet<Pid> = scene.placements.keys().copied().collect();
+    for p in scene.placements.values_mut() {
+        if let Visibility::Reveal { trigger, .. } = p.visibility
+            && (trigger == p.pid || !pids.contains(&trigger))
+        {
+            p.visibility = Visibility::Always;
+            notices.push(format!("placement {} lost the placement that revealed it and is shown always", p.pid));
         }
     }
     let mut stacked = std::collections::BTreeSet::new();

@@ -147,6 +147,16 @@ fn keys<T>(map: &BTreeMap<Pid, T>) -> Vec<Pid> {
     map.keys().copied().collect()
 }
 
+/// A visibility rule; a revealed placement's trigger is mostly an existing placement.
+fn random_visibility(rng: &mut Rng, placements: &[Pid]) -> Visibility {
+    match rng.below(4) {
+        0 => Visibility::Always,
+        1 => Visibility::EditMode,
+        2 => Visibility::OnDemand,
+        _ => Visibility::Reveal { trigger: if rng.chance(0.9) { rng.pick(placements).unwrap_or_else(|| rng.pid()) } else { rng.pid() }, hide_ms: rng.below(2_000) as u32 },
+    }
+}
+
 /// A random op against `scene`: mostly ones that apply, some that are refused.
 pub fn random_op(rng: &mut Rng, scene: &Scene) -> SceneOp {
     let workspaces = keys(&scene.workspaces);
@@ -158,15 +168,17 @@ pub fn random_op(rng: &mut Rng, scene: &Scene) -> SceneOp {
     match rng.below(100) {
         0..=29 => {
             let pid = some(rng, &placements);
-            let value = match rng.below(10) {
+            let value = match rng.below(12) {
                 0 | 1 => PlacementValue::Pos(rng.pos()),
                 2 => PlacementValue::Natural(if rng.chance(0.95) { [rng.range(1.0, 2_000.0) as f32, rng.range(1.0, 2_000.0) as f32] } else { [0.0, 5.0] }),
                 3 => PlacementValue::Depth(rng.range(0.0, 100.0) as f32),
                 4 => PlacementValue::Orientation(rng.chance(0.7).then(|| rng.quat())),
-                5 => PlacementValue::Pin(rng.chance(0.5).then(|| Pin { anchor: [rng.unit() as f32, rng.unit() as f32], scale: 1.0 })),
+                5 => PlacementValue::Pin(rng.chance(0.5).then(|| Pin { anchor: [rng.unit() as f32, rng.unit() as f32], offset: [rng.range(-200.0, 200.0) as f32, rng.range(-200.0, 200.0) as f32], scale: rng.range(0.5, 2.0) as f32 })),
                 6 => PlacementValue::Flags(PlacementFlags(rng.next_u64() as u32 & PlacementFlags::KNOWN)),
                 7 => PlacementValue::Group(rng.chance(0.6).then(|| some(rng, &groups))),
                 8 => PlacementValue::Room(rng.chance(0.6).then(|| RoomMember { room: some(rng, &rooms), role: RoomRole::Wall })),
+                9 => PlacementValue::Visibility(random_visibility(rng, &placements)),
+                10 => PlacementValue::Layer(rng.below(4) as u8),
                 _ => {
                     if rng.chance(0.5) {
                         PlacementValue::Summary(rng.summary())
@@ -204,6 +216,10 @@ pub fn random_op(rng: &mut Rng, scene: &Scene) -> SceneOp {
             p.flags = PlacementFlags(rng.next_u64() as u32 & PlacementFlags::KNOWN);
             if rng.chance(0.2) {
                 p.group = rng.pick(&groups);
+            }
+            if rng.chance(0.2) {
+                p.visibility = random_visibility(rng, &placements);
+                p.layer = rng.below(4) as u8;
             }
             let at = match scene.workspaces.get(&workspace).and_then(|w| rng.pick(&w.z_order)) {
                 Some(below) if rng.chance(0.3) => ZAt::Above(below),

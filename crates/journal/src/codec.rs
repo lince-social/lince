@@ -352,10 +352,48 @@ impl Codec for WorldPos {
 impl Codec for Pin {
     fn put(&self, w: &mut Writer<'_>) {
         w.put(&self.anchor);
+        w.put(&self.offset);
         w.f32(self.scale);
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
-        Ok(Pin { anchor: r.get()?, scale: r.f32()? })
+        Ok(Pin { anchor: r.get()?, offset: r.get()?, scale: r.f32()? })
+    }
+}
+
+/// A pin as the first layout wrote it (no offset): read only, from older entries and snapshots.
+struct PinV1(Pin);
+
+impl Codec for PinV1 {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.put(&self.0.anchor);
+        w.f32(self.0.scale);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(PinV1(Pin { anchor: r.get()?, offset: [0.0, 0.0], scale: r.f32()? }))
+    }
+}
+
+impl Codec for Visibility {
+    fn put(&self, w: &mut Writer<'_>) {
+        match self {
+            Visibility::Always => w.u8(1),
+            Visibility::EditMode => w.u8(2),
+            Visibility::OnDemand => w.u8(3),
+            Visibility::Reveal { trigger, hide_ms } => {
+                w.u8(4);
+                w.pid(*trigger);
+                w.var(u64::from(*hide_ms));
+            }
+        }
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(match r.u8()? {
+            1 => Visibility::Always,
+            2 => Visibility::EditMode,
+            3 => Visibility::OnDemand,
+            4 => Visibility::Reveal { trigger: r.pid()?, hide_ms: u32::try_from(r.var()?).map_err(|_| DecodeError::Length)? },
+            tag => return Err(bad("visibility", tag)),
+        })
     }
 }
 
@@ -458,6 +496,9 @@ impl Codec for RoomMember {
     }
 }
 
+/// A placement in the current layout (version 2: the pin's offset, visibility and layer). The
+/// layout has its own tags where a placement is written whole (`SceneOp::AddPlacement`, the
+/// snapshot's placement record); version 1 is read with [`placement_v1`].
 impl Codec for Placement {
     fn put(&self, w: &mut Writer<'_>) {
         w.pid(self.pid);
@@ -472,6 +513,8 @@ impl Codec for Placement {
         w.put(&self.group);
         w.put(&self.room);
         w.put(&self.summary);
+        w.put(&self.visibility);
+        w.u8(self.layer);
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
         Ok(Placement {
@@ -487,8 +530,31 @@ impl Codec for Placement {
             group: r.get()?,
             room: r.get()?,
             summary: r.get()?,
+            visibility: r.get()?,
+            layer: r.u8()?,
         })
     }
+}
+
+/// A placement in the first layout: a pin without offset, no visibility or layer (shown always,
+/// layer 0).
+pub(crate) fn placement_v1(r: &mut Reader<'_>) -> Decoded<Placement> {
+    Ok(Placement {
+        pid: r.pid()?,
+        workspace: r.pid()?,
+        content: r.get()?,
+        pos: r.get()?,
+        natural: r.get()?,
+        depth: r.f32()?,
+        orientation: r.get()?,
+        pin: r.get::<Option<PinV1>>()?.map(|p| p.0),
+        flags: PlacementFlags(u32::try_from(r.var()?).map_err(|_| DecodeError::Length)?),
+        group: r.get()?,
+        room: r.get()?,
+        summary: r.get()?,
+        visibility: Visibility::Always,
+        layer: 0,
+    })
 }
 
 impl Codec for FlatCamera {
@@ -871,7 +937,8 @@ impl Codec for PlacementValue {
                 w.put(v);
             }
             PlacementValue::Pin(v) => {
-                w.u8(5);
+                // Tag 5 is the pin without offset (read only).
+                w.u8(11);
                 w.put(v);
             }
             PlacementValue::Flags(v) => {
@@ -894,6 +961,14 @@ impl Codec for PlacementValue {
                 w.u8(10);
                 w.put(v);
             }
+            PlacementValue::Visibility(v) => {
+                w.u8(12);
+                w.put(v);
+            }
+            PlacementValue::Layer(v) => {
+                w.u8(13);
+                w.u8(*v);
+            }
         }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
@@ -902,12 +977,15 @@ impl Codec for PlacementValue {
             2 => PlacementValue::Natural(r.get()?),
             3 => PlacementValue::Depth(r.f32()?),
             4 => PlacementValue::Orientation(r.get()?),
-            5 => PlacementValue::Pin(r.get()?),
+            5 => PlacementValue::Pin(r.get::<Option<PinV1>>()?.map(|p| p.0)),
             6 => PlacementValue::Flags(PlacementFlags(u32::try_from(r.var()?).map_err(|_| DecodeError::Length)?)),
             7 => PlacementValue::Group(r.get()?),
             8 => PlacementValue::Room(r.get()?),
             9 => PlacementValue::Content(r.get()?),
             10 => PlacementValue::Summary(r.get()?),
+            11 => PlacementValue::Pin(r.get()?),
+            12 => PlacementValue::Visibility(r.get()?),
+            13 => PlacementValue::Layer(r.u8()?),
             tag => return Err(bad("placement field", tag)),
         })
     }
@@ -973,7 +1051,8 @@ impl Codec for SceneOp {
                 w.put(value);
             }
             SceneOp::AddPlacement(np) => {
-                w.u8(4);
+                // Tag 4 is the first placement layout (read only).
+                w.u8(17);
                 w.put(&np.placement);
                 w.put(&np.at);
                 w.put(&np.area);
@@ -1042,7 +1121,8 @@ impl Codec for SceneOp {
             1 => SceneOp::AddWorkspace(Box::new(NewWorkspace { workspace: r.get()?, settings: r.get()? })),
             2 => SceneOp::RemoveWorkspace(r.pid()?),
             3 => SceneOp::SetWorkspace { pid: r.pid()?, value: r.get()? },
-            4 => SceneOp::AddPlacement(Box::new(NewPlacement { placement: r.get()?, at: r.get()?, area: r.get()?, settings: r.get()? })),
+            4 => SceneOp::AddPlacement(Box::new(NewPlacement { placement: placement_v1(r)?, at: r.get()?, area: r.get()?, settings: r.get()? })),
+            17 => SceneOp::AddPlacement(Box::new(NewPlacement { placement: r.get()?, at: r.get()?, area: r.get()?, settings: r.get()? })),
             5 => SceneOp::RemovePlacement(r.pid()?),
             6 => SceneOp::SetPlacement { pid: r.pid()?, value: r.get()? },
             7 => SceneOp::Stack { pid: r.pid()?, workspace: r.pid()?, at: r.get()? },
@@ -1157,6 +1237,50 @@ mod tests {
         for a in scene.areas.values() {
             assert_eq!(decode::<Area>(&encode(a)).as_ref(), Ok(a));
         }
+    }
+
+    #[test]
+    fn the_first_placement_layout_is_still_read() {
+        // A placement and a pin as the first layout wrote them: no offset, visibility or layer.
+        let mut p = Placement::new(Pid(5), Pid(1), Content::Native { kind: "card".into() }, WorldPos::from_units([1.0, 2.0, 0.0]), [320.0, 96.0]);
+        p.pin = Some(Pin { anchor: [0.0, 1.0], offset: [0.0, 0.0], scale: 1.5 });
+        let v1 = |w: &mut Writer<'_>, p: &Placement| {
+            w.pid(p.pid);
+            w.pid(p.workspace);
+            w.put(&p.content);
+            w.put(&p.pos);
+            w.put(&p.natural);
+            w.f32(p.depth);
+            w.put(&p.orientation);
+            w.put(&p.pin.map(PinV1));
+            w.var(u64::from(p.flags.0));
+            w.put(&p.group);
+            w.put(&p.room);
+            w.put(&p.summary);
+        };
+        let mut bytes = Vec::new();
+        {
+            let mut w = Writer { buf: &mut bytes };
+            w.u8(4);
+            v1(&mut w, &p);
+            w.put(&ZAt::Top);
+            w.put(&None::<Area>);
+            w.put(&Vec::<(Text, Value)>::new());
+        }
+        let op = decode::<SceneOp>(&bytes).expect("an old AddPlacement");
+        assert_eq!(op, SceneOp::AddPlacement(Box::new(NewPlacement { placement: p.clone(), at: ZAt::Top, area: None, settings: Vec::new() })));
+        let mut bytes = Vec::new();
+        {
+            let mut w = Writer { buf: &mut bytes };
+            w.u8(5);
+            w.put(&Some(PinV1(Pin { anchor: [0.5, 0.5], offset: [0.0, 0.0], scale: 2.0 })));
+        }
+        assert_eq!(decode::<PlacementValue>(&bytes), Ok(PlacementValue::Pin(Some(Pin { anchor: [0.5, 0.5], offset: [0.0, 0.0], scale: 2.0 }))));
+        // Today's layout carries all of it.
+        p.pin = Some(Pin { anchor: [0.0, 1.0], offset: [16.0, -64.0], scale: 1.0 });
+        p.visibility = Visibility::Reveal { trigger: Pid(6), hide_ms: 800 };
+        p.layer = 2;
+        assert_eq!(decode::<Placement>(&encode(&p)), Ok(p));
     }
 
     #[test]

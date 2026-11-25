@@ -158,6 +158,20 @@ requirement needs it).
   overrides (`InUse`). `Scene::member(owner, key)` and `members_of(owner)` look them up; the codec
   gives the content tag 9.
 
+- **J-23 — Any placement can be pinned, shown by a rule and layered** (`05u` #38: no separate
+  class of interface elements; the Stage's `ScreenPin`, `Visible`, reveal and layer). A pin is
+  `{ anchor, offset, scale }`: the point at fraction `anchor` of the box sits at fraction `anchor`
+  of the usable rectangle plus `offset` logical px, the box its natural size times `scale`
+  (anchor in [0, 1], offset finite, scale positive). Filling the usable rectangle or the output
+  stays the `MAXIMISED` and `FULLSCREEN` flags. `Visibility` is `Always`, `EditMode`, `OnDemand`
+  (whether it is shown now is not saved) or `Reveal { trigger, hide_ms }` by another placement,
+  which then stays until what it reveals goes (`InUse`; `Scene::revealed_by`); a snapshot that
+  lost a trigger shows the placement always, with a notice. `layer` (u8) orders whole layers, the
+  stacking order applies inside one. The codec writes the new layout under new tags (placement
+  field 11 for the pin, 12 visibility, 13 layer; op 17 for a whole placement; snapshot record 8)
+  and still reads the first layout's tags (4, 5 and record 2), as shown always on layer 0 with a
+  pin without offset. Checks: scene 17 tests, journal 31 (+1 ignored).
+
 - **P-01 — The development data directory** (requirement of this round). Default
   `$XDG_DATA_HOME/lince-next/dev` (or `--data DIR`, or `LINCE_NEXT_DATA`); the Cell's data in
   `cell/`, the scene journal in `scene/`. Before anything else, the program computes where

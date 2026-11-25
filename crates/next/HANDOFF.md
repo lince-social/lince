@@ -14,8 +14,8 @@ November; its section is below), `crates/journal`, `crates/scene`.
 
 | Part | Built | Tested | Measured |
 | --- | --- | --- | --- |
-| Saved scene (`crates/scene`) | yes, with Member overrides of derived cards (J-22) | 16 tests | — |
-| Journal (`crates/journal`) | yes: framed ops, 50 ms durability, snapshots, recovery, undo receipts | 30 tests (+1 ignored); SIGKILL loses ≤ 0.12 ms of committed work (load 7–15) | fdatasync under build load: mean 26 ms, max 885 ms |
+| Saved scene (`crates/scene`) | yes, with Member overrides of derived cards (J-22), and pins with offsets, visibility rules and layers for any placement (J-23) | 17 tests | — |
+| Journal (`crates/journal`) | yes: framed ops, 50 ms durability, snapshots, recovery, undo receipts; the placement's second layout under new tags (J-23) | 31 tests (+1 ignored); SIGKILL loses ≤ 0.12 ms of committed work (load 7–15) | fdatasync under build load: mean 26 ms, max 885 ms |
 | Backend adapter (`src/adapter`) | yes: the Backend's revisioned rows translated for Content's bus; scalar edits journaled | adapter tests against the backend's own `Feed`; headless check: 6,012 fields equal to a fresh snapshot | headless, debug backend under load (not gate figures) |
 | Tools (`src/tools.rs`) | yes: tools installed; the relation Area declared a Protein Area, its cards from the Area's saved card definition | 2 tests | — |
 | AccessKit thread (`src/access.rs`) | yes | 2 tests | tree of ~1,100–1,400 nodes |
@@ -80,6 +80,14 @@ crates/next/scripts/measure-window.sh <bin> <out-dir>     # takes the lock, wait
 Keep at least 35 GB free on /home/user/git (07 §3): below 25 GB a service deletes the oldest
 files of `target/` and of the owner's Lince directories.
 
+**Launching programs: never fork.** Forking a process of about 1 GB copies its page tables under
+the mmap lock (about 10 ms per GB, stalling every thread that faults meanwhile) and write-protects
+every page (the Stage takes minor faults afterwards). Every launch from lince-next uses
+`std::process::Command` without `pre_exec` (posix_spawn) or `exec`: the start-up re-exec in
+`main.rs` (`exec`, before any thread) and the `--program` children in `window.rs` do. Not yet:
+Xwayland, started by the vendored smithay with a `pre_exec` that clears CLOEXEC on the passed
+fds (`crates/vendor/smithay/src/xwayland/xserver.rs`, the Compositor's), so it forks.
+
 `window.sh` runs lince-next in a scope of its own (P-29: no swap, 1 GB kept from reclaim,
 CPUWeight 1000), recorded in `<out>.launch.json`; `LINCE_NEXT_SCOPE=0` runs it directly. The
 same launch is a candidate for the product's session (the frontend's pages must not be swapped
@@ -111,20 +119,30 @@ owner's desktop runs at 0.
   saved 20 title edits (H1 after H3 in g1): the edit journal at open, probably (Backend's).
 - After a drag, the layout takes about 10.7 s to rest, its last 5 s a slow creep (Dynamics').
 - The stand-in layout is gone: the window and `e2e` both run on the Stage's graph path.
-- Clippy of lince-next must run with `--no-deps` (dependencies' lints are other workstreams').
+- Clippy of lince-next must run with `--no-deps` (dependencies' lints are other workstreams'); on
+  25 November its check build stopped in `engine` (`file_sync/directory.rs`: "implementation of
+  Send is not general enough", check mode only; the build is fine).
 
 ## Next steps, in order
 
 1. The scenarios on the real lince-next (render owns the synthetic suite in the Stage's proof
    binary): the graph path and H1 (measured), a text-heavy view, typing while the canvas moves,
    idle (CPU and wakeups per second at rest).
-2. The scene's pinned-element ops (05u #38: Pin with anchor, offset and scale; Visibility;
-   Layer), mapped through the Stage's element calls.
-3. Seeding the default elements from `lince_tools_workspace::Workspace::defaults()` into new
-   workspaces.
+2. Seeding the default elements from `lince_tools_workspace::Workspace::defaults()` into new
+   workspaces as scene placements (J-23: Pin, MAXIMISED/FULLSCREEN, Visibility, layer), and on
+   restore declaring them in Content (`Workspace::install` and `declare`, then `World::declare`,
+   `pin`, `fill`, `set_visible`, `reveal`) with their ids given to the Stage (`set_item_pid`, from
+   the Stage thread once the declared item exists) so the Stage saves their moves.
+3. The terminal: install `Kind::Terminal` with a small session registry. Where a session is
+   opened (Content's on-open hook on `Tools::sessions`, signature to come), call
+   `crate::adapter::terminal::start(session.io(), crate::adapter::terminal::Program { cols, rows,
+   env: WAYLAND_DISPLAY = the Stage's socket, nice: plan.nice(Class::Normal), ..Default })`; it
+   returns at once (`io::Result<Running>`, dropping it detaches). `transport`'s `terminal`
+   feature is on in Cargo.toml.
 4. The adapter wiring for image Fetch (with the Backend workstream, which owns `src/adapter/**`).
-5. World's typed scene additions (MaterialSpec, LightSpec, TerrainEffectSpec, Model/Splat scale;
-   codec tags; testkit).
+5. World's typed scene additions (MaterialSpec, LightSpec, TerrainEffectSpec, model and splat
+   scale; codec tags as J-23 did; testkit): the exact fields are to come from the World
+   workstream (its W-11, W-14, W-33, W-62 name the product types they follow).
 6. Later: H1 back to back and gate figures with the optimised backend (`--profile fast`, disk
    permitting); raising the Stage's threads once the owner grants it (P-28); Stage · shell's
    program-input variants and drags; installs of new tool crates; the DRM host entry point.

@@ -62,6 +62,8 @@ pub enum PlacementValue {
     Room(Option<RoomMember>),
     Content(Content),
     Summary(Summary),
+    Visibility(Visibility),
+    Layer(u8),
 }
 
 impl PlacementValue {
@@ -78,6 +80,8 @@ impl PlacementValue {
             PlacementValue::Room(_) => PlacementValue::Room(p.room),
             PlacementValue::Content(_) => PlacementValue::Content(p.content.clone()),
             PlacementValue::Summary(_) => PlacementValue::Summary(p.summary.clone()),
+            PlacementValue::Visibility(_) => PlacementValue::Visibility(p.visibility),
+            PlacementValue::Layer(_) => PlacementValue::Layer(p.layer),
         }
     }
 
@@ -93,6 +97,8 @@ impl PlacementValue {
             PlacementValue::Room(v) => p.room = *v,
             PlacementValue::Content(v) => p.content = v.clone(),
             PlacementValue::Summary(v) => p.summary = v.clone(),
+            PlacementValue::Visibility(v) => p.visibility = *v,
+            PlacementValue::Layer(v) => p.layer = *v,
         }
     }
 
@@ -523,6 +529,19 @@ impl Scene {
         }])
     }
 
+    /// A placement revealed on hover needs its trigger, another placement.
+    fn check_reveal(&self, pid: Pid, visibility: &Visibility) -> Result<(), ApplyError> {
+        if let Visibility::Reveal { trigger, .. } = visibility {
+            if *trigger == pid {
+                return Err(ApplyError::Invalid("a placement cannot reveal itself"));
+            }
+            if !self.placements.contains_key(trigger) {
+                return Err(ApplyError::Missing(Entity::Placement(*trigger)));
+            }
+        }
+        Ok(())
+    }
+
     /// A member override needs its owner and is the only one of its (owner, row key).
     fn check_member(&self, pid: Pid, content: &Content) -> Result<(), ApplyError> {
         if let Content::Member { owner, key, .. } = content {
@@ -543,6 +562,7 @@ impl Scene {
         }
         self.check_references(p.group, p.room)?;
         self.check_member(p.pid, &p.content)?;
+        self.check_reveal(p.pid, &p.visibility)?;
         match (&p.content, &np.area) {
             (Content::Area, Some(area)) if area.pid == p.pid => {}
             (Content::Area, _) | (_, Some(_)) => return Err(ApplyError::NotArea(p.pid)),
@@ -561,8 +581,9 @@ impl Scene {
     }
 
     fn remove_placement(&mut self, pid: Pid) -> Inverse {
-        // An Area whose members' overrides are saved goes after them.
-        if self.members_of(pid).next().is_some() {
+        // An Area whose members' overrides are saved goes after them; a trigger after what it
+        // reveals.
+        if self.members_of(pid).next().is_some() || self.revealed_by(pid).next().is_some() {
             return Err(ApplyError::InUse(Entity::Placement(pid)));
         }
         let p = self.placements.get(&pid).ok_or(ApplyError::Missing(Entity::Placement(pid)))?;
@@ -583,6 +604,7 @@ impl Scene {
         match value {
             PlacementValue::Group(g) => self.check_references(*g, None)?,
             PlacementValue::Room(r) => self.check_references(None, *r)?,
+            PlacementValue::Visibility(v) => self.check_reveal(pid, v)?,
             PlacementValue::Content(c) => {
                 self.check_member(pid, c)?;
                 // An owner of saved overrides stays their owner: its content cannot become one
@@ -740,12 +762,14 @@ fn validate_placement_value(v: &PlacementValue) -> Result<(), ApplyError> {
         PlacementValue::Natural(n) => validate_natural(*n),
         PlacementValue::Depth(d) => check(d.is_finite() && *d >= 0.0, "a depth is out of range"),
         PlacementValue::Orientation(q) => check(q.is_none_or(|q| finite(&q)), "an orientation is not finite"),
-        PlacementValue::Pin(p) => check(p.is_none_or(|p| finite(&p.anchor) && p.scale.is_finite() && p.scale > 0.0), "a pin is out of range"),
+        PlacementValue::Pin(p) => check(p.is_none_or(|p| p.is_valid()), "a pin is out of range"),
         PlacementValue::Flags(_)
         | PlacementValue::Group(_)
         | PlacementValue::Room(_)
         | PlacementValue::Content(_)
-        | PlacementValue::Summary(_) => Ok(()),
+        | PlacementValue::Summary(_)
+        | PlacementValue::Visibility(_)
+        | PlacementValue::Layer(_) => Ok(()),
     }
 }
 
@@ -997,6 +1021,44 @@ mod tests {
         undo(&mut back, inv);
         back.check().expect("invariants");
         assert_eq!(back.member(area, 7).map(|p| p.pid), Some(Pid(30)));
+    }
+
+    #[test]
+    fn pinned_elements_take_visibility_and_a_layer() {
+        let mut s = Scene::new();
+        let w = ws(&mut s, 1);
+        let (toolbar, panel) = (card(&mut s, 10, w), card(&mut s, 11, w));
+        let before = s.clone();
+        // Pinned to the bottom-left corner of the screen, 16 px in, 64 px up.
+        let pin = Pin { anchor: [0.0, 1.0], offset: [16.0, -64.0], scale: 1.0 };
+        let inv = s.apply(&SceneOp::SetPlacement { pid: toolbar, value: PlacementValue::Pin(Some(pin)) }).expect("pinned");
+        assert_eq!(s.placements[&toolbar].pin, Some(pin));
+        undo(&mut s, inv);
+        assert_eq!(s, before);
+        for bad in [Pin { anchor: [1.5, 0.0], ..pin }, Pin { scale: 0.0, ..pin }, Pin { offset: [f32::NAN, 0.0], ..pin }] {
+            assert!(matches!(s.apply(&SceneOp::SetPlacement { pid: toolbar, value: PlacementValue::Pin(Some(bad)) }), Err(ApplyError::Invalid(_))), "{bad:?}");
+        }
+        // Shown only in edit mode, on a higher layer; undone exactly.
+        let inv = s.apply(&SceneOp::SetPlacement { pid: panel, value: PlacementValue::Visibility(Visibility::EditMode) }).expect("edit mode only");
+        let inv2 = s.apply(&SceneOp::SetPlacement { pid: panel, value: PlacementValue::Layer(3) }).expect("layer");
+        assert_eq!((s.placements[&panel].visibility, s.placements[&panel].layer), (Visibility::EditMode, 3));
+        undo(&mut s, inv2);
+        undo(&mut s, inv);
+        assert_eq!(s, before);
+        // Revealed on hover over another placement, which then stays until the panel goes.
+        let reveal = Visibility::Reveal { trigger: toolbar, hide_ms: 800 };
+        s.apply(&SceneOp::SetPlacement { pid: panel, value: PlacementValue::Visibility(reveal) }).expect("revealed by the toolbar");
+        assert_eq!(s.revealed_by(toolbar).map(|p| p.pid).collect::<Vec<_>>(), [panel]);
+        assert_eq!(s.apply(&SceneOp::RemovePlacement(toolbar)), Err(ApplyError::InUse(Entity::Placement(toolbar))));
+        assert_eq!(s.apply(&SceneOp::SetPlacement { pid: panel, value: PlacementValue::Visibility(Visibility::Reveal { trigger: panel, hide_ms: 0 }) }), Err(ApplyError::Invalid("a placement cannot reveal itself")));
+        assert_eq!(
+            s.apply(&SceneOp::SetPlacement { pid: panel, value: PlacementValue::Visibility(Visibility::Reveal { trigger: Pid(99), hide_ms: 0 }) }),
+            Err(ApplyError::Missing(Entity::Placement(Pid(99))))
+        );
+        s.check().expect("invariants");
+        s.apply(&SceneOp::RemovePlacement(panel)).expect("the revealed placement goes");
+        s.apply(&SceneOp::RemovePlacement(toolbar)).expect("then its trigger");
+        s.check().expect("invariants");
     }
 
     #[test]

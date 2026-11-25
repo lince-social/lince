@@ -75,7 +75,13 @@ pub fn todo(def: TodoDef) -> Builder {
   line); `w.code_set_marks(view, CodeMarks { caret, anchor })` in (line, column);
   `w.code_columns(view, first, cols)` for a long line; `w.code_reveal(view, line)`. Columns and
   bytes: `text::mono_col`, `text::mono_byte`. Give the view focus, `.key_mods`/`.key` and
-  `.text` handlers (below) to edit through it.
+  `.text` handlers (below) to edit through it. The code editor (`src/editor.rs`) is the worked
+  example: `editor(doc, face, size)` over a `Doc`, or `Kind::Editor(EditorDef { doc: key, .. })`
+  through `Tools`, documents shared by key.
+- **Work off the Content thread** (a lexer, a search, a decode): `w.job(move || work(snapshot),
+  |w, result| ..)` runs the first part on a worker and the second on the Content thread in a
+  later turn; `w.cancel_job(id)`. Give the work a snapshot (a rope's clone is cheap), never the
+  World. Keep at most one job in flight per thing and fold what piled up into the next.
 - **Pictures**: `let key = w.image_from_bytes(bytes);` then `w.image(parent, l, v, key,
   ImageFit::Contain | Fill)`; give it `Semantics { role: Role::Image, name: Some(alt) }`. It is
   decoded at the size it is shown, sharper when shown larger, and its texture goes when nothing
@@ -142,8 +148,10 @@ Stage's: never set it, never read it to draw.
   tracked. The wheel over a node that wants it (a calendar's months): `.wheel = Some(Rc::new(|w,
   node, steps| ..))` in its handlers. Typed text to a node that is not a field (a code view):
   `.text = Some(Rc::new(|w, node, text| .. -> bool))`, what the keymap and the input method made
-  (never with Ctrl, never a control character). A press with its point in the node's box:
-  `.press = Some(Rc::new(|w, node, point, clicks, mods| ..))`.
+  (never with Ctrl, never a control character), pasted text and input-method commits. A press
+  with its point in the node's box: `.press = Some(Rc::new(|w, node, point, clicks, mods| ..))`.
+  The clipboard: `w.copy_text(text)`; `w.paste(item)` asks for its text, which comes to the
+  focused node's text handler. `vocab::Mods` names the modifiers.
 - Focus: `w.set_focus(Some(node))`; Tab order is tree order of focusable nodes. A node in
   another item hands the keyboard focus over (a notification opening its thread): the Stage's
   focus follows with the next transaction, and keys go there. A focus the keyboard moved (Tab,

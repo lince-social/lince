@@ -41,5 +41,5 @@ pub mod vocab {
     pub use lince_wire::dynamics::{AreaId, AreaRules, Conflict, Decimal, GraphLayout, PauseReason, QuantityOp, RecordSet, Rule};
     pub use lince_wire::dynamics::Pose;
     pub use lince_wire::screen::{command, layer, CameraOp, CoverRect, PopupSide, ScreenPin, Visible};
-    pub use lince_wire::{ItemId, Lod};
+    pub use lince_wire::{ItemId, Lod, Mods};
 }

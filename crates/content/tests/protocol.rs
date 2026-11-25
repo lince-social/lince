@@ -658,9 +658,10 @@ fn the_focus_ring_follows_the_keyboard_and_pickers_are_painted() {
     assert_eq!(hsv, vec![0xFF00_0000 | (65535.0f32 / 3.0).round() as u32], "opaque, a third of a turn");
 }
 
-/// The promotion dwell (C-61) is for cards that sweep through a view in motion. An element shown
-/// by request is built as soon as it is asked for: one Content declared, pinned to the screen or
-/// opened as a popup, or one a tool marked immediate (a toolbar shown by a reveal).
+/// The promotion dwell (C-61) is for cards that sweep through a view in motion (`Demand::moving`).
+/// A card shown while the view is still, and an element shown by request, are built as soon as
+/// they are asked for: one Content declared, pinned to the screen or opened as a popup, or one a
+/// tool marked immediate (a toolbar shown by a reveal), even when the view moves.
 #[test]
 fn elements_shown_by_request_skip_the_promotion_dwell() {
     use lince_content::world::{Builder, DeclareAt};
@@ -678,11 +679,19 @@ fn elements_shown_by_request_skip_the_promotion_dwell() {
     d.w().add_item(3, "Corner mark", card.clone());
     d.w().pin(3, Some(ScreenPin::at([8.0, 8.0])));
     d.w().declare(4, "Panel", card.clone(), DeclareAt { workspace: 0, pose: Pose::flat(0.0, 300.0), size: [200.0, 80.0], layer: 0 });
-    for (item, y) in [(1u32, 0.0f32), (2, 100.0), (3, 200.0), (4, 300.0)] {
+    // The card comes into view by motion (a pan); the others by request.
+    d.moving = true;
+    d.place(1, [0.0, 0.0], [200.0, 80.0], Lod::Live);
+    d.place(2, [0.0, 100.0], [200.0, 80.0], Lod::Live);
+    d.moving = false;
+    for (item, y) in [(3u32, 200.0f32), (4, 300.0)] {
         d.place(item, [0.0, y], [200.0, 80.0], Lod::Live);
     }
+    d.w().add_item(5, "Card shown while still", card.clone());
+    d.place(5, [0.0, 400.0], [200.0, 80.0], Lod::Live);
     d.pump();
-    assert!(!d.c.w.items[&1].is_live(), "a card on the canvas waits out its dwell");
+    assert!(!d.c.w.items[&1].is_live(), "a card brought in by motion waits out its dwell");
+    assert!(d.c.w.items[&5].is_live(), "a card shown while the view is still is built at once");
     for item in [2u32, 3, 4] {
         assert!(d.c.w.items[&item].is_live(), "item {item}, shown by request, is built at once");
     }

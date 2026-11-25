@@ -10,12 +10,14 @@
 //! | [`protein`] | the Protein Area: a live query whose rows become card placements |
 //! | [`todo`] | the Todo |
 //! | [`kanban`] | the Kanban board |
+//! | [`editor`] | the code editor, on Content's code view |
 //!
 //! The Program installs the tools once ([`Tools::install`]) and gives each native item the
 //! builder of its kind ([`Tools::builder`]). It reads what a tool saves with the workspace with
 //! [`Tools::settings`] and closes an item with [`Tools::close`].
 
 pub mod card;
+pub mod editor;
 pub mod kanban;
 pub mod protein;
 pub mod todo;
@@ -31,6 +33,8 @@ pub enum Kind {
     ProteinArea(protein::ProteinDef),
     Todo(todo::TodoDef),
     Kanban(kanban::KanbanDef),
+    /// The code editor over a document (several editors may share one).
+    Editor(editor::EditorDef),
 }
 
 /// The installed tools and the view state they keep apart from their rows (it survives an item
@@ -40,6 +44,8 @@ pub struct Tools {
     pub views: Rc<card::ViewStore>,
     pub todos: Rc<todo::TodoStore>,
     pub kanbans: Rc<kanban::KanbanStore>,
+    /// The documents open in code editors.
+    pub docs: Rc<editor::DocStore>,
 }
 
 impl std::fmt::Debug for Tools {
@@ -51,7 +57,7 @@ impl std::fmt::Debug for Tools {
 impl Tools {
     /// Installs the tools into Content's state.
     pub fn install(w: &mut World) -> Tools {
-        Tools { views: Rc::new(card::ViewStore::new(w)), todos: Rc::new(todo::TodoStore::default()), kanbans: Rc::new(kanban::KanbanStore::default()) }
+        Tools { views: Rc::new(card::ViewStore::new(w)), todos: Rc::new(todo::TodoStore::default()), kanbans: Rc::new(kanban::KanbanStore::default()), docs: Rc::new(editor::DocStore::default()) }
     }
 
     /// What an item saves with the workspace, as the kind to rebuild it with: a Todo's settings
@@ -92,6 +98,7 @@ impl Tools {
             Kind::ProteinArea(def) => protein::protein_area(def),
             Kind::Todo(def) => todo::todo_in(def, self.todos.clone()),
             Kind::Kanban(def) => kanban::kanban_in(def, self.kanbans.clone()),
+            Kind::Editor(def) => editor::editor(self.docs.open(&def), def.face, def.size),
         }
     }
 }

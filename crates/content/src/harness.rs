@@ -115,6 +115,8 @@ pub struct StageDouble {
     pub txns: Vec<Box<Txn>>,
     /// Time spent in Content (its event handlers, turns and deferred units), not in the double.
     pub content_ns: u64,
+    /// Whether `place` says its demand comes from motion (a card a layout or a pan brings in).
+    pub moving: bool,
     /// View scale of the double's one flat view (zoom): device px per logical px.
     pub zoom: f32,
     next_item: ItemId,
@@ -127,7 +129,7 @@ pub struct StageDouble {
 
 impl StageDouble {
     pub fn new(c: Content, block: Arc<PlainBlock>, output: [f32; 2]) -> Self {
-        StageDouble { c, blocks: vec![block], items: FxHashMap::default(), output, seq: 0, focus: None, queue: VecDeque::new(), flipped_turn: 0, applied_turn: 0, to_free: Vec::new(), ime: None, shell: Vec::new(), images: FxHashMap::default(), covered: 0, stats: DoubleStats::default(), keep_txns: false, txns: Vec::new(), content_ns: 0, zoom: 1.0, next_item: 100_000, owned: FxHashMap::default(), arrangement: FxHashMap::default(), placements: Vec::new() }
+        StageDouble { c, blocks: vec![block], items: FxHashMap::default(), output, seq: 0, focus: None, queue: VecDeque::new(), flipped_turn: 0, applied_turn: 0, to_free: Vec::new(), ime: None, shell: Vec::new(), images: FxHashMap::default(), covered: 0, stats: DoubleStats::default(), keep_txns: false, txns: Vec::new(), content_ns: 0, moving: false, zoom: 1.0, next_item: 100_000, owned: FxHashMap::default(), arrangement: FxHashMap::default(), placements: Vec::new() }
     }
 
     pub fn w(&mut self) -> &mut World {
@@ -138,7 +140,7 @@ impl StageDouble {
     pub fn place(&mut self, item: ItemId, pos: [f32; 2], size: [f32; 2], level: Lod) {
         self.items.insert(item, StageItem { pos, size, serial: 1, level, demand_scale: 1.0, ..Default::default() });
         self.queue.push_back(UiEvent::Configure { item, size_serial: 1, size, px_per_logical: 1.0 });
-        self.queue.push_back(UiEvent::Demand { item, level, scale: 1.0, moving: false });
+        self.queue.push_back(UiEvent::Demand { item, level, scale: 1.0, moving: self.moving });
     }
 
     /// A user resize: a new size serial (`05e` §6).
@@ -328,7 +330,8 @@ impl StageDouble {
                 if let Some(it) = self.items.get_mut(&id) {
                     it.demand_scale = zoom;
                 }
-                self.queue.push_back(UiEvent::Demand { item: id, level, scale: zoom, moving: false });
+                // The view's zoom changed: motion (DS-31).
+                self.queue.push_back(UiEvent::Demand { item: id, level, scale: zoom, moving: true });
             }
         }
     }

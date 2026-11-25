@@ -183,13 +183,14 @@ impl Content {
                     w.early.entry(item).or_default().config = Some((size_serial, size, px_per_logical));
                 }
             }
-            UiEvent::Demand { item, level, scale, .. } => {
+            UiEvent::Demand { item, level, scale, moving } => {
                 let now = w.now_ns;
                 if let Some(it) = w.items.get_mut(&item) {
                     it.scale = scale;
                     if level == Lod::Live && it.demand != Lod::Live {
-                        // Elements shown by request, not by motion, skip the dwell.
-                        it.live_at = if w.immediate.contains(&item) { None } else { Some(now_ns()) };
+                        // Only a demand that motion made waits out the dwell (a card sweeping
+                        // through a moving view); elements shown by request never do (C-65).
+                        it.live_at = if moving && !w.immediate.contains(&item) { Some(now_ns()) } else { None };
                     } else if level != Lod::Live {
                         it.live_at = None;
                     }

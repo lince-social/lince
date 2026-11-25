@@ -1,0 +1,170 @@
+//! The code editor through the stage double (`05ae` B): typing into a 400,000-line file reads
+//! one line; syntax colours come from a job a turn later; Return keeps the indentation; undo and
+//! redo; copy and paste; two editors of one document.
+
+use lince_components::editor::{editor, Doc, EditorDef, Syntax, Token};
+use lince_components::{Kind as Tool, Tools};
+use lince_content::harness::{headless_content, StageDouble};
+use lince_content::rows::NodeIdx;
+use lince_content::text::face_from_bytes;
+use lince_content::text::keys::keysym;
+use lince_wire::{FontDb, Kind, Lod, Mods, UiEvent};
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+const MONO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/DejaVuSans/DejaVuSansMono.ttf"));
+
+fn double() -> StageDouble {
+    let mut db = FontDb::default();
+    db.push(face_from_bytes(Arc::new(MONO.to_vec()), 0).unwrap());
+    let (c, block) = headless_content(Arc::new(db)).unwrap();
+    StageDouble::new(c, block, [1600.0, 800.0])
+}
+
+/// An editor of `doc` as item `item` at `x`, 760 × 600.
+fn open(d: &mut StageDouble, doc: &Rc<RefCell<Doc>>, item: u32, x: f32) -> NodeIdx {
+    d.w().add_item(item, "Editor", editor(doc.clone(), 0, 14.0));
+    d.place(item, [x, 0.0], [760.0, 600.0], Lod::Live);
+    d.pump();
+    d.pump();
+    *d.c.w.code_views.keys().find(|v| d.c.w.rows.item[**v as usize] == item).expect("a code view")
+}
+
+fn cell(d: &mut StageDouble) -> f32 {
+    d.c.w.text.cell_width(0, 14.0)
+}
+
+/// The device point of (line, column) in the editor at `x` (its padding is 4 px, lines 20 px).
+fn at(d: &mut StageDouble, x: f32, line: u32, col: f32) -> [f32; 2] {
+    let cw = cell(d);
+    [x + 4.0 + col * cw, 4.0 + line as f32 * 20.0 + 10.0]
+}
+
+fn big_file() -> String {
+    let mut s = String::with_capacity(400_000 * 40);
+    for i in 0..400_000u32 {
+        s.push_str(&format!("fn line_{i}() {{ let x = {i}; }}\n"));
+    }
+    s
+}
+
+fn line(doc: &Rc<RefCell<Doc>>, i: usize) -> String {
+    lince_components::editor::line_text(&doc.borrow().rope, i).into_owned()
+}
+
+#[test]
+fn typing_in_a_large_file_reads_one_line_and_its_colours_follow() {
+    let mut d = double();
+    let doc = Doc::new(&big_file(), Syntax::Rust, 4);
+    let view = open(&mut d, &doc, 1, 0.0);
+    // The keywords of the lines in view are coloured: the colours came from a job.
+    let prims = d.prims(1);
+    let kw = Token::Keyword.colour();
+    assert!(prims.iter().any(|(p, _)| p.kind_bits() == Kind::Glyph as u32 && p.colour == kw), "keywords in colour");
+    assert!(d.c.w.jobs.stats.finished >= 1);
+    // A press at line 5, between "fn " and "line_5", then a character.
+    let p = at(&mut d, 0.0, 5, 3.0);
+    assert!(d.click_at(p));
+    d.pump();
+    let read = d.c.w.code_stats.lines_read;
+    d.type_keys("z");
+    d.pump();
+    assert_eq!(line(&doc, 5), "fn zline_5() { let x = 5; }");
+    let reads = d.c.w.code_stats.lines_read - read;
+    // The line itself, and again when its colours come back a turn later.
+    assert!((1..=2).contains(&reads), "{reads} lines read for one keystroke");
+    // The caret moved after the "z": column 4 of line 5.
+    let marks = d.c.w.code_views[&view].marks;
+    assert_eq!(marks.caret, Some((5, 4)));
+}
+
+#[test]
+fn return_keeps_the_indentation_and_undo_takes_back_what_was_typed() {
+    let mut d = double();
+    let doc = Doc::new("fn main() {\n    let x = 1;\n}\n", Syntax::Rust, 4);
+    open(&mut d, &doc, 1, 0.0);
+    // The end of line 1, then Return and a word.
+    let p = at(&mut d, 0.0, 1, 40.0);
+    d.click_at(p);
+    d.pump();
+    d.press_key(keysym::RETURN, Mods(0));
+    d.type_keys("y();");
+    d.pump();
+    assert_eq!(line(&doc, 2), "    y();", "the new line keeps the indentation");
+    // Undo: the typing, then the line break; redo puts the break back.
+    d.press_key(keysym::LOWER_Z, Mods(Mods::CTRL));
+    d.pump();
+    assert_eq!(line(&doc, 2), "    ");
+    d.press_key(keysym::LOWER_Z, Mods(Mods::CTRL));
+    d.pump();
+    assert_eq!(doc.borrow().text(), "fn main() {\n    let x = 1;\n}\n");
+    d.press_key(keysym::UPPER_Z, Mods(Mods::CTRL | Mods::SHIFT));
+    d.pump();
+    assert_eq!(doc.borrow().rope.len_lines(), 5);
+    // Backspace takes the indentation and then the line break.
+    for _ in 0..5 {
+        d.press_key(keysym::BACKSPACE, Mods(0));
+    }
+    d.pump();
+    assert_eq!(doc.borrow().text(), "fn main() {\n    let x = 1;\n}\n");
+}
+
+#[test]
+fn a_selection_is_copied_and_pasted_text_goes_in_at_the_caret() {
+    let mut d = double();
+    let doc = Doc::new("alpha beta\ngamma\n", Syntax::Plain, 4);
+    open(&mut d, &doc, 1, 0.0);
+    // Select "beta" with Shift+End from column 6, copy it.
+    let p = at(&mut d, 0.0, 0, 6.0);
+    d.click_at(p);
+    d.pump();
+    d.press_key(keysym::END, Mods(Mods::SHIFT));
+    d.press_key(keysym::LOWER_C, Mods(Mods::CTRL));
+    d.pump();
+    let offered = d.c.w.selections.values().any(|t| &**t == "beta");
+    assert!(offered, "the selection is on the clipboard");
+    // Paste asks the Stage; its text goes in at the caret, line breaks and all.
+    d.press_key(keysym::LOWER_V, Mods(Mods::CTRL));
+    d.pump();
+    d.send(UiEvent::Paste { seq: 99, item: 1, mime: "text/plain".into(), data: Arc::from(&b"BETA\nDELTA"[..]) });
+    d.pump();
+    assert_eq!(doc.borrow().text(), "alpha BETA\nDELTA\ngamma\n", "the selection replaced by the paste");
+}
+
+/// Editors the Program declares by kind share a document by its key.
+#[test]
+fn editors_declared_by_kind_share_a_document_by_its_key() {
+    let mut d = double();
+    let tools = Tools::install(d.w());
+    let def = EditorDef { doc: "src/main.rs".into(), text: "fn main() {}\n".into(), syntax: Syntax::Rust, tab: 4, face: 0, size: 14.0 };
+    for (item, x) in [(1u32, 0.0f32), (2, 800.0)] {
+        let b = tools.builder(Tool::Editor(EditorDef { text: if item == 1 { def.text.clone() } else { "ignored".into() }, ..def.clone() }));
+        d.w().add_item(item, "Editor", b);
+        d.place(item, [x, 0.0], [760.0, 600.0], Lod::Live);
+    }
+    d.pump();
+    let doc = tools.docs.doc("src/main.rs").expect("open");
+    assert_eq!(doc.borrow().text(), "fn main() {}\n", "the second editor opened the same document");
+    assert_eq!(d.c.w.code_views.len(), 2);
+}
+
+#[test]
+fn two_editors_of_one_document_show_each_others_edits() {
+    let mut d = double();
+    let doc = Doc::new("one\ntwo\nthree\n", Syntax::Plain, 4);
+    let a = open(&mut d, &doc, 1, 0.0);
+    let b = open(&mut d, &doc, 2, 800.0);
+    let p = at(&mut d, 0.0, 1, 3.0);
+    d.click_at(p);
+    d.pump();
+    d.type_keys("!");
+    d.pump();
+    let shown = |d: &StageDouble, view: NodeIdx| -> Option<String> {
+        let row = d.c.w.lists.get(&view)?.rows.get(&1)?.root;
+        let t = d.c.w.rows.children(row).next()?;
+        d.c.w.rows.text.get(&t).map(|t| t.text.to_string())
+    };
+    assert_eq!(shown(&d, a).as_deref(), Some("two!"));
+    assert_eq!(shown(&d, b).as_deref(), Some("two!"), "the other editor shows it in the same turn");
+}

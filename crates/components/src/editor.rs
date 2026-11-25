@@ -1,0 +1,939 @@
+//! The code editor (`05ae` B, `05b` §7) on Content's code view.
+//!
+//! The text is a rope ([`Doc`]): an edit costs about a microsecond wherever it is. A keystroke
+//! edits the rope, tells the view which lines changed (one, inside a line) and moves the caret;
+//! the line is laid out again and drawn in its previous colours. Syntax colours are worked out on
+//! a worker from a snapshot of the rope ([`World::job`]): incrementally, from the edited line
+//! until the lexer's state at the start of a line is what it was, and only for the lines in view;
+//! the new colours arrive a frame later and paint the lines they change. Several editors of one
+//! document share its text and history, each with its own caret and scroll.
+
+use lince_content::code::{CodeDef, CodeMarks, LineFn};
+use lince_content::reactive::RtExt;
+use lince_content::rows::{NodeIdx, NIL};
+use lince_content::style::{rgba, LayoutStyle, Sizing, TextStyle, Visual};
+use lince_content::text::keys::keysym;
+use lince_content::text::{mono_byte, mono_col, Spans};
+use lince_content::vocab::ItemId;
+use lince_content::world::{Builder, World};
+use ropey::Rope;
+use rustc_hash::FxHashMap;
+use std::borrow::Cow;
+use std::cell::RefCell;
+use std::ops::Range;
+use std::rc::Rc;
+use std::sync::{Arc, Mutex};
+
+/// Which syntax colours a text gets.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Syntax {
+    #[default]
+    Plain,
+    /// Rust and languages close to it: keywords, strings, comments, numbers.
+    Rust,
+}
+
+/// The four token classes (`02c` §7.2), each a colour.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Token {
+    Keyword,
+    Str,
+    Comment,
+    Number,
+}
+
+impl Token {
+    pub fn colour(self) -> u32 {
+        match self {
+            Token::Keyword => rgba(136, 57, 239, 255),
+            Token::Str => rgba(64, 140, 40, 255),
+            Token::Comment => rgba(130, 134, 150, 255),
+            Token::Number => rgba(214, 100, 20, 255),
+        }
+    }
+}
+
+/// The lexer's state at the start of a line.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LineState {
+    #[default]
+    Code,
+    /// Inside block comments, this deep.
+    Comment(u8),
+    /// Inside a string.
+    Str,
+}
+
+const KEYWORDS: &[&str] = &[
+    "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum", "extern", "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref", "return", "self", "Self", "static", "struct", "super", "trait", "true", "type", "unsafe", "use", "where", "while",
+];
+
+/// Lexes one line from `state`: its tokens (byte ranges of the line) into `out`, and the state
+/// the next line starts in.
+pub fn lex_line(syntax: Syntax, line: &str, mut state: LineState, out: &mut Vec<(Range<usize>, Token)>) -> LineState {
+    out.clear();
+    if syntax == Syntax::Plain {
+        return LineState::Code;
+    }
+    let b = line.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        match state {
+            LineState::Comment(depth) => {
+                let start = i;
+                let mut d = depth;
+                while i < b.len() && d > 0 {
+                    if b[i] == b'*' && b.get(i + 1) == Some(&b'/') {
+                        d -= 1;
+                        i += 2;
+                    } else if b[i] == b'/' && b.get(i + 1) == Some(&b'*') {
+                        d = d.saturating_add(1);
+                        i += 2;
+                    } else {
+                        i += 1;
+                    }
+                }
+                out.push((start..i, Token::Comment));
+                state = if d == 0 { LineState::Code } else { LineState::Comment(d) };
+            }
+            LineState::Str => {
+                let start = i;
+                let mut closed = false;
+                while i < b.len() {
+                    if b[i] == b'\\' {
+                        i += 2;
+                        continue;
+                    }
+                    i += 1;
+                    if b[i - 1] == b'"' {
+                        closed = true;
+                        break;
+                    }
+                }
+                let i2 = i.min(b.len());
+                out.push((start..i2, Token::Str));
+                i = i2;
+                state = if closed { LineState::Code } else { LineState::Str };
+            }
+            LineState::Code => {
+                let c = b[i];
+                if c == b'/' && b.get(i + 1) == Some(&b'/') {
+                    out.push((i..b.len(), Token::Comment));
+                    i = b.len();
+                } else if c == b'/' && b.get(i + 1) == Some(&b'*') {
+                    state = LineState::Comment(1);
+                    // The opening is part of the comment.
+                    let start = i;
+                    i += 2;
+                    let before = out.len();
+                    state = lex_comment_rest(b, &mut i, state);
+                    out.truncate(before);
+                    out.push((start..i, Token::Comment));
+                } else if c == b'"' {
+                    let start = i;
+                    i += 1;
+                    let mut closed = false;
+                    while i < b.len() {
+                        if b[i] == b'\\' {
+                            i += 2;
+                            continue;
+                        }
+                        i += 1;
+                        if b[i - 1] == b'"' {
+                            closed = true;
+                            break;
+                        }
+                    }
+                    let i2 = i.min(b.len());
+                    out.push((start..i2, Token::Str));
+                    i = i2;
+                    if !closed {
+                        state = LineState::Str;
+                    }
+                } else if c == b'\'' {
+                    // A character ('a', '\n') or a lifetime ('a): a character closes soon.
+                    let close = b[i + 1..].iter().take(4).position(|&x| x == b'\'').map(|p| i + 1 + p);
+                    match close {
+                        Some(e) if e > i + 1 && (e == i + 2 || b[i + 1] == b'\\' || !line.is_char_boundary(i + 2)) => {
+                            out.push((i..e + 1, Token::Str));
+                            i = e + 1;
+                        }
+                        _ => i += 1,
+                    }
+                } else if c.is_ascii_digit() {
+                    let start = i;
+                    while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_' || b[i] == b'.') {
+                        if b[i] == b'.' && !b.get(i + 1).is_some_and(u8::is_ascii_digit) {
+                            break;
+                        }
+                        i += 1;
+                    }
+                    out.push((start..i, Token::Number));
+                } else if c.is_ascii_alphabetic() || c == b'_' {
+                    let start = i;
+                    while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_') {
+                        i += 1;
+                    }
+                    if KEYWORDS.contains(&&line[start..i]) {
+                        out.push((start..i, Token::Keyword));
+                    }
+                } else {
+                    // One character (UTF-8 continuation bytes are skipped with it).
+                    i += 1;
+                    while i < b.len() && (b[i] & 0xC0) == 0x80 {
+                        i += 1;
+                    }
+                }
+            }
+        }
+    }
+    state
+}
+
+fn lex_comment_rest(b: &[u8], i: &mut usize, state: LineState) -> LineState {
+    let LineState::Comment(mut d) = state else {
+        return state;
+    };
+    while *i < b.len() && d > 0 {
+        if b[*i] == b'*' && b.get(*i + 1) == Some(&b'/') {
+            d -= 1;
+            *i += 2;
+        } else if b[*i] == b'/' && b.get(*i + 1) == Some(&b'*') {
+            d = d.saturating_add(1);
+            *i += 2;
+        } else {
+            *i += 1;
+        }
+    }
+    if d == 0 { LineState::Code } else { LineState::Comment(d) }
+}
+
+/// Line `i` of a rope without its line break.
+pub fn line_text(rope: &Rope, i: usize) -> Cow<'_, str> {
+    if i >= rope.len_lines() {
+        return Cow::Borrowed("");
+    }
+    let l: Cow<str> = rope.line(i).into();
+    match l {
+        Cow::Borrowed(s) => Cow::Borrowed(s.trim_end_matches(['\n', '\r'])),
+        Cow::Owned(mut s) => {
+            while s.ends_with('\n') || s.ends_with('\r') {
+                s.pop();
+            }
+            Cow::Owned(s)
+        }
+    }
+}
+
+/// The lexer's states per line, kept on the worker side between jobs: `states[i]` is the state
+/// line `i` starts in, known for a prefix of the lines.
+#[derive(Debug, Default)]
+pub struct LexCache {
+    syntax: Syntax,
+    states: Vec<LineState>,
+    /// Lines lexed, for the counters.
+    pub lexed: u64,
+}
+
+impl LexCache {
+    pub fn new(syntax: Syntax) -> LexCache {
+        LexCache { syntax, states: vec![LineState::Code], lexed: 0 }
+    }
+
+    /// Lines `first..first + removed` became `inserted` lines: the states after them move, and
+    /// are worked out again from `first` until a line starts in the state it started in before.
+    pub fn edit(&mut self, rope: &Rope, first: usize, removed: usize, inserted: usize) {
+        let n = self.states.len();
+        if first >= n {
+            return;
+        }
+        let lo = (first + 1).min(n);
+        let hi = (first + removed.max(1)).min(n);
+        self.states.splice(lo..hi, std::iter::repeat_n(LineState::Code, inserted.saturating_sub(1)));
+        let changed_end = first + inserted.max(1);
+        let mut tmp = Vec::new();
+        let mut k = first;
+        while k + 1 < self.states.len() {
+            let s = lex_line(self.syntax, &line_text(rope, k), self.states[k], &mut tmp);
+            self.lexed += 1;
+            if k + 1 >= changed_end && self.states[k + 1] == s {
+                break;
+            }
+            self.states[k + 1] = s;
+            k += 1;
+        }
+    }
+
+    /// Knows the state of every line up to `upto`.
+    fn extend(&mut self, rope: &Rope, upto: usize) {
+        let upto = upto.min(rope.len_lines());
+        let mut tmp = Vec::new();
+        while self.states.len() <= upto {
+            let k = self.states.len() - 1;
+            let s = lex_line(self.syntax, &line_text(rope, k), self.states[k], &mut tmp);
+            self.lexed += 1;
+            self.states.push(s);
+        }
+    }
+
+    /// The colour spans of lines `lines`.
+    pub fn spans(&mut self, rope: &Rope, lines: Range<usize>) -> Vec<(u32, Option<Spans>)> {
+        let lines = lines.start.min(rope.len_lines())..lines.end.min(rope.len_lines());
+        self.extend(rope, lines.end);
+        let mut out = Vec::with_capacity(lines.len());
+        let mut tokens = Vec::new();
+        for i in lines {
+            lex_line(self.syntax, &line_text(rope, i), self.states[i], &mut tokens);
+            self.lexed += 1;
+            let spans: Option<Spans> = (!tokens.is_empty()).then(|| tokens.iter().map(|(r, t)| (r.clone(), t.colour())).collect::<Vec<_>>().into());
+            out.push((i as u32, spans));
+        }
+        out
+    }
+}
+
+/// One undoable step: at char `at`, `removed` was taken out and `inserted` put in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Step {
+    at: usize,
+    removed: String,
+    inserted: String,
+    caret_before: usize,
+    caret_after: usize,
+}
+
+/// A caret: a char index, the other end of a selection, the column Up and Down aim for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Caret {
+    pub at: usize,
+    pub anchor: Option<usize>,
+    pub goal: Option<u32>,
+}
+
+impl Caret {
+    fn selection(&self) -> Option<Range<usize>> {
+        let a = self.anchor?;
+        (a != self.at).then(|| a.min(self.at)..a.max(self.at))
+    }
+}
+
+/// A view of a document: an editor's code view and caret.
+struct View {
+    item: ItemId,
+    node: NodeIdx,
+    caret: Caret,
+}
+
+/// A text being edited, shared by every editor that shows it: the rope, the history, the syntax
+/// colours worked out so far.
+pub struct Doc {
+    pub rope: Rope,
+    pub tab: u8,
+    undo: Vec<Step>,
+    redo: Vec<Step>,
+    /// Bumped on every edit.
+    pub revision: u64,
+    syntax: Syntax,
+    colours: FxHashMap<u32, Option<Spans>>,
+    lexer: Arc<Mutex<LexCache>>,
+    /// Edits not yet given to the lexer, and the lines wanted in colour.
+    edits: Vec<(usize, usize, usize)>,
+    wanted: Option<Range<usize>>,
+    lexing: bool,
+    views: Vec<View>,
+}
+
+/// The most undo steps a document keeps.
+pub const MAX_UNDO: usize = 10_000;
+
+impl Doc {
+    pub fn new(text: &str, syntax: Syntax, tab: u8) -> Rc<RefCell<Doc>> {
+        Rc::new(RefCell::new(Doc {
+            rope: Rope::from_str(text),
+            tab: tab.max(1),
+            undo: Vec::new(),
+            redo: Vec::new(),
+            revision: 0,
+            syntax,
+            colours: FxHashMap::default(),
+            lexer: Arc::new(Mutex::new(LexCache::new(syntax))),
+            edits: Vec::new(),
+            wanted: None,
+            lexing: false,
+            views: Vec::new(),
+        }))
+    }
+
+    pub fn text(&self) -> String {
+        self.rope.to_string()
+    }
+
+    fn view(&self, item: ItemId) -> Option<&View> {
+        self.views.iter().find(|v| v.item == item)
+    }
+
+    fn view_mut(&mut self, item: ItemId) -> Option<&mut View> {
+        self.views.iter_mut().find(|v| v.item == item)
+    }
+
+    /// (line, column) of char `at`.
+    fn line_col(&self, at: usize) -> (u32, u32) {
+        let at = at.min(self.rope.len_chars());
+        let line = self.rope.char_to_line(at);
+        let start = self.rope.line_to_char(line);
+        let ls = self.rope.line(line);
+        let b = ls.char_to_byte(at - start);
+        (line as u32, mono_col(&line_text(&self.rope, line), b, self.tab))
+    }
+
+    /// The char at column `col` of line `line` (the nearest boundary).
+    fn char_at(&self, line: u32, col: u32) -> usize {
+        let line = (line as usize).min(self.rope.len_lines().saturating_sub(1));
+        let text = line_text(&self.rope, line);
+        let b = mono_byte(&text, col, self.tab);
+        self.rope.line_to_char(line) + text[..b].chars().count()
+    }
+
+    /// The end of line `line`, before its break.
+    fn line_end(&self, line: usize) -> usize {
+        self.rope.line_to_char(line) + line_text(&self.rope, line).chars().count()
+    }
+}
+
+/// What an editor item shows (plain data: the Program may make it on another thread).
+#[derive(Clone, Debug, PartialEq)]
+pub struct EditorDef {
+    /// The document: editors with the same key share one text and one history (a file's path).
+    pub doc: Arc<str>,
+    /// Its text, when this is the first editor of it.
+    pub text: Arc<str>,
+    pub syntax: Syntax,
+    pub tab: u8,
+    /// A monospace face.
+    pub face: u16,
+    pub size: f32,
+}
+
+/// The documents open in editors, by key (one per Content thread, in `Tools`).
+#[derive(Default)]
+pub struct DocStore {
+    docs: RefCell<FxHashMap<Arc<str>, Rc<RefCell<Doc>>>>,
+}
+
+impl std::fmt::Debug for DocStore {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DocStore").field("docs", &self.docs.borrow().len()).finish()
+    }
+}
+
+impl DocStore {
+    /// The document of `def`, opened from its text the first time.
+    pub fn open(&self, def: &EditorDef) -> Rc<RefCell<Doc>> {
+        self.docs.borrow_mut().entry(def.doc.clone()).or_insert_with(|| Doc::new(&def.text, def.syntax, def.tab)).clone()
+    }
+
+    /// An open document.
+    pub fn doc(&self, key: &str) -> Option<Rc<RefCell<Doc>>> {
+        self.docs.borrow().get(key).cloned()
+    }
+
+    /// Closes a document no editor shows any more.
+    pub fn close(&self, key: &str) {
+        self.docs.borrow_mut().remove(key);
+    }
+}
+
+/// The builder of an editor over `doc`, in `face` (monospace) at `size`.
+pub fn editor(doc: Rc<RefCell<Doc>>, face: u16, size: f32) -> Builder {
+    Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
+        let doc = doc.clone();
+        let style = TextStyle { face, size, line_height: 1.4, colour: rgba(36, 38, 46, 255) };
+        let d2 = doc.clone();
+        let line: LineFn = Rc::new(move |w: &mut World, i: u32| {
+            let (text, spans, want) = {
+                let d = d2.borrow();
+                let text: Arc<str> = Arc::from(&*line_text(&d.rope, i as usize));
+                match d.colours.get(&i) {
+                    Some(s) => (text, s.clone(), false),
+                    None => (text, None, d.syntax != Syntax::Plain),
+                }
+            };
+            if want {
+                want_colours(w, &d2, i as usize);
+            }
+            (text, spans)
+        });
+        let d3 = doc.clone();
+        let (count, tab) = {
+            let d = doc.borrow();
+            (d.rope.len_lines() as u32, d.tab)
+        };
+        let def = CodeDef {
+            count,
+            style,
+            tab,
+            on_press: Some(Rc::new(move |w: &mut World, view, line, col, clicks, mods| {
+                w.set_focus(Some(view));
+                press(w, &d3, item, line, col, clicks, mods.has(lince_content::vocab::Mods::SHIFT));
+            })),
+        };
+        let view = w.code_view(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(4.0), Visual { fill: rgba(250, 250, 248, 255), ..Visual::NONE }, def, line);
+        {
+            let mut d = doc.borrow_mut();
+            let caret = d.view(item).map(|v| v.caret).unwrap_or_default();
+            d.views.retain(|v| v.item != item);
+            d.views.push(View { item, node: view, caret });
+        }
+        show_marks(w, &doc, item);
+        let h = w.rows.handlers.entry(view).or_default();
+        h.focusable = true;
+        let dk = doc.clone();
+        h.key_mods = Some(Rc::new(move |w: &mut World, _n, ks, mods, _repeat| key(w, &dk, item, ks, mods)));
+        let dt = doc.clone();
+        h.text = Some(Rc::new(move |w: &mut World, _n, text: &str| {
+            insert(w, &dt, item, text);
+            true
+        }));
+        let dc = doc.clone();
+        w.on_cleanup(move |_w| {
+            if let Some(v) = dc.borrow_mut().view_mut(item) {
+                v.node = NIL;
+            }
+        });
+    })
+}
+
+/// Asks for line `i` in colour: the lines around it are lexed on a worker.
+fn want_colours(w: &mut World, doc: &Rc<RefCell<Doc>>, i: usize) {
+    {
+        let mut d = doc.borrow_mut();
+        let r = i.saturating_sub(32)..i + 64;
+        d.wanted = Some(match d.wanted.take() {
+            Some(o) => o.start.min(r.start)..o.end.max(r.end),
+            None => r,
+        });
+    }
+    lex(w, doc);
+}
+
+/// One lexing job at a time per document: it takes the edits so far and the lines wanted, and
+/// its colours land a frame later; what piled up meanwhile goes in the next one.
+fn lex(w: &mut World, doc: &Rc<RefCell<Doc>>) {
+    let (rope, edits, wanted, lexer, revision) = {
+        let mut d = doc.borrow_mut();
+        if d.lexing || d.syntax == Syntax::Plain || (d.edits.is_empty() && d.wanted.is_none()) {
+            return;
+        }
+        let Some(wanted) = d.wanted.take().or_else(|| d.views.first().map(|_| 0..0)) else {
+            return;
+        };
+        d.lexing = true;
+        (d.rope.clone(), std::mem::take(&mut d.edits), wanted, d.lexer.clone(), d.revision)
+    };
+    let doc = doc.clone();
+    w.job(
+        move || {
+            let Ok(mut lx) = lexer.lock() else {
+                return Vec::new();
+            };
+            for (first, removed, inserted) in edits {
+                lx.edit(&rope, first, removed, inserted);
+            }
+            lx.spans(&rope, wanted)
+        },
+        move |w: &mut World, spans: Vec<(u32, Option<Spans>)>| {
+            let (views, count) = {
+                let mut d = doc.borrow_mut();
+                d.lexing = false;
+                // Colours worked out for an older text are still right for lines no edit
+                // touched since; those an edit touched are asked for again when they show.
+                let stale = d.revision != revision;
+                let mut changed = Vec::new();
+                for (i, s) in spans {
+                    if stale {
+                        continue;
+                    }
+                    if d.colours.get(&i) != Some(&s) {
+                        d.colours.insert(i, s);
+                        changed.push(i);
+                    }
+                }
+                let views: Vec<NodeIdx> = d.views.iter().map(|v| v.node).filter(|n| *n != NIL).collect();
+                (views.into_iter().map(|v| (v, changed.clone())).collect::<Vec<_>>(), d.rope.len_lines() as u32)
+            };
+            for (v, changed) in views {
+                for r in runs(&changed) {
+                    w.code_edit(v, r.start, r.len() as u32, r.len() as u32, count);
+                }
+            }
+            lex(w, &doc);
+        },
+    );
+}
+
+/// Consecutive numbers as ranges.
+fn runs(v: &[u32]) -> Vec<Range<u32>> {
+    let mut s: Vec<u32> = v.to_vec();
+    s.sort_unstable();
+    let mut out: Vec<Range<u32>> = Vec::new();
+    for x in s {
+        match out.last_mut() {
+            Some(r) if r.end == x => r.end += 1,
+            _ => out.push(x..x + 1),
+        }
+    }
+    out
+}
+
+/// Replaces chars `range` by `text` in the document, as one undo step (typing joins the step
+/// before it), tells every view which lines changed and moves the carets after the edit.
+fn edit(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, range: Range<usize>, text: &str, record: bool) {
+    let (first, removed, inserted, count, views) = {
+        let mut d = doc.borrow_mut();
+        let len = d.rope.len_chars();
+        let range = range.start.min(len)..range.end.min(len);
+        let first = d.rope.char_to_line(range.start);
+        let removed_lines = d.rope.char_to_line(range.end) - first + 1;
+        let removed: String = d.rope.slice(range.clone()).to_string();
+        d.rope.remove(range.clone());
+        d.rope.insert(range.start, text);
+        let inserted_chars = text.chars().count();
+        let inserted_lines = text.matches('\n').count() + 1;
+        d.revision += 1;
+        let caret_before = d.view(item).map_or(range.start, |v| v.caret.at);
+        let caret_after = range.start + inserted_chars;
+        if record {
+            d.redo.clear();
+            let joined = match d.undo.last_mut() {
+                // Typing: a run of inserts without a line break is one step.
+                Some(s) if removed.is_empty() && !text.contains('\n') && s.removed.is_empty() && !s.inserted.contains('\n') && s.at + s.inserted.chars().count() == range.start => {
+                    s.inserted.push_str(text);
+                    s.caret_after = caret_after;
+                    true
+                }
+                _ => false,
+            };
+            if !joined {
+                d.undo.push(Step { at: range.start, removed: removed.clone(), inserted: text.to_string(), caret_before, caret_after });
+                if d.undo.len() > MAX_UNDO {
+                    d.undo.remove(0);
+                }
+            }
+        }
+        // Every caret after the edit moves with the text; this view's goes after the insert.
+        let delta = inserted_chars as isize - (range.end - range.start) as isize;
+        for v in d.views.iter_mut() {
+            if v.item == item {
+                v.caret = Caret { at: caret_after, anchor: None, goal: None };
+            } else if v.caret.at >= range.end {
+                v.caret.at = (v.caret.at as isize + delta).max(0) as usize;
+                v.caret.anchor = None;
+            } else if v.caret.at > range.start {
+                v.caret.at = range.start;
+                v.caret.anchor = None;
+            }
+        }
+        // The colours of the lines from the edit on move with them; the edited lines lose theirs.
+        let mut moved: FxHashMap<u32, Option<Spans>> = FxHashMap::default();
+        let shift = inserted_lines as i64 - removed_lines as i64;
+        for (k, s) in d.colours.drain() {
+            let k = k as usize;
+            if k < first {
+                moved.insert(k as u32, s);
+            } else if k >= first + removed_lines {
+                moved.insert((k as i64 + shift) as u32, s);
+            }
+        }
+        d.colours = moved;
+        d.edits.push((first, removed_lines, inserted_lines));
+        let views: Vec<(ItemId, NodeIdx)> = d.views.iter().filter(|v| v.node != NIL).map(|v| (v.item, v.node)).collect();
+        (first as u32, removed_lines as u32, inserted_lines as u32, d.rope.len_lines() as u32, views)
+    };
+    for (it, v) in views {
+        w.code_edit(v, first, removed, inserted, count);
+        show_marks(w, doc, it);
+    }
+    reveal(w, doc, item);
+    lex(w, doc);
+}
+
+/// Draws a view's caret and selection.
+fn show_marks(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId) {
+    let marks = {
+        let d = doc.borrow();
+        let Some(v) = d.view(item) else {
+            return;
+        };
+        if v.node == NIL {
+            return;
+        }
+        let caret = d.line_col(v.caret.at);
+        (v.node, CodeMarks { caret: Some(caret), anchor: v.caret.anchor.map(|a| d.line_col(a)) })
+    };
+    w.code_set_marks(marks.0, marks.1);
+}
+
+/// Scrolls the view so the caret's line shows.
+fn reveal(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId) {
+    let (node, line) = {
+        let d = doc.borrow();
+        let Some(v) = d.view(item) else {
+            return;
+        };
+        (v.node, d.rope.char_to_line(v.caret.at.min(d.rope.len_chars())) as u32)
+    };
+    if node != NIL {
+        w.code_reveal(node, line);
+    }
+}
+
+fn set_caret(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, at: usize, extend: bool, goal: Option<u32>) {
+    {
+        let mut d = doc.borrow_mut();
+        let len = d.rope.len_chars();
+        let Some(v) = d.view_mut(item) else {
+            return;
+        };
+        let anchor = if extend { v.caret.anchor.or(Some(v.caret.at)) } else { None };
+        v.caret = Caret { at: at.min(len), anchor, goal };
+    }
+    show_marks(w, doc, item);
+    reveal(w, doc, item);
+}
+
+fn press(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, line: u32, col: u32, clicks: u8, shift: bool) {
+    let at = doc.borrow().char_at(line, col);
+    if clicks >= 2 {
+        // A word: the run of word characters around the press.
+        let (a, b) = {
+            let d = doc.borrow();
+            let is_word = |c: char| c.is_alphanumeric() || c == '_';
+            let mut a = at;
+            while a > 0 && is_word(d.rope.char(a - 1)) {
+                a -= 1;
+            }
+            let mut b = at;
+            while b < d.rope.len_chars() && is_word(d.rope.char(b)) {
+                b += 1;
+            }
+            (a, b)
+        };
+        set_caret(w, doc, item, a, false, None);
+        set_caret(w, doc, item, b, true, None);
+        return;
+    }
+    set_caret(w, doc, item, at, shift, None);
+}
+
+/// Typed or pasted text at the caret, replacing the selection.
+fn insert(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, text: &str) {
+    let Some(c) = doc.borrow().view(item).map(|v| v.caret) else {
+        return;
+    };
+    let range = c.selection().unwrap_or(c.at..c.at);
+    let text = text.replace("\r\n", "\n");
+    edit(w, doc, item, range, &text, true);
+}
+
+fn undo(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, redo: bool) {
+    let step = {
+        let mut d = doc.borrow_mut();
+        if redo { d.redo.pop() } else { d.undo.pop() }
+    };
+    let Some(s) = step else {
+        return;
+    };
+    if redo {
+        let n = s.removed.chars().count();
+        edit(w, doc, item, s.at..s.at + n, &s.inserted, false);
+        set_caret(w, doc, item, s.caret_after, false, None);
+        doc.borrow_mut().undo.push(s);
+    } else {
+        let n = s.inserted.chars().count();
+        edit(w, doc, item, s.at..s.at + n, &s.removed, false);
+        set_caret(w, doc, item, s.caret_before, false, None);
+        doc.borrow_mut().redo.push(s);
+    }
+}
+
+/// The editor's keys (text comes through the text handler).
+fn key(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, ks: u32, mods: lince_content::vocab::Mods) -> bool {
+    use lince_content::vocab::Mods;
+    let shift = mods.has(Mods::SHIFT);
+    let ctrl = mods.has(Mods::CTRL);
+    let Some(c) = doc.borrow().view(item).map(|v| v.caret) else {
+        return false;
+    };
+    let (line, col) = doc.borrow().line_col(c.at);
+    let page = {
+        let d = doc.borrow();
+        let node = d.view(item).map_or(NIL, |v| v.node);
+        let h = w.code_views.get(&node).map_or(20.0, |v| v.line_h);
+        let vh = if node == NIL { 600.0 } else { w.rows.lbox[node as usize].h };
+        ((vh / h) as u32).saturating_sub(1).max(1)
+    };
+    match ks {
+        keysym::LEFT if !shift && c.selection().is_some() => set_caret(w, doc, item, c.selection().map_or(c.at, |r| r.start), false, None),
+        keysym::RIGHT if !shift && c.selection().is_some() => set_caret(w, doc, item, c.selection().map_or(c.at, |r| r.end), false, None),
+        keysym::LEFT => {
+            let at = if ctrl { word_left(&doc.borrow().rope, c.at) } else { c.at.saturating_sub(1) };
+            set_caret(w, doc, item, at, shift, None);
+        }
+        keysym::RIGHT => {
+            let at = if ctrl { word_right(&doc.borrow().rope, c.at) } else { c.at + 1 };
+            set_caret(w, doc, item, at, shift, None);
+        }
+        keysym::UP | keysym::DOWN | keysym::PAGE_UP | keysym::PAGE_DOWN => {
+            let goal = c.goal.unwrap_or(col);
+            let last = doc.borrow().rope.len_lines().saturating_sub(1) as u32;
+            let to = match ks {
+                keysym::UP => line.checked_sub(1),
+                keysym::DOWN => (line < last).then_some(line + 1),
+                keysym::PAGE_UP => Some(line.saturating_sub(page)),
+                _ => Some((line + page).min(last)),
+            };
+            let at = match to {
+                Some(l) => doc.borrow().char_at(l, goal),
+                None if ks == keysym::UP => 0,
+                None => doc.borrow().rope.len_chars(),
+            };
+            set_caret(w, doc, item, at, shift, Some(goal));
+        }
+        keysym::HOME => {
+            let at = if ctrl {
+                0
+            } else {
+                // The first non-blank character, or the start if the caret is there already.
+                let d = doc.borrow();
+                let start = d.rope.line_to_char(line as usize);
+                let text = line_text(&d.rope, line as usize);
+                let indent = text.chars().take_while(|c| *c == ' ' || *c == '\t').count();
+                if c.at == start + indent { start } else { start + indent }
+            };
+            set_caret(w, doc, item, at, shift, None);
+        }
+        keysym::END => {
+            let at = if ctrl { doc.borrow().rope.len_chars() } else { doc.borrow().line_end(line as usize) };
+            set_caret(w, doc, item, at, shift, None);
+        }
+        keysym::BACKSPACE => {
+            let range = c.selection().unwrap_or(if ctrl { word_left(&doc.borrow().rope, c.at)..c.at } else { c.at.saturating_sub(1)..c.at });
+            if !range.is_empty() {
+                edit(w, doc, item, range, "", true);
+            }
+        }
+        keysym::DELETE => {
+            let len = doc.borrow().rope.len_chars();
+            let range = c.selection().unwrap_or(c.at..(c.at + 1).min(len));
+            if !range.is_empty() {
+                edit(w, doc, item, range, "", true);
+            }
+        }
+        keysym::RETURN => {
+            // A line break keeps the line's indentation.
+            let indent: String = line_text(&doc.borrow().rope, line as usize).chars().take_while(|c| *c == ' ' || *c == '\t').collect();
+            insert(w, doc, item, &format!("\n{indent}"));
+        }
+        keysym::TAB if !ctrl => insert(w, doc, item, "\t"),
+        keysym::LOWER_A if ctrl => {
+            let len = doc.borrow().rope.len_chars();
+            set_caret(w, doc, item, 0, false, None);
+            set_caret(w, doc, item, len, true, None);
+        }
+        keysym::LOWER_C | keysym::LOWER_X if ctrl => {
+            if let Some(r) = c.selection() {
+                let t = doc.borrow().rope.slice(r.clone()).to_string();
+                w.copy_text(&t);
+                if ks == keysym::LOWER_X {
+                    edit(w, doc, item, r, "", true);
+                }
+            }
+        }
+        keysym::LOWER_V if ctrl => w.paste(item),
+        keysym::LOWER_Z if ctrl && !shift => undo(w, doc, item, false),
+        keysym::UPPER_Z | keysym::LOWER_Z if ctrl => undo(w, doc, item, true),
+        keysym::LOWER_Y if ctrl => undo(w, doc, item, true),
+        _ => return false,
+    }
+    true
+}
+
+fn word_left(rope: &Rope, at: usize) -> usize {
+    let is_word = |c: char| c.is_alphanumeric() || c == '_';
+    let mut a = at;
+    while a > 0 && !is_word(rope.char(a - 1)) {
+        a -= 1;
+    }
+    while a > 0 && is_word(rope.char(a - 1)) {
+        a -= 1;
+    }
+    a
+}
+
+fn word_right(rope: &Rope, at: usize) -> usize {
+    let is_word = |c: char| c.is_alphanumeric() || c == '_';
+    let len = rope.len_chars();
+    let mut b = at;
+    while b < len && !is_word(rope.char(b)) {
+        b += 1;
+    }
+    while b < len && is_word(rope.char(b)) {
+        b += 1;
+    }
+    b
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tokens(line: &str, state: LineState) -> (Vec<(Range<usize>, Token)>, LineState) {
+        let mut out = Vec::new();
+        let s = lex_line(Syntax::Rust, line, state, &mut out);
+        (out, s)
+    }
+
+    #[test]
+    fn the_lexer_finds_the_four_classes_and_carries_comments_and_strings_over_lines() {
+        let (t, s) = tokens("fn main() { let x = 42; // done", LineState::Code);
+        assert_eq!(s, LineState::Code);
+        assert_eq!(t, vec![(0..2, Token::Keyword), (12..15, Token::Keyword), (20..22, Token::Number), (24..31, Token::Comment)]);
+        let (t, s) = tokens("let s = \"open /* not a comment", LineState::Code);
+        assert_eq!(s, LineState::Str);
+        assert_eq!(t.last().unwrap().1, Token::Str);
+        let (t, s) = tokens("still\" ; /* a /* nested */ comment", LineState::Str);
+        assert_eq!(s, LineState::Comment(1));
+        assert_eq!(t[0], (0..6, Token::Str));
+        let (_, s) = tokens("ends */ fn", LineState::Comment(1));
+        assert_eq!(s, LineState::Code);
+        // A lifetime is not a character.
+        let (t, _) = tokens("fn f<'a>(c: char) { 'x' }", LineState::Code);
+        assert!(t.iter().any(|(r, k)| *k == Token::Str && *r == (20..23)), "{t:?}");
+        assert!(!t.iter().any(|(r, k)| *k == Token::Str && r.start == 5), "{t:?}");
+    }
+
+    #[test]
+    fn an_edit_relexes_until_the_states_agree_again() {
+        let mut text = String::new();
+        for i in 0..1000 {
+            text.push_str(&format!("let v{i} = {i};\n"));
+        }
+        let mut rope = Rope::from_str(&text);
+        let mut lx = LexCache::new(Syntax::Rust);
+        let _ = lx.spans(&rope, 990..1000);
+        let lexed = lx.lexed;
+        // A keystroke inside line 10 lexes about one line.
+        let at = rope.line_to_char(10) + 4;
+        rope.insert(at, "x");
+        lx.edit(&rope, 10, 1, 1);
+        assert!(lx.lexed - lexed <= 2, "{} lines lexed for one keystroke", lx.lexed - lexed);
+        // Opening a block comment at line 10 changes every state after it.
+        let at = rope.line_to_char(10);
+        rope.insert(at, "/*");
+        let lexed = lx.lexed;
+        lx.edit(&rope, 10, 1, 1);
+        assert!(lx.lexed - lexed >= 980);
+        let s = lx.spans(&rope, 500..501);
+        assert_eq!(s[0].1.as_ref().map(|v| v[0].1), Some(Token::Comment.colour()));
+    }
+}

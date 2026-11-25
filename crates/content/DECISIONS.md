@@ -353,8 +353,8 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   reveal stayed blank and opaque for 100 ms each time). An element shown by request is built
   as soon as it is asked for: one Content declares, pins, makes cover or fill the output, opens
   as a popup, or a tool marks with `set_immediate` (an element that must be live whenever it
-  shows). Demands that arrive while the view is still could skip it too; that needs a hint in
-  `Demand` from the Stage (asked).
+  shows). Nor does a demand that motion did not make: only a Live demand with
+  `Demand::moving` (the view's camera moved, or the row's placement did; Stage DS-31) waits.
 - **C-66 — Colour spans, on both text paths.** A label's spans colour the glyphs they cover: on
   the word path a word that changes colour inside is set from its pieces (as in C-64); on
   Parley's path the runs come from the brush. `TextLayout::colours` holds runs over the glyphs;
@@ -376,6 +376,21 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   Stage gives it in the space of the region's node (the item, or a scroller's content); a field
   used it as if it were its own, so a field not at the origin of its space put its caret off by
   its position. Press handlers (`Handlers::press`) and fields get the node's own point.
+
+- **C-69 — Work off the Content thread comes back as a callback in a later turn**
+  (`World::job`, `05n`). A tool hands a pure function and what it needs (a rope's snapshot, bytes)
+  to one of two workers and names what to do with the result on the Content thread; results land
+  after the backend's messages and before dependents run, so what they change is laid out in
+  the same turn. Under the stage double the work runs at once and lands in the next turn, so
+  tests stay deterministic. Nothing on the typing path waits for a job.
+- **C-70 — The code editor** (components, `05ae` B). A rope per document (`Doc`), shared by every
+  editor of it through the tools' `DocStore`, by key; each editor its own caret and scroll. A
+  keystroke: the rope edit, `code_edit` for the lines it touched (one), the caret's marks.
+  Typing joins one undo step until a line break. Syntax colours: a lexer for four classes runs as
+  a job, at most one in flight per document, with its states per line kept between jobs: an edit
+  is lexed from its line until a line starts in the state it started in before (usually one
+  line), and only the lines in view are coloured; the colours land a turn later and repaint only
+  the lines whose colours changed. Tree-sitter can take the lexer's place behind the same job.
 
 ## Not built in this round
 

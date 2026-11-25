@@ -9,6 +9,8 @@
 //! 4. A relation view of 1,000 cards on a zoom sweep (0.2 → 1.2 → 0.2): Content time per step,
 //!    items built and released.
 //! 5. Memory per live card: bytes held per template card once built.
+//! 6. The code editor on a 400,000-line file: Content time per keystroke, per line break, per
+//!    one-line scroll and for a jump; lines read per keystroke; the syntax worker's share.
 //!
 //! `cargo run -p lince-components --profile fast --example load`
 
@@ -55,6 +57,7 @@ unsafe impl GlobalAlloc for Counting {
 static ALLOC: Counting = Counting;
 
 const LATO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"));
+const MONO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/DejaVuSans/DejaVuSansMono.ttf"));
 
 fn double(output: [f32; 2]) -> StageDouble {
     let mut db = lince_content::text::FontDb::default();
@@ -256,6 +259,86 @@ fn memory_per_card() -> String {
     format!("memory per live card: {:.1} KB held per card once built (1,000 cards, rows, text layouts, chunks; {} live signals in all)", (after - before) as f64 / 1000.0 / 1024.0, nodes)
 }
 
+/// Pumps until the jobs started have landed (they run on workers here), at most 2 s.
+fn settle(d: &mut StageDouble) {
+    for _ in 0..2000 {
+        d.pump();
+        if d.c.w.jobs.in_flight() == 0 {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+}
+
+fn editor_typing() -> String {
+    use lince_components::editor::{editor, Doc, LexCache, Syntax};
+    use lince_content::text::keys::keysym;
+    let mut db = lince_content::text::FontDb::default();
+    db.push(face_from_bytes(Arc::new(LATO.to_vec()), 0).unwrap());
+    db.push(face_from_bytes(Arc::new(MONO.to_vec()), 0).unwrap());
+    let (c, block) = headless_content(Arc::new(db)).unwrap();
+    let mut d = StageDouble::new(c, block, [1280.0, 800.0]);
+    // Syntax colours are worked out on workers, as in the real loop: not Content's time.
+    d.c.w.jobs.start_workers(&lince_wire::Wake::parked());
+    let mut text = String::with_capacity(400_000 * 40);
+    for i in 0..400_000u32 {
+        text.push_str(&format!("fn line_{i}() {{ let x = {i}; }}\n"));
+    }
+    let doc = Doc::new(&text, Syntax::Rust, 4);
+    d.w().add_item(1, "Editor", editor(doc.clone(), 1, 14.0));
+    d.place(1, [0.0, 0.0], [800.0, 600.0], Lod::Live);
+    settle(&mut d);
+    let view = *d.c.w.code_views.keys().next().expect("a code view");
+    let cw = d.c.w.text.cell_width(1, 14.0);
+    d.click_at([4.0 + 3.0 * cw, 4.0 + 5.0 * 20.0 + 10.0]);
+    settle(&mut d);
+    let (mut keys, mut reads) = (Vec::new(), Vec::new());
+    for ch in "let value = compute(42); ".repeat(4).chars() {
+        let r0 = d.c.w.code_stats.lines_read;
+        let (us, _) = timed(&mut d, |d| d.type_keys(&ch.to_string()));
+        keys.push(us);
+        reads.push((d.c.w.code_stats.lines_read - r0) as f64);
+        settle(&mut d);
+    }
+    let mut breaks = Vec::new();
+    for _ in 0..20 {
+        let (us, _) = timed(&mut d, |d| d.press_key(keysym::RETURN, lince_content::vocab::Mods(0)));
+        breaks.push(us);
+        settle(&mut d);
+    }
+    let mut scrolls = Vec::new();
+    for _ in 0..60 {
+        let (us, _) = timed(&mut d, |d| {
+            d.wheel([400.0, 300.0], 20.0);
+        });
+        scrolls.push(us);
+    }
+    let (jump, _) = timed(&mut d, |d| d.w().code_reveal(view, 250_000));
+    settle(&mut d);
+    // The worker's share of a keystroke: the lexer from the edited line until its states agree,
+    // and the lines in view.
+    let mut lexes = Vec::new();
+    {
+        let mut rope = doc.borrow().rope.clone();
+        let mut lx = LexCache::new(Syntax::Rust);
+        let _ = lx.spans(&rope, 0..80);
+        for k in 0..50 {
+            let at = rope.line_to_char(5) + 3 + k;
+            rope.insert(at, "q");
+            let t0 = std::time::Instant::now();
+            lx.edit(&rope, 5, 1, 1);
+            let _ = lx.spans(&rope, 0..80);
+            lexes.push(t0.elapsed().as_secs_f64() * 1e6);
+        }
+    }
+    let (km, kp, kx) = spread(keys);
+    let (rm, _, rx) = spread(reads);
+    let (bm, bp, _) = spread(breaks);
+    let (sm, sp, _) = spread(scrolls);
+    let (lm, lp, _) = spread(lexes);
+    format!("code editor, 400,000 lines: median {km:.1} µs, p95 {kp:.1} µs, max {kx:.1} µs per keystroke, lines read per keystroke median {rm:.0}, max {rx:.0}; a line break median {bm:.1} µs, p95 {bp:.1} µs; a one-line scroll median {sm:.1} µs, p95 {sp:.1} µs; a jump to line 250,000 {jump:.1} µs; the syntax worker per keystroke median {lm:.1} µs, p95 {lp:.1} µs (off the Content thread)")
+}
+
 fn main() {
     for run in 0..3 {
         println!("run {run}:");
@@ -265,5 +348,6 @@ fn main() {
         println!("  {}", typing_with_cards());
         println!("  {}", zoom_sweep());
         println!("  {}", memory_per_card());
+        println!("  {}", editor_typing());
     }
 }

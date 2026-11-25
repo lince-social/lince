@@ -9197,6 +9197,7 @@ dependencies = [
  "lince-dynamics",
  "lince-stage",
  "lince-wire",
+ "ropey",
  "rustc-hash 2.1.3",
  "smallvec",
 ]

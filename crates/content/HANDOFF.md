@@ -24,6 +24,7 @@ bus (`bus.rs`), the Program translating to and from the backend.
 | `text` | the word cache (Parley-shaped at a reference size; words with digits set from pieces), colour spans on labels and paragraphs, monospace lines on a cell grid, editable fields (Parley's editor), text sessions |
 | `code` | the code view: uniform lines in a virtual list, read from the tool's text, caret and selection by column |
 | `image` | pictures: decode on workers at the size shown, slots, versions, release |
+| `jobs` | work on two workers, its result back on the Content thread in a later turn |
 | `encode` | owners and chunks, hit maps, the summary chunk, publication |
 | `store` | the Record store: cells, overlays and receipts, text sessions, subscriptions, receipt states, fetches |
 | `place` | placements of data-bound views (spawn, arrange, Areas and their rules) |
@@ -43,8 +44,9 @@ through Dynamics), Dynamics' rule writes and Area status, the bus change (action
 tracked states, fetches), the interface-control items (commands, shell events, roles, the focus
 ring, element APIs, picker paint), elements Content declares itself (item blocks, `declare`,
 `pin`, `fill`, `set_layer`, `camera`), builds scheduled newest-first and gathered into fewer
-transactions with a promotion dwell for motion only, pictures, colour spans, the code view.
-87 tests and 1 ignored (`cargo test -p lince-content -p lince-components`).
+transactions with a promotion dwell for moving demands only, pictures, colour spans, the code
+view, jobs, copy and paste for any node, the code editor (components).
+95 tests and 1 ignored (`cargo test -p lince-content -p lince-components`).
 
 Measured (the measuring lock, reference machine, debug of the content crates unless said):
 
@@ -68,9 +70,10 @@ Measured (the measuring lock, reference machine, debug of the content crates unl
   `Request::Fetch`, which the Backend's adapter answers (2cc92467) once the Program wires it.
   Pictures get sharper on zoom now that the Stage sends `Demand` on a scale change within a
   level (994c321c, with render's one-line change).
-- **The code view** (C-67) is in Content; the editor tool that drives it (a rope, keys, undo,
-  syntax colours from a worker) is next, in components. Lines are read through `LineFn`; a long
-  line is laid out only in the columns `code_columns` names, which the tool sets.
+- **The code view** (C-67) and **the editor** (C-70) are in. Not yet: horizontal scrolling of a
+  long line (the view lays out only the columns `code_columns` names; the editor does not move
+  them with the caret yet), drag to select, find and replace, saving (the editor holds the text;
+  writing a file waits for a Backend request), language servers.
 - **Markdown blocks**: a parser into blocks with stable ids is drafted outside the tree (not
   landed); colour spans (C-66) are in, so it can.
 
@@ -117,19 +120,14 @@ real Dynamics thread in tests). Consumers: `crates/next` (the Program: `Tools`, 
   makes an Area seen only as a summary place its cards.
 - `UiEvent::Demand` carries no distance: "nearest the view's centre first" relies on the
   Stage's order of demand events (asked of Stage · shell).
-- A released item publishes an empty hit map, which DS-28 now reads as "transparent": a card
-  that was Live once cannot be picked up at the overview, unlike one never built (no map: its
-  box is its body). A body map instead would stop the wheel over it. Raised with Stage · shell:
-  Content needs a way back to "no map".
-- The promotion dwell (C-65) still applies to demands that arrive while the view is still; a
-  `moving` hint in `Demand` would let Content skip it there.
+- A released item publishes an empty hit map; below Live the Stage hits an item over its whole
+  box when its map is empty (DS-28 as amended in b38a37d8), so released cards can be picked up.
 
 ## Next steps, in order (the owner's priority: interface speed first)
 
-1. The editor tool over the code view (a rope, keys, undo, syntax colours from a worker), and
-   its keystroke cost on a 400,000-line file in `examples/load`.
-2. The terminal grid: rows of cells on the monospace path, fed by an emulator on a worker,
+1. The terminal grid: rows of cells on the monospace path, fed by an emulator on a worker,
    encoded at most once per frame, a scroll moving rows rather than drawing them again.
+2. The editor's horizontal scrolling with the caret, drag selection, find.
 3. Builds nearest the view's centre (needs the Stage's order or a distance in `Demand`).
 4. Markdown blocks, the summary chunk's look, inline text boxes in the accessibility tree; the
    text tools (description, message content, source view, plain text).

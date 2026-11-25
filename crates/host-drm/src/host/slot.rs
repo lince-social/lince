@@ -37,8 +37,11 @@ pub enum SlotState {
 pub enum Pending {
     /// Frame `serial` in ring buffer `buf`.
     Frame { serial: u64, buf: usize },
-    /// Only the cursor plane.
+    /// Only the cursor plane, moved by the host's own pointer (H-08, until the Stage drives it).
     Cursor,
+    /// A cursor-only commit the Stage asked for (`present_cursor`): its flip is reported like a
+    /// frame's.
+    CursorFrame { serial: u64 },
     /// A mode set; its flip gives the phase.
     Modeset,
     /// Frame `serial` whose primary plane shows a program's buffer (direct scan-out).

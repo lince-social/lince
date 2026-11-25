@@ -266,6 +266,8 @@ fn a_virtual_terminal_switch_pauses_and_the_return_sets_modes_and_redraws_everyt
     let ev = r.poll(now_ns());
     assert!(ev.contains(&HostEvent::Discarded { output: 0, serial: 1 }), "the frame in flight is never shown");
     assert!(ev.contains(&HostEvent::KeyboardLeft), "held keys are released to their holder");
+    assert!(ev.contains(&HostEvent::Session { active: false }), "the Stage cancels its grabs");
+    assert!(ev.contains(&HostEvent::Presentable { output: 0, presentable: false }) && ev.contains(&HostEvent::Presentable { output: 1, presentable: false }), "no clock is armed while away");
     assert_eq!(r.session.borrow().acks, 1, "the pause is acknowledged once the devices are idle");
     assert!(r.input.borrow().suspended);
     assert!(r.host.acquire(0).is_none() && !r.host.presentable(0), "no frames while away");
@@ -282,8 +284,10 @@ fn a_virtual_terminal_switch_pauses_and_the_return_sets_modes_and_redraws_everyt
     assert!(r.dev.commit_count() >= commits + 2, "a test and a mode set");
     assert_eq!(flags, CommitFlags::MODESET);
     assert_eq!((req.get(51, P("ACTIVE")), req.get(52, P("ACTIVE"))), (Some(1), Some(1)), "every output is set again");
-    assert!(ev.contains(&HostEvent::Resized { output: 0, width: 1366, height: 768 }), "the Stage redraws everything");
-    assert!(ev.contains(&HostEvent::Resized { output: 1, width: 1920, height: 1080 }));
+    assert!(ev.contains(&HostEvent::Session { active: true }));
+    assert!(ev.contains(&HostEvent::Presentable { output: 0, presentable: true }), "the Stage redraws everything");
+    assert!(ev.contains(&HostEvent::Presentable { output: 1, presentable: true }));
+    assert!(!ev.iter().any(|e| matches!(e, HostEvent::OutputChanged { .. } | HostEvent::Resized { .. })), "the same modes: nothing changed");
     assert!(!r.input.borrow().suspended);
     let t = r.host.acquire(0).expect("presentable again");
     assert_eq!(t.image.age, 0);
@@ -315,6 +319,7 @@ fn an_unplugged_output_goes_off_and_a_plugged_one_takes_its_slot() {
     r.plug.set(true);
     let ev = r.poll(now_ns());
     assert!(ev.contains(&HostEvent::Discarded { output: 1, serial: 1 }));
+    assert!(ev.contains(&HostEvent::Presentable { output: 1, presentable: false }));
     let (req, _) = r.dev.last_commit();
     assert_eq!(req.get(88, P("CRTC_ID")), Some(0), "the connector is unrouted");
     assert_eq!(req.get(52, P("ACTIVE")), Some(0), "its CRTC is off");
@@ -328,8 +333,11 @@ fn an_unplugged_output_goes_off_and_a_plugged_one_takes_its_slot() {
     }
     r.plug.set(true);
     let ev = r.poll(now_ns());
-    assert!(ev.contains(&HostEvent::Resized { output: 1, width: 2560, height: 1440 }), "the new monitor takes the free slot");
+    let changed = ev.iter().position(|e| *e == HostEvent::OutputChanged { output: 1 }).expect("the new monitor's description");
+    let shown = ev.iter().position(|e| *e == HostEvent::Presentable { output: 1, presentable: true }).expect("presentable again");
+    assert!(changed < shown, "the Stage reads the new mode before it re-arms");
     assert_eq!(r.host.outputs()[1].name, "DP-1");
+    assert_eq!((r.host.outputs()[1].width, r.host.outputs()[1].height), (2560, 1440));
     let (req, flags) = r.dev.last_commit();
     assert_eq!(flags, CommitFlags::MODESET);
     assert_eq!(req.get(99, P("CRTC_ID")), Some(52));
@@ -397,10 +405,11 @@ fn the_stage_takes_the_cursor_over_when_it_sends_positions() {
     let (req, _) = r.dev.last_commit();
     let cp = r.cursor_plane(0);
     assert_eq!((req.get(cp, P("CRTC_X")), req.get(cp, P("CRTC_Y"))), (Some(10), Some(20)));
-    // The host's own pointer no longer moves the plane.
+    // The host's own pointer no longer moves the plane, and the host commits no cursor itself.
     r.input.borrow_mut().queue.push_back(RawInput::Motion { delta: [300.0, 300.0], unaccel: [300.0, 300.0], t: 1 });
     r.poll(now_ns());
     assert_eq!(r.host.slots[0].cursor.want, Some([10, 20]));
+    assert!(r.host.slots.iter().all(|s| s.cursor_due.is_none()));
 }
 
 #[test]
@@ -624,4 +633,83 @@ fn a_pause_gives_every_program_buffer_back() {
     assert!(ev.contains(&HostEvent::Discarded { output: 0, serial: 1 }));
     assert_eq!(r.host.take_released(0), vec![7]);
     assert!(!r.host.present_direct(0, 2, CursorUpdate::Unchanged));
+}
+
+// ── the Stage's cursor and the other trait items (P-6 … P-9) ────────────────────────────────
+
+#[test]
+fn present_cursor_is_a_cursor_only_commit_whose_flip_drives_the_clock() {
+    let mut r = rig();
+    assert!(r.host.present_cursor(0, 5, 0, CursorUpdate::Move { x: 100.0, y: 50.0 }));
+    let (req, flags) = r.dev.last_commit();
+    assert_eq!(flags, CommitFlags::FLIP);
+    let cp = r.cursor_plane(0);
+    assert!(req.entries().iter().all(|(o, _, _)| *o == cp), "nothing but the cursor plane");
+    assert_eq!((req.get(cp, P("CRTC_X")), req.get(cp, P("CRTC_Y"))), (Some(100), Some(50)));
+    // While it is in the kernel, another cursor-only commit is refused: one commit per CRTC.
+    assert!(!r.host.present_cursor(0, 6, 0, CursorUpdate::Move { x: 101.0, y: 50.0 }));
+    r.dev.flip(r.crtc(0), 2_000_016_000);
+    let ev = r.poll(now_ns());
+    assert!(ev.contains(&HostEvent::Flip { output: 0, serial: 5, ts: 2_000_016_000 }), "reported like a frame's");
+    // The refused move rides the next commit.
+    assert!(r.host.present_cursor(0, 7, 0, CursorUpdate::Unchanged));
+    assert_eq!(r.dev.last_commit().0.get(cp, P("CRTC_X")), Some(101));
+}
+
+#[test]
+fn a_cursor_image_goes_into_the_idle_buffer_and_a_larger_one_gets_larger_buffers() {
+    let mut r = rig();
+    let cp = r.cursor_plane(0);
+    let fbs = r.host.slots[0].cursor.fbs();
+    let argb: std::sync::Arc<[u32]> = vec![0xff00_ff00u32; 32 * 32].into();
+    assert!(r.host.present_cursor(0, 1, 0, CursorUpdate::Image { width: 32, height: 32, hotspot: [4, 4], argb, x: 100.0, y: 100.0 }));
+    let (req, _) = r.dev.last_commit();
+    assert_eq!(req.get(cp, P("FB_ID")), Some(u64::from(fbs[1])), "written into the image the plane did not show");
+    assert_eq!(req.get(cp, P("CRTC_X")), Some(96), "the hot spot sits on the pointer");
+    r.dev.flip(r.crtc(0), 2_000_016_000);
+    r.poll(now_ns());
+    assert!(r.host.present_cursor(0, 2, 0, CursorUpdate::Move { x: 110.0, y: 100.0 }));
+    let (req, _) = r.dev.last_commit();
+    assert_eq!((req.get(cp, P("FB_ID")), req.get(cp, P("CRTC_X"))), (Some(u64::from(fbs[1])), Some(106)), "a move keeps the image");
+    r.dev.flip(r.crtc(0), 2_000_032_000);
+    r.poll(now_ns());
+    // A theme image larger than the plane: larger buffers; the old ones go after the commit.
+    let big: std::sync::Arc<[u32]> = vec![0xffff_ffffu32; 100 * 100].into();
+    assert!(r.host.present_cursor(0, 3, 0, CursorUpdate::Image { width: 100, height: 100, hotspot: [0, 0], argb: big, x: 10.0, y: 10.0 }));
+    let (req, _) = r.dev.last_commit();
+    assert_eq!(req.get(cp, P("CRTC_W")), Some(128));
+    let removed = r.dev.removed_fbs.lock().expect("lock").clone();
+    assert!(fbs.iter().all(|f| removed.contains(f)), "the smaller images are freed once nothing shows them");
+}
+
+#[test]
+fn hide_takes_the_cursor_off_its_plane() {
+    let mut r = rig();
+    assert!(r.host.present_cursor(0, 1, 0, CursorUpdate::Hide));
+    let (req, _) = r.dev.last_commit();
+    let cp = r.cursor_plane(0);
+    assert_eq!((req.get(cp, P("FB_ID")), req.get(cp, P("CRTC_ID"))), (Some(0), Some(0)));
+}
+
+#[test]
+fn frames_carry_the_stages_cursor_updates_for_their_own_output_only() {
+    let mut r = rig();
+    r.frame(1, 1, true, &full(), CursorUpdate::Move { x: 5.0, y: 6.0 });
+    let (req, _) = r.dev.last_commit();
+    assert_eq!(req.get(r.cursor_plane(1), P("CRTC_X")), Some(5));
+    // The other output's cursor is the Stage's to hide (it sends `Hide` there), not the host's.
+    assert_eq!(r.host.slots[0].cursor.want, Some([0, 0]));
+}
+
+#[test]
+fn leds_vblank_time_and_terminal_switches_reach_their_devices() {
+    let mut r = rig();
+    r.host.set_leds(true, false, true);
+    assert_eq!(r.input.borrow().leds, Some((true, false, true)));
+    assert_eq!(r.host.vblank_time(0), Some(1_000_000_000), "the kernel's last vblank, without waiting");
+    r.host.switch_session(4);
+    assert_eq!(r.session.borrow().switches, vec![4]);
+    r.session.borrow_mut().queue.push_back(SessionEvent::Paused);
+    r.poll(now_ns());
+    assert_eq!(r.host.vblank_time(0), None, "not while the displays belong to another session");
 }

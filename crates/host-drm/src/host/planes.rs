@@ -282,12 +282,7 @@ impl DrmHost {
         if !self.active || self.slots[o].state != SlotState::Active || !self.slots[o].crtc_free() || self.slots[o].waiting.is_some() {
             return false;
         }
-        if let CursorUpdate::Move { x, y } = cursor {
-            self.stage_cursor = true;
-            for (i, s) in self.slots.iter_mut().enumerate() {
-                s.cursor.point_at((i == o).then_some([f64::from(x), f64::from(y)]));
-            }
-        }
+        self.apply_cursor(o, &cursor);
         let mut req = AtomicRequest::new();
         req.flip(&self.slots[o].props, f.fb, None, None);
         let next = self.slots[o].planes.next_overlays.clone();
@@ -306,8 +301,9 @@ impl DrmHost {
                 slot.stats.frames += 1;
                 slot.stats.direct_frames += 1;
                 if carries_cursor {
-                    slot.cursor.committed_now();
+                    let freed = slot.cursor.committed_now();
                     slot.cursor_due = None;
+                    super::free_cursor_images(self.dev.as_ref(), freed);
                 }
                 self.planes_committed(o, Some(buffer));
                 true

@@ -30,12 +30,6 @@ pub struct InputConfig {
     /// Disable the touchpad while typing.
     pub dwt: Option<bool>,
     pub middle_emulation: Option<bool>,
-    /// Interim (DECISIONS.md H-11): the first touch point acts as the mouse until the Stage takes
-    /// touch as its own pointer source.
-    pub touch_as_pointer: bool,
-    /// Interim (H-11): a tablet tool acts as the mouse (tip = left button) until the Stage takes
-    /// tablet tools.
-    pub tablet_as_pointer: bool,
 }
 
 impl Default for InputConfig {
@@ -50,8 +44,6 @@ impl Default for InputConfig {
             left_handed: None,
             dwt: None,
             middle_emulation: None,
-            touch_as_pointer: true,
-            tablet_as_pointer: true,
         }
     }
 }
@@ -208,7 +200,6 @@ impl DrmConfig {
     /// | `LINCE_DRM_ACCEL` | `flat` or `adaptive`; `LINCE_DRM_ACCEL_SPEED` −1 … 1 |
     /// | `LINCE_DRM_NATURAL_SCROLL`, `…_MOUSE` | 0 or 1 (touchpads; mice) |
     /// | `LINCE_DRM_TAP`, `LINCE_DRM_TAP_DRAG`, `LINCE_DRM_LEFT_HANDED`, `LINCE_DRM_DWT`, `LINCE_DRM_MIDDLE_EMULATION` | 0 or 1 |
-    /// | `LINCE_DRM_TOUCH_AS_POINTER`, `LINCE_DRM_TABLET_AS_POINTER` | 0 or 1 (interim, H-11) |
     /// | `LINCE_DRM_TOUCH_OUTPUT` | connector name for touch screens and tablets |
     /// | `LINCE_DRM_XKB_LAYOUT`, `…_VARIANT`, `…_OPTIONS`, `…_MODEL` | a keymap by names, e.g. layout `us,br`, options `grp:alt_shift_toggle` |
     /// | `LINCE_DRM_REPEAT` | `rate,delay`, e.g. `25,600` |
@@ -252,12 +243,6 @@ impl DrmConfig {
         c.input.left_handed = opt("LINCE_DRM_LEFT_HANDED")?.or(c.input.left_handed);
         c.input.dwt = opt("LINCE_DRM_DWT")?.or(c.input.dwt);
         c.input.middle_emulation = opt("LINCE_DRM_MIDDLE_EMULATION")?.or(c.input.middle_emulation);
-        if let Some(v) = opt("LINCE_DRM_TOUCH_AS_POINTER")? {
-            c.input.touch_as_pointer = v;
-        }
-        if let Some(v) = opt("LINCE_DRM_TABLET_AS_POINTER")? {
-            c.input.tablet_as_pointer = v;
-        }
         if let Some(v) = get("LINCE_DRM_TOUCH_OUTPUT").filter(|v| !v.is_empty()) {
             c.touch_output = Some(v);
         }
@@ -347,14 +332,12 @@ mod tests {
             ("LINCE_DRM_XKB_OPTIONS", "grp:alt_shift_toggle"),
             ("LINCE_DRM_REPEAT", "35,300"),
             ("LINCE_DRM_VT_KEYS", "0"),
-            ("LINCE_DRM_TOUCH_AS_POINTER", "0"),
         ])
         .expect("parses");
         assert_eq!(c.input.accel_profile, Some(AccelProfile::Flat));
         assert_eq!(c.input.accel_speed, Some(1.0), "clamped to libinput's range");
         assert_eq!(c.input.natural_scroll, Some(true));
         assert_eq!(c.input.tap, Some(false));
-        assert!(!c.input.touch_as_pointer);
         let k = c.keymap.expect("keymap");
         assert_eq!((k.layout.as_str(), k.variant.as_str(), k.options.as_deref()), ("us,br", "", Some("grp:alt_shift_toggle")));
         assert_eq!(c.repeat, Some((35, 300)));

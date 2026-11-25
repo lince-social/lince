@@ -182,10 +182,23 @@ fn main() -> ExitCode {
                     outs[output].discarded += 1;
                     outs[output].last_flip = None;
                 }
-                HostEvent::Resized { output, width, height } => {
-                    log.line(&format!("drm-check: output {output} ({width}x{height}) is shown again; redrawing everything"));
+                HostEvent::Presentable { output, presentable } => {
+                    log.line(&format!("drm-check: output {output} {}", if presentable { "is shown again; redrawing everything" } else { "cannot present (paused, unplugged or in a mode set)" }));
                     outs[output].bars.clear();
                     outs[output].last_flip = None;
+                    outs[output].pending = false;
+                }
+                HostEvent::OutputChanged { output } => {
+                    let d = host.outputs().get(output).map(|d| format!("{} {}x{}, period {} ns", d.name, d.width, d.height, d.period_ns)).unwrap_or_default();
+                    log.line(&format!("drm-check: output {output} changed: {d}"));
+                }
+                HostEvent::Session { active } => log.line(&format!("drm-check: the session is {}", if active { "back" } else { "away" })),
+                HostEvent::Lid { closed } => log.line(&format!("drm-check: lid {}", if closed { "closed" } else { "opened" })),
+                HostEvent::Touch { output, id, phase, pos, .. } => log.line(&format!("drm-check: touch {id} {phase:?} on output {output} at {:.0},{:.0}", pos[0], pos[1])),
+                HostEvent::Tablet { output, tool, tip, pos, pressure, .. } => {
+                    if tip.is_some() {
+                        log.line(&format!("drm-check: tablet tool {tool} tip {tip:?} on output {output} at {:.0},{:.0}, pressure {pressure:.2}", pos[0], pos[1]));
+                    }
                 }
                 HostEvent::Key { code, pressed, .. } => {
                     keys += 1;

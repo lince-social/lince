@@ -40,16 +40,18 @@ that holds only until another workstream's piece exists (interim). Numbered `H-`
 
 ## Outputs
 
-- **H-05 — The Stage's outputs are fixed when it is built: slots** (interim; needs shell).
-  `Stage::new` reads `Host::outputs()` once. The outputs are the connectors connected at start:
-  built-in panels first, then by connector id, at most `MAX_OUTPUTS`. A connector plugged in
-  later takes the slot of one that was unplugged, and the Stage hears `Resized` with its size. A
-  connector that finds no free slot waits for the next start, with a log line and a counter.
+- **H-05 — The Stage's outputs are fixed when it is built: slots, announced as presentable or
+  not** (reading; P-1 landed in 7de205f0). `Stage::new` reads `Host::outputs()` once. The
+  outputs are the connectors connected at start: built-in panels first, then by connector id, at
+  most `MAX_OUTPUTS`.
 
-  An output that cannot present (unplugged, mode set in progress, session paused) refuses
-  targets: `acquire` returns `None`. On today's Stage, an output that still has damage then
-  retries its compose once per period without GPU work. That is a wake-up per period where the
-  design (C10, R1–R3) disarms the clock. The fix is a `Presentable` event (proposal P-1 below).
+  A connector plugged in later takes the slot of one that was unplugged. A connector that finds
+  no free slot waits for the next start, with a log line and a counter.
+
+  The host sends `Presentable { false }` when a slot stops presenting (pause, unplug, mode set)
+  and `Presentable { true }` when its mode set is done. The Stage then keeps the clock disarmed
+  while the output is away and redraws all of it when it is back. `acquire` returning `None` for
+  such an output stays only as a guard.
 
 - **H-06 — Mode sets and forced probes on a helper thread; never on the Stage thread**
   (reading of `05m` §6 and `02a` §1.2). The `drm-display` thread runs blocking commits with
@@ -74,19 +76,23 @@ that holds only until another workstream's piece exists (interim). Numbered `H-`
   (`VkImageDrmFormatModifierListCreateInfoEXT`). Rings are made by Stage · render's
   `create_scanout_image` (`GpuScanout`), or in dumb buffers for the TTY check (`DumbScanout`).
 
-- **H-08 — The cursor plane** (interim for the Stage-driven part; C7 points 2 and 6, C4 step 7).
-  - Each output with a cursor plane has two linear ARGB8888 buffers holding the built-in arrow,
-    at the device's cursor size, scaled by the output's scale. An image is never rewritten while
-    it is shown.
-  - A frame commit carries the cursor plane whenever it moved.
-  - An output with nothing else in the kernel gets a cursor-only commit 0.75 ms before its next
-    vblank. Any frame the Stage composes for that vblank latches earlier (its lead is at least
-    1.5 ms), so the two never compete for the CRTC (EBUSY), and 0.75 ms is enough to make the
-    vblank.
-  - Until the Stage sends `CursorUpdate::Move`, the plane follows the host's own pointer. From
-    the first `Move` on, it follows the Stage, which knows grabs, locks and the cursor shape.
-
-  The design's form is cursor-only commits driven by the Stage's clock (proposal P-6).
+- **H-08 — The cursor plane: the Stage drives it; the host's own pointer fills in until it does**
+  (C7 points 2 and 6, C4 step 7; P-6's host side landed with 7de205f0).
+  - **Images.** Each output with a cursor plane has two linear ARGB8888 images, starting with
+    the built-in arrow at the device's smallest fitting size. `CursorUpdate::Image` is written
+    into the image the plane does not show, and the next commit swaps it in; its hot spot sits
+    on (`x`, `y`). An image larger than the plane gets larger buffers (64, 128 or 256 px); the old
+    ones are freed once the commit that replaced them has gone in.
+  - **Updates, per output.** `Move` places the current image; `Hide` takes it off. Frames carry
+    an update for their own output only: the Stage hides the cursor on the others itself.
+  - **`present_cursor`** is a cursor-only commit. Its flip is reported as `Flip` for its serial,
+    like a frame's. A busy CRTC refuses it (`false`), and the change rides the next commit.
+  - **Interim.** Until the Stage sends its first update, the host's own pointer moves the plane:
+    a cursor-only commit 0.75 ms before the vblank on an output with nothing else in the kernel,
+    after any latch of the Stage for that vblank. From the first update on, the host commits no
+    cursor of its own. The Stage's side (arming `present_cursor` from its clock, and passing the
+    update with each frame) is Stage · render's; until it lands, the interim is what moves the
+    pointer on the TTY.
 
 - **H-09 — A frame is one non-blocking commit; the host never waits** (C4 step 11). The commit
   carries:
@@ -112,18 +118,18 @@ that holds only until another workstream's piece exists (interim). Numbered `H-`
 
   They are recognised by evdev codes, independent of the keymap. The F key's press and release
   never reach the Stage; Ctrl and Alt do. Both can be turned off (`LINCE_DRM_VT_KEYS`,
-  `LINCE_DRM_EMERGENCY_EXIT`). This is the hardware half of the `ParkSession` scope. A Stage
-  binding that asks for a switch needs `Host::switch_session` (proposal P-7).
+  `LINCE_DRM_EMERGENCY_EXIT`). This is the hardware half of the `ParkSession` scope. The Stage's
+  own binding uses `Host::switch_session`, which goes to the same libseat call (P-7).
 
-- **H-11 — Touch and tablets act as the mouse until the Stage takes them** (interim; R15). The
-  Stage has `Stage::touch` and `touch_frame`, but no host event reaches them yet. Until one does:
-  - the first touch point acts as the mouse (down = left press at the point, motion, up =
-    release);
-  - a tablet tool's tip is the left button;
-  - absolute devices map onto the built-in panel (or `LINCE_DRM_TOUCH_OUTPUT`).
-
-  Both can be turned off. Touchpad gestures already reach the Stage (`PointerCtl::Gesture`).
-  Switches (the lid) are counted. Proposals P-4 and P-5.
+- **H-11 — Touch points and tablet tools are pointer sources of their own** (R15; P-4 and P-5
+  landed with 7de205f0, replacing the interim in which they acted as the mouse).
+  - Touch points go to the Stage as `Touch` (down, motion, up, cancel) and `TouchFrame`.
+  - Tablet tools go as `Tablet`, with proximity, tip, pressure, tilt and rotation.
+  - Both map onto the absolute output: the built-in panel, or `LINCE_DRM_TOUCH_OUTPUT`.
+  - A touch keeps the output it went down on, and its last point is what its release reports.
+  - A cancel forgets every point, which is libinput's meaning.
+  - Stylus buttons have no route in the Stage yet and are counted. The lid goes as `Lid`
+    (P-10); the tablet-mode switch is counted.
 
 - **H-12 — Relative motion goes to the Stage with its deltas** (reading). `PointerCtl::Relative
   { delta, unaccel }` carries the point the motion would reach, so programs get deltas
@@ -132,9 +138,9 @@ that holds only until another workstream's piece exists (interim). Numbered `H-`
   default outputs sit side by side in slot order; `pos=` sets them. The pointer slides along
   edges and crosses only where outputs touch.
 
-  While a program holds a lock, the host's point keeps moving while the Stage's stands still,
-  and with H-08's host-driven cursor the plane follows the host's point. Both end when the Stage
-  drives the cursor (P-6).
+  While a program holds a lock, the host's own cursor (H-08's interim) would follow the host's
+  point. That ends with the Stage's first cursor update: the Stage holds its pointer under locks
+  and confinement and moves the plane itself.
 
 - **H-13 — Two scan-out buffers per output by default** (reading). The Stage's clock never has
   two frames in flight on one output. When a frame flips, the previous one is free before the
@@ -145,10 +151,12 @@ that holds only until another workstream's piece exists (interim). Numbered `H-`
   does). A frame that was refused still counts: its buffer holds that frame. A mode set or a
   resume voids every buffer (age 0).
 
-- **H-15 — `Resized` asks the Stage to redraw everything after a mode set or a resume**
-  (interim). The Stage resets its damage on a resize even to the same size ("its targets were
-  recreated"). A mode change on hot-plug also changes the period, which the Stage does not hear
-  (proposal P-2).
+- **H-15 — `OutputChanged` and `Presentable` instead of `Resized`** (P-2 landed with
+  7de205f0). After a mode set, an output whose description changed (name, size, period, scale,
+  VRR) gets `OutputChanged` first. Then every output of that mode set gets `Presentable { true }`,
+  so the Stage takes the new mode, phase and size before it re-arms, and redraws everything. The
+  phase is not part of the comparison: the Stage re-phases from flips and `vblank_time`.
+  `Resized` is no longer sent.
 
 - **H-16 — Periods from the timings, phase from the flips** (reading of `02a` §1.1). The period
   is computed from clock, htotal, vtotal, interlace, double scan and vscan, not from the rounded
@@ -193,13 +201,23 @@ that holds only until another workstream's piece exists (interim). Numbered `H-`
   signalled (C7 K2). Ring buffers age through direct frames, so the first composed frame after
   them redraws what changed. The Stage's side is proposal P-11.
 
+- **H-24 — The session's events, in order** (P-3 and P-9 landed).
+  - **On a switch away:** `Session { false }` first; then `Presentable { false }` for every
+    output that was presenting; `Discarded` for every frame and cursor commit in flight; then
+    `KeyboardLeft` and a release for every held button.
+  - **On the way back:** `Session { true }`. Each output returns as its mode set finishes, with
+    `OutputChanged` when its description changed, then `Presentable { true }`.
+  - `Host::vblank_time` reads the CRTC's last vblank without waiting (`WAIT_VBLANK` relative 0),
+    only while the output presents. An idle clock re-phases with it before it arms.
+
 ## Input and keys
 
-- **H-19 — Keymap and repeat from configuration, else the Stage's defaults** (reading).
-  `LINCE_DRM_XKB_LAYOUT`, `_VARIANT`, `_OPTIONS` and `_MODEL` are compiled with xkbcommon into XKB text
-  for `HostEvent::Keymap`; without it the Stage compiles its default (`XKB_DEFAULT_*`).
-  `LINCE_DRM_REPEAT` gives `HostEvent::Repeat`. Keyboard LEDs are not driven: the lock state
-  lives in the Stage's xkb state (proposal P-8).
+- **H-19 — Keymap and repeat from configuration, else the Stage's defaults; the LEDs follow the
+  Stage** (reading; P-8 landed). `LINCE_DRM_XKB_LAYOUT`, `_VARIANT`, `_OPTIONS` and `_MODEL` are
+  compiled with xkbcommon into XKB text for `HostEvent::Keymap`; without them the Stage compiles
+  its default (`XKB_DEFAULT_*`). `LINCE_DRM_REPEAT` gives `HostEvent::Repeat`. `Host::set_leds`,
+  called by the Stage from its xkb lock state, lights every keyboard. A keyboard that appears
+  later takes the current state.
 
 - **H-20 — Keys are deduplicated across keyboards; stray releases are dropped** (reading).
   libinput's seat-wide count decides: a press counts when it is the first of its code on the
@@ -229,7 +247,11 @@ that holds only until another workstream's piece exists (interim). Numbered `H-`
 
 ## Proposals sent to `main` for Stage · shell (Host-trait additions)
 
-Each is additive: a default method or a new `HostEvent` variant.
+Each is additive: a default method or a new `HostEvent` variant. **P-1 … P-10 landed in
+7de205f0** (Stage · shell, DS-20) and this host uses them: H-05, H-08, H-10, H-11, H-15, H-19,
+H-24. One deviation of the Stage's: `CursorUpdate::Image` also carries the position, so a change
+of shape and a move are one commit, and `CursorUpdate` is no longer `Copy`. P-11 waits for Stage
+· render.
 
 - **P-1** `HostEvent::Presentable { output, presentable }`: unplug, power-off and losing the
   displays (C10, R1–R3). The Stage disarms the clock instead of deferring each period (H-05).

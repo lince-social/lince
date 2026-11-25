@@ -12,20 +12,19 @@
 //!   pointer constraints and programs), buttons, full scroll frames (source, continuous delta,
 //!   `v120` steps, stops, natural direction) and touchpad gestures reach the Stage as
 //!   `HostEvent::Pointer` on the output under it, in device px.
-//! - Touch points and tablet tools have no host event yet (they are first-class pointer sources
-//!   in the design, R15; the Stage has `touch` but no host route to it): until then the first
-//!   touch point and the tablet tool act as the mouse when configured (H-11). Switches (the lid)
-//!   are counted.
+//! - Touch points (`HostEvent::Touch`, `TouchFrame`) and tablet tools (`HostEvent::Tablet`, with
+//!   pressure, tilt and rotation) are pointer sources of their own (R15), mapped onto the
+//!   absolute output (the built-in panel unless configured). The lid reaches the Stage
+//!   (`HostEvent::Lid`); the tablet-mode switch and stylus buttons are counted.
 
 pub mod layout;
 pub mod libinput;
 
-use crate::config::InputConfig;
 use layout::Layout;
 #[cfg(test)]
 use layout::Placed;
 use lince_stage::host::{HostEvent, OutputId};
-use lince_stage::stage::{AxisFrame, AxisSource, PadGesture, PointerCtl};
+use lince_stage::stage::{AxisFrame, AxisSource, PadGesture, PointerCtl, TouchPhase};
 use lince_stage::time::Ns;
 
 /// Where a scroll comes from (libinput's three scroll events).
@@ -88,8 +87,9 @@ pub enum RawInput {
     TouchCancel { t: Ns },
     TouchFrame { t: Ns },
     Gesture { kind: GestureKind, phase: GesturePhase, fingers: u32, delta: [f64; 2], scale: f64, rotation: f64, t: Ns },
-    /// Position updates of a tablet tool (proximity, axes); `tip` is set on tip events.
-    Tablet { tool: u64, norm: [f64; 2], proximity: Option<bool>, tip: Option<bool>, pressure: f64, t: Ns },
+    /// Position updates of a tablet tool (proximity, axes); `tip` is set on tip events. Tilt and
+    /// rotation in degrees.
+    Tablet { tool: u64, norm: [f64; 2], proximity: Option<bool>, tip: Option<bool>, pressure: f64, tilt: [f64; 2], rotation: f64, t: Ns },
     TabletButton { tool: u64, button: u32, pressed: bool, t: Ns },
     Switch { kind: SwitchKind, on: bool, t: Ns },
 }
@@ -114,7 +114,7 @@ pub struct InputCounts {
     pub touch: u64,
     pub tablet: u64,
     pub gestures: u64,
-    /// Switches, which reach nothing yet.
+    /// The tablet-mode switch and stylus buttons, which reach nothing yet.
     pub dropped: u64,
     pub vt_switches: u64,
 }
@@ -146,7 +146,6 @@ pub fn vt_of(code: u32) -> Option<u32> {
 /// The seat's state on the host side.
 #[derive(Debug)]
 pub struct SeatInput {
-    cfg: InputConfig,
     vt_keys: bool,
     emergency_exit: bool,
     /// Keys held (seat-wide, deduplicated), by evdev code.
@@ -156,18 +155,16 @@ pub struct SeatInput {
     /// The pointer in the layout's plane (logical px).
     pub pointer: [f64; 2],
     buttons: Vec<u32>,
-    /// The touch slot that acts as the mouse (H-11).
-    mouse_touch: Option<u32>,
-    /// The tablet tool's tip is down (H-11).
-    tablet_tip: bool,
+    /// Touch points down: slot, output, last point (device px).
+    touches: Vec<(u32, OutputId, [f64; 2])>,
     /// The output absolute devices map to.
     pub absolute_output: Option<OutputId>,
     pub counts: InputCounts,
 }
 
 impl SeatInput {
-    pub fn new(cfg: InputConfig, vt_keys: bool, emergency_exit: bool) -> SeatInput {
-        SeatInput { cfg, vt_keys, emergency_exit, held: Vec::new(), kept: Vec::new(), pointer: [0.0, 0.0], buttons: Vec::new(), mouse_touch: None, tablet_tip: false, absolute_output: None, counts: InputCounts::default() }
+    pub fn new(vt_keys: bool, emergency_exit: bool) -> SeatInput {
+        SeatInput { vt_keys, emergency_exit, held: Vec::new(), kept: Vec::new(), pointer: [0.0, 0.0], buttons: Vec::new(), touches: Vec::new(), absolute_output: None, counts: InputCounts::default() }
     }
 
     fn ctrl_alt(&self) -> bool {
@@ -197,6 +194,12 @@ impl SeatInput {
             }
             None => false,
         }
+    }
+
+    /// The output absolute devices map to and the point at `norm` of it, in device px.
+    fn absolute_point(&self, layout: &Layout, norm: [f64; 2]) -> Option<(OutputId, [f64; 2])> {
+        let o = self.absolute_output.and_then(|id| layout.output(id)).or_else(|| layout.outputs.first())?;
+        Some((o.id, o.to_device(o.at_normalized(norm))))
     }
 
     fn button(&mut self, layout: &Layout, button: u32, pressed: bool, t: Ns, out: &mut Vec<HostEvent>) {
@@ -303,64 +306,46 @@ impl SeatInput {
             }
             RawInput::TouchDown { slot, norm, t } => {
                 self.counts.touch += 1;
-                if self.cfg.touch_as_pointer && self.mouse_touch.is_none() && self.absolute_to(layout, norm) {
-                    self.mouse_touch = Some(slot);
-                    self.pointer_event(layout, PointerCtl::Motion, t, out);
-                    self.button(layout, keys::BTN_LEFT, true, t, out);
+                if let Some((output, pos)) = self.absolute_point(layout, norm) {
+                    self.touches.retain(|(id, ..)| *id != slot);
+                    self.touches.push((slot, output, pos));
+                    out.push(HostEvent::Touch { output, id: slot, phase: TouchPhase::Down, pos, t_dev: t });
                 }
             }
             RawInput::TouchMotion { slot, norm, t } => {
                 self.counts.touch += 1;
-                if self.mouse_touch == Some(slot) && self.absolute_to(layout, norm) {
-                    self.pointer_event(layout, PointerCtl::Motion, t, out);
+                let point = self.absolute_point(layout, norm);
+                if let (Some(entry), Some((output, pos))) = (self.touches.iter_mut().find(|(id, ..)| *id == slot), point) {
+                    *entry = (slot, output, pos);
+                    out.push(HostEvent::Touch { output, id: slot, phase: TouchPhase::Motion, pos, t_dev: t });
                 }
             }
             RawInput::TouchUp { slot, t } => {
                 self.counts.touch += 1;
-                if self.mouse_touch == Some(slot) {
-                    self.mouse_touch = None;
-                    self.button(layout, keys::BTN_LEFT, false, t, out);
+                if let Some(i) = self.touches.iter().position(|(id, ..)| *id == slot) {
+                    let (_, output, pos) = self.touches.swap_remove(i);
+                    out.push(HostEvent::Touch { output, id: slot, phase: TouchPhase::Up, pos, t_dev: t });
                 }
             }
             RawInput::TouchCancel { t } => {
                 self.counts.touch += 1;
-                if self.mouse_touch.take().is_some() {
-                    self.button(layout, keys::BTN_LEFT, false, t, out);
+                // The whole sequence is taken away: one cancel forgets every point.
+                if let Some(&(id, output, pos)) = self.touches.first() {
+                    out.push(HostEvent::Touch { output, id, phase: TouchPhase::Cancel, pos, t_dev: t });
+                }
+                self.touches.clear();
+            }
+            RawInput::TouchFrame { .. } => out.push(HostEvent::TouchFrame),
+            RawInput::Tablet { tool, norm, proximity, tip, pressure, tilt, rotation, t } => {
+                self.counts.tablet += 1;
+                if let Some((output, pos)) = self.absolute_point(layout, norm) {
+                    out.push(HostEvent::Tablet { output, tool, proximity, tip, pos, pressure: pressure as f32, tilt: [tilt[0] as f32, tilt[1] as f32], rotation: rotation as f32, t_dev: t });
                 }
             }
-            RawInput::TouchFrame { .. } => {}
-            RawInput::Tablet { norm, proximity, tip, t, .. } => {
+            // Stylus buttons have no route in the Stage yet.
+            RawInput::TabletButton { .. } => {
                 self.counts.tablet += 1;
-                if !self.cfg.tablet_as_pointer {
-                    return;
-                }
-                if proximity == Some(false) {
-                    if self.tablet_tip {
-                        self.tablet_tip = false;
-                        self.button(layout, keys::BTN_LEFT, false, t, out);
-                    }
-                    return;
-                }
-                if self.absolute_to(layout, norm) {
-                    self.pointer_event(layout, PointerCtl::Motion, t, out);
-                }
-                match tip {
-                    Some(true) if !self.tablet_tip => {
-                        self.tablet_tip = true;
-                        self.button(layout, keys::BTN_LEFT, true, t, out);
-                    }
-                    Some(false) if self.tablet_tip => {
-                        self.tablet_tip = false;
-                        self.button(layout, keys::BTN_LEFT, false, t, out);
-                    }
-                    _ => {}
-                }
-            }
-            RawInput::TabletButton { button, pressed, t, .. } => {
-                self.counts.tablet += 1;
-                if self.cfg.tablet_as_pointer {
-                    self.button(layout, button, pressed, t, out);
-                }
+                self.counts.dropped += 1;
             }
             RawInput::Gesture { kind, phase, fingers, delta, scale, rotation, t } => {
                 let d = [delta[0] as f32, delta[1] as f32];
@@ -378,6 +363,7 @@ impl SeatInput {
                 self.counts.gestures += 1;
                 self.pointer_event(layout, PointerCtl::Gesture(g), t, out);
             }
+            RawInput::Switch { kind: SwitchKind::Lid, on, .. } => out.push(HostEvent::Lid { closed: on }),
             RawInput::Switch { .. } => self.counts.dropped += 1,
             RawInput::DeviceAdded { .. } | RawInput::DeviceRemoved { .. } => {}
         }
@@ -395,8 +381,8 @@ impl SeatInput {
         for b in std::mem::take(&mut self.buttons) {
             self.pointer_event(layout, PointerCtl::Release { button: b }, t, out);
         }
-        self.mouse_touch = None;
-        self.tablet_tip = false;
+        // The Stage cancels its touch points itself when the session goes inactive (P-3).
+        self.touches.clear();
     }
 
     /// Puts the pointer back on an output after the layout changed (hot-plug).
@@ -416,7 +402,7 @@ mod tests {
     }
 
     fn seat() -> SeatInput {
-        SeatInput::new(InputConfig::default(), true, true)
+        SeatInput::new(true, true)
     }
 
     fn key(code: u32, pressed: bool) -> RawInput {
@@ -473,7 +459,7 @@ mod tests {
         let (out, act) = run(&mut s, &[key(keys::RIGHTCTRL, true), key(keys::F1, true)]);
         assert!(act.is_empty());
         assert_eq!(out.len(), 2);
-        let mut s = SeatInput::new(InputConfig::default(), false, true);
+        let mut s = SeatInput::new(false, true);
         let (_, act) = run(&mut s, &[key(keys::LEFTCTRL, true), key(keys::RIGHTALT, true), key(keys::F1, true)]);
         assert!(act.is_empty());
     }
@@ -523,37 +509,50 @@ mod tests {
     }
 
     #[test]
-    fn the_first_touch_point_acts_as_the_mouse_on_the_absolute_output() {
+    fn touch_points_reach_the_stage_on_the_absolute_output_with_their_slots() {
         let mut s = seat();
         s.absolute_output = Some(0);
         let evs = [
             RawInput::TouchDown { slot: 0, norm: [0.5, 0.5], t: 1 },
-            RawInput::TouchDown { slot: 1, norm: [0.1, 0.1], t: 2 },
-            RawInput::TouchMotion { slot: 1, norm: [0.2, 0.2], t: 3 },
-            RawInput::TouchMotion { slot: 0, norm: [0.25, 0.5], t: 4 },
-            RawInput::TouchUp { slot: 0, t: 5 },
+            RawInput::TouchDown { slot: 1, norm: [0.25, 0.25], t: 2 },
+            RawInput::TouchFrame { t: 2 },
+            RawInput::TouchMotion { slot: 1, norm: [0.5, 0.75], t: 3 },
+            RawInput::TouchUp { slot: 0, t: 4 },
+            RawInput::TouchCancel { t: 5 },
         ];
         let (out, _) = run(&mut s, &evs);
-        let kinds: Vec<PointerCtl> = out.iter().filter_map(|e| if let HostEvent::Pointer { kind, .. } = e { Some(*kind) } else { None }).collect();
-        assert_eq!(kinds, vec![PointerCtl::Motion, PointerCtl::Press { button: 0x110 }, PointerCtl::Motion, PointerCtl::Release { button: 0x110 }]);
-        assert_eq!(out[0], HostEvent::Pointer { output: 0, pos: [683.0, 384.0], kind: PointerCtl::Motion, t_dev: 1 });
-        // Turned off: touch reaches nothing.
-        let mut s = SeatInput::new(InputConfig { touch_as_pointer: false, ..InputConfig::default() }, true, true);
-        let (out, _) = run(&mut s, &[RawInput::TouchDown { slot: 0, norm: [0.5, 0.5], t: 1 }]);
+        assert_eq!(
+            out,
+            vec![
+                HostEvent::Touch { output: 0, id: 0, phase: TouchPhase::Down, pos: [683.0, 384.0], t_dev: 1 },
+                HostEvent::Touch { output: 0, id: 1, phase: TouchPhase::Down, pos: [341.5, 192.0], t_dev: 2 },
+                HostEvent::TouchFrame,
+                HostEvent::Touch { output: 0, id: 1, phase: TouchPhase::Motion, pos: [683.0, 576.0], t_dev: 3 },
+                HostEvent::Touch { output: 0, id: 0, phase: TouchPhase::Up, pos: [683.0, 384.0], t_dev: 4 },
+                HostEvent::Touch { output: 0, id: 1, phase: TouchPhase::Cancel, pos: [683.0, 576.0], t_dev: 5 },
+            ]
+        );
+        // The mouse pointer did not move.
+        assert_eq!(s.pointer, [0.0, 0.0]);
+        // A slot that never went down moves nothing.
+        let (out, _) = run(&mut s, &[RawInput::TouchMotion { slot: 7, norm: [0.5, 0.5], t: 6 }]);
         assert!(out.is_empty());
     }
 
     #[test]
-    fn a_tablet_tip_is_the_left_button_and_leaving_proximity_releases_it() {
+    fn tablet_tools_reach_the_stage_with_pressure_tilt_and_rotation() {
         let mut s = seat();
+        s.absolute_output = Some(1);
         let evs = [
-            RawInput::Tablet { tool: 9, norm: [0.1, 0.1], proximity: Some(true), tip: None, pressure: 0.0, t: 1 },
-            RawInput::Tablet { tool: 9, norm: [0.1, 0.1], proximity: None, tip: Some(true), pressure: 0.4, t: 2 },
-            RawInput::Tablet { tool: 9, norm: [0.2, 0.1], proximity: Some(false), tip: None, pressure: 0.0, t: 3 },
+            RawInput::Tablet { tool: 9, norm: [0.5, 0.5], proximity: Some(true), tip: None, pressure: 0.0, tilt: [0.0, 0.0], rotation: 0.0, t: 1 },
+            RawInput::Tablet { tool: 9, norm: [0.5, 0.5], proximity: None, tip: Some(true), pressure: 0.25, tilt: [10.0, -5.0], rotation: 90.0, t: 2 },
+            RawInput::TabletButton { tool: 9, button: 0x14b, pressed: true, t: 3 },
         ];
         let (out, _) = run(&mut s, &evs);
-        let kinds: Vec<PointerCtl> = out.iter().filter_map(|e| if let HostEvent::Pointer { kind, .. } = e { Some(*kind) } else { None }).collect();
-        assert_eq!(kinds, vec![PointerCtl::Motion, PointerCtl::Motion, PointerCtl::Press { button: 0x110 }, PointerCtl::Release { button: 0x110 }]);
+        assert_eq!(out.len(), 2, "stylus buttons have no route yet");
+        assert_eq!(out[0], HostEvent::Tablet { output: 1, tool: 9, proximity: Some(true), tip: None, pos: [960.0, 540.0], pressure: 0.0, tilt: [0.0, 0.0], rotation: 0.0, t_dev: 1 });
+        assert_eq!(out[1], HostEvent::Tablet { output: 1, tool: 9, proximity: None, tip: Some(true), pos: [960.0, 540.0], pressure: 0.25, tilt: [10.0, -5.0], rotation: 90.0, t_dev: 2 });
+        assert_eq!(s.counts.dropped, 1);
     }
 
     #[test]
@@ -596,10 +595,10 @@ mod tests {
     }
 
     #[test]
-    fn switches_are_counted_and_dropped() {
+    fn the_lid_reaches_the_stage_and_tablet_mode_is_counted() {
         let mut s = seat();
-        let (out, _) = run(&mut s, &[RawInput::Switch { kind: SwitchKind::Lid, on: true, t: 2 }]);
-        assert!(out.is_empty());
+        let (out, _) = run(&mut s, &[RawInput::Switch { kind: SwitchKind::Lid, on: true, t: 2 }, RawInput::Switch { kind: SwitchKind::Lid, on: false, t: 3 }, RawInput::Switch { kind: SwitchKind::TabletMode, on: true, t: 4 }]);
+        assert_eq!(out, vec![HostEvent::Lid { closed: true }, HostEvent::Lid { closed: false }]);
         assert_eq!(s.counts.dropped, 1);
     }
 }

@@ -389,6 +389,8 @@ pub struct InputLog {
     pub suspended: bool,
     pub suspends: u32,
     pub resumes: u32,
+    /// The newest LED state: caps, num, scroll.
+    pub leds: Option<(bool, bool, bool)>,
 }
 
 pub struct MockInput {
@@ -425,6 +427,9 @@ impl InputSource for MockInput {
         log.suspended = false;
         log.resumes += 1;
         Ok(())
+    }
+    fn set_leds(&mut self, caps: bool, num: bool, scroll: bool) {
+        self.log.borrow_mut().leds = Some((caps, num, scroll));
     }
 }
 

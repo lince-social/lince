@@ -29,6 +29,8 @@ pub trait InputSource {
     fn suspend(&mut self);
     /// Reopens the devices (the session is back).
     fn resume(&mut self) -> io::Result<()>;
+    /// The keyboard LEDs (P-8), on every keyboard and on keyboards that appear later.
+    fn set_leds(&mut self, _caps: bool, _num: bool, _scroll: bool) {}
 }
 
 /// Positions are read on this grid and divided back: libinput maps a device's range onto a
@@ -52,6 +54,9 @@ pub struct Libinput {
     li: input::Libinput,
     cfg: InputConfig,
     suspended: bool,
+    /// The keyboards, for their LEDs.
+    keyboards: Vec<input::Device>,
+    leds: input::Led,
 }
 
 impl std::fmt::Debug for Libinput {
@@ -65,7 +70,7 @@ impl Libinput {
     pub fn new(access: Rc<dyn DeviceAccess>, seat: &str, cfg: InputConfig) -> io::Result<Libinput> {
         let mut li = input::Libinput::new_with_udev(Interface(access));
         li.udev_assign_seat(seat).map_err(|()| io::Error::other(format!("libinput could not take seat {seat}")))?;
-        Ok(Libinput { li, cfg, suspended: false })
+        Ok(Libinput { li, cfg, suspended: false, keyboards: Vec::new(), leds: input::Led::empty() })
     }
 }
 
@@ -200,9 +205,9 @@ fn gesture(g: GestureEvent) -> Option<RawInput> {
 
 fn tablet(t: TabletToolEvent) -> Option<RawInput> {
     Some(match t {
-        TabletToolEvent::Axis(e) => RawInput::Tablet { tool: e.tool().serial(), norm: norm(e.x_transformed(GRID), e.y_transformed(GRID)), proximity: None, tip: None, pressure: e.pressure(), t: us(e.time_usec()) },
-        TabletToolEvent::Proximity(e) => RawInput::Tablet { tool: e.tool().serial(), norm: norm(e.x_transformed(GRID), e.y_transformed(GRID)), proximity: Some(e.proximity_state() == ProximityState::In), tip: None, pressure: e.pressure(), t: us(e.time_usec()) },
-        TabletToolEvent::Tip(e) => RawInput::Tablet { tool: e.tool().serial(), norm: norm(e.x_transformed(GRID), e.y_transformed(GRID)), proximity: None, tip: Some(e.tip_state() == TipState::Down), pressure: e.pressure(), t: us(e.time_usec()) },
+        TabletToolEvent::Axis(e) => RawInput::Tablet { tool: e.tool().serial(), norm: norm(e.x_transformed(GRID), e.y_transformed(GRID)), proximity: None, tip: None, pressure: e.pressure(), tilt: [e.tilt_x(), e.tilt_y()], rotation: e.rotation(), t: us(e.time_usec()) },
+        TabletToolEvent::Proximity(e) => RawInput::Tablet { tool: e.tool().serial(), norm: norm(e.x_transformed(GRID), e.y_transformed(GRID)), proximity: Some(e.proximity_state() == ProximityState::In), tip: None, pressure: e.pressure(), tilt: [e.tilt_x(), e.tilt_y()], rotation: e.rotation(), t: us(e.time_usec()) },
+        TabletToolEvent::Tip(e) => RawInput::Tablet { tool: e.tool().serial(), norm: norm(e.x_transformed(GRID), e.y_transformed(GRID)), proximity: None, tip: Some(e.tip_state() == TipState::Down), pressure: e.pressure(), tilt: [e.tilt_x(), e.tilt_y()], rotation: e.rotation(), t: us(e.time_usec()) },
         TabletToolEvent::Button(e) => RawInput::TabletButton { tool: e.tool().serial(), button: e.button(), pressed: e.button_state() == ButtonState::Pressed, t: us(e.time_usec()) },
         _ => return None,
     })
@@ -216,6 +221,21 @@ impl InputSource for Libinput {
     fn dispatch(&mut self, out: &mut Vec<RawInput>) -> io::Result<()> {
         self.li.dispatch()?;
         for event in &mut self.li {
+            // Keyboards are kept for their LEDs, and take the current state when they appear.
+            match &event {
+                input::Event::Device(DeviceEvent::Added(e)) => {
+                    let mut dev = e.device();
+                    if dev.has_capability(DeviceCapability::Keyboard) {
+                        dev.led_update(self.leds);
+                        self.keyboards.push(dev);
+                    }
+                }
+                input::Event::Device(DeviceEvent::Removed(e)) => {
+                    let dev = e.device();
+                    self.keyboards.retain(|k| *k != dev);
+                }
+                _ => {}
+            }
             if let Some(raw) = convert(event, &self.cfg) {
                 out.push(raw);
             }
@@ -223,10 +243,26 @@ impl InputSource for Libinput {
         Ok(())
     }
 
+    fn set_leds(&mut self, caps: bool, num: bool, scroll: bool) {
+        let mut leds = input::Led::empty();
+        leds.set(input::Led::CAPSLOCK, caps);
+        leds.set(input::Led::NUMLOCK, num);
+        leds.set(input::Led::SCROLLLOCK, scroll);
+        if leds == self.leds {
+            return;
+        }
+        self.leds = leds;
+        for k in &mut self.keyboards {
+            k.led_update(leds);
+        }
+    }
+
     fn suspend(&mut self) {
         if !self.suspended {
             self.li.suspend();
             self.suspended = true;
+            // Every device closes; resuming adds them again.
+            self.keyboards.clear();
         }
     }
 

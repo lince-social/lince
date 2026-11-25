@@ -193,6 +193,14 @@ fn is_busy(e: &io::Error) -> bool {
     e.raw_os_error() == Some(16)
 }
 
+/// Frees cursor images that no commit shows any more.
+fn free_cursor_images(dev: &dyn KmsDevice, freed: Vec<(crate::kms::device::DumbBuffer, u32)>) {
+    for (b, fb) in freed {
+        dev.remove_fb(fb);
+        dev.destroy_dumb(b);
+    }
+}
+
 impl DrmHost {
     /// Builds the host on the calling thread (the Stage's): reads the device, chooses outputs,
     /// modes, CRTCs and planes, makes every scan-out ring with a modifier the plane accepts and
@@ -203,7 +211,7 @@ impl DrmHost {
         let epoll = epoll::create(epoll::CreateFlags::CLOEXEC).map_err(io::Error::from)?;
         let timer = timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC).map_err(io::Error::from)?;
         let wake = eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK).map_err(io::Error::from)?;
-        let seat = SeatInput::new(cfg.input.clone(), cfg.vt_switch_keys, cfg.emergency_exit);
+        let seat = SeatInput::new(cfg.vt_switch_keys, cfg.emergency_exit);
         let active = session.is_active();
         let mut host = DrmHost {
             cfg,
@@ -290,7 +298,7 @@ impl DrmHost {
                 slot.state = SlotState::Active;
                 slot.pending = Some(Pending::Modeset);
                 slot.front = Some(0);
-                slot.cursor.committed_now();
+                let _ = slot.cursor.committed_now();
                 slot.stats.modesets += 1;
             }
             // The mode set's flips are queued already: they give each clock its phase.
@@ -307,7 +315,7 @@ impl DrmHost {
             }
         }
         self.render_done = (0..self.slots.len()).map(|_| None).collect();
-        self.rebuild_descs();
+        let _ = self.rebuild_descs();
         self.rebuild_layout();
         if let Some(names) = &self.cfg.keymap {
             match crate::keymap::compile(names) {
@@ -357,7 +365,7 @@ impl DrmHost {
             (true, Some(_)) if snap.caps.cursor_width > 0 => {
                 let k = scale.round().max(1.0) as u32;
                 let side = crate::cursor::plane_side(k, snap.caps.cursor_width.min(snap.caps.cursor_height));
-                Cursor::new(self.dev.as_ref(), [side, side], k).unwrap_or_else(|e| {
+                Cursor::new(self.dev.as_ref(), [side, side], k, snap.caps.cursor_width.min(snap.caps.cursor_height)).unwrap_or_else(|e| {
                     eprintln!("lince-host-drm: {}: no cursor image ({e}); the pointer is not shown", conn.name);
                     Cursor::none()
                 })
@@ -536,7 +544,10 @@ impl DrmHost {
         }
     }
 
-    fn rebuild_descs(&mut self) {
+    /// The outputs' descriptions from the slots; returns the outputs whose description changed
+    /// (phase aside: the Stage re-phases from flips and `vblank_time`).
+    fn rebuild_descs(&mut self) -> Vec<OutputId> {
+        let old = std::mem::take(&mut self.descs);
         self.descs = self
             .slots
             .iter()
@@ -553,6 +564,8 @@ impl DrmHost {
                 shows_at_once_when_idle: s.vrr,
             })
             .collect();
+        let same = |a: &OutputDesc, b: &OutputDesc| a.name == b.name && a.width == b.width && a.height == b.height && a.period_ns == b.period_ns && a.scale == b.scale && a.shows_at_once_when_idle == b.shows_at_once_when_idle;
+        (0..self.descs.len()).filter(|&i| old.get(i).is_none_or(|o| !same(o, &self.descs[i]))).collect()
     }
 
     fn rebuild_layout(&mut self) {
@@ -626,8 +639,9 @@ impl DrmHost {
                 slot.pending = Some(Pending::Frame { serial: w.serial, buf: w.buf });
                 slot.retry_due = None;
                 if carries_cursor {
-                    slot.cursor.committed_now();
+                    let freed = slot.cursor.committed_now();
                     slot.cursor_due = None;
+                    free_cursor_images(dev.as_ref(), freed);
                 }
             }
             Err(e) if is_busy(&e) => {
@@ -656,7 +670,7 @@ impl DrmHost {
     fn commit_cursor(&mut self, s: usize, now: Ns) {
         let slot = &mut self.slots[s];
         slot.cursor_due = None;
-        if slot.state != SlotState::Active || !slot.crtc_free() || slot.waiting.is_some() || !slot.cursor.dirty() {
+        if self.stage_cursor || slot.state != SlotState::Active || !slot.crtc_free() || slot.waiting.is_some() || !slot.cursor.dirty() {
             return;
         }
         let mut req = AtomicRequest::new();
@@ -664,8 +678,9 @@ impl DrmHost {
         match self.dev.commit(&req, CommitFlags::FLIP) {
             Ok(()) => {
                 slot.pending = Some(Pending::Cursor);
-                slot.cursor.committed_now();
+                let freed = slot.cursor.committed_now();
                 slot.stats.cursor_commits += 1;
+                free_cursor_images(self.dev.as_ref(), freed);
             }
             Err(e) if is_busy(&e) => {
                 slot.stats.busy += 1;
@@ -690,6 +705,10 @@ impl DrmHost {
     }
 
     fn schedule_cursor(&mut self, s: usize, now: Ns) {
+        if self.stage_cursor {
+            // The Stage commits the cursor with its frames and its cursor-only commits (P-6).
+            return;
+        }
         let slot = &mut self.slots[s];
         if slot.state != SlotState::Active || !slot.cursor.dirty() || !slot.crtc_free() || slot.waiting.is_some() || slot.cursor_due.is_some() {
             return;
@@ -748,6 +767,11 @@ impl DrmHost {
                 events.push(HostEvent::TargetReady { output: s });
                 true
             }
+            Some(Pending::CursorFrame { serial }) => {
+                slot.stats.flips += 1;
+                events.push(HostEvent::Flip { output: s, serial, ts: f.ts });
+                false
+            }
             Some(Pending::Cursor) | Some(Pending::Modeset) => false,
             None => {
                 slot.stats.stray_events += 1;
@@ -772,7 +796,7 @@ impl DrmHost {
         for ev in got {
             match ev {
                 SessionEvent::Paused => self.pause(now, events),
-                SessionEvent::Resumed => self.resume(),
+                SessionEvent::Resumed => self.resume(events),
             }
         }
     }
@@ -787,8 +811,9 @@ impl DrmHost {
         self.active = false;
         self.generation += 1;
         self.stats.pauses += 1;
+        events.push(HostEvent::Session { active: false });
         for (i, slot) in self.slots.iter_mut().enumerate() {
-            if let Some(Pending::Frame { serial, .. } | Pending::Direct { serial, .. }) = slot.pending.take() {
+            if let Some(Pending::Frame { serial, .. } | Pending::Direct { serial, .. } | Pending::CursorFrame { serial }) = slot.pending.take() {
                 slot.stats.discarded += 1;
                 events.push(HostEvent::Discarded { output: i, serial });
             }
@@ -800,6 +825,9 @@ impl DrmHost {
             slot.cursor_due = None;
             slot.retry_due = None;
             if slot.state != SlotState::Off {
+                if slot.state == SlotState::Active {
+                    events.push(HostEvent::Presentable { output: i, presentable: false });
+                }
                 slot.state = SlotState::Paused;
             }
         }
@@ -817,13 +845,15 @@ impl DrmHost {
     }
 
     /// The session is back: input reopens and a forced probe starts the mode sets.
-    fn resume(&mut self) {
+    fn resume(&mut self, events: &mut Vec<HostEvent>) {
         if self.active {
             return;
         }
         self.active = true;
         self.generation += 1;
         self.stats.resumes += 1;
+        // Outputs come back one by one as their mode sets finish (`Presentable`).
+        events.push(HostEvent::Session { active: true });
         if let Some(i) = &mut self.input
             && let Err(e) = i.resume()
         {
@@ -880,11 +910,14 @@ impl DrmHost {
                 continue;
             }
             let slot = &mut self.slots[i];
-            if let Some(Pending::Frame { serial, .. } | Pending::Direct { serial, .. }) = slot.pending.take() {
+            if let Some(Pending::Frame { serial, .. } | Pending::Direct { serial, .. } | Pending::CursorFrame { serial }) = slot.pending.take() {
                 events.push(HostEvent::Discarded { output: i, serial });
             }
             if let Some(w) = slot.waiting.take() {
                 events.push(HostEvent::Discarded { output: i, serial: w.serial });
+            }
+            if slot.state == SlotState::Active {
+                events.push(HostEvent::Presentable { output: i, presentable: false });
             }
             off_req.disable_output(&slot.props);
             slot.state = SlotState::Off;
@@ -964,6 +997,9 @@ impl DrmHost {
         }
         for &i in &enabled {
             let slot = &mut self.slots[i];
+            if slot.state == SlotState::Active {
+                events.push(HostEvent::Presentable { output: i, presentable: false });
+            }
             slot.state = SlotState::Modesetting { job: id };
             slot.acquired = None;
             slot.cursor.forget();
@@ -1003,6 +1039,7 @@ impl DrmHost {
         if job.generation != self.generation || !self.active {
             return;
         }
+        let mut shown_again = Vec::new();
         match result {
             Ok(()) => {
                 for &i in &job.slots {
@@ -1010,22 +1047,19 @@ impl DrmHost {
                     if slot.state != (SlotState::Modesetting { job: id }) {
                         continue;
                     }
+                    shown_again.push(i);
                     slot.state = SlotState::Active;
                     // The buffer the mode set showed (`enable_request`).
                     slot.front = Some(slot.front.filter(|&f| f < slot.ring.len()).unwrap_or(0));
                     slot.pending = None;
                     slot.forget_contents();
-                    slot.cursor.committed_now();
+                    let freed = slot.cursor.committed_now();
                     slot.stats.modesets += 1;
                     if let Ok((_, ts)) = self.dev.vblank_time(slot.asg.crtc_index) {
                         slot.last_vblank = slot.last_vblank.max(ts);
                     }
-                    let (width, height) = slot.size();
+                    free_cursor_images(self.dev.as_ref(), freed);
                     self.planes_flipped(i);
-                    // Everything is redrawn (the Stage resets its damage on a resize, even to the
-                    // same size: "its targets were recreated").
-                    events.push(HostEvent::Resized { output: i, width, height });
-                    events.push(HostEvent::TargetReady { output: i });
                 }
             }
             Err(e) => {
@@ -1037,7 +1071,15 @@ impl DrmHost {
                 }
             }
         }
-        self.rebuild_descs();
+        // A new description first, then presentable: the Stage re-arms with the new mode, phase
+        // and size, and redraws everything (P-1, P-2).
+        let changed = self.rebuild_descs();
+        for i in shown_again {
+            if changed.contains(&i) {
+                events.push(HostEvent::OutputChanged { output: i });
+            }
+            events.push(HostEvent::Presentable { output: i, presentable: true });
+        }
         self.rebuild_layout();
         self.update_cursors(now);
     }
@@ -1091,6 +1133,31 @@ impl DrmHost {
             }
             if self.slots[s].cursor_due.is_some_and(|t| t <= now) {
                 self.commit_cursor(s, now);
+            }
+        }
+    }
+
+    /// The Stage's cursor for output `o` (P-6): a move, a hide or a new image with its position.
+    /// From the first one on, the Stage drives the cursor and the host's own stops (H-08).
+    fn apply_cursor(&mut self, o: OutputId, cursor: &CursorUpdate) {
+        if matches!(cursor, CursorUpdate::Unchanged) {
+            return;
+        }
+        self.stage_cursor = true;
+        let dev = self.dev.clone();
+        let Some(slot) = self.slots.get_mut(o) else {
+            return;
+        };
+        slot.cursor_due = None;
+        match cursor {
+            CursorUpdate::Unchanged => {}
+            CursorUpdate::Move { x, y } => slot.cursor.point_at(Some([f64::from(*x), f64::from(*y)])),
+            CursorUpdate::Hide => slot.cursor.point_at(None),
+            CursorUpdate::Image { width, height, hotspot, argb, x, y } => {
+                if let Err(e) = slot.cursor.set_image(dev.as_ref(), *width, *height, *hotspot, argb) {
+                    eprintln!("lince-host-drm: {}: cursor image: {e}", slot.name);
+                }
+                slot.cursor.point_at(Some([f64::from(*x), f64::from(*y)]));
             }
         }
     }
@@ -1179,13 +1246,7 @@ impl Host for DrmHost {
             Some((serial, fd)) if serial == frame.serial => Some(fd),
             _ => None,
         };
-        if let CursorUpdate::Move { x, y } = cursor {
-            // The Stage drives the cursor from now on (after constraints and grabs).
-            self.stage_cursor = true;
-            for (i, s) in self.slots.iter_mut().enumerate() {
-                s.cursor.point_at((i == o).then_some([f64::from(x), f64::from(y)]));
-            }
-        }
+        self.apply_cursor(o, &cursor);
         let active = self.active;
         let Some(slot) = self.slots.get_mut(o) else {
             return;
@@ -1223,6 +1284,58 @@ impl Host for DrmHost {
         }
         self.commit_frame(o, waiting, now);
         self.rearm_timer();
+    }
+
+    fn present_cursor(&mut self, o: OutputId, serial: u64, _target_vblank: Ns, cursor: CursorUpdate) -> bool {
+        self.apply_cursor(o, &cursor);
+        let active = self.active;
+        let Some(slot) = self.slots.get_mut(o) else {
+            return false;
+        };
+        // One commit per CRTC: the Stage's clock never arms this while a frame is in flight; a
+        // busy CRTC hands the change to the next frame.
+        if !active || slot.state != SlotState::Active || !slot.cursor.exists() || !slot.crtc_free() || slot.waiting.is_some() {
+            return false;
+        }
+        let mut req = AtomicRequest::new();
+        req.cursor(&slot.props, slot.cursor.plane());
+        match self.dev.commit(&req, CommitFlags::FLIP) {
+            Ok(()) => {
+                slot.pending = Some(Pending::CursorFrame { serial });
+                slot.stats.cursor_commits += 1;
+                let freed = slot.cursor.committed_now();
+                free_cursor_images(self.dev.as_ref(), freed);
+                true
+            }
+            Err(e) => {
+                if !is_busy(&e) {
+                    slot.stats.failed += 1;
+                } else {
+                    slot.stats.busy += 1;
+                }
+                false
+            }
+        }
+    }
+
+    fn switch_session(&mut self, vt: u32) {
+        if let Err(e) = self.session.switch_vt(vt) {
+            eprintln!("lince-host-drm: switching to virtual terminal {vt}: {e}");
+        }
+    }
+
+    fn set_leds(&mut self, caps: bool, num: bool, scroll: bool) {
+        if let Some(i) = &mut self.input {
+            i.set_leds(caps, num, scroll);
+        }
+    }
+
+    fn vblank_time(&self, o: OutputId) -> Option<Ns> {
+        let slot = self.slots.get(o)?;
+        if !self.active || slot.state != SlotState::Active {
+            return None;
+        }
+        self.dev.vblank_time(slot.asg.crtc_index).ok().map(|(_, ts)| ts).filter(|&ts| ts != 0)
     }
 
     fn frame_completed(&mut self, o: OutputId, serial: u64, _t_done: Ns) {

@@ -526,6 +526,106 @@ pub enum PauseReason {
 
 // ── commands ─────────────────────────────────────────────────────────────────────────────────
 
+/// A static collider's id, chosen by its sender (a World object or terrain tile key).
+pub type StaticId = u64;
+
+/// The shape of a static collider of a spatial world, in world units (`05g` §10–15): cards
+/// collide with it; it never moves and never collides with other statics. The Stage sends them
+/// from World's model as it builds its camera's colliders (`lince_world::collide::Colliders`): an
+/// oriented box becomes [`StaticShape::Box`], a model instance's triangles a
+/// [`StaticShape::Mesh`], a resident terrain tile's grid [`StaticShape::Heights`]. Flat worlds
+/// keep them without simulating them.
+#[derive(Clone, Debug, PartialEq)]
+pub enum StaticShape {
+    /// An oriented box: a slab or a room proxy. `rot` is a unit quaternion x, y, z, w.
+    Box { centre: [f64; 3], rot: [f32; 4], half: [f32; 3] },
+    /// Triangles under a pose with a uniform scale: a model instance.
+    Mesh { pose: Pose, vertices: Arc<[[f32; 3]]>, triangles: Arc<[[u32; 3]]> },
+    /// A height grid: a terrain tile. `columns × rows` heights, row by row along +y from
+    /// `origin` (the grid's corner of least x and y), `step` units apart; each a height along +z
+    /// above `origin[2]`.
+    Heights { origin: [f64; 3], step: f64, columns: u32, rows: u32, heights: Arc<[f32]> },
+}
+
+impl StaticShape {
+    /// Whether the shape can be built: finite numbers, a mesh with valid triangles, a grid of at
+    /// least 2 × 2 heights that match its size.
+    pub fn is_valid(&self) -> bool {
+        match self {
+            StaticShape::Box { centre, rot, half } => centre.iter().all(|v| v.is_finite()) && rot.iter().all(|v| v.is_finite()) && half.iter().all(|v| v.is_finite() && *v > 0.0),
+            StaticShape::Mesh { pose, vertices, triangles } => {
+                pose.pos.iter().all(|v| v.is_finite())
+                    && pose.scale.is_finite()
+                    && pose.scale > 0.0
+                    && !triangles.is_empty()
+                    && vertices.iter().all(|p| p.iter().all(|v| v.is_finite()))
+                    && triangles.iter().all(|t| t.iter().all(|&i| (i as usize) < vertices.len()))
+            }
+            StaticShape::Heights { origin, step, columns, rows, heights } => {
+                origin.iter().all(|v| v.is_finite())
+                    && step.is_finite()
+                    && *step > 0.0
+                    && *columns >= 2
+                    && *rows >= 2
+                    && heights.len() == *columns as usize * *rows as usize
+                    && heights.iter().all(|h| h.is_finite())
+            }
+        }
+    }
+
+    /// The box around the shape, as (least corner, greatest corner).
+    pub fn bounds(&self) -> ([f64; 3], [f64; 3]) {
+        match self {
+            StaticShape::Box { centre, rot, half } => {
+                // The extent of a turned box along each axis: |R| times the half-sizes.
+                let m = rotation_matrix(*rot);
+                let mut e = [0.0f64; 3];
+                for (i, ei) in e.iter_mut().enumerate() {
+                    *ei = (0..3).map(|j| m[i][j].abs() * f64::from(half[j])).sum();
+                }
+                ([centre[0] - e[0], centre[1] - e[1], centre[2] - e[2]], [centre[0] + e[0], centre[1] + e[1], centre[2] + e[2]])
+            }
+            StaticShape::Mesh { pose, vertices, .. } => {
+                let m = rotation_matrix(pose.rot);
+                let s = f64::from(pose.scale);
+                let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+                for v in vertices.iter() {
+                    let v = [f64::from(v[0]) * s, f64::from(v[1]) * s, f64::from(v[2]) * s];
+                    for i in 0..3 {
+                        let w = pose.pos[i] + m[i][0] * v[0] + m[i][1] * v[1] + m[i][2] * v[2];
+                        lo[i] = lo[i].min(w);
+                        hi[i] = hi[i].max(w);
+                    }
+                }
+                (lo, hi)
+            }
+            StaticShape::Heights { origin, step, columns, rows, heights } => {
+                let (lo_h, hi_h) = heights.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), &h| (lo.min(h), hi.max(h)));
+                (
+                    [origin[0], origin[1], origin[2] + f64::from(lo_h)],
+                    [origin[0] + step * f64::from(columns.saturating_sub(1)), origin[1] + step * f64::from(rows.saturating_sub(1)), origin[2] + f64::from(hi_h)],
+                )
+            }
+        }
+    }
+}
+
+/// The rotation matrix of a quaternion (x, y, z, w), normalised first (identity when it cannot be).
+pub fn rotation_matrix(q: [f32; 4]) -> [[f64; 3]; 3] {
+    let (mut x, mut y, mut z, mut w) = (f64::from(q[0]), f64::from(q[1]), f64::from(q[2]), f64::from(q[3]));
+    let l = (x * x + y * y + z * z + w * w).sqrt();
+    if l.is_finite() && l > 1e-12 {
+        (x, y, z, w) = (x / l, y / l, z / l, w / l);
+    } else {
+        (x, y, z, w) = (0.0, 0.0, 0.0, 1.0);
+    }
+    [
+        [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y - z * w), 2.0 * (x * z + y * w)],
+        [2.0 * (x * y + z * w), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z - x * w)],
+        [2.0 * (x * z - y * w), 2.0 * (y * z + x * w), 1.0 - 2.0 * (x * x + y * y)],
+    ]
+}
+
 /// Stage or Content → Dynamics. Body commands are addressed by row (rows are unique across the
 /// canvas); the thread knows each row's world.
 #[derive(Clone, Debug, PartialEq)]
@@ -573,6 +673,8 @@ pub enum DynCmd {
     Receipt { world: WorldId, record: RecordKey, accepted: bool },
     /// The user resumed a paused or suspended Area.
     Resume { area: AreaId },
+    /// A static collider of `world` appears, changes shape (the same id), or goes (`None`).
+    SetStatic { world: WorldId, id: StaticId, shape: Option<Arc<StaticShape>> },
 }
 
 // ── events ───────────────────────────────────────────────────────────────────────────────────
@@ -638,7 +740,7 @@ pub enum DynContentEvent {
     BatchCancelled { world: WorldId, batch: BatchId },
 }
 
-/// One placement's crossing of Area boundaries./// One placement's crossing of Area boundaries.
+/// One placement's crossing of Area boundaries.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct AreaChange {
     pub tick: u64,
@@ -662,6 +764,28 @@ mod tests {
         assert_eq!(s.rank(99), Some(2));
         assert_eq!(s.rank(3), Some(4));
         assert!(!s.contains(5));
+    }
+
+    #[test]
+    fn bounds_and_validity_of_each_static_shape() {
+        let b = StaticShape::Box { centre: [10.0, 0.0, 0.0], rot: [0.0, 0.0, std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2], half: [4.0, 1.0, 2.0] };
+        // A quarter turn about z swaps the x and y extents.
+        let (lo, hi) = b.bounds();
+        assert!((lo[0] - 9.0).abs() < 1e-5 && (hi[1] - 4.0).abs() < 1e-5 && (hi[2] - 2.0).abs() < 1e-6, "{lo:?} {hi:?}");
+        assert!(b.is_valid());
+        let h = StaticShape::Heights { origin: [0.0, 0.0, 5.0], step: 8.0, columns: 3, rows: 2, heights: Arc::from(vec![0.0, 1.0, 2.0, -1.0, 0.0, 3.0]) };
+        assert_eq!(h.bounds(), ([0.0, 0.0, 4.0], [16.0, 8.0, 8.0]));
+        assert!(h.is_valid());
+        let bad = StaticShape::Heights { origin: [0.0; 3], step: 8.0, columns: 3, rows: 2, heights: Arc::from(vec![0.0; 5]) };
+        assert!(!bad.is_valid());
+        let m = StaticShape::Mesh { pose: Pose { pos: [0.0, 0.0, 0.0], rot: Pose::IDENTITY_ROT, scale: 2.0 }, vertices: Arc::from(vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.5]]), triangles: Arc::from(vec![[0, 1, 2]]) };
+        assert_eq!(m.bounds(), ([0.0, 0.0, 0.0], [2.0, 2.0, 1.0]));
+        assert!(m.is_valid());
+        let dangling = StaticShape::Mesh { pose: Pose::flat(0.0, 0.0), vertices: Arc::from(vec![[0.0, 0.0, 0.0]]), triangles: Arc::from(vec![[0, 1, 2]]) };
+        assert!(!dangling.is_valid(), "a triangle naming a missing vertex");
+        // The command carries it shared, and removes it with None.
+        let cmd = DynCmd::SetStatic { world: 3, id: 9, shape: Some(Arc::new(b)) };
+        assert!(matches!(cmd, DynCmd::SetStatic { shape: Some(_), .. }));
     }
 
     #[test]

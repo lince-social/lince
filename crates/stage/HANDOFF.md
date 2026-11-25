@@ -20,7 +20,7 @@ threads). Shared with render, additive edits only: `src/lib.rs`, `src/stage/mod.
 | Area | Where | State |
 | --- | --- | --- |
 | Keyboard: the Stage's xkb state, compose, repeat; the nested host's own `wl_seat` | `input/keyboard.rs`, `host/seat.rs`, `stage/input.rs` | built, tested (`tests/keyboard_null.rs`); DS-1–DS-6 |
-| Hit testing, presses by mode, implicit grabs, two hit maps per item (C12.3 "which map") | `stage/input.rs`, `input/hits.rs`, `input/gesture.rs` | built, tested (`tests/input_null.rs`); D-74, D-75 |
+| Hit testing, presses by mode, implicit grabs, two hit maps per item (C12.3 "which map"); an item with no map is opaque over its box; in edit mode a control keeps its press | `stage/input.rs`, `input/hits.rs`, `input/gesture.rs` | built, tested (`tests/input_null.rs`, `tests/elements_null.rs`); D-74, D-75, DS-28, DS-29 |
 | The router: ordered input, Content hand-offs, the barrier (C12.2) | `input/route.rs` | built, model-tested |
 | The wheel: native scrollers, `WHEEL` regions, zoom ×1.2 about the pointer, full scroll frames | `stage/input.rs`, `input/camera.rs` | built, tested; D-76, DS-4, DS-7 |
 | Focus slide (camera-follow) centred in the work rectangle | `stage/input.rs`, `shell/screen.rs` | built, tested; D-77, DS-16 |
@@ -32,9 +32,11 @@ threads). Shared with render, additive edits only: `src/lib.rs`, `src/stage/mod.
 | Elements Content declares itself: `UiEvent::ItemBlock`, `ShellRequest::Declare` | `shell/declare.rs` | built, tested (`tests/shell_null.rs`); DS-17 |
 | The physical session's host events (KMS host P-1 … P-10): presentable, output changed, session, touch, tablet, lid, cursor-only commits' Stage side, VT switch, LEDs, vblank time | `host/mod.rs`, `stage/input.rs` (`host_event`) | built, tested (`tests/host_null.rs`); DS-20; the clock side of cursor-only commits is render's |
 | Held-back geometry: a press reads what its output shows (C12.3) | `input/held.rs`, `stage/input.rs` | built, tested (`tests/input_null.rs`); DS-21; Dynamics poses sampled in compose wait for render's hook |
-| Demand during motion: nearest first, Live only at rest and inside the core | `shell/view.rs` | built, tested (unit); DS-22 |
+| Demand during motion: nearest first, Live only at rest and inside the core; sent again when the scale moves at the same level | `shell/view.rs` | built, tested (unit); DS-22, DS-27 (compose forwards `rescale`) |
 | Input-to-frame latency traces, split by stage | `input/latency.rs`, `stage/input.rs` | built, tested (`tests/latency_null.rs`); measured on the null host; DS-23 |
-| Watchdog | `watchdog.rs` | built; D-78 |
+| Watchdog: each overrun says where the thread's time went (CPU, run queue, blocked, major faults) and what it was doing at each look (running, or asleep in which kernel function and system call) | `watchdog.rs`, `lince_wire::watchdog` | built, tested (unit); D-78, DS-30 |
+| The `Camera` request by element and the zoom report by canvas workspace | `stage/input.rs` | built, tested (`tests/shell_null.rs`); DS-25 |
+| Static colliders on the wire for Dynamics (`StaticShape`, `DynCmd::SetStatic`); the sender is render's | `lince_wire::dynamics` | types and unit test |
 
 ### Building and testing
 
@@ -55,16 +57,20 @@ measurement is an ignored test, run under the measuring lock (07 §4):
 
 ### Next steps, in order
 
-1. Input-to-frame latency: the fixes the split points at (DS-23), then the same split on the
+1. The Program's stalls (H3's zoom, the drag): read the overrun fields of DS-30 from a rerun. If
+   the long units are blocked with major faults, the frontend's memory is being reclaimed; the
+   remedy is at launch (its own cgroup with `memory.swap.max = 0` and `memory.low`, or
+   `mlockall` with a memlock limit for the session), not in the frame code.
+2. Input-to-frame latency: the fixes the split points at (DS-23), then the same split on the
    headless GPU host and the nested host (render's proof drives them).
-2. Tooltip events and placement (`ShellRequest::Tooltip`), value dragging (`hit_flags::VALUE`,
-   `UiEvent::Value`), the `Camera` request and the zoom report for the zoom percentage.
-3. The selection model (`05al`): selection flag and list, Ctrl+right rectangle, companions, the
+3. Tooltip events and placement (`ShellRequest::Tooltip`), value dragging (`hit_flags::VALUE`,
+   `UiEvent::Value`); the patches are drafted.
+4. The selection model (`05al`): selection flag and list, Ctrl+right rectangle, companions, the
    marks stream's outlines.
-4. Touch panning and multi-touch shell gestures on the canvas; the nested host's touch, gestures,
+5. Touch panning and multi-touch shell gestures on the canvas; the nested host's touch, gestures,
    relative pointer and cursor shape.
-5. `InAreas` for grid and groups owners; dormant cards' titles drawn without Content.
-6. Saving the scene's `Pin` for pinned elements' gestures once the Program's scene type has the
+6. `InAreas` for grid and groups owners; dormant cards' titles drawn without Content.
+7. Saving the scene's `Pin` for pinned elements' gestures once the Program's scene type has the
    offset.
 
 ### Known issues
@@ -72,6 +78,11 @@ measurement is an ignored test, run under the measuring lock (07 §4):
 - Placement rows are never recycled (a hidden window or a despawned card keeps its row): declared
   elements are reused by declaring their id again.
 - `tests/images_null.rs` (render's) timed out once under load while the suite ran.
+- The Program's smoke run of 24 November 22:12 (`target/next-runs/g-smoke/cards.json`) had
+  compose units of 0.6–1.9 s whose frames used at most 18 ms of Stage CPU, with Content and
+  Dynamics stalling in turn and the backend's SQLite taking 1–4 s per trivial statement: the
+  machine was under IO pressure, and it swaps (35 M pages swapped in since boot). The suspicion
+  is reclaimed memory faulted back in; not yet proven, DS-30's fields will tell.
 
 ## Stage · render
 

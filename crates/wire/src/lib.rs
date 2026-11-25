@@ -81,7 +81,8 @@ pub mod watchdog;
 pub use cards::{AreaDef, Arrangement, NO_GROUP, SpawnMode, SpawnRow};
 pub use dynamics::{
     AreaChange, AreaId, AreaRules, AreaSpec, Axis, BatchId, BodyChange, BodyKind, BodySpec, Change, Conflict, DT, Decimal, DynCmd, DynContentEvent, DynEvent, Edge, Force, ForceKind, ForceLaw, GraphLayout,
-    GroupId, Immunity, Influence, InfluenceLine, PauseReason, Pose, PoseSnapshot, QuantityOp, Reach, RecordKey, RecordSet, Row, Rule, Shape, Sort, TICK_HZ, TICK_NS, Vel, WorldId, WorldSettings, body_flags,
+    GroupId, Immunity, Influence, InfluenceLine, PauseReason, Pose, PoseSnapshot, QuantityOp, Reach, RecordKey, RecordSet, Row, Rule, Shape, Sort, StaticId, StaticShape, TICK_HZ, TICK_NS, Vel, WorldId, WorldSettings,
+    body_flags,
 };
 pub use event::{AccessAction, FreeMsg, ImeEvent, ItemId, Keysym, Lod, Mods, PenSample, PointerKind, PointerSource, UiEvent, WindowId, button};
 pub use fonts::{Face, FontDb};

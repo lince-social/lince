@@ -61,6 +61,8 @@ pub enum SurfaceCtl {
     CommitExplicit { surface: u64, commit: Commit, sync: Option<crate::surfaces::ExplicitSync>, release_unused: Vec<crate::surfaces::SyncPoint> },
     /// `Stage::set_window_capture_allowed`.
     AllowWindowCapture { window: u32, allowed: bool },
+    /// `Stage::set_opaque_region`.
+    OpaqueRegion { surface: u64, rects: Vec<[i32; 4]> },
 }
 
 /// Driver → Stage: what the proof's scenarios and tests do to the Stage. Stands in for device

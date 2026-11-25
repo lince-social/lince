@@ -233,10 +233,23 @@ impl<H: Host> Stage<H> {
                 let ws = &self.shell.workspaces[wsi];
                 let items = &self.items;
                 let pl = &self.shell.placements;
+                let surfaces = &self.surfaces;
                 let opaque = |row: Row| match pl.content[row as usize] {
                     ContentRef::Native(i) => items.get(i as usize).and_then(|it| it.opaque).map(|r| owner_world_rect(pl, row, &r)),
-                    // A window's opaque region comes with the Compositor's opaque-region support.
-                    ContentRef::Window(_) | ContentRef::None => None,
+                    // A window hides what lies below its root surface when that is opaque (by its
+                    // format or its opaque region), exactly over that surface; not when rotated,
+                    // translucent or hidden.
+                    ContentRef::Window(w) => surfaces.windows.get(w as usize).and_then(|win| win.occluder).and_then(|r| {
+                        let i = row as usize;
+                        let pose = &pl.resolved[i];
+                        if pose.is_rotated() || pl.opacity.get(i).is_none_or(|&a| a < 1.0) || pl.flags.get(i).is_some_and(|f| f & crate::shell::placements::pl_flags::HIDDEN != 0) {
+                            return None;
+                        }
+                        let (origin, m0, m1) = crate::shell::placements::frame_of(pose, pl.half_ext[row as usize]);
+                        let (x0, y0) = (origin[0] + (m0[0] * r[0]) as f64, origin[1] + (m1[1] * r[1]) as f64);
+                        Some(crate::geom::DRect { x0, y0, x1: x0 + (m0[0] * r[2]) as f64, y1: y0 + (m1[1] * r[3]) as f64 })
+                    }),
+                    ContentRef::None => None,
                 };
                 view.update(pl, &ws.members, &ws.z_list, opaque, &mut self.demand_scratch);
                 // One coalesced Demand per content whose level over all views changed (W4: a
@@ -624,7 +637,7 @@ impl<H: Host> Stage<H> {
         let (vi, row, win) = window?;
         let wc = self.surfaces.windows.get(win as usize).filter(|wc| wc.mapped && wc.tree.len() == 1)?;
         let ts = wc.tree[0];
-        let (buffer, size, opaque) = self.surfaces.direct_buffer(ts.surface)?;
+        let (buffer, size, opaque) = self.surfaces.direct_buffer(ts.surface, ts.size)?;
         if !opaque || size != [w, h] {
             return None;
         }

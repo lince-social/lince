@@ -1084,6 +1084,13 @@ impl<H: Host> Stage<H> {
             self.host_event(*ev);
         }
         self.host_events = events;
+        // Planes a host gave up without a flip (an output paused or unplugged): their program
+        // buffers go back now (P-11).
+        if !self.surfaces.planes.held.is_empty() {
+            for o in 0..self.outputs.len() {
+                self.planes_flipped(o);
+            }
+        }
         self.arm_dirty(now_ns());
     }
 

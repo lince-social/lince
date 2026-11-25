@@ -217,6 +217,10 @@ pub(crate) struct WindowContent {
     /// Views whose draw list includes the window (bit per view id below 64).
     pub views: u64,
     pub mapped: bool,
+    /// What of the window hides what lies below it, window-local logical px (x, y, w, h): its
+    /// root surface while that is shown and opaque (`Surfaces::window_opaque`). Kept by
+    /// `refresh_occluder`; a change re-runs the views' occlusion (02a §2.2).
+    pub occluder: Option<[f32; 4]>,
 }
 
 /// Program surfaces, their buffers and windows.
@@ -252,6 +256,12 @@ pub(crate) struct Surfaces {
     pub(crate) sync_errors: u64,
     /// Program buffers on the host's display planes (P-11).
     pub(crate) planes: Planes,
+    /// Each surface's opaque region (`wl_surface.set_opaque_region`), surface-local logical px:
+    /// a surface whose region covers it is opaque whatever its format (occlusion, direct scan-out).
+    opaque: HashMap<u64, Vec<[i32; 4]>>,
+    /// Regions set since the surface's last commit: double-buffered as Wayland's, they take
+    /// effect when that commit's buffer is latched (an empty one: nothing opaque).
+    opaque_pending: HashMap<u64, Vec<[i32; 4]>>,
 }
 
 /// Program buffers on the host's display planes (P-11): a buffer a plane shows is given back to its
@@ -277,10 +287,11 @@ impl Surfaces {
         }
     }
 
-    /// The dmabuf surface `surface` shows now, its size and whether it has no alpha (an opaque
-    /// format, rows top to bottom): what the plane step may put on a plane (P-11). `None` for a
-    /// shared-memory surface, an inverted buffer or one whose description was not kept.
-    pub(crate) fn direct_buffer(&self, surface: u64) -> Option<(u64, [u32; 2], bool)> {
+    /// The dmabuf surface `surface` shows now, its size and whether it is opaque (a format
+    /// without alpha, or an opaque region over all of `size`, its logical size): what the plane
+    /// step may put on a plane (P-11). `None` for a shared-memory surface, an inverted buffer or one
+    /// whose description was not kept.
+    pub(crate) fn direct_buffer(&self, surface: u64, size: [f32; 2]) -> Option<(u64, [u32; 2], bool)> {
         let buffer = self.surfaces.get(&surface)?.current?;
         let b = self.buffers.get(&buffer)?;
         let BufKind::Dmabuf { desc: Some(desc), .. } = &b.kind else {
@@ -289,8 +300,31 @@ impl Surfaces {
         if b.y_inverted {
             return None;
         }
-        let opaque = matches!(desc.fourcc, drm_format::XRGB8888 | drm_format::XBGR8888);
+        let opaque = matches!(desc.fourcc, drm_format::XRGB8888 | drm_format::XBGR8888) || self.region_covers(surface, size);
         Some((buffer, b.size, opaque))
+    }
+
+    /// Whether surface `surface`'s opaque region covers a surface of logical `size`.
+    fn region_covers(&self, surface: u64, size: [f32; 2]) -> bool {
+        self.opaque.get(&surface).is_some_and(|rects| rects.iter().any(|r| r[0] <= 0 && r[1] <= 0 && (r[0] + r[2]) as f32 >= size[0] && (r[1] + r[3]) as f32 >= size[1]))
+    }
+
+    /// The rectangle of window `w` (window-local logical px: x, y, w, h) that is opaque and shown:
+    /// its root surface, when that surface shows something and is opaque by format or region. An
+    /// occluder for what lies below it (02a §2.2).
+    pub(crate) fn window_opaque(&self, w: u32) -> Option<[f32; 4]> {
+        let win = self.windows.get(w as usize).filter(|win| win.mapped)?;
+        let t = win.tree.first()?;
+        let s = self.surfaces.get(&t.surface)?;
+        if s.tex == 0 {
+            return None;
+        }
+        let format_opaque = s.current.and_then(|b| self.buffers.get(&b)).is_some_and(|b| match &b.kind {
+            BufKind::Dmabuf { desc: Some(desc), .. } => matches!(desc.fourcc, drm_format::XRGB8888 | drm_format::XBGR8888),
+            BufKind::Shm(d) => matches!(d.fourcc, drm_format::XRGB8888 | drm_format::XBGR8888),
+            _ => false,
+        });
+        (format_opaque || self.region_covers(t.surface, t.size)).then_some([t.offset[0], t.offset[1], t.size[0], t.size[1]])
     }
 }
 
@@ -391,6 +425,10 @@ impl Surfaces {
 }
 
 /// The whole of a `size` buffer as one rectangle.
+/// A commit's damage rectangles reach the outputs one by one up to this many; more are their
+/// bounding box (an output keeps a handful of rectangles before it redraws their box anyway).
+const MAX_SEPARATE_DAMAGE: usize = 4;
+
 fn full(size: [u32; 2]) -> [i32; 4] {
     [0, 0, size[0] as i32, size[1] as i32]
 }
@@ -538,6 +576,42 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    /// `wl_surface.set_opaque_region` of surface `surface`, in surface-local logical px; call it
+    /// before the commit it belongs to (an empty region: nothing opaque). A surface whose region
+    /// covers it is opaque whatever its buffer's format: it hides what lies below it, and a
+    /// fullscreen one may be scanned out directly (P-11).
+    pub fn set_opaque_region(&mut self, surface: u64, rects: &[[i32; 4]]) {
+        self.surfaces.opaque_pending.insert(surface, rects.to_vec());
+    }
+
+    /// The region set before surface `surface`'s commit takes effect with it.
+    fn apply_opaque_region(&mut self, surface: u64) {
+        if let Some(rects) = self.surfaces.opaque_pending.remove(&surface) {
+            if rects.is_empty() {
+                self.surfaces.opaque.remove(&surface);
+            } else {
+                self.surfaces.opaque.insert(surface, rects);
+            }
+        }
+    }
+
+    /// Re-derives window `w`'s occluder. When it changed, the views showing its workspace re-run
+    /// their occlusion and the window's box is redrawn (what it hid may show now). O(1).
+    fn refresh_occluder(&mut self, w: u32) {
+        let now = self.surfaces.window_opaque(w);
+        let Some(win) = self.surfaces.windows.get_mut(w as usize) else {
+            return;
+        };
+        if win.occluder == now {
+            return;
+        }
+        win.occluder = now;
+        let (row, bounds) = (win.row, win.bounds);
+        let ws = self.shell.placements.workspace[row as usize];
+        self.shell.mark_placements_changed(ws);
+        self.damage_row(row, &bounds);
+    }
+
     /// `wl_surface.commit` of surface `surface` (the Compositor's id). Never blocks: a buffer
     /// with a readiness fence is shown once the fence signals; until then the previous one stays.
     pub fn commit(&mut self, surface: u64, commit: Commit) {
@@ -680,6 +754,10 @@ impl<H: Host> Stage<H> {
                     // their next vblank.
                     self.dirty_surface_outputs(surface);
                 }
+                self.apply_opaque_region(surface);
+                if let Some(w) = self.surfaces.window_of(surface) {
+                    self.refresh_occluder(w);
+                }
             }
             Attach::Detach => {
                 self.supersede_pending(surface, None);
@@ -701,6 +779,10 @@ impl<H: Host> Stage<H> {
                 }
                 self.refresh_foreign();
                 self.damage_surface_whole(surface);
+                self.apply_opaque_region(surface);
+                if let Some(w) = self.surfaces.window_of(surface) {
+                    self.refresh_occluder(w);
+                }
             }
         }
         self.arm_dirty(now_ns());
@@ -709,6 +791,8 @@ impl<H: Host> Stage<H> {
     /// The program destroyed a surface: its buffers are released once no frame samples them.
     pub fn destroy_surface(&mut self, surface: u64) {
         self.capture_window_gone(surface);
+        self.surfaces.opaque.remove(&surface);
+        self.surfaces.opaque_pending.remove(&surface);
         self.supersede_pending(surface, None);
         let last = self.gfx.last_submitted();
         let Some(s) = self.surfaces.surfaces.remove(&surface) else {
@@ -741,7 +825,7 @@ impl<H: Host> Stage<H> {
         let row = self.shell.add_placement(workspace, pose, [size[0] * 0.5, size[1] * 0.5, 0.0], 0, Authority::Authored)?;
         self.tables.roots.write(row, self.shell.placements.root(row));
         let id = self.surfaces.windows.len() as u32;
-        self.surfaces.windows.push(WindowContent { row, tree: Vec::new(), chunk: ArenaRange::EMPTY, bounds: Rect::from_xywh(0.0, 0.0, size[0], size[1]), views: 0, mapped: true });
+        self.surfaces.windows.push(WindowContent { row, tree: Vec::new(), chunk: ArenaRange::EMPTY, bounds: Rect::from_xywh(0.0, 0.0, size[0], size[1]), views: 0, mapped: true, occluder: None });
         self.shell.placements.content[row as usize] = ContentRef::Window(id);
         self.set_window_tree(id, size, tree);
         Some(id)
@@ -810,6 +894,7 @@ impl<H: Host> Stage<H> {
             }
         }
         self.damage_row(row, &old_bounds.union(&bounds));
+        self.refresh_occluder(window);
         self.capture_window_changed(window);
         self.arm_dirty(now_ns());
     }
@@ -829,6 +914,7 @@ impl<H: Host> Stage<H> {
             self.capture_window_gone(root);
         }
         self.set_hidden(row, true);
+        self.refresh_occluder(window);
         self.arm_dirty(now_ns());
     }
 
@@ -882,6 +968,7 @@ impl<H: Host> Stage<H> {
             C::Capture { frame, session, target, dst, damage, immediate } => self.capture(frame, session, target, dst, &damage, false, immediate),
             C::CancelCapture { frame } => self.cancel_capture(frame),
             C::AllowWindowCapture { window, allowed } => self.set_window_capture_allowed(window, allowed),
+            C::OpaqueRegion { surface, rects } => self.set_opaque_region(surface, &rects),
         }
     }
 
@@ -1134,7 +1221,9 @@ impl<H: Host> Stage<H> {
                 }
             }
             self.damage_surface(surface, &damage);
+            self.apply_opaque_region(surface);
             if let Some(w) = self.surfaces.window_of(surface) {
+                self.refresh_occluder(w);
                 self.capture_window_changed(w);
             }
         }
@@ -1193,11 +1282,14 @@ impl<H: Host> Stage<H> {
         if rects.is_empty() {
             return;
         }
-        let mut area = Rect::EMPTY;
-        for r in rects {
-            area = area.union(&Rect::from_xywh(t.offset[0] + r[0] as f32 * sx, t.offset[1] + r[1] as f32 * sy, r[2] as f32 * sx, r[3] as f32 * sy));
+        let (ox, oy) = (t.offset[0], t.offset[1]);
+        let local = |r: &[i32; 4]| Rect::from_xywh(ox + r[0] as f32 * sx, oy + r[1] as f32 * sy, r[2] as f32 * sx, r[3] as f32 * sy);
+        // Only what the program damaged: each rectangle on its own (a video and its progress bar
+        // are not their bounding box), up to a few; more are their box.
+        let areas: Vec<Rect> = if rects.len() <= MAX_SEPARATE_DAMAGE { rects.iter().map(local).collect() } else { vec![rects.iter().fold(Rect::EMPTY, |a, r| a.union(&local(r)))] };
+        for area in &areas {
+            self.damage_row(row, area);
         }
-        self.damage_row(row, &area);
     }
 
     /// Damages a surface's whole box in its window.

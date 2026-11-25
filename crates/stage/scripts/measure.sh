@@ -16,6 +16,7 @@
 #                                             and back to back; H1 at 60, 120 and 144 Hz)
 #                                             | h1prof (H1's GPU time by part) | startup (cold, warm)
 #                                             | deadline (fence deadlines on and off, 60 and 120 Hz)
+#                                             | programs (program windows at their own pace, 60 Hz)
 #        BIN=<path> overrides the proof binary (default target/next-stage/release/stage-proof)
 # Run from the repository root inside the development shell (it provides the Vulkan loader).
 set -u
@@ -184,6 +185,18 @@ for rep in 1 2 3; do
       wrun "ab-new-120-$rep" h1-synthetic --seconds 10 --hz 120 --one-output
       wrun "ab-gridonly-$rep" h1-synthetic --seconds 6 --hz 1000 --one-output --items 0 --edges 0
       wrun "ab-flatonly-$rep" h1-synthetic --seconds 6 --hz 1000 --one-output --items 0 --edges 0 --no-grid
+      ;;
+    programs)
+      # Program windows at their own pace at 60 Hz (they draw on their frame callbacks): one
+      # 480x270 window with the canvas idle, panned, and moving (H1); three while panned; one
+      # fullscreen (composed: the headless host has no display planes). The program's frames
+      # shown per second and their intervals, commit-to-shown latency, and the Stage's CPU and GPU
+      # per program frame.
+      wrun "pg-one-idle-$rep" program --seconds 10 --one-output
+      wrun "pg-one-pan-$rep" program --seconds 10 --one-output --canvas pan
+      wrun "pg-one-h1-$rep" program --seconds 10 --one-output --canvas h1
+      wrun "pg-three-pan-$rep" program --seconds 10 --one-output --producers 3 --canvas pan
+      wrun "pg-full-idle-$rep" program --seconds 10 --one-output --program-size full
       ;;
     h1ab2)
       # The class-specialised pipelines and the half-pixel shaft (DR-30, DR-28) against OLD_BIN

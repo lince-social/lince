@@ -126,7 +126,27 @@ def suite_figures(name):
     return figs + LATENCY
 
 
+PROGRAM = [
+    ("program frames shown per second", "result.programs.0.frames_shown_per_second"),
+    ("program shown interval p50 ms", "result.programs.0.shown_interval_ms.p50_ms"),
+    ("program shown interval p99 ms", "result.programs.0.shown_interval_ms.p99_ms"),
+    ("program intervals over 1.5 periods", "result.programs.0.intervals_over_one_and_a_half_periods"),
+    ("program commit to shown p50 ms", "result.programs.0.commit_to_shown_ms.p50_ms"),
+    ("program commit to shown p95 ms", "result.programs.0.commit_to_shown_ms.p95_ms"),
+    ("program commits discarded", "result.programs.0.commits_discarded"),
+    ("Stage CPU ms per program frame", "result.stage_cpu_ms_per_program_frame"),
+    ("Stage thread % of a core", "result.threads.stage.cpu_percent_of_a_core"),
+    ("canvas frames on time / due", "result.busy_output.share_on_time_of_due"),
+    ("canvas GPU p50 ms", "result.busy_output.gpu_ms.p50_ms"),
+    ("canvas GPU p95 ms", "result.busy_output.gpu_ms.p95_ms"),
+    ("whole-GPU busy share (RC6)", "result.resources.gpu_busy.whole_gpu_busy_share_from_rc6"),
+    ("Stage device render-engine share", "result.resources.gpu_busy.stage_device_render_engine_share"),
+]
+
+
 def figures_for(name):
+    if name.startswith("pg-"):
+        return PROGRAM
     if name.startswith("s-") or name.startswith("hz-"):
         return suite_figures(name)
     if "idle" in name:

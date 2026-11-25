@@ -122,6 +122,7 @@ program-surface path, program windows in the suite at 60 Hz, then start-up and t
 | **The workload suite's fields and scenarios** (frame time at the display, resident and GPU memory, GPU busy share, latency split per input class; images, several programs, pointer pans, wheel zoom, startup, unpaced) | `proof/`, `scripts/measure.sh`, `scripts/summarize.py` | New (DR-27, DR-29); the suite tables themselves not taken yet |
 | **H1's GPU time:** arrows as shaft and head; glyphs culled before their path; pipelines specialised to the edge and proxy streams; the vertex stage's spills gone | `shaders/prim.wgsl`, `scene/drawlist.rs`, `scene/types.rs`, `gpu/frame.rs`, `gpu/pipelines.rs` | New (DR-28, DR-30), measured below |
 | **The plane step (P-11): direct scan-out** of a fullscreen opaque program (nothing composed); buffers given back only after the display lets them go; the `Host` plane items and `has_cursor_plane` (additive, approved), host-drm's delegation | `stage/compose.rs` (`plane_step`, `direct_candidate`), `stage/windows.rs` (`Planes`), `scene/damage.rs` (`frame_scanned_out`), shared `host/mod.rs`, `crates/host-drm/src/host/mod.rs` | New (DR-31), tested on the null host (`planes_null`) and host-drm's mocks; overlay planes not built |
+| **The program-surface path, audited:** damage per rectangle (up to four); opaque regions (`Stage::set_opaque_region`, double-buffered with the commit); opaque windows as occluders (each window's `occluder`, refreshed at latch, detach, tree and unmap, re-running the views' occlusion when it changes); plane buffers given back when a host lets them go without a flip; a scenario of programs at their own pace (`program`: frame callbacks, presentation feedback, commit-to-shown latency) | `stage/windows.rs`, `stage/compose.rs`, `proof/scenarios.rs` | New (DR-32), tested on the null host (`occlusion_null`, `planes_null`); `program` not yet run |
 
 ### Building, testing, measuring
 
@@ -197,28 +198,44 @@ Nothing of render's.
 
 ### Next steps, in order
 
-1. **P-11, overlay planes for video** (direct scan-out is built, DR-31): offer the topmost windows
-   with nothing above them; leave a window that went to an overlay out of the composed frame
-   (damage its rectangle when it goes on or off the plane); commit the overlay alone when only the
-   program changed (no composition for a video frame). Then tearing and variable refresh for
-   fullscreen games, with the Compositor (scan-out tranches of dmabuf feedback, tearing control).
-2. **The program-surface path, audited:** zero-copy dmabuf sampling, damage limited to what the
-   program damaged, a commit in constant time that never waits on Content, Dynamics or layout,
-   shown at the next frame its output can show, nothing else composed while a program is
-   fullscreen.
-3. **Program windows in the suite at 60 Hz** (canvas idle and panning): the program's own pacing,
-   commit-to-shown latency, the Stage's CPU and GPU per program frame (`--producer`,
-   `--producers N`; the Compositor's nested harness compares with Niri).
-4. Start-up cold and warm (`measure.sh startup`); then the suite batches `suite-2d` and
-   `suite-mix` (they run as written; the b2b runs use `--unpaced`).
-5. H1, next cost: the background's fill (a third of the frame): a cleared target plus the grid's
-   lines only, keeping partial redraw equal to full redraw (clear the damaged rectangles too).
-6. Package F's remainder (splats and OverBlit, shadows, FlatSplatLayer, camera input with
+The Compositor's audit (225c66bc), folded into the program-surface audit, in the coordinator's
+order; then overlays and the program windows in the suite.
+
+1. **Viewport crops:** `Commit.source: Option<[f32; 4]>` (buffer px) and the buffer transform,
+   turned into a UV rect in `SurfaceGpu` (a 1920×1088 decoder buffer cropped to 1080 rows shows
+   uncropped and squished today). A GPU path: lavapipe and validation first.
+2. **FIFO and commit timing (S-10):** `target_time` and FIFO barriers in `surfaces::Commit`,
+   honoured by the latch (a queue of content updates instead of the newest one), so lince-next can
+   turn `content_timing` on (Mesa's WSI uses fifo-v1 when offered).
+3. **No per-frame work over every surface:** per-output lists of the shown surfaces owing frame
+   callbacks or feedback (`surfaces_shown`, `surfaces_want_frame`, `surfaces_completed`), the
+   foreign-texture set updated at latch instead of rebuilt and sorted, a free list for watches,
+   timeline handles cached for explicit sync. Measured at 1, 10 and 50 windows (`program
+   --producers N`): the cost must not grow with N.
+4. **Per-commit hints:** `presentation_hint` (Vsync | Async: an async flip while scanned out) and
+   `content_type` (None | Photo | Video | Game: Video and Game prefer overlays and scan-out).
+5. **Scan-out tranches:** while a surface is a direct scan-out candidate,
+   `set_surface_dmabuf_feedback(root, Some(vec![DmabufTranche { target_device, scanout: true,
+   formats }]))` with the primary plane's IN_FORMATS; `None` after.
+6. **P-11, overlay planes for video** (direct scan-out is built, DR-31). The worth of an overlay is
+   a program frame with no composition at all, which needs an overlay-only commit on the KMS host
+   (the primary plane's last framebuffer kept, the planned overlays updated): host-drm has none
+   (its `present` carries overlays only with a composed frame). Then: offer the topmost windows
+   with nothing above them, leave a window on an overlay out of the composed frame, damage its
+   rectangle when it goes on or off the plane. Then tearing and variable refresh for fullscreen
+   games, with the Compositor.
+7. **Program windows in the suite at 60 Hz:** `measure.sh programs` (one window idle, panned and
+   beside a moving H1; three panned; one fullscreen). Run `program` on lavapipe first.
+8. **The glue passes opaque regions** (`Stage::set_opaque_region`, DR-32): the Compositor and the
+   Program, so real clients (alpha formats with an opaque region) are scanned out and occlude.
+9. Start-up cold and warm (`measure.sh startup`); the suite batches `suite-2d` and `suite-mix`;
+   H1's background fill (a cleared target plus the grid's lines, partial redraw equal to full);
+   Package F's remainder (splats and OverBlit, shadows, FlatSplatLayer, camera input with
    collision and the static-collider sender beside `Colliders::from_world`, picking, layers remade
    on view resize); the clock (the pan latch lead, held-back Dynamics poses as a per-output
    snapshot); the open list (Unsupported-buffer notice, thumb chains below 0.5×, 15 Hz callbacks
-   below 0.25×, window opaque regions, FB_DAMAGE_CLIPS from the frame's damage, the `round` batch
-   once CAP_SYS_NICE is granted).
+   below 0.25×, FB_DAMAGE_CLIPS from the frame's damage, the `round` batch once CAP_SYS_NICE is
+   granted).
 
 ### Known issues
 

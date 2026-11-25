@@ -281,6 +281,27 @@ fn a_window_with_alpha_or_not_covering_the_output_is_composed() {
 }
 
 #[test]
+fn a_buffer_with_alpha_whose_opaque_region_covers_it_is_scanned_out() {
+    let mut r = start();
+    r.import(1, drm_format::ARGB8888);
+    map(&mut r, [400.0, 240.0], [W as f32, H as f32]);
+    // What Vulkan's and most toolkits' opaque windows do: an alpha format, an opaque region over
+    // all of the surface.
+    r.surface(SurfaceCtl::OpaqueRegion { surface: SURFACE, rects: vec![[0, 0, W as i32, H as i32]] });
+    r.commit(1, 1);
+    std::thread::sleep(Duration::from_millis(30));
+    r.commit(1, 2);
+    assert!(r.wait(Duration::from_secs(2), |_, sh| directs(&sh.seen).contains(&1)), "scanned out: {:?}", r.seen());
+    // A region that leaves a strip out: composed again.
+    r.surface(SurfaceCtl::OpaqueRegion { surface: SURFACE, rects: vec![[0, 0, W as i32, H as i32 - 1]] });
+    let n = r.seen().len();
+    r.commit(1, 3);
+    assert!(r.wait(Duration::from_secs(2), |_, sh| sh.seen[n..].iter().any(|s| matches!(s, Seen::Frame(_)))), "composed: {:?}", r.seen());
+    assert!(directs(&r.seen()[n..]).is_empty());
+    r.stop();
+}
+
+#[test]
 fn composition_resumes_and_the_plan_is_cleared_when_the_window_moves() {
     let mut r = start();
     r.import(1, drm_format::XRGB8888);

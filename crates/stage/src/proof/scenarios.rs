@@ -71,6 +71,10 @@ pub struct Options {
     /// Frames back to back (DR-29): a 1 kHz busy output whose clock composes as soon as the
     /// previous frame flipped. The frame rate is then the Stage's headroom.
     pub unpaced: bool,
+    /// `program`: the programs' buffer size; `Some((0, 0))`: the output's size.
+    pub program_size: Option<(u32, u32)>,
+    /// `program`: the canvas beside the programs: `idle`, `pan` or `h1`.
+    pub canvas: String,
 }
 
 impl Default for Options {
@@ -101,6 +105,8 @@ impl Default for Options {
             pictures: None,
             grid: true,
             unpaced: false,
+            program_size: None,
+            canvas: "idle".into(),
         }
     }
 }
@@ -1191,6 +1197,243 @@ pub fn startup(opts: &Options) -> Result<Value, String> {
     Ok(Value::Object(m))
 }
 
+/// A program window that paces itself as a well-behaved Wayland client does: it renders and commits
+/// its next frame when the frame callback of its last one arrives (with presentation feedback),
+/// into the first of its three buffers the Stage has released.
+struct PacedProgram {
+    p: crate::gpu::producer::SyntheticProducer,
+    size: [u32; 2],
+    slow: bool,
+    surface: u64,
+    first_buffer: u64,
+    free: std::collections::VecDeque<usize>,
+    /// A frame callback arrived (or none was asked yet): the next frame may be drawn.
+    may_draw: bool,
+    frame: u64,
+    /// Commits not yet presented or discarded: (serial, commit time).
+    open: std::collections::VecDeque<(u64, Ns)>,
+    stats: PacedStats,
+}
+
+#[derive(Default)]
+struct PacedStats {
+    committed: u64,
+    presented: Vec<(u64, Ns, Ns)>,
+    discarded: u64,
+    no_buffer: u64,
+}
+
+impl PacedProgram {
+    /// Program `k` of `of` with buffers of `size`, mapped 1:1 at the busy view's zoom: a single
+    /// program the size of the output covers it exactly; otherwise windows sit across the middle.
+    fn start(rig: &mut Rig, k: usize, of: usize, size: [u32; 2], slow: bool) -> Result<PacedProgram, String> {
+        use crate::stage::proto::SurfaceCtl;
+        let p = crate::gpu::producer::SyntheticProducer::new(size[0], size[1], 3).map_err(|e| format!("program: {e}"))?;
+        let surface = 100 + k as u64;
+        let first_buffer = 1000 + k as u64 * 8;
+        for i in 0..p.buffers() {
+            let (tx, rx) = std::sync::mpsc::channel();
+            rig.send(StageCtl::Surface(SurfaceCtl::ImportDmabuf { buffer: first_buffer + i as u64, desc: p.desc(i).map_err(|e| e.to_string())?, reply: Some(tx) }));
+            rx.recv_timeout(Duration::from_secs(5)).map_err(|_| "no import reply")?.map_err(|e| format!("import: {e}"))?;
+        }
+        let info = rig.info.clone();
+        let (ow, oh) = (info.outputs[0].width, info.outputs[0].height);
+        let units = [size[0] as f32 / info.zoom as f32, size[1] as f32 / info.zoom as f32];
+        let (x, y) = if of <= 1 && size == [ow, oh] {
+            (info.centre[0], info.centre[1])
+        } else if of <= 1 {
+            (info.centre[0] + 0.2 * ow as f64 / info.zoom, info.centre[1])
+        } else {
+            let t = k as f64 / (of - 1) as f64;
+            (info.centre[0] + (t - 0.5) * 0.6 * ow as f64 / info.zoom, info.centre[1] + ((k % 2) as f64 - 0.5) * 0.3 * oh as f64 / info.zoom)
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        rig.send(StageCtl::Surface(SurfaceCtl::MapWindow {
+            workspace: 0,
+            pose: crate::shell::placements::Pose::flat(x, y),
+            size: units,
+            tree: vec![crate::surfaces::TreeSurface { surface, offset: [0.0, 0.0], size: units }],
+            reply: tx,
+        }));
+        rx.recv_timeout(Duration::from_secs(5)).map_err(|_| "no map reply")?.ok_or("window not mapped")?;
+        // Its pixels are opaque, and it says so as Vulkan's WSI does for an opaque swapchain: an
+        // alpha format with an opaque region over the whole surface (DR-32).
+        rig.send(StageCtl::Surface(SurfaceCtl::OpaqueRegion { surface, rects: vec![[0, 0, units[0].ceil() as i32, units[1].ceil() as i32]] }));
+        Ok(PacedProgram { free: (0..p.buffers()).collect(), p, size, slow, surface, first_buffer, may_draw: true, frame: 0, open: Default::default(), stats: PacedStats::default() })
+    }
+
+    /// Draws and commits the next frame if its callback came and a buffer is free.
+    fn step(&mut self, rig: &mut Rig) {
+        use crate::stage::proto::SurfaceCtl;
+        use crate::surfaces::{Attach, Commit};
+        if !self.may_draw {
+            return;
+        }
+        let Some(i) = self.free.pop_front() else {
+            self.stats.no_buffer += 1;
+            return;
+        };
+        self.frame += 1;
+        let k = self.frame as f32;
+        let at = [((self.frame * 4) % (self.size[0] as u64 - 64)) as u32, ((self.frame * 2) % (self.size[1] as u64 - 64)) as u32];
+        let extra = if self.slow { PRODUCER_SLOW_CLEARS } else { 0 };
+        match self.p.render(i, [0.2 + 0.2 * (k * 0.05).sin().abs(), 0.25, 0.35, 1.0], [1.0, 0.8, 0.2, 1.0], at, extra) {
+            Ok(ready) => {
+                let t = now_ns();
+                rig.send(StageCtl::Surface(SurfaceCtl::Commit {
+                    surface: self.surface,
+                    commit: Commit { serial: self.frame, attach: Attach::Buffer(self.first_buffer + i as u64), damage: vec![[0, 0, self.size[0] as i32, self.size[1] as i32]], ready: Some(ready), wants_frame: true, wants_feedback: true },
+                }));
+                self.open.push_back((self.frame, t));
+                self.may_draw = false;
+                self.stats.committed += 1;
+            }
+            Err(_) => self.free.push_back(i),
+        }
+    }
+}
+
+/// `program`: program windows at their own pace (`05-staged-plan.md`, "Programs' windows keep their
+/// native performance"): each renders on its frame callbacks with presentation feedback, beside the
+/// H1 scene idle (`--canvas idle`), panned (`pan`) or moving (`h1`). Reports, per program, the frames
+/// shown per second and their intervals (its pacing), commit-to-shown latency and dropped commits;
+/// and the Stage's CPU and GPU per program frame. `--program-size WxH` (or `full`, the output's
+/// size), `--producers N`, `--producer slow`.
+pub fn program(opts: &Options) -> Result<Value, String> {
+    let seconds = if opts.seconds > 0.0 { opts.seconds } else { 15.0 };
+    let mut rig = Rig::start(rig_config(opts))?;
+    let bring_up_ms = bring_up(&rig)?;
+    wait_pipelines(&rig);
+    wait_shown(&mut rig)?;
+    let period = rig.info.outputs[0].period_ns;
+    let outputs = rig.info.outputs.len();
+    let info = rig.info.clone();
+    let size = match opts.program_size {
+        Some((0, 0)) => [info.outputs[0].width, info.outputs[0].height],
+        Some((w, h)) => [w, h],
+        None => [PRODUCER_W, PRODUCER_H],
+    };
+    let n = opts.producers.max(1);
+    let mut programs = Vec::with_capacity(n);
+    for k in 0..n {
+        programs.push(PacedProgram::start(&mut rig, k, n, size, opts.producer == Some(true))?);
+    }
+    match opts.canvas.as_str() {
+        "pan" => {
+            let width_units = info.outputs[0].width as f64 / info.zoom;
+            rig.send(StageCtl::Sweep { view: info.view, x0: info.centre[0] - 0.4 * width_units, x1: info.centre[0] + 0.4 * width_units, speed: 600.0 / info.zoom });
+        }
+        "h1" => {
+            rig.send(StageCtl::Dynamics { awake: true });
+            rig.wait_until(Duration::from_secs(5), |s| s.dyn_awake.load(Ordering::Relaxed));
+        }
+        _ => {}
+    }
+    // The programs' loop: events, then whoever may draw draws. A millisecond's poll, as a client's
+    // event loop would wake on its socket.
+    let run = |rig: &mut Rig, programs: &mut Vec<PacedProgram>, secs: f64| {
+        let end = std::time::Instant::now() + Duration::from_secs_f64(secs);
+        while std::time::Instant::now() < end {
+            let events: Vec<crate::surfaces::SurfaceEvent> = rig.status.surface_events.lock().map(|mut e| e.drain(..).collect()).unwrap_or_default();
+            for e in events {
+                use crate::surfaces::SurfaceEvent as E;
+                match e {
+                    E::Release { buffer } => {
+                        if let Some(p) = programs.iter_mut().find(|p| buffer >= p.first_buffer && buffer < p.first_buffer + 8) {
+                            p.free.push_back((buffer - p.first_buffer) as usize);
+                        }
+                    }
+                    E::FrameDone { surface, .. } => {
+                        if let Some(p) = programs.iter_mut().find(|p| p.surface == surface) {
+                            p.may_draw = true;
+                        }
+                    }
+                    E::Presented { surface, through, time_ns, .. } => {
+                        if let Some(p) = programs.iter_mut().find(|p| p.surface == surface) {
+                            while p.open.front().is_some_and(|&(s, _)| s <= through) {
+                                if let Some((serial, t)) = p.open.pop_front() {
+                                    p.stats.presented.push((serial, t, time_ns));
+                                }
+                            }
+                        }
+                    }
+                    E::Discarded { surface, through } => {
+                        if let Some(p) = programs.iter_mut().find(|p| p.surface == surface) {
+                            while p.open.front().is_some_and(|&(s, _)| s <= through) {
+                                p.open.pop_front();
+                                p.stats.discarded += 1;
+                            }
+                        }
+                    }
+                }
+            }
+            for p in programs.iter_mut() {
+                p.step(rig);
+            }
+            std::thread::sleep(Duration::from_micros(500));
+        }
+    };
+    run(&mut rig, &mut programs, 2.0);
+    for p in programs.iter_mut() {
+        p.stats = PacedStats::default();
+    }
+    let a = sample(&rig);
+    run(&mut rig, &mut programs, seconds);
+    let b = sample(&rig);
+    match opts.canvas.as_str() {
+        "pan" => rig.send(StageCtl::SweepStop { view: info.view }),
+        "h1" => rig.send(StageCtl::Dynamics { awake: false }),
+        _ => {}
+    }
+    let window_s = (b.t - a.t) as f64 * 1e-9;
+    let per_program: Vec<Value> = programs
+        .iter()
+        .map(|p| {
+            let shown: Vec<Ns> = p.stats.presented.iter().map(|x| x.2).collect();
+            let intervals: Vec<u64> = shown.windows(2).map(|w| w[1].saturating_sub(w[0])).collect();
+            let late = intervals.iter().filter(|&&d| d > period + period / 2).count();
+            json!({
+                "size": p.size,
+                "frames_committed": p.stats.committed,
+                "frames_shown": shown.len(),
+                "frames_shown_per_second": round(shown.len() as f64 / window_s.max(1e-9), 2),
+                "commits_discarded": p.stats.discarded,
+                "waits_for_a_free_buffer": p.stats.no_buffer,
+                "commit_to_shown_ms": ms_summary(p.stats.presented.iter().map(|x| x.2.saturating_sub(x.1)).collect()),
+                "shown_interval_ms": ms_summary(intervals),
+                "intervals_over_one_and_a_half_periods": late,
+            })
+        })
+        .collect();
+    let program_frames: u64 = programs.iter().map(|p| p.stats.presented.len() as u64).sum();
+    drop(programs);
+    let settled = settle(&rig, outputs).is_ok();
+    let (threads, _) = thread_deltas(&a, &b);
+    let resources = resource_fields(&a.res, &b.res, &rig.stage_drm);
+    let mut m = describe(&rig, "program");
+    let report = finish(rig, opts)?;
+    let stats = frame_stats(&report.stage.frames[0], a.t, b.t, period);
+    let stage_cpu_ms = threads["stage"]["cpu_ms"].as_f64().unwrap_or(0.0);
+    m.insert(
+        "result".into(),
+        json!({
+            "window_s": round(window_s, 3),
+            "canvas": opts.canvas,
+            "programs": per_program,
+            "busy_output": stats,
+            "stage_cpu_ms_per_program_frame": if program_frames > 0 { round(stage_cpu_ms / program_frames as f64, 4) } else { 0.0 },
+            "direct_frames": report.stage.counters.direct_frames,
+            "threads": threads,
+            "resources": resources,
+            "settled_afterwards": settled,
+            "bring_up_ms": round(bring_up_ms, 1),
+            "notes": "The programs render on their own Vulkan devices, commit with sync files, and draw their next frame when the last one's frame callback arrives. Headless: no display planes, so a fullscreen program is composed.",
+        }),
+    );
+    m.insert("totals".into(), tail(&report));
+    Ok(Value::Object(m))
+}
+
 /// Runs a scenario by name.
 pub fn run(name: &str, opts: &Options) -> Result<Value, String> {
     match name {
@@ -1202,7 +1445,8 @@ pub fn run(name: &str, opts: &Options) -> Result<Value, String> {
         "zoom" => zoom(opts),
         "images" => images(opts),
         "startup" => startup(opts),
-        other => Err(format!("unknown scenario {other:?}; expected idle, h1-synthetic, pan, typing, zoom, images, startup or h2")),
+        "program" => program(opts),
+        other => Err(format!("unknown scenario {other:?}; expected idle, h1-synthetic, pan, typing, zoom, images, startup, program or h2")),
     }
 }
 

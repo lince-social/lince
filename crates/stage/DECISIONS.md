@@ -1449,6 +1449,42 @@ differently from what it says; **interim** something that stands in until a late
     lets it go; a buffer with alpha or a window off by a pixel is composed; composition resumes and
     the plan is cleared when the window no longer covers the output); host-drm's 96 mock tests.
 
+- **DR-32 — The program-surface path, audited** (the owner's "programs' windows keep their native
+  performance"; the coordinator's audit list).
+  - **Zero copy:** a dmabuf is imported once per `wl_buffer` and sampled where it is (D-67, D-68);
+    shared memory alone is copied, by a worker, only its damaged rows (D-69).
+  - **Constant time:** a commit is hash lookups, the pending buffer replaced, and the outputs that
+    show the window armed (`commit_with_release`: no scan over items, no allocation that grows with
+    windows); a latch touches only the committed surfaces. Nothing waits on Content, Dynamics or
+    layout: commits are handled at step 4 of the Stage's loop.
+  - **Shown at the next frame its output can show:** a ready buffer is latched by the next compose
+    of the outputs that show it; one with a fence once the fence signals (K2, D-70).
+  - **Damage limited to what the program damaged — fixed:** a commit's rectangles reached the
+    outputs as their bounding box; up to four now go one by one (a video and its progress bar are
+    not the window), more as their box (`MAX_SEPARATE_DAMAGE`).
+  - **Opaque regions — added:** `Stage::set_opaque_region(surface, rects)` (and
+    `SurfaceCtl::OpaqueRegion`), called by the glue before the commit it belongs to; double-buffered
+    as Wayland's, it takes effect when that commit's buffer is latched (at once for a commit without
+    a buffer). A surface whose region covers it counts as opaque whatever its format — what Vulkan's
+    WSI and most toolkits do for opaque windows (an alpha format plus an opaque region) — so such a
+    fullscreen program is scanned out directly too (DR-31). The Compositor and the Program's glue
+    have to pass it on.
+  - **Opaque windows hide what lies below — added:** a window whose root surface is opaque (format
+    or region) is an occluder of the view's occlusion pass (02a §2.2), exactly over that surface
+    (not when rotated, translucent or hidden): items wholly behind a maximised or fullscreen program
+    are not drawn. Each window keeps its `occluder`, re-derived in O(1) at latch, detach, a new tree
+    and unmap; when it changes, the views showing its workspace re-run their occlusion and the
+    window's box is redrawn, so what it hid shows again the moment it stops hiding it.
+  - **Plane buffers a host lets go without a flip** (an output paused or unplugged) go back to
+    their programs after the host's events.
+  - **With a program fullscreen the Stage composes nothing else:** by direct scan-out (DR-31) where
+    the host has planes; on a host without them the frame is the background and the window's quad
+    (what lies behind is occluded). Leaving the background out behind an opaque window is open.
+  - Tests: `occlusion_null` (an opaque window holds a terminal's frame requests behind it until it
+    detaches; a window with alpha hides nothing until its opaque region covers it, and stops when
+    the region goes); `planes_null` (an alpha buffer with a covering opaque region goes direct; a
+    region one row short is composed); `surfaces_null`, `frames_null`, `capture_null` unchanged.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

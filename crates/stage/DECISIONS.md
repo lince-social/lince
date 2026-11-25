@@ -858,6 +858,19 @@ differently from what it says; **interim** something that stands in until a late
   pose (asked). Clients and tests that press right after moving the camera or scrolling now find
   what the screen showed until the frame flips; tests wait for it (`settle`).
 
+- **DS-22 — Demand during motion: nearest first, Live only at rest and inside the core** (Content's
+  requests for a moving 1,000-card layout; C3 `demand`). Each view pass sends its demand changes
+  sorted by the distance of the row's centre from the camera's centre, nearest first, so Content,
+  which builds a pass's Live demands in the order given, builds the nearest first. A row is not
+  promoted to Live while its layout moves it (its root carries `GLIDE`: physics or a spring,
+  until it has been still for 150 ms) nor while it lies outside the core — the viewport grown by
+  half the fat margin; it asks for its summary meanwhile. A row that has Live keeps it anywhere in
+  the fat bounds while its scale stays above the lower threshold (the existing 0.8 hysteresis), so
+  cards sweeping past the edges or through the view are neither promoted nor released. When
+  `GLIDE` clears, the Stage marks the row's workspace as changed, so the next frame's view pass
+  promotes the rows that came to rest in view. Under `GlidePolicy::Snap` rows carry no `GLIDE`
+  and only the core rule applies.
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

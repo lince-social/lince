@@ -1990,6 +1990,8 @@ impl<H: Host> Stage<H> {
             let i = row as usize;
             if now.saturating_sub(self.shell.placements.last_move_ns[i]) >= thresholds::SETTLE_NS {
                 self.shell.placements.motion_flags[i] &= !root_flags::GLIDE;
+                // Its views look again: a row at rest in view may now be asked for Live (DS-22).
+                self.shell.mark_placements_changed(self.shell.placements.workspace[i]);
                 self.tables.roots.write(row, self.shell.placements.root(row));
                 let bounds = self.row_text_bounds(row);
                 self.damage_row(row, &bounds);

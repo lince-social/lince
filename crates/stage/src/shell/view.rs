@@ -7,7 +7,7 @@
 
 use super::placements::{Placements, Row, pl_flags};
 use crate::geom::{DRect, IRect, split_cell};
-use crate::scene::types::{ViewGpu, view_flags};
+use crate::scene::types::{ViewGpu, root_flags, view_flags};
 use crate::time::Ns;
 
 /// Level of detail of a placement in a view (crosses to Content in `Demand`).
@@ -296,6 +296,10 @@ impl View {
     ) -> bool {
         let world = self.world_rect();
         let fat = world.inflate_frac(thresholds::FAT);
+        // Live is first asked for inside the viewport grown by half the fat margin; a row that
+        // has it keeps it anywhere in the fat bounds (DS-22).
+        let core = world.inflate_frac(thresholds::FAT * 0.5);
+        let first_change = demand_out.len();
         let rows = pl.len() as usize;
         let words = rows.div_ceil(64);
         self.vis.clear();
@@ -326,7 +330,17 @@ impl View {
             let lod = classify(prev, s_w, s_h, e, f & pl_flags::HIDDEN != 0, f & pl_flags::MUST_BE_LIVE != 0, self.live_bias);
             self.level[i] = lod as u8;
             let prev_demand = Lod::from_u8(self.demand[i]);
-            let want = demand(prev_demand, lod, e);
+            let mut want = demand(prev_demand, lod, e);
+            // A row its layout is moving (GLIDE: physics or a spring, until it has been still for
+            // 150 ms) or one just outside the core is not promoted to Live: it asks for its
+            // summary meanwhile, and is promoted when it settles in view.
+            if want == Lod::Live && prev_demand != Lod::Live {
+                let moving = pl.motion_flags[i] & root_flags::GLIDE != 0;
+                let in_core = pl.bx1[i] >= core.x0 && pl.bx0[i] <= core.x1 && pl.by1[i] >= core.y0 && pl.by0[i] <= core.y1;
+                if moving || !in_core {
+                    want = Lod::Summary;
+                }
+            }
             if want != prev_demand {
                 self.demand[i] = want as u8;
                 demand_out.push(DemandChange { row: r, level: want, scale: e });
@@ -344,6 +358,14 @@ impl View {
                 demand_out.push(DemandChange { row: v.row, level: Lod::Hidden, scale: 0.0 });
             }
         }
+
+        // Nearest the camera's centre first: Content builds a pass's demands in this order.
+        let c = self.camera.centre;
+        let dist = |r: Row| {
+            let p = pl.resolved[r as usize].pos;
+            (p[0] - c[0]) * (p[0] - c[0]) + (p[1] - c[1]) * (p[1] - c[1])
+        };
+        demand_out[first_change..].sort_by(|a, b| dist(a.row).total_cmp(&dist(b.row)));
 
         mark_occluded(&mut self.scratch, pl, &world, &opaque);
 
@@ -611,6 +633,47 @@ mod tests {
         assert!(v.list_dirty);
         assert_eq!(v.visible.len(), 999);
         assert_eq!(demand, vec![DemandChange { row: 17, level: Lod::Hidden, scale: 0.0 }]);
+    }
+
+    #[test]
+    fn live_waits_for_a_moving_layout_to_settle_and_for_the_core_and_demand_comes_nearest_first() {
+        let (mut pl, members, z) = grid(1000);
+        // Zoom 1: cards are Live-sized. Cards the layout moves (GLIDE) ask only for their summary.
+        let mut v = view_over(40.0, 1.0);
+        for f in pl.motion_flags.iter_mut() {
+            *f |= root_flags::GLIDE;
+        }
+        let mut demand = Vec::new();
+        v.update(&pl, &members, &z, |_| None, &mut demand);
+        assert!(!demand.is_empty() && demand.iter().all(|d| d.level == Lod::Summary), "no Live while moving");
+        // Nearest the camera's centre first.
+        let c = v.camera.centre;
+        let d2 = |r: Row| (pl.resolved[r as usize].pos[0] - c[0]).powi(2) + (pl.resolved[r as usize].pos[1] - c[1]).powi(2);
+        assert!(demand.windows(2).all(|w| d2(w[0].row) <= d2(w[1].row)), "sorted by distance");
+        // The layout settles: the rows in the core are promoted, those in the fat margin are not.
+        for f in pl.motion_flags.iter_mut() {
+            *f &= !root_flags::GLIDE;
+        }
+        demand.clear();
+        v.placements_changed = true;
+        v.update(&pl, &members, &z, |_| None, &mut demand);
+        let core = v.world_rect().inflate_frac(thresholds::FAT * 0.5);
+        assert!(!demand.is_empty());
+        for d in &demand {
+            assert_eq!(d.level, Lod::Live, "only promotions change");
+            let b = pl.bounds(d.row);
+            assert!(b.x1 >= core.x0 && b.x0 <= core.x1 && b.y1 >= core.y0 && b.y0 <= core.y1, "promoted inside the core");
+        }
+        // A Live row that moves into the fat margin keeps Live (hysteresis in place).
+        let r = demand[0].row;
+        let fat = v.world_rect().inflate_frac(thresholds::FAT);
+        pl.resolved[r as usize].pos = [fat.x1 - 1.0, pl.resolved[r as usize].pos[1], 0.0];
+        pl.refresh_bounds(r);
+        pl.motion_flags[r as usize] |= root_flags::GLIDE;
+        demand.clear();
+        v.placements_changed = true;
+        v.update(&pl, &members, &z, |_| None, &mut demand);
+        assert!(!demand.iter().any(|d| d.row == r), "kept Live: {demand:?}");
     }
 
     #[test]

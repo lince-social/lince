@@ -33,11 +33,14 @@ fn start() -> (StageHandle, ContentEnds, WindowId, [ItemId; 4]) {
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::Surface(SurfaceCtl::MapWindow { workspace: 0, pose: Pose::flat(300.0, 0.0), size: [100.0, 100.0], tree: vec![TreeSurface { surface: 4, offset: [0.0, 0.0], size: [100.0, 100.0] }], reply: tx }));
     let window = rx.recv_timeout(Duration::from_secs(2)).expect("reply").expect("window");
-    // The card and the panel are opaque through a region; the cover item has none.
+    // The card and the panel are opaque through a region; the cover item's map is empty (an item
+    // with no map at all is opaque over its box), and the popup's too.
     let region = |w: f32, h: f32| Arc::new(HitMap::new(vec![HitRegion::rect([0.0, 0.0, w, h], NodeRef(1), 1, hit_flags::CLICK, CursorShape::Default)]));
     let mut txn = Box::new(Txn { turn: 1, ..Default::default() });
     txn.items.push(ItemUpdate { item: items[0], hit: Some(region(200.0, 100.0)), ..Default::default() });
     txn.items.push(ItemUpdate { item: items[1], hit: Some(region(100.0, 100.0)), ..Default::default() });
+    txn.items.push(ItemUpdate { item: items[2], hit: Some(Arc::new(HitMap::empty())), ..Default::default() });
+    txn.items.push(ItemUpdate { item: items[3], hit: Some(Arc::new(HitMap::empty())), ..Default::default() });
     content.txn_tx.send(txn);
     content.txn_tx.flush();
     let deadline = Instant::now() + Duration::from_secs(3);
@@ -317,7 +320,7 @@ fn content_declares_an_element_with_a_granted_id_and_its_content_lands_with_it()
 #[test]
 fn the_corner_controls_camera_actions_set_the_camera_at_once_and_gather_the_canvas() {
     use lince_wire::screen::CameraOp;
-    let (mut stage, mut content, window, [card, ..]) = start();
+    let (mut stage, mut content, window, [card, panel, ..]) = start();
     let mut seen = Vec::new();
     let zoom_heard = |content: &mut ContentEnds, seen: &mut Vec<UiEvent>, z: f64| {
         let deadline = Instant::now() + Duration::from_secs(3);
@@ -325,7 +328,7 @@ fn the_corner_controls_camera_actions_set_the_camera_at_once_and_gather_the_canv
             while let Some(e) = content.ui_rx.recv() {
                 seen.push(e);
             }
-            if seen.iter().any(|e| matches!(e, UiEvent::CanvasZoom { output: 0, zoom } if (*zoom - z).abs() < 1e-9)) {
+            if seen.iter().any(|e| matches!(e, UiEvent::CanvasZoom { workspace: 0, output: 0, zoom } if (*zoom - z).abs() < 1e-9)) {
                 return true;
             }
             std::thread::sleep(Duration::from_millis(2));
@@ -339,26 +342,27 @@ fn the_corner_controls_camera_actions_set_the_camera_at_once_and_gather_the_canv
     // The zoom percentage hears the zoom at start and on every change, whatever made it.
     assert!(zoom_heard(&mut content, &mut seen, 1.0), "the zoom at start: {seen:?}");
     stage.send(StageCtl::Camera { view: 0, centre: [500.0, 300.0], zoom: 1.0 });
-    send(&mut content, 2, |t| t.shell.push(ShellRequest::Camera { output: 0, op: CameraOp::Zoom(1.2) }));
+    // Named by an element: the card on the canvas, or the panel pinned to the screen over it.
+    send(&mut content, 2, |t| t.shell.push(ShellRequest::Camera { item: card, op: CameraOp::Zoom(1.2) }));
     wait("zoomed in, keeping the centre", || camera(&mut stage) == ([500.0, 300.0], 1.2));
     assert!(zoom_heard(&mut content, &mut seen, 1.2));
-    send(&mut content, 3, |t| t.shell.push(ShellRequest::Camera { output: 0, op: CameraOp::ZoomTo(0.8) }));
+    send(&mut content, 3, |t| t.shell.push(ShellRequest::Camera { item: panel, op: CameraOp::ZoomTo(0.8) }));
     wait("80 %", || camera(&mut stage).1 == 0.8);
-    send(&mut content, 4, |t| t.shell.push(ShellRequest::Camera { output: 0, op: CameraOp::Zoom(1000.0) }));
+    send(&mut content, 4, |t| t.shell.push(ShellRequest::Camera { item: card, op: CameraOp::Zoom(1000.0) }));
     wait("kept at 300 %", || camera(&mut stage).1 == 3.0);
-    send(&mut content, 5, |t| t.shell.push(ShellRequest::Camera { output: 0, op: CameraOp::ResetZoom }));
+    send(&mut content, 5, |t| t.shell.push(ShellRequest::Camera { item: card, op: CameraOp::ResetZoom }));
     wait("100 %", || camera(&mut stage).1 == 1.0);
     // Recenter: the camera to the origin, the zoom stays.
     send(&mut content, 6, |t| {
-        t.shell.push(ShellRequest::Camera { output: 0, op: CameraOp::ZoomTo(0.5) });
-        t.shell.push(ShellRequest::Camera { output: 0, op: CameraOp::Recenter });
+        t.shell.push(ShellRequest::Camera { item: card, op: CameraOp::ZoomTo(0.5) });
+        t.shell.push(ShellRequest::Camera { item: panel, op: CameraOp::Recenter });
     });
     wait("recentred", || camera(&mut stage) == ([0.0, 0.0], 0.5));
     // Bring here: the canvas's card (200 × 100) and window (100 × 100), not the screen's
     // elements, gathered around the view's centre: slots (0, 0) and (0, −1) of a grid spaced
     // 224, the pair centred: the card 112 below the centre, the window 112 above.
     stage.send(StageCtl::Camera { view: 0, centre: [1000.0, 1000.0], zoom: 0.5 });
-    send(&mut content, 7, |t| t.shell.push(ShellRequest::Camera { output: 0, op: CameraOp::BringHere }));
+    send(&mut content, 7, |t| t.shell.push(ShellRequest::Camera { item: panel, op: CameraOp::BringHere }));
     wait("the card brought", || item_box(&mut stage, card).0 == [1000.0, 1112.0]);
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::Surface(SurfaceCtl::Probe { surface: 4, reply: tx }));

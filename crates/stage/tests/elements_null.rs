@@ -198,16 +198,18 @@ fn a_revealed_toolbar_shows_on_its_trigger_stays_a_moment_and_stays_in_edit_mode
 fn dismiss_gives_the_keyboard_back_to_what_had_it_when_content_moved_it() {
     let (mut stage, mut content, [card, toolbar, _corner]) = start();
     stage.send(StageCtl::Focus { item: card });
-    // Content shows the toolbar on demand and gives it the keyboard itself.
-    send(&mut content, 2, |t| {
-        t.shell.push(ShellRequest::Visible { item: toolbar, visible: Visible::Shown(true) });
-        t.focused = Some(Some(toolbar));
-    });
     let focus = |stage: &mut StageHandle| {
         let (tx, rx) = mpsc::channel();
         stage.send(StageCtl::HitProbe { item: card, reply: tx });
         rx.recv_timeout(Duration::from_secs(2)).expect("probe").focus_item
     };
+    // The control ring and Content's ring are separate: the card has the keyboard first.
+    wait("the card has the keyboard", || focus(&mut stage) == Some(card));
+    // Content shows the toolbar on demand and gives it the keyboard itself.
+    send(&mut content, 2, |t| {
+        t.shell.push(ShellRequest::Visible { item: toolbar, visible: Visible::Shown(true) });
+        t.focused = Some(Some(toolbar));
+    });
     wait("the toolbar has the keyboard", || focus(&mut stage) == Some(toolbar));
     send(&mut content, 3, |t| t.shell.push(ShellRequest::Dismiss { item: toolbar }));
     wait("back to the card", || focus(&mut stage) == Some(card));
@@ -233,13 +235,19 @@ fn a_small_element_is_live_when_readable_pinned_or_on_the_canvas_at_zoom_one() {
         }
         evs.iter().any(|e| matches!(e, UiEvent::Demand { item, level: lince_wire::Lod::Live, .. } if *item == corner))
     });
-    // Its 22 × 22 box at the bottom-left corner (0–22, 458–480).
+    // Its 22 × 22 box at the bottom-left corner (0–22, 458–480), once the screen shows it there
+    // (a press reads what the screen shows, DS-21).
+    assert!(stage.settle(Duration::from_millis(30), Duration::from_secs(3)), "the pin reached the screen");
     stage.send(StageCtl::Pointer { output: 0, pos: [11.0, 469.0], kind: PointerCtl::Press { button: button::LEFT } });
-    wait("the press", || {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let mut pressed = false;
+    while Instant::now() < deadline && !pressed {
         while let Some(e) = content.ui_rx.recv() {
             evs.push(e);
         }
-        evs.iter().any(|e| matches!(e, UiEvent::Pointer { item, kind: PointerKind::Press { .. }, .. } if *item == corner))
-    });
+        pressed = evs.iter().any(|e| matches!(e, UiEvent::Pointer { item, kind: PointerKind::Press { .. }, .. } if *item == corner));
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(pressed, "the press reached the corner: {:?} {:?}", item_box(&mut stage, corner), evs.iter().filter(|e| matches!(e, UiEvent::Pointer { .. } | UiEvent::Focus { .. })).collect::<Vec<_>>());
     stage.stop().expect("clean stop");
 }

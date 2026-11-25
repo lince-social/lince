@@ -502,3 +502,31 @@ fn a_row_scrolled_out_of_its_viewport_is_never_hit_and_the_press_falls_through()
     assert_eq!(pressed(&mut stage, &mut content, [400.0, 290.0]), Some((c, NodeRef(99))));
     stage.stop().expect("clean stop");
 }
+
+#[test]
+fn an_item_without_a_hit_map_is_opaque_over_its_box_but_lets_the_wheel_zoom() {
+    // The item of `start` has no map yet (a card at the overview, never built).
+    let (mut stage, mut content, item) = start();
+    assert!(stage.settle(Duration::from_millis(30), Duration::from_secs(3)), "idle");
+    // A left press on it is a press on the item's body, not a pan of the canvas.
+    stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 240.0], kind: PointerCtl::Press { button: button::LEFT } });
+    stage.send(StageCtl::Pointer { output: 0, pos: [450.0, 240.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer { output: 0, pos: [450.0, 240.0], kind: PointerCtl::Release { button: button::LEFT } });
+    let ev = events(&mut content, Duration::from_secs(2), |e| matches!(e, UiEvent::Pointer { kind: PointerKind::Press { .. }, .. }));
+    assert!(ev.iter().any(|e| matches!(e, UiEvent::Pointer { item: i, node: NodeRef(0), kind: PointerKind::Press { .. }, .. } if *i == item)), "the body took it: {ev:?}");
+    assert_eq!(stage.probe(0).expect("probe").centre, [0.0, 0.0], "no pan");
+    // A right drag picks it up and moves it.
+    stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 240.0], kind: PointerCtl::Press { button: button::RIGHT } });
+    stage.send(StageCtl::Pointer { output: 0, pos: [430.0, 250.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer { output: 0, pos: [430.0, 250.0], kind: PointerCtl::Release { button: button::RIGHT } });
+    let item_box = |stage: &mut StageHandle| {
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::ItemBox { item, reply: tx });
+        rx.recv_timeout(Duration::from_secs(2)).expect("reply").expect("box")
+    };
+    wait(&mut stage, "moved", |s| item_box(s).0 == [30.0, 10.0]);
+    // The wheel over it zooms the canvas: a field of unbuilt cards can still be zoomed.
+    stage.send(StageCtl::Pointer { output: 0, pos: [430.0, 250.0], kind: PointerCtl::Wheel { steps: [0.0, -1.0] } });
+    wait(&mut stage, "zoomed", |s| (s.probe(0).expect("probe").zoom - 1.2).abs() < 1e-9);
+    stage.stop().expect("clean stop");
+}

@@ -107,6 +107,21 @@ pub struct DemandChange {
     pub row: Row,
     pub level: Lod,
     pub scale: f32,
+    /// The level is the same as last reported; the content scale moved by a quarter or more, or
+    /// across a power of two (DS-27): Content may want to build a sharper or a lighter picture.
+    pub rescale: bool,
+}
+
+/// Whether a content scale moved far enough from the one last reported to tell Content again at
+/// the same level: by a factor of 1.25 or more, or across a power of two by more than 3.5 %, so a
+/// scale hovering at a boundary does not flap.
+#[inline]
+pub fn rescaled(last: f32, now: f32) -> bool {
+    if !(last > 0.0 && now > 0.0) {
+        return last != now;
+    }
+    let d = (now / last).log2().abs();
+    d >= 1.25f32.log2() || (now.log2().floor() != last.log2().floor() && d >= 0.05)
 }
 
 /// What a view is.
@@ -143,6 +158,8 @@ pub struct View {
     level: Vec<u8>,
     /// Demand per row last reported by this view. Indexed by row.
     demand: Vec<u8>,
+    /// The content scale last reported with each row's demand.
+    demand_scale: Vec<f32>,
     /// Visibility bits per row.
     vis: Vec<u64>,
     /// Region for which `visible` is valid.
@@ -181,6 +198,7 @@ impl View {
             scratch: Vec::new(),
             level: Vec::new(),
             demand: Vec::new(),
+            demand_scale: Vec::new(),
             vis: Vec::new(),
             fat_bounds: DRect::default(),
             classified_zoom: 0.0,
@@ -312,6 +330,7 @@ impl View {
         if self.level.len() < rows {
             self.level.resize(rows, Lod::Hidden as u8);
             self.demand.resize(rows, Lod::Hidden as u8);
+            self.demand_scale.resize(rows, 0.0);
         }
         scan_visible(&pl.bx0, &pl.by0, &pl.bx1, &pl.by1, members, &fat, &mut self.vis);
 
@@ -348,7 +367,12 @@ impl View {
             }
             if want != prev_demand {
                 self.demand[i] = want as u8;
-                demand_out.push(DemandChange { row: r, level: want, scale: e });
+                self.demand_scale[i] = e;
+                demand_out.push(DemandChange { row: r, level: want, scale: e, rescale: false });
+            } else if want >= Lod::Summary && rescaled(self.demand_scale[i], e) {
+                // The same level at a different enough scale (zooming within Live).
+                self.demand_scale[i] = e;
+                demand_out.push(DemandChange { row: r, level: want, scale: e, rescale: true });
             }
             if lod != Lod::Hidden {
                 self.scratch.push(VisRow { row: r, lod, occluded: false });
@@ -360,7 +384,8 @@ impl View {
             if i < rows && self.vis[i >> 6] & (1u64 << (i & 63)) == 0 && self.demand[i] != Lod::Hidden as u8 {
                 self.demand[i] = Lod::Hidden as u8;
                 self.level[i] = Lod::Hidden as u8;
-                demand_out.push(DemandChange { row: v.row, level: Lod::Hidden, scale: 0.0 });
+                self.demand_scale[i] = 0.0;
+                demand_out.push(DemandChange { row: v.row, level: Lod::Hidden, scale: 0.0, rescale: false });
             }
         }
 
@@ -499,6 +524,39 @@ fn mark_occluded(visible: &mut [VisRow], pl: &Placements, world: &DRect, opaque:
 mod tests {
     use super::*;
     use crate::shell::placements::{Authority, Pose};
+
+    #[test]
+    fn a_scale_is_told_again_after_a_quarter_or_a_power_of_two_without_flapping() {
+        assert!(!rescaled(1.0, 1.2) && rescaled(1.0, 1.25) && rescaled(1.0, 0.8));
+        // Across a power of two: only once clearly past it.
+        assert!(!rescaled(0.99, 1.01), "hovering at 1");
+        assert!(rescaled(0.99, 1.04));
+        assert!(!rescaled(1.04, 1.01) && rescaled(1.04, 0.99));
+        assert!(rescaled(0.0, 0.5));
+    }
+
+    #[test]
+    fn zooming_within_live_reports_the_new_scale_at_the_same_level() {
+        let (pl, members, z) = grid(1000);
+        let mut v = view_over(40.0, 1.0);
+        let mut demand = Vec::new();
+        v.update(&pl, &members, &z, |_| None, &mut demand);
+        assert!(demand.iter().any(|d| d.level == Lod::Live && !d.rescale));
+        // A 10 % zoom: nothing new. Then 30 % more: the Live rows are told their new scale.
+        demand.clear();
+        v.camera.zoom = 1.1;
+        v.placements_changed = true;
+        v.update(&pl, &members, &z, |_| None, &mut demand);
+        assert!(demand.iter().all(|d| !d.rescale), "{} rescales after 10 %", demand.iter().filter(|d| d.rescale).count());
+        demand.clear();
+        v.camera.zoom = 1.4;
+        v.placements_changed = true;
+        v.update(&pl, &members, &z, |_| None, &mut demand);
+        // Rows the closer view no longer holds leave (Hidden); every Live row left is told its scale.
+        let live: Vec<&DemandChange> = demand.iter().filter(|d| d.level == Lod::Live).collect();
+        assert!(!live.is_empty() && live.iter().all(|d| d.rescale && (d.scale - 1.4).abs() < 1e-6), "{demand:?}");
+        assert!(demand.iter().all(|d| d.level == Lod::Live || d.level == Lod::Hidden));
+    }
 
     #[test]
     fn levels_follow_the_thresholds() {
@@ -640,7 +698,7 @@ mod tests {
         assert!(v.update(&pl, &members, &z, |_| None, &mut demand));
         assert!(v.list_dirty);
         assert_eq!(v.visible.len(), 999);
-        assert_eq!(demand, vec![DemandChange { row: 17, level: Lod::Hidden, scale: 0.0 }]);
+        assert_eq!(demand, vec![DemandChange { row: 17, level: Lod::Hidden, scale: 0.0, rescale: false }]);
     }
 
     #[test]
@@ -727,7 +785,8 @@ mod tests {
         demand.clear();
         v.update(&pl, &members, &z, |_| None, &mut demand);
         assert!(v.visible.iter().all(|r| r.lod == Lod::Live));
-        assert!(demand.is_empty(), "already demanded");
+        // Already demanded: a quarter more scale only tells the new scale at the same level.
+        assert!(demand.iter().all(|d| d.level == Lod::Live && d.rescale), "{demand:?}");
     }
 
     #[test]

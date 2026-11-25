@@ -187,10 +187,12 @@ pub enum UiEvent {
     /// keeps every block it was granted and uses the older ones first; a block is contiguous with
     /// the one before it only when the Stage made no other item in between.
     ItemBlock { first: ItemId, count: u32 },
-    /// The zoom of output `output`'s canvas, whatever changed it (the wheel, a gesture, a button,
-    /// the Program): sent at start and whenever it changes, at most once per Stage turn, newest
-    /// only (the zoom percentage, CC17).
-    CanvasZoom { output: u8, zoom: f64 },
+    /// The zoom of the canvas of workspace `workspace`, shown on output `output`, whatever changed
+    /// it (the wheel, a gesture, a button, the Program): sent at start and whenever it or the
+    /// workspace an output's canvas shows changes, at most once per Stage turn, newest only (the
+    /// zoom percentage, CC17). An element on that canvas, or pinned to the screen over it, shows
+    /// this zoom.
+    CanvasZoom { workspace: u8, output: u8, zoom: f64 },
     /// Shut down: finish the turn and exit.
     Stop,
 }

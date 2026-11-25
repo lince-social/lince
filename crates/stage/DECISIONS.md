@@ -924,7 +924,12 @@ differently from what it says; **interim** something that stands in until a late
   reports the canvas zoom at start and whenever it changes, newest only, at most once per turn,
   for the zoom percentage (CC17). **Deviation from the shape first proposed:** `Recenter` goes to
   the origin and `BringHere` gathers the workspace, as `05ac` §9 and Chrome's parity list say;
-  `Zoom` is the buttons' factor and `ZoomTo` the absolute zoom.
+  `Zoom` is the buttons' factor and `ZoomTo` the absolute zoom. **Refined (`05u` #38: an element
+  does not know its output):** the request names an element — `Camera { item, op }` acts on the
+  canvas that shows the element's workspace, or the canvas under the screen it is pinned to — and
+  the report names the canvas workspace: `CanvasZoom { workspace, output, zoom }`, sent again
+  when an output's canvas shows another workspace. The Program keeps `Stage::camera_op(output,
+  op)`.
 
 - **DS-26 — A region is hit only where its clip shows it** (fix; found by the Elements workstream:
   in edit mode a press on the toolbar's "Done editing" toggle landed on an edit-panel control
@@ -935,6 +940,22 @@ differently from what it says; **interim** something that stands in until a late
   radii) and tests a region's clip and those of every region enclosing it (`HitRegion::parent`) in
   the clip node's space, rounded corners included, for presses, hover and the wheel; a region
   clipped away lets the point through to what lies below, in its item or under it.
+
+- **DS-27 — Demand is sent again when the scale moves at the same level** (Content's request, for
+  pictures: it learns an item's scale only from `Demand`, so zooming within Live never asked for a
+  sharper picture). A view reports a row again at the same level when its content scale moved by
+  a factor of 1.25 or more since the last report, or across a power of two by more than 3.5 %
+  (`shell::view::rescaled`; a scale hovering at a boundary does not flap); the change carries
+  `DemandChange::rescale`. Compose's demand loop forwards a change only when the coalesced level
+  differs; forwarding a `rescale` too is render's one-line part (sent through the coordinator).
+
+- **DS-28 — An item without a hit map is opaque over its box** (the Program's finding: at the
+  overview the cards are not built, have no map, and a press fell through them to a pan, so a card
+  could not be picked up — H1's drag needs it). A native item whose content has published no map
+  is hit over its whole box as its body (`region: None`, node 0): it can be pressed, moved and
+  resized. Only an item whose own map leaves an area without a region lets points through there; an
+  element that must never take the pointer publishes an empty map. The wheel passes over an item
+  with no map, so the canvas still zooms over a field of unbuilt cards (H3).
 
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 

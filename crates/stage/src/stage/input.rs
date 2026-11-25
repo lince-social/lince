@@ -273,8 +273,8 @@ pub(crate) struct Seat {
     pub held: Vec<HeldBack>,
     /// Inputs with a visible reaction, newest last, for the latency split (`input::latency`).
     pub traces: std::collections::VecDeque<InputTrace>,
-    /// The canvas zoom last reported to Content, per output (`UiEvent::CanvasZoom`).
-    pub zoom_reported: Vec<f64>,
+    /// The canvas workspace and zoom last reported to Content, per output (`UiEvent::CanvasZoom`).
+    pub zoom_reported: Vec<(u8, f64)>,
     /// Clips Content declared (`PropPatch::AddClip`): inner node, rectangle in its space, corner
     /// radii. Hit testing applies them (a row scrolled out of its viewport is never hit).
     pub clips: std::collections::HashMap<u32, (u32, [f32; 4], [f32; 4])>,
@@ -558,7 +558,13 @@ impl<H: Host> Stage<H> {
                 ContentRef::Window(window) => return Some(Hit::Window { view, world, row, window, local }),
                 ContentRef::Native(item) => {
                     let Some(map) = self.items.get(item as usize).and_then(|it| it.hits.for_flipped(flipped)) else {
-                        continue;
+                        // No hit map yet (a card at the overview, not built): its box is its body,
+                        // so it can be pressed and picked up. The wheel passes over it, so the
+                        // canvas zooms over a field of unbuilt cards (DS-28).
+                        if wheel {
+                            continue;
+                        }
+                        return Some(Hit::Item { view, world, row, item, region: None, local });
                     };
                     let region = if wheel { self.region_at(map, local, true, None).or_else(|| self.region_at(map, local, false, None)) } else { self.region_at(map, local, false, held) };
                     // A native item is transparent wherever its hit map has no region: the test
@@ -1262,8 +1268,18 @@ impl<H: Host> Stage<H> {
         self.seat.wheel_keep = Some((view, now + WHEEL_KEEP_NS));
     }
 
-    /// `ShellRequest::Camera`: a camera action on output `o`'s canvas (its topmost canvas view),
-    /// set at once (`05ac` §9, parity CC14–CC21). A user camera change: it ends a focus slide.
+    /// `ShellRequest::Camera`: a camera action on the canvas that shows element `item` — its own
+    /// workspace's, or the canvas under the screen it is pinned to.
+    pub fn camera_op_for(&mut self, item: ItemId, op: lince_wire::screen::CameraOp) {
+        let Some(o) = self.item_row(item).and_then(|row| self.output_of_workspace(self.shell.placements.workspace[row as usize])) else {
+            self.counters.requests_ignored += 1;
+            return;
+        };
+        self.camera_op(o, op);
+    }
+
+    /// A camera action on output `o`'s canvas (its topmost canvas view), set at once (`05ac` §9,
+    /// parity CC14–CC21); the Program's form. A user camera change: it ends a focus slide.
     pub fn camera_op(&mut self, o: usize, op: lince_wire::screen::CameraOp) {
         use lince_wire::screen::CameraOp;
         let Some(view) = self.outputs.get(o).and_then(|out| out.views.iter().rev().copied().find(|&v| !self.shell.views[v as usize].is_overlay())) else {
@@ -1338,13 +1354,13 @@ impl<H: Host> Stage<H> {
             let Some(view) = self.outputs[o].views.iter().rev().copied().find(|&v| !self.shell.views[v as usize].is_overlay()) else {
                 continue;
             };
-            let zoom = self.shell.views[view as usize].camera.zoom;
+            let (workspace, zoom) = (self.shell.views[view as usize].workspace, self.shell.views[view as usize].camera.zoom);
             if self.seat.zoom_reported.len() <= o {
-                self.seat.zoom_reported.resize(o + 1, f64::NAN);
+                self.seat.zoom_reported.resize(o + 1, (u8::MAX, f64::NAN));
             }
-            if self.seat.zoom_reported[o] != zoom {
-                self.seat.zoom_reported[o] = zoom;
-                self.links.ui_tx.send(UiEvent::CanvasZoom { output: o as u8, zoom });
+            if self.seat.zoom_reported[o] != (workspace, zoom) {
+                self.seat.zoom_reported[o] = (workspace, zoom);
+                self.links.ui_tx.send(UiEvent::CanvasZoom { workspace, output: o as u8, zoom });
             }
         }
     }

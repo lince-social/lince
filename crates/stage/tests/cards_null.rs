@@ -195,6 +195,8 @@ fn a_move_of_a_saved_placement_is_one_batch_with_its_new_position_and_a_click_sa
     body_region(&mut stage, &mut content, 1, note, [200.0, 100.0]);
     // The note is at device (1,000 − 400 + 400, …): off screen; bring it in view first.
     stage.send(StageCtl::Camera { view: 0, centre: [900.0, 300.0], zoom: 1.0 });
+    // A press acts on what the screen shows (C12.3): the camera reaches it first.
+    assert!(stage.settle(Duration::from_millis(20), Duration::from_secs(3)), "the camera reached the screen");
     // Device (500, 240) is world (1,000, 300): the note's centre. A right drag moves it.
     stage.send(StageCtl::Pointer { output: 0, pos: [500.0, 240.0], kind: PointerCtl::Press { button: button::RIGHT } });
     stage.send(StageCtl::Pointer { output: 0, pos: [500.0, 240.0], kind: PointerCtl::Release { button: button::RIGHT } });
@@ -213,6 +215,8 @@ fn a_resize_saves_the_natural_size_then_the_position() {
     let (mut stage, mut content, _owner, note, rx) = saved_stage();
     body_region(&mut stage, &mut content, 1, note, [200.0, 100.0]);
     stage.send(StageCtl::Camera { view: 0, centre: [900.0, 300.0], zoom: 1.0 });
+    // A press acts on what the screen shows (C12.3): the camera reaches it first.
+    assert!(stage.settle(Duration::from_millis(20), Duration::from_secs(3)), "the camera reached the screen");
     stage.send(StageCtl::EditMode { on: true });
     // The note's right edge is at device x = 600; a left drag from x = 596 moves it 40 right.
     drag(&mut stage, button::LEFT, [596.0, 240.0], [40.0, 0.0]);
@@ -259,6 +263,8 @@ fn spawned_comes_before_the_cards_configure_and_a_derived_cards_first_change_sav
     // Card 10 sits at the grid's first slot: centre (112, 42). With the camera at (400, 240)
     // device is world. A right drag.
     stage.send(StageCtl::Camera { view: 0, centre: [400.0, 240.0], zoom: 1.0 });
+    // A press acts on what the screen shows (C12.3): the camera reaches it first.
+    assert!(stage.settle(Duration::from_millis(20), Duration::from_secs(3)), "the camera reached the screen");
     body_region(&mut stage, &mut content, 2, items[0].1, [200.0, 60.0]);
     drag(&mut stage, button::RIGHT, [112.0, 42.0], [0.0, 100.0]);
     let b = next_batch(&rx);

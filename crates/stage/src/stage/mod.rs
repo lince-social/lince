@@ -687,6 +687,7 @@ impl<H: Host> Stage<H> {
     }
 
     pub fn set_camera(&mut self, view: u32, centre: [f64; 2], zoom: f64) {
+        self.hold_back_camera(view);
         let now = now_ns();
         let v = &mut self.shell.views[view as usize];
         v.set_zoom(zoom, now);
@@ -1120,6 +1121,7 @@ impl<H: Host> Stage<H> {
         if !discarded {
             self.surfaces_shown(o, serial, ts, true);
             self.hit_maps_flipped();
+            self.held_back_flipped(o, serial);
         }
     }
 
@@ -1287,6 +1289,7 @@ impl<H: Host> Stage<H> {
         if !(size[0] > 0.0 && size[1] > 0.0 && size[0].is_finite() && size[1].is_finite()) {
             return;
         }
+        self.hold_back_row(row);
         let old = self.row_text_bounds(row);
         self.damage_row(row, &old);
         // The box grows from its top-left corner: the centre moves by half the change.
@@ -1399,6 +1402,7 @@ impl<H: Host> Stage<H> {
         let Some(row) = self.item_row(item) else {
             return;
         };
+        self.hold_back_row(row);
         let bounds = self.row_text_bounds(row);
         let extent = self.items[item as usize].summary_chunk.as_ref().map_or(bounds, |c| c.bounds.union(&bounds));
         // Old ∪ new: the item's chunks and the arrows that end at it.
@@ -1660,6 +1664,8 @@ impl<H: Host> Stage<H> {
             let Some(row) = self.item_row(upd.item) else {
                 continue;
             };
+            // Scroll offsets the patches move are held back until shown (C12.3).
+            self.hold_back_scrolls(upd.item, &upd.props);
             let mut scrolled = false;
             for p in &upd.props {
                 let Stage { nodes, tables, items, .. } = self;

@@ -8,6 +8,7 @@
 
 pub mod camera;
 pub mod gesture;
+pub mod held;
 pub mod hits;
 pub mod keyboard;
 pub mod programs;

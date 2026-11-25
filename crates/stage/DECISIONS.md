@@ -840,6 +840,24 @@ differently from what it says; **interim** something that stands in until a late
   **P-9** an idle clock takes `vblank_time` as its phase before it arms, **P-10** `Lid` is kept
   for the Program (`lid_closed`).
 
+- **DS-21 — Held-back geometry: a press reads what its output shows** (C12.3 "which geometry",
+  `05d` §8; supersedes D-75's "not built yet"). Before the Stage changes hit geometry it records the
+  old value per output that shows it (`input::held`): a placement it moves or resizes (`move_item`,
+  `resize_item`, windows; not the one the pointer drags), a scroll offset (the wheel, and
+  Content's `Scroll`, `ScrollAdjust`, `ScrollStickEnd`, `ScrollTo` patches, which come with the
+  map of their turn), a camera (`set_camera`, the wheel's zoom, a pinch, the focus slide; not a
+  pan the pointer drives). A change is tagged with the newest composed frame's serial: the next
+  frame carries it, so a flip of a greater serial drops it. Each output keeps at most eight epochs
+  (an output that stops flipping must not grow; the newest absorbs later changes). Presses —
+  pointer, touch down, a tool's tip — are resolved against those values: the view's shown camera,
+  a moved placement's shown bounds and frame, and shown scroll offsets by moving the item-space
+  point by `old − now` in each held scroller's parent space, outermost first, before the region's
+  node mapping. Hover, the wheel and drop targets keep the current geometry. **Not held back:**
+  visibility and stacking (the view's visible list of its last compose stands), and Dynamics
+  poses sampled at compose until render's sampling loop calls `hold_back_row` before it writes a
+  pose (asked). Clients and tests that press right after moving the camera or scrolling now find
+  what the screen showed until the frame flips; tests wait for it (`settle`).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

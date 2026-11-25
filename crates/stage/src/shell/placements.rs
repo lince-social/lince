@@ -126,21 +126,13 @@ impl Placements {
     #[inline]
     pub fn refresh_bounds(&mut self, row: Row) {
         let i = row as usize;
-        let p = &self.resolved[i];
+        let p = self.resolved[i];
         let h = self.half_ext[i];
-        let (hx, hy) = if p.is_rotated() {
-            // Axis-aligned box of the rotated face.
-            let (m0, m1, _) = quat_columns(p.rot);
-            let ex = (m0[0] * h[0]).abs() + (m1[0] * h[1]).abs();
-            let ey = (m0[1] * h[0]).abs() + (m1[1] * h[1]).abs();
-            ((ex * p.scale) as f64, (ey * p.scale) as f64)
-        } else {
-            ((h[0] * p.scale) as f64, (h[1] * p.scale) as f64)
-        };
-        self.bx0[i] = p.pos[0] - hx;
-        self.bx1[i] = p.pos[0] + hx;
-        self.by0[i] = p.pos[1] - hy;
-        self.by1[i] = p.pos[1] + hy;
+        let b = bounds_of(&p, h);
+        self.bx0[i] = b.x0;
+        self.bx1[i] = b.x1;
+        self.by0[i] = b.y0;
+        self.by1[i] = b.y1;
         self.sphere_r[i] = (h[0] * h[0] + h[1] * h[1] + h[2] * h[2]).sqrt() * p.scale;
     }
 
@@ -190,6 +182,32 @@ impl Placements {
             m2: [m2[0] * s, m2[1] * s, m2[2] * s, 0.0],
         }
     }
+}
+
+/// The flat world bounds of a box of half extents `h` at pose `p` (the axis-aligned box of the
+/// face when it is rotated).
+#[inline]
+pub fn bounds_of(p: &Pose, h: [f32; 3]) -> DRect {
+    let (hx, hy) = if p.is_rotated() {
+        let (m0, m1, _) = quat_columns(p.rot);
+        let ex = (m0[0] * h[0]).abs() + (m1[0] * h[1]).abs();
+        let ey = (m0[1] * h[0]).abs() + (m1[1] * h[1]).abs();
+        ((ex * p.scale) as f64, (ey * p.scale) as f64)
+    } else {
+        ((h[0] * p.scale) as f64, (h[1] * p.scale) as f64)
+    };
+    DRect { x0: p.pos[0] - hx, y0: p.pos[1] - hy, x1: p.pos[0] + hx, y1: p.pos[1] + hy }
+}
+
+/// How item-local units map to the flat world for a box of half extents `h` at pose `p`: the
+/// box's top-left corner and the two scaled axes (the 2-D part of [`Placements::root`]).
+#[inline]
+pub fn frame_of(p: &Pose, h: [f32; 3]) -> ([f64; 2], [f32; 2], [f32; 2]) {
+    let s = p.scale;
+    let (m0, m1, _) = if p.is_rotated() { quat_columns(p.rot) } else { ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]) };
+    let ox = p.pos[0] - (m0[0] * h[0] + m1[0] * h[1]) as f64 * s as f64;
+    let oy = p.pos[1] - (m0[1] * h[0] + m1[1] * h[1]) as f64 * s as f64;
+    ([ox, oy], [m0[0] * s, m0[1] * s], [m1[0] * s, m1[1] * s])
 }
 
 /// Columns of the rotation matrix of a unit quaternion (x, y, z, w).

@@ -16,6 +16,7 @@ use super::Stage;
 use crate::host::Host;
 use crate::input::camera::{Slide, WHEEL_KEEP_NS, wheel_zoom};
 use crate::input::gesture::{self, Gesture, Mode, Under};
+use crate::input::held::{HeldBack, HeldKey, HeldOld};
 use crate::input::hits::ItemHits;
 use crate::input::keyboard::{KEY_ESCAPE, Keyboard, KeymapError};
 pub use crate::input::programs::{PadGesture, PointerConstraint, TouchPhase};
@@ -266,6 +267,9 @@ pub(crate) struct Seat {
     pub cursor_images: std::collections::HashMap<CursorShape, CursorImage>,
     /// What each output's cursor plane was last given.
     pub cursor_sent: Vec<CursorSent>,
+    /// Per output, the hit geometry the Stage changed since that output's last flip, with the
+    /// values its screen still shows (C12.3).
+    pub held: Vec<HeldBack>,
     deliveries: Vec<Delivery<RoutedEv>>,
 }
 
@@ -338,6 +342,7 @@ impl Default for Seat {
             lid_closed: false,
             cursor_images: std::collections::HashMap::new(),
             cursor_sent: Vec::new(),
+            held: Vec::new(),
             deliveries: Vec::new(),
         }
     }
@@ -409,12 +414,7 @@ impl<H: Host> Stage<H> {
     /// Device point `pos` in the world of view `v`.
     pub(crate) fn view_point(&self, v: u32, pos: [f64; 2]) -> [f64; 2] {
         let view = &self.shell.views[v as usize];
-        let t = view.target;
-        let ppu = view.px_per_unit();
-        let (cx, cy) = (t.x0 as f64 + t.width() as f64 * 0.5, t.y0 as f64 + t.height() as f64 * 0.5);
-        let (u, w) = ((pos[0] - cx) / ppu, (pos[1] - cy) / ppu);
-        let (s, c) = (view.camera.rot as f64).sin_cos();
-        [view.camera.centre[0] + c * u - s * w, view.camera.centre[1] + s * u + c * w]
+        view_point_with(view, &view.camera, pos)
     }
 
     /// The topmost view of output `o` that shows the workspace of `row`.
@@ -465,6 +465,18 @@ impl<H: Host> Stage<H> {
     /// `WHEEL`), else the press region that makes it opaque there (the wheel ends on it); only an
     /// item transparent at the point lets the wheel through to what lies below.
     pub(crate) fn hit_for(&self, o: usize, pos: [f64; 2], wheel: bool) -> Option<Hit> {
+        self.hit_with(o, pos, wheel, None)
+    }
+
+    /// Hit test for a press (C12.3): against what output `o` shows — the hit maps of the
+    /// content that reached it and, for what the Stage changed since its last flip (placements it
+    /// moved, scroll offsets, cameras), the values its screen still shows.
+    pub(crate) fn hit_displayed(&self, o: usize, pos: [f64; 2]) -> Option<Hit> {
+        let held = self.seat.held.get(o).filter(|h| !h.is_empty());
+        self.hit_with(o, pos, false, held)
+    }
+
+    fn hit_with(&self, o: usize, pos: [f64; 2], wheel: bool, held: Option<&HeldBack>) -> Option<Hit> {
         let out = self.outputs.get(o)?;
         // Views top to bottom: an overlay that shows nothing at the point lets it through.
         for &v in out.views.iter().rev() {
@@ -472,8 +484,12 @@ impl<H: Host> Stage<H> {
             if !view_contains(view, pos) {
                 continue;
             }
-            let world = self.view_point(v, pos);
-            if let Some(h) = self.hit_in_view(o, v, world, wheel) {
+            let camera = match held.and_then(|h| h.get(HeldKey::Camera(v))) {
+                Some(HeldOld::Camera(c)) => c,
+                _ => view.camera,
+            };
+            let world = view_point_with(view, &camera, pos);
+            if let Some(h) = self.hit_in_view(o, v, world, wheel, held) {
                 return Some(h);
             }
             if !view.is_overlay() {
@@ -484,7 +500,7 @@ impl<H: Host> Stage<H> {
     }
 
     /// The topmost item or window of view `view` at world point `world`, if any.
-    fn hit_in_view(&self, o: usize, view: u32, world: [f64; 2], wheel: bool) -> Option<Hit> {
+    fn hit_in_view(&self, o: usize, view: u32, world: [f64; 2], wheel: bool, held: Option<&HeldBack>) -> Option<Hit> {
         let flipped = self.outputs[o].flipped_turn;
         let pl = &self.shell.placements;
         let v = &self.shell.views[view as usize];
@@ -494,13 +510,32 @@ impl<H: Host> Stage<H> {
             }
             let row = vr.row;
             let i = row as usize;
-            if world[0] < pl.bx0[i] || world[0] > pl.bx1[i] || world[1] < pl.by0[i] || world[1] > pl.by1[i] {
-                continue;
-            }
-            let Some(local) = self.world_to_item(row, world) else {
-                continue;
+            // A placement the Stage moved since this output's flip is where its screen shows it.
+            let shown = match held.and_then(|hb| hb.get(HeldKey::Row(row))) {
+                Some(HeldOld::Row { pose, half }) => Some((pose, half)),
+                _ => None,
             };
-            let h = pl.half_ext[i];
+            let (local, h) = match shown {
+                Some((pose, half)) => {
+                    let b = crate::shell::placements::bounds_of(&pose, half);
+                    if world[0] < b.x0 || world[0] > b.x1 || world[1] < b.y0 || world[1] > b.y1 {
+                        continue;
+                    }
+                    let Some(local) = item_point(&pose, half, world) else {
+                        continue;
+                    };
+                    (local, half)
+                }
+                None => {
+                    if world[0] < pl.bx0[i] || world[0] > pl.bx1[i] || world[1] < pl.by0[i] || world[1] > pl.by1[i] {
+                        continue;
+                    }
+                    let Some(local) = self.world_to_item(row, world) else {
+                        continue;
+                    };
+                    (local, pl.half_ext[i])
+                }
+            };
             if local[0] < 0.0 || local[1] < 0.0 || local[0] > 2.0 * h[0] || local[1] > 2.0 * h[1] {
                 continue;
             }
@@ -510,7 +545,7 @@ impl<H: Host> Stage<H> {
                     let Some(map) = self.items.get(item as usize).and_then(|it| it.hits.for_flipped(flipped)) else {
                         continue;
                     };
-                    let region = if wheel { self.region_at(map, local, true).or_else(|| self.region_at(map, local, false)) } else { self.region_at(map, local, false) };
+                    let region = if wheel { self.region_at(map, local, true, None).or_else(|| self.region_at(map, local, false, None)) } else { self.region_at(map, local, false, held) };
                     // A native item is transparent wherever its hit map has no region: the test
                     // continues down the rows (a relation Area under its cards leaves its interior
                     // to the background; a card is opaque through its body region).
@@ -528,7 +563,8 @@ impl<H: Host> Stage<H> {
     /// The topmost region of `map` under the item-space point `p` (later regions lie above
     /// earlier ones): for the wheel, one that scrolls or asks for it (`WHEEL`); else one that
     /// does not scroll (presses and hover).
-    fn region_at(&self, map: &HitMap, p: [f32; 2], wheel: bool) -> Option<(NodeRef, u32, u32, [f32; 2], CursorShape, u32)> {
+    fn region_at(&self, map: &HitMap, p: [f32; 2], wheel: bool, held: Option<&HeldBack>) -> Option<(NodeRef, u32, u32, [f32; 2], CursorShape, u32)> {
+        let scrolls_held = held.filter(|h| h.has_scrolls());
         use crate::scene::nodes::{apply, invert};
         let nodes = &self.nodes;
         // Item space → the space of node `slot` (0: the item's own space).
@@ -549,6 +585,10 @@ impl<H: Host> Stage<H> {
             }
             // A scroll region lives in its scroller's viewport space: the scroller's parent.
             let space = if scrolls { nodes.parent_of(r.node).unwrap_or(0) } else { r.node };
+            let p = match scrolls_held {
+                Some(h) if space != 0 => self.displayed_point(space, p, h),
+                _ => p,
+            };
             let Some(q) = into(space, p) else {
                 continue;
             };
@@ -744,7 +784,7 @@ impl<H: Host> Stage<H> {
         let now = now_ns();
         let at = match phase {
             TouchPhase::Down => {
-                let at = match self.hit(o, pos) {
+                let at = match self.hit_displayed(o, pos) {
                     Some(Hit::Window { window, .. }) => TouchAt::Window(window),
                     Some(Hit::Item { item, region: Some((node, bind_gen, ..)), .. }) => TouchAt::Native { item, node, bind_gen },
                     _ => TouchAt::Nothing,
@@ -929,7 +969,7 @@ impl<H: Host> Stage<H> {
     }
 
     fn pointer_press(&mut self, o: usize, pos: [f64; 2], btn: u32, t_dev: Ns) {
-        let Some(hit) = self.hit(o, pos) else {
+        let Some(hit) = self.hit_displayed(o, pos) else {
             return;
         };
         // A press ends a wheel zoom's hold on the canvas, and one outside the open popups closes
@@ -1091,6 +1131,7 @@ impl<H: Host> Stage<H> {
                         // The region names the scroller node; from it, the nearest scroller outward
                         // that can still move takes the step. At its limit the wheel stops there.
                         if let Some(slot) = self.nodes.scroller_for(scroller, axis, delta) {
+                            self.hold_back_scroll(item, slot);
                             let crate::stage::Stage { nodes, tables, .. } = self;
                             let mut write = |s: u32, v: crate::scene::types::InnerGpu| tables.inners.write(s, v);
                             nodes.update_scroller(
@@ -1158,6 +1199,7 @@ impl<H: Host> Stage<H> {
         if self.shell.views[view as usize].is_overlay() {
             return;
         }
+        self.hold_back_camera(view);
         if let Some(s) = self.seat.slides.get_mut(view as usize) {
             *s = None;
         }
@@ -1176,6 +1218,7 @@ impl<H: Host> Stage<H> {
         match self.shell.placements.content[row as usize] {
             ContentRef::Native(item) => self.move_item(item, x, y),
             _ => {
+                self.hold_back_row(row);
                 let h = self.shell.placements.half_ext[row as usize];
                 let b = crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]);
                 self.damage_row(row, &b);
@@ -1199,6 +1242,7 @@ impl<H: Host> Stage<H> {
                 self.move_item(item, centre[0], centre[1]);
             }
             _ => {
+                self.hold_back_row(row);
                 let old = self.shell.placements.half_ext[row as usize];
                 let b = crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * old[0].max(size[0] * 0.5), 2.0 * old[1].max(size[1] * 0.5));
                 self.damage_row(row, &b);
@@ -1433,6 +1477,10 @@ impl<H: Host> Stage<H> {
         let at = slide.at(t);
         let arrived = slide.arrived(t, ppu);
         self.seat.slides[view as usize] = Some((slide, row));
+        let next = if arrived { [slide.x.to, slide.y.to] } else { at };
+        if next != self.shell.views[view as usize].camera.centre {
+            self.hold_back_camera(view);
+        }
         if arrived {
             return Some([slide.x.to, slide.y.to]);
         }
@@ -1854,7 +1902,7 @@ impl<H: Host> Stage<H> {
         let state = self.seat.tools[k].1;
         let lift = tip == Some(false) || proximity == Some(false);
         if tip == Some(true) && state.down.is_none() {
-            let (at, samples, slot) = match self.hit(o, pos) {
+            let (at, samples, slot) = match self.hit_displayed(o, pos) {
                 Some(Hit::Window { window, .. }) => (TouchAt::Window(window), false, 0),
                 Some(Hit::Item { item, region: Some((node, bind_gen, flags, _, _, slot)), .. }) => (TouchAt::Native { item, node, bind_gen }, flags & hit_flags::WANTS_SAMPLES != 0, slot),
                 _ => (TouchAt::Nothing, false, 0),
@@ -2022,6 +2070,142 @@ impl<H: Host> Stage<H> {
             _ => CursorUpdate::Move { x, y },
         }
     }
+}
+
+impl<H: Host> Stage<H> {
+    // ── held-back geometry (C12.3 "which geometry", DS-21) ──────────────────────────────────
+
+    /// The outputs (bits) with a view of `workspace`.
+    fn outputs_showing(&self, workspace: u8) -> u32 {
+        let Some(w) = self.shell.workspaces.get(workspace as usize) else {
+            return 0;
+        };
+        w.shown_by.iter().fold(0, |m, &v| m | 1u32.checked_shl(u32::from(self.shell.views[v as usize].output)).unwrap_or(0))
+    }
+
+    fn hold(&mut self, outputs: u32, key: HeldKey, old: HeldOld) {
+        let serial = self.serial;
+        for o in 0..self.outputs.len().min(32) {
+            if outputs & (1 << o) == 0 {
+                continue;
+            }
+            if self.seat.held.len() <= o {
+                self.seat.held.resize_with(o + 1, HeldBack::default);
+            }
+            self.seat.held[o].record(serial, key, old);
+        }
+    }
+
+    /// Before the Stage moves or resizes placement `row`: what the screens show is kept until a
+    /// frame with the change flips there. A placement the pointer drags is exempt.
+    pub(crate) fn hold_back_row(&mut self, row: Row) {
+        if matches!(self.seat.grab, Grab::Move { row: r, .. } | Grab::Resize { row: r, .. } if r == row) {
+            return;
+        }
+        let Some(&ws) = self.shell.placements.workspace.get(row as usize) else {
+            return;
+        };
+        let outputs = self.outputs_showing(ws);
+        if outputs == 0 {
+            return;
+        }
+        let pl = &self.shell.placements;
+        let old = HeldOld::Row { pose: pl.resolved[row as usize], half: pl.half_ext[row as usize] };
+        self.hold(outputs, HeldKey::Row(row), old);
+    }
+
+    /// Before a scroll offset of `item`'s scroller `slot` changes.
+    pub(crate) fn hold_back_scroll(&mut self, item: ItemId, slot: u32) {
+        let (Some(s), Some(row)) = (self.nodes.scroller(slot), self.item_row(item)) else {
+            return;
+        };
+        let outputs = self.outputs_showing(self.shell.placements.workspace[row as usize]);
+        if outputs != 0 {
+            self.hold(outputs, HeldKey::Scroll(slot), HeldOld::Scroll(s.offset));
+        }
+    }
+
+    /// Before Content's transaction moves scroll offsets of `item` (anchoring, sticking to the
+    /// end, bringing a row into view): the patches name the scrollers.
+    pub(crate) fn hold_back_scrolls(&mut self, item: ItemId, props: &[lince_wire::PropPatch]) {
+        use lince_wire::PropPatch as P;
+        for p in props {
+            if let P::Scroll { slot, .. } | P::ScrollAdjust { slot, .. } | P::ScrollStickEnd { slot, .. } | P::ScrollTo { slot, .. } = *p {
+                self.hold_back_scroll(item, slot);
+            }
+        }
+    }
+
+    /// Before a view's camera changes, unless the pointer is panning it.
+    pub(crate) fn hold_back_camera(&mut self, view: u32) {
+        if matches!(self.seat.grab, Grab::Pan { view: v, .. } if v == view) {
+            return;
+        }
+        let Some(v) = self.shell.views.get(view as usize) else {
+            return;
+        };
+        let (output, camera) = (u32::from(v.output), v.camera);
+        self.hold(1u32.checked_shl(output).unwrap_or(0), HeldKey::Camera(view), HeldOld::Camera(camera));
+    }
+
+    /// Frame `serial` flipped on output `o`: what was applied before it was composed is shown.
+    pub(crate) fn held_back_flipped(&mut self, o: usize, serial: u64) {
+        if let Some(h) = self.seat.held.get_mut(o) {
+            h.flipped(serial);
+        }
+    }
+
+    /// An item-space point, corrected so that mapping it into node `space` with the current
+    /// offsets lands where the held-back offsets of the scrollers above `space` put it on screen:
+    /// for each such scroller, outermost first, the point moves by `old − now` in its parent's
+    /// space.
+    fn displayed_point(&self, space: u32, p: [f32; 2], held: &HeldBack) -> [f32; 2] {
+        use crate::scene::nodes::{apply, invert};
+        let mut chain = [0u32; 32];
+        let (mut n, mut s) = (0, space);
+        while s != 0 && n < chain.len() {
+            chain[n] = s;
+            n += 1;
+            s = self.nodes.parent_of(s).unwrap_or(0);
+        }
+        let mut p = p;
+        for &s in chain[..n].iter().rev() {
+            let (Some(sc), Some(HeldOld::Scroll(old))) = (self.nodes.scroller(s), held.get(HeldKey::Scroll(s))) else {
+                continue;
+            };
+            let parent = self.nodes.parent_of(s).unwrap_or(0);
+            let to_parent = if parent == 0 { None } else { self.nodes.composed(parent) };
+            let q = match to_parent.and_then(|xf| invert(&xf)) {
+                Some(inv) => apply(&inv, p),
+                None => p,
+            };
+            let q = [q[0] + old[0] - sc.offset[0], q[1] + old[1] - sc.offset[1]];
+            p = to_parent.map_or(q, |xf| apply(&xf, q));
+        }
+        p
+    }
+}
+
+/// Device point `pos` in the world of `view` seen through `camera`.
+fn view_point_with(view: &crate::shell::view::View, camera: &crate::shell::view::FlatCamera, pos: [f64; 2]) -> [f64; 2] {
+    let t = view.target;
+    let ppu = camera.zoom * view.px_per_logical as f64;
+    let (cx, cy) = (t.x0 as f64 + t.width() as f64 * 0.5, t.y0 as f64 + t.height() as f64 * 0.5);
+    let (u, w) = ((pos[0] - cx) / ppu, (pos[1] - cy) / ppu);
+    let (s, c) = (camera.rot as f64).sin_cos();
+    [camera.centre[0] + c * u - s * w, camera.centre[1] + s * u + c * w]
+}
+
+/// A world point in the item space of a box of half extents `half` at `pose`.
+fn item_point(pose: &crate::shell::placements::Pose, half: [f32; 3], world: [f64; 2]) -> Option<[f32; 2]> {
+    let (origin, m0, m1) = crate::shell::placements::frame_of(pose, half);
+    let (a, b, c, d) = (m0[0] as f64, m0[1] as f64, m1[0] as f64, m1[1] as f64);
+    let det = a * d - c * b;
+    if det.abs() < 1e-12 {
+        return None;
+    }
+    let (dx, dy) = (world[0] - origin[0], world[1] - origin[1]);
+    Some([((d * dx - c * dy) / det) as f32, ((a * dy - b * dx) / det) as f32])
 }
 
 /// Hit maps of an item: the field of `ItemContent`.

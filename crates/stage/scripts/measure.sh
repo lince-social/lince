@@ -91,8 +91,6 @@ run_nested() {
 
 for rep in 1 2 3; do
   rec=""
-  # h2full is one run of each kind: the whole path once (DR-22's confirmation on the real GPU).
-  [ "$batch" = h2full ] && [ "$rep" != 1 ] && break
   case $batch in
     headless)
       run "idle-$rep" idle --seconds 10
@@ -119,18 +117,21 @@ for rep in 1 2 3; do
       run "h2-b2b-$rep" h2 --seconds 8 --hz 1000
       ;;
     h2full)
-      # The whole 60 s H2 path once, paced, then back to back if that was clean. A watcher on
-      # the kernel log stops the run at the first GPU hang, so a regression costs one reset.
+      # The whole 60 s H2 path, paced, then back to back if that was clean, three times. A watcher
+      # on the kernel log stops the batch at the first GPU hang, so a regression costs one reset.
       ( journalctl -k -f -n 0 --no-pager 2>/dev/null | grep --line-buffered -m1 -i 'gpu hang' > "$out/hang.txt"; pkill -f "$bin h2" ) & watcher=$!
-      run "h2full-paced" h2 --seconds 58 --records "$out/h2full-records.json"
+      rec=""; [ "$rep" = 1 ] && rec="--records $out/h2full-records.json"
+      run "h2full-paced-$rep" h2 --seconds 58 $rec
       pkill -P $watcher 2>/dev/null; kill $watcher 2>/dev/null
       if [ -s "$out/hang.txt" ]; then
         echo "GPU HANG during the paced run at $(date +%T): $(cat "$out/hang.txt")"; break
       fi
       ( journalctl -k -f -n 0 --no-pager 2>/dev/null | grep --line-buffered -m1 -i 'gpu hang' > "$out/hang.txt"; pkill -f "$bin h2" ) & watcher=$!
-      run "h2full-b2b" h2 --seconds 8 --hz 1000
+      run "h2full-b2b-$rep" h2 --seconds 8 --hz 1000
       pkill -P $watcher 2>/dev/null; kill $watcher 2>/dev/null
-      [ -s "$out/hang.txt" ] && echo "GPU HANG during the back-to-back run at $(date +%T): $(cat "$out/hang.txt")"
+      if [ -s "$out/hang.txt" ]; then
+        echo "GPU HANG during the back-to-back run at $(date +%T): $(cat "$out/hang.txt")"; break
+      fi
       ;;
     variants)
       # Back to back: a 1000 Hz headless output, so that frames follow each other at once,

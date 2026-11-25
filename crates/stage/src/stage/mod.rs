@@ -788,7 +788,11 @@ impl<H: Host> Stage<H> {
         let out = &self.outputs[o];
         // Known from the damage; while a continuous source is visible its damage is not known
         // until the frame is composed, so the last frame's class stands in.
-        let class = if out.damage.current.is_full() {
+        let spatial = spatial::output_is_spatial(&self.spatial, out);
+        let class = if spatial {
+            // A spatial frame's cost is its world's, whatever its damage (C9.3).
+            FrameClass::Spatial
+        } else if out.damage.current.is_full() {
             FrameClass::FullFlat
         } else if self.continuous(o) {
             out.last_class
@@ -803,7 +807,9 @@ impl<H: Host> Stage<H> {
                 other = other.max(po.clock.lead.compose_cpu_p95());
             }
         }
-        ArmCtx { now, class, governor_predicted: 0, other_outputs_cpu: other, gpu_free_at: self.gpu_queue.free_at }
+        // The GPU-aware latch: a spatial output leads by its governor's prediction.
+        let governor_predicted = if spatial { spatial::gpu_hint_ns(&self.spatial, out) } else { 0 };
+        ArmCtx { now, class, governor_predicted, other_outputs_cpu: other, gpu_free_at: self.gpu_queue.free_at }
     }
 
     /// Whether a visible continuous source wants a frame on every vblank of this output.
@@ -844,7 +850,11 @@ impl<H: Host> Stage<H> {
         if self.outputs.len() < 2 {
             return;
         }
-        let predicted = [0u32; MAX_OUTPUTS];
+        // Spatial outputs lead by their governor's prediction here too (the GPU-aware latch).
+        let mut predicted = [0u32; MAX_OUTPUTS];
+        for (p, out) in self.outputs.iter().enumerate().take(MAX_OUTPUTS) {
+            predicted[p] = spatial::gpu_hint_ns(&self.spatial, out);
+        }
         let moved = look_ahead(&mut self.outputs, |out| &mut out.clock, o, now, &predicted);
         for (p, out) in self.outputs.iter().enumerate() {
             if moved & (1 << p) != 0

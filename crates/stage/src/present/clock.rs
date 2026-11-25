@@ -128,9 +128,13 @@ impl LeadEstimator {
     }
 
     /// GPU time to expect for a frame of `class`: measured p95 or the governor's prediction,
-    /// whichever is larger.
+    /// whichever is larger. A spatial frame's time swings with the GPU's clock as much as with
+    /// its scene (H2: p50 2.3 ms, p95 4.8, p99 7.5 at 60 Hz pacing), so its p95 counts half
+    /// again (DR-23).
     pub fn gpu_estimate(&self, class: FrameClass, governor_predicted: u32) -> u32 {
-        self.gpu_p95[class as usize].max(governor_predicted)
+        let p95 = self.gpu_p95[class as usize];
+        let measured = if class == FrameClass::Spatial { p95.saturating_add(p95 / 2) } else { p95 };
+        measured.max(governor_predicted)
     }
 
     /// `lead(o, class) = clamp(cpu_p95 + max(gpu_p95, governor.predicted) + safety
@@ -753,18 +757,19 @@ mod tests {
 
     #[test]
     fn a_cheap_frame_is_latched_before_another_outputs_heavy_frame() {
-        // Output 0: heavy spatial frame, c = 1.0 ms, g = 9.8 ms, lead 11.8 ms (the H2 line).
+        // Output 0: heavy spatial frame, c = 1.0 ms, g = 9.8 ms (its governor's prediction; its
+        // measured p95 of 6.0 ms counts 9.0 with the spatial tail, DR-23), lead 11.8 ms.
         // Output 1: cheap partial frame, c = 0.25 ms, g = 0.1 ms; its vblank falls inside
         // output 0's GPU window.
         let t0 = 1_000 * MS;
         let mut heavy = FrameClock::new(P, Some(t0));
         heavy.lead.cpu_p95 = [1_000_000; 3];
-        heavy.lead.gpu_p95 = [9_800_000; 3];
+        heavy.lead.gpu_p95 = [9_800_000, 9_800_000, 6_000_000];
         let mut cheap = FrameClock::new(P, Some(t0 + 6 * MS));
         cheap.lead.cpu_p95 = [250_000; 3];
         cheap.lead.gpu_p95 = [100_000; 3];
 
-        heavy.on_damage(&ctx(t0 + 100_000, FrameClass::Spatial));
+        heavy.on_damage(&ArmCtx { governor_predicted: 9_800_000, ..ctx(t0 + 100_000, FrameClass::Spatial) });
         cheap.on_damage(&ctx(t0 + 100_000, FrameClass::Partial));
         let heavy_latch = t0 + P - 11_800_000;
         assert_eq!(heavy.state, ClockState::Armed { latch: heavy_latch, target: t0 + P, class: FrameClass::Spatial });
@@ -782,13 +787,26 @@ mod tests {
         let ClockState::Armed { latch, target, .. } = cheap.state else { panic!() };
         assert_eq!((latch, target), (t0 + 8 * MS - 1_500_000, t0 + 8 * MS));
         let mut clocks = [heavy.clone(), cheap];
-        let moved = look_ahead(&mut clocks, |c| c, 0, t0 + 100_000, &[0, 0]);
+        let moved = look_ahead(&mut clocks, |c| c, 0, t0 + 100_000, &[9_800_000, 0]);
         assert_eq!(moved, 0b10);
         assert_eq!(clocks[1].state, ClockState::Armed { latch: heavy_latch - 250_000, target, class: FrameClass::Partial });
 
         // A cheap frame on the other output never triggers the look-ahead.
         let mut clocks2 = [clocks[1].clone(), heavy];
         assert_eq!(look_ahead(&mut clocks2, |c| c, 0, t0, &[0, 0]), 0);
+    }
+
+    #[test]
+    fn a_spatial_frame_leads_by_its_tail_or_its_prediction() {
+        // DR-23: a spatial frame's measured p95 counts half again; the governor's prediction
+        // wins when it is larger; other classes are unchanged.
+        let mut c = FrameClock::new(P, Some(1_000 * MS));
+        c.lead.gpu_p95 = [2_000_000, 2_000_000, 4_000_000];
+        assert_eq!(c.lead.gpu_estimate(FrameClass::Spatial, 0), 6_000_000);
+        assert_eq!(c.lead.gpu_estimate(FrameClass::Spatial, 7_000_000), 7_000_000);
+        assert_eq!(c.lead.gpu_estimate(FrameClass::FullFlat, 0), 2_000_000);
+        c.lead.gpu_p95[2] = u32::MAX;
+        assert_eq!(c.lead.gpu_estimate(FrameClass::Spatial, 0), u32::MAX, "saturates");
     }
 
     #[test]

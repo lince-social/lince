@@ -125,6 +125,22 @@ runs each figure three times, and stores clocks and ambient conditions beside th
 
 ### Figures
 
+**H2 with the GPU-aware latch (DR-23)** (`measure.sh h2full`, 25 November 18:22–18:26, three runs
+of the whole 60 s path, median [spread]; headless 1920×1080 at 60 Hz; full scene, no splats or
+shadows):
+- **Conditions:** package 48–93 °C; CPU about 1.0–1.1 GHz; the GPU busy in about a third of the
+  samples, at a median 350 MHz.
+- **Paced:**
+  - 99.5 % on time [0.5]: 99.7, 99.5 and 99.2;
+  - 8 late [9], all GPU, **never two in a row in any run**;
+  - GPU p50 3.69 ms [0.23], p95 6.41 [0.71], p99 9.27 [0.36], max 14.2 [2.5];
+  - Stage compose p50 0.41 ms, p99 0.60;
+  - lead p50 12.3 ms [0.8], up from about 8: the price of the tail margin.
+- **Back to back:** 80 frames per second [5.5] at tier 4; GPU p50 1.86 ms, p99 6.34.
+- **Without the tail margin**, with the prediction only (18:07, a warmer machine): 97.6 % [1.6],
+  40 late, and two late in a row in two of three runs.
+- No hang in any run.
+
 H2 after the hang fix (DR-22) (`measure.sh h2full`, 24 November 22:50–22:52, one run of the whole
 60 s path on the real GPU, headless 1920×1080 at 60 Hz):
 - **Scene:** the full scene, World's opaque and ground passes plus 30 faces; no splats, no
@@ -155,9 +171,9 @@ Nothing of render's.
 ### Next steps, in order
 
 1. **H2 after the hang fix (DR-22):** confirmed on the real GPU with no hang (figures above).
-   - Next, the GPU-aware latch for the Spatial class: H2's 47 late frames are all GPU, and the
-     clock does not lead spatial frames by their GPU time.
-   - Then H2 measured three times (`measure.sh h2`), and with splats and shadows once they exist.
+   - The GPU-aware latch is done (DR-23), and H2 meets its gate in three runs (figures above).
+   - To do: H2 again with splats and shadows once they exist; a shorter lead for spatial frames,
+     once the GPU clock follows the load less (or with variable refresh).
    - How to hunt such bugs without the GPU: `stage-proof h2 --small-scene --path-at T` or
      `--path-start T`, with `VK_DRIVER_FILES` set to the development shell's lavapipe and
      `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`, run through `tools/run-guarded.sh`.

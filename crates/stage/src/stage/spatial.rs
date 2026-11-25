@@ -527,6 +527,13 @@ pub(super) fn wants_frame(spatial: &Spatial, out: &OutputState) -> bool {
     })
 }
 
+/// The GPU time the clock should lead output `out`'s next frame by for its spatial views (C9.3,
+/// the GPU-aware latch): the governor's prediction for the last frame, corrected by what frames
+/// measured, with a quarter more for the tail; 0 for an output with none.
+pub(super) fn gpu_hint_ns(spatial: &Spatial, out: &OutputState) -> u32 {
+    out.views.iter().filter_map(|&v| spatial.view(v)).map(|sv| (sv.predicted * 1.25).clamp(0.0, u32::MAX as f64) as u32).max().unwrap_or(0)
+}
+
 /// Whether output `o` shows a spatial view.
 pub(super) fn output_is_spatial(spatial: &Spatial, out: &OutputState) -> bool {
     out.views.iter().any(|&v| spatial.view(v).is_some())

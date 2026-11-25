@@ -188,6 +188,16 @@ something that stands in until a later step.
   Why: one dragged card kept all 1,000 cards of a relation view moving, and at full force-pass
   cost, for the drag and ten seconds after it. The alternative is today's single heat.
 
+- **D-38 — A drag's warmth fades within a second** (decision, asked by the coordinator: rest
+  within about 1–2 s of a release; deviation from R49's single cooling rate). The heat a card
+  held, let go or moved gives the cards around it falls to the cut-off within one second
+  (cooling rate ln 100 per second); a global cause keeps the Area's cooling (R49's setting, 9.6 s
+  at the default), and so does a card's size, scale or Record changing — those must restore the
+  spacing around the card (R25: an opened card's neighbours move away by the growth), which a
+  second does not allow. Why: after a drag through 1,000 linked cards, with local reheat alone,
+  30–60 cards crept at 16–19 units/s for the rest of the 9.6 s; a dragged card's neighbours only
+  need to make way and settle. The alternative is the Area's rate for drags too.
+
 ## Batches
 
 - **D-26 — A batch is settled in a scratch world** (gap: `05u` #32 chose "a real settle,

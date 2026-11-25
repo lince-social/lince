@@ -93,7 +93,8 @@ fn every_cause_of_r49_restarts_the_layout_and_others_do_not() {
         cold(&mut w);
         apply(&mut w, cmd);
         steps(&mut w, 1);
-        assert!(w.heat(1).unwrap() > 0.99, "{why}: heat {:?}", w.heat(1));
+        // A drag's warmth fades within a second (D-38): 0.96 after one step.
+        assert!(w.heat(1).unwrap() > 0.95, "{why}: heat {:?}", w.heat(1));
     }
     // A setting changes; the Area moves.
     for (why, f) in [("a setting changes", 0), ("the Area moves", 1)] {
@@ -238,6 +239,13 @@ fn a_local_cause_warms_only_the_cards_around_it_and_a_global_one_all() {
     steps(&mut w, 240);
     assert_eq!((11..16).map(|r| pos(&w, r)).collect::<Vec<_>>(), far, "the far row did not move");
     assert!((1..6).zip(&near).any(|(r, p)| pos(&w, r) != *p), "the near row made room");
+    settle(&mut w, 4_000, &mut out);
+    // A drag's warmth fades within a second (D-38).
+    apply(&mut w, WorldCmd::Hold { row: 13, target: Pose::flat(far[2][0] + 50.0, far[2][1]) });
+    apply(&mut w, WorldCmd::Release { row: 13, vel: Some([0.0; 3]), cancel: false });
+    assert_eq!(w.heat(1), Some(1.0));
+    steps(&mut w, 125);
+    assert_eq!(w.heat(1), Some(0.0), "gone within a second");
     settle(&mut w, 4_000, &mut out);
     // A link is a global cause: every member warms.
     links(&mut w, &[(1, 11)]);

@@ -38,6 +38,8 @@ pub const HEAT_FLOOR: f64 = 0.01;
 pub const REPULSION_REACH: f64 = 3.0;
 /// The neighbour list's skin, as a fraction of the largest pair reach (DECISIONS.md D-32).
 pub const SKIN: f64 = 0.1;
+/// Heat from a drag falls to the cut-off within this many seconds (D-38).
+pub const LOCAL_REST: f64 = 1.0;
 
 /// One graph layout.
 #[derive(Clone, Debug)]
@@ -47,6 +49,9 @@ pub struct Graph {
     /// Each member's heat, aligned with `members`: 1 after a disturbance that reached it,
     /// falling to 0 (D-37: a local cause warms only the cards around it).
     pub heat: Vec<f64>,
+    /// Whether a member's heat came from a drag (a card held, let go or moved): it then fades
+    /// within [`LOCAL_REST`] instead of on the Area's cooling (D-38).
+    pub local: Vec<bool>,
     /// Sorted.
     pub members: Vec<Row>,
     /// Pairs of member indices, `i < j`, sorted, each link once.
@@ -59,19 +64,22 @@ pub struct Graph {
 
 impl Graph {
     pub fn new(area: AreaId, settings: GraphLayout) -> Graph {
-        Graph { area, settings: sanitize(settings), heat: Vec::new(), members: Vec::new(), links: Vec::new(), dirty: true, near: Neighbours::default() }
+        Graph { area, settings: sanitize(settings), heat: Vec::new(), local: Vec::new(), members: Vec::new(), links: Vec::new(), dirty: true, near: Neighbours::default() }
     }
 
-    /// Every member back to full heat (a global cause: D-37).
+    /// Every member back to full heat, cooling on the Area's rate (a global cause: D-37).
     pub fn restart(&mut self) {
         self.heat.fill(1.0);
+        self.local.fill(false);
     }
 
-    /// These members back to full heat (a local cause).
-    pub fn restart_members(&mut self, members: &[usize]) {
+    /// These members back to full heat (a local cause: D-37); with `fast`, fading within
+    /// [`LOCAL_REST`] (a drag: D-38), else on the Area's rate.
+    pub fn restart_members(&mut self, members: &[usize], fast: bool) {
         for &k in members {
             if let Some(h) = self.heat.get_mut(k) {
                 *h = 1.0;
+                self.local[k] = fast;
             }
         }
     }
@@ -90,12 +98,14 @@ impl Graph {
         self.heat.iter().filter(|&&h| h > 0.0).count()
     }
 
-    /// One step of cooling.
+    /// One step of cooling: the Area's rate, or for heat from a drag the rate that reaches the
+    /// cut-off within [`LOCAL_REST`].
     pub fn cool(&mut self, dt: f64) {
         let f = (-self.settings.cooling * dt).exp();
-        for h in &mut self.heat {
+        let fl = (-(1.0 / HEAT_FLOOR).ln() / LOCAL_REST * dt).exp();
+        for (h, &local) in self.heat.iter_mut().zip(&self.local) {
             if *h > 0.0 {
-                *h *= f;
+                *h *= if local { fl.min(f) } else { f };
                 if *h < HEAT_FLOOR {
                     *h = 0.0;
                 }
@@ -110,8 +120,9 @@ impl Graph {
         if members == self.members {
             return false;
         }
-        let heat = members.iter().map(|r| self.members.binary_search(r).map_or(0.0, |i| self.heat[i])).collect();
-        self.heat = heat;
+        let kept: Vec<Option<usize>> = members.iter().map(|r| self.members.binary_search(r).ok()).collect();
+        self.heat = kept.iter().map(|k| k.map_or(0.0, |i| self.heat[i])).collect();
+        self.local = kept.iter().map(|k| k.is_some_and(|i| self.local[i])).collect();
         self.members = members;
         self.near.invalidate();
         true

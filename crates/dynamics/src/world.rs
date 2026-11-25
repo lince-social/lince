@@ -170,6 +170,13 @@ impl Restart {
         matches!(self, Restart::Size | Restart::Scale | Restart::Record | Restart::Moved | Restart::Held | Restart::Released)
     }
 
+    /// A drag (a card held, let go or moved): the warmth it gives fades within a second, so the
+    /// cards around come to rest soon after the release (D-38). A card's size, scale or Record
+    /// changing warms on the Area's rate, so the spacing around it is restored.
+    pub fn fades_fast(self) -> bool {
+        matches!(self, Restart::Moved | Restart::Held | Restart::Released)
+    }
+
     pub const COUNT: usize = 10;
     pub const ALL: [Restart; Restart::COUNT] = [Restart::Members, Restart::Links, Restart::Settings, Restart::AreaMoved, Restart::Size, Restart::Scale, Restart::Record, Restart::Moved, Restart::Held, Restart::Released];
 
@@ -1579,7 +1586,7 @@ impl World {
             }
         }
         let wake: Vec<BodyHandle> = warm.iter().filter(|&&j| self.graphs[g].heat[j] <= 0.0).filter_map(|&j| self.body(self.graphs[g].members[j]).map(|b| b.handle)).collect();
-        self.graphs[g].restart_members(&warm);
+        self.graphs[g].restart_members(&warm, cause.fades_fast());
         self.restarts[cause as usize] += 1;
         for h in wake {
             self.eng.wake(h);
@@ -1659,6 +1666,7 @@ impl World {
                     for (i, r) in gr.members.iter().enumerate() {
                         if rows.binary_search(r).is_ok() {
                             gr.heat[i] = heat;
+                            gr.local[i] = false;
                         }
                     }
                     if cold && heat > 0.0 {

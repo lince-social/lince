@@ -185,7 +185,9 @@ impl StageDouble {
             }
             self.place_requests();
             let mut more = false;
-            while self.queue.is_empty() && !self.c.deferred.is_empty() {
+            // Builds that are due (an item still within its promotion dwell waits: the double
+            // does not spin through it).
+            while self.queue.is_empty() && self.c.deferred_due() {
                 let t0 = lince_wire::now_ns();
                 more = self.c.unit();
                 let t = self.c.turn();

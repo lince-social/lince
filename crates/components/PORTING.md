@@ -64,6 +64,18 @@ pub fn todo(def: TodoDef) -> Builder {
 - **Semantics**: give every control a role and a name (`w.semantics(node, Semantics { role,
   name, .. })`, X3). The test protocol finds controls by them. A status line or a toast also
   says `live: Some(Live::Polite)`, so its changes are announced.
+- **Coloured text** (syntax, a link, search matches): `w.bound_rich_label(parent, l, style, |w|
+  (text, Some(spans)))`, spans being byte ranges with colours (`text::Spans`), or
+  `w.set_rich_text(node, text, spans)`; a change of colours alone paints again, nothing is
+  shaped.
+- **Code and other monospace text**: `w.code_view(parent, l, v, CodeDef { count, style, tab,
+  on_press }, line)` shows a text of `count` lines that `line(w, i)` reads (a rope's line and
+  its colour spans): only the lines in view exist. After an edit,
+  `w.code_edit(view, first, removed, inserted, count)` (a keystroke inside a line reads one
+  line); `w.code_set_marks(view, CodeMarks { caret, anchor })` in (line, column);
+  `w.code_columns(view, first, cols)` for a long line; `w.code_reveal(view, line)`. Columns and
+  bytes: `text::mono_col`, `text::mono_byte`. Give the view focus, `.key_mods`/`.key` and
+  `.text` handlers (below) to edit through it.
 - **Pictures**: `let key = w.image_from_bytes(bytes);` then `w.image(parent, l, v, key,
   ImageFit::Contain | Fill)`; give it `Semantics { role: Role::Image, name: Some(alt) }`. It is
   decoded at the size it is shown, sharper when shown larger, and its texture goes when nothing
@@ -128,7 +140,10 @@ Stage's: never set it, never read it to draw.
   not on key repeat, not while an input method composes). A computation that follows what is
   typed (a completion list, a live search) reads `w.field_value(field)`: text and caret,
   tracked. The wheel over a node that wants it (a calendar's months): `.wheel = Some(Rc::new(|w,
-  node, steps| ..))` in its handlers.
+  node, steps| ..))` in its handlers. Typed text to a node that is not a field (a code view):
+  `.text = Some(Rc::new(|w, node, text| .. -> bool))`, what the keymap and the input method made
+  (never with Ctrl, never a control character). A press with its point in the node's box:
+  `.press = Some(Rc::new(|w, node, point, clicks, mods| ..))`.
 - Focus: `w.set_focus(Some(node))`; Tab order is tree order of focusable nodes. A node in
   another item hands the keyboard focus over (a notification opening its thread): the Stage's
   focus follows with the next transaction, and keys go there. A focus the keyboard moved (Tab,
@@ -137,8 +152,15 @@ Stage's: never set it, never read it to draw.
   modifiers (Shift+Tab inside a dialog) reach `.key_mods` before `.key`.
 - Commands and the shell: `w.on_command(id, Rc::new(|w, item, seq| ..))` runs in input order,
   so what it builds (a palette) gets the keys typed right after; `w.on_shell(Rc::new(|w, ev|
-  ..))` hears `ShellEvent::{PopupDismissed, Tooltip, Mode}`; `.tooltip = Some(text)` in a node's
-  handlers gives it a tooltip. Both registrations go with the scope that makes them.
+  ..))` hears `ShellEvent::{PopupDismissed, Tooltip, Mode, DeleteRequest, CanvasZoom}`
+  (`CanvasZoom { workspace, zoom }`: the zoom of the canvas a workspace shows);
+  `.tooltip = Some(text)` in a node's handlers gives it a tooltip. Both registrations go with
+  the scope that makes them. `w.camera(item, CameraOp::..)` moves the camera of the canvas the
+  element is on (recentre, zoom, reset, bring the elements here).
+- An element that must be live whenever it shows (a toolbar shown by a reveal):
+  `w.set_immediate(item, true)`, so it is built as soon as a view asks for it, without the dwell
+  that keeps cards sweeping through a moving view from being built. Elements Content declares,
+  pins, covers, fills or opens as popups are already.
 - Controls that are not text say so: `Role::{Slider, ComboBox, Dialog, TabList, Tab, Image}`
   with `Semantics { value, range, expanded, selected, modal, .. }`; `Wait::Value` reads
   `value`. The colour picker's square and strip are `w.set_paint(node, Paint::PickerHsv { hue })`

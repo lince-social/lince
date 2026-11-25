@@ -89,6 +89,10 @@ pub struct TextData {
     pub layout: Option<Arc<crate::text::TextLayout>>,
     /// Bumped on every text change.
     pub version: u32,
+    /// Colour spans over the text (none: all in the style's colour).
+    pub spans: Option<crate::text::Spans>,
+    /// Laid out on a grid of monospace cells (a code view's line, a terminal's row).
+    pub mono: Option<crate::text::Mono>,
 }
 
 /// A built-in tool's action.
@@ -120,6 +124,13 @@ pub type WheelHandler = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, [f
 /// `true` when it used the key. Tried before [`Handlers::key`].
 pub type KeyModsHandler = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, u32, lince_wire::Mods, bool) -> bool>;
 
+/// A press on a node, with the point in the node's own box (logical px), the click count and the
+/// modifiers: (world, node, point, clicks, mods). A code view puts its caret there.
+pub type PressHandler = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, [f32; 2], u8, lince_wire::Mods)>;
+/// Typed text while a node has focus: what the Stage's keymap and input method made of the keys
+/// (dead keys and compose done there; no control characters). `true` when it used the text.
+pub type TextHandler = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, &str) -> bool>;
+
 /// Handlers of a node: what its hit region does.
 #[derive(Clone, Default)]
 pub struct Handlers {
@@ -135,6 +146,11 @@ pub struct Handlers {
     pub key_mods: Option<KeyModsHandler>,
     /// A tooltip the Stage shows for the region after a hover or a keyboard focus.
     pub tooltip: Option<Arc<str>>,
+    /// A press with its point (a code view's caret).
+    pub press: Option<PressHandler>,
+    /// Typed text and input-method commits while the node has focus, after `key_mods` and `key`
+    /// declined the key.
+    pub text: Option<TextHandler>,
 }
 
 impl std::fmt::Debug for Handlers {
@@ -230,6 +246,9 @@ pub struct Rows {
     pub live: Vec<bool>,
     free: Vec<NodeIdx>,
     count: usize,
+    /// Rows freed since the start: a reader that keeps rows (the accessibility tree) sweeps
+    /// for gone rows only when this moved, not every turn.
+    pub frees: u64,
     // sparse side tables
     pub text: FxHashMap<NodeIdx, TextData>,
     pub handlers: FxHashMap<NodeIdx, Handlers>,
@@ -379,6 +398,7 @@ impl Rows {
         self.instance.remove(&n);
         self.free.push(n);
         self.count -= 1;
+        self.frees += 1;
     }
 
     /// Children of `n`, in order.

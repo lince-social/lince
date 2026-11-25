@@ -136,7 +136,7 @@ impl Field {
         let Some(l) = self.editor.try_layout() else {
             return TextLayout::default();
         };
-        let mut out = extract(l, &sys.blobs, self.style.face);
+        let mut out = extract(l, &sys.blobs, self.style.face, self.style.colour);
         let w = l.calculate_content_widths();
         out.max_content = w.max;
         out.min_content = w.min;

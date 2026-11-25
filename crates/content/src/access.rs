@@ -54,6 +54,8 @@ pub struct Access {
     pub values: FxHashMap<NodeIdx, Arc<str>>,
     /// AccessKit node id → row, for actions from assistive technology.
     by_id: FxHashMap<u64, NodeIdx>,
+    /// `Rows::frees` when gone rows were last swept.
+    swept_frees: u64,
 }
 
 impl Access {
@@ -84,14 +86,18 @@ impl Access {
     /// One turn's update: the whole tree the first time, then the changed rows.
     pub fn update(&mut self, w: &mut World) {
         let dirty: Vec<NodeIdx> = w.sem_dirty.drain().collect();
-        // Rows that went away leave the index.
-        let gone: Vec<NodeIdx> = self.named.keys().copied().filter(|n| !w.rows.is_live(*n)).collect();
-        for n in gone {
-            self.unindex(n);
-            self.values.remove(&n);
-        }
-        if !self.by_id.is_empty() {
-            self.by_id.retain(|_, n| w.rows.is_live(*n));
+        // Rows that went away leave the index (looked for only when rows were freed: a turn
+        // costs what changed, not the size of the tree).
+        if w.rows.frees != self.swept_frees {
+            self.swept_frees = w.rows.frees;
+            let gone: Vec<NodeIdx> = self.named.keys().copied().filter(|n| !w.rows.is_live(*n)).collect();
+            for n in gone {
+                self.unindex(n);
+                self.values.remove(&n);
+            }
+            if !self.by_id.is_empty() {
+                self.by_id.retain(|_, n| w.rows.is_live(*n));
+            }
         }
         let mut nodes: Vec<(NodeId, Node)> = Vec::new();
         if !self.built {

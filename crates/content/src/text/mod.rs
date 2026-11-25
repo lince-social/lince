@@ -79,7 +79,140 @@ pub struct TextLayout {
     pub min_content: f32,
     /// The width it was broken at (`INFINITY` for none).
     pub wrap: f32,
+    /// Colour runs over `glyphs`: `(first, end, colour)`, ascending, from the spans the text was
+    /// laid out with; a glyph outside every run has the style's colour.
+    pub colours: Vec<(u32, u32, u32)>,
 }
+
+/// Colour spans over a text: byte ranges, ascending and not overlapping, each with its colour
+/// (`0xAARRGGBB`); text outside every span has the style's colour.
+pub type Spans = Arc<[(std::ops::Range<usize>, u32)]>;
+
+/// The colour of the span holding byte `b`, if one does.
+pub fn colour_at(spans: &[(std::ops::Range<usize>, u32)], b: usize) -> Option<u32> {
+    let i = spans.partition_point(|(r, _)| r.start <= b);
+    (i > 0 && b < spans[i - 1].0.end).then(|| spans[i - 1].1)
+}
+
+/// Adds glyphs `first..end` in `colour` to `runs`, joined to the last run when they continue it.
+fn push_run(runs: &mut Vec<(u32, u32, u32)>, first: u32, end: u32, colour: u32) {
+    if first >= end {
+        return;
+    }
+    if let Some(last) = runs.last_mut()
+        && last.1 == first
+        && last.2 == colour
+    {
+        last.1 = end;
+        return;
+    }
+    runs.push((first, end, colour));
+}
+
+/// How a line of monospace text is laid out (a code view's line, a terminal's row): on a grid of
+/// cells, column ↔ x by arithmetic.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Mono {
+    /// Tab stops every this many columns.
+    pub tab: u8,
+    /// Only columns `window.0..window.1` get glyphs, and x is measured from column `window.0`:
+    /// a line longer than 2 KiB is laid out around the columns the view shows (`05b` §7).
+    pub window: (u32, u32),
+}
+
+impl Default for Mono {
+    fn default() -> Self {
+        Mono { tab: 4, window: (0, u32::MAX) }
+    }
+}
+
+/// One character as a monospace cell, in px at [`REF_SIZE`]: its glyph, where it sits in its
+/// cells, and how many cells it takes (2 for a wide character, 0 for a combining mark).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct MonoCell {
+    face: FaceId,
+    gid: u16,
+    dx: f32,
+    dy: f32,
+    cells: u8,
+    visible: bool,
+}
+
+/// The column after character `c` standing at column `col` (tabs every `tab` columns).
+#[inline]
+pub fn mono_next(c: char, col: u32, tab: u32) -> u32 {
+    if (c as u32) < 0x80 {
+        return if c == '\t' { (col / tab + 1) * tab } else { col + 1 };
+    }
+    if is_combining(c) {
+        col
+    } else if is_wide(c) {
+        col + 2
+    } else {
+        col + 1
+    }
+}
+
+/// The column of byte `b` of a monospace line (tabs every `tab` columns, wide characters two
+/// cells): where a caret at `b` stands. Wide characters are known by the East Asian ranges.
+pub fn mono_col(text: &str, b: usize, tab: u8) -> u32 {
+    let tab = tab.max(1) as u32;
+    let mut col = 0u32;
+    for (i, c) in text.char_indices() {
+        if i >= b {
+            break;
+        }
+        col = mono_next(c, col, tab);
+    }
+    col
+}
+
+/// The byte of `text` at column `col` (the nearest boundary at or before it): where a press at
+/// that column puts the caret.
+pub fn mono_byte(text: &str, col: u32, tab: u8) -> usize {
+    let tab = tab.max(1) as u32;
+    let mut c0 = 0u32;
+    for (i, c) in text.char_indices() {
+        let next = mono_next(c, c0, tab);
+        // Past the middle of this character's cells: after it.
+        if col < next && (col as f32) < (c0 as f32 + next as f32) * 0.5 {
+            return i;
+        }
+        c0 = next;
+        if col < c0 {
+            return i + c.len_utf8();
+        }
+    }
+    text.len()
+}
+
+/// A character that takes two cells (CJK, Hangul, full-width forms, most emoji).
+pub fn is_wide(c: char) -> bool {
+    let u = c as u32;
+    (0x1100..=0x115F).contains(&u)
+        || (0x2E80..=0x303E).contains(&u)
+        || (0x3041..=0x33FF).contains(&u)
+        || (0x3400..=0x4DBF).contains(&u)
+        || (0x4E00..=0x9FFF).contains(&u)
+        || (0xA000..=0xA4CF).contains(&u)
+        || (0xAC00..=0xD7A3).contains(&u)
+        || (0xF900..=0xFAFF).contains(&u)
+        || (0xFE30..=0xFE4F).contains(&u)
+        || (0xFF00..=0xFF60).contains(&u)
+        || (0xFFE0..=0xFFE6).contains(&u)
+        || (0x1F300..=0x1F64F).contains(&u)
+        || (0x1F900..=0x1F9FF).contains(&u)
+        || (0x20000..=0x3FFFD).contains(&u)
+}
+
+/// A combining mark: drawn over the cell before it, taking none of its own.
+pub fn is_combining(c: char) -> bool {
+    let u = c as u32;
+    (0x0300..=0x036F).contains(&u) || (0x1AB0..=0x1AFF).contains(&u) || (0x1DC0..=0x1DFF).contains(&u) || (0x20D0..=0x20FF).contains(&u) || (0xFE20..=0xFE2F).contains(&u) || u == 0x200D
+}
+
+/// The most words the cache keeps before it starts again (`05b` §1: a cache, never a store).
+pub const MAX_WORDS: usize = 50_000;
 
 /// A word shaped once, in px at [`REF_SIZE`].
 #[derive(Clone, Debug)]
@@ -100,6 +233,10 @@ struct FaceMetrics {
 pub struct TextStats {
     pub word_hits: u64,
     pub word_misses: u64,
+    /// Words with digits composed from cached pieces.
+    pub composed_words: u64,
+    /// Monospace lines laid out (code views, terminal rows).
+    pub mono_lines: u64,
     pub labels: u64,
     pub paragraphs: u64,
     pub glyphs_defined: u64,
@@ -115,6 +252,8 @@ pub struct TextSys {
     blobs: Vec<(u64, u32, FaceId)>,
     metrics: Vec<Option<FaceMetrics>>,
     words: FxHashMap<(FaceId, Box<str>), Arc<ShapedWord>>,
+    /// Characters as monospace cells (the code view and the terminal), at [`REF_SIZE`].
+    cells: FxHashMap<(FaceId, char), MonoCell>,
     font_insts: FxHashMap<(FaceId, u32), u32>,
     font_writer: TableWriter<FontInstGpu>,
     font_next: u32,
@@ -174,6 +313,7 @@ impl TextSys {
             blobs,
             metrics: vec![None; n],
             words: FxHashMap::default(),
+            cells: FxHashMap::default(),
             font_insts: FxHashMap::default(),
             font_writer,
             font_next,
@@ -234,6 +374,10 @@ impl TextSys {
             return w.clone();
         }
         self.stats.word_misses += 1;
+        // Bounded: a long session of ever-new words starts the cache again rather than growing.
+        if self.words.len() >= MAX_WORDS {
+            self.words.clear();
+        }
         let fam = self.families.get(face as usize).cloned().unwrap_or_default();
         let mut b = self.lcx.ranged_builder(&mut self.fcx, word, 1.0, false);
         b.push_default(StyleProperty::FontFamily(FontFamily::named(&fam)));
@@ -260,10 +404,135 @@ impl TextSys {
         w
     }
 
+    /// A word as the label path places it. A word with digits (a number, a file name, an id,
+    /// a date) is composed from cached pieces: each digit, and the runs between digits, so a
+    /// list of ever-new numbers shapes nothing new after its first rows (kerning across those
+    /// joins is the price). Other words are shaped whole.
+    fn placed_word(&mut self, face: FaceId, word: &str) -> Arc<ShapedWord> {
+        if !word.bytes().any(|b| b.is_ascii_digit()) || word.len() < 2 {
+            return self.word(face, word);
+        }
+        self.stats.composed_words += 1;
+        self.compose(face, word, &[]).0
+    }
+
+    /// A word set from pieces shaped one by one and placed side by side: cut before and after
+    /// every digit and at `cuts` (byte offsets inside the word: where a colour changes).
+    /// Returns the word and, per piece, its first byte and its first glyph.
+    fn compose(&mut self, face: FaceId, word: &str, cuts: &[usize]) -> (Arc<ShapedWord>, smallvec::SmallVec<[(u32, u32); 8]>) {
+        let mut at: smallvec::SmallVec<[usize; 16]> = cuts.iter().copied().collect();
+        for (i, b) in word.bytes().enumerate() {
+            if b.is_ascii_digit() {
+                at.push(i);
+                at.push(i + 1);
+            }
+        }
+        at.retain(|c| *c > 0 && *c < word.len() && word.is_char_boundary(*c));
+        at.sort_unstable();
+        at.dedup();
+        let mut glyphs = Vec::new();
+        let mut pieces = smallvec::SmallVec::new();
+        let mut x = 0.0f32;
+        let mut start = 0;
+        for end in at.into_iter().chain(std::iter::once(word.len())) {
+            pieces.push((start as u32, glyphs.len() as u32));
+            let w = self.word(face, &word[start..end]);
+            glyphs.extend(w.glyphs.iter().map(|&(f, g, gx, gy)| (f, g, x + gx, gy)));
+            x += w.advance;
+            start = end;
+        }
+        (Arc::new(ShapedWord { glyphs: glyphs.into_boxed_slice(), advance: x }), pieces)
+    }
+
+    /// The width of one monospace cell of `face` at `size` (the advance of its "0").
+    pub fn cell_width(&mut self, face: FaceId, size: f32) -> f32 {
+        self.word(face, "0").advance * size / REF_SIZE
+    }
+
+    fn mono_cell(&mut self, face: FaceId, c: char) -> MonoCell {
+        if let Some(m) = self.cells.get(&(face, c)) {
+            return *m;
+        }
+        let cw = self.word(face, "0").advance;
+        let mut buf = [0u8; 4];
+        let w = self.word(face, c.encode_utf8(&mut buf));
+        let cells = mono_next(c, 0, 1) as u8;
+        let m = match w.glyphs.first() {
+            // Centred in its cells (a fallback face's glyph is rarely the cell's width).
+            Some(&(f, gid, gx, gy)) => MonoCell { face: f, gid, dx: gx + (cw * cells.max(1) as f32 - w.advance) * 0.5, dy: gy, cells, visible: true },
+            None => MonoCell { face, gid: 0, dx: 0.0, dy: 0.0, cells, visible: false },
+        };
+        self.cells.insert((face, c), m);
+        m
+    }
+
+    /// Lays out one line of monospace text on a grid of cells (a code view's line, a terminal's
+    /// row, `05b` §7–8): a character takes one cell, a wide one two, a tab runs to the next
+    /// stop, a combining mark sits on the cell before it. Nothing is shaped beyond one
+    /// character at a time, once; column ↔ x is arithmetic. `spans` colour bytes of the line.
+    pub fn mono_line(&mut self, text: &str, style: &TextStyle, spans: &[(std::ops::Range<usize>, u32)], mono: Mono) -> TextLayout {
+        self.stats.mono_lines += 1;
+        let k = style.size / REF_SIZE;
+        let m = self.face_metrics(style.face);
+        let (ascent, descent) = (m.ascent * k, m.descent * k);
+        let line_h = style.size * style.line_height;
+        let baseline = (line_h - (ascent + descent)) * 0.5 + ascent;
+        let cw = self.word(style.face, "0").advance * k;
+        let tab = mono.tab.max(1) as u32;
+        let (w0, w1) = mono.window;
+        let mut out = TextLayout { wrap: f32::INFINITY, ..Default::default() };
+        let mut col = 0u32;
+        let mut last_col = 0u32;
+        for (b, c) in text.char_indices() {
+            if col >= w1 {
+                break;
+            }
+            let next = mono_next(c, col, tab);
+            if c == ' ' || c == '\t' {
+                col = next;
+                continue;
+            }
+            // A combining mark goes over the cell before it.
+            let at = if next == col { last_col } else { col };
+            let span = (next - col).max(1);
+            // Only the columns the view shows get glyphs (a long line costs its window).
+            if at + span > w0 && at < w1 {
+                let cell = self.mono_cell(style.face, c);
+                if cell.visible {
+                    let x = (at as f32 - w0 as f32) * cw + cell.dx * k;
+                    let g = out.glyphs.len() as u32;
+                    out.glyphs.push(PGlyph { face: cell.face, gid: cell.gid, x, y: baseline + cell.dy * k });
+                    if !spans.is_empty()
+                        && let Some(colour) = colour_at(spans, b)
+                    {
+                        push_run(&mut out.colours, g, g + 1, colour);
+                    }
+                }
+            }
+            if next > col {
+                last_col = col;
+                col = next;
+            }
+        }
+        let width = (col.min(w1).saturating_sub(w0)) as f32 * cw;
+        out.lines.push(LineInfo { top: 0.0, height: line_h, baseline, width, glyphs: (0, out.glyphs.len() as u32) });
+        out.width = width;
+        out.height = line_h;
+        out.max_content = width;
+        out.min_content = width;
+        out
+    }
+
     /// Lays out a label: one style, no editing (`05b` §1, `02c` §7.2 "Paragraph creation").
     pub fn label(&mut self, text: &str, style: &TextStyle, wrap: f32) -> TextLayout {
+        self.label_spans(text, style, wrap, &[])
+    }
+
+    /// Lays out a label whose `spans` have colours of their own (syntax colours, a link, a
+    /// match): the word path still, a word that changes colour inside set from its pieces.
+    pub fn label_spans(&mut self, text: &str, style: &TextStyle, wrap: f32, spans: &[(std::ops::Range<usize>, u32)]) -> TextLayout {
         if !is_word_text(text) {
-            return self.paragraph(text, style, wrap, &[]);
+            return self.paragraph(text, style, wrap, spans);
         }
         self.stats.labels += 1;
         let k = style.size / REF_SIZE;
@@ -283,7 +552,23 @@ impl TextSys {
             let mut line_has_word = false;
             let mut pending_space = 0.0f32;
             for (word, spaces) in pieces(hard) {
-                let sw = if word.is_empty() { None } else { Some(self.word(style.face, word)) };
+                // Where the word sits in `text`, and the colour changes inside it.
+                let off = word.as_ptr() as usize - text.as_ptr() as usize;
+                let mut parts: smallvec::SmallVec<[(u32, u32); 8]> = smallvec::SmallVec::new();
+                let sw = if word.is_empty() {
+                    None
+                } else if !spans.is_empty() {
+                    let cuts: smallvec::SmallVec<[usize; 4]> = spans.iter().flat_map(|(r, _)| [r.start, r.end]).filter(|&c| c > off && c < off + word.len()).map(|c| c - off).collect();
+                    if cuts.is_empty() {
+                        Some(self.placed_word(style.face, word))
+                    } else {
+                        let (w, p) = self.compose(style.face, word, &cuts);
+                        parts = p;
+                        Some(w)
+                    }
+                } else {
+                    Some(self.placed_word(style.face, word))
+                };
                 let ww = sw.as_ref().map_or(0.0, |w| w.advance * k);
                 unwrapped += pending_space + ww;
                 // Break before this word if it does not fit after what is on the line.
@@ -299,6 +584,22 @@ impl TextSys {
                 x += pending_space;
                 if let Some(sw) = sw {
                     out.min_content = out.min_content.max(ww);
+                    let g0 = out.glyphs.len() as u32;
+                    let g1 = g0 + sw.glyphs.len() as u32;
+                    if !spans.is_empty() {
+                        if parts.is_empty() {
+                            if let Some(c) = colour_at(spans, off) {
+                                push_run(&mut out.colours, g0, g1, c);
+                            }
+                        } else {
+                            for (k, &(b, g)) in parts.iter().enumerate() {
+                                let end = parts.get(k + 1).map_or(g1, |p| g0 + p.1);
+                                if let Some(c) = colour_at(spans, off + b as usize) {
+                                    push_run(&mut out.colours, g0 + g, end, c);
+                                }
+                            }
+                        }
+                    }
                     let baseline = top + base_off;
                     for &(face, gid, gx, gy) in sw.glyphs.iter() {
                         let px = x + gx * k;
@@ -346,7 +647,7 @@ impl TextSys {
         b.build_into(&mut self.scratch, text);
         let widths = self.scratch.calculate_content_widths();
         self.scratch.break_all_lines(if wrap.is_finite() { Some(wrap) } else { None });
-        let mut out = extract(&self.scratch, &self.blobs, style.face);
+        let mut out = extract(&self.scratch, &self.blobs, style.face, style.colour);
         out.max_content = widths.max;
         out.min_content = widths.min;
         out.wrap = wrap;
@@ -494,7 +795,7 @@ impl std::hash::Hash for dyn WordKey + '_ {
 }
 
 /// Positioned glyphs and lines of a Parley layout.
-pub(crate) fn extract(layout: &Layout<u32>, blobs: &[(u64, u32, FaceId)], face: FaceId) -> TextLayout {
+pub(crate) fn extract(layout: &Layout<u32>, blobs: &[(u64, u32, FaceId)], face: FaceId, colour: u32) -> TextLayout {
     let mut out = TextLayout::default();
     for line in layout.lines() {
         let lm = line.metrics();
@@ -506,8 +807,14 @@ pub(crate) fn extract(layout: &Layout<u32>, blobs: &[(u64, u32, FaceId)], face: 
             let font = run.run().font();
             let key = (font.data.id(), font.index);
             let rf = blobs.iter().find(|b| (b.0, b.1) == key).map_or(face, |b| b.2);
+            let g0 = out.glyphs.len() as u32;
             for g in run.positioned_glyphs() {
                 out.glyphs.push(PGlyph { face: rf, gid: g.id as u16, x: g.x, y: g.y });
+            }
+            // A run in a span's colour (Parley splits runs where the brush changes).
+            let brush = run.style().brush;
+            if brush != colour {
+                push_run(&mut out.colours, g0, out.glyphs.len() as u32, brush);
             }
         }
         let width = lm.advance - lm.trailing_whitespace;
@@ -585,6 +892,50 @@ pub(crate) mod tests {
 
     fn style(size: f32) -> TextStyle {
         TextStyle { face: 0, size, line_height: 1.25, colour: 0xFFFF_FFFF }
+    }
+
+    /// Colour spans reach the glyphs they cover, on the word path (a change of colour inside a
+    /// word sets the word from its pieces) and on Parley's path.
+    #[test]
+    fn spans_colour_the_glyphs_they_cover() {
+        let mut t = text_sys();
+        let st = TextStyle { face: 0, size: 14.0, line_height: 1.3, colour: 0xFF00_0000 };
+        let (red, blue, green) = (0xFFFF_0000u32, 0xFF00_00FFu32, 0xFF00_FF00u32);
+        let text = "fn main() {}";
+        let spans = [(0..2, red), (3..7, blue)];
+        let l = t.label_spans(text, &st, f32::INFINITY, &spans);
+        // f n | m a i n | ( ) { } : spaces have no glyph on the word path.
+        assert_eq!(l.glyphs.len(), 10);
+        assert_eq!(l.colours, vec![(0, 2, red), (2, 6, blue)]);
+        let plain = t.label(text, &st, f32::INFINITY);
+        assert!((plain.width - l.width).abs() < 0.5, "the same width: {} {}", plain.width, l.width);
+        assert!(plain.colours.is_empty());
+        // A colour change inside one word.
+        let w = t.label_spans("main", &st, f32::INFINITY, &[(1..3, green)]);
+        assert_eq!(w.colours, vec![(1, 3, green)]);
+        // Parley's path keeps them too.
+        let p = t.paragraph(text, &st, f32::INFINITY, &spans);
+        let len = |c: u32| p.colours.iter().filter(|r| r.2 == c).map(|r| r.1 - r.0).sum::<u32>();
+        assert_eq!((len(red), len(blue)), (2, 4), "{:?}", p.colours);
+    }
+
+    /// A list of ever-new numbers shapes nothing new once its digits are known, and lays out as
+    /// wide as the digits it is made of.
+    #[test]
+    fn words_with_digits_are_composed_from_cached_pieces() {
+        let mut t = text_sys();
+        let st = TextStyle { face: 0, size: 14.0, line_height: 1.3, colour: 0xFF00_0000 };
+        let warm = t.label("file_0123456789.txt", &st, f32::INFINITY);
+        let misses = t.stats.word_misses;
+        for n in 0..200 {
+            t.label(&format!("file_{n:05}.txt"), &st, f32::INFINITY);
+        }
+        assert_eq!(t.stats.word_misses, misses, "no new word shaped for new numbers");
+        assert!(t.stats.composed_words >= 200);
+        let one = t.label("1", &st, f32::INFINITY).width;
+        let eleven = t.label("11", &st, f32::INFINITY).width;
+        assert!((eleven - 2.0 * one).abs() < 0.01, "digits side by side: {one} {eleven}");
+        assert!(warm.width > 0.0);
     }
 
     #[test]

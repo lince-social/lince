@@ -21,7 +21,9 @@ bus (`bus.rs`), the Program translating to and from the backend.
 | `reactive` | signals, memos with equality cut-off, effects, scopes, events with boundaries |
 | `rows`, `style`, `template`, `list` | the node table, interned styles, compiled templates, virtual lists (uniform and measured, anchored) |
 | `layout` | five linear passes, clean subtrees skipped |
-| `text` | the word cache (Parley-shaped at a reference size), paragraphs, editable fields (Parley's editor), text sessions |
+| `text` | the word cache (Parley-shaped at a reference size; words with digits set from pieces), colour spans on labels and paragraphs, monospace lines on a cell grid, editable fields (Parley's editor), text sessions |
+| `code` | the code view: uniform lines in a virtual list, read from the tool's text, caret and selection by column |
+| `image` | pictures: decode on workers at the size shown, slots, versions, release |
 | `encode` | owners and chunks, hit maps, the summary chunk, publication |
 | `store` | the Record store: cells, overlays and receipts, text sessions, subscriptions, receipt states, fetches |
 | `place` | placements of data-bound views (spawn, arrange, Areas and their rules) |
@@ -40,8 +42,9 @@ Built and tested: everything in the table above, the four tools, the real-Stage 
 through Dynamics), Dynamics' rule writes and Area status, the bus change (actions, receipts as
 tracked states, fetches), the interface-control items (commands, shell events, roles, the focus
 ring, element APIs, picker paint), elements Content declares itself (item blocks, `declare`,
-`pin`, `fill`, `set_layer`), builds scheduled newest-first and gathered into fewer transactions.
-72 tests (`cargo test -p lince-content -p lince-components`).
+`pin`, `fill`, `set_layer`, `camera`), builds scheduled newest-first and gathered into fewer
+transactions with a promotion dwell for motion only, pictures, colour spans, the code view.
+87 tests and 1 ignored (`cargo test -p lince-content -p lince-components`).
 
 Measured (the measuring lock, reference machine, debug of the content crates unless said):
 
@@ -52,21 +55,24 @@ Measured (the measuring lock, reference machine, debug of the content crates unl
 | 20,000-row list | 76 rows exist; 1,975 rebinds from the pool; no blank frame | the same run |
 | 1,000-card relation view | median 5.81 ms Content time (spread 3.65) | `components/examples/measure`, scale 0.45, 168 built, 10:00 |
 | A typed edit reaching N cards | 29.6 / 67.3 / 437.5 µs per key for 1 / 10 / 100 cards | the same run |
-| 20,000-row list, 400 wheel steps of 240 px | median 257–290 µs, p95 315–520 µs per step; 40 computations per step; 91 rows exist, no blank frame | `examples/load`, fast profile, the lock, quiet machine, 21:57 |
-| 5,000-paragraph document read upward | median 0.2–0.4 µs, p95 242–424 µs per step; 764 anchoring corrections | the same run |
-| Typing while 1,001 items are live | median 54–56 µs, p95 79–116 µs per key; 1 computation per key | the same run (before publish stopped scanning every item) |
-| 1,000 cards on a zoom sweep, 100 steps | median 4 µs, p95 16–31 µs per step, the step that builds the most 2.8–3.2 ms; 357 built, 0 released | the same run |
+| 20,000-row list, 400 wheel steps of 240 px | median 119–124 µs, p95 160–174 µs per step (was 257–290 and 315–520 before C-64); 40 computations per step; 91 rows exist, no blank frame | `examples/load`, fast profile, the lock, 22:50; three runs; ambient load 7.5 (the desktop's own programs), governor powersave |
+| 5,000-paragraph document read upward | median 0.3–0.4 µs, p95 268–427 µs per step; 764 anchoring corrections | the same run |
+| Typing into a field, 1 item live / 1,001 items live | median 39–43 µs / 41–42 µs per key, p95 69–73 µs; 1 computation per key; of a turn, publish 11–12 µs, the rest under 1 µs; the remainder is the field's own editing | the same run (with 1,001 items it was 54–56 µs before C-63) |
+| 1,000 cards on a zoom sweep, 100 steps | median 2.8–3.0 µs, p95 21–30 µs per step, the step that builds the most 3.1 ms; 357 built, 0 released | the same run |
 | Memory per live template card | 5.6 KB (two properties; 3 signals per card) | the same run |
 | 1,000-card relation view on the real Stage and Dynamics, over 40 s | plain queue: 207 items built, 85 released, 345 turns, 104 ms busy; newest-first, gathered, 100 ms promotion dwell: 70 built, 0 released, 282 turns, 180 ms busy (busy time is noisy here); transactions stop within the first seconds after the dwell, while the Stage still composes 200+ frames/s at 40 s (the layout keeps moving) | debug, null host, `relation_view_timeline`, loaded machine, 21:25 (not under the lock) |
 
 ## Uncommitted or half-done
 
-- **Images** are in (C-62); their bytes come from `World::image_from_bytes`. Fetching a picture
-  a Record names waits for the Program to answer `Request::Fetch` (it says "not supported
-  yet"), and pictures get sharper on zoom only when the Stage sends `Demand` on a scale change
-  within a level (asked of Stage · shell).
+- **Images** are in (C-62); their bytes come from `World::image_from_bytes`, or from
+  `Request::Fetch`, which the Backend's adapter answers (2cc92467) once the Program wires it.
+  Pictures get sharper on zoom now that the Stage sends `Demand` on a scale change within a
+  level (994c321c, with render's one-line change).
+- **The code view** (C-67) is in Content; the editor tool that drives it (a rope, keys, undo,
+  syntax colours from a worker) is next, in components. Lines are read through `LineFn`; a long
+  line is laid out only in the columns `code_columns` names, which the tool sets.
 - **Markdown blocks**: a parser into blocks with stable ids is drafted outside the tree (not
-  landed; it needs rich spans in the text system).
+  landed); colour spans (C-66) are in, so it can.
 
 ## How to build, test and measure
 
@@ -111,18 +117,22 @@ real Dynamics thread in tests). Consumers: `crates/next` (the Program: `Tools`, 
   makes an Area seen only as a summary place its cards.
 - `UiEvent::Demand` carries no distance: "nearest the view's centre first" relies on the
   Stage's order of demand events (asked of Stage · shell).
+- A released item publishes an empty hit map, which DS-28 now reads as "transparent": a card
+  that was Live once cannot be picked up at the overview, unlike one never built (no map: its
+  box is its body). A body map instead would stop the wheel over it. Raised with Stage · shell:
+  Content needs a way back to "no map".
+- The promotion dwell (C-65) still applies to demands that arrive while the view is still; a
+  `moving` hint in `Demand` would let Content skip it there.
 
 ## Next steps, in order (the owner's priority: interface speed first)
 
-1. Builds nearest the view's centre and readable-only building; the relation view's time to
-   rest and transactions per second, before and after.
-2. Content time per event under heavy, varied load (a 20,000-row list scrolling, a long
-   document, typing while 1,000 cards are live, a relation view on a zoom sweep), with the
-   computations per change against their bounds and memory per live card; then reduce.
-3. Images: the decode path, nothing spent while off screen.
-4. The code buffer and the terminal grid; then the text tools (description, message content,
-   source view, plain text).
-5. Markdown blocks, the summary chunk's look, inline text boxes in the accessibility tree.
+1. The editor tool over the code view (a rope, keys, undo, syntax colours from a worker), and
+   its keystroke cost on a 400,000-line file in `examples/load`.
+2. The terminal grid: rows of cells on the monospace path, fed by an emulator on a worker,
+   encoded at most once per frame, a scroll moving rows rather than drawing them again.
+3. Builds nearest the view's centre (needs the Stage's order or a distance in `Demand`).
+4. Markdown blocks, the summary chunk's look, inline text boxes in the accessibility tree; the
+   text tools (description, message content, source view, plain text).
 
 ## Components
 

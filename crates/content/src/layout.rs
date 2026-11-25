@@ -61,14 +61,19 @@ pub fn text_layout(w: &mut World, n: NodeIdx, wrap: f32) -> Arc<TextLayout> {
     let Some(td) = w.rows.text.get(&n) else {
         return Arc::new(TextLayout::default());
     };
+    // A monospace line does not wrap: its layout holds at any width.
     if let Some(l) = &td.layout
-        && (l.wrap == wrap || (wrap >= l.max_content && l.wrap >= l.max_content))
+        && (td.mono.is_some() || l.wrap == wrap || (wrap >= l.max_content && l.wrap >= l.max_content))
     {
         return l.clone();
     }
     let st = *w.styles.t(td.style);
     let text = td.text.clone();
-    let l = Arc::new(w.text.label(&text, &st, wrap));
+    let spans = td.spans.clone();
+    let l = Arc::new(match td.mono {
+        Some(m) => w.text.mono_line(&text, &st, spans.as_deref().unwrap_or(&[]), m),
+        None => w.text.label_spans(&text, &st, wrap, spans.as_deref().unwrap_or(&[])),
+    });
     w.stats.text_layouts += 1;
     if let Some(td) = w.rows.text.get_mut(&n) {
         td.layout = Some(l.clone());

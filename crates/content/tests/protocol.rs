@@ -657,3 +657,67 @@ fn the_focus_ring_follows_the_keyboard_and_pickers_are_painted() {
     let hsv: Vec<u32> = d.prims(1).iter().filter(|(p, _)| p.kind_bits() == lince_wire::Kind::PickerHsv as u32).map(|(p, _)| p.colour).collect();
     assert_eq!(hsv, vec![0xFF00_0000 | (65535.0f32 / 3.0).round() as u32], "opaque, a third of a turn");
 }
+
+/// The promotion dwell (C-61) is for cards that sweep through a view in motion. An element shown
+/// by request is built as soon as it is asked for: one Content declared, pinned to the screen or
+/// opened as a popup, or one a tool marked immediate (a toolbar shown by a reveal).
+#[test]
+fn elements_shown_by_request_skip_the_promotion_dwell() {
+    use lince_content::world::{Builder, DeclareAt};
+    use lince_wire::dynamics::Pose;
+    use lince_wire::screen::ScreenPin;
+    let mut d = double();
+    // Ten seconds: nothing in this test outlasts it.
+    d.c.sched.promote_dwell_ns = 10_000_000_000;
+    let card: Builder = Rc::new(|w: &mut World, _, root| {
+        w.label(root, LayoutStyle::default(), ink(14.0), "Card");
+    });
+    d.w().add_item(1, "Card", card.clone());
+    d.w().add_item(2, "Toolbar", card.clone());
+    d.w().set_immediate(2, true);
+    d.w().add_item(3, "Corner mark", card.clone());
+    d.w().pin(3, Some(ScreenPin::at([8.0, 8.0])));
+    d.w().declare(4, "Panel", card.clone(), DeclareAt { workspace: 0, pose: Pose::flat(0.0, 300.0), size: [200.0, 80.0], layer: 0 });
+    for (item, y) in [(1u32, 0.0f32), (2, 100.0), (3, 200.0), (4, 300.0)] {
+        d.place(item, [0.0, y], [200.0, 80.0], Lod::Live);
+    }
+    d.pump();
+    assert!(!d.c.w.items[&1].is_live(), "a card on the canvas waits out its dwell");
+    for item in [2u32, 3, 4] {
+        assert!(d.c.w.items[&item].is_live(), "item {item}, shown by request, is built at once");
+    }
+}
+
+/// A label with colour spans paints each glyph in its span's colour (syntax colours); a change
+/// of colours alone paints again without a new text.
+#[test]
+fn a_rich_label_paints_its_spans() {
+    use lince_content::reactive::Signal;
+    let mut d = double();
+    let red = rgba(200, 30, 30, 255);
+    let blue = rgba(30, 30, 200, 255);
+    let colour: Rc<Cell<Option<Signal<u32>>>> = Rc::new(Cell::new(None));
+    let c2 = colour.clone();
+    d.w().add_item(1, "Code", Rc::new(move |w: &mut World, _, root| {
+        let s = w.signal(red);
+        c2.set(Some(s));
+        w.bound_rich_label(root, LayoutStyle::default(), ink(14.0), move |w| {
+            let c = w.get(s);
+            (Arc::from("let x = 1;"), Some(Arc::from(vec![(0..3, c)])))
+        });
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 40.0], Lod::Live);
+    d.pump();
+    let glyph_colours = |d: &mut StageDouble| -> Vec<u32> {
+        d.prims(1).iter().filter(|(p, _)| p.kind_bits() == lince_wire::Kind::Glyph as u32).map(|(p, _)| p.colour).collect()
+    };
+    let g = glyph_colours(&mut d);
+    assert_eq!(g.iter().filter(|c| **c == red).count(), 3, "l e t in red: {g:x?}");
+    assert_eq!(g.iter().filter(|c| **c == ink(14.0).colour).count(), g.len() - 3);
+    // The colours change, the text does not.
+    let s = colour.get().unwrap();
+    d.w().set(s, blue);
+    d.pump();
+    let g = glyph_colours(&mut d);
+    assert_eq!(g.iter().filter(|c| **c == blue).count(), 3, "repainted: {g:x?}");
+}

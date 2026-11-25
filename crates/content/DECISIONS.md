@@ -334,15 +334,52 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   double sends `Demand` when the scale moves by a quarter or more; the Stage sends it only on a
   level change (asked of Stage · shell).
 
-- **C-63 — A turn costs what changed, not the number of items.** `publish` used to look at every
-  item for a size serial, props or a summary to send; now the places that set them mark the item
-  (`World::items_dirty`). With 1,001 live items a keystroke cost 54–56 µs against 27 µs with
-  one, the difference being that scan.
+- **C-63 — A turn costs what changed, not the number of items.** Each turn used to look at
+  every item three times (for a serial, props or a summary to publish; for a release whose grace
+  ran out; for the next timer) and at every row the accessibility tree knows (for rows gone).
+  Now the places that set those mark the item (`World::items_dirty`), items in their grace are a
+  set of their own, and the tree looks for gone rows only on turns that freed rows
+  (`Rows::frees`). Also linear-logarithmic where a burst made it quadratic: the items a turn
+  publishes are sorted and made unique instead of searched, the deferred queue's membership is a
+  set, chunk orders are compared through sets. Typing with 1,001 live items went from 54–56 µs
+  per key to the figure in HANDOFF.md.
+- **C-64 — A word with digits is set from cached pieces** (`TextSys::placed_word`). A list of
+  file names, sizes, ids or dates is a stream of words never seen before, each shaped by
+  Parley: a 20,000-row list spent most of a wheel step shaping. Such a word is cut before and
+  after every digit and set from the pieces, each shaped once; kerning across those joins is
+  the price. The word cache starts again past 50,000 words (`MAX_WORDS`): a cache, never a
+  store.
+- **C-65 — The promotion dwell is for motion** (the Elements workstream: a toolbar shown by a
+  reveal stayed blank and opaque for 100 ms each time). An element shown by request is built
+  as soon as it is asked for: one Content declares, pins, makes cover or fill the output, opens
+  as a popup, or a tool marks with `set_immediate` (an element that must be live whenever it
+  shows). Demands that arrive while the view is still could skip it too; that needs a hint in
+  `Demand` from the Stage (asked).
+- **C-66 — Colour spans, on both text paths.** A label's spans colour the glyphs they cover: on
+  the word path a word that changes colour inside is set from its pieces (as in C-64); on
+  Parley's path the runs come from the brush. `TextLayout::colours` holds runs over the glyphs;
+  `World::bound_rich_label`, `set_rich_text`. A change of colours alone paints again with the
+  same glyphs. Every glyph is drawn with its own face's font instance: a fallback face (CJK in
+  a Latin label) has its own units per em, and drawing it with the label's face's instance
+  scaled it wrongly.
+- **C-67 — The code view** (`05b` §7, `05ae` B). A virtual list of lines of one height in whole
+  pixels; each line a monospace line on a grid of cells (`TextSys::mono_line`): a character
+  takes one cell, a wide one two, a tab runs to the next stop, a combining mark sits on the cell
+  before it; each character is shaped once, so column ↔ x is arithmetic and a line costs a table
+  lookup per character. The text is the tool's (a rope): the view reads a line when it comes
+  into view (`LineFn`) and when the tool says it changed (`World::code_edit`), so a keystroke
+  inside a line reads, lays out and encodes one line. The caret and the selection are drawn by
+  column (`CodeMarks`, `LineMarks`); a long line is laid out only in the columns that show
+  (`code_columns`); a press reports (line, column) (`CodeDef::on_press`); a tool takes typed text
+  through `Handlers::text` (input-method commits too) and keys through its key handlers.
+- **C-68 — A press's point is turned into the node's own box** (`World::node_local`). The
+  Stage gives it in the space of the region's node (the item, or a scroller's content); a field
+  used it as if it were its own, so a field not at the origin of its space put its caret off by
+  its position. Press handlers (`Handlers::press`) and fields get the node's own point.
 
 ## Not built in this round
 
 Static template layout (C-11); user compositions and their expression programs; Markdown
-blocks, the code buffer and the terminal grid; images; the Summary chunk's colours from rules;
-release of a session's editors on demand loss beyond the 2 s grace; the AccessKit adapter thread
-(the Program runs it through `BusEnds::access`); the summary chunk's look; nearest-first
-building of deferred items.
+blocks and the terminal grid; the Summary chunk's colours from rules; release of a session's
+editors on demand loss beyond the 2 s grace; the AccessKit adapter thread (the Program runs it
+through `BusEnds::access`); the summary chunk's look; nearest-first building of deferred items.

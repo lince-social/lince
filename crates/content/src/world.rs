@@ -254,6 +254,16 @@ pub struct World {
     /// Items with a size serial, props or a summary to publish: what `publish` looks at besides
     /// the dirty rows, so a turn costs what changed, not the number of items.
     pub items_dirty: FxHashSet<ItemId>,
+    /// Items built as soon as they are asked for, with no promotion dwell (C-61): elements
+    /// Content placed itself (declared, pinned, covering, filling, popups) and those a tool
+    /// marked with `set_immediate`. The dwell is for cards that only sweep through a view in
+    /// motion; these appear by request, not by motion.
+    pub immediate: FxHashSet<ItemId>,
+    /// Code views, by their list node.
+    pub code_views: FxHashMap<NodeIdx, crate::code::CodeView>,
+    /// The caret and selection a monospace line draws, by its text node.
+    pub line_marks: FxHashMap<NodeIdx, crate::code::LineMarks>,
+    pub code_stats: crate::code::CodeStats,
 }
 
 /// Where an element Content declares itself is placed ([`World::declare`]).
@@ -288,6 +298,8 @@ pub enum ShellEvent {
     Mode { edit: bool },
     /// Delete these items (the shared "delete the selection" command).
     DeleteRequest { items: Vec<ItemId> },
+    /// The zoom of the canvas a workspace shows (the corner controls' readout).
+    CanvasZoom { workspace: u8, zoom: f64 },
 }
 
 /// How a box is painted, when not with its visual's solid fill (`05d`: the colour picker).
@@ -357,6 +369,8 @@ impl Host for World {
         self.paints.remove(&n);
         self.image_node_released(n);
         self.scroll_sticks.remove(&n);
+        self.line_marks.remove(&n);
+        self.code_views.remove(&n);
         if let Some(l) = self.lists.remove(&n) {
             crate::list::release(self, l);
         }
@@ -438,6 +452,10 @@ impl World {
             item_blocks: std::collections::VecDeque::new(),
             images: crate::image::Images::default(),
             items_dirty: FxHashSet::default(),
+            immediate: FxHashSet::default(),
+            code_views: FxHashMap::default(),
+            line_marks: FxHashMap::default(),
+            code_stats: Default::default(),
         }
     }
 
@@ -561,6 +579,8 @@ impl World {
         }
         self.items.remove(&id);
         self.early.remove(&id);
+        self.immediate.remove(&id);
+        self.items_dirty.remove(&id);
         self.wants_build.retain(|i| *i != id);
     }
 
@@ -638,7 +658,7 @@ impl World {
         let ts = self.styles.intern_text(style);
         let n = self.node(parent, NodeKind::Text, l, Visual::NONE);
         let text: Arc<str> = text.into();
-        self.rows.text.insert(n, TextData { text: text.clone(), style: ts, source: TextSource::Static(text), layout: None, version: 0 });
+        self.rows.text.insert(n, TextData { text: text.clone(), style: ts, source: TextSource::Static(text), layout: None, version: 0, spans: None, mono: None });
         n
     }
 
@@ -646,13 +666,50 @@ impl World {
     pub fn bound_label(&mut self, parent: NodeIdx, l: LayoutStyle, style: TextStyle, f: impl FnMut(&mut World) -> Arc<str> + 'static) -> NodeIdx {
         let ts = self.styles.intern_text(style);
         let n = self.node(parent, NodeKind::Text, l, Visual::NONE);
-        self.rows.text.insert(n, TextData { text: Arc::from(""), style: ts, source: TextSource::Bound, layout: None, version: 0 });
+        self.rows.text.insert(n, TextData { text: Arc::from(""), style: ts, source: TextSource::Bound, layout: None, version: 0, spans: None, mono: None });
         let mut f = f;
         self.effect(move |w| {
             let t = f(w);
             w.set_text(n, t);
         });
         n
+    }
+
+    /// A label with colour spans of its own, kept up to date by a computation (syntax colours,
+    /// a link, the matches of a search): it re-runs when what it read changes.
+    pub fn bound_rich_label(&mut self, parent: NodeIdx, l: LayoutStyle, style: TextStyle, f: impl FnMut(&mut World) -> (Arc<str>, Option<crate::text::Spans>) + 'static) -> NodeIdx {
+        let ts = self.styles.intern_text(style);
+        let n = self.node(parent, NodeKind::Text, l, Visual::NONE);
+        self.rows.text.insert(n, TextData { text: Arc::from(""), style: ts, source: TextSource::Bound, layout: None, version: 0, spans: None, mono: None });
+        let mut f = f;
+        self.effect(move |w| {
+            let (t, s) = f(w);
+            w.set_rich_text(n, t, s);
+        });
+        n
+    }
+
+    /// Sets a label's text and its colour spans.
+    pub fn set_rich_text(&mut self, n: NodeIdx, text: Arc<str>, spans: Option<crate::text::Spans>) {
+        let Some(td) = self.rows.text.get_mut(&n) else {
+            return;
+        };
+        if td.text == text && td.spans == spans {
+            return;
+        }
+        let same_text = td.text == text;
+        td.spans = spans;
+        if same_text {
+            // Only the colours: the same glyphs, painted again.
+            td.layout = None;
+            td.version = td.version.wrapping_add(1);
+            let item = self.rows.item[n as usize];
+            self.rows.mark(n, dirty::MEASURE);
+            self.layout_dirty.insert(item);
+            self.paint_dirty.insert(self.rows.boundary[n as usize]);
+            return;
+        }
+        self.set_text(n, text);
     }
 
     /// An editable field. Bound to a cell, its text is the cell's (through the field's text
@@ -845,6 +902,17 @@ impl World {
     }
 
     /// The owner whose space `n`'s box is drawn in: the owner of its parent's content.
+    /// A point the Stage gave in the space of `n`'s hit region (`UiEvent::Pointer::local`) in
+    /// `n`'s own box.
+    pub fn node_local(&self, n: NodeIdx, local: [f32; 2]) -> [f32; 2] {
+        let root = self.items.get(&self.rows.item[n as usize]).map_or(NIL, |i| i.root);
+        if n == root {
+            return local;
+        }
+        let p = self.pos_in(n, self.space_of(n));
+        [local[0] - p[0], local[1] - p[1]]
+    }
+
     pub fn space_of(&self, n: NodeIdx) -> NodeIdx {
         let p = self.rows.parent[n as usize];
         if p == NIL { n } else { self.rows.content_boundary(p) }
@@ -979,6 +1047,7 @@ impl World {
     /// An element keeps the output's usable rectangle or the whole output as its box, in `layer`
     /// (`vocab::layer`), with a `Configure` on every change.
     pub fn cover(&mut self, item: ItemId, output: u8, rect: lince_wire::screen::CoverRect, layer: u8) {
+        self.immediate.insert(item);
         self.shell.push(ShellRequest::Cover { item, output, rect, layer });
     }
 
@@ -999,8 +1068,20 @@ impl World {
         let Some((item, slot, rect)) = self.region_of(anchor) else {
             return false;
         };
+        self.immediate.insert(popup);
         self.shell.push(ShellRequest::Popup { popup, anchor: item, slot, rect, size, side, layer });
         true
+    }
+
+    /// Whether `item` is built as soon as a view asks for it (`on`), with no promotion dwell:
+    /// for an element that must be live whenever it is shown (a toolbar shown by a reveal, a
+    /// dialog). Elements Content declares, pins, covers, fills or opens as popups are already.
+    pub fn set_immediate(&mut self, item: ItemId, on: bool) {
+        if on {
+            self.immediate.insert(item);
+        } else {
+            self.immediate.remove(&item);
+        }
     }
 
     pub fn close_popup(&mut self, popup: ItemId) {
@@ -1055,6 +1136,7 @@ impl World {
     /// take the next key). Declaring an id again places the same element anew.
     pub fn declare(&mut self, item: ItemId, title: &str, builder: Builder, at: DeclareAt) {
         let DeclareAt { workspace, pose, size, layer } = at;
+        self.immediate.insert(item);
         if !self.items.contains_key(&item) {
             self.add_item(item, title, builder);
         }
@@ -1077,12 +1159,24 @@ impl World {
     /// its workspace, placed by the pin, not scaled by the canvas) or puts it back on the canvas.
     /// Applied, not saved: the element's own UI saves the scene's pin.
     pub fn pin(&mut self, item: ItemId, pin: Option<lince_wire::screen::ScreenPin>) {
+        if pin.is_some() {
+            self.immediate.insert(item);
+        }
         self.shell.push(ShellRequest::Pin { item, pin });
     }
 
     /// The element's box fills the usable rectangle or the whole output (`None`: its own box).
     pub fn fill(&mut self, item: ItemId, fill: Option<lince_wire::screen::CoverRect>) {
+        if fill.is_some() {
+            self.immediate.insert(item);
+        }
         self.shell.push(ShellRequest::Fill { item, fill });
+    }
+
+    /// Moves the camera of the canvas element `item` is on (its workspace's canvas, or the canvas
+    /// under the screen it is pinned to): recentre, zoom, reset, bring the elements here.
+    pub fn camera(&mut self, item: ItemId, op: lince_wire::screen::CameraOp) {
+        self.shell.push(ShellRequest::Camera { item, op });
     }
 
     /// The element's stacking layer (`vocab::layer` holds the usual values).

@@ -21,6 +21,7 @@ pub mod bus;
 pub mod content;
 pub mod encode;
 pub mod harness;
+pub mod code;
 pub mod image;
 pub mod layout;
 pub mod list;
@@ -38,6 +39,6 @@ pub mod world;
 pub mod vocab {
     pub use lince_wire::dynamics::{AreaId, AreaRules, Conflict, Decimal, GraphLayout, PauseReason, QuantityOp, RecordSet, Rule};
     pub use lince_wire::dynamics::Pose;
-    pub use lince_wire::screen::{command, layer, CoverRect, PopupSide, ScreenPin, Visible};
+    pub use lince_wire::screen::{command, layer, CameraOp, CoverRect, PopupSide, ScreenPin, Visible};
     pub use lince_wire::{ItemId, Lod};
 }

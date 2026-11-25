@@ -146,11 +146,21 @@ fn long_document() -> String {
 }
 
 fn typing_with_cards() -> String {
+    typing(1000)
+}
+
+fn typing_alone() -> String {
+    typing(0)
+}
+
+/// Typing into a field while `cards` template cards are live: the Content time per key, and
+/// where a turn spends it (flush and the bus; releases and layout; publish).
+fn typing(cards: u64) -> String {
     let mut d = double([40_000.0, 40_000.0]);
     let tools = Tools::install(d.w());
     let def = CardDef { width: 240.0, properties: vec![Property::text("head"), Property::text("quantity")], delete: false };
     let tpl = lince_components::card::compile(d.w(), &def, None);
-    for r in 1..=1000u64 {
+    for r in 1..=cards {
         d.w().store_patch(&Patch { record: r, rev: 1, field: 1, value: Value::Text(format!("Card {r}").into()) });
         d.w().store_patch(&Patch { record: r, rev: 1, field: 3, value: Value::Int(-1) });
         let item = r as u32 + 10;
@@ -172,14 +182,26 @@ fn typing_with_cards() -> String {
     d.click(Role::TextInput, "Note").unwrap();
     let mut t = Vec::new();
     let mut runs = Vec::new();
+    let mut phases = [Vec::new(), Vec::new(), Vec::new()];
     for ch in "the quick brown fox jumps over the lazy dog ".repeat(5).chars() {
+        let r0 = d.c.records.len();
         let (us, r) = timed(&mut d, |d| d.type_keys(&ch.to_string()));
         t.push(us);
         runs.push(r as f64);
+        let mut ph = [0.0f64; 3];
+        for rec in &d.c.records[r0.min(d.c.records.len())..] {
+            ph[0] += rec.t_flush.saturating_sub(rec.t_handlers) as f64 / 1e3;
+            ph[1] += rec.t_layout.saturating_sub(rec.t_flush) as f64 / 1e3;
+            ph[2] += rec.t_publish.saturating_sub(rec.t_layout) as f64 / 1e3;
+        }
+        for k in 0..3 {
+            phases[k].push(ph[k]);
+        }
     }
     let (m, p95, max) = spread(t);
     let (rm, _, rmax) = spread(runs);
-    format!("typing in a field while {live} items are live: median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs per key; computations per key median {rm:.0}, max {rmax:.0}")
+    let [f, l, p] = phases.map(|v| spread(v).0);
+    format!("typing in a field while {live} items are live: median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs per key (turn medians: flush {f:.1}, releases and layout {l:.1}, publish {p:.1}); computations per key median {rm:.0}, max {rmax:.0}")
 }
 
 fn zoom_sweep() -> String {
@@ -239,6 +261,7 @@ fn main() {
         println!("run {run}:");
         println!("  {}", list_scroll());
         println!("  {}", long_document());
+        println!("  {}", typing_alone());
         println!("  {}", typing_with_cards());
         println!("  {}", zoom_sweep());
         println!("  {}", memory_per_card());

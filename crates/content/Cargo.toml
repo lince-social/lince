@@ -23,6 +23,8 @@ smallvec = { version = "=1.16.6", features = ["union", "const_generics"] }
 
 [dev-dependencies]
 proptest = "=1.11.0"
+# A rope, as a code editor holds its text (the code view's tests).
+ropey.workspace = true
 # The real Stage on its null host: Content and the Stage tested together without a GPU.
 lince-stage = { path = "../stage" }
 

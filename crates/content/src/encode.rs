@@ -294,20 +294,44 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
             let st = *w.styles.t(ts);
             let inner_w = (b.w - l.padding[0] - l.padding[2]).max(0.0);
             let tl = text_layout(w, n, inner_w);
-            let fi = w.text.font_inst(st.face, st.size);
             let o = [pos[0] + l.padding[0], pos[1] + l.padding[1]];
-            for g in &tl.glyphs {
+            // A monospace line's selection (under its glyphs) and caret (over them), by column.
+            let marks = w.line_marks.get(&n).copied().zip(w.rows.text.get(&n).and_then(|t| t.mono));
+            let cw = if marks.is_some() { w.text.cell_width(st.face, st.size) } else { 0.0 };
+            let line_h = tl.lines.first().map_or(st.size * st.line_height, |l| l.height);
+            if let Some((m, mono)) = marks
+                && let Some((from, to)) = m.selection
+            {
+                let x0 = from.saturating_sub(mono.window.0) as f32 * cw;
+                let x1 = if to == u32::MAX { tl.width + cw } else { to.saturating_sub(mono.window.0) as f32 * cw };
+                if x1 > x0 {
+                    let r = [o[0] + x0, o[1], x1 - x0, line_h];
+                    out.push(Prim::rect(Kind::Rect, r, SELECTION, 0, StyleId(0), slot, clip), Rect::from_xywh(r[0], r[1], r[2], r[3]));
+                }
+            }
+            let mut inst = FontInsts::new(st.size);
+            let mut runs = ColourRuns::new(&tl.colours, st.colour);
+            for (k, g) in tl.glyphs.iter().enumerate() {
+                let colour = runs.at(k as u32);
                 let Some((gs, visible)) = w.text.glyph_slot(g.face, g.gid) else {
                     continue;
                 };
+                let fi = inst.of(&mut w.text, g.face);
                 if !visible || fi == NONE {
                     continue;
                 }
                 let gp = [o[0] + g.x, o[1] + g.y];
-                out.push(Prim::glyph(gp, gs, fi, st.colour, slot, clip), Rect::from_xywh(gp[0], gp[1] - st.size, st.size, st.size * 1.3));
+                out.push(Prim::glyph(gp, gs, fi, colour, slot, clip), Rect::from_xywh(gp[0], gp[1] - st.size, st.size, st.size * 1.3));
                 out.uses.push((fi, gs));
             }
             out.has_text |= !tl.glyphs.is_empty();
+            if let Some((m, mono)) = marks
+                && let Some(c) = m.caret
+                && c >= mono.window.0
+            {
+                let r = [o[0] + (c - mono.window.0) as f32 * cw - 0.75, o[1], 1.5, line_h];
+                out.push(Prim::rect(Kind::Rect, r, CARET, 0, StyleId(0), slot, clip), Rect::from_xywh(r[0], r[1], r[2], r[3]));
+            }
         }
         NodeKind::Editable => {
             let World { fields, text, .. } = &mut *w;
@@ -322,11 +346,12 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
                     out.push(Prim::rect(Kind::Rect, [o[0] + s[0], o[1] + s[1], s[2] - s[0], s[3] - s[1]], SELECTION, 0, StyleId(0), slot, clip), Rect::from_xywh(o[0] + s[0], o[1] + s[1], s[2] - s[0], s[3] - s[1]));
                 }
             }
-            let fi = text.font_inst(st.face, st.size);
+            let mut inst = FontInsts::new(st.size);
             for g in &tl.glyphs {
                 let Some((gs, visible)) = text.glyph_slot(g.face, g.gid) else {
                     continue;
                 };
+                let fi = inst.of(text, g.face);
                 if !visible || fi == NONE {
                     continue;
                 }
@@ -544,7 +569,7 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
         }
         if let Some(h) = w.rows.handlers.get(&n) {
             let mut flags = 0;
-            if h.click.is_some() {
+            if h.click.is_some() || h.press.is_some() {
                 flags |= hit_flags::CLICK;
             }
             if h.focusable {
@@ -615,11 +640,15 @@ fn encode_summary(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
     let frame = w.styles.intern_visual(crate::style::Visual { fill: crate::style::rgba(52, 58, 72, 255), border_colour: crate::style::rgba(96, 108, 132, 255), border: 2.0, radius: 8.0, shadow: None });
     let (frame_style, _) = w.styles.visual_gpu[frame.0 as usize];
     let layout = w.text.label(&title, &st, f32::INFINITY);
-    let fi = w.text.font_inst(st.face, st.size);
+    let mut inst = FontInsts::new(st.size);
     let mut prims = vec![Prim::rect(Kind::Rect, [0.0, 0.0, size[0], size[1]], crate::style::rgba(52, 58, 72, 255), 0, frame_style, id_slot, 0)];
     let mut uses = Vec::new();
     for g in &layout.glyphs {
         if let Some((gs, true)) = w.text.glyph_slot(g.face, g.gid) {
+            let fi = inst.of(&mut w.text, g.face);
+            if fi == NONE {
+                continue;
+            }
             prims.push(Prim::glyph([g.x, g.y], gs, fi, st.colour, label_slot, clip));
             uses.push((fi, gs));
         }
@@ -637,15 +666,61 @@ fn encode_summary(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
     }
 }
 
+/// The font instance of each glyph's own face at one size: a fallback face (CJK in a Latin
+/// label) has its own units per em, which the instance carries. Remembers the last face, so a
+/// run of glyphs of one face costs one lookup.
+pub(crate) struct FontInsts {
+    size: f32,
+    last: Option<(lince_wire::FaceId, u32)>,
+}
+
+impl FontInsts {
+    pub(crate) fn new(size: f32) -> FontInsts {
+        FontInsts { size, last: None }
+    }
+
+    pub(crate) fn of(&mut self, text: &mut crate::text::TextSys, face: lince_wire::FaceId) -> u32 {
+        match self.last {
+            Some((f, fi)) if f == face => fi,
+            _ => {
+                let fi = text.font_inst(face, self.size);
+                self.last = Some((face, fi));
+                fi
+            }
+        }
+    }
+}
+
+/// Walks a layout's colour runs alongside its glyphs (in order): the colour of glyph `k`.
+pub(crate) struct ColourRuns<'a> {
+    runs: &'a [(u32, u32, u32)],
+    at: usize,
+    base: u32,
+}
+
+impl<'a> ColourRuns<'a> {
+    pub(crate) fn new(runs: &'a [(u32, u32, u32)], base: u32) -> ColourRuns<'a> {
+        ColourRuns { runs, at: 0, base }
+    }
+
+    pub(crate) fn at(&mut self, k: u32) -> u32 {
+        while self.at < self.runs.len() && self.runs[self.at].1 <= k {
+            self.at += 1;
+        }
+        match self.runs.get(self.at) {
+            Some(&(first, _, c)) if first <= k => c,
+            _ => self.base,
+        }
+    }
+}
+
 /// Publishes everything that changed into `txn`: per item, chunk swaps, props, the hit map, the
 /// size serial and the natural size (`05e` §1 steps 6–7).
 pub fn publish(w: &mut World, txn: &mut Txn) {
+    // Gathered with repeats, then sorted and made unique (a turn that builds a thousand items
+    // must not compare each with every other).
     let mut items: Vec<ItemId> = Vec::new();
-    let add = |items: &mut Vec<ItemId>, i: ItemId| {
-        if !items.contains(&i) {
-            items.push(i);
-        }
-    };
+    let add = |items: &mut Vec<ItemId>, i: ItemId| items.push(i);
     for &o in &w.paint_dirty {
         if w.rows.is_live(o) {
             add(&mut items, w.rows.item[o as usize]);
@@ -667,6 +742,7 @@ pub fn publish(w: &mut World, txn: &mut Txn) {
         }
     }
     items.sort_unstable();
+    items.dedup();
     for item in items {
         let mut up = ItemUpdate { item, ..Default::default() };
         publish_item(w, item, &mut up);
@@ -743,8 +819,9 @@ fn publish_item(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
     }
     // Chunks: removals (descending), insertions (ascending, at final positions), replacements.
     let new_set: rustc_hash::FxHashSet<NodeIdx> = order.iter().copied().collect();
+    let old_set: rustc_hash::FxHashSet<NodeIdx> = old_order.iter().copied().collect();
     let kept: Vec<NodeIdx> = old_order.iter().copied().filter(|o| new_set.contains(o)).collect();
-    let new_kept: Vec<NodeIdx> = order.iter().copied().filter(|o| old_order.contains(o)).collect();
+    let new_kept: Vec<NodeIdx> = order.iter().copied().filter(|o| old_set.contains(o)).collect();
     let reordered = kept != new_kept;
     let mut chunks = Vec::new();
     if reordered {
@@ -760,7 +837,7 @@ fn publish_item(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
     }
     let mut replaces = Vec::new();
     for (at, &o) in order.iter().enumerate() {
-        let is_new = reordered || !old_order.contains(&o);
+        let is_new = reordered || !old_set.contains(&o);
         let dirty = w.paint_dirty.contains(&o);
         if !is_new && !dirty {
             continue;

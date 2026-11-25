@@ -198,3 +198,17 @@ November: the tests cover every row. P-11 is routed to Stage · render after H2.
    - async page flips for a direct-scanned game that asks for tearing (the device reports atomic
      async flips);
    - leases for VR.
+
+## Render's delegation, 25 November (one-off, approved by the coordinator; Seat stopped)
+
+Stage · render added, in `src/host/mod.rs`'s `impl Host for DrmHost`, the trait items the Stage
+grew for P-11 and P-6 (`lince_stage::host`, additive with defaults), each delegating to this
+host's own methods with field-by-field conversions: `has_cursor_plane` (the slot's cursor
+exists, as `present_cursor` requires), `plan_planes` (`DrmHost::plan_planes`), `present_direct`
+(`DrmHost::present_direct`; the target vblank is not needed), `take_released` and
+`forget_buffer`. Nothing else changed; the 96 mock tests pass. The Stage now calls them (render's
+DR-26, DR-31): cursor-only commits on outputs with a cursor plane, and direct scan-out of a
+fullscreen opaque program, with the released buffers taken at every flip. So next step 3 (remove
+H-08's interim) and step 5 (measure full-screen video: no GPU time in the direct case) are
+unblocked; overlay planes are not offered by the Stage yet. Never run the DRM host on this
+machine: the live desktop owns the display.

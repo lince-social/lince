@@ -1318,6 +1318,30 @@ impl Host for DrmHost {
         }
     }
 
+    // P-11 and P-6 for the Stage (render's delegation of 25 November): the trait's plane step
+    // and cursor-plane query, on this host's own methods.
+    fn has_cursor_plane(&self, o: OutputId) -> bool {
+        self.slots.get(o).is_some_and(|s| s.cursor.exists())
+    }
+
+    fn plan_planes(&mut self, o: OutputId, candidates: &[lince_stage::host::PlaneCandidate<'_>]) -> lince_stage::host::PlanePlan {
+        let ours: Vec<planes::PlaneCandidate<'_>> = candidates.iter().map(|c| planes::PlaneCandidate { buffer: c.buffer, dmabuf: c.dmabuf, src: c.src, dst: c.dst, opaque: c.opaque }).collect();
+        let plan = DrmHost::plan_planes(self, o, &ours);
+        lince_stage::host::PlanePlan { direct: plan.direct, overlays: plan.overlays }
+    }
+
+    fn present_direct(&mut self, o: OutputId, serial: u64, _target_vblank: Ns, cursor: CursorUpdate) -> bool {
+        DrmHost::present_direct(self, o, serial, cursor)
+    }
+
+    fn take_released(&mut self, o: OutputId) -> Vec<u64> {
+        DrmHost::take_released(self, o)
+    }
+
+    fn forget_buffer(&mut self, buffer: u64) {
+        DrmHost::forget_buffer(self, buffer);
+    }
+
     fn switch_session(&mut self, vt: u32) {
         if let Err(e) = self.session.switch_vt(vt) {
             eprintln!("lince-host-drm: switching to virtual terminal {vt}: {e}");

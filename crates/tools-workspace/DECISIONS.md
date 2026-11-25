@@ -163,15 +163,25 @@ between possible readings.
 
 ## What remains
 
-- The Stage's value dragging (EL-07), the tooltip events, `Highlight`, views of workspaces for
-  Overview's previews.
-- The edit panel: the scene document, the text page, the canvas colours, the Item controls
-  inspector, the item action bar, the Area drawing tools (the Stage's), the Customization,
-  Information, Park and Areas pages (their own elements), EL-11 and EL-16.
-- The shortcut editor: the review against the file (SK81–SK90), the window-layout dialog
-  (SK91–SK100), the file's status (SK80), mouse-button capture (SK42–SK44), the interaction
-  reference (SK9).
-- Overview: dragging an item to another workspace, edge scrolling and file hover (the Stage's),
-  the settings section (OV43–OV48), four-finger gestures (the Stage's).
-- The tutorial: Free/Assisted gating (the Stage's), the summary's paths and stopping state (the
-  Program's). Tooltips: the info marks of the tooltip setting (TT5–TT8).
+In the order of the two hand-offs (`HANDOFF.md` here and in `crates/controls/`):
+
+1. The slider and the colour picker on the Stage's value dragging (`VALUE` flag, EL-07, EL-08):
+   the track parts and the picker's cells go; the channel tracks' gradients (CP4) when the content
+   core draws gradients.
+2. The tutorial's targets: one target found exactly once (TU13–TU15, TU23, TU24), the cut-out
+   through the Stage's highlight request (`Request::Highlight` until then), Free/Assisted gating
+   (TU26–TU28, with the Stage); the summary's paths and stopping state (the Program's).
+3. The Program's integration: the defaults seeded and declared per workspace, `Op`s translated,
+   the model fed, the command table (EL-25).
+4. Tooltips on the Stage's tooltip events; the info marks of the tooltip setting (TT5–TT8).
+5. Overview: previews as views of workspaces (EL-27), dragging an item to another workspace, edge
+   scrolling and file hover, four-finger gestures (the Stage's), the settings section (OV43–OV48).
+6. The toolbar on outputs narrower than its 760 px box (a natural-size request or a wrapping row).
+7. The shortcut editor: a virtual list (EL-24), the review against the file (SK81–SK90), the
+   window-layout dialog (SK91–SK100), the file's status (SK80), mouse-button capture (SK42–SK44),
+   the interaction reference (SK9).
+8. The edit panel: the scene document, the text page, the canvas colours, the Item controls
+   inspector, the item action bar, the Area drawing tools (the Stage's), the Customization,
+   Information, Park and Areas pages (their own elements), EL-11 and EL-16.
+9. The dropdown: DD11's keyboard-leaving close if wanted back; a virtual list for long menus; the
+   05am mandatory Protein case once the Protein Area's filter editor moves.

@@ -6,7 +6,7 @@ the shortcut editor, the tutorial's card and Overview. Owned by the Elements wor
 `elements`). Parity lists: `PARITY.md`; decisions: `DECISIONS.md` (EL-01…EL-33, also for
 `lince-controls`).
 
-## State (2026-11-24)
+## State (2026-11-25, at 9d7a0331)
 
 | Tool | Module | Parity | Status |
 | --- | --- | --- | --- |
@@ -24,9 +24,10 @@ capture are asked with `World::set_edit_mode`, `set_visible`, `modal`, `dismiss`
 the toolbar's camera actions with `World::camera(toolbar, op)` (the canvas under the screen it is
 pinned to); `Mode`, `DeleteRequest`, `Tooltip` and `CanvasZoom` (the percentage, per Stage
 workspace) arrive through `on_shell`, the palette's and Overview's commands through `on_command`.
-Every declared element is built as soon as it is shown (`World::set_immediate`). The workspace's state the Program owns (workspaces, trash, settings,
-selection, store catalogue, licences, command table, bindings, lesson, Overview's items) is
-`model::Model`; what the user does leaves as `model::Op`.
+Every declared element is built as soon as it is shown (`World::set_immediate`). The workspace's
+state the Program owns (workspaces, trash, settings, selection, store catalogue, licences, command
+table, bindings, lesson, Overview's items) is `model::Model`; what the user does leaves as
+`model::Op`.
 
 Default elements: `Workspace::defaults()` lists each element a new workspace starts with, its title,
 layer, visibility (`Show::{Always, EditMode, OnRequest, RevealedBy(kind, ms)}`) and placement:
@@ -123,18 +124,31 @@ nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-elements CARGO_
   then `crates/tools-workspace/scripts/measure.sh <out-dir>`: it takes the measuring lock, waits for
   quiet, runs three times with the ambient conditions, and releases the lock.
 
-## Open issues
+## Remaining, in order
 
-- The toolbar's box is 760 px wide: on outputs narrower than that its later controls are off the
-  screen (the Edit toggle and the first controls stay). A pinned element cannot ask for its natural
-  size yet.
-- The shortcut editor builds a row for every command shown (kept by id); a virtual list inside the
-  panel's scrolling page waits for nested scroll views on the Stage (EL-24).
+1. **The tutorial's targets** (TU13–TU15, TU23–TU28). Resolving a step's target to exactly one
+   control (missing or doubled releases interaction with the status lines TU23 and TU24); the
+   cut-out over it through the Stage once it takes a highlight request (`ws.highlight` queues
+   `screen::Request::Highlight` today), following the target through pans and drags and clipped
+   to scrolling panels; Assisted's gating of every other control (with the Stage and Content).
+2. **The Program's integration.** Seed `Workspace::defaults()` into each new workspace's scene and
+   `declare` each element with its Stage workspace; translate `m.take_ops()`; feed the model
+   (workspaces, trash, settings, store catalogue, licences, the command table of EL-25, bindings,
+   lesson, Overview's items); pass `screen::take()`'s `Highlight` on until the Stage takes it.
+3. **Tooltips on the Stage's tooltip events** (TT): dwell and keyboard focus from the Stage; the
+   info marks of the tooltip setting (TT5–TT8).
+4. **Overview's previews** (EL-27): views of workspaces drawn into an element's rectangle; dragging
+   an item to another workspace, edge scrolling, file hover and four-finger gestures (the Stage's);
+   the settings section (OV43–OV48).
+5. **The toolbar on narrow outputs.** Its box is 760 px wide, so below that the controls after the
+   first few are off the screen (the Edit toggle stays): a pinned element asking for its natural
+   size, or the row wrapping inside a fill.
+6. **The shortcut editor.** A virtual list inside the panel's scrolling page (EL-24; today a row
+   per command shown, kept by id) once nested scroll views are tested on the Stage; the review
+   against the file (SK80–SK90), the window-layout dialog (SK91–SK100), mouse-button capture
+   (SK42–SK44), the interaction reference (SK9).
+7. **The edit panel's other pages.** The scene document, the text page, the canvas colours, the
+   Item controls inspector, the item action bar, the Area drawing tools (the Stage's), the
+   Customization, Information, Park and Areas pages (their own elements), EL-11 and EL-16.
 
-## Next steps
-
-1. The Program: seed `Workspace::defaults()` into a new workspace's scene, translate
-   `m.take_ops()` (and `screen::take()`'s `Highlight`), give the model its data, and supply the
-   command table (EL-25).
-2. The Stage: value dragging, tooltip events, `Highlight`, Overview's previews.
-3. Remaining parity (DECISIONS.md, "What remains").
+`DECISIONS.md` ("What remains") keeps the same list against the decisions.

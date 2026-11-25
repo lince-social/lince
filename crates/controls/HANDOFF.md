@@ -6,7 +6,7 @@ elements). Owned by the Elements workstream (guard name `elements`). Decisions f
 `lince-tools-workspace` are in `crates/tools-workspace/DECISIONS.md` (EL-01…EL-33); the parity
 lists are in `PARITY.md` here.
 
-## State (2026-11-24)
+## State (2026-11-25, at 9d7a0331)
 
 | Control | Module | Parity | Status |
 | --- | --- | --- | --- |
@@ -70,18 +70,25 @@ nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-elements CARGO_
   placement).
 - Measurement: `crates/tools-workspace/scripts/measure.sh` (see that crate's hand-off).
 
-## Open issues
+## Remaining, in order
 
-- DD11 is **changed**: the menu closes on a press outside, when another popup opens, when its
-  choices change and with its toggle's rows, but not when the keyboard leaves the dropdown
-  (`World::focus_tracked` could do it).
-- Opening a menu builds every choice (a scrolling column above 8): fine for tens of choices; a list
-  of hundreds would want Content's virtual list.
-- The popup chain and the closed ids are kept per thread: one `World` per Content thread.
+1. **The slider on the Stage's value dragging.** When the Stage's `VALUE` hit flag and its value
+   event land (EL-07): the track becomes one value region, the thumb follows the pointer
+   continuously (SL7 and SL8 lose "interim"), and the ≤ 32 track parts go.
+2. **The colour picker on GPU primitives all the way.** The square and the strip are already one
+   painted primitive each (`Paint::PickerHsv`, `Paint::PickerHue`); with value dragging their
+   presses and drags become value regions too, and the 16 × 12 and 24 cells go (most of the
+   picker's 233 µs opening). The channel tracks' gradients (CP4) follow when the content core draws
+   gradients.
+3. **The tutorial's highlight.** When the Stage takes a highlight request, `screen.rs`'s queue
+   (`screen::take()`) goes; the tutorial's side is in `crates/tools-workspace/HANDOFF.md`.
+4. **DD11.** The menu closing when the keyboard leaves the dropdown, through
+   `World::focus_tracked`, if the owner wants the product's behaviour back (today **changed**: a
+   press outside, another popup, new choices or the toggle's rows going close it).
+5. **Long menus.** Content's virtual list for a menu of hundreds of choices; today every choice is
+   built, which is fine for tens.
+6. **The mandatory Protein case** (`05am` §3) on this dropdown, once the Protein Area's filter
+   editor moves to it.
 
-## Next steps
-
-1. When the Stage drags value regions (EL-07): the slider's thumb and the picker's square and strip
-   follow the pointer (`UiEvent::Value`); the track parts and the cells go.
-2. When the Stage takes a `Highlight` request: `screen.rs`'s queue goes.
-3. The 05am mandatory Protein case uses this dropdown once the Protein Area's filter editor moves.
+Known limitation: the popup chain and the closed popups' ids are kept per thread, so one `World`
+per Content thread.

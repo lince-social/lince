@@ -28,6 +28,8 @@ const MAX_INPUT_BYTES: usize = 1024 * 1024;
 const OUTPUT_CHUNK_BYTES: usize = 8192;
 
 pub mod commands;
+/// A program on a pseudo-terminal for a terminal in this process, started without a fork.
+pub mod pty;
 
 /// Interactive terminal sessions for one connection.
 #[derive(Default)]

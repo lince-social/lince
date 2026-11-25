@@ -104,47 +104,63 @@ benchmarks are ignored tests, run under the measuring lock:
 4. A document's first load measures its whole history (about 100 ms for 220 changes, debug): store
    the measurement with the snapshot so the first edit after an open does not pay it.
 
-## Next: the terminal's backend side (not started)
+## The terminal's backend side (25 November)
 
-Offered on 25 November and left for a fresh agent: this workstream's context was spent. It
-belongs to the adapter (`crates/next/src/adapter/**`).
+Built in this round; its decisions are DECISIONS-BUS "The terminal's backend side". It belongs to
+the adapter (`crates/next/src/adapter/terminal.rs`) and to transport (`src/terminal/pty.rs`).
 
-**What it is for.** Content's 1262cad4 built the terminal in the new core:
-`lince_components::terminal::Session` runs a VT/xterm emulator on a thread of its own that writes
-`lince_content::term`'s grid, and `Kind::Terminal` items show a session by its key
-(`TerminalDef::session`; the session outlives the item). The backend side gives each session a
-program: a PTY per session (spawn with the session's size, resize, close, exit status), the
-program's output as a byte stream with backpressure, and the keys as input bytes.
+**What it is.** Content's terminal (`lince_components::terminal`) runs a VT/xterm emulator per
+session that writes `lince_content::term`'s grid. This side gives each session its program: a
+pseudo-terminal per session with the user's shell (or a command it runs), the program's output
+to the emulator with backpressure, the keys to the program, size changes and close from the
+session, and the exit status back. The meeting point is the session's `SessionIo` (Content,
+07489d12); no bus message is involved.
 
-**What exists.**
-- The backend's command sessions: transport's `terminal` feature (on in lince-next builds, through
-  `cell`'s dependency on transport). `ClientMessage::TerminalOpen { id, cols, rows, pixel_width,
-  pixel_height }`, `TerminalInput`, `TerminalResize`, `TerminalClose`; answers `TerminalOpened`,
-  `TerminalData { id, data_base64 }`, `TerminalExit { id, exit_code }`. The PTY code is
-  `src/terminal.rs` and `src/terminal/linux/` (portable-pty). Read it for capability, not design:
-  through the session, every chunk is base64-encoded and copied, a cost under a flood.
-- Components' side (`crates/components/src/terminal.rs`, around line 590): `Session::new(cols,
-  rows)`; `feeder() -> std::sync::mpsc::Sender<Vec<u8>>`, the program's output, parsed on the
-  emulator thread (it coalesces what queued under one lock); `take_input() -> Vec<u8>`, keys and
-  pastes (capped at `MAX_INPUT`), with no wake when input arrives.
+**The Program's call** (in its registration of Content's on-open hook, on Content's thread;
+`start` creates one thread and returns):
 
-**Plan.**
-1. A terminal module in the adapter: per session key, a PTY (the user's shell), a reader thread
-   (blocking reads of up to 64 KiB) handing chunks to the feeder, a writer draining the input,
-   resize and close, and the exit status reported to Content (agree the message with Content).
-   Using `transport::terminal` directly avoids the base64 of the session messages.
-2. **Backpressure needs Components' side.** `feeder()` is unbounded: when the emulator falls behind
-   a flood (`seq 1 1000000`), the channel grows without limit. With a bounded channel
-   (`sync_channel`) or a count of bytes in flight that the emulator lowers after parsing, the
-   reader thread blocks, the PTY's kernel buffer fills, and the program itself waits: real
-   backpressure. Ask `main` and Content before changing `crates/components`.
-3. **Input wake.** `take_input()` notifies nobody: polling once per frame adds up to a frame to
-   every key's latency. A wake from Components (a callback or a channel) avoids that.
-4. Who creates sessions and binds them to items: the Program installs `Kind::Terminal`; agree on
-   who calls `Session::new` and how the feeder and input reach the adapter (a bus request, or an
-   adapter call from the Program).
+```rust
+tools.sessions.set_on_open(Box::new(move |_key, def, io| {
+    let program = crate::adapter::terminal::Program { cols: def.cols, rows: def.rows, nice, ..Default::default() };
+    let _ = crate::adapter::terminal::start(io, program);
+}));
+```
 
-**Measure** (under the lock, both paced and back-to-back): the latency from a key to its echo in
-the grid (write a byte through the input path, poll `TermShared` until the echoed character is
-there); throughput on `seq 1 1000000` (6.9 MB) from the PTY to a parsed grid, with the most memory
-the stream held at once.
+`nice` is `plan.map(|p| p.nice(crate::priority::Class::Normal))` (`05n` §7 ranks the readers
+normal; `None` inherits the caller's). `Program` also takes `command` (run by `$SHELL -c`),
+`cwd` (default: home) and `env` (for example `WAYLAND_DISPLAY` naming Lince's own compositor).
+
+**Pieces.**
+- `transport::terminal::pty::{Pty, PtyCommand}`: the pseudo-terminal, started with
+  `posix_spawn` (no fork of this process), non-blocking, waited on with `poll` (master, the
+  program's pidfd, a cancel eventfd); `hang_up`, `kill`, `resize`, `try_wait`, `wait_exit`.
+  The websocket sessions' `TerminalHost` (portable-pty, base64 messages) is unchanged.
+- `adapter::terminal::{start, Program, Running}`: the reader thread (spawns the program, then
+  hands output to `SessionIo::write_output`, at most 64 KiB per hand-over) and the writer thread
+  (`SessionIo::wait_input`: keys, resize, close).
+
+**State.** Built and tested: transport `terminal::pty` 8 tests (size and environment, the
+controlling terminal checked through `/proc/<pid>/stat`, resize and input, hang-up, cancel, a
+program that cannot start, the environment's rules); lince-next `adapter::terminal` 6 tests
+(output and the exit notice after it, variables and directory, resize, keys, close hangs up,
+a program that cannot start). Measurements: below, once taken.
+
+**Build, test, measure.**
+
+```
+# transport (target/next-backend, the guard; see "Build, test, measure" above)
+test -p transport --features terminal --lib -- terminal::pty
+# lince-next: the Program's profile overrides (crates/next/scripts/build-measure.sh), guard "backend"
+test --bin lince-next -- adapter::terminal
+```
+
+Measurements (ignored tests; under the measuring lock, the binaries run directly inside the
+development shell, one at a time): `adapter::terminal::tests::key_to_echo_latency`,
+`flood_throughput_and_bounded_memory`, `idle_terminals_do_not_wake` (lince-next unit tests,
+`--ignored --nocapture --test-threads=1`), and `terminal::pty::tests::spawn_cost_from_a_big_process`
+(transport's library tests).
+
+**Known issues.** A program that keeps running after its shell is hung up and still holds the
+terminal keeps its reader thread until it ends. After the program ends, the session shows its
+last screen and the notice; restarting a program in an ended session is not built (a new
+session, by the Program's registry, is).

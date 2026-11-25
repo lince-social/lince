@@ -346,6 +346,56 @@ its hand-off is a section of `crates/next/HANDOFF.md`.
    (the journal's flush), and the apply's 18 ms is mostly the SQLite transaction writing the whole
    body (D6: 13 ms), which coalescing the body's persistence would remove (deferred).
 
+## The terminal's backend side (25 November)
+
+Content's terminal (`lince_components::terminal`, its round 2) runs the emulator; this side gives
+each session its program. The design: `02c` §7.2 "Terminal" (a reader per live terminal parses
+in slices of at most 16 KiB under a short lock; a terminal no view shows is still parsed, so its
+program never blocks; output volume changes how much is parsed, never how often it is drawn),
+`02a` §1 (a pseudo-terminal reader thread per live terminal, blocked on its descriptor), `02g`
+S9 (keys reach the program by a non-blocking write).
+
+1. **The session is the meeting point; no bus message.** Content's `SessionIo` (Send + Sync)
+   carries the program's output in (bounded), its keys, size changes and close out (with a wake),
+   its exit status in. The Program's session registry calls `adapter::terminal::start(io,
+   Program { … })` from Content's on-open hook (on Content's thread: `start` only creates a
+   thread and returns). Rejected: the transport session's terminal messages, which encode every
+   chunk in base64 and copy it through the session's queue, a cost under a flood for a program
+   in the same process.
+
+2. **Started without a fork** (`transport::terminal::pty`). `posix_spawn` shares the parent's
+   memory until the child executes the program (vfork semantics); `portable-pty` forks (it runs
+   code in the child), and a fork copies the page tables of the whole process under its memory
+   map lock — every thread that faults meanwhile waits — and write-protects every page, so every
+   thread that writes afterwards takes a fault per page. The child becomes a session leader
+   (`POSIX_SPAWN_SETSID`) and opens the terminal by its path, which makes it its controlling
+   terminal (job control works: tested through `/proc/<pid>/stat`); its signals start at their
+   defaults with none blocked (this process ignores SIGPIPE); every descriptor but the terminal
+   is closed (`closefrom(3)`). The line discipline counts UTF-8 (`IUTF8`). The environment:
+   `TERM=xterm-256color`, `COLORTERM=truecolor`, this process's `PS1`–`PS4` (another shell's
+   syntax, perhaps) and `LINES`/`COLUMNS` (they would override the terminal's size) removed,
+   `PWD` set to the program's directory, then the Program's variables (for example
+   `WAYLAND_DISPLAY` naming Lince's own compositor).
+
+3. **Two threads per session, and nothing that wakes on a timer.** The reader waits in `poll` on
+   the master, the program's process descriptor (readable when it ends) and a cancel eventfd;
+   reads are non-blocking and gathered up to 64 KiB per hand-over (`SessionIo::write_output`),
+   so a flood costs the emulator one queue entry per 64 KiB, not per 4 KiB read. That call
+   blocks while 256 KiB wait for the emulator: the pseudo-terminal's kernel buffer fills and the
+   program waits (backpressure; memory bounded, nothing dropped). The writer blocks in
+   `SessionIo::wait_input` and writes keys at once (non-blocking); only while a program does not
+   read its input and more is queued does it look for a resize or close every 100 ms. Measured
+   below.
+
+4. **The end.** When the program ends, the reader passes on what it wrote last, reaps it, and
+   reports the exit code as a shell does (128 + the signal for a program a signal ended) through
+   `SessionIo::exited`, then closes the session (agreed with Content: "nothing more will come";
+   the item stays and shows the notice), which ends the writer. When the session closes first,
+   the program is hung up as closing a terminal does — `SIGHUP` then `SIGCONT` to the terminal's
+   foreground jobs and to the program — killed after 2 s if it lingers, and reaped. A program
+   that cannot start (its shell missing, its directory missing) says why in the terminal and
+   ends with 127 (not found) or 126.
+
 ## Not built in this round
 
 - **Relation views (C13).** A watch with `window: None` and a summary field mask already sends every

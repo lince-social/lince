@@ -1,0 +1,116 @@
+# `lince-compositor` — hand-off
+
+The protocol side of Lince's new interface core: other programs' windows (Wayland, and X11
+through Xwayland), on Smithay 0.7, driven from the Stage thread. Read with
+[`DECISIONS.md`](DECISIONS.md) (every gap, deviation and reading, numbered); this file says where
+the crate stands and how to continue. Owner: the Compositor workstream (`compositor`), round 3
+from 25 November. Shared rules: `.agents/reports/interface-architecture/07-workstreams.md`.
+
+## 1. What it is and where it sits
+
+- **Design:** `04c-rendering-core.md` C7 (application windows), C10 (presentation) and C12
+  (input targets); `02d-paint-compositing.md` Part 9; `02e-input-spatial.md` Part 10; examples
+  `05c` (compositing), `05d` (input), `05m` (desktop). Park mode's rule (the owner, 25 November,
+  `05-staged-plan.md` "Programs' windows keep their native performance"): a program inside Lince
+  runs as well as under a good compositor, whatever the canvas does.
+- **Shape (P-01, P-02):** a library, not a loop. `Compositor::poll_fd()` goes into the Stage's
+  epoll; the Stage calls `dispatch()`, takes `Event`s with `take_events`, answers with calls
+  (configure, focus, input in surface-local coordinates, frame done, presentation, release) and
+  ends its turn with `flush()`. No thread of its own except Smithay's X11 reader while Xwayland
+  runs. Nothing blocks; slow work (selections, drops, shm copies, capture fills) is handed to
+  the caller as descriptors.
+- **Plain types across (P-03):** `ClientId`, `SurfaceId`, `OutputId`, `BufferId`,
+  `CommitSerial` are `u64` newtypes; no Smithay type crosses the API.
+- **Who calls it:** the Program's glue, `crates/next/src/programs.rs` (`Programs`, a
+  `lince_stage::surfaces::StageExtension`), translates events into the Stage's surface API
+  (`crates/stage/src/surfaces.rs`, `src/stage/windows.rs`, render's) and the Stage's surface
+  events and routed input back. The Stage never links this crate.
+
+## 2. What is built
+
+Globals offered (all on the Stage thread):
+
+| Area | Protocols | Notes |
+| --- | --- | --- |
+| Core | `wl_compositor` v6, `wl_subcompositor`, `wl_shm` (own, B-01/B-02: never mapped, read with `pread`), `wl_output` + `xdg_output`, `wp_viewporter`, `wp_single_pixel_buffer_v1` | commit groups (S-01), damage in both spaces (S-05) |
+| GPU buffers | `zwp_linux_dmabuf_v1` v5 with v4 feedback (B-03), per-surface scan-out feedback (B-06), `wp_linux_drm_syncobj_manager_v1` (B-05, `Config::explicit_sync`) | formats exactly the Stage's verified list |
+| Timing | `wp_presentation` (CLOCK_MONOTONIC), `wp_commit_timing_manager_v1` + `wp_fifo_manager_v1` (S-10, `Config::content_timing`) | frame callbacks and feedback per commit serial (S-04) |
+| Shells | `xdg_wm_base` v6 (toplevels, popups with grabs W-03/W-04), `zxdg_decoration_manager_v1` (W-05), `zwlr_layer_shell_v1` (W-07/W-08), `ext_session_lock_manager_v1` (X-03), `xdg_activation_v1` (I-06), `xwayland_shell_v1` + Xwayland (X-06) | the Stage sizes every window (W-01) |
+| Seat | `wl_seat` (keyboard with the Stage's masks I-09, pointer, touch), `wp_cursor_shape_manager_v1`, `zwp_pointer_constraints_v1` (I-04), `zwp_relative_pointer_manager_v1`, `zwp_pointer_gestures_v1`, `zwp_tablet_manager_v2` (I-10), `zwp_keyboard_shortcuts_inhibit_manager_v1` (I-05), `zwp_idle_inhibit_manager_v1` | coordinates surface-local; the Stage hit-tests (I-01) |
+| Text | `zwp_text_input_v3`, `zwp_input_method_v2` (+ popup, keyboard grab), `zwp_virtual_keyboard_v1` (I-07/I-08) | one input method for programs and native fields |
+| Data | `wl_data_device_manager` v3 (own, X-02: drops onto the canvas), `zwp_primary_selection_device_manager_v1` | selections never read here (X-01) |
+| Scale | `wp_fractional_scale_manager_v1` (X-05) | `set_surface_scale` per tree |
+| Capture | `ext_image_capture_source_v1` (output, toplevel), `ext_image_copy_capture_v1`, `zwlr_screencopy_v1` v3, `ext_foreign_toplevel_list_v1` (C-01..C-03) | private by default; capability-gated (X-04) |
+
+Hot-path costs measured in round 2 (`fast` profile, under the lock, desktop in use, package
+90–94 °C; `target/next-compositor/measure/`): a commit 7.6 µs, a commit among 30 windows
+11.2 µs, a key with the Stage's masks 1.7 µs, idle dispatch 0.6 µs.
+
+## 3. Round 3 (25 November): programs' native performance
+
+Queue, in order (from `main`'s brief): this file; the commit path audited for constant time and
+no waits, benchmarked at N = 1, 10, 50 windows; the protocols programs' performance needs
+(viewporter's crop to the Stage, fractional scale, relative pointer, tearing control, content
+type, scan-out tranches); Xwayland without fork (`posix_spawn`); a nested harness (a Vulkan
+client and mpv, idle and panning canvas, against Niri). Progress is recorded in §7.
+
+## 4. Build, test, measure
+
+All cargo runs go through the shared guard, two jobs, this workstream's own target directory
+(07 §3–4). The crate does not depend on the engine, so no compiler wrapper is needed.
+
+```sh
+G=/home/user/git/lince-social/lince/.agents/reports/interface-architecture/tools
+nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/lince/target/next-compositor \
+  CARGO_BUILD_JOBS=2 $G/cargo-guarded.sh compositor test -p lince-compositor
+# clippy, warnings are errors in the workspace
+nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/lince/target/next-compositor \
+  CARGO_BUILD_JOBS=2 $G/cargo-guarded.sh compositor clippy -p lince-compositor --all-targets
+```
+
+- Tests use real `wayland-client` connections over socket pairs on the test thread (T-01,
+  `tests/common/mod.rs`). `tests/xwayland.rs` needs `Xwayland` (in the `.#interface` shell);
+  `tests/capture.rs`'s grim test needs `grim` and skips without it.
+- **Benchmarks** (`tests/bench.rs`, ignored by default) time the compositor's side only. Run
+  under the measuring lock (07 §4), `fast` profile, launched directly:
+
+  ```sh
+  nix develop .#interface -c env CARGO_TARGET_DIR=…/target/next-compositor CARGO_BUILD_JOBS=2 \
+    $G/cargo-guarded.sh compositor test --profile fast -p lince-compositor --test bench --no-run
+  # then, holding the lock, run the printed test binary directly:
+  <binary> --ignored --nocapture --test-threads 1
+  ```
+- **Demo** (`--features demo`): `compositor-demo [--no-window] [--] PROGRAM [ARGS…]` hosts one
+  program on its own socket and shows its shm frames in a Niri window (T-02).
+
+## 5. Public API in one screen
+
+- `Compositor::new(Config)`; `poll_fd`, `dispatch`, `take_events`, `flush`; `insert_client`.
+- Outputs: `add_output`, `update_output`, `remove_output`, `set_active_output`, `usable_area`.
+- Windows: `configure_toplevel` (answers `ToplevelNeedsConfigure`), `close_toplevel`,
+  `set_popup_constraint`, `dismiss_popup`, `window_tree`, `surface_under`, `set_surface_outputs`,
+  `set_surface_scale`, `ping`/`check_pings`/`kill_client`.
+- Buffers and presentation: `Event::Commit` (`SurfaceCommit`: buffer, damage, sync points,
+  timing, geometry), `release_buffer`, `frame_done`, `presented`, `discarded`,
+  `set_dmabuf_feedback`, `set_surface_dmabuf_feedback`.
+- Input: `set_keyboard_focus`, `set_keymap_string`, `set_modifier_masks`, `forward_key_masks`,
+  `pointer_motion`, `pointer_relative_motion`, `pointer_button`, `pointer_axis`,
+  `pointer_gesture`, `touch_*`, `tablet_*`.
+- Data, session, capture: `set_selection`/`request_selection`, `set_canvas_drop`/
+  `read_canvas_drop`/`finish_canvas_drop`/`cancel_drag`, `confirm_lock`,
+  `create_activation_token`, `set_capture_allowed`, `capture_done`/`capture_failed`.
+- Xwayland: `start_xwayland` → `XwaylandReady { display }`.
+
+## 6. Known issues and open questions
+
+- The glue (`crates/next/src/programs.rs`, the Program's) drops `SurfaceCommit::target_time`
+  and the FIFO flags, and lince-next runs with `content_timing: false`: the Stage does not latch
+  by S-10 yet (render).
+- The Stage's `TreeSurface` has no source rectangle or buffer transform: a viewport crop
+  (video players, Firefox's video overlays) is shown uncropped (render; §7).
+- Later: drags from native items into programs, X11 drag-and-drop and ping, cursor capture
+  sessions, tablet pads.
+
+## 7. Progress this round
+
+- 25 Nov: this file written.

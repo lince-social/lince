@@ -315,6 +315,23 @@ its hand-off is a section of `crates/next/HANDOFF.md`.
    Coarse but bounded by the few board subscriptions shown at once; a finer rule is a next step.
    The ontology's queries are closed with "not answered yet".
 
+6. **Measured: typing through the adapter** (`adapter::live_tests::keystroke_cost_through_document_updates`,
+   debug build, under the measuring lock after a quiet wait, 24 November 21:58–21:59; 120
+   keystrokes per round, one character each into the middle of a 100 KB body; three rounds):
+
+   | Per keystroke | Round 1 | Round 2 | Round 3 (disturbed) |
+   | --- | --- | --- | --- |
+   | to journaled (saved locally), p50 / p95 | 6.10 / 6.95 ms | 5.89 / 6.72 ms | 23.95 / 44.01 ms |
+   | to applied (in the Cell), p50 / p95 | 18.00 / 24.61 ms | 18.21 / 24.62 ms | 62.69 / 107.39 ms |
+
+   Round 3 ran while another program (a `.lince-…` process, 1.2 GB, about 200 % CPU) was busy;
+   rounds 1 and 2 are the figure. One update per keystroke (121 updates for 121 operations: the
+   requests never queued). Before this round the adapter sent the whole text through
+   `EditRecordText` and answered both receipts only after the apply: D6's Cell text write on the
+   same body, p50 23.9 ms, was then the earliest "saved". Now "saved locally" comes at about 6 ms
+   (the journal's flush), and the apply's 18 ms is mostly the SQLite transaction writing the whole
+   body (D6: 13 ms), which coalescing the body's persistence would remove (deferred).
+
 ## Not built in this round
 
 - **Relation views (C13).** A watch with `window: None` and a summary field mask already sends every

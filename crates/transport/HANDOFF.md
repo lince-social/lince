@@ -35,9 +35,8 @@ new interface's data boundary (`02b` Part 5):
 ## State
 
 Committed: d13378ff (D3, D4, D5, D7, D1), f47d6c53 (D6), 0292be9a (D6 figures, pre-existing
-failures). Uncommitted at the time of writing: `src/text_replica.rs` and its line in `src/lib.rs`,
-`engine/src/fetch.rs` and its line in `engine/src/lib.rs`, committed with the adapter round (see the
-Program's hand-off section).
+failures). The adapter round (2cc92467) added `src/text_replica.rs` and `engine/src/fetch.rs`
+(`Engine::fetch_bytes`).
 
 Tested: `nucleus` rows tests (randomised round trips, windows, masks, list operations, backlog,
 gaps, groups, serde); `protein` dependencies tests; `transport` tests `revisioned_rows` (every view
@@ -97,6 +96,6 @@ benchmarks are ignored tests, run under the measuring lock:
 ## Next steps, in order
 
 1. Run `cargo test -p lince-cell` and `cargo check -p transport --features axum`; fix what fails.
-2. Measure keystroke-to-journaled through the adapter's `Mutation::Text` path (the adapter's
-   section in crates/next/HANDOFF.md says how).
+2. Typing through the adapter is measured (DECISIONS-BUS "The adapter round" 6: keystroke to
+   journaled p50 about 6 ms, to applied 18 ms on a 100 KB body, debug); remeasure after changes.
 3. When the owner's priority allows: coalesce body persistence (above), then D8.

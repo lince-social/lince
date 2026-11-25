@@ -164,9 +164,17 @@ What each request becomes:
 
 ### State
 
-Written in the round of 24 November (evening); built and tested as recorded in the commit that
-lands it, with this section updated then. The field catalogue (`src/fields.rs`) names Boards' 18
-fields as ids 18–35 (a one-off exception agreed with the Program through `main`).
+Committed in 2cc92467 (24 November, evening). Tests: `adapter::` and `fields::` 24 pass, among
+them live tests against a Cell with its edit journal (titles and bodies with both receipts, the
+Cell's change reaching Content and typing merging with it, a rebase, Boards' thread and message
+actions with created ids, fetch limits and containment); the board queries have unit tests only
+(ranking, which changes re-run them, dates), no live test yet. `cargo check` of the binary is
+clean. The field catalogue (`src/fields.rs`) names Boards' 18 fields as ids 18–35 (a one-off
+exception agreed with the Program through `main`).
+
+Measured (debug, quiet, under the lock; DECISIONS-BUS "The adapter round" 6): typing one
+character into a 100 KB body, keystroke to journaled p50 about 6 ms (p95 7 ms), keystroke to
+applied p50 18 ms (p95 25 ms). The apply is mostly SQLite writing the whole body per keystroke.
 
 ### Build and test
 
@@ -194,9 +202,9 @@ Lince's data directory (a process-wide setting) at it.
 
 ### Next steps, in order
 
-1. Measure keystroke-to-journaled and keystroke-to-applied through `Mutation::Text` (the
-   `journal_ns_*` and `apply_ns_*` counters of `AdapterStats`, or a dedicated test like
-   `transport/tests/text_edit_cost.rs`) under the measuring lock.
+1. A live test per board query (each against a Cell), and a finer re-run rule than "every fact
+   batch" for completions and assertions. Remeasure typing (`adapter::live_tests::keystroke`,
+   ignored; run in the development shell, it needs its libraries) after any change to the path.
 2. The ontology's board queries (Boards' commit 4cdb1239). With them, append Boards' nine
    ontology field names (`visibility`, `concept_count`, `organ_count`, `permanent`, `parents`,
    `linguas`, `language`, `preferred`, `personal`) to `src/fields.rs` as ids 36–44 (the same

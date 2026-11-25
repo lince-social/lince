@@ -203,6 +203,13 @@ pub enum UiEvent {
     /// zoom percentage, CC17). An element on that canvas, or pinned to the screen over it, shows
     /// this zoom.
     CanvasZoom { workspace: u8, output: u8, zoom: f64 },
+    /// The answer to `ShellRequest::FrameRequest`: `output`, which shows `item`, presented a frame
+    /// at `time` (its flip) and presents one every `interval` ns.
+    ///
+    /// `time` is a vblank of `output`: the newest one when the request was answered at once, else
+    /// the flip (or the vblank that showed nothing new) that answered it; `time + interval` is the
+    /// next one (stage DS-34).
+    Frame { item: ItemId, output: u8, time: Ns, interval: Ns },
     /// Shut down: finish the turn and exit.
     Stop,
 }

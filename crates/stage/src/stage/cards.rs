@@ -611,6 +611,8 @@ impl<H: Host> Stage<H> {
         let graph = o.graph.is_some();
         for item in gone {
             self.cards.owner_of.remove(&item);
+            // A frame callback for a card that goes is dropped (DS-34).
+            self.frames.forget(item);
             if let Some(row) = self.item_row(item) {
                 if graph {
                     self.links.dyn_cmd.send(DynCmd::RemoveBody { row });

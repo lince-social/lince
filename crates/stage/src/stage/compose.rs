@@ -290,6 +290,8 @@ impl<H: Host> Stage<H> {
             // Frame callbacks owed to surfaces shown here: this vblank is their frame.
             self.surfaces_shown(o, self.serial, target_vblank, false);
             self.apply_timer(o, action);
+            // And to Content's items shown here (DS-34, after the timer: it may arm the clock).
+            self.frames_presented(o, target_vblank);
             self.status.idle[o].store(self.outputs[o].clock.state == ClockState::Idle, Ordering::Relaxed);
             return;
         }

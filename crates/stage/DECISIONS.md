@@ -1021,6 +1021,46 @@ differently from what it says; **interim** something that stands in until a late
   0–1 and rounded to the steps; Content acts only if the node still exists with `bind_gen`
   (C12.3).
 
+- **DS-34 — Frame callbacks for Content's items: answered at once when the output has not
+  answered the item for its newest vblank, else at its next presented vblank; held while no output
+  shows the item at Live** (Content's request for the terminal, `02c` §7.2 "at most once per frame
+  tick while Live"; `02f` U1–U2; the native counterpart of a window's frame callback, D-71, D-72).
+  `ShellRequest::FrameRequest { item }` is answered by `UiEvent::Frame { item, output, time,
+  interval }`; `shell::frames`.
+  - **Shown:** an output shows an item when it can present (P-1), the placement is not hidden, and
+    a view of the output listed the row at Live and not occluded when it last classified its rows.
+    The list includes the fat margin around the viewport, as for windows (D-72), so a terminal
+    about to scroll in is current when it does.
+  - **At once:** a request for an item an output shows is answered in the turn it arrives when that
+    output has not answered the item for its newest vblank; `time` is that vblank. Reading: the
+    design's frame tick bounds the rate, not the moment. Telling Content only at the next vblank
+    would put what it draws a whole period later: a terminal echoing a key on an idle output would
+    show it about 1.5 periods after the echo instead of 0.5 on average.
+  - **Otherwise** the request waits for that output's next presented vblank: a flip (`time` is the
+    flip), or the vblank its clock composed for and found nothing new to draw (`time` is that
+    vblank, the window rule D-71). An idle output that shows the item is armed for it with nothing
+    damaged, for a vblank the item may be answered for, and latched late, never at once: a nested
+    host composes the first frame after idle at once (D-48), which would name a vblank still ahead
+    and let the answers run ahead of the display.
+  - **Rate:** an answer names a vblank, and the item's next answer names one at least half a period
+    later. A terminal flooded with output (an answer, then a request at once) is answered once per
+    vblank, by vblanks that draw nothing unless its own transaction damaged them.
+  - **Requests:** a second request before the answer is the same request. After the answer a
+    request is a new one, even one Content sent before it read the answer; that one gets a second
+    answer at a later vblank (the Stage cannot tell the two apart; the cost is one idle read). A
+    request for an item with no placement is dropped, and so is that of a card despawned while it
+    waits.
+  - **Hooks** in files the shell does not own, one line each: the request in `apply_txn`; the flip
+    in `on_flip`, a discarded one included, so that a held request never waits on a frame the host
+    dropped; and in compose's path for a vblank with nothing to draw, after its timer is set,
+    because a tick may arm the clock again (render's file).
+  - **Cost:** nothing while no request is pending (one test per flip); per pending request and
+    presented vblank, a scan of the visible rows of that output's views of the item's workspace.
+  - Tests: `tests/frames_null.rs` (an idle terminal costs nothing, and its answer composes nothing;
+    held out of view, below Live, hidden and occluded, then answered by the frame that shows it; a
+    flood answered once per vblank, on the vblank grid, with nothing drawn; dropped for an item
+    without a placement and for a despawned card); unit tests in `shell::frames`.
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

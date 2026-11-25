@@ -277,6 +277,16 @@ pub enum ShellRequest {
     /// [`crate::screen::TOOLTIP_NS`] after it was shown unless `anchored`; a new request for the
     /// same tooltip starts the time again. It never takes the pointer: give it no regions.
     Tooltip { item: ItemId, anchor: ItemId, node: crate::hit::NodeRef, slot: u32, rect: [f32; 4], size: [f32; 2], anchored: bool },
+    /// Wake Content once, with `UiEvent::Frame`, when an output that shows `item` at Live has
+    /// presented a frame: the moment to take what changed outside a turn (a terminal's emulator
+    /// wrote) and draw it, at the display's rate and no faster. Held while no output shows the item
+    /// (hidden, below Live on every view, occluded) and answered once one does. A second request
+    /// before the answer is the same request. A request for an item that goes away is dropped.
+    ///
+    /// The Stage answers at once when the output has not answered the item for its newest vblank
+    /// yet (an idle output: Content draws in time for the next one), else at the output's next
+    /// presented vblank; at most once per vblank (stage DS-34).
+    FrameRequest { item: ItemId },
 }
 
 /// A font instance the Stage must learn about.

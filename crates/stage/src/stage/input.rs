@@ -2045,6 +2045,39 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    /// Arms an idle output, with nothing damaged, for its first vblank at or after `not_before`,
+    /// because a frame callback is owed to an item it shows (DS-34): it composes at that vblank's
+    /// late latch, finds nothing new unless something changed meanwhile, and that vblank answers
+    /// the callback. Never at once (a host that shows a frame at once when idle, D-48): nothing
+    /// is drawn for it, so there is nothing to show sooner, and an answer at once would name a
+    /// vblank still ahead. An output that composes already, or cannot present, is left as it is.
+    pub(crate) fn arm_idle_for_frame(&mut self, o: usize, not_before: Ns) {
+        use crate::present::clock::{ClockState, TimerAction};
+        if self.outputs[o].clock.state != ClockState::Idle || !self.presentable(o) {
+            return;
+        }
+        let now = now_ns();
+        self.rephase_idle_clock(o);
+        let ctx = self.arm_ctx(o, now);
+        let clock = &mut self.outputs[o].clock;
+        let at_once = std::mem::replace(&mut clock.at_once_when_idle, false);
+        let mut action = clock.on_damage(&ctx);
+        clock.at_once_when_idle = at_once;
+        // A vblank the item was answered for already answers nothing: the one after it does
+        // (`compose_deferred` re-arms for the next vblank whose latch is still ahead).
+        for _ in 0..4 {
+            match clock.state {
+                ClockState::Armed { target, .. } if target < not_before => action = clock.compose_deferred(&ctx),
+                _ => break,
+            }
+        }
+        self.apply_timer(o, action);
+        self.status.idle[o].store(false, Ordering::Relaxed);
+        if action != TimerAction::Keep {
+            self.run_look_ahead(o, now);
+        }
+    }
+
     /// P-2: an output's description changed (a mode set, a hot-plug into its slot): its clock
     /// takes the new period, latency and phase, its views the new size and scale, and all of it
     /// is redrawn.

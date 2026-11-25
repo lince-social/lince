@@ -330,6 +330,8 @@ pub struct Stage<H: Host> {
     pub(crate) saved: crate::shell::saved::Saved,
     /// The shell's own items in screen layers (Chrome's rules).
     pub(crate) screen: crate::shell::screen::Screen,
+    /// Content's one-shot frame callbacks (`ShellRequest::FrameRequest`, DS-34).
+    pub(crate) frames: crate::shell::frames::FrameRequests,
     /// "Running since, in what" for the watchdog (`05n` §8), with the names of the handlers.
     heartbeat: Arc<Heartbeat>,
     hb: HbLabels,
@@ -568,6 +570,7 @@ impl<H: Host> Stage<H> {
             spatial: Default::default(),
             saved: Default::default(),
             screen: Default::default(),
+            frames: Default::default(),
             hb: HbLabels::new(&heartbeat),
             heartbeat,
             overruns: Vec::new(),
@@ -1133,6 +1136,8 @@ impl<H: Host> Stage<H> {
             self.hit_maps_flipped();
             self.held_back_flipped(o, serial);
         }
+        // Content's frame callbacks for the items this output shows (DS-34).
+        self.frames_presented(o, ts);
     }
 
     /// Frame `serial` of output `o` reached the screen at `ts`: lateness, the safety margin,
@@ -1671,6 +1676,7 @@ impl<H: Host> Stage<H> {
                 ShellRequest::Tooltip { item, anchor, node, slot, rect, size, anchored } => self.show_tooltip(item, anchor, node, slot, rect, size, anchored),
                 ShellRequest::Image { slot, width, height, pixels } => self.request_image(slot, width, height, pixels),
                 ShellRequest::DropImage { slot } => self.drop_image(slot),
+                ShellRequest::FrameRequest { item } => self.request_frame(item),
                 _ => self.counters.requests_ignored += 1,
             }
         }

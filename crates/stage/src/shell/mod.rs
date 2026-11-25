@@ -6,6 +6,7 @@
 
 pub mod arrange;
 pub(crate) mod declare;
+pub(crate) mod frames;
 pub mod placements;
 pub(crate) mod saved;
 pub(crate) mod screen;

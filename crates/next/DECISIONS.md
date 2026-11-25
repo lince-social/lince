@@ -244,8 +244,8 @@ requirement needs it).
   steps in and 16 out over a background point at 120 ms (× 1.2 per step around the pointer,
   `05o` §3); at zoom 0.5 a right press on a card (the Stage's move) carried 425 px each way
   (a 1,200-unit diagonal) over four seconds at 120 Hz; two idle seconds. The camera is set
-  between phases, untimed; then local echo (P-25). H1's held card goes through the physics
-  thread (P-15) while the camera sweeps. The zoom is reported per wheel step too: from sending
+  between phases, untimed; then local echo (P-25). H1's held card goes through the Stage's
+  pointer too, while the Stage's sweep pans the camera (P-27). The zoom is reported per wheel step too: from sending
   the step to the presentation of the first frame latched after it, and whether it met its
   vblank (frames come only per step, so frames over vblanks says nothing there). Each watchdog
   overrun is reported with its time after start and the phase it fell in. Every workload also
@@ -264,7 +264,7 @@ requirement needs it).
   | `content` | Content's own loop over the wire rings and the backend bus |
   | `journal`, `journal-sync`, `journal-snapshot` | the saved scene (J-13) |
   | `backend` × 2 | the Cell's runtime; the adapter runs on it as a task (P-05) |
-  | `dynamics` | with `window --physics`: the physics thread, one world for the shown workspace (P-15) |
+  | `dynamics` | the Dynamics thread; its worlds come from the Stage (the relation Area's graph arrangement, P-27) |
   | main | the program: start-up, scripted interactions, the run's record |
 
   Not yet: worlds made from the saved scene in general (one per shown workspace with physics on,
@@ -297,6 +297,7 @@ requirement needs it).
   marks the workspace's dynamics settled so the thread's `Awake` makes it sample poses. The H1
   drag is a held body (`Hold` at 120 Hz along the diagonal, then `Release`), as the Stage will
   send during a pointer drag. Only the shown workspace gets a world (hidden means no work).
+  Superseded in the window by P-27.
 
 - **P-16 — The tools on the saved scene** (wiring of `lince-components`). Content installs the
   tools once (`Tools::install`). The relation view's Area is an item of its own, the bottom of its
@@ -393,7 +394,8 @@ requirement needs it).
   `Member` on its first change — will be pushed by the Stage itself into the journal sender the
   program gives it as its `BatchSink` (J-21; agreed, in the Stage's next round), the program
   supplying each saved placement's id when it maps it and filling a Member's Record uid from the
-  adapter's key → uid map if the Stage cannot know it.
+  adapter's key → uid map if the Stage cannot know it. Superseded in the window by P-27; `e2e`
+  keeps this placement as its data check for now.
 
 - **P-23 — Drops on the canvas** (the Compositor's 1a0aac2f; `05d` §11). When a program starts a
   drag, the canvas accepts the best kind its offer can become — files and URIs, then images
@@ -434,3 +436,60 @@ requirement needs it).
   native item is allowed for capture until a control says so; whether native items may appear in
   screen shares is a product setting, off until it exists. Not yet: the cursor in captures and
   transforms (always normal).
+
+- **P-27 — The relation view through the Stage's graph path** (supersedes P-15 and P-22 in the
+  window; asked by `main`). The window declares the saved relation Area to Content as a Protein
+  Area (`Tools::declare`): Content holds its query and arranges it as a graph; the Stage makes the
+  workspace's Dynamics world from that arrangement, spawns each result row as a card hidden until
+  Dynamics has settled it (`AfterPhysics`, 120 ticks), shows it where that step left it, and the
+  layout runs on; the links (the `links` include, R28) become Content's edge set and the bodies'
+  links. The program no longer queries the result, places cards or makes a world. It starts the
+  Dynamics thread on the wire's ends (the Stage's shutdown stops it); places the Area's item with
+  its persistent id, and the Area's saved members, bound with `bind_member` before their rows
+  arrive (pinned where the user left them, R27); and gives the Stage the journal's sender as its
+  sink with the workspace's id (J-21). The sink fills a new member's Record uid from the adapter's
+  key → uid map; a saved program window gets its placement's id when it maps. In a graph layout a
+  dragged card is held, released into the layout and not saved (the Stage's DS-11).
+  H1's held card goes through the Stage's pointer: a right press on the card where it is now,
+  then the pointer moved so the card follows a 1,200-unit diagonal while the Stage's sweep pans
+  the camera 3,000 units. H3's points come from the cards' boxes as the Stage holds them
+  (`ItemBox` over its items), read again before each phase since the layout moves cards. Time to
+  rest is recorded: the Stage's view of Dynamics (a settled snapshot) sampled every 2 ms, at rest
+  once held for 0.5 s, after the cards show and after each release; the scripts wait for rest
+  for at most 40 s. The echo card moved below the Area (y 10,400), where no graph card goes. A
+  run checks that the Area did not move (a press that missed its card would move it, and the
+  Stage would save that).
+
+  At the overview no card is built; since the Stage's DS-28 an item without a hit map is hit over
+  its box, so H1's card is picked up by the pointer there too (the record says whether it was).
+  Each phase also carries the Stage's
+  per-input latency trace (DS-24: device to Stage, Content's round trip, wait for the latch,
+  compose, submit to flip; and how many inputs lost a whole period between submit and flip), and
+  the frames whose Stage work took over 8 ms, split into build, record and submit.
+
+- **P-28 — Thread priorities: the frontend above the backend** (`05n` §7; the owner's priority).
+  The process asks once whether raising is granted (the main thread asks for nice −10 and goes
+  back). Granted: the Stage at −10, Content and Dynamics at −5, the backend normal, as `05n` §7
+  ranks them. Refused (this machine: no `CAP_SYS_NICE`, nice limit 0, no RealtimeKit), the
+  design's fallback: the frontend stays normal and every backend thread goes to +10. The values
+  count from the nice value the process started with: an agent's session starts it at 5 (so
+  the measured program runs at 5 while the owner's Lince runs at 0), the backend then at 15. The backend
+  is opened on a thread that lowers itself first, so every thread the Cell starts inherits it,
+  and the runtime's threads lower themselves as they start. Dynamics is a library's thread and is
+  set by name. The run's record lists every thread's nice value. Measured with `--backend-load
+  N` (N tasks running the relation view's query again and again) with the priorities off and on
+  (`--no-priorities`). Lowering our own backend cannot help against another process's load (a
+  build): only a grant to raise the Stage can, which is the owner's to give (a nice limit for the
+  user, `CAP_SYS_NICE` on the binary, or RealtimeKit for `SCHED_RR`).
+
+- **P-29 — The measured program runs in a scope of its own** (asked by `main` after Stage ·
+  shell's reading of the graph-path stalls: long units with little CPU, the machine swapping,
+  IO pressure near half). `scripts/window.sh` launches lince-next with `systemd-run --user
+  --scope --collect -p MemorySwapMax=0 -p MemoryLow=1G -p CPUWeight=1000`: its pages stay out of
+  swap, 1 GB of its memory is kept from reclaim, and it outweighs builds (whose guard gives them
+  CPUWeight 10) for CPU. It needs no root (the user manager delegates cpu, io and memory);
+  IOWeight does nothing with this disk's scheduler. Each run records the scope as the system
+  applied it, the program's nice value, and the machine's pages swapped in and out and major
+  faults over the run. The same launch is a candidate for the product's own session. Each
+  overrun in the record carries the Stage's stall instrument (DS-30): time on the CPU, waiting to
+  run and blocked, major faults, and the thread's states as the watchdog saw them.

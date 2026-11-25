@@ -1,14 +1,18 @@
-//! The first window: the canvas with the relation view's cards from the backend, in a window
-//! inside the host compositor (Niri), with scripted pan, zoom and drag, and the frames measured.
+//! The first window: the canvas with the relation view from the backend, in a window inside the
+//! host compositor (Niri), with scripted pan, zoom and drag, and the frames measured.
+//!
+//! The relation view is the saved scene's relation Area, declared to Content as a Protein Area:
+//! its cards are the Stage's graph cards, settled in Dynamics before they are shown, laid out by
+//! the graph layout, the links drawn as arrows, as the product shows them (P-27).
 //!
 //! Threads (`05n` §1): the Stage (the nested host, all GPU submission; with `--compositor` the
-//! Compositor in its loop), Content (its own loop over the wire rings and the bus), the Stage's
-//! raster worker, the journal, the Cell's runtime with the adapter, the AccessKit adapter thread,
-//! and with `--physics` the physics thread. H3's pan, zoom and drag go through the Stage's
-//! pointer input (hit testing, gestures); H1's held card through the physics thread.
+//! Compositor in its loop), Content (its own loop over the wire rings and the bus), Dynamics, the
+//! Stage's raster worker, the journal (the Stage saves the user's changes through it, J-21), the
+//! Cell's runtime with the adapter, and the AccessKit adapter thread. H3's pan, zoom and drag and
+//! H1's held card go through the Stage's pointer input (hit testing, gestures).
 
 use std::io;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -16,7 +20,9 @@ use std::time::{Duration, Instant};
 
 use lince_content::bus::{BusEnds, FieldCatalogue, access_ring, bus_ring};
 use lince_content::content::Content;
+use lince_content::reactive::RtExt;
 use lince_journal::{Journal, Options};
+use lince_scene::{Batch, BatchSink, Pid, SceneOp};
 use lince_stage::gpu::{DeviceConfig, Gpu};
 use lince_stage::host::nested::{NestedHost, NestedOptions};
 use lince_stage::measure::FrameRec;
@@ -24,10 +30,9 @@ use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::PointerCtl;
 use lince_stage::stage::proto::StageCtl;
 use lince_stage::stage::{Stage, StageConfig, StageLinks, StageStatus};
-use lince_stage::surfaces::StageExtension;
 use lince_stage::standin::raster::{self, RasterLinks};
 use lince_stage::text::raster::{RasterDone, RasterRequest};
-use lince_wire::{ThreadStats, Wake, mailbox};
+use lince_wire::{Ns, ThreadStats, Wake, mailbox};
 
 use crate::access::Access;
 use crate::adapter;
@@ -111,6 +116,9 @@ fn triangle(t: f64, speed: f64, amp: f64) -> f64 {
     }
 }
 
+/// A card's box: its centre and size, world units.
+type CardBox = ([f64; 2], [f32; 2]);
+
 /// The window's output, for pointer positions: device px and the output's scale.
 struct Screen {
     size: [u32; 2],
@@ -137,8 +145,8 @@ impl Screen {
     }
 
     /// A point on screen over no card (the background: a press there pans), nearest the centre.
-    fn background(&self, cards: &[crate::e2e::Card], camera: [f64; 2], zoom: f64) -> Option<[f64; 2]> {
-        let clear = |w: [f64; 2]| cards.iter().all(|c| (w[0] - c.pos[0]).abs() > f64::from(c.natural[0]) / 2.0 + 8.0 || (w[1] - c.pos[1]).abs() > f64::from(c.natural[1]) / 2.0 + 8.0);
+    fn background(&self, cards: &[CardBox], camera: [f64; 2], zoom: f64) -> Option<[f64; 2]> {
+        let clear = |w: [f64; 2]| cards.iter().all(|(p, n)| (w[0] - p[0]).abs() > f64::from(n[0]) / 2.0 + 8.0 || (w[1] - p[1]).abs() > f64::from(n[1]) / 2.0 + 8.0);
         let c = self.centre();
         for r in 0..60 {
             for k in 0..(8 * r).max(1) {
@@ -156,8 +164,8 @@ impl Screen {
     }
 
     /// The screen centre of the card whose centre is nearest `aim`.
-    fn card_near(&self, cards: &[crate::e2e::Card], camera: [f64; 2], zoom: f64, aim: [f64; 2]) -> Option<[f64; 2]> {
-        cards.iter().map(|c| self.to_screen(c.pos, camera, zoom)).min_by(|a, b| {
+    fn card_near(&self, cards: &[CardBox], camera: [f64; 2], zoom: f64, aim: [f64; 2]) -> Option<[f64; 2]> {
+        cards.iter().map(|(p, _)| self.to_screen(*p, camera, zoom)).min_by(|a, b| {
             let d = |p: &[f64; 2]| (p[0] - aim[0]).powi(2) + (p[1] - aim[1]).powi(2);
             d(a).total_cmp(&d(b))
         })
@@ -179,86 +187,183 @@ fn zoom_steps(frames: &[FrameRec], sent: &[lince_wire::Ns]) -> serde_json::Value
     })
 }
 
-/// Cards for the Stage to place, from the program's thread (the Cell answered).
-struct PlaceBatch {
-    /// Centre, natural size, colour of each card.
-    cards: Vec<([f64; 2], [f32; 2], u32)>,
-    /// Links between cards, by index.
-    edges: Vec<(u32, u32)>,
+/// The journal's sender as the Stage's sink (J-21): a member placement the Stage makes names its
+/// Record by row key only; the uid comes from the adapter's key → uid map.
+struct SceneSink {
+    tx: lince_journal::Sender,
+    uids: Arc<Mutex<Interner>>,
 }
 
-/// What the Stage placed: each card's item and placement row.
-struct Placed {
-    items: Vec<Option<u32>>,
-    rows: Vec<Option<u32>>,
-}
-
-/// The Stage's extension in the first window: places the cards when the Cell has answered (the
-/// window does not wait for it), and runs the Compositor when there is one.
-struct Placer {
-    ws: u8,
-    rx: mpsc::Receiver<PlaceBatch>,
-    reply: mpsc::Sender<Placed>,
-    /// The program's thread writes a byte here after sending a batch: it is in the epoll set.
-    wake: std::os::unix::net::UnixStream,
-    programs: Option<programs::Programs>,
-}
-
-impl<H: lince_stage::host::Host> StageExtension<H> for Placer {
-    fn sources(&self) -> Vec<std::os::fd::BorrowedFd<'_>> {
-        use std::os::fd::AsFd;
-        let mut fds = vec![self.wake.as_fd()];
-        if let Some(p) = &self.programs {
-            fds.extend(<programs::Programs as StageExtension<H>>::sources(p));
-        }
-        fds
-    }
-
-    fn dispatch(&mut self, stage: &mut Stage<H>, now: lince_wire::Ns) {
-        use std::io::Read;
-        let mut buf = [0u8; 16];
-        while matches!(self.wake.read(&mut buf), Ok(n) if n > 0) {}
-        while let Ok(batch) = self.rx.try_recv() {
-            let items: Vec<Option<u32>> = batch.cards.iter().map(|(p, n, colour)| stage.add_item(self.ws, Pose::flat(p[0], p[1]), [n[0] / 2.0, n[1] / 2.0, 0.0], *colour, Authority::Authored)).collect();
-            let rows: Vec<Option<u32>> = items.iter().map(|i| i.and_then(|i| stage.item_row(i))).collect();
-            // Arrows: one edge primitive per link; the vertex stage follows both ends (C3, C5).
-            let edges: Vec<lince_stage::shell::EdgeRec> = batch
-                .edges
-                .iter()
-                .filter_map(|(a, b)| Some(lince_stage::shell::EdgeRec { a: (*rows.get(*a as usize)?)?, b: (*rows.get(*b as usize)?)?, style: lince_wire::StyleId(1), colour: 0x8AB4_F8C0, flags: lince_wire::prim_flags::ARROW_B }))
-                .collect();
-            stage.set_edges(self.ws, edges);
-            let _ = self.reply.send(Placed { items, rows });
-        }
-        if let Some(p) = &mut self.programs {
-            <programs::Programs as StageExtension<H>>::dispatch(p, stage, now);
-        }
-    }
-
-    fn surface_events(&mut self, stage: &mut Stage<H>, events: &[lince_stage::surfaces::SurfaceEvent]) {
-        if let Some(p) = &mut self.programs {
-            <programs::Programs as StageExtension<H>>::surface_events(p, stage, events);
-        }
-    }
-
-    fn program_input(&mut self, stage: &mut Stage<H>, input: &[lince_stage::stage::ProgramInput]) {
-        if let Some(p) = &mut self.programs {
-            <programs::Programs as StageExtension<H>>::program_input(p, stage, input);
-        }
-    }
-
-    fn capture_events(&mut self, stage: &mut Stage<H>, events: &[lince_stage::surfaces::CaptureEvent]) {
-        if let Some(p) = &mut self.programs {
-            <programs::Programs as StageExtension<H>>::capture_events(p, stage, events);
+/// Fills the Record uid of each new member placement in `batch` that names none, from `uids`.
+fn fill_member_records(batch: &mut Batch, uids: &Mutex<Interner>) {
+    for op in &mut batch.ops {
+        if let SceneOp::AddPlacement(np) = op
+            && let lince_scene::Content::Member { key, record, .. } = &mut np.placement.content
+            && record.is_empty()
+            && let Some(uid) = uids.lock().ok().and_then(|i| i.uid(*key).cloned())
+        {
+            *record = uid;
         }
     }
 }
 
-/// What the Stage thread hands back once it has started: Content's grants, the saved Area's
-/// item and row, the programs' socket.
+impl BatchSink for SceneSink {
+    fn push(&mut self, mut batch: Batch) {
+        fill_member_records(&mut batch, &self.uids);
+        self.tx.push(batch);
+    }
+
+    fn pump(&mut self) -> bool {
+        self.tx.pump()
+    }
+}
+
+/// A colour of the saved scene (`0xRRGGBBAA`) in the wire's literal form (`r | g << 8 | b << 16
+/// | a << 24`), as the Stage takes it.
+fn literal_colour(scene: u32) -> u32 {
+    u32::from_le_bytes(scene.to_be_bytes())
+}
+
+/// The Stage's view of Dynamics, sampled every 2 ms: each change (awake, or at rest: a settled
+/// snapshot) and when it came, for the time the layout takes to come to rest.
+struct RestWatch {
+    log: Arc<Mutex<Vec<(Ns, bool)>>>,
+    stop: Arc<AtomicBool>,
+    join: thread::JoinHandle<()>,
+}
+
+impl RestWatch {
+    fn start(status: Arc<StageStatus>) -> io::Result<RestWatch> {
+        let log: Arc<Mutex<Vec<(Ns, bool)>>> = Arc::default();
+        let stop = Arc::new(AtomicBool::new(false));
+        let (log2, stop2) = (Arc::clone(&log), Arc::clone(&stop));
+        let join = thread::Builder::new().name("rest-watch".into()).spawn(move || {
+            let mut last = None;
+            while !stop2.load(Ordering::Relaxed) {
+                let awake = status.dyn_awake.load(Ordering::Relaxed);
+                if last != Some(awake) {
+                    last = Some(awake);
+                    if let Ok(mut l) = log2.lock() {
+                        l.push((lince_wire::now_ns(), awake));
+                    }
+                }
+                thread::sleep(Duration::from_millis(2));
+            }
+        })?;
+        Ok(RestWatch { log, stop, join })
+    }
+
+    fn log(&self) -> Vec<(Ns, bool)> {
+        self.log.lock().map(|l| l.clone()).unwrap_or_default()
+    }
+
+    /// When the layout came to rest after `after` (see [`rested`]), waiting at most `cap`.
+    fn wait(&self, after: Ns, cap: Duration) -> Option<Ns> {
+        let deadline = Instant::now() + cap;
+        loop {
+            if let Some(t) = rested(&self.log(), after, lince_wire::now_ns(), REST_HOLD_NS) {
+                return Some(t);
+            }
+            if Instant::now() >= deadline {
+                return None;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    fn stop(self) -> Vec<(Ns, bool)> {
+        self.stop.store(true, Ordering::Relaxed);
+        let _ = self.join.join();
+        self.log.lock().map(|l| l.clone()).unwrap_or_default()
+    }
+}
+
+/// At rest means at rest this long: a world that sleeps and wakes again at once has not settled.
+const REST_HOLD_NS: u64 = 500_000_000;
+
+/// The first stretch at rest after `after` that lasted `hold_ns` (or lasts until `now` for that
+/// long), from the log of changes; its start, or `after` when the stretch began before it.
+fn rested(log: &[(Ns, bool)], after: Ns, now: Ns, hold_ns: u64) -> Option<Ns> {
+    let mut awake = log.iter().rev().find(|(t, _)| *t <= after).is_some_and(|(_, a)| *a);
+    let mut since = after;
+    for &(t, a) in log.iter().filter(|(t, _)| *t > after) {
+        if !awake && !a {
+            continue;
+        }
+        if !awake && t - since >= hold_ns {
+            return Some(since);
+        }
+        if awake != a {
+            awake = a;
+            since = t;
+        }
+    }
+    (!awake && now.saturating_sub(since) >= hold_ns).then_some(since)
+}
+
+/// Every card's item and box, from the Stage's items: ids from 0 up (the Stage numbers its items
+/// in order), in chunks, until a chunk has none; `skip` are the items that are not cards.
+fn card_boxes(ctl: &mut lince_wire::Sender<StageCtl>, skip: &[u32]) -> Vec<(u32, CardBox)> {
+    const CHUNK: u32 = 512;
+    let mut out = Vec::new();
+    let mut first = 0;
+    loop {
+        let (reply, answers) = mpsc::channel();
+        for item in first..first + CHUNK {
+            ctl.send(StageCtl::ItemBox { item, reply: reply.clone() });
+        }
+        ctl.flush();
+        drop(reply);
+        let mut found = 0;
+        for (item, b) in (first..first + CHUNK).zip(answers.iter()) {
+            if let Some(b) = b {
+                found += 1;
+                if !skip.contains(&item) {
+                    out.push((item, b));
+                }
+            }
+        }
+        if found == 0 {
+            return out;
+        }
+        first += CHUNK;
+    }
+}
+
+/// The box whose centre is nearest `aim`.
+fn nearest(cards: &[CardBox], aim: [f64; 2]) -> Option<CardBox> {
+    cards.iter().copied().min_by(|(a, _), (b, _)| {
+        let d = |p: &[f64; 2]| (p[0] - aim[0]).powi(2) + (p[1] - aim[1]).powi(2);
+        d(a).total_cmp(&d(b))
+    })
+}
+
+/// The centre of the cards' centres.
+fn centroid(cards: &[CardBox]) -> Option<[f64; 2]> {
+    if cards.is_empty() {
+        return None;
+    }
+    let n = cards.len() as f64;
+    Some([cards.iter().map(|(p, _)| p[0]).sum::<f64>() / n, cards.iter().map(|(p, _)| p[1]).sum::<f64>() / n])
+}
+
+/// The camera's centre x under the Stage's sweep (`StageCtl::Sweep`) `t_s` seconds after it began
+/// from `start`: back and forth between `x0` and `x1` at `speed` units a second.
+fn sweep_at(x0: f64, x1: f64, speed: f64, start: f64, t_s: f64) -> f64 {
+    let span = (x1 - x0).abs().max(1e-9);
+    let lo = x0.min(x1);
+    let m = ((start - lo).clamp(0.0, span) + speed * t_s).rem_euclid(2.0 * span);
+    lo + if m <= span { m } else { 2.0 * span - m }
+}
+
+/// What the Stage thread hands back once it has started: Content's grants, the relation Area's
+/// and the echo card's items and rows, the programs' socket.
 struct Started {
     grants: lince_wire::ContentGrants,
+    area_item: Option<u32>,
     area_row: Option<u32>,
+    echo_item: Option<u32>,
+    echo_row: Option<u32>,
     socket: Option<String>,
     /// Xwayland's display, when it runs.
     x_display: Option<u32>,
@@ -266,9 +371,9 @@ struct Started {
     output: ([u32; 2], f32),
 }
 
-/// The echo card for local echo: one editable field bound to a Record's title, where the
-/// relation view leaves room (the ring's centre, below the other Records).
-const ECHO_AT: [f64; 2] = [0.0, 2_500.0];
+/// The echo card for local echo: one editable field bound to a Record's title, just below the
+/// relation Area (20,000 units square around the origin), where no graph card goes.
+const ECHO_AT: [f64; 2] = [0.0, 10_400.0];
 const ECHO_SIZE: [f32; 2] = [320.0, 64.0];
 
 /// The evdev code of a lowercase letter or a space (`input-event-codes.h`).
@@ -287,60 +392,114 @@ fn echo_record(frames: &[FrameRec], sent: &[lince_wire::Ns]) -> serde_json::Valu
     zoom_steps(frames, sent)
 }
 
+/// A saved member of the relation Area (R27): its row key, persistent id, centre, natural size and
+/// colour (the wire's literal).
+type SavedMember = (u64, Pid, [f64; 2], [f32; 2], u32);
+
 /// What the Stage thread needs to set up and run, on either host.
 struct StageSetup {
     centre: [f64; 2],
     zoom: f64,
-    physics_on: bool,
-    area_geometry: ([f64; 2], [f32; 2], u32),
+    /// The relation Area: centre, natural size, colour (the wire's literal), persistent id.
+    area: ([f64; 2], [f32; 2], u32, Pid),
+    /// The persistent id of the Area's workspace.
+    workspace: Pid,
+    members: Vec<SavedMember>,
+    /// Place the echo card (H3's local echo).
+    echo: bool,
+    sink: Option<SceneSink>,
     compositor: bool,
     xwayland: bool,
     places: programs::Places,
     started_tx: mpsc::Sender<Started>,
-    place_rx: mpsc::Receiver<PlaceBatch>,
-    placed_tx: mpsc::Sender<Placed>,
-    wake_read: std::os::unix::net::UnixStream,
 }
 
-/// The Stage thread's body: the workspace, the camera, the saved Area, the edge style, the
-/// Compositor when asked for; then the loop until stopped.
+/// The Stage thread's body: the workspace, the camera, the relation Area and its saved members,
+/// the echo card, the journal's sink, the Compositor when asked for; then the loop until stopped.
 fn run_stage<H: lince_stage::host::Host>(mut stage: Stage<H>, grants: lince_wire::ContentGrants, s: StageSetup) -> Result<(lince_stage::stage::StageReport, Option<programs::ProgramStats>), String> {
     let ws = stage.add_workspace();
     let view = stage.add_view(0, ws);
     stage.set_camera(view, s.centre, s.zoom);
-    if s.physics_on {
-        stage.set_dynamics(ws, lince_stage::shell::DynState::Settled);
-    }
-    let (p, n, colour) = s.area_geometry;
+    // The relation Area, a saved placement. Content declares it a Protein Area; its graph
+    // arrangement makes the workspace's Dynamics world and its cards bodies (P-27).
+    let (p, n, colour, area_pid) = s.area;
     let area = stage.add_item(ws, Pose::flat(p[0], p[1]), [n[0] / 2.0, n[1] / 2.0, 0.0], colour, Authority::Authored);
     let area_row = area.and_then(|i| stage.item_row(i));
-    stage.define_style(lince_wire::StyleId(1), lince_wire::Style { params: [2.5, 0.0], ..Default::default() }).map_err(|e| e.to_string())?;
+    if let Some(area) = area {
+        stage.set_item_pid(area, area_pid);
+        // Saved members (R27): where the user left them, bound before their rows arrive, so they
+        // show with the saved scene and stay pinned in the layout.
+        for (key, pid, p, n, colour) in s.members {
+            if let Some(item) = stage.add_item(ws, Pose::flat(p[0], p[1]), [n[0] / 2.0, n[1] / 2.0, 0.0], colour, Authority::Authored) {
+                stage.bind_member(area, key, item);
+                stage.set_item_pid(item, pid);
+            }
+        }
+    }
+    let echo = if s.echo { stage.add_item(ws, Pose::flat(ECHO_AT[0], ECHO_AT[1]), [ECHO_SIZE[0] / 2.0, ECHO_SIZE[1] / 2.0, 0.0], literal_colour(0x2A2A_2EFF), Authority::Authored) } else { None };
+    let echo_row = echo.and_then(|i| stage.item_row(i));
+    // The user's changes to saved placements go into the journal (J-21).
+    stage.set_workspace_pid(ws, s.workspace);
+    if let Some(sink) = s.sink {
+        stage.set_batch_sink(Box::new(sink));
+    }
     let programs = if s.compositor { Some(programs::Programs::new(&stage, ws, s.places, s.xwayland)?) } else { None };
     let socket = programs.as_ref().and_then(programs::Programs::socket);
     let x_display = programs.as_ref().and_then(programs::Programs::x_display);
     let output = stage.output_descs().first().map_or(([1_600, 900], 1.0), |o| ([o.width, o.height], o.scale));
-    let _ = s.started_tx.send(Started { grants, area_row, socket, x_display, output });
-    let mut placer = Placer { ws, rx: s.place_rx, reply: s.placed_tx, wake: s.wake_read, programs };
-    let report = stage.run_with(&mut placer);
+    let _ = s.started_tx.send(Started { grants, area_item: area, area_row, echo_item: echo, echo_row, socket, x_display, output });
+    let (report, stats) = match programs {
+        Some(mut p) => {
+            let report = stage.run_with(&mut p);
+            (report, Some(p.stats))
+        }
+        None => (stage.run(), None),
+    };
     stage.shutdown();
-    Ok((report, placer.programs.map(|p| p.stats)))
+    Ok((report, stats))
 }
+
+/// How long the scripts wait for the layout to come to rest.
+const REST_CAP: Duration = Duration::from_secs(40);
 
 /// Runs the first window and returns its record.
 pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Value> {
     let t_start = Instant::now();
     let t_start_ns = lince_wire::now_ns();
     let since = || t_start.elapsed().as_secs_f64() * 1e3;
+    let after_start = |t: Ns| t.saturating_sub(t_start_ns) as f64 / 1e6;
     // The saved scene, at once: the window shows it before the Cell answers (`05h` §5).
-    let (journal, recovered, _senders) = Journal::open(&config.scene_dir(), Options::default())?;
+    let (journal, recovered, mut senders) = Journal::open(&config.scene_dir(), Options::default())?;
     let rel = crate::e2e::relation(&recovered.scene)?;
     let def = crate::e2e::relation_def(&recovered.scene, &rel)?;
     let places = programs::Places { saved: programs::saved_places(&recovered.scene, rel.area), next: [rel.camera[0], rel.camera[1]], size: [900.0, 600.0], gap: 40.0 };
+    let workspace = recovered.scene.placements.get(&rel.area).map_or(Pid::NIL, |p| p.workspace);
+    let members: Vec<SavedMember> = recovered
+        .scene
+        .members_of(rel.area)
+        .map(|(key, p)| {
+            let c = p.pos.to_units();
+            (key, p.pid, [c[0], c[1]], p.natural, literal_colour(p.summary.colour))
+        })
+        .collect();
+    let saved_members = members.len();
     let scene_restored_ms = since();
 
     let fonts = lince_stage::text::font::ui_font_db().map_err(io::Error::other)?;
     let (stage_ends, content_ends, dynamics_ends) = lince_wire::channels()?;
-    let physics_on = opts.physics;
+    // Dynamics: the relation Area's graph arrangement makes the workspace's world; the Stage's
+    // shutdown stops it.
+    // Thread priorities (P-28): the frontend above the backend, raised where the system grants
+    // it, otherwise the backend lowered.
+    let plan = opts.priorities.then(crate::priority::Plan::probe);
+    let dynamics = lince_dynamics::spawn(lince_dynamics::Config::default(), lince_dynamics::Links::from_wire(dynamics_ends));
+    if let Some(plan) = plan {
+        plan.apply_named("dynamics", crate::priority::Class::Raised);
+    }
+    let h1 = opts.physics;
+    // The adapter's key → uid map; the Stage's sink names saved members' Records by it.
+    let interner = Arc::new(Mutex::new(Interner::default()));
+    let sink = senders.pop().map(|tx| SceneSink { tx, uids: Arc::clone(&interner) });
 
     // The Stage's own rings: its raster worker and the program's control.
     let stage_wake = stage_ends.wake.clone();
@@ -355,25 +514,35 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         .name("raster".into())
         .spawn(move || raster::run(raster_fonts, RasterLinks { wake: raster_wake, rx: raster_req_rx, tx: raster_done_tx }, raster_stats))?;
 
-    // The Stage: a window inside the host compositor showing the saved scene at once — the
-    // relation Area as a box (its content waits for the Stage's graph arrangements, P-22) — then
-    // the cards when the Cell answers; other programs' windows when asked for.
+    // The Stage: a window inside the host compositor showing the saved scene at once (the
+    // relation Area and its saved members), then the cards as the Area places them; other
+    // programs' windows when asked for.
     let status = Arc::new(StageStatus::default());
     let stage_status = Arc::clone(&status);
-    let area_geometry = (rel.pos, rel.size, rel.colour);
     let centre = opts.centre.unwrap_or(rel.camera);
     let zoom = opts.zoom;
     let nested = NestedOptions { outputs: 1, fullscreen: opts.fullscreen, size: (opts.width, opts.height), ..NestedOptions::default() };
     let compositor = opts.compositor || opts.xwayland || !opts.programs.is_empty();
     let xwayland = opts.xwayland;
-    let (place_tx, place_rx) = mpsc::channel::<PlaceBatch>();
-    let (placed_tx, placed_rx) = mpsc::channel::<Placed>();
-    let (wake_read, mut wake_write) = std::os::unix::net::UnixStream::pair()?;
-    wake_read.set_nonblocking(true)?;
     let (started_tx, started_rx) = mpsc::channel();
-    let setup = StageSetup { centre, zoom, physics_on, area_geometry, compositor, xwayland, places, started_tx, place_rx, placed_tx, wake_read };
+    let setup = StageSetup {
+        centre,
+        zoom,
+        area: (rel.pos, rel.size, literal_colour(rel.colour), rel.area),
+        workspace,
+        members,
+        echo: !h1 && opts.script,
+        sink,
+        compositor,
+        xwayland,
+        places,
+        started_tx,
+    };
     let back_to_back = opts.back_to_back.then_some((opts.width, opts.height));
     let stage_join = thread::Builder::new().name("stage".into()).spawn(move || -> Result<(lince_stage::stage::StageReport, Option<programs::ProgramStats>), String> {
+        if let Some(plan) = plan {
+            let _ = plan.apply(crate::priority::Class::Stage);
+        }
         match back_to_back {
             // Back to back: a headless output at 1000 Hz, so that frames follow each other at
             // once: their cost, and the headroom under the display's rate.
@@ -394,6 +563,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     })?;
     let started = started_rx.recv_timeout(Duration::from_secs(60)).map_err(|_| io::Error::other("the Stage did not start: is a Wayland compositor running?"))?;
     let stage_started_ms = since();
+    let rest = RestWatch::start(Arc::clone(&status))?;
 
     // The first frame, and the first frame showing the saved scene.
     let probe = |ctl: &mut lince_wire::Sender<StageCtl>| {
@@ -442,86 +612,50 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         }
     }
 
-    // The Cell, while the window already shows the saved scene.
-    let backend = Backend::open(&config.cell_dir(), config.backend_threads)?;
+    // The Cell, while the window already shows the saved scene; then the adapter and the
+    // AccessKit thread.
+    let backend = Backend::open_at(&config.cell_dir(), config.backend_threads, plan.filter(|p| !p.raised).map(|p| p.nice(crate::priority::Class::Lowered)))?;
     let cell_open_ms = since();
-    let (cards, rows) = rel.cards(&backend)?;
-    let cards = &cards;
-    let query_ms = since();
-    // The links among the cards (both ends shown, R28), as pairs of card indices: drawn as
-    // arrows by the Stage, and with --physics the graph layout's springs (H1).
-    let pairs = {
-        let links: std::collections::HashMap<String, Vec<String>> = rows
-            .iter()
-            .map(|(uid, row)| {
-                let others = row.get("links").and_then(serde_json::Value::as_array).map_or_else(Vec::new, |l| {
-                    l.iter().filter_map(|x| x.get("other").and_then(serde_json::Value::as_str).map(str::to_string)).collect()
-                });
-                (uid.clone(), others)
-            })
-            .collect();
-        crate::physics::link_pairs(cards, &links)
-    };
-    let link_count = pairs.len();
-    // The echo card goes last, after the relation view's cards (local echo, H3 only).
-    let echo = (!physics_on && opts.script).then(|| cards.first().map(|c| c.uid.clone())).flatten();
-    let mut geometry: Vec<([f64; 2], [f32; 2], u32)> = cards.iter().map(|c| (c.pos, c.natural, c.colour)).collect();
-    if echo.is_some() {
-        geometry.push((ECHO_AT, ECHO_SIZE, 0x2A2A_2EFF));
-    }
-    let _ = place_tx.send(PlaceBatch { cards: geometry, edges: pairs.clone() });
-    {
-        use std::io::Write;
-        wake_write.write_all(&[1])?;
-    }
-    let placed = placed_rx.recv_timeout(Duration::from_secs(30)).map_err(|_| io::Error::other("the Stage did not place the cards"))?;
-    let cards_placed_ms = since();
-    let card_of: std::collections::HashMap<u32, usize> = placed.rows.iter().take(cards.len()).enumerate().filter_map(|(i, r)| Some(((*r)?, i))).collect();
-    let interner = Arc::new(Mutex::new(Interner::default()));
-    let records: Vec<u64> = {
-        let mut i = interner.lock().map_err(|_| io::Error::other("interner poisoned"))?;
-        cards.iter().map(|c| i.id(&c.uid)).collect()
-    };
-    let items: Vec<(u32, u64, String)> = placed.items.iter().zip(&records).zip(cards).filter_map(|((item, record), card)| Some(((*item)?, *record, card.title.clone()))).collect();
-    let echo_item = echo.as_ref().and_then(|uid| Some((placed.items.get(cards.len()).copied().flatten()?, interner.lock().ok()?.id(uid))));
-
-    // H1: the physics thread runs the relation view's graph layout over the cards' rows.
-    let physics = if physics_on {
-        let bodies: Vec<(u32, [f64; 2], [f32; 2])> = cards.iter().zip(&placed.rows).filter_map(|(c, r)| Some(((*r)?, c.pos, c.natural))).collect();
-        let links: Vec<(u32, u32)> = pairs.iter().filter_map(|(a, b)| Some(((*placed.rows.get(*a as usize)?)?, (*placed.rows.get(*b as usize)?)?))).collect();
-        Some((crate::physics::start(dynamics_ends, &bodies, links), link_count))
-    } else {
-        drop(dynamics_ends);
-        None
-    };
-
-    // The adapter and the AccessKit thread, now that the Cell is open.
     let (bus_tx, bus_rx) = bus_ring(&content_ends.wake, 4_096);
     let (actions_tx, actions_rx) = access_ring(&content_ends.wake, 64);
-    let link = adapter::start(&backend.handle(), backend.cell().clone(), Box::new(bus_tx), interner);
+    let link = adapter::start(&backend.handle(), backend.cell().clone(), Box::new(bus_tx), Arc::clone(&interner));
     let access = opts.access.then(|| Access::start(true, Some(actions_tx))).transpose()?;
 
-    // Content: the field catalogue, the tools, the relation view's cards, the echo card.
+    // Content: the field catalogue, the tools, the relation Area declared a Protein Area (its
+    // query, its graph arrangement, its cards and arrows), the echo card.
     let requests = link.requests.clone();
     let sink_acks = Arc::clone(&link.acks);
     let access_sink = access.as_ref().map(Access::sink);
     let grants = started.grants;
+    let (area_item, echo_item) = (started.area_item, started.echo_item);
+    let area_title = rel.title.clone();
     let content_join = thread::Builder::new().name("content".into()).spawn(move || -> Result<u64, String> {
+        if let Some(plan) = plan {
+            let _ = plan.apply(crate::priority::Class::Raised);
+        }
         let mut c = Content::new(grants, fonts)?;
         let catalogue: Vec<(&str, u32)> = fields::FIELDS.iter().map(|(id, name)| (*name, *id)).collect();
         c.w.schema = FieldCatalogue::new(&catalogue);
-        let _tools = crate::tools::install_relation(&mut c, &def, None, &items);
-        if let Some((item, record)) = echo_item {
-            // One editable field bound to the Record's title (`05o`: local echo).
+        let _tools = crate::tools::install_relation(&mut c, &def, area_item.map(|i| (i, area_title.as_str())), &[]);
+        if let Some(item) = echo_item {
+            // One editable field bound to a Record's title (`05o`: local echo): the relation
+            // view's first result row, once it has rows.
+            let sub = def.sub;
             let tpl = lince_components::card::compile(&mut c.w, &lince_components::card::CardDef { width: ECHO_SIZE[0], properties: vec![lince_components::card::Property::text("head").edit()], delete: false }, None);
             c.w.add_item(item, "Echo", std::rc::Rc::new(move |w: &mut lince_content::world::World, it, root| {
-                if let Some(r) = w.items.get(&it).and_then(|i| i.record) {
+                let record = w.items.get(&it).and_then(|i| i.record).or_else(|| {
+                    w.untrack(|w| {
+                        let first = *w.sub_keys(sub).first()?;
+                        Some(w.store.subs.get(&sub).and_then(|s| s.records.get(&first).copied()).unwrap_or(first))
+                    })
+                });
+                if let Some(r) = record {
+                    if let Some(i) = w.items.get_mut(&it) {
+                        i.record = Some(r);
+                    }
                     w.instantiate(tpl, root, r);
                 }
             }));
-            if let Some(i) = c.w.items.get_mut(&item) {
-                i.record = Some(record);
-            }
         }
         let bus = BusEnds {
             rx: bus_rx,
@@ -536,69 +670,139 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         Ok(c.turn)
     })?;
 
-    // Wait for the cards, then the scripted interactions, each measured on its own.
+    // The cards: the adapter's snapshot; the Stage's graph cards shown (settled in Dynamics
+    // first); then built, with their text (`05h` §5).
+    let not_cards: Vec<u32> = [area_item, echo_item].into_iter().flatten().collect();
+    let own_rows: Vec<u32> = [started.area_row, started.echo_row].into_iter().flatten().collect();
     let deadline = Instant::now() + Duration::from_secs(120);
     while link.stats.snapshots.load(Ordering::Relaxed) == 0 && Instant::now() < deadline {
         thread::sleep(Duration::from_millis(5));
     }
-    let ready_ms = since();
-    // The first live content (`05h` §5): built cards on screen with their text.
-    let mut first_useful_ms = None;
-    let (mut live, mut glyphs) = (0, 0);
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let snapshot_ms = since();
+    let (mut shown_ms, mut shown_at, mut first_useful_ms) = (None, None, None);
+    let (mut shown, mut live, mut glyphs, mut edges) = (0, 0, 0, 0);
+    // The glyphs drawn when the cards first show (the Area's own labels): built cards add their
+    // text to them.
+    let mut glyphs_base = None;
+    let mut recentred = None;
+    let deadline = Instant::now() + Duration::from_secs(60);
     while Instant::now() < deadline {
         if let Some(p) = probe(&mut ctl) {
-            live = p.visible.iter().filter(|(row, l)| *l == lince_wire::Lod::Live && card_of.contains_key(row)).count();
+            let cards: Vec<lince_wire::Lod> = p.visible.iter().filter(|(row, _)| !own_rows.contains(row)).map(|(_, l)| *l).collect();
+            shown = cards.len();
+            live = cards.iter().filter(|l| **l == lince_wire::Lod::Live).count();
             glyphs = p.prims.iter().filter(|q| q.kind_bits() == lince_wire::Kind::Glyph as u32).count();
-            // At H1's overview zoom no card is built: labelled boxes are the useful frame.
-            if (live > 0 || physics_on) && glyphs > 0 && p.frames > 0 {
+            edges = p.prims.iter().filter(|q| q.kind_bits() == lince_wire::Kind::Edge as u32).count();
+            if shown > 0 && shown_at.is_none() {
+                shown_ms = Some(since());
+                shown_at = Some(lince_wire::now_ns());
+                glyphs_base = Some(glyphs);
+            }
+            // At H1's overview zoom no card is built: the cards' boxes are the useful frame. Else
+            // built cards with their text: Live cards, and at least 20 glyphs more than the Area's.
+            let built = live > 0 && glyphs_base.is_some_and(|b| glyphs >= b + 20);
+            if (built || (h1 && shown > 0)) && p.frames > 0 {
                 first_useful_ms = Some(since());
                 break;
+            }
+            // No card under the camera three seconds after they showed: to the cards.
+            if !h1
+                && recentred.is_none()
+                && shown_at.is_some_and(|t| lince_wire::now_ns().saturating_sub(t) > 3_000_000_000)
+                && let Some(c) = {
+                    let boxes = strip(&card_boxes(&mut ctl, &not_cards));
+                    centroid(&boxes).and_then(|m| nearest(&boxes, m))
+                }
+            {
+                step_camera(&mut ctl, c.0, zoom);
+                recentred = Some(c.0);
             }
         }
         thread::sleep(Duration::from_millis(5));
     }
+    let shown_at = shown_at.unwrap_or_else(lince_wire::now_ns);
+    // The backend kept busy while the script runs, when asked.
+    let load = (opts.backend_load > 0).then(|| backend.load(opts.backend_load, &rel.query));
     thread::sleep(Duration::from_millis(1_500));
     let mut phases = Vec::new();
-    let mut wheel_steps: Vec<lince_wire::Ns> = Vec::new();
-    let mut keystrokes: Vec<lince_wire::Ns> = Vec::new();
+    let mut wheel_steps: Vec<Ns> = Vec::new();
+    let mut keystrokes: Vec<Ns> = Vec::new();
+    let mut released: Vec<(&'static str, Ns)> = Vec::new();
+    let mut cards_found = 0;
+    let mut script_camera = None;
+    // H1: whether the pointer picked the card up.
+    let mut h1_held = None;
+    // Each phase's inputs with their latency split, read from the Stage when the phase ends.
+    let mut latency: Vec<(&'static str, Vec<(lince_stage::input::latency::InputTrace, Option<lince_stage::input::latency::LatencySplit>)>)> = Vec::new();
     let now = lince_wire::now_ns;
     let step = |ctl: &mut lince_wire::Sender<StageCtl>, m: StageCtl| {
         ctl.flush();
         ctl.send(m);
     };
-    let mut physics = physics;
-    if opts.script && let Some((p, _)) = physics.as_mut() {
-        // H1 (`05o` §3): the layout runs ten seconds; one card is held and dragged along a
-        // 1,200-unit diagonal through the cluster over four seconds while the canvas pans
-        // 3,000 units; then the layout settles.
+    let screen = Screen { size: started.output.0, scale: started.output.1 };
+    let pointer = |ctl: &mut lince_wire::Sender<StageCtl>, pos: [f64; 2], kind: PointerCtl| step(ctl, StageCtl::Pointer { output: 0, pos, kind });
+    if opts.script && h1 {
+        // H1 (`05o` §3): the layout runs ten seconds from the cards shown; one card is held (the
+        // Stage's move, right button; an unbuilt card is hit over its box, the Stage's DS-28)
+        // and carried along a 1,200-unit diagonal through the cluster over four seconds while
+        // the Stage's sweep pans the canvas 3,000 units; then the layout settles, until it rests
+        // (at most REST_CAP).
         let start = now();
-        thread::sleep(Duration::from_secs(10));
+        thread::sleep(Duration::from_nanos((shown_at + 10_000_000_000).saturating_sub(now())));
         phases.push(Phase { name: "layout", start, end: now() });
-        let start = now();
-        step(&mut ctl, StageCtl::Sweep { view: 0, x0: centre[0] - 1_500.0, x1: centre[0] + 1_500.0, speed: 750.0 });
-        let origin = cards.first().map_or([0.0, 0.0], |c| c.pos);
-        let held = placed.rows.first().copied().flatten().unwrap_or(0);
-        for k in 0..=480 {
-            let f = k as f64 / 480.0;
-            p.cmd.send(lince_dynamics::DynCmd::Hold { row: held, target: lince_dynamics::Pose::flat(origin[0] + f * 850.0, origin[1] + f * 850.0) });
-            p.cmd.flush();
-            thread::sleep(Duration::from_micros(8_333));
+        let boxes = card_boxes(&mut ctl, &not_cards);
+        cards_found = boxes.len();
+        let mid = centroid(&strip(&boxes)).unwrap_or(centre);
+        if let Some((item, _)) = boxes.iter().min_by(|(_, a), (_, b)| {
+            let d = |p: &[f64; 2]| (p[0] - mid[0] + 425.0).powi(2) + (p[1] - mid[1] + 425.0).powi(2);
+            d(&a.0).total_cmp(&d(&b.0))
+        }) && let Some((card, _)) = item_box(&mut ctl, *item)
+        {
+            // Pressed where the card is now, then carried: the pointer goes where the card's next
+            // place is under the camera as the sweep moves it.
+            let p0 = screen.to_screen(card, centre, zoom);
+            let start = now();
+            pointer(&mut ctl, p0, PointerCtl::Motion);
+            pointer(&mut ctl, p0, PointerCtl::Press { button: lince_wire::button::RIGHT });
+            let (x0, x1, speed) = (centre[0] - 1_500.0, centre[0] + 1_500.0, 750.0);
+            step(&mut ctl, StageCtl::Sweep { view: 0, x0, x1, speed });
+            let t0 = Instant::now();
+            let mut at = p0;
+            for k in 0..=480 {
+                let f = k as f64 / 480.0;
+                let camera = [sweep_at(x0, x1, speed, centre[0], t0.elapsed().as_secs_f64()), centre[1]];
+                at = screen.to_screen([card[0] + f * 850.0, card[1] + f * 850.0], camera, zoom);
+                pointer(&mut ctl, at, PointerCtl::Motion);
+                // Picked up: after 20 steps the card has followed the pointer (about 50 units).
+                if k == 20 {
+                    h1_held = item_box(&mut ctl, *item).map(|(p, _)| ((p[0] - card[0]).powi(2) + (p[1] - card[1]).powi(2)).sqrt() > 20.0);
+                }
+                thread::sleep(Duration::from_micros(8_333));
+            }
+            pointer(&mut ctl, at, PointerCtl::Release { button: lince_wire::button::RIGHT });
+            released.push(("drag+pan", now()));
+            step(&mut ctl, StageCtl::SweepStop { view: 0 });
+            phases.push(Phase { name: "drag+pan", start, end: now() });
+            latency.push(take_latency(&mut ctl, phases.last()));
+            let start = now();
+            rest.wait(now(), REST_CAP);
+            phases.push(Phase { name: "settling", start, end: now() });
         }
-        p.cmd.send(lince_dynamics::DynCmd::Release { row: held });
-        p.cmd.flush();
-        step(&mut ctl, StageCtl::SweepStop { view: 0 });
-        phases.push(Phase { name: "drag+pan", start, end: now() });
-        let start = now();
-        thread::sleep(Duration::from_secs(4));
-        phases.push(Phase { name: "settling", start, end: now() });
     } else if opts.script {
-        // H3 through real input (`05o` §3): the Stage's pointer path, hit testing and gestures.
-        let screen = Screen { size: started.output.0, scale: started.output.1 };
-        let pointer = |ctl: &mut lince_wire::Sender<StageCtl>, pos: [f64; 2], kind: PointerCtl| step(ctl, StageCtl::Pointer { output: 0, pos, kind });
+        // H3 through real input (`05o` §3): the Stage's pointer path, hit testing and gestures,
+        // over the cards where the layout put them, once it rests (at most REST_CAP); the camera
+        // on them unless one was asked for.
+        rest.wait(shown_at, REST_CAP);
+        let boxes = strip(&card_boxes(&mut ctl, &not_cards));
+        cards_found = boxes.len();
+        let centre = opts.centre.or(recentred).or_else(|| centroid(&boxes).and_then(|m| nearest(&boxes, m)).map(|c| c.0)).unwrap_or(centre);
+        script_camera = Some(centre);
+        step_camera(&mut ctl, centre, zoom);
+        thread::sleep(Duration::from_millis(1_500));
         // Pan: a press on the background, then the pointer back and forth ±600 px at 750 px a
         // second for four seconds (3,000 units at zoom 1), at 120 Hz.
-        let bg = screen.background(cards, centre, zoom).unwrap_or(screen.centre());
+        let boxes = strip(&card_boxes(&mut ctl, &not_cards));
+        let bg = screen.background(&boxes, centre, zoom).unwrap_or(screen.centre());
         pointer(&mut ctl, bg, PointerCtl::Motion);
         thread::sleep(Duration::from_millis(100));
         let start = now();
@@ -613,10 +817,12 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         pointer(&mut ctl, at, PointerCtl::Release { button: lince_wire::button::LEFT });
         phases.push(Phase { name: "pan", start, end: now() });
         thread::sleep(Duration::from_millis(500));
+        latency.push(take_latency(&mut ctl, phases.last()));
         // Zoom: 16 wheel steps of × 1.2 around a background point from 0.164 to 3.0 and back.
-        step(&mut ctl, StageCtl::Camera { view: 0, centre, zoom: 0.164 });
+        step_camera(&mut ctl, centre, 0.164);
         thread::sleep(Duration::from_millis(300));
-        let bg = screen.background(cards, centre, 0.164).unwrap_or(screen.centre());
+        let boxes = strip(&card_boxes(&mut ctl, &not_cards));
+        let bg = screen.background(&boxes, centre, 0.164).unwrap_or(screen.centre());
         pointer(&mut ctl, bg, PointerCtl::Motion);
         thread::sleep(Duration::from_millis(100));
         let start = now();
@@ -630,12 +836,15 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         }
         phases.push(Phase { name: "zoom", start, end: now() });
         thread::sleep(Duration::from_millis(500));
-        // Drag: at zoom 0.5 one card is pressed (right button: the Stage's move) and carried
-        // along a 1,200-unit diagonal (425 px each way) over four seconds, at 120 Hz.
-        step(&mut ctl, StageCtl::Camera { view: 0, centre, zoom: 0.5 });
+        latency.push(take_latency(&mut ctl, phases.last()));
+        // Drag: at zoom 0.5 one card is pressed (right button: the Stage's move; a graph card is
+        // held in Dynamics, pushing its neighbours) and carried along a 1,200-unit diagonal
+        // (425 px each way) over four seconds, at 120 Hz; released into the layout.
+        step_camera(&mut ctl, centre, 0.5);
         thread::sleep(Duration::from_millis(300));
         let aim = [screen.centre()[0] - 212.0, screen.centre()[1] - 212.0];
-        if let Some(p0) = screen.card_near(cards, centre, 0.5, aim) {
+        let boxes = strip(&card_boxes(&mut ctl, &not_cards));
+        if let Some(p0) = screen.card_near(&boxes, centre, 0.5, aim) {
             pointer(&mut ctl, p0, PointerCtl::Motion);
             thread::sleep(Duration::from_millis(100));
             let start = now();
@@ -648,9 +857,13 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
                 thread::sleep(Duration::from_micros(8_333));
             }
             pointer(&mut ctl, at, PointerCtl::Release { button: lince_wire::button::RIGHT });
+            released.push(("drag", now()));
             phases.push(Phase { name: "drag", start, end: now() });
         }
         thread::sleep(Duration::from_millis(500));
+        latency.push(take_latency(&mut ctl, phases.last()));
+        // Idle: once the layout rests again after the drag (at most REST_CAP), two seconds.
+        rest.wait(now(), REST_CAP);
         let start = now();
         thread::sleep(Duration::from_secs(2));
         phases.push(Phase { name: "idle", start, end: now() });
@@ -659,7 +872,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         // shows it. The field's text is the Record's title: Content shows it at once and saves
         // it through the backend behind (the backend's speed is not in this figure).
         if echo_item.is_some() {
-            step(&mut ctl, StageCtl::Camera { view: 0, centre: ECHO_AT, zoom: 1.0 });
+            step_camera(&mut ctl, ECHO_AT, 1.0);
             thread::sleep(Duration::from_millis(1_000));
             let c = screen.centre();
             let field = [c[0] - f64::from(ECHO_SIZE[0]) / 2.0 + 40.0, c[1] - f64::from(ECHO_SIZE[1]) / 2.0 + 24.0];
@@ -679,12 +892,21 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
             }
             thread::sleep(Duration::from_millis(300));
             phases.push(Phase { name: "local echo", start, end: now() });
+            latency.push(take_latency(&mut ctl, phases.last()));
         }
     }
     let hold = Duration::from_secs(opts.seconds);
     if !hold.is_zero() {
         thread::sleep(hold);
     }
+    // The relation Area stays where it was saved: a press that missed its card would have moved
+    // it (and the Stage saved that).
+    let area_moved = area_item.and_then(|i| item_box(&mut ctl, i)).is_some_and(|(p, _)| (p[0] - rel.pos[0]).abs() > 0.5 || (p[1] - rel.pos[1]).abs() > 0.5);
+    let load_runs = load.as_ref().map(crate::backend::Load::runs);
+    drop(load);
+    // Every thread's nice value as the run ends.
+    let threads = crate::priority::record();
+    let end = now();
     step(&mut ctl, StageCtl::Stop);
     let (report, program_stats) = stage_join.join().map_err(|_| io::Error::other("the Stage thread panicked"))?.map_err(io::Error::other)?;
     let turns = content_join.join().map_err(|_| io::Error::other("the Content thread panicked"))?.map_err(io::Error::other)?;
@@ -694,46 +916,83 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         let _ = child.kill();
         let _ = child.wait();
     }
-    let physics_record = match physics {
-        Some((p, links)) => {
-            // The Stage's shutdown sent the physics thread its stop.
-            let report = p.join.join().map_err(|_| io::Error::other("the physics thread panicked"))?;
-            serde_json::json!({
-                "links": links,
-                "steps": report.steps,
-                "late_ticks": report.late_ticks,
-                "step_ms_mean": report.step_ns_total as f64 / report.steps.max(1) as f64 / 1e6,
-                "step_ms_max": report.step_ns_max as f64 / 1e6,
-                "snapshots": report.snapshots,
-            })
+    // The Stage's shutdown sent Dynamics its stop.
+    let dyn_report = dynamics.join().map_err(|_| io::Error::other("the Dynamics thread panicked"))?;
+    let rest_log = rest.stop();
+    let rest_after = |t: Ns| rested(&rest_log, t, end, REST_HOLD_NS).map(|r| (r.saturating_sub(t)) as f64 / 1e6);
+    let awake_ms: f64 = {
+        let mut total = 0;
+        let mut from = None;
+        for &(t, a) in rest_log.iter().filter(|(t, _)| *t >= shown_at) {
+            match (a, from) {
+                (true, None) => from = Some(t),
+                (false, Some(f)) => {
+                    total += t - f;
+                    from = None;
+                }
+                _ => {}
+            }
         }
-        None => serde_json::Value::Null,
+        (total + from.map_or(0, |f| end.saturating_sub(f))) as f64 / 1e6
     };
     let frames: &[FrameRec] = report.frames.first().map_or(&[], Vec::as_slice);
     let period_ns = report.outputs.first().map_or(16_666_667, |o| o.period_ns);
     let record = serde_json::json!({
-        "cards": cards.len(),
-        "links": link_count,
+        "cards": cards_found,
+        "saved_members": saved_members,
+        "edges_drawn": edges,
         // Start-up (`05h` §5), in ms after the process started: the window does not wait for
-        // the Cell.
+        // the Cell; the cards show once Dynamics has settled them.
         "startup": {
             "scene_restored_ms": scene_restored_ms,
             "stage_started_ms": stage_started_ms,
             "first_frame_ms": first_frame_ms,
             "scene_shown_ms": scene_shown_ms,
             "cell_open_ms": cell_open_ms,
-            "query_ms": query_ms,
-            "cards_placed_ms": cards_placed_ms,
-            "snapshot_sent_ms": ready_ms,
+            "snapshot_sent_ms": snapshot_ms,
+            "cards_shown_ms": shown_ms,
             "first_live_content_ms": first_useful_ms,
         },
+        // The layout coming to rest (the Stage's view of Dynamics: a settled snapshot, held
+        // 0.5 s): after the cards showed, and after each release of a held card.
+        "rest": {
+            "after_shown_ms": rest_after(shown_at),
+            "after_release_ms": released.iter().map(|(what, t)| serde_json::json!({ "after": what, "ms": rest_after(*t) })).collect::<Vec<_>>(),
+            "awake_ms_after_shown": awake_ms,
+            "awake_at_end": rest_log.last().is_some_and(|(_, a)| *a),
+            "changes": rest_log.iter().take(64).map(|(t, a)| serde_json::json!([after_start(*t), a])).collect::<Vec<_>>(),
+        },
+        "recentred": recentred,
+        "h1_card_held": h1_held,
+        "priorities": { "on": plan.is_some(), "raised": plan.is_some_and(|p| p.raised), "base_nice": plan.map(|p| p.base), "threads": threads },
+        "backend_load": { "tasks": opts.backend_load, "queries": load_runs },
+        "area_moved": area_moved,
         "local_echo": echo_record(frames, &keystrokes),
+        "shown_cards": shown,
         "live_cards": live,
         "glyphs_drawn": glyphs,
-        "camera": { "centre": centre, "zoom": zoom },
+        "glyphs_when_shown": glyphs_base,
+        "camera": { "centre": centre, "zoom": zoom, "script_centre": script_camera },
         "output": report.outputs.first().map(|o| format!("{o:?}")),
         "frames_total": report.frame_totals.first(),
         "phases": phases.iter().map(|p| phase_record(frames, &report.overruns, p, period_ns)).collect::<Vec<_>>(),
+        // Each input from its device to the flip of the frame that shows it, split by stage
+        // (the Stage's trace, DS-24), per phase and class; `lost_period`: submit to flip over one
+        // period (the Stage thread descheduled, or the host late).
+        "input_latency": latency.iter().map(|(name, traced)| serde_json::json!({ "phase": name, "classes": latency_record(traced, period_ns) })).collect::<Vec<_>>(),
+        // Frames whose Stage work (latch to submit) took over 8 ms, or that were late: where the
+        // time went, for the Stage's workstreams.
+        "slow_frames": frames.iter().filter(|r| r.late || r.t_submitted.saturating_sub(r.t_latch) > 8_000_000).take(40).map(|r| serde_json::json!({
+            "at_ms": after_start(r.t_latch),
+            "phase": phases.iter().find(|p| r.t_latch >= p.start && r.t_latch <= p.end).map(|p| p.name),
+            "build_ms": ms(r.t_built.saturating_sub(r.t_latch)),
+            "record_ms": ms(r.t_recorded.saturating_sub(r.t_built)),
+            "submit_ms": ms(r.t_submitted.saturating_sub(r.t_recorded)),
+            "gpu_ms": r.gpu_total_ns as f64 / 1e6,
+            "late": r.late,
+            "why": format!("{:?}", r.why),
+            "counts": serde_json::to_value(r.n).unwrap_or_default(),
+        })).collect::<Vec<_>>(),
         "stage": { "txns_applied": report.counters.txns_applied, "chunk_patches": report.counters.chunk_patches, "frames_skipped": report.counters.frames_skipped },
         // The watchdog (stage 2bf79bbc): Stage handler units over 4 ms, Content units over 2 ms,
         // long ones over 50 ms.
@@ -746,7 +1005,10 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
             // (none: start-up or between phases).
             "list": report.overruns.iter().map(|o| serde_json::json!({
                 "thread": o.thread, "what": o.what, "ms": o.seen_ns as f64 / 1e6, "long": o.long,
-                "at_ms": o.since.saturating_sub(t_start_ns) as f64 / 1e6,
+                // Where the time went (the Stage's DS-30): on the CPU, waiting to run, blocked;
+                // major faults; the thread's states at each look, most frequent first.
+                "cpu_ms": o.cpu_ns as f64 / 1e6, "runq_ms": o.runq_ns as f64 / 1e6, "blocked_ms": o.blocked_ns as f64 / 1e6, "major_faults": o.major_faults, "seen": o.seen,
+                "at_ms": after_start(o.since),
                 "phase": phases.iter().find(|p| o.since >= p.start && o.since <= p.end).map(|p| p.name),
             })).collect::<Vec<_>>(),
         },
@@ -754,7 +1016,16 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         // latched after it, and whether that frame met its vblank.
         "zoom_steps": zoom_steps(frames, &wheel_steps),
         "content_turns": turns,
-        "physics": physics_record,
+        // The Dynamics thread: world steps (120 Hz), ticks it fell behind, step time.
+        "physics": {
+            "steps": dyn_report.steps,
+            "late_ticks": dyn_report.late_ticks,
+            "step_ms_mean": dyn_report.step_ns_total as f64 / dyn_report.steps.max(1) as f64 / 1e6,
+            "step_ms_max": dyn_report.step_ns_max as f64 / 1e6,
+            "snapshots": dyn_report.snapshots,
+            "reclaimed": dyn_report.reclaimed,
+            "wakes": dyn_report.wakes,
+        },
         "adapter": { "snapshots": link.stats.snapshots.load(Ordering::Relaxed), "deltas": link.stats.deltas.load(Ordering::Relaxed) },
         "access": access_stats.map(|a| serde_json::json!({
             "updates": a.updates.load(Ordering::Relaxed),
@@ -769,6 +1040,68 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     backend.shutdown();
     journal.close();
     Ok(record)
+}
+
+/// The inputs of `phase` with their latency split, as the Stage traced them (DS-24).
+fn take_latency(ctl: &mut lince_wire::Sender<StageCtl>, phase: Option<&Phase>) -> (&'static str, lince_stage::input::latency::Traced) {
+    let Some(phase) = phase else { return ("", Vec::new()) };
+    let (reply, answer) = mpsc::channel();
+    ctl.send(StageCtl::Latency { reply });
+    ctl.flush();
+    let traced = answer.recv_timeout(Duration::from_secs(2)).unwrap_or_default();
+    (phase.name, traced.into_iter().filter(|(t, _)| t.t_dev >= phase.start && t.t_dev <= phase.end).collect())
+}
+
+/// Per input class: how many inputs, how many reached a frame, each part of their latency, and
+/// how many lost a whole period between submit and flip.
+fn latency_record(traced: &lince_stage::input::latency::Traced, period_ns: u64) -> serde_json::Value {
+    let mut by: std::collections::BTreeMap<String, Vec<&(lince_stage::input::latency::InputTrace, Option<lince_stage::input::latency::LatencySplit>)>> = std::collections::BTreeMap::new();
+    for t in traced {
+        by.entry(format!("{:?}", t.0.class)).or_default().push(t);
+    }
+    by.into_iter()
+        .map(|(class, ts)| {
+            let splits: Vec<&lince_stage::input::latency::LatencySplit> = ts.iter().filter_map(|(_, s)| s.as_ref()).collect();
+            let q = |f: fn(&lince_stage::input::latency::LatencySplit) -> u64| quantiles(splits.iter().map(|s| ms(f(s))).collect());
+            let lost = splits.iter().filter(|s| s.submit_to_flip > period_ns).count();
+            (
+                class,
+                serde_json::json!({
+                    "inputs": ts.len(),
+                    "shown": splits.len(),
+                    "total_ms": q(|s| s.total),
+                    "device_to_stage_ms": q(|s| s.device_to_stage),
+                    "content_round_trip_ms": q(|s| s.content_round_trip),
+                    "wait_for_latch_ms": q(|s| s.wait_for_latch),
+                    "compose_ms": q(|s| s.compose),
+                    "submit_to_flip_ms": q(|s| s.submit_to_flip),
+                    "lost_period": lost,
+                    "lost_period_share": if splits.is_empty() { 0.0 } else { lost as f64 / splits.len() as f64 },
+                }),
+            )
+        })
+        .collect::<serde_json::Map<String, serde_json::Value>>()
+        .into()
+}
+
+/// The camera of the first view to `centre` at `zoom`.
+fn step_camera(ctl: &mut lince_wire::Sender<StageCtl>, centre: [f64; 2], zoom: f64) {
+    ctl.flush();
+    ctl.send(StageCtl::Camera { view: 0, centre, zoom });
+    ctl.flush();
+}
+
+/// One item's box now.
+fn item_box(ctl: &mut lince_wire::Sender<StageCtl>, item: u32) -> Option<CardBox> {
+    let (reply, answer) = mpsc::channel();
+    ctl.send(StageCtl::ItemBox { item, reply });
+    ctl.flush();
+    answer.recv_timeout(Duration::from_secs(1)).ok().flatten()
+}
+
+/// The boxes without their items.
+fn strip(boxes: &[(u32, CardBox)]) -> Vec<CardBox> {
+    boxes.iter().map(|(_, b)| *b).collect()
 }
 
 #[cfg(test)]
@@ -787,8 +1120,8 @@ mod tests {
     }
 
     #[test]
-    fn pointer_positions_come_from_the_saved_boxes() {
-        let card = |x: f64, y: f64| crate::e2e::Card { uid: String::new(), title: String::new(), pos: [x, y], natural: [280.0, 112.0], colour: 0 };
+    fn pointer_positions_come_from_the_cards_boxes() {
+        let card = |x: f64, y: f64| -> CardBox { ([x, y], [280.0, 112.0]) };
         let s = Screen { size: [1_600, 900], scale: 1.0 };
         // A card under the screen's centre: the background point is beside it.
         let p = s.background(&[card(0.0, 0.0)], [0.0, 0.0], 1.0).expect("a free point");
@@ -797,5 +1130,76 @@ mod tests {
         assert_eq!(s.to_screen(s.to_world([100.0, 200.0], [5.0, 6.0], 0.5), [5.0, 6.0], 0.5), [100.0, 200.0]);
         let near = s.card_near(&[card(-200.0, 0.0), card(300.0, 0.0)], [0.0, 0.0], 1.0, [1_100.0, 450.0]);
         assert_eq!(near, Some([1_100.0, 450.0]));
+        let cards = [card(-100.0, 0.0), card(100.0, 40.0), card(30.0, -10.0)];
+        assert_eq!(centroid(&cards), Some([10.0, 10.0]));
+        assert_eq!(nearest(&cards, [10.0, 10.0]).map(|c| c.0), Some([30.0, -10.0]));
+        assert_eq!(centroid(&[]), None);
+    }
+
+    #[test]
+    fn rest_is_a_settled_stretch_held_long_enough() {
+        const S: u64 = 1_000_000_000;
+        let hold = REST_HOLD_NS;
+        // Awake from 1 s, at rest from 5 s: rest at 5 s once it has held half a second.
+        let log = [(0, false), (S, true), (5 * S, false)];
+        assert_eq!(rested(&log, 2 * S, 5 * S + hold - 1, hold), None, "not held yet");
+        assert_eq!(rested(&log, 2 * S, 5 * S + hold, hold), Some(5 * S));
+        // A short rest that ends in a wake does not count; the next one does.
+        let log = [(0, true), (2 * S, false), (2 * S + hold / 2, true), (3 * S, false)];
+        assert_eq!(rested(&log, S, 10 * S, hold), Some(3 * S));
+        // At rest already when asked, and staying so: from the moment asked.
+        let log = [(0, false)];
+        assert_eq!(rested(&log, 4 * S, 4 * S + hold, hold), Some(4 * S));
+        // At rest when asked but awake soon after (the event came late): the later rest.
+        let log = [(0, false), (4 * S + 1_000_000, true), (6 * S, false)];
+        assert_eq!(rested(&log, 4 * S, 7 * S, hold), Some(6 * S));
+        // Never at rest.
+        assert_eq!(rested(&[(0, true)], S, 60 * S, hold), None);
+    }
+
+    #[test]
+    fn the_sweep_formula_is_the_stages() {
+        // From the middle of a 3,000-unit span at 750 units a second: out to the end in 2 s, back
+        // to the middle at 4 s, to the start at 6 s.
+        let at = |t: f64| sweep_at(-1_500.0, 1_500.0, 750.0, 0.0, t);
+        assert!(at(0.0).abs() < 1e-9);
+        assert!((at(2.0) - 1_500.0).abs() < 1e-9);
+        assert!(at(4.0).abs() < 1e-9);
+        assert!((at(6.0) + 1_500.0).abs() < 1e-9);
+        // A start outside the span begins at its nearer end.
+        assert!((sweep_at(0.0, 100.0, 10.0, 500.0, 0.0) - 100.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn colours_go_from_the_scenes_order_to_the_wires_literal() {
+        // 0xRRGGBBAA → r | g << 8 | b << 16 | a << 24.
+        assert_eq!(literal_colour(0x1122_3344), 0x4433_2211);
+        assert_eq!(literal_colour(0x2A2A_2EFF).to_le_bytes(), [0x2A, 0x2A, 0x2E, 0xFF]);
+    }
+
+    #[test]
+    fn a_new_members_record_is_named_by_its_uid() {
+        let uids = Mutex::new(Interner::default());
+        let key = uids.lock().expect("interner").id("r-uid-1");
+        let (ws, owner) = (Pid::generate(), Pid::generate());
+        let new = |key: u64, record: &str| {
+            let p = lince_scene::Placement::new(Pid::generate(), ws, lince_scene::Content::Member { owner, key, record: record.into() }, lince_scene::WorldPos::from_units([1.0, 2.0, 0.0]), [10.0, 10.0]);
+            SceneOp::AddPlacement(Box::new(lince_scene::NewPlacement { placement: p, at: lince_scene::ZAt::Bottom, area: None, settings: Vec::new() }))
+        };
+        // Named by key only: filled; already named, or a key the map does not know: left alone.
+        let mut batch = Batch { group: 1, ops: vec![new(key, ""), new(key, "kept"), new(key ^ 1, "")] };
+        fill_member_records(&mut batch, &uids);
+        let records: Vec<String> = batch
+            .ops
+            .iter()
+            .map(|op| match op {
+                SceneOp::AddPlacement(np) => match &np.placement.content {
+                    lince_scene::Content::Member { record, .. } => record.to_string(),
+                    _ => unreachable!(),
+                },
+                _ => unreachable!(),
+            })
+            .collect();
+        assert_eq!(records, ["r-uid-1", "kept", ""]);
     }
 }

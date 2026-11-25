@@ -78,10 +78,17 @@ impl Default for E2eOptions {
 pub struct WindowOptions {
     /// Scripted pan, zoom and drag, each measured.
     pub script: bool,
-    /// The physics thread runs the relation view's graph layout (H1): the cards move.
+    /// H1's workload (`--physics`): the overview of the relation view while its graph layout
+    /// runs, one card held and carried while the canvas pans, then the layout settling. Without
+    /// it, H3's: pan, zoom and drag of built cards, and local echo.
     pub physics: bool,
     /// Keep the window open this long after the script.
     pub seconds: u64,
+    /// Thread priorities (P-28): the frontend above the backend. Off with `--no-priorities`.
+    pub priorities: bool,
+    /// Busy work for the backend while the script runs: this many tasks running the relation
+    /// view's query again and again (`--backend-load N`), to measure the frontend under it.
+    pub backend_load: usize,
     pub zoom: f64,
     pub centre: Option<[f64; 2]>,
     pub fullscreen: bool,
@@ -102,7 +109,7 @@ pub struct WindowOptions {
 
 impl Default for WindowOptions {
     fn default() -> Self {
-        WindowOptions { script: true, physics: false, seconds: 0, zoom: 1.0, centre: Some([6_000.0, 0.0]), fullscreen: false, width: 1600, height: 900, record: None, compositor: false, programs: Vec::new(), xwayland: false, back_to_back: false, access: true }
+        WindowOptions { script: true, physics: false, seconds: 0, priorities: true, backend_load: 0, zoom: 1.0, centre: None, fullscreen: false, width: 1600, height: 900, record: None, compositor: false, programs: Vec::new(), xwayland: false, back_to_back: false, access: true }
     }
 }
 
@@ -168,9 +175,11 @@ commands:
            backend, adapter, Content and the Stage on its null host, on the relation view
   window   [--no-script] [--physics] [--seconds N] [--zoom Z] [--centre X,Y] [--fullscreen] [--size WxH]
            [--compositor] [--xwayland] [--program CMD]... [--no-access] [--back-to-back] [--record FILE.json]
-           the relation view in a window inside the host compositor; pan, zoom and drag measured;
-           with --physics the graph layout moves the 1,000 cards (H1); with --compositor other
-           programs' windows (each --program CMD is started on its socket)
+           [--no-priorities] [--backend-load N]
+           the relation view in a window inside the host compositor, its cards placed by the graph
+           layout; pan, zoom, drag and local echo measured over the cards (H3), or with --physics
+           the overview while the layout runs, a card carried while the canvas pans (H1); with
+           --compositor other programs' windows (each --program CMD is started on its socket)
   help
 
 The data directory defaults to $XDG_DATA_HOME/lince-next/dev (or $LINCE_NEXT_DATA). It is never
@@ -244,6 +253,8 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Config, String> {
                             o.centre = Some([0.0, 0.0]);
                         }
                         "--seconds" => o.seconds = number("--seconds", args.next())?,
+                        "--no-priorities" => o.priorities = false,
+                        "--backend-load" => o.backend_load = number("--backend-load", args.next())?,
                         "--zoom" => o.zoom = number("--zoom", args.next())?,
                         "--centre" => {
                             let v = args.next().ok_or("--centre needs X,Y")?;
@@ -308,5 +319,9 @@ mod tests {
         assert_eq!(o.programs, ["foot", "vkcube --wsi wayland"]);
         assert_eq!((o.width, o.height), (1_280, 720));
         assert!(parse(["--data", "/tmp/x", "window", "--program"].map(String::from)).is_err());
+        assert!(o.priorities && o.backend_load == 0, "priorities on, no load, by default");
+        let c = parse(["--data", "/tmp/x", "window", "--no-priorities", "--backend-load", "4"].map(String::from)).expect("parse");
+        let Command::Window(o) = c.command else { panic!("a window") };
+        assert!(!o.priorities && o.backend_load == 4);
     }
 }

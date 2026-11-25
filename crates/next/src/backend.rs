@@ -4,6 +4,26 @@
 use std::io;
 use std::path::Path;
 
+/// A running [`Backend::load`]: stopped when dropped.
+#[derive(Debug)]
+pub struct Load {
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    runs: std::sync::Arc<std::sync::atomic::AtomicU64>,
+}
+
+impl Load {
+    /// Queries answered so far.
+    pub fn runs(&self) -> u64 {
+        self.runs.load(std::sync::atomic::Ordering::Relaxed)
+    }
+}
+
+impl Drop for Load {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
 /// The Cell and the runtime its tasks run on.
 pub struct Backend {
     runtime: tokio::runtime::Runtime,
@@ -24,20 +44,57 @@ impl Backend {
     /// Cell off relays and LAN discovery; peer port 0 lets the system choose a free port, so the
     /// owner's running Cell keeps its own.
     pub fn open(cell_dir: &Path, threads: usize) -> io::Result<Backend> {
-        let runtime = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(threads)
-            .thread_name("backend")
-            // As today's program: query planning recurses deeply.
-            .thread_stack_size(32 * 1024 * 1024)
-            .enable_all()
-            .build()?;
-        let cell = runtime.block_on(cell::Cell::open(cell::CellOptions {
-            data_dir: Some(cell_dir.to_path_buf()),
-            local_base_url: None,
-            language: None,
-            peer_port: Some(0),
-        }))?;
-        Ok(Backend { runtime, cell: Some(cell) })
+        Backend::open_at(cell_dir, threads, None)
+    }
+
+    /// As [`Backend::open`], with every backend thread at nice value `nice` when given (P-28): the
+    /// Cell is opened on a thread that takes it first, so every thread the Cell starts there
+    /// inherits it, and the runtime's threads take it as they start.
+    pub fn open_at(cell_dir: &Path, threads: usize, nice: Option<i32>) -> io::Result<Backend> {
+        let dir = cell_dir.to_path_buf();
+        std::thread::Builder::new()
+            .name("backend-open".into())
+            .spawn(move || -> io::Result<Backend> {
+                if let Some(n) = nice {
+                    rustix::process::setpriority_process(None, n)?;
+                }
+                let mut builder = tokio::runtime::Builder::new_multi_thread();
+                builder
+                    .worker_threads(threads)
+                    .thread_name("backend")
+                    // As today's program: query planning recurses deeply.
+                    .thread_stack_size(32 * 1024 * 1024)
+                    .enable_all();
+                if let Some(n) = nice {
+                    builder.on_thread_start(move || {
+                        let _ = rustix::process::setpriority_process(None, n);
+                    });
+                }
+                let runtime = builder.build()?;
+                let cell = runtime.block_on(cell::Cell::open(cell::CellOptions { data_dir: Some(dir), local_base_url: None, language: None, peer_port: Some(0) }))?;
+                Ok(Backend { runtime, cell: Some(cell) })
+            })?
+            .join()
+            .map_err(|_| io::Error::other("the backend's opening thread panicked"))?
+    }
+
+    /// Busy work for the backend, to measure the frontend under it: `tasks` tasks on its runtime
+    /// each running `query` again and again until the load is stopped.
+    pub fn load(&self, tasks: usize, query: &str) -> Load {
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let runs = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+        for _ in 0..tasks {
+            let (stop, runs, cell, query) = (stop.clone(), runs.clone(), self.cell().clone(), query.to_string());
+            self.runtime.spawn(async move {
+                while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                    if crate::fixtures::query_uids(&cell, &query).await.is_err() {
+                        break;
+                    }
+                    runs.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                }
+            });
+        }
+        Load { stop, runs }
     }
 
     /// The Cell's shared runtime state: engine, store, sessions.

@@ -6,6 +6,11 @@
 # once the window exists this script asks Niri, through its IPC, to focus it (the same approach as
 # crates/stage/scripts/run-nested.sh). Ambient conditions are recorded before and after.
 #
+# The program runs in a scope of its own (P-29): its pages stay out of swap, 1 GB of its memory
+# is kept from reclaim, and it outweighs builds for CPU. `$out.launch.json` records the scope's
+# settings as the system applied them and the swap and major-fault counts over the run.
+# LINCE_NEXT_SCOPE=0 launches it directly.
+#
 # usage: window.sh <path to lince-next> <output.json> [lince-next options before the command...] -- [window options...]
 set -u
 bin=$1; out=$2; shift 2
@@ -19,8 +24,22 @@ ambient=$here/../../stage/scripts/ambient.py
 sock=$(ls "$XDG_RUNTIME_DIR"/niri."$WAYLAND_DISPLAY".*.sock 2>/dev/null | head -1)
 
 python3 "$ambient" > "$out.ambient-before.json" 2>/dev/null
-"$bin" "${pre[@]}" window "$@" --record "$out" > "$out.stdout" 2> "$out.err" &
+scope=()
+if [ "${LINCE_NEXT_SCOPE:-1}" != 0 ] && command -v systemd-run >/dev/null; then
+  scope=(systemd-run --user --scope --quiet --collect -p MemorySwapMax=0 -p MemoryLow=1G -p CPUWeight=1000)
+fi
+vmstat() { awk '$1 == "pswpin" || $1 == "pswpout" || $1 == "pgmajfault" { printf "%s=%s ", $1, $2 }' /proc/vmstat; }
+vm_before=$(vmstat)
+"${scope[@]}" "$bin" "${pre[@]}" window "$@" --record "$out" > "$out.stdout" 2> "$out.err" &
 pid=$!
+# The scope as the system applied it, read while the program runs.
+sleep 0.5
+cg=$(cut -d: -f3 "/proc/$pid/cgroup" 2>/dev/null)
+cg_settings=""
+for f in cpu.weight memory.swap.max memory.low; do
+  cg_settings="$cg_settings $f=$(cat "/sys/fs/cgroup$cg/$f" 2>/dev/null)"
+done
+pid_nice=$(awk '{ print $19 }' "/proc/$pid/stat" 2>/dev/null)
 
 ids_of() {
   NIRI_SOCKET=$sock niri msg --json windows 2>/dev/null | python3 -c '
@@ -44,5 +63,20 @@ if [ -n "$sock" ]; then
 fi
 wait "$pid"
 status=$?
+vm_after=$(vmstat)
 python3 "$ambient" > "$out.ambient-after.json" 2>/dev/null
+python3 - "$out.launch.json" "${#scope[@]}" "$cg" "$cg_settings" "$pid_nice" "$vm_before" "$vm_after" <<'EOF'
+import json, sys
+path, scoped, cg, settings, nice, before, after = sys.argv[1:8]
+kv = lambda s: {k: int(v) for k, v in (x.split("=", 1) for x in s.split()) if v.lstrip("-").isdigit()}
+b, a = kv(before), kv(after)
+json.dump({
+    "scope": int(scoped) > 0,
+    "cgroup": cg,
+    "settings": dict(x.split("=", 1) for x in settings.split()),
+    "nice": int(nice) if nice.lstrip("-").isdigit() else None,
+    # Pages swapped in and out and major faults, machine-wide, over the run.
+    "vmstat_delta": {k: a[k] - b[k] for k in a if k in b},
+}, open(path, "w"))
+EOF
 exit $status

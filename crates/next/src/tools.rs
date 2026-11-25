@@ -52,17 +52,18 @@ pub fn card_for(fields: &[String], size: [f32; 2]) -> CardDef {
 }
 
 /// Installs the tools in Content and gives the relation view's items their builders: the Area
-/// itself (`area`: its item and title) and its member cards (item, Record, title), each a
-/// template card of the Area's definition bound to its Record. The program subscribes for the
-/// Area with the Area's subscription id, before any of it is built, so the cards have rows
-/// whether or not the Area item is shown (the Area finds its subscription open).
+/// itself (`area`: its item and title) and member cards the program placed (item, Record,
+/// title), each a template card of the Area's definition bound to its Record.
+///
+/// With an Area item, the Area is declared: its data binding (its query, its graph arrangement,
+/// its cards spawned through the Stage, the arrows) is made now, so an Area seen only at Summary
+/// still places its cards (P-27). Without one, the program holds the query for the cards it
+/// placed.
 pub fn install_relation(c: &mut Content, def: &ProteinDef, area: Option<(u32, &str)>, members: &[(u32, u64, String)]) -> Tools {
     let tools = Tools::install(&mut c.w);
-    c.w.subscribe(def.sub, Arc::from(&*def.query), crate::bus::everything());
-    if let Some((item, title)) = area {
-        // Declared, not only added: the Area's data is bound now, so an Area seen only at
-        // Summary still places its cards.
-        tools.declare(&mut c.w, item, title, Kind::ProteinArea(def.clone()));
+    match area {
+        Some((item, title)) => tools.declare(&mut c.w, item, title, Kind::ProteinArea(def.clone())),
+        None => c.w.subscribe(def.sub, Arc::from(&*def.query), crate::bus::everything()),
     }
     let tpl = card::compile(&mut c.w, &def.card, None);
     for (item, record, title) in members {

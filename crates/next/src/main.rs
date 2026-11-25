@@ -19,7 +19,7 @@
 //! | [`headless`] | The headless run and its record |
 //! | [`e2e`] | Backend, adapter, Content and the Stage on its null host, together |
 //! | [`window`] | The first window: the same inside the host compositor, measured |
-//! | [`physics`] | The physics thread for the relation view |
+//! | [`priority`] | Thread priorities: the frontend above the backend |
 
 #![forbid(unsafe_code)]
 
@@ -33,7 +33,7 @@ mod fields;
 mod fixtures;
 mod headless;
 mod mirror;
-mod physics;
+mod priority;
 mod programs;
 mod tools;
 mod window;

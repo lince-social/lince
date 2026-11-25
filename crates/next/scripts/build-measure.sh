@@ -21,6 +21,9 @@ for p in lince-stage lince-wire lince-content lince-components lince-dynamics li
   opt+=(--config "profile.dev.package.$p.opt-level=3" --config "profile.dev.package.$p.debug-assertions=false" --config "profile.dev.package.$p.overflow-checks=false")
 done
 export CARGO_TARGET_DIR=$root/target/next-backend CARGO_BUILD_JOBS=2
+# No incremental cache: in target/next-backend it grew to tens of GB (the disk-pressure cleanup
+# then deletes build outputs, and the owner's state with them).
+export CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-0}"
 export RUSTC_WORKSPACE_WRAPPER=$root/.agents/reports/interface-architecture/tools/lince-rustc-wrapper.sh
 # The shared build guard (07-workstreams.md §4): it waits while the measuring lock is another
 # workstream's, then for 60 s of its absence, and execs cargo.

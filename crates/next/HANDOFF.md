@@ -7,37 +7,39 @@ that measure them. Design: `.agents/reports/interface-architecture/04-tuned-arch
 in the design is in [`DECISIONS.md`](DECISIONS.md) (J-* for the journal and scene, P-* for the
 program); this file does not repeat them.
 
-Owned paths: `crates/next` (except `src/adapter/**`, which moves to the Backend workstream with
-its next round), `crates/journal`, `crates/scene`.
+Owned paths: `crates/next` (except `src/adapter/**`, the Backend workstream's since 24
+November; its section is below), `crates/journal`, `crates/scene`.
 
-## State (24 November, evening)
+## State (25 November)
 
 | Part | Built | Tested | Measured |
 | --- | --- | --- | --- |
 | Saved scene (`crates/scene`) | yes, with Member overrides of derived cards (J-22) | 16 tests | — |
 | Journal (`crates/journal`) | yes: framed ops, 50 ms durability, snapshots, recovery, undo receipts | 30 tests (+1 ignored); SIGKILL loses ≤ 0.12 ms of committed work (load 7–15) | fdatasync under build load: mean 26 ms, max 885 ms |
 | Backend adapter (`src/adapter`) | yes: the Backend's revisioned rows translated for Content's bus; scalar edits journaled | adapter tests against the backend's own `Feed`; headless check: 6,012 fields equal to a fresh snapshot | headless, debug backend under load (not gate figures) |
-| Tools (`src/tools.rs`) | yes: tools installed; relation cards from the Area's saved card definition | 2 tests | — |
+| Tools (`src/tools.rs`) | yes: tools installed; the relation Area declared a Protein Area, its cards from the Area's saved card definition | 2 tests | — |
 | AccessKit thread (`src/access.rs`) | yes | 2 tests | tree of ~1,100–1,400 nodes |
 | Program windows (`src/programs.rs`) | yes: Compositor as the Stage's extension; input; Xwayland; drops; capture; explicit sync | end-to-end test with a real Wayland client (frame offset) | ghostty smoke run |
 | Fixtures (`src/fixtures.rs`) | yes: 1,300 Records, 2,000 links, the daily scene, the relation Area | 3 tests | 138 s through the engine (debug) |
-| Window (`src/window.rs`) | yes: H3 through the Stage's pointer input; H1 on a stand-in physics world | 2 tests | smoke run; the measurement under the lock is running |
+| Window (`src/window.rs`) | yes: the relation view through the Stage's graph path with the Dynamics thread (P-27); the journal as the Stage's sink (J-21); H3 and H1 through the Stage's pointer; time to rest; per-input latency; slow frames | 6 tests (lince-next: 52, 1 ignored) | m2 under the lock (stand-in layout): see below; the graph path is being measured |
+| Thread priorities (`src/priority.rs`, `src/backend.rs`) | yes (P-28): raised where granted, else the backend lowered by 10 from the process's own nice value | 2 tests | being measured with the backend busy |
 
-Figures so far (dev data dir, debug backend, frame path at opt-level 3, other builds running):
-e2e on the null host — snapshot 265 ms after subscribe, first settled frame 865 ms, 40 live
-cards; a window smoke run in Niri — pan 240 frames 1 late, drag 243 frames 0 late, Stage CPU p50
-0.27–0.40 ms, GPU 0.2–2.0 ms. They are not gate figures: the gates are measured with
-`scripts/measure-window.sh` under the measuring lock.
+Figures under the lock, m2 (`target/next-runs/m2`; lince-next @463f6bc7 with the stand-in
+layout, debug backend, frame path at opt-level 3; Niri window 1,920×1,052 at 60 Hz; load 5.6, the
+owner's Lince at 1.7 cores, package 99 °C; median of 3): first frame showing the saved scene
+515 ms, Cell open 3.83 s, first live content 4.20 s; local echo p95 18.3 ms (gate 33.4 ms); zoom
+per step p95 22.4 ms; H3 pan 0–1 late of 241, GPU p50 3.4 ms; H1 0–1 late of 598, GPU p50 5.0 ms,
+physics step 1.41 ms; back to back H1 GPU p50 4.1 ms, CPU 0.49 ms. The debug backend's Cell
+dominates start-up; gate figures need `--profile fast`.
 
 ## Uncommitted or half-done
 
-- `src/window.rs`, `src/e2e.rs`, `src/programs.rs`, `scripts/build-measure.sh`, `DECISIONS.md`
-  (P-24…P-26): start-up without waiting for the Cell, local echo, zoom per wheel step, overrun
-  timing, explicit sync, capture glue. Written, not yet compiled: the shared target was blocked
-  and then partly deleted by the machine's disk-pressure cleanup. Next build compiles them.
-- The relation view's cards are placed by a stand-in (P-22) and moved by a stand-in physics
-  world (P-15). The Stage now places spawned cards with graph arrangements through Dynamics and
-  saves user changes through a `BatchSink` (J-21): switch to it, drop the stand-ins.
+- The graph switch (P-27), thread priorities (P-28) and the measured program's scope (P-29) are
+  committed and built (25 November). Tests: 51 of 52 passed on the 24th; the one failure (the
+  nice read-back test, run by the guard at nice 19) is fixed; the rerun waits for Content's
+  working tree to compile again. Measuring next with `scripts/measure-window.sh`:
+  `LINCE_DYNAMICS_TRACE=1 VARIANTS="cards h1"`, then `VARIANTS="cards-load-off cards-load-on"`.
+- `e2e` still places the relation view's cards with the stand-in (P-22) for its data check.
 
 ## Build, test, measure
 
@@ -58,23 +60,35 @@ lince-next fixtures [--fresh-scene]
 lince-next headless --record out.json
 lince-next e2e --record out.json
 crates/next/scripts/window.sh <bin> out.json -- [--physics] [--program CMD] [--xwayland]
-crates/next/scripts/measure-window.sh <bin> <out-dir>     # takes the lock, waits for quiet, 3× H3 + 3× H1
+crates/next/scripts/measure-window.sh <bin> <out-dir>     # takes the lock, waits for quiet; 3 runs of each of $VARIANTS (default: cards h1 h1-b2b)
 ```
 
 Keep at least 35 GB free on /home/user/git (07 §3): below 25 GB a service deletes the oldest
 files of `target/` and of the owner's Lince directories.
 
+`window.sh` runs lince-next in a scope of its own (P-29: no swap, 1 GB kept from reclaim,
+CPUWeight 1000), recorded in `<out>.launch.json`; `LINCE_NEXT_SCOPE=0` runs it directly. The
+same launch is a candidate for the product's session (the frontend's pages must not be swapped
+out while idle). Our agent sessions run at nice 5, and so does the measured program; the
+owner's desktop runs at 0.
+
 ## Interfaces
 
-- **Stage** (`lince-stage`): `Stage::new`, items, views, cameras, edges, `run_with(extension)`;
-  the program's extension (`window.rs` `Placer`, `programs.rs` `Programs`) adds the cards on the
-  Stage thread and runs the Compositor; `StageCtl` for scripted input and probes.
+- **Stage** (`lince-stage`): `Stage::new`, items, views, cameras, `bind_member`, the saved
+  scene's ids (`set_workspace_pid`, `set_item_pid`, `set_window_pid`) and sink
+  (`set_batch_sink`), `run` or `run_with(extension)` (`programs.rs` `Programs` runs the
+  Compositor); `StageCtl` for scripted input and probes (`Pointer`, `Sweep`, `Probe`, `ItemBox`,
+  `Latency`: the per-input trace, DS-24); `StageStatus::dyn_awake` for time to rest.
 - **Content** (`lince-content`): `Content::new(grants)`, the field catalogue, `BusEnds` (bus
   ring, requests, acknowledgements, access sink and actions), `Content::run`.
-- **Components** (`lince-components`): `Tools::install`, card templates.
-- **Dynamics** (`lince-dynamics`): today a stand-in world for H1 (`physics.rs`).
+- **Components** (`lince-components`): `Tools::install`, `Tools::declare` (the Protein Area:
+  query, graph arrangement, cards spawned `AfterPhysics`, arrows), card templates.
+- **Dynamics** (`lince-dynamics`): `spawn(Config, Links::from_wire(ends))`; its worlds come
+  from the Stage.
 - **Compositor** (`lince-compositor`): the Wayland server inside the Stage's loop.
-- **Backend**: `cell::Cell` in process, one local `transport::Session` (the adapter).
+- **Backend**: `cell::Cell` in process, one local `transport::Session` (the adapter);
+  `Backend::open_at` opens it with its threads lowered (P-28), `Backend::load` keeps it busy for
+  measurements.
 - **Journal and scene**: `Journal::open`, `Sender` as `BatchSink`, `Scene`, `SceneOp`.
 
 ## Open questions and known issues
@@ -86,10 +100,11 @@ files of `target/` and of the owner's Lince directories.
 
 ## Next steps, in order
 
-1. Measurement under the lock with the existing binary (H3, H1; running).
-2. Rebuild with P-24…P-26, commit, measure start-up, local echo, zoom per step.
-3. The relation view on the Stage's Spawn with graph arrangements through Dynamics and the J-21
-   sink (journal sender wrapped to fill Member uids; `set_*_pid` on mapping); H1 on that path.
+1. Measure the graph path under the lock (H3, H1 paced, H1 back to back) with time to rest;
+   send the figures to `main` (Dynamics is chasing a layout still moving at 40 s).
+2. Thread priorities (P-28): measure lost periods and late frames with the backend busy, off and
+   on; raising needs the owner's grant on this machine.
+3. `e2e` on the graph path too (Dynamics on its null Stage), then remove the stand-in layout.
 4. The owner's priority: the whole program on the workload suite (H1, H2, H3, the daily scene,
    text-heavy views, images, video windows, typing while the canvas moves, idle) and thread
    priorities (frontend threads above backend work).

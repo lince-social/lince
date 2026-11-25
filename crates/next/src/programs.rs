@@ -21,31 +21,38 @@ use lince_stage::shell::placements::Pose;
 use lince_stage::stage::{AxisSource, ProgramEv, ProgramInput, Stage};
 use lince_stage::surfaces::{self, Attach, StageExtension, SurfaceEvent, TreeSurface};
 
-/// Where new windows go: the shown workspace's saved Program placements (app id, centre, size),
-/// then places in a row from `next`.
+/// A saved Program placement: app id, centre, size, persistent id.
+pub type SavedPlace = (String, [f64; 2], [f32; 2], lince_scene::Pid);
+
+/// Where new windows go: the shown workspace's saved Program placements, then places in a row
+/// from `next`.
 #[derive(Debug, Clone)]
 pub struct Places {
-    pub saved: Vec<(String, [f64; 2], [f32; 2])>,
+    pub saved: Vec<SavedPlace>,
     pub next: [f64; 2],
     pub size: [f32; 2],
     pub gap: f64,
 }
 
 impl Places {
-    /// The place of a new window of `app_id`: its saved placement once, else the next free one.
-    pub fn take(&mut self, app_id: Option<&str>) -> ([f64; 2], [f32; 2]) {
+    /// The place of a new window of `app_id`: its saved placement once (with its persistent id),
+    /// else the next free one.
+    pub fn take(&mut self, app_id: Option<&str>) -> Place {
         if let Some(i) = app_id.and_then(|a| self.saved.iter().position(|(id, ..)| id == a)) {
-            let (_, pos, size) = self.saved.remove(i);
-            return (pos, size);
+            let (_, pos, size, pid) = self.saved.remove(i);
+            return (pos, size, Some(pid));
         }
         let pos = self.next;
         self.next[0] += f64::from(self.size[0]) + self.gap;
-        (pos, self.size)
+        (pos, self.size, None)
     }
 }
 
-/// The saved Program placements of the workspace `beside` is in: app id, centre, size.
-pub fn saved_places(scene: &lince_scene::Scene, beside: lince_scene::Pid) -> Vec<(String, [f64; 2], [f32; 2])> {
+/// A window's place: centre, size, and the saved placement's persistent id when it has one.
+pub type Place = ([f64; 2], [f32; 2], Option<lince_scene::Pid>);
+
+/// The saved Program placements of the workspace `beside` is in.
+pub fn saved_places(scene: &lince_scene::Scene, beside: lince_scene::Pid) -> Vec<SavedPlace> {
     let Some(ws) = scene.placements.get(&beside).map(|p| p.workspace) else { return Vec::new() };
     scene
         .placements
@@ -54,7 +61,7 @@ pub fn saved_places(scene: &lince_scene::Scene, beside: lince_scene::Pid) -> Vec
         .filter_map(|p| match &p.content {
             lince_scene::Content::Program { app_id, .. } => {
                 let c = p.pos.to_units();
-                Some((app_id.to_string(), [c[0], c[1]], p.natural))
+                Some((app_id.to_string(), [c[0], c[1]], p.natural, p.pid))
             }
             _ => None,
         })
@@ -114,7 +121,7 @@ impl ProgramStats {
 struct Window {
     /// The Stage's window, while mapped.
     stage: Option<u32>,
-    place: ([f64; 2], [f32; 2]),
+    place: Place,
     /// The visible frame inside the root surface (without client-side shadows).
     geometry: Option<comp::Rect>,
     /// Every visible surface, as the Compositor last reported.
@@ -448,6 +455,10 @@ impl Programs {
                     let centre = w.place.0;
                     w.stage = stage.map_window(self.workspace, Pose::flat(centre[0], centre[1]), size, &tree);
                     self.stats.mapped += u64::from(w.stage.is_some());
+                    // A saved place: the user's changes to the window are saved to it (J-21).
+                    if let (Some(id), Some(pid)) = (w.stage, w.place.2) {
+                        stage.set_window_pid(id, pid);
+                    }
                 }
             }
             Event::Unmapped { surface, role: comp::Role::Toplevel } => {
@@ -655,10 +666,11 @@ mod tests {
 
     #[test]
     fn windows_take_their_saved_place_then_the_next_free_one() {
-        let mut p = Places { saved: vec![("vkcube".into(), [2_900.0, 2_100.0], [500.0, 500.0])], next: [0.0, 0.0], size: [900.0, 600.0], gap: 40.0 };
-        assert_eq!(p.take(Some("vkcube")), ([2_900.0, 2_100.0], [500.0, 500.0]));
-        assert_eq!(p.take(Some("vkcube")), ([0.0, 0.0], [900.0, 600.0]), "a saved place is used once");
-        assert_eq!(p.take(None), ([940.0, 0.0], [900.0, 600.0]));
+        let pid = lince_scene::Pid::generate();
+        let mut p = Places { saved: vec![("vkcube".into(), [2_900.0, 2_100.0], [500.0, 500.0], pid)], next: [0.0, 0.0], size: [900.0, 600.0], gap: 40.0 };
+        assert_eq!(p.take(Some("vkcube")), ([2_900.0, 2_100.0], [500.0, 500.0], Some(pid)));
+        assert_eq!(p.take(Some("vkcube")), ([0.0, 0.0], [900.0, 600.0], None), "a saved place is used once");
+        assert_eq!(p.take(None), ([940.0, 0.0], [900.0, 600.0], None));
     }
 
     #[test]

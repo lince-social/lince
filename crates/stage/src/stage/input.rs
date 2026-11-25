@@ -273,6 +273,8 @@ pub(crate) struct Seat {
     pub held: Vec<HeldBack>,
     /// Inputs with a visible reaction, newest last, for the latency split (`input::latency`).
     pub traces: std::collections::VecDeque<InputTrace>,
+    /// The canvas zoom last reported to Content, per output (`UiEvent::CanvasZoom`).
+    pub zoom_reported: Vec<f64>,
     /// The Stage changed something visible for the input being handled (a camera, a scroll, a
     /// placement the pointer drags).
     pub reacted: bool,
@@ -350,6 +352,7 @@ impl Default for Seat {
             cursor_sent: Vec::new(),
             held: Vec::new(),
             traces: std::collections::VecDeque::new(),
+            zoom_reported: Vec::new(),
             reacted: false,
             deliveries: Vec::new(),
         }
@@ -1215,6 +1218,93 @@ impl<H: Host> Stage<H> {
         self.seat.wheel_keep = Some((view, now + WHEEL_KEEP_NS));
     }
 
+    /// `ShellRequest::Camera`: a camera action on output `o`'s canvas (its topmost canvas view),
+    /// set at once (`05ac` §9, parity CC14–CC21). A user camera change: it ends a focus slide.
+    pub fn camera_op(&mut self, o: usize, op: lince_wire::screen::CameraOp) {
+        use lince_wire::screen::CameraOp;
+        let Some(view) = self.outputs.get(o).and_then(|out| out.views.iter().rev().copied().find(|&v| !self.shell.views[v as usize].is_overlay())) else {
+            self.counters.requests_ignored += 1;
+            return;
+        };
+        let cam = self.shell.views[view as usize].camera;
+        let zoom = |z: f64| if z.is_finite() { z.clamp(crate::input::camera::ZOOM_MIN, crate::input::camera::ZOOM_MAX) } else { cam.zoom };
+        match op {
+            CameraOp::Recenter => self.user_camera(view, [0.0, 0.0], cam.zoom),
+            CameraOp::Zoom(f) => self.user_camera(view, cam.centre, zoom(cam.zoom * f)),
+            CameraOp::ZoomTo(z) => self.user_camera(view, cam.centre, zoom(z)),
+            CameraOp::ResetZoom => self.user_camera(view, cam.centre, 1.0),
+            CameraOp::BringHere => self.bring_here(view),
+        }
+        // At rest at once: a centre the zoom does not move is quantised (text on the exact atlas).
+        let v = &mut self.shell.views[view as usize];
+        v.set_centre(v.camera.centre, now_ns(), !matches!(op, CameraOp::Zoom(_) | CameraOp::ZoomTo(_) | CameraOp::ResetZoom));
+    }
+
+    /// Every element of the view's canvas workspace — not an owner's card, nothing without a
+    /// size — gathered around the view's centre (`CameraOp::BringHere`), one undo step.
+    fn bring_here(&mut self, view: u32) {
+        let (ws, centre) = {
+            let v = &self.shell.views[view as usize];
+            (v.workspace, v.camera.centre)
+        };
+        let Some(w) = self.shell.workspaces.get(ws as usize) else {
+            return;
+        };
+        let pl = &self.shell.placements;
+        let mut rows: Vec<Row> = w
+            .z_list
+            .iter()
+            .copied()
+            .filter(|&r| {
+                let i = r as usize;
+                let h = pl.half_ext[i];
+                let card = matches!(pl.content[i], ContentRef::Native(item) if self.cards.is_card(item));
+                !pl.hidden(r) && !matches!(pl.content[i], ContentRef::None) && !card && h[0] > 0.0 && h[1] > 0.0 && h[0].is_finite() && h[1].is_finite()
+            })
+            .collect();
+        // In the order they were made.
+        rows.sort_unstable();
+        let sizes: Vec<[f64; 2]> = rows.iter().map(|&r| {
+            let (h, s) = (pl.half_ext[r as usize], f64::from(pl.resolved[r as usize].scale));
+            [2.0 * f64::from(h[0]) * s, 2.0 * f64::from(h[1]) * s]
+        }).collect();
+        let offsets = crate::shell::arrange::gather_offsets(&sizes);
+        let mut changed = Vec::with_capacity(rows.len());
+        for (&row, off) in rows.iter().zip(&offsets) {
+            let p = self.shell.placements.resolved[row as usize].pos;
+            let to = [centre[0] + off[0], centre[1] + off[1]];
+            if p[0] == to[0] && p[1] == to[1] {
+                continue;
+            }
+            self.move_row(row, to[0], to[1]);
+            changed.push((row, false));
+            if let ContentRef::Native(item) = self.shell.placements.content[row as usize]
+                && self.is_owner(item)
+            {
+                self.owner_moved(item);
+            }
+        }
+        self.placements_changed_by_user(&changed);
+    }
+
+    /// The canvas zoom of each output, reported to Content when it changed (the zoom percentage,
+    /// CC17): once per turn, newest only.
+    pub(crate) fn report_zoom(&mut self) {
+        for o in 0..self.outputs.len() {
+            let Some(view) = self.outputs[o].views.iter().rev().copied().find(|&v| !self.shell.views[v as usize].is_overlay()) else {
+                continue;
+            };
+            let zoom = self.shell.views[view as usize].camera.zoom;
+            if self.seat.zoom_reported.len() <= o {
+                self.seat.zoom_reported.resize(o + 1, f64::NAN);
+            }
+            if self.seat.zoom_reported[o] != zoom {
+                self.seat.zoom_reported[o] = zoom;
+                self.links.ui_tx.send(UiEvent::CanvasZoom { output: o as u8, zoom });
+            }
+        }
+    }
+
     /// A camera change that the user made: it ends a focus slide (the follow is released).
     /// Overlay cameras never move.
     fn user_camera(&mut self, view: u32, centre: [f64; 2], zoom: f64) {
@@ -1632,6 +1722,7 @@ impl<H: Host> Stage<H> {
     /// a key repeat that came due, for native content only.
     pub(crate) fn input_tick(&mut self) {
         self.grant_first_items();
+        self.report_zoom();
         if self.seat.router.deadline().is_some_and(|d| now_ns() >= d) {
             let mut out = std::mem::take(&mut self.seat.deliveries);
             if self.seat.router.tick(now_ns(), &mut out) {

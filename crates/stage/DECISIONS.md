@@ -908,6 +908,24 @@ differently from what it says; **interim** something that stands in until a late
   scale 1; only below that scale does a box need room for a label (40 × 14, hysteresis 0.8) to be
   a summary, and with less it is a proxy.
 
+- **DS-25 — The canvas corner controls' camera actions, and the zoom Content shows** (`05ac` §9,
+  parity CC14–CC21; Chrome's request through the coordinator). `ShellRequest::Camera { output,
+  op }` acts on the output's topmost canvas view at once — not on the focus slide's spring — as a
+  user camera change (it ends a follow). `Recenter`: the centre to the canvas origin, the zoom
+  kept (CC15). `Zoom(f)`: the zoom times `f` about the view's centre, between 0.0001 and 3 (CC16;
+  the buttons send 1.2 and 1/1.2). `ZoomTo(z)`: an absolute zoom (a lesson's 80 %). `ResetZoom`:
+  1 (CC17). `BringHere`: every element of the canvas's workspace — not an owner's card, which
+  follows its owner, nothing hidden or without a size — on the product's square grid, spaced at the
+  largest side plus 24, the slots nearest the centre first (ties by row, then column), taken in
+  the order the elements were made, the arrangement centred on the view's centre (CC19–CC21;
+  `05ac` §9's "a circle" is the product's grid of nearest slots); an owner moved brings its Areas
+  and cards; the camera does not move; the moves are one batch and one undo group (the saving now
+  gathers several placements' operations into one batch). `UiEvent::CanvasZoom { output, zoom }`
+  reports the canvas zoom at start and whenever it changes, newest only, at most once per turn,
+  for the zoom percentage (CC17). **Deviation from the shape first proposed:** `Recenter` goes to
+  the origin and `BringHere` gathers the workspace, as `05ac` §9 and Chrome's parity list say;
+  `Zoom` is the buttons' factor and `ZoomTo` the absolute zoom.
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

@@ -120,6 +120,11 @@ impl Default for Cards {
 }
 
 impl Cards {
+    /// Whether `item` is a card some owner places (derived or a member).
+    pub(crate) fn is_card(&self, item: ItemId) -> bool {
+        self.owner_of.contains_key(&item)
+    }
+
     /// The user changed `item`: a derived card becomes a member. Returns what its Member
     /// placement needs, once; `None` for a card that already is a member, or not a card.
     pub(crate) fn make_member(&mut self, item: ItemId) -> Option<NewMember> {

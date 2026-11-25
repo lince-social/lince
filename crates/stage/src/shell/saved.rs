@@ -138,14 +138,31 @@ impl<H: Host> Stage<H> {
     /// layout, which owns its cards' places: there a drag is held and released into the layout,
     /// and only a member (pinned, R27) keeps a saved place.
     pub(crate) fn placement_changed_by_user(&mut self, row: Row, resized: bool) {
+        self.placements_changed_by_user(&[(row, resized)]);
+    }
+
+    /// Placements one user action changed (a gather, a selection moved), each moved and with
+    /// `true` resized: one batch, one undo group.
+    pub(crate) fn placements_changed_by_user(&mut self, rows: &[(Row, bool)]) {
+        let mut ops = Vec::new();
+        for &(row, resized) in rows {
+            self.change_ops(row, resized, &mut ops);
+        }
+        if !ops.is_empty() {
+            let group = self.saved.group();
+            self.saved.push(Batch { group, ops });
+        }
+    }
+
+    /// The scene operations of one placement's change, appended to `ops`.
+    fn change_ops(&mut self, row: Row, resized: bool, ops: &mut Vec<SceneOp>) {
         if self.shell.placements.workspace.get(row as usize).is_some_and(|&w| self.is_screen_workspace(w)) {
             // A pinned element: its pin keeps its anchor and takes the new place. Its `pos` is left
             // alone; the scene's `Pin` is saved once it carries the offset (the Program's change).
             let _pin = self.pinned_moved(row);
             if resized && let Some(pid) = self.saved.pid(row) {
                 let h = self.shell.placements.half_ext[row as usize];
-                let group = self.saved.group();
-                self.saved.push(Batch { group, ops: vec![SceneOp::SetPlacement { pid, value: PlacementValue::Natural([2.0 * h[0], 2.0 * h[1]]) }] });
+                ops.push(SceneOp::SetPlacement { pid, value: PlacementValue::Natural([2.0 * h[0], 2.0 * h[1]]) });
             }
             return;
         }
@@ -157,13 +174,10 @@ impl<H: Host> Stage<H> {
         let h = pl.half_ext[row as usize];
         let natural = [2.0 * h[0], 2.0 * h[1]];
         if let Some(pid) = self.saved.pid(row) {
-            let mut ops = Vec::with_capacity(2);
             if resized {
                 ops.push(SceneOp::SetPlacement { pid, value: PlacementValue::Natural(natural) });
             }
             ops.push(SceneOp::SetPlacement { pid, value: PlacementValue::Pos(pos) });
-            let group = self.saved.group();
-            self.saved.push(Batch { group, ops });
             return;
         }
         // A derived card: from now on it stays where the user put it, saved as a member.
@@ -184,8 +198,7 @@ impl<H: Host> Stage<H> {
         let mut placement = Placement::new(pid, ws, Content::Member { owner, key: card.key, record: "".into() }, pos, natural);
         placement.summary = Summary { title: card.title, colour: scene_colour(card.colour), ..Summary::default() };
         let at = self.saved_below(row).map_or(ZAt::Bottom, ZAt::Above);
-        let group = self.saved.group();
-        self.saved.push(Batch { group, ops: vec![SceneOp::AddPlacement(Box::new(NewPlacement { placement, at, area: None, settings: Vec::new() }))] });
+        ops.push(SceneOp::AddPlacement(Box::new(NewPlacement { placement, at, area: None, settings: Vec::new() })));
         self.saved.set_pid(row, pid);
     }
 

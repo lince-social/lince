@@ -112,8 +112,51 @@ fn grid(cards: &[Card], idx: &[usize], cols: usize, card_w: f32, gap: f32, origi
     out
 }
 
+/// Offsets from the centre for gathering elements of these sizes (world units) around a point:
+/// slots of a square grid spaced at the largest side plus 24, nearest the centre first (ties by
+/// row, then column), taken in order, the whole arrangement centred on its bounding box
+/// (`CameraOp::BringHere`, parity CC20–CC21).
+pub fn gather_offsets(sizes: &[[f64; 2]]) -> Vec<[f64; 2]> {
+    if sizes.is_empty() {
+        return Vec::new();
+    }
+    let step = sizes.iter().map(|s| s[0].max(s[1])).fold(0.0, f64::max) + 24.0;
+    let extent = (sizes.len() as f64).sqrt().ceil() as i64;
+    let mut slots: Vec<(i64, i64)> = (-extent..=extent).flat_map(|y| (-extent..=extent).map(move |x| (x, y))).collect();
+    slots.sort_unstable_by_key(|&(x, y)| (x * x + y * y, y, x));
+    let mut pos: Vec<[f64; 2]> = slots.into_iter().take(sizes.len()).map(|(x, y)| [x as f64 * step, y as f64 * step]).collect();
+    let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+    for (s, p) in sizes.iter().zip(&pos) {
+        for k in 0..2 {
+            lo[k] = lo[k].min(p[k] - s[k] * 0.5);
+            hi[k] = hi[k].max(p[k] + s[k] * 0.5);
+        }
+    }
+    let c = [(lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5];
+    for p in &mut pos {
+        p[0] -= c[0];
+        p[1] -= c[1];
+    }
+    pos
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn gathered_elements_fill_the_nearest_slots_and_one_lands_on_the_centre() {
+        use super::gather_offsets;
+        assert!(gather_offsets(&[]).is_empty());
+        assert_eq!(gather_offsets(&[[100.0, 40.0]]), vec![[0.0, 0.0]], "a single element lands on the centre");
+        // Three of 100 wide: step 124; slots (0, 0), (0, −1), (−1, 0) by distance, row, column.
+        let p = gather_offsets(&[[100.0, 40.0], [100.0, 40.0], [100.0, 40.0]]);
+        assert_eq!(p.len(), 3);
+        for (a, b) in p.iter().zip(p.iter().skip(1)) {
+            assert!((a[0] - b[0]).abs() >= 124.0 - 1e-9 || (a[1] - b[1]).abs() >= 124.0 - 1e-9, "24 apart at least: {p:?}");
+        }
+        // The same sizes give the same places.
+        assert_eq!(p, gather_offsets(&[[100.0, 40.0], [100.0, 40.0], [100.0, 40.0]]));
+    }
+
     use super::*;
 
     fn card(order: u32, h: f32) -> Card {

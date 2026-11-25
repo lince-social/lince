@@ -76,6 +76,26 @@ pub enum PopupSide {
     Above,
 }
 
+/// A camera action on an output's canvas (`ShellRequest::Camera`: the canvas corner controls,
+/// `05ac` §9, parity CC14–CC21), set at once — not with the focus slide's spring.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum CameraOp {
+    /// The camera's centre to the canvas origin; the zoom and the elements stay (CC15).
+    Recenter,
+    /// The zoom multiplied by this factor (1.2 in, 1 / 1.2 out), keeping the view's centre,
+    /// between 0.0001 and 3 (CC16).
+    Zoom(f64),
+    /// The zoom set to this value, keeping the centre (a lesson's 80 %).
+    ZoomTo(f64),
+    /// The zoom to 1, keeping the centre (CC17).
+    ResetZoom,
+    /// Every element of the canvas's workspace — not an owner's cards, nothing without a size —
+    /// placed around the view's centre on a square grid spaced at the largest side plus 24 px,
+    /// the slots nearest the centre first, in the order the elements were made, the arrangement
+    /// centred (CC19–CC21). The camera does not move; the moves are one undo step.
+    BringHere,
+}
+
 /// Default stacking values (`05m` §10): an element of a higher layer is drawn above and hit
 /// before every element of a lower one; inside a layer the saved order decides. Canvas elements
 /// default to 0; these are the defaults of the elements a new workspace pins to the screen.

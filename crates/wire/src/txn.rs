@@ -265,6 +265,8 @@ pub enum ShellRequest {
     /// The element's stacking layer ([`crate::screen::layer`]): above every element of a lower
     /// layer in its workspace (or in its screen), below every element of a higher one.
     Layer { item: ItemId, layer: u8 },
+    /// A camera action on output `output`'s canvas (its topmost canvas view).
+    Camera { output: u8, op: crate::screen::CameraOp },
 }
 
 /// A font instance the Stage must learn about.

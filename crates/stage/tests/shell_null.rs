@@ -313,3 +313,57 @@ fn content_declares_an_element_with_a_granted_id_and_its_content_lands_with_it()
     assert_eq!(try_item_box(&mut stage, second + 1000), None);
     stage.stop().expect("clean stop");
 }
+
+#[test]
+fn the_corner_controls_camera_actions_set_the_camera_at_once_and_gather_the_canvas() {
+    use lince_wire::screen::CameraOp;
+    let (mut stage, mut content, window, [card, ..]) = start();
+    let mut seen = Vec::new();
+    let zoom_heard = |content: &mut ContentEnds, seen: &mut Vec<UiEvent>, z: f64| {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < deadline {
+            while let Some(e) = content.ui_rx.recv() {
+                seen.push(e);
+            }
+            if seen.iter().any(|e| matches!(e, UiEvent::CanvasZoom { output: 0, zoom } if (*zoom - z).abs() < 1e-9)) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        false
+    };
+    let camera = |stage: &mut StageHandle| {
+        let p = stage.probe(0).expect("probe");
+        (p.centre, p.zoom)
+    };
+    // The zoom percentage hears the zoom at start and on every change, whatever made it.
+    assert!(zoom_heard(&mut content, &mut seen, 1.0), "the zoom at start: {seen:?}");
+    stage.send(StageCtl::Camera { view: 0, centre: [500.0, 300.0], zoom: 1.0 });
+    send(&mut content, 2, |t| t.shell.push(ShellRequest::Camera { output: 0, op: CameraOp::Zoom(1.2) }));
+    wait("zoomed in, keeping the centre", || camera(&mut stage) == ([500.0, 300.0], 1.2));
+    assert!(zoom_heard(&mut content, &mut seen, 1.2));
+    send(&mut content, 3, |t| t.shell.push(ShellRequest::Camera { output: 0, op: CameraOp::ZoomTo(0.8) }));
+    wait("80 %", || camera(&mut stage).1 == 0.8);
+    send(&mut content, 4, |t| t.shell.push(ShellRequest::Camera { output: 0, op: CameraOp::Zoom(1000.0) }));
+    wait("kept at 300 %", || camera(&mut stage).1 == 3.0);
+    send(&mut content, 5, |t| t.shell.push(ShellRequest::Camera { output: 0, op: CameraOp::ResetZoom }));
+    wait("100 %", || camera(&mut stage).1 == 1.0);
+    // Recenter: the camera to the origin, the zoom stays.
+    send(&mut content, 6, |t| {
+        t.shell.push(ShellRequest::Camera { output: 0, op: CameraOp::ZoomTo(0.5) });
+        t.shell.push(ShellRequest::Camera { output: 0, op: CameraOp::Recenter });
+    });
+    wait("recentred", || camera(&mut stage) == ([0.0, 0.0], 0.5));
+    // Bring here: the canvas's card (200 × 100) and window (100 × 100), not the screen's
+    // elements, gathered around the view's centre: slots (0, 0) and (0, −1) of a grid spaced
+    // 224, the pair centred: the card 112 below the centre, the window 112 above.
+    stage.send(StageCtl::Camera { view: 0, centre: [1000.0, 1000.0], zoom: 0.5 });
+    send(&mut content, 7, |t| t.shell.push(ShellRequest::Camera { output: 0, op: CameraOp::BringHere }));
+    wait("the card brought", || item_box(&mut stage, card).0 == [1000.0, 1112.0]);
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::Surface(SurfaceCtl::Probe { surface: 4, reply: tx }));
+    let _ = rx.recv_timeout(Duration::from_secs(2));
+    assert_eq!(camera(&mut stage), ([1000.0, 1000.0], 0.5), "the camera does not move");
+    let _ = window;
+    stage.stop().expect("clean stop");
+}

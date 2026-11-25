@@ -1657,6 +1657,7 @@ impl<H: Host> Stage<H> {
                 ShellRequest::Pin { item, pin } => self.set_item_pin(item, pin),
                 ShellRequest::Fill { item, fill } => self.set_item_fill(item, fill),
                 ShellRequest::Layer { item, layer } => self.set_layer(item, layer),
+                ShellRequest::Camera { output, op } => self.camera_op(output as usize, op),
                 ShellRequest::Image { slot, width, height, pixels } => self.request_image(slot, width, height, pixels),
                 ShellRequest::DropImage { slot } => self.drop_image(slot),
                 _ => self.counters.requests_ignored += 1,

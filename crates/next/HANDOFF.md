@@ -42,6 +42,15 @@ window 1,920×1,052 at 60 Hz; load 1–5, package 88 °C; median of 3):
   backend tops out at its 4 SQLite workers), off → on: lost periods 0.26% → 0.10%, frame
   interval p99 28–31 ms → 20 ms, echo max 36 → 21 ms, overruns 2 → 0.
 
+Session g2 (25 November evening; `target/next-runs/g2`; @d829e2f3 with Dynamics' local reheat,
+21cecd57; same conditions): the layout rests about 2.4 s after a drag (H3 2.43–2.61 s, H1
+2.25–2.55 s; 10.7 s before the reheat); at rest the frontend does no work: 10.7 ms of CPU and 318
+wakeups a second in all, every one of them the backend's (the Cell's runtime threads 172/s, its
+SQLite workers 137/s; the Stage, Content, Dynamics, raster, access and journal threads 0);
+typing while the canvas moves: key → flip p50 15 ms, p95 22 ms, no period lost. One run's echo
+phases ran while Niri was not showing the window (frames never presented, latch → flip 991 ms,
+the host's timeout): left out.
+
 Earlier, m2 (24 November, stand-in layout): first frame 515 ms, local echo p95 18.3 ms, H3 pan
 GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
 (`--profile fast`).
@@ -117,7 +126,11 @@ owner's desktop runs at 0.
 
 - The dev Cell opens in 1.3 s after a run without edits and 6–9 s after a run whose local echo
   saved 20 title edits (H1 after H3 in g1): the edit journal at open, probably (Backend's).
-- After a drag, the layout takes about 10.7 s to rest, its last 5 s a slow creep (Dynamics').
+- The program's rest watch polls the Stage's status every 2 ms (483 wakeups a second, measured
+  runs only, left out of the idle totals); it should hear an event from the Stage instead.
+- The backend wakes about 309 times a second at rest (Cell timers, periodic SQL: Backend's).
+- A measured run is void when Niri stops showing the window (another window takes the column):
+  its frames are never presented and flip after the host's 1 s timeout.
 - The stand-in layout is gone: the window and `e2e` both run on the Stage's graph path.
 - Clippy of lince-next must run with `--no-deps` (dependencies' lints are other workstreams'); on
   25 November its check build stopped in `engine` (`file_sync/directory.rs`: "implementation of

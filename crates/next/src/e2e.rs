@@ -38,6 +38,10 @@ pub struct Card {
 pub struct Relation {
     pub area: lince_scene::Pid,
     pub title: String,
+    /// The Area's centre, size and colour: what the window shows of it before anything else.
+    pub pos: [f64; 2],
+    pub size: [f32; 2],
+    pub colour: u32,
     pub query: String,
     /// What the user changed of the Area's cards, by row key: centre and size.
     pub overrides: std::collections::HashMap<u64, ([f64; 2], [f32; 2])>,
@@ -79,9 +83,13 @@ pub fn relation(scene: &lince_scene::Scene) -> io::Result<Relation> {
         })
         .collect();
     let centre = ws.cameras.flat.centre.to_units();
+    let pos = area.pos.to_units();
     Ok(Relation {
         area: area.pid,
         title: area.summary.title.to_string(),
+        pos: [pos[0], pos[1]],
+        size: area.natural,
+        colour: area.summary.colour,
         query,
         overrides,
         camera: [centre[0], centre[1]],

@@ -87,6 +87,12 @@ pub struct ProgramStats {
     pub drops: u64,
     pub drop_bytes: u64,
     pub drops_truncated: u64,
+    /// Capture: sessions started and refused, frames asked, done and failed.
+    pub capture_sessions: u64,
+    pub captures_refused: u64,
+    pub capture_frames: u64,
+    pub captures_done: u64,
+    pub captures_failed: u64,
 }
 
 impl ProgramStats {
@@ -98,6 +104,8 @@ impl ProgramStats {
             "dispatch_errors": self.dispatch_errors, "input": self.input,
             "x_display": self.x_display, "x_ready": self.x_ready, "x_exited": self.x_exited,
             "drags": self.drags, "drops": self.drops, "drop_bytes": self.drop_bytes, "drops_truncated": self.drops_truncated,
+            "capture_sessions": self.capture_sessions, "captures_refused": self.captures_refused, "capture_frames": self.capture_frames,
+            "captures_done": self.captures_done, "captures_failed": self.captures_failed,
         })
     }
 }
@@ -218,6 +226,9 @@ impl Programs {
         let config = comp::Config {
             socket: comp::SocketConfig::Auto,
             dmabuf: (!formats.formats.is_empty()).then(|| comp::DmabufConfig::new(formats.main_device, formats.formats.clone())),
+            explicit_sync: true,
+            // What capture clients may allocate: the Stage's capture formats, not its sampling ones.
+            capture_formats: Some(stage.capture_dmabuf_formats().formats),
             ..comp::Config::default()
         };
         let mut c = Compositor::new(config).map_err(|e| format!("the compositor did not start: {e:?}"))?;
@@ -327,7 +338,47 @@ impl Programs {
                 stage.set_window_tree(id, size, &tree);
             }
         }
-        stage.commit(sc.surface.0, surfaces::Commit { serial: sc.serial.0, attach, damage: sc.buffer_damage_rects(), ready, wants_frame: sc.wants_frame, wants_feedback: sc.wants_feedback });
+        // Explicit synchronisation (linux-drm-syncobj): the acquire point replaces the read fence,
+        // and the release point is signalled when nothing reads the buffer for this commit.
+        let sync = sc.sync.as_ref().map(|s| surfaces::ExplicitSync {
+            acquire: surfaces::SyncPoint { timeline: s.acquire.timeline.clone(), point: s.acquire.point },
+            release: surfaces::SyncPoint { timeline: s.release.timeline.clone(), point: s.release.point },
+        });
+        let release_unused = sc.release_unused.iter().map(|p| surfaces::SyncPoint { timeline: p.timeline.clone(), point: p.point }).collect();
+        let commit = surfaces::Commit { serial: sc.serial.0, attach, damage: sc.buffer_damage_rects(), ready, wants_frame: sc.wants_frame, wants_feedback: sc.wants_feedback };
+        stage.commit_explicit(sc.surface.0, commit, sync, release_unused);
+    }
+
+    /// A capture client asks for a frame: the Stage fills its buffer (an output's picture without
+    /// what is not allowed for capture, or one allowed window) and reports when it is done.
+    fn capture<H: Host>(&mut self, stage: &mut Stage<H>, f: comp::CaptureFrame) {
+        self.stats.capture_frames += 1;
+        let target = match f.source {
+            comp::CaptureSource::Output(output) => match self.outputs.iter().position(|o| *o == output) {
+                Some(i) => surfaces::CaptureTarget::Output { output: i, region: f.region.map(|r| [r.x, r.y, r.w, r.h]) },
+                None => return self.comp.capture_failed(f.frame, comp::CaptureFailure::Stopped),
+            },
+            comp::CaptureSource::Window(root) => surfaces::CaptureTarget::Window { root: root.0 },
+        };
+        let dst = match &f.buffer.content {
+            BufferContent::Dmabuf(d) => {
+                if f.buffer.first {
+                    let planes: Option<Vec<surfaces::DmabufPlane>> = d.planes.iter().map(|p| Some(surfaces::DmabufPlane { fd: p.fd.try_clone().ok()?, offset: p.offset, stride: p.stride })).collect();
+                    let desc = planes.map(|planes| surfaces::DmabufDesc { fourcc: d.fourcc, width: d.width, height: d.height, modifier: d.modifier, y_inverted: d.y_inverted, planes });
+                    if !desc.is_some_and(|desc| stage.import_capture_dmabuf(f.buffer.id.0, &desc).is_ok()) {
+                        return self.comp.capture_failed(f.frame, comp::CaptureFailure::BufferConstraints);
+                    }
+                }
+                surfaces::CaptureDst::Dmabuf { buffer: f.buffer.id.0 }
+            }
+            BufferContent::Shm(sh) => {
+                let d = sh.clone();
+                let write: surfaces::ShmWrite = Arc::new(move |r: [i32; 4], src: &[u8], stride: usize| d.write_rect(comp::Rect::new(r[0], r[1], r[2], r[3]), src, stride).is_ok());
+                surfaces::CaptureDst::Shm { width: sh.width, height: sh.height, stride: sh.stride, fourcc: sh.fourcc, write }
+            }
+            BufferContent::SinglePixel(_) => return self.comp.capture_failed(f.frame, comp::CaptureFailure::BufferConstraints),
+        };
+        stage.capture(f.frame.0, f.session.0, target, dst, &f.buffer_damage, f.paint_cursors, f.immediate);
     }
 
     /// Reads a drop on the canvas on a worker, never on the Stage thread (05d §11), at most the
@@ -422,6 +473,11 @@ impl Programs {
                 self.comp.set_canvas_drop(accept);
             }
             Event::CanvasDrop { mime_type, .. } => self.read_drop(mime_type),
+            Event::CaptureSessionStarted { .. } => self.stats.capture_sessions += 1,
+            Event::CaptureRefused { .. } => self.stats.captures_refused += 1,
+            Event::CaptureFrame(f) => self.capture(stage, f),
+            Event::CaptureFrameCancelled { frame } => stage.cancel_capture(frame.0),
+            Event::CaptureSessionEnded { session } => stage.end_capture_session(session.0),
             Event::XwaylandReady { display } => {
                 self.stats.x_display = Some(display);
                 self.stats.x_ready = true;
@@ -533,6 +589,28 @@ impl<H: Host> StageExtension<H> for Programs {
                 }
                 ProgramEv::Modifiers { masks, .. } => self.comp.set_modifier_masks(*masks),
                 _ => {}
+            }
+        }
+        self.comp.flush();
+    }
+
+    fn capture_events(&mut self, _stage: &mut Stage<H>, events: &[surfaces::CaptureEvent]) {
+        for e in events {
+            match e {
+                surfaces::CaptureEvent::Done { frame, damage, time_ns, .. } => {
+                    self.stats.captures_done += 1;
+                    // Transforms are not built yet: always normal.
+                    self.comp.capture_done(comp::CaptureFrameId(*frame), damage, Duration::from_nanos(*time_ns), comp::Transform::Normal);
+                }
+                surfaces::CaptureEvent::Failed { frame, reason } => {
+                    self.stats.captures_failed += 1;
+                    let reason = match reason {
+                        surfaces::CaptureFailure::BufferConstraints => comp::CaptureFailure::BufferConstraints,
+                        surfaces::CaptureFailure::Stopped => comp::CaptureFailure::Stopped,
+                        surfaces::CaptureFailure::Unknown => comp::CaptureFailure::Unknown,
+                    };
+                    self.comp.capture_failed(comp::CaptureFrameId(*frame), reason);
+                }
             }
         }
         self.comp.flush();

@@ -244,8 +244,15 @@ requirement needs it).
   steps in and 16 out over a background point at 120 ms (× 1.2 per step around the pointer,
   `05o` §3); at zoom 0.5 a right press on a card (the Stage's move) carried 425 px each way
   (a 1,200-unit diagonal) over four seconds at 120 Hz; two idle seconds. The camera is set
-  between phases, untimed. H1's held card goes through the physics thread (P-15) while the
-  camera sweeps. Each phase is measured from the Stage's own frame records: frames, late frames
+  between phases, untimed; then local echo (P-25). H1's held card goes through the physics
+  thread (P-15) while the camera sweeps. The zoom is reported per wheel step too: from sending
+  the step to the presentation of the first frame latched after it, and whether it met its
+  vblank (frames come only per step, so frames over vblanks says nothing there). Each watchdog
+  overrun is reported with its time after start and the phase it fell in. Every workload also
+  runs back to back (`--back-to-back`: a headless output at 1000 Hz instead of the window, so
+  frames follow each other at once and the interval between them is their cost; headroom is the
+  display's period minus it). Latency is split into ours (latch to the flip: our CPU and GPU work
+  and the swap) and the host's (flip to presentation: a nested host's own frame). Each phase is measured from the Stage's own frame records: frames, late frames
   and the longest run of them, Stage CPU and GPU time, latch to presented.
 
 - **P-12 — The process's threads this round** (record against `05n` §1).
@@ -328,7 +335,9 @@ requirement needs it).
   Stage's extension: its fd in the Stage's epoll set, dispatched at step 4, its events mapped to
   the Stage's surface calls (import on a buffer's first attach, dmabufs with their plane fds
   duplicated, shared memory through the Compositor's pread copy on the Stage's upload worker,
-  single-pixel buffers as a 1 × 1 shared-memory buffer; each commit with the buffer's read fence;
+  single-pixel buffers as a 1 × 1 shared-memory buffer; each commit with the buffer's read fence,
+  or with its explicit acquire and release points when the program uses linux-drm-syncobj (the
+  Stage signals release points of buffers replaced before they applied);
   whole-window trees in the frame's own space, client-side shadows outside it), and the Stage's
   surface events back (release, frame done, presented with the output mapped to the
   Compositor's id, discarded). It listens on the first free `wayland-N` and offers the Stage's
@@ -396,3 +405,32 @@ requirement needs it).
   pointer to the drag while it runs (the Stage's drag mode), the placeholder ("Release to choose
   a Sand"), and making the item at the drop's place through Content — the data is counted and
   dropped until then.
+
+- **P-24 — The window does not wait for the Cell** (`05h` §5). The saved scene is restored from
+  the journal first (milliseconds); the Stage starts and draws it — the relation Area as a box
+  until its content can be placed (P-22) — while the Cell opens on the program's thread. When the
+  Cell has answered the relation view's query, the cards and their arrows go to the Stage thread
+  through its extension (a channel and a socket in its epoll set: items are added on the Stage's
+  own thread, between frames), then Content starts with them and fills them as rows arrive. The
+  record has each step after process start: scene restored, Stage started, first frame, first
+  frame showing the saved scene, Cell open, query answered, cards placed, snapshot sent, first
+  live content. Derived cards are not saved (J-22), so before the Cell answers the relation view
+  shows its Area and not its cards.
+
+- **P-25 — Local echo is measured on its own** (`05o`: p95 ≤ 33.4 ms). Remote change latency (an
+  edit through the backend reaching the frame, e2e's figure) is not local echo. In the window an
+  echo card — one editable field bound to a Record's title — takes the keyboard by a press on
+  it, then twenty keystrokes go 120 ms apart through the Stage's key path; each is measured from
+  its sending to the presentation of the first frame latched after it, with whether that frame
+  met its vblank. Content shows the text at once and saves it through the backend behind it.
+
+- **P-26 — Capture through the Stage, nothing allowed by default** (the Stage's fd522760, the
+  Compositor's f95d958b; `05u` #14). Capture clients are offered the Stage's capture formats.
+  A frame a client asks for becomes a Stage capture: an output's picture (by the Stage's output
+  index; what is not allowed for capture is left out) or one window by its root surface, into the
+  client's dmabuf (imported on its first use) or shared memory (written by the Compositor's
+  pool writer on the Stage's capture worker). Done and failed come back as the Compositor's
+  capture answers; a cancelled frame and an ended session reach the Stage. No window and no
+  native item is allowed for capture until a control says so; whether native items may appear in
+  screen shares is a product setting, off until it exists. Not yet: the cursor in captures and
+  transforms (always normal).

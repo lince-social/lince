@@ -8,6 +8,9 @@
 # Run from the repository root inside the development shell (nix develop .#interface); cargo
 # runs through the workstreams' shared guard (07-workstreams.md §4).
 #
+# For gate figures the backend must be optimised too: pass `--profile fast` (the workspace's
+# optimised profile without link-time optimisation; output in target/next-backend/fast).
+#
 # usage: build-measure.sh [build|test|clippy] [cargo options...]   (default: build)
 set -eu
 root=$(pwd)

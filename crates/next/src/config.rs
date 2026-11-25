@@ -94,13 +94,15 @@ pub struct WindowOptions {
     pub programs: Vec<String>,
     /// Xwayland for X11 programs (`--xwayland`; implies the Compositor).
     pub xwayland: bool,
+    /// A headless output at 1000 Hz instead of a window: frames back to back (`--back-to-back`).
+    pub back_to_back: bool,
     /// Content's accessibility tree goes to the AccessKit adapter thread (off: `--no-access`).
     pub access: bool,
 }
 
 impl Default for WindowOptions {
     fn default() -> Self {
-        WindowOptions { script: true, physics: false, seconds: 0, zoom: 1.0, centre: Some([6_000.0, 0.0]), fullscreen: false, width: 1600, height: 900, record: None, compositor: false, programs: Vec::new(), xwayland: false, access: true }
+        WindowOptions { script: true, physics: false, seconds: 0, zoom: 1.0, centre: Some([6_000.0, 0.0]), fullscreen: false, width: 1600, height: 900, record: None, compositor: false, programs: Vec::new(), xwayland: false, back_to_back: false, access: true }
     }
 }
 
@@ -165,7 +167,7 @@ commands:
   e2e      [--edits N] [--zoom Z] [--centre X,Y] [--record FILE.json]
            backend, adapter, Content and the Stage on its null host, on the relation view
   window   [--no-script] [--physics] [--seconds N] [--zoom Z] [--centre X,Y] [--fullscreen] [--size WxH]
-           [--compositor] [--xwayland] [--program CMD]... [--no-access] [--record FILE.json]
+           [--compositor] [--xwayland] [--program CMD]... [--no-access] [--back-to-back] [--record FILE.json]
            the relation view in a window inside the host compositor; pan, zoom and drag measured;
            with --physics the graph layout moves the 1,000 cards (H1); with --compositor other
            programs' windows (each --program CMD is started on its socket)
@@ -259,6 +261,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Config, String> {
                         "--compositor" => o.compositor = true,
                         "--no-access" => o.access = false,
                         "--xwayland" => o.xwayland = true,
+                        "--back-to-back" => o.back_to_back = true,
                         "--program" => o.programs.push(args.next().ok_or("--program needs a command")?),
                         other => return Err(format!("window: unknown option {other}")),
                     }

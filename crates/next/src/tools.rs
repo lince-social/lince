@@ -60,7 +60,9 @@ pub fn install_relation(c: &mut Content, def: &ProteinDef, area: Option<(u32, &s
     let tools = Tools::install(&mut c.w);
     c.w.subscribe(def.sub, Arc::from(&*def.query), crate::bus::everything());
     if let Some((item, title)) = area {
-        c.w.add_item(item, title, tools.builder(Kind::ProteinArea(def.clone())));
+        // Declared, not only added: the Area's data is bound now, so an Area seen only at
+        // Summary still places its cards.
+        tools.declare(&mut c.w, item, title, Kind::ProteinArea(def.clone()));
     }
     let tpl = card::compile(&mut c.w, &def.card, None);
     for (item, record, title) in members {

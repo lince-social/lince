@@ -174,3 +174,53 @@ fn a_grab_with_a_stale_serial_is_refused() {
     assert_eq!(c.state.popup_done, 1);
     assert!(h.take().iter().any(|e| matches!(e, Event::PopupDismissed { .. })));
 }
+
+/// Each window's tree holds its own popups only: one program's menu closing touches nothing of
+/// another's, and the Stage's hit test over a window looks only at that window.
+#[test]
+fn a_windows_tree_holds_only_its_own_popups() {
+    use xdg_positioner::{Anchor, ConstraintAdjustment as Adj, Gravity};
+    let mut h = Harness::new();
+    let mut a = h.client(ClientCaps::none());
+    let mut b = h.client(ClientCaps::none());
+    let (_sa, xa, ida) = mapped_window(&mut h, &mut a);
+    let (_sb, xb, idb) = mapped_window(&mut h, &mut b);
+    let open = |h: &mut Harness, c: &mut Client, parent: &xdg_surface::XdgSurface| {
+        let p = positioner(c, (100, 80), (10, 10, 20, 20), Anchor::BottomRight, Gravity::BottomRight, Adj::empty());
+        let (s, xs, pp) = popup(c, parent, &p);
+        s.commit();
+        h.roundtrip(&mut [&mut *c]);
+        xs.ack_configure(*c.state.surface_configures.last().expect("serial"));
+        let buf = c.shm_buffer(100, 80, 0xff00_00ff, 200);
+        s.attach(Some(&buf), 0, 0);
+        s.commit();
+        h.roundtrip(&mut [&mut *c]);
+        (s, xs, pp)
+    };
+    let (spa, xspa, ppa) = open(&mut h, &mut a, &xa);
+    let _b_popup = open(&mut h, &mut b, &xb);
+    h.take();
+    assert_eq!(h.comp.window_tree(ida).len(), 2, "A's window and its menu");
+    assert_eq!(h.comp.window_tree(idb).len(), 2, "B's window and its menu");
+    let menu = h.comp.window_tree(ida)[1];
+    assert_eq!(menu.offset, [30, 30]);
+    assert_eq!(h.comp.surface_under(ida, [40.0, 40.0]).map(|(s, _)| s), Some(menu.surface));
+
+    // A's menu closes: only A's tree is reported again.
+    ppa.destroy();
+    xspa.destroy();
+    spa.destroy();
+    h.roundtrip(&mut [&mut a]);
+    let changed: Vec<SurfaceId> = h
+        .take()
+        .iter()
+        .filter_map(|e| match e {
+            Event::WindowTreeChanged { root, .. } => Some(*root),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(changed, vec![ida]);
+    assert_eq!(h.comp.window_tree(ida).len(), 1);
+    assert_eq!(h.comp.window_tree(idb).len(), 2);
+    assert_eq!(h.comp.surface_under(ida, [40.0, 40.0]).map(|(s, _)| s), Some(ida), "the window is under the closed menu's place");
+}

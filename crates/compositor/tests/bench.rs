@@ -117,6 +117,206 @@ fn bench_commits() {
     commit_loop("terminal among 30 other windows", 800, 600, (96, 26, 12, 13), 30, 4000);
 }
 
+/// One program among `n`: each program has a mapped 400 × 300 window with one open menu (a
+/// mapped popup), a pointer and a keyboard, so whatever a commit or an input event looks at
+/// beyond its own window shows up as growth with `n`.
+struct Programs {
+    h: Harness,
+    clients: Vec<Client>,
+    windows: Vec<(wl_surface::WlSurface, SurfaceId)>,
+    _keep: Vec<Box<dyn std::any::Any>>,
+}
+
+fn programs(n: usize) -> Programs {
+    use wayland_protocols::xdg::shell::client::xdg_positioner::{Anchor, ConstraintAdjustment, Gravity};
+    let mut h = Harness::new();
+    let mut clients = Vec::new();
+    let mut windows = Vec::new();
+    let mut keep: Vec<Box<dyn std::any::Any>> = Vec::new();
+    for i in 0..n {
+        let mut c = h.client(ClientCaps::none());
+        keep.push(Box::new(c.pointer()));
+        keep.push(Box::new(c.keyboard()));
+        let (surface, xdg, tl) = c.toplevel();
+        surface.commit();
+        h.roundtrip(&mut [&mut c]);
+        let id = newest_surface(&h.take(), c.id).expect("surface");
+        let serial = h.comp.configure_toplevel(id, &ToplevelConfigure { size: Some([400, 300]), ..Default::default() }).expect("configure");
+        h.deliver(&mut [&mut c]);
+        xdg.ack_configure(serial.0);
+        let b = c.shm_buffer(400, 300, 0xff00_0000, 1);
+        surface.attach(Some(&b), 0, 0);
+        surface.commit();
+        h.roundtrip(&mut [&mut c]);
+        h.take();
+        // A menu, open and mapped.
+        let wm = c.state.g.wm_base.clone().expect("wm");
+        let pos = wm.create_positioner(&c.qh, ());
+        pos.set_size(120, 200);
+        pos.set_anchor_rect(10, 10, 20, 20);
+        pos.set_anchor(Anchor::BottomRight);
+        pos.set_gravity(Gravity::BottomRight);
+        pos.set_constraint_adjustment(ConstraintAdjustment::FlipY | ConstraintAdjustment::SlideX);
+        let ps = c.surface();
+        let pxs = wm.get_xdg_surface(&ps, &c.qh, ());
+        let pp = pxs.get_popup(Some(&xdg), &pos, &c.qh, ());
+        ps.commit();
+        h.roundtrip(&mut [&mut c]);
+        pxs.ack_configure(*c.state.surface_configures.last().expect("popup configure"));
+        let pb = c.shm_buffer(120, 200, 0xff22_2222, 2);
+        ps.attach(Some(&pb), 0, 0);
+        ps.commit();
+        h.roundtrip(&mut [&mut c]);
+        h.comp.set_popup_constraint(id, Some(Rect::new(-1000 - i as i32, -1000, 4000, 3000)));
+        h.take();
+        keep.push(Box::new((xdg, tl, pos, ps, pxs, pp, b, pb)));
+        windows.push((surface, id));
+        clients.push(c);
+    }
+    Programs { h, clients, windows, _keep: keep }
+}
+
+/// The cost of one program's commit, of every program committing in one turn, and of input to
+/// one program, with 1, 10 and 50 programs (`main`'s brief: a commit's cost must not grow with
+/// the number of windows).
+#[test]
+#[ignore = "measurement; run under the measuring lock"]
+fn bench_scaling() {
+    let info = |output| PresentInfo {
+        output,
+        time: Duration::from_millis(1),
+        refresh_ns: 16_666_667,
+        variable_refresh: false,
+        seq: 1,
+        flags: PresentFlags::default(),
+    };
+    for n in [1usize, 10, 50] {
+        let mut p = programs(n);
+        let output = p.h.output;
+        let last = n - 1;
+        let bufs: Vec<[wayland_client::protocol::wl_buffer::WlBuffer; 2]> =
+            p.clients.iter().map(|c| [c.shm_buffer(400, 300, 0xff11_2233, 3), c.shm_buffer(400, 300, 0xff44_5566, 4)]).collect();
+        let mut events = Vec::new();
+
+        // One program animates; the others are still.
+        let frames = 4000;
+        let mut t_one = Vec::with_capacity(frames);
+        let mut t_back = Vec::with_capacity(frames);
+        for i in 0..frames {
+            let (surface, id) = &p.windows[last];
+            let c = &mut p.clients[last];
+            surface.attach(Some(&bufs[last][i % 2]), 0, 0);
+            surface.damage_buffer(8, 8, 64, 16);
+            surface.frame(&c.qh, FrameTag(i as u32));
+            surface.commit();
+            c.conn.flush().expect("flush");
+            let t0 = Instant::now();
+            p.h.comp.dispatch().expect("dispatch");
+            p.h.comp.take_events(&mut events);
+            t_one.push(t0.elapsed());
+            let (serial, buffer) = last_commit(&mut events);
+            let t1 = Instant::now();
+            p.h.comp.presented(*id, serial, &info(output));
+            if let Some(b) = buffer {
+                p.h.comp.release_buffer(b);
+            }
+            p.h.comp.flush();
+            t_back.push(t1.elapsed());
+            c.read();
+        }
+
+        // Every program commits a frame in the same turn.
+        let rounds = (20_000 / n).clamp(200, 4000);
+        let mut t_all = Vec::with_capacity(rounds);
+        for i in 0..rounds {
+            for (k, ((surface, _), c)) in p.windows.iter().zip(p.clients.iter_mut()).enumerate() {
+                surface.attach(Some(&bufs[k][i % 2]), 0, 0);
+                surface.damage_buffer(8, 8, 64, 16);
+                surface.frame(&c.qh, FrameTag(i as u32));
+                surface.commit();
+                c.conn.flush().expect("flush");
+            }
+            let t0 = Instant::now();
+            p.h.comp.dispatch().expect("dispatch");
+            p.h.comp.take_events(&mut events);
+            // Per commit.
+            t_all.push(t0.elapsed() / n as u32);
+            let mut done = Vec::new();
+            for e in events.drain(..) {
+                if let Event::Commit(g) = e {
+                    for sc in g.surfaces {
+                        done.push((sc.surface, sc.serial, match sc.buffer {
+                            BufferUpdate::New(b) => Some(b.id),
+                            _ => None,
+                        }));
+                    }
+                }
+            }
+            for (s, serial, b) in done {
+                p.h.comp.presented(s, serial, &info(output));
+                if let Some(b) = b {
+                    p.h.comp.release_buffer(b);
+                }
+            }
+            p.h.comp.flush();
+            for c in p.clients.iter_mut() {
+                c.read();
+            }
+        }
+
+        // Input to one program: the Stage asks which surface is under the point, then moves the
+        // pointer there; and a window moving under a pan re-sends its popup constraint.
+        let id = p.windows[last].1;
+        let moves = 20_000;
+        let mut t_under = Vec::with_capacity(moves);
+        let mut t_motion = Vec::with_capacity(moves);
+        let mut t_constraint = Vec::with_capacity(moves / 10);
+        for i in 0..moves {
+            let at = [(i % 390) as f64 + 0.5, (i % 290) as f64 + 0.25];
+            let t0 = Instant::now();
+            let target = p.h.comp.surface_under(id, at);
+            let t1 = Instant::now();
+            p.h.comp.pointer_motion(target, i as u32);
+            let t2 = Instant::now();
+            t_under.push(t1 - t0);
+            t_motion.push(t2 - t1);
+            if i % 10 == 0 {
+                let t3 = Instant::now();
+                p.h.comp.set_popup_constraint(id, Some(Rect::new(-1000 - (i % 64) as i32, -1000, 4000, 3000)));
+                t_constraint.push(t3.elapsed());
+            }
+            if i % 64 == 0 {
+                p.h.comp.flush();
+                p.clients[last].read();
+            }
+        }
+        println!("{n} programs, each a window with an open menu");
+        println!("  one program's commit (dispatch)      {}", pct(t_one));
+        println!("  presented + release + flush          {}", pct(t_back));
+        println!("  all programs commit, per commit      {}", pct(t_all));
+        println!("  surface_under                        {}", pct(t_under));
+        println!("  pointer motion + frame               {}", pct(t_motion));
+        println!("  popup constraint of a moving window  {}", pct(t_constraint));
+    }
+}
+
+/// The serial and new buffer of the last surface commit among `events` (drained).
+fn last_commit(events: &mut Vec<Event>) -> (CommitSerial, Option<BufferId>) {
+    let mut serial = CommitSerial(0);
+    let mut buffer = None;
+    for e in events.drain(..) {
+        if let Event::Commit(g) = e {
+            for sc in g.surfaces {
+                serial = sc.serial;
+                if let BufferUpdate::New(b) = sc.buffer {
+                    buffer = Some(b.id);
+                }
+            }
+        }
+    }
+    (serial, buffer)
+}
+
 #[test]
 #[ignore = "measurement; run under the measuring lock"]
 fn bench_input() {

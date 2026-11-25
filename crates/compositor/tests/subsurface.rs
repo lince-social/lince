@@ -239,3 +239,74 @@ fn the_whole_window_is_reported_in_paint_order() {
     assert_eq!(h.comp.surface_under(id, [12.0, 12.0]).map(|(_, p)| p), Some([2.0, 2.0]));
     assert_eq!(h.comp.surface_under(id, [6.0, 7.0]).map(|(_, p)| p), Some([1.0, 1.0]));
 }
+
+fn last_commit(events: &[Event]) -> Option<SurfaceCommit> {
+    events.iter().rev().find_map(|e| match e {
+        Event::Commit(c) => c.surfaces.last().cloned(),
+        _ => None,
+    })
+}
+
+/// A program's ordinary frame — a new buffer of the same size — changes no tree, so the commit
+/// path never recomputes or reports one; a new size does.
+#[test]
+fn a_new_frame_of_the_same_size_changes_no_tree() {
+    let mut h = Harness::new();
+    let mut c = h.client(ClientCaps::none());
+    let (surface, id) = mapped(&mut h, &mut c, (300, 200));
+    h.take();
+    let trees = |events: &[Event]| events.iter().filter(|e| matches!(e, Event::TreeChanged { .. } | Event::WindowTreeChanged { .. })).count();
+    for i in 0..3 {
+        let b = c.shm_buffer(300, 200, 0xff00_ff00, 10 + i);
+        surface.attach(Some(&b), 0, 0);
+        surface.damage_buffer(0, 0, 16, 16);
+        surface.commit();
+        h.roundtrip(&mut [&mut c]);
+        let events = h.take();
+        assert!(last_commit(&events).is_some(), "the frame is reported");
+        assert_eq!(trees(&events), 0, "frame {i} changed no tree");
+    }
+    let b = c.shm_buffer(320, 200, 0xff00_ff00, 20);
+    surface.attach(Some(&b), 0, 0);
+    surface.commit();
+    h.roundtrip(&mut [&mut c]);
+    let events = h.take();
+    let reported = events.iter().find_map(|e| match e {
+        Event::WindowTreeChanged { root, entries } if *root == id => Some(entries.clone()),
+        _ => None,
+    });
+    assert_eq!(reported, Some(vec![WindowSurface { surface: id, offset: [0, 0], size: [320, 200] }]));
+    assert_eq!(h.comp.window_tree(id), reported.unwrap_or_default());
+}
+
+/// A viewport's source reaches the Stage in buffer pixels; one outside the buffer is the
+/// protocol's `out_of_buffer` error.
+#[test]
+fn a_viewport_source_is_given_in_buffer_pixels_and_checked() {
+    let mut h = Harness::new();
+    let mut c = h.client(ClientCaps::none());
+    let (surface, _id) = mapped(&mut h, &mut c, (1920, 1088));
+    h.take();
+    // A decoder's buffer with 8 padding rows, cropped to its 1080 visible rows and shown at
+    // 1280 × 720.
+    let vp = c.state.g.viewporter.as_ref().expect("viewporter").get_viewport(&surface, &c.qh, ());
+    vp.set_source(0.0, 0.0, 1920.0, 1080.0);
+    vp.set_destination(1280, 720);
+    surface.commit();
+    h.roundtrip(&mut [&mut c]);
+    let sc = last_commit(&h.take()).expect("commit");
+    assert_eq!(sc.size, [1280, 720]);
+    assert_eq!(sc.buffer_source(), Some([0.0, 0.0, 1920.0, 1080.0]));
+    // Without a source the whole buffer is shown.
+    vp.set_source(-1.0, -1.0, -1.0, -1.0);
+    surface.commit();
+    h.roundtrip(&mut [&mut c]);
+    let sc = last_commit(&h.take()).expect("commit");
+    assert_eq!(sc.buffer_source(), None);
+    assert_eq!(sc.size, [1280, 720]);
+    // Past the buffer's last row.
+    vp.set_source(0.0, 8.0, 1920.0, 1088.0);
+    surface.commit();
+    let (interface, code) = client_protocol_error(&mut h, &mut c);
+    assert_eq!((interface.as_str(), code), ("wp_viewport", 2), "out_of_buffer");
+}

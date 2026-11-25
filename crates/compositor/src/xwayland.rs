@@ -187,6 +187,7 @@ impl State {
                 r.role = Some(Role::Popup);
             }
             self.x11_popups.insert(id, (parent, geometry));
+            self.index_popup(id);
             let root = self.popup_root(parent);
             let positioner = Positioner {
                 size: [g.size.w, g.size.h],
@@ -241,6 +242,7 @@ impl State {
             self.emit(Event::Unmapped { surface: id, role });
         }
         if self.x11_popups.remove(&id).is_some() {
+            self.unindex_popup(id);
             self.emit(Event::PopupDestroyed { surface: id });
             if let Some(root) = root.filter(|r| *r != id) {
                 self.dirty_windows.insert(root);

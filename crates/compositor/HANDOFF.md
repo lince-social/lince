@@ -113,4 +113,41 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
 
 ## 7. Progress this round
 
-- 25 Nov: this file written.
+- **25 Nov — this file** (`4d180de4`).
+- **The commit path audited** (P-04, S-11). Followed from `wl_surface.commit` (wayland-backend →
+  Smithay's transaction → `CompositorHandler::commit` → `build_commit` → `Event::Commit` →
+  the glue → `Stage::commit_explicit` → latch → flip → `presented`/`release_buffer`). Fixed here:
+  every commit recomputed its window's tree, scanning every popup of every program and
+  allocating three vectors (now only on a structural change, from a per-window popup index);
+  `surface_under`, called for every input event, recomputed the tree too (now the reported one);
+  `set_popup_constraint` scanned every popup; the per-surface feedback scanned every surface;
+  `dispatch()` made an `accept` and a client read each turn whether ready or not. In vendored
+  Smithay (V-01): every pointer, key and touch event upgraded every program's
+  `wl_pointer`/`wl_keyboard` (two backend locks each) before comparing clients. No waits:
+  nothing in the compositor blocks; readiness is the Stage's (implicit fence as a sync file in
+  its epoll; explicit acquire points as a DRM syncobj eventfd); release points are signalled,
+  never waited on. Found outside this crate and sent to `main` (render's and the Program's): see
+  "Outside this crate" below.
+- **Protocols for programs' performance:** `wp_tearing_control_v1` (own module) and
+  `wp_content_type_v1` (Smithay), double-buffered, delivered in `SurfaceCommit` (S-13);
+  `SurfaceCommit::buffer_source()` for viewport crops and the `out_of_buffer` check (S-12);
+  scan-out tranches intersected with the sampled formats (B-07). Already present before this
+  round and tested: `wp_viewporter`, `wp_fractional_scale_v1`, `zwp_relative_pointer_v1`.
+- **Xwayland without fork** (X-07): `posix_spawn` with `adddup2(fd, fd)` in vendored Smithay;
+  strace shows `clone3(CLONE_VM|CLONE_VFORK|CLONE_CLEAR_SIGHAND)` and the X11 test passes.
+- **Harness:** `src/bin/pacing-probe.rs` (feature `demo`), `scripts/programs-harness.py`,
+  `scripts/mpv-stats.lua`.
+
+### Outside this crate (sent to `main`)
+
+- Stage (render), `crates/stage/src/stage/windows.rs`, work proportional to every surface:
+  `surfaces_shown` per flip per output, `surfaces_want_frame` per clock decision,
+  `surfaces_completed` per completed frame, `refresh_foreign` (rebuild and sort) per latch;
+  `watch` searches its slots linearly; explicit sync imports the timeline (three ioctls) per
+  commit. S-10 (target time, FIFO) is not latched, so lince-next runs `content_timing: false`.
+  `TreeSurface` has no source rectangle: viewport crops show uncropped.
+- Program (`crates/next/src/programs.rs`): `program_input` searches every window and allocates
+  per input event; `commit` exports the implicit read fence even under explicit sync;
+  `PointerConstraintChanged`, the relative motion, `set_surface_scale` and the new hints are not
+  forwarded yet. `scripts/build-measure.sh` leaves `lince-compositor` and Smithay unoptimised in
+  the measured build.

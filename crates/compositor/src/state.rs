@@ -242,6 +242,14 @@ pub(crate) struct State {
     /// Windows whose whole tree must be recomputed, and the trees last reported.
     pub dirty_windows: HashSet<SurfaceId>,
     pub window_trees: HashMap<SurfaceId, Vec<crate::event::WindowSurface>>,
+    /// The popups (xdg and X11) of each window root, oldest first, and the root each popup is
+    /// filed under: a window's tree never looks at other windows' popups.
+    pub window_popups: HashMap<SurfaceId, Vec<SurfaceId>>,
+    pub popup_roots: HashMap<SurfaceId, SurfaceId>,
+    /// Surfaces by their protocol object, for lookups that must not lock the surface's state.
+    pub surface_by_object: HashMap<smithay::reexports::wayland_server::backend::ObjectId, SurfaceId>,
+    /// Reused by every subsurface-tree refresh, so a commit allocates nothing for it.
+    pub tree_scratch: Vec<TreeEntry>,
 }
 
 pub(crate) const CLOCK_MONOTONIC: u32 = 1;
@@ -316,6 +324,12 @@ impl State {
             dh.create_global::<State, WpCommitTimingManagerV1, _>(1, crate::timing::TimingGlobal);
             dh.create_global::<State, WpFifoManagerV1, _>(1, crate::timing::TimingGlobal);
         }
+        // Presentation hints for the Stage and the display host (`tearing`).
+        {
+            use smithay::reexports::wayland_protocols::wp::tearing_control::v1::server::wp_tearing_control_manager_v1::WpTearingControlManagerV1;
+            dh.create_global::<State, WpTearingControlManagerV1, _>(1, crate::tearing::TearingGlobal);
+        }
+        let _content_type = smithay::wayland::content_type::ContentTypeState::new::<State>(&dh);
         if config.explicit_sync {
             use smithay::reexports::wayland_protocols::wp::linux_drm_syncobj::v1::server::wp_linux_drm_syncobj_manager_v1::WpLinuxDrmSyncobjManagerV1;
             dh.create_global::<State, WpLinuxDrmSyncobjManagerV1, _>(1, crate::syncobj::SyncobjGlobal);
@@ -407,6 +421,10 @@ impl State {
             loop_handle,
             dirty_windows: HashSet::new(),
             window_trees: HashMap::new(),
+            window_popups: HashMap::new(),
+            popup_roots: HashMap::new(),
+            surface_by_object: HashMap::new(),
+            tree_scratch: Vec::new(),
         })
     }
 
@@ -492,7 +510,21 @@ pub(crate) fn build_feedback(cfg: &DmabufConfig) -> Result<smithay::wayland::dma
     let mut builder = DmabufFeedbackBuilder::new(cfg.main_device, formats(&cfg.formats));
     for t in &cfg.tranches {
         let flags = if t.scanout { TrancheFlags::Scanout } else { TrancheFlags::empty() };
-        builder = builder.add_preference_tranche(t.target_device, Some(flags), formats(&t.formats));
+        // Only what the Stage can also sample (B-07): a buffer made for a plane must still be
+        // composed whenever the plane cannot take it, and its import accepts nothing else.
+        let sampled: std::collections::BTreeMap<u32, Vec<u64>> = t
+            .formats
+            .iter()
+            .filter_map(|(fourcc, mods)| {
+                let ok = cfg.formats.get(fourcc)?;
+                let kept: Vec<u64> = mods.iter().copied().filter(|m| ok.contains(m)).collect();
+                (!kept.is_empty()).then_some((*fourcc, kept))
+            })
+            .collect();
+        if sampled.is_empty() {
+            continue;
+        }
+        builder = builder.add_preference_tranche(t.target_device, Some(flags), formats(&sampled));
     }
     builder.build().map_err(|e| Error::Dmabuf(e.to_string()))
 }
@@ -520,3 +552,4 @@ smithay::delegate_single_pixel_buffer!(State);
 smithay::delegate_xwayland_shell!(State);
 smithay::delegate_foreign_toplevel_list!(State);
 smithay::delegate_tablet_manager!(State);
+smithay::delegate_content_type!(State);

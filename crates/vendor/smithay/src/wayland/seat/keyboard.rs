@@ -155,14 +155,17 @@ pub(crate) fn for_each_focused_kbds<D: SeatHandler + 'static>(
 ) {
     if let Some(keyboard) = seat.get_keyboard() {
         let inner = keyboard.arc.known_kbds.lock().unwrap();
+        // lince: the client is compared before the upgrade, which locks the backend twice: this
+        // runs for every key over every program's keyboards.
+        let surface_id = surface.id();
         for kbd in &*inner {
+            if !kbd.id().same_client_as(&surface_id) {
+                continue;
+            }
             let Ok(kbd) = kbd.upgrade() else {
                 continue;
             };
-
-            if kbd.id().same_client_as(&surface.id()) {
-                f(kbd.clone())
-            }
+            f(kbd)
         }
     }
 }

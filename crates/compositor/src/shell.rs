@@ -241,11 +241,13 @@ impl State {
         }
         self.place_popup(id);
         self.announce_popup(id);
+        self.index_popup(id);
     }
 
     /// Re-places every reactive popup of a root after its constraint changed.
     pub(crate) fn reconstrain_popups(&mut self, root: SurfaceId) {
-        let ids: Vec<SurfaceId> = self.popups.keys().copied().filter(|p| self.popup_root(*p) == root).collect();
+        // Only this window's popups: the Stage may call this every frame while the window moves.
+        let Some(ids) = self.window_popups.get(&root).filter(|l| !l.is_empty()).cloned() else { return };
         for id in ids {
             let Some(rec) = self.popups.get(&id) else { continue };
             if !rec.positioner.reactive || !rec.popup.is_initial_configure_sent() {
@@ -403,6 +405,7 @@ impl State {
         if self.popups.remove(&id).is_some() {
             self.emit(Event::PopupDestroyed { surface: id });
         }
+        self.unindex_popup(id);
         self.layer_destroyed_id(id);
         self.lock_surfaces.remove(&id);
         self.lock_handles.remove(&id);
@@ -624,6 +627,7 @@ impl XdgShellHandler for State {
         if self.popups.remove(&id).is_some() {
             self.emit(Event::PopupDestroyed { surface: id });
         }
+        self.unindex_popup(id);
         self.dirty_windows.insert(root);
     }
 

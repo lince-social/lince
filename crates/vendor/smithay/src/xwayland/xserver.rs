@@ -12,14 +12,13 @@
 
 use std::{
     env,
-    ffi::OsStr,
-    os::fd::{BorrowedFd, OwnedFd},
+    ffi::{CString, OsStr, OsString},
+    os::fd::{AsFd, BorrowedFd, OwnedFd},
     os::unix::{
+        ffi::{OsStrExt, OsStringExt},
         io::{AsRawFd, RawFd},
         net::UnixStream,
-        process::CommandExt,
     },
-    process::{Child, Command},
     sync::{Arc, Mutex},
     thread,
 };
@@ -109,9 +108,15 @@ impl XWayland {
     ///   launching XWayland.
     /// - `open_abstract_socket` - Open an abstract socket as well as filesystem
     ///   sockets (only on available on Linux).
-    /// - `stdout, stderr` - Allows redirecting stdout and stderr of the
-    ///   XWayland process. XWayland output is rarely useful, so `Stdio::null()`
-    ///   is a good choice if you're not sure.
+    /// - `stdout, stderr` - Where the XWayland process writes its output; `None`
+    ///   is `/dev/null` (XWayland output is rarely useful). Its standard input
+    ///   is always `/dev/null`.
+    ///
+    /// lince: the server is started with `posix_spawn`, never `fork` (a fork copies the
+    /// compositor's page tables under its memory lock, about 10 ms per GB, stalling every thread
+    /// that faults meanwhile, and leaves copy-on-write faults behind). The descriptors XWayland
+    /// inherits get `posix_spawn_file_actions_adddup2(fd, fd)`, which clears close-on-exec in
+    /// the child only: no race with other threads, no helper process.
     /// - `user_data` - Allows mutating the `XWaylandClientData::user_data`-map
     ///   before the client is added to the wayland display. Useful for
     ///   initializing state for global filters.
@@ -126,8 +131,8 @@ impl XWayland {
         display: impl Into<Option<u32>>,
         envs: I,
         open_abstract_socket: bool,
-        stdout: impl Into<std::process::Stdio>,
-        stderr: impl Into<std::process::Stdio>,
+        stdout: Option<BorrowedFd<'_>>,
+        stderr: Option<BorrowedFd<'_>>,
         user_data: F,
     ) -> std::io::Result<(Self, Client)>
     where
@@ -146,59 +151,46 @@ impl XWayland {
         let (displayfd_recv, displayfd_send) =
             rustix::pipe::pipe_with(rustix::pipe::PipeFlags::NONBLOCK | rustix::pipe::PipeFlags::CLOEXEC)?;
 
-        let mut command = Command::new("Xwayland");
-
-        command
-            .stdout(stdout)
-            .stderr(stderr)
-            .arg(format!(":{}", display_number))
-            .arg("-verbose")
-            .arg("-rootless")
-            .arg("-terminate")
-            .arg("-wm")
-            .arg(x_wm_x11.as_raw_fd().to_string())
-            .arg("-displayfd")
-            .arg(displayfd_send.as_raw_fd().to_string());
-
+        let mut args: Vec<OsString> = vec![
+            "Xwayland".into(),
+            format!(":{}", display_number).into(),
+            "-verbose".into(),
+            "-rootless".into(),
+            "-terminate".into(),
+            "-wm".into(),
+            x_wm_x11.as_raw_fd().to_string().into(),
+            "-displayfd".into(),
+            displayfd_send.as_raw_fd().to_string().into(),
+        ];
         for socket in &listen_sockets {
-            command.arg("-listenfd").arg(socket.as_raw_fd().to_string());
+            args.push("-listenfd".into());
+            args.push(socket.as_raw_fd().to_string().into());
         }
 
         // Setup the environment; clear everything except PATH and XDG_RUNTIME_DIR.
-        command.env_clear();
-        for (key, value) in env::vars_os() {
-            if key.to_str() == Some("PATH") || key.to_str() == Some("XDG_RUNTIME_DIR") {
-                command.env(key, value);
-                continue;
-            }
+        let mut vars: Vec<(OsString, OsString)> = env::vars_os()
+            .filter(|(key, _)| key.to_str() == Some("PATH") || key.to_str() == Some("XDG_RUNTIME_DIR"))
+            .collect();
+        let mut set = |key: &OsStr, value: &OsStr| match vars.iter_mut().find(|(k, _)| k == key) {
+            Some(entry) => entry.1 = value.to_owned(),
+            None => vars.push((key.to_owned(), value.to_owned())),
+        };
+        set(OsStr::new("WAYLAND_SOCKET"), OsStr::new(&wl_x11.as_raw_fd().to_string()));
+        for (key, value) in envs {
+            set(key.as_ref(), value.as_ref());
         }
 
-        command.env("WAYLAND_SOCKET", format!("{}", wl_x11.as_raw_fd()));
-        command.envs(envs);
+        // The program is looked up in the PATH it will run with, as `Command` does.
+        let path = vars.iter().find(|(k, _)| k == "PATH").map(|(_, v)| v.clone()).unwrap_or_default();
+        let program = find_program(OsStr::new("Xwayland"), &path)
+            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "Xwayland not found on PATH"))?;
 
-        unsafe {
-            let wayland_socket_fd = wl_x11.as_raw_fd();
-            let wm_socket_fd = x_wm_x11.as_raw_fd();
-            let pipe_fd = displayfd_send.as_raw_fd();
-            let socket_fds: Vec<_> = listen_sockets.iter().map(|socket| socket.as_raw_fd()).collect();
-
-            command.pre_exec(move || {
-                // unset the CLOEXEC flag from the sockets we need to pass
-                // to xwayland.
-                unset_cloexec(wayland_socket_fd)?;
-                unset_cloexec(wm_socket_fd)?;
-                unset_cloexec(pipe_fd)?;
-                for &socket in socket_fds.iter() {
-                    unset_cloexec(socket)?;
-                }
-
-                Ok(())
-            });
-        }
+        let mut keep: Vec<BorrowedFd<'_>> = vec![wl_x11.as_fd(), x_wm_x11.as_fd(), displayfd_send.as_fd()];
+        keep.extend(listen_sockets.iter().map(|s| s.as_fd()));
 
         info!("spawning XWayland instance");
 
-        let child = command.spawn()?;
+        let child = spawn_without_fork(&program, &args, &vars, &keep, stdout, stderr)?;
 
         // SAFETY: RawFd's AsRawFd impl is infallible.
         let wrapper = unsafe { calloop::generic::FdWrapper::new(displayfd_recv.as_raw_fd()) };
@@ -378,7 +370,8 @@ pub struct XWaylandClientData {
     #[cfg(feature = "wayland_frontend")]
     pub compositor_state: CompositorClientState,
     data_map: UserDataMap,
-    child: Mutex<Option<Child>>,
+    /// lince: the server's process id (started with `posix_spawn`).
+    child: Mutex<Option<libc::pid_t>>,
 }
 
 impl ClientData for XWaylandClientData {
@@ -387,12 +380,15 @@ impl ClientData for XWaylandClientData {
             error!("Xwayland disconnected: {}", err);
         }
 
-        let mut child = self.child.lock().unwrap().take().unwrap();
+        let Some(pid) = self.child.lock().unwrap().take() else {
+            return;
+        };
         thread::spawn(move || {
-            if let Ok(status) = child.wait() {
-                if !status.success() {
-                    error!("Xwayland terminated: {}", status);
-                }
+            let mut status = 0;
+            // SAFETY: `pid` is the child this instance spawned and reaps exactly once.
+            let r = unsafe { libc::waitpid(pid, &mut status, 0) };
+            if r == pid && !(libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0) {
+                error!("Xwayland terminated: wait status {}", status);
             }
         });
     }
@@ -405,10 +401,95 @@ impl XWaylandClientData {
     }
 }
 
-/// Removes the `O_CLOEXEC` flag from a `RawFd`, causing it to leak when we
-/// `exec` XWayland
-unsafe fn unset_cloexec(fd: RawFd) -> std::io::Result<()> {
-    let fd = BorrowedFd::borrow_raw(fd);
-    rustix::io::fcntl_setfd(fd, rustix::io::FdFlags::empty())?;
-    Ok(())
+/// lince: the first executable `program` in `path` (`program` itself when it holds a slash).
+fn find_program(program: &OsStr, path: &OsStr) -> Option<CString> {
+    let executable = |p: &std::path::Path| {
+        let Ok(c) = CString::new(p.as_os_str().as_bytes()) else { return None };
+        rustix::fs::access(c.as_c_str(), rustix::fs::Access::EXEC_OK).ok()?;
+        p.is_file().then_some(c)
+    };
+    if program.as_bytes().contains(&b'/') {
+        return executable(std::path::Path::new(program));
+    }
+    env::split_paths(path).find_map(|dir| executable(&dir.join(program)))
+}
+
+/// lince: starts `program` with `posix_spawn` (glibc and musl use `CLONE_VM | CLONE_VFORK`: no
+/// copy of the page tables, the calling thread waits only until the child execs). The child gets
+/// `keep` at the same numbers with close-on-exec cleared (`adddup2(fd, fd)`, in the child only),
+/// standard input from `/dev/null`, standard output and error from `stdout`/`stderr` or
+/// `/dev/null`, an empty signal mask and SIGPIPE at its default. Returns the child's pid.
+fn spawn_without_fork(
+    program: &CString,
+    args: &[OsString],
+    vars: &[(OsString, OsString)],
+    keep: &[BorrowedFd<'_>],
+    stdout: Option<BorrowedFd<'_>>,
+    stderr: Option<BorrowedFd<'_>>,
+) -> std::io::Result<libc::pid_t> {
+    let cstring = |b: Vec<u8>| CString::new(b).map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidInput));
+    let argv: Vec<CString> = args.iter().map(|a| cstring(a.as_bytes().to_vec())).collect::<Result<_, _>>()?;
+    let envp: Vec<CString> = vars
+        .iter()
+        .map(|(k, v)| {
+            let mut kv = k.clone().into_vec();
+            kv.push(b'=');
+            kv.extend_from_slice(v.as_bytes());
+            cstring(kv)
+        })
+        .collect::<Result<_, _>>()?;
+    let mut argv_ptrs: Vec<*mut libc::c_char> = argv.iter().map(|a| a.as_ptr().cast_mut()).collect();
+    argv_ptrs.push(std::ptr::null_mut());
+    let mut envp_ptrs: Vec<*mut libc::c_char> = envp.iter().map(|e| e.as_ptr().cast_mut()).collect();
+    envp_ptrs.push(std::ptr::null_mut());
+
+    // A descriptor to keep cannot sit where the standard streams go (only possible in a process
+    // that closed them): its number is in the arguments, and the streams would replace it.
+    let fds: Vec<RawFd> = keep.iter().map(|fd| fd.as_raw_fd()).collect();
+    if fds.iter().any(|&fd| fd <= 2) {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "a descriptor to pass is a standard stream"));
+    }
+
+    let check = |r: libc::c_int| if r == 0 { Ok(()) } else { Err(std::io::Error::from_raw_os_error(r)) };
+    // SAFETY: the file actions and attributes are initialised before use and destroyed exactly
+    // once below; every pointer passed (paths, argv, envp) outlives the call, and argv and envp
+    // are null-terminated arrays of null-terminated strings.
+    unsafe {
+        let mut actions: libc::posix_spawn_file_actions_t = std::mem::zeroed();
+        check(libc::posix_spawn_file_actions_init(&mut actions))?;
+        let mut attr: libc::posix_spawnattr_t = std::mem::zeroed();
+        if let Err(e) = check(libc::posix_spawnattr_init(&mut attr)) {
+            libc::posix_spawn_file_actions_destroy(&mut actions);
+            return Err(e);
+        }
+        let null = c"/dev/null";
+        let mut prepare = || -> std::io::Result<()> {
+            check(libc::posix_spawn_file_actions_addopen(&mut actions, 0, null.as_ptr(), libc::O_RDONLY, 0))?;
+            for (target, given) in [(1, stdout), (2, stderr)] {
+                match given {
+                    Some(fd) => check(libc::posix_spawn_file_actions_adddup2(&mut actions, fd.as_raw_fd(), target))?,
+                    None => check(libc::posix_spawn_file_actions_addopen(&mut actions, target, null.as_ptr(), libc::O_WRONLY, 0))?,
+                }
+            }
+            for &fd in &fds {
+                // Equal descriptors: close-on-exec is cleared in the child (POSIX.1-2024).
+                check(libc::posix_spawn_file_actions_adddup2(&mut actions, fd, fd))?;
+            }
+            let mut empty: libc::sigset_t = std::mem::zeroed();
+            libc::sigemptyset(&mut empty);
+            check(libc::posix_spawnattr_setsigmask(&mut attr, &empty))?;
+            let mut defaults: libc::sigset_t = std::mem::zeroed();
+            libc::sigemptyset(&mut defaults);
+            libc::sigaddset(&mut defaults, libc::SIGPIPE);
+            check(libc::posix_spawnattr_setsigdefault(&mut attr, &defaults))?;
+            check(libc::posix_spawnattr_setflags(&mut attr, (libc::POSIX_SPAWN_SETSIGMASK | libc::POSIX_SPAWN_SETSIGDEF) as libc::c_short))
+        };
+        let mut pid: libc::pid_t = 0;
+        let result = prepare().and_then(|()| {
+            check(libc::posix_spawn(&mut pid, program.as_ptr(), &actions, &attr, argv_ptrs.as_ptr(), envp_ptrs.as_ptr()))
+        });
+        libc::posix_spawnattr_destroy(&mut attr);
+        libc::posix_spawn_file_actions_destroy(&mut actions);
+        result.map(|()| pid)
+    }
 }

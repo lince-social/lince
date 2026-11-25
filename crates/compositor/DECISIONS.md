@@ -30,6 +30,18 @@ something that stands in until a later round.
   bar, lock surface, cursor, drag icon) is named by its surface: there is no separate window id.
   Buffer descriptors follow the Stage's import interface exactly as the coordinator relayed it.
 
+- **P-04 — A commit costs the same whatever else runs** (round 3, the owner's park-mode rule:
+  "a commit is handled in constant time … no scan over items, no allocation that grows with the
+  number of windows"). Nothing on the path of a commit, a frame callback, a presentation or an
+  input event looks at other windows, popups or surfaces: window trees come from a per-window
+  index (S-11); `surface_under` reads the tree last reported; `set_popup_constraint` touches the
+  window's own popups; the per-surface dmabuf feedback is found by object. `dispatch()` reads its
+  own epoll set once and then touches only ready sources (no idle `accept`, no client read when
+  no client wrote). What remains proportional to the number of programs: wayland-backend's
+  `flush_clients` visits every client (a length check each, no system call), and Smithay walks
+  every program's `wl_pointer`/`wl_keyboard` per event comparing two integers (V-01). Measured at
+  1, 10 and 50 programs (`tests/bench.rs` `bench_scaling`, HANDOFF §7).
+
 ## Surfaces and commits
 
 - **S-01 — A commit group is one event** (gap). Smithay applies a synchronised subsurface's
@@ -96,6 +108,27 @@ something that stands in until a later round.
   time, and after the barrier of earlier content is cleared (at its presentation, or at a refresh
   while the surface is not visible), which gives one frame per refresh, in order (S-02).
 
+- **S-11 — Window trees are recomputed only when they change** (round 3, P-04). A commit marks
+  its window only when it changes what the tree reports: a buffer appears or goes away, a new
+  size, a new window geometry; subsurface trees are re-flattened into a reused buffer and
+  reported only when different; popups are filed under their window root when their parent is
+  known (`window_popups`), so a window's tree never looks at another's popups. An ordinary frame
+  — a new buffer of the same size — produces its `Commit` and nothing else (tested).
+
+- **S-12 — The sampled rectangle reaches the Stage in buffer pixels** (round 3, `wp_viewporter`).
+  `SurfaceCommit::buffer_source()` is the part of the buffer the surface shows, `[x, y, w, h]` in
+  buffer pixels as the client drew it (before `buffer_transform` is undone), `None` for the whole
+  buffer; the Stage samples exactly that, stretched to `size`. A video decoder's 1920 × 1088
+  buffer cropped to 1080 rows is the common case. A source outside the buffer is the protocol's
+  `out_of_buffer` error (Smithay leaves that check to the compositor).
+
+- **S-13 — Presentation hints travel with the commit** (round 3). `wp_tearing_control_v1` (own
+  module) and `wp_content_type_v1` (Smithay) are double-buffered like the rest of the state, so
+  `SurfaceCommit::presentation_hint` and `content_type` are the values that became current with
+  that content. Nothing is decided here: the physical host may flip asynchronously for an `Async`
+  surface while it is scanned out directly, and the Stage may favour planes for video and games.
+  A surface that never used either protocol gets no cached state of their kinds.
+
 ## Buffers
 
 - **B-01 — `wl_shm` is served here** (gap). Smithay keeps a pool's file descriptor private and the
@@ -136,6 +169,14 @@ something that stands in until a later round.
   formats on the scan-out device, flagged scan-out, preferred before the default tranches, while
   the surface could be scanned out; `None` returns it to the default feedback. A surface that asks
   for feedback later gets what the Stage set.
+
+- **B-07 — Scan-out tranches hold only what the Stage samples** (round 3). A preference
+  tranche (B-06, or `DmabufConfig::tranches`) is intersected with the verified formats before it
+  is sent: a buffer allocated for a plane must still be composed whenever the plane cannot take
+  it (the window is moved, covered, tilted), and the import accepts only verified formats anyway.
+  The data comes from the display host through the Stage: the plane's `IN_FORMATS`, the KMS
+  device's `dev_t` as `target_device`, `scanout: true`, given per surface while it is a direct
+  scan-out candidate (render's plane step).
 
 ## Windows, popups, bars
 
@@ -301,6 +342,16 @@ something that stands in until a later round.
   Keyboard focus also sets X input focus. Selections cross both ways through Smithay's window
   manager; an X11 program reads one only while one of its windows has the keyboard.
 
+- **X-07 — Xwayland is started without fork** (round 3; vendored Smithay, V-01). Smithay used a
+  `pre_exec` closure, which makes `std::process::Command` fork the compositor: copying the page
+  tables of a ~1 GB process under its memory lock takes about 10 ms per GB, stalls every thread
+  that faults meanwhile, and leaves copy-on-write faults behind. Now `posix_spawn` (glibc's
+  `CLONE_VM | CLONE_VFORK`, checked with strace) with `posix_spawn_file_actions_adddup2(fd, fd)`
+  for the descriptors Xwayland inherits, which clears close-on-exec in the child only: no race
+  with other threads' spawns, no helper process. Standard input is `/dev/null`; `stdout` and
+  `stderr` are descriptors or `/dev/null`; the signal mask is emptied and SIGPIPE reset. The
+  program is looked up in the PATH it runs with, as `Command` did.
+
 ## Capture
 
 - **C-01 — Nothing is captured until allowed** (`05u` #14, `01b` R5, `04c` C7.5, `02d` K3).
@@ -332,6 +383,16 @@ something that stands in until a later round.
 - **C-03 — Capture sizes** (gap). An output: its mode in pixels; a screencopy region: its logical
   size at the output's scale, clipped to the output. A window: its surface size at its preferred
   scale, so a viewport-scaled buffer is captured at the size it is shown.
+
+## Vendored Smithay
+
+- **V-01 — Patches to `crates/vendor/smithay`, each marked `// lince:`** (round 3).
+  1. `wayland/seat/{pointer,keyboard,touch}.rs`: the per-event loop over every program's
+     `wl_pointer`/`wl_keyboard`/`wl_touch` compares the client before upgrading the weak handle
+     (an upgrade takes the backend's lock twice). Behaviour unchanged.
+  2. `xwayland/xserver.rs`: `XWayland::spawn` starts the server with `posix_spawn` (X-07); its
+     `stdout`/`stderr` parameters are `Option<BorrowedFd>` (`None`: `/dev/null`) instead of
+     `Stdio`, and the client data keeps the pid, reaped on disconnect as before.
 
 ## Tests and demo
 

@@ -28,6 +28,7 @@ mod state;
 mod surface;
 mod syncobj;
 mod tablet;
+mod tearing;
 mod timing;
 mod types;
 mod window;
@@ -108,14 +109,26 @@ impl Compositor {
     /// Accepts new clients, handles every pending request, and sends what that produced.
     /// Never blocks.
     pub fn dispatch(&mut self) -> Result<(), Error> {
+        // One look at the compositor's own epoll set says which sources have work: the socket
+        // is accepted on, the clients read and the X11 loop run only when ready, so a turn costs
+        // one system call plus the work itself (a turn for one client's commit makes no `accept`
+        // and no wait on the X11 loop).
         let mut ready = [MaybeUninit::<epoll::Event>::uninit(); 8];
-        // The X11 window manager's loop is dispatched only when one of its sources is ready (it
-        // has no idle callbacks): a turn without X11 traffic costs no extra system call.
-        let loop_ready = match epoll::wait(&self.epoll, &mut ready, Some(&rustix::event::Timespec { tv_sec: 0, tv_nsec: 0 })) {
-            Ok((events, _)) => events.iter().any(|e| e.data.u64() == EPOLL_LOOP),
-            Err(_) => true,
-        };
-        if let Some(socket) = &self.socket {
+        let (mut socket_ready, mut display_ready, mut loop_ready) = (false, false, false);
+        match epoll::wait(&self.epoll, &mut ready, Some(&rustix::event::Timespec { tv_sec: 0, tv_nsec: 0 })) {
+            Ok((events, _)) => {
+                for e in events.iter() {
+                    match e.data.u64() {
+                        EPOLL_SOCKET => socket_ready = true,
+                        EPOLL_DISPLAY => display_ready = true,
+                        EPOLL_LOOP => loop_ready = true,
+                        _ => {}
+                    }
+                }
+            }
+            Err(_) => (socket_ready, display_ready, loop_ready) = (true, true, true),
+        }
+        if socket_ready && let Some(socket) = &self.socket {
             let mut accepted = Vec::new();
             while let Some(stream) = socket.accept()? {
                 accepted.push(stream);
@@ -123,9 +136,13 @@ impl Compositor {
             let caps = self.state.config.socket_caps;
             for stream in accepted {
                 self.insert_client(stream, caps)?;
+                // A new client may already have sent its first requests.
+                display_ready = true;
             }
         }
-        self.display.dispatch_clients(&mut self.state)?;
+        if display_ready {
+            self.display.dispatch_clients(&mut self.state)?;
+        }
         self.poll_xwayland();
         if loop_ready {
             let _ = self.event_loop.dispatch(Some(std::time::Duration::ZERO), &mut self.state);
@@ -152,8 +169,8 @@ impl Compositor {
             None,
             envs,
             true,
-            std::process::Stdio::null(),
-            std::process::Stdio::null(),
+            None,
+            None,
             |_| {},
         )?;
         let id = ClientId(self.state.next_id());
@@ -503,13 +520,13 @@ impl Compositor {
     /// Every visible surface of a window — subsurfaces, then popups with theirs — in paint order,
     /// offsets from the root surface's origin; as reported by [`Event::WindowTreeChanged`].
     pub fn window_tree(&self, root: SurfaceId) -> Vec<WindowSurface> {
-        self.state.window_tree(root)
+        self.state.window_entries(root).into_owned()
     }
 
     /// Offset of a surface inside its window (from the root surface's origin), for turning
     /// window-local coordinates into the surface's own during an implicit grab.
     pub fn surface_offset(&self, root: SurfaceId, surface: SurfaceId) -> Option<[i32; 2]> {
-        self.state.window_tree(root).into_iter().find(|e| e.surface == surface).map(|e| e.offset)
+        self.state.window_entries(root).iter().find(|e| e.surface == surface).map(|e| e.offset)
     }
 
     /// The flattened subsurface tree of a root, as last reported.

@@ -72,9 +72,28 @@ pub struct SurfaceCommit {
     /// content is cleared. Together they make one frame per refresh, in order.
     pub fifo_barrier: bool,
     pub fifo_wait: bool,
+    /// `wp_tearing_control_v1`: whether this content may be shown with tearing.
+    pub presentation_hint: PresentationHint,
+    /// `wp_content_type_v1`: what the content is (video, game, photo), as the program says.
+    pub content_type: ContentType,
 }
 
 impl SurfaceCommit {
+    /// The part of the buffer this surface shows, `[x, y, width, height]` in buffer pixels, as
+    /// the client drew it (before [`SurfaceCommit::buffer_transform`] is undone); `None` for the
+    /// whole buffer. A viewport source crops it (a video decoder's padding rows, a player's
+    /// crop); the Stage samples exactly this rectangle, stretched to [`SurfaceCommit::size`].
+    pub fn buffer_source(&self) -> Option<[f64; 4]> {
+        crate::geom::ContentGeometry {
+            buffer: self.buffer_size,
+            scale: self.buffer_scale,
+            transform: self.buffer_transform,
+            src: self.viewport_src,
+            dst: self.viewport_dst,
+        }
+        .buffer_source()
+    }
+
     /// Damage in buffer pixels as `[x, y, width, height]` rectangles; a full damage is the whole
     /// buffer, no buffer gives none.
     pub fn buffer_damage_rects(&self) -> Vec<[i32; 4]> {

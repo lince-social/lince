@@ -99,6 +99,7 @@ struct Raw {
     sync: Option<ExplicitSync>,
     release_unused: Vec<SyncPoint>,
     timing: crate::timing::TimingCached,
+    hints: (PresentationHint, ContentType),
 }
 
 fn read_current(states: &SurfaceData, role: Option<Role>, explicit_sync: bool, content_timing: bool) -> Raw {
@@ -177,6 +178,7 @@ fn read_current(states: &SurfaceData, role: Option<Role>, explicit_sync: bool, c
         true => std::mem::take(states.cached_state.get::<crate::timing::TimingCached>().current()),
         false => Default::default(),
     };
+    let hints = crate::tearing::current_hints(states);
     Raw {
         assignment,
         delta,
@@ -197,12 +199,15 @@ fn read_current(states: &SurfaceData, role: Option<Role>, explicit_sync: bool, c
         sync,
         release_unused,
         timing,
+        hints,
     }
 }
 
 impl State {
-    /// Turns the surface's newly current state into a [`SurfaceCommit`].
-    fn build_commit(&mut self, id: SurfaceId, surface: &WlSurface) -> Option<SurfaceCommit> {
+    /// Turns the surface's newly current state into a [`SurfaceCommit`], and says whether the
+    /// commit changed what its window's tree reports (a buffer appeared or went away, a new
+    /// size, a new window geometry). An ordinary new frame changes none of these.
+    fn build_commit(&mut self, id: SurfaceId, surface: &WlSurface) -> Option<(SurfaceCommit, bool)> {
         let role = {
             let rec = self.surfaces.get_mut(&id)?;
             if rec.role.is_none() {
@@ -232,6 +237,7 @@ impl State {
         };
 
         let rec = self.surfaces.get_mut(&id)?;
+        let had_buffer = rec.buffer.is_some();
         rec.serial += 1;
         let serial = rec.serial;
         match &update {
@@ -241,6 +247,12 @@ impl State {
         }
         let buffer_size = rec.buffer.map(|(_, s)| s).unwrap_or([0, 0]);
         let geo = ContentGeometry { buffer: buffer_size, scale: raw.scale, transform: raw.transform, src: raw.src, dst: raw.dst };
+        if raw.src.is_some() && rec.buffer.is_some() {
+            // `wp_viewport.out_of_buffer`: a source rectangle outside the content is a protocol
+            // error (the client is disconnected; this last commit is still reported whole).
+            let [cw, ch] = geo.content_size();
+            compositor::with_states(surface, |states| smithay::wayland::viewporter::ensure_viewport_valid(states, (cw, ch).into()));
+        }
         let key = (raw.scale, raw.transform, raw.src, raw.dst);
         let size = if rec.buffer.is_some() { geo.surface_size() } else { [0, 0] };
 
@@ -277,6 +289,7 @@ impl State {
             )
         };
 
+        let structural = rec.size != size || rec.window_geometry != raw.window_geometry || had_buffer != rec.buffer.is_some();
         rec.size = size;
         rec.input = raw.input.clone();
         rec.window_geometry = raw.window_geometry;
@@ -287,7 +300,7 @@ impl State {
             rec.feedbacks.push((serial, raw.feedbacks));
         }
 
-        Some(SurfaceCommit {
+        Some((SurfaceCommit {
             surface: id,
             serial: CommitSerial(serial),
             role,
@@ -316,7 +329,9 @@ impl State {
             target_time: raw.timing.target,
             fifo_barrier: raw.timing.set_barrier,
             fifo_wait: raw.timing.wait_barrier,
-        })
+            presentation_hint: raw.hints.0,
+            content_type: raw.hints.1,
+        }, structural))
     }
 
     /// Reports the group gathered so far as one [`Commit`].
@@ -332,17 +347,22 @@ impl State {
     }
 
     /// Recomputes the flattened tree of a root and reports it when it changed.
+    /// Runs at every commit that closes a group, so it allocates only when the tree changed.
     pub(crate) fn refresh_tree(&mut self, root: SurfaceId) {
         let Some(wl) = self.wl(root) else {
             self.trees.remove(&root);
             return;
         };
-        let entries = flatten_tree(&wl);
-        if self.trees.get(&root) != Some(&entries) {
+        let mut scratch = std::mem::take(&mut self.tree_scratch);
+        scratch.clear();
+        flatten_tree_into(&wl, &mut scratch);
+        if self.trees.get(&root).map(Vec::as_slice) != Some(scratch.as_slice()) {
+            let entries = scratch.clone();
             self.trees.insert(root, entries.clone());
             self.emit(Event::TreeChanged { root, entries });
             self.mark_window(root);
         }
+        self.tree_scratch = scratch;
     }
 
     /// Mapped or unmapped, for the roles that map.
@@ -523,9 +543,9 @@ impl State {
     }
 }
 
-/// Every surface of a subsurface tree in paint order with its offset from the root.
-pub(crate) fn flatten_tree(root: &WlSurface) -> Vec<TreeEntry> {
-    let mut out = Vec::new();
+/// Every surface of a subsurface tree in paint order with its offset from the root, appended
+/// to `out`.
+pub(crate) fn flatten_tree_into(root: &WlSurface, out: &mut Vec<TreeEntry>) {
     let root_id = root.id();
     compositor::with_surface_tree_upward(
         root,
@@ -542,7 +562,6 @@ pub(crate) fn flatten_tree(root: &WlSurface) -> Vec<TreeEntry> {
         },
         |_, _, _| true,
     );
-    out
 }
 
 fn own_offset(is_root: bool, states: &SurfaceData, parent: [i32; 2]) -> [i32; 2] {
@@ -576,6 +595,7 @@ impl CompositorHandler for State {
             s.data_map.insert_if_missing_threadsafe(|| SurfaceIdCell(id));
         });
         let client = surface.client().and_then(|c| self.client_id(&c)).unwrap_or(ClientId(0));
+        self.surface_by_object.insert(surface.id(), id);
         self.surfaces.insert(
             id,
             SurfaceRec {
@@ -624,10 +644,13 @@ impl CompositorHandler for State {
         // Role handshakes that must happen at this commit (initial configures).
         self.role_commit(id);
 
-        if let Some(sc) = self.build_commit(id, surface) {
+        if let Some((sc, structural)) = self.build_commit(id, surface) {
             self.pending_group.push(sc);
+            // A new frame of the same size changes no window tree: nothing to recompute.
+            if structural {
+                self.mark_window(id);
+            }
         }
-        self.mark_window(id);
         self.update_mapping(id);
         self.role_after_commit(id);
 
@@ -656,8 +679,10 @@ impl CompositorHandler for State {
                 }
             }
         }
+        self.surface_by_object.remove(&surface.id());
         self.trees.remove(&id);
         self.dirty_trees.remove(&id);
+        self.window_popups.remove(&id);
         self.popup_constraints.remove(&id);
         self.surface_feedback.remove(&id);
         if self.keyboard_target == Some(id) {
@@ -688,8 +713,8 @@ impl DmabufHandler for State {
         if self.surface_feedback.is_empty() {
             return None;
         }
-        let id = self.surfaces.iter().find(|(_, r)| r.wl == *surface).map(|(id, _)| *id)?;
-        self.surface_feedback.get(&id).cloned()
+        let id = self.surface_by_object.get(&surface.id())?;
+        self.surface_feedback.get(id).cloned()
     }
 
     fn dmabuf_imported(&mut self, _global: &DmabufGlobal, dmabuf: smithay::backend::allocator::dmabuf::Dmabuf, notifier: ImportNotifier) {

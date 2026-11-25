@@ -16,13 +16,20 @@ name = "compositor-demo"
 path = "src/bin/compositor-demo.rs"
 required-features = ["demo"]
 
+# Measures how a compositor paces a program (frame callbacks, presentation feedback): the same
+# binary under Niri and inside lince-next (HANDOFF §7).
+[[bin]]
+name = "pacing-probe"
+path = "src/bin/pacing-probe.rs"
+required-features = ["demo"]
+
 [features]
 default = []
 demo = ["dep:wayland-client", "dep:wayland-protocols"]
 
 [dependencies]
 smithay = { version = "=0.7.0", default-features = false, features = ["wayland_frontend", "xwayland"] }
-rustix = { version = "=1.1.6", features = ["event", "fs", "net", "pipe"] }
+rustix = { version = "=1.1.6", features = ["event", "fs", "net", "pipe", "time"] }
 # demo only
 wayland-client = { version = "=0.31.15", optional = true }
 wayland-protocols = { version = "=0.32.13", features = ["client", "staging", "unstable"], optional = true }

@@ -48,15 +48,18 @@ fn for_each_focused_touch<D: SeatHandler + 'static>(
 ) {
     if let Some(touch) = seat.get_touch() {
         let mut inner = touch.known_instances.lock().unwrap();
+        // lince: the client is compared before the upgrade, which locks the backend twice: this
+        // runs for every touch event over every program's touch objects.
+        let surface_id = surface.id();
         for (ptr, last_seq) in &mut *inner {
+            if !ptr.id().same_client_as(&surface_id) || !last_seq.map(|last| last < seq).unwrap_or(true) {
+                continue;
+            }
             let Ok(ptr) = ptr.upgrade() else {
                 continue;
             };
-
-            if ptr.id().same_client_as(&surface.id()) && last_seq.map(|last| last < seq).unwrap_or(true) {
-                *last_seq = Some(seq);
-                f(ptr.clone());
-            }
+            *last_seq = Some(seq);
+            f(ptr);
         }
     }
 }

@@ -48,6 +48,8 @@ use wayland_protocols::ext::session_lock::v1::client::{
     ext_session_lock_manager_v1, ext_session_lock_surface_v1, ext_session_lock_v1,
 };
 use wayland_protocols::wp::fractional_scale::v1::client::{wp_fractional_scale_manager_v1, wp_fractional_scale_v1};
+use wayland_protocols::wp::content_type::v1::client::{wp_content_type_manager_v1, wp_content_type_v1};
+use wayland_protocols::wp::tearing_control::v1::client::{wp_tearing_control_manager_v1, wp_tearing_control_v1};
 use wayland_protocols::wp::presentation_time::client::{wp_presentation, wp_presentation_feedback};
 use wayland_protocols::ext::image_capture_source::v1::client::{
     ext_image_capture_source_v1, ext_output_image_capture_source_manager_v1,
@@ -116,6 +118,8 @@ pub struct Globals {
     pub tablet_manager: Option<zwp_tablet_manager_v2::ZwpTabletManagerV2>,
     pub copy_capture: Option<ext_image_copy_capture_manager_v1::ExtImageCopyCaptureManagerV1>,
     pub output_capture: Option<ext_output_image_capture_source_manager_v1::ExtOutputImageCaptureSourceManagerV1>,
+    pub tearing: Option<wp_tearing_control_manager_v1::WpTearingControlManagerV1>,
+    pub content_type: Option<wp_content_type_manager_v1::WpContentTypeManagerV1>,
     /// Interface names the registry announced.
     pub names: Vec<String>,
 }
@@ -386,6 +390,22 @@ impl Client {
 }
 
 /// The compositor's id for a client surface: the newest `SurfaceCreated` of that client.
+/// Pumps until the client sees a protocol error; its interface and code.
+pub fn client_protocol_error(h: &mut Harness, c: &mut Client) -> (String, u32) {
+    for _ in 0..100 {
+        let _ = c.conn.flush();
+        h.pump();
+        let _ = c.queue.dispatch_pending(&mut c.state);
+        if let Some(guard) = c.queue.prepare_read() {
+            let _ = guard.read();
+        }
+        if let Some(e) = c.conn.protocol_error() {
+            return (e.object_interface, e.code);
+        }
+    }
+    panic!("no protocol error");
+}
+
 pub fn newest_surface(events: &[Event], client: ClientId) -> Option<SurfaceId> {
     events.iter().rev().find_map(|e| match e {
         Event::SurfaceCreated { surface, client: c } if *c == client => Some(*surface),
@@ -445,6 +465,8 @@ impl Dispatch<wl_registry::WlRegistry, ()> for TestState {
             "zwp_tablet_manager_v2" => g.tablet_manager = Some(reg.bind(name, 1, qh, ())),
             "ext_image_copy_capture_manager_v1" => g.copy_capture = Some(reg.bind(name, 1, qh, ())),
             "ext_output_image_capture_source_manager_v1" => g.output_capture = Some(reg.bind(name, 1, qh, ())),
+            "wp_tearing_control_manager_v1" => g.tearing = Some(reg.bind(name, 1, qh, ())),
+            "wp_content_type_manager_v1" => g.content_type = Some(reg.bind(name, 1, qh, ())),
             _ => {}
         }
     }
@@ -958,6 +980,10 @@ wayland_client::delegate_noop!(TestState: ignore zwp_pointer_gestures_v1::ZwpPoi
 wayland_client::delegate_noop!(TestState: ignore zwp_input_method_manager_v2::ZwpInputMethodManagerV2);
 wayland_client::delegate_noop!(TestState: ignore zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1);
 wayland_client::delegate_noop!(TestState: ignore zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1);
+wayland_client::delegate_noop!(TestState: ignore wp_tearing_control_manager_v1::WpTearingControlManagerV1);
+wayland_client::delegate_noop!(TestState: ignore wp_tearing_control_v1::WpTearingControlV1);
+wayland_client::delegate_noop!(TestState: ignore wp_content_type_manager_v1::WpContentTypeManagerV1);
+wayland_client::delegate_noop!(TestState: ignore wp_content_type_v1::WpContentTypeV1);
 
 macro_rules! no_events {
     ($($t:ty),*) => {$(

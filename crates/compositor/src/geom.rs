@@ -91,6 +91,43 @@ impl ContentGeometry {
     }
 }
 
+impl ContentGeometry {
+    /// The part of the buffer the surface shows, `[x, y, width, height]` in buffer pixels
+    /// (fractional under a viewport source), where the buffer lies as the client drew it, before
+    /// its transform is undone. `None` when the whole buffer is shown — no viewport source, or
+    /// one covering the content exactly. What the Stage samples: texture coordinates are this
+    /// divided by the buffer size, oriented by [`ContentGeometry::transform`].
+    pub fn buffer_source(&self) -> Option<[f64; 4]> {
+        let src = self.src?;
+        let [cw, ch] = self.content_size();
+        if src.x == 0.0 && src.y == 0.0 && src.w == f64::from(cw) && src.h == f64::from(ch) {
+            return None;
+        }
+        let s = f64::from(self.scale.max(1));
+        let scaled = [src.x * s, src.y * s, src.w * s, src.h * s];
+        let area = [f64::from(cw) * s, f64::from(ch) * s];
+        Some(transform_rectf_in(self.transform, scaled, area))
+    }
+}
+
+/// [`transform_rect_in`] for fractional rectangles `[x, y, w, h]`.
+pub fn transform_rectf_in(t: Transform, r: [f64; 4], area: [f64; 2]) -> [f64; 4] {
+    let [aw, ah] = area;
+    let [rx, ry, rw, rh] = r;
+    let (w, h) = if t.swaps_axes() { (rh, rw) } else { (rw, rh) };
+    let (x, y) = match t {
+        Transform::Normal => (rx, ry),
+        Transform::Rotate90 => (ah - ry - rh, rx),
+        Transform::Rotate180 => (aw - rx - rw, ah - ry - rh),
+        Transform::Rotate270 => (ry, aw - rx - rw),
+        Transform::Flipped => (aw - rx - rw, ry),
+        Transform::Flipped90 => (ah - ry - rh, aw - rx - rw),
+        Transform::Flipped180 => (rx, ah - ry - rh),
+        Transform::Flipped270 => (ry, rx),
+    };
+    [x, y, w, h]
+}
+
 fn covering(x0: f64, y0: f64, x1: f64, y1: f64) -> Rect {
     let (xa, xb) = if x0 <= x1 { (x0, x1) } else { (x1, x0) };
     let (ya, yb) = if y0 <= y1 { (y0, y1) } else { (y1, y0) };
@@ -220,6 +257,29 @@ mod tests {
         assert_eq!(g.buffer_to_surface(Rect::new(0, 0, 100, 100)), None);
         assert_eq!(g.buffer_to_surface(Rect::new(100, 100, 2, 2)), Some(Rect::new(0, 0, 1, 1)));
         assert_eq!(g.surface_to_buffer(Rect::new(0, 0, 50, 50)), Some(Rect::new(100, 100, 100, 100)));
+    }
+
+    #[test]
+    fn the_source_rectangle_is_given_in_buffer_pixels() {
+        // No viewport, or a source covering the content: the whole buffer.
+        assert_eq!(plain([1920, 1088], 1, Transform::Normal).buffer_source(), None);
+        let mut g = plain([200, 100], 2, Transform::Normal);
+        g.src = Some(RectF { x: 0.0, y: 0.0, w: 100.0, h: 50.0 });
+        assert_eq!(g.buffer_source(), None);
+        // A decoder's 1920 × 1088 buffer cropped to its 1080 visible rows, shown at 1280 × 720.
+        let mut v = plain([1920, 1088], 1, Transform::Normal);
+        v.src = Some(RectF { x: 0.0, y: 0.0, w: 1920.0, h: 1080.0 });
+        v.dst = Some([1280, 720]);
+        assert_eq!(v.buffer_source(), Some([0.0, 0.0, 1920.0, 1080.0]));
+        // At scale 2 the source is in logical units: twice as many buffer pixels.
+        g.src = Some(RectF { x: 10.0, y: 5.0, w: 20.5, h: 10.0 });
+        assert_eq!(g.buffer_source(), Some([20.0, 10.0, 41.0, 20.0]));
+        // Rotated 90°: the surface's top-left is the buffer's top-right.
+        let mut r = plain([60, 120], 1, Transform::Rotate90);
+        r.src = Some(RectF { x: 0.0, y: 0.0, w: 10.0, h: 20.0 });
+        assert_eq!(r.buffer_source(), Some([40.0, 0.0, 20.0, 10.0]));
+        let whole = r.surface_to_buffer(Rect::new(0, 0, 10, 20)).map(|b| [b.x, b.y, b.w, b.h].map(f64::from));
+        assert_eq!(r.buffer_source().map(|s| s.map(f64::round)), whole.map(|w| w.map(f64::round)), "agrees with the damage mapping");
     }
 
     #[test]

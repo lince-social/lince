@@ -230,14 +230,17 @@ impl WlPointerHandle {
 
     fn for_each_focused_pointer(&self, surface: &WlSurface, mut f: impl FnMut(WlPointer)) {
         let inner = self.known_pointers.lock().unwrap();
+        // lince: the client is compared before the upgrade, which locks the backend twice: this
+        // runs for every pointer event over every program's pointers.
+        let surface_id = surface.id();
         for ptr in &*inner {
+            if !ptr.id().same_client_as(&surface_id) {
+                continue;
+            }
             let Ok(ptr) = ptr.upgrade() else {
                 continue;
             };
-
-            if ptr.id().same_client_as(&surface.id()) {
-                f(ptr.clone())
-            }
+            f(ptr)
         }
     }
 }

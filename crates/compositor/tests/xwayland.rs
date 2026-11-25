@@ -190,3 +190,70 @@ fn x11_window_is_an_ordinary_window() {
     assert!(unmapped < end, "unmapped before destroyed");
     assert!(program.join().expect("program thread"), "the X11 program saw its window destroyed");
 }
+
+/// What starting Xwayland costs a large compositor process: the call's duration, and the longest
+/// stall another thread sees while it writes to its memory during the start (a fork copies the
+/// page tables under the memory lock and write-protects every page; `posix_spawn` does neither).
+/// Ignored by default; run in an optimized profile under the measuring lock.
+#[test]
+#[ignore = "measurement; run under the measuring lock"]
+fn bench_xwayland_start_in_a_large_process() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    let Some(dir) = xwayland_dir() else {
+        println!("skipped: no Xwayland");
+        return;
+    };
+    const GIB: usize = 1 << 30;
+    let resident_gib = std::env::var("LINCE_BENCH_GIB").ok().and_then(|s| s.parse().ok()).unwrap_or(1usize);
+    // Resident memory, as a running Stage holds.
+    let mut big = vec![0u8; resident_gib * GIB];
+    for i in (0..big.len()).step_by(4096) {
+        big[i] = 1;
+    }
+    let stop = Arc::new(AtomicBool::new(false));
+    let worst = Arc::new(AtomicU64::new(0));
+    let writer = {
+        let (stop, worst) = (stop.clone(), worst.clone());
+        std::thread::spawn(move || {
+            // A thread that keeps writing to its own pages, as the Stage's threads do.
+            let mut mine = vec![0u8; 256 << 20];
+            let mut last = Instant::now();
+            let mut i = 0usize;
+            while !stop.load(Ordering::Relaxed) {
+                mine[i] = mine[i].wrapping_add(1);
+                i = (i + 4096) % mine.len();
+                let now = Instant::now();
+                worst.fetch_max((now - last).as_nanos() as u64, Ordering::Relaxed);
+                last = now;
+            }
+            std::hint::black_box(&mine);
+        })
+    };
+    let mut times = Vec::new();
+    let mut stalls = Vec::new();
+    for _ in 0..5 {
+        let mut h = Harness::new();
+        std::thread::sleep(Duration::from_millis(50));
+        worst.store(0, Ordering::Relaxed);
+        let t0 = Instant::now();
+        h.comp.start_xwayland(Some(&dir)).expect("Xwayland");
+        times.push(t0.elapsed());
+        std::thread::sleep(Duration::from_millis(20));
+        stalls.push(Duration::from_nanos(worst.load(Ordering::Relaxed)));
+        // Let it come up, then end it with the compositor.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline && !h.take().iter().any(|e| matches!(e, Event::XwaylandReady { .. })) {
+            h.pump();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        drop(h);
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    stop.store(true, Ordering::Relaxed);
+    let _ = writer.join();
+    std::hint::black_box(&big);
+    big.clear();
+    let ms = |v: &[Duration]| v.iter().map(|d| format!("{:.2}", d.as_secs_f64() * 1e3)).collect::<Vec<_>>().join(" ");
+    println!("Xwayland start with {resident_gib} GiB resident: call ms [{}], longest stall of a writing thread ms [{}]", ms(&times), ms(&stalls));
+}

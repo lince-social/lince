@@ -170,15 +170,19 @@ fn surface_feedback_prefers_scanout_while_the_stage_could_scan_out() {
     let flags = |c: &Client, batch: u32| c.state.fb_tranche_flags.iter().filter(|(d, _)| *d == batch).map(|(_, f)| *f).collect::<Vec<_>>();
     assert_eq!(flags(&c, 0), vec![0], "the default feedback: one tranche, not scan-out");
 
-    // A scan-out candidate: the plane's format comes first, flagged scan-out.
+    // A scan-out candidate: the plane's format comes first, flagged scan-out — only what the
+    // Stage can also sample (Y-tiled XR24 and NV12 are not in its list), so a buffer made for
+    // the plane can still be composed when the plane cannot take it.
     let mut plane = BTreeMap::new();
-    plane.insert(XR24, vec![LINEAR]);
+    plane.insert(XR24, vec![LINEAR, 0x0100_0000_0000_0002]);
+    plane.insert(u32::from_le_bytes(*b"NV12"), vec![LINEAR]);
     h.comp
         .set_surface_dmabuf_feedback(id, Some(vec![DmabufTranche { target_device: DEV, scanout: true, formats: plane }]))
         .expect("feedback");
     h.deliver(&mut [&mut c]);
     assert_eq!(c.state.fb_done, 2);
     assert_eq!(flags(&c, 1), vec![1, 0], "scan-out tranche first, then the default one");
+    assert_eq!(c.state.fb_tranches[1].len(), 1, "the scan-out tranche keeps linear XR24 only");
 
     // No longer a candidate: back to the default feedback.
     h.comp.set_surface_dmabuf_feedback(id, None).expect("feedback");

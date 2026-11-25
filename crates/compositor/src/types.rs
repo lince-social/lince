@@ -709,6 +709,28 @@ impl DmabufConfig {
     }
 }
 
+/// How a surface's content may be presented (`wp_tearing_control_v1`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum PresentationHint {
+    /// Synchronised to the vertical blank: no tearing (the default).
+    #[default]
+    Vsync,
+    /// Shown as soon as possible; tearing is acceptable (a fullscreen game). The physical host
+    /// may flip asynchronously while the surface is scanned out directly.
+    Async,
+}
+
+/// What a surface shows, as its program says (`wp_content_type_v1`): the Stage and the display
+/// host may favour overlay planes and direct scan-out for video and games.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ContentType {
+    #[default]
+    None,
+    Photo,
+    Video,
+    Game,
+}
+
 /// A preference tranche of the dmabuf feedback.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DmabufTranche {

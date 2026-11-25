@@ -233,6 +233,33 @@ fn a_resize_saves_the_natural_size_then_the_position() {
 }
 
 #[test]
+fn a_pinned_element_saves_its_pin_with_its_anchor_kept_and_never_its_position() {
+    let (mut stage, mut content, _owner, note, rx) = saved_stage();
+    // The note pinned 16 px in from the bottom-right corner of the 800 × 480 screen: its box is
+    // 584–784 × 364–464.
+    let mut txn = Box::new(Txn { turn: 1, ..Default::default() });
+    txn.shell.push(ShellRequest::Pin { item: note, pin: Some(lince_wire::screen::ScreenPin { anchor: [1.0, 1.0], offset: [-16.0, -16.0], scale: 1.0 }) });
+    content.txn_tx.send(txn);
+    content.txn_tx.flush();
+    body_region(&mut stage, &mut content, 2, note, [200.0, 100.0]);
+    assert!(stage.settle(Duration::from_millis(20), Duration::from_secs(3)), "pinned and shown");
+    // A right drag by (−100, −50): the pin keeps its anchor and takes the offset of the new
+    // place, and that is all the batch says.
+    drag(&mut stage, button::RIGHT, [684.0, 414.0], [-100.0, -50.0]);
+    let pin = |offset: [f32; 2]| PlacementValue::Pin(Some(lince_scene::Pin { anchor: [1.0, 1.0], offset, scale: 1.0 }));
+    assert_eq!(next_batch(&rx).ops, vec![SceneOp::SetPlacement { pid: NOTE, value: pin([-116.0, -66.0]) }]);
+    // Resized in edit mode by its right edge (now at x = 684), 40 px wider: the natural size,
+    // then the pin whose corner moved with the edge.
+    stage.send(StageCtl::EditMode { on: true });
+    drag(&mut stage, button::LEFT, [680.0, 364.0], [40.0, 0.0]);
+    assert_eq!(
+        next_batch(&rx).ops,
+        vec![SceneOp::SetPlacement { pid: NOTE, value: PlacementValue::Natural([240.0, 100.0]) }, SceneOp::SetPlacement { pid: NOTE, value: pin([-76.0, -66.0]) }]
+    );
+    stage.stop().expect("clean stop");
+}
+
+#[test]
 fn spawned_comes_before_the_cards_configure_and_a_derived_cards_first_change_saves_its_member() {
     let (mut stage, mut content, owner, note, rx) = saved_stage();
     let row = |key: u64, order: u32| SpawnRow { key, record: key, order, group: [NO_GROUP, NO_GROUP], size: [200.0, 60.0], title: format!("card {key}").into(), colour: lince_wire::premul_rgba8(0x30, 0x40, 0x50, 0xFF) };

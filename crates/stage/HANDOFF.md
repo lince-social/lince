@@ -39,6 +39,8 @@ threads). Shared with render, additive edits only: `src/lib.rs`, `src/stage/mod.
 | Tooltips: hover events for `TOOLTIP` regions, the tooltip element placed above its control and hidden by the Stage | `shell/screen.rs`, `lince_wire::screen::place_tooltip` | built, tested (`tests/elements_null.rs`); DS-32 |
 | Value controls dragged by the Stage: the thumb moves in the frame, Content hears begin, moves and end | `stage/input.rs`, `lince_wire::hit::ValueTrack` | built, tested (`tests/input_null.rs`); DS-33 |
 | Static colliders on the wire for Dynamics (`StaticShape`, `DynCmd::SetStatic`); the sender is render's | `lince_wire::dynamics` | types and unit test |
+| Frame callbacks for Content's items (`ShellRequest::FrameRequest` → `UiEvent::Frame`): answered at once when the output has not answered the item for its newest vblank, else at its next presented vblank (a flip, or a vblank with nothing new); held while no output shows the item at Live; at most once per vblank; an idle output is armed for it, late-latched, and composes nothing | `shell/frames.rs`, `stage/input.rs` (`arm_idle_for_frame`); hooks in `stage/mod.rs` (`apply_txn`, `on_flip`) and `stage/compose.rs` (the idle path) | built, tested (`tests/frames_null.rs`, unit); DS-34 |
+| A pinned element's gesture saves its `Pin` (J-23): a move `{ Pin }`, a resize `{ Natural }` then `{ Pin }`, never `pos` | `shell/saved.rs` | built, tested (`tests/cards_null.rs`); DS-18 |
 
 ### Building and testing
 
@@ -49,7 +51,7 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   /home/user/git/lince-social/lince/.agents/reports/interface-architecture/tools/cargo-guarded.sh shell \
   test -p lince-stage --lib --test input_null --test shell_null --test elements_null --test host_null \
   --test cards_null --test graph_null --test overlay_null --test keyboard_null --test surfaces_null \
-  --test images_null --test null_host --test latency_null
+  --test images_null --test null_host --test latency_null --test frames_null
 ```
 
 and `clippy -p lince-stage -p lince-wire --all-targets` the same way. The `*_null` tests run the
@@ -59,25 +61,30 @@ measurement is an ignored test, run under the measuring lock (07 §4):
 
 ### Next steps, in order
 
-1. The Program's stalls (H3's zoom, the drag): read the overrun fields of DS-30 from a rerun. If
+1. Input-to-frame latency on the GPU hosts: the DS-23 split from render's proof on the headless
+   and nested hosts (`stage-proof pan --pointer HZ`, `typing`; the JSON's `input_latency`), three
+   runs under the lock, beside the null host's figures in DS-23.
+2. The selection model (`05al`): selection flag and list, Ctrl+right rectangle, companions, the
+   marks stream's outlines.
+3. Touch panning and multi-touch shell gestures on the canvas; the nested host's touch, gestures,
+   relative pointer and cursor shape.
+4. `InAreas` for grid and groups owners; dormant cards' titles drawn without Content.
+5. Placement rows recycled (known issue below); a recycled item must also `frames.forget` its
+   frame callback (DS-34).
+6. The Program's stalls (H3's zoom, the drag): read the overrun fields of DS-30 from a rerun. If
    the long units are blocked with major faults, the frontend's memory is being reclaimed; the
    remedy is at launch (its own cgroup with `memory.swap.max = 0` and `memory.low`, or
    `mlockall` with a memlock limit for the session), not in the frame code.
-2. Input-to-frame latency: the fixes the split points at (DS-23), then the same split on the
-   headless GPU host and the nested host (render's proof drives them).
-3. The selection model (`05al`): selection flag and list, Ctrl+right rectangle, companions, the
-   marks stream's outlines.
-4. Touch panning and multi-touch shell gestures on the canvas; the nested host's touch, gestures,
-   relative pointer and cursor shape.
-5. `InAreas` for grid and groups owners; dormant cards' titles drawn without Content.
-6. Saving the scene's `Pin` for pinned elements' gestures once the Program's scene type has the
-   offset.
 
 ### Known issues
 
 - Placement rows are never recycled (a hidden window or a despawned card keeps its row): declared
   elements are reused by declaring their id again.
 - `tests/images_null.rs` (render's) timed out once under load while the suite ran.
+- `tests/host_null.rs`'s cursor test fails with render's uncommitted cursor-only commits (DR-26,
+  25 November): on a host without a cursor plane the first offer takes the cursor update, so the
+  Program's `Cursor` query reads `Unchanged`. Render's to settle (give the update back when the
+  host refuses it, or change the test with DR-26).
 - The Program's smoke run of 24 November 22:12 (`target/next-runs/g-smoke/cards.json`) had
   compose units of 0.6–1.9 s whose frames used at most 18 ms of Stage CPU, with Content and
   Dynamics stalling in turn and the backend's SQLite taking 1–4 s per trivial statement: the

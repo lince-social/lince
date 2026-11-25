@@ -792,9 +792,10 @@ differently from what it says; **interim** something that stands in until a late
   any screen; pinned elements are placed again when the output or its usable rectangle changes.
   Unpinning puts the element back on the canvas at the world point under where it shows, scale 1.
   A popup moves into the screen that shows its control. A gesture that moves or resizes a pinned
-  element keeps its pin's anchor and takes the new offset; the Stage saves the scene's `Pin` for
-  it once the scene type carries the offset (the Program's change) and saves a resize's natural
-  size now; a pinned element's `pos` is never written. Requests from Content are applied, not
+  element keeps its pin's anchor and takes the new offset, and the Stage saves the scene's `Pin`
+  (J-23, 25 November): a move is `SetPlacement { Pin }`, a resize `{ Natural }` then `{ Pin }`, a
+  gesture that left the pin as it was saves no pin; a pinned element's `pos` is never written
+  (test: `cards_null`'s pinned element). Requests from Content are applied, not
   saved: an element's UI saves the scene op itself. **Known limit:** a workspace shown on two
   outputs at once places its pinned elements for the first of them; the later fix is render's
   per-view placement of pinned rows on the GPU (`05m` §11, "a fraction of the view, resolved on the

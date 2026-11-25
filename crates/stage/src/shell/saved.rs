@@ -5,7 +5,9 @@
 //!
 //! - **Saved placements** carry the persistent id the Program gave when it mapped them from the
 //!   saved scene (`set_item_pid`, `set_window_pid`; workspaces with `set_workspace_pid`). A move
-//!   is `SetPlacement { Pos }`; a resize is `SetPlacement { Natural }` then `{ Pos }`.
+//!   is `SetPlacement { Pos }`; a resize is `SetPlacement { Natural }` then `{ Pos }`. An element
+//!   pinned to the screen keeps its pin's anchor and takes the new offset: a move is `{ Pin }`, a
+//!   resize `{ Natural }` then `{ Pin }`, and its `pos` is never written (J-23, DS-18).
 //! - **Derived cards** (an Area's members placed by its arrangement) are not saved; the first
 //!   time the user moves or resizes one, the Stage creates its `Member { owner, key }` placement
 //!   (`AddPlacement`, a fresh id, stacked just above the nearest saved placement below it) and
@@ -157,12 +159,19 @@ impl<H: Host> Stage<H> {
     /// The scene operations of one placement's change, appended to `ops`.
     fn change_ops(&mut self, row: Row, resized: bool, ops: &mut Vec<SceneOp>) {
         if self.shell.placements.workspace.get(row as usize).is_some_and(|&w| self.is_screen_workspace(w)) {
-            // A pinned element: its pin keeps its anchor and takes the new place. Its `pos` is left
-            // alone; the scene's `Pin` is saved once it carries the offset (the Program's change).
-            let _pin = self.pinned_moved(row);
-            if resized && let Some(pid) = self.saved.pid(row) {
+            // A pinned element: its pin keeps its anchor and takes the new place, and that pin is
+            // what is saved (J-23); its `pos` is left alone. A resize saves the natural size first.
+            let before = self.row_pin(row);
+            let pin = self.pinned_moved(row);
+            let Some(pid) = self.saved.pid(row) else {
+                return;
+            };
+            if resized {
                 let h = self.shell.placements.half_ext[row as usize];
                 ops.push(SceneOp::SetPlacement { pid, value: PlacementValue::Natural([2.0 * h[0], 2.0 * h[1]]) });
+            }
+            if let Some(p) = pin.filter(|&p| Some(p) != before) {
+                ops.push(SceneOp::SetPlacement { pid, value: PlacementValue::Pin(Some(lince_scene::Pin { anchor: p.anchor, offset: p.offset, scale: p.scale })) });
             }
             return;
         }

@@ -128,15 +128,24 @@ causes), `StaticShape`, `StaticId`. The wire's dynamics vocabulary is re-exporte
 
 ## Next steps, in order
 
-1. Many cards changing size right after they are shown (natural sizes arriving late) jam the
+1. Rest after a drag is 2.63 s against the coordinator's target of about 1–2 s: after the
+   release, the drag's warmth fades in 1 s (D-38), damping needs about 0.9 s to bring the last
+   cards under the sleep speed, then 0.5 s of stillness before sleep (with or without a throw; a
+   0.5 s fade gave 2.45–2.63 s). Options: a shorter stillness before sleep (0.25 s) for cards
+   whose drag warmth has faded, or more damping as that warmth fades. Measure with
+   `dynamics-view --no-resize --drag 4 [--drop]` under the lock.
+2. Many cards changing size right after they are shown (natural sizes arriving late) jam the
    layout: R49's strongest repulsion meets deep overlaps and cards fly at thousands of units per
    second (rapier too). Best fixed upstream (natural sizes before the batch settles); here, a cap
    on layout-driven speed, or a softer law for overlapping pairs, would tame it.
-2. H1's random start leaves pairs of cards that began on top of each other locked under the
+3. H1's random start leaves pairs of cards that began on top of each other locked under the
    layout's compression (the product does not spawn that way, but a `Move` onto another card
    could); a recovery that can switch a deep contact's axis when its own is blocked would free
    them.
-3. Static shapes from the Stage (Stage · render) and a spatial world measured with them.
-4. The planar engine's broad phase rebuilds its whole list when anything moves past the skin;
+4. Static shapes from the Stage (Stage · render) and a spatial world measured with them.
+5. Solver trim: the four recovery passes per part visit every contact though only those
+   overlapping beyond the slop act; list those once per part (about 40,000 visits saved per
+   H1 step; the solver is 0.52 of H1's 0.92 ms).
+6. The planar engine's broad phase rebuilds its whole list when anything moves past the skin;
    with thousands of sleeping cards and one moving, a static/dynamic split would make that
    proportional to what moves.

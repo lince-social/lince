@@ -11,16 +11,16 @@
 #   - store the ambient conditions at the start and at the end of the batch;
 #   - every figure is taken three times (median and spread are computed by summarize.py).
 #
-# usage: measure.sh <out dir> <batch>        batch: headless | nested | variants | text | round
+# usage: measure.sh <out dir> <batch>        batch: headless | nested | variants | text | round | h2
 #        BIN=<path> overrides the proof binary (default target/next-stage/release/stage-proof)
 # Run from the repository root inside the development shell (it provides the Vulkan loader).
 set -u
 out=$1; batch=$2
 root=$(pwd)
-bin=${BIN:-$root/target/next-stage/release/stage-proof}
+bin=${BIN:-$root/target/next-render/release/stage-proof}
 scripts=$root/crates/stage/scripts
 lock=$root/target/.measuring.lock
-mine="workstream=stage"
+mine="workstream=render"
 tools=$root/.agents/reports/interface-architecture/tools
 mkdir -p "$out"
 
@@ -44,7 +44,7 @@ echo "lock held $(date +%T)"
 # Quiet enough to measure: the shared rule (no rustc, no other workstream's test binary for
 # 30 s). No temperature gate: the package temperature and the clocks are recorded with every
 # figure instead. After 20 minutes without quiet the lock is kept and `main` is told.
-if ! bash "$tools/wait-quiet.sh" stage 20; then
+if ! bash "$tools/wait-quiet.sh" render 20; then
   echo "no quiet 30 s in 20 minutes: keeping the lock"; trap - EXIT INT TERM; exit 3
 fi
 start=$(date +%s)
@@ -106,6 +106,15 @@ for rep in 1 2 3; do
       run_nested "nested-pan-$rep" pan --fullscreen --seconds 20
       rec=""; [ "$rep" = 1 ] && rec="--records $out/nested-typing-records.json"
       run_nested "nested-typing-$rep" typing --fullscreen --seconds 20 $rec
+      ;;
+    h2)
+      # The H2 fly-through (P4): paced at 60 Hz, then back to back (1000 Hz) for the cost.
+      [ "$rep" = 1 ] && rec="--records $out/h2-records.json"
+      run "h2-$rep" h2 --seconds 20 $rec
+      if [ "$rep" = 1 ] && [ "$last_code" != 0 ]; then
+        echo "the first run failed: giving the lock back"; rm -f "$lock"; trap - EXIT INT TERM; exit 4
+      fi
+      run "h2-b2b-$rep" h2 --seconds 8 --hz 1000
       ;;
     variants)
       # Back to back: a 1000 Hz headless output, so that frames follow each other at once,

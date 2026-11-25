@@ -337,13 +337,14 @@ impl<H: Host> Stage<H> {
         self.status.frames[o].fetch_add(1, Ordering::Relaxed);
 
         let spatial = super::spatial::output_is_spatial(&self.spatial, &self.outputs[o]);
+        let spatial_tier = views.iter().flatten().find_map(|vf| self.spatial.view(vf.id).map(|sv| sv.tier as u8));
         let class = if spatial { FrameClass::Spatial } else if recorded.region.is_full() { FrameClass::FullFlat } else { FrameClass::Partial };
         for vf in views.iter().flatten() {
             let super::spatial::Spatial { worlds, views: spatial_views } = &mut self.spatial;
             if let Some(sv) = spatial_views.iter_mut().find(|s| s.view == vf.id) {
                 sv.governor.submitted(serial, sv.predicted);
                 if sv.redraw_layer {
-                    sv.layer_shows = Some((sv.camera, sv.tier, worlds.get(sv.world).map(|w| w.world.serials).unwrap_or_default()));
+                    sv.layer_shows = Some((sv.camera, sv.tier, worlds.get(sv.world).map(|w| w.world.serials).unwrap_or_default(), sv.culled_uploads));
                     sv.redraw_layer = false;
                 }
             }
@@ -392,7 +393,7 @@ impl<H: Host> Stage<H> {
             covers_turn: self.covers_turn,
             target_vblank,
             class: class as u8,
-            tier: out.governor.tier,
+            tier: spatial_tier.unwrap_or(out.governor.tier),
             target_age: acquired.image.age,
             t_latch,
             t_built,
@@ -418,6 +419,11 @@ impl<H: Host> Stage<H> {
 
         // Follow-ups that need another frame or a wake.
         if self.text.has_pending() {
+            self.outputs[o].dirty = true;
+        }
+        if super::spatial::wants_frame(&self.spatial, &self.outputs[o]) {
+            // World data still on its way, or a layer drawn without the last of it.
+            self.outputs[o].damage.add_full();
             self.outputs[o].dirty = true;
         }
         self.status.text_quiet.store(self.text.is_quiet(), Ordering::Relaxed);
@@ -827,7 +833,7 @@ impl<H: Host> Stage<H> {
         let Gfx::Vulkan(vk) = gfx else {
             return Err(crate::gpu::GpuError::Missing("a Vulkan device".into()));
         };
-        let VulkanGfx { frames, bindings, pipelines, gpu } = &mut **vk;
+        let VulkanGfx { frames, bindings, pipelines, gpu: _ } = &mut **vk;
         // The GPU objects of spatial views, made on first use (before the encoder borrows them).
         let mut world_bytes = 0u64;
         for vf in views.iter().flatten() {
@@ -837,14 +843,9 @@ impl<H: Host> Stage<H> {
             let Some(scene) = spatial.worlds.get_mut(sv.world) else {
                 continue;
             };
-            if scene.gpu.is_none() {
-                let m = &scene.meshes;
-                let cap = |n: usize| (n as u64 * 3 / 2).max(1024);
-                scene.gpu = Some(crate::gpu::world::WorldBuffers::new(gpu, &pipelines.world, frames.staging_ring().buffer.handle, bindings.textures.empty_view(), cap(m.vertices.len()), cap(m.indices.len()), cap(scene.world.objects.len()), cap(scene.world.materials.len()))?);
-            }
-            if sv.layer.is_none() {
-                sv.layer = Some(crate::gpu::world::WorldLayerGpu::new(gpu, &mut bindings.textures, vf.target.width() as u32, vf.target.height() as u32)?);
-                sv.redraw_layer = true;
+            if scene.gpu.is_none() || sv.layer.is_none() {
+                // `spatial_frame` makes them; it could not (a device error): no world this frame.
+                continue;
             }
             world_bytes += super::spatial::WORLD_UPLOAD_BYTES + scene.world.objects.dirty().ranges().iter().map(|r| (r.end - r.start) as u64 * 72).sum::<u64>() + scene.world.materials.dirty().ranges().iter().map(|r| (r.end - r.start) as u64 * 64).sum::<u64>() + 64 * 1024;
         }

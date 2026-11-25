@@ -5,6 +5,7 @@
 //! and it is outside the design: its wake-ups are reported separately.
 
 pub mod device;
+pub mod h2;
 pub mod procfs;
 pub mod scenarios;
 

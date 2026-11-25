@@ -121,6 +121,10 @@ pub struct WorldScene {
     scratch: cull::Scratch,
     pub(crate) culled: cull::Culled,
     pub(crate) cmds: Vec<DrawIndexed>,
+    /// Counts the frames that handed mesh data to the GPU. A mesh is drawn from the frame after
+    /// its last range was handed over (the cull runs before the frame's uploads), so a layer drawn
+    /// at an older count may lack it.
+    pub(crate) uploads: u64,
 }
 
 impl std::fmt::Debug for WorldScene {
@@ -137,8 +141,11 @@ pub struct SpatialView {
     /// A scripted camera (the proof's H2 fly-through), started at this time.
     pub path: Option<(FlyPath, Ns)>,
     pub(crate) layer: Option<WorldLayerGpu>,
-    /// What the layer shows: the camera, the tier, the world's serials. `None`: nothing yet.
-    pub(crate) layer_shows: Option<(Camera, usize, Serials)>,
+    /// What the layer shows: the camera, the tier, the world's serials, its uploads count.
+    /// `None`: nothing yet.
+    pub(crate) layer_shows: Option<(Camera, usize, Serials, u64)>,
+    /// The world's uploads count the cull of this frame saw.
+    pub(crate) culled_uploads: u64,
     /// The tier this frame draws at, and whether its layer must be drawn.
     pub(crate) tier: usize,
     pub(crate) redraw_layer: bool,
@@ -185,7 +192,7 @@ fn same_camera(a: &Camera, b: &Camera) -> bool {
 impl<H: Host> Stage<H> {
     /// Adds a world the Stage can draw (the World workstream's model and meshes); its index.
     pub fn add_world(&mut self, world: World, meshes: Meshes) -> usize {
-        self.spatial.worlds.push(WorldScene { world, meshes, gpu: None, scratch: Default::default(), culled: Default::default(), cmds: Vec::new() });
+        self.spatial.worlds.push(WorldScene { world, meshes, gpu: None, scratch: Default::default(), culled: Default::default(), cmds: Vec::new(), uploads: 0 });
         self.spatial.worlds.len() - 1
     }
 
@@ -205,6 +212,7 @@ impl<H: Host> Stage<H> {
             path: None,
             layer: None,
             layer_shows: None,
+            culled_uploads: 0,
             tier: 0,
             redraw_layer: true,
             governor: SpatialGovernor::new(period),
@@ -244,6 +252,30 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    /// The GPU objects of spatial view `k` (its index among the spatial views): its world's
+    /// buffers and its layer, made on first use. Nothing on the null backend; after a device error
+    /// the view draws no world this frame and tries again the next.
+    fn ensure_world_gpu(&mut self, k: usize, target: crate::geom::IRect) {
+        let super::gfx::Gfx::Vulkan(vk) = &mut self.gfx else {
+            return;
+        };
+        let super::gfx::VulkanGfx { frames, bindings, pipelines, gpu } = &mut **vk;
+        let Spatial { worlds, views } = &mut self.spatial;
+        let sv = &mut views[k];
+        let Some(scene) = worlds.get_mut(sv.world) else {
+            return;
+        };
+        if scene.gpu.is_none() {
+            let m = &scene.meshes;
+            let cap = |n: usize| (n as u64 * 3 / 2).max(1024);
+            scene.gpu = WorldBuffers::new(gpu, &pipelines.world, frames.staging_ring().buffer.handle, bindings.textures.empty_view(), cap(m.vertices.len()), cap(m.indices.len()), cap(scene.world.objects.len()), cap(scene.world.materials.len())).ok();
+        }
+        if sv.layer.is_none() {
+            sv.layer = WorldLayerGpu::new(gpu, &mut bindings.textures, target.width() as u32, target.height() as u32).ok();
+            sv.layer_shows = None;
+        }
+    }
+
     /// Whether view `v` is spatial.
     pub fn is_spatial(&self, v: u32) -> bool {
         self.spatial.view(v).is_some()
@@ -270,6 +302,9 @@ impl<H: Host> Stage<H> {
                 }
             }
         }
+        // The world's buffers and this view's layer, on first use: before the view's uniform names
+        // the layer's depth.
+        self.ensure_world_gpu(k, target);
         let moving = self.spatial.moving(vi, now);
         let resting = !moving;
         let (cam, world_i) = (self.spatial.views[k].camera, self.spatial.views[k].world);
@@ -280,13 +315,15 @@ impl<H: Host> Stage<H> {
         let triangles = scene.culled.triangles;
         let overdraw = (scene.culled.covered_px / view_px.max(1.0)).clamp(1.0, 4.0);
         let serials = scene.world.serials;
+        let uploads = scene.uploads;
         let sv = &mut self.spatial.views[k];
+        sv.culled_uploads = uploads;
         let best = sv.governor.choose(&triangles, view_px, overdraw, false);
         let tier = if resting {
             // Rest refinement (C9.3): the best tier that fits, if the layer shows worse.
             let refined = sv.governor.choose(&triangles, view_px, overdraw, true);
             match sv.layer_shows {
-                Some((c, t, _)) if same_camera(&c, &cam) && t <= refined => t,
+                Some((c, t, _, _)) if same_camera(&c, &cam) && t <= refined => t,
                 _ => refined,
             }
         } else {
@@ -295,7 +332,7 @@ impl<H: Host> Stage<H> {
         sv.tier = tier;
         sv.predicted = sv.governor.predict(tier, &triangles, view_px, overdraw);
         sv.redraw_layer = match sv.layer_shows {
-            Some((c, t, s)) => !same_camera(&c, &cam) || t != tier || s != serials || sv.layer.as_ref().is_none_or(|l| !l.ready),
+            Some((c, t, s, u)) => !same_camera(&c, &cam) || t != tier || s != serials || u != uploads || sv.layer.as_ref().is_none_or(|l| !l.ready),
             None => true,
         };
         let redraw = sv.redraw_layer;
@@ -434,7 +471,11 @@ pub(super) fn record_world(enc: &mut crate::gpu::FrameEncoder<'_>, spatial: &mut
         regions.push(crate::gpu::CopyRegion { src, dst: range.start as u64 * size_of::<lince_world::gpu::MaterialGpu>() as u64, len: bytes.len() as u32 });
     }
     enc.copy_into(&wb.materials, &regions)?;
-    for up in scene.meshes.take_uploads(WORLD_UPLOAD_BYTES as usize) {
+    let ups = scene.meshes.take_uploads(WORLD_UPLOAD_BYTES as usize);
+    if !ups.is_empty() {
+        scene.uploads += 1;
+    }
+    for up in ups {
         let (bytes, dst, stride) = match up.buffer {
             lince_world::mesh::Buffer::Vertices => (scene.meshes.vertex_bytes(&up.range), &wb.vertices, size_of::<lince_world::gpu::Vertex>() as u64),
             lince_world::mesh::Buffer::Indices => (scene.meshes.index_bytes(&up.range), &wb.indices, 4),
@@ -460,6 +501,16 @@ pub(super) fn record_world(enc: &mut crate::gpu::FrameEncoder<'_>, spatial: &mut
     scene.culled.commands(sv.tier, &scene.meshes, &mut scene.cmds);
     let cmds_off = if scene.cmds.is_empty() { 0 } else { enc.staging().push_pod(&scene.cmds, 4)? };
     enc.world_pass(wb, layer, view_off, cmds_off, scene.cmds.len() as u32, extent)
+}
+
+/// Whether output `out` must compose again for its spatial views although nothing moved: mesh
+/// data still waits to be handed over, or the layer was drawn before the last of it was.
+pub(super) fn wants_frame(spatial: &Spatial, out: &OutputState) -> bool {
+    out.views.iter().any(|&v| {
+        spatial.view(v).is_some_and(|sv| {
+            spatial.worlds.get(sv.world).is_some_and(|w| w.meshes.pending_bytes() > 0 || sv.layer_shows.is_some_and(|l| l.3 != w.uploads))
+        })
+    })
 }
 
 /// Whether output `o` shows a spatial view.

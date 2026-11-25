@@ -759,6 +759,83 @@ pub fn typing(opts: &Options) -> Result<Value, String> {
     Ok(Value::Object(m))
 }
 
+/// `zoom`: H3's zoom (`04d` §3) over the settled H1 scene: from the overview into the card at
+/// the centre in 16 wheel steps of ×1.2 (0.164 → 3.0) 80 ms apart, rest until the text is exact,
+/// and back out the same way; repeated for the window. Reports the frames of the window and, per
+/// zoom in, the time from the last step to rest ("sharp at rest", budget about 190 ms).
+pub fn zoom(opts: &Options) -> Result<Value, String> {
+    let seconds = if opts.seconds > 0.0 { opts.seconds } else { 20.0 };
+    let mut rig = Rig::start(rig_config(opts))?;
+    let bring_up_ms = bring_up(&rig)?;
+    wait_shown(&mut rig)?;
+    let period = rig.info.outputs[0].period_ns;
+    let outputs = rig.info.outputs.len();
+    let info = rig.info.clone();
+    let step = |rig: &mut Rig, k: i32| rig.send(StageCtl::Camera { view: info.view, centre: info.centre, zoom: info.zoom * 1.2f64.powi(k) });
+    // Warm-up: one zoom in and out, so that the ladder buckets exist (their first use is the
+    // design's "first zoom" and is reported by the warm-up, not the window).
+    for k in (1..=16).chain((0..16).rev()) {
+        step(&mut rig, k);
+        sleep(0.08);
+    }
+    settle(&rig, outputs)?;
+    let a = sample(&rig);
+    // Per zoom in: the last step, and the moment the scene was found at rest.
+    let mut zooms: Vec<(Ns, Ns)> = Vec::new();
+    let deadline = std::time::Instant::now() + Duration::from_secs_f64(seconds);
+    while std::time::Instant::now() < deadline {
+        for k in 1..=16 {
+            step(&mut rig, k);
+            sleep(0.08);
+        }
+        let t_last = now_ns();
+        settle(&rig, outputs)?;
+        zooms.push((t_last, now_ns()));
+        for k in (0..16).rev() {
+            step(&mut rig, k);
+            sleep(0.08);
+        }
+        settle(&rig, outputs)?;
+    }
+    let b = sample(&rig);
+    let (threads, _) = thread_deltas(&a, &b);
+    let mut m = describe(&rig, "zoom");
+    let report = finish(rig, opts)?;
+    let stats = frame_stats(&report.stage.frames[0], a.t, b.t, period);
+    let share = stats["share_on_time_of_due"].as_f64().unwrap_or(0.0);
+    // The last frame composed after the last step is the one that shows the text at rest.
+    let to_rest_ms: Vec<f64> = zooms
+        .iter()
+        .map(|&(t_last, t_found)| {
+            let last = report.stage.frames[0].iter().filter(|r| r.t_latch >= t_last && r.t_latch < t_found).map(|r| r.t_committed).max().unwrap_or(t_last);
+            round(last.saturating_sub(t_last) as f64 / 1e6, 2)
+        })
+        .collect();
+    let worst_rest = to_rest_ms.iter().cloned().fold(0.0f64, f64::max);
+    m.insert(
+        "result".into(),
+        json!({
+            "window_s": round((b.t - a.t) as f64 * 1e-9, 3),
+            "busy_output": stats,
+            "zooms_in": to_rest_ms.len(),
+            "last_step_to_rest_ms": to_rest_ms,
+            "glyph_raster_requests_during_measurement": b.rasters - a.rasters,
+            "threads": threads,
+            "bring_up_ms": round(bring_up_ms, 1),
+            "notes": "Steps are camera jumps of ×1.2, not animated wheel glides; the window counts frames while zooming and while resting.",
+        }),
+    );
+    m.insert(
+        "criteria".into(),
+        json!({
+            "frames_on_time_at_least_97_percent": { "pass": share >= 0.97, "measured": share },
+            "sharp_at_rest_within_190_ms": { "pass": worst_rest <= 190.0, "measured_worst_ms": worst_rest },
+        }),
+    );
+    m.insert("totals".into(), tail(&report));
+    Ok(Value::Object(m))
+}
+
 /// Runs a scenario by name.
 pub fn run(name: &str, opts: &Options) -> Result<Value, String> {
     match name {
@@ -766,6 +843,67 @@ pub fn run(name: &str, opts: &Options) -> Result<Value, String> {
         "h1-synthetic" => h1_synthetic(opts),
         "pan" => pan(opts),
         "typing" => typing(opts),
-        other => Err(format!("unknown scenario {other:?}; expected idle, h1-synthetic, pan or typing")),
+        "h2" => h2(opts),
+        "zoom" => zoom(opts),
+        other => Err(format!("unknown scenario {other:?}; expected idle, h1-synthetic, pan, typing, zoom or h2")),
     }
+}
+
+/// `h2`: the H2 workload (`04d` §2, P4): the World workstream's H2 scene in a spatial view on
+/// the reference output E, its 30 slabs as faces, the scripted 60 s fly-through looping. The
+/// splat cloud is not drawn yet (its `over` pass is a later step), so the cloud is built small.
+/// Reports the frames of the measured window, the governor's tiers and the longest run of late
+/// frames (the gate: ≥ 97 % on time, never two late frames in a row).
+pub fn h2(opts: &Options) -> Result<Value, String> {
+    use crate::proof::device::spawn_headless;
+    let hz = opts.headless_hz.unwrap_or(60.0);
+    let period = (1e9 / hz).round() as u64;
+    let mut out = crate::host::headless::HeadlessOutput::reference_e();
+    out.period_ns = period;
+    let (stage_ends, content, _dynamics) = lince_wire::channels().map_err(|e| e.to_string())?;
+    std::mem::forget(content);
+    let scene_opts = lince_world::fixture::H2Options { splats: 40_000, ..Default::default() };
+    let t_build = std::time::Instant::now();
+    let (mut stage, _grants, built) = spawn_headless(vec![out], crate::stage::StageConfig::default(), stage_ends, move |s| {
+        let b = crate::proof::h2::build(s, 0, &scene_opts);
+        s.fly(b.view, Some(b.path.clone()));
+        b
+    })?;
+    let build_s = t_build.elapsed().as_secs_f64();
+    // Warm up: the world's meshes upload over the first frames.
+    std::thread::sleep(Duration::from_secs(3));
+    let t0 = now_ns();
+    std::thread::sleep(Duration::from_secs_f64(opts.seconds.max(1.0)));
+    let t1 = now_ns();
+    if let Some(path) = &opts.dump {
+        let bgra = stage.snapshot(0).ok_or("no snapshot")?;
+        let mut ppm = b"P6\n1920 1080\n255\n".to_vec();
+        for px in bgra.as_chunks::<4>().0 {
+            ppm.extend_from_slice(&[px[2], px[1], px[0]]);
+        }
+        std::fs::write(path, ppm).map_err(|e| e.to_string())?;
+    }
+    let report = stage.stop()?;
+    if let Some(path) = &opts.records {
+        let v = json!({ "frames": report.frames, "inputs": report.inputs });
+        std::fs::write(path, serde_json::to_vec(&v).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    }
+    let frames = &report.frames[0];
+    let window: Vec<&FrameRec> = frames.iter().filter(|r| r.t_latch >= t0 && r.t_latch < t1).collect();
+    let mut tiers = [0u32; 5];
+    for r in &window {
+        tiers[(r.tier as usize).min(4)] += 1;
+    }
+    Ok(json!({
+        "scenario": "h2",
+        "host": "headless",
+        "output": { "width": 1920, "height": 1080, "hz": hz },
+        "faces": built.faces.len(),
+        "scene_build_s": round(build_s, 2),
+        "measured_s": round((t1 - t0) as f64 / 1e9, 2),
+        "frames": frame_stats(frames, t0, t1, period),
+        "spatial_tiers": tiers,
+        "queue_priority": report.queue_priority,
+        "counters": report.counters,
+    }))
 }

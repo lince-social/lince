@@ -990,6 +990,17 @@ differently from what it says; **interim** something that stands in until a late
   (a newer picture never landed in 7 of 25 runs of images_null). `Surfaces::has_mail` covers the
   three. Test: images_null's replacement runs four rounds.
 
+- **DR-21 — A spatial view's world objects exist before its uniform names them; its layer is
+  drawn again once mesh data lands** (C9.2). The world's buffers and the view's layer were made
+  while recording, after the view's uniform had named texture 0 as the layer's depth, so the
+  first frame's faces were tested against nothing. With nothing moving, no second frame came:
+  the spatial_gpu test saw a face drawn over the box in front of it. `spatial_frame` makes them
+  now. The cull runs before the frame hands mesh data over, so a layer drawn in the frame that
+  uploads a mesh lacks it. The layer remembers the world's uploads count it was culled at, and
+  an output composes again (full damage) while mesh data waits or while its layer is older than
+  the last upload. Test: spatial_gpu (a face over its coplanar slab, hidden per pixel by a box;
+  H2's first face on its slab).
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

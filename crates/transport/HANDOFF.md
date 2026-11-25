@@ -46,7 +46,9 @@ replay), `backlog`, `arranged`, `subscription_batches`; `engine` edit-journal an
 package D are listed at the end of DECISIONS-BUS.md (a recurrence test, four `record_edits` tests,
 `supply_trail`); they fail identically on the parent of d13378ff.
 
-Measured (DECISIONS-BUS D4 and D6, debug builds, conditions there):
+Measured (DECISIONS-BUS D1, D4 and D6, debug builds, conditions there):
+- opening the edit journal after a session of 20 title edits: 2.1 s → 7 ms (applied edits are
+  skipped by their stored result; 25 November, the Program's slow Cell opens);
 - query runs for 8 edits over 16 subscriptions of 1,000 Records: 60 before, 25 full runs and 9 row
   re-reads after;
 - a keystroke on a 100 KB text: the guard's share 43.9 ms → 1.8 ms; the client-delta apply p50
@@ -99,3 +101,5 @@ benchmarks are ignored tests, run under the measuring lock:
 2. Typing through the adapter is measured (DECISIONS-BUS "The adapter round" 6: keystroke to
    journaled p50 about 6 ms, to applied 18 ms on a 100 KB body, debug); remeasure after changes.
 3. When the owner's priority allows: coalesce body persistence (above), then D8.
+4. A document's first load measures its whole history (about 100 ms for 220 changes, debug): store
+   the measurement with the snapshot so the first edit after an open does not pay it.

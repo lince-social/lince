@@ -188,11 +188,25 @@ messages and costs the Cell at most 8 + 1 evaluations of that query.
    between the flush and the apply, finds the receipt and returns the stored result: no second
    effect. No lookup happens before journaling: the hot path stays one append.
 
-4. **Recovery.** Opening the journal replays every readable frame, in order, then empties the file.
-   A frame cut short or failing its checksum (8 bytes of SHA-256) ends the readable journal: it can
-   only be the tail of an interrupted write, and an edit whose append did not return was never
-   reported saved. While running, the file is emptied when everything in it has been applied and it
-   has grown past 4 MiB.
+4. **Recovery.** Opening the journal applies, in order, every readable frame whose change has no
+   stored result, then empties the file. A frame cut short or failing its checksum (8 bytes of
+   SHA-256) ends the readable journal: it can only be the tail of an interrupted write, and an
+   edit whose append did not return was never reported saved. While running, the file is emptied
+   when everything in it has been applied and it has grown past 4 MiB, so at an open it holds the
+   last run's edits, nearly always all applied.
+
+   **An edit applied before the stop is skipped (25 November).** Every change commits its stored
+   result (`record_change_receipt`, R18) with itself, so one indexed lookup tells a replay what was
+   applied. First built, open applied every frame again; a text edit applied again loaded its
+   document and re-measured its history before finding its stored result, and dropped the
+   document from the cache, so each of a session's edits paid that load once more. The Program
+   measured a Cell open of 5.9–9.3 s after a session of 20 title edits, against 1.32 s without.
+   Repeating a text change (`apply_text_change_as`) now also looks up the stored result before
+   loading anything. Measured (`tests/journal_open.rs`, debug, quiet, under the lock, 20 journaled
+   title edits on a title with 220 changes of history; before / after, three runs each, round
+   robin): opening the journal 2,136, 2,091, 2,124 ms → 51, 5.1, 6.9 ms. The first read of the
+   document afterwards costs about 100 ms either way: loading a document measures its whole
+   history once per process, a cost for the first edit that a stored measurement could remove.
 
 5. **Never behind the engine gate.** A local session's `edit` bypasses the engine's access gate (as
    Fiote and speech requests already do): journaling touches no database state, so it never waits

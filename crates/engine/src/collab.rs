@@ -739,6 +739,23 @@ impl crate::Engine {
             let permission_check = crate::performance::Span::new("record-text-permissions-await");
             let permissions = self.record_text_permissions(actor, uid).await?;
             drop(permission_check);
+            if let Some((id, payload)) = receipt {
+                // A change applied before (a request repeated, an edit journaled before a
+                // restart) has its stored result: answered without loading the document.
+                let original: Option<String> = store::sqlx::query_scalar(
+                    "SELECT payload FROM record_change_receipt WHERE actor = ? AND change_uid = ?",
+                )
+                .bind(actor.unwrap_or(""))
+                .bind(id)
+                .fetch_optional(&self.store.pool)
+                .await?;
+                if let Some(original) = original {
+                    if original != payload {
+                        return Err(refused("Change identity was already used for another edit"));
+                    }
+                    return Ok(Vec::new());
+                }
+            }
             if update.len() > limits().delta_bytes * 2 {
                 return Err(refused("edit is too large"));
             }

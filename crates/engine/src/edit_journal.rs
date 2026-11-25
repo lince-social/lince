@@ -217,9 +217,12 @@ pub fn read(path: &Path) -> io::Result<Vec<Entry>> {
 }
 
 impl Engine {
-    /// Opens the edit journal in `directory`, applies again the edits a
-    /// previous run journaled, empties it, and makes it the save point of
-    /// [`Engine::journal_edit`]. Returns how many edits were replayed.
+    /// Opens the edit journal in `directory`, applies the edits a previous run
+    /// journaled and did not apply (a stop between the journal's flush and the
+    /// apply), empties it, and makes it the save point of
+    /// [`Engine::journal_edit`]. An edit applied before has its stored result
+    /// (R18) and is skipped without loading its document. Returns how many
+    /// edits were applied.
     ///
     /// # Errors
     /// Fails when the directory or the file cannot be opened, or a journal is
@@ -228,8 +231,12 @@ impl Engine {
         std::fs::create_dir_all(directory).map_err(io_error)?;
         let path = directory.join(FILE);
         let replay = read(&path).map_err(io_error)?;
-        let replayed = replay.len();
+        let mut replayed = 0;
         for entry in replay {
+            if applied_before(self, &entry).await? {
+                continue;
+            }
+            replayed += 1;
             if let Err((message, _)) = apply(self, entry).await {
                 tracing::warn!(%message, "A journaled edit was refused when it was applied again");
             }
@@ -398,6 +405,19 @@ async fn applier(
             let _ = sender.send(applied);
         }
     }
+}
+
+/// Whether an entry's change has its stored result: it was applied before the
+/// Cell stopped (the result is committed with the change, R18).
+async fn applied_before(engine: &Engine, entry: &Entry) -> Result<bool, EngineError> {
+    let found: Option<i64> = store::sqlx::query_scalar(
+        "SELECT 1 FROM record_change_receipt WHERE actor = ? AND change_uid = ?",
+    )
+    .bind(entry.actor.as_deref().unwrap_or(""))
+    .bind(&entry.request.id)
+    .fetch_optional(&engine.store.pool)
+    .await?;
+    Ok(found.is_some())
 }
 
 async fn apply(engine: &Engine, entry: Entry) -> Applied {

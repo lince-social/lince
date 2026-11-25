@@ -201,7 +201,11 @@ async fn a_crash_between_flush_and_apply_loses_nothing_and_applies_nothing_twice
 
     let engine = engine_at(directory.path()).await;
     let facts_before = facts(&engine).await;
-    assert_eq!(engine.open_edit_journal(&journal).await.unwrap(), 3);
+    assert_eq!(
+        engine.open_edit_journal(&journal).await.unwrap(),
+        2,
+        "the edit applied before the crash is skipped"
+    );
     assert_eq!(quantity(&engine, &first).await, "7", "the journaled edit is applied");
     let work = store::records::get_extension(&engine.store.pool, &second, "work")
         .await

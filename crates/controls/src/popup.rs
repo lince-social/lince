@@ -2,9 +2,10 @@
 //! screen, above everything it overlaps (`05am` §3 steps 4 and 7: "a popup is published; it is a
 //! layer above the item"; `05k`: the Stage owns the popup's placement).
 //!
-//! Opening one declares its item and builds it at once, in the handler that opens it, so the next
-//! key already finds its rows (`05d` §7); the Stage places it next to its control (`World::popup`)
-//! and keeps it there while the control moves. One chain of popups is open at a time: opening a
+//! Opening one declares its item (`World::declare`: the Stage makes its placement with no round
+//! trip) and builds it at once, in the handler that opens it, so the next key already finds its
+//! rows (`05d` §7); the Stage places it next to its control (`World::popup`) and keeps it there
+//! while the control moves. One chain of popups is open at a time: opening a
 //! popup from a control that is not inside an open popup closes the others; a popup opened from
 //! inside another (a nested picker) closes only what was above its parent. A popup closes with its
 //! control, on a press outside the chain (`ShellEvent::PopupDismissed`), and with Escape on any of
@@ -13,8 +14,8 @@
 use crate::screen;
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
-use lince_content::vocab::{ItemId, PopupSide};
-use lince_content::world::{Builder, ShellEvent, World};
+use lince_content::vocab::{ItemId, PopupSide, Pose};
+use lince_content::world::{Builder, DeclareAt, ShellEvent, World};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -31,6 +32,20 @@ struct Open {
 thread_local! {
     static OPEN: RefCell<Vec<Open>> = const { RefCell::new(Vec::new()) };
     static LISTENING: Cell<bool> = const { Cell::new(false) };
+    /// Closed popups' ids, with the turn time they closed at: the Stage never recycles a
+    /// placement's row, so the next popup takes a closed one's id (not in the turn that closed it).
+    static FREE: RefCell<Vec<(ItemId, u64)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// An id for a new popup: a closed popup's, else a fresh one from the Stage's blocks.
+fn take_id(w: &mut World) -> ItemId {
+    let now = w.now_ns;
+    let reused = FREE.with(|f| {
+        let mut f = f.borrow_mut();
+        let i = f.iter().position(|&(_, t)| t != now)?;
+        Some(f.swap_remove(i).0)
+    });
+    reused.or_else(|| w.alloc_item()).unwrap_or_else(screen::next_item)
 }
 
 /// How a popup is shown.
@@ -70,15 +85,18 @@ pub fn open(w: &mut World, anchor: NodeIdx, def: PopupDef, build: Builder, on_cl
     // every open popup first.
     let keep = OPEN.with(|o| o.borrow().iter().position(|p| p.popup == anchor_item).map_or(0, |i| i + 1));
     close_from(w, keep);
-    let popup = w.alloc_item().unwrap_or_else(screen::next_item);
-    w.add_item(popup, &def.title, build);
-    // Laid out at its size from its first turn, before the Stage configures it.
-    if let Some(it) = w.items.get_mut(&popup) {
-        it.size = def.size;
-    }
+    // Nothing is declared for a control that has no region (gone, or not laid out yet).
+    w.region_of(anchor)?;
+    let popup = take_id(w);
+    // Its placement, made by the Stage with no round trip and laid out at its size at once; the
+    // Stage moves it into the screen of its control's output when it places it there (workspace
+    // 0 only names a workspace that exists).
+    w.declare(popup, &def.title, build, DeclareAt { workspace: 0, pose: Pose::flat(0.0, 0.0), size: def.size, layer: def.layer });
     w.build_item(popup);
     if !w.popup(popup, anchor, def.size, def.side, def.layer) {
         w.remove_item(popup);
+        w.close_popup(popup);
+        FREE.with(|f| f.borrow_mut().push((popup, w.now_ns)));
         return None;
     }
     OPEN.with(|o| o.borrow_mut().push(Open { popup, anchor_item, on_close }));
@@ -145,6 +163,7 @@ fn close_from(w: &mut World, i: usize) {
         let Some(p) = top else { break };
         w.remove_item(p.popup);
         w.close_popup(p.popup);
+        FREE.with(|f| f.borrow_mut().push((p.popup, w.now_ns)));
         if let Some(f) = p.on_close {
             f(w);
         }

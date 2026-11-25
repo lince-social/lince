@@ -161,7 +161,8 @@ pub fn on_key(w: &mut World, n: NodeIdx, f: impl Fn(&mut World, NodeIdx, u32, bo
 }
 
 /// A region that takes presses without acting on them: the canvas below does not get them (a
-/// panel's background, a dialog's card).
+/// panel's background, a dialog's card). It is the element's body: in edit mode a press there moves
+/// the element, while a press on a control (a CLICK, TEXT or FOCUSABLE region) reaches the control.
 pub fn block_input(w: &mut World, n: NodeIdx) {
     w.rows.handlers.entry(n).or_default();
     let item = w.rows.item[n as usize];

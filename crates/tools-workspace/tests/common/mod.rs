@@ -64,7 +64,7 @@ pub struct Rig {
     pub shown: Vec<ItemId>,
     /// Pinned elements covering the whole output rather than the usable rectangle.
     pub output_cover: Vec<ItemId>,
-    /// Elements pinned as a box: (item, anchor, offset, size).
+    /// Elements pinned to the screen.
     pub pins: Vec<Pin>,
     /// Modal items, oldest first.
     pub modal: Vec<ItemId>,
@@ -231,9 +231,7 @@ impl Rig {
             self.covers.push((*id, vis));
             match placement {
                 lince_tools_workspace::Placement::Fill(lince_content::vocab::CoverRect::Output) => self.output_cover.push(*id),
-                lince_tools_workspace::Placement::Pin { anchor, offset, size } => {
-                    self.pins.push((*id, anchor, offset, size));
-                }
+                lince_tools_workspace::Placement::Pin { pin, size } => self.pins.push((*id, pin, size)),
                 _ => {}
             }
         }
@@ -265,11 +263,9 @@ impl Rig {
             let hidden = self.d.items.get(&item).is_some_and(|i| i.pos[0] < -1e5);
             let r = if self.output_cover.contains(&item) {
                 [0.0, 0.0, self.d.output[0], self.d.output[1]]
-            } else if let Some(&(_, a, o, s)) = self.pins.iter().find(|p| p.0 == item) {
-                // The pin's rule: the point at fraction `a` of the box at fraction `a` of the usable
-                // rectangle, plus the offset.
-                let s = [s[0].min(u[2]), s[1].min(u[3])];
-                [u[0] + a[0] * (u[2] - s[0]) + o[0], u[1] + a[1] * (u[3] - s[1]) + o[1], s[0], s[1]]
+            } else if let Some(&(_, pin, size)) = self.pins.iter().find(|p| p.0 == item) {
+                // The Stage's rule for a pinned element.
+                pin.place(size, u)
             } else {
                 u
             };
@@ -436,8 +432,8 @@ impl Rig {
     }
 }
 
-/// An element pinned as a box: (item, anchor, offset, size).
-pub type Pin = (ItemId, [f32; 2], [f32; 2], [f32; 2]);
+/// An element pinned to the screen: (item, pin, natural size).
+pub type Pin = (ItemId, lince_content::vocab::ScreenPin, [f32; 2]);
 
 /// When the Stage shows a pinned element that covers the usable rectangle (the rig's part of the
 /// placements the Program seeds; revealing by hover is not played: such an element shows).

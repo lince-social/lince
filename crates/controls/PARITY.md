@@ -15,7 +15,7 @@ workstream delivers.
 
 | Control | Lines | Checked by (`crates/controls/tests/controls.rs`, unit tests in `src/`) |
 | --- | --- | --- |
-| DD — the dropdown | 16 | DD1–DD16: `dd_the_mandatory_cases_steps_on_a_dropdown` (`05am` §3 steps 1–12), `dd_arrows_clicks_and_closing`, `dd_placeholders_empty_menus_and_new_choices`, `dd_captions_follow_the_available_width` |
+| DD — the dropdown | 16 | DD1–DD16: `dd_the_mandatory_cases_steps_on_a_dropdown` (`05am` §3 steps 1–12), `dd_arrows_clicks_and_closing`, `dd_placeholders_empty_menus_and_new_choices`, `dd_captions_follow_the_available_width`; on the real Stage (`null_stage.rs`): `a_menu_opens_as_a_popup_on_the_real_stage_closes_on_a_press_outside_and_reuses_its_id` (DD6, DD7, DD9, DD11, DD14) |
 | SL — the slider | 12 | SL1–SL5, SL7 (interim), SL9–SL12: `sl_keys_presses_and_the_wheel_move_the_value_by_steps`; `slider::tests` |
 | CP — the colour picker | 16 | CP1–CP3, CP5–CP12, CP15 (interim): `cp_sliders_square_strip_and_hex_share_one_colour_without_duplicate_changes`, `cp_invalid_hex_keeps_the_last_colour_and_opaque_pickers_reject_alpha`; `colour::tests` |
 | QF — the question form | 14 | QF1–QF12: `qf_forms_keep_edits_check_required_fields_and_collect_choices`; `question::tests` |
@@ -80,7 +80,7 @@ Sources: `native/slider.rs`; its Laboratory cases `ranges_snap_to_steps_and_supp
 | SL4 | The starting value is snapped too; a value that is not a number is refused and the slider keeps its value |
 | SL5 | The readout shows the value with its decimals and a suffix ("50%", "0.50") |
 | SL6 | The thumb is a 16 px round ink mark on a 2 px track line, at the value's share of the range. **changed**: the part of the line before the thumb is drawn in the accent colour |
-| SL7 | A press on the track moves the value to that point, snapped. **changed** (interim, DECISIONS.md CH-07): until the Stage drags value regions, the track is cut into at most 32 equal parts and a press takes the value of its part |
+| SL7 | A press on the track moves the value to that point, snapped. **changed** (interim, tools-workspace DECISIONS.md EL-07): until the Stage drags value regions, the track is cut into at most 32 equal parts and a press takes the value of its part |
 | SL8 | Dragging the thumb moves the value continuously. **changed**: the Stage drags the thumb (`05k`); interim: not yet, SL7 and SL10 meanwhile |
 | SL9 | A press gives the slider the keyboard; it is in the Tab order |
 | SL10 | Keys: Left/Down one step less, Right/Up one step more, Home the start, End the end. **added**: Page Down/Page Up ten steps (or a tenth of the range when that is more) |
@@ -91,7 +91,7 @@ Sources: `native/slider.rs`; its Laboratory cases `ranges_snap_to_steps_and_supp
 
 | Lines | Today | On the new core | Default |
 | --- | --- | --- | --- |
-| SL7, SL8 | press anywhere on the track or drag the thumb | the Stage drags the thumb and reports the value (approved, later); until then a press lands on one of up to 32 parts | **changed** (`05k`; interim CH-07) |
+| SL7, SL8 | press anywhere on the track or drag the thumb | the Stage drags the thumb and reports the value (approved, later); until then a press lands on one of up to 32 parts | **changed** (`05k`; interim EL-07) |
 | SL6, SL10, SL12 | grey line; arrows, Home, End | the filled part in the accent colour; Page Up/Down; the wheel | **added** |
 
 The product's inspection connection "Slider changed number" belongs to the Inspection tool's list.
@@ -118,7 +118,7 @@ Sources: `native/color_picker.rs`; its Laboratory cases `sliders_and_hex_share_c
 | CP12 | The Opacity percentage maps to alpha by × 255 / 100, rounded |
 | CP13 | It is at least 260 px wide and takes the rest of its row |
 | CP14 | Used by Customization's colour tokens, the Area panel and the relation view's styles |
-| CP15 | **added** (`05k`): a saturation–value square and a hue strip; a press on the square takes that saturation and value at the current hue, a press on the strip takes that hue; a grey keeps the hue it was given. **interim** (tools-workspace DECISIONS.md EL-08): drawn as cells (16 × 12 and 24) until the content core emits the GPU primitives |
+| CP15 | **added** (`05k`): a saturation–value square and a hue strip; a press on the square takes that saturation and value at the current hue, a press on the strip takes that hue; a grey keeps the hue it was given. The square and the strip are painted by the Stage (`Paint::PickerHsv { hue }`, `Paint::PickerHue`, EL-08); **interim** (EL-07): a press lands on one of the transparent cells over them (16 × 12 and 24) until the Stage drags value regions |
 | CP16 | **added**: a value set from outside (another view of the same setting) moves every part of the picker |
 
 ### Where the new core changes what the user sees

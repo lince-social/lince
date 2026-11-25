@@ -33,23 +33,24 @@ between possible readings.
   remove, move and restyle, with undo. A pinned element that covers a
   rectangle lays its rows out inside it (`05am` §6: "laid out by Content against that rectangle")
   and is transparent where it has no region (C-42), so it takes input only on its controls.
-- **EL-03 — What an element asks of the Stage is queued until Content's methods are committed**
-  (interim). `lince_controls::screen::Request` mirrors the Stage's committed requests (`Cover`,
-  `Visible`, `Popup`, `ClosePopup`, `SetEditMode`, `Dismiss`, `Modal`, `CaptureKeys`; `Camera` and
-  `Highlight` requested); `screen::take()` hands them, on the Content thread, to whoever plays the
-  Stage — the tests' rig, or the Program translating them into `ShellRequest`s. Content's `World`
-  methods for them (`popup`, `dismiss`, `modal`, `capture_keys`, `set_edit_mode`, …) are approved and
-  in progress; the queue goes when they land. The Stage's placement rules are written as pure
-  functions (`screen::place_popup`, `tooltip::place_tooltip`) so the stand-in and the Stage agree.
-- **EL-04 — Item ids** (interim). Popups are declared and built in the handler that opens them, so
-  their ids must be at hand at once: the Stage grants Content blocks of ids (`UiEvent::ItemBlock`)
-  and `World::alloc_item` hands them out (approved); until it is committed, ids count up from
-  `screen::ITEM_BASE`, which the stage double accepts.
+- **EL-03 — What an element asks of the Stage goes through Content's element methods** (done
+  2026-11-24): `World::popup`, `close_popup`, `pin`, `fill`, `set_layer`, `set_visible`, `reveal`,
+  `set_edit_mode`, `dismiss`, `modal`, `capture_keys`; commands and shell events arrive through
+  `on_command` and `on_shell`. `lince_controls::screen::Request` keeps only what the Stage has no
+  request for yet, `Camera` and `Highlight` (requested), handed out by `screen::take()` on the
+  Content thread to whoever plays the Stage. The Stage's placement rules are written as pure
+  functions (`screen::place_popup`, `tooltip::place_tooltip`) so the tests' double and the Stage
+  agree.
+- **EL-04 — Item ids come from `World::alloc_item`** (done): the Stage grants Content blocks of ids
+  (`UiEvent::ItemBlock`), so a popup is declared and built in the handler that opens it. Until a
+  block is granted (the stage double grants none), ids count up from `screen::ITEM_BASE`. A closed
+  popup's id is used again (EL-29).
 
 ## Shared controls
 
 - **EL-05 — Popups are items pinned to the screen, built in the handler that opens them** (`05am`
-  §3 steps 4 and 7, `05d` §7). A menu or picker is its own item in layer 8, built at once and placed
+  §3 steps 4 and 7, `05d` §7). A menu or picker is its own item in layer 8, declared
+  (`World::declare`: the Stage makes its placement with no round trip), built at once and placed
   by the Stage under its control (above when there is no room; 4 px gap, 8 px margin). One chain of
   popups is open at a time: a control inside an open popup keeps it (a nested picker); any other
   control closes the chain. A popup closes with its control's rows; Escape on any of its controls
@@ -60,10 +61,10 @@ between possible readings.
 - **EL-07 — Pressing a slider's track lands on one of up to 32 parts** (interim). Dragging the thumb
   is the Stage's (`05k`); value dragging is approved for later. Meanwhile the track is cut into
   equal parts that take the value at their place; keys and the wheel move it by steps.
-- **EL-08 — The colour picker's square and strip are cells** (interim). The design draws them as
-  single GPU primitives: Stage · render implemented `PickerHsv` and `PickerHue`, and Content's
-  `World::set_paint` for them is in progress. Until it is committed they are 16 × 12 and 24 cells,
-  each pressable.
+- **EL-08 — The colour picker's square and strip are painted by the Stage** (done): one primitive
+  each (`World::set_paint` with `Paint::PickerHsv { hue }` and `Paint::PickerHue`, Stage · render's).
+  Presses land on transparent cells over them, 16 × 12 and 24, until the Stage drags value regions
+  (EL-07).
 - **EL-09 — The question form reads JSON with `serde_json`, in the form's own order** (reading of
   `05x`: no backend crate in Content). The backend's form rules are checked locally; `pattern` and
   the `uri`, `date` and `date-time` formats are left to the backend's refusal when the answers are
@@ -134,13 +135,38 @@ between possible readings.
 - **EL-28 — Per-item state lives in `PerItem` stores** (PORTING §5): a palette, dialog, tooltip or
   Overview item finds its state there in its builder; the edit panel's state is one per install.
 
+## Costs and placement on the real Stage
+
+- **EL-29 — A closed popup's id serves the next popup** (`World::alloc_item`'s note; the Stage never
+  recycles a placement's row): `popup.rs` keeps closed ids, with the turn they closed in, and takes
+  one before asking the Stage's blocks for a fresh one, never in the turn that closed it.
+- **EL-30 — `Workspace::apply` places a default with Content's element requests** (`05u` #38): pin,
+  fill, layer, visibility or reveal, applied and not saved, for a Program that has not seeded the
+  scene and for restoring a default. The Program's seeded scene is what is saved.
+- **EL-31 — What one change re-runs is bounded in tests** (`05ah` step 6): `tests/costs.rs` in both
+  crates counts the computations of one slider step, menu, choice, hex value, form answer, palette
+  key, edit-mode change, tab, search key, dialog and tooltip, asserts a bound for each, and asserts
+  that the count does not grow with the other controls on the panel, the choices, the Records in
+  the catalogue or the commands in the table.
+- **EL-32 — Every element has a body and controls** (the owner's edit-mode rule for any element,
+  `05u` #38): every control declares a CLICK, TEXT or FOCUSABLE region (`look::make_button`, fields,
+  the slider's track); an element's frame or card takes presses without acting on them
+  (`look::block_input`: the edit panel's frame, the toolbar's row, the palette's column, the
+  dialog's and the tutorial's cards, Overview's surface), so in edit mode a press there moves the
+  element; around its frame an element lets presses through (`BodyHit::None`). An element that
+  never takes the pointer (the tooltip) is built before it shows, so it publishes its empty map.
+- **EL-33 — An element the user acts on at once is built at once** (`World::build_item`): the edit
+  panel when edit mode turns on, the palette, the dialog, Overview, a tooltip and a popup when they
+  show. Content otherwise builds an item once its Live demand has lasted 100 ms, and until then the
+  Stage hit-tests the item over its whole box.
+
 ## What remains
 
-- Switching to Content's committed methods (EL-03, EL-04, EL-08, EL-15), routing `Command` and
-  `ShellEvent`s to the tools through `on_command` and `on_shell`, and the roles and key handlers
-  with modifiers in the controls.
-- The Stage's value dragging (EL-07), `Reveal` for the toolbar, the tooltip events, `Camera`,
-  `Highlight`, and views of workspaces for Overview's previews.
+- The Stage's value dragging (EL-07), the tooltip events, `Camera` by element and the zoom report
+  per workspace (asked of Stage · shell and Content), `Highlight`, views of workspaces for
+  Overview's previews, and a rule for presses on interface elements in edit mode (reported: the
+  Stage moves any element a press lands on while edit mode is on, so the edit panel's controls and
+  "Done editing" do not get it).
 - The edit panel: the scene document, the text page, the canvas colours, the Item controls
   inspector, the item action bar, the Area drawing tools (the Stage's), the Customization,
   Information, Park and Areas pages (their own elements), EL-11 and EL-16.

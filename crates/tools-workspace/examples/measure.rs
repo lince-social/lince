@@ -1,20 +1,28 @@
-//! Content time per event for the workspace tools and the shared controls (`05ah` step 6), on the stage double: no GPU,
-//! Content's time only (its handlers, turns and deferred units; the double's own work is excluded),
-//! and the computations each event ran.
+//! Content time per event for the workspace tools and the shared controls (`05ah` step 6), on the
+//! stage double: no GPU, Content's time only (its handlers, turns and deferred units; the double's
+//! own work is excluded), and the computations each event re-ran.
 //!
-//! Events: entering edit mode (the panel and its General tab built), switching the panel to its
-//! Workspaces and Store tabs and back, opening a dropdown's menu and choosing in it, one step of a
-//! slider, a hex colour typed into the colour picker, one key typed into the Operation palette over
-//! a catalogue of 1,000 Records, and opening the palette.
+//! Every element has its events: the edit panel opened (built, and with its rows kept), closed and
+//! switched to another tab; one key in the shortcut editor's search over 100 commands; the deletion
+//! dialog asked for and cancelled; a tooltip shown and hidden; Overview opened and closed; the
+//! tutorial's card given its next page; a dropdown's menu opened and a choice made; one step of a
+//! slider; the colour picker opened and a hex colour typed; one answer typed into a question form;
+//! the schedule editor opened; one key in the Operation palette over 1,000 Records, and the palette
+//! opened.
 //!
-//! `cargo run -p lince-tools-workspace --example measure`
+//! `cargo run -p lince-tools-workspace --profile fast --example measure`
 
 #[path = "../tests/common/mod.rs"]
 mod common;
 
 use common::Rig;
-use lince_controls::{self as controls, SliderDef};
+use lince_controls::{self as controls, look, ScheduleTarget, SliderDef};
+use lince_tools_workspace::edit::Tab;
+use lince_tools_workspace::keys::{self, CommandDef, Scope};
+use lince_tools_workspace::model::WorkspaceRow;
+use lince_tools_workspace::overview::OverviewItem;
 use lince_tools_workspace::palette::FIELD_NAME;
+use lince_tools_workspace::tutorial::{Lesson, Mode};
 use lince_tools_workspace::{toolbar, Env, Workspace};
 use lince_content::bus::Value;
 use lince_content::reactive::RtExt;
@@ -80,6 +88,42 @@ fn main() {
     measure("switch the panel's tab", &mut rig, |rig, i| {
         rig.d.click(Role::Button, tabs[i % 3]).expect("a tab");
     });
+    let table: Vec<CommandDef> = (0..100).map(|i| CommandDef { id: format!("cmd.{i}").into(), name: format!("Command {i}").into(), scope: Scope::Desktop, default: keys::parse("Unbound").unwrap(), mouse: false }).collect();
+    let m = ws.model();
+    rig.w().set(m.command_table, table);
+    rig.pump();
+    rig.d.click(Role::Button, Tab::Shortcuts.name()).expect("the Shortcuts tab");
+    rig.pump();
+    let search = rig.find(Role::TextInput, "Search command names, scopes or key combinations");
+    measure("one key in the shortcut search (100 commands)", &mut rig, |rig, i| {
+        let text = if i % 2 == 0 { "Command 10" } else { "Command 1" };
+        rig.d.send(lince_wire::UiEvent::Access { item: items.panel, node: lince_wire::NodeRef(search), action: lince_wire::AccessAction::SetValue(text.into()) });
+    });
+    drop(ws);
+
+    // The deletion dialog, a tooltip, Overview and the tutorial's card.
+    let (mut rig, ws, items) = start();
+    let w2 = ws.clone();
+    measure_after("ask to delete two items (dialog shown)", &mut rig, |rig, _| { let _ = rig.d.click(Role::Button, "Cancel"); }, move |rig, _| w2.request_delete(rig.w(), items.dialog, vec![900, 901]));
+    let w2 = ws.clone();
+    measure_after("cancel the deletion", &mut rig, move |rig, _| w2.request_delete(rig.w(), items.dialog, vec![900, 901]), |rig, _| { rig.d.click(Role::Button, "Cancel").expect("Cancel"); });
+    let target = rig.find(Role::Button, toolbar::EDIT_OFF);
+    let (w2, w3) = (ws.clone(), ws.clone());
+    measure_after("show a tooltip", &mut rig, move |rig, _| w2.tooltip(rig.w(), items.tooltip, None), move |rig, _| w3.tooltip(rig.w(), items.tooltip, Some((target, "Toggle edit mode", false))));
+    let (w2, w3) = (ws.clone(), ws.clone());
+    measure_after("hide a tooltip", &mut rig, move |rig, _| w2.tooltip(rig.w(), items.tooltip, Some((target, "Toggle edit mode", false))), move |rig, _| w3.tooltip(rig.w(), items.tooltip, None));
+    let m = ws.model();
+    rig.w().set(m.workspaces, vec![WorkspaceRow { id: 1, number: Some(1), name: "Home".into(), active: true }, WorkspaceRow { id: 2, number: Some(2), name: "Lab".into(), active: false }]);
+    let cards: Vec<(u32, OverviewItem)> = (0..12u32).map(|i| (1 + i % 2, OverviewItem { item: 10 + i, name: format!("Item {i}").into(), rect: [0.05 + 0.07 * (i / 2) as f32, 0.1, 0.06, 0.2], focused: i == 0 })).collect();
+    rig.w().set(m.overview_items, cards);
+    rig.pump();
+    let w2 = ws.clone();
+    measure_after("open Overview (2 workspaces, 12 items)", &mut rig, |rig, _| rig.d.key(keysym::ESCAPE, lince_wire::Mods(0), None), move |rig, _| w2.open_overview(rig.w(), items.overview));
+    let w2 = ws.clone();
+    measure_after("close Overview (Escape)", &mut rig, move |rig, _| w2.open_overview(rig.w(), items.overview), |rig, _| rig.d.key(keysym::ESCAPE, lince_wire::Mods(0), None));
+    let page = |i: usize| Lesson { title: "Edit mode and the store".into(), mode: Mode::Assisted, intro: None, instructions: format!("Step {i}: open Edit mode, then find the store.").into(), status: "Try the highlighted action, or use Next to perform it.".into(), can_perform: true, next_page: Some("Canvas navigation".into()), can_retry: false, closed_summary: None };
+    let m2 = m.clone();
+    measure("the tutorial's card shows its next page", &mut rig, move |rig, i| rig.w().set(m2.lesson, Some(page(i))));
     drop(ws);
 
     // A dropdown in a panel.
@@ -96,8 +140,12 @@ fn main() {
         controls::slider(w, col, "Volume", SliderDef::new(0.0, 100.0, 1.0, 0, "%"), s);
         let c = w.signal([18u8, 52, 86, 255]);
         controls::colour_picker(w, col, "Test", c, true);
+        let schema = r#"{"type":"object","properties":{"name":{"type":"string","title":"Name"},"count":{"type":"integer","minimum":1},"agree":{"type":"boolean"},"note":{"type":"string"}},"required":["name"]}"#;
+        controls::question_form(w, col, schema, None).expect("a form");
+        let f = look::input(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)), "Start date", "2026-10-08", 64);
+        controls::schedule_button(w, col, ScheduleTarget::Field(f));
     });
-    rig.item(7, "Panel", [40.0, 40.0], [420.0, 700.0], b);
+    rig.item(7, "Panel", [40.0, 40.0], [420.0, 1000.0], b);
     rig.d.attach();
     rig.pump();
     measure("open a dropdown's menu (12 choices)", &mut rig, |rig, _| {
@@ -120,6 +168,22 @@ fn main() {
         let item = rig.d.c.w.rows.item[n as usize];
         rig.d.send(lince_wire::UiEvent::Access { item, node: lince_wire::NodeRef(n), action: lince_wire::AccessAction::SetValue(format!("#{:06X}", i * 977).into()) });
     });
+    measure_after("open the colour picker (square, strip painted)", &mut rig, |rig, _| controls::popup::close_all(rig.w()), |rig, _| {
+        rig.d.click(Role::Button, "Choose Test color").expect("the swatch");
+    });
+    measure_after("close the colour picker", &mut rig, |rig, _| {
+        if controls::popup::open_popups().is_empty() {
+            rig.d.click(Role::Button, "Choose Test color").expect("the swatch");
+        }
+    }, |rig, _| controls::popup::close_all(rig.w()));
+    measure("one answer typed into a question form", &mut rig, |rig, i| {
+        let n = rig.find(Role::TextInput, "Name (required)");
+        rig.d.send(lince_wire::UiEvent::Access { item: 7, node: lince_wire::NodeRef(n), action: lince_wire::AccessAction::SetValue(format!("Answer {i}").into()) });
+    });
+    measure_after("open the schedule editor", &mut rig, |rig, _| controls::popup::close_all(rig.w()), |rig, _| {
+        rig.d.click(Role::Button, "Date / time").expect("the schedule button");
+    });
+    controls::popup::close_all(rig.w());
 
     // The palette over 1,000 Records.
     let (mut rig, ws, items) = start();

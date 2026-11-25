@@ -185,6 +185,8 @@ pub fn palette(model: Rc<Model>, panel: Rc<PanelState>, st: Rc<PaletteState>) ->
         let width = w.items.get(&item).map_or(1280.0, |i| i.size[0]);
         w.set_layout(root, LayoutStyle { padding: [0.0, width * 0.1, 0.0, 0.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).align(Align::Centre, Align::Start) });
         let col = w.node(root, NodeKind::Box, LayoutStyle { max: [FIELD[0], f32::INFINITY], ..LayoutStyle::column().w(Sizing::Fill(0.94)) }, Visual::NONE);
+        // The field and its suggestions are the palette's body; around them it lets presses through.
+        look::block_input(w, col);
         let f = w.field(col, LayoutStyle { padding: [10.0, 10.0, 10.0, 10.0], ..LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(FIELD[1])) }, look::floating_visual(), look::text(16.0, INK), FieldBinding::Local, false);
         w.semantics(f, Semantics { role: Role::TextInput, name: Some(FIELD_NAME.into()), ..Default::default() });
         if let Some(fs) = w.fields.get_mut(&f) {

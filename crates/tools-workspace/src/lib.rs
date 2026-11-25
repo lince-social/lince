@@ -44,7 +44,7 @@ use lince_content::reactive::RtExt;
 use lince_content::view_state::PerItem;
 use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, World};
-use lince_content::vocab::{command, layer, CoverRect};
+use lince_content::vocab::{command, layer, CoverRect, ScreenPin, Visible};
 use lince_content::world::ShellEvent;
 use lince_controls::screen::{self, Request};
 use std::cell::RefCell;
@@ -101,6 +101,10 @@ pub enum Show {
     RevealedBy(Kind, u32),
 }
 
+/// The toolbar's and the corner mark's pin: the bottom-left corner of the usable rectangle, flush
+/// (the edit panel keeps `edit::RESERVE` above it, so the two move together).
+pub const BOTTOM_LEFT: ScreenPin = ScreenPin { anchor: [0.0, 1.0], offset: [0.0, 0.0], scale: 1.0 };
+
 /// Where a default element is pinned to the screen (the Stage's `ScreenPin` and `Fill`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Placement {
@@ -108,9 +112,10 @@ pub enum Placement {
     /// inside (the edit panel's requirement is its default geometry, laid out inside the usable
     /// rectangle).
     Fill(CoverRect),
-    /// A box of `size` logical px whose point at fraction `anchor` sits at fraction `anchor` of the
-    /// usable rectangle, plus `offset` px (`ScreenPin`).
-    Pin { anchor: [f32; 2], offset: [f32; 2], size: [f32; 2] },
+    /// A box of natural `size` logical px pinned to the screen by `pin` (`ScreenPin::place`: the
+    /// point at fraction `anchor` of the box sits at fraction `anchor` of the usable rectangle,
+    /// plus `offset`; the box is `size` times `scale`). The Program seeds it as the scene's `Pin`.
+    Pin { pin: ScreenPin, size: [f32; 2] },
     /// Placed by the Stage next to a control each time it shows (`Popup`): the tooltip.
     Popup,
 }
@@ -235,8 +240,8 @@ impl Workspace {
     /// card. The Program seeds them into the saved scene as ordinary placements.
     pub fn defaults() -> Vec<DefaultElement> {
         vec![
-            DefaultElement { kind: Kind::CornerMark, title: "Show controls", placement: Placement::Pin { anchor: [0.0, 1.0], offset: [0.0, 0.0], size: [toolbar::CORNER, toolbar::CORNER] }, layer: layer::CORNER, show: Show::Always },
-            DefaultElement { kind: Kind::Toolbar, title: "Workspace controls", placement: Placement::Pin { anchor: [0.0, 1.0], offset: [0.0, 0.0], size: toolbar::SIZE }, layer: layer::CORNER, show: Show::RevealedBy(Kind::CornerMark, 1000) },
+            DefaultElement { kind: Kind::CornerMark, title: "Show controls", placement: Placement::Pin { pin: BOTTOM_LEFT, size: [toolbar::CORNER, toolbar::CORNER] }, layer: layer::CORNER, show: Show::Always },
+            DefaultElement { kind: Kind::Toolbar, title: "Workspace controls", placement: Placement::Pin { pin: BOTTOM_LEFT, size: toolbar::SIZE }, layer: layer::CORNER, show: Show::RevealedBy(Kind::CornerMark, 1000) },
             DefaultElement { kind: Kind::EditPanel, title: "Edit", placement: Placement::Fill(CoverRect::Usable), layer: layer::PANEL, show: Show::EditMode },
             DefaultElement { kind: Kind::Palette, title: "Operation", placement: Placement::Fill(CoverRect::Usable), layer: layer::MENU, show: Show::OnRequest },
             DefaultElement { kind: Kind::DeleteDialog, title: "Delete canvas items", placement: Placement::Fill(CoverRect::Output), layer: layer::TOOLTIP, show: Show::OnRequest },
@@ -244,6 +249,29 @@ impl Workspace {
             DefaultElement { kind: Kind::Tutorial, title: "Tutorial", placement: Placement::Fill(CoverRect::Output), layer: layer::TUTORIAL, show: Show::Always },
             DefaultElement { kind: Kind::Overview { monitor: None }, title: "Overview", placement: Placement::Fill(CoverRect::Output), layer: layer::PANEL, show: Show::OnRequest },
         ]
+    }
+
+    /// Applies default element `d`'s placement, layer and visibility to `item` with the Stage's
+    /// element requests (`World::pin`, `fill`, `set_layer`, `set_visible`, `reveal`): applied, not
+    /// saved, for a Program that has not seeded the scene yet and for restoring a default. A
+    /// reveal names the declared element of its trigger's kind: declare that one first.
+    pub fn apply(&self, w: &mut World, item: ItemId, d: &DefaultElement) {
+        match d.placement {
+            Placement::Pin { pin, .. } => w.pin(item, Some(pin)),
+            Placement::Fill(rect) => w.fill(item, Some(rect)),
+            // Placed against its control each time it shows.
+            Placement::Popup => return,
+        }
+        w.set_layer(item, d.layer);
+        match d.show {
+            Show::Always => w.set_visible(item, Visible::Always),
+            Show::EditMode => w.set_visible(item, Visible::EditMode),
+            Show::OnRequest => w.set_visible(item, Visible::Shown(false)),
+            Show::RevealedBy(kind, ms) => match self.first(|k| k == kind) {
+                Some(trigger) => w.reveal(item, trigger, ms),
+                None => w.set_visible(item, Visible::Always),
+            },
+        }
     }
 
     /// The builder of an item of `kind`.
@@ -276,6 +304,11 @@ impl Workspace {
 
     /// Edit mode changed on the Stage (what `ShellEvent::Mode` carries).
     pub fn set_edit_mode(&self, w: &mut World, on: bool) {
+        // The panel is built now, not when its demand has lasted (Content waits 100 ms): it takes
+        // the keyboard at once, and the Stage hit-tests its regions instead of its whole box.
+        if on && let Some(panel) = self.first(|k| k == Kind::EditPanel) {
+            w.build_item(panel);
+        }
         w.set(self.shared.model.edit, on);
     }
 
@@ -388,6 +421,6 @@ mod tests {
         assert_eq!(toolbar.show, Show::RevealedBy(Kind::CornerMark, 1000));
         let panel = d.iter().find(|e| e.kind == Kind::EditPanel).unwrap();
         assert_eq!((panel.placement, panel.show), (Placement::Fill(CoverRect::Usable), Show::EditMode));
-        assert!(matches!(toolbar.placement, Placement::Pin { anchor: [0.0, 1.0], .. }), "bottom-left");
+        assert!(matches!(toolbar.placement, Placement::Pin { pin: ScreenPin { anchor: [0.0, 1.0], .. }, .. }), "bottom-left");
     }
 }

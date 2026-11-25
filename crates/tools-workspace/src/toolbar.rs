@@ -67,6 +67,9 @@ pub fn toolbar(model: Rc<Model>, edit: Signal<bool>) -> Builder {
         // The row sits at the bottom-left of the usable rectangle.
         w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).align(Align::Start, Align::End));
         let row = w.node(root, NodeKind::Box, LayoutStyle { padding: [PAD; 4], max: [f32::INFINITY, ROW_H], ..LayoutStyle::row().gap(6.0).align(Align::Start, Align::Centre) }, Visual::NONE);
+        // The row is the toolbar's body: a press between its controls stays on it (and, in edit
+        // mode, moves the toolbar); outside the row the element lets presses through.
+        look::block_input(w, row);
         w.semantics(row, Semantics { role: Role::Group, name: Some("Workspace controls".into()), ..Default::default() });
         // Edit mode: its name and caption follow the mode (EM1); a press asks the Stage.
         let toggle = control(w, row, Some(EDIT_W));

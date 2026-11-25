@@ -272,6 +272,46 @@ opt-level = 2
 [profile.dev.package.sonora-aec3]
 opt-level = 2
 
+# The new interface core's physics and text shaping run on every frame, so development builds
+# optimise them too: at opt-level 0 a debug run of lince-next cannot step 1,000 cards at 120 Hz.
+# The third-party crates compile once; the Program's measured builds raise all of these to 3
+# (crates/next/scripts/build-measure.sh).
+[profile.dev.package.lince-dynamics]
+opt-level = 2
+
+[profile.dev.package.rapier3d]
+opt-level = 2
+
+[profile.dev.package.rapier3d-f64]
+opt-level = 2
+
+[profile.dev.package.parry3d]
+opt-level = 2
+
+[profile.dev.package.parry3d-f64]
+opt-level = 2
+
+[profile.dev.package.parley]
+opt-level = 2
+
+[profile.dev.package.swash]
+opt-level = 2
+
+[profile.dev.package.skrifa]
+opt-level = 2
+
+[profile.dev.package.read-fonts]
+opt-level = 2
+
+[profile.dev.package.harfrust]
+opt-level = 2
+
+[profile.dev.package.fontique]
+opt-level = 2
+
+[profile.dev.package.zeno]
+opt-level = 2
+
 # Iteration profile for the new interface core: optimised, no link-time optimisation.
 [profile.fast]
 inherits = "release"

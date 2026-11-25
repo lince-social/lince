@@ -124,7 +124,10 @@ no shadows.
   11.7 s into the path, when the camera passes the doorway into the room: the i915 log says
   "context reset due to GPU hang" and "preemption time out", and the frames stop. So the window's
   26 frames per second and 43 % on time are an artifact of the hang. A 4 s run that stops before
-  it gave 235 of 240 frames, 5 late, longest run 1.
+  it gave 235 of 240 frames, 5 late, longest run 1. **The hang is fixed (DR-22):** a proxy run of
+  depth-ordered faces wrapped to about four billion instances. Lavapipe with validation now runs
+  the whole path clean: no hang, and no message besides naga's SPIR-V layout decorations. These
+  figures are to be taken again.
 - Back to back (1000 Hz): 92.5 frames per second [32.5]; GPU p50 2.4 ms, p99 6.8. The governor
   sits at its cheapest tier at a 1 ms period, so this is tier 4's cost, not full quality.
 
@@ -136,11 +139,14 @@ Nothing of render's.
 
 ### Next steps, in order
 
-1. **The H2 GPU hang** (above): find which draw runs for seconds once the camera enters the room
-   (suspects: the spatial ubershader's prims, if a list's count or offset is wrong; NaN derivatives
-   near the near plane reaching a loop; an indirect world draw). Until it is fixed, don't run `h2`
-   past about 10 s on the live desktop. Then the GPU-aware latch for the Spatial class: H2's late
-   frames are all GPU, and the clock does not lead spatial frames by their GPU time.
+1. **H2 after the hang fix (DR-22).**
+   - One confirming full run on the real GPU, announced to the coordinator first.
+   - Then the GPU-aware latch for the Spatial class: H2's late frames are all GPU, and the clock
+     does not lead spatial frames by their GPU time.
+   - Then H2 measured again.
+   - How to hunt such bugs without the GPU: `stage-proof h2 --small-scene --path-at T` or
+     `--path-start T`, with `VK_DRIVER_FILES` set to the development shell's lavapipe and
+     `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`, run through `tools/run-guarded.sh`.
 2. The workload suite the owner asked for, paced and back to back:
    - scenarios: H1, H3 (`pan`, `zoom`), H2, the text paths, many images, several program windows
      (normal and slow), a splat cloud in the flat view, idle;
@@ -156,8 +162,21 @@ Nothing of render's.
    - FlatSplatLayer (C9.5);
    - camera input with collision, and picking;
    - layers remade on view resize (not handled yet).
-5. P-11 (the plane step) and P-6 (cursor-only commits from the clock), agreed with shell.
-6. The open list:
+5. P-11, the plane step.
+6. P-6, cursor-only commits, on shell's split:
+   - compose passes `take_cursor_update(o)` to present;
+   - the clock makes a `present_cursor` commit at the late latch when `cursor_pending(o)` and
+     there is no damage;
+   - `cursor_pending` is a reason to arm.
+7. The clock and start-up, from shell's and the Program's figures:
+   - a pan's latch sits about 11.8 ms before its flip, where a drag's sits 4 ms; lead pans by
+     their predicted GPU time;
+   - seed a fresh output's per-class leads from the other classes or the last session;
+   - start-up takes 1.33 s before the first frame: add a persisted VkPipelineCache, and create
+     only the first frame's pipelines up front, the rest on a worker;
+   - hold back Dynamics poses for presses (C12.3): a per-output snapshot of the last flipped
+     frame's poses rather than a hash insert per row, recorded as a DR.
+8. The open list:
    - the Unsupported-buffer notice (C7.4);
    - thumb chains below 0.5×;
    - 15 Hz callbacks below 0.25×;
@@ -169,5 +188,6 @@ Nothing of render's.
 
 ### Known issues
 
-- The H2 GPU hang (step 1).
 - A spatial view's layer is sized at first use and not remade when its view is resized.
+- The floor proxy of the H2 room is coplanar with the ground plane (z = 0) and loses to it in some
+  views (World's fixture or ground pass; seen on lavapipe).

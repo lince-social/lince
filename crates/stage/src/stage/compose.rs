@@ -236,7 +236,7 @@ impl<H: Host> Stage<H> {
                     if self.row_demand.len() <= slot {
                         self.row_demand.resize(slot + 1, 0);
                     }
-                    if self.row_demand[slot] != level as u8 {
+                    if self.row_demand[slot] != level as u8 || d.rescale {
                         let (was, now) = (self.row_demand[slot] >= Lod::Summary as u8, level >= Lod::Summary);
                         if was != now {
                             if now {

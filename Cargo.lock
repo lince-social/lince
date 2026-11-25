@@ -9196,9 +9196,12 @@ dependencies = [
  "lince-content",
  "lince-dynamics",
  "lince-stage",
+ "lince-tools-boards",
  "lince-wire",
  "ropey",
  "rustc-hash 2.1.3",
+ "serde",
+ "serde_json",
  "smallvec",
 ]
 

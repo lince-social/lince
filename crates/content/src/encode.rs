@@ -309,6 +309,17 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
                     out.push(Prim::rect(Kind::Rect, r, SELECTION, 0, StyleId(0), slot, clip), Rect::from_xywh(r[0], r[1], r[2], r[3]));
                 }
             }
+            // A terminal row's backgrounds, under everything else.
+            let decor = w.mono_decor.get(&n).cloned();
+            let dcw = if decor.is_some() { w.text.cell_width(st.face, st.size) } else { 0.0 };
+            let w0 = w.rows.text.get(&n).and_then(|t| t.mono).map_or(0, |m| m.window.0);
+            let col_x = |c: u32| c.saturating_sub(w0) as f32 * dcw;
+            if let Some(d) = &decor {
+                for &(a, b, c) in &d.backgrounds {
+                    let r = [o[0] + col_x(a), o[1], col_x(b) - col_x(a), line_h];
+                    out.push(Prim::rect(Kind::Rect, r, c, 0, StyleId(0), slot, clip), Rect::from_xywh(r[0], r[1], r[2], r[3]));
+                }
+            }
             let mut inst = FontInsts::new(st.size);
             let mut runs = ColourRuns::new(&tl.colours, st.colour);
             for (k, g) in tl.glyphs.iter().enumerate() {
@@ -325,6 +336,19 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
                 out.uses.push((fi, gs));
             }
             out.has_text |= !tl.glyphs.is_empty();
+            if let Some(d) = &decor {
+                let base = tl.lines.first().map_or(st.size, |l| l.baseline);
+                let th = (st.size * 0.07).max(1.0);
+                for &(a, b, c) in &d.underlines {
+                    let r = [o[0] + col_x(a), o[1] + base + th, col_x(b) - col_x(a), th];
+                    out.push(Prim::rect(Kind::Rect, r, c, 0, StyleId(0), slot, clip), Rect::from_xywh(r[0], r[1], r[2], r[3]));
+                }
+                // The cursor: a block of the foreground at half strength over its cell.
+                if let Some((col, c)) = d.cursor {
+                    let r = [o[0] + col_x(col), o[1], dcw, line_h];
+                    out.push(Prim::rect(Kind::Rect, r, fade(c, 128), 0, StyleId(0), slot, clip), Rect::from_xywh(r[0], r[1], r[2], r[3]));
+                }
+            }
             if let Some((m, mono)) = marks
                 && let Some(c) = m.caret
                 && c >= mono.window.0
@@ -525,6 +549,7 @@ fn inherited_clip(w: &World, owner: NodeIdx) -> u32 {
 /// order, in the space of its owner's inner node, with the node's binding generation.
 fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
     let mut regions: Vec<HitRegion> = Vec::new();
+    let mut values: Vec<lince_wire::ValueTrack> = Vec::new();
     // The body first, so every control drawn on it is above it (`05d` §2: "body ... drag ... the
     // card itself"). Without a region the Stage lets a press fall through.
     let b = w.rows.lbox[root as usize];
@@ -586,6 +611,11 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
             if h.tooltip.is_some() {
                 flags |= hit_flags::TOOLTIP;
             }
+            // A value control: the Stage drags it and moves its thumb (`ValueTrack`).
+            if let Some((spec, _)) = &h.value {
+                flags |= hit_flags::VALUE;
+                values.push(value_track(w, n, spec));
+            }
             if kind == NodeKind::Editable {
                 flags |= hit_flags::TEXT;
             }
@@ -599,6 +629,9 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
         }
     }
     let _ = item;
+    if !values.is_empty() {
+        return HitMap::with_values(regions, values);
+    }
     HitMap::new(regions)
 }
 
@@ -664,6 +697,38 @@ fn encode_summary(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
         it.summary_slots = Some((id_slot, label_slot, clip));
         it.summary_dirty = false;
     }
+}
+
+/// A premultiplied colour at `a / 255` of its strength.
+fn fade(c: u32, a: u32) -> u32 {
+    let m = |x: u32| ((x & 0xFF) * a + 127) / 255;
+    m(c) | (m(c >> 8) << 8) | (m(c >> 16) << 16) | (m(c >> 24) << 24)
+}
+
+/// A value control's track: the thumb travels the control's padding box; its translations at
+/// fraction 0 and 1 are in the thumb's parent's space, as its transform node holds them.
+fn value_track(w: &World, n: NodeIdx, spec: &crate::rows::ValueSpec) -> lince_wire::ValueTrack {
+    let mut t = lince_wire::ValueTrack { target: NodeRef(n), axes: spec.axes, thumb: 0, at0: [0.0; 2], at1: [0.0; 2], steps: spec.steps };
+    if let Some(th) = spec.thumb.filter(|th| w.rows.is_live(*th) && w.owners.contains_key(th)) {
+        let space = w.space_of(th);
+        let track = w.pos_in(n, space);
+        let l = *w.styles.l(w.rows.lstyle[n as usize]);
+        let (b, tb) = (w.rows.lbox[n as usize], w.rows.lbox[th as usize]);
+        let now = w.pos_in(th, space);
+        t.thumb = w.rows.inner[th as usize];
+        for k in 0..2 {
+            let start = track[k] + l.padding[k];
+            let len = if k == 0 { b.w - l.padding[0] - l.padding[2] - tb.w } else { b.h - l.padding[1] - l.padding[3] - tb.h };
+            if spec.axes[k] {
+                t.at0[k] = start;
+                t.at1[k] = start + len.max(0.0);
+            } else {
+                t.at0[k] = now[k];
+                t.at1[k] = now[k];
+            }
+        }
+    }
+    t
 }
 
 /// The font instance of each glyph's own face at one size: a fallback face (CJK in a Latin

@@ -24,6 +24,7 @@ pub mod harness;
 pub mod code;
 pub mod image;
 pub mod jobs;
+pub mod term;
 pub mod layout;
 pub mod list;
 pub mod place;

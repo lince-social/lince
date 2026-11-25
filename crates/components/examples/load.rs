@@ -11,6 +11,9 @@
 //! 5. Memory per live card: bytes held per template card once built.
 //! 6. The code editor on a 400,000-line file: Content time per keystroke, per line break, per
 //!    one-line scroll and for a jump; lines read per keystroke; the syntax worker's share.
+//! 7. A terminal flooded by a program for a second: reads, Content time per read, rows filled.
+//! 8. A composition hearing "Date selected" and driving another: Content time per event; the
+//!    documents' check; memory per instance.
 //!
 //! `cargo run -p lince-components --profile fast --example load`
 
@@ -339,6 +342,118 @@ fn editor_typing() -> String {
     format!("code editor, 400,000 lines: median {km:.1} µs, p95 {kp:.1} µs, max {kx:.1} µs per keystroke, lines read per keystroke median {rm:.0}, max {rx:.0}; a line break median {bm:.1} µs, p95 {bp:.1} µs; a one-line scroll median {sm:.1} µs, p95 {sp:.1} µs; a jump to line 250,000 {jump:.1} µs; the syntax worker per keystroke median {lm:.1} µs, p95 {lp:.1} µs (off the Content thread)")
 }
 
+/// A program printing as fast as it can into a 213 × 60 terminal for a second (`05b` §8): Content
+/// reads at most once per frame interval, whatever the emulator parses.
+fn terminal_flood() -> String {
+    use lince_components::terminal::TerminalDef;
+    let mut db = lince_content::text::FontDb::default();
+    db.push(face_from_bytes(Arc::new(LATO.to_vec()), 0).unwrap());
+    db.push(face_from_bytes(Arc::new(MONO.to_vec()), 0).unwrap());
+    let (c, block) = headless_content(Arc::new(db)).unwrap();
+    let mut d = StageDouble::new(c, block, [1920.0, 1200.0]);
+    d.c.w.term_frame_ns = lince_content::term::TERM_FRAME_NS;
+    let tools = Tools::install(d.w());
+    let def = TerminalDef { session: "flood".into(), cols: 213, rows: 60, face: 1, size: 14.0 };
+    d.w().add_item(1, "Terminal", tools.builder(Kind::Terminal(def)));
+    d.place(1, [0.0, 0.0], [1800.0, 1100.0], Lod::Live);
+    d.pump();
+    let feeder = tools.sessions.session("flood").expect("the session").feeder();
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let s2 = stop.clone();
+    let writer = std::thread::spawn(move || {
+        let mut sent = 0usize;
+        let mut i = 0u64;
+        while !s2.load(Ordering::Relaxed) {
+            let mut chunk = Vec::with_capacity(16 * 1024);
+            while chunk.len() < 16 * 1024 {
+                chunk.extend_from_slice(format!("\x1b[32mline {i}\x1b[0m: the quick brown fox jumps over the lazy dog {}\r\n", i * 7919 % 100_003).as_bytes());
+                i += 1;
+            }
+            sent += chunk.len();
+            if feeder.send(chunk).is_err() {
+                break;
+            }
+            // About 160 MiB/s at most: what a fast program prints.
+            std::thread::sleep(std::time::Duration::from_micros(100));
+        }
+        sent
+    });
+    let (r0, f0) = (d.c.w.term_stats.reads, d.c.w.term_stats.rows_filled);
+    let t_end = std::time::Instant::now() + std::time::Duration::from_secs(1);
+    let mut per_read = Vec::new();
+    while std::time::Instant::now() < t_end {
+        let reads = d.c.w.term_stats.reads;
+        let (us, _) = timed(&mut d, |_| {});
+        if d.c.w.term_stats.reads > reads {
+            per_read.push(us);
+        }
+        std::thread::sleep(std::time::Duration::from_micros(500));
+    }
+    stop.store(true, Ordering::Relaxed);
+    let bytes = writer.join().unwrap_or(0);
+    let reads = d.c.w.term_stats.reads - r0;
+    let filled = (d.c.w.term_stats.rows_filled - f0) as f64 / reads.max(1) as f64;
+    let (m, p95, max) = spread(if per_read.is_empty() { vec![0.0] } else { per_read });
+    format!("terminal 213 × 60, a program printing {:.0} MiB in a second: {reads} reads (at most one per 8 ms), median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs of Content time per read, {filled:.1} rows filled per read", bytes as f64 / (1024.0 * 1024.0))
+}
+
+/// "Date selected" heard by a composition that drives another (`05e` §9–§10): Content time per
+/// event, both compositions answering; the documents' check on a worker; memory per instance.
+fn composition_events() -> String {
+    use lince_components::composition::{decode, CompositionDef};
+    const TRACKER: &str = r#"{"format":"lince.custom_component","composition":{"name":"Habit tracker","parts":[
+      {"id":"title","size":[260,24],"component":{"kind":"text","text":"Pick a day"},
+       "settings":{"text":"=day == \"\" ? \"Pick a day\" : \"Habits on \" + day"},
+       "events":[
+         {"event":"Date selected","action":{"action":"composition.set","value":"day","to":"=event"}},
+         {"event":"Date selected","action":{"action":"composition.emit","event":"Habit day","payload":"=event"}}]}]}}"#;
+    const COUNTER: &str = r#"{"format":"lince.custom_component","composition":{"name":"Day counter","parts":[
+      {"id":"count","size":[200,24],"component":{"kind":"text","text":""},
+       "settings":{"text":"=\"Days chosen: \" + num(days)"},
+       "events":[{"event":"Habit day","action":{"action":"composition.set","value":"days","to":"=num(days) + 1"}}]},
+      {"id":"plus","position":[0,40],"size":[80,30],"component":{"kind":"button","label":"+1","action":{"action":"increment","record":7}}}]}}"#;
+    let mut d = double([1920.0, 1080.0]);
+    let tools = Tools::install(d.w());
+    for (item, body, x) in [(2u32, TRACKER, 0.0f32), (3, COUNTER, 400.0)] {
+        d.w().add_item(item, "Composition", tools.builder(Kind::Composition(CompositionDef { body: Arc::from(body) })));
+        d.place(item, [x, 0.0], [300.0, 120.0], Lod::Live);
+    }
+    d.pump();
+    d.pump();
+    let name = d.w().rt.event_name("Date selected");
+    let root = d.w().rt.root();
+    let mut t = Vec::new();
+    let mut runs = Vec::new();
+    for k in 0..200u32 {
+        let day: Arc<str> = Arc::from(format!("2026-11-{:02}", k % 28 + 1));
+        let (us, r) = timed(&mut d, |d| d.w().emit(root, name, Rc::new(day)));
+        t.push(us);
+        runs.push(r as f64);
+    }
+    let (m, p95, max) = spread(t);
+    let (rm, _, _) = spread(runs);
+    // The check on a worker: decode, validate, compile both documents.
+    let mut checks = Vec::new();
+    for _ in 0..200 {
+        let t0 = std::time::Instant::now();
+        let _ = decode(TRACKER).unwrap();
+        let _ = decode(COUNTER).unwrap();
+        checks.push(t0.elapsed().as_secs_f64() * 1e6);
+    }
+    let (cm, _, _) = spread(checks);
+    // Memory per instance: 100 counters built.
+    let before = HELD.load(Ordering::Relaxed);
+    for k in 0..100u32 {
+        let item = 100 + k;
+        d.w().add_item(item, "Composition", tools.builder(Kind::Composition(CompositionDef { body: Arc::from(COUNTER) })));
+        d.place(item, [(k % 10) as f32 * 320.0, 200.0 + (k / 10) as f32 * 130.0], [300.0, 120.0], Lod::Live);
+    }
+    d.pump();
+    d.pump();
+    let per = (HELD.load(Ordering::Relaxed) - before) as f64 / 100.0 / 1024.0;
+    format!("a composition hearing \"Date selected\" and driving another: median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs of Content time per event (both answer; {rm:.0} computations); the two documents checked and compiled on a worker in {cm:.1} µs; {per:.1} KB per counter composition built")
+}
+
 fn main() {
     for run in 0..3 {
         println!("run {run}:");
@@ -349,5 +464,7 @@ fn main() {
         println!("  {}", zoom_sweep());
         println!("  {}", memory_per_card());
         println!("  {}", editor_typing());
+        println!("  {}", terminal_flood());
+        println!("  {}", composition_events());
     }
 }

@@ -8,7 +8,7 @@ use lince_content::style::{rgba, LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::text::face_from_bytes;
 use lince_content::world::World;
 use lince_wire::{button, FontDb, Lod, Mods, NodeRef, PointerKind, PointerSource, UiEvent};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -729,4 +729,94 @@ fn a_rich_label_paints_its_spans() {
     d.pump();
     let g = glyph_colours(&mut d);
     assert_eq!(g.iter().filter(|c| **c == blue).count(), 3, "repainted: {g:x?}");
+}
+
+/// A value control (a slider): its region asks the Stage to drag it and names the thumb the
+/// Stage moves, which travels the track's padding box; the Stage's fractions reach its handler,
+/// only while the control is the one the Stage saw (C12.3, DS-33).
+#[test]
+fn a_value_control_is_dragged_by_the_stage_and_its_fractions_reach_the_handler() {
+    use lince_content::rows::{ValueSpec, ValueHandler};
+    use lince_wire::{hit_flags, ValuePhase};
+    let mut d = double();
+    type Got = Option<([f32; 2], ValuePhase)>;
+    let got: Rc<Cell<Got>> = Rc::new(Cell::new(None));
+    let track = Rc::new(Cell::new(0));
+    let thumb = Rc::new(Cell::new(0));
+    let (g2, t2, th2) = (got.clone(), track.clone(), thumb.clone());
+    d.w().add_item(1, "Slider", Rc::new(move |w: &mut World, _, root| {
+        let tr = w.node(root, NodeKind::Box, LayoutStyle::row().w(Sizing::Fixed(220.0)).h(Sizing::Fixed(24.0)).pad(10.0), panel());
+        let th = w.owner_node(tr, NodeKind::Box, LayoutStyle::default().w(Sizing::Fixed(20.0)).h(Sizing::Fixed(4.0)), Visual { fill: rgba(30, 90, 220, 255), ..Visual::NONE });
+        t2.set(tr);
+        th2.set(th);
+        let g3 = g2.clone();
+        let h: ValueHandler = Rc::new(move |_w: &mut World, _n, f, phase| g3.set(Some((f, phase))));
+        w.rows.handlers.entry(tr).or_default().value = Some((ValueSpec { axes: [true, false], steps: [10, 0], thumb: Some(th) }, h));
+        w.semantics(tr, Semantics { role: Role::Slider, name: Some("Volume".into()), ..Default::default() });
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 60.0], Lod::Live);
+    d.pump();
+    let (tr, th) = (track.get(), thumb.get());
+    let map = d.items[&1].hit.last().expect("a hit map").0.clone();
+    let region = map.regions().iter().find(|r| r.target == NodeRef(tr)).expect("the track's region");
+    assert!(region.flags & hit_flags::VALUE != 0);
+    let vt = map.value_of(NodeRef(tr)).expect("its value track");
+    assert_eq!(vt.axes, [true, false]);
+    assert_eq!(vt.steps, [10, 0]);
+    assert_eq!(vt.thumb, d.c.w.rows.inner[th as usize], "the thumb's own node");
+    // The thumb travels the 200 px between the paddings, less its own 20 px.
+    assert!((vt.at1[0] - vt.at0[0] - 180.0).abs() < 0.5, "{vt:?}");
+    let ver = d.c.w.rows.ver[tr as usize];
+    d.send(UiEvent::Value { item: 1, node: NodeRef(tr), bind_gen: ver, fraction: [0.5, 0.0], phase: ValuePhase::Begin });
+    d.pump();
+    assert_eq!(got.get(), Some(([0.5, 0.0], ValuePhase::Begin)));
+    // A stale binding acts on nothing.
+    got.set(None);
+    d.send(UiEvent::Value { item: 1, node: NodeRef(tr), bind_gen: ver.wrapping_add(1), fraction: [0.9, 0.0], phase: ValuePhase::Move });
+    d.pump();
+    assert_eq!(got.get(), None);
+}
+
+/// A tooltip shows at once (no hover delay, TT10): the shell event names the control's text and
+/// whether it is anchored, and `show_tooltip` asks the Stage to place the tip over the control.
+#[test]
+fn a_tooltip_is_shown_at_once_over_its_control() {
+    use lince_content::world::ShellEvent;
+    use lince_wire::ShellRequest;
+    let mut d = double();
+    let button = Rc::new(Cell::new(0));
+    let b2 = button.clone();
+    d.w().add_item(1, "Toolbar", Rc::new(move |w: &mut World, _, root| {
+        let b = w.node(root, NodeKind::Box, LayoutStyle::default().w(Sizing::Fixed(22.0)).h(Sizing::Fixed(22.0)), panel());
+        w.on_click(b, Action::Fn(Rc::new(|_w: &mut World, _n| {})));
+        let h = w.rows.handlers.entry(b).or_default();
+        h.tooltip = Some(Arc::from("Zoom in"));
+        h.tooltip_anchored = true;
+        b2.set(b);
+    }));
+    d.w().add_item(2, "Tip", Rc::new(|w: &mut World, _, root| {
+        w.label(root, LayoutStyle::default(), ink(14.0), "Zoom in");
+    }));
+    type Heard = Vec<(bool, Option<Arc<str>>, bool)>;
+    let heard: Rc<RefCell<Heard>> = Rc::new(RefCell::new(Vec::new()));
+    let h2 = heard.clone();
+    d.w().on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| {
+        if let ShellEvent::Tooltip { node, on, text, anchored, .. } = ev {
+            h2.borrow_mut().push((*on, text.clone(), *anchored));
+            if *on {
+                w.show_tooltip(2, *node, [80.0, 30.0], *anchored);
+            }
+        }
+    }));
+    d.place(1, [0.0, 0.0], [200.0, 40.0], Lod::Live);
+    d.pump();
+    let b = button.get();
+    let ver = d.c.w.rows.ver[b as usize];
+    d.send(UiEvent::Tooltip { item: 1, node: NodeRef(b), bind_gen: ver, on: true, by_keyboard: false });
+    d.keep_txns = true;
+    d.pump();
+    assert_eq!(heard.borrow().as_slice(), &[(true, Some(Arc::from("Zoom in")), true)]);
+    let asked = d.shell.iter().any(|r| matches!(r, ShellRequest::Tooltip { item: 2, anchor: 1, anchored: true, .. }));
+    assert!(asked, "the tip is placed by the Stage: {:?}", d.shell);
+    assert!(!d.c.w.tooltip_setting(), "the tooltip setting is off by default (TT5)");
 }

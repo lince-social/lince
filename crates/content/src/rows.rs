@@ -127,6 +127,23 @@ pub type KeyModsHandler = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, 
 /// A press on a node, with the point in the node's own box (logical px), the click count and the
 /// modifiers: (world, node, point, clicks, mods). A code view puts its caret there.
 pub type PressHandler = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, [f32; 2], u8, lince_wire::Mods)>;
+/// A value control dragged by the Stage (`hit_flags::VALUE`): (world, node, fraction of the track
+/// along x and y, phase). `Begin` at the press (the value jumps to the pointer), `Move` at most
+/// once per Stage turn, `End` at the release.
+pub type ValueHandler = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, [f32; 2], lince_wire::ValuePhase)>;
+
+/// How a value control's track maps the pointer (`lince_wire::ValueTrack`): the axes it follows,
+/// its steps, and the thumb the Stage moves during a drag, an owner node (its own transform)
+/// inside the track. The thumb travels the track's padding box: at fraction 0 its near edge
+/// touches the start, at 1 its far edge the end.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ValueSpec {
+    pub axes: [bool; 2],
+    /// Steps of each axis (0: continuous).
+    pub steps: [u32; 2],
+    pub thumb: Option<NodeIdx>,
+}
+
 /// Typed text while a node has focus: what the Stage's keymap and input method made of the keys
 /// (dead keys and compose done there; no control characters), and pasted text (line breaks and
 /// tabs included). `true` when it used the text.
@@ -152,6 +169,10 @@ pub struct Handlers {
     /// Typed text and input-method commits while the node has focus, after `key_mods` and `key`
     /// declined the key.
     pub text: Option<TextHandler>,
+    /// A value control: its track (axes, steps, thumb) and what a drag does.
+    pub value: Option<(ValueSpec, ValueHandler)>,
+    /// Its tooltip never times out (the canvas corner toolbars, TT13).
+    pub tooltip_anchored: bool,
 }
 
 impl std::fmt::Debug for Handlers {

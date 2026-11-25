@@ -78,6 +78,14 @@ pub fn todo(def: TodoDef) -> Builder {
   `.text` handlers (below) to edit through it. The code editor (`src/editor.rs`) is the worked
   example: `editor(doc, face, size)` over a `Doc`, or `Kind::Editor(EditorDef { doc: key, .. })`
   through `Tools`, documents shared by key.
+- **A terminal**: `w.terminal(parent, l, v, shared, style)` shows a `term::TermShared` grid that an
+  emulator thread writes (`shared.write(|grid| ..)`: cells, `scroll_up`, the cursor); Content
+  reads the rows that changed at most once per frame. The terminal tool (`src/terminal.rs`: a
+  VT/xterm emulator per `Session`, keys back as bytes) is the worked example.
+- **A value control** (a slider, the colour picker's square): `.value = Some((ValueSpec { axes,
+  steps, thumb: Some(thumb_owner_node) }, Rc::new(|w, node, fraction, phase| ..)))` in its
+  handlers. The Stage drags it and moves the thumb in the same frame; your handler gets the
+  fractions (`Begin`, `Move`, `End`) and sets the value, and the thumb follows it from layout.
 - **Work off the Content thread** (a lexer, a search, a decode): `w.job(move || work(snapshot),
   |w, result| ..)` runs the first part on a worker and the second on the Content thread in a
   later turn; `w.cancel_job(id)`. Give the work a snapshot (a rope's clone is cheap), never the
@@ -162,9 +170,13 @@ Stage's: never set it, never read it to draw.
   so what it builds (a palette) gets the keys typed right after; `w.on_shell(Rc::new(|w, ev|
   ..))` hears `ShellEvent::{PopupDismissed, Tooltip, Mode, DeleteRequest, CanvasZoom}`
   (`CanvasZoom { workspace, zoom }`: the zoom of the canvas a workspace shows);
-  `.tooltip = Some(text)` in a node's handlers gives it a tooltip. Both registrations go with
-  the scope that makes them. `w.camera(item, CameraOp::..)` moves the camera of the canvas the
-  element is on (recentre, zoom, reset, bring the elements here).
+  `.tooltip = Some(text)` in a node's handlers gives it a tooltip (`.tooltip_anchored = true`: it
+  never times out). The shell event comes at once with the text; the tooltip element answers
+  with `w.show_tooltip(tip, control, size, anchored)`, and the Stage places and hides it.
+  `w.tooltip_setting()` (tracked) says whether ordinary controls show their help through info
+  marks. Both registrations go with the scope that makes them. `w.camera(item, CameraOp::..)`
+  moves the camera of the canvas the element is on (recentre, zoom, reset, bring the elements
+  here).
 - An element that must be live whenever it shows (a toolbar shown by a reveal):
   `w.set_immediate(item, true)`, so it is built as soon as a view asks for it, without the dwell
   that keeps cards sweeping through a moving view from being built. Elements Content declares,
@@ -189,6 +201,11 @@ Stage's: never set it, never read it to draw.
   rows inside an effect is the way to show or hide a part (`card.rs`, property slots).
 
 ## 6. Events between tools
+
+Named events are how components drive each other, built-in or made by users: a user's
+composition (`src/composition.rs`, `Kind::Composition`) listens and emits with the same names. A
+tool that emits a payload others may hear sends plain values (`Arc<str>` text, a `u64` Record,
+a number): compositions read those.
 
 `let name = w.rt().event_name("record-selected"); w.emit(scope, name, Rc::new(payload));` and
 `w.listen(name, |w, msg| ..)` in the listener's scope. An event reaches every listener of its

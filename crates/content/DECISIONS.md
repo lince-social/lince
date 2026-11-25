@@ -392,9 +392,30 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   line), and only the lines in view are coloured; the colours land a turn later and repaint only
   the lines whose colours changed. Tree-sitter can take the lexer's place behind the same job.
 
+- **C-71 — A paint boundary that only moves keeps its chunk; a box with no region keeps the hit
+  map** (the editor's keystroke cost). A node drawn by its own chunk draws in its own space, so a
+  move is a new transform; any other node is drawn again where it is. A leaf without handlers has
+  no region, so a change of its size or place changes no hit map (a line whose width a keystroke
+  changed used to rebuild the item's whole map). Lists gained `list_splice`: rows after a splice
+  move to their new index, the same rows, nothing drawn again; a code view uses it for a line
+  break.
+- **C-72 — Value controls and tooltips are the Stage's to move and place** (Stage DS-32, DS-33).
+  A node with `Handlers::value` (a `ValueSpec`: axes, steps, a thumb that is a paint boundary
+  inside it) publishes a `VALUE` region and a `ValueTrack` whose thumb travels the control's
+  padding box; the Stage drags it and Content gets the fractions (`UiEvent::Value`) at its
+  handler, under C12.3. A tooltip shows at once (TT10: no hover delay): `ShellEvent::Tooltip`
+  carries the control's text and whether it is anchored, and `World::show_tooltip` asks the Stage
+  to place the tip; the tooltip setting is a tracked value, off by default (TT5).
+- **C-73 — The terminal grid** (`05b` §8). An emulator thread writes a `Grid` under a lock and
+  wakes Content once until Content has read it; Content reads at most once per 8 ms
+  (`TERM_FRAME_NS`), so a flood is drawn at the monitor's rate. Scrolling the whole screen turns a
+  ring and is counted; Content moves its rows to their new screen rows (positions in a free
+  layout: a transform each, C-71) and fills only the rows that came in. A row is a monospace line
+  (C-67) with background runs, underlines and the cursor's block (`MonoDecor`). A terminal no view
+  shows is still written and is read whole when a view comes back.
+
 ## Not built in this round
 
-Static template layout (C-11); user compositions and their expression programs; Markdown
-blocks and the terminal grid; the Summary chunk's colours from rules; release of a session's
+Static template layout (C-11); Markdown blocks; the Summary chunk's colours from rules; release of a session's
 editors on demand loss beyond the 2 s grace; the AccessKit adapter thread (the Program runs it
 through `BusEnds::access`); the summary chunk's look; nearest-first building of deferred items.

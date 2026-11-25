@@ -137,9 +137,15 @@ impl World {
     /// a keystroke inside a line; every line from `first` on when lines came or went (they moved).
     /// Colours from a worker for lines `a..b`: `code_edit(view, a, b - a, b - a, count)`.
     pub fn code_edit(&mut self, view: NodeIdx, first: u32, removed: u32, inserted: u32, count: u32) {
+        if removed != inserted {
+            // Lines came or went: the rows below move to their new lines (the same text, nothing
+            // laid out again) and the edited lines come in afresh.
+            self.list_splice(view, first, removed, inserted);
+            self.set_list_count(view, count);
+            return;
+        }
         self.set_list_count(view, count);
-        let end = if removed == inserted { first.saturating_add(inserted) } else { u32::MAX };
-        for (_, tick) in self.code_rows_in(view, first, end) {
+        for (_, tick) in self.code_rows_in(view, first, first.saturating_add(inserted)) {
             let v = self.peek(tick).unwrap_or(0);
             self.set(tick, v.wrapping_add(1));
         }

@@ -279,7 +279,25 @@ impl Content {
             // The shell's events, in content's words, to the tools that listen.
             UiEvent::Mode { edit } => self.w.shell_event(&crate::world::ShellEvent::Mode { edit }),
             UiEvent::PopupDismissed { popup } => self.w.shell_event(&crate::world::ShellEvent::PopupDismissed { popup }),
-            UiEvent::Tooltip { item, node, bind_gen, on, by_keyboard } => self.w.shell_event(&crate::world::ShellEvent::Tooltip { item, node: node.0, bind_gen, on, by_keyboard }),
+            UiEvent::Tooltip { item, node, bind_gen, on, by_keyboard } => {
+                let n = node.0;
+                let live = self.w.rows.is_live(n) && self.w.rows.ver[n as usize] == bind_gen && self.w.rows.item[n as usize] == item;
+                let (text, anchored) = match self.w.rows.handlers.get(&n).filter(|_| live) {
+                    Some(h) => (h.tooltip.clone(), h.tooltip_anchored),
+                    None => (None, false),
+                };
+                self.w.shell_event(&crate::world::ShellEvent::Tooltip { item, node: n, bind_gen, on, by_keyboard, text, anchored });
+            }
+            // A value control dragged by the Stage: its handler, if the control is the one the
+            // Stage saw (C12.3).
+            UiEvent::Value { item, node, bind_gen, fraction, phase } => {
+                self.covers_input = self.covers_input.max(self.w.input_seq);
+                let n = node.0;
+                let live = self.w.rows.is_live(n) && self.w.rows.ver[n as usize] == bind_gen && self.w.rows.item[n as usize] == item;
+                if live && let Some((_, h)) = self.w.rows.handlers.get(&n).and_then(|h| h.value.clone()) {
+                    h(&mut self.w, n, fraction, phase);
+                }
+            }
             UiEvent::DeleteRequest { items } => self.w.shell_event(&crate::world::ShellEvent::DeleteRequest { items }),
             UiEvent::ItemBlock { first, count } => self.w.grant_items(first, count),
             // The zoom of the canvas a workspace shows.
@@ -710,6 +728,8 @@ impl Content {
         }
         // Pictures that came back decoded: to the Stage, and their nodes laid out and drawn again.
         self.w.images_landed();
+        // What terminals' emulators wrote: rows moved, rows filled (at most once per frame).
+        self.w.terms_poll();
         // 5. Layout.
         self.layout();
         // Pictures shown larger than the version they have ask for a sharper one; pictures
@@ -801,7 +821,7 @@ impl Content {
 
     /// Whether deferred work waits.
     pub fn has_work(&self) -> bool {
-        self.deferred_due() || !self.w.wants_build.is_empty() || !self.bus.is_empty() || self.w.rt.pending() || self.w.images.has_done() || self.w.jobs.has_done()
+        self.deferred_due() || !self.w.wants_build.is_empty() || !self.bus.is_empty() || self.w.rt.pending() || self.w.images.has_done() || self.w.jobs.has_done() || self.w.terms_due()
     }
 
     /// Items declared with Live demand already given (C-44) wait for a build like any other.
@@ -821,6 +841,7 @@ impl Content {
         // Pictures decode on workers that wake this loop.
         self.w.images.start_workers(&ends.wake);
         self.w.jobs.start_workers(&ends.wake);
+        self.w.wake = Some(ends.wake.clone());
         let label = ends.heartbeat.label("turn");
         let unit_label = ends.heartbeat.label("deferred unit");
         while !self.stop {
@@ -830,7 +851,7 @@ impl Content {
                 ends.heartbeat.end();
                 // A pending release (`02b` §4.2: 2 s after Live demand ends) is the only timer
                 // Content has; with none, it parks until something arrives.
-                match self.releasing.iter().filter_map(|i| self.w.items.get(i)?.release_at).chain(self.next_due()).min() {
+                match self.releasing.iter().filter_map(|i| self.w.items.get(i)?.release_at).chain(self.next_due()).chain(self.w.terms_next()).min() {
                     Some(t) => std::thread::park_timeout(std::time::Duration::from_nanos(t.saturating_sub(now_ns()).max(1_000_000))),
                     None => std::thread::park(),
                 }

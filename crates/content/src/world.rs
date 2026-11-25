@@ -268,6 +268,17 @@ pub struct World {
     pub jobs: crate::jobs::Jobs,
     /// The input being handled (keys, presses): what a paste request is ordered after.
     pub input_seq: lince_wire::InputSeq,
+    /// The tooltip setting (`World::tooltip_setting`), made on first use.
+    tooltip_sig: Option<crate::reactive::Signal<bool>>,
+    /// Terminal views, by their node.
+    pub terms: FxHashMap<NodeIdx, crate::term::TermView>,
+    pub term_stats: crate::term::TermStats,
+    /// The shortest time between two reads of one terminal (`term::TERM_FRAME_NS`; 0 in tests).
+    pub term_frame_ns: u64,
+    /// What a monospace line draws besides its glyphs, by its text node.
+    pub mono_decor: FxHashMap<NodeIdx, crate::term::MonoDecor>,
+    /// The Content thread's wake, for producers on other threads (a terminal's emulator).
+    pub wake: Option<Arc<lince_wire::Wake>>,
 }
 
 /// Where an element Content declares itself is placed ([`World::declare`]).
@@ -296,8 +307,10 @@ pub type ShellFn = Rc<dyn Fn(&mut World, &ShellEvent)>;
 pub enum ShellEvent {
     /// A press outside a popup's chain and its anchor closed the popup.
     PopupDismissed { popup: ItemId },
-    /// A control with a tooltip was dwelt on or reached by keyboard (`on`), or left.
-    Tooltip { item: ItemId, node: NodeIdx, bind_gen: u32, on: bool, by_keyboard: bool },
+    /// A control with a tooltip was entered or reached by keyboard (`on`: show it now, there is no
+    /// hover delay, TT10), or left. `text` and `anchored` are the control's (`Handlers::tooltip`,
+    /// `Handlers::tooltip_anchored`), when it still exists with `bind_gen`.
+    Tooltip { item: ItemId, node: NodeIdx, bind_gen: u32, on: bool, by_keyboard: bool, text: Option<Arc<str>>, anchored: bool },
     /// Edit mode on or off.
     Mode { edit: bool },
     /// Delete these items (the shared "delete the selection" command).
@@ -375,6 +388,8 @@ impl Host for World {
         self.scroll_sticks.remove(&n);
         self.line_marks.remove(&n);
         self.code_views.remove(&n);
+        self.terms.remove(&n);
+        self.mono_decor.remove(&n);
         if let Some(l) = self.lists.remove(&n) {
             crate::list::release(self, l);
         }
@@ -462,6 +477,12 @@ impl World {
             code_stats: Default::default(),
             jobs: Default::default(),
             input_seq: 0,
+            tooltip_sig: None,
+            terms: FxHashMap::default(),
+            term_stats: Default::default(),
+            term_frame_ns: crate::term::TERM_FRAME_NS,
+            mono_decor: FxHashMap::default(),
+            wake: None,
         }
     }
 
@@ -880,9 +901,15 @@ impl World {
         if self.owners.contains_key(&c) {
             self.moved_owners.insert(c);
         }
+        // A node drawn by its own chunk (a paint boundary) draws in its own space: a move is a
+        // new transform, nothing to encode again. Any other node is drawn again where it is.
         let b = self.rows.boundary[c as usize];
-        self.paint_dirty.insert(b);
-        self.hit_dirty.insert(self.rows.item[c as usize]);
+        if b != c {
+            self.paint_dirty.insert(b);
+        }
+        if self.may_hit(c) {
+            self.hit_dirty.insert(self.rows.item[c as usize]);
+        }
     }
 
     /// Layout changed the size of node `n`.
@@ -892,7 +919,16 @@ impl World {
             self.paint_dirty.insert(n);
             self.moved_owners.insert(n);
         }
-        self.hit_dirty.insert(self.rows.item[n as usize]);
+        if self.may_hit(n) {
+            self.hit_dirty.insert(self.rows.item[n as usize]);
+        }
+    }
+
+    /// Whether a change to `n`'s box can change its item's hit map: a leaf without handlers has
+    /// no region (a line of text whose width a keystroke changed), so its map stays.
+    fn may_hit(&self, n: NodeIdx) -> bool {
+        let i = n as usize;
+        self.rows.first[i] != NIL || self.rows.handlers.contains_key(&n) || matches!(self.rows.kind[i], NodeKind::Scroll | NodeKind::List | NodeKind::Editable) || self.items.get(&self.rows.item[i]).is_some_and(|it| it.root == n)
     }
 
     /// The position of `n` in the space of its chunk owner (`owner` exclusive).
@@ -1177,6 +1213,41 @@ impl World {
             self.immediate.insert(item);
         }
         self.shell.push(ShellRequest::Fill { item, fill });
+    }
+
+    /// Shows element `tip` (`size` logical px) as the tooltip of control `control`: the Stage puts
+    /// it in the screen's tooltip layer, centred above the control and following it, and hides it
+    /// on a press, when the pointer leaves the control, and after 10 s unless `anchored`. The tip
+    /// takes no pointer (give it `BodyHit::None` and no handlers). False if the control is gone.
+    pub fn show_tooltip(&mut self, tip: ItemId, control: NodeIdx, size: [f32; 2], anchored: bool) -> bool {
+        let Some((anchor, slot, rect)) = self.region_of(control) else {
+            return false;
+        };
+        self.immediate.insert(tip);
+        self.shell.push(ShellRequest::Tooltip { item: tip, anchor, node: lince_wire::NodeRef(control), slot, rect, size, anchored });
+        true
+    }
+
+    /// Whether the tooltip setting is on (tracked): the help of ordinary controls shows through an
+    /// info mark beside them only while it is (TT4–TT8); off by default and never saved.
+    pub fn tooltip_setting(&mut self) -> bool {
+        let s = self.tooltip_sig();
+        self.get(s)
+    }
+
+    pub fn set_tooltip_setting(&mut self, on: bool) {
+        let s = self.tooltip_sig();
+        self.set(s, on);
+    }
+
+    fn tooltip_sig(&mut self) -> crate::reactive::Signal<bool> {
+        if let Some(s) = self.tooltip_sig {
+            return s;
+        }
+        let root = self.rt.root();
+        let s = self.within(root, |w| w.signal(false));
+        self.tooltip_sig = Some(s);
+        s
     }
 
     /// Puts `text` on the clipboard: the Stage offers it to every program as the selection.

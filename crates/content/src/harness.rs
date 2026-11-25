@@ -1048,6 +1048,7 @@ pub fn headless_content(fonts: Arc<lince_wire::FontDb>) -> Result<(Content, Arc<
     let mut c = Content::new(grants, fonts)?;
     // The double builds what is demanded at once: tests read the result after one pump.
     c.sched.promote_dwell_ns = 0;
+    c.w.term_frame_ns = 0;
     let _ = hit_flags::CLICK;
     Ok((c, block))
 }

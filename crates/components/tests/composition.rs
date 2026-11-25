@@ -1,0 +1,108 @@
+//! User-authored compositions through the stage double (`05e` §9–§10, E7): a document checked on
+//! a worker and built as real rows; a composition that listens to the calendar's "Date selected"
+//! and drives another; a button whose action goes to the backend; hostile documents rejected.
+
+use lince_components::composition::{CompositionDef, MAX_BYTES};
+use lince_components::{Kind as Tool, Tools};
+use lince_content::bus::{FieldCatalogue, Request};
+use lince_content::harness::{headless_content, StageDouble};
+use lince_content::rows::Role;
+use lince_content::text::face_from_bytes;
+use lince_content::vocab::Lod;
+use lince_tools_boards::calendar::CalendarDef;
+use lince_tools_boards::date::days_from_civil;
+use lince_tools_boards::{Boards, Kind as Board};
+use std::sync::Arc;
+
+const LATO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"));
+
+fn setup() -> (StageDouble, Tools, Boards) {
+    let mut db = lince_content::text::FontDb::default();
+    db.push(face_from_bytes(Arc::new(LATO.to_vec()), 0).unwrap());
+    let (c, block) = headless_content(Arc::new(db)).unwrap();
+    let mut d = StageDouble::new(c, block, [1920.0, 1080.0]);
+    d.w().schema = FieldCatalogue::new(&[("head", 1), ("body", 2), ("quantity", 3), ("kind", 4), ("slug", 5), ("start_date", 10), ("due_date", 11)]);
+    let tools = Tools::install(d.w());
+    let boards = Boards::install(d.w());
+    (d, tools, boards)
+}
+
+/// "Habit tracker": hears the calendar's date, shows it, and tells the counter.
+const TRACKER: &str = r#"{"format":"lince.custom_component","composition":{"name":"Habit tracker","parts":[
+  {"id":"title","size":[260,24],"component":{"kind":"text","text":"Pick a day"},
+   "settings":{"text":"=day == \"\" ? \"Pick a day\" : \"Habits on \" + day"},
+   "events":[
+     {"event":"Date selected","action":{"action":"composition.set","value":"day","to":"=event"}},
+     {"event":"Date selected","action":{"action":"composition.emit","event":"Habit day","payload":"=event"}}
+   ]}
+]}}"#;
+
+/// "Day counter": driven by the tracker; its button is an ordinary Action on the counter's Record.
+const COUNTER: &str = r#"{"format":"lince.custom_component","composition":{"name":"Day counter","parts":[
+  {"id":"count","size":[200,24],"component":{"kind":"text","text":""},
+   "settings":{"text":"=\"Days chosen: \" + num(days)","record":7},
+   "events":[{"event":"Habit day","action":{"action":"composition.set","value":"days","to":"=num(days) + 1"}}]},
+  {"id":"plus","position":[0,40],"size":[80,30],"component":{"kind":"button","label":"+1","action":{"action":"increment","record":7}}}
+]}}"#;
+
+fn open(d: &mut StageDouble, tools: &Tools, item: u32, body: &str, x: f32) {
+    d.w().add_item(item, "Composition", tools.builder(Tool::Composition(CompositionDef { body: Arc::from(body) })));
+    d.place(item, [x, 0.0], [300.0, 120.0], Lod::Live);
+    d.pump();
+    d.pump();
+}
+
+fn text_of(d: &StageDouble, item: u32) -> Vec<String> {
+    let Some(root) = d.c.w.items.get(&item).map(|i| i.root) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut stack = vec![root];
+    while let Some(n) = stack.pop() {
+        if let Some(t) = d.c.w.rows.text.get(&n) {
+            out.push(t.text.to_string());
+        }
+        stack.extend(d.c.w.rows.children(n));
+    }
+    out
+}
+
+#[test]
+fn a_composition_hears_the_calendar_and_drives_another() {
+    let (mut d, tools, boards) = setup();
+    boards.set_today(d.w(), days_from_civil(2026, 11, 24));
+    d.w().add_item(1, "Calendar", boards.builder(Board::Calendar(CalendarDef::new(80))));
+    d.place(1, [0.0, 200.0], [840.0, 680.0], Lod::Live);
+    d.pump();
+    open(&mut d, &tools, 2, TRACKER, 900.0);
+    open(&mut d, &tools, 3, COUNTER, 1250.0);
+    d.attach();
+    assert!(text_of(&d, 2).contains(&"Pick a day".to_string()), "{:?}", text_of(&d, 2));
+    assert!(text_of(&d, 3).contains(&"Days chosen: 0".to_string()), "{:?}", text_of(&d, 3));
+    // A day clicked on the calendar: the tracker shows it and the counter counts it.
+    d.click(Role::Button, "Select 2026-11-10").unwrap();
+    d.pump();
+    assert!(text_of(&d, 2).contains(&"Habits on 2026-11-10".to_string()), "{:?}", text_of(&d, 2));
+    assert!(text_of(&d, 3).contains(&"Days chosen: 1".to_string()), "{:?}", text_of(&d, 3));
+    d.click(Role::Button, "Select 2026-11-12").unwrap();
+    d.pump();
+    assert!(text_of(&d, 3).contains(&"Days chosen: 2".to_string()));
+    // The counter's button: an ordinary Action for the backend, with the counter's Record.
+    d.click(Role::Button, "+1").unwrap();
+    let sent = d.c.w.store.out.iter().any(|r| matches!(r, Request::Action { record: Some(7), action, .. } if action.contains("\"increment\"")));
+    assert!(sent, "the action goes to the backend: {:?}", d.c.w.store.out);
+}
+
+#[test]
+fn a_hostile_composition_shows_why_it_is_rejected_and_builds_nothing() {
+    let (mut d, tools, _boards) = setup();
+    let hostile = r#"{"format":"lince.custom_component","composition":{"name":"x","parts":[{"id":"a","size":[1,1],"component":{"kind":"text","text":"x"},"settings":{"text":"=steal(\"keys\")"}}]}}"#;
+    open(&mut d, &tools, 2, hostile, 0.0);
+    let shown = text_of(&d, 2).join(" ");
+    assert!(shown.contains("cannot be shown") && shown.contains("Unknown function"), "{shown}");
+    assert!(matches!(tools.compositions.checked(d.w(), 2), Some(Err(_))));
+    // A document too large is rejected before it is parsed.
+    let huge = " ".repeat(MAX_BYTES + 1);
+    open(&mut d, &tools, 3, &huge, 400.0);
+    assert!(text_of(&d, 3).join(" ").contains("256 KiB"));
+}

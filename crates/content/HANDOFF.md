@@ -25,6 +25,7 @@ bus (`bus.rs`), the Program translating to and from the backend.
 | `code` | the code view: uniform lines in a virtual list, read from the tool's text, caret and selection by column |
 | `image` | pictures: decode on workers at the size shown, slots, versions, release |
 | `jobs` | work on two workers, its result back on the Content thread in a later turn |
+| `term` | the terminal grid an emulator thread writes; rows moved on scroll, filled once per frame |
 | `encode` | owners and chunks, hit maps, the summary chunk, publication |
 | `store` | the Record store: cells, overlays and receipts, text sessions, subscriptions, receipt states, fetches |
 | `place` | placements of data-bound views (spawn, arrange, Areas and their rules) |
@@ -45,8 +46,11 @@ tracked states, fetches), the interface-control items (commands, shell events, r
 ring, element APIs, picker paint), elements Content declares itself (item blocks, `declare`,
 `pin`, `fill`, `set_layer`, `camera`), builds scheduled newest-first and gathered into fewer
 transactions with a promotion dwell for moving demands only, pictures, colour spans, the code
-view, jobs, copy and paste for any node, the code editor (components).
-95 tests and 1 ignored (`cargo test -p lince-content -p lince-components`).
+view, jobs, copy and paste for any node, value controls and tooltips for the Stage to move and
+place, the terminal grid; in components the code editor, the terminal (a VT emulator per
+session) and user-authored compositions (checked on a worker, compiled, built as rows; one hears
+the boards' calendar and drives another on the real Stage).
+111 tests and 1 ignored (`cargo test -p lince-content -p lince-components`).
 
 Measured (the measuring lock, reference machine, debug of the content crates unless said):
 
@@ -125,14 +129,24 @@ real Dynamics thread in tests). Consumers: `crates/next` (the Program: `Tools`, 
 
 ## Next steps, in order (the owner's priority: interface speed first)
 
-1. The terminal grid: rows of cells on the monospace path, fed by an emulator on a worker,
-   encoded at most once per frame, a scroll moving rows rather than drawing them again.
-2. The editor's horizontal scrolling with the caret, drag selection, find.
-3. Builds nearest the view's centre (needs the Stage's order or a distance in `Demand`).
-4. Markdown blocks, the summary chunk's look, inline text boxes in the accessibility tree; the
+1. Compositions, the rest of the parity list: CC11 (a composition's own Area), CC12 (custom
+   Castles: saving a selection, the files), CC13 (the Organ library and packages from contacts);
+   Record parts as cards once Record references resolve to the store's ids; a part registry so
+   the Program can give compositions the other crates' tools (a calendar part).
+2. The terminal's connection to the Backend's command session (output in, keys out) and the
+   editor's saving (both wait on Backend requests).
+3. The editor's horizontal scrolling with the caret, drag selection, find.
+4. Builds nearest the view's centre (needs the Stage's order or a distance in `Demand`).
+5. Markdown blocks, the summary chunk's look, inline text boxes in the accessibility tree; the
    text tools (description, message content, source view, plain text).
 
 ## Components
+
+- `src/composition.rs`: user compositions (`PARITY-compositions.md`: CC1–CC10, CC14–CC17 built;
+  CC11–CC13 later). `Kind::Composition(CompositionDef { body })`.
+- `src/terminal.rs`: the VT/xterm emulator (`Vt`), sessions (`SessionStore`, `Session::feeder`
+  for the thread that reads the program), `Kind::Terminal`.
+- `src/editor.rs`: the code editor, `Kind::Editor`.
 
 - `Tools::install(w)`, `Tools::builder(kind)`, `Tools::declare(w, item, title, kind)` (binds a
   Protein Area's or Kanban's data at declaration), `Tools::settings(w, item)` (what to save),

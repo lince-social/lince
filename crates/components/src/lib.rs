@@ -11,15 +11,19 @@
 //! | [`todo`] | the Todo |
 //! | [`kanban`] | the Kanban board |
 //! | [`editor`] | the code editor, on Content's code view |
+//! | [`terminal`] | the terminal: an emulator per session writing Content's terminal grid |
+//! | [`composition`] | user-authored compositions: checked on a worker, compiled, built as rows |
 //!
 //! The Program installs the tools once ([`Tools::install`]) and gives each native item the
 //! builder of its kind ([`Tools::builder`]). It reads what a tool saves with the workspace with
 //! [`Tools::settings`] and closes an item with [`Tools::close`].
 
 pub mod card;
+pub mod composition;
 pub mod editor;
 pub mod kanban;
 pub mod protein;
+pub mod terminal;
 pub mod todo;
 
 use lince_content::world::{Builder, World};
@@ -35,6 +39,10 @@ pub enum Kind {
     Kanban(kanban::KanbanDef),
     /// The code editor over a document (several editors may share one).
     Editor(editor::EditorDef),
+    /// A terminal showing a session (several items may show one).
+    Terminal(terminal::TerminalDef),
+    /// A user-authored composition, from its saved document.
+    Composition(composition::CompositionDef),
 }
 
 /// The installed tools and the view state they keep apart from their rows (it survives an item
@@ -46,6 +54,10 @@ pub struct Tools {
     pub kanbans: Rc<kanban::KanbanStore>,
     /// The documents open in code editors.
     pub docs: Rc<editor::DocStore>,
+    /// The terminal sessions.
+    pub sessions: Rc<terminal::SessionStore>,
+    /// The compositions' checked documents.
+    pub compositions: Rc<composition::CompositionStore>,
 }
 
 impl std::fmt::Debug for Tools {
@@ -57,7 +69,7 @@ impl std::fmt::Debug for Tools {
 impl Tools {
     /// Installs the tools into Content's state.
     pub fn install(w: &mut World) -> Tools {
-        Tools { views: Rc::new(card::ViewStore::new(w)), todos: Rc::new(todo::TodoStore::default()), kanbans: Rc::new(kanban::KanbanStore::default()), docs: Rc::new(editor::DocStore::default()) }
+        Tools { views: Rc::new(card::ViewStore::new(w)), todos: Rc::new(todo::TodoStore::default()), kanbans: Rc::new(kanban::KanbanStore::default()), docs: Rc::new(editor::DocStore::default()), sessions: Rc::new(terminal::SessionStore::default()), compositions: Rc::new(composition::CompositionStore::default()) }
     }
 
     /// What an item saves with the workspace, as the kind to rebuild it with: a Todo's settings
@@ -72,6 +84,7 @@ impl Tools {
         w.remove_item(item);
         self.todos.forget(w, item);
         self.kanbans.forget(w, item);
+        self.compositions.forget(w, item);
     }
 
     /// Declares item `item` of `kind`: a Protein Area's or a Kanban's data binding (its query
@@ -99,6 +112,8 @@ impl Tools {
             Kind::Todo(def) => todo::todo_in(def, self.todos.clone()),
             Kind::Kanban(def) => kanban::kanban_in(def, self.kanbans.clone()),
             Kind::Editor(def) => editor::editor(self.docs.open(&def), def.face, def.size),
+            Kind::Terminal(def) => terminal::terminal(self.sessions.open(&def), def.face, def.size),
+            Kind::Composition(def) => composition::composition_in(def, self.compositions.clone()),
         }
     }
 }

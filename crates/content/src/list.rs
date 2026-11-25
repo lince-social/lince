@@ -295,6 +295,65 @@ impl World {
         self.moved_owners.insert(list);
     }
 
+    /// Rows `at..at + removed` of a list became `inserted` rows (lines typed into a code view, a
+    /// message removed from a thread). The rows after them move — the same rows, at their new
+    /// index; nothing is drawn again for them — and only the rows that came in are built or
+    /// rebound.
+    pub fn list_splice(&mut self, list: NodeIdx, at: u32, removed: u32, inserted: u32) {
+        let Some(l) = self.lists.get_mut(&list) else {
+            return;
+        };
+        let at = at.min(l.count);
+        let removed = removed.min(l.count - at);
+        if removed == 0 && inserted == 0 {
+            return;
+        }
+        l.count = l.count - removed + inserted;
+        let (estimate, row_h) = (l.estimate.clone(), l.row_h);
+        if let Extents::Measured { tree, measured } = &mut l.extents {
+            for _ in 0..removed {
+                tree.remove(at as usize);
+                if (at as usize) < measured.len() {
+                    measured.remove(at as usize);
+                }
+            }
+            for k in 0..inserted {
+                let i = at + k;
+                tree.insert(i as usize, estimate.as_ref().map_or(row_h, |f| f(i)));
+                measured.insert((i as usize).min(measured.len()), false);
+            }
+        }
+        let old: Vec<(u32, Row)> = l.rows.drain().collect();
+        let mut pooled = Vec::new();
+        let mut shifted: Vec<(Signal<u32>, u32)> = Vec::new();
+        for (i, r) in old {
+            if i < at {
+                l.rows.insert(i, r);
+            } else if i < at + removed {
+                pooled.push(r);
+            } else {
+                let ni = i - removed + inserted;
+                l.rows.insert(ni, r);
+                shifted.push((r.index, ni));
+            }
+        }
+        l.painted = (0.0, 0.0);
+        for r in &pooled {
+            self.rows.detach(r.root);
+        }
+        if let Some(l) = self.lists.get_mut(&list) {
+            l.pool.extend(pooled);
+        }
+        for (s, ni) in shifted {
+            self.set(s, ni);
+        }
+        let item = self.rows.item[list as usize];
+        self.rows.mark(list, dirty::STRUCT | dirty::MEASURE);
+        self.layout_dirty.insert(item);
+        self.moved_owners.insert(list);
+        self.hit_dirty.insert(item);
+    }
+
     /// A lasting estimate of a measured list's row heights, for the rows it has not measured and
     /// for rows added later ([`World::set_list_count`]).
     pub fn set_list_estimate(&mut self, list: NodeIdx, f: Rc<dyn Fn(u32) -> f32>) {

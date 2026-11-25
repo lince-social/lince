@@ -183,7 +183,7 @@ impl Content {
                     w.early.entry(item).or_default().config = Some((size_serial, size, px_per_logical));
                 }
             }
-            UiEvent::Demand { item, level, scale } => {
+            UiEvent::Demand { item, level, scale, .. } => {
                 let now = w.now_ns;
                 if let Some(it) = w.items.get_mut(&item) {
                     it.scale = scale;
@@ -230,13 +230,18 @@ impl Content {
             }
             UiEvent::Pointer { seq, item, node, bind_gen, kind, local, mods, .. } => {
                 self.covers_input = self.covers_input.max(seq);
+                self.w.input_seq = seq;
                 self.pointer(item, node.0, bind_gen, kind, local, mods);
             }
             UiEvent::Paste { seq, item: _, mime: _, data } => {
                 self.covers_input = self.covers_input.max(seq);
                 let text = String::from_utf8_lossy(&data).into_owned();
                 if let Some((_, n)) = self.w.focus {
-                    self.edit_field(n, |f, sys| f.insert_text(sys, &text, Source::Paste), seq);
+                    if self.w.fields.contains_key(&n) {
+                        self.edit_field(n, |f, sys| f.insert_text(sys, &text, Source::Paste), seq);
+                    } else if let Some(h) = self.w.rows.handlers.get(&n).and_then(|h| h.text.clone()) {
+                        h(&mut self.w, n, &text);
+                    }
                 }
             }
             UiEvent::SelectionRequest { id, mime } => {
@@ -367,6 +372,7 @@ impl Content {
     fn key(&mut self, seq: InputSeq, item: ItemId, ks: u32, mods: Mods, text: Option<&str>, repeat: bool) {
         // A focus move a key makes is by keyboard: the focused control shows the ring.
         self.w.in_key = true;
+        self.w.input_seq = seq;
         self.key_inner(seq, item, ks, mods, text, repeat);
         self.w.in_key = false;
     }
@@ -489,14 +495,7 @@ impl Content {
     }
 
     fn offer_selection(&mut self, t: String) {
-        let id = self.w.next_selection;
-        self.w.next_selection += 1;
-        self.w.selections.insert(id, t.into());
-        if self.w.selections.len() > 4 {
-            let oldest = *self.w.selections.keys().min().unwrap_or(&id);
-            self.w.selections.remove(&oldest);
-        }
-        self.w.shell.push(ShellRequest::SetSelection { id, mimes: vec![TEXT_MIME.into()] });
+        self.w.copy_text(&t);
     }
 
     fn ime(&mut self, _item: ItemId, ev: &ImeEvent) {
@@ -690,6 +689,8 @@ impl Content {
             }
         }
         self.dyn_receipts();
+        // Work that came back from the workers (syntax colours, a search).
+        self.w.jobs_landed();
         // 4. Dependents again.
         self.w.flush();
         rec.t_flush = now_ns();
@@ -799,7 +800,7 @@ impl Content {
 
     /// Whether deferred work waits.
     pub fn has_work(&self) -> bool {
-        self.deferred_due() || !self.w.wants_build.is_empty() || !self.bus.is_empty() || self.w.rt.pending() || self.w.images.has_done()
+        self.deferred_due() || !self.w.wants_build.is_empty() || !self.bus.is_empty() || self.w.rt.pending() || self.w.images.has_done() || self.w.jobs.has_done()
     }
 
     /// Items declared with Live demand already given (C-44) wait for a build like any other.
@@ -818,6 +819,7 @@ impl Content {
         }
         // Pictures decode on workers that wake this loop.
         self.w.images.start_workers(&ends.wake);
+        self.w.jobs.start_workers(&ends.wake);
         let label = ends.heartbeat.label("turn");
         let unit_label = ends.heartbeat.label("deferred unit");
         while !self.stop {

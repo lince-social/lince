@@ -264,6 +264,10 @@ pub struct World {
     /// The caret and selection a monospace line draws, by its text node.
     pub line_marks: FxHashMap<NodeIdx, crate::code::LineMarks>,
     pub code_stats: crate::code::CodeStats,
+    /// Work off the Content thread (`World::job`).
+    pub jobs: crate::jobs::Jobs,
+    /// The input being handled (keys, presses): what a paste request is ordered after.
+    pub input_seq: lince_wire::InputSeq,
 }
 
 /// Where an element Content declares itself is placed ([`World::declare`]).
@@ -456,6 +460,8 @@ impl World {
             code_views: FxHashMap::default(),
             line_marks: FxHashMap::default(),
             code_stats: Default::default(),
+            jobs: Default::default(),
+            input_seq: 0,
         }
     }
 
@@ -1171,6 +1177,25 @@ impl World {
             self.immediate.insert(item);
         }
         self.shell.push(ShellRequest::Fill { item, fill });
+    }
+
+    /// Puts `text` on the clipboard: the Stage offers it to every program as the selection.
+    pub fn copy_text(&mut self, text: &str) {
+        let id = self.next_selection;
+        self.next_selection += 1;
+        self.selections.insert(id, text.into());
+        if self.selections.len() > 4 {
+            let oldest = *self.selections.keys().min().unwrap_or(&id);
+            self.selections.remove(&oldest);
+        }
+        self.shell.push(ShellRequest::SetSelection { id, mimes: vec![crate::content::TEXT_MIME.into()] });
+    }
+
+    /// Asks the Stage for the clipboard's text, ordered after the input being handled; it arrives
+    /// at the focused field, or at the focused node's text handler (`Handlers::text`), line breaks
+    /// and all.
+    pub fn paste(&mut self, item: ItemId) {
+        self.shell.push(ShellRequest::Paste { item, seq: self.input_seq });
     }
 
     /// Moves the camera of the canvas element `item` is on (its workspace's canvas, or the canvas

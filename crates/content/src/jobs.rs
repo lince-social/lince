@@ -1,0 +1,184 @@
+//! Work off the Content thread (`05n`, `05b` §7: "syntax colours are re-parsed on a worker from a
+//! snapshot; the new colours arrive a frame later"). A tool hands a pure function and its inputs
+//! (a rope's snapshot, bytes) to a worker and gets the result back on the Content thread in a
+//! later turn: nothing on the typing path waits for it. Two workers in the real loop, woken
+//! results wake Content; under the stage double the work runs inline and its result lands in the
+//! next turn, so tests are deterministic.
+
+use crate::world::World;
+use rustc_hash::FxHashMap;
+use std::any::Any;
+use std::collections::VecDeque;
+use std::sync::{mpsc, Arc, Mutex};
+
+/// A job's id: cancel it with [`World::cancel_job`].
+pub type JobId = u64;
+
+type Output = Box<dyn Any + Send>;
+type Work = Box<dyn FnOnce() -> Output + Send>;
+type Done = Box<dyn FnOnce(&mut World, Output)>;
+
+enum Runner {
+    /// Run when started; results land in the next turn (the stage double, tests).
+    Inline { done: VecDeque<(JobId, Output)> },
+    Workers { work: mpsc::Sender<(JobId, Work)>, done: Vec<lince_wire::Receiver<(JobId, Output)>> },
+}
+
+/// Counters.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct JobStats {
+    pub started: u64,
+    pub finished: u64,
+    pub cancelled: u64,
+}
+
+/// The jobs of one Content thread.
+pub struct Jobs {
+    next: JobId,
+    pending: FxHashMap<JobId, Done>,
+    runner: Runner,
+    /// Results of jobs run inline before the workers started.
+    left: VecDeque<(JobId, Output)>,
+    pub stats: JobStats,
+}
+
+impl Default for Jobs {
+    fn default() -> Self {
+        Jobs { next: 1, pending: FxHashMap::default(), runner: Runner::Inline { done: VecDeque::new() }, left: VecDeque::new(), stats: JobStats::default() }
+    }
+}
+
+impl std::fmt::Debug for Jobs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Jobs").field("pending", &self.pending.len()).field("stats", &self.stats).finish_non_exhaustive()
+    }
+}
+
+impl Jobs {
+    /// Two workers whose results wake the Content thread (the real loop calls this once).
+    pub fn start_workers(&mut self, wake: &Arc<lince_wire::Wake>) {
+        if matches!(self.runner, Runner::Workers { .. }) {
+            return;
+        }
+        let (work, rx) = mpsc::channel::<(JobId, Work)>();
+        let rx = Arc::new(Mutex::new(rx));
+        let mut done = Vec::new();
+        for k in 0..2 {
+            let (mut tx, drx) = lince_wire::mailbox::<(JobId, Output)>(64, Some(wake.clone()));
+            let rx = rx.clone();
+            let _ = std::thread::Builder::new().name(format!("content-job-{k}")).spawn(move || {
+                loop {
+                    let next = match rx.lock() {
+                        Ok(r) => r.recv(),
+                        Err(_) => return,
+                    };
+                    let Ok((id, f)) = next else { return };
+                    tx.send((id, f()));
+                }
+            });
+            done.push(drx);
+        }
+        // Results of jobs run inline before the switch are kept.
+        if let Runner::Inline { done: old } = std::mem::replace(&mut self.runner, Runner::Workers { work, done }) {
+            self.left.extend(old);
+        }
+    }
+
+    /// Whether results wait to be taken.
+    pub fn has_done(&self) -> bool {
+        if !self.left.is_empty() {
+            return true;
+        }
+        match &self.runner {
+            Runner::Inline { done } => !done.is_empty(),
+            Runner::Workers { done, .. } => done.iter().any(|d| !d.is_empty()),
+        }
+    }
+
+    /// Jobs started and not yet landed.
+    pub fn in_flight(&self) -> usize {
+        self.pending.len()
+    }
+
+    fn take_done(&mut self) -> Vec<(JobId, Output)> {
+        let mut out: Vec<(JobId, Output)> = self.left.drain(..).collect();
+        match &mut self.runner {
+            Runner::Inline { done } => out.extend(done.drain(..)),
+            Runner::Workers { done, .. } => {
+                for d in done.iter_mut() {
+                    while let Some(r) = d.recv() {
+                        out.push(r);
+                    }
+                }
+            }
+        }
+        out
+    }
+}
+
+impl World {
+    /// Runs `work` on a worker and then `done` with its result on the Content thread, in a later
+    /// turn. `work` gets only what it captures (a snapshot, bytes): never the World. Returns the
+    /// job, which [`World::cancel_job`] cancels (its result is then dropped when it comes).
+    pub fn job<T: Send + 'static>(&mut self, work: impl FnOnce() -> T + Send + 'static, done: impl FnOnce(&mut World, T) + 'static) -> JobId {
+        let id = self.jobs.next;
+        self.jobs.next += 1;
+        self.jobs.stats.started += 1;
+        self.jobs.pending.insert(
+            id,
+            Box::new(move |w: &mut World, out: Output| {
+                if let Ok(t) = out.downcast::<T>() {
+                    done(w, *t);
+                }
+            }),
+        );
+        let f: Work = Box::new(move || Box::new(work()) as Output);
+        match &mut self.jobs.runner {
+            Runner::Inline { done } => done.push_back((id, f())),
+            Runner::Workers { work, .. } => {
+                let _ = work.send((id, f));
+            }
+        }
+        id
+    }
+
+    /// The job's result is no longer wanted: it is dropped when it comes.
+    pub fn cancel_job(&mut self, id: JobId) {
+        if self.jobs.pending.remove(&id).is_some() {
+            self.jobs.stats.cancelled += 1;
+        }
+    }
+
+    /// Results that came back: each job's `done`, in the order they finished.
+    pub(crate) fn jobs_landed(&mut self) {
+        for (id, out) in self.jobs.take_done() {
+            if let Some(done) = self.jobs.pending.remove(&id) {
+                self.jobs.stats.finished += 1;
+                done(self, out);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::reactive::RtExt;
+
+    /// A job's result comes back on the Content thread after the turn that started it; a
+    /// cancelled job's result is dropped.
+    #[test]
+    fn a_result_lands_in_a_later_turn_and_a_cancelled_one_never() {
+        let mut w = crate::world::tests::world();
+        let got = w.signal(0u64);
+        w.job(|| (1..=100u64).sum::<u64>(), move |w: &mut World, s: u64| w.set(got, s));
+        let gone = w.job(|| 7u64, move |w: &mut World, s: u64| w.set(got, s));
+        w.cancel_job(gone);
+        assert_eq!(w.peek(got), Some(0), "nothing lands while the turn that started it runs");
+        assert!(w.jobs.has_done());
+        w.jobs_landed();
+        assert_eq!(w.peek(got), Some(5050));
+        assert_eq!(w.jobs.stats, JobStats { started: 2, finished: 1, cancelled: 1 });
+        assert_eq!(w.jobs.in_flight(), 0);
+    }
+}

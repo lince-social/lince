@@ -20,4 +20,9 @@ pub mod keysym {
     pub const LOWER_V: u32 = 0x76;
     pub const LOWER_X: u32 = 0x78;
     pub const LOWER_Z: u32 = 0x7a;
+    pub const LOWER_Y: u32 = 0x79;
+    /// With Shift held, letters come as their capitals.
+    pub const UPPER_Z: u32 = 0x5a;
+    pub const PAGE_UP: u32 = 0xff55;
+    pub const PAGE_DOWN: u32 = 0xff56;
 }

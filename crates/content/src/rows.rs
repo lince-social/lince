@@ -128,7 +128,8 @@ pub type KeyModsHandler = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, 
 /// modifiers: (world, node, point, clicks, mods). A code view puts its caret there.
 pub type PressHandler = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, [f32; 2], u8, lince_wire::Mods)>;
 /// Typed text while a node has focus: what the Stage's keymap and input method made of the keys
-/// (dead keys and compose done there; no control characters). `true` when it used the text.
+/// (dead keys and compose done there; no control characters), and pasted text (line breaks and
+/// tabs included). `true` when it used the text.
 pub type TextHandler = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, &str) -> bool>;
 
 /// Handlers of a node: what its hit region does.

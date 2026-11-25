@@ -23,6 +23,7 @@ pub mod encode;
 pub mod harness;
 pub mod code;
 pub mod image;
+pub mod jobs;
 pub mod layout;
 pub mod list;
 pub mod place;

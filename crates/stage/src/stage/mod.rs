@@ -93,11 +93,14 @@ pub struct StageConfig {
     /// stream (one sub-draw instead of one per item), repacked when the list is rebuilt. Off:
     /// the design's default, one command per summary chunk.
     pub pack_summaries: bool,
+    /// Measurement only (DR-29): every clock composes back to back (`FrameClock::unpaced`), so
+    /// the frame rate is the Stage's headroom. Off in the product.
+    pub unpaced: bool,
 }
 
 impl Default for StageConfig {
     fn default() -> Self {
-        StageConfig { glide: GlidePolicy::Glide, text_mode: TextMode::Auto, filter_below: 0.25, pack_summaries: false }
+        StageConfig { glide: GlidePolicy::Glide, text_mode: TextMode::Auto, filter_below: 0.25, pack_summaries: false, unpaced: false }
     }
 }
 
@@ -261,6 +264,11 @@ pub struct StageCounters {
     pub input_overruns: u64,
     /// Shell requests this build does not handle yet.
     pub requests_ignored: u64,
+    /// Cursor-only commits: the cursor plane moved with nothing composed (P-6).
+    pub cursor_commits: u64,
+    /// Frames scanned out directly: a program's buffer on the primary plane, nothing composed
+    /// (P-11).
+    pub direct_frames: u64,
 }
 
 /// What the Stage hands back when it stops.
@@ -462,7 +470,7 @@ impl<H: Host> Stage<H> {
         let formats = host.target_formats();
         let pipelines = std::thread::scope(|s| {
             let handle = std::thread::Builder::new().name("prep".into()).spawn_scoped(s, || {
-                let shaders = crate::gpu::shaders::translate_all()?;
+                let shaders = crate::gpu::shaders::translate_first_frame()?;
                 PipelineSet::create(&gpu, &bindings, &shaders, &formats)
             });
             match handle {
@@ -521,6 +529,7 @@ impl<H: Host> Stage<H> {
             let mut clock = FrameClock::new(desc.period_ns, desc.phase);
             clock.present_latency_ns = desc.present_latency_ns;
             clock.at_once_when_idle = desc.shows_at_once_when_idle;
+            clock.unpaced = cfg.unpaced;
             outputs.push(OutputState {
                 desc: desc.clone(),
                 clock,
@@ -828,12 +837,14 @@ impl<H: Host> Stage<H> {
     /// look-ahead across outputs.
     pub(crate) fn arm_dirty(&mut self, now: Ns) {
         for o in 0..self.outputs.len() {
-            // An output that cannot present keeps its damage for when it can (P-1).
-            if !self.outputs[o].dirty || !self.presentable(o) {
+            // An output that cannot present keeps its damage for when it can (P-1). A cursor the
+            // plane has not been told about is a reason to arm too (P-6).
+            let cursor = self.outputs[o].clock.state == ClockState::Idle && self.cursor_wants_commit(o);
+            if !(self.outputs[o].dirty || cursor) || !self.presentable(o) {
                 continue;
             }
             self.outputs[o].dirty = false;
-            if self.outputs[o].damage.current.is_empty() && !self.continuous(o) && !self.text.has_pending() && !self.surfaces_want_frame(o) && self.surfaces.to_latch.is_empty() {
+            if !cursor && self.outputs[o].damage.current.is_empty() && !self.continuous(o) && !self.text.has_pending() && !self.surfaces_want_frame(o) && self.surfaces.to_latch.is_empty() {
                 continue;
             }
             self.rephase_idle_clock(o);
@@ -1131,6 +1142,8 @@ impl<H: Host> Stage<H> {
         if !self.outputs[o].desc.reports_presentation && !discarded {
             self.on_presented(o, serial, ts);
         }
+        // Program buffers the planes stopped showing at this flip go back to their programs (P-11).
+        self.planes_flipped(o);
         if !discarded {
             self.surfaces_shown(o, serial, ts, true);
             self.hit_maps_flipped();

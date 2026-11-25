@@ -12,6 +12,10 @@
 #   - every figure is taken three times (median and spread are computed by summarize.py).
 #
 # usage: measure.sh <out dir> <batch>        batch: headless | nested | variants | text | round | h2 | h2full
+#                                             | suite-2d | suite-mix | hz (the workload suite, paced
+#                                             and back to back; H1 at 60, 120 and 144 Hz)
+#                                             | h1prof (H1's GPU time by part) | startup (cold, warm)
+#                                             | deadline (fence deadlines on and off, 60 and 120 Hz)
 #        BIN=<path> overrides the proof binary (default target/next-stage/release/stage-proof)
 # Run from the repository root inside the development shell (it provides the Vulkan loader).
 set -u
@@ -43,13 +47,25 @@ echo "lock held $(date +%T)"
 
 # Quiet enough to measure: the shared rule (no rustc, no other workstream's test binary for
 # 30 s). No temperature gate: the package temperature and the clocks are recorded with every
-# figure instead. After 20 minutes without quiet the lock is kept and `main` is told.
-if ! bash "$tools/wait-quiet.sh" render 20; then
-  echo "no quiet 30 s in 20 minutes: keeping the lock"; trap - EXIT INT TERM; exit 3
+# figure instead. After 10 minutes without quiet, measure anyway, labelled with what was running
+# before and after (07-workstreams.md §4).
+busy_now() {  # compilers and other workstreams' programs running now, one per line
+  pgrep -a rustc 2>/dev/null | cut -c1-160
+  for p in /proc/[0-9]*; do
+    exe=$(readlink "$p/exe" 2>/dev/null) || continue
+    case "$exe" in /home/user/git/lince-social/lince/target/next-render/*) ;; /home/user/git/lince-social/lince/target/next-*) echo "$exe";; esac
+  done
+}
+quiet=yes
+if ! bash "$tools/wait-quiet.sh" render 10; then
+  quiet=no
+  echo "no quiet 30 s in 10 minutes: measuring anyway, labelled"
 fi
 start=$(date +%s)
-echo "measuring from $(date +%T)"
-python3 "$scripts/ambient.py" > "$out/$batch-ambient-start.json"
+echo "measuring from $(date +%T) (quiet: $quiet)"
+tag=$(echo "$batch" | tr " " "+")
+python3 "$scripts/ambient.py" > "$out/$tag-ambient-start.json"
+{ echo "quiet: $quiet"; echo "busy at start:"; busy_now; } > "$out/$tag-busy.txt"
 
 card=$(ls -d /sys/class/drm/card[0-9] 2>/dev/null | head -1)
 pkg=$(for z in /sys/class/thermal/thermal_zone*; do [ "$(cat "$z/type" 2>/dev/null)" = x86_pkg_temp ] && echo "$z/temp"; done | head -1)
@@ -89,9 +105,115 @@ run_nested() {
   echo "$name: exit $code ($(date +%T))"
 }
 
+# A watcher on the kernel log stops a run at the first GPU hang (the H2 incident of 24 November):
+# armed around every run of the suite batches.
+watch_start() {
+  : > "$out/hang.txt"
+  ( journalctl -k -f -n 0 --no-pager 2>/dev/null | grep --line-buffered -m1 -i 'gpu hang' > "$out/hang.txt"; pkill -f "$bin" ) & watcher=$!
+}
+watch_stop() {
+  pkill -P $watcher 2>/dev/null; kill $watcher 2>/dev/null
+  if [ -s "$out/hang.txt" ]; then
+    echo "GPU HANG at $(date +%T): $(cat "$out/hang.txt")"; hung=1
+  fi
+}
+hung=0
+wrun() {  # wrun <name> <scenario and options...>: a run with the hang watcher armed
+  [ "$hung" = 0 ] || return 0
+  watch_start; run "$@"; watch_stop
+}
+
+# A list of batches ("h1prof deadline") runs them one after the other under one hold of the lock.
+for b in $batch; do
 for rep in 1 2 3; do
   rec=""
-  case $batch in
+  [ "$hung" = 0 ] || break
+  case $b in
+    suite-2d)
+      # The 2D workloads, each paced at 60 Hz and unpaced (frames back to back, DR-29: the
+      # headroom). Pans and zooms are driven by traced pointer input, so the latency split is
+      # recorded.
+      wrun "s-idle-$rep" idle --seconds 8
+      wrun "s-h1-$rep" h1-synthetic --seconds 15
+      wrun "s-h1-b2b-$rep" h1-synthetic --seconds 8 --unpaced
+      wrun "s-pan-$rep" pan --seconds 15 --pointer 500
+      wrun "s-pan-b2b-$rep" pan --seconds 8 --unpaced --pointer 500
+      wrun "s-zoom-$rep" zoom --seconds 15
+      wrun "s-zoom-b2b-$rep" zoom --seconds 10 --unpaced
+      wrun "s-typing-$rep" typing --seconds 15
+      wrun "s-text-$rep" pan --one-output --zoom 0.42 --body-lines 3 --seconds 15
+      wrun "s-text-b2b-$rep" pan --one-output --zoom 0.42 --body-lines 3 --seconds 8 --unpaced
+      ;;
+    suite-mix)
+      # Many pictures; program windows (three ordinary, one slow on the GPU) beside H1; H2.
+      wrun "s-images-$rep" images --seconds 15
+      wrun "s-images-b2b-$rep" images --seconds 8 --unpaced
+      wrun "s-programs-$rep" h1-synthetic --seconds 15 --producer normal --producers 3
+      wrun "s-programs-b2b-$rep" h1-synthetic --seconds 8 --unpaced --producer normal --producers 3
+      wrun "s-slow-program-$rep" h1-synthetic --seconds 15 --producer slow
+      wrun "s-h2-$rep" h2 --seconds 20
+      wrun "s-h2-b2b-$rep" h2 --seconds 8 --unpaced
+      ;;
+    h1prof)
+      # Where H1's GPU time goes: back to back (the GPU at its full clock) with each part taken
+      # away in turn — the grid's lines, the arrows, the labels — and the grid alone.
+      wrun "p-full-$rep" h1-synthetic --seconds 6 --hz 1000 --one-output
+      wrun "p-nogrid-$rep" h1-synthetic --seconds 6 --hz 1000 --one-output --no-grid
+      wrun "p-noedges-$rep" h1-synthetic --seconds 6 --hz 1000 --one-output --edges 0
+      wrun "p-notext-$rep" h1-synthetic --seconds 6 --hz 1000 --one-output --text-mode none
+      wrun "p-gridonly-$rep" h1-synthetic --seconds 6 --hz 1000 --one-output --items 0 --edges 0
+      wrun "p-flatonly-$rep" h1-synthetic --seconds 6 --hz 1000 --one-output --items 0 --edges 0 --no-grid
+      ;;
+    startup)
+      # Start-up to the first frame: cold (no driver shader cache, no pipeline cache), then with
+      # the persisted pipeline cache alone, then with both caches warm.
+      cache=$out/pipelines.bin; rm -f "$cache"
+      MESA_SHADER_CACHE_DISABLE=true LINCE_STAGE_PIPELINE_CACHE=off run "st-cold-$rep" startup --one-output
+      MESA_SHADER_CACHE_DISABLE=true LINCE_STAGE_PIPELINE_CACHE=$cache run "st-fill-$rep" startup --one-output
+      MESA_SHADER_CACHE_DISABLE=true LINCE_STAGE_PIPELINE_CACHE=$cache run "st-ours-$rep" startup --one-output
+      LINCE_STAGE_PIPELINE_CACHE=off run "st-mesa-$rep" startup --one-output
+      LINCE_STAGE_PIPELINE_CACHE=$cache run "st-both-$rep" startup --one-output
+      ;;
+    h1ab)
+      # Before and after a change, interleaved under the same conditions: OLD_BIN is the binary
+      # before it (render's DR-28: edges as shaft and head, glyphs culled before their path).
+      old=${OLD_BIN:?OLD_BIN: the binary before the change}
+      bin=$old wrun "ab-old-b2b-$rep" h1-synthetic --seconds 6 --hz 1000 --one-output
+      wrun "ab-new-b2b-$rep" h1-synthetic --seconds 6 --hz 1000 --one-output
+      bin=$old wrun "ab-old-120-$rep" h1-synthetic --seconds 10 --hz 120 --one-output
+      wrun "ab-new-120-$rep" h1-synthetic --seconds 10 --hz 120 --one-output
+      wrun "ab-gridonly-$rep" h1-synthetic --seconds 6 --hz 1000 --one-output --items 0 --edges 0
+      wrun "ab-flatonly-$rep" h1-synthetic --seconds 6 --hz 1000 --one-output --items 0 --edges 0 --no-grid
+      ;;
+    h1ab2)
+      # The class-specialised pipelines and the half-pixel shaft (DR-30, DR-28) against OLD_BIN
+      # (the edge split alone), interleaved; the new binary with only its vertex work (a one-pixel
+      # scissor, LINCE_STAGE_PROBE_VERTEX=1); and the background alone, panned.
+      old=${OLD_BIN:?OLD_BIN: the binary before the change}
+      bin=$old wrun "c-old-unp-$rep" h1-synthetic --seconds 6 --unpaced --one-output
+      wrun "c-new-unp-$rep" h1-synthetic --seconds 6 --unpaced --one-output
+      bin=$old wrun "c-old-60-$rep" h1-synthetic --seconds 10 --one-output
+      wrun "c-new-60-$rep" h1-synthetic --seconds 10 --one-output
+      LINCE_STAGE_PROBE_VERTEX=1 wrun "c-vtx-$rep" h1-synthetic --seconds 6 --unpaced --one-output
+      wrun "c-gridonly-$rep" pan --seconds 6 --unpaced --one-output --items 0 --edges 0
+      wrun "c-flatonly-$rep" pan --seconds 6 --unpaced --one-output --items 0 --edges 0 --no-grid
+      ;;
+    deadline)
+      # The frame's vblank as a deadline on its fence (DR-25) against none: H1 paced at 60 and
+      # 120 Hz (the GPU's clock follows its duty unless the driver is told when work is due).
+      LINCE_STAGE_FENCE_DEADLINE=off wrun "dl-off-60-$rep" h1-synthetic --seconds 12
+      wrun "dl-on-60-$rep" h1-synthetic --seconds 12
+      LINCE_STAGE_FENCE_DEADLINE=off wrun "dl-off-120-$rep" h1-synthetic --seconds 12 --hz 120
+      wrun "dl-on-120-$rep" h1-synthetic --seconds 12 --hz 120
+      ;;
+    hz)
+      # H1 paced at the high refresh rates (C10's budgets at 120 and 144 Hz), and unpaced (frames
+      # back to back, DR-29: the headroom).
+      wrun "hz-h1-60-$rep" h1-synthetic --seconds 12
+      wrun "hz-h1-120-$rep" h1-synthetic --seconds 12 --hz 120
+      wrun "hz-h1-144-$rep" h1-synthetic --seconds 12 --hz 144
+      wrun "hz-h1-unpaced-$rep" h1-synthetic --seconds 8 --unpaced
+      ;;
     headless)
       run "idle-$rep" idle --seconds 10
       [ "$rep" = 1 ] && rec="--records $out/h1-records.json"
@@ -166,9 +288,11 @@ for rep in 1 2 3; do
         run "h1-slow-$rep" h1-synthetic --seconds 15 --producer slow
       fi
       ;;
-    *) echo "unknown batch $batch"; exit 2 ;;
+    *) echo "unknown batch $b"; exit 2 ;;
   esac
 done
-python3 "$scripts/ambient.py" > "$out/$batch-ambient-end.json"
+done
+python3 "$scripts/ambient.py" > "$out/$tag-ambient-end.json"
+{ echo "busy at end:"; busy_now; } >> "$out/$tag-busy.txt"
 rm -f "$lock"; trap - EXIT INT TERM
 echo "lock released $(date +%T) after $(( $(date +%s) - start ))s of measuring"

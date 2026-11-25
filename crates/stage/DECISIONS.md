@@ -1288,6 +1288,167 @@ differently from what it says; **interim** something that stands in until a late
   - Tests: the clock's `a_spatial_frame_leads_by_its_tail_or_its_prediction`; the H2 figures
     in HANDOFF.md.
 
+- **DR-24 — Start-up: a persisted pipeline cache, the first frame's pipelines before the first
+  frame, the rest on a late Prep step** (G6; the Program measured 1.33 s, about 0.5 s warm, before
+  the Stage's first frame).
+  - **Cache.** Every pipeline is created through one `VkPipelineCache` loaded from
+    `$LINCE_STAGE_PIPELINE_CACHE` or `$XDG_CACHE_HOME/lince/stage-pipelines.bin` (`off` disables
+    it) and saved, atomically, once the late step has made everything (`gpu::cache`). The driver
+    checks the blob's header and ignores a foreign or stale one. Read and written on Prep threads
+    only (I1). Mesa keeps its own shader cache besides; the persisted cache is what makes a start
+    cheap when that one is cold or evicted.
+  - **Two steps.** The first frame needs the flat ubershader and the background for the host's
+    formats: Prep translates and creates only those before the first frame. A thread `prep-late`
+    then translates and creates the spatial ubershader, the world passes, the blits and the
+    capture formats' pipelines while frames are drawn; the Stage takes them over with a channel
+    poll per compose (`PipelineSet::poll_late`).
+  - **Until they exist.** An output with a spatial view looks again a period later, with nothing
+    changed and nothing counted as skipped; capture requests stay queued (they keep their output
+    composing) and are recorded once their format exists; a world pass or a missing pipeline is
+    never bound. If the late step fails, those draws are refused and the error is kept
+    (`PipelineSet::late_error`).
+  - **Measured:** the `startup` scenario and `measure.sh startup` (cold, cache alone, Mesa's alone,
+    both): figures in HANDOFF.md.
+
+- **DR-25 — A frame's fence carries its vblank as a deadline** (design issue 9: the GPU's clock
+  follows its duty). After submitting, the Stage sets `SYNC_IOC_SET_DEADLINE` (Linux 6.4) on the
+  frame's sync file with the target vblank, as a display commit with the fence as its input fence
+  does in the kernel; a headless or nested host sets none. Drivers that implement the hook raise
+  the GPU's clock for work that would finish late. **On the reference machine it does nothing:**
+  i915 in Linux 6.18 has no `set_deadline` callback (its boost comes only from blocking waits on
+  requests that have not started), and an A/B of H1 at 60 and 120 Hz differed within the run-to-run
+  noise. Kept because it is one ioctl per frame and correct where the driver listens;
+  `LINCE_STAGE_FENCE_DEADLINE=off` turns it off.
+
+- **DR-26 — Cursor-only commits (P-6) on shell's split** (C4 step 7, C7 point 2; DS-20).
+  - On a host with a cursor plane (`Host::has_cursor_plane`, P-11's trait items; the KMS host
+    answers for each output), an idle clock whose output's plane has not been told the cursor's
+    state (`cursor_pending(o)`) arms like damage (class Partial: latched late), and `compose`,
+    finding no damage, offers `Host::present_cursor` and renders nothing. The commit flips like a
+    frame, so there is at most one per refresh; motion during the commit goes with the next.
+  - A frame's commit carries `take_cursor_update(o)` on such a host. On any other the change stays
+    pending: whoever shows that host's cursor (the Program, through `take_cursor_update`) still
+    gets it, and the cursor never arms its clock (no wake per motion on the headless and nested
+    hosts).
+  - An offer the host refuses (its display busy) is **given back** (the Stage's record of what the
+    plane was told is restored) and goes with a later commit.
+  - Tests: `tests/cursor_null.rs` (a null host with a cursor plane: commits at most once per
+    vblank, nothing rendered, the last commit at the pointer; a frame composed anyway carries the
+    cursor; a host without a plane is never asked, renders nothing, and the Program's `Cursor`
+    query still gets the change); shell's `host_null` cursor test. Counted in
+    `StageCounters::cursor_commits`.
+
+- **DR-27 — The workload suite's fields** (`05-staged-plan.md` "Priority"; `05o` §4).
+  - **Frames:** frame time at the display (between consecutive shown frames: p50, p95, p99),
+    frames shown per second, late frames and the longest run of them, GPU time and submit to
+    completion (p50 to p99), Stage compose time, the lead.
+  - **Resources:** resident memory (`VmRSS`, the process's peak `VmHWM`, and its anonymous, file and
+    shared parts), GPU memory from the kernel's per-client accounting (DRM fdinfo
+    `drm-total-*`, `drm-resident-*`) for the Stage's device and for every device of the process
+    (synthetic programs have their own), the bytes of pictures; the GPU's busy share three ways —
+    the render engine's time on the Stage's device, on every device of the process, and the whole
+    GPU's from its RC6 residency (which includes the desktop).
+  - **Energy is not reported:** the RAPL counters are readable by root only on this machine; each
+    record says so.
+  - **Latency:** Stage · shell's trace (`StageCtl::Latency`, DS-23) per input class, split by stage,
+    for the inputs of the window. To have inputs, pans can be dragged with the pointer
+    (`--pointer HZ`: a press on empty canvas and motion at HZ) and the zoom is wheel steps about
+    the pointer (the product's input) instead of camera jumps.
+  - **New scenarios:** `images` (every card shows one of 200 pictures of 256², at zoom 0.42), several
+    program windows (`--producers N`, ordinary or slow), `startup`; ablation switches for H1's GPU
+    profile (`--no-grid`). A splat cloud in the flat view waits for FlatSplatLayer (package F).
+  - **Batches:** `measure.sh suite-2d`, `suite-mix`, `hz`, `h1prof`, `h1ab`, `deadline`, `startup`;
+    several batches run under one hold of the lock; the quiet wait is 10 minutes, then the batch is
+    measured anyway and labelled with what was running (07 §4).
+
+- **DR-28 — H1's GPU time: an arrow is its shaft and its head; a glyph outside its clip is culled
+  before its text path** (the owner's 120 Hz bar; H1 measured at 2.7 ms GPU with 5.95 M fragments
+  per frame on a 2.07 Mpx output, the GPU at 300–350 MHz).
+  - **Profile** (`measure.sh h1prof`, parts taken away in turn, three runs): the arrows were 1.9 M
+    fragments and about 0.53 ms, the labels 0.87 M and about 0.5 ms; the grid's lines cost nothing
+    (the background's fill does). ANV's statistics (`INTEL_DEBUG=vs,fs`): the flat ubershader's
+    vertex stage is 2,404 instructions with 38 spills and 79 fills (SIMD8), its fragment stage 857
+    with no spills (SIMD16).
+  - **Arrows.** C5 gives the arrow's rectangle a half width of the line's plus a pixel, which
+    cannot hold the head; the code had widened the whole rectangle to the head (a 1 px arrow drawn
+    as an 8 px band). The Stage's edge stream is now drawn as ten-vertex strips
+    (`DrawCmd::edges`, first vertex 16): the shaft's rectangle at the line's width, two degenerate
+    links, the head's rectangle from a pixel before its base. The fragment stage is unchanged (the
+    whole arrow's distance in the segment's frame), the parts do not overlap, and any other Edge
+    draw keeps the one wide rectangle (four vertices from 0). Two heads keep the wide rectangle.
+    The draw-list guard of DR-22 accepts exactly these two shapes. Pictures are identical to the
+    earlier ones within one step of 8 bits (interpolation rounding) on lavapipe and on the GPU.
+  - **Glyphs.** D-17 culled a glyph wholly outside its clip at the end of the vertex stage, after
+    choosing its path (exact, ladder or curve); at the overview most of a title's glyphs lie past
+    its box. The same test now runs first, on the outline's box grown by two device px (hinting,
+    sub-pixel bins, the ladder's border), for axis-aligned clip frames; the exact test after
+    selection stays.
+  - Figures in HANDOFF.md (before and after, interleaved: `measure.sh h1ab`).
+
+- **DR-29 — An unpaced clock for measurements** (`05-staged-plan.md` "Priority": the unpaced frame
+  rate is the measure of headroom). A 1 kHz headless output does not give frames back to back: the
+  clock latches a frame only so that it can make its vblank after the GPU queue's predicted end,
+  with p95 estimates taken at the low clock that the idle GPU then keeps, so H1 ran at about 90
+  frames a second with the GPU idle three quarters of the time at 350 MHz. `StageConfig::unpaced`
+  (`stage-proof --unpaced`) makes every clock compose as soon as it is armed, for the vblank after,
+  on a 1 kHz output: one frame in flight, back to back (214 frames a second for H1 in a first run).
+  Measurement only; never set in the product.
+
+- **DR-30 — Pipelines specialised to the edge stream and the proxy stream; the ubershader's
+  vertex stage without spills** (C5 "a pipeline specialisation"; the coordinator's suggestion
+  after DR-28's profile).
+  - `prim.wgsl` takes a constant `PRIM_CLASS` (every prim, the edge stream's arrows, the proxy
+    stream's boxes), set when the Stage translates it, like `SPATIAL`. A specialised pipeline knows
+    each prim's kind, so the other paths of both stages are compiled away; a prim of another kind
+    draws nothing.
+  - A command names its class by its first vertex (`DrawCmd::class`: 16 for the edge strip of
+    DR-28, 32 for a proxy run, 0 otherwise), and the vertex stage takes its corner from the low
+    two bits of the vertex index, so the general pipeline draws every class the same: the
+    specialised ones are made by the late Prep step (DR-24) and used once they exist
+    (`FormatPipelines::for_class`). `FrameEncoder::draw_prims_classed` binds per run of one class
+    and keeps the commands' order.
+  - The general vertex stage no longer spills (ANV: 2,404 instructions with 38 spills and 79 fills
+    became 1,991 with none): the border colour is computed only for rectangles, and the second,
+    late clip test of glyphs went (DR-28's early test replaces it).
+  - Arrows' shafts are half a pixel wider than their stroke on each side (exactly as far as
+    coverage reaches); heads keep a pixel (the slanted edges' distance reaches a little further
+    near the base).
+  - Pictures equal DR-28's within two steps of 8 bits (lavapipe and GPU); proxies drawn by their
+    pipeline checked on lavapipe with GPU-assisted validation. Figures in HANDOFF.md.
+
+- **DR-31 — The plane step (P-11): a fullscreen program is scanned out directly** (C4 "the plane
+  step in `compose` remains as the hook", C7; the owner's "programs' windows keep their native
+  performance").
+  - **The host's side** is the KMS host's (`lince_host_drm::host::planes`); the Stage reaches it
+    through additive `Host` items with defaults (approved 25 November): `PlaneCandidate`,
+    `PlanePlan`, `plan_planes`, `present_direct`, `take_released`, `forget_buffer`, and
+    `has_cursor_plane` (DR-26). Hosts without planes take nothing.
+  - **The candidate** (`compose::direct_candidate`, O(views of the output) per frame): every view of
+    the output is flat and its list is not being rebuilt; the bottom view draws one program window
+    last and any screen layer draws nothing; the window has one surface, latched to a dmabuf
+    without alpha (XRGB/XBGR), not y-inverted, its placement unrotated, unscaled and opaque, whose
+    rectangle on the output is the whole output at one buffer pixel per device pixel (within half
+    a pixel); no capture, picture band or glyph upload is due on the output.
+  - **The frame:** the plan is asked for that one candidate; if the host takes it as direct,
+    `present_direct` commits the program's buffer to the primary plane (with the cursor, on a host
+    with a cursor plane) and the Stage composes nothing: no target, no GPU work, a frame record with
+    no passes, `StageCounters::direct_frames`. `OutputDamage::frame_scanned_out` records that every
+    composed target missed a frame that changed everything, so the next composed frame redraws all
+    of it, and nothing is pending until something changes. A refused frame is composed instead; a
+    composed frame first clears any plan the host still holds.
+  - **The buffer's life:** a dmabuf keeps a copy of its description with the Stage's own
+    duplicates of its fds (for the host's framebuffer). A buffer a plane shows is given back to
+    its program — and its explicit-sync release point signalled — only once the host reports it
+    released after the flip that replaced it (`take_released` at every flip); a destroyed buffer
+    is forgotten by the host too.
+  - **Not built yet:** overlay planes (video in a window), which need the composed frame to leave
+    the window out and to commit the overlay alone when only the program changed; tearing and
+    variable refresh for fullscreen games; dmabuf feedback's scan-out tranches (the Compositor's).
+  - Tests: `tests/planes_null.rs` (a null host with planes: a fullscreen opaque program goes direct
+    with nothing composed, frame callbacks still come, a buffer goes back only after the display
+    lets it go; a buffer with alpha or a window off by a pixel is composed; composition resumes and
+    the plan is cleared when the window no longer covers the output); host-drm's 96 mock tests.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

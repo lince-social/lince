@@ -258,6 +258,17 @@ impl OutputDamage {
         self.history[0] = self.current;
         self.current.clear();
     }
+
+    /// A frame was shown without composition (a program's buffer scanned out directly, P-11):
+    /// every composed target missed a frame that changed everything, so the next composed frame
+    /// redraws all of it; nothing is pending until something changes again.
+    pub fn frame_scanned_out(&mut self) {
+        for k in (1..DAMAGE_HISTORY).rev() {
+            self.history[k] = self.history[k - 1];
+        }
+        self.history[0].set_full();
+        self.current.clear();
+    }
 }
 
 #[cfg(test)]
@@ -265,6 +276,21 @@ mod tests {
     use super::*;
 
     const OUT: IRect = IRect { x0: 0, y0: 0, x1: 1920, y1: 1080 };
+
+    #[test]
+    fn a_frame_scanned_out_leaves_nothing_pending_and_every_older_target_redrawn() {
+        let mut d = OutputDamage::new(1920, 1080);
+        d.frame_composed();
+        d.add(IRect::new(10, 10, 20, 20), 0);
+        d.frame_composed();
+        d.add(IRect::new(30, 30, 40, 40), 0);
+        d.frame_scanned_out();
+        assert!(d.current.is_empty(), "nothing pending");
+        // A target that held the frame before: it missed the scanned-out one.
+        assert!(d.for_age(2).is_full());
+        d.add(IRect::new(50, 50, 60, 60), 0);
+        assert!(!d.for_age(1).is_full(), "the target of the frame just before is still current");
+    }
 
     #[test]
     fn rects_accumulate_and_carry_the_lowest_rank() {

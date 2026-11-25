@@ -4,7 +4,7 @@
 //! ```text
 //! stage-proof <scenario> [options]
 //!
-//! scenarios:  idle | h1-synthetic | pan | typing | probe
+//! scenarios:  idle | h1-synthetic | pan | typing | zoom | images | h2 | startup | probe
 //! options:    --host headless|nested     where frames go (default: headless)
 //!             --seconds N                length of the measured window
 //!             --records FILE             write every frame, input and turn record as JSON
@@ -21,6 +21,12 @@
 //!             --label-px N               label size in logical px (default 11)
 //!             --fullscreen               nested host: fullscreen windows
 //!             --validation               enable the Vulkan validation layer when installed
+//!             --producer normal|slow     synthetic program windows beside the scene (C7)
+//!             --producers N              how many (default 1)
+//!             --pointer HZ               drag the canvas with the pointer at HZ (traced latency)
+//!             --pictures N:SIDE          every card shows one of N pictures of SIDE² px
+//!             --no-grid                  the background without grid lines (its cost)
+//!             --unpaced                  frames back to back on a 1 kHz output (the headroom)
 //! ```
 
 use lince_stage::gpu::{DeviceConfig, Gpu};
@@ -33,7 +39,7 @@ use std::process::ExitCode;
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: stage-proof <idle|h1-synthetic|pan|typing|probe> [--host headless|nested|null] [--seconds N] [--records FILE] [--dump FILE.ppm] [--snap] [--items N] [--edges N] [--one-output] [--shadows] [--pack-summaries] [--hz N] [--text-mode auto|exact|ladder|curve|none] [--body-lines N] [--zoom Z] [--label-px N] [--fullscreen] [--validation]"
+        "usage: stage-proof <idle|h1-synthetic|pan|typing|zoom|images|h2|startup|probe> [--host headless|nested|null] [--seconds N] [--records FILE] [--dump FILE.ppm] [--snap] [--items N] [--edges N] [--one-output] [--shadows] [--pack-summaries] [--hz N] [--text-mode auto|exact|ladder|curve|none] [--body-lines N] [--zoom Z] [--label-px N] [--fullscreen] [--validation] [--producer normal|slow] [--producers N] [--pointer HZ] [--pictures N:SIDE] [--no-grid] [--unpaced]"
     );
     ExitCode::from(2)
 }
@@ -92,6 +98,15 @@ fn main() -> ExitCode {
                 "--path-at" => opts.path_at = Some(value("--path-at")?.parse().map_err(|e| format!("--path-at: {e}"))?),
                 "--path-start" => opts.path_start = value("--path-start")?.parse().map_err(|e| format!("--path-start: {e}"))?,
                 "--small-scene" => opts.small_scene = true,
+                "--no-grid" => opts.grid = false,
+                "--unpaced" => opts.unpaced = true,
+                "--producers" => opts.producers = value("--producers")?.parse().map_err(|e| format!("--producers: {e}"))?,
+                "--pointer" => opts.pointer = Some(value("--pointer")?.parse().map_err(|e| format!("--pointer: {e}"))?),
+                "--pictures" => {
+                    let v = value("--pictures")?;
+                    let (n, side) = v.split_once(':').ok_or("--pictures: N:SIDE")?;
+                    opts.pictures = Some((n.parse().map_err(|e| format!("--pictures: {e}"))?, side.parse().map_err(|e| format!("--pictures: {e}"))?));
+                }
                 other => return Err(format!("unknown option {other:?}")),
             }
             Ok(())

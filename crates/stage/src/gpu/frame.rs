@@ -826,6 +826,12 @@ impl<'a> FrameEncoder<'a> {
         Ok(())
     }
 
+    /// Whether capture passes can be recorded now: their formats' pipelines exist (the late Prep
+    /// step makes those that are not the host's, DR-24).
+    pub fn capture_pipelines_ready(&self) -> bool {
+        self.pipelines.capture_ready()
+    }
+
     /// Begins a capture pass into `cap` (C7 point 5), cleared to `clear` (premultiplied). A
     /// client's dmabuf is taken from the foreign queue family, its old contents discarded. After
     /// the output pass and before `release_foreign`, so the program buffers it samples are still
@@ -986,6 +992,10 @@ impl<'a> FrameEncoder<'a> {
         if self.in_pass.is_some() {
             return Err(GpuError::Exhausted("world pass inside a pass"));
         }
+        if self.pipelines.world.is_none() {
+            // The late Prep step has not made them yet (DR-24); nothing is recorded.
+            return Err(GpuError::Missing("the world pipelines (still being made)".into()));
+        }
         use vk::AccessFlags2 as A;
         use vk::ImageLayout as L;
         use vk::PipelineStageFlags2 as S;
@@ -1027,7 +1037,9 @@ impl<'a> FrameEncoder<'a> {
             .store_op(vk::AttachmentStoreOp::STORE);
         let area = vk::Rect2D { offset: vk::Offset2D { x: 0, y: 0 }, extent: vk::Extent2D { width: extent[0].max(1), height: extent[1].max(1) } };
         let info = vk::RenderingInfo::default().render_area(area).layer_count(1).color_attachments(&colour).depth_attachment(&depth);
-        let world = &self.pipelines.world;
+        let Some(world) = self.pipelines.world.as_ref() else {
+            return Err(GpuError::Missing("the world pipelines (still being made)".into()));
+        };
         let vp = [vk::Viewport { x: 0.0, y: 0.0, width: area.extent.width as f32, height: area.extent.height as f32, min_depth: 0.0, max_depth: 1.0 }];
         let stride = size_of::<lince_world::gpu::DrawIndexed>() as u32;
         // SAFETY: the views belong to live images in the layouts named (barriers above); the
@@ -1065,6 +1077,9 @@ impl<'a> FrameEncoder<'a> {
         let (Some(_), Some(fmt)) = (&self.in_pass, self.fmt) else {
             return;
         };
+        if fmt.blit == vk::Pipeline::null() {
+            return; // not made yet (DR-24)
+        }
         self.bind(fmt.blit);
         let params = BlitParams { tex, viewport: [viewport.x0 as f32, viewport.y0 as f32, viewport.width() as f32, viewport.height() as f32], uv_max, ..Default::default() };
         // SAFETY: recording inside the pass with the blit pipeline bound; the push-constant range
@@ -1080,7 +1095,7 @@ impl<'a> FrameEncoder<'a> {
         let (Some(_), Some(fmt)) = (&self.in_pass, self.fmt) else {
             return;
         };
-        if count == 0 {
+        if count == 0 || fmt.spatial == vk::Pipeline::null() {
             return;
         }
         self.bind(fmt.spatial);
@@ -1114,7 +1129,10 @@ impl<'a> FrameEncoder<'a> {
         if self.in_pass.is_none() {
             return;
         }
-        let sc = [vk::Rect2D { offset: vk::Offset2D { x: rect.x0.max(0), y: rect.y0.max(0) }, extent: vk::Extent2D { width: rect.width() as u32, height: rect.height() as u32 } }];
+        // Profiling only (`LINCE_STAGE_PROBE_VERTEX=1`): a one-pixel scissor leaves the vertex work
+        // and removes nearly every fragment, so a frame's GPU time is its vertex stage's.
+        let (w, h) = if probe_vertex() { (1, 1) } else { (rect.width() as u32, rect.height() as u32) };
+        let sc = [vk::Rect2D { offset: vk::Offset2D { x: rect.x0.max(0), y: rect.y0.max(0) }, extent: vk::Extent2D { width: w, height: h } }];
         // SAFETY: recording inside the pass.
         unsafe { self.dev().cmd_set_scissor(self.cb, 0, &sc) };
     }
@@ -1138,6 +1156,35 @@ impl<'a> FrameEncoder<'a> {
         unsafe {
             self.dev().cmd_push_constants(self.cb, self.pipelines.layout, vk::ShaderStageFlags::FRAGMENT, 0, bytemuck::bytes_of(params));
             self.dev().cmd_draw(self.cb, 3, 1, 0, 0);
+        }
+    }
+
+    /// Replays the draw commands `cmds` that this frame wrote at `offset` in staging, each run of
+    /// one class (`DrawCmd::class`) through its pipeline: the ubershader, or the one specialised to
+    /// the edge stream or the proxy stream once the late step made it (DR-30). Multi-draws of at
+    /// most [`MULTI_DRAW_RUN`] commands; the order of the commands is kept.
+    pub fn draw_prims_classed(&mut self, offset: u32, cmds: &[DrawCmd]) {
+        let (Some(_), Some(fmt)) = (&self.in_pass, self.fmt) else {
+            return;
+        };
+        let stride = size_of::<DrawCmd>() as u32;
+        let mut start = 0usize;
+        while start < cmds.len() {
+            let pipeline = fmt.for_class(cmds[start].class());
+            let mut end = start + 1;
+            while end < cmds.len() && fmt.for_class(cmds[end].class()) == pipeline {
+                end += 1;
+            }
+            self.bind(pipeline);
+            let mut done = start;
+            while done < end {
+                let n = (end - done).min(self.pool.max_draw_count as usize).min(MULTI_DRAW_RUN as usize);
+                // SAFETY: recording inside the pass with an ubershader bound and the scene set bound
+                // by `set_view`; the commands lie in this frame's staging range.
+                unsafe { self.dev().cmd_draw_indirect(self.cb, self.pool.staging.buffer.handle, offset as u64 + done as u64 * stride as u64, n as u32, stride) };
+                done += n;
+            }
+            start = end;
         }
     }
 
@@ -1281,4 +1328,10 @@ impl Drop for FrameEncoder<'_> {
             self.pool.staging.abort_frame();
         }
     }
+}
+
+/// Whether the vertex-only profiling scissor is on (`LINCE_STAGE_PROBE_VERTEX=1`; read once).
+fn probe_vertex() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LINCE_STAGE_PROBE_VERTEX").is_ok_and(|v| v == "1"))
 }

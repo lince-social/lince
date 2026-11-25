@@ -13,22 +13,49 @@ pub const PRIM_WGSL: &str = include_str!("../../shaders/prim.wgsl");
 pub const GRID_WGSL: &str = include_str!("../../shaders/grid.wgsl");
 pub const BLIT_WGSL: &str = include_str!("../../shaders/blit.wgsl");
 
-/// The ubershader for flat views (`spatial == false`) or for spatial ones: `prim.wgsl` with its
-/// `SPATIAL` constant set (C5: "a pipeline specialisation").
-pub fn prim_source(spatial: bool) -> String {
-    PRIM_WGSL.replacen("enable wgpu_binding_array;", &format!("enable wgpu_binding_array;\nconst SPATIAL: bool = {spatial};"), 1)
+/// Classes of prims a flat pipeline may be specialised to (`PRIM_CLASS` in `prim.wgsl`, DR-30).
+pub mod prim_class {
+    /// Every prim: the ubershader.
+    pub const ALL: u32 = 0;
+    /// The edge stream's arrows.
+    pub const EDGES: u32 = 1;
+    /// The proxy stream's boxes.
+    pub const RECTS: u32 = 2;
 }
 
-/// SPIR-V for the closed set of pipelines.
+/// The ubershader for flat views (`spatial == false`) or for spatial ones: `prim.wgsl` with its
+/// `SPATIAL` constant set (C5: "a pipeline specialisation"), for every prim.
+pub fn prim_source(spatial: bool) -> String {
+    prim_source_for(spatial, prim_class::ALL)
+}
+
+/// `prim.wgsl` with its `SPATIAL` and `PRIM_CLASS` constants set.
+pub fn prim_source_for(spatial: bool, class: u32) -> String {
+    PRIM_WGSL.replacen("enable wgpu_binding_array;", &format!("enable wgpu_binding_array;\nconst SPATIAL: bool = {spatial};\nconst PRIM_CLASS: u32 = {class}u;"), 1)
+}
+
+/// SPIR-V of the pipelines the first frame needs: the flat ubershader and the background. The
+/// rest ([`LateShaders`]) is translated by the late Prep step while the first frames are drawn.
 #[derive(Clone, Debug)]
 pub struct ShaderSet {
     pub prim_vs: Vec<u32>,
     pub prim_fs: Vec<u32>,
+    pub grid_vs: Vec<u32>,
+    pub grid_fs: Vec<u32>,
+}
+
+/// SPIR-V of the pipelines no first frame needs: spatial views, world layers, blits, and the flat
+/// ubershader specialised to the edge stream and to the proxy stream (DR-30; until they exist the
+/// general one draws those too).
+#[derive(Clone, Debug)]
+pub struct LateShaders {
     /// The ubershader of spatial views.
     pub spatial_vs: Vec<u32>,
     pub spatial_fs: Vec<u32>,
-    pub grid_vs: Vec<u32>,
-    pub grid_fs: Vec<u32>,
+    pub edges_vs: Vec<u32>,
+    pub edges_fs: Vec<u32>,
+    pub rects_vs: Vec<u32>,
+    pub rects_fs: Vec<u32>,
     /// WorldBlit and OverBlit.
     pub blit_vs: Vec<u32>,
     pub blit_fs: Vec<u32>,
@@ -144,20 +171,35 @@ pub fn check_layouts(prim: &naga::Module, grid: &naga::Module) -> GpuResult<()> 
     Ok(())
 }
 
-/// Translates the engine's shaders. Runs on the Prep thread.
-pub fn translate_all() -> GpuResult<ShaderSet> {
+/// Translates the shaders of the first frame. Runs on the Prep thread, before the first frame.
+pub fn translate_first_frame() -> GpuResult<ShaderSet> {
+    let t0 = std::time::Instant::now();
     let prim = check(&prim_source(false), "prim.wgsl")?;
-    let spatial = check(&prim_source(true), "prim.wgsl (spatial)")?;
     let grid = check(GRID_WGSL, "grid.wgsl")?;
-    let blit = check(BLIT_WGSL, "blit.wgsl")?;
     check_layouts(&prim.module, &grid.module)?;
-    Ok(ShaderSet {
+    let set = ShaderSet {
         prim_vs: to_spirv(&prim, naga::ShaderStage::Vertex, "vs_main")?,
         prim_fs: to_spirv(&prim, naga::ShaderStage::Fragment, "fs_main")?,
-        spatial_vs: to_spirv(&spatial, naga::ShaderStage::Vertex, "vs_main")?,
-        spatial_fs: to_spirv(&spatial, naga::ShaderStage::Fragment, "fs_main")?,
         grid_vs: to_spirv(&grid, naga::ShaderStage::Vertex, "vs_main")?,
         grid_fs: to_spirv(&grid, naga::ShaderStage::Fragment, "fs_main")?,
+    };
+    super::cache::STARTUP.translate_ns.store(t0.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
+    Ok(set)
+}
+
+/// Translates the shaders no first frame needs. Runs on the late Prep step.
+pub fn translate_late() -> GpuResult<LateShaders> {
+    let spatial = check(&prim_source(true), "prim.wgsl (spatial)")?;
+    let edges = check(&prim_source_for(false, prim_class::EDGES), "prim.wgsl (edges)")?;
+    let rects = check(&prim_source_for(false, prim_class::RECTS), "prim.wgsl (rects)")?;
+    let blit = check(BLIT_WGSL, "blit.wgsl")?;
+    Ok(LateShaders {
+        spatial_vs: to_spirv(&spatial, naga::ShaderStage::Vertex, "vs_main")?,
+        spatial_fs: to_spirv(&spatial, naga::ShaderStage::Fragment, "fs_main")?,
+        edges_vs: to_spirv(&edges, naga::ShaderStage::Vertex, "vs_main")?,
+        edges_fs: to_spirv(&edges, naga::ShaderStage::Fragment, "fs_main")?,
+        rects_vs: to_spirv(&rects, naga::ShaderStage::Vertex, "vs_main")?,
+        rects_fs: to_spirv(&rects, naga::ShaderStage::Fragment, "fs_main")?,
         blit_vs: to_spirv(&blit, naga::ShaderStage::Vertex, "vs_main")?,
         blit_fs: to_spirv(&blit, naga::ShaderStage::Fragment, "fs_main")?,
         world: super::world::translate_world()?,
@@ -170,8 +212,9 @@ mod tests {
 
     #[test]
     fn shaders_translate_and_layouts_agree() {
-        let set = translate_all().unwrap_or_else(|e| panic!("{e}"));
-        for words in [&set.prim_vs, &set.prim_fs, &set.spatial_vs, &set.spatial_fs, &set.grid_vs, &set.grid_fs, &set.blit_vs, &set.blit_fs] {
+        let set = translate_first_frame().unwrap_or_else(|e| panic!("{e}"));
+        let late = translate_late().unwrap_or_else(|e| panic!("{e}"));
+        for words in [&set.prim_vs, &set.prim_fs, &late.spatial_vs, &late.spatial_fs, &set.grid_vs, &set.grid_fs, &late.blit_vs, &late.blit_fs, &late.edges_vs, &late.edges_fs, &late.rects_vs, &late.rects_fs] {
             assert_eq!(words[0], 0x0723_0203, "SPIR-V magic");
             assert!(words.len() > 50);
         }
@@ -187,6 +230,10 @@ mod tests {
         assert!(src.contains(&format!("0x{:X}u", t::BLOCK_PRIMS - 1)));
         assert!(src.contains(&format!("binding_array<texture_2d<f32>, {}>", super::super::textures::MAX_TEXTURES)));
         assert!(src.contains(&format!("const SURF_SRGB: u32 = {}u;", t::surface_flags::SRGB)));
+        assert!(src.contains(&format!("const EDGE_STRIP_FIRST: u32 = {}u;", t::EDGE_STRIP_FIRST)));
+        assert!(src.contains(&format!("const CLASS_FIRST_RECTS: u32 = {}u;", t::CLASS_FIRST_RECTS)));
+        assert!(src.contains(&format!("const CLASS_EDGES: u32 = {}u;", prim_class::EDGES)));
+        assert!(src.contains(&format!("const CLASS_RECTS: u32 = {}u;", prim_class::RECTS)));
         let kinds = [
             ("RECT", t::Kind::Rect),
             ("SHADOW", t::Kind::Shadow),

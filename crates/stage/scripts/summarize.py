@@ -18,7 +18,13 @@ def dig(obj, path):
     for key in path.split("."):
         if obj is None:
             return None
-        obj = obj[int(key)] if isinstance(obj, list) else obj.get(key)
+        if isinstance(obj, list):
+            i = int(key)
+            obj = obj[i] if i < len(obj) else None
+        elif isinstance(obj, dict):
+            obj = obj.get(key)
+        else:
+            return None
     return obj
 
 
@@ -79,7 +85,50 @@ IDLE = [
 ]
 
 
+# The workload suite (batches suite-2d, suite-mix, hz): the same figures for every scenario.
+FRAMES = [
+    ("frames on time / due", "share_on_time_of_due"),
+    ("frames late", "late"),
+    ("longest run of late frames", "longest_run_of_late_frames"),
+    ("frames shown per second", "frames_shown_per_second"),
+    ("frame interval p50 ms", "frame_interval_ms.p50_ms"),
+    ("frame interval p99 ms", "frame_interval_ms.p99_ms"),
+    ("largest gap between shown frames ms", "largest_gap_between_shown_frames_ms"),
+    ("GPU p50 ms", "gpu_ms.p50_ms"),
+    ("GPU p95 ms", "gpu_ms.p95_ms"),
+    ("GPU p99 ms", "gpu_ms.p99_ms"),
+    ("GPU max ms", "gpu_ms.max_ms"),
+    ("submit to complete p99 ms", "submit_to_complete_ms.p99_ms"),
+    ("Stage compose wall p50 ms", "stage_compose_wall_ms.p50_ms"),
+    ("Stage compose wall p99 ms", "stage_compose_wall_ms.p99_ms"),
+    ("lead p50 ms", "lead_latch_to_target_ms.p50_ms"),
+]
+RESOURCES = [
+    ("resident MiB at end", "resources.memory.resident_mib.end"),
+    ("resident MiB, peak of the process", "resources.memory.resident_mib.peak_of_the_process"),
+    ("GPU memory of the Stage's device MiB", "resources.memory.gpu_stage_device_mib.total_end"),
+    ("pictures MiB", "resources.memory.pictures_mib_end"),
+    ("Stage device render-engine share", "resources.gpu_busy.stage_device_render_engine_share"),
+    ("whole-GPU busy share (RC6)", "resources.gpu_busy.whole_gpu_busy_share_from_rc6"),
+]
+LATENCY = [(f"{cls} {part} {q}", f"result.input_latency.{cls}.{part}_ms.{q}_ms") for cls in ("motion", "wheel", "key") for part, q in (("total", "p50"), ("total", "p95"), ("wait_for_latch", "p50"), ("compose", "p50"), ("submit_to_flip", "p50"))]
+
+
+def suite_figures(name):
+    if "idle" in name:
+        return IDLE + [(label, "result." + path) for label, path in RESOURCES]
+    if "-h2" in name:
+        return [(label, "frames." + path) for label, path in FRAMES] + [(label, path) for label, path in RESOURCES] + [("Stage thread % of a core", "threads.stage")]
+    figs = [(label, "result.busy_output." + path) for label, path in FRAMES] + [(label, "result." + path) for label, path in RESOURCES]
+    figs += [("Stage thread % of a core", "result.threads.stage.cpu_percent_of_a_core"), ("Content % of a core", "result.threads.content.cpu_percent_of_a_core"), ("Dynamics % of a core", "result.threads.dynamics.cpu_percent_of_a_core")]
+    if "typing" in name:
+        figs = [(label, path) for label, path in TYPING] + figs
+    return figs + LATENCY
+
+
 def figures_for(name):
+    if name.startswith("s-") or name.startswith("hz-"):
+        return suite_figures(name)
     if "idle" in name:
         return IDLE
     if "typing" in name:
@@ -99,7 +148,8 @@ def main():
             print(f"unreadable: {path}")
     summary = {}
     for name, runs in groups.items():
-        print(f"\n== {name}  ({len(runs)} runs, host {runs[0].get('host')}, outputs {[(o['width'], o['height']) for o in runs[0].get('outputs', [])]})")
+        outputs = [(o.get('width'), o.get('height')) for o in runs[0].get('outputs', [])] or runs[0].get('output')
+        print(f"\n== {name}  ({len(runs)} runs, host {runs[0].get('host')}, outputs {outputs})")
         rows = {}
         for label, path in figures_for(name):
             values = [v for v in (dig(r, path) for r in runs) if isinstance(v, (int, float))]
@@ -111,11 +161,30 @@ def main():
             rows[label] = {"median": med, "min": min(values), "max": max(values), "spread": None if spread == float("inf") else round(spread, 4), "values": values}
             spread_text = "inf" if spread == float("inf") else f"{spread * 100:.1f} %"
             print(f"  {label:<42} median {med:>10.4g}   min {min(values):>10.4g}   max {max(values):>10.4g}   spread {spread_text}{flag}")
-        criteria = [r.get("criteria", {}) for r in runs]
+        # Clocks sampled four times a second while each run lasted (measure.sh): GPU and mean CPU
+        # MHz, package temperature.
+        clocks = []
+        for rep in range(1, len(runs) + 1):
+            try:
+                with open(os.path.join(directory, f"{name}-{rep}.clocks")) as f:
+                    rows = [line.split() for line in f if len(line.split()) == 3]
+                g = sorted(int(r[0]) for r in rows if r[0].isdigit())
+                c = sorted(int(r[1]) for r in rows if r[1].isdigit())
+                t = sorted(int(r[2]) for r in rows if r[2].isdigit())
+                # A sample of 0 MHz is the GPU in its idle state (RC6): the clock is the median of the
+                # others, with the share of samples that found it awake.
+                active = [x for x in g if x > 0]
+                if g:
+                    clocks.append({"gpu_mhz_median_awake": active[len(active) // 2] if active else 0, "gpu_awake_share": round(len(active) / len(g), 2), "cpu_mhz_median": c[len(c) // 2] if c else None, "package_c_median": t[len(t) // 2] / 1000 if t else None, "package_c_max": t[-1] / 1000 if t else None})
+            except OSError:
+                pass
+        if clocks:
+            print("  clocks per run: " + "; ".join(f"GPU {k['gpu_mhz_median_awake']} MHz awake {k['gpu_awake_share']:.0%}, CPU {k['cpu_mhz_median']} MHz, package {k['package_c_median']}–{k['package_c_max']} °C" for k in clocks))
+        criteria = [r.get("criteria", {}) or {} for r in runs]
         passes = {key: [c.get(key, {}).get("pass") for c in criteria] for key in criteria[0]}
         for key, results in passes.items():
             print(f"  criterion {key}: {results}")
-        summary[name] = {"figures": rows, "criteria": passes}
+        summary[name] = {"figures": rows, "criteria": passes, "clocks": clocks}
     with open(os.path.join(directory, "summary.json"), "w") as f:
         json.dump(summary, f, indent=1)
 

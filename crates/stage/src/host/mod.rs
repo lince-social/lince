@@ -83,6 +83,33 @@ pub struct CursorImage {
     pub argb: std::sync::Arc<[u32]>,
 }
 
+/// A program buffer the Stage would rather put on a display plane than compose (P-11, the plane
+/// step of C4 and C7): opaque wherever it is shown or not, axis-aligned, unscaled or scaled by the
+/// plane, with nothing composed above it. Offered in paint order, bottom first.
+#[derive(Clone, Copy, Debug)]
+pub struct PlaneCandidate<'a> {
+    /// The Stage's id of the buffer, stable while the program keeps it.
+    pub buffer: u64,
+    pub dmabuf: &'a crate::surfaces::DmabufDesc,
+    /// The part of the buffer shown, buffer px: x, y, w, h.
+    pub src: [u32; 4],
+    /// Where it lands, output device px: x, y, w, h.
+    pub dst: [i32; 4],
+    /// Opaque wherever it is shown.
+    pub opaque: bool,
+}
+
+/// Which candidates the hardware takes for an output's next frame (P-11).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PlanePlan {
+    /// The primary plane shows this buffer: the Stage composes nothing and calls
+    /// [`Host::present_direct`].
+    pub direct: Option<u64>,
+    /// (buffer, plane) on overlay planes; the output's next commit carries them, and the Stage
+    /// leaves those buffers out of its own pass.
+    pub overlays: Vec<(u64, u32)>,
+}
+
 /// A frame handed to the host.
 #[derive(Clone, Copy, Debug)]
 pub struct PresentInfo {
@@ -186,6 +213,44 @@ pub trait Host {
     fn present_cursor(&mut self, o: OutputId, serial: u64, target_vblank: Ns, cursor: CursorUpdate) -> bool {
         let _ = (o, serial, target_vblank, cursor);
         false
+    }
+
+    /// Whether output `o` has a cursor plane (P-6): the Stage commits the cursor to it, alone or
+    /// with a frame. A host without one shows the cursor its own way (the Program asks the Stage
+    /// with `take_cursor_update`).
+    fn has_cursor_plane(&self, o: OutputId) -> bool {
+        let _ = o;
+        false
+    }
+
+    /// The plane step for output `o`'s next frame (P-11): which of `candidates` the hardware takes.
+    /// The plan holds until the next call; an empty `candidates` clears it. Hosts without planes
+    /// take none.
+    fn plan_planes(&mut self, o: OutputId, candidates: &[PlaneCandidate<'_>]) -> PlanePlan {
+        let _ = (o, candidates);
+        PlanePlan::default()
+    }
+
+    /// Frame `serial` of output `o`, planned with a direct buffer, for the vblank at
+    /// `target_vblank`: the primary plane shows the program's buffer (with the planned overlays and
+    /// the cursor) and nothing was composed. Reports [`HostEvent::Flip`] (or `Discarded`) for
+    /// `serial` like a frame's. `false` when it cannot now: the Stage composes the frame instead.
+    fn present_direct(&mut self, o: OutputId, serial: u64, target_vblank: Ns, cursor: CursorUpdate) -> bool {
+        let _ = (o, serial, target_vblank, cursor);
+        false
+    }
+
+    /// Program buffers no plane of output `o` shows any more since the last call (P-11): the Stage
+    /// may give them back to their programs.
+    fn take_released(&mut self, o: OutputId) -> Vec<u64> {
+        let _ = o;
+        Vec::new()
+    }
+
+    /// The program destroyed buffer `buffer`: whatever the host made for it goes, now or once no
+    /// plane shows it (P-11).
+    fn forget_buffer(&mut self, buffer: u64) {
+        let _ = buffer;
     }
 
     /// Switches to virtual terminal `vt` (P-7, the session scope's binding).

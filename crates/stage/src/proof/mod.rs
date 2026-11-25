@@ -57,13 +57,16 @@ pub struct SceneSpec {
     /// Overview zoom: every card in view at Summary level.
     pub zoom: f64,
     pub look: SummaryLook,
+    /// The background grid's lines (off: the background is a flat fill; a measurement of what
+    /// the grid costs).
+    pub grid: bool,
 }
 
 impl Default for SceneSpec {
     fn default() -> Self {
         // 1,000 cards of 280 × 112 units over about 11,700 × 6,550 units; at zoom 0.164 a
         // card is 46 × 18 px and the layout fills a 1920 × 1080 output.
-        SceneSpec { items: 1000, cols: 40, pitch: [292.0, 262.0], half_ext: [140.0, 56.0, 0.0], edges: 2000, idle_items: 30, zoom: 0.164, look: SummaryLook::default() }
+        SceneSpec { items: 1000, cols: 40, pitch: [292.0, 262.0], half_ext: [140.0, 56.0, 0.0], edges: 2000, idle_items: 30, zoom: 0.164, look: SummaryLook::default(), grid: true }
     }
 }
 
@@ -126,12 +129,30 @@ pub struct RigReport {
     pub raster: RasterReport,
 }
 
+/// How long the parts of a rig's start took, ns (the `startup` scenario).
+#[derive(Debug, Default)]
+pub struct StartupClock {
+    /// `Gpu::new`: the Vulkan instance and device.
+    pub gpu_ns: std::sync::atomic::AtomicU64,
+    /// The host's outputs and targets.
+    pub host_ns: std::sync::atomic::AtomicU64,
+    /// `Stage::new`: frame pool, tables, bindings and the Prep thread's shaders and pipelines.
+    pub stage_ns: std::sync::atomic::AtomicU64,
+    /// The synthetic scene.
+    pub scene_ns: std::sync::atomic::AtomicU64,
+}
+
 /// A running Stage with its stand-ins.
 pub struct Rig {
     ctl: Sender<StageCtl>,
     pub status: Arc<StageStatus>,
     pub threads: Vec<RigThread>,
     pub info: RigInfo,
+    /// The DRM clients (GPU device files) open when the Stage's device was made: the Stage's
+    /// own, told apart from those of synthetic programs made later.
+    pub stage_drm: Vec<u64>,
+    /// How long the start took, by part.
+    pub startup: Arc<StartupClock>,
     stage_join: JoinHandle<Result<StageReport, String>>,
     content_join: JoinHandle<Result<ContentReport, String>>,
     dyn_join: JoinHandle<DynReport>,
@@ -182,6 +203,10 @@ fn build_scene<H: Host>(stage: &mut Stage<H>, spec: &SceneSpec, second: bool, de
 
     let ws = stage.add_workspace();
     let view = stage.add_view(0, ws);
+    if !spec.grid {
+        // Lines closer than two device px fade out entirely: the background is its flat fill.
+        stage.shell.workspaces[ws as usize].background.spacing = 1e-9;
+    }
     let cols = spec.cols.max(1);
     let rows = spec.items.div_ceil(cols);
     let mut ids: Vec<ItemId> = Vec::with_capacity(spec.items as usize);
@@ -278,6 +303,7 @@ struct StageStart {
     raster_start: mpsc::Sender<(Arc<FontDb>, RasterLinks)>,
     raster_links: RasterLinks,
     info_tx: mpsc::Sender<Result<RigInfo, String>>,
+    startup: Arc<StartupClock>,
 }
 
 /// How the stage thread builds its Stage once a host exists.
@@ -286,11 +312,15 @@ type BuildStage<H> = Box<dyn FnOnce(StageLinks, StageConfig, Arc<ThreadStats>, A
 /// Body of the stage thread once a host exists: build the Stage and the scene, start the
 /// stand-ins, run, shut down.
 fn stage_main<H: Host>(build: BuildStage<H>, device: DeviceInfo, host_name: String, start: StageStart) -> Result<StageReport, String> {
-    let StageStart { cfg, links, status, stats, content_start, content_links, dyn_start, dyn_links, raster_start, raster_links, info_tx } = start;
+    let StageStart { cfg, links, status, stats, content_start, content_links, dyn_start, dyn_links, raster_start, raster_links, info_tx, startup } = start;
     let fonts = crate::text::font::ui_font_db()?;
     let built = (|| {
+        let t = Instant::now();
         let (mut stage, grants) = build(links, cfg.stage, stats, status).map_err(|e| e.to_string())?;
+        startup.stage_ns.store(t.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
+        let t = Instant::now();
         let built = build_scene(&mut stage, &cfg.scene, cfg.second_output, device, host_name)?;
+        startup.scene_ns.store(t.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
         Ok::<_, String>((stage, grants, built))
     })();
     let (mut stage, grants, built) = match built {
@@ -366,7 +396,9 @@ impl Rig {
 
         let links = StageLinks::new(stage_ends, raster_tx, raster_rx, ctl_rx);
         let (info_tx, info_rx) = mpsc::channel();
+        let startup = Arc::new(StartupClock::default());
         let start = StageStart {
+            startup: startup.clone(),
             cfg: cfg.clone(),
             links,
             status: status.clone(),
@@ -404,16 +436,22 @@ impl Rig {
                     };
                 }
                 let wsi = matches!(start.cfg.host, HostChoice::Nested(_));
+                let t = Instant::now();
                 let gpu = match Gpu::new(DeviceConfig { wsi, validation: start.cfg.validation }) {
                     Ok(g) => g,
                     Err(e) => return Err(fail(&start, e.to_string())),
                 };
+                start.startup.gpu_ns.store(t.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
                 let device = gpu.info().clone();
+                let t = Instant::now();
                 match start.cfg.host.clone() {
                     HostChoice::Headless | HostChoice::Null => {
                         let outputs = headless_outputs(&start);
                         match HeadlessHost::new(&gpu, &outputs) {
-                            Ok(host) => stage_main(Box::new(move |links, cfg, stats, status| Stage::new(gpu, host, links, cfg, stats, status)), device, "headless".into(), start),
+                            Ok(host) => {
+                                start.startup.host_ns.store(t.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
+                                stage_main(Box::new(move |links, cfg, stats, status| Stage::new(gpu, host, links, cfg, stats, status)), device, "headless".into(), start)
+                            }
                             Err(e) => Err(fail(&start, e.to_string())),
                         }
                     }
@@ -421,7 +459,10 @@ impl Rig {
                         let mut opts = opts;
                         opts.outputs = if start.cfg.second_output { 2 } else { 1 };
                         match NestedHost::new(&gpu, opts) {
-                            Ok(host) => stage_main(Box::new(move |links, cfg, stats, status| Stage::new(gpu, host, links, cfg, stats, status)), device, "nested".into(), start),
+                            Ok(host) => {
+                                start.startup.host_ns.store(t.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
+                                stage_main(Box::new(move |links, cfg, stats, status| Stage::new(gpu, host, links, cfg, stats, status)), device, "nested".into(), start)
+                            }
                             Err(e) => Err(fail(&start, e.to_string())),
                         }
                     }
@@ -443,7 +484,8 @@ impl Rig {
         for (name, stats) in &info.host_threads {
             threads.push(RigThread { name: name.clone(), stats: stats.clone() });
         }
-        Ok(Rig { ctl, status, threads, info, stage_join, content_join, dyn_join, raster_join })
+        let stage_drm = procfs::drm_clients().iter().map(|c| c.id).collect();
+        Ok(Rig { ctl, status, threads, info, stage_drm, startup, stage_join, content_join, dyn_join, raster_join })
     }
 
     /// Sends a control message to the Stage.

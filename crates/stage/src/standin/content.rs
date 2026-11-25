@@ -68,12 +68,16 @@ pub struct SummaryLook {
     pub body_lines: u32,
     /// Distance between lines, logical px.
     pub line_px: f32,
+    /// Every card shows a picture under its title: (distinct pictures, side in px). Card `k`
+    /// shows picture `k mod distinct`, each sent once (`ShellRequest::Image`) when a card first
+    /// needs it: the many-images scenario. None in the design's Summary level.
+    pub pictures: Option<(u32, u32)>,
 }
 
 impl Default for SummaryLook {
     fn default() -> Self {
         use crate::scene::types::premul_rgba8;
-        SummaryLook { label_px: 11.0, label_pad: [4.0, 2.0], text_colour: premul_rgba8(226, 230, 238, 255), border_colour: premul_rgba8(96, 108, 132, 255), radius: 8.0, border: 2.0, shadow: None, body_lines: 0, line_px: 13.0 }
+        SummaryLook { label_px: 11.0, label_pad: [4.0, 2.0], text_colour: premul_rgba8(226, 230, 238, 255), border_colour: premul_rgba8(96, 108, 132, 255), radius: 8.0, border: 2.0, shadow: None, body_lines: 0, line_px: 13.0, pictures: None }
     }
 }
 
@@ -152,6 +156,8 @@ struct Content {
     summaries_built: u64,
     prims_encoded: u64,
     bytes_written: u64,
+    /// Pictures already sent, by index (with `look.pictures`).
+    pictures_sent: Vec<bool>,
     stop: bool,
 }
 
@@ -219,6 +225,7 @@ pub fn run(init: ContentInit, links: ContentLinks, stats: Arc<ThreadStats>) -> R
         summaries_built: 0,
         prims_encoded: 0,
         bytes_written: 0,
+        pictures_sent: vec![false; look.pictures.map_or(0, |p| p.0 as usize)],
         stop: false,
     };
     c.run();
@@ -426,6 +433,22 @@ impl Content {
             self.scratch.push(Prim::rect(Kind::Shadow, [0.0, 0.0, size[0], size[1]], 0, 0, style, identity, 0));
         }
         self.scratch.push(Prim::rect(Kind::Rect, [0.0, 0.0, size[0], size[1]], it.frame_colour, 0, self.frame_style, identity, 0));
+        let mut chunk_flags_extra = 0;
+        if let Some((n, side)) = look.pictures
+            && n > 0
+        {
+            // The picture under the title, inset in the box (item-local units).
+            let k = item % n;
+            let slot = lince_wire::gpu::slots::SURFACE + k;
+            let (x, y) = (6.0f32.min(size[0] * 0.1), 24.0f32.min(size[1] * 0.3));
+            self.scratch.push(Prim::surface(Kind::Image, [x, y, (size[0] - 2.0 * x).max(1.0), (size[1] - y - x).max(1.0)], slot, 0xFFFF_FFFF, 0, identity, 0));
+            chunk_flags_extra = chunk_flags::HAS_IMAGE;
+            if !self.pictures_sent[k as usize] {
+                self.pictures_sent[k as usize] = true;
+                self.txn.shell.push(ShellRequest::Image { slot, width: side, height: side, pixels: picture(k, side) });
+            }
+        }
+        let it = &self.items[item as usize];
         for g in &it.shape.glyphs {
             let Ok((slot, visible)) = self.glyphs.get(&self.fonts, g.face, g.gid) else {
                 continue;
@@ -465,7 +488,7 @@ impl Content {
             self.alloc.free(range);
             return true;
         }
-        self.publish(item, range, first_build.then_some((identity, label, clip)), size, font_inst);
+        self.publish(item, range, first_build.then_some((identity, label, clip)), size, font_inst, chunk_flags_extra);
         let it = &mut self.items[item as usize];
         it.has_summary = true;
         self.summaries_built += 1;
@@ -478,7 +501,7 @@ impl Content {
     }
 
     /// Adds the item's update to the open transaction.
-    fn publish(&mut self, item: ItemId, range: ArenaRange, new_slots: Option<(u32, u32, u32)>, size: [f32; 2], font_inst: u32) {
+    fn publish(&mut self, item: ItemId, range: ArenaRange, new_slots: Option<(u32, u32, u32)>, size: [f32; 2], font_inst: u32, extra_flags: u32) {
         let look = self.look;
         let mut props = Vec::new();
         if let Some((identity, label, clip)) = new_slots {
@@ -500,7 +523,7 @@ impl Content {
         };
         // One region over the box, so presses reach the item (swapped with the chunk, N1).
         let hit = Some(Arc::new(lince_wire::HitMap::new(vec![lince_wire::HitRegion::rect([0.0, 0.0, size[0], size[1]], lince_wire::NodeRef(1), 1, lince_wire::hit_flags::CLICK, lince_wire::CursorShape::Pointer)])));
-        self.txn.items.push(ItemUpdate { item, chunks: vec![ChunkPatch::Summary { range, bounds, flags: chunk_flags::HAS_TEXT, glyph_uses }], props, hit, ..Default::default() });
+        self.txn.items.push(ItemUpdate { item, chunks: vec![ChunkPatch::Summary { range, bounds, flags: chunk_flags::HAS_TEXT | extra_flags, glyph_uses }], props, hit, ..Default::default() });
     }
 
     /// Pushes the open transaction if it holds anything.
@@ -520,4 +543,25 @@ impl Content {
         let txn = std::mem::replace(&mut self.txn, next);
         self.links.txn_tx.send(txn);
     }
+}
+
+/// Picture `k` of the many-images scenario: a soft radial gradient in its own hue with fine
+/// diagonal stripes, so that minification has detail to filter. Opaque sRGB8 RGBA rows.
+fn picture(k: u32, side: u32) -> Arc<[u8]> {
+    let side = side.max(1);
+    let hue = (k as f32 * 0.618_034).fract();
+    let base = |t: f32| -> f32 { ((t * std::f32::consts::TAU).cos() * 0.5 + 0.5).clamp(0.0, 1.0) };
+    let rgb = [base(hue), base(hue + 1.0 / 3.0), base(hue + 2.0 / 3.0)];
+    let mut v = Vec::with_capacity((side * side * 4) as usize);
+    let c = side as f32 * 0.5;
+    for y in 0..side {
+        for x in 0..side {
+            let (dx, dy) = ((x as f32 - c) / c, (y as f32 - c) / c);
+            let r = (dx * dx + dy * dy).sqrt().min(1.0);
+            let stripe = if (x + y) / 3 % 2 == 0 { 1.0 } else { 0.82 };
+            let l = (1.0 - 0.6 * r) * stripe;
+            v.extend_from_slice(&[(rgb[0] * l * 255.0) as u8, (rgb[1] * l * 255.0) as u8, (rgb[2] * l * 255.0) as u8, 255]);
+        }
+    }
+    v.into()
 }

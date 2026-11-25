@@ -24,7 +24,7 @@ use super::{MAX_OUTPUTS, OutputState, Stage};
 use crate::geom::IRect;
 use super::gfx::{Gfx, VulkanGfx};
 use crate::gpu::{AcquireWait, FrameEncoder, GpuResult, GridParams, LoadKind, SubmitInfo, Submitted, TargetImage};
-use crate::host::{CursorUpdate, Host, PresentInfo};
+use crate::host::{Host, PresentInfo};
 use crate::measure::{FrameCounts, FrameRec, MissReason};
 use crate::present::clock::{ClockState, FrameClass};
 use crate::present::sampling::{Blend, TICK_NS, blend_for, render_delay, sample_pose};
@@ -113,6 +113,13 @@ pub(super) fn damage_edges_in(shell: &Shell, outputs: &mut [OutputState], row: R
     }
 }
 
+/// Whether frames carry their vblank as a deadline on their fence (DR-25).
+/// `LINCE_STAGE_FENCE_DEADLINE=off` turns it off (measurements of the GPU clock without it).
+fn fence_deadlines() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LINCE_STAGE_FENCE_DEADLINE").map(|v| v != "off" && v != "0").unwrap_or(true))
+}
+
 /// With no GPU: stages a table's dirty ranges into memory that is dropped, so the table's
 /// bookkeeping (dirty ranges, counters) is the same as with one.
 fn flush_table_null<T: Pod>(sink: &mut crate::scene::table::VecSink, table: &mut Table<T>, n: &mut FrameCounts) -> GpuResult<()> {
@@ -151,6 +158,15 @@ impl<H: Host> Stage<H> {
         };
         let t_present = target_vblank + self.outputs[o].desc.present_latency_ns;
         let mut n = FrameCounts::default();
+
+        // An output with a spatial view waits for the pipelines the late Prep step is making
+        // (start-up, DR-24): it looks again a period later, and nothing else is changed.
+        if !self.gfx.late_pipelines_ready() && super::spatial::output_is_spatial(&self.spatial, &self.outputs[o]) {
+            let ctx = self.arm_ctx(o, t_latch);
+            let action = self.outputs[o].clock.compose_deferred(&ctx);
+            self.apply_timer(o, action);
+            return;
+        }
 
         // 1. Apply every complete transaction (and whatever else arrived).
         self.on_mail();
@@ -278,6 +294,29 @@ impl<H: Host> Stage<H> {
         // 6 + 7. No damage and nothing forced: nothing to draw.
         let continuous = self.continuous(o);
         if self.outputs[o].damage.current.is_empty() && !self.text.has_pending() && !self.surfaces.images.wants_frame(o) && !self.surfaces.captures.wants_frame(o) {
+            // The cursor moved only: commit the cursor plane, render nothing (C4 step 7, C7
+            // point 2, P-6). The commit flips like a frame, so there is at most one per refresh.
+            if self.cursor_wants_commit(o) {
+                let told = self.seat.cursor_sent.get(o).copied().unwrap_or_default();
+                let cursor = self.take_cursor_update(o);
+                let serial = self.serial + 1;
+                let took = cursor != crate::host::CursorUpdate::Unchanged && self.host.present_cursor(o, serial, target_vblank, cursor);
+                if !took {
+                    // The host could not take it now (its display busy): the plane was told
+                    // nothing, so the change goes with a later commit.
+                    if let Some(s) = self.seat.cursor_sent.get_mut(o) {
+                        *s = told;
+                    }
+                }
+                if took {
+                    self.serial = serial;
+                    self.counters.cursor_commits += 1;
+                    let action = self.outputs[o].clock.frame_submitted(continuous);
+                    self.apply_timer(o, action);
+                    self.status.idle[o].store(false, Ordering::Relaxed);
+                    return;
+                }
+            }
             let action = if continuous {
                 // A continuous source is visible but changed nothing this period: look again
                 // at the next vblank.
@@ -293,6 +332,12 @@ impl<H: Host> Stage<H> {
             // And to Content's items shown here (DS-34, after the timer: it may arm the clock).
             self.frames_presented(o, target_vblank);
             self.status.idle[o].store(self.outputs[o].clock.state == ClockState::Idle, Ordering::Relaxed);
+            return;
+        }
+
+        // The plane step (P-11): a fullscreen program's buffer goes to the display as it is, and
+        // nothing is composed.
+        if self.plane_step(o, target_vblank, t_latch, cpu0, &views, continuous) {
             return;
         }
 
@@ -365,14 +410,18 @@ impl<H: Host> Stage<H> {
             view.drawn_camera = Some(view.camera);
         }
         if let Some(fd) = recorded.submitted.fence.as_ref() {
+            // The frame is needed by its vblank: a deadline on its fence lets the driver raise the
+            // GPU's clock when it would finish late (DR-25).
+            if fence_deadlines() {
+                let _ = crate::gpu::syncobj::set_fence_deadline(std::os::fd::AsFd::as_fd(fd), target_vblank);
+            }
             self.host.render_done(o, serial, std::os::fd::AsFd::as_fd(fd));
         }
-        self.host.present(
-            o,
-            PresentInfo { serial, target_vblank, target: acquired.image, present_wait: recorded.submitted.present_wait },
-            &recorded.region,
-            CursorUpdate::Unchanged,
-        );
+        // The cursor plane's change rides with the frame's commit (P-6) on a host with a cursor
+        // plane. Any other host leaves it pending: whoever shows that host's cursor (the Program,
+        // through `Stage::take_cursor_update`) still gets it.
+        let cursor = if self.host.has_cursor_plane(o) { self.take_cursor_update(o) } else { crate::host::CursorUpdate::Unchanged };
+        self.host.present(o, PresentInfo { serial, target_vblank, target: acquired.image, present_wait: recorded.submitted.present_wait }, &recorded.region, cursor);
         let t_committed = now_ns();
 
         // 12. The GPU queue model, the clock, the record.
@@ -440,6 +489,184 @@ impl<H: Host> Stage<H> {
         }
         if !self.gliding.is_empty() && self.next_glide_scan <= t_latch {
             self.schedule_settle(t_latch, 1 << o);
+        }
+    }
+
+    /// Whether output `o`'s cursor plane must be told something (P-6): a reason to arm its clock
+    /// with no damage. Never on a host without a cursor plane.
+    pub(crate) fn cursor_wants_commit(&self, o: usize) -> bool {
+        self.host.has_cursor_plane(o) && self.cursor_pending(o)
+    }
+
+    /// The plane step (P-11; C4 "the plane step in `compose` remains as the hook", C7): what the
+    /// display's planes can show without composition. Built: direct scan-out — the topmost thing
+    /// output `o` shows is one program window whose one surface is an opaque dmabuf covering the
+    /// output 1:1, so the primary plane shows the program's own buffer and the Stage composes
+    /// nothing. O(views of the output) per frame. Returns whether the frame went out that way.
+    #[allow(clippy::too_many_arguments, reason = "the frame's own values, passed down from compose")]
+    fn plane_step(&mut self, o: usize, target_vblank: Ns, t_latch: Ns, cpu0: u64, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT], continuous: bool) -> bool {
+        let candidate = self.direct_candidate(o, views);
+        let planned = self.surfaces.planes.planned.get(o).copied().unwrap_or(false);
+        let Some((buffer, size)) = candidate else {
+            if planned {
+                // Whatever the host planned for the last frame does not hold any more.
+                self.host.plan_planes(o, &[]);
+                self.set_planned(o, false);
+            }
+            return false;
+        };
+        let plan = {
+            let crate::stage::Stage { host, surfaces, .. } = self;
+            let Some(desc) = surfaces.dmabuf_desc(buffer) else {
+                return false;
+            };
+            let c = crate::host::PlaneCandidate { buffer, dmabuf: desc, src: [0, 0, size[0], size[1]], dst: [0, 0, size[0] as i32, size[1] as i32], opaque: true };
+            host.plan_planes(o, std::slice::from_ref(&c))
+        };
+        self.set_planned(o, true);
+        if plan.direct != Some(buffer) {
+            self.host.plan_planes(o, &[]);
+            self.set_planned(o, false);
+            return false;
+        }
+        let serial = self.serial + 1;
+        let told = self.seat.cursor_sent.get(o).copied().unwrap_or_default();
+        let cursor = if self.host.has_cursor_plane(o) { self.take_cursor_update(o) } else { crate::host::CursorUpdate::Unchanged };
+        if !self.host.present_direct(o, serial, target_vblank, cursor) {
+            // The display could not take it now: compose the frame instead.
+            if let Some(s) = self.seat.cursor_sent.get_mut(o) {
+                *s = told;
+            }
+            self.host.plan_planes(o, &[]);
+            self.set_planned(o, false);
+            return false;
+        }
+        let t_committed = now_ns();
+        self.serial = serial;
+        // The host's plan holds until the next call: a composed frame clears it first.
+        self.plane_holds(o, buffer);
+        self.counters.direct_frames += 1;
+        self.status.frames[o].fetch_add(1, Ordering::Relaxed);
+        // Composed targets missed this frame: the next composed frame redraws all.
+        self.outputs[o].damage.frame_scanned_out();
+        for vf in views.iter().flatten() {
+            let view = &mut self.shell.views[vf.id as usize];
+            view.drawn_camera = Some(view.camera);
+        }
+        let out = &mut self.outputs[o];
+        if let ClockState::Armed { latch, target, .. } = out.clock.state {
+            out.clock.state = ClockState::Armed { latch, target, class: FrameClass::Partial };
+        }
+        out.last_class = FrameClass::Partial;
+        let action = out.clock.frame_submitted(continuous);
+        set_timer(&out.timer, action);
+        self.status.idle[o].store(false, Ordering::Relaxed);
+        let cpu_ns = (thread_cpu_ns() - cpu0).min(u32::MAX as u64) as u32;
+        let out = &mut self.outputs[o];
+        out.recs.push(FrameRec {
+            output: o as u8,
+            serial,
+            covers_input: self.covers_input,
+            covers_turn: self.covers_turn,
+            target_vblank,
+            class: FrameClass::Partial as u8,
+            tier: 0,
+            target_age: 0,
+            t_latch,
+            t_built: t_committed,
+            t_recorded: t_committed,
+            t_submitted: t_committed,
+            t_committed,
+            // Nothing for the GPU: the program's buffer was complete when it was latched (K2).
+            t_gpu_done: t_committed,
+            t_flip: 0,
+            t_presented: 0,
+            gpu_ns: [0; 6],
+            gpu_total_ns: 0,
+            fragments: 0,
+            cpu_ns,
+            n: FrameCounts { passes: 0, ..FrameCounts::default() },
+            late: false,
+            why: MissReason::None,
+        });
+        true
+    }
+
+    /// The buffer output `o` could scan out directly, with its size (see `plane_step`): every
+    /// view of the output is flat; its bottom view draws one program window last; any other view
+    /// (a screen layer) draws nothing; the window has one surface, latched to a dmabuf without
+    /// alpha, not y-inverted, fully opaque, whose rectangle on the output is the whole output at
+    /// one buffer pixel per device pixel. No capture, picture band or glyph upload may be due.
+    fn direct_candidate(&self, o: usize, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT]) -> Option<(u64, [u32; 2])> {
+        if self.surfaces.windows.is_empty() || self.surfaces.captures.wants_frame(o) || self.surfaces.images.wants_frame(o) || self.text.has_pending() {
+            return None;
+        }
+        let out = &self.outputs[o];
+        let (w, h) = (out.desc.width, out.desc.height);
+        let mut window = None;
+        for (k, vf) in views.iter().flatten().enumerate() {
+            // A list about to be rebuilt says nothing yet of what the frame shows.
+            if vf.gpu.flags & view_flags::SPATIAL != 0 || self.shell.views[vf.id as usize].list_dirty {
+                return None;
+            }
+            let list = &self.lists[vf.id as usize];
+            if k == 0 {
+                let last = list.cmds.len().checked_sub(1)?;
+                let row = *list.owner.get(last)?;
+                let ContentRef::Window(win) = *self.shell.placements.content.get(row as usize)? else {
+                    return None;
+                };
+                window = Some((vf.id, row, win));
+            } else if !list.cmds.is_empty() {
+                return None;
+            }
+        }
+        let (vi, row, win) = window?;
+        let wc = self.surfaces.windows.get(win as usize).filter(|wc| wc.mapped && wc.tree.len() == 1)?;
+        let ts = wc.tree[0];
+        let (buffer, size, opaque) = self.surfaces.direct_buffer(ts.surface)?;
+        if !opaque || size != [w, h] {
+            return None;
+        }
+        // The window's root: unrotated, unscaled by its pose, fully opaque, shown.
+        let pl = &self.shell.placements;
+        let r = row as usize;
+        let pose = pl.resolved.get(r)?;
+        if pose.is_rotated() || pl.opacity.get(r).is_none_or(|&a| a < 1.0) || pl.flags.get(r).is_some_and(|f| f & crate::shell::placements::pl_flags::HIDDEN != 0) {
+            return None;
+        }
+        // Its surface's rectangle on the output, device px.
+        let view = &self.shell.views[vi as usize];
+        if view.camera.rot != 0.0 || view.target != IRect::from_size(w, h) {
+            return None;
+        }
+        let (origin, m0, m1) = crate::shell::placements::frame_of(pose, pl.half_ext[r]);
+        let x0 = origin[0] + (m0[0] * ts.offset[0] + m1[0] * ts.offset[1]) as f64;
+        let y0 = origin[1] + (m0[1] * ts.offset[0] + m1[1] * ts.offset[1]) as f64;
+        let ppu = view.px_per_unit();
+        let (cx, cy) = (view.target.width() as f64 * 0.5, view.target.height() as f64 * 0.5);
+        let dx0 = (x0 - view.camera.centre[0]) * ppu + cx;
+        let dy0 = (y0 - view.camera.centre[1]) * ppu + cy;
+        let dw = ts.size[0] as f64 * m0[0] as f64 * ppu;
+        let dh = ts.size[1] as f64 * m1[1] as f64 * ppu;
+        let close = |a: f64, b: f64| (a - b).abs() < 0.5;
+        (close(dx0, 0.0) && close(dy0, 0.0) && close(dw, w as f64) && close(dh, h as f64)).then_some((buffer, size))
+    }
+
+    fn set_planned(&mut self, o: usize, on: bool) {
+        let p = &mut self.surfaces.planes.planned;
+        if p.len() <= o {
+            p.resize(o + 1, false);
+        }
+        p[o] = on;
+    }
+
+    /// Output `o` flipped: program buffers its planes no longer show go back to their programs
+    /// (P-11).
+    pub(crate) fn planes_flipped(&mut self, o: usize) {
+        let released = self.host.take_released(o);
+        if !released.is_empty() {
+            self.planes_released(o, released);
         }
     }
 
@@ -602,7 +829,7 @@ impl<H: Host> Stage<H> {
                         ws.dynamics = DynState::Settled;
                     }
                 }
-                self.status.dyn_awake.store(false, Ordering::Relaxed);
+                self.status.set_dyn_awake(false);
             }
         }
         self.snaps = [s0, Some(s1)];
@@ -918,6 +1145,10 @@ impl<H: Host> Stage<H> {
         // View uniforms and commands into staging.
         let partial = !region.is_full() && region.coverage(bounds) < filter_below;
         let mut staged: [(u32, u32, u32); MAX_VIEWS_PER_OUTPUT] = [(0, 0, 0); MAX_VIEWS_PER_OUTPUT];
+        // Which views drew the damage-filtered subset: its commands are in `cmd_scratch` from
+        // `filtered_at[k]` on (the class of each command picks its pipeline, DR-30).
+        let mut filtered_at: [Option<usize>; MAX_VIEWS_PER_OUTPUT] = [None; MAX_VIEWS_PER_OUTPUT];
+        cmd_scratch.clear();
         let mut total_cmds = 0u32;
         let mut total_prims = 0u64;
         for (k, vf) in views.iter().enumerate() {
@@ -932,10 +1163,13 @@ impl<H: Host> Stage<H> {
             } else if partial && !spatial_view {
                 // The damage-filtered subset: only the commands that touch the damage are
                 // written.
-                cmd_scratch.resize(list.cmds.len(), DrawCmd::default());
-                let kept = list.filter_into(&region, &shell.views[vf.id as usize], &shell.placements, cmd_scratch);
-                total_prims += cmd_scratch[..kept].iter().map(|c| c.instance_count as u64).sum::<u64>();
-                (enc.staging().push_pod(&cmd_scratch[..kept], 16)?, kept as u32)
+                let at = cmd_scratch.len();
+                cmd_scratch.resize(at + list.cmds.len(), DrawCmd::default());
+                let kept = list.filter_into(&region, &shell.views[vf.id as usize], &shell.placements, &mut cmd_scratch[at..]);
+                cmd_scratch.truncate(at + kept);
+                filtered_at[k] = Some(at);
+                total_prims += cmd_scratch[at..].iter().map(|c| c.instance_count as u64).sum::<u64>();
+                (enc.staging().push_pod(&cmd_scratch[at..], 16)?, kept as u32)
             } else {
                 total_prims += list.prims;
                 (enc.staging().push_pod(&list.cmds, 16)?, list.cmds.len() as u32)
@@ -974,7 +1208,11 @@ impl<H: Host> Stage<H> {
                     if !shell.views[vf.id as usize].is_overlay() {
                         enc.draw_grid(&vf.grid);
                     }
-                    enc.draw_prims(staged[k].1, staged[k].2);
+                    let cmds = match filtered_at[k] {
+                        Some(at) => &cmd_scratch[at..at + staged[k].2 as usize],
+                        None => &lists[vf.id as usize].cmds[..],
+                    };
+                    enc.draw_prims_classed(staged[k].1, cmds);
                 }
             }
         }

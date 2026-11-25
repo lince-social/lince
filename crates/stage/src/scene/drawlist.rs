@@ -44,13 +44,15 @@ pub struct DrawList {
     pub contiguous_runs: bool,
 }
 
-/// A command the GPU can run in bounded time: four vertices per instance, its instances inside
-/// their arena block. Anything else is a bug upstream; it draws nothing rather than asking the GPU
-/// for billions of instances (DR-22).
+/// A command the GPU can run in bounded time: four vertices per instance from 0 (or the edge
+/// strip's ten from its first, DR-28), its instances inside their arena block. Anything else is a
+/// bug upstream; it draws nothing rather than asking the GPU for billions of instances (DR-22).
 #[inline]
 fn sane(cmd: DrawCmd) -> DrawCmd {
+    use crate::scene::types::{CLASS_FIRST_RECTS, EDGE_STRIP_FIRST, EDGE_STRIP_VERTICES};
     let first = cmd.first_instance & (lince_wire::gpu::BLOCK_PRIMS - 1);
-    let ok = cmd.vertex_count <= 4 && first as u64 + cmd.instance_count as u64 <= lince_wire::gpu::BLOCK_PRIMS as u64;
+    let shape = (cmd.vertex_count <= 4 && (cmd.first_vertex == 0 || cmd.first_vertex == CLASS_FIRST_RECTS)) || (cmd.vertex_count == EDGE_STRIP_VERTICES && cmd.first_vertex == EDGE_STRIP_FIRST);
+    let ok = shape && first as u64 + cmd.instance_count as u64 <= lince_wire::gpu::BLOCK_PRIMS as u64;
     debug_assert!(ok, "a draw command past its block: {cmd:?}");
     if ok { cmd } else { DrawCmd { instance_count: 0, ..cmd } }
 }
@@ -79,6 +81,13 @@ impl DrawList {
         }
     }
 
+    /// The edge stream: each arrow as its shaft and its head (DR-28).
+    fn push_edges(&mut self, s: &Stream) {
+        if !s.range.is_empty() {
+            self.push(DrawCmd::edges(s.range.block, s.range.first, s.range.count), Rect::EMPTY, OWNER_MANY);
+        }
+    }
+
     /// Construction (C4): O(visible elements + their chunks). Bottom → top:
     /// the edge stream (relation arrows lie under the items), then the visible rows in
     /// stacking order — consecutive proxies extend one command over the proxy stream, a Summary
@@ -89,7 +98,7 @@ impl DrawList {
     pub fn build(&mut self, view_id: u32, visible: &[VisRow], pl: &Placements, ws: &Workspace, items: &mut [ItemContent], window: &dyn Fn(u32) -> Option<(crate::scene::alloc::ArenaRange, Rect)>) {
         self.clear();
         self.rebuilds += 1;
-        self.push_stream(&ws.edge_stream);
+        self.push_edges(&ws.edge_stream);
 
         // Open run of proxies: stream indices [first, last], which are stacking ranks. A run only
         // grows upwards: a spatial view lists its rows far to near, not in stacking order, and a
@@ -105,7 +114,7 @@ impl DrawList {
                 && let Some(count) = last.checked_sub(first).and_then(|d| d.checked_add(1))
                 && let Some(at) = proxies.first.checked_add(first)
             {
-                list.push(DrawCmd::quads(proxies.block, at, count), Rect::EMPTY, OWNER_MANY);
+                list.push(DrawCmd::rects(proxies.block, at, count), Rect::EMPTY, OWNER_MANY);
             }
         };
 
@@ -283,6 +292,11 @@ mod tests {
                 (1005, 1),                 // proxy of row 5
             ]
         );
+        // The edge stream is drawn as shaft-and-head strips (DR-28); everything else as quads.
+        assert_eq!((list.cmds[0].vertex_count, list.cmds[0].first_vertex), (crate::scene::types::EDGE_STRIP_VERTICES, crate::scene::types::EDGE_STRIP_FIRST));
+        // Proxy runs are the boxes' class (DR-30); chunks are drawn by the general pipeline.
+        let firsts_by_owner: Vec<(u32, u32)> = list.cmds[1..].iter().map(|c| (c.vertex_count, c.first_vertex)).collect();
+        assert_eq!(firsts_by_owner, vec![(4, crate::scene::types::CLASS_FIRST_RECTS), (4, 0), (4, crate::scene::types::CLASS_FIRST_RECTS), (4, 0), (4, 0), (4, crate::scene::types::CLASS_FIRST_RECTS)]);
         assert_eq!(list.owner, vec![OWNER_MANY, OWNER_MANY, 2, OWNER_MANY, 4, 4, OWNER_MANY]);
         assert_eq!(list.prims, 7 + 2 + 12 + 1 + 80 + 1);
         assert_eq!(list.segments, vec![Segment::Prims { first: 0, count: 7 }]);

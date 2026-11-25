@@ -96,8 +96,14 @@ measurement is an ignored test, run under the measuring lock (07 §4):
 **Paths:** `src/gpu/**`, `src/present/**`, `src/text/**`, `src/scene/**`, `src/stage/compose.rs`,
 `src/stage/windows.rs`, `src/stage/{gfx,images,capture,spatial}.rs`, `src/surfaces.rs`,
 `shaders/**`, `src/proof/**`, `src/bin/**`, `src/measure/**`, `scripts/**`, the `*_gpu` tests,
-`images_null`, `capture_null`, `held_null`, `explicit_sync_null`, `text_quiet_null`. Shared files
-as above: exact-string edits only, commits through a private index (`07` §5).
+`images_null`, `capture_null`, `held_null`, `explicit_sync_null`, `text_quiet_null`,
+`cursor_null`. Shared files as above: exact-string edits only, commits through a private index
+(`07` §5). Decisions DR-1–DR-30 in [`DECISIONS.md`](DECISIONS.md).
+
+**Priorities (the owner, 25 November evening):** 60 Hz only for now (not 120 Hz and above);
+programs' windows keep their native performance (`05-staged-plan.md`, "Programs' windows keep their
+native performance"). Render's order now: P-11 (direct scan-out, overlay planes), the audit of the
+program-surface path, program windows in the suite at 60 Hz, then start-up and the rest.
 
 ### What is built
 
@@ -108,68 +114,82 @@ as above: exact-string edits only, commits through a private index (`07` §5).
 | Content's pictures: worker-built mips in linear light, 4 MiB bands per frame, an atomic switch | `stage/images.rs` | Done (DR-1–DR-4) |
 | Capture of outputs and windows: dmabuf direct, shm by readback, private by default | `stage/capture.rs`, `gpu/capture.rs` | Done |
 | Explicit sync of program buffers (DRM syncobj) | `gpu/syncobj.rs`, `stage/windows.rs` | Done |
-| Overlay views without a background (any pinned element, `05u` #38) | `stage/compose.rs` | Done (DR-16) |
-| Colour pickers `PickerHsv`, `PickerHue` | `shaders/prim.wgsl` | Done (DR-17) |
-| KMS host GPU API: device by DRM node, scan-out images, `Host::render_done` | `gpu/device.rs`, `gpu/scanout.rs` | Done (DR-18) |
-| Package F: spatial ubershader (faces in 3D, world-depth test with W-20's tolerance), World's opaque and ground passes, per-view world layers, WorldBlit, spatial governor tiers and rest refinement, scripted fly-through | `stage/spatial.rs`, `gpu/world.rs`, `shaders/{prim,blit}.wgsl` | Foundation done (DR-12–DR-15, DR-21); splats, shadows, flat splats, camera input, picking not built |
-| Proof scenarios: idle, h1-synthetic, pan, typing, **h2**, **zoom** (H3's 16 steps) | `proof/scenarios.rs`, `proof/h2.rs` | h2 and zoom new |
+| Overlay views without a background; colour pickers; KMS host GPU API | `stage/compose.rs`, `shaders/prim.wgsl`, `gpu/scanout.rs` | Done (DR-16–DR-18) |
+| Package F foundation: spatial ubershader, World's opaque and ground passes, world layers, WorldBlit, spatial governor, the GPU-aware latch | `stage/spatial.rs`, `gpu/world.rs` | Done (DR-12–DR-15, DR-21–DR-23); splats, shadows, flat splats, camera input, picking not built |
+| **Start-up:** persisted `VkPipelineCache`; the first frame's pipelines only before the first frame, the rest on a `prep-late` thread | `gpu/cache.rs`, `gpu/pipelines.rs`, `gpu/shaders.rs` | New (DR-24); cold and warm not measured yet (`measure.sh startup`) |
+| **Fence deadlines:** each frame's sync file carries its vblank (`SYNC_IOC_SET_DEADLINE`) | `gpu/syncobj.rs`, `stage/compose.rs` | New (DR-25); a no-op on i915 (no `set_deadline` in Linux 6.18) |
+| **Cursor-only commits (P-6):** the cursor plane alone when nothing else changed, at most once per refresh; a refused update is given back | `stage/compose.rs`, `present/clock.rs`, shared `stage/mod.rs` (arming) | New (DR-26); tests `cursor_null`, shell's `host_null` |
+| **The workload suite's fields and scenarios** (frame time at the display, resident and GPU memory, GPU busy share, latency split per input class; images, several programs, pointer pans, wheel zoom, startup, unpaced) | `proof/`, `scripts/measure.sh`, `scripts/summarize.py` | New (DR-27, DR-29); the suite tables themselves not taken yet |
+| **H1's GPU time:** arrows as shaft and head; glyphs culled before their path; pipelines specialised to the edge and proxy streams; the vertex stage's spills gone | `shaders/prim.wgsl`, `scene/drawlist.rs`, `scene/types.rs`, `gpu/frame.rs`, `gpu/pipelines.rs` | New (DR-28, DR-30), measured below |
+| **The plane step (P-11): direct scan-out** of a fullscreen opaque program (nothing composed); buffers given back only after the display lets them go; the `Host` plane items and `has_cursor_plane` (additive, approved), host-drm's delegation | `stage/compose.rs` (`plane_step`, `direct_candidate`), `stage/windows.rs` (`Planes`), `scene/damage.rs` (`frame_scanned_out`), shared `host/mod.rs`, `crates/host-drm/src/host/mod.rs` | New (DR-31), tested on the null host (`planes_null`) and host-drm's mocks; overlay planes not built |
 
 ### Building, testing, measuring
 
 ```
 G=/home/user/git/lince-social/lince/.agents/reports/interface-architecture/tools/cargo-guarded.sh
 nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/lince/target/next-render CARGO_BUILD_JOBS=2 $G render \
-  test -p lince-stage --test images_null --test capture_null --test text_quiet_null --test spatial_gpu --test images_gpu \
-  --test capture_gpu --test overlay_gpu --test picker_gpu --test scanout_gpu --test surfaces_gpu --test partial_redraw --test text_paths
+  test -p lince-stage --lib --test cursor_null --test images_null --test capture_null --test text_quiet_null --test spatial_null \
+  --test spatial_gpu --test images_gpu --test capture_gpu --test overlay_gpu --test picker_gpu --test scanout_gpu --test surfaces_gpu \
+  --test partial_redraw --test text_paths
 ```
 
-`clippy -p lince-stage --all-targets` the same way. The `*_gpu` tests skip themselves without a
-Vulkan device; `spatial_gpu` writes its three images to `target/next-render/tmp/`. Measurements:
-`build --release -p lince-stage --bin stage-proof`, then from the repository root inside the shell
-`bash crates/stage/scripts/measure.sh <out dir> <batch>` (batches: headless, nested, variants,
-text, round, h2). It takes the measuring lock as `workstream=render`, waits for a quiet machine,
-runs each figure three times, and stores clocks and ambient conditions beside the JSON.
+Run shell's null suites too before committing anything that touches the clock or the cursor
+(`host_null`, `input_null`, … as in shell's section). `clippy -p lince-stage --all-targets` the same
+way. **A new or changed GPU path:** first on lavapipe with validation and GPU-assisted validation
+through `tools/run-guarded.sh` (`VK_DRIVER_FILES=/nix/store/…-mesa-26.1.2/share/vulkan/icd.d/lvp_icd.x86_64.json`,
+`VK_LAYER_PATH=/nix/store/…-vulkan-validation-layers-1.4.341.0/share/vulkan/explicit_layer.d`,
+`VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`, `VK_LAYER_GPUAV_ENABLE=1`; the validation layer
+prints to standard output, before the JSON), then on the GPU only with the kernel-log hang watcher
+(`target/next-render/prof/run-watched.sh <prefix> <stage-proof arguments>`, or any `measure.sh`
+suite batch). The only validation message expected is naga's `VUID-StandaloneSpirv-None-10684`.
+
+Measurements: `build --release -p lince-stage --bin stage-proof`, then from the repository root
+inside the shell `bash crates/stage/scripts/measure.sh <out dir> "<batch> [batch…]"` — batches
+`suite-2d`, `suite-mix`, `hz`, `h1prof`, `h1ab` / `h1ab2` (before and after, `OLD_BIN=` the
+binary before), `deadline`, `startup`, and the older `headless`, `nested`, `variants`, `text`,
+`round`, `h2`, `h2full`. Several batches run under one hold of the lock. It waits at most 10
+minutes for quiet, then measures anyway and writes what was running to `<batches>-busy.txt`.
+`python3 crates/stage/scripts/summarize.py <out dir>` prints median, range and spread per
+figure, and the GPU's clock while awake per run. Useful proof switches: `--unpaced` (frames back
+to back on a 1 kHz output: the headroom), `--pointer HZ`, `--pictures N:SIDE`, `--producer
+normal|slow --producers N`, `--no-grid`, `--items 0 --edges 0`; environment
+`LINCE_STAGE_PROBE_VERTEX=1` (a one-pixel scissor: the vertex stage's share),
+`LINCE_STAGE_FENCE_DEADLINE=off`, `LINCE_STAGE_PIPELINE_CACHE=<file>|off`; ANV's shader statistics
+with `MESA_SHADER_CACHE_DISABLE=true LINCE_STAGE_PIPELINE_CACHE=off INTEL_DEBUG=vs,fs`.
 
 ### Figures
 
-**H2 with the GPU-aware latch (DR-23)** (`measure.sh h2full`, 25 November 18:22–18:26, three runs
-of the whole 60 s path, median [spread]; headless 1920×1080 at 60 Hz; full scene, no splats or
-shadows):
-- **Conditions:** package 48–93 °C; CPU about 1.0–1.1 GHz; the GPU busy in about a third of the
-  samples, at a median 350 MHz.
-- **Paced:**
-  - 99.5 % on time [0.5]: 99.7, 99.5 and 99.2;
-  - 8 late [9], all GPU, **never two in a row in any run**;
-  - GPU p50 3.69 ms [0.23], p95 6.41 [0.71], p99 9.27 [0.36], max 14.2 [2.5];
-  - Stage compose p50 0.41 ms, p99 0.60;
-  - lead p50 12.3 ms [0.8], up from about 8: the price of the tail margin.
-- **Back to back:** 80 frames per second [5.5] at tier 4; GPU p50 1.86 ms, p99 6.34.
-- **Without the tail margin**, with the prediction only (18:07, a warmer machine): 97.6 % [1.6],
-  40 late, and two late in a row in two of three runs.
-- No hang in any run.
+**H1 at 60 Hz, before and after DR-30** (`measure.sh h1ab2`, 25 November 20:12–20:16, quiet,
+one output 1920×1080, three runs each interleaved, median [range]; CPU 3.0–3.4 GHz, package
+87–100 °C, the GPU at 350–650 MHz when awake):
 
-H2 after the hang fix (DR-22) (`measure.sh h2full`, 24 November 22:50–22:52, one run of the whole
-60 s path on the real GPU, headless 1920×1080 at 60 Hz):
-- **Scene:** the full scene, World's opaque and ground passes plus 30 faces; no splats, no
-  shadows.
-- **Conditions:** package 84–100 °C; CPU about 3.3 GHz; the GPU busy in 76 of 251 samples, at a
-  median 250 MHz of its 1,300 MHz, so its clock follows the light 60 Hz load.
-- **Paced:**
-  - 3,433 of 3,480 frames composed; 97.3 % on time (the gate is ≥ 97 %);
-  - 47 late, all GPU, **never two in a row**; largest gap between shown frames 33.3 ms;
-  - GPU per frame p50 4.35 ms, p95 7.73, p99 9.57, max 12.4;
-  - by tier: tier 0 2,368 frames (p50 4.34 ms, p99 9.45), tier 1 957 (4.67, 9.60), tier 2 283
-    (3.54, 8.89);
-  - Stage compose p50 0.37 ms, p99 0.59; lead p50 10.2 ms;
-  - 56–60 frames in every second of the path; no hang (a kernel-log watcher was armed).
-- **Back to back (1000 Hz):** 95 frames per second; GPU p50 2.36 ms, p99 7.33. The governor sits
-  at tier 4 at a 1 ms period.
+| | On time | Late (longest run) | GPU p50 ms | GPU p95 ms | Fragments | Unpaced fps | Unpaced GPU p50 ms |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| edge split (DR-28) | 98.3 % [98.0–98.7] | 5 (1) | 1.47 [1.43–1.67] | 3.50 | 5.10 M | 336 | 1.17 |
+| + class pipelines, half-pixel shafts (DR-30) | 98.3 % [98.0–98.3] | 5 (1) | 1.43 [1.43–1.43] | 3.24 | 4.92 M | 339 | 1.10 |
 
-Before the fix (21:15, three paced runs), every run hit a GPU hang at the doorway (i915: "context
-reset due to GPU hang", "preemption time out"): a proxy run of depth-ordered faces had wrapped to
-about four billion instances. Lavapipe with validation now runs the whole path clean.
+The vertex stage alone (one-pixel scissor, unpaced): GPU p50 0.44 ms of 1.10. The background alone
+(no cards, panned, unpaced): 0.36 ms, the same with or without the grid's lines — its fill is a
+third of H1's frame.
 
-Earlier rounds' figures (H1, text paths, a program window) are in `DECISIONS.md` and the reports.
+**H1's profile and the first changes** (`measure.sh h1prof`, `h1ab`, 19:19 and 19:46, three runs;
+the 19:19 batch was not quiet: another workstream's clippy at 100 % of a core): 5.95 M fragments per
+frame on 2.07 Mpx before; arrows 1.9 M and 0.53 ms of 2.7 ms (at 350 MHz), labels 0.87 M and
+0.5 ms. Arrows as shaft and head and glyphs culled first (DR-28): 5.10 M fragments, GPU p50
+2.66 → 2.48 ms [2.45–2.49] at the same clock. ANV: the flat vertex stage went from 2,404
+instructions with 38 spills and 79 fills to 1,991 with none; the edge pipeline's vertex stage is
+509 instructions and its fragment stage 46; the proxies' 550 and 125.
+
+**H1 by refresh rate** (`measure.sh hz`, 19:49–19:52, three runs, two outputs, edge-split binary):
+60 Hz 97.5 % on time [96.8–97.5], never two late in a row; 120 Hz 89.3 % [86.0–90.8], at most 3 in a
+row; 144 Hz 69.1 % [67.5–75.4]. Every late frame is the GPU's: the GPU runs at 350 MHz when awake
+at these duties (H1's frame is 0.84 ms at its full clock in the best unpaced run), and the lead is
+capped at the period less 1 ms. Unpaced 316 fps [275–384]. (The owner has set 120 Hz aside.)
+
+**H2 with the GPU-aware latch (DR-23)** (25 November 18:22–18:26, three runs of the 60 s path,
+headless 1920×1080 at 60 Hz, full scene without splats or shadows): 99.5 % on time [0.5], 8 late,
+all GPU, never two in a row; GPU p50 3.69 ms, p99 9.27; Stage compose p50 0.41 ms; lead p50
+12.3 ms. Earlier H2 figures (the hang fix, DR-22) and earlier rounds' are in `DECISIONS.md`.
 
 ### Uncommitted
 
@@ -177,57 +197,35 @@ Nothing of render's.
 
 ### Next steps, in order
 
-1. **H2 after the hang fix (DR-22):** confirmed on the real GPU with no hang (figures above).
-   - The GPU-aware latch is done (DR-23), and H2 meets its gate in three runs (figures above).
-   - To do: H2 again with splats and shadows once they exist; a shorter lead for spatial frames,
-     once the GPU clock follows the load less (or with variable refresh).
-   - How to hunt such bugs without the GPU: `stage-proof h2 --small-scene --path-at T` or
-     `--path-start T`, with `VK_DRIVER_FILES` set to the development shell's lavapipe and
-     `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`, run through `tools/run-guarded.sh`.
-2. The workload suite the owner asked for, paced and back to back:
-   - scenarios: H1, H3 (`pan`, `zoom`), H2, the text paths, many images, several program windows
-     (normal and slow), a splat cloud in the flat view, idle;
-   - per scenario: percentiles, late runs, GPU busy share, CPU per thread, resident and GPU
-     memory;
-   - to add: an images scenario, N producers, the memory and GPU-busy fields. Energy is not
-     readable: RAPL is root-only here.
-3. H1's GPU p99 (10.5 ms on lince-next) down to 120 and 144 Hz budgets: profile edges, summary
-   cards, overdraw and the ladder at small scale, and compare paced with back-to-back clocks.
-4. Package F's remainder:
-   - the splat `over` pass with residency, sort worker and OverBlit;
-   - shadow passes;
-   - FlatSplatLayer (C9.5);
-   - camera input with collision, and picking;
-   - layers remade on view resize (not handled yet).
-5. P-11, the plane step.
-6. P-6, cursor-only commits, on shell's split:
-   - compose passes `take_cursor_update(o)` to present;
-   - the clock makes a `present_cursor` commit at the late latch when `cursor_pending(o)` and
-     there is no damage;
-   - `cursor_pending` is a reason to arm.
-7. The clock and start-up, from shell's and the Program's figures:
-   - a pan's latch sits about 11.8 ms before its flip, where a drag's sits 4 ms; lead pans by
-     their predicted GPU time;
-   - seed a fresh output's per-class leads from the other classes or the last session;
-   - start-up takes 1.33 s before the first frame: add a persisted VkPipelineCache, and create
-     only the first frame's pipelines up front, the rest on a worker;
-   - hold back Dynamics poses for presses (C12.3): a per-output snapshot of the last flipped
-     frame's poses rather than a hash insert per row, recorded as a DR.
-8. The open list:
-   - the Unsupported-buffer notice (C7.4);
-   - thumb chains below 0.5×;
-   - 15 Hz callbacks below 0.25×;
-   - window opaque regions;
-   - cursor-plane commits;
-   - watchdog stack capture (shell's file);
-   - FB_DAMAGE_CLIPS from the frame's own damage;
-   - the `round` batch again once CAP_SYS_NICE is granted.
+1. **P-11, overlay planes for video** (direct scan-out is built, DR-31): offer the topmost windows
+   with nothing above them; leave a window that went to an overlay out of the composed frame
+   (damage its rectangle when it goes on or off the plane); commit the overlay alone when only the
+   program changed (no composition for a video frame). Then tearing and variable refresh for
+   fullscreen games, with the Compositor (scan-out tranches of dmabuf feedback, tearing control).
+2. **The program-surface path, audited:** zero-copy dmabuf sampling, damage limited to what the
+   program damaged, a commit in constant time that never waits on Content, Dynamics or layout,
+   shown at the next frame its output can show, nothing else composed while a program is
+   fullscreen.
+3. **Program windows in the suite at 60 Hz** (canvas idle and panning): the program's own pacing,
+   commit-to-shown latency, the Stage's CPU and GPU per program frame (`--producer`,
+   `--producers N`; the Compositor's nested harness compares with Niri).
+4. Start-up cold and warm (`measure.sh startup`); then the suite batches `suite-2d` and
+   `suite-mix` (they run as written; the b2b runs use `--unpaced`).
+5. H1, next cost: the background's fill (a third of the frame): a cleared target plus the grid's
+   lines only, keeping partial redraw equal to full redraw (clear the damaged rectangles too).
+6. Package F's remainder (splats and OverBlit, shadows, FlatSplatLayer, camera input with
+   collision and the static-collider sender beside `Colliders::from_world`, picking, layers remade
+   on view resize); the clock (the pan latch lead, held-back Dynamics poses as a per-output
+   snapshot); the open list (Unsupported-buffer notice, thumb chains below 0.5×, 15 Hz callbacks
+   below 0.25×, window opaque regions, FB_DAMAGE_CLIPS from the frame's damage, the `round` batch
+   once CAP_SYS_NICE is granted).
 
 ### Known issues
 
-- **Known cost of DR-23:** a spatial view's lead is about 12.3 ms in H2 (it was about 8), so camera
-  input in 3D is latched earlier. Revisit when the tail gets cheaper (the splat compute pre-pass,
-  the tier choices) or when variable refresh is available.
+- At 120 Hz and above, H1 misses 10–30 % on this GPU (figures above); cheaper frames, a raised GPU
+  priority (CAP_SYS_NICE) or adaptive two-frame pipelining (+1 period of latency) are the options
+  if the owner returns to it.
+- **Known cost of DR-23:** a spatial view's lead is about 12.3 ms in H2 (it was about 8).
 - A spatial view's layer is sized at first use and not remade when its view is resized.
-- The floor proxy of the H2 room is coplanar with the ground plane (z = 0) and loses to it in some
-  views (World's fixture or ground pass; seen on lavapipe).
+- The floor proxy of the H2 room is coplanar with the ground plane (z = 0) (World's).
+- `tools/wait-quiet.sh` counted only `rustc` until the coordinator's fix of 25 November evening.

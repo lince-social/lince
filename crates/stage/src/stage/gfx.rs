@@ -42,6 +42,15 @@ pub(crate) enum Gfx {
 }
 
 impl Gfx {
+    /// Whether every pipeline exists: the late Prep step's are taken over once it is done
+    /// (DR-24). Always with no GPU.
+    pub fn late_pipelines_ready(&mut self) -> bool {
+        match self {
+            Gfx::Vulkan(v) => v.pipelines.poll_late(),
+            Gfx::Null(_) => true,
+        }
+    }
+
     /// Serial of the newest submitted frame; 0 before the first.
     pub fn last_submitted(&self) -> u64 {
         match self {

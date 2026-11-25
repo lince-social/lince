@@ -118,7 +118,9 @@ fn upload_worker(wake: Arc<Wake>, mut rx: Receiver<UploadJob>, mut tx: Sender<Up
 
 #[derive(Debug)]
 enum BufKind {
-    Dmabuf { tex: u32 },
+    /// `desc`: the program's description with the Stage's own copies of its fds, for the display
+    /// planes (P-11); `None` when they could not be duplicated (never offered to a plane).
+    Dmabuf { tex: u32, desc: Option<Box<DmabufDesc>> },
     Shm(ShmDesc),
 }
 
@@ -248,6 +250,57 @@ pub(crate) struct Surfaces {
     release_points: VecDeque<(u64, SyncPoint)>,
     /// Syncobj calls that failed (a timeline that would not import, a signal refused).
     pub(crate) sync_errors: u64,
+    /// Program buffers on the host's display planes (P-11).
+    pub(crate) planes: Planes,
+}
+
+/// Program buffers on the host's display planes (P-11): a buffer a plane shows is given back to its
+/// program only once the host gives it up, after the flip that replaced it.
+#[derive(Debug, Default)]
+pub(crate) struct Planes {
+    /// Per output: the host holds a plan from the last frame (cleared by an empty one).
+    pub planned: Vec<bool>,
+    /// Buffers a plane shows, or showed until the host gives them up: a bit per output.
+    pub held: HashMap<u64, u32>,
+    /// Buffers whose release waits for the host.
+    pub deferred: Vec<u64>,
+    /// Release points (explicit sync) whose buffer a plane still shows.
+    pub deferred_points: Vec<(u64, SyncPoint)>,
+}
+
+impl Surfaces {
+    /// The kept description of dmabuf `buffer`, for the display planes (P-11).
+    pub(crate) fn dmabuf_desc(&self, buffer: u64) -> Option<&DmabufDesc> {
+        match &self.buffers.get(&buffer)?.kind {
+            BufKind::Dmabuf { desc, .. } => desc.as_deref(),
+            BufKind::Shm(_) => None,
+        }
+    }
+
+    /// The dmabuf surface `surface` shows now, its size and whether it has no alpha (an opaque
+    /// format, rows top to bottom): what the plane step may put on a plane (P-11). `None` for a
+    /// shared-memory surface, an inverted buffer or one whose description was not kept.
+    pub(crate) fn direct_buffer(&self, surface: u64) -> Option<(u64, [u32; 2], bool)> {
+        let buffer = self.surfaces.get(&surface)?.current?;
+        let b = self.buffers.get(&buffer)?;
+        let BufKind::Dmabuf { desc: Some(desc), .. } = &b.kind else {
+            return None;
+        };
+        if b.y_inverted {
+            return None;
+        }
+        let opaque = matches!(desc.fourcc, drm_format::XRGB8888 | drm_format::XBGR8888);
+        Some((buffer, b.size, opaque))
+    }
+}
+
+/// A copy of a dmabuf description with the Stage's own duplicates of its fds.
+fn dup_desc(desc: &DmabufDesc) -> Option<DmabufDesc> {
+    let mut planes = Vec::with_capacity(desc.planes.len());
+    for p in &desc.planes {
+        planes.push(crate::surfaces::DmabufPlane { fd: p.fd.try_clone().ok()?, offset: p.offset, stride: p.stride });
+    }
+    Some(DmabufDesc { fourcc: desc.fourcc, width: desc.width, height: desc.height, modifier: desc.modifier, y_inverted: desc.y_inverted, planes })
 }
 
 impl std::fmt::Debug for Surfaces {
@@ -388,7 +441,8 @@ impl<H: Host> Stage<H> {
             return Err(ImportError::Duplicate);
         }
         let tex = self.gfx.import_dmabuf(desc)?;
-        self.surfaces.buffers.insert(buffer, BufferEntry { kind: BufKind::Dmabuf { tex }, size: [desc.width, desc.height], y_inverted: desc.y_inverted, destroyed: false });
+        let kept = dup_desc(desc).map(Box::new);
+        self.surfaces.buffers.insert(buffer, BufferEntry { kind: BufKind::Dmabuf { tex, desc: kept }, size: [desc.width, desc.height], y_inverted: desc.y_inverted, destroyed: false });
         Ok(())
     }
 
@@ -423,9 +477,64 @@ impl<H: Host> Stage<H> {
 
     fn forget_buffer(&mut self, buffer: u64) {
         if let Some(b) = self.surfaces.buffers.remove(&buffer)
-            && let BufKind::Dmabuf { tex } = b.kind
+            && let BufKind::Dmabuf { tex, .. } = b.kind
         {
             self.gfx.drop_texture(tex);
+            // The display planes forget it too, now or once none shows it (P-11).
+            self.host.forget_buffer(buffer);
+        }
+    }
+
+    /// Gives buffer `buffer` back to its program, unless a display plane still shows it: then it
+    /// goes back when the host gives it up (P-11, `planes_released`).
+    fn give_back(&mut self, buffer: u64) {
+        if self.surfaces.planes.held.contains_key(&buffer) {
+            if !self.surfaces.planes.deferred.contains(&buffer) {
+                self.surfaces.planes.deferred.push(buffer);
+            }
+            return;
+        }
+        self.surfaces.events.push(SurfaceEvent::Release { buffer });
+        if self.surfaces.buffers.get(&buffer).is_some_and(|b| b.destroyed) {
+            self.forget_buffer(buffer);
+        }
+    }
+
+    /// Program buffer `buffer` is on a display plane of output `o` (P-11): it stays the program's
+    /// to keep until the host gives it up.
+    pub(crate) fn plane_holds(&mut self, o: usize, buffer: u64) {
+        *self.surfaces.planes.held.entry(buffer).or_insert(0) |= 1u32.checked_shl(o as u32).unwrap_or(0);
+    }
+
+    /// The host gave up `released`, which output `o`'s planes showed: a buffer no plane holds any
+    /// more goes back to its program, with the release points that waited for it.
+    pub(crate) fn planes_released(&mut self, o: usize, released: Vec<u64>) {
+        for buffer in released {
+            let bit = 1u32.checked_shl(o as u32).unwrap_or(0);
+            let free = match self.surfaces.planes.held.get_mut(&buffer) {
+                Some(m) => {
+                    *m &= !bit;
+                    *m == 0
+                }
+                None => false,
+            };
+            if !free {
+                continue;
+            }
+            self.surfaces.planes.held.remove(&buffer);
+            if let Some(i) = self.surfaces.planes.deferred.iter().position(|&b| b == buffer) {
+                self.surfaces.planes.deferred.swap_remove(i);
+                self.give_back(buffer);
+            }
+            let mut k = 0;
+            while k < self.surfaces.planes.deferred_points.len() {
+                if self.surfaces.planes.deferred_points[k].0 == buffer {
+                    let (_, p) = self.surfaces.planes.deferred_points.swap_remove(k);
+                    self.signal_release(&p);
+                } else {
+                    k += 1;
+                }
+            }
         }
     }
 
@@ -851,10 +960,7 @@ impl<H: Host> Stage<H> {
     /// Buffer `buffer` goes back to its program once frame `last` has completed.
     fn release_after(&mut self, buffer: u64, last: u64) {
         if last <= self.last_completed {
-            self.surfaces.events.push(SurfaceEvent::Release { buffer });
-            if self.surfaces.buffers.get(&buffer).is_some_and(|b| b.destroyed) {
-                self.forget_buffer(buffer);
-            }
+            self.give_back(buffer);
         } else {
             self.surfaces.retire.push_back((last, buffer));
         }
@@ -995,7 +1101,7 @@ impl<H: Host> Stage<H> {
                 continue;
             };
             let (tex, y_inverted, size) = match b.kind {
-                BufKind::Dmabuf { tex } => (tex, b.y_inverted, b.size),
+                BufKind::Dmabuf { tex, .. } => (tex, b.y_inverted, b.size),
                 BufKind::Shm(_) => (s.shm_tex, false, b.size),
             };
             let old = if matches!(b.kind, BufKind::Dmabuf { .. }) { s.current.replace(p.buffer) } else { s.current.take() };
@@ -1021,7 +1127,11 @@ impl<H: Host> Stage<H> {
                 self.release_after(old, last);
             }
             if let Some(r) = old_release {
-                self.release_point_after(r, last);
+                match old.filter(|b| self.surfaces.planes.held.contains_key(b)) {
+                    // A display plane still shows the commit's buffer: its point waits for the host.
+                    Some(b) => self.surfaces.planes.deferred_points.push((b, r)),
+                    None => self.release_point_after(r, last),
+                }
             }
             self.damage_surface(surface, &damage);
             if let Some(w) = self.surfaces.window_of(surface) {
@@ -1038,7 +1148,7 @@ impl<H: Host> Stage<H> {
         let Surfaces { surfaces, buffers, foreign, .. } = &mut self.surfaces;
         foreign.clear();
         for s in surfaces.values() {
-            if let Some(BufferEntry { kind: BufKind::Dmabuf { tex }, .. }) = s.current.and_then(|b| buffers.get(&b)) {
+            if let Some(BufferEntry { kind: BufKind::Dmabuf { tex, .. }, .. }) = s.current.and_then(|b| buffers.get(&b)) {
                 foreign.push(*tex);
             }
         }
@@ -1205,10 +1315,7 @@ impl<H: Host> Stage<H> {
                 break;
             }
             self.surfaces.retire.pop_front();
-            self.surfaces.events.push(SurfaceEvent::Release { buffer });
-            if self.surfaces.buffers.get(&buffer).is_some_and(|b| b.destroyed) {
-                self.forget_buffer(buffer);
-            }
+            self.give_back(buffer);
         }
         let mut waiting = Vec::new();
         for (&id, s) in self.surfaces.surfaces.iter_mut() {

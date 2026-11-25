@@ -271,10 +271,12 @@ impl<H: Host> Stage<H> {
         let Some(scene) = worlds.get_mut(sv.world) else {
             return;
         };
-        if scene.gpu.is_none() {
+        if scene.gpu.is_none()
+            && let Some(world_pipelines) = pipelines.world.as_ref()
+        {
             let m = &scene.meshes;
             let cap = |n: usize| (n as u64 * 3 / 2).max(1024);
-            scene.gpu = WorldBuffers::new(gpu, &pipelines.world, frames.staging_ring().buffer.handle, bindings.textures.empty_view(), cap(m.vertices.len()), cap(m.indices.len()), cap(scene.world.objects.len()), cap(scene.world.materials.len())).ok();
+            scene.gpu = WorldBuffers::new(gpu, world_pipelines, frames.staging_ring().buffer.handle, bindings.textures.empty_view(), cap(m.vertices.len()), cap(m.indices.len()), cap(scene.world.objects.len()), cap(scene.world.materials.len())).ok();
         }
         if sv.layer.is_none() {
             sv.layer = WorldLayerGpu::new(gpu, &mut bindings.textures, target.width() as u32, target.height() as u32).ok();

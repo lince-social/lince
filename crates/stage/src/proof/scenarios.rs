@@ -59,6 +59,18 @@ pub struct Options {
     pub path_start: f64,
     /// h2: the small scene of the World workstream's tests instead of the full one.
     pub small_scene: bool,
+    /// How many synthetic program windows (with `producer`).
+    pub producers: usize,
+    /// Drag the canvas with the pointer at this rate (Hz) during the window, instead of the
+    /// Stage-driven sweep: the motions are traced for the latency split.
+    pub pointer: Option<f64>,
+    /// Every card shows a picture: (distinct pictures, side in px) (the many-images scenario).
+    pub pictures: Option<(u32, u32)>,
+    /// Draw the background grid's lines (false: a flat fill, to measure the grid's cost).
+    pub grid: bool,
+    /// Frames back to back (DR-29): a 1 kHz busy output whose clock composes as soon as the
+    /// previous frame flipped. The frame rate is then the Stage's headroom.
+    pub unpaced: bool,
 }
 
 impl Default for Options {
@@ -84,12 +96,17 @@ impl Default for Options {
             path_at: None,
             path_start: 0.0,
             small_scene: false,
+            producers: 1,
+            pointer: None,
+            pictures: None,
+            grid: true,
+            unpaced: false,
         }
     }
 }
 
 fn rig_config(opts: &Options) -> RigConfig {
-    let mut scene = SceneSpec { items: opts.items, edges: opts.edges, ..Default::default() };
+    let mut scene = SceneSpec { items: opts.items, edges: opts.edges, grid: opts.grid, ..Default::default() };
     scene.look.body_lines = opts.body_lines;
     if let Some(z) = opts.zoom {
         scene.zoom = z;
@@ -101,7 +118,8 @@ fn rig_config(opts: &Options) -> RigConfig {
     if opts.shadows {
         scene.look.shadow = Some(([0.0, 6.0, 10.0, 0.0], crate::scene::types::premul_rgba8(0, 0, 0, 110)));
     }
-    let headless_outputs = opts.headless_hz.filter(|hz| *hz > 0.0).map(|hz| {
+    scene.look.pictures = opts.pictures;
+    let headless_outputs = opts.headless_hz.or(opts.unpaced.then_some(1000.0)).filter(|hz| *hz > 0.0).map(|hz| {
         let mut outputs = vec![HeadlessOutput { period_ns: (1e9 / hz) as u64, ..HeadlessOutput::reference_e() }];
         if opts.second_output {
             outputs.push(HeadlessOutput::reference_l());
@@ -111,7 +129,7 @@ fn rig_config(opts: &Options) -> RigConfig {
     RigConfig {
         host: opts.host.clone(),
         scene,
-        stage: StageConfig { glide: opts.glide, pack_summaries: opts.pack_summaries, text_mode: opts.text_mode, ..Default::default() },
+        stage: StageConfig { glide: opts.glide, pack_summaries: opts.pack_summaries, text_mode: opts.text_mode, unpaced: opts.unpaced, ..Default::default() },
         second_output: opts.second_output,
         validation: opts.validation,
         headless_outputs,
@@ -131,15 +149,45 @@ fn all_idle(s: &StageStatus, outputs: usize) -> bool {
 pub fn bring_up(rig: &Rig) -> Result<f64, String> {
     let t0 = std::time::Instant::now();
     let outputs = rig.info.outputs.len();
+    // A scene with no cards (the grid alone, a measurement of its cost) has nothing to wait for;
+    // one whose cards are all proxies (far out) demands no summary: past a second with nothing
+    // demanded and every output idle, there is nothing to wait for either.
+    let empty = rig.info.items == 0 && rig.info.idle_items == 0;
     let arrived = |s: &StageStatus| {
         let demanded = s.demanded.load(Ordering::Relaxed);
-        demanded > 0 && s.summaries.load(Ordering::Relaxed) >= demanded && s.text_quiet.load(Ordering::Relaxed)
+        let nothing_asked = demanded == 0 && t0.elapsed() > Duration::from_secs(1) && all_idle(s, outputs);
+        (demanded > 0 || empty || nothing_asked) && s.summaries.load(Ordering::Relaxed) >= demanded && s.text_quiet.load(Ordering::Relaxed)
     };
     if !rig.wait_until(Duration::from_secs(60), arrived) {
         return Err(format!("content did not arrive: {} summaries for {} demanded", rig.status.summaries.load(Ordering::Relaxed), rig.status.demanded.load(Ordering::Relaxed)));
     }
     settle(rig, outputs)?;
     Ok(t0.elapsed().as_secs_f64() * 1e3)
+}
+
+/// Waits until the late Prep step has made every pipeline (DR-24), so a measurement sees the
+/// pipelines of the steady state (the specialised ones of DR-30 included). Nothing to wait for
+/// with no GPU.
+pub fn wait_pipelines(rig: &Rig) {
+    if rig.info.host_name == "null" {
+        return;
+    }
+    let deadline = std::time::Instant::now() + Duration::from_secs(120);
+    while crate::gpu::cache::STARTUP.late_ns.load(Ordering::Relaxed) == 0 && std::time::Instant::now() < deadline {
+        sleep(0.01);
+    }
+}
+
+/// Waits until `n` pictures have landed (the many-images scenario), then for the outputs to
+/// settle. Returns how long it took.
+fn pictures_landed(rig: &Rig, n: u32) -> Result<f64, String> {
+    let t0 = std::time::Instant::now();
+    if !rig.wait_until(Duration::from_secs(60), |s| s.images_landed.load(Ordering::Relaxed) >= n as u64) {
+        return Err(format!("{} of {n} pictures landed ({} refused)", rig.status.images_landed.load(Ordering::Relaxed), rig.status.images_failed.load(Ordering::Relaxed)));
+    }
+    let ms = t0.elapsed().as_secs_f64() * 1e3;
+    settle(rig, rig.info.outputs.len())?;
+    Ok(ms)
 }
 
 /// Waits until the host shows what it is given: three redraws of the busy output in a row
@@ -199,6 +247,24 @@ struct Sample {
     submissions: u64,
     txns: u64,
     rasters: u64,
+    res: Resources,
+}
+
+/// Memory and GPU counters at one instant (the workload suite's resource fields).
+#[derive(Clone, Debug, Default)]
+pub struct Resources {
+    t: Ns,
+    mem: procfs::MemStat,
+    drm: Vec<procfs::DrmClient>,
+    /// The GPU's RC6 residency (ms since boot) and its clock (MHz).
+    gpu_idle: Option<(u64, u32)>,
+    image_bytes: u64,
+}
+
+impl Resources {
+    pub fn now(status: Option<&StageStatus>) -> Resources {
+        Resources { t: now_ns(), mem: procfs::memory(), drm: procfs::drm_clients(), gpu_idle: procfs::gpu_idle_ms_and_mhz(), image_bytes: status.map_or(0, |s| s.image_bytes.load(Ordering::Relaxed)) }
+    }
 }
 
 fn sample(rig: &Rig) -> Sample {
@@ -211,7 +277,90 @@ fn sample(rig: &Rig) -> Sample {
         submissions: rig.status.submissions.load(Ordering::Relaxed),
         txns: rig.status.txns.load(Ordering::Relaxed),
         rasters: rig.status.raster_requests.load(Ordering::Relaxed),
+        res: Resources::now(Some(&rig.status)),
     }
+}
+
+/// The suite's resource fields between two instants: resident and GPU memory, the GPU's busy
+/// share (this Stage's device, every device of the process, the whole GPU), and why energy is
+/// not reported. `stage_drm` names the DRM clients of the Stage's own device.
+pub fn resource_fields(a: &Resources, b: &Resources, stage_drm: &[u64]) -> Value {
+    let secs = (b.t.saturating_sub(a.t)) as f64 * 1e-9;
+    let mib = |kib: u64| round(kib as f64 / 1024.0, 1);
+    let sum = |r: &Resources, mine: bool, f: &dyn Fn(&procfs::DrmClient) -> u64| -> u64 { r.drm.iter().filter(|c| !mine || stage_drm.contains(&c.id)).map(f).sum() };
+    let busy = |mine: bool| -> f64 {
+        if secs <= 0.0 {
+            return 0.0;
+        }
+        // A client that exists only at the end started inside the window: all of its time counts.
+        let mut ns = 0u64;
+        for c in b.drm.iter().filter(|c| !mine || stage_drm.contains(&c.id)) {
+            let before = a.drm.iter().find(|x| x.id == c.id).map_or(0, |x| x.render_ns);
+            ns += c.render_ns.saturating_sub(before);
+        }
+        round(ns as f64 * 1e-9 / secs, 4)
+    };
+    let gpu_busy_rc6 = match (a.gpu_idle, b.gpu_idle) {
+        (Some((i0, _)), Some((i1, _))) if secs > 0.0 => Value::from(round((1.0 - (i1.saturating_sub(i0)) as f64 * 1e-3 / secs).clamp(0.0, 1.0), 4)),
+        _ => Value::Null,
+    };
+    json!({
+        "memory": {
+            "resident_mib": { "start": mib(a.mem.rss_kib), "end": mib(b.mem.rss_kib), "peak_of_the_process": mib(b.mem.peak_kib) },
+            "resident_parts_end_mib": { "anonymous": mib(b.mem.anon_kib), "file": mib(b.mem.file_kib), "shared": mib(b.mem.shmem_kib) },
+            "gpu_stage_device_mib": {
+                "total_start": mib(sum(a, true, &|c| c.total_kib)),
+                "total_end": mib(sum(b, true, &|c| c.total_kib)),
+                "resident_end": mib(sum(b, true, &|c| c.resident_kib)),
+            },
+            "gpu_all_devices_of_the_process_mib": { "total_end": mib(sum(b, false, &|c| c.total_kib)), "resident_end": mib(sum(b, false, &|c| c.resident_kib)) },
+            "pictures_mib_end": round(b.image_bytes as f64 / (1024.0 * 1024.0), 1),
+            "notes": "Resident memory includes the GPU buffers the process has mapped (an integrated GPU's memory is system memory). GPU memory is the kernel's per-client accounting (DRM fdinfo).",
+        },
+        "gpu_busy": {
+            "stage_device_render_engine_share": busy(true),
+            "process_render_engine_share": busy(false),
+            "whole_gpu_busy_share_from_rc6": gpu_busy_rc6,
+            "gpu_mhz_at_end": b.gpu_idle.map_or(0, |g| g.1),
+        },
+        "energy": { "available": false, "reason": "the RAPL energy counters (/sys/class/powercap/intel-rapl*/energy_uj) are readable by root only on this machine" },
+    })
+}
+
+/// The input-to-frame latency of every traced input latched in `[t0, t1)`, per class, split by
+/// stage (Stage · shell's trace, `input::latency`, DS-23).
+fn latency_fields(traced: &crate::input::latency::Traced, t0: Ns, t1: Ns) -> Value {
+    use crate::measure::InputClass;
+    let mut by_class = serde_json::Map::new();
+    for class in [InputClass::Motion, InputClass::Button, InputClass::Wheel, InputClass::Key, InputClass::Command] {
+        let mine: Vec<&crate::input::latency::LatencySplit> = traced.iter().filter(|(t, s)| t.class == class && t.t_dev >= t0 && t.t_dev < t1 && s.is_some()).filter_map(|(_, s)| s.as_ref()).collect();
+        let traced_n = traced.iter().filter(|(t, _)| t.class == class && t.t_dev >= t0 && t.t_dev < t1).count();
+        if traced_n == 0 {
+            continue;
+        }
+        let part = |f: &dyn Fn(&crate::input::latency::LatencySplit) -> u64| ms_summary(mine.iter().map(|s| f(s)).collect());
+        by_class.insert(
+            format!("{class:?}").to_lowercase(),
+            json!({
+                "traced": traced_n,
+                "shown": mine.len(),
+                "total_ms": part(&|s| s.total),
+                "device_to_stage_ms": part(&|s| s.device_to_stage),
+                "content_round_trip_ms": part(&|s| s.content_round_trip),
+                "wait_for_latch_ms": part(&|s| s.wait_for_latch),
+                "compose_ms": part(&|s| s.compose),
+                "submit_to_flip_ms": part(&|s| s.submit_to_flip),
+            }),
+        );
+    }
+    Value::Object(by_class)
+}
+
+/// Asks the Stage for its input traces (empty if it does not answer).
+fn traces(rig: &mut Rig) -> crate::input::latency::Traced {
+    let (tx, rx) = std::sync::mpsc::channel();
+    rig.send(StageCtl::Latency { reply: tx });
+    rx.recv_timeout(Duration::from_secs(5)).unwrap_or_default()
 }
 
 fn round(v: f64, digits: i32) -> f64 {
@@ -283,6 +432,9 @@ fn frame_stats(frames: &[FrameRec], t0: Ns, t1: Ns, period: u64) -> Value {
     let mut shown: Vec<Ns> = f.iter().filter(|r| r.t_presented != 0).map(|r| r.t_presented).collect();
     shown.sort_unstable();
     let max_gap = shown.windows(2).map(|w| w[1] - w[0]).max().unwrap_or(0);
+    // Frame time at the display: between consecutive shown frames.
+    let intervals: Vec<u64> = shown.windows(2).map(|w| w[1] - w[0]).collect();
+    let window_s = (t1 - t0) as f64 * 1e-9;
     let full = f.iter().filter(|r| r.class == 1).count();
     let mean = |g: &dyn Fn(&FrameRec) -> u64| if f.is_empty() { 0.0 } else { f.iter().map(|r| g(r)).sum::<u64>() as f64 / f.len() as f64 };
     json!({
@@ -295,6 +447,8 @@ fn frame_stats(frames: &[FrameRec], t0: Ns, t1: Ns, period: u64) -> Value {
         "late_by_reason": { "cpu": why(MissReason::CpuLate), "gpu": why(MissReason::GpuLate), "host_or_kernel": why(MissReason::KernelLate) },
         "longest_run_of_late_frames": max_run,
         "largest_gap_between_shown_frames_ms": round(max_gap as f64 / 1e6, 3),
+        "frame_interval_ms": ms_summary(intervals),
+        "frames_shown_per_second": if window_s > 0.0 { round(presented as f64 / window_s, 2) } else { 0.0 },
         "full_frames": full,
         "partial_frames": f.len() - full,
         "stage_compose_wall_ms": ms_summary(f.iter().map(|r| r.t_committed - r.t_latch).collect()),
@@ -423,6 +577,7 @@ fn tail(report: &RigReport) -> Value {
         },
         "dynamics": report.dynamics,
         "frames_ever_composed": report.stage.frame_totals,
+        "prep_late_step_ms": round(crate::gpu::cache::STARTUP.late_ns.load(Ordering::Relaxed) as f64 / 1e6, 1),
         "host": report.stage.host,
     })
 }
@@ -432,6 +587,7 @@ pub fn idle(opts: &Options) -> Result<Value, String> {
     let seconds = if opts.seconds > 0.0 { opts.seconds } else { 10.0 };
     let mut rig = Rig::start(rig_config(opts))?;
     let bring_up_ms = bring_up(&rig)?;
+    wait_pipelines(&rig);
     wait_shown(&mut rig)?;
     let a = sample(&rig);
     sleep(seconds);
@@ -439,6 +595,7 @@ pub fn idle(opts: &Options) -> Result<Value, String> {
     let (threads, others) = thread_deltas(&a, &b);
     let frames: Vec<u64> = b.frames.iter().zip(&a.frames).map(|(x, y)| x - y).collect();
     let wakeups: u64 = b.rig.iter().zip(&a.rig).map(|(x, y)| x.1 - y.1).sum();
+    let resources = resource_fields(&a.res, &b.res, &rig.stage_drm);
     let mut m = describe(&rig, "idle");
     let report = finish(rig, opts)?;
     m.insert(
@@ -450,6 +607,7 @@ pub fn idle(opts: &Options) -> Result<Value, String> {
             "transactions": b.txns - a.txns,
             "threads": threads,
             "other_threads_of_the_process": others,
+            "resources": resources,
             "bring_up_ms": round(bring_up_ms, 1),
         }),
     );
@@ -458,31 +616,45 @@ pub fn idle(opts: &Options) -> Result<Value, String> {
     Ok(Value::Object(m))
 }
 
-/// The moving scene of H1, measured over a window.
-fn run_window(scenario: &str, opts: &Options, default_seconds: f64, start: impl FnOnce(&mut Rig), stop: impl FnOnce(&mut Rig), notes: Value) -> Result<Value, String> {
+/// The moving scene of H1, measured over a window. `start` begins the motion (and may hand back
+/// a pointer drag to drive); `stop` ends it.
+fn run_window(scenario: &str, opts: &Options, default_seconds: f64, start: impl FnOnce(&mut Rig) -> Option<PointerPan>, stop: impl FnOnce(&mut Rig), notes: Value) -> Result<Value, String> {
     let seconds = if opts.seconds > 0.0 { opts.seconds } else { default_seconds };
     let mut rig = Rig::start(rig_config(opts))?;
     let bring_up_ms = bring_up(&rig)?;
+    wait_pipelines(&rig);
+    let pictures_ms = match opts.pictures {
+        Some((n, _)) => Some(pictures_landed(&rig, n)?),
+        None => None,
+    };
     wait_shown(&mut rig)?;
     let period = rig.info.outputs[0].period_ns;
     let outputs = rig.info.outputs.len();
-    start(&mut rig);
-    let mut producer = match opts.producer {
-        Some(slow) => Some(Producer::start(&mut rig, slow)?),
-        None => None,
-    };
+    let pointer = start(&mut rig);
+    let mut d = Drivers { producers: Vec::new(), pointer };
+    if let Some(slow) = opts.producer {
+        for k in 0..opts.producers.max(1) {
+            d.producers.push(Producer::start(&mut rig, slow, k, opts.producers.max(1))?);
+        }
+    }
     // Warm-up: the lead estimators fill their windows and the first full frame is behind us.
-    drive(&mut rig, &mut producer, 2.0);
+    drive(&mut rig, &mut d, 2.0);
     let a = sample(&rig);
-    let p0 = producer.as_ref().map(|p| (p.committed, p.skipped));
-    drive(&mut rig, &mut producer, seconds);
+    let p0: (u64, u64) = d.producers.iter().fold((0, 0), |s, p| (s.0 + p.committed, s.1 + p.skipped));
+    drive(&mut rig, &mut d, seconds);
     let b = sample(&rig);
-    let p1 = producer.as_ref().map(|p| (p.committed, p.skipped));
+    let p1: (u64, u64) = d.producers.iter().fold((0, 0), |s, p| (s.0 + p.committed, s.1 + p.skipped));
+    if let Some(p) = d.pointer.take() {
+        p.release(&mut rig);
+    }
     stop(&mut rig);
-    drop(producer);
+    let producers = d.producers.len();
+    drop(d);
     let settled = settle(&rig, outputs).is_ok();
     let (threads, others) = thread_deltas(&a, &b);
     let idle_frames: Vec<u64> = (1..outputs).map(|o| b.frames[o] - a.frames[o]).collect();
+    let traced = traces(&mut rig);
+    let resources = resource_fields(&a.res, &b.res, &rig.stage_drm);
     let mut m = describe(&rig, scenario);
     let glide = opts.glide;
     let packed = opts.pack_summaries;
@@ -505,15 +677,18 @@ fn run_window(scenario: &str, opts: &Options, default_seconds: f64, start: impl 
             "content_transactions_in_window": b.txns - a.txns,
             "threads": threads,
             "other_threads_of_the_process": others,
+            "resources": resources,
+            "input_latency": latency_fields(&traced, a.t, b.t),
             "settled_afterwards": settled,
             "glide_policy": format!("{glide:?}"),
             "summaries_packed": packed,
             "text_mode": format!("{:?}", opts.text_mode),
             "body_lines": opts.body_lines,
+            "pictures": opts.pictures.map(|(n, side)| json!({ "distinct": n, "side_px": side, "all_landed_after_bring_up_ms": pictures_ms.map(|v| round(v, 1)) })),
             "bring_up_ms": round(bring_up_ms, 1),
-            "producer": match (opts.producer, p0, p1) {
-                (Some(slow), Some(a), Some(b)) => json!({ "slow": slow, "frames_committed": b.0 - a.0, "frames_skipped_no_free_buffer": b.1 - a.1, "size": [PRODUCER_W, PRODUCER_H], "extra_clears": if slow { PRODUCER_SLOW_CLEARS } else { 0 } }),
-                _ => Value::Null,
+            "producer": match opts.producer {
+                Some(slow) => json!({ "windows": producers, "slow": slow, "frames_committed": p1.0 - p0.0, "frames_skipped_no_free_buffer": p1.1 - p0.1, "size": [PRODUCER_W, PRODUCER_H], "extra_clears": if slow { PRODUCER_SLOW_CLEARS } else { 0 } }),
+                None => Value::Null,
             },
             "notes": notes,
         }),
@@ -543,6 +718,9 @@ struct Producer {
     p: crate::gpu::producer::SyntheticProducer,
     free: std::collections::VecDeque<usize>,
     slow: bool,
+    /// Its surface, and the first of its three buffer ids.
+    surface: u64,
+    first_buffer: u64,
     next: std::time::Instant,
     frame: u64,
     committed: u64,
@@ -550,41 +728,40 @@ struct Producer {
 }
 
 impl Producer {
-    fn start(rig: &mut Rig, slow: bool) -> Result<Producer, String> {
+    /// Program window `k` of `of`: windows sit in a row across the middle of the busy view, each
+    /// showing its buffer 1:1.
+    fn start(rig: &mut Rig, slow: bool, k: usize, of: usize) -> Result<Producer, String> {
         use crate::stage::proto::SurfaceCtl;
         let p = crate::gpu::producer::SyntheticProducer::new(PRODUCER_W, PRODUCER_H, 3).map_err(|e| format!("producer: {e}"))?;
+        let surface = k as u64 + 1;
+        let first_buffer = k as u64 * 8 + 1;
         for i in 0..p.buffers() {
             let (tx, rx) = std::sync::mpsc::channel();
-            rig.send(StageCtl::Surface(SurfaceCtl::ImportDmabuf { buffer: i as u64 + 1, desc: p.desc(i).map_err(|e| e.to_string())?, reply: Some(tx) }));
+            rig.send(StageCtl::Surface(SurfaceCtl::ImportDmabuf { buffer: first_buffer + i as u64, desc: p.desc(i).map_err(|e| e.to_string())?, reply: Some(tx) }));
             rx.recv_timeout(Duration::from_secs(5)).map_err(|_| "no import reply")?.map_err(|e| format!("import: {e}"))?;
         }
-        // At the view's zoom the window shows its buffer 1:1, a quarter of the view right of centre.
         let info = rig.info.clone();
         let size = [PRODUCER_W as f32 / info.zoom as f32, PRODUCER_H as f32 / info.zoom as f32];
-        let x = info.centre[0] + 0.25 * info.outputs[0].width as f64 / info.zoom;
+        let view_w = info.outputs[0].width as f64 / info.zoom;
+        // One window: a quarter of the view right of centre, as before. Several: evenly spread.
+        let x = if of <= 1 { info.centre[0] + 0.25 * view_w } else { info.centre[0] - 0.35 * view_w + 0.7 * view_w * k as f64 / (of - 1) as f64 };
+        let y = info.centre[1] + if of <= 1 { 0.0 } else { (k % 2) as f64 * 0.3 * info.outputs[0].height as f64 / info.zoom - 0.15 * info.outputs[0].height as f64 / info.zoom };
         let (tx, rx) = std::sync::mpsc::channel();
         rig.send(StageCtl::Surface(SurfaceCtl::MapWindow {
             workspace: 0,
-            pose: crate::shell::placements::Pose::flat(x, info.centre[1]),
+            pose: crate::shell::placements::Pose::flat(x, y),
             size,
-            tree: vec![crate::surfaces::TreeSurface { surface: 1, offset: [0.0, 0.0], size }],
+            tree: vec![crate::surfaces::TreeSurface { surface, offset: [0.0, 0.0], size }],
             reply: tx,
         }));
         rx.recv_timeout(Duration::from_secs(5)).map_err(|_| "no map reply")?.ok_or("window not mapped")?;
-        Ok(Producer { free: (0..p.buffers()).collect(), p, slow, next: std::time::Instant::now(), frame: 0, committed: 0, skipped: 0 })
+        Ok(Producer { free: (0..p.buffers()).collect(), p, slow, surface, first_buffer, next: std::time::Instant::now(), frame: 0, committed: 0, skipped: 0 })
     }
 
-    /// One period: take back released buffers, render and commit the next frame if one is free.
+    /// One period: render and commit the next frame if a buffer is free.
     fn tick(&mut self, rig: &mut Rig) {
         use crate::stage::proto::SurfaceCtl;
-        use crate::surfaces::{Attach, Commit, SurfaceEvent};
-        if let Ok(mut ev) = rig.status.surface_events.lock() {
-            for e in ev.drain(..) {
-                if let SurfaceEvent::Release { buffer } = e {
-                    self.free.push_back(buffer as usize - 1);
-                }
-            }
-        }
+        use crate::surfaces::{Attach, Commit};
         let Some(i) = self.free.pop_front() else {
             self.skipped += 1;
             return;
@@ -596,7 +773,10 @@ impl Producer {
         let extra = if self.slow { PRODUCER_SLOW_CLEARS } else { 0 };
         match self.p.render(i, colour, [1.0, 0.8, 0.2, 1.0], at, extra) {
             Ok(ready) => {
-                rig.send(StageCtl::Surface(SurfaceCtl::Commit { surface: 1, commit: Commit { serial: self.frame, attach: Attach::Buffer(i as u64 + 1), damage: vec![[0, 0, PRODUCER_W as i32, PRODUCER_H as i32]], ready: Some(ready), wants_frame: true, wants_feedback: false } }));
+                rig.send(StageCtl::Surface(SurfaceCtl::Commit {
+                    surface: self.surface,
+                    commit: Commit { serial: self.frame, attach: Attach::Buffer(self.first_buffer + i as u64), damage: vec![[0, 0, PRODUCER_W as i32, PRODUCER_H as i32]], ready: Some(ready), wants_frame: true, wants_feedback: false },
+                }));
                 self.committed += 1;
             }
             Err(_) => {
@@ -607,22 +787,105 @@ impl Producer {
     }
 }
 
-/// Lets `seconds` pass, driving the synthetic program at 60 Hz when there is one.
-fn drive(rig: &mut Rig, producer: &mut Option<Producer>, seconds: f64) {
-    let Some(p) = producer.as_mut() else {
+/// A pan driven by the pointer, as a person drags the canvas: a press on empty canvas, motion at
+/// `hz` moving back and forth at 600 device px per second across 80 % of the view's width, the
+/// release at the end. Every motion is traced (DS-23).
+#[derive(Debug)]
+pub struct PointerPan {
+    y: f64,
+    x0: f64,
+    span: f64,
+    speed: f64,
+    t0: std::time::Instant,
+    next: std::time::Instant,
+    period: Duration,
+}
+
+impl PointerPan {
+    pub fn press(rig: &mut Rig, hz: f64) -> PointerPan {
+        use crate::stage::PointerCtl;
+        let info = rig.info.clone();
+        let (w, h) = (info.outputs[0].width as f64, info.outputs[0].height as f64);
+        // Between two rows of cards near the middle (a card is 112 units tall on a 262-unit pitch;
+        // 159 units below a row's position is in the gap whether the pose is a centre or a corner).
+        let pitch = SceneSpec::default().pitch;
+        let rows = info.items.div_ceil(SceneSpec::default().cols.max(1)).max(1) as f64;
+        let world_y = (rows / 2.0).floor() * pitch[1] + 159.0;
+        let y = ((world_y - info.centre[1]) * info.zoom + h * 0.5).clamp(1.0, h - 1.0);
+        let x0 = 0.1 * w;
+        rig.send(StageCtl::Pointer { output: 0, pos: [x0, y], kind: PointerCtl::Motion });
+        rig.send(StageCtl::Pointer { output: 0, pos: [x0, y], kind: PointerCtl::Press { button: lince_wire::button::LEFT } });
+        let now = std::time::Instant::now();
+        PointerPan { y, x0, span: 0.8 * w, speed: 600.0, t0: now, next: now, period: Duration::from_secs_f64(1.0 / hz.max(1.0)) }
+    }
+
+    fn x(&self, t: std::time::Instant) -> f64 {
+        let d = self.speed * (t - self.t0).as_secs_f64();
+        let m = d.rem_euclid(2.0 * self.span);
+        self.x0 + if m <= self.span { m } else { 2.0 * self.span - m }
+    }
+
+    fn tick(&mut self, rig: &mut Rig) {
+        let x = self.x(std::time::Instant::now());
+        rig.send(StageCtl::Pointer { output: 0, pos: [x, self.y], kind: crate::stage::PointerCtl::Motion });
+    }
+
+    fn release(self, rig: &mut Rig) {
+        let x = self.x(std::time::Instant::now());
+        rig.send(StageCtl::Pointer { output: 0, pos: [x, self.y], kind: crate::stage::PointerCtl::Release { button: lince_wire::button::LEFT } });
+    }
+}
+
+/// What drives a window besides the Stage's own motion: synthetic programs at 60 Hz, a pointer.
+struct Drivers {
+    producers: Vec<Producer>,
+    pointer: Option<PointerPan>,
+}
+
+/// Lets `seconds` pass, driving the synthetic programs at 60 Hz and the pointer at its rate.
+fn drive(rig: &mut Rig, d: &mut Drivers, seconds: f64) {
+    if d.producers.is_empty() && d.pointer.is_none() {
         sleep(seconds);
         return;
-    };
+    }
     let end = std::time::Instant::now() + Duration::from_secs_f64(seconds);
     let period = Duration::from_nanos(16_666_667);
     while std::time::Instant::now() < end {
-        p.tick(rig);
-        p.next += period;
+        // Released buffers go back to their programs.
+        if !d.producers.is_empty()
+            && let Ok(mut ev) = rig.status.surface_events.lock()
+        {
+            for e in ev.drain(..) {
+                if let crate::surfaces::SurfaceEvent::Release { buffer } = e
+                    && let Some(p) = d.producers.iter_mut().find(|p| buffer >= p.first_buffer && buffer < p.first_buffer + 8)
+                {
+                    p.free.push_back((buffer - p.first_buffer) as usize);
+                }
+            }
+        }
         let now = std::time::Instant::now();
-        if p.next > now {
-            std::thread::sleep(p.next - now);
-        } else {
-            p.next = now;
+        for p in d.producers.iter_mut() {
+            if p.next <= now {
+                p.tick(rig);
+                p.next += period;
+                if p.next < now {
+                    p.next = now;
+                }
+            }
+        }
+        if let Some(pp) = d.pointer.as_mut()
+            && pp.next <= now
+        {
+            pp.tick(rig);
+            pp.next += pp.period;
+            if pp.next < now {
+                pp.next = now;
+            }
+        }
+        let next = d.producers.iter().map(|p| p.next).chain(d.pointer.as_ref().map(|p| p.next)).min().unwrap_or(end).min(end);
+        let now = std::time::Instant::now();
+        if next > now {
+            std::thread::sleep(next - now);
         }
     }
 }
@@ -636,6 +899,8 @@ pub fn h1_synthetic(opts: &Options) -> Result<Value, String> {
         |rig| {
             rig.send(StageCtl::Dynamics { awake: true });
             rig.wait_until(Duration::from_secs(5), |s| s.dyn_awake.load(Ordering::Relaxed));
+            // `--pointer`: the canvas is dragged while everything moves (`05o` §3's H1 pan).
+            opts.pointer.map(|hz| PointerPan::press(rig, hz))
         },
         |rig| rig.send(StageCtl::Dynamics { awake: false }),
         json!("Poses come from a closed-form source, not a rigid-body step: the Dynamics CPU figure is not the physics cost."),
@@ -644,22 +909,41 @@ pub fn h1_synthetic(opts: &Options) -> Result<Value, String> {
 
 /// `pan`: a camera sweep over the settled scene.
 pub fn pan(opts: &Options) -> Result<Value, String> {
+    pan_as("pan", opts)
+}
+
+/// `images`: the pan over cards that each show a picture (200 distinct pictures of 256² by
+/// default, at zoom 0.42, where about 150 cards are in view): uploads, mips, residency and the
+/// cost of sampling them while the camera moves.
+pub fn images(opts: &Options) -> Result<Value, String> {
+    let mut o = opts.clone();
+    o.pictures = Some(o.pictures.unwrap_or((200, 256)));
+    o.zoom = Some(o.zoom.unwrap_or(0.42));
+    pan_as("images", &o)
+}
+
+fn pan_as(name: &str, opts: &Options) -> Result<Value, String> {
     run_window(
-        "pan",
+        name,
         opts,
         20.0,
         |rig| {
+            if let Some(hz) = opts.pointer {
+                // A person dragging the canvas: every motion is traced to the frame that shows it.
+                return Some(PointerPan::press(rig, hz));
+            }
             // 600 device px per second, back and forth across 80 % of the view's width.
             let info = rig.info.clone();
             let width_units = info.outputs[0].width as f64 / info.zoom;
             let (x0, x1) = (info.centre[0] - 0.4 * width_units, info.centre[0] + 0.4 * width_units);
             rig.send(StageCtl::Sweep { view: info.view, x0, x1, speed: 600.0 / info.zoom });
+            None
         },
         |rig| {
             let view = rig.info.view;
             rig.send(StageCtl::SweepStop { view });
         },
-        json!("Camera sweep at 600 device px per second; the camera is quantised to device pixels, so text stays on the exact atlas."),
+        json!("Camera sweep at 600 device px per second (Stage-driven, or dragged with the pointer under --pointer); the camera is quantised to device pixels, so text stays on the exact atlas."),
     )
 }
 
@@ -669,6 +953,7 @@ pub fn typing(opts: &Options) -> Result<Value, String> {
     let seconds = if opts.seconds > 0.0 { opts.seconds } else { 20.0 };
     let mut rig = Rig::start(rig_config(opts))?;
     let bring_up_ms = bring_up(&rig)?;
+    wait_pipelines(&rig);
     wait_shown(&mut rig)?;
     let period = rig.info.outputs[0].period_ns;
     let outputs = rig.info.outputs.len();
@@ -701,6 +986,8 @@ pub fn typing(opts: &Options) -> Result<Value, String> {
     let b = sample(&rig);
     let (threads, _) = thread_deltas(&a, &b);
     let idle_frames: Vec<u64> = (1..outputs).map(|o| b.frames[o] - a.frames[o]).collect();
+    let traced = traces(&mut rig);
+    let resources = resource_fields(&a.res, &b.res, &rig.stage_drm);
     let mut m = describe(&rig, "typing");
     let host_is_nested = rig.info.host_name == "nested";
     let report = finish(rig, opts)?;
@@ -752,6 +1039,8 @@ pub fn typing(opts: &Options) -> Result<Value, String> {
             "idle_output_frames": idle_frames,
             "glyph_raster_requests_during_measurement": b.rasters - a.rasters,
             "threads": threads,
+            "resources": resources,
+            "input_latency": latency_fields(&traced, a.t, b.t),
             "could_not_observe": not_observed,
             "bring_up_ms": round(bring_up_ms, 1),
         }),
@@ -776,38 +1065,49 @@ pub fn zoom(opts: &Options) -> Result<Value, String> {
     let seconds = if opts.seconds > 0.0 { opts.seconds } else { 20.0 };
     let mut rig = Rig::start(rig_config(opts))?;
     let bring_up_ms = bring_up(&rig)?;
+    wait_pipelines(&rig);
     wait_shown(&mut rig)?;
     let period = rig.info.outputs[0].period_ns;
     let outputs = rig.info.outputs.len();
     let info = rig.info.clone();
-    let step = |rig: &mut Rig, k: i32| rig.send(StageCtl::Camera { view: info.view, centre: info.centre, zoom: info.zoom * 1.2f64.powi(k) });
+    // The product's input: a wheel step zooms ×1.2 about the pointer (`05u` #34), here at the view's
+    // centre, so the zoom goes into the card there. Each step is traced to the frame that shows it.
+    let centre_px = [info.outputs[0].width as f64 * 0.5, info.outputs[0].height as f64 * 0.5];
+    rig.send(StageCtl::Pointer { output: 0, pos: centre_px, kind: crate::stage::PointerCtl::Motion });
+    let step = |rig: &mut Rig, inwards: bool| rig.send(StageCtl::Pointer { output: 0, pos: centre_px, kind: crate::stage::PointerCtl::Wheel { steps: [0.0, if inwards { -1.0 } else { 1.0 }] } });
+    // Back to the overview exactly (the zoom stops at 3.0, so 16 steps out land a little short).
+    let reset = |rig: &mut Rig| rig.send(StageCtl::Camera { view: info.view, centre: info.centre, zoom: info.zoom });
     // Warm-up: one zoom in and out, so that the ladder buckets exist (their first use is the
     // design's "first zoom" and is reported by the warm-up, not the window).
-    for k in (1..=16).chain((0..16).rev()) {
-        step(&mut rig, k);
+    for k in 0..32 {
+        step(&mut rig, k < 16);
         sleep(0.08);
     }
+    reset(&mut rig);
     settle(&rig, outputs)?;
     let a = sample(&rig);
     // Per zoom in: the last step, and the moment the scene was found at rest.
     let mut zooms: Vec<(Ns, Ns)> = Vec::new();
     let deadline = std::time::Instant::now() + Duration::from_secs_f64(seconds);
     while std::time::Instant::now() < deadline {
-        for k in 1..=16 {
-            step(&mut rig, k);
+        for _ in 0..16 {
+            step(&mut rig, true);
             sleep(0.08);
         }
         let t_last = now_ns();
         settle(&rig, outputs)?;
         zooms.push((t_last, now_ns()));
-        for k in (0..16).rev() {
-            step(&mut rig, k);
+        for _ in 0..16 {
+            step(&mut rig, false);
             sleep(0.08);
         }
+        reset(&mut rig);
         settle(&rig, outputs)?;
     }
     let b = sample(&rig);
     let (threads, _) = thread_deltas(&a, &b);
+    let traced = traces(&mut rig);
+    let resources = resource_fields(&a.res, &b.res, &rig.stage_drm);
     let mut m = describe(&rig, "zoom");
     let report = finish(rig, opts)?;
     let stats = frame_stats(&report.stage.frames[0], a.t, b.t, period);
@@ -830,8 +1130,10 @@ pub fn zoom(opts: &Options) -> Result<Value, String> {
             "last_step_to_rest_ms": to_rest_ms,
             "glyph_raster_requests_during_measurement": b.rasters - a.rasters,
             "threads": threads,
+            "resources": resources,
+            "input_latency": latency_fields(&traced, a.t, b.t),
             "bring_up_ms": round(bring_up_ms, 1),
-            "notes": "Steps are camera jumps of ×1.2, not animated wheel glides; the window counts frames while zooming and while resting.",
+            "notes": "Wheel steps of ×1.2 about the pointer at the view's centre, 80 ms apart; the window counts frames while zooming and while resting.",
         }),
     );
     m.insert(
@@ -845,6 +1147,50 @@ pub fn zoom(opts: &Options) -> Result<Value, String> {
     Ok(Value::Object(m))
 }
 
+/// `startup`: how long the Stage takes to its first frame, by part — the device, the host, the
+/// Stage itself (its Prep thread's shader translation and pipelines, with the persisted pipeline
+/// cache: `gpu::cache`), the scene — and to the first frame that shows every summary. Run it
+/// cold (no driver shader cache, no pipeline cache) and warm to compare.
+pub fn startup(opts: &Options) -> Result<Value, String> {
+    let t0 = std::time::Instant::now();
+    let rig = Rig::start(rig_config(opts))?;
+    let started_ms = t0.elapsed().as_secs_f64() * 1e3;
+    let flipped = rig.wait_until(Duration::from_secs(30), |s| s.flips[0].load(Ordering::Relaxed) >= 1);
+    let first_frame_ms = t0.elapsed().as_secs_f64() * 1e3;
+    let bring_up_ms = bring_up(&rig)?;
+    let all_summaries_ms = t0.elapsed().as_secs_f64() * 1e3;
+    let ms = |a: &std::sync::atomic::AtomicU64| round(a.load(Ordering::Relaxed) as f64 / 1e6, 2);
+    let st = &crate::gpu::cache::STARTUP;
+    let mut m = describe(&rig, "startup");
+    m.insert(
+        "result".into(),
+        json!({
+            "device_ms": ms(&rig.startup.gpu_ns),
+            "host_ms": ms(&rig.startup.host_ns),
+            "stage_new_ms": ms(&rig.startup.stage_ns),
+            "prep": {
+                "first_frame_translate_ms": ms(&st.translate_ns),
+                "first_frame_pipelines_ms": ms(&st.pipelines_ns),
+                "first_frame_pipelines": st.pipeline_count.load(Ordering::Relaxed),
+                "late_step_ms_while_frames_run": ms(&st.late_ns),
+                "cache_load_ms": ms(&st.cache_load_ns),
+                "cache_bytes_loaded": st.cache_bytes_loaded.load(Ordering::Relaxed),
+                "cache_save_ms": ms(&st.cache_save_ns),
+                "cache_bytes_saved": st.cache_bytes_saved.load(Ordering::Relaxed),
+                "pipeline_cache_file": crate::gpu::cache::default_path().map(|p| p.display().to_string()),
+            },
+            "scene_ms": ms(&rig.startup.scene_ns),
+            "rig_started_ms": round(started_ms, 1),
+            "first_frame_flipped_ms": if flipped { Value::from(round(first_frame_ms, 1)) } else { Value::Null },
+            "every_summary_shown_ms": round(all_summaries_ms, 1),
+            "bring_up_ms": round(bring_up_ms, 1),
+            "mesa_shader_cache_disabled": std::env::var("MESA_SHADER_CACHE_DISABLE").map(|v| v == "true" || v == "1").unwrap_or(false),
+        }),
+    );
+    let _report = rig.finish()?;
+    Ok(Value::Object(m))
+}
+
 /// Runs a scenario by name.
 pub fn run(name: &str, opts: &Options) -> Result<Value, String> {
     match name {
@@ -854,7 +1200,9 @@ pub fn run(name: &str, opts: &Options) -> Result<Value, String> {
         "typing" => typing(opts),
         "h2" => h2(opts),
         "zoom" => zoom(opts),
-        other => Err(format!("unknown scenario {other:?}; expected idle, h1-synthetic, pan, typing, zoom or h2")),
+        "images" => images(opts),
+        "startup" => startup(opts),
+        other => Err(format!("unknown scenario {other:?}; expected idle, h1-synthetic, pan, typing, zoom, images, startup or h2")),
     }
 }
 
@@ -865,7 +1213,7 @@ pub fn run(name: &str, opts: &Options) -> Result<Value, String> {
 /// frames (the gate: ≥ 97 % on time, never two late frames in a row).
 pub fn h2(opts: &Options) -> Result<Value, String> {
     use crate::proof::device::spawn_headless;
-    let hz = opts.headless_hz.unwrap_or(60.0);
+    let hz = opts.headless_hz.unwrap_or(if opts.unpaced { 1000.0 } else { 60.0 });
     let period = (1e9 / hz).round() as u64;
     let mut out = crate::host::headless::HeadlessOutput::reference_e();
     out.period_ns = period;
@@ -874,7 +1222,7 @@ pub fn h2(opts: &Options) -> Result<Value, String> {
     let scene_opts = if opts.small_scene { lince_world::fixture::H2Options::small() } else { lince_world::fixture::H2Options { splats: 40_000, ..Default::default() } };
     let (path_at, path_start) = (opts.path_at, opts.path_start);
     let t_build = std::time::Instant::now();
-    let (mut stage, _grants, built) = spawn_headless(vec![out], crate::stage::StageConfig::default(), stage_ends, move |s| {
+    let (mut stage, _grants, built) = spawn_headless(vec![out], crate::stage::StageConfig { unpaced: opts.unpaced, ..Default::default() }, stage_ends, move |s| {
         let b = crate::proof::h2::build(s, 0, &scene_opts);
         match path_at {
             Some(t) => s.set_spatial_camera(b.view, b.path.camera(t as f32, crate::proof::h2::FOV_Y, 1920.0 / 1080.0)),
@@ -883,11 +1231,14 @@ pub fn h2(opts: &Options) -> Result<Value, String> {
         b
     })?;
     let build_s = t_build.elapsed().as_secs_f64();
+    let stage_drm: Vec<u64> = procfs::drm_clients().iter().map(|c| c.id).collect();
     // Warm up: the world's meshes upload over the first frames.
     std::thread::sleep(Duration::from_secs(3));
+    let (res0, tasks0) = (Resources::now(Some(&stage.status)), procfs::tasks());
     let t0 = now_ns();
     std::thread::sleep(Duration::from_secs_f64(opts.seconds.max(1.0)));
     let t1 = now_ns();
+    let (res1, tasks1) = (Resources::now(Some(&stage.status)), procfs::tasks());
     if let Some(path) = &opts.dump {
         let bgra = stage.snapshot(0).ok_or("no snapshot")?;
         let mut ppm = b"P6\n1920 1080\n255\n".to_vec();
@@ -917,6 +1268,19 @@ pub fn h2(opts: &Options) -> Result<Value, String> {
         "frames": frame_stats(frames, t0, t1, period),
         "spatial_tiers": tiers,
         "queue_priority": report.queue_priority,
+        "threads": cpu_by_thread(&tasks0, &tasks1, (t1 - t0) as f64 * 1e-9),
+        "resources": resource_fields(&res0, &res1, &stage_drm),
         "counters": report.counters,
     }))
+}
+
+/// CPU of every thread of the process between two readings, by name (several threads may share
+/// one), as a share of one core.
+fn cpu_by_thread(a: &[TaskStat], b: &[TaskStat], secs: f64) -> Value {
+    let mut by_name: std::collections::BTreeMap<String, u64> = std::collections::BTreeMap::new();
+    for tb in b {
+        let before = a.iter().find(|t| t.tid == tb.tid).map_or(0, |t| t.run_ns);
+        *by_name.entry(tb.name.clone()).or_default() += tb.run_ns.saturating_sub(before);
+    }
+    Value::Object(by_name.into_iter().filter(|(_, ns)| *ns > 0).map(|(name, ns)| (name, json!(round(ns as f64 / (secs.max(1e-9) * 1e9) * 100.0, 2)))).collect())
 }

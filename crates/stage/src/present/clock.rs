@@ -234,6 +234,10 @@ pub struct FrameClock {
     pub at_once_when_idle: bool,
     /// Target of a frame armed before the phase was known: it has no deadline to miss.
     unphased_target: Option<Ns>,
+    /// Measurement only (DR-29): compose the next frame as soon as the clock is armed, for the
+    /// vblank right after, instead of at the late latch — frames back to back, so their rate is
+    /// the Stage's headroom. Never set in the product.
+    pub unpaced: bool,
 }
 
 impl FrameClock {
@@ -250,6 +254,7 @@ impl FrameClock {
             present_latency_ns: 0,
             at_once_when_idle: false,
             unphased_target: None,
+            unpaced: false,
         }
     }
 
@@ -277,6 +282,13 @@ impl FrameClock {
     /// `arm(o)`: `T` = first vblank with `T − lead ≥ now` and `T − safety − g ≥ gpu.free_at`;
     /// `latch = T − lead`.
     fn pick(&self, ctx: &ArmCtx, not_before: Ns) -> (Ns, Ns) {
+        if self.unpaced {
+            // Back to back: at once, for the first vblank after now. A deferred frame (whose
+            // `not_before` is one past the vblank it missed) tries again at that vblank, so a
+            // cause that persists does not spin.
+            let latch = ctx.now.max(not_before.saturating_sub(1));
+            return (latch, self.next_vblank_after(latch));
+        }
         let lead = self.lead_for(ctx);
         let g = self.lead.gpu_estimate(ctx.class, ctx.governor_predicted) as u64;
         let gpu_ready = ctx.gpu_free_at + self.lead.safety_ns as u64 + g;
@@ -807,6 +819,19 @@ mod tests {
         assert_eq!(c.lead.gpu_estimate(FrameClass::FullFlat, 0), 2_000_000);
         c.lead.gpu_p95[2] = u32::MAX;
         assert_eq!(c.lead.gpu_estimate(FrameClass::Spatial, 0), u32::MAX, "saturates");
+    }
+
+    #[test]
+    fn an_unpaced_clock_composes_at_once_for_the_next_vblank() {
+        let mut c = clock(400, 6_000);
+        c.unpaced = true;
+        let now = 1_000 * MS + 3 * P + 5 * MS;
+        // However heavy the frame and busy the queue: at once, for the vblank after now.
+        let mut x = ctx(now, FrameClass::FullFlat);
+        x.gpu_free_at = now + 20 * MS;
+        let act = c.on_damage(&x);
+        assert_eq!(act, TimerAction::Set(now));
+        assert_eq!(c.state, ClockState::Armed { latch: now, target: 1_000 * MS + 4 * P, class: FrameClass::FullFlat });
     }
 
     #[test]

@@ -353,6 +353,11 @@ fn window_view(rect: [f32; 4], w: u32, h: u32) -> ViewGpu {
 #[allow(clippy::too_many_arguments, reason = "the parts of one frame a capture pass reads")]
 pub(super) fn record_captures(enc: &mut FrameEncoder<'_>, caps: &mut Captures, outputs: &[OutputState], o: usize, current: &Region, views: &[Option<ViewFrame>], overlays: &[bool], lists: &[DrawList], time_ns: Ns) -> GpuResult<()> {
     caps.note_damage(o, current);
+    if !enc.capture_pipelines_ready() {
+        // Start-up: the late Prep step is still making the capture formats' pipelines (DR-24).
+        // The requests stay queued and keep the output composing; a later frame records them.
+        return Ok(());
+    }
     for r in caps.take_due(o, !current.is_empty()) {
         let image = match &r.dst {
             Dst::Dmabuf(img) => img.clone(),
@@ -380,7 +385,7 @@ pub(super) fn record_captures(enc: &mut FrameEncoder<'_>, caps: &mut Captures, o
                     gpu.flags |= view_flags::CAPTURE;
                     let view_off = enc.staging().push_pod(std::slice::from_ref(&gpu), 256)?;
                     let list = &lists[vf.id as usize];
-                    let (cmd_off, count) = if list.cmds.is_empty() { (0, 0) } else { (enc.staging().push_pod(&list.cmds, 16)?, list.cmds.len() as u32) };
+                    let cmd_off = if list.cmds.is_empty() { 0 } else { enc.staging().push_pod(&list.cmds, 16)? };
                     let vp = IRect::new(vf.target.x0 - area.x0, vf.target.y0 - area.y0, vf.target.x1 - area.x0, vf.target.y1 - area.y0);
                     let clip = vp.intersect(&full);
                     if clip.is_empty() {
@@ -393,7 +398,7 @@ pub(super) fn record_captures(enc: &mut FrameEncoder<'_>, caps: &mut Captures, o
                     if !overlays[k] {
                         enc.draw_grid(&grid);
                     }
-                    enc.draw_prims(cmd_off, count);
+                    enc.draw_prims_classed(cmd_off, &list.cmds);
                 }
                 enc.end_capture(&image);
                 caps.take_session_damage(r.session, Some(area), full)

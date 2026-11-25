@@ -78,7 +78,7 @@ fn descriptor_type(kind: BindingKind) -> vk::DescriptorType {
 
 impl WorldPipelines {
     /// Creates the set layout and the opaque and ground pipelines. On the Prep thread.
-    pub fn create(gpu: &Gpu, shaders: &WorldShaders) -> GpuResult<WorldPipelines> {
+    pub fn create(gpu: &Gpu, shaders: &WorldShaders, cache: vk::PipelineCache) -> GpuResult<WorldPipelines> {
         let shared = gpu.shared.clone();
         let dev = &shared.device;
         let bindings: Vec<vk::DescriptorSetLayoutBinding> = lince_world::shaders::WORLD_SET
@@ -110,8 +110,8 @@ impl WorldPipelines {
             }
         };
         let mut this = WorldPipelines { shared: shared.clone(), set_layout, layout, opaque: vk::Pipeline::null(), ground: vk::Pipeline::null() };
-        this.opaque = create_pass(dev, layout, &lince_world::shaders::OPAQUE, &shaders.opaque_vs, &shaders.opaque_fs)?;
-        this.ground = create_pass(dev, layout, &lince_world::shaders::GROUND, &shaders.ground_vs, &shaders.ground_fs)?;
+        this.opaque = create_pass(dev, cache, layout, &lince_world::shaders::OPAQUE, &shaders.opaque_vs, &shaders.opaque_fs)?;
+        this.ground = create_pass(dev, cache, layout, &lince_world::shaders::GROUND, &shaders.ground_vs, &shaders.ground_fs)?;
         Ok(this)
     }
 }
@@ -134,7 +134,7 @@ impl Drop for WorldPipelines {
 }
 
 /// One pipeline from a World pass description, for the layer's formats.
-fn create_pass(dev: &ash::Device, layout: vk::PipelineLayout, pass: &PassDesc, vs: &[u32], fs: &[u32]) -> GpuResult<vk::Pipeline> {
+fn create_pass(dev: &ash::Device, cache: vk::PipelineCache, layout: vk::PipelineLayout, pass: &PassDesc, vs: &[u32], fs: &[u32]) -> GpuResult<vk::Pipeline> {
     let module = |words: &[u32]| -> GpuResult<vk::ShaderModule> {
         let info = vk::ShaderModuleCreateInfo::default().code(words);
         // SAFETY: SPIR-V naga produced for this device's features.
@@ -207,7 +207,7 @@ fn create_pass(dev: &ash::Device, layout: vk::PipelineLayout, pass: &PassDesc, v
         .push_next(&mut rendering);
     // SAFETY: every structure `info` references lives until the call returns; the modules and the
     // layout are live objects of this device.
-    let r = unsafe { dev.create_graphics_pipelines(vk::PipelineCache::null(), &[info], None) };
+    let r = unsafe { dev.create_graphics_pipelines(cache, &[info], None) };
     // SAFETY: a module may be destroyed once pipeline creation has returned.
     unsafe {
         dev.destroy_shader_module(vsm, None);

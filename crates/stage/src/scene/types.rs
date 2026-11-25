@@ -225,10 +225,53 @@ pub struct DrawCmd {
     pub first_instance: u32,
 }
 
+/// Vertices of one Edge prim of the Stage's edge stream: its shaft and its arrow head as two
+/// rectangles in one strip (DR-28; the shader's `EDGE_STRIP_FIRST`).
+pub const EDGE_STRIP_VERTICES: u32 = 10;
+/// The first vertex index of the edge strip, which tells the shader which form it draws.
+pub const EDGE_STRIP_FIRST: u32 = 16;
+/// The first vertex index of a command of the proxy stream's boxes (DR-30): it selects the
+/// pipeline specialised to them; the general one draws it the same.
+pub const CLASS_FIRST_RECTS: u32 = 32;
+
+/// Which pipeline draws a command (DR-30): its class, told by its first vertex.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CmdClass {
+    /// Any prims: the ubershader.
+    All,
+    /// The edge stream's arrows.
+    Edges,
+    /// The proxy stream's boxes.
+    Rects,
+}
+
 impl DrawCmd {
+    /// The class of the command, from its first vertex.
+    #[inline]
+    pub fn class(&self) -> CmdClass {
+        match self.first_vertex {
+            EDGE_STRIP_FIRST => CmdClass::Edges,
+            CLASS_FIRST_RECTS => CmdClass::Rects,
+            _ => CmdClass::All,
+        }
+    }
+
     #[inline]
     pub fn quads(block: u16, first: u32, count: u32) -> Self {
         DrawCmd { vertex_count: 4, instance_count: count, first_vertex: 0, first_instance: ((block as u32) << BLOCK_SHIFT) | first }
+    }
+
+    /// A run of the proxy stream: Stage-encoded boxes, drawn by the pipeline specialised to them
+    /// (DR-30).
+    #[inline]
+    pub fn rects(block: u16, first: u32, count: u32) -> Self {
+        DrawCmd { vertex_count: 4, instance_count: count, first_vertex: CLASS_FIRST_RECTS, first_instance: ((block as u32) << BLOCK_SHIFT) | first }
+    }
+
+    /// The Stage's edge stream: each Edge prim as its shaft and its head (DR-28).
+    #[inline]
+    pub fn edges(block: u16, first: u32, count: u32) -> Self {
+        DrawCmd { vertex_count: EDGE_STRIP_VERTICES, instance_count: count, first_vertex: EDGE_STRIP_FIRST, first_instance: ((block as u32) << BLOCK_SHIFT) | first }
     }
 }
 

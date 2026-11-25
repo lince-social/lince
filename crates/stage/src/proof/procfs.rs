@@ -39,6 +39,120 @@ pub fn tasks() -> Vec<TaskStat> {
     out
 }
 
+/// Resident memory of this process, from `/proc/self/status`, KiB.
+#[derive(Clone, Copy, Debug, Default, Serialize)]
+pub struct MemStat {
+    /// Resident now (`VmRSS`): anonymous, file-backed and shared pages, which include the
+    /// GPU's buffers this process has mapped (on an integrated GPU they are system memory).
+    pub rss_kib: u64,
+    /// The largest resident size so far (`VmHWM`).
+    pub peak_kib: u64,
+    pub anon_kib: u64,
+    pub file_kib: u64,
+    pub shmem_kib: u64,
+}
+
+/// Reads this process's resident memory.
+pub fn memory() -> MemStat {
+    let Ok(status) = std::fs::read_to_string("/proc/self/status") else {
+        return MemStat::default();
+    };
+    // The values carry a " kB" suffix.
+    let kib = |key: &str| status.lines().find_map(|l| l.strip_prefix(key)).and_then(|v| v.split_whitespace().next()).and_then(|v| v.parse().ok()).unwrap_or(0);
+    MemStat { rss_kib: kib("VmRSS:"), peak_kib: kib("VmHWM:"), anon_kib: kib("RssAnon:"), file_kib: kib("RssFile:"), shmem_kib: kib("RssShmem:") }
+}
+
+/// One DRM client (an open GPU device file) of this process, as the kernel accounts it in
+/// `/proc/self/fdinfo` (the DRM usage stats of `drm-usage-stats.rst`). A Vulkan device holds one.
+#[derive(Clone, Copy, Debug, Default, Serialize)]
+pub struct DrmClient {
+    pub id: u64,
+    /// Time the render engine spent on this client's work since it was opened.
+    pub render_ns: u64,
+    /// Memory of the buffers this client created or imported, and the part resident now, KiB
+    /// (all memory regions summed).
+    pub total_kib: u64,
+    pub resident_kib: u64,
+    pub shared_kib: u64,
+}
+
+/// A memory size of an fdinfo line: a number and an optional unit (bytes without one).
+fn fdinfo_kib(v: &str) -> u64 {
+    let mut it = v.split_whitespace();
+    let n: u64 = it.next().and_then(|n| n.parse().ok()).unwrap_or(0);
+    match it.next() {
+        Some("KiB") => n,
+        Some("MiB") => n.saturating_mul(1024),
+        Some("GiB") => n.saturating_mul(1024 * 1024),
+        _ => n / 1024,
+    }
+}
+
+/// Parses one fdinfo file; `None` when it is not a DRM client's.
+pub fn parse_drm_fdinfo(text: &str) -> Option<DrmClient> {
+    let mut c = DrmClient::default();
+    let mut is_drm = false;
+    for line in text.lines() {
+        let Some((key, value)) = line.split_once(':') else {
+            continue;
+        };
+        let value = value.trim();
+        if key == "drm-client-id" {
+            c.id = value.parse().ok()?;
+            is_drm = true;
+        } else if key == "drm-engine-render" {
+            c.render_ns = value.split_whitespace().next().and_then(|v| v.parse().ok()).unwrap_or(0);
+        } else if key.starts_with("drm-total-") {
+            // One key per memory region (`system0`, `stolen-system0`, ...): summed.
+            c.total_kib += fdinfo_kib(value);
+        } else if key.starts_with("drm-resident-") {
+            c.resident_kib += fdinfo_kib(value);
+        } else if key.starts_with("drm-shared-") {
+            c.shared_kib += fdinfo_kib(value);
+        }
+    }
+    is_drm.then_some(c)
+}
+
+/// Every DRM client of this process, once each (a client's file may be open under several
+/// descriptors).
+pub fn drm_clients() -> Vec<DrmClient> {
+    let Ok(dir) = std::fs::read_dir("/proc/self/fdinfo") else {
+        return Vec::new();
+    };
+    let mut out: Vec<DrmClient> = Vec::new();
+    for e in dir.filter_map(|e| e.ok()) {
+        let Ok(text) = std::fs::read_to_string(e.path()) else {
+            continue;
+        };
+        if let Some(c) = parse_drm_fdinfo(&text)
+            && !out.iter().any(|o| o.id == c.id)
+        {
+            out.push(c);
+        }
+    }
+    out.sort_by_key(|c| c.id);
+    out
+}
+
+/// The GPU's whole-device counters: milliseconds spent in its deepest idle state (RC6) since boot
+/// and its clock now (MHz), from the first DRM card that reports them. `None` without them.
+pub fn gpu_idle_ms_and_mhz() -> Option<(u64, u32)> {
+    let dir = std::fs::read_dir("/sys/class/drm").ok()?;
+    let mut cards: Vec<std::path::PathBuf> = dir.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("card") && !n.contains('-'))).collect();
+    cards.sort();
+    for card in cards {
+        let rc6 = std::fs::read_to_string(card.join("gt/gt0/rc6_residency_ms")).or_else(|_| std::fs::read_to_string(card.join("power/rc6_residency_ms")));
+        if let Ok(rc6) = rc6
+            && let Ok(ms) = rc6.trim().parse::<u64>()
+        {
+            let mhz = std::fs::read_to_string(card.join("gt_act_freq_mhz")).ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0);
+            return Some((ms, mhz));
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -48,5 +162,21 @@ mod tests {
         let all = tasks();
         assert!(!all.is_empty());
         assert!(all.iter().all(|t| t.tid != 0 && !t.name.is_empty()));
+        let m = memory();
+        assert!(m.rss_kib > 0 && m.peak_kib >= m.rss_kib);
+    }
+
+    #[test]
+    fn parses_a_drm_client() {
+        let text = "pos:\t0\nflags:\t02100002\ndrm-driver:\ti915\ndrm-client-id:\t4868\ndrm-total-system0:\t347016 KiB\ndrm-shared-system0:\t16 MiB\n\
+                    drm-resident-system0:\t268588 KiB\ndrm-total-stolen-system0:\t0\ndrm-engine-render:\t257996549564 ns\ndrm-engine-copy:\t0 ns\n";
+        let c = parse_drm_fdinfo(text).expect("a DRM client");
+        assert_eq!(c.id, 4868);
+        assert_eq!(c.render_ns, 257_996_549_564);
+        assert_eq!(c.total_kib, 347_016);
+        assert_eq!(c.resident_kib, 268_588);
+        assert_eq!(c.shared_kib, 16 * 1024);
+        assert!(parse_drm_fdinfo("pos:\t0\nflags:\t0\n").is_none(), "not a DRM file");
+        assert_eq!(fdinfo_kib("2048"), 2, "no unit: bytes");
     }
 }

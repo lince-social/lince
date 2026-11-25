@@ -75,6 +75,30 @@ const TIMELINE_WAIT: Opcode = opcode::read_write::<TimelineWait>(b'd', 0xCA);
 const TIMELINE_SIGNAL: Opcode = opcode::read_write::<TimelineArray>(b'd', 0xCD);
 const EVENTFD: Opcode = opcode::read_write::<EventFd>(b'd', 0xCF);
 
+/// `linux/sync_file.h`: `struct sync_set_deadline`.
+#[repr(C)]
+#[allow(dead_code, reason = "the kernel reads these fields through the ioctl's pointer")]
+struct SetDeadline {
+    deadline_ns: u64,
+    pad: u64,
+}
+
+// `SYNC_IOC_SET_DEADLINE`: _IOW(SYNC_IOC_MAGIC '>', 5, struct sync_set_deadline), Linux 6.4.
+const SET_DEADLINE: Opcode = opcode::write::<SetDeadline>(b'>', 5);
+
+/// Tells the driver when the work behind sync file `fd` must be done: `deadline_ns` on
+/// `CLOCK_MONOTONIC` (a frame's target vblank). A display commit with this fence as its input
+/// fence sets the same deadline in the kernel; a headless or nested host does not, so the Stage
+/// sets it itself (DR-25). Drivers use it to raise the GPU's clock for work that would otherwise
+/// finish late (i915 boosts the request). Fails harmlessly on a kernel without the call.
+pub fn set_fence_deadline(fd: BorrowedFd<'_>, deadline_ns: u64) -> io::Result<()> {
+    let arg = SetDeadline { deadline_ns, pad: 0 };
+    // SAFETY: SYNC_IOC_SET_DEADLINE reads one `sync_set_deadline` through the pointer; `arg`
+    // lives for the call; a file that is not a sync file answers ENOTTY.
+    unsafe { ioctl(fd, rustix::ioctl::Setter::<SET_DEADLINE, SetDeadline>::new(arg)) }?;
+    Ok(())
+}
+
 /// The DRM render node the Stage's device answers to, for syncobj calls.
 #[derive(Debug)]
 pub struct DrmSync {

@@ -94,7 +94,7 @@ fn start_with(centre: [f64; 2], size: [f32; 2], camera: ([f64; 2], f64), kind: K
         c.w.schema = catalogue();
         // `LINCE_CONTENT_BASELINE`: the plain build queue, one transaction per unit (to measure).
         if std::env::var_os("LINCE_CONTENT_BASELINE").is_some() {
-            c.sched = lince_content::content::Sched { newest_first: false, units_per_txn_ns: 0 };
+            c.sched = lince_content::content::Sched { newest_first: false, units_per_txn_ns: 0, promote_dwell_ns: 0 };
         }
         let tools = Tools::install(&mut c.w);
         c.w.add_item(item, "Tool", tools.builder(kind));

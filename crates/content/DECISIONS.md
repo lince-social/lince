@@ -312,6 +312,13 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   (8,192, older halves dropped) with run totals (`turns_total`, `busy_ns`, `txns_total`).
   `Content::sched` keeps the plain queue switchable for measurement.
 
+- **C-61 — An item is built once its Live demand has lasted 100 ms** (`Sched::promote_dwell_ns`;
+  the stage double builds at once). A card that only sweeps through the view (a layout in
+  motion, a fast pan) is never built; the release grace (2 s) is the other side of the same
+  hysteresis. On the 1,000-card relation view with the real Stage and Dynamics (40 s, debug):
+  207 builds and 85 releases became 70 builds and none, and 345 turns 282. The Stage's
+  demand already leads drawing by a zoom step and a 25 % margin, which covers the dwell.
+
 ## Not built in this round
 
 Static template layout (C-11); user compositions and their expression programs; Markdown

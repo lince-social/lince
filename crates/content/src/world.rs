@@ -110,6 +110,8 @@ pub struct Item {
     pub serial_dirty: bool,
     /// Live demand ended at this time; released 2 s later.
     pub release_at: Option<u64>,
+    /// When its Live demand began (it is built once that demand has lasted the promotion dwell).
+    pub live_at: Option<u64>,
 }
 
 impl Item {
@@ -136,6 +138,7 @@ impl Item {
             props: Vec::new(),
             serial_dirty: false,
             release_at: None,
+            live_at: None,
         }
     }
 

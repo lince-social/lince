@@ -52,7 +52,7 @@ Measured (the measuring lock, reference machine, debug of the content crates unl
 | 20,000-row list | 76 rows exist; 1,975 rebinds from the pool; no blank frame | the same run |
 | 1,000-card relation view | median 5.81 ms Content time (spread 3.65) | `components/examples/measure`, scale 0.45, 168 built, 10:00 |
 | A typed edit reaching N cards | 29.6 / 67.3 / 437.5 µs per key for 1 / 10 / 100 cards | the same run |
-| 1,000-card relation view on the real Stage and Dynamics, over 40 s | Content busy 244 ms (newest-first, gathered) vs 263 ms (plain queue); 445 items built, 339 released; transactions 84–118 in the first second, under 25/s while the layout moves, 0 from about 28 s; the Stage still composing 30–240 frames/s at 40 s (the layout keeps moving) | debug, null host, `relation_view_timeline`, load ~10–15, 20:40 (not under the lock) |
+| 1,000-card relation view on the real Stage and Dynamics, over 40 s | plain queue: 207 items built, 85 released, 345 turns, 104 ms busy; newest-first, gathered, 100 ms promotion dwell: 70 built, 0 released, 282 turns, 180 ms busy (busy time is noisy here); transactions stop within the first seconds after the dwell, while the Stage still composes 200+ frames/s at 40 s (the layout keeps moving) | debug, null host, `relation_view_timeline`, loaded machine, 21:25 (not under the lock) |
 
 ## Uncommitted or half-done
 

@@ -28,6 +28,8 @@ use std::sync::Arc;
 pub const UNIT_NS: u64 = 500_000;
 /// Deferred units gathered into one transaction, at most (`02a` §1.2 step 8).
 pub const UNITS_PER_TXN_NS: u64 = 4_000_000;
+/// How long Live demand lasts before the item is built (see [`Sched::promote_dwell_ns`]).
+pub const PROMOTE_DWELL_NS: u64 = 100_000_000;
 /// Budget for backend messages per turn (`02a` §1.2 step 3).
 pub const BUS_BUDGET_NS: u64 = 2_000_000;
 /// Live demand that ended this long ago releases the presentation (`02b` §4.2).
@@ -57,11 +59,14 @@ pub struct Sched {
     pub newest_first: bool,
     /// Deferred units gathered into one transaction, at most this long; 0: one per unit.
     pub units_per_txn_ns: u64,
+    /// An item is built once its Live demand has lasted this long: a card that only sweeps
+    /// through the view (a layout in motion, a fast pan) is never built (0: at once).
+    pub promote_dwell_ns: u64,
 }
 
 impl Default for Sched {
     fn default() -> Self {
-        Sched { newest_first: true, units_per_txn_ns: UNITS_PER_TXN_NS }
+        Sched { newest_first: true, units_per_txn_ns: UNITS_PER_TXN_NS, promote_dwell_ns: PROMOTE_DWELL_NS }
     }
 }
 
@@ -173,6 +178,11 @@ impl Content {
             UiEvent::Demand { item, level, .. } => {
                 let now = w.now_ns;
                 if let Some(it) = w.items.get_mut(&item) {
+                    if level == Lod::Live && it.demand != Lod::Live {
+                        it.live_at = Some(now_ns());
+                    } else if level != Lod::Live {
+                        it.live_at = None;
+                    }
                     it.demand = level;
                     if level == Lod::Live {
                         it.release_at = None;
@@ -695,21 +705,46 @@ impl Content {
     pub fn unit(&mut self) -> bool {
         self.take_wanted();
         let t0 = now_ns();
+        let mut waiting = Vec::new();
         while let Some(item) = self.deferred.pop_front() {
-            let live = self.w.items.get(&item).is_some_and(|i| i.demand == Lod::Live);
-            if live {
-                self.w.build_item(item);
+            match self.due(item, t0) {
+                // No longer asked for: dropped.
+                None => {}
+                Some(false) => waiting.push(item),
+                Some(true) => self.w.build_item(item),
             }
             if now_ns() - t0 >= UNIT_NS {
                 break;
             }
         }
-        !self.deferred.is_empty()
+        // Those still within their dwell keep their place at the front.
+        for item in waiting.into_iter().rev() {
+            self.deferred.push_front(item);
+        }
+        self.deferred_due()
+    }
+
+    /// Whether `item` should be built at `now`: `None` if it is no longer demanded Live,
+    /// `Some(false)` while its Live demand is younger than the promotion dwell.
+    fn due(&self, item: ItemId, now: u64) -> Option<bool> {
+        let it = self.w.items.get(&item).filter(|i| i.demand == Lod::Live)?;
+        Some(it.live_at.is_none_or(|t| now.saturating_sub(t) >= self.sched.promote_dwell_ns))
+    }
+
+    /// Whether some deferred item can be built (or dropped) now.
+    pub fn deferred_due(&self) -> bool {
+        let now = now_ns();
+        self.deferred.iter().any(|&i| self.due(i, now) != Some(false))
+    }
+
+    /// When the next waiting item's dwell ends.
+    fn next_due(&self) -> Option<u64> {
+        self.deferred.iter().filter_map(|i| self.w.items.get(i)?.live_at.map(|t| t + self.sched.promote_dwell_ns)).min()
     }
 
     /// Whether deferred work waits.
     pub fn has_work(&self) -> bool {
-        !self.deferred.is_empty() || !self.w.wants_build.is_empty() || !self.bus.is_empty() || self.w.rt.pending()
+        self.deferred_due() || !self.w.wants_build.is_empty() || !self.bus.is_empty() || self.w.rt.pending()
     }
 
     /// Items declared with Live demand already given (C-44) wait for a build like any other.
@@ -735,7 +770,7 @@ impl Content {
                 ends.heartbeat.end();
                 // A pending release (`02b` §4.2: 2 s after Live demand ends) is the only timer
                 // Content has; with none, it parks until something arrives.
-                match self.w.items.values().filter_map(|i| i.release_at).min() {
+                match self.w.items.values().filter_map(|i| i.release_at).chain(self.next_due()).min() {
                     Some(t) => std::thread::park_timeout(std::time::Duration::from_nanos(t.saturating_sub(now_ns()).max(1_000_000))),
                     None => std::thread::park(),
                 }
@@ -777,7 +812,7 @@ impl Content {
             // Deferred units while no input waits; each unit's work is published.
             // Deferred units while no input waits, gathered into one transaction per frame's worth
             // of work (at most 4 ms), so building many items costs few transactions.
-            while ends.ui_rx.is_empty() && !self.stop && !self.deferred.is_empty() {
+            while ends.ui_rx.is_empty() && !self.stop && self.deferred_due() {
                 ends.heartbeat.begin(unit_label, now_ns());
                 let t0 = now_ns();
                 while self.unit() && ends.ui_rx.is_empty() && now_ns() - t0 < self.sched.units_per_txn_ns {}

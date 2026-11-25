@@ -1,0 +1,246 @@
+//! Content's cost under heavy, varied load (the owner's priority: interface speed). No GPU;
+//! Content's time only (the stage double's work is excluded); a counting allocator for memory.
+//!
+//! 1. A 20,000-row list scrolled by the wheel: Content time per scroll event, rows built and
+//!    rebound, computations per event.
+//! 2. A long document: 5,000 paragraphs of varied length in a measured list, read upward by the
+//!    wheel (rows measured as they come, anchoring corrections).
+//! 3. Typing in a field while 1,000 cards are live: Content time and computations per keystroke.
+//! 4. A relation view of 1,000 cards on a zoom sweep (0.2 → 1.2 → 0.2): Content time per step,
+//!    items built and released.
+//! 5. Memory per live card: bytes held per template card once built.
+//!
+//! `cargo run -p lince-components --profile fast --example load`
+
+use lince_components::card::{CardDef, Property};
+use lince_components::protein::{ProteinDef, View};
+use lince_components::{Kind, Tools};
+use lince_content::bus::{Body, Envelope, FieldCatalogue, Patch, Row, Snapshot, Value};
+use lince_content::harness::{headless_content, StageDouble};
+use lince_content::list::{ListDef, RowBuilder};
+use lince_content::reactive::RtExt;
+use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
+use lince_content::style::{rgba, LayoutStyle, Sizing, TextStyle, Visual};
+use lince_content::text::face_from_bytes;
+use lince_content::vocab::Lod;
+use lince_content::world::{FieldBinding, World};
+use smallvec::smallvec;
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::rc::Rc;
+use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::Arc;
+
+/// Bytes held by the process's heap, for memory per card.
+struct Counting;
+static HELD: AtomicIsize = AtomicIsize::new(0);
+// SAFETY: every call is forwarded to the system allocator unchanged; only a counter is kept.
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+        HELD.fetch_add(l.size() as isize, Ordering::Relaxed);
+        // SAFETY: forwarded to the system allocator with the same layout.
+        unsafe { System.alloc(l) }
+    }
+    unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+        HELD.fetch_sub(l.size() as isize, Ordering::Relaxed);
+        // SAFETY: `p` came from `alloc` with this layout.
+        unsafe { System.dealloc(p, l) }
+    }
+    unsafe fn realloc(&self, p: *mut u8, l: Layout, n: usize) -> *mut u8 {
+        HELD.fetch_add(n as isize - l.size() as isize, Ordering::Relaxed);
+        // SAFETY: forwarded with the layout `p` was allocated with.
+        unsafe { System.realloc(p, l, n) }
+    }
+}
+#[global_allocator]
+static ALLOC: Counting = Counting;
+
+const LATO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"));
+
+fn double(output: [f32; 2]) -> StageDouble {
+    let mut db = lince_content::text::FontDb::default();
+    db.push(face_from_bytes(Arc::new(LATO.to_vec()), 0).unwrap());
+    let (c, block) = headless_content(Arc::new(db)).unwrap();
+    let mut d = StageDouble::new(c, block, output);
+    d.w().schema = FieldCatalogue::new(&[("head", 1), ("body", 2), ("quantity", 3), ("kind", 4), ("slug", 5), ("links", 16)]);
+    d
+}
+
+fn ink(size: f32) -> TextStyle {
+    TextStyle { face: 0, size, line_height: 1.3, colour: rgba(20, 22, 28, 255) }
+}
+
+/// Median, 95th percentile and maximum, in µs.
+fn spread(mut v: Vec<f64>) -> (f64, f64, f64) {
+    v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let at = |q: f64| v[((v.len() as f64 - 1.0) * q).round() as usize];
+    (at(0.5), at(0.95), *v.last().unwrap())
+}
+
+/// Content time of one input, µs, and the computations it ran.
+fn timed(d: &mut StageDouble, f: impl FnOnce(&mut StageDouble)) -> (f64, u64) {
+    let c0 = d.content_ns;
+    let r0 = d.c.w.rt.stats.runs;
+    f(d);
+    d.pump();
+    ((d.content_ns - c0) as f64 / 1e3, d.c.w.rt.stats.runs - r0)
+}
+
+fn list_scroll() -> String {
+    let mut d = double([1280.0, 800.0]);
+    d.w().add_item(1, "Files", Rc::new(|w: &mut World, _, root| {
+        let build: RowBuilder = Rc::new(|w: &mut World, list: NodeIdx, index| {
+            let row = w.owner_node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(24.0)).gap(8.0).pad(4.0), Visual::NONE);
+            w.bound_label(row, LayoutStyle::default(), ink(13.0), move |w| format!("file_{:05}.txt", w.get(index)).into());
+            w.bound_label(row, LayoutStyle::default(), ink(11.0), move |w| format!("{} KB", w.get(index) * 7 % 997).into());
+            row
+        });
+        w.list(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual { fill: rgba(250, 250, 252, 255), ..Visual::NONE }, ListDef { count: 20_000, row_h: 24.0, estimate: None }, build);
+    }));
+    d.place(1, [0.0, 0.0], [400.0, 720.0], Lod::Live);
+    d.pump();
+    let mut t = Vec::new();
+    let mut runs = Vec::new();
+    for _ in 0..400 {
+        let (us, r) = timed(&mut d, |d| {
+            d.wheel([200.0, 300.0], 240.0);
+        });
+        t.push(us);
+        runs.push(r as f64);
+    }
+    let (m, p95, max) = spread(t);
+    let (rm, _, rmax) = spread(runs);
+    let l = d.c.w.lists.values().next().unwrap();
+    format!("20,000-row list, 400 wheel steps of 240 px: median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs of Content time per step; computations median {rm:.0}, max {rmax:.0}; {} rows exist, {} rebinds, blank frames {}", l.rows.len(), l.stats.rebound, d.stats.blank_frames)
+}
+
+fn long_document() -> String {
+    let mut d = double([1280.0, 800.0]);
+    d.w().add_item(1, "Document", Rc::new(|w: &mut World, _, root| {
+        let build: RowBuilder = Rc::new(|w: &mut World, list: NodeIdx, index| {
+            let row = w.owner_node(list, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).pad(6.0), Visual::NONE);
+            w.bound_label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), ink(14.0), move |w| {
+                let i = w.get(index);
+                let words = 8 + (i * 37) % 120;
+                (0..words).map(|k| if k % 11 == 0 { "paragraph" } else { "word" }).collect::<Vec<_>>().join(" ").into()
+            });
+            row
+        });
+        let est = |_: u32| 60.0;
+        w.list(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, ListDef { count: 5_000, row_h: 60.0, estimate: Some(&est) }, build);
+    }));
+    d.place(1, [0.0, 0.0], [640.0, 720.0], Lod::Live);
+    d.pump();
+    let list = *d.c.w.lists.keys().next().unwrap();
+    d.w().list_scroll_to(list, 4_000);
+    d.pump();
+    let mut t = Vec::new();
+    for _ in 0..300 {
+        let (us, _) = timed(&mut d, |d| {
+            d.wheel([300.0, 300.0], -240.0);
+        });
+        t.push(us);
+    }
+    let (m, p95, max) = spread(t);
+    let l = &d.c.w.lists[&list];
+    format!("5,000-paragraph document read upward, 300 steps of 240 px: median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs per step; {} anchoring corrections, blank frames {}", l.stats.adjusts, d.stats.blank_frames)
+}
+
+fn typing_with_cards() -> String {
+    let mut d = double([40_000.0, 40_000.0]);
+    let tools = Tools::install(d.w());
+    let def = CardDef { width: 240.0, properties: vec![Property::text("head"), Property::text("quantity")], delete: false };
+    let tpl = lince_components::card::compile(d.w(), &def, None);
+    for r in 1..=1000u64 {
+        d.w().store_patch(&Patch { record: r, rev: 1, field: 1, value: Value::Text(format!("Card {r}").into()) });
+        d.w().store_patch(&Patch { record: r, rev: 1, field: 3, value: Value::Int(-1) });
+        let item = r as u32 + 10;
+        d.w().add_item(item, "Card", Rc::new(move |w: &mut World, _, root| {
+            w.instantiate(tpl, root, r);
+        }));
+        d.place(item, [(r % 40) as f32 * 260.0, (r / 40) as f32 * 120.0], [240.0, 110.0], Lod::Live);
+    }
+    let _ = tools;
+    d.w().store_patch(&Patch { record: 5000, rev: 1, field: 1, value: Value::Text("".into()) });
+    d.w().add_item(1, "Form", Rc::new(|w: &mut World, _, root| {
+        let f = w.field(root, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), Visual { fill: rgba(255, 255, 255, 255), ..Visual::NONE }, ink(14.0), FieldBinding::Cell { record: 5000, field: 1 }, false);
+        w.semantics(f, Semantics { role: Role::TextInput, name: Some("Note".into()), ..Default::default() });
+    }));
+    d.place(1, [0.0, 0.0], [400.0, 40.0], Lod::Live);
+    d.pump();
+    let live = d.c.w.items.values().filter(|i| i.is_live()).count();
+    d.attach();
+    d.click(Role::TextInput, "Note").unwrap();
+    let mut t = Vec::new();
+    let mut runs = Vec::new();
+    for ch in "the quick brown fox jumps over the lazy dog ".repeat(5).chars() {
+        let (us, r) = timed(&mut d, |d| d.type_keys(&ch.to_string()));
+        t.push(us);
+        runs.push(r as f64);
+    }
+    let (m, p95, max) = spread(t);
+    let (rm, _, rmax) = spread(runs);
+    format!("typing in a field while {live} items are live: median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs per key; computations per key median {rm:.0}, max {rmax:.0}")
+}
+
+fn zoom_sweep() -> String {
+    let mut d = double([1920.0, 1080.0]);
+    let tools = Tools::install(d.w());
+    let mut def = ProteinDef::new("Relations", "graph", 7);
+    def.view = View::Cards;
+    def.columns = 25;
+    def.card = CardDef { width: 240.0, properties: vec![Property::text("head"), Property::text("quantity")], delete: false };
+    d.w().add_item(1, "Relations", tools.builder(Kind::ProteinArea(def)));
+    d.place(1, [0.0, 0.0], [600.0, 60.0], Lod::Live);
+    d.pump();
+    let rows: Vec<Row> = (1..=1000u64).map(|r| Row { key: r, record: r, rev: 1, values: smallvec![(1, Value::Text(format!("Node {r}").into())), (3, Value::Int(-1))] }).collect();
+    let keys: Vec<u64> = (1..=1000).collect();
+    d.c.bus.push_back(Envelope { stamp: 1, body: Body::Snapshot(Box::new(Snapshot { sub: 7, rev: 1, total: 1000, keys: Arc::from(keys), window: 0..1000, rows: Arc::from(rows) })) });
+    d.zoom = 0.2;
+    d.pump();
+    let (b0, r0) = (d.c.w.stats.items_built, d.c.w.stats.items_released);
+    let mut t = Vec::new();
+    let steps: Vec<f32> = (0..50).map(|k| 0.2 + k as f32 * 0.02).chain((0..50).map(|k| 1.2 - k as f32 * 0.02)).collect();
+    for z in steps {
+        let (us, _) = timed(&mut d, |d| {
+            d.zoom = z;
+            d.relevel();
+        });
+        t.push(us);
+    }
+    let (m, p95, max) = spread(t);
+    format!("1,000 cards on a zoom sweep 0.2 → 1.2 → 0.2 in 100 steps: median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs per step; {} items built, {} released", d.c.w.stats.items_built - b0, d.c.w.stats.items_released - r0)
+}
+
+fn memory_per_card() -> String {
+    let mut d = double([40_000.0, 40_000.0]);
+    let def = CardDef { width: 240.0, properties: vec![Property::text("head"), Property::text("quantity")], delete: false };
+    let tpl = lince_components::card::compile(d.w(), &def, None);
+    for r in 1..=1000u64 {
+        d.w().store_patch(&Patch { record: r, rev: 1, field: 1, value: Value::Text(format!("Card {r}").into()) });
+        d.w().store_patch(&Patch { record: r, rev: 1, field: 3, value: Value::Int(-1) });
+    }
+    d.pump();
+    let before = HELD.load(Ordering::Relaxed);
+    for r in 1..=1000u64 {
+        let item = r as u32 + 10;
+        d.w().add_item(item, "Card", Rc::new(move |w: &mut World, _, root| {
+            w.instantiate(tpl, root, r);
+        }));
+        d.place(item, [(r % 40) as f32 * 260.0, (r / 40) as f32 * 120.0], [240.0, 110.0], Lod::Live);
+    }
+    d.pump();
+    let after = HELD.load(Ordering::Relaxed);
+    let nodes = d.c.w.rt.live().signals;
+    format!("memory per live card: {:.1} KB held per card once built (1,000 cards, rows, text layouts, chunks; {} live signals in all)", (after - before) as f64 / 1000.0 / 1024.0, nodes)
+}
+
+fn main() {
+    for run in 0..3 {
+        println!("run {run}:");
+        println!("  {}", list_scroll());
+        println!("  {}", long_document());
+        println!("  {}", typing_with_cards());
+        println!("  {}", zoom_sweep());
+        println!("  {}", memory_per_card());
+    }
+}

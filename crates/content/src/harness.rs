@@ -294,6 +294,29 @@ impl StageDouble {
         }
     }
 
+    /// The view changed (its zoom, its size): every item's level is worked out again and the
+    /// changes are sent as `Demand` (a zoom sweep, measured).
+    pub fn relevel(&mut self) {
+        let ids: Vec<ItemId> = self.items.keys().copied().collect();
+        for id in ids {
+            let level = self.level_of(id);
+            let (size, cur) = match self.items.get_mut(&id) {
+                Some(it) => {
+                    let cur = it.level;
+                    it.level = level;
+                    (it.size, cur)
+                }
+                None => continue,
+            };
+            if cur == Lod::Hidden && level != Lod::Hidden {
+                self.queue.push_back(UiEvent::Configure { item: id, size_serial: 1, size, px_per_logical: 1.0 });
+            }
+            if cur != level {
+                self.queue.push_back(UiEvent::Demand { item: id, level, scale: self.zoom });
+            }
+        }
+    }
+
     /// The level of detail the double's view asks of an item (`04c` C3).
     fn level_of(&self, id: ItemId) -> Lod {
         let Some(it) = self.items.get(&id) else {
@@ -996,7 +1019,9 @@ pub fn headless_content(fonts: Arc<lince_wire::FontDb>) -> Result<(Content, Arc<
     let (_, fonts_w) = lince_wire::PlainTable::new::<lince_wire::FontInstGpu>(256);
     let (_, glyphs) = lince_wire::PlainTable::new::<lince_wire::GlyphInfo>(16_384);
     let grants = lince_wire::ContentGrants { block_index: 0, block: grant, styles, font_insts: fonts_w, glyph_info: glyphs };
-    let c = Content::new(grants, fonts)?;
+    let mut c = Content::new(grants, fonts)?;
+    // The double builds what is demanded at once: tests read the result after one pump.
+    c.sched.promote_dwell_ns = 0;
     let _ = hit_flags::CLICK;
     Ok((c, block))
 }

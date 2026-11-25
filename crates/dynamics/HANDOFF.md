@@ -39,12 +39,17 @@ file does not repeat them.
 
 ## State (24 November, round 2)
 
-Built and tested: everything in the table. 45 unit tests and 57 integration tests pass on the
+Built and tested: everything in the table. 44 unit tests and 58 integration tests pass on the
 default build (planar engine for flat worlds); round 1 also ran the whole suite on rapier alone
 (`--no-default-features --features f64,block-solver`).
 
-Round 2, what changed and why (figures: the measurements section of `DECISIONS.md` and
-`.agents/reports/interface-architecture/measurements/2026-11-24-dynamics-round2/`):
+Round 2 figures (quiet window, 25 November; `DECISIONS.md` "Round 2 measurements",
+`.agents/reports/interface-architecture/measurements/2026-11-25-dynamics-round2/`): H1 0.920 ms
+per step (11 % of a core while warm; round 1 2.23 ms); H1 at 2,048 cards 2.68 ms; a drag through
+1,000 linked cards moves 92 cards and rests 2.63 s after the release (single heat: 1,000 cards,
+11.0 s), 0.65 s of thread CPU (4.44 s); snapshot assembly and merging 0.01–0.02 ms per tick.
+
+Round 2, what changed and why:
 
 - **Layout force pass** (D-32): a neighbour list kept across steps; one root and one division per
   pair; exact law.
@@ -59,8 +64,11 @@ Round 2, what changed and why (figures: the measurements section of `DECISIONS.m
 - **Local reheat** (D-37, approved, `05u` #39): a card held, moved, resized, rescaled or given
   another Record warms only the cards within its reach and its linked neighbours; global causes
   warm all. A drag through 1,000 linked cards moves about 130 cards instead of 1,000 and costs a
-  quarter of the thread's CPU; the time to rest after the release is still R49's cooling of the
-  warm cards (about 10.7 s).
+  quarter of the thread's CPU.
+- **A drag's warmth fades within a second** (D-38, asked by the coordinator): rest soon after a
+  release instead of after R49's 9.6 s; size, scale and Record changes keep the Area's cooling.
+- **Jams rest** (D-33): recovery alone keeps a body awake at most half a second and a sleeping
+  body wakes only for real motion, so a pile recovery cannot clear sleeps (as rapier leaves it).
 - **Static colliders** (D-35): boxes, meshes and height grids on rapier, routed from
   `DynCmd::SetStatic` (wire 2877a285); tested in a world and through the thread's routing.
 - **Trace** (D-36): `LINCE_DYNAMICS_TRACE=1`.
@@ -120,9 +128,10 @@ causes), `StaticShape`, `StaticId`. The wire's dynamics vocabulary is re-exporte
 
 ## Next steps, in order
 
-1. The time to rest after a local disturbance: today R49's cooling (9.6 s at the default rate)
-   bounds it even with local reheat. Options for the owner: a faster schedule for local heat, or
-   letting a warm card that has stopped sleep.
+1. Many cards changing size right after they are shown (natural sizes arriving late) jam the
+   layout: R49's strongest repulsion meets deep overlaps and cards fly at thousands of units per
+   second (rapier too). Best fixed upstream (natural sizes before the batch settles); here, a cap
+   on layout-driven speed, or a softer law for overlapping pairs, would tame it.
 2. H1's random start leaves pairs of cards that began on top of each other locked under the
    layout's compression (the product does not spawn that way, but a `Move` onto another card
    could); a recovery that can switch a deep contact's axis when its own is blocked would free

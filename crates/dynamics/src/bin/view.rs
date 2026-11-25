@@ -9,7 +9,7 @@
 //! frames with motion, and the thread's steps.
 //!
 //! Usage: `dynamics-view [--cards N] [--links M] [--ticks K] [--resize-window S | --no-resize]
-//! [--drag S] [--max S] [--world-only] [--json]`
+//! [--drag S [--drop]] [--max S] [--world-only] [--json]`
 //! With `LINCE_DYNAMICS_TRACE=1` the thread prints its trace (heat, restarts by cause, commands).
 
 use lince_dynamics::{AreaSpec, BodyKind, BodySpec, Config, DynCmd, DynEvent, GraphLayout, Outbox, Pose, Reach, World, WorldCmd, WorldSettings, local_links, spawn};
@@ -151,6 +151,9 @@ fn main() {
     // dragged 1,200 units along a diagonal over S seconds at 60 Hz (as the Program's drag through
     // the cluster), then let go.
     let drag_s: f64 = arg("--drag").and_then(|v| v.parse().ok()).unwrap_or(0.0);
+    // `--drop`: the pointer stops at the end and the card is let go a quarter second later (no
+    // throw); without it the card is let go moving (thrown, D-10).
+    let drop = std::env::args().any(|a| a == "--drop");
     let json = std::env::args().any(|a| a == "--json");
 
     let mut rng = Lcg(0x5eed_0002);
@@ -243,7 +246,7 @@ fn main() {
         {
             let t = ((now - began) / drag_s).min(1.0);
             ends.cmd.send(DynCmd::Hold { row, target: Pose::flat(from[0] + 848.5 * t, from[1] + 848.5 * t) });
-            if t >= 1.0 {
+            if t >= 1.0 && (!drop || now - began >= drag_s + 0.25) {
                 ends.cmd.send(DynCmd::Release { row });
                 released_s = Some(now);
             }

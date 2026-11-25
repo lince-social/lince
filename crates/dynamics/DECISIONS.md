@@ -283,7 +283,10 @@ something that stands in until a later step.
   its own velocity and its net motion (recovery included) are below the sleep speed, but
   recovery alone keeps it awake at most half a second (150 units at the recovery speed): a jam
   that recovery cannot clear is left as it is, as rapier leaves it (whose sleep sees only
-  velocity), so the pile rests instead of being pushed about for ever. Found with 1,000 cards
+  velocity), so the pile rests instead of being pushed about for ever; and a sleeping body
+  wakes only when its partner really moves (its own velocity above the sleep speed: a dragged,
+  falling or laid-out card), else it is immovable in that contact, so recovery does not keep
+  waking a pile's neighbours. Found with 1,000 cards
   all changing height within 5 s of being shown: before, about 960 stayed awake past 40 s;
   rapier rested 1 s after the heat was cut with 258 pairs still overlapping (mean 9.9 units).
 
@@ -370,3 +373,24 @@ design's estimate of pairs): the next thing to make cheaper if headroom is wante
 The difference between the two quiet windows (5.05 and 6.49 ms for the same rapier configuration)
 is the machine: the same thermal ceiling, a different desktop load. Only figures from one window are
 compared with each other.
+
+## Round 2 measurements
+
+Quiet window, 25 November 18:51–18:55 (`measurements/2026-11-25-dynamics-round2/`: quiet after
+31 s, load average 2.9, package 59 °C; release builds; three runs per configuration,
+round-robin; median, spread = (max − min) ÷ median). Code: 21cecd57.
+
+| Workload | Median (runs) | Spread | Other |
+| --- | --- | --- | --- |
+| H1, 1,000 cards, 2,000 links: mean step | **0.920 ms** (0.938, 0.920, 0.911) | 3 % | p95 1.63, p99 1.88; forces 0.34, solver 0.52; **11 % of a core while warm** (round 1: 2.23 ms, 27 %) |
+| H1 at the cap, 2,048 cards, 4,096 links: mean step | **2.68 ms** (2.72, 2.68, 2.66) | 2 % | p99 5.3; forces 0.98, solver 1.57; 32 % of a core while warm |
+| Snapshot per tick (1,000 / 2,048 rows) | 0.010 / 0.021 ms assembly, 0.008 / 0.018 ms merging a skipped one | | |
+| A drag through 1,000 linked cards, single heat: rest after the release | 11.02 s (11.02, 11.25, 11.02) | 2 % | 1,000 cards moved; 4.44 s of thread CPU from the drag's start |
+| The same drag, local reheat and D-38: rest after the release | **2.63 s** (2.63, 2.63, 2.63) | 0 % | **92 cards moved; 0.65 s of thread CPU** |
+| The relation view, natural sizes over 5 s after showing: rest after the last | 26.2 s (19.7, 26.2, 30.5) | | 7.5 s of thread CPU; a jam scenario (see D-33) |
+
+H1 at 2,048 starts its cards in the same 8,000 × 5,000 box as at 1,000, twice as dense. The
+2.6 s after a release are the drag's warmth fading (1 s), damping bringing the last cards under
+the sleep speed (about 0.9 s) and the half second of stillness before sleep; a release without a
+throw rests as fast. Shorter would take a shorter stillness or more damping as the warmth fades.
+

@@ -75,6 +75,17 @@ impl NullHost {
         let presented = vec![0; outs.len()];
         Ok(NullHost { descs, outs, presented })
     }
+
+    /// Changes what output `o` describes (its mode, scale or phase), as a mode set would; the
+    /// Stage hears of it from `HostEvent::OutputChanged` (tests of P-2).
+    pub fn set_output(&mut self, o: usize, desc: OutputDesc) {
+        if let (Some(d), Some(out)) = (self.descs.get_mut(o), self.outs.get_mut(o)) {
+            out.width = desc.width;
+            out.height = desc.height;
+            out.period_ns = desc.period_ns.max(1);
+            *d = desc;
+        }
+    }
 }
 
 impl Host for NullHost {

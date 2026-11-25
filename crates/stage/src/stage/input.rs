@@ -21,13 +21,15 @@ use crate::input::keyboard::{KEY_ESCAPE, Keyboard, KeymapError};
 pub use crate::input::programs::{PadGesture, PointerConstraint, TouchPhase};
 use crate::input::programs::confine;
 use crate::input::route::{Delivery, Ordered, Router};
+use crate::host::{CursorImage, CursorUpdate, HostEvent, OutputDesc};
 pub use crate::input::route::Target;
 use crate::measure::InputClass;
 use crate::shell::placements::{ContentRef, Row};
 use crate::shell::view::Lod;
 use crate::time::{Ns, now_ns};
-use lince_wire::{CursorShape, FocusRequest, HitMap, ImeState, InputSeq, ItemId, Mods, NodeRef, PointerKind, PointerSource, UiEvent, WindowId, button, hit_flags};
+use lince_wire::{CursorShape, FocusRequest, HitMap, ImeState, InputSeq, ItemId, Mods, NodeRef, PenSample, PointerKind, PointerSource, UiEvent, WindowId, button, hit_flags};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 /// Where a scroll comes from (`wl_pointer.axis_source`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -183,8 +185,8 @@ pub struct ProgramInput {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum RoutedEv {
     Key { keysym: u32, code: u32, pressed: bool, repeat: bool, mods: Mods, text: Option<Box<str>>, masks: [u32; 4] },
-    Press { source: PointerSource, button: u32, node: NodeRef, bind_gen: u32, local: [f32; 2], window_local: [f32; 2] },
-    Release { source: PointerSource, button: u32, node: NodeRef, bind_gen: u32, local: [f32; 2], window_local: [f32; 2] },
+    Press { source: PointerSource, button: u32, node: NodeRef, bind_gen: u32, local: [f32; 2], window_local: [f32; 2], pen: Option<PenSample> },
+    Release { source: PointerSource, button: u32, node: NodeRef, bind_gen: u32, local: [f32; 2], window_local: [f32; 2], pen: Option<PenSample> },
     /// A program's touch point going down or up (ordered like a button).
     Touch { id: u32, phase: TouchPhase, local: [f32; 2] },
     /// A scroll frame: to a program window, or to a native region that asked for the wheel
@@ -248,7 +250,42 @@ pub(crate) struct Seat {
     /// The keyboard focus before the last change the Stage made (`ShellRequest::Dismiss` returns
     /// to it).
     pub before: Target,
+    /// Tablet tools in proximity, and what each one's tip went down on.
+    pub tools: Vec<(u64, ToolState)>,
+    /// Pen samples for `WANTS_SAMPLES` regions, sent as one batch per turn (C12.4).
+    pub samples: Vec<(ItemId, NodeRef, Vec<PenSample>)>,
+    /// The keyboard LEDs last given to the host, `[caps, num, scroll]` (P-8).
+    pub leds: [bool; 3],
+    /// Outputs that cannot present now (P-1).
+    pub unpresentable: Vec<bool>,
+    /// Another virtual terminal has the displays (P-3).
+    pub session_inactive: bool,
+    /// The built-in panel's lid is closed (P-10).
+    pub lid_closed: bool,
+    /// Cursor images by shape, from the Program (P-6); without one the host's own arrow shows.
+    pub cursor_images: std::collections::HashMap<CursorShape, CursorImage>,
+    /// What each output's cursor plane was last given.
+    pub cursor_sent: Vec<CursorSent>,
     deliveries: Vec<Delivery<RoutedEv>>,
+}
+
+/// A tablet tool's state.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct ToolState {
+    /// What its tip went down on; `None` while the tip is up.
+    pub down: Option<TouchAt>,
+    /// The region under the tip batches samples (`WANTS_SAMPLES`), and its inner node.
+    pub samples: bool,
+    pub slot: u32,
+}
+
+/// What an output's cursor plane shows, as the Stage last told the host.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct CursorSent {
+    /// The hotspot in device px, or `None`: hidden (or never told).
+    pub pos: Option<[f32; 2]>,
+    /// The shape whose image it shows; `None`: the host's own.
+    pub shape: Option<CursorShape>,
 }
 
 /// What a touch point went down on.
@@ -293,6 +330,14 @@ impl Default for Seat {
             ime: None,
             program: Vec::new(),
             two_maps: Vec::new(),
+            tools: Vec::new(),
+            samples: Vec::new(),
+            leds: [false; 3],
+            unpresentable: Vec::new(),
+            session_inactive: false,
+            lid_closed: false,
+            cursor_images: std::collections::HashMap::new(),
+            cursor_sent: Vec::new(),
             deliveries: Vec::new(),
         }
     }
@@ -762,9 +807,9 @@ impl<H: Host> Stage<H> {
                         }
                         self.input_seq += 1;
                         let routed = if phase == TouchPhase::Down {
-                            RoutedEv::Press { source, button: button::LEFT, node, bind_gen, local, window_local: local }
+                            RoutedEv::Press { source, button: button::LEFT, node, bind_gen, local, window_local: local, pen: None }
                         } else {
-                            RoutedEv::Release { source, button: button::LEFT, node, bind_gen, local, window_local: local }
+                            RoutedEv::Release { source, button: button::LEFT, node, bind_gen, local, window_local: local, pen: None }
                         };
                         let ev = Ordered { seq: self.input_seq, time: t_dev, at: Some(Target::Native(item)), ev: routed };
                         let mut out = std::mem::take(&mut self.seat.deliveries);
@@ -918,7 +963,7 @@ impl<H: Host> Stage<H> {
                     None => (NodeRef(0), 0, local),
                 };
                 self.seat.grab = Grab::Content { item, node, bind_gen, button: btn };
-                let ev = Ordered { seq, time: t_dev, at: Some(Target::Native(item)), ev: RoutedEv::Press { source: PointerSource::Mouse, button: btn, node, bind_gen, local: q, window_local: local } };
+                let ev = Ordered { seq, time: t_dev, at: Some(Target::Native(item)), ev: RoutedEv::Press { source: PointerSource::Mouse, button: btn, node, bind_gen, local: q, window_local: local, pen: None } };
                 let now = now_ns();
                 let mut out = std::mem::take(&mut self.seat.deliveries);
                 self.seat.router.route(ev, now, &mut out);
@@ -927,7 +972,7 @@ impl<H: Host> Stage<H> {
             (Gesture::Content, Hit::Window { window, local, .. }) => {
                 self.set_focus(Target::Program(window), false);
                 self.seat.grab = Grab::Program { window, button: btn };
-                let ev = Ordered { seq, time: t_dev, at: Some(Target::Program(window)), ev: RoutedEv::Press { source: PointerSource::Mouse, button: btn, node: NodeRef(0), bind_gen: 0, local, window_local: local } };
+                let ev = Ordered { seq, time: t_dev, at: Some(Target::Program(window)), ev: RoutedEv::Press { source: PointerSource::Mouse, button: btn, node: NodeRef(0), bind_gen: 0, local, window_local: local, pen: None } };
                 let now = now_ns();
                 let mut out = std::mem::take(&mut self.seat.deliveries);
                 self.seat.router.route(ev, now, &mut out);
@@ -968,14 +1013,14 @@ impl<H: Host> Stage<H> {
         match grab {
             Grab::Content { item, node, bind_gen, button } if button == btn => {
                 let local = self.item_local_at(o, pos, item).unwrap_or([0.0, 0.0]);
-                let ev = Ordered { seq, time: t_dev, at: Some(Target::Native(item)), ev: RoutedEv::Release { source: PointerSource::Mouse, button: btn, node, bind_gen, local, window_local: local } };
+                let ev = Ordered { seq, time: t_dev, at: Some(Target::Native(item)), ev: RoutedEv::Release { source: PointerSource::Mouse, button: btn, node, bind_gen, local, window_local: local, pen: None } };
                 let mut out = std::mem::take(&mut self.seat.deliveries);
                 self.seat.router.route(ev, now, &mut out);
                 self.seat.deliveries = out;
             }
             Grab::Program { window, button } if button == btn => {
                 let local = self.window_local_at(o, pos, window).unwrap_or([0.0, 0.0]);
-                let ev = Ordered { seq, time: t_dev, at: Some(Target::Program(window)), ev: RoutedEv::Release { source: PointerSource::Mouse, button: btn, node: NodeRef(0), bind_gen: 0, local, window_local: local } };
+                let ev = Ordered { seq, time: t_dev, at: Some(Target::Program(window)), ev: RoutedEv::Release { source: PointerSource::Mouse, button: btn, node: NodeRef(0), bind_gen: 0, local, window_local: local, pen: None } };
                 let mut out = std::mem::take(&mut self.seat.deliveries);
                 self.seat.router.route(ev, now, &mut out);
                 self.seat.deliveries = out;
@@ -1210,6 +1255,7 @@ impl<H: Host> Stage<H> {
         }
         self.seat.mods = r.mods;
         self.route_key(InputClass::Key, r.keysym, r.code, r.pressed, false, r.mods, r.text, t_dev);
+        self.update_leds();
     }
 
     /// The host's modifier state (a nested host's parent compositor, after a key or at keyboard
@@ -1220,6 +1266,7 @@ impl<H: Host> Stage<H> {
             return;
         }
         self.seat.mods = self.seat.keyboard.mods();
+        self.update_leds();
         if let Target::Program(window) = self.seat.router.focus() {
             let masks = self.seat.keyboard.masks();
             self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Modifiers { masks }, time: now_ns() });
@@ -1506,6 +1553,10 @@ impl<H: Host> Stage<H> {
         self.flush_hold();
         self.place_popups();
         self.update_reveals(now_ns());
+        // Pen samples gathered this turn, one batch per region.
+        for (item, node, samples) in std::mem::take(&mut self.seat.samples) {
+            self.links.ui_tx.send(UiEvent::PenSamples { item, node, samples });
+        }
         // What waited for room in the rings to Content and Dynamics.
         self.links.ui_tx.flush();
         self.links.dyn_cmd.flush();
@@ -1528,11 +1579,11 @@ impl<H: Host> Stage<H> {
                 (Target::Native(item), RoutedEv::Key { keysym, code, pressed, repeat, mods, text, .. }) => {
                     self.links.ui_tx.send(UiEvent::Key { seq: *seq, item, keysym: *keysym, code: *code, pressed: *pressed, repeat: *repeat, mods: *mods, text: text.clone(), time: *time });
                 }
-                (Target::Native(item), RoutedEv::Press { source, button, node, bind_gen, local, .. }) => {
-                    self.links.ui_tx.send(UiEvent::Pointer { seq: *seq, source: *source, item, node: *node, bind_gen: *bind_gen, kind: PointerKind::Press { button: *button, clicks: 1 }, local: *local, mods: self.seat.mods, pen: None, time: *time });
+                (Target::Native(item), RoutedEv::Press { source, button, node, bind_gen, local, pen, .. }) => {
+                    self.links.ui_tx.send(UiEvent::Pointer { seq: *seq, source: *source, item, node: *node, bind_gen: *bind_gen, kind: PointerKind::Press { button: *button, clicks: 1 }, local: *local, mods: self.seat.mods, pen: *pen, time: *time });
                 }
-                (Target::Native(item), RoutedEv::Release { source, button, node, bind_gen, local, .. }) => {
-                    self.links.ui_tx.send(UiEvent::Pointer { seq: *seq, source: *source, item, node: *node, bind_gen: *bind_gen, kind: PointerKind::Release { button: *button }, local: *local, mods: self.seat.mods, pen: None, time: *time });
+                (Target::Native(item), RoutedEv::Release { source, button, node, bind_gen, local, pen, .. }) => {
+                    self.links.ui_tx.send(UiEvent::Pointer { seq: *seq, source: *source, item, node: *node, bind_gen: *bind_gen, kind: PointerKind::Release { button: *button }, local: *local, mods: self.seat.mods, pen: *pen, time: *time });
                 }
                 (Target::Native(_), RoutedEv::Touch { .. }) => {}
                 (Target::Native(item), RoutedEv::Axis { frame, local, node, bind_gen }) => {
@@ -1609,6 +1660,367 @@ impl<H: Host> Stage<H> {
     /// The modifier state (from the keymap).
     pub fn set_mods(&mut self, mods: Mods) {
         self.seat.mods = mods;
+    }
+}
+
+impl<H: Host> Stage<H> {
+    // ── the host's events (02a §1.1; the KMS host's P-1 … P-10, DS-20) ─────────────────────
+
+    /// One event a host reported (`Host::poll`), or a test played (`StageCtl::Host`).
+    pub(crate) fn host_event(&mut self, ev: HostEvent) {
+        let known = |o: usize, n: usize| o < n;
+        let n = self.outputs.len();
+        match ev {
+            HostEvent::Flip { output, serial, ts } if known(output, n) => self.on_flip(output, serial, ts, false),
+            HostEvent::Presented { output, serial, ts } if known(output, n) => self.on_presented(output, serial, ts),
+            HostEvent::Discarded { output, serial } if known(output, n) => self.on_flip(output, serial, now_ns(), true),
+            HostEvent::TargetReady { output } if known(output, n) => self.outputs[output].dirty = true,
+            HostEvent::Resized { output, width, height } if known(output, n) => self.on_resize(output, width, height),
+            HostEvent::Input { class, code, t_dev } => self.on_input(class, code, t_dev),
+            HostEvent::Key { code, pressed, t_dev } => self.raw_key(code, pressed, t_dev),
+            HostEvent::Modifiers { masks } => self.host_modifiers(masks),
+            HostEvent::Keymap => {
+                if let Some(text) = self.host.take_keymap()
+                    && self.set_keymap_string(&text).is_err()
+                {
+                    self.counters.requests_ignored += 1;
+                }
+                self.update_leds();
+            }
+            HostEvent::Repeat { rate_hz, delay_ms } => self.set_repeat(rate_hz, delay_ms),
+            HostEvent::KeyboardLeft => self.host_keyboard_left(now_ns()),
+            HostEvent::Pointer { output, pos, kind, t_dev } => self.pointer(output, pos, kind, t_dev),
+            HostEvent::Close => self.status.close_requested.store(true, Ordering::Relaxed),
+            HostEvent::Presentable { output, presentable } if known(output, n) => self.host_presentable(output, presentable),
+            HostEvent::OutputChanged { output } if known(output, n) => self.host_output_changed(output),
+            HostEvent::Session { active } => self.host_session(active),
+            HostEvent::Touch { output, id, phase, pos, t_dev } => self.touch(output, id, phase, pos, t_dev),
+            HostEvent::TouchFrame => self.touch_frame(),
+            HostEvent::Tablet { output, tool, proximity, tip, pos, pressure, tilt, rotation, t_dev } => self.tablet(output, tool, proximity, tip, pos, PenSample { pos: [0.0, 0.0], pressure, tilt, rotation, time: t_dev }),
+            HostEvent::Lid { closed } => self.seat.lid_closed = closed,
+            _ => self.counters.requests_ignored += 1,
+        }
+    }
+
+    /// P-1: an output can or cannot present. While it cannot, its clock is disarmed and nothing
+    /// arms it (no wake-up per period, C10); its damage is kept. When it can again, all of it is
+    /// redrawn: its targets may be new, and what it showed is unknown.
+    pub(crate) fn host_presentable(&mut self, o: usize, presentable: bool) {
+        if self.seat.unpresentable.len() <= o {
+            self.seat.unpresentable.resize(o + 1, false);
+        }
+        let could = !self.seat.unpresentable[o];
+        self.seat.unpresentable[o] = !presentable;
+        if !presentable {
+            if matches!(self.outputs[o].clock.state, crate::present::clock::ClockState::Armed { .. }) {
+                let action = self.outputs[o].clock.compose_idle();
+                self.apply_timer(o, action);
+            }
+            return;
+        }
+        if !could {
+            self.outputs[o].damage.add_full();
+            self.outputs[o].dirty = true;
+        }
+    }
+
+    /// Whether output `o` can show frames now (P-1).
+    pub fn presentable(&self, o: usize) -> bool {
+        !self.seat.unpresentable.get(o).copied().unwrap_or(false)
+    }
+
+    /// P-9: an idle clock takes the host's newest vblank as its phase before it arms, so a long
+    /// idle does not drift it off the display's refresh.
+    pub(crate) fn rephase_idle_clock(&mut self, o: usize) {
+        if self.outputs[o].clock.state != crate::present::clock::ClockState::Idle {
+            return;
+        }
+        if let Some(t) = self.host.vblank_time(o) {
+            let c = &mut self.outputs[o].clock;
+            if t > c.last_vblank || !c.phase_known {
+                c.last_vblank = t;
+                c.phase_known = true;
+            }
+        }
+    }
+
+    /// P-2: an output's description changed (a mode set, a hot-plug into its slot): its clock
+    /// takes the new period, latency and phase, its views the new size and scale, and all of it
+    /// is redrawn.
+    pub(crate) fn host_output_changed(&mut self, o: usize) {
+        let Some(desc) = self.host.outputs().get(o).cloned() else {
+            return;
+        };
+        let out = &mut self.outputs[o];
+        let resized = out.desc.width != desc.width || out.desc.height != desc.height;
+        let rescaled = out.desc.scale != desc.scale;
+        if out.desc.period_ns != desc.period_ns {
+            out.governor = crate::present::governor::FlatGovernor::new(desc.period_ns, 1.0);
+        }
+        out.clock.period_ns = desc.period_ns.max(1);
+        out.clock.present_latency_ns = desc.present_latency_ns;
+        out.clock.at_once_when_idle = desc.shows_at_once_when_idle;
+        if let Some(phase) = desc.phase {
+            out.clock.last_vblank = phase;
+            out.clock.phase_known = true;
+        }
+        let (w, h, scale) = (desc.width, desc.height, desc.scale);
+        // The size is the resize's to apply (damage, views, the pinned elements).
+        out.desc = OutputDesc { width: out.desc.width, height: out.desc.height, ..desc };
+        if rescaled {
+            for k in 0..self.outputs[o].views.len() {
+                let v = self.outputs[o].views[k] as usize;
+                let ctx = self.text.ctx_for_scale(scale);
+                let view = &mut self.shell.views[v];
+                view.px_per_logical = scale;
+                view.label_ctx = ctx;
+                view.placements_changed = true;
+                view.list_dirty = true;
+            }
+        }
+        if resized || rescaled {
+            self.on_resize(o, w, h);
+        }
+        self.outputs[o].damage.add_full();
+        self.outputs[o].dirty = true;
+    }
+
+    /// P-3: the session became inactive (another virtual terminal) or active again. Going
+    /// inactive ends what the pointer, the touch points and the tools held: a move or resize ends
+    /// where it is (and is saved), a native press is cancelled, a program gets its button back, a
+    /// program's drag is cancelled. The host releases held keys and buttons itself.
+    pub(crate) fn host_session(&mut self, active: bool) {
+        self.seat.session_inactive = !active;
+        if active {
+            return;
+        }
+        let now = now_ns();
+        let (o, pos) = (self.seat.output, self.seat.pos);
+        match self.seat.grab {
+            Grab::Move { .. } | Grab::Resize { .. } => self.pointer_release(o, pos, 0, now),
+            Grab::Content { item, node, bind_gen, .. } => {
+                self.seat.grab = Grab::None;
+                self.send_pointer(item, node, bind_gen, PointerKind::Cancel, [0.0, 0.0], now);
+            }
+            Grab::Program { window, button } => {
+                self.seat.grab = Grab::None;
+                self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Button { button, pressed: false, local: [0.0, 0.0] }, time: now });
+            }
+            Grab::Pan { .. } | Grab::Select { .. } | Grab::None => self.seat.grab = Grab::None,
+        }
+        if self.seat.program_drag {
+            self.seat.program_drag = false;
+            self.seat.program.push(ProgramInput { seq: self.input_seq, window: NO_WINDOW, ev: ProgramEv::DragCancel {}, time: now });
+        }
+        if !self.seat.touches.is_empty() && o < self.outputs.len() {
+            self.touch(o, 0, TouchPhase::Cancel, pos, now);
+        }
+        for (_, t) in std::mem::take(&mut self.seat.tools) {
+            match t.down {
+                Some(TouchAt::Native { item, node, bind_gen }) => self.send_pointer(item, node, bind_gen, PointerKind::Cancel, [0.0, 0.0], now),
+                Some(TouchAt::Window(window)) => self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Button { button: button::LEFT, pressed: false, local: [0.0, 0.0] }, time: now }),
+                _ => {}
+            }
+        }
+        self.seat.gesture = None;
+        self.seat.wheel_keep = None;
+        if let Some((item, node)) = self.seat.hover.take() {
+            self.send_pointer(item, node, 0, PointerKind::Leave, [0.0, 0.0], now);
+        }
+        self.reveal_hover(None, now);
+        self.seat.keyboard.cancel_repeat();
+        self.flush_deliveries();
+    }
+
+    /// A tablet tool (P-5, C12.4): its tip pressed on a native control presses it with the tool
+    /// as the source and a pen sample, and its motion while down reaches that control — batched
+    /// once per turn in a `WANTS_SAMPLES` region (a drawing surface), as `Motion` with the
+    /// sample elsewhere. On a program window it is the left button and the pointer's motion until
+    /// programs get tablet events; elsewhere it does nothing yet. Leaving proximity lifts a tip
+    /// that was down.
+    #[allow(clippy::too_many_arguments, reason = "the fields of one tablet event")]
+    pub fn tablet(&mut self, o: usize, tool: u64, proximity: Option<bool>, tip: Option<bool>, pos: [f64; 2], pen: PenSample) {
+        if o >= self.outputs.len() || self.seat.session_inactive {
+            return;
+        }
+        let source = PointerSource::Tablet((tool ^ (tool >> 32)) as u32);
+        let k = match self.seat.tools.iter().position(|(t, _)| *t == tool) {
+            Some(k) => k,
+            None => {
+                self.seat.tools.push((tool, ToolState::default()));
+                self.seat.tools.len() - 1
+            }
+        };
+        let state = self.seat.tools[k].1;
+        let lift = tip == Some(false) || proximity == Some(false);
+        if tip == Some(true) && state.down.is_none() {
+            let (at, samples, slot) = match self.hit(o, pos) {
+                Some(Hit::Window { window, .. }) => (TouchAt::Window(window), false, 0),
+                Some(Hit::Item { item, region: Some((node, bind_gen, flags, _, _, slot)), .. }) => (TouchAt::Native { item, node, bind_gen }, flags & hit_flags::WANTS_SAMPLES != 0, slot),
+                _ => (TouchAt::Nothing, false, 0),
+            };
+            self.seat.tools[k].1 = ToolState { down: Some(at), samples, slot };
+            self.tool_button(o, pos, at, slot, source, true, pen);
+        } else if lift && let Some(at) = state.down {
+            self.seat.tools[k].1.down = None;
+            self.tool_button(o, pos, at, state.slot, source, false, pen);
+        } else if let Some(at) = state.down {
+            match at {
+                TouchAt::Window(window) => {
+                    if let Some(local) = self.window_local_at(o, pos, window) {
+                        self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Motion { local }, time: pen.time });
+                    }
+                }
+                TouchAt::Native { item, node, bind_gen } => {
+                    let local = self.node_local_at(o, pos, item, state.slot);
+                    let sample = PenSample { pos: local, ..pen };
+                    if state.samples {
+                        match self.seat.samples.iter_mut().find(|(i, n, _)| *i == item && *n == node) {
+                            Some((_, _, v)) => v.push(sample),
+                            None => self.seat.samples.push((item, node, vec![sample])),
+                        }
+                    } else {
+                        self.input_seq += 1;
+                        let seq = self.input_seq;
+                        self.links.ui_tx.send(UiEvent::Pointer { seq, source, item, node, bind_gen, kind: PointerKind::Motion, local, mods: self.seat.mods, pen: Some(sample), time: pen.time });
+                    }
+                }
+                TouchAt::Nothing => {}
+            }
+        }
+        if proximity == Some(false) {
+            self.seat.tools.retain(|(t, _)| *t != tool);
+        }
+        self.flush_deliveries();
+        self.arm_dirty(now_ns());
+    }
+
+    /// A tool's tip went down (`down`) or up on `at`: ordered like a button.
+    #[allow(clippy::too_many_arguments, reason = "the parts of one tool press")]
+    fn tool_button(&mut self, o: usize, pos: [f64; 2], at: TouchAt, slot: u32, source: PointerSource, down: bool, pen: PenSample) {
+        let (target, node, bind_gen, local, window_local, sample) = match at {
+            TouchAt::Window(window) => {
+                let local = self.window_local_at(o, pos, window).unwrap_or([0.0, 0.0]);
+                (Target::Program(window), NodeRef(0), 0, local, local, None)
+            }
+            TouchAt::Native { item, node, bind_gen } => {
+                let local = self.node_local_at(o, pos, item, slot);
+                let window_local = self.item_local_at(o, pos, item).unwrap_or([0.0, 0.0]);
+                (Target::Native(item), node, bind_gen, local, window_local, Some(PenSample { pos: local, ..pen }))
+            }
+            TouchAt::Nothing => return,
+        };
+        if down {
+            self.set_focus(target, false);
+        }
+        self.input_seq += 1;
+        let routed = if down {
+            RoutedEv::Press { source, button: button::LEFT, node, bind_gen, local, window_local, pen: sample }
+        } else {
+            RoutedEv::Release { source, button: button::LEFT, node, bind_gen, local, window_local, pen: sample }
+        };
+        let ev = Ordered { seq: self.input_seq, time: pen.time, at: Some(target), ev: routed };
+        let mut out = std::mem::take(&mut self.seat.deliveries);
+        self.seat.router.route(ev, now_ns(), &mut out);
+        self.seat.deliveries = out;
+    }
+
+    /// Device point `pos` in the space of inner node `slot` of `item` (0: the item's own space).
+    fn node_local_at(&self, o: usize, pos: [f64; 2], item: ItemId, slot: u32) -> [f32; 2] {
+        use crate::scene::nodes::{apply, invert};
+        let p = self.item_local_at(o, pos, item).unwrap_or([0.0, 0.0]);
+        if slot == 0 {
+            return p;
+        }
+        self.nodes.composed(slot).and_then(|xf| invert(&xf)).map_or(p, |inv| apply(&inv, p))
+    }
+
+    /// P-7: switches to virtual terminal `vt` (the session scope's binding).
+    pub fn switch_session(&mut self, vt: u32) {
+        self.host.switch_session(vt);
+    }
+
+    /// P-8: the host's keyboard LEDs follow the xkb lock state.
+    pub(crate) fn update_leds(&mut self) {
+        let leds = self.seat.keyboard.leds();
+        if leds != self.seat.leds {
+            self.seat.leds = leds;
+            self.host.set_leds(leds[0], leds[1], leds[2]);
+        }
+    }
+
+    /// P-10: whether the built-in panel's lid is closed, as the host last said.
+    pub fn lid_closed(&self) -> bool {
+        self.seat.lid_closed
+    }
+
+    /// Whether the session is active (P-3).
+    pub fn session_active(&self) -> bool {
+        !self.seat.session_inactive
+    }
+
+    // ── the cursor (P-6, C4 step 7, C7) ─────────────────────────────────────────────────────
+
+    /// The image the cursor plane shows for `shape` (`None`: the host's own arrow). The Program
+    /// loads them from the cursor theme; the Stage reads no files (I1).
+    pub fn set_cursor_image(&mut self, shape: CursorShape, image: Option<CursorImage>) {
+        match image {
+            Some(i) => {
+                self.seat.cursor_images.insert(shape, i);
+            }
+            None => {
+                self.seat.cursor_images.remove(&shape);
+            }
+        }
+        // Shown again with the new image on the output the pointer is on.
+        if let Some(s) = self.seat.cursor_sent.get_mut(self.seat.output) {
+            s.shape = None;
+        }
+    }
+
+    /// What output `o`'s cursor should show now: the hotspot where the Stage's pointer is (after
+    /// grabs, locks and confinement), with the image of the shape under it; hidden on the other
+    /// outputs and while the session is inactive.
+    fn cursor_wanted(&self, o: usize) -> CursorSent {
+        if o != self.seat.output || self.seat.session_inactive || o >= self.outputs.len() {
+            return CursorSent::default();
+        }
+        let shape = if self.seat.cursor_images.contains_key(&self.seat.cursor) {
+            Some(self.seat.cursor)
+        } else if self.seat.cursor_images.contains_key(&CursorShape::Default) {
+            Some(CursorShape::Default)
+        } else {
+            None
+        };
+        CursorSent { pos: Some([self.seat.pos[0] as f32, self.seat.pos[1] as f32]), shape }
+    }
+
+    /// Whether output `o`'s cursor plane must be told something: a cursor-only commit is due
+    /// when nothing else on the output changed.
+    pub fn cursor_pending(&self, o: usize) -> bool {
+        self.cursor_wanted(o) != self.seat.cursor_sent.get(o).copied().unwrap_or_default()
+    }
+
+    /// The cursor change for output `o`'s next commit (a frame's `present`, or
+    /// `Host::present_cursor`), counted as given: a new image with the position when the shape
+    /// changed, else a move, a hide, or nothing.
+    pub fn take_cursor_update(&mut self, o: usize) -> CursorUpdate {
+        let want = self.cursor_wanted(o);
+        if self.seat.cursor_sent.len() <= o {
+            self.seat.cursor_sent.resize(o + 1, CursorSent::default());
+        }
+        let sent = self.seat.cursor_sent[o];
+        if want == sent {
+            return CursorUpdate::Unchanged;
+        }
+        self.seat.cursor_sent[o] = want;
+        let Some([x, y]) = want.pos else {
+            return CursorUpdate::Hide;
+        };
+        match want.shape.and_then(|s| self.seat.cursor_images.get(&s)) {
+            Some(i) if want.shape != sent.shape || sent.pos.is_none() => CursorUpdate::Image { width: i.width, height: i.height, hotspot: i.hotspot, argb: i.argb.clone(), x, y },
+            _ => CursorUpdate::Move { x, y },
+        }
     }
 }
 

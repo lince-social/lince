@@ -200,6 +200,14 @@ impl Keyboard {
         }
     }
 
+    /// The lock LEDs the state lights, `[caps, num, scroll]` (a host's keyboard, P-8).
+    pub fn leds(&self) -> [bool; 3] {
+        let Some(c) = &self.compiled else {
+            return [false; 3];
+        };
+        [c.state.led_name_is_active(xkb::LED_NAME_CAPS), c.state.led_name_is_active(xkb::LED_NAME_NUM), c.state.led_name_is_active(xkb::LED_NAME_SCROLL)]
+    }
+
     /// The effective modifiers as `Mods`.
     pub fn mods(&self) -> Mods {
         let Some(c) = &self.compiled else {
@@ -363,6 +371,18 @@ mod tests {
         let km = xkb::Keymap::new_from_names(&ctx, "evdev", "pc105", "us", "", None, xkb::KEYMAP_COMPILE_NO_FLAGS).expect("the us keymap compiles");
         k.set_keymap(&km.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1)).expect("from text");
         k
+    }
+
+    #[test]
+    fn caps_lock_lights_its_led() {
+        let mut k = us();
+        assert_eq!(k.leds(), [false; 3]);
+        k.key(KEY_CAPSLOCK, true, false);
+        k.key(KEY_CAPSLOCK, false, false);
+        assert_eq!(k.leds(), [true, false, false]);
+        k.key(KEY_CAPSLOCK, true, false);
+        k.key(KEY_CAPSLOCK, false, false);
+        assert_eq!(k.leds(), [false; 3]);
     }
 
     #[test]

@@ -109,6 +109,12 @@ pub enum StageCtl {
     EditMode { on: bool },
     /// The usable rectangle of an output, logical px (`Stage::set_usable`); `None`: all of it.
     Usable { output: u8, rect: Option<[f32; 4]> },
+    /// A host event, as if the host had reported it (tests of the session's events).
+    Host(crate::host::HostEvent),
+    /// The outputs as the Stage describes them now.
+    Outputs { reply: mpsc::Sender<Vec<crate::host::OutputDesc>> },
+    /// Takes the cursor change for an output's next commit (`Stage::take_cursor_update`).
+    Cursor { output: u8, reply: mpsc::Sender<crate::host::CursorUpdate> },
     /// Keyboard focus to an item, the camera sliding to it and tracking it (`05u` #35).
     FocusFollow { item: ItemId },
     /// What the Stage holds about an item's hit maps, the focus and the newest `Txn::ime`.

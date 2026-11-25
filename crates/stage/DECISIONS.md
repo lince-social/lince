@@ -811,6 +811,35 @@ differently from what it says; **interim** something that stands in until a late
   keyboard back there, passing over targets that are hidden by now; the single "focus before"
   of DS-15 returned the wrong target when Content had moved focus.
 
+- **DS-20 — The physical session's host events, additive** (the KMS host's proposals P-1–P-10,
+  `crates/host-drm/DECISIONS.md`; C10, C12.4). Every host event goes through one function,
+  `Stage::host_event` (`StageCtl::Host` plays one in tests); an event naming an output the Stage
+  does not have is ignored. **P-1** `Presentable`: while an output cannot present, its clock is
+  disarmed and nothing arms it — `arm_dirty` skips it and a last flip does not re-arm it — so it
+  wakes nothing per period; its damage is kept, and when it can present again all of it is
+  redrawn. **P-2** `OutputChanged`: the description is read again; the clock takes the period,
+  latency, phase and "at once when idle", the governor starts afresh on a new period, the views
+  take a new scale and label context, a new size goes the resize's way, and all of it is redrawn.
+  **P-3** `Session { active: false }`: a move or resize ends where it is (and is saved), a native
+  press or tool press is cancelled, a program gets its button back, a program's drag is
+  cancelled, touch points are cancelled, hover leaves, revealed elements start hiding; the host
+  releases keys and buttons itself. **P-4** `Touch`/`TouchFrame` reach `Stage::touch`.
+  **P-5** `Tablet`: a tip pressed on a native control presses it with `PointerSource::Tablet` and
+  a pen sample in the region's node space; its motion while down reaches that control, batched as
+  `PenSamples` once per Stage turn in a `WANTS_SAMPLES` region and as `Motion` with the sample
+  elsewhere; on a program window the tip is the left button until programs get tablet events;
+  on the canvas nothing yet; leaving proximity lifts a tip that was down. **P-6** the cursor:
+  `Host::present_cursor` and `CursorUpdate::{Hide, Image}`; the Stage keeps what each output's
+  cursor plane was told and answers `take_cursor_update(o)` with an image when the shape under the
+  pointer changed (from `set_cursor_image`, the Program's theme; else the host's arrow), a move,
+  or a hide on the outputs the pointer is not on and while the session is inactive; locks and
+  confinement already hold the Stage's pointer. **Deviation:** `Image` carries the position, so a
+  change of shape and a move are one commit. Arming cursor-only commits from the clock and passing
+  the update with each frame are render's part (`present/`, compose). **P-7** `switch_session`,
+  **P-8** the LEDs follow the xkb lock state after every key, modifier event and keymap,
+  **P-9** an idle clock takes `vblank_time` as its phase before it arms, **P-10** `Lid` is kept
+  for the Program (`lid_closed`).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

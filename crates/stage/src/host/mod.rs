@@ -11,8 +11,11 @@
 //! - [`null::NullHost`]: virtual vblanks and no images, for a Stage with no GPU
 //!   (`Stage::new_null`): the Stage and Content tested together without a device.
 //!
-//! The display-plane host (KMS) comes in a later package; nothing in this interface is
-//! specific to the two hosts above, and every method takes an output index.
+//! The display-plane host on KMS is `lince-host-drm` (the Seat workstream); nothing in this
+//! interface is specific to one host, and every method takes an output index. What only a
+//! physical session has — outputs that come and go or cannot present, the session's activity,
+//! touch screens and tablets, a cursor plane, virtual terminals, keyboard LEDs, the lid — is
+//! additive: events a host may never send and methods with defaults (DS-20).
 
 pub mod headless;
 pub mod nested;
@@ -54,13 +57,30 @@ pub struct OutputDesc {
     pub shows_at_once_when_idle: bool,
 }
 
-/// Cursor change that travels with a commit. Hosts without a cursor plane ignore it; the hook
-/// is here for the display-plane host (C7: cursor-only commits).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+/// Cursor change that travels with a frame's commit or alone in a cursor-only commit
+/// ([`Host::present_cursor`], C4 step 7, C7). Hosts without a cursor plane ignore it. Positions
+/// are the hotspot's, in device px of the output.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub enum CursorUpdate {
     #[default]
     Unchanged,
     Move { x: f32, y: f32 },
+    /// No cursor on this output: the pointer is on another, or a program hid it.
+    Hide,
+    /// A new image, shown with its hotspot at (`x`, `y`): premultiplied ARGB8888 rows of
+    /// `width` pixels, `hotspot` in its own pixels. Carrying the position makes a change of shape
+    /// and a move one commit.
+    Image { width: u32, height: u32, hotspot: [i32; 2], argb: std::sync::Arc<[u32]>, x: f32, y: f32 },
+}
+
+/// A cursor image the Program loads from the cursor theme (`Stage::set_cursor_image`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct CursorImage {
+    pub width: u32,
+    pub height: u32,
+    pub hotspot: [i32; 2],
+    /// Premultiplied ARGB8888, rows of `width` pixels.
+    pub argb: std::sync::Arc<[u32]>,
 }
 
 /// A frame handed to the host.
@@ -106,6 +126,26 @@ pub enum HostEvent {
     Pointer { output: OutputId, pos: [f64; 2], kind: crate::stage::input::PointerCtl, t_dev: Ns },
     /// The host asks the session to end (window closed).
     Close,
+    /// Whether an output can show frames now (P-1): unplugged, powered off, in a mode set or a
+    /// paused session make it unpresentable. While it is, the Stage arms no frame for it and
+    /// keeps its damage; when it can present again, the Stage redraws all of it.
+    Presentable { output: OutputId, presentable: bool },
+    /// The description of an output changed (P-2: mode, period, phase, scale): the Stage reads
+    /// [`Host::outputs`] again for it and updates its clock.
+    OutputChanged { output: OutputId },
+    /// The session became active or inactive (P-3: a switch to another virtual terminal). On
+    /// inactive the Stage cancels its grabs, drags and touches; the host releases held keys and
+    /// buttons itself.
+    Session { active: bool },
+    /// A touch point on `output` at device point `pos` (P-4).
+    Touch { output: OutputId, id: u32, phase: crate::input::programs::TouchPhase, pos: [f64; 2], t_dev: Ns },
+    /// The end of one set of touch events (`wl_touch.frame`).
+    TouchFrame,
+    /// A tablet tool (P-5): `proximity` and `tip` when they change, its point on `output` in
+    /// device px, pressure 0–1, tilt in degrees, rotation in degrees.
+    Tablet { output: OutputId, tool: u64, proximity: Option<bool>, tip: Option<bool>, pos: [f64; 2], pressure: f32, tilt: [f32; 2], rotation: f32, t_dev: Ns },
+    /// The built-in panel's lid closed or opened (P-10).
+    Lid { closed: bool },
 }
 
 /// The interface between the Stage and whatever shows its frames.
@@ -138,6 +178,32 @@ pub trait Host {
 
     /// The GPU work of frame `serial` has completed at `t_done`.
     fn frame_completed(&mut self, o: OutputId, serial: u64, t_done: Ns);
+
+    /// A cursor-only commit for the vblank at `target_vblank` (P-6, C4 step 7): the cursor
+    /// moves, hides or changes shape while nothing else on the output changed, and no frame is
+    /// composed. Returns whether the host took it; it then reports [`HostEvent::Flip`] (or
+    /// `Discarded`) for `serial` like a frame's. Hosts without a cursor plane return `false`.
+    fn present_cursor(&mut self, o: OutputId, serial: u64, target_vblank: Ns, cursor: CursorUpdate) -> bool {
+        let _ = (o, serial, target_vblank, cursor);
+        false
+    }
+
+    /// Switches to virtual terminal `vt` (P-7, the session scope's binding).
+    fn switch_session(&mut self, vt: u32) {
+        let _ = vt;
+    }
+
+    /// The keyboard LEDs, from the Stage's xkb lock state (P-8).
+    fn set_leds(&mut self, caps: bool, num: bool, scroll: bool) {
+        let _ = (caps, num, scroll);
+    }
+
+    /// The time of the output's most recent vblank, when the host can ask for it without a
+    /// flip (P-9): the Stage re-phases a clock that was idle with it.
+    fn vblank_time(&self, o: OutputId) -> Option<Ns> {
+        let _ = o;
+        None
+    }
 
     /// Collects pending events. Never blocks.
     fn poll(&mut self, now: Ns, events: &mut Vec<HostEvent>);

@@ -818,13 +818,15 @@ impl<H: Host> Stage<H> {
     /// look-ahead across outputs.
     pub(crate) fn arm_dirty(&mut self, now: Ns) {
         for o in 0..self.outputs.len() {
-            if !self.outputs[o].dirty {
+            // An output that cannot present keeps its damage for when it can (P-1).
+            if !self.outputs[o].dirty || !self.presentable(o) {
                 continue;
             }
             self.outputs[o].dirty = false;
             if self.outputs[o].damage.current.is_empty() && !self.continuous(o) && !self.text.has_pending() && !self.surfaces_want_frame(o) && self.surfaces.to_latch.is_empty() {
                 continue;
             }
+            self.rephase_idle_clock(o);
             let ctx = self.arm_ctx(o, now);
             let out = &mut self.outputs[o];
             let action = out.clock.on_damage(&ctx);
@@ -1053,29 +1055,8 @@ impl<H: Host> Stage<H> {
         let mut events = std::mem::take(&mut self.host_events);
         self.host.poll(now, &mut events);
         for ev in &events {
-            match *ev {
-                HostEvent::Flip { output, serial, ts } => self.on_flip(output, serial, ts, false),
-                HostEvent::Presented { output, serial, ts } => self.on_presented(output, serial, ts),
-                HostEvent::Discarded { output, serial } => self.on_flip(output, serial, now_ns(), true),
-                HostEvent::TargetReady { output } => {
-                    self.outputs[output].dirty = true;
-                }
-                HostEvent::Resized { output, width, height } => self.on_resize(output, width, height),
-                HostEvent::Input { class, code, t_dev } => self.on_input(class, code, t_dev),
-                HostEvent::Key { code, pressed, t_dev } => self.raw_key(code, pressed, t_dev),
-                HostEvent::Modifiers { masks } => self.host_modifiers(masks),
-                HostEvent::Keymap => {
-                    if let Some(text) = self.host.take_keymap()
-                        && self.set_keymap_string(&text).is_err()
-                    {
-                        self.counters.requests_ignored += 1;
-                    }
-                }
-                HostEvent::Repeat { rate_hz, delay_ms } => self.set_repeat(rate_hz, delay_ms),
-                HostEvent::KeyboardLeft => self.host_keyboard_left(now_ns()),
-                HostEvent::Pointer { output, pos, kind, t_dev } => self.pointer(output, pos, kind, t_dev),
-                HostEvent::Close => self.status.close_requested.store(true, Ordering::Relaxed),
-            }
+            // Every event, the session's included (stage::input, DS-20).
+            self.host_event(*ev);
         }
         self.host_events = events;
         self.arm_dirty(now_ns());
@@ -1106,12 +1087,17 @@ impl<H: Host> Stage<H> {
         let now = now_ns();
         let ctx = self.arm_ctx(o, now);
         let continuous = self.continuous(o);
+        let presentable = self.presentable(o);
         let out = &mut self.outputs[o];
         if !matches!(out.clock.state, ClockState::FlipPending { .. }) {
             return;
         }
         out.clock.needs_frame = out.clock.needs_frame || continuous || !out.damage.current.is_empty();
-        let action = out.clock.on_flip(ts, &ctx);
+        let mut action = out.clock.on_flip(ts, &ctx);
+        if !presentable {
+            // The last flip before it stopped presenting: nothing more is armed (P-1).
+            action = out.clock.compose_idle();
+        }
         set_timer(&out.timer, action);
         self.status.flips[o].fetch_add(1, Ordering::Relaxed);
         self.status.idle[o].store(out.clock.state == ClockState::Idle, Ordering::Relaxed);
@@ -1351,6 +1337,13 @@ impl<H: Host> Stage<H> {
                 StageCtl::Modifiers { mods } => self.set_mods(mods),
                 StageCtl::EditMode { on } => self.set_edit_mode(on),
                 StageCtl::Usable { output, rect } => self.set_usable(output as usize, rect),
+                StageCtl::Host(ev) => self.host_event(ev),
+                StageCtl::Outputs { reply } => {
+                    let _ = reply.send(self.output_descs());
+                }
+                StageCtl::Cursor { output, reply } => {
+                    let _ = reply.send(self.take_cursor_update(output as usize));
+                }
                 StageCtl::HitProbe { item, reply } => {
                     let _ = reply.send(self.hit_probe(item));
                 }

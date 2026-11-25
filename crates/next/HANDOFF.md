@@ -24,13 +24,27 @@ November; its section is below), `crates/journal`, `crates/scene`.
 | Window (`src/window.rs`) | yes: the relation view through the Stage's graph path with the Dynamics thread (P-27); the journal as the Stage's sink (J-21); H3 and H1 through the Stage's pointer; time to rest; per-input latency; slow frames | 6 tests (lince-next: 52, 1 ignored) | m2 under the lock (stand-in layout): see below; the graph path is being measured |
 | Thread priorities (`src/priority.rs`, `src/backend.rs`) | yes (P-28): raised where granted, else the backend lowered by 10 from the process's own nice value | 2 tests | being measured with the backend busy |
 
-Figures under the lock, m2 (`target/next-runs/m2`; lince-next @463f6bc7 with the stand-in
-layout, debug backend, frame path at opt-level 3; Niri window 1,920×1,052 at 60 Hz; load 5.6, the
-owner's Lince at 1.7 cores, package 99 °C; median of 3): first frame showing the saved scene
-515 ms, Cell open 3.83 s, first live content 4.20 s; local echo p95 18.3 ms (gate 33.4 ms); zoom
-per step p95 22.4 ms; H3 pan 0–1 late of 241, GPU p50 3.4 ms; H1 0–1 late of 598, GPU p50 5.0 ms,
-physics step 1.41 ms; back to back H1 GPU p50 4.1 ms, CPU 0.49 ms. The debug backend's Cell
-dominates start-up; gate figures need `--profile fast`.
+Figures under the lock, g1 (25 November; `target/next-runs/g1`; lince-next @f1c46a03, the
+graph path, debug backend, frame path at opt-level 3, in its own scope (P-29) at nice 5; Niri
+window 1,920×1,052 at 60 Hz; load 1–5, package 88 °C; median of 3):
+
+- H3: first frame showing the saved scene 428 ms, Cell open 1.32 s, cards shown 1.52 s, first
+  live content 1.53 s; the layout rests 0.5 s after the cards show and 10.7–11.0 s after a drag;
+  pan and drag 0 late (GPU p50 3.7 and 5.0 ms); zoom per step 32/32, p95 24.0 ms; local echo
+  p95 19.2 ms (gate 33.4 ms); input device → flip p50: motion 16.2 ms, wheel 7.4 ms, key 2.6 ms;
+  no input lost a period; no overrun but the start-up compose (9.2 ms).
+- H1: the card picked up by the pointer at the overview; drag+pan and settling 0 late (GPU p50
+  6.5 ms, p99 10–13 ms); rest 0.5 s after the cards show and 10.6–10.9 s after the drag (the last
+  5 s: 30–60 bodies creeping at about 17 units/s); Dynamics steps max 2.4 ms, 0 late ticks.
+- The smoke runs' compose stalls (0.6–1.9 s) did not recur under the lock in the scope: they
+  were the machine (swap and IO pressure).
+- Priorities with the backend busy (p1, p2): 6 busy tasks, no difference; 12 busy tasks (the
+  backend tops out at its 4 SQLite workers), off → on: lost periods 0.26% → 0.10%, frame
+  interval p99 28–31 ms → 20 ms, echo max 36 → 21 ms, overruns 2 → 0.
+
+Earlier, m2 (24 November, stand-in layout): first frame 515 ms, local echo p95 18.3 ms, H3 pan
+GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
+(`--profile fast`).
 
 ## Uncommitted or half-done
 
@@ -93,17 +107,18 @@ owner's desktop runs at 0.
 
 ## Open questions and known issues
 
-- The dev Cell takes 10 s to open under build load; start-up figures need the optimised backend.
-- The 91 ms Stage compose overrun of the smoke run: at start-up or between phases (no phase
-  counted it); the new records give its time.
+- The dev Cell opens in 1.3 s after a run without edits and 6–9 s after a run whose local echo
+  saved 20 title edits (H1 after H3 in g1): the edit journal at open, probably (Backend's).
+- After a drag, the layout takes about 10.7 s to rest, its last 5 s a slow creep (Dynamics').
+- `e2e` still uses the stand-in placement (P-22) for its data check.
 - Clippy of lince-next must run with `--no-deps` (dependencies' lints are other workstreams').
 
 ## Next steps, in order
 
-1. Measure the graph path under the lock (H3, H1 paced, H1 back to back) with time to rest;
-   send the figures to `main` (Dynamics is chasing a layout still moving at 40 s).
-2. Thread priorities (P-28): measure lost periods and late frames with the backend busy, off and
-   on; raising needs the owner's grant on this machine.
+1. H1 back to back on the graph path; gate figures with the optimised backend (`--profile fast`,
+   if the disk allows).
+2. Raising the Stage's threads once the owner grants it (P-28); then measure against an outside
+   load too.
 3. `e2e` on the graph path too (Dynamics on its null Stage), then remove the stand-in layout.
 4. The owner's priority: the whole program on the workload suite (H1, H2, H3, the daily scene,
    text-heavy views, images, video windows, typing while the canvas moves, idle) and thread

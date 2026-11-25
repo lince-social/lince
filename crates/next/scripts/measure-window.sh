@@ -13,8 +13,8 @@
 # at most 40 s per wait, so a run takes up to about 70 s; VARIANTS picks the workloads to keep
 # within the lock's 12 minutes (default: cards h1 h1-b2b).
 #
-# Thread priorities (P-28) are measured with `cards-load-off` and `cards-load-on`: H3 while six
-# backend threads are kept busy, the priorities off and on.
+# Thread priorities (P-28) are measured with `cards-load-off` and `cards-load-on`: H3 while LOAD
+# (default 6) backend threads are kept busy, the priorities off and on.
 #
 # usage: [VARIANTS="cards h1 cards-b2b h1-b2b cards-load-off cards-load-on"] measure-window.sh <path to lince-next> <output dir> [extra window options...]
 set -u
@@ -74,9 +74,10 @@ for rep in 1 2 3; do
       h1) extra=(--physics) ;;
       cards-b2b) extra=(--back-to-back --size 1920x1052) ;;
       h1-b2b) extra=(--physics --back-to-back --size 1920x1052) ;;
-      # Six backend threads, each kept busy by a task re-running the relation view's query.
-      cards-load-off) pre=(--backend-threads 6); extra=(--backend-load 6 --no-priorities) ;;
-      cards-load-on) pre=(--backend-threads 6); extra=(--backend-load 6) ;;
+      # LOAD backend threads (default 6), each kept busy by a task re-running the relation view's
+      # query; more than the machine's CPUs saturates it.
+      cards-load-off) pre=(--backend-threads "${LOAD:-6}"); extra=(--backend-load "${LOAD:-6}" --no-priorities) ;;
+      cards-load-on) pre=(--backend-threads "${LOAD:-6}"); extra=(--backend-load "${LOAD:-6}") ;;
     esac
     sample_clocks > "$out/$variant-$rep.clocks" & sampler=$!
     "$scripts/window.sh" "$bin" "$out/$variant-$rep.json" "${pre[@]}" -- "${extra[@]}" "$@"

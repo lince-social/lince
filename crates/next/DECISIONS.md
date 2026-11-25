@@ -480,7 +480,10 @@ requirement needs it).
   N` (N tasks running the relation view's query again and again) with the priorities off and on
   (`--no-priorities`). Lowering our own backend cannot help against another process's load (a
   build): only a grant to raise the Stage can, which is the owner's to give (a nice limit for the
-  user, `CAP_SYS_NICE` on the binary, or RealtimeKit for `SCHED_RR`).
+  user, `CAP_SYS_NICE` on the binary, or RealtimeKit for `SCHED_RR`). Measured on the 25th (H3,
+  3 runs each, interleaved): with 6 busy backend tasks no difference; with 12 (the backend tops
+  out at its 4 SQLite workers, so the CPUs never saturate) lost periods 0.26% → 0.10%, frame
+  interval p99 28–31 ms → 20 ms, local echo max 36 → 21 ms, overruns 2 → 0.
 
 - **P-29 — The measured program runs in a scope of its own** (asked by `main` after Stage ·
   shell's reading of the graph-path stalls: long units with little CPU, the machine swapping,
@@ -492,4 +495,6 @@ requirement needs it).
   applied it, the program's nice value, and the machine's pages swapped in and out and major
   faults over the run. The same launch is a candidate for the product's own session. Each
   overrun in the record carries the Stage's stall instrument (DS-30): time on the CPU, waiting to
-  run and blocked, major faults, and the thread's states as the watchdog saw them.
+  run and blocked, major faults, and the thread's states as the watchdog saw them. Measured: the
+  graph path's compose stalls of the unlocked smoke runs (0.6–1.9 s while the machine swapped)
+  did not recur under the lock in the scope (H3's zoom phase: 0 late, p95 24 ms per step).

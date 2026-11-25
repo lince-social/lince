@@ -37,9 +37,60 @@ pub mod hit_flags {
     /// zooming or doing nothing (a calendar's months, a stepper). A region that scrolls takes the
     /// wheel on the Stage and never needs this. Only the topmost item under the pointer is asked.
     pub const WHEEL: u32 = 1024;
-    /// A control with a tooltip: Content gets `UiEvent::Tooltip` on hover dwell or keyboard
-    /// focus of the region.
+    /// A control with a tooltip: Content gets `UiEvent::Tooltip` when the pointer enters the
+    /// region and when it leaves (keyboard focus is Content's own, so a tooltip shown for it is
+    /// Content's call).
     pub const TOOLTIP: u32 = 2048;
+    /// A value control (a slider, a colour square or strip): the region is the track, and the
+    /// map's [`super::ValueTrack`] for its target says which axes the value follows and which
+    /// inner node is the thumb. A press is the Stage's: the value follows the pointer, the Stage
+    /// moves the thumb itself every frame, and Content gets `UiEvent::Value`.
+    pub const VALUE: u32 = 4096;
+}
+
+/// How a [`hit_flags::VALUE`] region's value follows the pointer, published in the region's hit
+/// map ([`HitMap::with_values`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ValueTrack {
+    /// The region's control.
+    pub target: NodeRef,
+    /// The axes the value follows: x, y, or both (a 2-D square).
+    pub axes: [bool; 2],
+    /// The inner node the Stage moves while the pointer drags (0: none).
+    pub thumb: u32,
+    /// The thumb's local translation (its `xf[4..6]`) at fraction 0 and at fraction 1 of each
+    /// followed axis.
+    pub at0: [f32; 2],
+    pub at1: [f32; 2],
+    /// Steps of each axis (0: continuous): the fraction is rounded to k / steps.
+    pub steps: [u32; 2],
+}
+
+impl ValueTrack {
+    /// The fraction of the track at a point of the region's node space (`rect` is the region's).
+    pub fn fraction(&self, rect: [f32; 4], p: [f32; 2]) -> [f32; 2] {
+        let mut f = [0.0; 2];
+        for k in 0..2 {
+            if !self.axes[k] {
+                continue;
+            }
+            let len = rect[k + 2];
+            let x = if len > 0.0 { ((p[k] - rect[k]) / len).clamp(0.0, 1.0) } else { 0.0 };
+            f[k] = if self.steps[k] > 0 { (x * self.steps[k] as f32).round() / self.steps[k] as f32 } else { x };
+        }
+        f
+    }
+
+    /// The thumb's translation for a fraction; an axis the value does not follow keeps `keep`.
+    pub fn thumb_at(&self, f: [f32; 2], keep: [f32; 2]) -> [f32; 2] {
+        let mut t = keep;
+        for k in 0..2 {
+            if self.axes[k] {
+                t[k] = self.at0[k] + f[k] * (self.at1[k] - self.at0[k]);
+            }
+        }
+        t
+    }
 }
 
 /// Shape of a region inside its rectangle.
@@ -157,6 +208,8 @@ pub struct HitMap {
     grid: Option<Grid>,
     /// Regions with `node != 0`, ascending.
     loose: Box<[u16]>,
+    /// How the value regions' values follow the pointer.
+    values: Box<[ValueTrack]>,
 }
 
 impl HitMap {
@@ -166,7 +219,17 @@ impl HitMap {
         let loose: Box<[u16]> = regions.iter().enumerate().filter(|(_, r)| r.node != 0).map(|(i, _)| i as u16).collect();
         let fixed = regions.len() - loose.len();
         let grid = (fixed > GRID_FROM).then(|| build_grid(&regions));
-        HitMap { regions, grid, loose }
+        HitMap { regions, grid, loose, values: Box::new([]) }
+    }
+
+    /// A map with value controls: `values` names their regions by target.
+    pub fn with_values(regions: Vec<HitRegion>, values: Vec<ValueTrack>) -> HitMap {
+        HitMap { values: values.into_boxed_slice(), ..HitMap::new(regions) }
+    }
+
+    /// The value track of a `VALUE` region's control.
+    pub fn value_of(&self, target: NodeRef) -> Option<&ValueTrack> {
+        self.values.iter().find(|v| v.target == target)
     }
 
     pub fn empty() -> HitMap {
@@ -294,6 +357,20 @@ mod tests {
     }
 
     #[test]
+    fn a_value_follows_the_track_in_steps_and_moves_its_thumb_between_its_ends() {
+        let t = ValueTrack { target: NodeRef(3), axes: [true, false], thumb: 400, at0: [0.0, 4.0], at1: [180.0, 4.0], steps: [0, 0] };
+        let rect = [10.0, 0.0, 200.0, 20.0];
+        assert_eq!(t.fraction(rect, [110.0, 7.0]), [0.5, 0.0]);
+        assert_eq!(t.fraction(rect, [-50.0, 7.0]), [0.0, 0.0], "clamped");
+        assert_eq!(t.thumb_at([0.5, 0.0], [0.0, 4.0]), [90.0, 4.0]);
+        let stepped = ValueTrack { steps: [4, 0], ..t };
+        assert_eq!(stepped.fraction(rect, [70.0, 7.0]), [0.25, 0.0], "0.3 rounds to a quarter");
+        let map = HitMap::with_values(vec![region(10.0, 0.0, 200.0, 20.0, 3)], vec![t]);
+        assert_eq!(map.value_of(NodeRef(3)), Some(&t));
+        assert_eq!(map.value_of(NodeRef(4)), None);
+    }
+
+    #[test]
     fn the_topmost_region_wins() {
         // The card of `05d` §2: body under three controls.
         let map = HitMap::new(vec![region(0.0, 0.0, 320.0, 96.0, 0), region(16.0, 12.0, 288.0, 24.0, 1), region(256.0, 60.0, 48.0, 24.0, 2), region(16.0, 60.0, 24.0, 24.0, 3)]);
@@ -345,7 +422,7 @@ mod tests {
         regions.insert(150, loose);
         let with_grid = HitMap::new(regions.clone());
         assert!(with_grid.grid.is_some());
-        let plain = HitMap { regions: with_grid.regions.clone(), grid: None, loose: with_grid.loose.clone() };
+        let plain = HitMap { regions: with_grid.regions.clone(), grid: None, loose: with_grid.loose.clone(), values: Box::new([]) };
         let mut state = 7u32;
         for _ in 0..5000 {
             state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);

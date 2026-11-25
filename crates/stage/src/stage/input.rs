@@ -213,6 +213,9 @@ pub(crate) enum Grab {
     Resize { row: Row, view: u32, edges: u8, start: [f64; 2], size: [f32; 2], pos: [f64; 2] },
     /// A selection rectangle from `start` (world).
     Select { view: u32, start: [f64; 2] },
+    /// A value control's track (`hit_flags::VALUE`): the value follows the pointer; `rect` and
+    /// `space` are the region's, `last` the fraction last applied.
+    Value { item: ItemId, node: NodeRef, bind_gen: u32, button: u32, track: lince_wire::ValueTrack, rect: [f32; 4], space: u32, last: [f32; 2] },
 }
 
 /// The seat: one pointer (the mouse) and the keyboard, with the routing state (C12.1).
@@ -275,6 +278,8 @@ pub(crate) struct Seat {
     pub traces: std::collections::VecDeque<InputTrace>,
     /// The canvas workspace and zoom last reported to Content, per output (`UiEvent::CanvasZoom`).
     pub zoom_reported: Vec<(u8, f64)>,
+    /// The newest fraction of a value drag not yet sent (coalesced to one per turn).
+    pub value_move: Option<(ItemId, NodeRef, u32, [f32; 2])>,
     /// Clips Content declared (`PropPatch::AddClip`): inner node, rectangle in its space, corner
     /// radii. Hit testing applies them (a row scrolled out of its viewport is never hit).
     pub clips: std::collections::HashMap<u32, (u32, [f32; 4], [f32; 4])>,
@@ -356,6 +361,7 @@ impl Default for Seat {
             held: Vec::new(),
             traces: std::collections::VecDeque::new(),
             zoom_reported: Vec::new(),
+            value_move: None,
             clips: std::collections::HashMap::new(),
             reacted: false,
             deliveries: Vec::new(),
@@ -1003,14 +1009,29 @@ impl<H: Host> Stage<H> {
                 }
             }
             Grab::Select { .. } => {}
+            Grab::Value { item, node, bind_gen, button, track, rect, space, last } => {
+                let q = self.node_local_at(o, pos, item, space);
+                let f = track.fraction(rect, q);
+                if f != last {
+                    self.seat.grab = Grab::Value { item, node, bind_gen, button, track, rect, space, last: f };
+                    self.move_thumb(item, &track, f);
+                    self.seat.value_move = Some((item, node, bind_gen, f));
+                    self.seat.reacted = true;
+                }
+            }
             Grab::None => {
                 let hit = self.hit(o, pos);
-                // Elements revealed on hover note where the pointer is.
+                // Elements revealed on hover note where the pointer is; a tooltip region tells Content.
                 let hit_item = match hit {
                     Some(Hit::Item { item, .. }) => Some(item),
                     _ => None,
                 };
                 self.reveal_hover(hit_item, now_ns());
+                let tip = match hit {
+                    Some(Hit::Item { item, region: Some((node, bind_gen, flags, ..)), .. }) if flags & hit_flags::TOOLTIP != 0 => Some((item, node, bind_gen)),
+                    _ => None,
+                };
+                self.tooltip_hover(tip);
                 let (hover, cursor) = match hit {
                     Some(Hit::Item { item, region: Some((node, _, flags, _, cursor, _)), .. }) => ((flags & hit_flags::WANTS_MOTION != 0).then_some((item, node)), cursor),
                     _ => (None, CursorShape::Default),
@@ -1070,6 +1091,7 @@ impl<H: Host> Stage<H> {
             _ => None,
         };
         self.press_dismisses_popups(hit_item);
+        self.tooltips_pressed();
         let view = hit.view();
         let ppu = self.shell.views[view as usize].px_per_unit() as f32;
         let under = match hit {
@@ -1087,6 +1109,16 @@ impl<H: Host> Stage<H> {
         self.input_seq += 1;
         let seq = self.input_seq;
         match (g, hit) {
+            (Gesture::Content, Hit::Item { item, region: Some((node, bind_gen, flags, q, _, space)), .. }) if flags & hit_flags::VALUE != 0 && self.value_track(item, node).is_some() => {
+                // A value control: the press is the Stage's; the value follows the pointer.
+                self.set_focus(Target::Native(item), false);
+                if let Some((track, rect)) = self.value_track(item, node) {
+                    let f = track.fraction(rect, q);
+                    self.seat.grab = Grab::Value { item, node, bind_gen, button: btn, track, rect, space, last: f };
+                    self.move_thumb(item, &track, f);
+                    self.links.ui_tx.send(UiEvent::Value { item, node, bind_gen, fraction: f, phase: lince_wire::ValuePhase::Begin });
+                }
+            }
             (Gesture::Content, Hit::Item { item, region, local, .. }) => {
                 // Click-to-focus, decided by the Stage inside the handler of this press (C12.2).
                 self.set_focus(Target::Native(item), false);
@@ -1157,6 +1189,10 @@ impl<H: Host> Stage<H> {
                 let mut out = std::mem::take(&mut self.seat.deliveries);
                 self.seat.router.route(ev, now, &mut out);
                 self.seat.deliveries = out;
+            }
+            Grab::Value { item, node, bind_gen, button, last, .. } if button == btn => {
+                self.seat.value_move = None;
+                self.links.ui_tx.send(UiEvent::Value { item, node, bind_gen, fraction: last, phase: lince_wire::ValuePhase::End });
             }
             Grab::Move { row, start, .. } => {
                 self.counters.gestures_ended += 1;
@@ -1567,11 +1603,12 @@ impl<H: Host> Stage<H> {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         };
-        // A revealed element that hides once its delay after the pointer left has passed.
-        let d = match (d, self.reveal_deadline()) {
+        // A revealed element that hides once its delay after the pointer left has passed, and a
+        // tooltip whose time runs out.
+        let d = [self.reveal_deadline(), self.tooltip_deadline()].into_iter().fold(d, |d, x| match (d, x) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
-        };
+        });
         // Items waiting for room in a ring are retried every millisecond until they fit.
         if self.links.ui_tx.spilled() > 0 || self.links.dyn_cmd.spilled() > 0 {
             let soon = now_ns() + 1_000_000;
@@ -1813,7 +1850,10 @@ impl<H: Host> Stage<H> {
         // The held graph card's newest target: one Hold per turn; popups follow their controls.
         self.flush_hold();
         self.place_popups();
+        self.place_tooltips();
+        self.tooltip_tick(now_ns());
         self.update_reveals(now_ns());
+        self.flush_value_move();
         // Pen samples gathered this turn, one batch per region.
         for (item, node, samples) in std::mem::take(&mut self.seat.samples) {
             self.links.ui_tx.send(UiEvent::PenSamples { item, node, samples });
@@ -2066,6 +2106,11 @@ impl<H: Host> Stage<H> {
             Grab::Program { window, button } => {
                 self.seat.grab = Grab::None;
                 self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Button { button, pressed: false, local: [0.0, 0.0] }, time: now });
+            }
+            Grab::Value { item, node, bind_gen, last, .. } => {
+                self.seat.grab = Grab::None;
+                self.seat.value_move = None;
+                self.links.ui_tx.send(UiEvent::Value { item, node, bind_gen, fraction: last, phase: lince_wire::ValuePhase::End });
             }
             Grab::Pan { .. } | Grab::Select { .. } | Grab::None => self.seat.grab = Grab::None,
         }
@@ -2423,6 +2468,49 @@ fn item_point(pose: &crate::shell::placements::Pose, half: [f32; 3], world: [f64
 
 impl<H: Host> Stage<H> {
     // ── input-to-frame latency (input::latency) ─────────────────────────────────────────────
+
+    /// The value track of control `node` of `item` in the map its output shows, with the
+    /// region's rectangle.
+    fn value_track(&self, item: ItemId, node: NodeRef) -> Option<(lince_wire::ValueTrack, [f32; 4])> {
+        let o = self.seat.output;
+        let flipped = self.outputs.get(o)?.flipped_turn;
+        let map = self.items.get(item as usize)?.hits.for_flipped(flipped)?;
+        let track = *map.value_of(node)?;
+        let r = map.regions().iter().find(|r| r.target == node && r.flags & hit_flags::VALUE != 0)?;
+        Some((track, r.rect))
+    }
+
+    /// Puts a value control's thumb at fraction `f`: its local translation, written by the Stage.
+    fn move_thumb(&mut self, item: ItemId, track: &lince_wire::ValueTrack, f: [f32; 2]) {
+        use crate::scene::nodes::{compose, invert};
+        if track.thumb == 0 {
+            return;
+        }
+        let Some(own) = self.nodes.composed(track.thumb) else {
+            return;
+        };
+        let parent = self.nodes.parent_of(track.thumb).unwrap_or(0);
+        let local = if parent == 0 { Some(own) } else { self.nodes.composed(parent).and_then(|p| invert(&p)).map(|inv| compose(&inv, &own)) };
+        let Some(local) = local else {
+            return;
+        };
+        let t = track.thumb_at(f, [local[4], local[5]]);
+        let xf = [local[0], local[1], local[2], local[3], t[0], t[1]];
+        let crate::stage::Stage { nodes, tables, .. } = self;
+        let mut write = |s: u32, v: crate::scene::types::InnerGpu| tables.inners.write(s, v);
+        nodes.set_local(track.thumb, xf, &mut write);
+        if let Some(row) = self.item_row(item) {
+            let h = self.shell.placements.half_ext[row as usize];
+            self.damage_row(row, &crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]));
+        }
+    }
+
+    /// Sends the newest fraction of a value drag (once per turn).
+    pub(crate) fn flush_value_move(&mut self) {
+        if let Some((item, node, bind_gen, fraction)) = self.seat.value_move.take() {
+            self.links.ui_tx.send(UiEvent::Value { item, node, bind_gen, fraction, phase: lince_wire::ValuePhase::Move });
+        }
+    }
 
     fn trace(&mut self, t: InputTrace) {
         if self.seat.traces.len() >= TRACES {

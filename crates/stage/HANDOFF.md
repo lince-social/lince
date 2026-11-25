@@ -36,6 +36,8 @@ threads). Shared with render, additive edits only: `src/lib.rs`, `src/stage/mod.
 | Input-to-frame latency traces, split by stage | `input/latency.rs`, `stage/input.rs` | built, tested (`tests/latency_null.rs`); measured on the null host; DS-23 |
 | Watchdog: each overrun says where the thread's time went (CPU, run queue, blocked, major faults) and what it was doing at each look (running, or asleep in which kernel function and system call) | `watchdog.rs`, `lince_wire::watchdog` | built, tested (unit); D-78, DS-30 |
 | The `Camera` request by element and the zoom report by canvas workspace | `stage/input.rs` | built, tested (`tests/shell_null.rs`); DS-25 |
+| Tooltips: hover events for `TOOLTIP` regions, the tooltip element placed above its control and hidden by the Stage | `shell/screen.rs`, `lince_wire::screen::place_tooltip` | built, tested (`tests/elements_null.rs`); DS-32 |
+| Value controls dragged by the Stage: the thumb moves in the frame, Content hears begin, moves and end | `stage/input.rs`, `lince_wire::hit::ValueTrack` | built, tested (`tests/input_null.rs`); DS-33 |
 | Static colliders on the wire for Dynamics (`StaticShape`, `DynCmd::SetStatic`); the sender is render's | `lince_wire::dynamics` | types and unit test |
 
 ### Building and testing
@@ -63,14 +65,12 @@ measurement is an ignored test, run under the measuring lock (07 §4):
    `mlockall` with a memlock limit for the session), not in the frame code.
 2. Input-to-frame latency: the fixes the split points at (DS-23), then the same split on the
    headless GPU host and the nested host (render's proof drives them).
-3. Tooltip events and placement (`ShellRequest::Tooltip`), value dragging (`hit_flags::VALUE`,
-   `UiEvent::Value`); the patches are drafted.
-4. The selection model (`05al`): selection flag and list, Ctrl+right rectangle, companions, the
+3. The selection model (`05al`): selection flag and list, Ctrl+right rectangle, companions, the
    marks stream's outlines.
-5. Touch panning and multi-touch shell gestures on the canvas; the nested host's touch, gestures,
+4. Touch panning and multi-touch shell gestures on the canvas; the nested host's touch, gestures,
    relative pointer and cursor shape.
-6. `InAreas` for grid and groups owners; dormant cards' titles drawn without Content.
-7. Saving the scene's `Pin` for pinned elements' gestures once the Program's scene type has the
+5. `InAreas` for grid and groups owners; dormant cards' titles drawn without Content.
+6. Saving the scene's `Pin` for pinned elements' gestures once the Program's scene type has the
    offset.
 
 ### Known issues

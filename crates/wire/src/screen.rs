@@ -119,6 +119,29 @@ pub mod command {
     pub const TUTORIAL_RELEASE: u32 = 0x0001_0004;
 }
 
+/// Gap between a control and its tooltip, logical px.
+pub const TOOLTIP_GAP: f32 = 8.0;
+/// How far inside the output a tooltip stays, logical px.
+pub const TOOLTIP_INSET: f32 = 4.0;
+/// How long a tooltip that is not anchored to its control stays, ns (parity TT12).
+pub const TOOLTIP_NS: u64 = 10_000_000_000;
+
+/// Where a tooltip of `size` goes for a control whose box on screen is `control`, inside `area`
+/// (TT17–TT18): centred on the control, [`TOOLTIP_GAP`] above it; when that would come within
+/// [`TOOLTIP_INSET`] of the top, the gap below it instead — except an anchored tooltip, which
+/// stays above; kept the inset inside the left and right edges. Chrome's `place_tooltip`,
+/// mirrored: the Stage applies it while the control moves.
+pub fn place_tooltip(control: [f32; 4], size: [f32; 2], area: [f32; 4], anchored: bool) -> [f32; 4] {
+    let [cx, cy, cw, ch] = control;
+    let (left, right) = (area[0] + TOOLTIP_INSET, area[0] + area[2] - TOOLTIP_INSET);
+    let (top, bottom) = (area[1] + TOOLTIP_INSET, area[1] + area[3] - TOOLTIP_INSET);
+    let w = size[0].min(right - left).max(0.0);
+    let x = (cx + cw * 0.5 - w * 0.5).clamp(left, (right - w).max(left));
+    let above = cy - TOOLTIP_GAP - size[1];
+    let y = if above >= top || anchored { above.max(top) } else { (cy + ch + TOOLTIP_GAP).min((bottom - size[1]).max(top)) };
+    [x, y, w, size[1]]
+}
+
 /// Gap between a control and its popup, logical px.
 pub const POPUP_GAP: f32 = 4.0;
 /// How far inside the output a popup stays, logical px.
@@ -165,6 +188,16 @@ mod tests {
         assert_eq!(moved.place([200.0, 40.0], big)[..2], [30.0, 400.0]);
         assert_eq!(moved.anchor, corner.anchor);
         assert!(corner.is_valid() && !ScreenPin { anchor: [1.5, 0.0], ..corner }.is_valid() && !ScreenPin { scale: 0.0, ..corner }.is_valid());
+    }
+
+    /// Chrome's own tooltip cases, so the two copies stay one rule.
+    #[test]
+    fn a_tooltip_is_centred_above_its_control_and_flips_below_near_the_top() {
+        let out = [0.0, 0.0, 800.0, 600.0];
+        assert_eq!(place_tooltip([100.0, 300.0, 40.0, 40.0], [100.0, 30.0], out, false), [70.0, 262.0, 100.0, 30.0]);
+        assert_eq!(place_tooltip([100.0, 10.0, 40.0, 40.0], [100.0, 30.0], out, false), [70.0, 58.0, 100.0, 30.0]);
+        assert_eq!(place_tooltip([100.0, 10.0, 40.0, 40.0], [100.0, 30.0], out, true)[1], 4.0);
+        assert_eq!(place_tooltip([0.0, 300.0, 20.0, 20.0], [100.0, 30.0], out, false)[0], 4.0);
     }
 
     /// Chrome's own cases, so the two copies stay one rule.

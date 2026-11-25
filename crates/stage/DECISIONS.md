@@ -998,6 +998,29 @@ differently from what it says; **interim** something that stands in until a late
   last saw each row and the workspace, rectangle and camera of its last classification. Spatial
   views say `false` for now (render's, when their camera reports motion).
 
+- **DS-32 — Tooltips: the Stage tells, Content shows, the Stage places and hides** (`05ac` §5,
+  Chrome's parity TT9–TT19). Entering a `TOOLTIP` region sends `UiEvent::Tooltip { on: true }` at
+  once (any delay is Content's) and leaving it `on: false`. Content answers with
+  `ShellRequest::Tooltip { item, anchor, node, slot, rect, size, anchored }`: the element moves
+  to the screen layer of the output that shows the control, in the tooltip layer, centred on the
+  control 8 px above it by `screen::place_tooltip` (below it when it would come within 4 px of
+  the top, unless anchored; kept 4 px inside the edges), and follows the control every turn. It
+  hides, and Content hears `on: false`, on any press, when the pointer leaves the control, when the
+  control's element hides, and 10 s after it showed unless anchored; after a press or the time
+  running out it comes back only once the pointer has left and returned. A tooltip element
+  publishes no regions. A tooltip for keyboard focus is Content's call (`by_keyboard`).
+
+- **DS-33 — A value control is dragged by the Stage** (`hit_flags::VALUE`,
+  `HitMap::with_values`, `UiEvent::Value`; Chrome's sliders and colour squares). A value region is
+  a track, and its map's `ValueTrack` names the control, the axes the value follows, the thumb's
+  inner node with its translation at fractions 0 and 1, and the steps. A press on it is the
+  Stage's: the value jumps to the pointer, the Stage moves the thumb itself (the inner node's
+  local translation) in the frame the pointer moves, with no round trip through Content, and
+  Content gets `Value { phase: Begin }` at the press, `Move` with the newest fraction at most once
+  per turn, and `End` at the release or when the session goes away. Fractions are clamped to
+  0–1 and rounded to the steps; Content acts only if the node still exists with `bind_gen`
+  (C12.3).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**
@@ -1206,6 +1229,20 @@ differently from what it says; **interim** something that stands in until a late
   - **Tests.** The draw list's `proxies_listed_far_to_near_make_runs_that_only_grow_upwards`;
     spatial_null (every world draw of the H2 path inside its buffers, every 50 ms, at every
     tier); lavapipe runs of the path.
+
+- **DR-23 — The GPU-aware latch: a spatial output leads by its governor's prediction, and its
+  measured p95 counts half again** (C9.3, C10).
+  - The clock had a slot for the governor's prediction that was always 0, and it classed a
+    spatial frame with full damage as FullFlat.
+  - A spatial output is now always of the Spatial class. Its arming context and the
+    look-ahead carry `spatial::gpu_hint_ns`: the governor's prediction for the last frame,
+    which measured frames correct through κ, plus a quarter for the tail.
+  - A spatial frame's GPU time swings with the GPU's clock as much as with its scene (H2 at
+    60 Hz: p50 2.3 ms, p95 4.8, p99 7.5, max 12.9), so the estimate takes 1.5 × the measured
+    p95 when that is larger than the prediction.
+  - Other classes are unchanged: their lead is input latency.
+  - Tests: the clock's `a_spatial_frame_leads_by_its_tail_or_its_prediction`; the H2 figures
+    in HANDOFF.md.
 
 ## Design issues found
 

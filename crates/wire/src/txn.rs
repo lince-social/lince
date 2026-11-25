@@ -269,6 +269,14 @@ pub enum ShellRequest {
     /// for an element pinned to the screen, the canvas under that screen (`05u` #38: an element
     /// does not know its output; the Stage finds it).
     Camera { item: ItemId, op: crate::screen::CameraOp },
+    /// Shows element `item` as the tooltip of control `node` of `anchor` (`slot` and `rect` as
+    /// its hit region names it): in the screen layer of the output that shows the control,
+    /// centred above it by [`crate::screen::place_tooltip`] and following it, in the tooltip
+    /// layer. The Stage hides it — and sends `UiEvent::Tooltip { on: false }` for the control —
+    /// on any press, when the pointer leaves the control, when the control's element hides, and
+    /// [`crate::screen::TOOLTIP_NS`] after it was shown unless `anchored`; a new request for the
+    /// same tooltip starts the time again. It never takes the pointer: give it no regions.
+    Tooltip { item: ItemId, anchor: ItemId, node: crate::hit::NodeRef, slot: u32, rect: [f32; 4], size: [f32; 2], anchored: bool },
 }
 
 /// A font instance the Stage must learn about.

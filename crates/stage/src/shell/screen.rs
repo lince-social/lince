@@ -19,8 +19,8 @@ use crate::input::route::Target;
 use crate::shell::placements::{ContentRef, Row};
 use crate::stage::Stage;
 use crate::time::{Ns, now_ns};
-use lince_wire::screen::{CoverRect, PopupSide, ScreenPin, Visible, place_popup};
-use lince_wire::{ItemId, UiEvent};
+use lince_wire::screen::{CoverRect, PopupSide, ScreenPin, Visible, place_popup, place_tooltip};
+use lince_wire::{ItemId, NodeRef, UiEvent};
 use std::collections::HashMap;
 
 /// Width the edit panel takes from the usable rectangle for tiling and camera-follow, at most.
@@ -35,6 +35,21 @@ struct PopupRec {
     size: [f32; 2],
     side: PopupSide,
     /// Where it was last placed (screen logical px), to move it only when the control moved.
+    placed: [f32; 4],
+}
+
+/// An element shown as a control's tooltip (`ShellRequest::Tooltip`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct TooltipRec {
+    tip: ItemId,
+    anchor: ItemId,
+    node: NodeRef,
+    slot: u32,
+    rect: [f32; 4],
+    size: [f32; 2],
+    anchored: bool,
+    /// When it hides by itself (not anchored).
+    until: Option<Ns>,
     placed: [f32; 4],
 }
 
@@ -63,6 +78,10 @@ pub(crate) struct Screen {
     visible: HashMap<Row, Visible>,
     reveals: HashMap<Row, RevealRec>,
     popups: Vec<PopupRec>,
+    tooltips: Vec<TooltipRec>,
+    /// The `TOOLTIP` region under the pointer — (element, control, binding generation) — and
+    /// whether its tooltip was spent (pressed or timed out: it comes back only after leaving).
+    tip_hover: Option<(ItemId, NodeRef, u32, bool)>,
     pub edit: bool,
     pub modal: Option<ItemId>,
     pub capture: Option<ItemId>,
@@ -594,6 +613,123 @@ impl<H: Host> Stage<H> {
     /// The item that takes keys before the focus: a capture (step 1), else a modal (step 5).
     pub(crate) fn key_owner(&self) -> Option<ItemId> {
         self.screen.capture.or(self.screen.modal)
+    }
+
+    // ── tooltips (`05ac` §5, parity TT9–TT19) ─────────────────────────────────────────────────
+
+    /// `ShellRequest::Tooltip`: shows `tip` above control `node` of `anchor`, following it.
+    #[allow(clippy::too_many_arguments, reason = "the fields of one tooltip request")]
+    pub fn show_tooltip(&mut self, tip: ItemId, anchor: ItemId, node: NodeRef, slot: u32, rect: [f32; 4], size: [f32; 2], anchored: bool) {
+        let (Some(row), Some(anchor_row)) = (self.item_row(tip), self.item_row(anchor)) else {
+            self.counters.requests_ignored += 1;
+            return;
+        };
+        let s = self.screen_for(anchor_row);
+        if self.shell.placements.workspace[row as usize] != s {
+            self.move_row_to_workspace(row, s);
+        }
+        let until = (!anchored).then(|| now_ns() + lince_wire::screen::TOOLTIP_NS);
+        self.screen.tooltips.retain(|t| t.tip != tip);
+        self.screen.tooltips.push(TooltipRec { tip, anchor, node, slot, rect, size, anchored, until, placed: [f32::NAN; 4] });
+        self.set_row_layer(row, lince_wire::screen::layer::TOOLTIP);
+        self.set_row_visible(row, Visible::Shown(true));
+        self.place_tooltips();
+    }
+
+    /// Places every shown tooltip against its control when the control moved; one whose
+    /// control's element is hidden hides with it. Once per turn.
+    pub(crate) fn place_tooltips(&mut self) {
+        let mut k = 0;
+        while k < self.screen.tooltips.len() {
+            let t = self.screen.tooltips[k];
+            let anchor_gone = self.item_row(t.anchor).is_none_or(|r| self.shell.placements.hidden(r));
+            if anchor_gone {
+                self.hide_tooltip_at(k, true);
+                continue;
+            }
+            k += 1;
+            let Some(row) = self.item_row(t.tip) else {
+                continue;
+            };
+            let Some(o) = self.output_of_workspace(self.shell.placements.workspace[row as usize]) else {
+                continue;
+            };
+            let (Some(control), Some(area)) = (self.control_on_screen(o, t.anchor, t.slot, t.rect), self.screen_rect(o, CoverRect::Output)) else {
+                continue;
+            };
+            let r = place_tooltip(control, t.size, area, t.anchored);
+            if r != t.placed {
+                self.screen.tooltips[k - 1].placed = r;
+                self.set_row_box(row, r);
+            }
+        }
+    }
+
+    /// Hides tooltip `k`; with `notify`, Content hears its control's tooltip is off.
+    fn hide_tooltip_at(&mut self, k: usize, notify: bool) {
+        let t = self.screen.tooltips.remove(k);
+        self.set_visible(t.tip, Visible::Shown(false));
+        if notify {
+            self.send_ui(UiEvent::Tooltip { item: t.anchor, node: t.node, bind_gen: 0, on: false, by_keyboard: false });
+        }
+    }
+
+    /// The pointer is over `now` (a `TOOLTIP` region) or no such region: entering one tells
+    /// Content, at once (no hover delay, TT10); leaving tells it and hides the tooltip shown for it.
+    pub(crate) fn tooltip_hover(&mut self, now: Option<(ItemId, NodeRef, u32)>) {
+        let was = self.screen.tip_hover;
+        if let (Some((i, n, ..)), Some((j, m, _))) = (was, now)
+            && i == j
+            && n == m
+        {
+            return;
+        }
+        if let Some((item, node, bind_gen, spent)) = was {
+            if !spent {
+                self.send_ui(UiEvent::Tooltip { item, node, bind_gen, on: false, by_keyboard: false });
+            }
+            while let Some(k) = self.screen.tooltips.iter().position(|t| t.anchor == item && t.node == node) {
+                self.hide_tooltip_at(k, false);
+            }
+        }
+        self.screen.tip_hover = now.map(|(i, n, g)| (i, n, g, false));
+        if let Some((item, node, bind_gen)) = now {
+            self.send_ui(UiEvent::Tooltip { item, node, bind_gen, on: true, by_keyboard: false });
+        }
+    }
+
+    /// A press: every tooltip hides (activation, TT14 as changed); the one under the pointer
+    /// comes back only after the pointer leaves and returns.
+    pub(crate) fn tooltips_pressed(&mut self) {
+        if let Some((item, node, bind_gen, false)) = self.screen.tip_hover {
+            self.send_ui(UiEvent::Tooltip { item, node, bind_gen, on: false, by_keyboard: false });
+            self.screen.tip_hover = Some((item, node, bind_gen, true));
+            while let Some(k) = self.screen.tooltips.iter().position(|t| t.anchor == item && t.node == node) {
+                self.hide_tooltip_at(k, false);
+            }
+        }
+        while !self.screen.tooltips.is_empty() {
+            self.hide_tooltip_at(0, true);
+        }
+    }
+
+    /// Tooltips whose 10 s ran out hide (TT12): once per turn.
+    pub(crate) fn tooltip_tick(&mut self, now: Ns) {
+        while let Some(k) = self.screen.tooltips.iter().position(|t| t.until.is_some_and(|u| now >= u)) {
+            let t = self.screen.tooltips[k];
+            if let Some((item, node, g, false)) = self.screen.tip_hover
+                && item == t.anchor
+                && node == t.node
+            {
+                self.screen.tip_hover = Some((item, node, g, true));
+            }
+            self.hide_tooltip_at(k, true);
+        }
+    }
+
+    /// When a tooltip hides by itself next.
+    pub(crate) fn tooltip_deadline(&self) -> Option<Ns> {
+        self.screen.tooltips.iter().filter_map(|t| t.until).min()
     }
 
     // ── popups ──────────────────────────────────────────────────────────────────────────────

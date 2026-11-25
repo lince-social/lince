@@ -184,6 +184,12 @@ pub enum UiEvent {
     Tooltip { item: ItemId, node: NodeRef, bind_gen: u32, on: bool, by_keyboard: bool },
     /// Delete these items (`screen::command::DELETE_SELECTION`).
     DeleteRequest { items: Vec<ItemId> },
+    /// A value control's fraction while the pointer drags it (`hit_flags::VALUE`): `Begin` at
+    /// the press (the value jumps to the pointer), `Move` at most once per Stage turn with the
+    /// newest fraction, `End` at the release with the final one. Each axis 0–1 along the track's
+    /// x and y; an axis the control does not follow is 0. Between `Begin` and `End` the thumb is
+    /// the Stage's to move; Content acts only if the node exists with `bind_gen` (C12.3).
+    Value { item: ItemId, node: NodeRef, bind_gen: u32, fraction: [f32; 2], phase: ValuePhase },
     /// Item ids Content may give the elements it declares itself (`ShellRequest::Declare`: a
     /// popup, a toast, a tooltip), `first .. first + count`, so the handler that opens one builds
     /// it at once and the next key finds its rows (`05d` §7). Sent when the Stage starts and again
@@ -199,6 +205,14 @@ pub enum UiEvent {
     CanvasZoom { workspace: u8, output: u8, zoom: f64 },
     /// Shut down: finish the turn and exit.
     Stop,
+}
+
+/// Where a value drag is (`UiEvent::Value`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ValuePhase {
+    Begin,
+    Move,
+    End,
 }
 
 /// What an input method sends to a native field.

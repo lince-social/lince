@@ -297,3 +297,57 @@ fn in_edit_mode_a_pinned_elements_button_takes_its_press_and_its_body_moves_it()
     assert!(!evs.iter().any(|e| matches!(e, UiEvent::Pointer { kind: PointerKind::Press { .. }, .. })), "the move's press stayed with the Stage: {evs:?}");
     stage.stop().expect("clean stop");
 }
+
+#[test]
+fn a_tooltip_region_tells_content_on_hover_and_its_tooltip_sits_above_the_control_until_a_press() {
+    let (mut stage, mut content, [card, _toolbar, tip]) = start();
+    // The card (device 300–500, 190–290): a body, and a button with a tooltip at item
+    // (20, 20, 40 × 20), on screen at 320–360, 210–230 (the toolbar lies over it from y 220).
+    send(&mut content, 2, |t| {
+        let map = HitMap::new(vec![
+            HitRegion::rect([0.0, 0.0, 200.0, 100.0], NodeRef(1), 1, hit_flags::DRAG, CursorShape::Default),
+            HitRegion::rect([20.0, 20.0, 40.0, 20.0], NodeRef(9), 3, hit_flags::CLICK | hit_flags::TOOLTIP, CursorShape::Pointer),
+        ]);
+        t.items.push(ItemUpdate { item: card, hit: Some(Arc::new(map)), ..Default::default() });
+    });
+    wait("the map reached the screen", || {
+        stage.send(StageCtl::Redraw { output: 0 });
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::HitProbe { item: card, reply: tx });
+        rx.recv_timeout(Duration::from_secs(2)).expect("probe").flipped_turn.iter().all(|&t| t >= 2)
+    });
+    let mut evs = Vec::new();
+    let mut tips = |content: &mut ContentEnds, want: usize| {
+        wait("tooltip events", || {
+            while let Some(e) = content.ui_rx.recv() {
+                evs.push(e);
+            }
+            evs.iter().filter(|e| matches!(e, UiEvent::Tooltip { .. })).count() >= want
+        });
+        evs.iter().filter_map(|e| match e {
+            UiEvent::Tooltip { item, node, on, .. } => Some((*item, *node, *on)),
+            _ => None,
+        }).collect::<Vec<_>>()
+    };
+    // Entering the button tells Content at once.
+    stage.send(StageCtl::Pointer { output: 0, pos: [340.0, 215.0], kind: PointerCtl::Motion });
+    assert_eq!(tips(&mut content, 1), vec![(card, NodeRef(9), true)]);
+    // Content shows its tooltip element: centred on the control, 8 px above it, in the screen layer.
+    send(&mut content, 3, |t| t.shell.push(ShellRequest::Tooltip { item: tip, anchor: card, node: NodeRef(9), slot: 0, rect: [20.0, 20.0, 40.0, 20.0], size: [100.0, 30.0], anchored: false }));
+    wait_box(&mut stage, tip, ([340.0, 187.0], [100.0, 30.0]), "above the control");
+    wait_shown(&mut stage, 1, |r| r.contains(&2), "shown in the screen layer");
+    // Leaving the button: Content hears it, and the tooltip hides.
+    stage.send(StageCtl::Pointer { output: 0, pos: [600.0, 400.0], kind: PointerCtl::Motion });
+    assert_eq!(tips(&mut content, 2).last(), Some(&(card, NodeRef(9), false)));
+    wait_shown(&mut stage, 1, |r| !r.contains(&2), "hidden when the pointer left");
+    // Back over it and shown again; a press hides it, and Content hears it is off.
+    stage.send(StageCtl::Pointer { output: 0, pos: [340.0, 215.0], kind: PointerCtl::Motion });
+    assert_eq!(tips(&mut content, 3).last(), Some(&(card, NodeRef(9), true)));
+    send(&mut content, 4, |t| t.shell.push(ShellRequest::Tooltip { item: tip, anchor: card, node: NodeRef(9), slot: 0, rect: [20.0, 20.0, 40.0, 20.0], size: [100.0, 30.0], anchored: false }));
+    wait_shown(&mut stage, 1, |r| r.contains(&2), "shown again");
+    stage.send(StageCtl::Pointer { output: 0, pos: [340.0, 215.0], kind: PointerCtl::Press { button: button::LEFT } });
+    stage.send(StageCtl::Pointer { output: 0, pos: [340.0, 215.0], kind: PointerCtl::Release { button: button::LEFT } });
+    assert_eq!(tips(&mut content, 4).last(), Some(&(card, NodeRef(9), false)));
+    wait_shown(&mut stage, 1, |r| !r.contains(&2), "hidden by the press");
+    stage.stop().expect("clean stop");
+}

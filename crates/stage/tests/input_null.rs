@@ -582,3 +582,43 @@ fn below_live_an_item_is_its_body_where_its_map_takes_the_pointer_and_over_its_b
     assert_eq!(presses(&mut content).len(), 1, "the band is the body");
     stage.stop().expect("clean stop");
 }
+
+#[test]
+fn a_value_control_follows_the_pointer_and_content_hears_begin_moves_and_end() {
+    use lince_wire::{ValuePhase, ValueTrack};
+    let (mut stage, mut content, item) = start();
+    // The card (device 300–500, 190–290) with a horizontal track at item (20, 40, 160 × 20).
+    let track = ValueTrack { target: NodeRef(5), axes: [true, false], thumb: 0, at0: [0.0, 0.0], at1: [150.0, 0.0], steps: [0, 0] };
+    let map = HitMap::with_values(
+        vec![
+            HitRegion::rect([0.0, 0.0, 200.0, 100.0], NodeRef(1), 1, hit_flags::DRAG, CursorShape::Default),
+            HitRegion::rect([20.0, 40.0, 160.0, 20.0], NodeRef(5), 4, hit_flags::VALUE | hit_flags::FOCUSABLE, CursorShape::Pointer),
+        ],
+        vec![track],
+    );
+    send_txn(&mut content, 1, 0, |t| t.items.push(ItemUpdate { item, hit: Some(Arc::new(map)), ..Default::default() }));
+    wait(&mut stage, "the map reached the screen", |s| {
+        s.send(StageCtl::Redraw { output: 0 });
+        hit_probe(s, item).flipped_turn[0] >= 1
+    });
+    // A press at a quarter of the track: the value jumps there.
+    stage.send(StageCtl::Pointer { output: 0, pos: [360.0, 240.0], kind: PointerCtl::Press { button: button::LEFT } });
+    let ev = events(&mut content, Duration::from_secs(2), |e| matches!(e, UiEvent::Value { .. }));
+    let values = |ev: &[UiEvent]| ev.iter().filter_map(|e| match e {
+        UiEvent::Value { item: i, node, bind_gen, fraction, phase } if *i == item => Some((*node, *bind_gen, *fraction, *phase)),
+        _ => None,
+    }).collect::<Vec<_>>();
+    assert_eq!(values(&ev), vec![(NodeRef(5), 4, [0.25, 0.0], ValuePhase::Begin)]);
+    assert!(!ev.iter().any(|e| matches!(e, UiEvent::Pointer { kind: PointerKind::Press { .. }, .. })), "the press is the Stage's: {ev:?}");
+    // Dragging to three quarters, then past the end: moves, the newest once per turn, clamped.
+    stage.send(StageCtl::Pointer { output: 0, pos: [440.0, 260.0], kind: PointerCtl::Motion });
+    let ev = events(&mut content, Duration::from_secs(2), |e| matches!(e, UiEvent::Value { phase: ValuePhase::Move, .. }));
+    assert_eq!(values(&ev), vec![(NodeRef(5), 4, [0.75, 0.0], ValuePhase::Move)]);
+    stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 260.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 260.0], kind: PointerCtl::Release { button: button::LEFT } });
+    let ev = events(&mut content, Duration::from_secs(2), |e| matches!(e, UiEvent::Value { phase: ValuePhase::End, .. }));
+    let v = values(&ev);
+    assert_eq!(v.last(), Some(&(NodeRef(5), 4, [1.0, 0.0], ValuePhase::End)), "ends at the track's end: {v:?}");
+    assert!(v.iter().all(|x| x.2[0] <= 1.0));
+    stage.stop().expect("clean stop");
+}

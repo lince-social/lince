@@ -9,13 +9,12 @@
 //! in the Tab order while it is closed.
 
 use crate::look::{self, ACCENT, BODY, INK, MUTED, SELECTED};
-use crate::screen::{Layer, Side};
 use crate::popup::{self, PopupDef};
 use lince_content::reactive::{Memo, RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
-use lince_content::vocab::ItemId;
+use lince_content::vocab::{layer, ItemId, PopupSide};
 use lince_content::world::{Builder, World};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -86,6 +85,8 @@ pub fn dropdown(
     look::make_button(w, toggle, Some(def.name.into()), move |w| {
         if s1.open.get().is_some() { close(w, &s1) } else { open(w, &s1) }
     });
+    // A combo box that says whether its menu is open (DD2, DD4).
+    w.semantics(toggle, Semantics { role: Role::ComboBox, name: Some(def.name.into()), expanded: Some(false), ..Default::default() });
     let s2 = st.clone();
     look::on_key(w, toggle, move |w, _n, ks, _repeat| match ks {
         keysym::TAB | keysym::DOWN if s2.open.get().is_some() => {
@@ -143,12 +144,22 @@ fn open(w: &mut World, st: &Rc<State>) {
     let s = st.clone();
     let build: Builder = Rc::new(move |w: &mut World, _item, root| menu(w, root, &s));
     let s = st.clone();
-    let on_close: popup::OnClose = Rc::new(move |_w: &mut World| {
+    let on_close: popup::OnClose = Rc::new(move |w: &mut World| {
         s.open.set(None);
         s.rows.borrow_mut().clear();
+        set_expanded(w, s.toggle.get(), false);
     });
-    let p = popup::open(w, toggle, PopupDef { title: format!("{} choices", st.title), size, side: Side::Below, layer: Layer::Pickers }, build, Some(on_close));
-    st.open.set(Some(p));
+    let p = popup::open(w, toggle, PopupDef { title: format!("{} choices", st.title), size, side: PopupSide::Below, layer: layer::MENU }, build, Some(on_close));
+    st.open.set(p);
+    set_expanded(w, toggle, p.is_some());
+}
+
+/// The toggle reports collapsed or expanded (DD4).
+fn set_expanded(w: &mut World, toggle: NodeIdx, open: bool) {
+    if let Some(sem) = w.rows.semantics.get_mut(&toggle) {
+        sem.expanded = Some(open);
+        w.sem_dirty.insert(toggle);
+    }
 }
 
 fn close(w: &mut World, st: &State) {

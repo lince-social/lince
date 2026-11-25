@@ -44,7 +44,10 @@ use lince_content::reactive::RtExt;
 use lince_content::view_state::PerItem;
 use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, World};
-use lince_controls::screen::{self, CoverRect, Layer, Request};
+use lince_content::vocab::{command, layer, CoverRect};
+use lince_content::world::ShellEvent;
+use lince_controls::screen::{self, Request};
+use std::cell::RefCell;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -98,6 +101,20 @@ pub enum Show {
     RevealedBy(Kind, u32),
 }
 
+/// Where a default element is pinned to the screen (the Stage's `ScreenPin` and `Fill`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Placement {
+    /// It covers the output's usable rectangle or the whole output (`Fill`), and lays its rows out
+    /// inside (the edit panel's requirement is its default geometry, laid out inside the usable
+    /// rectangle).
+    Fill(CoverRect),
+    /// A box of `size` logical px whose point at fraction `anchor` sits at fraction `anchor` of the
+    /// usable rectangle, plus `offset` px (`ScreenPin`).
+    Pin { anchor: [f32; 2], offset: [f32; 2], size: [f32; 2] },
+    /// Placed by the Stage next to a control each time it shows (`Popup`): the tooltip.
+    Popup,
+}
+
 /// A default element: what a new workspace starts with, as an ordinary saved placement pinned to
 /// the screen. The user can remove, move, restyle or replace it; the change is saved and undoable.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -105,10 +122,9 @@ pub struct DefaultElement {
     pub kind: Kind,
     /// The item's stored title.
     pub title: &'static str,
-    /// The rectangle of the output its placement covers (the edit panel's requirement is the
-    /// default geometry of the edit panel element, laid out inside the usable rectangle).
-    pub rect: CoverRect,
-    pub layer: Layer,
+    pub placement: Placement,
+    /// Its layer (`vocab::layer`).
+    pub layer: u8,
     pub show: Show,
 }
 
@@ -121,6 +137,9 @@ struct Shared {
     tooltips: PerItem<tooltip::TooltipState>,
     overviews: PerItem<overview::OverviewState>,
     next_sub: Cell<SubId>,
+    /// The items declared through [`Workspace::declare`], by kind: where the Stage's commands and
+    /// events go.
+    declared: RefCell<Vec<(Kind, ItemId)>>,
 }
 
 /// The installed workspace tools and the state they keep apart from their rows.
@@ -146,11 +165,62 @@ impl Workspace {
         let model = Rc::new(model::Model::new(w, scope));
         let panel = w.within(scope, |w| Rc::new(edit::PanelState::new(w)));
         let next_sub = Cell::new(env.catalogue_sub);
-        Workspace { shared: Rc::new(Shared { env, model, panel, palettes: PerItem::default(), dialogs: PerItem::default(), tooltips: PerItem::default(), overviews: PerItem::default(), next_sub }) }
+        let ws = Workspace { shared: Rc::new(Shared { env, model, panel, palettes: PerItem::default(), dialogs: PerItem::default(), tooltips: PerItem::default(), overviews: PerItem::default(), next_sub, declared: RefCell::new(Vec::new()) }) };
+        w.within(scope, |w| ws.listen(w));
+        ws
     }
 
     pub fn env(&self) -> &Env {
         &self.shared.env
+    }
+
+    /// Declares item `item` of `kind` (the Program, for each element of the saved scene): its
+    /// builder, and where the Stage's commands and events for that kind go.
+    pub fn declare(&self, w: &mut World, item: ItemId, kind: Kind, title: &str) {
+        w.add_item(item, title, self.builder(kind));
+        let mut d = self.shared.declared.borrow_mut();
+        d.retain(|(_, i)| *i != item);
+        d.push((kind, item));
+    }
+
+    fn first(&self, f: impl Fn(Kind) -> bool) -> Option<ItemId> {
+        self.shared.declared.borrow().iter().find(|(k, _)| f(*k)).map(|(_, i)| *i)
+    }
+
+    /// Hears the Stage: edit mode, a selection to delete, a tooltip to show; and the commands that
+    /// open the palette and Overview (`World::on_shell`, `World::on_command`, in input order).
+    fn listen(&self, w: &mut World) {
+        let ws = self.clone();
+        w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| match ev {
+            ShellEvent::Mode { edit } => ws.set_edit_mode(w, *edit),
+            ShellEvent::DeleteRequest { items } => {
+                if let Some(d) = ws.first(|k| k == Kind::DeleteDialog) {
+                    ws.request_delete(w, d, items.clone());
+                }
+            }
+            ShellEvent::Tooltip { node, bind_gen, on, by_keyboard, .. } => {
+                let Some(t) = ws.first(|k| k == Kind::Tooltip) else { return };
+                let live = w.rows.is_live(*node) && w.rows.ver[*node as usize] == *bind_gen;
+                let text = if live { w.rows.handlers.get(node).and_then(|h| h.tooltip.clone()) } else { None };
+                match (on, text) {
+                    (true, Some(text)) => ws.tooltip(w, t, Some((*node, &text, *by_keyboard))),
+                    _ => ws.tooltip(w, t, None),
+                }
+            }
+            _ => {}
+        }));
+        let ws = self.clone();
+        w.on_command(command::OPEN_OPERATION, Rc::new(move |w: &mut World, item, _seq| {
+            if let Some(p) = item.or_else(|| ws.first(|k| k == Kind::Palette)) {
+                ws.open_palette(w, p);
+            }
+        }));
+        let ws = self.clone();
+        w.on_command(command::OPEN_OVERVIEW, Rc::new(move |w: &mut World, item, _seq| {
+            if let Some(o) = item.or_else(|| ws.first(|k| matches!(k, Kind::Overview { .. }))) {
+                ws.open_overview(w, o);
+            }
+        }));
     }
 
     /// The workspace's state the Program sets, and the operations it takes.
@@ -165,14 +235,14 @@ impl Workspace {
     /// card. The Program seeds them into the saved scene as ordinary placements.
     pub fn defaults() -> Vec<DefaultElement> {
         vec![
-            DefaultElement { kind: Kind::CornerMark, title: "Show controls", rect: CoverRect::Usable, layer: Layer::Corner, show: Show::Always },
-            DefaultElement { kind: Kind::Toolbar, title: "Workspace controls", rect: CoverRect::Usable, layer: Layer::Corner, show: Show::RevealedBy(Kind::CornerMark, 1000) },
-            DefaultElement { kind: Kind::EditPanel, title: "Edit", rect: CoverRect::Usable, layer: Layer::Panels, show: Show::EditMode },
-            DefaultElement { kind: Kind::Palette, title: "Operation", rect: CoverRect::Usable, layer: Layer::Pickers, show: Show::OnRequest },
-            DefaultElement { kind: Kind::DeleteDialog, title: "Delete canvas items", rect: CoverRect::Output, layer: Layer::Tooltips, show: Show::OnRequest },
-            DefaultElement { kind: Kind::Tooltip, title: "Tooltip", rect: CoverRect::Usable, layer: Layer::Tooltips, show: Show::OnRequest },
-            DefaultElement { kind: Kind::Tutorial, title: "Tutorial", rect: CoverRect::Output, layer: Layer::Tutorial, show: Show::Always },
-            DefaultElement { kind: Kind::Overview { monitor: None }, title: "Overview", rect: CoverRect::Output, layer: Layer::Panels, show: Show::OnRequest },
+            DefaultElement { kind: Kind::CornerMark, title: "Show controls", placement: Placement::Pin { anchor: [0.0, 1.0], offset: [0.0, 0.0], size: [toolbar::CORNER, toolbar::CORNER] }, layer: layer::CORNER, show: Show::Always },
+            DefaultElement { kind: Kind::Toolbar, title: "Workspace controls", placement: Placement::Pin { anchor: [0.0, 1.0], offset: [0.0, 0.0], size: toolbar::SIZE }, layer: layer::CORNER, show: Show::RevealedBy(Kind::CornerMark, 1000) },
+            DefaultElement { kind: Kind::EditPanel, title: "Edit", placement: Placement::Fill(CoverRect::Usable), layer: layer::PANEL, show: Show::EditMode },
+            DefaultElement { kind: Kind::Palette, title: "Operation", placement: Placement::Fill(CoverRect::Usable), layer: layer::MENU, show: Show::OnRequest },
+            DefaultElement { kind: Kind::DeleteDialog, title: "Delete canvas items", placement: Placement::Fill(CoverRect::Output), layer: layer::TOOLTIP, show: Show::OnRequest },
+            DefaultElement { kind: Kind::Tooltip, title: "Tooltip", placement: Placement::Popup, layer: layer::TOOLTIP, show: Show::OnRequest },
+            DefaultElement { kind: Kind::Tutorial, title: "Tutorial", placement: Placement::Fill(CoverRect::Output), layer: layer::TUTORIAL, show: Show::Always },
+            DefaultElement { kind: Kind::Overview { monitor: None }, title: "Overview", placement: Placement::Fill(CoverRect::Output), layer: layer::PANEL, show: Show::OnRequest },
         ]
     }
 
@@ -247,10 +317,7 @@ impl Workspace {
     /// The tutorial's highlight on control `n` (or nothing): the Stage dims the screen except a
     /// cut-out that follows it.
     pub fn highlight(&self, w: &World, n: Option<lince_content::rows::NodeIdx>) {
-        let target = n.filter(|n| w.rows.is_live(*n)).map(|n| {
-            let (slot, rect) = screen::anchor_of(w, n);
-            (w.rows.item[n as usize], slot, Some(rect))
-        });
+        let target = n.and_then(|n| w.region_of(n)).map(|(item, slot, rect)| (item, slot, Some(rect)));
         screen::push(Request::Highlight { target });
     }
 
@@ -320,6 +387,7 @@ mod tests {
         let toolbar = d.iter().find(|e| e.kind == Kind::Toolbar).unwrap();
         assert_eq!(toolbar.show, Show::RevealedBy(Kind::CornerMark, 1000));
         let panel = d.iter().find(|e| e.kind == Kind::EditPanel).unwrap();
-        assert_eq!((panel.rect, panel.show), (CoverRect::Usable, Show::EditMode));
+        assert_eq!((panel.placement, panel.show), (Placement::Fill(CoverRect::Usable), Show::EditMode));
+        assert!(matches!(toolbar.placement, Placement::Pin { anchor: [0.0, 1.0], .. }), "bottom-left");
     }
 }

@@ -6,7 +6,7 @@ mod common;
 
 use common::Rig;
 use lince_tools_workspace::edit::{self, Tab};
-use lince_controls::screen::{CameraOp, Request};
+use lince_controls::screen::CameraOp;
 use lince_tools_workspace::model::{Setting, Op, StoreGroup, StoreKind, TrashRow, WorkspaceRow};
 use lince_tools_workspace::{toolbar, Env, Workspace};
 use lince_content::harness::Wait;
@@ -101,7 +101,7 @@ fn edit_panel_usable_bounds() {
             rig.click(Role::Button, toolbar::EDIT_OFF);
         } else {
             // A binding (Alt+E) sets the Stage's flag.
-            lince_controls::screen::push(Request::SetEditMode(true));
+            rig.w().set_edit_mode(true);
             rig.pump();
         }
         assert!(ws.edit_mode(&rig.d.c.w), "edit mode is on at {size:?}");
@@ -124,7 +124,7 @@ fn edit_panel_usable_bounds() {
         rig.click(Role::Button, toolbar::EDIT_ON);
         assert!(!ws.edit_mode(&rig.d.c.w));
         rig.wait(Wait::Visible(Role::Button, toolbar::EDIT_OFF.into()));
-        assert!(!rig.d.items.contains_key(&_items.panel), "the panel goes with edit mode, at once");
+        assert!(!rig.shown(_items.panel), "the panel goes with edit mode, at once");
     }
 }
 
@@ -149,7 +149,7 @@ fn em_opening_gives_the_keyboard_to_the_tab_and_closing_to_the_toggle() {
 
 #[test]
 fn em_the_general_tabs_settings_follow_the_model_and_ask_the_program() {
-    let (mut rig, ws, _) = start([1280.0, 900.0], 1.0);
+    let (mut rig, ws, _) = start([1280.0, 1600.0], 1.0);
     rig.click(Role::Button, toolbar::EDIT_OFF);
     for (off, on) in [("Always show controls: Off", "Always show controls: On"), ("Physics: On", "Physics: Off"), ("Tiling off", "Tiling on"), ("Click: off", "Click: on"), ("Hidden: off", "Hidden: on"), ("Shader effects: On", "Shader effects: Off"), ("Shader reduced motion: Off", "Shader reduced motion: On"), ("Canvas items: ask", "Canvas items: do not ask"), ("Records: ask", "Records: do not ask")] {
         rig.click(Role::Button, off);

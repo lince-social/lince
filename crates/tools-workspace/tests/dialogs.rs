@@ -29,11 +29,11 @@ fn cf_delete_asks_with_the_keyboard_on_cancel_and_removes_only_on_delete() {
     // CF3: nothing to delete, nothing happens.
     ws.request_delete(rig.w(), items.dialog, Vec::new());
     rig.pump();
-    assert!(!rig.d.items.contains_key(&items.dialog));
+    assert!(!rig.shown(items.dialog));
     // CF4, CF6–CF8: the dialog, modal, the keyboard on Cancel.
     ws.request_delete(rig.w(), items.dialog, vec![41, 42]);
     rig.pump();
-    assert!(rig.d.items.contains_key(&items.dialog) && rig.modal == [items.dialog]);
+    assert!(rig.shown(items.dialog) && rig.modal == [items.dialog]);
     assert_eq!(rig.value(Role::Label, "Delete question"), confirm::title(2));
     assert_eq!(confirm::title(2), "Delete 2 canvas item(s)?");
     assert!(rig.has(Role::Label, EXPLAIN));
@@ -55,21 +55,21 @@ fn cf_delete_asks_with_the_keyboard_on_cancel_and_removes_only_on_delete() {
     assert!(rig.focused_is(Role::Button, "Cancel"));
     // CF9, CF16: Escape is Cancel; nothing is removed.
     rig.press(keysym::ESCAPE);
-    assert!(!rig.d.items.contains_key(&items.dialog) && rig.modal.is_empty());
+    assert!(!rig.shown(items.dialog) && rig.modal.is_empty());
     assert!(m.take_ops().is_empty());
     // CF10: Delete removes what was gathered.
     ws.request_delete(rig.w(), items.dialog, vec![41, 42]);
     rig.pump();
     rig.click(Role::Button, "Delete");
     assert_eq!(m.take_ops(), [Op::DeleteItems(vec![41, 42])]);
-    assert!(!rig.d.items.contains_key(&items.dialog));
+    assert!(!rig.shown(items.dialog));
     // CF4: with "Canvas items: do not ask", at once.
     let mut s = m.settings_now(&rig.d.c.w);
     s.confirm_items = false;
     rig.w().set(m.settings, s);
     ws.request_delete(rig.w(), items.dialog, vec![9]);
     rig.pump();
-    assert!(!rig.d.items.contains_key(&items.dialog));
+    assert!(!rig.shown(items.dialog));
     assert_eq!(m.take_ops(), [Op::DeleteItems(vec![9])]);
 }
 

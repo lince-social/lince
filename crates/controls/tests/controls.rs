@@ -50,17 +50,17 @@ fn dd_the_mandatory_cases_steps_on_a_dropdown() {
     host(&mut rig, 360.0, move |w, col| {
         controls::select(w, col, "Condition", opts(&["Text contains", "Kind"]), v);
     });
-    let toggle = rig.find(Role::Button, "Condition");
+    let toggle = rig.find(Role::ComboBox, "Condition");
     assert_eq!(rig.text_of(toggle), "Text contains");
     assert!(rig.readable(Role::Label, "Text contains"), "the caption is shaped and readable");
     assert!(!rig.has(Role::Button, "Kind"), "closed: no choices exist, none in the Tab order");
     // Steps 2–7: the click opens the menu as a popup and gives the toggle the keyboard.
-    rig.click(Role::Button, "Condition");
+    rig.click(Role::ComboBox, "Condition");
     assert_eq!(rig.popups().len(), 1, "the menu is a popup above the item");
     rig.wait(Wait::Visible(Role::Button, "Kind".into()));
     assert!(rig.readable(Role::Button, "Text contains"));
     assert!(rig.readable(Role::Button, "Kind"));
-    assert!(rig.focused_is(Role::Button, "Condition"));
+    assert!(rig.focused_is(Role::ComboBox, "Condition"));
     // The popup lies below the toggle, outside the host item's box when it must.
     let tb = rig.d.node_rect(toggle).unwrap();
     let pb = rig.item_box(rig.popups()[0]).unwrap();
@@ -72,7 +72,7 @@ fn dd_the_mandatory_cases_steps_on_a_dropdown() {
     assert!(rig.focused_is(Role::Button, "Kind"));
     // Step 9: Escape: focus back on the toggle, the menu gone, nothing chosen.
     rig.press(keysym::ESCAPE);
-    assert!(rig.focused_is(Role::Button, "Condition"));
+    assert!(rig.focused_is(Role::ComboBox, "Condition"));
     assert!(!rig.has(Role::Button, "Kind") && rig.popups().is_empty());
     assert_eq!(rig.text_of(toggle), "Text contains");
     // Step 10: Enter on the toggle opens it again.
@@ -85,7 +85,7 @@ fn dd_the_mandatory_cases_steps_on_a_dropdown() {
     assert!(rig.popups().is_empty());
     assert_eq!(rig.text_of(toggle), "Kind");
     assert_eq!(rig.w().peek(v), Some(1));
-    assert!(rig.focused_is(Role::Button, "Condition"), "choosing gives the keyboard back");
+    assert!(rig.focused_is(Role::ComboBox, "Condition"), "choosing gives the keyboard back");
     assert!(rig.readable(Role::Label, "Kind"));
 }
 
@@ -97,7 +97,7 @@ fn dd_arrows_clicks_and_closing() {
         controls::select(w, col, "Selected Area", opts(&["First", "Second", "Third"]), v);
     });
     // Down on a closed toggle opens it; Down again goes to the chosen entry.
-    let t = rig.find(Role::Button, "Selected Area");
+    let t = rig.find(Role::ComboBox, "Selected Area");
     rig.focus(t);
     rig.press(keysym::DOWN);
     assert_eq!(rig.popups().len(), 1);
@@ -112,11 +112,11 @@ fn dd_arrows_clicks_and_closing() {
     assert_eq!(rig.w().peek(v), Some(1));
     assert!(rig.popups().is_empty());
     // A second click on the toggle closes the menu it opened.
-    rig.click(Role::Button, "Selected Area");
-    rig.click(Role::Button, "Selected Area");
+    rig.click(Role::ComboBox, "Selected Area");
+    rig.click(Role::ComboBox, "Selected Area");
     assert!(rig.popups().is_empty());
     // The menu goes with the toggle's rows.
-    rig.click(Role::Button, "Selected Area");
+    rig.click(Role::ComboBox, "Selected Area");
     assert_eq!(rig.popups().len(), 1);
     rig.w().release_item(HOST);
     rig.pump();
@@ -133,21 +133,21 @@ fn dd_placeholders_empty_menus_and_new_choices() {
         let p = p.clone();
         controls::dropdown(w, col, DropdownDef { name: "Output to magnify", placeholder: "No active outputs" }, move |w| w.get(choices), |_| None, move |_, i| p.set(Some(i)));
     });
-    let t = rig.find(Role::Button, "Output to magnify");
+    let t = rig.find(Role::ComboBox, "Output to magnify");
     assert_eq!(rig.text_of(t), "No active outputs");
-    rig.click(Role::Button, "Output to magnify");
+    rig.click(Role::ComboBox, "Output to magnify");
     assert!(rig.has(Role::Label, controls::dropdown::NO_CHOICES));
     // New choices while the menu is open close it.
     rig.w().set(choices, opts(&["DP-1", "HDMI-A-1"]));
     rig.pump();
     assert!(rig.popups().is_empty());
-    rig.click(Role::Button, "Output to magnify");
+    rig.click(Role::ComboBox, "Output to magnify");
     rig.click(Role::Button, "HDMI-A-1");
     assert_eq!(picked.get(), Some(1));
     // A long list scrolls: eight rows are shown.
     rig.w().set(choices, (0..30).map(|i| Arc::from(format!("Output {i}"))).collect());
     rig.pump();
-    rig.click(Role::Button, "Output to magnify");
+    rig.click(Role::ComboBox, "Output to magnify");
     let pb = rig.item_box(rig.popups()[0]).unwrap();
     assert!((pb[3] - (8.0 * (controls::dropdown::ROW_H + 2.0) + 8.0)).abs() < 0.5, "{pb:?}");
 }
@@ -162,7 +162,7 @@ fn dd_captions_follow_the_available_width() {
             controls::select(w, col, "Shared selector", opts(&["First option", "Second option"]), v);
         });
         assert!(rig.readable(Role::Label, "First option"), "caption at {width}");
-        rig.click(Role::Button, "Shared selector");
+        rig.click(Role::ComboBox, "Shared selector");
         for name in ["First option", "Second option"] {
             assert!(rig.readable(Role::Button, name), "{name} at {width}");
         }
@@ -224,7 +224,10 @@ fn sl_keys_presses_and_the_wheel_move_the_value_by_steps() {
 
 // ── CP: the colour picker ────────────────────────────────────────────────────────────────────
 
-fn picker(rig: &mut Rig, start: [u8; 4], alpha: bool) -> (Signal<[u8; 4]>, Rc<RefCell<Vec<[u8; 4]>>>) {
+/// The colours a picker reported, in order.
+type Changes = Rc<RefCell<Vec<[u8; 4]>>>;
+
+fn picker(rig: &mut Rig, start: [u8; 4], alpha: bool) -> (Signal<[u8; 4]>, Changes) {
     let v = signal(rig, start);
     let changes = Rc::new(RefCell::new(Vec::new()));
     let c = changes.clone();
@@ -253,7 +256,7 @@ fn cp_sliders_square_strip_and_hex_share_one_colour_without_duplicate_changes() 
     rig.click(Role::Button, "Choose Test color");
     assert_eq!(rig.popups().len(), 1);
     for name in ["Test Red", "Test Green", "Test Blue", "Test Opacity"] {
-        assert!(rig.has(Role::Group, name), "{name}");
+        assert!(rig.has(Role::Slider, name), "{name}");
     }
     assert_eq!(rig.value(Role::Label, "Test Red value"), "18");
     assert_eq!(rig.value(Role::Label, "Test Opacity value"), "50%");
@@ -270,7 +273,7 @@ fn cp_sliders_square_strip_and_hex_share_one_colour_without_duplicate_changes() 
     }
     assert_eq!(changes.borrow().len(), 2);
     // A slider: the hex text follows.
-    let blue = rig.find(Role::Group, "Test Blue");
+    let blue = rig.find(Role::Slider, "Test Blue");
     rig.focus(blue);
     rig.press(keysym::RIGHT);
     assert_eq!(rig.w().peek(v), Some([170, 187, 205, 255]));
@@ -313,8 +316,8 @@ fn cp_invalid_hex_keeps_the_last_colour_and_opaque_pickers_reject_alpha() {
     }
     assert!(changes.borrow().is_empty());
     rig.click(Role::Button, "Choose Test color");
-    assert!(!rig.has(Role::Group, "Test Opacity"), "no opacity without transparency");
-    let blue = rig.find(Role::Group, "Test Blue");
+    assert!(!rig.has(Role::Slider, "Test Opacity"), "no opacity without transparency");
+    let blue = rig.find(Role::Slider, "Test Blue");
     rig.focus(blue);
     rig.press(keysym::END);
     assert_eq!(rig.value(Role::TextInput, "Test color, hex value"), "#1234FF");
@@ -354,8 +357,11 @@ fn qf_forms_keep_edits_check_required_fields_and_collect_choices() {
     assert_eq!(rig.value(Role::Label, "agree selection"), "Selected: No");
     assert_eq!(rig.value(Role::Label, "choices selection"), "Selected: right");
     assert_eq!(form.answers(&rig.d.c.w).unwrap(), r#"{"name":"Edited name","count":2,"agree":false,"choices":["right"]}"#);
-    let clears = rig.find_all(Role::Button, "Clear selection");
-    rig.click_node(clears[0]);
+    // The agree field's "Clear selection": the first one under its selection line.
+    let line = rig.d.node_rect(rig.find(Role::Label, "agree selection")).unwrap();
+    let mut clears: Vec<(f32, _)> = rig.find_all(Role::Button, "Clear selection").into_iter().filter_map(|n| rig.d.node_rect(n).map(|r| (r[1], n))).filter(|(y, _)| *y > line[1]).collect();
+    clears.sort_by(|a, b| a.0.total_cmp(&b.0));
+    rig.click_node(clears[0].1);
     assert_eq!(form.answers(&rig.d.c.w).unwrap_err(), "Answer the required field agree.");
     rig.set_value(Role::TextInput, "count (required)", "two");
     assert_eq!(form.answers(&rig.d.c.w).unwrap_err(), "Enter a number for count.");

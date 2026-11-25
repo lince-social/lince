@@ -25,10 +25,12 @@ between possible readings.
 - **EL-02 — One kind of element; the defaults are ordinary placements** (`05u` #38). The toolbar
   and its corner mark, the edit panel, the palette, the deletion dialog, the tooltip, the tutorial's
   card and Overview are tools built by `Workspace::builder` like any other. `Workspace::defaults`
-  lists what a new workspace starts with and each one's default pinned placement — the rectangle it
-  covers (the usable rectangle or the output), its layer, and when it shows (always, in edit mode,
-  on request, revealed by the corner) — which the Program seeds into the saved scene as ordinary
-  placements the user can remove, move and restyle, with undo. A pinned element that covers a
+  lists what a new workspace starts with and each one's default placement — a `ScreenPin` (the
+  toolbar and its corner mark at the bottom-left: anchor [0, 1]), a `Fill` of the usable rectangle
+  or the output (the edit panel, the palette, the dialog, Overview, the tutorial's card) or a popup
+  (the tooltip) — with its layer and when it shows (always, in edit mode, on request, revealed by
+  the corner); the Program seeds them into the saved scene as ordinary placements the user can
+  remove, move and restyle, with undo. A pinned element that covers a
   rectangle lays its rows out inside it (`05am` §6: "laid out by Content against that rectangle")
   and is transparent where it has no region (C-42), so it takes input only on its controls.
 - **EL-03 — What an element asks of the Stage is queued until Content's methods are committed**
@@ -115,7 +117,9 @@ between possible readings.
   away, 4 px inside the output, flipping below near the top except anchored ones (`Request::Tooltip`).
   Their size is estimated from the text and corrected by the item's natural size.
 - **EL-24 — The shortcut editor is the edit panel's Shortcuts page** (deviation from SK10's dialog):
-  the page holds the search, a virtual list and the footer; the draft is the editor's view state
+  the page holds the search, the command rows (kept by command id, so a row keeps its state while the
+  search and the filter change; a virtual list inside the panel's scrolling page is left for when
+  nested scroll views are tested on the Stage) and the footer; the draft is the editor's view state
   (`05ac` §7). A captured key reaches it with its modifiers (`Workspace::capture_key`; the Stage's
   `CaptureKeys`).
 - **EL-25 — The command table comes from the Program** (gap): the product's 121 commands, scopes and

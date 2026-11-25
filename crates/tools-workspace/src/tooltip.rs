@@ -8,11 +8,10 @@
 //! anchored to its button — is the Stage's; nothing here runs a timer.
 
 use lince_controls::look::{self, ACCENT, INK};
-use lince_controls::screen::{self, Request};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing, Visual};
-use lince_content::vocab::ItemId;
+use lince_content::vocab::{layer, ItemId, PopupSide};
 use lince_content::world::{BodyHit, Builder, World};
 use std::cell::Cell;
 use std::rc::Rc;
@@ -76,17 +75,17 @@ pub fn show(w: &mut World, st: &TooltipState, n: NodeIdx, text: &str, anchored: 
     let item = st.item.get();
     st.control.set(n);
     w.set(st.text, Arc::from(text));
-    let (slot, rect) = screen::anchor_of(w, n);
-    let anchor = w.rows.item[n as usize];
-    screen::push(Request::Tooltip { item, anchor, slot, rect, size: estimate(text), anchored });
     w.build_item(item);
+    let _ = anchored;
+    // Placed by the Stage above its control, in the tooltips' layer (TT17–TT18).
+    w.popup(item, n, estimate(text), PopupSide::Above, layer::TOOLTIP);
 }
 
 /// Hides the tooltip.
 pub fn hide(w: &mut World, st: &TooltipState) {
     if w.peek(st.text).is_some_and(|t| !t.is_empty()) {
         w.set(st.text, Arc::from(""));
-        screen::push(Request::Dismiss { item: st.item.get() });
+        w.close_popup(st.item.get());
     }
     st.control.set(lince_content::rows::NIL);
 }
@@ -98,7 +97,8 @@ pub fn tooltip(st: Rc<TooltipState>) -> Builder {
         if let Some(it) = w.items.get_mut(&item) {
             it.body = BodyHit::None;
         }
-        w.set_root_style(item, LayoutStyle { padding: [PAD; 4], max: [MAX_WIDTH, f32::INFINITY], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)) }, Visual { fill: look::SURFACE, border: 1.0, border_colour: ACCENT, radius: 4.0, shadow: None });
+        w.set_layout(root, LayoutStyle { padding: [PAD; 4], max: [MAX_WIDTH, f32::INFINITY], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)) });
+        w.set_visual(root, Visual { fill: look::SURFACE, border: 1.0, border_colour: ACCENT, radius: 4.0, shadow: None });
         let text = st.text;
         let l = w.bound_label(root, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(look::BODY, INK), move |w| w.get(text));
         w.semantics(l, Semantics { role: Role::Label, name: Some("Tooltip".into()), ..Default::default() });

@@ -27,8 +27,8 @@ leaves as `model::Op`.
 
 ```rust
 let ws = lince_tools_workspace::install(&mut c.w, Env { zones, catalogue_sub });
-for d in Workspace::defaults() { /* seed d.kind with d.title, d.rect, d.layer, d.show as a placement */ }
-c.w.add_item(item, title, ws.builder(kind));          // Kind::{Toolbar, CornerMark, EditPanel, Palette,
+for d in Workspace::defaults() { /* seed d.kind, d.title, d.placement (Pin | Fill | Popup), d.layer, d.show as a scene placement */ }
+ws.declare(&mut c.w, item, kind, title);              // Kind::{Toolbar, CornerMark, EditPanel, Palette,
                                                       //  DeleteDialog, Tooltip, Tutorial, Overview { monitor }}
 let m = ws.model();  m.workspaces / settings / … are signals the Program sets;  m.take_ops() -> Vec<Op>
 lince_controls::screen::take() -> Vec<Request>        // translate into ShellRequest (interim)

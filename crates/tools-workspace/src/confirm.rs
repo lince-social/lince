@@ -1,6 +1,6 @@
 //! Confirmations (`05ac` §6, parity CF): the dialog that asks before canvas items are deleted.
 //!
-//! The Stage gathers the selection when Delete is pressed (`UiEvent::DeleteRequest`); with
+//! The Stage gathers the selection when Delete is pressed (`ShellEvent::DeleteRequest`); with
 //! "Canvas items: ask" on, the dialog element shows — an item covering the output, on request and
 //! modal, so it takes the keyboard and the Stage remembers where the keyboard was — with the screen
 //! behind dimmed, two lines and two buttons, the keyboard starting on Cancel. Delete hands the items
@@ -8,13 +8,12 @@
 //! one; the Records are never touched.
 
 use lince_controls::look::{self, BODY, INK, MUTED};
-use lince_controls::screen::{self, Request};
 use crate::model::{Model, Op};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{rgba, Align, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
-use lince_content::vocab::ItemId;
+use lince_content::vocab::{ItemId, Visible};
 use lince_content::world::{Builder, World};
 use std::cell::Cell;
 use std::rc::Rc;
@@ -56,8 +55,8 @@ pub fn request(w: &mut World, st: &ConfirmState, m: &Model, items: Vec<ItemId>) 
     }
     let item = st.item.get();
     w.set(st.pending, Some(items));
-    screen::push(Request::Show { item });
-    screen::push(Request::Modal { item, on: true });
+    w.set_visible(item, Visible::Shown(true));
+    w.modal(item, true);
     w.build_item(item);
     let c = st.cancel.get();
     if w.rows.is_live(c) {
@@ -68,8 +67,8 @@ pub fn request(w: &mut World, st: &ConfirmState, m: &Model, items: Vec<ItemId>) 
 fn close(w: &mut World, st: &ConfirmState) {
     let item = st.item.get();
     w.set(st.pending, None);
-    screen::push(Request::Modal { item, on: false });
-    screen::push(Request::Dismiss { item });
+    w.modal(item, false);
+    w.dismiss(item);
 }
 
 /// The dialog's builder.
@@ -77,7 +76,8 @@ pub fn dialog(model: Rc<Model>, st: Rc<ConfirmState>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         st.item.set(item);
         // The screen behind is dimmed; a press on it does nothing (the dialog is modal).
-        w.set_root_style(item, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).align(Align::Centre, Align::Centre), Visual { fill: DIM, ..Visual::NONE });
+        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).align(Align::Centre, Align::Centre));
+        w.set_visual(root, Visual { fill: DIM, ..Visual::NONE });
         let card = w.node(root, NodeKind::Box, LayoutStyle { max: [WIDTH, f32::INFINITY], padding: [20.0; 4], ..LayoutStyle::column().w(Sizing::Fill(0.95)).gap(12.0) }, Visual { fill: look::SURFACE, radius: 8.0, ..Visual::NONE });
         w.semantics(card, Semantics { role: Role::Window, name: Some("Delete canvas items".into()), ..Default::default() });
         look::block_input(w, card);

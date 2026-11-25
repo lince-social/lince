@@ -14,7 +14,6 @@ mod common;
 
 use common::Rig;
 use lince_controls::{self as controls, SliderDef};
-use lince_controls::screen::Request;
 use lince_tools_workspace::palette::FIELD_NAME;
 use lince_tools_workspace::{toolbar, Env, Workspace};
 use lince_content::bus::Value;
@@ -30,9 +29,16 @@ const N: usize = 60;
 
 /// Runs `f` (which queues input) `N` times; prints the median and spread of Content's time and
 /// the computations of the median sample.
-fn measure(name: &str, rig: &mut Rig, mut f: impl FnMut(&mut Rig, usize)) {
+fn measure(name: &str, rig: &mut Rig, f: impl FnMut(&mut Rig, usize)) {
+    measure_after(name, rig, |_, _| {}, f);
+}
+
+/// As [`measure`], with `setup` run before each sample and not counted.
+fn measure_after(name: &str, rig: &mut Rig, mut setup: impl FnMut(&mut Rig, usize), mut f: impl FnMut(&mut Rig, usize)) {
     let mut samples: Vec<(u64, u64)> = Vec::with_capacity(N);
     for i in 0..N {
+        setup(rig, i);
+        rig.pump();
         let (t0, r0) = (rig.d.content_ns, rig.d.c.w.rt.stats.runs);
         f(rig, i);
         rig.pump();
@@ -56,13 +62,20 @@ fn start() -> (Rig, Workspace, common::Seeded) {
 fn main() {
     // Edit mode: entering builds the panel; leaving keeps its rows for 2 s.
     let (mut rig, ws, items) = start();
-    measure("enter edit mode (panel + General built)", &mut rig, |rig, _| {
-        lince_controls::screen::push(Request::SetEditMode(false));
-        rig.pump();
-        rig.d.c.w.release_item(items.panel);
-        rig.pump();
-        lince_controls::screen::push(Request::SetEditMode(true));
-    });
+    measure_after(
+        "enter edit mode (panel + General built)",
+        &mut rig,
+        |rig, _| {
+            rig.w().set_edit_mode(false);
+            rig.pump();
+            rig.d.c.w.release_item(items.panel);
+        },
+        |rig, _| rig.w().set_edit_mode(true),
+    );
+    measure_after("enter edit mode again (rows kept 2 s)", &mut rig, |rig, _| rig.w().set_edit_mode(false), |rig, _| rig.w().set_edit_mode(true));
+    measure_after("leave edit mode", &mut rig, |rig, _| rig.w().set_edit_mode(true), |rig, _| rig.w().set_edit_mode(false));
+    rig.w().set_edit_mode(true);
+    rig.pump();
     let tabs = ["Workspaces", "Sand store", "General"];
     measure("switch the panel's tab", &mut rig, |rig, i| {
         rig.d.click(Role::Button, tabs[i % 3]).expect("a tab");
@@ -88,16 +101,16 @@ fn main() {
     rig.d.attach();
     rig.pump();
     measure("open a dropdown's menu (12 choices)", &mut rig, |rig, _| {
-        rig.d.click(Role::Button, "Condition").expect("toggle");
+        rig.d.click(Role::ComboBox, "Condition").expect("toggle");
         rig.pump();
-        rig.d.click(Role::Button, "Condition").expect("toggle");
+        rig.d.click(Role::ComboBox, "Condition").expect("toggle");
     });
     measure("choose in an open menu", &mut rig, |rig, i| {
-        rig.d.click(Role::Button, "Condition").expect("toggle");
+        rig.d.click(Role::ComboBox, "Condition").expect("toggle");
         rig.pump();
         rig.d.click(Role::Button, &format!("Choice {}", i % 12)).expect("choice");
     });
-    let track = rig.find(Role::Group, "Volume");
+    let track = rig.find(Role::Slider, "Volume");
     rig.focus(track);
     measure("one slider step (key)", &mut rig, |rig, i| {
         rig.d.key(if i % 2 == 0 { keysym::RIGHT } else { keysym::LEFT }, lince_wire::Mods(0), None);

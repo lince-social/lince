@@ -7,20 +7,19 @@
 //! changes (never twice for one change). Invalid hex text keeps the last valid colour and says how
 //! to write one. A picker without transparency keeps every colour opaque.
 //!
-//! **Interim** (tools-workspace DECISIONS.md EL-08): the square and the strip are single primitives computed on the
-//! GPU in the design (`05k`); until Content's paint for them is committed they are drawn as
-//! rows of cells, each of which a press can choose.
+//! The square and the strip are single primitives the GPU computes (`05k`; `Paint::PickerHsv`,
+//! `Paint::PickerHue`). **Interim** (tools-workspace DECISIONS.md EL-08): until the Stage drags
+//! value regions, transparent cells over them take a press each.
 
 use crate::slider::{self, SliderDef};
 use crate::look::{self, DANGER, MUTED, SMALL};
-use crate::screen::{Layer, Side};
 use crate::popup::{self, PopupDef};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{Action, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{rgba, Align, Dir, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
-use lince_content::vocab::ItemId;
-use lince_content::world::{Builder, World};
+use lince_content::vocab::{layer, ItemId, PopupSide};
+use lince_content::world::{Builder, Paint, World};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -252,8 +251,8 @@ fn open(w: &mut World, st: &Rc<State>) {
         s.cells.borrow_mut().clear();
     });
     let title = format!("{} color picker", st.title);
-    let p = popup::open(w, swatch, PopupDef { title, size, side: Side::Below, layer: Layer::Pickers }, build, Some(on_close));
-    st.open.set(Some(p));
+    let p = popup::open(w, swatch, PopupDef { title, size, side: PopupSide::Below, layer: layer::MENU }, build, Some(on_close));
+    st.open.set(p);
 }
 
 fn close(w: &mut World, st: &State) {
@@ -277,7 +276,8 @@ fn picker(w: &mut World, root: NodeIdx, st: &Rc<State>) {
         false
     });
     // The square: saturation across, value down, at the current hue.
-    let square = w.node(frame, NodeKind::Box, LayoutStyle { dir: Dir::Grid { cols: SQUARE[0] as u16 }, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fixed(156.0)), Visual::NONE);
+    // One primitive the GPU computes (`Paint::PickerHsv`), under cells a press can choose.
+    let square = w.node(frame, NodeKind::Box, LayoutStyle { dir: Dir::Grid { cols: SQUARE[0] as u16 }, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fixed(156.0)), Visual { fill: rgba(255, 255, 255, 255), ..Visual::NONE });
     w.semantics(square, Semantics { role: Role::Group, name: Some(format!("{} saturation and value", st.title).into()), ..Default::default() });
     let mut cells = Vec::with_capacity(SQUARE[0] * SQUARE[1] + STRIP);
     for row in 0..SQUARE[1] {
@@ -294,22 +294,17 @@ fn picker(w: &mut World, root: NodeIdx, st: &Rc<State>) {
         }
     }
     let hue = st.hue;
-    let sq: Vec<NodeIdx> = cells.clone();
     w.effect(move |w| {
         let h = w.get(hue);
-        for (k, &cell) in sq.iter().enumerate() {
-            let (col, row) = (k % SQUARE[0], k / SQUARE[0]);
-            let c = from_hsv(h, col as f32 / (SQUARE[0] - 1) as f32, 1.0 - row as f32 / (SQUARE[1] - 1) as f32, 255);
-            w.set_visual(cell, Visual { fill: rgba(c[0], c[1], c[2], 255), ..Visual::NONE });
-        }
+        w.set_paint(square, Paint::PickerHsv { hue: h });
     });
     // The hue strip.
-    let strip = w.node(frame, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(20.0)), Visual::NONE);
+    let strip = w.node(frame, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(20.0)), Visual { fill: rgba(255, 255, 255, 255), ..Visual::NONE });
+    w.set_paint(strip, Paint::PickerHue);
     w.semantics(strip, Semantics { role: Role::Group, name: Some(format!("{} hue", st.title).into()), ..Default::default() });
     for i in 0..STRIP {
         let h = i as f32 * 360.0 / STRIP as f32;
-        let c = from_hsv(h, 1.0, 1.0, 255);
-        let cell = w.node(strip, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(20.0)), Visual { fill: rgba(c[0], c[1], c[2], 255), ..Visual::NONE });
+        let cell = w.node(strip, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(20.0)), Visual::NONE);
         let s = st.clone();
         w.on_click(cell, Action::Fn(Rc::new(move |w: &mut World, _| {
             let cur = w.peek(s.value).unwrap_or([0, 0, 0, 255]);

@@ -5,7 +5,6 @@
 
 #![allow(dead_code, reason = "each test binary uses a different part of the helpers")]
 
-use lince_controls::screen::{self, Request};
 use lince_content::bus::{Body, Envelope, FieldCatalogue, Receipt, Row, Snapshot, Value};
 use lince_content::harness::{headless_content, StageDouble, Wait};
 use lince_content::rows::{NodeIdx, Role};
@@ -13,6 +12,8 @@ use lince_content::text::face_from_bytes;
 use lince_content::text::keys::keysym;
 use lince_content::vocab::{ItemId, Lod};
 use lince_content::world::{Builder, World};
+use lince_content::vocab::Visible;
+use lince_wire::ShellRequest;
 use smallvec::SmallVec;
 use std::sync::Arc;
 
@@ -46,8 +47,6 @@ pub fn field(name: &str) -> u32 {
 /// A stage double and the Stage's part of the elements' requests.
 pub struct Rig {
     pub d: StageDouble,
-    /// Every request the elements made, in order.
-    pub requests: Vec<Request>,
     /// The output's usable rectangle (x, y, w, h): the output less a 40 px bar at the top unless
     /// a test says otherwise.
     pub usable: [f32; 4],
@@ -56,13 +55,17 @@ pub struct Rig {
     /// The Stage's edit mode.
     pub edit: bool,
     /// Pinned elements covering a rectangle, and when they show.
-    pub covers: Vec<(ItemId, lince_controls::screen::Visible)>,
+    pub covers: Vec<(ItemId, Cover)>,
     /// The installed tools, told of mode changes as `ShellEvent::Mode` tells them.
     pub ws: Option<lince_tools_workspace::Workspace>,
     /// Camera actions the Stage was asked for.
     pub camera: Vec<lince_controls::screen::CameraOp>,
     /// Items shown by request.
     pub shown: Vec<ItemId>,
+    /// Pinned elements covering the whole output rather than the usable rectangle.
+    pub output_cover: Vec<ItemId>,
+    /// Elements pinned as a box: (item, anchor, offset, size).
+    pub pins: Vec<Pin>,
     /// Modal items, oldest first.
     pub modal: Vec<ItemId>,
     /// Items taking every key first.
@@ -80,8 +83,8 @@ impl Rig {
         let mut d = StageDouble::new(c, block, size);
         d.w().schema = FieldCatalogue::new(&FIELDS);
         // Requests left by an earlier test on this thread are not ours.
-        let _ = overlay::take();
-        Rig { d, requests: Vec::new(), usable: [0.0, 40.0, size[0], size[1] - 40.0], scale: 1.0, edit: false, covers: Vec::new(), ws: None, camera: Vec::new(), shown: Vec::new(), modal: Vec::new(), capture: Vec::new(), highlight: None }
+        let _ = lince_controls::screen::take();
+        Rig { d, usable: [0.0, 40.0, size[0], size[1] - 40.0], scale: 1.0, edit: false, covers: Vec::new(), ws: None, camera: Vec::new(), shown: Vec::new(), output_cover: Vec::new(), pins: Vec::new(), modal: Vec::new(), capture: Vec::new(), highlight: None }
     }
 
     pub fn w(&mut self) -> &mut World {
@@ -95,91 +98,109 @@ impl Rig {
         self.pump();
     }
 
-    /// Runs Content to rest, playing the Stage's part of every request it made, until nothing
-    /// more happens.
+    /// Runs Content to rest, playing the Stage's part of every request it made (the screen
+    /// requests in each transaction, and the ones Content does not carry yet), until nothing more
+    /// happens.
     pub fn pump(&mut self) {
         for _ in 0..16 {
             self.d.pump();
-            let reqs = overlay::take();
-            if reqs.is_empty() {
+            let shell: Vec<ShellRequest> = std::mem::take(&mut self.d.shell);
+            let queued = lince_controls::screen::take();
+            if shell.is_empty() && queued.is_empty() {
                 break;
             }
-            for r in reqs {
-                self.apply(&r);
-                self.requests.push(r);
+            for r in shell {
+                self.apply(r);
+            }
+            for r in queued {
+                match r {
+                    lince_controls::screen::Request::Camera(op) => self.camera.push(op),
+                    lince_controls::screen::Request::Highlight { target } => self.highlight = target.map(|t| t.0),
+                }
             }
         }
     }
 
-    fn apply(&mut self, r: &Request) {
+    /// The Stage's side of one request.
+    fn apply(&mut self, r: ShellRequest) {
         let out = [0.0, 0.0, self.d.output[0], self.d.output[1]];
         match r {
-            Request::Popup { popup, anchor, slot, rect, size, side, .. } => {
-                let pos = self.d.items.get(anchor).map_or([0.0, 0.0], |i| i.pos);
-                let o = self.d.node_origin(*anchor, *slot);
+            ShellRequest::Popup { popup, anchor, slot, rect, size, side, layer } => {
+                let pos = self.d.items.get(&anchor).map_or([0.0, 0.0], |i| i.pos);
+                let o = self.d.node_origin(anchor, slot);
                 let screen = [pos[0] + o[0] + rect[0], pos[1] + o[1] + rect[1], rect[2], rect[3]];
-                let p = overlay::place_popup(screen, *size, out, *side);
-                self.d.place(*popup, [p[0], p[1]], [p[2], p[3]], Lod::Live);
+                let p = if layer == lince_content::vocab::layer::TOOLTIP {
+                    lince_tools_workspace::tooltip::place_tooltip(screen, size, out, true)
+                } else {
+                    lince_controls::screen::place_popup(screen, size, out, side)
+                };
+                self.put(popup, p);
             }
-            Request::PopupSize { popup, size } => {
-                if self.d.items.contains_key(popup) {
-                    self.d.resize(*popup, *size);
-                }
-            }
-            Request::Close { popup } => {
-                self.d.items.remove(popup);
-                if self.d.focus == Some(*popup) {
-                    self.d.focus = None;
-                }
-            }
-            Request::Cover { item, visible, .. } => {
-                self.covers.push((*item, *visible));
-                self.show_covers();
-            }
-            Request::SetEditMode(on) => {
-                self.edit = *on;
-                if let Some(ws) = self.ws.clone() {
-                    ws.set_edit_mode(self.d.w(), *on);
+            ShellRequest::ClosePopup { popup } => self.hide(popup),
+            ShellRequest::Visible { item, visible } => {
+                self.shown.retain(|i| *i != item);
+                if visible == Visible::Shown(true) {
+                    self.shown.push(item);
+                    self.d.focus = Some(item);
                 }
                 self.show_covers();
             }
-            Request::Camera(op) => self.camera.push(*op),
-            Request::Highlight { target } => self.highlight = target.map(|t| t.0),
-            Request::CaptureKeys { item, on } => {
-                self.capture.retain(|i| i != item);
-                if *on {
-                    self.capture.push(*item);
-                }
-            }
-            Request::Modal { item, on } => {
-                self.modal.retain(|i| i != item);
-                if *on {
-                    self.modal.push(*item);
-                }
-            }
-            Request::Tooltip { item, anchor, slot, rect, size, anchored } => {
-                let pos = self.d.items.get(anchor).map_or([0.0, 0.0], |i| i.pos);
-                let o = self.d.node_origin(*anchor, *slot);
-                let screen = [pos[0] + o[0] + rect[0], pos[1] + o[1] + rect[1], rect[2], rect[3]];
-                let p = lince_tools_workspace::tooltip::place_tooltip(screen, *size, out, *anchored);
-                self.d.items.remove(item);
-                self.d.place(*item, [p[0], p[1]], [p[2], p[3]], Lod::Live);
-            }
-            Request::Show { item } => {
-                if !self.shown.contains(item) {
-                    self.shown.push(*item);
-                }
+            ShellRequest::Dismiss { item } => {
+                self.shown.retain(|i| *i != item);
                 self.show_covers();
-                self.d.focus = Some(*item);
             }
-            Request::Dismiss { item } => {
-                self.shown.retain(|i| i != item);
+            ShellRequest::SetEditMode(on) => {
+                self.edit = on;
+                // The Stage confirms: every tool hears `ShellEvent::Mode`.
+                self.d.send(lince_wire::UiEvent::Mode { edit: on });
                 self.show_covers();
-                // A dismissed tooltip or popup-like item that covers nothing goes too.
-                if !self.covers.iter().any(|(i, _)| i == item) && self.d.items.remove(item).is_some() {
-                    self.d.demand(*item, Lod::Hidden);
+            }
+            ShellRequest::Modal { item, on } => {
+                self.modal.retain(|i| *i != item);
+                if on {
+                    self.modal.push(item);
                 }
             }
+            ShellRequest::CaptureKeys { item, on } => {
+                self.capture.retain(|i| *i != item);
+                if on {
+                    self.capture.push(item);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Places `item` at `r` (x, y, w, h), keeping what the Stage already holds for it (its chunks
+    /// and hit maps, which may have arrived before the placement).
+    fn put(&mut self, item: ItemId, r: [f32; 4]) {
+        let known = self.d.items.get(&item).map(|i| (i.size, i.serial));
+        match known {
+            Some((size, serial)) => {
+                if let Some(it) = self.d.items.get_mut(&item) {
+                    it.pos = [r[0], r[1]];
+                    it.level = Lod::Live;
+                }
+                if size != [r[2], r[3]] {
+                    let serial = serial + 1;
+                    if let Some(it) = self.d.items.get_mut(&item) {
+                        it.size = [r[2], r[3]];
+                        it.serial = serial;
+                    }
+                    self.d.send(lince_wire::UiEvent::Configure { item, size_serial: serial, size: [r[2], r[3]], px_per_logical: 1.0 });
+                }
+                self.d.demand(item, Lod::Live);
+            }
+            None => self.d.place(item, [r[0], r[1]], [r[2], r[3]], Lod::Live),
+        }
+    }
+
+    fn hide(&mut self, item: ItemId) {
+        if self.d.items.remove(&item).is_some() {
+            self.d.demand(item, Lod::Hidden);
+        }
+        if self.d.focus == Some(item) {
+            self.d.focus = None;
         }
     }
 
@@ -187,7 +208,6 @@ impl Rig {
     /// part) and places them as the Stage does: each covers the usable rectangle and shows by its
     /// rule; the tooltip is placed by its own requests.
     pub fn seed(&mut self, ws: &lince_tools_workspace::Workspace) -> Seeded {
-        use lince_controls::screen::Visible;
         use lince_tools_workspace::{Kind, Show, Workspace};
         self.ws = Some(ws.clone());
         let defaults = Workspace::defaults();
@@ -198,17 +218,24 @@ impl Rig {
                 Kind::Overview { .. } => Kind::Overview { monitor: Some(1) },
                 k => k,
             };
-            self.d.w().add_item(*id, d.title, ws.builder(kind));
-            if d.kind == Kind::Tooltip {
+            ws.declare(self.d.w(), *id, kind, d.title);
+            let placement = d.placement;
+            if placement == lince_tools_workspace::Placement::Popup {
                 continue;
             }
             let vis = match d.show {
-                Show::Always => Visible::Always,
-                Show::EditMode => Visible::EditMode,
-                Show::OnRequest => Visible::OnRequest,
-                Show::RevealedBy(k, ms) => Visible::Reveal { trigger: id_of(k), hide_ms: ms },
+                Show::Always | Show::RevealedBy(..) => Cover::Always,
+                Show::EditMode => Cover::EditMode,
+                Show::OnRequest => Cover::OnRequest,
             };
             self.covers.push((*id, vis));
+            match placement {
+                lince_tools_workspace::Placement::Fill(lince_content::vocab::CoverRect::Output) => self.output_cover.push(*id),
+                lince_tools_workspace::Placement::Pin { anchor, offset, size } => {
+                    self.pins.push((*id, anchor, offset, size));
+                }
+                _ => {}
+            }
         }
         self.show_covers();
         self.pump();
@@ -227,26 +254,48 @@ impl Rig {
     /// Places every covering item that should show now over the usable rectangle, and hides the
     /// others (Live demand ends; Content keeps their rows for 2 s).
     fn show_covers(&mut self) {
-        use lince_controls::screen::Visible;
         let u = self.usable;
         for (item, vis) in self.covers.clone() {
             let shown = match vis {
-                Visible::Always | Visible::Reveal { .. } => true,
-                Visible::EditMode => self.edit,
-                Visible::OnRequest => self.shown.contains(&item),
+                Cover::Always => true,
+                Cover::EditMode => self.edit,
+                Cover::OnRequest => self.shown.contains(&item),
             };
             let placed = self.d.items.contains_key(&item);
-            if shown && !placed {
-                self.d.place(item, [u[0], u[1]], [u[2], u[3]], Lod::Live);
+            let hidden = self.d.items.get(&item).is_some_and(|i| i.pos[0] < -1e5);
+            let r = if self.output_cover.contains(&item) {
+                [0.0, 0.0, self.d.output[0], self.d.output[1]]
+            } else if let Some(&(_, a, o, s)) = self.pins.iter().find(|p| p.0 == item) {
+                // The pin's rule: the point at fraction `a` of the box at fraction `a` of the usable
+                // rectangle, plus the offset.
+                let s = [s[0].min(u[2]), s[1].min(u[3])];
+                [u[0] + a[0] * (u[2] - s[0]) + o[0], u[1] + a[1] * (u[3] - s[1]) + o[1], s[0], s[1]]
+            } else {
+                u
+            };
+            // A record the Stage made from the item's first update has no box yet: it is placed.
+            let unplaced = self.d.items.get(&item).is_some_and(|i| i.size == [0.0, 0.0]);
+            if shown && (hidden || unplaced || !placed) {
+                if self.d.items.contains_key(&item) {
+                    if let Some(it) = self.d.items.get_mut(&item) {
+                        it.pos = [-1.0, -1.0];
+                    }
+                    self.put(item, r);
+                } else {
+                    self.d.place(item, [r[0], r[1]], [r[2], r[3]], Lod::Live);
+                }
                 if self.scale != 1.0 {
-                    self.d.send(lince_wire::UiEvent::Configure { item, size_serial: 2, size: [u[2], u[3]], px_per_logical: self.scale });
+                    self.d.send(lince_wire::UiEvent::Configure { item, size_serial: 2, size: [r[2], r[3]], px_per_logical: self.scale });
                     if let Some(it) = self.d.items.get_mut(&item) {
                         it.serial = 2;
                     }
                 }
-            } else if !shown && placed {
+            } else if !shown && placed && !hidden {
+                // Hidden as the Stage hides a placement: kept, drawn nowhere, hit nowhere.
+                if let Some(it) = self.d.items.get_mut(&item) {
+                    it.pos = [-1e6, -1e6];
+                }
                 self.d.demand(item, Lod::Hidden);
-                self.d.items.remove(&item);
                 if self.d.focus == Some(item) {
                     self.d.focus = None;
                 }
@@ -265,7 +314,16 @@ impl Rig {
 
     /// Clicks the control by role and name through the hit test, then plays the Stage's part.
     pub fn click(&mut self, role: Role, name: &str) {
-        self.d.click(role, name).unwrap_or_else(|e| panic!("click {name:?}: {e}"));
+        if let Err(e) = self.d.click(role, name) {
+            let n = self.d.find(role, name);
+            let r = n.and_then(|n| self.d.node_rect(n));
+            let item = n.map(|n| self.d.c.w.rows.item[n as usize]);
+            let at = r.map(|r| [r[0] + r[2] * 0.5, r[1] + r[3] * 0.5]);
+            let hit = at.and_then(|p| self.d.hit(p)).map(|h| (h.0, h.1));
+            let boxes: Vec<_> = self.d.items.iter().filter(|(_, i)| i.pos[0] > -1e5).map(|(id, i)| (*id, i.pos, i.size)).collect();
+            let what = hit.map(|(_, t)| (self.d.c.w.rows.kind[t.0 as usize], self.d.c.w.text_of(t.0), self.d.c.w.rows.semantics.get(&t.0).map(|s| (s.role, s.name.clone()))));
+            panic!("click {name:?}: {e}; control {n:?} of item {item:?} at {r:?}; hit {hit:?} = {what:?}; items {boxes:?}");
+        }
         self.pump();
     }
 
@@ -360,9 +418,14 @@ impl Rig {
         self.d.c.w.text_of(n).map(|t| t.to_string()).unwrap_or_default()
     }
 
+    /// Whether an item is placed and shown.
+    pub fn shown(&self, item: ItemId) -> bool {
+        self.d.items.get(&item).is_some_and(|i| i.pos[0] > -1e5)
+    }
+
     /// Popups open now (placed in the double).
     pub fn popups(&self) -> Vec<ItemId> {
-        let mut v: Vec<ItemId> = self.d.items.keys().copied().filter(|i| *i >= overlay::ITEM_BASE).collect();
+        let mut v: Vec<ItemId> = self.d.items.keys().copied().filter(|i| *i >= lince_controls::screen::ITEM_BASE).collect();
         v.sort_unstable();
         v
     }
@@ -371,6 +434,18 @@ impl Rig {
     pub fn item_box(&self, item: ItemId) -> Option<[f32; 4]> {
         self.d.items.get(&item).map(|i| [i.pos[0], i.pos[1], i.size[0], i.size[1]])
     }
+}
+
+/// An element pinned as a box: (item, anchor, offset, size).
+pub type Pin = (ItemId, [f32; 2], [f32; 2], [f32; 2]);
+
+/// When the Stage shows a pinned element that covers the usable rectangle (the rig's part of the
+/// placements the Program seeds; revealing by hover is not played: such an element shows).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cover {
+    Always,
+    EditMode,
+    OnRequest,
 }
 
 /// The default elements' items, once seeded.

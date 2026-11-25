@@ -103,7 +103,8 @@ pub fn card(model: Rc<Model>) -> Builder {
             w.semantics(ins, Semantics { role: Role::Label, name: Some("Practice instructions".into()), ..Default::default() });
             let st = w.label(card, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, MUTED), &l.status);
             w.semantics(st, Semantics { role: Role::Label, name: Some("Tutorial status".into()), live: Some(Live::Polite), ..Default::default() });
-            let row = look::row(w, card, 6.0);
+            // One button per line: the card is narrow (TU6).
+            let row = look::column(w, card, 4.0);
             if l.can_perform {
                 look::button(w, row, "Perform this sample action", op(&m, TutorialOp::Perform));
             }

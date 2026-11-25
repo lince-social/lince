@@ -11,14 +11,13 @@
 
 use crate::edit::{PanelState, Tab};
 use lince_controls::look::{self, ACCENT, BODY, INK, MUTED, SELECTED, SMALL};
-use lince_controls::screen::{self, Request};
 use crate::model::{Model, Op};
 use lince_content::bus::{RecordId, SubDemand, SubId, Value};
 use lince_content::reactive::{Memo, RtExt, Signal};
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
-use lince_content::vocab::ItemId;
+use lince_content::vocab::{ItemId, Visible};
 use lince_content::world::{BodyHit, Builder, FieldBinding, World};
 use std::cell::Cell;
 use std::rc::Rc;
@@ -34,6 +33,8 @@ pub const FIELD: [f32; 2] = [520.0, 40.0];
 pub const MAX_RECORDS: usize = 6;
 /// The suggestions panel's greatest height (OP18).
 pub const PANEL_MAX_H: f32 = 280.0;
+/// A suggestion's row.
+pub const ROW_H: f32 = 30.0;
 
 pub const LOADING: &str = "Loading Records…";
 pub const NO_MATCHES: &str = "No matches. Enter an exact @slug or /command.";
@@ -152,7 +153,7 @@ fn loaded(w: &World, sub: SubId) -> bool {
 /// and focused (OP4: opening it again gives its field the keyboard back).
 pub fn open(w: &mut World, st: &PaletteState) {
     let item = st.item.get();
-    screen::push(Request::Show { item });
+    w.set_visible(item, Visible::Shown(true));
     w.build_item(item);
     if let Some(f) = st.field() {
         w.set_focus(Some(f));
@@ -166,7 +167,7 @@ pub fn close(w: &mut World, st: &PaletteState) {
     }
     w.set(st.status, Arc::from(""));
     w.set(st.highlight, 0);
-    screen::push(Request::Dismiss { item: st.item.get() });
+    w.dismiss(st.item.get());
 }
 
 /// The palette's builder.
@@ -241,12 +242,13 @@ pub fn palette(model: Rc<Model>, panel: Rc<PanelState>, st: Rc<PaletteState>) ->
                 return;
             }
             w.set_visual(panel_node, Visual { fill: look::SURFACE, border: 1.0, border_colour: ACCENT, radius: 4.0, shadow: None });
-            let list = w.node(panel_node, NodeKind::Scroll, LayoutStyle { max: [f32::INFINITY, PANEL_MAX_H - 30.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).scroll_y() }, Visual::NONE);
+            let rows_h = (v.len() as f32 * ROW_H).min(PANEL_MAX_H - 30.0);
+            let list = w.node(panel_node, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(rows_h)).scroll_y(), Visual::NONE);
             w.semantics(list, Semantics { role: Role::List, name: Some("Operation suggestions".into()), ..Default::default() });
             let n = v.len() as u32;
             for (i, s) in v.iter().enumerate() {
                 let h = s2.highlight;
-                let row = w.node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).pad(6.0), Visual::NONE);
+                let row = w.node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(ROW_H)).pad(6.0).align(Align::Start, Align::Centre), Visual::NONE);
                 let caption = s.row.clone();
                 w.bound_label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), move |w| if w.get(h) == i { format!("› {caption}").into() } else { caption.clone() });
                 w.effect(move |w| {
@@ -318,7 +320,7 @@ fn enter(w: &mut World, st: &Rc<PaletteState>, m: &Model, panel: &PanelState, ca
     if let Some((_, _, tab)) = COMMANDS.iter().find(|(p, _, _)| *p == t) {
         close(w, st);
         w.set(panel.tab, *tab);
-        screen::push(Request::SetEditMode(true));
+        w.set_edit_mode(true);
         return;
     }
     if t.starts_with('/') {

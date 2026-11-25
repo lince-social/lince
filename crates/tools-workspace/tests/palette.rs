@@ -60,7 +60,7 @@ fn op_keys_typed_at_once_reach_the_palette_and_records_are_suggested_by_slug() {
     rig.d.type_keys("@ap");
     rig.pump();
     assert_eq!(rig.value(Role::TextInput, FIELD_NAME), "@ap");
-    assert!(rig.d.items.contains_key(&items.palette), "shown");
+    assert!(rig.shown(items.palette), "shown");
     // OP12: until the catalogue has loaded.
     assert_eq!(status(&rig), LOADING);
     assert!(rig.d.c.w.store.out.iter().any(|r| matches!(r, lince_content::bus::Request::Subscribe { sub: SUB, query, .. } if &**query == palette::CATALOGUE)));
@@ -82,7 +82,7 @@ fn op_keys_typed_at_once_reach_the_palette_and_records_are_suggested_by_slug() {
 
 #[test]
 fn op_arrows_tab_and_clicks_complete_without_running() {
-    let (mut rig, ws, _) = start();
+    let (mut rig, ws, items) = start();
     ws.open_palette(rig.w(), items.palette);
     catalogue(&mut rig);
     rig.set_value(Role::TextInput, FIELD_NAME, "@a");
@@ -109,7 +109,7 @@ fn op_arrows_tab_and_clicks_complete_without_running() {
 
 #[test]
 fn op_enter_on_an_exact_slug_sets_its_quantity_to_zero_at_once() {
-    let (mut rig, ws, _) = start();
+    let (mut rig, ws, items) = start();
     ws.open_palette(rig.w(), items.palette);
     catalogue(&mut rig);
     let q = common::field("quantity");
@@ -148,6 +148,7 @@ fn op_commands_open_the_edit_panel_or_run_and_escape_closes() {
         CommandRow { path: "/session/lock".into(), label: "Lock the session".into(), binding: "Unbound".into(), scope: "Park session".into(), unavailable: Some("This command requires a Park session.".into()) },
     ]);
     ws.open_palette(rig.w(), items.palette);
+    rig.pump();
     rig.set_value(Role::TextInput, FIELD_NAME, "/");
     // OP14, OP15: the four commands, then the desktop commands with their bindings.
     assert_eq!(rows(&rig).len(), 6);
@@ -167,7 +168,7 @@ fn op_commands_open_the_edit_panel_or_run_and_escape_closes() {
     rig.focus(f);
     rig.press(keysym::RETURN);
     assert_eq!(m.take_ops(), [Op::RunCommand(Arc::from("/launch/terminal"))]);
-    assert!(!rig.d.items.contains_key(&items.palette), "closed");
+    assert!(!rig.shown(items.palette), "closed");
     // OP24: /help opens edit mode on the Shortcuts tab.
     ws.open_palette(rig.w(), items.palette);
     rig.pump();
@@ -178,10 +179,10 @@ fn op_commands_open_the_edit_panel_or_run_and_escape_closes() {
     rig.press(keysym::RETURN);
     assert!(ws.edit_mode(&rig.d.c.w));
     assert_eq!(rig.d.c.w.peek(ws.panel_state().tab), Some(Tab::Shortcuts));
-    assert!(!rig.d.items.contains_key(&items.palette));
+    assert!(!rig.shown(items.palette));
     // OP32: Escape closes.
     ws.open_palette(rig.w(), items.palette);
     rig.pump();
     rig.press(keysym::ESCAPE);
-    assert!(!rig.d.items.contains_key(&items.palette));
+    assert!(!rig.shown(items.palette));
 }

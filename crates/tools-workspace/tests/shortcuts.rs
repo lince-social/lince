@@ -24,7 +24,7 @@ fn table() -> Vec<CommandDef> {
 }
 
 fn start() -> (Rig, Workspace, common::Seeded) {
-    let mut rig = Rig::new([1280.0, 1000.0]);
+    let mut rig = Rig::new([1280.0, 1600.0]);
     let ws = Workspace::install(rig.w(), Env::default());
     let items = rig.seed(&ws);
     let model = ws.model();
@@ -78,8 +78,10 @@ fn sk_capture_checks_the_rules_and_conflicts_then_the_draft_saves_together() {
     rig.click(Role::Button, "Save all changes");
     assert!(model.take_ops().is_empty());
     // SK54: Unbind resolves it.
-    let unbind = rig.find_all(Role::Button, "Unbind");
-    rig.click_node(unbind[1]);
+    // The Unbind on the line of "Focus the item below".
+    let line = rig.d.node_rect(rig.find(Role::Button, "Change Focus the item below: Mod+J")).unwrap();
+    let unbind = rig.find_all(Role::Button, "Unbind").into_iter().find(|n| rig.d.node_rect(*n).is_some_and(|r| (r[1] - line[1]).abs() < 4.0)).expect("its Unbind");
+    rig.click_node(unbind);
     assert!(status(&rig).contains(UNBOUND_MSG));
     rig.click(Role::Button, "Save all changes");
     let ops = model.take_ops();
@@ -111,7 +113,8 @@ fn sk_escape_cancels_search_filters_and_mod_switches() {
     assert!(!rig.has(Role::Button, "Change Focus the item on the left: Mod+H"));
     rig.set_value(Role::TextInput, "Search command names, scopes or key combinations", "mod+h");
     assert!(rig.has(Role::Button, "Change Focus the item on the left: Mod+H"));
-    rig.set_value(Role::TextInput, "Search command names, scopes or key combinations", "");
+    // (A single space matches every entry: the search is not trimmed, SK25.)
+    rig.set_value(Role::TextInput, "Search command names, scopes or key combinations", " ");
     // SK46–SK48: Mod switches in the draft; Toggle edit mode gives way while Mod is Alt.
     rig.click(Role::Button, "Mod: Super");
     assert!(rig.has(Role::Button, "Mod: Alt"));

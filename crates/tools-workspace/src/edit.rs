@@ -1,7 +1,7 @@
 //! Edit mode's panel (`05ac` §1, parity EM; the owner's requirement `edit-panel-geometry`).
 //!
 //! The panel is an item of the screen layer that covers the output's usable rectangle and that the
-//! Stage shows exactly while edit mode is on ([`lince_controls::screen::Visible::EditMode`]): it appears in
+//! Stage shows exactly while edit mode is on (`Visible::EditMode`, `Workspace::defaults`): it appears in
 //! the frame the mode flips, in place, and its rows are kept for 2 s after the mode ends. Content
 //! lays it out against that rectangle: a frame flush against its left edge, 420 px wide or the
 //! rectangle's width where that is narrower, from its top to [`GAP`] px above the Edit toggle of the
@@ -14,7 +14,6 @@
 //! switching tabs loses nothing (DECISIONS.md EL-11).
 
 use lince_controls::look::{self, ACCENT, BODY, BORDER, DANGER, INK, MUTED, SELECTED, SMALL, SURFACE};
-use lince_controls::screen::{self, Request};
 use crate::model::{Inspect, Model, Setting, Op, StoreGroup};
 use crate::toolbar;
 use lince_content::reactive::{RtExt, Signal};
@@ -140,7 +139,7 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>) -> Builde
         let title = w.label(head, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, MUTED), "Edit");
         w.semantics(title, Semantics { role: Role::Label, name: Some("Edit".into()), ..Default::default() });
         let close = w.label(head, LayoutStyle::default().pad(4.0), look::text(18.0, INK), "×");
-        look::make_button(w, close, Some("Close edit mode".into()), |_w| screen::push(Request::SetEditMode(false)));
+        look::make_button(w, close, Some("Close edit mode".into()), |w| w.set_edit_mode(false));
         // The tabs: every name shown, in rows of three, so all are reachable on a narrow output.
         let strip = w.node(frame, NodeKind::Box, LayoutStyle { dir: Dir::Grid { cols: 3 }, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
         w.semantics(strip, Semantics { role: Role::Group, name: Some("Edit panel tabs".into()), ..Default::default() });

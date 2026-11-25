@@ -1,11 +1,11 @@
 //! The workspace toolbar at the bottom left of each output and its corner mark (parity CC, EM1):
 //! the Edit mode toggle, always first, then the camera controls and the zoom percentage.
 //!
-//! Both are items of the screen layer covering the usable rectangle ([`lince_controls::screen::Request::Cover`]);
+//! Both are pinned to the screen covering the usable rectangle (`Workspace::defaults`);
 //! Content lays their rows out at its bottom-left corner and the rest of the item lets input fall
 //! through to the canvas (`BodyHit::None`). The Stage shows the toolbar while the corner or the
 //! toolbar is pointed at and for a second after, in edit mode, and while the keyboard is inside it
-//! ([`lince_controls::screen::Visible::Reveal`]); its camera actions are the Stage's, set at once.
+//! (`World::reveal`); its camera actions are the Stage's, set at once.
 
 use lince_controls::look::{self, INK};
 use lince_controls::screen::{self, CameraOp, Request};
@@ -28,6 +28,8 @@ pub const EDIT_W: f32 = 120.0;
 pub const ROW_H: f32 = CONTROL_H + 2.0 * PAD;
 /// The corner mark's square.
 pub const CORNER: f32 = 22.0;
+/// The toolbar's default box when pinned: the row with its padding, room for every control.
+pub const SIZE: [f32; 2] = [760.0, ROW_H];
 /// The zoom steps of the zoom buttons (CC16).
 pub const ZOOM_STEP: f64 = 1.2;
 
@@ -71,7 +73,7 @@ pub fn toolbar(model: Rc<Model>, edit: Signal<bool>) -> Builder {
         w.bound_label(toggle, LayoutStyle::default(), look::text(look::BODY, INK), move |w| Arc::from(if w.get(edit) { EDIT_ON } else { EDIT_OFF }));
         look::make_button(w, toggle, None, move |w| {
             let on = w.peek(edit).unwrap_or(false);
-            screen::push(Request::SetEditMode(!on));
+            w.set_edit_mode(!on);
         });
         // Leaving edit mode gives the keyboard back to the toggle (EM10).
         let mut was = w.untrack(|w| w.get(edit));

@@ -6,14 +6,12 @@
 //! Program (`Model::command_table`, `Model::bindings`); the draft is the editor's view state and
 //! nothing applies until Save hands it to the Program, which writes `interface.lingua` and the Stage
 //! reads it. While capturing, the editor asks the Stage for every key first
-//! (`Request::CaptureKeys`, `05d` §6 step 1); the Stage's key reaches [`capture`] with its
+//! (`World::capture_keys`, `05d` §6 step 1); the Stage's key reaches [`capture`] with its
 //! modifiers.
 
 use crate::keys::{self, Bindings, Chord, CommandDef, ModKey};
 use lince_controls::look::{self, ACCENT, BODY, INK, MUTED, SMALL};
-use lince_controls::screen::{self, Request};
 use crate::model::{Model, Op};
-use lince_content::list::{ListDef, RowBuilder};
 use lince_content::reactive::{Memo, RtExt, Signal};
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing, Visual};
@@ -24,8 +22,6 @@ use std::sync::Arc;
 
 /// The search field's limit (SK25).
 pub const MAX_SEARCH: usize = 120;
-/// A row of the list.
-pub const ROW_H: f32 = 72.0;
 
 pub const CAPTURE: &str = "Press the combination. Escape cancels capture.";
 pub const REVIEW: &str = "Review the combination, then Validate (Enter) or Cancel (Escape).";
@@ -104,12 +100,12 @@ fn names(cmds: &[CommandDef], ids: &[Arc<str>]) -> String {
 pub fn start_capture(w: &mut World, st: &EditorState, id: Arc<str>) {
     w.set(st.capturing, Some((id, None)));
     say(w, st, CAPTURE);
-    screen::push(Request::CaptureKeys { item: st.item.get(), on: true });
+    w.capture_keys(st.item.get(), true);
 }
 
 fn end_capture(w: &mut World, st: &EditorState) {
     w.set(st.capturing, None);
-    screen::push(Request::CaptureKeys { item: st.item.get(), on: false });
+    w.capture_keys(st.item.get(), false);
 }
 
 /// A key the Stage gave the capturing editor, with its modifiers (SK31–SK34): plain Escape cancels,
@@ -186,6 +182,63 @@ fn filtered(w: &mut World, st: &EditorState, m: &Model) -> Vec<CommandDef> {
             (q.is_empty() || hay.contains(&q)) && (!only || affected.contains(&c.id))
         })
         .collect()
+}
+
+/// One command's row (SK20–SK23): its name and scope, the combination button, Unbind, Restore
+/// default, and its note.
+fn command_row(w: &mut World, parent: NodeIdx, c: CommandDef, st: &Rc<EditorState>, m: &Rc<Model>) -> NodeIdx {
+    let row = w.owner_node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(4.0).gap(2.0), Visual { fill: look::SURFACE, border: 1.0, border_colour: look::BORDER, radius: 4.0, shadow: None });
+    w.label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, INK), &format!("{} · {}", c.name, c.scope.label()));
+    let line = look::row(w, row, 8.0);
+    let (s2, c2) = (st.clone(), c.clone());
+    let combo = w.bound_label(line, LayoutStyle::default().pad(3.0), look::text(BODY, ACCENT), move |w| w.with(s2.draft, |d| d.of(&c2).map_or_else(|| "Unbound".to_string(), |x| x.text())).into());
+    let (s3, id) = (st.clone(), c.id.clone());
+    look::make_button(w, combo, None, move |w| start_capture(w, &s3, id.clone()));
+    let (s4, c4) = (st.clone(), c.clone());
+    w.effect(move |w| {
+        let name = w.with(s4.draft, |d| format!("Change {}: {}", c4.name, d.of(&c4).map_or_else(|| "Unbound".to_string(), |x| x.text())));
+        if let Some(sem) = w.rows.semantics.get_mut(&combo) {
+            sem.name = Some(name.into());
+        }
+        w.sem_dirty.insert(combo);
+    });
+    let (s5, m5, id) = (st.clone(), m.clone(), c.id.clone());
+    look::button(w, line, "Unbind", move |w| {
+        let mut d = w.peek(s5.draft).unwrap_or_default();
+        d.set.insert(id.clone(), None);
+        w.set(s5.draft, d);
+        let cmds = w.peek(m5.command_table).unwrap_or_default();
+        mark_affected(w, &s5, &cmds);
+        say(w, &s5, UNBOUND_MSG);
+    });
+    let (s6, m6, id) = (st.clone(), m.clone(), c.id.clone());
+    look::button(w, line, "Restore default", move |w| {
+        let mut d = w.peek(s6.draft).unwrap_or_default();
+        d.set.remove(&id);
+        w.set(s6.draft, d);
+        let cmds = w.peek(m6.command_table).unwrap_or_default();
+        mark_affected(w, &s6, &cmds);
+        say(w, &s6, DEFAULT_MSG);
+    });
+    // "Conflicts with: …", or "Was … · changed in draft" (SK22).
+    let (s7, m7) = (st.clone(), m.clone());
+    let note = w.bound_label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, MUTED), move |w| {
+        let d = w.get(s7.draft);
+        let cmds = w.get(m7.command_table);
+        let o = d.others(&cmds, &c.id);
+        if !o.is_empty() {
+            return format!("Conflicts with: {}", names(&cmds, &o)).into();
+        }
+        let active = w.get(m7.bindings);
+        if d.changed(&active, &c) {
+            let was = active.of(&c).map_or_else(|| "Unbound".to_string(), |x| x.physical_text(active.mod_key));
+            return format!("Was {was} · changed in draft").into();
+        }
+        Arc::from("")
+    });
+    w.semantics(note, Semantics { role: Role::Label, live: Some(Live::Polite), ..Default::default() });
+    w.semantics(row, Semantics { role: Role::ListItem, ..Default::default() });
+    row
 }
 
 /// The editor's rows under `page`.
@@ -281,86 +334,18 @@ pub fn editor(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<EditorState>,
         }
         t.into()
     });
-    // The list: one row per command, only the rows in view built (05ac §7: a virtual list).
-    let (s, m1) = (st.clone(), m.clone());
-    let list_cmds: Memo<Vec<CommandDef>> = w.memo(move |w| filtered(w, &s, &m1));
-    let (s, m1) = (st.clone(), m.clone());
-    let build: RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index| {
-        let row = w.owner_node(list, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(ROW_H - 4.0)).pad(4.0).gap(2.0), Visual { fill: look::SURFACE, border: 1.0, border_colour: look::BORDER, radius: 4.0, shadow: None });
-        let cmd = w.memo(move |w| {
-            let i = w.get(index) as usize;
-            w.read(list_cmds).get(i).cloned()
-        });
-        w.bound_label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, INK), move |w| w.read(cmd).map(|c| format!("{} · {}", c.name, c.scope.label())).unwrap_or_default().into());
-        let line = look::row(w, row, 8.0);
-        let s2 = s.clone();
-        let combo = w.bound_label(line, LayoutStyle::default().pad(3.0), look::text(BODY, ACCENT), move |w| {
-            let d = w.get(s2.draft);
-            w.read(cmd).map(|c| d.of(&c).map_or_else(|| "Unbound".to_string(), |x| x.text())).unwrap_or_default().into()
-        });
-        let s3 = s.clone();
-        look::make_button(w, combo, None, move |w| {
-            if let Some(c) = w.untrack(|w| w.read(cmd)) {
-                start_capture(w, &s3, c.id);
-            }
-        });
-        let s4 = s.clone();
-        w.effect(move |w| {
-            let d = w.get(s4.draft);
-            let name = w.read(cmd).map(|c| format!("Change {}: {}", c.name, d.of(&c).map_or_else(|| "Unbound".to_string(), |x| x.text())));
-            if let Some(sem) = w.rows.semantics.get_mut(&combo) {
-                sem.name = name.map(Arc::from);
-            }
-            w.sem_dirty.insert(combo);
-        });
-        let (s5, m5) = (s.clone(), m1.clone());
-        look::button(w, line, "Unbind", move |w| {
-            if let Some(c) = w.untrack(|w| w.read(cmd)) {
-                let mut d = w.peek(s5.draft).unwrap_or_default();
-                d.set.insert(c.id, None);
-                w.set(s5.draft, d);
-                let cmds = w.peek(m5.command_table).unwrap_or_default();
-                mark_affected(w, &s5, &cmds);
-                say(w, &s5, UNBOUND_MSG);
-            }
-        });
-        let (s6, m6) = (s.clone(), m1.clone());
-        look::button(w, line, "Restore default", move |w| {
-            if let Some(c) = w.untrack(|w| w.read(cmd)) {
-                let mut d = w.peek(s6.draft).unwrap_or_default();
-                d.set.remove(&c.id);
-                w.set(s6.draft, d);
-                let cmds = w.peek(m6.command_table).unwrap_or_default();
-                mark_affected(w, &s6, &cmds);
-                say(w, &s6, DEFAULT_MSG);
-            }
-        });
-        // "Conflicts with: …", or "Was … · changed in draft" (SK22).
-        let (s7, m7) = (s.clone(), m1.clone());
-        let note = w.bound_label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, MUTED), move |w| {
-            let Some(c) = w.read(cmd) else { return Arc::from("") };
-            let d = w.get(s7.draft);
-            let cmds = w.get(m7.command_table);
-            let o = d.others(&cmds, &c.id);
-            if !o.is_empty() {
-                return format!("Conflicts with: {}", names(&cmds, &o)).into();
-            }
-            let active = w.get(m7.bindings);
-            if d.changed(&active, &c) {
-                let was = active.of(&c).map_or_else(|| "Unbound".to_string(), |x| x.physical_text(active.mod_key));
-                return format!("Was {was} · changed in draft").into();
-            }
-            Arc::from("")
-        });
-        w.semantics(note, Semantics { role: Role::Label, live: Some(Live::Polite), ..Default::default() });
-        w.semantics(row, Semantics { role: Role::ListItem, ..Default::default() });
-        row
-    });
-    let list = w.list(page, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(360.0)), Visual::NONE, ListDef { count: 0, row_h: ROW_H, estimate: None }, build);
+    // The list: one row per command shown, kept by its id, so a row keeps its rows while the
+    // search or the filter changes around it (EL-24).
+    let list = look::column(w, page, 4.0);
     w.semantics(list, Semantics { role: Role::List, name: Some("Commands".into()), ..Default::default() });
-    w.effect(move |w| {
-        let n = w.read(list_cmds).len() as u32;
-        w.set_list_count(list, n);
+    let (s, m1) = (st.clone(), m.clone());
+    let shown: Memo<Vec<CommandDef>> = w.memo(move |w| filtered(w, &s, &m1));
+    let (s, m1) = (st.clone(), m.clone());
+    look::keyed(w, list, move |w| w.read(shown).into_iter().map(|c| c.id).collect::<Vec<Arc<str>>>(), move |w, parent, id| {
+        let Some(c) = w.untrack(|w| w.read(shown)).into_iter().find(|c| c.id == *id) else {
+            return w.node(parent, NodeKind::Box, LayoutStyle::default(), Visual::NONE);
+        };
+        command_row(w, parent, c, &s, &m1)
     });
     // The footer (SK17): Save is refused while capturing or while a problem remains (SK58).
     let row = look::row(w, page, 6.0);

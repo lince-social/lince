@@ -116,7 +116,17 @@ pub fn slider(w: &mut World, parent: NodeIdx, title: &str, def: SliderDef, value
         w.set_layout(filled, LayoutStyle::column().w(Sizing::Fill(a)).h(Sizing::Fixed(THUMB)).align(Align::Start, Align::Centre));
         w.set_layout(empty, LayoutStyle::column().w(Sizing::Fill(b)).h(Sizing::Fixed(THUMB)).align(Align::Start, Align::Centre));
     });
-    w.semantics(track, Semantics { role: Role::Group, name: Some(title.into()), ..Default::default() });
+    // A slider with its value, range and step for assistive technology (SL12).
+    w.semantics(track, Semantics { role: Role::Slider, name: Some(title.into()), ..Default::default() });
+    let d = def.clone();
+    w.effect(move |w| {
+        let v = w.get(value);
+        if let Some(sem) = w.rows.semantics.get_mut(&track) {
+            sem.value = Some(d.format(v).into());
+            sem.range = Some([v, d.start, d.end, d.step]);
+        }
+        w.sem_dirty.insert(track);
+    });
     let d = def.clone();
     let nudge = Rc::new(move |w: &mut World, by: f64, to: Option<f64>| {
         let cur = w.untrack(|w| w.get(value));

@@ -7,13 +7,12 @@
 //! [`Zones`] it installs ([`set_zones`]); without one, only UTC is known.
 
 use crate::look::{self, INK, MUTED, SMALL};
-use crate::screen::{Layer, Side};
 use crate::popup::{self, PopupDef};
 use lince_content::bus::{FieldId, RecordId, Value};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeIdx;
 use lince_content::style::{LayoutStyle, Sizing};
-use lince_content::vocab::ItemId;
+use lince_content::vocab::{layer, ItemId, PopupSide};
 use lince_content::world::{Builder, World};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -285,8 +284,8 @@ fn open(w: &mut World, st: &Rc<State>) {
         s.open.set(None);
         s.fields.set(None);
     });
-    let p = popup::open(w, st.button.get(), PopupDef { title: "Scheduled time".into(), size: [WIDTH, HEIGHT], side: Side::Below, layer: Layer::Pickers }, build, Some(on_close));
-    st.open.set(Some(p));
+    let p = popup::open(w, st.button.get(), PopupDef { title: "Scheduled time".into(), size: [WIDTH, HEIGHT], side: PopupSide::Below, layer: layer::MENU }, build, Some(on_close));
+    st.open.set(p);
 }
 
 fn close(w: &mut World, st: &State) {

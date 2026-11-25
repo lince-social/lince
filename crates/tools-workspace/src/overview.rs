@@ -7,13 +7,12 @@
 //! workspace (and focuses the item), Escape closes Overview and the Stage gives the keyboard back.
 
 use lince_controls::look::{self, ACCENT, BORDER, INK, MUTED};
-use lince_controls::screen::{self, Request};
 use crate::model::{Model, Op};
 use lince_content::reactive::RtExt;
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, Dir, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
-use lince_content::vocab::ItemId;
+use lince_content::vocab::{ItemId, Visible};
 use lince_content::world::{Builder, World};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -66,22 +65,23 @@ impl Default for OverviewState {
 /// that workspace's title (OV18).
 pub fn open(w: &mut World, st: &OverviewState) {
     let item = st.item.get();
-    screen::push(Request::Show { item });
-    screen::push(Request::Modal { item, on: true });
+    w.set_visible(item, Visible::Shown(true));
+    w.modal(item, true);
     w.build_item(item);
 }
 
-pub fn close(_w: &mut World, st: &OverviewState) {
+pub fn close(w: &mut World, st: &OverviewState) {
     let item = st.item.get();
-    screen::push(Request::Modal { item, on: false });
-    screen::push(Request::Dismiss { item });
+    w.modal(item, false);
+    w.dismiss(item);
 }
 
 /// Overview's builder.
 pub fn overview(model: Rc<Model>, st: Rc<OverviewState>, monitor: Option<u32>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         st.item.set(item);
-        w.set_root_style(item, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(24.0).gap(10.0).align(Align::Centre, Align::Start), Visual { fill: look::SURFACE, ..Visual::NONE });
+        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(24.0).gap(10.0).align(Align::Centre, Align::Start));
+        w.set_visual(root, Visual { fill: look::SURFACE, ..Visual::NONE });
         let head = w.node(root, NodeKind::Box, LayoutStyle { max: [CARD_W, f32::INFINITY], ..LayoutStyle::row().w(Sizing::Fill(1.0)).gap(12.0).align(Align::Start, Align::Centre) }, Visual::NONE);
         let title = monitor.map_or_else(|| "Overview".to_string(), |n| format!("Overview · Monitor {n}"));
         let h = w.label(head, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(24.0, INK), &title);

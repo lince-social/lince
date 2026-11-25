@@ -80,11 +80,11 @@ fn ov_cards_titles_items_and_the_keyboard() {
     // OV21: Enter opens that workspace and focuses the item; Overview closes.
     rig.press(keysym::RETURN);
     assert_eq!(m.take_ops(), [Op::OpenWorkspace { workspace: 2, item: Some(20) }]);
-    assert!(!rig.d.items.contains_key(&items.overview) && rig.modal.is_empty());
+    assert!(!rig.shown(items.overview) && rig.modal.is_empty());
     // OV5: Escape closes.
     ws.open_overview(rig.w(), items.overview);
     rig.pump();
     rig.press(keysym::ESCAPE);
-    assert!(!rig.d.items.contains_key(&items.overview));
+    assert!(!rig.shown(items.overview));
     assert_eq!(item_name(&"x".repeat(200)).chars().count(), 160);
 }

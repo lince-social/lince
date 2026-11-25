@@ -66,4 +66,99 @@ real Stage loop on the null host (no GPU, D-60); the `*_gpu` tests are render's.
 
 ## Stage · render
 
-(Render's section.)
+**Paths:** `src/gpu/**`, `src/present/**`, `src/text/**`, `src/scene/**`, `src/stage/compose.rs`,
+`src/stage/windows.rs`, `src/stage/{gfx,images,capture,spatial}.rs`, `src/surfaces.rs`,
+`shaders/**`, `src/proof/**`, `src/bin/**`, `src/measure/**`, `scripts/**`, the `*_gpu` tests,
+`images_null`, `capture_null`, `held_null`, `explicit_sync_null`, `text_quiet_null`. Shared files
+as above: exact-string edits only, commits through a private index (`07` §5).
+
+### What is built
+
+| Area | Where | State |
+| --- | --- | --- |
+| Vulkan core: one device and queue, bindless textures (4,096), staged tables, Prep-thread pipelines | `gpu/` | Done (earlier rounds) |
+| Text: exact, ladder and curve paths | `text/`, `shaders/prim.wgsl` | Done; DR-19 fixed batches that name no placement |
+| Content's pictures: worker-built mips in linear light, 4 MiB bands per frame, an atomic switch | `stage/images.rs` | Done (DR-1–DR-4) |
+| Capture of outputs and windows: dmabuf direct, shm by readback, private by default | `stage/capture.rs`, `gpu/capture.rs` | Done |
+| Explicit sync of program buffers (DRM syncobj) | `gpu/syncobj.rs`, `stage/windows.rs` | Done |
+| Overlay views without a background (any pinned element, `05u` #38) | `stage/compose.rs` | Done (DR-16) |
+| Colour pickers `PickerHsv`, `PickerHue` | `shaders/prim.wgsl` | Done (DR-17) |
+| KMS host GPU API: device by DRM node, scan-out images, `Host::render_done` | `gpu/device.rs`, `gpu/scanout.rs` | Done (DR-18) |
+| Package F: spatial ubershader (faces in 3D, world-depth test with W-20's tolerance), World's opaque and ground passes, per-view world layers, WorldBlit, spatial governor tiers and rest refinement, scripted fly-through | `stage/spatial.rs`, `gpu/world.rs`, `shaders/{prim,blit}.wgsl` | Foundation done (DR-12–DR-15, DR-21); splats, shadows, flat splats, camera input, picking not built |
+| Proof scenarios: idle, h1-synthetic, pan, typing, **h2**, **zoom** (H3's 16 steps) | `proof/scenarios.rs`, `proof/h2.rs` | h2 and zoom new |
+
+### Building, testing, measuring
+
+```
+G=/home/user/git/lince-social/lince/.agents/reports/interface-architecture/tools/cargo-guarded.sh
+nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/lince/target/next-render CARGO_BUILD_JOBS=2 $G render \
+  test -p lince-stage --test images_null --test capture_null --test text_quiet_null --test spatial_gpu --test images_gpu \
+  --test capture_gpu --test overlay_gpu --test picker_gpu --test scanout_gpu --test surfaces_gpu --test partial_redraw --test text_paths
+```
+
+`clippy -p lince-stage --all-targets` the same way. The `*_gpu` tests skip themselves without a
+Vulkan device; `spatial_gpu` writes its three images to `target/next-render/tmp/`. Measurements:
+`build --release -p lince-stage --bin stage-proof`, then from the repository root inside the shell
+`bash crates/stage/scripts/measure.sh <out dir> <batch>` (batches: headless, nested, variants,
+text, round, h2). It takes the measuring lock as `workstream=render`, waits for a quiet machine,
+runs each figure three times, and stores clocks and ambient conditions beside the JSON.
+
+### Figures
+
+H2 (`measure.sh h2`, 24 November 21:15–21:18, headless 1920×1080 at 60 Hz, three runs, median
+[spread]; package 100 °C throughout, CPU 2.9–3.5 GHz, GPU clock not readable through card0's
+sysfs, GPU 3–4 % busy before and after). World opaque and ground passes plus 30 faces; no splats,
+no shadows.
+- Paced: GPU per frame p50 5.3 ms [0.8], p95 7.4 [0.6], p99 9.4 [0.2], max 11.7 [2.5]. Stage
+  compose 0.42 ms p50, 0.59 p99. Lead 10.5 ms. 4–7 late frames per run, all GPU, never two in a
+  row: about 99 % on time while frames were composed. **But every paced run hit a GPU hang** about
+  11.7 s into the path, when the camera passes the doorway into the room: the i915 log says
+  "context reset due to GPU hang" and "preemption time out", and the frames stop. So the window's
+  26 frames per second and 43 % on time are an artifact of the hang. A 4 s run that stops before
+  it gave 235 of 240 frames, 5 late, longest run 1.
+- Back to back (1000 Hz): 92.5 frames per second [32.5]; GPU p50 2.4 ms, p99 6.8. The governor
+  sits at its cheapest tier at a 1 ms period, so this is tier 4's cost, not full quality.
+
+Earlier rounds' figures (H1, text paths, a program window) are in `DECISIONS.md` and the reports.
+
+### Uncommitted
+
+Nothing of render's.
+
+### Next steps, in order
+
+1. **The H2 GPU hang** (above): find which draw runs for seconds once the camera enters the room
+   (suspects: the spatial ubershader's prims, if a list's count or offset is wrong; NaN derivatives
+   near the near plane reaching a loop; an indirect world draw). Until it is fixed, don't run `h2`
+   past about 10 s on the live desktop. Then the GPU-aware latch for the Spatial class: H2's late
+   frames are all GPU, and the clock does not lead spatial frames by their GPU time.
+2. The workload suite the owner asked for, paced and back to back:
+   - scenarios: H1, H3 (`pan`, `zoom`), H2, the text paths, many images, several program windows
+     (normal and slow), a splat cloud in the flat view, idle;
+   - per scenario: percentiles, late runs, GPU busy share, CPU per thread, resident and GPU
+     memory;
+   - to add: an images scenario, N producers, the memory and GPU-busy fields. Energy is not
+     readable: RAPL is root-only here.
+3. H1's GPU p99 (10.5 ms on lince-next) down to 120 and 144 Hz budgets: profile edges, summary
+   cards, overdraw and the ladder at small scale, and compare paced with back-to-back clocks.
+4. Package F's remainder:
+   - the splat `over` pass with residency, sort worker and OverBlit;
+   - shadow passes;
+   - FlatSplatLayer (C9.5);
+   - camera input with collision, and picking;
+   - layers remade on view resize (not handled yet).
+5. P-11 (the plane step) and P-6 (cursor-only commits from the clock), agreed with shell.
+6. The open list:
+   - the Unsupported-buffer notice (C7.4);
+   - thumb chains below 0.5×;
+   - 15 Hz callbacks below 0.25×;
+   - window opaque regions;
+   - cursor-plane commits;
+   - watchdog stack capture (shell's file);
+   - FB_DAMAGE_CLIPS from the frame's own damage;
+   - the `round` batch again once CAP_SYS_NICE is granted.
+
+### Known issues
+
+- The H2 GPU hang (step 1).
+- A spatial view's layer is sized at first use and not remade when its view is resized.

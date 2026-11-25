@@ -50,7 +50,7 @@ view, jobs, copy and paste for any node, value controls and tooltips for the Sta
 place, the terminal grid; in components the code editor, the terminal (a VT emulator per
 session) and user-authored compositions (checked on a worker, compiled, built as rows; one hears
 the boards' calendar and drives another on the real Stage).
-111 tests and 1 ignored (`cargo test -p lince-content -p lince-components`).
+115 tests and 1 ignored (`cargo test -p lince-content -p lince-components`).
 
 Measured (the measuring lock, reference machine, debug of the content crates unless said):
 
@@ -66,6 +66,10 @@ Measured (the measuring lock, reference machine, debug of the content crates unl
 | Typing into a field, 1 item live / 1,001 items live | median 39–43 µs / 41–42 µs per key, p95 69–73 µs; 1 computation per key; of a turn, publish 11–12 µs, the rest under 1 µs; the remainder is the field's own editing | the same run (with 1,001 items it was 54–56 µs before C-63) |
 | 1,000 cards on a zoom sweep, 100 steps | median 2.8–3.0 µs, p95 21–30 µs per step, the step that builds the most 3.1 ms; 357 built, 0 released | the same run |
 | Memory per live template card | 5.6 KB (two properties; 3 signals per card) | the same run |
+| Code editor, 400,000 lines | 113–121 µs per keystroke (p95 178–199), 1 line read; a line break 214–246 µs; a one-line scroll 0.2 µs; a jump 321–780 µs; the syntax worker 29–57 µs per keystroke, off the thread | `examples/load`, fast, the lock, 19:29 (after C-71) |
+| A composition hearing "Date selected" and driving another | 6.5–12.2 µs per event, both answering; the two documents checked and compiled on a worker in 8.5–16 µs; 8.6 KB per counter composition | the same run |
+| An item of 50 parts built | a built-in template 46–53 µs, a composition 55–64 µs (about 1.2×) | the same run |
+| A terminal of 213 × 60 flooded for a second | the program held to 62–64 MiB/s by backpressure; 116–120 reads (one per 8 ms); 2.4–3.0 ms of Content time per read (p95 7.6–14.5 ms), every row filled each read | the same run: far above `05b` §8's 120 µs (see the open questions) |
 | 1,000-card relation view on the real Stage and Dynamics, over 40 s | plain queue: 207 items built, 85 released, 345 turns, 104 ms busy; newest-first, gathered, 100 ms promotion dwell: 70 built, 0 released, 282 turns, 180 ms busy (busy time is noisy here); transactions stop within the first seconds after the dwell, while the Stage still composes 200+ frames/s at 40 s (the layout keeps moving) | debug, null host, `relation_view_timeline`, loaded machine, 21:25 (not under the lock) |
 
 ## Uncommitted or half-done
@@ -126,13 +130,22 @@ real Dynamics thread in tests). Consumers: `crates/next` (the Program: `Tools`, 
   Stage's order of demand events (asked of Stage · shell).
 - A released item publishes an empty hit map; below Live the Stage hits an item over its whole
   box when its map is empty (DS-28 as amended in b38a37d8), so released cards can be picked up.
+- A flooded terminal's read costs 2.4–3.0 ms (p95 up to 14.5 ms) against `05b` §8's 120 µs. Two
+  causes to remove: the grid's `Mutex` is unfair, so the emulator, parsing piece after piece,
+  re-takes it before Content's read gets it (a flag Content raises before locking, which the
+  emulator honours between pieces, or a fair lock); and each row goes through a string, spans,
+  a monospace layout and a full encode (about 20 µs a row) where a table from (character, style)
+  to a glyph slot would make prims straight from the cells.
 
 ## Next steps, in order (the owner's priority: interface speed first)
 
-1. Compositions, the rest of the parity list: CC11 (a composition's own Area), CC12 (custom
-   Castles: saving a selection, the files), CC13 (the Organ library and packages from contacts);
-   Record parts as cards once Record references resolve to the store's ids; a part registry so
-   the Program can give compositions the other crates' tools (a calendar part).
+1. Compositions onto the template path (main's note: a composition of 50 parts should cost what
+   50 built-in parts cost; `examples/load` measures both): compile a composition's parts to a
+   Content template once per document on the Content thread, with a slot kind for computed text
+   (an expression over the instance's values) beside the Record-field slots, then
+   `w.instantiate` per item. Then Record parts as cards once Record references resolve to the
+   store's ids (a resolver from the Program), and CC11–CC13 (a composition's own Area; custom
+   Castles; the Organ library and packages).
 2. The terminal's connection to the Backend's command session (output in, keys out) and the
    editor's saving (both wait on Backend requests).
 3. The editor's horizontal scrolling with the caret, drag selection, find.
@@ -144,8 +157,12 @@ real Dynamics thread in tests). Consumers: `crates/next` (the Program: `Tools`, 
 
 - `src/composition.rs`: user compositions (`PARITY-compositions.md`: CC1–CC10, CC14–CC17 built;
   CC11–CC13 later). `Kind::Composition(CompositionDef { body })`.
-- `src/terminal.rs`: the VT/xterm emulator (`Vt`), sessions (`SessionStore`, `Session::feeder`
-  for the thread that reads the program), `Kind::Terminal`.
+- `src/terminal.rs`: the VT/xterm emulator (`Vt`), sessions (`SessionStore::open`, the on-open
+  hook `set_on_open(Box<dyn Fn(&str, &TerminalDef, Arc<SessionIo>)>)` where the Program hands a
+  new session to the Backend's adapter), `Session::io()` → `SessionIo` (`write_output` bounded at
+  256 KiB in flight, `wait_input` → `SessionEvent::{Input, Resize, Close, Timeout}`, `exited`,
+  `close`), `Kind::Terminal`. The emulator parses one 16 KiB piece per hold of the grid's lock.
+- Composition parts of other crates' kinds: `tools.compositions.parts.register(kind, builder)`.
 - `src/editor.rs`: the code editor, `Kind::Editor`.
 
 - `Tools::install(w)`, `Tools::builder(kind)`, `Tools::declare(w, item, title, kind)` (binds a

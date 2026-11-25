@@ -707,8 +707,11 @@ impl SessionIo {
         self.input.lock().map(|mut i| std::mem::take(&mut i.bytes)).unwrap_or_default()
     }
 
-    fn send_input(&self, bytes: &[u8]) {
+    /// Bytes for the program, as a key typed in the terminal sends them (the key handler, and
+    /// tests of key-to-echo latency through the real path). Dropped once the session is closed.
+    pub fn send_input(&self, bytes: &[u8]) {
         if let Ok(mut i) = self.input.lock()
+            && !i.closed
             && i.bytes.len() + bytes.len() <= MAX_INPUT
         {
             i.bytes.extend_from_slice(bytes);
@@ -723,8 +726,11 @@ impl SessionIo {
         }
     }
 
-    /// Ends the session: the writer wakes with `Close`, the reader's next write returns false, the
-    /// emulator thread stops once it has parsed what came.
+    /// Nothing more will come or go: the writer wakes with `Close`, the reader's next write returns
+    /// false, the emulator thread stops once it has parsed what was queued (an exit notice
+    /// included). The session and its items stay, showing the last screen; removing an item is
+    /// the Program's (`SessionStore::close`). After a program exits the adapter calls
+    /// [`SessionIo::exited`] and then this.
     pub fn close(&self) {
         if let Ok(mut i) = self.input.lock() {
             i.closed = true;
@@ -812,7 +818,8 @@ impl Session {
         self.io.exit_code()
     }
 
-    fn send(&self, bytes: &[u8]) {
+    /// Bytes for the program, as a key typed in the terminal sends them.
+    pub fn send(&self, bytes: &[u8]) {
         self.io.send_input(bytes);
     }
 }
@@ -835,10 +842,15 @@ pub struct TerminalDef {
     pub size: f32,
 }
 
+/// What hears of a session made (`SessionStore::set_on_open`): its key, the definition that
+/// opened it, and its thread-safe side, to hand to the Backend's adapter.
+pub type OnOpen = Box<dyn Fn(&str, &TerminalDef, Arc<SessionIo>)>;
+
 /// The sessions, by key (one per Content thread, in `Tools`).
 #[derive(Default)]
 pub struct SessionStore {
     sessions: RefCell<FxHashMap<Arc<str>, Rc<Session>>>,
+    on_open: RefCell<Option<OnOpen>>,
 }
 
 impl std::fmt::Debug for SessionStore {
@@ -848,8 +860,24 @@ impl std::fmt::Debug for SessionStore {
 }
 
 impl SessionStore {
+    /// The session of `def`'s key, made the first time; a session made calls the on-open hook.
     pub fn open(&self, def: &TerminalDef) -> Rc<Session> {
-        self.sessions.borrow_mut().entry(def.session.clone()).or_insert_with(|| Rc::new(Session::new(def.cols, def.rows))).clone()
+        if let Some(s) = self.sessions.borrow().get(&def.session) {
+            return s.clone();
+        }
+        let s = Rc::new(Session::new(def.cols, def.rows));
+        self.sessions.borrow_mut().insert(def.session.clone(), s.clone());
+        if let Some(f) = self.on_open.borrow().as_ref() {
+            f(&def.session, def, s.io());
+        }
+        s
+    }
+
+    /// Called on the Content thread when `open` makes a session (not when it finds one): the
+    /// Program hands its `SessionIo` to the Backend's adapter, which starts the program. Nothing
+    /// polls.
+    pub fn set_on_open(&self, f: OnOpen) {
+        *self.on_open.borrow_mut() = Some(f);
     }
 
     pub fn session(&self, key: &str) -> Option<Rc<Session>> {
@@ -966,6 +994,23 @@ mod tests {
         vt.feed(&mut g, b"\x1b[3;1H\x1b[K");
         assert_eq!(screen(&g)[2], "");
         assert_eq!(g.cursor, (2, 0));
+    }
+
+    /// A session made calls the on-open hook once, with its key and its thread-safe side.
+    #[test]
+    fn opening_a_session_tells_the_program_once() {
+        let store = SessionStore::default();
+        let heard: Rc<RefCell<Vec<String>>> = Rc::default();
+        let h2 = heard.clone();
+        store.set_on_open(Box::new(move |key: &str, def: &TerminalDef, io: Arc<SessionIo>| {
+            h2.borrow_mut().push(format!("{key} {}x{}", def.cols, def.rows));
+            assert!(io.exit_code().is_none());
+        }));
+        let def = TerminalDef { session: "shell".into(), cols: 80, rows: 24, face: 0, size: 14.0 };
+        let a = store.open(&def);
+        let b = store.open(&def);
+        assert!(Rc::ptr_eq(&a, &b), "the same session for the same key");
+        assert_eq!(*heard.borrow(), vec!["shell 80x24".to_string()]);
     }
 
     /// The meeting point with the program: output bounded in flight, keys, size and close woken.

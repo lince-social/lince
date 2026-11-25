@@ -179,6 +179,9 @@ fn bind(w: &mut World, item: ItemId, def: &ProteinDef) {
     // Membership → placements: operations, never the whole result.
     let p2 = placed.clone();
     let def2 = def.clone();
+    // Cards are spawned at the template's natural size (no data needed), so the batch settles
+    // them at the size they are built at: no Resize when they are.
+    let card_size = card::natural_size(&def.card, false);
     w.effect(move |w| {
         let keys = w.sub_keys(sub);
         w.untrack(|w| {
@@ -226,7 +229,7 @@ fn bind(w: &mut World, item: ItemId, def: &ProteinDef) {
                 match p.rows.get(&k) {
                     None => {
                         let title = head.map_or_else(|| Arc::from(""), |f| w.store.peek(r, f).display());
-                        spawn.push(SpawnRow { key: k, record: r, order: i as u32, group, size: [def2.card.width, 96.0], title, colour: rgba(52, 58, 72, 255) });
+                        spawn.push(SpawnRow { key: k, record: r, order: i as u32, group, size: card_size, title, colour: rgba(52, 58, 72, 255) });
                     }
                     Some(&(o, g)) if o != i as u32 || g != group => moved.push((k, i as u32, group)),
                     _ => {}

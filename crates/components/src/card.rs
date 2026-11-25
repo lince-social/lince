@@ -113,6 +113,29 @@ fn card_visual() -> Visual {
 
 /// Compiles a template card; returns the template id. Properties the catalogue does not know
 /// show their local value only.
+/// A template card's natural size, without its data (Dynamics' round 3): its width × (its
+/// padding, its properties' heights, the gaps between its rows, and the delete label when it is
+/// built). Exact for Clip and Scroll properties; a Grow property counts its own height, an
+/// estimate, since text is not measured when a batch of 2,048 cards is spawned.
+pub fn natural_size(def: &CardDef, delete_label: bool) -> [f32; 2] {
+    let width = def.width.clamp(80.0, 8000.0);
+    let mut rows = 0usize;
+    let mut h = 24.0f32;
+    for p in def.properties.iter().take(32) {
+        h += p.size[1].clamp(24.0, 4000.0);
+        rows += 1;
+    }
+    if def.delete && delete_label {
+        // "Delete this Record": one line of 13 px text.
+        h += 13.0 * 1.3;
+        rows += 1;
+    }
+    if rows > 1 {
+        h += 4.0 * (rows - 1) as f32;
+    }
+    [width, h]
+}
+
 pub fn compile(w: &mut World, def: &CardDef, delete: Option<u32>) -> u32 {
     let width = def.width.clamp(80.0, 8000.0);
     let ids: Vec<Option<FieldId>> = def.properties.iter().map(|p| w.schema.id(&p.field)).collect();
@@ -306,4 +329,24 @@ pub fn record_card(views: Rc<ViewStore>) -> Builder {
         });
         let _ = FieldBinding::Local;
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The Program's relation card (`card_for(["head", "quantity", "kind"], [280, 112])`): three
+    /// clipped lines of 80 / 3 px in a 280 px card are 280 × 112.
+    #[test]
+    fn a_card_knows_its_natural_size_without_its_data() {
+        let line = 80.0 / 3.0;
+        let def = CardDef { width: 280.0, properties: ["head", "quantity", "kind"].iter().map(|f| Property { size: [256.0, line], fit: Fit::Clip, ..Property::text(f) }).collect(), delete: false };
+        let [w, h] = natural_size(&def, false);
+        assert_eq!(w, 280.0);
+        assert!((h - 112.0).abs() < 1e-3, "{h}");
+        // The delete label adds its line and a gap, when it is built.
+        let del = CardDef { delete: true, ..def };
+        assert!((natural_size(&del, true)[1] - (112.0 + 13.0 * 1.3 + 4.0)).abs() < 1e-3);
+        assert!((natural_size(&del, false)[1] - 112.0).abs() < 1e-3);
+    }
 }

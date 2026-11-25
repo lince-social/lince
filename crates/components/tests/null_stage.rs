@@ -48,6 +48,11 @@ struct Facts {
     built: usize,
     /// Result rows the tool's item has placements for.
     placed: usize,
+    /// Turns run, Content's time in them, items built and released over the run.
+    turns: usize,
+    content_ns: u64,
+    items_built: u64,
+    items_released: u64,
 }
 
 /// One tool in one native item on the null host's 800 × 480 output, Content on its own thread,
@@ -87,11 +92,22 @@ fn start_with(centre: [f64; 2], size: [f32; 2], camera: ([f64; 2], f64), kind: K
     let content = std::thread::spawn(move || {
         let mut c = Content::new(grants, fonts).expect("content");
         c.w.schema = catalogue();
+        // `LINCE_CONTENT_BASELINE`: the plain build queue, one transaction per unit (to measure).
+        if std::env::var_os("LINCE_CONTENT_BASELINE").is_some() {
+            c.sched = lince_content::content::Sched { newest_first: false, units_per_txn_ns: 0 };
+        }
         let tools = Tools::install(&mut c.w);
         c.w.add_item(item, "Tool", tools.builder(kind));
         let ends = BusEnds { rx: bus_rx, req: Box::new(move |r| r2.lock().unwrap().push(r)), acked: None, access: None, access_actions: None };
         let c = c.run(content_ends, Some(ends));
-        Facts { built: c.w.items.values().filter(|i| i.owner == Some(item) && i.is_live()).count(), placed: c.w.placed.get(&item).map_or(0, |o| o.items.len()) }
+        Facts {
+            built: c.w.items.values().filter(|i| i.owner == Some(item) && i.is_live()).count(),
+            placed: c.w.placed.get(&item).map_or(0, |o| o.items.len()),
+            turns: c.turns_total as usize,
+            content_ns: c.busy_ns,
+            items_built: c.w.stats.items_built,
+            items_released: c.w.stats.items_released,
+        }
     });
     let _dynamics = if dynamics {
         drop(lince_dynamics::spawn(lince_dynamics::Config::default(), lince_dynamics::Links::from_wire(dynamics_ends)));
@@ -135,6 +151,14 @@ impl Rig {
         let (tx, rx) = mpsc::channel();
         self.stage.send(StageCtl::ItemBox { item, reply: tx });
         rx.recv_timeout(Duration::from_secs(2)).expect("the Stage answers")
+    }
+
+    /// The items with a placement after the tool's own, in the order the Stage made them (the
+    /// cards it spawned): ids are not contiguous, since the Stage grants Content blocks of ids in
+    /// between. Looks at most `span` ids past the tool's.
+    fn placed_after(&mut self, span: u32) -> Vec<ItemId> {
+        let item = self.item;
+        (item + 1..=item + span).filter(|&i| self.item_box(i).is_some()).collect()
     }
 
     /// The native item with keyboard focus, as the Stage holds it.
@@ -203,11 +227,11 @@ fn a_protein_area_places_a_thousand_cards_through_the_real_stage() {
     rig.snapshot(7, (1..=1000u64).map(|r| row(r, &format!("Task {r}"), "task")).collect());
     rig.settle();
     // No pages: a placement per result row, made by the Stage in result order.
-    let first = area + 1;
-    assert!(rig.item_box(area + 1000).is_some(), "1,000 placements");
-    assert!(rig.item_box(area + 1001).is_none(), "and no more");
+    let cards = rig.placed_after(2_000);
+    assert_eq!(cards.len(), 1000, "1,000 placements, and no more");
+    let first = cards[0];
     // The grid: eight columns 336 apart (cards 320 wide, gaps 16), lines in result order.
-    let b: Vec<([f64; 2], [f32; 2])> = (0..24).map(|k| rig.item_box(first + k).unwrap()).collect();
+    let b: Vec<([f64; 2], [f32; 2])> = cards[..24].iter().map(|&c| rig.item_box(c).unwrap()).collect();
     for k in 1..8 {
         assert!((b[k].0[0] - b[k - 1].0[0] - 336.0).abs() < 0.5, "columns 336 apart: {:?}", &b[..8]);
     }
@@ -238,9 +262,10 @@ fn a_protein_area_places_a_thousand_cards_through_the_real_stage() {
     rig.send(2, Body::Delta(Box::new(Delta { sub: 7, base: 1, rev: 2, total: 1000, list: smallvec![ListOp::Remove { at: 0 }, ListOp::Insert { at: 5, key: 5000, row: Some(Box::new(row(5000, "New task", "task"))) }, ListOp::Move { from: 10, to: 2 }], patches: smallvec![] })));
     rig.settle();
     let near = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).abs() < 0.5 && (a[1] - b[1]).abs() < 0.5;
-    assert!(near(rig.item_box(first + 1).unwrap().0, b[0].0), "row 2's card moved into the first slot");
-    assert!(near(rig.item_box(first + 10).unwrap().0, b[2].0), "row 11's card moved into the third slot");
-    let new = rig.item_box(area + 1001).expect("the inserted row got a new placement");
+    assert!(near(rig.item_box(cards[1]).unwrap().0, b[0].0), "row 2's card moved into the first slot");
+    assert!(near(rig.item_box(cards[10]).unwrap().0, b[2].0), "row 11's card moved into the third slot");
+    let after = rig.placed_after(2_000);
+    let new = after.iter().copied().find(|c| !cards.contains(c)).and_then(|c| rig.item_box(c)).expect("the inserted row got a new placement");
     assert!((new.0[0] - b[6].0[0]).abs() < 0.5, "in the seventh slot's column");
     let facts = rig.stop();
     assert_eq!(facts.placed, 1000, "one out, one in");
@@ -252,11 +277,12 @@ fn a_protein_area_groups_its_cards_through_the_real_stage() {
     let mut def = ProteinDef::new("By kind", "tasks", 8);
     def.group_x = Some("kind".into());
     let mut rig = start([310.0, 40.0], [600.0, 60.0], ([400.0, 240.0], 1.0), Kind::ProteinArea(def));
-    let area = rig.item;
     rig.subscribed(8);
     rig.snapshot(8, vec![row(1, "a", "task"), row(2, "b", "plain"), row(3, "c", "task")]);
     rig.settle();
-    let at = |rig: &mut Rig, k: u32| rig.item_box(area + k).expect("a placement").0;
+    let cards = rig.placed_after(1_000);
+    assert_eq!(cards.len(), 3);
+    let at = |rig: &mut Rig, k: usize| rig.item_box(cards[k - 1]).expect("a placement").0;
     // Grouped here from the rows until the backend arranges (C-32): "plain", then "task", as
     // column bands; within a band, in result order.
     let (a, b, c) = (at(&mut rig, 1), at(&mut rig, 2), at(&mut rig, 3));
@@ -348,12 +374,12 @@ fn cards_shown(rig: &mut Rig) -> bool {
 #[test]
 fn a_relation_view_of_a_thousand_cards_is_placed_by_dynamics() {
     let mut rig = relation_view(1000);
-    let area = rig.item;
     // A placement per member, hidden until Dynamics placed the batch, then shown.
-    assert!(wait(|| rig.item_box(area + 1000).is_some()), "1,000 placements");
+    assert!(wait(|| rig.placed_after(2_000).len() == 1000), "1,000 placements");
     assert!(cards_shown(&mut rig), "the settled cards are shown");
     // Where they were settled: spread out by the layout, not on one spot.
-    let boxes: Vec<[f64; 2]> = (1..=1000).filter_map(|k| rig.item_box(area + k)).map(|b| b.0).collect();
+    let cards = rig.placed_after(2_000);
+    let boxes: Vec<[f64; 2]> = cards.iter().filter_map(|&c| rig.item_box(c)).map(|b| b.0).collect();
     assert_eq!(boxes.len(), 1000);
     let distinct = boxes.iter().map(|p| ((p[0] / 10.0).round() as i64, (p[1] / 10.0).round() as i64)).collect::<std::collections::HashSet<_>>().len();
     assert!(distinct > 900, "the graph layout spread the cards: {distinct} distinct places");
@@ -366,9 +392,31 @@ fn a_relation_view_of_a_thousand_cards_is_placed_by_dynamics() {
 #[test]
 fn a_small_relation_view_comes_to_rest() {
     let mut rig = relation_view(60);
-    let area = rig.item;
-    assert!(wait(|| rig.item_box(area + 60).is_some()), "60 placements");
+    assert!(wait(|| rig.placed_after(1_000).len() == 60), "60 placements");
     assert!(cards_shown(&mut rig), "the settled cards are shown");
     rig.settle();
     rig.stop();
+}
+
+/// Diagnostic, run by hand (`--ignored --nocapture`): the 1,000-card relation view's timeline,
+/// second by second: transactions Content sent, frames the Stage composed; then Content's turns,
+/// time and builds over the run.
+#[test]
+#[ignore]
+fn relation_view_timeline() {
+    let rig = relation_view(1000);
+    let t0 = std::time::Instant::now();
+    let (mut tx0, mut f0) = (0, 0);
+    let mut rest_at = None;
+    for sec in 0..40 {
+        std::thread::sleep(Duration::from_secs(1));
+        let (tx, f) = (rig.stage.status.txns.load(Ordering::Relaxed), rig.stage.status.frames[0].load(Ordering::Relaxed));
+        eprintln!("t={sec:>2}s txns +{:>4} frames +{:>4} demanded {}", tx - tx0, f - f0, rig.stage.status.demanded.load(Ordering::Relaxed));
+        if tx == tx0 && f == f0 && rest_at.is_none() {
+            rest_at = Some(t0.elapsed());
+        }
+        (tx0, f0) = (tx, f);
+    }
+    let facts = rig.stop();
+    eprintln!("rest at {rest_at:?}; Content {:.1} ms busy over {} turns; {} items built, {} released; {} built at the end", facts.content_ns as f64 / 1e6, facts.turns, facts.items_built, facts.items_released, facts.built);
 }

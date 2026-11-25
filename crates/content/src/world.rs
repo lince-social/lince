@@ -240,8 +240,21 @@ pub struct World {
     next_handler: u64,
     /// Paints other than a solid fill, by node ([`World::set_paint`]).
     pub paints: FxHashMap<NodeIdx, Paint>,
-    /// Item ids the Stage granted Content (first, count, next), for items it declares itself.
-    pub item_block: Option<(ItemId, u32, u32)>,
+    /// Item ids the Stage granted Content (`UiEvent::ItemBlock`), oldest first: (first, count,
+    /// next unused), for the elements it declares itself.
+    pub item_blocks: std::collections::VecDeque<(ItemId, u32, u32)>,
+}
+
+/// Where an element Content declares itself is placed ([`World::declare`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DeclareAt {
+    pub workspace: u8,
+    /// Its centre.
+    pub pose: lince_wire::dynamics::Pose,
+    /// Logical px; it is laid out for this size at once.
+    pub size: [f32; 2],
+    /// Its stacking layer (`vocab::layer`; 0: the canvas).
+    pub layer: u8,
 }
 
 /// What runs once when an item is declared ([`World::add_bound_item`]).
@@ -408,7 +421,7 @@ impl World {
             shell_listeners: Vec::new(),
             next_handler: 1,
             paints: FxHashMap::default(),
-            item_block: None,
+            item_blocks: std::collections::VecDeque::new(),
         }
     }
 
@@ -995,16 +1008,66 @@ impl World {
         self.shell.push(ShellRequest::CaptureKeys { item, on });
     }
 
-    /// A fresh item id from the block the Stage granted, so a tool can declare a popup or a toast
-    /// without a round trip; `None` until the Stage grants one.
+    /// A fresh item id from the blocks the Stage granted (the oldest first), so a tool can declare
+    /// a popup or a toast with no round trip ([`World::declare`]); `None` until the Stage grants
+    /// a block, or when every granted id is used (the Stage grants more when half are left).
+    /// Keep a closed popup's id for the next popup: rows are not recycled.
     pub fn alloc_item(&mut self) -> Option<ItemId> {
-        let (first, count, next) = self.item_block.as_mut()?;
-        if *next >= *count {
-            return None;
+        while let Some((first, count, next)) = self.item_blocks.front_mut() {
+            if *next < *count {
+                let id = *first + *next;
+                *next += 1;
+                return Some(id);
+            }
+            self.item_blocks.pop_front();
         }
-        let id = *first + *next;
-        *next += 1;
-        Some(id)
+        None
+    }
+
+    /// The Stage granted item ids (`UiEvent::ItemBlock`).
+    pub(crate) fn grant_items(&mut self, first: ItemId, count: u32) {
+        self.item_blocks.push_back((first, count, 0));
+    }
+
+    /// Declares an element Content places itself, with no round trip (an id from
+    /// [`World::alloc_item`]): its placement is made in `workspace`, centred at `pose`, `size`
+    /// logical px, in `layer` (0: the canvas), shown; it is laid out for `size` at once. Its rows
+    /// are built when the views ask for them, or at once with `build_item` (a palette that must
+    /// take the next key). Declaring an id again places the same element anew.
+    pub fn declare(&mut self, item: ItemId, title: &str, builder: Builder, at: DeclareAt) {
+        let DeclareAt { workspace, pose, size, layer } = at;
+        if !self.items.contains_key(&item) {
+            self.add_item(item, title, builder);
+        }
+        if let Some(it) = self.items.get_mut(&item) {
+            if it.size != size {
+                it.size = size;
+                if it.root != NIL {
+                    self.rows.mark(it.root, dirty::MEASURE);
+                }
+                self.layout_dirty.insert(item);
+            }
+            it.size_serial = 1;
+            it.serial_dirty = true;
+        }
+        self.shell.push(ShellRequest::Declare { item, workspace, pose, size, layer });
+    }
+
+    /// Pins an element to the screen (`Some`: drawn in the screen layer of the output that shows
+    /// its workspace, placed by the pin, not scaled by the canvas) or puts it back on the canvas.
+    /// Applied, not saved: the element's own UI saves the scene's pin.
+    pub fn pin(&mut self, item: ItemId, pin: Option<lince_wire::screen::ScreenPin>) {
+        self.shell.push(ShellRequest::Pin { item, pin });
+    }
+
+    /// The element's box fills the usable rectangle or the whole output (`None`: its own box).
+    pub fn fill(&mut self, item: ItemId, fill: Option<lince_wire::screen::CoverRect>) {
+        self.shell.push(ShellRequest::Fill { item, fill });
+    }
+
+    /// The element's stacking layer (`vocab::layer` holds the usual values).
+    pub fn set_layer(&mut self, item: ItemId, layer: u8) {
+        self.shell.push(ShellRequest::Layer { item, layer });
     }
 
     /// Where control `n` is as its hit region names it: its item, the inner slot its box lives

@@ -26,6 +26,8 @@ use std::sync::Arc;
 
 /// Longest deferred unit (`02a` §1.2 step 8).
 pub const UNIT_NS: u64 = 500_000;
+/// Deferred units gathered into one transaction, at most (`02a` §1.2 step 8).
+pub const UNITS_PER_TXN_NS: u64 = 4_000_000;
 /// Budget for backend messages per turn (`02a` §1.2 step 3).
 pub const BUS_BUDGET_NS: u64 = 2_000_000;
 /// Live demand that ended this long ago releases the presentation (`02b` §4.2).
@@ -46,6 +48,21 @@ pub struct TurnRec {
     pub t_publish: u64,
     pub runs: u64,
     pub chunks: u32,
+}
+
+/// How Content schedules the builds of items the views asked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Sched {
+    /// The newest demands first (in the Stage's order); otherwise first come, first built.
+    pub newest_first: bool,
+    /// Deferred units gathered into one transaction, at most this long; 0: one per unit.
+    pub units_per_txn_ns: u64,
+}
+
+impl Default for Sched {
+    fn default() -> Self {
+        Sched { newest_first: true, units_per_txn_ns: UNITS_PER_TXN_NS }
+    }
 }
 
 /// What an Area of Influence is doing, as Content shows it.
@@ -72,7 +89,17 @@ pub struct Content {
     pub bus: VecDeque<Envelope>,
     /// Presses dropped by the binding-generation rule: their releases are dropped too (C12.3).
     dropped_press: Vec<(ItemId, u32)>,
+    /// The newest turns' records (at most 8,192; older ones are dropped in halves).
     pub records: Vec<TurnRec>,
+    /// Over the whole run: turns, Content's busy time in them, transactions published.
+    pub turns_total: u64,
+    pub busy_ns: u64,
+    pub txns_total: u64,
+    /// Where the next Live demand of this turn goes in the deferred queue: the newest demands
+    /// are built first, in the order the Stage sent them (nearest the view's centre first).
+    front: usize,
+    /// How builds are scheduled (kept switchable to measure against the plain queue).
+    pub sched: Sched,
     pub access: Option<crate::access::Access>,
     /// Area writes waiting for their receipt: mutation → (world, Record).
     dyn_pending: rustc_hash::FxHashMap<crate::bus::MutationId, (WorldId, RecordKey)>,
@@ -96,7 +123,7 @@ impl Content {
     }
 
     pub fn from_world(w: World) -> Content {
-        Content { w, turn: 0, covers_input: 0, published_input: 0, txn_pool: Vec::new(), deferred: VecDeque::new(), bus: VecDeque::new(), dropped_press: Vec::new(), records: Vec::new(), access: None, dyn_pending: Default::default(), areas: Default::default(), stop: false }
+        Content { w, turn: 0, covers_input: 0, published_input: 0, txn_pool: Vec::new(), deferred: VecDeque::new(), bus: VecDeque::new(), dropped_press: Vec::new(), records: Vec::new(), turns_total: 0, busy_ns: 0, txns_total: 0, front: 0, sched: Sched::default(), access: None, dyn_pending: Default::default(), areas: Default::default(), stop: false }
     }
 
     pub fn stopped(&self) -> bool {
@@ -149,8 +176,15 @@ impl Content {
                     it.demand = level;
                     if level == Lod::Live {
                         it.release_at = None;
+                        // The newest demands are built first, in the order the Stage sent them.
                         if !it.is_live() && !self.deferred.contains(&item) {
-                            self.deferred.push_back(item);
+                            if self.sched.newest_first {
+                                let at = self.front.min(self.deferred.len());
+                                self.deferred.insert(at, item);
+                                self.front = at + 1;
+                            } else {
+                                self.deferred.push_back(item);
+                            }
                         }
                     } else if it.is_live() && it.release_at.is_none() {
                         it.release_at = Some(now + RELEASE_GRACE_NS);
@@ -219,6 +253,7 @@ impl Content {
             UiEvent::PopupDismissed { popup } => self.w.shell_event(&crate::world::ShellEvent::PopupDismissed { popup }),
             UiEvent::Tooltip { item, node, bind_gen, on, by_keyboard } => self.w.shell_event(&crate::world::ShellEvent::Tooltip { item, node: node.0, bind_gen, on, by_keyboard }),
             UiEvent::DeleteRequest { items } => self.w.shell_event(&crate::world::ShellEvent::DeleteRequest { items }),
+            UiEvent::ItemBlock { first, count } => self.w.grant_items(first, count),
             UiEvent::Spawned { owner, batch, items } => self.w.spawned(owner, batch, items),
             UiEvent::AreaOf { item, key, world, area } => self.w.area_of(item, key, world, area),
             UiEvent::Block { index, grant } => self.w.enc.add_block(index, grant),
@@ -636,11 +671,19 @@ impl Content {
         rec.chunks = txn.items.iter().map(|u| u.chunks.len() as u32).sum();
         rec.covers_input = self.covers_input;
         rec.t_handlers = t0;
+        self.turns_total += 1;
+        self.busy_ns += rec.t_publish.saturating_sub(t0);
+        if self.records.len() >= 8192 {
+            self.records.drain(..4096);
+        }
         self.records.push(rec);
+        // The next turn's demands go to the front again.
+        self.front = 0;
         if txn.is_empty() && self.covers_input <= self.published_input {
             self.txn_pool.push(txn);
             return None;
         }
+        self.txns_total += 1;
         self.published_input = self.covers_input;
         txn.turn = self.turn;
         txn.covers_input = self.covers_input;
@@ -732,9 +775,12 @@ impl Content {
             }
             self.send_out(&mut ends, &mut bus);
             // Deferred units while no input waits; each unit's work is published.
+            // Deferred units while no input waits, gathered into one transaction per frame's worth
+            // of work (at most 4 ms), so building many items costs few transactions.
             while ends.ui_rx.is_empty() && !self.stop && !self.deferred.is_empty() {
                 ends.heartbeat.begin(unit_label, now_ns());
-                self.unit();
+                let t0 = now_ns();
+                while self.unit() && ends.ui_rx.is_empty() && now_ns() - t0 < self.sched.units_per_txn_ns {}
                 if let Some(t) = self.turn() {
                     ends.txn_tx.send(t);
                 }

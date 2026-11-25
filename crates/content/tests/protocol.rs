@@ -568,6 +568,21 @@ fn shell_events_modifier_keys_and_the_tracked_focus() {
     let map = d.items[&1].hit.last().unwrap().0.clone();
     assert!(map.regions().iter().any(|r| r.target.0 == first && r.flags & lince_wire::hit_flags::TOOLTIP != 0));
     assert_eq!(d.w().alloc_item(), None, "no block granted yet");
+    // Granted blocks are used oldest first.
+    d.send(UiEvent::ItemBlock { first: 100, count: 2 });
+    d.send(UiEvent::ItemBlock { first: 500, count: 64 });
+    d.pump();
+    let ids: Vec<_> = (0..3).filter_map(|_| d.w().alloc_item()).collect();
+    assert_eq!(ids, vec![100, 101, 500]);
+    // A declared element is laid out for its size at once and placed with no round trip.
+    d.w().declare(500, "Palette", Rc::new(|w: &mut World, _, root| {
+        w.label(root, LayoutStyle::default(), ink(13.0), "palette");
+    }), lince_content::world::DeclareAt { workspace: 0, pose: lince_content::vocab::Pose::flat(400.0, 300.0), size: [320.0, 200.0], layer: lince_content::vocab::layer::MENU });
+    d.w().pin(500, Some(lince_content::vocab::ScreenPin::at([16.0, 16.0])));
+    d.pump();
+    assert_eq!(d.c.w.items[&500].size, [320.0, 200.0]);
+    assert!(d.shell.iter().any(|r| matches!(r, lince_wire::ShellRequest::Declare { item: 500, size, .. } if *size == [320.0, 200.0])));
+    assert!(d.shell.iter().any(|r| matches!(r, lince_wire::ShellRequest::Pin { item: 500, pin: Some(_) })));
 }
 
 /// A slider, a combo box, tabs and a modal dialog state what they are; `Wait::Value`

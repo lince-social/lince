@@ -300,6 +300,18 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   Stage's default 120); the Stage settles them in Dynamics while hidden and shows them at rest.
   Tested on the real Stage with the real Dynamics thread: 1,000 linked cards.
 
+- **C-59 — Elements Content declares itself** (Stage 3c738e5c). `UiEvent::ItemBlock` grants
+  are kept in a queue and `World::alloc_item` draws from the oldest; `World::declare` places an
+  element with no round trip (laid out for its size at once, serial 1, no `Configure`), and
+  declaring an id again places it anew; `pin`, `fill` and `set_layer` join the element APIs
+  (`vocab::{ScreenPin, Pose}`). Requests are applied, never saved: an element's UI saves the
+  scene itself.
+- **C-60 — Builds are scheduled for cost** (the owner's priority: interface speed). The newest
+  Live demands are built first, in the order the Stage sent them; deferred units are gathered
+  into one transaction per 4 ms of work instead of one per unit; turn records are kept bounded
+  (8,192, older halves dropped) with run totals (`turns_total`, `busy_ns`, `txns_total`).
+  `Content::sched` keeps the plain queue switchable for measurement.
+
 ## Not built in this round
 
 Static template layout (C-11); user compositions and their expression programs; Markdown

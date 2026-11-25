@@ -1,0 +1,131 @@
+# Content and components: hand-off
+
+The Content workstream of the new interface core owns `crates/content` (the Content thread:
+reactive core, rows, layout, text, encoding, the Record store, accessibility, the test protocol)
+and `crates/components` (the built-in tools on it). Decisions are in
+[`DECISIONS.md`](DECISIONS.md) (C-01…); the guide for building a tool is
+[`../components/PORTING.md`](../components/PORTING.md). The design is the clean-room reference
+in `.agents/reports/interface-architecture/` (`04-tuned-architecture.md`, `04a`–`04d`, `05*`).
+
+## What it is
+
+Two interaction threads (`04`): the Stage (input, placements, scene, clocks, GPU) and Content
+(components, layout, text, encoding). Content builds the rows of the items the views ask for
+(Live demand), lays them out, encodes them into prims in the Stage's arena and publishes one
+transaction per turn; the Stage applies it whole. Content never knows positions, never runs per
+frame, and never touches the GPU, the backend or the file system (`05x`): data comes through the
+bus (`bus.rs`), the Program translating to and from the backend.
+
+| Module | What |
+| --- | --- |
+| `reactive` | signals, memos with equality cut-off, effects, scopes, events with boundaries |
+| `rows`, `style`, `template`, `list` | the node table, interned styles, compiled templates, virtual lists (uniform and measured, anchored) |
+| `layout` | five linear passes, clean subtrees skipped |
+| `text` | the word cache (Parley-shaped at a reference size), paragraphs, editable fields (Parley's editor), text sessions |
+| `encode` | owners and chunks, hit maps, the summary chunk, publication |
+| `store` | the Record store: cells, overlays and receipts, text sessions, subscriptions, receipt states, fetches |
+| `place` | placements of data-bound views (spawn, arrange, Areas and their rules) |
+| `access` | the AccessKit tree, the test index |
+| `harness` | the stage double and the test protocol (find, click, text, press, wait, readable) |
+| `view_state` | per-item state kept apart from rows |
+| `content` | the thread: turns, demand, input, Dynamics' events, the real loop |
+
+`crates/components`: the Record card and template cards (`card`), the Protein Area (`protein`),
+the Todo (`todo`), the Kanban (`kanban`); `Tools` installs them for the Program.
+
+## State (2026-11-24)
+
+Built and tested: everything in the table above, the four tools, the real-Stage input path
+(keys, input method, resize, pointer, wheel), placements on the real Stage (Grid, Groups, Graph
+through Dynamics), Dynamics' rule writes and Area status, the bus change (actions, receipts as
+tracked states, fetches), the interface-control items (commands, shell events, roles, the focus
+ring, element APIs, picker paint), elements Content declares itself (item blocks, `declare`,
+`pin`, `fill`, `set_layer`), builds scheduled newest-first and gathered into fewer transactions.
+72 tests (`cargo test -p lince-content -p lince-components`).
+
+Measured (the measuring lock, reference machine, debug of the content crates unless said):
+
+| What | Figure | Conditions |
+| --- | --- | --- |
+| Build one template card | median 22.4 µs Content time (spread 5.5) | 200 cards from one template, `examples/headless --measure`, 03:13 |
+| One keystroke in a field | median 27.2 µs, p95 39.2 µs | the same run |
+| 20,000-row list | 76 rows exist; 1,975 rebinds from the pool; no blank frame | the same run |
+| 1,000-card relation view | median 5.81 ms Content time (spread 3.65) | `components/examples/measure`, scale 0.45, 168 built, 10:00 |
+| A typed edit reaching N cards | 29.6 / 67.3 / 437.5 µs per key for 1 / 10 / 100 cards | the same run |
+| 1,000-card relation view on the real Stage and Dynamics, over 40 s | Content busy 244 ms (newest-first, gathered) vs 263 ms (plain queue); 445 items built, 339 released; transactions 84–118 in the first second, under 25/s while the layout moves, 0 from about 28 s; the Stage still composing 30–240 frames/s at 40 s (the layout keeps moving) | debug, null host, `relation_view_timeline`, load ~10–15, 20:40 (not under the lock) |
+
+## Uncommitted or half-done
+
+- **Images**: a decode module is drafted outside the tree (`image.rs`: `fit_size`, decode with
+  orientation and premultiplication, a two-thread decoder, slots, the World's side), not
+  landed. The Stage's image path is in (`ShellRequest::Image`, `HAS_IMAGE`, `ImageFailed`,
+  `slots::MAX_IMAGE_SIDE`); bytes come through `Request::Fetch`, which the Program still answers
+  "not supported yet".
+- **Markdown blocks**: a parser into blocks with stable ids is drafted outside the tree.
+
+## How to build, test and measure
+
+Always through the shared guard, inside the dev shell (07-workstreams §3–4):
+
+```sh
+nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-content CARGO_BUILD_JOBS=2 \
+  .agents/reports/interface-architecture/tools/cargo-guarded.sh content test -p lince-content -p lince-components
+# lint (dependencies' working trees may not lint clean):
+... cargo-guarded.sh content clippy -p lince-content -p lince-components --all-targets --no-deps
+# the demo and the card/keystroke figures:
+... cargo-guarded.sh content run -p lince-content --example headless --profile fast -- --measure
+# the relation view and typed-edit figures:
+... cargo-guarded.sh content run -p lince-components --example measure --profile fast
+# the relation view's timeline on the real Stage with the real Dynamics thread:
+... cargo-guarded.sh content test -p lince-components --test null_stage relation_view_timeline -- --ignored --nocapture
+```
+
+Measuring: take `target/.measuring.lock` with `workstream=content <ISO time> <what>`, wait with
+`tools/wait-quiet.sh content`, run three times, report median and spread with the conditions.
+
+The real-Stage tests build `lince-stage` (a dev-dependency); when the Stage's working tree does
+not compile, every test target here waits for it.
+
+## Public API and neighbours
+
+Tools use `lince_content::world::World` and `lince_content::vocab` only (PORTING.md lists the
+calls). Content depends on `lince-wire` (the contract with the Stage and Dynamics), Parley,
+swash and AccessKit. Dev-dependencies: `lince-stage` (the null host), `lince-dynamics` (the
+real Dynamics thread in tests). Consumers: `crates/next` (the Program: `Tools`, the bus,
+`Content::run`), `crates/tools-boards`, `crates/controls` and the other tool crates.
+
+## Open questions and known issues
+
+- A 1,000-card relation view does not come to rest within 40 s on the null Stage: Content's
+  transactions stop at about 28 s, but the graph layout keeps the Stage composing (Dynamics'
+  cooling on 1,000 linked cards). Content's churn while it moves: 445 builds and 339 releases.
+- The Program still adds Protein Areas with `add_item`; the one-line move to `Tools::declare`
+  makes an Area seen only as a summary place its cards.
+- `UiEvent::Demand` carries no distance: "nearest the view's centre first" relies on the
+  Stage's order of demand events (asked of Stage · shell).
+
+## Next steps, in order (the owner's priority: interface speed first)
+
+1. Builds nearest the view's centre and readable-only building; the relation view's time to
+   rest and transactions per second, before and after.
+2. Content time per event under heavy, varied load (a 20,000-row list scrolling, a long
+   document, typing while 1,000 cards are live, a relation view on a zoom sweep), with the
+   computations per change against their bounds and memory per live card; then reduce.
+3. Images: the decode path, nothing spent while off screen.
+4. The code buffer and the terminal grid; then the text tools (description, message content,
+   source view, plain text).
+5. Markdown blocks, the summary chunk's look, inline text boxes in the accessibility tree.
+
+## Components
+
+- `Tools::install(w)`, `Tools::builder(kind)`, `Tools::declare(w, item, title, kind)` (binds a
+  Protein Area's or Kanban's data at declaration), `Tools::settings(w, item)` (what to save),
+  `Tools::close(w, item)`.
+- State: the Todo's parity lines (`05ah`) except the ones marked "changed"; the Kanban with its
+  columns' rules, a drop through Dynamics, settings and Resume; the Protein Area with Grid,
+  Groups, Graph (through Dynamics), match-only filters and arrows; the Record card with its
+  accordion kept per Record.
+- Tests: `tests/tools.rs` (the double), `tests/null_stage.rs` (the real Stage; the relation
+  view also with the real Dynamics thread), `tests/dynamics.rs` (the Kanban with the real
+  Dynamics thread).
+- Next: the tools follow the priority above (readable-only builds, measured costs).

@@ -57,7 +57,6 @@ pub struct Rig {
     /// Pinned elements covering a rectangle, and when they show.
     pub covers: Vec<(ItemId, Cover)>,
     /// Camera actions the Stage was asked for.
-    pub camera: Vec<lince_controls::screen::CameraOp>,
     /// Items shown by request.
     pub shown: Vec<ItemId>,
     /// Pinned elements covering the whole output rather than the usable rectangle.
@@ -80,7 +79,7 @@ impl Rig {
         d.w().schema = FieldCatalogue::new(&FIELDS);
         // Requests left by an earlier test on this thread are not ours.
         let _ = lince_controls::screen::take();
-        Rig { d, usable: [0.0, 40.0, size[0], size[1] - 40.0], scale: 1.0, edit: false, covers: Vec::new(), camera: Vec::new(), shown: Vec::new(), output_cover: Vec::new(), modal: Vec::new(), capture: Vec::new(), highlight: None }
+        Rig { d, usable: [0.0, 40.0, size[0], size[1] - 40.0], scale: 1.0, edit: false, covers: Vec::new(), shown: Vec::new(), output_cover: Vec::new(), modal: Vec::new(), capture: Vec::new(), highlight: None }
     }
 
     pub fn w(&mut self) -> &mut World {
@@ -110,7 +109,6 @@ impl Rig {
             }
             for r in queued {
                 match r {
-                    lince_controls::screen::Request::Camera(op) => self.camera.push(op),
                     lince_controls::screen::Request::Highlight { target } => self.highlight = target.map(|t| t.0),
                 }
             }

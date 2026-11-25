@@ -8,12 +8,11 @@
 //! (`World::reveal`); its camera actions are the Stage's, set at once.
 
 use lince_controls::look::{self, INK};
-use lince_controls::screen::{self, CameraOp, Request};
 use crate::model::{Model, Setting, Op};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{rgba, Align, LayoutStyle, Sizing, Visual};
-use lince_content::vocab::ItemId;
+use lince_content::vocab::{CameraOp, ItemId};
 use lince_content::world::{BodyHit, Builder, World};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -58,8 +57,10 @@ fn control(w: &mut World, parent: NodeIdx, width: Option<f32>) -> NodeIdx {
     w.node(parent, NodeKind::Box, l, look::control_visual())
 }
 
-/// The toolbar's builder: the Edit toggle first, then the camera controls.
-pub fn toolbar(model: Rc<Model>, edit: Signal<bool>) -> Builder {
+/// The toolbar's builder: the Edit toggle first, then the camera controls, which act on the canvas
+/// under the screen the toolbar is pinned to (`World::camera`); the percentage shows the zoom of
+/// the canvas of Stage workspace `workspace`.
+pub fn toolbar(model: Rc<Model>, edit: Signal<bool>, workspace: u8) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         if let Some(it) = w.items.get_mut(&item) {
             it.body = BodyHit::None;
@@ -99,15 +100,15 @@ pub fn toolbar(model: Rc<Model>, edit: Signal<bool>) -> Builder {
         for (label, name, op) in [("Recenter", "Recenter", CameraOp::Recenter), ("Bring here", "Bring Sands here", CameraOp::BringHere), ("−", "Zoom out", CameraOp::Zoom(1.0 / ZOOM_STEP))] {
             let b = control(w, row, None);
             w.label(b, LayoutStyle::default(), look::text(look::BODY, INK), label);
-            look::make_button(w, b, Some(name.into()), move |_w| screen::push(Request::Camera(op)));
+            look::make_button(w, b, Some(name.into()), move |w| w.camera(item, op));
         }
         let m = model.clone();
         let pct = control(w, row, Some(72.0));
-        w.bound_label(pct, LayoutStyle::default(), look::text(look::BODY, INK), move |w| zoom_text(w.get(m.zoom)).into());
-        look::make_button(w, pct, Some("Reset zoom to 100%".into()), |_w| screen::push(Request::Camera(CameraOp::ResetZoom)));
+        w.bound_label(pct, LayoutStyle::default(), look::text(look::BODY, INK), move |w| zoom_text(w.with(m.zooms, |z| z.get(&workspace).copied().unwrap_or(1.0))).into());
+        look::make_button(w, pct, Some("Reset zoom to 100%".into()), move |w| w.camera(item, CameraOp::ResetZoom));
         let b = control(w, row, None);
         w.label(b, LayoutStyle::default(), look::text(look::BODY, INK), "+");
-        look::make_button(w, b, Some("Zoom in".into()), |_w| screen::push(Request::Camera(CameraOp::Zoom(ZOOM_STEP))));
+        look::make_button(w, b, Some("Zoom in".into()), move |w| w.camera(item, CameraOp::Zoom(ZOOM_STEP)));
     })
 }
 

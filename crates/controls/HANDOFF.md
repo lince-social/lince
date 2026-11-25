@@ -23,9 +23,9 @@ against its control with `World::popup`, closed with `close_popup`; its id comes
 recycles a placement's row, EL-29); a press outside the chain closes it
 (`ShellEvent::PopupDismissed` through `on_shell`); `set_paint` for the picker; the Slider and
 ComboBox roles. Shared parts: `look.rs` (colours, text styles, buttons, inputs, `keyed` children),
-`popup.rs` (one chain of popups open at a time, `escape_closes`), `screen.rs` (`Camera` and
-`Highlight`, which the Stage has no request for yet, through `screen::take()`, and the
-`place_popup` rule the tests' Stage double uses).
+`popup.rs` (one chain of popups open at a time, `escape_closes`), `screen.rs` (`Highlight`, which
+the Stage has no request for yet, through `screen::take()`, and the `place_popup` rule the tests'
+Stage double uses).
 
 ### Measured
 
@@ -83,5 +83,5 @@ nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-elements CARGO_
 
 1. When the Stage drags value regions (EL-07): the slider's thumb and the picker's square and strip
    follow the pointer (`UiEvent::Value`); the track parts and the cells go.
-2. When the Stage takes `Camera` and `Highlight` requests: `screen.rs`'s queue goes.
+2. When the Stage takes a `Highlight` request: `screen.rs`'s queue goes.
 3. The 05am mandatory Protein case uses this dropdown once the Protein Area's filter editor moves.

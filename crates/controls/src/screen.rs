@@ -4,10 +4,10 @@
 //! modes and key capture through Content's `World` methods (`cover`, `popup`, `dismiss`, `modal`,
 //! `capture_keys`, `set_edit_mode`, …).
 //!
-//! **Interim** (tools-workspace DECISIONS.md EL-03, EL-04). Two requests the Stage does not carry
-//! yet — the corner controls' camera actions and the tutorial's highlight — are queued here as
-//! [`Request`]s for whoever plays the Stage's part ([`take`]); and until the Stage grants Content a
-//! block of item ids (`World::alloc_item`), [`next_item`] gives popups ids. The Stage's placement
+//! **Interim** (tools-workspace DECISIONS.md EL-03, EL-04). One request the Stage does not carry
+//! yet, the tutorial's highlight, is queued here as a [`Request`] for whoever plays the Stage's
+//! part ([`take`]); and until the Stage grants Content a block of item ids (`World::alloc_item`),
+//! [`next_item`] gives popups ids. The Stage's placement
 //! rule for popups is written here as a pure function ([`place_popup`]) so tests and the Stage
 //! agree.
 
@@ -22,25 +22,9 @@ pub const MARGIN: f32 = 8.0;
 /// Gap between a control and the popup it opens.
 pub const GAP: f32 = 4.0;
 
-/// The corner controls' camera actions, set at once by the Stage (`05ac` §9).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum CameraOp {
-    /// The camera's centre to the canvas origin; the zoom and the items stay.
-    Recenter,
-    /// The zoom multiplied by this factor (1.2 in, 1 / 1.2 out) around the view's centre, kept
-    /// between 0.0001 and 3.
-    Zoom(f64),
-    /// The zoom to 1, keeping the centre.
-    ResetZoom,
-    /// Every item of the active workspace placed around the view's centre (CC19–CC21).
-    BringHere,
-}
-
 /// What an element asks of the Stage that Content does not carry yet.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Request {
-    /// A camera action of the corner controls (`ShellRequest::Camera`, approved).
-    Camera(CameraOp),
     /// The tutorial's highlight: the screen dimmed except a cut-out over control `slot`/`rect` of
     /// item `target` (or the whole item when `rect` is `None`), following its placement through
     /// pans and drags; `None` takes it away (`05ac` §8).

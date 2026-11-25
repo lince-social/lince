@@ -21,8 +21,10 @@ the shortcut editor, the tutorial's card and Overview. Owned by the Elements wor
 
 Everything goes through Content's committed methods: edit mode, visibility, modality and key
 capture are asked with `World::set_edit_mode`, `set_visible`, `modal`, `dismiss`, `capture_keys`;
-`Mode`, `DeleteRequest` and `Tooltip` arrive through `on_shell`, the palette's and Overview's
-commands through `on_command`. The workspace's state the Program owns (workspaces, trash, settings,
+the toolbar's camera actions with `World::camera(toolbar, op)` (the canvas under the screen it is
+pinned to); `Mode`, `DeleteRequest`, `Tooltip` and `CanvasZoom` (the percentage, per Stage
+workspace) arrive through `on_shell`, the palette's and Overview's commands through `on_command`.
+Every declared element is built as soon as it is shown (`World::set_immediate`). The workspace's state the Program owns (workspaces, trash, settings,
 selection, store catalogue, licences, command table, bindings, lesson, Overview's items) is
 `model::Model`; what the user does leaves as `model::Op`.
 
@@ -37,18 +39,58 @@ saved: EL-30).
 
 ### Measured
 
-Being measured under the lock (`scripts/measure.sh`); the figures land here with their conditions.
+Content time per event on the stage double (`examples/measure.rs`, fast profile, 60 samples per
+event; Content's handlers, turns and deferred units only), and the computations each event re-ran.
+Measured 2026-11-24 23:03 under the lock at f56d6ec6, after `wait-quiet.sh` found 30 s with no
+compile, on the reference machine under the owner's desktop load: load average 6.7–8.1, a
+`.lince` process of the desktop session at 180–205 % CPU, package 98–100 °C, CPUs at 3.0–3.6 GHz
+(powersave), GPU 2–3 % busy. Raw runs, ambient conditions and the summary:
+`.agents/reports/interface-architecture/measurements/2026-11-24-elements/`.
+
+| Event | Content time, median of 3 runs | spread of the runs' medians | p10–p90 (median run) | computations |
+| --- | --- | --- | --- | --- |
+| enter edit mode (panel + General built) | 131.6 µs | 124.7–147.5 µs | 119.0–212.6 µs | 35 |
+| enter edit mode again (rows kept 2 s) | 20.3 µs | 14.0–24.0 µs | 10.5–25.5 µs | 3 |
+| leave edit mode | 11.0 µs | 10.6–11.0 µs | 10.5–16.4 µs | 3 |
+| switch the panel's tab | 42.8 µs | 41.6–65.1 µs | 28.3–118.7 µs | 15 |
+| one key in the shortcut search (100 commands) | 185.9 µs | 180.8–186.7 µs | 75.3–215.6 µs | 33 |
+| ask to delete two items (dialog built) | 11.9 µs | 11.1–19.9 µs | 11.5–14.9 µs | 1 |
+| ask again (rows kept 2 s) | 6.8 µs | 6.1–11.6 µs | 6.7–7.2 µs | 1 |
+| cancel the deletion | 7.1 µs | 6.6–7.1 µs | 7.0–7.2 µs | 1 |
+| show a tooltip | 3.3 µs | 3.3–3.4 µs | 3.2–4.5 µs | 1 |
+| hide a tooltip | 2.1 µs | 2.1–2.2 µs | 2.0–2.4 µs | 1 |
+| open Overview (2 workspaces, 12 items, built) | 30.8 µs | 30.6–35.0 µs | 26.7–53.8 µs | 2 |
+| open Overview again (rows kept 2 s) | 0.5 µs | 0.5–0.8 µs | 0.5–1.0 µs | 0 |
+| close Overview (Escape) | 0.9 µs | 0.5–1.1 µs | 0.9–1.0 µs | 0 |
+| the tutorial's card shows its next page | 32.9 µs | 31.3–36.1 µs | 31.7–61.3 µs | 1 |
+| open a dropdown's menu (12 choices) | 49.6 µs | 44.7–68.6 µs | 42.0–75.6 µs | 0 |
+| choose in an open menu | 53.5 µs | 53.4–72.6 µs | 51.3–91.6 µs | 2 |
+| one slider step (key) | 18.0 µs | 17.2–23.5 µs | 17.4–25.0 µs | 3 |
+| a hex colour typed (picker closed) | 23.5 µs | 19.6–32.1 µs | 19.4–38.9 µs | 3 |
+| open the colour picker (square, strip painted) | 232.5 µs | 202.9–240.1 µs | 207.6–359.3 µs | 17 |
+| close the colour picker | 2.7 µs | 2.6–2.7 µs | 2.5–2.9 µs | 0 |
+| one answer typed into a question form | 13.6 µs | 12.6–13.6 µs | 13.0–21.7 µs | 0 |
+| open the schedule editor | 49.6 µs | 46.6–79.0 µs | 47.3–62.8 µs | 2 |
+| one key in the palette (1,000 Records) | 60.9 µs | 59.5–62.9 µs | 59.5–65.4 µs | 16 |
+| open the palette | 4.1 µs | 4.1–4.3 µs | 3.9–4.5 µs | 1 |
+
+Every event stays far inside a frame (the costliest: the colour picker's popup, about 350 interim
+press cells until the Stage drags values; a search key that brings ten command rows back; the edit
+panel built). Reopening within the 2 s rows are kept costs microseconds. No frames while idle:
+both crates' `null_stage.rs` assert that the real Stage composes nothing at rest at every step
+(the panel closed, open and closed again; a menu open, closed, reopened). The computations per
+change are bounded in `tests/costs.rs` (EL-31).
 
 ## API
 
 ```rust
 let ws = Workspace::install(&mut c.w, Env { zones, catalogue_sub });
 for d in Workspace::defaults() { /* seed d.kind, d.title, d.placement, d.layer, d.show as a scene placement */ }
-ws.declare(&mut c.w, item, kind, title);   // Kind::{Toolbar, CornerMark, EditPanel, Palette, DeleteDialog,
+ws.declare(&mut c.w, item, kind, title, workspace);   // Kind::{Toolbar, CornerMark, EditPanel, Palette, DeleteDialog,
                                            //   Tooltip, Tutorial, Overview { monitor }}
 ws.apply(&mut c.w, item, &default)         // pin / fill / layer / visibility / reveal, not saved
 let m = ws.model();  m.workspaces / settings / … are signals the Program sets;  m.take_ops() -> Vec<Op>
-lince_controls::screen::take() -> Vec<Request>   // Camera and Highlight, until the Stage takes them
+lince_controls::screen::take() -> Vec<Request>   // Highlight, until the Stage takes it
 ws.open_palette(w, item); ws.open_overview(w, item); ws.request_delete(w, dialog, items)
 ws.tooltip(w, tooltip_item, Some((node, text, anchored)) | None)
 ws.capture_key(w, keys::Chord)             // keys the Stage captured for the editor
@@ -91,12 +133,8 @@ nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-elements CARGO_
 
 ## Next steps
 
-1. When Content commits `World::camera(item, op)`, `vocab::CameraOp`, `ShellEvent::CanvasZoom` and
-   `World::set_immediate`: the toolbar's camera buttons call `w.camera(toolbar, op)` (`screen.rs`'s
-   `Camera` goes), the zoom readout follows `CanvasZoom` for the toolbar's workspace, and
-   `Workspace::declare` marks every default element immediate (no 100 ms dwell).
-2. The Program: seed `Workspace::defaults()` into a new workspace's scene, translate
+1. The Program: seed `Workspace::defaults()` into a new workspace's scene, translate
    `m.take_ops()` (and `screen::take()`'s `Highlight`), give the model its data, and supply the
    command table (EL-25).
-3. The Stage: value dragging, tooltip events, `Highlight`, Overview's previews.
-4. Remaining parity (DECISIONS.md, "What remains").
+2. The Stage: value dragging, tooltip events, `Highlight`, Overview's previews.
+3. Remaining parity (DECISIONS.md, "What remains").

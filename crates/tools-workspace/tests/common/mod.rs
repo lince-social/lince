@@ -59,7 +59,7 @@ pub struct Rig {
     /// The installed tools, told of mode changes as `ShellEvent::Mode` tells them.
     pub ws: Option<lince_tools_workspace::Workspace>,
     /// Camera actions the Stage was asked for.
-    pub camera: Vec<lince_controls::screen::CameraOp>,
+    pub camera: Vec<lince_content::vocab::CameraOp>,
     /// Items shown by request.
     pub shown: Vec<ItemId>,
     /// Pinned elements covering the whole output rather than the usable rectangle.
@@ -114,7 +114,6 @@ impl Rig {
             }
             for r in queued {
                 match r {
-                    lince_controls::screen::Request::Camera(op) => self.camera.push(op),
                     lince_controls::screen::Request::Highlight { target } => self.highlight = target.map(|t| t.0),
                 }
             }
@@ -161,6 +160,7 @@ impl Rig {
                     self.modal.push(item);
                 }
             }
+            ShellRequest::Camera { op, .. } => self.camera.push(op),
             ShellRequest::CaptureKeys { item, on } => {
                 self.capture.retain(|i| *i != item);
                 if on {
@@ -218,7 +218,7 @@ impl Rig {
                 Kind::Overview { .. } => Kind::Overview { monitor: Some(1) },
                 k => k,
             };
-            ws.declare(self.d.w(), *id, kind, d.title);
+            ws.declare(self.d.w(), *id, kind, d.title, 0);
             let placement = d.placement;
             if placement == lince_tools_workspace::Placement::Popup {
                 continue;

@@ -210,8 +210,9 @@ pub struct Model {
     pub store: Signal<Vec<StoreKind>>,
     pub placed: Signal<Vec<PlacedItem>>,
     pub licences: Signal<Vec<Licence>>,
-    /// The canvas's zoom, for the corner controls' percentage (CC17).
-    pub zoom: Signal<f64>,
+    /// The zoom of the canvas each Stage workspace shows (`ShellEvent::CanvasZoom`), for the
+    /// corner controls' percentage (CC17).
+    pub zooms: Signal<rustc_hash::FxHashMap<u8, f64>>,
     /// The desktop commands the palette lists after its own (OP14–OP16), from the shortcut table.
     pub commands: Signal<Vec<crate::palette::CommandRow>>,
     /// Every command that can be bound, in the editor's order (SK16).
@@ -243,7 +244,7 @@ impl Model {
             store: w.signal(Vec::new()),
             placed: w.signal(Vec::new()),
             licences: w.signal(Vec::new()),
-            zoom: w.signal(1.0),
+            zooms: w.signal(rustc_hash::FxHashMap::default()),
             commands: w.signal(Vec::new()),
             command_table: w.signal(Vec::new()),
             bindings: w.signal(crate::keys::Bindings::default()),

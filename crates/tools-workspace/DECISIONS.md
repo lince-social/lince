@@ -34,11 +34,12 @@ between possible readings.
   rectangle lays its rows out inside it (`05am` §6: "laid out by Content against that rectangle")
   and is transparent where it has no region (C-42), so it takes input only on its controls.
 - **EL-03 — What an element asks of the Stage goes through Content's element methods** (done
-  2026-11-24): `World::popup`, `close_popup`, `pin`, `fill`, `set_layer`, `set_visible`, `reveal`,
-  `set_edit_mode`, `dismiss`, `modal`, `capture_keys`; commands and shell events arrive through
-  `on_command` and `on_shell`. `lince_controls::screen::Request` keeps only what the Stage has no
-  request for yet, `Camera` and `Highlight` (requested), handed out by `screen::take()` on the
-  Content thread to whoever plays the Stage. The Stage's placement rules are written as pure
+  2026-11-24): `World::declare`, `popup`, `close_popup`, `pin`, `fill`, `set_layer`, `set_visible`,
+  `reveal`, `camera`, `set_immediate`, `set_edit_mode`, `dismiss`, `modal`, `capture_keys`; commands
+  and shell events (`Mode`, `DeleteRequest`, `Tooltip`, `PopupDismissed`, `CanvasZoom`) arrive
+  through `on_command` and `on_shell`. `lince_controls::screen::Request` keeps only what the Stage
+  has no request for yet, `Highlight` (requested), handed out by `screen::take()` on the Content
+  thread to whoever plays the Stage. The Stage's placement rules are written as pure
   functions (`screen::place_popup`, `tooltip::place_tooltip`) so the tests' double and the Stage
   agree.
 - **EL-04 — Item ids come from `World::alloc_item`** (done): the Stage grants Content blocks of ids
@@ -163,9 +164,7 @@ between possible readings.
 ## What remains
 
 - The Stage's value dragging (EL-07), the tooltip events, `Highlight`, views of workspaces for
-  Overview's previews; the toolbar's camera actions and zoom readout through Content's
-  `World::camera(item, op)` and `ShellEvent::CanvasZoom` once committed (until then
-  `screen::take()` hands `Camera` to the Program).
+  Overview's previews.
 - The edit panel: the scene document, the text page, the canvas colours, the Item controls
   inspector, the item action bar, the Area drawing tools (the Stage's), the Customization,
   Information, Park and Areas pages (their own elements), EL-11 and EL-16.

@@ -95,7 +95,7 @@ fn run() -> Run {
         let kinds = [(corner, Kind::CornerMark), (bar, Kind::Toolbar), (panel, Kind::EditPanel)];
         for (item, kind) in kinds {
             let d = defaults.iter().find(|d| d.kind == kind).expect("a default");
-            ws.declare(&mut c.w, item, kind, d.title);
+            ws.declare(&mut c.w, item, kind, d.title, 0);
         }
         for (item, kind) in kinds {
             ws.apply(&mut c.w, item, defaults.iter().find(|d| d.kind == kind).expect("a default"));

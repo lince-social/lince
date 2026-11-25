@@ -6,7 +6,7 @@ mod common;
 
 use common::Rig;
 use lince_tools_workspace::edit::{self, Tab};
-use lince_controls::screen::CameraOp;
+use lince_content::vocab::CameraOp;
 use lince_tools_workspace::model::{Setting, Op, StoreGroup, StoreKind, TrashRow, WorkspaceRow};
 use lince_tools_workspace::{toolbar, Env, Workspace};
 use lince_content::harness::Wait;
@@ -289,8 +289,9 @@ fn cc_the_toolbar_asks_the_stage_for_its_camera_actions() {
         rig.click(Role::Button, name);
     }
     assert_eq!(rig.camera, [CameraOp::Recenter, CameraOp::BringHere, CameraOp::Zoom(1.0 / 1.2), CameraOp::Zoom(1.2), CameraOp::ResetZoom]);
-    let m = ws.model();
-    rig.w().set(m.zoom, 0.05);
+    // The Stage reports the zoom of each workspace's canvas; the toolbar shows its own (CC17).
+    rig.d.send(lince_wire::UiEvent::CanvasZoom { workspace: 3, output: 0, zoom: 2.0 });
+    rig.d.send(lince_wire::UiEvent::CanvasZoom { workspace: 0, output: 0, zoom: 0.05 });
     rig.pump();
     assert_eq!(rig.text_of(rig.find(Role::Button, "Reset zoom to 100%")), "5.0%");
     rig.click(Role::Button, "Tiling off");

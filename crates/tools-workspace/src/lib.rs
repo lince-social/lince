@@ -144,7 +144,7 @@ struct Shared {
     next_sub: Cell<SubId>,
     /// The items declared through [`Workspace::declare`], by kind: where the Stage's commands and
     /// events go.
-    declared: RefCell<Vec<(Kind, ItemId)>>,
+    declared: RefCell<Vec<(Kind, ItemId, u8)>>,
 }
 
 /// The installed workspace tools and the state they keep apart from their rows.
@@ -179,17 +179,20 @@ impl Workspace {
         &self.shared.env
     }
 
-    /// Declares item `item` of `kind` (the Program, for each element of the saved scene): its
-    /// builder, and where the Stage's commands and events for that kind go.
-    pub fn declare(&self, w: &mut World, item: ItemId, kind: Kind, title: &str) {
-        w.add_item(item, title, self.builder(kind));
+    /// Declares item `item` of `kind` in Stage workspace `workspace` (the Program, for each element
+    /// of a workspace's saved scene): its builder, where the Stage's commands and events for that
+    /// kind go, and that it is built as soon as it is shown (`World::set_immediate`: an element is
+    /// pressed the moment it appears, not 100 ms later).
+    pub fn declare(&self, w: &mut World, item: ItemId, kind: Kind, title: &str, workspace: u8) {
+        w.add_item(item, title, self.builder_in(kind, workspace));
+        w.set_immediate(item, true);
         let mut d = self.shared.declared.borrow_mut();
-        d.retain(|(_, i)| *i != item);
-        d.push((kind, item));
+        d.retain(|(_, i, _)| *i != item);
+        d.push((kind, item, workspace));
     }
 
     fn first(&self, f: impl Fn(Kind) -> bool) -> Option<ItemId> {
-        self.shared.declared.borrow().iter().find(|(k, _)| f(*k)).map(|(_, i)| *i)
+        self.shared.declared.borrow().iter().find(|(k, _, _)| f(*k)).map(|(_, i, _)| *i)
     }
 
     /// Hears the Stage: edit mode, a selection to delete, a tooltip to show; and the commands that
@@ -198,6 +201,14 @@ impl Workspace {
         let ws = self.clone();
         w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| match ev {
             ShellEvent::Mode { edit } => ws.set_edit_mode(w, *edit),
+            ShellEvent::CanvasZoom { workspace, zoom } => {
+                let m = &ws.shared.model;
+                if w.with(m.zooms, |z| z.get(workspace) != Some(zoom)) {
+                    let mut z = w.peek(m.zooms).unwrap_or_default();
+                    z.insert(*workspace, *zoom);
+                    w.set(m.zooms, z);
+                }
+            }
             ShellEvent::DeleteRequest { items } => {
                 if let Some(d) = ws.first(|k| k == Kind::DeleteDialog) {
                     ws.request_delete(w, d, items.clone());
@@ -274,12 +285,18 @@ impl Workspace {
         }
     }
 
-    /// The builder of an item of `kind`.
+    /// The builder of an item of `kind` in Stage workspace 0.
     pub fn builder(&self, kind: Kind) -> Builder {
+        self.builder_in(kind, 0)
+    }
+
+    /// The builder of an item of `kind` in Stage workspace `workspace` (the toolbar's percentage
+    /// follows that workspace's canvas).
+    pub fn builder_in(&self, kind: Kind, workspace: u8) -> Builder {
         let s = self.shared.clone();
         let m = s.model.clone();
         match kind {
-            Kind::Toolbar => toolbar::toolbar(m.clone(), m.edit),
+            Kind::Toolbar => toolbar::toolbar(m.clone(), m.edit, workspace),
             Kind::CornerMark => toolbar::corner(toolbar::CORNER_COLOUR),
             Kind::EditPanel => edit::panel(m.clone(), m.edit, s.panel.clone()),
             Kind::Palette => Rc::new(move |w: &mut World, item, root| {

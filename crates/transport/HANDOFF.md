@@ -103,3 +103,48 @@ benchmarks are ignored tests, run under the measuring lock:
 3. When the owner's priority allows: coalesce body persistence (above), then D8.
 4. A document's first load measures its whole history (about 100 ms for 220 changes, debug): store
    the measurement with the snapshot so the first edit after an open does not pay it.
+
+## Next: the terminal's backend side (not started)
+
+Offered on 25 November and left for a fresh agent: this workstream's context was spent. It
+belongs to the adapter (`crates/next/src/adapter/**`).
+
+**What it is for.** Content's 1262cad4 built the terminal in the new core:
+`lince_components::terminal::Session` runs a VT/xterm emulator on a thread of its own that writes
+`lince_content::term`'s grid, and `Kind::Terminal` items show a session by its key
+(`TerminalDef::session`; the session outlives the item). The backend side gives each session a
+program: a PTY per session (spawn with the session's size, resize, close, exit status), the
+program's output as a byte stream with backpressure, and the keys as input bytes.
+
+**What exists.**
+- The backend's command sessions: transport's `terminal` feature (on in lince-next builds, through
+  `cell`'s dependency on transport). `ClientMessage::TerminalOpen { id, cols, rows, pixel_width,
+  pixel_height }`, `TerminalInput`, `TerminalResize`, `TerminalClose`; answers `TerminalOpened`,
+  `TerminalData { id, data_base64 }`, `TerminalExit { id, exit_code }`. The PTY code is
+  `src/terminal.rs` and `src/terminal/linux/` (portable-pty). Read it for capability, not design:
+  through the session, every chunk is base64-encoded and copied, a cost under a flood.
+- Components' side (`crates/components/src/terminal.rs`, around line 590): `Session::new(cols,
+  rows)`; `feeder() -> std::sync::mpsc::Sender<Vec<u8>>`, the program's output, parsed on the
+  emulator thread (it coalesces what queued under one lock); `take_input() -> Vec<u8>`, keys and
+  pastes (capped at `MAX_INPUT`), with no wake when input arrives.
+
+**Plan.**
+1. A terminal module in the adapter: per session key, a PTY (the user's shell), a reader thread
+   (blocking reads of up to 64 KiB) handing chunks to the feeder, a writer draining the input,
+   resize and close, and the exit status reported to Content (agree the message with Content).
+   Using `transport::terminal` directly avoids the base64 of the session messages.
+2. **Backpressure needs Components' side.** `feeder()` is unbounded: when the emulator falls behind
+   a flood (`seq 1 1000000`), the channel grows without limit. With a bounded channel
+   (`sync_channel`) or a count of bytes in flight that the emulator lowers after parsing, the
+   reader thread blocks, the PTY's kernel buffer fills, and the program itself waits: real
+   backpressure. Ask `main` and Content before changing `crates/components`.
+3. **Input wake.** `take_input()` notifies nobody: polling once per frame adds up to a frame to
+   every key's latency. A wake from Components (a callback or a channel) avoids that.
+4. Who creates sessions and binds them to items: the Program installs `Kind::Terminal`; agree on
+   who calls `Session::new` and how the feeder and input reach the adapter (a bus request, or an
+   adapter call from the Program).
+
+**Measure** (under the lock, both paced and back-to-back): the latency from a key to its echo in
+the grid (write a byte through the input path, poll `TermShared` until the echoed character is
+there); throughput on `seq 1 1000000` (6.9 MB) from the PTY to a parsed grid, with the most memory
+the stream held at once.

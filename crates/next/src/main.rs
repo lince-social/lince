@@ -22,6 +22,8 @@
 //! | [`priority`] | Thread priorities: the frontend above the backend |
 
 #![forbid(unsafe_code)]
+// The window's run record is one `serde_json::json!` literal, deeper than the default allows.
+#![recursion_limit = "256"]
 
 mod access;
 mod adapter;

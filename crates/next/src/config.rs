@@ -70,7 +70,7 @@ pub struct E2eOptions {
 impl Default for E2eOptions {
     fn default() -> Self {
         // The first cluster of the fixture's relation view sits at (6,000, 0).
-        E2eOptions { edits: 10, zoom: 1.0, centre: Some([6_000.0, 0.0]), record: None }
+        E2eOptions { edits: 10, zoom: 1.0, centre: None, record: None }
     }
 }
 

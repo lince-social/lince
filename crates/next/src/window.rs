@@ -220,7 +220,7 @@ impl BatchSink for SceneSink {
 
 /// A colour of the saved scene (`0xRRGGBBAA`) in the wire's literal form (`r | g << 8 | b << 16
 /// | a << 24`), as the Stage takes it.
-fn literal_colour(scene: u32) -> u32 {
+pub(crate) fn literal_colour(scene: u32) -> u32 {
     u32::from_le_bytes(scene.to_be_bytes())
 }
 
@@ -373,8 +373,8 @@ struct Started {
 
 /// The echo card for local echo: one editable field bound to a Record's title, just below the
 /// relation Area (20,000 units square around the origin), where no graph card goes.
-const ECHO_AT: [f64; 2] = [0.0, 10_400.0];
-const ECHO_SIZE: [f32; 2] = [320.0, 64.0];
+pub(crate) const ECHO_AT: [f64; 2] = [0.0, 10_400.0];
+pub(crate) const ECHO_SIZE: [f32; 2] = [320.0, 64.0];
 
 /// The evdev code of a lowercase letter or a space (`input-event-codes.h`).
 fn key_code(c: char) -> Option<u32> {
@@ -727,6 +727,9 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let mut phases = Vec::new();
     let mut wheel_steps: Vec<Ns> = Vec::new();
     let mut keystrokes: Vec<Ns> = Vec::new();
+    let mut keystrokes_moving: Vec<Ns> = Vec::new();
+    // At rest: CPU and wakeups per second (H3's idle phase).
+    let mut idle: Option<serde_json::Value> = None;
     let mut released: Vec<(&'static str, Ns)> = Vec::new();
     let mut cards_found = 0;
     let mut script_camera = None;
@@ -862,10 +865,13 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         }
         thread::sleep(Duration::from_millis(500));
         latency.push(take_latency(&mut ctl, phases.last()));
-        // Idle: once the layout rests again after the drag (at most REST_CAP), two seconds.
+        // Idle: once the layout rests again after the drag (at most REST_CAP), five seconds with
+        // nothing to do: the process's CPU time and wakeups per second, by thread.
         rest.wait(now(), REST_CAP);
         let start = now();
-        thread::sleep(Duration::from_secs(2));
+        let before = ProcSample::take();
+        thread::sleep(Duration::from_secs(5));
+        idle = Some(ProcSample::take().since(&before));
         phases.push(Phase { name: "idle", start, end: now() });
         // Local echo (`05o`): the echo card's field takes the keyboard (a press on it), then
         // twenty keystrokes 120 ms apart; each is measured from its sending to the frame that
@@ -892,6 +898,24 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
             }
             thread::sleep(Duration::from_millis(300));
             phases.push(Phase { name: "local echo", start, end: now() });
+            latency.push(take_latency(&mut ctl, phases.last()));
+            // Typing while the canvas moves: the same field keeps the keyboard while the Stage's
+            // sweep carries the camera ±200 units at 400 units a second; twenty more keystrokes.
+            step(&mut ctl, StageCtl::Sweep { view: 0, x0: ECHO_AT[0] - 200.0, x1: ECHO_AT[0] + 200.0, speed: 400.0 });
+            thread::sleep(Duration::from_millis(300));
+            let start = now();
+            for ch in " typing while it moves".chars() {
+                let Some(code) = key_code(ch) else { continue };
+                let text: Box<str> = ch.to_string().into();
+                let t = now();
+                keystrokes_moving.push(t);
+                step(&mut ctl, StageCtl::KeyEvent { keysym: ch as u32, code, pressed: true, repeat: false, mods: lince_wire::Mods(0), text: Some(text), t_dev: t });
+                step(&mut ctl, StageCtl::KeyEvent { keysym: ch as u32, code, pressed: false, repeat: false, mods: lince_wire::Mods(0), text: None, t_dev: now() });
+                thread::sleep(Duration::from_millis(120));
+            }
+            thread::sleep(Duration::from_millis(300));
+            step(&mut ctl, StageCtl::SweepStop { view: 0 });
+            phases.push(Phase { name: "typing while moving", start, end: now() });
             latency.push(take_latency(&mut ctl, phases.last()));
         }
     }
@@ -968,6 +992,11 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         "backend_load": { "tasks": opts.backend_load, "queries": load_runs },
         "area_moved": area_moved,
         "local_echo": echo_record(frames, &keystrokes),
+        // Keystrokes while the Stage's sweep moves the canvas: frames come every vblank then, so
+        // the frame that shows each one is the one covering its input (`input_latency`, the
+        // phase "typing while moving", class Key); here only how many were sent.
+        "typing_while_moving": { "keystrokes": keystrokes_moving.len() },
+        "idle": idle,
         "shown_cards": shown,
         "live_cards": live,
         "glyphs_drawn": glyphs,
@@ -1082,6 +1111,53 @@ fn latency_record(traced: &lince_stage::input::latency::Traced, period_ns: u64) 
         })
         .collect::<serde_json::Map<String, serde_json::Value>>()
         .into()
+}
+
+/// Each thread of this process: its name, CPU time and the times it went to sleep and woke
+/// (voluntary context switches), from `/proc`.
+struct ProcSample {
+    at: Instant,
+    threads: Vec<(i32, String, u64, u64)>,
+}
+
+impl ProcSample {
+    fn take() -> ProcSample {
+        let mut threads = Vec::new();
+        if let Ok(dir) = std::fs::read_dir("/proc/self/task") {
+            for entry in dir.flatten() {
+                let Some(tid) = entry.file_name().to_str().and_then(|s| s.parse::<i32>().ok()) else { continue };
+                let read = |f: &str| std::fs::read_to_string(entry.path().join(f)).unwrap_or_default();
+                let name = read("comm").trim().to_string();
+                // schedstat: time on the CPU (ns), time waiting to run (ns), slices.
+                let cpu_ns = read("schedstat").split_whitespace().next().and_then(|n| n.parse().ok()).unwrap_or(0);
+                let wakeups = read("status").lines().find_map(|l| l.strip_prefix("voluntary_ctxt_switches:")).and_then(|n| n.trim().parse().ok()).unwrap_or(0);
+                threads.push((tid, name, cpu_ns, wakeups));
+            }
+        }
+        ProcSample { at: Instant::now(), threads }
+    }
+
+    /// CPU milliseconds and wakeups per second since `before`, in all and by thread name (threads
+    /// that existed at both samples). The program's own rest watch, which samples every 2 ms, is
+    /// reported apart and left out of the totals.
+    fn since(&self, before: &ProcSample) -> serde_json::Value {
+        let secs = self.at.duration_since(before.at).as_secs_f64().max(1e-9);
+        let mut by: std::collections::BTreeMap<String, (f64, f64)> = std::collections::BTreeMap::new();
+        for (tid, name, cpu, wake) in &self.threads {
+            if let Some((_, _, cpu0, wake0)) = before.threads.iter().find(|(t, ..)| t == tid) {
+                let e = by.entry(name.clone()).or_default();
+                e.0 += cpu.saturating_sub(*cpu0) as f64 / 1e6 / secs;
+                e.1 += wake.saturating_sub(*wake0) as f64 / secs;
+            }
+        }
+        let own = |n: &str| n != "rest-watch";
+        serde_json::json!({
+            "seconds": secs,
+            "cpu_ms_per_s": by.iter().filter(|(n, _)| own(n)).map(|(_, v)| v.0).sum::<f64>(),
+            "wakeups_per_s": by.iter().filter(|(n, _)| own(n)).map(|(_, v)| v.1).sum::<f64>(),
+            "by_thread": by.iter().filter(|(_, v)| v.0 > 0.01 || v.1 > 0.1).map(|(n, v)| (n.clone(), serde_json::json!({ "cpu_ms_per_s": v.0, "wakeups_per_s": v.1 }))).collect::<serde_json::Map<String, serde_json::Value>>(),
+        })
+    }
 }
 
 /// The camera of the first view to `centre` at `zoom`.

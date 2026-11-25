@@ -394,8 +394,8 @@ requirement needs it).
   `Member` on its first change — will be pushed by the Stage itself into the journal sender the
   program gives it as its `BatchSink` (J-21; agreed, in the Stage's next round), the program
   supplying each saved placement's id when it maps it and filling a Member's Record uid from the
-  adapter's key → uid map if the Stage cannot know it. Superseded in the window by P-27; `e2e`
-  keeps this placement as its data check for now.
+  adapter's key → uid map if the Stage cannot know it. Superseded by P-27: the window and `e2e`
+  run on the Stage's graph path, and the stand-in layout is gone.
 
 - **P-23 — Drops on the canvas** (the Compositor's 1a0aac2f; `05d` §11). When a program starts a
   drag, the canvas accepts the best kind its offer can become — files and URIs, then images
@@ -459,6 +459,9 @@ requirement needs it).
   for at most 40 s. The echo card moved below the Area (y 10,400), where no graph card goes. A
   run checks that the Area did not move (a press that missed its card would move it, and the
   Stage would save that).
+  `e2e` runs the same path on the null host with Dynamics: it checks that the Area's cards are
+  drawn with their text, then edits the result's first Record through the backend, shown on a
+  card of its own below the Area, and times each edit to the frame that shows it.
 
   At the overview no card is built; since the Stage's DS-28 an item without a hit map is hit over
   its box, so H1's card is picked up by the pointer there too (the record says whether it was).
@@ -498,3 +501,14 @@ requirement needs it).
   run and blocked, major faults, and the thread's states as the watchdog saw them. Measured: the
   graph path's compose stalls of the unlocked smoke runs (0.6–1.9 s while the machine swapped)
   did not recur under the lock in the scope (H3's zoom phase: 0 late, p95 24 ms per step).
+
+- **P-30 — The workload scenarios on the real program** (division agreed with `main`: render
+  owns the synthetic suite in the Stage's proof binary; the program runs the same kinds of
+  scenario where lince-next has them). H3's idle phase now lasts five seconds after the layout
+  rests and records the process's CPU time and wakeups per second (voluntary context switches,
+  `/proc/self/task/*/schedstat` and `status`), by thread; the program's own rest watch, which
+  samples every 2 ms, is reported apart and left out of the totals. Typing while the canvas
+  moves: after local echo, twenty more keystrokes into the same field while the Stage's sweep
+  carries the camera ±200 units at 400 units a second; with frames every vblank the frame that
+  shows a keystroke is the one covering its input, so the figure is the Stage's per-input trace
+  (class Key of that phase), not the first frame after the key. Not yet: a text-heavy view.

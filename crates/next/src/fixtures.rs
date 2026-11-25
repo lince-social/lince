@@ -10,7 +10,7 @@
 //!
 //! Re-running keeps Records that are there and rebuilds nothing unless asked.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
@@ -310,10 +310,9 @@ fn scene(daily: &[(String, String)], seed: u64) -> (Vec<Batch>, usize) {
         batches.push(Batch { group: 0, ops });
     }
 
-    // Graph: one relation Area over the 1,000 Records. Its cards are derived from its result and
-    // not saved; only a user's change to one would be (an override keyed by the Area and the row,
-    // `Content::Member`). Until the Stage places spawned cards, the program lays them out
-    // ([`member_layout`]).
+    // Graph: one relation Area over the 1,000 Records. Its cards are derived from its result (the
+    // Stage's graph arrangement places them, P-27) and not saved; only a user's change to one
+    // would be (an override keyed by the Area and the row, `Content::Member`).
     let mut ops = Vec::new();
     let graph_settings = vec![
         (Text::from("area.protein"), Value::Text(Text::from(graph_query()))),
@@ -339,36 +338,6 @@ fn scene(daily: &[(String, String)], seed: u64) -> (Vec<Batch>, usize) {
         ],
     });
     (batches, placements)
-}
-
-/// Where the relation view's cards go until the Stage places an Area's spawned cards (P-22): a
-/// card the user changed where the user left it (its override, by row key); a fixture Record
-/// (slug `h1-NNNN`) in its cluster on the ring of radius 6,000, as the fixture links cluster them;
-/// any other Record in a grid at the ring's centre, by its place in the result.
-pub fn member_layout(rows: &[(String, serde_json::Value)], overrides: &HashMap<u64, ([f64; 2], [f32; 2])>) -> Vec<crate::e2e::Card> {
-    let fixture = |row: &serde_json::Value| row.get("slug").and_then(serde_json::Value::as_str).and_then(|s| s.strip_prefix("h1-")).and_then(|n| n.parse::<usize>().ok());
-    let total = rows.iter().filter(|(_, r)| fixture(r).is_some()).count().max(1);
-    let per = total.div_ceil(CLUSTERS).max(1);
-    let mut others = 0usize;
-    rows.iter()
-        .map(|(uid, row)| {
-            let placed = match fixture(row) {
-                Some(index) => {
-                    let angle = (index / per) as f64 / CLUSTERS as f64 * std::f64::consts::TAU;
-                    let k = index % per;
-                    [angle.cos() * 6_000.0 + (k % 6) as f64 * 320.0 - 800.0, angle.sin() * 6_000.0 + (k / 6) as f64 * 150.0 - 500.0]
-                }
-                None => {
-                    others += 1;
-                    let j = others - 1;
-                    [(j % 10) as f64 * 320.0 - 1_600.0, (j / 10) as f64 * 150.0 - 750.0]
-                }
-            };
-            let (pos, natural) = overrides.get(&nucleus::rows::key_of(uid).0).copied().unwrap_or((placed, CARD));
-            let title = row.get("head").and_then(serde_json::Value::as_str).unwrap_or_default().to_string();
-            crate::e2e::Card { uid: uid.clone(), title, pos, natural, colour: 0x2A2A_2EFF }
-        })
-        .collect()
 }
 
 /// Fills the development data directory.
@@ -455,27 +424,5 @@ mod tests {
         assert_eq!(areas, 9, "8 inactive daily Areas and the relation view");
         let derived = s.placements.values().filter(|p| matches!(p.content, Content::Record { owner: Some(_), .. } | Content::Member { .. })).count();
         assert_eq!(derived, 0, "an Area's derived cards are not saved");
-    }
-
-    #[test]
-    fn members_are_laid_out_by_cluster_with_overrides_first() {
-        let rows: Vec<(String, serde_json::Value)> = (0..1_000)
-            .rev()
-            .map(|i| (format!("r_{i:04}"), serde_json::json!({ "uid": format!("r_{i:04}"), "head": format!("Card {i}"), "slug": format!("h1-{i:04}") })))
-            .chain(std::iter::once(("r_new".to_string(), serde_json::json!({ "uid": "r_new", "head": "New card" }))))
-            .collect();
-        let moved = nucleus::rows::key_of("r_0001").0;
-        let overrides = HashMap::from([(moved, ([1.0, 2.0], [300.0, 200.0]))]);
-        let cards = member_layout(&rows, &overrides);
-        assert_eq!(cards.len(), 1_001);
-        let at = |uid: &str| cards.iter().find(|c| c.uid == uid).map(|c| (c.pos, c.natural)).expect("a card");
-        // The fixture's first Record opens the first cluster at (6000, 0) − (800, 500).
-        assert_eq!(at("r_0000"), ([5_200.0, -500.0], CARD));
-        assert_eq!(at("r_0001"), ([1.0, 2.0], [300.0, 200.0]), "where the user left it");
-        let per = 1_000usize.div_ceil(CLUSTERS);
-        let a = std::f64::consts::TAU / CLUSTERS as f64;
-        let p = at(&format!("r_{per:04}")).0;
-        assert!((p[0] - (a.cos() * 6_000.0 - 800.0)).abs() < 1e-6 && (p[1] - (a.sin() * 6_000.0 - 500.0)).abs() < 1e-6, "{p:?}");
-        assert_eq!(cards.iter().find(|c| c.uid == "r_new").map(|c| (c.title.as_str(), c.pos)), Some(("New card", [-1_600.0, -750.0])), "other Records at the centre");
     }
 }

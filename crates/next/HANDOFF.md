@@ -53,7 +53,7 @@ GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
   nice read-back test, run by the guard at nice 19) is fixed; the rerun waits for Content's
   working tree to compile again. Measuring next with `scripts/measure-window.sh`:
   `LINCE_DYNAMICS_TRACE=1 VARIANTS="cards h1"`, then `VARIANTS="cards-load-off cards-load-on"`.
-- `e2e` still places the relation view's cards with the stand-in (P-22) for its data check.
+- `e2e` on the graph path (written; built and checked with the next build).
 
 ## Build, test, measure
 
@@ -110,28 +110,31 @@ owner's desktop runs at 0.
 - The dev Cell opens in 1.3 s after a run without edits and 6–9 s after a run whose local echo
   saved 20 title edits (H1 after H3 in g1): the edit journal at open, probably (Backend's).
 - After a drag, the layout takes about 10.7 s to rest, its last 5 s a slow creep (Dynamics').
-- `e2e` still uses the stand-in placement (P-22) for its data check.
+- The stand-in layout is gone: the window and `e2e` both run on the Stage's graph path.
 - Clippy of lince-next must run with `--no-deps` (dependencies' lints are other workstreams').
 
 ## Next steps, in order
 
-1. H1 back to back on the graph path; gate figures with the optimised backend (`--profile fast`,
-   if the disk allows).
-2. Raising the Stage's threads once the owner grants it (P-28); then measure against an outside
-   load too.
-3. `e2e` on the graph path too (Dynamics on its null Stage), then remove the stand-in layout.
-4. The owner's priority: the whole program on the workload suite (H1, H2, H3, the daily scene,
-   text-heavy views, images, video windows, typing while the canvas moves, idle) and thread
-   priorities (frontend threads above backend work).
-5. Then: the scene's screen-pinned element properties (05u #38: Pin with anchor and offset,
-   Visibility, Layer) and default elements; Stage · shell's new program-input variants and drags;
-   World's typed scene additions; installs of new tool crates; the DRM host entry point.
+1. The scenarios on the real lince-next (render owns the synthetic suite in the Stage's proof
+   binary): the graph path and H1 (measured), a text-heavy view, typing while the canvas moves,
+   idle (CPU and wakeups per second at rest).
+2. The scene's pinned-element ops (05u #38: Pin with anchor, offset and scale; Visibility;
+   Layer), mapped through the Stage's element calls.
+3. Seeding the default elements from `lince_tools_workspace::Workspace::defaults()` into new
+   workspaces.
+4. The adapter wiring for image Fetch (with the Backend workstream, which owns `src/adapter/**`).
+5. World's typed scene additions (MaterialSpec, LightSpec, TerrainEffectSpec, Model/Splat scale;
+   codec tags; testkit).
+6. Later: H1 back to back and gate figures with the optimised backend (`--profile fast`, disk
+   permitting); raising the Stage's threads once the owner grants it (P-28); Stage · shell's
+   program-input variants and drags; installs of new tool crates; the DRM host entry point.
 
 ## The backend adapter (`src/adapter/**`)
 
 Owner until now: the Backend boundary workstream. Its decisions are in
 [transport's DECISIONS-BUS.md](../transport/DECISIONS-BUS.md) (the adapter's are under "The
 adapter round"); the backend side's hand-off is [crates/transport/HANDOFF.md](../transport/HANDOFF.md).
+Next: the terminal's backend side (see [crates/transport/HANDOFF.md](../transport/HANDOFF.md)).
 
 ### What it is
 

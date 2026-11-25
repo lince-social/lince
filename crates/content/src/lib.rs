@@ -21,6 +21,7 @@ pub mod bus;
 pub mod content;
 pub mod encode;
 pub mod harness;
+pub mod image;
 pub mod layout;
 pub mod list;
 pub mod place;

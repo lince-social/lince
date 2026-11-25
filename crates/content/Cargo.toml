@@ -16,6 +16,8 @@ parley = { version = "=0.11.1", default-features = false, features = ["std"] }
 swash = "=0.2.10"
 # The accessibility tree.
 accesskit = "=0.24.1"
+# Pictures decoded on Content's workers (01 §7.5: PNG, JPEG, GIF, WebP).
+image = { workspace = true, features = ["gif", "webp"] }
 rustc-hash = "=2.1.3"
 smallvec = { version = "=1.16.6", features = ["union", "const_generics"] }
 

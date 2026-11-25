@@ -106,7 +106,10 @@ pub fn nat_w(w: &mut World, n: NodeIdx) -> f32 {
                 NodeKind::Text => text_layout(w, n, f32::INFINITY).max_content,
                 NodeKind::Editable => field_measure(w, n, None).0,
                 NodeKind::List => 0.0,
-                _ => children_nat_w(w, n, &l),
+                _ => match w.image_width(n) {
+                    Some(pw) => pw,
+                    None => children_nat_w(w, n, &l),
+                },
             };
             content + pad_x(&l)
         }
@@ -274,7 +277,10 @@ pub fn nat_h(w: &mut World, n: NodeIdx) -> f32 {
                 NodeKind::Text => text_layout(w, n, inner_w).height,
                 NodeKind::Editable => field_measure(w, n, Some(inner_w)).1,
                 NodeKind::List => 0.0,
-                _ => children_nat_h(w, n, &l),
+                _ => match w.image_aspect(n) {
+                    Some(a) => inner_w * a,
+                    None => children_nat_h(w, n, &l),
+                },
             };
             content + pad_y(&l)
         }

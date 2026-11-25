@@ -63,6 +63,8 @@ pub struct StageItem {
     pub nodes: FxHashMap<u32, Inner>,
     pub clips: FxHashMap<u32, (u32, [f32; 4])>,
     pub level: Lod,
+    /// The scale the last `Demand` named.
+    pub demand_scale: f32,
 }
 
 /// Counters of the double.
@@ -103,6 +105,8 @@ pub struct StageDouble {
     to_free: Vec<FreeMsg>,
     pub ime: Option<ImeState>,
     pub shell: Vec<ShellRequest>,
+    /// The pictures Content sent, by slot: their size and pixels.
+    pub images: FxHashMap<u32, ([u32; 2], Arc<[u8]>)>,
     /// The newest transaction's input acknowledgement.
     pub covered: InputSeq,
     pub stats: DoubleStats,
@@ -123,7 +127,7 @@ pub struct StageDouble {
 
 impl StageDouble {
     pub fn new(c: Content, block: Arc<PlainBlock>, output: [f32; 2]) -> Self {
-        StageDouble { c, blocks: vec![block], items: FxHashMap::default(), output, seq: 0, focus: None, queue: VecDeque::new(), flipped_turn: 0, applied_turn: 0, to_free: Vec::new(), ime: None, shell: Vec::new(), covered: 0, stats: DoubleStats::default(), keep_txns: false, txns: Vec::new(), content_ns: 0, zoom: 1.0, next_item: 100_000, owned: FxHashMap::default(), arrangement: FxHashMap::default(), placements: Vec::new() }
+        StageDouble { c, blocks: vec![block], items: FxHashMap::default(), output, seq: 0, focus: None, queue: VecDeque::new(), flipped_turn: 0, applied_turn: 0, to_free: Vec::new(), ime: None, shell: Vec::new(), images: FxHashMap::default(), covered: 0, stats: DoubleStats::default(), keep_txns: false, txns: Vec::new(), content_ns: 0, zoom: 1.0, next_item: 100_000, owned: FxHashMap::default(), arrangement: FxHashMap::default(), placements: Vec::new() }
     }
 
     pub fn w(&mut self) -> &mut World {
@@ -132,7 +136,7 @@ impl StageDouble {
 
     /// Places a native item: the Stage configures it and the views ask for it Live.
     pub fn place(&mut self, item: ItemId, pos: [f32; 2], size: [f32; 2], level: Lod) {
-        self.items.insert(item, StageItem { pos, size, serial: 1, level, ..Default::default() });
+        self.items.insert(item, StageItem { pos, size, serial: 1, level, demand_scale: 1.0, ..Default::default() });
         self.queue.push_back(UiEvent::Configure { item, size_serial: 1, size, px_per_logical: 1.0 });
         self.queue.push_back(UiEvent::Demand { item, level, scale: 1.0 });
     }
@@ -288,6 +292,9 @@ impl StageDouble {
                     self.queue.push_back(UiEvent::Configure { item: id, size_serial: 1, size, px_per_logical: 1.0 });
                 }
                 if cur != level {
+                    if let Some(it) = self.items.get_mut(&id) {
+                        it.demand_scale = self.zoom;
+                    }
                     self.queue.push_back(UiEvent::Demand { item: id, level, scale: self.zoom });
                 }
             }
@@ -298,21 +305,28 @@ impl StageDouble {
     /// changes are sent as `Demand` (a zoom sweep, measured).
     pub fn relevel(&mut self) {
         let ids: Vec<ItemId> = self.items.keys().copied().collect();
+        let zoom = self.zoom;
         for id in ids {
             let level = self.level_of(id);
-            let (size, cur) = match self.items.get_mut(&id) {
+            let (size, cur, scale) = match self.items.get_mut(&id) {
                 Some(it) => {
-                    let cur = it.level;
+                    let (cur, scale) = (it.level, it.demand_scale);
                     it.level = level;
-                    (it.size, cur)
+                    (it.size, cur, scale)
                 }
                 None => continue,
             };
             if cur == Lod::Hidden && level != Lod::Hidden {
                 self.queue.push_back(UiEvent::Configure { item: id, size_serial: 1, size, px_per_logical: 1.0 });
             }
-            if cur != level {
-                self.queue.push_back(UiEvent::Demand { item: id, level, scale: self.zoom });
+            // A new level, or the same level shown at a quite different scale (pictures are sent
+            // at the scale they are shown at).
+            let rescaled = scale <= 0.0 || (zoom / scale).max(scale / zoom) >= 1.25;
+            if cur != level || (level >= Lod::Summary && rescaled) {
+                if let Some(it) = self.items.get_mut(&id) {
+                    it.demand_scale = zoom;
+                }
+                self.queue.push_back(UiEvent::Demand { item: id, level, scale: zoom });
             }
         }
     }
@@ -502,6 +516,13 @@ impl StageDouble {
         for r in txn.shell.drain(..) {
             match r {
                 ShellRequest::Spawn { .. } | ShellRequest::Despawn { .. } | ShellRequest::Reorder { .. } | ShellRequest::Arrange { .. } | ShellRequest::SetSummary { .. } | ShellRequest::Areas { .. } => self.placements.push(r),
+                ShellRequest::Image { slot, width, height, pixels } => {
+                    self.images.insert(slot, ([width, height], pixels));
+                }
+                ShellRequest::DropImage { slot } => {
+                    self.images.remove(&slot);
+                    self.to_free.push(FreeMsg::Surface(slot));
+                }
                 other => self.shell.push(other),
             }
         }

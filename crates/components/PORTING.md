@@ -64,6 +64,10 @@ pub fn todo(def: TodoDef) -> Builder {
 - **Semantics**: give every control a role and a name (`w.semantics(node, Semantics { role,
   name, .. })`, X3). The test protocol finds controls by them. A status line or a toast also
   says `live: Some(Live::Polite)`, so its changes are announced.
+- **Pictures**: `let key = w.image_from_bytes(bytes);` then `w.image(parent, l, v, key,
+  ImageFit::Contain | Fill)`; give it `Semantics { role: Role::Image, name: Some(alt) }`. It is
+  decoded at the size it is shown, sharper when shown larger, and its texture goes when nothing
+  shows it.
 - **Templates** (a card, a row repeated many times): `let mut t = w.template("name");` then
   `t.node`, `t.label`, `t.field_text` / `t.field_text_or` (a Record field, with a local value),
   `t.done_box` (a colour rule), `t.edit` (an editable field), `t.kind_node` (a scroll container),

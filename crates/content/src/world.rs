@@ -85,6 +85,8 @@ pub struct Item {
     pub size_serial: u32,
     pub px_per_logical: f32,
     pub demand: Lod,
+    /// The content scale the views show the item at (from `Demand`): pictures are sent at it.
+    pub scale: f32,
     pub builder: Option<Builder>,
     /// Published Live chunk owners, in paint order.
     pub chunks: Vec<NodeIdx>,
@@ -123,6 +125,7 @@ impl Item {
             size: [0.0, 0.0],
             size_serial: 0,
             px_per_logical: 1.0,
+            scale: 1.0,
             demand: Lod::Hidden,
             builder: None,
             chunks: Vec::new(),
@@ -246,6 +249,11 @@ pub struct World {
     /// Item ids the Stage granted Content (`UiEvent::ItemBlock`), oldest first: (first, count,
     /// next unused), for the elements it declares itself.
     pub item_blocks: std::collections::VecDeque<(ItemId, u32, u32)>,
+    /// Pictures: decoded versions, the Stage's slots for them, the nodes that show them.
+    pub images: crate::image::Images,
+    /// Items with a size serial, props or a summary to publish: what `publish` looks at besides
+    /// the dirty rows, so a turn costs what changed, not the number of items.
+    pub items_dirty: FxHashSet<ItemId>,
 }
 
 /// Where an element Content declares itself is placed ([`World::declare`]).
@@ -336,15 +344,18 @@ impl Host for World {
         {
             if o.added {
                 it.props.push(PropPatch::Remove { slot: o.slot });
+                self.items_dirty.insert(item);
             } else {
                 self.enc.unused_inner(o.slot);
             }
             if o.clip != 0 {
                 it.props.push(PropPatch::RemoveClip { slot: o.clip });
+                self.items_dirty.insert(item);
             }
         }
         self.fields.remove(&n);
         self.paints.remove(&n);
+        self.image_node_released(n);
         self.scroll_sticks.remove(&n);
         if let Some(l) = self.lists.remove(&n) {
             crate::list::release(self, l);
@@ -425,6 +436,8 @@ impl World {
             next_handler: 1,
             paints: FxHashMap::default(),
             item_blocks: std::collections::VecDeque::new(),
+            images: crate::image::Images::default(),
+            items_dirty: FxHashSet::default(),
         }
     }
 
@@ -442,10 +455,12 @@ impl World {
                 it.size_serial = serial;
                 it.px_per_logical = ppl;
                 it.serial_dirty = true;
+                self.items_dirty.insert(id);
             }
             if let Some(level) = e.demand {
                 it.demand = level;
                 it.summary_dirty = level >= Lod::Summary;
+                self.items_dirty.insert(id);
                 if level == Lod::Live {
                     self.wants_build.push(id);
                 }
@@ -488,6 +503,7 @@ impl World {
         it.root = root;
         it.scope = Some(scope);
         it.serial_dirty = true;
+        self.items_dirty.insert(id);
         self.layout_dirty.insert(id);
         self.hit_dirty.insert(id);
         self.stats.items_built += 1;
@@ -1053,6 +1069,7 @@ impl World {
             it.size_serial = 1;
             it.serial_dirty = true;
         }
+        self.items_dirty.insert(item);
         self.shell.push(ShellRequest::Declare { item, workspace, pose, size, layer });
     }
 
@@ -1146,6 +1163,7 @@ impl World {
             {
                 it.title = title.clone();
                 it.summary_dirty = true;
+                self.items_dirty.insert(id);
             }
         }
     }

@@ -141,6 +141,7 @@ impl Content {
             FreeMsg::Chunk { range, glyph_uses: _ } => self.w.enc.alloc.free(range),
             FreeMsg::Inner(s) => self.w.enc.free_inner(s),
             FreeMsg::Clip(s) => self.w.enc.free_clip(s),
+            FreeMsg::Surface(s) => self.w.images.free_slot(s),
             FreeMsg::Txn(mut t) if self.txn_pool.len() < 8 => {
                 t.clear();
                 self.txn_pool.push(t);
@@ -170,14 +171,16 @@ impl Content {
                     }
                     it.size_serial = size_serial;
                     it.serial_dirty = true;
+                    w.items_dirty.insert(item);
                 } else {
                     // Before the item is declared (a spawned card, C-44): kept for it.
                     w.early.entry(item).or_default().config = Some((size_serial, size, px_per_logical));
                 }
             }
-            UiEvent::Demand { item, level, .. } => {
+            UiEvent::Demand { item, level, scale } => {
                 let now = w.now_ns;
                 if let Some(it) = w.items.get_mut(&item) {
+                    it.scale = scale;
                     if level == Lod::Live && it.demand != Lod::Live {
                         it.live_at = Some(now_ns());
                     } else if level != Lod::Live {
@@ -201,6 +204,7 @@ impl Content {
                     }
                     if level >= Lod::Summary && it.summary.is_none() {
                         it.summary_dirty = true;
+                        w.items_dirty.insert(item);
                     }
                 } else {
                     w.early.entry(item).or_default().demand = Some(level);
@@ -267,6 +271,7 @@ impl Content {
             UiEvent::Spawned { owner, batch, items } => self.w.spawned(owner, batch, items),
             UiEvent::AreaOf { item, key, world, area } => self.w.area_of(item, key, world, area),
             UiEvent::Block { index, grant } => self.w.enc.add_block(index, grant),
+            UiEvent::ImageFailed { slot } => self.w.image_failed(slot),
             UiEvent::Stop => self.stop = true,
             _ => {}
         }
@@ -616,6 +621,7 @@ impl Content {
                 {
                     it.natural = natural;
                     it.serial_dirty = true;
+                    self.w.items_dirty.insert(item);
                 }
                 let lists: Vec<NodeIdx> = self.w.lists.keys().copied().filter(|l| self.w.rows.item[*l as usize] == item).collect();
                 for l in lists {
@@ -661,8 +667,13 @@ impl Content {
             }
             self.w.release_item(id);
         }
+        // Pictures that came back decoded: to the Stage, and their nodes laid out and drawn again.
+        self.w.images_landed();
         // 5. Layout.
         self.layout();
+        // Pictures shown larger than the version they have ask for a sharper one; pictures
+        // nothing shows give their slot back.
+        self.w.images_ask();
         rec.t_layout = now_ns();
         // 6–7. Encode and publish.
         let mut txn = self.txn_pool.pop().unwrap_or_default();
@@ -744,7 +755,7 @@ impl Content {
 
     /// Whether deferred work waits.
     pub fn has_work(&self) -> bool {
-        self.deferred_due() || !self.w.wants_build.is_empty() || !self.bus.is_empty() || self.w.rt.pending()
+        self.deferred_due() || !self.w.wants_build.is_empty() || !self.bus.is_empty() || self.w.rt.pending() || self.w.images.has_done()
     }
 
     /// Items declared with Live demand already given (C-44) wait for a build like any other.
@@ -761,6 +772,8 @@ impl Content {
         if bus.as_ref().is_some_and(|b| b.access.is_some()) && self.access.is_none() {
             self.attach_access();
         }
+        // Pictures decode on workers that wake this loop.
+        self.w.images.start_workers(&ends.wake);
         let label = ends.heartbeat.label("turn");
         let unit_label = ends.heartbeat.label("deferred unit");
         while !self.stop {

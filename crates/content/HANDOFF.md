@@ -52,16 +52,21 @@ Measured (the measuring lock, reference machine, debug of the content crates unl
 | 20,000-row list | 76 rows exist; 1,975 rebinds from the pool; no blank frame | the same run |
 | 1,000-card relation view | median 5.81 ms Content time (spread 3.65) | `components/examples/measure`, scale 0.45, 168 built, 10:00 |
 | A typed edit reaching N cards | 29.6 / 67.3 / 437.5 µs per key for 1 / 10 / 100 cards | the same run |
+| 20,000-row list, 400 wheel steps of 240 px | median 257–290 µs, p95 315–520 µs per step; 40 computations per step; 91 rows exist, no blank frame | `examples/load`, fast profile, the lock, quiet machine, 21:57 |
+| 5,000-paragraph document read upward | median 0.2–0.4 µs, p95 242–424 µs per step; 764 anchoring corrections | the same run |
+| Typing while 1,001 items are live | median 54–56 µs, p95 79–116 µs per key; 1 computation per key | the same run (before publish stopped scanning every item) |
+| 1,000 cards on a zoom sweep, 100 steps | median 4 µs, p95 16–31 µs per step, the step that builds the most 2.8–3.2 ms; 357 built, 0 released | the same run |
+| Memory per live template card | 5.6 KB (two properties; 3 signals per card) | the same run |
 | 1,000-card relation view on the real Stage and Dynamics, over 40 s | plain queue: 207 items built, 85 released, 345 turns, 104 ms busy; newest-first, gathered, 100 ms promotion dwell: 70 built, 0 released, 282 turns, 180 ms busy (busy time is noisy here); transactions stop within the first seconds after the dwell, while the Stage still composes 200+ frames/s at 40 s (the layout keeps moving) | debug, null host, `relation_view_timeline`, loaded machine, 21:25 (not under the lock) |
 
 ## Uncommitted or half-done
 
-- **Images**: a decode module is drafted outside the tree (`image.rs`: `fit_size`, decode with
-  orientation and premultiplication, a two-thread decoder, slots, the World's side), not
-  landed. The Stage's image path is in (`ShellRequest::Image`, `HAS_IMAGE`, `ImageFailed`,
-  `slots::MAX_IMAGE_SIDE`); bytes come through `Request::Fetch`, which the Program still answers
-  "not supported yet".
-- **Markdown blocks**: a parser into blocks with stable ids is drafted outside the tree.
+- **Images** are in (C-62); their bytes come from `World::image_from_bytes`. Fetching a picture
+  a Record names waits for the Program to answer `Request::Fetch` (it says "not supported
+  yet"), and pictures get sharper on zoom only when the Stage sends `Demand` on a scale change
+  within a level (asked of Stage · shell).
+- **Markdown blocks**: a parser into blocks with stable ids is drafted outside the tree (not
+  landed; it needs rich spans in the text system).
 
 ## How to build, test and measure
 
@@ -96,9 +101,12 @@ real Dynamics thread in tests). Consumers: `crates/next` (the Program: `Tools`, 
 
 ## Open questions and known issues
 
-- A 1,000-card relation view does not come to rest within 40 s on the null Stage: Content's
-  transactions stop at about 28 s, but the graph layout keeps the Stage composing (Dynamics'
-  cooling on 1,000 linked cards). Content's churn while it moves: 445 builds and 339 releases.
+- A 1,000-card relation view does not come to rest within 40 s on the null Stage in a debug
+  build: there `lince-dynamics`, rapier and parry run at opt-level 0, so the physics thread
+  cannot keep 120 Hz and cooling stretches in wall time, and Dynamics found an island of about
+  935 touching cards that never sleeps (being fixed there). Time that test with the Program's
+  overrides (`--config profile.dev.package.lince-dynamics.opt-level=3`, the same for rapier3d
+  and parry3d) or the fast profile, and say so with the figures.
 - The Program still adds Protein Areas with `add_item`; the one-line move to `Tools::declare`
   makes an Area seen only as a summary place its cards.
 - `UiEvent::Demand` carries no distance: "nearest the view's centre first" relies on the

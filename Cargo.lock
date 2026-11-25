@@ -9220,6 +9220,7 @@ name = "lince-content"
 version = "0.1.0"
 dependencies = [
  "accesskit",
+ "image 0.25.10",
  "lince-stage",
  "lince-wire",
  "parley",

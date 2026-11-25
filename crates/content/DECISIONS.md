@@ -319,6 +319,26 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   207 builds and 85 releases became 70 builds and none, and 345 turns 282. The Stage's
   demand already leads drawing by a zoom step and a 25 % margin, which covers the dwell.
 
+- **C-62 — Pictures cost nothing off screen** (`02c` §7.3, 01 §7.5; Stage 0825ac1c's image path).
+  `World::image(parent, l, v, key, fit)` is a box drawn as an `Image` prim over a placeholder of
+  the picture's average colour. A version is decoded (PNG, JPEG, GIF's first frame, WebP; EXIF
+  orientation; premultiplied) on two Content worker threads in the real loop and inline under
+  the double, at the device pixels the node covers (box × px per logical px × the item's demand
+  scale), rounded up to a power of two and never above the picture or `slots::MAX_IMAGE_SIDE`;
+  sharper versions replace each other in one slot when the picture is shown larger; when no
+  node shows a picture its slot is dropped (`DropImage`, back through `FreeMsg::Surface`); a
+  refused version (`ImageFailed`) is sent again at half its size; chunks with images carry
+  `HAS_IMAGE`. A picture's aspect gives its node's height at a width (`Sizing::Fit`). Bytes come
+  from `World::image_from_bytes` today and from `Request::Fetch` once the Program answers it.
+  Content needs to hear the scale an item is shown at when it changes within a level: the
+  double sends `Demand` when the scale moves by a quarter or more; the Stage sends it only on a
+  level change (asked of Stage · shell).
+
+- **C-63 — A turn costs what changed, not the number of items.** `publish` used to look at every
+  item for a size serial, props or a summary to send; now the places that set them mark the item
+  (`World::items_dirty`). With 1,001 live items a keystroke cost 54–56 µs against 27 µs with
+  one, the difference being that scan.
+
 ## Not built in this round
 
 Static template layout (C-11); user compositions and their expression programs; Markdown

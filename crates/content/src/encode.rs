@@ -267,6 +267,15 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
             }
         }
     }
+    // A picture over the box: its placeholder, then the picture fitted in (`image`).
+    if own_box && w.images.nodes.contains_key(&n) {
+        let l = *w.styles.l(w.rows.lstyle[i]);
+        let inner = [pos[0] + l.padding[0], pos[1] + l.padding[1]];
+        let size = [(b.w - l.padding[0] - l.padding[2]).max(0.0), (b.h - l.padding[1] - l.padding[3]).max(0.0)];
+        for p in w.image_prims(n, inner, size, slot, clip) {
+            out.push(p, Rect::from_xywh(p.a[0], p.a[1], p.a[2], p.a[3]));
+        }
+    }
     // The focus ring around a control the keyboard focused (`05d` §14), outside its box.
     if own_box && w.focus_by_keyboard && w.focus.is_some_and(|f| f.1 == n) {
         let ring = Visual { radius: v.radius + w.focus_ring.border, ..w.focus_ring };
@@ -360,6 +369,7 @@ fn node_clip(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, item: ItemId) 
                     it.props.push(PropPatch::RemoveClip { slot: o.slot });
                 }
                 it.props.push(PropPatch::AddClip { slot: s, node: slot, rect, radii: [radius; 4] });
+                w.items_dirty.insert(item);
             }
             w.enc.clips.insert(n, ClipRec { slot: s, node: slot, rect });
             s
@@ -649,9 +659,11 @@ pub fn publish(w: &mut World, txn: &mut Txn) {
     for &i in &w.hit_dirty {
         add(&mut items, i);
     }
-    for it in w.items.values() {
-        if it.serial_dirty || !it.props.is_empty() || it.summary_dirty {
-            add(&mut items, it.id);
+    // Items with a serial, props or a summary to send (only those: a turn costs what changed).
+    let marked: Vec<ItemId> = w.items_dirty.drain().collect();
+    for i in marked {
+        if w.items.get(&i).is_some_and(|it| it.serial_dirty || !it.props.is_empty() || it.summary_dirty) {
+            add(&mut items, i);
         }
     }
     items.sort_unstable();

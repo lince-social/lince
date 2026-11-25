@@ -1241,6 +1241,9 @@ differently from what it says; **interim** something that stands in until a late
     60 Hz: p50 2.3 ms, p95 4.8, p99 7.5, max 12.9), so the estimate takes 1.5 × the measured
     p95 when that is larger than the prediction.
   - Other classes are unchanged: their lead is input latency.
+  - **Known cost:** a spatial view's lead rose to about 12.3 ms in H2, from about 8, so camera
+    input in a 3D view is latched that much earlier. Revisit when the tail gets cheaper (the
+    splat compute pre-pass, the tier choices) or when variable refresh is available.
   - Tests: the clock's `a_spatial_frame_leads_by_its_tail_or_its_prediction`; the H2 figures
     in HANDOFF.md.
 

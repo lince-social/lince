@@ -218,6 +218,9 @@ Nothing of render's.
 
 ### Known issues
 
+- **Known cost of DR-23:** a spatial view's lead is about 12.3 ms in H2 (it was about 8), so camera
+  input in 3D is latched earlier. Revisit when the tail gets cheaper (the splat compute pre-pass,
+  the tier choices) or when variable refresh is available.
 - A spatial view's layer is sized at first use and not remade when its view is resized.
 - The floor proxy of the H2 room is coplanar with the ground plane (z = 0) and loses to it in some
   views (World's fixture or ground pass; seen on lavapipe).

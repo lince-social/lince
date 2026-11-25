@@ -162,11 +162,10 @@ between possible readings.
 
 ## What remains
 
-- The Stage's value dragging (EL-07), the tooltip events, `Camera` by element and the zoom report
-  per workspace (asked of Stage · shell and Content), `Highlight`, views of workspaces for
-  Overview's previews, and a rule for presses on interface elements in edit mode (reported: the
-  Stage moves any element a press lands on while edit mode is on, so the edit panel's controls and
-  "Done editing" do not get it).
+- The Stage's value dragging (EL-07), the tooltip events, `Highlight`, views of workspaces for
+  Overview's previews; the toolbar's camera actions and zoom readout through Content's
+  `World::camera(item, op)` and `ShellEvent::CanvasZoom` once committed (until then
+  `screen::take()` hands `Camera` to the Program).
 - The edit panel: the scene document, the text page, the canvas colours, the Item controls
   inspector, the item action bar, the Area drawing tools (the Stage's), the Customization,
   Information, Park and Areas pages (their own elements), EL-11 and EL-16.

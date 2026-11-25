@@ -104,7 +104,18 @@ fn main() {
     // The deletion dialog, a tooltip, Overview and the tutorial's card.
     let (mut rig, ws, items) = start();
     let w2 = ws.clone();
-    measure_after("ask to delete two items (dialog shown)", &mut rig, |rig, _| { let _ = rig.d.click(Role::Button, "Cancel"); }, move |rig, _| w2.request_delete(rig.w(), items.dialog, vec![900, 901]));
+    measure_after(
+        "ask to delete two items (dialog built)",
+        &mut rig,
+        |rig, _| {
+            let _ = rig.d.click(Role::Button, "Cancel");
+            rig.pump();
+            rig.d.c.w.release_item(items.dialog);
+        },
+        move |rig, _| w2.request_delete(rig.w(), items.dialog, vec![900, 901]),
+    );
+    let w2 = ws.clone();
+    measure_after("ask again (rows kept 2 s)", &mut rig, |rig, _| { let _ = rig.d.click(Role::Button, "Cancel"); }, move |rig, _| w2.request_delete(rig.w(), items.dialog, vec![900, 901]));
     let w2 = ws.clone();
     measure_after("cancel the deletion", &mut rig, move |rig, _| w2.request_delete(rig.w(), items.dialog, vec![900, 901]), |rig, _| { rig.d.click(Role::Button, "Cancel").expect("Cancel"); });
     let target = rig.find(Role::Button, toolbar::EDIT_OFF);
@@ -118,7 +129,18 @@ fn main() {
     rig.w().set(m.overview_items, cards);
     rig.pump();
     let w2 = ws.clone();
-    measure_after("open Overview (2 workspaces, 12 items)", &mut rig, |rig, _| rig.d.key(keysym::ESCAPE, lince_wire::Mods(0), None), move |rig, _| w2.open_overview(rig.w(), items.overview));
+    measure_after(
+        "open Overview (2 workspaces, 12 items, built)",
+        &mut rig,
+        |rig, _| {
+            rig.d.key(keysym::ESCAPE, lince_wire::Mods(0), None);
+            rig.pump();
+            rig.d.c.w.release_item(items.overview);
+        },
+        move |rig, _| w2.open_overview(rig.w(), items.overview),
+    );
+    let w2 = ws.clone();
+    measure_after("open Overview again (rows kept 2 s)", &mut rig, |rig, _| rig.d.key(keysym::ESCAPE, lince_wire::Mods(0), None), move |rig, _| w2.open_overview(rig.w(), items.overview));
     let w2 = ws.clone();
     measure_after("close Overview (Escape)", &mut rig, move |rig, _| w2.open_overview(rig.w(), items.overview), |rig, _| rig.d.key(keysym::ESCAPE, lince_wire::Mods(0), None));
     let page = |i: usize| Lesson { title: "Edit mode and the store".into(), mode: Mode::Assisted, intro: None, instructions: format!("Step {i}: open Edit mode, then find the store.").into(), status: "Try the highlighted action, or use Next to perform it.".into(), can_perform: true, next_page: Some("Canvas navigation".into()), can_retry: false, closed_summary: None };
@@ -156,7 +178,8 @@ fn main() {
     measure("choose in an open menu", &mut rig, |rig, i| {
         rig.d.click(Role::ComboBox, "Condition").expect("toggle");
         rig.pump();
-        rig.d.click(Role::Button, &format!("Choice {}", i % 12)).expect("choice");
+        // Among the eight choices the menu shows without scrolling.
+        rig.d.click(Role::Button, &format!("Choice {}", i % 8)).expect("choice");
     });
     let track = rig.find(Role::Slider, "Volume");
     rig.focus(track);

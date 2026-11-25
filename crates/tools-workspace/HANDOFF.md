@@ -73,9 +73,8 @@ nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-elements CARGO_
 - `tests/null_stage.rs`, the real Stage on its null host (no GPU): the corner mark, toolbar and
   edit panel applied from `defaults()`; the toolbar revealed by hovering the corner, a real press
   into its Edit toggle, the panel filling the usable rectangle, the binding's way out, and nothing
-  composed while idle before, with the panel open and after. Its second test, the toggle pressed
-  through the open panel, is ignored until the Stage lets presses reach an interface element's
-  controls in edit mode (below).
+  composed while idle before, with the panel open and after; and "Done editing" pressed through
+  the open panel's transparent area (the edit-mode rule: a control keeps its press, DS-29).
 - `examples/measure.rs` and `scripts/measure.sh`: Content time per event (median, p10–p90) and the
   computations each event re-ran, for every element. Build it with
   `cargo-guarded.sh elements build -p lince-tools-workspace --profile fast --example measure`,
@@ -84,13 +83,6 @@ nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-elements CARGO_
 
 ## Open issues
 
-- In edit mode the real Stage moves (or resizes) any element a left press lands on
-  (`lince_stage::input::gesture::decide`, `05d` §3, written when the panel was chrome): the edit
-  panel's tabs and settings and the toolbar's "Done editing" never get the press, so on the real
-  Stage the panel cannot be used yet (reported with two possible rules: pinned elements take
-  presses as content in both modes and move with Mod+drag, or a press on a pinned element's control
-  reaches it in edit mode). The double does not model edit-mode gestures, so its tests pass;
-  `null_stage.rs`'s second test checks the real path once the rule lands.
 - The toolbar's box is 760 px wide: on outputs narrower than that its later controls are off the
   screen (the Edit toggle and the first controls stay). A pinned element cannot ask for its natural
   size yet.
@@ -99,10 +91,12 @@ nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-elements CARGO_
 
 ## Next steps
 
-1. When the Stage's edit-mode rule for interface elements lands: un-ignore
-   `done_editing_takes_a_press_through_the_edit_panels_transparent_area`.
+1. When Content commits `World::camera(item, op)`, `vocab::CameraOp`, `ShellEvent::CanvasZoom` and
+   `World::set_immediate`: the toolbar's camera buttons call `w.camera(toolbar, op)` (`screen.rs`'s
+   `Camera` goes), the zoom readout follows `CanvasZoom` for the toolbar's workspace, and
+   `Workspace::declare` marks every default element immediate (no 100 ms dwell).
 2. The Program: seed `Workspace::defaults()` into a new workspace's scene, translate
-   `screen::take()` and `m.take_ops()`, give the model its data, and supply the command table
-   (EL-25).
-3. The Stage: value dragging, tooltip events, `Camera`, `Highlight`, Overview's previews.
+   `m.take_ops()` (and `screen::take()`'s `Highlight`), give the model its data, and supply the
+   command table (EL-25).
+3. The Stage: value dragging, tooltip events, `Highlight`, Overview's previews.
 4. Remaining parity (DECISIONS.md, "What remains").

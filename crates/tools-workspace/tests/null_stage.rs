@@ -156,7 +156,6 @@ fn the_default_elements_take_real_presses_and_an_idle_screen_composes_nothing() 
 }
 
 #[test]
-#[ignore = "until the Stage lets a press reach an interface element's controls in edit mode: gesture::decide moves any item a left press lands on while edit mode is on"]
 fn done_editing_takes_a_press_through_the_edit_panels_transparent_area() {
     // `edit-panel-geometry`: the workspace controls stay visible and usable under the open panel,
     // whose element fills the usable rectangle and is transparent outside its frame.

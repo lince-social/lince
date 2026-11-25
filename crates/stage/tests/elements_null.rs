@@ -251,3 +251,49 @@ fn a_small_element_is_live_when_readable_pinned_or_on_the_canvas_at_zoom_one() {
     assert!(pressed, "the press reached the corner: {:?} {:?}", item_box(&mut stage, corner), evs.iter().filter(|e| matches!(e, UiEvent::Pointer { .. } | UiEvent::Focus { .. })).collect::<Vec<_>>());
     stage.stop().expect("clean stop");
 }
+
+#[test]
+fn in_edit_mode_a_pinned_elements_button_takes_its_press_and_its_body_moves_it() {
+    let (mut stage, mut content, [_card, toolbar, _corner]) = start();
+    // The toolbar pinned to the bottom-left (30–330, 436–476), with a map as Content builds one: a
+    // body that only drags (`05d` §2) under a button.
+    send(&mut content, 2, |t| {
+        t.shell.push(ShellRequest::Pin { item: toolbar, pin: pin([0.0, 1.0], [30.0, -4.0]) });
+        let map = HitMap::new(vec![
+            HitRegion::rect([0.0, 0.0, 300.0, 40.0], NodeRef(20), 1, hit_flags::DRAG, CursorShape::Default),
+            HitRegion::rect([100.0, 10.0, 40.0, 20.0], NodeRef(21), 1, hit_flags::CLICK, CursorShape::Pointer),
+        ]);
+        t.items.push(ItemUpdate { item: toolbar, hit: Some(Arc::new(map)), ..Default::default() });
+    });
+    wait_box(&mut stage, toolbar, ([180.0, 456.0], [300.0, 40.0]), "pinned");
+    wait("the new map reached the screen", || {
+        stage.send(StageCtl::Redraw { output: 0 });
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::HitProbe { item: toolbar, reply: tx });
+        rx.recv_timeout(Duration::from_secs(2)).expect("probe").flipped_turn.iter().all(|&t| t >= 2)
+    });
+    stage.send(StageCtl::EditMode { on: true });
+    // The button (130–170, 446–466) takes its press in edit mode.
+    stage.send(StageCtl::Pointer { output: 0, pos: [150.0, 456.0], kind: PointerCtl::Press { button: button::LEFT } });
+    stage.send(StageCtl::Pointer { output: 0, pos: [150.0, 456.0], kind: PointerCtl::Release { button: button::LEFT } });
+    let mut evs = Vec::new();
+    wait("the button's press", || {
+        while let Some(e) = content.ui_rx.recv() {
+            evs.push(e);
+        }
+        evs.iter().any(|e| matches!(e, UiEvent::Pointer { item, node: NodeRef(21), kind: PointerKind::Press { .. }, .. } if *item == toolbar))
+    });
+    assert_eq!(item_box(&mut stage, toolbar), Some(([180.0, 456.0], [300.0, 40.0])), "the button's press moved nothing");
+    // Its body, away from the button and the edges: a drag moves the toolbar, and Content hears
+    // no press.
+    evs.clear();
+    stage.send(StageCtl::Pointer { output: 0, pos: [250.0, 456.0], kind: PointerCtl::Press { button: button::LEFT } });
+    stage.send(StageCtl::Pointer { output: 0, pos: [150.0, 256.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer { output: 0, pos: [150.0, 256.0], kind: PointerCtl::Release { button: button::LEFT } });
+    wait_box(&mut stage, toolbar, ([80.0, 256.0], [300.0, 40.0]), "moved by its body");
+    while let Some(e) = content.ui_rx.recv() {
+        evs.push(e);
+    }
+    assert!(!evs.iter().any(|e| matches!(e, UiEvent::Pointer { kind: PointerKind::Press { .. }, .. })), "the move's press stayed with the Stage: {evs:?}");
+    stage.stop().expect("clean stop");
+}

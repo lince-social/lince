@@ -957,6 +957,18 @@ differently from what it says; **interim** something that stands in until a late
   element that must never take the pointer publishes an empty map. The wheel passes over an item
   with no map, so the canvas still zooms over a field of unbuilt cards (H3).
 
+- **DS-29 — In edit mode a control keeps its press; `Mod` + drag moves anything** (Elements'
+  finding: the edit panel and the toolbar are ordinary elements, `05u` #38, and edit mode turned
+  every left press on an element into a move, so the panel's own buttons could not be pressed on
+  the real Stage). One rule for every element, with no class or placement distinction: in edit
+  mode a press on a control region (`CLICK`, `TEXT` or `FOCUSABLE`) reaches the control, also
+  inside the 12 px edge zone; a press anywhere else on the element — its body region, its title,
+  space it owns, or the box of an element with no map yet (DS-28) — moves it, and at its edges
+  resizes it. The pointer-move binding (`Mod` + left / right drag) moves or resizes any element
+  or window in both modes, whatever is under the pointer. Outside edit mode nothing changes. A
+  program's window shows the Stage no regions, so all of its surface is its program's: a plain
+  press reaches the program in both modes, and `Mod` + drag moves it.
+
 - **DS-30 — An overrun says where the time went** (the Program's stalls of 0.6–1.9 s in H3, whose
   frames recorded at most 18 ms of Stage CPU: the name of the handler alone could not tell work
   from waiting). The heartbeat keeps its thread's kernel id; while a unit is over its limit the

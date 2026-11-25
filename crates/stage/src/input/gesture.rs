@@ -1,14 +1,17 @@
-//! What a press starts, by mode (design: `05d` §3, from the product's rules).
+//! What a press starts, by mode (design: `05d` §3, from the product's rules; one rule for every
+//! element, `05u` #38 and DS-29).
 //!
 //! | Press | Normal mode | Edit mode |
 //! | --- | --- | --- |
 //! | Left, on uncovered background | pans | pans |
-//! | Left, on an item's content | goes to the content | near an edge or a corner (12 px, at most a quarter of the item): resizes, the opposite edge staying put; elsewhere moves the item |
+//! | Left, on a control of an element (a region that takes presses, text or focus) | goes to the control | the same |
+//! | Left, elsewhere on an element (its body, its title, space it owns) | goes to the content | near an edge or a corner (12 px, at most a quarter of the element): resizes, the opposite edge staying put; elsewhere moves the element |
+//! | Left, on a program's window | goes to the program | the same (the Stage sees no regions in it) |
 //! | Right, on an item | moves the item; the content's press is cancelled and focus cleared | the same |
 //! | Right, on background | pans | pans |
 //! | `Ctrl` + right | selects | selects |
 //! | A tiled item | not moved or resized by these gestures | the same |
-//! | `Mod` + left / right drag on an item or window | moves it / resizes it | the same |
+//! | `Mod` + left / right drag on any element or window | moves it / resizes it, whatever is under the pointer | the same |
 
 use lince_wire::{Mods, button};
 
@@ -26,8 +29,9 @@ pub enum Under {
     /// Uncovered canvas background.
     Background,
     /// An item (native or a window): its box size and the press point in its own space, in
-    /// item units, and how many item units one device pixel is.
-    Item { size: [f32; 2], at: [f32; 2], units_per_px: f32, tiled: bool, window: bool },
+    /// item units, and how many item units one device pixel is. `control`: the press is on a
+    /// region that takes presses, text or focus (`CLICK`, `TEXT`, `FOCUSABLE`).
+    Item { size: [f32; 2], at: [f32; 2], units_per_px: f32, tiled: bool, window: bool, control: bool },
 }
 
 /// Edges a resize moves.
@@ -85,7 +89,7 @@ pub fn decide(mode: Mode, btn: u32, mods: Mods, under: Under) -> Gesture {
             button::LEFT | button::RIGHT | button::MIDDLE => Gesture::Pan,
             _ => Gesture::Nothing,
         },
-        Under::Item { size, at, units_per_px, tiled, window } => {
+        Under::Item { size, at, units_per_px, tiled, window, control } => {
             if btn == button::RIGHT && ctrl {
                 return Gesture::Select;
             }
@@ -110,7 +114,9 @@ pub fn decide(mode: Mode, btn: u32, mods: Mods, under: Under) -> Gesture {
                         Gesture::Move
                     }
                 }
-                button::LEFT if mode == Mode::Edit && !tiled && !window => match edges_at(size, at, units_per_px) {
+                // In edit mode a control still takes its press (an edit panel's buttons are an
+                // element's controls like any other); the rest of the element moves or resizes it.
+                button::LEFT if mode == Mode::Edit && !tiled && !window && !control => match edges_at(size, at, units_per_px) {
                     0 => Gesture::Move,
                     e => Gesture::Resize(e),
                 },
@@ -151,7 +157,11 @@ mod tests {
     use super::*;
 
     fn item(at: [f32; 2]) -> Under {
-        Under::Item { size: [320.0, 96.0], at, units_per_px: 1.0, tiled: false, window: false }
+        Under::Item { size: [320.0, 96.0], at, units_per_px: 1.0, tiled: false, window: false, control: false }
+    }
+
+    fn control(at: [f32; 2]) -> Under {
+        Under::Item { size: [320.0, 96.0], at, units_per_px: 1.0, tiled: false, window: false, control: true }
     }
 
     #[test]
@@ -174,9 +184,30 @@ mod tests {
         assert_eq!(decide(Mode::Normal, button::RIGHT, ctrl, Under::Background), Select);
         assert_eq!(decide(Mode::Normal, button::LEFT, logo, item([100.0, 40.0])), Move);
         assert_eq!(decide(Mode::Normal, button::RIGHT, logo, item([300.0, 80.0])), Resize(edges::RIGHT | edges::BOTTOM));
-        let tiled = Under::Item { size: [320.0, 96.0], at: [2.0, 2.0], units_per_px: 1.0, tiled: true, window: false };
+        let tiled = Under::Item { size: [320.0, 96.0], at: [2.0, 2.0], units_per_px: 1.0, tiled: true, window: false, control: false };
         assert_eq!(decide(Mode::Edit, button::LEFT, none, tiled), Content, "a tiled item is not resized");
         assert_eq!(decide(Mode::Normal, button::RIGHT, none, tiled), Nothing, "nor moved");
+    }
+
+    #[test]
+    fn in_edit_mode_a_control_takes_its_press_and_mod_drag_moves_whatever_is_under_the_pointer() {
+        let none = Mods::default();
+        let logo = Mods(Mods::SUPER);
+        use Gesture::*;
+        // A control takes the press in both modes, even inside the edge zone.
+        assert_eq!(decide(Mode::Edit, button::LEFT, none, control([100.0, 40.0])), Content);
+        assert_eq!(decide(Mode::Edit, button::LEFT, none, control([2.0, 40.0])), Content, "a control at the edge");
+        assert_eq!(decide(Mode::Normal, button::LEFT, none, control([100.0, 40.0])), Content);
+        // The body moves or resizes the element in edit mode only.
+        assert_eq!(decide(Mode::Edit, button::LEFT, none, item([100.0, 40.0])), Move);
+        assert_eq!(decide(Mode::Edit, button::LEFT, none, item([2.0, 40.0])), Resize(edges::LEFT));
+        assert_eq!(decide(Mode::Normal, button::LEFT, none, item([100.0, 40.0])), Content);
+        // Mod + drag over a control, or over a program's window: moves, or resizes.
+        assert_eq!(decide(Mode::Normal, button::LEFT, logo, control([100.0, 40.0])), Move);
+        assert_eq!(decide(Mode::Edit, button::RIGHT, logo, control([300.0, 80.0])), Resize(edges::RIGHT | edges::BOTTOM));
+        let window = Under::Item { size: [320.0, 96.0], at: [100.0, 40.0], units_per_px: 1.0, tiled: false, window: true, control: false };
+        assert_eq!(decide(Mode::Edit, button::LEFT, none, window), Content, "a window's surface is the program's");
+        assert_eq!(decide(Mode::Edit, button::LEFT, logo, window), Move);
     }
 
     #[test]

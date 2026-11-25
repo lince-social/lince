@@ -1061,7 +1061,10 @@ impl<H: Host> Stage<H> {
             Hit::Item { row, local, .. } | Hit::Window { row, local, .. } => {
                 let h = self.shell.placements.half_ext[row as usize];
                 let s = self.shell.placements.resolved[row as usize].scale;
-                Under::Item { size: [2.0 * h[0], 2.0 * h[1]], at: local, units_per_px: 1.0 / (ppu * s).max(1e-6), tiled: false, window: matches!(hit, Hit::Window { .. }) }
+                // A region that takes presses, text or focus is a control: it keeps its press in
+                // edit mode (DS-29).
+                let control = matches!(hit, Hit::Item { region: Some((_, _, flags, ..)), .. } if flags & (hit_flags::CLICK | hit_flags::TEXT | hit_flags::FOCUSABLE) != 0);
+                Under::Item { size: [2.0 * h[0], 2.0 * h[1]], at: local, units_per_px: 1.0 / (ppu * s).max(1e-6), tiled: false, window: matches!(hit, Hit::Window { .. }), control }
             }
         };
         let g = gesture::decide(self.seat.mode, btn, self.seat.mods, under);

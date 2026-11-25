@@ -955,7 +955,15 @@ differently from what it says; **interim** something that stands in until a late
   is hit over its whole box as its body (`region: None`, node 0): it can be pressed, moved and
   resized. Only an item whose own map leaves an area without a region lets points through there; an
   element that must never take the pointer publishes an empty map. The wheel passes over an item
-  with no map, so the canvas still zooms over a field of unbuilt cards (H3).
+  with no map, so the canvas still zooms over a field of unbuilt cards (H3). **Extended**
+  (Content's request: a card built once and then released publishes an empty map, which left it
+  transparent, so a card once Live could not be picked up at the overview while a never-built one
+  could): an item its view draws below Live is its body too, since the view draws its summary or
+  proxy and none of its controls. It is hit with `region: None` wherever its last map takes the
+  pointer, and over its whole box when that map is empty or absent; the wheel passes over it. A
+  frame stays a frame (an Area's band keeps its interior to the canvas, so a pan inside a relation
+  Area at the overview still pans), and a map of `PASS` regions only stays transparent. Content
+  needs no marker for an unbuilt item.
 
 - **DS-29 — In edit mode a control keeps its press; `Mod` + drag moves anything** (Elements'
   finding: the edit panel and the toolbar are ordinary elements, `05u` #38, and edit mode turned
@@ -979,6 +987,16 @@ differently from what it says; **interim** something that stands in until a late
   (on the compose path only the queue lock, shared with the present thread), in `ioctl` or
   `ppoll` a GPU fence, state `D` with major faults the disk. The thread's stack is still not
   captured; these reads cost nothing until a unit overruns.
+
+- **DS-31 — Demand says whether it comes from motion** (Content's request: it dwells before
+  building Live content only while things move). `UiEvent::Demand` carries `moving`: the change
+  comes from motion in the frame that produced it — the view's camera moved since its last
+  classification (a pan, a zoom, a glide) with the same workspace and output rectangle, or the
+  row's placement did (its layout or physics glides it, `GLIDE`, or it is not where this view last
+  saw it). It is false for a reveal or a visibility change, a workspace switch, a pin, a newly
+  declared element, an output resize, and a row shown again where it was. Each view keeps where it
+  last saw each row and the workspace, rectangle and camera of its last classification. Spatial
+  views say `false` for now (render's, when their camera reports motion).
 
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 

@@ -557,14 +557,30 @@ impl<H: Host> Stage<H> {
             match pl.content[i] {
                 ContentRef::Window(window) => return Some(Hit::Window { view, world, row, window, local }),
                 ContentRef::Native(item) => {
-                    let Some(map) = self.items.get(item as usize).and_then(|it| it.hits.for_flipped(flipped)) else {
-                        // No hit map yet (a card at the overview, not built): its box is its body,
-                        // so it can be pressed and picked up. The wheel passes over it, so the
-                        // canvas zooms over a field of unbuilt cards (DS-28).
-                        if wheel {
-                            continue;
+                    let map = self.items.get(item as usize).and_then(|it| it.hits.for_flipped(flipped));
+                    // An item the view draws below Live shows its summary or its proxy, not the
+                    // content its map describes, and an item with no map was never built: either
+                    // way it is its body, with no controls on screen (DS-28). It is opaque
+                    // wherever its last map takes the pointer, and over its whole box when that
+                    // map is empty or absent (an unbuilt or a released card can be picked up at
+                    // the overview); a frame, as an Area's band, stays a frame. The wheel passes
+                    // over it, so the canvas zooms over a field of cards.
+                    let below_live = self.shell.views[view as usize].level_of(row) < Lod::Live;
+                    let map = match map {
+                        Some(map) if !below_live => map,
+                        _ => {
+                            if wheel {
+                                continue;
+                            }
+                            let body = match map {
+                                Some(map) if !map.is_empty() => self.region_at(map, local, false, held).is_some(),
+                                _ => true,
+                            };
+                            if !body {
+                                continue;
+                            }
+                            return Some(Hit::Item { view, world, row, item, region: None, local });
                         }
-                        return Some(Hit::Item { view, world, row, item, region: None, local });
                     };
                     let region = if wheel { self.region_at(map, local, true, None).or_else(|| self.region_at(map, local, false, None)) } else { self.region_at(map, local, false, held) };
                     // A native item is transparent wherever its hit map has no region: the test

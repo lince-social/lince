@@ -143,8 +143,12 @@ pub enum UiEvent {
     Command { seq: InputSeq, item: Option<ItemId>, command: u32 },
     /// A placement crossed Areas of Influence (from Dynamics, translated to the item).
     Area { item: ItemId, change: AreaChange },
-    /// What the views ask of an item's content: the maximum level over all views.
-    Demand { item: ItemId, level: Lod, scale: f32 },
+    /// What the views ask of an item's content: the maximum level over all views. `moving`: the
+    /// change comes from motion in the frame that produced it — the view's camera moved (a pan, a
+    /// zoom, a glide) or the item's placement did (a layout, physics). False for a reveal or a
+    /// visibility change, a workspace switch, a pin, a newly declared element, an output resize,
+    /// or an item shown again where it was (stage DS-31).
+    Demand { item: ItemId, level: Lod, scale: f32, moving: bool },
     /// The box an item is laid out for, in logical px. Content states the serial it laid out for
     /// in `ItemUpdate::size_serial`; until content for the newest serial arrives the Stage draws
     /// the old chunks, anchored (02c §6.2).

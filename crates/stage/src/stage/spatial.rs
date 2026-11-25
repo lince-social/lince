@@ -422,7 +422,7 @@ impl<H: Host> Stage<H> {
                 && let ContentRef::Native(item) = self.shell.placements.content[slot]
             {
                 self.row_demand[slot] = level as u8;
-                self.links.ui_tx.send(UiEvent::Demand { item, level, scale: 1.0 });
+                self.links.ui_tx.send(UiEvent::Demand { item, level, scale: 1.0, moving: false });
                 self.counters.demand_events += 1;
             }
         }

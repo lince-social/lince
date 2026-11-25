@@ -20,7 +20,7 @@ threads). Shared with render, additive edits only: `src/lib.rs`, `src/stage/mod.
 | Area | Where | State |
 | --- | --- | --- |
 | Keyboard: the Stage's xkb state, compose, repeat; the nested host's own `wl_seat` | `input/keyboard.rs`, `host/seat.rs`, `stage/input.rs` | built, tested (`tests/keyboard_null.rs`); DS-1–DS-6 |
-| Hit testing, presses by mode, implicit grabs, two hit maps per item (C12.3 "which map"); an item with no map is opaque over its box; in edit mode a control keeps its press | `stage/input.rs`, `input/hits.rs`, `input/gesture.rs` | built, tested (`tests/input_null.rs`, `tests/elements_null.rs`); D-74, D-75, DS-28, DS-29 |
+| Hit testing, presses by mode, implicit grabs, two hit maps per item (C12.3 "which map"); an item with no map, or drawn below Live, is its body; in edit mode a control keeps its press | `stage/input.rs`, `input/hits.rs`, `input/gesture.rs` | built, tested (`tests/input_null.rs`, `tests/elements_null.rs`); D-74, D-75, DS-28, DS-29 |
 | The router: ordered input, Content hand-offs, the barrier (C12.2) | `input/route.rs` | built, model-tested |
 | The wheel: native scrollers, `WHEEL` regions, zoom ×1.2 about the pointer, full scroll frames | `stage/input.rs`, `input/camera.rs` | built, tested; D-76, DS-4, DS-7 |
 | Focus slide (camera-follow) centred in the work rectangle | `stage/input.rs`, `shell/screen.rs` | built, tested; D-77, DS-16 |
@@ -32,7 +32,7 @@ threads). Shared with render, additive edits only: `src/lib.rs`, `src/stage/mod.
 | Elements Content declares itself: `UiEvent::ItemBlock`, `ShellRequest::Declare` | `shell/declare.rs` | built, tested (`tests/shell_null.rs`); DS-17 |
 | The physical session's host events (KMS host P-1 … P-10): presentable, output changed, session, touch, tablet, lid, cursor-only commits' Stage side, VT switch, LEDs, vblank time | `host/mod.rs`, `stage/input.rs` (`host_event`) | built, tested (`tests/host_null.rs`); DS-20; the clock side of cursor-only commits is render's |
 | Held-back geometry: a press reads what its output shows (C12.3) | `input/held.rs`, `stage/input.rs` | built, tested (`tests/input_null.rs`); DS-21; Dynamics poses sampled in compose wait for render's hook |
-| Demand during motion: nearest first, Live only at rest and inside the core; sent again when the scale moves at the same level | `shell/view.rs` | built, tested (unit); DS-22, DS-27 (compose forwards `rescale`) |
+| Demand during motion: nearest first, Live only at rest and inside the core; sent again when the scale moves at the same level; says whether it comes from motion | `shell/view.rs` | built, tested (unit); DS-22, DS-27, DS-31 |
 | Input-to-frame latency traces, split by stage | `input/latency.rs`, `stage/input.rs` | built, tested (`tests/latency_null.rs`); measured on the null host; DS-23 |
 | Watchdog: each overrun says where the thread's time went (CPU, run queue, blocked, major faults) and what it was doing at each look (running, or asleep in which kernel function and system call) | `watchdog.rs`, `lince_wire::watchdog` | built, tested (unit); D-78, DS-30 |
 | The `Camera` request by element and the zoom report by canvas workspace | `stage/input.rs` | built, tested (`tests/shell_null.rs`); DS-25 |

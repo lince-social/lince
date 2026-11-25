@@ -110,6 +110,12 @@ pub struct DemandChange {
     /// The level is the same as last reported; the content scale moved by a quarter or more, or
     /// across a power of two (DS-27): Content may want to build a sharper or a lighter picture.
     pub rescale: bool,
+    /// The change comes from motion (DS-31): the view's camera moved since the last
+    /// classification (a pan, a zoom, a glide), or the row's placement did (a layout or physics
+    /// moving it, `GLIDE`, or a position different from the one this view last saw). Not for a
+    /// reveal, a visibility change, a workspace switch, a pin, a new element, a resize of the
+    /// output, or a row shown again where it was.
+    pub moving: bool,
 }
 
 /// Whether a content scale moved far enough from the one last reported to tell Content again at
@@ -160,6 +166,11 @@ pub struct View {
     demand: Vec<u8>,
     /// The content scale last reported with each row's demand.
     demand_scale: Vec<f32>,
+    /// Where this view last saw each row (NaN: never), to tell a row a layout moved (DS-31).
+    seen_pos: Vec<[f64; 2]>,
+    /// The workspace, target and camera at the last classification: a camera that changed with
+    /// neither of the others is motion.
+    classified: Option<(u8, IRect, FlatCamera)>,
     /// Visibility bits per row.
     vis: Vec<u64>,
     /// Region for which `visible` is valid.
@@ -199,6 +210,8 @@ impl View {
             level: Vec::new(),
             demand: Vec::new(),
             demand_scale: Vec::new(),
+            seen_pos: Vec::new(),
+            classified: None,
             vis: Vec::new(),
             fat_bounds: DRect::default(),
             classified_zoom: 0.0,
@@ -331,7 +344,18 @@ impl View {
             self.level.resize(rows, Lod::Hidden as u8);
             self.demand.resize(rows, Lod::Hidden as u8);
             self.demand_scale.resize(rows, 0.0);
+            self.seen_pos.resize(rows, [f64::NAN; 2]);
         }
+        // The camera moved, not jumped with a workspace switch or an output resize.
+        let camera_moved = self.classified.is_some_and(|(ws, target, cam)| ws == self.workspace && target == self.target && cam != self.camera);
+        // A row moves when its layout or physics glides it, or when it is not where this view
+        // last saw it (a jump by a layout); a row seen for the first time does not.
+        let row_moved = |seen: &mut [f64; 2], i: usize| {
+            let p = pl.resolved[i].pos;
+            let jumped = !seen[0].is_nan() && (seen[0] != p[0] || seen[1] != p[1]);
+            *seen = [p[0], p[1]];
+            jumped || pl.motion_flags[i] & root_flags::GLIDE != 0
+        };
         scan_visible(&pl.bx0, &pl.by0, &pl.bx1, &pl.by1, members, &fat, &mut self.vis);
 
         // Walk the stacking order: `visible` comes out z-ordered.
@@ -351,6 +375,7 @@ impl View {
             let e = self.camera.zoom as f32 * scale;
             let f = pl.flags[i];
             let prev = Lod::from_u8(self.level[i]);
+            let moving = camera_moved || row_moved(&mut self.seen_pos[i], i);
             let lod = classify(prev, s_w, s_h, e, f & pl_flags::HIDDEN != 0, f & pl_flags::MUST_BE_LIVE != 0, self.live_bias);
             self.level[i] = lod as u8;
             let prev_demand = Lod::from_u8(self.demand[i]);
@@ -359,20 +384,20 @@ impl View {
             // 150 ms) or one just outside the core is not promoted to Live: it asks for its
             // summary meanwhile, and is promoted when it settles in view.
             if want == Lod::Live && prev_demand != Lod::Live {
-                let moving = pl.motion_flags[i] & root_flags::GLIDE != 0;
+                let gliding = pl.motion_flags[i] & root_flags::GLIDE != 0;
                 let in_core = pl.bx1[i] >= core.x0 && pl.bx0[i] <= core.x1 && pl.by1[i] >= core.y0 && pl.by0[i] <= core.y1;
-                if moving || !in_core {
+                if gliding || !in_core {
                     want = Lod::Summary;
                 }
             }
             if want != prev_demand {
                 self.demand[i] = want as u8;
                 self.demand_scale[i] = e;
-                demand_out.push(DemandChange { row: r, level: want, scale: e, rescale: false });
+                demand_out.push(DemandChange { row: r, level: want, scale: e, rescale: false, moving });
             } else if want >= Lod::Summary && rescaled(self.demand_scale[i], e) {
                 // The same level at a different enough scale (zooming within Live).
                 self.demand_scale[i] = e;
-                demand_out.push(DemandChange { row: r, level: want, scale: e, rescale: true });
+                demand_out.push(DemandChange { row: r, level: want, scale: e, rescale: true, moving });
             }
             if lod != Lod::Hidden {
                 self.scratch.push(VisRow { row: r, lod, occluded: false });
@@ -385,7 +410,8 @@ impl View {
                 self.demand[i] = Lod::Hidden as u8;
                 self.level[i] = Lod::Hidden as u8;
                 self.demand_scale[i] = 0.0;
-                demand_out.push(DemandChange { row: v.row, level: Lod::Hidden, scale: 0.0, rescale: false });
+                let moving = camera_moved || row_moved(&mut self.seen_pos[i], i);
+                demand_out.push(DemandChange { row: v.row, level: Lod::Hidden, scale: 0.0, rescale: false, moving });
             }
         }
 
@@ -406,8 +432,15 @@ impl View {
         }
         self.fat_bounds = fat;
         self.classified_zoom = self.camera.zoom;
+        self.classified = Some((self.workspace, self.target, self.camera));
         self.placements_changed = false;
         changed
+    }
+
+    /// The level row `row` had at this view's last classification: what the view draws it as
+    /// (`Hidden` if it never classified it).
+    pub fn level_of(&self, row: Row) -> Lod {
+        self.level.get(row as usize).map_or(Lod::Hidden, |&l| Lod::from_u8(l))
     }
 
     /// Demand this view last reported for a row.
@@ -698,7 +731,47 @@ mod tests {
         assert!(v.update(&pl, &members, &z, |_| None, &mut demand));
         assert!(v.list_dirty);
         assert_eq!(v.visible.len(), 999);
-        assert_eq!(demand, vec![DemandChange { row: 17, level: Lod::Hidden, scale: 0.0, rescale: false }]);
+        assert_eq!(demand, vec![DemandChange { row: 17, level: Lod::Hidden, scale: 0.0, rescale: false, moving: true }], "a layout moved it out");
+    }
+
+    #[test]
+    fn demand_says_whether_it_comes_from_motion() {
+        let (mut pl, members, z) = grid(1000);
+        let mut v = view_over(40.0, 0.164);
+        let mut demand = Vec::new();
+        // First sight of every row: not motion.
+        v.update(&pl, &members, &z, |_| None, &mut demand);
+        assert!(demand.len() == 1000 && demand.iter().all(|d| !d.moving));
+        // Hidden, then shown again where it was: not motion.
+        pl.flags[5] |= pl_flags::HIDDEN;
+        demand.clear();
+        v.placements_changed = true;
+        v.update(&pl, &members, &z, |_| None, &mut demand);
+        assert_eq!(demand.iter().map(|d| (d.row, d.level, d.moving)).collect::<Vec<_>>(), vec![(5, Lod::Hidden, false)]);
+        pl.flags[5] &= !pl_flags::HIDDEN;
+        demand.clear();
+        v.placements_changed = true;
+        v.update(&pl, &members, &z, |_| None, &mut demand);
+        assert_eq!(demand.iter().map(|d| (d.row, d.level, d.moving)).collect::<Vec<_>>(), vec![(5, Lod::Summary, false)]);
+        // The output shrinks (the camera stays): the rows it leaves out are not motion.
+        v.target = IRect::from_size(960, 540);
+        demand.clear();
+        v.placements_changed = true;
+        v.update(&pl, &members, &z, |_| None, &mut demand);
+        assert!(!demand.is_empty() && demand.iter().all(|d| d.level == Lod::Hidden && !d.moving), "{:?}", &demand[..3.min(demand.len())]);
+        // A zoom: every change it brings is motion.
+        v.set_zoom(0.5, 1);
+        demand.clear();
+        v.update(&pl, &members, &z, |_| None, &mut demand);
+        assert!(!demand.is_empty() && demand.iter().all(|d| d.moving));
+        // Physics glides a row (still where it was): its change is motion, at rest it is not.
+        let r = v.visible[0].row;
+        pl.motion_flags[r as usize] |= root_flags::GLIDE;
+        pl.flags[r as usize] |= pl_flags::HIDDEN;
+        demand.clear();
+        v.placements_changed = true;
+        v.update(&pl, &members, &z, |_| None, &mut demand);
+        assert_eq!(demand.iter().map(|d| (d.row, d.moving)).collect::<Vec<_>>(), vec![(r, true)]);
     }
 
     #[test]

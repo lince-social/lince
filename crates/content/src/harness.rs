@@ -138,7 +138,7 @@ impl StageDouble {
     pub fn place(&mut self, item: ItemId, pos: [f32; 2], size: [f32; 2], level: Lod) {
         self.items.insert(item, StageItem { pos, size, serial: 1, level, demand_scale: 1.0, ..Default::default() });
         self.queue.push_back(UiEvent::Configure { item, size_serial: 1, size, px_per_logical: 1.0 });
-        self.queue.push_back(UiEvent::Demand { item, level, scale: 1.0 });
+        self.queue.push_back(UiEvent::Demand { item, level, scale: 1.0, moving: false });
     }
 
     /// A user resize: a new size serial (`05e` §6).
@@ -156,7 +156,7 @@ impl StageDouble {
         if let Some(it) = self.items.get_mut(&item) {
             it.level = level;
         }
-        self.queue.push_back(UiEvent::Demand { item, level, scale: 1.0 });
+        self.queue.push_back(UiEvent::Demand { item, level, scale: 1.0, moving: false });
     }
 
     pub fn send(&mut self, ev: UiEvent) {
@@ -297,7 +297,7 @@ impl StageDouble {
                     if let Some(it) = self.items.get_mut(&id) {
                         it.demand_scale = self.zoom;
                     }
-                    self.queue.push_back(UiEvent::Demand { item: id, level, scale: self.zoom });
+                    self.queue.push_back(UiEvent::Demand { item: id, level, scale: self.zoom, moving: false });
                 }
             }
         }
@@ -328,7 +328,7 @@ impl StageDouble {
                 if let Some(it) = self.items.get_mut(&id) {
                     it.demand_scale = zoom;
                 }
-                self.queue.push_back(UiEvent::Demand { item: id, level, scale: zoom });
+                self.queue.push_back(UiEvent::Demand { item: id, level, scale: zoom, moving: false });
             }
         }
     }

@@ -530,3 +530,55 @@ fn an_item_without_a_hit_map_is_opaque_over_its_box_but_lets_the_wheel_zoom() {
     wait(&mut stage, "zoomed", |s| (s.probe(0).expect("probe").zoom - 1.2).abs() < 1e-9);
     stage.stop().expect("clean stop");
 }
+
+#[test]
+fn below_live_an_item_is_its_body_where_its_map_takes_the_pointer_and_over_its_box_when_the_map_is_empty() {
+    let (mut stage, mut content, item) = start();
+    let presses = |content: &mut ContentEnds| events(content, Duration::from_millis(300), |_| false).into_iter().filter_map(|e| match e {
+        UiEvent::Pointer { item: i, node, kind: PointerKind::Press { .. }, .. } => Some((i, node)),
+        _ => None,
+    }).collect::<Vec<_>>();
+    let click = |stage: &mut StageHandle, pos: [f64; 2]| {
+        stage.send(StageCtl::Pointer { output: 0, pos, kind: PointerCtl::Press { button: button::LEFT } });
+        stage.send(StageCtl::Pointer { output: 0, pos, kind: PointerCtl::Release { button: button::LEFT } });
+    };
+    let shown = |stage: &mut StageHandle, turn: u64| {
+        wait(stage, "the map reached the screen", |s| {
+            s.send(StageCtl::Redraw { output: 0 });
+            hit_probe(s, item).flipped_turn[0] >= turn
+        });
+    };
+    send_txn(&mut content, 1, 0, |t| t.items.push(ItemUpdate { item, hit: Some(map(3)), ..Default::default() }));
+    shown(&mut stage, 1);
+    // Live (zoom 1): the button (device 320–380, 210–240) takes its press.
+    click(&mut stage, [350.0, 225.0]);
+    assert_eq!(presses(&mut content), vec![(item, NodeRef(7))]);
+    // Zoom 0.3 (under Live's 0.36 on the way down): the card is drawn as its summary (60 × 30 px
+    // at 370–430, 225–255). Where the button was, the press is the card's body: controls are not
+    // on screen below Live.
+    stage.send(StageCtl::Camera { view: 0, centre: [0.0, 0.0], zoom: 0.3 });
+    assert!(stage.settle(Duration::from_millis(30), Duration::from_secs(3)), "zoomed out");
+    click(&mut stage, [385.0, 235.0]);
+    assert_eq!(presses(&mut content), vec![(item, NodeRef(0))]);
+    // Released: an empty map. Below Live the card is still its body over its whole box.
+    send_txn(&mut content, 2, 0, |t| t.items.push(ItemUpdate { item, hit: Some(Arc::new(HitMap::empty())), ..Default::default() }));
+    shown(&mut stage, 2);
+    click(&mut stage, [400.0, 240.0]);
+    assert_eq!(presses(&mut content), vec![(item, NodeRef(0))]);
+    // A frame (an Area's band, 10 units): below Live its interior still lets the press through to
+    // the canvas, which pans.
+    let band = |r: [f32; 4]| HitRegion::rect(r, NodeRef(1), 1, hit_flags::DRAG, CursorShape::Default);
+    let frame = HitMap::new(vec![band([0.0, 0.0, 200.0, 10.0]), band([0.0, 90.0, 200.0, 10.0]), band([0.0, 10.0, 10.0, 80.0]), band([190.0, 10.0, 10.0, 80.0])]);
+    send_txn(&mut content, 3, 0, |t| t.items.push(ItemUpdate { item, hit: Some(Arc::new(frame)), ..Default::default() }));
+    shown(&mut stage, 3);
+    stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 240.0], kind: PointerCtl::Press { button: button::LEFT } });
+    stage.send(StageCtl::Pointer { output: 0, pos: [440.0, 240.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer { output: 0, pos: [440.0, 240.0], kind: PointerCtl::Release { button: button::LEFT } });
+    wait(&mut stage, "panned through the frame's interior", |s| s.probe(0).expect("probe").centre[0] < -50.0);
+    assert!(stage.settle(Duration::from_millis(30), Duration::from_secs(3)), "the pan reached the screen");
+    assert_eq!(presses(&mut content), vec![], "the interior took no press");
+    // ...while its band is the body: 40 px to the right, the left band is at x 410–413.
+    click(&mut stage, [411.5, 240.0]);
+    assert_eq!(presses(&mut content).len(), 1, "the band is the body");
+    stage.stop().expect("clean stop");
+}

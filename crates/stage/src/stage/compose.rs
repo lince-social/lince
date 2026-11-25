@@ -246,7 +246,7 @@ impl<H: Host> Stage<H> {
                             }
                         }
                         self.row_demand[slot] = level as u8;
-                        self.links.ui_tx.send(UiEvent::Demand { item, level, scale: d.scale });
+                        self.links.ui_tx.send(UiEvent::Demand { item, level, scale: d.scale, moving: d.moving });
                         self.counters.demand_events += 1;
                     }
                 }

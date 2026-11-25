@@ -261,7 +261,7 @@ fn releasing_an_item_returns_everything() {
     assert!(d.c.w.items[&1].is_live(), "still live during the grace");
     // The grace runs out.
     d.c.w.items.get_mut(&1).unwrap().release_at = Some(0);
-    d.send(UiEvent::Demand { item: 1, level: Lod::Summary, scale: 1.0 });
+    d.send(UiEvent::Demand { item: 1, level: Lod::Summary, scale: 1.0, moving: false });
     d.pump();
     d.pump();
     assert!(!d.c.w.items[&1].is_live());

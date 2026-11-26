@@ -298,3 +298,62 @@ fn content_is_dragged_out_through_the_real_stage() {
     stage.stop().unwrap();
     content.join().unwrap();
 }
+
+/// Builds come nearest the view's centre first (C-60 with stage DS-22): the Stage sends a view
+/// pass's demands sorted by distance from the camera's centre, and Content builds a burst of Live
+/// demands in that order. A grid of 45 cards appearing at once is built from the centre outwards.
+#[test]
+fn a_burst_of_cards_is_built_from_the_views_centre_outwards() {
+    use std::sync::{Arc, Mutex};
+    let fonts = lince_stage::text::font::ui_font_db().unwrap();
+    let (stage_ends, content_ends, _dyn) = lince_wire::channels().unwrap();
+    let cfg = NullStageConfig { fonts: Some(fonts.clone()), ..NullStageConfig::default() };
+    // Nine columns and five rows of 80 × 60 cards, 90 and 70 apart, centred on the camera.
+    let (stage, grants, cards) = spawn_null(cfg, stage_ends, |stage| {
+        let ws = stage.add_workspace();
+        let view = stage.add_view(0, ws);
+        stage.set_camera(view, [400.0, 240.0], 1.0);
+        let mut cards = Vec::new();
+        for r in 0..5 {
+            for c in 0..9 {
+                let at = [400.0 + (c as f64 - 4.0) * 90.0, 240.0 + (r as f64 - 2.0) * 70.0];
+                let id = stage.add_item(ws, Pose::flat(at[0], at[1]), [40.0, 30.0, 0.0], rgba(40, 44, 60, 255), Authority::Authored).unwrap();
+                cards.push((id, at));
+            }
+        }
+        cards
+    })
+    .expect("the null host starts");
+    let built: Arc<Mutex<Vec<u32>>> = Arc::default();
+    let b2 = built.clone();
+    let ids: Vec<u32> = cards.iter().map(|c| c.0).collect();
+    let content = std::thread::spawn(move || {
+        let mut c = Content::new(grants, fonts).expect("content");
+        let ink = TextStyle { face: 0, size: 12.0, line_height: 1.3, colour: rgba(24, 26, 32, 255) };
+        for id in ids {
+            let b3 = b2.clone();
+            c.w.add_item(id, &format!("Card {id}"), Rc::new(move |w: &mut World, item, root| {
+                b3.lock().unwrap().push(item);
+                w.label(root, LayoutStyle::default().pad(4.0), ink, &format!("Card {item}"));
+            }));
+        }
+        c.run(content_ends, None);
+    });
+    for _ in 0..1000 {
+        if built.lock().unwrap().len() >= cards.len() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let order = built.lock().unwrap().clone();
+    stage.stop().unwrap();
+    content.join().unwrap();
+    assert_eq!(order.len(), cards.len(), "every card built");
+    let dist = |id: u32| {
+        let at = cards.iter().find(|c| c.0 == id).unwrap().1;
+        ((at[0] - 400.0).powi(2) + (at[1] - 240.0).powi(2)).sqrt()
+    };
+    let d: Vec<f64> = order.iter().map(|&id| dist(id)).collect();
+    assert_eq!(d[0], 0.0, "the centre's card first: {d:?}");
+    assert!(d.windows(2).all(|p| p[0] <= p[1] + 1e-6), "from the centre outwards: {d:?}");
+}

@@ -205,10 +205,15 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
 
 1. When render lands `SurfaceEvent::WindowOutputs { window, outputs, scale_120 }`: in the glue,
    `set_surface_outputs(root, outputs)` and `set_surface_scale(root, scale_120 / 120)` for the
-   window (`by_stage`), and remove the temporary wildcard arm in `surface_events`.
-2. Render's coming glue items, routed by `main`: cursor surfaces with a hotspot (render adds the
-   `cursor_hotspot` line to the glue's `surfaces::Commit` itself), the parent's MSC on the nested
-   host — then rerun mpv nested (`measure-harness.sh … --clients mpv --modes niri,idle --scope`).
+   window (`by_stage`), and remove the temporary wildcard arm in `surface_events` (4496a1fb).
+2. **Rerun mpv nested, idle and panning** (render's 432f94be: on the nested host programs'
+   feedback carries the parent's own vblank `seq`): build lince-next (after the Program's
+   `window.rs` hunk compiles), then `nix develop .#interface -c crates/compositor/scripts/
+   measure-harness.sh <out> <lince-next> --runs 3 --seconds 8 --clients mpv,probe --modes
+   niri,idle,pan --scope`; last time 2 late intervals per 8 s, jitter 0.08 (Niri 0, 0.04). Check
+   that the probe's `seq` gaps (`summarize-harness.py --classify`, `missed_refreshes`) now match
+   the late intervals. Render also adds the `cursor_hotspot` line to the glue's `surfaces::Commit`
+   itself (programs' cursor surfaces).
 3. The Program's line in `window.rs`: fill `Programs::file_grants()` with `engine.file_grants`
    when the backend opens (then remove the `allow(dead_code)` on it); then an end-to-end drop of
    a granted file into a program (a native card's `DragOut` in a null-Stage test).

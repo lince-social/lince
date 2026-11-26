@@ -188,12 +188,12 @@ windows in the selection, the edit panel and the delete dialog (Content and Elem
 ## Stage · render
 
 **Paths:** `src/gpu/**`, `src/present/**`, `src/text/**`, `src/scene/**`, `src/stage/compose.rs`,
-`src/stage/windows.rs`, `src/stage/{gfx,images,capture,spatial}.rs`, `src/surfaces.rs`,
+`src/stage/windows.rs`, `src/stage/{gfx,images,capture,spatial,titles}.rs`, `src/surfaces.rs`,
 `shaders/**`, `src/proof/**`, `src/bin/**`, `src/measure/**`, `scripts/**`, the `*_gpu` tests,
 `images_null`, `capture_null`, `held_null`, `explicit_sync_null`, `text_quiet_null`,
-`cursor_null`, `planes_null`, `spatial_null`, `ready_null`, `pacing_null`. Shared files as above:
-exact-string edits only, commits through a private index (`07` §5). Decisions DR-1–DR-62 in
-[`DECISIONS.md`](DECISIONS.md).
+`cursor_null`, `planes_null`, `spatial_null`, `ready_null`, `pacing_null`, `titles_null`. Shared
+files as above: exact-string edits only, commits through a private index (`07` §5). Decisions
+DR-1–DR-63 in [`DECISIONS.md`](DECISIONS.md).
 
 **Priorities (the owner, 25 November evening):** 60 Hz only for now (not 120 Hz and above);
 programs' windows keep their native performance (`05-staged-plan.md`, "Programs' windows keep their
@@ -250,7 +250,7 @@ program-surface path, program windows in the suite at 60 Hz, then start-up and t
 | **A frame's completion on one timeline semaphore (DR-60):** every submission signals the frames' timeline at its serial; exported once as a syncobj, it rings one edge-triggered eventfd per armed point (`SYNCOBJ_EVENTFD`), and the Stage reads the value (`vkGetSemaphoreCounterValue`) to complete every frame up to it; the sync file stays for scan-out buffers and as the fallback (`LINCE_STAGE_FENCE_WATCH=sync-file`); no second fence reset; the deadline skipped where the driver ignores it (i915) | `gpu/fence.rs`, `gpu/frame.rs` (`FrameFence`, `SubmitInfo::sync_file`), `gpu/syncobj.rs`, `gpu/device.rs` (`timeline_export`), `stage/gfx.rs`, `stage/compose.rs`, shared `stage/mod.rs` (`InFlight.fd`, `TOK_TIMELINE`, `on_fences`) | New; lavapipe (sync-file path), the GPU on both paths with the hang watcher and the Khronos layer; measured (below) |
 | **No readiness wake for a program buffer (DR-61):** a buffer not ready at its commit is held aside (`PendState::Held`) and looked at again by the next latch; only a fence still pending then joins `epoll` | `stage/windows.rs` (`hold_fence`, `recheck_held`, `SurfaceProbe::held_*`) | New; `ready_null`, lavapipe and the GPU; measured (below) |
 | **Callbacks at the phase of the output's frames (DR-62):** an arm while a program waits for its next frame takes at least the class of the output's last frame; no at-once compose before the vblank whose callbacks were answered (`ArmCtx::paced_until`); `LINCE_STAGE_CALLBACK_PHASE=late`. Fixes the Firefox `--kiosk` 30 Hz lock-in and DR-61's late full-screen frames | shared `stage/mod.rs` (`arm_ctx`), `stage/windows.rs` (`program_frame_due`), `present/clock.rs` | New; `pacing_null` (locks without it in 3 of 3 runs, 57–60 buffers a second with it); on Firefox `--kiosk` nested, no lock-in in 3 runs, 1.15 % dropped |
-| **Dormant titles, first piece: shaped on the raster worker** — a request's `TitleReq`s come back in `RasterDone::titles` (`text::titles::TitleShaper`: the Parley shaper made at the first title, once per text, face and size, then from a cache of 4,096 that lets its least recently used quarter go when full). The Stage sends none yet | `text/titles.rs`, `text/raster.rs` | New (20570952); unit tests; 1,000 distinct titles ≈ 108 µs each in a debug build, on the worker |
+| **Dormant cards' titles (DR-63):** a row drawn at Summary or Live that Content has built nothing for shows a stand-in summary — the proxy's box and its stored title in the Stage's own glyphs (the top 2,048 glyph slots and 8 font instances, faces `256 + f` in the atlas), `ROOT_DIRECT` with the Stage's `SCREEN_SIZED` prim flag, 11 px at (4, 2), clipped by a Stage clip per box size — one command at its stacking rank, until Content's summary replaces it. Titles shaped on the raster worker (`TITLE_SET`, 64 a request; 20570952), kept by the Stage (4,096). Made at list rebuilds, let go when no list draws them, text ensured once per label context. Also: `resize_item` re-encodes the proxy stream; the atlas's waiting placements are a row set | `stage/titles.rs`, `text/{titles,raster,exact}.rs`, `scene/{drawlist,types}.rs`, `shaders/prim.wgsl`, `stage/compose.rs`; shared `stage/mod.rs` (the table split, the field, `on_mail`'s titles, `resize_item`, `StageStatus::standin_*`) | New (fdaff08f); `titles_null`, `titles_gpu` (lavapipe, GPU); measured (below) |
 | **Measurement aids:** `measure.sh programs-fence` (`FENCE_OLD_BIN`, `FENCE_NEW_BIN`), `programs-held` (`HELD_OLD_BIN`); `scripts/syscalls.sh` and `syscalls.py` (system calls per program frame by thread and ioctl request, from a short and a long strace run); the null backend's simulated GPU times (`Stage::simulate_gpu_ns`: a timer stands in for each frame's sync file); `StageCounters.fence_eventfds`/`fence_sync_files` | `scripts/`, `stage/compose.rs`, `stage/gfx.rs` | New |
 
 ### Building, testing, measuring
@@ -296,6 +296,17 @@ program that draws MS after its callback), `--static-windows N`, `--program-size
 with `MESA_SHADER_CACHE_DISABLE=true LINCE_STAGE_PIPELINE_CACHE=off INTEL_DEBUG=vs,fs`.
 
 ### Figures
+
+**Dormant cards' titles (DR-63)** (`titles_null`'s ignored measurement, 26 November 14:55–14:58,
+quiet but for the capped build slice, load 2.6, package 96 °C; clean snapshot of fdaff08f,
+`bins/titles-null-dr63`; null host 1920 × 1080 at 240 Hz; 1,000 titled cards of 200 × 60 at Summary,
+Content building nothing; three runs, median [range]; `measure/titles63-1126/`): every stand-in
+drawn 17.2 ms [15.9–18.3] after the spawn (the worker shapes 13.4 µs a title), the rasters landed
+at 22.6 ms; the Stage's time in the stand-in work 3.4 ms in all [3.3–4.1], 3.4 µs a stand-in of 19
+prims; sweeping across them at zoom 0.45, 234 µs [194–239] per list rebuild that re-makes about 160,
+and 20.4 against 19.3 ms of Stage CPU over 2 s with proxies only. Run again with
+`nix develop .#interface -c target/next-render/bins/titles-null-dr63 --ignored --nocapture measure_the_standins`
+under the lock.
 
 **The frame fence, the readiness wake (DR-60, DR-61)** (`measure.sh "programs-fence programs-held"`,
 26 November 12:17–12:23, **quiet** (only capped compiles); clean snapshots `bins/stage-proof-pre60`
@@ -538,125 +549,58 @@ all GPU, never two in a row; GPU p50 3.69 ms, p99 9.27; Stage compose p50 0.41 m
 
 ### Uncommitted
 
-Nothing. The dormant titles' first piece is committed and inert: `text::raster::{TitleReq,
-ShapedTitle}`, `RasterRequest::titles` and `RasterDone::titles` (next steps, item 3). The 3D
-workstream's DW-11 (9341ae95, agreed) gave `DrawList::build` a `stage_row` lookup (a Stage prim
-range drawn at a native row's stacking rank) and `Surfaces::alloc_slot`/`release_slot`.
+Nothing. The 3D workstream's DW-11 (9341ae95, agreed) gave `DrawList::build` a `stage_row` lookup
+(a Stage prim range drawn at a native row's stacking rank) and `Surfaces::alloc_slot`/
+`release_slot`; DR-63 gave it a third, `standin`.
 
 ### Next steps, in order
 
-1. **The program frame's fast path** (the coordinator's order of 26 November; the owner's park-mode
-   concern; target: lince-next's 1.11 ms per vkcube frame against Niri's 0.81). Done: DR-57 (table
-   changes written straight into the mapped tables; no BLORP copy) and DR-58 (recorded command
-   buffers, statistics only when measuring; figures above). The submission (0.095 ms) is next in
-   size: one timeline semaphore exported once and `DRM_IOCTL_SYNCOBJ_EVENTFD` per frame would
-   replace the sync file, its two `epoll_ctl` and its `close` (the open list). The text below is
-   the design DR-58 built, kept for reference:
-   - **Command buffers reused on the one-surface fast path** with fixed staging slots. A
-     program-only frame (DR-40/DR-44: only one opaque window changed, the filter starting at it)
-     records: query reset and timestamps, the acquire barrier of the window's dmabuf, `begin_pass`
-     (target barrier, LOAD, the window's scissor), `set_view`, one indirect draw, `end_pass`, the
-     release barrier. Key a small cache of recorded command buffers (8) by (target image, the
-     window's buffer, its scissor, the descriptor set, the command layout); each entry with its
-     own fixed staging region (view uniform and commands, rewritten before each submission, which
-     is safe while that command buffer is not pending) and its own query range (`complete` reads
-     the range the submission used). Any other frame records as now. The profile says this
-     removes BeginCommandBuffer and reset (5.8 % of the Stage thread's CPU), the draws' emission
-     (8 %), `begin_pass` (1.9 %) and the barriers.
-   - **Pipeline statistics only when measuring**: `FramePool` makes the statistics pool whenever
-     the device has the feature, so lince-next pays a query reset and a begin/end per frame for a
-     figure only the proof reads. Gate it like the GPU clock (`gpu::freq::recording`).
-   - **The Stage's other half-millisecond per Firefox frame inside lince-next** (49.6 ms/s and 555
-     wake-ups/s for ~57 frames/s against the proof's 0.36 ms compose). Measure with
-     `measure.sh programs-fast` (the callback-commit pattern, headless and nested; wake-ups by
-     cause in `totals.stage_counters`). Findings so far, by reading: per frame the Stage is woken
-     by the latch timer, the frame's fence, the program buffer's readiness, the two commits
-     (programs' requests), and on the nested host by the present thread twice (`Queued`, which
-     the host only acts on when it failed, and `Acquired`) and by the tap twice (`Latched`,
-     `Presented`); and the tap, the seat thread and winit (`pump_events`, on the Stage thread)
-     each read the one parent connection, so every parent event wakes all three (235/s each).
-     Candidates: the present thread sends `Queued` only on failure and `Acquired` without a wake
-     unless the Stage waits for a target (gpu/swapchain.rs is render's; the mailbox wake is in
-     shell's host/nested.rs: ask main); one reader for the tap and the seat (shell's
-     host/seat.rs, render's gpu/wsi.rs); not processing a frame fence by a wake when nothing waits
-     for it is costly for the lead (DR-51 needs the submit-to-fence time; it would need
-     calibrated GPU timestamps instead).
-   **Wake coalescing (DR-59), the fence's export (DR-60) and the readiness wake (DR-61) are done**
-   (figures above). **(b) Buffer objects: set aside** (26 November): only 5 of the execbuffer's 26
-   buffer objects are the Stage's own, and the strace comparison puts a buffer object under 1 µs of
-   the call (93 µs for 26 against 81 µs for the program's 13), so merging ours would save about 3 µs
-   for a sub-allocator over tables that grow and are replaced one by one. The counts that led to
-   DR-60 and DR-61, for reference: (a) **the frame fence's export** — counted (26 November, `INTEL_DEBUG=submit` and `strace -T`
-   on `bins/stage-proof-dr59 program --lean`, `prof/bo59b.err`, `prof/bo59t.strace`; strace's own
-   cost inflates each call by several µs): per frame the Stage makes `I915_GEM_EXECBUFFER2` (p50
-   93 µs under strace), then for the fence's sync file `SYNCOBJ_TIMELINE_WAIT` (14), `HANDLE_TO_FD`
-   (16), `SYNCOBJ_RESET` (10) and `SYNC_IOC_SET_DEADLINE` (9, a no-op on i915), plus two
-   `epoll_ctl` and a `close`. One timeline semaphore exported once as a syncobj and
-   `DRM_IOCTL_SYNCOBJ_EVENTFD` per frame on one eventfd kept in the `epoll` set would replace all
-   but the execbuffer; skipping the deadline ioctl where the driver has no `set_deadline` saves one
-   more. (b) **Buffer objects** (main's ask): the Stage's execbuffer passes 26 — ANV's 8 pools,
-   scratch, shaders, the 3 program dmabufs, ANV's slab parents (8) and 5 large allocations of ours
-   (staging 16 MiB, tables, atlas) — ANV on i915 makes every BO of the device resident each submit
-   (bindless). The synthetic program's own execbuffer, 13 BOs, takes 81 µs against the Stage's 93:
-   the count is about a tenth of the call, so sub-allocating ours into a few blocks (26 → about 16)
-   would save perhaps 10 µs; only if it stays simple. (c) The program buffer's readiness wake (about
-   one a frame) — DR-61.
-2. **The watchdog's deadline churn: decided, kept** (26 November, with the coordinator): the 11
-   `timerfd_settime` a frame cost 0.85 µs a pair (≈ 4.9 µs a frame) and buy zero watchdog wakes; not
-   disarming would trade them for one to three cross-core watchdog wakes a frame. Recorded in DR-59.
-3. **Dormant cards' titles** — the first piece is in (20570952: shaping on the raster worker, above).
-   Next, in order: the Stage's part of the glyph-info and font-instance tables and its face
-   namespace; the stand-in summary per row (box + glyph prims, `ROOT_DIRECT`, screen-sized: a new prim
-   flag in `prim.wgsl`, so lavapipe with GPU-assisted validation first); the Stage asking for titles
-   (`RasterRequest::titles`) and defining their glyphs from `RasterDone::titles`; the draw list using
-   a stand-in where a Summary/Live row has no summary chunk; then the encoder measured over 1,000
-   summary rows (a null-host test like `text_ensure_null`). The design (shell's DS-59 source,
-   `Placements::summary_title`):
-   - shaping on the raster worker, which holds the fonts (built: a lazy shaper in the worker's
-     `Rasterizer`, `text::titles`); the Stage never shapes. Each (title, size) shaped once, kept in
-     a bounded cache of shaped titles;
-   - the glyphs in the Stage's own part of the glyph-info and font-instance tables (split the
-     writers in `Stage::assemble`: the top 2,048 glyph slots, raising `GLYPH_CAPACITY` by as
-     much so Content keeps 16,384; the top 8 font instances), numbered in a Stage face namespace
-     (`face + 64`) so their raster sets never share rows with Content's (g_local is dense per face
-     and per definer; ladder sets are keyed by face). Raster and curve requests map the face back;
-   - a stand-in summary per item (`Rect` of the box in its summary colour + the glyph prims),
-     `ROOT_DIRECT` and screen-sized (a new prim flag the shader reads beside `IF_SCREEN_SIZED`),
-     clipped by a Stage clip slot over the box; drawn by the draw list where a Summary/Live row
-     has no summary chunk (one command, stacking exact); Content's first summary then rebuilds the
-     lists (it replaces it); stand-ins checked lazily at `rebuild_list` (title, size, colour, item)
-     and kept within a budget;
-   - text ensured at the view's `label_ctx` (and the ladder while gliding);
-   - measure the encoder over 1,000 summary rows (a null-host test like `text_ensure_null`).
-   Not proxy-stream glyphs: the proxy stream's index is the stacking rank (runs and cull).
-4. **Exact set eviction** (C6.2's least-recently-used by set): since DR-50 every distinct rest
-   scale makes exact sets; once the six atlas pages are full a new size stays on the ladder or the
-   curves.
-5. **A press scenario** (shell's proposal): `press` beside `key` and `wheel` in
-   `proof/scenarios.rs`, the pointer on a card's centre, presses and releases at 10 Hz, 100 of
+Done since round 7: the program frame's fast path (DR-57, DR-58), the wake coalescing (DR-59), the
+frame fence's timeline (DR-60), no readiness wake (DR-61), callbacks at the output's phase (DR-62);
+buffer-object sub-allocation set aside (5 of 26 buffer objects are the Stage's, about 3 µs); the
+watchdog's deadline churn kept (11 `timerfd_settime` a frame, 0.85 µs a pair, against one to three
+cross-core watchdog wakes; DR-59); dormant cards' titles (DR-63). The queue now:
+
+1. **Exact-set eviction** (C6.2's least-recently-used by set; budgets 16 MiB exact, 8 MiB ladder):
+   since DR-50 every distinct rest scale makes exact sets and contexts, and once the six atlas pages
+   are full a new size stays on the ladder or the curves; entry regions and contexts are never
+   reused. Measure atlas memory over a sweep of 50 rest zooms.
+2. **A press scenario** (shell's proposal): `press` beside `typing` and `zoom` in
+   `proof/scenarios.rs`, the pointer on a card's centre, a press and a release at 10 Hz, 100 of
    them; three runs each headless and nested; `InputClass::Button`.
-6. A quiet live-text rerun: both holds of 26 November were not quiet (lince-next's compiles began
-   before the lock). With the coordinator's capped build slice from 26 November the next hold
-   should be quiet; record whether the cap was on.
-7. Then the older list: overlay planes' leftovers (a headless host with planes for the skipped-command
-   GPU path on lavapipe; overlay formats in dmabuf feedback; alpha buffers once host-drm sets the
-   plane's blend mode to None); D6's zoom bucket in `WindowOutputs` (DR-48); the background fill;
-   the clock items; the open list (Unsupported-buffer notice, thumb chains below 0.5×, 15 Hz
-   callbacks below 0.25×, FB_DAMAGE_CLIPS from the frame's damage, the `round` batch once
-   CAP_SYS_NICE is granted, a capture view's exact context, rings in spatial views). The
+3. A quiet live-text rerun with the per-frame clocks (DR-53): both holds of 26 November were not
+   quiet (lince-next's compiles began before the lock); record whether the cap was on.
+4. If the Program's `--kiosk` rerun on DR-62 shows uneven callback spacing: an A/B with
+   `LINCE_STAGE_CALLBACK_PHASE=late` in one binary (main forwards the figures).
+5. From DR-63, not built: a stand-in's kind icon (C3 lists an optional one; no stored icon reaches
+   the Stage yet); a gesture resize (`resize_item_quietly`, shell's) does not re-encode the proxy
+   stream, so a resized Proxy-level row and its stand-in keep the old size until the release's
+   `Configure` round (`selected_resized` in shell's `select.rs` would be the one place: ask main).
+6. Then the older list: overlay planes' leftovers (a headless host with planes for the
+   skipped-command GPU path on lavapipe; overlay formats in dmabuf feedback; alpha buffers once
+   host-drm sets the plane's blend mode to None); D6's zoom bucket in `WindowOutputs` (DR-48); the
+   background fill; the clock items; the open list (Unsupported-buffer notice, thumb chains below
+   0.5×, 15 Hz callbacks below 0.25×, FB_DAMAGE_CLIPS from the frame's damage, the `round` batch
+   once CAP_SYS_NICE is granted, a capture view's exact context, rings in spatial views). The
    end-to-end native drop into a program moved to the Compositor's next round.
 
 Before-and-after runs use the kept binaries in `target/next-render/bins/` (5535fcc6, 7a2aa493,
 dr37, dr41, dr42, dr44, dr44b, dr49, dr50, dr51 (a tree build), dr52, dr56, dr57 (clean snapshots
-of 90d39ccd, f1d69966, 6f0033b8); `text-ensure-{before,after}`; each with its record, by
+of 90d39ccd, f1d69966, 6f0033b8); `text-ensure-{before,after}`; `titles-null-dr63` (the
+measurement's test binary, a snapshot of fdaff08f; run it inside `nix develop`, it links the
+shell's libraries); each with its record, by
 `scripts/keep-bin.sh <binary> <name>`, `SNAPSHOT=<rev>` for a snapshot build). A snapshot is a
 `git archive <rev> -- Cargo.toml Cargo.lock rust-toolchain.toml .cargo clippy.toml flake.nix
 flake.lock crates institute/assets/fonts/Lato` extracted under
 `/home/user/.claude/jobs/c9fcd6a7/tmp/snap-render/<rev>/` (never under `target/`), its files
 touched, built with `nix develop` from the repository and `--manifest-path <snapshot>/Cargo.toml`
 into `target/next-render`; delete its source once nothing builds from it. Real-GPU test binaries
-run with the hang watcher through `target/next-render/prof/test-watched.sh <prefix> <binary>`. GPU paths go
-through `bash crates/stage/scripts/lavapipe.sh proof|test …` (under `tools/run-guarded.sh`) first.
+run with the hang watcher through `target/next-render/prof/test-watched.sh <prefix> <binary>` or
+`tools/hang-watch.sh <binary> --test-threads 1`. GPU paths go through `bash
+crates/stage/scripts/lavapipe.sh proof|test …` (under `tools/run-guarded.sh`; the script is not
+executable, so through `bash`) first. Test binaries now land in
+`target/next-render/<profile>/build/lince-stage/<hash>/out/` (`cargo test --no-run` prints the
+path), and a snapshot build of the same commit writes the same path.
 
 ### Known issues
 

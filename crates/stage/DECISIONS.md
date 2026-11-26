@@ -3320,6 +3320,70 @@ differently from what it says; **interim** something that stands in until a late
     vblanks a second without a Stage frame. lince-next 65.8 ms/s and 656 wake-ups a second (r8's kiosk:
     67.2, 709); the Stage thread 50–53 ms/s at about 405 wake-ups a second (r8: 53–54 at about 470).
 
+- **DR-63 — A card Content has built nothing for shows its stored title: the Stage draws a
+  stand-in summary, its box and its title, until Content's summary replaces it** (shell's DS-59
+  source; gap: `04c` C3 has Content build every summary chunk, so before Content has run — at
+  start-up, in a cold workspace, panning onto unbuilt cards — a card showed its colour alone; the
+  design's "Summaries for dormant items" (`02b` Part 5) assumes Content is there to build them).
+  - **Shaping** stays where the fonts are (the first piece, 20570952): the raster worker's
+    `text::titles::TitleShaper` answers `TITLE_SET` requests of up to 64 titles with each glyph's
+    face, id, pen and box and each face's units per em (`ShapedTitle`, `TitleGlyph`). The Stage
+    asks for each distinct title once and keeps 4,096 shapes (the least recently used quarter
+    goes), their glyphs given slots of its own when they arrive (curves asked for then, T2).
+  - **The Stage's own glyphs.** The glyph-info table grows by 2,048 slots, the Stage's (Content
+    keeps its 16,384); the top 8 font instances are the Stage's (Content keeps 248). In the atlas
+    their faces are `STAGE_FACE_BASE` (256) `+ f`: raster sets are keyed by face and their rows
+    are dense per face *and per definer*, so the Stage's glyphs never share a row of an exact set
+    or a ladder cell with Content's; raster and curve requests name the database's face
+    (`db_face`). The cost: a glyph both draw is rastered twice (tens of KiB).
+  - **The stand-in.** One range of the Stage's arena per row: the proxy's `Rect` (the box in the
+    row's summary colour), then a glyph prim per glyph with an outline (at most 256) at the UI
+    label size and inset of a summary chunk (11 px, 4, 2), light or dark by the box's luminance.
+    All are `ROOT_DIRECT` on the row's root; the glyphs carry the Stage's `SCREEN_SIZED` prim flag
+    (bit 32, `scene::types::stage_prim_flags`), which the shader reads only with `ROOT_DIRECT` (a
+    Stage prim has no inner node to carry `IF_SCREEN_SIZED`), in the flat and the spatial vertex
+    paths; they are clipped by a Stage clip slot over the box, one per box size, shared. The draw
+    list draws a row's stand-in where it would draw its proxy at Summary or Live: one command at
+    its stacking rank, so stacking stays exact (not proxy-stream glyphs: that stream's index is
+    the stacking rank). An empty title keeps the proxy.
+  - **Lifetime.** Only a list rebuild can make a row eligible (levels, content, titles, sizes and
+    colours all rebuild the lists), so stand-ins are made or refreshed there, checked by row
+    (current when its title, box and colour match: one indexed lookup), counted per view's list
+    and let go when no list draws them. A replaced stand-in's lists are rebuilt before they draw
+    again; its range is retired (G5). Its text is ensured once per label context, and on the ladder
+    when its row starts gliding. Content's first summary rebuilds the lists, which then draw it.
+  - **Two fixes on the way.** `resize_item` marks the proxy stream dirty: the stream carries each
+    box's size (`encode_proxies`), so a resized row at Proxy kept its old size, and its stand-in
+    would have. The atlas's waiting placements (`RasterSet::waiting`, the curve wait, the uploads'
+    damage list) were de-duplicated by scanning: a thousand cards waiting on one glyph cost about a
+    million comparisons per set — Content's summaries at start-up too. Now a row set: one step.
+  - **Measured** (`titles_null`'s ignored measurement, 26 November 14:55–14:58 under the lock,
+    quiet but for the capped build slice (two compiles at about half a core each), load 2.6,
+    package 96 °C; clean snapshot of fdaff08f, `bins/titles-null-dr63`; null host 1920 × 1080 at
+    240 Hz; 1,000 cards of 200 × 60 with distinct titles in a grid of 25, all at Summary at zoom
+    0.3, Content building nothing; three runs, median [range]; `measure/titles63-1126/`):
+
+    | | Figure |
+    | --- | --- |
+    | Spawn → every stand-in drawn | 17.2 ms [15.9–18.3] |
+    | Spawn → at rest, rasters landed (untitled cards, proxies only: 6.5) | 22.6 ms [21.2–26.9] |
+    | The worker's shaping, per title (16 requests) | 13.4 µs [10.8–13.5] |
+    | The Stage's time in the stand-in work at start-up | 3.4 ms [3.3–4.1], 3.4 µs a stand-in, 19 prims each, 33 glyph slots |
+    | Sweeping across them at zoom 0.45 for 2 s: per list rebuild (1–2, each re-making about 160) | 234 µs [194–239] |
+    | The same sweep, the Stage's CPU over 2 s, titled against untitled | 20.4 [18.9–20.9] against 19.3 [18.4–20.8] ms |
+
+    On the way (trial runs, not under the lock): in a debug build the row set took the start-up's
+    stand-in work from 139 to 79 µs a stand-in; in release, ensuring a stand-in's text once per
+    label context instead of at every rebuild took it from 5.2 to 4.8 ms and the sweep's rebuild
+    from about 490 to 360 µs, and holding the stand-ins in a table indexed by row instead of a
+    hash map came before the figures above.
+  - **Known limits.** The Stage's glyph slots are append-only and 2,048 (titles in a large script
+    could exhaust them: the glyphs past it are not drawn; `standins_refused`). A spatial view draws
+    a stand-in's label unclipped, as it draws Content's labels. `lince_wire::ContentGrants` still
+    says Content gets "all font instances and glyph slots" (shell's file: its doc to amend).
+  - Tests: `titles_null`, `titles_gpu` (lavapipe with GPU-assisted validation, then the GPU with
+    the hang watcher), unit tests in `text::exact`, `text::titles`, `stage::titles`.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

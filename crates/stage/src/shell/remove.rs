@@ -43,8 +43,7 @@ impl<H: Host> Stage<H> {
             return;
         }
         self.shell.placements.flags[row as usize] |= pl_flags::REMOVED;
-        // A Dynamics body's row is not given back: a snapshot published before Dynamics dropped the
-        // body may still name it (DS-60).
+        // A Dynamics body's row goes back once Dynamics says no snapshot names it any more (DS-67).
         let body = self.is_graph_body(row);
         let cards = self.cards_forget(item);
         if depth < MAX_DEPTH {
@@ -53,7 +52,9 @@ impl<H: Host> Stage<H> {
             }
         }
         self.remove_row(row, item, ops);
-        if !body {
+        if body {
+            self.recycle_after_body(row, item);
+        } else {
             self.recycle_later(row, item);
         }
     }

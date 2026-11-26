@@ -9,9 +9,12 @@
 //! it (a later update for the item is ignored; declaring the id again makes a new element, as
 //! DS-17 and DS-36 say). The next placement takes it before the table grows.
 //!
-//! Not recycled: a Dynamics body's row (a graph card), since a snapshot published before Dynamics
-//! dropped the body may still name it; the tutorial dim's rows (the Stage's own, kept for the next
-//! highlight); an element declared again before the tick (it is the element's again).
+//! A Dynamics body's row (a graph card) waits for Dynamics to say the body is gone and no snapshot
+//! names it any more (`DynEvent::Removed`, DS-67): a snapshot published before Dynamics dropped
+//! the body may still name the row, and compose would write that pose onto the next element. The
+//! row is then scrubbed from the two snapshots the Stage holds for blending and goes back at the
+//! next tick. Not recycled: the tutorial dim's rows (the Stage's own, kept for the next highlight);
+//! an element declared again before the tick (it is the element's again).
 
 use crate::host::Host;
 use crate::input::route::Target;
@@ -26,6 +29,32 @@ impl<H: Host> Stage<H> {
     /// Row `row` of `item` is to be given back at the next input tick (a removal, a despawn).
     pub(crate) fn recycle_later(&mut self, row: Row, item: ItemId) {
         self.shell.recycle.push((row, item));
+    }
+
+    /// Row `row` of `item`, a Dynamics body whose card went (its `RemoveBody` sent), is given back
+    /// once Dynamics says no snapshot names it any more (DS-67).
+    pub(crate) fn recycle_after_body(&mut self, row: Row, item: ItemId) {
+        self.shell.awaiting_removal.push((row, item));
+    }
+
+    /// `DynEvent::Removed`: these bodies are gone, and no snapshot taken from now on names them.
+    /// Each whose card went is scrubbed from the two snapshots the Stage holds for blending and
+    /// goes back at the next tick (DS-67); one shown or declared again meanwhile is the element's
+    /// again (a body again, its new pose to come).
+    pub(crate) fn bodies_removed(&mut self, rows: &[Row]) {
+        for &row in rows {
+            let Some(k) = self.shell.awaiting_removal.iter().position(|&(r, _)| r == row) else {
+                continue;
+            };
+            let (_, item) = self.shell.awaiting_removal.swap_remove(k);
+            if self.item_row(item) != Some(row) || self.shell.placements.flags[row as usize] & (pl_flags::REMOVED | pl_flags::HIDDEN) == 0 {
+                continue;
+            }
+            for s in self.snaps.iter_mut().flatten() {
+                s.poses.retain(|e| e.0 != row);
+            }
+            self.recycle_later(row, item);
+        }
     }
 
     /// Once per turn: the rows queued since the last tick go back to the table (DS-60).

@@ -1744,6 +1744,7 @@ impl<H: Host> Stage<H> {
                     }
                 }
                 DynEvent::Scale { row, scale } => self.set_area_scale(row, scale),
+                DynEvent::Removed { rows } => self.bodies_removed(&rows),
                 DynEvent::Placed { batch, rows } => {
                     // The batch's cards joined at rest: their placements become visible; their
                     // poses arrive with the snapshot published with this event.

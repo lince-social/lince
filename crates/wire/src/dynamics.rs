@@ -694,6 +694,11 @@ pub enum DynEvent {
     /// The cards of a batch joined their world; their poses are in the snapshot published with
     /// this event. Show their placements.
     Placed { batch: BatchId, rows: Box<[Row]> },
+    /// The bodies of these rows are gone (`DynCmd::RemoveBody`): no snapshot published after this
+    /// event names them, until a body is added at the row again. Sent after the first snapshot
+    /// published once they went (or with no snapshot when none could name them). The Stage gives
+    /// such a row back to its table only then (stage DS-67).
+    Removed { rows: Box<[Row]> },
 }
 
 /// Why an Area does or does not act on a body, in the order the checks run (`05z` §3).

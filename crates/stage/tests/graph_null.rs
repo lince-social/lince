@@ -387,3 +387,112 @@ fn a_dragged_selection_holds_every_graph_card_in_it_and_releases_them_together()
     }
     stage.stop().expect("clean stop");
 }
+
+/// A despawned graph card's row (a Dynamics body) is given back once Dynamics says no snapshot names
+/// it any more (`DynEvent::Removed`, DS-67), and not before: a snapshot published before Dynamics
+/// dropped the body could still name it, and its pose would land on the next element.
+#[test]
+fn a_bodys_row_goes_back_once_dynamics_says_no_snapshot_names_it() {
+    let (ends, mut content, mut dynamics) = lince_wire::channels().expect("channels");
+    // A graph owner and a grid owner side by side; the view takes in both.
+    let (mut stage, _grants, (graph, grid)) = spawn_null(NullStageConfig::default(), ends, |s| {
+        let ws = s.add_workspace();
+        let v = s.add_view(0, ws);
+        s.set_camera(v, [0.0, 0.0], 0.1);
+        let graph = s.add_item(ws, Pose::flat(-1_200.0, 0.0), [1_000.0, 1_000.0, 0.0], 0xFF10_1010, Authority::Authored).expect("graph owner");
+        let grid = s.add_item(ws, Pose::flat(1_200.0, 0.0), [1_000.0, 1_000.0, 0.0], 0xFF10_1010, Authority::Authored).expect("grid owner");
+        (graph, grid)
+    })
+    .expect("stage");
+    let rows_shown = |stage: &mut StageHandle| -> Vec<u32> {
+        let frames = stage.probe(0).expect("probe").frames;
+        stage.send(StageCtl::Redraw { output: 0 });
+        let deadline = Instant::now() + PATIENCE;
+        loop {
+            let p = stage.probe(0).expect("probe");
+            if p.frames > frames {
+                let mut rows: Vec<u32> = p.visible.iter().map(|v| v.0).collect();
+                rows.sort_unstable();
+                return rows;
+            }
+            assert!(Instant::now() < deadline, "a frame");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    };
+    let applied = |stage: &mut StageHandle, n: u64| {
+        let deadline = Instant::now() + PATIENCE;
+        while stage.status.txns.load(std::sync::atomic::Ordering::Relaxed) < n {
+            assert!(Instant::now() < deadline, "applied");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        // A probe's round trip: the turn that answers it gives back what was queued.
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::HitProbe { item: 0, reply: tx });
+        rx.recv_timeout(PATIENCE).expect("the Stage answers");
+    };
+    let grid_card = |key: u64| SpawnRow { key, record: key, order: key as u32, group: [NO_GROUP, NO_GROUP], size: [200.0, 60.0], title: "grid card".into(), colour: 0xFF30_3030 };
+    // Two graph cards: two bodies.
+    send(&mut content, 1, |t| {
+        t.shell.push(ShellRequest::Arrange { owner: graph, arrangement: Arrangement::Graph(GraphLayout::default()) });
+        t.shell.push(ShellRequest::Spawn { owner: graph, batch: 1, rows: vec![row(1), row(2)], mode: SpawnMode::AtSource });
+        t.shell.push(ShellRequest::Arrange { owner: grid, arrangement: Arrangement::grid(2, 200.0, 16.0) });
+    });
+    let mut bodies = Vec::new();
+    commands(&mut dynamics, |c| {
+        if let DynCmd::AddBody { row, .. } = c {
+            bodies.push(*row);
+        }
+        bodies.len() == 2
+    });
+    spawned(&mut content);
+    let r2 = bodies[1];
+    // Card 2 goes: its body leaves the world.
+    send(&mut content, 2, |t| t.shell.push(ShellRequest::Despawn { owner: graph, keys: vec![2] }));
+    commands(&mut dynamics, |c| matches!(c, DynCmd::RemoveBody { row } if *row == r2));
+    // Dynamics published a snapshot before it dropped the body, naming its row; the Stage takes it.
+    let mut snap = dynamics.snapshots.buffer();
+    snap.tick = 10;
+    snap.t_ns = lince_wire::now_ns();
+    snap.poses = vec![(r2, Pose::flat(-1_500.0, -400.0), Vel::default())];
+    dynamics.snapshots.publish(snap);
+    applied(&mut stage, 2);
+    let before = rows_shown(&mut stage);
+    assert!(!before.contains(&r2), "the despawned card is hidden: {before:?}");
+    // A grid card spawned now does not take the body's row: Dynamics has not said it is free.
+    send(&mut content, 3, |t| t.shell.push(ShellRequest::Spawn { owner: grid, batch: 2, rows: vec![grid_card(10)], mode: SpawnMode::AtSource }));
+    spawned(&mut content);
+    applied(&mut stage, 3);
+    let rows_a = rows_shown(&mut stage);
+    let new_a: Vec<u32> = rows_a.iter().copied().filter(|r| !before.contains(r)).collect();
+    assert_eq!(new_a.len(), 1);
+    assert_ne!(new_a[0], r2, "the body's row is kept until Dynamics says so");
+    // Dynamics published a snapshot without the body, then says it is gone.
+    let mut snap = dynamics.snapshots.buffer();
+    snap.tick = 11;
+    snap.t_ns = lince_wire::now_ns();
+    dynamics.snapshots.publish(snap);
+    dynamics.evt_tx.send(DynEvent::Removed { rows: vec![r2].into() });
+    dynamics.evt_tx.flush();
+    // The next card takes the row, and stays at its own place in the grid.
+    let deadline = Instant::now() + PATIENCE;
+    let mut key = 11;
+    let (b, row_b) = loop {
+        send(&mut content, key - 7, |t| t.shell.push(ShellRequest::Spawn { owner: grid, batch: key as u32, rows: vec![grid_card(key)], mode: SpawnMode::AtSource }));
+        let b = spawned(&mut content)[0].1;
+        applied(&mut stage, key - 7);
+        let rows_b = rows_shown(&mut stage);
+        let shown_before: Vec<u32> = rows_a.clone();
+        if let Some(r) = rows_b.iter().copied().find(|r| !shown_before.contains(r) && *r == r2) {
+            break (b, r);
+        }
+        // The event may not have been read yet: the card took a new row; spawn another.
+        assert!(Instant::now() < deadline, "the body's row was taken again after Dynamics said it was free");
+        key += 1;
+    };
+    assert_eq!(row_b, r2);
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::ItemBox { item: b, reply: tx });
+    let (centre, _) = rx.recv_timeout(PATIENCE).expect("reply").expect("a placement");
+    assert!(centre[0] > 0.0, "in the grid owner, not where the old body was: {centre:?}");
+    stage.stop().expect("clean stop");
+}

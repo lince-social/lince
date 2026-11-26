@@ -158,6 +158,9 @@ pub struct Shell {
     /// Rows of elements removed or despawned, with their item, given back at the next input tick
     /// (DS-60).
     pub(crate) recycle: Vec<(Row, u32)>,
+    /// Rows of Dynamics bodies whose cards went, with their item, given back once Dynamics says no
+    /// snapshot names them any more (`DynEvent::Removed`, DS-67).
+    pub(crate) awaiting_removal: Vec<(Row, u32)>,
 }
 
 impl Shell {

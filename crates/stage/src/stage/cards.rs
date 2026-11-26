@@ -707,8 +707,11 @@ impl<H: Host> Stage<H> {
                     self.links.dyn_cmd.send(DynCmd::RemoveBody { row });
                 }
                 self.set_hidden(row, true);
-                // Its row goes back to the table at the next tick (DS-60); a body's does not.
-                if !graph {
+                // Its row goes back to the table at the next tick (DS-60); a body's once Dynamics
+                // says no snapshot names it any more (DS-67).
+                if graph {
+                    self.recycle_after_body(row, item);
+                } else {
                     self.recycle_later(row, item);
                 }
             }

@@ -1891,6 +1891,10 @@ differently from what it says; **interim** something that stands in until a late
     run-queue wait at load 9 (5.3 ms CPU, 54.9 ms waiting, 6.6 ms blocked), so the test bounds the
     two together, and `Overrun` says the split is approximate.
   - `harness::StageHandle::probe` gave up after 1 s; now 30 s.
+  - Found later the same way: `shell_null` sent a camera change as a control message and then a
+    transaction that depends on it (a zoom keeping the centre, `BringHere`), which a turn that had
+    read its control messages could apply first; `cards_null` used `settle` as "the camera reached
+    the screen" before presses. Both now wait on the condition.
   - **A bug the load showed** (`input_null::focus_with_follow`, 1 of 20): a focus slide (`05u` #35)
     could stop short of its target for good. Compose judges arrival at each frame's presentation
     time, but `continuous()` asked `sliding()` at the turn's time: a Stage kept from a CPU past a
@@ -1957,6 +1961,27 @@ differently from what it says; **interim** something that stands in until a late
   - Test: `workspaces_null` (the heavy workspace's 1,000 + 2,000 prims kept at the switch,
     released after 2 s with the arena's free prims up by 3,000 and the shown workspace's kept,
     encoded and drawn again when shown, kept when it comes back before its time).
+
+- **DS-67 — A Dynamics body's row goes back once Dynamics says no snapshot names it** (main's
+  queue, round 8; DS-60's exception). `DynEvent::Removed { rows }`, Dynamics → Stage;
+  `shell::recycle` (`recycle_after_body`, `bodies_removed`).
+  - **The hazard** (DS-60): a snapshot Dynamics published before it dropped a body may still name
+    the body's row, and compose writes what a snapshot names onto whatever the row holds; the two
+    snapshots the Stage keeps for blending may name it too.
+  - **The rule.** Dynamics sends `Removed` after the first snapshot it publishes once the bodies
+    went; its merge of unread snapshots already leaves out rows no world holds (`merge_unread`'s
+    `keep`), so no snapshot taken after the event names them until a body is added at the row
+    again. The Stage keeps a despawned or removed graph card's row (`awaiting_removal`) until the
+    event; then it scrubs the row from its two held snapshots and gives it back at the next tick
+    (DS-60's path). A card shown or declared again meanwhile keeps its row.
+  - **Reading:** a timed quarantine would hold only while Dynamics keeps up (a starved Dynamics
+    could publish a pre-removal snapshot late), and a snapshot's tick says nothing about when
+    Dynamics read the command (one published before it read the command can carry a newer tick
+    than any the Stage has seen): only Dynamics can say. Until it sends the event (routed), a body's
+    row is kept as before — nothing regresses, the table only grows under graph churn.
+  - Test: `graph_null` (a despawned graph card's row, named by a snapshot published before the
+    removal, is not taken by the next card; after `Removed` the next card takes it and stays at its
+    own place in the grid owner).
 
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 

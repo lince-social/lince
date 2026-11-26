@@ -94,6 +94,7 @@ hooks, the Stage's deadline, `StageCounters::watchdog_wakes`.
 | A focus slide ends only in a frame that shows it arrive (`Slide::rest`, `Slide::landed`); the null suites wait for conditions, never durations | `input/camera.rs`, `stage/input.rs` (`slide_centre`, `sliding`), the tests, `harness.rs` | built, tested 20 times each under load 9–20; DS-64 |
 | A drag of native content over a program shows the program's answer (`canvas_drag_target`: copy grabbing, move, refused not-allowed); a drop on a program ends for Content when the program finishes (`canvas_drag_finished` → `UiEvent::DragOutFinished`, `lince_wire::DropAction`) | `stage/input.rs` (`canvas_drag_over`, `canvas_drop`, `hold_canvas_drop`), `lince_wire::drag`, `StageCtl::CanvasDragTarget`/`CanvasDragFinished` | built, tested (`tests/elements_null.rs`); the Compositor wires the glue, Content handles the move; DS-65 |
 | A workspace no view shows gives its proxy, edge and marks streams back 2 s after the last view left (one wake at the mark plus 2 s; encoded again by the frame that shows it) | `shell/workspaces.rs` (`note_unshown`, `release_deadline`, `release_hidden`), `stage/input.rs` (`input_deadline`, `input_tick`) | built, tested (`tests/workspaces_null.rs`: 1,000 cards and 2,000 links, 93 KiB back after 2 s); DS-66 |
+| A Dynamics body's row goes back once Dynamics says no snapshot names it (`DynEvent::Removed`): kept until then, scrubbed from the two held snapshots, given back at the next tick | `shell/recycle.rs` (`recycle_after_body`, `bodies_removed`), `shell/remove.rs`, `stage/cards.rs`, hook in `stage/mod.rs` (`on_mail`) | built, tested (`tests/graph_null.rs`); Dynamics sends the event (routed); DS-67 |
 
 **Content's one-off edit (round 4, routed by `main` while no shell agent runs; CC11 of
 `crates/components/PARITY-compositions.md`):** `AreaDef` gained `immunity: Immunity` (`None` by
@@ -143,9 +144,8 @@ deterministic under load (and the focus slide that could stop short of its targe
 drag feedback and finish, and a hidden workspace's streams released after 2 s. What follows is
 what is left, in order (main's round-8 queue first).
 
-1. **A Dynamics body's row given back** when its card goes (DS-60's exception: a snapshot Dynamics
-   published before it dropped the body may still name the row; the row can go back once a
-   snapshot newer than the drop has been sampled).
+1. ~~A Dynamics body's row given back~~ (the Stage's side done, DS-67): Dynamics sends
+   `DynEvent::Removed` (routed through main); until it does, body rows are kept as before.
 2. **Measure a workspace switch and a slide** (frames on time, the switch frame's cost, the slide's
    frames), and **the process's memory around a switch away from a heavy workspace** (RSS and GPU
    memory before, right after and 3 s after: Content's chunks go after 2 s by D1, the Stage's
@@ -186,8 +186,9 @@ windows in the selection, the edit panel and the delete dialog (Content and Elem
 
 ### Known issues
 
-- A Dynamics body's row (a graph card) and an unmapped window's are not given back (DS-60): a long
-  session of graph churn still grows the table.
+- An unmapped window's row is not given back (DS-60); a Dynamics body's goes back once Dynamics
+  sends `DynEvent::Removed` (DS-67; until then a long session of graph churn still grows the
+  table).
 - (Fixed by render under main's one-off, 0f752400.) `cards_null::a_despawned_cards_row_is_given_back_and_the_next_card_takes_it`
   failed 2 runs of 8: it asked `ItemBox` once right after the Despawn's transaction, but the row
   goes back at the next turn's input tick (DS-60); it now asks until that tick has run.

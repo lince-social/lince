@@ -354,6 +354,9 @@ fn the_corner_controls_camera_actions_set_the_camera_at_once_and_gather_the_canv
     // The zoom percentage hears the zoom at start and on every change, whatever made it.
     assert!(zoom_heard(&mut content, &mut seen, 1.0), "the zoom at start: {seen:?}");
     stage.send(StageCtl::Camera { view: 0, centre: [500.0, 300.0], zoom: 1.0 });
+    // Applied before the zoom is asked for: a turn that has read its control messages may apply a
+    // transaction sent after one before it (DS-64).
+    wait("the camera moved", || camera(&mut stage) == ([500.0, 300.0], 1.0));
     // Named by an element: the card on the canvas, or the panel pinned to the screen over it.
     send(&mut content, 2, |t| t.shell.push(ShellRequest::Camera { item: card, op: CameraOp::Zoom(1.2) }));
     wait("zoomed in, keeping the centre", || camera(&mut stage) == ([500.0, 300.0], 1.2));
@@ -374,6 +377,7 @@ fn the_corner_controls_camera_actions_set_the_camera_at_once_and_gather_the_canv
     // elements, gathered around the view's centre: slots (0, 0) and (0, −1) of a grid spaced
     // 224, the pair centred: the card 112 below the centre, the window 112 above.
     stage.send(StageCtl::Camera { view: 0, centre: [1000.0, 1000.0], zoom: 0.5 });
+    wait("the camera moved", || camera(&mut stage) == ([1000.0, 1000.0], 0.5));
     send(&mut content, 7, |t| t.shell.push(ShellRequest::Camera { item: panel, op: CameraOp::BringHere }));
     wait("the card brought", || item_box(&mut stage, card).0 == [1000.0, 1112.0]);
     let (tx, rx) = mpsc::channel();

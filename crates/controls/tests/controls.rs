@@ -124,6 +124,45 @@ fn dd_arrows_clicks_and_closing() {
 }
 
 #[test]
+fn dd_a_long_menu_builds_the_rows_in_view_and_the_keys_move_its_highlight() {
+    // A menu of 5,000 choices is a virtual list: only the rows in view exist; the keyboard stays on
+    // the list and moves the highlight; Return chooses it, a click chooses a row.
+    let mut rig = Rig::new([1280.0, 800.0]);
+    let names: Vec<Arc<str>> = (0..5000).map(|i| Arc::from(format!("Choice {i:04}").as_str())).collect();
+    let v = signal(&mut rig, 4000usize);
+    host(&mut rig, 360.0, move |w, col| {
+        controls::select(w, col, "Long", names.clone(), v);
+    });
+    let t = rig.find(Role::ComboBox, "Long");
+    rig.focus(t);
+    rig.press(keysym::DOWN);
+    assert_eq!(rig.popups().len(), 1);
+    let list = rig.find(Role::List, "Long choices");
+    let built = rig.d.c.w.lists.get(&list).map(|l| l.stats.built).unwrap();
+    assert!(built < 80, "rows built for 5,000 choices: {built}");
+    assert!(rig.has(Role::Button, "Choice 4000"), "opened at the chosen entry");
+    // Down from the toggle goes to the chosen entry; Down and End move the highlight; Return chooses.
+    rig.press(keysym::DOWN);
+    assert_eq!(rig.focused(), Some(list));
+    rig.press(keysym::DOWN);
+    rig.press(keysym::DOWN);
+    rig.press(keysym::RETURN);
+    assert_eq!(rig.w().peek(v), Some(4002));
+    assert!(rig.popups().is_empty());
+    rig.click(Role::ComboBox, "Long");
+    let t = rig.find(Role::ComboBox, "Long");
+    rig.focus(t);
+    rig.press(keysym::TAB);
+    rig.press(keysym::END);
+    rig.press(keysym::RETURN);
+    assert_eq!(rig.w().peek(v), Some(4999));
+    // A click on a row chooses it.
+    rig.click(Role::ComboBox, "Long");
+    rig.click(Role::Button, "Choice 4997");
+    assert_eq!(rig.w().peek(v), Some(4997));
+}
+
+#[test]
 fn dd_placeholders_empty_menus_and_new_choices() {
     let mut rig = Rig::new([1280.0, 800.0]);
     let choices = signal(&mut rig, Vec::<Arc<str>>::new());

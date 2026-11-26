@@ -258,7 +258,9 @@ between possible readings.
   chosen in the list, else the folder shown; Folder scope lists folders only. The confirm and the
   entries carry `Handlers::pick` (`hit_flags::PICK` while the session is open), so a click on the
   confirm, a double click on an entry or Return on the list is the gesture the Stage honours; the
-  picker hands over the path at once (`file_picked`) and closes (`file_picker_closed`); Cancel or
+  picker hands over the path at once with the key Content gave the tools' opener
+  (`World::set_file_picker` returns it, `file_picked_with` sends only with the current key and
+  only for an open session, C-102) and closes (`file_picker_closed`); Cancel or
   Escape closes without a choice and Content tells the requester `CANCELLED`. The Program's
   `picker::Folders` (`Env::folders`) lists a folder on a Content worker (`World::job`); the
   entries are sorted there (folders first, natural order ignoring case) and shown in a virtual
@@ -268,8 +270,8 @@ between possible readings.
   its name). The picker opens no popup and shows no tooltip: those layers lie under it.
   On the real Stage (`null_stage.rs`): a requester's press opens the picker, the keys choose,
   Return confirms, and the Program receives one gesture with the path.
-  **Limitation:** an assistive technology's click on the confirm is no gesture of the Stage's, so
-  the choice is refused; Return on the list or the confirm works. Each row binds its texts, name,
+  An assistive technology's click on the confirm counts as a gesture too (stage DS-47, Content
+  C-102). Each row binds its texts, name,
   position and choice in one computation; type-ahead allocates nothing and does not look again for
   a prefix that matched nothing.
 - **EL-41 — The toolbar keeps what fits in its width; the rest opens from "More controls"** (the
@@ -287,6 +289,15 @@ between possible readings.
   turn it was built has no layout until that turn ends: the hook asks for one more turn (a posted
   no-op, once per control) and sends it then. A target first found is brought into view in the
   panels that scroll around it (`World::scroll_into_view`, 6 px of room, once per control: TU14).
+
+- **EL-42 — A long menu is a virtual list with a highlight** (DD; the controls' "long menus"). Past
+  `dropdown::LONG_MENU` (64) choices the menu's rows exist only in view; the keyboard stays on the
+  list and moves a highlight (Up, Down, Home, End, Page Up and Page Down; Return or Space chooses;
+  Escape closes and gives the keyboard back to the toggle), the menu opens scrolled to the chosen
+  entry, a move restyles two rows, and each row binds its text, name and position in one
+  computation. **Deviation** from the short menu's model (each choice a focusable button, EL-06):
+  a pooled row cannot hold the keyboard, so the list does; the rows stay buttons named by their
+  text for a press and for the test protocol. Up and Down stop at the ends instead of wrapping.
 
 ## What remains
 
@@ -308,5 +319,4 @@ In the order of the two hand-offs (`HANDOFF.md` here and in `crates/controls/`):
    inspector, the item action bar, the Area drawing tools (the Stage's), the Customization,
    Information, Park and Areas pages (their own elements), EL-11 and EL-16.
 8. The controls: the channel tracks' gradients (CP4); DD11's keyboard-leaving close if wanted
-   back; a virtual list for long menus; the 05am mandatory Protein case once the Protein Area's
-   filter editor moves.
+   back; the 05am mandatory Protein case once the Protein Area's filter editor moves.

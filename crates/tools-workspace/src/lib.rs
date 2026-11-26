@@ -147,6 +147,9 @@ struct Shared {
     tooltips: PerItem<tooltip::TooltipState>,
     overviews: PerItem<overview::OverviewState>,
     pickers: PerItem<picker::PickerState>,
+    /// The key Content gave the picker's opener (`World::set_file_picker`): only with it does a
+    /// picker hand over a choice.
+    picker_key: picker::Key,
     /// The folder each requester last chose in, by name.
     last_folders: picker::LastFolders,
     tutorial: tutorial::TutorialState,
@@ -180,7 +183,7 @@ impl Workspace {
         let panel = w.within(scope, |w| Rc::new(edit::PanelState::new(w)));
         let next_sub = Cell::new(env.catalogue_sub);
         let tutorial = w.within(scope, tutorial::TutorialState::new);
-        let ws = Workspace { shared: Rc::new(Shared { env, model, panel, palettes: PerItem::default(), dialogs: PerItem::default(), tooltips: PerItem::default(), overviews: PerItem::default(), pickers: PerItem::default(), last_folders: Default::default(), tutorial, next_sub, declared: RefCell::new(Vec::new()) }) };
+        let ws = Workspace { shared: Rc::new(Shared { env, model, panel, palettes: PerItem::default(), dialogs: PerItem::default(), tooltips: PerItem::default(), overviews: PerItem::default(), pickers: PerItem::default(), picker_key: Default::default(), last_folders: Default::default(), tutorial, next_sub, declared: RefCell::new(Vec::new()) }) };
         // The panel's Remove asks the deletion confirmation (a weak link: the panel's state is the
         // tools' own).
         let weak = Rc::downgrade(&ws.shared);
@@ -192,7 +195,8 @@ impl Workspace {
         w.within(scope, |w| ws.listen(w));
         // The interface's file picker, for components that ask Content for a file (`05u` #40).
         let opener = ws.clone();
-        w.set_file_picker(Rc::new(move |w: &mut World, ask: &PickerAsk| opener.open_picker(w, ask)));
+        let key = w.set_file_picker(Rc::new(move |w: &mut World, ask: &PickerAsk| opener.open_picker(w, ask)));
+        *ws.shared.picker_key.borrow_mut() = Some(key);
         // The tutorial's target is found again at the end of each turn in which something ran,
         // while a step names one (TU14, TU15): controls come and go with any change.
         let tracker = ws.clone();
@@ -465,8 +469,8 @@ impl Workspace {
     /// Content then opens the Stage's session for it.
     pub fn open_picker(&self, w: &mut World, ask: &PickerAsk) -> Option<ItemId> {
         let item = picker::take_id(w);
-        let (folders, last) = (self.shared.env.folders.clone(), self.shared.last_folders.clone());
-        let st = self.shared.pickers.get_or_make(w, item, |w| picker::PickerState::new(w, ask.clone(), folders, last));
+        let (folders, last, key) = (self.shared.env.folders.clone(), self.shared.last_folders.clone(), self.shared.picker_key.clone());
+        let st = self.shared.pickers.get_or_make(w, item, |w| picker::PickerState::new(w, ask.clone(), folders, last, key));
         st.item.set(item);
         w.declare(item, picker::TITLE, picker::picker(st.clone()), DeclareAt { workspace: 0, pose: Pose::flat(0.0, 0.0), size: picker::NATURAL, layer: layer::TUTORIAL });
         w.fill(item, Some(CoverRect::Output));

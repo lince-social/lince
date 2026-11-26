@@ -6,11 +6,11 @@ elements). Owned by the Elements workstream (guard name `elements`). Decisions f
 `lince-tools-workspace` are in `crates/tools-workspace/DECISIONS.md` (EL-01…EL-33); the parity
 lists are in `PARITY.md` here.
 
-## State (2026-11-25, at 7f699ef9)
+## State (2026-11-26, round 3)
 
 | Control | Module | Parity | Status |
 | --- | --- | --- | --- |
-| Dropdown | `dropdown.rs` | DD1–DD16 | built; `Role::ComboBox` with `expanded`; the menu is a popup the Stage places (`World::popup`); keyboard per EL-06 |
+| Dropdown | `dropdown.rs` | DD1–DD16 | built; `Role::ComboBox` with `expanded`; the menu is a popup the Stage places (`World::popup`); keyboard per EL-06; past 64 choices a virtual list with a highlight (EL-42) |
 | Slider | `slider.rs` | SL1–SL12 | built; `Role::Slider` with value and range; the track is one value region the Stage drags (`Handlers::value`, stage DS-33): its thumb is its own node, the drag stops on the range's steps (EL-07) |
 | Colour picker | `colour.rs` | CP1–CP16 | built; the square and the strip are painted by the Stage (`Paint::PickerHsv`, `Paint::PickerHue`) and are value regions, with a ring and a marker the Stage moves; the hue stays exact through a drag (EL-08) |
 | Question form | `question.rs` | QF1–QF14 | built; `pattern`/`uri`/`date`/`date-time` left to the backend's refusal (EL-09) |
@@ -80,9 +80,7 @@ nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-elements CARGO_
 2. **DD11.** The menu closing when the keyboard leaves the dropdown, through
    `World::focus_tracked`, if the owner wants the product's behaviour back (today **changed**: a
    press outside, another popup, new choices or the toggle's rows going close it).
-3. **Long menus.** Content's virtual list for a menu of hundreds of choices; today every choice is
-   built, which is fine for tens.
-4. **The mandatory Protein case** (`05am` §3) on this dropdown, once the Protein Area's filter
+3. **The mandatory Protein case** (`05am` §3) on this dropdown, once the Protein Area's filter
    editor moves to it.
 
 Known limitation: the popup chain and the closed popups' ids are kept per thread, so one `World`

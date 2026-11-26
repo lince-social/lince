@@ -204,12 +204,17 @@ struct Listed {
 /// The folders each requester last chose in, by name: a picker opens there again.
 pub type LastFolders = Rc<RefCell<FxHashMap<Arc<str>, PathBuf>>>;
 
+/// The key Content gave the tools' picker opener (`World::set_file_picker`, C-102): a picker hands
+/// over a choice only with it (`World::file_picked_with`).
+pub type Key = Rc<RefCell<Option<lince_content::files::PickerKey>>>;
+
 /// One open picker's state, kept apart from its rows.
 pub struct PickerState {
     pub item: Cell<ItemId>,
     pub ask: PickerAsk,
     pub folders: Option<Arc<dyn Folders>>,
     last: LastFolders,
+    key: Key,
     /// The folder shown.
     pub dir: Signal<Option<PathBuf>>,
     listing: RefCell<Listing>,
@@ -233,12 +238,13 @@ pub struct PickerState {
 }
 
 impl PickerState {
-    pub fn new(w: &mut World, ask: PickerAsk, folders: Option<Arc<dyn Folders>>, last: LastFolders) -> PickerState {
+    pub fn new(w: &mut World, ask: PickerAsk, folders: Option<Arc<dyn Folders>>, last: LastFolders, key: Key) -> PickerState {
         PickerState {
             item: Cell::new(0),
             ask,
             folders,
             last,
+            key,
             dir: w.signal(None),
             listing: RefCell::new(Listing::default()),
             generation: w.signal(0),
@@ -475,7 +481,14 @@ pub fn choose(w: &mut World, st: &Rc<PickerState>) {
     if let Some(f) = folder {
         st.last.borrow_mut().insert(st.ask.name.clone(), f);
     }
-    w.file_picked(st.item.get(), vec![path]);
+    // Only with the key Content gave the opener, and only for an open session; a choice that
+    // cannot be handed over closes the picker as a cancel would.
+    let item = st.item.get();
+    let key = st.key.borrow();
+    if let Some(k) = key.as_ref() {
+        w.file_picked_with(k, item, vec![path]);
+    }
+    drop(key);
     close(w, st);
 }
 

@@ -179,7 +179,11 @@ impl<H: Host> Stage<H> {
                 if c.area.is_none() {
                     c.area = area;
                 }
-                spawned.push((r.key, c.item));
+                let item = c.item;
+                spawned.push((r.key, item));
+                if let Some(row) = self.item_row(item) {
+                    self.set_row_title(row, &r.title);
+                }
                 continue;
             }
             // A member the Program bound: it stays where the user left it.
@@ -195,6 +199,9 @@ impl<H: Host> Stage<H> {
                 }
                 self.cards.owner_of.insert(item, owner);
                 spawned.push((r.key, item));
+                if let Some(row) = self.item_row(item) {
+                    self.set_row_title(row, &r.title);
+                }
                 continue;
             }
             let half = [r.size[0].max(1.0) * 0.5, r.size[1].max(1.0) * 0.5, 0.0];
@@ -206,6 +213,9 @@ impl<H: Host> Stage<H> {
             self.cards.owner_of.insert(item, owner);
             spawned.push((r.key, item));
             fresh.push(item);
+            if let Some(row) = self.item_row(item) {
+                self.set_row_title(row, &r.title);
+            }
         }
         self.links.ui_tx.send(UiEvent::Spawned { owner, batch, items: spawned });
         // Then the boxes the new cards are laid out for, at their targets.
@@ -384,6 +394,9 @@ impl<H: Host> Stage<H> {
     /// `ShellRequest::SetSummary`: a card's stored title and colour changed (`05f` §11). The
     /// proxy shows the colour at once; the title is the Member placement's when the card is saved.
     pub fn set_card_summary(&mut self, item: ItemId, title: Arc<str>, colour: u32) {
+        if let Some(row) = self.item_row(item) {
+            self.set_row_title(row, &title);
+        }
         if let Some(c) = self.cards.owner_of.get(&item).and_then(|o| self.cards.owners.get_mut(o)).and_then(|o| o.cards.iter_mut().find(|c| c.item == item)) {
             c.title = title;
             c.colour = colour;
@@ -397,6 +410,25 @@ impl<H: Host> Stage<H> {
             let b = crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * self.shell.placements.half_ext[row as usize][0], 2.0 * self.shell.placements.half_ext[row as usize][1]);
             self.damage_row(row, &b);
         }
+    }
+
+    /// A row's stored title (DS-59): when it changes, its workspace's proxy stream is encoded
+    /// again (render draws the title of a Summary row Content built nothing for) and its box is
+    /// damaged.
+    fn set_row_title(&mut self, row: Row, title: &Arc<str>) {
+        let Some(slot) = self.shell.placements.summary_title.get_mut(row as usize) else {
+            return;
+        };
+        if slot.as_deref() == Some(&**title) {
+            return;
+        }
+        *slot = Some(title.clone());
+        let ws = self.shell.placements.workspace[row as usize] as usize;
+        if let Some(w) = self.shell.workspaces.get_mut(ws) {
+            w.proxies.dirty = true;
+        }
+        let h = self.shell.placements.half_ext[row as usize];
+        self.damage_row(row, &crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]));
     }
 
     /// The Area of `owner` a card of `record` belongs to under `SpawnMode::InAreas`: one of the
@@ -666,6 +698,10 @@ impl<H: Host> Stage<H> {
                     self.links.dyn_cmd.send(DynCmd::RemoveBody { row });
                 }
                 self.set_hidden(row, true);
+                // Its row goes back to the table at the next tick (DS-60); a body's does not.
+                if !graph {
+                    self.recycle_later(row, item);
+                }
             }
         }
         self.place_cards(owner);

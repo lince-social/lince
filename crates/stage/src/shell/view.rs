@@ -456,6 +456,23 @@ impl View {
         self.demand_scale.get(row as usize).copied().unwrap_or(0.0)
     }
 
+    /// Row `row` was given back for another element (DS-60): what this view saw of it goes, so the
+    /// next element there is classified from scratch. Its demand is the caller's to clear.
+    pub fn forget_row(&mut self, row: Row) {
+        let i = row as usize;
+        if i < self.level.len() {
+            self.level[i] = Lod::Hidden as u8;
+            self.demand[i] = Lod::Hidden as u8;
+            self.demand_scale[i] = 0.0;
+            self.seen_pos[i] = [f64::NAN; 2];
+        }
+        if self.visible.iter().any(|v| v.row == row) {
+            self.visible.retain(|v| v.row != row);
+            self.list_dirty = true;
+        }
+        self.placements_changed = true;
+    }
+
     /// Forgets everything the view saw (a view taken off its output, DS-55): its visible set,
     /// levels, demand and where it saw each row; the next update classifies from scratch. Returns
     /// the rows it asked Content for something, for the caller to withdraw (the coalesced demand

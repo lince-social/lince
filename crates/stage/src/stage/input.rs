@@ -2943,6 +2943,8 @@ impl<H: Host> Stage<H> {
         self.grant_first_items();
         // A released workspace slide that reached its end is done (DS-55).
         self.slide_tick(now_ns());
+        // Rows of elements removed or despawned in the transactions since go back (DS-60).
+        self.recycle_rows();
         self.report_zoom();
         self.report_shown();
         if self.seat.router.deadline().is_some_and(|d| now_ns() >= d) {

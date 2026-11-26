@@ -7,6 +7,7 @@
 
 use crate::geom::{DRect, split_cell};
 use crate::scene::types::{RootGpu, root_flags};
+use std::sync::Arc;
 
 /// Row of the placement table; also the placement's `RootGpu` slot. Resolved pose: position of
 /// the box centre in world units, orientation, uniform scale. Both cross to Dynamics.
@@ -82,6 +83,12 @@ pub struct Placements {
     /// When the pose last changed, for the 150 ms GLIDE rule (C6.4).
     pub last_move_ns: Vec<u64>,
     pub opacity: Vec<f32>,
+    /// The row's stored title (`05f` §11), for the summary a view draws without Content while
+    /// Content has built none (render's proxy stream, DS-59): a card's from its Spawn row and
+    /// `ShellRequest::SetSummary`. A change dirties its workspace's proxy stream.
+    pub summary_title: Vec<Option<Arc<str>>>,
+    /// Rows given back (DS-60): `push` takes the newest before the table grows.
+    free: Vec<Row>,
 }
 
 impl Placements {
@@ -95,6 +102,26 @@ impl Placements {
 
     /// Appends a row. The caller adds it to its workspace's stacking order.
     pub fn push(&mut self, workspace: u8, pose: Pose, half_ext: [f32; 3], colour: u32, authority: Authority) -> Option<Row> {
+        // A row given back is made new (DS-60).
+        if let Some(row) = self.free.pop() {
+            let i = row as usize;
+            self.flags[i] = pl_flags::LIVE_SLOT;
+            self.workspace[i] = workspace;
+            self.resolved[i] = pose;
+            self.half_ext[i] = half_ext;
+            self.content[i] = ContentRef::None;
+            self.z_rank[i] = 0;
+            self.sphere_r[i] = 0.0;
+            self.authority[i] = authority;
+            self.summary_colour[i] = colour;
+            self.clip[i] = 0;
+            self.motion_flags[i] = 0;
+            self.last_move_ns[i] = 0;
+            self.opacity[i] = 1.0;
+            self.summary_title[i] = None;
+            self.refresh_bounds(row);
+            return Some(row);
+        }
         if self.len() >= ROW_CAPACITY {
             return None;
         }
@@ -116,8 +143,28 @@ impl Placements {
         self.motion_flags.push(0);
         self.last_move_ns.push(0);
         self.opacity.push(1.0);
+        self.summary_title.push(None);
         self.refresh_bounds(row);
         Some(row)
+    }
+
+    /// Gives row `row` back (DS-60): it shows nothing, hidden and removed, until `push` makes it
+    /// new. The caller has taken it out of its workspace.
+    pub(crate) fn give_back(&mut self, row: Row) {
+        let i = row as usize;
+        if i >= self.flags.len() || self.free.contains(&row) {
+            return;
+        }
+        self.flags[i] = pl_flags::HIDDEN | pl_flags::REMOVED;
+        self.content[i] = ContentRef::None;
+        self.summary_title[i] = None;
+        self.motion_flags[i] = 0;
+        self.free.push(row);
+    }
+
+    /// Rows given back and not yet used again.
+    pub fn free_rows(&self) -> usize {
+        self.free.len()
     }
 
     #[inline]
@@ -227,6 +274,26 @@ fn quat_columns(q: [f32; 4]) -> ([f32; 3], [f32; 3], [f32; 3]) {
 mod tests {
     use super::*;
     use crate::geom::CELL;
+
+    #[test]
+    fn a_row_given_back_is_taken_again_made_new() {
+        let mut pl = Placements::default();
+        let a = pl.push(0, Pose::flat(1.0, 2.0), [5.0, 5.0, 0.0], 7, Authority::Physics).expect("a");
+        let b = pl.push(0, Pose::flat(3.0, 4.0), [5.0, 5.0, 0.0], 7, Authority::Authored).expect("b");
+        pl.summary_title[a as usize] = Some("A".into());
+        pl.flags[a as usize] |= pl_flags::MUST_BE_LIVE;
+        pl.give_back(a);
+        pl.give_back(a);
+        assert_eq!(pl.free_rows(), 1, "given back once");
+        assert!(pl.hidden(a) && pl.flags[a as usize] & pl_flags::REMOVED != 0);
+        let c = pl.push(2, Pose::flat(9.0, 9.0), [1.0, 2.0, 0.0], 3, Authority::Authored).expect("c");
+        assert_eq!(c, a, "the row given back is taken first");
+        assert_eq!((pl.len(), pl.free_rows()), (2, 0), "the table did not grow");
+        assert_eq!((pl.flags[c as usize], pl.workspace[c as usize], pl.summary_title[c as usize].clone()), (pl_flags::LIVE_SLOT, 2, None));
+        assert_eq!((pl.authority[c as usize], pl.summary_colour[c as usize], pl.content[c as usize]), (Authority::Authored, 3, ContentRef::None));
+        assert_eq!(pl.bounds(c), DRect { x0: 8.0, y0: 7.0, x1: 10.0, y1: 11.0 });
+        assert_ne!(b, c);
+    }
 
     #[test]
     fn root_origin_is_the_top_left_corner() {

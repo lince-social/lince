@@ -9,6 +9,7 @@ pub(crate) mod declare;
 pub mod files;
 pub(crate) mod frames;
 pub mod placements;
+pub(crate) mod recycle;
 pub(crate) mod remove;
 pub(crate) mod saved;
 pub(crate) mod screen;
@@ -151,6 +152,9 @@ pub struct Shell {
     /// The user's order of workspaces, what each output's canvas was last reported to show, and
     /// the three-finger slide (DS-54, DS-55).
     pub(crate) switching: workspaces::Switching,
+    /// Rows of elements removed or despawned, with their item, given back at the next input tick
+    /// (DS-60).
+    pub(crate) recycle: Vec<(Row, u32)>,
 }
 
 impl Shell {
@@ -262,6 +266,37 @@ impl Shell {
         self.placements.workspace[row as usize] = to;
         self.mark_placements_changed(to);
         true
+    }
+
+    /// Takes row `row` out of its workspace's stacking order, membership and marks, and gives it
+    /// back to the table (DS-60). O(n) in the stacking order, once per recycled row.
+    pub(crate) fn free_row(&mut self, row: Row) {
+        let Some(&wsi) = self.placements.workspace.get(row as usize) else {
+            return;
+        };
+        if let Some(ws) = self.workspaces.get_mut(wsi as usize) {
+            let rank = self.placements.z_rank[row as usize] as usize;
+            let at = if ws.z_list.get(rank) == Some(&row) { Some(rank) } else { ws.z_list.iter().position(|&r| r == row) };
+            if let Some(at) = at {
+                ws.z_list.remove(at);
+                for (k, &r) in ws.z_list.iter().enumerate().skip(at) {
+                    self.placements.z_rank[r as usize] = k as u32;
+                }
+            }
+            if let Some(w) = ws.members.get_mut((row >> 6) as usize) {
+                *w &= !(1u64 << (row & 63));
+            }
+            if ws.marks_src.outlines.contains(&row) {
+                ws.marks_src.outlines.retain(|&r| r != row);
+                ws.marks.dirty = true;
+            }
+            ws.proxies.dirty = true;
+            for &v in &ws.shown_by {
+                self.views[v as usize].list_dirty = true;
+            }
+        }
+        self.mark_placements_changed(wsi);
+        self.placements.give_back(row);
     }
 
     /// Replaces the whole edge list of a workspace with one Stage-owned set.

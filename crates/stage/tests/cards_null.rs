@@ -417,3 +417,84 @@ fn in_areas_cards_of_a_grid_owner_lie_in_their_areas_by_its_arithmetic_and_keep_
     }
     stage.stop().expect("clean stop");
 }
+
+#[test]
+fn a_despawned_cards_row_is_given_back_and_the_next_card_takes_it() {
+    let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
+    std::mem::forget(dynamics);
+    let (mut stage, _grants, owner) = spawn_null(NullStageConfig::default(), ends, |s| {
+        let ws = s.add_workspace();
+        let v = s.add_view(0, ws);
+        s.set_camera(v, [400.0, 300.0], 1.0);
+        s.add_item(ws, Pose::flat(400.0, 300.0), [400.0, 300.0, 0.0], 0xFF10_1010, Authority::Authored).expect("owner")
+    })
+    .expect("stage");
+    let row = |key: u64, order: u32| SpawnRow { key, record: key, order, group: [NO_GROUP, NO_GROUP], size: [200.0, 60.0], title: "card".into(), colour: 0xFF30_3030 };
+    let applied = |stage: &mut lince_stage::harness::StageHandle, before: u64| {
+        let deadline = Instant::now() + PATIENCE;
+        while stage.status.txns.load(std::sync::atomic::Ordering::Relaxed) <= before {
+            assert!(Instant::now() < deadline, "applied");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        // A probe's round trip: the turn that answers it gives back what was queued.
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::HitProbe { item: 0, reply: tx });
+        rx.recv_timeout(PATIENCE).expect("the Stage answers");
+    };
+    let spawned = |content: &mut lince_wire::ContentEnds, batch: u32| {
+        let deadline = Instant::now() + PATIENCE;
+        loop {
+            while let Some(e) = content.ui_rx.recv() {
+                if let UiEvent::Spawned { batch: b, items, .. } = e
+                    && b == batch
+                {
+                    return items;
+                }
+            }
+            assert!(Instant::now() < deadline, "spawned");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    };
+    let rows_shown = |stage: &mut lince_stage::harness::StageHandle| {
+        let frames = stage.probe(0).expect("probe").frames;
+        stage.send(StageCtl::Redraw { output: 0 });
+        let deadline = Instant::now() + PATIENCE;
+        loop {
+            let p = stage.probe(0).expect("probe");
+            if p.frames > frames {
+                let mut rows: Vec<u32> = p.visible.iter().map(|v| v.0).collect();
+                rows.sort_unstable();
+                return rows;
+            }
+            assert!(Instant::now() < deadline, "a frame");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    };
+    let mut txn = Box::new(Txn { turn: 1, ..Default::default() });
+    txn.shell.push(ShellRequest::Spawn { owner, batch: 1, rows: vec![row(10, 0), row(11, 1), row(12, 2)], mode: SpawnMode::AtSource });
+    content.txn_tx.send(txn);
+    content.txn_tx.flush();
+    let items = spawned(&mut content, 1);
+    let before = rows_shown(&mut stage);
+    assert_eq!(before, vec![0, 1, 2, 3], "the owner and three cards");
+    // Card 11 leaves the result: its row goes back to the table at the next turn.
+    let t = stage.status.txns.load(std::sync::atomic::Ordering::Relaxed);
+    let mut txn = Box::new(Txn { turn: 2, ..Default::default() });
+    txn.shell.push(ShellRequest::Despawn { owner, keys: vec![11] });
+    content.txn_tx.send(txn);
+    content.txn_tx.flush();
+    applied(&mut stage, t);
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::ItemBox { item: items[1].1, reply: tx });
+    assert_eq!(rx.recv_timeout(PATIENCE).expect("reply"), None, "the despawned card has no placement any more");
+    assert_eq!(rows_shown(&mut stage), vec![0, 1, 3]);
+    // A new card takes the row back: the table does not grow.
+    let mut txn = Box::new(Txn { turn: 3, ..Default::default() });
+    txn.shell.push(ShellRequest::Spawn { owner, batch: 2, rows: vec![row(13, 3)], mode: SpawnMode::AtSource });
+    content.txn_tx.send(txn);
+    content.txn_tx.flush();
+    let fresh = spawned(&mut content, 2);
+    assert_ne!(fresh[0].1, items[1].1, "a new item");
+    assert_eq!(rows_shown(&mut stage), before, "it took row 2");
+    stage.stop().expect("clean stop");
+}

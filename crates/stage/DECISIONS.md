@@ -1766,6 +1766,35 @@ differently from what it says; **interim** something that stands in until a late
     reaches the top right, then the one below, then wraps; `Shift+Tab` lands at the last control
     going back; a stale report moves nothing; under the gate listing two, the third is skipped).
 
+- **DS-59 — The Stage keeps each row's stored title, for the summary drawn without Content**
+  (DS-13's gap, agreed through the coordinator: render draws it). `Placements::summary_title`
+  holds a card's title from its Spawn row (fresh, re-spawned or a bound member) and from
+  `ShellRequest::SetSummary`; a change marks the workspace's proxy stream dirty and damages the
+  row's box. Render's proxy encoder draws, for a row a view classifies Summary with no summary
+  chunk from Content, one line of that title in the view's label context, clipped to the box —
+  so titles show before Content builds anything (start-up, a cold workspace). A row given back
+  forgets its title (DS-60). The shell's part only; nothing is drawn until render's.
+
+- **DS-60 — Placement rows are given back and used again** (the known issue since round 3: a
+  removed element or a despawned card kept its row, and a long session of list or Kanban churn
+  could run out of the table's 16,384 rows). `shell::recycle`.
+  - **When.** A removed element (DS-36) and a despawned card queue their row; the next turn's input
+    tick gives it back — after the whole transaction that removed them, since an update for an item
+    with no row is skipped and Content's last updates of a removed item come in that transaction.
+  - **What lets go.** The selection, its group, the keyboard focus, a grab, the hover and a focus
+    slide on it; the rows of `GLIDE`; the arrows that end at it; each view's level, demand and
+    where it saw the row (`View::forget_row`, the draw lists rebuilt); the coalesced demand; its
+    workspace's stacking order, membership and outlines. The item no longer maps to the row: a
+    late update for it is ignored, and declaring its id again makes a new element (DS-17, DS-36).
+  - **Reuse.** `Placements::push` takes the newest row given back before the table grows, made new
+    in every column.
+  - **Not given back:** a Dynamics body's row (a graph card): a snapshot published before Dynamics
+    dropped the body may still name the row, and compose would write that pose onto the next
+    element; an element shown again or declared again before the tick; the tutorial dim's rows
+    (the Stage's own, kept for the next highlight).
+  - Tests: `cards_null` (a despawned card's row is given back, its item has no placement, the next
+    card takes the row and the table does not grow), the unit test of `push` after `give_back`.
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

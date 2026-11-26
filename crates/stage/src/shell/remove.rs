@@ -9,7 +9,8 @@
 //! (J-21): `RemovePlacement` for each saved placement, cards before their owner (a member names
 //! its owner). An element the removed one revealed is shown always from now on, the scene's rule
 //! for a lost trigger (J-23), and that is saved before the trigger goes (the journal refuses to
-//! remove a trigger in use). The row itself is not recycled (the known issue of placement rows).
+//! remove a trigger in use). The row is given back to the table at the next input tick (DS-60,
+//! `shell::recycle`), unless it was a Dynamics body.
 
 use crate::host::Host;
 use crate::input::route::Target;
@@ -42,6 +43,9 @@ impl<H: Host> Stage<H> {
             return;
         }
         self.shell.placements.flags[row as usize] |= pl_flags::REMOVED;
+        // A Dynamics body's row is not given back: a snapshot published before Dynamics dropped the
+        // body may still name it (DS-60).
+        let body = self.is_graph_body(row);
         let cards = self.cards_forget(item);
         if depth < MAX_DEPTH {
             for card in cards {
@@ -49,6 +53,9 @@ impl<H: Host> Stage<H> {
             }
         }
         self.remove_row(row, item, ops);
+        if !body {
+            self.recycle_later(row, item);
+        }
     }
 
     fn remove_row(&mut self, row: Row, item: ItemId, ops: &mut Vec<SceneOp>) {

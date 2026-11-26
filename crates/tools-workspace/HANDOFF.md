@@ -233,8 +233,11 @@ and running through `run-guarded.sh` keeps test binaries out of another workstre
   card under it outside edit mode, and selects and moves the toolbar in edit mode, its toggle
   keeping its press); the toolbar revealed by hovering the corner, a real press
   into its Edit toggle, the panel filling the usable rectangle, the binding's way out, and nothing
-  composed while idle before, with the panel open and after; and "Done editing" pressed through
-  the open panel's transparent area (the edit-mode rule: a control keeps its press, DS-29).
+  composed while idle before, with the panel open and after; "Done editing" pressed through
+  the open panel's transparent area (the edit-mode rule: a control keeps its press, DS-29); on a
+  400 px output the toolbar's box kept inside it (DS-46) and "More controls" opening "Zoom in";
+  and the file picker's gesture gate end to end (a requester's press opens it, Down and Return
+  choose, the Program receives one gesture with the path).
 - `examples/measure.rs` and `scripts/measure.sh`: Content time per event (median, p10–p90) and the
   computations each event re-ran, for every element. Build it with
   `cargo-guarded.sh elements build -p lince-tools-workspace --profile fast --example measure`,
@@ -259,15 +262,12 @@ and running through `run-guarded.sh` keeps test binaries out of another workstre
    store's Remove asks the deletion dialog (CF2), so `Op::RemoveItem` comes only from elsewhere.
 3. **The picker's rest** (EL-39): a name field for a new file once the Backend grants create-only
    paths (queued for its next round; the row is there); a location field (a typed path); the
-   folders last chosen kept across restarts; the gesture gate end to end on the real Stage's null
-   host (Content's and the Stage's own tests cover their halves).
+   folders last chosen kept across restarts.
 4. **Overview's previews** (EL-27): views of workspaces drawn into an element's rectangle; dragging
    an item to another workspace, edge scrolling, file hover and four-finger gestures (the Stage's);
    the settings section (OV43–OV48).
-5. **The toolbar on narrow outputs** (Elements' side done, EL-41): what does not fit the width the
-   Stage gives opens from "More controls". It works fully once the Stage keeps a pinned box inside
-   the usable rectangle (queued for the next shell round: today the toolbar is pinned at 760 px on
-   any output); the tests' double already clamps.
+5. **The toolbar on narrow outputs** — done (EL-41 with the Stage's DS-46): what does not fit the
+   width opens from "More controls".
 6. **The shortcut editor** (its virtual list is done, EL-24): the review against the file
    (SK80–SK90; with the Program's file), the window-layout dialog (SK91–SK100), mouse-button
    capture (SK42–SK44), the interaction reference (SK9).

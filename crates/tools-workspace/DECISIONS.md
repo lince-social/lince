@@ -266,6 +266,8 @@ between possible readings.
   rows; keys: arrows, Home, End, Page Up and Down, Return, Backspace or Alt+Up, typed letters
   (type-ahead, 1 s), Escape. The folder each requester last chose in is kept for the session (by
   its name). The picker opens no popup and shows no tooltip: those layers lie under it.
+  On the real Stage (`null_stage.rs`): a requester's press opens the picker, the keys choose,
+  Return confirms, and the Program receives one gesture with the path.
   **Limitation:** an assistive technology's click on the confirm is no gesture of the Stage's, so
   the choice is refused; Return on the list or the confirm works. Each row binds its texts, name,
   position and choice in one computation; type-ahead allocates nothing and does not look again for
@@ -276,9 +278,8 @@ between possible readings.
   width the Stage gives the toolbar (`World::item_size`, a tracked read): a memo, so the row is
   rebuilt only when that number changes. Those that do not fit go behind a "More controls" button
   ("…"), which opens them in a popup above it, one per row; the Edit toggle always shows.
-  **Interim:** the Stage pins the toolbar at its natural 760 px whatever the output (main queued
-  the clamp of a pinned box to the usable rectangle for the next shell round); until then the
-  rule applies to the width the Stage gives, which the tests' double clamps already.
+  The Stage keeps a pinned box inside the usable rectangle (stage DS-46, 89f71adf), so on a narrow
+  output the toolbar hears the narrower width; `null_stage.rs` checks it on a 400 px output.
 - **EL-40 — The tutorial's cut-out follows the target's laid-out region** (stage DS-41,
   `World::highlight`; TU13–TU15). `Workspace::track_target` sends the target's region
   (`World::region_of`) when it changes — a new target, a control that moved inside its element (a
@@ -296,12 +297,10 @@ In the order of the two hand-offs (`HANDOFF.md` here and in `crates/controls/`):
 2. The Program's integration: the model fed, the remaining `Op`s translated, the command table
    (EL-25), the picker's `Folders`.
 3. The picker: a name field for a new file once the Backend grants create-only paths; a location
-   field (a typed path); the folders last chosen kept across restarts; the gesture gate on the real
-   Stage's null host.
+   field (a typed path); the folders last chosen kept across restarts.
 4. Overview: previews as views of workspaces (EL-27), dragging an item to another workspace, edge
    scrolling and file hover, four-finger gestures (the Stage's), the settings section (OV43–OV48).
-5. The toolbar on narrow outputs: done on Elements' side (EL-41); the Stage's clamp of a pinned box
-   to the usable rectangle is queued.
+5. The toolbar on narrow outputs: done (EL-41, with the Stage's DS-46).
 6. The shortcut editor: the review against the file (SK81–SK90), the window-layout dialog
    (SK91–SK100), the file's status (SK80), mouse-button capture (SK42–SK44), the interaction
    reference (SK9).

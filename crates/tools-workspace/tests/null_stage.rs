@@ -265,3 +265,161 @@ fn the_toolbar_is_grabbed_between_its_controls_in_edit_mode_and_passes_presses_t
     content.join().expect("content stops");
     drop(dynamics);
 }
+
+/// Stage DS-46 with EL-41 on the real Stage: on an output 400 px wide the toolbar's pinned box is
+/// kept inside the usable rectangle, Content lays it out at that width, and the controls that do not
+/// fit open from "More controls": a real press opens its popup above it, and a press there on
+/// "Zoom in" zooms the canvas.
+#[test]
+fn on_a_narrow_output_the_toolbar_opens_what_does_not_fit_from_more_controls() {
+    use lince_stage::host::headless::HeadlessOutput;
+    let _serial = serial();
+    let fonts = lince_stage::text::font::ui_font_db().unwrap();
+    let (stage_ends, content_ends, dynamics) = lince_wire::channels().unwrap();
+    let mut cfg = NullStageConfig { fonts: Some(fonts.clone()), ..NullStageConfig::default() };
+    cfg.outputs = vec![HeadlessOutput { name: "N".into(), width: 400, height: 480, period_ns: 4_166_667, scale: 1.0, phase_offset_ns: 0 }];
+    let (mut stage, grants, [bar]) = spawn_null(cfg, stage_ends, |s| {
+        let canvas = s.add_workspace();
+        let v = s.add_view(0, canvas);
+        s.set_camera(v, [0.0, 0.0], 1.0);
+        [s.add_item(canvas, Pose::flat(0.0, 0.0), [toolbar::SIZE[0] * 0.5, toolbar::SIZE[1] * 0.5, 0.0], 0, Authority::Authored).expect("toolbar")]
+    })
+    .expect("the null host starts");
+    // What Content reports: the popups open and the zoom the toolbar shows.
+    let seen: Arc<Mutex<(usize, f64)>> = Arc::default();
+    let s1 = seen.clone();
+    let content = std::thread::spawn(move || {
+        let mut c = Content::new(grants, fonts).expect("content");
+        let ws = Workspace::install(&mut c.w, Env::default());
+        let d = Workspace::defaults().into_iter().find(|d| d.kind == Kind::Toolbar).expect("the toolbar's default");
+        ws.declare(&mut c.w, bar, Kind::Toolbar, d.title, 0);
+        // No corner mark declared: the toolbar shows always.
+        ws.apply(&mut c.w, bar, &d);
+        let m = ws.model();
+        c.w.on_turn_end(Rc::new(move |w: &mut World| {
+            let zoom = w.peek(m.zooms).and_then(|z| z.get(&0).copied()).unwrap_or(1.0);
+            *s1.lock().unwrap() = (lince_controls::popup::open_popups().len(), zoom);
+        }));
+        c.run(content_ends, None);
+    });
+    idle(&mut stage, "at start");
+    let b = item_box(&mut stage, bar).expect("the toolbar's box");
+    assert_eq!(b.1, [400.0, toolbar::SIZE[1]], "kept inside the 400 px output");
+    // The row: the Edit toggle, Tiling, Recenter, then "More controls" (toolbar::fitting(400) = 2).
+    let more_x = f64::from(toolbar::PAD + toolbar::EDIT_W + toolbar::GAP + toolbar::CONTROLS[0].1 + toolbar::GAP + toolbar::CONTROLS[1].1 + toolbar::GAP);
+    let more = [more_x + f64::from(toolbar::MORE_W) * 0.5, 480.0 - f64::from(toolbar::PAD + toolbar::CONTROL_H * 0.5)];
+    pointer(&mut stage, more, &[PointerCtl::Motion]);
+    pointer(&mut stage, more, &PRESS);
+    let s = seen.clone();
+    wait("the popup opens", || s.lock().unwrap().0 == 1);
+    idle(&mut stage, "with the popup open");
+    // The popup above the button, as the Stage places it: its last row is "Zoom in".
+    let anchor = [more_x as f32, 480.0 - toolbar::PAD - toolbar::CONTROL_H, toolbar::MORE_W, toolbar::CONTROL_H];
+    let rows = toolbar::CONTROLS.len() - 2;
+    let size = [160.0, rows as f32 * (toolbar::CONTROL_H + 4.0) + 8.0];
+    let r = lince_wire::screen::place_popup(anchor, size, [0.0, 0.0, 400.0, 480.0], lince_wire::screen::PopupSide::Above);
+    let zoom_in = [f64::from(r[0] + r[2] * 0.5), f64::from(r[1] + 4.0 + (rows as f32 - 1.0) * (toolbar::CONTROL_H + 4.0) + toolbar::CONTROL_H * 0.5)];
+    pointer(&mut stage, zoom_in, &[PointerCtl::Motion]);
+    pointer(&mut stage, zoom_in, &PRESS);
+    let s = seen.clone();
+    wait("the canvas zoomed in", || (s.lock().unwrap().1 - 1.2).abs() < 1e-6);
+    idle(&mut stage, "at the end");
+    stage.stop().expect("clean stop");
+    content.join().expect("content stops");
+    drop(dynamics);
+}
+
+/// The file picker on the real Stage (`05u` #40, stage DS-42, Content C-93): a requester's press
+/// opens the interface's picker, which the Stage takes into its session (on top, taking the keys);
+/// the keys choose a file in its list and Return confirms — the Stage's gesture — so the choice
+/// reaches the Program as a gesture with its path, once.
+#[test]
+fn a_file_chosen_in_the_picker_reaches_the_program_through_the_stages_gesture_gate() {
+    use lince_content::vocab::{FileMode, FileScope};
+    use lince_controls::look;
+    use lince_stage::shell::files::{FileOrigin, FilesCtl};
+    use lince_tools_workspace::picker::{Entry, Folders, Place};
+    struct Home;
+    impl Folders for Home {
+        fn places(&self) -> Vec<Place> {
+            vec![Place { name: "Home".into(), path: "/home/someone".into() }]
+        }
+        fn list(&self, _dir: &std::path::Path) -> Result<Vec<Entry>, String> {
+            Ok(vec![Entry { name: "b.txt".into(), folder: false, size: 10, modified: 0 }, Entry { name: "a.txt".into(), folder: false, size: 20, modified: 0 }])
+        }
+    }
+    let _serial = serial();
+    let fonts = lince_stage::text::font::ui_font_db().unwrap();
+    let (stage_ends, content_ends, dynamics) = lince_wire::channels().unwrap();
+    let cfg = NullStageConfig { fonts: Some(fonts.clone()), ..NullStageConfig::default() };
+    // The requester: a card of 200 × 100 at the canvas's origin (the output's centre).
+    let (mut stage, grants, [editor]) = spawn_null(cfg, stage_ends, |s| {
+        let canvas = s.add_workspace();
+        let v = s.add_view(0, canvas);
+        s.set_camera(v, [0.0, 0.0], 1.0);
+        [s.add_item(canvas, Pose::flat(0.0, 0.0), [100.0, 50.0, 0.0], 0xFF20_2020, Authority::Authored).expect("editor")]
+    })
+    .expect("the null host starts");
+    // What Content reports to the test: the picker's item and how many entries it lists.
+    let seen: Arc<Mutex<(Option<ItemId>, u32)>> = Arc::default();
+    let s1 = seen.clone();
+    let content = std::thread::spawn(move || {
+        let mut c = Content::new(grants, fonts).expect("content");
+        let ws = Workspace::install(&mut c.w, Env { folders: Some(Arc::new(Home)), ..Env::default() });
+        let asked = s1.clone();
+        c.w.add_item(editor, "Code editor", Rc::new(move |w: &mut World, item, root| {
+            let asked = asked.clone();
+            look::make_button(w, root, Some("Open file".into()), move |w| {
+                let p = w.pick_file(item, FileMode::Read, FileScope::File, false);
+                asked.lock().unwrap().0 = p;
+            });
+        }));
+        c.w.set_immediate(editor, true);
+        let (ws2, s2) = (ws.clone(), s1.clone());
+        c.w.on_turn_end(Rc::new(move |w: &mut World| {
+            let p = s2.lock().unwrap().0;
+            if let Some(st) = p.and_then(|p| ws2.picker_state(w, p)) {
+                s2.lock().unwrap().1 = w.peek(st.count).unwrap_or(0);
+            }
+        }));
+        c.run(content_ends, None);
+    });
+    idle(&mut stage, "at start");
+    // The requester asks: the picker opens and lists the folder.
+    pointer(&mut stage, [400.0, 240.0], &[PointerCtl::Motion]);
+    pointer(&mut stage, [400.0, 240.0], &PRESS);
+    let s = seen.clone();
+    wait("the picker lists its folder", || {
+        let g = s.lock().unwrap();
+        g.0.is_some() && g.1 == 2
+    });
+    let picker = seen.lock().unwrap().0.expect("a picker");
+    assert!(item_box(&mut stage, picker).is_some(), "the Stage holds the picker");
+    // No gesture yet: nothing for the Program.
+    let take = |stage: &mut StageHandle| {
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::Files(FilesCtl::Take { reply: tx }));
+        rx.recv_timeout(Duration::from_secs(5)).expect("reply")
+    };
+    assert!(take(&mut stage).is_empty());
+    // Down chooses the first entry (natural order: a.txt), Return confirms it on the picker.
+    let key = |stage: &mut StageHandle, keysym: u32, code: u32| {
+        for pressed in [true, false] {
+            stage.send(StageCtl::KeyEvent { keysym, code, pressed, repeat: false, mods: lince_wire::Mods::default(), text: None, t_dev: 0 });
+        }
+    };
+    key(&mut stage, 0xff54, 108);
+    key(&mut stage, 0xff0d, 28);
+    let mut got = Vec::new();
+    wait("the choice reaches the Program", || {
+        got.extend(take(&mut stage));
+        !got.is_empty()
+    });
+    assert_eq!(got.len(), 1, "once");
+    let g = &got[0];
+    assert_eq!((g.requester, g.paths.clone(), g.mode, g.scope, g.origin), (editor, vec![std::path::PathBuf::from("/home/someone/a.txt")], FileMode::Read, FileScope::File, FileOrigin::Picked));
+    idle(&mut stage, "after the picker closed");
+    stage.stop().expect("clean stop");
+    content.join().expect("content stops");
+    drop(dynamics);
+}

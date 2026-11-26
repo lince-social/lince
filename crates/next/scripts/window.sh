@@ -11,6 +11,10 @@
 # settings as the system applied them and the swap and major-fault counts over the run.
 # LINCE_NEXT_SCOPE=0 launches it directly.
 #
+# The GPU hang watcher is always armed (07-workstreams.md, GPU safety): lince-next runs under the
+# shared tools/hang-watch.sh, which kills it at the first "GPU HANG" line of the kernel log; this
+# script then exits 99 and the batch scripts stop. The launch record says it was armed.
+#
 # usage: window.sh <path to lince-next> <output.json> [lince-next options before the command...] -- [window options...]
 set -u
 bin=$1; out=$2; shift 2
@@ -21,6 +25,8 @@ export WAYLAND_DISPLAY=${WAYLAND_DISPLAY_FOR_STAGE:-wayland-1}
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR_FOR_STAGE:-/run/user/1000}
 here=$(cd "$(dirname "$0")" && pwd)
 ambient=$here/../../stage/scripts/ambient.py
+hang=$here/../../../.agents/reports/interface-architecture/tools/hang-watch.sh
+[ -x "$hang" ] || { echo "window.sh: no GPU hang watcher at $hang: not starting" >&2; exit 2; }
 sock=$(ls "$XDG_RUNTIME_DIR"/niri."$WAYLAND_DISPLAY".*.sock 2>/dev/null | head -1)
 
 python3 "$ambient" > "$out.ambient-before.json" 2>/dev/null
@@ -30,16 +36,19 @@ if [ "${LINCE_NEXT_SCOPE:-1}" != 0 ] && command -v systemd-run >/dev/null; then
 fi
 vmstat() { awk '$1 == "pswpin" || $1 == "pswpout" || $1 == "pgmajfault" { printf "%s=%s ", $1, $2 }' /proc/vmstat; }
 vm_before=$(vmstat)
-"${scope[@]}" "$bin" "${pre[@]}" window "$@" --record "$out" > "$out.stdout" 2> "$out.err" &
+"$hang" "${scope[@]}" "$bin" "${pre[@]}" window "$@" --record "$out" > "$out.stdout" 2> "$out.err" &
 pid=$!
-# The scope as the system applied it, read while the program runs.
+# The scope as the system applied it, read while the program runs (lince-next itself, below the
+# watcher).
 sleep 0.5
-cg=$(cut -d: -f3 "/proc/$pid/cgroup" 2>/dev/null)
+lpid=$(pgrep -n -f -- "--record $out" 2>/dev/null | head -1)
+lpid=${lpid:-$pid}
+cg=$(cut -d: -f3 "/proc/$lpid/cgroup" 2>/dev/null)
 cg_settings=""
 for f in cpu.weight memory.swap.max memory.low; do
   cg_settings="$cg_settings $f=$(cat "/sys/fs/cgroup$cg/$f" 2>/dev/null)"
 done
-pid_nice=$(awk '{ print $19 }' "/proc/$pid/stat" 2>/dev/null)
+pid_nice=$(awk '{ print $19 }' "/proc/$lpid/stat" 2>/dev/null)
 
 ids_of() {
   NIRI_SOCKET=$sock niri msg --json windows 2>/dev/null | python3 -c '
@@ -65,13 +74,17 @@ wait "$pid"
 status=$?
 vm_after=$(vmstat)
 python3 "$ambient" > "$out.ambient-after.json" 2>/dev/null
-python3 - "$out.launch.json" "${#scope[@]}" "$cg" "$cg_settings" "$pid_nice" "$vm_before" "$vm_after" <<'EOF'
+python3 - "$out.launch.json" "${#scope[@]}" "$cg" "$cg_settings" "$pid_nice" "$vm_before" "$vm_after" "$status" <<'EOF'
 import json, sys
-path, scoped, cg, settings, nice, before, after = sys.argv[1:8]
+path, scoped, cg, settings, nice, before, after, status = sys.argv[1:9]
 kv = lambda s: {k: int(v) for k, v in (x.split("=", 1) for x in s.split()) if v.lstrip("-").isdigit()}
 b, a = kv(before), kv(after)
 json.dump({
     "scope": int(scoped) > 0,
+    # The GPU hang watcher was armed (tools/hang-watch.sh); 99: it stopped the run at a GPU hang.
+    "hang_watcher": "armed",
+    "exit": int(status) if status.lstrip("-").isdigit() else None,
+    "gpu_hang": status == "99",
     "cgroup": cg,
     "settings": dict(x.split("=", 1) for x in settings.split()),
     "nice": int(nice) if nice.lstrip("-").isdigit() else None,

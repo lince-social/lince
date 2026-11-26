@@ -165,6 +165,18 @@ sample_during() { # name needle t0 span
     echo "{\"run\": \"$name\", \"cpu_ticks\": $((c1 - c0)), \"seconds\": $span, $(niri_mark "$n0" "$n1")}" >> "$out/quality.jsonl" ) &
 }
 
+# lince-next through window.sh (the GPU hang watcher armed): a run stopped at a GPU hang (99)
+# stops the batch at once, with a GPU-HANG marker beside the records; `main` is told.
+lince_window() {
+  "$scripts/window.sh" "$@"
+  local status=$?
+  if [ "$status" = 99 ]; then
+    echo "GPU HANG during $2: the batch stops ($(date +%T))" | tee -a "$out/GPU-HANG"
+    exit 99
+  fi
+  return "$status"
+}
+
 focus_title() {
   [ -n "$niri_sock" ] || return
   local id
@@ -199,7 +211,7 @@ lince_firefox() { # name fullscreen
   ( sleep 10; c0=$(cpu_of "$p"); n0=$(niri_now); sleep 2; python3 "$root/crates/stage/scripts/ambient.py" > "$out/$name.ambient-during.json" 2>/dev/null; sleep $((secs - 2)); c1=$(cpu_of "$p"); n1=$(niri_now);
     echo "{\"run\": \"$name\", \"cpu_ticks\": $((c1 - c0)), \"seconds\": $secs, $(niri_mark "$n0" "$n1")}" >> "$out/quality.jsonl" ) &
   local sampler=$!
-  "$scripts/window.sh" "$bin" "$out/$name.json" -- --no-script --compositor --seconds $((secs + 12)) \
+  lince_window "$bin" "$out/$name.json" -- --no-script --compositor --seconds $((secs + 12)) \
     --program "MOZ_ENABLE_WAYLAND=1 firefox --profile $p --no-remote --new-instance $( [ "$fs" = 1 ] && echo --kiosk ) '$url?fullscreen=$fs&run=$name'"
   # Only the sampler: a bare `wait` would also wait for the quality server, which never exits.
   wait "$sampler"
@@ -220,7 +232,7 @@ native_vkcube() {
 lince_vkcube() {
   local name=$1
   sample_during "$name" "$vkcube --wsi wayland --c 1800" 8 18; local sampler=$!
-  "$scripts/window.sh" "$bin" "$out/$name.json" -- --no-script --compositor --seconds 40 --program "$vkcube --wsi wayland --c 1800"
+  lince_window "$bin" "$out/$name.json" -- --no-script --compositor --seconds 40 --program "$vkcube --wsi wayland --c 1800"
   wait "$sampler"
 }
 
@@ -237,7 +249,7 @@ native_mpv() {
 lince_mpv() {
   local name=$1
   sample_during "$name" "$media/video.mp4" 8 18; local sampler=$!
-  "$scripts/window.sh" "$bin" "$out/$name.json" -- --no-script --compositor --seconds $((secs + 6)) --program "$mpv_cmd"
+  lince_window "$bin" "$out/$name.json" -- --no-script --compositor --seconds $((secs + 6)) --program "$mpv_cmd"
   wait "$sampler"
   grep -h '^MPVSTATS ' "$out/$name.json.stdout" "$out/$name.json.err" 2>/dev/null | sed 's/^MPVSTATS //' | head -1 > "$out/$name.mpvstats.json"
   grep -h '^MPVSTATS-START ' "$out/$name.json.stdout" "$out/$name.json.err" 2>/dev/null | sed 's/^MPVSTATS-START //' | head -1 > "$out/$name.mpvstats-start.json"
@@ -247,7 +259,7 @@ several_lince() {
   local name=$1 p; p=$(profile)
   # The three windows side by side from the camera's centre (900 × 600 each, 40 apart), framed
   # at zoom 0.5; the canvas swept for 20 s once they play.
-  "$scripts/window.sh" "$bin" "$out/$name.json" -- --no-script --compositor --zoom 0.5 --centre 940,0 --pan-seconds 20 --seconds 2 \
+  lince_window "$bin" "$out/$name.json" -- --no-script --compositor --zoom 0.5 --centre 940,0 --pan-seconds 20 --seconds 2 \
     --program "MOZ_ENABLE_WAYLAND=1 firefox --profile $p --no-remote --new-instance '$url?run=$name'" \
     --program "$vkcube --wsi wayland" --program "ghostty -e sh -c 'while :; do seq 1 2000; sleep 0.1; done'"
   pkill -f -- "$p" 2>/dev/null; rm -rf "$p"

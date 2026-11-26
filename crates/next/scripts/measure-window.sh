@@ -88,6 +88,12 @@ for rep in 1 2 3; do
       "$scripts/window.sh" "$bin" "$out/$variant-$rep.json" "${pre[@]}" -- "${extra[@]}" "$@"
       code=$?
       kill "$sampler" 2>/dev/null; wait "$sampler" 2>/dev/null
+      # The GPU hang watcher (window.sh) stopped the run: the batch stops at once.
+      if [ "$code" = 99 ]; then
+        echo "GPU HANG during $variant-$rep: the batch stops ($(date +%T))" | tee -a "$out/GPU-HANG"
+        restore_scene
+        exit 99
+      fi
       restore_scene
       void=$(python3 -c 'import json, sys; print(" ".join(json.load(open(sys.argv[1])).get("void_phases") or []))' "$out/$variant-$rep.json" 2>/dev/null)
       echo "$variant-$rep: exit $code ($(date +%T))${void:+, void phases: $void}"

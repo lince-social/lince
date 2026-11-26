@@ -527,6 +527,7 @@ pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc
     w.set(m.trash, feed.trash(now_ms()));
     w.set(m.settings, feed.settings.clone());
     w.set(m.command_table, feed.table.clone());
+    w.set(m.licences, crate::licences::list());
     w.set(m.bindings, feed.bindings.clone());
     w.set(m.commands, crate::commands::rows(&feed.table, &feed.bindings));
     if let Some(e) = &feed.bindings_error {

@@ -955,3 +955,15 @@ requirement needs it).
   `placed` is the shown workspace's, each named by its kind's count ("Composition 2"), its size
   its natural size, compositions holding text; it is set again after each of these and when the
   canvas shows another workspace. Checks: the naming and filtering (unit).
+
+- **P-49 — Licences and credits: a static list built into the binary** (Elements' spec,
+  `licences`, "generated at build"; EM82). The panel lists the fonts the interface draws with (Lato
+  with its own SIL Open Font License, DejaVu Sans Mono with its licence, both read from the
+  repository's font folders at build) and the main libraries of the new core (Vulkan, text
+  layout, shaping and glyphs, the Wayland compositor and protocols, physics, accessibility, the
+  rings, the runtime, collaborative text, system calls, JSON, cursor themes), each with its
+  authors and its licence's text: the MIT terms after a copyright line naming the authors, the
+  Apache License 2.0 as the libraries ship it (`crates/next/licenses/`), both for the
+  dual-licensed. As the product's credits do, it names the main dependencies, not every crate
+  they pull in; an entry is added with the dependency. Set once at install. Checks: every entry
+  carries its licence (unit).

@@ -32,11 +32,11 @@ if ! "$root/.agents/reports/interface-architecture/tools/wait-quiet.sh" program 
 fi
 
 data=${LINCE_NEXT_DATA:-${XDG_DATA_HOME:-$HOME/.local/share}/lince-next/dev}
-"$scripts/window.sh" "$bin" "$out/1-move.json" -- --no-script --elements
-"$scripts/window.sh" "$bin" "$out/2-restored-move-back.json" -- --no-script --elements
+"$scripts/window.sh" "$bin" "$out/1-move.json" -- --no-script --elements || { [ $? = 99 ] && { echo "GPU HANG: the check stops ($(date +%T))" | tee -a "$out/GPU-HANG"; exit 99; }; }
+"$scripts/window.sh" "$bin" "$out/2-restored-move-back.json" -- --no-script --elements || { [ $? = 99 ] && { echo "GPU HANG: the check stops ($(date +%T))" | tee -a "$out/GPU-HANG"; exit 99; }; }
 rm -rf "$out/scene-after-2"; cp -a "$data/scene" "$out/scene-after-2"
-"$scripts/window.sh" "$bin" "$out/3-restored-remove.json" -- --no-script --elements-remove
-"$scripts/window.sh" "$bin" "$out/4-stays-removed.json" -- --no-script
+"$scripts/window.sh" "$bin" "$out/3-restored-remove.json" -- --no-script --elements-remove || { [ $? = 99 ] && { echo "GPU HANG: the check stops ($(date +%T))" | tee -a "$out/GPU-HANG"; exit 99; }; }
+"$scripts/window.sh" "$bin" "$out/4-stays-removed.json" -- --no-script || { [ $? = 99 ] && { echo "GPU HANG: the check stops ($(date +%T))" | tee -a "$out/GPU-HANG"; exit 99; }; }
 rm -rf "$data/scene"; cp -a "$out/scene-after-2" "$data/scene"
 "$root/.agents/reports/interface-architecture/tools/release-lock.sh" program; trap - EXIT
 

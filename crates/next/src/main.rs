@@ -47,6 +47,7 @@ mod fixtures;
 mod folders;
 mod grants;
 mod headless;
+mod licences;
 mod mirror;
 mod overview;
 mod priority;

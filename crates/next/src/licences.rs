@@ -1,0 +1,86 @@
+//! Licences and credits (Elements' spec, `licences`; EM82; P-49): a static list built into the
+//! binary — the fonts the interface draws with and the main libraries of the new core — each with
+//! its authors and its licence's text, in the order the panel lists them. Like the product's
+//! credits, it names the main dependencies, not every crate they pull in.
+
+use std::sync::Arc;
+
+use lince_tools_workspace::model::Licence;
+
+/// The Apache License 2.0, as the libraries ship it.
+const APACHE: &str = include_str!("../licenses/Apache-2.0.txt");
+/// The MIT licence's terms, after its copyright line.
+const MIT: &str = include_str!("../licenses/MIT.txt");
+/// The SIL Open Font License of Lato, as the font ships it.
+const LATO_OFL: &str = include_str!("../../../institute/assets/fonts/Lato/OFL.txt");
+/// The DejaVu fonts' licence (Bitstream Vera's, with the DejaVu changes in the public domain).
+const DEJAVU: &str = include_str!("../../../institute/assets/fonts/DejaVuSans/LICENSE");
+
+/// How an entry is licensed.
+#[derive(Clone, Copy)]
+enum Terms {
+    Mit,
+    Apache,
+    MitOrApache,
+    /// Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT (rustix).
+    ApacheLlvmOrMit,
+    Ofl,
+    DejaVu,
+}
+
+/// The entries: name, authors, terms.
+const ENTRIES: [(&str, &str, Terms); 17] = [
+    ("Lato (font)", "Łukasz Dziedzic", Terms::Ofl),
+    ("DejaVu Sans Mono (font)", "the DejaVu fonts team, after Bitstream Vera by Bitstream, Inc.", Terms::DejaVu),
+    ("ash (Vulkan)", "Maik Klein, Benjamin Saunders, Marijn Suijten", Terms::MitOrApache),
+    ("Parley and Fontique (text layout, fonts)", "the Linebender developers", Terms::MitOrApache),
+    ("Swash (glyph scaling)", "Chad Brokaw", Terms::MitOrApache),
+    ("Skrifa and read-fonts (font tables)", "the Fontations developers", Terms::MitOrApache),
+    ("HarfRust (text shaping)", "the HarfRust authors", Terms::Mit),
+    ("Smithay (Wayland compositor)", "the Smithay developers", Terms::Mit),
+    ("wayland-rs (Wayland protocols)", "Elinor Berger", Terms::Mit),
+    ("Rapier and Parry (physics, geometry)", "Sébastien Crozet, Dimforge", Terms::Apache),
+    ("AccessKit (accessibility)", "the AccessKit contributors", Terms::MitOrApache),
+    ("rtrb (wait-free rings)", "Stjepan Glavina, Matthias Geier", Terms::MitOrApache),
+    ("Tokio (asynchronous runtime)", "the Tokio contributors", Terms::Mit),
+    ("Loro (collaborative text)", "Zixuan Chen, Liang Zhao", Terms::Mit),
+    ("rustix (system calls)", "Dan Gohman, Jakub Konka", Terms::ApacheLlvmOrMit),
+    ("serde_json (JSON)", "Erick Tryzelaar, David Tolnay", Terms::MitOrApache),
+    ("xcursor (cursor themes)", "Samuele Esposito", Terms::Mit),
+];
+
+/// An entry's licence as the panel shows it.
+fn text(authors: &str, terms: Terms) -> String {
+    let mit = || format!("MIT License\n\nCopyright (c) {authors}\n\n{MIT}");
+    match terms {
+        Terms::Mit => mit(),
+        Terms::Apache => APACHE.to_string(),
+        Terms::MitOrApache => format!("Licensed under the MIT License or the Apache License 2.0, at your option.\n\n{}\n\n{APACHE}", mit()),
+        Terms::ApacheLlvmOrMit => format!("Licensed under the Apache License 2.0 with the LLVM exception, the Apache License 2.0, or the MIT License, at your option.\n\n{}\n\n{APACHE}", mit()),
+        Terms::Ofl => LATO_OFL.to_string(),
+        Terms::DejaVu => DEJAVU.to_string(),
+    }
+}
+
+/// The list the panel's "Licenses and credits" shows.
+pub fn list() -> Vec<Licence> {
+    ENTRIES.iter().map(|&(name, author, terms)| Licence { name: Arc::from(name), author: Arc::from(author), text: Arc::from(text(author, terms)) }).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every entry names itself and its authors and carries its licence's text.
+    #[test]
+    fn every_entry_carries_its_licence() {
+        let all = list();
+        assert_eq!(all.len(), ENTRIES.len());
+        for l in &all {
+            assert!(!l.name.is_empty() && !l.author.is_empty() && l.text.len() > 500, "{}", l.name);
+        }
+        let ash = all.iter().find(|l| l.name.starts_with("ash")).expect("ash");
+        assert!(ash.text.contains("Copyright (c) Maik Klein") && ash.text.contains("Apache License"), "both terms, the authors named");
+        assert!(all[0].text.contains("SIL OPEN FONT LICENSE"), "Lato's own licence");
+    }
+}

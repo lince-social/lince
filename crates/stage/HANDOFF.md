@@ -39,6 +39,12 @@ hooks, the Stage's deadline, `StageCounters::watchdog_wakes`.
 
 ### What is built
 
+**The Compositor's one-off edit (round 5, granted by `main` while shell is paused; DS-73):** in
+`stage/input.rs`, a window holding a pointer lock keeps the pointer as a confining one does.
+Presses and the wheel go to it whatever native content covers it, no `Leave` goes to it, and
+`set_pointer_constraint(.., Some(Lock))` gives it the pointer. Test:
+`program_input_null::a_locked_window_keeps_the_pointer_where_native_content_covers_it`.
+
 | Area | Where | State |
 | --- | --- | --- |
 | Keyboard: the Stage's xkb state, compose, repeat; the nested host's own `wl_seat` | `input/keyboard.rs`, `host/seat.rs`, `stage/input.rs` | built, tested (`tests/keyboard_null.rs`); DS-1–DS-6 |

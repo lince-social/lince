@@ -1035,6 +1035,11 @@ impl<H: Host> Stage<H> {
     /// none has, as of this frame of the output. The window that had it before gets `Leave`
     /// (DS-40), before anything the new target gets.
     fn note_pointer_target(&mut self, o: usize, hit: Option<&Hit>, t_dev: Ns) {
+        // A window that holds a lock keeps the pointer, whatever lies under the held point now
+        // (DS-73): no leave, no new target.
+        if self.seat.pointer_focus.is_some_and(|w| self.holds_lock(w)) {
+            return;
+        }
         let now = match hit {
             Some(&Hit::Window { window, .. }) => Some(window),
             _ => None,
@@ -1172,16 +1177,21 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The window that confines the pointer and has it (DS-45): while it does, the pointer is its
-    /// own — motion, buttons and the wheel — whatever native content covers part of the window
-    /// (a card above it must not take the pointer, which would end the confinement).
+    /// The window that confines or locks the pointer and has it (DS-45, DS-73): while it does, the
+    /// pointer is its own — motion, buttons and the wheel — whatever native content covers part
+    /// of the window (a card above it must not take the pointer, which would end the constraint).
     fn confining_window(&self) -> Option<WindowId> {
         // No constraint anywhere (almost always): no lookup on the motion path.
         if self.seat.constraints.is_empty() {
             return None;
         }
         let w = self.pointer_program()?;
-        matches!(self.seat.constraints.get(&w), Some(PointerConstraint::Confine { .. })).then_some(w)
+        self.seat.constraints.contains_key(&w).then_some(w)
+    }
+
+    /// Whether `window` holds a lock (DS-73): the pointer is its own and does not move.
+    fn holds_lock(&self, window: WindowId) -> bool {
+        matches!(self.seat.constraints.get(&window), Some(PointerConstraint::Lock))
     }
 
     /// A motion to `pos` (clamped into the region already) while a window confines the pointer:
@@ -1198,8 +1208,11 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// What a press or the wheel at `pos` of output `o` reaches while a window confines the
-    /// pointer (DS-45): that window, at the point in its space, when its box there contains it.
+    /// What a press or the wheel at `pos` of output `o` reaches while a window confines or locks
+    /// the pointer (DS-45, DS-73): that window, at the point in its space, when its box there
+    /// contains it; under a lock wherever the held point is, clamped into the box (a locked
+    /// program reads no position, and the point may have moved off the window before the lock was
+    /// known).
     fn confined_hit(&self, o: usize, pos: [f64; 2]) -> Option<Hit> {
         let window = self.confining_window()?;
         let row = self.window_row(window)?;
@@ -1207,7 +1220,11 @@ impl<H: Host> Stage<H> {
         let world = self.view_point(view, pos);
         let local = self.world_to_item(row, world)?;
         let h = self.shell.placements.half_ext[row as usize];
-        (local[0] >= 0.0 && local[1] >= 0.0 && local[0] <= 2.0 * h[0] && local[1] <= 2.0 * h[1]).then_some(Hit::Window { view, world, row, window, local })
+        let inside = local[0] >= 0.0 && local[1] >= 0.0 && local[0] <= 2.0 * h[0] && local[1] <= 2.0 * h[1];
+        if inside {
+            return Some(Hit::Window { view, world, row, window, local });
+        }
+        self.holds_lock(window).then(|| Hit::Window { view, world, row, window, local: [local[0].clamp(0.0, 2.0 * h[0]), local[1].clamp(0.0, 2.0 * h[1])] })
     }
 
     /// Whether the tutorial's gate lets a press with gesture `g` reach what `hit` found (TU26,
@@ -1359,6 +1376,16 @@ impl<H: Host> Stage<H> {
                 // would reach the program after its `locked` (DS-45). Under a lock it goes; under a
                 // confinement it is clamped into the region.
                 self.constrain_waiting_motion(window, &c);
+                // A lock is active only while the pointer is on its surface (the Compositor's
+                // I-04), and a locked pointer does not move (its I-11): the window has the
+                // pointer, though this Stage's pointer may have gone over native content covering
+                // it in the batch that activated the lock, before it heard of it (DS-73).
+                if matches!(c, PointerConstraint::Lock) && matches!(self.seat.grab, Grab::None | Grab::Program { .. }) {
+                    self.seat.pointer_focus = Some(window);
+                    if let Some((item, node)) = self.seat.hover.take() {
+                        self.send_pointer(item, node, 0, PointerKind::Leave, [0.0, 0.0], now_ns());
+                    }
+                }
                 self.seat.constraints.insert(window, c);
             }
             None => {
@@ -1373,7 +1400,7 @@ impl<H: Host> Stage<H> {
     /// no `wl_pointer.motion` while locked), clamped into the region under a confinement.
     fn constrain_waiting_motion(&mut self, window: WindowId, c: &PointerConstraint) {
         match c {
-            PointerConstraint::Lock => self.seat.program.retain(|i| i.window != window || !matches!(i.ev, ProgramEv::Motion { .. })),
+            PointerConstraint::Lock => self.seat.program.retain(|i| i.window != window || !matches!(i.ev, ProgramEv::Motion { .. } | ProgramEv::Leave { .. })),
             PointerConstraint::Confine { region } => {
                 let Some(row) = self.window_row(window) else {
                     return;
@@ -1409,6 +1436,11 @@ impl<H: Host> Stage<H> {
         }
         self.reveal_hover(None, now_ns());
         self.tooltip_hover(None);
+        // A window that holds a lock keeps the pointer (DS-73): it ends with the keyboard or its
+        // program, not with the host's pointer.
+        if self.seat.pointer_focus.is_some_and(|w| self.holds_lock(w)) {
+            return;
+        }
         self.seat.cursor = CursorShape::Default;
         if let Some(w) = self.seat.pointer_focus.take() {
             self.seat.program.push(ProgramInput { seq: self.input_seq, window: w, ev: ProgramEv::Leave {}, time: t_dev });

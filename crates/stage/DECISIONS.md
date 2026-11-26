@@ -2068,6 +2068,26 @@ differently from what it says; **interim** something that stands in until a late
   from the real 1,000-card view (Content's chunks released after 2 s) is the Program's
   measurement (main asked it for a switch phase in `lince-next window`).
 
+- **DS-73 — A locked window keeps the pointer as a confining one does** (`main`'s one-off for the
+  Compositor workstream, round 5, while shell is paused; the Compositor's I-11). The Compositor's
+  nested check took a lock in the middle of one batch of input: the click that gives the keyboard
+  activated it, with motion in the same batch. Before the Stage heard of the lock, its pointer had
+  moved onto native content pinned over the window and sent `Leave`, which ended the lock; later
+  presses there went to the card. A native locked pointer never moves. Now:
+  - `set_pointer_constraint(window, Some(Lock))` gives that window the pointer: a lock is active
+    only while the pointer is on its surface (I-04). Native hover ends with its `Leave` to
+    Content, and the window's queued `Leave` is dropped with its queued motion.
+  - `confining_window` covers a lock: presses, the wheel, and a program grab's release go to the
+    locked window whatever covers it. Under a lock `confined_hit` takes the held point even off the
+    window's box, clamped into it, since a locked program reads no position.
+  - No `Leave` goes to a window holding a lock: `note_pointer_target` and `pointer_left` keep its
+    pointer. The lock ends through the keyboard, the program or unmapping, as before.
+  - Cost: nothing while no window holds a constraint (`constraints.is_empty()` first).
+  - Test: `program_input_null`'s `a_locked_window_keeps_the_pointer_where_native_content_covers_it`
+    (onto a pinned card before the lock is known, a leave; then the lock; the press, its release
+    and the wheel over the card are the window's, no leave; the lock over, the card has the
+    pointer again).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

@@ -413,6 +413,40 @@ fn a_confined_window_keeps_the_pointer_where_native_content_covers_it() {
     stage.stop().expect("clean stop");
 }
 
+/// A locked window keeps the pointer where native content covers it (DS-73, main's one-off for
+/// the Compositor, round 5): this Stage's pointer went onto a card pinned over the window before
+/// it heard of the lock (in the batch that activated it), yet once the lock is known the press,
+/// its release and the wheel at the held point are the window's, and it hears no leave; the lock
+/// over, the card takes the pointer again.
+#[test]
+fn a_locked_window_keeps_the_pointer_where_native_content_covers_it() {
+    use lince_wire::screen::ScreenPin;
+    let (mut stage, window) = start_with(0, |s| {
+        let card = s.add_item(0, Pose::flat(0.0, 0.0), [50.0, 30.0, 0.0], 0xFF40_4040, Authority::Authored).expect("card");
+        s.set_item_pin(card, Some(ScreenPin::at([380.0, 200.0])));
+    });
+    let left = lince_wire::button::LEFT;
+    pointer(&mut stage, [300.0, 240.0], PointerCtl::Motion);
+    take_events_when(&stage, window, |e| !e.is_empty());
+    // Onto the card before the lock is known: the window hears the pointer leave.
+    pointer(&mut stage, [420.0, 230.0], PointerCtl::Motion);
+    take_events_when(&stage, window, |e| e.iter().any(is_leave));
+    // The Compositor's lock arrives: the window has the pointer.
+    stage.send(StageCtl::Constraint { window, constraint: Some(PointerConstraint::Lock) });
+    pointer(&mut stage, [420.0, 230.0], PointerCtl::Press { button: left });
+    pointer(&mut stage, [420.0, 230.0], PointerCtl::Release { button: left });
+    pointer(&mut stage, [420.0, 230.0], PointerCtl::Wheel { steps: [0.0, 1.0] });
+    let got = take_events_when(&stage, window, |e| e.iter().any(|e| matches!(e, ProgramEv::Axis { .. })));
+    assert!(!got.iter().any(is_leave), "no leave while locked: {got:?}");
+    assert_eq!(got.iter().filter(|e| matches!(e, ProgramEv::Button { pressed: true, .. })).count(), 1, "the press over the card is the window's: {got:?}");
+    assert!(got.iter().any(|e| matches!(e, ProgramEv::Button { pressed: false, .. })), "and its release: {got:?}");
+    // The lock over, the card takes the pointer again.
+    stage.send(StageCtl::Constraint { window, constraint: None });
+    pointer(&mut stage, [421.0, 230.0], PointerCtl::Motion);
+    take_events_when(&stage, window, |e| e.iter().any(is_leave));
+    stage.stop().expect("clean stop");
+}
+
 /// A protocol front end that runs closures on the Stage thread, in its dispatch step, when its
 /// eventfd fires — as the Compositor's dispatch activates a constraint — and keeps the program
 /// input handed to it.

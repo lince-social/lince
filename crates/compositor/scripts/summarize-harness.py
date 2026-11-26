@@ -107,8 +107,20 @@ if __name__ == "__main__":
     if len(sys.argv) > 2 and sys.argv[1] == "--classify":
         import glob as _g
         for f in sorted(_g.glob(sys.argv[2] + "/probe-*.frames.csv")):
-            counts, detail = classify(f)
-            print(f.rsplit("/", 1)[-1], counts)
+            # The compositor's real lead, from lince-next's record of the run when there is one
+            # (its phases' latch_to_flip_ms p50): a commit later than a period minus it missed
+            # the latch. Under Niri, or without the record, 3 ms.
+            lead = 3.0
+            try:
+                rec = json.load(open(f.replace(".frames.csv", ".next.json")))
+                leads = [(ph.get("latch_to_flip_ms") or {}).get("p50") for ph in rec.get("phases") or []]
+                leads = [x for x in leads if x]
+                if leads:
+                    lead = statistics.median(leads)
+            except (OSError, ValueError):
+                pass
+            counts, detail = classify(f, latch_ms=lead)
+            print(f"{f.rsplit('/', 1)[-1]} (lead {lead:.2f} ms)", counts)
             for d in detail:
                 print("   ", d)
     else:

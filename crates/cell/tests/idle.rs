@@ -13,6 +13,11 @@
 //! copied to a temporary directory first; without it a new Cell is made. `LINCE_IDLE_SETTLE` (s,
 //! default 20) is the wait after the open; `LINCE_IDLE_SECS` (default 20) the measured window.
 //! The runtime is the one lince-next gives the Cell: four workers named `backend`.
+//!
+//! To tell the peer endpoint's share from the rest (its timers run on the same workers):
+//! `LINCE_IDLE_LOCAL=0` turns its local discovery (mDNS) off after the open, and
+//! `LINCE_IDLE_WIRE=0` opens the Cell with no endpoint at all (the copy's node key is made
+//! unreadable, so the wire is not bound). Both act on the temporary copy only.
 
 #![cfg(test)]
 
@@ -107,6 +112,11 @@ fn the_cell_at_rest() {
         Some(from) => copy_dir(Path::new(&from), &data),
         None => std::fs::create_dir_all(&data).unwrap(),
     }
+    if knob("LINCE_IDLE_WIRE", 1) == 0 {
+        // A node key that is not 32 bytes: the Cell opens without its peer endpoint.
+        std::fs::create_dir_all(data.join("keys")).unwrap();
+        std::fs::write(data.join("keys").join("node-ed25519-v1.key"), b"x").unwrap();
+    }
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(4)
         .thread_name("backend")
@@ -119,6 +129,15 @@ fn the_cell_at_rest() {
         .block_on(cell::Cell::open(cell::CellOptions { data_dir: Some(data), local_base_url: None, language: None, peer_port: Some(0) }))
         .unwrap();
     let open_ms = opened.elapsed().as_secs_f64() * 1e3;
+    let wire = runtime.block_on(async {
+        let wire = cell.runtime().wire.read().await.clone();
+        if let Some(wire) = &wire
+            && knob("LINCE_IDLE_LOCAL", 1) == 0
+        {
+            wire.set_local_discovery(false).unwrap();
+        }
+        wire.map(|wire| serde_json::json!({ "reach": format!("{:?}", wire.reach()), "local_discovery": wire.local_discovery() }))
+    });
     std::thread::sleep(Duration::from_secs(knob("LINCE_IDLE_SETTLE", 20)));
     let secs = knob("LINCE_IDLE_SECS", 20);
     // The signals every loop that waits on changes wakes for: data changes and committed facts.
@@ -163,6 +182,7 @@ fn the_cell_at_rest() {
         "{:#}",
         serde_json::json!({
             "open_ms": open_ms,
+            "wire": wire,
             "window_s": window,
             "cpu_ms_per_s": by.values().map(|v| v.1).sum::<f64>(),
             "wakeups_per_s": by.values().map(|v| v.2).sum::<f64>(),

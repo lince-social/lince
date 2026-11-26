@@ -103,6 +103,11 @@ fn partial_redraw_equals_full_redraw_bit_for_bit() {
     //    rectangle. Several keys, so glyphs new to the atlas and glyphs already in it are
     //    both covered.
     rig.send(StageCtl::Focus { item: focus });
+    // One key first that is not counted: Content's answer to the focus and the last of bring-up's
+    // patches may still be arriving, and with them over the damage's rectangle limit the frame
+    // that carries the key is a whole one, by design (an overloaded region is redrawn whole).
+    // Every change after it is the only damage of its frame.
+    let _ = after(&mut rig, StageCtl::Key { code: 'w' as u32, t_dev: lince_stage::time::now_ns() });
     for (k, ch) in "xQ7".chars().enumerate() {
         let partial = after(&mut rig, StageCtl::Key { code: ch as u32, t_dev: lince_stage::time::now_ns() });
         let full = after(&mut rig, StageCtl::Redraw { output: 0 });
@@ -128,7 +133,8 @@ fn partial_redraw_equals_full_redraw_bit_for_bit() {
     // The frames that followed the changes really were partial redraws.
     let report = rig.finish().expect("clean shutdown");
     let partial: Vec<_> = report.stage.frames[0].iter().filter(|r| r.class == 0).collect();
-    assert!(partial.len() >= partial_frames_expected, "expected at least {partial_frames_expected} partial frames, saw {}", partial.len());
+    let every: Vec<(u8, u32, u32, u32, u32, u32, u32)> = report.stage.frames[0].iter().map(|r| (r.class, r.n.damage_px, r.n.commands, r.n.txns_applied, r.n.view_updates, r.n.list_rebuilds, r.target_age as u32)).collect();
+    assert!(partial.len() >= partial_frames_expected, "expected at least {partial_frames_expected} partial frames, saw {}; every frame's (class, damage px, commands): {every:?}", partial.len());
     let output_px = (W * H) as u64;
     let mut filtered = 0;
     for r in &partial {

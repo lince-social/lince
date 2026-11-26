@@ -542,13 +542,26 @@ time, 1–2 late (GPU; a run of 2 in two runs), GPU p50 1.13 / p95 3.7 / p99 3.8
 then 180 ms for 15 tiles over 6 frames), one late frame during it, GPU at most 4.2–5.0 ms. The late
 frames are refresh frames whose tiles the flat latch's lead did not expect (next steps).
 
+**DW-5 and DW-6, before and after** (26 November 08:15–08:29, **quiet**, load 1–3.5, one binary
+`target/next-world/bins/stage-proof-dw56` from a snapshot of f6dbb6fd, the rules switched off by
+environment for "before"; three runs each, interleaved; `target/next-world/measure/flat-hint-1126/`,
+`h2-overrun-1126/`):
+- flat-splats, the refresh after a zoom step: 1 late frame in two of three runs before, **none in
+  three after** (DW-6). The pan's own late frames (0–3 per 10 s, a run of 2 in one run before and
+  two after) are cheap frames (GPU ≤ 4 ms, lead 6.3–7.7 ms) classed GPU-late: not tile work.
+- H2 (58 s, splats and shadows): longest late run 1 in all six runs (before and after); late 4–6
+  per run; GPU p50 4.6–5.4 / p95 7.7–8.0 / p99 10.1–10.8 ms either way; one run of each variant at
+  89–91 % on time with few late frames (vblanks with no frame, not attributed yet). DW-5 shows no
+  measurable effect in this sample; it costs nothing when no frame overruns.
+
 ### Next steps, in order
 
-1. The flat layer at its placement's stacking rank (DW-3's follow-up, with render); its refresh
-   frames' tile cost given to the clock's lead, as a spatial view's prediction is.
-2. The governor's tail in H2 (two late in a row once): fold the shadow maps into `choose`, calibrate
-   U11 on this GPU.
-3. Camera input with collision, picking in 3D, the remaining World items (`crates/world/HANDOFF.md`).
+1. The flat layer at its placement's stacking rank (DW-3's follow-up, with render).
+2. The H2 runs at 89–91 % on time with few late frames: find the vblanks that had no frame
+   (`--records`, the watchdog's fields).
+3. The governor's tail in H2: fold the shadow maps into `choose`, calibrate U11 on this GPU (DW-5
+   added; remeasure over more runs).
+4. Camera input with collision, picking in 3D, the remaining World items (`crates/world/HANDOFF.md`).
 
 ### Known issues
 

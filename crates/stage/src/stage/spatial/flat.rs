@@ -323,6 +323,17 @@ fn view_device_rect(v: &crate::shell::view::View, r: [f64; 4]) -> IRect {
     v.device_rect(&DRect { x0: r[0], y0: r[1], x1: r[2], y1: r[3] }, 0)
 }
 
+/// What a frame with refresh tiles adds to the clock's lead (DW-6): half again the tiles' share,
+/// for the estimate's error.
+pub(super) const TILE_HINT_NS: u32 = (TILE_BUDGET_NS * 1.5) as u32;
+
+/// Whether these views' flat layers have refresh tiles left to draw (`LINCE_STAGE_FLAT_HINT=off`:
+/// never, for before-and-after runs).
+pub(super) fn tiles_pending(spatial: &Spatial, views: &[u32]) -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LINCE_STAGE_FLAT_HINT").map_or(true, |v| v != "off")) && spatial.flat.iter().any(|f| views.contains(&f.view) && f.refresh.as_ref().is_some_and(|r| r.tiles.is_some() && r.done_at.is_none()))
+}
+
 /// Whether output `out`'s flat views need a frame: a refresh with tiles to draw or an image to swap
 /// in; a cut to make again now that its chunks may land; or an image at another scale than the
 /// view's, which a frame refreshes once the scale has been steady (only with GPU buffers).

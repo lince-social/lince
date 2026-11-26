@@ -858,7 +858,7 @@ impl<H: Host> Stage<H> {
             }
         }
         // The GPU-aware latch: a spatial output leads by its governor's prediction.
-        let governor_predicted = if spatial { spatial::gpu_hint_ns(&self.spatial, out) } else { 0 };
+        let governor_predicted = spatial::gpu_hint_ns(&self.spatial, out);
         ArmCtx { now, class, governor_predicted, other_outputs_cpu: other, gpu_free_at: self.gpu_queue.free_at }
     }
 

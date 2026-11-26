@@ -3084,3 +3084,21 @@ The 3D workstream owns `src/stage/spatial.rs`, `src/gpu/world.rs` and the world'
   depth: their texture slots go with `drop_texture` at the last submitted frame, the images and
   sets once that frame has completed (`Spatial::retired`); the view draws a new layer from the next
   frame (its first frame after a resize redraws the world at once).
+
+- **DW-5 — A latch that finds the last spatial frame still running steps down** (the coordinator's
+  ask after H2's spikes; C9.3's reactive rule one frame earlier). A frame's timestamps arrive only
+  when it completes; a frame still running at the next latch (past its prediction and the target)
+  also delays the next one, which was recorded at the old tier: two late in a row. The governor
+  remembers when the last frame was submitted (`submitted`); `overrun_steps` adds one tier past the
+  target and two past 1.3 × it while that frame is still in flight, for this frame only (the
+  floor moves when the timestamps arrive, as before). `LINCE_STAGE_GOVERNOR_OVERRUN=off` leaves it
+  out (before-and-after runs).
+
+- **DW-6 — A flat frame that carries refresh tiles leads by them** (agreed with render, beside its
+  DR-51: the lead's inputs). `spatial::gpu_hint_ns`, which `arm_ctx` and the look-ahead give the
+  clock as `governor_predicted` for every output now (one line in `arm_ctx`), returns for an output
+  whose flat views have refresh tiles left the flat class's own estimate (`gpu_estimate(FullFlat,
+  0)`, DR-51's tail included) plus 1.5 × the tiles' per-frame share (DW-3), and 0 otherwise; the
+  lead's `max(measured, hint)` then covers a refresh frame only while tiles are pending, whatever
+  class is armed. The GPU queue model's prediction at submission does not include the tiles (its
+  fence corrects it). `LINCE_STAGE_FLAT_HINT=off` leaves it out.

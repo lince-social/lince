@@ -93,6 +93,8 @@ pub struct SpatialGovernor {
     under: u16,
     /// Frames submitted and not yet measured: (serial, predicted ns).
     pending: Vec<(u64, f64)>,
+    /// The last frame submitted: (serial, predicted ns, when).
+    last: Option<(u64, f64, Ns)>,
 }
 
 /// What a tier's `over` pass draws, from the latest cut of each cloud in view: splats, and
@@ -101,7 +103,7 @@ pub type SplatLoad = [(f64, f64); 5];
 
 impl SpatialGovernor {
     pub fn new(period_ns: u64) -> SpatialGovernor {
-        SpatialGovernor { target_ns: 0.6 * period_ns as f64, floor: 0, kappa: 1.0, under: 0, pending: Vec::new() }
+        SpatialGovernor { target_ns: 0.6 * period_ns as f64, floor: 0, kappa: 1.0, under: 0, pending: Vec::new(), last: None }
     }
 
     /// Predicted GPU time of `tier` (C9.3 `predict`): triangles, lit fill at the tier's scale
@@ -124,9 +126,31 @@ impl SpatialGovernor {
     }
 
     pub fn submitted(&mut self, serial: u64, predicted: f64) {
+        self.last = Some((serial, predicted, crate::time::now_ns()));
         self.pending.push((serial, predicted));
         if self.pending.len() > 16 {
             self.pending.remove(0);
+        }
+    }
+
+    /// Tiers this frame steps down because the last frame submitted is still running at this latch,
+    /// past its prediction and the target (DW-5): its timestamps come only once it completes, too
+    /// late for this frame, and a GPU still busy with it delays this one too. 0, 1 or 2 (past 1.3 ×).
+    pub fn overrun_steps(&self, now: Ns, completed: u64) -> usize {
+        let Some((serial, predicted, t)) = self.last else {
+            return 0;
+        };
+        if serial <= completed || !overrun_rule() {
+            return 0;
+        }
+        let elapsed = now.saturating_sub(t) as f64;
+        let limit = self.target_ns.max(predicted);
+        if elapsed > 1.3 * limit {
+            2
+        } else if elapsed > limit {
+            1
+        } else {
+            0
         }
     }
 
@@ -432,6 +456,13 @@ fn splat_worker(rx: std::sync::mpsc::Receiver<SplatJob>, mut tx: Sender<SplatDon
             tx.flush();
         }
     }
+}
+
+/// `LINCE_STAGE_GOVERNOR_OVERRUN=off` leaves out DW-5's step down at a latch that finds the last
+/// frame still running (before-and-after runs).
+fn overrun_rule() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LINCE_STAGE_GOVERNOR_OVERRUN").map_or(true, |v| v != "off"))
 }
 
 /// Whether splats are drawn: `LINCE_STAGE_SPLATS=off` leaves clouds out (before-and-after runs).
@@ -776,7 +807,7 @@ impl<H: Host> Stage<H> {
             }
         }
         sv.culled_uploads = uploads;
-        let best = sv.governor.choose(&triangles, view_px, overdraw, &load, false);
+        let best = (sv.governor.choose(&triangles, view_px, overdraw, &load, false) + sv.governor.overrun_steps(now, self.last_completed)).min(SPATIAL_TIERS.len() - 1);
         let tier = if resting {
             // Rest refinement (C9.3): the best tier that fits, if the layer shows worse.
             let refined = sv.governor.choose(&triangles, view_px, overdraw, &load, true);
@@ -1443,8 +1474,14 @@ pub(super) fn wants_frame(spatial: &Spatial, out: &OutputState) -> bool {
 /// The GPU time the clock should lead output `out`'s next frame by for its spatial views (C9.3,
 /// the GPU-aware latch): the governor's prediction for the last frame, corrected by what frames
 /// measured, with a quarter more for the tail; 0 for an output with none.
+///
+/// An output whose flat views have refresh tiles left leads by its flat frames' own estimate plus
+/// the tiles' share (DW-6, beside render's DR-51): 0 for an output with neither. O(views), no
+/// allocation: evaluated at every arm and look-ahead.
 pub(super) fn gpu_hint_ns(spatial: &Spatial, out: &OutputState) -> u32 {
-    out.views.iter().filter_map(|&v| spatial.view(v)).map(|sv| (sv.predicted * 1.25).clamp(0.0, u32::MAX as f64) as u32).max().unwrap_or(0)
+    let spatial_hint = out.views.iter().filter_map(|&v| spatial.view(v)).map(|sv| (sv.predicted * 1.25).clamp(0.0, u32::MAX as f64) as u32).max().unwrap_or(0);
+    let flat_hint = if flat::tiles_pending(spatial, &out.views) { out.clock.lead.gpu_estimate(crate::present::clock::FrameClass::FullFlat, 0).saturating_add(flat::TILE_HINT_NS) } else { 0 };
+    spatial_hint.max(flat_hint)
 }
 
 /// Whether output `o` shows a spatial view.
@@ -1455,6 +1492,21 @@ pub(super) fn output_is_spatial(spatial: &Spatial, out: &OutputState) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_latch_that_finds_the_last_frame_still_running_steps_down() {
+        let mut g = SpatialGovernor::new(16_666_667);
+        assert_eq!(g.overrun_steps(1_000_000_000, 0), 0, "nothing submitted");
+        g.submitted(7, 6.0e6);
+        let t = g.last.map(|l| l.2).unwrap();
+        // Within the target (10 ms here, above the 6 ms predicted): no step.
+        assert_eq!(g.overrun_steps(t + 9_000_000, 6), 0);
+        // Past it, and past 1.3 times it.
+        assert_eq!(g.overrun_steps(t + 11_000_000, 6), 1);
+        assert_eq!(g.overrun_steps(t + 14_000_000, 6), 2);
+        // Completed: no step, whatever the time.
+        assert_eq!(g.overrun_steps(t + 30_000_000, 7), 0);
+    }
 
     #[test]
     fn splats_count_in_the_prediction_at_the_tiers_over_scale() {

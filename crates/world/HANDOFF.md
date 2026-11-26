@@ -112,8 +112,10 @@ each). H2 on the Stage: `crates/stage/scripts/measure.sh <out dir> "h2full"` wit
 2. The governor's tail in H2: the late frames are spikes the prediction missed (12–15.6 ms GPU at
    tiers 0–1); the shadow map's cost is added after the tier is chosen (DW-2), and the splat
    fragments of a close cloud are underestimated by the per-chunk cap. Fold the map into `choose`,
-   calibrate U11 on this GPU, or step down a tier while the previous frame still overruns at the
-   latch; then remeasure the two-in-a-row case (the coordinator's item after the flat layer).
+   calibrate U11 on this GPU. Added: a latch that finds the last frame still running steps down
+   (DW-5); a flat frame carrying refresh tiles leads by them (DW-6: the zoom refresh's late frames
+   gone). Before and after DW-5, H2's longest late run was 1 in all six runs: remeasure over more
+   runs, and find the vblanks with no frame in the runs at 89–91 % (`crates/stage/HANDOFF.md`).
 3. Done this round: the flat splat layer (DW-3: a cached top-down image per cloud and flat view,
    refreshed in tiles on the worker's cut; temporary: drawn above the grid, not yet at the
    placement's stacking rank — the follow-up goes through the encoder's Surface prim path with

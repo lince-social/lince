@@ -13,7 +13,6 @@ pub mod boards;
 #[cfg(test)]
 mod live_tests;
 pub mod rows;
-#[allow(dead_code, reason = "started by the Program's terminal session registry, being wired in (crates/transport/HANDOFF.md)")]
 pub mod terminal;
 #[cfg(test)]
 mod tests;

@@ -105,11 +105,41 @@ pub struct WindowOptions {
     pub back_to_back: bool,
     /// Content's accessibility tree goes to the AccessKit adapter thread (off: `--no-access`).
     pub access: bool,
+    /// The default elements' check (`--elements`, P-31): after the script, the toolbar (revealed
+    /// by the corner mark) is carried by the Stage's move to a new place on the screen (or back
+    /// to its default place when it was moved before), which the Stage saves; the next run
+    /// restores it there.
+    pub elements: bool,
+    /// A terminal on the canvas (`--terminal`, unsaved): a shell in a pseudo-terminal through the
+    /// Backend's terminal module; after the script, a line typed into it and a flood of output
+    /// (`seq 1 100000`), measured.
+    pub terminal: bool,
+    /// A code editor on the canvas (`--editor`, unsaved) over a generated 100,000-line Rust
+    /// document: after the script, scrolled with the wheel and typed into, measured (a text-heavy
+    /// view, `05-staged-plan.md` Priority).
+    pub editor: bool,
+    /// Pictures of the window (`--snapshot`): the first output as composed once the start-up is
+    /// over and at the end of the run, written beside the record as `.start.ppm` and `.end.ppm`,
+    /// where the host can read its output back (the headless host of `--back-to-back`; the nested
+    /// host gives none).
+    pub snapshot: bool,
+    /// The canvas swept ±400 units at 400 units a second for this many seconds after the script
+    /// (`--pan-seconds N`), as the phase "pan": other programs' windows playing while it moves.
+    pub pan_seconds: u64,
+    /// The default toolbar removed by the user's path (`--elements-remove`, P-31): revealed,
+    /// selected with Ctrl + right click, Delete, and the deletion dialog's Delete chosen from the
+    /// keyboard; the Stage saves the removal, and the next run does not bring it back.
+    pub elements_remove: bool,
+    /// Pictures on the canvas (`--images N`, unsaved): N items in a grid, each showing
+    /// `files/pictures/pic-<i>.png` through Content's `image_source` (a Fetch the adapter answers);
+    /// after the script, the time until every picture has landed and a pan over them, measured.
+    /// The pictures are written by `scripts/make-pictures.py`.
+    pub images: u32,
 }
 
 impl Default for WindowOptions {
     fn default() -> Self {
-        WindowOptions { script: true, physics: false, seconds: 0, priorities: true, backend_load: 0, zoom: 1.0, centre: None, fullscreen: false, width: 1600, height: 900, record: None, compositor: false, programs: Vec::new(), xwayland: false, back_to_back: false, access: true }
+        WindowOptions { script: true, physics: false, seconds: 0, priorities: true, backend_load: 0, zoom: 1.0, centre: None, fullscreen: false, width: 1600, height: 900, record: None, compositor: false, programs: Vec::new(), xwayland: false, back_to_back: false, access: true, elements: false, terminal: false, editor: false, snapshot: false, pan_seconds: 0, elements_remove: false, images: 0 }
     }
 }
 
@@ -175,11 +205,14 @@ commands:
            backend, adapter, Content and the Stage on its null host, on the relation view
   window   [--no-script] [--physics] [--seconds N] [--zoom Z] [--centre X,Y] [--fullscreen] [--size WxH]
            [--compositor] [--xwayland] [--program CMD]... [--no-access] [--back-to-back] [--record FILE.json]
-           [--no-priorities] [--backend-load N]
+           [--no-priorities] [--backend-load N] [--elements] [--terminal] [--editor] [--snapshot] [--pan-seconds N] [--elements-remove] [--images N]
            the relation view in a window inside the host compositor, its cards placed by the graph
            layout; pan, zoom, drag and local echo measured over the cards (H3), or with --physics
            the overview while the layout runs, a card carried while the canvas pans (H1); with
-           --compositor other programs' windows (each --program CMD is started on its socket)
+           --compositor other programs' windows (each --program CMD is started on its socket);
+           with --elements the default toolbar moved to a new place, saved for the next run;
+           with --terminal a shell in a terminal on the canvas, a line typed and a flood of output;
+           with --editor a 100,000-line document in a code editor, scrolled and typed into
   help
 
 The data directory defaults to $XDG_DATA_HOME/lince-next/dev (or $LINCE_NEXT_DATA). It is never
@@ -271,6 +304,13 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Config, String> {
                         "--record" => o.record = Some(PathBuf::from(args.next().ok_or("--record needs a file")?)),
                         "--compositor" => o.compositor = true,
                         "--no-access" => o.access = false,
+                        "--elements" => o.elements = true,
+                        "--terminal" => o.terminal = true,
+                        "--editor" => o.editor = true,
+                        "--snapshot" => o.snapshot = true,
+                        "--pan-seconds" => o.pan_seconds = number("--pan-seconds", args.next())?,
+                        "--elements-remove" => o.elements_remove = true,
+                        "--images" => o.images = number("--images", args.next())?,
                         "--xwayland" => o.xwayland = true,
                         "--back-to-back" => o.back_to_back = true,
                         "--program" => o.programs.push(args.next().ok_or("--program needs a command")?),

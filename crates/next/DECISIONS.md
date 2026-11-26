@@ -526,3 +526,96 @@ requirement needs it).
   carries the camera ±200 units at 400 units a second; with frames every vblank the frame that
   shows a keystroke is the one covering its input, so the figure is the Stage's per-input trace
   (class Key of that phase), not the first frame after the key. Not yet: a text-heavy view.
+
+- **P-31 — The default elements: seeded once per workspace, restored before the first frame**
+  (`05u` #38, `05ac`; the Elements workstream's `Workspace::defaults`, EL-02, EL-30). A workspace
+  gets its default elements — the corner mark, the toolbar it reveals, the edit panel, the
+  palette, the deletion dialog, the tooltip, the tutorial's card and Overview — as ordinary
+  placements of the saved scene, `Content::Native { kind: "workspace.<kind>" }`, in one batch
+  (undo group 0: not a user's action) with the workspace setting `elements.seeded`: a workspace
+  without the setting is seeded when the program opens it, one with it never again, so a default
+  the user removed stays removed and a workspace saved before the defaults existed gets them
+  once. Each takes its default's layer and visibility (`Always`, `EditMode`, `OnDemand`, or
+  `Reveal` naming its trigger's persistent id: the toolbar by the corner mark, 1 s); a pinned
+  default its pin and natural size; a filling one the `MAXIMISED` (usable rectangle) or
+  `FULLSCREEN` (output) flag and a pin at the top-left, where it stays at its natural size
+  (640 × 480) if the user lets it stop filling; the tooltip neither (the Stage places it at its
+  control when it shows). Their summary colour is transparent: an element is drawn by its rows,
+  never as a placeholder box. The seed goes through the Stage's own journal queue before the
+  Stage takes it, so the journal has the elements before any change to them.
+  Restoring: on the Stage's thread before its first frame each saved element becomes an item of
+  the canvas workspace with its persistent id (the Stage saves its moves: a pinned element's new
+  pin, J-23), then is pinned, made to fill, layered and given its rule with the Stage's own
+  calls (`set_item_pin`, `set_item_fill`, `set_layer`, `set_visible`, `set_reveal`); a reveal
+  whose trigger is gone shows the element always. Content declares each one's builder
+  (`Workspace::install`, `declare`: built as soon as it shows). The scene's rule, not the
+  defaults' list, is what is restored: a moved or restyled default comes back as the user left
+  it. Removing one is the user's path for any element: a selection (Ctrl + right click, or a press
+  on its body in edit mode; the Stage's DS-35), `Delete`, the default deletion dialog; its
+  confirmed `Op::DeleteItems` (and `Op::RemoveItem`) is carried out at the end of the Content turn
+  (`World::on_turn_end`) as `World::remove`, after letting go of what the items held (a
+  terminal's session); the Stage hides the placements for good and saves the removal itself, one
+  undo group, the revealed toolbar of a removed trigger saved as shown always first (DS-36). The
+  Program saves nothing of it; the seeded flag keeps a removed default removed. Checks: a
+  null-Stage test places the seeded defaults, reveals the toolbar from the corner mark, carries
+  it with the Stage's move (a right press on its Edit toggle: the toolbar is transparent between
+  its controls, so a press there reaches what lies under it), receives the one
+  batch with its pin, applies it and restores it in a second Stage where it was left; unit tests
+  for seeding once, removals staying removed and the trigger rule. The corner mark lies under
+  the toolbar it reveals (both bottom-left, same layer, the toolbar above): once the toolbar
+  shows (and it stays shown in edit mode), a press there reaches the toolbar, so the corner mark
+  can be moved only once the toolbar is off it (the Elements workstream's layout).
+
+- **P-32 — Content and the Cell start with the window** (`05h` §5; supersedes the order of P-24).
+  The Cell opens on a thread of its own as soon as the saved scene is read, while the Stage and
+  Content start; Content starts as soon as the Stage has granted it, with the tools, the default
+  elements and the relation Area declared. Its requests for the backend (the Area's query) wait
+  in a holder until the adapter runs and then go first, in order; acknowledgements before the
+  adapter are dropped (there is nothing to acknowledge). The default elements are therefore live
+  within Content's first turns, not after the Cell. The record adds `content_started_ms` and
+  `elements_live_ms`: the first time the corner mark has a hit map from a Content turn that the
+  last flipped frame contained.
+
+- **P-33 — Terminals start their programs through the Backend's terminal module** (the Backend's
+  fd985485; `05b` §8). Where the program installs the tools, the sessions' on-open hook hands
+  each new session's `SessionIo` to `adapter::terminal::start` with the session's grid, normal
+  thread priority (`05n` §7) and `WAYLAND_DISPLAY` naming the Stage's compositor when it runs,
+  so the windows a terminal's program opens open inside Lince. It runs on the Content thread and
+  returns at once. Content's fonts gain a monospace face (DejaVu Sans Mono, face 1). Until
+  terminals are saved placements with their own command, the measured terminal runs
+  `bash --noprofile --norc` (runs compare; the product's default is the user's shell). Removing a
+  terminal item will close its session (`SessionStore::close`) with the removal path of P-31.
+
+- **P-34 — Measured runs: void phases are run again; the rest watch is told, not polling**
+  (queue item 4 of round 3). A phase with any frame the host compositor never showed (nothing
+  presented and latch to flip at least 900 ms: the nested host's 1 s timeout for an
+  unacknowledged frame, which happens when another window takes the column in Niri) measured
+  nothing about its frames: the record marks it (`hidden_frames`, `void`; `void_phases` for the
+  run), and `scripts/measure-window.sh` keeps such a run as `<run>.void<k>.*` and runs it again,
+  at most twice. A real stall still presents its frame and is never taken for one. The rest
+  watch parks: the Stage unparks it whenever its view of Dynamics changes between awake and at
+  rest (`StageStatus::set_dyn_awake` and `dyn_watch`, added to the Stage with `main`'s one-off
+  permission: lock-free unless the value flips), so it wakes a few times a run instead of 500
+  times a second, and each change is logged with its time.
+
+- **P-35 — More workloads on the real program** (round 3; `05-staged-plan.md` Priority, and the
+  owner's "programs' windows keep their native performance"). The window gains scenarios, each
+  measured as phases with the Stage's frames and per-input trace: `--terminal` (a shell in a
+  100 × 30 terminal: ten keys each timed to the first composed frame that draws one glyph more,
+  the shell's echo through the pseudo-terminal and the emulator; then `seq 1 100000`, timed until
+  the screen rests 500 ms, with CPU by thread); `--editor` (a generated 100,000-line Rust document
+  in the code editor: 60 wheel steps, then twenty keys); `--pan-seconds N` (the canvas swept ±400
+  units at 400 units a second while other programs' windows play); `--images N` (N pictures of
+  640 × 360 written by `make-pictures.py` under the Cell's `files/pictures`, each an unsaved item
+  showing `files/pictures/pic-<i>.png` through Content's `World::image_source`, a Fetch the adapter
+  answers: the time from the camera on the grid until all have landed, then a four-second pan
+  over them); `--seconds N` is now a phase
+  ("hold") with CPU by thread; `--snapshot` writes the composed picture at the start and end
+  (outside the measured phases; the Stage waits for its GPU to read it back) where the host can
+  read its output back: the headless host of `--back-to-back`, not the nested host. `scripts/programs.sh`
+  runs the same program natively under Niri and inside lince-next: Firefox with a fresh profile
+  in a temporary directory and every network service off, playing a local 1080p60 video served
+  from 127.0.0.1 (`quality-server.py`; dropped and shown frames from
+  `getVideoPlaybackQuality()`), windowed and fullscreen; vkcube; several programs while the
+  canvas pans; the program's whole process tree's CPU, the GPU's busy share and clients during
+  playback; `programs-summary.py` reads the results.

@@ -19,6 +19,7 @@
 //! | [`headless`] | The headless run and its record |
 //! | [`e2e`] | Backend, adapter, Content and the Stage on its null host, together |
 //! | [`window`] | The first window: the same inside the host compositor, measured |
+//! | [`elements`] | The workspace's default elements: seeded once, restored, declared |
 //! | [`priority`] | Thread priorities: the frontend above the backend |
 
 #![forbid(unsafe_code)]
@@ -31,6 +32,7 @@ mod backend;
 mod bus;
 mod config;
 mod e2e;
+mod elements;
 mod fields;
 mod fixtures;
 mod headless;

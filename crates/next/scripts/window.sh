@@ -49,16 +49,16 @@ print(" ".join(str(w["id"]) for w in wins))'
 }
 
 if [ -n "$sock" ]; then
-  for _ in $(seq 1 600); do
+  # Focused as soon as it exists: Niri may open a new column off screen (a narrow output), and a
+  # window it does not show composes frames it never presents (the record's first_presented_ms).
+  for _ in $(seq 1 1200); do
     ids=$(ids_of)
     [ -n "$ids" ] && break
     kill -0 "$pid" 2>/dev/null || break
-    sleep 0.1
+    sleep 0.05
   done
-  sleep 0.3
-  for id in $(ids_of); do
+  for id in $ids; do
     NIRI_SOCKET=$sock niri msg action focus-window --id "$id" >/dev/null 2>&1
-    sleep 0.2
   done
 fi
 wait "$pid"

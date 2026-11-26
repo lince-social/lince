@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Measures the first window of lince-next under the measuring lock (07-workstreams.md §4).
 #
-#   - a lock file of another task younger than 30 minutes means "wait";
-#   - take the lock (kept until the end), then wait for quiet with the shared tools/wait-quiet.sh
+#   - take the lock with the shared tools/take-lock.sh (it waits until the lock has been free for
+#     two minutes; hold it at most 20 minutes), then wait for quiet with the shared tools/wait-quiet.sh
 #     (no temperature gate: the temperature is recorded; never quiet in 20 minutes: measured
 #     anyway, with what was running in not-quiet.txt);
 #   - three runs of each scripted workload (built cards: pan, zoom, drag, idle, local echo; H1:
@@ -16,26 +16,21 @@
 # Thread priorities (P-28) are measured with `cards-load-off` and `cards-load-on`: H3 while LOAD
 # (default 6) backend threads are kept busy, the priorities off and on.
 #
-# usage: [VARIANTS="cards h1 cards-b2b h1-b2b cards-load-off cards-load-on"] measure-window.sh <path to lince-next> <output dir> [extra window options...]
+# A terminal (P-33) is `terminal`: a line typed (each key to the frame drawing its echo) and a
+# flood of output.
+#
+# usage: [VARIANTS="cards h1 cards-b2b h1-b2b cards-load-off cards-load-on terminal editor images"] measure-window.sh <path to lince-next> <output dir> [extra window options...]
 set -u
 bin=$1; out=$2; shift 2
 root=$(cd "$(dirname "$0")/../../.." && pwd)
 scripts=$(cd "$(dirname "$0")" && pwd)
-lock=$root/target/.measuring.lock
 mkdir -p "$out"
 
-# A lock is another workstream's when the first workstream name in its text is not ours (the
-# shared guard's rule): wait while one younger than 30 minutes exists (at most 45 minutes).
-owner() { grep -oiE 'stage|content|dynamics|backend|program|compositor|world|boards' "$lock" 2>/dev/null | head -n 1 | tr 'A-Z' 'a-z'; }
-waited_lock=0
-while [ -e "$lock" ] && [ "$(owner)" != program ] \
-      && [ $(( $(date +%s) - $(stat -c %Y "$lock" 2>/dev/null || date +%s) )) -lt 1800 ]; do
-  [ "$waited_lock" -eq 0 ] && echo "waiting for the measuring lock: $(tr '\n' ' ' < "$lock")"
-  sleep 5; waited_lock=$((waited_lock + 5))
-  if [ "$waited_lock" -gt 2700 ]; then echo "gave up waiting for the lock"; exit 2; fi
-done
-printf 'workstream=program %s first window (pid %s)\n' "$(date -Iseconds)" "$$" > "$lock"
-trap 'rm -f "$lock"' EXIT
+# The lock is taken and released only with the shared helpers (07 §4): take-lock.sh waits until
+# it has been free for two minutes since the last release, so builds queued behind the previous
+# measurer get their turn; hold it at most 20 minutes (VARIANTS sized to fit).
+"$root/.agents/reports/interface-architecture/tools/take-lock.sh" program "first window: ${VARIANTS:-cards h1 h1-b2b} (pid $$)"
+trap '"$root/.agents/reports/interface-architecture/tools/release-lock.sh" program' EXIT
 
 # Quiet: no compile and no other workstream's test binary for 30 s (the shared tool). The lock
 # is kept throughout.
@@ -78,12 +73,28 @@ for rep in 1 2 3; do
       # query; more than the machine's CPUs saturates it.
       cards-load-off) pre=(--backend-threads "${LOAD:-6}"); extra=(--backend-load "${LOAD:-6}" --no-priorities) ;;
       cards-load-on) pre=(--backend-threads "${LOAD:-6}"); extra=(--backend-load "${LOAD:-6}") ;;
+      # A shell in a terminal on the canvas (P-33): a line typed, then `seq 1 100000`.
+      terminal) extra=(--no-script --terminal --compositor) ;;
+      # A 100,000-line document in a code editor: scrolled, then typed into (a text-heavy view).
+      editor) extra=(--no-script --editor) ;;
+      # 100 pictures fetched through the adapter (scripts/make-pictures.py writes them first).
+      images) extra=(--no-script --images 100) ;;
     esac
-    sample_clocks > "$out/$variant-$rep.clocks" & sampler=$!
-    "$scripts/window.sh" "$bin" "$out/$variant-$rep.json" "${pre[@]}" -- "${extra[@]}" "$@"
-    code=$?
-    kill "$sampler" 2>/dev/null; wait "$sampler" 2>/dev/null
-    restore_scene
-    echo "$variant-$rep: exit $code ($(date +%T))"
+    # A run with a phase whose frames the host compositor never showed (another window took the
+    # column: its frames flip after the host's timeout, P-34) measured nothing there: it is kept
+    # as <run>.void<k>.json and run again, at most twice.
+    for attempt in 1 2 3; do
+      sample_clocks > "$out/$variant-$rep.clocks" & sampler=$!
+      "$scripts/window.sh" "$bin" "$out/$variant-$rep.json" "${pre[@]}" -- "${extra[@]}" "$@"
+      code=$?
+      kill "$sampler" 2>/dev/null; wait "$sampler" 2>/dev/null
+      restore_scene
+      void=$(python3 -c 'import json, sys; print(" ".join(json.load(open(sys.argv[1])).get("void_phases") or []))' "$out/$variant-$rep.json" 2>/dev/null)
+      echo "$variant-$rep: exit $code ($(date +%T))${void:+, void phases: $void}"
+      [ -z "$void" ] && break
+      for f in "$out/$variant-$rep".*; do
+        case "$f" in *.void*) ;; *) mv "$f" "${f/$variant-$rep./$variant-$rep.void$attempt.}" ;; esac
+      done
+    done
   done
 done

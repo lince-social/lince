@@ -12,9 +12,9 @@
 //! H1's held card go through the Stage's pointer input (hit testing, gestures).
 
 use std::io;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -62,6 +62,16 @@ fn quantiles(mut v: Vec<f64>) -> serde_json::Value {
     serde_json::json!({ "p50": at(0.5), "p95": at(0.95), "p99": at(0.99), "max": at(1.0) })
 }
 
+/// Latch to flip at least this long with nothing presented: the nested host's timeout for a frame
+/// the host compositor never acknowledged (its window was not being shown).
+const HIDDEN_FLIP_NS: u64 = 900_000_000;
+
+/// The frames of `phase` the host compositor never showed (P-34): a phase with any measured
+/// nothing about its frames, and the measuring script runs it again.
+fn hidden_frames(frames: &[FrameRec], phase: &Phase) -> usize {
+    frames.iter().filter(|r| r.t_latch >= phase.start && r.t_latch <= phase.end && r.t_presented == 0 && r.t_flip.saturating_sub(r.t_latch) >= HIDDEN_FLIP_NS).count()
+}
+
 /// Frames of one phase: how many, how many on time (over frames, and over the vblanks of the
 /// phase as the Stage counts it, stage D-34), Stage CPU and GPU time.
 fn phase_record(frames: &[FrameRec], overruns: &[lince_stage::watchdog::Overrun], phase: &Phase, period_ns: u64) -> serde_json::Value {
@@ -77,8 +87,12 @@ fn phase_record(frames: &[FrameRec], overruns: &[lince_stage::watchdog::Overrun]
     }
     let vblanks = (phase.end - phase.start) / period_ns.max(1);
     let on_time = f.iter().filter(|r| r.t_presented != 0 && !r.late).count();
+    let hidden = hidden_frames(frames, phase);
     serde_json::json!({
         "phase": phase.name,
+        // Frames the host never showed (the window hidden): the phase is void (P-34).
+        "hidden_frames": hidden,
+        "void": hidden > 0,
         "seconds": ms(phase.end - phase.start) / 1e3,
         "vblanks": vblanks,
         "on_time_over_vblanks": if vblanks == 0 { 0.0 } else { on_time as f64 / vblanks as f64 },
@@ -192,6 +206,35 @@ fn zoom_steps(frames: &[FrameRec], sent: &[lince_wire::Ns]) -> serde_json::Value
 struct SceneSink {
     tx: lince_journal::Sender,
     uids: Arc<Mutex<Interner>>,
+    /// Batches the Stage handed over (the elements' check waits for its move's).
+    pushed: Arc<AtomicU64>,
+}
+
+/// Content's requests for the backend until the adapter runs: held, then sent in order when it
+/// starts (P-32: Content starts with the saved scene, before the Cell has opened).
+#[derive(Default)]
+struct Held {
+    tx: Option<tokio::sync::mpsc::UnboundedSender<Request>>,
+    queued: Vec<Request>,
+}
+
+impl Held {
+    fn send(&mut self, r: Request) {
+        match &self.tx {
+            Some(tx) => {
+                let _ = tx.send(r);
+            }
+            None => self.queued.push(r),
+        }
+    }
+
+    /// The adapter runs: what waited goes first, in order; from now on requests go straight to it.
+    fn connect(&mut self, tx: tokio::sync::mpsc::UnboundedSender<Request>) {
+        for r in self.queued.drain(..) {
+            let _ = tx.send(r);
+        }
+        self.tx = Some(tx);
+    }
 }
 
 /// Fills the Record uid of each new member placement in `batch` that names none, from `uids`.
@@ -211,6 +254,7 @@ impl BatchSink for SceneSink {
     fn push(&mut self, mut batch: Batch) {
         fill_member_records(&mut batch, &self.uids);
         self.tx.push(batch);
+        self.pushed.fetch_add(1, Ordering::Relaxed);
     }
 
     fn pump(&mut self) -> bool {
@@ -224,8 +268,9 @@ pub(crate) fn literal_colour(scene: u32) -> u32 {
     u32::from_le_bytes(scene.to_be_bytes())
 }
 
-/// The Stage's view of Dynamics, sampled every 2 ms: each change (awake, or at rest: a settled
-/// snapshot) and when it came, for the time the layout takes to come to rest.
+/// The Stage's view of Dynamics: each change (awake, or at rest: a settled snapshot) and when it
+/// came, for the time the layout takes to come to rest. The thread parks; the Stage unparks it on
+/// each change (`StageStatus::dyn_watch`, P-34).
 struct RestWatch {
     log: Arc<Mutex<Vec<(Ns, bool)>>>,
     stop: Arc<AtomicBool>,
@@ -238,6 +283,9 @@ impl RestWatch {
         let stop = Arc::new(AtomicBool::new(false));
         let (log2, stop2) = (Arc::clone(&log), Arc::clone(&stop));
         let join = thread::Builder::new().name("rest-watch".into()).spawn(move || {
+            if let Ok(mut w) = status.dyn_watch.lock() {
+                *w = Some(thread::current());
+            }
             let mut last = None;
             while !stop2.load(Ordering::Relaxed) {
                 let awake = status.dyn_awake.load(Ordering::Relaxed);
@@ -247,7 +295,10 @@ impl RestWatch {
                         l.push((lince_wire::now_ns(), awake));
                     }
                 }
-                thread::sleep(Duration::from_millis(2));
+                thread::park();
+            }
+            if let Ok(mut w) = status.dyn_watch.lock() {
+                *w = None;
             }
         })?;
         Ok(RestWatch { log, stop, join })
@@ -273,6 +324,7 @@ impl RestWatch {
 
     fn stop(self) -> Vec<(Ns, bool)> {
         self.stop.store(true, Ordering::Relaxed);
+        self.join.thread().unpark();
         let _ = self.join.join();
         self.log.lock().map(|l| l.clone()).unwrap_or_default()
     }
@@ -369,6 +421,83 @@ struct Started {
     x_display: Option<u32>,
     /// The first output's size in device px and its scale.
     output: ([u32; 2], f32),
+    /// The default elements as the Stage placed them (P-31), and the Stage workspace of their
+    /// canvas.
+    elements: Vec<crate::elements::Placed>,
+    canvas: u8,
+    /// The terminal of `--terminal`.
+    terminal_item: Option<u32>,
+    /// The code editor of `--editor`.
+    editor_item: Option<u32>,
+    /// The pictures of `--images`, in grid order.
+    image_items: Vec<u32>,
+}
+
+/// The pictures of `--images`: a grid of 10 columns below the terminal and the editor, each
+/// 320 × 180 units, 20 apart, from this top-left corner.
+const IMAGES_AT: [f64; 2] = [-1_700.0, 12_000.0];
+const IMAGE_SIZE: [f32; 2] = [320.0, 180.0];
+const IMAGE_COLUMNS: u32 = 10;
+
+/// The centre of picture `i` of the grid.
+fn image_centre(i: u32) -> [f64; 2] {
+    let (col, row) = (f64::from(i % IMAGE_COLUMNS), f64::from(i / IMAGE_COLUMNS));
+    [IMAGES_AT[0] + col * 340.0 + 160.0, IMAGES_AT[1] + row * 200.0 + 90.0]
+}
+
+/// The camera that shows a grid of `n` pictures whole on a screen of `size` logical px.
+fn images_camera(n: u32, size: [f64; 2]) -> ([f64; 2], f64) {
+    let rows = n.div_ceil(IMAGE_COLUMNS).max(1);
+    let (w, h) = (f64::from(IMAGE_COLUMNS.min(n.max(1))) * 340.0, f64::from(rows) * 200.0);
+    let centre = [IMAGES_AT[0] + w / 2.0, IMAGES_AT[1] + h / 2.0];
+    (centre, (size[0] / w).min(size[1] / h) * 0.9)
+}
+
+/// The code editor of `--editor`: right of the terminal, unsaved.
+pub(crate) const EDITOR_AT: [f64; 2] = [1_500.0, 11_000.0];
+pub(crate) const EDITOR_SIZE: [f32; 2] = [1_000.0, 700.0];
+/// Lines of the editor's generated document.
+const EDITOR_LINES: usize = 100_000;
+
+/// A Rust-like document of `lines` lines (comments, functions, strings, numbers): the editor's
+/// text-heavy workload.
+fn editor_text(lines: usize) -> String {
+    let mut s = String::with_capacity(lines * 40);
+    for i in 0..lines {
+        match i % 8 {
+            0 => s.push_str(&format!("/// Step {i}: what this function does, in one line.\n")),
+            1 => s.push_str(&format!("pub fn step_{i}(input: &[u32]) -> u64 {{\n")),
+            2 => s.push_str("    let mut total = 0u64;\n"),
+            3 => s.push_str(&format!("    for (k, v) in input.iter().enumerate() {{ total += u64::from(*v) * {}; }}\n", i % 97)),
+            4 => s.push_str(&format!("    let label = \"step {i}\"; // a string and a comment\n")),
+            5 => s.push_str("    if label.is_empty() { return 0; }\n"),
+            6 => s.push_str("    total\n"),
+            _ => s.push_str("}\n"),
+        }
+    }
+    s
+}
+
+/// The terminal of `--terminal`: below the relation Area and the echo card, 100 × 30 cells of the
+/// monospace face at 14 px (8.4 × 18.3 px each), unsaved.
+pub(crate) const TERM_AT: [f64; 2] = [0.0, 11_000.0];
+pub(crate) const TERM_SIZE: [f32; 2] = [860.0, 560.0];
+/// What the terminal of a measured run starts: a shell without the user's start-up files, so that
+/// runs compare.
+const TERM_COMMAND: &str = "exec bash --noprofile --norc";
+
+/// The monospace face, face 1 of [`font_db`] (terminals and code).
+pub(crate) const MONO_FACE: u16 = 1;
+const MONO_BYTES: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/DejaVuSans/DejaVuSansMono.ttf"));
+
+/// The faces Content shapes with and the raster worker scales: the UI face (0) and a monospace
+/// face (1) for terminals.
+pub(crate) fn font_db() -> Result<Arc<lince_stage::text::font::FontDb>, String> {
+    use lince_stage::text::font::{FontDb, UI_FACE_BYTES, face_from_bytes};
+    let mut db = FontDb::default();
+    db.push(face_from_bytes(Arc::new(UI_FACE_BYTES.to_vec()), 0)?);
+    db.push(face_from_bytes(Arc::new(MONO_BYTES.to_vec()), 0)?);
+    Ok(Arc::new(db))
 }
 
 /// The echo card for local echo: one editable field bound to a Record's title, just below the
@@ -376,14 +505,38 @@ struct Started {
 pub(crate) const ECHO_AT: [f64; 2] = [0.0, 10_400.0];
 pub(crate) const ECHO_SIZE: [f32; 2] = [320.0, 64.0];
 
-/// The evdev code of a lowercase letter or a space (`input-event-codes.h`).
+/// The evdev code of a lowercase letter, a digit, a space or Return (`input-event-codes.h`).
 fn key_code(c: char) -> Option<u32> {
     const LETTERS: [u32; 26] = [30, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 50, 49, 24, 25, 16, 19, 31, 20, 22, 47, 17, 45, 21, 44];
     match c {
         'a'..='z' => Some(LETTERS[c as usize - 'a' as usize]),
+        '1'..='9' => Some(c as u32 - '1' as u32 + 2),
+        '0' => Some(11),
         ' ' => Some(57),
+        '\r' => Some(28),
         _ => None,
     }
+}
+
+/// A key without text (Delete, Tab, Return, Space) pressed and released through the Stage's key
+/// path: its keysym and evdev code.
+fn press_key(ctl: &mut lince_wire::Sender<StageCtl>, keysym: u32, code: u32) {
+    let text: Option<Box<str>> = (keysym == 0x20).then(|| " ".into());
+    ctl.flush();
+    ctl.send(StageCtl::KeyEvent { keysym, code, pressed: true, repeat: false, mods: lince_wire::Mods(0), text, t_dev: lince_wire::now_ns() });
+    ctl.flush();
+    ctl.send(StageCtl::KeyEvent { keysym, code, pressed: false, repeat: false, mods: lince_wire::Mods(0), text: None, t_dev: lince_wire::now_ns() });
+}
+
+/// One key pressed and released through the Stage's key path: a character as typed, or Return.
+fn type_key(ctl: &mut lince_wire::Sender<StageCtl>, ch: char) {
+    let Some(code) = key_code(ch) else { return };
+    let (keysym, text): (u32, Option<Box<str>>) = if ch == '\r' { (0xff0d, None) } else { (ch as u32, Some(ch.to_string().into())) };
+    let t = lince_wire::now_ns();
+    ctl.flush();
+    ctl.send(StageCtl::KeyEvent { keysym, code, pressed: true, repeat: false, mods: lince_wire::Mods(0), text, t_dev: t });
+    ctl.flush();
+    ctl.send(StageCtl::KeyEvent { keysym, code, pressed: false, repeat: false, mods: lince_wire::Mods(0), text: None, t_dev: lince_wire::now_ns() });
 }
 
 /// Each keystroke: the first frame latched at or after it was sent — its latency to
@@ -405,8 +558,16 @@ struct StageSetup {
     /// The persistent id of the Area's workspace.
     workspace: Pid,
     members: Vec<SavedMember>,
+    /// The workspace's default elements as saved (P-31).
+    elements: Vec<crate::elements::Saved>,
     /// Place the echo card (H3's local echo).
     echo: bool,
+    /// Place the terminal of `--terminal`.
+    terminal: bool,
+    /// Place the code editor of `--editor`.
+    editor: bool,
+    /// Place this many pictures (`--images`).
+    images: u32,
     sink: Option<SceneSink>,
     compositor: bool,
     xwayland: bool,
@@ -438,6 +599,15 @@ fn run_stage<H: lince_stage::host::Host>(mut stage: Stage<H>, grants: lince_wire
     }
     let echo = if s.echo { stage.add_item(ws, Pose::flat(ECHO_AT[0], ECHO_AT[1]), [ECHO_SIZE[0] / 2.0, ECHO_SIZE[1] / 2.0, 0.0], literal_colour(0x2A2A_2EFF), Authority::Authored) } else { None };
     let echo_row = echo.and_then(|i| stage.item_row(i));
+    let terminal_item = if s.terminal { stage.add_item(ws, Pose::flat(TERM_AT[0], TERM_AT[1]), [TERM_SIZE[0] / 2.0, TERM_SIZE[1] / 2.0, 0.0], literal_colour(0x1010_10FF), Authority::Authored) } else { None };
+    let editor_item = if s.editor { stage.add_item(ws, Pose::flat(EDITOR_AT[0], EDITOR_AT[1]), [EDITOR_SIZE[0] / 2.0, EDITOR_SIZE[1] / 2.0, 0.0], literal_colour(0x1A1A_1EFF), Authority::Authored) } else { None };
+    let image_items: Vec<u32> = (0..s.images).filter_map(|i| {
+        let c = image_centre(i);
+        stage.add_item(ws, Pose::flat(c[0], c[1]), [IMAGE_SIZE[0] / 2.0, IMAGE_SIZE[1] / 2.0, 0.0], literal_colour(0x3030_36FF), Authority::Authored)
+    }).collect();
+    // The default elements (P-31): pinned or filling, layered and shown by their rule from the
+    // first frame, with their persistent ids so that their moves are saved.
+    let elements = crate::elements::place(&mut stage, ws, &s.elements);
     // The user's changes to saved placements go into the journal (J-21).
     stage.set_workspace_pid(ws, s.workspace);
     if let Some(sink) = s.sink {
@@ -447,7 +617,7 @@ fn run_stage<H: lince_stage::host::Host>(mut stage: Stage<H>, grants: lince_wire
     let socket = programs.as_ref().and_then(programs::Programs::socket);
     let x_display = programs.as_ref().and_then(programs::Programs::x_display);
     let output = stage.output_descs().first().map_or(([1_600, 900], 1.0), |o| ([o.width, o.height], o.scale));
-    let _ = s.started_tx.send(Started { grants, area_item: area, area_row, echo_item: echo, echo_row, socket, x_display, output });
+    let _ = s.started_tx.send(Started { grants, area_item: area, area_row, echo_item: echo, echo_row, socket, x_display, output, elements, canvas: ws, terminal_item, editor_item, image_items });
     let (report, stats) = match programs {
         Some(mut p) => {
             let report = stage.run_with(&mut p);
@@ -470,12 +640,21 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let after_start = |t: Ns| t.saturating_sub(t_start_ns) as f64 / 1e6;
     // The saved scene, at once: the window shows it before the Cell answers (`05h` §5).
     let (journal, recovered, mut senders) = Journal::open(&config.scene_dir(), Options::default())?;
-    let rel = crate::e2e::relation(&recovered.scene)?;
-    let def = crate::e2e::relation_def(&recovered.scene, &rel)?;
-    let places = programs::Places { saved: programs::saved_places(&recovered.scene, rel.area), next: [rel.camera[0], rel.camera[1]], size: [900.0, 600.0], gap: 40.0 };
-    let workspace = recovered.scene.placements.get(&rel.area).map_or(Pid::NIL, |p| p.workspace);
-    let members: Vec<SavedMember> = recovered
-        .scene
+    let mut scene = recovered.scene;
+    let rel = crate::e2e::relation(&scene)?;
+    let def = crate::e2e::relation_def(&scene, &rel)?;
+    let places = programs::Places { saved: programs::saved_places(&scene, rel.area), next: [rel.camera[0], rel.camera[1]], size: [900.0, 600.0], gap: 40.0 };
+    let workspace = scene.placements.get(&rel.area).map_or(Pid::NIL, |p| p.workspace);
+    // The default elements (P-31): seeded into the workspace once, then restored like any saved
+    // placement.
+    let seeded = crate::elements::seed(&scene, workspace);
+    for op in seeded.iter().flatten() {
+        scene.apply(op).map_err(|e| io::Error::other(format!("seeding the default elements: {e}")))?;
+    }
+    let elements = crate::elements::saved(&scene, workspace);
+    let elements_saved: Vec<crate::elements::Saved> = elements.clone();
+    let workspace_rows = crate::elements::workspace_rows(&scene, workspace);
+    let members: Vec<SavedMember> = scene
         .members_of(rel.area)
         .map(|(key, p)| {
             let c = p.pos.to_units();
@@ -485,7 +664,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let saved_members = members.len();
     let scene_restored_ms = since();
 
-    let fonts = lince_stage::text::font::ui_font_db().map_err(io::Error::other)?;
+    let fonts = font_db().map_err(io::Error::other)?;
     let (stage_ends, content_ends, dynamics_ends) = lince_wire::channels()?;
     // Dynamics: the relation Area's graph arrangement makes the workspace's world; the Stage's
     // shutdown stops it.
@@ -499,7 +678,20 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let h1 = opts.physics;
     // The adapter's key → uid map; the Stage's sink names saved members' Records by it.
     let interner = Arc::new(Mutex::new(Interner::default()));
-    let sink = senders.pop().map(|tx| SceneSink { tx, uids: Arc::clone(&interner) });
+    let pushed = Arc::new(AtomicU64::new(0));
+    let sink = senders.pop().map(|mut tx| {
+        // The seed goes first, through the Stage's own queue: the journal has the elements before
+        // any change the Stage saves to them.
+        if let Some(ops) = seeded.clone() {
+            tx.push(Batch { group: 0, ops });
+        }
+        SceneSink { tx, uids: Arc::clone(&interner), pushed: Arc::clone(&pushed) }
+    });
+    // The Cell opens on a thread of its own from the start, while the Stage and Content show the
+    // saved scene (P-24, P-32).
+    let backend_nice = plan.filter(|p| !p.raised).map(|p| p.nice(crate::priority::Class::Lowered));
+    let (cell_dir, backend_threads) = (config.cell_dir(), config.backend_threads);
+    let opening = thread::Builder::new().name("cell-open".into()).spawn(move || (Backend::open_at(&cell_dir, backend_threads, backend_nice), Instant::now()))?;
 
     // The Stage's own rings: its raster worker and the program's control.
     let stage_wake = stage_ends.wake.clone();
@@ -531,7 +723,11 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         area: (rel.pos, rel.size, literal_colour(rel.colour), rel.area),
         workspace,
         members,
+        elements,
         echo: !h1 && opts.script,
+        terminal: opts.terminal,
+        editor: opts.editor,
+        images: opts.images,
         sink,
         compositor,
         xwayland,
@@ -565,17 +761,124 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let stage_started_ms = since();
     let rest = RestWatch::start(Arc::clone(&status))?;
 
-    // The first frame, and the first frame showing the saved scene.
+    // Content from the start (P-32): the field catalogue, the tools, the default elements, the
+    // relation Area declared a Protein Area (its query, its graph arrangement, its cards and
+    // arrows; the query waits in `held` until the adapter runs), the echo card.
+    let (bus_tx, bus_rx) = bus_ring(&content_ends.wake, 4_096);
+    let (actions_tx, actions_rx) = access_ring(&content_ends.wake, 64);
+    let access = opts.access.then(|| Access::start(true, Some(actions_tx))).transpose()?;
+    let held: Arc<Mutex<Held>> = Arc::default();
+    let acks: Arc<OnceLock<Arc<adapter::Acks>>> = Arc::default();
+    let content_held = Arc::clone(&held);
+    let content_acks = Arc::clone(&acks);
+    let access_sink = access.as_ref().map(Access::sink);
+    let grants = started.grants;
+    let (area_item, echo_item) = (started.area_item, started.echo_item);
+    let area_title = rel.title.clone();
+    let placed_elements = started.elements.clone();
+    let canvas = started.canvas;
+    let terminal_item = started.terminal_item;
+    let editor_item = started.editor_item;
+    let image_items = started.image_items.clone();
+    // A terminal's program sees the Stage's compositor, so that windows it opens open inside Lince;
+    // its threads are normal (`05n` §7).
+    let term_env: Vec<(String, String)> = started.socket.iter().map(|s| ("WAYLAND_DISPLAY".to_string(), s.clone())).collect();
+    let term_nice = plan.map(|p| p.nice(crate::priority::Class::Normal));
+    let content_join = thread::Builder::new().name("content".into()).spawn(move || -> Result<u64, String> {
+        if let Some(plan) = plan {
+            let _ = plan.apply(crate::priority::Class::Raised);
+        }
+        let mut c = Content::new(grants, fonts)?;
+        let catalogue: Vec<(&str, u32)> = fields::FIELDS.iter().map(|(id, name)| (*name, *id)).collect();
+        c.w.schema = FieldCatalogue::new(&catalogue);
+        let workspace_tools = crate::elements::declare(&mut c.w, &placed_elements, canvas);
+        let model = workspace_tools.model();
+        c.w.set(model.workspaces, workspace_rows);
+        let tools = crate::tools::install_relation(&mut c, &def, area_item.map(|i| (i, area_title.as_str())), &[]);
+        // A terminal session made by Content starts its program through the Backend's terminal
+        // module, on this thread's call; `start` returns at once (P-33).
+        tools.sessions.set_on_open(Box::new(move |_key, def, io| {
+            let program = crate::adapter::terminal::Program { cols: def.cols, rows: def.rows, env: term_env.clone(), nice: term_nice, command: Some(TERM_COMMAND.into()), ..Default::default() };
+            let _ = crate::adapter::terminal::start(io, program);
+        }));
+        if let Some(item) = terminal_item {
+            let def = lince_components::terminal::TerminalDef { session: "shell".into(), cols: 100, rows: 30, face: MONO_FACE, size: 14.0 };
+            tools.declare(&mut c.w, item, "Terminal", lince_components::Kind::Terminal(def));
+        }
+        if let Some(item) = editor_item {
+            let def = lince_components::editor::EditorDef { doc: "bench.rs".into(), text: editor_text(EDITOR_LINES).into(), syntax: lince_components::editor::Syntax::Rust, tab: 4, face: MONO_FACE, size: 14.0 };
+            tools.declare(&mut c.w, item, "bench.rs", lince_components::Kind::Editor(def));
+        }
+        // The pictures: each item one picture from Lince's files, through a Fetch.
+        for (i, &item) in image_items.iter().enumerate() {
+            let source = format!("files/pictures/pic-{i}.png");
+            c.w.add_item(item, &format!("Picture {i}"), std::rc::Rc::new(move |w: &mut lince_content::world::World, _it, root| {
+                use lince_content::style::{LayoutStyle, Sizing, Visual};
+                w.image_source(root, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, &source, 4 << 20, lince_content::image::ImageFit::Fill);
+            }));
+        }
+        // What the workspace tools hand back (a confirmed removal) is carried out at the end of
+        // each turn; a removed terminal's session ends with it.
+        let sessions = tools.sessions.clone();
+        crate::elements::carry_out(&mut c.w, &workspace_tools, std::rc::Rc::new(move |items: &[u32]| {
+            if terminal_item.is_some_and(|t| items.contains(&t)) {
+                sessions.close("shell");
+            }
+        }));
+        if let Some(item) = echo_item {
+            // One editable field bound to a Record's title (`05o`: local echo): the relation
+            // view's first result row, once it has rows.
+            let sub = def.sub;
+            let tpl = lince_components::card::compile(&mut c.w, &lince_components::card::CardDef { width: ECHO_SIZE[0], properties: vec![lince_components::card::Property::text("head").edit()], delete: false }, None);
+            c.w.add_item(item, "Echo", std::rc::Rc::new(move |w: &mut lince_content::world::World, it, root| {
+                let record = w.items.get(&it).and_then(|i| i.record).or_else(|| {
+                    w.untrack(|w| {
+                        let first = *w.sub_keys(sub).first()?;
+                        Some(w.store.subs.get(&sub).and_then(|s| s.records.get(&first).copied()).unwrap_or(first))
+                    })
+                });
+                if let Some(r) = record {
+                    if let Some(i) = w.items.get_mut(&it) {
+                        i.record = Some(r);
+                    }
+                    w.instantiate(tpl, root, r);
+                }
+            }));
+        }
+        let bus = BusEnds {
+            rx: bus_rx,
+            req: Box::new(move |r: Request| {
+                if let Ok(mut h) = content_held.lock() {
+                    h.send(r);
+                }
+            }),
+            acked: Some(Arc::new(move |sub, rev| {
+                if let Some(a) = content_acks.get() {
+                    a.set(sub, rev);
+                }
+            })),
+            access_actions: access_sink.is_some().then_some(actions_rx),
+            access: access_sink,
+        };
+        let c = c.run(content_ends, Some(bus));
+        Ok(c.turn)
+    })?;
+    let content_started_ms = since();
+
+    // The first frame, the first frame showing the saved scene, and the default elements drawn
+    // from Content's rows (the corner mark, shown always).
     let probe = |ctl: &mut lince_wire::Sender<StageCtl>| {
         let (reply, answer) = mpsc::channel();
         ctl.send(StageCtl::Probe { view: 0, reply });
         ctl.flush();
         answer.recv_timeout(Duration::from_secs(1)).ok()
     };
-    let (mut first_frame_ms, mut scene_shown_ms) = (None, None);
+    let corner = started.elements.iter().find(|e| e.kind == lince_tools_workspace::Kind::CornerMark).map(|e| e.item);
+    let (mut first_frame_ms, mut scene_shown_ms, mut elements_live_ms) = (None, None, None);
     let deadline = Instant::now() + Duration::from_secs(20);
-    while scene_shown_ms.is_none() && Instant::now() < deadline {
-        if let Some(p) = probe(&mut ctl)
+    while (scene_shown_ms.is_none() || (corner.is_some() && elements_live_ms.is_none())) && Instant::now() < deadline {
+        if scene_shown_ms.is_none()
+            && let Some(p) = probe(&mut ctl)
             && p.frames > 0
         {
             first_frame_ms.get_or_insert_with(&since);
@@ -583,7 +886,22 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
                 scene_shown_ms = Some(since());
             }
         }
+        if elements_live_ms.is_none()
+            && let Some(item) = corner
+            && live_on_screen(&mut ctl, item)
+        {
+            elements_live_ms = Some(since());
+        }
         thread::sleep(Duration::from_millis(2));
+    }
+    // Where the elements are, and whether each pinned one is where its saved pin puts it on this
+    // output (the restart check).
+    let elements_at_start = elements_record(&mut ctl, &started.elements, &elements_saved);
+    let snapshot_to = |suffix: &str| opts.record.as_ref().filter(|_| opts.snapshot).map(|r| r.with_extension(format!("{suffix}.ppm")));
+    if let Some(path) = snapshot_to("start")
+        && let Err(e) = snapshot(&mut ctl, &status, &path)
+    {
+        eprintln!("lince-next: no start snapshot: {e}");
     }
 
     // Other programs: started on the Stage's socket, ended with the run.
@@ -612,63 +930,13 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         }
     }
 
-    // The Cell, while the window already shows the saved scene; then the adapter and the
-    // AccessKit thread.
-    let backend = Backend::open_at(&config.cell_dir(), config.backend_threads, plan.filter(|p| !p.raised).map(|p| p.nice(crate::priority::Class::Lowered)))?;
-    let cell_open_ms = since();
-    let (bus_tx, bus_rx) = bus_ring(&content_ends.wake, 4_096);
-    let (actions_tx, actions_rx) = access_ring(&content_ends.wake, 64);
+    // The Cell, opened meanwhile; then the adapter, and Content's held requests go to it.
+    let (backend, cell_opened) = opening.join().map_err(|_| io::Error::other("the Cell's opening thread panicked"))?;
+    let backend = backend?;
+    let cell_open_ms = cell_opened.saturating_duration_since(t_start).as_secs_f64() * 1e3;
     let link = adapter::start(&backend.handle(), backend.cell().clone(), Box::new(bus_tx), Arc::clone(&interner));
-    let access = opts.access.then(|| Access::start(true, Some(actions_tx))).transpose()?;
-
-    // Content: the field catalogue, the tools, the relation Area declared a Protein Area (its
-    // query, its graph arrangement, its cards and arrows), the echo card.
-    let requests = link.requests.clone();
-    let sink_acks = Arc::clone(&link.acks);
-    let access_sink = access.as_ref().map(Access::sink);
-    let grants = started.grants;
-    let (area_item, echo_item) = (started.area_item, started.echo_item);
-    let area_title = rel.title.clone();
-    let content_join = thread::Builder::new().name("content".into()).spawn(move || -> Result<u64, String> {
-        if let Some(plan) = plan {
-            let _ = plan.apply(crate::priority::Class::Raised);
-        }
-        let mut c = Content::new(grants, fonts)?;
-        let catalogue: Vec<(&str, u32)> = fields::FIELDS.iter().map(|(id, name)| (*name, *id)).collect();
-        c.w.schema = FieldCatalogue::new(&catalogue);
-        let _tools = crate::tools::install_relation(&mut c, &def, area_item.map(|i| (i, area_title.as_str())), &[]);
-        if let Some(item) = echo_item {
-            // One editable field bound to a Record's title (`05o`: local echo): the relation
-            // view's first result row, once it has rows.
-            let sub = def.sub;
-            let tpl = lince_components::card::compile(&mut c.w, &lince_components::card::CardDef { width: ECHO_SIZE[0], properties: vec![lince_components::card::Property::text("head").edit()], delete: false }, None);
-            c.w.add_item(item, "Echo", std::rc::Rc::new(move |w: &mut lince_content::world::World, it, root| {
-                let record = w.items.get(&it).and_then(|i| i.record).or_else(|| {
-                    w.untrack(|w| {
-                        let first = *w.sub_keys(sub).first()?;
-                        Some(w.store.subs.get(&sub).and_then(|s| s.records.get(&first).copied()).unwrap_or(first))
-                    })
-                });
-                if let Some(r) = record {
-                    if let Some(i) = w.items.get_mut(&it) {
-                        i.record = Some(r);
-                    }
-                    w.instantiate(tpl, root, r);
-                }
-            }));
-        }
-        let bus = BusEnds {
-            rx: bus_rx,
-            req: Box::new(move |r: Request| {
-                let _ = requests.send(r);
-            }),
-            acked: Some(Arc::new(move |sub, rev| sink_acks.set(sub, rev))),
-            access_actions: access_sink.is_some().then_some(actions_rx),
-            access: access_sink,
-        };
-        let c = c.run(content_ends, Some(bus));
-        Ok(c.turn)
-    })?;
+    let _ = acks.set(Arc::clone(&link.acks));
+    held.lock().map_err(|_| io::Error::other("the held requests' lock is poisoned"))?.connect(link.requests.clone());
 
     // The cards: the adapter's snapshot; the Stage's graph cards shown (settled in Dynamics
     // first); then built, with their text (`05h` §5).
@@ -919,9 +1187,239 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
             latency.push(take_latency(&mut ctl, phases.last()));
         }
     }
+    // The default elements' check (P-31): the toolbar revealed by hovering the corner mark, then
+    // carried by the Stage's move (a right press on its Edit toggle: the toolbar is transparent
+    // between its controls) to a new place, 240 px right and 160 px up from its default place, or
+    // back there when the saved scene had it moved; the Stage saves its pin, and the next run
+    // restores it (`elements.at_start` of that run).
+    let mut elements_moved = None;
+    let toolbar = started.elements.iter().find(|e| e.kind == lince_tools_workspace::Kind::Toolbar).map(|e| e.item);
+    if opts.elements
+        && let (Some(corner), Some(item)) = (corner, toolbar)
+        && let (Some((corner_at, _)), Some((from, size))) = (item_box(&mut ctl, corner), item_box(&mut ctl, item))
+    {
+        let offset = elements_saved.iter().find(|s| s.kind == lince_tools_workspace::Kind::Toolbar).and_then(|s| s.pin).map_or([0.0, 0.0], |p| p.offset);
+        let delta = if offset == [0.0, 0.0] { [240.0, -160.0] } else { [-f64::from(offset[0]), -f64::from(offset[1])] };
+        let scale = f64::from(screen.scale);
+        pointer(&mut ctl, [corner_at[0] * scale, corner_at[1] * scale], PointerCtl::Motion);
+        thread::sleep(Duration::from_millis(300));
+        let p0 = toggle_at(from, size).map(|c| c * scale);
+        let before = pushed.load(Ordering::Relaxed);
+        pointer(&mut ctl, p0, PointerCtl::Motion);
+        thread::sleep(Duration::from_millis(100));
+        let start = now();
+        pointer(&mut ctl, p0, PointerCtl::Press { button: lince_wire::button::RIGHT });
+        let mut at = p0;
+        for k in 1..=60 {
+            let f = f64::from(k) / 60.0;
+            at = [p0[0] + delta[0] * scale * f, p0[1] + delta[1] * scale * f];
+            pointer(&mut ctl, at, PointerCtl::Motion);
+            thread::sleep(Duration::from_micros(8_333));
+        }
+        pointer(&mut ctl, at, PointerCtl::Release { button: lince_wire::button::RIGHT });
+        phases.push(Phase { name: "element move", start, end: now() });
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while pushed.load(Ordering::Relaxed) == before && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        let to = item_box(&mut ctl, item).map(|b| b.0);
+        elements_moved = Some(serde_json::json!({ "from": from, "delta": delta, "to": to, "batches_saved": pushed.load(Ordering::Relaxed) - before }));
+    }
+    // The terminal (`--terminal`): its shell takes the keyboard (a press on it); a line is typed,
+    // each key timed to the first composed frame that draws one glyph more (the shell's echo,
+    // through the pseudo-terminal and the emulator); then `seq 1 100000` floods it, timed until the
+    // screen has rested 500 ms (at most 60 s), with the process's CPU by thread meanwhile.
+    let mut terminal = None;
+    if started.terminal_item.is_some() {
+        step_camera(&mut ctl, TERM_AT, 1.0);
+        // The shell's prompt.
+        thread::sleep(Duration::from_millis(1_500));
+        let c = screen.centre();
+        pointer(&mut ctl, c, PointerCtl::Motion);
+        pointer(&mut ctl, c, PointerCtl::Press { button: lince_wire::button::LEFT });
+        pointer(&mut ctl, c, PointerCtl::Release { button: lince_wire::button::LEFT });
+        thread::sleep(Duration::from_millis(300));
+        let glyphs = |ctl: &mut lince_wire::Sender<StageCtl>| probe(ctl).map(|p| p.prims.iter().filter(|q| q.kind_bits() == lince_wire::Kind::Glyph as u32).count());
+        let mut echo = Vec::new();
+        let start = now();
+        for ch in "echo lince".chars() {
+            let before = glyphs(&mut ctl).unwrap_or(0);
+            let t = Instant::now();
+            type_key(&mut ctl, ch);
+            // A space draws nothing: not timed.
+            if ch != ' ' {
+                let mut seen = None;
+                while t.elapsed() < Duration::from_millis(500) {
+                    if glyphs(&mut ctl).is_some_and(|g| g > before) {
+                        seen = Some(t.elapsed().as_secs_f64() * 1e3);
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(1));
+                }
+                echo.push(seen);
+            }
+            thread::sleep(Duration::from_millis(120));
+        }
+        type_key(&mut ctl, '\r');
+        thread::sleep(Duration::from_millis(500));
+        phases.push(Phase { name: "terminal typing", start, end: now() });
+        latency.push(take_latency(&mut ctl, phases.last()));
+        let before = ProcSample::take();
+        let start = now();
+        for ch in "seq 1 100000\r".chars() {
+            type_key(&mut ctl, ch);
+            thread::sleep(Duration::from_millis(10));
+        }
+        let t0 = Instant::now();
+        let mut quiet_since: Option<Instant> = None;
+        while t0.elapsed() < Duration::from_secs(60) {
+            match (status.idle[0].load(Ordering::Relaxed), quiet_since) {
+                (true, None) => quiet_since = Some(Instant::now()),
+                (false, _) => quiet_since = None,
+                _ => {}
+            }
+            if quiet_since.is_some_and(|q| q.elapsed() >= Duration::from_millis(500)) {
+                break;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        let rested = quiet_since.filter(|q| q.elapsed() >= Duration::from_millis(500));
+        let flood_ms = rested.map(|q| q.duration_since(t0).as_secs_f64() * 1e3);
+        let cpu = ProcSample::take().since(&before);
+        phases.push(Phase { name: "terminal flood", start, end: rested.map_or_else(now, |q| now().saturating_sub(q.elapsed().as_nanos() as u64)) });
+        terminal = Some(serde_json::json!({ "echo_ms": echo, "flood_ms": flood_ms, "flood_cpu": cpu }));
+    }
+    // The code editor (`--editor`): it takes the keyboard (a press in its text), then 60 wheel
+    // steps down and back 120 ms apart over it, then twenty keystrokes 120 ms apart; frames and
+    // each input's latency per phase.
+    if started.editor_item.is_some() {
+        step_camera(&mut ctl, EDITOR_AT, 1.0);
+        thread::sleep(Duration::from_millis(1_000));
+        let c = screen.centre();
+        pointer(&mut ctl, c, PointerCtl::Motion);
+        pointer(&mut ctl, c, PointerCtl::Press { button: lince_wire::button::LEFT });
+        pointer(&mut ctl, c, PointerCtl::Release { button: lince_wire::button::LEFT });
+        thread::sleep(Duration::from_millis(300));
+        let start = now();
+        for dir in [1.0f32, -1.0] {
+            for _ in 0..30 {
+                pointer(&mut ctl, c, PointerCtl::Wheel { steps: [0.0, dir] });
+                thread::sleep(Duration::from_millis(120));
+            }
+        }
+        thread::sleep(Duration::from_millis(300));
+        phases.push(Phase { name: "editor scroll", start, end: now() });
+        latency.push(take_latency(&mut ctl, phases.last()));
+        let start = now();
+        for ch in "let edited be true ".chars() {
+            type_key(&mut ctl, ch);
+            thread::sleep(Duration::from_millis(120));
+        }
+        thread::sleep(Duration::from_millis(300));
+        phases.push(Phase { name: "editor typing", start, end: now() });
+        latency.push(take_latency(&mut ctl, phases.last()));
+    }
+    // The pictures (`--images N`): the camera on the whole grid, then the time until every picture
+    // has landed (fetched through the adapter, decoded at the size shown, uploaded), at most
+    // 30 s; then the canvas swept ±400 units at 400 units a second for four seconds over them.
+    let mut images = None;
+    if !started.image_items.is_empty() {
+        let n = started.image_items.len() as u32;
+        let size = logical_output(&mut ctl).map_or([1_920.0, 1_052.0], |s| [f64::from(s[0]), f64::from(s[1])]);
+        let (c, z) = images_camera(n, size);
+        let (landed0, failed0) = (status.images_landed.load(Ordering::Relaxed), status.images_failed.load(Ordering::Relaxed));
+        let t0 = Instant::now();
+        let start = now();
+        step_camera(&mut ctl, c, z);
+        while status.images_landed.load(Ordering::Relaxed) - landed0 < u64::from(n) && t0.elapsed() < Duration::from_secs(30) {
+            thread::sleep(Duration::from_millis(2));
+        }
+        let landed = status.images_landed.load(Ordering::Relaxed) - landed0;
+        let landed_ms = (landed >= u64::from(n)).then(|| t0.elapsed().as_secs_f64() * 1e3);
+        phases.push(Phase { name: "images landing", start, end: now() });
+        thread::sleep(Duration::from_millis(500));
+        step(&mut ctl, StageCtl::Sweep { view: 0, x0: c[0] - 400.0, x1: c[0] + 400.0, speed: 400.0 });
+        let start = now();
+        thread::sleep(Duration::from_secs(4));
+        step(&mut ctl, StageCtl::SweepStop { view: 0 });
+        phases.push(Phase { name: "images pan", start, end: now() });
+        images = Some(serde_json::json!({ "pictures": n, "zoom": z, "landed": landed, "landed_ms": landed_ms, "failed": status.images_failed.load(Ordering::Relaxed) - failed0 }));
+    }
+    // The canvas swept while other programs' windows play (`--pan-seconds`).
+    let mut pan_cpu = None;
+    if opts.pan_seconds > 0 {
+        if !opts.programs.is_empty() {
+            // The programs started with the window: give them time to show and play.
+            thread::sleep(Duration::from_secs(6));
+        }
+        let c = opts.centre.unwrap_or(centre);
+        step(&mut ctl, StageCtl::Sweep { view: 0, x0: c[0] - 400.0, x1: c[0] + 400.0, speed: 400.0 });
+        let before = ProcSample::take();
+        let start = now();
+        thread::sleep(Duration::from_secs(opts.pan_seconds));
+        step(&mut ctl, StageCtl::SweepStop { view: 0 });
+        phases.push(Phase { name: "pan", start, end: now() });
+        latency.push(take_latency(&mut ctl, phases.last()));
+        pan_cpu = Some(ProcSample::take().since(&before));
+    }
+    // The window kept open (`--seconds`): a phase of its own, with the process's CPU by thread
+    // (another program playing in a window, for example).
     let hold = Duration::from_secs(opts.seconds);
+    let mut hold_cpu = None;
+    // The default toolbar removed by the user's path (`--elements-remove`): revealed from the
+    // corner, selected with Ctrl + right click, Delete, then the deletion dialog's Delete from the
+    // keyboard (focus starts on Cancel: Tab, then Return, or Space if Return did nothing). The
+    // Stage saves the removal; the next run's `elements.at_start` has no toolbar.
+    let mut elements_removed = None;
+    if opts.elements_remove
+        && let (Some(corner), Some(item)) = (corner, toolbar)
+        && let (Some((corner_at, _)), Some((at, size))) = (item_box(&mut ctl, corner), item_box(&mut ctl, item))
+    {
+        let scale = f64::from(screen.scale);
+        pointer(&mut ctl, [corner_at[0] * scale, corner_at[1] * scale], PointerCtl::Motion);
+        thread::sleep(Duration::from_millis(300));
+        let p = toggle_at(at, size).map(|c| c * scale);
+        pointer(&mut ctl, p, PointerCtl::Motion);
+        thread::sleep(Duration::from_millis(100));
+        let before = pushed.load(Ordering::Relaxed);
+        let start = now();
+        step(&mut ctl, StageCtl::Modifiers { mods: lince_wire::Mods(lince_wire::Mods::CTRL) });
+        pointer(&mut ctl, p, PointerCtl::Press { button: lince_wire::button::RIGHT });
+        pointer(&mut ctl, p, PointerCtl::Release { button: lince_wire::button::RIGHT });
+        step(&mut ctl, StageCtl::Modifiers { mods: lince_wire::Mods(0) });
+        thread::sleep(Duration::from_millis(200));
+        press_key(&mut ctl, 0xffff, 111);
+        thread::sleep(Duration::from_millis(500));
+        press_key(&mut ctl, 0xff09, 15);
+        thread::sleep(Duration::from_millis(150));
+        let mut keys = vec!["Delete", "Tab", "Return"];
+        press_key(&mut ctl, 0xff0d, 28);
+        let saved = |pushed: &AtomicU64| {
+            let deadline = Instant::now() + Duration::from_secs(1);
+            while pushed.load(Ordering::Relaxed) == before && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(5));
+            }
+            pushed.load(Ordering::Relaxed) > before
+        };
+        if !saved(&pushed) {
+            keys.push("space");
+            press_key(&mut ctl, 0x20, 57);
+            saved(&pushed);
+        }
+        phases.push(Phase { name: "element removal", start, end: now() });
+        elements_removed = Some(serde_json::json!({ "keys": keys, "batches_saved": pushed.load(Ordering::Relaxed) - before }));
+    }
     if !hold.is_zero() {
+        let before = ProcSample::take();
+        let start = now();
         thread::sleep(hold);
+        phases.push(Phase { name: "hold", start, end: now() });
+        hold_cpu = Some(ProcSample::take().since(&before));
+    }
+    if let Some(path) = snapshot_to("end")
+        && let Err(e) = snapshot(&mut ctl, &status, &path)
+    {
+        eprintln!("lince-next: no end snapshot: {e}");
     }
     // The relation Area stays where it was saved: a press that missed its card would have moved
     // it (and the Stage saved that).
@@ -971,7 +1469,13 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
             "scene_restored_ms": scene_restored_ms,
             "stage_started_ms": stage_started_ms,
             "first_frame_ms": first_frame_ms,
+            // The first frame the host compositor presented: a window it does not show yet (the
+            // nested window opened off screen until focused) composes frames it does not present.
+            "first_presented_ms": frames.iter().filter(|r| r.t_presented != 0).map(|r| after_start(r.t_presented)).reduce(f64::min),
             "scene_shown_ms": scene_shown_ms,
+            "content_started_ms": content_started_ms,
+            // The default elements drawn from Content's rows (the corner mark, shown always).
+            "elements_live_ms": elements_live_ms,
             "cell_open_ms": cell_open_ms,
             "snapshot_sent_ms": snapshot_ms,
             "cards_shown_ms": shown_ms,
@@ -988,6 +1492,13 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         },
         "recentred": recentred,
         "h1_card_held": h1_held,
+        // The default elements (P-31): seeded this run or before, where each is at the start (and
+        // whether a pinned one is where its saved pin puts it), and the move of `--elements`.
+        "elements": { "seeded_now": seeded.is_some(), "saved": elements_saved.len(), "at_start": elements_at_start, "moved": elements_moved, "removed": elements_removed },
+        // The terminal of `--terminal`: each typed key to the frame drawing its echo, and the flood.
+        "terminal": terminal,
+        // The pictures of `--images`: the time until all landed, and how many failed.
+        "images": images,
         "priorities": { "on": plan.is_some(), "raised": plan.is_some_and(|p| p.raised), "base_nice": plan.map(|p| p.base), "threads": threads },
         "backend_load": { "tasks": opts.backend_load, "queries": load_runs },
         "area_moved": area_moved,
@@ -997,6 +1508,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         // phase "typing while moving", class Key); here only how many were sent.
         "typing_while_moving": { "keystrokes": keystrokes_moving.len() },
         "idle": idle,
+        "hold_cpu": hold_cpu,
+        "pan_cpu": pan_cpu,
         "shown_cards": shown,
         "live_cards": live,
         "glyphs_drawn": glyphs,
@@ -1005,6 +1518,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         "output": report.outputs.first().map(|o| format!("{o:?}")),
         "frames_total": report.frame_totals.first(),
         "phases": phases.iter().map(|p| phase_record(frames, &report.overruns, p, period_ns)).collect::<Vec<_>>(),
+        // Phases whose frames the host compositor did not show: the run is void and is run again.
+        "void_phases": phases.iter().filter(|p| hidden_frames(frames, p) > 0).map(|p| p.name).collect::<Vec<_>>(),
         // Each input from its device to the flip of the frame that shows it, split by stage
         // (the Stage's trace, DS-24), per phase and class; `lost_period`: submit to flip over one
         // period (the Stage thread descheduled, or the host late).
@@ -1138,8 +1653,8 @@ impl ProcSample {
     }
 
     /// CPU milliseconds and wakeups per second since `before`, in all and by thread name (threads
-    /// that existed at both samples). The program's own rest watch, which samples every 2 ms, is
-    /// reported apart and left out of the totals.
+    /// that existed at both samples). The program's own rest watch (it wakes only when the
+    /// layout wakes or rests, P-34) is reported apart and left out of the totals.
     fn since(&self, before: &ProcSample) -> serde_json::Value {
         let secs = self.at.duration_since(before.at).as_secs_f64().max(1e-9);
         let mut by: std::collections::BTreeMap<String, (f64, f64)> = std::collections::BTreeMap::new();
@@ -1173,6 +1688,77 @@ fn item_box(ctl: &mut lince_wire::Sender<StageCtl>, item: u32) -> Option<CardBox
     ctl.send(StageCtl::ItemBox { item, reply });
     ctl.flush();
     answer.recv_timeout(Duration::from_secs(1)).ok().flatten()
+}
+
+/// The first output's picture as the Stage last composed it, written as a binary PPM (`P6`) at
+/// `path` (`--snapshot`): outside the measured phases (the Stage waits for its GPU to read it).
+fn snapshot(ctl: &mut lince_wire::Sender<StageCtl>, status: &StageStatus, path: &std::path::Path) -> io::Result<()> {
+    let before = status.snapshot_count.load(Ordering::Relaxed);
+    ctl.send(StageCtl::Snapshot { output: 0 });
+    ctl.flush();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while status.snapshot_count.load(Ordering::Relaxed) == before && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(5));
+    }
+    let image = status.snapshots.lock().map_err(|_| io::Error::other("snapshots poisoned"))?.pop().ok_or_else(|| io::Error::other("the host gave no picture"))?;
+    let mut ppm = format!("P6\n{} {}\n255\n", image.width, image.height).into_bytes();
+    ppm.reserve(image.bgra.len() / 4 * 3);
+    for px in image.bgra.chunks_exact(4) {
+        ppm.extend_from_slice(&[px[2], px[1], px[0]]);
+    }
+    std::fs::write(path, ppm)
+}
+
+/// The centre of the toolbar's Edit toggle (its first control, 4 px in from its bottom-left) for
+/// the toolbar's box (centre, size): where a press reaches the toolbar, which is transparent
+/// between its controls.
+fn toggle_at(centre: [f64; 2], size: [f32; 2]) -> [f64; 2] {
+    use lince_tools_workspace::toolbar::{CONTROL_H, EDIT_W, PAD};
+    let (left, bottom) = (centre[0] - f64::from(size[0]) / 2.0, centre[1] + f64::from(size[1]) / 2.0);
+    [left + f64::from(PAD + EDIT_W / 2.0), bottom - f64::from(PAD + CONTROL_H / 2.0)]
+}
+
+/// Whether item `item` is drawn from Content's rows on the first output: it has a hit map from a
+/// Content turn that the last flipped frame contained.
+fn live_on_screen(ctl: &mut lince_wire::Sender<StageCtl>, item: u32) -> bool {
+    let (reply, answer) = mpsc::channel();
+    ctl.send(StageCtl::HitProbe { item, reply });
+    ctl.flush();
+    answer.recv_timeout(Duration::from_secs(1)).ok().is_some_and(|p| p.flipped_turn.first().is_some_and(|&f| p.maps.iter().any(|(turn, _)| *turn <= f)))
+}
+
+/// The first output's size in logical px, as the Stage has it now (the host compositor may have
+/// resized the window since the start).
+fn logical_output(ctl: &mut lince_wire::Sender<StageCtl>) -> Option<[f32; 2]> {
+    let (reply, answer) = mpsc::channel();
+    ctl.send(StageCtl::Outputs { reply });
+    ctl.flush();
+    let outputs = answer.recv_timeout(Duration::from_secs(1)).ok()?;
+    let o = outputs.first()?;
+    let s = o.scale.max(1e-3);
+    Some([o.width as f32 / s, o.height as f32 / s])
+}
+
+/// The default elements as the Stage holds them: each one's kind and box (centre and size,
+/// logical px) and, for one pinned to the screen without filling it, where its saved pin puts it
+/// on the output as it is now and whether it is there (the restart check, P-31).
+fn elements_record(ctl: &mut lince_wire::Sender<StageCtl>, placed: &[crate::elements::Placed], saved: &[crate::elements::Saved]) -> serde_json::Value {
+    let Some(size) = logical_output(ctl) else {
+        return serde_json::Value::Null;
+    };
+    let area = [0.0, 0.0, size[0], size[1]];
+    let mut all = true;
+    let list: Vec<serde_json::Value> = placed
+        .iter()
+        .map(|p| {
+            let at = item_box(ctl, p.item);
+            let pinned_at = saved.iter().find(|s| s.pid == p.pid).filter(|s| s.fill.is_none()).and_then(|s| s.pin.map(|pin| pin.place(s.natural, area))).map(|b| [f64::from(b[0] + b[2] / 2.0), f64::from(b[1] + b[3] / 2.0)]);
+            let as_saved = pinned_at.map(|e| at.is_some_and(|(c, _)| (c[0] - e[0]).abs() < 0.5 && (c[1] - e[1]).abs() < 0.5));
+            all &= as_saved != Some(false);
+            serde_json::json!({ "kind": crate::elements::kind_name(p.kind), "centre": at.map(|b| b.0), "size": at.map(|b| b.1), "pinned_at": pinned_at, "as_saved": as_saved })
+        })
+        .collect();
+    serde_json::json!({ "output": size, "pinned_as_saved": all, "list": list })
 }
 
 /// The boxes without their items.
@@ -1277,5 +1863,18 @@ mod tests {
             })
             .collect();
         assert_eq!(records, ["r-uid-1", "kept", ""]);
+    }
+
+    #[test]
+    fn requests_before_the_adapter_wait_and_go_first_in_order() {
+        let mut held = Held::default();
+        held.send(Request::Unsubscribe { sub: 1 });
+        held.send(Request::CancelFetch { id: 2 });
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        held.connect(tx);
+        held.send(Request::Unsubscribe { sub: 3 });
+        let got: Vec<String> = std::iter::from_fn(|| rx.try_recv().ok()).map(|r| format!("{r:?}")).collect();
+        assert_eq!(got, ["Unsubscribe { sub: 1 }", "CancelFetch { id: 2 }", "Unsubscribe { sub: 3 }"]);
+        assert!(held.queued.is_empty());
     }
 }

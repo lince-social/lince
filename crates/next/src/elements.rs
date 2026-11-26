@@ -1,0 +1,477 @@
+//! The default elements of a workspace (`05u` #38): the corner mark, the toolbar it reveals, the
+//! edit panel, the palette, the deletion dialog, the tooltip, the tutorial's card and Overview, as
+//! `lince_tools_workspace::Workspace::defaults` lists them. They are ordinary placements of the
+//! saved scene (J-23: a pin, a fill flag, a visibility rule, a layer), seeded into a workspace once
+//! (P-31), so the user moves, restyles and removes them like any element and the change is saved.
+//!
+//! The Program restores them on the Stage's thread before its first frame — placed, pinned or
+//! filling, layered, shown by their rule, with their persistent ids so that the Stage saves their
+//! moves ([`place`]) — and declares their builders in Content ([`declare`]).
+
+use lince_content::vocab::{CoverRect, ScreenPin, Visible};
+use lince_content::world::World;
+use lince_scene::{Content, NewPlacement, Pid, Pin, Placement, PlacementFlags, Scene, SceneOp, Summary, Text, Value, Visibility, WorldPos, ZAt};
+use lince_stage::host::Host;
+use lince_stage::shell::placements::{Authority, Pose};
+use lince_stage::stage::Stage;
+use lince_tools_workspace::model::Op;
+use lince_tools_workspace::{Kind, Placement as Place, Show, Workspace};
+use lince_wire::ItemId;
+use std::rc::Rc;
+
+/// The workspace setting that says its defaults were seeded: they are seeded once, so a default
+/// the user removed stays removed (P-31).
+pub const SEEDED: &str = "elements.seeded";
+
+/// The natural size a filling element takes if the user lets it stop filling.
+const FILL_NATURAL: [f32; 2] = [640.0, 480.0];
+/// The tooltip's natural size until it is shown (it is sized each time).
+const POPUP_NATURAL: [f32; 2] = [240.0, 40.0];
+
+/// Every kind of the workspace tools, with the name the saved scene gives it (`Content::Native`).
+const KINDS: [(Kind, &str); 8] = [
+    (Kind::CornerMark, "workspace.corner-mark"),
+    (Kind::Toolbar, "workspace.toolbar"),
+    (Kind::EditPanel, "workspace.edit-panel"),
+    (Kind::Palette, "workspace.palette"),
+    (Kind::DeleteDialog, "workspace.delete-dialog"),
+    (Kind::Tooltip, "workspace.tooltip"),
+    (Kind::Tutorial, "workspace.tutorial"),
+    (Kind::Overview { monitor: None }, "workspace.overview"),
+];
+
+/// The saved scene's name of a kind of the workspace tools.
+pub fn kind_name(kind: Kind) -> &'static str {
+    let kind = match kind {
+        Kind::Overview { .. } => Kind::Overview { monitor: None },
+        k => k,
+    };
+    KINDS.iter().find(|(k, _)| *k == kind).map_or("workspace.unknown", |(_, n)| n)
+}
+
+/// The kind of the workspace tools a saved native kind names, if it is one.
+pub fn kind_of(name: &str) -> Option<Kind> {
+    KINDS.iter().find(|(_, n)| *n == name).map(|(k, _)| *k)
+}
+
+fn scene_pin(p: ScreenPin) -> Pin {
+    Pin { anchor: p.anchor, offset: p.offset, scale: p.scale }
+}
+
+fn screen_pin(p: Pin) -> ScreenPin {
+    ScreenPin { anchor: p.anchor, offset: p.offset, scale: p.scale }
+}
+
+/// The ops that give `workspace` its default elements, or `None` when it has had them (or does
+/// not exist). One batch: the placements in `Workspace::defaults`' order (a trigger before the
+/// element it reveals), each on top of the stacking order, then the setting that marks the
+/// workspace seeded. A filling element is pinned at the top-left as well, so that it stays on the
+/// screen at its natural size if the user lets it stop filling.
+pub fn seed(scene: &Scene, workspace: Pid) -> Option<Vec<SceneOp>> {
+    if !scene.workspaces.contains_key(&workspace) || scene.settings.contains_key(&(workspace, Text::from(SEEDED))) {
+        return None;
+    }
+    let defaults = Workspace::defaults();
+    let pids: Vec<Pid> = defaults.iter().map(|_| Pid::generate()).collect();
+    let pid_of = |kind: Kind| defaults.iter().position(|d| d.kind == kind).map(|i| pids[i]);
+    let mut ops = Vec::with_capacity(defaults.len() + 1);
+    for (d, &pid) in defaults.iter().zip(&pids) {
+        let top_left = Some(scene_pin(ScreenPin::at([0.0, 0.0])));
+        let (pin, flags, natural) = match d.placement {
+            Place::Pin { pin, size } => (Some(scene_pin(pin)), PlacementFlags::default(), size),
+            Place::Fill(CoverRect::Usable) => (top_left, PlacementFlags::default().with(PlacementFlags::MAXIMISED, true), FILL_NATURAL),
+            Place::Fill(CoverRect::Output) => (top_left, PlacementFlags::default().with(PlacementFlags::FULLSCREEN, true), FILL_NATURAL),
+            Place::Popup => (None, PlacementFlags::default(), POPUP_NATURAL),
+        };
+        let visibility = match d.show {
+            Show::Always => Visibility::Always,
+            Show::EditMode => Visibility::EditMode,
+            Show::OnRequest => Visibility::OnDemand,
+            Show::RevealedBy(kind, hide_ms) => pid_of(kind).map_or(Visibility::Always, |trigger| Visibility::Reveal { trigger, hide_ms }),
+        };
+        let mut p = Placement::new(pid, workspace, Content::Native { kind: Text::from(kind_name(d.kind)) }, WorldPos::ORIGIN, natural);
+        p.pin = pin;
+        p.flags = flags;
+        p.visibility = visibility;
+        p.layer = d.layer;
+        // Transparent until Content builds it: an element is drawn by its rows, never as a box.
+        p.summary = Summary { title: Text::from(d.title), colour: 0, accent: 0, icon: 0 };
+        ops.push(SceneOp::AddPlacement(Box::new(NewPlacement { placement: p, at: ZAt::Top, area: None, settings: Vec::new() })));
+    }
+    ops.push(SceneOp::Setting { pid: workspace, key: Text::from(SEEDED), value: Some(Value::Bool(true)) });
+    Some(ops)
+}
+
+/// An element of the workspace tools as the saved scene holds it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Saved {
+    pub pid: Pid,
+    pub kind: Kind,
+    pub title: String,
+    pub natural: [f32; 2],
+    pub pin: Option<ScreenPin>,
+    pub fill: Option<CoverRect>,
+    pub layer: u8,
+    pub visibility: Visibility,
+}
+
+/// The elements of the workspace tools saved in `workspace`, bottom to top of its stacking order.
+pub fn saved(scene: &Scene, workspace: Pid) -> Vec<Saved> {
+    let Some(ws) = scene.workspaces.get(&workspace) else {
+        return Vec::new();
+    };
+    ws.z_order
+        .iter()
+        .filter_map(|pid| scene.placements.get(pid))
+        .filter_map(|p| {
+            let Content::Native { kind } = &p.content else {
+                return None;
+            };
+            let kind = kind_of(kind)?;
+            let fill = if p.flags.has(PlacementFlags::FULLSCREEN) {
+                Some(CoverRect::Output)
+            } else if p.flags.has(PlacementFlags::MAXIMISED) {
+                Some(CoverRect::Usable)
+            } else {
+                None
+            };
+            Some(Saved { pid: p.pid, kind, title: p.summary.title.to_string(), natural: p.natural, pin: p.pin.map(screen_pin), fill, layer: p.layer, visibility: p.visibility })
+        })
+        .collect()
+}
+
+/// What the Stage made of a saved element: its item, for Content's declaration.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Placed {
+    pub item: ItemId,
+    pub pid: Pid,
+    pub kind: Kind,
+    pub title: String,
+}
+
+/// Places the saved elements on the Stage's thread, before its first frame: each an item of
+/// canvas workspace `workspace` with its persistent id (the Stage saves its moves, J-21), pinned
+/// to the screen or filling it, in its layer, shown by its rule; an element revealed by a trigger
+/// that is not among them is shown always. The tooltip stays hidden on the canvas until a control
+/// shows it.
+pub fn place<H: Host>(stage: &mut Stage<H>, workspace: u8, saved: &[Saved]) -> Vec<Placed> {
+    let mut placed: Vec<(ItemId, &Saved)> = Vec::with_capacity(saved.len());
+    for s in saved {
+        let half = [s.natural[0] / 2.0, s.natural[1] / 2.0, 0.0];
+        if let Some(item) = stage.add_item(workspace, Pose::flat(0.0, 0.0), half, 0, Authority::Authored) {
+            stage.set_item_pid(item, s.pid);
+            placed.push((item, s));
+        }
+    }
+    for &(item, s) in &placed {
+        if let Some(pin) = s.pin {
+            stage.set_item_pin(item, Some(pin));
+        }
+        if let Some(rect) = s.fill {
+            stage.set_item_fill(item, Some(rect));
+        }
+        stage.set_layer(item, s.layer);
+        match s.visibility {
+            Visibility::Always => stage.set_visible(item, Visible::Always),
+            Visibility::EditMode => stage.set_visible(item, Visible::EditMode),
+            Visibility::OnDemand => stage.set_visible(item, Visible::Shown(false)),
+            Visibility::Reveal { trigger, hide_ms } => match placed.iter().find(|(_, t)| t.pid == trigger) {
+                Some(&(t, _)) => stage.set_reveal(item, t, hide_ms),
+                None => stage.set_visible(item, Visible::Always),
+            },
+        }
+    }
+    placed.into_iter().map(|(item, s)| Placed { item, pid: s.pid, kind: s.kind, title: s.title.clone() }).collect()
+}
+
+/// Installs the workspace tools in Content and gives each placed element its builder (built as
+/// soon as it shows); `workspace` is the Stage workspace of the canvas they belong to (the
+/// toolbar's percentage follows its zoom).
+pub fn declare(w: &mut World, placed: &[Placed], workspace: u8) -> Workspace {
+    let tools = Workspace::install(w, lince_tools_workspace::Env::default());
+    for p in placed {
+        tools.declare(w, p.item, p.kind, &p.title, workspace);
+    }
+    tools
+}
+
+/// The saved workspaces as the workspace tools list them (the edit panel's Workspaces page): in
+/// their order, numbered from 1, `active` the one the window shows. Ids are positions in that order.
+pub fn workspace_rows(scene: &Scene, active: Pid) -> Vec<lince_tools_workspace::model::WorkspaceRow> {
+    scene
+        .workspaces_in_order()
+        .into_iter()
+        .enumerate()
+        .map(|(i, ws)| lince_tools_workspace::model::WorkspaceRow { id: i as u32, number: Some(i as u32 + 1), name: ws.name.clone(), active: ws.pid == active })
+        .collect()
+}
+
+/// Carries out what the workspace tools hand the Program, at the end of each Content turn in which
+/// something ran (`World::on_turn_end`; never at rest): the deletion dialog's confirmed removal and
+/// a single item's removal become `World::remove` — Content frees the rows, the Stage hides the
+/// placements for good and saves the removal itself, one undo group (its DS-36) — after
+/// `closing` has let go of what the removed items held (a terminal's session). The other
+/// operations (workspaces, settings, bindings, the tutorial) wait for the workspace model.
+pub fn carry_out(w: &mut World, tools: &Workspace, closing: Rc<dyn Fn(&[ItemId])>) {
+    let model = tools.model();
+    w.on_turn_end(Rc::new(move |w: &mut World| {
+        for op in model.take_ops() {
+            let items = match op {
+                Op::DeleteItems(items) => items,
+                Op::RemoveItem(item) => vec![item],
+                _ => continue,
+            };
+            closing(&items);
+            w.remove(&items);
+        }
+    }));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_scene::{NewWorkspace, Workspace as SavedWorkspace};
+
+    fn scene_with_workspace() -> (Scene, Pid) {
+        let mut s = Scene::new();
+        let ws = Pid::generate();
+        s.apply(&SceneOp::AddWorkspace(Box::new(NewWorkspace { workspace: SavedWorkspace::new(ws, "Graph", 0), settings: Vec::new() }))).expect("a workspace");
+        (s, ws)
+    }
+
+    fn apply(s: &mut Scene, ops: &[SceneOp]) {
+        for op in ops {
+            s.apply(op).unwrap_or_else(|e| panic!("{op:?}: {e}"));
+        }
+    }
+
+    #[test]
+    fn kind_names_round_trip() {
+        for (kind, name) in KINDS {
+            assert_eq!(kind_name(kind), name);
+            assert_eq!(kind_of(name), Some(kind));
+        }
+        assert_eq!(kind_name(Kind::Overview { monitor: Some(2) }), "workspace.overview");
+        assert_eq!(kind_of("todo"), None);
+    }
+
+    #[test]
+    fn a_workspace_is_seeded_once_with_every_default_as_an_ordinary_placement() {
+        let (mut s, ws) = scene_with_workspace();
+        let ops = seed(&s, ws).expect("a new workspace is seeded");
+        apply(&mut s, &ops);
+        s.check().expect("consistent");
+        let defaults = Workspace::defaults();
+        let saved = saved(&s, ws);
+        assert_eq!(saved.len(), defaults.len());
+        for (d, e) in defaults.iter().zip(&saved) {
+            assert_eq!((d.kind, d.title, d.layer), (e.kind, e.title.as_str(), e.layer), "in the defaults' order");
+        }
+        let corner = &saved[0];
+        assert_eq!(corner.kind, Kind::CornerMark);
+        assert_eq!(corner.pin, Some(lince_tools_workspace::BOTTOM_LEFT));
+        assert_eq!(corner.fill, None);
+        assert_eq!(corner.visibility, Visibility::Always);
+        // The toolbar is revealed by the corner mark, by its persistent id.
+        let bar = saved.iter().find(|e| e.kind == Kind::Toolbar).expect("the toolbar");
+        assert_eq!(bar.visibility, Visibility::Reveal { trigger: corner.pid, hide_ms: 1000 });
+        assert_eq!(bar.natural, lince_tools_workspace::toolbar::SIZE);
+        let panel = saved.iter().find(|e| e.kind == Kind::EditPanel).expect("the panel");
+        assert_eq!((panel.fill, panel.visibility), (Some(CoverRect::Usable), Visibility::EditMode));
+        let dialog = saved.iter().find(|e| e.kind == Kind::DeleteDialog).expect("the dialog");
+        assert_eq!((dialog.fill, dialog.visibility), (Some(CoverRect::Output), Visibility::OnDemand));
+        let tip = saved.iter().find(|e| e.kind == Kind::Tooltip).expect("the tooltip");
+        assert_eq!((tip.pin, tip.fill), (None, None));
+        // Seeded once: not again, and a default the user removed stays removed.
+        assert_eq!(seed(&s, ws), None);
+        apply(&mut s, &[SceneOp::RemovePlacement(bar.pid)]);
+        assert_eq!(seed(&s, ws), None);
+        assert_eq!(saved_kinds(&s, ws).iter().filter(|k| **k == Kind::Toolbar).count(), 0);
+        // The corner mark reveals nothing now, so it can go too.
+        apply(&mut s, &[SceneOp::RemovePlacement(corner.pid)]);
+        s.check().expect("consistent");
+        assert_eq!(seed(&s, Pid::generate()), None, "no workspace, no seed");
+    }
+
+    fn saved_kinds(s: &Scene, ws: Pid) -> Vec<Kind> {
+        saved(s, ws).into_iter().map(|e| e.kind).collect()
+    }
+
+    #[test]
+    fn the_workspaces_are_listed_in_order_with_the_shown_one_active() {
+        let (mut s, ws) = scene_with_workspace();
+        let other = Pid::generate();
+        apply(&mut s, &[SceneOp::AddWorkspace(Box::new(NewWorkspace { workspace: SavedWorkspace::new(other, "Daily", -1), settings: Vec::new() }))]);
+        let rows = workspace_rows(&s, ws);
+        assert_eq!(rows.iter().map(|r| (&*r.name, r.number, r.active)).collect::<Vec<_>>(), [("Daily", Some(1), false), ("Graph", Some(2), true)]);
+    }
+
+    #[test]
+    fn a_trigger_cannot_go_while_it_reveals_an_element() {
+        let (mut s, ws) = scene_with_workspace();
+        let ops = seed(&s, ws).expect("seeded");
+        apply(&mut s, &ops);
+        let corner = saved(&s, ws)[0].pid;
+        assert!(s.apply(&SceneOp::RemovePlacement(corner)).is_err(), "the toolbar still names it");
+    }
+
+    #[test]
+    fn a_moved_pin_and_a_restyle_are_what_is_restored() {
+        let (mut s, ws) = scene_with_workspace();
+        let ops = seed(&s, ws).expect("seeded");
+        apply(&mut s, &ops);
+        let corner = saved(&s, ws)[0].pid;
+        let moved = Pin { anchor: [0.0, 1.0], offset: [240.0, -160.0], scale: 1.0 };
+        apply(
+            &mut s,
+            &[
+                SceneOp::SetPlacement { pid: corner, value: lince_scene::PlacementValue::Pin(Some(moved)) },
+                SceneOp::SetPlacement { pid: corner, value: lince_scene::PlacementValue::Layer(3) },
+            ],
+        );
+        let e = &saved(&s, ws)[0];
+        assert_eq!(e.pin, Some(screen_pin(moved)));
+        assert_eq!(e.layer, 3);
+    }
+
+    #[test]
+    fn a_confirmed_removal_is_carried_out_at_the_end_of_the_turn() {
+        use lince_content::harness::{StageDouble, headless_content};
+        let (c, block) = headless_content(lince_stage::text::font::ui_font_db().expect("fonts")).expect("content");
+        let mut d = StageDouble::new(c, block, [800.0, 480.0]);
+        let tools = declare(d.w(), &[], 0);
+        let closed: Rc<std::cell::RefCell<Vec<ItemId>>> = Rc::default();
+        let seen = closed.clone();
+        carry_out(d.w(), &tools, Rc::new(move |items: &[ItemId]| seen.borrow_mut().extend_from_slice(items)));
+        // What the deletion dialog's Delete hands back, then a turn in which tool code runs (an
+        // item built).
+        tools.model().push(Op::DeleteItems(vec![7, 8]));
+        d.w().add_item(9, "Other", Rc::new(|_: &mut World, _, _| {}));
+        d.place(9, [0.0, 0.0], [100.0, 100.0], lince_wire::Lod::Live);
+        d.pump();
+        assert_eq!(*closed.borrow(), [7, 8], "what the items held is let go first");
+        let removes: Vec<&Vec<ItemId>> = d.shell.iter().filter_map(|r| if let lince_wire::ShellRequest::Remove { items } = r { Some(items) } else { None }).collect();
+        assert_eq!(removes, [&vec![7, 8]], "one removal, for the Stage to hide and save");
+        // Nothing more to do: the next turns remove nothing.
+        d.w().add_item(10, "Another", Rc::new(|_: &mut World, _, _| {}));
+        d.place(10, [200.0, 0.0], [100.0, 100.0], lince_wire::Lod::Live);
+        d.pump();
+        assert_eq!(d.shell.iter().filter(|r| matches!(r, lince_wire::ShellRequest::Remove { .. })).count(), 1);
+    }
+
+    /// The batches the Stage saves, for the test thread.
+    struct ToTest(std::sync::mpsc::Sender<lince_scene::Batch>);
+
+    impl lince_scene::BatchSink for ToTest {
+        fn push(&mut self, batch: lince_scene::Batch) {
+            let _ = self.0.send(batch);
+        }
+        fn pump(&mut self) -> bool {
+            true
+        }
+    }
+
+    /// The saved elements of `ws` on the real Stage (null host, 800 × 480) with Content: placed
+    /// before the first frame, declared, and their moves saved to the returned receiver.
+    struct Run {
+        stage: lince_stage::harness::StageHandle,
+        content: std::thread::JoinHandle<()>,
+        placed: Vec<Placed>,
+        batches: std::sync::mpsc::Receiver<lince_scene::Batch>,
+        _dynamics: lince_wire::DynamicsEnds,
+    }
+
+    fn run(scene: &Scene, ws: Pid) -> Run {
+        let fonts = lince_stage::text::font::ui_font_db().expect("fonts");
+        let (stage_ends, content_ends, dynamics) = lince_wire::channels().expect("rings");
+        let cfg = lince_stage::harness::NullStageConfig { fonts: Some(fonts.clone()), ..Default::default() };
+        let saved = saved(scene, ws);
+        let (tx, batches) = std::sync::mpsc::channel();
+        let (stage, grants, placed) = lince_stage::harness::spawn_null(cfg, stage_ends, move |s| {
+            let canvas = s.add_workspace();
+            let v = s.add_view(0, canvas);
+            s.set_camera(v, [0.0, 0.0], 1.0);
+            s.set_workspace_pid(canvas, ws);
+            s.set_batch_sink(Box::new(ToTest(tx)));
+            place(s, canvas, &saved)
+        })
+        .expect("the null host starts");
+        let declared = placed.clone();
+        let content = std::thread::spawn(move || {
+            let mut c = lince_content::content::Content::new(grants, fonts).expect("content");
+            let _tools = declare(&mut c.w, &declared, 0);
+            c.run(content_ends, None);
+        });
+        Run { stage, content, placed, batches, _dynamics: dynamics }
+    }
+
+    fn item_box(stage: &mut lince_stage::harness::StageHandle, item: ItemId) -> Option<([f64; 2], [f32; 2])> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        stage.send(lince_stage::stage::proto::StageCtl::ItemBox { item, reply: tx });
+        rx.recv_timeout(std::time::Duration::from_secs(2)).expect("a reply")
+    }
+
+    fn pointer(stage: &mut lince_stage::harness::StageHandle, pos: [f64; 2], kind: lince_stage::stage::PointerCtl) {
+        stage.send(lince_stage::stage::proto::StageCtl::Pointer { output: 0, pos, kind });
+    }
+
+    fn settle(stage: &lince_stage::harness::StageHandle, what: &str) {
+        assert!(stage.settle(std::time::Duration::from_millis(200), std::time::Duration::from_secs(30)), "{what}: the screen comes to rest");
+    }
+
+    #[test]
+    fn the_defaults_are_pinned_from_the_first_frame_and_a_move_survives_a_restart() {
+        use lince_stage::stage::PointerCtl;
+        let (mut s, ws) = scene_with_workspace();
+        let ops = seed(&s, ws).expect("seeded");
+        apply(&mut s, &ops);
+        let mut r = run(&s, ws);
+        assert_eq!(r.placed.len(), Workspace::defaults().len(), "every default is placed");
+        let corner = r.placed.iter().find(|p| p.kind == Kind::CornerMark).expect("the corner mark").clone();
+        let bar = r.placed.iter().find(|p| p.kind == Kind::Toolbar).expect("the toolbar").clone();
+        settle(&r.stage, "at start");
+        // Pinned at the bottom-left of the usable rectangle (the whole output here).
+        let c = lince_tools_workspace::toolbar::CORNER;
+        assert_eq!(item_box(&mut r.stage, corner.item), Some(([f64::from(c) / 2.0, 480.0 - f64::from(c) / 2.0], [c, c])), "the corner mark");
+        let size = lince_tools_workspace::toolbar::SIZE;
+        assert_eq!(item_box(&mut r.stage, bar.item), Some(([f64::from(size[0]) / 2.0, 480.0 - f64::from(size[1]) / 2.0], size)), "the toolbar");
+        // The toolbar revealed by the corner mark, then carried by the Stage's move (a right press
+        // on its Edit toggle: it is transparent between its controls) 40 px right and 160 px up:
+        // one batch, its pin with the new offset; nothing else changes.
+        let corner_at = [f64::from(c) / 2.0, 480.0 - f64::from(c) / 2.0];
+        pointer(&mut r.stage, corner_at, PointerCtl::Motion);
+        settle(&r.stage, "revealed");
+        use lince_tools_workspace::toolbar::{CONTROL_H, EDIT_W, PAD};
+        let from = [f64::from(PAD + EDIT_W / 2.0), 480.0 - f64::from(PAD + CONTROL_H / 2.0)];
+        pointer(&mut r.stage, from, PointerCtl::Motion);
+        pointer(&mut r.stage, from, PointerCtl::Press { button: lince_wire::button::RIGHT });
+        for k in 1..=16 {
+            let f = f64::from(k) / 16.0;
+            pointer(&mut r.stage, [from[0] + 40.0 * f, from[1] - 160.0 * f], PointerCtl::Motion);
+        }
+        pointer(&mut r.stage, [from[0] + 40.0, from[1] - 160.0], PointerCtl::Release { button: lince_wire::button::RIGHT });
+        let batch = r.batches.recv_timeout(std::time::Duration::from_secs(5)).expect("the move is saved");
+        let moved = Pin { anchor: [0.0, 1.0], offset: [40.0, -160.0], scale: 1.0 };
+        assert_eq!(batch.ops, [SceneOp::SetPlacement { pid: bar.pid, value: lince_scene::PlacementValue::Pin(Some(moved)) }]);
+        assert!(batch.group > 0, "a user's action is one undo group");
+        settle(&r.stage, "after the move");
+        let bar_moved = ([f64::from(size[0]) / 2.0 + 40.0, 480.0 - f64::from(size[1]) / 2.0 - 160.0], size);
+        assert_eq!(item_box(&mut r.stage, bar.item), Some(bar_moved));
+        assert_eq!(item_box(&mut r.stage, corner.item), Some((corner_at, [c, c])), "the corner mark stays");
+        r.stage.stop().expect("a clean stop");
+        r.content.join().expect("content stops");
+
+        // A restart: the saved scene with that batch applied places the toolbar where it was left
+        // and the corner mark where it was.
+        apply(&mut s, &batch.ops);
+        let mut r = run(&s, ws);
+        let corner = r.placed.iter().find(|p| p.kind == Kind::CornerMark).expect("the corner mark").clone();
+        let bar = r.placed.iter().find(|p| p.kind == Kind::Toolbar).expect("the toolbar").clone();
+        settle(&r.stage, "after the restart");
+        assert_eq!(item_box(&mut r.stage, bar.item), Some(bar_moved), "the toolbar where it was left");
+        assert_eq!(item_box(&mut r.stage, corner.item), Some((corner_at, [c, c])), "the corner mark where it was");
+        assert!(r.batches.try_recv().is_err(), "restoring saves nothing");
+        r.stage.stop().expect("a clean stop");
+        r.content.join().expect("content stops");
+    }
+}

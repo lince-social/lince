@@ -1,0 +1,200 @@
+#!/usr/bin/env bash
+# Programs' windows keep their native performance (05-staged-plan.md, "Programs' windows keep
+# their native performance"): the same program measured directly under Niri and inside
+# lince-next, under the measuring lock (07-workstreams.md §4), at the display's 60 Hz.
+#
+# Workloads (VARIANTS, default all, each run RUNS times, interleaved):
+#   firefox-native, firefox-native-fs   Firefox under Niri, playing a local 1080p60 video,
+#                                       windowed and fullscreen
+#   firefox-lince, firefox-lince-fs     the same inside lince-next (its Compositor, the canvas)
+#   vkcube-native, vkcube-lince         a Vulkan client (the game stand-in), 1,800 frames
+#   several-lince                       Firefox, vkcube and a terminal emulator in lince-next while
+#                                       the canvas pans (H3's script)
+#
+# Firefox runs with a fresh profile in a temporary directory (--profile, --no-remote,
+# --new-instance), never the owner's; the page and the video come from 127.0.0.1
+# (scripts/quality-server.py) and the profile turns off every network service. The page reports
+# getVideoPlaybackQuality() once a second (dropped and total frames). The video is generated
+# locally with ffmpeg (target/next-runs/media/video.mp4, made once).
+#
+# Each run records: the page's reports (Firefox), the program's processes' CPU time, the ambient
+# conditions during playback (GPU busy share and its busiest clients), and for lince-next its own
+# record (frames, the Compositor's per-program statistics, CPU by thread).
+#
+# usage: [VARIANTS="..."] [RUNS=3] [SECONDS=30] programs.sh <path to lince-next> <output dir>
+set -u
+bin=$1; out=$2
+root=$(cd "$(dirname "$0")/../../.." && pwd)
+scripts=$(cd "$(dirname "$0")" && pwd)
+media=$root/target/next-runs/media
+secs=${SECONDS:-30}
+mkdir -p "$out" "$media"
+export WAYLAND_DISPLAY=${WAYLAND_DISPLAY_FOR_STAGE:-wayland-1}
+export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR_FOR_STAGE:-/run/user/1000}
+niri_sock=$(ls "$XDG_RUNTIME_DIR"/niri."$WAYLAND_DISPLAY".*.sock 2>/dev/null | head -1)
+
+# The video, once: 1920 × 1080 at 60 frames a second, 120 s, H.264 (made before the lock: it is a
+# build step, run at the guards' priority).
+if [ ! -s "$media/video.mp4" ]; then
+  "$root/.agents/reports/interface-architecture/tools/run-guarded.sh" program \
+    nix shell nixpkgs#ffmpeg -c ffmpeg -loglevel error -f lavfi -i testsrc2=size=1920x1080:rate=60 -t 120 \
+    -c:v libx264 -preset veryfast -pix_fmt yuv420p -g 120 "$media/video.mp4" || { echo "no video"; exit 2; }
+fi
+vkcube=$(nix build --no-link --print-out-paths nixpkgs#vulkan-tools 2>/dev/null)/bin/vkcube
+[ -x "$vkcube" ] || echo "vkcube unavailable: its variants are skipped"
+
+"$root/.agents/reports/interface-architecture/tools/take-lock.sh" program "programs native and in lince-next: ${VARIANTS:-all} (pid $$)"
+trap '"$root/.agents/reports/interface-architecture/tools/release-lock.sh" program; kill $(jobs -p) 2>/dev/null' EXIT
+if ! "$root/.agents/reports/interface-architecture/tools/wait-quiet.sh" program 10; then
+  echo "the machine did not go quiet in 10 minutes: measuring anyway"
+  { date -Iseconds; ps -eo pid,ni,pcpu,etime,args --sort=-pcpu | head -25; } > "$out/not-quiet.txt"
+fi
+
+port=$((20000 + RANDOM % 20000))
+python3 -I "$scripts/quality-server.py" "$media" "$port" "$out/quality.jsonl" & server=$!
+sleep 0.5
+url="http://127.0.0.1:$port/video.html"
+
+# A fresh Firefox profile: no first-run pages, no network services, autoplay and script
+# fullscreen allowed.
+profile() {
+  local p; p=$(mktemp -d "$out/ff-profile.XXXXXX")
+  cat > "$p/user.js" <<'EOF'
+user_pref("browser.shell.checkDefaultBrowser", false);
+user_pref("browser.startup.homepage_override.mstone", "ignore");
+user_pref("browser.aboutwelcome.enabled", false);
+user_pref("startup.homepage_welcome_url", "");
+user_pref("datareporting.policy.dataSubmissionEnabled", false);
+user_pref("datareporting.healthreport.uploadEnabled", false);
+user_pref("toolkit.telemetry.enabled", false);
+user_pref("app.update.enabled", false);
+user_pref("app.normandy.enabled", false);
+user_pref("browser.safebrowsing.malware.enabled", false);
+user_pref("browser.safebrowsing.phishing.enabled", false);
+user_pref("browser.safebrowsing.downloads.enabled", false);
+user_pref("extensions.update.enabled", false);
+user_pref("network.captive-portal-service.enabled", false);
+user_pref("network.connectivity-service.enabled", false);
+user_pref("network.prefetch-next", false);
+user_pref("network.dns.disablePrefetch", true);
+user_pref("services.settings.server", "http://127.0.0.1:1/");
+user_pref("browser.newtabpage.enabled", false);
+user_pref("media.autoplay.default", 0);
+user_pref("full-screen-api.allow-trusted-requests-only", false);
+user_pref("full-screen-api.warning.timeout", 0);
+user_pref("full-screen-api.transition-duration.enter", "0 0");
+user_pref("full-screen-api.transition-duration.leave", "0 0");
+EOF
+  echo "$p"
+}
+
+# CPU time (user + system, clock ticks) of the oldest process whose command line names $1 and of
+# all its descendants: a program's whole process tree (Firefox's content and GPU processes too).
+cpu_of() {
+  python3 -I - "$1" <<'PY'
+import os, sys
+needle = sys.argv[1]
+procs = {}
+for d in os.listdir("/proc"):
+    if not d.isdigit():
+        continue
+    try:
+        stat = open(f"/proc/{d}/stat").read()
+        cmd = open(f"/proc/{d}/cmdline", "rb").read().replace(b"\0", b" ").decode(errors="replace")
+    except OSError:
+        continue
+    f = stat[stat.rindex(")") + 2:].split()
+    procs[int(d)] = (int(f[1]), int(f[11]) + int(f[12]), int(f[19]), cmd)
+roots = sorted((v[2], p) for p, v in procs.items() if needle in v[3] and p != os.getpid())
+if not roots:
+    print(0); sys.exit()
+root = roots[0][1]
+def under(p):
+    while p > 1:
+        if p == root:
+            return True
+        p = procs.get(p, (0,))[0]
+    return False
+print(sum(v[1] for p, v in procs.items() if under(p)))
+PY
+}
+
+focus_title() {
+  [ -n "$niri_sock" ] || return
+  local id
+  id=$(NIRI_SOCKET=$niri_sock niri msg --json windows 2>/dev/null | python3 -c '
+import json, sys
+t = sys.argv[1]
+print(next((str(w["id"]) for w in json.load(sys.stdin) if t in (w.get("title") or "") or t in (w.get("app_id") or "")), ""))' "$1")
+  [ -n "$id" ] && NIRI_SOCKET=$niri_sock niri msg action focus-window --id "$id" >/dev/null 2>&1
+}
+
+native_firefox() { # name fullscreen
+  local name=$1 fs=$2 p; p=$(profile)
+  python3 "$root/crates/stage/scripts/ambient.py" > "$out/$name.ambient-before.json" 2>/dev/null
+  echo "{\"run\": \"$name\", \"start\": $(date +%s.%N)}" >> "$out/quality.jsonl"
+  env -u LD_LIBRARY_PATH -u DISPLAY MOZ_ENABLE_WAYLAND=1 firefox --profile "$p" --no-remote --new-instance "$url?fullscreen=$fs&run=$name" > "$out/$name.firefox.log" 2>&1 &
+  local ff=$!
+  sleep 6; focus_title "Lince video workload"
+  local c0; c0=$(cpu_of "$p")
+  sleep 2; python3 "$root/crates/stage/scripts/ambient.py" > "$out/$name.ambient-during.json" 2>/dev/null
+  sleep $((secs - 2))
+  local c1; c1=$(cpu_of "$p")
+  echo "{\"run\": \"$name\", \"end\": $(date +%s.%N), \"cpu_ticks\": $((c1 - c0)), \"seconds\": $secs}" >> "$out/quality.jsonl"
+  kill "$ff" 2>/dev/null; sleep 1; pkill -f -- "$p" 2>/dev/null; wait "$ff" 2>/dev/null
+  rm -rf "$p"
+}
+
+lince_firefox() { # name fullscreen
+  local name=$1 fs=$2 p; p=$(profile)
+  echo "{\"run\": \"$name\", \"start\": $(date +%s.%N)}" >> "$out/quality.jsonl"
+  ( sleep 10; c0=$(cpu_of "$p"); sleep 2; python3 "$root/crates/stage/scripts/ambient.py" > "$out/$name.ambient-during.json" 2>/dev/null; sleep $((secs - 2)); c1=$(cpu_of "$p");
+    echo "{\"run\": \"$name\", \"cpu_ticks\": $((c1 - c0)), \"seconds\": $secs}" >> "$out/quality.jsonl" ) &
+  "$scripts/window.sh" "$bin" "$out/$name.json" -- --no-script --compositor --seconds $((secs + 12)) \
+    --program "MOZ_ENABLE_WAYLAND=1 firefox --profile $p --no-remote --new-instance '$url?fullscreen=$fs&run=$name'"
+  wait
+  echo "{\"run\": \"$name\", \"end\": $(date +%s.%N)}" >> "$out/quality.jsonl"
+  pkill -f -- "$p" 2>/dev/null; rm -rf "$p"
+}
+
+native_vkcube() {
+  local name=$1
+  local t0; t0=$(date +%s.%N)
+  env -u LD_LIBRARY_PATH "$vkcube" --wsi wayland --c 1800 > "$out/$name.log" 2>&1 & local pid=$!
+  sleep 1; focus_title vkcube
+  wait "$pid"
+  echo "{\"run\": \"$name\", \"frames\": 1800, \"seconds\": $(python3 -c "import sys; print(round($(date +%s.%N) - $t0, 3))")}" > "$out/$name.json"
+}
+
+lince_vkcube() {
+  local name=$1
+  "$scripts/window.sh" "$bin" "$out/$name.json" -- --no-script --compositor --seconds 40 --program "$vkcube --wsi wayland --c 1800"
+}
+
+several_lince() {
+  local name=$1 p; p=$(profile)
+  # The three windows side by side from the camera's centre (900 × 600 each, 40 apart), framed
+  # at zoom 0.5; the canvas swept for 20 s once they play.
+  "$scripts/window.sh" "$bin" "$out/$name.json" -- --no-script --compositor --zoom 0.5 --centre 940,0 --pan-seconds 20 --seconds 2 \
+    --program "MOZ_ENABLE_WAYLAND=1 firefox --profile $p --no-remote --new-instance '$url?run=$name'" \
+    --program "$vkcube --wsi wayland" --program "ghostty -e sh -c 'while :; do seq 1 2000; sleep 0.1; done'"
+  pkill -f -- "$p" 2>/dev/null; rm -rf "$p"
+}
+
+for rep in $(seq 1 "${RUNS:-3}"); do
+  for v in ${VARIANTS:-firefox-native firefox-lince firefox-native-fs firefox-lince-fs vkcube-native vkcube-lince several-lince}; do
+    name=$v-$rep
+    case "$v" in
+      firefox-native) native_firefox "$name" 0 ;;
+      firefox-native-fs) native_firefox "$name" 1 ;;
+      firefox-lince) lince_firefox "$name" 0 ;;
+      firefox-lince-fs) lince_firefox "$name" 1 ;;
+      vkcube-native) [ -x "$vkcube" ] && native_vkcube "$name" ;;
+      vkcube-lince) [ -x "$vkcube" ] && lince_vkcube "$name" ;;
+      several-lince) [ -x "$vkcube" ] && several_lince "$name" ;;
+    esac
+    echo "$name done ($(date +%T))"
+    sleep 3
+  done
+done
+kill "$server" 2>/dev/null

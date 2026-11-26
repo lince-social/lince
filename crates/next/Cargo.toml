@@ -31,6 +31,8 @@ lince-wire = { path = "../wire" }
 lince-dynamics = { path = "../dynamics" }
 # The built-in tools: the Record card, the Protein Area, the Todo, the Kanban.
 lince-components = { path = "../components" }
+# The workspace's tools as ordinary elements; the default elements a workspace starts with.
+lince-tools-workspace = { path = "../tools-workspace" }
 # The boards, and the typed contract of their queries and actions the adapter answers.
 lince-tools-boards = { path = "../tools-boards" }
 # Other programs' windows: the Wayland server, run inside the Stage's loop.

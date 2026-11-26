@@ -705,6 +705,29 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   from the Organ's own list, a separate step as the product's. **Reading:** the package's row id
   is the catalogue row's key.
 
+- **C-101 — Bold and italic are the family's own faces** (queue item 5; `05b` §6 Markdown).
+  `text::Faces` — byte ranges with `face_bits::{BOLD, ITALIC}` — ride on a text node
+  (`World::set_text_faces`) beside its colour spans. On the word path a word is shaped in its
+  face; a word whose face changes inside it is set from its pieces, each in its face, side by
+  side (as a colour change inside a word is, C-64); on Parley's path the ranges take the
+  family's weight and slant. `TextSys::styled_face(face, bits)` finds the face once among the
+  faces the Program loaded: same family, weight 600 and up for bold, italic slant for italic;
+  without the exact face bold is kept before italic, and without either the face itself (so a
+  family of one face shows ranges as before). Every face is now shaped with its own weight and
+  slant named, so Parley takes exactly that face of its family. Markdown sets strong text bold,
+  emphasis italic, headings and a table's head bold, keeping its colours. **Needs:** the Program
+  to load Lato Bold, Italic and Bold Italic beside Lato Regular (asked of `main`).
+- **C-102 — The picker's choice needs its key; assistive clicks are the core's** (`main`, from
+  shell's review; stage DS-47). `World::set_file_picker` returns a `PickerKey` that only it makes;
+  `World::file_picked_with(&key, picker, paths)` sends the choice only with the installed
+  opener's key (installing again makes old keys worthless) and only for an open picker. The
+  unkeyed `file_picked` stays until the workspace tools' picker passes its key, then goes. Tool
+  crates cannot name `ShellRequest` (they depend on `lince-wire` only for tests), so `World::shell`
+  is not a way around it for them; narrowing it for built-in code is noted in HANDOFF. A click of
+  assistive technology (`Content::access_request`, `Action::Click`) is pushed by Content's core,
+  before its handler runs, to the turn's `Txn::access`, which nothing in `World` can reach: the
+  Stage takes such a click on an open picker's PICK control as a confirm gesture.
+
 ## Not built in this round
 
 Static template layout (C-11); Markdown blocks; the Summary chunk's colours from rules; release of a session's

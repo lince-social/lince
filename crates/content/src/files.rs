@@ -37,6 +37,14 @@ pub struct PickerAsk {
 /// when no picker can open.
 pub type PickerOpener = Rc<dyn Fn(&mut World, &PickerAsk) -> Option<ItemId>>;
 
+/// What lets the picker hand over the user's choice ([`World::file_picked_with`]): given once, to
+/// whoever installs the opener ([`World::set_file_picker`]); no other code can make one, so no
+/// other built-in code can send a choice in the second after a real gesture.
+#[derive(Debug)]
+pub struct PickerKey {
+    id: u64,
+}
+
 /// The reason of a request refused because no picker could open.
 pub const NO_PICKER: &str = "No file picker is available";
 /// The reason of a request whose picker closed without a choice.
@@ -53,6 +61,8 @@ struct Session {
 #[derive(Default)]
 pub struct Files {
     opener: Option<PickerOpener>,
+    /// The key the installed opener was given (0: none).
+    key: u64,
     sessions: FxHashMap<ItemId, Session>,
 }
 
@@ -65,9 +75,13 @@ impl Files {
 }
 
 impl World {
-    /// Installs what opens the interface's picker element (the workspace tools, once).
-    pub fn set_file_picker(&mut self, open: PickerOpener) {
+    /// Installs what opens the interface's picker element (the workspace tools, once), and gives
+    /// the key its picker hands the user's choice over with: installing again makes earlier keys
+    /// worthless.
+    pub fn set_file_picker(&mut self, open: PickerOpener) -> PickerKey {
         self.files.opener = Some(open);
+        self.files.key = self.files.key.wrapping_add(1).max(1);
+        PickerKey { id: self.files.key }
     }
 
     /// Component `requester` asks the user for a file or a folder through the interface's picker
@@ -99,7 +113,23 @@ impl World {
     }
 
     /// The picker element hands over what the user chose (after the confirm gesture the Stage
-    /// saw on it): the Stage lets it through to the Program, which answers the requester.
+    /// saw on it), with the key [`World::set_file_picker`] gave: the Stage lets it through to the
+    /// Program, which answers the requester. Without the installed opener's key, or for an item
+    /// that is not an open picker, nothing is sent; returns whether it was.
+    pub fn file_picked_with(&mut self, key: &PickerKey, picker: ItemId, paths: Vec<PathBuf>) -> bool {
+        if key.id == 0 || key.id != self.files.key {
+            return false;
+        }
+        let Some(s) = self.files.sessions.get_mut(&picker) else {
+            return false;
+        };
+        s.picked = true;
+        self.shell.push(ShellRequest::FilePicked { picker, paths });
+        true
+    }
+
+    /// The choice without the key: kept only until the workspace tools' picker hands it over with
+    /// [`World::file_picked_with`] (the key from [`World::set_file_picker`]), then removed.
     pub fn file_picked(&mut self, picker: ItemId, paths: Vec<PathBuf>) {
         if let Some(s) = self.files.sessions.get_mut(&picker) {
             s.picked = true;

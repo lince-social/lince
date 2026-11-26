@@ -78,6 +78,12 @@ impl Access {
         self.by_id.get(&id.0).copied()
     }
 
+    /// The id a row is known by in the tree, if it is in it (tests, and whatever speaks for an
+    /// assistive technology).
+    pub fn id_of(&self, n: NodeIdx) -> Option<NodeId> {
+        self.by_id.iter().find(|(_, v)| **v == n).map(|(k, _)| NodeId(*k))
+    }
+
     /// The role and name a row is known by.
     pub fn name_of(&self, n: NodeIdx) -> Option<&(Role, Arc<str>)> {
         self.named.get(&n)

@@ -469,6 +469,25 @@ fn colours(b: &Block, look: &MdLook) -> Option<crate::text::Spans> {
     Some(Arc::from(v))
 }
 
+/// The faces of a block's inline styles: strong text bold, emphasised text italic (C-101); with
+/// `all_bold`, the whole text bold (a heading, a table's head).
+fn faces(b: &Block, all_bold: bool) -> Option<crate::text::Faces> {
+    use crate::text::face_bits::{BOLD, ITALIC};
+    let mut v: Vec<(Range<usize>, u8)> = b
+        .spans
+        .iter()
+        .filter_map(|(r, s)| match s {
+            Inline::Strong => Some((r.start as usize..r.end as usize, BOLD)),
+            Inline::Emphasis => Some((r.start as usize..r.end as usize, ITALIC)),
+            _ => None,
+        })
+        .collect();
+    if all_bold && !b.text.is_empty() {
+        v.push((0..b.text.len(), BOLD));
+    }
+    (!v.is_empty()).then(|| Arc::from(v))
+}
+
 /// The size of a heading of level `n` against the body's.
 fn heading_scale(n: u8) -> f32 {
     match n {
@@ -521,11 +540,13 @@ impl World {
         let fill = LayoutStyle::default().w(Sizing::Fill(1.0));
         match &b.kind {
             BlockKind::Paragraph | BlockKind::Html => {
-                self.rich_label(row, fill, look.body, b.text.clone(), colours(b, look));
+                let t = self.rich_label(row, fill, look.body, b.text.clone(), colours(b, look));
+                self.set_text_faces(t, faces(b, false));
             }
             BlockKind::Heading(n) => {
                 let style = TextStyle { size: (look.body.size * heading_scale(*n)).round(), colour: look.strong, ..look.body };
                 let t = self.rich_label(row, fill, style, b.text.clone(), colours(b, look));
+                self.set_text_faces(t, faces(b, true));
                 self.semantics(t, Semantics { role: Role::Label, name: Some(b.text.clone()), ..Default::default() });
             }
             BlockKind::Code { .. } => {
@@ -556,7 +577,8 @@ impl World {
                     Some(true) => TextStyle { colour: look.muted, ..look.body },
                     _ => look.body,
                 };
-                self.rich_label(row, fill, style, b.text.clone(), colours(b, look));
+                let t = self.rich_label(row, fill, style, b.text.clone(), colours(b, look));
+                self.set_text_faces(t, faces(b, false));
             }
             BlockKind::Rule => {
                 self.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(1.0)), Visual { fill: look.rule, ..Visual::NONE });
@@ -565,7 +587,10 @@ impl World {
                 let style = if *head { TextStyle { colour: look.strong, ..look.body } } else { look.body };
                 for r in cells.iter() {
                     let t: Arc<str> = Arc::from(b.text.get(r.start as usize..r.end as usize).unwrap_or(""));
-                    self.label(row, fill, style, &t);
+                    let n = self.label(row, fill, style, &t);
+                    if *head && !t.is_empty() {
+                        self.set_text_faces(n, Some(Arc::from([(0..t.len(), crate::text::face_bits::BOLD)])));
+                    }
                 }
             }
             BlockKind::Image { source } => {

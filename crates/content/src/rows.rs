@@ -91,6 +91,8 @@ pub struct TextData {
     pub version: u32,
     /// Colour spans over the text (none: all in the style's colour).
     pub spans: Option<crate::text::Spans>,
+    /// Ranges in other faces of the family: bold, italic (C-101).
+    pub faces: Option<crate::text::Faces>,
     /// Laid out on a grid of monospace cells (a code view's line, a terminal's row).
     pub mono: Option<crate::text::Mono>,
 }

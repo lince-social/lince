@@ -130,3 +130,34 @@ fn a_long_body_builds_only_what_shows_and_an_edit_rebuilds_one_block() {
     d.pump();
     assert!(texts(&d, 1).iter().any(|t| t.starts_with("Paragraph 1500 ") || t.starts_with("Paragraph 1501 ")));
 }
+
+/// Strong text is set in the family's bold face and emphasised text in its italic one (C-101);
+/// a heading is bold throughout.
+#[test]
+fn strong_and_emphasis_are_set_in_their_faces() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/");
+    let mut db = FontDb::default();
+    db.push(face_from_bytes(Arc::new(LATO.to_vec()), 0).unwrap());
+    db.push(face_from_bytes(Arc::new(MONO.to_vec()), 0).unwrap());
+    for f in ["Lato-Bold.ttf", "Lato-Italic.ttf"] {
+        db.push(face_from_bytes(Arc::new(std::fs::read(format!("{dir}{f}")).unwrap()), 0).unwrap());
+    }
+    let (c, block) = headless_content(Arc::new(db)).unwrap();
+    let mut d = StageDouble::new(c, block, [1600.0, 1000.0]);
+    let body = "# Plan\n\nBuy **milk** and *bread* today.\n";
+    d.w().add_item(1, "Notes", Rc::new(move |w: &mut World, _, root| {
+        let col = w.node(root, lince_content::rows::NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0), Visual::NONE);
+        w.markdown(col, LayoutStyle::column().w(Sizing::Fill(1.0)), &parse(body), &look(), None);
+    }));
+    d.place(1, [0.0, 0.0], [600.0, 300.0], Lod::Live);
+    d.pump();
+    // The faces each text node's glyphs are set in, by its text.
+    let faces_of = |d: &StageDouble, text: &str| -> Vec<u16> {
+        let (_, td) = d.c.w.rows.text.iter().find(|(_, t)| &*t.text == text).expect("the text node");
+        td.layout.as_ref().expect("laid out").glyphs.iter().map(|g| g.face).collect()
+    };
+    let line = faces_of(&d, "Buy milk and bread today.");
+    // Buy | milk | and | bread | today. — spaces have no glyph.
+    assert_eq!(line, [vec![0; 3], vec![2; 4], vec![0; 3], vec![3; 5], vec![0; 6]].concat());
+    assert!(faces_of(&d, "Plan").iter().all(|f| *f == 2), "a heading in the bold face");
+}

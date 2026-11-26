@@ -110,7 +110,7 @@ impl World {
             let row = w.owner_node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(line_h)), Visual::NONE);
             let text = w.node(row, NodeKind::Text, LayoutStyle::default(), Visual::NONE);
             let mono = w.code_views.get(&list).map_or(mono, |c| c.mono);
-            w.rows.text.insert(text, TextData { text: Arc::from(""), style: ts, source: TextSource::Bound, layout: None, version: 0, spans: None, mono: Some(mono) });
+            w.rows.text.insert(text, TextData { text: Arc::from(""), style: ts, source: TextSource::Bound, layout: None, version: 0, spans: None, faces: None, mono: Some(mono) });
             let tick = w.signal(0u32);
             if let Some(c) = w.code_views.get_mut(&list) {
                 c.rows.insert(row, (text, tick));

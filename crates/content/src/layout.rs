@@ -70,9 +70,10 @@ pub fn text_layout(w: &mut World, n: NodeIdx, wrap: f32) -> Arc<TextLayout> {
     let st = *w.styles.t(td.style);
     let text = td.text.clone();
     let spans = td.spans.clone();
+    let faces = td.faces.clone();
     let l = Arc::new(match td.mono {
         Some(m) => w.text.mono_line(&text, &st, spans.as_deref().unwrap_or(&[]), m),
-        None => w.text.label_spans(&text, &st, wrap, spans.as_deref().unwrap_or(&[])),
+        None => w.text.label_styled(&text, &st, wrap, spans.as_deref().unwrap_or(&[]), faces.as_deref().unwrap_or(&[])),
     });
     w.stats.text_layouts += 1;
     if let Some(td) = w.rows.text.get_mut(&n) {

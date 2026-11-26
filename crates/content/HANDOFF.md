@@ -65,6 +65,12 @@ library (`organ`); `Tools` installs them for the Program.
   `DocStore::open_file`, the item rebuilt with `World::set_builder`.
 - **A contact's packages in the Organ library** (C-100): the catalogue, a package's manifest
   with what it asks for shown first, Receive after that.
+- **Bold and italic as faces** (C-101): `text::Faces` on a text node (`World::set_text_faces`),
+  the word path and Parley's; Markdown's strong, emphasis, headings and table heads. The Program
+  must load Lato Bold, Italic and Bold Italic (asked of main); without them nothing changes.
+- **The picker's safety** (C-102): `set_file_picker` returns a `PickerKey`;
+  `file_picked_with(&key, ..)` is the keyed call (the unkeyed `file_picked` goes once Elements
+  passes the key); assistive clicks reach `Txn::access` from Content's core only (DS-47).
 
 Round 5 figures (the measuring lock, fast profile, reference machine at rest — load 0.5–1.0,
 package 52–64 °C, CPU 0.4–1.4 GHz powersave idle — round-robin before/after, three runs each;
@@ -145,10 +151,12 @@ Measured (the measuring lock, reference machine, debug of the content crates unl
 
 ## Uncommitted or half-done
 
-Round 5: see the last commit's message; the HANDOFF is committed with it. Not built yet: bold
-and italic faces in text spans; the real-Stage nearest-centre test; `Tools::settings` for an
-editor showing a picked file; removing content at a drag-out's move end (`DragOutEnded` does not
-say whether the program took a copy or a move).
+Round 5: see the last commit's message; the HANDOFF is committed with it. Not built yet: the
+real-Stage nearest-centre test; `Tools::settings` for an editor showing a picked file; removing
+content at a drag-out's move end (`DragOutEnded` does not say whether the program took a copy or
+a move); removing the unkeyed `World::file_picked` once the workspace tools' picker uses
+`file_picked_with`; narrowing `World::shell` (pub: built-in code that depends on `lince-wire` —
+the Program — can push any request; tool crates cannot name `ShellRequest`).
 
 Round 4: nothing uncommitted at the last commit.
 
@@ -286,11 +294,10 @@ files (2 ignored).
 
 ## Next steps, in order (after round 5, 2026-11-26; the owner's priority: interface speed first)
 
-1. **Bold and italic as faces in text spans** (queue item 5): a bold and an italic face per
-   family on the word path and Parley's; Markdown's strong and emphasis then show as type (C-88
-   shows them as colours today); the terminal's `CellTable` already has a face per style.
-2. **A real-Stage test that builds come nearest the view's centre first** (C-60 builds the
+1. **A real-Stage test that builds come nearest the view's centre first** (C-60 builds the
    newest demands in the Stage's order; DS-22 makes it nearest first).
+2. The terminal's bold and italic cells in their faces: `CellTable::faces` holds four faces
+   but they are the regular face until set; `TextSys::styled_face` now finds them (C-101).
 3. The summary chunk's look; inline text boxes in the accessibility tree; the text tools;
    compositions on the template path (about 1.2× a built-in).
 4. Smaller: the editor's picked file in `Tools::settings`; the Stage could ensure an item's text

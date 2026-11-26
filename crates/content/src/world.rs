@@ -801,7 +801,7 @@ impl World {
         let ts = self.styles.intern_text(style);
         let n = self.node(parent, NodeKind::Text, l, Visual::NONE);
         let text: Arc<str> = text.into();
-        self.rows.text.insert(n, TextData { text: text.clone(), style: ts, source: TextSource::Static(text), layout: None, version: 0, spans: None, mono: None });
+        self.rows.text.insert(n, TextData { text: text.clone(), style: ts, source: TextSource::Static(text), layout: None, version: 0, spans: None, faces: None, mono: None });
         n
     }
 
@@ -809,7 +809,7 @@ impl World {
     pub fn bound_label(&mut self, parent: NodeIdx, l: LayoutStyle, style: TextStyle, f: impl FnMut(&mut World) -> Arc<str> + 'static) -> NodeIdx {
         let ts = self.styles.intern_text(style);
         let n = self.node(parent, NodeKind::Text, l, Visual::NONE);
-        self.rows.text.insert(n, TextData { text: Arc::from(""), style: ts, source: TextSource::Bound, layout: None, version: 0, spans: None, mono: None });
+        self.rows.text.insert(n, TextData { text: Arc::from(""), style: ts, source: TextSource::Bound, layout: None, version: 0, spans: None, faces: None, mono: None });
         let mut f = f;
         self.effect(move |w| {
             let t = f(w);
@@ -823,7 +823,7 @@ impl World {
     pub fn bound_rich_label(&mut self, parent: NodeIdx, l: LayoutStyle, style: TextStyle, f: impl FnMut(&mut World) -> (Arc<str>, Option<crate::text::Spans>) + 'static) -> NodeIdx {
         let ts = self.styles.intern_text(style);
         let n = self.node(parent, NodeKind::Text, l, Visual::NONE);
-        self.rows.text.insert(n, TextData { text: Arc::from(""), style: ts, source: TextSource::Bound, layout: None, version: 0, spans: None, mono: None });
+        self.rows.text.insert(n, TextData { text: Arc::from(""), style: ts, source: TextSource::Bound, layout: None, version: 0, spans: None, faces: None, mono: None });
         let mut f = f;
         self.effect(move |w| {
             let (t, s) = f(w);
@@ -833,6 +833,24 @@ impl World {
     }
 
     /// Sets a label's text and its colour spans.
+    /// Sets the ranges of a text node shown in other faces of its family (bold, italic: C-101);
+    /// `None` shows it all in its style's face.
+    pub fn set_text_faces(&mut self, n: NodeIdx, faces: Option<crate::text::Faces>) {
+        let Some(td) = self.rows.text.get_mut(&n) else {
+            return;
+        };
+        if td.faces == faces {
+            return;
+        }
+        td.faces = faces;
+        td.layout = None;
+        td.version = td.version.wrapping_add(1);
+        let item = self.rows.item[n as usize];
+        self.rows.mark(n, dirty::MEASURE);
+        self.layout_dirty.insert(item);
+        self.paint_dirty.insert(self.rows.boundary[n as usize]);
+    }
+
     pub fn set_rich_text(&mut self, n: NodeIdx, text: Arc<str>, spans: Option<crate::text::Spans>) {
         let Some(td) = self.rows.text.get_mut(&n) else {
             return;

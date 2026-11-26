@@ -2,7 +2,7 @@
 //! request, the picker's session, the answer, a cancel, and `hit_flags::PICK` only on an open
 //! picker.
 
-use lince_content::files::{PickerAsk, CANCELLED, NO_PICKER};
+use lince_content::files::{PickerAsk, PickerKey, CANCELLED, NO_PICKER};
 use lince_content::harness::{headless_content, StageDouble};
 use lince_content::reactive::RtExt;
 use lince_content::rows::{Action, Handlers, NodeKind, Role, Semantics};
@@ -62,8 +62,9 @@ fn editor(d: &mut StageDouble, heard: &Heard, inside: &Rc<RefCell<bool>>) {
     d.place(EDITOR, [0.0, 0.0], [300.0, 120.0], Lod::Live);
 }
 
-/// The picker element the opener makes: an "Open" control marked as a confirm control.
-fn install_picker(d: &mut StageDouble, asks: &Rc<RefCell<Vec<PickerAsk>>>) {
+/// The picker element the opener makes: an "Open" control marked as a confirm control. Returns
+/// the key the picker hands the user's choice over with.
+fn install_picker(d: &mut StageDouble, asks: &Rc<RefCell<Vec<PickerAsk>>>) -> PickerKey {
     let asks = asks.clone();
     d.w().set_file_picker(Rc::new(move |w: &mut World, ask: &PickerAsk| {
         asks.borrow_mut().push(ask.clone());
@@ -73,7 +74,7 @@ fn install_picker(d: &mut StageDouble, asks: &Rc<RefCell<Vec<PickerAsk>>>) {
             w.rows.handlers.insert(open, Handlers { click: Some(Action::Fn(Rc::new(|_, _| {}))), pick: true, ..Default::default() });
         }));
         Some(PICKER)
-    }));
+    }))
 }
 
 /// The flags of the region under `p`.
@@ -86,7 +87,7 @@ fn a_component_asks_for_a_file_and_hears_the_grant() {
     let mut d = double();
     let (heard, inside, asks): (Heard, _, _) = (Rc::default(), Rc::new(RefCell::new(false)), Rc::new(RefCell::new(Vec::new())));
     editor(&mut d, &heard, &inside);
-    install_picker(&mut d, &asks);
+    let key = install_picker(&mut d, &asks);
     d.pump();
     d.attach();
     d.click(Role::Button, "Open file").unwrap();
@@ -99,7 +100,8 @@ fn a_component_asks_for_a_file_and_hears_the_grant() {
     d.pump();
     assert_ne!(flags_at(&d, [405.0, 8.0]) & hit_flags::PICK, 0, "the open picker's Open control is a confirm control");
     // The user chose; the picker closes itself: no cancel, the Program answers.
-    d.w().file_picked(PICKER, vec!["/home/someone/notes.txt".into()]);
+    assert!(!d.w().file_picked_with(&key, 7, vec!["/elsewhere".into()]), "only an open picker hands a choice over");
+    assert!(d.w().file_picked_with(&key, PICKER, vec!["/home/someone/notes.txt".into()]));
     d.w().file_picker_closed(PICKER);
     d.pump();
     assert!(d.shell.iter().any(|r| matches!(r, ShellRequest::FilePicked { picker: PICKER, paths } if paths.len() == 1)));
@@ -161,4 +163,54 @@ fn pick_is_published_only_on_an_open_picker() {
     let f = flags_at(&d, [5.0, 8.0]);
     assert_ne!(f & hit_flags::CLICK, 0, "the control is there: {f:#x}");
     assert_eq!(f & hit_flags::PICK, 0, "no PICK outside an open picker: {f:#x}");
+}
+
+/// Only the key `set_file_picker` gave the installed opener hands a choice over: installing
+/// another opener makes the old key worthless.
+#[test]
+fn a_choice_needs_the_installed_pickers_key() {
+    let mut d = double();
+    let (heard, inside, asks): (Heard, _, _) = (Rc::default(), Rc::new(RefCell::new(false)), Rc::new(RefCell::new(Vec::new())));
+    editor(&mut d, &heard, &inside);
+    let old = install_picker(&mut d, &asks);
+    let key = install_picker(&mut d, &asks);
+    d.pump();
+    d.attach();
+    d.click(Role::Button, "Open file").unwrap();
+    d.shell.clear();
+    assert!(!d.w().file_picked_with(&old, PICKER, vec!["/x".into()]), "an earlier key is worthless");
+    d.pump();
+    assert!(!d.shell.iter().any(|r| matches!(r, ShellRequest::FilePicked { .. })), "nothing sent");
+    assert!(d.w().file_picked_with(&key, PICKER, vec!["/x".into()]));
+    d.pump();
+    assert!(d.shell.iter().any(|r| matches!(r, ShellRequest::FilePicked { picker: PICKER, .. })));
+}
+
+/// A click of assistive technology on the open picker's confirm control is told to the Stage by
+/// Content's core in the turn's transaction (`Txn::access`, stage DS-47), so the Stage takes it as
+/// a confirm gesture; nothing else fills it.
+#[test]
+fn an_assistive_click_is_told_to_the_stage() {
+    let mut d = double();
+    let (heard, inside, asks): (Heard, _, _) = (Rc::default(), Rc::new(RefCell::new(false)), Rc::new(RefCell::new(Vec::new())));
+    editor(&mut d, &heard, &inside);
+    let _key = install_picker(&mut d, &asks);
+    d.pump();
+    d.attach();
+    d.click(Role::Button, "Open file").unwrap();
+    d.place(PICKER, [400.0, 0.0], [200.0, 100.0], Lod::Live);
+    d.pump();
+    d.attach();
+    let open = d.find(Role::Button, "Open").expect("the picker's Open control");
+    let id = d.c.access.as_ref().and_then(|a| a.id_of(open)).expect("in the accessibility tree");
+    d.keep_txns = true;
+    d.txns.clear();
+    d.c.access_request(accesskit::ActionRequest { action: accesskit::Action::Click, target_tree: accesskit::TreeId::ROOT, target_node: id, data: None });
+    d.pump();
+    let told: Vec<(ItemId, lince_wire::NodeRef)> = d.txns.iter().flat_map(|t| t.access.iter().copied()).collect();
+    assert_eq!(told, vec![(PICKER, lince_wire::NodeRef(open))]);
+    // An ordinary click through the Stage is not an assistive one.
+    d.txns.clear();
+    d.click(Role::Button, "Open file").unwrap();
+    assert!(d.txns.iter().all(|t| t.access.is_empty()));
 }

@@ -23,7 +23,7 @@ use crate::style::TextStyle;
 use lince_wire::gpu::{MAX_FONT_INST, NONE};
 use lince_wire::{FontDef, FontInstGpu, GlyphDef, GlyphInfo, TableWriter};
 use parley::fontique::{Blob, Collection, CollectionOptions, SourceCache};
-use parley::{FontContext, FontFamily, Layout, LayoutContext, LineHeight, PositionedLayoutItem, StyleProperty};
+use parley::{FontContext, FontFamily, FontStyle, FontWeight, Layout, LayoutContext, LineHeight, PositionedLayoutItem, StyleProperty};
 use rustc_hash::FxHashMap;
 use std::sync::Arc;
 use swash::scale::{Render, ScaleContext, Source, StrikeWith};
@@ -87,6 +87,21 @@ pub struct TextLayout {
 /// Colour spans over a text: byte ranges, ascending and not overlapping, each with its colour
 /// (`0xAARRGGBB`); text outside every span has the style's colour.
 pub type Spans = Arc<[(std::ops::Range<usize>, u32)]>;
+
+/// Byte ranges of a text set in another face of its family: bold, italic or both
+/// ([`face_bits`]); a family without that face shows them in its own (C-101).
+pub type Faces = Arc<[(std::ops::Range<usize>, u8)]>;
+
+/// What a [`Faces`] range asks for.
+pub mod face_bits {
+    pub const BOLD: u8 = 1;
+    pub const ITALIC: u8 = 2;
+}
+
+/// The face bits at byte `b` (ranges may overlap: bold over italic is both).
+pub fn faces_at(faces: &[(std::ops::Range<usize>, u8)], b: usize) -> u8 {
+    faces.iter().filter(|(r, _)| r.contains(&b)).fold(0, |a, (_, f)| a | f)
+}
 
 /// The colour of the span holding byte `b`, if one does.
 pub fn colour_at(spans: &[(std::ops::Range<usize>, u32)], b: usize) -> Option<u32> {
@@ -454,6 +469,11 @@ pub struct TextSys {
     pub(crate) lcx: LayoutContext<u32>,
     scratch: Layout<u32>,
     families: Vec<String>,
+    /// Each face's weight and whether it is italic, as registered: shaping names them so Parley
+    /// takes exactly that face of its family.
+    attrs: Vec<(f32, bool)>,
+    /// The face of a family for (face, [`face_bits`]), found once.
+    styled: FxHashMap<(FaceId, u8), FaceId>,
     blobs: Vec<(u64, u32, FaceId)>,
     metrics: Vec<Option<FaceMetrics>>,
     words: FxHashMap<(FaceId, Box<str>), Arc<ShapedWord>>,
@@ -495,15 +515,18 @@ impl TextSys {
     pub fn new(db: Arc<FontDb>, font_writer: TableWriter<FontInstGpu>, glyph_writer: TableWriter<GlyphInfo>) -> Result<Self, String> {
         let mut fcx = FontContext { collection: Collection::new(CollectionOptions { shared: false, system_fonts: false }), source_cache: SourceCache::default() };
         let mut families = Vec::new();
+        let mut attrs = Vec::new();
         let mut blobs = Vec::new();
         for (id, face) in db.faces.iter().enumerate() {
             let blob: Blob<u8> = Blob::new(face.data.clone());
             let blob_id = blob.id();
             let registered = fcx.collection.register_fonts(blob, None);
-            let Some((family, _)) = registered.first() else {
+            let Some((family, infos)) = registered.first() else {
                 return Err(format!("face {id} could not be registered"));
             };
             families.push(fcx.collection.family_name(*family).ok_or_else(|| format!("face {id} has no family name"))?.to_owned());
+            let info = infos.iter().find(|i| i.index() == face.index).or(infos.first());
+            attrs.push(info.map_or((400.0, false), |i| (i.weight().value(), !matches!(i.style(), FontStyle::Normal))));
             blobs.push((blob_id, face.index, id as FaceId));
         }
         let n = db.faces.len();
@@ -515,6 +538,8 @@ impl TextSys {
             lcx: LayoutContext::new(),
             scratch: Layout::new(),
             families,
+            attrs,
+            styled: FxHashMap::default(),
             blobs,
             metrics: vec![None; n],
             words: FxHashMap::default(),
@@ -539,6 +564,39 @@ impl TextSys {
         self.families.get(face as usize).map_or("", |s| s.as_str())
     }
 
+    /// The face of `face`'s family that [`face_bits`] `bits` ask for: bold (weight 600 and up),
+    /// italic, or both; without the exact face, bold is kept before italic; without either, the
+    /// face itself (C-101). Found once per (face, bits).
+    pub fn styled_face(&mut self, face: FaceId, bits: u8) -> FaceId {
+        let bits = bits & (face_bits::BOLD | face_bits::ITALIC);
+        if bits == 0 {
+            return face;
+        }
+        if let Some(&f) = self.styled.get(&(face, bits)) {
+            return f;
+        }
+        let find = |bold: bool, italic: bool| -> Option<FaceId> {
+            let fam = self.families.get(face as usize)?;
+            let base = self.attrs.get(face as usize).map_or(400.0, |a| a.0);
+            let want = if bold { base.max(700.0) } else { base };
+            (0..self.families.len())
+                .filter(|&i| &self.families[i] == fam && self.attrs[i].1 == italic && (self.attrs[i].0 >= 600.0) == (bold || base >= 600.0))
+                .min_by(|&a, &b| (self.attrs[a].0 - want).abs().total_cmp(&(self.attrs[b].0 - want).abs()))
+                .map(|i| i as FaceId)
+        };
+        let (bold, italic) = (bits & face_bits::BOLD != 0, bits & face_bits::ITALIC != 0);
+        let f = find(bold, italic).or_else(|| if bold && italic { find(true, false).or_else(|| find(false, true)) } else { None }).unwrap_or(face);
+        self.styled.insert((face, bits), f);
+        f
+    }
+
+    /// The style properties that make Parley take exactly `face`: its family, weight and slant.
+    fn face_props(&self, face: FaceId) -> (String, FontWeight, FontStyle) {
+        let fam = self.families.get(face as usize).cloned().unwrap_or_default();
+        let (w, italic) = self.attrs.get(face as usize).copied().unwrap_or((400.0, false));
+        (fam, FontWeight::new(w), if italic { FontStyle::Italic } else { FontStyle::Normal })
+    }
+
     fn face_of_run(&self, font: &parley::FontData, fallback: FaceId) -> FaceId {
         let key = (font.data.id(), font.index);
         self.blobs.iter().find(|b| (b.0, b.1) == key).map_or(fallback, |b| b.2)
@@ -555,9 +613,11 @@ impl TextSys {
         if let Some(m) = self.metrics.get(face as usize).copied().flatten() {
             return m;
         }
-        let fam = self.families.get(face as usize).cloned().unwrap_or_default();
+        let (fam, weight, slant) = self.face_props(face);
         let mut b = self.lcx.ranged_builder(&mut self.fcx, "x", 1.0, false);
         b.push_default(StyleProperty::FontFamily(FontFamily::named(&fam)));
+        b.push_default(StyleProperty::FontWeight(weight));
+        b.push_default(StyleProperty::FontStyle(slant));
         b.push_default(StyleProperty::FontSize(REF_SIZE));
         b.build_into(&mut self.scratch, "x");
         self.scratch.break_all_lines(None);
@@ -583,9 +643,11 @@ impl TextSys {
         if self.words.len() >= MAX_WORDS {
             self.words.clear();
         }
-        let fam = self.families.get(face as usize).cloned().unwrap_or_default();
+        let (fam, weight, slant) = self.face_props(face);
         let mut b = self.lcx.ranged_builder(&mut self.fcx, word, 1.0, false);
         b.push_default(StyleProperty::FontFamily(FontFamily::named(&fam)));
+        b.push_default(StyleProperty::FontWeight(weight));
+        b.push_default(StyleProperty::FontStyle(slant));
         b.push_default(StyleProperty::FontSize(REF_SIZE));
         b.build_into(&mut self.scratch, word);
         self.scratch.break_all_lines(None);
@@ -625,6 +687,12 @@ impl TextSys {
     /// every digit and at `cuts` (byte offsets inside the word: where a colour changes).
     /// Returns the word and, per piece, its first byte and its first glyph.
     fn compose(&mut self, face: FaceId, word: &str, cuts: &[usize]) -> (Arc<ShapedWord>, smallvec::SmallVec<[(u32, u32); 8]>) {
+        self.compose_faced(word, cuts, &[(0, face)])
+    }
+
+    /// As [`TextSys::compose`], each piece shaped in the face of the last of `faces` (byte offset
+    /// inside the word, face) that starts at or before it; a face changes only at a cut.
+    fn compose_faced(&mut self, word: &str, cuts: &[usize], faces: &[(usize, FaceId)]) -> (Arc<ShapedWord>, smallvec::SmallVec<[(u32, u32); 8]>) {
         let mut at: smallvec::SmallVec<[usize; 16]> = cuts.iter().copied().collect();
         for (i, b) in word.bytes().enumerate() {
             if b.is_ascii_digit() {
@@ -641,6 +709,7 @@ impl TextSys {
         let mut start = 0;
         for end in at.into_iter().chain(std::iter::once(word.len())) {
             pieces.push((start as u32, glyphs.len() as u32));
+            let face = faces.iter().rev().find(|(s, _)| *s <= start).or(faces.first()).map_or(0, |f| f.1);
             let w = self.word(face, &word[start..end]);
             glyphs.extend(w.glyphs.iter().map(|&(f, g, gx, gy)| (f, g, x + gx, gy)));
             x += w.advance;
@@ -747,8 +816,14 @@ impl TextSys {
     /// Lays out a label whose `spans` have colours of their own (syntax colours, a link, a
     /// match): the word path still, a word that changes colour inside set from its pieces.
     pub fn label_spans(&mut self, text: &str, style: &TextStyle, wrap: f32, spans: &[(std::ops::Range<usize>, u32)]) -> TextLayout {
+        self.label_styled(text, style, wrap, spans, &[])
+    }
+
+    /// As [`TextSys::label_spans`], with ranges in other faces of the family ([`Faces`]): a word
+    /// shaped in its face, a word whose face changes inside it set from its pieces (C-101).
+    pub fn label_styled(&mut self, text: &str, style: &TextStyle, wrap: f32, spans: &[(std::ops::Range<usize>, u32)], faces: &[(std::ops::Range<usize>, u8)]) -> TextLayout {
         if !is_word_text(text) {
-            return self.paragraph(text, style, wrap, spans);
+            return self.paragraph_styled(text, style, wrap, spans, faces);
         }
         self.stats.labels += 1;
         let k = style.size / REF_SIZE;
@@ -773,12 +848,22 @@ impl TextSys {
                 let mut parts: smallvec::SmallVec<[(u32, u32); 8]> = smallvec::SmallVec::new();
                 let sw = if word.is_empty() {
                     None
-                } else if !spans.is_empty() {
-                    let cuts: smallvec::SmallVec<[usize; 4]> = spans.iter().flat_map(|(r, _)| [r.start, r.end]).filter(|&c| c > off && c < off + word.len()).map(|c| c - off).collect();
-                    if cuts.is_empty() {
-                        Some(self.placed_word(style.face, word))
+                } else if !spans.is_empty() || !faces.is_empty() {
+                    let inside = |c: &usize| *c > off && *c < off + word.len();
+                    let mut cuts: smallvec::SmallVec<[usize; 4]> = spans.iter().flat_map(|(r, _)| [r.start, r.end]).filter(inside).map(|c| c - off).collect();
+                    let face_cuts: smallvec::SmallVec<[usize; 4]> = faces.iter().flat_map(|(r, _)| [r.start, r.end]).filter(inside).map(|c| c - off).collect();
+                    let first = self.styled_face(style.face, faces_at(faces, off));
+                    if cuts.is_empty() && face_cuts.is_empty() {
+                        Some(self.placed_word(first, word))
                     } else {
-                        let (w, p) = self.compose(style.face, word, &cuts);
+                        // Each piece in its own face: the faces at the word's start and at its cuts.
+                        let mut at: smallvec::SmallVec<[(usize, FaceId); 4]> = smallvec::smallvec![(0, first)];
+                        for &c in &face_cuts {
+                            at.push((c, self.styled_face(style.face, faces_at(faces, off + c))));
+                        }
+                        at.sort_unstable_by_key(|a| a.0);
+                        cuts.extend(face_cuts);
+                        let (w, p) = self.compose_faced(word, &cuts, &at);
                         parts = p;
                         Some(w)
                     }
@@ -850,6 +935,12 @@ impl TextSys {
     /// Lays out text with Parley: several styles, any script. `spans` are byte ranges with
     /// their own colour.
     pub fn paragraph(&mut self, text: &str, style: &TextStyle, wrap: f32, spans: &[(std::ops::Range<usize>, u32)]) -> TextLayout {
+        self.paragraph_styled(text, style, wrap, spans, &[])
+    }
+
+    /// As [`TextSys::paragraph`], with ranges in other faces of the family: Parley takes the
+    /// family's face of that weight and slant.
+    pub fn paragraph_styled(&mut self, text: &str, style: &TextStyle, wrap: f32, spans: &[(std::ops::Range<usize>, u32)], faces: &[(std::ops::Range<usize>, u8)]) -> TextLayout {
         self.stats.paragraphs += 1;
         let fam = self.families.get(style.face as usize).cloned().unwrap_or_default();
         let mut b = self.lcx.ranged_builder(&mut self.fcx, text, 1.0, false);
@@ -859,6 +950,14 @@ impl TextSys {
         b.push_default(StyleProperty::Brush(style.colour));
         for (r, c) in spans {
             b.push(StyleProperty::Brush(*c), r.clone());
+        }
+        for (r, f) in faces {
+            if f & face_bits::BOLD != 0 {
+                b.push(StyleProperty::FontWeight(FontWeight::BOLD), r.clone());
+            }
+            if f & face_bits::ITALIC != 0 {
+                b.push(StyleProperty::FontStyle(FontStyle::Italic), r.clone());
+            }
         }
         b.build_into(&mut self.scratch, text);
         let widths = self.scratch.calculate_content_widths();
@@ -1108,6 +1207,49 @@ pub(crate) mod tests {
 
     fn style(size: f32) -> TextStyle {
         TextStyle { face: 0, size, line_height: 1.25, colour: 0xFFFF_FFFF }
+    }
+
+    /// Lato's regular, bold, italic and bold italic faces, as faces 0–3.
+    fn family_sys() -> TextSys {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/");
+        let mut db = FontDb::default();
+        for f in ["Lato-Regular.ttf", "Lato-Bold.ttf", "Lato-Italic.ttf", "Lato-BoldItalic.ttf"] {
+            db.push(face_from_bytes(Arc::new(std::fs::read(format!("{dir}{f}")).unwrap()), 0).unwrap());
+        }
+        let (_, fonts) = PlainTable::new::<FontInstGpu>(256);
+        let (_, glyphs) = PlainTable::new::<GlyphInfo>(16384);
+        TextSys::new(Arc::new(db), fonts, glyphs).unwrap()
+    }
+
+    /// Bold and italic ranges are set in the family's own faces (C-101): a whole word in its
+    /// face, a face changing inside a word from its pieces, on the word path and on Parley's; a
+    /// family without the face keeps its own.
+    #[test]
+    fn faces_set_bold_and_italic_in_the_familys_faces() {
+        use face_bits::{BOLD, ITALIC};
+        let mut t = family_sys();
+        assert_eq!((t.styled_face(0, BOLD), t.styled_face(0, ITALIC), t.styled_face(0, BOLD | ITALIC)), (1, 2, 3));
+        let st = style(14.0);
+        let text = "plain bold soft both";
+        let faces = [(6..10, BOLD), (11..15, ITALIC), (16..20, BOLD | ITALIC)];
+        let l = t.label_styled(text, &st, f32::INFINITY, &[], &faces);
+        let per_word: Vec<Vec<FaceId>> = [(0, 5), (5, 9), (9, 13), (13, 17)].iter().map(|&(a, b)| l.glyphs[a..b].iter().map(|g| g.face).collect()).collect();
+        assert_eq!(per_word, vec![vec![0; 5], vec![1; 4], vec![2; 4], vec![3; 4]], "each word in its face");
+        let (bold, regular) = (t.label_styled("bold", &st, f32::INFINITY, &[], &[(0..4, BOLD)]).width, t.label("bold", &st, f32::INFINITY).width);
+        assert!(bold > regular + 0.5, "bold letters are wider: {bold} vs {regular}");
+        // A face changing inside a word: "unbe" regular, "lievable" bold.
+        let w = t.label_styled("unbelievable", &st, f32::INFINITY, &[], &[(4..12, BOLD)]);
+        let faces_of: Vec<FaceId> = w.glyphs.iter().map(|g| g.face).collect();
+        assert_eq!(faces_of, [vec![0; 4], vec![1; 8]].concat());
+        assert!(w.glyphs.windows(2).all(|p| p[1].x > p[0].x), "the pieces stand side by side");
+        // Parley's path (text the word path does not take) takes the family's faces too.
+        let p = t.paragraph_styled("plain\tbold", &st, f32::INFINITY, &[], &[(6..10, BOLD)]);
+        assert!(p.glyphs.iter().any(|g| g.face == 1) && p.glyphs.iter().any(|g| g.face == 0), "{:?}", p.glyphs.iter().map(|g| g.face).collect::<Vec<_>>());
+        // One face only: bold stays in it.
+        let mut one = text_sys();
+        assert_eq!(one.styled_face(0, BOLD), 0);
+        let l = one.label_styled(text, &st, f32::INFINITY, &[], &faces);
+        assert!(l.glyphs.iter().all(|g| g.face == 0));
     }
 
     /// Colour spans reach the glyphs they cover, on the word path (a change of colour inside a

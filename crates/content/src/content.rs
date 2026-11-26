@@ -86,6 +86,9 @@ pub struct Content {
     pub turn: u64,
     covers_input: InputSeq,
     published_input: InputSeq,
+    /// Clicks of assistive technology run this turn (`Txn::access`, stage DS-47): filled only
+    /// here, from the accessibility bridge's requests, never through `World`.
+    access_clicks: Vec<(ItemId, lince_wire::NodeRef)>,
     #[allow(clippy::vec_box, reason = "transactions travel through the rings as boxes; the boxes are what is recycled")]
     txn_pool: Vec<Box<Txn>>,
     /// Items waiting to be built, nearest first (the Stage's demand order).
@@ -137,7 +140,7 @@ impl Content {
     }
 
     pub fn from_world(w: World) -> Content {
-        Content { w, turn: 0, covers_input: 0, published_input: 0, txn_pool: Vec::new(), deferred: VecDeque::new(), queued: Default::default(), bus: VecDeque::new(), dropped_press: Vec::new(), records: Vec::new(), turns_total: 0, busy_ns: 0, txns_total: 0, front: 0, sched: Sched::default(), releasing: Default::default(), access: None, dyn_pending: Default::default(), areas: Default::default(), stop: false, ran: false }
+        Content { w, turn: 0, covers_input: 0, published_input: 0, access_clicks: Vec::new(), txn_pool: Vec::new(), deferred: VecDeque::new(), queued: Default::default(), bus: VecDeque::new(), dropped_press: Vec::new(), records: Vec::new(), turns_total: 0, busy_ns: 0, txns_total: 0, front: 0, sched: Sched::default(), releasing: Default::default(), access: None, dyn_pending: Default::default(), areas: Default::default(), stop: false, ran: false }
     }
 
     pub fn stopped(&self) -> bool {
@@ -825,6 +828,7 @@ impl Content {
         let mut txn = self.txn_pool.pop().unwrap_or_default();
         publish(&mut self.w, &mut txn);
         txn.shell.append(&mut self.w.shell);
+        txn.access.append(&mut self.access_clicks);
         txn.ime = self.ime_state();
         // A tool handed the keyboard focus to another item: the Stage's focus follows (C12.2).
         txn.focused = self.w.focus_moved.take();
@@ -1032,7 +1036,11 @@ impl Content {
             _ => None,
         };
         match req.action {
-            accesskit::Action::Click => self.access_action(item, n, AccessAction::Click),
+            accesskit::Action::Click => {
+                // The Stage takes it as a confirm gesture on an open picker's PICK control.
+                self.access_clicks.push((item, lince_wire::NodeRef(n)));
+                self.access_action(item, n, AccessAction::Click)
+            }
             accesskit::Action::Focus => self.access_action(item, n, AccessAction::Focus),
             accesskit::Action::Blur => self.access_action(item, n, AccessAction::Blur),
             accesskit::Action::SetValue => {

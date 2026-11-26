@@ -107,7 +107,7 @@ impl World {
                     Some(s) => (s.clone(), TextSource::Static(s.clone())),
                     None => (Arc::from(""), TextSource::Bound),
                 };
-                self.rows.text.insert(n, TextData { text, style: ts, source, layout: None, version: 0, spans: None, mono: None });
+                self.rows.text.insert(n, TextData { text, style: ts, source, layout: None, version: 0, spans: None, faces: None, mono: None });
             }
             if let Some(s) = &tn.semantics {
                 self.rows.semantics.insert(n, s.clone());

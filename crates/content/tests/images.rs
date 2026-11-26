@@ -93,6 +93,93 @@ fn a_picture_that_is_not_one_draws_its_placeholder_only() {
     assert!(d.c.w.images.entries[&key].error.is_some(), "why it cannot be shown is kept");
 }
 
+/// A picture card's summary shows its picture (C-107). One the tool names, drawn as a summary
+/// before the item was ever built, gets a thumbnail at the summary's largest drawn size (the box
+/// at the Live threshold, 0.45). A card whose root shows a picture filling it is one by itself:
+/// while it is built its summary shows its Live version, once let go the thumbnail made
+/// meanwhile, and when it is removed the thumbnail is given back.
+#[test]
+fn a_picture_cards_summary_shows_its_picture() {
+    use lince_content::style::Sizing;
+    use lince_content::world::Builder;
+    let mut d = double();
+    let (k1, k2) = (d.w().image_from_bytes(png(1600, 1200)), d.w().image_from_bytes(png(800, 600)));
+    let card = |key| -> Builder {
+        Rc::new(move |w: &mut World, _, root| {
+            w.image(root, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, key, ImageFit::Fill);
+        })
+    };
+    d.w().add_item(1, "Picture 1", card(k1));
+    d.w().add_item(2, "Picture 2", card(k2));
+    let image_slot = |d: &StageDouble, item| d.prims(item).iter().find(|(p, _)| p.kind_bits() == Kind::Image as u32).map(|(p, _)| p.style >> 12);
+    // Zoomed out from the start: a summary never built, its picture named by the tool.
+    d.w().summary_picture_key(2, Some((k2, ImageFit::Fill)));
+    d.place(2, [400.0, 0.0], [320.0, 180.0], Lod::Summary);
+    d.pump();
+    d.pump();
+    assert!(!d.c.w.items[&2].is_live(), "never built");
+    let slot2 = image_slot(&d, 2).expect("the summary draws the picture");
+    assert_eq!(d.images[&slot2].0, [108, 81], "the 800 × 600 picture within the box at 0.45 (144 × 81)");
+    let prims = d.prims(2);
+    assert!(prims.iter().any(|(p, _)| p.kind_bits() == Kind::Rect as u32 && p.colour >> 24 == 170), "a band behind the title");
+    assert!(d.glyph_count(2) > 0, "and the title");
+    // A card whose root shows a picture filling it: built, its summary shows the Live version.
+    d.place(1, [0.0, 0.0], [320.0, 180.0], Lod::Live);
+    d.pump();
+    d.pump();
+    let live = d.c.w.images.entries[&k1].slot.expect("a Live version");
+    d.demand(1, Lod::Summary);
+    d.pump();
+    d.pump();
+    assert_eq!(image_slot(&d, 1), Some(live), "while built, the Live version");
+    // Let go: the Live version goes; the thumbnail made meanwhile serves the summary.
+    d.w().release_item(1);
+    d.pump();
+    d.pump();
+    let thumb = image_slot(&d, 1).expect("still the picture");
+    assert_ne!(thumb, live);
+    assert_eq!(d.images[&thumb].0, [108, 81]);
+    assert!(!d.images.contains_key(&live), "the Live version was given back");
+    // Removed: the thumbnail is given back too.
+    d.w().remove_item(1);
+    d.pump();
+    d.pump();
+    assert!(!d.images.contains_key(&thumb));
+    assert!(d.images.contains_key(&slot2), "the other card's stays");
+}
+
+/// A summary's picture by source is fetched only when a summary shows it; once its thumbnail
+/// came, its bytes go (the thumbnail is all a summary needs) and the thumbnail stays.
+#[test]
+fn a_summary_picture_by_source_is_fetched_only_when_a_summary_needs_it() {
+    use lince_content::bus::{Body, Envelope, Request};
+    let mut d = double();
+    d.w().add_item(3, "Picture 3", Rc::new(|_: &mut World, _, _| {}));
+    d.w().summary_picture(3, "blob:pic-3", 1 << 20, ImageFit::Fill);
+    d.pump();
+    let fetches = |d: &StageDouble| -> Vec<u64> {
+        d.c.w.store.out.iter().filter_map(|r| match r {
+            Request::Fetch { id, source, .. } if &**source == "blob:pic-3" => Some(*id),
+            _ => None,
+        }).collect()
+    };
+    assert!(fetches(&d).is_empty(), "not shown: not fetched");
+    d.place(3, [0.0, 0.0], [320.0, 180.0], Lod::Summary);
+    d.pump();
+    let f = fetches(&d);
+    assert_eq!(f.len(), 1, "shown as a summary: fetched once");
+    d.c.bus.push_back(Envelope { stamp: 1, body: Body::Fetched { id: f[0], result: Ok(png(800, 600)) } });
+    d.pump();
+    d.pump();
+    d.pump();
+    let e = &d.c.w.images.entries[&d.c.w.images.sources["blob:pic-3"]];
+    let (slot, size) = e.thumb.expect("a thumbnail");
+    assert_eq!(size, [108, 81]);
+    assert!(e.bytes.is_none(), "the bytes went once the thumbnail came");
+    assert!(d.images.contains_key(&slot));
+    assert!(d.prims(3).iter().any(|(p, _)| p.kind_bits() == Kind::Image as u32 && p.style >> 12 == slot));
+}
+
 /// A picture by source: one fetch per source however many nodes show it, nothing to send before
 /// its bytes land, then decoded at the size shown; when nothing shows it, its slot and bytes go,
 /// and a fetch still on its way is cancelled.

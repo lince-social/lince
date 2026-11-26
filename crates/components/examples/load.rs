@@ -739,13 +739,110 @@ fn pictures_landing() -> String {
     format!("{} pictures by source landing at once: {} sent in {wall:.0} ms; Content {per:.1} µs per landed picture (answer applied, decode asked, version sent, drawn), decoding on two workers", fetches.len(), d.images.len())
 }
 
+/// A picture card's summary (C-107): 200 cards of 320 × 180, each a picture by source filling it
+/// (the Program's picture grid), zoomed out to 0.36 before any was built, so each is drawn as its
+/// summary. Content time per card: the summaries with titles only; the same once each names its
+/// picture (the band, the picture pending); each thumbnail landing (the bytes applied, its decode
+/// asked, the thumbnail sent, the summary encoded again); and a summary encoded again with its
+/// thumbnail resident. Also the workers' decode per thumbnail and the bytes resident.
+fn summary_pictures() -> String {
+    use lince_content::bus::{Body, Envelope, Request};
+    use lince_content::image::ImageFit;
+    let n = 200u32;
+    let mut d = double([1920.0, 1200.0]);
+    let wake = lince_wire::Wake::parked();
+    d.c.w.images.start_workers(&wake);
+    let source = |i: u32| format!("blob:pic-{i}");
+    for i in 0..n {
+        let s = source(i);
+        d.w().add_item(1 + i, &format!("Picture {i}"), Rc::new(move |w: &mut World, _, root| {
+            w.image_source(root, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, &s, 4 << 20, ImageFit::Fill);
+        }));
+    }
+    d.zoom = 0.36;
+    for i in 0..n {
+        d.place(1 + i, [(i % 10) as f32 * 340.0, (i / 10) as f32 * 200.0], [320.0, 180.0], Lod::Summary);
+    }
+    let c0 = d.content_ns;
+    d.pump();
+    let titles = (d.content_ns - c0) as f64 / 1e3 / n as f64;
+    // Each names its picture, as the Program does at declaration: fetched now (a summary shows it).
+    let c0 = d.content_ns;
+    for i in 0..n {
+        d.w().summary_picture(1 + i, &source(i), 4 << 20, ImageFit::Fill);
+    }
+    d.pump();
+    let named = (d.content_ns - c0) as f64 / 1e3 / n as f64;
+    let fetches: Vec<u64> = d.c.w.store.out.iter().filter_map(|r| match r {
+        Request::Fetch { id, .. } => Some(*id),
+        _ => None,
+    }).collect();
+    // 200 different pictures of 320 × 240, made before the clock starts.
+    let pngs: Vec<Arc<[u8]>> = (0..n)
+        .map(|i| {
+            let img = image::RgbaImage::from_fn(320, 240, |x, y| image::Rgba([(x + i) as u8, (y * 2 + i) as u8, (i * 7) as u8, 255]));
+            let mut out = std::io::Cursor::new(Vec::new());
+            img.write_to(&mut out, image::ImageFormat::Png).unwrap();
+            Arc::from(out.into_inner())
+        })
+        .collect();
+    let landed = |d: &StageDouble| d.c.w.images.entries.values().filter(|e| e.thumb.is_some()).count();
+    let c0 = d.content_ns;
+    let t0 = std::time::Instant::now();
+    for (k, id) in fetches.iter().enumerate() {
+        d.c.bus.push_back(Envelope { stamp: k as u64 + 1, body: Body::Fetched { id: *id, result: Ok(pngs[k % pngs.len()].clone()) } });
+    }
+    let deadline = t0 + std::time::Duration::from_secs(30);
+    while landed(&d) < fetches.len() && std::time::Instant::now() < deadline {
+        d.pump();
+        std::thread::sleep(std::time::Duration::from_micros(500));
+    }
+    d.pump();
+    let wall = t0.elapsed().as_secs_f64() * 1e3;
+    let landing = (d.content_ns - c0) as f64 / 1e3 / fetches.len().max(1) as f64;
+    let shown = (1..=n).filter(|&i| d.prims(i).iter().any(|(p, _)| p.kind_bits() == lince_wire::Kind::Image as u32)).count();
+    let thumb_px = d.c.w.images.entries.values().find_map(|e| e.thumb.map(|t| t.1)).unwrap_or([0, 0]);
+    let resident = d.c.w.images.resident;
+    let bytes_kept = d.c.w.images.entries.values().filter(|e| e.bytes.is_some()).count();
+    // The summaries encoded again with their thumbnails resident (a rename, a resize).
+    let mut again = Vec::new();
+    for _ in 0..5 {
+        for i in 1..=n {
+            if let Some(it) = d.c.w.items.get_mut(&i) {
+                it.summary_dirty = true;
+            }
+            d.c.w.items_dirty.insert(i);
+        }
+        let c0 = d.content_ns;
+        d.pump();
+        again.push((d.content_ns - c0) as f64 / 1e3 / n as f64);
+    }
+    again.sort_by(f64::total_cmp);
+    // What a worker spends on one thumbnail.
+    let t0 = std::time::Instant::now();
+    for p in &pngs {
+        let _ = lince_content::image::decode_thumb(p, [144, 81]);
+    }
+    let decode = t0.elapsed().as_secs_f64() * 1e6 / pngs.len() as f64;
+    format!(
+        "{n} picture cards of 320 × 180 at zoom 0.36, never built: summary with the title only {titles:.1} µs per card; naming its picture (band, picture pending; fetch asked) {named:.1} µs; each thumbnail landing {landing:.1} µs of Content time ({} landed, {shown} summaries drawing it, {wall:.0} ms wall on two workers); encoded again with the thumbnail resident median {:.1} µs (of 5: {:.1}–{:.1}); a worker's decode {decode:.0} µs per thumbnail of {}×{}; resident {:.1} KiB per card, {bytes_kept} kept their bytes",
+        landed(&d),
+        again[2],
+        again[0],
+        again[4],
+        thumb_px[0],
+        thumb_px[1],
+        resident as f64 / 1024.0 / n as f64,
+    )
+}
+
 /// A measurement: its name, and what it prints.
 type Scenario = (&'static str, fn() -> String);
 
 fn main() {
     // `load [name…]` runs only the scenarios whose names contain one of the words.
     let only: Vec<String> = std::env::args().skip(1).collect();
-    let scenarios: [Scenario; 16] = [
+    let scenarios: [Scenario; 17] = [
         ("list_scroll", list_scroll),
         ("long_document", long_document),
         ("typing_alone", typing_alone),
@@ -762,6 +859,7 @@ fn main() {
         ("pictures_landing", pictures_landing),
         ("markdown_document", markdown_document),
         ("markdown_cards", markdown_cards),
+        ("summary_pictures", summary_pictures),
     ];
     for run in 0..3 {
         println!("run {run}:");

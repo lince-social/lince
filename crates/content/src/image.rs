@@ -10,6 +10,13 @@
 //! version is resampled to the device pixels the node covers, rounded up to a power of two and
 //! at most `slots::MAX_IMAGE_SIDE` (and never above the picture's own size); a slot keeps its
 //! number while sharper versions replace each other (the Stage swaps atomically).
+//!
+//! A picture card's summary shows its picture too (C-107): an item whose root shows a picture
+//! filling it, or one a tool named ([`World::summary_picture`]), draws that picture inside its
+//! summary's frame. The summary uses the Live version while one is at hand; where none will be
+//! (an item never built, or let go 2 s after its Live demand ended) a thumbnail is decoded at the
+//! summary's largest drawn size — the box at the Live threshold, at most [`THUMB_MAX_SIDE`] —
+//! and kept while a summary shows it. A picture by source is fetched for a summary only then.
 
 use crate::rows::NodeIdx;
 use lince_wire::slots;
@@ -44,9 +51,35 @@ pub struct Decoded {
     pub average: u32,
 }
 
+/// The content scale below which the Stage draws an item as its summary (its `LIVE_SCALE`): a
+/// summary is never drawn larger than its box at this scale, so neither is a thumbnail made.
+pub const THUMB_LIVE_SCALE: f32 = 0.45;
+/// A summary's thumbnail has at most this many device pixels on its longer side.
+pub const THUMB_MAX_SIDE: u32 = 128;
+
+/// The pixel size of a thumbnail for a summary needing `target` device pixels: the picture
+/// fitted within it exactly (a summary does not grow with the zoom), at most the picture's own
+/// size and [`THUMB_MAX_SIDE`] on its longer side.
+pub fn thumb_size(natural: [u32; 2], target: [u32; 2]) -> [u32; 2] {
+    let (nw, nh) = (natural[0].max(1) as f64, natural[1].max(1) as f64);
+    let k = (target[0].max(1) as f64 / nw).min(target[1].max(1) as f64 / nh).min(1.0).min(THUMB_MAX_SIDE as f64 / nw.max(nh));
+    [((nw * k).round() as u32).max(1), ((nh * k).round() as u32).max(1)]
+}
+
 /// Decodes `bytes` and resamples to fit within `target` device pixels (never above the
 /// picture's size, never above `slots::MAX_IMAGE_SIDE`).
 pub fn decode(bytes: &[u8], target: [u32; 2]) -> Result<Decoded, Arc<str>> {
+    decode_as(bytes, target, false)
+}
+
+/// Decodes a summary's thumbnail of `bytes` for `target` device pixels ([`thumb_size`]): the
+/// workers' job for a picture card's summary.
+pub fn decode_thumb(bytes: &[u8], target: [u32; 2]) -> Result<Decoded, Arc<str>> {
+    decode_as(bytes, target, true)
+}
+
+/// As [`decode`], at [`thumb_size`] when `thumb`.
+fn decode_as(bytes: &[u8], target: [u32; 2], thumb: bool) -> Result<Decoded, Arc<str>> {
     use image::ImageDecoder;
     let reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().map_err(|e| Arc::<str>::from(e.to_string()))?;
     let mut dec = reader.into_decoder().map_err(|e| Arc::<str>::from(format!("not a picture Lince reads: {e}")))?;
@@ -54,7 +87,7 @@ pub fn decode(bytes: &[u8], target: [u32; 2]) -> Result<Decoded, Arc<str>> {
     let mut img = image::DynamicImage::from_decoder(dec).map_err(|e| Arc::<str>::from(e.to_string()))?;
     img.apply_orientation(orientation);
     let natural = [img.width().max(1), img.height().max(1)];
-    let size = fit_size(natural, target);
+    let size = if thumb { thumb_size(natural, target) } else { fit_size(natural, target) };
     let rgba = if size == natural { img.into_rgba8() } else { img.resize_exact(size[0], size[1], image::imageops::FilterType::Triangle).into_rgba8() };
     let mut px = rgba.into_raw();
     let mut sum = [0u64; 4];
@@ -109,6 +142,15 @@ pub struct Entry {
     /// Where its bytes come from ([`crate::world::World::image_source`]), and the fetch on its way.
     pub source: Option<Arc<str>>,
     pub fetch: Option<crate::bus::FetchId>,
+    /// The most bytes a fetch of its source may bring.
+    pub max_bytes: u64,
+    /// The thumbnail summaries show where no Live version is at hand (C-107): its slot and size.
+    pub thumb: Option<(u32, [u32; 2])>,
+    /// The largest thumbnail a summary asks for, and a thumbnail decode in flight.
+    pub thumb_want: [u32; 2],
+    pub thumb_pending: Option<[u32; 2]>,
+    /// The items whose summaries show it.
+    pub thumb_users: u32,
 }
 
 /// A node that shows a picture.
@@ -123,11 +165,14 @@ struct Job {
     key: ImageKey,
     bytes: Arc<[u8]>,
     target: [u32; 2],
+    /// A summary's thumbnail, not a Live version.
+    thumb: bool,
 }
 
 pub(crate) struct Done {
     pub key: ImageKey,
     pub target: [u32; 2],
+    pub thumb: bool,
     pub result: Result<Decoded, Arc<str>>,
 }
 
@@ -146,6 +191,8 @@ pub struct Images {
     /// Pictures by source ([`crate::world::World::image_source`]): one fetch per source, shared by its
     /// nodes.
     pub sources: FxHashMap<Arc<str>, ImageKey>,
+    /// The picture each item's summary shows, and how it fills the frame (C-107).
+    pub summaries: FxHashMap<lince_wire::ItemId, (ImageKey, ImageFit)>,
     /// Fetches on their way: the picture each is for.
     fetching: FxHashMap<crate::bus::FetchId, ImageKey>,
     pub stats: ImageStats,
@@ -174,7 +221,7 @@ impl std::fmt::Debug for Images {
 
 impl Default for Images {
     fn default() -> Self {
-        Images { entries: FxHashMap::default(), nodes: FxHashMap::default(), sources: FxHashMap::default(), fetching: FxHashMap::default(), stats: ImageStats::default(), ask: false, next: 1, free_slots: Vec::new(), next_slot: slots::SURFACE, decoder: Decoder::Inline { done: Vec::new() }, inline_left: Vec::new(), resident: 0, budget: 256 << 20 }
+        Images { entries: FxHashMap::default(), nodes: FxHashMap::default(), sources: FxHashMap::default(), summaries: FxHashMap::default(), fetching: FxHashMap::default(), stats: ImageStats::default(), ask: false, next: 1, free_slots: Vec::new(), next_slot: slots::SURFACE, decoder: Decoder::Inline { done: Vec::new() }, inline_left: Vec::new(), resident: 0, budget: 256 << 20 }
     }
 }
 
@@ -216,8 +263,8 @@ impl Images {
                 loop {
                     let Ok(job) = crate::jobs::next_work(&rx, &mut tx) else { return };
                     let Some(job) = job else { continue };
-                    let result = decode(&job.bytes, job.target);
-                    tx.send(Done { key: job.key, target: job.target, result });
+                    let result = decode_as(&job.bytes, job.target, job.thumb);
+                    tx.send(Done { key: job.key, target: job.target, thumb: job.thumb, result });
                 }
             });
             done.push(drx);
@@ -241,10 +288,27 @@ impl Images {
             None => target,
         };
         e.pending = Some(target);
+        self.decode_job(Job { key, bytes, target, thumb: false });
+    }
+
+    /// Asks for a summary's thumbnail of `key` for `target` device pixels (C-107).
+    pub(crate) fn request_thumb(&mut self, key: ImageKey, target: [u32; 2]) {
+        let Some(e) = self.entries.get_mut(&key) else {
+            return;
+        };
+        let Some(bytes) = e.bytes.clone() else {
+            return;
+        };
+        e.thumb_pending = Some(target);
+        self.decode_job(Job { key, bytes, target, thumb: true });
+    }
+
+    /// Decodes inline under the stage double, else on the workers.
+    fn decode_job(&mut self, job: Job) {
         match &mut self.decoder {
-            Decoder::Inline { done } => done.push(Done { key, target, result: decode(&bytes, target) }),
+            Decoder::Inline { done } => done.push(Done { key: job.key, target: job.target, thumb: job.thumb, result: decode_as(&job.bytes, job.target, job.thumb) }),
             Decoder::Workers { jobs, .. } => {
-                let _ = jobs.send(Job { key, bytes, target });
+                let _ = jobs.send(job);
             }
         }
     }
@@ -305,21 +369,102 @@ impl crate::world::World {
     /// [`World::image`]. The bytes are kept while a node shows it; when none does, a fetch on its
     /// way is cancelled and the bytes are let go (the decoded pixels go as for any picture).
     pub fn image_source(&mut self, parent: NodeIdx, l: crate::style::LayoutStyle, v: crate::style::Visual, source: &str, max_bytes: u64, fit: ImageFit) -> NodeIdx {
-        let key = match self.images.sources.get(source) {
-            Some(&k) => k,
-            None => {
-                let key = ImageKey(self.images.next);
-                self.images.next += 1;
-                let id = self.fetch(source, max_bytes);
-                let src: Arc<str> = Arc::from(source);
-                self.images.entries.insert(key, Entry { source: Some(src.clone()), fetch: Some(id), ..Default::default() });
-                self.images.sources.insert(src, key);
-                self.images.fetching.insert(id, key);
-                self.images.stats.fetches += 1;
-                key
-            }
-        };
+        let key = self.source_entry(source, max_bytes);
+        self.ensure_fetch(key);
         self.image(parent, l, v, key, fit)
+    }
+
+    /// Item `item`'s summary shows the picture at `source` inside its frame (C-107), as `fit`
+    /// says: an item drawn as a summary before it was ever built (zoomed out from the start)
+    /// still shows its picture. Fetched only when a summary needs it, at most `max_bytes`. An
+    /// item whose root shows a picture filling it does this by itself.
+    pub fn summary_picture(&mut self, item: lince_wire::ItemId, source: &str, max_bytes: u64, fit: ImageFit) {
+        let key = self.source_entry(source, max_bytes);
+        self.set_summary_picture(item, Some((key, fit)));
+    }
+
+    /// As [`World::summary_picture`], for a picture Content holds the bytes of
+    /// ([`World::image_from_bytes`]); `None`: the summary shows no picture.
+    pub fn summary_picture_key(&mut self, item: lince_wire::ItemId, pic: Option<(ImageKey, ImageFit)>) {
+        self.set_summary_picture(item, pic);
+    }
+
+    /// The picture by source `source`, known or new (not fetched yet).
+    fn source_entry(&mut self, source: &str, max_bytes: u64) -> ImageKey {
+        if let Some(&k) = self.images.sources.get(source) {
+            return k;
+        }
+        let key = ImageKey(self.images.next);
+        self.images.next += 1;
+        let src: Arc<str> = Arc::from(source);
+        self.images.entries.insert(key, Entry { source: Some(src.clone()), max_bytes, ..Default::default() });
+        self.images.sources.insert(src, key);
+        key
+    }
+
+    /// Fetches a picture by source whose bytes are neither here nor on their way.
+    fn ensure_fetch(&mut self, key: ImageKey) {
+        let Some(e) = self.images.entries.get(&key) else { return };
+        if e.bytes.is_some() || e.fetch.is_some() || e.error.is_some() {
+            return;
+        }
+        let (Some(src), max) = (e.source.clone(), e.max_bytes) else { return };
+        let id = self.fetch(&src, max);
+        if let Some(e) = self.images.entries.get_mut(&key) {
+            e.fetch = Some(id);
+        }
+        self.images.fetching.insert(id, key);
+        self.images.stats.fetches += 1;
+    }
+
+    /// The picture item `item`'s summary shows, if any: summaries showing it are drawn again.
+    fn set_summary_picture(&mut self, item: lince_wire::ItemId, pic: Option<(ImageKey, ImageFit)>) {
+        let old = self.images.summaries.get(&item).copied();
+        if old == pic {
+            return;
+        }
+        if let Some((k, _)) = old
+            && let Some(e) = self.images.entries.get_mut(&k)
+        {
+            e.thumb_users = e.thumb_users.saturating_sub(1);
+        }
+        match pic {
+            Some(p) => {
+                self.images.summaries.insert(item, p);
+                if let Some(e) = self.images.entries.get_mut(&p.0) {
+                    e.thumb_users += 1;
+                }
+            }
+            None => {
+                self.images.summaries.remove(&item);
+            }
+        }
+        self.images.ask = true;
+        self.redraw_summary(item);
+    }
+
+    /// Item `item`'s summary is encoded again, if it has one.
+    fn redraw_summary(&mut self, item: lince_wire::ItemId) {
+        if let Some(it) = self.items.get_mut(&item)
+            && it.summary.is_some()
+        {
+            it.summary_dirty = true;
+            self.items_dirty.insert(item);
+        }
+    }
+
+    /// The summaries that show picture `key` are encoded again (a version or a thumbnail came or
+    /// went).
+    fn redraw_summaries_of(&mut self, key: ImageKey) {
+        let items: Vec<lince_wire::ItemId> = self.images.summaries.iter().filter(|(_, p)| p.0 == key).map(|(i, _)| *i).collect();
+        for item in items {
+            self.redraw_summary(item);
+        }
+    }
+
+    /// Item `item` went: its summary shows nothing any more.
+    pub(crate) fn summary_picture_gone(&mut self, item: lince_wire::ItemId) {
+        self.set_summary_picture(item, None);
     }
 
     /// A node showing picture `key`: laid out like a box (a fixed size, or the picture's aspect
@@ -327,8 +472,16 @@ impl crate::world::World {
     /// picture's average colour. Give it a name for assistive technology with
     /// `Semantics { role: Role::Image, name: Some(alt) }`.
     pub fn image(&mut self, parent: NodeIdx, l: crate::style::LayoutStyle, v: crate::style::Visual, key: ImageKey, fit: ImageFit) -> NodeIdx {
+        use crate::style::Sizing;
+        // A picture filling its item's root (the root is the node with no parent) makes the item
+        // a picture card: its summary shows the picture too, unless the tool chose one (C-107).
+        let fills = l.size == [Sizing::Fill(1.0), Sizing::Fill(1.0)] && self.rows.parent[parent as usize] == crate::rows::NIL;
         // A chunk of its own: a version landing draws this picture again, not what is around it.
         let n = self.owner_node(parent, crate::rows::NodeKind::Box, l, v);
+        let item = self.rows.item[n as usize];
+        if fills && !self.images.summaries.contains_key(&item) && self.items.contains_key(&item) {
+            self.set_summary_picture(item, Some((key, fit)));
+        }
         self.images.nodes.insert(n, ImageNode { key, fit });
         self.images.ask = true;
         if let Some(e) = self.images.entries.get_mut(&key) {
@@ -388,11 +541,17 @@ impl crate::world::World {
             self.images.ask = true;
         }
         for d in done {
+            if d.thumb {
+                self.thumb_landed(d);
+                continue;
+            }
             let Some(e) = self.images.entries.get_mut(&d.key) else { continue };
             if e.pending != Some(d.target) {
                 continue;
             }
             e.pending = None;
+            // Summaries showing it may use its Live version, or its new placeholder colour.
+            let redraw = e.slot.is_none() || d.result.as_ref().is_ok_and(|dec| dec.average != e.average);
             let (relayout, send) = match d.result {
                 Ok(dec) => {
                     let relayout = e.natural != Some(dec.natural);
@@ -416,6 +575,9 @@ impl crate::world::World {
                 }
                 self.shell.push(lince_wire::ShellRequest::Image { slot, width: dec.size[0], height: dec.size[1], pixels: dec.pixels });
             }
+            if redraw {
+                self.redraw_summaries_of(d.key);
+            }
             // Its nodes draw again (the picture, its placeholder, its aspect).
             let nodes: Vec<NodeIdx> = self.images.nodes.iter().filter(|(_, im)| im.key == d.key).map(|(n, _)| *n).collect();
             for n in nodes {
@@ -429,6 +591,38 @@ impl crate::world::World {
                 }
             }
         }
+    }
+
+    /// A summary's thumbnail came back: sent to a slot of its own while a summary shows it.
+    fn thumb_landed(&mut self, d: Done) {
+        let Some(e) = self.images.entries.get_mut(&d.key) else { return };
+        if e.thumb_pending != Some(d.target) {
+            return;
+        }
+        e.thumb_pending = None;
+        let dec = match d.result {
+            Ok(dec) => dec,
+            Err(why) => {
+                e.error = Some(why);
+                return;
+            }
+        };
+        e.natural = Some(dec.natural);
+        e.average = dec.average;
+        e.error = None;
+        if e.thumb_users > 0 {
+            let old = e.thumb;
+            let slot = match old {
+                Some((s, _)) => s,
+                None => self.images.alloc_slot(),
+            };
+            self.images.resident = self.images.resident.saturating_sub(old.map_or(0, |t| resident_bytes(t.1))) + resident_bytes(dec.size);
+            if let Some(e) = self.images.entries.get_mut(&d.key) {
+                e.thumb = Some((slot, dec.size));
+            }
+            self.shell.push(lince_wire::ShellRequest::Image { slot, width: dec.size[0], height: dec.size[1], pixels: dec.pixels });
+        }
+        self.redraw_summaries_of(d.key);
     }
 
     /// Pictures shown larger than the version they have ask for a sharper one; pictures nothing
@@ -478,20 +672,50 @@ impl crate::world::World {
         for (key, px) in asks {
             self.images.request(key, px);
         }
-        // Pictures nothing shows give their slot back (`FreeMsg::Surface` returns it); a picture
-        // by source also lets its bytes go, and its fetch if it is still on its way.
-        let unused: Vec<ImageKey> = self.images.entries.iter().filter(|(_, e)| e.users == 0 && (e.slot.is_some() || e.source.is_some())).map(|(k, _)| *k).collect();
-        for key in unused {
-            if let Some(e) = self.images.entries.get_mut(&key)
-                && let Some(slot) = e.slot.take()
-            {
-                let bytes = e.sent.take().map_or(0, resident_bytes);
-                self.images.resident = self.images.resident.saturating_sub(bytes);
-                self.shell.push(lince_wire::ShellRequest::DropImage { slot });
+        self.thumbs_ask();
+        // Pictures nothing shows give their slot back (`FreeMsg::Surface` returns it), and so do
+        // thumbnails no summary shows; a picture by source also lets its bytes go, and its fetch
+        // if it is still on its way — unless a summary shows it, which keeps what it needs: the
+        // thumbnail, and the bytes until the thumbnail came.
+        let mut drops = Vec::new();
+        let mut redraw = Vec::new();
+        let mut unused = Vec::new();
+        {
+            let Images { entries, resident, .. } = &mut self.images;
+            for (&key, e) in entries.iter_mut() {
+                if e.users == 0
+                    && let Some(slot) = e.slot.take()
+                {
+                    *resident = resident.saturating_sub(e.sent.take().map_or(0, resident_bytes));
+                    drops.push(slot);
+                    redraw.push(key);
+                }
+                if e.thumb_users == 0
+                    && let Some((slot, size)) = e.thumb.take()
+                {
+                    *resident = resident.saturating_sub(resident_bytes(size));
+                    drops.push(slot);
+                }
+                if e.users == 0 && e.source.is_some() {
+                    if e.thumb_users == 0 {
+                        unused.push(key);
+                    } else if e.thumb.is_some() && e.thumb_pending.is_none() {
+                        e.bytes = None;
+                    }
+                }
             }
-            if self.images.entries.get(&key).is_some_and(|e| e.source.is_some())
-                && let Some(e) = self.images.entries.remove(&key)
-            {
+        }
+        drops.sort_unstable();
+        for slot in drops {
+            self.shell.push(lince_wire::ShellRequest::DropImage { slot });
+        }
+        redraw.sort_unstable();
+        for key in redraw {
+            self.redraw_summaries_of(key);
+        }
+        unused.sort_unstable();
+        for key in unused {
+            if let Some(e) = self.images.entries.remove(&key) {
                 if let Some(src) = &e.source {
                     self.images.sources.remove(src);
                 }
@@ -502,6 +726,52 @@ impl crate::world::World {
                 }
                 self.images.stats.forgotten += 1;
             }
+        }
+    }
+
+    /// Thumbnails for the summaries that show a picture where no Live version will be at hand —
+    /// an item not built, or let go 2 s after its Live demand ended — at the summary's largest
+    /// drawn size; a picture by source is fetched for them only now (C-107).
+    fn thumbs_ask(&mut self) {
+        let mut want: FxHashMap<ImageKey, [u32; 2]> = FxHashMap::default();
+        for (&item, &(key, _)) in &self.images.summaries {
+            let Some(it) = self.items.get(&item) else { continue };
+            if it.demand < lince_wire::Lod::Summary || it.size[0] <= 0.0 || (it.is_live() && it.release_at.is_none()) {
+                continue;
+            }
+            let k = THUMB_LIVE_SCALE * it.px_per_logical.max(0.01);
+            let px = [(it.size[0] * k).ceil().max(1.0) as u32, (it.size[1] * k).ceil().max(1.0) as u32];
+            let w = want.entry(key).or_insert([0, 0]);
+            *w = [w[0].max(px[0]), w[1].max(px[1])];
+        }
+        if want.is_empty() {
+            return;
+        }
+        let mut thumbs = Vec::new();
+        let mut fetches = Vec::new();
+        for (&key, &px) in &want {
+            let Some(e) = self.images.entries.get_mut(&key) else { continue };
+            e.thumb_want = px;
+            if e.thumb_pending.is_some() || e.error.is_some() {
+                continue;
+            }
+            let need = e.natural.map_or(px, |nat| thumb_size(nat, px));
+            if e.thumb.is_some_and(|(_, s)| need[0] <= s[0] && need[1] <= s[1]) {
+                continue;
+            }
+            if e.bytes.is_some() {
+                thumbs.push((key, px));
+            } else if e.source.is_some() {
+                fetches.push(key);
+            }
+        }
+        thumbs.sort_unstable_by_key(|t| t.0);
+        for (key, px) in thumbs {
+            self.images.request_thumb(key, px);
+        }
+        fetches.sort_unstable();
+        for key in fetches {
+            self.ensure_fetch(key);
         }
     }
 

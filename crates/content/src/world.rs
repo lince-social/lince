@@ -102,6 +102,9 @@ pub struct Item {
     pub body: BodyHit,
     /// Inner slots of the summary chunk (identity, label) and its clip.
     pub summary_slots: Option<(u32, u32, u32)>,
+    /// The box size and corner rounding the summary's clip was made for (made again when either
+    /// changes).
+    pub summary_clip: Option<([f32; 2], bool)>,
     pub summary_dirty: bool,
     /// Natural size of the content (an axis whose root style is `Fit`), and the one sent last.
     pub natural: Option<[f32; 2]>,
@@ -137,6 +140,7 @@ impl Item {
             owner: None,
             body: BodyHit::Whole,
             summary_slots: None,
+            summary_clip: None,
             summary_dirty: false,
             natural: None,
             natural_sent: None,
@@ -668,6 +672,7 @@ impl World {
     /// placements it owns and the subscriptions it opened ([`World::open_query`],
     /// [`World::hold_query`]) go with it.
     pub fn remove_item(&mut self, id: ItemId) {
+        self.summary_picture_gone(id);
         self.release_item(id);
         if let Some(s) = self.kept.remove(&id) {
             self.dispose(s);

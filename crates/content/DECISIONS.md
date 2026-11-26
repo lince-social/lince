@@ -781,6 +781,31 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   `protocol` `a_program_that_finished_a_drop_says_whether_it_took_the_content_away`, `null_stage`
   `content_moved_into_a_program_is_removed_and_a_copy_stays` (the real Stage: a copy leaves the
   card, a move removes it from the Stage).
+- **C-107 — A picture card's summary shows its picture** (queue item 6; `04c` C3's summary chunk:
+  "frame + title"; the Program's picture grid showed titles only below the Live threshold).
+  **Which items:** one whose root shows a picture filling it (`World::image` or `image_source`
+  with `Fill` on both axes under the root: a picture card) names it by itself while built; a tool
+  names one with `World::summary_picture(item, source, max_bytes, fit)` or
+  `summary_picture_key(item, Some((key, fit)))` — needed for an item drawn as a summary before
+  it was ever built (zoomed out from the start), since an unbuilt item has no rows to read.
+  **The look:** inside the frame (inset by its 2-unit border), the picture as its fit says, over
+  its average colour until a version has come; behind the title a band of constant height on the
+  screen (17 logical px, black at 67 %), drawn under the label's `SCREEN_SIZED` node as wide as
+  anything and cut to the box by the clip, so the title reads on any picture at every summary
+  zoom; the clip is then rounded as the frame (8 units). **Which pixels:** the Live version while
+  one is at hand (an item built at a Live demand, the Stage drawing its summary between the
+  demand threshold 0.36 and the Live one 0.45), else a thumbnail, decoded on the image workers at
+  the summary's largest drawn size — its box at the Live threshold 0.45, below which the Stage
+  draws a summary — fitted exactly (a summary does not grow with the zoom), at most 128 device px
+  on its longer side (`image::THUMB_MAX_SIDE`); it is asked for only where no Live version will
+  be at hand (an item not built, or let go 2 s after its Live demand ended, so it lands during
+  that grace), and a summary's picture by source is fetched only then. A thumbnail no summary
+  shows is given back; a picture by source a summary shows keeps its entry and its thumbnail and
+  lets its bytes go once the thumbnail came (a sharper one fetches them again). **Gap filled:** a
+  summary clip is now made again when the box is resized (it kept its first size before) and
+  when its rounding changes: a new clip slot, the old one removed through the free ring. Tests:
+  `images` `a_picture_cards_summary_shows_its_picture`,
+  `a_summary_picture_by_source_is_fetched_only_when_a_summary_needs_it`.
 
 ## Not built in this round
 

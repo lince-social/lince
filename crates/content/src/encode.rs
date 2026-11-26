@@ -779,29 +779,75 @@ fn flags_of(prims: &[Prim], has_text: bool) -> u32 {
     f
 }
 
+/// The summary frame's border and corner radius, in item units.
+const SUMMARY_BORDER: f32 = 2.0;
+const SUMMARY_RADIUS: f32 = 8.0;
+/// The band behind a picture card's summary title: its height on the screen (the title's line
+/// and padding, in logical px), and its colour (premultiplied).
+const SUMMARY_BAND_H: f32 = 17.0;
+const SUMMARY_BAND: u32 = crate::style::rgba(16, 18, 24, 170);
+
 /// Summary chunk of an item (`04c` C3): one frame `Rect` under the item's identity node and the
-/// title as glyph prims under a `SCREEN_SIZED` node, clipped by the box.
+/// title as glyph prims under a `SCREEN_SIZED` node, clipped by the box. A picture card's summary
+/// shows its picture inside the frame (C-107) — its Live version while one is at hand, else its
+/// thumbnail, over its average colour until either has come — with a band of constant height on
+/// the screen behind the title, so the title reads on any picture; its clip is then rounded as
+/// the frame is.
 fn encode_summary(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
     let Some(it) = w.items.get(&item) else {
         return;
     };
-    let (title, size) = (it.title.clone(), it.size);
+    let (title, size, clip_for) = (it.title.clone(), it.size, it.summary_clip);
+    let pic = w.images.summaries.get(&item).and_then(|&(k, fit)| w.images.entries.get(&k).map(|e| (e.slot.or(e.thumb.map(|t| t.0)), e.average, e.natural, fit)));
     let first = it.summary_slots.is_none();
-    let (id_slot, label_slot, clip) = match it.summary_slots {
+    let (id_slot, label_slot, old_clip) = match it.summary_slots {
         Some(s) => s,
-        None => (w.enc.alloc_inner(), w.enc.alloc_inner(), w.enc.alloc_clip()),
+        None => (w.enc.alloc_inner(), w.enc.alloc_inner(), NONE),
     };
     if first {
         up.props.push(PropPatch::Add { slot: id_slot, parent: NONE, xf: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], flags: 0, opacity: 1.0 });
         up.props.push(PropPatch::Add { slot: label_slot, parent: NONE, xf: [1.0, 0.0, 0.0, 1.0, 4.0, 2.0], flags: inner_flags::SCREEN_SIZED, opacity: 1.0 });
-        up.props.push(PropPatch::AddClip { slot: clip, node: id_slot, rect: [0.0, 0.0, size[0], size[1]], radii: [0.0; 4] });
     }
+    // The clip follows the box (a resized item) and is rounded while a picture fills the frame.
+    let rounded = pic.is_some();
+    let clip = if clip_for == Some((size, rounded)) && old_clip != NONE {
+        old_clip
+    } else {
+        let c = w.enc.alloc_clip();
+        let radii = if rounded { [SUMMARY_RADIUS; 4] } else { [0.0; 4] };
+        up.props.push(PropPatch::AddClip { slot: c, node: id_slot, rect: [0.0, 0.0, size[0], size[1]], radii });
+        if old_clip != NONE {
+            up.props.push(PropPatch::RemoveClip { slot: old_clip });
+        }
+        c
+    };
     let st = crate::style::TextStyle { face: 0, size: 11.0, line_height: 1.2, colour: crate::style::rgba(226, 230, 238, 255) };
-    let frame = w.styles.intern_visual(crate::style::Visual { fill: crate::style::rgba(52, 58, 72, 255), border_colour: crate::style::rgba(96, 108, 132, 255), border: 2.0, radius: 8.0, shadow: None });
+    let frame = w.styles.intern_visual(crate::style::Visual { fill: crate::style::rgba(52, 58, 72, 255), border_colour: crate::style::rgba(96, 108, 132, 255), border: SUMMARY_BORDER, radius: SUMMARY_RADIUS, shadow: None });
     let (frame_style, _) = w.styles.visual_gpu[frame.0 as usize];
     let layout = w.text.label(&title, &st, f32::INFINITY);
     let mut inst = FontInsts::new(st.size);
     let mut prims = vec![Prim::rect(Kind::Rect, [0.0, 0.0, size[0], size[1]], crate::style::rgba(52, 58, 72, 255), 0, frame_style, id_slot, 0)];
+    if let Some((slot, average, natural, fit)) = pic {
+        let b = SUMMARY_BORDER;
+        let inner = [b, b, (size[0] - 2.0 * b).max(1.0), (size[1] - 2.0 * b).max(1.0)];
+        let rect = match (fit, natural) {
+            (crate::image::ImageFit::Contain, Some(nat)) => {
+                let k = (inner[2] / nat[0].max(1) as f32).min(inner[3] / nat[1].max(1) as f32);
+                let (pw, ph) = (nat[0] as f32 * k, nat[1] as f32 * k);
+                [inner[0] + (inner[2] - pw) * 0.5, inner[1] + (inner[3] - ph) * 0.5, pw, ph]
+            }
+            _ => inner,
+        };
+        if average >> 24 != 0 {
+            prims.push(Prim::rect(Kind::Rect, rect, average, 0, lince_wire::StyleId(0), id_slot, clip));
+        }
+        if let Some(slot) = slot {
+            prims.push(Prim::surface(Kind::Image, rect, slot, 0xFFFF_FFFF, 0, id_slot, clip));
+        }
+        // The band: in the label's screen-sized space from the box's top-left corner, as wide as
+        // anything and cut to the box by the clip.
+        prims.push(Prim::rect(Kind::Rect, [-4.0, -2.0, 1.0e5, SUMMARY_BAND_H], SUMMARY_BAND, 0, lince_wire::StyleId(0), label_slot, clip));
+    }
     let mut uses = Vec::new();
     for g in &layout.glyphs {
         if let Some((gs, true)) = w.text.glyph_slot(g.face, g.gid) {
@@ -822,6 +868,7 @@ fn encode_summary(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
     if let Some(it) = w.items.get_mut(&item) {
         it.summary = Some(range);
         it.summary_slots = Some((id_slot, label_slot, clip));
+        it.summary_clip = Some((size, rounded));
         it.summary_dirty = false;
     }
 }

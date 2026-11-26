@@ -193,6 +193,10 @@ impl Content {
                         if it.summary.is_some() {
                             it.summary_dirty = true;
                         }
+                        // A picture card's thumbnail is made for its box (C-107).
+                        if w.images.summaries.contains_key(&item) {
+                            w.images.ask = true;
+                        }
                     }
                     it.size_serial = size_serial;
                     it.serial_dirty = true;
@@ -209,8 +213,9 @@ impl Content {
             UiEvent::Demand { item, level, scale, moving } => {
                 let now = w.now_ns;
                 if let Some(it) = w.items.get_mut(&item) {
-                    if it.scale != scale {
-                        // Pictures shown at another scale may want sharper versions.
+                    if it.scale != scale || (it.demand != level && w.images.summaries.contains_key(&item)) {
+                        // Pictures shown at another scale may want sharper versions; a picture
+                        // card's summary shown or hidden may want its thumbnail (C-107).
                         w.images.ask = true;
                     }
                     it.scale = scale;

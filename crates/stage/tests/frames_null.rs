@@ -48,16 +48,41 @@ fn ask(content: &mut ContentEnds, turn: u64, item: ItemId) {
     send(content, turn, |t| t.shell.push(ShellRequest::FrameRequest { item }));
 }
 
-/// Asks, then waits until the Stage has applied the request, however slow the machine: an
-/// answer it gave at once is in the ring by then.
-fn ask_applied(stage: &StageHandle, content: &mut ContentEnds, turn: u64, item: ItemId) {
-    let before = stage.status.txns.load(Relaxed);
-    ask(content, turn, item);
+/// Waits until the Stage has applied `n` transactions (each test numbers its turns from 1, one
+/// transaction each).
+fn applied(stage: &StageHandle, n: u64) {
     let deadline = Instant::now() + PATIENCE;
-    while stage.status.txns.load(Relaxed) <= before {
-        assert!(Instant::now() < deadline, "the request was applied");
+    while stage.status.txns.load(Relaxed) < n {
+        assert!(Instant::now() < deadline, "transaction {n} was applied");
         std::thread::sleep(Duration::from_millis(1));
     }
+}
+
+/// Asks in turn `turn`, then waits until the Stage has applied it, however slow the machine: an
+/// answer it gave at once is in the ring by then.
+fn ask_applied(stage: &StageHandle, content: &mut ContentEnds, turn: u64, item: ItemId) {
+    ask(content, turn, item);
+    applied(stage, turn);
+}
+
+/// Waits until everything sent before — the control messages and the first `txns` transactions —
+/// is applied and a frame was composed after it, so the views' classification (what shows at
+/// Live, what is occluded) is current; then for rest. `settle` alone is no barrier: a Stage
+/// starved of a CPU looks idle before it has even read what was sent.
+fn current(stage: &mut StageHandle, txns: u64) {
+    applied(stage, txns);
+    // A probe's round trip: the control messages sent before it are handled.
+    stage.probe(0).expect("the Stage answers");
+    // A frame counted from now was composed after them (the Stage is one thread; a compose in
+    // progress at the probe's turn ends before the count is read or applies its mail first).
+    let f = frames(stage);
+    stage.send(StageCtl::Redraw { output: 0 });
+    let deadline = Instant::now() + PATIENCE;
+    while frames(stage) <= f {
+        assert!(Instant::now() < deadline, "a frame was composed");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    settle(stage);
 }
 
 /// The answers for `item` that arrive within `wait`: (output, time, interval).
@@ -127,7 +152,7 @@ fn a_request_for_a_hidden_terminal_is_held_then_answered_by_the_frame_that_shows
     let (mut stage, mut content, view, term) = start();
     // Out of view: held, and nothing composes for it.
     stage.send(StageCtl::Camera { view, centre: [5_000.0, 5_000.0], zoom: 1.0 });
-    settle(&stage);
+    current(&mut stage, 0);
     let f0 = frames(&stage);
     ask_applied(&stage, &mut content, 1, term);
     assert!(answers(&mut content, term, Duration::from_millis(80)).is_empty(), "held while out of view");
@@ -141,7 +166,7 @@ fn a_request_for_a_hidden_terminal_is_held_then_answered_by_the_frame_that_shows
 
     // Below Live (a proxy at zoom 0.1): held; zoomed in again: answered.
     stage.send(StageCtl::Camera { view, centre: [0.0, 0.0], zoom: 0.1 });
-    settle(&stage);
+    current(&mut stage, 1);
     ask_applied(&stage, &mut content, 2, term);
     assert!(answers(&mut content, term, Duration::from_millis(80)).is_empty(), "held below Live");
     stage.send(StageCtl::Camera { view, centre: [0.0, 0.0], zoom: 1.0 });
@@ -149,7 +174,7 @@ fn a_request_for_a_hidden_terminal_is_held_then_answered_by_the_frame_that_shows
 
     // Hidden by its rule: held; shown again: answered.
     send(&mut content, 3, |t| t.shell.push(ShellRequest::Visible { item: term, visible: Visible::Shown(false) }));
-    settle(&stage);
+    current(&mut stage, 3);
     ask_applied(&stage, &mut content, 4, term);
     assert!(answers(&mut content, term, Duration::from_millis(80)).is_empty(), "held while hidden");
     send(&mut content, 5, |t| t.shell.push(ShellRequest::Visible { item: term, visible: Visible::Shown(true) }));
@@ -172,7 +197,10 @@ fn a_terminal_behind_an_opaque_element_is_held_until_it_shows() {
     })
     .expect("stage");
     send(&mut content, 1, |t| t.items.push(ItemUpdate { item: panel, opaque: Some(Some(Rect::from_xywh(0.0, 0.0, 600.0, 400.0))), ..Default::default() }));
-    settle(&stage);
+    // The frame that classifies the terminal as occluded comes before its request: applied in the
+    // same turn as the request, the opacity would not be classified yet and the request would be
+    // answered at once (DS-34 reads the last classification).
+    current(&mut stage, 1);
     ask_applied(&stage, &mut content, 2, term);
     assert!(answers(&mut content, term, Duration::from_millis(80)).is_empty(), "held while occluded");
     // The panel moves aside: the frame that uncovers the terminal answers.
@@ -271,9 +299,12 @@ fn a_request_for_an_item_that_does_not_exist_or_goes_away_is_dropped() {
     }
     let card = card.expect("a card");
     stage.send(StageCtl::Camera { view, centre: [9_000.0, 9_000.0], zoom: 1.0 });
-    settle(&stage);
+    current(&mut stage, 3);
     ask(&mut content, 4, card);
     send(&mut content, 5, |t| t.shell.push(ShellRequest::Despawn { owner, keys: vec![1] }));
+    // Both applied before the camera comes back: a turn handles control messages before
+    // transactions, so the frame that shows the card again could otherwise come first.
+    applied(&stage, 5);
     stage.send(StageCtl::Camera { view, centre: [400.0, 300.0], zoom: 1.0 });
     assert!(answers(&mut content, card, Duration::from_millis(100)).is_empty(), "the despawned card's request was dropped");
     stage.stop().expect("clean stop");

@@ -121,9 +121,16 @@ and `clippy -p lince-stage -p lince-wire --all-targets` the same way. The `*_nul
 real Stage loop on the null host (no GPU, D-60); the `*_gpu` tests are render's. They run under
 load (agents, the owner's desktop): wait on a condition with the `PATIENCE` ceiling, and check that
 something did not happen only after an ordering barrier (a probe round trip, the applied
-transaction counter), never in a fixed window (DS-37). The latency
-measurement is an ignored test, run under the measuring lock (07 §4):
-`test -p lince-stage --test latency_null -- --ignored --nocapture`.
+transaction counter), never in a fixed window (DS-37). `settle` is no barrier for what was just
+sent; a turn handles control messages before transactions; a press reads what flipped (wait for
+the map's turn in `flipped_turn`, or stop the output presenting while the input comes); gestures
+whose speed matters go as `HostEvent::Pointer` with device times (DS-64). To prove a suite holds
+under load, `target/next-shell/measure/flaky-1126/scripts/load-runs.sh <runs> <burners> <out>
+name=<binary>[:filter]…` runs copied test binaries through the run guard beside burners in their
+own idle-priority scopes (inside `nix develop`; burners pause while a measuring lock exists).
+`slide_gpu` (shell's GPU test): lavapipe first (`crates/stage/scripts/lavapipe.sh test`), then the
+GPU under `tools/hang-watch.sh`. The latency measurement is an ignored test, run under the
+measuring lock (07 §4): `test -p lince-stage --test latency_null -- --ignored --nocapture`.
 
 ### Next steps, in order
 

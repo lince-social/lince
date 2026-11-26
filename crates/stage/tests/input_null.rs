@@ -79,13 +79,57 @@ fn wait(stage: &mut StageHandle, what: &str, mut pred: impl FnMut(&mut StageHand
     panic!("timed out: {what}");
 }
 
+fn flips(stage: &StageHandle) -> u64 {
+    stage.status.flips[0].load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Waits until the frame holding Content's turn `turn` has flipped, so a press reads the maps that
+/// turn carried (C12.3: a press acts on what the screen shows). A frame alone is not enough: the
+/// first one may have been composed before the turn was applied.
+fn on_screen(stage: &mut StageHandle, item: ItemId, turn: u64) {
+    wait(stage, "the map reached the screen", |s| {
+        s.send(StageCtl::Redraw { output: 0 });
+        hit_probe(s, item).flipped_turn[0] >= turn
+    });
+}
+
+/// Waits until a frame composed after every control message sent before has flipped: two flips
+/// after a probe's round trip, frames forced meanwhile (the first may have been composed before
+/// the probe's turn and flipped after it).
+fn flipped_after(stage: &mut StageHandle) {
+    hit_probe(stage, 0);
+    let f0 = flips(stage);
+    wait(stage, "a frame composed after it flipped", |s| {
+        s.send(StageCtl::Redraw { output: 0 });
+        flips(s) >= f0 + 2
+    });
+}
+
+/// Every event Content has heard once the Stage has handled all the input sent before and the
+/// turn after it (scroll events go out at the end of a turn's mail): two probes' round trips.
+fn heard(stage: &mut StageHandle, content: &mut ContentEnds) -> Vec<UiEvent> {
+    hit_probe(stage, 0);
+    hit_probe(stage, 0);
+    let mut out = Vec::new();
+    while let Some(e) = content.ui_rx.recv() {
+        out.push(e);
+    }
+    out
+}
+
+/// The output stops (or starts again) presenting frames (P-1): while it cannot, nothing reaches
+/// the screen, however the Stage's turns fall.
+fn presentable(stage: &mut StageHandle, on: bool) {
+    stage.send(StageCtl::Host(lince_stage::host::HostEvent::Presentable { output: 0, presentable: on }));
+}
+
 #[test]
 fn a_press_reaches_the_control_under_the_pointer_with_its_generation_and_focuses_the_item() {
     let (mut stage, mut content, item) = start();
     send_txn(&mut content, 1, 0, |t| t.items.push(ItemUpdate { item, hit: Some(map(3)), ..Default::default() }));
     wait(&mut stage, "the map arrives", |s| hit_probe(s, item).maps.len() == 1);
-    // Nothing can be pressed before it is on screen: wait for a frame.
-    assert!(stage.wait_until(PATIENCE, |s| s.frames[0].load(std::sync::atomic::Ordering::Relaxed) > 0), "a frame");
+    // Nothing can be pressed before it is on screen: wait for the frame that shows it.
+    on_screen(&mut stage, item, 1);
     // Item (30, 30) is device (330, 220): inside the button.
     stage.send(StageCtl::Pointer { output: 0, pos: [330.0, 220.0], kind: PointerCtl::Press { button: button::LEFT } });
     stage.send(StageCtl::Pointer { output: 0, pos: [331.0, 220.0], kind: PointerCtl::Release { button: button::LEFT } });
@@ -211,7 +255,7 @@ fn an_items_empty_interior_lets_presses_through_to_the_background_and_its_region
     let title = Arc::new(HitMap::new(vec![HitRegion::rect([0.0, 0.0, 600.0, 40.0], NodeRef(9), 2, hit_flags::CLICK, CursorShape::Default)]));
     send_txn(&mut content, 1, 0, |t| t.items.push(ItemUpdate { item: area, hit: Some(title), ..Default::default() }));
     wait(&mut stage, "the map arrives", |s| hit_probe(s, area).maps.len() == 1);
-    assert!(stage.wait_until(PATIENCE, |s| s.frames[0].load(std::sync::atomic::Ordering::Relaxed) > 0), "a frame");
+    on_screen(&mut stage, area, 1);
     // The Area spans device (100, 40)–(700, 440); its interior at (400, 300) has no region: a pan.
     stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 300.0], kind: PointerCtl::Press { button: button::LEFT } });
     stage.send(StageCtl::Pointer { output: 0, pos: [430.0, 300.0], kind: PointerCtl::Motion });
@@ -250,7 +294,7 @@ fn a_wheel_over_a_lists_empty_tail_scrolls_the_list_and_presses_pass_through_its
         })
     });
     wait(&mut stage, "the map arrives", |s| hit_probe(s, item).maps.len() == 1);
-    assert!(stage.wait_until(PATIENCE, |s| s.frames[0].load(std::sync::atomic::Ordering::Relaxed) > 0), "a frame");
+    on_screen(&mut stage, item, 1);
     // Device (400, 270) is item (100, 80): the empty tail of the list.
     stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 270.0], kind: PointerCtl::Wheel { steps: [0.0, 1.0] } });
     let ev = events(&mut content, PATIENCE, |e| matches!(e, UiEvent::Scroll { .. }));
@@ -273,7 +317,7 @@ fn a_wheel_over_a_region_that_asks_for_it_reaches_content_with_its_node_and_neve
     ]));
     send_txn(&mut content, 1, 0, |t| t.items.push(ItemUpdate { item, hit: Some(map), ..Default::default() }));
     wait(&mut stage, "the map arrives", |s| hit_probe(s, item).maps.len() == 1);
-    assert!(stage.wait_until(PATIENCE, |s| s.frames[0].load(std::sync::atomic::Ordering::Relaxed) > 0), "a frame");
+    on_screen(&mut stage, item, 1);
     // Device (400, 240) is item (100, 50): inside the grid, at (80, 30) in its space.
     stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 240.0], kind: PointerCtl::Wheel { steps: [0.0, -1.0] } });
     let ev = events(&mut content, PATIENCE, |e| matches!(e, UiEvent::Pointer { kind: PointerKind::Wheel { .. }, .. }));
@@ -285,7 +329,7 @@ fn a_wheel_over_a_region_that_asks_for_it_reaches_content_with_its_node_and_neve
     assert_eq!(stage.probe(0).expect("probe").zoom, 1.0, "never a zoom");
     // Over the body, outside the grid: the item does not scroll and nothing happens.
     stage.send(StageCtl::Pointer { output: 0, pos: [310.0, 200.0], kind: PointerCtl::Wheel { steps: [0.0, -1.0] } });
-    let ev = events(&mut content, Duration::from_millis(150), |_| false);
+    let ev = heard(&mut stage, &mut content);
     assert!(!ev.iter().any(|e| matches!(e, UiEvent::Pointer { kind: PointerKind::Wheel { .. }, .. })), "{ev:?}");
     assert_eq!(stage.probe(0).expect("probe").zoom, 1.0);
     stage.stop().expect("clean stop");
@@ -319,10 +363,10 @@ fn the_wheel_ends_on_the_topmost_opaque_item_and_never_scrolls_a_list_below_it()
         t.items.push(ItemUpdate { item: card, hit: Some(card_map), ..Default::default() });
     });
     wait(&mut stage, "the maps arrive", |s| hit_probe(s, card).maps.len() == 1 && hit_probe(s, list).maps.len() == 1);
-    assert!(stage.wait_until(PATIENCE, |s| s.frames[0].load(std::sync::atomic::Ordering::Relaxed) > 0), "a frame");
+    on_screen(&mut stage, card, 1);
     // Over the card, above the list: nothing scrolls.
     stage.send(StageCtl::Pointer { output: 0, pos: [450.0, 240.0], kind: PointerCtl::Wheel { steps: [0.0, 1.0] } });
-    let ev = events(&mut content, Duration::from_millis(150), |_| false);
+    let ev = heard(&mut stage, &mut content);
     assert!(!ev.iter().any(|e| matches!(e, UiEvent::Scroll { .. })), "the card is on top: {ev:?}");
     // Over the list's uncovered part: it scrolls.
     stage.send(StageCtl::Pointer { output: 0, pos: [350.0, 240.0], kind: PointerCtl::Wheel { steps: [0.0, 1.0] } });
@@ -359,7 +403,8 @@ fn content_moves_the_stages_focus_to_another_item_and_the_next_keys_follow() {
 fn a_press_right_after_the_wheel_acts_on_the_row_the_screen_still_shows() {
     use lince_stage::host::headless::HeadlessOutput;
     use lince_wire::PropPatch;
-    // A slow output (10 Hz), so the frame that shows the scroll is far from the press.
+    // A slow output (10 Hz); and while the wheel and the press come, the output presents nothing,
+    // so no frame can show the scroll before the press however the threads are scheduled.
     let cfg = NullStageConfig { outputs: vec![HeadlessOutput { name: "slow".into(), width: 800, height: 480, period_ns: 100_000_000, scale: 1.0, phase_offset_ns: 0 }], ..NullStageConfig::default() };
     let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);
@@ -390,20 +435,20 @@ fn a_press_right_after_the_wheel_acts_on_the_row_the_screen_still_shows() {
         !p.maps.is_empty() && p.flipped_turn[0] >= 1
     });
     assert!(stage.settle(Duration::from_millis(250), PATIENCE), "idle");
-    let flips = |s: &StageHandle| s.status.flips[0].load(std::sync::atomic::Ordering::Relaxed);
     let pressed = |content: &mut ContentEnds| {
         let ev = events(content, PATIENCE, |e| matches!(e, UiEvent::Pointer { kind: PointerKind::Press { .. }, .. }));
         ev.iter().find_map(|e| if let UiEvent::Pointer { node, kind: PointerKind::Press { .. }, .. } = e { Some(*node) } else { None })
     };
     // Device (400, 205) is item (100, 15): row 0 on screen. One wheel step scrolls 24 px, and the
     // press comes before any frame shows it: it acts on row 0, what the user saw.
-    let f0 = flips(&stage);
+    presentable(&mut stage, false);
     stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 205.0], kind: PointerCtl::Wheel { steps: [0.0, 1.0] } });
     stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 205.0], kind: PointerCtl::Press { button: button::LEFT } });
     assert_eq!(pressed(&mut content), Some(NodeRef(100)), "the row the screen showed");
     stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 205.0], kind: PointerCtl::Release { button: button::LEFT } });
     // Once the frame with the new offset has flipped, the same point is row 1 (content y 39).
-    assert!(stage.wait_until(PATIENCE, |s| s.flips[0].load(std::sync::atomic::Ordering::Relaxed) > f0), "the scroll reached the screen");
+    presentable(&mut stage, true);
+    flipped_after(&mut stage);
     stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 205.0], kind: PointerCtl::Press { button: button::LEFT } });
     assert_eq!(pressed(&mut content), Some(NodeRef(101)), "now the screen shows row 1 there");
     stage.stop().expect("clean stop");
@@ -412,8 +457,8 @@ fn a_press_right_after_the_wheel_acts_on_the_row_the_screen_still_shows() {
 #[test]
 fn a_press_right_after_the_camera_moves_acts_on_what_the_flipped_frame_showed() {
     use lince_stage::host::headless::HeadlessOutput;
-    // A slow output again; the camera jumps (a binding, the Program) and a press comes before any
-    // frame shows the jump: it finds what the screen still shows under the pointer.
+    // A slow output again, presenting nothing while the camera jumps (a binding, the Program) and a
+    // press comes: it finds what the screen still shows under the pointer.
     let cfg = NullStageConfig { outputs: vec![HeadlessOutput { name: "slow".into(), width: 800, height: 480, period_ns: 100_000_000, scale: 1.0, phase_offset_ns: 0 }], ..NullStageConfig::default() };
     let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);
@@ -435,19 +480,19 @@ fn a_press_right_after_the_camera_moves_acts_on_what_the_flipped_frame_showed() 
         hit_probe(s, near).flipped_turn[0] >= 1
     });
     assert!(stage.settle(Duration::from_millis(250), PATIENCE), "idle");
-    let flips = |s: &StageHandle| s.status.flips[0].load(std::sync::atomic::Ordering::Relaxed);
     let pressed = |content: &mut ContentEnds| {
         let ev = events(content, PATIENCE, |e| matches!(e, UiEvent::Pointer { kind: PointerKind::Press { .. }, .. }));
         ev.iter().find_map(|e| if let UiEvent::Pointer { item, node, kind: PointerKind::Press { .. }, .. } = e { Some((*item, *node)) } else { None })
     };
     // Device (330, 215) is the near card's button (item (30, 25)); after the jump it is the far
     // card's.
-    let f0 = flips(&stage);
+    presentable(&mut stage, false);
     stage.send(StageCtl::Camera { view: 0, centre: [2000.0, 0.0], zoom: 1.0 });
     stage.send(StageCtl::Pointer { output: 0, pos: [330.0, 215.0], kind: PointerCtl::Press { button: button::LEFT } });
     assert_eq!(pressed(&mut content), Some((near, NodeRef(7))), "what the screen showed");
     stage.send(StageCtl::Pointer { output: 0, pos: [330.0, 215.0], kind: PointerCtl::Release { button: button::LEFT } });
-    assert!(stage.wait_until(PATIENCE, |s| s.flips[0].load(std::sync::atomic::Ordering::Relaxed) > f0), "the jump reached the screen");
+    presentable(&mut stage, true);
+    flipped_after(&mut stage);
     stage.send(StageCtl::Pointer { output: 0, pos: [330.0, 215.0], kind: PointerCtl::Press { button: button::LEFT } });
     assert_eq!(pressed(&mut content), Some((far, NodeRef(7))), "now the far card is there");
     stage.stop().expect("clean stop");
@@ -538,7 +583,7 @@ fn an_item_without_a_hit_map_is_opaque_over_its_box_but_lets_the_wheel_zoom() {
 #[test]
 fn below_live_an_item_is_its_body_where_its_map_takes_the_pointer_and_over_its_box_when_the_map_is_empty() {
     let (mut stage, mut content, item) = start();
-    let presses = |content: &mut ContentEnds| events(content, Duration::from_millis(300), |_| false).into_iter().filter_map(|e| match e {
+    let presses = |stage: &mut StageHandle, content: &mut ContentEnds| heard(stage, content).into_iter().filter_map(|e| match e {
         UiEvent::Pointer { item: i, node, kind: PointerKind::Press { .. }, .. } => Some((i, node)),
         _ => None,
     }).collect::<Vec<_>>();
@@ -556,19 +601,19 @@ fn below_live_an_item_is_its_body_where_its_map_takes_the_pointer_and_over_its_b
     shown(&mut stage, 1);
     // Live (zoom 1): the button (device 320–380, 210–240) takes its press.
     click(&mut stage, [350.0, 225.0]);
-    assert_eq!(presses(&mut content), vec![(item, NodeRef(7))]);
+    assert_eq!(presses(&mut stage, &mut content), vec![(item, NodeRef(7))]);
     // Zoom 0.3 (under Live's 0.36 on the way down): the card is drawn as its summary (60 × 30 px
     // at 370–430, 225–255). Where the button was, the press is the card's body: controls are not
     // on screen below Live.
     stage.send(StageCtl::Camera { view: 0, centre: [0.0, 0.0], zoom: 0.3 });
-    assert!(stage.settle(Duration::from_millis(30), PATIENCE), "zoomed out");
+    flipped_after(&mut stage);
     click(&mut stage, [385.0, 235.0]);
-    assert_eq!(presses(&mut content), vec![(item, NodeRef(0))]);
+    assert_eq!(presses(&mut stage, &mut content), vec![(item, NodeRef(0))]);
     // Released: an empty map. Below Live the card is still its body over its whole box.
     send_txn(&mut content, 2, 0, |t| t.items.push(ItemUpdate { item, hit: Some(Arc::new(HitMap::empty())), ..Default::default() }));
     shown(&mut stage, 2);
     click(&mut stage, [400.0, 240.0]);
-    assert_eq!(presses(&mut content), vec![(item, NodeRef(0))]);
+    assert_eq!(presses(&mut stage, &mut content), vec![(item, NodeRef(0))]);
     // A frame (an Area's band, 10 units): below Live its interior still lets the press through to
     // the canvas, which pans.
     let band = |r: [f32; 4]| HitRegion::rect(r, NodeRef(1), 1, hit_flags::DRAG, CursorShape::Default);
@@ -579,11 +624,11 @@ fn below_live_an_item_is_its_body_where_its_map_takes_the_pointer_and_over_its_b
     stage.send(StageCtl::Pointer { output: 0, pos: [440.0, 240.0], kind: PointerCtl::Motion });
     stage.send(StageCtl::Pointer { output: 0, pos: [440.0, 240.0], kind: PointerCtl::Release { button: button::LEFT } });
     wait(&mut stage, "panned through the frame's interior", |s| s.probe(0).expect("probe").centre[0] < -50.0);
-    assert!(stage.settle(Duration::from_millis(30), PATIENCE), "the pan reached the screen");
-    assert_eq!(presses(&mut content), vec![], "the interior took no press");
+    assert_eq!(presses(&mut stage, &mut content), vec![], "the interior took no press");
+    flipped_after(&mut stage);
     // ...while its band is the body: 40 px to the right, the left band is at x 410–413.
     click(&mut stage, [411.5, 240.0]);
-    assert_eq!(presses(&mut content).len(), 1, "the band is the body");
+    assert_eq!(presses(&mut stage, &mut content).len(), 1, "the band is the body");
     stage.stop().expect("clean stop");
 }
 

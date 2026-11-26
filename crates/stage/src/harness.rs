@@ -88,11 +88,13 @@ impl StageHandle {
         }
     }
 
-    /// What view `view` draws now. `None` if the Stage did not answer within a second.
+    /// What view `view` draws now. `None` if the Stage did not answer within 30 s: tests run at
+    /// idle priority beside builds and the owner's desktop, where the Stage thread can wait for a
+    /// CPU for well over a second.
     pub fn probe(&mut self, view: u32) -> Option<ViewProbe> {
         let (tx, rx) = mpsc::channel();
         self.ctl.send(StageCtl::Probe { view, reply: tx });
-        rx.recv_timeout(Duration::from_secs(1)).ok()
+        rx.recv_timeout(Duration::from_secs(30)).ok()
     }
 
     /// Waits until every output is idle and stays idle for `quiet`.

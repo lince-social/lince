@@ -61,7 +61,8 @@ pub struct Overrun {
     /// kernel does not say): on a CPU, runnable but waiting for one, and blocked for the rest of
     /// the wall time (page faults from disk, a lock, a fence). A long unit with little CPU and
     /// major faults waited for the disk; with little CPU and no faults, for a lock or the GPU;
-    /// with a long run-queue wait, for a CPU.
+    /// with a long run-queue wait, for a CPU. The split between waiting and blocked is the
+    /// kernel's and approximate: on a loaded machine it can count part of a sleep as waiting.
     pub cpu_ns: u64,
     pub runq_ns: u64,
     pub blocked_ns: u64,
@@ -409,17 +410,24 @@ mod tests {
     #[test]
     fn a_threads_use_is_read_and_split_into_cpu_waiting_and_blocked() {
         let tid = rustix::thread::gettid().as_raw_nonzero().get() as u32;
+        // Each reading's time on the safe side of its counters: the first taken before it is read,
+        // the second after, so a preemption between a clock and a read (a loaded machine) widens
+        // the wall time instead of shrinking the blocked time below the sleep.
         let a = thread_use(tid, now_ns()).expect("schedstat and stat of this thread");
         // 5 ms of this thread's CPU (however long a loaded machine makes that), then a sleep:
         // the second reading has the CPU, and the sleep is blocked time.
         let c0 = crate::time::thread_cpu_ns();
         while crate::time::thread_cpu_ns() - c0 < 5_000_000 {}
         std::thread::sleep(Duration::from_millis(20));
-        let b = thread_use(tid, now_ns()).expect("again");
+        let mut b = thread_use(tid, 0).expect("again");
+        b.at = now_ns();
         assert!(b.cpu_ns > a.cpu_ns);
         let mut o = Overrun { thread: "t", what: "w", since: 0, seen_ns: 0, limit_ns: 0, long: false, cpu_ns: 0, runq_ns: 0, blocked_ns: 0, major_faults: 0, seen: Vec::new() };
         o.account(Some(a), Some(b));
-        assert!(o.cpu_ns >= 4_000_000 && o.blocked_ns >= 15_000_000, "{o:?}");
+        // The sleep is time off the CPU. On a loaded machine the kernel can count part of a sleep
+        // as run-queue wait (seen at load 9 on 6.18: 5.3 ms CPU, 54.9 ms waiting, 6.6 ms blocked
+        // across a 20 ms sleep), so only the two together are bounded.
+        assert!(o.cpu_ns >= 4_000_000 && o.runq_ns + o.blocked_ns >= 15_000_000, "{o:?}");
         assert_eq!(thread_use(0, 0), None);
     }
 
@@ -433,8 +441,10 @@ mod tests {
             let _ = done_rx.recv();
         });
         let tid = rx.recv().expect("tid");
+        // However long a loaded machine takes the thread to reach its wait.
         let mut doing = None;
-        for _ in 0..200 {
+        let deadline = std::time::Instant::now() + PATIENCE;
+        while std::time::Instant::now() < deadline {
             doing = thread_doing(tid);
             if doing.as_deref().is_some_and(|d| d.starts_with('S')) {
                 break;
@@ -486,31 +496,48 @@ mod tests {
         assert_eq!(records.lock().unwrap().len(), 2);
     }
 
+    /// The ceiling of a wait on a condition: tests run at idle priority beside builds, where a
+    /// thread can wait long for a CPU; a passing run never waits for it.
+    const PATIENCE: Duration = Duration::from_secs(30);
+
+    /// Keeps the unit `hb` runs going until the watchdog has recorded it, however late a loaded
+    /// machine lets the watchdog look (a unit that ended before its look is not recorded).
+    fn until_recorded(dog: &Watchdog) {
+        let deadline = std::time::Instant::now() + PATIENCE;
+        while dog.records().is_empty() {
+            assert!(std::time::Instant::now() < deadline, "the unit was recorded");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
     #[test]
     fn units_of_a_thread_with_a_deadline_that_end_in_time_never_wake_the_watchdog() {
-        let hb = Heartbeat::new("stage");
-        let compose = hb.label("compose");
-        let (dog, mut deadlines) = Watchdog::start_with(Vec::new(), vec![(hb.clone(), STAGE_LIMIT_NS)]).expect("watchdog");
-        let mut d = deadlines.pop().expect("its deadline");
-        // Let the watchdog reach its wait.
-        std::thread::sleep(Duration::from_millis(20));
+        // Two threads with deadlines: one whose limit no preemption of this test can reach (a
+        // short unit preempted past the Stage's 4 ms would rightly wake the watchdog), and one at
+        // the Stage's limit.
+        let (quick, hb) = (Heartbeat::new("quick"), Heartbeat::new("stage"));
+        let (step, compose) = (quick.label("step"), hb.label("compose"));
+        let (dog, mut deadlines) = Watchdog::start_with(Vec::new(), vec![(quick.clone(), 60 * NS_PER_SEC), (hb.clone(), STAGE_LIMIT_NS)]).expect("watchdog");
+        let mut d = deadlines.pop().expect("the Stage's deadline");
+        let mut q = deadlines.pop().expect("the quick thread's deadline");
         let woke = dog.wakes();
         // Fifty short turns: woken, a unit of 0.2 ms, blocked again.
         for _ in 0..50 {
             let now = now_ns();
-            d.arm(now);
-            hb.begin(compose, now);
+            q.arm(now);
+            quick.begin(step, now);
             while now_ns() - now < 200_000 {}
-            hb.end();
-            d.disarm();
+            quick.end();
+            q.disarm();
             std::thread::sleep(Duration::from_millis(1));
         }
         assert_eq!(dog.wakes(), woke, "units that end in time cost it nothing");
-        // One turn of 12 ms: recorded with its name.
+        // A turn past the Stage's limit: its deadline wakes the watchdog, which records it with its
+        // name while it runs.
         let now = now_ns();
         d.arm(now);
         hb.begin(compose, now);
-        std::thread::sleep(Duration::from_millis(12));
+        until_recorded(&dog);
         hb.end();
         d.disarm();
         let r = dog.stop();
@@ -527,11 +554,12 @@ mod tests {
         std::thread::sleep(Duration::from_millis(30));
         assert!(dog.records().is_empty(), "idle: nothing recorded");
         hb.begin(step, now_ns());
-        std::thread::sleep(Duration::from_millis(40));
+        until_recorded(&dog);
         hb.end();
         let r = dog.stop();
         assert_eq!(r.len(), 1, "{r:?}");
         assert_eq!((r[0].thread, r[0].what), ("content", "step"));
-        assert!(r[0].seen_ns >= CONTENT_LIMIT_NS && !r[0].long);
+        // Long only past 50 ms, which a watchdog kept from a CPU may first look at.
+        assert!(r[0].seen_ns >= CONTENT_LIMIT_NS && r[0].long == (r[0].seen_ns > LONG_NS), "{r:?}");
     }
 }

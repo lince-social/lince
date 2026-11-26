@@ -1861,6 +1861,50 @@ differently from what it says; **interim** something that stands in until a late
     and on the GPU under the hang watcher; `spatial_records_null`'s switch test expects the switch
     accepted.
 
+- **DS-64 — Tests wait for the condition, never for a duration; a focus slide ends only in a frame**
+  (main's queue, round 8; DS-37's rule, applied to what a loaded machine broke). Each suite was run
+  20 times with ten burners, each in its own idle-priority scope beside the tests' (as builds run),
+  loads 6–20: the causes below are what those runs showed.
+  - **`frames_null`** (1 run in 6 failed before): `settle` served as a barrier, but a Stage kept
+    from a CPU looks idle before it has read a transaction or a camera change sent just before.
+    A turn handles control messages before transactions, and DS-34 answers from the last
+    classification, so a request could be answered before the frame that classifies the terminal
+    occluded or out of view. Now `current()` waits for the transactions to be applied, a probe's
+    round trip and a frame composed after them; the despawned card's request and despawn are
+    applied before the camera comes back.
+  - **`workspaces_null`** (7 of 20 under the burners): a swipe's speed came from the Stage's
+    handling time (`StageCtl::Pointer` stamps `now_ns()`), so a starved Stage could turn the
+    short slow swipe into a flick and the flick into a slow swipe; and `until()` dropped the events
+    drained in the same batch after the one it waited for (the demand after `WorkspaceShown`).
+    Now gestures go as the host's `HostEvent::Pointer` with device times, and `until()` keeps the
+    whole batch.
+  - **`input_null`**: a press waited for "a frame" — perhaps composed before the map's turn —
+    instead of the frame holding the map flipping (`on_screen()` now); the presses right after a
+    wheel step or a camera jump relied on two sends landing within one 100 ms period (now the
+    output presents nothing meanwhile, P-1's `Presentable`); presses were read in a fixed 300 ms
+    window (now after two probe round trips); a frame after a control message is two flips past a
+    probe's round trip.
+  - **The watchdog's unit tests:** a turn preempted past 4 ms between arming and disarming its
+    deadline rightly woke the watchdog (short units now use a 60 s deadline); a watchdog kept from
+    a CPU looked after the 12 ms or 40 ms unit had ended (units now run until recorded); the 200 ms
+    wait for a thread to sleep (now the ceiling); and the kernel counted part of a 20 ms sleep as
+    run-queue wait at load 9 (5.3 ms CPU, 54.9 ms waiting, 6.6 ms blocked), so the test bounds the
+    two together, and `Overrun` says the split is approximate.
+  - `harness::StageHandle::probe` gave up after 1 s; now 30 s.
+  - **A bug the load showed** (`input_null::focus_with_follow`, 1 of 20): a focus slide (`05u` #35)
+    could stop short of its target for good. Compose judges arrival at each frame's presentation
+    time, but `continuous()` asked `sliding()` at the turn's time: a Stage kept from a CPU past a
+    frame's vblank found the slide arrived by the clock while that frame had shown it at 599 of
+    600, and no frame came after. Now a slide moves until a composed frame lands it: the frame that
+    finds it arrived rests it at the target (`Slide::rest`), and `sliding` asks `Slide::landed`. It
+    costs at most one frame more; the camera always ends on its target.
+  - **Not exact yet:** `focus_with_follow`'s "on the way" sample needs the test thread to run
+    during the 0.4 s slide (it samples as fast as the Stage answers); only a virtual clock for the
+    null Stage would make it exact (`now_ns` has 184 callers).
+  - **Results** (`target/next-shell/measure/flaky-1126/`, the scripts beside them): 20 of 20 for
+    `frames_null` (load 10.2–13.8), `input_null` (14.6–19.1), `workspaces_null` (18.4–19.8), the
+    camera unit tests (9.2–10.2) and the watchdog's (10.4–10.9).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

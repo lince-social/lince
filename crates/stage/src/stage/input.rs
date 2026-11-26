@@ -2838,6 +2838,11 @@ impl<H: Host> Stage<H> {
         let ppu = self.shell.views[view as usize].px_per_unit();
         let at = slide.at(t);
         let arrived = slide.arrived(t, ppu);
+        // This frame shows it arrive: it rests at the target from now on (`sliding` ends with it),
+        // until the item moves.
+        if arrived {
+            slide = Slide::rest(to, t);
+        }
         self.seat.slides[view as usize] = Some((slide, row));
         let next = if arrived { [slide.x.to, slide.y.to] } else { at };
         if next != self.shell.views[view as usize].camera.centre {
@@ -2849,16 +2854,18 @@ impl<H: Host> Stage<H> {
         Some(at)
     }
 
-    /// Whether a view's slide still moves (the output needs frames for it).
-    pub(crate) fn sliding(&self, view: u32, t: Ns) -> bool {
+    /// Whether a view's slide still moves (the output needs frames for it): until a frame showed
+    /// it arrive (judged at that frame's presentation time, not at this turn's: a turn that runs
+    /// after a frame's vblank must not end a slide the frame showed short of its target), or while
+    /// the item it follows moves.
+    pub(crate) fn sliding(&self, view: u32, _t: Ns) -> bool {
         if self.workspace_sliding(view) {
             return true;
         }
         match self.seat.slides.get(view as usize).copied().flatten() {
             Some((s, row)) => {
                 let to = self.follow_target(view, row);
-                let ppu = self.shell.views[view as usize].px_per_unit();
-                !s.arrived(t, ppu) || s.x.to != to[0] || s.y.to != to[1]
+                !s.landed() || s.x.to != to[0] || s.y.to != to[1]
             }
             None => false,
         }

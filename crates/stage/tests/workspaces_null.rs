@@ -4,6 +4,7 @@
 
 use lince_stage::geom::IRect;
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
+use lince_stage::host::HostEvent;
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::shell::workspaces::{WorkspacesCtl, WorkspacesProbe};
 use lince_stage::stage::proto::{StageCtl, ViewProbe};
@@ -141,17 +142,18 @@ fn txns(stage: &StageHandle) -> u64 {
     stage.status.txns.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// Every event until one `pick` accepts (included), within the ceiling.
+/// Every event until one `pick` accepts, within the ceiling — with whatever came in the same
+/// batch after it (a loaded machine delivers the events of several turns at once; dropping the
+/// rest would lose them).
 fn until(content: &mut ContentEnds, what: &str, mut pick: impl FnMut(&UiEvent) -> bool) -> Vec<UiEvent> {
     let deadline = Instant::now() + PATIENCE;
     let mut seen = Vec::new();
     while Instant::now() < deadline {
-        for e in drain(content) {
-            let done = pick(&e);
-            seen.push(e);
-            if done {
-                return seen;
-            }
+        let batch = drain(content);
+        let done = batch.iter().any(&mut pick);
+        seen.extend(batch);
+        if done {
+            return seen;
         }
         std::thread::sleep(Duration::from_millis(1));
     }
@@ -164,10 +166,7 @@ fn shown(content: &mut ContentEnds, ws: u8) -> Vec<UiEvent> {
 
 fn selection(content: &mut ContentEnds) -> Vec<ItemId> {
     let heard = until(content, "a selection", |e| matches!(e, UiEvent::Selection { .. }));
-    match heard.last() {
-        Some(UiEvent::Selection { items, .. }) => items.clone(),
-        _ => unreachable!(),
-    }
+    heard.iter().rev().find_map(|e| if let UiEvent::Selection { items, .. } = e { Some(items.clone()) } else { None }).expect("a selection")
 }
 
 fn show(stage: &mut StageHandle, view: u32, workspace: u8) {
@@ -184,9 +183,25 @@ fn key(stage: &mut StageHandle, code: u32) {
     stage.send(StageCtl::RawKey { code, pressed: false, t_dev: lince_wire::now_ns() });
 }
 
-fn gesture(stage: &mut StageHandle, g: PadGesture) {
-    stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 300.0], kind: PointerCtl::Gesture(g) });
+/// A touchpad gesture at device time `t_dev`, as a host reports it: the fingers' speed is taken
+/// from the device's times, so how late a loaded machine lets the Stage handle the events cannot
+/// turn a slow swipe into a flick, or a flick into a slow swipe.
+fn gesture_at(stage: &mut StageHandle, g: PadGesture, t_dev: u64) {
+    stage.send(StageCtl::Host(HostEvent::Pointer { output: 0, pos: [400.0, 300.0], kind: PointerCtl::Gesture(g), t_dev }));
 }
+
+/// A gesture whose speed does not matter, at the time it is sent.
+fn gesture(stage: &mut StageHandle, g: PadGesture) {
+    gesture_at(stage, g, lince_wire::now_ns());
+}
+
+/// A device clock for a gesture's events: a second in the past, so every event of the gesture is
+/// stamped before the Stage handles it, as a device stamps it.
+fn device_clock() -> u64 {
+    lince_wire::now_ns().saturating_sub(1_000_000_000)
+}
+
+const MS: u64 = 1_000_000;
 
 /// What `view` draws once a frame composed after everything sent before.
 fn probe(stage: &mut StageHandle, view: u32) -> ViewProbe {
@@ -345,14 +360,13 @@ fn three_fingers_down_slide_the_next_workspace_in_and_commit_past_a_quarter() {
 #[test]
 fn a_short_slow_swipe_springs_back_and_withdraws_what_it_showed_and_a_flick_commits() {
     let mut r = start();
-    gesture(&mut r.stage, PadGesture::SwipeBegin { fingers: 3 });
-    gesture(&mut r.stage, PadGesture::SwipeUpdate { delta: [0.0, 20.0] });
-    std::thread::sleep(Duration::from_millis(150));
-    gesture(&mut r.stage, PadGesture::SwipeUpdate { delta: [0.0, 40.0] });
-    std::thread::sleep(Duration::from_millis(150));
+    let t = device_clock();
+    gesture_at(&mut r.stage, PadGesture::SwipeBegin { fingers: 3 }, t);
+    gesture_at(&mut r.stage, PadGesture::SwipeUpdate { delta: [0.0, 20.0] }, t + 10 * MS);
+    gesture_at(&mut r.stage, PadGesture::SwipeUpdate { delta: [0.0, 40.0] }, t + 160 * MS);
     assert!(rows(&probe(&mut r.stage, STRIP)).contains(&ROW_B), "B's card shows in the strip");
-    // Lifted at rest after 60 px: back to A.
-    gesture(&mut r.stage, PadGesture::SwipeEnd { cancelled: false });
+    // Lifted at rest after 60 px (150 ms after the last move): back to A.
+    gesture_at(&mut r.stage, PadGesture::SwipeEnd { cancelled: false }, t + 310 * MS);
     let deadline = Instant::now() + PATIENCE;
     loop {
         let p = probe(&mut r.stage, 0);
@@ -373,11 +387,12 @@ fn a_short_slow_swipe_springs_back_and_withdraws_what_it_showed_and_a_flick_comm
     assert!(r.stage.settle(Duration::from_millis(20), PATIENCE));
     assert!(!barrier(&mut r.stage, &mut r.content).iter().any(|e| matches!(e, UiEvent::WorkspaceShown { .. })));
     assert_eq!(probe(&mut r.stage, 0).centre, [0.0, 0.0]);
-    // A fast flick of 60 px commits.
-    gesture(&mut r.stage, PadGesture::SwipeBegin { fingers: 3 });
-    gesture(&mut r.stage, PadGesture::SwipeUpdate { delta: [0.0, 30.0] });
-    gesture(&mut r.stage, PadGesture::SwipeUpdate { delta: [0.0, 30.0] });
-    gesture(&mut r.stage, PadGesture::SwipeEnd { cancelled: false });
+    // A fast flick of 60 px commits: 60 px in 20 ms, lifted 5 ms later.
+    let t = device_clock();
+    gesture_at(&mut r.stage, PadGesture::SwipeBegin { fingers: 3 }, t);
+    gesture_at(&mut r.stage, PadGesture::SwipeUpdate { delta: [0.0, 30.0] }, t + 10 * MS);
+    gesture_at(&mut r.stage, PadGesture::SwipeUpdate { delta: [0.0, 30.0] }, t + 20 * MS);
+    gesture_at(&mut r.stage, PadGesture::SwipeEnd { cancelled: false }, t + 25 * MS);
     shown(&mut r.content, r.ws_b);
     r.stage.stop().expect("clean stop");
 }
@@ -399,12 +414,11 @@ fn four_fingers_down_open_overview_and_up_close_it() {
     gesture(&mut r.stage, PadGesture::SwipeEnd { cancelled: false });
     until(&mut r.content, "Overview closed", is(command::CLOSE_OVERVIEW));
     // Short and slow: nothing; nor does a cancelled one, nor does four fingers' swipe switch.
-    gesture(&mut r.stage, PadGesture::SwipeBegin { fingers: 4 });
-    gesture(&mut r.stage, PadGesture::SwipeUpdate { delta: [0.0, 20.0] });
-    std::thread::sleep(Duration::from_millis(150));
-    gesture(&mut r.stage, PadGesture::SwipeUpdate { delta: [0.0, 20.0] });
-    std::thread::sleep(Duration::from_millis(150));
-    gesture(&mut r.stage, PadGesture::SwipeEnd { cancelled: false });
+    let t = device_clock();
+    gesture_at(&mut r.stage, PadGesture::SwipeBegin { fingers: 4 }, t);
+    gesture_at(&mut r.stage, PadGesture::SwipeUpdate { delta: [0.0, 20.0] }, t + 10 * MS);
+    gesture_at(&mut r.stage, PadGesture::SwipeUpdate { delta: [0.0, 20.0] }, t + 160 * MS);
+    gesture_at(&mut r.stage, PadGesture::SwipeEnd { cancelled: false }, t + 310 * MS);
     gesture(&mut r.stage, PadGesture::SwipeBegin { fingers: 4 });
     gesture(&mut r.stage, PadGesture::SwipeUpdate { delta: [0.0, 200.0] });
     gesture(&mut r.stage, PadGesture::SwipeEnd { cancelled: true });

@@ -95,6 +95,8 @@ pub struct DmabufTarget {
     view: vk::ImageView,
     format: vk::Format,
     size: [u32; 2],
+    /// The import in the ledger (render's DR-66).
+    _counted: super::ledger::Counted,
 }
 
 impl std::fmt::Debug for DmabufTarget {
@@ -125,8 +127,9 @@ pub struct OffscreenCapture {
 
 impl OffscreenCapture {
     pub fn new(gpu: &Gpu, width: u32, height: u32, format: vk::Format) -> GpuResult<OffscreenCapture> {
-        let image = Image::new(gpu, width.max(1), height.max(1), 1, false, format, vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_SRC)?;
-        let readback = Buffer::new(gpu, width.max(1) as u64 * height.max(1) as u64 * 4, vk::BufferUsageFlags::TRANSFER_DST, MemoryKind::HostRead)?;
+        let owner = super::ledger::Owner::Capture;
+        let image = Image::new(gpu, width.max(1), height.max(1), 1, false, format, vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_SRC, owner)?;
+        let readback = Buffer::with_owner(gpu, width.max(1) as u64 * height.max(1) as u64 * 4, vk::BufferUsageFlags::TRANSFER_DST, MemoryKind::HostRead, owner)?;
         Ok(OffscreenCapture { image, readback })
     }
 
@@ -220,8 +223,8 @@ impl CaptureTargets {
         if desc.planes[0].stride < desc.width * 4 {
             return Err(ImportError::Malformed(format!("stride {} under {} bytes per row", desc.planes[0].stride, desc.width * 4)));
         }
-        let (image, memory, view) = import_dmabuf_image(&self.shared, mem_fd, desc, format, false, vk::ImageUsageFlags::COLOR_ATTACHMENT).map_err(ImportError::Device)?;
-        Ok(DmabufTarget { shared: self.shared.clone(), image, memory, view, format, size: [desc.width, desc.height] })
+        let (image, memory, view, counted) = import_dmabuf_image(&self.shared, mem_fd, desc, format, false, vk::ImageUsageFlags::COLOR_ATTACHMENT).map_err(ImportError::Device)?;
+        Ok(DmabufTarget { shared: self.shared.clone(), image, memory, view, format, size: [desc.width, desc.height], _counted: counted })
     }
 }
 

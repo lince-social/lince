@@ -91,7 +91,8 @@ const MIN_TABLE_BYTES: u64 = 1024;
 /// DR-57), else device-only.
 fn table_buffer(gpu: &Gpu, bytes: u64) -> GpuResult<Buffer> {
     let usage = vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST;
-    Buffer::new(gpu, bytes, usage, MemoryKind::DeviceMapped).or_else(|_| Buffer::new(gpu, bytes, usage, MemoryKind::DeviceOnly))
+    let owner = super::ledger::Owner::Tables;
+    Buffer::with_owner(gpu, bytes, usage, MemoryKind::DeviceMapped, owner).or_else(|_| Buffer::with_owner(gpu, bytes, usage, MemoryKind::DeviceOnly, owner))
 }
 
 /// Append-only tables bound by the scene set.
@@ -499,6 +500,7 @@ fn new_atlas(gpu: &Gpu, layers: u32) -> GpuResult<Image> {
         true,
         vk::Format::R8_UNORM,
         vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::TRANSFER_SRC,
+        super::ledger::Owner::Atlas,
     )
 }
 

@@ -97,7 +97,7 @@ impl Gpu {
         // SAFETY: valid create info; the modifiers are the caller's (from `scanout_modifiers`);
         // destroyed on the error paths below and in Drop.
         let image = unsafe { dev.create_image(&info, None) }.ctx("vkCreateImage (scan-out)")?;
-        let mut img = ScanoutImage { shared: shared.clone(), image, memory: vk::DeviceMemory::null(), view: vk::ImageView::null(), format, fourcc, size: [w, h], modifier: 0, planes: 0 };
+        let mut img = ScanoutImage { shared: shared.clone(), image, memory: vk::DeviceMemory::null(), view: vk::ImageView::null(), format, fourcc, size: [w, h], modifier: 0, planes: 0, _counted: None };
         // SAFETY: a live image of this device.
         let req = unsafe { dev.get_image_memory_requirements(image) };
         let ty = (0..shared.mem_props.memory_type_count)
@@ -108,6 +108,7 @@ impl Gpu {
         let alloc = vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(ty).push_next(&mut export).push_next(&mut dedicated);
         // SAFETY: valid allocate info; freed in Drop.
         img.memory = unsafe { dev.allocate_memory(&alloc, None) }.ctx("vkAllocateMemory (scan-out)")?;
+        img._counted = Some(super::ledger::Counted::new(super::ledger::Owner::Scanout, req.size));
         // SAFETY: dedicated memory for this image.
         unsafe { dev.bind_image_memory(image, img.memory, 0) }.ctx("vkBindImageMemory (scan-out)")?;
         let drm = ash::ext::image_drm_format_modifier::Device::new(&shared.instance, dev);
@@ -138,6 +139,8 @@ pub struct ScanoutImage {
     size: [u32; 2],
     modifier: u64,
     planes: u32,
+    /// The memory in the ledger (render's DR-66), once allocated.
+    _counted: Option<super::ledger::Counted>,
 }
 
 impl std::fmt::Debug for ScanoutImage {

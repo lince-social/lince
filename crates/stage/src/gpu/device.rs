@@ -57,6 +57,9 @@ pub struct DeviceInfo {
     /// The priority the Stage's queue was granted: "realtime", "high", "medium" or "default"
     /// (D-83: a program that saturates the GPU delays a queue of equal priority).
     pub queue_priority: String,
+    /// How the driver was loaded (render's DR-67): `direct <library>` (the GPU's driver alone)
+    /// or `loader (<why>)` (every driver the loader finds).
+    pub driver_loading: String,
 }
 
 impl DeviceInfo {
@@ -89,6 +92,7 @@ impl DeviceInfo {
             drm_render: None,
             global_priority: false,
             queue_priority: "none".into(),
+            driver_loading: "none".into(),
         }
     }
 }
@@ -116,6 +120,8 @@ pub struct DeviceShared {
     /// command buffer recorded for a target is reused only while this is unchanged, since a new
     /// image may get a destroyed one's handle (render's DR-58).
     pub(crate) targets_gone: std::sync::atomic::AtomicU64,
+    /// The drivers the Stage loaded itself (DR-67): unloaded after the instance is destroyed.
+    pub(crate) _drivers: Option<super::loader::DirectDrivers>,
 }
 
 impl std::fmt::Debug for DeviceShared {
@@ -172,11 +178,36 @@ impl Gpu {
 
     /// As [`Gpu::new`], on the physical device whose DRM primary or render node is `drm_node`
     /// (major, minor): the GPU that drives the displays (a KMS host). `None`: any suitable device.
+    ///
+    /// Only the GPU's driver is loaded when it can be found (render's DR-67, `gpu::loader`); when it
+    /// cannot, or it gives no device, every driver the loader finds is tried, as before.
     pub fn new_on_node(cfg: DeviceConfig, drm_node: Option<(i64, i64)>) -> GpuResult<Gpu> {
+        // An audited session's memory report (render's DR-66), only when asked for.
+        super::ledger::report_from_env();
         // SAFETY: loading the system Vulkan loader runs its initialisers; nothing else in the
         // process has a conflicting loader instance.
         let entry = unsafe { ash::Entry::load() }.map_err(|e| GpuError::Platform(format!("Vulkan loader: {e}")))?;
+        // Not the loader's instance extensions: listing them loads every driver, the cost this
+        // avoids. Its version says whether it has direct driver loading (1.3.235); a loader
+        // that refuses it anyway fails the instance, and every driver is tried.
+        // SAFETY: a plain query on a loaded entry; the loader answers it without drivers.
+        let loader_version = unsafe { entry.try_enumerate_instance_version() }.ok().flatten().unwrap_or(vk::API_VERSION_1_0);
+        let has_direct = loader_version >= vk::make_api_version(0, 1, 3, 235);
+        match super::loader::choose(drm_node, has_direct) {
+            super::loader::Choice::Direct(drivers) => {
+                let names = drivers.paths.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", ");
+                match Self::create(entry.clone(), cfg, drm_node, Some(drivers), String::new()) {
+                    Ok(gpu) => Ok(gpu),
+                    Err(e) => Self::create(entry, cfg, drm_node, None, format!("{names} gave no device: {e}")),
+                }
+            }
+            super::loader::Choice::Loader(why) => Self::create(entry, cfg, drm_node, None, why),
+        }
+    }
 
+    /// Creates the instance and the device, the instance with only `direct`'s drivers when given
+    /// (DR-67), else with every driver the loader finds (`why_loader` says why).
+    fn create(entry: ash::Entry, cfg: DeviceConfig, drm_node: Option<(i64, i64)>, direct: Option<super::loader::DirectDrivers>, why_loader: String) -> GpuResult<Gpu> {
         let app = vk::ApplicationInfo::default()
             .application_name(c"lince-stage")
             .application_version(1)
@@ -199,8 +230,18 @@ impl Gpu {
                 validation = true;
             }
         }
-        let inst_info = vk::InstanceCreateInfo::default().application_info(&app).enabled_extension_names(&inst_exts).enabled_layer_names(&layers);
-        // SAFETY: `inst_info` and everything it points to live until the call returns.
+        // Only the GPU's driver (DR-67): the loader's exclusive direct driver loading.
+        let infos: Vec<vk::DirectDriverLoadingInfoLUNARG> = direct.as_ref().map_or_else(Vec::new, |d| d.entries.iter().map(|&f| vk::DirectDriverLoadingInfoLUNARG::default().pfn_get_instance_proc_addr(Some(f))).collect());
+        let mut list = vk::DirectDriverLoadingListLUNARG::default().mode(vk::DirectDriverLoadingModeLUNARG::EXCLUSIVE).drivers(&infos);
+        if direct.is_some() {
+            inst_exts.push(ash::lunarg::direct_driver_loading::NAME.as_ptr());
+        }
+        let mut inst_info = vk::InstanceCreateInfo::default().application_info(&app).enabled_extension_names(&inst_exts).enabled_layer_names(&layers);
+        if direct.is_some() {
+            inst_info = inst_info.push_next(&mut list);
+        }
+        // SAFETY: `inst_info` and everything it points to live until the call returns; the
+        // direct drivers' libraries stay loaded as long as the instance (`DeviceShared`).
         let instance = unsafe { entry.create_instance(&inst_info, None) }.ctx("vkCreateInstance")?;
 
         // From here on, destroy the instance on every error path.
@@ -307,6 +348,10 @@ impl Gpu {
         let mut info = picked.info;
         info.validation = validation;
         info.queue_priority = granted.into();
+        info.driver_loading = match &direct {
+            Some(d) => format!("direct {}", d.paths.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", ")),
+            None => format!("loader ({why_loader})"),
+        };
         info.memory_types = (0..mem_props.memory_type_count as usize).map(|i| format!("{:?}", mem_props.memory_types[i].property_flags)).collect();
 
         Ok(Gpu {
@@ -325,6 +370,7 @@ impl Gpu {
                 swapchain_ext,
                 info,
                 targets_gone: std::sync::atomic::AtomicU64::new(0),
+                _drivers: direct,
             }),
         })
     }
@@ -497,6 +543,7 @@ fn check_device(instance: &ash::Instance, pdev: vk::PhysicalDevice, cfg: DeviceC
         drm_render,
         global_priority,
         queue_priority: if priority_ext_khr { "khr".into() } else { "default".into() },
+        driver_loading: String::new(),
     };
     Ok((rank, Picked { pdev, queue_family: queue_family as u32, incremental_present, info }))
 }

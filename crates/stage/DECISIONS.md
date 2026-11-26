@@ -3649,6 +3649,79 @@ differently from what it says; **interim** something that stands in until a late
   - Tests: tools-workspace's `null_stage::a_hidden_panel_whose_rows_are_released_composes_nothing`
     (no frame; one before), the Stage's null suites.
 
+- **DR-66 — The memory audit: every GPU allocation counted by owner, the driver's share by
+  difference, resident memory by mapping** (the coordinator's round 10, item 1: "the least
+  resources").
+  - **The ledger** (`gpu/ledger.rs`). Every `vkAllocateMemory` of the GPU layer is counted under
+    its owner — staging, arena, append-only tables, tables, atlas, pictures and their uploads,
+    window copies and their uploads, targets, capture, scan-out, imported program buffers, the 3D
+    world, other, the proof's programs — with the bytes held, the count, the peak and the
+    allocations made: `Buffer::with_owner`, `Image::new(…, owner)`, a `Counted` token beside each
+    raw allocation (imports, scan-out, the proof's exports). `Buffer::new` without an owner counts
+    the 3D world's calls by their file and anything else as other. Two relaxed atomic adds per
+    allocation and per free; nothing per frame. The staging ring records its most in flight and its
+    most in one frame.
+  - **The driver's own** is what the kernel accounts to the Stage's device (DRM fdinfo
+    `drm-total-*`) less the ledger: the driver's state pools, command batches, descriptor pools,
+    shader binaries, a nested host's swapchain, the 3D world's layer images (allocated by its own
+    code), and the driver's rounding of small allocations (below).
+  - **Where it shows.** The proof's `resources.memory.audit_end` (owners, the ledger's total, the
+    driver's own, the staging peaks, resident memory by mapping group from `/proc/self/smaps`, the
+    allocator's heap from glibc's `mallinfo2`); `LINCE_STAGE_MEMORY_REPORT=<file>` (a thread of its
+    own rewrites the same every 2 s, for any program that embeds the Stage: lince-next);
+    `scripts/memory.py <pid>` (any process from outside); `measure.sh memory` (H1, the pictures, a
+    program window alone and full screen, H1 nested); the ignored unit test
+    `gpu::ledger::tests::the_driver_s_memory_by_step` (the kernel's count around each step of the
+    Stage's start, less the ledger's).
+  - **First findings** (26 November, the reference machine, ANV of Mesa 26.1.2, H1 at one
+    1920 × 1080 output): GPU memory 95.5 MiB = the ledger's 37.7 (staging 16.0, arena 8.0, target
+    8.0, atlas 4.0, tables 1.0, append-only tables 0.6) + the driver's 57.9. The staging ring's
+    most in flight over the whole run: 0.03 MiB of 16. By step: the device 18.1 MiB of the driver's
+    own, the frame pool 2.0, the three append-only tables 7.4 for 0.6 counted, the scene bindings
+    10.0 (the descriptor pool of 16 sets of 4,097 sampled images, mainly), the first frame's
+    pipelines 3.1, the late ones 2.1. **ANV gives an allocation of 1 MiB or less a slot of a
+    power-of-two size class in slabs of 2 MiB and more, one slab set per class, kept after a free**:
+    a 4 KiB table costs 2 MiB, a 360 KiB one 4 MiB, a 341 KiB picture a 512 KiB slot; above
+    1.5 MiB an allocation is its own buffer object, exact. Resident memory 113.4 MiB: 29.0 of LLVM
+    and 18.4 of Vulkan drivers loaded for nothing (DR-67), 48 of heap in use.
+  - Tests: `ledger` and `procfs` unit tests (counting and giving back; smaps groups).
+
+- **DR-67 — Only the GPU's Vulkan driver is loaded** (`gpu/loader.rs`; the memory audit's largest
+  find, DR-66).
+  - **What was wrong.** The Vulkan loader loads every driver its manifests name to ask each for
+    devices: inside the development shell 26 libraries (the system's Mesa and the shell's, 13
+    each: lavapipe and LLVM among them, drivers for Apple, Qualcomm, Broadcom, Arm, Imagination,
+    AMD, Nvidia and virtual hardware). That was 47 MiB of the proof's 113 MiB resident and, in a C
+    probe, 157 ms of instance creation and enumeration against 13 ms with one driver.
+  - **Now.** The kernel driver of the render node in use (the KMS host's node; else every render
+    node, the boot display's first) names the Mesa driver (`library_for`: i915 and xe → Intel's,
+    amdgpu and radeon → RADV, nouveau, msm, v3d and vc4, panfrost and panthor, asahi, virtio_gpu,
+    powervr, nvidia). The manifests are read where the loader documents it looks
+    (`$XDG_CONFIG_HOME`, `$XDG_CONFIG_DIRS`, `/etc`, `$XDG_DATA_HOME`, `$XDG_DATA_DIRS`, with the
+    loader's defaults); nothing of a distribution's paths is written in the code. The first
+    manifest of that driver is loaded and its `vk_icdGetInstanceProcAddr` given to the loader's
+    direct driver loading in exclusive mode; layers still load. The instance's extensions are not
+    listed beforehand (listing them loads every driver): the loader's version (1.3.235) says
+    whether it has direct loading.
+  - **Never without a GPU.** Every driver the loader finds is used, as before: when the
+    environment names drivers (`VK_DRIVER_FILES`, `VK_ICD_FILENAMES`, `VK_ADD_DRIVER_FILES`,
+    `VK_LOADER_DRIVERS_SELECT`, `VK_LOADER_DRIVERS_DISABLE`: lavapipe runs keep working);
+    `LINCE_STAGE_VULKAN_DRIVER=loader`; no manifest of the GPU's driver where the loader documents
+    it looks (NixOS outside a development shell: its drivers sit in the loader's built-in directory,
+    which no variable names; the fallback then loads them all); the chosen driver gives no suitable
+    device or fails to create one. `LINCE_STAGE_VULKAN_DRIVER=<manifest or library>` loads one
+    driver (`lavapipe.sh` with `LVP_DIRECT=1` runs lavapipe that way, under validation).
+    `DeviceInfo::driver_loading` and the proof's `device.driver_loading` record which.
+  - **The driver chosen** is the first manifest in the loader's documented order: inside the
+    development shell the shell's Mesa (26.1.2), the same ANV every earlier figure used (the
+    loader had enumerated it first).
+  - **Measured** (exploratory, not under the lock, H1 at one output on the GPU, the same binary):
+    resident 113.4 → 68.1 MiB (LLVM 29.0 → 0, Vulkan drivers 18.4 → 4.7); GPU memory unchanged
+    (95.5 MiB). Start-up: below, with the pipeline cache.
+  - Tests: `loader` unit tests (the kernel drivers' map, manifests absolute, relative and bare, a
+    broken one, the search directories); lavapipe with GPU-assisted validation through both paths
+    (`LVP_DIRECT=1`: only lavapipe and the layer mapped); the GPU through both.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

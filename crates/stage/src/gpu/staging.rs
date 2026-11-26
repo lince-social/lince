@@ -91,7 +91,7 @@ pub struct StagingRing {
 impl StagingRing {
     pub fn new(gpu: &Gpu) -> GpuResult<StagingRing> {
         let usage = vk::BufferUsageFlags::UNIFORM_BUFFER | vk::BufferUsageFlags::INDIRECT_BUFFER | vk::BufferUsageFlags::TRANSFER_SRC;
-        let buffer = Buffer::new(gpu, STAGING_BYTES, usage, MemoryKind::HostWrite)?;
+        let buffer = Buffer::with_owner(gpu, STAGING_BYTES, usage, MemoryKind::HostWrite, super::ledger::Owner::Staging)?;
         Ok(StagingRing { buffer, cursor: RingCursor::new(RING_BYTES), frames: VecDeque::with_capacity(16), frame_start: 0 })
     }
 
@@ -125,6 +125,10 @@ impl StagingRing {
     /// The frame built since `begin_frame` was submitted with this serial.
     pub fn commit_frame(&mut self, serial: u64) {
         self.frames.push_back((serial, self.cursor.head()));
+        // The most the frames in flight have held at once, and the most one frame took (render's
+        // memory audit, DR-66).
+        super::ledger::STAGING_PEAK.fetch_max(self.cursor.in_use(), std::sync::atomic::Ordering::Relaxed);
+        super::ledger::STAGING_FRAME_PEAK.fetch_max(self.frame_bytes(), std::sync::atomic::Ordering::Relaxed);
     }
 
     /// The frame built since `begin_frame` was not submitted: its allocations are dropped.

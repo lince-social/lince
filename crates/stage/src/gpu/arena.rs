@@ -90,7 +90,7 @@ impl Gpu {
     /// Creates one arena block: a persistently mapped storage buffer of 131,072 prims, and the
     /// exclusive right to write it.
     pub fn create_arena_block(&self) -> GpuResult<(ArenaBlock, BlockGrant)> {
-        let buffer = Arc::new(Buffer::new(self, BLOCK_BYTES, vk::BufferUsageFlags::STORAGE_BUFFER, MemoryKind::HostWrite)?);
+        let buffer = Arc::new(Buffer::with_owner(self, BLOCK_BYTES, vk::BufferUsageFlags::STORAGE_BUFFER, MemoryKind::HostWrite, super::ledger::Owner::Arena)?);
         Ok((ArenaBlock { buffer: buffer.clone() }, BlockGrant::new(Arc::new(GpuBlockMemory { buffer }))))
     }
 }
@@ -137,7 +137,7 @@ impl Gpu {
     /// it.
     pub fn create_mapped_table<T: Pod>(&self, capacity: u32) -> GpuResult<(MappedTable, TableWriter<T>)> {
         let bytes = capacity as u64 * size_of::<T>() as u64;
-        let buffer = Arc::new(Buffer::new(self, bytes.max(16), vk::BufferUsageFlags::STORAGE_BUFFER, MemoryKind::HostWrite)?);
+        let buffer = Arc::new(Buffer::with_owner(self, bytes.max(16), vk::BufferUsageFlags::STORAGE_BUFFER, MemoryKind::HostWrite, super::ledger::Owner::AppendTables)?);
         let writer = TableWriter::new(Arc::new(GpuTableMemory { buffer: buffer.clone() }), capacity);
         Ok((MappedTable { buffer, capacity }, writer))
     }

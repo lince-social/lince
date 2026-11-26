@@ -135,6 +135,83 @@ pub fn drm_clients() -> Vec<DrmClient> {
     out
 }
 
+/// Resident memory by what is mapped (`/proc/self/smaps`), KiB per group: the program, the Vulkan
+/// driver and layers, LLVM, the rest of Mesa and the loader, libc, other libraries, fonts, the
+/// heap and anonymous mappings (the allocator's arenas and large blocks), thread stacks
+/// (render's memory audit, DR-66). The groups of `scripts/memory.py`, which reads any process.
+pub fn resident_by_group() -> Vec<(&'static str, u64)> {
+    let Ok(text) = std::fs::read_to_string("/proc/self/smaps") else {
+        return Vec::new();
+    };
+    let exe = std::fs::read_link("/proc/self/exe").ok();
+    parse_smaps_groups(&text, exe.as_deref().and_then(|p| p.to_str()))
+}
+
+/// The group of one mapping by its path (empty for an anonymous mapping).
+fn mapping_group(path: &str, exe: Option<&str>) -> &'static str {
+    if path.is_empty() || path.starts_with("[anon:") {
+        return "anonymous";
+    }
+    if path == "[heap]" {
+        return "heap";
+    }
+    if path.starts_with("[stack") {
+        return "stacks";
+    }
+    if path.starts_with('[') {
+        return "kernel";
+    }
+    if path.starts_with("/dev/dri") {
+        return "gpu mappings";
+    }
+    if path.starts_with("/memfd:") || path.starts_with("/dev/shm") {
+        return "memfd and shm";
+    }
+    if exe == Some(path) {
+        return "binary";
+    }
+    let base = path.rsplit('/').next().unwrap_or(path);
+    if base.starts_with("libvulkan_") || base.starts_with("libVkLayer") {
+        "vulkan driver and layers"
+    } else if base.starts_with("libLLVM") || base.starts_with("libclang") {
+        "llvm"
+    } else if ["libgallium", "libdrm", "libvulkan.so", "libwayland", "libxkbcommon", "libexpat", "libz.so", "libzstd", "libelf", "libxcb", "libX11", "libsensors"].iter().any(|p| base.starts_with(p)) {
+        "mesa, loader, wayland and their libraries"
+    } else if ["libc.so", "libm.so", "libstdc++", "libgcc_s", "ld-linux"].iter().any(|p| base.starts_with(p)) {
+        "libc and runtime"
+    } else if [".ttf", ".otf", ".ttc"].iter().any(|e| base.ends_with(e)) {
+        "fonts"
+    } else if base.contains(".so") {
+        "other shared libraries"
+    } else {
+        "other files"
+    }
+}
+
+/// Sums `Rss` of every mapping of an smaps text by group, largest first.
+pub fn parse_smaps_groups(text: &str, exe: Option<&str>) -> Vec<(&'static str, u64)> {
+    let mut groups: Vec<(&'static str, u64)> = Vec::new();
+    let mut current = "anonymous";
+    for line in text.lines() {
+        let mut fields = line.split_whitespace();
+        let Some(first) = fields.next() else {
+            continue;
+        };
+        if let Some(kib) = first.strip_prefix("Rss:").map(|_| fields.next().and_then(|v| v.parse::<u64>().ok()).unwrap_or(0)) {
+            match groups.iter_mut().find(|(g, _)| *g == current) {
+                Some((_, v)) => *v += kib,
+                None => groups.push((current, kib)),
+            }
+        } else if first.contains('-') && first.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') {
+            // A mapping's first line: range, permissions, offset, device, inode, then the path.
+            let path = line.split_whitespace().skip(5).collect::<Vec<_>>().join(" ");
+            current = mapping_group(&path, exe);
+        }
+    }
+    groups.sort_by_key(|(_, v)| std::cmp::Reverse(*v));
+    groups
+}
+
 /// The GPU's whole-device counters: milliseconds spent in its deepest idle state (RC6) since boot
 /// and its clock now (MHz), from the first DRM card that reports them. `None` without them.
 pub fn gpu_idle_ms_and_mhz() -> Option<(u64, u32)> {
@@ -178,5 +255,27 @@ mod tests {
         assert_eq!(c.shared_kib, 16 * 1024);
         assert!(parse_drm_fdinfo("pos:\t0\nflags:\t0\n").is_none(), "not a DRM file");
         assert_eq!(fdinfo_kib("2048"), 2, "no unit: bytes");
+    }
+
+    #[test]
+    fn groups_resident_memory_by_mapping() {
+        let text = "55d0c0000000-55d0c0100000 r-xp 00000000 00:1f 123 /bin/stage-proof\nSize: 1024 kB\nRss: 800 kB\n\
+                    7f00-7f10 rw-p 00000000 00:00 0 \nRss: 300 kB\n\
+                    7f20-7f30 r-xp 00000000 00:1f 9 /nix/store/x-mesa/lib/libvulkan_intel.so\nRss: 400 kB\n\
+                    7f40-7f50 r--p 00000000 00:1f 9 /nix/store/y-llvm/lib/libLLVM.so.21.1\nRss: 900 kB\n\
+                    7f60-7f70 rw-p 00000000 00:00 0 [heap]\nRss: 50 kB\n\
+                    7f80-7f90 rw-p 00000000 00:00 0 [stack]\nRss: 8 kB\n\
+                    7fa0-7fb0 rw-p 00000000 00:00 0 \nRss: 200 kB\n";
+        let g = parse_smaps_groups(text, Some("/bin/stage-proof"));
+        let get = |name: &str| g.iter().find(|(n, _)| *n == name).map_or(0, |(_, v)| *v);
+        assert_eq!(get("llvm"), 900);
+        assert_eq!(get("binary"), 800);
+        assert_eq!(get("anonymous"), 500, "both anonymous mappings");
+        assert_eq!(get("vulkan driver and layers"), 400);
+        assert_eq!(get("heap"), 50);
+        assert_eq!(get("stacks"), 8);
+        assert_eq!(g[0].0, "llvm", "largest first");
+        let h = crate::gpu::ledger::heap();
+        assert!(h.in_use_kib > 0);
     }
 }

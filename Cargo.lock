@@ -9864,6 +9864,7 @@ version = "0.1.0"
 dependencies = [
  "ash",
  "bytemuck",
+ "libloading",
  "lince-scene",
  "lince-wire",
  "lince-world",

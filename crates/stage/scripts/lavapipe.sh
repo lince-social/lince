@@ -19,6 +19,9 @@ export VK_LAYER_PATH=${LVP_LAYERS:-/nix/store/dmbsm2kdcnnzyx5hwip3r3xkbkplrvb4-v
 export VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation
 export VK_LAYER_GPUAV_ENABLE=1
 [ -e "$VK_DRIVER_FILES" ] || { echo "no lavapipe ICD at $VK_DRIVER_FILES (set LVP_ICD)"; exit 2; }
+# LVP_DIRECT=1: lavapipe through the Stage's own direct driver loading (render's DR-67) instead of
+# the loader's VK_DRIVER_FILES, so that path runs under validation too.
+if [ -n "${LVP_DIRECT:-}" ]; then export LINCE_STAGE_VULKAN_DRIVER=$VK_DRIVER_FILES; unset VK_DRIVER_FILES; fi
 report() {  # report <name> <exit code> <output file>
   local all other
   all=$(grep -c 'Validation Error' "$3")

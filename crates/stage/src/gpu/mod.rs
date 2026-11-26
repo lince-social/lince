@@ -19,6 +19,8 @@ pub mod device;
 pub mod fence;
 pub mod frame;
 pub mod freq;
+pub mod ledger;
+pub(crate) mod loader;
 pub mod memory;
 pub mod pipelines;
 pub mod producer;

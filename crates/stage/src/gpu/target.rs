@@ -53,7 +53,7 @@ pub struct OffscreenTarget {
 
 impl OffscreenTarget {
     pub fn new(gpu: &Gpu, width: u32, height: u32) -> GpuResult<OffscreenTarget> {
-        let image = Image::new(gpu, width, height, 1, false, SDR_FORMAT, vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_SRC)?;
+        let image = Image::new(gpu, width, height, 1, false, SDR_FORMAT, vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_SRC, super::ledger::Owner::Targets)?;
         Ok(OffscreenTarget { image })
     }
 
@@ -84,7 +84,7 @@ impl OffscreenTarget {
         let dev = &shared.device;
         let (w, h) = self.size();
         let bytes = w as u64 * h as u64 * 4;
-        let buffer = Buffer::new(gpu, bytes, vk::BufferUsageFlags::TRANSFER_DST, MemoryKind::HostRead)?;
+        let buffer = Buffer::with_owner(gpu, bytes, vk::BufferUsageFlags::TRANSFER_DST, MemoryKind::HostRead, super::ledger::Owner::Other)?;
         let range = vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::COLOR, base_mip_level: 0, level_count: 1, base_array_layer: 0, layer_count: 1 };
 
         let pool_info = vk::CommandPoolCreateInfo::default().queue_family_index(shared.queue_family).flags(vk::CommandPoolCreateFlags::TRANSIENT);

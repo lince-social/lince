@@ -242,7 +242,7 @@ impl Gfx {
     /// Host memory for a shared-memory window's rows.
     pub fn upload_mem(&self, len: usize) -> GpuResult<super::windows::UploadMem> {
         match self {
-            Gfx::Vulkan(v) => Ok(super::windows::UploadMem::Gpu(crate::gpu::UploadBuffer::new(&v.gpu, len)?)),
+            Gfx::Vulkan(v) => Ok(super::windows::UploadMem::Gpu(crate::gpu::UploadBuffer::new(&v.gpu, len, crate::gpu::ledger::Owner::WindowUploads)?)),
             Gfx::Null(_) => Ok(super::windows::UploadMem::Plain(vec![0; len])),
         }
     }

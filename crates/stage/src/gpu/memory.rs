@@ -2,6 +2,7 @@
 //! staging ring, the atlas, targets), so each gets its own allocation; no sub-allocator.
 
 use super::device::DeviceShared;
+use super::ledger::{Counted, Owner};
 use super::{Gpu, GpuError, GpuResult, VkCtx};
 use ash::vk;
 use std::ptr::NonNull;
@@ -52,6 +53,8 @@ pub struct Buffer {
     memory: vk::DeviceMemory,
     size: u64,
     mapped: Option<NonNull<u8>>,
+    /// The allocation in the ledger of GPU memory (render's DR-66).
+    _counted: Counted,
 }
 
 // SAFETY: the handles are plain identifiers. The mapped pointer is only dereferenced through
@@ -68,7 +71,16 @@ impl std::fmt::Debug for Buffer {
 }
 
 impl Buffer {
+    /// A buffer counted in the ledger by where it was asked for: the 3D world's code as
+    /// [`Owner::World`], anything else as [`Owner::Other`]. The Stage's own owners use
+    /// [`Buffer::with_owner`].
+    #[track_caller]
     pub fn new(gpu: &Gpu, size: u64, usage: vk::BufferUsageFlags, kind: MemoryKind) -> GpuResult<Buffer> {
+        Self::with_owner(gpu, size, usage, kind, Owner::of_caller(std::panic::Location::caller()))
+    }
+
+    /// A buffer counted in the ledger under `owner` (render's DR-66).
+    pub fn with_owner(gpu: &Gpu, size: u64, usage: vk::BufferUsageFlags, kind: MemoryKind, owner: Owner) -> GpuResult<Buffer> {
         let shared = gpu.shared.clone();
         let dev = &shared.device;
         let info = vk::BufferCreateInfo::default().size(size).usage(usage).sharing_mode(vk::SharingMode::EXCLUSIVE);
@@ -104,7 +116,7 @@ impl Buffer {
             Ok((memory, mapped))
         })();
         match result {
-            Ok((memory, mapped)) => Ok(Buffer { shared, handle, memory, size, mapped }),
+            Ok((memory, mapped)) => Ok(Buffer { shared, handle, memory, size, mapped, _counted: Counted::new(owner, req.size) }),
             Err(e) => {
                 // SAFETY: the buffer was never used.
                 unsafe { dev.destroy_buffer(handle, None) };
@@ -162,6 +174,8 @@ pub struct Image {
     /// Mip levels; the view covers all of them.
     pub levels: u32,
     pub(crate) format: vk::Format,
+    /// The allocation in the ledger of GPU memory (render's DR-66).
+    counted: Counted,
 }
 
 impl std::fmt::Debug for Image {
@@ -171,18 +185,20 @@ impl std::fmt::Debug for Image {
 }
 
 impl Image {
-    /// Creates a 2D image (`array == false`) or a 2D array image with `layers` layers.
-    pub fn new(gpu: &Gpu, width: u32, height: u32, layers: u32, array: bool, format: vk::Format, usage: vk::ImageUsageFlags) -> GpuResult<Image> {
-        Self::create(gpu, width, height, layers, 1, array, format, usage)
+    /// Creates a 2D image (`array == false`) or a 2D array image with `layers` layers, counted in
+    /// the ledger under `owner`.
+    #[allow(clippy::too_many_arguments, reason = "the fields of one image description and its owner")]
+    pub fn new(gpu: &Gpu, width: u32, height: u32, layers: u32, array: bool, format: vk::Format, usage: vk::ImageUsageFlags, owner: Owner) -> GpuResult<Image> {
+        Self::create(gpu, width, height, layers, 1, array, format, usage, owner)
     }
 
     /// Creates a 2D image with `levels` mip levels (a picture whose mips are uploaded).
-    pub fn with_levels(gpu: &Gpu, width: u32, height: u32, levels: u32, format: vk::Format, usage: vk::ImageUsageFlags) -> GpuResult<Image> {
-        Self::create(gpu, width, height, 1, levels.max(1), false, format, usage)
+    pub fn with_levels(gpu: &Gpu, width: u32, height: u32, levels: u32, format: vk::Format, usage: vk::ImageUsageFlags, owner: Owner) -> GpuResult<Image> {
+        Self::create(gpu, width, height, 1, levels.max(1), false, format, usage, owner)
     }
 
-    #[allow(clippy::too_many_arguments, reason = "the fields of one image description")]
-    fn create(gpu: &Gpu, width: u32, height: u32, layers: u32, levels: u32, array: bool, format: vk::Format, usage: vk::ImageUsageFlags) -> GpuResult<Image> {
+    #[allow(clippy::too_many_arguments, reason = "the fields of one image description and its owner")]
+    fn create(gpu: &Gpu, width: u32, height: u32, layers: u32, levels: u32, array: bool, format: vk::Format, usage: vk::ImageUsageFlags, owner: Owner) -> GpuResult<Image> {
         let shared = gpu.shared.clone();
         let dev = &shared.device;
         let info = vk::ImageCreateInfo::default()
@@ -233,7 +249,7 @@ impl Image {
             }
         })();
         match result {
-            Ok((memory, view)) => Ok(Image { shared, handle, view, memory, width, height, layers, levels, format }),
+            Ok((memory, view)) => Ok(Image { shared, handle, view, memory, width, height, layers, levels, format, counted: Counted::new(owner, req.size) }),
             Err(e) => {
                 // SAFETY: the image was never used.
                 unsafe { dev.destroy_image(handle, None) };
@@ -244,13 +260,18 @@ impl Image {
 }
 
 impl Image {
-    /// Takes the image, its memory and its view out of the wrapper; the caller destroys them.
-    pub(crate) fn into_parts(self) -> (vk::Image, vk::DeviceMemory, vk::ImageView) {
+    /// Takes the image, its memory and its view out of the wrapper, with its place in the ledger;
+    /// the caller destroys them and drops the count with the memory.
+    pub(crate) fn into_parts(self) -> (vk::Image, vk::DeviceMemory, vk::ImageView, Counted) {
         let this = std::mem::ManuallyDrop::new(self);
-        // SAFETY: `this` is never dropped or used again, so moving the `Arc` out of it once is
-        // the only access; it is dropped here, which releases the wrapper's device reference.
-        drop(unsafe { std::ptr::read(&this.shared) });
-        (this.handle, this.memory, this.view)
+        // SAFETY: `this` is never dropped or used again, so moving the `Arc` and the count out of
+        // it once each is the only access; the `Arc` is dropped here, which releases the
+        // wrapper's device reference, and the count moves to the caller.
+        let counted = unsafe {
+            drop(std::ptr::read(&this.shared));
+            std::ptr::read(&this.counted)
+        };
+        (this.handle, this.memory, this.view, counted)
     }
 }
 

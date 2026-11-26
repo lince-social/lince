@@ -337,7 +337,7 @@ fn prepare(gpu: Option<&crate::gpu::Gpu>, job: &Job) -> Result<(UploadMem, Optio
     let (mut mem, tex) = match gpu {
         Some(gpu) => {
             let tex = ImageTexture::new(gpu, w, h, job.levels).map_err(|e| e.to_string())?;
-            let buf = crate::gpu::UploadBuffer::new(gpu, len).map_err(|e| e.to_string())?;
+            let buf = crate::gpu::UploadBuffer::new(gpu, len, crate::gpu::ledger::Owner::PictureUploads).map_err(|e| e.to_string())?;
             (UploadMem::Gpu(buf), Some(tex))
         }
         None => (UploadMem::Plain(vec![0; len]), None),

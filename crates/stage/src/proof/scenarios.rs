@@ -296,12 +296,49 @@ pub struct Resources {
     /// The GPU's RC6 residency (ms since boot) and its clock (MHz).
     gpu_idle: Option<(u64, u32)>,
     image_bytes: u64,
+    /// The GPU layer's allocations by owner (render's DR-66).
+    ledger: Vec<crate::gpu::ledger::OwnerUse>,
+    /// The allocator's heap and resident memory by mapping (DR-66).
+    heap: crate::gpu::ledger::HeapStat,
+    groups: Vec<(&'static str, u64)>,
 }
 
 impl Resources {
     pub fn now(status: Option<&StageStatus>) -> Resources {
-        Resources { t: now_ns(), mem: procfs::memory(), drm: procfs::drm_clients(), gpu_idle: procfs::gpu_idle_ms_and_mhz(), image_bytes: status.map_or(0, |s| s.image_bytes.load(Ordering::Relaxed)) }
+        Resources {
+            t: now_ns(),
+            mem: procfs::memory(),
+            drm: procfs::drm_clients(),
+            gpu_idle: procfs::gpu_idle_ms_and_mhz(),
+            image_bytes: status.map_or(0, |s| s.image_bytes.load(Ordering::Relaxed)),
+            ledger: crate::gpu::ledger::snapshot(),
+            heap: crate::gpu::ledger::heap(),
+            groups: procfs::resident_by_group(),
+        }
     }
+}
+
+/// The memory audit's fields of one instant (render's DR-66): the GPU layer's allocations by
+/// owner, what the kernel accounts to the Stage's device beyond them (the driver's own: its pools,
+/// command batches, descriptor pools, shader binaries, a nested host's swapchain), resident memory
+/// by mapping and the allocator's heap. `stage_drm` names the DRM clients of the Stage's device.
+pub fn memory_audit_fields(r: &Resources, stage_drm: &[u64]) -> Value {
+    let mib = |bytes: u64| round(bytes as f64 / (1024.0 * 1024.0), 2);
+    let mut owners = serde_json::Map::new();
+    for u in &r.ledger {
+        owners.insert(u.owner.name().into(), json!({ "mib": mib(u.bytes), "peak_mib": mib(u.peak_bytes), "count": u.count, "allocations": u.allocations }));
+    }
+    let ours = crate::gpu::ledger::stage_device_bytes(&r.ledger);
+    let device_kib: u64 = r.drm.iter().filter(|c| stage_drm.contains(&c.id)).map(|c| c.total_kib).sum();
+    let groups: serde_json::Map<String, Value> = r.groups.iter().map(|(g, kib)| ((*g).to_owned(), Value::from(round(*kib as f64 / 1024.0, 1)))).collect();
+    json!({
+        "gpu_by_owner": owners,
+        "gpu_ledger_stage_device_mib": mib(ours),
+        "gpu_driver_own_mib": mib((device_kib * 1024).saturating_sub(ours)),
+        "staging_peak_mib": { "in_flight": mib(crate::gpu::ledger::STAGING_PEAK.load(Ordering::Relaxed)), "one_frame": mib(crate::gpu::ledger::STAGING_FRAME_PEAK.load(Ordering::Relaxed)) },
+        "resident_by_mapping_mib": groups,
+        "heap_mib": { "in_use": round(r.heap.in_use_kib as f64 / 1024.0, 1), "free_in_arenas": round(r.heap.free_kib as f64 / 1024.0, 1), "large_blocks": round(r.heap.mapped_blocks_kib as f64 / 1024.0, 1) },
+    })
 }
 
 fn sample(rig: &Rig) -> Sample {
@@ -352,7 +389,8 @@ pub fn resource_fields(a: &Resources, b: &Resources, stage_drm: &[u64]) -> Value
             },
             "gpu_all_devices_of_the_process_mib": { "total_end": mib(sum(b, false, &|c| c.total_kib)), "resident_end": mib(sum(b, false, &|c| c.resident_kib)) },
             "pictures_mib_end": round(b.image_bytes as f64 / (1024.0 * 1024.0), 1),
-            "notes": "Resident memory includes the GPU buffers the process has mapped (an integrated GPU's memory is system memory). GPU memory is the kernel's per-client accounting (DRM fdinfo).",
+            "audit_end": memory_audit_fields(b, stage_drm),
+            "notes": "GPU memory is the kernel's per-client accounting (DRM fdinfo); on i915 the GPU's buffers are mapped without counting in resident memory, which is the process's own pages. audit_end splits both by owner (render's DR-66).",
         },
         "gpu_busy": {
             "stage_device_render_engine_share": busy(true),
@@ -617,7 +655,10 @@ fn describe(rig: &Rig, scenario: &str) -> serde_json::Map<String, Value> {
     if !rig.info.host_info.is_null() {
         m.insert("host_info".into(), rig.info.host_info.clone());
     }
-    m.insert("device".into(), json!({ "name": rig.info.device.name, "api": rig.info.device.api_version, "timestamp_period_ns": rig.info.device.timestamp_period_ns, "queue_priority": rig.info.device.queue_priority }));
+    m.insert(
+        "device".into(),
+        json!({ "name": rig.info.device.name, "api": rig.info.device.api_version, "driver_version": rig.info.device.driver_version, "driver_loading": rig.info.device.driver_loading, "timestamp_period_ns": rig.info.device.timestamp_period_ns, "queue_priority": rig.info.device.queue_priority }),
+    );
     m.insert(
         "outputs".into(),
         Value::Array(

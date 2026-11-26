@@ -26,6 +26,8 @@ struct Slot {
     fence: vk::Fence,
     /// Rendered at least once (later frames take it back from the foreign queue family).
     used: bool,
+    /// The exported image's memory in the ledger (render's DR-66).
+    _counted: super::ledger::Counted,
 }
 
 /// A program with `n` dmabufs of one size, rendering on its own device.
@@ -94,7 +96,7 @@ impl SyntheticProducer {
         let pool_info = vk::CommandPoolCreateInfo::default().queue_family_index(shared.queue_family).flags(vk::CommandPoolCreateFlags::RESET_COMMAND_BUFFER);
         // SAFETY: valid create info; destroyed in Drop.
         let pool = unsafe { dev.create_command_pool(&pool_info, None) }.ctx("vkCreateCommandPool")?;
-        let block = super::Buffer::new(&gpu, (BLOCK * BLOCK * 4) as u64, vk::BufferUsageFlags::TRANSFER_SRC, super::memory::MemoryKind::HostWrite)?;
+        let block = super::Buffer::with_owner(&gpu, (BLOCK * BLOCK * 4) as u64, vk::BufferUsageFlags::TRANSFER_SRC, super::memory::MemoryKind::HostWrite, super::ledger::Owner::ProofPrograms)?;
         let fence_fd = ash::khr::external_fence_fd::Device::new(&shared.instance, dev);
         let mem_fd = ash::khr::external_memory_fd::Device::new(&shared.instance, dev);
         let drm = ash::ext::image_drm_format_modifier::Device::new(&shared.instance, dev);
@@ -155,7 +157,7 @@ impl SyntheticProducer {
             let mut exp = vk::ExportFenceCreateInfo::default().handle_types(vk::ExternalFenceHandleTypeFlags::SYNC_FD);
             // SAFETY: valid create info; SYNC_FD export was verified at device selection.
             let fence = unsafe { dev.create_fence(&vk::FenceCreateInfo::default().push_next(&mut exp), None) }.ctx("vkCreateFence")?;
-            this.slots.push(Slot { image, memory, fd, offset: layout.offset as u32, stride: layout.row_pitch as u32, cb, fence, used: false });
+            this.slots.push(Slot { image, memory, fd, offset: layout.offset as u32, stride: layout.row_pitch as u32, cb, fence, used: false, _counted: super::ledger::Counted::new(super::ledger::Owner::ProofPrograms, req.size) });
         }
         Ok(this)
     }
@@ -275,7 +277,7 @@ impl SyntheticProducer {
         let dev = &shared.device;
         let family = shared.queue_family;
         let (w, h) = (self.width, self.height);
-        let buffer = super::Buffer::new(&self.gpu, w as u64 * h as u64 * 4, vk::BufferUsageFlags::TRANSFER_DST, super::memory::MemoryKind::HostRead)?;
+        let buffer = super::Buffer::with_owner(&self.gpu, w as u64 * h as u64 * 4, vk::BufferUsageFlags::TRANSFER_DST, super::memory::MemoryKind::HostRead, super::ledger::Owner::ProofPrograms)?;
         let Some(s) = self.slots.get_mut(i) else {
             return Err(GpuError::Exhausted("producer buffers"));
         };

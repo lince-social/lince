@@ -22,6 +22,8 @@
 #                                             | programs-load (one program window alone and beside a
 #                                               competing GPU load; LOAD_OLD_BIN before/after)
 #                                             | images (suite-mix's pictures rows alone)
+#                                             | memory (DR-66: GPU memory by owner and resident
+#                                               memory by mapping, typical sessions; MEM_OLD_BIN)
 #                                             | livetext (Live text panned at a steady scale, 60 Hz
 #                                               and back to back; LT_OLD_BIN before/after DR-50)
 #                                             | programs-fast (the program-only frame, FAST_OLD_BIN
@@ -188,6 +190,20 @@ for rep in 1 2 3; do
       wrun "s-slow-program-$rep" h1-synthetic --seconds 15 --producer slow
       wrun "s-h2-$rep" h2 --seconds 20
       wrun "s-h2-b2b-$rep" h2 --seconds 8 --unpaced
+      ;;
+    memory)
+      # Render's memory audit (DR-66): GPU memory by owner, the driver's own and resident memory by
+      # mapping at the end of each window (`resources.memory.audit_end`), in typical sessions — H1,
+      # the pictures, a program window alone (480 × 270 and full screen), H1 nested (a window in
+      # Niri: its swapchain) — with the GPU's driver alone (DR-67) and, for H1, with every driver
+      # the loader finds. MEM_OLD_BIN: a binary before, for its totals.
+      wrun "m-h1-$rep" h1-synthetic --seconds 8 --one-output
+      LINCE_STAGE_VULKAN_DRIVER=loader wrun "m-h1-loader-$rep" h1-synthetic --seconds 8 --one-output
+      wrun "m-images-$rep" images --seconds 8 --one-output
+      wrun "m-program-$rep" program --seconds 8 --one-output
+      wrun "m-program-full-$rep" program --seconds 8 --one-output --program-size full
+      wrun_nested "m-h1-nested-$rep" h1-synthetic --seconds 8 --one-output
+      if [ -n "${MEM_OLD_BIN:-}" ]; then bin=$MEM_OLD_BIN wrun "m-h1-old-$rep" h1-synthetic --seconds 8 --one-output; fi
       ;;
     images)
       # suite-mix's pictures rows alone (200 distinct pictures of 256 px at zoom 0.42).

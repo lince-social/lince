@@ -24,6 +24,8 @@ lince-scene = { path = "../scene" }
 lince-world = { path = "../world" }
 # GPU layer
 ash = "=0.38.0"
+# the GPU's Vulkan driver loaded alone (render's DR-67); the version ash already uses
+libloading = "=0.8.9"
 naga = { version = "=30.0.2", features = ["wgsl-in", "spv-out"] }
 bytemuck = { version = "=1.25.2", features = ["derive"] }
 # threads and rings

@@ -19,6 +19,7 @@
 //!   frames, and named by a surface record only once their last copy is recorded.
 
 use super::device::DeviceShared;
+use super::ledger::{Counted, Owner};
 use super::memory::{Buffer, Image, MemoryKind};
 use super::{Gpu, GpuError, GpuResult};
 use crate::surfaces::{DmabufDesc, DmabufFormats, ImportError, drm_format};
@@ -66,7 +67,7 @@ impl std::fmt::Debug for ImageTexture {
 impl ImageTexture {
     /// An sRGB image of `levels` mip levels, written only by copies.
     pub fn new(gpu: &Gpu, width: u32, height: u32, levels: u32) -> GpuResult<ImageTexture> {
-        let image = Image::with_levels(gpu, width.max(1), height.max(1), levels, IMAGE_FORMAT, vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST)?;
+        let image = Image::with_levels(gpu, width.max(1), height.max(1), levels, IMAGE_FORMAT, vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST, Owner::Pictures)?;
         Ok(ImageTexture { image })
     }
 
@@ -165,7 +166,8 @@ pub(crate) fn verify_formats(shared: &DeviceShared) -> BTreeMap<u32, Vec<Verifie
 }
 
 /// Imports a dmabuf as a single-level image with `usage` (sampling for program windows, colour
-/// attachment for capture targets): the image, its memory and a view. The plane fds are
+/// attachment for capture targets): the image, its memory, a view and the import's place in the
+/// ledger (render's DR-66: the program's memory, which the kernel counts to this device too). The plane fds are
 /// duplicated; the descriptor keeps its own. The caller checked format, modifier, planes and size
 /// against what was verified at start-up. Destroys whatever it made on failure.
 pub(crate) fn import_dmabuf_image(
@@ -175,7 +177,7 @@ pub(crate) fn import_dmabuf_image(
     format: vk::Format,
     opaque: bool,
     usage: vk::ImageUsageFlags,
-) -> Result<(vk::Image, vk::DeviceMemory, vk::ImageView), String> {
+) -> Result<(vk::Image, vk::DeviceMemory, vk::ImageView, Counted), String> {
     let dev = &shared.device;
     let layouts: Vec<vk::SubresourceLayout> = desc.planes.iter().map(|p| vk::SubresourceLayout { offset: p.offset as u64, size: 0, row_pitch: p.stride as u64, array_pitch: 0, depth_pitch: 0 }).collect();
     let mut explicit = vk::ImageDrmFormatModifierExplicitCreateInfoEXT::default().drm_format_modifier(desc.modifier).plane_layouts(&layouts);
@@ -198,7 +200,7 @@ pub(crate) fn import_dmabuf_image(
     let image = unsafe { dev.create_image(&info, None) }.map_err(|e| format!("vkCreateImage: {e:?}"))?;
     // The import consumes a duplicate of plane 0's fd: the buffer object. A non-disjoint image
     // binds all its planes from that one object.
-    let result = (|| -> Result<(vk::DeviceMemory, vk::ImageView), String> {
+    let result = (|| -> Result<(vk::DeviceMemory, vk::ImageView, u64), String> {
         let fd: OwnedFd = desc.planes[0].fd.try_clone().map_err(|e| format!("dup: {e}"))?;
         let mut fd_props = vk::MemoryFdPropertiesKHR::default();
         // SAFETY: `fd` is a live dmabuf fd; the call only inspects it.
@@ -237,7 +239,7 @@ pub(crate) fn import_dmabuf_image(
             .subresource_range(vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::COLOR, base_mip_level: 0, level_count: 1, base_array_layer: 0, layer_count: 1 });
         // SAFETY: the image is bound and the range lies inside it.
         match unsafe { dev.create_image_view(&view_info, None) } {
-            Ok(v) => Ok((memory, v)),
+            Ok(v) => Ok((memory, v, req.size)),
             Err(e) => {
                 // SAFETY: no view exists; the memory is bound only to the image destroyed below.
                 unsafe { dev.free_memory(memory, None) };
@@ -246,7 +248,7 @@ pub(crate) fn import_dmabuf_image(
         }
     })();
     match result {
-        Ok((memory, view)) => Ok((image, memory, view)),
+        Ok((memory, view, bytes)) => Ok((image, memory, view, Counted::new(Owner::Imported, bytes))),
         Err(e) => {
             // SAFETY: the image was never used.
             unsafe { dev.destroy_image(image, None) };
@@ -278,6 +280,8 @@ struct Texture {
     /// Owned: a copy has been recorded (the image left UNDEFINED). Foreign: it was acquired once
     /// (later acquisitions come from GENERAL).
     initialised: bool,
+    /// The memory in the ledger (render's DR-66); none for an external view.
+    _counted: Option<Counted>,
 }
 
 impl Drop for Texture {
@@ -320,7 +324,7 @@ impl std::fmt::Debug for TextureSet {
 impl TextureSet {
     pub fn new(gpu: &Gpu) -> GpuResult<TextureSet> {
         let shared = gpu.shared.clone();
-        let empty = Image::new(gpu, 1, 1, 1, false, vk::Format::R8G8B8A8_UNORM, vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST)?;
+        let empty = Image::new(gpu, 1, 1, 1, false, vk::Format::R8G8B8A8_UNORM, vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST, Owner::Other)?;
         let mem_fd = shared.info.dmabuf_import.then(|| ash::khr::external_memory_fd::Device::new(&shared.instance, &shared.device));
         let formats = verify_formats(&shared);
         let mut slots = Vec::with_capacity(MAX_TEXTURES as usize);
@@ -367,7 +371,7 @@ impl TextureSet {
     /// past the last frame that samples it, and calls [`TextureSet::drop_texture`] first.
     pub fn place_external(&mut self, view: vk::ImageView, size: [u32; 2]) -> Option<u32> {
         let slot = self.free.pop()?;
-        Some(self.place(slot, Texture { shared: self.shared.clone(), image: vk::Image::null(), view, memory: vk::DeviceMemory::null(), kind: TexKind::External, size, levels: 1, initialised: true }))
+        Some(self.place(slot, Texture { shared: self.shared.clone(), image: vk::Image::null(), view, memory: vk::DeviceMemory::null(), kind: TexKind::External, size, levels: 1, initialised: true, _counted: None }))
     }
 
     /// The view of the empty texture (index 0), for arrays that must name something everywhere.
@@ -382,8 +386,8 @@ impl TextureSet {
             return Err(img);
         };
         let (size, levels) = (img.size(), img.levels());
-        let (image, memory, view) = img.image.into_parts();
-        Ok(self.place(slot, Texture { shared: self.shared.clone(), image, view, memory, kind: TexKind::Owned, size, levels, initialised: false }))
+        let (image, memory, view, counted) = img.image.into_parts();
+        Ok(self.place(slot, Texture { shared: self.shared.clone(), image, view, memory, kind: TexKind::Owned, size, levels, initialised: false, _counted: Some(counted) }))
     }
 
     fn take_slot(&mut self) -> Result<u32, ImportError> {
@@ -420,7 +424,7 @@ impl TextureSet {
         }
         let slot = self.take_slot()?;
         match import_dmabuf_image(&self.shared, &mem_fd, desc, format, opaque, vk::ImageUsageFlags::SAMPLED) {
-            Ok((image, memory, view)) => Ok(self.place(slot, Texture { shared: self.shared.clone(), image, view, memory, kind: TexKind::Foreign, size: [desc.width, desc.height], levels: 1, initialised: false })),
+            Ok((image, memory, view, counted)) => Ok(self.place(slot, Texture { shared: self.shared.clone(), image, view, memory, kind: TexKind::Foreign, size: [desc.width, desc.height], levels: 1, initialised: false, _counted: Some(counted) })),
             Err(e) => {
                 self.free.push(slot);
                 Err(ImportError::Device(e))
@@ -432,14 +436,14 @@ impl TextureSet {
     pub fn create_owned(&mut self, gpu: &Gpu, width: u32, height: u32, fourcc: u32) -> GpuResult<u32> {
         let (format, opaque) = vk_format(fourcc).ok_or(GpuError::Missing(format!("format {fourcc:#010x}")))?;
         let slot = self.free.pop().ok_or(GpuError::Exhausted("texture slots"))?;
-        let img = match Image::new(gpu, width.max(1), height.max(1), 1, false, format, vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST) {
+        let img = match Image::new(gpu, width.max(1), height.max(1), 1, false, format, vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST, Owner::WindowCopies) {
             Ok(i) => i,
             Err(e) => {
                 self.free.push(slot);
                 return Err(e);
             }
         };
-        let (image, memory, view) = img.into_parts();
+        let (image, memory, view, counted) = img.into_parts();
         let view = if opaque {
             // A view that reads alpha as one: XRGB and XBGR ignore their fourth byte.
             let dev = &self.shared.device;
@@ -463,7 +467,7 @@ impl TextureSet {
         } else {
             view
         };
-        Ok(self.place(slot, Texture { shared: self.shared.clone(), image, view, memory, kind: TexKind::Owned, size: [width, height], levels: 1, initialised: false }))
+        Ok(self.place(slot, Texture { shared: self.shared.clone(), image, view, memory, kind: TexKind::Owned, size: [width, height], levels: 1, initialised: false, _counted: Some(counted) }))
     }
 
     /// Drops texture `tex` once frame `last_submitted` (the newest that may sample it) has
@@ -511,8 +515,10 @@ impl std::fmt::Debug for UploadBuffer {
 unsafe impl Send for UploadBuffer {}
 
 impl UploadBuffer {
-    pub fn new(gpu: &Gpu, len: usize) -> GpuResult<UploadBuffer> {
-        let buffer = Buffer::new(gpu, len.max(4) as u64, vk::BufferUsageFlags::TRANSFER_SRC, MemoryKind::HostWrite)?;
+    /// A mapped buffer of `len` bytes, counted in the ledger under `owner` (pictures' or windows'
+    /// uploads).
+    pub fn new(gpu: &Gpu, len: usize, owner: Owner) -> GpuResult<UploadBuffer> {
+        let buffer = Buffer::with_owner(gpu, len.max(4) as u64, vk::BufferUsageFlags::TRANSFER_SRC, MemoryKind::HostWrite, owner)?;
         let base = buffer.mapped().ok_or(GpuError::Missing("a host-visible upload buffer".into()))?;
         Ok(UploadBuffer { buffer, base, len })
     }

@@ -2199,6 +2199,29 @@ differently from what it says; **interim** something that stands in until a late
     it, the previews between (a z-range on the overlay view, the shell's), with Overview's buttons
     in an element above its list; proposed to main and Elements.
   - **Not handled:** a spatial workspace previews flat (its rows as they lie on the canvas).
+  - **Measured** (`preview_gpu::measure_previews_at_overviews_sizes`, ignored). 26 November
+    18:24–18:26, the measuring lock held, quiet for 30 s after 30 s, load 1.6–2.3, package 100 °C,
+    GPU 8 % busy (the owner's desktop); headless 1920 × 1080 at 60 Hz; an element filling the
+    output over an empty canvas, five workspaces of 1,000 cards drawn as their proxies (no
+    Content) and 2,000 links each; `target/next-shell/bins/preview_gpu-de58d258`, fast profile,
+    from a clean snapshot of de58d258, its tree beside it; three runs, median [range] of the
+    per-run p50; results in `target/next-shell/measure/previews-1126/`.
+
+    | 120 whole redraws at 60 Hz (the list scrolling) | Late | Compose CPU p50 ms | GPU p50 ms | Per preview |
+    | --- | --- | --- | --- | --- |
+    | No preview | 0, 1, 0 | 0.137 [0.135–0.161] | 1.12 [1.06–1.15] | — |
+    | 1 of 768 × 432 (the product's largest) | 1, 0, 0 | 0.156 [0.149–0.166] | 1.35 [1.32–1.37] | 0.02 CPU, 0.22 GPU |
+    | 4 of 768 × 432 | 0, 0, 1 | 0.176 [0.167–0.178] | 1.59 [1.46–1.70] | 0.01 CPU, 0.12 GPU |
+    | 1 of 960 × 180 (Overview's card today) | 0, 0, 0 | 0.140 [0.138–0.169] | 1.19 [1.12–1.28] | 0.003 CPU, 0.07 GPU |
+    | 5 of 960 × 180 | 0, 0, 1 | 0.167 [0.147–0.215] | 1.27 [1.27–1.40] | 0.006 CPU, 0.03 GPU |
+
+    A preview costs the Stage's CPU microseconds and the GPU 0.03–0.22 ms of a whole redraw at
+    1080p (its pixels and its proxies); no phase had two late frames in a row, the baseline's
+    lateness included. The frame that first shows a set (each previewed workspace's 3,000 prims
+    encoded) took 0.25–0.44 ms of CPU and 0.5–1.8 ms of GPU, never late. A card moving in one of
+    four previewed workspaces each frame, with nothing else redrawn: CPU 0.40 ms [0.40–0.43] (the
+    1,000-row workspace's view classified again for the moved row, as on a canvas), GPU 0.14 ms
+    [0.13–0.15] — only the preview's rectangle is redrawn.
   - Tests: `previews_null` (B fitted into the rectangle at 0.3, centred, its three cards drawn, on
     top of the output's views, no demand for them, a press over it reaching the element; the
     element moved and the preview with it; cut by a clip, the camera keeping the mapping; off while

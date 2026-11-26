@@ -125,7 +125,44 @@ fn bench_commits() {
 #[ignore = "diagnosis; run under a profiler"]
 fn diag_commit_among_others() {
     let env = |k: &str, d: usize| std::env::var(k).ok().and_then(|s| s.parse().ok()).unwrap_or(d);
-    commit_loop("diagnosis", 800, 600, (96, 26, 12, 13), env("LINCE_DIAG_OTHERS", 30), env("LINCE_DIAG_COMMITS", 1000));
+    let (others, n) = (env("LINCE_DIAG_OTHERS", 30), env("LINCE_DIAG_COMMITS", 1000));
+    let mut h = Harness::new();
+    let mut keep: Vec<Client> = Vec::new();
+    for _ in 0..others {
+        let mut o = h.client(ClientCaps::none());
+        mapped(&mut h, &mut o, 400, 300);
+        keep.push(o);
+    }
+    let mut c = h.client(ClientCaps::none());
+    let (surface, id) = mapped(&mut h, &mut c, 800, 600);
+    let bufs = [c.shm_buffer(800, 600, 0xff11_2233, 2), c.shm_buffer(800, 600, 0xff44_5566, 3)];
+    let info = PresentInfo { output: h.output, time: Duration::from_millis(1), refresh_ns: 16_666_667, variable_refresh: false, seq: 1, flags: PresentFlags::default() };
+    let mut events = Vec::new();
+    // Only these calls are profiled (callgrind's --toggle-collect='*diag_dispatch*').
+    #[inline(never)]
+    fn diag_dispatch(comp: &mut Compositor, events: &mut Vec<Event>) {
+        comp.dispatch().expect("dispatch");
+        comp.take_events(events);
+    }
+    #[inline(never)]
+    fn diag_answer(comp: &mut Compositor, id: SurfaceId, serial: CommitSerial, buffer: Option<BufferId>, info: &PresentInfo) {
+        comp.presented(id, serial, info);
+        if let Some(b) = buffer {
+            comp.release_buffer(b);
+        }
+        comp.flush();
+    }
+    for i in 0..n {
+        surface.attach(Some(&bufs[i % 2]), 0, 0);
+        surface.damage_buffer(96, 26, 12, 13);
+        surface.frame(&c.qh, FrameTag(i as u32));
+        surface.commit();
+        c.conn.flush().expect("flush");
+        diag_dispatch(&mut h.comp, &mut events);
+        let (serial, buffer) = last_commit(&mut events);
+        diag_answer(&mut h.comp, id, serial, buffer, &info);
+        c.read();
+    }
 }
 
 /// One program among `n`: each program has a mapped 400 × 300 window with one open menu (a

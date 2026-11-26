@@ -72,12 +72,15 @@ def main():
 
 
 
-def classify(csv_path, period_ms=16.667, latch_ms=3.0):
+def classify(csv_path, period_ms=16.667, latch_ms=3.0, callback_with_frame=True):
     """Each refresh the probe missed (an interval over 1.5 periods between presentations), by what
-    the probe saw: its frame callback came late (over half a period after the previous frame was
-    presented), its commit came after the latch (later than a refresh minus `latch_ms` after that
-    presentation), or it committed in time and was still shown a refresh late (the compositor
-    skipped the refresh or missed the latch). Returns counts and the per-frame list."""
+    the probe saw: its frame callback came late, its commit came after the latch (later than a
+    refresh minus `latch_ms` after the previous presentation), or it committed in time and was
+    still shown a refresh late (the compositor skipped the refresh or missed the latch). With
+    render's DR-37 (`callback_with_frame`, from 26 November) a frame callback goes out with the
+    frame that shows the commit, before that frame's vblank: it is late when it comes after the
+    presentation of that frame. Before DR-37 it came after the presentation: late when over half a
+    period after it. Returns counts and the per-frame list."""
     rows = []
     for line in open(csv_path).read().splitlines()[1:]:
         cb, c, p, seq, disc = (int(x) for x in line.split(","))
@@ -91,7 +94,7 @@ def classify(csv_path, period_ms=16.667, latch_ms=3.0):
             continue
         cb_delay = cur[0] - prev[2]
         commit_after = cur[1] - prev[2]
-        if cb_delay > period_ms / 2:
+        if cb_delay > (0.0 if callback_with_frame else period_ms / 2):
             why = "callback late"
         elif commit_after > period_ms - latch_ms:
             why = "commit after latch"
@@ -106,6 +109,8 @@ def classify(csv_path, period_ms=16.667, latch_ms=3.0):
 if __name__ == "__main__":
     if len(sys.argv) > 2 and sys.argv[1] == "--classify":
         import glob as _g
+        # Runs before render's DR-37 (callbacks after the presentation): --callbacks-after.
+        with_frame = "--callbacks-after" not in sys.argv[3:]
         for f in sorted(_g.glob(sys.argv[2] + "/probe-*.frames.csv")):
             # The compositor's real lead, from lince-next's record of the run when there is one
             # (its phases' latch_to_flip_ms p50): a commit later than a period minus it missed
@@ -119,7 +124,7 @@ if __name__ == "__main__":
                     lead = statistics.median(leads)
             except (OSError, ValueError):
                 pass
-            counts, detail = classify(f, latch_ms=lead)
+            counts, detail = classify(f, latch_ms=lead, callback_with_frame=with_frame and "-niri-" not in f)
             print(f"{f.rsplit('/', 1)[-1]} (lead {lead:.2f} ms)", counts)
             for d in detail:
                 print("   ", d)

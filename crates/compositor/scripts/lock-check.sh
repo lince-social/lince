@@ -8,7 +8,10 @@
 #
 # What it checks: the lock activates (pointer over the window, keyboard there after the click);
 # every relative motion of the inner Niri reaches the probe; under the lock the probe gets no
-# absolute motion (lince-next locked the inner Niri's pointer, DS-39); after the release it does.
+# absolute motion (lince-next locked the inner Niri's pointer, DS-39); after the release it does;
+# the pointer leaving for the canvas is the probe's leave (DS-40); the probe's hidden cursor is
+# hidden (no cursor pixels at the pointer in a capture of the inner output). With --confine, the
+# probe confines instead: its motions stay inside its surface, with no leave until it releases.
 #
 # usage: lock-check.sh <out-dir> <lince-next | --direct> [--confine]
 # --direct runs the probe in the inner Niri itself: the baseline, the same program under Niri.
@@ -52,7 +55,7 @@ print(next((w['id'] for w in json.load(sys.stdin) if w.get('pid') == $niri_pid),
   [ -n "$id" ] && NIRI_SOCKET=$outer niri msg action focus-window --id "$id" >/dev/null 2>&1
 fi
 
-probe_args="--seconds 22 --release-after 100"
+probe_args="--seconds 22 --release-after 100 --hide-cursor"
 [ "$mode" = "--confine" ] && probe_args="$probe_args --confine"
 if [ "$next" = "--direct" ]; then
   # The baseline: the probe in the inner Niri itself.
@@ -70,8 +73,20 @@ else
 fi
 
 # The pointer onto the middle of the inner output (lince-next's window, the probe at its centre),
-# a click, then 200 relative motions of (3, 1) at 500 Hz.
-WAYLAND_DISPLAY=$inner "$bin/virtual-pointer" abs 500 500 1000 1000 wait 300 rel 2 0 wait 300 click wait 500 \
-  burst 200 3 1 500 wait 500 > "$out/pointer.jsonl" 2> "$out/pointer.err"
+# a click, 200 relative motions of (3, 1) at 500 Hz, then to a corner of the output (the canvas):
+# the probe hears the pointer leave. The inner output is captured with its cursor before the
+# click (the default arrow over the probe) and while the probe holds the pointer with its cursor
+# hidden.
+vp() { WAYLAND_DISPLAY=$inner "$bin/virtual-pointer" "$@" >> "$out/pointer.jsonl" 2>> "$out/pointer.err"; }
+shot() { WAYLAND_DISPLAY=$inner grim -t ppm -c "$out/$1.ppm" 2>> "$out/grim.err"; }
+vp abs 500 500 1000 1000 wait 300 rel 2 0 wait 300
+shot before-click
+vp click wait 500
+shot held
+vp burst 200 3 1 500 wait 500
+vp abs 20 20 1000 1000 wait 500
+shot left
 wait "$next_pid"
+python3 "$root/crates/compositor/scripts/cursor-crop.py" "$out/before-click.ppm" "$out/held.ppm" > "$out/cursor.json" 2>&1
 tail -1 "$out/probe.jsonl"
+cat "$out/cursor.json"

@@ -227,10 +227,16 @@ def run_nested(kind, args, tag, pan):
         nxt.append("--no-script")
     if cmd:
         nxt += ["--program", cmd]
+    if args.scope:
+        # The high-weight scope `main` asks for measured runs (systemd-run --scope execs the
+        # command, so the pid sampled is lince-next's).
+        nxt = ["systemd-run", "--user", "--scope", "--quiet", "-p", "CPUWeight=1000", "-p", "MemorySwapMax=0",
+               "-p", "MemoryLow=1G", "--"] + nxt
     env = dict(os.environ)
     env["WAYLAND_DISPLAY"] = os.environ.get("WAYLAND_DISPLAY_FOR_STAGE", "wayland-1")
     samples = []  # (time, total ms, stage thread ms, client alive)
     with open(os.path.join(args.out, f"{tag}.next.err"), "w") as e, open(os.path.join(args.out, f"{tag}.next.out"), "w") as o:
+        t_start = time.time()
         p = subprocess.Popen(nxt, env=env, stdout=o, stderr=e)
         focused = False
         while p.poll() is None:
@@ -241,13 +247,25 @@ def run_nested(kind, args, tag, pan):
                 focused = focus("Lince Stage", timeout=5.0)
             time.sleep(0.2)
     r = read_results(kind, out, err) if kind else {}
+    record = {}
     try:
-        r["next"] = json.load(open(rec)).get("programs")
+        record = json.load(open(rec))
+        r["next"] = record.get("programs")
     except (OSError, json.JSONDecodeError):
         r["next"] = None
+    # lince-next's start-up settles the scene (Dynamics lays out its cards for a few seconds): CPU
+    # is counted only after its rest watch's last change to rest (`rest.changes`, ms after the
+    # start), with half a second's margin (the Program, 26 November).
+    changes = (record.get("rest") or {}).get("changes") or []
+    rest_s = max((t for t, awake in changes if not awake), default=0.0) / 1e3
+    r["rest_s"] = rest_s
+    after_rest = t_start + rest_s + 0.5
     # CPU while the program ran (from its first to its last sample alive); without a program, the
-    # middle of the run (2 s after the start to 1 s before the end).
-    alive = [x for x in samples if x[3]] if kind else [x for x in samples if samples[0][0] + 2.0 <= x[0] <= samples[-1][0] - 1.0]
+    # middle of the run (from rest to 1 s before the end).
+    if kind:
+        alive = [x for x in samples if x[3] and x[0] >= after_rest]
+    else:
+        alive = [x for x in samples if max(samples[0][0] + 2.0, after_rest) <= x[0] <= samples[-1][0] - 1.0]
     if len(alive) >= 2:
         dt = alive[-1][0] - alive[0][0]
         r["compositor"] = {"name": "lince-next", "seconds": dt, "cpu_ms": alive[-1][1] - alive[0][1], "stage_ms": alive[-1][2] - alive[0][2],
@@ -269,6 +287,7 @@ def main():
     ap.add_argument("--seconds", type=int, default=8)
     ap.add_argument("--clients", default="probe,vkcube,mpv")
     ap.add_argument("--modes", default="niri,idle,pan")
+    ap.add_argument("--scope", action="store_true", help="run lince-next in a high-weight systemd scope")
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
     results = []

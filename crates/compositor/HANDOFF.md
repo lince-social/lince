@@ -146,6 +146,23 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   (lower priority): `SurfaceEvent::WindowOutputs { window, outputs, scale_120 }` for per-output
   scale (D6 buckets); the glue then calls `set_surface_outputs` and `set_surface_scale` — add a
   temporary wildcard arm first, as with `Scanout`.
+- **The classified rerun after render's DR-37..DR-41** (26 Nov 01:24–01:33, the fast lince-next
+  of 00:55 frozen as `target/next-compositor/bench/lince-next-r4-fast`, nested, high-weight
+  scope, 8 s runs; run 1 whole and run 2 for probe and vkcube, cut to keep the hold under 20 min;
+  not quiet: rustc at 1–7 cores, load 4.3–5.0, GPU 4–42 %, powersave 2.9–3.1 GHz;
+  `target/next-compositor/measure/2026-11-26-round4-rerun/`). fps, late intervals per 8 s: probe
+  Niri 60.06/0, idle 59.81/2, panning 59.88/1.5; vkcube 60.06/0, 59.96/1.5, 60.10/2; mpv
+  60.06/0 (jitter 0.04), idle 59.92/2 (jitter 0.08; round 3: 75 late, 0.40), panning 59.87/3.
+  Every probe miss is "in time, shown late" (DR-37 rule): callback 15–21 ms before the previous
+  frame's parent-reported presentation, commit just after it, 8–13 ms before the latch; lince-
+  next's record shows 0–1 late frames per run, fewer than the misses, so part of them happen at
+  the parent Niri (two compositors in a row), which the physical host does not have. Compositor
+  CPU per program frame: probe 0.80 ms (Niri 0.83), vkcube 1.11 (0.81), mpv 1.62 (1.60).
+  Commit-to-presented p50, now like for like (DR-41): 40.2 ms nested, 32.75 under Niri.
+  The "25 ms/s at rest" of lince-next alone was its start-up settle (Dynamics laying out the
+  1,000 cards until ~4.1 s, inside the window from 2 s), not rest (the Program); the per-frame
+  figures subtract baselines that overlap it the same way. The harness now counts CPU only after
+  lince-next's rest watch reports rest (`rest.changes`, plus 0.5 s) and records `rest_s`.
 - **Synchronous X11 requests on the Stage thread:** Smithay's window manager reads window
   properties with round trips when a window maps or changes a property (and a selection target's
   name); a blocked Xwayland would stall the Stage there. The debug-only lookups are gone (V-01
@@ -168,7 +185,15 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   previous presentation and the commit ~0.1 ms later, ~14 ms before the next vblank, and the
   frame was still shown a refresh late. The Stage skipped the refresh or did not latch the ready
   shm commit (the upload worker's copy?). Sent to render through `main`.
-- `bench_commits`' "among 30 other windows" stays ~4 µs above the window alone (§7).
+- **The ~4 µs of a commit among 30 programs is wayland-backend's** (round 4, P-04): callgrind of
+  `diag_commit_among_others` (only the measured loop's calls) gives 14,707 → 16,057 instructions
+  per dispatch and 1,680 → 2,760 per presentation answer at 0 → 30 idle programs; strace shows
+  the same system calls per commit (nothing is sent to the idle ones). The difference is
+  `flush_clients` visiting every client (92 → 1,172 instructions per flush, two flushes per
+  frame) and the dispatch's cleanup retaining every client's `wl_registry` (+400); each idle
+  client's buffers are touched twice a frame, so under load cache misses add the rest. Fix (to
+  `main`): a vendored wayland-backend whose flush walks only clients with queued output and whose
+  cleanup skips the registry pass when no client died — the root `Cargo.toml` patch is `main`'s.
 - Later: the Stage's side of native drags into programs (X-09: which drags carry data, the drag
   mode when one reaches a program window), X11 drag-and-drop (Smithay's window manager has no
   XDND), cursor capture sessions, tablet pads (Smithay 0.7 has none); in the glue, pinging
@@ -199,8 +224,13 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   program's window — the glue ignored the Stage's drag mode. Now `DragStarted` turns it on,
   `DragEnded` off, `DragMotion`/`DragRelease` target the window under the pointer, `DragCancel`
   cancels. Test: `a_programs_drag_drops_on_the_canvas`.
-- **Cursor**: `Event::CursorChanged` names the surface that had the pointer (`surface`), for
-  shell's `set_program_cursor`.
+- **Cursor and leave** (after shell's ad884747, DS-40): `CursorChanged { image, surface }` →
+  `Stage::set_program_cursor` for the window of `surface` (`Hidden`, `Shape(from_css_name)`,
+  `Surface`); `ProgramEv::Leave` → `pointer_motion(None)` only while the pointer is still on one of
+  that window's surfaces (`Compositor::pointer_focus`, new). Test
+  `a_program_hears_the_pointer_leave_for_the_canvas`.
+- **The classified rerun** after render's DR-37..DR-41: §6 (mpv 75 → 2 late intervals per 8 s,
+  the round-3 GPU-late misses gone as a class).
 - **Scale**: `set_surface_scale` reaches the window's open popups too (test
   `an_open_popup_follows_its_windows_scale`). Per-output scale waits for render's
   `WindowOutputs` (§6).
@@ -250,7 +280,10 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   `/tmp/lince-compositor-harness/testsrc-1080p60.mp4`; make the data directory with
   `lince-next --data /tmp/lince-compositor-harness/next-data fixtures`; then
   `nix develop .#interface -c crates/compositor/scripts/measure-harness.sh <out> <lince-next>
-  --runs 3 --seconds 8`.
+  --runs 3 --seconds 8 [--scope]` (`--scope`: lince-next in the high-weight systemd scope `main`
+  asks for measured runs, round 4). `summarize-harness.py --classify <out>` judges a callback
+  late by render's DR-37 rule (after the presentation of the frame it belongs to);
+  `--callbacks-after` for runs before DR-37.
 
 - **The glue's program-side fixes** (one-off, `main`'s permission, 25 Nov): in
   `crates/next/src/programs.rs` routed input finds its window through a map from the Stage's

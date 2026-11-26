@@ -40,7 +40,17 @@ something that stands in until a later round.
   no client wrote). What remains proportional to the number of programs: wayland-backend's
   `flush_clients` visits every client (a length check each, no system call), and Smithay walks
   every program's `wl_pointer`/`wl_keyboard` per event comparing two integers (V-01). Measured at
-  1, 10 and 50 programs (`tests/bench.rs` `bench_scaling`, HANDOFF §7).
+  1, 10 and 50 programs (`tests/bench.rs` `bench_scaling`, HANDOFF §7). **Round 4, the ~4 µs of a
+  commit among 30 other programs, found** (callgrind on `diag_commit_among_others`, only the
+  measured loop's calls; strace: the same system calls per commit with 0 and 30 others, nothing
+  is sent to the idle programs): the extra instructions are wayland-backend's — `flush_clients`
+  goes from 92 to 1,172 instructions per flush (two flushes per frame: the dispatch's and the
+  presentation's), and `dispatch_all_clients`' cleanup retains its list of every client's
+  `wl_registry` (+400 per dispatch). That is ~2,400 instructions per frame at 31 clients, and
+  each idle client's socket buffers are touched twice a frame, so cache misses add the rest when
+  other processes thrash the cache. Both are wayland-backend's (not vendored); the fix, keeping
+  a list of clients with queued output and skipping the registry pass when no client died, is
+  `main`'s call (a vendored wayland-backend, HANDOFF §6).
 
 ## Surfaces and commits
 
@@ -438,6 +448,19 @@ something that stands in until a later round.
   (round 4). The glue's `program_input` handles the Compositor's events after delivering the
   input, as `dispatch` does: a constraint the pointer or the keyboard activated or ended would
   otherwise wait for the next request of any program, and the cursor would be held or freed late.
+
+- **G-03 — A program's leave and cursor through the Stage** (round 4, shell's DS-40).
+  `ProgramEv::Leave` becomes `pointer_motion(None)` only while the Compositor's pointer focus is
+  still a surface of that window (`Compositor::pointer_focus`): a held release can bring a second
+  Leave, and an early one must not take the pointer from the window it moved to.
+  `CursorChanged { image, surface }` goes to `Stage::set_program_cursor` for the window of
+  `surface` — `Hidden`, a named shape through `CursorShape::from_css_name`, or the cursor surface
+  (shown as the default arrow until render's cursor path takes surfaces).
+- **G-04 — Programs' drags use the Stage's drag mode** (round 4, DS-14). `DragStarted` turns it
+  on, `DragEnded` (dropped, cancelled or its source gone) off; `DragMotion`/`DragRelease` name
+  the window under the pointer, whose surface under the point is the drop target, or none (the
+  canvas); `DragCancel` cancels. Before, the glue ignored the mode and a drag could reach only the
+  canvas through the origin window's implicit grab.
 
 ## Vendored Smithay
 

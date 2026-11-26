@@ -597,6 +597,12 @@ impl Compositor {
         self.state.set_keyboard_focus(target);
     }
 
+    /// The surface the pointer is on now, as the caller last moved it (none over the canvas,
+    /// during a drag, or while locked away from programs).
+    pub fn pointer_focus(&self) -> Option<SurfaceId> {
+        self.state.pointer_target
+    }
+
     /// The surface that receives keys now.
     pub fn keyboard_focus(&self) -> Option<SurfaceId> {
         self.state.effective_keyboard_focus()

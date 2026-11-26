@@ -35,6 +35,31 @@ pub struct RasterRequest {
     pub rows: Vec<Row>,
     /// Glyph slots whose curves to build: (slot, glyph id).
     pub curves: Vec<(u32, u16)>,
+    /// Titles to shape for the Stage's own summaries of dormant cards (render's next step; shell's
+    /// DS-59): one line each.
+    pub titles: Vec<TitleReq>,
+}
+
+/// A title the Stage draws itself, to shape on one line (dormant cards; shell's DS-59).
+#[derive(Clone, Debug, PartialEq)]
+pub struct TitleReq {
+    pub text: std::sync::Arc<str>,
+    pub face: FaceId,
+    /// Logical px per em.
+    pub size: f32,
+}
+
+/// A shaped title: its glyphs, with what the Stage needs to define their slots.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ShapedTitle {
+    pub text: std::sync::Arc<str>,
+    pub size: f32,
+    /// Each glyph: its face (Parley may fall back to another), its id, its pen position (logical
+    /// px from the line's left edge and top: x of the origin, y of the baseline), and its bounding
+    /// box in font units (empty for a glyph without an outline).
+    pub glyphs: Vec<(FaceId, u16, f32, f32, [i16; 4])>,
+    /// Advance width of the line, logical px.
+    pub width: f32,
 }
 
 /// One rastered image: coverage of one glyph at one sub-pixel bin.
@@ -62,6 +87,8 @@ pub struct RasterDone {
     pub rows: Vec<Row>,
     /// Curve data per glyph slot (`text::curves` layout); empty words for a glyph with no outline.
     pub curves: Vec<(u32, Vec<u32>)>,
+    /// The titles the request asked to shape (dormant cards; shell's DS-59).
+    pub titles: Vec<ShapedTitle>,
     /// Worker time spent.
     pub worker_ns: u64,
 }
@@ -94,7 +121,7 @@ impl Rasterizer {
     pub fn raster(&mut self, db: &FontDb, req: &RasterRequest) -> RasterDone {
         let t0 = crate::time::now_ns();
         let bins = req.bins.max(1);
-        let mut done = RasterDone { set: req.set, images: Vec::with_capacity(req.glyphs.len() * bins as usize), data: Vec::new(), rows: req.rows.clone(), curves: Vec::with_capacity(req.curves.len()), worker_ns: 0 };
+        let mut done = RasterDone { set: req.set, images: Vec::with_capacity(req.glyphs.len() * bins as usize), rows: req.rows.clone(), curves: Vec::with_capacity(req.curves.len()), ..Default::default() };
         for &(slot, gid) in &req.curves {
             done.curves.push((slot, super::curves::build(db, req.face, gid).unwrap_or_default()));
         }

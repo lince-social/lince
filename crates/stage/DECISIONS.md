@@ -2945,6 +2945,14 @@ differently from what it says; **interim** something that stands in until a late
     refused); the GPU suites on lavapipe with GPU-assisted validation (only naga's 10684; the known
     `partial_redraw` frame count and `surfaces_gpu`'s missing device node there) and on the GPU
     with the hang watcher (all pass but the same `partial_redraw` count, 5 partial frames of 6).
+  - **Measured** (`measure.sh programs-fast`, 26 November 08:31–08:34, **quiet**, the guarded
+    builds capped to one core, package 49–91 °C, the CPU at ~1.05 GHz; headless 1920 × 1080 at
+    60 Hz, one 480 × 270 program at its own pace, the canvas idle; `bins/stage-proof-dr56` against
+    `-dr57`, clean snapshots; three runs each, interleaved, median [range];
+    `measure/fast57-1126/`): Stage CPU per program frame 0.314 ms [0.303–0.330] → 0.292
+    [0.290–0.298] (−7 %); compose CPU p50 0.181 → 0.167 ms; its stage-and-record part 0.083 →
+    0.068 ms (−18 %), submit 0.088 → 0.089; the frame's GPU p50 0.1125 → 0.1033 ms (−8 %, the
+    blit gone).
 
 ## Design issues found
 

@@ -170,7 +170,7 @@ windows in the selection, the edit panel and the delete dialog (Content and Elem
 `shaders/**`, `src/proof/**`, `src/bin/**`, `src/measure/**`, `scripts/**`, the `*_gpu` tests,
 `images_null`, `capture_null`, `held_null`, `explicit_sync_null`, `text_quiet_null`,
 `cursor_null`, `planes_null`, `spatial_null`. Shared files as above: exact-string edits only,
-commits through a private index (`07` §5). Decisions DR-1–DR-52 in [`DECISIONS.md`](DECISIONS.md).
+commits through a private index (`07` §5). Decisions DR-1–DR-57 in [`DECISIONS.md`](DECISIONS.md).
 
 **Priorities (the owner, 25 November evening):** 60 Hz only for now (not 120 Hz and above);
 programs' windows keep their native performance (`05-staged-plan.md`, "Programs' windows keep their
@@ -215,6 +215,12 @@ program-surface path, program windows in the suite at 60 Hz, then start-up and t
 | **Frame callbacks paced on a host that shows at once (DR-52):** a commit that only asks for a callback is answered at a vblank's late latch, once per refresh per output, never at once (the Firefox spin nested: ~90 dones per output frame) | shared `stage/mod.rs` (`arm_dirty`), `stage/windows.rs` (`callbacks_answered`) | New; `callbacks_spin_null` (1,556 dones over 30 refreshes without it); Firefox rerun by the Program pending |
 | **A flat frame's lead counts the GPU's recurring tail (DR-51):** the 98th percentile of the last 60 GPU times, up to half the period | `present/clock.rs` | New; clock unit test; GPU before/after not taken yet |
 | **The parent's refresh count in nested feedback (DR-45):** `HostEvent::Presented { seq }` from the parent's `wp_presentation` (VSYNC only), given to programs as their sequence | `gpu/wsi.rs`, `stage/windows.rs` (`surfaces_shown`); shell's `host/{mod,nested}.rs`, `stage/{input,mod}.rs` under the coordinator's one-off | New; null suites; the Compositor's nested mpv check to rerun |
+| **The GPU's clock per frame in measured runs (DR-53):** `FrameRec.gpu_req_mhz` (requested before submission), `gpu_act_mhz` (actual at the fence, 0 once idle), `gpu_throttled` (a power or thermal limit); the proof's `frame_stats.gpu_clock` (on-time against late, a histogram, the late frames); `ambient.py` records the throttle reasons | `gpu/freq.rs`, `gpu/frame.rs`, `measure/mod.rs`, `proof/scenarios.rs`; one line in shared `stage/mod.rs` | New; measured (below): the only late frames started at 100 MHz requested |
+| **A hidden workspace keeps up with Dynamics (DR-54):** bodies of a workspace no view shows take each snapshot's newest pose, unblended, undamaged | `stage/compose.rs` (`sample_dynamics`) | New; `hidden_poses_null` |
+| **A callback asked for while a frame is in flight is answered at the next vblank (DR-55):** the flip re-arms when a program callback is owed (DR-52 had starved Firefox inside lince-next) | shared `stage/mod.rs` (`on_flip`) | New; `callbacks_spin_null` on a host without post-flip `TargetReady` (0 dones before the fix); confirmed by the Program nested (59.4 dones/s) |
+| **The marks stream (DR-56):** selection outlines through their rows' roots and the live rectangle through a Stage root, in a ring form that shades only a 1-device-px border | `scene/streams.rs` (`encode_marks`, `mark_root`, `OUTLINE_STYLE`), `scene/{types,drawlist}.rs` (`DrawCmd::rings`, `CmdClass::Rings`, the cull), `shaders/prim.wgsl`, `stage/compose.rs`; one line in shared `stage/mod.rs` | New; `marks_null`, `marks_gpu` (lavapipe and GPU) |
+| **Table changes written straight into mapped tables while no frame is in flight (DR-57):** no BLORP copy or barriers for a light frame | `gpu/{memory,bindings,frame}.rs`, `scene/table.rs` (`flush_into`), `stage/compose.rs` (`flush_table`) | New; GPU suites on lavapipe and the GPU; measured (below) |
+| **Measurement aids:** the proof's `--program-callback-commit` (a buffer commit and a callback-only commit a frame, Firefox's pattern); the Stage loop's wake-ups by cause (`StageCounters.turns_woken`, `woken_by_*`); `measure.sh` batches `programs-fast` (`FAST_OLD_BIN`) and `programs-prof` (`PERF=`, perf with `--user-callchains`); `keep-bin.sh` `SNAPSHOT=<rev>` | `proof/scenarios.rs`, `bin/stage-proof.rs`, shared `stage/mod.rs`, `scripts/` | New |
 
 ### Building, testing, measuring
 
@@ -259,6 +265,39 @@ program that draws MS after its callback), `--static-windows N`, `--program-size
 with `MESA_SHADER_CACHE_DISABLE=true LINCE_STAGE_PIPELINE_CACHE=off INTEL_DEBUG=vs,fs`.
 
 ### Figures
+
+**A program-only frame after DR-57, and what wakes the Stage** (`measure.sh programs-fast`, 26
+November 08:31–08:34, **quiet**, the guarded builds capped to one core, package 49–91 °C, CPU at
+~1.05 GHz; one 480 × 270 program at its own pace, the canvas idle, 60 Hz; `bins/stage-proof-dr56`
+against `-dr57`; three runs each, interleaved, median [range]; `measure/fast57-1126/`):
+
+| Program-only frame | Stage CPU ms per program frame | compose CPU p50 | stage and record | submit | GPU p50 ms | Stage turns woken per frame |
+| --- | --- | --- | --- | --- | --- | --- |
+| before DR-57, headless | 0.314 [0.303–0.330] | 0.181 | 0.083 | 0.088 | 0.1125 | — |
+| DR-57, headless | 0.292 [0.290–0.298] | 0.167 | 0.068 | 0.089 | 0.1033 | ~4.9 (timer, host flip, fence, buffer ready, ring) |
+| DR-57, a callback-only commit after each buffer, headless | 0.290 [0.280–0.293] | 0.166 | 0.067 | 0.085 | 0.1034 | ~4.9 |
+| the same on the nested host (a window in Niri) | 0.428 [0.427–0.433] | 0.181 | 0.071 | 0.096 | 0.1116 | ~7.4 (host 3.8) |
+
+Wake-up counts are whole-run totals over ~730 frames (`totals.stage_counters`). Nested, the host
+wakes the Stage ~3.8 times a frame (the present thread's `Queued` and `Acquired`, the tap's
+`Latched` and `Presented`, winit), against once headless; inside lince-next the Program measured
+~9.7 wake-ups and 0.87 ms of Stage CPU per Firefox frame (two commits a frame through the real
+protocol). Next steps, item 1.
+
+**The program frame's profile** (perf on the Stage thread, `bins/stage-proof-dr56`, user space,
+`program --one-output`, not quiet; `prof/pp56/`): Stage logic ~15 % of the thread's CPU; ANV's
+recording ~23 % (BeginCommandBuffer and reset 5.8 %, the table copy as a BLORP blit 7.0 %, indirect
+draws 8.0 %, `begin_pass` 1.9 %); `vkQueueSubmit2` ~7.5 %.
+
+**Live text with DR-51, twice, not quiet** (`measure.sh "livetext images"` 06:22–06:26 and
+`"livetext programs-prof"` 07:26–07:30, 26 November; lince-next's compiles ran through both, the
+GPU at times PL4-throttled; `bins/stage-proof-dr50` against `-dr52` / `-dr56`; three runs each,
+median [range]; `measure/lt52-1126/`, `measure/lt56-1126/`): before, on time 99.44 % [97.78–100],
+longest late run up to 3, lead p50 ~9.2 ms; after, 100 % [99.44–100], longest late run at most 1,
+lead p50 ~9.0 ms. The per-frame clocks (DR-53): on-time frames start at 350 MHz requested and run
+at 350; the only late frames started at 100 MHz requested (RPS had clocked down while awake) —
+`05u` #41's floor. Pictures rows (`images`): 128 of 200 pictures drawn at zoom 0.42 and landed,
+99.78 % on time, GPU p50 1.60 ms.
 
 **The mixed suite, first taken, and Live text exact at rest** (`measure.sh "livetext suite-mix"`,
 26 November 05:28–05:42, **quiet**, load 2.0 → 0.6, package 82 → 95 °C, headless 1920×1080 at
@@ -409,56 +448,91 @@ all GPU, never two in a row; GPU p50 3.69 ms, p99 9.27; Stage compose p50 0.41 m
 
 ### Uncommitted
 
-Nothing of render's.
+Nothing. The dormant titles' first piece is committed and inert: `text::raster::{TitleReq,
+ShapedTitle}`, `RasterRequest::titles` and `RasterDone::titles` (next steps, item 2).
 
 ### Next steps, in order
 
-1. **One hold:** `measure.sh <out> "livetext images"` with `LT_OLD_BIN=bins/stage-proof-dr50` and
-   `BIN=` a fresh build (DR-51 and DR-52 in): on time, longest late run and the lead
-   (`lead_latch_to_target_ms`) for DR-51 — the goal is never two late in a row — and the pictures
-   rows with the fixed `pictures_landed`. Also confirm vkcube and mpv still pace at 60 nested
-   (DR-52 changed the arming of callback-only commits; FIFO and commit timing carry latches).
-2. **The GPU's frequency per frame** in the proof's records, when `gt_act_freq_mhz` is readable,
-   so late frames can be matched to the clock (the coordinator's ask; owner decision `05u` #41
-   would raise the minimum clock to 350 MHz).
-3. **The CPU remainder:** first a profile of a program-only frame's Stage CPU (0.29–0.41 ms from
-   1 to 50 windows, DR-44) to see whether recording is its cost; then fixed staging slots so
-   command buffers can be reused on the one-surface fast path (the frame's tables, view uniforms
-   and commands at per-frame staging offsets, the acquire barriers naming each frame's program
-   buffer); then CPU per program frame against Niri. Nested-only costs by thread are in the
-   figures of earlier rounds (the present helper, `wl-tap`, `wl-seat`, winit's monitor).
-4. **The marks encoder** (shell's DS-49 source, `Workspace::marks_src`: `outlines` rows and the
-   live `rect`): in `encode_streams` when `marks.dirty`, one hairline outline per row through its
-   placement record (1 device px at any zoom, inside the box, hidden rows skipped) and one for the
-   rectangle, in `shell::select::OUTLINE_COLOUR` (drop its `allow(dead_code)`); per-instance bounds
-   for the cull from the rows' boxes and the rectangle; `ViewProbe::marks` for tests.
-5. **Exact set eviction** (C6.2, least recently used by set): with DR-50 every distinct rest
+1. **The program frame's fast path** (the coordinator's order of 26 November; the owner's park-mode
+   concern; target: lince-next's 1.11 ms per vkcube frame against Niri's 0.81). Done: DR-57 (table
+   changes written straight into the mapped tables; no BLORP copy). Next:
+   - **Command buffers reused on the one-surface fast path** with fixed staging slots. A
+     program-only frame (DR-40/DR-44: only one opaque window changed, the filter starting at it)
+     records: query reset and timestamps, the acquire barrier of the window's dmabuf, `begin_pass`
+     (target barrier, LOAD, the window's scissor), `set_view`, one indirect draw, `end_pass`, the
+     release barrier. Key a small cache of recorded command buffers (8) by (target image, the
+     window's buffer, its scissor, the descriptor set, the command layout); each entry with its
+     own fixed staging region (view uniform and commands, rewritten before each submission, which
+     is safe while that command buffer is not pending) and its own query range (`complete` reads
+     the range the submission used). Any other frame records as now. The profile says this
+     removes BeginCommandBuffer and reset (5.8 % of the Stage thread's CPU), the draws' emission
+     (8 %), `begin_pass` (1.9 %) and the barriers.
+   - **Pipeline statistics only when measuring**: `FramePool` makes the statistics pool whenever
+     the device has the feature, so lince-next pays a query reset and a begin/end per frame for a
+     figure only the proof reads. Gate it like the GPU clock (`gpu::freq::recording`).
+   - **The Stage's other half-millisecond per Firefox frame inside lince-next** (49.6 ms/s and 555
+     wake-ups/s for ~57 frames/s against the proof's 0.36 ms compose). Measure with
+     `measure.sh programs-fast` (the callback-commit pattern, headless and nested; wake-ups by
+     cause in `totals.stage_counters`). Findings so far, by reading: per frame the Stage is woken
+     by the latch timer, the frame's fence, the program buffer's readiness, the two commits
+     (programs' requests), and on the nested host by the present thread twice (`Queued`, which
+     the host only acts on when it failed, and `Acquired`) and by the tap twice (`Latched`,
+     `Presented`); and the tap, the seat thread and winit (`pump_events`, on the Stage thread)
+     each read the one parent connection, so every parent event wakes all three (235/s each).
+     Candidates: the present thread sends `Queued` only on failure and `Acquired` without a wake
+     unless the Stage waits for a target (gpu/swapchain.rs is render's; the mailbox wake is in
+     shell's host/nested.rs: ask main); one reader for the tap and the seat (shell's
+     host/seat.rs, render's gpu/wsi.rs); not processing a frame fence by a wake when nothing waits
+     for it is costly for the lead (DR-51 needs the submit-to-fence time; it would need
+     calibrated GPU timestamps instead).
+2. **Dormant cards' titles** (shell's DS-59 source, `Placements::summary_title`; the coordinator's
+   item after the marks encoder). Design reached, not built (only the raster request types are
+   in, inert: `text::raster::{TitleReq, ShapedTitle}`, `RasterRequest::titles`,
+   `RasterDone::titles`):
+   - shaping on the raster worker, which holds the fonts (a lazy `Shaper` in
+     `standin::raster::run`); the Stage never shapes. Each (title, size) shaped once, kept in an
+     LRU of shaped titles;
+   - the glyphs in the Stage's own part of the glyph-info and font-instance tables (split the
+     writers in `Stage::assemble`: the top 2,048 glyph slots, raising `GLYPH_CAPACITY` by as
+     much so Content keeps 16,384; the top 8 font instances), numbered in a Stage face namespace
+     (`face + 64`) so their raster sets never share rows with Content's (g_local is dense per face
+     and per definer; ladder sets are keyed by face). Raster and curve requests map the face back;
+   - a stand-in summary per item (`Rect` of the box in its summary colour + the glyph prims),
+     `ROOT_DIRECT` and screen-sized (a new prim flag the shader reads beside `IF_SCREEN_SIZED`),
+     clipped by a Stage clip slot over the box; drawn by the draw list where a Summary/Live row
+     has no summary chunk (one command, stacking exact); Content's first summary then rebuilds the
+     lists (it replaces it); stand-ins checked lazily at `rebuild_list` (title, size, colour, item)
+     and kept within a budget;
+   - text ensured at the view's `label_ctx` (and the ladder while gliding);
+   - measure the encoder over 1,000 summary rows (a null-host test like `text_ensure_null`).
+   Not proxy-stream glyphs: the proxy stream's index is the stacking rank (runs and cull).
+3. **Exact set eviction** (C6.2's least-recently-used by set): since DR-50 every distinct rest
    scale makes exact sets; once the six atlas pages are full a new size stays on the ladder or the
    curves.
-6. **A press scenario** for the latency split on the GPU hosts (shell's proposal, low priority):
-   `press` beside `key` and `wheel` in `proof/scenarios.rs` — the pointer on a card's centre,
-   presses and releases at 10 Hz, 100 of them; three runs each headless and nested. The Stage
-   traces a press as `InputClass::Button` (DS-23).
-7. **A lince-next test of a native drop into a real program window**, end to end through
-   `CanvasDrag` → `start_canvas_drag` (the coordinator's ask; the Stage, Content and glue pieces
-   are each tested).
-8. Then: the Compositor's rerun of its classified hold and the mpv check (main forwards the
-   results; DR-40, DR-41, DR-44 and DR-45 should clear the probe's misses and mpv's late
-   intervals); overlay planes' leftovers (a headless host with planes for the skipped-command GPU
-   path on lavapipe; overlay formats in dmabuf feedback; alpha buffers once host-drm sets the
-   plane's blend mode to None); D6's zoom bucket in `WindowOutputs` (DR-48); the background
-   fill; the clock items; the open list (Unsupported-buffer notice, thumb chains below 0.5×, 15 Hz
+4. **A press scenario** (shell's proposal): `press` beside `key` and `wheel` in
+   `proof/scenarios.rs`, the pointer on a card's centre, presses and releases at 10 Hz, 100 of
+   them; three runs each headless and nested; `InputClass::Button`.
+5. A quiet live-text rerun: both holds of 26 November were not quiet (lince-next's compiles began
+   before the lock). With the coordinator's capped build slice from 26 November the next hold
+   should be quiet; record whether the cap was on.
+6. Then the older list: overlay planes' leftovers (a headless host with planes for the skipped-command
+   GPU path on lavapipe; overlay formats in dmabuf feedback; alpha buffers once host-drm sets the
+   plane's blend mode to None); D6's zoom bucket in `WindowOutputs` (DR-48); the background fill;
+   the clock items; the open list (Unsupported-buffer notice, thumb chains below 0.5×, 15 Hz
    callbacks below 0.25×, FB_DAMAGE_CLIPS from the frame's damage, the `round` batch once
-   CAP_SYS_NICE is granted, a capture view's exact context). Package F (splats, shadows, the flat
-   splat layer, camera input, picking, spatial layers) moved to the `world` workstream, with
-   `stage/spatial.rs` and `gpu/world.rs`.
+   CAP_SYS_NICE is granted, a capture view's exact context, rings in spatial views). The
+   end-to-end native drop into a program moved to the Compositor's next round.
 
 Before-and-after runs use the kept binaries in `target/next-render/bins/` (5535fcc6, 7a2aa493,
-dr37, dr41, dr42, dr44, dr44b, dr49, dr50; `text-ensure-{before,after}`; each kept from DR-49 on
-with its tree, `scripts/keep-bin.sh <binary> <name>`) or release builds of older commits from a `git archive <rev> --
-Cargo.toml Cargo.lock rust-toolchain.toml .cargo clippy.toml flake.nix flake.lock crates
-institute/assets/fonts/Lato` snapshot (`touch` its sources: the shared target directory judges
-freshness by mtime; check with `strings` that the binary names the snapshot's path). GPU paths go
+dr37, dr41, dr42, dr44, dr44b, dr49, dr50, dr51 (a tree build), dr52, dr56, dr57 (clean snapshots
+of 90d39ccd, f1d69966, 6f0033b8); `text-ensure-{before,after}`; each with its record, by
+`scripts/keep-bin.sh <binary> <name>`, `SNAPSHOT=<rev>` for a snapshot build). A snapshot is a
+`git archive <rev> -- Cargo.toml Cargo.lock rust-toolchain.toml .cargo clippy.toml flake.nix
+flake.lock crates institute/assets/fonts/Lato` extracted under
+`/home/user/.claude/jobs/c9fcd6a7/tmp/snap-render/<rev>/` (never under `target/`), its files
+touched, built with `nix develop` from the repository and `--manifest-path <snapshot>/Cargo.toml`
+into `target/next-render`; delete its source once nothing builds from it. Real-GPU test binaries
+run with the hang watcher through `target/next-render/prof/test-watched.sh <prefix> <binary>`. GPU paths go
 through `bash crates/stage/scripts/lavapipe.sh proof|test …` (under `tools/run-guarded.sh`) first.
 
 ### Known issues
@@ -470,9 +544,11 @@ through `bash crates/stage/scripts/lavapipe.sh proof|test …` (under `tools/run
 - A spatial view's layer is sized at first use and not remade when its view is resized.
 - The floor proxy of the H2 room is coplanar with the ground plane (z = 0) (World's).
 - `tools/wait-quiet.sh` counted only `rustc` until the coordinator's fix of 25 November evening.
-- `partial_redraw` on lavapipe (debug, GPU-assisted validation): every partial image equals its
-  full redraw, but the test's count of partial frames is 5 of the 6 it expects, with or without
-  DR-44 (checked against a8513d4e's binary): a frame of one change is not partial there.
+- `partial_redraw` on lavapipe (debug, GPU-assisted validation) and on the GPU: every partial
+  image equals its full redraw, but the test's count of partial frames is 5 of the 6 it expects,
+  with or without DR-44 (checked against a8513d4e's binary): a frame of one change is not partial
+  there. `surfaces_gpu` needs a DRM device node, so it fails on lavapipe by design.
+- Selection rings are not drawn in spatial views (culled in the vertex stage, DR-56).
 - Exact sets are never evicted (C6.2's least-recently-used is not built): since DR-50 every
   distinct rest scale of a view makes its own sets, and once the six atlas pages are full a new
   size stays on the ladder or the curves (next steps).

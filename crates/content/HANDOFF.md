@@ -76,6 +76,15 @@ library (`organ`); `Tools` installs them for the Program.
   `windows`; `World::close_windows`.
 - **Builds nearest the centre, on the real Stage**: a burst of 45 cards is built from the view's
   centre outwards (content `null_stage`).
+- **A refused Stage command** (C-104): `ShellEvent::CommandRefused { command, reason }`.
+- **In tools-workspace, under main's one-offs while Elements was paused** (34eaa25d, 04b00fe1):
+  program windows in the edit panel's selection and the deletion dialog (`Model::windows`,
+  `selection_windows`; Delete closes them with `World::close_windows`); Group, Ungroup and Detach
+  buttons with the refusal's reason. Noted in `crates/tools-workspace/HANDOFF.md`.
+
+Round 5 tests: content 47 unit, files 6, markdown 3, null_stage 4 (the real Stage: the terminal,
+drag out, nearest-centre builds), protocol 29, term 19 and the rest; components 16 unit, editor
+9, organ 2 and the rest (2 ignored measurements); all pass.
 
 Round 5 figures (the measuring lock, fast profile, reference machine at rest — load 0.5–1.0,
 package 52–64 °C, CPU 0.4–1.4 GHz powersave idle — round-robin before/after, three runs each;

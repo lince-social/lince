@@ -215,6 +215,20 @@ fn window_tree(entries: &[comp::WindowSurface], geometry: Option<comp::Rect>) ->
     ([frame.w.max(1) as f32, frame.h.max(1) as f32], tree)
 }
 
+/// The Compositor's buffer transform as the Stage's (both numbered as `wl_output.transform`).
+fn buffer_transform(t: comp::Transform) -> surfaces::BufferTransform {
+    match t {
+        comp::Transform::Normal => surfaces::BufferTransform::Normal,
+        comp::Transform::Rotate90 => surfaces::BufferTransform::R90,
+        comp::Transform::Rotate180 => surfaces::BufferTransform::R180,
+        comp::Transform::Rotate270 => surfaces::BufferTransform::R270,
+        comp::Transform::Flipped => surfaces::BufferTransform::Flipped,
+        comp::Transform::Flipped90 => surfaces::BufferTransform::Flipped90,
+        comp::Transform::Flipped180 => surfaces::BufferTransform::Flipped180,
+        comp::Transform::Flipped270 => surfaces::BufferTransform::Flipped270,
+    }
+}
+
 /// A single-pixel buffer (`wp_single_pixel_buffer_v1`, premultiplied 32-bit channels) as a 1 × 1
 /// shared-memory buffer of the Stage.
 fn single_pixel(px: [u32; 4]) -> surfaces::ShmDesc {
@@ -263,7 +277,9 @@ impl Programs {
                     description: format!("Lince Stage output {}", o.name),
                     make: "Lince".into(),
                     model: "Stage".into(),
-                    physical_size_mm: [0, 0],
+                    // A physical size as at 96 dpi when the host gives none: programs compute
+                    // pixel aspect and dpi from it, and mpv sized its window to nothing from 0 mm.
+                    physical_size_mm: [(o.width as f32 * 25.4 / 96.0).round() as i32, (o.height as f32 * 25.4 / 96.0).round() as i32],
                     mode: [o.width as i32, o.height as i32],
                     refresh_mhz: (1e12 / o.period_ns.max(1) as f64).round() as i32,
                     scale: f64::from(o.scale),
@@ -369,9 +385,32 @@ impl Programs {
             release: surfaces::SyncPoint { timeline: s.release.timeline.clone(), point: s.release.point },
         });
         let release_unused = sc.release_unused.iter().map(|p| surfaces::SyncPoint { timeline: p.timeline.clone(), point: p.point }).collect();
-        // Fields render adds to `surfaces::Commit` take their defaults until they are mapped here.
-        #[allow(clippy::needless_update, reason = "render's new Commit fields land after this")]
-        let commit = surfaces::Commit { serial: sc.serial.0, attach, damage: sc.buffer_damage_rects(), ready, wants_frame: sc.wants_frame, wants_feedback: sc.wants_feedback, ..Default::default() };
+        let commit = surfaces::Commit {
+            serial: sc.serial.0,
+            attach,
+            damage: sc.buffer_damage_rects(),
+            ready,
+            wants_frame: sc.wants_frame,
+            wants_feedback: sc.wants_feedback,
+            // The viewport's source in buffer px (a decoder's padding rows cropped away), and the
+            // program's buffer transform: the Stage samples exactly that part, the right way up.
+            source: sc.buffer_source().map(|s| s.map(|v| v as f32)),
+            transform: buffer_transform(sc.buffer_transform),
+            // Content-update timing (S-10): the earliest time and the FIFO barriers.
+            target_time: sc.target_time.map(|t| u64::try_from(t.as_nanos()).unwrap_or(u64::MAX)),
+            fifo_barrier: sc.fifo_barrier,
+            fifo_wait: sc.fifo_wait,
+            presentation_hint: match sc.presentation_hint {
+                comp::PresentationHint::Async => surfaces::PresentationHint::Async,
+                comp::PresentationHint::Vsync => surfaces::PresentationHint::Vsync,
+            },
+            content_type: match sc.content_type {
+                comp::ContentType::Photo => surfaces::ContentType::Photo,
+                comp::ContentType::Video => surfaces::ContentType::Video,
+                comp::ContentType::Game => surfaces::ContentType::Game,
+                comp::ContentType::None => surfaces::ContentType::None,
+            },
+        };
         stage.commit_explicit(sc.surface.0, commit, sync, release_unused);
     }
 

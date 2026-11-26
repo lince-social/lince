@@ -329,18 +329,28 @@ between possible readings.
 - **EL-46 — Programs not responding** (main's request; shape agreed with the Compositor and the
   Program). `Model::not_responding: Signal<Vec<WindowId>>`, the sorted Stage window ids the glue's
   `WindowList::connect_not_responding` gives, set by the Program through its poster. Closing such a
-  window (`World::close_windows`) ends its program (the Compositor's W-09). What shows it is in
-  "What remains".
+  window (`World::close_windows`) ends its program (the Compositor's W-09). **What shows it**
+  (built): the panel's selection and the deletion dialog name such a window "{title} (not
+  responding)" (`Model::window_label`), and the dialog adds `confirm::ENDED`; a notice element
+  (`responding.rs`) is made while a window to show is not responding and goes when none is left
+  — **an element made on demand, as the file picker is (EL-39), not a saved default:** a new
+  default kind would need the Program's saved-kind table and a seeding of every existing
+  workspace, and the notice only lives while a program hangs. It is pinned at the top centre of
+  the usable rectangle in the tutorial's layer, one line per window ("“{title}” is not
+  responding."), "Wait" (named "Wait for {title}": the window leaves the notice until it answers,
+  which ends the wait, and stops again) and "End program" ("End {title}": `World::close_windows`).
+  A closed notice's id serves the next one (the Stage never recycles a placement's row).
+  **Not yet:** the notice anchored to the window itself (needs a Stage request for an element
+  placed against a window).
 
 ## What remains
 
 In the order of the two hand-offs (`HANDOFF.md` here and in `crates/controls/`):
 
 1. Free/Assisted gating: done (EL-43, C-105); the operation-to-control table that fills
-   `Lesson::target` and the samples are the Program's next slice. Not responding (EL-46): the
-   panel's "(not responding)" beside a selected window, the deletion dialog's line, and a notice
-   element pinned to the screen with "Wait" and "End program"; anchoring the notice to the window
-   needs a Stage request for an element placed against a window.
+   `Lesson::target` and the samples are the Program's next slice. Not responding (EL-46) is
+   built; anchoring its notice to the window needs a Stage request for an element placed against
+   a window.
 2. The Program's integration: the model fed, the remaining `Op`s translated, the command table
    (EL-25), the picker's `Folders`.
 3. The picker: a name field for a new file once the Backend grants create-only paths; a location

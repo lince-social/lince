@@ -23,6 +23,42 @@ fn start() -> (Rig, Workspace, common::Seeded) {
 }
 
 #[test]
+fn nr_a_program_not_responding_is_said_where_its_windows_are_and_can_be_ended() {
+    // EL-46: a notice element while a program does not answer, one line per window with "Wait"
+    // and "End program"; the panel's selection and the deletion dialog mark such a window.
+    use lince_tools_workspace::responding;
+    let (mut rig, ws, _items) = start();
+    let m = ws.model();
+    rig.w().set(m.windows, vec![(7, "Firefox".into()), (8, "Editor".into())]);
+    rig.pump();
+    assert!(!rig.has(Role::Group, responding::TITLE), "every program answers: no notice");
+    rig.w().set(m.not_responding, vec![7]);
+    rig.pump();
+    assert!(rig.has(Role::Group, responding::TITLE));
+    assert!(rig.has(Role::Label, &responding::line("Firefox")));
+    assert!(!rig.has(Role::Label, &responding::line("Editor")));
+    // End program asks the Stage to close the window; the glue ends a program that does not answer.
+    rig.click(Role::Button, &responding::end_name("Firefox"));
+    assert_eq!(rig.closed_windows, vec![7]);
+    // Wait: the notice goes until Firefox answers and stops again.
+    rig.click(Role::Button, &responding::wait_name("Firefox"));
+    assert!(!rig.has(Role::Group, responding::TITLE), "waiting: no notice");
+    rig.w().set(m.not_responding, Vec::new());
+    rig.pump();
+    rig.w().set(m.not_responding, vec![7]);
+    rig.pump();
+    assert!(rig.has(Role::Group, responding::TITLE), "it answered, then stopped again: said again");
+    // The panel's selection and the deletion dialog say it too.
+    rig.select_with(&[], &[7]);
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    assert!(rig.has(Role::ListItem, "Firefox (not responding)"));
+    ws.ask_delete_all(rig.w(), Vec::new(), vec![7]);
+    rig.pump();
+    let line = rig.value(Role::Label, "Windows to close");
+    assert!(line.contains("Firefox (not responding)") && line.contains(confirm::ENDED), "{line}");
+}
+
+#[test]
 fn cf_delete_asks_with_the_keyboard_on_cancel_and_removes_only_on_delete() {
     let (mut rig, ws, items) = start();
     let m = ws.model();

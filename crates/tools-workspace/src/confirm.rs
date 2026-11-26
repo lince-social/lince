@@ -40,6 +40,9 @@ pub fn question(n: usize, windows: usize) -> String {
 }
 
 /// The line that names the windows to close (a program may ask to save first).
+/// Said after the windows when one of their programs is not responding (EL-46).
+pub const ENDED: &str = "A program that is not responding is ended.";
+
 pub fn windows_line(titles: &[std::sync::Arc<str>]) -> String {
     format!("Windows to close: {}. A program may ask to save first.", titles.join(", "))
 }
@@ -121,8 +124,13 @@ pub fn dialog(model: Rc<Model>, st: Rc<ConfirmState>) -> Builder {
             if windows.is_empty() {
                 return std::sync::Arc::from("");
             }
-            let titles: Vec<std::sync::Arc<str>> = windows.iter().map(|&k| m.window_title(w, k)).collect();
-            windows_line(&titles).into()
+            let titles: Vec<std::sync::Arc<str>> = windows.iter().map(|&k| m.window_label(w, k)).collect();
+            let mut s = windows_line(&titles);
+            if windows.iter().any(|&k| m.is_not_responding(w, k)) {
+                s.push(' ');
+                s.push_str(ENDED);
+            }
+            s.into()
         });
         w.semantics(line, Semantics { role: Role::Label, name: Some("Windows to close".into()), ..Default::default() });
         let button = |w: &mut World, s: &str, f: Box<dyn Fn(&mut World)>| {

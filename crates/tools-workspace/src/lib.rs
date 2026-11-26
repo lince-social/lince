@@ -36,6 +36,7 @@ pub mod model;
 pub mod overview;
 pub mod palette;
 pub mod picker;
+pub mod responding;
 pub mod shortcuts;
 pub mod toolbar;
 pub mod tooltip;
@@ -153,6 +154,8 @@ struct Shared {
     /// The folder each requester last chose in, by name.
     last_folders: picker::LastFolders,
     tutorial: tutorial::TutorialState,
+    /// The notice of programs not responding (EL-46).
+    responding: Rc<responding::RespondingState>,
     next_sub: Cell<SubId>,
     /// The items declared through [`Workspace::declare`], by kind: where the Stage's commands and
     /// events go.
@@ -183,7 +186,8 @@ impl Workspace {
         let panel = w.within(scope, |w| Rc::new(edit::PanelState::new(w)));
         let next_sub = Cell::new(env.catalogue_sub);
         let tutorial = w.within(scope, tutorial::TutorialState::new);
-        let ws = Workspace { shared: Rc::new(Shared { env, model, panel, palettes: PerItem::default(), dialogs: PerItem::default(), tooltips: PerItem::default(), overviews: PerItem::default(), pickers: PerItem::default(), picker_key: Default::default(), last_folders: Default::default(), tutorial, next_sub, declared: RefCell::new(Vec::new()) }) };
+        let responding = w.within(scope, |w| Rc::new(responding::RespondingState::new(w)));
+        let ws = Workspace { shared: Rc::new(Shared { env, model, panel, palettes: PerItem::default(), dialogs: PerItem::default(), tooltips: PerItem::default(), overviews: PerItem::default(), pickers: PerItem::default(), picker_key: Default::default(), last_folders: Default::default(), tutorial, responding, next_sub, declared: RefCell::new(Vec::new()) }) };
         // The panel's Remove asks the deletion confirmation (a weak link: the panel's state is the
         // tools' own).
         let weak = Rc::downgrade(&ws.shared);
@@ -193,6 +197,9 @@ impl Workspace {
             }
         }));
         w.within(scope, |w| ws.listen(w));
+        // A program not responding is said by a notice of its own while it is (EL-46).
+        let (m, st) = (ws.shared.model.clone(), ws.shared.responding.clone());
+        w.within(scope, |w| responding::follow(w, m, st));
         // The interface's file picker, for components that ask Content for a file (`05u` #40).
         let opener = ws.clone();
         let key = w.set_file_picker(Rc::new(move |w: &mut World, ask: &PickerAsk| opener.open_picker(w, ask)));

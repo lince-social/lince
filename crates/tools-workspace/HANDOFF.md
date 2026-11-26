@@ -6,6 +6,32 @@ the shortcut editor, the tutorial's card, Overview and the interface's file pick
 `elements`). Parity lists: `PARITY.md`; decisions: `DECISIONS.md` (EL-01…EL-33, also for
 `lince-controls`).
 
+## Made by Content under main's one-off, round 6 (2026-11-26, Elements paused)
+
+- **Assisted's gate** (EL-43; Content's C-105, stage DS-52): `track_target` sends `World::gate`
+  while the lesson is in Assisted on the practice workspace, not closed, and its target is found
+  once — the target's element and control, every tutorial card, `Lesson::samples` — and `None`
+  otherwise (TU28); Content tells the Stage only when the list changes. Marked `navigates`: the
+  toolbar's Edit toggle, Recenter, Zoom out, Zoom in, Reset zoom and More controls; the edit
+  panel's tabs and Close edit mode. Test `tu_assisted_gates_everything_but_the_target_the_card_and_the_samples`.
+- **A lesson started from the interface** (EL-44): `TutorialOp::Start { page, mode }`,
+  `Model::lesson_pages` (`tutorial::LessonPage { page, title }`); the card's "Start another page"
+  pane (TU11, a virtual list of at most 120 px, the running lesson's mode) and the palette's
+  practice rows (`palette::PRACTICE` = "/help/practice/<page>", Free). Until the Program sets
+  `lesson_pages`, Enter falls through to its interim `RunCommand` rows. Tests
+  `tu_another_page_starts_from_the_card_in_the_lessons_mode`, `op_practice_rows_start_a_lesson_in_free`.
+- **Four fingers up close Overview** (EL-45, stage DS-56): `on_command(CLOSE_OVERVIEW)`,
+  `Workspace::close_overview`, `OverviewState::is_open`. Test `ov_four_fingers_up_close_overview`.
+- **Programs not responding** (EL-46; the Compositor's W-09): `Model::not_responding` (sorted
+  Stage window ids, set by the Program from `WindowList::connect_not_responding`),
+  `Model::is_not_responding`, `window_label` ("{title} (not responding)" in the panel's selection
+  and the deletion dialog, which adds `confirm::ENDED`), and the notice element
+  (`responding.rs`): made on demand while a window to show is not responding (no saved default,
+  so no Program change), pinned at the top centre, one line per window with "Wait" and "End
+  program" (`World::close_windows`). Test `nr_a_program_not_responding_is_said_where_its_windows_are_and_can_be_ended`.
+- **Clippy clean** (`--all-targets --no-deps`): `edit::Asker`; controls' slider range check; a
+  test alias in `null_stage.rs`.
+
 ## Made by Content under main's one-off (2026-11-26, Elements paused)
 
 - **Program windows in the selection** (stage DS-48, Content C-103): `Model::windows`
@@ -284,12 +310,9 @@ and running through `run-guarded.sh` keeps test binaries out of another workstre
    `WindowId` needs Content's `vocab` re-export (tools do not depend on `wire`). `Op::DeleteItems`
    then carries the confirmed windows too, or the dialog calls `World::close_windows` itself. Content will change `{ items }` to `{ items, .. }` in `lib.rs` and
    `tests/null_stage.rs` itself; re-read those files before editing them.
-1. **The tutorial's gating** (the cut-out and scrolling are done, EL-40). Assisted's gating
-   (TU26–TU28) waits for the next shell round: main queued the whole proposal (`ShellRequest::Gate
-   { allow }`, `hit_flags::NAVIGATE`, Content's `Handlers::navigates` and gate awareness, the
-   lesson's `samples` and `practice`, which exist). Elements' side then: send the gate from
-   `track_target` in Assisted while the target is found once, mark the toolbar's camera controls,
-   the Edit toggle and the panel's tabs `navigates`.
+1. **The tutorial's gating: done** (EL-43, round 6). What the Program's next lesson slice fills
+   (`Lesson::target` from its operation-to-control table, `samples`) makes it engage; TU27's
+   `Operations::forbidden` is the Program's and independent of the gate.
 2. **The Program's integration** (`crates/next/src/elements.rs` already seeds, places and declares
    the defaults per workspace and carries out `Op::DeleteItems` and `Op::RemoveItem` through
    `World::on_turn_end`). Still to agree through main: feeding the model (workspaces, trash,

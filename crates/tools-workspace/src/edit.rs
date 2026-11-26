@@ -386,7 +386,7 @@ fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
             look::label(w, list, SMALL, MUTED, &format!("and {} more", sel.len() - SHOWN));
         }
         for &window in wins.iter().take(SHOWN) {
-            let name = m1.window_title(w, window);
+            let name = m1.window_label(w, window);
             let l = w.label(list, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, INK), &cut(&name, 48));
             w.semantics(l, Semantics { role: Role::ListItem, name: Some(name), ..Default::default() });
         }

@@ -291,6 +291,18 @@ impl Model {
         w.peek(self.settings).unwrap_or_default()
     }
 
+    /// Whether window `window`'s program is not responding (tracked).
+    pub fn is_not_responding(&self, w: &mut World, window: WindowId) -> bool {
+        w.with(self.not_responding, |s| s.contains(&window))
+    }
+
+    /// What a window is called where it is listed: its title, marked "(not responding)" while its
+    /// program does not answer (tracked).
+    pub fn window_label(&self, w: &mut World, window: WindowId) -> Arc<str> {
+        let title = self.window_title(w, window);
+        if self.is_not_responding(w, window) { format!("{title} (not responding)").into() } else { title }
+    }
+
     /// What a program window is called (its title; tracked), or its number when unknown.
     pub fn window_title(&self, w: &mut World, window: WindowId) -> Arc<str> {
         w.with(self.windows, |ws| ws.iter().find(|(id, _)| *id == window).map(|(_, t)| t.clone())).unwrap_or_else(|| format!("Window {window}").into())

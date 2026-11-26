@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# Runs benchmark configurations (H1, the relation view) under the shared measuring lock
-# (07-workstreams.md §4) and records the ambient conditions with every run.
+# Runs benchmark configurations (H1, the relation view, spatial piles) under the shared measuring
+# lock (07-workstreams.md §4) and records the ambient conditions with every run. Measured runs go
+# in a high-weight cgroup scope of their own (CPU weight 1000, no swap), as the other workstreams'
+# measured runs do, so builds in their capped slice cannot starve them; a binary's `.tree` file
+# (the tree it was built from, written when it was kept) is copied beside the results.
 #
 #   measure.sh <out-dir> <what> <label>=<binary> [args...] [-- <label>=<binary> [args...]] ...
 #
@@ -35,6 +38,11 @@ else
 fi
 echo "$LABEL" > "$OUT/condition.txt"
 START=$(date +%s)
+scope=()
+if command -v systemd-run >/dev/null 2>&1 && systemd-run --user --scope --quiet --collect true 2>/dev/null; then
+  scope=(systemd-run --user --scope --quiet --collect -p CPUWeight=1000 -p MemorySwapMax=0 -p MemoryLow=1G)
+fi
+echo "measured runs' scope: ${scope[*]:-none}" >> "$OUT/condition.txt"
 
 ambient() {
   local f="$1"
@@ -70,8 +78,9 @@ for run in 1 2 3; do
     if [ $(( $(date +%s) - TAKEN )) -gt 1140 ]; then say "19 minutes held: $label run $run not run"; continue; fi
     ambient "$OUT/$label.run$run.ambient.txt"
     say "$label run $run: $bin${argss[$k]}"
+    [ -e "$bin.tree" ] && [ ! -e "$OUT/$label.tree" ] && cp "$bin.tree" "$OUT/$label.tree"
     # shellcheck disable=SC2086
-    "$bin" --json ${argss[$k]} > "$OUT/$label.run$run.json" 2> "$OUT/$label.run$run.txt"
+    "${scope[@]}" "$bin" --json ${argss[$k]} > "$OUT/$label.run$run.json" 2> "$OUT/$label.run$run.txt"
     tail -1 "$OUT/$label.run$run.txt" | tee -a "$LOG" >&2
     n=$((n + 1))
   done

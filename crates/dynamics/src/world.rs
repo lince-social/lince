@@ -82,6 +82,13 @@ pub struct Tuning {
     /// What each of the pre-layout's coarser levels may run, in force passes over the cards;
     /// 0: no coarser level (D-46).
     pub prelayout_coarse_work: f64,
+    /// Spatial worlds: the friction of cards and static colliders (D-49).
+    pub spatial_friction: f64,
+    /// Spatial worlds: a card at rest sleeps on its own (D-49); off, whole islands only.
+    pub lone_sleep: bool,
+    /// Spatial worlds with lone sleep: how fast a card must move to wake the sleepers within its
+    /// reach, units/s (D-49).
+    pub lone_wake_speed: f64,
 }
 
 impl Default for Tuning {
@@ -95,6 +102,9 @@ impl Default for Tuning {
             prelayout_iterations: PRELAYOUT_ITERATIONS,
             prelayout_heat: PRELAYOUT_HEAT,
             prelayout_coarse_work: crate::prelayout::COARSE_WORK,
+            spatial_friction: crate::engine::FRICTION,
+            lone_sleep: true,
+            lone_wake_speed: crate::engine::LONE_WAKE_SPEED,
         }
     }
 }
@@ -547,7 +557,7 @@ pub fn limit_layout_acc(a: V2, v: V2, max_acc: f64, max_speed: f64) -> V2 {
     [(w[0] * s - v[0]) / DT, (w[1] * s - v[1]) / DT]
 }
 
-fn engine_settings(s: &WorldSettings) -> EngineSettings {
+fn engine_settings(s: &WorldSettings, t: &Tuning) -> EngineSettings {
     EngineSettings {
         spatial: s.spatial,
         rotation: s.rotation,
@@ -556,6 +566,9 @@ fn engine_settings(s: &WorldSettings) -> EngineSettings {
         sleep_speed: s.sleep_speed,
         iterations: s.solver_iterations,
         gravity: s.gravity,
+        friction: if s.spatial { t.spatial_friction } else { crate::engine::FRICTION },
+        lone_sleep: s.spatial && t.lone_sleep,
+        wake_speed: t.lone_wake_speed,
     }
 }
 
@@ -621,7 +634,7 @@ impl World {
         let settings = sanitize_settings(settings);
         World {
             id,
-            eng: Engine::new(&engine_settings(&settings)),
+            eng: Engine::new(&engine_settings(&settings, &Tuning::default())),
             settings,
             tick: 0,
             slots: Vec::new(),
@@ -661,8 +674,13 @@ impl World {
     }
 
     /// Other values than the defaults, for benches and tests; batches started later take them.
+    /// A change the engine reads (spatial friction, lone sleep) rebuilds it.
     pub fn set_tuning(&mut self, t: Tuning) {
+        let before = self.engine_settings();
         self.tuning = t;
+        if self.engine_settings() != before {
+            self.rebuild_engine();
+        }
     }
 
     /// What the last batch applied to this world did.
@@ -803,6 +821,11 @@ impl World {
         self.eng.seen()
     }
 
+    /// What lone sleep did (D-49; `None` unless the world's cards sleep on their own).
+    pub fn lone_seen(&self) -> Option<crate::engine::LoneSeen> {
+        self.eng.lone_seen()
+    }
+
     /// The sorted place of a body in a sorting Area.
     pub fn sort_place(&self, area: AreaId, row: Row) -> Option<V2> {
         self.areas.get(area).and_then(|a| a.place_of(row))
@@ -922,13 +945,13 @@ impl World {
     }
 
     fn engine_settings(&self) -> EngineSettings {
-        engine_settings(&self.settings)
+        engine_settings(&self.settings, &self.tuning)
     }
 
     fn set_settings(&mut self, s: WorldSettings, out: &mut Outbox) {
         let s = sanitize_settings(s);
         let old = std::mem::replace(&mut self.settings, s);
-        let (old_es, es) = (engine_settings(&old), self.engine_settings());
+        let (old_es, es) = (engine_settings(&old, &self.tuning), self.engine_settings());
         if old.spatial != self.settings.spatial || old.rotation != self.settings.rotation {
             // Locks, collider depths and possibly the engine itself change: rebuild it.
             self.rebuild_engine();
@@ -1383,7 +1406,8 @@ impl World {
             return;
         }
         let mut w = World::new(self.id, WorldSettings { physics: true, ..self.settings.clone() });
-        w.tuning = self.tuning;
+        // Before any body: the engine is rebuilt empty if the tuning asks for another.
+        w.set_tuning(self.tuning);
         let mut sink = Outbox::default();
         for a in &self.areas.list {
             w.areas.upsert(a.id, a.spec.clone());

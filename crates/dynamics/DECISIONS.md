@@ -288,6 +288,64 @@ something that stands in until a later step.
   card was added — found the old member list (empty, for a batch's first cards) and was lost.
   Restarts now bring the memberships up to date first.
 
+## Engines (round 5)
+
+- **D-49 — In spatial worlds a card at rest sleeps on its own, out of rapier's simulation,
+  until something really moves against it** (decision, round 5; a gap: D-12 took rapier's sleep,
+  which is per island, and `02f` §12.6 named the risk of thin slabs piling up; the owner's "no
+  work at rest"). Round 4 measured it: 2,000 cards dropped in the bench's room cover its floor
+  twice over, touch into one rapier island, and a few restless cards keep all of it awake —
+  8.2 ms a step, for ever. Rapier sleeps whole islands only, and one body put to sleep in an
+  awake island is woken again (its invariant), so the rule is this crate's, on rapier, in
+  spatial worlds (`Tuning::lone_sleep`, on by default):
+  1. *Still.* Rapier never puts an island to sleep (its timer is set out of reach). Each awake
+     card keeps the pose it last held still: it is still once its centre has stayed within the
+     still distance (the sleep speed times a second: 2 units) of one place and its turn within
+     3° of one orientation for half a second — or, the wider test, within four still distances
+     and 15° for two seconds. Its net motion, not its velocity: rapier's own test reads a card
+     that vibrates in a jam, or rocks a degree on a pile, as moving, and in the bench's piles
+     such cards never rested — first on the terrain, where cards slide into the valleys and
+     jam, then everywhere in a pile two cards deep. The wider test bounds the tail: three cards
+     leaning on each other on a slope rocked at up to 1.2 rad/s for ten seconds after the rest
+     of a 2,000-card pile had come to rest. The planar engine leaves jams the same way (D-33).
+  2. *Asleep together.* After each step every still card whose awake partners in touch are
+     still too sleeps on its own; still neighbours fall asleep in the same step. A contact whose
+     partner stops being dynamic changes its balance (another effective mass, rapier's stiffer
+     contacts against fixed bodies: 60 Hz against 30), and a card left awake on a sleeper
+     springs by a fraction of a unit — on a stack of two, 3.6 units/s, its farthest point 7.7 —
+     which, under the first version of this rule, woke the sleeper again every half second, for
+     ever.
+  3. *Out of the simulation.* A sleeper's body is disabled and a fixed stand-in with its
+     collider takes its place: fixed bodies join no island, and a body inserted as fixed never
+     enters rapier's awake list, so a sleeper costs nothing per step. Turning the body itself
+     fixed was tried first: rapier keeps a body turned fixed in its awake list for good, and
+     every later step pays for it — a drag through a rested pile of 2,000 cost 1.79 ms a step
+     that way, 0.66 ms with stand-ins (exploratory, the same binary otherwise). The stand-in
+     starts its contacts afresh (no warm start); with neighbours falling asleep together that
+     costs nothing measurable.
+  4. *Wake.* A sleeper is dynamic again, at rest, when a body really moves within its reach —
+     before each step, every held card moving toward its target, and every awake card whose
+     farthest point is faster than 25 units/s and whose centre left its still place within the
+     last tenth of a second, wakes the sleepers whose boxes meet its own grown by what it moves
+     in the step and a unit, so a falling, thrown, pushed or dragged card meets cards that take
+     part in the contact from its first step (a held card meets no fixed body at all: rapier
+     computes no contact between two bodies that are not dynamic); when a command touches it
+     (moved, resized, held, its kind or group, a layout's force); or when what it rests on goes
+     (a body removed, moved by a command or shrunk wakes the sleepers around its old box; a
+     static collider set or removed, those around it, D-35). Turning or vibrating in place is
+     not going, nor is waking: a sleeper woken in a jam vibrates where it is, and when waking
+     counted as going, one wake ran through the whole jammed pile (at 2,000 cards about 400
+     cards woke and 400 fell asleep every second, for ever). 25 units/s and not the sleep
+     test's 4: a neighbour falling asleep or waking stirs a card by a few units per second;
+     real motion is far above (one step of free fall: 82 units/s).
+  5. *Static meshes and height grids fix their internal edges* (parry's `FIX_INTERNAL_EDGES`;
+     two-sided for meshes, whose winding is not known): contacts take the neighbouring
+     triangles' normals, so a card does not catch on the edges between flat triangles. Not
+     what kept the terrain's cards awake (that was the jams above), but right for every room.
+  Friction, damping, slab depth and solver iterations were swept (500 cards, before the still
+  test of 1.): none let the pile rest. Friction stays 0.3 (`Tuning::spatial_friction`).
+  Figures: "Round 5 measurements".
+
 ## Batches
 
 - **D-26 — A batch is settled in a scratch world** (gap: `05u` #32 chose "a real settle,

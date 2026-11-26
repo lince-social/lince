@@ -337,6 +337,9 @@ impl Content {
             UiEvent::ImageFailed { slot } => self.w.image_failed(slot),
             // An output that shows the item presented a frame: its terminals take what changed.
             UiEvent::Frame { item, .. } => self.w.term_frame(item),
+            // The Program's answer to what the user chose in the picker (`05u` #40).
+            UiEvent::FileGranted { item, grants } => self.w.file_granted(item, grants),
+            UiEvent::FileRefused { item, reason } => self.w.file_refused(item, reason),
             UiEvent::Stop => self.stop = true,
             _ => {}
         }
@@ -454,7 +457,11 @@ impl Content {
             return;
         }
         let Some(n) = focus else {
-            // Nothing focused inside the item: Tab enters it.
+            // Nothing focused inside the item: its root's handlers get every key; then Tab
+            // enters it.
+            if self.root_key(item, NIL, ks, mods, repeat) {
+                return;
+            }
             if ks == keysym::TAB {
                 let order = self.w.focus_order(item);
                 self.w.set_focus(order.first().copied());
@@ -471,15 +478,36 @@ impl Content {
             return;
         }
         match ks {
-            keysym::TAB => self.focus_next(n, mods.has(Mods::SHIFT)),
+            keysym::TAB => return self.focus_next(n, mods.has(Mods::SHIFT)),
             keysym::RETURN | keysym::SPACE if !repeat => {
                 if let Some(a) = self.w.rows.handlers.get(&n).and_then(|h| h.click.clone()) {
-                    self.run_action(&a, n);
+                    return self.run_action(&a, n);
                 }
             }
-            keysym::ESCAPE => self.w.set_focus(None),
             _ => {}
         }
+        // The keys the focused control leaves go to its item's root (a dialog's Escape, a
+        // panel's shortcuts), before Escape gives the focus up.
+        if self.root_key(self.w.rows.item[n as usize], n, ks, mods, repeat) {
+            return;
+        }
+        if ks == keysym::ESCAPE {
+            self.w.set_focus(None);
+        }
+    }
+
+    /// The key handlers of `item`'s root, for a key nothing focused used (`focused`: the control
+    /// that left it, `NIL` when nothing in the item has focus; the root's handlers did not run
+    /// already as the focused control's). Whether the key was used.
+    fn root_key(&mut self, item: ItemId, focused: NodeIdx, ks: u32, mods: Mods, repeat: bool) -> bool {
+        let Some(root) = self.w.items.get(&item).map(|i| i.root).filter(|r| *r != NIL && *r != focused) else {
+            return false;
+        };
+        let Some(h) = self.w.rows.handlers.get(&root) else {
+            return false;
+        };
+        let (key_mods, key) = (h.key_mods.clone(), h.key.clone());
+        key_mods.is_some_and(|f| f(&mut self.w, root, ks, mods, repeat)) || key.is_some_and(|f| f(&mut self.w, root, ks, repeat))
     }
 
     fn focus_next(&mut self, n: NodeIdx, back: bool) {

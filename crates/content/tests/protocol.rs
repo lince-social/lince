@@ -930,3 +930,48 @@ fn an_edit_body_frame_marks_its_region() {
     assert!(control > frame_region, "the control's region comes after, above the frame");
     assert!(map.regions().iter().filter(|r| r.target.0 != f).all(|r| r.flags & lince_wire::hit_flags::EDIT_BODY == 0), "only the frame");
 }
+
+/// Keys nothing focused used go to the item's root: every key while nothing inside has focus
+/// (then Tab enters the item), and the keys a focused control leaves, before Escape gives the
+/// focus up. A root with key handlers only keeps the body's region.
+#[test]
+fn keys_left_by_controls_reach_the_item_root() {
+    use lince_content::text::keys::keysym;
+    let mut d = double();
+    let heard: Rc<RefCell<Vec<u32>>> = Rc::default();
+    let clicks = Rc::new(Cell::new(0));
+    let (h, c) = (heard.clone(), clicks.clone());
+    d.w().add_item(1, "Dialog", Rc::new(move |w: &mut World, _, root| {
+        let h = h.clone();
+        // The root takes Escape and letters; it leaves Tab.
+        w.rows.handlers.entry(root).or_default().key = Some(Rc::new(move |_: &mut World, _, ks, _| {
+            if ks == keysym::TAB {
+                return false;
+            }
+            h.borrow_mut().push(ks);
+            true
+        }));
+        let b = w.label(root, LayoutStyle::default().pad(4.0), ink(14.0), "OK");
+        let c = c.clone();
+        w.on_click(b, Action::Fn(Rc::new(move |_, _| c.set(c.get() + 1))));
+        w.rows.handlers.entry(b).or_default().focusable = true;
+        w.semantics(b, Semantics { role: Role::Button, ..Default::default() });
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 100.0], Lod::Live);
+    d.pump();
+    let map = d.items[&1].hit.last().expect("a hit map").0.clone();
+    let root = d.w().items[&1].root;
+    assert!(map.regions().iter().all(|r| r.target.0 != root || r.flags == lince_wire::hit_flags::DRAG), "the root's region is the body's only");
+    d.focus = Some(1);
+    d.press(u32::from(b'a'));
+    assert_eq!(*heard.borrow(), vec![u32::from(b'a')], "nothing focused: the root hears every key");
+    d.press(keysym::TAB);
+    assert!(d.w().focus.is_some(), "the root left Tab: it entered the item");
+    d.press(keysym::RETURN);
+    assert_eq!(clicks.get(), 1, "the focused button takes Return");
+    d.press(keysym::ESCAPE);
+    assert_eq!(*heard.borrow(), vec![u32::from(b'a'), keysym::ESCAPE], "the button left Escape to the root");
+    assert!(d.w().focus.is_some(), "the root used Escape: the focus stays");
+    d.press(u32::from(b'x'));
+    assert_eq!(heard.borrow().last(), Some(&u32::from(b'x')));
+}

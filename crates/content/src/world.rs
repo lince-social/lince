@@ -297,6 +297,8 @@ pub struct World {
     /// Shared state tools register by type ([`World::set_ext`]), for code that gets only the
     /// World (work posted from another thread).
     exts: FxHashMap<std::any::TypeId, Rc<dyn std::any::Any>>,
+    /// The file picker's opener and its open sessions (`World::pick_file`).
+    pub files: crate::files::Files,
 }
 
 /// What the Program runs at the end of a turn in which tool code ran ([`World::on_turn_end`]).
@@ -341,6 +343,12 @@ pub enum ShellEvent {
     /// The selection changed: its items in the order they were selected, empty when cleared
     /// (for the edit panel; no element is told it is selected).
     Selection { items: Vec<ItemId> },
+    /// Files the user granted component `item` in the interface's picker
+    /// ([`World::pick_file`]): the sources to fetch and save through, none naming a path.
+    FileGranted { item: ItemId, grants: Vec<lince_wire::FileGrant> },
+    /// What component `item` asked of the picker was refused: the picker closed without a choice
+    /// ([`crate::files::CANCELLED`]), no picker could open, or the choice could not be granted.
+    FileRefused { item: ItemId, reason: Box<str> },
 }
 
 /// How a box is painted, when not with its visual's solid fill (`05d`: the colour picker).
@@ -515,6 +523,7 @@ impl World {
             wake: None,
             turn_end: Vec::new(),
             exts: FxHashMap::default(),
+            files: Default::default(),
         }
     }
 
@@ -641,6 +650,8 @@ impl World {
         self.immediate.remove(&id);
         self.items_dirty.remove(&id);
         self.wants_build.retain(|i| *i != id);
+        // A picker removed while open: its request is cancelled.
+        self.picker_gone(id);
     }
 
     /// Removes these elements for good (the delete dialog confirmed, an element closed itself):
@@ -671,6 +682,19 @@ impl World {
     /// `ShellEvent::DeleteRequest`.
     pub fn stage_command(&mut self, command: u32) {
         self.shell.push(ShellRequest::Command { command });
+    }
+
+    /// The tutorial's cut-out (stage DS-41): the output that shows control `rect` of inner slot
+    /// `slot` of item `anchor` (as its hit region names it, [`World::region_of`]) is dimmed except
+    /// over the control, following it; `None` takes the dim away, a new target replaces the old.
+    pub fn highlight(&mut self, target: Option<(ItemId, u32, [f32; 4])>) {
+        self.shell.push(ShellRequest::Highlight { target });
+    }
+
+    /// Hides every tooltip shown, as a press does (stage DS-41): the one of the control under the
+    /// pointer comes back once the pointer has left the control and returned.
+    pub fn hide_tooltip(&mut self) {
+        self.shell.push(ShellRequest::HideTooltip);
     }
 
     /// Runs `f` once at the end of every turn in which tool code ran — a handler of input or of a

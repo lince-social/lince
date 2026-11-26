@@ -178,6 +178,10 @@ pub struct Handlers {
     /// edit mode the pointer passes through. Use it for the frame beneath a toolbar's or a
     /// panel's controls.
     pub edit_body: bool,
+    /// A confirm control of the interface's file picker (stage DS-42); the Stage honours it on
+    /// an open picker only. Published as `hit_flags::PICK` only while the node's item is a picker
+    /// with an open session (`World::pick_file`): no other element, no composition, carries it.
+    pub pick: bool,
 }
 
 impl std::fmt::Debug for Handlers {

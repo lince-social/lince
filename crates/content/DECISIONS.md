@@ -610,6 +610,35 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   stands is a line under the text while there is something to say, so the text never moves for
   it. `EditorDef` keeps its fields (the Program's literals stay valid).
 
+## Round 5
+
+- **C-93 — Components reach files through the interface's picker, never a path** (`05u` #40,
+  stage DS-42; the API agreed with `main` for Elements, who build the picker element).
+  `World::pick_file(requester, mode, scope, keep)` calls the opener the workspace tools install
+  once (`World::set_file_picker`, a `PickerOpener` that makes the picker element from a
+  `PickerAsk { requester, name, mode, scope }`) and sends `ShellRequest::FilePicker`; `name` is
+  the requester's item title. The picker element hands the user's choice over with
+  `World::file_picked(picker, paths)` (the Stage lets it through only after the confirm gesture it
+  saw) and ends with `World::file_picker_closed(picker)`. The requester hears
+  `ShellEvent::FileGranted { item, grants }` or `ShellEvent::FileRefused { item, reason }` (the
+  Program's answers, through the Stage). **Gaps filled:** a refusal decided here — no opener, the
+  opener gave `None`, an unknown requester — and a picker that closed or was removed without a
+  choice (`files::CANCELLED`; the Stage sends nothing on a cancel) are heard in the next turn,
+  never inside the call that asked; a picker reopened for another request cancels the earlier
+  one. **Second line for `hit_flags::PICK`:** `Handlers::pick` is published only while the node's
+  item is a picker with an open session, so no other element and no composition carries it
+  whatever its handlers say (compositions cannot set it in any case: their templates make clicks
+  only). Also for Elements: `World::highlight(target)` (`ShellRequest::Highlight`),
+  `World::hide_tooltip()`, and `vocab` re-exports of `FileGrant`, `FileMode`, `FileScope` and the
+  drag types.
+- **C-94 — Keys nothing focused used go to the item's root** (`main`, reporting the gap for
+  Elements: with nothing focused inside an item, every key but Tab was dropped). While nothing in
+  the item has focus, its root's `key_mods` and `key` handlers get every key, and Tab enters the
+  item only if they leave it. With a control focused, the keys it leaves — not used by its own
+  handlers, not a field's, not Tab, not Return or Space on a control that clicks — go to its
+  root before Escape gives the focus up (a dialog's Escape, a panel's shortcuts). A root whose
+  handlers take no pointer (keys only) publishes no region of its own: the body's stays (C-42).
+
 ## Not built in this round
 
 Static template layout (C-11); Markdown blocks; the Summary chunk's colours from rules; release of a session's

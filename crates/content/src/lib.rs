@@ -13,6 +13,7 @@
 //! | [`encode`] | rows into primitives in granted arena blocks; chunks, props, hit maps |
 //! | [`store`], [`bus`] | the Record store; the row changes it takes in |
 //! | [`access`] | the accessibility tree and the name index of the test protocol |
+//! | [`files`] | the interface's file picker as components ask for it; grants, never paths |
 //! | [`place`] | placements of data-bound views (interim stand-in for `wire`) |
 //! | [`content`] | the thread: events, turns, deferred units, the loop |
 //! | [`harness`] | a stage double, the test protocol, the "readable" definition |
@@ -22,6 +23,7 @@ pub mod access;
 pub mod bus;
 pub mod content;
 pub mod encode;
+pub mod files;
 pub mod harness;
 pub mod code;
 pub mod image;
@@ -46,4 +48,6 @@ pub mod vocab {
     pub use lince_wire::dynamics::Pose;
     pub use lince_wire::screen::{command, layer, CameraOp, CoverRect, PopupSide, ScreenPin, Visible};
     pub use lince_wire::{ItemId, Lod, Mods};
+    pub use lince_wire::files::{FileGrant, FileMode, FileScope};
+    pub use lince_wire::drag::{DragActions, DragBytes, DragData, DropAt};
 }

@@ -5,7 +5,7 @@
 //! and layout, and encoding and publication; rows copied per take; the history at the end costs
 //! nothing. Also one line at a time, and an idle screen.
 //!
-//! `cargo run -p lince-content --profile fast --example terminal [flood|line|idle]`
+//! `cargo run -p lince-content --profile fast --example terminal [flood|line|idle|encode]`
 
 use lince_content::harness::{headless_content, StageDouble};
 use lince_content::style::{rgba, LayoutStyle, Sizing, TextStyle, Visual};
@@ -114,6 +114,44 @@ fn flood() -> String {
     )
 }
 
+/// Full screens taken back to back, with no pacing and no feeder thread: each round prints a
+/// screen of new lines, publishes it, and Content takes and encodes all 60 rows. For profiling the
+/// encoding (`perf record`), for `LINCE_TERM_SECS` seconds (default 3).
+fn encode() -> String {
+    let secs: f64 = std::env::var("LINCE_TERM_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(3.0);
+    let (mut d, shared) = setup();
+    d.vblank_ns = 0;
+    let mut g = Grid::new(COLS, ROWS, Cell::blank(FG, BG));
+    let mut i = 0u64;
+    let (r0, f0) = (d.c.w.term_stats.reads, d.c.w.term_stats.rows_filled);
+    let t_end = std::time::Instant::now() + std::time::Duration::from_secs_f64(secs);
+    let (mut per, mut take_layout, mut enc) = (Vec::new(), Vec::new(), Vec::new());
+    while std::time::Instant::now() < t_end {
+        for _ in 0..ROWS {
+            print_line(&mut g, i);
+            i += 1;
+        }
+        shared.publish(&mut g);
+        let reads = d.c.w.term_stats.reads;
+        let n = d.c.records.len();
+        let c0 = d.content_ns;
+        d.pump();
+        if d.c.w.term_stats.reads > reads {
+            per.push((d.content_ns - c0) as f64 / 1e3);
+            if let Some(r) = d.c.records[n.min(d.c.records.len())..].iter().max_by_key(|r| r.t_publish - r.t_layout) {
+                take_layout.push((r.t_layout - r.t_flush) as f64 / 1e3);
+                enc.push((r.t_publish - r.t_layout) as f64 / 1e3);
+            }
+        }
+    }
+    let reads = d.c.w.term_stats.reads - r0;
+    let filled = (d.c.w.term_stats.rows_filled - f0) as f64 / reads.max(1) as f64;
+    let (m, p95, max) = spread(per);
+    let (tl, _, _) = spread(take_layout);
+    let (en, en95, _) = spread(enc);
+    format!("terminal {COLS} × {ROWS}, full screens back to back for {secs} s: {reads} takes, median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs of Content time per take (take and layout median {tl:.1} µs; encoding and publication median {en:.1} µs, p95 {en95:.1} µs); {filled:.1} rows copied per take")
+}
+
 fn line() -> String {
     let (mut d, shared) = setup();
     let mut g = Grid::new(COLS, ROWS, Cell::blank(FG, BG));
@@ -173,5 +211,9 @@ fn main() {
     }
     if run("idle") {
         println!("{}", idle());
+    }
+    // Not part of the default set: a profiling loop.
+    if want.iter().any(|w| w == "encode") {
+        println!("{}", encode());
     }
 }

@@ -671,7 +671,8 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
     // (node, region index of the enclosing scroll viewport)
     let mut stack: Vec<(NodeIdx, u16)> = vec![(root, NO_PARENT)];
     while let Some((n, parent)) = stack.pop() {
-        if n == root && !w.rows.handlers.contains_key(&n) {
+        // A root whose handlers take no pointer (only keys) has no region of its own either.
+        if n == root && !w.rows.handlers.get(&n).is_some_and(takes_pointer) {
             // The root's region is the body above.
             let kids: Vec<NodeIdx> = w.rows.children(n).collect();
             for c in kids.into_iter().rev() {
@@ -711,6 +712,10 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
             if h.edit_body {
                 flags |= hit_flags::EDIT_BODY;
             }
+            // A picker's confirm control, only while its session is open (stage DS-42).
+            if h.pick && w.files.is_open_picker(item) {
+                flags |= hit_flags::PICK;
+            }
             // The wheel over it goes to its handler, not to a scroller or the camera.
             if h.wheel.is_some() {
                 flags |= hit_flags::WHEEL;
@@ -736,11 +741,16 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
             stack.push((c, child_parent));
         }
     }
-    let _ = item;
     if !values.is_empty() {
         return HitMap::with_values(regions, values);
     }
     HitMap::new(regions)
+}
+
+/// Whether a node's handlers make its region take the pointer (a root with key handlers only
+/// keeps the body's region, C-42).
+fn takes_pointer(h: &crate::rows::Handlers) -> bool {
+    h.click.is_some() || h.press.is_some() || h.focusable || h.drag || h.wheel.is_some() || h.tooltip.is_some() || h.value.is_some() || h.edit_body || h.pick
 }
 
 /// The colour word of a picker prim (Stage 198a621a): opaque alpha in bits 24–31 and, for the

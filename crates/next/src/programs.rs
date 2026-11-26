@@ -35,10 +35,16 @@ pub struct WindowList(Arc<std::sync::Mutex<WindowListInner>>);
 /// Who hears the window list: called with each new list.
 pub type WindowListener = Box<dyn Fn(Vec<(lince_wire::WindowId, Arc<str>)>) + Send>;
 
+/// Who hears which program windows are not responding: called with each new set, as sorted
+/// Stage window ids.
+pub type NotRespondingListener = Box<dyn Fn(Vec<lince_wire::WindowId>) + Send>;
+
 #[derive(Default)]
 struct WindowListInner {
     list: Vec<(lince_wire::WindowId, Arc<str>)>,
     to: Option<WindowListener>,
+    not_responding: Vec<lince_wire::WindowId>,
+    to_not_responding: Option<NotRespondingListener>,
 }
 
 impl std::fmt::Debug for WindowList {
@@ -65,6 +71,29 @@ impl WindowList {
         let Ok(mut g) = self.0.lock() else { return };
         to(g.list.clone());
         g.to = Some(to);
+    }
+
+    /// The windows whose program has not answered a ping for [`NOT_RESPONDING_AFTER`]: told to
+    /// the listener when the set differs from the last one.
+    fn set_not_responding(&self, list: Vec<lince_wire::WindowId>) {
+        let Ok(mut g) = self.0.lock() else { return };
+        if g.not_responding == list {
+            return;
+        }
+        g.not_responding = list;
+        if let Some(to) = &g.to_not_responding {
+            to(g.not_responding.clone());
+        }
+    }
+
+    /// `to` hears which windows' programs are not responding, now and at every change (rare: a
+    /// hang or a recovery), as sorted Stage window ids. The Program shows them as an ordinary
+    /// element (the Compositor's W-09); `ProgramEv::Close` on such a window ends its program.
+    #[cfg_attr(not(test), expect(dead_code, reason = "the Program connects it once Elements' Model::not_responding exists"))]
+    pub fn connect_not_responding(&self, to: NotRespondingListener) {
+        let Ok(mut g) = self.0.lock() else { return };
+        to(g.not_responding.clone());
+        g.to_not_responding = Some(to);
     }
 }
 
@@ -325,6 +354,11 @@ struct Window {
 /// panel, menus, dialogs and the tutorial (`05m` §10).
 const FULLSCREEN_LAYER: u8 = lince_wire::screen::layer::CORNER + 1;
 
+/// A program window that gets input is pinged at most this often (the Compositor's W-09).
+const PING_EVERY_NS: u64 = 1_000_000_000;
+/// A program that has not answered a ping for this long is not responding (as Mutter judges).
+const NOT_RESPONDING_AFTER: Duration = Duration::from_secs(5);
+
 /// The Compositor as the Stage's extension.
 pub struct Programs {
     comp: Compositor,
@@ -359,6 +393,12 @@ pub struct Programs {
     titles: HashMap<SurfaceId, Arc<str>>,
     /// The windows shown and their titles, for the workspace tools.
     window_list: WindowList,
+    /// When each window was last pinged, by its input's time: input pings its window at most
+    /// once every [`PING_EVERY_NS`].
+    pinged: HashMap<SurfaceId, u64>,
+    /// Programs that stopped answering pings: Wayland programs by client, X11 windows each.
+    unresponsive: HashSet<comp::ClientId>,
+    unresponsive_x11: HashSet<SurfaceId>,
     pub stats: ProgramStats,
 }
 
@@ -535,6 +575,15 @@ fn grant_uri(grants: &engine::file_grants::FileGrants, source: &str) -> Option<S
     Some(uri)
 }
 
+/// A program's drop action as the Stage's: the canvas offers copy and move only, so an `ask`
+/// is taken as the copy the user would choose by default.
+fn drop_action(a: comp::DropAction) -> lince_wire::DropAction {
+    match a {
+        comp::DropAction::Move => lince_wire::DropAction::Move,
+        comp::DropAction::Copy | comp::DropAction::Ask => lince_wire::DropAction::Copy,
+    }
+}
+
 /// The Compositor's buffer transform as the Stage's (both numbered as `wl_output.transform`).
 fn buffer_transform(t: comp::Transform) -> surfaces::BufferTransform {
     match t {
@@ -625,7 +674,9 @@ impl Programs {
         }
         let wake = UnixStream::pair().map_err(|e| format!("the drop wake-up: {e}"))?;
         wake.0.set_nonblocking(true).map_err(|e| format!("the drop wake-up: {e}"))?;
-        Ok(Programs { comp: c, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), by_stage: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, fullscreen_first: HashSet::new(), canvas_offer: None, file_grants: FileGrantsSlot::default(), drop_on: None, dropped: Vec::new(), titles: HashMap::new(), window_list: WindowList::default(), stats })
+        // The Compositor judges the pings input sends, on a timer in its own pollable set.
+        c.set_ping_timeout(Some(NOT_RESPONDING_AFTER));
+        Ok(Programs { comp: c, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), by_stage: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, fullscreen_first: HashSet::new(), canvas_offer: None, file_grants: FileGrantsSlot::default(), drop_on: None, dropped: Vec::new(), titles: HashMap::new(), window_list: WindowList::default(), pinged: HashMap::new(), unresponsive: HashSet::new(), unresponsive_x11: HashSet::new(), stats })
     }
 
     /// The saved Program placements of a Stage workspace placed after the start (back from the
@@ -654,6 +705,40 @@ impl Programs {
             .collect();
         list.sort_unstable_by_key(|(id, _)| *id);
         self.window_list.set(list);
+        self.publish_not_responding();
+    }
+
+    /// Pings the window `root` got input in (the Compositor's W-09), at most once every
+    /// [`PING_EVERY_NS`] of input time: a program that stopped answering is noticed while
+    /// someone uses it, and nothing runs while no one does.
+    fn ping_on_input(&mut self, root: SurfaceId, time: u64) {
+        if self.pinged.get(&root).is_some_and(|t| time.saturating_sub(*t) < PING_EVERY_NS) {
+            return;
+        }
+        self.pinged.insert(root, time);
+        self.comp.ping(root);
+    }
+
+    /// Whether the program of window `root` is not responding.
+    fn not_responding(&self, root: SurfaceId) -> bool {
+        self.unresponsive_x11.contains(&root) || self.comp.surface_client(root).is_some_and(|c| self.unresponsive.contains(&c))
+    }
+
+    /// Tells the window list which shown windows' programs are not responding (nothing to look
+    /// at while every program answers).
+    fn publish_not_responding(&self) {
+        let mut list: Vec<lince_wire::WindowId> = Vec::new();
+        if !self.unresponsive.is_empty() || !self.unresponsive_x11.is_empty() {
+            list.extend(self.windows.iter().filter(|(root, _)| self.not_responding(**root)).filter_map(|(_, w)| w.stage));
+            list.sort_unstable();
+        }
+        self.window_list.set_not_responding(list);
+    }
+
+    /// How long a pinged program has before it is not responding (tests shorten it).
+    #[cfg(test)]
+    fn set_not_responding_after(&mut self, after: Duration) {
+        self.comp.set_ping_timeout(Some(after));
     }
 
     /// The files dropped onto elements since the last call, as gestures for the Program's grants
@@ -1044,6 +1129,8 @@ impl Programs {
                     stage.unmap_window(id);
                 }
                 self.titles.remove(&surface);
+                self.pinged.remove(&surface);
+                self.unresponsive_x11.remove(&surface);
                 self.publish_windows();
             }
             // What the workspace tools call the window (the edit panel's selection, the deletion
@@ -1075,6 +1162,29 @@ impl Programs {
                 stage.destroy_buffer(buffer.0);
             }
             Event::ClientConnected { .. } => self.stats.clients += 1,
+            // A program stopped answering pings, or answered after all (W-09): the window list
+            // says which windows are not responding.
+            Event::ClientUnresponsive { client } => {
+                self.unresponsive.insert(client);
+                self.publish_not_responding();
+            }
+            Event::ClientResponsive { client } => {
+                self.unresponsive.remove(&client);
+                self.publish_not_responding();
+            }
+            Event::WindowUnresponsive { window } => {
+                self.unresponsive_x11.insert(window);
+                self.publish_not_responding();
+            }
+            Event::WindowResponsive { window } => {
+                self.unresponsive_x11.remove(&window);
+                self.publish_not_responding();
+            }
+            Event::ClientDisconnected { client } => {
+                if self.unresponsive.remove(&client) {
+                    self.publish_not_responding();
+                }
+            }
             Event::DragStarted { mime_types, .. } => {
                 // The canvas takes the best kind a drop can become, or refuses it.
                 self.stats.drags += 1;
@@ -1097,7 +1207,14 @@ impl Programs {
                     });
                 }
             }
-            Event::CanvasDragFinished { .. } => self.canvas_offer = None,
+            // What the program under native content said of it (DS-65): the Stage's cursor shows
+            // it; and when the program it was dropped on has the data, Content hears the action
+            // (a move removes what moved).
+            Event::CanvasDragTarget { action, .. } => stage.canvas_drag_target(action.map(drop_action)),
+            Event::CanvasDragFinished { action } => {
+                self.canvas_offer = None;
+                stage.canvas_drag_finished(action.map(drop_action));
+            }
             Event::CaptureSessionStarted { .. } => self.stats.capture_sessions += 1,
             Event::CaptureRefused { .. } => self.stats.captures_refused += 1,
             Event::CaptureFrame(f) => self.capture(stage, f),
@@ -1215,6 +1332,11 @@ impl<H: Host> StageExtension<H> for Programs {
                 continue;
             };
             self.stats.input += 1;
+            // A click, a key, a scroll or the keyboard arriving: the window's program is asked
+            // whether it still answers (W-09).
+            if matches!(i.ev, ProgramEv::Key { .. } | ProgramEv::Button { .. } | ProgramEv::Axis { .. } | ProgramEv::Focus { gained: true, .. }) {
+                self.ping_on_input(root, i.time);
+            }
             let at = |local: [f32; 2]| root_point(local, geometry);
             match &i.ev {
                 ProgramEv::Key { code, pressed, masks, .. } => self.comp.forward_key_masks(*code, *pressed, ms, *masks),
@@ -1222,14 +1344,16 @@ impl<H: Host> StageExtension<H> for Programs {
                     let target = self.comp.surface_under(root, at(*local));
                     self.comp.pointer_motion(target, ms);
                 }
+                // The pointer is put where the event is routed: no motion when it is there already
+                // (a click is no motion), none to a locked surface (the Compositor's I-11).
                 ProgramEv::Button { button, pressed, local, .. } => {
                     let target = self.comp.surface_under(root, at(*local));
-                    self.comp.pointer_motion(target, ms);
+                    self.comp.pointer_to(target, ms);
                     self.comp.pointer_button(*button, *pressed, ms);
                 }
                 ProgramEv::Axis { frame, local, .. } => {
                     let target = self.comp.surface_under(root, at(*local));
-                    self.comp.pointer_motion(target, ms);
+                    self.comp.pointer_to(target, ms);
                     // The Stage's frame, 1:1: logical px, wheel steps as v120, stops, direction.
                     let axis = |k: usize| {
                         (frame.delta[k] != 0.0 || frame.stop[k]).then(|| comp::AxisValue {
@@ -1272,7 +1396,14 @@ impl<H: Host> StageExtension<H> for Programs {
                 }
                 // The user confirmed deleting the selected window (stage DS-48): its program is
                 // asked to close; it may ask to save first, and the window goes when it unmaps.
-                ProgramEv::Close { .. } => self.comp.close_toplevel(root),
+                // A program that is not responding cannot answer: it is ended (W-09).
+                ProgramEv::Close { .. } => {
+                    if self.not_responding(root) {
+                        self.comp.end_program(root);
+                    } else {
+                        self.comp.close_toplevel(root);
+                    }
+                }
                 _ => {}
             }
         }
@@ -1516,6 +1647,14 @@ mod tests {
             send_bytes: Option<Vec<u8>>,
             /// The sizes its toplevels were configured to, in order.
             sizes: Vec<(i32, i32)>,
+            /// A drag's offer as the program heard it: the types offered, the offer with its
+            /// enter serial, and whether it was dropped here.
+            offered: Vec<String>,
+            dnd: Option<(u32, wl_data_offer::WlDataOffer)>,
+            dnd_dropped: bool,
+            /// A hung program keeps its pings instead of answering them.
+            ignore_pings: bool,
+            pings: Vec<u32>,
         }
 
         impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Program {
@@ -1544,9 +1683,12 @@ mod tests {
         }
 
         impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Program {
-            fn event(_: &mut Self, base: &xdg_wm_base::XdgWmBase, event: xdg_wm_base::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+            fn event(p: &mut Self, base: &xdg_wm_base::XdgWmBase, event: xdg_wm_base::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
                 if let xdg_wm_base::Event::Ping { serial } = event {
-                    base.pong(serial);
+                    p.pings.push(serial);
+                    if !p.ignore_pings {
+                        base.pong(serial);
+                    }
                 }
             }
         }
@@ -1590,10 +1732,23 @@ mod tests {
         delegate_noop!(Program: ignore zwp_pointer_constraints_v1::ZwpPointerConstraintsV1);
 
         delegate_noop!(Program: ignore wl_data_device_manager::WlDataDeviceManager);
-        delegate_noop!(Program: ignore wl_data_offer::WlDataOffer);
+
+        impl Dispatch<wl_data_offer::WlDataOffer, ()> for Program {
+            fn event(p: &mut Self, _: &wl_data_offer::WlDataOffer, event: wl_data_offer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+                if let wl_data_offer::Event::Offer { mime_type } = event {
+                    p.offered.push(mime_type);
+                }
+            }
+        }
 
         impl Dispatch<wl_data_device::WlDataDevice, ()> for Program {
-            fn event(_: &mut Self, _: &wl_data_device::WlDataDevice, _: wl_data_device::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+            fn event(p: &mut Self, _: &wl_data_device::WlDataDevice, event: wl_data_device::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+                match event {
+                    wl_data_device::Event::Enter { serial, id: Some(offer), .. } => p.dnd = Some((serial, offer)),
+                    wl_data_device::Event::Drop => p.dnd_dropped = true,
+                    _ => {}
+                }
+            }
 
             wayland_client::event_created_child!(Program, wl_data_device::WlDataDevice, [
                 wl_data_device::EVT_DATA_OFFER_OPCODE => (wl_data_offer::WlDataOffer, ()),
@@ -1697,6 +1852,12 @@ mod tests {
         /// Compositor inside `adding::Ext`, with its file grants) and an element lies beside the
         /// window.
         fn open_window_with(dropping: bool) -> Option<(Opened, Option<Dropping>)> {
+            open_window_cfg(dropping, None)
+        }
+
+        /// As [`open_window_with`]; with `not_responding_after`, a pinged program has that long
+        /// to answer.
+        fn open_window_cfg(dropping: bool, not_responding_after: Option<Duration>) -> Option<(Opened, Option<Dropping>)> {
             let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") else {
                 eprintln!("no XDG_RUNTIME_DIR: the Compositor has nowhere to listen; skipped");
                 return None;
@@ -1716,8 +1877,13 @@ mod tests {
                     let view = stage.add_view(0, ws);
                     stage.set_camera(view, [0.0, 0.0], 1.0);
                     let item = stage.add_item(ws, lince_stage::shell::placements::Pose::flat(-545.0, 0.0), [50.0, 50.0, 0.0], 0xFF20_2020, lince_stage::shell::placements::Authority::Authored).expect("an element");
-                    let p = Programs::new(stage, ws, places, false).expect("the Compositor starts");
+                    let mut p = Programs::new(stage, ws, places, false).expect("the Compositor starts");
+                    if let Some(after) = not_responding_after {
+                        p.set_not_responding_after(after);
+                    }
                     let socket = (p.socket(), p.window_list());
+                    // As the Program fills it when the backend opens (`window.rs`).
+                    let _ = p.file_grants().set(minted.clone());
                     let (mut ext, adder) = crate::adding::Ext::new(Some(p), ws, lince_scene::Pid::NIL, None).expect("the extension");
                     let minter = crate::grants::Grants::spawn(adder, Box::new(|| {}), None).expect("the grants' thread");
                     minter.engine_ready(minted);
@@ -1732,7 +1898,10 @@ mod tests {
                     let ws = stage.add_workspace();
                     let view = stage.add_view(0, ws);
                     stage.set_camera(view, [0.0, 0.0], 1.0);
-                    let p = Programs::new(stage, ws, places, false).expect("the Compositor starts");
+                    let mut p = Programs::new(stage, ws, places, false).expect("the Compositor starts");
+                    if let Some(after) = not_responding_after {
+                        p.set_not_responding_after(after);
+                    }
                     ((p.socket(), p.window_list()), p)
                 })
                 .expect("the null Stage");
@@ -1814,6 +1983,18 @@ mod tests {
             assert_eq!(p.relative[0], (5.0, -3.0, 3.75, -2.0));
             assert_eq!(p.relative[9], (14.0, -3.0, 10.5, -2.0));
             assert_eq!(p.motions, motions, "the cursor stays: no motion under the lock");
+            // Clicks and the wheel under the lock, the host's pointer a pixel off (a parent's
+            // motion before its own lock holds): they reach the game, and the motion the glue
+            // sends before each of them does not (the Compositor's I-11).
+            let pressed = p.pressed.len();
+            for _ in 0..3 {
+                stage.send(StageCtl::Pointer { output: 0, pos: [291.0, 110.0], kind: PointerCtl::Press { button: lince_wire::button::LEFT } });
+                stage.send(StageCtl::Pointer { output: 0, pos: [291.0, 110.0], kind: PointerCtl::Release { button: lince_wire::button::LEFT } });
+                stage.send(StageCtl::Pointer { output: 0, pos: [291.0, 110.0], kind: PointerCtl::Wheel { steps: [0.0, 1.0] } });
+            }
+            assert!(until(&mut queue, &mut p, |p| p.pressed.len() == pressed + 3), "the clicks reached the game: {:?}", p.pressed);
+            assert_eq!(p.motions, motions, "no motion under the lock across clicks and the wheel");
+            assert_eq!(p.locked, [true], "the lock holds");
             // The keyboard goes to native content (a binding of the Stage): the pointer is free.
             stage.send(StageCtl::Focus { item: 7 });
             assert!(until(&mut queue, &mut p, |p| p.locked == [true, false]), "the lock ended: {:?}", p.locked);
@@ -2088,6 +2269,178 @@ mod tests {
             let token = GrantToken::parse(g.source.strip_prefix("file:").expect("a file source")).expect("a token");
             let grant = d.table.grant(token).expect("in the engine's table");
             assert_eq!((grant.path, grant.mode, grant.origin, grant.kept), (canonical, Mode::Read, Origin::Dropped, false));
+            drop(queue);
+            let _ = stage.stop();
+        }
+
+        /// A granted file dragged out of a card into a program (DS-43, X-09, P-39), end to end:
+        /// the card's press becomes Content's `DragOut` of the file's grant; over the window the
+        /// program is offered a URI list and accepts it; dropped there, it reads the granted
+        /// file's `file://` URI, written by the glue's worker, and then the file; Content hears
+        /// that the program kept a copy (`DragOutFinished`, DS-65).
+        #[test]
+        fn a_granted_file_dragged_out_of_a_card_drops_into_a_program() {
+            use engine::file_grants::{Mode, Origin, Scope};
+            use lince_wire::{CursorShape, DragActions, DragBytes, DragData, HitMap, HitRegion, ItemUpdate, NodeRef, PointerKind, ShellRequest, Txn, UiEvent, hit_flags};
+            use std::sync::Arc;
+            use std::sync::atomic::Ordering;
+            let Some((Opened { mut stage, mut queue, mut p, qh, _keep, .. }, Some(mut d))) = open_window_with(true) else { return };
+            let dir = tempfile::tempdir().expect("a folder");
+            let file = dir.path().join("a note.md");
+            std::fs::write(&file, b"# a granted note").expect("a file");
+            let token = d.table.mint(&file, Mode::Read, Scope::File, Origin::Picked, false).expect("a grant");
+            let (Some(ddm), Some(seat)) = (p.ddm.clone(), p.seat.clone()) else { panic!("a data device manager") };
+            let _device = ddm.get_data_device(&seat, &qh, ());
+            let send = |content: &mut lince_wire::ContentEnds, turn: u64, f: &dyn Fn(&mut Txn)| {
+                let mut txn = Box::new(Txn { turn, ..Default::default() });
+                f(&mut txn);
+                content.txn_tx.send(txn);
+                content.txn_tx.flush();
+            };
+            // Content: the element (pixels 45..145 × 310..410) can be dragged.
+            let item = d.item;
+            let map = Arc::new(HitMap::new(vec![HitRegion::rect([0.0, 0.0, 100.0, 100.0], NodeRef(1), 1, hit_flags::DRAG, CursorShape::Default)]));
+            send(&mut d.content, 1, &|t| t.items.push(ItemUpdate { item, hit: Some(Arc::clone(&map)), ..Default::default() }));
+            // Patience for a loaded machine (the Stage's own null suites wait as long).
+            let patience = Duration::from_secs(30);
+            let deadline = Instant::now() + patience;
+            let mut shown = false;
+            while !shown && Instant::now() < deadline {
+                stage.send(StageCtl::Redraw { output: 0 });
+                let (tx, rx) = std::sync::mpsc::channel();
+                stage.send(StageCtl::HitProbe { item, reply: tx });
+                shown = rx.recv_timeout(patience).is_ok_and(|h| !h.maps.is_empty() && h.flipped_turn.iter().all(|&t| t >= 1));
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            assert!(shown, "the drag region reached the screen");
+            // A press on it reaches Content on that region, and Content makes it a drag of the
+            // file's grant.
+            stage.send(StageCtl::Pointer { output: 0, pos: [95.0, 360.0], kind: PointerCtl::Press { button: lince_wire::button::LEFT } });
+            let deadline = Instant::now() + patience;
+            let mut pressed = None;
+            while pressed.is_none() && Instant::now() < deadline {
+                while let Some(e) = d.content.ui_rx.recv() {
+                    if let UiEvent::Pointer { item: on, node, kind: PointerKind::Press { .. }, .. } = e
+                        && on == item
+                    {
+                        pressed = Some(node);
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            assert_eq!(pressed, Some(NodeRef(1)), "the press reached Content on the drag region");
+            let offer = vec![DragData { mime: "text/uri-list".into(), data: DragBytes::Grant(token.source("").into()) }];
+            send(&mut d.content, 2, &|t| t.shell.push(ShellRequest::DragOut { item, node: NodeRef(1), offer: offer.clone(), actions: DragActions { copy: true, move_: false } }));
+            let deadline = Instant::now() + patience;
+            while stage.status.txns.load(Ordering::Relaxed) < 2 && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            // Over the window (moving until the drag reaches it): the program is offered the URI
+            // list, and takes it as a copy.
+            let deadline = Instant::now() + patience;
+            let mut x = 280.0;
+            while p.dnd.is_none() && Instant::now() < deadline {
+                x = if x == 280.0 { 290.0 } else { 280.0 };
+                stage.send(StageCtl::Pointer { output: 0, pos: [x, 110.0], kind: PointerCtl::Motion });
+                let _ = queue.roundtrip(&mut p);
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            assert!(p.dnd.is_some(), "the drag entered the program");
+            stage.send(StageCtl::Pointer { output: 0, pos: [290.0, 110.0], kind: PointerCtl::Motion });
+            assert_eq!(p.offered, ["text/uri-list"]);
+            let (serial, offer) = p.dnd.clone().expect("an offer");
+            offer.accept(serial, Some("text/uri-list".into()));
+            offer.set_actions(wl_data_device_manager::DndAction::Copy, wl_data_device_manager::DndAction::Copy);
+            assert!(queue.roundtrip(&mut p).is_ok());
+            stage.send(StageCtl::Pointer { output: 0, pos: [290.0, 110.0], kind: PointerCtl::Release { button: lince_wire::button::LEFT } });
+            assert!(until(&mut queue, &mut p, |p| p.dnd_dropped), "dropped on the program");
+            // The program reads what it was given: the file's URI, then the file.
+            let (mut read, write) = std::io::pipe().expect("a pipe");
+            offer.receive("text/uri-list".into(), write.as_fd());
+            assert!(queue.roundtrip(&mut p).is_ok());
+            // The request (with its descriptor) is out: the glue's worker holds the only writer.
+            drop(write);
+            let mut uri = String::new();
+            std::io::Read::read_to_string(&mut read, &mut uri).expect("the URI list");
+            let canonical = file.canonicalize().expect("canonical");
+            assert_eq!(uri, format!("file://{}\r\n", canonical.display().to_string().replace(' ', "%20")));
+            let path = uri.trim_end().strip_prefix("file://").expect("a file URI").replace("%20", " ");
+            assert_eq!(std::fs::read(&path).expect("the granted file"), b"# a granted note");
+            offer.finish();
+            assert!(queue.roundtrip(&mut p).is_ok());
+            // Content: the program kept a copy (DS-65), and the drag never ended on the canvas.
+            let deadline = Instant::now() + Duration::from_secs(10);
+            let (mut finished, mut on_canvas) = (None, false);
+            while finished.is_none() && Instant::now() < deadline {
+                while let Some(e) = d.content.ui_rx.recv() {
+                    match e {
+                        UiEvent::DragOutFinished { item: of, action } => finished = Some((of, action)),
+                        UiEvent::DragOutEnded { .. } => on_canvas = true,
+                        _ => {}
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            assert_eq!(finished, Some((item, Some(lince_wire::DropAction::Copy))), "the program kept a copy");
+            assert!(!on_canvas, "a drop on a program is no drop on the canvas");
+            drop(queue);
+            let _ = stage.stop();
+        }
+
+        /// A program that stops answering while someone uses it is not responding (the
+        /// Compositor's W-09): a click pings its window, and after the deadline the window list
+        /// names it; it answers late and the name goes. Closed while not responding (the delete
+        /// dialog's `CloseWindows`), its program is ended — here its connection, since the
+        /// test's own process is spared.
+        #[test]
+        fn a_program_that_stops_answering_is_not_responding_and_closing_ends_it() {
+            use lince_wire::{ShellRequest, Txn};
+            use std::sync::Arc;
+            let Some((Opened { mut stage, mut queue, mut p, windows, _keep, .. }, Some(d))) = open_window_cfg(true, Some(Duration::from_millis(300))) else { return };
+            let seen: Arc<std::sync::Mutex<Vec<Vec<u32>>>> = Arc::default();
+            let into = Arc::clone(&seen);
+            windows.connect_not_responding(Box::new(move |list| into.lock().expect("seen").push(list)));
+            let last = || seen.lock().expect("seen").last().cloned().unwrap_or_default();
+            let click = |stage: &mut StageHandle| {
+                let at = [290.0, 110.0];
+                stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Motion });
+                stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Press { button: lince_wire::button::LEFT } });
+                stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Release { button: lince_wire::button::LEFT } });
+            };
+            // The program hangs; a click on its window pings it, and the deadline passes.
+            p.ignore_pings = true;
+            click(&mut stage);
+            assert!(until(&mut queue, &mut p, |p| !p.pings.is_empty()), "the click pinged the program");
+            assert!(until(&mut queue, &mut p, |_| !last().is_empty()), "not responding after the deadline");
+            let hung = last();
+            assert_eq!(hung.len(), 1, "its one window");
+            // It answers after all.
+            let wm = p.wm_base.clone().expect("xdg_wm_base");
+            wm.pong(*p.pings.last().expect("a ping"));
+            assert!(until(&mut queue, &mut p, |_| last().is_empty()), "responding again");
+            // Hung again (a second later: input pings a window once a second), and the user
+            // closes it: its program is ended.
+            std::thread::sleep(Duration::from_millis(1_050));
+            click(&mut stage);
+            assert!(until(&mut queue, &mut p, |p| p.pings.len() >= 2), "pinged again");
+            assert!(until(&mut queue, &mut p, |_| !last().is_empty()), "not responding again");
+            let mut txn = Box::new(Txn { turn: 1, ..Default::default() });
+            txn.shell.push(ShellRequest::CloseWindows { windows: hung.clone() });
+            let mut content = d.content;
+            content.txn_tx.send(txn);
+            content.txn_tx.flush();
+            let deadline = Instant::now() + Duration::from_secs(10);
+            let mut ended = false;
+            while !ended && Instant::now() < deadline {
+                ended = queue.roundtrip(&mut p).is_err();
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            assert!(ended, "the program was ended");
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !last().is_empty() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            assert!(last().is_empty(), "an ended program's windows leave the set");
             drop(queue);
             let _ = stage.stop();
         }

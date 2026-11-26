@@ -1724,6 +1724,23 @@ differently from what it says; **interim** something that stands in until a late
     the user sets `Mod` to another key, the Program's chords lose the logo key and stay with the
     focus.
 
+- **DS-57 — Under `InAreas` a grid or groups owner lays each Area's cards out by its own arithmetic
+  inside the Area** (`05y` §3–4; the rest of DS-13: a Kanban's columns as Areas of a grid owner).
+  A card spawned `InAreas` belongs to one of the named Areas (all of the owner's when none is
+  named), chosen by its Record (SplitMix64 of its key: the same Record lands in the same Area every
+  time, as a graph's cards start in theirs). `place_cards` runs the owner's arrangement once per
+  Area over that Area's derived cards, from the Area's top-left corner in the owner's space, and
+  once over the cards in no Area from the owner's own corner; members stay where the user put them.
+  The assignment holds across reflows (a reorder, a card's natural size, the owner moved or
+  resized, another arrangement); a card spawned again keeps its Area, or takes one if it had none;
+  when the Areas are replaced, a card whose Area left takes another of the owner's by its Record,
+  and the cards are placed in the new rectangles. **Reading:** the Area's size does not change the
+  arithmetic (columns, card width and gap stay the owner's): a column one card wide is a
+  one-column grid, and cards may run past the bottom of an Area shorter than they are, as they may
+  past the owner's box. Test: `cards_null` (eight cards in two Areas by Record, each Area a
+  one-column grid from its corner; a reorder keeps every card's Area; the right Area removed, its
+  cards join the left one).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

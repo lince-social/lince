@@ -329,3 +329,91 @@ fn spawned_comes_before_the_cards_configure_and_a_derived_cards_first_change_sav
     assert_eq!(rxb.recv_timeout(PATIENCE).expect("reply").expect("box").0, [142.0, 142.0], "a member stays where the user put it");
     stage.stop().expect("clean stop");
 }
+
+/// The Area a Record's card takes among `n` (the Stage's stable choice, DS-57): SplitMix64 of its
+/// key, modulo the Areas in the owner's order.
+fn area_index(record: u64, n: u64) -> usize {
+    let mut z = record.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    ((z ^ (z >> 31)) % n) as usize
+}
+
+#[test]
+fn in_areas_cards_of_a_grid_owner_lie_in_their_areas_by_its_arithmetic_and_keep_them_across_reflows() {
+    use lince_wire::AreaDef;
+    let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
+    std::mem::forget(dynamics);
+    // The owner: 800 × 600 with its top-left corner at the world origin; two Areas side by side.
+    let (mut stage, _grants, owner) = spawn_null(NullStageConfig::default(), ends, |s| {
+        let ws = s.add_workspace();
+        let v = s.add_view(0, ws);
+        s.set_camera(v, [400.0, 300.0], 1.0);
+        s.add_item(ws, Pose::flat(400.0, 300.0), [400.0, 300.0, 0.0], 0xFF10_1010, Authority::Authored).expect("owner")
+    })
+    .expect("stage");
+    let left = AreaDef { key: 1, rect: [0.0, 0.0, 400.0, 600.0], ..Default::default() };
+    let right = AreaDef { key: 2, rect: [400.0, 0.0, 400.0, 600.0], ..Default::default() };
+    let row = |key: u64, order: u32| SpawnRow { key, record: key, order, group: [NO_GROUP, NO_GROUP], size: [200.0, 60.0], title: "card".into(), colour: 0xFF30_3030 };
+    let mut txn = Box::new(Txn { turn: 1, ..Default::default() });
+    txn.shell.push(ShellRequest::Arrange { owner, arrangement: Arrangement::grid(1, 200.0, 16.0) });
+    txn.shell.push(ShellRequest::Areas { owner, areas: vec![left.clone(), right] });
+    txn.shell.push(ShellRequest::Spawn { owner, batch: 3, rows: (0..8).map(|k| row(100 + k, k as u32)).collect(), mode: SpawnMode::InAreas { areas: vec![] } });
+    content.txn_tx.send(txn);
+    content.txn_tx.flush();
+    let deadline = Instant::now() + PATIENCE;
+    let mut items: Vec<(u64, ItemId)> = Vec::new();
+    while Instant::now() < deadline && items.is_empty() {
+        while let Some(e) = content.ui_rx.recv() {
+            if let UiEvent::Spawned { batch: 3, items: it, .. } = e {
+                items = it;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(items.len(), 8);
+    let mut item_box = |item: ItemId| {
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::ItemBox { item, reply: tx });
+        rx.recv_timeout(PATIENCE).expect("reply").expect("a placement").0
+    };
+    // Each card in the Area its Record picks, the Area's cards a one-column grid from its
+    // top-left corner (the inset 12, lines 60 + 16 apart), in their order.
+    let expect = |orders: &dyn Fn(u64) -> u32, areas: &[[f32; 4]]| -> Vec<[f64; 2]> {
+        items
+            .iter()
+            .map(|&(key, _)| {
+                let a = area_index(key, areas.len() as u64);
+                let before = items.iter().filter(|&&(k, _)| area_index(k, areas.len() as u64) == a && orders(k) < orders(key)).count();
+                [f64::from(areas[a][0]) + 112.0, 12.0 + 30.0 + before as f64 * 76.0]
+            })
+            .collect()
+    };
+    let both = [[0.0, 0.0, 400.0, 600.0], [400.0, 0.0, 400.0, 600.0]];
+    let at: Vec<[f64; 2]> = items.iter().map(|&(_, item)| item_box(item)).collect();
+    assert_eq!(at, expect(&|k| (k - 100) as u32, &both));
+    assert!(at.iter().any(|c| c[0] < 400.0) && at.iter().any(|c| c[0] > 400.0), "both Areas hold cards: {at:?}");
+    // The order reverses: every card keeps its Area, and the Areas' grids follow the new order.
+    let mut txn = Box::new(Txn { turn: 2, ..Default::default() });
+    txn.shell.push(ShellRequest::Reorder { owner, rows: items.iter().map(|&(key, _)| (key, (107 - key) as u32, [NO_GROUP, NO_GROUP])).collect() });
+    content.txn_tx.send(txn);
+    content.txn_tx.flush();
+    let want = expect(&|k| (107 - k) as u32, &both);
+    let deadline = Instant::now() + PATIENCE;
+    while items.iter().map(|&(_, item)| item_box(item)).collect::<Vec<_>>() != want {
+        assert!(Instant::now() < deadline, "the reorder was placed");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    // The right Area goes: its cards take the one left, all eight in its grid.
+    let mut txn = Box::new(Txn { turn: 3, ..Default::default() });
+    txn.shell.push(ShellRequest::Areas { owner, areas: vec![left] });
+    content.txn_tx.send(txn);
+    content.txn_tx.flush();
+    let want = expect(&|k| (107 - k) as u32, &[[0.0, 0.0, 400.0, 600.0]]);
+    let deadline = Instant::now() + PATIENCE;
+    while items.iter().map(|&(_, item)| item_box(item)).collect::<Vec<_>>() != want {
+        assert!(Instant::now() < deadline, "the cards joined the remaining Area");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    stage.stop().expect("clean stop");
+}

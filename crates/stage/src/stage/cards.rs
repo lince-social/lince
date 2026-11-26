@@ -27,9 +27,10 @@
 //!   Areas of the workspace's world, replaced whole and kept by key; each new one is answered with
 //!   `UiEvent::AreaOf`. Columns side by side never share a card on their common edge (the right
 //!   edge does not count as inside). They follow the owner when the user moves it.
-//! - **`SpawnMode::InAreas`**: a new card starts at the centre of one of the named Areas (all the
-//!   owner's when none is named), the same one for the same Record; a graph's cards are bodies
-//!   from there.
+//! - **`SpawnMode::InAreas`**: a new card belongs to one of the named Areas (all the owner's when
+//!   none is named), the same one for the same Record. A graph's cards are bodies from its centre;
+//!   a grid or groups owner lays each Area's cards out by its own arithmetic inside the Area's
+//!   rectangle, and a card keeps its Area across reflows (DS-57).
 //! - **`SetSummary`**: a card's stored title and colour (the Member placement's summary, the
 //!   proxy's colour).
 
@@ -64,6 +65,10 @@ struct CardRec {
     colour: u32,
     /// The Record the row shows (a body's identity in Dynamics).
     record: u64,
+    /// The Area of the owner the card belongs to (`SpawnMode::InAreas`, DS-57): a grid or groups
+    /// owner lays it out inside that Area's rectangle. Kept across reflows; a card whose Area goes
+    /// takes another of the owner's.
+    area: Option<AreaId>,
 }
 
 /// One owner's cards.
@@ -159,18 +164,27 @@ impl<H: Host> Stage<H> {
         let mut fresh = Vec::new();
         for r in rows {
             let card = Card { order: r.order, group: r.group, size: r.size };
-            // Already placed for this owner: the same item, with the row's new order and group.
+            // The Area a card of this spawn belongs to (DS-57): stable per Record.
+            let area = match mode {
+                SpawnMode::InAreas { areas } => self.pick_area(owner, areas, r.record),
+                _ => None,
+            };
+            // Already placed for this owner: the same item, with the row's new order and group; it
+            // keeps its Area, or takes one now.
             if let Some(c) = self.cards.owners.get_mut(&owner).and_then(|o| o.cards.iter_mut().find(|c| c.key == r.key)) {
                 c.card.order = r.order;
                 c.card.group = r.group;
                 c.title = r.title.clone();
                 c.colour = r.colour;
+                if c.area.is_none() {
+                    c.area = area;
+                }
                 spawned.push((r.key, c.item));
                 continue;
             }
             // A member the Program bound: it stays where the user left it.
             if let Some(item) = self.cards.bound.remove(&(owner, r.key)) {
-                self.cards.owners.entry(owner).or_insert_with(new_owner).cards.push(CardRec { key: r.key, item, card, member: true, title: r.title.clone(), colour: r.colour, record: r.record });
+                self.cards.owners.entry(owner).or_insert_with(new_owner).cards.push(CardRec { key: r.key, item, card, member: true, title: r.title.clone(), colour: r.colour, record: r.record, area: None });
                 // In a graph layout a member is a pinned body where the user put it.
                 if let Some(g) = self.cards.owners.get(&owner).and_then(|o| o.graph)
                     && let Some(row) = self.item_row(item)
@@ -188,7 +202,7 @@ impl<H: Host> Stage<H> {
                 self.counters.requests_ignored += 1;
                 continue;
             };
-            self.cards.owners.entry(owner).or_insert_with(new_owner).cards.push(CardRec { key: r.key, item, card, member: false, title: r.title.clone(), colour: r.colour, record: r.record });
+            self.cards.owners.entry(owner).or_insert_with(new_owner).cards.push(CardRec { key: r.key, item, card, member: false, title: r.title.clone(), colour: r.colour, record: r.record, area });
             self.cards.owner_of.insert(item, owner);
             spawned.push((r.key, item));
             fresh.push(item);
@@ -320,7 +334,21 @@ impl<H: Host> Stage<H> {
                 self.links.dyn_cmd.send(DynCmd::RemoveArea { area: *area });
             }
         }
-        self.cards.owners.entry(owner).or_insert_with(new_owner).areas = next;
+        let o = self.cards.owners.entry(owner).or_insert_with(new_owner);
+        o.areas = next;
+        // A card whose Area left takes another of the owner's, by its Record (DS-57); a grid or
+        // groups owner lays its cards out in their Areas' new rectangles.
+        let lost: Vec<(usize, u64)> = o.cards.iter().enumerate().filter(|(_, c)| c.area.is_some_and(|a| !o.areas.iter().any(|(_, id, _)| *id == a))).map(|(k, c)| (k, c.record)).collect();
+        let in_areas = o.cards.iter().any(|c| c.area.is_some());
+        for (k, record) in lost {
+            let area = self.pick_area(owner, &[], record);
+            if let Some(c) = self.cards.owners.get_mut(&owner).and_then(|o| o.cards.get_mut(k)) {
+                c.area = area;
+            }
+        }
+        if in_areas {
+            self.place_cards(owner);
+        }
     }
 
     /// The user moved or resized an owner: its Areas follow, and its arranged cards take their
@@ -371,11 +399,11 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Where `SpawnMode::InAreas` starts a card: the centre of one of the named Areas of the
-    /// owner (all of them when none is named), the same one for the same Record.
-    fn in_area_seed(&self, owner: ItemId, areas: &[AreaId], record: u64) -> Option<[f64; 2]> {
+    /// The Area of `owner` a card of `record` belongs to under `SpawnMode::InAreas`: one of the
+    /// named Areas (all of the owner's when none is named), the same one for the same Record.
+    fn pick_area(&self, owner: ItemId, areas: &[AreaId], record: u64) -> Option<AreaId> {
         let o = self.cards.owners.get(&owner)?;
-        let pool: Vec<&(u32, AreaId, AreaDef)> = o.areas.iter().filter(|(_, a, _)| areas.is_empty() || areas.contains(a)).collect();
+        let pool: Vec<AreaId> = o.areas.iter().map(|(_, a, _)| *a).filter(|a| areas.is_empty() || areas.contains(a)).collect();
         if pool.is_empty() {
             return None;
         }
@@ -383,7 +411,13 @@ impl<H: Host> Stage<H> {
         let mut z = record.wrapping_add(0x9E37_79B9_7F4A_7C15);
         z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
         z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        let (_, _, def) = pool[((z ^ (z >> 31)) % pool.len() as u64) as usize];
+        Some(pool[((z ^ (z >> 31)) % pool.len() as u64) as usize])
+    }
+
+    /// Where `SpawnMode::InAreas` starts a graph's card: the centre of the Area it belongs to.
+    fn in_area_seed(&self, owner: ItemId, areas: &[AreaId], record: u64) -> Option<[f64; 2]> {
+        let area = self.pick_area(owner, areas, record)?;
+        let (_, _, def) = self.cards.owners.get(&owner)?.areas.iter().find(|(_, a, _)| *a == area)?;
         let (tl, s) = self.owner_frame(owner)?;
         Some([tl[0] + (f64::from(def.rect[0]) + f64::from(def.rect[2]) * 0.5) * s, tl[1] + (f64::from(def.rect[1]) + f64::from(def.rect[3]) * 0.5) * s])
     }
@@ -756,30 +790,43 @@ impl<H: Host> Stage<H> {
         let Some(o) = self.cards.owners.get(&owner) else {
             return;
         };
-        // Members keep where the user left them; derived cards fill the arrangement.
-        let derived: Vec<&CardRec> = o.cards.iter().filter(|c| !c.member).collect();
-        let cards: Vec<Card> = derived.iter().map(|c| c.card).collect();
-        let items: Vec<ItemId> = derived.iter().map(|c| c.item).collect();
-        let slots = arrange(&o.arrangement, &cards);
+        // Members keep where the user left them; derived cards fill the arrangement — the
+        // owner's box, or each card's Area's rectangle (DS-57), one arrangement per Area.
+        let mut parts: Vec<(Option<AreaId>, [f32; 2], Vec<&CardRec>)> = Vec::new();
+        for c in o.cards.iter().filter(|c| !c.member) {
+            let (key, origin) = match c.area.and_then(|a| o.areas.iter().find(|(_, id, _)| *id == a)) {
+                Some((_, id, def)) => (Some(*id), [def.rect[0], def.rect[1]]),
+                None => (None, [0.0, 0.0]),
+            };
+            match parts.iter_mut().find(|(k, ..)| *k == key) {
+                Some((_, _, cards)) => cards.push(c),
+                None => parts.push((key, origin, vec![c])),
+            }
+        }
+        let mut targets: Vec<(ItemId, [f32; 2], [f32; 2])> = Vec::new();
+        for (_, origin, cards) in &parts {
+            let slots = arrange(&o.arrangement, &cards.iter().map(|c| c.card).collect::<Vec<Card>>());
+            for (c, slot) in cards.iter().zip(slots) {
+                if let Some(slot) = slot {
+                    targets.push((c.item, [origin[0] + slot.centre[0], origin[1] + slot.centre[1]], slot.size));
+                }
+            }
+        }
         // The owner's space: its box's top-left corner, at its scale (owners are not rotated).
         let pl = &self.shell.placements;
         let p = pl.resolved[owner_row as usize];
         let h = pl.half_ext[owner_row as usize];
         let s = p.scale as f64;
         let tl = [p.pos[0] - h[0] as f64 * s, p.pos[1] - h[1] as f64 * s];
-        for (k, slot) in slots.into_iter().enumerate() {
-            let Some(slot) = slot else {
-                continue;
-            };
-            let item = items[k];
+        for (item, centre, size) in targets {
             let Some(row) = self.item_row(item) else {
                 continue;
             };
             let cur = self.shell.placements.half_ext[row as usize];
-            if (cur[0] * 2.0 - slot.size[0]).abs() > 0.01 || (cur[1] * 2.0 - slot.size[1]).abs() > 0.01 {
-                self.resize_item(item, slot.size);
+            if (cur[0] * 2.0 - size[0]).abs() > 0.01 || (cur[1] * 2.0 - size[1]).abs() > 0.01 {
+                self.resize_item(item, size);
             }
-            self.move_item(item, tl[0] + slot.centre[0] as f64 * s, tl[1] + slot.centre[1] as f64 * s);
+            self.move_item(item, tl[0] + centre[0] as f64 * s, tl[1] + centre[1] as f64 * s);
         }
     }
 }

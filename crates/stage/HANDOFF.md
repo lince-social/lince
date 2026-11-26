@@ -72,6 +72,7 @@ its VSYNC flag), forwarded by `host/nested.rs`, matched in `stage/input.rs` and 
 | Switching a view's workspace (`05m` §2): `Stage::set_view_workspace(view, ws)`; each workspace keeps its camera (`set_workspace_camera`, `workspace_camera`); the visible set and demand recomputed by the next frame, the whole output redrawn; the screen layer follows the canvas; focus, selection, grabs, touch points, popups and a modal's keys on what no view shows let go; presses held back until the switch flips (`HeldKey::ViewWorkspace`); `UiEvent::WorkspaceShown`; the user's order (`set_workspace_order`) and `WORKSPACE_NEXT`, `WORKSPACE_PREVIOUS`, `SELECT_WORKSPACE + k` | `shell/workspaces.rs`, `shell/screen.rs` (`screen_follows_canvas`, `screen_unshown`), `stage/input.rs` (`release_switched`, the hit test), `input/held.rs`, `shell/view.rs` (`reset`, a switch is not motion), `lince_wire` (`WorkspaceShown`, `screen::command`) | built, tested (`tests/workspaces_null.rs`, unit); DS-54 |
 | Three fingers slide the canvas to the neighbouring workspace, following them (a strip view shows the neighbour beside the canvas), committing past a quarter of the output or on a fast release, springing back otherwise; four fingers open and close Overview (Content's commands) | `shell/workspaces.rs` (`slide_workspace`, `apply_slide`, `slide_released`, `end_slide`), `stage/input.rs` (`pointer_gesture`, `overview_swipe`) | built, tested (`tests/workspaces_null.rs`, unit); DS-55 |
 | A bound command the Stage does not run reaches Content (`OPEN_OVERVIEW`, `OPEN_OPERATION` were dropped); chords with the logo key are the table's whatever has the keyboard, except text editing's | `shell/select.rs` (`bound_key`), `input/bindings.rs` (`desktop_chord`) | built, tested (`tests/workspaces_null.rs`, unit); DS-56 |
+| `InAreas` for grid and groups owners: each card in one of the named Areas by its Record, each Area's cards laid out by the owner's arithmetic from the Area's corner, the assignment kept across reflows and moved when its Area goes | `stage/cards.rs` (`pick_area`, `place_cards`, `set_owner_areas`) | built, tested (`tests/cards_null.rs`); DS-57 |
 
 **Content's one-off edit (round 4, routed by `main` while no shell agent runs; CC11 of
 `crates/components/PARITY-compositions.md`):** `AreaDef` gained `immunity: Immunity` (`None` by
@@ -111,9 +112,7 @@ measurement is an ignored test, run under the measuring lock (07 §4):
 Round 7 (26 November) built DS-54–DS-56: workspace switching, the vertical touchpad swipes, bound
 commands for Content. What follows is what is left, in order.
 
-1. `InAreas` for grid and groups owners: each card in one of the named Areas (stable per Record,
-   as for a graph owner, DS-13), the cards of an Area laid out by the owner's arithmetic inside the
-   Area's rectangle, the assignment kept across reflows (`stage/cards.rs`, `shell/arrange.rs`).
+1. ~~`InAreas` for grid and groups owners~~ (done, DS-57).
 2. Dormant cards' titles drawn without Content (DS-13's gap): a summary label from the stored title
    for a card that has no summary chunk; needs render's text path (agree through main).
 3. Placement rows recycled (known issue below); a recycled row must also `frames.forget` its

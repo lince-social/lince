@@ -45,6 +45,19 @@ impl Window {
         self.n = (self.n + 1).min(WINDOW);
     }
 
+    /// 98th percentile of the window: with 60 samples the second largest, so one slow frame a
+    /// second does not count and two do (DR-51).
+    fn p98(&self) -> Option<u32> {
+        if self.n == 0 {
+            return None;
+        }
+        let mut tmp = [0u32; WINDOW];
+        tmp[..self.n].copy_from_slice(&self.v[..self.n]);
+        let k = (self.n * 98).div_ceil(100) - 1;
+        let (_, x, _) = tmp[..self.n].select_nth_unstable(k);
+        Some(*x)
+    }
+
     /// 95th percentile of the window: the smallest value that at least 95 % of samples do not
     /// exceed.
     fn p95(&self) -> Option<u32> {
@@ -67,6 +80,8 @@ pub struct LeadEstimator {
     gpu: [Window; 3],
     pub cpu_p95: [u32; 3],
     pub gpu_p95: [u32; 3],
+    /// The GPU's recent tail per class: the window's 98th percentile (DR-51).
+    pub gpu_tail: [u32; 3],
     pub safety_ns: u32,
     on_time_run: u32,
 }
@@ -85,6 +100,7 @@ impl LeadEstimator {
             gpu: [Window::new(), Window::new(), Window::new()],
             cpu_p95: [500_000, 600_000, 1_500_000],
             gpu_p95: [1_000_000, 4_000_000, 10_000_000],
+            gpu_tail: [0; 3],
             safety_ns: SAFETY_MIN_NS,
             on_time_run: 0,
         }
@@ -103,6 +119,9 @@ impl LeadEstimator {
         self.gpu[c].push(ns);
         if let Some(p) = self.gpu[c].p95() {
             self.gpu_p95[c] = p;
+        }
+        if let Some(t) = self.gpu[c].p98() {
+            self.gpu_tail[c] = t;
         }
     }
 
@@ -140,8 +159,15 @@ impl LeadEstimator {
     /// `lead(o, class) = clamp(cpu_p95 + max(gpu_p95, governor.predicted) + safety
     ///                         + max over other outputs of their compose CPU p95,
     ///                         1.5 ms, period − 1.0 ms)`
+    ///
+    /// A flat frame's GPU time also counts its recent tail when that is longer (DR-51): at a
+    /// light duty the GPU idles at its lowest clock, and a frame that meets it slow takes a
+    /// multiple of its p95 (design issue 9). The tail counts up to half the period, so the lead
+    /// grows only while slow frames recur, and by no more than that.
     pub fn lead(&self, class: FrameClass, governor_predicted: u32, other_outputs_cpu: u32, period_ns: u64) -> u64 {
-        let raw = self.cpu_p95[class as usize] as u64 + self.gpu_estimate(class, governor_predicted) as u64 + self.safety_ns as u64 + other_outputs_cpu as u64;
+        let g = self.gpu_estimate(class, governor_predicted) as u64;
+        let g = if class == FrameClass::Spatial { g } else { g.max((self.gpu_tail[class as usize] as u64).min(period_ns / 2)) };
+        let raw = self.cpu_p95[class as usize] as u64 + g + self.safety_ns as u64 + other_outputs_cpu as u64;
         raw.clamp(LEAD_MIN_NS, period_ns.saturating_sub(NS_PER_MS).max(LEAD_MIN_NS))
     }
 }
@@ -537,6 +563,34 @@ mod tests {
             w.push(7);
         }
         assert_eq!(w.p95(), Some(7), "old samples leave the window");
+    }
+
+    /// DR-51: a flat frame's lead counts the GPU's recent tail (the second slowest of the last 60
+    /// frames) when it is longer than the p95, up to half the period; one slow frame does not
+    /// count; spatial frames keep DR-23's rule.
+    #[test]
+    fn a_recurring_gpu_tail_lengthens_a_flat_frames_lead_up_to_half_the_period() {
+        let mut e = LeadEstimator::new();
+        e.cpu_p95 = [400_000; 3];
+        for _ in 0..58 {
+            e.record_gpu(FrameClass::FullFlat, 1_700_000);
+        }
+        e.record_gpu(FrameClass::FullFlat, 12_000_000);
+        e.record_gpu(FrameClass::FullFlat, 1_700_000);
+        // One slow frame a second: the lead is the p95's.
+        assert_eq!(e.lead(FrameClass::FullFlat, 0, 0, P), 400_000 + 1_700_000 + 1_000_000);
+        // A second slow frame: the tail counts, capped at half the period.
+        e.record_gpu(FrameClass::FullFlat, 6_000_000);
+        assert_eq!(e.lead(FrameClass::FullFlat, 0, 0, P), 400_000 + 6_000_000 + 1_000_000);
+        e.record_gpu(FrameClass::FullFlat, 14_000_000);
+        assert_eq!(e.lead(FrameClass::FullFlat, 0, 0, P), 400_000 + P / 2 + 1_000_000);
+        // Spatial frames: p95 × 1.5, the tail aside.
+        for _ in 0..60 {
+            e.record_gpu(FrameClass::Spatial, 2_000_000);
+        }
+        e.record_gpu(FrameClass::Spatial, 9_000_000);
+        e.record_gpu(FrameClass::Spatial, 9_000_000);
+        assert_eq!(e.lead(FrameClass::Spatial, 0, 0, P), 400_000 + 3_000_000 + 1_000_000);
     }
 
     #[test]

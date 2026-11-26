@@ -872,6 +872,14 @@ impl<H: Host> Stage<H> {
             if !cursor && self.outputs[o].damage.current.is_empty() && !self.continuous(o) && !self.text.has_pending() && !self.surfaces_want_frame(o) && self.surfaces.to_latch.is_empty() {
                 continue;
             }
+            // Only programs' frame callbacks are owed (a commit that asked for one with nothing
+            // new): the late latch of a vblank not answered yet, never at once on a host that shows
+            // at once when idle, or a client that commits on every callback spins (DR-52).
+            if !cursor && self.outputs[o].damage.current.is_empty() && !self.continuous(o) && !self.text.has_pending() && self.surfaces.to_latch.is_empty() {
+                let not_before = self.callbacks_answered(o).saturating_add(1);
+                self.arm_idle_for_frame(o, not_before);
+                continue;
+            }
             self.rephase_idle_clock(o);
             let ctx = self.arm_ctx(o, now);
             let out = &mut self.outputs[o];

@@ -345,6 +345,9 @@ pub(crate) struct Surfaces {
     /// every image or hotspot (`program_cursor_image`).
     cursors: HashMap<u64, (u64, crate::host::CursorImage)>,
     cursor_serial: u64,
+    /// Per output, the vblank its programs' frame callbacks were last answered for: a commit that
+    /// only asks for a callback waits for a later one (DR-52).
+    answered: Vec<Ns>,
 }
 
 /// The largest cursor image read from a program's buffer (a cursor plane takes 256 × 256 at most).
@@ -1924,6 +1927,10 @@ impl<H: Host> Stage<H> {
     /// output's lead (DR-37); its timestamp is the vblank before `target`, never later than now.
     /// Presentation feedback stays at the flip (`surfaces_shown`).
     pub(crate) fn surfaces_frame_done(&mut self, o: usize, target: Ns) {
+        if self.surfaces.answered.len() <= o {
+            self.surfaces.answered.resize(o + 1, 0);
+        }
+        self.surfaces.answered[o] = self.surfaces.answered[o].max(target);
         if self.surfaces.owing.is_empty() || callbacks_at_flip() {
             return;
         }
@@ -2053,6 +2060,11 @@ impl<H: Host> Stage<H> {
 
     /// Whether an output must compose (or at least latch) for surfaces: a frame callback is
     /// owed to a surface visible there.
+    /// The vblank output `o` last answered programs' frame callbacks for (DR-52): 0 before any.
+    pub(crate) fn callbacks_answered(&self, o: usize) -> Ns {
+        self.surfaces.answered.get(o).copied().unwrap_or(0)
+    }
+
     pub(crate) fn surfaces_want_frame(&self, o: usize) -> bool {
         // Pictures on their way, and captures due, ride on this output's frames.
         if self.surfaces.images.wants_frame(o) || self.surfaces.captures.wants_frame(o) {

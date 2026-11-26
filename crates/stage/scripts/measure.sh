@@ -21,6 +21,7 @@
 #                                             | programs-nested (one program window, nested host)
 #                                             | programs-load (one program window alone and beside a
 #                                               competing GPU load; LOAD_OLD_BIN before/after)
+#                                             | images (suite-mix's pictures rows alone)
 #                                             | livetext (Live text panned at a steady scale, 60 Hz
 #                                               and back to back; LT_OLD_BIN before/after DR-50)
 #                                             | programs-ab (program windows, frame callbacks at the
@@ -172,6 +173,11 @@ for rep in 1 2 3; do
       wrun "s-slow-program-$rep" h1-synthetic --seconds 15 --producer slow
       wrun "s-h2-$rep" h2 --seconds 20
       wrun "s-h2-b2b-$rep" h2 --seconds 8 --unpaced
+      ;;
+    images)
+      # suite-mix's pictures rows alone (200 distinct pictures of 256 px at zoom 0.42).
+      wrun "s-images-$rep" images --seconds 15
+      wrun "s-images-b2b-$rep" images --seconds 8 --unpaced
       ;;
     livetext)
       # Live text (titles and bodies scaled with the view, not screen-sized) panned in whole

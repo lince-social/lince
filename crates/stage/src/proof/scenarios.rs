@@ -196,16 +196,31 @@ pub fn wait_pipelines(rig: &Rig) {
     }
 }
 
-/// Waits until `n` pictures have landed (the many-images scenario), then for the outputs to
-/// settle. Returns how long it took.
-fn pictures_landed(rig: &Rig, n: u32) -> Result<f64, String> {
+/// Waits until the pictures the drawn cards show have landed (the many-images scenario), then
+/// for the outputs to settle. A card asks for its picture when it is first drawn, so the view may
+/// ask for fewer than `n` (at zoom 0.42, 128 of 200): done when `n` have landed, or when the
+/// count has not grown for 2 s with at least one landed. Returns how long the last one took after
+/// bring-up, and how many landed.
+fn pictures_landed(rig: &Rig, n: u32) -> Result<(f64, u64), String> {
     let t0 = std::time::Instant::now();
-    if !rig.wait_until(Duration::from_secs(60), |s| s.images_landed.load(Ordering::Relaxed) >= n as u64) {
-        return Err(format!("{} of {n} pictures landed ({} refused)", rig.status.images_landed.load(Ordering::Relaxed), rig.status.images_failed.load(Ordering::Relaxed)));
+    let deadline = t0 + Duration::from_secs(60);
+    let (mut count, mut at) = (0u64, t0);
+    loop {
+        let landed = rig.status.images_landed.load(Ordering::Relaxed);
+        if landed != count {
+            (count, at) = (landed, std::time::Instant::now());
+        }
+        if landed >= n as u64 || (landed > 0 && at.elapsed() >= Duration::from_secs(2)) {
+            break;
+        }
+        if std::time::Instant::now() >= deadline {
+            return Err(format!("{landed} of {n} pictures landed ({} refused)", rig.status.images_failed.load(Ordering::Relaxed)));
+        }
+        std::thread::sleep(Duration::from_millis(10));
     }
-    let ms = t0.elapsed().as_secs_f64() * 1e3;
+    let ms = at.duration_since(t0).as_secs_f64() * 1e3;
     settle(rig, rig.info.outputs.len())?;
-    Ok(ms)
+    Ok((ms, count))
 }
 
 /// Waits until the host shows what it is given: three redraws of the busy output in a row
@@ -703,7 +718,7 @@ fn run_window(scenario: &str, opts: &Options, default_seconds: f64, start: impl 
             "text_mode": format!("{:?}", opts.text_mode),
             "body_lines": opts.body_lines,
             "live_text": opts.live_text,
-            "pictures": opts.pictures.map(|(n, side)| json!({ "distinct": n, "side_px": side, "all_landed_after_bring_up_ms": pictures_ms.map(|v| round(v, 1)) })),
+            "pictures": opts.pictures.map(|(n, side)| json!({ "distinct": n, "side_px": side, "landed": pictures_ms.map(|v| v.1), "last_landed_after_bring_up_ms": pictures_ms.map(|v| round(v.0, 1)) })),
             "bring_up_ms": round(bring_up_ms, 1),
             "producer": match opts.producer {
                 Some(slow) => json!({ "windows": producers, "slow": slow, "frames_committed": p1.0 - p0.0, "frames_skipped_no_free_buffer": p1.1 - p0.1, "size": [PRODUCER_W, PRODUCER_H], "extra_clears": if slow { PRODUCER_SLOW_CLEARS } else { 0 } }),

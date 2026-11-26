@@ -2588,6 +2588,42 @@ differently from what it says; **interim** something that stands in until a late
     requested at the start), and the lead does not cover the slowest frames (design issue 9;
     fence deadlines are a no-op on i915, DR-25). The p95 rose for the same reason. Cheaper frames
     make the clock's lag weigh more, which is the open question of the clock items.
+
+- **DR-51 — A flat frame's lead counts the GPU's recurring tail** (the coordinator's ask after
+  DR-50's runs; extends DR-23's rule to flat frames; design issue 9).
+  - **What was wrong.** Live text panned at 60 Hz has a GPU p50 of 1.7 ms, a p95 of 4.4 ms, and
+    a tail far past both. At a sixth of the duty the GPU idles at its lowest clock, and a frame
+    that meets it there takes a multiple of its p95. The lead covered the p95 plus a safety
+    margin, so those frames came late, up to 4 in a row.
+  - **Now.** `LeadEstimator` keeps each class's 98th percentile of the last 60 GPU times
+    (`gpu_tail`), with 60 samples the second slowest. A flat frame's lead counts
+    `max(p95, min(tail, period / 2))`. One slow frame a second does not move the lead, two do.
+    The lead grows only while slow frames recur and falls back within a second after they stop,
+    and the half-period cap bounds the latency it costs. Spatial frames keep DR-23's p95 × 1.5.
+  - Tests: `present::clock` unit test (one slow frame ignored, a second counts, capped at half the
+    period, spatial unchanged). The before-and-after on the GPU (`livetext`, DR-50's binary
+    against DR-51's: on time, longest late run, lead) is in the figures when taken.
+
+- **DR-52 — A commit that only asks for a frame callback is answered at a vblank's late latch,
+  once per refresh, never at once** (the Program's Firefox finding of 26 November: inside
+  lince-next, windowed, about 230,000 commits and 228,000 `frame` dones a run, about 90 per
+  output frame, 12 % of the video's frames dropped against 0.7 % natively).
+  - **What was wrong** (DR-37 with the nested host's D-48). A commit with no new buffer that
+    asks for a callback made `arm_dirty` arm the idle output for `surfaces_want_frame`. On a host
+    that shows a frame at once when idle (the nested host) `arm_from_idle` composed at once. The
+    frame was quiet, so the clock went back to Idle (`compose_idle`) and `surfaces_frame_done`
+    answered the callback on the spot. A program that commits on every done, as Firefox does,
+    then spun at the speed of the round trip, with no refresh in it.
+  - **Now.** An arm whose only reason is owed callbacks goes through `arm_idle_for_frame`, the
+    late latch with the at-once rule off. Each output remembers the vblank it last answered
+    programs' callbacks for (`callbacks_answered`), and such an arm targets a later one: at most
+    one done per surface per output refresh, on every host. Real damage (a new buffer) still
+    composes at once when idle (D-48). FIFO and commit-timing wakeups (DR-34) carry latches or
+    damage, so this arm does not touch them.
+  - Tests: `callbacks_spin_null`, on a null host that shows at once. A client that commits
+    nothing new on every done gets one done per refresh; without the fix it got 1,556 over 30
+    refreshes. A client that commits a new buffer on every done is held to the refresh. The
+    callback, FIFO, plane and surface suites are unchanged.
   - Tests: `text_paths::live_text_draws_the_same_on_the_three_paths` (lavapipe with GPU-assisted
     validation: only naga's VUID-StandaloneSpirv-None-10684; partial equals full on every path);
     `text_ensure_null::a_replaced_chunk_asks_for_its_new_glyphs_and_nothing_else` (the context

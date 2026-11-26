@@ -128,7 +128,7 @@ impl Tools {
             Kind::ProteinArea(def) => protein::protein_area(def),
             Kind::Todo(def) => todo::todo_in(def, self.todos.clone()),
             Kind::Kanban(def) => kanban::kanban_in(def, self.kanbans.clone()),
-            Kind::Editor(def) => editor::editor(self.docs.open(&def), def.face, def.size),
+            Kind::Editor(def) => editor::editor_in(def, self.docs.clone()),
             Kind::Terminal(def) => terminal::terminal(self.sessions.open(&def), def.face, def.size),
             Kind::Composition(def) => composition::composition_in(def, self.compositions.clone()),
             Kind::Castles => castles::castles_tool(self.castles.clone()),

@@ -31,6 +31,8 @@ bus (`bus.rs`), the Program translating to and from the backend.
 | `store` | the Record store: cells, overlays and receipts, text sessions, subscriptions, receipt states, fetches |
 | `place` | placements of data-bound views (spawn, arrange, Areas and their rules) |
 | `access` | the AccessKit tree, the test index |
+| `files` | the interface's file picker as components ask for it (C-93): grants, never paths |
+| `drag` | content dragged out of the canvas into programs; native drops (C-97) |
 | `harness` | the stage double and the test protocol (find, click, text, press, wait, readable) |
 | `view_state` | per-item state kept apart from rows |
 | `content` | the thread: turns, demand, input, Dynamics' events, the real loop |
@@ -40,6 +42,41 @@ the Protein Area (`protein`), the Todo (`todo`), the Kanban (`kanban`), the code
 (`editor`: sideways scrolling, find), the terminal (`terminal`), user compositions
 (`composition`, each in an isolating Area of its own), custom Castles (`castles`), the Organ
 library (`organ`); `Tools` installs them for the Program.
+
+## Round 5 (2026-11-26): what was added
+
+- **For Elements** (C-93, C-94, C-98): the file picker as components ask for it
+  (`World::set_file_picker` with a `PickerOpener`, `pick_file`, `file_picked`,
+  `file_picker_closed`; the requester hears `ShellEvent::FileGranted` / `FileRefused`,
+  "Cancelled" when the picker closes without a pick); `Handlers::pick` published as
+  `hit_flags::PICK` only on an open picker; `World::highlight`, `hide_tooltip`,
+  `scroll_into_view(n, margin)`; `vocab` re-exports of `FileGrant`, `FileMode`, `FileScope` and
+  the drag types; keys nothing focused used reach the item root's handlers.
+- **The terminal's encoding** (C-95, C-96): one chunk per view lists the glyphs (rows list none;
+  the Stage's per-patch ensure stops walking 60 lists); rows measured on the emulator's thread
+  at publication (extent, backgrounds, underlines) so the take copies and the encoding reads
+  only what draws, plain rows skip two passes; a plain ASCII cell is one 16-byte load of its
+  prim's first four words. Back to back a full flood screen went from 55–60 to 22–26 µs, at
+  60 Hz from 103–109 to 48–64 µs (figures below).
+- **Drag out** (C-97): `World::drag_out(node, offer, end)`; after 5 px the offer is built and
+  `ShellRequest::DragOut` sent; `DragOutEnded` reaches the control (`DragEnd`) and a canvas drop
+  reaches every tool (`ShellEvent::Dropped`). The Record card's title drags the card out as text.
+- **The editor opens a picked file** (C-99): Ctrl+O, the grant's source through
+  `DocStore::open_file`, the item rebuilt with `World::set_builder`.
+- **A contact's packages in the Organ library** (C-100): the catalogue, a package's manifest
+  with what it asks for shown first, Receive after that.
+
+Round 5 figures (the measuring lock, fast profile, reference machine at rest — load 0.5–1.0,
+package 52–64 °C, CPU 0.4–1.4 GHz powersave idle — round-robin before/after, three runs each;
+`target/next-content/measure/term-20261126-0351.txt`, `term-wide-20261126-0352.txt`):
+
+| What | Before (0741af80 + picker) | After |
+| --- | --- | --- |
+| Flood, ~60-character lines at 60 Hz (`terminal flood`) | median 102.7–109.4 µs per take (take 19.1–20.3, encoding 78.9–83.3) | median 47.6–63.6 µs (take 13.3–16.7, encoding 30.1–40.5); with an arena written by copies as the GPU Stage writes: 53.3–56.7 µs |
+| Full screens back to back (`terminal encode`) | median 55.4–60.1 µs (encoding 50.3–54.5) | 21.8–25.8 µs (encoding 19.4–23.3); copying arena 19.1–19.7 µs |
+| One line printed at a time | median 8.1–27.6 µs | 7.5–17.4 µs |
+| Idle for a second | 0 publications, 0 takes, no work | the same |
+| Full-width rows, 12,780 cells of text, at 60 Hz (`LINCE_TERM_WIDE=1`) | — | median 90.6–104.4 µs (take 16.3–19.3, encoding 71.3–78.6), `05b` §8's budget ~120; copying arena 70.2–101.8 µs; back to back 53.6–58.4 µs |
 
 ## Round 4 (2026-11-26): what was added
 
@@ -108,12 +145,12 @@ Measured (the measuring lock, reference machine, debug of the content crates unl
 
 ## Uncommitted or half-done
 
-Round 4: nothing uncommitted at the last commit. Not built yet: a contact's packages in the
-Organ library (the Backend's shapes are in main's message of 26 November: `sand-packages`
-catalogue, `sand-package` by row id, `receive` by row id; permissions shown before receiving);
-nearest-centre builds beyond the Stage's demand order (C-60 already builds the newest demands in
-the order the Stage sent them, which DS-22 makes nearest first); the terminal's encoding is
-still above `05b` §8's ~120 µs per full screen (see the figures).
+Round 5: see the last commit's message; the HANDOFF is committed with it. Not built yet: bold
+and italic faces in text spans; the real-Stage nearest-centre test; `Tools::settings` for an
+editor showing a picked file; removing content at a drag-out's move end (`DragOutEnded` does not
+say whether the program took a copy or a move).
+
+Round 4: nothing uncommitted at the last commit.
 
 Round 4 figures (the measuring lock; fast profile; reference machine under heavy load from
 other workstreams' builds — wait-quiet found no quiet 30 s in 10 min — rustc at about five
@@ -168,8 +205,20 @@ nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-content CARGO_B
 ```sh
 # the terminal's take and encoding on the Content thread, a feeder thread playing the emulator
 # (no components crate, so it builds while a dev-dependency of components does not):
-... cargo-guarded.sh content run -p lince-content --profile fast --example terminal [flood|line|idle]
+... cargo-guarded.sh content run -p lince-content --profile fast --example terminal [flood|line|idle|encode]
+#   encode: full screens back to back, no pacing (for perf); LINCE_TERM_SECS=<s> sets how long
+#   flood and encode run; LINCE_TERM_WIDE=1 prints text across the whole row (12,780 cells);
+#   LINCE_TERM_COPY=1 writes the arena by copies, as the GPU Stage does (the double's
+#   PlainBlock stores word by word, for its readers)
+# a profile of the Content thread (perf is in the nix store; paranoid 2 allows user cycles,
+# not LBR):
+#   run-guarded.sh content /nix/store/*-perf-linux-7.3.4/bin/perf record -e cycles:u -F 25000 \
+#     -o target/next-content/tmp/perf/x.data target/next-content/fast/examples/terminal encode
+#   perf report -i ... --sort sym (with --tid <main thread> for flood, which has a feeder)
 ```
+
+The before/after binaries and the tree each was built from are kept in
+`target/next-content/measure/` (`terminal-before`, `terminal-after`, `*.tree`).
 
 Measuring: take `target/.measuring.lock` with `workstream=content <ISO time> <what>`, wait with
 `tools/wait-quiet.sh content`, run three times, report median and spread with the conditions.
@@ -189,6 +238,16 @@ turn in which tool code ran, before layout and publication, never at rest;
 swash and AccessKit. Dev-dependencies: `lince-stage` (the null host), `lince-dynamics` (the
 real Dynamics thread in tests). Consumers: `crates/next` (the Program: `Tools`, the bus,
 `Content::run`), `crates/tools-boards`, `crates/controls` and the other tool crates.
+
+Round 5 additions: `files::{PickerAsk, PickerOpener, CANCELLED, NO_PICKER}`,
+`World::set_file_picker`, `pick_file`, `file_picked`, `file_picker_closed`,
+`ShellEvent::{FileGranted, FileRefused, Dropped}`, `Handlers::{pick, drag_out, drag_end}`;
+`drag::{DragOffer, DragOutFn, DragEnd, DragEndFn, DRAG_TRAVEL}`, `World::drag_out`;
+`World::highlight`, `hide_tooltip`, `scroll_into_view`, `set_builder`; `term::RowMeta`,
+`Grid::row_meta`; `CellTable::plain_prim`, `glyph_count`, `list_glyphs`; the double's
+`glyph_lists`. Components: `editor::editor_in`, `Syntax::for_name`, `Doc::syntax`,
+`Doc::shown_in`; `organ::{PACKAGES, PACKAGE_FIELDS, MANIFEST_FIELDS, package_query,
+receive_action, asks_for}`, `Organ::{show_package, receive, package}`; `card::card_text`.
 
 Round 4 additions: `World::terminal_on_size`, `term_follow`, `term_scroll_lines` (terminals);
 `World::poster()` → `jobs::Poster` (work posted from other threads, run in the next turn);
@@ -213,16 +272,33 @@ files (2 ignored).
   Stage's order of demand events (asked of Stage · shell).
 - A released item publishes an empty hit map; below Live the Stage hits an item over its whole
   box when its map is empty (DS-28 as amended in b38a37d8), so released cards can be picked up.
-- The terminal: a full-screen take (190 µs in the double) is still above `05b` §8's ~120 µs;
-  what is left is the encoding itself, about 2.7 µs per row of 213 cells (the glyph prims, the
-  row's glyph list, the arena write; the double's arena writes word by word). Key to echo on
+- The terminal: within `05b` §8's ~120 µs per full screen at rest after round 5 (a full-width
+  flood 91–104 µs, take 16–19); under heavy load from other workstreams' builds the same take
+  runs about 1.8× longer (cold caches, the feeder sharing a core). What is left is mostly the
+  glyph prims themselves (32 bytes each, one per drawing cell) and the copy into the arena;
+  writing prims straight into the arena (no scratch buffer) needs a `BlockMemory` that lends
+  its slice, a wire change. Key to echo on
   screen averages about 0.7 of a period at 60 Hz (keys at random phases) and one period for a
   key just after a vblank: the Stage's latch lead is part of it (DS-34). Combining marks are
   dropped by the emulator (a cluster cell, shaped once and cached, is not built); the grid does
   not follow the item's size yet (`Session::resize` exists; nothing calls it on `Configure`); no
   scrollback (`05k`: the Stage owns scrolling back).
 
-## Next steps, in order (after round 4, 2026-11-26; the owner's priority: interface speed first)
+## Next steps, in order (after round 5, 2026-11-26; the owner's priority: interface speed first)
+
+1. **Bold and italic as faces in text spans** (queue item 5): a bold and an italic face per
+   family on the word path and Parley's; Markdown's strong and emphasis then show as type (C-88
+   shows them as colours today); the terminal's `CellTable` already has a face per style.
+2. **A real-Stage test that builds come nearest the view's centre first** (C-60 builds the
+   newest demands in the Stage's order; DS-22 makes it nearest first).
+3. The summary chunk's look; inline text boxes in the accessibility tree; the text tools;
+   compositions on the template path (about 1.2× a built-in).
+4. Smaller: the editor's picked file in `Tools::settings`; the Stage could ensure an item's text
+   once per transaction instead of once per patched chunk (render's; told to main).
+
+The round-4 list follows for reference (items 1, 2 and 6 are done in round 5).
+
+## Next steps after round 4 (kept for reference)
 
 1. **The terminal's encoding** (146–148 µs of a 176–179 µs flood take, loaded machine, against
    `05b` §8's ~120 µs). Profile `examples/terminal flood` first (`perf record` through

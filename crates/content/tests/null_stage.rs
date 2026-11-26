@@ -224,3 +224,77 @@ fn a_terminal_is_taken_once_per_frame_and_costs_nothing_at_rest() {
     assert!(stats.reads >= 10 && stats.reads <= 66, "one take per vblank at most: {stats:?}");
     assert_eq!(report.counters.frames_skipped, 0);
 }
+
+/// Content dragged out of the canvas through the real Stage (stage DS-43): a press on a control
+/// that can be dragged out, moved past 5 px, becomes a drag the Stage drives (Content asked with
+/// `ShellRequest::DragOut`); released over the canvas, it ends as a native drop at the world
+/// point under the release, heard by the control and by every tool.
+#[test]
+fn content_is_dragged_out_through_the_real_stage() {
+    use lince_content::drag::DragOffer;
+    use lince_content::reactive::RtExt;
+    use lince_content::world::ShellEvent;
+    use lince_stage::stage::PointerCtl;
+    use std::sync::{Arc, Mutex};
+    let fonts = lince_stage::text::font::ui_font_db().unwrap();
+    let (stage_ends, content_ends, _dyn) = lince_wire::channels().unwrap();
+    let cfg = NullStageConfig { fonts: Some(fonts.clone()), ..NullStageConfig::default() };
+    // One item of 300 × 100 at the output's centre: device (250, 190) to (550, 290).
+    let (mut stage, grants, card) = spawn_null(cfg, stage_ends, |stage| {
+        let ws = stage.add_workspace();
+        let view = stage.add_view(0, ws);
+        stage.set_camera(view, [400.0, 240.0], 1.0);
+        stage.add_item(ws, Pose::flat(400.0, 240.0), [150.0, 50.0, 0.0], rgba(40, 44, 60, 255), Authority::Authored).unwrap()
+    })
+    .expect("the null host starts");
+    let heard: Arc<Mutex<Vec<String>>> = Arc::default();
+    let h2 = heard.clone();
+    let content = std::thread::spawn(move || {
+        let mut c = Content::new(grants, fonts).expect("content");
+        let ink = TextStyle { face: 0, size: 14.0, line_height: 1.3, colour: rgba(24, 26, 32, 255) };
+        let h3 = h2.clone();
+        c.w.add_item(card, "Card", Rc::new(move |w: &mut World, _, root| {
+            let t = w.label(root, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0), ink, "Buy milk");
+            let h4 = h3.clone();
+            w.drag_out(t, Rc::new(|_: &mut World, _| Some(DragOffer::text("Buy milk"))), Some(Rc::new(move |_: &mut World, _, end| h4.lock().unwrap().push(format!("end {end:?}")))));
+        }));
+        let root = c.w.rt.root();
+        let h5 = h2.clone();
+        c.w.within(root, |w| {
+            w.on_shell(Rc::new(move |_: &mut World, ev: &ShellEvent| {
+                if let ShellEvent::Dropped { from, at, data } = ev {
+                    h5.lock().unwrap().push(format!("dropped from {from} over {:?} at {:?}: {:?}", at.over_item, at.world, DragOffer::text_of(data)));
+                }
+            }))
+        });
+        c.run(content_ends, None);
+    });
+    assert!(stage.wait_until(Duration::from_secs(20), |s| s.txns.load(Ordering::Relaxed) >= 1), "the card arrives");
+    assert!(stage.settle(Duration::from_millis(200), Duration::from_secs(20)), "the scene comes to rest");
+    let pointer = |stage: &mut lince_stage::harness::StageHandle, pos: [f64; 2], kind: PointerCtl| stage.send(StageCtl::Pointer { output: 0, pos, kind });
+    pointer(&mut stage, [270.0, 205.0], PointerCtl::Motion);
+    pointer(&mut stage, [270.0, 205.0], PointerCtl::Press { button: lince_wire::button::LEFT });
+    let txns = stage.status.txns.load(Ordering::Relaxed);
+    for x in [273.0, 280.0, 290.0] {
+        pointer(&mut stage, [x, 205.0], PointerCtl::Motion);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // Content's answer (the transaction that carries `DragOut`) turns the press into the drag.
+    assert!(stage.wait_until(Duration::from_secs(5), |s| s.txns.load(Ordering::Relaxed) > txns), "Content asked for the drag");
+    std::thread::sleep(Duration::from_millis(100));
+    pointer(&mut stage, [100.0, 400.0], PointerCtl::Motion);
+    pointer(&mut stage, [100.0, 400.0], PointerCtl::Release { button: lince_wire::button::LEFT });
+    let done = || heard.lock().unwrap().len() >= 2;
+    for _ in 0..500 {
+        if done() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let got = heard.lock().unwrap().clone();
+    assert_eq!(got.len(), 2, "the end and the native drop: {got:?}");
+    assert!(got[0].starts_with("end Canvas(DropAt { over_item: None, world: [100.0, 400.0], output: 0 })"), "{got:?}");
+    assert_eq!(got[1], format!("dropped from {card} over None at [100.0, 400.0]: Some(\"Buy milk\")"));
+    stage.stop().unwrap();
+    content.join().unwrap();
+}

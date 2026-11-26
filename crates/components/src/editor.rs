@@ -15,7 +15,7 @@ use lince_content::style::{rgba, LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::text::{mono_byte, mono_col, Spans};
 use lince_content::vocab::ItemId;
-use lince_content::world::{Builder, FieldBinding, World};
+use lince_content::world::{Builder, FieldBinding, ShellEvent, World};
 use ropey::Rope;
 use rustc_hash::FxHashMap;
 use std::borrow::Cow;
@@ -31,6 +31,13 @@ pub enum Syntax {
     Plain,
     /// Rust and languages close to it: keywords, strings, comments, numbers.
     Rust,
+}
+
+impl Syntax {
+    /// The colouring for a file of this name.
+    pub fn for_name(name: &str) -> Syntax {
+        if name.ends_with(".rs") { Syntax::Rust } else { Syntax::Plain }
+    }
 }
 
 /// The four token classes (`02c` §7.2), each a colour.
@@ -353,6 +360,16 @@ pub struct Doc {
 pub const MAX_UNDO: usize = 10_000;
 
 impl Doc {
+    /// How it is coloured.
+    pub fn syntax(&self) -> Syntax {
+        self.syntax
+    }
+
+    /// Whether editor item `item` shows it.
+    pub fn shown_in(&self, item: ItemId) -> bool {
+        self.views.iter().any(|v| v.item == item && v.node != NIL)
+    }
+
     pub fn new(text: &str, syntax: Syntax, tab: u8) -> Rc<RefCell<Doc>> {
         Rc::new(RefCell::new(Doc {
             rope: Rope::from_str(text),
@@ -587,7 +604,29 @@ fn save(w: &mut World, doc: &Rc<RefCell<Doc>>) {
 
 /// The builder of an editor over `doc`, in `face` (monospace) at `size`.
 pub fn editor(doc: Rc<RefCell<Doc>>, face: u16, size: f32) -> Builder {
+    editor_with(doc, face, size, None)
+}
+
+/// The code editor of `def` through `Tools`: as [`editor`], and Ctrl+O opens a file the user
+/// picks in the interface's picker (`05u` #40, C-99): the item then shows that file's document,
+/// read through its grant and saved back with Ctrl+S.
+pub fn editor_in(def: EditorDef, docs: Rc<DocStore>) -> Builder {
+    let doc = docs.open(&def);
+    let (face, size) = (def.face, def.size);
+    editor_with(doc, face, size, Some((def, docs)))
+}
+
+/// The editor item shows the file the user picked: its document opened through the grant.
+fn open_picked(w: &mut World, item: ItemId, def: &EditorDef, docs: &Rc<DocStore>, grant: &lince_content::vocab::FileGrant) {
+    let source: Arc<str> = Arc::from(&*grant.source);
+    let def = EditorDef { doc: source.clone(), text: Arc::from(""), syntax: Syntax::for_name(&grant.name), ..def.clone() };
+    docs.open_file(w, &def, source);
+    w.set_builder(item, editor_in(def, docs.clone()));
+}
+
+fn editor_with(doc: Rc<RefCell<Doc>>, face: u16, size: f32, files: Option<(EditorDef, Rc<DocStore>)>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
+        let files = files.clone();
         let doc = doc.clone();
         let style = TextStyle { face, size, line_height: 1.4, colour: rgba(36, 38, 46, 255) };
         let d2 = doc.clone();
@@ -647,8 +686,35 @@ pub fn editor(doc: Rc<RefCell<Doc>>, face: u16, size: f32) -> Builder {
         let h = w.rows.handlers.entry(view).or_default();
         h.focusable = true;
         let dk = doc.clone();
+        let opens = files.is_some();
+        // The file the user picks for this item (Ctrl+O): shown here; a refusal said under the
+        // text, or as a notice when the document has no file line.
+        if let Some((def, docs)) = files {
+            let ds = doc.clone();
+            w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| match ev {
+                ShellEvent::FileGranted { item: i, grants } if *i == item => {
+                    if let Some(g) = grants.first() {
+                        open_picked(w, item, &def, &docs, g);
+                    }
+                }
+                ShellEvent::FileRefused { item: i, reason } if *i == item && &**reason != lince_content::files::CANCELLED => {
+                    let status = ds.borrow().status;
+                    match status {
+                        Some(s) => w.set(s, Some(Arc::from(&**reason))),
+                        None => w.notices.push(Arc::from(&**reason)),
+                    }
+                }
+                _ => {}
+            }));
+        }
+        let h = w.rows.handlers.entry(view).or_default();
         h.key_mods = Some(Rc::new(move |w: &mut World, _n, ks, mods, _repeat| {
             use lince_content::vocab::Mods;
+            // Ctrl+O asks the user for a file to open here (the interface's picker).
+            if opens && mods.has(Mods::CTRL) && (ks == 0x6f || ks == 0x4f) {
+                w.pick_file(item, lince_content::vocab::FileMode::ReadWrite, lince_content::vocab::FileScope::File, false);
+                return true;
+            }
             // Ctrl+F finds; F3 and Shift+F3 go to the next and previous match.
             if mods.has(Mods::CTRL) && (ks == keysym::LOWER_F || ks == 0x46) {
                 find.open(w, &dk, item);

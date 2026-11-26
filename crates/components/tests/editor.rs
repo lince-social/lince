@@ -299,3 +299,56 @@ fn a_file_opens_from_its_grant_and_saves_guarded_by_its_stamp() {
     let shown = d.find(Role::Label, "file status").and_then(|n| d.c.w.text_of(n)).unwrap_or_default();
     assert_eq!(&*shown, "Saved");
 }
+
+/// Ctrl+O asks the interface's picker for a file (`05u` #40): the granted file opens in the same
+/// item through its grant, read with `Fetch` and shown; a picker closed without a choice changes
+/// nothing (C-99).
+#[test]
+fn ctrl_o_opens_the_file_the_user_picks() {
+    use lince_content::bus::{Body, Envelope, Request};
+    use lince_content::vocab::{FileGrant, FileMode, FileScope};
+    use lince_wire::ShellRequest;
+    let mut d = double();
+    let tools = Tools::install(d.w());
+    let picks = Rc::new(RefCell::new(0));
+    let p2 = picks.clone();
+    d.w().set_file_picker(Rc::new(move |_w, ask| {
+        assert_eq!((ask.requester, ask.mode, ask.scope), (1, FileMode::ReadWrite, FileScope::File));
+        *p2.borrow_mut() += 1;
+        Some(900)
+    }));
+    let def = EditorDef { doc: "scratch".into(), text: "scratch text\n".into(), syntax: Syntax::Plain, tab: 4, face: 0, size: 14.0 };
+    d.w().add_item(1, "Code editor", tools.builder(Tool::Editor(def)));
+    d.place(1, [0.0, 0.0], [760.0, 600.0], Lod::Live);
+    d.pump();
+    d.pump();
+    let p = at(&mut d, 0.0, 0, 2.0);
+    d.click_at(p);
+    d.press_key(0x6f, Mods(Mods::CTRL));
+    d.pump();
+    assert_eq!(*picks.borrow(), 1, "the picker opened");
+    assert!(d.shell.iter().any(|r| matches!(r, ShellRequest::FilePicker { picker: 900, requester: 1, name, .. } if name.as_ref() == "Code editor")));
+    // Cancelled: the editor still shows its document.
+    d.w().file_picker_closed(900);
+    d.pump();
+    assert_eq!(tools.docs.doc("scratch").unwrap().borrow().text(), "scratch text\n");
+    // Picked and granted: the file's document, fetched through the grant, in the same item.
+    d.press_key(0x6f, Mods(Mods::CTRL));
+    d.pump();
+    let source = "file:0123456789abcdef0123456789abcdef";
+    d.send(UiEvent::FileGranted { item: 1, grants: vec![FileGrant { source: source.into(), name: "main.rs".into(), mode: FileMode::ReadWrite, scope: FileScope::File }] });
+    d.pump();
+    let fid = d.c.w.store.out.iter().find_map(|r| match r {
+        Request::Fetch { id, source: s, .. } if &**s == source => Some(*id),
+        _ => None,
+    });
+    let fid = fid.expect("the picked file is read through its grant");
+    d.w().apply_envelope(&Envelope { stamp: 1, body: Body::Fetched { id: fid, result: Ok(Arc::from(&b"fn main() {}\n"[..])) } });
+    d.pump();
+    d.pump();
+    let doc = tools.docs.doc(source).expect("the file's document");
+    assert_eq!(doc.borrow().text(), "fn main() {}\n");
+    assert_eq!(doc.borrow().syntax(), Syntax::Rust, "coloured as its name says");
+    assert!(doc.borrow().shown_in(1), "the item now shows the file");
+    assert!(!tools.docs.doc("scratch").unwrap().borrow().shown_in(1), "and no longer the scratch document");
+}

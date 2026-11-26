@@ -685,6 +685,26 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   `World::item_size` (C-86), which existed already. The stage double keeps the glyph lists of
   the chunks it applied when `keep_txns` is set (`StageDouble::glyph_lists`).
 
+- **C-99 — The editor opens the file the user picks** (`05u` #40; queue item 3). Through `Tools`
+  (`editor::editor_in(def, docs)`), Ctrl+O asks the interface's picker for a file to read and
+  write (`World::pick_file`); the granted file's source becomes the item's document, read
+  through the grant with `DocStore::open_file`, coloured by its name (`Syntax::for_name`), saved
+  back with Ctrl+S (C-92). The item shows it at once: `World::set_builder(item, builder)` makes
+  a built item's rows again by another builder in the same turn, so no frame shows it empty. A
+  refusal is said on the file line under the text (or as a notice); a cancel changes nothing.
+  **Not yet:** `Tools::settings` does not save that an editor shows a picked file (a grant kept
+  across restarts is the Program's, `keep` for a pinned requester).
+- **C-100 — A contact's packages in the Organ library** (CC13; the Backend's shapes, recorded in
+  HANDOFF). The library lists the `sand-packages` catalogue (a query of its own, `World::own_sub`:
+  name, author, version, whether its origin is verified); Show asks for one package's manifest
+  by its catalogue row id (`sand-package`) and shows, before anything else, what it asks for
+  (field 53 `permissions`, a list said plainly: "It asks for: network, clipboard."), then its
+  licences and credits. Receive appears only once the manifest has landed, so the permissions
+  are always shown first, and sends `{"action":"sand-package","operation":"receive",
+  "package":<row id>}`, followed to its receipt; the received component is added to the canvas
+  from the Organ's own list, a separate step as the product's. **Reading:** the package's row id
+  is the catalogue row's key.
+
 ## Not built in this round
 
 Static template layout (C-11); Markdown blocks; the Summary chunk's colours from rules; release of a session's

@@ -7,15 +7,17 @@
 //!
 //! `cargo run -p lince-content --profile fast --example terminal [flood|line|idle|encode]`
 
+use lince_content::content::Content;
 use lince_content::harness::{headless_content, StageDouble};
 use lince_content::style::{rgba, LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::term::{Cell, Grid, TermShared};
 use lince_content::text::face_from_bytes;
 use lince_content::world::World;
-use lince_wire::{FontDb, Lod};
+use lince_wire::gpu::BLOCK_PRIMS;
+use lince_wire::{BlockGrant, BlockMemory, FontDb, Lod, MappedError, PlainBlock, Prim};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 const MONO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/DejaVuSans/DejaVuSansMono.ttf"));
 const FG: u32 = rgba(220, 222, 228, 255);
@@ -33,11 +35,44 @@ fn spread(mut v: Vec<f64>) -> (f64, f64, f64) {
     (at(0.5), at(0.95), *v.last().unwrap())
 }
 
+/// Arena memory written as the GPU Stage writes its mapping: one copy per chunk. The double's
+/// `PlainBlock` stores word by word, for readers on other threads (`LINCE_TERM_COPY=1` picks
+/// this one).
+struct CopyBlock(Mutex<Box<[Prim]>>);
+
+impl BlockMemory for CopyBlock {
+    fn capacity(&self) -> u32 {
+        BLOCK_PRIMS
+    }
+
+    fn write(&self, first: u32, prims: &[Prim]) -> Result<(), MappedError> {
+        let mut b = self.0.lock().map_err(|_| MappedError::Unmapped)?;
+        let at = first as usize;
+        b.get_mut(at..at + prims.len()).ok_or(MappedError::OutOfBounds)?.copy_from_slice(prims);
+        Ok(())
+    }
+}
+
+/// Content over a [`CopyBlock`], with the double's other tables.
+fn copy_content(fonts: Arc<FontDb>) -> (Content, Arc<PlainBlock>) {
+    let (_, styles) = lince_wire::PlainTable::new::<lince_wire::Style>(4096);
+    let (_, styles) = styles.split_at(lince_wire::slots::STAGE_STYLES);
+    let (_, font_insts) = lince_wire::PlainTable::new::<lince_wire::FontInstGpu>(256);
+    let (_, glyph_info) = lince_wire::PlainTable::new::<lince_wire::GlyphInfo>(16_384);
+    let block = BlockGrant::new(Arc::new(CopyBlock(Mutex::new(vec![Prim { a: [0.0; 4], colour: 0, style: 0, node: 0, clip: 0 }; BLOCK_PRIMS as usize].into_boxed_slice()))));
+    let grants = lince_wire::ContentGrants { block_index: 0, block, styles, font_insts, glyph_info };
+    let mut c = Content::new(grants, fonts).unwrap();
+    c.sched.promote_dwell_ns = 0;
+    // The double reads nothing back here: a small block stands in for its reader.
+    (c, PlainBlock::new(16).0)
+}
+
 /// A 213 × 60 terminal on the double, frames answered at most once per 60 Hz vblank.
 fn setup() -> (StageDouble, Arc<TermShared>) {
     let mut db = FontDb::default();
     db.push(face_from_bytes(Arc::new(MONO.to_vec()), 0).unwrap());
-    let (c, block) = headless_content(Arc::new(db)).unwrap();
+    let db = Arc::new(db);
+    let (c, block) = if std::env::var("LINCE_TERM_COPY").is_ok_and(|v| v == "1") { copy_content(db) } else { headless_content(db).unwrap() };
     let mut d = StageDouble::new(c, block, [1920.0, 1200.0]);
     d.vblank_ns = 16_666_667;
     let shared = TermShared::new(Grid::new(COLS, ROWS, Cell::blank(FG, BG)));
@@ -51,16 +86,28 @@ fn setup() -> (StageDouble, Arc<TermShared>) {
     (d, shared)
 }
 
-/// Prints line `i` at the bottom, the screen scrolling up: a green number, then text.
+/// Prints line `i` at the bottom, the screen scrolling up: a green number, then text (about 60
+/// characters; with `LINCE_TERM_WIDE=1`, text across the whole row, 213 cells).
 fn print_line(g: &mut Grid, i: u64) {
     g.scroll_up(1);
     let r = g.rows() - 1;
-    let text = format!("line {i}: the quick brown fox jumps over the lazy dog {}", i * 7919 % 100_003);
+    let mut text = format!("line {i}: the quick brown fox jumps over the lazy dog {}", i * 7919 % 100_003);
+    if wide() {
+        while text.len() < COLS as usize {
+            text.push_str(" the quick brown fox jumps over the lazy dog");
+        }
+    }
     let row = g.row_mut(r);
     for (k, ch) in text.chars().enumerate().take(row.len()) {
         row[k] = Cell { ch, fg: if k < 4 { GREEN } else { FG }, bg: BG, flags: 0 };
     }
     g.cursor = (r, (text.len() as u16).min(COLS - 1));
+}
+
+/// Whether lines fill the whole row (`LINCE_TERM_WIDE=1`).
+fn wide() -> bool {
+    static WIDE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *WIDE.get_or_init(|| std::env::var("LINCE_TERM_WIDE").is_ok_and(|v| v == "1"))
 }
 
 fn flood() -> String {
@@ -84,7 +131,9 @@ fn flood() -> String {
         i
     });
     let (r0, f0) = (d.c.w.term_stats.reads, d.c.w.term_stats.rows_filled);
-    let t_end = std::time::Instant::now() + std::time::Duration::from_secs(1);
+    // A second, or `LINCE_TERM_SECS` (for profiling).
+    let secs: f64 = std::env::var("LINCE_TERM_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(1.0);
+    let t_end = std::time::Instant::now() + std::time::Duration::from_secs_f64(secs);
     let (mut per, mut take_layout, mut encode) = (Vec::new(), Vec::new(), Vec::new());
     while std::time::Instant::now() < t_end {
         let reads = d.c.w.term_stats.reads;
@@ -109,7 +158,7 @@ fn flood() -> String {
     let (en, en95, _) = spread(encode);
     let hist = shared.history_len();
     format!(
-        "terminal {COLS} × {ROWS}, a program printing {lines} lines in a second: {reads} takes, median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs of Content time per take (take and layout median {tl:.1} µs; encoding and publication median {en:.1} µs, p95 {en95:.1} µs); {filled:.1} rows copied per take; history {} lines kept of {}, history rows made {}",
+        "terminal {COLS} × {ROWS}, a program printing {lines} lines in {secs} s: {reads} takes, median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs of Content time per take (take and layout median {tl:.1} µs; encoding and publication median {en:.1} µs, p95 {en95:.1} µs); {filled:.1} rows copied per take; history {} lines kept of {}, history rows made {}",
         hist.0, hist.1, d.c.w.term_stats.hist_rows_filled
     )
 }

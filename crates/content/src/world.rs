@@ -562,6 +562,20 @@ impl World {
         self.items.insert(id, it);
     }
 
+    /// Shows item `id` with another builder (an editor that opened another file): built, its rows
+    /// are made again at once by the new builder, in the same turn, so no frame shows it empty;
+    /// what it keeps for its life (C-50) stays.
+    pub fn set_builder(&mut self, id: ItemId, builder: Builder) {
+        let Some(it) = self.items.get_mut(&id) else {
+            return;
+        };
+        it.builder = Some(builder);
+        if it.is_live() {
+            self.release_item(id);
+            self.build_item(id);
+        }
+    }
+
     /// Declares an item whose tool binds data that must live whether or not the item is shown
     /// (a Protein Area's query and the placements it makes, C-50): `binder` runs now, once, and
     /// what it makes in the item's kept scope lives until the item is removed; `builder` builds

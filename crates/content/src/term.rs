@@ -1594,18 +1594,18 @@ pub(crate) fn emit_row(w: &mut World, row: TermRow, node: u32, clip: u32, prims:
     // One glyph per cell; a cluster's glyphs, shaped once.
     let stamp = if listing { table.begin_uses() } else { 0 };
     let first = prims.len();
+    let glyph_style = Prim::pack_style(Kind::Glyph, 0, 0);
     for (c, cell) in cells.iter().enumerate() {
         if cell.ch <= ' ' {
             continue;
         }
         let x0 = c as f32 * cw;
-        // The common cell: plain ASCII, no attributes.
-        if cell.flags == 0 && (cell.ch as u32) < 128 {
-            if let Some(g) = table.ascii(text, cell.ch) {
-                prims.push(Prim::glyph([x0 + g.x, g.y], g.slot, g.font, cell.fg, node, clip));
-                if listing && table.first_use(g.id, stamp) {
-                    uses.push((g.font, g.slot));
-                }
+        // The common cell of a screen row: plain ASCII, no attributes, its prim's first four
+        // words from the table, its pen moved to the cell.
+        if !listing && cell.flags == 0 && (cell.ch as u32) < 128 {
+            if let Some(mut a) = table.plain_prim(text, cell.ch) {
+                a[0] += x0;
+                prims.push(Prim { a, colour: cell.fg, style: glyph_style, node, clip });
             }
             continue;
         }

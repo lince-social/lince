@@ -384,7 +384,10 @@ GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
 
 - Round 9: everything is committed — 704e0434 (the audit and the trim), 41ce7d86 (resident code,
   SQLite's count, the Stage's cache directory), d8051e87 (J-25), 3b835662 (P-59, P-60, P-61, the
-  trim's final rules), 8423e7ea (arenas; P-57, P-58). Not measured yet: fast-r12 (8423e7ea, the trim at 8 s and the
+  trim's final rules), 8423e7ea (arenas; P-57, P-58), ee9bac7c (jemalloc's figures). fast-r12 (a clean snapshot of
+  8423e7ea) was building when the round ended: `target/next-runs/bin/lince-next-fast-r12` with its
+  tree file once done (`build-r12.log` in the session's temporary directory). Not measured yet:
+  fast-r12 (the trim at 8 s and the
   delayed checks) against `--no-trim` — see "Next steps" 1. lince-next tests: the round's new ones pass (14); the whole suite was not rerun.
 - Round 8: everything is committed with its tests (7f7b4ba7 in `crates/practice`, 3430e993,
   236f1055 and the hand-off): lince-next 129 pass (4 ignored). The `--switch` measurement's
@@ -535,7 +538,11 @@ owner's desktop runs at 0.
    76 MiB by thread with a heap-audit build of 8423e7ea or later (`memory.audits.rest.mappings.
    arenas_kib` joined with `rust_heap_by_thread.by_thread_kib.*.arena`): the Stage thread's arena
    holds the GPU driver's, the `sqlx-sqlite-worker` threads' SQLite's, the `fiote-speech-*` and
-   `fiote-recognition` threads' whatever they load. Then the proposals to `main` (the backend is
+   `fiote-recognition` threads' whatever they load. `main` (26 November): look hard at the fiote
+   speech engine — started and loaded at start-up in the desktop process with nobody speaking; if
+   the split shows a large share, propose with figures loading the engine and its models on first
+   use (or in a helper process) and stopping its threads after idle; the same for SQLite's page
+   cache if it is large (4 connections). Then the proposals to `main` (the backend is
    the owner's: proposals only): the ML crates and network services behind features or loaded on
    demand; ThinLTO or linker ICF for the 80 MiB of duplicated instantiations (root profiles are
    `main`'s); fewer idle threads (53 at rest: list them from `status.threads_by_name`).

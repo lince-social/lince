@@ -435,6 +435,9 @@ pub fn take_scroll_props(w: &mut World, list: NodeIdx, slot: u32, out: &mut Vec<
     if let Some(on) = w.scroll_sticks.remove(&list) {
         out.push(PropPatch::ScrollStickEnd { slot, on });
     }
+    if let Some(rect) = w.scroll_tos.remove(&list) {
+        out.push(PropPatch::ScrollTo { slot, rect });
+    }
     let Some(l) = w.lists.get_mut(&list) else {
         return;
     };

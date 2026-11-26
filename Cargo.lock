@@ -9230,6 +9230,7 @@ dependencies = [
  "lince-wire",
  "parley",
  "proptest",
+ "pulldown-cmark",
  "ropey",
  "rustc-hash 2.1.3",
  "smallvec",

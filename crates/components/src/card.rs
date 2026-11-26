@@ -9,6 +9,7 @@
 //! the unfilled properties in four groups, whose state is kept per Record apart from the rows.
 
 use lince_content::bus::{FieldId, RecordId, Value};
+use lince_content::markdown;
 use lince_content::reactive::{RtExt, ScopeId, Signal};
 use lince_content::rows::{Action, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{rgba, Align, LayoutStyle, Overflow, Sizing, TextStyle, Visual};
@@ -281,9 +282,103 @@ pub fn record_card(views: Rc<ViewStore>) -> Builder {
 
 /// A Record's body text as a paragraph (a composition's Record part in description mode).
 pub fn description(w: &mut World, parent: NodeIdx, record: RecordId) {
-    let body = w.schema.id("body");
-    let n = w.bound_label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(8.0), text(13.0, INK), move |w| body.map_or_else(|| Arc::from(""), |f| w.cell(record, f).display()));
-    w.semantics(n, Semantics { role: Role::Label, name: Some("description".into()), ..Default::default() });
+    let Some(body) = w.schema.id("body") else {
+        return;
+    };
+    let holder = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(8.0), Visual::NONE);
+    w.semantics(holder, Semantics { role: Role::Group, name: Some("description".into()), ..Default::default() });
+    let look = md_look(w);
+    // Cut into blocks once per text (C-88): the first 4 KiB, here and now (a card shows the
+    // beginning of a body; a long body has its own page, `body_document`), at most
+    // `CARD_BLOCKS` blocks. The memo stops at equal blocks, so a change elsewhere in the Record
+    // rebuilds nothing.
+    let blocks = w.memo(move |w| {
+        let t = w.cell(record, body).display();
+        let head = cut(&t, markdown::INLINE_PARSE_BYTES);
+        let mut b = markdown::parse(head);
+        b.truncate(CARD_BLOCKS);
+        Arc::<[markdown::Block]>::from(b)
+    });
+    // A task item's box flips its state in the body, through the body's text session.
+    let on_task: markdown::TaskFn = Rc::new(move |w: &mut World, b: &markdown::Block| {
+        let src = w.store.peek(record, body).display();
+        if let Some((r, s)) = markdown::toggle_task(&src, b) {
+            w.edit_text(record, body, r.start, r.len(), s);
+        }
+    });
+    w.effect(move |w| {
+        let b = w.read(blocks);
+        w.markdown(holder, LayoutStyle::column().w(Sizing::Fill(1.0)), &b, &look, Some(on_task.clone()));
+    });
+}
+
+/// The most blocks a card shows of a body.
+pub const CARD_BLOCKS: usize = 24;
+
+/// The first `max` bytes of `t`, cut at a line break when there is one (else at a character).
+fn cut(t: &str, max: usize) -> &str {
+    if t.len() <= max {
+        return t;
+    }
+    let mut end = max;
+    while !t.is_char_boundary(end) {
+        end -= 1;
+    }
+    match t[..end].rfind('\n') {
+        Some(n) if n > 0 => &t[..n],
+        _ => &t[..end],
+    }
+}
+
+/// How a body's Markdown looks in a card.
+pub fn md_look(w: &World) -> markdown::MdLook {
+    markdown::MdLook {
+        body: text(13.0, INK),
+        mono: TextStyle { face: w.mono_face, size: 12.0, line_height: 1.35, colour: INK },
+        strong: rgba(8, 9, 12, 255),
+        emphasis: rgba(70, 76, 92, 255),
+        link: ACCENT,
+        code: rgba(170, 64, 40, 255),
+        muted: MUTED,
+        code_fill: rgba(240, 241, 245, 255),
+        rule: rgba(214, 217, 224, 255),
+    }
+}
+
+/// A Record's whole body as a long document (a Record's own page, `05b` §6): cut into blocks on
+/// a worker when long, here when short; a measured virtual list of blocks, so only the blocks
+/// near the viewport have rows and an edit rebuilds only the blocks it changed.
+pub fn body_document(w: &mut World, parent: NodeIdx, l: LayoutStyle, record: RecordId) -> Option<NodeIdx> {
+    let body = w.schema.id("body")?;
+    let look = md_look(w);
+    let blocks: Signal<Arc<[markdown::Block]>> = w.signal(Arc::from([]));
+    let job: Rc<std::cell::Cell<Option<lince_content::jobs::JobId>>> = Rc::default();
+    w.effect(move |w| {
+        let t = w.cell(record, body).display();
+        if let Some(j) = job.take() {
+            w.cancel_job(j);
+        }
+        if t.len() <= markdown::INLINE_PARSE_BYTES {
+            let b = Arc::<[markdown::Block]>::from(markdown::parse(&t));
+            if w.peek(blocks).as_deref() != Some(&*b) {
+                w.set(blocks, b);
+            }
+        } else {
+            let j2 = job.clone();
+            let id = w.job(move || Arc::<[markdown::Block]>::from(markdown::parse(&t)), move |w: &mut World, b: Arc<[markdown::Block]>| {
+                j2.set(None);
+                w.set(blocks, b);
+            });
+            job.set(Some(id));
+        }
+    });
+    let on_task: markdown::TaskFn = Rc::new(move |w: &mut World, b: &markdown::Block| {
+        let src = w.store.peek(record, body).display();
+        if let Some((r, s)) = markdown::toggle_task(&src, b) {
+            w.edit_text(record, body, r.start, r.len(), s);
+        }
+    });
+    Some(w.markdown_list(parent, l, Visual::NONE, blocks, look, Some(on_task)))
 }
 
 /// A Record to call (a composition's Record part in call mode): its title and what is not there

@@ -114,6 +114,8 @@ pub struct Item {
     pub release_at: Option<u64>,
     /// When its Live demand began (it is built once that demand has lasted the promotion dwell).
     pub live_at: Option<u64>,
+    /// Marked when the size changes, made by the first tracked read ([`World::item_size`]).
+    pub size_sig: Option<crate::reactive::SignalId>,
 }
 
 impl Item {
@@ -142,6 +144,7 @@ impl Item {
             serial_dirty: false,
             release_at: None,
             live_at: None,
+            size_sig: None,
         }
     }
 
@@ -239,6 +242,9 @@ pub struct World {
     focus_sig: Option<crate::reactive::SignalId>,
     /// The focus ring's look: drawn around the focused control, outside its box.
     pub focus_ring: Visual,
+    /// The monospace face tools use for code they show inside other text (a description's code
+    /// block): the Program sets it to its monospace family's face; 0 until then.
+    pub mono_face: crate::text::FaceId,
     /// Command handlers by command id, run in input order ([`World::on_command`]).
     commands: FxHashMap<u32, Vec<(u64, CommandFn)>>,
     /// Shell event listeners ([`World::on_shell`]).
@@ -272,8 +278,13 @@ pub struct World {
     tooltip_sig: Option<crate::reactive::Signal<bool>>,
     /// Terminal views, by their node.
     pub terms: FxHashMap<NodeIdx, crate::term::TermView>,
-    /// Terminal row nodes: the view and the ring row each draws.
+    /// Terminal row nodes: the view and what each draws (a ring row, a history line).
     pub term_rows: FxHashMap<NodeIdx, crate::term::TermRow>,
+    /// Terminal screens' boxes, to their views.
+    pub(crate) term_screens: FxHashMap<NodeIdx, NodeIdx>,
+    /// Plain scroll containers' scroll-into-view intents (content rects), sent with their
+    /// next update.
+    pub(crate) scroll_tos: FxHashMap<NodeIdx, [f32; 4]>,
     /// The glyph tables of terminal cells, by text style.
     pub term_tables: FxHashMap<crate::style::TextStyleId, crate::text::CellTable>,
     /// The ring rows a terminal take copied (kept for the next take).
@@ -283,6 +294,9 @@ pub struct World {
     pub wake: Option<Arc<lince_wire::Wake>>,
     /// What runs at the end of a turn in which tool code ran ([`World::on_turn_end`]).
     pub(crate) turn_end: Vec<TurnEndHook>,
+    /// Shared state tools register by type ([`World::set_ext`]), for code that gets only the
+    /// World (work posted from another thread).
+    exts: FxHashMap<std::any::TypeId, Rc<dyn std::any::Any>>,
 }
 
 /// What the Program runs at the end of a turn in which tool code ran ([`World::on_turn_end`]).
@@ -400,6 +414,8 @@ impl Host for World {
         self.code_views.remove(&n);
         self.terms.remove(&n);
         self.term_rows.remove(&n);
+        self.term_screens.remove(&n);
+        self.scroll_tos.remove(&n);
         if let Some(l) = self.lists.remove(&n) {
             crate::list::release(self, l);
         }
@@ -474,6 +490,7 @@ impl World {
             in_key: false,
             focus_sig: None,
             focus_ring: Visual { fill: 0, border_colour: crate::style::rgba(70, 120, 230, 255), border: 2.0, radius: 4.0, shadow: None },
+            mono_face: 0,
             commands: FxHashMap::default(),
             shell_listeners: Vec::new(),
             next_handler: 1,
@@ -490,11 +507,14 @@ impl World {
             tooltip_sig: None,
             terms: FxHashMap::default(),
             term_rows: FxHashMap::default(),
+            term_screens: FxHashMap::default(),
+            scroll_tos: FxHashMap::default(),
             term_tables: FxHashMap::default(),
             term_changed: Vec::new(),
             term_stats: Default::default(),
             wake: None,
             turn_end: Vec::new(),
+            exts: FxHashMap::default(),
         }
     }
 
@@ -983,7 +1003,9 @@ impl World {
     /// no region (a line of text whose width a keystroke changed), so its map stays.
     fn may_hit(&self, n: NodeIdx) -> bool {
         let i = n as usize;
-        self.rows.first[i] != NIL || self.rows.handlers.contains_key(&n) || matches!(self.rows.kind[i], NodeKind::Scroll | NodeKind::List | NodeKind::Editable) || self.items.get(&self.rows.item[i]).is_some_and(|it| it.root == n)
+        // A terminal screen's box holds only rows without handlers: it moves below a longer
+        // history at every take of a flood, and changes no region.
+        (self.rows.first[i] != NIL && (self.term_screens.is_empty() || !self.term_screens.contains_key(&n))) || self.rows.handlers.contains_key(&n) || matches!(self.rows.kind[i], NodeKind::Scroll | NodeKind::List | NodeKind::Editable) || self.items.get(&self.rows.item[i]).is_some_and(|it| it.root == n)
     }
 
     /// The position of `n` in the space of its chunk owner (`owner` exclusive).
@@ -1494,6 +1516,39 @@ impl World {
                 s
             }
         }
+    }
+
+    /// Registers shared state of type `T` (one per type): what a tool's model is to code that has
+    /// only the World, such as work posted from another thread ([`World::poster`]).
+    pub fn set_ext<T: 'static>(&mut self, v: Rc<T>) {
+        self.exts.insert(std::any::TypeId::of::<T>(), v);
+    }
+
+    /// The shared state of type `T`, if registered.
+    pub fn ext<T: 'static>(&self) -> Option<Rc<T>> {
+        self.exts.get(&std::any::TypeId::of::<T>()).cloned().and_then(|v| v.downcast::<T>().ok())
+    }
+
+    /// The size the Stage gave item `item` (its placement's box, logical px): a tracked read, so a
+    /// computation that reads it runs again when the item is resized (a composition's own Area).
+    pub fn item_size(&mut self, item: ItemId) -> [f32; 2] {
+        let Some(it) = self.items.get(&item) else {
+            return [0.0, 0.0];
+        };
+        let (size, sig) = (it.size, it.size_sig);
+        let s = match sig {
+            Some(s) => s,
+            None => {
+                let scope = self.kept_scope(item);
+                let s = self.within(scope, |w| w.signal(())).id;
+                if let Some(it) = self.items.get_mut(&item) {
+                    it.size_sig = Some(s);
+                }
+                s
+            }
+        };
+        self.track_signal(s);
+        size
     }
 
     pub fn placed_signal(&mut self) -> crate::reactive::SignalId {

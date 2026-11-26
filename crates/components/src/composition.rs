@@ -14,7 +14,8 @@ use lince_content::bus::{RecordId, SubDemand, SubId};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{Action, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{rgba, Dir, LayoutStyle, Overflow, Sizing, TextStyle, Visual};
-use lince_content::vocab::ItemId;
+use lince_content::place::AreaDef;
+use lince_content::vocab::{Immunity as ShieldMode, ItemId};
 use lince_content::world::{Builder, World};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -1194,6 +1195,15 @@ pub fn composition_in(def: CompositionDef, store: Rc<CompositionStore>) -> Build
         let checked = *store.checked.get_or_make(w, item, move |w| {
             let s: Signal<Checked> = w.signal(None);
             w.job(move || decode(&body).map(Arc::new).map_err(Arc::<str>::from), move |w: &mut World, r: Result<Arc<Compiled>, Arc<str>>| w.set(s, Some(r)));
+            // Its own Area (CC11): a shield over its whole box that nothing crosses, attracting
+            // nothing, with no rules; declared again when the box changes size. It lives as long
+            // as the item, built or not.
+            w.effect(move |w| {
+                let [width, height] = w.item_size(item);
+                if width > 0.0 && height > 0.0 {
+                    w.areas(item, vec![AreaDef { key: 0, rect: [0.0, 0.0, width, height], immunity: ShieldMode::Isolation, ..Default::default() }]);
+                }
+            });
             s
         });
         // The parts are built inside the effect, so they come when the check does.

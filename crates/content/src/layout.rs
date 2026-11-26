@@ -437,6 +437,10 @@ pub fn place(w: &mut World, n: NodeIdx, resized: bool) {
         }
         _ => {}
     }
+    // A terminal's view and screen place their rows by line, with no style per position.
+    if !w.terms.is_empty() && crate::term::place(w, n) {
+        return;
+    }
     let ks = kids(w, n);
     let (inner_w, inner_h) = ((b.w - pad_x(&l)).max(0.0), (b.h - pad_y(&l)).max(0.0));
     let (px, py) = (l.padding[0], l.padding[1]);

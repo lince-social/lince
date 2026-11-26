@@ -155,6 +155,13 @@ pub struct CellTable {
     ascii: Box<[u32; 512]>,
     other: FxHashMap<(char, u8), u32>,
     glyphs: Vec<Option<CellGlyph>>,
+    /// Clusters (a character with marks on it) by text, style and cells: their glyphs' range in
+    /// `cluster_glyphs`, shaped once.
+    clusters: FxHashMap<(Arc<str>, u8), (u32, u32)>,
+    cluster_glyphs: Vec<CellGlyph>,
+    /// The dense index of each (font instance, glyph slot), so a row lists a glyph once however
+    /// many characters or clusters draw it.
+    ids: FxHashMap<(u32, u32), u32>,
     /// Per glyph, the row that last used it (a row lists each glyph it uses once).
     seen: Vec<u32>,
     stamp: u32,
@@ -182,7 +189,7 @@ impl CellTable {
             match text.glyph_slot(mc.face, mc.gid) {
                 Some((slot, true)) => {
                     let font = text.font_inst(mc.face, self.size);
-                    (font != NONE).then_some(CellGlyph { slot, font, x: mc.dx * k, y: self.baseline + mc.dy * k, id: self.glyphs.len() as u32 })
+                    (font != NONE).then(|| CellGlyph { slot, font, x: mc.dx * k, y: self.baseline + mc.dy * k, id: self.id_of(font, slot) })
                 }
                 Some((_, false)) => None,
                 // The glyph table is full: not remembered, asked again next time.
@@ -199,6 +206,46 @@ impl CellTable {
             self.other.insert((ch, style), idx);
         }
         g
+    }
+
+    /// The dense index of (font instance, glyph slot), made the first time.
+    fn id_of(&mut self, font: u32, slot: u32) -> u32 {
+        let next = self.ids.len() as u32;
+        *self.ids.entry((font, slot)).or_insert(next)
+    }
+
+    /// The glyphs of a cluster (a character with marks on it, `05b` §8) in `style`, over `cells`
+    /// cells: shaped once by its text (Parley places the marks), centred in its cells, then a
+    /// lookup. Returns their range for [`CellTable::cluster_glyph`].
+    pub fn cluster(&mut self, text: &mut TextSys, cluster: &Arc<str>, style: u8, cells: u8) -> std::ops::Range<usize> {
+        let style = (style & 3) | ((cells.clamp(1, 2) - 1) << 2);
+        if let Some(&(a, b)) = self.clusters.get(&(cluster.clone(), style)) {
+            return a as usize..b as usize;
+        }
+        let face = self.faces[(style & 3) as usize];
+        let k = self.size / REF_SIZE;
+        let w = text.word(face, cluster);
+        let cw0 = text.word(face, "0").advance;
+        let dx = (cw0 * (cells.clamp(1, 2)) as f32 - w.advance) * 0.5;
+        let a = self.cluster_glyphs.len() as u32;
+        for &(f, gid, gx, gy) in w.glyphs.iter() {
+            if let Some((slot, true)) = text.glyph_slot(f, gid) {
+                let font = text.font_inst(f, self.size);
+                if font != NONE {
+                    let id = self.id_of(font, slot);
+                    self.cluster_glyphs.push(CellGlyph { slot, font, x: (gx + dx) * k, y: self.baseline + gy * k, id });
+                }
+            }
+        }
+        let b = self.cluster_glyphs.len() as u32;
+        self.clusters.insert((cluster.clone(), style), (a, b));
+        a as usize..b as usize
+    }
+
+    /// Glyph `i` of a range [`CellTable::cluster`] gave.
+    #[inline]
+    pub fn cluster_glyph(&self, i: usize) -> CellGlyph {
+        self.cluster_glyphs[i]
     }
 
     /// Starts a row's list of glyphs used.
@@ -318,7 +365,14 @@ pub fn is_wide(c: char) -> bool {
 /// A combining mark: drawn over the cell before it, taking none of its own.
 pub fn is_combining(c: char) -> bool {
     let u = c as u32;
-    (0x0300..=0x036F).contains(&u) || (0x1AB0..=0x1AFF).contains(&u) || (0x1DC0..=0x1DFF).contains(&u) || (0x20D0..=0x20FF).contains(&u) || (0xFE20..=0xFE2F).contains(&u) || u == 0x200D
+    (0x0300..=0x036F).contains(&u)
+        || (0x1AB0..=0x1AFF).contains(&u)
+        || (0x1DC0..=0x1DFF).contains(&u)
+        || (0x20D0..=0x20FF).contains(&u)
+        || (0xFE00..=0xFE0F).contains(&u)
+        || (0xFE20..=0xFE2F).contains(&u)
+        || (0xE0100..=0xE01EF).contains(&u)
+        || u == 0x200D
 }
 
 /// The most words the cache keeps before it starts again (`05b` §1: a cache, never a store).
@@ -567,7 +621,7 @@ impl TextSys {
         let (ascent, descent) = (m.ascent * k, m.descent * k);
         let baseline = ((line_h - (ascent + descent)) * 0.5 + ascent).round();
         let cw = self.word(style.face, "0").advance * k;
-        CellTable { faces: [style.face; 4], size: style.size, cw, baseline, ascii: Box::new([0; 512]), other: FxHashMap::default(), glyphs: Vec::new(), seen: Vec::new(), stamp: 0 }
+        CellTable { faces: [style.face; 4], size: style.size, cw, baseline, ascii: Box::new([0; 512]), other: FxHashMap::default(), glyphs: Vec::new(), clusters: FxHashMap::default(), cluster_glyphs: Vec::new(), ids: FxHashMap::default(), seen: Vec::new(), stamp: 0 }
     }
 
     fn mono_cell(&mut self, face: FaceId, c: char) -> MonoCell {

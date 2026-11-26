@@ -244,8 +244,8 @@ fn leaving_the_graph_removes_the_bodies_and_the_area_and_the_grid_takes_the_card
 fn areas_inside_an_owner_go_to_dynamics_kept_by_key_and_each_new_one_is_announced() {
     use lince_wire::{AreaDef, Axis, Shape, Sort};
     let (stage, mut content, mut dynamics, owner) = start();
-    let todo = AreaDef { key: 1, rect: [0.0, 0.0, 500.0, 2_000.0], sort: Some(Sort { axis: Axis::Vertical, reversed: false, strength: 100.0 }), attract: false };
-    let done = AreaDef { key: 2, rect: [500.0, 0.0, 500.0, 2_000.0], sort: None, attract: true };
+    let todo = AreaDef { key: 1, rect: [0.0, 0.0, 500.0, 2_000.0], sort: Some(Sort { axis: Axis::Vertical, reversed: false, strength: 100.0 }), attract: false, ..Default::default() };
+    let done = AreaDef { key: 2, rect: [500.0, 0.0, 500.0, 2_000.0], sort: None, attract: true, ..Default::default() };
     send(&mut content, 1, |t| t.shell.push(ShellRequest::Areas { owner, areas: vec![todo.clone(), done.clone()] }));
     let mut set = 0;
     let cmds = commands(&mut dynamics, |c| {

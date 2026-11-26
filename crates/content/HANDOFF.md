@@ -25,7 +25,8 @@ bus (`bus.rs`), the Program translating to and from the backend.
 | `code` | the code view: uniform lines in a virtual list, read from the tool's text, caret and selection by column |
 | `image` | pictures: decode on workers at the size shown, slots, versions, release |
 | `jobs` | work on two workers, its result back on the Content thread in a later turn |
-| `term` | the terminal: the emulator's own grid published into a shared screen (a publication number per ring row), a view's copy of it taken at the Stage's frame callback while Live, rows drawn straight from cells (`text::CellTable`) |
+| `term` | the terminal: the emulator's own grid published into a shared screen (a publication number per ring row), a view's copy of it taken at the Stage's frame callback while Live, rows drawn straight from cells (`text::CellTable`); the history the Stage scrolls back through (rows only while scrolled back); the grid size that fits the view; clusters shaped once |
+| `markdown` | a body cut into blocks with stable ids (pulldown-cmark), shown as rows: a card's column of blocks, a long body's measured virtual list |
 | `encode` | owners and chunks, hit maps, the summary chunk, publication |
 | `store` | the Record store: cells, overlays and receipts, text sessions, subscriptions, receipt states, fetches |
 | `place` | placements of data-bound views (spawn, arrange, Areas and their rules) |
@@ -34,8 +35,32 @@ bus (`bus.rs`), the Program translating to and from the backend.
 | `view_state` | per-item state kept apart from rows |
 | `content` | the thread: turns, demand, input, Dynamics' events, the real loop |
 
-`crates/components`: the Record card and template cards (`card`), the Protein Area (`protein`),
-the Todo (`todo`), the Kanban (`kanban`); `Tools` installs them for the Program.
+`crates/components`: the Record card and template cards (`card`, descriptions as Markdown blocks),
+the Protein Area (`protein`), the Todo (`todo`), the Kanban (`kanban`), the code editor
+(`editor`: sideways scrolling, find), the terminal (`terminal`), user compositions
+(`composition`, each in an isolating Area of its own), custom Castles (`castles`), the Organ
+library (`organ`); `Tools` installs them for the Program.
+
+## Round 4 (2026-11-26): what was added
+
+- **The terminal's basics** (C-81–C-84): the grid follows the view's box (`World::terminal_on_size`;
+  the tool resizes its session, the program is told through the pseudo-terminal); the history
+  (10,000 lines, shared `Line`s) the Stage scrolls back through — history rows exist only while
+  scrolled back, so a flood or a prompt pays nothing for it; new lines, a key and a paste come
+  back to the end; Shift+Page Up/Down scroll 10 lines; clusters (combining marks, variation
+  selectors, zero-width joins) are one cell shaped once per view; the emulator keeps the
+  alternate screen apart and erases the history on `CSI 3 J`.
+- **Chunk ranges by size class** (C-85): constant-time allocation and return of the ranges every
+  re-encode takes and gives back.
+- **CC11–CC13 of compositions**: a composition's own isolating Area (C-86, with the one-off wire
+  edit `AreaDef::immunity`); `World::poster()` and custom Castles' model and library (C-89; the
+  Program does the files); the Organ library of Sand components (C-91; saving waits for the
+  Backend's allowlisted `create-record`, packages for its `SandPackage` operations).
+- **Markdown blocks** (C-88): card descriptions as blocks; `card::body_document` for long bodies.
+- **The editor**: the columns follow the caret (C-87); find with Ctrl+F on a worker (C-90).
+- Also: `World::item_size` (tracked), `World::set_ext`/`ext`, `World::mono_face` (the Program sets
+  its monospace face), `World::rich_label`, `World::mono_label`, `World::scroll_tos` for plain
+  scroll nodes.
 
 ## State (2026-11-25)
 
@@ -81,6 +106,14 @@ Measured (the measuring lock, reference machine, debug of the content crates unl
 | 1,000-card relation view on the real Stage and Dynamics, over 40 s | plain queue: 207 items built, 85 released, 345 turns, 104 ms busy; newest-first, gathered, 100 ms promotion dwell: 70 built, 0 released, 282 turns, 180 ms busy (busy time is noisy here); transactions stop within the first seconds after the dwell, while the Stage still composes 200+ frames/s at 40 s (the layout keeps moving) | debug, null host, `relation_view_timeline`, loaded machine, 21:25 (not under the lock) |
 
 ## Uncommitted or half-done
+
+Round 4: nothing uncommitted at the last commit. Not built yet: the editor's saving (the
+Backend's `Request::SaveFile` against a grant handle, agreed; a `DocStore` binding of a document
+to its file handle, so `EditorDef` keeps its fields), a contact's packages in the Organ library,
+nearest-centre builds beyond the Stage's demand order (C-60 already builds the newest demands in
+the order the Stage sent them, which DS-22 makes nearest first).
+
+Round 3's notes:
 
 - **Images** are in (C-62); their bytes come from `World::image_from_bytes`, or from
   `World::image_source` (`Request::Fetch`, which the Backend's adapter answers).

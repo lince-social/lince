@@ -46,6 +46,13 @@ threads). Shared with render, additive edits only: `src/lib.rs`, `src/stage/mod.
 | Input to programs at native rate: a motion over a program's window is a rectangle test however full the canvas (a cache valid until the output flips); the interface's hover once per turn; relative motion to a locked or confined window with no hit test; `ProgramEv::RelativeMotion { delta, unaccel, time_us }` in f64; the nested host's `zwp_relative_pointer_v1` and parent lock (`Host::set_pointer_lock`) | `stage/input.rs` (`hover_motion`, `PointerCache`), `host/seat.rs`, `host/nested.rs`, `host/mod.rs` | built, tested (`tests/program_input_null.rs`); 0.41–0.45 µs of Stage CPU per motion with 1,000 cards or none; the nested parts untried against Niri; DS-39 |
 | `hit_flags::EDIT_BODY`: an element's body in edit mode only (a toolbar grabbed and selected between its controls), skipped like `PASS` outside it | `lince_wire::hit`, `stage/input.rs` (`region_at`) | built, tested (`tests/select_null.rs`); DS-38 |
 
+**Content's one-off edit (round 4, routed by `main` while no shell agent runs; CC11 of
+`crates/components/PARITY-compositions.md`):** `AreaDef` gained `immunity: Immunity` (`None` by
+default; `AreaDef` now implements `Default`, and literals say `..Default::default()`), and
+`Stage::inner_area` copies it into the `AreaSpec` it makes for a Content-declared Area, beside
+`attract`. A placed composition declares one Area over its whole box with `Isolation`, attraction
+off and no rules. Content's C-86 has the reasoning.
+
 ### Building and testing
 
 Inside the development shell, with the shared guard (`07` §3–4):

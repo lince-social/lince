@@ -168,3 +168,79 @@ fn two_editors_of_one_document_show_each_others_edits() {
     assert_eq!(shown(&d, a).as_deref(), Some("two!"));
     assert_eq!(shown(&d, b).as_deref(), Some("two!"), "the other editor shows it in the same turn");
 }
+
+/// The caret at the end of a long line scrolls the view sideways: the columns that show move with
+/// it (a margin to spare) and the caret is drawn inside the view; Home brings the first column
+/// back.
+#[test]
+fn the_view_follows_the_caret_sideways() {
+    let mut d = double();
+    let long: String = (0..300).map(|i| char::from(b'a' + (i % 26) as u8)).collect();
+    let doc = Doc::new(&format!("short\n{long}\nend\n"), Syntax::Plain, 4);
+    let view = open(&mut d, &doc, 1, 0.0);
+    let p = at(&mut d, 0.0, 1, 2.0);
+    d.click_at(p);
+    d.pump();
+    assert_eq!(d.c.w.code_first_col(view), 0, "the start of the line shows");
+    d.press_key(keysym::END, Mods(0));
+    d.pump();
+    let cw = cell(&mut d);
+    let cols = ((760.0 - 8.0) / cw).floor() as u32;
+    let first = d.c.w.code_first_col(view);
+    assert!(first > 0 && first <= 300 && 300 < first + cols, "column 300 shows: first {first}, {cols} columns");
+    assert!(300 + lince_components::editor::COL_MARGIN < first + cols + 1, "with a margin");
+    // Typing at the end keeps the caret in view.
+    d.text("xyz");
+    d.pump();
+    let first2 = d.c.w.code_first_col(view);
+    assert!(303 < first2 + cols, "the caret still shows: first {first2}");
+    d.press_key(keysym::HOME, Mods(0));
+    d.pump();
+    assert_eq!(d.c.w.code_first_col(view), 0, "Home: the first column again");
+}
+
+/// Ctrl+F opens the find bar; what is typed is searched on a worker; Enter selects the next match
+/// (wrapping) and the view shows it; Shift+Enter goes back; Escape closes the bar and gives the
+/// keyboard back to the text.
+#[test]
+fn find_selects_the_next_match_and_escape_returns_to_the_text() {
+    use lince_content::harness::Wait;
+    use lince_content::rows::Role;
+    let mut d = double();
+    let text: String = (0..2000).map(|i| if i % 500 == 7 { format!("needle {i}\n") } else { format!("hay {i}\n") }).collect();
+    let doc = Doc::new(&text, Syntax::Plain, 4);
+    let view = open(&mut d, &doc, 1, 0.0);
+    let p = at(&mut d, 0.0, 0, 0.0);
+    d.click_at(p);
+    d.pump();
+    d.press_key(keysym::LOWER_F, Mods(Mods::CTRL));
+    d.pump();
+    d.attach();
+    assert!(d.find(Role::TextInput, "Find").is_some(), "the find bar opened");
+    d.text("needle");
+    d.pump();
+    d.pump();
+    d.attach();
+    d.wait(Wait::Visible(Role::Label, "4 matches".into()), 4).expect("four matches");
+    let char_of = |line: usize| doc.borrow().rope.line_to_char(line);
+    d.press_key(keysym::RETURN, Mods(0));
+    d.pump();
+    let c = doc.borrow().caret(1).expect("a caret");
+    assert_eq!((c.anchor, c.at), (Some(char_of(7)), char_of(7) + 6), "the first match selected");
+    d.press_key(keysym::RETURN, Mods(0));
+    d.pump();
+    let c = doc.borrow().caret(1).expect("a caret");
+    assert_eq!(c.anchor, Some(char_of(507)), "the next one");
+    let first_line = d.c.w.lists[&view].offset / d.c.w.code_views[&view].line_h;
+    assert!(first_line > 400.0, "the view shows it: line {first_line}");
+    d.press_key(keysym::RETURN, Mods(Mods::SHIFT));
+    d.pump();
+    assert_eq!(doc.borrow().caret(1).unwrap().anchor, Some(char_of(7)), "Shift+Enter goes back");
+    d.press_key(keysym::ESCAPE, Mods(0));
+    d.pump();
+    d.attach();
+    assert!(d.find(Role::TextInput, "Find").is_none(), "the bar closed");
+    d.text("X");
+    d.pump();
+    assert!(doc.borrow().text().contains("needleX 7") || doc.borrow().text().contains("X"), "typing goes to the text again");
+}

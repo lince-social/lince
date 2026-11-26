@@ -170,6 +170,7 @@ impl Content {
         let w = &mut self.w;
         match ev {
             UiEvent::Configure { item, size_serial, size, px_per_logical } => {
+                let mut resized = None;
                 if let Some(it) = w.items.get_mut(&item) {
                     if it.size != size || it.px_per_logical != px_per_logical {
                         if it.px_per_logical != px_per_logical {
@@ -181,6 +182,7 @@ impl Content {
                         if it.root != NIL {
                             w.rows.mark(it.root, crate::rows::dirty::MEASURE);
                         }
+                        resized = it.size_sig;
                         w.layout_dirty.insert(item);
                         if it.summary.is_some() {
                             it.summary_dirty = true;
@@ -192,6 +194,10 @@ impl Content {
                 } else {
                     // Before the item is declared (a spawned card, C-44): kept for it.
                     w.early.entry(item).or_default().config = Some((size_serial, size, px_per_logical));
+                }
+                if let Some(s) = resized {
+                    // Computations that read the size (`World::item_size`).
+                    w.notify(s);
                 }
             }
             UiEvent::Demand { item, level, scale, moving } => {
@@ -275,6 +281,9 @@ impl Content {
                 let list = self.w.lists.iter().find(|(n, _)| self.w.rows.inner[**n as usize] == slot).map(|(n, _)| *n);
                 if let Some(l) = list {
                     crate::list::on_scroll(&mut self.w, l, offset[1]);
+                } else if !self.w.terms.is_empty() {
+                    // A terminal scrolled back: its history rows follow.
+                    self.w.term_scrolled(slot, offset[1]);
                 }
             }
             UiEvent::Focus { item, gained, .. } => {
@@ -691,6 +700,10 @@ impl Content {
                 }
                 let (root, size) = (it.root, it.size);
                 let got = crate::layout::layout_root(&mut self.w, root, size);
+                // A terminal whose box fits another grid size says so (the program is told).
+                if !self.w.terms.is_empty() {
+                    self.w.terms_sized(item);
+                }
                 let natural = (got != size).then_some(got);
                 if let Some(it) = self.w.items.get_mut(&item)
                     && it.natural != natural
@@ -733,9 +746,9 @@ impl Content {
         }
         self.dyn_receipts();
         // Work that came back from the workers (syntax colours, a search).
-        let finished = self.w.jobs.stats.finished;
+        let (finished, posted) = (self.w.jobs.stats.finished, self.w.jobs.stats.posted);
         self.w.jobs_landed();
-        self.ran |= self.w.jobs.stats.finished != finished;
+        self.ran |= self.w.jobs.stats.finished != finished || self.w.jobs.stats.posted != posted;
         // 4. Dependents again.
         self.w.flush();
         rec.t_flush = now_ns();

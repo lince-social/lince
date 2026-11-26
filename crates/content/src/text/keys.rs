@@ -25,4 +25,7 @@ pub mod keysym {
     pub const UPPER_Z: u32 = 0x5a;
     pub const PAGE_UP: u32 = 0xff55;
     pub const PAGE_DOWN: u32 = 0xff56;
+    pub const LOWER_F: u32 = 0x66;
+    pub const LOWER_S: u32 = 0x73;
+    pub const F3: u32 = 0xffc0;
 }

@@ -286,6 +286,8 @@ impl<H: Host> Stage<H> {
         if def.attract {
             spec.forces.push(Force { kind: ForceKind::Attract, law: ForceLaw::Simple, strength: ATTRACTION, target: None });
         }
+        // A shield (a composition's own Area isolates it, CC11).
+        spec.immunity = def.immunity;
         Some(spec)
     }
 

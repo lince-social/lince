@@ -8,6 +8,8 @@
 //! | [`template`] | a definition compiled once, instanced many times |
 //! | [`layout`], [`list`] | five passes with boundaries; Stage-owned scrolling; virtual lists |
 //! | [`text`] | the word path, Parley paragraphs and fields, sessions, keys |
+//! | [`markdown`] | a body cut into blocks with stable ids, shown as rows |
+//! | [`term`] | the terminal: published screens, the history the Stage scrolls, rows from cells |
 //! | [`encode`] | rows into primitives in granted arena blocks; chunks, props, hit maps |
 //! | [`store`], [`bus`] | the Record store; the row changes it takes in |
 //! | [`access`] | the accessibility tree and the name index of the test protocol |
@@ -27,6 +29,7 @@ pub mod jobs;
 pub mod term;
 pub mod layout;
 pub mod list;
+pub mod markdown;
 pub mod place;
 pub mod reactive;
 pub mod rows;
@@ -39,7 +42,7 @@ pub mod world;
 
 /// The plain data types components use, so that they depend on `content` alone (`05x`).
 pub mod vocab {
-    pub use lince_wire::dynamics::{AreaId, AreaRules, Conflict, Decimal, GraphLayout, PauseReason, QuantityOp, RecordSet, Rule};
+    pub use lince_wire::dynamics::{AreaId, AreaRules, Conflict, Decimal, GraphLayout, Immunity, PauseReason, QuantityOp, RecordSet, Rule};
     pub use lince_wire::dynamics::Pose;
     pub use lince_wire::screen::{command, layer, CameraOp, CoverRect, PopupSide, ScreenPin, Visible};
     pub use lince_wire::{ItemId, Lod, Mods};

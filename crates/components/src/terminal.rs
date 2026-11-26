@@ -7,11 +7,12 @@
 //! program never blocks while no view shows it.
 //!
 //! The emulator covers what shells, editors and progress output use: printable text (UTF-8, wide
-//! characters on two cells), the C0 controls, cursor movement and saving, erasing, inserting and
-//! deleting characters and lines, scroll regions, scrolling, SGR (bold, italic, underline,
-//! inverse; 16, 256 and 24-bit colours), cursor visibility, the window title. Not covered: the
-//! alternate screen's separate buffer (it is cleared instead), mouse reporting, replies to
-//! device queries.
+//! characters on two cells, combining marks and zero-width-joined characters on the cell before
+//! as one cluster), the C0 controls, cursor movement and saving, erasing, inserting and deleting
+//! characters and lines, scroll regions, scrolling, SGR (bold, italic, underline, inverse; 16, 256
+//! and 24-bit colours), cursor visibility, the window title, the alternate screen (kept apart
+//! from the primary one, which alone feeds the history), erasing the history (`CSI 3 J`). Not
+//! covered: mouse reporting, replies to device queries.
 
 use lince_content::rows::NodeIdx;
 use lince_content::style::{rgba, LayoutStyle, Sizing, TextStyle, Visual};
@@ -105,6 +106,10 @@ pub struct Vt {
     bottom: u16,
     palette: [u32; 256],
     pub title: String,
+    /// The primary screen while the alternate one shows: its columns and cells.
+    alt: Option<(u16, Vec<Cell>)>,
+    /// The last character attached was a zero-width joiner: the next one joins its cluster.
+    join_next: bool,
 }
 
 impl Default for Vt {
@@ -115,7 +120,7 @@ impl Default for Vt {
 
 impl Vt {
     pub fn new() -> Vt {
-        Vt { state: State::Ground, params: Vec::new(), param: None, private: false, osc: Vec::new(), utf8: [0; 4], utf8_len: 0, utf8_need: 0, fg: Colour::Default, bg: Colour::Default, flags: 0, inverse: false, row: 0, col: 0, saved: (0, 0), wrap_next: false, top: 0, bottom: u16::MAX, palette: palette(), title: String::new() }
+        Vt { state: State::Ground, params: Vec::new(), param: None, private: false, osc: Vec::new(), utf8: [0; 4], utf8_len: 0, utf8_need: 0, fg: Colour::Default, bg: Colour::Default, flags: 0, inverse: false, row: 0, col: 0, saved: (0, 0), wrap_next: false, top: 0, bottom: u16::MAX, palette: palette(), title: String::new(), alt: None, join_next: false }
     }
 
     fn colour(&self, c: Colour, default: u32, bold: bool) -> u32 {
@@ -152,8 +157,11 @@ impl Vt {
         self.bottom.min(g.rows())
     }
 
-    /// The screen took a new size: the cursor and the scroll region stay inside it.
-    pub fn fit(&mut self, g: &Grid) {
+    /// The screen took a new size and `shift` rows left at its top ([`Grid::resize`]): the
+    /// cursor moves with the rows, and it and the scroll region stay inside the screen.
+    pub fn fit(&mut self, g: &Grid, shift: u16) {
+        self.row = self.row.saturating_sub(shift);
+        self.saved.0 = self.saved.0.saturating_sub(shift);
         self.row = self.row.min(g.rows() - 1);
         self.col = self.col.min(g.cols() - 1);
         self.saved = (self.saved.0.min(g.rows() - 1), self.saved.1.min(g.cols() - 1));
@@ -209,6 +217,10 @@ impl Vt {
             self.utf8_need = 0;
             self.print(g, '\u{fffd}');
         }
+        if b < 0x20 || b == 0x7f {
+            // Anything but text ends a joined cluster.
+            self.join_next = false;
+        }
         match b {
             0x1b => {
                 self.state = State::Escape;
@@ -251,7 +263,9 @@ impl Vt {
     }
 
     fn print(&mut self, g: &mut Grid, ch: char) {
-        if is_combining(ch) {
+        // A mark, or a character a zero-width joiner joins, goes on the cell before the cursor.
+        if is_combining(ch) || std::mem::take(&mut self.join_next) {
+            self.attach(g, ch);
             return;
         }
         let w: u16 = if is_wide(ch) { 2 } else { 1 };
@@ -273,6 +287,66 @@ impl Vt {
         if self.col >= cols {
             self.col = cols - 1;
             self.wrap_next = true;
+        }
+    }
+
+    /// Adds `ch` to the cluster of the cell before the cursor (the cursor's own while a wrap is
+    /// pending: it stands on the last character), shaped once as a whole by each view.
+    fn attach(&mut self, g: &mut Grid, ch: char) {
+        let (row, mut col) = if self.wrap_next {
+            (self.row, self.col)
+        } else {
+            match self.col.checked_sub(1) {
+                Some(c) => (self.row, c),
+                None => return,
+            }
+        };
+        let mut cell = g.cell(row, col);
+        if cell.flags & cell_flags::SPACER != 0 && col > 0 {
+            col -= 1;
+            cell = g.cell(row, col);
+        }
+        let mut text = String::new();
+        match (cell.flags & cell_flags::CLUSTER != 0).then(|| g.cluster_text(cell.ch)).flatten() {
+            Some(t) => text.push_str(t),
+            None => text.push(cell.ch),
+        }
+        text.push(ch);
+        if let Some(c) = g.cluster(&text) {
+            cell.ch = c;
+            cell.flags |= cell_flags::CLUSTER;
+            g.set(row, col, cell);
+        }
+        self.join_next = ch == '\u{200D}';
+    }
+
+    /// The alternate screen shows: the primary one is kept apart, and nothing scrolled on the
+    /// alternate one goes into the history.
+    fn enter_alt(&mut self, g: &mut Grid, save_cursor: bool) {
+        if self.alt.is_some() {
+            return;
+        }
+        if save_cursor {
+            self.saved = (self.row, self.col);
+        }
+        self.alt = Some((g.cols(), g.snapshot()));
+        g.keep_history = false;
+        for r in 0..g.rows() {
+            g.clear(r, 0..g.cols());
+        }
+    }
+
+    /// Back to the primary screen as it was.
+    fn leave_alt(&mut self, g: &mut Grid, restore_cursor: bool) {
+        let Some((cols, cells)) = self.alt.take() else {
+            return;
+        };
+        g.restore(cols, &cells);
+        g.keep_history = true;
+        if restore_cursor {
+            (self.row, self.col) = self.saved;
+            self.row = self.row.min(g.rows() - 1);
+            self.col = self.col.min(g.cols() - 1);
         }
     }
 
@@ -324,6 +398,7 @@ impl Vt {
                 let p = self.palette;
                 *self = Vt::new();
                 self.palette = p;
+                g.keep_history = true;
                 for r in 0..g.rows() {
                     g.clear(r, 0..g.cols());
                 }
@@ -374,17 +449,10 @@ impl Vt {
                 for &m in p {
                     match m {
                         25 => g.cursor_visible = on,
-                        // The alternate screen: cleared rather than kept apart.
-                        47 | 1047 | 1049 => {
-                            for r in 0..rows {
-                                g.clear(r, 0..cols);
-                            }
-                            if m == 1049 && on {
-                                self.saved = (self.row, self.col);
-                            } else if m == 1049 {
-                                (self.row, self.col) = self.saved;
-                            }
-                        }
+                        // The alternate screen, kept apart from the primary one (1049 also saves
+                        // and restores the cursor).
+                        47 | 1047 | 1049 if on => self.enter_alt(g, m == 1049),
+                        47 | 1047 | 1049 => self.leave_alt(g, m == 1049),
                         _ => {}
                     }
                 }
@@ -433,6 +501,8 @@ impl Vt {
                         }
                         erase_row(g, r, 0, c + 1);
                     }
+                    // The history (xterm's "erase saved lines").
+                    3 => g.clear_history(),
                     _ => {
                         for row in 0..rows {
                             erase_row(g, row, 0, cols);
@@ -821,8 +891,8 @@ impl Session {
             let mut grid = Grid::new(cols, rows, Cell::blank(FG, BG));
             while let Some(batch) = io2.take_output() {
                 if let Some((c, r)) = batch.resize {
-                    grid.resize(c, r);
-                    vt.fit(&grid);
+                    let shift = grid.resize(c, r);
+                    vt.fit(&grid, shift);
                 }
                 for piece in &batch.chunks {
                     vt.feed(&mut grid, piece);
@@ -967,11 +1037,18 @@ pub fn key_bytes(ks: u32, mods: Mods) -> Option<Vec<u8>> {
     Some(seq.to_vec())
 }
 
+/// Lines the history scrolls by with Shift+Page Up and Shift+Page Down (the product's step).
+pub const SCROLL_LINES: i32 = 10;
+
 /// The builder of a terminal over `session`, in `face` (monospace) at `size`.
 pub fn terminal(session: Rc<Session>, face: u16, size: f32) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         let style = TextStyle { face, size, line_height: 1.3, colour: FG };
         let view = w.terminal(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(4.0), Visual { fill: BG, ..Visual::NONE }, session.shared.clone(), style);
+        // The grid follows the view's box: the emulator's screen takes the size, the program is
+        // told.
+        let s = session.clone();
+        w.terminal_on_size(view, Rc::new(move |cols, rows| s.resize(cols, rows)));
         let h = w.rows.handlers.entry(view).or_default();
         h.focusable = true;
         let s = session.clone();
@@ -979,8 +1056,13 @@ pub fn terminal(session: Rc<Session>, face: u16, size: f32) -> Builder {
             // Ctrl+Shift+C copies the screen; Ctrl+Shift+V pastes; Ctrl+Tab gives the keyboard
             // back (the terminal is a focus trap with a documented exit).
             if mods.has(Mods::CTRL) && mods.has(Mods::SHIFT) && (ks == 0x43 || ks == keysym::LOWER_C) {
-                let text = s.shared.read(|g| (0..g.rows()).map(|r| g.row(r).iter().filter(|c| c.flags & cell_flags::SPACER == 0).map(|c| c.ch).collect::<String>().trim_end().to_string()).collect::<Vec<_>>().join("\n"));
+                let text = s.shared.read(|g| (0..g.rows()).map(|r| g.row_text(r)).collect::<Vec<_>>().join("\n"));
                 w.copy_text(text.trim_end());
+                return true;
+            }
+            // Shift+Page Up and Shift+Page Down scroll back through the history.
+            if mods.has(Mods::SHIFT) && !mods.has(Mods::CTRL) && (ks == keysym::PAGE_UP || ks == keysym::PAGE_DOWN) {
+                w.term_scroll_lines(view, if ks == keysym::PAGE_UP { -SCROLL_LINES } else { SCROLL_LINES });
                 return true;
             }
             if mods.has(Mods::CTRL) && mods.has(Mods::SHIFT) && (ks == 0x56 || ks == keysym::LOWER_V) {
@@ -993,6 +1075,8 @@ pub fn terminal(session: Rc<Session>, face: u16, size: f32) -> Builder {
             }
             match key_bytes(ks, mods) {
                 Some(b) => {
+                    // A key brings the view back to the screen.
+                    w.term_follow(view);
                     s.send(&b);
                     true
                 }
@@ -1000,7 +1084,8 @@ pub fn terminal(session: Rc<Session>, face: u16, size: f32) -> Builder {
             }
         }));
         let s = session.clone();
-        h.text = Some(Rc::new(move |_w: &mut World, _n, text: &str| {
+        h.text = Some(Rc::new(move |w: &mut World, _n, text: &str| {
+            w.term_follow(view);
             // Pasted line breaks reach the program as carriage returns.
             s.send(text.replace("\r\n", "\r").replace('\n', "\r").as_bytes());
             true
@@ -1014,7 +1099,7 @@ mod tests {
     use super::*;
 
     fn screen(g: &Grid) -> Vec<String> {
-        (0..g.rows()).map(|r| g.row(r).iter().filter(|c| c.flags & cell_flags::SPACER == 0).map(|c| c.ch).collect::<String>().trim_end().to_string()).collect()
+        (0..g.rows()).map(|r| g.row_text(r)).collect()
     }
 
     #[test]
@@ -1104,6 +1189,71 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
         assert_eq!(s.shared.read(|g| (g.cols(), g.rows())), (30, 5));
+    }
+
+    /// A combining mark joins the cell before it into one cluster; so does a character after a
+    /// zero-width joiner; the cursor does not move for either.
+    #[test]
+    fn marks_and_joined_characters_make_one_cluster() {
+        let mut g = Grid::new(10, 2, Cell::blank(FG, BG));
+        let mut vt = Vt::new();
+        vt.feed(&mut g, "e\u{301}x".as_bytes());
+        assert_ne!(g.cell(0, 0).flags & cell_flags::CLUSTER, 0);
+        assert_eq!(g.cluster_text(g.cell(0, 0).ch), Some("e\u{301}"));
+        assert_eq!(g.row_text(0), "e\u{301}x");
+        assert_eq!(g.cursor, (0, 2));
+        // A woman, a joiner, a laptop: one wide cell.
+        vt.feed(&mut g, "\r\n\u{1F469}\u{200D}\u{1F4BB}z".as_bytes());
+        assert_eq!(g.cluster_text(g.cell(1, 0).ch), Some("\u{1F469}\u{200D}\u{1F4BB}"));
+        assert_ne!(g.cell(1, 0).flags & cell_flags::WIDE, 0);
+        assert_eq!(g.cell(1, 2).ch, 'z');
+        // A mark at the last column while a wrap is pending goes on that column.
+        let mut g = Grid::new(3, 2, Cell::blank(FG, BG));
+        let mut vt = Vt::new();
+        vt.feed(&mut g, "abc\u{308}".as_bytes());
+        assert_eq!(g.row_text(0), "abc\u{308}");
+        assert_eq!(g.cursor, (0, 2));
+    }
+
+    /// The alternate screen is kept apart: what scrolls on it never reaches the history, and
+    /// leaving it brings the primary screen back as it was.
+    #[test]
+    fn the_alternate_screen_is_kept_apart_and_feeds_no_history() {
+        let mut g = Grid::new(10, 3, Cell::blank(FG, BG));
+        let mut vt = Vt::new();
+        vt.feed(&mut g, b"one\r\ntwo\r\nthree\r\nfour");
+        assert_eq!(g.history_pending(), 1, "one line scrolled off");
+        vt.feed(&mut g, b"\x1b[?1049h");
+        assert_eq!(screen(&g), vec!["", "", ""]);
+        vt.feed(&mut g, b"a\r\nb\r\nc\r\nd\r\ne");
+        assert_eq!(g.history_pending(), 1, "nothing from the alternate screen");
+        vt.feed(&mut g, b"\x1b[?1049l");
+        assert_eq!(screen(&g), vec!["two", "three", "four"]);
+        assert_eq!(g.cursor, (2, 4), "the cursor where it was");
+        // Erasing the history (`CSI 3 J`).
+        let shared = TermShared::new(Grid::new(10, 3, Cell::blank(FG, BG)));
+        shared.publish(&mut g);
+        assert_eq!(shared.history_len().0, 1);
+        vt.feed(&mut g, b"\x1b[3J");
+        shared.publish(&mut g);
+        assert_eq!(shared.history_len().0, 0);
+        assert_eq!(screen(&g), vec!["two", "three", "four"], "the screen stays");
+    }
+
+    /// A screen that loses rows keeps the cursor's row: rows leave at the top, into the history.
+    #[test]
+    fn a_shorter_screen_keeps_the_cursors_row() {
+        let mut g = Grid::new(10, 5, Cell::blank(FG, BG));
+        let mut vt = Vt::new();
+        vt.feed(&mut g, b"a\r\nb\r\nc\r\nd\r\nprompt$ ");
+        let shift = g.resize(10, 3);
+        vt.fit(&g, shift);
+        assert_eq!(shift, 2);
+        assert_eq!(screen(&g), vec!["c", "d", "prompt$"]);
+        assert_eq!(g.cursor, (2, 8));
+        assert_eq!(g.history_pending(), 2, "the rows that left went into the history");
+        vt.feed(&mut g, b"x");
+        assert_eq!(g.row_text(2), "prompt$ x", "the emulator writes where the cursor is");
     }
 
     #[test]

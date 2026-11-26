@@ -134,11 +134,13 @@ pub struct StageDouble {
     /// every frame of the double).
     pub vblank_ns: u64,
     last_vblank: u64,
+    /// The Areas each owner last declared inside itself (`ShellRequest::Areas`).
+    pub areas_of: FxHashMap<ItemId, Vec<crate::place::AreaDef>>,
 }
 
 impl StageDouble {
     pub fn new(c: Content, block: Arc<PlainBlock>, output: [f32; 2]) -> Self {
-        StageDouble { c, blocks: vec![block], items: FxHashMap::default(), output, seq: 0, focus: None, queue: VecDeque::new(), flipped_turn: 0, applied_turn: 0, to_free: Vec::new(), ime: None, shell: Vec::new(), images: FxHashMap::default(), covered: 0, stats: DoubleStats::default(), keep_txns: false, txns: Vec::new(), content_ns: 0, moving: false, zoom: 1.0, next_item: 100_000, owned: FxHashMap::default(), arrangement: FxHashMap::default(), placements: Vec::new(), frame_requests: Vec::new(), vblank_ns: 0, last_vblank: 0 }
+        StageDouble { c, blocks: vec![block], items: FxHashMap::default(), output, seq: 0, focus: None, queue: VecDeque::new(), flipped_turn: 0, applied_turn: 0, to_free: Vec::new(), ime: None, shell: Vec::new(), images: FxHashMap::default(), covered: 0, stats: DoubleStats::default(), keep_txns: false, txns: Vec::new(), content_ns: 0, moving: false, zoom: 1.0, next_item: 100_000, owned: FxHashMap::default(), arrangement: FxHashMap::default(), placements: Vec::new(), frame_requests: Vec::new(), vblank_ns: 0, last_vblank: 0, areas_of: FxHashMap::default() }
     }
 
     pub fn w(&mut self) -> &mut World {
@@ -263,6 +265,7 @@ impl StageDouble {
                     touched.push(owner);
                 }
                 ShellRequest::Areas { owner, areas } => {
+                    self.areas_of.insert(owner, areas.clone());
                     for a in areas {
                         self.queue.push_back(UiEvent::AreaOf { item: owner, key: a.key, world: 1, area: owner * 64 + a.key });
                     }

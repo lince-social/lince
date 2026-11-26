@@ -129,7 +129,7 @@ fn a_match_only_filter_places_nothing_and_hands_its_matches_to_dynamics() {
     mo.view = View::MatchOnly;
     d.w().add_item(2, "Match", tools.builder(Kind::ProteinArea(mo)));
     d.place(2, [0.0, 400.0], [300.0, 60.0], Lod::Live);
-    d.w().areas(2, vec![lince_content::place::AreaDef { key: 0, rect: [0.0, 0.0, 300.0, 60.0], sort: None, attract: false }]);
+    d.w().areas(2, vec![lince_content::place::AreaDef { key: 0, rect: [0.0, 0.0, 300.0, 60.0], sort: None, attract: false, ..Default::default() }]);
     d.pump();
     snapshot(&mut d, 9, vec![row(2, "b", -1, "plain", &[])]);
     d.pump();

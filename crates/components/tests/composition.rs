@@ -163,3 +163,21 @@ fn a_record_part_resolves_its_reference_and_shows_the_record_card() {
     d.click(Role::Button, "Ping").unwrap();
     assert!(d.c.w.store.out.iter().any(|r| matches!(r, Request::Action { record: Some(42), .. })), "{:?}", d.c.w.store.out);
 }
+
+/// A placed composition lives in an Area of its own over its whole box: nothing crosses its
+/// boundary, it attracts nothing and has no rules (CC11); a resize declares it again.
+#[test]
+fn a_composition_lives_in_an_isolating_area_of_its_own() {
+    let (mut d, tools, _boards) = setup();
+    open(&mut d, &tools, 1, COUNTER, 0.0);
+    let areas = d.areas_of.get(&1).cloned().expect("the composition declared its Area");
+    assert_eq!(areas.len(), 1);
+    let a = &areas[0];
+    assert_eq!(a.rect, [0.0, 0.0, 300.0, 120.0], "over the whole box");
+    assert_eq!(a.immunity, lince_content::vocab::Immunity::Isolation);
+    assert!(!a.attract && a.sort.is_none());
+    d.resize(1, [1000.0, 900.0]);
+    d.pump();
+    assert_eq!(d.areas_of[&1][0].rect, [0.0, 0.0, 1000.0, 900.0], "it follows the box");
+}
+

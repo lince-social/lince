@@ -9,7 +9,8 @@ use crate::world::World;
 use rustc_hash::FxHashMap;
 use std::any::Any;
 use std::collections::VecDeque;
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc, Mutex, OnceLock};
 
 /// A job's id: cancel it with [`World::cancel_job`].
 pub type JobId = u64;
@@ -30,6 +31,47 @@ pub struct JobStats {
     pub started: u64,
     pub finished: u64,
     pub cancelled: u64,
+    /// Closures other threads posted that ran ([`World::poster`]).
+    pub posted: u64,
+}
+
+/// What another thread runs on the Content thread.
+type Posted = Box<dyn FnOnce(&mut World) + Send>;
+
+#[derive(Default)]
+struct PostBox {
+    queue: Mutex<Vec<Posted>>,
+    /// Something waits: set by a post, cleared by the turn that runs it; a post wakes Content
+    /// only when it was clear.
+    any: AtomicBool,
+    wake: OnceLock<Arc<lince_wire::Wake>>,
+}
+
+/// A handle through which another thread hands the Content thread work to run in its next turn,
+/// after the backend's messages and before dependents run, waking it (the Program's answers: a
+/// Castle saved, a list of files read). `Send + Sync + Clone`; the closures it carries are the
+/// sender's code, so they touch the World only through its API, like a tool.
+#[derive(Clone)]
+pub struct Poster(Arc<PostBox>);
+
+impl std::fmt::Debug for Poster {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Poster").finish_non_exhaustive()
+    }
+}
+
+impl Poster {
+    /// Runs `f` on the Content thread in its next turn.
+    pub fn post(&self, f: impl FnOnce(&mut World) + Send + 'static) {
+        if let Ok(mut q) = self.0.queue.lock() {
+            q.push(Box::new(f));
+        }
+        if !self.0.any.swap(true, Ordering::AcqRel)
+            && let Some(w) = self.0.wake.get()
+        {
+            w.notify();
+        }
+    }
 }
 
 /// The jobs of one Content thread.
@@ -39,12 +81,14 @@ pub struct Jobs {
     runner: Runner,
     /// Results of jobs run inline before the workers started.
     left: VecDeque<(JobId, Output)>,
+    /// What other threads posted ([`World::poster`]).
+    posts: Arc<PostBox>,
     pub stats: JobStats,
 }
 
 impl Default for Jobs {
     fn default() -> Self {
-        Jobs { next: 1, pending: FxHashMap::default(), runner: Runner::Inline { done: VecDeque::new() }, left: VecDeque::new(), stats: JobStats::default() }
+        Jobs { next: 1, pending: FxHashMap::default(), runner: Runner::Inline { done: VecDeque::new() }, left: VecDeque::new(), posts: Arc::default(), stats: JobStats::default() }
     }
 }
 
@@ -57,6 +101,7 @@ impl std::fmt::Debug for Jobs {
 impl Jobs {
     /// Two workers whose results wake the Content thread (the real loop calls this once).
     pub fn start_workers(&mut self, wake: &Arc<lince_wire::Wake>) {
+        let _ = self.posts.wake.set(wake.clone());
         if matches!(self.runner, Runner::Workers { .. }) {
             return;
         }
@@ -83,7 +128,7 @@ impl Jobs {
 
     /// Whether results wait to be taken.
     pub fn has_done(&self) -> bool {
-        if !self.left.is_empty() {
+        if !self.left.is_empty() || self.posts.any.load(Ordering::Acquire) {
             return true;
         }
         match &self.runner {
@@ -146,7 +191,8 @@ impl World {
         }
     }
 
-    /// Results that came back: each job's `done`, in the order they finished.
+    /// Results that came back: each job's `done`, in the order they finished; then what other
+    /// threads posted, in the order they posted it.
     pub(crate) fn jobs_landed(&mut self) {
         for (id, out) in self.jobs.take_done() {
             if let Some(done) = self.jobs.pending.remove(&id) {
@@ -154,6 +200,18 @@ impl World {
                 done(self, out);
             }
         }
+        if self.jobs.posts.any.swap(false, Ordering::AcqRel) {
+            let posted: Vec<Posted> = self.jobs.posts.queue.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default();
+            for f in posted {
+                self.jobs.stats.posted += 1;
+                f(self);
+            }
+        }
+    }
+
+    /// A handle another thread posts work to this Content thread through ([`Poster`]).
+    pub fn poster(&self) -> Poster {
+        Poster(self.jobs.posts.clone())
     }
 }
 
@@ -193,8 +251,31 @@ mod tests {
         assert!(w.jobs.has_done());
         w.jobs_landed();
         assert_eq!(w.peek(got), Some(5050));
-        assert_eq!(w.jobs.stats, JobStats { started: 2, finished: 1, cancelled: 1 });
+        assert_eq!(w.jobs.stats, JobStats { started: 2, finished: 1, cancelled: 1, posted: 0 });
         assert_eq!(w.jobs.in_flight(), 0);
+    }
+
+    /// What another thread posts runs on the Content thread in its next turn, in order.
+    #[test]
+    fn posted_work_runs_in_the_next_turn() {
+        let mut w = crate::world::tests::world();
+        let got = w.signal(Vec::<u32>::new());
+        let poster = w.poster();
+        let t = std::thread::spawn(move || {
+            for k in 0..3u32 {
+                poster.post(move |w: &mut World| {
+                    let mut v = w.peek(got).unwrap_or_default();
+                    v.push(k);
+                    w.set(got, v);
+                });
+            }
+        });
+        t.join().unwrap();
+        assert!(w.jobs.has_done(), "work waits");
+        w.jobs_landed();
+        assert_eq!(w.peek(got), Some(vec![0, 1, 2]));
+        assert!(!w.jobs.has_done());
+        assert_eq!(w.jobs.stats.posted, 3);
     }
 }
 

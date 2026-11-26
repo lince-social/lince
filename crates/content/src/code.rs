@@ -190,6 +190,40 @@ impl World {
         }
     }
 
+    /// Moves the columns a code view shows so column `col` of a line shows, with `margin` columns
+    /// to spare on either side (the caret at the end of a long line, Home, End): the first column
+    /// and the count follow the view's width (C-87). Returns whether the columns moved.
+    pub fn code_reveal_col(&mut self, view: NodeIdx, col: u32, margin: u32) -> bool {
+        let Some(c) = self.code_views.get(&view) else {
+            return false;
+        };
+        let st = *self.styles.t(c.style);
+        let (first, end) = c.mono.window;
+        let cw = self.text.cell_width(st.face, st.size).max(1.0);
+        let b = self.rows.lbox[view as usize];
+        let l = *self.styles.l(self.rows.lstyle[view as usize]);
+        let cols = (((b.w - l.padding[0] - l.padding[2]).max(cw)) / cw).floor().max(1.0) as u32;
+        let margin = margin.min(cols / 3);
+        let shown = if end == u32::MAX { cols } else { end.saturating_sub(first).saturating_sub(1).max(1) };
+        let mut next = first;
+        if col < first.saturating_add(margin) {
+            next = col.saturating_sub(margin);
+        } else if col.saturating_add(margin) >= first.saturating_add(cols) {
+            next = col.saturating_add(margin).saturating_add(1).saturating_sub(cols);
+        }
+        if next == first && (shown == cols || end == u32::MAX) {
+            return false;
+        }
+        // The window starts at the first column: a view at column 0 lays out whole short lines.
+        self.code_columns(view, next, cols);
+        next != first
+    }
+
+    /// The first column a code view shows.
+    pub fn code_first_col(&self, view: NodeIdx) -> u32 {
+        self.code_views.get(&view).map_or(0, |c| c.mono.window.0)
+    }
+
     /// Scrolls a code view so line `i` shows.
     pub fn code_reveal(&mut self, view: NodeIdx, i: u32) {
         let Some(l) = self.lists.get(&view) else {

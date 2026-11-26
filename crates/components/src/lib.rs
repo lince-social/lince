@@ -13,15 +13,19 @@
 //! | [`editor`] | the code editor, on Content's code view |
 //! | [`terminal`] | the terminal: an emulator per session writing Content's terminal grid |
 //! | [`composition`] | user-authored compositions: checked on a worker, compiled, built as rows |
+//! | [`castles`] | custom Castles: the library of saved groups of items, carried out by the Program |
+//! | [`organ`] | the Organ component library: components saved as Sand Records |
 //!
 //! The Program installs the tools once ([`Tools::install`]) and gives each native item the
 //! builder of its kind ([`Tools::builder`]). It reads what a tool saves with the workspace with
 //! [`Tools::settings`] and closes an item with [`Tools::close`].
 
 pub mod card;
+pub mod castles;
 pub mod composition;
 pub mod editor;
 pub mod kanban;
+pub mod organ;
 pub mod protein;
 pub mod terminal;
 pub mod todo;
@@ -43,6 +47,10 @@ pub enum Kind {
     Terminal(terminal::TerminalDef),
     /// A user-authored composition, from its saved document.
     Composition(composition::CompositionDef),
+    /// The custom Castles library (saved groups of items).
+    Castles,
+    /// The Organ component library.
+    Organ(organ::OrganDef),
 }
 
 /// The installed tools and the view state they keep apart from their rows (it survives an item
@@ -58,6 +66,10 @@ pub struct Tools {
     pub sessions: Rc<terminal::SessionStore>,
     /// The compositions' checked documents.
     pub compositions: Rc<composition::CompositionStore>,
+    /// The custom Castles: the list the Program keeps and the operations it carries out.
+    pub castles: Rc<castles::Castles>,
+    /// The Organ library: what the user asked of the Program from it.
+    pub organ: Rc<organ::Organ>,
 }
 
 impl std::fmt::Debug for Tools {
@@ -72,7 +84,9 @@ impl Tools {
         let views = Rc::new(card::ViewStore::new(w));
         let compositions = Rc::new(composition::CompositionStore::default());
         compositions.parts.set_views(views.clone());
-        Tools { views, todos: Rc::new(todo::TodoStore::default()), kanbans: Rc::new(kanban::KanbanStore::default()), docs: Rc::new(editor::DocStore::default()), sessions: Rc::new(terminal::SessionStore::default()), compositions }
+        let castles = castles::Castles::new(w);
+        let organ = organ::Organ::new(w);
+        Tools { views, todos: Rc::new(todo::TodoStore::default()), kanbans: Rc::new(kanban::KanbanStore::default()), docs: Rc::new(editor::DocStore::default()), sessions: Rc::new(terminal::SessionStore::default()), compositions, castles, organ }
     }
 
     /// What an item saves with the workspace, as the kind to rebuild it with: a Todo's settings
@@ -117,6 +131,8 @@ impl Tools {
             Kind::Editor(def) => editor::editor(self.docs.open(&def), def.face, def.size),
             Kind::Terminal(def) => terminal::terminal(self.sessions.open(&def), def.face, def.size),
             Kind::Composition(def) => composition::composition_in(def, self.compositions.clone()),
+            Kind::Castles => castles::castles_tool(self.castles.clone()),
+            Kind::Organ(def) => organ::organ_tool(def, self.organ.clone()),
         }
     }
 }

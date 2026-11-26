@@ -22,12 +22,43 @@ use rustc_hash::FxHashMap;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-/// Best-fit allocator of prim ranges in Content's blocks (stage D-06: the bookkeeping lives on
-/// the CPU, never in the write-only mapped memory).
+/// Size classes of small ranges: powers of two from `2^MIN_CLASS` to `2^MAX_CLASS` prims.
+const MIN_CLASS: u32 = 4;
+const MAX_CLASS: u32 = 13;
+const CLASSES: usize = (MAX_CLASS - MIN_CLASS + 1) as usize;
+/// The prims a class carves at once when its list is empty (at least one slot).
+const SLAB_PRIMS: u32 = 16_384;
+
+/// The size class of a range of `count` prims, `None` above the largest class.
+#[inline]
+fn class_of(count: u32) -> Option<usize> {
+    if count > 1 << MAX_CLASS {
+        return None;
+    }
+    let bits = 32 - (count.max(1) - 1).leading_zeros();
+    Some(bits.max(MIN_CLASS) as usize - MIN_CLASS as usize)
+}
+
+#[inline]
+fn class_size(c: usize) -> u32 {
+    1 << (c as u32 + MIN_CLASS)
+}
+
+/// Allocator of prim ranges in Content's blocks (stage D-06: the bookkeeping lives on the CPU,
+/// never in the write-only mapped memory). A chunk is written anew at every change and its old
+/// range comes back a frame later, so ranges are taken and given back all the time (a terminal
+/// flood: one per row per frame): ranges up to 8,192 prims take a slot of their size class,
+/// rounded up to a power of two, from a free list (constant time each way; a class with no free
+/// slot carves a slab from the map); larger ranges are best fit from a map by size, merged with
+/// their neighbours when they come back. When the map has no room, the free slots go back into
+/// it, merged, before another block is asked for (C-85).
 #[derive(Debug, Default)]
 pub struct RangeAlloc {
     by_addr: BTreeMap<(u16, u32), u32>,
     by_size: BTreeSet<(u32, u16, u32)>,
+    /// Free slots of each size class.
+    classes: [Vec<(u16, u32)>; CLASSES],
+    /// Prims in the map and in free slots.
     free_prims: u64,
 }
 
@@ -38,6 +69,15 @@ impl RangeAlloc {
 
     pub fn free_prims(&self) -> u64 {
         self.free_prims
+    }
+
+    /// The prims a range of `count` holds while it is out: its class's slot, or itself.
+    pub fn held(count: u32) -> u32 {
+        match (count, class_of(count)) {
+            (0, _) => 0,
+            (_, Some(c)) => class_size(c),
+            (n, None) => n,
+        }
     }
 
     fn insert(&mut self, block: u16, first: u32, count: u32) {
@@ -56,6 +96,33 @@ impl RangeAlloc {
         if count == 0 {
             return Some(ArenaRange::EMPTY);
         }
+        let Some(c) = class_of(count) else {
+            return self.alloc_exact(count).or_else(|| {
+                self.reclaim();
+                self.alloc_exact(count)
+            });
+        };
+        let size = class_size(c);
+        if let Some((block, first)) = self.classes[c].pop() {
+            self.free_prims -= size as u64;
+            return Some(ArenaRange { block, first, count });
+        }
+        // A slab of slots, or one slot when the map is short of room.
+        let slots = (SLAB_PRIMS / size).max(1);
+        let slab = self.alloc_exact(size * slots).map(|r| (r, slots)).or_else(|| self.alloc_exact(size).map(|r| (r, 1))).or_else(|| {
+            self.reclaim();
+            self.alloc_exact(size).map(|r| (r, 1))
+        })?;
+        let (r, n) = slab;
+        for k in (1..n).rev() {
+            self.classes[c].push((r.block, r.first + k * size));
+            self.free_prims += size as u64;
+        }
+        Some(ArenaRange { block: r.block, first: r.first, count })
+    }
+
+    /// Best fit from the map, exactly `count` prims.
+    fn alloc_exact(&mut self, count: u32) -> Option<ArenaRange> {
         let &(len, block, first) = self.by_size.range((count, 0, 0)..).next()?;
         self.remove(block, first, len);
         if len > count {
@@ -64,11 +131,33 @@ impl RangeAlloc {
         Some(ArenaRange { block, first, count })
     }
 
+    /// Every free slot goes back into the map, merged with its neighbours.
+    fn reclaim(&mut self) {
+        for c in 0..CLASSES {
+            let size = class_size(c);
+            for (block, first) in std::mem::take(&mut self.classes[c]) {
+                self.free_prims -= size as u64;
+                self.free_exact(ArenaRange { block, first, count: size });
+            }
+        }
+    }
+
     /// Returns a range the Stage gave back (G5).
     pub fn free(&mut self, r: ArenaRange) {
         if r.count == 0 {
             return;
         }
+        match class_of(r.count) {
+            Some(c) => {
+                self.classes[c].push((r.block, r.first));
+                self.free_prims += class_size(c) as u64;
+            }
+            None => self.free_exact(r),
+        }
+    }
+
+    /// Gives `r` back to the map, merged with free neighbours.
+    fn free_exact(&mut self, r: ArenaRange) {
         let (mut first, mut count) = (r.first, r.count);
         if let Some((&(b, f), &c)) = self.by_addr.range(..(r.block, r.first)).next_back()
             && b == r.block
@@ -256,6 +345,8 @@ struct Emit {
     uses_unique: bool,
     bounds: Rect,
     has_text: bool,
+    /// No prim is a picture (a terminal row's): the chunk's flags need no look at its prims.
+    no_images: bool,
 }
 
 impl Emit {
@@ -427,7 +518,7 @@ fn node_clip(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, item: ItemId) 
 /// Encodes one chunk owner: its own box (unless it is a scroll container, whose box belongs to
 /// the chunk around it) and its descendants, stopping at nested owners.
 fn encode_owner(w: &mut World, owner: NodeIdx) -> Emit {
-    let mut out = Emit { prims: std::mem::take(&mut w.enc.scratch), uses: std::mem::take(&mut w.enc.uses), uses_unique: false, bounds: Rect::EMPTY, has_text: false };
+    let mut out = Emit { prims: std::mem::take(&mut w.enc.scratch), uses: std::mem::take(&mut w.enc.uses), uses_unique: false, bounds: Rect::EMPTY, has_text: false, no_images: false };
     out.prims.clear();
     out.uses.clear();
     let item = w.rows.item[owner as usize];
@@ -440,6 +531,7 @@ fn encode_owner(w: &mut World, owner: NodeIdx) -> Emit {
         out.bounds = bounds;
         out.has_text = has_text;
         out.uses_unique = true;
+        out.no_images = true;
         w.stats.chunks_encoded += 1;
         w.stats.prims_encoded += out.prims.len() as u64;
         return out;
@@ -921,7 +1013,7 @@ fn publish_item(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
             continue;
         }
         let e = encode_owner(w, o);
-        let flags = flags_of(&e.prims, e.has_text);
+        let flags = if e.no_images { if e.has_text { chunk_flags::HAS_TEXT } else { 0 } } else { flags_of(&e.prims, e.has_text) };
         let mut uses = e.uses;
         let gu = if e.uses_unique { glyph_uses_unique(&uses) } else { glyph_uses(&mut uses) };
         let range = {
@@ -982,8 +1074,52 @@ mod tests {
                 a.free(live.swap_remove(i));
             }
         }
-        let used: u64 = live.iter().map(|r| r.count as u64).sum();
+        let used: u64 = live.iter().map(|r| RangeAlloc::held(r.count) as u64).sum();
         assert_eq!(a.free_prims() + used, 8192);
+        // Everything given back: the map holds the blocks whole again once the slots go back.
+        for r in live.drain(..) {
+            a.free(r);
+        }
+        a.reclaim();
+        assert_eq!(a.free_prims(), 8192);
+        assert_eq!(a.by_addr.len(), 2, "merged back into one range per block");
+    }
+
+    /// Small ranges come from their class's free list, constant time; a range given back is the
+    /// next one of its class handed out.
+    #[test]
+    fn small_ranges_reuse_their_class() {
+        let mut a = RangeAlloc::default();
+        a.add_block(0, 1 << 17);
+        let r = a.alloc(70).unwrap();
+        assert_eq!(RangeAlloc::held(70), 128);
+        a.free(r);
+        let r2 = a.alloc(100).unwrap();
+        assert_eq!((r2.block, r2.first, r2.count), (r.block, r.first, 100), "the same slot");
+        // A class carves a slab once; its slots never overlap.
+        let rs: Vec<ArenaRange> = (0..200).map(|_| a.alloc(128).unwrap()).collect();
+        for (i, x) in rs.iter().enumerate() {
+            for y in &rs[i + 1..] {
+                assert!(x.first + 128 <= y.first || y.first + 128 <= x.first);
+            }
+        }
+        // A range above the classes is exact.
+        let big = a.alloc(10_000).unwrap();
+        assert_eq!(big.count, 10_000);
+        assert_eq!(RangeAlloc::held(10_000), 10_000);
+    }
+
+    /// When the map has no room, the free slots go back into it, merged, and the range fits.
+    #[test]
+    fn free_slots_are_reclaimed_before_failing() {
+        let mut a = RangeAlloc::default();
+        a.add_block(0, 4096);
+        let small: Vec<ArenaRange> = (0..64).map(|_| a.alloc(60).unwrap()).collect();
+        assert!(a.alloc(4096).is_none(), "full");
+        for r in small {
+            a.free(r);
+        }
+        assert!(a.alloc(4096).is_some(), "the slots went back and merged");
     }
 
     #[test]

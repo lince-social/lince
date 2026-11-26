@@ -499,6 +499,105 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   `store::OWN_SUBS` (0x8000_0000) up, one per (item, Record part) for the item's life; the
   Program numbers its own below.
 
+## Round 4
+
+- **C-81 — A terminal keeps its history; the Stage scrolls back through it** (`05b` §8: "the
+  emulator keeps the history"; `05k`: "the Stage owns scrolling back"). Rows that leave the top
+  of the primary screen in a whole-screen scroll (not a scroll region's, not the alternate
+  screen's) are cut after their last cell that draws something and kept as shared lines
+  (`term::Line`, an `Arc<[Cell]>`), at most 10,000 (the product's). The emulator cuts them holding
+  no lock; a publication moves them into the shared history (pointer moves; the lines that fall
+  out are freed after the lock is let go). The view is a scroll container the Stage owns: the
+  history above a box for the screen as tall as the viewport, so at the end the screen stands
+  exactly where it stands with no history, and a line of scrolling shows a line of history. History
+  rows exist only while the view is scrolled back, for the lines within a viewport above and
+  below what shows; at the end there are none, so a flood or a prompt pays nothing for the history
+  (while the history fills, the screen's box moves by one transform per take; once it is full,
+  nothing). The lines a view needs are shared with it at the next frame's take, never copied.
+  Rows are placed by `term::place`, so no layout style is made per position. New lines entering
+  the history, a key and a paste bring the view back to the end (`ScrollStickEnd`); Shift+Page Up
+  and Shift+Page Down scroll by 10 lines (the product's step) as an intent (`ScrollTo`, now for
+  plain scroll nodes too, `World::scroll_tos`). **Reading:** `05b`'s "a new output returns to the
+  bottom" is read as "new lines in the history", so a line rewritten in place (a progress bar)
+  does not pull a reader back.
+- **C-82 — The grid follows the view's box.** After a layout of a terminal's item, the cells that
+  fit its view (whole cells of its width and line height, 1–1,024 each way) are reported once per
+  new size to `World::terminal_on_size`; the terminal tool resizes its session: the emulator's
+  screen after what is queued, the program through its pseudo-terminal (the Backend's adapter
+  already turns `SessionEvent::Resize` into the pseudo-terminal's size). A screen that loses rows
+  keeps the cursor's row: rows leave at the top, into the history, as a scroll would (xterm's
+  behaviour); the emulator's cursor moves with them. **Gap:** several views of one session at
+  different sizes — the last view whose size changed decides.
+- **C-83 — A cluster is one cell, shaped once** (`05b` §8, `02c` §7.2). A character with combining
+  marks or variation selectors on it, or joined by a zero-width joiner, is one cell flagged
+  `CLUSTER` whose character numbers the cluster's text in its screen's table (`Grid::cluster`;
+  numbers in the private-use plane from U+100000, so a cell stays four bytes of character; at most
+  65,534 clusters a screen and 1,024 bytes a cluster, past which marks are dropped and the
+  character stays). The table is append-only and travels with publications. A view shapes a
+  cluster once per (text, style, width) with Parley at the reference size (the shaper places the
+  marks), centred in its cells like a single character, cached in its `CellTable`; glyph ids are
+  now per (font instance, glyph slot), so a row lists a glyph once however many characters or
+  clusters draw it.
+- **C-84 — The emulator's alternate screen is kept apart** (gap: it was cleared). Entering it keeps
+  the primary screen's cells; nothing scrolled on it goes into the history; leaving restores the
+  primary screen (and the cursor, for mode 1049). `CSI 3 J` erases the history.
+- **C-85 — Chunk ranges come from size classes** (the cost of every re-encode). A chunk is written
+  anew at each change and its old range comes back a frame later, so ranges are taken and given
+  back all the time — a terminal flood takes one and gives one back per row per frame. Each did
+  several B-tree operations (best fit, split; merge on return). Ranges up to 8,192 prims now take
+  a slot of their power-of-two class from a free list, constant time each way; a class with no
+  free slot carves a slab of 16,384 prims from the best-fit map; larger ranges keep the map. When
+  the map has no room, every free slot goes back into it, merged, before another block is asked
+  for, so the classes never hold memory a larger chunk needs. The price is rounding (at most
+  twice a chunk's prims while it is out).
+- **C-86 — A composition lives in an Area of its own** (CC11; one-off wire edit routed by `main`,
+  noted in `crates/stage/HANDOFF.md`). `AreaDef` gained `immunity` (`None` by default, `AreaDef:
+  Default`); the Stage copies it into the `AreaSpec` of a Content-declared Area. A composition
+  item declares, once per item and again when its box changes size (`World::item_size`, a
+  tracked read made for it), one Area over its whole box: `Isolation`, no attraction, no sort,
+  no rules ("changes off"). It lives with the item's kept scope, built or not. The Program gives
+  `Kind::Composition` a default placement of 1,000 × 900.
+- **C-87 — A code view's columns follow the caret** (`05b` §7). The view lays out only the columns
+  of its window (C-67); `World::code_reveal_col(view, col, margin)` moves the window so the
+  caret's column shows with 4 columns to spare, its width the view's own in cells. The Stage owns
+  vertical scrolling; sideways the editor moves the window on caret moves (End, typing at the end
+  of a long line, Home), not on the wheel: a region that takes the wheel loses the Stage's
+  vertical scrolling (C-55).
+- **C-88 — Markdown blocks** (`05b` §6, `02c` §7.2; parsed by pulldown-cmark 0.13.6, already in
+  the lock). A body is cut into blocks — paragraph, heading, code, list item (task state),
+  rule, table row, picture, raw HTML — each with its visible text and inline spans as byte ranges.
+  A block's id hashes its kind, text, nesting and how many equal blocks came before it; its place
+  in the source (and a task's state byte) is outside equality and the id, so an edit above a
+  block neither renames nor rebuilds it. A task's box re-locates its block by id in the current
+  text before flipping it (`toggle_task`). Shown as ordinary rows: text with colour spans
+  (strong, emphasis, code, links and struck text as colours: weights wait for faces in spans),
+  monospace lines on a background for code (`World::mono_label`; the Program's monospace face is
+  `World::mono_face`), list markers or a checkbox, cells for a table row, a picture by source. A
+  card shows the first 4 KiB of a body, cut here (a few µs) into at most 24 blocks, through a
+  memo that stops at equal blocks; a Record's long body (`card::body_document`) is cut on a
+  worker when over 4 KiB (the newest cut wins) and shown as a measured virtual list in which a
+  row is made again only when the block at its index changes.
+- **C-89 — Work posted from other threads; custom Castles** (CC12; shapes agreed with `main`).
+  `World::poster()` gives a `Send + Sync + Clone` handle whose `post(|w| ..)` runs on the Content
+  thread in its next turn (after the backend's messages, with the workers' results), waking it
+  only when nothing was waiting. `World::set_ext` / `ext::<T>()` register a tool's shared model by
+  type for code that has only the World. `castles::Castles` is the model the library tool and the
+  Program share: a list and a status the Program sets (`post_list`, `post_done` from its
+  threads), an outbox of `Save { name, items }` (the selection, at most 256; the name checked:
+  1–80 characters, no control characters), `Add`, `Delete`, `Refresh`. The Program owns the
+  scene capture and the files.
+- **C-90 — Find in the editor** (`02c` §7.2: "Find ... run on workers over snapshots"). Ctrl+F
+  opens a bar above the text with the selection as the needle; each needle typed is searched on
+  a worker over a snapshot of the rope (the newest search wins, at most 10,000 matches); Enter
+  and F3 select the next match (wrapping), Shift+Enter and Shift+F3 the previous, and the view
+  shows it; Escape closes the bar and gives the keyboard back to the text.
+- **C-91 — The Organ library** (CC13, own components). Components are Records of kind Sand; the
+  library lists them with its own query (`kind_eq: sand`, a field mask of head and body),
+  inspects one (its document checked on a worker: name, parts, origin), deletes one, saves a
+  composition into the Organ (checked here first, then the allowlisted `create-record` action of
+  kind Sand the Backend maps), and asks the Program to add one to the canvas (`OrganOp::Add`). A
+  contact's packages wait for the Backend's `SandPackage` operations.
+
 ## Not built in this round
 
 Static template layout (C-11); Markdown blocks; the Summary chunk's colours from rules; release of a session's

@@ -339,3 +339,172 @@ fn a_screen_that_came_in_whole_moves_no_row() {
         assert!(ys.iter().all(|y| (y - y0).abs() < 0.5), "row {r} at its own place");
     }
 }
+
+/// The grid follows the view's box: after a layout that changed the cells that fit, the size is
+/// reported once (the tool resizes the emulator and tells the program).
+#[test]
+fn the_grid_follows_the_views_box() {
+    let mut d = double();
+    let shared = TermShared::new(Grid::new(80, 24, Cell::blank(FG, BG)));
+    let sizes: Rc<std::cell::RefCell<Vec<(u16, u16)>>> = Rc::default();
+    let s2 = sizes.clone();
+    d.w().add_item(1, "Terminal", Rc::new(move |w: &mut World, _, root| {
+        let style = TextStyle { face: 0, size: 14.0, line_height: 1.3, colour: FG };
+        let v = w.terminal(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(4.0), Visual { fill: BG, ..Visual::NONE }, shared.clone(), style);
+        let s3 = s2.clone();
+        w.terminal_on_size(v, Rc::new(move |c, r| s3.borrow_mut().push((c, r))));
+    }));
+    d.place(1, [0.0, 0.0], [1100.0, 700.0], Lod::Live);
+    d.pump();
+    let cw = d.c.w.text.cell_width(0, 14.0);
+    let lh = (14.0f32 * 1.3).round();
+    let fit = |w: f32, h: f32| (((w - 8.0) / cw).floor() as u16, ((h - 8.0) / lh).floor() as u16);
+    assert_eq!(*sizes.borrow(), vec![fit(1100.0, 700.0)], "the size that fits, once");
+    d.resize(1, [600.0, 300.0]);
+    d.pump();
+    assert_eq!(sizes.borrow().last().copied(), Some(fit(600.0, 300.0)));
+    let n = sizes.borrow().len();
+    // A box a pixel larger fits the same cells: nothing is said.
+    d.resize(1, [601.0, 301.0]);
+    d.pump();
+    assert_eq!(sizes.borrow().len(), n, "the same grid is not reported again");
+}
+
+/// Prints `n` lines at the bottom of a screen of `rows` rows, each scrolling the screen up.
+fn flood(g: &mut Grid, rows: u16, from: u32, n: u32) {
+    for i in from..from + n {
+        g.scroll_up(1);
+        print(g, rows - 1, &format!("line {i}"), FG, BG);
+    }
+}
+
+/// Rows that leave the top of the screen go into the history; at the end no history row exists;
+/// scrolling back (the Stage's) makes rows for the lines in and around the viewport; new lines
+/// and a key bring the view back to the end.
+#[test]
+fn the_history_keeps_what_scrolled_off_and_scrolling_back_shows_it() {
+    let mut d = double();
+    let (shared, view) = terminal(&mut d, 80, 24);
+    let view = view.get();
+    shared.write(|g| flood(g, 24, 0, 100));
+    d.pump();
+    // 24 blank rows went first, then lines 0..75.
+    assert_eq!(shared.history_len(), (100, 100));
+    assert_eq!(shared.history_text(1).as_deref(), Some("line 75"));
+    assert_eq!(d.c.w.term_row_text(view, 23).as_deref(), Some("line 99"));
+    assert!(d.c.w.terms[&view].at_end(), "at the end");
+    assert_eq!(d.c.w.terms[&view].history_rows(), 0, "no history row at the end");
+    // The screen's box stands below the history.
+    let lh = d.c.w.terms[&view].line_h();
+    let slot = d.c.w.rows.inner[view as usize];
+    let at_end = d.scroll_offset(1, slot).expect("a Stage-owned scroller");
+    assert_eq!(at_end, 100.0 * lh, "the end is the history's height");
+    // Ten lines back: rows for the lines around the viewport, shown at their places.
+    assert!(d.wheel([500.0, 300.0], -10.0 * lh));
+    for _ in 0..4 {
+        d.pump();
+    }
+    assert!(!d.c.w.terms[&view].at_end());
+    let lines = d.c.w.term_history_rows(view);
+    assert!(lines.contains(&99) && lines.contains(&90), "the lines in view have rows: {lines:?}");
+    assert!(lines.len() <= 24 * 3 + 2, "a viewport of overscan on each side, no more: {}", lines.len());
+    assert_eq!(d.c.w.term_history_row_text(view, 99).as_deref(), Some("line 75"));
+    assert_eq!(d.c.w.term_history_row_text(view, 90).as_deref(), Some("line 66"));
+    let glyphs_of = |d: &StageDouble, text: &str| -> usize {
+        let _ = text;
+        d.prims(1).iter().filter(|(p, _)| p.kind_bits() == Kind::Glyph as u32).count()
+    };
+    assert!(glyphs_of(&d, "line 75") > 0);
+    // A line printed while scrolled back: back to the end, the history rows go.
+    shared.write(|g| flood(g, 24, 100, 1));
+    for _ in 0..3 {
+        d.pump();
+    }
+    assert!(d.c.w.terms[&view].at_end(), "new lines bring the view back");
+    assert_eq!(d.c.w.terms[&view].history_rows(), 0);
+    assert_eq!(d.scroll_offset(1, slot), Some(101.0 * lh));
+    // Back again, then a key (the tool calls `term_follow`): back to the end.
+    assert!(d.wheel([500.0, 300.0], -5.0 * lh));
+    d.pump();
+    assert!(!d.c.w.terms[&view].at_end());
+    d.c.w.term_follow(view);
+    d.pump();
+    assert!(d.c.w.terms[&view].at_end());
+    assert_eq!(d.scroll_offset(1, slot), Some(101.0 * lh));
+    // Scrolling by lines (Shift+Page Up's): ten lines back from the end.
+    d.c.w.term_scroll_lines(view, -10);
+    d.pump();
+    assert_eq!(d.scroll_offset(1, slot), Some(91.0 * lh));
+}
+
+/// The history keeps at most `HISTORY_LINES` lines; a flood at the end pays nothing for it.
+#[test]
+fn the_history_is_bounded_and_costs_nothing_at_the_end() {
+    use lince_content::term::HISTORY_LINES;
+    let mut d = double();
+    let (shared, view) = terminal(&mut d, 80, 24);
+    let view = view.get();
+    shared.write(|g| flood(g, 24, 0, HISTORY_LINES as u32 + 500));
+    d.pump();
+    assert_eq!(shared.history_len(), (HISTORY_LINES, HISTORY_LINES as u64 + 500));
+    let encoded = d.c.w.stats.chunks_encoded;
+    let filled = d.c.w.term_stats.hist_rows_filled;
+    // A flood with the history full: only screen rows are encoded, no history row is made.
+    shared.write(|g| flood(g, 24, 20_000, 3_000));
+    d.pump();
+    assert_eq!(d.c.w.term_stats.hist_rows_filled, filled, "no history row at the end");
+    assert!(d.c.w.stats.chunks_encoded - encoded <= 24, "the screen's rows only");
+    assert_eq!(d.c.w.term_row_text(view, 23).as_deref(), Some("line 22999"));
+}
+
+/// Rows of the alternate screen (`keep_history` off) do not go into the history.
+#[test]
+fn rows_scrolled_while_the_history_is_off_are_not_kept() {
+    let mut d = double();
+    let (shared, _view) = terminal(&mut d, 40, 4);
+    shared.write(|g| {
+        flood(g, 4, 0, 10);
+        g.keep_history = false;
+        flood(g, 4, 10, 10);
+        g.keep_history = true;
+    });
+    d.pump();
+    assert_eq!(shared.history_len().0, 10);
+    // Erased (`CSI 3 J`): empty, and the screen's box goes back to the top.
+    shared.write(|g| g.clear_history());
+    d.pump();
+    assert_eq!(shared.history_len().0, 0);
+}
+
+/// A character with a mark on it is one cell naming a cluster, spelled out in the row's text and
+/// drawn from glyphs shaped once for every cell that shows it.
+#[test]
+fn a_cluster_is_shaped_once_and_drawn_in_its_cell() {
+    let mut d = double();
+    let (shared, view) = terminal(&mut d, 60, 4);
+    let view = view.get();
+    shared.write(|g| {
+        let e = g.cluster("e\u{301}").expect("a cluster");
+        assert_eq!(g.cluster("e\u{301}"), Some(e), "one number per text");
+        g.set(0, 0, Cell { ch: 'x', fg: RED, bg: BG, flags: 0 });
+        g.set(0, 1, Cell { ch: e, fg: RED, bg: BG, flags: cell_flags::CLUSTER });
+        g.set(0, 2, Cell { ch: 'y', fg: RED, bg: BG, flags: 0 });
+        g.cursor_visible = false;
+    });
+    d.pump();
+    assert_eq!(d.c.w.term_row_text(view, 0).as_deref(), Some("xe\u{301}y"));
+    let red = d.prims(1).iter().filter(|(p, _)| p.kind_bits() == Kind::Glyph as u32 && p.colour == RED).count();
+    assert!(red >= 3, "x, the cluster's glyphs and y: {red}");
+    // The same cluster in fifty more cells: shaped no more.
+    let misses = d.c.w.text.stats.word_misses;
+    shared.write(|g| {
+        let e = g.cluster("e\u{301}").expect("a cluster");
+        for c in 0..50 {
+            g.set(1, c, Cell { ch: e, fg: BLUE, bg: BG, flags: cell_flags::CLUSTER });
+        }
+    });
+    d.pump();
+    assert_eq!(d.c.w.text.stats.word_misses, misses, "shaped once");
+    let blue = d.prims(1).iter().filter(|(p, _)| p.kind_bits() == Kind::Glyph as u32 && p.colour == BLUE).count();
+    assert!(blue >= 50, "{blue}");
+}

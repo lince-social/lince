@@ -17,7 +17,7 @@
 //!                               ◀─────────  UiEvent::AreaOf { world, area } per Area
 //! ```
 
-use crate::dynamics::{AreaId, GraphLayout, Sort};
+use crate::dynamics::{AreaId, GraphLayout, Immunity, Sort};
 use std::sync::Arc;
 
 /// `SpawnRow::group` on an axis with no grouping.
@@ -90,7 +90,7 @@ impl Arrangement {
     }
 }
 
-/// An Area inside an owner item (a Kanban column, a bin).
+/// An Area inside an owner item (a Kanban column, a bin, a composition's own Area).
 #[derive(Clone, Debug, PartialEq)]
 pub struct AreaDef {
     /// Content's key for the Area, stable across replacements.
@@ -100,6 +100,15 @@ pub struct AreaDef {
     pub sort: Option<Sort>,
     /// Cards inside are pulled into it.
     pub attract: bool,
+    /// The Area as a shield against other Areas' effects (`05z` §5; a placed composition's own
+    /// Area is `Isolation`, CC11).
+    pub immunity: Immunity,
+}
+
+impl Default for AreaDef {
+    fn default() -> Self {
+        AreaDef { key: 0, rect: [0.0; 4], sort: None, attract: false, immunity: Immunity::None }
+    }
 }
 
 #[cfg(test)]

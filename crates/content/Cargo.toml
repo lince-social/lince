@@ -20,6 +20,8 @@ accesskit = "=0.24.1"
 image = { workspace = true, features = ["gif", "webp"] }
 rustc-hash = "=2.1.3"
 smallvec = { version = "=1.16.6", features = ["union", "const_generics"] }
+# Markdown bodies cut into blocks (05b §6).
+pulldown-cmark = { version = "=0.13.6", default-features = false }
 
 [dev-dependencies]
 proptest = "=1.11.0"

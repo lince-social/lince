@@ -10,12 +10,12 @@
 
 use lince_content::code::{CodeDef, CodeMarks, LineFn};
 use lince_content::reactive::RtExt;
-use lince_content::rows::{NodeIdx, NIL};
+use lince_content::rows::{Action, NodeIdx, NodeKind, Role, Semantics, NIL};
 use lince_content::style::{rgba, LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::text::{mono_byte, mono_col, Spans};
 use lince_content::vocab::ItemId;
-use lince_content::world::{Builder, World};
+use lince_content::world::{Builder, FieldBinding, World};
 use ropey::Rope;
 use rustc_hash::FxHashMap;
 use std::borrow::Cow;
@@ -372,6 +372,11 @@ impl Doc {
         self.views.iter().find(|v| v.item == item)
     }
 
+    /// The caret of the editor item `item` shows this document in.
+    pub fn caret(&self, item: ItemId) -> Option<Caret> {
+        self.view(item).map(|v| v.caret)
+    }
+
     fn view_mut(&mut self, item: ItemId) -> Option<&mut View> {
         self.views.iter_mut().find(|v| v.item == item)
     }
@@ -477,7 +482,11 @@ pub fn editor(doc: Rc<RefCell<Doc>>, face: u16, size: f32) -> Builder {
                 press(w, &d3, item, line, col, clicks, mods.has(lince_content::vocab::Mods::SHIFT));
             })),
         };
-        let view = w.code_view(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(4.0), Visual { fill: rgba(250, 250, 248, 255), ..Visual::NONE }, def, line);
+        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE);
+        let bar = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)), Visual::NONE);
+        let view = w.code_view(col, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(4.0), Visual { fill: rgba(250, 250, 248, 255), ..Visual::NONE }, def, line);
+        let find = Finder::new(w);
+        find_bar(w, &doc, item, view, bar, find);
         {
             let mut d = doc.borrow_mut();
             let caret = d.view(item).map(|v| v.caret).unwrap_or_default();
@@ -488,7 +497,19 @@ pub fn editor(doc: Rc<RefCell<Doc>>, face: u16, size: f32) -> Builder {
         let h = w.rows.handlers.entry(view).or_default();
         h.focusable = true;
         let dk = doc.clone();
-        h.key_mods = Some(Rc::new(move |w: &mut World, _n, ks, mods, _repeat| key(w, &dk, item, ks, mods)));
+        h.key_mods = Some(Rc::new(move |w: &mut World, _n, ks, mods, _repeat| {
+            use lince_content::vocab::Mods;
+            // Ctrl+F finds; F3 and Shift+F3 go to the next and previous match.
+            if mods.has(Mods::CTRL) && (ks == keysym::LOWER_F || ks == 0x46) {
+                find.open(w, &dk, item);
+                return true;
+            }
+            if ks == keysym::F3 {
+                find.step(w, &dk, item, !mods.has(Mods::SHIFT));
+                return true;
+            }
+            key(w, &dk, item, ks, mods)
+        }));
         let dt = doc.clone();
         h.text = Some(Rc::new(move |w: &mut World, _n, text: &str| {
             insert(w, &dt, item, text);
@@ -501,6 +522,153 @@ pub fn editor(doc: Rc<RefCell<Doc>>, face: u16, size: f32) -> Builder {
             }
         });
     })
+}
+
+/// The most matches a search reports.
+pub const MAX_MATCHES: usize = 10_000;
+
+/// Where `needle` occurs in `rope`, as char positions (at most [`MAX_MATCHES`]): run on a worker
+/// over a snapshot of the text (`02c` §7.2: "Find ... run on workers over snapshots").
+pub fn search(rope: &Rope, needle: &str) -> Vec<usize> {
+    if needle.is_empty() {
+        return Vec::new();
+    }
+    let text = rope.to_string();
+    text.match_indices(needle).take(MAX_MATCHES).map(|(b, _)| rope.byte_to_char(b)).collect()
+}
+
+/// An editor's find bar: whether it shows, what it found, the search in flight.
+#[derive(Clone, Copy)]
+struct Finder {
+    open: lince_content::reactive::Signal<bool>,
+    /// The needle and its matches (char positions); the field that holds the needle.
+    found: lince_content::reactive::Signal<(Arc<str>, Arc<[usize]>)>,
+    field: lince_content::reactive::Signal<NodeIdx>,
+}
+
+impl Finder {
+    fn new(w: &mut World) -> Finder {
+        Finder { open: w.signal(false), found: w.signal((Arc::from(""), Arc::from([]))), field: w.signal(NIL) }
+    }
+
+    /// Opens the bar with the selection as the needle (when it is on one line), focused.
+    fn open(&self, w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId) {
+        let picked: Option<String> = {
+            let d = doc.borrow();
+            d.view(item).and_then(|v| v.caret.selection()).map(|r| d.rope.slice(r).to_string()).filter(|t| !t.contains('\n') && !t.is_empty())
+        };
+        w.set(self.open, true);
+        let field = w.peek(self.field).unwrap_or(NIL);
+        if field != NIL {
+            if let Some(t) = picked {
+                w.set_field_text(field, &t);
+            }
+            w.set_focus(Some(field));
+        } else if let Some(t) = picked {
+            // The bar is made in the next turn: the needle waits for it.
+            w.set(self.found, (Arc::from(t), Arc::from([])));
+        }
+    }
+
+    /// The next match after the caret (or the previous one before it), selected and shown.
+    fn step(&self, w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, forward: bool) {
+        let (needle, matches) = w.peek(self.found).unwrap_or_else(|| (Arc::from(""), Arc::from([])));
+        if matches.is_empty() {
+            return;
+        }
+        let Some(c) = doc.borrow().view(item).map(|v| v.caret) else {
+            return;
+        };
+        let (start, end) = c.selection().map_or((c.at, c.at), |r| (r.start, r.end));
+        let k = if forward {
+            let i = matches.partition_point(|&m| m < end.max(start + usize::from(c.selection().is_some())));
+            if i < matches.len() { i } else { 0 }
+        } else {
+            let i = matches.partition_point(|&m| m < start);
+            if i > 0 { i - 1 } else { matches.len() - 1 }
+        };
+        let at = matches[k];
+        let len = needle.chars().count();
+        set_caret(w, doc, item, at, false, None);
+        set_caret(w, doc, item, at + len, true, None);
+    }
+}
+
+/// The find bar of an editor, made while it is open: the needle (searched on a worker as it is
+/// typed, the newest search wins), how many matches and which; Enter goes to the next match,
+/// Shift+Enter to the previous, Escape closes the bar and gives the keyboard back to the text.
+fn find_bar(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, view: NodeIdx, bar: NodeIdx, find: Finder) {
+    let doc = doc.clone();
+    let ink = TextStyle { face: 0, size: 13.0, line_height: 1.3, colour: rgba(36, 38, 46, 255) };
+    w.effect(move |w| {
+        if !w.get(find.open) {
+            w.set(find.field, NIL);
+            return;
+        }
+        let frame = w.node(bar, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).pad(4.0).gap(8.0), Visual { fill: rgba(236, 238, 244, 255), ..Visual::NONE });
+        let field = w.field(frame, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), Visual { fill: rgba(255, 255, 255, 255), radius: 3.0, ..Visual::NONE }, ink, FieldBinding::Local, false);
+        w.semantics(field, Semantics { role: Role::TextInput, name: Some("Find".into()), ..Default::default() });
+        let waiting = w.untrack(|w| w.peek(find.found)).map(|f| f.0).unwrap_or_else(|| Arc::from(""));
+        if !waiting.is_empty() {
+            w.set_field_text(field, &waiting);
+        }
+        w.set(find.field, field);
+        w.set_focus(Some(field));
+        let count = w.bound_label(frame, LayoutStyle::default(), TextStyle { colour: rgba(96, 102, 116, 255), ..ink }, move |w| {
+            let (needle, m) = w.get(find.found);
+            Arc::from(match (needle.is_empty(), m.len()) {
+                (true, _) => String::new(),
+                (false, 0) => "No matches".to_string(),
+                (false, n) if n >= MAX_MATCHES => format!("{MAX_MATCHES}+ matches"),
+                (false, 1) => "1 match".to_string(),
+                (false, n) => format!("{n} matches"),
+            })
+        });
+        w.semantics(count, Semantics { role: Role::Label, live: Some(lince_content::rows::Live::Polite), ..Default::default() });
+        // A search per needle typed, on a worker over a snapshot; the newest wins.
+        let job: Rc<std::cell::Cell<Option<lince_content::jobs::JobId>>> = Rc::default();
+        let d = doc.clone();
+        w.effect(move |w| {
+            let Some((needle, _)) = w.field_value(field) else {
+                return;
+            };
+            if let Some(j) = job.take() {
+                w.cancel_job(j);
+            }
+            let rope = d.borrow().rope.clone();
+            let n2 = needle.clone();
+            let j2 = job.clone();
+            let id = w.job(move || search(&rope, &n2), move |w: &mut World, m: Vec<usize>| {
+                j2.set(None);
+                w.set(find.found, (needle, Arc::from(m)));
+            });
+            job.set(Some(id));
+        });
+        let (d1, d2) = (doc.clone(), doc.clone());
+        if let Some(f) = w.fields.get_mut(&field) {
+            f.on_submit = Some(Action::Fn(Rc::new(move |w: &mut World, _| find.step(w, &d1, item, true))));
+        }
+        let h = w.rows.handlers.entry(field).or_default();
+        h.key_mods = Some(Rc::new(move |w: &mut World, _n, ks, mods, _repeat| {
+            use lince_content::vocab::Mods;
+            match ks {
+                keysym::ESCAPE => {
+                    w.set(find.open, false);
+                    w.set_focus(Some(view));
+                    true
+                }
+                keysym::RETURN if mods.has(Mods::SHIFT) => {
+                    find.step(w, &d2, item, false);
+                    true
+                }
+                keysym::F3 => {
+                    find.step(w, &d2, item, !mods.has(Mods::SHIFT));
+                    true
+                }
+                _ => false,
+            }
+        }));
+    });
 }
 
 /// Asks for line `i` in colour: the lines around it are lexed on a worker.
@@ -673,17 +841,23 @@ fn show_marks(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId) {
     w.code_set_marks(marks.0, marks.1);
 }
 
-/// Scrolls the view so the caret's line shows.
+/// Columns kept in view on either side of the caret when the view scrolls sideways.
+pub const COL_MARGIN: u32 = 4;
+
+/// Scrolls the view so the caret shows: its line (the Stage scrolls the list), and its column
+/// (the columns the view lays out move, C-87).
 fn reveal(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId) {
-    let (node, line) = {
+    let (node, line, col) = {
         let d = doc.borrow();
         let Some(v) = d.view(item) else {
             return;
         };
-        (v.node, d.rope.char_to_line(v.caret.at.min(d.rope.len_chars())) as u32)
+        let (line, col) = d.line_col(v.caret.at);
+        (v.node, line, col)
     };
     if node != NIL {
         w.code_reveal(node, line);
+        w.code_reveal_col(node, col, COL_MARGIN);
     }
 }
 

@@ -89,7 +89,7 @@ pub fn kanban_in(def: KanbanDef, store: Rc<KanbanStore>) -> Builder {
 /// The columns' Areas and their rules, which go to Dynamics once the Stage has named the Areas
 /// and again only when they change (C-47): 680 × 640 each, side by side (`05e` §12).
 fn columns(w: &mut World, item: ItemId) {
-    let defs: Vec<AreaDef> = (0..COLUMNS.len()).map(|k| AreaDef { key: k as u32 + 1, rect: [8.0 + k as f32 * 688.0, 48.0, 680.0, 640.0], sort: None, attract: true }).collect();
+    let defs: Vec<AreaDef> = (0..COLUMNS.len()).map(|k| AreaDef { key: k as u32 + 1, rect: [8.0 + k as f32 * 688.0, 48.0, 680.0, 640.0], sort: None, attract: true, ..Default::default() }).collect();
     w.areas(item, defs);
     w.effect(move |w| {
         let _ = w.placed_signal();

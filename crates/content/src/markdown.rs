@@ -1,0 +1,710 @@
+//! Markdown blocks (`05b` §6, `02c` §7.2 "Long documents", C-17, C-88).
+//!
+//! A Record body is cut into blocks with stable ids: paragraphs, headings, code, list items (task
+//! items with their state and where it is written), rules, table rows, pictures. Each block
+//! carries its visible text and its inline spans (strong, emphasis, code, links, struck text) as
+//! byte ranges of that text, and where it stands in the source. A block's id is the hash of its
+//! kind and text and how many equal blocks came before it, so an edit gives a new id only to the
+//! blocks it changed: their rows are made again, every other row stays.
+//!
+//! Blocks map to ordinary content (`World::markdown`): text with colour spans, monospace lines
+//! for code, a row of cells for a table row, a checkbox for a task item, a picture by demand. A
+//! short body is a column of block rows in its card; a long one is a measured virtual list of
+//! blocks, so only blocks near the viewport exist.
+
+use crate::rows::{NodeIdx, NodeKind, Role, Semantics};
+use crate::style::{Dir, LayoutStyle, Sizing, TextStyle, Visual};
+use crate::world::World;
+use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+use rustc_hash::{FxHashMap, FxHasher};
+use std::hash::{Hash, Hasher};
+use std::ops::Range;
+use std::rc::Rc;
+use std::sync::Arc;
+
+/// Inline styles inside a block's text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Inline {
+    Strong,
+    Emphasis,
+    Code,
+    Link,
+    Strike,
+}
+
+/// What a block is.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum BlockKind {
+    Paragraph,
+    /// A heading of level 1–6.
+    Heading(u8),
+    /// A code block, with its info string's first word.
+    Code { lang: Option<Arc<str>> },
+    /// The first paragraph of a list item: its number when the list is ordered, and for a task
+    /// item its state (where the source holds it is [`Block::task_at`]).
+    Item { number: Option<u64>, task: Option<bool> },
+    /// A thematic break.
+    Rule,
+    /// A row of a table: its cells as byte ranges of the block's text (`head` for the header).
+    TableRow { head: bool, cells: Arc<[Range<u32>]> },
+    /// A paragraph that is only a picture: its source and its alternative text (the block's).
+    Image { source: Arc<str> },
+    /// Raw HTML, shown as text.
+    Html,
+}
+
+/// One block of a body.
+#[derive(Clone, Debug)]
+pub struct Block {
+    pub id: u64,
+    pub kind: BlockKind,
+    /// List nesting (0 outside lists) and quote nesting.
+    pub indent: u8,
+    pub quote: u8,
+    pub text: Arc<str>,
+    /// Inline styles, as byte ranges of `text`.
+    pub spans: Arc<[(Range<u32>, Inline)]>,
+    /// The block's bytes in the source, and for a task item the byte that holds its state (`x`
+    /// or a space). Where a block stands is not what it shows: equality leaves them out, so an
+    /// edit above a block does not make its row again.
+    pub source: Range<u32>,
+    pub task_at: Option<u32>,
+}
+
+impl PartialEq for Block {
+    fn eq(&self, o: &Block) -> bool {
+        self.id == o.id && self.kind == o.kind && self.indent == o.indent && self.quote == o.quote && self.text == o.text && self.spans == o.spans
+    }
+}
+
+/// Bodies at most this long are parsed on the Content thread (a few µs); longer ones on a worker.
+pub const INLINE_PARSE_BYTES: usize = 4096;
+
+/// The most blocks a body gives; the rest of a longer body is one last paragraph of its text.
+pub const MAX_BLOCKS: usize = 20_000;
+
+/// A leaf being gathered.
+struct Leaf {
+    kind: BlockKind,
+    task_at: Option<u32>,
+    text: String,
+    spans: Vec<(Range<u32>, Inline)>,
+    open: Vec<(Inline, u32)>,
+    start: u32,
+    /// The picture of a paragraph that holds one, while it holds nothing else.
+    image: Option<Arc<str>>,
+    other: bool,
+}
+
+impl Leaf {
+    fn new(kind: BlockKind, start: u32) -> Leaf {
+        Leaf { kind, task_at: None, text: String::new(), spans: Vec::new(), open: Vec::new(), start, image: None, other: false }
+    }
+
+    fn push(&mut self, s: &str) {
+        self.text.push_str(s);
+    }
+
+    fn open(&mut self, style: Inline) {
+        self.open.push((style, self.text.len() as u32));
+    }
+
+    fn close(&mut self, style: Inline) {
+        if let Some(i) = self.open.iter().rposition(|o| o.0 == style) {
+            let (_, a) = self.open.remove(i);
+            let b = self.text.len() as u32;
+            if a < b {
+                self.spans.push((a..b, style));
+            }
+        }
+    }
+}
+
+/// Parses `src` into blocks (CommonMark with tables, task lists and strikethrough).
+pub fn parse(src: &str) -> Vec<Block> {
+    let mut out: Vec<Block> = Vec::new();
+    let mut seen: FxHashMap<u64, u32> = FxHashMap::default();
+    let mut leaf: Option<Leaf> = None;
+    // Containers: list numbering per level (None: unordered), quote depth, the item whose first
+    // leaf has not been made yet (its number and task state).
+    let mut lists: Vec<Option<u64>> = Vec::new();
+    let mut quote = 0u8;
+    let mut item: Option<(Option<u64>, Option<(bool, u32)>)> = None;
+    let mut table_head = false;
+    let mut cells: Vec<Range<u32>> = Vec::new();
+    let mut cell_start: Option<u32> = None;
+    let opts = Options::ENABLE_TABLES | Options::ENABLE_TASKLISTS | Options::ENABLE_STRIKETHROUGH;
+    let indent = |lists: &Vec<Option<u64>>| lists.len().min(255) as u8;
+
+    let finish = |leaf: Leaf, end: u32, indent: u8, quote: u8, out: &mut Vec<Block>, seen: &mut FxHashMap<u64, u32>| {
+        let mut l = leaf;
+        while let Some((style, _)) = l.open.last().copied() {
+            l.close(style);
+        }
+        let kind = match (&l.kind, &l.image) {
+            (BlockKind::Paragraph, Some(src)) if !l.other => BlockKind::Image { source: src.clone() },
+            _ => l.kind.clone(),
+        };
+        if matches!(kind, BlockKind::Code { .. }) && l.text.ends_with('\n') {
+            l.text.pop();
+        }
+        if l.text.trim().is_empty() && matches!(kind, BlockKind::Paragraph | BlockKind::Html) {
+            return;
+        }
+        let mut h = FxHasher::default();
+        kind.hash(&mut h);
+        l.text.hash(&mut h);
+        indent.hash(&mut h);
+        quote.hash(&mut h);
+        let base = h.finish();
+        let n = seen.entry(base).or_insert(0);
+        let id = base ^ (*n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        *n += 1;
+        out.push(Block { id, kind, indent, quote, text: Arc::from(l.text), spans: Arc::from(l.spans), source: l.start..end, task_at: l.task_at });
+    };
+
+    for (ev, range) in Parser::new_ext(src, opts).into_offset_iter() {
+        let (a, b) = (range.start as u32, range.end as u32);
+        if out.len() >= MAX_BLOCKS {
+            // The rest as one paragraph of its source text.
+            let rest = &src[a as usize..];
+            let mut l = Leaf::new(BlockKind::Paragraph, a);
+            l.push(rest);
+            finish(l, src.len() as u32, 0, 0, &mut out, &mut seen);
+            break;
+        }
+        // A block that starts ends the leaf still open (a tight list item's text before its
+        // nested list).
+        if let Event::Start(tag) = &ev
+            && matches!(tag, Tag::Paragraph | Tag::Heading { .. } | Tag::CodeBlock(_) | Tag::HtmlBlock | Tag::BlockQuote(_) | Tag::List(_) | Tag::Item | Tag::Table(_))
+            && let Some(l) = leaf.take()
+        {
+            finish(l, a, indent(&lists), quote, &mut out, &mut seen);
+        }
+        match ev {
+            Event::Start(tag) => match tag {
+                Tag::Paragraph => {
+                    leaf = Some(item_leaf(item.take(), a));
+                }
+                Tag::Heading { level, .. } => {
+                    let n = match level {
+                        HeadingLevel::H1 => 1,
+                        HeadingLevel::H2 => 2,
+                        HeadingLevel::H3 => 3,
+                        HeadingLevel::H4 => 4,
+                        HeadingLevel::H5 => 5,
+                        HeadingLevel::H6 => 6,
+                    };
+                    item = None;
+                    leaf = Some(Leaf::new(BlockKind::Heading(n), a));
+                }
+                Tag::CodeBlock(kind) => {
+                    let lang = match kind {
+                        CodeBlockKind::Fenced(info) => info.split_whitespace().next().filter(|s| !s.is_empty()).map(Arc::from),
+                        CodeBlockKind::Indented => None,
+                    };
+                    item = None;
+                    leaf = Some(Leaf::new(BlockKind::Code { lang }, a));
+                }
+                Tag::HtmlBlock => leaf = Some(Leaf::new(BlockKind::Html, a)),
+                Tag::BlockQuote(_) => quote = quote.saturating_add(1),
+                Tag::List(start) => lists.push(start),
+                Tag::Item => {
+                    // The number of this item; the list's next number goes up by one.
+                    let number = lists.last_mut().and_then(|n| {
+                        let v = *n;
+                        if let Some(k) = n {
+                            *k += 1;
+                        }
+                        v
+                    });
+                    item = Some((number, None));
+                }
+                Tag::Table(_) => {}
+                Tag::TableHead => {
+                    table_head = true;
+                    cells.clear();
+                    leaf = Some(Leaf::new(BlockKind::Paragraph, a));
+                }
+                Tag::TableRow => {
+                    table_head = false;
+                    cells.clear();
+                    leaf = Some(Leaf::new(BlockKind::Paragraph, a));
+                }
+                Tag::TableCell => {
+                    if let Some(l) = leaf.as_mut() {
+                        if !cells.is_empty() || cell_start.is_some() {
+                            l.push("\t");
+                        }
+                        cell_start = Some(l.text.len() as u32);
+                    }
+                }
+                Tag::Emphasis => {
+                    if let Some(l) = leaf.as_mut() {
+                        l.open(Inline::Emphasis);
+                    }
+                }
+                Tag::Strong => {
+                    if let Some(l) = leaf.as_mut() {
+                        l.open(Inline::Strong);
+                    }
+                }
+                Tag::Strikethrough => {
+                    if let Some(l) = leaf.as_mut() {
+                        l.open(Inline::Strike);
+                    }
+                }
+                Tag::Link { .. } => {
+                    if let Some(l) = leaf.as_mut() {
+                        l.open(Inline::Link);
+                        l.other = true;
+                    }
+                }
+                Tag::Image { dest_url, .. } => {
+                    if let Some(l) = leaf.as_mut() {
+                        if l.image.is_none() && l.text.trim().is_empty() {
+                            l.image = Some(Arc::from(&*dest_url));
+                        } else {
+                            l.other = true;
+                        }
+                    }
+                }
+                _ => {}
+            },
+            Event::End(end) => match end {
+                TagEnd::Paragraph | TagEnd::Heading(_) | TagEnd::CodeBlock | TagEnd::HtmlBlock => {
+                    if let Some(l) = leaf.take() {
+                        finish(l, b, indent(&lists), quote, &mut out, &mut seen);
+                    }
+                }
+                TagEnd::Item => {
+                    // A tight item's text came without a paragraph.
+                    if let Some(l) = leaf.take() {
+                        finish(l, b, indent(&lists), quote, &mut out, &mut seen);
+                    }
+                    item = None;
+                }
+                TagEnd::List(_) => {
+                    if let Some(l) = leaf.take() {
+                        finish(l, b, indent(&lists), quote, &mut out, &mut seen);
+                    }
+                    lists.pop();
+                }
+                TagEnd::BlockQuote(_) => quote = quote.saturating_sub(1),
+                TagEnd::TableCell => {
+                    if let (Some(l), Some(s)) = (leaf.as_ref(), cell_start.take()) {
+                        cells.push(s..l.text.len() as u32);
+                    }
+                }
+                TagEnd::TableHead | TagEnd::TableRow => {
+                    if let Some(mut l) = leaf.take() {
+                        l.kind = BlockKind::TableRow { head: table_head, cells: Arc::from(std::mem::take(&mut cells)) };
+                        finish(l, b, indent(&lists), quote, &mut out, &mut seen);
+                    }
+                    table_head = false;
+                }
+                TagEnd::Emphasis => {
+                    if let Some(l) = leaf.as_mut() {
+                        l.close(Inline::Emphasis);
+                    }
+                }
+                TagEnd::Strong => {
+                    if let Some(l) = leaf.as_mut() {
+                        l.close(Inline::Strong);
+                    }
+                }
+                TagEnd::Strikethrough => {
+                    if let Some(l) = leaf.as_mut() {
+                        l.close(Inline::Strike);
+                    }
+                }
+                TagEnd::Link => {
+                    if let Some(l) = leaf.as_mut() {
+                        l.close(Inline::Link);
+                    }
+                }
+                _ => {}
+            },
+            Event::Text(t) => {
+                // Text with no paragraph: a tight list item's.
+                let l = leaf.get_or_insert_with(|| item_leaf(item.take(), a));
+                if l.image.is_some() && !matches!(l.kind, BlockKind::Code { .. }) {
+                    // The picture's alternative text.
+                    l.push(&t);
+                } else {
+                    if !t.trim().is_empty() {
+                        l.other = true;
+                    }
+                    l.push(&t);
+                }
+            }
+            Event::Code(t) => {
+                let l = leaf.get_or_insert_with(|| Leaf::new(BlockKind::Paragraph, a));
+                l.other = true;
+                l.open(Inline::Code);
+                l.push(&t);
+                l.close(Inline::Code);
+            }
+            Event::Html(t) | Event::InlineHtml(t) => {
+                let l = leaf.get_or_insert_with(|| Leaf::new(BlockKind::Html, a));
+                l.other = true;
+                l.push(&t);
+            }
+            Event::SoftBreak => {
+                if let Some(l) = leaf.as_mut() {
+                    l.push(" ");
+                }
+            }
+            Event::HardBreak => {
+                if let Some(l) = leaf.as_mut() {
+                    l.push("\n");
+                }
+            }
+            Event::Rule => {
+                let mut h = FxHasher::default();
+                BlockKind::Rule.hash(&mut h);
+                let base = h.finish();
+                let n = seen.entry(base).or_insert(0);
+                let id = base ^ (*n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+                *n += 1;
+                out.push(Block { id, kind: BlockKind::Rule, indent: indent(&lists), quote, text: Arc::from(""), spans: Arc::from([]), source: a..b, task_at: None });
+            }
+            Event::TaskListMarker(done) => {
+                // `[ ]` or `[x]`: the state's byte is the one after the bracket.
+                let state = Some((done, a + 1));
+                match (&mut item, leaf.as_mut()) {
+                    (Some((_, task)), _) => *task = state,
+                    (None, Some(l)) => {
+                        if let BlockKind::Item { task, .. } = &mut l.kind {
+                            *task = Some(done);
+                            l.task_at = Some(a + 1);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+    if let Some(l) = leaf.take() {
+        finish(l, src.len() as u32, 0, quote, &mut out, &mut seen);
+    }
+    out
+}
+
+/// The leaf of a paragraph or of text that starts: a list item's first one when an item is open.
+fn item_leaf(item: Option<(Option<u64>, Option<(bool, u32)>)>, at: u32) -> Leaf {
+    match item {
+        Some((number, task)) => {
+            let mut l = Leaf::new(BlockKind::Item { number, task: task.map(|t| t.0) }, at);
+            l.task_at = task.map(|t| t.1);
+            l
+        }
+        None => Leaf::new(BlockKind::Paragraph, at),
+    }
+}
+
+/// The edit that flips task item `block`'s state in `src` (the current text, which may have
+/// changed since the block was cut: the block of the same id is found in it): the byte that holds
+/// the state becomes `x` or a space. `None` when the block is not a task item or is no longer in
+/// the text.
+pub fn toggle_task(src: &str, block: &Block) -> Option<(Range<usize>, &'static str)> {
+    let BlockKind::Item { task: Some(done), .. } = block.kind else {
+        return None;
+    };
+    // Where the marker is now (a toggle is rare: the text is cut again to find it exactly).
+    let now = parse(src).into_iter().find(|b| b.id == block.id)?;
+    let at = now.task_at? as usize;
+    let c = src.as_bytes().get(at)?;
+    if !matches!(c, b' ' | b'x' | b'X') || src.as_bytes().get(at.wrapping_sub(1)) != Some(&b'[') {
+        return None;
+    }
+    Some((at..at + 1, if done { " " } else { "x" }))
+}
+
+// ── shown as rows ───────────────────────────────────────────────────────────────────────────
+
+/// How Markdown blocks look: the body's and code's text styles and the colours of the parts.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MdLook {
+    pub body: TextStyle,
+    pub mono: TextStyle,
+    /// Strong and emphasised text, links, inline code, struck and secondary text.
+    pub strong: u32,
+    pub emphasis: u32,
+    pub link: u32,
+    pub code: u32,
+    pub muted: u32,
+    /// A code block's background, a rule's and a quote's bar.
+    pub code_fill: u32,
+    pub rule: u32,
+}
+
+/// What a task item's checkbox does when pressed (the card flips the state in the Record's body).
+pub type TaskFn = Rc<dyn Fn(&mut World, &Block)>;
+
+/// The colour spans of a block's inline styles.
+fn colours(b: &Block, look: &MdLook) -> Option<crate::text::Spans> {
+    if b.spans.is_empty() {
+        return None;
+    }
+    let v: Vec<(Range<usize>, u32)> = b
+        .spans
+        .iter()
+        .map(|(r, s)| {
+            let c = match s {
+                Inline::Strong => look.strong,
+                Inline::Emphasis => look.emphasis,
+                Inline::Code => look.code,
+                Inline::Link => look.link,
+                Inline::Strike => look.muted,
+            };
+            (r.start as usize..r.end as usize, c)
+        })
+        .collect();
+    Some(Arc::from(v))
+}
+
+/// The size of a heading of level `n` against the body's.
+fn heading_scale(n: u8) -> f32 {
+    match n {
+        1 => 1.6,
+        2 => 1.4,
+        3 => 1.2,
+        4 => 1.1,
+        _ => 1.0,
+    }
+}
+
+impl World {
+    /// A label with fixed text and colour spans.
+    pub fn rich_label(&mut self, parent: NodeIdx, l: LayoutStyle, style: TextStyle, text: Arc<str>, spans: Option<crate::text::Spans>) -> NodeIdx {
+        let n = self.label(parent, l, style, "");
+        self.set_rich_text(n, text, spans);
+        n
+    }
+
+    /// A line of monospace text on a grid of cells (a code block's line): tabs to the next stop,
+    /// never wrapped.
+    pub fn mono_label(&mut self, parent: NodeIdx, l: LayoutStyle, style: TextStyle, text: &str) -> NodeIdx {
+        let n = self.label(parent, l, style, text);
+        if let Some(td) = self.rows.text.get_mut(&n) {
+            td.mono = Some(crate::text::Mono::default());
+        }
+        n
+    }
+
+    /// A body's blocks under `parent`, as a column of block rows (a short body in a card).
+    pub fn markdown(&mut self, parent: NodeIdx, l: LayoutStyle, blocks: &[Block], look: &MdLook, on_task: Option<TaskFn>) -> NodeIdx {
+        let col = self.node(parent, NodeKind::Box, LayoutStyle { dir: Dir::Column, gap: [0.0, look.body.size * 0.45], ..l }, Visual::NONE);
+        for b in blocks {
+            self.md_block(col, b, look, on_task.clone());
+        }
+        col
+    }
+
+    /// The rows of one block under `parent` (a column): text with colour spans, a code block's
+    /// monospace lines on its background, a list marker or a task's checkbox before an item's
+    /// text, a rule, a table row's cells, a picture shown by demand. Lists and quotes indent.
+    pub fn md_block(&mut self, parent: NodeIdx, b: &Block, look: &MdLook, on_task: Option<TaskFn>) -> NodeIdx {
+        let indent = b.indent.saturating_sub(1) as f32 * look.body.size * 1.2;
+        let mut row_l = LayoutStyle::row().w(Sizing::Fill(1.0)).gap(look.body.size * 0.4);
+        row_l.padding[0] = indent;
+        let row = self.node(parent, NodeKind::Box, row_l, Visual::NONE);
+        for _ in 0..b.quote.min(4) {
+            self.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fixed(3.0)).h(Sizing::Fill(1.0)), Visual { fill: look.rule, radius: 1.5, ..Visual::NONE });
+        }
+        let fill = LayoutStyle::default().w(Sizing::Fill(1.0));
+        match &b.kind {
+            BlockKind::Paragraph | BlockKind::Html => {
+                self.rich_label(row, fill, look.body, b.text.clone(), colours(b, look));
+            }
+            BlockKind::Heading(n) => {
+                let style = TextStyle { size: (look.body.size * heading_scale(*n)).round(), colour: look.strong, ..look.body };
+                let t = self.rich_label(row, fill, style, b.text.clone(), colours(b, look));
+                self.semantics(t, Semantics { role: Role::Label, name: Some(b.text.clone()), ..Default::default() });
+            }
+            BlockKind::Code { .. } => {
+                let frame = self.node(row, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(look.body.size * 0.5).clip(), Visual { fill: look.code_fill, radius: 4.0, ..Visual::NONE });
+                for line in b.text.split('\n') {
+                    self.mono_label(frame, LayoutStyle::default(), look.mono, line);
+                }
+            }
+            BlockKind::Item { number, task } => {
+                match task {
+                    Some(done) => {
+                        let mark = self.label(row, LayoutStyle::default(), TextStyle { colour: if *done { look.link } else { look.muted }, ..look.body }, if *done { "\u{2611}" } else { "\u{2610}" });
+                        self.semantics(mark, Semantics { role: Role::CheckBox, name: Some(b.text.clone()), checked: Some(*done), ..Default::default() });
+                        if let Some(f) = on_task {
+                            let block = b.clone();
+                            self.on_click(mark, crate::rows::Action::Fn(Rc::new(move |w: &mut World, _| f(w, &block))));
+                        }
+                    }
+                    None => {
+                        let marker: Arc<str> = match number {
+                            Some(k) => Arc::from(format!("{k}.")),
+                            None => Arc::from("\u{2022}"),
+                        };
+                        self.label(row, LayoutStyle::default(), TextStyle { colour: look.muted, ..look.body }, &marker);
+                    }
+                }
+                let style = match task {
+                    Some(true) => TextStyle { colour: look.muted, ..look.body },
+                    _ => look.body,
+                };
+                self.rich_label(row, fill, style, b.text.clone(), colours(b, look));
+            }
+            BlockKind::Rule => {
+                self.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(1.0)), Visual { fill: look.rule, ..Visual::NONE });
+            }
+            BlockKind::TableRow { head, cells } => {
+                let style = if *head { TextStyle { colour: look.strong, ..look.body } } else { look.body };
+                for r in cells.iter() {
+                    let t: Arc<str> = Arc::from(b.text.get(r.start as usize..r.end as usize).unwrap_or(""));
+                    self.label(row, fill, style, &t);
+                }
+            }
+            BlockKind::Image { source } => {
+                let n = self.image_source(row, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fit), Visual::NONE, source, 16 << 20, crate::image::ImageFit::Contain);
+                self.semantics(n, Semantics { role: Role::Image, name: Some(b.text.clone()), ..Default::default() });
+            }
+        }
+        row
+    }
+}
+
+impl World {
+    /// A long body's blocks as a measured virtual list (`02c` §7.2 "Long documents", C-17): only
+    /// the blocks near the viewport have rows; a row is made again only when the block at its
+    /// index changes (its id), so an edit rebuilds the blocks it changed. Heights are estimated
+    /// from a block's length until it is laid out, corrections anchored.
+    pub fn markdown_list(&mut self, parent: NodeIdx, l: LayoutStyle, v: Visual, blocks: crate::reactive::Signal<Arc<[Block]>>, look: MdLook, on_task: Option<TaskFn>) -> NodeIdx {
+        use crate::reactive::RtExt;
+        let line = (look.body.size * look.body.line_height).ceil();
+        let est = estimate(line);
+        let now: Arc<[Block]> = self.peek(blocks).unwrap_or_else(|| Arc::from([]));
+        let first = now.clone();
+        let est_now = move |i: u32| first.get(i as usize).map_or(line, |b| est(b));
+        let build: crate::list::RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index| {
+            let row = w.owner_node(list, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).pad(look.body.size * 0.2), Visual::NONE);
+            let block = w.memo(move |w| {
+                let i = w.get(index) as usize;
+                w.get(blocks).get(i).cloned()
+            });
+            let on_task = on_task.clone();
+            w.effect(move |w| {
+                if let Some(b) = w.read(block) {
+                    w.md_block(row, &b, &look, on_task.clone());
+                }
+            });
+            row
+        });
+        let list = self.list(parent, l, v, crate::list::ListDef { count: now.len() as u32, row_h: line * 2.0, estimate: Some(&est_now) }, build);
+        // The count, and the estimates of blocks not laid out yet, follow the blocks.
+        self.effect(move |w| {
+            let b = w.get(blocks);
+            w.set_list_count(list, b.len() as u32);
+            let est = estimate(line);
+            let b2 = b.clone();
+            w.set_list_estimate(list, Rc::new(move |i: u32| b2.get(i as usize).map_or(line, |b| est(b))));
+        });
+        list
+    }
+}
+
+/// A block's height before it is laid out: its lines at about 70 characters each.
+fn estimate(line: f32) -> impl Fn(&Block) -> f32 + Clone {
+    move |b: &Block| {
+        let lines = match &b.kind {
+            BlockKind::Code { .. } => b.text.lines().count().max(1) as f32 + 1.0,
+            BlockKind::Rule => 1.0,
+            BlockKind::Image { .. } => 8.0,
+            _ => (b.text.chars().count() as f32 / 70.0).ceil().max(1.0),
+        };
+        lines * line + line * 0.5
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kinds(blocks: &[Block]) -> Vec<String> {
+        blocks
+            .iter()
+            .map(|b| match &b.kind {
+                BlockKind::Paragraph => format!("p:{}", b.text),
+                BlockKind::Heading(n) => format!("h{n}:{}", b.text),
+                BlockKind::Code { lang } => format!("code({}):{}", lang.as_deref().unwrap_or(""), b.text),
+                BlockKind::Item { number, task } => format!("item({number:?},{task:?},{}):{}", b.indent, b.text),
+                BlockKind::Rule => "rule".into(),
+                BlockKind::TableRow { head, cells } => format!("row({head},{}):{}", cells.len(), b.text),
+                BlockKind::Image { source } => format!("img({source}):{}", b.text),
+                BlockKind::Html => format!("html:{}", b.text),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn blocks_of_a_body() {
+        let src = "# Title\n\nSome *soft* and **strong** text with `code` and a [link](x).\n\n- one\n- [ ] two\n- [x] three\n\n1. first\n2. second\n\n```rust\nfn main() {}\n```\n\n---\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n![a cat](cat.png)\n";
+        let blocks = parse(src);
+        assert_eq!(
+            kinds(&blocks),
+            vec![
+                "h1:Title",
+                "p:Some soft and strong text with code and a link.",
+                "item(None,None,1):one",
+                "item(None,Some(false),1):two",
+                "item(None,Some(true),1):three",
+                "item(Some(1),None,1):first",
+                "item(Some(2),None,1):second",
+                "code(rust):fn main() {}",
+                "rule",
+                "row(true,2):a\tb",
+                "row(false,2):1\t2",
+                "img(cat.png):a cat",
+            ]
+        );
+        let p = &blocks[1];
+        let styled: Vec<(&str, Inline)> = p.spans.iter().map(|(r, s)| (&p.text[r.start as usize..r.end as usize], *s)).collect();
+        assert_eq!(styled, vec![("soft", Inline::Emphasis), ("strong", Inline::Strong), ("code", Inline::Code), ("link", Inline::Link)]);
+        // Every block knows where it is in the source.
+        assert!(src[blocks[7].source.start as usize..blocks[7].source.end as usize].starts_with("```rust"));
+    }
+
+    /// An edit gives a new id only to the block it changed; equal blocks get different ids.
+    #[test]
+    fn ids_are_stable_across_edits() {
+        let a = parse("One.\n\nTwo.\n\nThree.\n\nTwo.\n");
+        let b = parse("One.\n\nTwo!\n\nThree.\n\nTwo.\n");
+        assert_eq!(a.len(), 4);
+        assert_ne!(a[1].id, a[3].id, "equal blocks, different ids");
+        assert_eq!(a[0].id, b[0].id);
+        assert_ne!(a[1].id, b[1].id, "the edited block");
+        assert_eq!(a[2].id, b[2].id);
+    }
+
+    /// A task item's state is flipped in the source, in place.
+    #[test]
+    fn a_task_is_toggled_in_the_source() {
+        let src = "- [ ] buy milk\n- [x] call\n";
+        let blocks = parse(src);
+        let (r, s) = toggle_task(src, &blocks[0]).expect("a task");
+        let mut t = src.to_string();
+        t.replace_range(r, s);
+        assert_eq!(t, "- [x] buy milk\n- [x] call\n");
+        let (r, s) = toggle_task(src, &blocks[1]).expect("a task");
+        let mut t = src.to_string();
+        t.replace_range(r, s);
+        assert_eq!(t, "- [ ] buy milk\n- [ ] call\n");
+    }
+
+    /// Nested lists indent; quotes count their depth.
+    #[test]
+    fn nesting() {
+        let blocks = parse("- a\n  - b\n    - c\n\n> quoted\n> > deeper\n");
+        let ind: Vec<(u8, u8)> = blocks.iter().map(|b| (b.indent, b.quote)).collect();
+        assert_eq!(ind, vec![(1, 0), (2, 0), (3, 0), (0, 1), (0, 2)]);
+    }
+}

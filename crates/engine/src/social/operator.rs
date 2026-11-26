@@ -92,6 +92,57 @@ impl Engine {
         }
     }
 
+    /// Whether this Cell has any social or peer state its workers could act on: contacts,
+    /// conversations with peers, a roster (paired devices, pickup points), mailboxes and their work,
+    /// queued deliveries and publications, saved searches, contact queries, received reports,
+    /// gossip, or cached public documents. A
+    /// Cell with none has nothing for those workers until something creates such state, and
+    /// whatever does announces a change (an action, a received message): they wait for it instead
+    /// of looking on a timer.
+    ///
+    /// # Errors
+    /// The database could not be read.
+    pub async fn social_has_work(&self) -> Result<bool, EngineError> {
+        const QUERY: &str = concat!(
+            "SELECT EXISTS(SELECT 1 FROM record_extension WHERE namespace=?)",
+            " OR EXISTS(SELECT 1 FROM organ_contact)",
+            " OR EXISTS(SELECT 1 FROM social_document)",
+            " OR EXISTS(SELECT 1 FROM social_publication_job)",
+            " OR EXISTS(SELECT 1 FROM social_private_outbox)",
+            " OR EXISTS(SELECT 1 FROM social_private_destination)",
+            " OR EXISTS(SELECT 1 FROM social_mailbox_pin)",
+            " OR EXISTS(SELECT 1 FROM social_session_peer)",
+            " OR EXISTS(SELECT 1 FROM social_peer_work)",
+            " OR EXISTS(SELECT 1 FROM social_pickup_work)",
+            " OR EXISTS(SELECT 1 FROM social_subscription_job)",
+            " OR EXISTS(SELECT 1 FROM social_ask_query)",
+            " OR EXISTS(SELECT 1 FROM social_reply_route)",
+            " OR EXISTS(SELECT 1 FROM social_message_work)",
+            " OR EXISTS(SELECT 1 FROM social_message_event)",
+            " OR EXISTS(SELECT 1 FROM social_report_work)",
+            " OR EXISTS(SELECT 1 FROM social_received_report)",
+            " OR EXISTS(SELECT 1 FROM social_gossip_item)",
+            " OR EXISTS(SELECT 1 FROM social_gossip_forward)",
+            " OR EXISTS(SELECT 1 FROM social_owner_control)",
+            " OR EXISTS(SELECT 1 FROM social_posting_authority)",
+            " OR EXISTS(SELECT 1 FROM social_profile_authority)",
+            " OR EXISTS(SELECT 1 FROM social_service_envelope)",
+            " OR EXISTS(SELECT 1 FROM mailbox_registration)",
+            " OR EXISTS(SELECT 1 FROM mailbox_outbox)",
+            " OR EXISTS(SELECT 1 FROM mailbox_inbox)",
+            " OR EXISTS(SELECT 1 FROM mailbox_request)",
+            " OR EXISTS(SELECT 1 FROM mail_left)",
+            " OR EXISTS(SELECT 1 FROM peer_delivery)",
+            // A roster: devices paired, or pickup points where this Organ's mail waits.
+            " OR EXISTS(SELECT 1 FROM organ_roster)",
+        );
+        let found: bool = store::sqlx::query_scalar(QUERY)
+            .bind(nucleus::social::requests::PARTICIPANTS_NAMESPACE)
+            .fetch_one(&self.store.pool)
+            .await?;
+        Ok(found)
+    }
+
     pub fn social_worker_completed(&self, worker: Worker, succeeded: bool) {
         if let Ok(mut workers) = self.social_workers.lock() {
             let entry = workers.entry(worker.name()).or_default();

@@ -97,12 +97,38 @@ benchmarks are ignored tests, run under the measuring lock:
 
 ## Next steps, in order
 
-1. Run `cargo test -p lince-cell` and `cargo check -p transport --features axum`; fix what fails.
-2. Typing through the adapter is measured (DECISIONS-BUS "The adapter round" 6: keystroke to
+1. The Cell at rest (below): measure after the change under the lock, commit with the figures,
+   then check lince-next's whole process at rest with the Program (target: under 5 wake-ups a
+   second).
+2. `cargo clippy` of crates that depend on the engine stops in `engine/src/file_sync/directory.rs`
+   (check mode only): clippy replaces `RUSTC_WORKSPACE_WRAPPER`, so the
+   `-Zhigher-ranked-assumptions` workaround (rust-lang/rust#110338) is not applied. Make that
+   spawn's future `Send` without it (box the tick as a `Send` future) and look for the next stop.
+3. A document's first read after an open (DECISIONS-BUS D1.4: about 100 ms for 220 changes,
+   debug): in the working tree, `AcceptedDoc::from_trusted_parts` imports the stored snapshot and
+   every operation logged after it together and validates and measures once, instead of one
+   candidate per operation. Measure with `transport/tests/journal_open.rs`
+   (`measure_loading_a_document_with_operations_after_its_snapshot`: both ways on the same data,
+   round robin; `measure_opening_the_journal_after_a_session_of_text_edits`: the first read with
+   the engine's spans), then commit. Storing the history measurement with the snapshot (the
+   earlier plan) would remove what remains of the snapshot's own validation.
+4. The ontology's board queries and fields 36–44 (crates/next/HANDOFF.md, the adapter's next
+   steps); Boards also show `definition` (Definitions), which needs an id of its own.
+5. Run `cargo test -p lince-cell` and `cargo check -p transport --features axum`; fix what fails.
+6. Typing through the adapter is measured (DECISIONS-BUS "The adapter round" 6: keystroke to
    journaled p50 about 6 ms, to applied 18 ms on a 100 KB body, debug); remeasure after changes.
-3. When the owner's priority allows: coalesce body persistence (above), then D8.
-4. A document's first load measures its whole history (about 100 ms for 220 changes, debug): store
-   the measurement with the snapshot so the first edit after an open does not pay it.
+7. When the owner's priority allows: coalesce body persistence (above), then D8.
+
+## The Cell at rest (25 November)
+
+Decisions and figures: DECISIONS-BUS "The Cell at rest". The Cell's polling workers keep their
+periods while they have anything to act on and wait for a change otherwise (`cell::pace`); the
+table there lists every worker whose timing changed and what bounds its delay. The measurement:
+`crates/cell/tests/idle.rs` (ignored; build with `test -p lince-cell --test idle --no-run`, then
+under the lock run it inside the development shell with `LINCE_DISCOVERY_INTERNET=0` and
+`LINCE_IDLE_DATA=~/.local/share/lince-next/dev/cell`; it copies that Cell first). Tests:
+`cell::pace` (a resting worker passes again within a second of a change; one with work keeps its
+period) and `fiote::tests::a_resting_assignment_worker_reads_a_new_fact_within_a_second`.
 
 ## The terminal's backend side (25 November)
 
@@ -143,7 +169,12 @@ normal; `None` inherits the caller's). `Program` also takes `command` (run by `$
 controlling terminal checked through `/proc/<pid>/stat`, resize and input, hang-up, cancel, a
 program that cannot start, the environment's rules); lince-next `adapter::terminal` 6 tests
 (output and the exit notice after it, variables and directory, resize, keys, close hangs up,
-a program that cannot start). Measurements: below, once taken.
+a program that cannot start). Measured (DECISIONS-BUS "The terminal's backend side" 5, under the
+lock, 25 November): key to echo in the grid p50 0.08 ms, p95 0.37–0.48 ms paced at 33 ms
+(0.015–0.019 ms back to back); `seq 1 1000000` 23–26 MB/s with the process's peak resident
+growth 0–124 KiB after the first round's 4 MiB of allocator warm-up; 10 idle terminals 0.00
+wake-ups/s and no CPU; starting a program 0.99 ms with another thread stalled 0.018 ms, against
+33.7 ms and a 30.7 ms stall for a fork with 1 GiB touched.
 
 **Build, test, measure.**
 

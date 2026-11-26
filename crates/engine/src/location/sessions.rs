@@ -138,6 +138,7 @@ impl Engine {
                     challenges: VecDeque::new(),
                 },
             );
+            self.location.activity.notify_one();
             if lease.settings.source_node_id == node {
                 state.sources.insert(
                     record.clone(),

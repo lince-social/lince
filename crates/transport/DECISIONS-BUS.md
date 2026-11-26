@@ -396,6 +396,76 @@ S9 (keys reach the program by a non-blocking write).
    that cannot start (its shell missing, its directory missing) says why in the terminal and
    ends with 127 (not found) or 126.
 
+5. **Measured** (25 November 20:16–20:18, under the measuring lock after a 30 s quiet wait;
+   lince-next's test build with the Program's frame-path overrides (components and content at
+   opt-level 3), transport at opt-level 0; load average 5.3–6.6 with the owner's Lince using about
+   2.6 cores at nice 0, package 90–92 °C, 2.6–3.3 GHz; `target/next-backend/measure/terminal-1`):
+
+   | Figure | Result |
+   | --- | --- |
+   | Key to its echo in the grid (`cat`, the line discipline echoes), paced at 33 ms: p50 / p95 / max, three rounds of 298 keys | 0.082 / 0.371 / 5.6 ms; 0.079 / 0.375 / 3.6 ms; 0.086 / 0.483 / 2.3 ms |
+   | The same back to back | 0.016 / 0.041 / 1.1 ms; 0.019 / 0.036 / 0.44 ms; 0.015 / 0.027 / 0.26 ms |
+   | `seq 1 1000000` (7.9 MB through the terminal) from the program's start to the exit notice parsed | 324, 340, 301 ms = 24.3, 23.2, 26.2 MB/s (about 3 M lines/s) |
+   | Peak resident growth of the whole process over that flood | 4,104 KiB (the first round: two threads' first allocations), 0 and 124 KiB |
+   | 10 terminals with the user's interactive shell at its prompt, 10 s after they settle, three runs: wake-ups and CPU of the readers, writers, Content's emulators and the shells | 0.00 wake-ups/s and 0.000 % of a core, each, every run |
+   | Starting a program with 1 GiB of this process touched, six rounds each: the call, and the longest stall of another thread writing its own memory | `posix_spawn` 0.99 ms [0.71–9.3, the first cold], stall 0.018 ms [0.012–0.025]; `portable-pty`'s fork 33.7 ms [28.7–39.5], stall 30.7 ms [25.6–36.5] |
+
+   The echo's path crosses four threads (the writer, the kernel's line discipline, the reader,
+   the emulator); paced keys pay for cores waking from idle, back-to-back keys do not. A fork
+   would stall the Stage for about two frames at 60 Hz at every terminal opened.
+
+## The Cell at rest (25 November)
+
+The owner's priority is the least CPU and energy; the Program measured the whole of lince-next's
+idle cost in the backend (about 309 wake-ups a second). `crates/cell/tests/idle.rs` opens a Cell
+as lince-next does (four runtime workers named `backend`), with no interface and no peers, on a
+copy of the development Cell (and on a new one), and reports wake-ups and CPU by thread and the
+SQL statements run at rest (counted through sqlx's statement events).
+
+Before: 432–450 wake-ups a second (`backend` 261–277, `sqlx-sqlite-wor` 169–174), 19.6–21.8 ms
+of CPU a second, 46.8 statements a second, no data change and no fact. The statements came from
+workers polling on fixed periods whatever their work: Fiote's assignment and activation worker
+every second (a fact scan, concept lookups, two activation queries, and its queue file written
+each time), the contact-query worker every second (an expiry `UPDATE`, a write each second), the
+evidence-query and location workers every second (in memory), and eight workers every 5 s (the
+social cache cleanup — fifteen `DELETE`s in one write transaction —, mail, private delivery and
+pickup, gossip, saved searches, transfers, blob copies, plugin sync).
+
+1. **A worker with something to act on keeps its period; one with nothing waits for a change**
+   (`cell::pace::rest`). The periods, the passes and their order are unchanged whenever there is
+   anything a worker could act on, so a Cell with contacts, peers or queued work behaves as it
+   did. With nothing, a worker rests until the Cell's data changes
+   (`watch_general_query_changes`) and passes again 250 ms after it (100 ms for evidence
+   queries): every way such work can arrive announces a change — an action (one without facts
+   notifies), a fact, a private message received (`social_receive_private` notifies), a contact
+   query or evidence query queued. It still looks every 5 minutes (`IDLE_CEILING`) in case
+   something gave it work without announcing it. Nothing is backed off: work with a due time
+   (a contact query's deadline, a retry, a periodic pull, a location session's expiry) exists only
+   while its worker is on its period.
+2. **What "something to act on" is**, per worker:
+
+   | Worker | Period, as before | It has something while | Wakes at rest on |
+   | --- | --- | --- | --- |
+   | Social publication (authorizations, admissions, messages, publishing, reports, cache cleanup) | 5 s | the Cell has any social or peer state (`Engine::social_has_work`: contacts, conversations with peers, a roster, mailboxes and their work, queued deliveries and publications, saved searches, contact queries, reports, gossip, cached public documents) | a change |
+   | Private delivery and route refresh | 5 s | the same | a change (it did not wake on changes before) |
+   | Private mailbox pickup | 5 s | the same | a change (idem) |
+   | Gossip | 5 s | the same | a change |
+   | Contact queries | 1 s | the same | a change |
+   | Saved searches | 5 s | the same | a change |
+   | Mail (saved mail retries, own mail collection) | 5 s | the same | a change |
+   | Evidence queries | 1 s | a query is queued, running or kept (`trust_requests_pending`) | a change (queuing one announces it) |
+   | Transfers (deliveries, commands, pulls, attestations; periodic pulls) | 5 s | an active reference, or a delivery, command, pull or attestation queued or failed | a change |
+   | Fiote assignments and activations | 1 s | an assignment is queued or running, an activation is running or was started, or facts were read | a new fact, a change, or the Host (an assignment retried, a connection configured) |
+   | Location | 1 s | a session, source request or invitation exists | the Engine's `location_activity` signal at each added |
+   | Blob copies | 5 s | a transfer is unsettled or a step is in flight | the blob service's own change signal (as before) |
+   | Plugin sync | 5 s poll | — | sleeps until the next binding is due (5 s to 5 minutes), or a change |
+   | Wire supervisor | 30 s retry | the wire could not be bound | settings changes and the Organ's facts (as before) |
+
+   Unchanged: the sync runner (its catch-up interval, at least 5 s), presence (already event
+   driven), Claim recipes (already scheduled at their next refresh), the heartbeat (60 s).
+3. **Fiote no longer writes its queue file each second**: with nothing new and nothing to move
+   on, a pass reads the fact cursor and returns.
+
 ## Not built in this round
 
 - **Relation views (C13).** A watch with `window: None` and a summary field mask already sends every
@@ -405,6 +475,16 @@ S9 (keys reach the program by a non-blocking write).
 - **D8, remeasurement** in an optimised build under the measuring lock.
 
 ## Failures found that predate package D (left for the owner)
+
+- `lince-cell` tests (first run of the Cell's library tests in this checkout, 25 November):
+  `fiote::tests::activation_restart_preserves_pending_and_interrupts_running_without_replaying`
+  expects a queued activation to be `waiting` for a connection after the Host is reopened, and
+  finds it `running`: since 9972f694 (10 November) the credential store keeps keys in files under
+  the Host's directory, so the reopened Host finds the fixture's key and dispatches it.
+  `fiote::tests::local_thread_runs_tools_and_persists_attributed_replies_with_session_isolation`
+  counts 3 messages in the thread where it expects 2. Each fails 10 runs of 10 on its own, with
+  the same assertion; neither starts the workers changed on 25 November (the test's Host never
+  spawns the assignment worker, and `activation_tick` kept its logic).
 
 - `protein` test `entries_and_rules::recurrences::an_applied_date_leaves_the_pending_inbox` fails
   with "an applied date points at the change it made": after `ApplyRecurrenceOccurrence`, the

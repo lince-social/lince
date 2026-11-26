@@ -35,6 +35,7 @@ pub mod isolated;
 pub mod location;
 pub mod organ;
 pub mod owner_backup;
+mod pace;
 pub mod social_host;
 pub mod speech;
 pub mod sync_runner;

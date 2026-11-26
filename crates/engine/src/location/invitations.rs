@@ -85,6 +85,7 @@ impl Engine {
                 deadline,
             },
         );
+        self.location.activity.notify_one();
         Ok(
             json!({"invitation":invitation,"reference":reference,"remaining_millis":remaining.as_millis() as u64,"notice":"This reference does not grant Record access or override location exclusions. Review the ordinary private conversation before sending it."}),
         )

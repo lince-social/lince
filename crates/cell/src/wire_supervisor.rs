@@ -39,6 +39,9 @@ pub fn spawn(state: CellRuntime, key_dir: std::path::PathBuf) -> tokio::task::Jo
         let mut retry = tokio::time::interval(std::time::Duration::from_secs(30));
         retry.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
+            // Settings changes and the Organ's facts wake it; the retry is for a wire that could
+            // not be bound, so a bound wire never wakes it on a timer.
+            let unbound = state.wire.read().await.is_none();
             tokio::select! {
                 received = bus.recv() => match received {
                     Ok(fact) => {
@@ -53,7 +56,7 @@ pub fn spawn(state: CellRuntime, key_dir: std::path::PathBuf) -> tokio::task::Jo
                     Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
                 },
                 changed = config.changed() => { if changed.is_err() { break } },
-                _ = retry.tick() => {},
+                _ = retry.tick(), if unbound => {},
             }
             let wanted = match discovery_of(&state.store).await {
                 Ok(wanted) => wanted,

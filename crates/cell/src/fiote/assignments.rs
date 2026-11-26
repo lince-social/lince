@@ -71,22 +71,43 @@ impl Host {
 
     pub fn spawn_assignments(self: &Arc<Self>) -> tokio::task::JoinHandle<()> {
         let weak = Arc::downgrade(self);
+        let mut facts = self.engine.subscribe();
+        let mut changes = self.engine.watch_general_query_changes();
+        let wake = self.assignment_wake.clone();
         tokio::spawn(async move {
-            let mut tick = tokio::time::interval(std::time::Duration::from_secs(1));
+            // While work is in flight the queue is looked at every second, as before. With none it
+            // waits: new facts assign work, actions queue activations (a change), and the Host wakes
+            // it for the rest (crate::pace).
             loop {
-                tick.tick().await;
                 let Some(host) = weak.upgrade() else { break };
-                if let Err(error) = host.assignment_tick().await {
-                    tracing::warn!(%error, "Fiote assignment dispatch failed");
+                let mut busy = 0;
+                match host.assignment_tick().await {
+                    Ok(active) => busy += usize::from(active),
+                    Err(error) => tracing::warn!(%error, "Fiote assignment dispatch failed"),
                 }
-                if let Err(error) = host.activation_tick().await {
-                    tracing::warn!(%error, "Fiote activation dispatch failed");
+                match host.activation_tick().await {
+                    Ok(active) => busy += usize::from(active),
+                    Err(error) => tracing::warn!(%error, "Fiote activation dispatch failed"),
                 }
+                drop(host);
+                let rest = if busy > 0 { std::time::Duration::from_secs(1) } else { crate::pace::IDLE_CEILING };
+                let woken = tokio::select! {
+                    received = facts.recv() => !matches!(received, Err(tokio::sync::broadcast::error::RecvError::Closed)),
+                    changed = changes.changed() => changed.is_ok(),
+                    () = wake.notified() => true,
+                    () = tokio::time::sleep(rest) => continue,
+                };
+                if !woken {
+                    break;
+                }
+                // What comes together is one pass.
+                tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+                while facts.try_recv().is_ok() {}
             }
         })
     }
 
-    pub(super) async fn assignment_tick(&self) -> Result<(), String> {
+    pub(super) async fn assignment_tick(&self) -> Result<bool, String> {
         self.engine
             .access_scope(true, async {
                 self.assignment_tick_inner()
@@ -97,7 +118,9 @@ impl Host {
             .map_err(|e| e.to_string())
     }
 
-    async fn assignment_tick_inner(&self) -> Result<(), String> {
+    /// Takes new assignments from the facts after the cursor and moves the queue on; whether work
+    /// is in flight (facts were read, or entries are queued or running).
+    async fn assignment_tick_inner(&self) -> Result<bool, String> {
         let mut queue = self.assignments.lock().await;
         let facts: Vec<(i64, String)> = store::sqlx::query_as(
             "SELECT rowid, uid FROM fact WHERE rowid > ? ORDER BY rowid LIMIT 256",
@@ -106,6 +129,11 @@ impl Host {
         .fetch_all(&self.engine.store.pool)
         .await
         .map_err(|e| e.to_string())?;
+        // Nothing new and nothing to move on: nothing to read or save.
+        if facts.is_empty() && !queue.entries.iter().any(|entry| matches!(entry.state.as_str(), "queued" | "waiting" | "running")) {
+            return Ok(false);
+        }
+        let scanned = !facts.is_empty();
         let predicate = store::concepts::resolve(&self.engine.store.pool, "assigned-to")
             .await
             .map_err(|e| e.to_string())?;
@@ -336,7 +364,9 @@ impl Host {
                     .map_err(|e| e.to_string())?;
             }
         }
-        save(&self.directory.join("assignments.json"), &*queue)
+        save(&self.directory.join("assignments.json"), &*queue)?;
+        // Waiting entries are not work: configuring their connection wakes the worker.
+        Ok(scanned || queue.entries.iter().any(|entry| matches!(entry.state.as_str(), "queued" | "running")))
     }
 
     pub(super) async fn retry_assignment(&self, record: &str, thread: &str) -> Result<(), String> {
@@ -351,7 +381,9 @@ impl Host {
             .ok_or("No assignment owns this thread.")?;
         entry.state = "queued".into();
         entry.detail.clear();
-        save(&self.directory.join("assignments.json"), &*queue)
+        save(&self.directory.join("assignments.json"), &*queue)?;
+        self.assignment_wake.notify_one();
+        Ok(())
     }
 
     pub(super) async fn task_sessions(&self, record: &str) -> Result<Vec<TaskSession>, String> {

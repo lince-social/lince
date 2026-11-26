@@ -59,6 +59,9 @@ pub(crate) struct Runtime {
     state: tokio::sync::Mutex<State>,
     mutation: tokio::sync::Mutex<()>,
     observers: Mutex<HashMap<(String, String), String>>,
+    /// Signalled when a session, source request or invitation is added: the Cell's location
+    /// worker waits for it while there is none, instead of ticking.
+    activity: tokio::sync::Notify,
 }
 
 #[derive(Default)]
@@ -1069,6 +1072,7 @@ impl Engine {
                         renewed: Instant::now(),
                     },
                 );
+                self.location.activity.notify_one();
                 Ok(json!({"awaiting_local_approval":true}))
             }
             PeerRequest::ApproveSource {
@@ -1381,6 +1385,18 @@ impl Engine {
     pub async fn location_device_unavailable(&self) {
         let sources=self.location_sources().await;
         self.location_device_unavailable_for(&sources).await;
+    }
+
+    /// Whether location has nothing to keep up: no session, source request or invitation.
+    pub async fn location_idle(&self) -> bool {
+        let state = self.location.state.lock().await;
+        state.sessions.is_empty() && state.sources.is_empty() && state.invitations.is_empty()
+    }
+
+    /// Waits until a session, source request or invitation is added; at once when one was added
+    /// since the last wait.
+    pub async fn location_activity(&self) {
+        self.location.activity.notified().await;
     }
 }
 

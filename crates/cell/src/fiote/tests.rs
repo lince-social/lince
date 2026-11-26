@@ -3524,3 +3524,46 @@ async fn subscription_sse_runs_lince_tools_and_retains_the_exchange_for_the_next
     );
     server.await.unwrap();
 }
+
+/// The assignment worker rests while nothing is assigned, writing nothing, and acts on a new fact
+/// within about a second: a pass that reads facts saves the queue. A fact a peer's sync brings
+/// arrives the same way, through the Engine's facts.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_resting_assignment_worker_reads_a_new_fact_within_a_second() {
+    let engine = Arc::new(Engine::open_memory().await.unwrap());
+    let directory = tempfile::tempdir().unwrap();
+    let host = Arc::new(Host::open(engine.clone(), directory.path().join("settings")).await.unwrap());
+    let worker = host.spawn_assignments();
+    let queue = directory.path().join("settings").join("assignments.json");
+    let modified = || std::fs::metadata(&queue).and_then(|m| m.modified()).ok();
+    // The first pass reads the facts that exist; then the worker rests.
+    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    let rested = modified();
+    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    assert_eq!(modified(), rested, "at rest the worker writes nothing");
+    let created = std::time::Instant::now();
+    engine
+        .act(
+            Action::CreateRecord {
+                slug: None,
+                kind: RecordKind::Plain,
+                head: "New work".into(),
+                body: String::new(),
+                quantity: 0.0,
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    let mut read = None;
+    while created.elapsed() < std::time::Duration::from_secs(3) {
+        if modified() != rested {
+            read = Some(created.elapsed());
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let read = read.expect("the new fact was read");
+    assert!(read < std::time::Duration::from_secs(1), "{read:?}");
+    worker.abort();
+}

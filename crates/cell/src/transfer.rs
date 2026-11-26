@@ -451,27 +451,49 @@ pub async fn receive_command(
 
 pub fn spawn_worker(state: CellRuntime) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
-        let mut interval = tokio::time::interval(Duration::from_secs(5));
-        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        // Every 5 s while there is anything to deliver, pull or retry, as before; with nothing it
+        // waits for a change (crate::pace): whatever queues transfer work announces one.
+        let mut changes = state.engine.watch_general_query_changes();
         loop {
-            interval.tick().await;
-            if let Err(error) = enqueue_periodic_pulls(&state).await {
-                tracing::warn!(%error, "cannot schedule periodic Transfer pulls");
+            let active = transfers_pending(&state).await;
+            if active {
+                if let Err(error) = enqueue_periodic_pulls(&state).await {
+                    tracing::warn!(%error, "cannot schedule periodic Transfer pulls");
+                }
+                if let Err(error) = drain_envelopes(&state).await {
+                    tracing::warn!(%error, "Transfer envelope drain failed");
+                }
+                if let Err(error) = drain_commands(&state).await {
+                    tracing::warn!(%error, "Transfer command drain failed");
+                }
+                if let Err(error) = drain_pulls(&state).await {
+                    tracing::warn!(%error, "Transfer pull drain failed");
+                }
+                if let Err(error) = drain_application_attestations(&state).await {
+                    tracing::warn!(%error, "Transfer application attestation drain failed");
+                }
             }
-            if let Err(error) = drain_envelopes(&state).await {
-                tracing::warn!(%error, "Transfer envelope drain failed");
-            }
-            if let Err(error) = drain_commands(&state).await {
-                tracing::warn!(%error, "Transfer command drain failed");
-            }
-            if let Err(error) = drain_pulls(&state).await {
-                tracing::warn!(%error, "Transfer pull drain failed");
-            }
-            if let Err(error) = drain_application_attestations(&state).await {
-                tracing::warn!(%error, "Transfer application attestation drain failed");
+            if !crate::pace::rest(&mut changes, active.then_some(Duration::from_secs(5)), Duration::from_millis(250)).await {
+                break;
             }
         }
     })
+}
+
+/// Whether the worker has anything it could act on: an active reference (pulled every minute), or
+/// a delivery, command, pull or attestation queued or failed (retried at its time). On a failed
+/// read it behaves as before.
+async fn transfers_pending(state: &CellRuntime) -> bool {
+    store::sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(SELECT 1 FROM transfer_remote_reference WHERE state = 'active')
+             OR EXISTS(SELECT 1 FROM transfer_delivery_outbox WHERE status IN ('queued', 'failed'))
+             OR EXISTS(SELECT 1 FROM transfer_delivery_pull_request WHERE status IN ('queued', 'failed'))
+             OR EXISTS(SELECT 1 FROM transfer_application_attestation_outbox WHERE status IN ('queued', 'failed'))
+             OR EXISTS(SELECT 1 FROM transfer_remote_command WHERE direction = 'outgoing' AND status IN ('queued', 'failed'))",
+    )
+    .fetch_one(&state.store.pool)
+    .await
+    .unwrap_or(true)
 }
 
 async fn enqueue_periodic_pulls(state: &CellRuntime) -> Result<(), String> {

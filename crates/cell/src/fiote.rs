@@ -114,6 +114,9 @@ pub struct Host {
     refresh_locks: Arc<Mutex<HashMap<String, Arc<Mutex<()>>>>>,
     catalog: Arc<fiote::adapters::Catalog>,
     connections: Arc<Mutex<HashMap<String, connections::Opened>>>,
+    /// Wakes the assignment and activation worker for work that announces no change in the data
+    /// (an assignment retried or stopped, a connection configured).
+    assignment_wake: Arc<tokio::sync::Notify>,
 }
 
 impl Host {
@@ -146,6 +149,7 @@ impl Host {
             refresh_locks: Default::default(),
             catalog: Arc::new(fiote::adapters::Catalog::load(&directory).await?),
             connections: Default::default(),
+            assignment_wake: Default::default(),
             engine,
             directory,
             running: Default::default(),
@@ -392,6 +396,8 @@ impl Host {
             self.credentials
                 .put(credentials::slot(&settings), key)
                 .await?;
+            // Activations waiting for this connection can start.
+            self.assignment_wake.notify_one();
         }
         if self.catalog.method(&settings)?.kind != fiote::adapters::AuthKind::None
             && self

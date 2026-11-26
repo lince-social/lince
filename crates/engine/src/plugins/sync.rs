@@ -128,19 +128,28 @@ impl Engine {
 
     pub fn start_plugin_sync(self: Arc<Self>) -> tokio::task::JoinHandle<()> {
         tokio::spawn(async move {
-            let mut interval = tokio::time::interval(Duration::from_secs(5));
-            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            // It sleeps until the next binding is due (at least 5 s apart, at most 5 minutes), or
+            // until the bindings may have changed: no wake-up while nothing is due.
+            let mut changes = self.watch_general_query_changes();
             loop {
-                interval.tick().await;
                 let now = nucleus::execution::now().timestamp();
                 let due: Result<Vec<String>, _> = store::sqlx::query_scalar("SELECT uid FROM plugin_binding WHERE enabled=1 AND last_run+interval_seconds<=? ORDER BY last_run,uid LIMIT 4").bind(now).fetch_all(&self.store.pool).await;
-                let Ok(due) = due else {
-                    continue;
-                };
-                for uid in due {
-                    if let Err(error) = self.run_plugin_binding(&uid).await {
-                        tracing::debug!(%uid, %error, "Plugin Sync refresh did not complete");
+                if let Ok(due) = due {
+                    for uid in due {
+                        if let Err(error) = self.run_plugin_binding(&uid).await {
+                            tracing::debug!(%uid, %error, "Plugin Sync refresh did not complete");
+                        }
                     }
+                }
+                let next: Option<i64> = store::sqlx::query_scalar("SELECT MIN(last_run+interval_seconds) FROM plugin_binding WHERE enabled=1").fetch_one(&self.store.pool).await.ok().flatten();
+                let now = nucleus::execution::now().timestamp();
+                let wait = next.map_or(300, |at| at.saturating_sub(now).clamp(5, 300));
+                tokio::select! {
+                    changed = changes.changed() => {
+                        if changed.is_err() { break; }
+                        tokio::time::sleep(Duration::from_millis(250)).await;
+                    }
+                    () = tokio::time::sleep(Duration::from_secs(wait.unsigned_abs())) => {}
                 }
             }
         })

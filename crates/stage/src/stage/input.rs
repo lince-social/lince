@@ -1511,6 +1511,7 @@ impl<H: Host> Stage<H> {
         let (fx, fy) = (fixed(0), fixed(1));
         let anchor = [fx.unwrap_or(tl0[0]), fy.unwrap_or(tl0[1])];
         let anchor_dev = self.world_to_device(view, anchor);
+        let rot = f64::from(self.shell.views[view as usize].camera.rot);
         let now = now_ns();
         for i in 0..self.seat.resizing.len() {
             let (r, w, c0, s0) = self.seat.resizing[i];

@@ -97,6 +97,10 @@ pub struct Rig {
     /// times it was sent.
     pub gate: Option<Vec<(ItemId, Option<lince_wire::NodeRef>)>>,
     pub gates_sent: u32,
+    /// Elements Content declared (`ShellRequest::Declare`): item and workspace, in order.
+    pub declares: Vec<(ItemId, u8)>,
+    /// Pins Content asked for (`ShellRequest::Pin`), in order.
+    pub pin_requests: Vec<(ItemId, Option<lince_content::vocab::ScreenPin>)>,
 }
 
 impl Rig {
@@ -107,7 +111,7 @@ impl Rig {
         let (c, block) = headless_content(Arc::new(db)).expect("headless content");
         let mut d = StageDouble::new(c, block, size);
         d.w().schema = FieldCatalogue::new(&FIELDS);
-        Rig { d, usable: [0.0, 40.0, size[0], size[1] - 40.0], scale: 1.0, edit: false, covers: Vec::new(), ws: None, camera: Vec::new(), shown: Vec::new(), output_cover: Vec::new(), pins: Vec::new(), modal: Vec::new(), capture: Vec::new(), highlight: None, selection: Vec::new(), selection_windows: Vec::new(), closed_windows: Vec::new(), tip: None, commands: Vec::new(), sessions: Vec::new(), picked: Vec::new(), picker_closed: Vec::new(), cut_out: None, tips_hidden: 0, gate: None, gates_sent: 0 }
+        Rig { d, usable: [0.0, 40.0, size[0], size[1] - 40.0], scale: 1.0, edit: false, covers: Vec::new(), ws: None, camera: Vec::new(), shown: Vec::new(), output_cover: Vec::new(), pins: Vec::new(), modal: Vec::new(), capture: Vec::new(), highlight: None, selection: Vec::new(), selection_windows: Vec::new(), closed_windows: Vec::new(), tip: None, commands: Vec::new(), sessions: Vec::new(), picked: Vec::new(), picker_closed: Vec::new(), cut_out: None, tips_hidden: 0, gate: None, gates_sent: 0, declares: Vec::new(), pin_requests: Vec::new() }
     }
 
     pub fn w(&mut self) -> &mut World {
@@ -232,6 +236,8 @@ impl Rig {
                 }
             }
             ShellRequest::Camera { op, .. } => self.camera.push(op),
+            ShellRequest::Declare { item, workspace, .. } => self.declares.push((item, workspace)),
+            ShellRequest::Pin { item, pin } => self.pin_requests.push((item, pin)),
             ShellRequest::CaptureKeys { item, on } => {
                 self.capture.retain(|i| *i != item);
                 if on {

@@ -23,6 +23,8 @@
 //! | [`overview`] | Overview |
 //! | [`tutorial`] | the tutorial's card |
 //! | [`picker`] | the interface's file picker (`05u` #40) |
+//! | [`responding`] | the notice of programs not responding |
+//! | [`refused`] | the notice of a refused command's reason |
 //!
 //! The Program installs the tools once ([`Workspace::install`]), seeds a new workspace's saved
 //! scene with [`Workspace::defaults`], gives each item the builder of its kind
@@ -36,6 +38,7 @@ pub mod model;
 pub mod overview;
 pub mod palette;
 pub mod picker;
+pub mod refused;
 pub mod responding;
 pub mod shortcuts;
 pub mod toolbar;
@@ -154,6 +157,8 @@ struct Shared {
     tutorial: tutorial::TutorialState,
     /// The notice of programs not responding (EL-46).
     responding: Rc<responding::RespondingState>,
+    /// The notice of a refused command's reason (EL-50).
+    refused: Rc<refused::RefusedState>,
     next_sub: Cell<SubId>,
     /// The items declared through [`Workspace::declare`], by kind: where the Stage's commands and
     /// events go.
@@ -185,7 +190,8 @@ impl Workspace {
         let next_sub = Cell::new(env.catalogue_sub);
         let tutorial = w.within(scope, tutorial::TutorialState::new);
         let responding = w.within(scope, |w| Rc::new(responding::RespondingState::new(w)));
-        let ws = Workspace { shared: Rc::new(Shared { env, model, panel, palettes: PerItem::default(), dialogs: PerItem::default(), tooltips: PerItem::default(), overviews: PerItem::default(), pickers: PerItem::default(), picker_key: Default::default(), tutorial, responding, next_sub, declared: RefCell::new(Vec::new()) }) };
+        let refused = w.within(scope, |w| Rc::new(refused::RefusedState::new(w)));
+        let ws = Workspace { shared: Rc::new(Shared { env, model, panel, palettes: PerItem::default(), dialogs: PerItem::default(), tooltips: PerItem::default(), overviews: PerItem::default(), pickers: PerItem::default(), picker_key: Default::default(), tutorial, responding, refused, next_sub, declared: RefCell::new(Vec::new()) }) };
         // The panel's Remove asks the deletion confirmation (a weak link: the panel's state is the
         // tools' own).
         let weak = Rc::downgrade(&ws.shared);
@@ -321,6 +327,18 @@ impl Workspace {
             ShellEvent::CommandRefused { command: c, reason } if [command::GROUP, command::UNGROUP, command::DETACH].contains(c) => {
                 w.set(ws.shared.model.refused, Some(reason.clone()));
             }
+            // Any other refusal — a blocked start of 3D flight (stage DW-18) — says why in a notice
+            // that goes by itself (EL-50).
+            ShellEvent::CommandRefused { reason, .. } => refused::show(w, &ws.shared.refused, &ws.shared.model, reason.clone()),
+            // Where notices are made: the workspace each output shows.
+            ShellEvent::WorkspaceShown { output, workspace } => {
+                let m = &ws.shared.model;
+                if w.with(m.shown, |s| s.get(output) != Some(workspace)) {
+                    let mut s = w.peek(m.shown).unwrap_or_default();
+                    s.insert(*output, *workspace);
+                    w.set(m.shown, s);
+                }
+            }
             // The Stage tells: the pointer entered a control with a tooltip (its text and whether
             // it is anchored come with it), or it hid the one shown (stage DS-32).
             ShellEvent::Tooltip { node, on, text, anchored, .. } => {
@@ -383,6 +401,11 @@ impl Workspace {
                 ws.close_overview(w, o);
             }
         }));
+    }
+
+    /// The notice of a refused command's reason (EL-50).
+    pub fn refused_state(&self) -> Rc<refused::RefusedState> {
+        self.shared.refused.clone()
     }
 
     /// The workspace's state the Program sets, and the operations it takes.

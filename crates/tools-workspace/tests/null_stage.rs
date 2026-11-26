@@ -40,6 +40,15 @@ fn idle(stage: &mut StageHandle, what: &str) {
     assert_eq!(frames(stage), f0, "{what}: an idle screen composes nothing");
 }
 
+/// Whether `item` is drawn from Content's rows: the Stage holds a hit map of a Content turn that
+/// the last flipped frame contained. An idle check waits for it where Content owes an element's
+/// rows: the Stage alone cannot tell that Content, starved by load, has yet to answer a demand.
+fn drawn(stage: &mut StageHandle, item: ItemId) -> bool {
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::HitProbe { item, reply: tx });
+    rx.recv_timeout(Duration::from_secs(5)).is_ok_and(|p| p.maps.first().is_some_and(|(turn, _)| p.flipped_turn.first().is_some_and(|f| f >= turn)))
+}
+
 /// The item's box on the screen: its centre and size.
 fn item_box(stage: &mut StageHandle, item: ItemId) -> Option<([f64; 2], [f32; 2])> {
     let (tx, rx) = mpsc::channel();
@@ -94,7 +103,7 @@ fn run() -> Run {
         // Placed hidden before the first frame, as the Program places a saved element shown by a
         // rule (`elements::place`); Content's `apply` gives each its rule. Shown on the canvas for
         // a moment instead, an element was built and hidden, and Content's release of its rows 2 s
-        // later fell into an idle check (see the ignored test below).
+        // later fell into an idle check (see `a_hidden_panel_whose_rows_are_released_composes_nothing`).
         s.set_visible(bar, Visible::Shown(false));
         s.set_visible(panel, Visible::EditMode);
         [corner, bar, panel]
@@ -136,18 +145,21 @@ const PRESS: [PointerCtl; 2] = [PointerCtl::Press { button: button::LEFT }, Poin
 /// At rest with nothing composed; the pinned boxes; the toolbar revealed from the corner and
 /// pressed into edit mode; at rest again with the panel open, filling the usable rectangle.
 fn into_edit_mode(r: &mut Run) {
+    wait("the corner mark drawn", || drawn(&mut r.stage, r.corner));
     idle(&mut r.stage, "at start");
     // Pinned at the bottom-left of the usable rectangle (the whole output here).
     assert_eq!(item_box(&mut r.stage, r.corner), Some(([11.0, 469.0], [toolbar::CORNER, toolbar::CORNER])), "the corner mark");
     assert_eq!(item_box(&mut r.stage, r.bar), Some(([toolbar::SIZE[0] as f64 * 0.5, 480.0 - toolbar::SIZE[1] as f64 * 0.5], toolbar::SIZE)), "the toolbar");
     // The pointer on the corner reveals the toolbar; on the toggle, it keeps it shown.
     pointer(&mut r.stage, [11.0, 469.0], &[PointerCtl::Motion]);
+    wait("the toolbar drawn", || drawn(&mut r.stage, r.bar));
     idle(&mut r.stage, "revealed");
     pointer(&mut r.stage, TOGGLE, &[PointerCtl::Motion]);
     idle(&mut r.stage, "over the toggle");
     pointer(&mut r.stage, TOGGLE, &PRESS);
     let modes = r.modes.clone();
     wait("edit mode on", || modes.lock().unwrap().as_slice() == [true]);
+    wait("the edit panel drawn", || drawn(&mut r.stage, r.panel));
     idle(&mut r.stage, "with the edit panel open");
     assert_eq!(item_box(&mut r.stage, r.panel), Some(([400.0, 240.0], [800.0, 480.0])), "the edit panel fills the usable rectangle");
 }
@@ -173,12 +185,10 @@ fn the_default_elements_take_real_presses_and_an_idle_screen_composes_nothing() 
 
 /// A hidden element whose rows Content releases composes nothing: 2 s after edit mode ends,
 /// Content lets the edit panel's rows go (its release grace), a transaction that touches only the
-/// hidden panel. Ignored until the Stage stops damaging a hidden row's chunk patches (told to main
-/// on 26 November): today it composes one frame over the panel's area each time edit mode ends,
-/// and the same for any built element that hides (the palette, the dialog, Overview, a popup, the
-/// file picker).
+/// hidden panel. Before the Stage's DR-68 (render, 7962e84e) it composed one frame over the
+/// panel's area each time edit mode ended, and the same for any built element that hid (the
+/// palette, the dialog, Overview, a popup, the file picker).
 #[test]
-#[ignore = "waits for the Stage: a hidden row's chunk patches damage its output"]
 fn a_hidden_panel_whose_rows_are_released_composes_nothing() {
     let _serial = serial();
     let mut r = run();
@@ -261,6 +271,7 @@ fn the_toolbar_is_grabbed_between_its_controls_in_edit_mode_and_passes_presses_t
         });
         c.run(content_ends, None);
     });
+    wait("the toolbar and the card drawn", || drawn(&mut stage, bar) && drawn(&mut stage, card));
     idle(&mut stage, "at start");
     let home = item_box(&mut stage, bar).expect("the toolbar's box");
     // Outside edit mode the gap passes the press through: the card under it is pressed.
@@ -334,6 +345,7 @@ fn on_a_narrow_output_the_toolbar_opens_what_does_not_fit_from_more_controls() {
         }));
         c.run(content_ends, None);
     });
+    wait("the toolbar drawn", || drawn(&mut stage, bar));
     idle(&mut stage, "at start");
     let b = item_box(&mut stage, bar).expect("the toolbar's box");
     assert_eq!(b.1, [400.0, toolbar::SIZE[1]], "kept inside the 400 px output");
@@ -416,6 +428,7 @@ fn a_file_chosen_in_the_picker_reaches_the_program_through_the_stages_gesture_ga
         }));
         c.run(content_ends, None);
     });
+    wait("the requester drawn", || drawn(&mut stage, editor));
     idle(&mut stage, "at start");
     // The requester asks: the picker opens and lists the folder.
     pointer(&mut stage, [400.0, 240.0], &[PointerCtl::Motion]);
@@ -426,7 +439,8 @@ fn a_file_chosen_in_the_picker_reaches_the_program_through_the_stages_gesture_ga
         g.0.is_some() && g.1 == 2
     });
     let picker = seen.lock().unwrap().0.expect("a picker");
-    assert!(item_box(&mut stage, picker).is_some(), "the Stage holds the picker");
+    // Content's hook saw the picker before the transaction that declares it reached the Stage.
+    wait("the Stage holds the picker", || item_box(&mut stage, picker).is_some());
     // No gesture yet: nothing for the Program.
     let take = |stage: &mut StageHandle| {
         let (tx, rx) = mpsc::channel();

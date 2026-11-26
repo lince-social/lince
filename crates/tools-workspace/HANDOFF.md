@@ -21,6 +21,14 @@ the shortcut editor, the tutorial's card, Overview and the interface's file pick
   `Op::FolderChosen { requester, folder }`; the same folder again pushes nothing. `PickerState::new`
   takes the model in place of the removed `picker::LastFolders`. Test
   `fp_the_folder_last_chosen_opens_the_next_picker_across_a_restart`.
+- **A refused command's reason** (EL-50; main's request for the 3D camera's blocked flight, stage
+  DW-18): `refused.rs`, a notice made on demand at the bottom centre above the toolbar's row,
+  saying the reason (an assertive live region) with "Dismiss"; it goes 10 s after the newest
+  refusal on Content's new timer (C-109), not while the keyboard is in it; the group commands
+  keep their panel line. Both notices (this and EL-46's) are now made in the workspace the first
+  output shows (`Model::shown` from `ShellEvent::WorkspaceShown`, `Model::notice_workspace`);
+  EL-46's was always in workspace 0. `Workspace::refused_state`; the rig notes `declares` and
+  `pin_requests`. Test `rn_a_refused_command_says_why_in_a_notice_that_goes_by_itself`.
 - **The two flaky idle checks found** (`null_stage.rs`: `the_default_elements…` and
   `done_editing…`, one extra frame "over the toggle"). Instrumented and rerun 20 times beside
   load, one test thread: 6 failures in 80 test runs (load 2.8–8.1), every one the same: a Content
@@ -38,9 +46,11 @@ the shortcut editor, the tutorial's card, Overview and the interface's file pick
   2 s later, when Content lets its rows go: the edit panel every time edit mode ends (most of the
   usable rectangle), Overview and the file picker (the whole output), the palette, the dialog,
   popups. (`set_hidden` sets the flag before it damages, so the skip belongs in the chunk-patch
-  path, not in `damage_row`.) Told to main; the ignored test
-  `a_hidden_panel_whose_rows_are_released_composes_nothing` reproduces it 3 of 3 (run with
-  `--ignored`) and is to be un-ignored once the Stage skips it.
+  path, not in `damage_row`.) Told to main; **render fixed it** (7962e84e, DR-68), and the test
+  `a_hidden_panel_whose_rows_are_released_composes_nothing`, which reproduced it 3 of 3, runs
+  un-ignored. The idle checks also wait until the element Content owes is drawn from its rows
+  (`drawn`: the Stage's `HitProbe`), since the Stage alone cannot tell that Content, starved by
+  load, has yet to answer a demand (one such late build was seen at load 12–15).
 
 ## Made by Content under main's one-off, round 6 (2026-11-26, Elements paused)
 
@@ -239,7 +249,8 @@ simply not re-set, and the panel keeps showing the old value.
 | `spatial: FxHashMap<u8, bool>` (EL-48) | each Stage workspace's mode (absent: flat) | start, after `Op::SetSpatial`, after `view.spatial` / `view.flat`, a workspace loaded spatial |
 | `last_folders: FxHashMap<Arc<str>, PathBuf>` (EL-49) | `<data>/picker-folders.json` | start (the picker updates it itself after a choice) |
 
-Fed by the Stage through the tools' own listeners (nothing to do): `selection`, `zooms`, `edit`.
+Fed by the Stage through the tools' own listeners (nothing to do): `selection`, `zooms`, `edit`,
+`shown` (EL-50).
 
 **B. Ops the Program carries out** (`model.take_ops()` in its turn-end hook; `DeleteItems`,
 `RemoveItem` and `AddItem` are done)
@@ -338,8 +349,9 @@ and running through `run-guarded.sh` keeps test binaries out of another workstre
   and the file picker's gesture gate end to end (a requester's press opens it, Down and Return
   choose, the Program receives one gesture with the path). An element shown by a rule is placed
   with it before the first frame, as the Program does: one shown on the canvas for a moment is
-  built, and its release 2 s after it hides lands in a later idle check. Ignored until the Stage
-  skips a hidden row's damage: `a_hidden_panel_whose_rows_are_released_composes_nothing`.
+  built, and its release 2 s after it hides lands in a later idle check. An idle check waits until
+  the element Content owes is drawn (`drawn`). A hidden element's released rows compose nothing
+  (`a_hidden_panel_whose_rows_are_released_composes_nothing`, the Stage's DR-68).
 - `examples/measure.rs` and `scripts/measure.sh`: Content time per event (median, p10–p90) and the
   computations each event re-ran, for every element. Build it with
   `cargo-guarded.sh elements build -p lince-tools-workspace --profile fast --example measure`,

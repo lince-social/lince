@@ -382,6 +382,25 @@ between possible readings.
   place with no error (the first listing tries it, then the first place, then `/`). The picker's
   own in-memory map (`picker::LastFolders`) is gone: the tools keep no copy. Test `picker`
   `fp_the_folder_last_chosen_opens_the_next_picker_across_a_restart`.
+- **EL-50 — A refused command's reason is a notice that goes by itself** (main's request, from the
+  3D camera's controller, stage DW-18: a blocked start of flight arrives as `CommandRefused {
+  CAMERA_*, "No clear flight position. …" }` and edit mode opens with it). `refused.rs`: an
+  ordinary element made on demand (as EL-46's notice and EL-39's picker are: no saved default),
+  pinned at the bottom centre of the usable rectangle, 8 px above the toolbar's row
+  (`refused::PIN`), in the tutorial's layer, its card as tall as the reason's lines; the reason in
+  a label that is an assertive live region (the user's command did nothing) and "Dismiss". It goes
+  10 s after the newest refusal — as long as a tooltip that is not anchored (TT12) — on Content's
+  timer (C-109), or at Dismiss; a new reason replaces the one shown and the same one restarts the
+  time; while the keyboard is inside it, it waits another round. **Reading:** every refused
+  command makes it except the group commands, which keep their line on the edit panel's General
+  page where they are pressed (EL-36, DS-50; they have no bindings), so a future refusal shows
+  with no change here. **Gap filled:** an element pinned to the screen shows on the output that
+  shows its workspace, and the elements Content makes on demand were declared in workspace 0 (so
+  EL-46's notice could not be seen while another workspace was shown): the tools hear
+  `ShellEvent::WorkspaceShown` into `Model::shown` (output → workspace), and both notices are made
+  in the workspace the first output shows (`Model::notice_workspace`), 0 until the Stage says; a
+  closed notice's id serves the next one only in the same workspace. Test `dialogs`
+  `rn_a_refused_command_says_why_in_a_notice_that_goes_by_itself`.
 
 ## What remains
 

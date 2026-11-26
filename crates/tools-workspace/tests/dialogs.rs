@@ -58,6 +58,55 @@ fn nr_a_program_not_responding_is_said_where_its_windows_are_and_can_be_ended() 
     assert!(line.contains("Firefox (not responding)") && line.contains(confirm::ENDED), "{line}");
 }
 
+/// A refused command's reason (EL-50; the 3D camera's blocked flight, stage DW-18): a notice made
+/// on the shown workspace, pinned at the bottom centre above the toolbar, that a new reason
+/// updates, that goes by itself when its time runs out (not while the keyboard is in it) or at
+/// Dismiss; the group commands keep their line on the panel and make none.
+#[test]
+fn rn_a_refused_command_says_why_in_a_notice_that_goes_by_itself() {
+    use lince_tools_workspace::refused;
+    let (mut rig, ws, _items) = start();
+    let m = ws.model();
+    let st = ws.refused_state();
+    let blocked = "No clear flight position. Move out of the object before leaving edit mode.";
+    let refuse = |rig: &mut Rig, command: u32, reason: &str| {
+        rig.d.send(lince_wire::UiEvent::CommandRefused { command, reason: reason.into() });
+        rig.pump();
+    };
+    // The Stage shows workspace 2 on the first output: the notice is made there.
+    rig.d.send(lince_wire::UiEvent::WorkspaceShown { output: 0, workspace: 2 });
+    rig.pump();
+    refuse(&mut rig, lince_content::vocab::command::CAMERA_FORWARD, blocked);
+    let item = st.item.get().expect("a notice");
+    assert!(rig.has(Role::Group, refused::TITLE));
+    assert_eq!(rig.value(Role::Label, refused::TITLE), blocked);
+    assert_eq!(rig.declares.last(), Some(&(item, 2)), "on the workspace the first output shows");
+    assert_eq!(rig.pin_requests.last(), Some(&(item, Some(refused::PIN))), "the bottom centre, above the toolbar");
+    assert!(rig.d.c.w.next_timer().is_some() && st.timed());
+    // A new reason replaces the one shown: still one notice.
+    refuse(&mut rig, lince_content::vocab::command::CAMERA_UP, "Not now.");
+    assert_eq!(rig.value(Role::Label, refused::TITLE), "Not now.");
+    assert_eq!(st.item.get(), Some(item));
+    // Its time runs out: it goes.
+    rig.d.c.w.run_timers(u64::MAX);
+    rig.pump();
+    assert!(!rig.has(Role::Group, refused::TITLE) && st.item.get().is_none() && !st.timed());
+    // With the keyboard in it, it waits another round; Dismiss closes it at once.
+    refuse(&mut rig, lince_content::vocab::command::CAMERA_FORWARD, blocked);
+    let dismiss = rig.find(Role::Button, refused::DISMISS);
+    rig.focus(dismiss);
+    rig.d.c.w.run_timers(u64::MAX);
+    rig.pump();
+    assert!(rig.has(Role::Group, refused::TITLE) && st.timed(), "not while the keyboard is in it");
+    rig.click(Role::Button, refused::DISMISS);
+    assert!(!rig.has(Role::Group, refused::TITLE) && !st.timed());
+    assert_eq!(rig.d.c.w.next_timer(), None, "nothing left to wake for");
+    // A group command's refusal is the panel's line, not a notice.
+    refuse(&mut rig, lince_content::vocab::command::GROUP, "Items in different Areas.");
+    assert!(!rig.has(Role::Group, refused::TITLE));
+    assert_eq!(rig.d.c.w.peek(m.refused).flatten().as_deref(), Some("Items in different Areas."));
+}
+
 #[test]
 fn cf_delete_asks_with_the_keyboard_on_cancel_and_removes_only_on_delete() {
     let (mut rig, ws, items) = start();

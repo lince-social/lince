@@ -38,14 +38,16 @@ pub struct RespondingState {
     pub item: Cell<Option<ItemId>>,
     /// Windows the user waits for, until they answer (leave the model's set).
     pub waited: Signal<Vec<WindowId>>,
-    /// A closed notice's id and the turn it closed in: the next notice takes it (the Stage never
-    /// recycles a placement's row).
-    free: Cell<Option<(ItemId, u64)>>,
+    /// The workspace it was made in.
+    workspace: Cell<u8>,
+    /// A closed notice's id, the turn it closed in and its workspace: the next notice in the same
+    /// workspace takes it (the Stage never recycles a placement's row).
+    free: Cell<Option<(ItemId, u64, u8)>>,
 }
 
 impl RespondingState {
     pub fn new(w: &mut World) -> RespondingState {
-        RespondingState { item: Cell::new(None), waited: w.signal(Vec::new()), free: Cell::new(None) }
+        RespondingState { item: Cell::new(None), waited: w.signal(Vec::new()), workspace: Cell::new(0), free: Cell::new(None) }
     }
 }
 
@@ -77,16 +79,19 @@ pub fn follow(w: &mut World, m: Rc<Model>, st: Rc<RespondingState>) {
 }
 
 fn open(w: &mut World, m: &Rc<Model>, st: &Rc<RespondingState>) {
-    let now = w.now_ns;
+    // Made on the output the first output's workspace shows (EL-50): a pinned element shows where
+    // its workspace does.
+    let (now, workspace) = (w.now_ns, m.notice_workspace(w));
     let item = match st.free.get() {
-        Some((id, at)) if at != now => {
+        Some((id, at, ws)) if at != now && ws == workspace => {
             st.free.set(None);
             id
         }
         _ => w.alloc_item().unwrap_or_else(lince_controls::screen::next_item),
     };
     st.item.set(Some(item));
-    w.declare(item, TITLE, notice(m.clone(), st.clone()), DeclareAt { workspace: 0, pose: Pose::flat(0.0, 0.0), size: [WIDTH, 80.0], layer: layer::TUTORIAL });
+    st.workspace.set(workspace);
+    w.declare(item, TITLE, notice(m.clone(), st.clone()), DeclareAt { workspace, pose: Pose::flat(0.0, 0.0), size: [WIDTH, 80.0], layer: layer::TUTORIAL });
     w.pin(item, Some(ScreenPin { anchor: [0.5, 0.0], offset: [0.0, TOP], scale: 1.0 }));
     w.set_visible(item, Visible::Shown(true));
     w.build_item(item);
@@ -96,7 +101,7 @@ fn close(w: &mut World, st: &RespondingState, item: ItemId) {
     st.item.set(None);
     w.dismiss(item);
     w.remove_item(item);
-    st.free.set(Some((item, w.now_ns)));
+    st.free.set(Some((item, w.now_ns, st.workspace.get())));
 }
 
 /// The notice's builder: a card as tall as its lines.

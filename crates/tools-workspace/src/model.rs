@@ -247,6 +247,10 @@ pub struct Model {
     /// what it keeps across restarts; a picker updates it at once when a choice is confirmed in
     /// another folder, and pushes [`Op::FolderChosen`] for the Program to keep (EL-49).
     pub last_folders: Signal<rustc_hash::FxHashMap<Arc<str>, PathBuf>>,
+    /// The canvas workspace each output shows, by output (`ShellEvent::WorkspaceShown`, which the
+    /// tools hear themselves): where a notice is made, since an element pinned to the screen shows
+    /// on the output that shows its workspace.
+    pub shown: Signal<rustc_hash::FxHashMap<u8, u8>>,
     /// The desktop commands the palette lists after its own (OP14–OP16), from the shortcut table.
     pub commands: Signal<Vec<crate::palette::CommandRow>>,
     /// Every command that can be bound, in the editor's order (SK16).
@@ -288,6 +292,7 @@ impl Model {
             zooms: w.signal(rustc_hash::FxHashMap::default()),
             spatial: w.signal(rustc_hash::FxHashMap::default()),
             last_folders: w.signal(rustc_hash::FxHashMap::default()),
+            shown: w.signal(rustc_hash::FxHashMap::default()),
             commands: w.signal(Vec::new()),
             command_table: w.signal(Vec::new()),
             bindings: w.signal(crate::keys::Bindings::default()),
@@ -311,6 +316,12 @@ impl Model {
     /// The settings as they stand (untracked).
     pub fn settings_now(&self, w: &World) -> Settings {
         w.peek(self.settings).unwrap_or_default()
+    }
+
+    /// The Stage workspace a notice is made in (untracked): the one the first output shows, 0
+    /// until the Stage says (EL-50).
+    pub fn notice_workspace(&self, w: &World) -> u8 {
+        w.peek(self.shown).and_then(|s| s.iter().min_by_key(|(o, _)| **o).map(|(_, ws)| *ws)).unwrap_or(0)
     }
 
     /// Whether Stage workspace `workspace` shows in 3D (tracked; absent: flat).

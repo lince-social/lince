@@ -3222,6 +3222,15 @@ differently from what it says; **interim** something that stands in until a late
     trace shows as a flip handled that late. Also the unit tests and every null suite (callbacks,
     callback spin, FIFO, planes, ready, surfaces), and the GPU suites on the GPU with the hang
     watcher.
+  - **Measured on Firefox** (the Program's `r9-kiosk`, 26 November 14:06–14:12, fixed cap, a clean
+    snapshot holding ff5464fb, nested window 1920 × 1052 at 60 Hz, 3 runs interleaved, the hang watcher
+    armed; `target/next-runs/r9-kiosk/{summary.txt,timeline.txt}`): no 30 Hz lock-in in any run.
+    Dropped inside lince-next 27 frames (17–33), 1.15 %, against 304 (248–430), 14.9 %, for Firefox
+    `--kiosk` directly under Niri (its fullscreen path). The bursts come only at the page's start and
+    in the video's own second at ~32 s, which native shows too. Outside them: done→buffer gap p50
+    1.7 ms, p95 2.65–2.98 ms, no 23 ms twins, no latch missed, dones and buffers 60 a second, 0.9–1.9
+    vblanks a second without a Stage frame. lince-next 65.8 ms/s and 656 wake-ups a second (r8's kiosk:
+    67.2, 709); the Stage thread 50–53 ms/s at about 405 wake-ups a second (r8: 53–54 at about 470).
 
 ## Design issues found
 

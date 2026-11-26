@@ -103,13 +103,20 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
 
 ## 6. Known issues and open questions
 
-- The glue (`crates/next/src/programs.rs`, the Program's) drops `SurfaceCommit::target_time`
-  and the FIFO flags, and lince-next runs with `content_timing: false`: the Stage does not latch
-  by S-10 yet (render).
-- The Stage's `TreeSurface` has no source rectangle or buffer transform: a viewport crop
-  (video players, Firefox's video overlays) is shown uncropped (render; §7).
+- Settled this round with render (DR-33/34/35) and in the glue (one-off, `main`'s permission):
+  the source rectangle and transform, commit timing and FIFO (`content_timing` on since
+  1a301e5f), the hints, scan-out feedback from `SurfaceEvent::Scanout`, opaque regions, the
+  configure bounds, the vblank `seq`.
+- To check in the next hold: mpv starts inside lince-next (X-08 and the bounds), and vkcube and
+  mpv pace with fifo-v1 (`target/next-compositor/bench/lince-next-fifo`, the 23:06 build).
+- The pan misses (render's): `scripts/summarize-harness.py --classify` on
+  `target/next-compositor/measure/2026-11-25-round3-classified/` sorts each missed refresh.
+- Still to forward in the glue when shell lands them: `PointerConstraintChanged` (hold the
+  cursor) and `ProgramEv::RelativeMotion` → `pointer_relative_motion`; per-output
+  `set_surface_scale`.
+- `bench_commits`' "among 30 other windows" stays ~4 µs above the window alone (§7).
 - Later: drags from native items into programs, X11 drag-and-drop and ping, cursor capture
-  sessions, tablet pads.
+  sessions, tablet pads; a `fast` lince-next for gate figures (the Program builds it).
 
 ## 7. Progress this round
 

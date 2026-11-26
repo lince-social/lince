@@ -10,7 +10,7 @@
 use super::procfs::{self, TaskStat};
 use super::{HostChoice, Rig, RigConfig, RigReport, Rng, SceneSpec};
 use crate::host::headless::HeadlessOutput;
-use crate::measure::{FrameRec, InputRec, MissReason, Summary};
+use crate::measure::{FrameRec, InputRec, MissReason, Summary, quantile};
 use crate::stage::proto::StageCtl;
 use crate::stage::{GlidePolicy, StageConfig, StageStatus};
 use crate::time::{Ns, now_ns};
@@ -527,6 +527,58 @@ fn frame_stats(frames: &[FrameRec], t0: Ns, t1: Ns, period: u64) -> Value {
         },
         "gpu_done_before_target_ms": ms_summary(f.iter().filter(|r| r.t_gpu_done != 0 && r.t_gpu_done <= r.target_vblank).map(|r| r.target_vblank - r.t_gpu_done).collect()),
         "flat_governor_tier_max": f.iter().map(|r| r.tier).max().unwrap_or(0),
+        "gpu_clock": clock_stats(&f),
+    })
+}
+
+/// The GPU's clock of the frames (DR-53; `null` when it was not recorded), on-time frames against
+/// late ones: the clock requested just before submission (what a GPU waking from idle starts the
+/// frame at), the actual clock at the fence where the GPU was still awake, how many frames met a
+/// power or thermal limit, the requested clocks of all frames, and each late frame (the first 40).
+fn clock_stats(f: &[&FrameRec]) -> Value {
+    let rec: Vec<&FrameRec> = f.iter().copied().filter(|r| r.gpu_req_mhz != 0).collect();
+    if rec.is_empty() {
+        return Value::Null;
+    }
+    let part = |late: bool| {
+        let rs: Vec<&FrameRec> = rec.iter().copied().filter(|r| r.late == late).collect();
+        let mut req: Vec<u64> = rs.iter().map(|r| r.gpu_req_mhz as u64).collect();
+        let mut act: Vec<u64> = rs.iter().filter(|r| r.gpu_act_mhz != 0).map(|r| r.gpu_act_mhz as u64).collect();
+        let (req_min, req_max) = (req.iter().min().copied().unwrap_or(0), req.iter().max().copied().unwrap_or(0));
+        let (act_min, act_max) = (act.iter().min().copied().unwrap_or(0), act.iter().max().copied().unwrap_or(0));
+        json!({
+            "frames": rs.len(),
+            "requested_mhz": { "p50": quantile(&mut req, 0.5), "min": req_min, "max": req_max },
+            "awake_at_fence": act.len(),
+            "actual_mhz_awake": { "p50": quantile(&mut act, 0.5), "min": act_min, "max": act_max },
+            "throttled": rs.iter().filter(|r| r.gpu_throttled).count(),
+        })
+    };
+    let mut hist: std::collections::BTreeMap<u16, u32> = std::collections::BTreeMap::new();
+    for r in &rec {
+        *hist.entry(r.gpu_req_mhz).or_default() += 1;
+    }
+    let late: Vec<Value> = rec
+        .iter()
+        .filter(|r| r.late)
+        .take(40)
+        .map(|r| {
+            json!({
+                "serial": r.serial,
+                "gpu_ms": round(r.gpu_total_ns as f64 / 1e6, 3),
+                "submit_to_complete_ms": round(r.t_gpu_done.saturating_sub(r.t_submitted) as f64 / 1e6, 3),
+                "lead_ms": round(r.target_vblank.saturating_sub(r.t_latch) as f64 / 1e6, 3),
+                "requested_mhz": r.gpu_req_mhz,
+                "actual_mhz": r.gpu_act_mhz,
+                "throttled": r.gpu_throttled,
+            })
+        })
+        .collect();
+    json!({
+        "on_time": part(false),
+        "late": part(true),
+        "requested_mhz_histogram": hist.iter().map(|(k, v)| (k.to_string(), json!(v))).collect::<serde_json::Map<String, Value>>(),
+        "late_frames": late,
     })
 }
 

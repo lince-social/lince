@@ -148,6 +148,15 @@ pub struct FrameRec {
     pub gpu_total_ns: u32,
     /// Fragment-shader invocations of the frame (pipeline statistics); 0 when not measured.
     pub fragments: u64,
+    /// The GPU's clock, when a measurement records it (render's DR-53; 0 otherwise): the clock its
+    /// driver requested just before the frame was submitted, MHz. A GPU waking from idle starts the
+    /// frame at it.
+    pub gpu_req_mhz: u16,
+    /// The GPU's actual clock when the Stage found the frame complete, MHz; 0 when it had already
+    /// gone idle (or not recorded).
+    pub gpu_act_mhz: u16,
+    /// A power or thermal limit held the GPU's clock down when the frame was found complete.
+    pub gpu_throttled: bool,
     /// CPU time of the Stage thread spent in `compose` for this frame.
     pub cpu_ns: u32,
     pub n: FrameCounts,

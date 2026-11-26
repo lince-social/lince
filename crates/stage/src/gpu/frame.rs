@@ -149,6 +149,13 @@ pub struct FrameTimes {
     pub valid: bool,
     /// Fragment-shader invocations of the frame's passes; 0 without pipeline statistics.
     pub fragments: u64,
+    /// The GPU's clock when it is recorded (measurements, DR-53; 0 otherwise): the clock its driver
+    /// requested just before the frame was submitted, MHz.
+    pub req_mhz: u16,
+    /// The GPU's actual clock when the frame was found complete, MHz; 0 when it had gone idle.
+    pub act_mhz: u16,
+    /// A power or thermal limit held the GPU's clock down when the frame was found complete.
+    pub throttled: bool,
 }
 
 struct Slot {
@@ -157,6 +164,8 @@ struct Slot {
     semaphore: vk::Semaphore,
     serial: u64,
     busy: bool,
+    /// The clock requested when this slot's frame was submitted (DR-53; 0 when not recorded).
+    req_mhz: u16,
 }
 
 /// Command buffers, fences, timestamp queries and the staging ring of the frames in flight.
@@ -172,6 +181,8 @@ pub struct FramePool {
     last_submitted: u64,
     ns_per_tick: f64,
     max_draw_count: u32,
+    /// The GPU's clock files, when a measurement records the clock per frame (DR-53).
+    freq: Option<super::freq::GpuFreq>,
 }
 
 impl std::fmt::Debug for FramePool {
@@ -199,6 +210,7 @@ impl FramePool {
             last_submitted: 0,
             ns_per_tick: shared.info.timestamp_period_ns as f64,
             max_draw_count: shared.info.max_draw_indirect_count.max(1),
+            freq: super::freq::GpuFreq::open_if_recording(shared.info.drm_primary),
         };
         // From here, `Drop` cleans up whatever exists if a later step fails.
         let q_info = vk::QueryPoolCreateInfo::default().query_type(vk::QueryType::TIMESTAMP).query_count(FRAME_SLOTS as u32 * QUERIES_PER_FRAME);
@@ -229,7 +241,7 @@ impl FramePool {
                     return Err(GpuError::Vk(e, "vkCreateSemaphore"));
                 }
             };
-            this.slots.push(Slot { cb, fence, semaphore, serial: 0, busy: false });
+            this.slots.push(Slot { cb, fence, semaphore, serial: 0, busy: false, req_mhz: 0 });
         }
         Ok(this)
     }
@@ -304,6 +316,10 @@ impl FramePool {
     /// frame's staging data and reads its timestamps.
     pub fn complete(&mut self, serial: u64, slot: usize) -> FrameTimes {
         let mut times = FrameTimes { serial, ..Default::default() };
+        // The clock first, as soon after the fence as possible: the GPU idles within tens of µs.
+        if let Some(f) = &self.freq {
+            (times.act_mhz, times.throttled) = (f.actual(), f.throttled());
+        }
         let Some(s) = self.slots.get_mut(slot) else {
             return times;
         };
@@ -311,6 +327,7 @@ impl FramePool {
             return times;
         }
         s.busy = false;
+        times.req_mhz = s.req_mhz;
         let fence = s.fence;
         // SAFETY: the frame that used this fence has completed, so no queue operation refers
         // to it. Exporting already reset it; this makes the unsignalled state certain.
@@ -1267,6 +1284,8 @@ impl<'a> FrameEncoder<'a> {
         if info.wait_acquire.is_some() {
             submit = submit.wait_semaphore_infos(&waits);
         }
+        // The clock the GPU will start this frame at, when a measurement records it (DR-53).
+        let req_mhz = self.pool.freq.as_ref().map_or(0, |f| f.requested());
         {
             let queue = self.pool.shared.queue.lock().unwrap_or_else(|p| p.into_inner());
             // SAFETY: the queue lock is held; the command buffer is complete; the fence is
@@ -1282,6 +1301,7 @@ impl<'a> FrameEncoder<'a> {
         let s = &mut self.pool.slots[self.slot];
         s.busy = true;
         s.serial = self.serial;
+        s.req_mhz = req_mhz;
         if self.bindings.atlas_fresh {
             self.bindings.atlas_fresh = false;
             self.bindings.atlas_copy_from = None;

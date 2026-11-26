@@ -608,6 +608,9 @@ impl<H: Host> Stage<H> {
             gpu_ns: [0; 6],
             gpu_total_ns: 0,
             fragments: 0,
+            gpu_req_mhz: 0,
+            gpu_act_mhz: 0,
+            gpu_throttled: false,
             cpu_ns,
             n,
             late: false,
@@ -748,6 +751,9 @@ impl<H: Host> Stage<H> {
             gpu_ns: [0; 6],
             gpu_total_ns: 0,
             fragments: 0,
+            gpu_req_mhz: 0,
+            gpu_act_mhz: 0,
+            gpu_throttled: false,
             cpu_ns,
             n: FrameCounts { passes: 0, ..FrameCounts::default() },
             late: false,
@@ -1132,6 +1138,9 @@ impl<H: Host> Stage<H> {
             gpu_ns: [0; 6],
             gpu_total_ns: 0,
             fragments: 0,
+            gpu_req_mhz: 0,
+            gpu_act_mhz: 0,
+            gpu_throttled: false,
             cpu_ns,
             n: FrameCounts { passes: 0, ..FrameCounts::default() },
             late: false,
@@ -1270,6 +1279,15 @@ impl<H: Host> Stage<H> {
             }
             let wsi = self.shell.placements.workspace[i];
             let Some(&(_, vi)) = shown.iter().find(|s| s.0 == wsi) else {
+                // A workspace no view shows keeps up with Dynamics, unblended and with no damage,
+                // so its moving bodies are where Dynamics left them when it is shown again (shell's
+                // workspace switching, DS-54). One shown elsewhere is that output's to sample.
+                if self.shell.workspaces.get(wsi as usize).is_some_and(|w| w.shown_by.is_empty()) && self.shell.placements.resolved[i] != b.1 {
+                    let pl = &mut self.shell.placements;
+                    pl.resolved[i] = b.1;
+                    pl.refresh_bounds(row);
+                    self.tables.roots.write(row, pl.root(row));
+                }
                 continue;
             };
             // Snapshots list their bodies in ascending rows: usually at the same index, else found

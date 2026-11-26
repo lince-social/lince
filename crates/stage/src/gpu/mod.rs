@@ -17,6 +17,7 @@ pub mod cache;
 pub mod capture;
 pub mod device;
 pub mod frame;
+pub mod freq;
 pub mod memory;
 pub mod pipelines;
 pub mod producer;

@@ -2720,6 +2720,16 @@ differently from what it says; **interim** something that stands in until a late
   - Tests: `present::clock` unit test (one slow frame ignored, a second counts, capped at half the
     period, spatial unchanged). The before-and-after on the GPU (`livetext`, DR-50's binary
     against DR-51's: on time, longest late run, lead) is in the figures when taken.
+  - **Measured**, with DR-52 in the same binary (`measure.sh "livetext images"`, 26 November
+    06:22–06:26, **not quiet**: two lince-next compiles at ~7.9 cores, package 89–100 °C, the
+    GPU held by its PL4 power limit at 100–300 MHz even back to back; `bins/stage-proof-dr50`
+    against `bins/stage-proof-dr52`, a clean snapshot of 90d39ccd; three runs each, interleaved,
+    median [range]; `measure/lt52-1126/`). Live text panned at zoom 1: before, 99.44 % on time
+    [98.06–100], 2 late [0–7], longest late run 1 [0–2], lead p50 9.12 ms; after, 100 %
+    [99.72–100], 0 late [0–1], longest run 0 [0–1], lead p50 8.85 ms. Under that load the GPU's
+    p95 (5.2 ms) set both leads, so DR-51's own case (a quiet machine, a low clock, runs of 4) is
+    still to be taken, with the clock per frame (DR-53). The pictures rows pass: 128 of the 200
+    pictures drawn at zoom 0.42, 99.78 % on time [99.11–100], GPU p50 1.60 ms.
 
 - **DR-52 — A commit that only asks for a frame callback is answered at a vblank's late latch,
   once per refresh, never at once** (the Program's Firefox finding of 26 November: inside
@@ -2745,6 +2755,39 @@ differently from what it says; **interim** something that stands in until a late
     validation: only naga's VUID-StandaloneSpirv-None-10684; partial equals full on every path);
     `text_ensure_null::a_replaced_chunk_asks_for_its_new_glyphs_and_nothing_else` (the context
     set at rest; a replaced chunk's new glyph asked for once, a present one never).
+
+- **DR-53 — A measured run records the GPU's clock with every frame** (the coordinator's ask, so
+  late frames can be matched to the clock; owner decision `05u` #41 is pending).
+  - **What.** `FrameRec` carries `gpu_req_mhz` (the clock the driver requested just before the
+    frame's submission: a GPU waking from idle starts the frame at it), `gpu_act_mhz` (the actual
+    clock when the Stage saw the frame's fence; 0 once the GPU has idled) and `gpu_throttled` (a
+    power or thermal limit held the clock down then). They come from the DRM card of the Stage's
+    own device (`gpu::freq`, i915's `gt_cur_freq_mhz`, `gt_act_freq_mhz`,
+    `gt/gt0/throttle_reason_status`, or xe's `freq0` files), one `pread` each of a file kept open.
+  - **Cost.** About 1–2 µs a read, three a frame, only when asked: the proof turns it on
+    (`gpu::freq::record_per_frame`), any program with `LINCE_STAGE_GPU_FREQ=1`; off, nothing is
+    opened or read. On i915 from Gen12 none of the reads wakes the GPU: a thousand reads a second
+    leave its RC6 residency unchanged (1,842 against 1,799 and 1,810 against 1,810 ms of 2 s).
+  - **The proof's summary** (`frame_stats.gpu_clock`): the requested clock (p50, min, max) and the
+    awake actual clock of on-time and of late frames, how many of each met a limit, the requested
+    clocks of all frames as a histogram, and the first 40 late frames with their GPU time,
+    submission-to-fence time, lead and clocks. `summarize.py` prints the p50s and the throttled
+    counts; `ambient.py` records the limits at the start and end of a batch (`gpu_throttle`).
+  - **Why the requested clock.** i915's `intel_rps_park` lowers the start clock at each idle, but
+    not below the efficient clock (RP1, 350 MHz here); below that only RPS's down-interrupts take
+    it, while the GPU is awake. The requested clock before the submission is therefore the clock
+    the frame starts at; the actual clock at the fence says whether it changed during the frame.
+  - Tests: `gpu::freq` unit tests (the sysfs number, no node no files).
+
+- **DR-54 — A workspace no view shows keeps up with Dynamics** (the coordinator's ask, for shell's
+  workspace switching, DS-54). `sample_dynamics` skipped the bodies of a workspace no output
+  showed, so a switch away during a settle left its cards where they were, and a switch back
+  showed them there while Dynamics had them elsewhere (the snapshot was spent by then). Now such a
+  body takes the snapshot's newest pose unblended, with no damage and no frame of its own: its
+  row's bounds and root are written. A workspace shown on another output is that output's to
+  sample.
+  - Tests: `hidden_poses_null` (a switch away during a settle and back: the hidden card is at the
+    final pose in the frame that moved the shown one, and stays there when shown again).
 
 ## Design issues found
 

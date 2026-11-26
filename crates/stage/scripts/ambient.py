@@ -98,7 +98,11 @@ def main():
         "cpu_governor": read("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor"),
         "gpu_busy_share": None if rc6_share is None else round(max(0.0, 1.0 - rc6_share), 3),
         "gpu_clients_busiest": gpu_top,
-        "gpu_mhz": {"actual": int(read(f"{card}/gt_act_freq_mhz", "0")), "requested": int(read(f"{card}/gt_cur_freq_mhz", "0")), "max": int(read(f"{card}/gt_max_freq_mhz", "0"))},
+        "gpu_mhz": {"actual": int(read(f"{card}/gt_act_freq_mhz", "0")), "requested": int(read(f"{card}/gt_cur_freq_mhz", "0")), "min": int(read(f"{card}/gt_min_freq_mhz", "0")), "max": int(read(f"{card}/gt_max_freq_mhz", "0"))},
+        # Which limits hold the GPU's clock down now (i915: power limits PL1, PL2, PL4, thermal,
+        # PROCHOT, ...): 1 where one does. Under a full CPU load the shared package budget throttles
+        # the integrated GPU (render's DR-53).
+        "gpu_throttle": {os.path.basename(p)[len("throttle_reason_"):]: int(read(p, "0") or 0) for p in sorted(glob.glob(f"{card}/gt/gt0/throttle_reason_*"))},
         "package_temp_c": round(int(read(zone + "/temp", "0")) / 1000.0, 1) if zone else None,
     }))
 

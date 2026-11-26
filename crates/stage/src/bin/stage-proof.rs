@@ -50,6 +50,8 @@ fn usage() -> ExitCode {
 }
 
 fn main() -> ExitCode {
+    // Every frame of a measured run carries the GPU's clock (DR-53): late frames are matched to it.
+    lince_stage::gpu::freq::record_per_frame(true);
     let mut args = std::env::args().skip(1);
     let Some(scenario) = args.next() else {
         return usage();

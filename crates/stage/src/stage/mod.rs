@@ -1290,6 +1290,7 @@ impl<H: Host> Stage<H> {
             rec.gpu_ns = [times.gpu_ns[0], times.gpu_ns[1], 0, 0, 0, 0];
             rec.gpu_total_ns = times.total_ns;
             rec.fragments = times.fragments;
+            (rec.gpu_req_mhz, rec.gpu_act_mhz, rec.gpu_throttled) = (times.req_mhz, times.act_mhz, times.throttled);
             covers = rec.covers_input;
             t_submitted = rec.t_submitted;
         }

@@ -45,6 +45,14 @@ WINDOW = [
     ("submit to complete p50 ms", "result.busy_output.submit_to_complete_ms.p50_ms"),
     ("submit to complete p95 ms", "result.busy_output.submit_to_complete_ms.p95_ms"),
     ("lead p50 ms", "result.busy_output.lead_latch_to_target_ms.p50_ms"),
+    ("lead p95 ms", "result.busy_output.lead_latch_to_target_ms.p95_ms"),
+    # The GPU's clock per frame (DR-53): requested before submission, on-time and late frames.
+    ("GPU MHz requested p50, on-time frames", "result.busy_output.gpu_clock.on_time.requested_mhz.p50"),
+    ("GPU MHz requested p50, late frames", "result.busy_output.gpu_clock.late.requested_mhz.p50"),
+    ("GPU MHz actual p50 awake, on-time frames", "result.busy_output.gpu_clock.on_time.actual_mhz_awake.p50"),
+    ("GPU MHz actual p50 awake, late frames", "result.busy_output.gpu_clock.late.actual_mhz_awake.p50"),
+    ("frames throttled, on time", "result.busy_output.gpu_clock.on_time.throttled"),
+    ("frames throttled, late", "result.busy_output.gpu_clock.late.throttled"),
     ("bytes written per frame", "result.busy_output.bytes_written_per_frame.mean"),
     ("commands per frame", "result.busy_output.per_frame_mean.commands"),
     ("idle output frames", "result.idle_output_frames.0"),
@@ -102,6 +110,11 @@ FRAMES = [
     ("Stage compose wall p50 ms", "stage_compose_wall_ms.p50_ms"),
     ("Stage compose wall p99 ms", "stage_compose_wall_ms.p99_ms"),
     ("lead p50 ms", "lead_latch_to_target_ms.p50_ms"),
+    ("lead p95 ms", "lead_latch_to_target_ms.p95_ms"),
+    ("GPU MHz requested p50, on-time frames", "gpu_clock.on_time.requested_mhz.p50"),
+    ("GPU MHz requested p50, late frames", "gpu_clock.late.requested_mhz.p50"),
+    ("GPU MHz actual p50 awake, late frames", "gpu_clock.late.actual_mhz_awake.p50"),
+    ("frames throttled, late", "gpu_clock.late.throttled"),
 ]
 RESOURCES = [
     ("resident MiB at end", "resources.memory.resident_mib.end"),

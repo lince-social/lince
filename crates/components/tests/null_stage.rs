@@ -420,3 +420,106 @@ fn relation_view_timeline() {
     let facts = rig.stop();
     eprintln!("rest at {rest_at:?}; Content {:.1} ms busy over {} turns; {} items built, {} released; {} built at the end", facts.content_ns as f64 / 1e6, facts.turns, facts.items_built, facts.items_released, facts.built);
 }
+
+/// Measurement, run by hand under the lock (`--ignored --nocapture --test-threads=1`): the latency
+/// from a key to its echo on screen, through the real Stage and Content's real loop. The key goes
+/// in at the Stage (`StageCtl::KeyEvent`, text composed there), Content's terminal sends it to the
+/// session's input; a thread in place of the program and its pseudo-terminal writes it straight
+/// back as output (the Backend measures that part: `adapter::terminal::key_to_echo_latency`); the
+/// emulator publishes, Content asks for a frame, takes and draws at the Stage's answer, and the
+/// Stage presents. Timed until the null host reports the frame on screen. Output rate from
+/// `LINCE_HZ` (60 by default). Paced: 33 ms (fast typing) plus a random part of a period, so keys
+/// come at every phase of the display's cycle; back to back: each key right after the frame that
+/// showed the last, so just after a vblank (the longest wait on an idle output).
+#[test]
+#[ignore = "a measurement"]
+fn terminal_echo_latency() {
+    use lince_components::terminal::{SessionEvent, SessionIo, TerminalDef};
+    let hz: u64 = std::env::var("LINCE_HZ").ok().and_then(|v| v.parse().ok()).unwrap_or(60);
+    let keys: usize = std::env::var("LINCE_TERM_KEYS").ok().and_then(|v| v.parse().ok()).unwrap_or(200);
+    let fonts = lince_stage::text::font::ui_font_db().unwrap();
+    let (stage_ends, content_ends, _dyn) = lince_wire::channels().unwrap();
+    let mut cfg = NullStageConfig { fonts: Some(fonts.clone()), ..NullStageConfig::default() };
+    cfg.outputs[0].period_ns = 1_000_000_000 / hz;
+    let (mut stage, grants, item) = spawn_null(cfg, stage_ends, |stage| {
+        let ws = stage.add_workspace();
+        let view = stage.add_view(0, ws);
+        stage.set_camera(view, [400.0, 240.0], 1.0);
+        stage.add_item(ws, Pose::flat(400.0, 240.0), [390.0, 230.0, 0.0], 0xFF18_1A20, Authority::Authored).unwrap()
+    })
+    .expect("the null host starts");
+    let (io_tx, io_rx) = mpsc::channel::<Arc<SessionIo>>();
+    let content = std::thread::spawn(move || {
+        let mut c = Content::new(grants, fonts).expect("content");
+        let tools = Tools::install(&mut c.w);
+        tools.sessions.set_on_open(Box::new(move |_key: &str, _def: &TerminalDef, io: Arc<SessionIo>| {
+            let _ = io_tx.send(io);
+        }));
+        c.w.add_item(item, "Terminal", tools.builder(Kind::Terminal(TerminalDef { session: "echo".into(), cols: 90, rows: 24, face: 0, size: 13.0 })));
+        let c = c.run(content_ends, None);
+        c.w.term_stats
+    });
+    let io = io_rx.recv_timeout(Duration::from_secs(20)).expect("the session opened");
+    // In place of the program and its pseudo-terminal: what is typed comes straight back.
+    let echo_io = io.clone();
+    let echo = std::thread::spawn(move || {
+        loop {
+            match echo_io.wait_input(None) {
+                SessionEvent::Input(b) => {
+                    if !echo_io.write_output(&b) {
+                        break;
+                    }
+                }
+                SessionEvent::Close => break,
+                _ => {}
+            }
+        }
+    });
+    io.write_output(b"$ ");
+    assert!(stage.settle(Duration::from_millis(300), Duration::from_secs(30)), "at rest");
+    // The keyboard to the terminal: the item, then Tab into its view.
+    stage.send(StageCtl::Focus { item });
+    stage.send(StageCtl::KeyEvent { keysym: 0xff09, code: 23, pressed: true, repeat: false, mods: lince_wire::Mods(0), text: None, t_dev: lince_wire::now_ns() });
+    assert!(stage.settle(Duration::from_millis(300), Duration::from_secs(30)));
+    let period = Duration::from_nanos(1_000_000_000 / hz);
+    let mut seed: u64 = 0x9e37_79b9_7f4a_7c15;
+    for (mode, gap) in [("paced 33 ms", Duration::from_millis(33)), ("back to back", Duration::ZERO)] {
+        let mut samples: Vec<Duration> = Vec::with_capacity(keys);
+        for i in 0..keys {
+            if !gap.is_zero() {
+                // A random phase: xorshift.
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                std::thread::sleep(period.mul_f64((seed % 1000) as f64 / 1000.0));
+            }
+            let shown = stage.status.shown[0].load(Ordering::Acquire);
+            let ch = (b'a' + (i % 26) as u8) as char;
+            let sent = std::time::Instant::now();
+            stage.send(StageCtl::KeyEvent { keysym: ch as u32, code: 38, pressed: true, repeat: false, mods: lince_wire::Mods(0), text: Some(ch.to_string().into()), t_dev: lince_wire::now_ns() });
+            let deadline = sent + Duration::from_secs(2);
+            while stage.status.shown[0].load(Ordering::Acquire) == shown && std::time::Instant::now() < deadline {
+                std::thread::yield_now();
+            }
+            samples.push(sent.elapsed());
+            if !gap.is_zero() {
+                std::thread::sleep(gap);
+            }
+            if i % 80 == 79 {
+                // A new line keeps the echo on screen.
+                io.write_output(b"\r\n$ ");
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
+        samples.sort_unstable();
+        let ms = |d: Duration| d.as_secs_f64() * 1e3;
+        let at = |q: f64| ms(samples[((samples.len() - 1) as f64 * q).round() as usize]);
+        let mean = samples.iter().map(|d| ms(*d)).sum::<f64>() / samples.len() as f64;
+        println!("key to echo on screen, {hz} Hz, {mode:12}: {} keys, p50 {:.2} ms, p95 {:.2} ms, max {:.2} ms, mean {mean:.2} ms (a period is {:.2} ms)", samples.len(), at(0.5), at(0.95), at(1.0), 1e3 / hz as f64);
+    }
+    let report = stage.stop().unwrap();
+    let stats = content.join().unwrap();
+    io.close();
+    let _ = echo.join();
+    println!("takes {}, rows copied {}, frames skipped {}", stats.reads, stats.rows_filled, report.counters.frames_skipped);
+}

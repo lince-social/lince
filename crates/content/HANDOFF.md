@@ -25,7 +25,7 @@ bus (`bus.rs`), the Program translating to and from the backend.
 | `code` | the code view: uniform lines in a virtual list, read from the tool's text, caret and selection by column |
 | `image` | pictures: decode on workers at the size shown, slots, versions, release |
 | `jobs` | work on two workers, its result back on the Content thread in a later turn |
-| `term` | the terminal grid an emulator thread writes; rows moved on scroll, filled once per frame |
+| `term` | the terminal: the emulator's own grid published into a shared screen (a publication number per ring row), a view's copy of it taken at the Stage's frame callback while Live, rows drawn straight from cells (`text::CellTable`) |
 | `encode` | owners and chunks, hit maps, the summary chunk, publication |
 | `store` | the Record store: cells, overlays and receipts, text sessions, subscriptions, receipt states, fetches |
 | `place` | placements of data-bound views (spawn, arrange, Areas and their rules) |
@@ -37,7 +37,7 @@ bus (`bus.rs`), the Program translating to and from the backend.
 `crates/components`: the Record card and template cards (`card`), the Protein Area (`protein`),
 the Todo (`todo`), the Kanban (`kanban`); `Tools` installs them for the Program.
 
-## State (2026-11-24)
+## State (2026-11-25)
 
 Built and tested: everything in the table above, the four tools, the real-Stage input path
 (keys, input method, resize, pointer, wheel), placements on the real Stage (Grid, Groups, Graph
@@ -47,10 +47,12 @@ ring, element APIs, picker paint), elements Content declares itself (item blocks
 `pin`, `fill`, `set_layer`, `camera`), builds scheduled newest-first and gathered into fewer
 transactions with a promotion dwell for moving demands only, pictures, colour spans, the code
 view, jobs, copy and paste for any node, value controls and tooltips for the Stage to move and
-place, the terminal grid; in components the code editor, the terminal (a VT emulator per
-session) and user-authored compositions (checked on a worker, compiled, built as rows; one hears
-the boards' calendar and drives another on the real Stage).
-115 tests and 1 ignored (`cargo test -p lince-content -p lince-components`).
+place, the terminal (published screens, taken at the Stage's frame callback, rows drawn from
+cells: C-74–C-76); in components the code editor, the terminal (a VT emulator per session) and
+user-authored compositions (checked on a worker, compiled, built as rows; one hears the boards'
+calendar and drives another on the real Stage).
+123 tests and 2 ignored (`cargo test -p lince-content -p lince-components`; the ignored ones are
+measurements).
 
 Measured (the measuring lock, reference machine, debug of the content crates unless said):
 
@@ -69,7 +71,11 @@ Measured (the measuring lock, reference machine, debug of the content crates unl
 | Code editor, 400,000 lines | 113–121 µs per keystroke (p95 178–199), 1 line read; a line break 214–246 µs; a one-line scroll 0.2 µs; a jump 321–780 µs; the syntax worker 29–57 µs per keystroke, off the thread | `examples/load`, fast, the lock, 19:29 (after C-71) |
 | A composition hearing "Date selected" and driving another | 6.5–12.2 µs per event, both answering; the two documents checked and compiled on a worker in 8.5–16 µs; 8.6 KB per counter composition | the same run |
 | An item of 50 parts built | a built-in template 46–53 µs, a composition 55–64 µs (about 1.2×) | the same run |
-| A terminal of 213 × 60 flooded for a second | the program held to 62–64 MiB/s by backpressure; 116–120 reads (one per 8 ms); 2.4–3.0 ms of Content time per read (p95 7.6–14.5 ms), every row filled each read | the same run: far above `05b` §8's 120 µs (see the open questions) |
+| A terminal of 213 × 60 flooded for a second (the double answers frames at 60 Hz) | 58 takes (one per vblank); median 190–193 µs, p95 206–234 µs, max 708–870 µs of Content time per take (take and layout 25–26 µs, encoding and publication 161–164 µs), every row new each take; the program at 30–33 MiB/s. Was 116–120 reads at 2.4–3.0 ms (p95 7.6–14.5 ms) | `examples/load terminal`, fast profile, the lock, 21:12; three runs; measured while others compiled (wait-quiet found no quiet 30 s in 10 min; rustc at about six threads, load 6.5–9.1, CPU 2.8–2.9 GHz powersave, GPU busy 8–12 %, package 93–94 °C) |
+| The same terminal idle at its prompt for a second | 0 publications, 0 takes, Content had work at 0 of ~1,000 checks | the same run |
+| One line printed at a time (a one-line scroll) | median 19.0–20.5 µs, p95 22.6–26.1 µs, max 38.3–50.7 µs of Content time per take, frames answered at once; 2 rows copied (the new one and the cursor's) and 58 moved per take | the same run |
+| Key to echo on screen, through the real Stage and Content's loop (an echo thread in place of the program and its pseudo-terminal) | 60 Hz each key just after a vblank: p50 16.7 ms, p95 16.7 ms, mean 16.7 ms; 60 Hz keys at random phases: p50 12.1 ms, p95 20.2 ms, mean 12.2 ms; 144 Hz each key just after a vblank: p50 6.9 ms, p95 7.6 ms, mean 7.0 ms; 144 Hz keys at random phases: p50 6.1 ms, p95 10.5 ms, mean 6.3 ms (a period is 16.7 / 6.9 ms) | `null_stage terminal_echo_latency`, fast profile, null host, the same lock; 150 keys per mode, one run each |
+| A flood on the real Stage at 60 Hz, Content's real loop | 158,180 lines in a second made 116 transactions (a take and the next frame's request per vblank); at rest Content woke 0 times in 500 ms | `content null_stage a_terminal_is_taken…`, fast profile, the same lock |
 | 1,000-card relation view on the real Stage and Dynamics, over 40 s | plain queue: 207 items built, 85 released, 345 turns, 104 ms busy; newest-first, gathered, 100 ms promotion dwell: 70 built, 0 released, 282 turns, 180 ms busy (busy time is noisy here); transactions stop within the first seconds after the dwell, while the Stage still composes 200+ frames/s at 40 s (the layout keeps moving) | debug, null host, `relation_view_timeline`, loaded machine, 21:25 (not under the lock) |
 
 ## Uncommitted or half-done
@@ -100,7 +106,14 @@ nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-content CARGO_B
 ... cargo-guarded.sh content run -p lince-components --example measure --profile fast
 # the relation view's timeline on the real Stage with the real Dynamics thread:
 ... cargo-guarded.sh content test -p lince-components --test null_stage relation_view_timeline -- --ignored --nocapture
+# the terminal: flood, idle, one-line scroll (the double), and key to echo on the real Stage:
+... cargo-guarded.sh content run -p lince-components --example load --profile fast -- terminal
+... cargo-guarded.sh content test -p lince-components --test null_stage --profile fast --no-run
+#   then, inside the dev shell (the Stage links libxkbcommon), under the lock:
+#   LINCE_HZ=60 <that binary> --ignored --nocapture --test-threads=1 terminal_echo_latency
 ```
+
+`load [name…]` runs only the scenarios whose names contain one of the words.
 
 Measuring: take `target/.measuring.lock` with `workstream=content <ISO time> <what>`, wait with
 `tools/wait-quiet.sh content`, run three times, report median and spread with the conditions.
@@ -130,28 +143,33 @@ real Dynamics thread in tests). Consumers: `crates/next` (the Program: `Tools`, 
   Stage's order of demand events (asked of Stage · shell).
 - A released item publishes an empty hit map; below Live the Stage hits an item over its whole
   box when its map is empty (DS-28 as amended in b38a37d8), so released cards can be picked up.
-- A flooded terminal's read costs 2.4–3.0 ms (p95 up to 14.5 ms) against `05b` §8's 120 µs. Two
-  causes to remove: the grid's `Mutex` is unfair, so the emulator, parsing piece after piece,
-  re-takes it before Content's read gets it (a flag Content raises before locking, which the
-  emulator honours between pieces, or a fair lock); and each row goes through a string, spans,
-  a monospace layout and a full encode (about 20 µs a row) where a table from (character, style)
-  to a glyph slot would make prims straight from the cells.
+- The terminal: a full-screen take (190 µs in the double) is still above `05b` §8's ~120 µs;
+  what is left is the encoding itself, about 2.7 µs per row of 213 cells (the glyph prims, the
+  row's glyph list, the arena write; the double's arena writes word by word). Key to echo on
+  screen averages about 0.7 of a period at 60 Hz (keys at random phases) and one period for a
+  key just after a vblank: the Stage's latch lead is part of it (DS-34). Combining marks are
+  dropped by the emulator (a cluster cell, shaped once and cached, is not built); the grid does
+  not follow the item's size yet (`Session::resize` exists; nothing calls it on `Configure`); no
+  scrollback (`05k`: the Stage owns scrolling back).
 
-## Next steps, in order (the owner's priority: interface speed first)
+## Next steps, in order (main's queue, 2026-11-25; the owner's priority: interface speed first)
 
-1. Compositions onto the template path (main's note: a composition of 50 parts should cost what
-   50 built-in parts cost; `examples/load` measures both): compile a composition's parts to a
-   Content template once per document on the Content thread, with a slot kind for computed text
-   (an expression over the instance's values) beside the Record-field slots, then
-   `w.instantiate` per item. Then Record parts as cards once Record references resolve to the
-   store's ids (a resolver from the Program), and CC11–CC13 (a composition's own Area; custom
-   Castles; the Organ library and packages).
-2. The terminal's connection to the Backend's command session (output in, keys out) and the
-   editor's saving (both wait on Backend requests).
-3. The editor's horizontal scrolling with the caret, drag selection, find.
-4. Builds nearest the view's centre (needs the Stage's order or a distance in `Demand`).
-5. Markdown blocks, the summary chunk's look, inline text boxes in the accessibility tree; the
-   text tools (description, message content, source view, plain text).
+1. `World::remove(items)` (frees the rows and sends `ShellRequest::Remove`, once Shell commits
+   it) and `World::on_turn_end(hook)` for the Program's default elements (main's request).
+2. `World::image_source(parent, l, v, source, max_bytes, fit)`: a picture fed by a fetch, one per
+   source, bytes let go and the fetch cancelled when nothing shows it; measure 200 pictures
+   landing (main's request).
+3. Record parts as cards in compositions: a Record part resolves its reference (a Record UID)
+   through a query of its own (`{"source":"record","where":[{"uid_eq":…}],"limit":1}`, the
+   adapter's interner gives the Record id) and shows the Record card (full), its body
+   (description) or a call placeholder; subscriptions opened by Content take ids from a reserved
+   range.
+4. CC11–CC13 (`PARITY-compositions.md`): a composition's own Area; custom Castles (capture and
+   files); the Organ library and packages.
+5. Compositions on the template path (about 1.2× a built-in template's cost today).
+6. The editor's horizontal scrolling and find; builds nearest the view's centre; Markdown blocks;
+   the summary chunk's look; inline text boxes in the accessibility tree; the text tools. The
+   editor's saving waits on a Backend request (to propose to main).
 
 ## Components
 
@@ -161,7 +179,9 @@ real Dynamics thread in tests). Consumers: `crates/next` (the Program: `Tools`, 
   hook `set_on_open(Box<dyn Fn(&str, &TerminalDef, Arc<SessionIo>)>)` where the Program hands a
   new session to the Backend's adapter), `Session::io()` → `SessionIo` (`write_output` bounded at
   256 KiB in flight, `wait_input` → `SessionEvent::{Input, Resize, Close, Timeout}`, `exited`,
-  `close`), `Kind::Terminal`. The emulator parses one 16 KiB piece per hold of the grid's lock.
+  `close`), `Kind::Terminal`. The emulator parses into its own `Grid`, holding no lock, and
+  publishes into the session's `TermShared` after a 16 KiB piece once Content took the last
+  publication, and before it waits; `Session::resize` reaches it through the output queue.
 - Composition parts of other crates' kinds: `tools.compositions.parts.register(kind, builder)`.
 - `src/editor.rs`: the code editor, `Kind::Editor`.
 

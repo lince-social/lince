@@ -78,10 +78,13 @@ pub fn todo(def: TodoDef) -> Builder {
   `.text` handlers (below) to edit through it. The code editor (`src/editor.rs`) is the worked
   example: `editor(doc, face, size)` over a `Doc`, or `Kind::Editor(EditorDef { doc: key, .. })`
   through `Tools`, documents shared by key.
-- **A terminal**: `w.terminal(parent, l, v, shared, style)` shows a `term::TermShared` grid that an
-  emulator thread writes (`shared.write(|grid| ..)`: cells, `scroll_up`, the cursor); Content
-  reads the rows that changed at most once per frame. The terminal tool (`src/terminal.rs`: a
-  VT/xterm emulator per `Session`, keys back as bytes) is the worked example.
+- **A terminal**: `w.terminal(parent, l, v, shared, style)` shows a `term::TermShared` screen. An
+  emulator thread parses into a `term::Grid` of its own (cells, `scroll_up`, the cursor), holding
+  no lock, and calls `shared.publish(&mut grid)` after a piece when `shared.taken()`, and before it
+  waits for more output; Content takes the rows that changed once per frame while a view shows
+  it at Live, and draws each row straight from its cells. `shared.write(|grid| ..)` writes the
+  shared screen directly, for tests. The terminal tool (`src/terminal.rs`: a VT/xterm emulator per
+  `Session`, keys back as bytes) is the worked example.
 - **A value control** (a slider, the colour picker's square): `.value = Some((ValueSpec { axes,
   steps, thumb: Some(thumb_owner_node) }, Rc::new(|w, node, fraction, phase| ..)))` in its
   handlers. The Stage drags it and moves the thumb in the same frame; your handler gets the

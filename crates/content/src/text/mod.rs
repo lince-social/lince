@@ -126,6 +126,116 @@ impl Default for Mono {
     }
 }
 
+/// One cell's glyph in a terminal's [`CellTable`]: its slot, its font instance (a fallback face
+/// has its own), where it sits in its cell (logical px from the cell's left; `y` is the
+/// baseline), and a dense index for counting the glyphs a row uses.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CellGlyph {
+    pub slot: u32,
+    pub font: u32,
+    pub x: f32,
+    pub y: f32,
+    pub id: u32,
+}
+
+/// A table from (character, style) to the glyph a terminal cell draws (`02c` §7.2 `cell_glyph`,
+/// `05b` §8), for one face at one size: a cell costs a lookup, never shaping. ASCII is an array,
+/// anything else a hash lookup; a miss shapes the character once (a wide character centred in
+/// its two cells, a fallback face's glyph in its cell). A style is bold (1) and italic (2), each
+/// with a face of its own: the regular face until a family names others.
+#[derive(Clone, Debug)]
+pub struct CellTable {
+    pub faces: [FaceId; 4],
+    pub size: f32,
+    /// A cell's width, logical px.
+    pub cw: f32,
+    /// The baseline from the top of a row, whole logical px.
+    pub baseline: f32,
+    /// By `char << 2 | style`: index + 1 in `glyphs`; 0 when not looked up yet.
+    ascii: Box<[u32; 512]>,
+    other: FxHashMap<(char, u8), u32>,
+    glyphs: Vec<Option<CellGlyph>>,
+    /// Per glyph, the row that last used it (a row lists each glyph it uses once).
+    seen: Vec<u32>,
+    stamp: u32,
+}
+
+impl CellTable {
+    /// The glyph of `ch` in `style`, `None` for a character that draws nothing.
+    #[inline]
+    pub fn get(&mut self, text: &mut TextSys, ch: char, style: u8) -> Option<CellGlyph> {
+        let style = style & 3;
+        let u = ch as u32;
+        let idx = if u < 128 { self.ascii[(u as usize) << 2 | style as usize] } else { self.other.get(&(ch, style)).copied().unwrap_or(0) };
+        if idx != 0 {
+            return self.glyphs[idx as usize - 1];
+        }
+        self.resolve(text, ch, style)
+    }
+
+    #[cold]
+    fn resolve(&mut self, text: &mut TextSys, ch: char, style: u8) -> Option<CellGlyph> {
+        let face = self.faces[style as usize];
+        let k = self.size / REF_SIZE;
+        let mc = text.mono_cell(face, ch);
+        let g = if mc.visible {
+            match text.glyph_slot(mc.face, mc.gid) {
+                Some((slot, true)) => {
+                    let font = text.font_inst(mc.face, self.size);
+                    (font != NONE).then_some(CellGlyph { slot, font, x: mc.dx * k, y: self.baseline + mc.dy * k, id: self.glyphs.len() as u32 })
+                }
+                Some((_, false)) => None,
+                // The glyph table is full: not remembered, asked again next time.
+                None => return None,
+            }
+        } else {
+            None
+        };
+        self.glyphs.push(g);
+        let idx = self.glyphs.len() as u32;
+        if (ch as u32) < 128 {
+            self.ascii[(ch as usize) << 2 | style as usize] = idx;
+        } else {
+            self.other.insert((ch, style), idx);
+        }
+        g
+    }
+
+    /// Starts a row's list of glyphs used.
+    pub fn begin_uses(&mut self) -> u32 {
+        self.stamp = self.stamp.wrapping_add(1);
+        if self.stamp == 0 {
+            self.seen.fill(0);
+            self.stamp = 1;
+        }
+        self.stamp
+    }
+
+    /// Whether glyph `id` is used for the first time in the row of `stamp`.
+    #[inline]
+    pub fn first_use(&mut self, id: u32, stamp: u32) -> bool {
+        let i = id as usize;
+        if i >= self.seen.len() {
+            self.seen.resize(i + 1, 0);
+        }
+        if self.seen[i] == stamp {
+            false
+        } else {
+            self.seen[i] = stamp;
+            true
+        }
+    }
+
+    /// Characters looked up so far.
+    pub fn len(&self) -> usize {
+        self.glyphs.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.glyphs.is_empty()
+    }
+}
+
 /// One character as a monospace cell, in px at [`REF_SIZE`]: its glyph, where it sits in its
 /// cells, and how many cells it takes (2 for a wide character, 0 for a combining mark).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -447,6 +557,17 @@ impl TextSys {
     /// The width of one monospace cell of `face` at `size` (the advance of its "0").
     pub fn cell_width(&mut self, face: FaceId, size: f32) -> f32 {
         self.word(face, "0").advance * size / REF_SIZE
+    }
+
+    /// An empty [`CellTable`] for terminal rows of `line_h` logical px in `style`: the baseline
+    /// in whole px, centred in the row as a monospace line's.
+    pub fn cell_table(&mut self, style: &TextStyle, line_h: f32) -> CellTable {
+        let k = style.size / REF_SIZE;
+        let m = self.face_metrics(style.face);
+        let (ascent, descent) = (m.ascent * k, m.descent * k);
+        let baseline = ((line_h - (ascent + descent)) * 0.5 + ascent).round();
+        let cw = self.word(style.face, "0").advance * k;
+        CellTable { faces: [style.face; 4], size: style.size, cw, baseline, ascii: Box::new([0; 512]), other: FxHashMap::default(), glyphs: Vec::new(), seen: Vec::new(), stamp: 0 }
     }
 
     fn mono_cell(&mut self, face: FaceId, c: char) -> MonoCell {

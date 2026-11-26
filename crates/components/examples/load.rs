@@ -11,7 +11,9 @@
 //! 5. Memory per live card: bytes held per template card once built.
 //! 6. The code editor on a 400,000-line file: Content time per keystroke, per line break, per
 //!    one-line scroll and for a jump; lines read per keystroke; the syntax worker's share.
-//! 7. A terminal flooded by a program for a second: reads, Content time per read, rows filled.
+//! 7. A terminal flooded by a program for a second: takes, Content time per take, rows copied;
+//!    the same terminal idle (publications, takes, work); one line printed at a time (a one-line
+//!    scroll).
 //! 8. A composition hearing "Date selected" and driving another: Content time per event; the
 //!    documents' check; memory per instance.
 //!
@@ -342,22 +344,43 @@ fn editor_typing() -> String {
     format!("code editor, 400,000 lines: median {km:.1} µs, p95 {kp:.1} µs, max {kx:.1} µs per keystroke, lines read per keystroke median {rm:.0}, max {rx:.0}; a line break median {bm:.1} µs, p95 {bp:.1} µs; a one-line scroll median {sm:.1} µs, p95 {sp:.1} µs; a jump to line 250,000 {jump:.1} µs; the syntax worker per keystroke median {lm:.1} µs, p95 {lp:.1} µs (off the Content thread)")
 }
 
-/// A program printing as fast as it can into a 213 × 60 terminal for a second (`05b` §8): Content
-/// reads at most once per frame interval, whatever the emulator parses.
-fn terminal_flood() -> String {
+/// A 213 × 60 terminal on the double, its session's emulator thread running (`05b` §8).
+fn terminal_double(name: &str) -> (StageDouble, Tools, Arc<lince_components::terminal::SessionIo>, Arc<lince_content::term::TermShared>) {
     use lince_components::terminal::TerminalDef;
     let mut db = lince_content::text::FontDb::default();
     db.push(face_from_bytes(Arc::new(LATO.to_vec()), 0).unwrap());
     db.push(face_from_bytes(Arc::new(MONO.to_vec()), 0).unwrap());
     let (c, block) = headless_content(Arc::new(db)).unwrap();
     let mut d = StageDouble::new(c, block, [1920.0, 1200.0]);
-    d.c.w.term_frame_ns = lince_content::term::TERM_FRAME_NS;
+    // Frames answered at most once per vblank of a 60 Hz display.
+    d.vblank_ns = 16_666_667;
     let tools = Tools::install(d.w());
-    let def = TerminalDef { session: "flood".into(), cols: 213, rows: 60, face: 1, size: 14.0 };
+    let def = TerminalDef { session: name.into(), cols: 213, rows: 60, face: 1, size: 14.0 };
     d.w().add_item(1, "Terminal", tools.builder(Kind::Terminal(def)));
     d.place(1, [0.0, 0.0], [1800.0, 1100.0], Lod::Live);
     d.pump();
-    let feeder = tools.sessions.session("flood").expect("the session").io();
+    let session = tools.sessions.session(name).expect("the session");
+    let (io, shared) = (session.io(), session.shared.clone());
+    (d, tools, io, shared)
+}
+
+/// Waits (at most 2 s) until the emulator has published past `seen`.
+fn published_past(shared: &lince_content::term::TermShared, seen: u64) -> bool {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    while shared.generation() <= seen {
+        if std::time::Instant::now() > deadline {
+            return false;
+        }
+        std::thread::yield_now();
+    }
+    true
+}
+
+/// A program printing as fast as it can into a 213 × 60 terminal for a second (`05b` §8): Content
+/// takes once per frame the Stage answers (the double's display: 60 Hz), whatever the emulator
+/// parses.
+fn terminal_flood() -> String {
+    let (mut d, _tools, feeder, _shared) = terminal_double("flood");
     let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let s2 = stop.clone();
     let writer = std::thread::spawn(move || {
@@ -382,11 +405,18 @@ fn terminal_flood() -> String {
     let (r0, f0) = (d.c.w.term_stats.reads, d.c.w.term_stats.rows_filled);
     let t_end = std::time::Instant::now() + std::time::Duration::from_secs(1);
     let mut per_read = Vec::new();
+    // Of a take's turn: the take and layout, then encoding and publication.
+    let (mut take_layout, mut encode) = (Vec::new(), Vec::new());
     while std::time::Instant::now() < t_end {
         let reads = d.c.w.term_stats.reads;
+        let n = d.c.records.len();
         let (us, _) = timed(&mut d, |_| {});
         if d.c.w.term_stats.reads > reads {
             per_read.push(us);
+            if let Some(r) = d.c.records[n.min(d.c.records.len())..].iter().max_by_key(|r| r.t_publish - r.t_layout) {
+                take_layout.push((r.t_layout - r.t_flush) as f64 / 1e3);
+                encode.push((r.t_publish - r.t_layout) as f64 / 1e3);
+            }
         }
         std::thread::sleep(std::time::Duration::from_micros(500));
     }
@@ -395,7 +425,68 @@ fn terminal_flood() -> String {
     let reads = d.c.w.term_stats.reads - r0;
     let filled = (d.c.w.term_stats.rows_filled - f0) as f64 / reads.max(1) as f64;
     let (m, p95, max) = spread(if per_read.is_empty() { vec![0.0] } else { per_read });
-    format!("terminal 213 × 60, a program printing {:.0} MiB in a second: {reads} reads (at most one per 8 ms), median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs of Content time per read, {filled:.1} rows filled per read", bytes as f64 / (1024.0 * 1024.0))
+    let (tl, _, _) = spread(if take_layout.is_empty() { vec![0.0] } else { take_layout });
+    let (en, _, _) = spread(if encode.is_empty() { vec![0.0] } else { encode });
+    format!("terminal 213 × 60, a program printing {:.0} MiB in a second: {reads} takes (at most one per vblank at 60 Hz), median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs of Content time per take (median take and layout {tl:.1} µs, encoding and publication {en:.1} µs), {filled:.1} rows copied per take", bytes as f64 / (1024.0 * 1024.0))
+}
+
+/// The same terminal with a program at its prompt for a second: no publication, no take, no
+/// timer (the real loop parks).
+fn terminal_idle() -> String {
+    let (mut d, _tools, io, shared) = terminal_double("idle");
+    let g0 = shared.generation();
+    io.write_output(b"user@host:~$ ");
+    assert!(published_past(&shared, g0), "the prompt published");
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    d.pump();
+    let (g1, r1, c1) = (shared.generation(), d.c.w.term_stats.reads, d.c.w.stats.chunks_encoded);
+    let t_end = std::time::Instant::now() + std::time::Duration::from_secs(1);
+    let mut busy = 0usize;
+    while std::time::Instant::now() < t_end {
+        busy += d.c.has_work() as usize;
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    d.pump();
+    format!(
+        "terminal idle at its prompt for a second: {} publications, {} takes, {} chunks encoded, Content had work at {busy} of ~1,000 checks",
+        shared.generation() - g1,
+        d.c.w.term_stats.reads - r1,
+        d.c.w.stats.chunks_encoded - c1
+    )
+}
+
+/// A program printing one line at a time (a one-line scroll): the new row is copied and drawn,
+/// the others move. Content time per take, each line taken alone (the next line is printed after
+/// the take).
+fn terminal_line() -> String {
+    let (mut d, _tools, io, shared) = terminal_double("line");
+    // A full screen first, so every row has text.
+    for i in 0..60 {
+        io.write_output(format!("\x1b[33m{i:>6}\x1b[0m the quick brown fox jumps over the lazy dog, {} \r\n", i * 7919).as_bytes());
+    }
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    // Each line is taken alone: frames answered at once (the cost of a take, not the pacing).
+    d.vblank_ns = 0;
+    d.pump();
+    let mut per_take = Vec::new();
+    let (f0, m0, r0) = (d.c.w.term_stats.rows_filled, d.c.w.term_stats.rows_moved, d.c.w.term_stats.reads);
+    for i in 60..360 {
+        let g = shared.generation();
+        io.write_output(format!("\x1b[33m{i:>6}\x1b[0m the quick brown fox jumps over the lazy dog, {} \r\n", i * 7919).as_bytes());
+        if !published_past(&shared, g) {
+            continue;
+        }
+        let reads = d.c.w.term_stats.reads;
+        let (us, _) = timed(&mut d, |_| {});
+        if d.c.w.term_stats.reads > reads {
+            per_take.push(us);
+        }
+    }
+    let takes = (d.c.w.term_stats.reads - r0).max(1) as f64;
+    let filled = (d.c.w.term_stats.rows_filled - f0) as f64 / takes;
+    let moved = (d.c.w.term_stats.rows_moved - m0) as f64 / takes;
+    let (m, p95, max) = spread(if per_take.is_empty() { vec![0.0] } else { per_take });
+    format!("terminal 213 × 60, one line printed at a time: median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs of Content time per take; {filled:.1} rows copied and {moved:.1} moved per take")
 }
 
 /// "Date selected" heard by a composition that drives another (`05e` §9–§10): Content time per
@@ -489,18 +580,32 @@ fn composition_against_builtin() -> String {
     format!("an item of 50 parts built: a built-in template median {bm:.1} µs (p95 {bp:.1}), a composition median {cm:.1} µs (p95 {cp:.1}) of Content time")
 }
 
+/// A measurement: its name, and what it prints.
+type Scenario = (&'static str, fn() -> String);
+
 fn main() {
+    // `load [name…]` runs only the scenarios whose names contain one of the words.
+    let only: Vec<String> = std::env::args().skip(1).collect();
+    let scenarios: [Scenario; 12] = [
+        ("list_scroll", list_scroll),
+        ("long_document", long_document),
+        ("typing_alone", typing_alone),
+        ("typing_with_cards", typing_with_cards),
+        ("zoom_sweep", zoom_sweep),
+        ("memory_per_card", memory_per_card),
+        ("editor_typing", editor_typing),
+        ("terminal_flood", terminal_flood),
+        ("terminal_idle", terminal_idle),
+        ("terminal_line", terminal_line),
+        ("composition_events", composition_events),
+        ("composition_against_builtin", composition_against_builtin),
+    ];
     for run in 0..3 {
         println!("run {run}:");
-        println!("  {}", list_scroll());
-        println!("  {}", long_document());
-        println!("  {}", typing_alone());
-        println!("  {}", typing_with_cards());
-        println!("  {}", zoom_sweep());
-        println!("  {}", memory_per_card());
-        println!("  {}", editor_typing());
-        println!("  {}", terminal_flood());
-        println!("  {}", composition_events());
-        println!("  {}", composition_against_builtin());
+        for (name, f) in scenarios {
+            if only.is_empty() || only.iter().any(|w| name.contains(w.as_str())) {
+                println!("  {}", f());
+            }
+        }
     }
 }

@@ -77,6 +77,8 @@ pub struct DoubleStats {
     /// Frames on which a scroll viewport showed content outside its painted range.
     pub blank_frames: u64,
     pub configures: u64,
+    /// Frame requests answered (`UiEvent::Frame`).
+    pub frames_answered: u64,
 }
 
 /// The placements of one owner: row key → (item, order, group).
@@ -125,11 +127,18 @@ pub struct StageDouble {
     pub arrangement: FxHashMap<ItemId, crate::place::Arrangement>,
     /// Placement requests of applied transactions, for the double's arrangement step.
     placements: Vec<ShellRequest>,
+    /// Frames asked for (`ShellRequest::FrameRequest`), answered at the double's next frame while
+    /// the item is Live, held otherwise.
+    pub frame_requests: Vec<ItemId>,
+    /// The display's refresh period for frame answers: at most one answer per period (0: at
+    /// every frame of the double).
+    pub vblank_ns: u64,
+    last_vblank: u64,
 }
 
 impl StageDouble {
     pub fn new(c: Content, block: Arc<PlainBlock>, output: [f32; 2]) -> Self {
-        StageDouble { c, blocks: vec![block], items: FxHashMap::default(), output, seq: 0, focus: None, queue: VecDeque::new(), flipped_turn: 0, applied_turn: 0, to_free: Vec::new(), ime: None, shell: Vec::new(), images: FxHashMap::default(), covered: 0, stats: DoubleStats::default(), keep_txns: false, txns: Vec::new(), content_ns: 0, moving: false, zoom: 1.0, next_item: 100_000, owned: FxHashMap::default(), arrangement: FxHashMap::default(), placements: Vec::new() }
+        StageDouble { c, blocks: vec![block], items: FxHashMap::default(), output, seq: 0, focus: None, queue: VecDeque::new(), flipped_turn: 0, applied_turn: 0, to_free: Vec::new(), ime: None, shell: Vec::new(), images: FxHashMap::default(), covered: 0, stats: DoubleStats::default(), keep_txns: false, txns: Vec::new(), content_ns: 0, moving: false, zoom: 1.0, next_item: 100_000, owned: FxHashMap::default(), arrangement: FxHashMap::default(), placements: Vec::new(), frame_requests: Vec::new(), vblank_ns: 0, last_vblank: 0 }
     }
 
     pub fn w(&mut self) -> &mut World {
@@ -362,6 +371,25 @@ impl StageDouble {
         for m in self.to_free.drain(..) {
             self.c.free(m);
         }
+        // Frames asked for: answered at the next vblank for items shown Live, held for the
+        // others.
+        let now = lince_wire::now_ns();
+        if !self.frame_requests.is_empty() && now >= self.last_vblank.saturating_add(self.vblank_ns) {
+            self.last_vblank = now;
+            let items = &self.items;
+            let mut answered = Vec::new();
+            self.frame_requests.retain(|i| {
+                let live = items.get(i).is_some_and(|it| it.level == Lod::Live);
+                if live {
+                    answered.push(*i);
+                }
+                !live
+            });
+            for item in answered {
+                self.stats.frames_answered += 1;
+                self.queue.push_back(UiEvent::Frame { item, output: 0, time: now, interval: self.vblank_ns.max(1) });
+            }
+        }
         // A viewport showing content that was not painted is a blank strip.
         for it in self.items.values() {
             for n in it.nodes.values() {
@@ -527,6 +555,11 @@ impl StageDouble {
                 ShellRequest::DropImage { slot } => {
                     self.images.remove(&slot);
                     self.to_free.push(FreeMsg::Surface(slot));
+                }
+                ShellRequest::FrameRequest { item } => {
+                    if !self.frame_requests.contains(&item) {
+                        self.frame_requests.push(item);
+                    }
                 }
                 other => self.shell.push(other),
             }
@@ -1048,7 +1081,6 @@ pub fn headless_content(fonts: Arc<lince_wire::FontDb>) -> Result<(Content, Arc<
     let mut c = Content::new(grants, fonts)?;
     // The double builds what is demanded at once: tests read the result after one pump.
     c.sched.promote_dwell_ns = 0;
-    c.w.term_frame_ns = 0;
     let _ = hit_flags::CLICK;
     Ok((c, block))
 }

@@ -218,6 +218,10 @@ impl Content {
                 } else {
                     w.early.entry(item).or_default().demand = Some(level);
                 }
+                // A frame asked for while it was not shown is asked for again.
+                if level == Lod::Live && !w.terms.is_empty() {
+                    w.term_shown(item);
+                }
             }
             UiEvent::Key { seq, item, keysym, pressed, repeat, mods, text, .. } => {
                 self.covers_input = self.covers_input.max(seq);
@@ -306,6 +310,8 @@ impl Content {
             UiEvent::AreaOf { item, key, world, area } => self.w.area_of(item, key, world, area),
             UiEvent::Block { index, grant } => self.w.enc.add_block(index, grant),
             UiEvent::ImageFailed { slot } => self.w.image_failed(slot),
+            // An output that shows the item presented a frame: its terminals take what changed.
+            UiEvent::Frame { item, .. } => self.w.term_frame(item),
             UiEvent::Stop => self.stop = true,
             _ => {}
         }
@@ -851,7 +857,7 @@ impl Content {
                 ends.heartbeat.end();
                 // A pending release (`02b` §4.2: 2 s after Live demand ends) is the only timer
                 // Content has; with none, it parks until something arrives.
-                match self.releasing.iter().filter_map(|i| self.w.items.get(i)?.release_at).chain(self.next_due()).chain(self.w.terms_next()).min() {
+                match self.releasing.iter().filter_map(|i| self.w.items.get(i)?.release_at).chain(self.next_due()).min() {
                     Some(t) => std::thread::park_timeout(std::time::Duration::from_nanos(t.saturating_sub(now_ns()).max(1_000_000))),
                     None => std::thread::park(),
                 }

@@ -133,3 +133,94 @@ fn content_and_the_real_stage_without_a_gpu() {
     assert_eq!(title, Value::Text("Card 1a日本".into()));
     assert_eq!(status, "Saving locally…");
 }
+
+/// The context switches of this process's thread named `name` (voluntary and not): how often it
+/// woke.
+fn thread_switches(name: &str) -> Option<u64> {
+    for entry in std::fs::read_dir("/proc/self/task").ok()?.flatten() {
+        let dir = entry.path();
+        if std::fs::read_to_string(dir.join("comm")).ok()?.trim() == name {
+            let status = std::fs::read_to_string(dir.join("status")).ok()?;
+            let field = |f: &str| status.lines().find(|l| l.starts_with(f)).and_then(|l| l.split_whitespace().nth(1)).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
+            return Some(field("voluntary_ctxt_switches:") + field("nonvoluntary_ctxt_switches:"));
+        }
+    }
+    None
+}
+
+/// A terminal on the real Stage with Content's real loop (`05b` §8): a program flooding it for a
+/// second is taken once per frame the Stage answers (a 60 Hz output), however much it prints; at
+/// rest, Content never wakes.
+#[test]
+fn a_terminal_is_taken_once_per_frame_and_costs_nothing_at_rest() {
+    use lince_content::term::{Cell, Grid, TermShared};
+    let fonts = lince_stage::text::font::ui_font_db().unwrap();
+    let (stage_ends, content_ends, _dyn) = lince_wire::channels().unwrap();
+    let mut cfg = NullStageConfig { fonts: Some(fonts.clone()), ..NullStageConfig::default() };
+    cfg.outputs[0].period_ns = 16_666_667;
+    let (stage, grants, term) = spawn_null(cfg, stage_ends, |stage| {
+        let ws = stage.add_workspace();
+        let view = stage.add_view(0, ws);
+        stage.set_camera(view, [400.0, 240.0], 1.0);
+        stage.add_item(ws, Pose::flat(10.0, 10.0), [380.0, 220.0, 0.0], rgba(24, 26, 32, 255), Authority::Authored).unwrap()
+    })
+    .expect("the null host starts");
+    let (fg, bg) = (rgba(220, 222, 228, 255), rgba(24, 26, 32, 255));
+    let shared = TermShared::new(Grid::new(80, 24, Cell::blank(fg, bg)));
+    let s2 = shared.clone();
+    let content = std::thread::Builder::new()
+        .name("content-term".into())
+        .spawn(move || {
+            let mut c = Content::new(grants, fonts).expect("content");
+            c.w.add_item(term, "Terminal", Rc::new(move |w: &mut World, _, root| {
+                let style = TextStyle { face: 0, size: 13.0, line_height: 1.3, colour: fg };
+                w.terminal(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual { fill: bg, ..Visual::NONE }, s2.clone(), style);
+            }));
+            let c = c.run(content_ends, None);
+            c.w.term_stats
+        })
+        .unwrap();
+    let print = |g: &mut Grid, row: u16, text: &str| {
+        for (i, ch) in text.chars().enumerate().take(80) {
+            g.set(row, i as u16, Cell { ch, fg, bg, flags: 0 });
+        }
+    };
+    shared.write(|g| print(g, 0, "$ flood"));
+    assert!(stage.wait_until(Duration::from_secs(20), |s| s.txns.load(Ordering::Relaxed) >= 1), "the terminal arrives");
+    assert!(stage.settle(Duration::from_millis(200), Duration::from_secs(20)), "the scene comes to rest");
+
+    // A flood for a second: a line every few microseconds.
+    let txns = stage.status.txns.load(Ordering::Relaxed);
+    let t_end = std::time::Instant::now() + Duration::from_secs(1);
+    let mut lines = 0u64;
+    while std::time::Instant::now() < t_end {
+        shared.write(|g| {
+            for _ in 0..20 {
+                g.scroll_up(1);
+                print(g, 23, &format!("output line {lines}: the quick brown fox jumps over the lazy dog"));
+                lines += 1;
+            }
+        });
+        std::thread::sleep(Duration::from_micros(50));
+    }
+    assert!(stage.settle(Duration::from_millis(200), Duration::from_secs(20)));
+    let during = stage.status.txns.load(Ordering::Relaxed) - txns;
+    assert!(lines > 10_000, "a flood: {lines} lines");
+    // A take and the next frame's request: at most two transactions per vblank.
+    assert!(during <= 2 * 62 + 4, "about one take per vblank at 60 Hz, not one per write: {during} transactions for {lines} lines");
+    assert!(during >= 10, "the flood was drawn as it came: {during}");
+
+    // At rest: Content does not wake.
+    std::thread::sleep(Duration::from_millis(100));
+    let (txns, woke) = (stage.status.txns.load(Ordering::Relaxed), thread_switches("content-term").expect("Content's thread"));
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(stage.status.txns.load(Ordering::Relaxed), txns, "nothing published at rest");
+    let woke = thread_switches("content-term").unwrap() - woke;
+    eprintln!("terminal on the real Stage at 60 Hz: a flood of {lines} lines in a second made {during} transactions; at rest Content woke {woke} times in 500 ms");
+    assert!(woke <= 2, "Content woke {woke} times in 500 ms at rest");
+
+    let report = stage.stop().unwrap();
+    let stats = content.join().unwrap();
+    assert!(stats.reads >= 10 && stats.reads <= 66, "one take per vblank at most: {stats:?}");
+    assert_eq!(report.counters.frames_skipped, 0);
+}

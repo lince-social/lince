@@ -272,11 +272,13 @@ pub struct World {
     tooltip_sig: Option<crate::reactive::Signal<bool>>,
     /// Terminal views, by their node.
     pub terms: FxHashMap<NodeIdx, crate::term::TermView>,
+    /// Terminal row nodes: the view and the ring row each draws.
+    pub term_rows: FxHashMap<NodeIdx, crate::term::TermRow>,
+    /// The glyph tables of terminal cells, by text style.
+    pub term_tables: FxHashMap<crate::style::TextStyleId, crate::text::CellTable>,
+    /// The ring rows a terminal take copied (kept for the next take).
+    pub(crate) term_changed: Vec<u16>,
     pub term_stats: crate::term::TermStats,
-    /// The shortest time between two reads of one terminal (`term::TERM_FRAME_NS`; 0 in tests).
-    pub term_frame_ns: u64,
-    /// What a monospace line draws besides its glyphs, by its text node.
-    pub mono_decor: FxHashMap<NodeIdx, crate::term::MonoDecor>,
     /// The Content thread's wake, for producers on other threads (a terminal's emulator).
     pub wake: Option<Arc<lince_wire::Wake>>,
 }
@@ -389,7 +391,7 @@ impl Host for World {
         self.line_marks.remove(&n);
         self.code_views.remove(&n);
         self.terms.remove(&n);
-        self.mono_decor.remove(&n);
+        self.term_rows.remove(&n);
         if let Some(l) = self.lists.remove(&n) {
             crate::list::release(self, l);
         }
@@ -479,9 +481,10 @@ impl World {
             input_seq: 0,
             tooltip_sig: None,
             terms: FxHashMap::default(),
+            term_rows: FxHashMap::default(),
+            term_tables: FxHashMap::default(),
+            term_changed: Vec::new(),
             term_stats: Default::default(),
-            term_frame_ns: crate::term::TERM_FRAME_NS,
-            mono_decor: FxHashMap::default(),
             wake: None,
         }
     }

@@ -1,9 +1,10 @@
 //! The terminal (`05b` §8): an emulator of the VT/xterm control sequences a shell and its programs
-//! use, on a thread of its own per session, writing Content's terminal grid
-//! (`lince_content::term`); Content reads the rows that changed at most once per frame. Keys go
-//! back to the program as bytes. The program's output comes from the Backend's command session
-//! (a `Session` is fed with it); the session outlives the item, so a program never blocks while
-//! no view shows it.
+//! use, on a thread of its own per session. It parses into a screen of its own, holding no lock,
+//! and publishes what changed into Content's shared screen (`lince_content::term`) once Content
+//! has taken the last publication or before it waits for more output; Content takes the rows that
+//! changed once per frame. Keys go back to the program as bytes. The program's output comes from
+//! the Backend's command session (a `Session` is fed with it); the session outlives the item, so a
+//! program never blocks while no view shows it.
 //!
 //! The emulator covers what shells, editors and progress output use: printable text (UTF-8, wide
 //! characters on two cells), the C0 controls, cursor movement and saving, erasing, inserting and
@@ -149,6 +150,18 @@ impl Vt {
 
     fn bottom(&self, g: &Grid) -> u16 {
         self.bottom.min(g.rows())
+    }
+
+    /// The screen took a new size: the cursor and the scroll region stay inside it.
+    pub fn fit(&mut self, g: &Grid) {
+        self.row = self.row.min(g.rows() - 1);
+        self.col = self.col.min(g.cols() - 1);
+        self.saved = (self.saved.0.min(g.rows() - 1), self.saved.1.min(g.cols() - 1));
+        self.wrap_next = false;
+        if self.top >= g.rows() {
+            self.top = 0;
+            self.bottom = u16::MAX;
+        }
     }
 
     /// Feeds the program's output.
@@ -573,8 +586,8 @@ impl Vt {
 /// program itself waits (backpressure, never an unbounded queue).
 pub const MAX_IN_FLIGHT: usize = 256 * 1024;
 
-/// The most bytes parsed under one hold of the grid's lock (`02c` §7.2: the lock is held for
-/// about 150 µs at most, so Content's read never waits for a flood).
+/// The most bytes parsed before the emulator looks whether Content took its last publication
+/// (`02c` §7.2's 16 KiB slices): what Content takes at a frame is at most one piece behind.
 pub const CHUNK: usize = 16 * 1024;
 
 /// The most bytes of keys and pastes a session holds for its program (a paste is at most 1 MiB).
@@ -598,6 +611,14 @@ struct Output {
     chunks: std::collections::VecDeque<Vec<u8>>,
     bytes: usize,
     closed: bool,
+    /// A new size for the emulator's screen, applied after what is queued before it.
+    resize: Option<(u16, u16)>,
+}
+
+/// What the emulator takes in one go: everything queued, and a new size.
+struct Batch {
+    chunks: Vec<Vec<u8>>,
+    resize: Option<(u16, u16)>,
 }
 
 #[derive(Default)]
@@ -643,7 +664,7 @@ impl SessionIo {
             return false;
         }
         o.bytes += bytes.len();
-        // Pieces of at most 16 KiB: the emulator holds the grid's lock for one piece at a time.
+        // Pieces of at most 16 KiB: between two the emulator publishes if Content took the last.
         for piece in bytes.chunks(CHUNK) {
             o.chunks.push_back(piece.to_vec());
         }
@@ -651,19 +672,34 @@ impl SessionIo {
         true
     }
 
-    /// The emulator's side: everything queued, waiting for some; `None` once closed and empty.
-    fn take_output(&self) -> Option<Vec<Vec<u8>>> {
+    /// The emulator's side: everything queued and a new size, waiting for some; `None` once
+    /// closed and empty.
+    fn take_output(&self) -> Option<Batch> {
         let mut o = self.output.lock().ok()?;
-        while o.chunks.is_empty() {
+        while o.chunks.is_empty() && o.resize.is_none() {
             if o.closed {
                 return None;
             }
             o = self.output_ready.wait(o).ok()?;
         }
         let chunks: Vec<Vec<u8>> = o.chunks.drain(..).collect();
+        let resize = o.resize.take();
         o.bytes = 0;
         self.output_room.notify_all();
-        Some(chunks)
+        Some(Batch { chunks, resize })
+    }
+
+    /// Whether nothing waits for the emulator (it publishes before it waits).
+    fn output_idle(&self) -> bool {
+        self.output.lock().map_or(true, |o| o.chunks.is_empty() && o.resize.is_none())
+    }
+
+    /// The emulator's screen takes a new size, after what is queued.
+    fn resize_screen(&self, cols: u16, rows: u16) {
+        if let Ok(mut o) = self.output.lock() {
+            o.resize = Some((cols, rows));
+            self.output_ready.notify_one();
+        }
     }
 
     /// Waits for the program's next input, a size change or close (the adapter's writer thread):
@@ -759,9 +795,9 @@ impl SessionIo {
     }
 }
 
-/// A program's terminal session: its grid, the emulator thread that writes it, and its
-/// [`SessionIo`], the meeting point with the program's pseudo-terminal. It outlives the items
-/// that show it.
+/// A program's terminal session: its shared screen, the emulator thread that parses into a screen
+/// of its own and publishes into it, and its [`SessionIo`], the meeting point with the program's
+/// pseudo-terminal. It outlives the items that show it.
 pub struct Session {
     pub shared: Arc<TermShared>,
     io: Arc<SessionIo>,
@@ -781,12 +817,26 @@ impl Session {
         let (s2, io2) = (shared.clone(), io.clone());
         let _ = std::thread::Builder::new().name("terminal-emulator".into()).spawn(move || {
             let mut vt = Vt::new();
-            // One piece per hold of the grid's lock: Content reads between them.
-            while let Some(chunks) = io2.take_output() {
-                for b in &chunks {
-                    s2.write(|g| vt.feed(g, b));
+            // The emulator's own screen: parsed into without any lock.
+            let mut grid = Grid::new(cols, rows, Cell::blank(FG, BG));
+            while let Some(batch) = io2.take_output() {
+                if let Some((c, r)) = batch.resize {
+                    grid.resize(c, r);
+                    vt.fit(&grid);
+                }
+                for piece in &batch.chunks {
+                    vt.feed(&mut grid, piece);
+                    // Content took the last publication: it finds the newest at its next frame.
+                    if s2.taken() {
+                        s2.publish(&mut grid);
+                    }
+                }
+                // Nothing more is queued: what is new is published before the emulator waits.
+                if grid.changed() && io2.output_idle() {
+                    s2.publish(&mut grid);
                 }
             }
+            s2.publish(&mut grid);
         });
         Session { shared, io }
     }
@@ -807,9 +857,10 @@ impl Session {
         self.io.take_input()
     }
 
-    /// A new size in cells: the grid takes it and the program is told.
+    /// A new size in cells: the emulator's screen takes it (after what is queued) and the program
+    /// is told.
     pub fn resize(&self, cols: u16, rows: u16) {
-        self.shared.write(|g| g.resize(cols, rows));
+        self.io.resize_screen(cols, rows);
         self.io.resize(cols, rows);
     }
 
@@ -1043,8 +1094,15 @@ mod tests {
         assert_eq!(s.exit_code(), Some(3));
         io.close();
         let got = writer.join().unwrap();
-        assert_eq!(got, vec![SessionEvent::Input(b"ls\r".to_vec()), SessionEvent::Resize { cols: 30, rows: 5 }]);
+        // A writer that starts late finds the key and the size together; a size goes first.
+        assert_eq!(got.len(), 2, "{got:?}");
+        assert!(got.contains(&SessionEvent::Input(b"ls\r".to_vec())) && got.contains(&SessionEvent::Resize { cols: 30, rows: 5 }), "{got:?}");
         assert!(!io.write_output(b"after"), "closed");
+        // The emulator publishes the new size once it has parsed what was queued.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while s.shared.read(|g| (g.cols(), g.rows())) != (30, 5) && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
         assert_eq!(s.shared.read(|g| (g.cols(), g.rows())), (30, 5));
     }
 

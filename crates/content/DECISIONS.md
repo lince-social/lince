@@ -406,13 +406,57 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   handler, under C12.3. A tooltip shows at once (TT10: no hover delay): `ShellEvent::Tooltip`
   carries the control's text and whether it is anchored, and `World::show_tooltip` asks the Stage
   to place the tip; the tooltip setting is a tracked value, off by default (TT5).
-- **C-73 — The terminal grid** (`05b` §8). An emulator thread writes a `Grid` under a lock and
+- **C-73 — The terminal grid** (`05b` §8; its lock, its 8 ms reads and its rows as text are
+  replaced by C-74–C-76). An emulator thread writes a `Grid` under a lock and
   wakes Content once until Content has read it; Content reads at most once per 8 ms
   (`TERM_FRAME_NS`), so a flood is drawn at the monitor's rate. Scrolling the whole screen turns a
   ring and is counted; Content moves its rows to their new screen rows (positions in a free
   layout: a transform each, C-71) and fills only the rows that came in. A row is a monospace line
   (C-67) with background runs, underlines and the cursor's block (`MonoDecor`). A terminal no view
   shows is still written and is read whole when a view comes back.
+
+- **C-74 — A terminal's screen is published, never shared under a lock while parsing** (`05b`
+  §8, `02c` §7.2; replaces C-73's one grid under one lock, whose unfair `Mutex` let the emulator
+  re-take it piece after piece ahead of Content: p95 7.6–14.5 ms per read). The emulator parses
+  into a `Grid` of its own, holding no lock, and publishes what changed into the shared screen
+  (`TermShared::publish`): its scroll turns the shared ring the same way, its written rows are
+  copied, a new size copies everything; the lock is held for that copy only. It publishes after
+  a 16 KiB piece once Content has taken the last publication (`taken()`), and before it waits for
+  more output, so under a flood the copy happens about once per frame; it wakes Content only when
+  Content had taken the last one. Every ring row of the shared screen carries the number of the
+  publication that last wrote it; a view keeps its own copy in the same ring and takes, under the
+  lock, a comparison per row and a copy per changed row. So views of one session each take what
+  changed for them, a view made later takes everything, and nothing is cleared on the shared
+  side. Content's take never waits (`05n` §1: nothing shares a lock with Content): it only tries
+  the lock, and while the emulator is publishing it takes at the next frame instead
+  (`TermStats::busy`). (Gap: `02c`'s "short mutex" around parsing is what made Content wait.)
+- **C-75 — A terminal is taken at the Stage's frame callback, only while shown at Live** (`05b`
+  §8; Stage DS-34, asked for this). A view with something new whose item is Live asks for the
+  item's next frame (`ShellRequest::FrameRequest`, once until answered) and takes in the turn of
+  `UiEvent::Frame`, so it repaints at the display's rate and no faster; the Stage holds the
+  request while no output shows the item at Live, so a terminal nobody sees is parsed and never
+  taken. A demand back to Live asks again (the Stage drops a request for an item it has no
+  placement for). With nothing published a terminal costs nothing: no wake, no timer, no turn
+  (the real loop's check before parking counts "something new, no frame asked yet" as work,
+  since a wake that lands while Content is busy is not delivered). The stage double answers at
+  its frames, at most once per `vblank_ns`.
+- **C-76 — Terminal rows are drawn straight from their cells** (`02c` §7.2 `cell_glyph`). One row
+  node per ring row of the view's copy, a paint boundary with no children and no hit region: a
+  scroll moves rows (a transform each, whole pixels; no hit map rebuilt) and only the rows that
+  came in are encoded; when every row came in (a flood), no row moves: each stays and draws the
+  ring row now under it (no layout, no transforms for the Stage). At encode time a row's prims come from its cells: one rectangle per run of
+  a background colour other than the default, one glyph per cell through a `CellTable` (per text
+  style) from (character, style) to (glyph slot, font instance, offset in the cell) — ASCII by
+  array, the rest by hash, a miss shaped once (a wide character centred in two cells, a
+  fallback face's glyph in its cell) — underlines by runs, the cursor's block on its row; cells
+  past the last that draws something are skipped. No string, no spans, no text layout. A row
+  lists the glyphs it uses once by a stamp per glyph, not by sorting. Combining marks are still
+  dropped by the emulator (a cluster cell, shaped once and cached, is the next step).
+- **C-77 — Publishing builds no list per node, and an unchanged chunk order builds no sets**
+  (found on the terminal path; every item gains). `owner_order` and `encode_owner` push children
+  on their stacks and reverse in place instead of collecting a list per node; `publish_item`
+  compares the owner order with the last one first and builds the old and new sets only when it
+  changed.
 
 ## Not built in this round
 

@@ -216,6 +216,26 @@ fn glyph_uses(uses: &mut Vec<(u32, u32)>) -> Option<GlyphUses> {
     if uses.is_empty() {
         return None;
     }
+    glyph_uses_sorted(uses)
+}
+
+/// The glyph list of a chunk whose glyphs were listed once each (a terminal row): grouped by font
+/// instance in the order first used, without sorting (most rows use one font instance).
+fn glyph_uses_unique(uses: &[(u32, u32)]) -> Option<GlyphUses> {
+    let first = uses.first()?.0;
+    if uses.iter().all(|u| u.0 == first) {
+        return Some(Box::new([(first, uses.iter().map(|u| u.1).collect())]));
+    }
+    let mut fonts: Vec<u32> = Vec::new();
+    for u in uses {
+        if !fonts.contains(&u.0) {
+            fonts.push(u.0);
+        }
+    }
+    Some(fonts.into_iter().map(|f| (f, uses.iter().filter(|u| u.0 == f).map(|u| u.1).collect())).collect())
+}
+
+fn glyph_uses_sorted(uses: &mut Vec<(u32, u32)>) -> Option<GlyphUses> {
     uses.sort_unstable();
     uses.dedup();
     let mut out: Vec<(u32, Box<[u32]>)> = Vec::new();
@@ -232,6 +252,8 @@ fn glyph_uses(uses: &mut Vec<(u32, u32)>) -> Option<GlyphUses> {
 struct Emit {
     prims: Vec<Prim>,
     uses: Vec<(u32, u32)>,
+    /// Each glyph is listed once in `uses` (a terminal row's).
+    uses_unique: bool,
     bounds: Rect,
     has_text: bool,
 }
@@ -309,17 +331,6 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
                     out.push(Prim::rect(Kind::Rect, r, SELECTION, 0, StyleId(0), slot, clip), Rect::from_xywh(r[0], r[1], r[2], r[3]));
                 }
             }
-            // A terminal row's backgrounds, under everything else.
-            let decor = w.mono_decor.get(&n).cloned();
-            let dcw = if decor.is_some() { w.text.cell_width(st.face, st.size) } else { 0.0 };
-            let w0 = w.rows.text.get(&n).and_then(|t| t.mono).map_or(0, |m| m.window.0);
-            let col_x = |c: u32| c.saturating_sub(w0) as f32 * dcw;
-            if let Some(d) = &decor {
-                for &(a, b, c) in &d.backgrounds {
-                    let r = [o[0] + col_x(a), o[1], col_x(b) - col_x(a), line_h];
-                    out.push(Prim::rect(Kind::Rect, r, c, 0, StyleId(0), slot, clip), Rect::from_xywh(r[0], r[1], r[2], r[3]));
-                }
-            }
             let mut inst = FontInsts::new(st.size);
             let mut runs = ColourRuns::new(&tl.colours, st.colour);
             for (k, g) in tl.glyphs.iter().enumerate() {
@@ -336,19 +347,6 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
                 out.uses.push((fi, gs));
             }
             out.has_text |= !tl.glyphs.is_empty();
-            if let Some(d) = &decor {
-                let base = tl.lines.first().map_or(st.size, |l| l.baseline);
-                let th = (st.size * 0.07).max(1.0);
-                for &(a, b, c) in &d.underlines {
-                    let r = [o[0] + col_x(a), o[1] + base + th, col_x(b) - col_x(a), th];
-                    out.push(Prim::rect(Kind::Rect, r, c, 0, StyleId(0), slot, clip), Rect::from_xywh(r[0], r[1], r[2], r[3]));
-                }
-                // The cursor: a block of the foreground at half strength over its cell.
-                if let Some((col, c)) = d.cursor {
-                    let r = [o[0] + col_x(col), o[1], dcw, line_h];
-                    out.push(Prim::rect(Kind::Rect, r, fade(c, 128), 0, StyleId(0), slot, clip), Rect::from_xywh(r[0], r[1], r[2], r[3]));
-                }
-            }
             if let Some((m, mono)) = marks
                 && let Some(c) = m.caret
                 && c >= mono.window.0
@@ -429,24 +427,35 @@ fn node_clip(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, item: ItemId) 
 /// Encodes one chunk owner: its own box (unless it is a scroll container, whose box belongs to
 /// the chunk around it) and its descendants, stopping at nested owners.
 fn encode_owner(w: &mut World, owner: NodeIdx) -> Emit {
-    let mut out = Emit { prims: std::mem::take(&mut w.enc.scratch), uses: std::mem::take(&mut w.enc.uses), bounds: Rect::EMPTY, has_text: false };
+    let mut out = Emit { prims: std::mem::take(&mut w.enc.scratch), uses: std::mem::take(&mut w.enc.uses), uses_unique: false, bounds: Rect::EMPTY, has_text: false };
     out.prims.clear();
     out.uses.clear();
     let item = w.rows.item[owner as usize];
     let slot = w.rows.inner[owner as usize];
     let scroll = matches!(w.rows.kind[owner as usize], NodeKind::Scroll | NodeKind::List);
     let base_clip = w.owners.get(&owner).map_or(0, |o| o.clip);
+    // A terminal row: its prims come straight from its cells (`02c` §7.2).
+    if let Some(&row) = w.term_rows.get(&owner) {
+        let (bounds, has_text) = crate::term::emit_row(w, row, slot, base_clip, &mut out.prims, &mut out.uses);
+        out.bounds = bounds;
+        out.has_text = has_text;
+        out.uses_unique = true;
+        w.stats.chunks_encoded += 1;
+        w.stats.prims_encoded += out.prims.len() as u64;
+        return out;
+    }
     if !scroll {
         emit_node(w, owner, [0.0, 0.0], slot, base_clip, true, &mut out);
     }
     let own_clip = if !scroll && w.styles.l(w.rows.lstyle[owner as usize]).overflow[0] == Overflow::Clip { node_clip(w, owner, [0.0, 0.0], slot, item) } else { base_clip };
     // Depth-first over the owner's subtree; nested owners are drawn by their own chunk.
     let mut stack: Vec<(NodeIdx, [f32; 2], u32)> = Vec::with_capacity(32);
-    let kids: Vec<NodeIdx> = w.rows.children(owner).collect();
-    for &c in kids.iter().rev() {
+    let at = stack.len();
+    stack.extend(w.rows.children(owner).map(|c| {
         let b = w.rows.lbox[c as usize];
-        stack.push((c, [b.x, b.y], own_clip));
-    }
+        (c, [b.x, b.y], own_clip)
+    }));
+    stack[at..].reverse();
     while let Some((n, pos, clip)) = stack.pop() {
         let nested = w.owners.contains_key(&n);
         let is_scroll = matches!(w.rows.kind[n as usize], NodeKind::Scroll | NodeKind::List);
@@ -458,11 +467,12 @@ fn encode_owner(w: &mut World, owner: NodeIdx) -> Emit {
             continue;
         }
         let clip = if w.styles.l(w.rows.lstyle[n as usize]).overflow[0] == Overflow::Clip { node_clip(w, n, pos, slot, item) } else { clip };
-        let kids: Vec<NodeIdx> = w.rows.children(n).collect();
-        for &c in kids.iter().rev() {
+        let at = stack.len();
+        stack.extend(w.rows.children(n).map(|c| {
             let b = w.rows.lbox[c as usize];
-            stack.push((c, [pos[0] + b.x, pos[1] + b.y], clip));
-        }
+            (c, [pos[0] + b.x, pos[1] + b.y], clip)
+        }));
+        stack[at..].reverse();
     }
     w.stats.chunks_encoded += 1;
     w.stats.prims_encoded += out.prims.len() as u64;
@@ -477,8 +487,10 @@ fn owner_order(w: &World, root: NodeIdx) -> Vec<NodeIdx> {
         if w.owners.contains_key(&n) {
             out.push(n);
         }
-        let kids: Vec<NodeIdx> = w.rows.children(n).collect();
-        stack.extend(kids.into_iter().rev());
+        // Children in reverse, so the first is visited first (no list per node).
+        let at = stack.len();
+        stack.extend(w.rows.children(n));
+        stack[at..].reverse();
     }
     out
 }
@@ -699,12 +711,6 @@ fn encode_summary(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
     }
 }
 
-/// A premultiplied colour at `a / 255` of its strength.
-fn fade(c: u32, a: u32) -> u32 {
-    let m = |x: u32| ((x & 0xFF) * a + 127) / 255;
-    m(c) | (m(c >> 8) << 8) | (m(c >> 16) << 16) | (m(c >> 24) << 24)
-}
-
 /// A value control's track: the thumb travels the control's padding box; its translations at
 /// fraction 0 and 1 are in the thumb's parent's space, as its transform node holds them.
 fn value_track(w: &World, n: NodeIdx, spec: &crate::rows::ValueSpec) -> lince_wire::ValueTrack {
@@ -883,17 +889,20 @@ fn publish_item(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
         }
     }
     // Chunks: removals (descending), insertions (ascending, at final positions), replacements.
-    let new_set: rustc_hash::FxHashSet<NodeIdx> = order.iter().copied().collect();
-    let old_set: rustc_hash::FxHashSet<NodeIdx> = old_order.iter().copied().collect();
-    let kept: Vec<NodeIdx> = old_order.iter().copied().filter(|o| new_set.contains(o)).collect();
-    let new_kept: Vec<NodeIdx> = order.iter().copied().filter(|o| old_set.contains(o)).collect();
-    let reordered = kept != new_kept;
+    // The same owners in the same order (most turns): only replacements, no sets to build.
+    let same = order == old_order;
+    let (new_set, old_set): (rustc_hash::FxHashSet<NodeIdx>, rustc_hash::FxHashSet<NodeIdx>) = if same { Default::default() } else { (order.iter().copied().collect(), old_order.iter().copied().collect()) };
+    let reordered = !same && {
+        let kept: Vec<NodeIdx> = old_order.iter().copied().filter(|o| new_set.contains(o)).collect();
+        let new_kept: Vec<NodeIdx> = order.iter().copied().filter(|o| old_set.contains(o)).collect();
+        kept != new_kept
+    };
     let mut chunks = Vec::new();
     if reordered {
         for slot in (0..old_order.len()).rev() {
             chunks.push(ChunkPatch::Remove { slot: slot as u32 });
         }
-    } else {
+    } else if !same {
         for (slot, o) in old_order.iter().enumerate().rev() {
             if !new_set.contains(o) {
                 chunks.push(ChunkPatch::Remove { slot: slot as u32 });
@@ -902,7 +911,7 @@ fn publish_item(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
     }
     let mut replaces = Vec::new();
     for (at, &o) in order.iter().enumerate() {
-        let is_new = reordered || !old_set.contains(&o);
+        let is_new = reordered || (!same && !old_set.contains(&o));
         let dirty = w.paint_dirty.contains(&o);
         if !is_new && !dirty {
             continue;
@@ -910,7 +919,7 @@ fn publish_item(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
         let e = encode_owner(w, o);
         let flags = flags_of(&e.prims, e.has_text);
         let mut uses = e.uses;
-        let gu = glyph_uses(&mut uses);
+        let gu = if e.uses_unique { glyph_uses_unique(&uses) } else { glyph_uses(&mut uses) };
         let range = {
             let World { enc, shell, .. } = &mut *w;
             enc.write(shell, &e.prims)

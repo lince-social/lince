@@ -31,6 +31,12 @@ tmp=$snap.extract.$$
 mkdir -p "$tmp" "$snap"
 trap 'rm -rf "$tmp"' EXIT
 git -C "$root" archive "$rev" | tar -x -C "$tmp"
+# OVERLAY="<paths…>": these files of the working tree replace the commit's (the 3D workstream's own
+# uncommitted change under test, nothing else); each is listed in the tree file with its hash.
+for f in ${OVERLAY:-}; do
+  mkdir -p "$tmp/$(dirname "$f")"
+  cp "$root/$f" "$tmp/$f"
+done
 rsync -r --links --perms --checksum --delete "$tmp/" "$snap/"
 rm -rf "$tmp"
 log=$(mktemp)
@@ -60,7 +66,12 @@ cp "$bin" "$root/target/next-world/bins/$name"
   echo "binary: $bin"
   echo "kept: $(date -Iseconds)"
   echo "head: $rev"
-  echo "built from a clean git archive snapshot of that commit: no uncommitted changes ($*)"
+  if [ -n "${OVERLAY:-}" ]; then
+    echo "built from a git archive snapshot of that commit with these working-tree files over it ($*):"
+    for f in $OVERLAY; do echo "  $f $(sha256sum "$root/$f" | cut -c1-16)"; done
+  else
+    echo "built from a clean git archive snapshot of that commit: no uncommitted changes ($*)"
+  fi
 } > "$root/target/next-world/bins/$name.tree"
 rm -f "$log"
 echo "kept target/next-world/bins/$name (snapshot of $rev)"

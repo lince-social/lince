@@ -47,6 +47,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 mod camera;
+mod clock;
 mod flat;
 mod install;
 mod pick;
@@ -100,8 +101,13 @@ pub struct SpatialGovernor {
     pub floor: u8,
     pub kappa: f64,
     under: u16,
-    /// Frames submitted and not yet measured: (serial, predicted ns).
-    pending: Vec<(u64, f64)>,
+    /// The cost of this frame's start clock against the usual one (DW-22, `clock::cost_ratio`),
+    /// and the clocks spatial frames usually start at.
+    clock_ratio: f64,
+    usual_clock: clock::UsualClock,
+    /// Frames submitted and not yet measured: (serial, predicted ns, the clock factor the
+    /// prediction used over the clock's cost ratio, which κ's correction takes out).
+    pending: Vec<(u64, f64, f64)>,
     /// The last frame submitted: (serial, predicted ns, when).
     last: Option<(u64, f64, Ns)>,
     /// With `LINCE_STAGE_GOVERNOR_LOG=1`: the terms of the frame being composed, and those of the
@@ -116,7 +122,37 @@ pub type SplatLoad = [(f64, f64); 5];
 
 impl SpatialGovernor {
     pub fn new(period_ns: u64) -> SpatialGovernor {
-        SpatialGovernor { target_ns: 0.6 * period_ns as f64, floor: 0, kappa: 1.0, under: 0, pending: Vec::new(), last: None, next_terms: None, terms: Vec::new() }
+        SpatialGovernor {
+            target_ns: 0.6 * period_ns as f64,
+            floor: 0,
+            kappa: 1.0,
+            under: 0,
+            clock_ratio: 1.0,
+            usual_clock: clock::UsualClock::default(),
+            pending: Vec::new(),
+            last: None,
+            next_terms: None,
+            terms: Vec::new(),
+        }
+    }
+
+    /// The clock the GPU's driver requests as this frame's tier is chosen, MHz (0 when unknown):
+    /// the prediction scales by its cost against the clock frames usually start at (DW-22).
+    pub fn set_clock(&mut self, mhz: u32) {
+        self.clock_ratio = clock::cost_ratio(mhz, self.usual_clock.mhz());
+        self.usual_clock.add(mhz);
+    }
+
+    /// What the prediction and the choice multiply by for the clock (DW-22): its cost ratio, never
+    /// below 1 — a boost lasts a few frames, and chasing it with better tiers would flicker them.
+    fn clock_factor(&self) -> f64 {
+        self.clock_ratio.max(1.0)
+    }
+
+    /// `ns` of GPU work at the usual clock, as this frame will take it: κ and the clock applied
+    /// (the shadow maps' cost beside [`SpatialGovernor::predict`]).
+    pub fn scaled(&self, ns: f64) -> f64 {
+        self.kappa * self.clock_factor() * ns
     }
 
     /// Predicted GPU time of `tier` (C9.3 `predict`): triangles, lit fill at the tier's scale
@@ -128,7 +164,7 @@ impl SpatialGovernor {
         let s2 = (s * s) as f64;
         let o2 = ((s * over_scale) * (s * over_scale)) as f64;
         let (n, fragments) = splats[tier];
-        self.kappa * (NS_PER_WORLD_FRAME + triangles[tier] as f64 * NS_PER_TRIANGLE + view_px * s2 * overdraw * fill + n * NS_PER_SPLAT + fragments * o2 * NS_PER_SPLAT_FRAGMENT + view_px * NS_PER_BLIT_PX)
+        self.scaled(NS_PER_WORLD_FRAME + triangles[tier] as f64 * NS_PER_TRIANGLE + view_px * s2 * overdraw * fill + n * NS_PER_SPLAT + fragments * o2 * NS_PER_SPLAT_FRAGMENT + view_px * NS_PER_BLIT_PX)
     }
 
     /// The best tier whose prediction, with `extra` ns of its own (the shadow maps it would draw,
@@ -136,7 +172,7 @@ impl SpatialGovernor {
     /// takes the best that fits).
     pub fn choose(&self, triangles: &[u64; 5], view_px: f64, overdraw: f64, splats: &SplatLoad, extra: &[f64; 5], rest: bool) -> usize {
         let first = if rest { 0 } else { self.floor as usize };
-        (first..SPATIAL_TIERS.len()).find(|&t| self.predict(t, triangles, view_px, overdraw, splats) + self.kappa * extra[t] <= self.target_ns).unwrap_or(SPATIAL_TIERS.len() - 1)
+        (first..SPATIAL_TIERS.len()).find(|&t| self.predict(t, triangles, view_px, overdraw, splats) + self.scaled(extra[t]) <= self.target_ns).unwrap_or(SPATIAL_TIERS.len() - 1)
     }
 
     pub fn submitted(&mut self, serial: u64, predicted: f64) {
@@ -148,7 +184,7 @@ impl SpatialGovernor {
             self.terms.push(t);
         }
         self.last = Some((serial, predicted, crate::time::now_ns()));
-        self.pending.push((serial, predicted));
+        self.pending.push((serial, predicted, self.clock_factor() / self.clock_ratio));
         if self.pending.len() > 16 {
             self.pending.remove(0);
         }
@@ -183,9 +219,11 @@ impl SpatialGovernor {
         let Some(k) = self.pending.iter().position(|p| p.0 == serial) else {
             return;
         };
-        let (_, predicted) = self.pending.remove(k);
+        let (_, predicted, correction) = self.pending.remove(k);
         if predicted > 0.0 {
-            self.kappa = (0.8 * self.kappa + 0.2 * self.kappa * measured_ns / predicted).clamp(0.05, 20.0);
+            // κ learns at the usual clock: a boosted frame's speed, or a slow clock's cost, is the
+            // clock's, not the model's (DW-22).
+            self.kappa = (0.8 * self.kappa + 0.2 * self.kappa * correction * measured_ns / predicted).clamp(0.05, 20.0);
         }
         if measured_ns > 1.3 * self.target_ns {
             self.floor = (self.floor + 2).min(4);
@@ -692,6 +730,13 @@ fn splat_worker(rx: std::sync::mpsc::Receiver<WorkerJob>, mut tx: Sender<SplatDo
     }
 }
 
+/// Whether the governor reads the GPU's clock (DW-22): `LINCE_STAGE_GOVERNOR_CLOCK=off` leaves it
+/// out (before-and-after runs).
+fn clock_rule() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LINCE_STAGE_GOVERNOR_CLOCK").map_or(true, |v| v != "off"))
+}
+
 /// `LINCE_STAGE_GOVERNOR_OVERRUN=off` leaves out DW-5's step down at a latch that finds the last
 /// frame still running (before-and-after runs).
 fn overrun_rule() -> bool {
@@ -728,6 +773,10 @@ pub(crate) struct Spatial {
     pub(crate) retired_slots: Vec<(u64, u32)>,
     /// What picking in 3D has measured (DW-19).
     pub(crate) picks: std::cell::Cell<pick::PickStats>,
+    /// The GPU's requested clock, read as each spatial frame chooses its tier (DW-22); opened at the
+    /// first spatial frame on a GPU (`None` where the driver has no such file).
+    clock: Option<clock::GpuClock>,
+    clock_opened: bool,
 }
 
 impl std::fmt::Debug for Spatial {
@@ -994,7 +1043,11 @@ impl<H: Host> Stage<H> {
         };
         let super::gfx::VulkanGfx { frames, bindings, pipelines, gpu } = &mut **vk;
         let (serial, completed) = (self.serial, self.last_completed);
-        let Spatial { worlds, views, retired, .. } = &mut self.spatial;
+        let Spatial { worlds, views, retired, clock, clock_opened, .. } = &mut self.spatial;
+        if !*clock_opened {
+            *clock = clock::GpuClock::open(gpu.info().drm_primary);
+            *clock_opened = true;
+        }
         retired.retain(|(s, _)| *s > completed);
         let sv = &mut views[k];
         let Some(scene) = worlds.get_mut(sv.world) else {
@@ -1109,7 +1162,7 @@ impl<H: Host> Stage<H> {
         let (cam, world_i) = (self.spatial.views[k].camera, self.spatial.views[k].world);
         // The world list, every tier at once; the governor picks.
         let view_px = target.width() as f64 * target.height() as f64;
-        let Spatial { worlds, views, worker, .. } = &mut self.spatial;
+        let Spatial { worlds, views, worker, clock, .. } = &mut self.spatial;
         let scene = worlds.get_mut(world_i)?;
         cull::cull_view(&scene.world, &scene.meshes, &cam, target.height() as f32, &mut scene.scratch, &mut scene.culled);
         let triangles = scene.culled.triangles;
@@ -1157,6 +1210,8 @@ impl<H: Host> Stage<H> {
         // Counted in the choice only with `LINCE_STAGE_SHADOWS_IN_CHOOSE=on` until calibrated
         // (DW-10); otherwise added after it, as before.
         let extra = if shadows_in_choose() { with_maps } else { [0.0; 5] };
+        // The clock this frame will most likely start at (DW-22).
+        sv.governor.set_clock(if clock_rule() { clock.as_ref().map_or(0, |c| c.requested_mhz()) } else { 0 });
         let best = (sv.governor.choose(&triangles, view_px, overdraw, &load, &extra, false) + sv.governor.overrun_steps(now, self.last_completed)).min(SPATIAL_TIERS.len() - 1);
         let tier = if resting {
             // Rest refinement (C9.3): the best tier that fits, if the layer shows worse.
@@ -1169,7 +1224,7 @@ impl<H: Host> Stage<H> {
             best
         };
         sv.tier = tier;
-        sv.predicted = sv.governor.predict(tier, &triangles, view_px, overdraw, &load) + sv.governor.kappa * with_maps[tier];
+        sv.predicted = sv.governor.predict(tier, &triangles, view_px, overdraw, &load) + sv.governor.scaled(with_maps[tier]);
         sv.redraw_layer = match sv.layer_shows {
             Some((c, t, s, u)) => !same_camera(&c, &cam) || t != tier || s != serials || u != uploads || sv.layer.as_ref().is_none_or(|l| !l.ready),
             None => true,
@@ -1998,6 +2053,57 @@ mod tests {
         let huge = SPATIAL_TIERS.map(|t| if t.3 > 0 { 20.0e6 } else { 0.0 });
         assert_eq!(g.choose(&tris, px, 1.0, &none, &huge, false), 4);
         assert!(g.predict(4, &tris, px, 1.0, &none) + huge[4] <= g.target_ns);
+    }
+
+    /// DW-22: a frame the GPU will start at a low clock is predicted slower and gets a cheaper tier;
+    /// a boosted clock never gets a better tier than the usual clock would.
+    #[test]
+    fn the_clock_a_frame_starts_at_scales_its_prediction() {
+        let mut g = SpatialGovernor::new(16_666_667);
+        let (px, none) = (1920.0 * 1080.0, [(0.0, 0.0); 5]);
+        let fixed = g.predict(0, &[0; 5], px, 1.0, &none);
+        let t0 = ((0.8 * g.target_ns - fixed) / NS_PER_TRIANGLE) as u64;
+        let tris = [t0, t0 * 6 / 10, t0 * 4 / 10, t0 * 3 / 10, t0 / 5];
+        for _ in 0..40 {
+            g.set_clock(350);
+        }
+        let usual = g.predict(0, &tris, px, 1.0, &none);
+        assert_eq!(g.choose(&tris, px, 1.0, &none, &[0.0; 5], false), 0, "tier 0 at the usual clock");
+        g.set_clock(100);
+        let slow = g.predict(0, &tris, px, 1.0, &none);
+        assert!((slow / usual - clock::cost_ratio(100, 350)).abs() < 1e-9, "{}", slow / usual);
+        let tier = g.choose(&tris, px, 1.0, &none, &[0.0; 5], false);
+        assert!(tier >= 2 && g.predict(tier, &tris, px, 1.0, &none) <= g.target_ns, "a tier that fits at 100 MHz: {tier}");
+        g.set_clock(1300);
+        assert_eq!(g.predict(0, &tris, px, 1.0, &none), usual, "no gain from a boost in the choice");
+        // Unknown clocks change nothing.
+        let mut h = SpatialGovernor::new(16_666_667);
+        h.set_clock(0);
+        assert_eq!(h.predict(0, &tris, px, 1.0, &none), usual);
+    }
+
+    /// DW-22: κ learns at the usual clock — boosted frames' speed and a slow clock's cost are the
+    /// clock's, so neither moves κ when the frames take what the clock says.
+    #[test]
+    fn kappa_learns_at_the_usual_clock() {
+        let mut g = SpatialGovernor::new(16_666_667);
+        for _ in 0..40 {
+            g.set_clock(350);
+        }
+        let raw = 5.0e6;
+        for (serial, mhz) in [(1u64, 1250u32), (2, 1250), (3, 1250), (4, 100), (5, 350)] {
+            g.set_clock(mhz);
+            let predicted = g.scaled(raw);
+            g.submitted(serial, predicted);
+            // The frame takes what its clock says: raw × the clock's cost ratio.
+            g.observe(serial, raw * clock::cost_ratio(mhz, 350));
+            assert!((g.kappa - 1.0).abs() < 1e-9, "κ after a frame at {mhz} MHz: {}", g.kappa);
+        }
+        // A frame slower than its clock explains does move it.
+        g.set_clock(350);
+        g.submitted(6, g.scaled(raw));
+        g.observe(6, 1.5 * raw);
+        assert!((g.kappa - 1.1).abs() < 1e-9, "{}", g.kappa);
     }
 
     #[test]

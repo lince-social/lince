@@ -14,7 +14,9 @@
 # development shell. SECONDS_PACED (58) sets H2's paced runs, SECONDS_FLAT (10) flat-splats' pan,
 # SECONDS_B2B (8) the back-to-back runs (B2B=0 leaves those out), REPS (3) the repetitions;
 # SCENARIO (h2) is the scenario of a variant that names none (`flat-splats` for the flat view's
-# cached cloud).
+# cached cloud). CLIENTS=1 samples the GPU's clock and every DRM client's engine time beside each
+# run (gpu-clients.py, `<run>.clients.json`) and keeps every paced run's frame records
+# (`<run>-records.json`); `gpu-spikes.py <records> <clients>` joins them (DW-22).
 set -u
 out=${1:?usage: measure-h2.sh <out dir> <variant...>}; shift
 [ $# -gt 0 ] || set -- "splats:"
@@ -61,10 +63,21 @@ run() {  # run <name> <scenario> <environment> <stage-proof arguments...>
   : > "$out/hang.txt"
   ( journalctl -k -f -n 0 --no-pager 2>/dev/null | grep --line-buffered -m1 -i 'gpu hang' > "$out/hang.txt"; pkill -f "$bin $scen" ) & local watcher=$!
   ( while :; do echo "$(cat "$card/gt_act_freq_mhz" 2>/dev/null)"; sleep 0.25; done ) > "$out/$name.clocks" & local sampler=$!
+  # CLIENTS=1: the GPU's clock and every DRM client's engine time each millisecond, read passively
+  # (gpu-clients.py; gpu-spikes.py joins them with the frame records).
+  local clients=""
+  if [ "${CLIENTS:-0}" = 1 ]; then
+    python3 "$root/crates/world/scripts/gpu-clients.py" "$out/$name.clients.json" & clients=$!
+  fi
+  # A variant whose environment has STRACE=1 runs under strace, its ioctls listed in
+  # `<run>.strace` (which waits the process makes on the GPU; its timing is not a measurement).
+  local wrap=()
+  case " $envs " in *" STRACE=1 "*) wrap=(strace -f -qq -e trace=ioctl -o "$out/$name.strace") ;; esac
   # shellcheck disable=SC2086
-  env $envs "${scope[@]}" "$bin" "$scen" "$@" > "$out/$name.json" 2> "$out/$name.err"
+  env $envs "${scope[@]}" "${wrap[@]}" "$bin" "$scen" "$@" > "$out/$name.json" 2> "$out/$name.err"
   echo "$name: exit $? ($(date +%T))"
   kill "$sampler" 2>/dev/null; wait "$sampler" 2>/dev/null
+  if [ -n "$clients" ]; then kill -TERM "$clients" 2>/dev/null; wait "$clients" 2>/dev/null; fi
   pkill -P "$watcher" 2>/dev/null; kill "$watcher" 2>/dev/null
   if [ -s "$out/hang.txt" ]; then echo "GPU HANG during $name: $(cat "$out/hang.txt")"; hung=1; fi
 }
@@ -80,6 +93,7 @@ for rep in $(seq 1 "$reps"); do
     # The first run of each variant keeps every frame record (the residency's fill included) and
     # the splat log on standard error.
     rec=""; log=""; [ "$rep" = 1 ] && { rec="--records $out/$name-records.json"; log="LINCE_STAGE_SPLAT_LOG=1"; }
+    [ "${CLIENTS:-0}" = 1 ] && rec="--records $out/$name-paced-$rep-records.json"
     # shellcheck disable=SC2086
     run "$name-paced-$rep" "$scen" "$envs $log" --seconds "$secs" $rec
   done

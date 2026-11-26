@@ -288,3 +288,98 @@ fn unanswered_pings_are_reported_once_and_late_answers_too() {
     assert!(h.comp.ping(id), "a new ping may go out");
 }
 
+/// Waits until the compositor's pollable descriptor is readable (its ping timer fired), then
+/// dispatches; false after `patience`.
+fn pump_when_ready(h: &mut Harness, patience: Duration) -> bool {
+    use rustix::event::{PollFd, PollFlags, Timespec};
+    let deadline = std::time::Instant::now() + patience;
+    while std::time::Instant::now() < deadline {
+        let fd = h.comp.poll_fd();
+        let mut fds = [PollFd::new(&fd, PollFlags::IN)];
+        let ready = rustix::event::poll(&mut fds, Some(&Timespec { tv_sec: 0, tv_nsec: 5_000_000 })).unwrap_or(0) > 0;
+        if ready {
+            h.pump();
+            return true;
+        }
+    }
+    false
+}
+
+/// With a timeout, the compositor judges pings on its own timer (W-09, round 5): a hung
+/// program is reported at its deadline by the dispatch that timer wakes, with no check of the
+/// caller's; one that answered in time is not reported, and nothing is armed while no ping is out.
+#[test]
+fn a_ping_timeout_reports_a_hung_program_on_the_compositors_own_timer() {
+    let mut h = Harness::new();
+    let timeout = Duration::from_millis(40);
+    h.comp.set_ping_timeout(Some(timeout));
+    let mut c = h.client(ClientCaps::none());
+    let (surface, xdg, _tl) = c.toplevel();
+    surface.commit();
+    h.roundtrip(&mut [&mut c]);
+    let id = newest_surface(&h.take(), c.id).expect("surface");
+    let serial = h.comp.configure_toplevel(id, &ToplevelConfigure::default()).expect("configure");
+    h.deliver(&mut [&mut c]);
+    xdg.ack_configure(serial.0);
+    h.roundtrip(&mut [&mut c]);
+
+    // Answered in time: the deadline passes and nothing is reported.
+    assert!(h.comp.ping(id));
+    h.deliver(&mut [&mut c]);
+    assert!(pump_when_ready(&mut h, Duration::from_secs(2)), "the deadline wakes the compositor");
+    assert!(!h.take().iter().any(|e| matches!(e, Event::ClientUnresponsive { .. })), "it answered");
+    assert!(!pump_when_ready(&mut h, timeout * 3), "nothing armed while no ping is out");
+
+    // Hung: reported at its deadline, by the compositor's own timer.
+    c.state.ignore_pings = true;
+    let sent = std::time::Instant::now();
+    assert!(h.comp.ping(id));
+    h.deliver(&mut [&mut c]);
+    let mut reported = false;
+    while !reported && sent.elapsed() < Duration::from_secs(2) {
+        pump_when_ready(&mut h, Duration::from_millis(100));
+        reported = h.take().iter().any(|e| matches!(e, Event::ClientUnresponsive { client } if *client == c.id));
+    }
+    assert!(reported, "reported without check_pings");
+    assert!(sent.elapsed() >= timeout, "not before its deadline");
+}
+
+
+/// Ending a program that stopped answering (W-09): its connection is closed, and the kill never
+/// reaches the compositor's own process — here the test's, which holds both ends.
+#[test]
+fn ending_a_hung_program_closes_its_connection_and_spares_the_compositor() {
+    let mut h = Harness::new();
+    let mut c = h.client(ClientCaps::none());
+    let (surface, xdg, _tl) = c.toplevel();
+    surface.commit();
+    h.roundtrip(&mut [&mut c]);
+    let id = newest_surface(&h.take(), c.id).expect("surface");
+    let serial = h.comp.configure_toplevel(id, &ToplevelConfigure::default()).expect("configure");
+    h.deliver(&mut [&mut c]);
+    xdg.ack_configure(serial.0);
+    h.roundtrip(&mut [&mut c]);
+    assert!(h.comp.end_program(id));
+    for _ in 0..20 {
+        h.pump();
+    }
+    assert!(h.take().iter().any(|e| matches!(e, Event::ClientDisconnected { client } if *client == c.id)), "its connection is closed");
+    // The program hears it: an error or the end of its connection (reads never block here).
+    let mut heard = false;
+    for _ in 0..200 {
+        if let Some(guard) = c.queue.prepare_read() {
+            match guard.read() {
+                Err(wayland_client::backend::WaylandError::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+                Err(_) => heard = true,
+                Ok(_) => {}
+            }
+        }
+        let _ = c.queue.dispatch_pending(&mut c.state);
+        heard |= c.conn.protocol_error().is_some();
+        if heard {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(heard, "the program hears it");
+}

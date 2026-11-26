@@ -60,6 +60,11 @@ struct Stats {
     held_min: [f64; 2],
     held_max: [f64; 2],
     buttons: u32,
+    /// Presses and wheel steps (`wl_pointer.axis`) while the constraint holds: they must reach
+    /// the program, with no motion before them under a lock.
+    buttons_held: u32,
+    axes: u32,
+    axes_held: u32,
     activations: u32,
     ends: u32,
     relative: u32,
@@ -156,9 +161,18 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Probe {
             }
             wl_pointer::Event::Button { button, state: WEnum::Value(wl_pointer::ButtonState::Pressed), .. } => {
                 p.stats.buttons += 1;
+                if p.held {
+                    p.stats.buttons_held += 1;
+                }
                 println!("{{\"ms\":{t:.3},\"event\":\"press\",\"button\":{button}}}");
                 if button == BTN_LEFT && p.stats.activations == 0 {
                     p.want = true;
+                }
+            }
+            wl_pointer::Event::Axis { .. } => {
+                p.stats.axes += 1;
+                if p.held {
+                    p.stats.axes_held += 1;
                 }
             }
             _ => {}
@@ -350,7 +364,7 @@ fn main() {
     }
     let s = &p.stats;
     println!(
-        "{{\"summary\":true,\"kind\":\"{}\",\"enters\":{},\"leaves\":{},\"leaves_held\":{},\"motions\":{},\"motions_held\":{},\"held_box\":[{:.1},{:.1},{:.1},{:.1}],\"motions_after_release\":{},\"buttons\":{},\
+        "{{\"summary\":true,\"kind\":\"{}\",\"enters\":{},\"leaves\":{},\"leaves_held\":{},\"motions\":{},\"motions_held\":{},\"held_box\":[{:.1},{:.1},{:.1},{:.1}],\"motions_after_release\":{},\"buttons\":{},\"buttons_held\":{},\"axes\":{},\"axes_held\":{},\
 \"activations\":{},\"ends\":{},\"first_activation_ms\":{},\"relative\":{},\"relative_held\":{},\"sum\":[{:.3},{:.3}],\"sum_unaccel\":[{:.3},{:.3}],\"released\":{},\"size\":[{w},{h}]}}",
         if confine { "confine" } else { "lock" },
         s.enters,
@@ -364,6 +378,9 @@ fn main() {
         s.held_max[1],
         s.motions_after_release,
         s.buttons,
+        s.buttons_held,
+        s.axes,
+        s.axes_held,
         s.activations,
         s.ends,
         s.first_activation_ms.map_or("null".to_string(), |t| format!("{t:.3}")),

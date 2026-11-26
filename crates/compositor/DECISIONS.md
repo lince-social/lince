@@ -244,6 +244,20 @@ something that stands in until a later round.
   `_NET_WM_PING` to a window that lists it in `WM_PROTOCOLS` (V-01 item 4); they all share
   Xwayland's client, so they are reported by window (`WindowUnresponsive`, `WindowResponsive`)
   and ended by the pid of their `_NET_WM_PID` (`x11_pid`), not by `kill_client`.
+  **Amended in round 5:** the caller still decides whom to ping (the glue pings a window when it
+  gets a click, a key, a scroll or the keyboard, at most once a second). The deadline, though,
+  is now the compositor's, through `set_ping_timeout`: each ping arms a one-shot timerfd in the
+  pollable set for the earliest unanswered ping, and the `dispatch` it wakes reports what
+  `check_pings` would. Before, a program that hung after the user's last click was reported
+  only at the next turn something else woke. The timer is armed only while a ping is out; it is
+  checked after the clients' requests, so an answer that arrives with the deadline counts. A
+  client that disconnects drops its pending ping (it was reported as a hang before).
+  `end_program(window)` ends a program the user closes while it does not answer. A Wayland
+  program gets SIGKILL to the pid its connection carries (SO_PEERCRED), then its connection is
+  closed. An X11 program gets SIGKILL to the pid the X server knows for the window (XRes, one
+  round trip to Xwayland, on the user's request only), not `_NET_WM_PID`, which a program sets
+  itself. The compositor's own process and Xwayland's are never killed. The glue maps a close
+  of a not-responding window to it (G-05).
 
 ## Input
 
@@ -316,6 +330,27 @@ something that stands in until a later round.
   that changed (pressure, distance, tilt, rotation, slider, wheel), tip and buttons; proximity in
   and out follow from the target. A program's cursor for one tool arrives as
   `TabletToolCursorChanged`. While locked, tools reach only lock surfaces. Pads are not offered yet.
+
+- **I-11 — A locked pointer hears no motion, and a click is no motion** (round 5; gap: the
+  caller routes and the protocol forbids). `zwp_locked_pointer_v1` sends no `wl_pointer.motion`
+  while the lock is active, but the caller cannot always hold back motion in time. It sends a
+  motion before every button and scroll frame, to put the pointer on the surface the press is
+  routed to. Within one batch of input, it also routes motion after the motion that activated
+  a lock (on entering the surface, or when the keyboard arrives with a click), before it hears
+  of the lock at the batch's end. So `pointer_motion` enforces it: a motion to the surface that
+  holds the active lock sends nothing and leaves the pointer's point where the lock took it. A
+  motion to anything else still takes the pointer off the surface, which ends the lock (the
+  caller decides where the pointer is, I-01). It costs one lookup in an almost always empty map.
+  The motion that activates the lock is still sent, before `locked`.
+  Second, a motion to the surface the pointer is already on, at a point the program reads as the same
+  (`wl_fixed`, 1/256 px, truncated as wayland-scanner converts), sends nothing (it still lets a
+  waiting constraint activate). A native compositor sends no motion for a click. Programs
+  that hide their controls on motion (video players) or that read every motion as the user's
+  hand saw one per click and per scroll step.
+  **Not covered:** a confinement activated within a batch. Motion later in that batch, routed
+  before the caller clamps, can still fall outside the region. The Stage clamps from its next
+  turn, and motion waiting there (shell's DS-45). A whole-surface confinement, what games
+  mostly ask for, is unaffected.
 
 ## Selections and the session
 
@@ -461,6 +496,18 @@ something that stands in until a later round.
   the window under the pointer, whose surface under the point is the drop target, or none (the
   canvas); `DragCancel` cancels. Before, the glue ignored the mode and a drag could reach only the
   canvas through the origin window's implicit grab.
+- **G-05 — "Not responding" is the Program's ordinary element, fed by the glue** (round 5, agreed
+  with the Program; W-09, `05u` #38: no class of interface elements apart). A click, a key, a
+  scroll or the keyboard arriving in a window pings its program, at most once a second of input
+  time per window. A program that has not answered for 5 s (`NOT_RESPONDING_AFTER`, Mutter's
+  figure) is not responding: Wayland programs by client (all their windows), X11 programs by
+  window. The glue publishes the shown windows concerned as sorted Stage ids through
+  `WindowList::connect_not_responding` (called at once and on every change, rare). The Program
+  posts the set to Content, and Elements shows it as an ordinary element on the window (a label
+  with Wait and Close), removable and customisable; nothing is drawn by the glue or the Stage.
+  `ProgramEv::Close` (the delete dialog's) on a not-responding window ends its program
+  (`end_program`) instead of asking it to close, which it cannot answer. No request is new.
+  Nothing runs while nobody uses a program: no input, no ping, no timer.
 
 ## Vendored Smithay
 

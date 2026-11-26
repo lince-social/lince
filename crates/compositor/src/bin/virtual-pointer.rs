@@ -8,6 +8,10 @@
 //!   rel DX DY            one relative motion
 //!   burst N DX DY HZ     N relative motions of (DX, DY) at HZ per second
 //!   click                press and release the left button
+//!   clicks N HZ          N clicks at HZ per second
+//!   wheel N HZ           N wheel steps down at HZ per second
+//!   click-burst N DX DY  a press, N relative motions of (DX, DY) and the release, written at
+//!                        once: the compositor reads them as one batch
 //!   wait MS              pause
 //! ```
 //!
@@ -111,6 +115,55 @@ fn main() {
                 pointer.frame();
                 flush(&conn);
                 println!("{{\"ms\":{:.3},\"step\":\"click\"}}", ms(Instant::now()));
+            }
+            "clicks" => {
+                let (n, hz): (u32, f64) = (num(&mut args, "N"), num(&mut args, "HZ"));
+                let period = Duration::from_secs_f64(1.0 / hz.max(1.0));
+                let t0 = Instant::now();
+                for k in 0..n {
+                    pointer.button(stamp(), BTN_LEFT, wl_pointer::ButtonState::Pressed);
+                    pointer.frame();
+                    flush(&conn);
+                    std::thread::sleep(Duration::from_millis(15).min(period / 2));
+                    pointer.button(stamp(), BTN_LEFT, wl_pointer::ButtonState::Released);
+                    pointer.frame();
+                    flush(&conn);
+                    if let Some(d) = (t0 + period * (k + 1)).checked_duration_since(Instant::now()) {
+                        std::thread::sleep(d);
+                    }
+                }
+                println!("{{\"ms\":{:.3},\"step\":\"clicks\",\"n\":{n},\"hz\":{hz}}}", ms(Instant::now()));
+            }
+            "wheel" => {
+                let (n, hz): (u32, f64) = (num(&mut args, "N"), num(&mut args, "HZ"));
+                let period = Duration::from_secs_f64(1.0 / hz.max(1.0));
+                let t0 = Instant::now();
+                for k in 0..n {
+                    // One detent down, as a mouse wheel reports it.
+                    pointer.axis_source(wl_pointer::AxisSource::Wheel);
+                    pointer.axis_discrete(stamp(), wl_pointer::Axis::VerticalScroll, 15.0, 1);
+                    pointer.frame();
+                    flush(&conn);
+                    if let Some(d) = (t0 + period * (k + 1)).checked_duration_since(Instant::now()) {
+                        std::thread::sleep(d);
+                    }
+                }
+                println!("{{\"ms\":{:.3},\"step\":\"wheel\",\"n\":{n},\"hz\":{hz}}}", ms(Instant::now()));
+            }
+            "click-burst" => {
+                // Written together and flushed once: the compositor reads the press, the motion
+                // and the release in one go and hands them on as one batch.
+                let (n, dx, dy): (u32, f64, f64) = (num(&mut args, "N"), num(&mut args, "DX"), num(&mut args, "DY"));
+                pointer.button(stamp(), BTN_LEFT, wl_pointer::ButtonState::Pressed);
+                pointer.frame();
+                for _ in 0..n {
+                    pointer.motion(stamp(), dx, dy);
+                    pointer.frame();
+                }
+                pointer.button(stamp(), BTN_LEFT, wl_pointer::ButtonState::Released);
+                pointer.frame();
+                flush(&conn);
+                println!("{{\"ms\":{:.3},\"step\":\"click-burst\",\"n\":{n},\"d\":[{dx},{dy}]}}", ms(Instant::now()));
             }
             "wait" => {
                 let t: u64 = num(&mut args, "MS");

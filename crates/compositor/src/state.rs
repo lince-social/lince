@@ -211,6 +211,9 @@ pub(crate) struct State {
     /// X11 windows pinged (`_NET_WM_PING`) and not answered: when, and whether reported. X11
     /// programs share Xwayland's client, so they are told apart by window.
     pub x11_pings: HashMap<SurfaceId, (std::time::Instant, bool)>,
+    /// How long a pinged program has before the compositor reports it on its own timer
+    /// (`Compositor::set_ping_timeout`, W-09); `None`: only the caller's `check_pings` judges.
+    pub ping_timeout: Option<std::time::Duration>,
     pub popup_grab: Option<PopupGrab>,
     pub lock: LockState,
 
@@ -406,6 +409,7 @@ impl State {
             popup_constraints: HashMap::new(),
             surface_feedback: HashMap::new(),
             pings: HashMap::new(),
+            ping_timeout: None,
             x11_pings: HashMap::new(),
             popup_grab: None,
             lock: LockState::Unlocked,

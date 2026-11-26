@@ -183,6 +183,157 @@ fn a_locked_pointer_gets_relative_motion_until_it_leaves() {
     assert!(h.take().iter().any(|e| matches!(e, Event::PointerConstraintChanged { surface, active: false, .. } if *surface == id)));
 }
 
+/// What the glue sends for one button or scroll frame: a motion to the point it is routed to,
+/// then the button or the frame.
+fn click_as_the_glue_does(h: &mut Harness, id: SurfaceId, at: [f64; 2], time: u32) {
+    h.comp.pointer_motion(Some((id, at)), time);
+    h.comp.pointer_button(BTN_LEFT, true, time);
+    h.comp.pointer_motion(Some((id, at)), time + 1);
+    h.comp.pointer_button(BTN_LEFT, false, time + 1);
+}
+
+fn wheel_as_the_glue_does(h: &mut Harness, id: SurfaceId, at: [f64; 2], time: u32) {
+    h.comp.pointer_motion(Some((id, at)), time);
+    h.comp.pointer_axis(
+        &AxisEvent { source: AxisSource::Wheel, vertical: Some(AxisValue { value: 15.0, v120: Some(120), stop: false, inverted: false }), horizontal: None },
+        time,
+    );
+}
+
+/// A locked pointer stays where it is (I-11): clicks and the wheel reach the game, the motion
+/// the glue sends before each of them does not — a game reading absolute motion would see the
+/// cursor jump at every click — and relative motion arrives exactly.
+#[test]
+fn a_locked_pointer_hears_no_motion_across_clicks_and_the_wheel() {
+    let mut h = Harness::new();
+    let mut c = h.client(ClientCaps::none());
+    let ptr = c.pointer();
+    let (s, id) = mapped(&mut h, &mut c);
+    let _rel = c.state.g.relative.as_ref().expect("relative pointer").get_relative_pointer(&ptr, &c.qh, ());
+    h.comp.set_keyboard_focus(Some(id));
+    h.comp.pointer_motion(Some((id, [50.0, 50.0])), 1);
+    h.deliver(&mut [&mut c]);
+    let _lock = c.state.g.constraints.as_ref().expect("constraints").lock_pointer(
+        &s,
+        &ptr,
+        None,
+        zwp_pointer_constraints_v1::Lifetime::Persistent,
+        &c.qh,
+        (),
+    );
+    h.roundtrip(&mut [&mut c]);
+    assert_eq!(c.state.locked_events, vec![true]);
+    let motions = c.state.ptr_motion.len();
+
+    // The cursor is held where the lock took it; the Stage routes each button and scroll frame
+    // there. Relative motion between them.
+    // (The Stage may hold it a motion further than the Compositor's last point: DS-45 drops the
+    // motion of the lock's turn.)
+    for k in 0..3u32 {
+        click_as_the_glue_does(&mut h, id, [52.0, 51.0], 10 + 4 * k);
+        h.comp.pointer_relative_motion([3.0, 1.0], [2.0, 0.5], 1_000 * u64::from(k));
+        wheel_as_the_glue_does(&mut h, id, [52.0, 51.0], 12 + 4 * k);
+    }
+    // A motion elsewhere in the surface, routed before the caller held the cursor.
+    h.comp.pointer_motion(Some((id, [80.0, 20.0])), 30);
+    h.deliver(&mut [&mut c]);
+    assert_eq!(c.state.ptr_motion.len(), motions, "no absolute motion while locked: {:?}", &c.state.ptr_motion[motions..]);
+    assert_eq!(c.state.buttons.iter().map(|b| (b.1, b.2)).collect::<Vec<_>>(), [(BTN_LEFT, 1), (BTN_LEFT, 0)].repeat(3));
+    assert_eq!(c.state.axis_v120.len(), 3, "every wheel step");
+    assert_eq!(c.state.relative, vec![(3.0, 1.0, 2.0, 0.5); 3]);
+    assert_eq!(c.state.locked_events, vec![true], "the lock holds");
+
+    // The keyboard leaves: the pointer is free and moves again.
+    h.comp.set_keyboard_focus(None);
+    h.comp.pointer_motion(Some((id, [80.0, 20.0])), 31);
+    h.deliver(&mut [&mut c]);
+    assert_eq!(c.state.locked_events, vec![true, false]);
+    assert_eq!(&c.state.ptr_motion[motions..], &[(80.0, 20.0)]);
+}
+
+/// A lock that activates in the middle of one batch of input (I-11): the motion that brought
+/// the pointer onto the surface is delivered before `locked`, and nothing after it — the rest
+/// of the batch was routed before the caller heard of the lock. The same when the keyboard
+/// arriving activates it (a click: focus, then the press).
+#[test]
+fn a_lock_activated_within_a_batch_stops_the_rest_of_its_motion() {
+    let mut h = Harness::new();
+    let mut c = h.client(ClientCaps::none());
+    let ptr = c.pointer();
+    let (s, id) = mapped(&mut h, &mut c);
+    let _rel = c.state.g.relative.as_ref().expect("relative pointer").get_relative_pointer(&ptr, &c.qh, ());
+    h.comp.set_keyboard_focus(Some(id));
+    // Asked for before the pointer is on the surface: it waits.
+    let lock = c.state.g.constraints.as_ref().expect("constraints").lock_pointer(
+        &s,
+        &ptr,
+        None,
+        zwp_pointer_constraints_v1::Lifetime::Persistent,
+        &c.qh,
+        (),
+    );
+    h.roundtrip(&mut [&mut c]);
+    assert!(c.state.locked_events.is_empty());
+
+    // One batch: the pointer enters (the lock activates), more motion, relative motion, a click.
+    h.comp.pointer_motion(Some((id, [10.0, 10.0])), 1);
+    for k in 1..=5u32 {
+        h.comp.pointer_motion(Some((id, [10.0 + f64::from(k), 10.0])), 1 + k);
+        h.comp.pointer_relative_motion([1.0, 0.0], [1.0, 0.0], u64::from(k) * 1_000);
+    }
+    click_as_the_glue_does(&mut h, id, [15.0, 10.0], 10);
+    h.deliver(&mut [&mut c]);
+    assert_eq!(c.state.locked_events, vec![true]);
+    assert_eq!(c.state.ptr_enter.last().map(|e| (e.1, e.2)), Some((10.0, 10.0)));
+    assert!(c.state.ptr_motion.is_empty(), "no motion after the lock: {:?}", c.state.ptr_motion);
+    assert_eq!(c.state.relative.len(), 5);
+    assert_eq!(c.state.relative.iter().map(|r| r.0).sum::<f64>(), 5.0);
+    assert_eq!(c.state.buttons.len(), 2);
+
+    // The keyboard goes and comes back in one batch, as a click gives it: the lock activates at
+    // the focus, and the click's motion stays out.
+    h.comp.set_keyboard_focus(None);
+    h.deliver(&mut [&mut c]);
+    assert_eq!(c.state.locked_events, vec![true, false]);
+    h.comp.set_keyboard_focus(Some(id));
+    click_as_the_glue_does(&mut h, id, [15.0, 10.0], 20);
+    h.comp.pointer_motion(Some((id, [40.0, 30.0])), 22);
+    h.deliver(&mut [&mut c]);
+    assert_eq!(c.state.locked_events, vec![true, false, true]);
+    assert!(c.state.ptr_motion.is_empty(), "no motion after the lock: {:?}", c.state.ptr_motion);
+    assert_eq!(c.state.buttons.len(), 4);
+
+    // The program lets go (its menu): motion again.
+    lock.destroy();
+    h.roundtrip(&mut [&mut c]);
+    h.comp.pointer_motion(Some((id, [41.0, 30.0])), 23);
+    h.deliver(&mut [&mut c]);
+    assert_eq!(c.state.ptr_motion, vec![(41.0, 30.0)]);
+}
+
+/// A click where the pointer already is sends no motion (I-11), as a native compositor sends
+/// none: only a point the program would read as different is a motion.
+#[test]
+fn a_click_where_the_pointer_is_sends_no_motion() {
+    let mut h = Harness::new();
+    let mut c = h.client(ClientCaps::none());
+    let _ptr = c.pointer();
+    let (_s, id) = mapped(&mut h, &mut c);
+    h.comp.pointer_motion(Some((id, [50.0, 50.0])), 1);
+    click_as_the_glue_does(&mut h, id, [50.0, 50.0], 2);
+    wheel_as_the_glue_does(&mut h, id, [50.0, 50.0], 4);
+    // Less than a wl_fixed step away: the same point to the program.
+    click_as_the_glue_does(&mut h, id, [50.001, 50.0], 5);
+    h.deliver(&mut [&mut c]);
+    assert_eq!(c.state.ptr_enter.len(), 1);
+    assert!(c.state.ptr_motion.is_empty(), "{:?}", c.state.ptr_motion);
+    assert_eq!(c.state.buttons.len(), 4);
+    assert_eq!(c.state.axis_v120.len(), 1);
+    click_as_the_glue_does(&mut h, id, [50.5, 50.0], 7);
+    h.deliver(&mut [&mut c]);
+    assert_eq!(c.state.ptr_motion, vec![(50.5, 50.0)]);
+}
+
 /// A constraint holds only while its window has the keyboard (I-04, as Mutter, KWin and sway
 /// do): a lock asked for over an unfocused window waits for the keyboard, and moving the
 /// keyboard away frees the pointer — the way out of a game that holds it.

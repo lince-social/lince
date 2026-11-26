@@ -64,12 +64,21 @@ pub struct Compositor {
     /// The Xwayland server, while it starts and runs.
     xwayland: Option<smithay::xwayland::XWayland>,
     xwayland_starting: bool,
+    /// The deadline of the earliest ping not yet answered (W-09): a one-shot timer in the
+    /// pollable set, armed only while a ping is out and a timeout is set.
+    ping_timer: OwnedFd,
+    ping_armed: bool,
 }
 
 const EPOLL_DISPLAY: u64 = 0;
 const EPOLL_SOCKET: u64 = 1;
 const EPOLL_LOOP: u64 = 2;
 const EPOLL_XWAYLAND: u64 = 3;
+const EPOLL_PINGS: u64 = 4;
+
+/// The ping timer fires this much after a deadline, so the ping it was armed for has run out
+/// by the clock `check_pings` reads.
+const PING_MARGIN: std::time::Duration = std::time::Duration::from_millis(2);
 
 impl Compositor {
     /// Creates the display and every global. With [`SocketConfig::Auto`] or
@@ -92,7 +101,10 @@ impl Compositor {
         }
         epoll::add(&epoll_fd, event_loop.as_fd(), epoll::EventData::new_u64(EPOLL_LOOP), epoll::EventFlags::IN)
             .map_err(io::Error::from)?;
-        Ok(Compositor { display, state, socket, epoll: epoll_fd, event_loop, xwayland: None, xwayland_starting: false })
+        use rustix::time::{TimerfdClockId, TimerfdFlags};
+        let ping_timer = rustix::time::timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::CLOEXEC | TimerfdFlags::NONBLOCK).map_err(io::Error::from)?;
+        epoll::add(&epoll_fd, &ping_timer, epoll::EventData::new_u64(EPOLL_PINGS), epoll::EventFlags::IN).map_err(io::Error::from)?;
+        Ok(Compositor { display, state, socket, epoll: epoll_fd, event_loop, xwayland: None, xwayland_starting: false, ping_timer, ping_armed: false })
     }
 
     /// Name of the listening socket in `XDG_RUNTIME_DIR` (the value for `WAYLAND_DISPLAY`).
@@ -114,7 +126,7 @@ impl Compositor {
         // one system call plus the work itself (a turn for one client's commit makes no `accept`
         // and no wait on the X11 loop).
         let mut ready = [MaybeUninit::<epoll::Event>::uninit(); 8];
-        let (mut socket_ready, mut display_ready, mut loop_ready) = (false, false, false);
+        let (mut socket_ready, mut display_ready, mut loop_ready, mut pings_due) = (false, false, false, false);
         match epoll::wait(&self.epoll, &mut ready, Some(&rustix::event::Timespec { tv_sec: 0, tv_nsec: 0 })) {
             Ok((events, _)) => {
                 for e in events.iter() {
@@ -122,6 +134,7 @@ impl Compositor {
                         EPOLL_SOCKET => socket_ready = true,
                         EPOLL_DISPLAY => display_ready = true,
                         EPOLL_LOOP => loop_ready = true,
+                        EPOLL_PINGS => pings_due = true,
                         _ => {}
                     }
                 }
@@ -147,9 +160,33 @@ impl Compositor {
         if loop_ready {
             let _ = self.event_loop.dispatch(Some(std::time::Duration::ZERO), &mut self.state);
         }
+        // After the clients' requests, so an answer that came with the deadline counts.
+        if pings_due {
+            let mut tick = [0u8; 8];
+            let _ = rustix::io::read(&self.ping_timer, &mut tick);
+            self.ping_armed = false;
+            if let Some(timeout) = self.state.ping_timeout {
+                self.state.check_pings(timeout);
+            }
+            self.arm_ping_timer();
+        }
         self.after_dispatch();
         self.flush();
         Ok(())
+    }
+
+    /// Arms the ping timer for the earliest ping not yet reported, unless it is armed (pings go
+    /// out in time order, so an armed timer is never later than a new deadline).
+    fn arm_ping_timer(&mut self) {
+        let Some(timeout) = self.state.ping_timeout else { return };
+        if self.ping_armed {
+            return;
+        }
+        let Some(due) = self.state.next_ping_due(timeout) else { return };
+        let wait = due.saturating_duration_since(std::time::Instant::now()) + PING_MARGIN;
+        let value = rustix::time::Timespec { tv_sec: wait.as_secs() as i64, tv_nsec: i64::from(wait.subsec_nanos()) };
+        let spec = rustix::time::Itimerspec { it_interval: rustix::time::Timespec { tv_sec: 0, tv_nsec: 0 }, it_value: value };
+        self.ping_armed = rustix::time::timerfd_settime(&self.ping_timer, rustix::time::TimerfdTimerFlags::empty(), &spec).is_ok();
     }
 
     /// Starts Xwayland for X11 programs (`Xwayland` is looked up in `xwayland_dir` first, then
@@ -301,7 +338,20 @@ impl Compositor {
     /// window); false when it cannot be pinged (neither, or an X11 window that does not take part
     /// in the protocol). See [`Self::check_pings`].
     pub fn ping(&mut self, window: SurfaceId) -> bool {
-        self.state.ping(window)
+        let sent = self.state.ping(window);
+        if sent {
+            self.arm_ping_timer();
+        }
+        sent
+    }
+
+    /// With a timeout, the compositor judges pings itself (W-09): each ping arms a one-shot timer
+    /// in the pollable set for its deadline, and the `dispatch` it wakes reports a program that
+    /// has not answered by then, exactly as [`Self::check_pings`] would. Nothing runs while no
+    /// ping is out. `None` (the default): the caller checks.
+    pub fn set_ping_timeout(&mut self, timeout: Option<std::time::Duration>) {
+        self.state.ping_timeout = timeout;
+        self.arm_ping_timer();
     }
 
     /// Reports, once each, programs that have not answered a ping within `timeout`
@@ -318,16 +368,46 @@ impl Compositor {
         self.state.x11_pid(window)
     }
 
+    /// Ends the program that owns a window, for a user who closes it while it does not answer
+    /// (W-09): its process is killed (SIGKILL) — a Wayland program by the pid its connection
+    /// carries, an X11 program by the pid the X server knows for its window — and a Wayland
+    /// program's connection is closed. Never the compositor's own process, nor Xwayland's.
+    /// Returns whether anything was ended.
+    pub fn end_program(&mut self, window: SurfaceId) -> bool {
+        let own = std::process::id();
+        let xwayland = self.xwayland_client().and_then(|c| self.client_credentials(c)).map(|(pid, ..)| pid as u32);
+        let kill = |pid: u32| {
+            pid > 1
+                && pid != own
+                && Some(pid) != xwayland
+                && rustix::process::Pid::from_raw(pid as i32).is_some_and(|p| rustix::process::kill_process(p, rustix::process::Signal::KILL).is_ok())
+        };
+        if self.state.is_x11_surface(window) {
+            return self.state.x11_client_pid(window).is_some_and(kill);
+        }
+        let Some(client) = self.state.client_of_surface(window) else { return false };
+        if let Some((pid, ..)) = self.client_credentials(client) {
+            kill(pid as u32);
+        }
+        self.kill_client(client);
+        true
+    }
+
     /// Disconnects a client.
     pub fn kill_client(&mut self, client: ClientId) {
-        if let Some(c) = self.state.clients.get(&client) {
-            c.kill(&self.state.dh, smithay::reexports::wayland_server::backend::protocol::ProtocolError {
-                code: 0,
-                object_id: 1,
-                object_interface: "wl_display".into(),
-                message: "killed by the compositor".into(),
-            });
-        }
+        let Some(c) = self.state.clients.get(&client) else { return };
+        let backend_id = c.id();
+        c.kill(&self.state.dh, smithay::reexports::wayland_server::backend::protocol::ProtocolError {
+            code: 0,
+            object_id: 1,
+            object_interface: "wl_display".into(),
+            message: "killed by the compositor".into(),
+        });
+        // wayland-backend closes a killed client's connection and destroys its objects only in a
+        // dispatch that found input from some client: at once (one client's dispatch always
+        // cleans up), so its windows go now and its socket is closed.
+        let _ = self.display.backend().dispatch_single_client(&mut self.state, backend_id);
+        self.after_dispatch();
     }
 
     fn after_dispatch(&mut self) {
@@ -337,6 +417,8 @@ impl Compositor {
         };
         for c in gone {
             self.state.clients.remove(&c);
+            // A program that went cannot answer: its ping is not a hang.
+            self.state.pings.remove(&c);
             if self.state.popup_grab.as_ref().is_some_and(|g| g.client == c) {
                 self.state.popup_grab = None;
             }
@@ -659,6 +741,9 @@ impl Compositor {
     }
 
     /// The pointer is over `target` at a surface-local position, or over no program surface.
+    /// Call it before a button or a scroll frame to put the pointer where the event is routed:
+    /// nothing is sent when it is there already, and nothing ever reaches the surface that holds
+    /// the active lock (I-11).
     pub fn pointer_motion(&mut self, target: Option<(SurfaceId, [f64; 2])>, time_ms: u32) {
         self.state.pointer_motion(target, time_ms);
     }

@@ -242,6 +242,15 @@ impl State {
         self.x11_by_surface.get(&id).and_then(|w| self.x11.get(w)).and_then(|r| r.window.pid())
     }
 
+    /// The process of an X11 window's program as the X server knows it (XRes: the peer of its
+    /// connection), not the `_NET_WM_PID` the program claims. One round trip to Xwayland, which
+    /// answers whatever its clients do; asked only when the user ends a program that stopped
+    /// answering.
+    pub(crate) fn x11_client_pid(&self, id: SurfaceId) -> Option<u32> {
+        let rec = self.x11_by_surface.get(&id).and_then(|w| self.x11.get(w))?;
+        rec.window.get_client_pid().ok().filter(|p| *p > 0)
+    }
+
     fn x11_withdraw(&mut self, wid: u32) {
         let Some(rec) = self.x11.get_mut(&wid) else { return };
         let announced = std::mem::replace(&mut rec.announced, false);

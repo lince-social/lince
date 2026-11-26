@@ -36,6 +36,13 @@ use crate::types::*;
 /// input event (popup grabs, activation tokens).
 const RECENT_SERIALS: usize = 32;
 
+/// Whether two surface-local points reach a program as the same coordinates: `wl_fixed` holds
+/// 1/256 px, converted by truncation as wayland-scanner does.
+fn same_fixed(a: Point<f64, Logical>, b: Point<f64, Logical>) -> bool {
+    let fixed = |v: f64| (v * 256.0) as i32;
+    fixed(a.x) == fixed(b.x) && fixed(a.y) == fixed(b.y)
+}
+
 fn mods_from(m: &ModifiersState) -> Mods {
     Mods {
         ctrl: m.ctrl,
@@ -257,6 +264,17 @@ impl State {
             self.drag_motion(target, time_ms);
             return;
         }
+        // A locked pointer stays where it is (I-11): the surface holding the active lock hears
+        // no `wl_pointer.motion`, whatever the caller sends it — the motion given before each
+        // button and scroll frame, or motion routed before the caller heard of a lock that
+        // activated earlier in the same batch. A motion to anything else takes the pointer off
+        // the surface, which ends the lock.
+        if let Some((id, _)) = target
+            && self.pointer_target == Some(id)
+            && self.lock_active(id)
+        {
+            return;
+        }
         let Some(ptr) = self.seat.get_pointer() else { return };
         let focus = self.pointer_focus_for(target);
         let location: Point<f64, Logical> = match (&focus, target) {
@@ -264,6 +282,15 @@ impl State {
             _ => ptr.current_location(),
         };
         let new_target = focus.as_ref().and_then(|(s, _)| State::id_of(s));
+        // Nothing moved — the same surface, at a point its program reads as the same (wl_fixed,
+        // 1/256 px) — sends nothing (I-11): a native compositor sends no motion for a click.
+        if let Some(id) = new_target
+            && self.pointer_target == Some(id)
+            && same_fixed(location, ptr.current_location())
+        {
+            self.maybe_activate_constraint(id, location);
+            return;
+        }
         ptr.motion(self, focus, &MotionEvent { location, serial: SERIAL_COUNTER.next_serial(), time: time_ms });
         ptr.frame(self);
         if self.pointer_target != new_target {
@@ -415,6 +442,13 @@ impl State {
             }
             PointerConstraint::Confined(c) => PointerConstraintKind::Confine { region: c.region().map(region_from) },
         }
+    }
+
+    /// Whether `id` holds the active lock: the pointer stays where it is and its program hears
+    /// no motion (`zwp_locked_pointer_v1`). One lookup in a map that is almost always empty (at
+    /// most the pointer's surface has an active constraint).
+    fn lock_active(&self, id: SurfaceId) -> bool {
+        matches!(self.active_constraints.get(&id), Some(PointerConstraintKind::Lock { .. }))
     }
 
     /// Whether a surface's window has the keyboard (the Stage's choice): a constraint is active

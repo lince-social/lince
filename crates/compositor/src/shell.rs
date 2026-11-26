@@ -446,6 +446,12 @@ impl State {
         true
     }
 
+    /// When the earliest ping not yet reported runs out of `timeout` (a few pending pings at
+    /// most: one per program, X11 windows each).
+    pub(crate) fn next_ping_due(&self, timeout: std::time::Duration) -> Option<std::time::Instant> {
+        self.pings.values().chain(self.x11_pings.values()).filter(|(_, reported)| !reported).map(|(t, _)| *t + timeout).min()
+    }
+
     /// Reports, once each, programs that have not answered a ping within `timeout`.
     pub(crate) fn check_pings(&mut self, timeout: std::time::Duration) {
         let now = std::time::Instant::now();

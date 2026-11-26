@@ -3131,6 +3131,34 @@ differently from what it says; **interim** something that stands in until a late
     node, as before). On the GPU with the hang watcher, every GPU suite passes on both paths;
     `fast_gpu` with the Khronos layer is clean on both. The null suites all pass.
 
+- **DR-61 — A program buffer not ready at its commit is looked at again by the next latch, and
+  joins the epoll set only if its fence has still not signalled** (render's queue item 2, round 8:
+  the buffer-readiness wake).
+  - **What was costly.** A program commits right after submitting its GPU work, so its fence has
+    almost never signalled when the commit arrives. The zero-timeout poll at the commit
+    (`fence_signalled`) finds it pending, and the fence went into the epoll set: an `epoll_ctl` to
+    add it, a wake of the Stage when it signals, an `epoll_ctl` to remove it, then the latch. DR-59
+    counted 1.16 such wakes per program frame nested (`woken_by_buffer_ready`), one of the six the
+    Stage still had.
+  - **Now.** A pending fence of a surface an output shows is held aside (`PendState::Held`: the
+    watches table, not the epoll set). The outputs that show the surface are marked dirty with no
+    damage, so their clocks arm for the next latch as for a ready buffer. That latch polls the fence
+    once more (`recheck_held`). If it has signalled, the buffer is latched and damaged by that
+    latch, with no wake of its own. If not, the fence joins the epoll set (`Waiting`) and the frame
+    after its signal shows the buffer, as before. A surface no output shows has no latch coming and
+    is watched at once. A held commit replaced before its latch lets its fence go, never watched.
+  - **What it costs when the GPU work outlasts the latch.** That latch composes nothing for the
+    buffer (no damage was added, no frame submitted): one timer wake that finds nothing, against the
+    wake saved on every frame where the program finishes within the Stage's lead. The frame that
+    shows the buffer is the same in both cases.
+  - Counted by `Stage::surface_probe` (`held_latched`, `held_watched`, all surfaces').
+  - Tests: `ready_null` on a 2 Hz output, so a commit right after a presentation has half a second
+    before its latch. A fence signalled before the latch is latched by it, and the run's
+    `woken_by_buffer_ready` stays 0. A fence still pending at the latch is watched, nothing is
+    composed for it, and its signal shows the buffer at the next frame. A held commit replaced
+    before its latch releases its buffer and lets its fence go. The surfaces, explicit-sync, FIFO,
+    plane and callback suites are unchanged.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

@@ -137,6 +137,9 @@ struct BufferEntry {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PendState {
+    /// The readiness fence had not signalled at the commit: held aside (`watches[index]`, not in
+    /// the epoll set) for the next latch to look at once more (render's DR-61).
+    Held(usize),
     /// The readiness fence is in the epoll set (`watches[index]`).
     Waiting(usize),
     /// The buffer may be sampled: latched at the next compose.
@@ -249,6 +252,11 @@ pub struct SurfaceProbe {
     /// the start: explicit sync imports a timeline once, not per point (DR-38).
     pub timelines: u32,
     pub timeline_imports: u64,
+    /// Commits whose buffer was not ready at the commit (all surfaces'): found ready by the latch
+    /// that looked at them again, with no wake of their own, and put in the epoll set by it, still
+    /// not ready (DR-61).
+    pub held_latched: u64,
+    pub held_watched: u64,
 }
 
 /// A program window: a placement whose content is a surface tree (02d §9.1 `WindowContent`).
@@ -281,8 +289,13 @@ pub(crate) struct Surfaces {
     pub windows: Vec<WindowContent>,
     free_slots: Vec<u32>,
     next_slot: u32,
-    /// Readiness fences in the epoll set: (surface, fence).
+    /// Readiness fences, (surface, fence): in the epoll set for a `Waiting` commit, held aside for
+    /// the next latch for a `Held` one (DR-61).
     watches: Vec<Option<(u64, OwnedFd)>>,
+    /// Held commits the latch found ready (no wake of their own), and those it put in the epoll
+    /// set (DR-61): tests and the proof.
+    held_latched: u64,
+    held_watched: u64,
     /// Surfaces with a pending buffer that may be latched.
     pub(crate) to_latch: Vec<u64>,
     /// Events for the Compositor, delivered after the turn.
@@ -1147,10 +1160,18 @@ impl<H: Host> Stage<H> {
             merge_rects(&mut s.shm_damage, &rects);
             PendState::Queued
         } else {
+            let shown = self.surfaces.surfaces.get(&surface).and_then(|s| s.window).and_then(|w| self.surfaces.windows.get(w as usize)).is_some_and(|w| w.mapped && w.views != 0);
             match ready {
                 // A fence that has signalled already makes the buffer ready now: shown at the next
                 // frame, not one epoll turn later.
                 Some(fd) if fence_signalled(&fd) => PendState::Ready,
+                // Not yet: the next latch looks again, and only a fence still unsignalled then joins
+                // the epoll set. A program whose GPU work ends before the latch costs no wake
+                // (DR-61). A surface no output shows has no latch coming: watched now.
+                Some(fd) if shown => match self.hold_fence(surface, fd) {
+                    Some(i) => PendState::Held(i),
+                    None => PendState::Ready,
+                },
                 Some(fd) => match self.watch(surface, fd) {
                     Some(i) => PendState::Waiting(i),
                     None => PendState::Ready,
@@ -1164,6 +1185,13 @@ impl<H: Host> Stage<H> {
             PendState::Ready => {
                 self.surfaces.to_latch.push(surface);
                 self.damage_surface_pending(surface);
+            }
+            // The outputs that show it compose at their next latch, which looks at the fence again;
+            // no damage until the buffer is latched (a frame that finds it not ready draws nothing
+            // for it).
+            PendState::Held(_) => {
+                self.surfaces.to_latch.push(surface);
+                self.dirty_surface_outputs(surface);
             }
             PendState::Queued => self.start_upload(surface),
             _ => {}
@@ -1472,6 +1500,59 @@ impl<H: Host> Stage<H> {
         Some(i)
     }
 
+    /// Keeps a readiness fence aside, out of the epoll set, for the next latch (DR-61). `None` if
+    /// no entry is free (the buffer is then treated as ready, as `watch` does).
+    fn hold_fence(&mut self, surface: u64, fd: OwnedFd) -> Option<usize> {
+        let w = &mut self.surfaces.watches;
+        let i = match self.surfaces.free_watches.pop() {
+            Some(i) => i,
+            None if w.len() < MAX_WATCHES => {
+                w.push(None);
+                w.len() - 1
+            }
+            None => return None,
+        };
+        self.surfaces.watches[i] = Some((surface, fd));
+        Some(i)
+    }
+
+    /// The latch looks at a held commit's fence again (DR-61): signalled, the commit is ready and
+    /// latched by this latch; not yet, its fence joins the epoll set and the frame after it signals
+    /// shows the buffer.
+    fn recheck_held(&mut self, surface: u64, i: usize) {
+        let Some(Some((_, fd))) = self.surfaces.watches.get(i) else {
+            return;
+        };
+        let state = if fence_signalled(fd) {
+            self.surfaces.held_latched += 1;
+            None
+        } else if epoll::add(&self.epoll, fd, epoll::EventData::new_u64(TOK_READY + i as u64), epoll::EventFlags::IN).is_ok() {
+            self.surfaces.held_watched += 1;
+            Some(PendState::Waiting(i))
+        } else {
+            // Cannot be watched: treated as ready (as `watch`).
+            None
+        };
+        if state.is_none() {
+            self.surfaces.watches[i] = None;
+            self.surfaces.free_watches.push(i);
+        }
+        if let Some(p) = self.surfaces.surfaces.get_mut(&surface).and_then(|s| s.pending.as_mut())
+            && p.state == PendState::Held(i)
+        {
+            p.state = state.unwrap_or(PendState::Ready);
+        }
+    }
+
+    /// Lets go of a held commit's fence (DR-61): it is in no epoll set.
+    fn release_hold(&mut self, i: usize) {
+        if let Some(entry) = self.surfaces.watches.get_mut(i)
+            && entry.take().is_some()
+        {
+            self.surfaces.free_watches.push(i);
+        }
+    }
+
     fn unwatch(&mut self, i: usize) {
         if let Some((_, fd)) = self.surfaces.watches.get_mut(i).and_then(Option::take) {
             let _ = epoll::delete(&self.epoll, &fd);
@@ -1512,8 +1593,10 @@ impl<H: Host> Stage<H> {
             s.frame_requested = true;
             self.surfaces.owing.push(surface);
         }
-        if let PendState::Waiting(i) = p.state {
-            self.unwatch(i);
+        match p.state {
+            PendState::Waiting(i) => self.unwatch(i),
+            PendState::Held(i) => self.release_hold(i),
+            _ => {}
         }
         // A shm copy in flight comes back to a pending commit with another serial: discarded then.
         if p.buffer != current.unwrap_or(u64::MAX) && Some(p.buffer) != next && !matches!(p.state, PendState::Copied) {
@@ -1672,6 +1755,10 @@ impl<H: Host> Stage<H> {
         latched.sort_unstable();
         latched.dedup();
         for &surface in &latched {
+            // A commit held for this latch: its fence looked at once more (DR-61).
+            if let Some(PendState::Held(i)) = self.surfaces.surfaces.get(&surface).and_then(|s| s.pending.as_ref()).map(|p| p.state) {
+                self.recheck_held(surface, i);
+            }
             let Some(s) = self.surfaces.surfaces.get_mut(&surface) else {
                 continue;
             };
@@ -1806,6 +1893,8 @@ impl<H: Host> Stage<H> {
             window: s.window,
             timelines: self.surfaces.timelines.len() as u32,
             timeline_imports: self.surfaces.timeline_imports,
+            held_latched: self.surfaces.held_latched,
+            held_watched: self.surfaces.held_watched,
         })
     }
 

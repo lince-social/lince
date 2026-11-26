@@ -119,6 +119,14 @@ the tree it starts from beside the binary (`lince-next.tree.txt`).
   dynamics 5.3 ms/s, stage 1.7, the readers 7–8/s each over the 40 s); the Compositor's 12 s hold
   overlapped that settle. A hold meant as "at rest" must start after the rest watch's last change
   to rest.
+- **Cards on the clean fast build** (`target/next-runs/bin/lince-next-fast-r4b`, HEAD 5f8970bb with
+  Dynamics' 8bbdec1b; its tree in `lince-next-fast-r4b.tree.txt`; 04:17–04:20, quiet, 3 runs,
+  `LINCE_DYNAMICS_TRACE=1`, trace in `target/next-runs/r4b-cards/cards-*.json.err`): first frame
+  308 ms (302–643), Cell open 299 (291–571), cards shown 489 (488–852), first live content 505
+  (495–862); the layout rests 1,894 ms after the cards show and 1,923 ms (1,889–1,959) after the
+  drag's release; pan 99.6 % on time (1 late, never two in a row), GPU p50 1.73 ms, p99 5.65, Stage
+  CPU p50 0.36 ms; zoom and drag 100 % (drag GPU p50 2.04 ms); local echo p50 13.4 ms, p95 20.3 ms;
+  typing while the canvas moves 100 %; idle 0.72 ms/s, 3 wakeups/s.
 - **Rest after a drag: 15.4 s** in the same cards run (2.8 s after the cards show; session D's 2.3–2.6
   s after a drag): Dynamics could not reproduce it on its committed code (1.63–1.72 s in a bench
   that mirrors the run) — most likely its mid-edit pre-layout in this binary. To rerun with a fresh
@@ -249,10 +257,12 @@ owner's desktop runs at 0.
 
 ## Next steps, in order
 
-1. A fresh fast build once Dynamics has committed (`main` says when), its tree recorded
-   (`lince-next.tree.txt`, copy it with the binary), then: the cards scenario with
-   `LINCE_DYNAMICS_TRACE=1`, 3 runs (rest after the drag, the trace path to `main`); the rest of the
-   real-program set, 3 runs each — `VARIANTS="cards h1"`, `VARIANTS="terminal editor images"`
+0. In `window.rs`'s `font_db()`, push `Lato-Bold.ttf`, `Lato-Italic.ttf` and `Lato-BoldItalic.ttf`
+   from `institute/assets/fonts/Lato/` after the mono face (faces 0 and 1 keep their indices):
+   Content renders bold and italic as real faces once loaded (7e370504), found by family and
+   attributes.
+1. The rest of the real-program set on `lince-next-fast-r4b` (cards done, see "Round 4"), 3 runs
+   each — `VARIANTS="h1"`, `VARIANTS="terminal editor images"`
    (`scripts/measure-window.sh`), the programs inside lince-next and natively
    (`scripts/programs.sh`: Firefox windowed and fullscreen playing the local 1080p60 video, vkcube)
    — with the fast build and the debug one. `/tmp/program-measure-plan.sh` (not kept) chained them;

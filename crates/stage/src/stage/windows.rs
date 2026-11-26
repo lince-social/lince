@@ -226,6 +226,8 @@ pub(crate) struct SurfaceEntry {
     /// `wp_tearing_control_v1` and `wp_content_type_v1`, from the latest commit.
     presentation_hint: PresentationHint,
     content_type: ContentType,
+    /// The dmabuf texture this surface adds to `foreign` (its current buffer's).
+    foreign_tex: Option<u32>,
 }
 
 /// What the Stage holds for a surface (`Stage::surface_probe`).
@@ -304,6 +306,16 @@ pub(crate) struct Surfaces {
     barriers: Vec<u64>,
     /// Per output: the vblank time and sequence of the last presentation reported (MSC).
     msc: Vec<(Ns, u64)>,
+    /// Surfaces that may owe a frame callback or presentation feedback, pushed when one is asked
+    /// (duplicates allowed): a flip looks at these, not at every surface.
+    owing: Vec<u64>,
+    /// Surfaces with copies for the next frame, and those whose copies a frame in flight reads.
+    copying: Vec<u64>,
+    reading: Vec<u64>,
+    /// Each dmabuf texture shown: how many surfaces show it, and its place in `foreign`.
+    foreign_refs: HashMap<u32, (u32, usize)>,
+    /// Free entries of `watches`.
+    free_watches: Vec<usize>,
 }
 
 /// Program buffers on the host's display planes (P-11): a buffer a plane shows is given back to its
@@ -424,6 +436,38 @@ impl Surfaces {
         })
     }
 
+    /// A surface's shown dmabuf texture changed from `old` to `new`: `foreign` (the textures every
+    /// frame takes from their producers) follows in O(1).
+    fn foreign_update(&mut self, old: Option<u32>, new: Option<u32>) {
+        if old == new {
+            return;
+        }
+        if let Some(t) = new {
+            let n = self.foreign.len();
+            let e = self.foreign_refs.entry(t).or_insert((0, n));
+            if e.0 == 0 {
+                e.1 = n;
+                self.foreign.push(t);
+            }
+            e.0 += 1;
+        }
+        if let Some(t) = old
+            && let Some(e) = self.foreign_refs.get_mut(&t)
+        {
+            e.0 -= 1;
+            if e.0 == 0 {
+                let i = e.1;
+                self.foreign_refs.remove(&t);
+                self.foreign.swap_remove(i);
+                if let Some(&moved) = self.foreign.get(i)
+                    && let Some(m) = self.foreign_refs.get_mut(&moved)
+                {
+                    m.1 = i;
+                }
+            }
+        }
+    }
+
     /// The record of a surface showing texture `tex` of a buffer of `size` (single level,
     /// sampled as its bytes are: program buffers are composed in encoded space as they are).
     /// `view` (crop, transform) and the rows' order fold into the record's uv transform.
@@ -434,7 +478,11 @@ impl Surfaces {
     /// Records this frame's texture copies and takes the program buffers it samples. Before
     /// the pass. Copied upload buffers are busy until `serial` completes.
     pub(crate) fn record_uploads(&mut self, enc: &mut FrameEncoder<'_>, serial: u64) -> GpuResult<()> {
-        for s in self.surfaces.values_mut() {
+        let ids = std::mem::take(&mut self.copying);
+        for (k, &id) in ids.iter().enumerate() {
+            let Some(s) = self.surfaces.get_mut(&id) else {
+                continue;
+            };
             let Some((rects, mem)) = s.copies.take() else {
                 continue;
             };
@@ -443,11 +491,13 @@ impl Surfaces {
                 let copies: Vec<TexCopy> = rects.iter().map(|r| TexCopy { src: (r[1] as u64 * width as u64 + r[0] as u64) * 4, row_texels: width, x: r[0] as u32, y: r[1] as u32, w: r[2] as u32, h: r[3] as u32 }).collect();
                 if let Err(e) = enc.upload_texture(s.shm_tex, buf, &copies) {
                     s.copies = Some((rects, mem));
+                    self.copying.extend_from_slice(&ids[k..]);
                     return Err(e);
                 }
             }
             s.recorded_rects = Some(rects);
             s.busy = Some((serial, mem));
+            self.reading.push(id);
         }
         enc.acquire_foreign(&self.foreign);
         Ok(())
@@ -456,21 +506,31 @@ impl Surfaces {
     /// A frame that recorded copies was abandoned before submission: its copies go back to be
     /// recorded by the next frame (the GPU never ran them).
     pub(crate) fn requeue_uploads(&mut self, serial: u64) {
-        for s in self.surfaces.values_mut() {
+        let Surfaces { surfaces, copying, reading, .. } = self;
+        reading.retain(|id| {
+            let Some(s) = surfaces.get_mut(id) else {
+                return false;
+            };
             if s.busy.as_ref().is_some_and(|(f, _)| *f == serial)
                 && let Some((_, mem)) = s.busy.take()
             {
                 let rects = s.recorded_rects.take().unwrap_or_default();
                 s.copies = Some((rects, mem));
+                copying.push(*id);
+                return false;
             }
-        }
+            s.busy.is_some()
+        });
     }
 
     /// With no GPU: the copies "happen" at once; the upload buffers are busy until `serial`.
     pub(crate) fn record_uploads_null(&mut self, serial: u64) {
-        for s in self.surfaces.values_mut() {
-            if let Some((_, mem)) = s.copies.take() {
+        for id in std::mem::take(&mut self.copying) {
+            if let Some(s) = self.surfaces.get_mut(&id)
+                && let Some((_, mem)) = s.copies.take()
+            {
                 s.busy = Some((serial, mem));
+                self.reading.push(id);
             }
         }
     }
@@ -769,6 +829,7 @@ impl<H: Host> Stage<H> {
                 barrier: false,
                 presentation_hint: PresentationHint::Vsync,
                 content_type: ContentType::None,
+                foreign_tex: None,
             };
             self.surfaces.surfaces.insert(surface, entry);
         }
@@ -806,6 +867,9 @@ impl<H: Host> Stage<H> {
                 if wants_feedback {
                     s.feedback.push((serial, self.serial + 1));
                 }
+                if wants_frame || wants_feedback {
+                    self.surfaces.owing.push(surface);
+                }
                 let size = s.size;
                 if s.view != view {
                     // A new crop or transform of the same buffer: the record changes, all of the
@@ -840,7 +904,9 @@ impl<H: Host> Stage<H> {
                 let slot = s.slot;
                 if wants_frame {
                     s.frame_requested = true;
+                    self.surfaces.owing.push(surface);
                 }
+                let old_foreign = s.foreign_tex.take();
                 self.tables.surfaces.write(slot, SurfaceGpu::default());
                 if let Some(old) = old {
                     self.release_after(old, last);
@@ -848,7 +914,7 @@ impl<H: Host> Stage<H> {
                 if let Some(r) = old_release {
                     self.release_point_after(r, last);
                 }
-                self.refresh_foreign();
+                self.surfaces.foreign_update(old_foreign, None);
                 self.damage_surface_whole(surface);
                 self.apply_opaque_region(surface);
                 if let Some(w) = self.surfaces.window_of(surface) {
@@ -972,6 +1038,7 @@ impl<H: Host> Stage<H> {
         let keep = [s.current, s.pending.as_ref().map(|p| p.buffer)];
         if queue.iter().any(|q| q.wants_frame) {
             s.frame_requested = true;
+            self.surfaces.owing.push(surface);
         }
         for q in queue {
             if q.wants_feedback {
@@ -1012,6 +1079,7 @@ impl<H: Host> Stage<H> {
         if s.shm_tex != 0 {
             self.gfx.drop_texture(s.shm_tex);
         }
+        self.surfaces.foreign_update(s.foreign_tex, None);
         if let Some(w) = s.window
             && let Some(win) = self.surfaces.windows.get(w as usize)
         {
@@ -1019,7 +1087,6 @@ impl<H: Host> Stage<H> {
             let h = self.shell.placements.half_ext[win.row as usize];
             self.set_window_tree(w, [2.0 * h[0], 2.0 * h[1]], &tree);
         }
-        self.refresh_foreign();
     }
 
     /// Maps a program window: a placement in `workspace` at `pose` whose content is the surface
@@ -1184,7 +1251,7 @@ impl<H: Host> Stage<H> {
     /// buffer is treated as ready: an fd that cannot be polled cannot be waited for either).
     fn watch(&mut self, surface: u64, fd: OwnedFd) -> Option<usize> {
         let w = &mut self.surfaces.watches;
-        let i = match w.iter().position(Option::is_none) {
+        let i = match self.surfaces.free_watches.pop() {
             Some(i) => i,
             None if w.len() < MAX_WATCHES => {
                 w.push(None);
@@ -1192,7 +1259,10 @@ impl<H: Host> Stage<H> {
             }
             None => return None,
         };
-        epoll::add(&self.epoll, &fd, epoll::EventData::new_u64(TOK_READY + i as u64), epoll::EventFlags::IN).ok()?;
+        if epoll::add(&self.epoll, &fd, epoll::EventData::new_u64(TOK_READY + i as u64), epoll::EventFlags::IN).is_err() {
+            self.surfaces.free_watches.push(i);
+            return None;
+        }
         self.surfaces.watches[i] = Some((surface, fd));
         Some(i)
     }
@@ -1200,6 +1270,7 @@ impl<H: Host> Stage<H> {
     fn unwatch(&mut self, i: usize) {
         if let Some((_, fd)) = self.surfaces.watches.get_mut(i).and_then(Option::take) {
             let _ = epoll::delete(&self.epoll, &fd);
+            self.surfaces.free_watches.push(i);
         }
     }
 
@@ -1209,6 +1280,7 @@ impl<H: Host> Stage<H> {
             return;
         };
         let _ = epoll::delete(&self.epoll, &fd);
+        self.surfaces.free_watches.push(i);
         if let Some(p) = self.surfaces.surfaces.get_mut(&surface).and_then(|s| s.pending.as_mut())
             && p.state == PendState::Waiting(i)
         {
@@ -1233,6 +1305,7 @@ impl<H: Host> Stage<H> {
         }
         if p.wants_frame {
             s.frame_requested = true;
+            self.surfaces.owing.push(surface);
         }
         if let PendState::Waiting(i) = p.state {
             self.unwatch(i);
@@ -1361,6 +1434,7 @@ impl<H: Host> Stage<H> {
                 continue;
             }
             s.copies = Some((rects, mem));
+            self.surfaces.copying.push(surface);
             if let Some(p) = s.pending.as_mut() {
                 p.state = PendState::Copied;
                 let buffer = p.buffer;
@@ -1402,10 +1476,11 @@ impl<H: Host> Stage<H> {
             let Some(b) = self.surfaces.buffers.get(&p.buffer) else {
                 continue;
             };
-            let (tex, y_inverted, size) = match b.kind {
-                BufKind::Dmabuf { tex, .. } => (tex, b.y_inverted, b.size),
-                BufKind::Shm(_) => (s.shm_tex, false, b.size),
+            let (tex, y_inverted, size, foreign) = match b.kind {
+                BufKind::Dmabuf { tex, .. } => (tex, b.y_inverted, b.size, Some(tex)),
+                BufKind::Shm(_) => (s.shm_tex, false, b.size, None),
             };
+            let old_foreign = std::mem::replace(&mut s.foreign_tex, foreign);
             let old = if matches!(b.kind, BufKind::Dmabuf { .. }) { s.current.replace(p.buffer) } else { s.current.take() };
             let first_or_resized = s.tex == 0 || s.size != size || s.view != p.view || s.y_inverted != y_inverted;
             s.tex = tex;
@@ -1420,6 +1495,9 @@ impl<H: Host> Stage<H> {
             }
             if p.wants_feedback {
                 s.feedback.push((p.serial, frame));
+            }
+            if p.wants_frame || p.wants_feedback {
+                self.surfaces.owing.push(surface);
             }
             if p.fifo_barrier {
                 s.barrier = true;
@@ -1441,6 +1519,7 @@ impl<H: Host> Stage<H> {
                     None => self.release_point_after(r, last),
                 }
             }
+            self.surfaces.foreign_update(old_foreign, foreign);
             self.damage_surface(surface, &damage);
             self.apply_opaque_region(surface);
             if let Some(w) = self.surfaces.window_of(surface) {
@@ -1462,21 +1541,8 @@ impl<H: Host> Stage<H> {
         if !self.surfaces.queued.is_empty() {
             self.wake_for_timed();
         }
-        self.refresh_foreign();
     }
 
-    /// The dmabuf textures latched now: every frame takes them from their producers.
-    fn refresh_foreign(&mut self) {
-        let Surfaces { surfaces, buffers, foreign, .. } = &mut self.surfaces;
-        foreign.clear();
-        for s in surfaces.values() {
-            if let Some(BufferEntry { kind: BufKind::Dmabuf { tex, .. }, .. }) = s.current.and_then(|b| buffers.get(&b)) {
-                foreign.push(*tex);
-            }
-        }
-        foreign.sort_unstable();
-        foreign.dedup();
-    }
 
     /// Marks the outputs that show a surface's window as needing a look (a frame callback is owed).
     fn dirty_surface_outputs(&mut self, surface: u64) {
@@ -1568,16 +1634,26 @@ impl<H: Host> Stage<H> {
     /// output went idle without a frame): frame callbacks and presentation feedback for the
     /// surfaces of windows visible there.
     pub(crate) fn surfaces_shown(&mut self, o: usize, serial: u64, ts: Ns, presented: bool) {
-        if self.surfaces.surfaces.is_empty() {
+        if self.surfaces.owing.is_empty() {
             return;
         }
         let views: u64 = self.outputs[o].views.iter().filter(|&&v| v < 64).fold(0, |m, &v| m | 1 << v);
         let period = self.outputs[o].desc.period_ns;
         let seq = self.vblank_seq(o, ts, period);
-        let Surfaces { surfaces, windows, events, .. } = &mut self.surfaces;
-        for (&id, s) in surfaces.iter_mut() {
+        let Surfaces { surfaces, windows, events, owing, .. } = &mut self.surfaces;
+        let mut list = std::mem::take(owing);
+        list.sort_unstable();
+        list.dedup();
+        for id in list {
+            let Some(s) = surfaces.get_mut(&id) else {
+                continue;
+            };
+            if !s.frame_requested && s.feedback.is_empty() {
+                continue;
+            }
             let visible = s.window.and_then(|w| windows.get(w as usize)).is_some_and(|w| w.mapped && w.views & views != 0);
             if !visible {
+                owing.push(id);
                 continue;
             }
             if s.frame_requested {
@@ -1611,6 +1687,9 @@ impl<H: Host> Stage<H> {
                     });
                 }
             }
+            if s.frame_requested || !s.feedback.is_empty() {
+                owing.push(id);
+            }
         }
     }
 
@@ -1643,11 +1722,12 @@ impl<H: Host> Stage<H> {
         if self.surfaces.images.wants_frame(o) || self.surfaces.captures.wants_frame(o) {
             return true;
         }
-        if self.surfaces.surfaces.is_empty() {
+        if self.surfaces.owing.is_empty() {
             return false;
         }
         let views: u64 = self.outputs[o].views.iter().filter(|&&v| v < 64).fold(0, |m, &v| m | 1 << v);
-        self.surfaces.surfaces.values().any(|s| s.frame_requested && s.window.and_then(|w| self.surfaces.windows.get(w as usize)).is_some_and(|w| w.mapped && w.views & views != 0))
+        let Surfaces { surfaces, windows, owing, .. } = &self.surfaces;
+        owing.iter().any(|id| surfaces.get(id).is_some_and(|s| s.frame_requested && s.window.and_then(|w| windows.get(w as usize)).is_some_and(|w| w.mapped && w.views & views != 0)))
     }
 
     /// Frame `serial` completed: releases that waited for it, upload buffers it read.
@@ -1667,14 +1747,20 @@ impl<H: Host> Stage<H> {
             self.give_back(buffer);
         }
         let mut waiting = Vec::new();
-        for (&id, s) in self.surfaces.surfaces.iter_mut() {
+        let Surfaces { surfaces, reading, .. } = &mut self.surfaces;
+        reading.retain(|&id| {
+            let Some(s) = surfaces.get_mut(&id) else {
+                return false;
+            };
             if s.busy.as_ref().is_some_and(|(f, _)| *f <= serial) {
                 s.mem = s.busy.take().map(|(_, m)| m);
                 if s.pending.as_ref().is_some_and(|p| p.state == PendState::Queued) {
                     waiting.push(id);
                 }
+                return false;
             }
-        }
+            s.busy.is_some()
+        });
         for id in waiting {
             self.start_upload(id);
         }

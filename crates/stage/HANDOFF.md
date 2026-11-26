@@ -126,6 +126,7 @@ program-surface path, program windows in the suite at 60 Hz, then start-up and t
 | **The workload suite's fields and scenarios** (frame time at the display, resident and GPU memory, GPU busy share, latency split per input class; images, several programs, pointer pans, wheel zoom, startup, unpaced) | `proof/`, `scripts/measure.sh`, `scripts/summarize.py` | New (DR-27, DR-29); the suite tables themselves not taken yet |
 | **H1's GPU time:** arrows as shaft and head; glyphs culled before their path; pipelines specialised to the edge and proxy streams; the vertex stage's spills gone | `shaders/prim.wgsl`, `scene/drawlist.rs`, `scene/types.rs`, `gpu/frame.rs`, `gpu/pipelines.rs` | New (DR-28, DR-30), measured below |
 | **The plane step (P-11): direct scan-out** of a fullscreen opaque program (nothing composed); buffers given back only after the display lets them go; the `Host` plane items and `has_cursor_plane` (additive, approved), host-drm's delegation | `stage/compose.rs` (`plane_step`, `direct_candidate`), `stage/windows.rs` (`Planes`), `scene/damage.rs` (`frame_scanned_out`), shared `host/mod.rs`, `crates/host-drm/src/host/mod.rs` | New (DR-31), tested on the null host (`planes_null`) and host-drm's mocks; overlay planes not built |
+| **No per-frame work over every surface:** the `owing` list for frame callbacks and feedback, `copying` and `reading` for shared-memory copies, the foreign set in O(1), a free list for watches | `stage/windows.rs` | New (DR-36), null tests; not measured |
 | **The scan-out hint and tearing:** `SurfaceEvent::Scanout` while a surface covers an output, `SurfaceCtl::ScanoutTranche`, `PlaneCandidate.tearing`, `Host::scanout_tranche`; host-drm's async flips and tranche (delegated) | `stage/compose.rs` (`covering_surface`, `scanout_hint`), `surfaces.rs`, shared `host/mod.rs`, `crates/host-drm` | New (DR-35); null-host and mock tests |
 | **`fifo-v1` and `commit-timing-v1` in the latch:** a per-surface queue of held-back commits, one FIFO commit per refresh in order, timed commits admitted at their frame (outputs woken for it), a signalled fence ready at once; presentation feedback's `seq` the output's vblank count | `stage/windows.rs` (`Queued`, `admit`, `wake_for_timed`), `stage/compose.rs` | New (DR-34), tested on the null host (`fifo_null`) |
 | **The commit's viewport, transform, timing and hints** (`surfaces::Commit`: `source`, `transform`, `target_time`, `fifo_*`, `presentation_hint`, `content_type`): crop and transform latched with the buffer and folded into `uv_xf`, damage mapped back through them, a cropped buffer scanned out with its crop | `surfaces.rs` (`SurfaceView`, `BufferTransform`), `stage/windows.rs`, `stage/compose.rs` | New (DR-33); hints carried, not yet honoured |
@@ -201,7 +202,7 @@ all GPU, never two in a row; GPU p50 3.69 ms, p99 9.27; Stage compose p50 0.41 m
 
 ### Uncommitted
 
-Nothing of render's, unless DR-36's patch was applied after the last commit (see next step 3).
+Nothing of render's.
 
 ### Next steps, in order
 
@@ -226,14 +227,11 @@ Nothing of render's, unless DR-36's patch was applied after the last commit (see
    reused when the draw list and the target are unchanged, one submission, the acquire barrier for
    that texture only (not every foreign texture). Nested-only: presenting through the parent's
    Wayland WSI and the present helper; the physical host commits to KMS directly.
-3. **No per-frame work over every surface** (the Compositor's item 3): the patch is ready in
-   `/tmp/render-commit/on.py` if it survives — owing list for `surfaces_shown` and
-   `surfaces_want_frame`, upload lists for `record_uploads` and `surfaces_completed`, the foreign
-   set updated in O(1) at latch, detach and destroy, a free list for watches — else re-derive it
-   from DR-36's description in the hand-off. Measure with `measure.sh statics` (OLD_BIN = the
-   binary before it): the Stage's CPU per program frame at 1, 10, 50 windows must not grow.
-   Explicit sync still re-imports the timeline per commit (3 ioctls): cache it per timeline
-   (the anon inode is shared, so the Compositor would have to name timelines).
+3. **Per-surface lists, measured** (DR-36 is committed, not measured): run `surfaces_gpu` on
+   lavapipe, then `measure.sh statics` with OLD_BIN = a release build of 5535fcc6 (before DR-36):
+   the Stage's CPU per program frame at 1, 10 and 50 windows must not grow. Left: explicit sync
+   imports the timeline per commit (3 ioctls; cache it once the Compositor names timelines), and
+   the acquire barriers name every shown dmabuf each frame.
 4. **P-11, overlay planes for video** (direct scan-out is built, DR-31, with crops DR-33): offer
    the topmost windows with nothing above them (Video and Game first, `content_type`), leave a
    window on an overlay out of the composed frame, damage its rectangle when it goes on or off the

@@ -1737,6 +1737,27 @@ differently from what it says; **interim** something that stands in until a late
     does); host-drm's mock tests (async flips with the capability, a refusal falls back, none
     without it; the tranche).
 
+- **DR-36 — No per-frame work over every surface** (the Compositor's audit, item 3).
+  - Frame callbacks and presentation feedback: a surface that asks for either is pushed on an
+    `owing` list (duplicates allowed); `surfaces_shown` (each flip) and `surfaces_want_frame`
+    (each clock decision) look at that list only, and keep the surfaces still owing (not shown on
+    that output, or feedback for a later frame).
+  - Shared-memory copies: `copying` (copies for the next frame) and `reading` (copies a frame in
+    flight reads) replace the walks over every surface in `record_uploads`, `requeue_uploads`,
+    `record_uploads_null` and `surfaces_completed`. The copy commands themselves are unchanged.
+  - The foreign set (the dmabuf textures every frame takes from their producers) is updated in
+    O(1) where a surface's shown dmabuf changes — latch, detach, destroy — with a count and a
+    position per texture, instead of rebuilt and sorted at every latch.
+  - Watches take a free entry from a list instead of searching for one.
+  - Not done: explicit sync still imports the timeline on every commit (3 ioctls); caching it
+    needs a timeline identity from the Compositor (syncobj files share one anonymous inode).
+    The acquire barriers still name every shown dmabuf texture each frame (O(windows) on the
+    GPU side), not only those this output samples.
+  - Not measured yet: `measure.sh statics` with OLD_BIN = the binary before (1, 10, 50 windows).
+    `surfaces_gpu` on lavapipe first (the upload path's iteration changed, not its commands).
+  - Tests: the surface suites unchanged (`surfaces_null`, `fifo_null`, `planes_null`,
+    `occlusion_null`, `capture_null`, `explicit_sync_null`, `frames_null`, `host_null`).
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

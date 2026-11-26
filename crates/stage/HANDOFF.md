@@ -48,6 +48,7 @@ threads). Shared with render, additive edits only: `src/lib.rs`, `src/stage/mod.
 | The tutorial's cut-out (`ShellRequest::Highlight`): the output dimmed around what shows of a control — through its node, item and view, cut by its clip, its view and the output — following it every turn, gone while nothing of it shows; four rows of the Stage's own with no content (drawn by the proxy stream, never hit) at the bottom of the tutorial layer. `ShellRequest::HideTooltip` | `shell/screen.rs` (`place_highlight`, `hide_tooltips`), `lince_wire::screen::HIGHLIGHT_DIM` | built, tested (`tests/elements_null.rs`); DS-41 |
 | File grants by gesture, the Stage's side (`05u` #40): picker sessions (`ShellRequest::FilePicker`/`FilePicked`/`FilePickerClosed`), the picker on top of everything but the call UI, opaque over its box and taking the keys; `hit_flags::PICK` and `Return` as the confirm gesture, a choice honoured within 1 s once; `Stage::take_file_gestures` for the Program, `file_granted` / `file_refused` → `UiEvent::FileGranted` / `FileRefused`; `Stage::item_at` for drops; `layer::PICKER` (11), `layer::CALL` (12), layers clamped to it | `shell/files.rs`, `lince_wire::files`, `stage/input.rs` (the gate's hooks, the opaque picker) | built, tested (`tests/files_null.rs`); the picker element (Elements), its folder listing and the minting (the Program) and the World API (Content) are theirs; DS-42 |
 | Native content dragged into programs: `ShellRequest::DragOut` honoured while the press's implicit grab is held; the press cancelled for Content; DS-14's drag mode with `ProgramEv::CanvasDrag { offer, actions }` first; `UiEvent::DragOutEnded { item, dropped: Option<DropAt> }` | `stage/input.rs` (`drag_out`, `end_canvas_drag`), `lince_wire::drag` | built, tested (`tests/elements_null.rs`); Content's side and the glue's are theirs; DS-43 |
+| `05al`, the live rectangle and moving together: a `Ctrl` + right drag past 4 px selects the boxes wholly inside (Content hears `Selection` once, at the end; `Escape`, leaving or losing the keyboard restores); a move of a selected row moves the rest of the selection by the same distance on screen, one batch and one undo group | `stage/input.rs` (`companions`, `move_companions`, `rows_inside`, `cancel_live_rect`), `shell/select.rs` | built, tested (`tests/select_null.rs`); outlines, groups, resizing many, windows in `Selection` not built; DS-44 |
 | `hit_flags::EDIT_BODY`: an element's body in edit mode only (a toolbar grabbed and selected between its controls), skipped like `PASS` outside it | `lince_wire::hit`, `stage/input.rs` (`region_at`) | built, tested (`tests/select_null.rs`); DS-38 |
 
 **Content's one-off edit (round 4, routed by `main` while no shell agent runs; CC11 of
@@ -103,12 +104,9 @@ measurement is an ignored test, run under the measuring lock (07 §4):
      `Placement::group`); `GROUP`/`UNGROUP`/`DETACH` Stage commands with the three refusals of
      `05al` §1 named to Content; saved as `SceneOp::AddGroup` + `SetPlacement { Group }` (+
      `RemoveGroup`) in one undo group; Dynamics told which bodies share a group (no collisions).
-   - *Companions; moving and resizing many*: `Grab::Move` keeps its row and a seat list of the
-     companions with their start poses (pinned ones move in screen terms); one batch of
-     `SetPlacement` at the release, one undo group (`05al` §5–6).
-   - *The live rectangle*: `Grab::Select` past 4 px; the boxes wholly inside (one pass over the
-     bounds columns), groups made whole, at most once per frame; Content hears `Selection` at the
-     end; an interruption restores the selection before.
+   - *Resizing many* (`05al` §6: companions scaled by the same factors, and their distances from
+     the dragged item) and graph companions held in Dynamics; moving many and the live rectangle's
+     selection are built (DS-44).
    - *Windows in `Selection` and `DeleteRequest`*: a field on both events (`windows`), agreed with
      Content first (it destructures `{ items }` today).
 4. Touch panning and multi-touch shell gestures on the canvas; the nested host's touch and

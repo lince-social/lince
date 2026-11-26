@@ -425,3 +425,50 @@ fn an_edit_body_region_grabs_an_element_between_its_controls_in_edit_mode_only()
     assert!(!heard.iter().any(|e| matches!(e, UiEvent::Selection { .. })), "{heard:?}");
     stage.stop().expect("clean stop");
 }
+
+#[test]
+fn a_live_rectangle_selects_what_lies_wholly_inside_and_the_selection_moves_together_in_one_batch() {
+    let (mut stage, mut content, [a, b, _toolbar], batches) = start();
+    // Ctrl + right drag over both cards (device 150–350 and 450–650 × 190–290); Content hears the
+    // selection once, at the end.
+    stage.send(StageCtl::Modifiers { mods: Mods(Mods::CTRL) });
+    stage.send(StageCtl::Pointer { output: 0, pos: [100.0, 150.0], kind: PointerCtl::Press { button: button::RIGHT } });
+    stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 250.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 330.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 330.0], kind: PointerCtl::Release { button: button::RIGHT } });
+    stage.send(StageCtl::Modifiers { mods: Mods(0) });
+    let mut got = selection(&mut content);
+    got.sort_unstable();
+    let mut want = vec![a, b];
+    want.sort_unstable();
+    assert_eq!(got, want, "both cards, and not the pinned toolbar");
+    // A rectangle that holds only part of a card does not take it; Escape gives the selection back.
+    stage.send(StageCtl::Modifiers { mods: Mods(Mods::CTRL) });
+    stage.send(StageCtl::Pointer { output: 0, pos: [100.0, 150.0], kind: PointerCtl::Press { button: button::RIGHT } });
+    stage.send(StageCtl::Pointer { output: 0, pos: [300.0, 330.0], kind: PointerCtl::Motion });
+    key(&mut stage, KEY_ESC);
+    stage.send(StageCtl::Pointer { output: 0, pos: [300.0, 330.0], kind: PointerCtl::Release { button: button::RIGHT } });
+    stage.send(StageCtl::Modifiers { mods: Mods(0) });
+    let evs = barrier(&mut stage, &mut content);
+    assert!(!evs.iter().any(|e| matches!(e, UiEvent::Selection { .. })), "an interrupted rectangle changes nothing: {evs:?}");
+    // In edit mode a press on a selected card's body keeps the selection; the drag moves both by
+    // the same distance, saved as one batch.
+    stage.send(StageCtl::EditMode { on: true });
+    stage.send(StageCtl::Pointer { output: 0, pos: [300.0, 270.0], kind: PointerCtl::Press { button: button::LEFT } });
+    stage.send(StageCtl::Pointer { output: 0, pos: [325.0, 285.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer { output: 0, pos: [350.0, 300.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer { output: 0, pos: [350.0, 300.0], kind: PointerCtl::Release { button: button::LEFT } });
+    barrier(&mut stage, &mut content);
+    let boxes = |stage: &mut StageHandle, item: ItemId| {
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::ItemBox { item, reply: tx });
+        rx.recv_timeout(PATIENCE).expect("box").expect("placed").0
+    };
+    assert_eq!(boxes(&mut stage, a), [-100.0, 30.0], "the pressed card");
+    assert_eq!(boxes(&mut stage, b), [200.0, 30.0], "its companion, by the same distance");
+    let batch = batches.recv_timeout(PATIENCE).expect("the move is saved");
+    assert!(batch.group != 0 && !batch.ops.is_empty(), "one undoable batch: {batch:?}");
+    barrier(&mut stage, &mut content);
+    assert!(batches.try_recv().is_err(), "one batch for the whole move");
+    stage.stop().expect("clean stop");
+}

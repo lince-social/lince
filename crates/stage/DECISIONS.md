@@ -1392,6 +1392,30 @@ differently from what it says; **interim** something that stands in until a late
     press cancelled and the end on the canvas with its world point; a `DragOut` with no press held
     ignored).
 
+- **DS-44 — The live rectangle selects; a selection moves together** (`05al` §1, §4, §5; the
+  parts of `05al` that need no other workstream).
+  - **The live rectangle.** A `Ctrl` + right press that travels 4 px or more becomes a rectangle in
+    the world of the view it began in. At each motion the selection becomes the rows of that view's
+    workspace whose boxes lie wholly inside it — one pass over the bounds columns, so a pinned
+    element (another workspace), a hidden or removed row, or a row with no content (the tutorial's
+    dim) is never taken — silently: Content hears `Selection` once, at the release, and only if it
+    changed (`05al` §4: no Content turn while the rectangle moves). Starting it clears the keyboard
+    focus. `Escape` (the binding step, before `Delete`/`Escape`'s own bindings), the pointer leaving
+    the outputs, or the window losing the keyboard interrupt it: the selection it replaced comes
+    back and nothing is sent. Groups made whole and the rectangle's drawing wait for groups and
+    render's marks stream (HANDOFF's next steps).
+  - **Moving together.** A move of a selected row takes the rest of the selection as its
+    companions (groups, when built, will be the companions of an unselected row). They follow by the
+    same distance on screen, through each view's zoom and rotation, so one pinned to the screen moves
+    in screen terms: O(companions) per motion, roots only. At the release the moved rows are saved
+    as one batch and one undo group (`placements_changed_by_user`), owners' Areas following their
+    owners. Not yet: graph cards among the companions are moved, not held in Dynamics; resizing a
+    selection together (`05al` §6).
+  - Test: `select_null` (a rectangle over two cards selects both and not the pinned toolbar, heard
+    once; a rectangle over part of a card, interrupted by `Escape`, changes nothing; in edit mode a
+    press on a selected card keeps the selection and the drag moves both by the same distance, saved
+    as one batch).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

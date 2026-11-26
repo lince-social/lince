@@ -349,6 +349,12 @@ pub(crate) struct Seat {
     confine_scratch: Vec<[f64; 4]>,
     /// The element whose content the pointer drags out of the canvas (DS-43).
     pub canvas_drag: Option<ItemId>,
+    /// The companions of the row a move grab drags (`05al` §1, §5; DS-44): each with the view that
+    /// shows it and where it started.
+    pub moving: Vec<(Row, u32, [f64; 2])>,
+    /// While a live rectangle selects (`05al` §4; DS-44): the selection before it, restored if the
+    /// rectangle is interrupted.
+    pub select_before: Option<Vec<Row>>,
     deliveries: Vec<Delivery<RoutedEv>>,
 }
 
@@ -474,6 +480,8 @@ impl Default for Seat {
             host_cursor: None,
             confine_scratch: Vec::new(),
             canvas_drag: None,
+            moving: Vec::new(),
+            select_before: None,
             deliveries: Vec::new(),
         }
     }
@@ -1202,6 +1210,8 @@ impl<H: Host> Stage<H> {
     /// The pointer left every output (`PointerCtl::Leave`): native hover ends, the window that
     /// had the pointer gets `Leave`. A grab keeps everything until its release.
     fn pointer_left(&mut self, t_dev: Ns) {
+        // The pointer leaving interrupts a live rectangle (`05al` §1).
+        self.cancel_live_rect();
         if self.seat.grab != Grab::None {
             return;
         }
@@ -1249,6 +1259,76 @@ impl<H: Host> Stage<H> {
         }
         // The press that started the drag in the program: its implicit grab is the drag now.
         self.seat.hover = None;
+    }
+
+    /// The rows that move with `row` (`05al` §1, companions): the rest of the selection when `row`
+    /// is selected (groups are not built yet), each with the view that shows it on output `o` and
+    /// where it started.
+    fn companions(&self, o: usize, row: Row) -> Vec<(Row, u32, [f64; 2])> {
+        if !self.seat.selection.contains(row) {
+            return Vec::new();
+        }
+        let pl = &self.shell.placements;
+        self.seat
+            .selection
+            .rows()
+            .iter()
+            .copied()
+            .filter(|&r| r != row && (r as usize) < pl.flags.len() && !pl.hidden(r))
+            .filter_map(|r| {
+                let v = self.view_of_row(o, r)?;
+                let p = pl.resolved[r as usize].pos;
+                Some((r, v, [p[0], p[1]]))
+            })
+            .collect()
+    }
+
+    /// The companions follow the dragged row by the same distance on screen (`05al` §1, §5): one
+    /// pinned to the screen in screen terms, one on the canvas in its view's world units, through
+    /// each view's zoom and rotation. O(companions) per motion; nothing re-encoded.
+    fn move_companions(&mut self, row: Row, view: u32, start: [f64; 2]) {
+        let p = self.shell.placements.resolved[row as usize].pos;
+        let v = &self.shell.views[view as usize];
+        let (s, c) = (v.camera.rot as f64).sin_cos();
+        let k = v.px_per_unit();
+        let (dx, dy) = ((p[0] - start[0]) * k, (p[1] - start[1]) * k);
+        let dev = [c * dx + s * dy, -s * dx + c * dy];
+        for i in 0..self.seat.moving.len() {
+            let (r, cv, c0) = self.seat.moving[i];
+            let w = &self.shell.views[cv as usize];
+            let (s2, c2) = (w.camera.rot as f64).sin_cos();
+            let k2 = w.px_per_unit().max(1e-12);
+            self.move_row(r, c0[0] + (c2 * dev[0] - s2 * dev[1]) / k2, c0[1] + (s2 * dev[0] + c2 * dev[1]) / k2);
+        }
+    }
+
+    /// The rows of view `view`'s workspace whose boxes lie wholly inside world rectangle `r` (x0,
+    /// y0, x1, y1): one pass over the bounds columns (`05al` §4). Hidden or removed rows and rows
+    /// with no content are not selectable.
+    fn rows_inside(&self, view: u32, r: [f64; 4]) -> Vec<Row> {
+        let pl = &self.shell.placements;
+        let Some(ws) = self.shell.workspaces.get(self.shell.views[view as usize].workspace as usize) else {
+            return Vec::new();
+        };
+        ws.z_list
+            .iter()
+            .copied()
+            .filter(|&row| {
+                let i = row as usize;
+                !pl.hidden(row) && pl.content[i] != ContentRef::None && pl.bx0[i] >= r[0] && pl.by0[i] >= r[1] && pl.bx1[i] <= r[2] && pl.by1[i] <= r[3]
+            })
+            .collect()
+    }
+
+    /// A live rectangle interrupted (`Escape`, the pointer or the keyboard leaving): the selection
+    /// it replaced comes back, and the rectangle's grab ends.
+    pub(crate) fn cancel_live_rect(&mut self) {
+        if let Some(before) = self.seat.select_before.take() {
+            self.seat.selection.set(&before);
+            if matches!(self.seat.grab, Grab::Select { .. }) {
+                self.seat.grab = Grab::None;
+            }
+        }
     }
 
     /// `ShellRequest::DragOut` (DS-43): Content's press on `node` of `item` became a drag of
@@ -1451,10 +1531,13 @@ impl<H: Host> Stage<H> {
                 let zoom = v.camera.zoom;
                 self.user_camera(view, centre, zoom);
             }
-            Grab::Move { row, view, offset, .. } => {
+            Grab::Move { row, view, offset, start } => {
                 let world = self.view_point(view, pos);
                 self.move_row(row, world[0] - offset[0], world[1] - offset[1]);
                 self.hold_moved(row);
+                if !self.seat.moving.is_empty() {
+                    self.move_companions(row, view, start);
+                }
             }
             Grab::Resize { row, view, edges, start, size, pos: p0 } => {
                 {
@@ -1481,7 +1564,19 @@ impl<H: Host> Stage<H> {
                     self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Motion { local }, time: t_dev });
                 }
             }
-            Grab::Select { .. } => {}
+            Grab::Select { view, start, .. } => {
+                // Past 4 px a live rectangle: the selection follows it, silently (`05al` §1, §4).
+                if self.seat.select_before.is_some() || !self.released_as_click(pos) {
+                    if self.seat.select_before.is_none() {
+                        self.seat.select_before = Some(self.seat.selection.rows().to_vec());
+                        self.set_focus(Target::None, false);
+                    }
+                    let now = self.view_point(view, pos);
+                    let rect = [start[0].min(now[0]), start[1].min(now[1]), start[0].max(now[0]), start[1].max(now[1])];
+                    let rows = self.rows_inside(view, rect);
+                    self.seat.selection.set(&rows);
+                }
+            }
             Grab::Value { item, node, bind_gen, button, track, rect, space, last } => {
                 let q = self.node_local_at(o, pos, item, space);
                 let f = track.fraction(rect, q);
@@ -1644,6 +1739,8 @@ impl<H: Host> Stage<H> {
                 }
                 let p = self.shell.placements.resolved[row as usize].pos;
                 self.seat.grab = Grab::Move { row, view, offset: [world[0] - p[0], world[1] - p[1]], start: [p[0], p[1]] };
+                // The rest of the selection moves with it (`05al` §5, DS-44).
+                self.seat.moving = self.companions(o, row);
                 // A graph card is held in Dynamics: kinematic, pushing its neighbours (`05d` §4).
                 if self.is_graph_body(row) {
                     self.hold_body(row);
@@ -1704,11 +1801,25 @@ impl<H: Host> Stage<H> {
                 {
                     self.owner_moved(item);
                 }
-                // Saved: one batch for the action; a derived card becomes a saved member (J-21).
+                // Saved: one batch and one undo group for the action, its companions with it (`05al`
+                // §5); a derived card becomes a saved member (J-21).
                 let p = self.shell.placements.resolved[row as usize].pos;
+                let mut changed = Vec::new();
                 if p[0] != start[0] || p[1] != start[1] {
-                    self.placement_changed_by_user(row, false);
+                    changed.push((row, false));
                 }
+                for (r, _, c0) in std::mem::take(&mut self.seat.moving) {
+                    let q = self.shell.placements.resolved[r as usize].pos;
+                    if q[0] != c0[0] || q[1] != c0[1] {
+                        if let ContentRef::Native(item) = self.shell.placements.content[r as usize]
+                            && self.is_owner(item)
+                        {
+                            self.owner_moved(item);
+                        }
+                        changed.push((r, false));
+                    }
+                }
+                self.placements_changed_by_user(&changed);
             }
             Grab::Resize { row, size, pos, .. } => {
                 self.counters.gestures_ended += 1;
@@ -1727,9 +1838,13 @@ impl<H: Host> Stage<H> {
                 }
             }
             Grab::Select { row, .. } => {
-                // A click selects what was under the press, or clears the selection over the
-                // background (`05al` §1). The live rectangle comes later.
-                if self.released_as_click(pos) {
+                // The live rectangle's end: Content hears the selection once (`05al` §4). A click
+                // selects what was under the press, or clears the selection over the background.
+                if let Some(before) = self.seat.select_before.take() {
+                    if before != self.seat.selection.rows() {
+                        self.selection_changed();
+                    }
+                } else if self.released_as_click(pos) {
                     match row {
                         Some(r) => self.select_rows(&[r]),
                         None => self.clear_selection(),
@@ -2088,6 +2203,8 @@ impl<H: Host> Stage<H> {
     /// The host lost the keyboard (its window was unfocused): every held key is released to
     /// whoever has the focus, so nothing keeps repeating.
     pub fn host_keyboard_left(&mut self, t_dev: Ns) {
+        // The window losing the keyboard interrupts a live rectangle (`05al` §1).
+        self.cancel_live_rect();
         for r in self.seat.keyboard.release_all() {
             self.seat.mods = r.mods;
             self.route_key(InputClass::Key, r.keysym, r.code, false, false, r.mods, None, t_dev);

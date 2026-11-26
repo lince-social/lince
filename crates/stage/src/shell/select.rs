@@ -141,7 +141,7 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    fn selection_changed(&mut self) {
+    pub(crate) fn selection_changed(&mut self) {
         let items = self.selection();
         self.send_ui(UiEvent::Selection { items });
     }
@@ -178,6 +178,13 @@ impl<H: Host> Stage<H> {
     /// field types its own `Delete` and `Escape`. `Escape` clears a selection; a bound chord runs
     /// its command on the press, and its release is taken with it.
     pub(crate) fn bound_key(&mut self, keysym: Keysym, pressed: bool, mods: Mods) -> bool {
+        // `Escape` during a live rectangle gives back the selection it replaced (`05al` §1).
+        if keysym == KEY_ESCAPE && self.seat.select_before.is_some() {
+            if pressed {
+                self.cancel_live_rect();
+            }
+            return true;
+        }
         if self.key_owner().is_some() || self.seat.router.focus() != Target::None || self.seat.program_drag {
             return false;
         }

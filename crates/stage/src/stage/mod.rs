@@ -1157,11 +1157,15 @@ impl<H: Host> Stage<H> {
         let ctx = self.arm_ctx(o, now);
         let continuous = self.continuous(o);
         let presentable = self.presentable(o);
+        // A frame callback owed to a program shown here, asked for while this frame was in flight
+        // (after its submission answered the callbacks owed then): the next vblank's late latch
+        // answers it, also when nothing composes then (render's DR-55).
+        let callbacks = self.surfaces_want_frame(o);
         let out = &mut self.outputs[o];
         if !matches!(out.clock.state, ClockState::FlipPending { .. }) {
             return;
         }
-        out.clock.needs_frame = out.clock.needs_frame || continuous || !out.damage.current.is_empty();
+        out.clock.needs_frame = out.clock.needs_frame || continuous || callbacks || !out.damage.current.is_empty();
         let mut action = out.clock.on_flip(ts, &ctx);
         if !presentable {
             // The last flip before it stopped presenting: nothing more is armed (P-1).

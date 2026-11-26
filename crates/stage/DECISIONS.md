@@ -2865,6 +2865,30 @@ differently from what it says; **interim** something that stands in until a late
   - Tests: `hidden_poses_null` (a switch away during a settle and back: the hidden card is at the
     final pose in the frame that moved the shown one, and stays there when shown again).
 
+- **DR-55 — A frame callback asked for while a frame is in flight is answered at the next
+  vblank** (DR-52 overcorrected: on the Program's build of 90d39ccd Firefox inside lince-next no
+  longer spun but never painted — 181 commits and 85 dones in 40 s, lince-next idle, the page
+  decoding at 59.87 fps; fullscreen through `--kiosk` the same).
+  - **What was wrong.** A frame's submission answers the callbacks owed then (DR-37). A program
+    that asks for its next callback with nothing new while that frame is still waiting for its
+    flip (Firefox between two video frames) reached `arm_idle_for_frame`, which arms only an idle
+    clock. The flip then found no damage and no continuous source and went idle, so the callback
+    waited for something else to compose.
+  - **Now.** `on_flip` re-arms for the next vblank when a program callback is owed to a surface
+    shown on that output (`surfaces_want_frame`). That vblank's late latch answers it, also when
+    nothing composes then. So every owed callback is answered at the first vblank after it was
+    asked for whose callbacks are not answered yet: one done per surface per refresh, never at
+    once (DR-52) and never starved.
+  - **Why the tests missed it.** The null host reported its target ready again right after each
+    flip, which marked the output dirty and re-ran the arming once the clock was idle. The nested
+    host reports its next image when the present thread acquires it, ahead of the flip. The test's
+    host now reports no `TargetReady` after a flip, as the nested host does.
+  - Tests: `callbacks_spin_null` on that host — an idle output answers a callback-only commit
+    within a refresh; a client that alternates a new buffer and a callback-only commit on each done
+    (a video player) gets one done per refresh (30 over 30 refreshes; 0 without the fix); a client
+    that commits nothing new on every done after its first buffer, 29 over 30 (0 without); a buffer
+    client stays held to the refresh (29 over 30).
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

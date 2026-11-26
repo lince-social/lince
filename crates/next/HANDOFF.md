@@ -246,6 +246,40 @@ its tree beside it); 3 runs each, native and inside interleaved in each hold; me
   vblanks a second without a Stage frame — neither late releases nor the callbacks' phase. The
   gap left is the resources (wakeups 5.3 times Niri's): render is coalescing the nested host's.
 
+### Round 7 (26 November)
+
+- **The park-mode table on fast-r8** (`lince-next-fast-r8`, a clean snapshot of 698d23eb with
+  render's DR-59 wake coalescing, 97fa495f; `target/next-runs/r8-firefox2` 11:46–11:56 and
+  `r8-vk-mpv` 11:58–12:07, the fixed cap; 3 runs each, native and inside interleaved in each
+  hold; lince-next's window `window0` 1920 × 1052 at 60 Hz on the HDMI monitor, in its scope at
+  nice 5; load 1.1–2.7, package 69–93 °C, median 82). Medians (range); `summary.txt` in each
+  directory. (`r8-firefox` is void: programs.sh ran outside the development shell, so lince-next
+  did not start, missing libxkbcommon. Run it as `nix develop .#interface -c
+  crates/next/scripts/programs.sh …`.)
+
+  | | Native under Niri | Inside lince-next |
+  | --- | --- | --- |
+  | Firefox windowed: dropped | 12 (8–15), 0.57 % | 16 (13–21), 0.67 % |
+  | Firefox `--kiosk`: dropped | 261 (0–621), 12.8 % (Niri's fullscreen path) | 15 (9–1,156), 0.63 % |
+  | vkcube | 59.47 fps (58.94–59.93) | 1,800 frames at 60/s, all on time |
+  | mpv (its own counts) | 0 dropped | 0 dropped |
+  | commits a second inside | — | Firefox 120.3, kiosk 120.8, vkcube 89.9, mpv 299.9 |
+  | program's cores | Firefox 0.85, kiosk 0.48, vkcube 0.03, mpv 0.69 | 0.85, 0.85, 0.02, 0.69 |
+  | GPU busy share | 0.54, 0.32, 0.12, 0.45 | 0.30, 0.44, 0.18, 0.51 |
+  | lince-next CPU, wakeups a second | — | Firefox 73.7 ms/s, 705/s; kiosk 67.2, 709; vkcube 48.9, 423; mpv 52.5, 483 |
+  | lince-next frames on time | — | 99.96 %, 99.88 %, 100 %, 100 % |
+  | the compositors' cost | Niri alone: Firefox 89.7 ms/s, 326/s; kiosk 18.3, 74; vkcube 94.4, 213; mpv 106.7, 342 | Niri + lince-next: 155.7, 960; 153.9, 977; 158.3, 695; 155.1, 721 |
+
+  By thread inside, Firefox windowed: stage 56–62 ms/s at ~463/s, present0 9–10 ms/s at 59/s,
+  `pump_events` 3.6–3.9 ms/s at ~178/s; the nested host's readers and the watchdog's wakeups are
+  gone. Against round 6/7, lince-next's wakeups halved (Firefox 1,445 → 705/s, vkcube 868 → 423,
+  mpv 1,065 → 483) and its CPU fell (81.9 → 73.7, 61.4 → 48.9, 71.2 → 52.5 ms/s). Niri's own cost
+  inside is about its native cost, so the gap left is lince-next's own, mostly the Stage thread
+  (about 7.7 wakeups a frame of a 60 Hz video). One outlier: kiosk inside run 1, where the Stage
+  made a frame at every other vblank for the whole run (frame interval p50 33.3 ms, GPU p50 4.1 ms
+  against 2.1 ms in runs 2–3) and Firefox followed at 31 buffers a second (1,156 drops); told to
+  render through `main` (`programs-timeline.py target/next-runs/r8-firefox2 firefox-lince-fs-1`).
+
 Earlier, m2 (24 November, stand-in layout): first frame 515 ms, local echo p95 18.3 ms, H3 pan
 GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
 (`--profile fast`).
@@ -372,13 +406,9 @@ owner's desktop runs at 0.
 
 ## Next steps, in order
 
-1. (When `main` says so.) **The park-mode table again on one fresh build** once render's wakeup
-   coalescing lands: round 6's vkcube, mpv and `--kiosk` rows were taken under the flawed first
-   cap, so all of it again: `programs.sh` with every variant, 3 runs, native and inside interleaved
-   per hold, under the fixed cap: dropped frames and commits a second, the programs' cores and GPU
-   busy, lince-next's CPU and wakeups a second by thread, the compositors' cost (Niri alone
-   natively; Niri plus lince-next inside, `niri_ms_per_s`), the record's `timeline` and
-   `video_trace` (`programs-timeline.py <dir>`).
+1. (Done in round 7, fast-r8: see "Round 7".) The park-mode table again when `main` asks, the
+   same way: `nix develop .#interface -c crates/next/scripts/programs.sh` with every variant, 3
+   runs, native and inside interleaved per hold, under the fixed cap.
 2. **The rest of the workspace model** (Elements' spec, `crates/tools-workspace/HANDOFF.md` "For
    the Program: integration"): `placed` (the shown workspace's Sands — the store's kinds — named
    "{kind} {n}", set at its showing and after an add or a removal: a registry kept by

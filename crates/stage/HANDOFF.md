@@ -538,12 +538,22 @@ range drawn at a native row's stacking rank) and `Surfaces::alloc_slot`/`release
      host/seat.rs, render's gpu/wsi.rs); not processing a frame fence by a wake when nothing waits
      for it is costly for the lead (DR-51 needs the submit-to-fence time; it would need
      calibrated GPU timestamps instead).
-   **Wake coalescing (DR-59) is done** (figures above). Next for a program frame, in order: (a)
-   the submission's 0.095 ms in the kernel — count the buffer objects ANV passes each execbuffer
-   (`strace -e ioctl` decodes `buffer_count`) and see whether sub-allocating images and buffers
-   from a few large blocks cuts it (main's ask); (b) the program buffer's readiness wake (about one
-   a frame): a commit whose fence has already signalled could be taken at once, no `epoll` round;
-   (c) the sync file per frame (above).
+   **Wake coalescing (DR-59) is done** (figures above). Next for a program frame, in order:
+   (a) **the frame fence's export** — counted (26 November, `INTEL_DEBUG=submit` and `strace -T`
+   on `bins/stage-proof-dr59 program --lean`, `prof/bo59b.err`, `prof/bo59t.strace`; strace's own
+   cost inflates each call by several µs): per frame the Stage makes `I915_GEM_EXECBUFFER2` (p50
+   93 µs under strace), then for the fence's sync file `SYNCOBJ_TIMELINE_WAIT` (14), `HANDLE_TO_FD`
+   (16), `SYNCOBJ_RESET` (10) and `SYNC_IOC_SET_DEADLINE` (9, a no-op on i915), plus two
+   `epoll_ctl` and a `close`. One timeline semaphore exported once as a syncobj and
+   `DRM_IOCTL_SYNCOBJ_EVENTFD` per frame on one eventfd kept in the `epoll` set would replace all
+   but the execbuffer; skipping the deadline ioctl where the driver has no `set_deadline` saves one
+   more. (b) **Buffer objects** (main's ask): the Stage's execbuffer passes 26 — ANV's 8 pools,
+   scratch, shaders, the 3 program dmabufs, ANV's slab parents (8) and 5 large allocations of ours
+   (staging 16 MiB, tables, atlas) — ANV on i915 makes every BO of the device resident each submit
+   (bindless). The synthetic program's own execbuffer, 13 BOs, takes 81 µs against the Stage's 93:
+   the count is about a tenth of the call, so sub-allocating ours into a few blocks (26 → about 16)
+   would save perhaps 10 µs; worth it after (a). (c) The program buffer's readiness wake (about one
+   a frame): a commit whose fence has already signalled could be taken at once, no `epoll` round.
 2. **Dormant cards' titles** (shell's DS-59 source, `Placements::summary_title`; the coordinator's
    item after the marks encoder). Design reached, not built (only the raster request types are
    in, inert: `text::raster::{TitleReq, ShapedTitle}`, `RasterRequest::titles`,

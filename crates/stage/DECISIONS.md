@@ -1795,6 +1795,28 @@ differently from what it says; **interim** something that stands in until a late
   - Tests: `cards_null` (a despawned card's row is given back, its item has no placement, the next
     card takes the row and the table does not grow), the unit test of `push` after `give_back`.
 
+- **DS-61 — In edit mode a finger moves an element and resizes it at its edges, as the left button
+  does** (the rest of DS-53). A touch going down in edit mode on an element — its body, a gap
+  between controls (`EDIT_BODY`), an edge — when the mouse holds nothing and no other finger does,
+  drives the pointer's own gesture (`TouchAt::Pointer`): the press decides move or resize by the
+  edit-mode rule (DS-29), selects the element (DS-35), takes its companions (DS-44, DS-51), and the
+  release saves it; a cancel ends it where it is. A control still takes the touch as a press, a
+  window its own, the background pans; outside edit mode the body pans as before. **Reading:** one
+  gesture at a time, shared with the mouse — the pointer's machinery (companions, held graph cards,
+  saving) is reused rather than a second copy per finger.
+  - Test: `select_null` (a finger drags A's body 50 px: moved, selected, saved; at its right edge it
+    resizes A, the left edge staying; outside edit mode the same finger pans the canvas).
+
+- **DS-62 — Graph cards among a selection or a group that moves are held in Dynamics** (the rest of
+  DS-44 and DS-50). A move of a row takes its companions; each companion that is a graph card is
+  held as the dragged one is (kinematic, pushing its neighbours, drawn where the Stage moves it,
+  `Authority::Held` so sampling skips it), its newest target sent once per turn, and released into
+  the layout with the drag's velocity at the end. The Stage now holds any number of bodies at once
+  (Dynamics already did). **Not yet:** holding them while a figure is resized (they are resized as
+  rows; their colliders follow at the release).
+  - Test: `graph_null` (a live rectangle selects two graph cards; a right drag of one holds both,
+    each last target 50 to the right, and releases both).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

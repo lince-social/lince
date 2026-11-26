@@ -441,6 +441,9 @@ pub(crate) enum TouchAt {
     Native { item: ItemId, node: NodeRef, bind_gen: u32 },
     /// A canvas view, its background or an element's body: the fingers move its camera (DS-53).
     Canvas { view: u32 },
+    /// In edit mode, an element's body or edge: the finger moves or resizes it as the left button
+    /// does, through the pointer's gesture (DS-61).
+    Pointer,
     /// Nothing that takes touch (an element pinned to the screen, outside its controls): the point
     /// is ignored until it lifts.
     Nothing,
@@ -1471,6 +1474,8 @@ impl<H: Host> Stage<H> {
             let (s2, c2) = (w.camera.rot as f64).sin_cos();
             let k2 = w.px_per_unit().max(1e-12);
             self.move_row(r, c0[0] + (c2 * dev[0] - s2 * dev[1]) / k2, c0[1] + (s2 * dev[0] + c2 * dev[1]) / k2);
+            // A graph card among them is held in Dynamics: its newest target (DS-62).
+            self.hold_moved(r);
         }
     }
 
@@ -1777,14 +1782,20 @@ impl<H: Host> Stage<H> {
                     Some(h @ Hit::Item { item, region: Some((node, bind_gen, flags, ..)), .. }) if flags & TOUCH_CONTROL != 0 => {
                         if self.gate_allows(&h, Gesture::Content) { TouchAt::Native { item, node, bind_gen } } else { TouchAt::Nothing }
                     }
+                    // In edit mode a finger on an element moves it, at its edges resizes it, as the
+                    // left button does (DS-61) — while the mouse holds nothing and no other finger
+                    // does.
+                    Some(Hit::Item { .. }) if self.seat.mode == Mode::Edit && self.seat.grab == Grab::None && !self.seat.touches.iter().any(|(_, a)| *a == TouchAt::Pointer) => TouchAt::Pointer,
                     // Anywhere else on a canvas the fingers move the camera (DS-53).
                     Some(h) if !self.shell.views[h.view() as usize].is_overlay() => TouchAt::Canvas { view: h.view() },
                     _ => TouchAt::Nothing,
                 };
                 self.seat.touches.retain(|(t, _)| *t != id);
                 self.seat.touches.push((id, at));
-                if let TouchAt::Canvas { view } = at {
-                    self.canvas_touch(view, id, Some(pos));
+                match at {
+                    TouchAt::Canvas { view } => self.canvas_touch(view, id, Some(pos)),
+                    TouchAt::Pointer => self.pointer_press(o, pos, button::LEFT, t_dev),
+                    _ => {}
                 }
                 at
             }
@@ -1798,10 +1809,13 @@ impl<H: Host> Stage<H> {
                             }
                         }
                         TouchAt::Native { item, node, bind_gen } => self.send_pointer_from(PointerSource::Touch(tid), item, node, bind_gen, PointerKind::Cancel, [0.0, 0.0], t_dev),
+                        // A move or resize ends where it is (and is saved), as when the session goes.
+                        TouchAt::Pointer => self.pointer_release(o, pos, button::LEFT, t_dev),
                         TouchAt::Canvas { .. } | TouchAt::Nothing => {}
                     }
                 }
                 self.seat.canvas_touch = None;
+                self.flush_deliveries();
                 return;
             }
             _ => match self.seat.touches.iter().find(|(t, _)| *t == id) {
@@ -1859,6 +1873,12 @@ impl<H: Host> Stage<H> {
             TouchAt::Canvas { view } => match phase {
                 TouchPhase::Motion => self.canvas_touch(view, id, Some(pos)),
                 TouchPhase::Up => self.canvas_touch(view, id, None),
+                _ => {}
+            },
+            // The pointer's gesture follows the finger and ends when it lifts (DS-61).
+            TouchAt::Pointer => match phase {
+                TouchPhase::Motion => self.pointer_motion(o, pos, t_dev),
+                TouchPhase::Up => self.pointer_release(o, pos, button::LEFT, t_dev),
                 _ => {}
             },
             TouchAt::Nothing => {}
@@ -2156,9 +2176,16 @@ impl<H: Host> Stage<H> {
                 self.seat.grab = Grab::Move { row, view, offset: [world[0] - p[0], world[1] - p[1]], start: [p[0], p[1]] };
                 // The rest of the selection moves with it (`05al` §5, DS-44).
                 self.seat.moving = self.companions(o, row);
-                // A graph card is held in Dynamics: kinematic, pushing its neighbours (`05d` §4).
+                // A graph card is held in Dynamics: kinematic, pushing its neighbours (`05d` §4);
+                // so is every graph card among its companions, which move with it (DS-62).
                 if self.is_graph_body(row) {
                     self.hold_body(row);
+                }
+                for k in 0..self.seat.moving.len() {
+                    let r = self.seat.moving[k].0;
+                    if self.is_graph_body(r) {
+                        self.hold_body(r);
+                    }
                 }
             }
             (Gesture::Resize(edges), Hit::Item { row, world, .. } | Hit::Window { row, world, .. }) => {
@@ -2212,8 +2239,12 @@ impl<H: Host> Stage<H> {
             }
             Grab::Move { row, start, .. } => {
                 self.counters.gestures_ended += 1;
-                // A held graph card joins the layout again.
+                // A held graph card joins the layout again, and so do its held companions.
                 self.release_body(row);
+                for k in 0..self.seat.moving.len() {
+                    let r = self.seat.moving[k].0;
+                    self.release_body(r);
+                }
                 // An owner's Areas and cards follow it.
                 if let ContentRef::Native(item) = self.shell.placements.content[row as usize]
                     && self.is_owner(item)
@@ -3333,6 +3364,7 @@ impl<H: Host> Stage<H> {
             let (id, at) = self.seat.touches[k];
             let gone = match at {
                 TouchAt::Canvas { view: v } => v == view,
+                TouchAt::Pointer => self.seat.grab == Grab::None,
                 TouchAt::Native { item, node, bind_gen } if gone_item(self, item) => {
                     self.send_pointer_from(PointerSource::Touch(id), item, node, bind_gen, PointerKind::Cancel, [0.0, 0.0], now);
                     true
@@ -3470,7 +3502,7 @@ impl<H: Host> Stage<H> {
                         self.links.ui_tx.send(UiEvent::Pointer { seq, source, item, node, bind_gen, kind: PointerKind::Motion, local, mods: self.seat.mods, pen: Some(sample), time: pen.time });
                     }
                 }
-                TouchAt::Canvas { .. } | TouchAt::Nothing => {}
+                TouchAt::Canvas { .. } | TouchAt::Pointer | TouchAt::Nothing => {}
             }
         }
         if proximity == Some(false) {
@@ -3493,7 +3525,7 @@ impl<H: Host> Stage<H> {
                 let window_local = self.item_local_at(o, pos, item).unwrap_or([0.0, 0.0]);
                 (Target::Native(item), node, bind_gen, local, window_local, Some(PenSample { pos: local, ..pen }))
             }
-            TouchAt::Canvas { .. } | TouchAt::Nothing => return,
+            TouchAt::Canvas { .. } | TouchAt::Pointer | TouchAt::Nothing => return,
         };
         if down {
             self.set_focus(target, false);

@@ -299,3 +299,91 @@ fn areas_inside_an_owner_go_to_dynamics_kept_by_key_and_each_new_one_is_announce
     }
     stage.stop().expect("clean stop");
 }
+
+#[test]
+fn a_dragged_selection_holds_every_graph_card_in_it_and_releases_them_together() {
+    use lince_wire::Mods;
+    let (mut stage, mut content, mut dynamics, owner) = start();
+    send(&mut content, 1, |t| {
+        t.shell.push(ShellRequest::Arrange { owner, arrangement: Arrangement::Graph(GraphLayout::default()) });
+        t.shell.push(ShellRequest::Spawn { owner, batch: 1, rows: vec![row(1), row(2)], mode: SpawnMode::AtSource });
+    });
+    let mut bodies = Vec::new();
+    commands(&mut dynamics, |c| {
+        if let DynCmd::AddBody { row, .. } = c {
+            bodies.push(*row);
+        }
+        bodies.len() == 2
+    });
+    let items = spawned(&mut content);
+    // Both cards take presses on their bodies, on screen.
+    let map = |n: u32| std::sync::Arc::new(HitMap::new(vec![HitRegion::rect([0.0, 0.0, 280.0, 112.0], NodeRef(n), 1, hit_flags::DRAG, CursorShape::Default)]));
+    send(&mut content, 2, |t| {
+        t.items.push(ItemUpdate { item: items[0].1, hit: Some(map(1)), ..Default::default() });
+        t.items.push(ItemUpdate { item: items[1].1, hit: Some(map(2)), ..Default::default() });
+    });
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        stage.send(StageCtl::Redraw { output: 0 });
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::HitProbe { item: items[1].1, reply: tx });
+        let p = rx.recv_timeout(PATIENCE).expect("probe");
+        if !p.maps.is_empty() && p.flipped_turn.iter().all(|&t| t >= 2) {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the maps reached the screen");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    // A live rectangle around both (device = world + (400, 240)) selects them, not the owner.
+    let boxes: Vec<([f64; 2], [f32; 2])> = items.iter().map(|&(_, item)| item_box(&mut stage, item)).collect();
+    let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+    for (c, s) in &boxes {
+        for k in 0..2 {
+            lo[k] = lo[k].min(c[k] - f64::from(s[k]) * 0.5 - 10.0);
+            hi[k] = hi[k].max(c[k] + f64::from(s[k]) * 0.5 + 10.0);
+        }
+    }
+    let dev = |w: [f64; 2]| [w[0] + 400.0, w[1] + 240.0];
+    assert!(dev(lo)[0] >= 0.0 && dev(lo)[1] >= 0.0 && dev(hi)[0] <= 800.0 && dev(hi)[1] <= 480.0, "both cards on screen: {boxes:?}");
+    stage.send(StageCtl::Modifiers { mods: Mods(Mods::CTRL) });
+    stage.send(StageCtl::Pointer { output: 0, pos: dev(lo), kind: PointerCtl::Press { button: button::RIGHT } });
+    stage.send(StageCtl::Pointer { output: 0, pos: [(dev(lo)[0] + dev(hi)[0]) * 0.5, (dev(lo)[1] + dev(hi)[1]) * 0.5], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer { output: 0, pos: dev(hi), kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer { output: 0, pos: dev(hi), kind: PointerCtl::Release { button: button::RIGHT } });
+    stage.send(StageCtl::Modifiers { mods: Mods(0) });
+    let deadline = Instant::now() + PATIENCE;
+    let mut selected = Vec::new();
+    while selected.len() != 2 {
+        while let Some(e) = content.ui_rx.recv() {
+            if let UiEvent::Selection { items: s, .. } = e {
+                selected = s;
+            }
+        }
+        assert!(Instant::now() < deadline, "the rectangle selected both: {selected:?}");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    // A right drag of the first card moves the selection: both are held in Dynamics while it
+    // moves, and both join the layout again at the release.
+    while dynamics.cmd_rx.recv().is_some() {}
+    let at = dev(boxes[0].0);
+    stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Press { button: button::RIGHT } });
+    for k in 1..=5 {
+        stage.send(StageCtl::Pointer { output: 0, pos: [at[0] + 10.0 * f64::from(k), at[1]], kind: PointerCtl::Motion });
+    }
+    stage.send(StageCtl::Pointer { output: 0, pos: [at[0] + 50.0, at[1]], kind: PointerCtl::Release { button: button::RIGHT } });
+    let mut released = Vec::new();
+    let cmds = commands(&mut dynamics, |c| {
+        if let DynCmd::Release { row } = c {
+            released.push(*row);
+        }
+        released.len() == 2
+    });
+    for &r in &bodies {
+        let held: Vec<f64> = cmds.iter().filter_map(|c| if let DynCmd::Hold { row, target } = c { (*row == r).then_some(target.pos[0]) } else { None }).collect();
+        assert!(!held.is_empty(), "card row {r} held: {cmds:?}");
+        let b = boxes[bodies.iter().position(|&x| x == r).expect("a body")].0;
+        assert_eq!(*held.last().expect("held"), b[0] + 50.0, "row {r}'s last target is 50 to the right");
+        assert!(released.contains(&r), "row {r} released");
+    }
+    stage.stop().expect("clean stop");
+}

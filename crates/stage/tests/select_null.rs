@@ -722,3 +722,45 @@ fn the_tutorials_gate_lets_only_listed_elements_navigation_and_the_canvas_take_p
     assert_eq!(pressed(&mut stage, &mut content, [550.0, 270.0]), vec![b], "B's body takes its press again");
     stage.stop().expect("clean stop");
 }
+
+#[test]
+fn in_edit_mode_a_finger_moves_an_element_and_resizes_it_at_its_edges_as_the_left_button_does() {
+    use lince_stage::stage::TouchPhase;
+    let (mut stage, mut content, [a, _b, _t], rx) = start();
+    stage.send(StageCtl::EditMode { on: true });
+    let finger = |stage: &mut StageHandle, phase: TouchPhase, pos: [f64; 2]| stage.send(StageCtl::Touch { output: 0, id: 7, phase, pos });
+    let item_box = |stage: &mut StageHandle| {
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::ItemBox { item: a, reply: tx });
+        rx.recv_timeout(PATIENCE).expect("reply").expect("a placement")
+    };
+    // A finger on A's body (device 150–350 × 190–290) drags it 50 px right: it moves, selected,
+    // and the move is saved as one batch.
+    finger(&mut stage, TouchPhase::Down, [300.0, 270.0]);
+    finger(&mut stage, TouchPhase::Motion, [325.0, 270.0]);
+    finger(&mut stage, TouchPhase::Motion, [350.0, 270.0]);
+    finger(&mut stage, TouchPhase::Up, [350.0, 270.0]);
+    assert_eq!(selection(&mut content), vec![a]);
+    let batch = rx.recv_timeout(PATIENCE).expect("the move is saved");
+    assert!(batch.ops.iter().any(|op| matches!(op, SceneOp::SetPlacement { pid, value: PlacementValue::Pos(_) } if *pid == PA)), "{:?}", batch.ops);
+    assert_eq!(item_box(&mut stage), ([-100.0, 0.0], [200.0, 100.0]));
+    // At its right edge (now device 400) a finger resizes it, the left edge staying.
+    finger(&mut stage, TouchPhase::Down, [396.0, 240.0]);
+    finger(&mut stage, TouchPhase::Motion, [436.0, 240.0]);
+    finger(&mut stage, TouchPhase::Up, [436.0, 240.0]);
+    let deadline = Instant::now() + PATIENCE;
+    while item_box(&mut stage).1 != [240.0, 100.0] {
+        assert!(Instant::now() < deadline, "resized: {:?}", item_box(&mut stage));
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(item_box(&mut stage).0, [-80.0, 0.0], "the left edge stayed at −200");
+    // Outside edit mode a finger on the body pans the canvas again (DS-53): A stays.
+    stage.send(StageCtl::EditMode { on: false });
+    finger(&mut stage, TouchPhase::Down, [330.0, 270.0]);
+    finger(&mut stage, TouchPhase::Motion, [380.0, 270.0]);
+    finger(&mut stage, TouchPhase::Up, [380.0, 270.0]);
+    assert_eq!(item_box(&mut stage).0, [-80.0, 0.0]);
+    let p = stage.probe(0).expect("probe");
+    assert_eq!(p.centre, [-50.0, 0.0], "the canvas followed the finger");
+    stage.stop().expect("clean stop");
+}

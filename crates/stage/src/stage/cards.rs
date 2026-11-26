@@ -112,15 +112,16 @@ pub(crate) struct Cards {
     next_batch: BatchId,
     /// Batches settling in Dynamics: their owner.
     batches: HashMap<BatchId, ItemId>,
-    /// The card a drag holds in Dynamics with the authority it had, and the newest target not
-    /// yet sent (at most one Hold per Stage turn).
-    held: Option<(Row, Authority)>,
-    hold_target: Option<(Row, Pose)>,
+    /// The cards a drag holds in Dynamics — the dragged one and the graph cards among its
+    /// companions (DS-62) — with the authority each had, and the newest targets not yet sent (at
+    /// most one Hold per card per Stage turn).
+    held: HashMap<Row, Authority>,
+    hold_targets: HashMap<Row, Pose>,
 }
 
 impl Default for Cards {
     fn default() -> Self {
-        Cards { owners: HashMap::new(), owner_of: HashMap::new(), bound: HashMap::new(), worlds: Vec::new(), next_area: FIRST_AREA, next_batch: 1, batches: HashMap::new(), held: None, hold_target: None }
+        Cards { owners: HashMap::new(), owner_of: HashMap::new(), bound: HashMap::new(), worlds: Vec::new(), next_area: FIRST_AREA, next_batch: 1, batches: HashMap::new(), held: HashMap::new(), hold_targets: HashMap::new() }
     }
 }
 
@@ -637,24 +638,32 @@ impl<H: Host> Stage<H> {
     }
 
     /// A drag picks up a graph card: it becomes kinematic in Dynamics and the Stage draws it at
-    /// the pointer, never at the sampled pose (`05g` §2).
+    /// the pointer, never at the sampled pose (`05g` §2). A card held already stays held.
     pub(crate) fn hold_body(&mut self, row: Row) {
+        if self.cards.held.contains_key(&row) {
+            return;
+        }
         let pose = self.shell.placements.resolved[row as usize];
         let was = std::mem::replace(&mut self.shell.placements.authority[row as usize], Authority::Held);
-        self.cards.held = Some((row, was));
+        self.cards.held.insert(row, was);
         self.links.dyn_cmd.send(DynCmd::Hold { row, target: pose });
     }
 
-    /// The held card's newest target; sent once per Stage turn.
+    /// A held card's newest target; sent once per Stage turn.
     pub(crate) fn hold_moved(&mut self, row: Row) {
-        if self.cards.held.is_some_and(|(r, _)| r == row) {
-            self.cards.hold_target = Some((row, self.shell.placements.resolved[row as usize]));
+        if self.cards.held.contains_key(&row) {
+            self.cards.hold_targets.insert(row, self.shell.placements.resolved[row as usize]);
         }
     }
 
-    /// Sends the held card's newest target (the turn's end).
+    /// Sends the held cards' newest targets (the turn's end).
     pub(crate) fn flush_hold(&mut self) {
-        if let Some((row, target)) = self.cards.hold_target.take() {
+        if self.cards.hold_targets.is_empty() {
+            return;
+        }
+        let mut targets: Vec<(Row, Pose)> = self.cards.hold_targets.drain().collect();
+        targets.sort_unstable_by_key(|t| t.0);
+        for (row, target) in targets {
             self.links.dyn_cmd.send(DynCmd::Hold { row, target });
         }
     }
@@ -663,8 +672,8 @@ impl<H: Host> Stage<H> {
     /// pinned where they were put).
     pub(crate) fn release_body(&mut self, row: Row) {
         self.flush_hold();
-        if let Some((r, was)) = self.cards.held.take_if(|(r, _)| *r == row) {
-            self.shell.placements.authority[r as usize] = was;
+        if let Some(was) = self.cards.held.remove(&row) {
+            self.shell.placements.authority[row as usize] = was;
             self.links.dyn_cmd.send(DynCmd::Release { row });
         }
     }
@@ -721,10 +730,8 @@ impl<H: Host> Stage<H> {
                 if graph {
                     self.links.dyn_cmd.send(DynCmd::RemoveBody { row });
                 }
-                if self.cards.held.is_some_and(|(r, _)| r == row) {
-                    self.cards.held = None;
-                    self.cards.hold_target = None;
-                }
+                self.cards.held.remove(&row);
+                self.cards.hold_targets.remove(&row);
             }
             self.place_cards(owner);
         }

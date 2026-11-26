@@ -43,10 +43,10 @@ fn tu_the_card_shows_the_lesson_and_hands_the_choices_to_the_program() {
     }
     // The highlight is the Stage's: a cut-out over the target control.
     let target = rig.find(Role::Button, toolbar::EDIT_OFF);
-    ws.highlight(&rig.d.c.w, Some(target));
+    ws.highlight(rig.w(), Some(target));
     rig.pump();
     assert_eq!(rig.highlight, Some(items.toolbar));
-    ws.highlight(&rig.d.c.w, None);
+    ws.highlight(rig.w(), None);
     rig.pump();
     assert_eq!(rig.highlight, None);
 }

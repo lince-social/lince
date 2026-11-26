@@ -25,9 +25,9 @@ recycles a placement's row, EL-29); a press outside the chain closes it
 the Slider and ComboBox roles. Shared parts: `look.rs` (colours, text styles, buttons, inputs,
 `keyed` children; an element's body in edit mode only, `edit_body`, for stage DS-38; tooltips,
 `tip` and `tip_label`; help behind the tooltip setting's info marks, `help`, TT4–TT8),
-`popup.rs` (one chain of popups open at a time, `escape_closes`), `screen.rs` (`Highlight`, which
-the Stage has no request for yet, through `screen::take()`, and the `place_popup` rule the tests'
-Stage double uses).
+`popup.rs` (one chain of popups open at a time, `escape_closes`), `screen.rs` (ids while the Stage
+grants none, and the `place_popup` rule the tests' Stage double uses; its interim queue of requests
+went once Content carried the tutorial's cut-out, `World::highlight`, 26 November).
 
 ### Measured
 
@@ -77,18 +77,12 @@ nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-elements CARGO_
 
 1. **The channel tracks' gradients (CP4)**, when the content core draws gradients. (The slider and
    the picker's square and strip are on the Stage's value dragging since 7f699ef9.)
-2. **The tutorial's highlight.** No shell agent runs this round; main queued
-   `ShellRequest::Highlight { target: Option<(anchor ItemId, slot u32, rect [f32; 4])> }` for the
-   next shell round: a dimmed layer over the output with a cut-out over the control's rectangle,
-   following the anchor's placement every frame, clipped like the control, above everything but
-   the call UI. Then `screen.rs`'s queue (`screen::take()`) goes; the tutorial's side is in
-   `crates/tools-workspace/HANDOFF.md`.
-3. **DD11.** The menu closing when the keyboard leaves the dropdown, through
+2. **DD11.** The menu closing when the keyboard leaves the dropdown, through
    `World::focus_tracked`, if the owner wants the product's behaviour back (today **changed**: a
    press outside, another popup, new choices or the toggle's rows going close it).
-4. **Long menus.** Content's virtual list for a menu of hundreds of choices; today every choice is
+3. **Long menus.** Content's virtual list for a menu of hundreds of choices; today every choice is
    built, which is fine for tens.
-5. **The mandatory Protein case** (`05am` §3) on this dropdown, once the Protein Area's filter
+4. **The mandatory Protein case** (`05am` §3) on this dropdown, once the Protein Area's filter
    editor moves to it.
 
 Known limitation: the popup chain and the closed popups' ids are kept per thread, so one `World`

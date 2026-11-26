@@ -79,6 +79,16 @@ pub struct Rig {
     pub tip: Option<(ItemId, ItemId, u32, bool)>,
     /// The Stage commands Content ran (`World::stage_command`).
     pub commands: Vec<u32>,
+    /// Open file-picker sessions (stage DS-42): (picker, requester).
+    pub sessions: Vec<(ItemId, ItemId)>,
+    /// What pickers handed the Stage (`FilePicked`), in order.
+    pub picked: Vec<(ItemId, Vec<std::path::PathBuf>)>,
+    /// The picker sessions that closed (`FilePickerClosed`), in order.
+    pub picker_closed: Vec<ItemId>,
+    /// The tutorial's cut-out the Stage was last asked for (`ShellRequest::Highlight`).
+    pub cut_out: Option<(ItemId, u32, [f32; 4])>,
+    /// `ShellRequest::HideTooltip` requests.
+    pub tips_hidden: u32,
 }
 
 impl Rig {
@@ -89,9 +99,7 @@ impl Rig {
         let (c, block) = headless_content(Arc::new(db)).expect("headless content");
         let mut d = StageDouble::new(c, block, size);
         d.w().schema = FieldCatalogue::new(&FIELDS);
-        // Requests left by an earlier test on this thread are not ours.
-        let _ = lince_controls::screen::take();
-        Rig { d, usable: [0.0, 40.0, size[0], size[1] - 40.0], scale: 1.0, edit: false, covers: Vec::new(), ws: None, camera: Vec::new(), shown: Vec::new(), output_cover: Vec::new(), pins: Vec::new(), modal: Vec::new(), capture: Vec::new(), highlight: None, selection: Vec::new(), tip: None, commands: Vec::new() }
+        Rig { d, usable: [0.0, 40.0, size[0], size[1] - 40.0], scale: 1.0, edit: false, covers: Vec::new(), ws: None, camera: Vec::new(), shown: Vec::new(), output_cover: Vec::new(), pins: Vec::new(), modal: Vec::new(), capture: Vec::new(), highlight: None, selection: Vec::new(), tip: None, commands: Vec::new(), sessions: Vec::new(), picked: Vec::new(), picker_closed: Vec::new(), cut_out: None, tips_hidden: 0 }
     }
 
     pub fn w(&mut self) -> &mut World {
@@ -105,24 +113,17 @@ impl Rig {
         self.pump();
     }
 
-    /// Runs Content to rest, playing the Stage's part of every request it made (the screen
-    /// requests in each transaction, and the ones Content does not carry yet), until nothing more
-    /// happens.
+    /// Runs Content to rest, playing the Stage's part of every request it made, until nothing
+    /// more happens.
     pub fn pump(&mut self) {
         for _ in 0..16 {
             self.d.pump();
             let shell: Vec<ShellRequest> = std::mem::take(&mut self.d.shell);
-            let queued = lince_controls::screen::take();
-            if shell.is_empty() && queued.is_empty() {
+            if shell.is_empty() {
                 break;
             }
             for r in shell {
                 self.apply(r);
-            }
-            for r in queued {
-                match r {
-                    lince_controls::screen::Request::Highlight { target } => self.highlight = target.map(|t| t.0),
-                }
             }
         }
     }
@@ -173,7 +174,37 @@ impl Rig {
             }
             ShellRequest::Dismiss { item } => {
                 self.shown.retain(|i| *i != item);
+                // An element that covers nothing by the rig's seeding (a picker) hides.
+                if !self.covers.iter().any(|(i, _)| *i == item) {
+                    self.hide(item);
+                }
                 self.show_covers();
+            }
+            // The Stage's file-picker session (stage DS-42): the picker over the output, on top,
+            // taking the keys; the choice and the closing are noted.
+            ShellRequest::FilePicker { picker, requester, .. } => {
+                self.sessions.retain(|s| s.0 != picker);
+                self.sessions.push((picker, requester));
+                self.put(picker, out);
+                self.modal.retain(|i| *i != picker);
+                self.modal.push(picker);
+                self.d.focus = Some(picker);
+            }
+            ShellRequest::FilePicked { picker, paths } => self.picked.push((picker, paths)),
+            ShellRequest::FilePickerClosed { picker } => {
+                self.sessions.retain(|s| s.0 != picker);
+                self.modal.retain(|i| *i != picker);
+                self.picker_closed.push(picker);
+            }
+            ShellRequest::Highlight { target } => {
+                self.cut_out = target;
+                self.highlight = target.map(|t| t.0);
+            }
+            ShellRequest::HideTooltip => {
+                self.tips_hidden += 1;
+                if let Some((tip, _, _, _)) = self.tip.take() {
+                    self.hide(tip);
+                }
             }
             ShellRequest::SetEditMode(on) => {
                 self.edit = on;
@@ -347,6 +378,18 @@ impl Rig {
             let what = hit.map(|(_, t)| (self.d.c.w.rows.kind[t.0 as usize], self.d.c.w.text_of(t.0), self.d.c.w.rows.semantics.get(&t.0).map(|s| (s.role, s.name.clone()))));
             panic!("click {name:?}: {e}; control {n:?} of item {item:?} at {r:?}; hit {hit:?} = {what:?}; items {boxes:?}");
         }
+        self.pump();
+    }
+
+    /// A press and release of `clicks` clicks (2: a double click) at the centre of row `n`,
+    /// through the hit test.
+    pub fn click_n(&mut self, n: NodeIdx, clicks: u8) {
+        let r = self.d.node_rect(n).expect("the row has a box");
+        let (item, node, bind_gen, local, _) = self.d.hit([r[0] + r[2] * 0.5, r[1] + r[3] * 0.5]).expect("something to press");
+        self.d.focus = Some(item);
+        let ev = |kind| lince_wire::UiEvent::Pointer { seq: 0, source: lince_wire::PointerSource::Mouse, item, node, bind_gen, kind, local, mods: lince_wire::Mods(0), pen: None, time: 0 };
+        self.d.send(ev(lince_wire::PointerKind::Press { button: lince_wire::button::LEFT, clicks }));
+        self.d.send(ev(lince_wire::PointerKind::Release { button: lince_wire::button::LEFT }));
         self.pump();
     }
 

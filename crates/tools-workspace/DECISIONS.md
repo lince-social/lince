@@ -37,9 +37,10 @@ between possible readings.
   2026-11-24): `World::declare`, `popup`, `close_popup`, `pin`, `fill`, `set_layer`, `set_visible`,
   `reveal`, `camera`, `set_immediate`, `set_edit_mode`, `dismiss`, `modal`, `capture_keys`; commands
   and shell events (`Mode`, `DeleteRequest`, `Tooltip`, `PopupDismissed`, `CanvasZoom`) arrive
-  through `on_command` and `on_shell`. `lince_controls::screen::Request` keeps only what the Stage
-  has no request for yet, `Highlight` (requested), handed out by `screen::take()` on the Content
-  thread to whoever plays the Stage. The Stage's placement rules are pure functions
+  through `on_command` and `on_shell`; the tutorial's cut-out (`World::highlight`), hiding a
+  tooltip (`hide_tooltip`) and the file picker's choice and closing (`file_picked`,
+  `file_picker_closed`) too since Content's C-93 (26 November): the interim queue
+  `lince_controls::screen::Request` is gone. The Stage's placement rules are pure functions
   (`screen::place_popup` here, `lince_wire::screen::place_tooltip` on the Stage's side), so the
   tests' double and the Stage agree.
 - **EL-04 — Item ids come from `World::alloc_item`** (done): the Stage grants Content blocks of ids
@@ -128,9 +129,10 @@ between possible readings.
   `World::show_tooltip` with that exact size; the Stage centres it above the control, keeps it
   inside the output, follows the control, hides it on a press, on leaving, when the control's
   element hides and after 10 s unless anchored, and says so (`on: false`), which the element only
-  notes. The text is kept while hidden, so showing it again rebuilds nothing. **Gap:** the Stage
-  has no request that hides a tooltip; when Content hides one (the keyboard left its control, its
-  text emptied) it hides the element (`Visible::Shown(false)`). Keyboard navigation is Content's
+  notes. The text is kept while hidden, so showing it again rebuilds nothing. When Content hides
+  one (the keyboard left its control, its text emptied) it asks the Stage to hide it as a press
+  does (`World::hide_tooltip`, stage DS-41; it was the element hidden until then), and nothing
+  comes back. Keyboard navigation is Content's
   call (TT2): a control reached by Tab shows its tooltip (`World::focus_tracked`,
   `focus_by_keyboard`), a press-focus does not, and the tooltip leaves with the keyboard (TT11).
   Every toolbar control carries its name as an anchored tooltip (CC12, `look::tip`,
@@ -147,7 +149,7 @@ between possible readings.
   them as `Model::command_table`, and `keys` holds the rules for binding them.
 - **EL-26 — The tutorial's card is rows over the Program's lesson** (TU): the lesson engine,
   progress and the practice workspace stay with the Program; the cut-out is the Stage's
-  (`Request::Highlight`, requested).
+  (`World::highlight`, EL-40).
 - **EL-27 — Overview's previews are the Stage's views** (`05t` §8); until the Stage draws a view of a
   workspace into an element's rectangle, a card shows its item buttons over an empty frame, placed
   from the boxes the Program gives (`Model::overview_items`).
@@ -220,29 +222,62 @@ between possible readings.
 
 - **EL-38 — Delete in edit mode is the panel's key** (gap: the Stage's `Delete` binding acts only
   while no element has the keyboard, stage DS-35, and in edit mode the panel holds it, EM9). The
-  panel gives one key handler (`Handlers::key_mods`) to whichever of its controls takes the
-  keyboard, from the tools' one computation that already follows the focus for tooltips (so pages
-  and rows built later are covered and a focus change computes nothing more); a text field keeps
-  its keys, and a control with keys of its own with their modifiers keeps those.
-  `Delete` or the keypad's, with no modifier but the locks, runs `command::DELETE_SELECTION` (a
-  key repeat runs nothing more), so the Stage gathers the selection and the dialog asks, as on the
-  canvas. While the shortcut editor captures, the same handler makes every key the candidate
-  (`keys::chord_of`: the keysym's name, shifted symbols as their US-layout key, the configured Mod
-  key written as Mod): the Stage gives the capturing panel every key (`CaptureKeys`), and nothing
-  carried them to the editor on the real path before. **Gap:** after Escape on a panel control
-  nothing inside the panel is focused while the Stage still routes keys to it, and Content then
-  drops every key but Tab (asked of Content: an item-level key handler).
+  panel's root has one key handler (`Handlers::key_mods`; a root with keys only publishes no region
+  of its own, Content's C-94), which gets the keys its controls leave and every key while none of
+  them has the keyboard (after Escape gave it up); a text field keeps its keys. `Delete` or the
+  keypad's, with no modifier but the locks, runs `command::DELETE_SELECTION` (a key repeat runs
+  nothing more), so the Stage gathers the selection and the dialog asks, as on the canvas. While
+  the shortcut editor captures, every key is the candidate (`keys::chord_of`: the keysym's name,
+  shifted symbols as their US-layout key, the configured Mod key written as Mod): the combination
+  button being captured takes keys first (`shortcuts::capture_key`, before Content's defaults, so
+  Enter validates and Tab and Space are candidates), and the root catches what another control
+  leaves. The Stage gives the capturing panel every key (`CaptureKeys`); nothing carried them to
+  the editor on the real path before.
+- **EL-39 — The interface's file picker is an ordinary element made per request** (`05u` #40;
+  stage DS-42, Content C-93). Content's `World::pick_file` calls the opener the tools install
+  (`World::set_file_picker` → `Workspace::open_picker`), which declares a picker element over the
+  output (`Fill(Output)`, the screen behind dimmed, a card of at most 720 × 560 px), builds it with
+  the keyboard on its list and starts the first listing; Content then opens the Stage's session,
+  which raises it to `layer::PICKER` above everything but the call UI. **Deviation** from the
+  defaults of EL-02 (the deletion dialog is seeded): a picker belongs to one request, on the
+  requester's output, so nothing of it is saved; a closed picker's id serves the next one (as
+  EL-29). The card says who asks and for what (`picker::heading`, "Code editor wants to read and
+  write a file", and what the grant reaches), offers the Program's places in rows of three, the
+  folder shown with the way up and the hidden files' switch, the entries, the name of what would
+  be chosen (the row a name field takes once the Backend can grant a new file, create-only), the
+  status line, Cancel and the confirm. **Reading (agreed with main):** the confirm reads "Open" to
+  read and "Save" to read and write; both choose an existing file, or in Folder scope the folder
+  chosen in the list, else the folder shown; Folder scope lists folders only. The confirm and the
+  entries carry `Handlers::pick` (`hit_flags::PICK` while the session is open), so a click on the
+  confirm, a double click on an entry or Return on the list is the gesture the Stage honours; the
+  picker hands over the path at once (`file_picked`) and closes (`file_picker_closed`); Cancel or
+  Escape closes without a choice and Content tells the requester `CANCELLED`. The Program's
+  `picker::Folders` (`Env::folders`) lists a folder on a Content worker (`World::job`); the
+  entries are sorted there (folders first, natural order ignoring case) and shown in a virtual
+  list, so a folder of 20,000 entries builds the rows in view only; moving the choice restyles two
+  rows; keys: arrows, Home, End, Page Up and Down, Return, Backspace or Alt+Up, typed letters
+  (type-ahead, 1 s), Escape. The folder each requester last chose in is kept for the session (by
+  its name). The picker opens no popup and shows no tooltip: those layers lie under it.
+  **Limitation:** an assistive technology's click on the confirm is no gesture of the Stage's, so
+  the choice is refused; Return on the list or the confirm works.
+- **EL-40 — The tutorial's cut-out follows the target's laid-out region** (stage DS-41,
+  `World::highlight`; TU13–TU15). `Workspace::track_target` sends the target's region
+  (`World::region_of`) when it changes — a new target, a control that moved inside its element (a
+  turn late at most) — and `None` when the target is missing or doubled. A control found in the
+  turn it was built has no layout until that turn ends: the hook asks for one more turn (a posted
+  no-op, once per control) and sends it then.
 
 ## What remains
 
 In the order of the two hand-offs (`HANDOFF.md` here and in `crates/controls/`):
 
-1. The tutorial's cut-out through the Stage's highlight request (`Request::Highlight` queued until
-   `ShellRequest::Highlight` lands), Free/Assisted gating (TU26–TU28, with the Stage), bringing
-   the target into view (TU14); the summary's paths and stopping state (the Program's).
+1. Free/Assisted gating (TU26–TU28, with the Stage), bringing the target into view (TU14); the
+   summary's paths and stopping state (the Program's).
 2. The Program's integration: the model fed, the remaining `Op`s translated, the command table
-   (EL-25).
-3. A Stage request that hides a tooltip (EL-23).
+   (EL-25), the picker's `Folders`.
+3. The picker: a name field for a new file once the Backend grants create-only paths; a location
+   field (a typed path); the folders last chosen kept across restarts; the gesture gate on the real
+   Stage's null host.
 4. Overview: previews as views of workspaces (EL-27), dragging an item to another workspace, edge
    scrolling and file hover, four-finger gestures (the Stage's), the settings section (OV43–OV48).
 5. The toolbar on outputs narrower than its 760 px box (a natural-size request or a wrapping row).

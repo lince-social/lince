@@ -17,7 +17,7 @@ use lince_controls::look::{self, ACCENT, INK};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, Role, Semantics, NIL};
 use lince_content::style::{LayoutStyle, Sizing, Visual};
-use lince_content::vocab::{ItemId, Visible};
+use lince_content::vocab::ItemId;
 use lince_content::world::{BodyHit, Builder, World};
 use std::cell::Cell;
 use std::rc::Rc;
@@ -91,10 +91,11 @@ pub fn hidden(st: &TooltipState, n: NodeIdx) {
     }
 }
 
-/// Hides the tooltip from here (the keyboard left its control, its text emptied).
+/// Hides the tooltip from here (the keyboard left its control, its text emptied): the Stage hides
+/// it as a press does (`World::hide_tooltip`, stage DS-41) and says nothing back.
 pub fn hide(w: &mut World, st: &TooltipState) {
     if st.control.get() != NIL {
-        w.set_visible(st.item.get(), Visible::Shown(false));
+        w.hide_tooltip();
     }
     st.control.set(NIL);
     st.by_keyboard.set(false);

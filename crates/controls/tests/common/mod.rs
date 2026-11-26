@@ -77,8 +77,6 @@ impl Rig {
         let (c, block) = headless_content(Arc::new(db)).expect("headless content");
         let mut d = StageDouble::new(c, block, size);
         d.w().schema = FieldCatalogue::new(&FIELDS);
-        // Requests left by an earlier test on this thread are not ours.
-        let _ = lince_controls::screen::take();
         Rig { d, usable: [0.0, 40.0, size[0], size[1] - 40.0], scale: 1.0, edit: false, covers: Vec::new(), shown: Vec::new(), output_cover: Vec::new(), modal: Vec::new(), capture: Vec::new(), highlight: None }
     }
 
@@ -93,24 +91,17 @@ impl Rig {
         self.pump();
     }
 
-    /// Runs Content to rest, playing the Stage's part of every request it made (the screen
-    /// requests in each transaction, and the ones Content does not carry yet), until nothing more
-    /// happens.
+    /// Runs Content to rest, playing the Stage's part of every request it made, until nothing
+    /// more happens.
     pub fn pump(&mut self) {
         for _ in 0..16 {
             self.d.pump();
             let shell: Vec<ShellRequest> = std::mem::take(&mut self.d.shell);
-            let queued = lince_controls::screen::take();
-            if shell.is_empty() && queued.is_empty() {
+            if shell.is_empty() {
                 break;
             }
             for r in shell {
                 self.apply(r);
-            }
-            for r in queued {
-                match r {
-                    lince_controls::screen::Request::Highlight { target } => self.highlight = target.map(|t| t.0),
-                }
             }
         }
     }

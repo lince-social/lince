@@ -17,7 +17,7 @@ use lince_controls::look::{self, ACCENT, BODY, BORDER, DANGER, INK, MUTED, SELEC
 use crate::model::{Inspect, Model, Setting, Op, StoreGroup};
 use crate::toolbar;
 use lince_content::reactive::{RtExt, Signal};
-use lince_content::rows::{KeyModsHandler, Live, NodeIdx, NodeKind, Role, Semantics};
+use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, Dir, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::vocab::{command, ItemId, Mods};
@@ -145,6 +145,9 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>) -> Builde
             it.body = BodyHit::None;
         }
         st.item.set(item);
+        // The panel's keys (EL-38): the root takes no pointer for them (C-94).
+        let (s, m) = (st.clone(), model.clone());
+        w.rows.handlers.entry(root).or_default().key_mods = Some(Rc::new(move |w: &mut World, _n: NodeIdx, ks: u32, mods: Mods, repeat: bool| panel_key(w, &s, &m, ks, mods, repeat)));
         // The usable rectangle, less what stays free for the toolbar under it.
         w.set_layout(root, LayoutStyle { padding: [0.0, 0.0, 0.0, RESERVE], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)) });
         let frame = w.node(root, NodeKind::Box, LayoutStyle { max: [WIDTH, f32::INFINITY], padding: [16.0, 12.0, 16.0, 12.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0) }, Visual { fill: SURFACE, border: 1.0, border_colour: ACCENT, ..Visual::NONE });
@@ -218,39 +221,14 @@ pub fn is_delete(ks: u32, mods: Mods) -> bool {
     (ks == keysym::DELETE || ks == KP_DELETE) && mods.0 & (Mods::SHIFT | Mods::CTRL | Mods::ALT | Mods::SUPER) == 0
 }
 
-/// The panel's keys ([`panel_key`]), given to whichever of its controls takes the keyboard
-/// ([`give_keys`], from the tools' one computation that follows the focus: pages and rows built
-/// later are covered, and a focus change costs nothing more).
-pub fn panel_keys(st: Rc<PanelState>, m: Rc<Model>) -> KeyModsHandler {
-    Rc::new(move |w: &mut World, _n, ks, mods, repeat| panel_key(w, &st, &m, ks, mods, repeat))
-}
-
-/// Gives control `n` of the panel `item` the panel's keys, unless it is a text field or has keys
-/// of its own with their modifiers.
-pub fn give_keys(w: &mut World, item: ItemId, n: NodeIdx, keys: &KeyModsHandler) {
-    if w.rows.item.get(n as usize) != Some(&item) || w.fields.contains_key(&n) {
-        return;
-    }
-    if let Some(h) = w.rows.handlers.get_mut(&n)
-        && h.key_mods.is_none()
-    {
-        h.key_mods = Some(keys.clone());
-    }
-}
-
-/// The panel's keys, on whichever of its controls has the keyboard (not a text field). While the
-/// shortcut editor captures, every key is its candidate (SK31: the Stage gives the panel every key
-/// then). Otherwise `Delete` deletes the selection through the Stage's `DELETE_SELECTION`, as the
-/// key does on the canvas: in edit mode the panel holds the keyboard (EM9), and the Stage's own
-/// binding acts only while no element has it (EL-38).
+/// The panel's keys, on its root: the keys its controls leave and every key while none of them has
+/// the keyboard (Content's C-94). While the shortcut editor captures, every key is its candidate
+/// (SK31: the Stage gives the panel every key then; the combination button takes them first, and
+/// the root catches those another control leaves). Otherwise `Delete` deletes the selection
+/// through the Stage's `DELETE_SELECTION`, as the key does on the canvas: in edit mode the panel
+/// holds the keyboard (EM9), and the Stage's own binding acts only while no element has it (EL-38).
 fn panel_key(w: &mut World, st: &PanelState, m: &Model, ks: u32, mods: Mods, repeat: bool) -> bool {
-    if w.peek(st.editor.capturing).flatten().is_some() {
-        if !repeat {
-            let mk = w.peek(st.editor.draft).map(|d| d.mod_key).unwrap_or_default();
-            if let Some(chord) = crate::keys::chord_of(ks, mods.0, mk) {
-                crate::shortcuts::capture(w, &st.editor, m, chord);
-            }
-        }
+    if crate::shortcuts::capture_key(w, &st.editor, m, ks, mods, repeat) {
         return true;
     }
     if is_delete(ks, mods) {

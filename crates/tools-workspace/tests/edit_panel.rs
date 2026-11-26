@@ -366,6 +366,14 @@ fn em_delete_in_edit_mode_deletes_the_selection_unless_a_field_has_the_keyboard(
     rig.press(keysym::DELETE);
     assert_eq!(rig.commands.len(), 3);
     rig.click(Role::Button, "Cancel");
+    // With nothing in the panel focused (Escape gave the focus up) the panel still takes Delete.
+    let tab = rig.find(Role::Button, "Workspaces");
+    rig.focus(tab);
+    rig.press(keysym::ESCAPE);
+    assert_eq!(rig.focused(), None);
+    rig.press(keysym::DELETE);
+    assert_eq!(rig.commands.len(), 4);
+    rig.click(Role::Button, "Cancel");
     // In a text field Delete is the field's: it deletes the character after the caret.
     rig.click(Role::Button, "General");
     let name = "Shadow radius (0–32 logical units)";
@@ -373,7 +381,7 @@ fn em_delete_in_edit_mode_deletes_the_selection_unless_a_field_has_the_keyboard(
     rig.focus(f);
     rig.press(keysym::HOME);
     rig.press(keysym::DELETE);
-    assert_eq!(rig.commands.len(), 3, "a field keeps its Delete");
+    assert_eq!(rig.commands.len(), 4, "a field keeps its Delete");
     assert_eq!(rig.value(Role::TextInput, name), "2");
 }
 
@@ -397,6 +405,13 @@ fn sk_a_key_the_stage_gives_the_capturing_editor_is_its_candidate() {
     rig.key(keysym::DELETE, Mods(Mods::SUPER));
     assert!(rig.has(Role::Label, "Focus the item on the left: Mod+Delete"));
     assert!(rig.commands.is_empty(), "no deletion while capturing");
+    // Enter on the focused combination button validates the candidate rather than pressing it.
+    rig.key(0x6b, Mods(Mods::SUPER));
+    assert!(rig.has(Role::Label, "Focus the item on the left: Mod+K"));
+    rig.press(keysym::RETURN);
+    assert!(rig.capture.is_empty(), "Enter validated the candidate");
+    assert!(rig.has(Role::Button, "Change Focus the item on the left: Mod+K"));
+    rig.click(Role::Button, "Change Focus the item on the left: Mod+K");
     rig.press(keysym::ESCAPE);
     assert!(rig.capture.is_empty(), "plain Escape cancels the capture");
 }

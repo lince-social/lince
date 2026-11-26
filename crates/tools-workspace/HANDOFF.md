@@ -2,7 +2,7 @@
 
 Tools that act on the workspace, as ordinary elements on the content core (`05u` #38): the edit
 panel, the toolbar and its corner mark, the Operation palette, the deletion confirmation, tooltips,
-the shortcut editor, the tutorial's card and Overview. Owned by the Elements workstream (guard name
+the shortcut editor, the tutorial's card, Overview and the interface's file picker (`05u` #40). Owned by the Elements workstream (guard name
 `elements`). Parity lists: `PARITY.md`; decisions: `DECISIONS.md` (EL-01…EL-33, also for
 `lince-controls`).
 
@@ -10,14 +10,15 @@ the shortcut editor, the tutorial's card and Overview. Owned by the Elements wor
 
 | Tool | Module | Parity | Status |
 | --- | --- | --- | --- |
-| Edit panel | `edit.rs` | EM | frame, tabs, General (with the selection: named, "Delete selection", one item's actions), Workspaces, Sand store, Shortcuts (the editor), Park and Licenses pages; default geometry = the owner's requirement (`edit_panel_usable_bounds`); its frame is its body in edit mode (EDIT_BODY) |
+| Edit panel | `edit.rs` | EM | Delete in edit mode runs the Stage's `DELETE_SELECTION` (its root's keys, EL-38); frame, tabs, General (with the selection: named, "Delete selection", one item's actions), Workspaces, Sand store, Shortcuts (the editor), Park and Licenses pages; default geometry = the owner's requirement (`edit_panel_usable_bounds`); its frame is its body in edit mode (EDIT_BODY) |
 | Toolbar, corner mark | `toolbar.rs` | CC, EM1 | Edit toggle, Tiling, Recenter, Bring here, zoom −/%/+, each with an anchored tooltip of its name (CC12); pinned at the bottom-left, revealed by the corner mark; their boxes are their bodies in edit mode only (EDIT_BODY, DS-38) |
 | Palette | `palette.rs` | OP | catalogue subscription, `@`/`/` suggestions, the Stage's `/selection/delete`, Enter, completion, receipts; its field's help behind the tooltip setting (OP7) |
 | Deletion dialog | `confirm.rs` | CF | modal, dimmed, Cancel first, Escape, settings honoured; asked by the Stage's `DELETE_SELECTION` (the Delete key, the panel's button, the palette) and by the store's Remove |
-| Tooltip | `tooltip.rs` | TT | the Stage tells, the element shows (`World::show_tooltip`, sized to its paragraph), the Stage places and hides; keyboard navigation shows tooltips (TT2) |
-| Shortcut editor | `shortcuts.rs`, `keys.rs` | SK | draft, capture, rules, conflicts, Mod, search, affected filter, save |
-| Tutorial card | `tutorial.rs` | TU | card over the Program's lesson; the step's target found once by role and name on what is shown (TU13–TU15), its status line (TU22–TU24); the cut-out requested from the Stage only then (queued until `ShellRequest::Highlight`) |
+| Tooltip | `tooltip.rs` | TT | the Stage tells, the element shows (`World::show_tooltip`, sized to its paragraph), the Stage places and hides; Content hides with `World::hide_tooltip`; keyboard navigation shows tooltips (TT2) |
+| Shortcut editor | `shortcuts.rs`, `keys.rs` | SK | draft, capture (real keys reach it: `keys::chord_of`), rules, conflicts, Mod, search, affected filter, save |
+| Tutorial card | `tutorial.rs` | TU | card over the Program's lesson; the step's target found once by role and name on what is shown (TU13–TU15), its status line (TU22–TU24); the Stage's cut-out (`World::highlight`) over its laid-out region only then, followed when it moves (EL-40) |
 | Overview | `overview.rs` | OV | frame, cards, item buttons, keyboard; previews wait for the Stage's views |
+| File picker | `picker.rs` | `05u` #40 | made per request by the opener Content calls (`World::pick_file`); who asks and for what; places, folder, up, hidden files; a virtual list listed and sorted on a worker through the Program's `Folders`; "Open"/"Save" and the entries carry `Handlers::pick`; `file_picked` then `file_picker_closed`; Cancel/Escape cancel (EL-39) |
 
 Everything goes through Content's committed methods: edit mode, visibility, modality and key
 capture are asked with `World::set_edit_mode`, `set_visible`, `modal`, `dismiss`, `capture_keys`;
@@ -93,13 +94,14 @@ tooltip show and hide went from 1 and 1 to 0 and 0 (the text is kept while hidde
 ## API
 
 ```rust
-let ws = Workspace::install(&mut c.w, Env { zones, catalogue_sub });
+let ws = Workspace::install(&mut c.w, Env { zones, catalogue_sub, folders });   // folders: Option<Arc<dyn picker::Folders>>
+// install registers the file picker's opener with Content (World::set_file_picker)
+ws.open_picker(w, &PickerAsk { requester, name, mode, scope }) -> Option<ItemId>   // what Content's pick_file calls
 for d in Workspace::defaults() { /* seed d.kind, d.title, d.placement, d.layer, d.show as a scene placement */ }
 ws.declare(&mut c.w, item, kind, title, workspace);   // Kind::{Toolbar, CornerMark, EditPanel, Palette, DeleteDialog,
                                            //   Tooltip, Tutorial, Overview { monitor }}
 ws.apply(&mut c.w, item, &default)         // pin / fill / layer / visibility / reveal, not saved
 let m = ws.model();  m.workspaces / settings / … are signals the Program sets;  m.take_ops() -> Vec<Op>
-lince_controls::screen::take() -> Vec<Request>   // Highlight, until the Stage takes it
 ws.open_palette(w, item); ws.open_overview(w, item); ws.request_delete(w, dialog, items)
 ws.tooltip(w, tooltip_item, Some((node, text, anchored)) | None)   // as the Stage's hover; None hides
 ws.tooltip_shown(w, tooltip_item) -> Option<NodeIdx>
@@ -107,7 +109,7 @@ ws.ask_delete(w, items)                    // the deletion dialog asks (CF1, CF2
 ws.track_target(w)                         // the tutorial step's target, at each turn's end (installed)
 m.selection                                // the Stage's selection (ShellEvent::Selection), in order
 ws.capture_key(w, keys::Chord)             // keys the Stage captured for the editor
-ws.highlight(&w, Some(node) | None)        // the tutorial's cut-out
+ws.highlight(w, Some(node) | None)         // the tutorial's cut-out (World::highlight over region_of)
 ws.set_edit_mode(w, on); ws.edit_mode(&w)  // what ShellEvent::Mode carries (install listens for it)
 ```
 
@@ -143,29 +145,24 @@ nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-elements CARGO_
 
 ## Remaining, in order
 
-1. **The tutorial's cut-out and gating, the Stage's side.** The card finds a step's target
-   (`Lesson::target`: role and accessible name, Live elements only) at each turn's end, says
-   whether it is found once, missing or doubled (TU22–TU24), and asks for the cut-out only while
-   it is found once (TU15). The request waits in `lince_controls::screen`'s queue. **Exact need
-   (main queued it for the next shell round):** `ShellRequest::Highlight { target: Option<(anchor
-   ItemId, slot u32, rect [f32; 4])> }`, as `World::region_of(node)` names a control. The Stage
-   draws a dimmed layer over the output with a cut-out over that rectangle, follows the anchor's
-   placement every frame (pans, drags), clips it like the control and drops it when nothing of
-   the control shows (TU14), above everything except the call UI (TU6). `None` removes it. Then
-   Assisted's gating (TU26–TU28): every other control of the practice canvas disabled while the
-   target is found once, lifted at once when it is missing or doubled; with the Stage (presses,
-   Tab order) and Content (the Tab order inside items). Bringing the target into view in
-   scrolling panels (TU14).
+1. **The tutorial's gating and scrolling** (the cut-out is done, EL-40). Assisted's gating
+   (TU26–TU28): every other control of the practice canvas disabled while the target is found
+   once, lifted at once when it is missing or doubled — it needs a Stage request (presses, Tab
+   order between elements) and Content's Tab order inside items. Bringing the target into view
+   in scrolling panels (TU14) needs a Content request that scrolls a node's scroll ancestors
+   (Content has `list_scroll_to` for lists only).
 2. **The Program's integration** (`crates/next/src/elements.rs` already seeds, places and declares
    the defaults per workspace and carries out `Op::DeleteItems` and `Op::RemoveItem` through
    `World::on_turn_end`). Still to agree through main: feeding the model (workspaces, trash,
    settings, the store's catalogue, `placed` with the names the selection list shows, licences,
    the command table and the palette's `commands`, bindings, the lesson with its `target`,
    Overview's items); translating the other `Op`s (settings, workspaces, bindings, the tutorial's
-   choices); passing `screen::take()`'s `Highlight` on until the Stage takes it. The store's
-   Remove now asks the deletion dialog (CF2), so `Op::RemoveItem` comes only from elsewhere.
-3. **A Stage request that hides a tooltip** (small): Content hides one with `Visible::Shown(false)`
-   when the keyboard leaves its control or its text empties (EL-23).
+   choices); the picker's `Folders` in `Env` (main routed it to the Program, 26 November). The
+   store's Remove asks the deletion dialog (CF2), so `Op::RemoveItem` comes only from elsewhere.
+3. **The picker's rest** (EL-39): a name field for a new file once the Backend grants create-only
+   paths (queued for its next round; the row is there); a location field (a typed path); the
+   folders last chosen kept across restarts; the gesture gate end to end on the real Stage's null
+   host (Content's and the Stage's own tests cover their halves).
 4. **Overview's previews** (EL-27): views of workspaces drawn into an element's rectangle; dragging
    an item to another workspace, edge scrolling, file hover and four-finger gestures (the Stage's);
    the settings section (OV43–OV48).

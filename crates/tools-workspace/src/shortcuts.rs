@@ -108,6 +108,23 @@ fn end_capture(w: &mut World, st: &EditorState) {
     w.capture_keys(st.item.get(), false);
 }
 
+/// A key delivered while the editor may be capturing (`keysym`, the wire's modifiers): while it
+/// captures, the key is the candidate ([`keys::chord_of`]) and is used, a repeat included (it
+/// changes nothing); otherwise it is left. The combination button being captured takes keys this
+/// way before Content's defaults, so Enter, Space and Tab are candidates too (SK31–SK34).
+pub fn capture_key(w: &mut World, st: &EditorState, m: &Model, keysym: u32, mods: lince_content::vocab::Mods, repeat: bool) -> bool {
+    if w.peek(st.capturing).flatten().is_none() {
+        return false;
+    }
+    if !repeat {
+        let mk = w.peek(st.draft).map(|d| d.mod_key).unwrap_or_default();
+        if let Some(chord) = keys::chord_of(keysym, mods.0, mk) {
+            capture(w, st, m, chord);
+        }
+    }
+    true
+}
+
 /// A key the Stage gave the capturing editor, with its modifiers (SK31–SK34): plain Escape cancels,
 /// plain Enter validates a candidate; anything else is the candidate, tried on the draft at once.
 pub fn capture(w: &mut World, st: &EditorState, m: &Model, chord: Chord) {
@@ -194,6 +211,8 @@ fn command_row(w: &mut World, parent: NodeIdx, c: CommandDef, st: &Rc<EditorStat
     let combo = w.bound_label(line, LayoutStyle::default().pad(3.0), look::text(BODY, ACCENT), move |w| w.with(s2.draft, |d| d.of(&c2).map_or_else(|| "Unbound".to_string(), |x| x.text())).into());
     let (s3, id) = (st.clone(), c.id.clone());
     look::make_button(w, combo, None, move |w| start_capture(w, &s3, id.clone()));
+    let (s6, m6) = (st.clone(), m.clone());
+    w.rows.handlers.entry(combo).or_default().key_mods = Some(Rc::new(move |w: &mut World, _n: NodeIdx, ks: u32, mods: lince_content::vocab::Mods, repeat: bool| capture_key(w, &s6, &m6, ks, mods, repeat)));
     let (s4, c4) = (st.clone(), c.clone());
     w.effect(move |w| {
         let name = w.with(s4.draft, |d| format!("Change {}: {}", c4.name, d.of(&c4).map_or_else(|| "Unbound".to_string(), |x| x.text())));

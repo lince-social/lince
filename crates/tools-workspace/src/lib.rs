@@ -22,11 +22,12 @@
 //! | [`shortcuts`] | the shortcut editor |
 //! | [`overview`] | Overview |
 //! | [`tutorial`] | the tutorial's card |
+//! | [`picker`] | the interface's file picker (`05u` #40) |
 //!
 //! The Program installs the tools once ([`Workspace::install`]), seeds a new workspace's saved
 //! scene with [`Workspace::defaults`], gives each item the builder of its kind
 //! ([`Workspace::builder`]), keeps the workspace's state in [`Workspace::model`] and carries out
-//! what [`model::Model::take_ops`] and `lince_controls::screen::take` hand it.
+//! what [`model::Model::take_ops`] hands it.
 
 pub mod confirm;
 pub mod edit;
@@ -34,19 +35,20 @@ pub mod keys;
 pub mod model;
 pub mod overview;
 pub mod palette;
+pub mod picker;
 pub mod shortcuts;
 pub mod toolbar;
 pub mod tooltip;
 pub mod tutorial;
 
 use lince_content::bus::SubId;
+use lince_content::files::PickerAsk;
 use lince_content::reactive::RtExt;
 use lince_content::view_state::PerItem;
 use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, World};
-use lince_content::vocab::{command, layer, CoverRect, ScreenPin, Visible};
-use lince_content::world::ShellEvent;
-use lince_controls::screen::{self, Request};
+use lince_content::vocab::{command, layer, CoverRect, Pose, ScreenPin, Visible};
+use lince_content::world::{DeclareAt, ShellEvent};
 use std::cell::RefCell;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -58,17 +60,20 @@ pub struct Env {
     pub zones: Option<Rc<dyn lince_controls::Zones>>,
     /// The subscription ids of the palettes' catalogues, from this one up.
     pub catalogue_sub: SubId,
+    /// The Program's folder listing for the file picker (without it the picker says files are not
+    /// available and offers only Cancel).
+    pub folders: Option<std::sync::Arc<dyn picker::Folders>>,
 }
 
 impl Default for Env {
     fn default() -> Self {
-        Env { zones: None, catalogue_sub: 0x00C0_0000 }
+        Env { zones: None, catalogue_sub: 0x00C0_0000, folders: None }
     }
 }
 
 impl std::fmt::Debug for Env {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Env").field("zones", &self.zones.is_some()).field("catalogue_sub", &self.catalogue_sub).finish()
+        f.debug_struct("Env").field("zones", &self.zones.is_some()).field("catalogue_sub", &self.catalogue_sub).field("folders", &self.folders.is_some()).finish()
     }
 }
 
@@ -141,6 +146,9 @@ struct Shared {
     dialogs: PerItem<confirm::ConfirmState>,
     tooltips: PerItem<tooltip::TooltipState>,
     overviews: PerItem<overview::OverviewState>,
+    pickers: PerItem<picker::PickerState>,
+    /// The folder each requester last chose in, by name.
+    last_folders: picker::LastFolders,
     tutorial: tutorial::TutorialState,
     next_sub: Cell<SubId>,
     /// The items declared through [`Workspace::declare`], by kind: where the Stage's commands and
@@ -172,7 +180,7 @@ impl Workspace {
         let panel = w.within(scope, |w| Rc::new(edit::PanelState::new(w)));
         let next_sub = Cell::new(env.catalogue_sub);
         let tutorial = w.within(scope, tutorial::TutorialState::new);
-        let ws = Workspace { shared: Rc::new(Shared { env, model, panel, palettes: PerItem::default(), dialogs: PerItem::default(), tooltips: PerItem::default(), overviews: PerItem::default(), tutorial, next_sub, declared: RefCell::new(Vec::new()) }) };
+        let ws = Workspace { shared: Rc::new(Shared { env, model, panel, palettes: PerItem::default(), dialogs: PerItem::default(), tooltips: PerItem::default(), overviews: PerItem::default(), pickers: PerItem::default(), last_folders: Default::default(), tutorial, next_sub, declared: RefCell::new(Vec::new()) }) };
         // The panel's Remove asks the deletion confirmation (a weak link: the panel's state is the
         // tools' own).
         let weak = Rc::downgrade(&ws.shared);
@@ -182,6 +190,9 @@ impl Workspace {
             }
         }));
         w.within(scope, |w| ws.listen(w));
+        // The interface's file picker, for components that ask Content for a file (`05u` #40).
+        let opener = ws.clone();
+        w.set_file_picker(Rc::new(move |w: &mut World, ask: &PickerAsk| opener.open_picker(w, ask)));
         // The tutorial's target is found again at the end of each turn in which something ran,
         // while a step names one (TU14, TU15): controls come and go with any change.
         let tracker = ws.clone();
@@ -206,9 +217,20 @@ impl Workspace {
             tutorial::Found::Once(n) => Some(n),
             _ => None,
         };
-        if st.highlighted.get() != n {
-            st.highlighted.set(n);
-            self.highlight(w, n);
+        // The control's region as laid out (a moved control is followed, a turn late at most). A
+        // control built in this turn is laid out at its end, before anything is published: the
+        // next turn looks again, asked once per control.
+        let laid_out = n.and_then(|n| w.region_of(n)).filter(|r| r.2[2] > 0.0 || r.2[3] > 0.0);
+        if let Some(n) = n
+            && laid_out.is_none()
+            && st.retried.get() != Some(n)
+        {
+            st.retried.set(Some(n));
+            w.poster().post(|_w| {});
+        }
+        if st.highlighted.get() != laid_out {
+            st.highlighted.set(laid_out);
+            w.highlight(laid_out);
         }
     }
 
@@ -275,10 +297,8 @@ impl Workspace {
             _ => {}
         }));
         // Keyboard focus is Content's call: a control reached by navigation shows its tooltip, and
-        // the tooltip shown for it leaves with the keyboard (TT2, TT11). A control of the edit
-        // panel that takes the keyboard gets the panel's keys (EL-38).
+        // the tooltip shown for it leaves with the keyboard (TT2, TT11).
         let ws = self.clone();
-        let keys = edit::panel_keys(self.shared.panel.clone(), self.shared.model.clone());
         w.effect(move |w| {
             let now = w.focus_tracked();
             let by_keyboard = w.focus_by_keyboard;
@@ -286,12 +306,6 @@ impl Workspace {
                 if let Some(t) = ws.first(|k| k == Kind::Tooltip) {
                     let st = ws.shared.tooltip(w, t);
                     tooltip::focus_moved(w, &st, now, by_keyboard);
-                }
-                let panel = &ws.shared.panel;
-                if let Some(n) = now
-                    && panel.frame.get() != lince_content::rows::NIL
-                {
-                    edit::give_keys(w, panel.item.get(), n, &keys);
                 }
             });
         });
@@ -433,17 +447,40 @@ impl Workspace {
         self.shared.tooltip(w, item).shown()
     }
 
+    /// Opens the file picker for `ask` (Content's `World::pick_file` calls this, as the opener the
+    /// tools install): a picker element declared over the output (a closed picker's id serves
+    /// again), built now with the keyboard on its list, and its first listing started on a worker.
+    /// Content then opens the Stage's session for it.
+    pub fn open_picker(&self, w: &mut World, ask: &PickerAsk) -> Option<ItemId> {
+        let item = picker::take_id(w);
+        let (folders, last) = (self.shared.env.folders.clone(), self.shared.last_folders.clone());
+        let st = self.shared.pickers.get_or_make(w, item, |w| picker::PickerState::new(w, ask.clone(), folders, last));
+        st.item.set(item);
+        w.declare(item, picker::TITLE, picker::picker(st.clone()), DeclareAt { workspace: 0, pose: Pose::flat(0.0, 0.0), size: picker::NATURAL, layer: layer::TUTORIAL });
+        w.fill(item, Some(CoverRect::Output));
+        w.set_visible(item, Visible::Shown(true));
+        w.build_item(item);
+        picker::start(w, &st);
+        Some(item)
+    }
+
+    /// The state of picker `item` while it is open.
+    pub fn picker_state(&self, w: &World, item: ItemId) -> Option<Rc<picker::PickerState>> {
+        self.shared.pickers.get(w, item)
+    }
+
     /// Opens Overview `item` (the Stage's `OPEN_OVERVIEW` command).
     pub fn open_overview(&self, w: &mut World, item: ItemId) {
         let st = self.shared.overview(w, item);
         overview::open(w, &st);
     }
 
-    /// The tutorial's highlight on control `n` (or nothing): the Stage dims the screen except a
-    /// cut-out that follows it.
-    pub fn highlight(&self, w: &World, n: Option<lince_content::rows::NodeIdx>) {
-        let target = n.and_then(|n| w.region_of(n)).map(|(item, slot, rect)| (item, slot, Some(rect)));
-        screen::push(Request::Highlight { target });
+    /// The tutorial's cut-out over control `n` (or none): the Stage dims the output that shows it
+    /// except over what shows of the control, following it every turn (`World::highlight`, stage
+    /// DS-41). A control with no region (gone, not laid out) takes the dim away.
+    pub fn highlight(&self, w: &mut World, n: Option<lince_content::rows::NodeIdx>) {
+        let target = n.and_then(|n| w.region_of(n));
+        w.highlight(target);
     }
 
     /// A key the Stage gave the capturing shortcut editor, with its modifiers.
@@ -463,6 +500,7 @@ impl Workspace {
         self.shared.dialogs.forget(w, item);
         self.shared.tooltips.forget(w, item);
         self.shared.overviews.forget(w, item);
+        self.shared.pickers.forget(w, item);
     }
 }
 

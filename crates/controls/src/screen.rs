@@ -4,15 +4,13 @@
 //! modes and key capture through Content's `World` methods (`cover`, `popup`, `dismiss`, `modal`,
 //! `capture_keys`, `set_edit_mode`, …).
 //!
-//! **Interim** (tools-workspace DECISIONS.md EL-03, EL-04). One request the Stage does not carry
-//! yet, the tutorial's highlight, is queued here as a [`Request`] for whoever plays the Stage's
-//! part ([`take`]); and until the Stage grants Content a block of item ids (`World::alloc_item`),
-//! [`next_item`] gives popups ids. The Stage's placement
+//! **Interim** (tools-workspace DECISIONS.md EL-04): until the Stage grants Content a block of
+//! item ids (`World::alloc_item`), [`next_item`] gives popups ids. The Stage's placement
 //! rule for popups is written here as a pure function ([`place_popup`]) so tests and the Stage
 //! agree.
 
 use lince_content::vocab::{ItemId, PopupSide};
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 
 /// Item ids for items an element declares itself while `World::alloc_item` has none to give.
 pub const ITEM_BASE: ItemId = 0xC000_0000;
@@ -22,28 +20,8 @@ pub const MARGIN: f32 = 8.0;
 /// Gap between a control and the popup it opens.
 pub const GAP: f32 = 4.0;
 
-/// What an element asks of the Stage that Content does not carry yet.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Request {
-    /// The tutorial's highlight: the screen dimmed except a cut-out over control `slot`/`rect` of
-    /// item `target` (or the whole item when `rect` is `None`), following its placement through
-    /// pans and drags; `None` takes it away (`05ac` §8).
-    Highlight { target: Option<(ItemId, u32, Option<[f32; 4]>)> },
-}
-
 thread_local! {
-    static QUEUE: RefCell<Vec<Request>> = const { RefCell::new(Vec::new()) };
     static NEXT: Cell<ItemId> = const { Cell::new(ITEM_BASE) };
-}
-
-/// Queues a request for the Stage.
-pub fn push(r: Request) {
-    QUEUE.with(|q| q.borrow_mut().push(r));
-}
-
-/// Takes the requests queued since the last call, oldest first.
-pub fn take() -> Vec<Request> {
-    QUEUE.with(|q| std::mem::take(&mut *q.borrow_mut()))
 }
 
 /// A fresh item id while the Stage has granted Content none.

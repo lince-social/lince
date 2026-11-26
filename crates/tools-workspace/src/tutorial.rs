@@ -4,7 +4,7 @@
 //! Lessons, their steps, progress and the practice workspace are the Program's; the Program sets
 //! what the card shows ([`Lesson`]) and takes what the user chose ([`TutorialOp`]). The highlight —
 //! a dimmed layer with a cut-out that follows the target item through its placement record — is
-//! the Stage's ([`lince_controls::screen::Request::Highlight`]), and so is `Ctrl+Shift+Escape`, caught in
+//! the Stage's (`World::highlight`, stage DS-41), and so is `Ctrl+Shift+Escape`, caught in
 //! the session scope before anything else can take it.
 
 use lince_controls::look::{self, BODY, INK, MUTED, SMALL};
@@ -68,13 +68,15 @@ pub fn find(w: &World, t: &Target) -> Found {
 /// The step's target as last found, kept apart from the card's rows.
 pub struct TutorialState {
     pub found: Signal<Found>,
-    /// The control the cut-out was last asked for.
-    pub highlighted: std::cell::Cell<Option<NodeIdx>>,
+    /// The region the cut-out was last asked for (`World::region_of`).
+    pub highlighted: std::cell::Cell<Option<(ItemId, u32, [f32; 4])>>,
+    /// The control found before it was laid out, looked at again in the next turn.
+    pub retried: std::cell::Cell<Option<NodeIdx>>,
 }
 
 impl TutorialState {
     pub fn new(w: &mut World) -> TutorialState {
-        TutorialState { found: w.signal(Found::None), highlighted: std::cell::Cell::new(None) }
+        TutorialState { found: w.signal(Found::None), highlighted: std::cell::Cell::new(None), retried: std::cell::Cell::new(None) }
     }
 }
 

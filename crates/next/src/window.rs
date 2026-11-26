@@ -431,6 +431,10 @@ struct Started {
     editor_item: Option<u32>,
     /// The pictures of `--images`, in grid order.
     image_items: Vec<u32>,
+    /// The way into the Stage thread's additions (P-36).
+    adder: crate::adding::Adder,
+    /// The items of the restored additions, in their order (`None`: not placed).
+    restored: Vec<Option<u32>>,
 }
 
 /// The pictures of `--images`: a grid of 10 columns below the terminal and the editor, each
@@ -568,7 +572,9 @@ struct StageSetup {
     editor: bool,
     /// Place this many pictures (`--images`).
     images: u32,
-    sink: Option<SceneSink>,
+    /// Placements added at runtime in earlier runs (P-36), at their saved places.
+    restored: Vec<crate::adding::NewItem>,
+    sink: Option<crate::adding::SharedSink>,
     compositor: bool,
     xwayland: bool,
     places: programs::Places,
@@ -608,25 +614,23 @@ fn run_stage<H: lince_stage::host::Host>(mut stage: Stage<H>, grants: lince_wire
     // The default elements (P-31): pinned or filling, layered and shown by their rule from the
     // first frame, with their persistent ids so that their moves are saved.
     let elements = crate::elements::place(&mut stage, ws, &s.elements);
+    // What was added at runtime before, where it was saved (P-36).
+    let restored = crate::adding::place(&mut stage, ws, [0.0, 0.0], &s.restored);
     // The user's changes to saved placements go into the journal (J-21).
     stage.set_workspace_pid(ws, s.workspace);
-    if let Some(sink) = s.sink {
-        stage.set_batch_sink(Box::new(sink));
+    if let Some(sink) = &s.sink {
+        stage.set_batch_sink(Box::new(sink.clone()));
     }
     let programs = if s.compositor { Some(programs::Programs::new(&stage, ws, s.places, s.xwayland)?) } else { None };
     let socket = programs.as_ref().and_then(programs::Programs::socket);
     let x_display = programs.as_ref().and_then(programs::Programs::x_display);
     let output = stage.output_descs().first().map_or(([1_600, 900], 1.0), |o| ([o.width, o.height], o.scale));
-    let _ = s.started_tx.send(Started { grants, area_item: area, area_row, echo_item: echo, echo_row, socket, x_display, output, elements, canvas: ws, terminal_item, editor_item, image_items });
-    let (report, stats) = match programs {
-        Some(mut p) => {
-            let report = stage.run_with(&mut p);
-            (report, Some(p.stats))
-        }
-        None => (stage.run(), None),
-    };
+    // The Program's extension: the Compositor when it runs, and what is added at runtime (P-36).
+    let (mut ext, adder) = crate::adding::Ext::new(programs, ws, s.workspace, s.sink).map_err(|e| format!("the additions' wake-up: {e}"))?;
+    let _ = s.started_tx.send(Started { grants, area_item: area, area_row, echo_item: echo, echo_row, socket, x_display, output, elements, canvas: ws, terminal_item, editor_item, image_items, adder, restored });
+    let report = stage.run_with(&mut ext);
     stage.shutdown();
-    Ok((report, stats))
+    Ok((report, ext.programs.map(|p| p.stats)))
 }
 
 /// How long the scripts wait for the layout to come to rest.
@@ -685,8 +689,13 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         if let Some(ops) = seeded.clone() {
             tx.push(Batch { group: 0, ops });
         }
-        SceneSink { tx, uids: Arc::clone(&interner), pushed: Arc::clone(&pushed) }
+        // The Stage's sink and the Program's extension's: one lane (P-36).
+        crate::adding::SharedSink::new(Box::new(SceneSink { tx, uids: Arc::clone(&interner), pushed: Arc::clone(&pushed) }))
     });
+    // The other sender reads the saved scene for custom Castles (P-37).
+    let castle_reader = senders.pop();
+    // What was added at runtime in earlier runs, restored the same way (P-36).
+    let restored_items = crate::store::restorable(&scene, workspace, rel.area);
     // The Cell opens on a thread of its own from the start, while the Stage and Content show the
     // saved scene (P-24, P-32).
     let backend_nice = plan.filter(|p| !p.raised).map(|p| p.nice(crate::priority::Class::Lowered));
@@ -728,6 +737,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         terminal: opts.terminal,
         editor: opts.editor,
         images: opts.images,
+        restored: restored_items.clone(),
         sink,
         compositor,
         xwayland,
@@ -780,15 +790,22 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let terminal_item = started.terminal_item;
     let editor_item = started.editor_item;
     let image_items = started.image_items.clone();
+    let adder = started.adder.clone();
+    let restored_ids = started.restored.clone();
+    let castles_dir = config.data_dir.clone();
     // A terminal's program sees the Stage's compositor, so that windows it opens open inside Lince;
     // its threads are normal (`05n` §7).
     let term_env: Vec<(String, String)> = started.socket.iter().map(|s| ("WAYLAND_DISPLAY".to_string(), s.clone())).collect();
     let term_nice = plan.map(|p| p.nice(crate::priority::Class::Normal));
+    // Content's poster, for the scripted runs that use a tool's own path (the palette's command).
+    let (poster_tx, poster_rx) = mpsc::channel::<lince_content::jobs::Poster>();
     let content_join = thread::Builder::new().name("content".into()).spawn(move || -> Result<u64, String> {
         if let Some(plan) = plan {
             let _ = plan.apply(crate::priority::Class::Raised);
         }
         let mut c = Content::new(grants, fonts)?;
+        let _ = poster_tx.send(c.w.poster());
+        c.w.mono_face = MONO_FACE;
         let catalogue: Vec<(&str, u32)> = fields::FIELDS.iter().map(|(id, name)| (*name, *id)).collect();
         c.w.schema = FieldCatalogue::new(&catalogue);
         let workspace_tools = crate::elements::declare(&mut c.w, &placed_elements, canvas);
@@ -801,6 +818,29 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
             let program = crate::adapter::terminal::Program { cols: def.cols, rows: def.rows, env: term_env.clone(), nice: term_nice, command: Some(TERM_COMMAND.into()), ..Default::default() };
             let _ = crate::adapter::terminal::start(io, program);
         }));
+        // What the user adds at runtime (P-36): the store's kinds, the Organ's components, custom
+        // Castles (P-37); declared with the tools from the World; the earlier additions restored.
+        c.w.set_ext(std::rc::Rc::new(crate::store::Placing { tools: tools.clone(), workspace: workspace_tools.clone(), canvas, adder: Some(adder.clone()), view: 0 }));
+        c.w.set(model.store, crate::store::catalogue());
+        for (n, id) in restored_items.iter().zip(&restored_ids) {
+            if let Some(item) = *id {
+                crate::store::declare(&mut c.w, item, n);
+            }
+        }
+        crate::store::organ_drain(&mut c.w, tools.organ.clone());
+        if let Some(reader) = castle_reader {
+            // File work never competes with the frontend (`05n` §7: background).
+            let lower: Box<dyn FnOnce() + Send> = Box::new(move || {
+                if let Some(plan) = plan {
+                    let _ = plan.apply(crate::priority::Class::Lowered);
+                }
+            });
+            let worker = crate::castles::Worker::spawn(crate::castles::Library::new(&castles_dir), crate::castles::journal_reader(reader), adder.clone(), c.w.poster(), 0, Arc::new(crate::store::declare), lower).map_err(|e| e.to_string())?;
+            let resolver = adder.clone();
+            crate::castles::drain(&mut c.w, tools.castles.clone(), worker, std::rc::Rc::new(move |items: Vec<u32>, then: crate::adding::Pids| {
+                resolver.pids(items, then);
+            }));
+        }
         if let Some(item) = terminal_item {
             let def = lince_components::terminal::TerminalDef { session: "shell".into(), cols: 100, rows: 30, face: MONO_FACE, size: 14.0 };
             tools.declare(&mut c.w, item, "Terminal", lince_components::Kind::Terminal(def));
@@ -864,6 +904,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         Ok(c.turn)
     })?;
     let content_started_ms = since();
+    let content_poster = poster_rx.recv_timeout(Duration::from_secs(10)).ok();
 
     // The first frame, the first frame showing the saved scene, and the default elements drawn
     // from Content's rows (the corner mark, shown always).
@@ -1367,9 +1408,11 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let hold = Duration::from_secs(opts.seconds);
     let mut hold_cpu = None;
     // The default toolbar removed by the user's path (`--elements-remove`): revealed from the
-    // corner, selected with Ctrl + right click, Delete, then the deletion dialog's Delete from the
-    // keyboard (focus starts on Cancel: Tab, then Return, or Space if Return did nothing). The
-    // Stage saves the removal; the next run's `elements.at_start` has no toolbar.
+    // corner; edit mode on through its Edit toggle; a press on its body between the toggle and the
+    // next control selects it (its box is its body in edit mode only: `hit_flags::EDIT_BODY`,
+    // stage DS-38); Delete; then the deletion dialog's Delete from the keyboard (focus starts on
+    // Cancel: Tab, then Return, or Space if Return did nothing); edit mode off. The Stage saves
+    // the removal; the next run's `elements.at_start` has no toolbar.
     let mut elements_removed = None;
     if opts.elements_remove
         && let (Some(corner), Some(item)) = (corner, toolbar)
@@ -1379,17 +1422,34 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         pointer(&mut ctl, [corner_at[0] * scale, corner_at[1] * scale], PointerCtl::Motion);
         thread::sleep(Duration::from_millis(300));
         let p = toggle_at(at, size).map(|c| c * scale);
+        let gap = body_gap(at, size).map(|c| c * scale);
         pointer(&mut ctl, p, PointerCtl::Motion);
         thread::sleep(Duration::from_millis(100));
         let before = pushed.load(Ordering::Relaxed);
         let start = now();
-        step(&mut ctl, StageCtl::Modifiers { mods: lince_wire::Mods(lince_wire::Mods::CTRL) });
-        pointer(&mut ctl, p, PointerCtl::Press { button: lince_wire::button::RIGHT });
-        pointer(&mut ctl, p, PointerCtl::Release { button: lince_wire::button::RIGHT });
-        step(&mut ctl, StageCtl::Modifiers { mods: lince_wire::Mods(0) });
+        pointer(&mut ctl, p, PointerCtl::Press { button: lince_wire::button::LEFT });
+        pointer(&mut ctl, p, PointerCtl::Release { button: lince_wire::button::LEFT });
+        thread::sleep(Duration::from_millis(300));
+        pointer(&mut ctl, gap, PointerCtl::Motion);
+        pointer(&mut ctl, gap, PointerCtl::Press { button: lince_wire::button::LEFT });
+        pointer(&mut ctl, gap, PointerCtl::Release { button: lince_wire::button::LEFT });
         thread::sleep(Duration::from_millis(200));
+        // Who has the keyboard once the toolbar is selected (edit mode gives it to the edit panel,
+        // EM9), then Delete: the dialog takes the keyboard when it opens.
+        let element_of = |item: Option<u32>| item.map(|i| started.elements.iter().find(|e| e.item == i).map_or_else(|| format!("item {i}"), |e| crate::elements::kind_name(e.kind).to_string()));
+        let focus_selected = element_of(keyboard_focus(&mut ctl));
         press_key(&mut ctl, 0xffff, 111);
         thread::sleep(Duration::from_millis(500));
+        // If Delete reached the focused element rather than the Stage's binding: "Delete
+        // selection", as the edit panel's General tab and the palette's /selection/delete run it
+        // (`World::stage_command`, EL-36).
+        let dialog = started.elements.iter().find(|e| e.kind == lince_tools_workspace::Kind::DeleteDialog).map(|e| e.item);
+        let by_key = dialog.is_some() && keyboard_focus(&mut ctl) == dialog;
+        if !by_key && let Some(poster) = &content_poster {
+            poster.post(|w: &mut lince_content::world::World| w.stage_command(lince_wire::screen::command::DELETE_SELECTION));
+            thread::sleep(Duration::from_millis(500));
+        }
+        let dialog_shown = dialog.is_some() && keyboard_focus(&mut ctl) == dialog;
         press_key(&mut ctl, 0xff09, 15);
         thread::sleep(Duration::from_millis(150));
         let mut keys = vec!["Delete", "Tab", "Return"];
@@ -1406,8 +1466,9 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
             press_key(&mut ctl, 0x20, 57);
             saved(&pushed);
         }
+        step(&mut ctl, StageCtl::EditMode { on: false });
         phases.push(Phase { name: "element removal", start, end: now() });
-        elements_removed = Some(serde_json::json!({ "keys": keys, "batches_saved": pushed.load(Ordering::Relaxed) - before }));
+        elements_removed = Some(serde_json::json!({ "selected_by": "edit mode, a press on its body between its controls", "keyboard_when_selected": focus_selected, "dialog_by": if by_key { "Delete key" } else { "Delete selection (the Stage command)" }, "dialog_has_keyboard": dialog_shown, "keys": keys, "batches_saved": pushed.load(Ordering::Relaxed) - before }));
     }
     if !hold.is_zero() {
         let before = ProcSample::take();
@@ -1716,6 +1777,23 @@ fn toggle_at(centre: [f64; 2], size: [f32; 2]) -> [f64; 2] {
     use lince_tools_workspace::toolbar::{CONTROL_H, EDIT_W, PAD};
     let (left, bottom) = (centre[0] - f64::from(size[0]) / 2.0, centre[1] + f64::from(size[1]) / 2.0);
     [left + f64::from(PAD + EDIT_W / 2.0), bottom - f64::from(PAD + CONTROL_H / 2.0)]
+}
+
+/// A point of the toolbar's body (box: centre, size) between its Edit toggle and its next control,
+/// at the row's middle height: in edit mode a press there selects and moves the toolbar (its box is
+/// its body in edit mode only, stage DS-38); outside edit mode it passes through.
+fn body_gap(centre: [f64; 2], size: [f32; 2]) -> [f64; 2] {
+    use lince_tools_workspace::toolbar::{EDIT_W, PAD, ROW_H};
+    let (left, bottom) = (centre[0] - f64::from(size[0]) / 2.0, centre[1] + f64::from(size[1]) / 2.0);
+    [left + f64::from(PAD + EDIT_W) + 3.0, bottom - f64::from(ROW_H) / 2.0]
+}
+
+/// The item that has the keyboard, as the Stage has it.
+fn keyboard_focus(ctl: &mut lince_wire::Sender<StageCtl>) -> Option<u32> {
+    let (reply, answer) = mpsc::channel();
+    ctl.send(StageCtl::HitProbe { item: 0, reply });
+    ctl.flush();
+    answer.recv_timeout(Duration::from_secs(1)).ok().and_then(|p| p.focus_item)
 }
 
 /// Whether item `item` is drawn from Content's rows on the first output: it has a hit map from a

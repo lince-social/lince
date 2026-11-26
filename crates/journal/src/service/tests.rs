@@ -85,6 +85,34 @@ fn two_senders_from_two_threads() {
 }
 
 #[test]
+fn a_read_sees_what_was_pushed_before_it_on_any_queue() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (journal, _, mut senders) = Journal::open(dir.path(), quick()).expect("open");
+    let mut rng = Rng::new(7);
+    let mut live = Scene::new();
+    // Batches on one queue (each depends on the ones before it), then a read on the other: it is
+    // answered once every batch drained with it is applied, so it sees them all.
+    for g in 1..=50u64 {
+        senders[1].push(random_batch(&mut rng, &mut live, g));
+    }
+    while !senders[1].pump() {
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let seen = senders[0].read_scene().recv_timeout(Duration::from_secs(5)).expect("the scene");
+    assert_eq!(seen, live);
+    // And a read on the same queue after more batches sees those too.
+    for g in 51..=60u64 {
+        senders[1].push(random_batch(&mut rng, &mut live, g));
+    }
+    while !senders[1].pump() {
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(senders[1].read_scene().recv_timeout(Duration::from_secs(5)).expect("the scene"), live);
+    drop(senders);
+    journal.close();
+}
+
+#[test]
 fn a_flush_is_acknowledged() {
     let dir = tempfile::tempdir().expect("temp dir");
     let (journal, _, mut senders) = Journal::open(dir.path(), quick()).expect("open");

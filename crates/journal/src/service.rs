@@ -16,6 +16,7 @@ use std::thread::{self, JoinHandle, Thread};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::core::{Cleanup, Config, JournalCore, Nanos, SnapshotJob, Stats, SyncTask};
+use lince_scene::Scene;
 use lince_scene::op::{ApplyError, Batch, UndoGroup};
 use crate::recover::Recovered;
 use crate::storage::{DirStorage, Storage};
@@ -40,6 +41,8 @@ enum Msg {
     Batch(Batch),
     Flush { token: u64, waiter: Option<Thread> },
     Snapshot,
+    /// A copy of the saved scene, answered once the batches drained with it are applied.
+    Read(mpsc::Sender<Scene>),
 }
 
 /// Something the owner of the journal should know.
@@ -171,6 +174,17 @@ impl Sender {
     /// Asks for a snapshot now rather than at the autosave interval.
     pub fn request_snapshot(&mut self) {
         self.send(Msg::Snapshot);
+    }
+
+    /// Asks for a copy of the saved scene as the journal holds it once it has applied everything
+    /// this sender pushed before, and what the other senders' queues held when it took this
+    /// request. The journal clones it on its own thread; the answer comes on the receiver. For a
+    /// tool that reads the scene off the interaction threads (a custom Castle's capture), never
+    /// for a frame path.
+    pub fn read_scene(&mut self) -> mpsc::Receiver<Scene> {
+        let (tx, rx) = mpsc::channel();
+        self.send(Msg::Read(tx));
+        rx
     }
 }
 
@@ -394,6 +408,7 @@ fn run<S: Storage>(mut core: JournalCore<S>, mut lanes: Vec<Lane>, mut events: r
         coalesce(&mut drained);
         let (t, wall) = (now(), wall_ms());
         let mut flushes = Vec::new();
+        let mut reads = Vec::new();
         for (lane, msg) in drained.drain(..) {
             match msg {
                 Msg::Batch(batch) => {
@@ -407,7 +422,12 @@ fn run<S: Storage>(mut core: JournalCore<S>, mut lanes: Vec<Lane>, mut events: r
                 }
                 Msg::Flush { token, waiter } => flushes.push((lane, token, waiter)),
                 Msg::Snapshot => want_snapshot = true,
+                Msg::Read(tx) => reads.push(tx),
             }
+        }
+        // Reads see every batch drained with them, whichever queue it came by.
+        for tx in reads {
+            let _ = tx.send(core.scene().clone());
         }
         if !flushes.is_empty() {
             // A flush waits for a sync that covers everything its sender pushed before it.

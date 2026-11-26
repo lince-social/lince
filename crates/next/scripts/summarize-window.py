@@ -58,7 +58,7 @@ def get(d, *path):
 
 for variant, rs in sorted(runs.items()):
     print(f"## {variant} ({len(rs)} runs)")
-    for key in ("first_frame_ms", "scene_shown_ms", "elements_live_ms", "cell_open_ms", "cards_shown_ms", "first_live_content_ms"):
+    for key in ("first_frame_ms", "first_presented_ms", "scene_shown_ms", "content_started_ms", "elements_live_ms", "cell_open_ms", "cards_shown_ms", "first_live_content_ms"):
         if any(get(r, "startup", key) is not None for r in rs):
             print(f"  startup {key}: {spread([get(r, 'startup', key) for r in rs], 0)}")
     if any(get(r, "rest", "after_shown_ms") is not None for r in rs):
@@ -99,6 +99,9 @@ for variant, rs in sorted(runs.items()):
             echo.sort()
             print(f"  terminal key→echo on screen: n {len(echo)}, p50 {statistics.median(echo):.1f} ms, p95 {echo[int(0.95 * (len(echo) - 1))]:.1f} ms, max {echo[-1]:.1f} ms; missing {sum(1 for r in rs for x in (get(r, 'terminal', 'echo_ms') or []) if x is None)}")
         print(f"  terminal flood (seq 1 100000): {spread([get(r, 'terminal', 'flood_ms') for r in rs], 0)} ms, CPU {spread([get(r, 'terminal', 'flood_cpu', 'cpu_ms_per_s') for r in rs], 0)} ms/s")
+    if any(r.get("images") for r in rs):
+        print(f"  images: landed {spread([get(r, 'images', 'landed') for r in rs], 0)} of {spread([get(r, 'images', 'pictures') for r in rs], 0)} "
+              f"in {spread([get(r, 'images', 'landed_ms') for r in rs], 0)} ms, failed {spread([get(r, 'images', 'failed') for r in rs], 0)}")
     for key in ("hold_cpu", "pan_cpu"):
         if any(r.get(key) for r in rs):
             print(f"  {key}: CPU {spread([get(r, key, 'cpu_ms_per_s') for r in rs], 1)} ms/s, wakeups {spread([get(r, key, 'wakeups_per_s') for r in rs], 0)}/s")

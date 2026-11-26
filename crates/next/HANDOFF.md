@@ -10,12 +10,12 @@ program); this file does not repeat them.
 Owned paths: `crates/next` (except `src/adapter/**`, the Backend workstream's since 24
 November; its section is below), `crates/journal`, `crates/scene`.
 
-## State (25 November)
+## State (26 November)
 
 | Part | Built | Tested | Measured |
 | --- | --- | --- | --- |
 | Saved scene (`crates/scene`) | yes, with Member overrides of derived cards (J-22), and pins with offsets, visibility rules and layers for any placement (J-23) | 17 tests | — |
-| Journal (`crates/journal`) | yes: framed ops, 50 ms durability, snapshots, recovery, undo receipts; the placement's second layout under new tags (J-23) | 31 tests (+1 ignored); SIGKILL loses ≤ 0.12 ms of committed work (load 7–15) | fdatasync under build load: mean 26 ms, max 885 ms |
+| Journal (`crates/journal`) | yes: framed ops, 50 ms durability, snapshots, recovery, undo receipts; the placement's second layout under new tags (J-23); `Sender::read_scene` (a copy made on the journal's thread, P-37); setting values nested at most 32 lists deep | 33 tests (+1 ignored); SIGKILL loses ≤ 0.12 ms of committed work (load 7–15) | fdatasync under build load: mean 26 ms, max 885 ms |
 | Backend adapter (`src/adapter`) | yes: the Backend's revisioned rows translated for Content's bus; scalar edits journaled | adapter tests against the backend's own `Feed`; headless check: 6,012 fields equal to a fresh snapshot | headless, debug backend under load (not gate figures) |
 | Tools (`src/tools.rs`) | yes: tools installed; the relation Area declared a Protein Area, its cards from the Area's saved card definition | 2 tests | — |
 | AccessKit thread (`src/access.rs`) | yes | 2 tests | tree of ~1,100–1,400 nodes |
@@ -26,6 +26,9 @@ November; its section is below), `crates/journal`, `crates/scene`.
 | Terminal (`window.rs`, P-33) | yes: sessions start their program through the Backend's `adapter::terminal`; a monospace face | — | `VARIANTS=terminal` (round 3) |
 | Programs' fullscreen (`src/programs.rs`) | yes: a program's fullscreen request fills the output above the pinned controls | — | — |
 | Thread priorities (`src/priority.rs`, `src/backend.rs`) | yes (P-28): raised where granted, else the backend lowered by 10 from the process's own nice value | 2 tests | being measured with the backend busy |
+| Runtime placements (`src/adding.rs`, P-36) | yes: the Program's Stage extension `Ext` (wraps the Compositor) places what the user adds at the view's centre with new persistent ids, journals it through the Stage's own sink lane (`SharedSink`), and has Content declare it; earlier additions restored before the first frame | unit tests; a null-Stage test (store item and Castle placed, saved, declared, restored after a restart) | — |
+| Store and declarations (`src/store.rs`) | yes: the store's catalogue (a composition at 1,000 × 900, CC11; the Custom Castles library; the Organ), `Op::AddItem`, the Organ's Add, `store::declare` from the World extension `Placing` | in the null-Stage test | — |
+| Custom Castles (`src/castles.rs`, P-37) | yes: Content's outbox drained; capture (items, linked Areas, layout children, group families; ≤ 256), files in `<data>/custom-castles` (journal snapshot format; 4 MiB, 256 files, 32 MiB), Add with new ids, answers through the poster, on a `castles` thread that sleeps until asked | 7 unit tests and the null-Stage test | — |
 
 Figures under the lock, g1 (25 November; `target/next-runs/g1`; lince-next @f1c46a03, the
 graph path, debug backend, frame path at opt-level 3, in its own scope (P-29) at nice 5; Niri
@@ -85,25 +88,63 @@ tests 289 pass in 22 binaries (23:25, covering the Stage's `dyn_watch`).
 - Terminal and editor (`VARIANTS="terminal editor"`): `target/next-runs/r3-te`.
 - The graph path and H1 with the debug backend: `target/next-runs/r3-debug`.
 
+### Round 4 (26 November)
+
+Conditions: the HDMI output was disconnected, so every window ran on the laptop panel (eDP-1,
+1366 × 768 at 60.06 Hz; the window 1366 × 740), in the scope (P-29), at nice 5; the fast build is
+`target/next-runs/bin/lince-next-fast-r4` (built 00:29–00:55 from 178e9ebe plus the working tree,
+which then held Dynamics' mid-edit pre-layout: its graph-layout figures are not Dynamics' own;
+`main` asked for a rebuild after Dynamics commits). From now on `build-measure.sh build` writes
+the tree it starts from beside the binary (`lince-next.tree.txt`).
+
+- **The elements-live figure was the harness** (`check-elements.sh`, fast build, 01:01–01:12, not
+  quiet: the Compositor's lince-next test build compiled; `target/next-runs/r4-elements`): elements
+  live 1–19 ms after the first presented frame in every run — runs 2–4: first frame 341–367 ms,
+  first presented 349–386 ms, elements live 368–387 ms; the cold first run 744 / 771 / 790 ms.
+  At 23:00 the window had not been shown (first presented was not recorded then). Content starts at
+  329–355 ms; with the optimised backend the Cell opens in 367–410 ms (debug: 0.81–1.17 s). Every
+  pinned element was where its saved pin puts it after each restart; the toolbar moved 240, −160
+  and back (one batch each). The removal now goes the user's way with EDIT_BODY — the Edit toggle,
+  a press on the toolbar's body between its controls (selected), Delete: after the press nobody
+  held the keyboard, so Delete reached the Stage's binding and opened the dialog (Tab, Return: one
+  batch); the toolbar stayed removed after a restart (7 elements).
+- **Idle at true rest** (`main` asked after the Compositor's 12 s hold showed 20–25 ms/s; fast
+  build, 02:04–02:07, quiet; `target/next-runs/r4-idle`): the cards run's idle phase, 5 s after the
+  rest watch reported rest: 0.73 ms/s and 3 wakeups/s in all — the measuring main thread 0.64 ms/s
+  with no wakeup, the backend 0.05 ms/s (1/s), `blocking-1` 0.04 ms/s (2/s); every frontend thread
+  (stage, content, dynamics, present0, watchdog, journal, and the nested host's readers `wl-tap`,
+  `wl-seat`, winit's `pump_events`) did nothing. 40 s holds started at start-up: 8.3–8.4 ms/s and
+  52 wakeups/s with or without `--compositor`, all of it the start-up layout settle (about 2.8 s:
+  dynamics 5.3 ms/s, stage 1.7, the readers 7–8/s each over the 40 s); the Compositor's 12 s hold
+  overlapped that settle. A hold meant as "at rest" must start after the rest watch's last change
+  to rest.
+- **Rest after a drag: 15.4 s** in the same cards run (2.8 s after the cards show; session D's 2.3–2.6
+  s after a drag): Dynamics could not reproduce it on its committed code (1.63–1.72 s in a bench
+  that mirrors the run) — most likely its mid-edit pre-layout in this binary. To rerun with a fresh
+  fast build and `LINCE_DYNAMICS_TRACE=1` (its per-second trace in each run's `.err`).
+
 Earlier, m2 (24 November, stand-in layout): first frame 515 ms, local echo p95 18.3 ms, H3 pan
 GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
 (`--profile fast`).
 
 ## Uncommitted or half-done
 
-- Round 3 (25 November, evening) is committed: the default elements (P-31), Content and the Cell
-  started with the window (P-32), the terminal's registration (P-33), void phases and the told rest
-  watch (P-34, with the Stage's `dyn_watch`), programs' fullscreen, the workload scenarios (P-35)
-  and their scripts. Measured so far: the restart check and the native programs (see "Round 3");
-  not yet: the terminal, editor and images windows, the graph path and H1 again, the programs
-  inside lince-next, and the optimised backend (`--profile fast` not built yet).
+- Round 4's code is committed: runtime placements (P-36: `adding.rs`, `store.rs`), custom Castles
+  (P-37: `castles.rs`), the journal's `read_scene` and value depth, the elements check's removal by
+  EDIT_BODY, the build's tree record. Not committed, in the working tree: the lines of `window.rs`
+  that fill the Compositor's `Programs::file_grants()` slot when the Cell opens, and the removal of
+  that method's `allow(dead_code)` in `programs.rs` — both need the Compositor's uncommitted
+  DS-43 glue in `programs.rs`; commit them with it or right after it.
+- Measured in round 4: the elements check and idle at rest (fast build). Not yet: the workload set
+  with a clean fast build (the first one held Dynamics' mid-edit tree), the programs inside
+  lince-next, the debug-backend runs — "Next steps" 1.
+- Clippy of lince-next does not run now: `cargo clippy` replaces the compiler wrapper, and the
+  engine's file-sync future needs `-Zhigher-ranked-assumptions` (the wrapper's flag). lince-next
+  builds with warnings denied and none appear.
 - Removing an element: the Program carries out the deletion dialog's `DeleteItems` at the end
   of each Content turn as `World::remove` (`elements::carry_out`, closing a removed terminal's
   session); the Stage saves the removal (DS-36). `lince_controls::screen::take()` (the tutorial's
   highlight) is not drained yet.
-- Images through Fetch: the "many images" workload is written (`--images N` over
-  `World::image_source`; `scripts/make-pictures.py N` writes the pictures under `cell/files/`);
-  `VARIANTS=images` measures it.
 
 ## Build, test, measure
 
@@ -173,6 +214,16 @@ owner's desktop runs at 0.
 - **Stage status**: `StageStatus::dyn_watch` (a thread unparked when `dyn_awake` changes; the rest
   watch), `set_dyn_awake`.
 - **Terminal**: `Tools::sessions.set_on_open` → `adapter::terminal::start` (the Backend's).
+- **Runtime placements** (P-36, `adding.rs`): `Adder::send(Request)` (from the Content thread or a
+  worker) and `Adder::pids(items, then)`; the Stage side is `Ext` (the Stage's extension, wrapping
+  `Programs`), `place` (also used to restore at start), `SharedSink` (the journal's sender shared by
+  the Stage's sink and the extension). The Stage's `view_camera` gives the centre.
+- **Store and declarations** (`store.rs`): `catalogue()` for `Model::store`, `add_item(w, kind)`,
+  `add(w, items)`, `declare(w, item, &NewItem)` with the World extension `Placing`,
+  `restorable(scene, ws, skip)`, `organ_drain` (the Organ's `Add`).
+- **Custom Castles** (P-37, `castles.rs`): `drain` (Content's outbox at turn end), `Worker`
+  (`Job::Save`, `Add`, `Delete`, `Refresh`), `capture`, `encode`/`decode`, `instantiate`, `Library`
+  (the directory and its limits), `journal_reader` (the journal's `Sender::read_scene`).
 
 ## Open questions and known issues
 
@@ -187,33 +238,50 @@ owner's desktop runs at 0.
 - The measured terminal runs `bash --noprofile --norc` until terminals are saved placements with
   their own command (P-33).
 - Clippy of lince-next must run with `--no-deps` (dependencies' lints are other workstreams').
+- The HDMI output was disconnected on 26 November: round 4's windows ran on the laptop panel
+  (1366 × 740 at 60.06 Hz), not on the 1920 × 1052 window of g1, g2 and round 3's first figures.
+- In edit mode the edit panel takes the keyboard when it opens (EM9). On the user's path of round
+  4 (the Edit toggle, then a press on the toolbar's body) nobody held the keyboard after the press,
+  so Delete reached the Stage's binding; if the panel held it, Delete would not. `main` queued for
+  Elements: the panel's key handler sends Delete through `World::stage_command(DELETE_SELECTION)`
+  when its focus is not in a text field. The elements check falls back to that command and says
+  which path opened the dialog.
 
 ## Next steps, in order
 
-1. The real-program workload set, three runs each, with the debug backend and with the optimised
-   one (`build-measure.sh build --profile fast`, binary in `target/next-backend/fast`):
-   `VARIANTS="cards h1"`, `VARIANTS="terminal editor"` (`scripts/measure-window.sh`), and the
-   programs' windows natively and inside lince-next (`scripts/programs.sh`: Firefox playing a
-   local 1080p60 video windowed and fullscreen, vkcube, several programs while the canvas pans;
-   at 60 Hz). Split each into sessions of at most 12 minutes under the lock.
-2. The other operations of the workspace tools (`Op::CreateWorkspace`, settings, bindings, the
-   tutorial) and the workspace model they read.
-3. `VARIANTS=images` (100 pictures through Fetch), three runs.
-4. Content's round-4 items for the Program (from `main`, 25 November, 23:40): `Kind::Composition`'s
-   default placement, 1,000 × 900 (where the Program places a new item of a kind, with
-   `Op::AddItem`); CC12, custom Castles: drain `components::castles::Castles::take_ops()` in the
-   turn-end hook (`Save { name, items }`: capture the items, the Areas they link, layout children
-   and group members, positions relative to the group's centre, written off the Content thread
-   into a Custom Castles directory inside the dev data directory — at most 4 MiB a file, 256
-   files, 32 MiB in all; `Add { file }`: place them at the camera's centre with new ids;
-   `Delete`, `Refresh`), answering through `World::poster()` with `castles.set_list` and
-   `castles.done`.
-5. World's typed scene additions (MaterialSpec, LightSpec, TerrainEffectSpec, model and splat
+1. A fresh fast build once Dynamics has committed (`main` says when), its tree recorded
+   (`lince-next.tree.txt`, copy it with the binary), then: the cards scenario with
+   `LINCE_DYNAMICS_TRACE=1`, 3 runs (rest after the drag, the trace path to `main`); the rest of the
+   real-program set, 3 runs each — `VARIANTS="cards h1"`, `VARIANTS="terminal editor images"`
+   (`scripts/measure-window.sh`), the programs inside lince-next and natively
+   (`scripts/programs.sh`: Firefox windowed and fullscreen playing the local 1080p60 video, vkcube)
+   — with the fast build and the debug one. `/tmp/program-measure-plan.sh` (not kept) chained them;
+   each script takes and releases the lock itself.
+2. File grants (shell's b0178abc, DS-42): each turn `Stage::take_file_gestures`; mint each path
+   (canonicalised) with `engine.file_grants.mint(path, mode, scope, origin, kept)`; answer
+   `Stage::file_granted(requester, grants)` (`source` is `token.source("")`, `name` the file's name
+   without folders) or `Stage::file_refused`; a drop on the canvas: `Stage::item_at(output, pos)`
+   says where it landed, read-only grants (`Origin::Dropped`) for the `file://` URIs. The folder
+   listing for Elements' picker: implement `lince_tools_workspace::picker::Folders` (`places`:
+   home, XDG dirs, `/`, mounted volumes; `list`: `read_dir` with metadata, following symlinks for
+   `folder`) and pass it in `Env { folders }` at `Workspace::install` — trusted Program code only
+   the built-in picker reaches (its module had not landed on 26 November, 02:30).
+3. The Compositor's DS-43 glue: `Programs::file_grants()` is filled in `window.rs` when the Cell
+   opens (in the working tree, uncommitted until the Compositor commits its `programs.rs`).
+4. In a spatial workspace with a World model: `Stage::set_colliders(world, Arc<Colliders>)` from
+   `Colliders::from_world`, as the H2 proof does (render's a8513d4e), so bodies and the camera
+   collide with the room.
+5. Translating the workspace tools' other operations (`Op::CreateWorkspace`, settings,
+   bindings, the tutorial) and the workspace model they read (`Model::workspaces`, settings,
+   licences, command table, bindings, lesson, Overview's items).
+6. Store kinds that need more than a kind: a terminal (its own session and command, P-33), a
+   Todo or Kanban (their queries), a code editor on a file picked through the interface's picker
+   (`editor.source` holds a grant's handle then, `05u` #40); the store's Castles group listing the
+   saved custom Castles (EM69).
+7. World's typed scene additions (MaterialSpec, LightSpec, TerrainEffectSpec, model and splat
    scale; codec tags as J-23 did; testkit): the exact fields are to come from the World
    workstream (its W-11, W-14, W-33, W-62 name the product types they follow).
-6. The workspace model for the Elements' tools (`Model::workspaces`, settings, store catalogue,
-   licences, command table, bindings, lesson, Overview's items) and translating its other `Op`s.
-7. Later: raising the Stage's threads once the owner grants `05u` #37 (P-28); restoring the
+8. Later: raising the Stage's threads once the owner grants `05u` #37 (P-28); restoring the
    daily workspaces' native items through the tools; the DRM host entry point.
 
 ## The backend adapter (`src/adapter/**`)

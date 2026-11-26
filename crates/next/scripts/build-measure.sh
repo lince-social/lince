@@ -29,4 +29,23 @@ export RUSTC_WORKSPACE_WRAPPER=$root/.agents/reports/interface-architecture/tool
 # workstream's, then for 60 s of its absence, and execs cargo.
 # PKG names another package built with the same settings (its tests share the frame path's
 # artifacts), for example PKG=lince-stage for the Stage's tests.
+#
+# A build records the tree it starts from beside the binary (`lince-next.tree.txt`: HEAD, the
+# dirty paths, a hash of the diff, the dirty crates), so a figure from a binary that includes
+# another workstream's uncommitted work points at its cause. Copy it with the binary.
+if [ "$sub" = build ]; then
+  profile=debug
+  prev=
+  for a in "$@"; do [ "$prev" = --profile ] && profile=$a; prev=$a; done
+  [ "$profile" = dev ] && profile=debug
+  mkdir -p "$CARGO_TARGET_DIR/$profile"
+  {
+    echo "started $(date -Iseconds)"
+    echo "head $(git -C "$root" rev-parse HEAD)"
+    echo "diff-sha256 $(git -C "$root" diff HEAD | sha256sum | cut -d' ' -f1)"
+    echo "dirty-crates $(git -C "$root" status --porcelain | sed -E 's/^.. //' | grep -oE '^crates/[^/]+' | sort -u | tr '\n' ' ')"
+    echo "status:"
+    git -C "$root" status --porcelain
+  } > "$CARGO_TARGET_DIR/$profile/lince-next.tree.txt" 2>/dev/null || true
+fi
 exec "$root/.agents/reports/interface-architecture/tools/cargo-guarded.sh" program "$sub" -p "${PKG:-lince-next}" "${opt[@]}" "$@"

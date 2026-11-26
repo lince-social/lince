@@ -210,8 +210,9 @@ pub fn workspace_rows(scene: &Scene, active: Pid) -> Vec<lince_tools_workspace::
 /// something ran (`World::on_turn_end`; never at rest): the deletion dialog's confirmed removal and
 /// a single item's removal become `World::remove` — Content frees the rows, the Stage hides the
 /// placements for good and saves the removal itself, one undo group (its DS-36) — after
-/// `closing` has let go of what the removed items held (a terminal's session). The other
-/// operations (workspaces, settings, bindings, the tutorial) wait for the workspace model.
+/// `closing` has let go of what the removed items held (a terminal's session). An item from the
+/// store is added at the centre of the view (P-36). The other operations (workspaces, settings,
+/// bindings, the tutorial) wait for the workspace model.
 pub fn carry_out(w: &mut World, tools: &Workspace, closing: Rc<dyn Fn(&[ItemId])>) {
     let model = tools.model();
     w.on_turn_end(Rc::new(move |w: &mut World| {
@@ -219,6 +220,10 @@ pub fn carry_out(w: &mut World, tools: &Workspace, closing: Rc<dyn Fn(&[ItemId])
             let items = match op {
                 Op::DeleteItems(items) => items,
                 Op::RemoveItem(item) => vec![item],
+                Op::AddItem { kind } => {
+                    crate::store::add_item(w, &kind);
+                    continue;
+                }
                 _ => continue,
             };
             closing(&items);

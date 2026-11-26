@@ -28,7 +28,13 @@ pub enum DecodeError {
     Varint,
     /// Bytes left over after a complete value.
     Trailing,
+    /// Setting values nested deeper than [`MAX_VALUE_DEPTH`] lists.
+    Depth,
 }
+
+/// The deepest nesting of lists in a setting value that decodes: a file from elsewhere (a custom
+/// Castle) cannot exhaust the reader's stack.
+pub const MAX_VALUE_DEPTH: usize = 32;
 
 impl fmt::Display for DecodeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -39,6 +45,7 @@ impl fmt::Display for DecodeError {
             DecodeError::Utf8 => f.write_str("text is not UTF-8"),
             DecodeError::Varint => f.write_str("integer too long"),
             DecodeError::Trailing => f.write_str("bytes after the value"),
+            DecodeError::Depth => f.write_str("values nested too deep"),
         }
     }
 }
@@ -878,20 +885,28 @@ impl Codec for Value {
         }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
-        Ok(match r.u8()? {
-            1 => Value::Bool(r.bool()?),
-            2 => Value::Int(r.ivar()?),
-            3 => Value::Float(r.f64()?),
-            4 => Value::Text(r.text()?),
-            5 => Value::Bytes(Arc::from(r.bytes()?)),
-            6 => Value::Pid(r.pid()?),
-            7 => {
-                let n = r.count(2)?;
-                Value::List((0..n).map(|_| Value::get(r)).collect::<Decoded<Arc<[Value]>>>()?)
-            }
-            tag => return Err(bad("value", tag)),
-        })
+        value_at(r, 0)
     }
+}
+
+/// A value inside `depth` lists.
+fn value_at(r: &mut Reader<'_>, depth: usize) -> Decoded<Value> {
+    Ok(match r.u8()? {
+        1 => Value::Bool(r.bool()?),
+        2 => Value::Int(r.ivar()?),
+        3 => Value::Float(r.f64()?),
+        4 => Value::Text(r.text()?),
+        5 => Value::Bytes(Arc::from(r.bytes()?)),
+        6 => Value::Pid(r.pid()?),
+        7 => {
+            if depth >= MAX_VALUE_DEPTH {
+                return Err(DecodeError::Depth);
+            }
+            let n = r.count(2)?;
+            Value::List((0..n).map(|_| value_at(r, depth + 1)).collect::<Decoded<Arc<[Value]>>>()?)
+        }
+        tag => return Err(bad("value", tag)),
+    })
 }
 
 // ── ops ──────────────────────────────────────────────────────────────────────────────────────
@@ -1188,6 +1203,25 @@ impl Codec for Entry {
 mod tests {
     use super::*;
     use crate::testkit::{Rng, random_op, seed_scene};
+
+    #[test]
+    fn nested_values_stop_at_their_depth() {
+        let nest = |levels: usize| (0..levels).fold(Value::Int(1), |v, _| Value::List(Arc::from(vec![v])));
+        let encode = |v: &Value| {
+            let mut buf = Vec::new();
+            Writer { buf: &mut buf }.put(v);
+            buf
+        };
+        let ok = nest(MAX_VALUE_DEPTH);
+        assert_eq!(Reader::new(&encode(&ok)).get::<Value>(), Ok(ok));
+        assert_eq!(Reader::new(&encode(&nest(MAX_VALUE_DEPTH + 1))).get::<Value>(), Err(DecodeError::Depth));
+        // A hostile file: a million list tags, each holding one more, fails without recursing.
+        let mut deep = Vec::new();
+        for _ in 0..1_000_000 {
+            deep.extend_from_slice(&[7, 1]);
+        }
+        assert_eq!(Reader::new(&deep).get::<Value>(), Err(DecodeError::Depth));
+    }
 
     #[test]
     fn integers_round_trip() {

@@ -1,0 +1,402 @@
+//! What the user adds at runtime and how Content learns of it (P-36): the store's catalogue on the
+//! new core (EM69–EM70), each kind with its default size — a composition 1,000 × 900 (CC11) — and
+//! `Op::AddItem` adding one at the centre of the view; the Organ library's Add (a composition
+//! from a saved component); and the declaration of any added or restored placement: its builder
+//! from its kind and settings (a native tool, a default element, a Protein Area, a code editor on
+//! a granted file).
+//!
+//! The Program's tools live in Content's World as an extension ([`Placing`]), so code that has
+//! only the World (a request's `done`, run through Content's poster) declares with them.
+
+use std::rc::Rc;
+use std::sync::Arc;
+
+use lince_components::composition::{self, CompositionDef};
+use lince_components::editor;
+use lince_components::organ::{OrganDef, OrganOp};
+use lince_components::{Kind, Tools};
+use lince_content::vocab::ItemId;
+use lince_content::world::World;
+use lince_scene::{Content, Pid, Scene, Text, Value};
+use std::collections::BTreeSet;
+use lince_tools_workspace::Workspace;
+use lince_tools_workspace::model::{StoreGroup, StoreKind};
+
+use crate::adding::{self, Adder, NewItem, Request};
+
+/// The setting that holds a composition's document.
+pub const COMPOSITION_BODY: &str = "composition.body";
+/// The setting that names a code editor's file: a source the Backend reads through a grant
+/// (`files/<path>` inside Lince's files for now; a picked file's handle later, `05u` #40).
+pub const EDITOR_SOURCE: &str = "editor.source";
+/// The code editor's text size.
+const EDITOR_SIZE: f32 = 14.0;
+
+/// A kind the store offers.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Entry {
+    /// The saved scene's native kind (`Content::Native`), given back in `Op::AddItem`.
+    pub kind: &'static str,
+    pub name: &'static str,
+    pub description: &'static str,
+    /// Logical px.
+    pub size: [f32; 2],
+    pub group: StoreGroup,
+}
+
+/// The kinds the Program builds on the new core and adds from the store. Sizes: a composition
+/// 1,000 × 900 (CC11); panel kinds 520 × 540 (EM70).
+pub const KINDS: [Entry; 3] = [
+    Entry { kind: "composition", name: "Composition", description: "A component of parts, their settings and event bindings", size: [1_000.0, 900.0], group: StoreGroup::Castles },
+    Entry { kind: "castles", name: "Custom Castles", description: "Save the selection under a name, then add it again anywhere", size: [520.0, 540.0], group: StoreGroup::Castles },
+    Entry { kind: "organ", name: "Organ", description: "The components you saved, to inspect and add", size: [520.0, 540.0], group: StoreGroup::Sands },
+];
+
+/// The store's catalogue as the edit panel lists it.
+pub fn catalogue() -> Vec<StoreKind> {
+    KINDS.iter().map(|e| StoreKind { kind: Arc::from(e.kind), name: Arc::from(e.name), description: Arc::from(e.description), size: e.size, group: e.group }).collect()
+}
+
+/// A new composition's document: one line of text, valid by construction.
+pub fn starter_composition() -> Arc<str> {
+    let doc = composition::Document {
+        format: composition::FORMAT.to_string(),
+        composition: composition::Composition {
+            name: "Composition".into(),
+            parts: vec![composition::Part {
+                settings: Default::default(),
+                id: "title".into(),
+                position: [24, 24],
+                size: [480, 40],
+                component: composition::Component::Text { text: "A new composition: add parts in the edit panel".into() },
+                events: Vec::new(),
+            }],
+            origin: None,
+        },
+    };
+    Arc::from(serde_json::to_string(&doc).unwrap_or_default())
+}
+
+/// The settings a new item of `kind` starts with.
+fn starting_settings(kind: &str) -> Vec<(Text, Value)> {
+    match kind {
+        "composition" => vec![(Text::from(COMPOSITION_BODY), Value::Text(Text::from(&*starter_composition())))],
+        _ => Vec::new(),
+    }
+}
+
+/// The Program's tools in Content's World, for declarations made with only the World.
+pub struct Placing {
+    pub tools: Tools,
+    pub workspace: Workspace,
+    /// The Stage workspace of the canvas (the elements' toolbar follows its zoom).
+    pub canvas: u8,
+    /// Where additions go, and the view whose centre they start from.
+    pub adder: Option<Adder>,
+    pub view: u32,
+}
+
+impl std::fmt::Debug for Placing {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Placing").field("canvas", &self.canvas).field("view", &self.view).finish_non_exhaustive()
+    }
+}
+
+/// The text of setting `key` among `settings`.
+fn text_setting<'a>(settings: &'a [(Text, Value)], key: &str) -> Option<&'a str> {
+    settings.iter().find(|(k, _)| &**k == key).and_then(|(_, v)| if let Value::Text(t) = v { Some(&**t) } else { None })
+}
+
+/// The tool a native kind is built with, from its settings; `None` for a kind the Program does
+/// not build (it shows as its summary).
+fn tool_kind(w: &mut World, kind: &str, settings: &[(Text, Value)]) -> Option<Kind> {
+    Some(match kind {
+        "composition" => Kind::Composition(CompositionDef { body: Arc::from(text_setting(settings, COMPOSITION_BODY).map_or_else(|| starter_composition().to_string(), str::to_string)) }),
+        "castles" => Kind::Castles,
+        "organ" => Kind::Organ(OrganDef { sub: w.own_sub() }),
+        _ => return None,
+    })
+}
+
+/// Declares an added or restored placement shown by item `item`: a default element with the
+/// workspace tools, a native tool with its kind, a Protein Area from its settings (its own
+/// subscription); anything else shows as its summary. A member of an Area needs nothing: the
+/// Stage bound it to its row, and the Area's cards are Content's.
+pub fn declare(w: &mut World, item: ItemId, n: &NewItem) {
+    let Some(p) = w.ext::<Placing>() else { return };
+    let title = n.placement.summary.title.to_string();
+    match &n.placement.content {
+        Content::Native { kind } if &**kind == "editor" => {
+            // A file in the code editor (C-92): opened through its grant, saved back with Ctrl+S
+            // only if it did not change on disk since it was read.
+            if let Some(source) = text_setting(&n.settings, EDITOR_SOURCE) {
+                let syntax = if source.ends_with(".rs") { editor::Syntax::Rust } else { editor::Syntax::Plain };
+                let def = editor::EditorDef { doc: Arc::from(source), text: Arc::from(""), syntax, tab: 4, face: w.mono_face, size: EDITOR_SIZE };
+                let doc = p.tools.docs.open_file(w, &def, Arc::from(source));
+                w.add_item(item, &title, editor::editor(doc, def.face, def.size));
+            }
+        }
+        Content::Native { kind } => {
+            if let Some(k) = crate::elements::kind_of(kind) {
+                p.workspace.declare(w, item, k, &title, p.canvas);
+            } else if let Some(k) = tool_kind(w, kind, &n.settings) {
+                p.tools.declare(w, item, &title, k);
+            }
+        }
+        Content::Area => {
+            let sub = w.own_sub();
+            if let Some(def) = crate::tools::protein_def_of(&title, |key| n.settings.iter().find(|(k, _)| &**k == key).map(|(_, v)| v), sub, crate::fixtures::CARD) {
+                p.tools.declare(w, item, &title, Kind::ProteinArea(def));
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Adds one item of the store's `kind` at the centre of the view, as one user action; false for a
+/// kind the store does not offer.
+pub fn add_item(w: &mut World, kind: &str) -> bool {
+    let Some(e) = KINDS.iter().find(|e| e.kind == kind) else { return false };
+    let n = NewItem { placement: adding::new_placement(Content::Native { kind: Text::from(e.kind) }, [0.0, 0.0], e.size, e.name), area: None, settings: starting_settings(e.kind) };
+    add(w, vec![n])
+}
+
+/// Adds `items` at the centre of the view through the Stage thread; Content declares each once it
+/// is placed.
+pub fn add(w: &mut World, items: Vec<NewItem>) -> bool {
+    let Some(p) = w.ext::<Placing>() else { return false };
+    let Some(adder) = p.adder.clone() else { return false };
+    let kept = items.clone();
+    adder.send(Request {
+        items,
+        groups: Vec::new(),
+        view: p.view,
+        poster: w.poster(),
+        done: Box::new(move |w: &mut World, ids: &[Option<ItemId>]| {
+            for (n, id) in kept.iter().zip(ids) {
+                if let Some(item) = *id {
+                    declare(w, item, n);
+                }
+            }
+        }),
+    })
+}
+
+/// The placements of workspace `ws` restored through the additions' path (P-36), bottom to top:
+/// native items of the kinds the store adds, Protein Areas other than `skip` (the relation Area,
+/// placed its own way with the default elements) and those Areas' saved members. Positions are
+/// where they were saved: place them from the origin.
+pub fn restorable(scene: &Scene, ws: Pid, skip: Pid) -> Vec<NewItem> {
+    let Some(w) = scene.workspaces.get(&ws) else { return Vec::new() };
+    let protein = |pid: Pid| pid != skip && matches!(scene.settings.get(&(pid, Text::from("area.protein"))), Some(Value::Text(_)));
+    let areas: BTreeSet<Pid> = w.z_order.iter().copied().filter(|pid| scene.areas.contains_key(pid) && protein(*pid)).collect();
+    w.z_order
+        .iter()
+        .filter_map(|pid| scene.placements.get(pid))
+        .filter(|p| match &p.content {
+            Content::Native { kind } => KINDS.iter().any(|e| e.kind == &**kind) || (&**kind == "editor" && scene.settings.contains_key(&(p.pid, Text::from(EDITOR_SOURCE)))),
+            Content::Area => areas.contains(&p.pid),
+            Content::Member { owner, .. } => areas.contains(owner),
+            _ => false,
+        })
+        .map(|p| NewItem { placement: p.clone(), area: scene.areas.get(&p.pid).cloned(), settings: scene.settings_of(p.pid).map(|(k, v)| (k.clone(), v.clone())).collect() })
+        .collect()
+}
+
+/// Carries out the Organ library's outbox at the end of each Content turn: Add places a
+/// composition item with the component's document (CC13 through P-36).
+pub fn organ_drain(w: &mut World, organ: Rc<lince_components::organ::Organ>) {
+    w.on_turn_end(Rc::new(move |w: &mut World| {
+        for op in organ.take_ops() {
+            match op {
+                OrganOp::Add { name, body } => {
+                    let e = KINDS[0];
+                    let n = NewItem {
+                        placement: adding::new_placement(Content::Native { kind: Text::from(e.kind) }, [0.0, 0.0], e.size, &name),
+                        area: None,
+                        settings: vec![(Text::from(COMPOSITION_BODY), Value::Text(Text::from(&*body)))],
+                    };
+                    add(w, vec![n]);
+                }
+            }
+        }
+    }));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_composition_takes_its_default_size_and_a_valid_document() {
+        let e = KINDS.iter().find(|e| e.kind == "composition").expect("the store offers compositions");
+        assert_eq!(e.size, [1_000.0, 900.0], "CC11");
+        let doc: composition::Document = serde_json::from_str(&starter_composition()).expect("the starter document parses");
+        assert_eq!(doc.format, composition::FORMAT);
+        assert_eq!(doc.composition.parts.len(), 1);
+        assert!(catalogue().iter().all(|k| KINDS.iter().any(|e| &*k.kind == e.kind && k.size == e.size)));
+        // Content's own check, as its worker runs it on a placed composition.
+        assert!(composition::decode(&starter_composition()).is_ok());
+    }
+
+    /// The batches the Stage and the extension save, for the test thread.
+    struct ToTest(std::sync::mpsc::Sender<lince_scene::Batch>);
+
+    impl lince_scene::BatchSink for ToTest {
+        fn push(&mut self, batch: lince_scene::Batch) {
+            let _ = self.0.send(batch);
+        }
+        fn pump(&mut self) -> bool {
+            true
+        }
+    }
+
+    /// Every item the Stage holds with a box: (item, centre, size).
+    fn boxes(stage: &mut lince_stage::harness::StageHandle) -> Vec<(ItemId, [f64; 2], [f32; 2])> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        for item in 0..512 {
+            stage.send(lince_stage::stage::proto::StageCtl::ItemBox { item, reply: tx.clone() });
+        }
+        (0..512).filter_map(|item| rx.recv_timeout(std::time::Duration::from_secs(2)).ok().flatten().map(|(c, n)| (item, c, n))).collect()
+    }
+
+    fn added(batch: &lince_scene::Batch) -> Vec<lince_scene::Placement> {
+        batch.ops.iter().filter_map(|op| if let lince_scene::SceneOp::AddPlacement(np) = op { Some(np.placement.clone()) } else { None }).collect()
+    }
+
+    /// P-36 and P-37 on the real Stage (null host, 800 × 480, the camera at (300, −200)) with
+    /// Content: a composition from the store is placed at the camera's centre at 1,000 × 900 with a
+    /// new persistent id, saved in one batch of the Program's undo range and declared in Content;
+    /// saved as a Castle by the worker and added again, it comes back with a new id, as one more
+    /// batch, and declared; restoring the saved scene after a restart places both where they were.
+    #[test]
+    fn a_store_item_and_a_castle_are_placed_saved_declared_and_restored() {
+        use crate::adding::{Ext, SharedSink};
+        use lince_scene::{NewWorkspace, SceneOp, Workspace as SavedWorkspace};
+        use std::time::Duration;
+        let mut scene = Scene::new();
+        let ws = Pid::generate();
+        scene.apply(&SceneOp::AddWorkspace(Box::new(NewWorkspace { workspace: SavedWorkspace::new(ws, "Canvas", 0), settings: Vec::new() }))).expect("a workspace");
+        let start = |scene: &Scene| {
+            let fonts = lince_stage::text::font::ui_font_db().expect("fonts");
+            let (stage_ends, content_ends, dynamics) = lince_wire::channels().expect("rings");
+            let cfg = lince_stage::harness::NullStageConfig { fonts: Some(fonts.clone()), ..Default::default() };
+            let (tx, batches) = std::sync::mpsc::channel();
+            let restored = restorable(scene, ws, Pid::NIL);
+            let restoring = restored.clone();
+            let (stage, grants, (adder, placed)) = lince_stage::harness::spawn_null_with(cfg, stage_ends, move |s| {
+                let canvas = s.add_workspace();
+                let v = s.add_view(0, canvas);
+                s.set_camera(v, [300.0, -200.0], 1.0);
+                s.set_workspace_pid(canvas, ws);
+                let sink = SharedSink::new(Box::new(ToTest(tx)));
+                s.set_batch_sink(Box::new(sink.clone()));
+                let placed = crate::adding::place(s, canvas, [0.0, 0.0], &restoring);
+                let (ext, adder) = Ext::new(None, canvas, ws, Some(sink)).expect("the extension");
+                ((adder, placed), ext)
+            })
+            .expect("the null host starts");
+            (stage, grants, adder, placed, restored, content_ends, batches, dynamics, fonts)
+        };
+
+        let (mut stage, grants, adder, _, _, content_ends, batches, _dyn, fonts) = start(&scene);
+        let (go_tx, go_rx) = std::sync::mpsc::channel::<Box<dyn FnOnce(&mut World) + Send>>();
+        let dir = tempfile::tempdir().expect("temp dir");
+        let library = crate::castles::Library::new(dir.path());
+        let shared_scene: std::sync::Arc<std::sync::Mutex<Scene>> = std::sync::Arc::new(std::sync::Mutex::new(scene.clone()));
+        let read_from = shared_scene.clone();
+        let worker_adder = adder.clone();
+        let (declared_tx, declared) = std::sync::mpsc::channel::<usize>();
+        let content = std::thread::spawn(move || {
+            let mut c = lince_content::content::Content::new(grants, fonts).expect("content");
+            let tools = Tools::install(&mut c.w);
+            let workspace = Workspace::install(&mut c.w, lince_tools_workspace::Env::default());
+            c.w.set_ext(Rc::new(Placing { tools, workspace, canvas: 0, adder: Some(adder), view: 0 }));
+            let worker = crate::castles::Worker::spawn(
+                library,
+                Box::new(move || read_from.lock().ok().map(|s| s.clone())),
+                worker_adder,
+                c.w.poster(),
+                0,
+                std::sync::Arc::new(move |w: &mut World, item: ItemId, n: &NewItem| {
+                    declare(w, item, n);
+                    let _ = declared_tx.send(w.items.len());
+                }),
+                Box::new(|| {}),
+            )
+            .expect("the worker");
+            let poster = c.w.poster();
+            std::thread::spawn(move || {
+                while let Ok(f) = go_rx.recv() {
+                    poster.post(f);
+                }
+            });
+            c.w.set_ext(Rc::new(worker));
+            c.run(content_ends, None);
+        });
+        // The store's composition.
+        go_tx.send(Box::new(|w: &mut World| assert!(add_item(w, "composition")))).expect("posted");
+        let batch = batches.recv_timeout(Duration::from_secs(10)).expect("the addition is saved");
+        let first = added(&batch);
+        assert_eq!(first.len(), 1);
+        assert_ne!(batch.group & (1 << 63), 0, "the Program's undo range");
+        let comp = &first[0];
+        assert!(matches!(&comp.content, Content::Native { kind } if &**kind == "composition"));
+        assert_eq!(comp.natural, [1_000.0, 900.0], "CC11");
+        assert_eq!(comp.workspace, ws);
+        assert_eq!(comp.pos.to_units(), [300.0, -200.0, 0.0], "at the camera's centre");
+        assert!(stage.settle(Duration::from_millis(200), Duration::from_secs(30)), "the screen rests");
+        let found: Vec<_> = boxes(&mut stage).into_iter().filter(|(_, _, n)| *n == [1_000.0, 900.0]).collect();
+        assert_eq!(found.len(), 1, "one item of the composition's size");
+        assert_eq!(found[0].1, [300.0, -200.0]);
+        for op in &batch.ops {
+            shared_scene.lock().unwrap().apply(op).expect("the batch applies");
+        }
+
+        // Saved as a Castle (the worker, with the composition's id as the Stage gives it), then
+        // added again: a new id, one more batch, declared.
+        let pid = comp.pid;
+        go_tx.send(Box::new(move |w: &mut World| {
+            let worker = w.ext::<crate::castles::Worker>().expect("the worker");
+            worker.send(crate::castles::Job::Save { name: "Room".into(), pids: vec![pid] });
+        }))
+        .expect("posted");
+        let file = (0..200)
+            .find_map(|_| {
+                std::thread::sleep(Duration::from_millis(25));
+                crate::castles::Library::new(dir.path()).list().ok()?.into_iter().next()
+            })
+            .expect("the Castle file");
+        assert_eq!((&*file.name, file.items), ("Room", 1));
+        let f = file.file.clone();
+        go_tx.send(Box::new(move |w: &mut World| {
+            w.ext::<crate::castles::Worker>().expect("the worker").send(crate::castles::Job::Add { file: f });
+        }))
+        .expect("posted");
+        let batch = batches.recv_timeout(Duration::from_secs(10)).expect("the Castle's addition is saved");
+        let again = added(&batch);
+        assert_eq!(again.len(), 1);
+        assert_ne!(again[0].pid, pid, "a new id");
+        assert_eq!(again[0].natural, [1_000.0, 900.0]);
+        assert_eq!(again[0].pos.to_units(), [300.0, -200.0, 0.0], "the Castle's centre at the camera's");
+        assert!(declared.recv_timeout(Duration::from_secs(10)).is_ok(), "Content declared the Castle's item");
+        for op in &batch.ops {
+            shared_scene.lock().unwrap().apply(op).expect("the batch applies");
+        }
+        drop(go_tx);
+        stage.stop().expect("a clean stop");
+        content.join().expect("content stops");
+
+        // A restart: both are restored where they were, and restoring saves nothing.
+        let scene = shared_scene.lock().unwrap().clone();
+        let (mut stage, _grants, _adder, placed, restored, _ends, batches, _dyn, _fonts) = start(&scene);
+        assert_eq!(restored.len(), 2);
+        assert!(placed.iter().all(Option::is_some));
+        assert!(stage.settle(Duration::from_millis(200), Duration::from_secs(30)), "the screen rests");
+        let found: Vec<_> = boxes(&mut stage).into_iter().filter(|(_, _, n)| *n == [1_000.0, 900.0]).collect();
+        assert_eq!(found.len(), 2);
+        assert!(found.iter().all(|(_, c, _)| *c == [300.0, -200.0]));
+        assert!(batches.try_recv().is_err(), "restoring saves nothing");
+        stage.stop().expect("a clean stop");
+    }
+}

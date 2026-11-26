@@ -8,7 +8,8 @@
 #      the Stage's move, which saves its pin;
 #   2. --elements: the toolbar is restored where run 1 left it, then carried back;
 #   3. --elements-remove: the toolbar is restored at its default place, then removed by the user's
-#      path (selected with Ctrl + right click, Delete, the deletion dialog's Delete);
+#      path (edit mode on through its Edit toggle, selected by a press on its body between its
+#      controls — EDIT_BODY, stage DS-38 —, Delete, the deletion dialog's Delete, edit mode off);
 #   4. the toolbar stays removed; the corner mark and the rest are where they were.
 #
 # The development scene is put back as it was after run 2 (seeded, the toolbar at its default).
@@ -53,7 +54,8 @@ for name in ("1-move", "2-restored-move-back", "3-restored-remove", "4-stays-rem
     corner = next((x for x in at.get("list", []) if x.get("kind") == "workspace.toolbar"), {})
     kinds = [x.get("kind", "").replace("workspace.", "") for x in at.get("list", [])]
     print(f"{name}: seeded now {e.get('seeded_now')}, {e.get('saved')} saved; live at {s.get('elements_live_ms')} ms "
-          f"(first frame {s.get('first_frame_ms')}, Cell open {s.get('cell_open_ms')}); toolbar at {corner.get('centre')}, "
+          f"(first frame {s.get('first_frame_ms')}, first presented {s.get('first_presented_ms')}, Content started {s.get('content_started_ms')}, "
+          f"Cell open {s.get('cell_open_ms')}; output {at.get('output')}); toolbar at {corner.get('centre')}, "
           f"saved pin puts it at {corner.get('pinned_at')}; every pinned element as saved: {at.get('pinned_as_saved')}; "
           f"moved: {e.get('moved')}; removed: {e.get('removed')}; elements: {kinds}; void phases: {r.get('void_phases')}")
 EOF

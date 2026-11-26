@@ -20,6 +20,9 @@
 //! | [`e2e`] | Backend, adapter, Content and the Stage on its null host, together |
 //! | [`window`] | The first window: the same inside the host compositor, measured |
 //! | [`elements`] | The workspace's default elements: seeded once, restored, declared |
+//! | [`adding`] | Saved placements added while the program runs, through the Stage's extension |
+//! | [`store`] | The store's kinds, the Organ's Add, and declaring added or restored placements |
+//! | [`castles`] | Custom Castles: capture, files, and adding them again |
 //! | [`priority`] | Thread priorities: the frontend above the backend |
 
 #![forbid(unsafe_code)]
@@ -28,8 +31,10 @@
 
 mod access;
 mod adapter;
+mod adding;
 mod backend;
 mod bus;
+mod castles;
 mod config;
 mod e2e;
 mod elements;
@@ -39,6 +44,7 @@ mod headless;
 mod mirror;
 mod priority;
 mod programs;
+mod store;
 mod tools;
 mod window;
 

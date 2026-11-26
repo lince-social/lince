@@ -21,13 +21,18 @@ const DEFAULT_CARD: [&str; 3] = ["head", "quantity", "kind"];
 /// (`area.layout`: `relation`), its cards' fields (`area.card`, a list of field names), each card
 /// sized to its members' natural size.
 pub fn protein_def(scene: &Scene, area: Pid, sub: SubId, member: [f32; 2]) -> Option<ProteinDef> {
-    let setting = |key: &str| scene.settings.get(&(area, key.into()));
+    let title = scene.placements.get(&area).map(|p| p.summary.title.to_string()).unwrap_or_default();
+    protein_def_of(&title, |key| scene.settings.get(&(area, key.into())), sub, member)
+}
+
+/// [`protein_def`] from an Area's title and a reader of its settings (an Area being added, whose
+/// settings are not in the scene yet).
+pub fn protein_def_of<'a>(title: &str, setting: impl Fn(&str) -> Option<&'a SceneValue>, sub: SubId, member: [f32; 2]) -> Option<ProteinDef> {
     let query = match setting("area.protein") {
         Some(SceneValue::Text(q)) => q.to_string(),
         _ => return None,
     };
-    let title = scene.placements.get(&area).map(|p| p.summary.title.to_string()).unwrap_or_default();
-    let mut def = ProteinDef::new(&title, &query, sub);
+    let mut def = ProteinDef::new(title, &query, sub);
     def.view = match setting("area.layout") {
         Some(SceneValue::Text(t)) if &**t == "relation" => View::Relation,
         _ => View::Cards,

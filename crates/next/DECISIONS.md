@@ -619,3 +619,60 @@ requirement needs it).
   `getVideoPlaybackQuality()`), windowed and fullscreen; vkcube; several programs while the
   canvas pans; the program's whole process tree's CPU, the GPU's busy share and clients during
   playback; `programs-summary.py` reads the results.
+
+- **P-36 — Saved placements added while the program runs** (gap: nothing added a placement at
+  runtime; every "add" needs it — the store's `Op::AddItem`, a custom Castle's Add, the Organ
+  library's Add). What to add is decided on the Content thread or a Program worker (a `Request`:
+  new placements with fresh persistent ids and offsets from where they go, their Area records,
+  settings and groups, and what Content runs once they exist) and handed to the Stage thread
+  through the Program's Stage extension (`adding::Ext`, wrapping the Compositor when it runs): a
+  channel and one byte on a socket pair among the extension's sources, so the Stage's loop wakes
+  and carries it out at step 4 — the Stage's own extension API, no change to its loop. There each
+  placement becomes an item of the canvas workspace at the view's centre plus its offset
+  (`Stage::view_camera`, a read-only getter added with `main`'s one-off grant), with its
+  persistent id so the Stage saves the user's later changes (J-21), pinned, filling, layered,
+  shown by its rule and, for a member, bound to its owner's row. The batch that adds them is one
+  undo group of the Program's own range (the top bit set: the Stage's counter, from the wall
+  clock's milliseconds shifted by 16, never reaches it) and goes through the Stage's own sink
+  (`adding::SharedSink`: the journal's sender shared on the Stage thread), so it is ahead of any
+  batch the Stage pushes after it — a move right after an add is never refused. Then Content runs
+  the request's `done` through its poster and declares each item's builder (`store::declare`:
+  a default element with the workspace tools, a native tool by its kind and settings, a Protein
+  Area from its settings with a subscription of Content's own range, a code editor on the file
+  its `editor.source` names — opened through that file's grant and saved back only if it did not
+  change on disk, Content's C-92; anything else shows as its summary). The Program's tools are a World extension (`store::Placing`) so code holding only
+  the World can declare. At start, what was added in earlier runs (the store's kinds, Protein
+  Areas other than the relation Area, and those Areas' saved members) is restored by the same
+  placing function before the first frame and declared the same way. The store's catalogue
+  (`Model::store`) lists the kinds the Program builds on the new core: a composition at 1,000 ×
+  900 (CC11, C-86) starting from a one-part document valid by construction, the Custom Castles
+  library and the Organ at the panel size 520 × 540 (EM70). The Organ's `Add { name, body }`
+  places a composition with that document. At rest nothing of this runs.
+
+- **P-37 — Custom Castles: capture, files, adding them again** (CC12; Content's C-89, shapes
+  agreed with `main`). Content's outbox is drained at the end of each Content turn; the work runs
+  on a thread of the Program's that sleeps until asked (`castles::Worker`). **Save**: a card of an
+  owner stands for its owner; the items' persistent ids come from the Stage thread (an extension
+  job); the saved scene from the journal (`Sender::read_scene`, a copy made on the journal's thread
+  once the batches drained with the request are applied); the capture takes the items with the
+  Areas they link (an Area named in their settings — a calendar's, a board's columns' — or owning a
+  selected card), their layout children (the members and kept cards of what is taken) and their
+  group members (the whole family of a group's root), until nothing more joins, refused past 256; program windows are left out (starting the program is
+  what brings them back) and so is a layout child whose owner left. Positions are relative to the
+  centre of the canvas items' boxes; a pinned element keeps its pin; a reveal whose trigger stays
+  behind shows always. **The file** is a small saved scene in the journal's snapshot format — each
+  record with its checksum, read by the journal's own decoder, its codec's tags and layouts — one
+  workspace named after the Castle stacking its items, the Areas, groups and settings they need,
+  and two global settings, `castle.name` and `castle.format` (1). A file from elsewhere is checked
+  like any other: whole, no damaged record, of a known format, named (1–80 characters, no control
+  characters), 1–256 items, consistent (`Scene::check`); the journal's codec now refuses setting
+  values nested deeper than 32 lists (`MAX_VALUE_DEPTH`), so no file can exhaust its reader's
+  stack. **The directory** is `custom-castles` inside the data directory: a new file per save
+  (`<name's letters>-<8 hex>.castle`), written beside, synced, renamed, the directory synced; at
+  most 4 MiB a file, 256 files, 32 MiB in all, checked before writing. The names the outbox gives
+  back (Add, Delete) are used only as plain file names of that directory (`05u` #40); a file the
+  library cannot read is left out of the list. **Add**: every placement, Area and group gets a new
+  id and the references among them follow (owners, triggers, groups and their parents, ids inside
+  settings); an item comes after what it names; P-36 places them at the view's centre, one undo
+  group, and Content declares them; the answer (`Castles::done`) comes once they are placed.
+  Answers go through Content's poster (`Castles::post_list`, `post_done`).

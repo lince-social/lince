@@ -565,6 +565,12 @@ impl Host for NestedHost {
                     let scale = self.descs.get(output).map_or(1.0, |d| f64::from(d.scale));
                     events.push(HostEvent::Pointer { output, pos: [pos[0] * scale, pos[1] * scale], kind, t_dev: t });
                 }
+                // The parent's touch, in device px (DS-53).
+                SeatEvent::Touch { output, id, phase, pos, t } => {
+                    let scale = self.descs.get(output).map_or(1.0, |d| f64::from(d.scale));
+                    events.push(HostEvent::Touch { output, id, phase, pos: [pos[0] * scale, pos[1] * scale], t_dev: t });
+                }
+                SeatEvent::TouchFrame => events.push(HostEvent::TouchFrame),
             }
         }
 

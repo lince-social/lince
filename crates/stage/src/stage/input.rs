@@ -284,6 +284,8 @@ pub(crate) struct Seat {
     pub constraints: std::collections::HashMap<WindowId, PointerConstraint>,
     /// Touch points down, and what each went down on.
     pub touches: Vec<(u32, TouchAt)>,
+    /// The fingers moving a canvas's camera (DS-53).
+    pub canvas_touch: Option<CanvasTouch>,
     /// Windows that got touch events since the last frame marker.
     pub touched: Vec<WindowId>,
     /// The touchpad gesture in progress and who has it.
@@ -437,16 +439,35 @@ pub type HostCursorSent = (usize, Option<CursorShape>, Option<(u64, u64)>);
 pub(crate) enum TouchAt {
     Window(WindowId),
     Native { item: ItemId, node: NodeRef, bind_gen: u32 },
-    /// Nothing that takes touch (the canvas): the point is ignored until it lifts.
+    /// A canvas view, its background or an element's body: the fingers move its camera (DS-53).
+    Canvas { view: u32 },
+    /// Nothing that takes touch (an element pinned to the screen, outside its controls): the point
+    /// is ignored until it lifts.
     Nothing,
+}
+
+/// Fingers on a canvas moving its camera (DS-53).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CanvasTouch {
+    pub view: u32,
+    /// The points, device px now, in the order they went down (the first two count).
+    pub points: Vec<(u32, [f64; 2])>,
+    /// The world point under the fingers' midpoint when the gesture last started.
+    pub anchor: [f64; 2],
+    /// The two fingers' distance (device px) and the zoom then; 0 with one finger.
+    pub dist0: f64,
+    pub zoom0: f64,
 }
 
 /// Who has the touchpad gesture in progress.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum GestureAt {
     Window(WindowId),
-    /// A swipe of three or four fingers: the Stage's.
-    Kept,
+    /// A swipe of three or four fingers: the Stage's (`05d` §10). Its direction is undecided until
+    /// one axis has travelled 12 units and one and a half times the other (`axis`: 0 undecided,
+    /// 1 horizontal, 2 vertical); three fingers horizontally pan the canvas view under the pointer
+    /// live (DS-53).
+    Kept { fingers: u32, travel: [f32; 2], axis: u8, view: Option<u32> },
     /// A pinch over the canvas zooms it about the pointer: (view, world point, zoom at the start).
     Pinch { view: u32, anchor: [f64; 2], zoom0: f64 },
 }
@@ -457,6 +478,7 @@ impl Default for Seat {
             keyboard: Keyboard::new(),
             constraints: std::collections::HashMap::new(),
             touches: Vec::new(),
+            canvas_touch: None,
             touched: Vec::new(),
             gesture: None,
             program_drag: false,
@@ -1635,8 +1657,10 @@ impl<H: Host> Stage<H> {
     /// pointer.
     fn pointer_gesture(&mut self, o: usize, pos: [f64; 2], g: PadGesture, t_dev: Ns) {
         if g.is_begin() {
-            self.seat.gesture = if g.kept_by_stage() {
-                Some(GestureAt::Kept)
+            self.seat.gesture = if let PadGesture::SwipeBegin { fingers } = g
+                && g.kept_by_stage()
+            {
+                Some(GestureAt::Kept { fingers, travel: [0.0; 2], axis: 0, view: self.view_at(o, pos).map(|(v, _)| v) })
             } else {
                 match self.hit(o, pos) {
                     Some(Hit::Window { window, .. }) => Some(GestureAt::Window(window)),
@@ -1655,17 +1679,49 @@ impl<H: Host> Stage<H> {
                     self.user_camera(view, centre, zoom);
                 }
             }
-            Some(GestureAt::Kept) | None => {}
+            Some(GestureAt::Kept { fingers, travel, axis, view }) => {
+                if let PadGesture::SwipeUpdate { delta } = g {
+                    let t = [travel[0] + delta[0], travel[1] + delta[1]];
+                    let decided = match axis {
+                        0 if t[0].abs() >= SWIPE_DECIDE && t[0].abs() >= 1.5 * t[1].abs() => 1,
+                        0 if t[1].abs() >= SWIPE_DECIDE && t[1].abs() >= 1.5 * t[0].abs() => 2,
+                        a => a,
+                    };
+                    self.seat.gesture = Some(GestureAt::Kept { fingers, travel: t, axis: decided, view });
+                    // Three fingers across: the canvas follows them, from the start of the swipe
+                    // once the direction is known. Vertical swipes and four fingers change the
+                    // workspace or open Overview, which the Stage does not have yet.
+                    if fingers == 3
+                        && decided == 1
+                        && let Some(v) = view
+                    {
+                        let dx = if axis == 0 { t[0] } else { delta[0] };
+                        self.swipe_pan(v, pos, dx);
+                    }
+                }
+            }
+            None => {}
         }
         if g.is_end() {
             self.seat.gesture = None;
         }
     }
 
+    /// The canvas of view `v` follows a horizontal swipe of `dx` logical px (DS-53): the world
+    /// point under the pointer moves with the fingers.
+    fn swipe_pan(&mut self, v: u32, pos: [f64; 2], dx: f32) {
+        let scale = f64::from(self.shell.views[v as usize].px_per_logical);
+        let a = self.view_point(v, pos);
+        let b = self.view_point(v, [pos[0] + f64::from(dx) * scale, pos[1]]);
+        let cam = self.shell.views[v as usize].camera;
+        self.user_camera(v, [cam.centre[0] - (b[0] - a[0]), cam.centre[1] - (b[1] - a[1])], cam.zoom);
+    }
+
     /// A touch point (`StageCtl::Touch`, a host's touch screen): down on a window it is that
     /// window's until it lifts; down on a native control it presses it with the touch as the
-    /// source (C12.4: touch reaches native content too); elsewhere it is ignored. During a
-    /// program's drag a touch moves and drops it.
+    /// source (C12.4: touch reaches native content too); anywhere else on a canvas — its
+    /// background, an element's body — fingers pan the canvas, and two pinch it (DS-53). During
+    /// a program's drag a touch moves and drops it.
     pub fn touch(&mut self, o: usize, id: u32, phase: TouchPhase, pos: [f64; 2], t_dev: Ns) {
         if o >= self.outputs.len() {
             return;
@@ -1680,12 +1736,19 @@ impl<H: Host> Stage<H> {
             TouchPhase::Down => {
                 let at = match self.hit_displayed(o, pos) {
                     Some(Hit::Window { window, .. }) => TouchAt::Window(window),
-                    // The tutorial's gate (DS-52).
-                    Some(h @ Hit::Item { item, region: Some((node, bind_gen, ..)), .. }) if self.gate_allows(&h, Gesture::Content) => TouchAt::Native { item, node, bind_gen },
+                    // A control takes the touch as a press, through the tutorial's gate (DS-52).
+                    Some(h @ Hit::Item { item, region: Some((node, bind_gen, flags, ..)), .. }) if flags & TOUCH_CONTROL != 0 => {
+                        if self.gate_allows(&h, Gesture::Content) { TouchAt::Native { item, node, bind_gen } } else { TouchAt::Nothing }
+                    }
+                    // Anywhere else on a canvas the fingers move the camera (DS-53).
+                    Some(h) if !self.shell.views[h.view() as usize].is_overlay() => TouchAt::Canvas { view: h.view() },
                     _ => TouchAt::Nothing,
                 };
                 self.seat.touches.retain(|(t, _)| *t != id);
                 self.seat.touches.push((id, at));
+                if let TouchAt::Canvas { view } = at {
+                    self.canvas_touch(view, id, Some(pos));
+                }
                 at
             }
             TouchPhase::Cancel => {
@@ -1698,9 +1761,10 @@ impl<H: Host> Stage<H> {
                             }
                         }
                         TouchAt::Native { item, node, bind_gen } => self.send_pointer_from(PointerSource::Touch(tid), item, node, bind_gen, PointerKind::Cancel, [0.0, 0.0], t_dev),
-                        TouchAt::Nothing => {}
+                        TouchAt::Canvas { .. } | TouchAt::Nothing => {}
                     }
                 }
+                self.seat.canvas_touch = None;
                 return;
             }
             _ => match self.seat.touches.iter().find(|(t, _)| *t == id) {
@@ -1754,10 +1818,64 @@ impl<H: Host> Stage<H> {
                     TouchPhase::Cancel => {}
                 }
             }
+            // Down was taken above; a motion moves the camera, a lift starts the gesture again.
+            TouchAt::Canvas { view } => match phase {
+                TouchPhase::Motion => self.canvas_touch(view, id, Some(pos)),
+                TouchPhase::Up => self.canvas_touch(view, id, None),
+                _ => {}
+            },
             TouchAt::Nothing => {}
         }
         self.flush_deliveries();
         self.arm_dirty(now_ns());
+    }
+
+    /// The fingers on a canvas move its camera (DS-53): touch point `id` is at `pos` now, or lifted
+    /// (`None`). One finger pans — the world point it went down on stays under it; two pinch — the
+    /// world point under their midpoint stays under it and the zoom follows their distance; a third
+    /// is ignored. Whenever a finger goes down or lifts the gesture starts again from where the
+    /// fingers are, so nothing jumps.
+    fn canvas_touch(&mut self, view: u32, id: u32, pos: Option<[f64; 2]>) {
+        let mut ct = self.seat.canvas_touch.take().filter(|c| c.view == view).unwrap_or(CanvasTouch { view, points: Vec::new(), anchor: [0.0; 2], dist0: 0.0, zoom0: 1.0 });
+        let changed = match (ct.points.iter().position(|p| p.0 == id), pos) {
+            (Some(k), Some(p)) => {
+                ct.points[k].1 = p;
+                false
+            }
+            (Some(k), None) => {
+                ct.points.remove(k);
+                true
+            }
+            (None, Some(p)) => {
+                ct.points.push((id, p));
+                true
+            }
+            (None, None) => false,
+        };
+        if ct.points.is_empty() {
+            return;
+        }
+        let (mid, dist) = match ct.points.as_slice() {
+            [(_, a)] => (*a, 0.0),
+            [(_, a), (_, b), ..] => ([(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5], (a[0] - b[0]).hypot(a[1] - b[1])),
+            [] => return,
+        };
+        let cam = self.shell.views[view as usize].camera;
+        if changed {
+            ct.anchor = self.view_point(view, mid);
+            ct.dist0 = dist;
+            ct.zoom0 = cam.zoom;
+        } else {
+            let zoom = if ct.dist0 > 1.0 && dist > 0.0 { (ct.zoom0 * dist / ct.dist0).clamp(crate::input::camera::ZOOM_MIN, crate::input::camera::ZOOM_MAX) } else { cam.zoom };
+            // The centre that puts the anchor under the midpoint at this zoom.
+            let at_zero = crate::shell::view::FlatCamera { centre: [0.0, 0.0], zoom, ..cam };
+            let off = view_point_with(&self.shell.views[view as usize], &at_zero, mid);
+            let centre = [ct.anchor[0] - off[0], ct.anchor[1] - off[1]];
+            if centre != cam.centre || zoom != cam.zoom {
+                self.user_camera(view, centre, zoom);
+            }
+        }
+        self.seat.canvas_touch = Some(ct);
     }
 
     /// The end of a set of touch events: each window that got some gets its frame marker.
@@ -3177,7 +3295,7 @@ impl<H: Host> Stage<H> {
                         self.links.ui_tx.send(UiEvent::Pointer { seq, source, item, node, bind_gen, kind: PointerKind::Motion, local, mods: self.seat.mods, pen: Some(sample), time: pen.time });
                     }
                 }
-                TouchAt::Nothing => {}
+                TouchAt::Canvas { .. } | TouchAt::Nothing => {}
             }
         }
         if proximity == Some(false) {
@@ -3200,7 +3318,7 @@ impl<H: Host> Stage<H> {
                 let window_local = self.item_local_at(o, pos, item).unwrap_or([0.0, 0.0]);
                 (Target::Native(item), node, bind_gen, local, window_local, Some(PenSample { pos: local, ..pen }))
             }
-            TouchAt::Nothing => return,
+            TouchAt::Canvas { .. } | TouchAt::Nothing => return,
         };
         if down {
             self.set_focus(target, false);
@@ -3592,6 +3710,14 @@ fn view_contains(view: &crate::shell::view::View, pos: [f64; 2]) -> bool {
 
 /// Logical px of one wheel line in a native scroller (`05d` §9).
 pub const LINE_PX: f32 = 24.0;
+
+/// Units a swipe travels on one axis, one and a half times the other, before its direction is
+/// decided (`05d` §10).
+const SWIPE_DECIDE: f32 = 12.0;
+
+/// The regions a touch point presses (C12.4): controls. On anything else of a canvas — a body, a
+/// drag handle, the background — fingers move the camera (DS-53).
+const TOUCH_CONTROL: u32 = hit_flags::CLICK | hit_flags::TEXT | hit_flags::FOCUSABLE | hit_flags::VALUE | hit_flags::WANTS_SAMPLES | hit_flags::PICK;
 
 /// How often, at most, Content hears the sizes of the companions a resize scales (DS-51): a frame
 /// period at 60 Hz.

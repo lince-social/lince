@@ -13,14 +13,14 @@
 //! threads read one connection. Events go to the Stage's thread through a mailbox on the host's
 //! wake; `NestedHost::poll` turns them into `HostEvent`s.
 
-use crate::stage::input::{AxisFrame, AxisSource, PointerCtl};
+use crate::stage::input::{AxisFrame, AxisSource, PointerCtl, TouchPhase};
 use crate::sync::{Sender, ThreadStats};
 use crate::time::{Ns, now_ns};
 use std::os::fd::OwnedFd;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use wayland_client::protocol::{wl_callback, wl_compositor, wl_keyboard, wl_pointer, wl_region, wl_registry, wl_seat, wl_surface};
+use wayland_client::protocol::{wl_callback, wl_compositor, wl_keyboard, wl_pointer, wl_region, wl_registry, wl_seat, wl_surface, wl_touch};
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum};
 use wayland_client::backend::ObjectId;
 use wayland_protocols::wp::pointer_constraints::zv1::client::{zwp_confined_pointer_v1, zwp_locked_pointer_v1, zwp_pointer_constraints_v1};
@@ -43,6 +43,11 @@ pub enum SeatEvent {
     KeyboardLeft,
     /// The pointer on output `output` at a surface-local point (logical px).
     Pointer { output: usize, pos: [f64; 2], kind: PointerCtl, t: Ns },
+    /// A touch point on output `output` at a surface-local point (logical px; an `Up` at where the
+    /// point was last; a `Cancel` takes every point).
+    Touch { output: usize, id: u32, phase: TouchPhase, pos: [f64; 2], t: Ns },
+    /// The end of one set of touch events (`wl_touch.frame`).
+    TouchFrame,
 }
 
 /// A scroll frame being gathered until `wl_pointer.frame`.
@@ -84,6 +89,10 @@ struct SeatState {
     seat: Option<wl_seat::WlSeat>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
     pointer: Option<wl_pointer::WlPointer>,
+    /// The parent's touch, when it has one (DS-53).
+    touch: Option<wl_touch::WlTouch>,
+    /// Touch points down: id, the output they went down on and where they were last.
+    touches: Vec<(i32, usize, [f64; 2])>,
     /// The parent's relative pointer (`zwp_relative_pointer_v1`, DS-39), when it offers one.
     relative_manager: Option<zwp_relative_pointer_manager_v1::ZwpRelativePointerManagerV1>,
     relative: Option<zwp_relative_pointer_v1::ZwpRelativePointerV1>,
@@ -210,6 +219,54 @@ impl Dispatch<wl_seat::WlSeat, ()> for SeatState {
                 p.release();
             }
             state.pointer_at = None;
+        }
+        if caps.contains(wl_seat::Capability::Touch) {
+            if state.touch.is_none() {
+                state.touch = Some(seat.get_touch(qh, ()));
+            }
+        } else if let Some(t) = state.touch.take() {
+            if release {
+                t.release();
+            }
+            if let Some(&(_, output, pos)) = state.touches.first() {
+                state.out.push(SeatEvent::Touch { output, id: 0, phase: TouchPhase::Cancel, pos, t: now_ns() });
+            }
+            state.touches.clear();
+        }
+    }
+}
+
+impl Dispatch<wl_touch::WlTouch, ()> for SeatState {
+    fn event(state: &mut Self, _: &wl_touch::WlTouch, event: wl_touch::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            wl_touch::Event::Down { time, surface, id, x, y, .. } => {
+                if let Some(output) = state.output_of(&surface) {
+                    state.touches.retain(|t| t.0 != id);
+                    state.touches.push((id, output, [x, y]));
+                    state.out.push(SeatEvent::Touch { output, id: id as u32, phase: TouchPhase::Down, pos: [x, y], t: wl_time_ns(time) });
+                }
+            }
+            wl_touch::Event::Motion { time, id, x, y } => {
+                if let Some(t) = state.touches.iter_mut().find(|t| t.0 == id) {
+                    t.2 = [x, y];
+                    let (output, pos) = (t.1, t.2);
+                    state.out.push(SeatEvent::Touch { output, id: id as u32, phase: TouchPhase::Motion, pos, t: wl_time_ns(time) });
+                }
+            }
+            wl_touch::Event::Up { time, id, .. } => {
+                if let Some(k) = state.touches.iter().position(|t| t.0 == id) {
+                    let (_, output, pos) = state.touches.remove(k);
+                    state.out.push(SeatEvent::Touch { output, id: id as u32, phase: TouchPhase::Up, pos, t: wl_time_ns(time) });
+                }
+            }
+            wl_touch::Event::Frame => state.out.push(SeatEvent::TouchFrame),
+            wl_touch::Event::Cancel => {
+                if let Some(&(_, output, pos)) = state.touches.first() {
+                    state.out.push(SeatEvent::Touch { output, id: 0, phase: TouchPhase::Cancel, pos, t: now_ns() });
+                }
+                state.touches.clear();
+            }
+            _ => {}
         }
     }
 }
@@ -388,7 +445,7 @@ impl SeatReader {
         let qh = queue.handle();
         let _registry = conn.display().get_registry(&qh, ());
         let lock_parts = Arc::new(Mutex::new(LockParts::default()));
-        let mut state = SeatState { seat: None, keyboard: None, pointer: None, relative_manager: None, relative: None, lock_parts: lock_parts.clone(), surfaces, pointer_at: None, axis: AxisAcc::default(), out: Vec::new() };
+        let mut state = SeatState { seat: None, keyboard: None, pointer: None, touch: None, touches: Vec::new(), relative_manager: None, relative: None, lock_parts: lock_parts.clone(), surfaces, pointer_at: None, axis: AxisAcc::default(), out: Vec::new() };
         // The globals; then the seat's capabilities; then the keyboard's keymap and repeat.
         for _ in 0..3 {
             queue.roundtrip(&mut state).map_err(|e| format!("wayland roundtrip: {e}"))?;

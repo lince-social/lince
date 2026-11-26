@@ -1594,6 +1594,34 @@ differently from what it says; **interim** something that stands in until a late
     the unlisted card selects nothing; a `NAVIGATE` control on it works; the canvas pans; lifted,
     the card takes presses again).
 
+- **DS-53 — Fingers move the canvas; three fingers across the touchpad pan it; the nested host
+  reads its parent's touch** (`05d` §10, §12; `02e` §10.2 "Touch"; supersedes DS-14's "a touch on
+  the canvas is ignored").
+  - **What a touch point takes.** A touch going down on a control (`CLICK`, `TEXT`, `FOCUSABLE`,
+    `VALUE`, `WANTS_SAMPLES`, `PICK`) presses it, as before. One on a program window is the
+    window's. Anywhere else on a canvas view — its background, an element's body, a drag handle —
+    the fingers move the camera. **Reading:** at the overview the cards cover most of the view and
+    show no controls (DS-28), so panning only on the bare background would leave nothing to grip;
+    controls take taps, the rest moves the camera, as touch interfaces do.
+  - **The gesture.** One finger pans: the world point it went down on stays under it. Two pinch:
+    the world point under their midpoint stays under it, and the zoom follows their distance
+    (clamped as the wheel's). A third finger is ignored. Whenever a finger goes down or lifts, the
+    gesture starts again from where the fingers are, so the camera never jumps. A user camera
+    change ends a follow. A cancel (the session going, the device) forgets the fingers. Edit mode
+    does not change it yet (moving an element by touch is not built).
+  - **The touchpad.** A swipe of three or four fingers is the Stage's. Its direction is undecided
+    until one axis has travelled 12 units and one and a half times the other (`05d` §10's
+    recogniser). Three fingers across then pan the canvas view under the pointer, from the swipe's
+    start, following the fingers live. Vertical swipes (a workspace change) and four fingers
+    (Overview) wait for workspace switching and Overview on the Stage.
+  - **The nested host** binds its parent's `wl_touch` on its own seat (DS-5): down, motion, up,
+    frame and cancel become `HostEvent::Touch` (device px) and `HostEvent::TouchFrame`; an up comes
+    at the point's last position.
+  - Tests: `shell_null` (a finger on the background pans by its travel; two fingers 200 → 300 px
+    apart zoom × 1.5 about their midpoint; three fingers across follow the swipe once decided,
+    nothing before; a finger on the card's control still presses it). The nested host's touch is
+    untried against Niri (no touch screen on this machine; a virtual one could drive it).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

@@ -383,3 +383,59 @@ fn the_corner_controls_camera_actions_set_the_camera_at_once_and_gather_the_canv
     let _ = window;
     stage.stop().expect("clean stop");
 }
+
+#[test]
+fn fingers_on_the_canvas_pan_and_pinch_it_and_three_fingers_across_pan_it_too() {
+    use lince_stage::stage::PadGesture;
+    let (mut stage, mut content, _window, [card, ..]) = start();
+    let touch = |stage: &mut StageHandle, id: u32, phase: TouchPhase, pos: [f64; 2]| stage.send(StageCtl::Touch { output: 0, id, phase, pos });
+    let camera = |stage: &mut StageHandle| {
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::HitProbe { item: 0, reply: tx });
+        rx.recv_timeout(PATIENCE).expect("the Stage answers");
+        let p = stage.probe(0).expect("view 0");
+        (p.centre, p.zoom)
+    };
+    let near = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).abs() < 1e-6 && (a[1] - b[1]).abs() < 1e-6;
+    // One finger on the background: the world point under it stays under it.
+    touch(&mut stage, 1, TouchPhase::Down, [100.0, 400.0]);
+    touch(&mut stage, 1, TouchPhase::Motion, [150.0, 420.0]);
+    touch(&mut stage, 1, TouchPhase::Up, [150.0, 420.0]);
+    let (centre, zoom) = camera(&mut stage);
+    assert!(near(centre, [-50.0, -20.0]) && zoom == 1.0, "panned with the finger: {centre:?} {zoom}");
+    // Two fingers 200 px apart moved to 300: zoom × 1.5 about their midpoint (device (400, 400),
+    // world (−50, 140)), which stays under it.
+    touch(&mut stage, 2, TouchPhase::Down, [300.0, 400.0]);
+    touch(&mut stage, 3, TouchPhase::Down, [500.0, 400.0]);
+    touch(&mut stage, 2, TouchPhase::Motion, [250.0, 400.0]);
+    touch(&mut stage, 3, TouchPhase::Motion, [550.0, 400.0]);
+    touch(&mut stage, 2, TouchPhase::Up, [250.0, 400.0]);
+    touch(&mut stage, 3, TouchPhase::Up, [550.0, 400.0]);
+    let (centre, zoom) = camera(&mut stage);
+    assert!((zoom - 1.5).abs() < 1e-9 && near(centre, [-50.0, 140.0 - 160.0 / 1.5]), "pinched: {centre:?} {zoom}");
+    // Three fingers across the touchpad: the canvas follows them once the direction is known,
+    // from the start of the swipe (10 + 10 + 5 px at zoom 1.5).
+    let gesture = |stage: &mut StageHandle, g: PadGesture| stage.send(StageCtl::Pointer { output: 0, pos: [100.0, 400.0], kind: PointerCtl::Gesture(g) });
+    gesture(&mut stage, PadGesture::SwipeBegin { fingers: 3 });
+    gesture(&mut stage, PadGesture::SwipeUpdate { delta: [10.0, 0.0] });
+    let (undecided, _) = camera(&mut stage);
+    assert!(near(undecided, centre), "undecided under 12 units: nothing moves");
+    gesture(&mut stage, PadGesture::SwipeUpdate { delta: [10.0, 0.0] });
+    gesture(&mut stage, PadGesture::SwipeUpdate { delta: [5.0, 1.0] });
+    gesture(&mut stage, PadGesture::SwipeEnd { cancelled: false });
+    let (swiped, _) = camera(&mut stage);
+    assert!(near(swiped, [centre[0] - 25.0 / 1.5, centre[1]]), "followed the fingers across: {swiped:?}");
+    // A finger on the card's control still presses it.
+    touch(&mut stage, 4, TouchPhase::Down, [400.0, 240.0]);
+    touch(&mut stage, 4, TouchPhase::Up, [400.0, 240.0]);
+    let deadline = Instant::now() + PATIENCE;
+    let mut pressed = false;
+    while !pressed {
+        assert!(Instant::now() < deadline, "the card's press");
+        while let Some(e) = content.ui_rx.recv() {
+            pressed |= matches!(e, UiEvent::Pointer { item, kind: PointerKind::Press { .. }, .. } if item == card);
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    stage.stop().expect("clean stop");
+}

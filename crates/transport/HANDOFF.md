@@ -97,25 +97,51 @@ benchmarks are ignored tests, run under the measuring lock:
 
 ## Next steps, in order
 
-1. The Cell at rest is down from about 440 to 17–22 wake-ups a second (DECISIONS-BUS "The Cell at
-   rest" 4); the target is under 5. Gate the sync runner (`cell::sync_runner::spawn_runner`) on
-   `Engine::social_has_work` as the other peer workers are (its pass reads the Organ, the roster,
-   contacts and runs cleanups every catch-up interval), then measure what remains (the peer
-   endpoint's timers; local discovery is on in the development Cell) and check lince-next's whole
-   process at rest with the Program.
-2. `cargo clippy` / a plain `cargo check` stops in `engine/src/file_sync/directory.rs:350`
-   (rust-lang/rust#110338 without the workspace's compiler wrapper). The working tree boxes that
-   tick as a `Send` future; verify with `check -p engine` run without `RUSTC_WORKSPACE_WRAPPER`
-   (the normal build already compiles it), look for the next stop, commit.
-3. The ontology's board queries and fields 36–44 (crates/next/HANDOFF.md, the adapter's next
+State at the hand-off (25 November, night): committed fd985485 (terminal), 8af1a45c (the Cell at
+rest), 2573b287 (the first read). In the working tree, not committed (each verified only as
+noted):
+- `crates/cell/src/sync_runner.rs`: the sync runner's pass gated on `Engine::social_has_work`
+  like the other peer workers (the last polling worker at rest). Build the idle test, measure
+  (below), commit.
+- `crates/engine/src/file_sync/directory.rs`: the file-sync tick boxed as a `Send` future so a
+  build without the workspace's compiler wrapper (`cargo clippy`, plain `cargo check`) compiles
+  the engine (rust-lang/rust#110338 stopped it at line 350). The normal build compiles it; verify
+  with `/tmp`-style `cargo check -p engine` run with `RUSTC_WORKSPACE_WRAPPER` unset (through the
+  guard), look for the next stop, commit.
+- `crates/next/src/adapter/terminal.rs`: `start` returns the reader's
+  `io::Result<JoinHandle<Option<i32>>>` (a `Running` wrapper would be dead code in the binary now
+  that the Program removed the `allow`). Verify with `test --bin lince-next -- adapter::terminal`
+  (the Program's build-measure overrides), commit.
+- `crates/next/HANDOFF.md`: one line in the adapter section pointing at the terminal (the file
+  holds the Program's uncommitted hunks: commit only that hunk through a private index, 07 §5).
+
+Then, in order (agreed with `main`):
+1. The Cell at rest: measure with the sync runner gated (`crates/cell/tests/idle.rs`, below;
+   take the lock with `tools/take-lock.sh`, release with `tools/release-lock.sh`); target under
+   5 wake-ups a second. What remains after it: the peer endpoint's timers (local discovery is on
+   in the development Cell). Then lince-next's whole process at rest with the Program.
+2. **The file grant table** (05u #40, adopted 25 November): no component names a path; access
+   only inside a grant made by a gesture no component can fake (Lince's `files/` root now; the
+   Stage's picker and drops mint grants in the next shell round: design the grant as an opaque
+   handle with mode — read or read-write — and scope — file or subtree — kept in the backend).
+   Every `file:` request canonicalised (symlinks resolved) and checked; `Fetch { source:
+   "file:…" }` under the check; `Request::SaveFile { id, path, bytes, expect }`: temporary file
+   beside the target, fsync, rename, fsync the directory; `expect` = xxh3-64 of the bytes opened,
+   `None` = create only (refused if the file exists); 64 MiB; Refused("The file changed on disk
+   since it was opened").
+3. **`Request::Action` mapping `create-record`** (`{"action":"create-record","kind":"sand",
+   "head":…,"body":…}` → `Action::CreateRecord`, kinds allowlisted: sand, plain if cheap), the
+   receipt naming the uid. No arbitrary engine Action JSON.
+4. **Sand packages**: list and inspect as board-style queries (`Action::SandPackage` with
+   `{"operation":"list","organ":…,"offset":0}` and `inspect`), receive as a mapped action;
+   licences are `manifest.licenses: [{name, text}]`, credits `manifest.credits`.
+5. The ontology's board queries and fields 36–44 (crates/next/HANDOFF.md, the adapter's next
    steps); Boards also show `definition` (Definitions), which needs an id of its own.
-4. Storing the history measurement with a document's snapshot would remove most of the first
+6. Storing the history measurement with a document's snapshot would remove most of the first
    read's remaining 8–10 ms (DECISIONS-BUS D1.4).
-5. Run `cargo check -p transport --features axum`; the Cell's and the engine's library tests now
-   run (their pre-existing failures are listed in DECISIONS-BUS).
-6. Typing through the adapter is measured (DECISIONS-BUS "The adapter round" 6: keystroke to
-   journaled p50 about 6 ms, to applied 18 ms on a 100 KB body, debug); remeasure after changes.
-7. When the owner's priority allows: coalesce body persistence (above), then D8.
+7. `cargo check -p transport --features axum`; remeasure typing through the adapter after
+   changes (DECISIONS-BUS "The adapter round" 6); coalesce body persistence, then D8, when the
+   owner's priority allows.
 
 ## The Cell at rest (25 November)
 

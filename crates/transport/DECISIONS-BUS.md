@@ -510,7 +510,9 @@ pickup, gossip, saved searches, transfers, blob copies, plugin sync).
   ("Read permission is required for each selected query contact") and
   `wire::private_wire::private_wire_granted_unknown_contact_uses_actual_peer_without_credentials`
   ("JSON cannot hold BLOB values"). None of these modules was touched on 25 November (their files
-  last changed on 20–21 November); no HEAD baseline was run for them.
+  last changed on 20–21 November). Baseline: with 8af1a45c's cell and engine hunks reversed in
+  the tree (23:01–23:15, restored and verified byte for byte), each of the four failed 3 runs of
+  3 — they predate the Cell-at-rest change.
 
 - `lince-cell` tests (first run of the Cell's library tests in this checkout, 25 November):
   `fiote::tests::activation_restart_preserves_pending_and_interrupts_running_without_replaying`

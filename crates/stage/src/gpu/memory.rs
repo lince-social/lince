@@ -73,7 +73,10 @@ impl Backing {
         let at = if mapped {
             // SAFETY: host-visible memory, mapped once for its whole lifetime, never mapped twice.
             match unsafe { dev.map_memory(memory, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty()) } {
-                Ok(p) => NonNull::new(p.cast::<u8>()),
+                Ok(p) => NonNull::new(p.cast::<u8>()).inspect(|&base| {
+                    // SAFETY: the fresh allocation is mapped whole and nothing uses it yet (DR-76).
+                    unsafe { super::heap::prefault(base, req.size) }
+                }),
                 Err(e) => {
                     // SAFETY: the memory is bound to nothing.
                     unsafe { dev.free_memory(memory, None) };
@@ -242,8 +245,16 @@ impl Image {
         // SAFETY: `handle` is a live image of this device.
         let req = unsafe { dev.get_image_memory_requirements(handle) };
         let result = (|| {
-            let ty = find_memory_type(&shared, req.memory_type_bits, MemoryKind::DeviceOnly)?;
-            let (backing, memory, offset, _) = Backing::bound(&shared, ty, true, false, owner, &req)?;
+            // On an integrated GPU, where all memory is the same, the shared blocks of images are
+            // host-visible: mapped once, their pages taken where they are allocated (DR-76) —
+            // pictures on the image worker, not in the frame that first draws them.
+            let shared_image = req.size <= super::heap::SHARED_MAX && req.size >= super::heap::SHARED_MIN_IMAGE;
+            let visible = (shared_image && shared.info.device_type == "INTEGRATED_GPU").then(|| find_memory_type(&shared, req.memory_type_bits, MemoryKind::DeviceMapped).ok()).flatten();
+            let (ty, mapped) = match visible {
+                Some(ty) => (ty, true),
+                None => (find_memory_type(&shared, req.memory_type_bits, MemoryKind::DeviceOnly)?, false),
+            };
+            let (backing, memory, offset, _) = Backing::bound(&shared, ty, true, mapped, owner, &req)?;
             // SAFETY: memory of an allowed type, free and large enough at `offset`, which is
             // aligned to `req.alignment`.
             if let Err(e) = unsafe { dev.bind_image_memory(handle, memory, offset) } {

@@ -3873,6 +3873,28 @@ differently from what it says; **interim** something that stands in until a late
   - Tests: the GPU suites on lavapipe with GPU-assisted validation (pictures and windows change the
     set every frame there), then the GPU.
 
+- **Measured, DR-66–DR-73 together** (`measure.sh memory`, 26 November 17:56–18:05 under the lock,
+  quiet; clean snapshots: old `bins/stage-proof-dr65` (c46c08bb), mid `-dr67` (6308f4e7: the ledger
+  and DR-67), new `-dr75` (0e005aef: the cuts); headless 1920 × 1080 at 60 Hz, one output, nested
+  1920 × 1052 in Niri; ANV of Mesa 26.1.2; three runs each, median, the spread under 2 %;
+  `measure/mem76b-1126/`). GPU memory is the Stage device's DRM fdinfo total; resident is `VmRSS`:
+
+  | Session | GPU MiB old / mid / new | Resident MiB old / mid / new |
+  | --- | --- | --- |
+  | H1 (1,000 cards, 2,000 links) | 95.5 / 95.5 / **59.5** | 113.0 / 68.6 / **65.9** |
+  | H1 nested (a window in Niri) | 126.4 / 126.4 / **82.6** | 114.1 / 69.8 / **67.6** |
+  | Pictures (200 of 256 px, 160 drawn) | 195.3 / 187.3 / **141.2** | 115.4 / 70.4 / **68.1** |
+  | A program window alone (480 × 270) | 101.1 / 101.1 / **65.1** | 146.8 / 99.0 / **96.4** |
+
+  H1's new GPU memory by owner: the target 8.0, the atlas 4.0, the arena 3.0, staging 2.0, tables
+  1.6, the shared blocks' free space 3.4; the driver's own 37.5 (57.9 before: its slabs, the
+  descriptor pool of 16 sets, and the larger swapchain nested: 96.8 → 68.6). The pictures': 60.2 of
+  pictures in shared blocks with 17.8 free (their 64 KiB alignment and the last 8 MiB block); the
+  driver's own 88.3 → 37.6. Resident memory by mapping, new H1: anonymous 46.0 (glibc's heap, the
+  driver's mostly: a null-host run of the same proof is 16 MiB resident in all), the binary 8.0,
+  the Vulkan driver 4.7, libc 4.1, the loader and its libraries 2.0. The program scenario's own
+  synthetic programs (a device each) are in its resident figure.
+
 - **DR-73 — A nested window's swapchain has the surface's minimum of images** (`gpu/swapchain.rs`).
   The Stage renders one frame at a time and paces it itself: beside the image the compositor shows
   and the one it holds queued, one to render into is enough. It asked one more than the minimum;
@@ -3906,8 +3928,20 @@ differently from what it says; **interim** something that stands in until a late
     mirrors that `check_layouts` compares, so a hit is a translation that passed the check; the
     file has a magic, the key, the four word arrays (each must start with SPIR-V's magic) and a
     sum. A miss translates and writes it. `LINCE_STAGE_SHADER_CACHE=off` always translates.
-  - **Measured:** `measure.sh startup` (cold, ours, the driver's, both; `ST_OLD_BIN` before): below
-    once taken.
+  - **Measured** (`measure.sh startup`, 26 November 18:05–18:06 under the lock, quiet; `-dr75`
+    against `-dr65`, so with DR-67's direct loading; one output, headless; three runs each,
+    median; `measure/mem76b-1126/`):
+
+    | Caches | First frame ms old → new | Device ms | `Stage::new` ms (of which naga) |
+    | --- | --- | --- | --- |
+    | none (cold) | 302 → **271** | 102 → 70 | 171 (7.6) → 168 (7.4) |
+    | ours alone | 161 → **96** | 110 → 62 | 14.2 (7.3) → **7.4 (0.6)** |
+    | the driver's alone | 125 → **83** | 74 → 33 | 15.0 → 14.6 |
+    | both (a warm start) | 132 → **68** | 82 → 34 | 14.8 (7.7) → **8.1 (0.5)** |
+
+    The device's time is DR-67's (one driver instead of 26); `Stage::new` loses naga's 7 ms with
+    the SPIR-V cache; the pipeline file loads (status 1) with every check passing. The proof's
+    "every summary shown" (913 ms warm) is its stand-in Content's bring-up of 1,000 summaries.
   - Tests: `cache_file` unit tests (a round trip; truncated, damaged, foreign, another driver's and
     a lying blob refused; the file's name by driver and device), `shaders` (the SPIR-V file round
     trips; another key, damage and truncation refused).
@@ -3924,6 +3958,33 @@ differently from what it says; **interim** something that stands in until a late
     the view's exact context, as Content's Live chunks; at Summary the summary draws as before. A
     Live demand for an item that already has its summary queues one deferred rebuild.
   - Tests: lavapipe with GPU-assisted validation (`--live-text` at zooms 1 and 1.5), the null suites.
+
+- **DR-76 — New memory is given its pages where it is allocated, not in a frame's submit**
+  (`gpu/heap.rs` `prefault`, `gpu/memory.rs`; the 3D agent's report through the coordinator: a 3D
+  workspace's first frame spent 9.6–10.3 ms in submit, a 45 MB growth 6.3–7.4 ms, binding freshly
+  allocated memory).
+  - **Why.** On i915 the first execbuffer that names a new buffer object allocates and clears its
+    pages and binds them (every allocation is named by every submission on ANV, which keeps all its
+    memory objects resident).
+  - **Now.** A new shared block (DR-69) and a new allocation of its own that is mapped (staging,
+    arena blocks, upload buffers above 1 MiB) get one byte written per page through their mapping
+    when they are made, so the kernel gives them their pages on the allocating thread. On an
+    integrated GPU (one memory) the shared blocks of images are host-visible, mapped once, so they
+    are pre-faulted too: pictures and their uploads are allocated on the image worker, and their
+    first frame no longer pays. Growth within an existing block costs nothing at submit (DR-69).
+  - **Not covered:** dedicated device-only allocations (the atlas's pages, the targets, large
+    pictures) and the 3D world's buffers, which its own code allocates on the Stage thread: there,
+    touching the pages at allocation would move the cost from the submit to the same frame's
+    compose. The world's growth would move to a worker (the 3D agent's decision); a pre-faulted
+    allocation is there for it (`Buffer::with_owner` with a mapped kind).
+  - **Measured** (26 November 18:08–18:10 under the lock, quiet; the pictures' scenario with every
+    frame's record, `bins/stage-proof-dr75` against the pre-faulting build of the tree, three runs
+    each interleaved; `measure/pf76-1126/`): a frame's submit while pictures land, p99 1.49–1.81 ms
+    before against 0.24–0.33 ms after; frames whose submit took over 2 ms, 2–3 a run before (up to
+    3.6 ms) against 1 after, the session's very first frame (2.7–2.9 ms: its targets, atlas and
+    rings, allocated device-only on the Stage thread).
+  - Tests: lavapipe with GPU-assisted validation, then the GPU (the host-visible image heaps only
+    exist on an integrated GPU, so lavapipe does not exercise them).
 
 ## Design issues found
 

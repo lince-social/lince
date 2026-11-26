@@ -98,6 +98,22 @@ impl std::fmt::Debug for Heaps {
     }
 }
 
+/// Writes one byte per page of a fresh mapping, so the kernel gives the memory its pages here,
+/// on the thread that allocates, and not in the first submission that names it (render's DR-76:
+/// on i915 that submission allocates and clears every page of a new buffer object: 6–10 ms for
+/// tens of MiB inside a frame's submit).
+///
+/// # Safety
+/// `base` maps at least `len` bytes that nothing uses yet.
+pub(crate) unsafe fn prefault(base: NonNull<u8>, len: u64) {
+    let mut off = 0u64;
+    while off < len {
+        // SAFETY: inside the mapping (`off < len`); nothing else reads or writes it yet.
+        unsafe { base.as_ptr().add(off as usize).write_volatile(0) };
+        off += 4096;
+    }
+}
+
 /// The first offset at or after `at` aligned to `align` (a power of two, or 0 or 1 for none).
 fn align_up(at: u64, align: u64) -> u64 {
     let a = align.max(1);
@@ -173,7 +189,10 @@ impl Heaps {
                     // SAFETY: host-visible memory (the heap's type was chosen so), mapped once
                     // for the block's whole life and never mapped again.
                     match unsafe { dev.map_memory(memory, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty()) } {
-                        Ok(p) => NonNull::new(p.cast::<u8>()),
+                        Ok(p) => NonNull::new(p.cast::<u8>()).inspect(|&base| {
+                            // SAFETY: the whole fresh block is mapped and nothing is bound to it.
+                            unsafe { prefault(base, block_bytes) }
+                        }),
                         Err(e) => {
                             // SAFETY: the memory is bound to nothing.
                             unsafe { dev.free_memory(memory, None) };

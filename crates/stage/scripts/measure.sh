@@ -201,15 +201,15 @@ for rep in 1 2 3; do
       # swapchain).
       # MEM_OLD_BIN and MEM_MID_BIN: binaries before, run the same way (tags old, mid; new is BIN).
       for which in new mid old; do
-        case $which in new) b=$bin ;; mid) b=${MEM_MID_BIN:-} ;; old) b=${MEM_OLD_BIN:-} ;; esac
-        [ -n "$b" ] || continue
+        case $which in new) pb=$bin ;; mid) pb=${MEM_MID_BIN:-} ;; old) pb=${MEM_OLD_BIN:-} ;; esac
+        [ -n "$pb" ] || continue
         # Binaries before DR-74 keep their pipeline cache at DR-24's default under the user's home
         # unless told a file: they get one in the session's directory.
         if [ "$which" = new ]; then unset LINCE_STAGE_PIPELINE_CACHE; else export LINCE_STAGE_PIPELINE_CACHE=$LINCE_STAGE_CACHE_DIR/stage-pipelines-dr24.bin; fi
-        bin=$b wrun "m-$which-h1-$rep" h1-synthetic --seconds 8 --one-output
-        bin=$b wrun "m-$which-images-$rep" images --seconds 8 --one-output
-        bin=$b wrun "m-$which-program-$rep" program --seconds 8 --one-output
-        bin=$b wrun_nested "m-$which-h1-nested-$rep" h1-synthetic --seconds 8 --one-output
+        bin=$pb wrun "m-$which-h1-$rep" h1-synthetic --seconds 8 --one-output
+        bin=$pb wrun "m-$which-images-$rep" images --seconds 8 --one-output
+        bin=$pb wrun "m-$which-program-$rep" program --seconds 8 --one-output
+        bin=$pb wrun_nested "m-$which-h1-nested-$rep" h1-synthetic --seconds 8 --one-output
       done
       unset LINCE_STAGE_PIPELINE_CACHE
       ;;
@@ -252,14 +252,14 @@ for rep in 1 2 3; do
       # alone, then both warm. ST_OLD_BIN: a binary before, run the same way (it ignores what it
       # does not know: the SPIR-V cache, LINCE_STAGE_CACHE_DIR).
       for which in new old; do
-        case $which in new) b=$bin ;; old) b=${ST_OLD_BIN:-} ;; esac
-        [ -n "$b" ] || continue
+        case $which in new) pb=$bin ;; old) pb=${ST_OLD_BIN:-} ;; esac
+        [ -n "$pb" ] || continue
         c=$out/cache-$which-$rep; rm -rf "$c"; mkdir -p "$c"
-        MESA_SHADER_CACHE_DISABLE=true LINCE_STAGE_PIPELINE_CACHE=off LINCE_STAGE_SHADER_CACHE=off bin=$b wrun "st-$which-cold-$rep" startup --one-output
-        MESA_SHADER_CACHE_DISABLE=true LINCE_STAGE_CACHE_DIR=$c LINCE_STAGE_PIPELINE_CACHE=$c/pipelines.bin bin=$b wrun "st-$which-fill-$rep" startup --one-output
-        MESA_SHADER_CACHE_DISABLE=true LINCE_STAGE_CACHE_DIR=$c LINCE_STAGE_PIPELINE_CACHE=$c/pipelines.bin bin=$b wrun "st-$which-ours-$rep" startup --one-output
-        LINCE_STAGE_PIPELINE_CACHE=off LINCE_STAGE_SHADER_CACHE=off bin=$b wrun "st-$which-mesa-$rep" startup --one-output
-        LINCE_STAGE_CACHE_DIR=$c LINCE_STAGE_PIPELINE_CACHE=$c/pipelines.bin bin=$b wrun "st-$which-both-$rep" startup --one-output
+        MESA_SHADER_CACHE_DISABLE=true LINCE_STAGE_PIPELINE_CACHE=off LINCE_STAGE_SHADER_CACHE=off bin=$pb wrun "st-$which-cold-$rep" startup --one-output
+        MESA_SHADER_CACHE_DISABLE=true LINCE_STAGE_CACHE_DIR=$c LINCE_STAGE_PIPELINE_CACHE=$c/pipelines.bin bin=$pb wrun "st-$which-fill-$rep" startup --one-output
+        MESA_SHADER_CACHE_DISABLE=true LINCE_STAGE_CACHE_DIR=$c LINCE_STAGE_PIPELINE_CACHE=$c/pipelines.bin bin=$pb wrun "st-$which-ours-$rep" startup --one-output
+        LINCE_STAGE_PIPELINE_CACHE=off LINCE_STAGE_SHADER_CACHE=off bin=$pb wrun "st-$which-mesa-$rep" startup --one-output
+        LINCE_STAGE_CACHE_DIR=$c LINCE_STAGE_PIPELINE_CACHE=$c/pipelines.bin bin=$pb wrun "st-$which-both-$rep" startup --one-output
       done
       ;;
     h1ab)

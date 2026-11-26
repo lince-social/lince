@@ -242,8 +242,8 @@ suites the same before and after).
 `shaders/**`, `src/proof/**`, `src/bin/**`, `src/measure/**`, `scripts/**`, the `*_gpu` tests,
 `images_null`, `capture_null`, `held_null`, `explicit_sync_null`, `text_quiet_null`,
 `cursor_null`, `planes_null`, `spatial_null`, `ready_null`, `pacing_null`, `titles_null`,
-`atlas_null`. Shared files as above: exact-string edits only, commits through a private index
-(`07` §5). Decisions DR-1–DR-65 in [`DECISIONS.md`](DECISIONS.md).
+`atlas_null`, `null_host`'s arena expectation. Shared files as above: exact-string edits only,
+commits through a private index (`07` §5). Decisions DR-1–DR-76 in [`DECISIONS.md`](DECISIONS.md).
 
 **Priorities (the owner, 25 November evening):** 60 Hz only for now (not 120 Hz and above);
 programs' windows keep their native performance (`05-staged-plan.md`, "Programs' windows keep their
@@ -304,6 +304,13 @@ program-surface path, program windows in the suite at 60 Hz, then start-up and t
 | **Exact-set eviction (DR-64):** a full atlas (`StageConfig::atlas_pages`, 6) evicts the exact set used least recently by no view's context (`begin_frame` stamps them each compose), its cells NONE at once, its room free once the frames before it completed; the batch waits for that room; freed shelves serve any height (split, merge, the top back to the page); entry regions and contexts (past 64) reused; `atlas_evict = false` for before-and-after. **The settle frame after a zoom (DR-65):** the 150 ms wake adds full damage when a view's zoom has settled, so its exact context is taken with nothing else changing | `text/{atlas,exact}.rs`, `stage/compose.rs` (`atlas_begin_frame`, `publish_atlas_stats`); shared `stage/mod.rs` (`StageConfig::atlas_*`, `StageStatus::atlas_*`, `on_timers`) | New (137d16cf); unit tests, `atlas_null`, `atlas_gpu` (lavapipe, GPU); measured (below) |
 | **The press scenario:** `stage-proof press` (100 presses and releases at 10 Hz on the focus card, answered by Content; the latency split's `button` class), `measure.sh press` (headless and nested) | `proof/scenarios.rs`, `bin/stage-proof.rs`, `scripts/measure.sh` | New (c46c08bb); measured (below) |
 | **Measurement aids:** `measure.sh programs-fence` (`FENCE_OLD_BIN`, `FENCE_NEW_BIN`), `programs-held` (`HELD_OLD_BIN`); `scripts/syscalls.sh` and `syscalls.py` (system calls per program frame by thread and ioctl request, from a short and a long strace run); the null backend's simulated GPU times (`Stage::simulate_gpu_ns`: a timer stands in for each frame's sync file); `StageCounters.fence_eventfds`/`fence_sync_files` | `scripts/`, `stage/compose.rs`, `stage/gfx.rs` | New |
+| **Round 10 — the memory audit (DR-66):** every GPU allocation counted by owner (`gpu/ledger.rs`: staging, arena, tables, atlas, pictures and their uploads, window copies, targets, capture, scan-out, imports, world, the shared blocks' free space), the driver's own by difference from DRM fdinfo, resident memory by mapping group and glibc's heap: the proof's `resources.memory.audit_end`, `LINCE_STAGE_MEMORY_REPORT=<file>` for any embedding, `scripts/memory.py <pid>` from outside, `measure.sh memory` (`MEM_MID_BIN`, `MEM_OLD_BIN`), the ignored `gpu::ledger::tests::the_driver_s_memory_by_step` | `gpu/ledger.rs`, `proof/procfs.rs`, `proof/scenarios.rs`, `scripts/` | 6308f4e7; measured (below) |
+| **Only the GPU's Vulkan driver loaded (DR-67):** the render node's kernel driver names the Mesa driver, its manifest found where the loader documents it looks, given to the loader's direct driver loading; every driver as before when the environment names drivers, nothing matches or no device results; `LINCE_STAGE_VULKAN_DRIVER=loader|<manifest or library>`, `lavapipe.sh` with `LVP_DIRECT=1` | `gpu/loader.rs`, `gpu/device.rs` | 6308f4e7 |
+| **A hidden row's new content damages nothing (DR-68)** | shared `stage/mod.rs` | 7962e84e |
+| **The memory cuts:** small buffers and images share blocks the Stage allocates (DR-69, `gpu/heap.rs`); the staging ring 2 MiB at rest, grown and shrunk with its use, pinned at 16 MiB once a 3D world's sets name it (DR-70); first arena blocks of 1 and 2 MiB (DR-71); descriptor sets from pools of four, idle pools freed (DR-72); the nested swapchain at the surface's minimum (DR-73) | `gpu/{heap,memory,staging,frame,bindings,arena,swapchain,textures}.rs`, `scene/alloc.rs`, `stage/compose.rs`, `standin/content.rs`, shared `stage/mod.rs` | 0e005aef; measured (below) |
+| **The start-up caches (DR-74):** the pipeline cache one file per driver and device, checksummed and its Vulkan header checked before the driver sees it; the first frame's SPIR-V cached; both in the directory the program gives (`gpu::cache_file::set_cache_dir`) or `LINCE_STAGE_CACHE_DIR`, nothing kept otherwise | `gpu/{cache_file,cache,shaders}.rs` | 0e005aef, bc1aa533; measured (below) |
+| **Live chunks for the proof's Live text (DR-75):** Live-text items demanded at Live get a Live chunk (the summary's prims again), so Live text is exact at any zoom | `standin/content.rs` | 0e005aef |
+| **New memory pre-faulted where it is allocated (DR-76):** new shared blocks and mapped allocations of their own get their pages on the allocating thread; on an integrated GPU the image blocks are host-visible so pictures are pre-faulted on the image worker; a picture-landing frame's submit p99 1.5–1.8 → 0.24–0.33 ms | `gpu/heap.rs`, `gpu/memory.rs` | this commit; measured |
 
 ### Building, testing, measuring
 
@@ -347,7 +354,43 @@ normal|slow --producers N`, `--no-grid`, `--items 0 --edges 0`; environment
 program that draws MS after its callback), `--static-windows N`, `--program-size WxH|full`; ANV's shader statistics
 with `MESA_SHADER_CACHE_DISABLE=true LINCE_STAGE_PIPELINE_CACHE=off INTEL_DEBUG=vs,fs`.
 
+**Round 10's tools.** Memory: `measure.sh memory` (`BIN` new, `MEM_MID_BIN`, `MEM_OLD_BIN`: H1, the
+pictures, a program window, H1 nested), then
+`python3 /home/user/.claude/jobs/c9fcd6a7/tmp/render-scripts/memsum.py <out>` or read
+`resources.memory.audit_end`; any process from outside with `python3 crates/stage/scripts/memory.py
+<pid>`; any embedding of the Stage with `LINCE_STAGE_MEMORY_REPORT=<file>`; the driver's memory per
+start-up step with the lib test binary's ignored `the_driver_s_memory_by_step` (under
+`tools/hang-watch.sh`, `--ignored --nocapture`). Start-up: `measure.sh startup` (`ST_OLD_BIN`).
+Caches (DR-74): nothing is kept unless `LINCE_STAGE_CACHE_DIR` or `set_cache_dir` names a
+directory; the scripts use `/home/user/.claude/jobs/c9fcd6a7/tmp/stage-cache`, never the user's
+home, and a binary from before DR-74 must be given `LINCE_STAGE_PIPELINE_CACHE=<file>` or `off`
+(else it writes `~/.cache/lince/stage-pipelines.bin`); `LINCE_STAGE_SHADER_CACHE=off`. Drivers
+(DR-67): `LINCE_STAGE_VULKAN_DRIVER=loader` for every driver, `=<manifest or library>` for one;
+`lavapipe.sh` with `LVP_DIRECT=1` runs lavapipe through the direct path. A release build that says
+a wire variant is missing while `check` passes: a stale release artifact of a path crate in
+`target/next-render` (after a snapshot build); `cargo clean -p lince-wire --release` there.
+
 ### Figures
+
+**Round 10: memory and start-up** (`measure.sh "memory startup"`, 26 November 17:56–18:06, quiet;
+clean snapshots `bins/stage-proof-dr65` (old), `-dr67` (mid: the ledger and one driver, DR-66/67),
+`-dr75` (new: the cuts and caches, DR-69–DR-74); one output, ANV of Mesa 26.1.2; three runs each,
+median, spread under 2 %; `measure/mem76b-1126/`; DECISIONS.md DR-69's table and DR-74's have the
+detail):
+
+| Session | GPU MiB old / mid / new | Resident MiB old / mid / new |
+| --- | --- | --- |
+| H1 | 95.5 / 95.5 / **59.5** | 113.0 / 68.6 / **65.9** |
+| H1 nested | 126.4 / 126.4 / **82.6** | 114.1 / 69.8 / **67.6** |
+| Pictures | 195.3 / 187.3 / **141.2** | 115.4 / 70.4 / **68.1** |
+| A program window alone | 101.1 / 101.1 / **65.1** | 146.8 / 99.0 / **96.4** |
+
+Start-up, first frame flipped (old → new): cold 302 → 271 ms; our caches alone 161 → 96; the
+driver's alone 125 → 83; a warm start (both) **132 → 68 ms** (the device 82 → 34 ms with one
+driver; `Stage::new` 14.8 → 8.1 ms with the SPIR-V cache). What is left of H1's 59.5 MiB: the
+driver's own 37.5 (the device's pools about 18, pipelines about 5, command buffers and descriptor
+pools), the target 8, the atlas 4, the arena 3, staging 2, tables 1.6, free space in shared blocks
+3.4. Not measured here: a terminal-and-editor session and lince-next's start-up (next steps 1).
 
 **Presses, and Live text quiet with the per-frame clocks** (`measure.sh "press livetext"`, 26
 November 15:39–15:43, quiet by `wait-quiet` with the capped build slice on (two compiles at about
@@ -643,31 +686,44 @@ watchdog's deadline churn kept (11 `timerfd_settime` a frame, 0.85 µs a pair, a
 cross-core watchdog wakes; DR-59); dormant cards' titles (DR-63); exact-set eviction (DR-64) and the
 settle frame after a zoom (DR-65). The queue now:
 
-The press scenario (c46c08bb) and the quiet live-text rerun are done (figures above).
+Round 10 (this agent): the memory audit and its cuts (DR-66, DR-67, DR-69–DR-73), the hidden-row
+damage (DR-68), the start-up caches (DR-74), Live chunks for the proof's Live text (DR-75, the old
+item 3), pre-faulted new memory (DR-76). The callback-phase A/B is dropped (the Program's `--kiosk`
+rerun showed no lock-in). The queue now:
 
-1. If the Program's `--kiosk` rerun on DR-62 shows uneven callback spacing: an A/B with
-   `LINCE_STAGE_CALLBACK_PHASE=late` in one binary (main forwards the figures).
-2. From DR-63, not built: a stand-in's kind icon (C3 lists an optional one; no stored icon reaches
-   the Stage yet); a gesture resize (`resize_item_quietly`, shell's) does not re-encode the proxy
-   stream, so a resized Proxy-level row and its stand-in keep the old size until the release's
-   `Configure` round (`selected_resized` in shell's `select.rs` would be the one place: ask main).
-3. From DR-64: the proof's `--live-text` look puts scaled text in the summary chunk, which the
-   Stage ensures at the label context only, so it is exact only at zoom 1 (where the `livetext`
-   batch measures); give the stand-in Content real Live chunks for that look (`standin/content.rs`)
-   before measuring Live text at other zooms.
-4. Then the older list: overlay planes' leftovers (a headless host with planes for the
+1. **The Program's line:** `lince_stage::gpu::cache_file::set_cache_dir(config.data_dir.join("cache"))`
+   in lince-next's main before the Stage starts (main routes it); until then lince-next keeps no
+   pipeline or SPIR-V cache of the Stage's (Mesa's own shader cache still makes its starts warm).
+   Then lince-next's start-up (first frame, cards shown) and a terminal-and-editor session's memory
+   (`LINCE_STAGE_MEMORY_REPORT=<file>`, `scripts/memory.py <pid>`), by the Program or here.
+2. **Kind icons for dormant stand-ins** (DR-63's leftover, not built): the scene keeps
+   `Summary.icon` (u16, 0 = none) per placement; shell's `cards.rs` hands the Stage titles
+   (`set_row_title`) and would hand the icon too (a one-off through main); `stage/titles.rs` would
+   draw it in the stand-in. Also from DR-63: a gesture resize does not re-encode the proxy stream
+   (`selected_resized` in shell's `select.rs`).
+3. **Residency of the 3D world's growth** (the 3D agent's report): a 3D workspace's first frame
+   spends 9.6–10.3 ms in submit making fresh dedicated buffers resident; DR-76 pre-faults where
+   the Stage allocates off its thread, and the world's growth would move to a worker with a
+   pre-faulted allocation (the 3D agent decides).
+4. **What is left of GPU memory:** the device's own (about 18 MiB, ANV's pools), the pipelines'
+   (about 5 MiB: the late step makes the spatial, world and capture pipelines even in a 2D session;
+   making them on first use would save about 2 MiB and the late step's CPU), the pictures' 64 KiB
+   alignment (385 KiB pictures take 448 KiB: CCS compression's alignment, a trade against sampling
+   bandwidth), a level-of-detail protocol for pictures (C7: Content sends full resolution).
+5. **Live text at zooms other than 1** can now be measured (`livetext` at zoom 1.5, DR-75).
+6. Then the older list: overlay planes' leftovers (a headless host with planes for the
    skipped-command GPU path on lavapipe; overlay formats in dmabuf feedback; alpha buffers once
    host-drm sets the plane's blend mode to None); D6's zoom bucket in `WindowOutputs` (DR-48); the
    background fill; the clock items; the open list (Unsupported-buffer notice, thumb chains below
    0.5×, 15 Hz callbacks below 0.25×, FB_DAMAGE_CLIPS from the frame's damage, the `round` batch
-   once CAP_SYS_NICE is granted, a capture view's exact context, rings in spatial views). The
-   end-to-end native drop into a program moved to the Compositor's next round.
+   once CAP_SYS_NICE is granted, a capture view's exact context, rings in spatial views).
 
 Before-and-after runs use the kept binaries in `target/next-render/bins/` (5535fcc6, 7a2aa493,
 dr37, dr41, dr42, dr44, dr44b, dr49, dr50, dr51 (a tree build), dr52, dr56, dr57 (clean snapshots
 of 90d39ccd, f1d69966, 6f0033b8); `text-ensure-{before,after}`; `titles-null-dr63` and
 `atlas-null-dr64` (the measurements' test binaries, snapshots of fdaff08f and 137d16cf; run them
-inside `nix develop`, they link the shell's libraries); `stage-proof-dr65` (c46c08bb); each with its record, by
+inside `nix develop`, they link the shell's libraries); `stage-proof-dr65` (c46c08bb),
+`stage-proof-dr67` (6308f4e7), `stage-proof-dr75` (0e005aef); each with its record, by
 `scripts/keep-bin.sh <binary> <name>`, `SNAPSHOT=<rev>` for a snapshot build). A snapshot is a
 `git archive <rev> -- Cargo.toml Cargo.lock rust-toolchain.toml .cargo clippy.toml flake.nix
 flake.lock crates institute/assets/fonts/Lato` extracted under

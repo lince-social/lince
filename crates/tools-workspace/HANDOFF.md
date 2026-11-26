@@ -113,6 +113,82 @@ ws.highlight(w, Some(node) | None)         // the tutorial's cut-out (World::hig
 ws.set_edit_mode(w, on); ws.edit_mode(&w)  // what ShellEvent::Mode carries (install listens for it)
 ```
 
+## For the Program: integration
+
+The spec agreed through main on 26 November (item 4 of the Elements queue). Every type exists in
+`lince_tools_workspace::model` (`ws.model()`); nothing here changes the tools. **The rule:** the
+tools keep no copies. The Program sets each signal from its source and sets it again after it
+applies an `Op` (`w.set` drops equal values, so re-setting is free); a change the Program refuses is
+simply not re-set, and the panel keeps showing the old value.
+
+**A. Signals the Program sets**
+
+| Signal | Source | When |
+| --- | --- | --- |
+| `workspaces: Vec<WorkspaceRow>` | `elements::workspace_rows` | start (done), and after every workspace op |
+| `trash: Vec<TrashRow { id, name, days_left }>` | trashed workspaces in the scene | start, after Trash/Restore, once a day |
+| `settings: Settings` | see C | start, and after every `Op::Set` or Reload |
+| `store: Vec<StoreKind>` | `store::catalogue()` | done |
+| `placed: Vec<PlacedItem { item, name, size, has_text }>` | the open workspace's placements; names "{kind} {n}" (the edit panel's selection list and the store's "In this workspace" read them) | start, and after add/remove |
+| `licences: Vec<Licence { name, author, text }>` | a static list generated at build | start |
+| `command_table: Vec<CommandDef { id, name, scope, default, mouse }>` | the Program's command table (the product's 121 commands, EL-25) | start |
+| `commands: Vec<CommandRow { path, label, binding, scope, unavailable }>` | that table plus `bindings` | start, after SaveBindings |
+| `bindings: Bindings { mod_key, set }` | `interface.lingua` | start, after SaveBindings |
+| `lesson: Option<Lesson>` | the lesson engine; `practice` (the practice workspace is shown: the cut-out and gating apply only then, TU15/TU28) and `samples` (TU26); `target` only while the step waits | per step |
+| `overview_items: Vec<(workspace u32, OverviewItem { item, name, rect, focused })>` | the Stage's placements per workspace; `rect` in the workspace's preview space | when Overview opens |
+
+Fed by the Stage through the tools' own listeners (nothing to do): `selection`, `zooms`, `edit`.
+
+**B. Ops the Program carries out** (`model.take_ops()` in its turn-end hook; `DeleteItems`,
+`RemoveItem` and `AddItem` are done)
+
+- `Set(Setting)`: see C.
+- `ReloadWorkspaceSettings`: read the workspace settings file again; an error goes to
+  `settings.settings_error`.
+- `CreateWorkspace`: a scene `AddWorkspace` named "Workspace {n}", seeded with the defaults
+  (`elements::seed`), shown.
+- `RenameWorkspace { id, name }`: the scene's name (at most 80 characters, already checked).
+- `SwitchWorkspace(id)`: the output shows it. `OpenWorkspace { workspace, item }` (Overview): the
+  same, then focus `item`.
+- `TrashWorkspace(id)`: marked trashed in the scene (a setting holding the time), not deleted; it
+  leaves `workspaces` and joins `trash`; the active workspace moves to another.
+  `RestoreWorkspace(id)` unmarks it. Workspaces trashed longer than `retention_days` are purged at
+  start.
+- `EditText(item)`, `EditComponent(item)`, `SurfaceEffect(item)`: open those editors when they
+  exist; ignored until then.
+- `RunCommand(path)`: run the command as its binding would (the palette and the Stage share the
+  paths, "/launch/terminal").
+- `SaveBindings(b)`: write `interface.lingua` atomically, hand the Stage its bindings
+  (`Stage::set_binding` per chord), set `bindings` and `commands` again; on failure keep the old
+  ones and report it.
+- `Tutorial(op)`: to the lesson engine (Next, Skip, Perform, Retry, Continue, Close, Keep, Discard,
+  Mode).
+
+**C. What each `Setting` means**
+
+- `AlwaysControls(b)`: the toolbar placement's visibility in the scene, Always if `b`, else Reveal
+  by the corner mark (`SetPlacement … Visibility`), undoable like any element change (`05u` #38).
+- `Physics(b)`: the workspace's Dynamics on or off (a scene setting).
+- `Tiling(b)`: the workspace's tiling (a scene setting; the Stage's arrangement).
+- `Inspect(kind, b)`: the Stage's inspection overlays; may stay unapplied, but `settings.inspect`
+  follows.
+- `ShaderEffects`, `ReducedMotion`, `ShadowRadius`, `BlurRadius`, `FadeMs`: appearance, for the
+  Stage; stored now.
+- `ConfirmItems`, `ConfirmRecords`: the backend's deletion confirmation; `saving_deletion` while
+  writing, `deletion_error` on failure (the dialog already honours `confirm_items`).
+- `RetentionDays(d)`: the trash's retention.
+
+**D. Also**
+
+- `Env { folders: Some(Arc::new(folders::LocalFolders)), ..Env::default() }` at install: the file
+  picker's listing (EL-39). `Workspace::install` already registers the picker's opener with
+  Content, so `World::pick_file` works once `folders` is given.
+
+**Open questions for the Program (answer through main):** is there a trash in `lince_scene`, or
+should trashed workspaces use the settings mark above? Where does the command table live — a
+Program module generating `CommandDef`s from the product's table, shared with the Stage's bindings,
+is the suggestion.
+
 ## Build, test, measure
 
 ```

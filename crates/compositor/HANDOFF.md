@@ -218,13 +218,13 @@ instant and pings (round 5). Round 5's canvas-drag wiring is in (ab24c6cf, on sh
 the Program connects the not-responding set to Content's `Model::not_responding` (d512235a),
 removing the glue's `expect(dead_code)` in the same edit.
 
-1. **Rerun the mid-batch lock check** once shell routes presses and the wheel under a lock to the
-   locked window (asked through `main`) and a lince-next with the Compositor's amended I-11 is
-   built (`crates/compositor/scripts/next-build.sh build`, frozen with its tree):
+1. **Game input, nested, is done for locks and confinement** (§7 round 5). To recheck after
+   changes: `crates/compositor/scripts/next-build.sh build`, freeze the binary with its tree, then
    `nix develop .#interface -c crates/compositor/scripts/lock-check-all.sh <out> <lince-next>`
-   runs every variant through `run-guarded.sh` and `hang-watch.sh`. Expect under the lock:
-   `motions_held` 0, `buttons_held` 5 (6 with the click-burst's own press), `axes_held` 5,
-   `relative_held` 100 with exact sums, `leaves_held` 0.
+   (every variant through `run-guarded.sh` and `hang-watch.sh`). Expect under the lock:
+   `motions_held` 0, `buttons_held` 5 (6 with `--mid-batch`'s own press), `axes_held` 5,
+   `relative_held` 100 with exact sums, `leaves_held` 0. A Steam game only with the owner's
+   go-ahead.
 2. A move dragged into a program: extend the granted-file drop test with a program that takes
    a move (`DragOutFinished` with `Move`).
 3. A confinement activated within one batch (I-11's "not covered"): later motion of that batch
@@ -267,9 +267,15 @@ removing the glue's `expect(dead_code)` in the same edit.
     (I-11 amended: an active lock holds the pointer on its surface; it ends through the
     keyboard, its program, its surface's content, a session lock or a drag; tests
     `a_locked_pointer_gets_relative_motion_until_the_keyboard_leaves`,
-    `a_lock_ends_when_its_window_unmaps`). The Stage's half was asked of shell through `main`:
-    presses and the wheel under a lock to the locked window, as DS-45 does for a confinement.
-    Rerun `--mid-batch` once both are in (§6b).
+    `a_lock_ends_when_its_window_unmaps`, 54d04e94), and on the Stage's under `main`'s one-off
+    (DS-73, fd6f5a44: a lock gives its window the pointer, and presses, the wheel and a grab's
+    release go to it whatever covers it, with no `Leave`).
+  - **Rerun with both halves** (26 Nov 16:55–16:59; lince-next from the shared tree at 83e0e484,
+    which contains fd6f5a44 and 54d04e94, frozen again as `bench/lince-next-r5`, tree beside it;
+    `measure/2026-11-26-round5-lock-2/`): lock at the click 0 / 5 and 5 / 100, exact (Niri the
+    same); **mid-batch 0 / 6 and 5 / 100, exact, no leave while held, the lock held until the
+    probe let go** (Niri itself: 1 absolute motion at activation); confinement 104 motions, all
+    inside the region, 5 and 5, 104 relative exact, no leave.
 - **A granted file dropped into a real program, end to end** (queue item 2): the glue's
   `a_granted_file_dragged_out_of_a_card_drops_into_a_program` — the real Stage on its null host,
   the Program's own extension with its grants, Content played by the test: a press on a card

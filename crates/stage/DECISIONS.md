@@ -3242,3 +3242,14 @@ The 3D workstream owns `src/stage/spatial.rs`, `src/gpu/world.rs` and the world'
     tiles, the field) and sent to Dynamics as their difference (DR-43).
   - Interim: the ground-hole window (binding 6) is still not written, so terrain below the canvas
     plane stays under the ground; a removed cloud's GPU memory goes only with its World.
+
+- **DW-10 — The shadow maps a frame redraws count in the tier it chooses** (C9.3's governor; the
+  queue's item, "fold the shadow maps into `choose`"). Before, DW-2 added a redrawn map's cost
+  (its caster triangles at U10, 0.1 ns a texel) after the tier was chosen, so a tier that fitted
+  without the map ran over with it. Now the stale maps and their casters are planned and culled
+  first; `SpatialGovernor::choose` takes each tier's own extra cost — the maps for tiers 0–3,
+  nothing for tier 4, which draws and samples none — and the prediction the clock leads by counts
+  the map at the tier chosen. The maps are drawn only if the tier chosen samples them. The plan and
+  the caster culls now run whatever the tier (they did for tiers 0–3 already).
+  `LINCE_STAGE_SHADOWS_IN_CHOOSE=off` adds the cost after the choice, as before (before-and-after
+  runs).

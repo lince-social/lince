@@ -120,11 +120,12 @@ impl SpatialGovernor {
         self.kappa * (triangles[tier] as f64 * NS_PER_TRIANGLE + view_px * s2 * overdraw * fill + n * NS_PER_SPLAT + fragments * o2 * NS_PER_SPLAT_FRAGMENT + view_px * NS_PER_BLIT_PX)
     }
 
-    /// The best tier whose prediction fits the target, no better than the reactive floor unless
-    /// `rest` (a refinement frame takes the best that fits).
-    pub fn choose(&self, triangles: &[u64; 5], view_px: f64, overdraw: f64, splats: &SplatLoad, rest: bool) -> usize {
+    /// The best tier whose prediction, with `extra` ns of its own (the shadow maps it would draw,
+    /// DW-10), fits the target, no better than the reactive floor unless `rest` (a refinement frame
+    /// takes the best that fits).
+    pub fn choose(&self, triangles: &[u64; 5], view_px: f64, overdraw: f64, splats: &SplatLoad, extra: &[f64; 5], rest: bool) -> usize {
         let first = if rest { 0 } else { self.floor as usize };
-        (first..SPATIAL_TIERS.len()).find(|&t| self.predict(t, triangles, view_px, overdraw, splats) <= self.target_ns).unwrap_or(SPATIAL_TIERS.len() - 1)
+        (first..SPATIAL_TIERS.len()).find(|&t| self.predict(t, triangles, view_px, overdraw, splats) + self.kappa * extra[t] <= self.target_ns).unwrap_or(SPATIAL_TIERS.len() - 1)
     }
 
     pub fn submitted(&mut self, serial: u64, predicted: f64) {
@@ -256,6 +257,13 @@ impl MapHolds {
             && self.plan.view.rel_to_clip == plan.view.rel_to_clip
             && (self.plan.list.origin - plan.list.origin).length() <= tol
     }
+}
+
+/// `LINCE_STAGE_SHADOWS_IN_CHOOSE=off` adds the shadow maps' cost after the tier is chosen, as
+/// before DW-10 (before-and-after runs).
+fn shadows_in_choose() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LINCE_STAGE_SHADOWS_IN_CHOOSE").map_or(true, |v| v != "off"))
 }
 
 /// `LINCE_STAGE_SHADOWS=off` draws no shadow map (before-and-after runs).
@@ -897,31 +905,16 @@ impl<H: Host> Stage<H> {
             }
         }
         sv.culled_uploads = uploads;
-        let best = (sv.governor.choose(&triangles, view_px, overdraw, &load, false) + sv.governor.overrun_steps(now, self.last_completed)).min(SPATIAL_TIERS.len() - 1);
-        let tier = if resting {
-            // Rest refinement (C9.3): the best tier that fits, if the layer shows worse.
-            let refined = sv.governor.choose(&triangles, view_px, overdraw, &load, true);
-            match sv.layer_shows {
-                Some((c, t, _, _)) if same_camera(&c, &cam) && t <= refined => t,
-                _ => refined,
-            }
-        } else {
-            best
-        };
-        sv.tier = tier;
-        sv.predicted = sv.governor.predict(tier, &triangles, view_px, overdraw, &load);
-        sv.redraw_layer = match sv.layer_shows {
-            Some((c, t, s, u)) => !same_camera(&c, &cam) || t != tier || s != serials || u != uploads || sv.layer.as_ref().is_none_or(|l| !l.ready),
-            None => true,
-        };
         // Shadows (C9.2 SHADOW(i)): the maps that no longer serve this view's plans, one a frame
-        // while the camera moves; their casters culled now, so the prediction counts them.
+        // while the camera moves; their casters culled before the tier is chosen, so that every
+        // tier that samples them pays for drawing them (DW-10; tier 4 draws and samples none).
         sv.shadow_draw.clear();
-        let taps = SPATIAL_TIERS[tier].3;
-        if taps > 0 && shadows_enabled() && scene.gpu.is_some() {
+        let mut stale: Vec<ShadowPlan> = Vec::new();
+        let mut shadow_ns = 0.0;
+        if shadows_enabled() && scene.gpu.is_some() {
             let plans = lince_world::shadow::plan(&scene.world, &cam, &ShadowSettings::default());
             let holds = &scene.shadow_holds;
-            let mut stale: Vec<ShadowPlan> = plans.into_iter().filter(|p| !holds.get(p.layer as usize).and_then(Option::as_ref).is_some_and(|h| h.serves(vi, p, &serials))).collect();
+            stale = plans.into_iter().filter(|p| !holds.get(p.layer as usize).and_then(Option::as_ref).is_some_and(|h| h.serves(vi, p, &serials))).collect();
             if moving && stale.len() > 1 {
                 let pick = sv.shadow_turn % stale.len();
                 sv.shadow_turn = sv.shadow_turn.wrapping_add(1);
@@ -930,9 +923,32 @@ impl<H: Host> Stage<H> {
             for p in &stale {
                 if let Some(out) = scene.shadow_culled.get_mut(p.layer as usize) {
                     cull::cull(&scene.world, &scene.meshes, &p.list, cull::Purpose::Shadow, &mut scene.scratch, out);
-                    sv.predicted += sv.governor.kappa * (out.triangles[0] as f64 * NS_PER_TRIANGLE + (p.size as f64).powi(2) * NS_PER_SHADOW_TEXEL);
+                    shadow_ns += out.triangles[0] as f64 * NS_PER_TRIANGLE + (p.size as f64).powi(2) * NS_PER_SHADOW_TEXEL;
                 }
             }
+        }
+        let with_maps: [f64; 5] = SPATIAL_TIERS.map(|t| if t.3 > 0 { shadow_ns } else { 0.0 });
+        // `LINCE_STAGE_SHADOWS_IN_CHOOSE=off`: the maps' cost added after the choice, as before
+        // DW-10 (before-and-after runs).
+        let extra = if shadows_in_choose() { with_maps } else { [0.0; 5] };
+        let best = (sv.governor.choose(&triangles, view_px, overdraw, &load, &extra, false) + sv.governor.overrun_steps(now, self.last_completed)).min(SPATIAL_TIERS.len() - 1);
+        let tier = if resting {
+            // Rest refinement (C9.3): the best tier that fits, if the layer shows worse.
+            let refined = sv.governor.choose(&triangles, view_px, overdraw, &load, &extra, true);
+            match sv.layer_shows {
+                Some((c, t, _, _)) if same_camera(&c, &cam) && t <= refined => t,
+                _ => refined,
+            }
+        } else {
+            best
+        };
+        sv.tier = tier;
+        sv.predicted = sv.governor.predict(tier, &triangles, view_px, overdraw, &load) + sv.governor.kappa * with_maps[tier];
+        sv.redraw_layer = match sv.layer_shows {
+            Some((c, t, s, u)) => !same_camera(&c, &cam) || t != tier || s != serials || u != uploads || sv.layer.as_ref().is_none_or(|l| !l.ready),
+            None => true,
+        };
+        if SPATIAL_TIERS[tier].3 > 0 {
             sv.shadow_draw = stale;
         }
         if !sv.shadow_draw.is_empty() {
@@ -1612,6 +1628,24 @@ mod tests {
         assert_eq!(g.overrun_steps(t + 30_000_000, 7), 0);
     }
 
+    /// DW-10: a frame that redraws a shadow map pays for it in every tier that samples one, so the
+    /// tier is chosen with it; tier 4, which draws and samples none, is never charged.
+    #[test]
+    fn a_shadow_maps_cost_counts_in_the_tier_chosen() {
+        let g = SpatialGovernor::new(16_666_667);
+        let (px, none, tris) = (1920.0 * 1080.0, [(0.0, 0.0); 5], [400_000u64; 5]);
+        // 400,000 triangles and a full-resolution lit layer: about 7.7 ms at tier 0, inside 10.
+        assert_eq!(g.choose(&tris, px, 1.0, &none, &[0.0; 5], false), 0);
+        // A 1,024² map with 600,000 caster triangles: 4.1 ms more in tiers 0–3.
+        let map = 600_000.0 * NS_PER_TRIANGLE + 1024.0f64.powi(2) * NS_PER_SHADOW_TEXEL;
+        let with = SPATIAL_TIERS.map(|t| if t.3 > 0 { map } else { 0.0 });
+        assert_eq!(g.choose(&tris, px, 1.0, &none, &with, false), 1, "tier 0 with the map is over the target");
+        // A map too heavy for any tier that samples it: tier 4, uncharged.
+        let huge = SPATIAL_TIERS.map(|t| if t.3 > 0 { 20.0e6 } else { 0.0 });
+        assert_eq!(g.choose(&tris, px, 1.0, &none, &huge, false), 4);
+        assert!(g.predict(4, &tris, px, 1.0, &none) + huge[4] <= g.target_ns);
+    }
+
     #[test]
     fn splats_count_in_the_prediction_at_the_tiers_over_scale() {
         let g = SpatialGovernor::new(16_666_667);
@@ -1626,9 +1660,9 @@ mod tests {
         }
         // A heavy cloud pushes the choice down a tier before anything is recorded (`04d` §2.2).
         let px = 1920.0 * 1080.0;
-        let light = g.choose(&[50_000; 5], px, 1.0, &none, false);
+        let light = g.choose(&[50_000; 5], px, 1.0, &none, &[0.0; 5], false);
         // 60 M fragments at tier 0's resolution: 6 ms in a half-size `over`, 4.3 ms at tier 1's.
-        let heavy = g.choose(&[50_000; 5], px, 1.0, &[(200_000.0, 6.0e7); 5], false);
+        let heavy = g.choose(&[50_000; 5], px, 1.0, &[(200_000.0, 6.0e7); 5], &[0.0; 5], false);
         assert_eq!((light, heavy), (0, 1));
     }
 }

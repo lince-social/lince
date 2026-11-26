@@ -321,6 +321,10 @@ impl<H: Host> Stage<H> {
         // 4. Program buffers whose fence has signalled (or whose rows were copied) are latched.
         self.latch_surfaces(t_present);
 
+        // The text atlas learns which contexts the views draw with now (their sets are not
+        // evicted), and frees what was evicted before the newest completed frame (DR-64).
+        self.atlas_begin_frame();
+
         // 3 + 5. Cameras, visibility and level of detail, view uniforms.
         let tier = self.outputs[o].governor.settings();
         let text_mode = self.config().text_mode as u32;
@@ -554,6 +558,7 @@ impl<H: Host> Stage<H> {
             }
         };
         let t_submitted = now_ns();
+        self.publish_atlas_stats();
         (self.counters.fast_replays, self.counters.fast_records) = self.gfx.fast_counts();
         self.serial = serial;
         self.images_committed(serial);
@@ -1472,6 +1477,32 @@ impl<H: Host> Stage<H> {
         Some(Stream { range, dirty: false })
     }
 
+    /// Before a frame: the exact contexts of every view of every output are the atlas's live ones
+    /// (DR-64); its retired sets whose frames have completed are free.
+    fn atlas_begin_frame(&mut self) {
+        let mut live = [crate::scene::types::NONE; 2 * super::MAX_OUTPUTS * MAX_VIEWS_PER_OUTPUT];
+        let mut n = 0;
+        for out in self.outputs.iter().take(super::MAX_OUTPUTS) {
+            for &v in out.views.iter().take(MAX_VIEWS_PER_OUTPUT) {
+                if let Some(view) = self.shell.views.get(v as usize) {
+                    live[n] = view.exact_ctx;
+                    live[n + 1] = view.label_ctx;
+                    n += 2;
+                }
+            }
+        }
+        self.text.begin_frame(&live[..n], self.gfx.last_submitted(), self.last_completed);
+    }
+
+    /// The atlas's live counters, in the shared status (measurements, DR-64).
+    fn publish_atlas_stats(&self) {
+        let m = self.text.memory();
+        self.status.atlas_pages.store(u64::from(m.pages), Ordering::Relaxed);
+        self.status.atlas_entries.store(u64::from(m.entries), Ordering::Relaxed);
+        self.status.atlas_ctxs.store(u64::from(m.ctxs), Ordering::Relaxed);
+        self.status.atlas_evictions.store(m.evictions, Ordering::Relaxed);
+    }
+
     /// Rebuilds the draw list of a view (only when its `list_dirty` flag is set) and asks for
     /// the rasters its text chunks lack.
     fn rebuild_list(&mut self, vi: u32) {
@@ -1606,7 +1637,7 @@ impl<H: Host> Stage<H> {
         null.sink.0.clear();
         upload_scratch.clear();
         rows_scratch.clear();
-        text.take_uploads(&mut null.sink, TextTables { entries: &mut tables.raster_entries, curve_base: &mut tables.curve_base, curves: &mut tables.curves }, UPLOAD_BUDGET_BYTES, upload_scratch, rows_scratch)?;
+        text.take_uploads(&mut null.sink, TextTables { exact_base: &mut tables.exact_base, entries: &mut tables.raster_entries, curve_base: &mut tables.curve_base, curves: &mut tables.curves }, UPLOAD_BUDGET_BYTES, upload_scratch, rows_scratch)?;
         for &row in rows_scratch.iter() {
             let h = shell.placements.half_ext[row as usize];
             damage_row_in(shell, outputs, row, &crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]));
@@ -1716,7 +1747,7 @@ impl<H: Host> Stage<H> {
         // Finished glyph rasters: atlas copies and entry writes travel in the same frame.
         upload_scratch.clear();
         rows_scratch.clear();
-        let pages = text.take_uploads(&mut enc.staging(), TextTables { entries: &mut tables.raster_entries, curve_base: &mut tables.curve_base, curves: &mut tables.curves }, UPLOAD_BUDGET_BYTES, upload_scratch, rows_scratch)?;
+        let pages = text.take_uploads(&mut enc.staging(), TextTables { exact_base: &mut tables.exact_base, entries: &mut tables.raster_entries, curve_base: &mut tables.curve_base, curves: &mut tables.curves }, UPLOAD_BUDGET_BYTES, upload_scratch, rows_scratch)?;
         if pages > enc.atlas_layers() {
             enc.grow_atlas(pages)?;
         }

@@ -97,11 +97,16 @@ pub struct StageConfig {
     /// Measurement only (DR-29): every clock composes back to back (`FrameClock::unpaced`), so
     /// the frame rate is the Stage's headroom. Off in the product.
     pub unpaced: bool,
+    /// The glyph atlas's page budget (C6.2: 4 exact and 2 ladder pages of 4 MiB) and whether a full
+    /// atlas evicts its least recently used exact set (render's DR-64; off: the rule before, a
+    /// glyph with no room stays undrawn). Tests lower the budget.
+    pub atlas_pages: u32,
+    pub atlas_evict: bool,
 }
 
 impl Default for StageConfig {
     fn default() -> Self {
-        StageConfig { glide: GlidePolicy::Glide, text_mode: TextMode::Auto, filter_below: 0.25, pack_summaries: false, unpaced: false }
+        StageConfig { glide: GlidePolicy::Glide, text_mode: TextMode::Auto, filter_below: 0.25, pack_summaries: false, unpaced: false, atlas_pages: crate::text::exact::EXACT_MAX_PAGES, atlas_evict: true }
     }
 }
 
@@ -198,6 +203,12 @@ pub struct StageStatus {
     pub standin_ns: AtomicU64,
     pub standin_passes: AtomicU64,
     pub standins: AtomicU64,
+    /// The glyph atlas now (render's DR-64), for measurements: its pages, the entries of
+    /// `raster_entries` handed out, its exact contexts, and the exact sets evicted so far.
+    pub atlas_pages: AtomicU64,
+    pub atlas_entries: AtomicU64,
+    pub atlas_ctxs: AtomicU64,
+    pub atlas_evictions: AtomicU64,
 }
 
 impl StageStatus {
@@ -636,7 +647,7 @@ impl<H: Host> Stage<H> {
             items: Vec::new(),
             lists: Vec::new(),
             packs: Vec::new(),
-            text: ExactAtlas::new(),
+            text: ExactAtlas::with_budget(cfg.atlas_pages, cfg.atlas_evict),
             titles: titles::Titles::new(stage_fonts, stage_glyphs),
             shell: Shell::default(),
             outputs,
@@ -1191,6 +1202,21 @@ impl<H: Host> Stage<H> {
             } else if self.outputs[o].clock.take_due_wake(now) {
                 // A settle wake: flags that were held for 150 ms are due to clear.
                 self.settle(now);
+                // A view of this output whose zoom has settled (or the pan of a rotated one) gets
+                // its settle frame, which redraws it whole: its flags clear and its resting text
+                // takes its exact context (C6.4, DR-50; render's DR-65: with nothing else changing,
+                // that frame never came, and Live text stayed on the ladder at rest).
+                let settles = self.outputs[o].views.iter().any(|&v| {
+                    self.shell.views.get(v as usize).is_some_and(|view| {
+                        use crate::scene::types::view_flags::{MOVING, SCALING};
+                        let redraw = SCALING | if view.camera.rot != 0.0 { MOVING } else { 0 };
+                        view.gpu_flags & redraw != 0 && view.settle_at().is_some_and(|t| t <= now)
+                    })
+                });
+                if settles {
+                    self.outputs[o].damage.add_full();
+                    self.outputs[o].dirty = true;
+                }
                 // Or a held-back timed commit's frame is near (S-10, DR-34).
                 self.timed_wake(o, now);
                 self.arm_dirty(now);

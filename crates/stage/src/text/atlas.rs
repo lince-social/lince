@@ -6,6 +6,11 @@
 //! heights are rounded up to a multiple of four pixels, which lets glyphs of nearly equal
 //! height share a shelf.
 //!
+//! A freed shelf is taken by any set whose glyphs fit its height, at the height they need (the
+//! rest of it stays free); free shelves that touch on a page become one, and a free shelf at the
+//! top of a page's filled part gives its rows back to the page (render's DR-64: evicted sets'
+//! room serves the sizes that come after, whatever their height).
+//!
 //! Pure bookkeeping: no GPU access here. The Stage records the copies.
 
 /// Result of asking for room.
@@ -28,6 +33,8 @@ struct Shelf {
     x: u32,
     owner: u32,
     live: bool,
+    /// Texels handed out on it.
+    used: u32,
 }
 
 /// Shelf allocator over a growing set of square pages.
@@ -54,8 +61,18 @@ impl ShelfPacker {
         self.page_fill.push(0);
     }
 
+    /// Texels held by live shelves' images now.
     pub fn used_texels(&self) -> u64 {
         self.used_texels
+    }
+
+    /// Rows of every page held by shelves, live or free, and by nothing (for reports): the
+    /// texels a new set could take without an eviction are the free shelves' and the unfilled
+    /// rows'.
+    pub fn free_texels(&self) -> u64 {
+        let unfilled: u64 = self.page_fill.iter().map(|&f| u64::from(self.size - f) * u64::from(self.size)).sum();
+        let free_shelves: u64 = self.shelves.iter().filter(|s| !s.live).map(|s| u64::from(s.height) * u64::from(self.size)).sum();
+        unfilled + free_shelves
     }
 
     /// Reserves a `w × h` cell for raster set `owner`.
@@ -67,19 +84,23 @@ impl ShelfPacker {
             return Place::TooLarge;
         }
         let height = h.div_ceil(4) * 4;
+        let texels = w * h;
         // A shelf of this set with the right height and room left.
         if let Some(s) = self.shelves.iter_mut().find(|s| s.live && s.owner == owner && s.height == height && s.x + w <= self.size) {
             let at = Place::At { page: s.page, x: s.x, y: s.y };
             s.x += w;
-            self.used_texels += (w * h) as u64;
+            s.used += texels;
+            self.used_texels += u64::from(texels);
             return at;
         }
-        // A freed shelf of the same height can be taken over.
-        if let Some(s) = self.shelves.iter_mut().find(|s| !s.live && s.height == height) {
-            s.live = true;
-            s.owner = owner;
-            s.x = w;
-            self.used_texels += (w * h) as u64;
+        // The smallest free shelf the cell fits: taken at the height asked, the rest stays free.
+        if let Some(i) = self.shelves.iter().enumerate().filter(|(_, s)| !s.live && s.height >= height).min_by_key(|(_, s)| s.height).map(|(i, _)| i) {
+            let s = self.shelves[i];
+            if s.height > height {
+                self.shelves.push(Shelf { page: s.page, y: s.y + height, height: s.height - height, x: 0, owner: 0, live: false, used: 0 });
+            }
+            self.shelves[i] = Shelf { page: s.page, y: s.y, height, x: w, owner, live: true, used: texels };
+            self.used_texels += u64::from(texels);
             return Place::At { page: s.page, x: 0, y: s.y };
         }
         // A new shelf on the first page with vertical room.
@@ -87,22 +108,60 @@ impl ShelfPacker {
             if *fill + height <= self.size {
                 let y = *fill;
                 *fill += height;
-                self.shelves.push(Shelf { page: page as u32, y, height, x: w, owner, live: true });
-                self.used_texels += (w * h) as u64;
+                self.shelves.push(Shelf { page: page as u32, y, height, x: w, owner, live: true, used: texels });
+                self.used_texels += u64::from(texels);
                 return Place::At { page: page as u32, x: 0, y };
             }
         }
         Place::NeedPage
     }
 
-    /// Frees every shelf of a raster set. The shelves become reusable by any set.
+    /// Frees every shelf of a raster set. Its rows become free for any set: free shelves that
+    /// touch on a page are merged, and one at the top of a page's filled part returns to it.
     pub fn free_owner(&mut self, owner: u32) {
+        let mut any = false;
         for s in &mut self.shelves {
             if s.live && s.owner == owner {
                 s.live = false;
                 s.x = 0;
+                self.used_texels -= u64::from(s.used);
+                s.used = 0;
+                any = true;
             }
         }
+        if any {
+            self.coalesce();
+        }
+    }
+
+    /// Merges free shelves that touch on a page, and gives a page's topmost free shelf back to
+    /// its unfilled part. O(shelves log shelves), only when a set is freed.
+    fn coalesce(&mut self) {
+        self.shelves.sort_unstable_by_key(|s| (s.page, s.y));
+        let mut out: Vec<Shelf> = Vec::with_capacity(self.shelves.len());
+        for s in self.shelves.drain(..) {
+            if let Some(last) = out.last_mut()
+                && !last.live
+                && !s.live
+                && last.page == s.page
+                && last.y + last.height == s.y
+            {
+                last.height += s.height;
+                continue;
+            }
+            out.push(s);
+        }
+        // Sorted by y within a page: walking back meets each page's topmost shelf first.
+        let mut i = out.len();
+        while i > 0 {
+            i -= 1;
+            let s = out[i];
+            if !s.live && s.y + s.height == self.page_fill[s.page as usize] {
+                self.page_fill[s.page as usize] = s.y;
+                out.remove(i);
+            }
+        }
+        self.shelves = out;
     }
 }
 
@@ -166,5 +225,57 @@ mod tests {
         p.free_owner(0);
         assert_eq!(at(p.alloc(7, 8, 16)), (0, 0, 0));
         assert_eq!(p.alloc(0, 64, 4), Place::TooLarge);
+    }
+
+    #[test]
+    fn a_freed_shelf_serves_a_shorter_height_and_keeps_the_rest_free() {
+        let mut p = ShelfPacker::new(64, 1);
+        assert_eq!(at(p.alloc(0, 10, 32)), (0, 0, 0)); // set 0: a 32-row shelf
+        assert_eq!(at(p.alloc(1, 10, 8)), (0, 0, 32)); // set 1 below it
+        p.free_owner(0);
+        // A set of 12-row glyphs takes the top 12 rows of the freed 32; the 20 below stay free.
+        assert_eq!(at(p.alloc(2, 10, 12)), (0, 0, 0));
+        assert_eq!(at(p.alloc(3, 10, 20)), (0, 0, 12));
+        assert_eq!(p.used_texels(), (10 * 8 + 10 * 12 + 10 * 20) as u64);
+    }
+
+    #[test]
+    fn freed_neighbours_merge_and_the_top_returns_to_the_page() {
+        let mut p = ShelfPacker::new(64, 1);
+        at(p.alloc(0, 10, 16)); // rows 0–16
+        at(p.alloc(1, 10, 16)); // 16–32
+        at(p.alloc(2, 10, 16)); // 32–48
+        p.free_owner(0);
+        p.free_owner(1);
+        // Rows 0–32 are one free shelf now: a 28-row glyph fits it.
+        assert_eq!(at(p.alloc(3, 10, 28)), (0, 0, 0));
+        // Set 2 was the top: freed, its rows go back to the page, and a 40-row shelf needs them.
+        p.free_owner(2);
+        assert_eq!(at(p.alloc(4, 10, 32)), (0, 0, 28));
+        assert_eq!(p.free_texels(), 4 * 64, "the 4 rows past 60, nothing else");
+        assert_eq!(p.used_texels(), (10 * 28 + 10 * 32) as u64);
+    }
+
+    #[test]
+    fn evicting_and_refilling_many_times_never_loses_room() {
+        // Sets of varied heights come and go; with each one freed in turn, a page never runs out.
+        let mut p = ShelfPacker::new(256, 1);
+        let mut live: Vec<u32> = Vec::new();
+        for owner in 0..400u32 {
+            let h = 6 + (owner * 7) % 37;
+            loop {
+                match p.alloc(owner, 200, h) {
+                    Place::At { .. } => break,
+                    Place::NeedPage => {
+                        let oldest = live.remove(0);
+                        p.free_owner(oldest);
+                    }
+                    Place::TooLarge => unreachable!(),
+                }
+            }
+            live.push(owner);
+        }
+        assert_eq!(p.pages(), 1);
+        assert!(live.len() >= 4, "several sets share the page: {}", live.len());
     }
 }

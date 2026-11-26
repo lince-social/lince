@@ -63,6 +63,9 @@ pub fn ladder_bucket(ppem: f32) -> u8 {
 }
 /// One-off uploads per frame (02f §14.2).
 pub const UPLOAD_BUDGET_BYTES: u32 = 4 << 20;
+/// Exact contexts kept; past it the one no view has had for longest takes the new scale (its
+/// `exact_base` cells cleared first: render's DR-64).
+pub const MAX_CTXS: usize = 64;
 
 /// What the Stage knows about a font instance.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -103,6 +106,32 @@ struct RasterSet {
     /// Placements that drew a chunk while one of its glyphs was still on its way: damaged when
     /// the set's next batch lands, so the glyph appears (whichever request carries it).
     waiting: RowSet,
+    /// Evicted (DR-64): no cell names it, its room is retiring or free, its slot may be taken.
+    dead: bool,
+}
+
+/// What waits for the frames that may still read it before it is free (DR-64).
+#[derive(Clone, Copy, Debug)]
+enum Retiring {
+    /// An evicted set: its shelves, its entry region and its slot.
+    Set(u32),
+    /// The entry region a growing set left: (base, length).
+    Region(u32, u32),
+}
+
+/// What the atlas holds now, for reports and measurements (DR-64).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AtlasMemory {
+    /// Atlas pages (`ATLAS_SIZE`² R8 each), and the texels images hold on them.
+    pub pages: u32,
+    pub used_texels: u64,
+    /// Entries of `raster_entries` handed out (16 bytes each), exact contexts (`MAX_FONT_INST`
+    /// cells of `exact_base` each), exact and ladder sets alive.
+    pub entries: u32,
+    pub ctxs: u32,
+    pub exact_sets: u32,
+    pub ladder_sets: u32,
+    pub evictions: u64,
 }
 
 /// Placements, each once: in the order they came, with a bit per row, so adding one is O(1)
@@ -132,6 +161,26 @@ impl RowSet {
         }
         self.list.clear();
     }
+}
+
+/// The exact set to evict when the atlas is full (DR-64): the one used least recently — by no
+/// context a view has now (`ctx_live` below `tick`), with nothing on its way. Ladder sets are never
+/// evicted (a face has eight). Over the atlas's fields, so it can be asked while a batch is held.
+fn pick_victim(sets: &[RasterSet], ctx_live: &[u64], tick: u64) -> Option<usize> {
+    let mut best: Option<(u64, usize)> = None;
+    for (i, s) in sets.iter().enumerate() {
+        if s.dead || s.bucket.is_some() || s.in_flight > 0 {
+            continue;
+        }
+        let last = s.users.iter().map(|&(c, _)| ctx_live.get(c as usize).copied().unwrap_or(0)).max().unwrap_or(0);
+        if last >= tick {
+            continue;
+        }
+        if best.is_none_or(|(b, _)| last < b) {
+            best = Some((last, i));
+        }
+    }
+    best.map(|(_, i)| i)
 }
 
 fn bit(v: &[u64], i: u32) -> bool {
@@ -173,6 +222,11 @@ pub struct ExactStats {
     pub standin_ns: u64,
     pub standin_passes: u64,
     pub title_worker_ns: u64,
+    /// Exact sets evicted (DR-64), glyph images not placed for want of room (none to evict), and
+    /// exact contexts given a new scale.
+    pub evictions: u64,
+    pub atlas_refused: u64,
+    pub ctxs_recycled: u64,
 }
 
 /// Raster contexts, raster sets and the atlas packing.
@@ -203,6 +257,24 @@ pub struct ExactAtlas {
     /// Requests sent to workers and not yet answered.
     pub in_flight: u32,
     pub stats: ExactStats,
+    /// The atlas's page budget, and whether a full atlas evicts (DR-64; off: the rule before).
+    max_pages: u32,
+    evict: bool,
+    /// The tick at which each context was last a view's ([`ExactAtlas::begin_frame`]), and the
+    /// current tick.
+    ctx_live: Vec<u64>,
+    tick: u64,
+    /// The newest frame submitted, as of [`ExactAtlas::begin_frame`].
+    last_submitted: u64,
+    /// Evicted sets and left regions, until the frames that may read them have completed.
+    retiring: VecDeque<(u64, Retiring)>,
+    /// Entry regions free to take again: (base, length).
+    free_regions: Vec<(u32, u32)>,
+    /// Slots of evicted sets a new set may take.
+    free_sets: Vec<u32>,
+    /// Contexts given a new scale whose `exact_base` cells must read NONE before a frame draws
+    /// with them (cleared by the next `ensure` or `take_uploads`, whichever comes first).
+    clear_ctx: Vec<u32>,
 }
 
 impl Default for ExactAtlas {
@@ -213,6 +285,12 @@ impl Default for ExactAtlas {
 
 impl ExactAtlas {
     pub fn new() -> Self {
+        Self::with_budget(EXACT_MAX_PAGES, true)
+    }
+
+    /// An atlas of at most `max_pages` pages that evicts when full (`evict`; off, a glyph with no
+    /// room stays undrawn, the rule before DR-64).
+    pub fn with_budget(max_pages: u32, evict: bool) -> Self {
         ExactAtlas {
             fonts: Vec::new(),
             glyphs: Vec::new(),
@@ -229,7 +307,116 @@ impl ExactAtlas {
             pending: VecDeque::new(),
             in_flight: 0,
             stats: ExactStats::default(),
+            max_pages: max_pages.clamp(1, EXACT_MAX_PAGES.max(1)),
+            evict,
+            ctx_live: Vec::new(),
+            tick: 0,
+            last_submitted: 0,
+            retiring: VecDeque::new(),
+            free_regions: Vec::new(),
+            free_sets: Vec::new(),
+            clear_ctx: Vec::new(),
         }
+    }
+
+    /// The tick at which context `c` was last a view's.
+    fn live_at(&self, c: u32) -> u64 {
+        self.ctx_live.get(c as usize).copied().unwrap_or(0)
+    }
+
+    /// Context `c` is a view's now.
+    fn stamp_ctx(&mut self, c: u32) {
+        let i = c as usize;
+        if self.ctx_live.len() <= i {
+            self.ctx_live.resize(i + 1, 0);
+        }
+        self.ctx_live[i] = self.tick;
+    }
+
+    /// Before a frame is composed (DR-64): `live` are the contexts views draw with now, whose sets
+    /// are not evicted while they are; what was evicted before frame `completed` completed is
+    /// free; an eviction from here on waits for frame `last_submitted`.
+    pub fn begin_frame(&mut self, live: &[u32], last_submitted: u64, completed: u64) {
+        self.tick += 1;
+        for &c in live {
+            if c != NONE {
+                self.stamp_ctx(c);
+            }
+        }
+        self.last_submitted = last_submitted;
+        while let Some(&(serial, r)) = self.retiring.front() {
+            if serial > completed {
+                break;
+            }
+            self.retiring.pop_front();
+            match r {
+                Retiring::Set(id) => {
+                    self.packer.free_owner(id);
+                    let s = &self.sets[id as usize];
+                    self.free_regions.push((s.base, s.cap * s.bins));
+                    self.free_sets.push(id);
+                }
+                Retiring::Region(base, len) => self.free_regions.push((base, len)),
+            }
+        }
+    }
+
+    /// The cells of contexts given a new scale read NONE (before any frame draws with them).
+    fn clear_recycled(&mut self, exact_base: &mut Table<u32>) {
+        for c in self.clear_ctx.drain(..) {
+            for fi in 0..MAX_FONT_INST {
+                let cell = c * MAX_FONT_INST + fi;
+                if exact_base.get(cell) != NONE {
+                    exact_base.write(cell, NONE);
+                }
+            }
+        }
+    }
+
+    /// What the atlas holds now.
+    pub fn memory(&self) -> AtlasMemory {
+        let alive = |ladder: bool| self.sets.iter().filter(|s| !s.dead && s.bucket.is_some() == ladder).count() as u32;
+        AtlasMemory { pages: self.packer.pages(), used_texels: self.packer.used_texels(), entries: self.entries_next, ctxs: self.ctxs.len() as u32, exact_sets: alive(false), ladder_sets: alive(true), evictions: self.stats.evictions }
+    }
+
+    /// A region of `len` entries for a set, every entry invalid: one another set left, or new
+    /// room at the end of the table.
+    fn take_region(&mut self, len: u32, entries: &mut Table<RasterEntry>) -> u32 {
+        if let Some(i) = self.free_regions.iter().position(|&(_, l)| l == len) {
+            let (base, _) = self.free_regions.swap_remove(i);
+            // Another set's entries were here: none may read as valid for this one's glyphs.
+            for k in 0..len {
+                entries.write(base + k, RasterEntry::default());
+            }
+            return base;
+        }
+        let base = self.entries_next;
+        self.entries_next += len;
+        cover_region(entries, base, len);
+        base
+    }
+
+    /// The atlas is full (DR-64, C6.2's least-recently-used by set): set `i` ([`pick_victim`]) is
+    /// evicted. Its cells read NONE at once (its text takes the ladder or the curves until a
+    /// context needs it again); its room is free once the frames that may sample it have
+    /// completed.
+    fn evict_set(&mut self, i: usize, exact_base: &mut Table<u32>) {
+        let s = &mut self.sets[i];
+        for &(ctx, fi) in &s.users {
+            let cell = ctx * MAX_FONT_INST + fi;
+            if exact_base.get(cell) == s.base {
+                exact_base.write(cell, NONE);
+            }
+        }
+        s.users.clear();
+        s.present.clear();
+        s.requested.clear();
+        s.waiting.clear();
+        s.dead = true;
+        let key = (s.face, s.ppem_64, false);
+        self.by_key.remove(&key);
+        self.retiring.push_back((self.last_submitted, Retiring::Set(i as u32)));
+        self.stats.evictions += 1;
     }
 
     /// Records a font instance Content defined (append-only: once).
@@ -250,14 +437,32 @@ impl ExactAtlas {
         self.glyphs[i] = Some(meta);
     }
 
-    /// The context for a device scale, created on first use.
+    /// The context for a device scale, created on first use; a view has it now. Past
+    /// [`MAX_CTXS`] the context no view has had for longest takes the new scale: its sets lose it
+    /// as a user and its cells are cleared before any frame draws with it (DR-64).
     pub fn ctx_for_scale(&mut self, scale: f32) -> u32 {
         let bits = scale.to_bits();
         if let Some(i) = self.ctxs.iter().position(|&b| b == bits) {
+            self.stamp_ctx(i as u32);
             return i as u32;
         }
+        if self.evict && self.ctxs.len() >= MAX_CTXS {
+            let tick = self.tick;
+            if let Some(c) = (0..self.ctxs.len() as u32).filter(|&c| self.live_at(c) < tick).min_by_key(|&c| self.live_at(c)) {
+                self.ctxs[c as usize] = bits;
+                for s in &mut self.sets {
+                    s.users.retain(|u| u.0 != c);
+                }
+                self.clear_ctx.push(c);
+                self.stats.ctxs_recycled += 1;
+                self.stamp_ctx(c);
+                return c;
+            }
+        }
         self.ctxs.push(bits);
-        (self.ctxs.len() - 1) as u32
+        let c = (self.ctxs.len() - 1) as u32;
+        self.stamp_ctx(c);
+        c
     }
 
     pub fn ctx_scale(&self, ctx: u32) -> f32 {
@@ -283,16 +488,24 @@ impl ExactAtlas {
         }
         let bins = if bucket.is_some() { 1 } else { EXACT_BINS };
         let cap = (min_rows.max(128) * 2).next_power_of_two();
-        let base = self.entries_next;
-        self.entries_next += cap * bins;
-        cover_region(entries, base, cap * bins);
-        self.sets.push(RasterSet { face, ppem_64, bins, bucket, base, cap, present: Vec::new(), requested: Vec::new(), users: Vec::new(), in_flight: 0, waiting: RowSet::default() });
+        let base = self.take_region(cap * bins, entries);
+        let set = RasterSet { face, ppem_64, bins, bucket, base, cap, present: Vec::new(), requested: Vec::new(), users: Vec::new(), in_flight: 0, waiting: RowSet::default(), dead: false };
         if bucket.is_some() {
             self.stats.ladder_sets += 1;
         } else {
             self.stats.sets += 1;
         }
-        let id = (self.sets.len() - 1) as u32;
+        // An evicted set's slot, or a new one.
+        let id = match self.free_sets.pop() {
+            Some(id) => {
+                self.sets[id as usize] = set;
+                id
+            }
+            None => {
+                self.sets.push(set);
+                (self.sets.len() - 1) as u32
+            }
+        };
         self.by_key.insert((face, ppem_64, bucket.is_some()), id);
         id
     }
@@ -303,9 +516,10 @@ impl ExactAtlas {
     fn grow_set(&mut self, id: u32, g_local: u32, bases: &mut Table<u32>, entries: &mut Table<RasterEntry>) {
         let bins = self.sets[id as usize].bins;
         let new_cap = ((g_local + 1) * 2).next_power_of_two();
-        let new_base = self.entries_next;
-        self.entries_next += new_cap * bins;
-        cover_region(entries, new_base, new_cap * bins);
+        let new_base = self.take_region(new_cap * bins, entries);
+        // The region it leaves is free once the frames that may read it have completed.
+        let (old_base, old_len) = (self.sets[id as usize].base, self.sets[id as usize].cap * bins);
+        self.retiring.push_back((self.last_submitted, Retiring::Region(old_base, old_len)));
         let set = &mut self.sets[id as usize];
         for k in 0..set.cap * bins {
             let e = entries.get(set.base + k);
@@ -329,6 +543,9 @@ impl ExactAtlas {
     /// chunk's font instances need, and requests the glyphs those sets lack. O(unique glyphs
     /// of the chunk). `row` is the placement that waits for them.
     pub fn ensure(&mut self, ctx: u32, uses: &GlyphUses, row: Row, exact_base: &mut Table<u32>, entries: &mut Table<RasterEntry>, out: &mut Vec<RasterRequest>) {
+        if !self.clear_ctx.is_empty() {
+            self.clear_recycled(exact_base);
+        }
         let scale = self.ctx_scale(ctx);
         for (font_inst, slots) in uses.iter() {
             let Some(Some(font)) = self.fonts.get(*font_inst as usize).copied() else {
@@ -518,8 +735,12 @@ impl ExactAtlas {
 
     /// [`ExactAtlas::take_uploads`] once `damaged_seen` holds what `damaged` held.
     fn take_uploads_inner(&mut self, sink: &mut impl StagingSink, tables: TextTables<'_>, budget: u32, uploads: &mut Vec<AtlasUpload>, damaged: &mut Vec<Row>) -> GpuResult<u32> {
-        let TextTables { entries, curve_base, curves } = tables;
+        let TextTables { exact_base, entries, curve_base, curves } = tables;
+        if !self.clear_ctx.is_empty() {
+            self.clear_recycled(exact_base);
+        }
         let mut spent = 0u32;
+        let mut victim = None;
         'batches: while let Some((done, cursor)) = self.pending.front_mut() {
             // Curves first: staged table writes, no atlas room needed.
             for (slot, words) in done.curves.drain(..) {
@@ -568,13 +789,26 @@ impl ExactAtlas {
                     let (cw, ch) = (w + 2, h + 2);
                     let place = loop {
                         match self.packer.alloc(set_id, cw, ch) {
-                            Place::NeedPage if self.packer.pages() < EXACT_MAX_PAGES => self.packer.add_page(),
+                            Place::NeedPage if self.packer.pages() < self.max_pages => self.packer.add_page(),
                             other => break other,
                         }
                     };
                     let Place::At { page, x, y } = place else {
-                        // The atlas budget is exhausted (set eviction arrives with the text
-                        // package): the glyph stays undrawn.
+                        if place == Place::NeedPage && self.evict {
+                            if let Some(v) = pick_victim(&self.sets, &self.ctx_live, self.tick) {
+                                // Room comes once the frames that may sample the evicted set have
+                                // completed: this glyph and the rest of the batch wait for it.
+                                victim = Some(v);
+                                break 'batches;
+                            }
+                            if self.retiring.iter().any(|(_, r)| matches!(r, Retiring::Set(_))) {
+                                // An evicted set's room is on its way: wait for it.
+                                break 'batches;
+                            }
+                        }
+                        // Nothing to evict (every set is drawn now) or an image that can never
+                        // fit: the glyph stays undrawn here (the ladder or the curves draw it).
+                        self.stats.atlas_refused += 1;
                         continue;
                     };
                     let (src, bytes) = sink.alloc_bytes(cw * ch, 4)?;
@@ -605,6 +839,9 @@ impl ExactAtlas {
             }
             self.pending.pop_front();
         }
+        if let Some(v) = victim {
+            self.evict_set(v, exact_base);
+        }
         Ok(self.packer.pages())
     }
 
@@ -631,6 +868,8 @@ pub const EXACT_BASE_FILL: u32 = NONE;
 /// The tables a frame's text uploads write.
 #[derive(Debug)]
 pub struct TextTables<'a> {
+    /// The cells an eviction or a recycled context resets (DR-64).
+    pub exact_base: &'a mut Table<u32>,
     pub entries: &'a mut Table<RasterEntry>,
     pub curve_base: &'a mut Table<u32>,
     pub curves: &'a mut Table<u32>,
@@ -662,8 +901,8 @@ mod tests {
         (Table::new(TableId::CurveBase, NONE, 0, 0), Table::new(TableId::Curves, 0, 0, 0))
     }
 
-    fn text_tables<'a>(en: &'a mut Table<RasterEntry>, c: &'a mut (Table<u32>, Table<u32>)) -> TextTables<'a> {
-        TextTables { entries: en, curve_base: &mut c.0, curves: &mut c.1 }
+    fn text_tables<'a>(eb: &'a mut Table<u32>, en: &'a mut Table<RasterEntry>, c: &'a mut (Table<u32>, Table<u32>)) -> TextTables<'a> {
+        TextTables { exact_base: eb, entries: en, curve_base: &mut c.0, curves: &mut c.1 }
     }
 
     fn atlas_with_glyphs(n: u32) -> ExactAtlas {
@@ -758,7 +997,7 @@ mod tests {
 
         let mut sink = VecSink::default();
         let (mut uploads, mut damaged) = (Vec::new(), Vec::new());
-        let pages = a.take_uploads(&mut sink, text_tables(&mut en, &mut curve_tables()), UPLOAD_BUDGET_BYTES, &mut uploads, &mut damaged).unwrap();
+        let pages = a.take_uploads(&mut sink, text_tables(&mut eb, &mut en, &mut curve_tables()), UPLOAD_BUDGET_BYTES, &mut uploads, &mut damaged).unwrap();
         assert_eq!(pages, 1);
         assert_eq!(uploads.len(), 8, "two glyphs × four bins");
         assert_eq!(damaged, vec![7]);
@@ -802,11 +1041,11 @@ mod tests {
         a.raster_done(fake_done(&out[0], 6, 9)); // 88 bytes per bin, 352 per glyph
         let mut sink = VecSink::default();
         let (mut uploads, mut damaged) = (Vec::new(), Vec::new());
-        a.take_uploads(&mut sink, text_tables(&mut en, &mut curve_tables()), 800, &mut uploads, &mut damaged).unwrap();
+        a.take_uploads(&mut sink, text_tables(&mut eb, &mut en, &mut curve_tables()), 800, &mut uploads, &mut damaged).unwrap();
         assert_eq!(uploads.len(), 8, "two whole glyphs fit 800 bytes");
         assert!(damaged.is_empty(), "the batch is not finished: no damage yet");
         assert!(a.has_pending());
-        a.take_uploads(&mut sink, text_tables(&mut en, &mut curve_tables()), 800, &mut uploads, &mut damaged).unwrap();
+        a.take_uploads(&mut sink, text_tables(&mut eb, &mut en, &mut curve_tables()), 800, &mut uploads, &mut damaged).unwrap();
         assert_eq!(uploads.len(), 16);
         assert_eq!(damaged, vec![1]);
         assert!(!a.has_pending());
@@ -822,7 +1061,7 @@ mod tests {
         a.raster_done(fake_done(&out[0], 0, 0));
         let mut sink = VecSink::default();
         let (mut uploads, mut damaged) = (Vec::new(), Vec::new());
-        a.take_uploads(&mut sink, text_tables(&mut en, &mut curve_tables()), UPLOAD_BUDGET_BYTES, &mut uploads, &mut damaged).unwrap();
+        a.take_uploads(&mut sink, text_tables(&mut eb, &mut en, &mut curve_tables()), UPLOAD_BUDGET_BYTES, &mut uploads, &mut damaged).unwrap();
         assert!(uploads.is_empty());
         let base = a.set_base(0, 11 * 64).unwrap();
         assert_eq!(en.get(base).valid, 1);
@@ -860,7 +1099,7 @@ mod tests {
         a.raster_done(fake_done(&out[0], 5, 7));
         let mut sink = VecSink::default();
         let (mut uploads, mut damaged) = (Vec::new(), Vec::new());
-        a.take_uploads(&mut sink, text_tables(&mut en, &mut curve_tables()), UPLOAD_BUDGET_BYTES, &mut uploads, &mut damaged).unwrap();
+        a.take_uploads(&mut sink, text_tables(&mut eb, &mut en, &mut curve_tables()), UPLOAD_BUDGET_BYTES, &mut uploads, &mut damaged).unwrap();
         damaged.sort_unstable();
         assert_eq!(damaged, vec![7, 9], "both placements redraw once the glyph is there");
         // Nothing waits any more.
@@ -912,7 +1151,7 @@ mod tests {
         }
         a.raster_done(done);
         let (mut sink, mut uploads, mut damaged) = (VecSink::default(), Vec::new(), Vec::new());
-        a.take_uploads(&mut sink, text_tables(&mut en, &mut curve_tables()), UPLOAD_BUDGET_BYTES, &mut uploads, &mut damaged).unwrap();
+        a.take_uploads(&mut sink, text_tables(&mut eb, &mut en, &mut curve_tables()), UPLOAD_BUDGET_BYTES, &mut uploads, &mut damaged).unwrap();
         assert_eq!(uploads.len(), 1);
         assert_eq!(en.get(base + 2).valid, 1, "glyph 2 of the face, one bin");
         let _ = eb.get(0);
@@ -931,9 +1170,9 @@ mod tests {
         a.wait_for_curves(8);
         let done = RasterDone { set: CURVE_SET, curves: vec![(100, vec![1, 2, 3, 4]), (101, Vec::new())], ..Default::default() };
         a.raster_done(done);
-        let (mut en, mut c) = (Table::new(TableId::RasterEntries, RasterEntry::default(), 0, 0), curve_tables());
+        let (mut eb, mut en, mut c) = (Table::new(TableId::ExactBase, NONE, 0, 0), Table::new(TableId::RasterEntries, RasterEntry::default(), 0, 0), curve_tables());
         let (mut sink, mut uploads, mut damaged) = (VecSink::default(), Vec::new(), Vec::new());
-        a.take_uploads(&mut sink, text_tables(&mut en, &mut c), UPLOAD_BUDGET_BYTES, &mut uploads, &mut damaged).unwrap();
+        a.take_uploads(&mut sink, text_tables(&mut eb, &mut en, &mut c), UPLOAD_BUDGET_BYTES, &mut uploads, &mut damaged).unwrap();
         assert!(a.has_curves(100) && a.has_curves(101));
         assert_eq!(c.0.get(100), 0, "the glyph's first word");
         assert_eq!(c.0.get(101), NONE, "no outline: no curves");
@@ -978,6 +1217,149 @@ mod tests {
         assert_eq!(db_face(3), 3);
     }
 
+    /// An atlas, its exact bases, entries and curve tables, and the uses of its glyphs.
+    type Rig = (ExactAtlas, Table<u32>, Table<RasterEntry>, (Table<u32>, Table<u32>), GlyphUses);
+
+    /// An atlas of one page and 64 glyphs of 11 px whose four bins of 120 × 120 fill it exactly.
+    fn full_page_atlas(evict: bool) -> Rig {
+        let mut a = ExactAtlas::with_budget(1, evict);
+        a.define_font(3, 0, 11.0);
+        for k in 0..64 {
+            a.define_glyph(100 + k, GlyphMeta { face: 0, gid: k as u16 + 3, g_local: k });
+        }
+        let (eb, en) = tables();
+        let slots: Vec<u32> = (100..164).collect();
+        (a, eb, en, curve_tables(), uses(&slots))
+    }
+
+    /// Ensures `u` at `ctx` and lands the request with 120 × 120 images; returns its rows damaged.
+    fn land(a: &mut ExactAtlas, ctx: u32, u: &GlyphUses, eb: &mut Table<u32>, en: &mut Table<RasterEntry>, c: &mut (Table<u32>, Table<u32>)) -> Vec<Row> {
+        let mut out = Vec::new();
+        a.ensure(ctx, u, 7, eb, en, &mut out);
+        for r in &out {
+            a.raster_done(fake_done(r, 120, 120));
+        }
+        let (mut sink, mut uploads, mut damaged) = (VecSink::default(), Vec::new(), Vec::new());
+        a.take_uploads(&mut sink, text_tables(eb, en, c), u32::MAX, &mut uploads, &mut damaged).unwrap();
+        damaged
+    }
+
+    fn uploads_now(a: &mut ExactAtlas, eb: &mut Table<u32>, en: &mut Table<RasterEntry>, c: &mut (Table<u32>, Table<u32>)) -> usize {
+        let (mut sink, mut uploads, mut damaged) = (VecSink::default(), Vec::new(), Vec::new());
+        a.take_uploads(&mut sink, text_tables(eb, en, c), u32::MAX, &mut uploads, &mut damaged).unwrap();
+        uploads.len()
+    }
+
+    #[test]
+    fn a_full_atlas_evicts_the_set_no_view_draws_and_frees_it_once_its_frames_are_done() {
+        let (mut a, mut eb, mut en, mut c, u) = full_page_atlas(true);
+        // Frame 1: the view rests at scale 1; its 64 glyphs fill the page.
+        let one = a.ctx_for_scale(1.0);
+        a.begin_frame(&[one], 0, 0);
+        assert_eq!(land(&mut a, one, &u, &mut eb, &mut en, &mut c), vec![7]);
+        let old = a.set_base(0, 11 * 64).unwrap();
+        assert_eq!((a.pages(), eb.get(one * MAX_FONT_INST + 3)), (1, old));
+        // Frame 2 (frame 1 submitted, not completed): it rests at scale 2 (22 px). No room, so
+        // scale 1's set, which no view has now, is evicted — its cells read NONE at once, so frame 2
+        // never samples it — and nothing of the new set is placed yet.
+        let two = a.ctx_for_scale(2.0);
+        a.begin_frame(&[two], 1, 0);
+        land(&mut a, two, &u, &mut eb, &mut en, &mut c);
+        assert_eq!(a.stats.evictions, 1);
+        assert_eq!(eb.get(one * MAX_FONT_INST + 3), NONE, "the evicted set is named by no cell");
+        assert_eq!(a.set_base(0, 11 * 64), None);
+        assert!(a.has_pending(), "the new size waits for the room");
+        // Frame 3, frame 1 still running: the room is still its (it may sample the old set).
+        a.begin_frame(&[two], 2, 0);
+        assert_eq!(uploads_now(&mut a, &mut eb, &mut en, &mut c), 0);
+        // Frame 4: frame 1 completed; the page serves the new size, and no page was added.
+        a.begin_frame(&[two], 3, 1);
+        assert_eq!(uploads_now(&mut a, &mut eb, &mut en, &mut c), 256);
+        let new = a.set_base(0, 22 * 64).unwrap();
+        assert_eq!((a.pages(), eb.get(two * MAX_FONT_INST + 3)), (1, new));
+        assert_eq!(en.get(new + 63 * 4 + 3).valid, 1, "the last glyph's last bin");
+        assert!(a.is_quiet());
+        let m = a.memory();
+        assert_eq!((m.pages, m.exact_sets, m.evictions, m.used_texels), (1, 1, 1, 256 * 122 * 122), "cells with their one-texel border");
+    }
+
+    #[test]
+    fn a_set_a_view_draws_now_is_never_evicted() {
+        let (mut a, mut eb, mut en, mut c, u) = full_page_atlas(true);
+        let one = a.ctx_for_scale(1.0);
+        a.begin_frame(&[one], 0, 0);
+        land(&mut a, one, &u, &mut eb, &mut en, &mut c);
+        // Two views: one still at scale 1, the other at scale 2. Nothing may go: the new size's
+        // glyphs are not placed (they take the ladder or the curves), and scale 1 keeps its set.
+        let two = a.ctx_for_scale(2.0);
+        a.begin_frame(&[one, two], 1, 1);
+        land(&mut a, two, &u, &mut eb, &mut en, &mut c);
+        assert_eq!(a.stats.evictions, 0);
+        assert_eq!(a.stats.atlas_refused, 256, "each of the 64 glyphs' four images refused once");
+        assert_eq!(eb.get(one * MAX_FONT_INST + 3), a.set_base(0, 11 * 64).unwrap());
+        assert!(a.is_quiet(), "a refused glyph does not keep the text busy");
+        // Off, the rule before: a full atlas refuses and never evicts.
+        let (mut b, mut eb, mut en, mut c, u) = full_page_atlas(false);
+        let one = b.ctx_for_scale(1.0);
+        b.begin_frame(&[one], 0, 0);
+        land(&mut b, one, &u, &mut eb, &mut en, &mut c);
+        let two = b.ctx_for_scale(2.0);
+        b.begin_frame(&[two], 1, 1);
+        land(&mut b, two, &u, &mut eb, &mut en, &mut c);
+        assert_eq!((b.stats.evictions, b.stats.atlas_refused), (0, 256));
+    }
+
+    #[test]
+    fn an_evicted_sets_region_serves_the_next_set_with_every_entry_invalid() {
+        let (mut a, mut eb, mut en, mut c, u) = full_page_atlas(true);
+        let one = a.ctx_for_scale(1.0);
+        a.begin_frame(&[one], 0, 0);
+        land(&mut a, one, &u, &mut eb, &mut en, &mut c);
+        let old = a.set_base(0, 11 * 64).unwrap();
+        let entries = a.memory().entries;
+        let two = a.ctx_for_scale(2.0);
+        a.begin_frame(&[two], 1, 1);
+        land(&mut a, two, &u, &mut eb, &mut en, &mut c);
+        a.begin_frame(&[two], 2, 2);
+        uploads_now(&mut a, &mut eb, &mut en, &mut c);
+        // Scale 2's set was made before the room was free: a region of its own. Scale 3 now takes
+        // scale 1's region back (the same size), its entries invalid until its rasters land.
+        let three = a.ctx_for_scale(3.0);
+        a.begin_frame(&[three], 3, 3);
+        let mut out = Vec::new();
+        a.ensure(three, &u, 7, &mut eb, &mut en, &mut out);
+        assert_eq!(a.set_base(0, 33 * 64), Some(old), "the left region taken again");
+        assert!((0..256).all(|k| en.get(old + k).valid == 0), "no entry of scale 1 reads as valid");
+        assert_eq!(a.memory().entries, entries * 2, "two regions in all, however many sizes come");
+    }
+
+    #[test]
+    fn contexts_past_the_cap_take_new_scales_with_their_cells_cleared() {
+        let mut a = atlas_with_glyphs(1);
+        let (mut eb, mut en) = tables();
+        let mut out = Vec::new();
+        let mut first = NONE;
+        for k in 0..MAX_CTXS {
+            let ctx = a.ctx_for_scale(1.0 + k as f32 * 0.01);
+            a.begin_frame(&[ctx], k as u64, k as u64);
+            a.ensure(ctx, &uses(&[100]), 0, &mut eb, &mut en, &mut out);
+            if k == 0 {
+                first = ctx;
+            }
+        }
+        assert_ne!(eb.get(first * MAX_FONT_INST + 3), NONE);
+        // A new scale while the last context is a view's: the first, unused longest, takes it.
+        let last = a.ctx_for_scale(1.0 + (MAX_CTXS - 1) as f32 * 0.01);
+        a.begin_frame(&[last], 99, 99);
+        let fresh = a.ctx_for_scale(5.0);
+        assert_eq!((fresh, a.memory().ctxs, a.stats.ctxs_recycled), (first, MAX_CTXS as u32, 1));
+        assert_eq!(a.ctx_scale(fresh), 5.0);
+        // Its old cell reads NONE before it draws: cleared by the next ensure.
+        let none: GlyphUses = Vec::new().into_boxed_slice();
+        a.ensure(fresh, &none, 0, &mut eb, &mut en, &mut out);
+        assert_eq!(eb.get(fresh * MAX_FONT_INST + 3), NONE);
+    }
+
     #[test]
     fn a_set_that_outgrows_its_rows_moves_and_keeps_its_entries() {
         let mut a = ExactAtlas::new();
@@ -991,7 +1373,7 @@ mod tests {
         a.raster_done(fake_done(&out[0], 4, 4));
         let mut sink = VecSink::default();
         let (mut uploads, mut damaged) = (Vec::new(), Vec::new());
-        a.take_uploads(&mut sink, text_tables(&mut en, &mut curve_tables()), UPLOAD_BUDGET_BYTES, &mut uploads, &mut damaged).unwrap();
+        a.take_uploads(&mut sink, text_tables(&mut eb, &mut en, &mut curve_tables()), UPLOAD_BUDGET_BYTES, &mut uploads, &mut damaged).unwrap();
         let old_base = a.set_base(0, 11 * 64).unwrap();
         let old_entry = en.get(old_base);
         assert_eq!(old_entry.valid, 1);

@@ -435,3 +435,61 @@ fn a_removed_cloud_gives_its_gpu_memory_back() {
     assert_eq!(report.counters.frames_skipped, 0);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The ground-hole window (W-31, binding 6): where terrain tiles are drawn the ground plane gives
+/// way, so a card resting in a valley below the canvas plane shows. Before it was written, the
+/// plane at z = 0 covered the valley and everything in it.
+#[test]
+fn terrain_below_the_canvas_plane_shows_through_the_ground() {
+    use lince_scene::{Content, Lighting, Pid, Spatial, TerrainEffectSpec, TerrainPreset};
+    use lince_stage::shell::placements::{Authority, Pose as RowPose};
+    use lince_stage::stage::proto::StageCtl;
+    use lince_stage::stage::spatial::{WorldCtl, WorldProbe};
+    use lince_world::records::WorkspaceRecords;
+    let cam = Camera::from_yaw_pitch(DVec3::new(0.0, -1200.0, 2500.0), 0.0, -std::f32::consts::FRAC_PI_2, 1.05, 0.5, W as f32 / H as f32);
+    let (stage_ends, content, _dynamics) = lince_wire::channels().unwrap();
+    std::mem::forget(content);
+    let outputs = vec![HeadlessOutput { name: "holes".into(), width: W, height: H, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 }];
+    let started = spawn_headless(outputs, StageConfig::default(), stage_ends, move |s| {
+        let ws = s.add_workspace();
+        let view = s.add_view(0, ws);
+        // A valley 300 units deep, and a red card lying 200 units below the canvas plane in it.
+        let row = s.add_item(ws, RowPose::flat(0.0, -1200.0), [32.0, 32.0, 0.0], 0, Authority::Authored).expect("valley");
+        s.set_item_pid(row, Pid(30));
+        s.add_item(ws, RowPose { pos: [0.0, -1200.0, -200.0], rot: [0.0, 0.0, 0.0, 1.0], scale: 1.0 }, [150.0, 150.0, 10.0], 0xFF00_00FF, Authority::Authored).expect("card");
+        let valley = TerrainEffectSpec { name: "valley".into(), enabled: true, preset: TerrainPreset::Valley, amplitude: 300.0, radii: [600.0, 600.0], rotation: 0.0, falloff: 3.0 };
+        let records = WorkspaceRecords { lighting: Lighting::default(), materials: Vec::new(), records: vec![(Pid(30), Content::Native { kind: lince_scene::spatial::TERRAIN_KIND.into() }, Spatial::Terrain(valley))], slab_materials: Vec::new(), assets: std::path::PathBuf::from("/nonexistent") };
+        let world = s.world_install(ws, records);
+        s.set_spatial(view, world, cam);
+        world
+    });
+    let (mut stage, _grants, world) = match started {
+        Ok(v) => v,
+        Err(e) if e.contains("Vulkan") => {
+            eprintln!("skipped: no suitable Vulkan device ({e})");
+            return;
+        }
+        Err(e) => panic!("{e}"),
+    };
+    let probe = |stage: &mut lince_stage::proof::device::DeviceStage| -> WorldProbe {
+        let (tx, rx) = std::sync::mpsc::channel();
+        stage.send(StageCtl::World(WorldCtl::Probe { world, reply: tx }));
+        rx.recv_timeout(Duration::from_secs(5)).expect("probe")
+    };
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    while probe(&mut stage).tiles == 0 || probe(&mut stage).tiles_stale > 0 {
+        assert!(std::time::Instant::now() < deadline, "the valley's tiles");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(stage.settle(Duration::from_millis(300), Duration::from_secs(30)), "comes to rest");
+    let img = stage.snapshot(0).unwrap();
+    let mut ppm = format!("P6\n{W} {H}\n255\n").into_bytes();
+    for p in img.as_chunks::<4>().0 {
+        ppm.extend_from_slice(&[p[2], p[1], p[0]]);
+    }
+    let _ = std::fs::write(std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("world_gpu_holes.ppm"), ppm);
+    let centre = px(&img, W / 2, H / 2);
+    assert!(centre[0] > 150 && centre[1] < 90 && centre[2] < 90, "the card in the valley, below the canvas plane: {centre:?}");
+    let report = stage.stop().unwrap();
+    assert_eq!(report.counters.frames_skipped, 0);
+}

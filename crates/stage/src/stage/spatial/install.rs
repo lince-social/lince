@@ -187,6 +187,12 @@ impl FromRecords {
         Some(WorkerJob::Heights { world, keys: wanted, version, field: self.field.clone() })
     }
 
+    /// The ground-hole window around camera position `cam` (W-31): one bit per drawn tile, and the
+    /// window's parameters for the view block.
+    pub(super) fn holes(&self, cam: DVec3) -> ([u32; lince_world::gpu::HOLE_WORDS], [f32; 4]) {
+        self.terrain.holes(cam)
+    }
+
     /// Gives static set `set` the arcs of this World's model meshes and terrain tiles, made at
     /// import and on the tile jobs (DW-15).
     pub(super) fn seed(&self, set: &mut crate::scene::statics::StaticSet, meshes: &Meshes) {

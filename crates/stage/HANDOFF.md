@@ -658,6 +658,7 @@ fixture's cloud (`add_splats`); `proof/scenarios.rs` `h2` builds the design's 1.
 | A terrain change re-tiles only the tiles it reaches, the old tiles drawn until theirs land (W-69) | `stage/spatial/install.rs`; World `terrain.rs` | built (c05f109c); `spatial_records_null`; DW-14 |
 | The loading frames' static work off the Stage thread: colliders' arcs made on the workers and seeded into `StaticSet`, a sync that validates only new or changed shapes, a mesh arena that never reallocates | `stage/spatial.rs`, `install.rs`; render's `scene/statics.rs` (agreed); World `mesh.rs` (`Arena`), `model.rs`, `terrain.rs` | built; statics unit tests, null suites; DW-15 |
 | Physics stands on every tile the field reaches whatever the views look at (heights-only jobs, `StaticSet::use_tiles`); model colliders at a physics detail level (2 units) | `install.rs`, `spatial.rs`; render's `scene/statics.rs` (agreed); World `terrain.rs`, `mesh.rs` | built; `spatial_records_null`; DW-16 (Dynamics' asks) |
+| The ground-hole window (binding 6): the plane gives way where a terrain tile is the ground, so terrain below the canvas plane shows | `stage/spatial.rs`, `install.rs` | built; `world_gpu` (a card in a valley below the plane) on lavapipe and the GPU; DW-17 |
 
 ### Building, testing, measuring
 
@@ -794,7 +795,7 @@ before and after DW-15, and the room's first frames on the GPU, are the next mea
 3. Camera input with collision (hooks in shell's `input.rs` and `route_key`: send main the exact lines
    for a one-off), then picking in 3D through the Stage's hit path.
 4. A records World's clouds in its workspace's flat views (`show_splats_flat` with the cloud's row).
-5. F5 effects; the ground-hole window (binding 6) so terrain below the canvas plane shows.
+5. F5 effects (user shaders as bounded slices, `05g` §16). The ground-hole window is done (DW-17).
 6. Remeasure DW-8 when the pan's low-clock pairs recur.
 
 ### Known issues

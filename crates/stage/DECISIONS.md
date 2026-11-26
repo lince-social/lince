@@ -3528,3 +3528,14 @@ The 3D workstream owns `src/stage/spatial.rs`, `src/gpu/world.rs` and the world'
     within 2 units at the product's 100 units a metre (`mesh::PHYSICS_ERROR_M` = 0.02 m), with only
     the vertices it names; the finest level when none is. One level per mesh (Dynamics: instances
     are mostly at scale 1).
+
+- **DW-17 — The ground-hole window (binding 6) is written: terrain below the canvas plane shows**
+  (DW-9's interim; the World's W-31). Each frame that records a world copies its window of drawn
+  tiles around the view's camera (`Terrain::holes`: 64 × 64 tiles, one bit each, 512 bytes) when
+  it changed, and the view block carries the window's parameters, so the ground plane gives way
+  where a tile is the ground. A world without terrain holds zeros (before, the buffer was never
+  written: its contents were whatever the driver gave). Two spatial views of one world share the
+  buffer, the last view's window winning (as their shadow maps are shared, DW-2). Tested:
+  `world_gpu` `terrain_below_the_canvas_plane_shows_through_the_ground` (a red card 200 units
+  below the plane, in a valley, seen from above), on lavapipe with GPU-assisted validation and on
+  the GPU with the hang watcher.

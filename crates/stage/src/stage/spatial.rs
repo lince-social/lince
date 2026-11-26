@@ -329,6 +329,8 @@ pub struct WorldScene {
     grow_failed: Option<[u64; 4]>,
     /// How many times its buffers grew (measurements).
     pub(crate) grows: u32,
+    /// What the ground-hole buffer (binding 6) holds: `None` before its first copy.
+    holes_shown: Option<[u32; lince_world::gpu::HOLE_WORDS]>,
 }
 
 impl WorldScene {
@@ -353,6 +355,7 @@ impl WorldScene {
             grow_pending: None,
             grow_failed: None,
             grows: 0,
+            holes_shown: None,
         }
     }
 
@@ -1501,6 +1504,19 @@ pub(super) fn record_world(enc: &mut crate::gpu::FrameEncoder<'_>, spatial: &mut
         vc.upload_pending = Some((frame, vc.latest_serial, n as u32));
     }
     record_world_data(enc, scene, frame, left)?;
+    // The ground-hole window (binding 6, W-31): the tiles drawn around this view's camera, where a
+    // tile is the ground and the plane gives way, so terrain below the canvas plane shows. Copied
+    // when it changes (512 bytes); a world without terrain holds zeros. (Two spatial views of one
+    // world share the buffer: the last view's window wins, as their shadow maps are shared.)
+    let holes = scene.records.as_deref().map(|r| r.holes(sv.camera.pos));
+    let bits = holes.map_or([0; lince_world::gpu::HOLE_WORDS], |h| h.0);
+    if scene.holes_shown != Some(bits)
+        && let Some(wb) = scene.gpu.as_ref()
+    {
+        let src = enc.staging().push_pod(&bits[..], 16)?;
+        enc.copy_into(&wb.holes, &[crate::gpu::CopyRegion { src, dst: 0, len: (bits.len() * 4) as u32 }])?;
+        scene.holes_shown = Some(bits);
+    }
     let Some(wb) = scene.gpu.as_mut() else {
         return Ok(());
     };
@@ -1554,6 +1570,9 @@ pub(super) fn record_world(enc: &mut crate::gpu::FrameEncoder<'_>, spatial: &mut
             }
         }
         params.shadows_on = any_map;
+        if let Some((_, window)) = holes {
+            params.holes = window;
+        }
         let block = scene.world.view_gpu(&params);
         let view_off = enc.staging().push_pod(std::slice::from_ref(&block), 256)?;
         scene.culled.commands(sv.tier, &scene.meshes, &mut scene.cmds);

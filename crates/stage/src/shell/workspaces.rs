@@ -1,5 +1,5 @@
 //! Switching the workspace a view shows (design: `05m` §1–§2, `02a` §2.4 "Workspace switch",
-//! `02g` S7, `02` D1, `05d` §10, `05u` #33; DECISIONS.md DS-54, DS-55).
+//! `02g` S7, `02` D1, `05d` §10, `05u` #33; DECISIONS.md DS-54, DS-55, DS-63).
 //!
 //! A view looks at one workspace. Pointing an output's canvas view at another
 //! ([`Stage::set_view_workspace`]) costs a few µs on the Stage:
@@ -15,7 +15,10 @@
 //!   nothing the old workspace held (C12.3);
 //! - nothing is dropped: the old workspace keeps its rows, streams and Dynamics world, which keeps
 //!   stepping until it settles and then sleeps (D1);
-//! - Content and the Program hear `UiEvent::WorkspaceShown`.
+//! - Content and the Program hear `UiEvent::WorkspaceShown`;
+//! - a view in 3D leaves it first, its workspace keeping its World and the 3D camera it was seen
+//!   with, and a spatial workspace ([`Stage::set_workspace_spatial`]) is shown in 3D through the 3D
+//!   camera it kept (DS-63).
 //!
 //! The user's order of workspaces ([`Stage::set_workspace_order`]) gives the next and previous one:
 //! the commands `WORKSPACE_NEXT`, `WORKSPACE_PREVIOUS` and `SELECT_WORKSPACE + k`, and the
@@ -33,6 +36,7 @@ use crate::stage::Stage;
 use crate::time::{Ns, now_ns};
 use lince_wire::screen::command;
 use lince_wire::UiEvent;
+use lince_world::camera::Camera;
 use std::sync::atomic::Ordering;
 
 /// The fingers' travel times this is the slide's (`05d` §10: the sensitivity, 100 % by default).
@@ -54,6 +58,43 @@ pub enum WorkspacesCtl {
     Order(Vec<u8>),
     /// [`Stage::set_workspace_camera`].
     Camera { workspace: u8, centre: [f64; 2], zoom: f64 },
+    /// [`Stage::set_workspace_spatial`].
+    Spatial { workspace: u8, spatial: Option<(usize, Camera)> },
+    /// A spatial view's camera moves ([`Stage::set_spatial_camera`]), as the 3D camera's input
+    /// moves it.
+    SpatialCamera { view: u32, camera: Camera },
+    /// What every view shows and what every workspace keeps.
+    Probe { reply: std::sync::mpsc::Sender<WorkspacesProbe> },
+}
+
+/// A World (its index) and a 3D camera.
+pub type WorldView = (usize, Camera);
+
+/// What `WorkspacesCtl::Probe` answers.
+#[derive(Clone, Debug)]
+pub struct WorkspacesProbe {
+    /// Per view: its workspace, its rectangle on its output, and its World and 3D camera while it
+    /// shows its workspace in 3D.
+    pub views: Vec<(u8, IRect, Option<WorldView>)>,
+    /// Per workspace: its World and the 3D camera a view takes when it comes to it (DS-63).
+    pub kept: Vec<Option<WorldView>>,
+    /// Each output's views, bottom to top.
+    pub outputs: Vec<Vec<u32>>,
+}
+
+/// A workspace that shows in 3D (DS-63): its World and the 3D camera a view takes when it comes
+/// to it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct SpatialEntry {
+    pub world: usize,
+    pub camera: Camera,
+}
+
+/// Whether a 3D camera can be shown: finite, a field of view inside (0, π), a positive near plane.
+fn camera_usable(c: &Camera) -> bool {
+    let p = c.pos;
+    let q = c.orient;
+    [p.x, p.y, p.z].iter().all(|v| v.is_finite()) && [q.x, q.y, q.z, q.w].iter().all(|v| v.is_finite()) && c.fov_y > 0.0 && c.fov_y < std::f32::consts::PI && c.near > 0.0 && c.near.is_finite()
 }
 
 /// The Stage's side of switching workspaces.
@@ -170,18 +211,58 @@ impl<H: Host> Stage<H> {
         Some((cam.centre, cam.zoom))
     }
 
+    /// Workspace `ws` shows in 3D over World `world` (from [`Stage::world_install`]), through
+    /// `camera` when a view comes to it while no canvas shows it in 3D (its saved 3D camera,
+    /// `05m` §1; DS-63); `None` shows it flat. A canvas that shows `ws` now goes into 3D (or takes
+    /// the camera) or goes flat at once. The camera's aspect is each view's own. Ignored for a
+    /// workspace the Stage does not have, a screen workspace, an unknown World or a camera that
+    /// cannot be shown.
+    pub fn set_workspace_spatial(&mut self, ws: u8, spatial: Option<(usize, Camera)>) {
+        let unusable = spatial.is_some_and(|(w, c)| w >= self.spatial.worlds.len() || !camera_usable(&c));
+        if (ws as usize) >= self.shell.workspaces.len() || self.is_screen_workspace(ws) || unusable {
+            self.counters.requests_ignored += 1;
+            return;
+        }
+        let entry = spatial.map(|(world, camera)| SpatialEntry { world, camera });
+        self.shell.workspaces[ws as usize].spatial = entry;
+        for v in self.canvases_of(ws) {
+            match entry {
+                None => self.set_flat(v),
+                Some(e) if self.spatial.view(v).is_some_and(|s| s.world == e.world) => {
+                    let cam = self.camera_for(v, e.camera);
+                    self.set_spatial_camera(v, cam);
+                }
+                Some(_) => {
+                    // Another World (or none): its layer retires past its frames first.
+                    self.set_flat(v);
+                    self.enter_spatial(v);
+                }
+            }
+        }
+    }
+
+    /// The 3D camera of workspace `ws` (DS-63): the one a canvas shows it with in 3D now, else the
+    /// one it kept for its return (last seen with, or saved); `None` while it shows flat. For the
+    /// Program to save.
+    pub fn workspace_spatial_camera(&self, ws: u8) -> Option<Camera> {
+        let w = self.shell.workspaces.get(ws as usize)?;
+        self.canvases_of(ws).iter().find_map(|&v| self.spatial_camera(v)).or(w.spatial.map(|e| e.camera))
+    }
+
     /// Points canvas view `view` at workspace `ws` (`05m` §2; DS-54): the camera `ws` kept, a
     /// whole new frame, its screen layer, and Content hears the new demand and
     /// `UiEvent::WorkspaceShown`; what no view shows any more lets go of the focus, the selection,
-    /// popups, grabs and the keys. A slide in progress ends first, sprung back at once. Refused
-    /// (`false`) for a screen layer, a spatial view, and a workspace the Stage does not have or
-    /// that holds pinned elements. `true` when `view` shows `ws` now.
+    /// popups, grabs and the keys. A view in 3D leaves it first, its workspace keeping its World
+    /// and 3D camera, and a spatial workspace is shown in 3D through the camera it kept (DS-63).
+    /// A slide in progress ends first, sprung back at once. Refused (`false`) for a screen layer
+    /// and a workspace the Stage does not have or that holds pinned elements. `true` when `view`
+    /// shows `ws` now.
     pub fn set_view_workspace(&mut self, view: u32, ws: u8) -> bool {
         let Some(v) = self.shell.views.get(view as usize) else {
             self.counters.requests_ignored += 1;
             return false;
         };
-        if v.is_overlay() || self.is_strip(view) || self.is_spatial(view) || (ws as usize) >= self.shell.workspaces.len() || self.is_screen_workspace(ws) {
+        if v.is_overlay() || self.is_strip(view) || (ws as usize) >= self.shell.workspaces.len() || self.is_screen_workspace(ws) {
             self.counters.requests_ignored += 1;
             return false;
         }
@@ -191,6 +272,9 @@ impl<H: Host> Stage<H> {
         if self.shell.views[view as usize].workspace != ws {
             let cam = self.entry_camera(ws);
             self.switch_view(view, ws, cam);
+        } else {
+            // A view showing a spatial workspace shows it in 3D.
+            self.enter_spatial(view);
         }
         true
     }
@@ -203,7 +287,52 @@ impl<H: Host> Stage<H> {
             }
             WorkspacesCtl::Order(order) => self.set_workspace_order(&order),
             WorkspacesCtl::Camera { workspace, centre, zoom } => self.set_workspace_camera(workspace, centre, zoom),
+            WorkspacesCtl::Spatial { workspace, spatial } => self.set_workspace_spatial(workspace, spatial),
+            WorkspacesCtl::SpatialCamera { view, camera } => self.set_spatial_camera(view, camera),
+            WorkspacesCtl::Probe { reply } => {
+                let views = self.shell.views.iter().enumerate().map(|(v, view)| (view.workspace, view.target, self.spatial.view(v as u32).map(|s| (s.world, s.camera)))).collect();
+                let kept = self.shell.workspaces.iter().map(|w| w.spatial.map(|e| (e.world, e.camera))).collect();
+                let outputs = self.outputs.iter().map(|o| o.views.clone()).collect();
+                let _ = reply.send(WorkspacesProbe { views, kept, outputs });
+            }
         }
+    }
+
+    // ── 3D around a switch (DS-63) ──────────────────────────────────────────────────────────
+
+    /// `camera` as view `view` shows it: the aspect of the view's rectangle.
+    fn camera_for(&self, view: u32, camera: Camera) -> Camera {
+        let t = self.shell.views[view as usize].target;
+        Camera { aspect: t.width().max(1) as f32 / t.height().max(1) as f32, ..camera }
+    }
+
+    /// View `view` leaves 3D before it shows another workspace: the workspace it shows keeps its
+    /// World and the 3D camera it was seen with, for its return; the view goes flat (its layer
+    /// retired past its frames, the World kept).
+    fn leave_spatial(&mut self, view: u32) {
+        let Some(entry) = self.spatial.view(view).map(|s| SpatialEntry { world: s.world, camera: s.camera }) else {
+            return;
+        };
+        let ws = self.shell.views[view as usize].workspace;
+        if let Some(w) = self.shell.workspaces.get_mut(ws as usize) {
+            w.spatial = Some(entry);
+        }
+        self.set_flat(view);
+    }
+
+    /// View `view` shows a spatial workspace: in 3D over its World, through the camera another
+    /// canvas shows it with now, else the one it kept.
+    fn enter_spatial(&mut self, view: u32) {
+        let ws = self.shell.views[view as usize].workspace;
+        let Some(e) = self.shell.workspaces.get(ws as usize).and_then(|w| w.spatial) else {
+            return;
+        };
+        if e.world >= self.spatial.worlds.len() || self.is_spatial(view) {
+            return;
+        }
+        let shown = self.canvases_of(ws).into_iter().filter(|&v| v != view).find_map(|v| self.spatial.view(v).filter(|s| s.world == e.world).map(|s| s.camera));
+        let cam = self.camera_for(view, shown.unwrap_or(e.camera));
+        self.set_spatial(view, e.world, cam);
     }
 
     // ── switching ───────────────────────────────────────────────────────────────────────────
@@ -242,8 +371,10 @@ impl<H: Host> Stage<H> {
         v.list_dirty = true;
     }
 
-    /// The switch itself: `view` shows `ws` through `camera`.
+    /// The switch itself: `view` shows `ws` through `camera`; in 3D when `ws` is spatial (DS-63).
     fn switch_view(&mut self, view: u32, ws: u8, camera: FlatCamera) {
+        // A view in 3D leaves it first; its workspace keeps its World and 3D camera.
+        self.leave_spatial(view);
         let (o, old, leaving) = {
             let v = &self.shell.views[view as usize];
             (v.output as usize, v.workspace, v.camera)
@@ -276,6 +407,8 @@ impl<H: Host> Stage<H> {
         if self.seat.output == o && self.seat.motion_due.is_none() {
             self.seat.motion_due = Some((o, self.seat.pos, now_ns()));
         }
+        // A spatial workspace shows in 3D, through the camera it kept.
+        self.enter_spatial(view);
         self.damage_output(o);
         self.report_shown();
     }
@@ -362,15 +495,15 @@ impl<H: Host> Stage<H> {
     /// Three fingers moved `travel` logical px down (negative: up) since the swipe began, now at
     /// `speed` logical px a second, over canvas view `view`: the canvas follows them, and the
     /// neighbouring workspace comes in where it uncovers the output. A slide starts only on a
-    /// canvas view, with nothing taking the keys (a modal, a capture, a file picker), and moves
-    /// only towards a workspace the order has on that side.
+    /// canvas view (flat or in 3D, DS-63), with nothing taking the keys (a modal, a capture, a
+    /// file picker), and moves only towards a workspace the order has on that side.
     pub(crate) fn slide_workspace(&mut self, view: u32, travel: f32, speed: f32) {
         let mut s = match self.shell.switching.slide {
             Some(s) if s.view == view && s.release.is_none() => s,
             Some(_) => return,
             None => {
                 let v = &self.shell.views[view as usize];
-                if v.is_overlay() || self.is_strip(view) || self.is_spatial(view) || self.key_owner().is_some() || self.screen.files.open() || self.outputs[v.output as usize].desc.height < 2 {
+                if v.is_overlay() || self.is_strip(view) || self.key_owner().is_some() || self.screen.files.open() || self.outputs[v.output as usize].desc.height < 2 {
                     return;
                 }
                 WsSlide { output: v.output as usize, view, from: v.workspace, base: v.camera, to: None, to_camera: FlatCamera::default(), offset: 0.0, speed: 0.0, release: None }
@@ -569,11 +702,15 @@ impl<H: Host> Stage<H> {
     }
 
     /// Puts the slide's offset on screen: the canvas in its part of the output with its content
-    /// moved by the offset, the strip in the rest showing the neighbour as if attached to it.
+    /// moved by the offset, the strip in the rest showing the neighbour as if attached to it. A
+    /// canvas in 3D keeps its size and its camera: its whole rectangle moves by the offset, the
+    /// part past the output's edge cut off, so its world layer is shown again where it moves and
+    /// never drawn again for it (DS-63).
     fn apply_slide(&mut self, s: &WsSlide) {
         let o = s.output;
         let full = IRect::from_size(self.outputs[o].desc.width, self.outputs[o].desc.height);
         let ppl = self.shell.views[s.view as usize].px_per_logical;
+        let spatial = self.is_spatial(s.view);
         let h = full.height();
         let strip = self.strip_of(o).filter(|v| self.outputs[o].views.contains(v));
         let (Some(strip), Some(_), true) = (strip, s.to, h >= 2) else {
@@ -592,8 +729,12 @@ impl<H: Host> Stage<H> {
         let d = if d == 0 { if s.offset < 0.0 { -1 } else { 1 } } else { d };
         let (vt, vc, st, sc) = slide_rects(full, d);
         let v = &mut self.shell.views[s.view as usize];
-        v.target = vt;
-        v.camera = FlatCamera { centre: point_through(full, ppl, &s.base, vc), ..s.base };
+        if spatial {
+            v.target = IRect::new(full.x0, full.y0 + d, full.x1, full.y1 + d);
+        } else {
+            v.target = vt;
+            v.camera = FlatCamera { centre: point_through(full, ppl, &s.base, vc), ..s.base };
+        }
         v.placements_changed = true;
         let sv = &mut self.shell.views[strip as usize];
         sv.target = st;

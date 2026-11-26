@@ -114,6 +114,9 @@ pub struct Workspace {
     /// The flat camera a view takes when it comes to this workspace while no canvas shows it: the
     /// one it was last seen with, or the saved one the Program gave (`05m` §1; DS-54).
     pub(crate) camera: Option<FlatCamera>,
+    /// While the workspace shows in 3D: its World and the 3D camera a view takes when it comes to
+    /// it — the one it was last seen with, or the saved one the Program gave (DS-63).
+    pub(crate) spatial: Option<workspaces::SpatialEntry>,
 }
 
 impl Workspace {

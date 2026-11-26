@@ -1,13 +1,18 @@
 //! Switching the workspace a view shows (DS-54), the touchpad's vertical swipes (DS-55) and the
-//! commands a binding runs (DS-56), on a Stage with no GPU: the test plays Content.
+//! commands a binding runs (DS-56), from a flat view and from a view in 3D (DS-63), on a Stage with
+//! no GPU: the test plays Content.
 
+use lince_stage::geom::IRect;
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
-use lince_stage::shell::workspaces::WorkspacesCtl;
+use lince_stage::shell::workspaces::{WorkspacesCtl, WorkspacesProbe};
 use lince_stage::stage::proto::{StageCtl, ViewProbe};
 use lince_stage::stage::{PadGesture, PointerCtl};
 use lince_wire::screen::{ScreenPin, command};
 use lince_wire::{ContentEnds, CursorShape, HitMap, HitRegion, ItemId, ItemUpdate, Lod, Mods, NodeRef, PointerKind, ShellRequest, Txn, UiEvent, button, hit_flags};
+use lince_world::camera::Camera;
+use lince_world::math::DVec3;
+use lince_world::records::WorkspaceRecords;
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
@@ -405,5 +410,153 @@ fn four_fingers_down_open_overview_and_up_close_it() {
     gesture(&mut r.stage, PadGesture::SwipeEnd { cancelled: true });
     let heard = barrier(&mut r.stage, &mut r.content);
     assert!(!heard.iter().any(|e| matches!(e, UiEvent::Command { .. } | UiEvent::WorkspaceShown { .. })), "{heard:?}");
+    r.stage.stop().expect("clean stop");
+}
+
+// ── From a view in 3D (DS-63) ───────────────────────────────────────────────────────────────
+
+/// A 3D camera looking north-down from `x` units east, with the null output's aspect.
+fn cam(x: f64) -> Camera {
+    Camera::from_yaw_pitch(DVec3::new(x, 1500.0, 1800.0), 0.0, -0.7, 1.05, 0.5, 800.0 / 480.0)
+}
+
+/// One output of 800 × 480 and two canvas workspaces in the order A, C: A flat (a card at world
+/// (−150, 0)); C spatial over an empty World (a card at the origin), shown by canvas view 0 in 3D
+/// through `cam(0)`, its saved 3D camera.
+struct Rig3d {
+    stage: StageHandle,
+    content: ContentEnds,
+    ws_a: u8,
+    ws_c: u8,
+    world: usize,
+}
+
+fn start_3d() -> Rig3d {
+    let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
+    std::mem::forget(dynamics);
+    let (stage, _grants, (ws_a, ws_c, world)) = spawn_null(NullStageConfig::default(), ends, |s| {
+        let ws_a = s.add_workspace();
+        let ws_c = s.add_workspace();
+        let v = s.add_view(0, ws_c);
+        s.set_camera(v, [0.0, 0.0], 1.0);
+        s.add_item(ws_a, Pose::flat(-150.0, 0.0), [100.0, 50.0, 0.0], 0xFF20_2020, Authority::Authored).expect("a");
+        s.add_item(ws_c, Pose::flat(0.0, 0.0), [100.0, 50.0, 10.0], 0xFF30_3030, Authority::Authored).expect("c");
+        let world = s.world_install(ws_c, WorkspaceRecords::default());
+        // The canvas shows C now: it goes into 3D at once.
+        s.set_workspace_spatial(ws_c, Some((world, cam(0.0))));
+        s.set_workspace_order(&[ws_a, ws_c]);
+        (ws_a, ws_c, world)
+    })
+    .expect("stage");
+    // A view in 3D on the null host never rests (no layer is ever drawn, so each frame asks for
+    // the next): the rig waits for the first report of what the canvas shows, not for rest.
+    let mut stage = stage;
+    shown(&mut content, ws_c);
+    let _ = barrier(&mut stage, &mut content);
+    Rig3d { stage, content, ws_a, ws_c, world }
+}
+
+/// What every view shows and every workspace keeps, once everything sent before is handled.
+fn ws_probe(stage: &mut StageHandle) -> WorkspacesProbe {
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::Workspaces(WorkspacesCtl::Probe { reply: tx }));
+    rx.recv_timeout(PATIENCE).expect("the Stage answers")
+}
+
+/// View `v`'s World and 3D camera position, while it is in 3D.
+fn in_3d(p: &WorkspacesProbe, v: u32) -> Option<(usize, DVec3)> {
+    p.views[v as usize].2.map(|(w, c)| (w, c.pos))
+}
+
+const FULL: IRect = IRect { x0: 0, y0: 0, x1: 800, y1: 480 };
+
+#[test]
+fn a_canvas_in_3d_leaves_it_for_a_flat_workspace_and_comes_back_through_the_camera_it_was_left_at() {
+    let mut r = start_3d();
+    let p = ws_probe(&mut r.stage);
+    assert_eq!(p.views[0].0, r.ws_c);
+    let (world, c) = p.views[0].2.expect("C shows in 3D");
+    assert_eq!((world, c.pos, c.aspect), (r.world, cam(0.0).pos, 800.0 / 480.0));
+    // The 3D camera moves; the command shows the previous workspace, A, flat.
+    r.stage.send(StageCtl::Workspaces(WorkspacesCtl::SpatialCamera { view: 0, camera: cam(250.0) }));
+    send(&mut r.content, 1, |t| t.shell.push(ShellRequest::Command { command: command::WORKSPACE_PREVIOUS }));
+    shown(&mut r.content, r.ws_a);
+    let p = ws_probe(&mut r.stage);
+    assert_eq!((p.views[0].0, in_3d(&p, 0)), (r.ws_a, None), "A shows flat");
+    assert_eq!(p.kept[r.ws_c as usize].map(|(w, c)| (w, c.pos)), Some((r.world, cam(250.0).pos)), "C keeps the camera it was left at");
+    // Back: C in 3D through that camera.
+    send(&mut r.content, 2, |t| t.shell.push(ShellRequest::Command { command: command::WORKSPACE_NEXT }));
+    shown(&mut r.content, r.ws_c);
+    assert_eq!(in_3d(&ws_probe(&mut r.stage), 0), Some((r.world, cam(250.0).pos)));
+    // The Program's switch does the same.
+    show(&mut r.stage, 0, r.ws_a);
+    shown(&mut r.content, r.ws_a);
+    assert_eq!(in_3d(&ws_probe(&mut r.stage), 0), None);
+    show(&mut r.stage, 0, r.ws_c);
+    shown(&mut r.content, r.ws_c);
+    assert_eq!(in_3d(&ws_probe(&mut r.stage), 0), Some((r.world, cam(250.0).pos)));
+    // A saved camera given while C shows in 3D is taken at once.
+    r.stage.send(StageCtl::Workspaces(WorkspacesCtl::Spatial { workspace: r.ws_c, spatial: Some((r.world, cam(-400.0))) }));
+    assert_eq!(in_3d(&ws_probe(&mut r.stage), 0), Some((r.world, cam(-400.0).pos)));
+    // Shown flat from now on: the canvas leaves 3D at once and comes back to C flat.
+    r.stage.send(StageCtl::Workspaces(WorkspacesCtl::Spatial { workspace: r.ws_c, spatial: None }));
+    assert_eq!(in_3d(&ws_probe(&mut r.stage), 0), None);
+    show(&mut r.stage, 0, r.ws_a);
+    shown(&mut r.content, r.ws_a);
+    show(&mut r.stage, 0, r.ws_c);
+    shown(&mut r.content, r.ws_c);
+    let p = ws_probe(&mut r.stage);
+    assert_eq!((in_3d(&p, 0), p.kept[r.ws_c as usize]), (None, None));
+    r.stage.stop().expect("clean stop");
+}
+
+#[test]
+fn three_fingers_slide_a_canvas_in_3d_whole_and_it_comes_back_in_3d() {
+    let mut r = start_3d();
+    // From C, fingers up bring the previous workspace, A, in from below.
+    gesture(&mut r.stage, PadGesture::SwipeBegin { fingers: 3 });
+    for _ in 0..5 {
+        gesture(&mut r.stage, PadGesture::SwipeUpdate { delta: [0.0, -30.0] });
+    }
+    // The canvas keeps its size and its 3D camera, its rectangle 150 px higher; the strip shows A
+    // flat in the 150 px it uncovered.
+    let p = ws_probe(&mut r.stage);
+    assert_eq!(p.views[0].1, IRect::new(0, -150, 800, 330));
+    assert_eq!(in_3d(&p, 0), Some((r.world, cam(0.0).pos)));
+    let strip = p.outputs[0].iter().copied().find(|&v| v != 0).expect("the strip is on the output");
+    assert_eq!((p.views[strip as usize].0, p.views[strip as usize].1, in_3d(&p, strip)), (r.ws_a, IRect::new(0, 330, 800, 480), None));
+    assert!(!barrier(&mut r.stage, &mut r.content).iter().any(|e| matches!(e, UiEvent::WorkspaceShown { .. })), "nothing is switched while the fingers move");
+    // Lifted past a quarter of the output: A, flat, on the whole output.
+    gesture(&mut r.stage, PadGesture::SwipeEnd { cancelled: false });
+    shown(&mut r.content, r.ws_a);
+    let p = ws_probe(&mut r.stage);
+    assert_eq!((p.views[0].1, in_3d(&p, 0)), (FULL, None));
+    assert_eq!(p.kept[r.ws_c as usize].map(|(_, c)| c.pos), Some(cam(0.0).pos));
+    // Fingers down from A bring C back from above, in 3D through the camera it was left at.
+    gesture(&mut r.stage, PadGesture::SwipeBegin { fingers: 3 });
+    for _ in 0..5 {
+        gesture(&mut r.stage, PadGesture::SwipeUpdate { delta: [0.0, 30.0] });
+    }
+    gesture(&mut r.stage, PadGesture::SwipeEnd { cancelled: false });
+    shown(&mut r.content, r.ws_c);
+    let p = ws_probe(&mut r.stage);
+    assert_eq!((p.views[0].1, in_3d(&p, 0)), (FULL, Some((r.world, cam(0.0).pos))));
+    // A cancelled slide from 3D springs back: still in 3D, on the whole output, the strip off.
+    gesture(&mut r.stage, PadGesture::SwipeBegin { fingers: 3 });
+    for _ in 0..5 {
+        gesture(&mut r.stage, PadGesture::SwipeUpdate { delta: [0.0, -30.0] });
+    }
+    gesture(&mut r.stage, PadGesture::SwipeEnd { cancelled: true });
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        let p = ws_probe(&mut r.stage);
+        if p.views[0].1 == FULL && p.outputs[0] == [0] {
+            assert_eq!((p.views[0].0, in_3d(&p, 0)), (r.ws_c, Some((r.world, cam(0.0).pos))));
+            break;
+        }
+        assert!(Instant::now() < deadline, "the slide sprang back: {:?}", p.views[0]);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(!barrier(&mut r.stage, &mut r.content).iter().any(|e| matches!(e, UiEvent::WorkspaceShown { .. })));
     r.stage.stop().expect("clean stop");
 }

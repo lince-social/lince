@@ -1817,6 +1817,50 @@ differently from what it says; **interim** something that stands in until a late
   - Test: `graph_null` (a live rectangle selects two graph cards; a right drag of one holds both,
     each last target 50 to the right, and releases both).
 
+## Round 8: Stage · shell
+
+- **DS-63 — A switch leaves 3D and enters it on the Stage; a canvas in 3D slides whole** (main's
+  queue, round 8; DS-54 refused a spatial view, and the Program left and entered 3D around its own
+  switch, P-47). `Stage::set_workspace_spatial(ws, Option<(world, Camera)>)`,
+  `Stage::workspace_spatial_camera(ws)`; `shell::workspaces`.
+  - **What a workspace keeps.** While it shows in 3D: its World and the 3D camera a view takes when
+    it comes to it — the one it was last seen with (a view in 3D that leaves it records its
+    camera), else the saved one the Program gave with `set_workspace_spatial` when it placed the
+    workspace (as `set_workspace_camera` gives the flat one). `None` shows it flat. Each view takes
+    the camera at its own aspect. The Stage is the 3D camera's one keeper (it owns the 3D cameras);
+    the Program reads `workspace_spatial_camera` to save it.
+  - **Every switch** — `set_view_workspace` (the Program's), the commands, a slide's commit — leaves
+    3D first (the camera kept on the workspace left; `set_flat`: the layer retired past its frames,
+    the World kept) and, when the new workspace is spatial, enters 3D (`set_spatial`) through the
+    camera another canvas shows it with now, else the one it kept. `set_view_workspace` no longer
+    refuses a spatial view; a view showing a spatial workspace flat goes into 3D.
+  - **The slide from 3D.** The canvas keeps its size and its 3D camera, and its whole rectangle
+    moves with the fingers, the part past the output's edge cut by the scissor (the viewport lies
+    partly off the target; the shaders take positions relative to it). The layer's size is the
+    same, so no new layer is made (DW-4), and with the camera still it is not drawn again: each
+    frame of the slide blits it at its new place and draws the faces through the moved viewport.
+    The neighbour comes in flat in the strip, a spatial one too, and goes into 3D at the commit.
+    **Reading:** a spatial strip would make a layer and draw a whole world when a slide begins,
+    often to spring back — two heavy frames per switch instead of the commit's one — and the
+    slide's offset reaches the views through the strip's flat compose path today, so a spatial
+    strip would need a hook in compose too. The commit's frame makes the view's layer and draws its
+    world, as the Program's switch does.
+  - **Until the Program uses it**, its `Spaces::show` still works (it goes flat before
+    `set_view_workspace` and enters 3D after it with the camera it kept), but a 3D camera the Stage
+    kept from its own switch is stale if the Program later leaves that workspace its own way and
+    shows it again. Routed through main: the Program calls `set_workspace_spatial` when it places a
+    spatial workspace, lets `set_view_workspace` leave and enter 3D, and saves
+    `workspace_spatial_camera`.
+  - Tests: `workspaces_null` (from C in 3D, `WORKSPACE_PREVIOUS` shows A flat, C keeps the camera
+    it was left at and `WORKSPACE_NEXT` brings it back in 3D through it; the Program's switch does
+    the same; a saved camera given while C shows is taken at once; `None` shows it flat; three
+    fingers up slide the 3D canvas whole — its rectangle 150 px higher, the same camera, A flat in
+    the strip — and commit to A flat, down bring C back in 3D, a cancelled slide springs back still
+    in 3D); `slide_gpu` (a slab moves with the canvas 60 px up and down, A and B coming in flat;
+    sprung back; switched to B flat and back to C in 3D) on lavapipe with GPU-assisted validation
+    and on the GPU under the hang watcher; `spatial_records_null`'s switch test expects the switch
+    accepted.
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

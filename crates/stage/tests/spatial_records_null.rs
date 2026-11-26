@@ -292,8 +292,9 @@ fn measure_installing_a_room() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// The Program leaves 3D on a view to switch its workspace (`set_view_workspace` refuses a spatial
-/// view), and comes back: `set_flat` drops the view's spatial state and keeps the World.
+/// The Program leaves 3D on a view to switch its workspace, and comes back: `set_flat` drops the
+/// view's spatial state and keeps the World. (Since shell's DS-63 `set_view_workspace` leaves 3D
+/// itself, the World and the camera kept, and shows a spatial workspace in 3D again.)
 #[test]
 fn a_spatial_view_goes_flat_switches_and_comes_back() {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
@@ -307,7 +308,7 @@ fn a_spatial_view_goes_flat_switches_and_comes_back() {
         let world = s.world_install(ws, WorkspaceRecords::default());
         let camera = Camera::from_yaw_pitch(DVec3::new(0.0, 800.0, 600.0), 0.0, -0.6, 1.05, 0.5, 16.0 / 9.0);
         s.set_spatial(view, world, camera);
-        let mut steps = vec![s.is_spatial(view), s.spatial_camera(view) == Some(camera), !s.set_view_workspace(view, other)];
+        let mut steps = vec![s.is_spatial(view), s.spatial_camera(view) == Some(camera), s.set_view_workspace(view, other) && !s.is_spatial(view)];
         s.set_flat(view);
         steps.extend([!s.is_spatial(view), s.spatial_camera(view).is_none(), s.set_view_workspace(view, other), s.set_view_workspace(view, ws)]);
         s.set_spatial(view, world, camera);
@@ -315,7 +316,7 @@ fn a_spatial_view_goes_flat_switches_and_comes_back() {
         steps
     })
     .expect("stage");
-    assert_eq!(steps, vec![true; 9], "spatial, its camera, a switch refused; flat, no camera, switched away and back; spatial again over the same World");
+    assert_eq!(steps, vec![true; 9], "spatial, its camera, switched away flat; flat, no camera, switched away and back; spatial again over the same World");
     stage.stop().expect("stop");
 }
 

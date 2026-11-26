@@ -47,6 +47,9 @@ const COMMIT_SHARE: f64 = 0.25;
 pub(crate) const FLING_LPX_S: f64 = 500.0;
 /// Within this many device px of its end a released slide is done.
 const SETTLED_PX: f64 = 0.5;
+/// How long a workspace no view shows keeps the streams the Stage encodes for it (`02` D1: what
+/// leaves the view is released 2 s later, as Content releases its chunks; DS-66).
+pub(crate) const HIDDEN_RELEASE_NS: Ns = 2_000_000_000;
 
 /// The Program's calls of this module, played by a test (`StageCtl::Workspaces`).
 #[derive(Debug)]
@@ -80,6 +83,19 @@ pub struct WorkspacesProbe {
     pub kept: Vec<Option<WorldView>>,
     /// Each output's views, bottom to top.
     pub outputs: Vec<Vec<u32>>,
+    /// Per workspace: the prims of its proxy, edge and marks streams the Stage holds (DS-66).
+    pub streams: Vec<[u32; 3]>,
+    /// Prims free in the Stage's own arena blocks.
+    pub arena_free: u64,
+    /// How many hidden workspaces' streams were released so far.
+    pub released: u64,
+}
+
+impl WorkspacesProbe {
+    /// The prims workspace `ws`'s streams hold.
+    pub fn stream_prims(&self, ws: u8) -> u32 {
+        self.streams.get(ws as usize).map_or(0, |s| s.iter().sum())
+    }
 }
 
 /// A workspace that shows in 3D (DS-63): its World and the 3D camera a view takes when it comes
@@ -110,6 +126,20 @@ pub(crate) struct Switching {
     /// Each output's strip view: made at its first slide, kept for the next ones, and listed among
     /// the output's views only while a slide shows it.
     pub strips: Vec<Option<u32>>,
+    /// Per workspace: when the last view left it while it still held encoded streams; they go
+    /// [`HIDDEN_RELEASE_NS`] later unless a view comes back first (DS-66).
+    pub hidden: Vec<Option<Ns>>,
+    /// How many hidden workspaces' streams were released so far.
+    pub released: u64,
+}
+
+impl Switching {
+    /// Workspace `ws` has a view again: it keeps its streams.
+    pub(crate) fn shown(&mut self, ws: u8) {
+        if let Some(h) = self.hidden.get_mut(ws as usize) {
+            *h = None;
+        }
+    }
 }
 
 /// A three-finger vertical swipe sliding an output's canvas to a neighbouring workspace
@@ -293,7 +323,8 @@ impl<H: Host> Stage<H> {
                 let views = self.shell.views.iter().enumerate().map(|(v, view)| (view.workspace, view.target, self.spatial.view(v as u32).map(|s| (s.world, s.camera)))).collect();
                 let kept = self.shell.workspaces.iter().map(|w| w.spatial.map(|e| (e.world, e.camera))).collect();
                 let outputs = self.outputs.iter().map(|o| o.views.clone()).collect();
-                let _ = reply.send(WorkspacesProbe { views, kept, outputs });
+                let streams = self.shell.workspaces.iter().map(|w| [w.proxies.range.count, w.edge_stream.range.count, w.marks.range.count]).collect();
+                let _ = reply.send(WorkspacesProbe { views, kept, outputs, streams, arena_free: self.arena_alloc.free_prims(), released: self.shell.switching.released });
             }
         }
     }
@@ -360,11 +391,15 @@ impl<H: Host> Stage<H> {
         if let Some(w) = self.shell.workspaces.get_mut(old as usize) {
             w.shown_by.retain(|&x| x != view);
         }
+        if old != ws {
+            self.note_unshown(old);
+        }
         if let Some(w) = self.shell.workspaces.get_mut(ws as usize)
             && !w.shown_by.contains(&view)
         {
             w.shown_by.push(view);
         }
+        self.shell.switching.shown(ws);
         let v = &mut self.shell.views[view as usize];
         v.workspace = ws;
         v.placements_changed = true;
@@ -654,6 +689,7 @@ impl<H: Host> Stage<H> {
         if let Some(w) = self.shell.workspaces.get_mut(ws as usize) {
             w.shown_by.retain(|&v| v != strip);
         }
+        self.note_unshown(ws);
         let asked = self.shell.views[strip as usize].reset();
         if withdraw {
             self.withdraw_demand(&asked);
@@ -698,6 +734,62 @@ impl<H: Host> Stage<H> {
             self.row_demand[slot] = level as u8;
             self.send_ui(UiEvent::Demand { item, level, scale, moving: false });
             self.counters.demand_events += 1;
+        }
+    }
+
+    // ── a hidden workspace's streams (DS-66) ────────────────────────────────────────────────
+
+    /// Workspace `ws` may have lost its last view: if it did while holding encoded streams, they
+    /// are released [`HIDDEN_RELEASE_NS`] from now unless a view comes back first.
+    fn note_unshown(&mut self, ws: u8) {
+        let Some(w) = self.shell.workspaces.get(ws as usize) else {
+            return;
+        };
+        let holds = !(w.proxies.range.is_empty() && w.edge_stream.range.is_empty() && w.marks.range.is_empty());
+        if !w.shown_by.is_empty() || !holds {
+            return;
+        }
+        let hidden = &mut self.shell.switching.hidden;
+        if hidden.len() <= ws as usize {
+            hidden.resize(ws as usize + 1, None);
+        }
+        hidden[ws as usize].get_or_insert(now_ns());
+    }
+
+    /// When the next hidden workspace's streams are due to go, if any (the loop wakes then).
+    pub(crate) fn release_deadline(&self) -> Option<Ns> {
+        self.shell.switching.hidden.iter().flatten().min().map(|&t| t.saturating_add(HIDDEN_RELEASE_NS))
+    }
+
+    /// Once per turn: the streams of each workspace no view has shown for
+    /// [`HIDDEN_RELEASE_NS`] go back to the arena, retired past the frames that may still draw
+    /// them; they are encoded again, dirty, by the first frame that shows the workspace. Nothing
+    /// runs while none is due.
+    pub(crate) fn release_hidden(&mut self, now: Ns) {
+        if self.release_deadline().is_none_or(|d| d > now) {
+            return;
+        }
+        for ws in 0..self.shell.switching.hidden.len() {
+            let Some(since) = self.shell.switching.hidden[ws] else {
+                continue;
+            };
+            if now < since.saturating_add(HIDDEN_RELEASE_NS) {
+                continue;
+            }
+            self.shell.switching.hidden[ws] = None;
+            if !self.shell.workspaces[ws].shown_by.is_empty() {
+                continue;
+            }
+            let w = &mut self.shell.workspaces[ws];
+            let ranges = [w.proxies.range, w.edge_stream.range, w.marks.range];
+            for s in [&mut w.proxies, &mut w.edge_stream, &mut w.marks] {
+                s.range = lince_wire::ArenaRange::EMPTY;
+                s.dirty = true;
+            }
+            for r in ranges.into_iter().filter(|r| !r.is_empty()) {
+                self.retire_stage_range(r);
+            }
+            self.shell.switching.released += 1;
         }
     }
 

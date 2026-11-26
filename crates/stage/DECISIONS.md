@@ -1935,6 +1935,29 @@ differently from what it says; **interim** something that stands in until a late
     `canvas_drag_finished` on `CanvasDragFinished`; the test in `next/src/programs.rs` that waits
     for `DragOutEnded { item, None }` after a drop on a program waits for `DragOutFinished` now.
 
+- **DS-66 — A workspace no view shows gives its Stage streams back 2 s after the last view left**
+  (main's queue, round 8; `02` D1's 2 s, as Content releases its chunks; DS-54 kept everything).
+  `shell::workspaces` (`note_unshown`, `release_deadline`, `release_hidden`).
+  - **When.** The moment a workspace loses its last view (a switch's `point_view`, a strip taken
+    off) while it holds encoded streams, it is marked; a view that comes back (a switch, a strip,
+    a new view) clears the mark. The loop wakes once at the mark plus 2 s (`input_deadline`), and
+    that turn's tick releases it: nothing runs at rest, nothing is scanned per turn.
+  - **What.** Its proxy, edge and marks streams go back to the Stage's arena, retired past the
+    frames that may still draw them, and are marked dirty: the first frame that shows the
+    workspace again encodes them (streams are encoded only for the workspaces composed views
+    show, so a hidden one is never encoded meanwhile). Its rows, edges, cameras, Dynamics world
+    and World stay.
+  - **Measured** (null host): a workspace of 1,000 cards and 2,000 links holds 3,000 prims, 93 KiB
+    of arena (32-byte prims), until 2 s after the switch; the arena then has them back (free
+    128,071 → 131,071 prims). This is the Stage's whole share of a hidden workspace; Content's
+    chunks (released by Content after 2 s, D1), its text and its pictures are the larger part,
+    measured on the real program with the switch (next).
+  - **Not released here:** a hidden spatial workspace's World (its GPU buffers, the 3D
+    workstream's `world_remove` releases them; a timed release on hiding is theirs to add).
+  - Test: `workspaces_null` (the heavy workspace's 1,000 + 2,000 prims kept at the switch,
+    released after 2 s with the arena's free prims up by 3,000 and the shown workspace's kept,
+    encoded and drawn again when shown, kept when it comes back before its time).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

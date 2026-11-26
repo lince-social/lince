@@ -2793,7 +2793,7 @@ impl<H: Host> Stage<H> {
         };
         // A revealed element that hides once its delay after the pointer left has passed, and a
         // tooltip whose time runs out.
-        let d = [self.reveal_deadline(), self.tooltip_deadline(), self.seat.configure_at].into_iter().fold(d, |d, x| match (d, x) {
+        let d = [self.reveal_deadline(), self.tooltip_deadline(), self.seat.configure_at, self.release_deadline()].into_iter().fold(d, |d, x| match (d, x) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         });
@@ -3051,6 +3051,8 @@ impl<H: Host> Stage<H> {
         self.slide_tick(now_ns());
         // Rows of elements removed or despawned in the transactions since go back (DS-60).
         self.recycle_rows();
+        // The streams of a workspace no view has shown for 2 s go back (DS-66).
+        self.release_hidden(now_ns());
         self.report_zoom();
         self.report_shown();
         if self.seat.router.deadline().is_some_and(|d| now_ns() >= d) {

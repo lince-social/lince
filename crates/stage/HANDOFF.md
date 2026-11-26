@@ -93,6 +93,7 @@ hooks, the Stage's deadline, `StageCounters::watchdog_wakes`.
 | A switch leaves 3D and enters it on the Stage (`set_view_workspace`, the commands, a slide's commit): a workspace keeps its World and its 3D camera (`set_workspace_spatial`, `workspace_spatial_camera`); a canvas in 3D slides whole, its rectangle moving past the output's edge, the neighbour coming in flat | `shell/workspaces.rs` (`leave_spatial`, `enter_spatial`, `apply_slide`), `shell/mod.rs` (`Workspace::spatial`) | built, tested (`tests/workspaces_null.rs`; `tests/slide_gpu.rs` on lavapipe with GPU-assisted validation and on the GPU under the hang watcher); the Program's side routed; DS-63 |
 | A focus slide ends only in a frame that shows it arrive (`Slide::rest`, `Slide::landed`); the null suites wait for conditions, never durations | `input/camera.rs`, `stage/input.rs` (`slide_centre`, `sliding`), the tests, `harness.rs` | built, tested 20 times each under load 9–20; DS-64 |
 | A drag of native content over a program shows the program's answer (`canvas_drag_target`: copy grabbing, move, refused not-allowed); a drop on a program ends for Content when the program finishes (`canvas_drag_finished` → `UiEvent::DragOutFinished`, `lince_wire::DropAction`) | `stage/input.rs` (`canvas_drag_over`, `canvas_drop`, `hold_canvas_drop`), `lince_wire::drag`, `StageCtl::CanvasDragTarget`/`CanvasDragFinished` | built, tested (`tests/elements_null.rs`); the Compositor wires the glue, Content handles the move; DS-65 |
+| A workspace no view shows gives its proxy, edge and marks streams back 2 s after the last view left (one wake at the mark plus 2 s; encoded again by the frame that shows it) | `shell/workspaces.rs` (`note_unshown`, `release_deadline`, `release_hidden`), `stage/input.rs` (`input_deadline`, `input_tick`) | built, tested (`tests/workspaces_null.rs`: 1,000 cards and 2,000 links, 93 KiB back after 2 s); DS-66 |
 
 **Content's one-off edit (round 4, routed by `main` while no shell agent runs; CC11 of
 `crates/components/PARITY-compositions.md`):** `AreaDef` gained `immunity: Immunity` (`None` by
@@ -136,27 +137,37 @@ measuring lock (07 §4): `test -p lince-stage --test latency_null -- --ignored -
 
 ### Next steps, in order
 
-Round 7 (26 November) built DS-54–DS-62: workspace switching, the vertical touchpad swipes, bound
-commands for Content, `InAreas` for grid and groups owners, `Tab` between elements (with Content's
-side under main's one-off), each row's stored title, recycled rows, edit-mode moves by touch, held
-graph companions. What follows is what is left, in order.
+Round 8 (26 November, from 0b38b256) built DS-63–DS-66: the switch from a 3D view (the commands,
+the Program's switch and the three-finger slide leave and enter 3D on the Stage), the null suites
+deterministic under load (and the focus slide that could stop short of its target), the Compositor's
+drag feedback and finish, and a hidden workspace's streams released after 2 s. What follows is
+what is left, in order (main's round-8 queue first).
 
-1. ~~`InAreas` for grid and groups owners~~ (done, DS-57).
-2. ~~Dormant cards' titles~~: the shell's part done (DS-59); render draws them (queued by main).
-3. ~~Placement rows recycled~~ (done, DS-60); a Dynamics body's row is still kept (see DS-60).
-4. Touch: edit-mode moves done (DS-61); left: the nested host's touch tried against Niri with a
-   virtual touch device.
-5. ~~`Tab` between elements~~ (done, DS-58).
-6. Graph companions: held during a move (DS-62); left: held during a resize, and resizing many
+1. **A Dynamics body's row given back** when its card goes (DS-60's exception: a snapshot Dynamics
+   published before it dropped the body may still name the row; the row can go back once a
+   snapshot newer than the drop has been sampled).
+2. **Measure a workspace switch and a slide** (frames on time, the switch frame's cost, the slide's
+   frames), and **the process's memory around a switch away from a heavy workspace** (RSS and GPU
+   memory before, right after and 3 s after: Content's chunks go after 2 s by D1, the Stage's
+   streams by DS-66). The Program's `lince-next window` has no switch phase yet: ask it (through
+   main) for one, or measure on render's proof.
+3. **Camera input hooks for the 3D workstream** (`crates/world/HANDOFF.md`, next steps: camera
+   input with collision): routing hooks in `stage/input.rs` and `route_key` for a controller the
+   next 3D agent attaches; agree the shape with main first.
+4. Graph companions: held during a move (DS-62); left: held during a resize, and resizing many
    under rotated views.
-7. The Program's stalls: none left to read — its measured session A on the graph path recorded 0
-   overruns (the earlier stalls were the swapping machine, `06-progress.md`); look again only if a
-   new run shows overruns.
-8. From DS-54/55, not built: each output's own history of workspaces (`05m` §2); moving an element
-   to another workspace ("Move item to workspace N", a Stage gesture saved as `SetPlacement`); a
-   hidden workspace's Stage streams freed after 2 s; the strip's machinery (a canvas view of a
-   rectangle of an output, put on and taken off) is what Overview's previews need (Elements asks
-   for "Stage views into a rectangle").
+5. From DS-54/55, not built: each output's own history of workspaces (`05m` §2); moving an element
+   to another workspace ("Move item to workspace N", a Stage gesture saved as `SetPlacement`); the
+   strip's machinery (a canvas view of a rectangle of an output, put on and taken off) is what
+   Overview's previews need (Elements asks for "Stage views into a rectangle").
+6. Touch: edit-mode moves done (DS-61); left: the nested host's touch tried against Niri with a
+   virtual touch device.
+7. Later: **a virtual clock for the null Stage**, so tests of timed behaviour (a slide's "on the
+   way", springs, the tooltip and reveal delays) are exact instead of waiting on the real clock —
+   `now_ns` has 184 callers in the crate, so it is a crate-wide change (DS-64); **a spatial strip**
+   (a 3D neighbour coming in 3D during a slide needs a hook in compose for the slide's offset and
+   a layer per strip, DS-63); **a hidden spatial workspace's World released** after a while (the 3D
+   workstream's, DS-66).
 
 **Waiting on other workstreams** (routed by main): from DS-54/55 — Content forwarding
 `UiEvent::WorkspaceShown` to its tools as a shell event, Elements' Overview handling

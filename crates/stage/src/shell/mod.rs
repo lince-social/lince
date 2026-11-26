@@ -171,6 +171,7 @@ impl Shell {
         if let Some(ws) = self.workspaces.get_mut(view.workspace as usize) {
             ws.shown_by.push(id);
         }
+        self.switching.shown(view.workspace);
         self.views.push(view);
         id
     }

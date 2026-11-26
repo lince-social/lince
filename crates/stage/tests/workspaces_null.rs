@@ -574,3 +574,85 @@ fn three_fingers_slide_a_canvas_in_3d_whole_and_it_comes_back_in_3d() {
     assert!(!barrier(&mut r.stage, &mut r.content).iter().any(|e| matches!(e, UiEvent::WorkspaceShown { .. })));
     r.stage.stop().expect("clean stop");
 }
+
+// ── A hidden workspace's streams (DS-66) ────────────────────────────────────────────────────
+
+#[test]
+fn a_hidden_workspaces_streams_go_back_two_seconds_after_it_leaves_the_view_and_come_again_with_it() {
+    use lince_stage::scene::types::StyleId;
+    use lince_stage::shell::EdgeRec;
+    let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
+    std::mem::forget(dynamics);
+    // A heavy workspace (1,000 cards in a grid of 40 columns, 2,000 links between neighbours) and a
+    // light one, in that order; the canvas on the heavy one.
+    let (mut stage, _grants, (heavy, light)) = spawn_null(NullStageConfig::default(), ends, |s| {
+        let heavy = s.add_workspace();
+        let light = s.add_workspace();
+        let v = s.add_view(0, heavy);
+        s.set_camera(v, [0.0, 0.0], 1.0);
+        let rows: Vec<u32> = (0..1000)
+            .map(|k| {
+                let item = s.add_item(heavy, Pose::flat((k % 40) as f64 * 250.0, (k / 40) as f64 * 150.0), [100.0, 50.0, 0.0], 0xFF20_2020, Authority::Authored).expect("card");
+                s.item_row(item).expect("its row")
+            })
+            .collect();
+        let link = |a: u32, b: u32| EdgeRec { a: rows[a as usize], b: rows[b as usize], style: StyleId(0), colour: 0xFF80_8080, flags: 0 };
+        let mut edges: Vec<EdgeRec> = (0..1000u32).filter(|k| k % 40 != 39).map(|k| link(k, k + 1)).collect();
+        edges.extend((0..1000u32).filter(|k| k + 40 < 1000).map(|k| link(k, k + 40)));
+        edges.extend((0..1000u32 - 40).take(2000 - edges.len()).map(|k| link(k, k + 41)));
+        assert_eq!(edges.len(), 2000);
+        s.set_edges(heavy, edges);
+        s.add_item(light, Pose::flat(0.0, 0.0), [100.0, 50.0, 0.0], 0xFF30_3030, Authority::Authored).expect("light card");
+        s.set_workspace_order(&[heavy, light]);
+        (heavy, light)
+    })
+    .expect("stage");
+    shown(&mut content, heavy);
+    // The heavy workspace drawn: its proxies and its links encoded.
+    probe(&mut stage, 0);
+    let before = ws_probe(&mut stage);
+    assert_eq!(before.streams[heavy as usize][..2], [1000, 2000], "{:?}", before.streams);
+    // Switched away: still held at once, and the light workspace's own streams encoded.
+    show(&mut stage, 0, light);
+    shown(&mut content, light);
+    probe(&mut stage, 0);
+    let after = ws_probe(&mut stage);
+    assert_eq!(after.stream_prims(heavy), before.stream_prims(heavy), "kept at the switch");
+    assert!(after.stream_prims(light) >= 1);
+    // Two seconds later (waited for, however long a loaded machine takes): the heavy workspace's
+    // streams are back in the arena; the shown workspace keeps its own.
+    let deadline = Instant::now() + PATIENCE;
+    let released = loop {
+        let p = ws_probe(&mut stage);
+        if p.released >= 1 {
+            break p;
+        }
+        assert!(Instant::now() < deadline, "the hidden streams went");
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    assert_eq!(released.streams[heavy as usize], [0, 0, 0]);
+    assert_eq!(released.stream_prims(light), after.stream_prims(light), "the shown workspace keeps its streams");
+    assert!(released.arena_free >= after.arena_free + 3000, "the arena has them back: {} → {} free prims", after.arena_free, released.arena_free);
+    println!(
+        "a hidden heavy workspace's streams: {} prims ({} KiB) held until 2 s after the switch, then released; arena free {} → {} prims",
+        before.stream_prims(heavy),
+        before.stream_prims(heavy) as u64 * 32 / 1024,
+        after.arena_free,
+        released.arena_free
+    );
+    // Shown again: encoded by the frame that shows it, and drawn.
+    show(&mut stage, 0, heavy);
+    shown(&mut content, heavy);
+    let p0 = probe(&mut stage, 0);
+    assert_eq!(ws_probe(&mut stage).streams[heavy as usize][..2], [1000, 2000]);
+    assert!(!p0.commands.is_empty(), "drawn again");
+    // A workspace that comes back is no longer due: switched away and straight back, the heavy
+    // workspace's streams stay however long the light one was shown... until it is left again.
+    show(&mut stage, 0, light);
+    show(&mut stage, 0, heavy);
+    shown(&mut content, heavy);
+    let p = ws_probe(&mut stage);
+    assert_eq!(p.released, released.released, "nothing released while it was shown again");
+    assert_eq!(p.streams[heavy as usize][..2], [1000, 2000]);
+    stage.stop().expect("clean stop");
+}

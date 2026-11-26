@@ -202,7 +202,7 @@ impl GlyphDir {
 }
 
 /// Bounding box of a glyph in font units: x0, y0, x1, y1. Zero for glyphs without an outline.
-fn glyph_bbox(db: &FontDb, face: FaceId, gid: u16) -> [i16; 4] {
+pub(crate) fn glyph_bbox(db: &FontDb, face: FaceId, gid: u16) -> [i16; 4] {
     let Some(f) = db.face(face) else {
         return [0; 4];
     };

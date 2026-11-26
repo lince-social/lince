@@ -96,6 +96,9 @@ pub struct RasterDone {
 /// Rasteriser state of one worker: scaler caches.
 pub struct Rasterizer {
     ctx: ScaleContext,
+    /// Titles shaped for the Stage's own summaries of dormant cards (shell's DS-59), made at the
+    /// first request that carries one.
+    titles: Option<super::titles::TitleShaper>,
 }
 
 impl std::fmt::Debug for Rasterizer {
@@ -112,7 +115,7 @@ impl Default for Rasterizer {
 
 impl Rasterizer {
     pub fn new() -> Self {
-        Rasterizer { ctx: ScaleContext::new() }
+        Rasterizer { ctx: ScaleContext::new(), titles: None }
     }
 
     /// Rasters every glyph of the request at its bins (hinted with four bins for an exact set,
@@ -122,6 +125,13 @@ impl Rasterizer {
         let t0 = crate::time::now_ns();
         let bins = req.bins.max(1);
         let mut done = RasterDone { set: req.set, images: Vec::with_capacity(req.glyphs.len() * bins as usize), rows: req.rows.clone(), curves: Vec::with_capacity(req.curves.len()), ..Default::default() };
+        // Before any early return: a request may carry titles alone.
+        if !req.titles.is_empty() {
+            // The worker holds the fonts, so it shapes the titles the Stage draws itself (dormant
+            // cards): once each, then from its cache.
+            let shaper = self.titles.get_or_insert_with(|| super::titles::TitleShaper::new(std::sync::Arc::new(db.clone())));
+            done.titles = req.titles.iter().map(|t| shaper.shape(t)).collect();
+        }
         for &(slot, gid) in &req.curves {
             done.curves.push((slot, super::curves::build(db, req.face, gid).unwrap_or_default()));
         }
@@ -169,6 +179,16 @@ mod tests {
     fn gid_of(db: &FontDb, ch: char) -> u16 {
         let face = db.face(0).unwrap();
         swash::FontRef::from_index(&face.data, 0).unwrap().charmap().map(ch)
+    }
+
+    #[test]
+    fn titles_in_a_request_come_back_shaped() {
+        let db = crate::text::font::ui_font_db().unwrap();
+        let req = RasterRequest { titles: vec![TitleReq { text: "Notes".into(), face: 0, size: 14.0 }], ..Default::default() };
+        let done = Rasterizer::new().raster(&db, &req);
+        assert_eq!(done.titles.len(), 1);
+        assert_eq!((done.titles[0].glyphs.len(), &*done.titles[0].text), (5, "Notes"));
+        assert!(done.images.is_empty() && done.curves.is_empty(), "nothing else was asked for");
     }
 
     #[test]

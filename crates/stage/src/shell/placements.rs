@@ -50,6 +50,10 @@ pub mod pl_flags {
     /// Removed by the user (`ShellRequest::Remove`, DS-36): hidden for good, never hit; nothing the
     /// Stage does shows it again (declaring its id again makes a new element).
     pub const REMOVED: u32 = 32;
+    /// Pinned to a program window, or a window with an element pinned to it
+    /// (`ShellRequest::PinToWindow`, DS-74): a change to the row's box or visibility has the
+    /// elements pinned to windows placed again before the next screen layer is composed.
+    pub const ANCHORED: u32 = 64;
 }
 
 /// The placement table.

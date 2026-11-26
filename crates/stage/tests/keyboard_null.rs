@@ -45,7 +45,23 @@ fn start() -> (StageHandle, ContentEnds, ItemId, WindowId) {
     let serial = hit_probe(&mut stage, item).keymap_serial;
     stage.send(StageCtl::Keymap { text: us_keymap() });
     wait(&mut stage, "the keymap", |s| hit_probe(s, item).keymap_serial == serial + 1);
+    // A press acts on what the screen shows (C12.3): a click must not come before the window does
+    // (DS-64; under load a test clicked the background and its keys went nowhere).
+    flipped_after(&mut stage);
     (stage, content, item, window)
+}
+
+/// Waits until a frame composed after every control message sent before has flipped: two flips
+/// after a probe's round trip, frames forced meanwhile (the first may have been composed before
+/// the probe's turn and flipped after it).
+fn flipped_after(stage: &mut StageHandle) {
+    let flips = |s: &StageHandle| s.status.flips[0].load(std::sync::atomic::Ordering::Relaxed);
+    hit_probe(stage, 0);
+    let f0 = flips(stage);
+    wait(stage, "a frame composed after it flipped", |s| {
+        s.send(StageCtl::Redraw { output: 0 });
+        flips(s) >= f0 + 2
+    });
 }
 
 fn hit_probe(stage: &mut StageHandle, item: ItemId) -> HitProbe {

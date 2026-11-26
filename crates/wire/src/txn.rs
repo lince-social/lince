@@ -366,6 +366,22 @@ pub enum ShellRequest {
     /// focus on an unlisted element is cleared, and the selection keeps only listed elements.
     /// `None` lifts it.
     Gate { allow: Option<Vec<(ItemId, Option<crate::hit::NodeRef>)>> },
+    /// Places element `item` against program window `window` (any element, `05u` #38): the point
+    /// at fraction `anchor` of the element's box sits at fraction `anchor` of the window's box as
+    /// the window shows on its output, plus `offset` logical px (as
+    /// [`crate::screen::ScreenPin`] places an element in the usable rectangle), the box kept
+    /// inside that output. Anchor `[0.5, 0]` with offset `[0, -h / 2]` centres an element `h` px
+    /// tall on the window's top edge. The element keeps its own size and stacking layer and is
+    /// drawn in the screen layer of the output that shows the window, above the canvas and not
+    /// scaled by it. It follows the window as it moves and resizes and as the canvas under it pans
+    /// and zooms, and hides while the window is hidden. When the window unmaps — or the request
+    /// names no mapped window — the pin is dropped and the element hidden: Content hears
+    /// [`crate::UiEvent::PopupDismissed`] for it, as for a popup the Stage closed. A `Pin`, `Fill`,
+    /// `Popup`, `Tooltip` or another `PinToWindow` of the element replaces it (`Pin` with `None`
+    /// lets it go back to the canvas); a drag of it in edit mode moves it against the window. Not
+    /// saved: the scene keeps no pin to a window. Nothing runs for a pin while its window and the
+    /// views that show it stay still (stage DS-74).
+    PinToWindow { item: ItemId, window: WindowId, anchor: [f32; 2], offset: [f32; 2] },
 }
 
 /// A font instance the Stage must learn about.

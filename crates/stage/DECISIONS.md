@@ -2088,6 +2088,66 @@ differently from what it says; **interim** something that stands in until a late
     and the wheel over the card are the window's, no leave; the lock over, the card has the
     pointer again).
 
+## Round 9: Stage · shell
+
+- **DS-74 — An element pinned to a program window follows the window as it shows; nothing runs
+  while it stays still** (main's queue, round 9; for Elements' EL-46: the "not responding" notice
+  on its own hung window). `ShellRequest::PinToWindow { item, window, anchor, offset }`,
+  `Stage::pin_to_window`; `shell::screen`.
+  - **Where.** The point at fraction `anchor` of the element's box sits at fraction `anchor` of
+    the window's box as it shows on its output — the bounding box of the window's corners through
+    the flat view that shows its workspace there, with its pan, zoom and turn — plus `offset`
+    logical px (`ScreenPin`'s rule, with the window's box for the usable rectangle), the box kept
+    inside the output and its top-left on whole device px (its text stays sharp while the window
+    moves). Anchor `[0.5, 0]` with offset `[0, -h / 2]` centres an element `h` tall on the window's
+    top edge. The element keeps its own size (a pin's scale does not carry over) and its stacking
+    layer, and lives in the screen layer of the output that shows the window — the companion of
+    the window's workspace, as a popup lives where its control shows — above the canvas and never
+    scaled by it. A window pinned to the screen (full screen) shares that layer: in the same
+    stacking layer the element stays above it.
+  - **When it moves: on a change, never per frame.** A row taking part in a pin, the element's and
+    the window's, carries `pl_flags::ANCHORED`. `damage_row`, which every change to a row's box
+    or visibility goes through — a move, a resize, the program's new size (`set_window_tree`),
+    hiding, a restack, a workspace move — marks the pins due for such a row with one bit test.
+    The camera of a view showing a pinned window's workspace (`hold_back_camera`: the user's pans
+    and zooms, the Program's `set_camera`, the focus slide), a view shown another workspace
+    (`point_view`), a slide's rectangles (`apply_slide`, `end_slide`), a workspace turned flat or
+    3D and an output's size mark them too. The pass runs once, before the next screen layer is
+    composed — compose's per-view step (`slide_centre`) for an overlay view, after the views below
+    it took their cameras for the frame — so the element moves in the frame its window moves in,
+    a focus slide's and a slide's spring (evaluated in compose) included. A frame that moves no
+    pinned window runs nothing for them (one flag looked at per screen layer composed); at rest
+    nothing runs at all. `StageCounters::window_pin_passes` counts the passes. **Reading:** a
+    popup is placed again every turn (`place_popups`); a pin to a window is not, because the owner
+    asks that nothing run for a window that stays still.
+  - **Hidden and unmapped.** While the window is hidden (minimised, a hidden rule) the element
+    hides whatever its own rule says: `apply_visible` and the reveals see the window's state, and
+    an element with no rule shows again with the window (only if the window's hiding hid it). When
+    the window unmaps the pin is dropped, the element hidden (`Visible::Shown(false)`) and Content
+    hears `UiEvent::PopupDismissed { popup: item }`, as for a popup the Stage closed; a request
+    naming a window that is not mapped is answered the same way at once. While no output shows the
+    window's workspace the element is not shown either (its screen layer is not), and it is placed
+    again when the workspace shows.
+  - **Replaced.** A `Pin`, `Fill`, `Popup`, `Tooltip` or another `PinToWindow` of the element
+    replaces the window pin; `Pin { None }` lets it go back to the canvas where it shows; a removed
+    or recycled element loses it. In edit mode the user can drag it: it stays where it was dropped
+    against the window (the offset is taken at the release, for this run only: the scene saves no
+    pin to a window, and the notice is made on demand).
+  - **Not handled:** in a view in 3D a window's face moves with the 3D camera every frame; the
+    element is placed against the output's rectangle there (visible and reachable) until the 3D
+    workstream gives a face's projected box. A window that is a Dynamics body (none is today)
+    would move through compose's sampling, which marks nothing; the proof's sweeps move a camera
+    without marking the pins.
+  - **Cost.** One pin placed is four corner transforms and a few comparisons; a pass is O(pins), a
+    few at most; marking is a bit test per damaged row and O(pins) per camera change while a pin
+    exists.
+  - Tests: `window_pins_null` (centred on the window's top edge; the canvas panned and zoomed under
+    it; kept inside the output at the top and at the right; the window resized by its program and
+    moved by the user; the window pinned to the screen, the element above it, and back on the
+    canvas; hidden with its window while Content shows it, shown again where the window went;
+    unmapped: dismissed, hidden, following nothing; a pin to an unmapped window dismissed at once;
+    twenty frames that move no window run no pass, five pan steps at most five).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

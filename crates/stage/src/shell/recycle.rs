@@ -99,6 +99,8 @@ impl<H: Host> Stage<H> {
                 }
                 *d = 0;
             }
+            // A pin to a window goes with it (DS-74).
+            self.drop_window_pin(item);
             self.shell.free_row(row);
             if let Some(it) = self.items.get_mut(item as usize) {
                 it.row = NO_ROW;

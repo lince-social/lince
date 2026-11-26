@@ -16,11 +16,11 @@
 
 use crate::host::Host;
 use crate::input::route::Target;
-use crate::shell::placements::{Authority, ContentRef, Pose, Row};
+use crate::shell::placements::{Authority, ContentRef, Pose, Row, pl_flags};
 use crate::stage::Stage;
 use crate::time::{Ns, now_ns};
 use lince_wire::screen::{CoverRect, PopupSide, ScreenPin, Visible, layer, place_popup, place_tooltip};
-use lince_wire::{ItemId, NodeRef, UiEvent};
+use lince_wire::{ItemId, NodeRef, UiEvent, WindowId};
 use std::collections::HashMap;
 
 /// Width the edit panel takes from the usable rectangle for tiling and camera-follow, at most.
@@ -51,6 +51,20 @@ struct TooltipRec {
     /// When it hides by itself (not anchored).
     until: Option<Ns>,
     placed: [f32; 4],
+}
+
+/// An element placed against a program window (`ShellRequest::PinToWindow`, DS-74): the point at
+/// fraction `anchor` of its box at fraction `anchor` of the window's box on screen, plus `offset`
+/// logical px.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct WindowPinRec {
+    item: ItemId,
+    window: WindowId,
+    anchor: [f32; 2],
+    offset: [f32; 2],
+    /// The element has no visibility rule of its own and its window's hiding hid it: it shows
+    /// again with the window (hidden for another reason — a despawn — it is left alone).
+    hid: bool,
 }
 
 /// The tutorial's cut-out (`ShellRequest::Highlight`): the control it shows.
@@ -111,6 +125,15 @@ pub(crate) struct Screen {
     /// The tutorial's gate (`ShellRequest::Gate`, TU26; DS-52): the elements that take presses,
     /// each with the one node it takes them on, if any.
     pub gate: Option<Vec<(ItemId, Option<NodeRef>)>>,
+    /// Elements placed against program windows (`ShellRequest::PinToWindow`, DS-74); a few at
+    /// most.
+    window_pins: Vec<WindowPinRec>,
+    /// Something that can move a window with an element pinned to it, as it shows, changed since
+    /// the elements were last placed: such a window's or element's box or visibility (rows with
+    /// `pl_flags::ANCHORED`, seen by `damage_row`), the camera, rectangle or workspace of a view
+    /// that shows one, an output's size. They are placed again before the next screen layer is
+    /// composed; while it is clear nothing runs for them.
+    pub pins_due: bool,
 }
 
 /// The intersection of two rectangles (x, y, w, h), when they overlap.
@@ -390,6 +413,7 @@ impl<H: Host> Stage<H> {
     /// An output changed size or usable rectangle: the pinned elements of its screens are placed
     /// again.
     pub(crate) fn screen_resized(&mut self, output: usize) {
+        self.window_pins_moved();
         let mut rows: Vec<Row> = self.screen.pins.keys().chain(self.screen.fills.keys()).copied().collect();
         rows.sort_unstable();
         rows.dedup();
@@ -410,6 +434,7 @@ impl<H: Host> Stage<H> {
         }
         match pin {
             Some(pin) if pin.is_valid() => {
+                self.unpin_from_window(row);
                 let s = self.screen_for(row);
                 if self.shell.placements.workspace[row as usize] != s {
                     self.move_row_to_workspace(row, s);
@@ -419,7 +444,10 @@ impl<H: Host> Stage<H> {
                 self.restack(row);
             }
             Some(_) => self.counters.requests_ignored += 1,
-            None => self.unpin_row(row),
+            None => {
+                self.unpin_from_window(row);
+                self.unpin_row(row);
+            }
         }
     }
 
@@ -477,6 +505,7 @@ impl<H: Host> Stage<H> {
         }
         match fill {
             Some(rect) => {
+                self.unpin_from_window(row);
                 let ws = self.shell.placements.workspace[row as usize];
                 if !self.is_screen_workspace(ws) {
                     self.pin_row(row, Some(ScreenPin::at([0.0, 0.0])));
@@ -571,6 +600,10 @@ impl<H: Host> Stage<H> {
     /// of where it was dropped, so the next resize of the screen keeps it there. Returns the new
     /// pin (what the Stage saves), or `None` for an element that is not pinned.
     pub(crate) fn pinned_moved(&mut self, row: Row) -> Option<ScreenPin> {
+        // An element pinned to a window keeps where it was dropped against the window (DS-74).
+        if self.window_pin_moved(row) {
+            return None;
+        }
         let pin = *self.screen.pins.get(&row)?;
         if self.screen.fills.contains_key(&row) {
             return Some(pin);
@@ -619,6 +652,8 @@ impl<H: Host> Stage<H> {
             Visible::EditMode => self.screen.edit,
             Visible::Shown(b) => b,
         };
+        // An element pinned to a hidden window hides with it whatever its rule (DS-74).
+        let shown = shown && !self.hidden_with_window(row);
         if self.shell.placements.hidden(row) == shown {
             self.set_hidden(row, !shown);
         }
@@ -683,7 +718,7 @@ impl<H: Host> Stage<H> {
                 self.screen.reveals.insert(row, r);
             }
             let keyboard = focus.is_some() && (focus == item || focus == Some(r.trigger));
-            let shown = self.screen.edit || keyboard || r.over || r.until.is_some();
+            let shown = (self.screen.edit || keyboard || r.over || r.until.is_some()) && !self.hidden_with_window(row);
             if (row as usize) < self.shell.placements.flags.len() && self.shell.placements.hidden(row) == shown {
                 self.set_hidden(row, !shown);
             }
@@ -794,6 +829,7 @@ impl<H: Host> Stage<H> {
     /// always from now on (the scene's rule for a lost trigger, J-23): those rows are returned.
     pub(crate) fn screen_forget(&mut self, row: Row, item: ItemId) -> Vec<Row> {
         self.close_file_picker(item);
+        self.drop_window_pin(item);
         self.screen.pins.remove(&row);
         self.screen.fills.remove(&row);
         self.screen.layers.remove(&row);
@@ -836,6 +872,7 @@ impl<H: Host> Stage<H> {
             self.counters.requests_ignored += 1;
             return;
         };
+        self.unpin_from_window(row);
         let s = self.screen_for(anchor_row);
         if self.shell.placements.workspace[row as usize] != s {
             self.move_row_to_workspace(row, s);
@@ -1074,6 +1111,7 @@ impl<H: Host> Stage<H> {
             self.counters.requests_ignored += 1;
             return;
         };
+        self.unpin_from_window(row);
         // In the screen that shows its control.
         let s = self.screen_for(anchor_row);
         if self.shell.placements.workspace[row as usize] != s {
@@ -1153,6 +1191,301 @@ impl<H: Host> Stage<H> {
             self.set_visible(p.popup, Visible::Shown(false));
             self.send_ui(UiEvent::PopupDismissed { popup: p.popup });
         }
+    }
+
+    // ── elements pinned to program windows (DS-74) ──────────────────────────────────────────
+
+    /// `ShellRequest::PinToWindow`: element `item` placed against program window `window` — the
+    /// point at fraction `anchor` of its box at fraction `anchor` of the window's box as it shows,
+    /// plus `offset` logical px, kept inside the output — in the screen layer of the output that
+    /// shows the window, at its own size, following the window. It replaces the element's pin,
+    /// fill, popup, tooltip or window pin. A window that is not mapped gives it no place: the
+    /// element is hidden and Content hears it dismissed, as when its window unmaps.
+    pub fn pin_to_window(&mut self, item: ItemId, window: WindowId, anchor: [f32; 2], offset: [f32; 2]) {
+        let valid = anchor.iter().all(|a| (0.0..=1.0).contains(a)) && offset.iter().all(|o| o.is_finite());
+        let Some(row) = self.item_row(item).filter(|&r| valid && self.shell.placements.flags[r as usize] & pl_flags::REMOVED == 0) else {
+            self.counters.requests_ignored += 1;
+            return;
+        };
+        // What placed it before goes, with nothing said to Content: it asked for this.
+        self.drop_window_pin(item);
+        self.screen.pins.remove(&row);
+        self.screen.fills.remove(&row);
+        self.screen.clamped.remove(&row);
+        self.screen.popups.retain(|p| p.popup != item);
+        self.screen.tooltips.retain(|t| t.tip != item);
+        if !self.surfaces.windows.get(window as usize).is_some_and(|w| w.mapped) {
+            self.set_visible(item, Visible::Shown(false));
+            self.send_ui(UiEvent::PopupDismissed { popup: item });
+            return;
+        }
+        // At its own size: a pin's scale does not carry over.
+        let pl = &mut self.shell.placements;
+        if pl.resolved[row as usize].scale != 1.0 {
+            pl.resolved[row as usize].scale = 1.0;
+            pl.refresh_bounds(row);
+            self.tables.roots.write(row, self.shell.placements.root(row));
+        }
+        self.screen.window_pins.push(WindowPinRec { item, window, anchor, offset, hid: false });
+        self.shell.placements.flags[row as usize] |= pl_flags::ANCHORED;
+        if let Some(w) = self.window_row(window) {
+            self.shell.placements.flags[w as usize] |= pl_flags::ANCHORED;
+        }
+        let k = self.screen.window_pins.len() - 1;
+        self.place_window_pin(k);
+        self.restack(row);
+    }
+
+    /// Drops element `item`'s pin to a window, if it has one: its row, and the window's when no
+    /// other element is pinned to it, are no longer anchored. Returns whether it had one.
+    pub(crate) fn drop_window_pin(&mut self, item: ItemId) -> bool {
+        let Some(k) = self.screen.window_pins.iter().position(|p| p.item == item) else {
+            return false;
+        };
+        let p = self.screen.window_pins.swap_remove(k);
+        if let Some(row) = self.item_row(item)
+            && let Some(f) = self.shell.placements.flags.get_mut(row as usize)
+        {
+            *f &= !pl_flags::ANCHORED;
+        }
+        if !self.screen.window_pins.iter().any(|q| q.window == p.window)
+            && let Some(w) = self.window_row(p.window)
+            && let Some(f) = self.shell.placements.flags.get_mut(w as usize)
+        {
+            *f &= !pl_flags::ANCHORED;
+        }
+        true
+    }
+
+    /// The pin to a window of the element at row `row`, if it has one, goes (a pin to the screen,
+    /// a fill, a popup or a tooltip replaces it, or the element was removed).
+    fn unpin_from_window(&mut self, row: Row) {
+        let pl = &self.shell.placements;
+        if pl.flags.get(row as usize).is_some_and(|f| f & pl_flags::ANCHORED != 0)
+            && let Some(&ContentRef::Native(item)) = pl.content.get(row as usize)
+        {
+            self.drop_window_pin(item);
+        }
+    }
+
+    /// Window `window` unmapped: every element pinned to it loses its pin and hides, and Content
+    /// hears each dismissed, as for a popup the Stage closed.
+    pub(crate) fn window_pins_unmapped(&mut self, window: WindowId) {
+        while let Some(p) = self.screen.window_pins.iter().find(|p| p.window == window).copied() {
+            self.drop_window_pin(p.item);
+            self.set_visible(p.item, Visible::Shown(false));
+            self.send_ui(UiEvent::PopupDismissed { popup: p.item });
+        }
+    }
+
+    /// The camera, rectangle or workspace of a view that shows workspace `ws` changes: the elements
+    /// pinned to windows of `ws` are placed again before the next screen layer is composed. O(pins);
+    /// one comparison while none is pinned.
+    pub(crate) fn window_pins_moved_in(&mut self, ws: u8) {
+        if self.screen.pins_due || self.screen.window_pins.is_empty() {
+            return;
+        }
+        let pl = &self.shell.placements;
+        if self.screen.window_pins.iter().any(|p| self.window_row(p.window).is_some_and(|r| pl.workspace[r as usize] == ws)) {
+            self.screen.pins_due = true;
+        }
+    }
+
+    /// Something that can move any pinned window as it shows changed (an output's size, a view
+    /// shown another workspace): the elements pinned to windows are placed again before the next
+    /// screen layer is composed.
+    pub(crate) fn window_pins_moved(&mut self) {
+        if !self.screen.window_pins.is_empty() {
+            self.screen.pins_due = true;
+        }
+    }
+
+    /// Places every element pinned to a window against it, when something that can move one
+    /// changed (`pins_due`). Called before a screen layer is composed, after the views below it
+    /// took their cameras for the frame (compose's per-view step, [`Stage::slide_centre`]), so an
+    /// element moves in the frame its window moves in. Nothing runs while nothing changed: no
+    /// work per frame for pins whose windows stay still.
+    pub(crate) fn place_window_pins(&mut self) {
+        if !self.screen.pins_due {
+            return;
+        }
+        self.counters.window_pin_passes += 1;
+        let mut k = 0;
+        while k < self.screen.window_pins.len() {
+            if self.place_window_pin(k) {
+                k += 1;
+            } else {
+                // The element went: its pin goes (the last pin takes its index).
+                let item = self.screen.window_pins[k].item;
+                self.drop_window_pin(item);
+            }
+        }
+        // The moves above marked it again: nothing is left to place.
+        self.screen.pins_due = false;
+    }
+
+    /// Places pinned element `k` against its window: in the screen workspace of the window's,
+    /// shown only while the window is, its box at its anchor and offset against the window's box
+    /// as the window shows, inside the output, its top-left on whole device px. Left where it is
+    /// while the user drags it and while no output shows the window. Returns `false` for a pin to
+    /// drop (its element or window went).
+    fn place_window_pin(&mut self, k: usize) -> bool {
+        let p = self.screen.window_pins[k];
+        let Some(row) = self.item_row(p.item).filter(|&r| self.shell.placements.flags.get(r as usize).is_some_and(|f| f & pl_flags::REMOVED == 0)) else {
+            return false;
+        };
+        let Some(wrow) = self.window_row(p.window) else {
+            return false;
+        };
+        let s = self.screen_for(wrow);
+        if self.shell.placements.workspace[row as usize] != s {
+            self.move_row_to_workspace(row, s);
+            self.restack(row);
+        }
+        // Beside its window in the screen layer (a window pinned to the screen) and in its layer,
+        // it stays above the window.
+        let pl = &self.shell.placements;
+        if pl.workspace[wrow as usize] == s && pl.z_rank[row as usize] < pl.z_rank[wrow as usize] && self.row_layer(row) == self.row_layer(wrow) {
+            self.restack(row);
+        }
+        let window_hidden = self.shell.placements.hidden(wrow);
+        self.apply_pinned_shown(k, row, window_hidden);
+        if window_hidden || self.row_grabbed(row) {
+            return true;
+        }
+        let Some(b) = self.output_of_workspace(s).and_then(|o| self.window_pin_box(o, &p, row, wrow)) else {
+            return true;
+        };
+        let centre = [f64::from(b[0] + b[2] * 0.5), f64::from(b[1] + b[3] * 0.5)];
+        let pos = self.shell.placements.resolved[row as usize].pos;
+        if pos[0] != centre[0] || pos[1] != centre[1] {
+            self.move_row(row, centre[0], centre[1]);
+        }
+        true
+    }
+
+    /// The box (x, y, w, h, logical px of output `o`) of element `row` pinned by `p` to the window
+    /// at row `wrow`: at its anchor and offset against the window's box on screen (the output's
+    /// rectangle when no flat view shows the window: a view in 3D), inside the output, its top-left
+    /// on whole device px so its text stays sharp while the window moves.
+    fn window_pin_box(&self, o: usize, p: &WindowPinRec, row: Row, wrow: Row) -> Option<[f32; 4]> {
+        let area = self.screen_rect(o, CoverRect::Output)?;
+        let win = self.window_on_screen(o, wrow).unwrap_or(area);
+        let h = self.shell.placements.half_ext[row as usize];
+        let (w, ht) = (2.0 * h[0], 2.0 * h[1]);
+        let k = self.outputs[o].desc.scale.max(1e-3);
+        let snap = |v: f32| (v * k).round() / k;
+        let x = snap(win[0] + p.anchor[0] * (win[2] - w) + p.offset[0]).clamp(area[0], (area[0] + area[2] - w).max(area[0]));
+        let y = snap(win[1] + p.anchor[1] * (win[3] - ht) + p.offset[1]).clamp(area[1], (area[1] + area[3] - ht).max(area[1]));
+        Some([x, y, w, ht])
+    }
+
+    /// Window row `wrow`'s box as output `o` shows it (x, y, w, h, logical px): the bounding box
+    /// of its corners through the flat view that shows its workspace there, with that view's pan,
+    /// zoom and turn. `None` when no flat view of `o` shows it (a view in 3D moves its faces with
+    /// its 3D camera, every frame: the 3D workstream's).
+    fn window_on_screen(&self, o: usize, wrow: Row) -> Option<[f32; 4]> {
+        let pl = &self.shell.placements;
+        let ws = pl.workspace[wrow as usize];
+        let view = self.outputs.get(o)?.views.iter().rev().copied().find(|&v| self.shell.views[v as usize].workspace == ws && !self.is_strip(v))?;
+        if self.is_spatial(view) {
+            return None;
+        }
+        let v = &self.shell.views[view as usize];
+        let h = pl.half_ext[wrow as usize];
+        let (origin, m0, m1) = crate::shell::placements::frame_of(&pl.resolved[wrow as usize], h);
+        let (ppu, k) = (v.px_per_unit(), f64::from(v.px_per_logical.max(1e-3)));
+        let (sn, c) = f64::from(v.camera.rot).sin_cos();
+        let t = v.target;
+        let (cx, cy) = (f64::from(t.x0) + f64::from(t.width()) * 0.5, f64::from(t.y0) + f64::from(t.height()) * 0.5);
+        let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+        for q in [[0.0, 0.0], [2.0 * h[0], 0.0], [0.0, 2.0 * h[1]], [2.0 * h[0], 2.0 * h[1]]] {
+            let (qx, qy) = (f64::from(q[0]), f64::from(q[1]));
+            let w = [origin[0] + f64::from(m0[0]) * qx + f64::from(m1[0]) * qy, origin[1] + f64::from(m0[1]) * qx + f64::from(m1[1]) * qy];
+            let (dx, dy) = (w[0] - v.camera.centre[0], w[1] - v.camera.centre[1]);
+            // As `View::device_rect` turns a world point onto the output.
+            let d = [((c * dx + sn * dy) * ppu + cx) / k, ((-sn * dx + c * dy) * ppu + cy) / k];
+            for i in 0..2 {
+                lo[i] = lo[i].min(d[i]);
+                hi[i] = hi[i].max(d[i]);
+            }
+        }
+        Some([lo[0] as f32, lo[1] as f32, (hi[0] - lo[0]) as f32, (hi[1] - lo[1]) as f32])
+    }
+
+    /// Shows or hides pinned element `k` (row `row`) by its own rule and its window's state: a
+    /// visibility or reveal rule decides, a hidden window overriding it (`apply_visible`,
+    /// `update_reveals`); with no rule it hides with the window and shows again with it — only if
+    /// the window's hiding hid it.
+    fn apply_pinned_shown(&mut self, k: usize, row: Row, window_hidden: bool) {
+        if self.screen.reveals.contains_key(&row) || self.screen.visible.contains_key(&row) {
+            self.screen.window_pins[k].hid = false;
+            if self.screen.reveals.contains_key(&row) {
+                self.update_reveals(now_ns());
+            } else {
+                self.apply_visible(row);
+            }
+        } else if window_hidden {
+            if !self.shell.placements.hidden(row) {
+                self.set_hidden(row, true);
+                self.screen.window_pins[k].hid = true;
+            }
+        } else if self.screen.window_pins[k].hid {
+            self.screen.window_pins[k].hid = false;
+            self.set_hidden(row, false);
+        }
+    }
+
+    /// Whether row `row` is an element pinned to a window that is hidden: hidden with it, whatever
+    /// its own rule says. A bit test for every other row.
+    fn hidden_with_window(&self, row: Row) -> bool {
+        let pl = &self.shell.placements;
+        if pl.flags.get(row as usize).is_none_or(|f| f & pl_flags::ANCHORED == 0) {
+            return false;
+        }
+        let Some(&ContentRef::Native(item)) = pl.content.get(row as usize) else {
+            return false;
+        };
+        self.screen.window_pins.iter().find(|p| p.item == item).and_then(|p| self.window_row(p.window)).is_some_and(|w| pl.hidden(w))
+    }
+
+    /// Whether the pointer moves or resizes row `row` now, as the grabbed row or a companion.
+    fn row_grabbed(&self, row: Row) -> bool {
+        use crate::stage::input::Grab;
+        let seat = &self.seat;
+        matches!(seat.grab, Grab::Move { row: r, .. } | Grab::Resize { row: r, .. } if r == row) || seat.moving.iter().any(|m| m.0 == row) || seat.resizing.iter().any(|m| m.0 == row)
+    }
+
+    /// A gesture moved or resized element `row`: when it is pinned to a window its offset takes
+    /// where it was dropped, against the window as it shows now (kept for this run only: the scene
+    /// saves no pin to a window). Returns whether it is pinned to a window.
+    fn window_pin_moved(&mut self, row: Row) -> bool {
+        let pl = &self.shell.placements;
+        if pl.flags.get(row as usize).is_none_or(|f| f & pl_flags::ANCHORED == 0) {
+            return false;
+        }
+        let Some(&ContentRef::Native(item)) = pl.content.get(row as usize) else {
+            return false;
+        };
+        let Some(k) = self.screen.window_pins.iter().position(|p| p.item == item) else {
+            return false;
+        };
+        let p = self.screen.window_pins[k];
+        let (Some(wrow), Some(o)) = (self.window_row(p.window), self.output_of_workspace(pl.workspace[row as usize])) else {
+            return true;
+        };
+        let Some(area) = self.screen_rect(o, CoverRect::Output) else {
+            return true;
+        };
+        let win = self.window_on_screen(o, wrow).unwrap_or(area);
+        let pl = &self.shell.placements;
+        let (c, h) = (pl.resolved[row as usize].pos, pl.half_ext[row as usize]);
+        let (w, ht) = (2.0 * h[0], 2.0 * h[1]);
+        let (x, y) = (c[0] as f32 - h[0], c[1] as f32 - h[1]);
+        self.screen.window_pins[k].offset = [x - win[0] - p.anchor[0] * (win[2] - w), y - win[1] - p.anchor[1] * (win[3] - ht)];
+        // Placed again by it: inside the output, on whole device px.
+        self.screen.pins_due = true;
+        true
     }
 }
 

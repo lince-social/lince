@@ -104,6 +104,7 @@ Presses and the wheel go to it whatever native content covers it, no `Leave` goe
 | The 3D camera's input: held fly and turn commands (`command::CAMERA_*`, without keyboard focus, over a canvas in 3D), a look drag on its background, the wheel and the pinch as steps, taken by the controller at a frame's start (`take_camera_input`); frames while held (`camera_input_active`) | `input/camera3d.rs`, `stage/input.rs` (`Grab::Look`, `GestureAt::PinchSpatial`, the wheel), `shell/select.rs` (`bound_key`), hooks in `stage/mod.rs` (`continuous`, `StageCtl::Camera3d`) | built, tested (`tests/camera3d_null.rs`); the controller is the 3D workstream's, the default keys the Program's; DS-68 |
 | A resized figure's graph cards held in Dynamics (DS-69); a figure under views turned differently keeps its shape (DS-71); each output's own history of workspaces and `WORKSPACE_BACK` (DS-70); a gesture resize re-encodes the proxy stream | `stage/cards.rs` (`hold_resized`), `stage/input.rs` (`figure_scaling`), `shell/workspaces.rs` (`note_history`, `workspace_history`, `set_workspace_history`), `shell/select.rs` (`selected_resized`) | built, tested (`graph_null`, unit, `workspaces_null`, `cards_null`); DS-69–DS-71 |
 | The workspace switch and slide measured on the GPU (an ignored test) | `tests/slide_gpu.rs` (`measure_a_workspace_switch_and_a_slide`) | measured, DS-72 |
+| An element pinned to a program window (`ShellRequest::PinToWindow`, `Stage::pin_to_window`): placed against the window as it shows (pan, zoom, turn), inside the output, in the screen layer, at its own size; following it as it moves and resizes, hidden with it, dropped at its unmap with `PopupDismissed`; placed again only after a change that can move it (`pl_flags::ANCHORED` through `damage_row`, cameras, switches, slides, output sizes), before the next screen layer is composed — nothing per frame otherwise | `shell/screen.rs` (`pin_to_window`, `place_window_pins`, `window_on_screen`), hooks in `stage/input.rs` (`slide_centre`, `hold_back_camera`, `input_window_unmapped`), `shell/workspaces.rs`, `shell/recycle.rs`, `stage/mod.rs` (`damage_row`, the request, `StageCounters::window_pin_passes`) | built, tested (`tests/window_pins_null.rs`); Elements' notice on its window (EL-46) is theirs to send; DS-74 |
 
 **Content's one-off edit (round 4, routed by `main` while no shell agent runs; CC11 of
 `crates/components/PARITY-compositions.md`):** `AreaDef` gained `immunity: Immunity` (`None` by
@@ -124,10 +125,13 @@ Inside the development shell, with the shared guard (`07` §3–4):
 ```
 nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/lince/target/next-shell CARGO_BUILD_JOBS=2 \
   /home/user/git/lince-social/lince/.agents/reports/interface-architecture/tools/cargo-guarded.sh shell \
-  test -p lince-stage --lib --test input_null --test shell_null --test elements_null --test host_null \
-  --test cards_null --test graph_null --test overlay_null --test keyboard_null --test surfaces_null \
-  --test images_null --test null_host --test latency_null --test frames_null --test select_null \
-  --test program_input_null --test files_null --test workspaces_null --test tab_null
+  test --no-fail-fast -p lince-stage -p lince-wire --lib --test input_null --test shell_null \
+  --test elements_null --test host_null --test cards_null --test graph_null --test overlay_null \
+  --test keyboard_null --test surfaces_null --test images_null --test null_host --test latency_null \
+  --test frames_null --test select_null --test program_input_null --test files_null \
+  --test workspaces_null --test tab_null --test camera3d_null --test window_pins_null \
+  --test spatial_camera_null --test spatial_pick_null --test hidden_poses_null --test held_null \
+  --test cursor_null
 ```
 
 and `clippy -p lince-stage -p lince-wire --all-targets` the same way. The `*_null` tests run the
@@ -147,11 +151,21 @@ measuring lock (07 §4): `test -p lince-stage --test latency_null -- --ignored -
 
 ### Next steps, in order
 
+**Round 9 (26 November evening, from c2caf5de), main's queue:** 1. ~~`PinToWindow`~~ (done,
+DS-74; Elements makes the not-responding notice on its window with it). 1b. The `CAMERA_*` keys
+taken while the keyboard focus is not a text-editing control (main's item from the 3D agent: after
+`Tab` docks the camera at a card in 3D, the fly keys went to the card). 2. Overview's views into a
+rectangle (the strip's machinery), with the cost per preview at Overview's sizes. 3. A virtual clock
+for the null Stage (a test-only clock source; `focus_with_follow`'s "on the way" sample first). 4.
+"Move item to workspace N" once the Program's scene operation lands (main says when). 5. A 3D strip
+during a slide (a hook in render's compose, agreed with render); the nested host's touch against
+Niri if touch can be simulated without grabbing devices.
+
 Round 8 (26 November, from 0b38b256) built DS-63–DS-66: the switch from a 3D view (the commands,
 the Program's switch and the three-finger slide leave and enter 3D on the Stage), the null suites
 deterministic under load (and the focus slide that could stop short of its target), the Compositor's
 drag feedback and finish, and a hidden workspace's streams released after 2 s. What follows is
-what is left, in order (main's round-8 queue first).
+what was left after it, in order (main's round-8 queue first).
 
 1. ~~A Dynamics body's row given back~~ (the Stage's side done, DS-67): Dynamics sends
    `DynEvent::Removed` (routed through main); until it does, body rows are kept as before.
@@ -195,6 +209,12 @@ windows in the selection, the edit panel and the delete dialog (Content and Elem
 
 ### Known issues
 
+- (Fixed in round 9.) `keyboard_null` clicked its window before a frame showing it had flipped (2
+  runs of 6 failed at load 2.5–4: the click hit the background and the keys went nowhere); its
+  `start` now waits for a frame composed after the map (20 of 20 under ten burners, load 9–12.5).
+- `null_host::content_and_the_stage_run_together_without_a_gpu` expects Content's first arena block
+  to be a whole block (`BLOCK_PRIMS`); render's 0e005aef made it 2 MiB
+  (`CONTENT_FIRST_BLOCK_PRIMS`), so it fails until the expectation follows (told to render).
 - An unmapped window's row is not given back (DS-60); a Dynamics body's goes back once Dynamics
   sends `DynEvent::Removed` (DS-67; until then a long session of graph churn still grows the
   table).

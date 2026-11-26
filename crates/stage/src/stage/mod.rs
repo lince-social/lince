@@ -329,6 +329,9 @@ pub struct StageCounters {
     /// file (render's DR-60).
     pub fence_eventfds: u64,
     pub fence_sync_files: u64,
+    /// Passes placing the elements pinned to program windows (shell's DS-74): one per change that
+    /// can move such a window as it shows, none at rest or for frames that move none.
+    pub window_pin_passes: u64,
 }
 
 /// What the Stage hands back when it stops.
@@ -870,6 +873,10 @@ impl<H: Host> Stage<H> {
     /// shows it.
     pub(crate) fn damage_row(&mut self, row: Row, bounds: &crate::geom::Rect) {
         let pl = &self.shell.placements;
+        // An element pinned to a program window, or a window with one, changed (shell's DS-74).
+        if pl.flags[row as usize] & crate::shell::placements::pl_flags::ANCHORED != 0 {
+            self.screen.pins_due = true;
+        }
         let world = owner_world_rect(pl, row, bounds);
         let rank = pl.z_rank[row as usize];
         let wsi = pl.workspace[row as usize] as usize;
@@ -1916,6 +1923,7 @@ impl<H: Host> Stage<H> {
                 ShellRequest::DragOut { item, node, offer, actions } => self.drag_out(item, node, offer, actions),
                 ShellRequest::CloseWindows { windows } => self.close_windows(&windows),
                 ShellRequest::Gate { allow } => self.set_gate(allow),
+                ShellRequest::PinToWindow { item, window, anchor, offset } => self.pin_to_window(item, window, anchor, offset),
                 ShellRequest::Command { command } => {
                     if !self.run_command(command) {
                         self.counters.requests_ignored += 1;

@@ -1458,6 +1458,8 @@ impl<H: Host> Stage<H> {
         if let Some(row) = self.window_row(window) {
             self.unselect_row(row);
         }
+        // The elements pinned to it lose their pin, as a popup its control (DS-74).
+        self.window_pins_unmapped(window);
         self.seat.constraints.remove(&window);
         self.seat.program_cursors.remove(&window);
         if matches!(self.seat.grab, Grab::Program { window: w, .. } if w == window) {
@@ -3010,8 +3012,13 @@ impl<H: Host> Stage<H> {
     }
 
     /// Compose step 3 for a view's slide: the camera's centre at `t`, tracking the item.
-    /// Returns `Some(centre)` while the slide moves the camera.
+    /// Returns `Some(centre)` while the slide moves the camera. For a screen layer — composed
+    /// after the views below it took their cameras for the frame — the elements pinned to program
+    /// windows are first placed against their windows, when something moved one (DS-74).
     pub(crate) fn slide_centre(&mut self, view: u32, t: Ns) -> Option<[f64; 2]> {
+        if self.screen.pins_due && self.shell.views.get(view as usize).is_some_and(|v| v.is_overlay()) {
+            self.place_window_pins();
+        }
         // A workspace slide owns the canvas it moves and the strip beside it (DS-55).
         if let Some(c) = self.workspace_slide_centre(view, t) {
             return Some(c);
@@ -3974,8 +3981,14 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Before a view's camera changes, unless the pointer is panning it.
+    /// Before a view's camera changes, unless the pointer is panning it. The elements pinned to
+    /// the windows it shows follow it (DS-74).
     pub(crate) fn hold_back_camera(&mut self, view: u32) {
+        let Some(v) = self.shell.views.get(view as usize) else {
+            return;
+        };
+        let ws = v.workspace;
+        self.window_pins_moved_in(ws);
         if matches!(self.seat.grab, Grab::Pan { view: v, .. } if v == view) {
             return;
         }

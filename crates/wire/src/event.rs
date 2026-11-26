@@ -182,7 +182,10 @@ pub enum UiEvent {
     AreaOf { item: ItemId, key: u32, world: crate::dynamics::WorldId, area: crate::dynamics::AreaId },
     /// Edit mode changed (by `ShellRequest::SetEditMode` or by the Stage).
     Mode { edit: bool },
-    /// A press landed outside a popup's chain and its anchor: the popup was closed.
+    /// A press landed outside a popup's chain and its anchor: the popup was closed. Also sent when
+    /// the Stage closes a popup on its own (its control went, or no view shows it after a switch),
+    /// and when the window an element was pinned to unmaps (`ShellRequest::PinToWindow`): the
+    /// element is hidden and its pin dropped (stage DS-74).
     PopupDismissed { popup: ItemId },
     /// A `TOOLTIP` region was dwelt on or reached by keyboard (`on`), or left.
     Tooltip { item: ItemId, node: NodeRef, bind_gen: u32, on: bool, by_keyboard: bool },

@@ -305,6 +305,8 @@ impl<H: Host> Stage<H> {
         }
         let entry = spatial.map(|(world, camera)| SpatialEntry { world, camera });
         self.shell.workspaces[ws as usize].spatial = entry;
+        // Its windows show flat or in 3D now: the elements pinned to them follow (DS-74).
+        self.window_pins_moved_in(ws);
         for v in self.canvases_of(ws) {
             match entry {
                 None => self.set_flat(v),
@@ -459,6 +461,8 @@ impl<H: Host> Stage<H> {
         v.workspace = ws;
         v.placements_changed = true;
         v.list_dirty = true;
+        // A window shown or no longer shown: the elements pinned to windows follow (DS-74).
+        self.window_pins_moved();
     }
 
     /// The switch itself: `view` shows `ws` through `camera`; in 3D when `ws` is spatial (DS-63).
@@ -701,6 +705,7 @@ impl<H: Host> Stage<H> {
             return;
         };
         let full = self.outputs.get(s.output).map_or(IRect::default(), |out| IRect::from_size(out.desc.width, out.desc.height));
+        self.window_pins_moved_in(s.from);
         let v = &mut self.shell.views[s.view as usize];
         v.target = full;
         v.camera = s.base;
@@ -863,6 +868,8 @@ impl<H: Host> Stage<H> {
     /// never drawn again for it (DS-63).
     fn apply_slide(&mut self, s: &WsSlide) {
         let o = s.output;
+        // The canvas's windows move with it: the elements pinned to them follow (DS-74).
+        self.window_pins_moved_in(s.from);
         let full = IRect::from_size(self.outputs[o].desc.width, self.outputs[o].desc.height);
         let ppl = self.shell.views[s.view as usize].px_per_logical;
         let spatial = self.is_spatial(s.view);

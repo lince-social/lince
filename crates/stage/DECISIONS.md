@@ -1391,6 +1391,11 @@ differently from what it says; **interim** something that stands in until a late
   - Test: `elements_null` (the offer, the drag's motion and release to the glue in order; Content's
     press cancelled and the end on the canvas with its world point; a `DragOut` with no press held
     ignored).
+  - **Added 26 November** (the coordinator's request, for the Program's read grant of a file
+    dropped onto an element): `ProgramEv::DragRelease` names, off every window, the element under
+    the release (`item`, from the drag event's own hit test). Tests: `shell_null` (a program's drag
+    released over the panel and over the card), `elements_null` (content dropped onto a program
+    window: `DragOutEnded { dropped: None }`; a drag the glue refuses ends at once).
 
 - **DS-44 — The live rectangle selects; a selection moves together** (`05al` §1, §4, §5; the
   parts of `05al` that need no other workstream).

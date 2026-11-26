@@ -191,9 +191,10 @@ pub enum ProgramEv {
     #[non_exhaustive]
     DragMotion { over: Option<WindowId>, local: [f32; 2], world: [f64; 2], output: usize },
     /// The drag's release: where it ends, for a drop on a window or on the canvas at `world`
-    /// (`05d` §11). The drag mode ends with it.
+    /// (`05d` §11). The drag mode ends with it. `item`: off every window, the element the release
+    /// lands on, if any (`Stage::item_at`: the Program mints a dropped file's read grant for it).
     #[non_exhaustive]
-    DragRelease { over: Option<WindowId>, local: [f32; 2], world: [f64; 2], output: usize, button: u32 },
+    DragRelease { over: Option<WindowId>, local: [f32; 2], world: [f64; 2], output: usize, button: u32, item: Option<ItemId> },
     /// `Escape` during the drag: cancel it. The drag mode ends; the key goes nowhere else.
     #[non_exhaustive]
     DragCancel {},
@@ -1485,23 +1486,27 @@ impl<H: Host> Stage<H> {
     /// One drag event at device point `pos`: the window under it (or none: the canvas), the
     /// world point of the canvas view there; a release ends the drag mode.
     fn drag_event(&mut self, o: usize, pos: [f64; 2], release: Option<u32>, t_dev: Ns) {
-        let (over, local) = match self.hit(o, pos) {
-            Some(Hit::Window { window, local, .. }) => (Some(window), local),
-            _ => (None, [0.0, 0.0]),
+        // The window under the pointer, or off every window the element there (`item_at`).
+        let (over, local, under) = match self.hit(o, pos) {
+            Some(Hit::Window { window, local, .. }) => (Some(window), local, None),
+            Some(Hit::Item { item, .. }) => (None, [0.0, 0.0], Some(item)),
+            _ => (None, [0.0, 0.0], None),
         };
         let world = self.view_at(o, pos).map_or([0.0, 0.0], |(_, w)| w);
         let ev = match release {
             Some(button) => {
                 self.seat.program_drag = false;
                 self.seat.grab = Grab::None;
-                ProgramEv::DragRelease { over, local, world, output: o, button }
+                // Off every window, the element under the release takes the drop (the Program
+                // mints a dropped file's read grant for it).
+                ProgramEv::DragRelease { over, local, world, output: o, button, item: under }
             }
             None => ProgramEv::DragMotion { over, local, world, output: o },
         };
         self.seat.program.push(ProgramInput { seq: self.input_seq, window: over.unwrap_or(NO_WINDOW), ev, time: t_dev });
         // A drag of native content that ended on the canvas is a native drop (DS-43).
         if release.is_some() {
-            let dropped = over.is_none().then(|| lince_wire::DropAt { over_item: self.item_at(o, pos), world, output: o as u8 });
+            let dropped = over.is_none().then_some(lince_wire::DropAt { over_item: under, world, output: o as u8 });
             self.end_canvas_drag(dropped);
         }
     }

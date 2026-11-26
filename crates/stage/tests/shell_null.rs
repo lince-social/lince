@@ -92,7 +92,7 @@ fn send(content: &mut ContentEnds, turn: u64, f: impl FnOnce(&mut Txn)) {
 
 #[test]
 fn a_programs_drag_reports_its_targets_and_where_it_lands_and_escape_cancels_the_next() {
-    let (mut stage, mut content, window, [card, ..]) = start();
+    let (mut stage, mut content, window, [card, panel, ..]) = start();
     stage.send(StageCtl::ProgramDrag { on: true });
     // Over the window, then over the canvas, then released on the canvas.
     stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 240.0], kind: PointerCtl::Motion });
@@ -101,7 +101,7 @@ fn a_programs_drag_reports_its_targets_and_where_it_lands_and_escape_cancels_the
     wait("the release", || program(&stage).iter().any(|(_, e)| matches!(e, ProgramEv::DragRelease { .. })));
     let evs = program(&stage);
     assert!(evs.iter().any(|(w, e)| *w == window && matches!(e, ProgramEv::DragMotion { over: Some(o), local, .. } if *o == window && *local == [50.0, 50.0])), "{evs:?}");
-    assert!(evs.iter().any(|(w, e)| *w == NO_WINDOW && matches!(e, ProgramEv::DragRelease { over: None, world, output: 0, button: button::LEFT, .. } if *world == [-300.0, -140.0])), "{evs:?}");
+    assert!(evs.iter().any(|(w, e)| *w == NO_WINDOW && matches!(e, ProgramEv::DragRelease { over: None, world, output: 0, button: button::LEFT, item: Some(i), .. } if *world == [-300.0, -140.0] && *i == panel)), "released over the panel: {evs:?}");
     // The drag mode ended with the release: a press reaches the card again.
     stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 240.0], kind: PointerCtl::Press { button: button::LEFT } });
     let deadline = Instant::now() + PATIENCE;
@@ -118,6 +118,11 @@ fn a_programs_drag_reports_its_targets_and_where_it_lands_and_escape_cancels_the
     stage.send(StageCtl::ProgramDrag { on: true });
     stage.send(StageCtl::RawKey { code: 1, pressed: true, t_dev: lince_wire::now_ns() });
     wait("the cancel", || program(&stage).iter().any(|(_, e)| matches!(e, ProgramEv::DragCancel { .. })));
+    // A drag released over the card: the release names it, for the drop's grant.
+    stage.send(StageCtl::ProgramDrag { on: true });
+    stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 240.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 240.0], kind: PointerCtl::Release { button: button::LEFT } });
+    wait("the release over the card", || program(&stage).iter().any(|(_, e)| matches!(e, ProgramEv::DragRelease { over: None, item: Some(i), .. } if *i == card)));
     stage.stop().expect("clean stop");
 }
 

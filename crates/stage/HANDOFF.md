@@ -242,6 +242,7 @@ program-surface path, program windows in the suite at 60 Hz, then start-up and t
 | **A frame's completion on one timeline semaphore (DR-60):** every submission signals the frames' timeline at its serial; exported once as a syncobj, it rings one edge-triggered eventfd per armed point (`SYNCOBJ_EVENTFD`), and the Stage reads the value (`vkGetSemaphoreCounterValue`) to complete every frame up to it; the sync file stays for scan-out buffers and as the fallback (`LINCE_STAGE_FENCE_WATCH=sync-file`); no second fence reset; the deadline skipped where the driver ignores it (i915) | `gpu/fence.rs`, `gpu/frame.rs` (`FrameFence`, `SubmitInfo::sync_file`), `gpu/syncobj.rs`, `gpu/device.rs` (`timeline_export`), `stage/gfx.rs`, `stage/compose.rs`, shared `stage/mod.rs` (`InFlight.fd`, `TOK_TIMELINE`, `on_fences`) | New; lavapipe (sync-file path), the GPU on both paths with the hang watcher and the Khronos layer; measured (below) |
 | **No readiness wake for a program buffer (DR-61):** a buffer not ready at its commit is held aside (`PendState::Held`) and looked at again by the next latch; only a fence still pending then joins `epoll` | `stage/windows.rs` (`hold_fence`, `recheck_held`, `SurfaceProbe::held_*`) | New; `ready_null`, lavapipe and the GPU; measured (below) |
 | **Callbacks at the phase of the output's frames (DR-62):** an arm while a program waits for its next frame takes at least the class of the output's last frame; no at-once compose before the vblank whose callbacks were answered (`ArmCtx::paced_until`); `LINCE_STAGE_CALLBACK_PHASE=late`. Fixes the Firefox `--kiosk` 30 Hz lock-in and DR-61's late full-screen frames | shared `stage/mod.rs` (`arm_ctx`), `stage/windows.rs` (`program_frame_due`), `present/clock.rs` | New; `pacing_null` (locks without it in 3 of 3 runs, 57–60 buffers a second with it); the Program's Firefox rerun pending |
+| **Dormant titles, first piece: shaped on the raster worker** — a request's `TitleReq`s come back in `RasterDone::titles` (`text::titles::TitleShaper`: the Parley shaper made at the first title, once per text, face and size, then from a cache of 4,096 that lets its least recently used quarter go when full). The Stage sends none yet | `text/titles.rs`, `text/raster.rs` | New (20570952); unit tests; 1,000 distinct titles ≈ 108 µs each in a debug build, on the worker |
 | **Measurement aids:** `measure.sh programs-fence` (`FENCE_OLD_BIN`, `FENCE_NEW_BIN`), `programs-held` (`HELD_OLD_BIN`); `scripts/syscalls.sh` and `syscalls.py` (system calls per program frame by thread and ioctl request, from a short and a long strace run); the null backend's simulated GPU times (`Stage::simulate_gpu_ns`: a timer stands in for each frame's sync file); `StageCounters.fence_eventfds`/`fence_sync_files` | `scripts/`, `stage/compose.rs`, `stage/gfx.rs` | New |
 
 ### Building, testing, measuring
@@ -571,7 +572,10 @@ range drawn at a native row's stacking rank) and `Surfaces::alloc_slot`/`release
      for it is costly for the lead (DR-51 needs the submit-to-fence time; it would need
      calibrated GPU timestamps instead).
    **Wake coalescing (DR-59), the fence's export (DR-60) and the readiness wake (DR-61) are done**
-   (figures above). Left for a program frame: **(b) buffer objects**, below. The counts that led to
+   (figures above). **(b) Buffer objects: set aside** (26 November): only 5 of the execbuffer's 26
+   buffer objects are the Stage's own, and the strace comparison puts a buffer object under 1 µs of
+   the call (93 µs for 26 against 81 µs for the program's 13), so merging ours would save about 3 µs
+   for a sub-allocator over tables that grow and are replaced one by one. The counts that led to
    DR-60 and DR-61, for reference: (a) **the frame fence's export** — counted (26 November, `INTEL_DEBUG=submit` and `strace -T`
    on `bins/stage-proof-dr59 program --lean`, `prof/bo59b.err`, `prof/bo59t.strace`; strace's own
    cost inflates each call by several µs): per frame the Stage makes `I915_GEM_EXECBUFFER2` (p50
@@ -587,20 +591,20 @@ range drawn at a native row's stacking rank) and `Surfaces::alloc_slot`/`release
    the count is about a tenth of the call, so sub-allocating ours into a few blocks (26 → about 16)
    would save perhaps 10 µs; only if it stays simple. (c) The program buffer's readiness wake (about
    one a frame) — DR-61.
-2. **The watchdog's deadline churn** (the coordinator's next item, 26 November): about 11
-   `timerfd_settime` a program frame on the Stage thread (DR-59's deadline armed when the loop wakes
-   and disarmed before it blocks, two per turn), the largest syscall cost left. A fired deadline that
-   finds the Stage blocked does nothing, so: arm only when the new deadline is earlier than the armed
-   one, or keep one absolute deadline and move it only when a unit outlives it. Measure syscalls per
-   program frame and wake-ups; keep the overrun records exact and the unit test catching a long unit.
-   Shell's `watchdog.rs` and the shared loop: ask main for the one-off with the exact lines.
-3. **Dormant cards' titles** (shell's DS-59 source, `Placements::summary_title`; the coordinator's
-   item after the marks encoder). Design reached, not built (only the raster request types are
-   in, inert: `text::raster::{TitleReq, ShapedTitle}`, `RasterRequest::titles`,
-   `RasterDone::titles`):
-   - shaping on the raster worker, which holds the fonts (a lazy `Shaper` in
-     `standin::raster::run`); the Stage never shapes. Each (title, size) shaped once, kept in an
-     LRU of shaped titles;
+2. **The watchdog's deadline churn: decided, kept** (26 November, with the coordinator): the 11
+   `timerfd_settime` a frame cost 0.85 µs a pair (≈ 4.9 µs a frame) and buy zero watchdog wakes; not
+   disarming would trade them for one to three cross-core watchdog wakes a frame. Recorded in DR-59.
+3. **Dormant cards' titles** — the first piece is in (20570952: shaping on the raster worker, above).
+   Next, in order: the Stage's part of the glyph-info and font-instance tables and its face
+   namespace; the stand-in summary per row (box + glyph prims, `ROOT_DIRECT`, screen-sized: a new prim
+   flag in `prim.wgsl`, so lavapipe with GPU-assisted validation first); the Stage asking for titles
+   (`RasterRequest::titles`) and defining their glyphs from `RasterDone::titles`; the draw list using
+   a stand-in where a Summary/Live row has no summary chunk; then the encoder measured over 1,000
+   summary rows (a null-host test like `text_ensure_null`). The design (shell's DS-59 source,
+   `Placements::summary_title`):
+   - shaping on the raster worker, which holds the fonts (built: a lazy shaper in the worker's
+     `Rasterizer`, `text::titles`); the Stage never shapes. Each (title, size) shaped once, kept in
+     a bounded cache of shaped titles;
    - the glyphs in the Stage's own part of the glyph-info and font-instance tables (split the
      writers in `Stage::assemble`: the top 2,048 glyph slots, raising `GLYPH_CAPACITY` by as
      much so Content keeps 16,384; the top 8 font instances), numbered in a Stage face namespace

@@ -27,7 +27,7 @@ use crate::scene::alloc::ArenaRange;
 use crate::scene::types::{Kind, Prim, SurfaceGpu, prim_flags};
 use crate::shell::placements::{Authority, ContentRef, Pose, Row};
 use crate::shell::view::{Lod, VisRow};
-use crate::surfaces::{Attach, Commit, DmabufDesc, DmabufFormats, ExplicitSync, ImportError, ShmCopy, ShmDesc, SurfaceEvent, SurfaceView, SyncPoint, TreeSurface, drm_format, presentation_flags};
+use crate::surfaces::{Attach, Commit, ContentType, DmabufDesc, DmabufFormats, ExplicitSync, ImportError, PresentationHint, ShmCopy, ShmDesc, SurfaceEvent, SurfaceView, SyncPoint, TreeSurface, drm_format, presentation_flags};
 use crate::sync::{Receiver, Sender, Wake, mailbox};
 use crate::time::{Ns, now_ns};
 use rustix::event::epoll;
@@ -159,7 +159,30 @@ struct Pending {
     release: Option<SyncPoint>,
     /// The part of the buffer shown and its transform, from this commit.
     view: SurfaceView,
+    /// `fifo-v1`: latching this commit sets the surface's barrier.
+    fifo_barrier: bool,
 }
+
+/// A commit held back by `fifo-v1` or `commit-timing-v1` (S-10), in order behind the earlier
+/// ones: it becomes the surface's pending commit once nothing it waits for stands.
+#[derive(Debug)]
+struct Queued {
+    serial: u64,
+    buffer: u64,
+    damage: Vec<[i32; 4]>,
+    ready: Option<OwnedFd>,
+    wants_frame: bool,
+    wants_feedback: bool,
+    release: Option<SyncPoint>,
+    view: SurfaceView,
+    fifo_barrier: bool,
+    fifo_wait: bool,
+    target_time: Option<Ns>,
+}
+
+/// A timed commit is due for a frame presented up to this much before its time (rounding in the
+/// program's arithmetic on presentation times must not cost it a refresh).
+const TIMING_SLACK_NS: Ns = 1_000_000;
 
 /// One program surface (02d §9.1 `SurfaceEntry`).
 #[derive(Debug)]
@@ -196,6 +219,13 @@ pub(crate) struct SurfaceEntry {
     view: SurfaceView,
     /// Whether the current buffer's rows run bottom to top.
     y_inverted: bool,
+    /// Commits held back by `fifo-v1` or `commit-timing-v1`, oldest first (S-10).
+    queue: std::collections::VecDeque<Queued>,
+    /// `fifo-v1`: a commit with a barrier was latched by the latch running now.
+    barrier: bool,
+    /// `wp_tearing_control_v1` and `wp_content_type_v1`, from the latest commit.
+    presentation_hint: PresentationHint,
+    content_type: ContentType,
 }
 
 /// What the Stage holds for a surface (`Stage::surface_probe`).
@@ -269,6 +299,11 @@ pub(crate) struct Surfaces {
     /// Regions set since the surface's last commit: double-buffered as Wayland's, they take
     /// effect when that commit's buffer is latched (an empty one: nothing opaque).
     opaque_pending: HashMap<u64, Vec<[i32; 4]>>,
+    /// Surfaces with commits held back (S-10), and those whose barrier the running latch set.
+    queued: Vec<u64>,
+    barriers: Vec<u64>,
+    /// Per output: the vblank time and sequence of the last presentation reported (MSC).
+    msc: Vec<(Ns, u64)>,
 }
 
 /// Program buffers on the host's display planes (P-11): a buffer a plane shows is given back to its
@@ -283,6 +318,8 @@ pub(crate) struct Planes {
     pub deferred: Vec<u64>,
     /// Release points (explicit sync) whose buffer a plane still shows.
     pub deferred_points: Vec<(u64, SyncPoint)>,
+    /// Per output: the surface told it covers the output (`SurfaceEvent::Scanout`).
+    pub scanout_hint: Vec<Option<u64>>,
 }
 
 impl Surfaces {
@@ -312,6 +349,11 @@ impl Surfaces {
         let src = s.view.plane_source(b.size)?;
         let opaque = matches!(desc.fourcc, drm_format::XRGB8888 | drm_format::XBGR8888) || self.region_covers(surface, size);
         Some((buffer, src, opaque))
+    }
+
+    /// Whether surface `surface`'s program accepts tearing (`presentation_hint` Async).
+    pub(crate) fn tearing(&self, surface: u64) -> bool {
+        self.surfaces.get(&surface).is_some_and(|s| s.presentation_hint == PresentationHint::Async)
     }
 
     /// Whether surface `surface`'s opaque region covers a surface of logical `size`.
@@ -432,6 +474,14 @@ impl Surfaces {
             }
         }
     }
+}
+
+/// Whether a fence (a sync file or an eventfd) has signalled already: readable at once.
+fn fence_signalled(fd: &OwnedFd) -> bool {
+    use rustix::event::{PollFd, PollFlags, poll};
+    let mut fds = [PollFd::new(fd, PollFlags::IN)];
+    let zero = rustix::time::Timespec { tv_sec: 0, tv_nsec: 0 };
+    matches!(poll(&mut fds, Some(&zero)), Ok(n) if n > 0) && fds[0].revents().contains(PollFlags::IN)
 }
 
 /// The part of the buffer a commit shows and its transform.
@@ -715,45 +765,37 @@ impl<H: Host> Stage<H> {
                 current_release: None,
                 view: SurfaceView::default(),
                 y_inverted: false,
+                queue: std::collections::VecDeque::new(),
+                barrier: false,
+                presentation_hint: PresentationHint::Vsync,
+                content_type: ContentType::None,
             };
             self.surfaces.surfaces.insert(surface, entry);
         }
         let view = commit_view(&commit);
-        let Commit { serial, attach, damage, ready, wants_frame, wants_feedback, .. } = commit;
+        let Commit { serial, attach, damage, ready, wants_frame, wants_feedback, fifo_barrier, fifo_wait, target_time, presentation_hint, content_type, .. } = commit;
+        if let Some(s) = self.surfaces.surfaces.get_mut(&surface) {
+            s.presentation_hint = presentation_hint;
+            s.content_type = content_type;
+        }
         match attach {
             Attach::Buffer(buffer) => {
-                let Some(b) = self.surfaces.buffers.get(&buffer) else {
+                if !self.surfaces.buffers.contains_key(&buffer) {
                     self.counters.requests_ignored += 1;
                     return;
-                };
-                let is_shm = matches!(b.kind, BufKind::Shm(_));
-                let size = b.size;
-                self.supersede_pending(surface, Some(buffer));
-                let state = if is_shm {
-                    let s = self.surfaces.surfaces.get_mut(&surface).expect("inserted above");
-                    // A new size (or the first buffer) needs a whole copy into a new texture.
-                    let whole = s.shm_size != size || s.shm_tex == 0;
-                    let rects = if whole { vec![[0, 0, size[0] as i32, size[1] as i32]] } else { clip_rects(&damage, size) };
-                    merge_rects(&mut s.shm_damage, &rects);
-                    PendState::Queued
-                } else {
-                    match ready {
-                        Some(fd) => match self.watch(surface, fd) {
-                            Some(i) => PendState::Waiting(i),
-                            None => PendState::Ready,
-                        },
-                        None => PendState::Ready,
-                    }
-                };
+                }
+                let q = Queued { serial, buffer, damage, ready, wants_frame, wants_feedback, release, view, fifo_barrier, fifo_wait, target_time };
                 let s = self.surfaces.surfaces.get_mut(&surface).expect("inserted above");
-                s.pending = Some(Pending { serial, buffer, damage, state, wants_frame, wants_feedback, release, view });
-                match state {
-                    PendState::Ready => {
-                        self.surfaces.to_latch.push(surface);
-                        self.damage_surface_pending(surface);
+                if s.queue.is_empty() && !fifo_wait && target_time.is_none() {
+                    self.start_pending(surface, q);
+                } else {
+                    // fifo-v1 and commit-timing-v1 (S-10): in order, behind what is held back.
+                    s.queue.push_back(q);
+                    if s.queue.len() == 1 {
+                        self.surfaces.queued.push(surface);
                     }
-                    PendState::Queued => self.start_upload(surface),
-                    _ => {}
+                    self.admit(surface, now_ns());
+                    self.wake_for_timed();
                 }
             }
             Attach::Unchanged => {
@@ -788,6 +830,7 @@ impl<H: Host> Stage<H> {
                 }
             }
             Attach::Detach => {
+                self.drain_queue(surface);
                 self.supersede_pending(surface, None);
                 let last = self.gfx.last_submitted();
                 let s = self.surfaces.surfaces.get_mut(&surface).expect("inserted above");
@@ -816,11 +859,143 @@ impl<H: Host> Stage<H> {
         self.arm_dirty(now_ns());
     }
 
+    /// A commit with a buffer becomes the surface's pending one (replacing a pending commit not
+    /// yet latched): ready now, waiting for its fence, or queued for its copy.
+    fn start_pending(&mut self, surface: u64, q: Queued) {
+        let Queued { serial, buffer, damage, ready, wants_frame, wants_feedback, release, view, fifo_barrier, .. } = q;
+        let Some(b) = self.surfaces.buffers.get(&buffer) else {
+            if let Some(r) = release {
+                self.signal_release(&r);
+            }
+            return;
+        };
+        let is_shm = matches!(b.kind, BufKind::Shm(_));
+        let size = b.size;
+        self.supersede_pending(surface, Some(buffer));
+        let state = if is_shm {
+            let s = self.surfaces.surfaces.get_mut(&surface).expect("inserted above");
+            // A new size (or the first buffer) needs a whole copy into a new texture.
+            let whole = s.shm_size != size || s.shm_tex == 0;
+            let rects = if whole { vec![[0, 0, size[0] as i32, size[1] as i32]] } else { clip_rects(&damage, size) };
+            merge_rects(&mut s.shm_damage, &rects);
+            PendState::Queued
+        } else {
+            match ready {
+                // A fence that has signalled already makes the buffer ready now: shown at the next
+                // frame, not one epoll turn later.
+                Some(fd) if fence_signalled(&fd) => PendState::Ready,
+                Some(fd) => match self.watch(surface, fd) {
+                    Some(i) => PendState::Waiting(i),
+                    None => PendState::Ready,
+                },
+                None => PendState::Ready,
+            }
+        };
+        let s = self.surfaces.surfaces.get_mut(&surface).expect("inserted above");
+        s.pending = Some(Pending { serial, buffer, damage, state, wants_frame, wants_feedback, release, view, fifo_barrier });
+        match state {
+            PendState::Ready => {
+                self.surfaces.to_latch.push(surface);
+                self.damage_surface_pending(surface);
+            }
+            PendState::Queued => self.start_upload(surface),
+            _ => {}
+        }
+    }
+
+    /// Moves `surface`'s held-back commits that may be shown now into its pending slot, in order
+    /// (S-10): a `fifo_wait` commit once nothing is pending and no barrier stands, a timed one once
+    /// the frame being made is presented (at `t_present`) no earlier than its time. While some stay
+    /// held back the outputs keep composing, so a timed commit is shown at its frame.
+    fn admit(&mut self, surface: u64, t_present: Ns) {
+        loop {
+            let Some(s) = self.surfaces.surfaces.get_mut(&surface) else {
+                return;
+            };
+            let Some(head) = s.queue.front() else {
+                break;
+            };
+            if head.fifo_wait && (s.barrier || s.pending.is_some()) {
+                break;
+            }
+            if head.target_time.is_some_and(|t| t > t_present.saturating_add(TIMING_SLACK_NS)) {
+                break;
+            }
+            let q = s.queue.pop_front().expect("a head");
+            self.start_pending(surface, q);
+        }
+        if self.surfaces.surfaces.get(&surface).is_none_or(|s| s.queue.is_empty()) {
+            self.surfaces.queued.retain(|&x| x != surface);
+        }
+    }
+
+    /// A wake fired on output `o`: a held-back timed commit due by the frame after next makes the
+    /// output compose, and its latch admits it when its frame comes (S-10).
+    pub(crate) fn timed_wake(&mut self, o: usize, now: Ns) {
+        if self.surfaces.queued.is_empty() {
+            return;
+        }
+        let horizon = now.saturating_add(2 * self.outputs[o].desc.period_ns);
+        let Surfaces { queued, surfaces, to_latch, .. } = &mut self.surfaces;
+        if queued.iter().filter_map(|id| surfaces.get(id)).filter_map(|s| s.queue.front().and_then(|q| q.target_time)).any(|t| t <= horizon) {
+            to_latch.extend_from_slice(queued);
+            self.outputs[o].dirty = true;
+        }
+    }
+
+    /// Held-back timed commits wake the outputs for the frame before their time (S-10): the frame
+    /// composed then, or the one after it, is the first presented at or after that time.
+    fn wake_for_timed(&mut self) {
+        let Surfaces { queued, surfaces, .. } = &self.surfaces;
+        let Some(t) = queued.iter().filter_map(|id| surfaces.get(id)).filter_map(|s| s.queue.front().and_then(|q| q.target_time)).min() else {
+            return;
+        };
+        let now = now_ns();
+        for o in 0..self.outputs.len() {
+            let period = self.outputs[o].desc.period_ns;
+            let action = self.outputs[o].clock.request_wake(now, t.saturating_sub(period + period / 2));
+            super::set_timer(&self.outputs[o].timer, action);
+        }
+    }
+
+    /// The surface's held-back commits are dropped (detached, destroyed): discarded, their buffers
+    /// and release points given back.
+    fn drain_queue(&mut self, surface: u64) {
+        let Some(s) = self.surfaces.surfaces.get_mut(&surface) else {
+            return;
+        };
+        if s.queue.is_empty() {
+            return;
+        }
+        let queue = std::mem::take(&mut s.queue);
+        s.barrier = false;
+        let keep = [s.current, s.pending.as_ref().map(|p| p.buffer)];
+        if queue.iter().any(|q| q.wants_frame) {
+            s.frame_requested = true;
+        }
+        for q in queue {
+            if q.wants_feedback {
+                self.surfaces.events.push(SurfaceEvent::Discarded { surface, through: q.serial });
+            }
+            if !keep.contains(&Some(q.buffer)) {
+                self.surfaces.events.push(SurfaceEvent::Release { buffer: q.buffer });
+                if self.surfaces.buffers.get(&q.buffer).is_some_and(|b| b.destroyed) {
+                    self.forget_buffer(q.buffer);
+                }
+            }
+            if let Some(r) = q.release {
+                self.signal_release(&r);
+            }
+        }
+        self.surfaces.queued.retain(|&x| x != surface);
+    }
+
     /// The program destroyed a surface: its buffers are released once no frame samples them.
     pub fn destroy_surface(&mut self, surface: u64) {
         self.capture_window_gone(surface);
         self.surfaces.opaque.remove(&surface);
         self.surfaces.opaque_pending.remove(&surface);
+        self.drain_queue(surface);
         self.supersede_pending(surface, None);
         let last = self.gfx.last_submitted();
         let Some(s) = self.surfaces.surfaces.remove(&surface) else {
@@ -997,6 +1172,9 @@ impl<H: Host> Stage<H> {
             C::CancelCapture { frame } => self.cancel_capture(frame),
             C::AllowWindowCapture { window, allowed } => self.set_window_capture_allowed(window, allowed),
             C::OpaqueRegion { surface, rects } => self.set_opaque_region(surface, &rects),
+            C::ScanoutTranche { output, reply } => {
+                let _ = reply.send(if output < self.outputs.len() { self.host.scanout_tranche(output) } else { None });
+            }
         }
     }
 
@@ -1196,8 +1374,17 @@ impl<H: Host> Stage<H> {
     }
 
     /// Compose step 4: every pending buffer that may be shown becomes current. O(commits).
-    pub(crate) fn latch_surfaces(&mut self) {
+    pub(crate) fn latch_surfaces(&mut self, t_present: Ns) {
+        // Held-back commits due for this frame join their surfaces' pending slots (S-10).
+        if !self.surfaces.queued.is_empty() {
+            for surface in self.surfaces.queued.clone() {
+                self.admit(surface, t_present);
+            }
+        }
         if self.surfaces.to_latch.is_empty() {
+            if !self.surfaces.queued.is_empty() {
+                self.wake_for_timed();
+            }
             return;
         }
         let frame = self.serial + 1;
@@ -1234,6 +1421,10 @@ impl<H: Host> Stage<H> {
             if p.wants_feedback {
                 s.feedback.push((p.serial, frame));
             }
+            if p.fifo_barrier {
+                s.barrier = true;
+                self.surfaces.barriers.push(surface);
+            }
             let slot = s.slot;
             let damage = if first_or_resized { vec![full(size)] } else { clip_rects(&p.damage, size) };
             self.tables.surfaces.write(slot, Surfaces::record(tex, size, y_inverted, &p.view));
@@ -1259,6 +1450,18 @@ impl<H: Host> Stage<H> {
         }
         self.surfaces.to_latch = latched;
         self.surfaces.to_latch.clear();
+        // fifo-v1: a barrier stands for the latch that set it; the next commit becomes pending now
+        // (its fence watched), to be latched at the next frame: one commit per refresh, in order.
+        for surface in std::mem::take(&mut self.surfaces.barriers) {
+            if let Some(s) = self.surfaces.surfaces.get_mut(&surface) {
+                s.barrier = false;
+            }
+            self.admit(surface, now_ns());
+        }
+        // Commits still held back for their time wake the outputs for their frame.
+        if !self.surfaces.queued.is_empty() {
+            self.wake_for_timed();
+        }
         self.refresh_foreign();
     }
 
@@ -1345,8 +1548,9 @@ impl<H: Host> Stage<H> {
         let visible = s.window.and_then(|w| self.surfaces.windows.get(w as usize)).is_some_and(|w| w.mapped && w.views != 0);
         if !visible {
             // No output shows it: nothing can sample it, so it is latched now (and the buffer it
-            // replaces released once no frame in flight samples it).
-            self.latch_surfaces();
+            // replaces released once no frame in flight samples it). FIFO commits of a surface no
+            // output shows go through at once too (fifo-v1 lets the barrier be ignored there).
+            self.latch_surfaces(now_ns());
             return;
         }
         if s.tex == 0 || new_size.is_some_and(|n| n != s.size) {
@@ -1369,7 +1573,7 @@ impl<H: Host> Stage<H> {
         }
         let views: u64 = self.outputs[o].views.iter().filter(|&&v| v < 64).fold(0, |m, &v| m | 1 << v);
         let period = self.outputs[o].desc.period_ns;
-        let seq = self.status.flips[o].load(std::sync::atomic::Ordering::Relaxed);
+        let seq = self.vblank_seq(o, ts, period);
         let Surfaces { surfaces, windows, events, .. } = &mut self.surfaces;
         for (&id, s) in surfaces.iter_mut() {
             let visible = s.window.and_then(|w| windows.get(w as usize)).is_some_and(|w| w.mapped && w.views & views != 0);
@@ -1408,6 +1612,28 @@ impl<H: Host> Stage<H> {
                 }
             }
         }
+    }
+
+    /// Output `o`'s vblank sequence (MSC) for a presentation at vblank `ts`: the last one reported
+    /// plus the refreshes since, at least one; so a gap of two means one refresh was missed, as
+    /// programs that pace on presentation feedback expect (wp_presentation's `seq`). Derived from
+    /// the output's period; hosts do not report their own counter yet.
+    fn vblank_seq(&mut self, o: usize, ts: Ns, period: u64) -> u64 {
+        let m = &mut self.surfaces.msc;
+        if m.len() <= o {
+            m.resize(o + 1, (0, 0));
+        }
+        let period = period.max(1);
+        let (last_ts, last_seq) = m[o];
+        let seq = if last_ts == 0 {
+            ts / period
+        } else if ts <= last_ts {
+            return last_seq;
+        } else {
+            last_seq + ((ts - last_ts + period / 2) / period).max(1)
+        };
+        m[o] = (ts, seq);
+        seq
     }
 
     /// Whether an output must compose (or at least latch) for surfaces: a frame callback is

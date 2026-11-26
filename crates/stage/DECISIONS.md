@@ -1683,6 +1683,60 @@ differently from what it says; **interim** something that stands in until a late
     crop, a rotated buffer's damage), `planes_null` (a decoder buffer cropped to the output goes
     direct; uncropped, it is composed).
 
+- **DR-34 — `fifo-v1` and `commit-timing-v1` in the latch** (S-10; the Compositor's audit, item 2).
+  - A commit with `fifo_wait` or a `target_time`, and any commit behind one, waits in its
+    surface's queue, in order. Other commits keep the newest-wins replacement of a pending commit
+    not yet latched (mailbox, as before).
+  - **Admission:** a `fifo_wait` commit becomes the pending one once nothing is pending and no
+    barrier stands; a timed commit once the frame being composed is presented no earlier than its
+    time (1 ms of slack for the program's rounding of presentation times).
+  - **Barrier:** latching a `fifo_barrier` commit sets it; it stands for that latch only, and right
+    after the latch the next commit becomes pending (its fence watched or found signalled), to be
+    latched at the next frame: one commit per refresh, in order, none replaced — Mesa's FIFO
+    present mode.
+  - **A fence that has signalled already** makes the buffer ready at once (a zero-timeout poll)
+    instead of one epoll turn later, for every commit: shown at the next frame its output makes.
+  - A held-back timed commit wakes the outputs a period and a half before its time (the clock's
+    one-shot wake; the wake makes the output compose), and the latch of the first frame presented
+    no earlier than its time admits it; between those, nothing is composed. A detach or a
+    destroyed surface drops held-back commits, discarded, their buffers and release points given
+    back.
+  - Not done: a surface no output shows paces at the composing outputs' refresh (fifo-v1 allows
+    ignoring the barrier there); with two outputs the next FIFO commit may be latched by the other
+    output's frame.
+  - **Presentation feedback's `seq` is the output's vblank count** (MSC), not the Stage's flip
+    count (the Compositor's probe saw 33 and 50 ms intervals with gaps of 1): the last sequence
+    reported plus the refreshes since, from the output's period, at least one; a gap of two means
+    one refresh was missed. Hosts do not report their own counter yet (DRM's sequence, the
+    parent's MSC when nested, the headless clock's index); with variable refresh the derived count
+    is an estimate.
+  - Tests: `fifo_null` (three FIFO commits shown one per refresh in order, none discarded, their
+    sequence gaps counting refreshes; a timed commit not shown before its time and shown within
+    three periods of it; a detach discards and releases a held-back commit).
+
+- **DR-35 — The scan-out hint and tearing for direct scan-out** (the Compositor's audit, items 4
+  and 5; additive items in shell's `host/mod.rs` and a one-off host-drm delegation, approved).
+  - `PlaneCandidate.tearing` (the commit's `presentation_hint` is Async) and
+    `Host::scanout_tranche(o)` (`ScanoutTranche { device, formats }`, default `None`).
+  - **The hint:** the surface whose window covers an output exactly (`covering_surface`: the
+    geometry half of the direct test, before any buffer check) is told so with
+    `SurfaceEvent::Scanout { surface, output, candidate: true }`, and told again
+    (`candidate: false`) when it stops; `SurfaceCtl::ScanoutTranche { output, reply }` gives what
+    the output's primary plane scans out, for the glue's `set_surface_dmabuf_feedback`, so a
+    program can reallocate to a format and modifier the plane takes. Only on a host with display
+    planes; an event only on a change. It is decided in the plane step of each composed frame; a
+    frame that rebuilds a view's list says nothing, so the next frame decides (a program that
+    draws keeps making them).
+  - **The DRM host:** the tranche is the primary plane's `IN_FORMATS` on the node's `dev_t`. A
+    tearing program's direct frames flip asynchronously when the device has
+    `DRM_CAP_ATOMIC_ASYNC_PAGE_FLIP`, the plane already shows its buffers and neither the cursor
+    nor an overlay rides on the commit; a refused async commit is retried vsynced, and the plan
+    stays vsynced until composition resumes.
+  - `content_type` is kept per surface for the overlay step (Video and Game first).
+  - Tests: `planes_null` (told it covers the output, the tranche, told again when it no longer
+    does); host-drm's mock tests (async flips with the capability, a refusal falls back, none
+    without it; the tranche).
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

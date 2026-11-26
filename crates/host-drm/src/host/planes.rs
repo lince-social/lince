@@ -292,7 +292,18 @@ impl DrmHost {
             let c = self.slots[o].cursor.plane();
             req.cursor(&self.slots[o].props, c);
         }
-        match self.dev.commit(&req, CommitFlags::FLIP) {
+        // A program that accepts tearing gets an asynchronous flip where the driver offers one
+        // (`DRM_CAP_ATOMIC_ASYNC_PAGE_FLIP`), once the plane already shows its buffers (only the
+        // framebuffer changes) and nothing else rides on the commit; a refusal falls back to a
+        // vsynced flip, and to vsynced flips until composition resumes.
+        let p = &self.slots[o].planes;
+        let tearing = p.next_tearing && !p.async_refused && self.snapshot.caps.atomic_async_page_flip && !carries_cursor && next.is_empty() && p.committed_direct.is_some();
+        let mut result = self.dev.commit(&req, if tearing { CommitFlags::FLIP_ASYNC } else { CommitFlags::FLIP });
+        if tearing && result.as_ref().is_err_and(|e| !is_busy(e)) {
+            self.slots[o].planes.async_refused = true;
+            result = self.dev.commit(&req, CommitFlags::FLIP);
+        }
+        match result {
             Ok(()) => {
                 let slot = &mut self.slots[o];
                 // The ring's buffers miss this frame: their ages grow.

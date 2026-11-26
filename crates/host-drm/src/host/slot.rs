@@ -73,6 +73,10 @@ pub struct Planes {
     pub release_on_flip: Vec<u64>,
     /// Buffers no plane shows any more, for the Stage to give back to their programs.
     pub released: Vec<u64>,
+    /// The planned direct buffer's program accepts tearing: it may be flipped asynchronously.
+    pub next_tearing: bool,
+    /// The driver refused an asynchronous flip of this plan: vsynced until composition resumes.
+    pub async_refused: bool,
 }
 
 /// A frame the host holds before committing it: its GPU work must finish first (no fence was

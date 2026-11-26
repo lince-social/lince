@@ -63,6 +63,9 @@ pub enum SurfaceCtl {
     AllowWindowCapture { window: u32, allowed: bool },
     /// `Stage::set_opaque_region`.
     OpaqueRegion { surface: u64, rects: Vec<[i32; 4]> },
+    /// What output `output`'s primary plane scans out (`Host::scanout_tranche`), for a program
+    /// told it covers that output (`SurfaceEvent::Scanout`); `None` without display planes.
+    ScanoutTranche { output: usize, reply: std::sync::mpsc::Sender<Option<crate::host::ScanoutTranche>> },
 }
 
 /// Driver → Stage: what the proof's scenarios and tests do to the Stage. Stands in for device

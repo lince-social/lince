@@ -97,6 +97,19 @@ pub struct PlaneCandidate<'a> {
     pub dst: [i32; 4],
     /// Opaque wherever it is shown.
     pub opaque: bool,
+    /// The program accepts tearing (`wp_tearing_control_v1`'s async hint): a direct buffer may be
+    /// flipped at once instead of at the vblank, where the host can.
+    pub tearing: bool,
+}
+
+/// What an output's primary plane scans out (P-11): told to a program whose surface covers the
+/// output, so it can allocate buffers the plane takes (dmabuf feedback's scan-out tranche).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ScanoutTranche {
+    /// The display device's `dev_t` (its primary node).
+    pub device: u64,
+    /// The plane's formats and, for each, its modifiers (`IN_FORMATS`).
+    pub formats: Vec<(u32, Vec<u64>)>,
 }
 
 /// Which candidates the hardware takes for an output's next frame (P-11).
@@ -221,6 +234,13 @@ pub trait Host {
     fn has_cursor_plane(&self, o: OutputId) -> bool {
         let _ = o;
         false
+    }
+
+    /// The scan-out tranche of output `o`'s primary plane (P-11), for dmabuf feedback; `None` for
+    /// a host without display planes.
+    fn scanout_tranche(&self, o: OutputId) -> Option<ScanoutTranche> {
+        let _ = o;
+        None
     }
 
     /// The plane step for output `o`'s next frame (P-11): which of `candidates` the hardware takes.

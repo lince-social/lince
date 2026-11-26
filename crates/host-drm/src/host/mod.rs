@@ -1327,7 +1327,21 @@ impl Host for DrmHost {
     fn plan_planes(&mut self, o: OutputId, candidates: &[lince_stage::host::PlaneCandidate<'_>]) -> lince_stage::host::PlanePlan {
         let ours: Vec<planes::PlaneCandidate<'_>> = candidates.iter().map(|c| planes::PlaneCandidate { buffer: c.buffer, dmabuf: c.dmabuf, src: c.src, dst: c.dst, opaque: c.opaque }).collect();
         let plan = DrmHost::plan_planes(self, o, &ours);
+        if let Some(slot) = self.slots.get_mut(o) {
+            slot.planes.next_tearing = plan.direct.is_some() && candidates.first().is_some_and(|c| c.tearing);
+            if plan.direct.is_none() {
+                slot.planes.async_refused = false;
+            }
+        }
         lince_stage::host::PlanePlan { direct: plan.direct, overlays: plan.overlays }
+    }
+
+    fn scanout_tranche(&self, o: OutputId) -> Option<lince_stage::host::ScanoutTranche> {
+        let slot = self.slots.get(o).filter(|s| s.state == SlotState::Active)?;
+        let plane = self.snapshot.plane(slot.asg.primary)?;
+        // IN_FORMATS; a plane without it takes its formats in the implicit layout.
+        let formats: Vec<(u32, Vec<u64>)> = if plane.in_formats.is_empty() { plane.formats.iter().map(|&f| (f, vec![crate::kms::formats::MOD_INVALID])).collect() } else { plane.in_formats.iter().map(|f| (f.fourcc, f.modifiers.clone())).collect() };
+        Some(lince_stage::host::ScanoutTranche { device: rustix::fs::makedev(self.node.0, self.node.1), formats })
     }
 
     fn present_direct(&mut self, o: OutputId, serial: u64, _target_vblank: Ns, cursor: CursorUpdate) -> bool {

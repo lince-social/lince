@@ -179,7 +179,7 @@ impl<H: Host> Stage<H> {
         }
 
         // 4. Program buffers whose fence has signalled (or whose rows were copied) are latched.
-        self.latch_surfaces();
+        self.latch_surfaces(t_present);
 
         // 3 + 5. Cameras, visibility and level of detail, view uniforms.
         let tier = self.outputs[o].governor.settings();
@@ -518,9 +518,10 @@ impl<H: Host> Stage<H> {
     /// nothing. O(views of the output) per frame. Returns whether the frame went out that way.
     #[allow(clippy::too_many_arguments, reason = "the frame's own values, passed down from compose")]
     fn plane_step(&mut self, o: usize, target_vblank: Ns, t_latch: Ns, cpu0: u64, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT], continuous: bool) -> bool {
+        self.scanout_hint(o, views);
         let candidate = self.direct_candidate(o, views);
         let planned = self.surfaces.planes.planned.get(o).copied().unwrap_or(false);
-        let Some((buffer, src)) = candidate else {
+        let Some((buffer, src, tearing)) = candidate else {
             if planned {
                 // Whatever the host planned for the last frame does not hold any more.
                 self.host.plan_planes(o, &[]);
@@ -534,7 +535,7 @@ impl<H: Host> Stage<H> {
                 return false;
             };
             // The program's crop of its buffer (a decoder's padding rows left out), 1:1 on the output.
-            let c = crate::host::PlaneCandidate { buffer, dmabuf: desc, src, dst: [0, 0, src[2] as i32, src[3] as i32], opaque: true };
+            let c = crate::host::PlaneCandidate { buffer, dmabuf: desc, src, dst: [0, 0, src[2] as i32, src[3] as i32], opaque: true, tearing };
             host.plan_planes(o, std::slice::from_ref(&c))
         };
         self.set_planned(o, true);
@@ -611,60 +612,106 @@ impl<H: Host> Stage<H> {
     /// (a screen layer) draws nothing; the window has one surface, latched to a dmabuf without
     /// alpha, not y-inverted, fully opaque, whose rectangle on the output is the whole output at
     /// one buffer pixel per device pixel. No capture, picture band or glyph upload may be due.
-    fn direct_candidate(&self, o: usize, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT]) -> Option<(u64, [u32; 4])> {
-        if self.surfaces.windows.is_empty() || self.surfaces.captures.wants_frame(o) || self.surfaces.images.wants_frame(o) || self.text.has_pending() {
+    fn direct_candidate(&self, o: usize, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT]) -> Option<(u64, [u32; 4], bool)> {
+        if self.surfaces.captures.wants_frame(o) || self.surfaces.images.wants_frame(o) || self.text.has_pending() {
             return None;
+        }
+        let ts = self.covering_surface(o, views).ok()??;
+        let (w, h) = (self.outputs[o].desc.width, self.outputs[o].desc.height);
+        let (buffer, src, opaque) = self.surfaces.direct_buffer(ts.surface, ts.size)?;
+        if !opaque || [src[2], src[3]] != [w, h] {
+            return None;
+        }
+        Some((buffer, src, self.surfaces.tearing(ts.surface)))
+    }
+
+    /// The root surface of the window that covers output `o` exactly: the one view's list ends with
+    /// the window and the other views are empty; the window has one surface, is unrotated, unscaled,
+    /// fully opaque in its placement and shown, and lands on the output's pixels. What may be
+    /// scanned out directly when its buffer allows (P-11). `Err` while a list is about to be rebuilt
+    /// (it says nothing yet of what the frame shows).
+    fn covering_surface(&self, o: usize, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT]) -> Result<Option<crate::surfaces::TreeSurface>, ()> {
+        if self.surfaces.windows.is_empty() {
+            return Ok(None);
         }
         let out = &self.outputs[o];
         let (w, h) = (out.desc.width, out.desc.height);
         let mut window = None;
         for (k, vf) in views.iter().flatten().enumerate() {
-            // A list about to be rebuilt says nothing yet of what the frame shows.
-            if vf.gpu.flags & view_flags::SPATIAL != 0 || self.shell.views[vf.id as usize].list_dirty {
-                return None;
+            if vf.gpu.flags & view_flags::SPATIAL != 0 {
+                return Ok(None);
+            }
+            if self.shell.views[vf.id as usize].list_dirty {
+                return Err(());
             }
             let list = &self.lists[vf.id as usize];
             if k == 0 {
-                let last = list.cmds.len().checked_sub(1)?;
-                let row = *list.owner.get(last)?;
-                let ContentRef::Window(win) = *self.shell.placements.content.get(row as usize)? else {
-                    return None;
+                let Some(row) = list.cmds.len().checked_sub(1).and_then(|last| list.owner.get(last).copied()) else {
+                    return Ok(None);
+                };
+                let Some(ContentRef::Window(win)) = self.shell.placements.content.get(row as usize).copied() else {
+                    return Ok(None);
                 };
                 window = Some((vf.id, row, win));
             } else if !list.cmds.is_empty() {
-                return None;
+                return Ok(None);
             }
         }
-        let (vi, row, win) = window?;
-        let wc = self.surfaces.windows.get(win as usize).filter(|wc| wc.mapped && wc.tree.len() == 1)?;
-        let ts = wc.tree[0];
-        let (buffer, src, opaque) = self.surfaces.direct_buffer(ts.surface, ts.size)?;
-        if !opaque || [src[2], src[3]] != [w, h] {
-            return None;
+        let Some((vi, row, win)) = window else {
+            return Ok(None);
+        };
+        Ok((|| {
+            let wc = self.surfaces.windows.get(win as usize).filter(|wc| wc.mapped && wc.tree.len() == 1)?;
+            let ts = wc.tree[0];
+            // The window's root: unrotated, unscaled by its pose, fully opaque, shown.
+            let pl = &self.shell.placements;
+            let r = row as usize;
+            let pose = pl.resolved.get(r)?;
+            if pose.is_rotated() || pl.opacity.get(r).is_none_or(|&a| a < 1.0) || pl.flags.get(r).is_some_and(|f| f & crate::shell::placements::pl_flags::HIDDEN != 0) {
+                return None;
+            }
+            // Its surface's rectangle on the output, device px.
+            let view = &self.shell.views[vi as usize];
+            if view.camera.rot != 0.0 || view.target != IRect::from_size(w, h) {
+                return None;
+            }
+            let (origin, m0, m1) = crate::shell::placements::frame_of(pose, pl.half_ext[r]);
+            let x0 = origin[0] + (m0[0] * ts.offset[0] + m1[0] * ts.offset[1]) as f64;
+            let y0 = origin[1] + (m0[1] * ts.offset[0] + m1[1] * ts.offset[1]) as f64;
+            let ppu = view.px_per_unit();
+            let (cx, cy) = (view.target.width() as f64 * 0.5, view.target.height() as f64 * 0.5);
+            let dx0 = (x0 - view.camera.centre[0]) * ppu + cx;
+            let dy0 = (y0 - view.camera.centre[1]) * ppu + cy;
+            let dw = ts.size[0] as f64 * m0[0] as f64 * ppu;
+            let dh = ts.size[1] as f64 * m1[1] as f64 * ppu;
+            let close = |a: f64, b: f64| (a - b).abs() < 0.5;
+            (close(dx0, 0.0) && close(dy0, 0.0) && close(dw, w as f64) && close(dh, h as f64)).then_some(ts)
+        })())
+    }
+
+    /// The scan-out hint (P-11): the surface that covers output `o` exactly is told, through the
+    /// glue's dmabuf feedback, what the output's primary plane scans out, so it can allocate
+    /// buffers the plane takes; and told again when it stops covering it. Only on a host with
+    /// display planes. O(views) per frame; events only on a change.
+    fn scanout_hint(&mut self, o: usize, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT]) {
+        let Ok(now) = self.covering_surface(o, views).map(|t| t.map(|t| t.surface)) else {
+            return;
+        };
+        let hints = &mut self.surfaces.planes.scanout_hint;
+        if hints.len() <= o {
+            hints.resize(o + 1, None);
         }
-        // The window's root: unrotated, unscaled by its pose, fully opaque, shown.
-        let pl = &self.shell.placements;
-        let r = row as usize;
-        let pose = pl.resolved.get(r)?;
-        if pose.is_rotated() || pl.opacity.get(r).is_none_or(|&a| a < 1.0) || pl.flags.get(r).is_some_and(|f| f & crate::shell::placements::pl_flags::HIDDEN != 0) {
-            return None;
+        let was = hints[o];
+        if was == now || (now.is_some() && self.host.scanout_tranche(o).is_none()) {
+            return;
         }
-        // Its surface's rectangle on the output, device px.
-        let view = &self.shell.views[vi as usize];
-        if view.camera.rot != 0.0 || view.target != IRect::from_size(w, h) {
-            return None;
+        self.surfaces.planes.scanout_hint[o] = now;
+        if let Some(surface) = was {
+            self.surfaces.events.push(crate::surfaces::SurfaceEvent::Scanout { surface, output: o, candidate: false });
         }
-        let (origin, m0, m1) = crate::shell::placements::frame_of(pose, pl.half_ext[r]);
-        let x0 = origin[0] + (m0[0] * ts.offset[0] + m1[0] * ts.offset[1]) as f64;
-        let y0 = origin[1] + (m0[1] * ts.offset[0] + m1[1] * ts.offset[1]) as f64;
-        let ppu = view.px_per_unit();
-        let (cx, cy) = (view.target.width() as f64 * 0.5, view.target.height() as f64 * 0.5);
-        let dx0 = (x0 - view.camera.centre[0]) * ppu + cx;
-        let dy0 = (y0 - view.camera.centre[1]) * ppu + cy;
-        let dw = ts.size[0] as f64 * m0[0] as f64 * ppu;
-        let dh = ts.size[1] as f64 * m1[1] as f64 * ppu;
-        let close = |a: f64, b: f64| (a - b).abs() < 0.5;
-        (close(dx0, 0.0) && close(dy0, 0.0) && close(dw, w as f64) && close(dh, h as f64)).then_some((buffer, src))
+        if let Some(surface) = now {
+            self.surfaces.events.push(crate::surfaces::SurfaceEvent::Scanout { surface, output: o, candidate: true });
+        }
     }
 
     fn set_planned(&mut self, o: usize, on: bool) {

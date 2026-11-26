@@ -7,7 +7,7 @@
 use lince_stage::gpu::TargetImage;
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::host::null::NullHost;
-use lince_stage::host::{AcquiredTarget, CursorUpdate, Host, HostEvent, OutputDesc, OutputId, PlaneCandidate, PlanePlan, PresentInfo};
+use lince_stage::host::{AcquiredTarget, CursorUpdate, Host, HostEvent, OutputDesc, OutputId, PlaneCandidate, PlanePlan, PresentInfo, ScanoutTranche};
 use lince_stage::scene::damage::Region;
 use lince_stage::shell::placements::Pose;
 use lince_stage::stage::proto::{StageCtl, SurfaceCtl};
@@ -63,7 +63,15 @@ impl PlaneHost {
     }
 }
 
+/// What the test host's primary plane scans out.
+fn tranche() -> ScanoutTranche {
+    ScanoutTranche { device: 0xe280, formats: vec![(drm_format::XRGB8888, vec![drm_format::MOD_LINEAR])] }
+}
+
 impl Host for PlaneHost {
+    fn scanout_tranche(&self, _o: OutputId) -> Option<ScanoutTranche> {
+        Some(tranche())
+    }
     fn outputs(&self) -> &[OutputDesc] {
         self.inner.outputs()
     }
@@ -321,6 +329,34 @@ fn a_decoder_buffer_cropped_to_the_output_is_scanned_out_with_its_crop() {
     r.surface(commit(3, None));
     assert!(r.wait(Duration::from_secs(2), |_, sh| sh.seen[n..].iter().any(|s| matches!(s, Seen::Frame(_)))), "composed: {:?}", r.seen());
     assert!(directs(&r.seen()[n..]).is_empty());
+    r.stop();
+}
+
+#[test]
+fn a_window_that_covers_the_output_is_told_what_the_plane_scans_out_and_told_again_when_it_stops() {
+    use lince_stage::surfaces::SurfaceEvent;
+    let mut r = start();
+    // Alpha and no opaque region: not scanned out, but it covers the output, so it hears what the
+    // plane takes (it may reallocate).
+    r.import(1, drm_format::ARGB8888);
+    let w = map(&mut r, [400.0, 240.0], [W as f32, H as f32]);
+    // The frame that first shows the window rebuilds the view's list; the next one says what the
+    // output shows.
+    r.commit(1, 1);
+    std::thread::sleep(Duration::from_millis(30));
+    r.commit(1, 2);
+    let told = |candidate: bool| move |st: &StageStatus, _: &Shared| st.surface_events.lock().unwrap().iter().any(|e| *e == SurfaceEvent::Scanout { surface: SURFACE, output: 0, candidate });
+    assert!(r.wait(Duration::from_secs(2), told(true)), "told it covers the output");
+    let (tx, rx) = std::sync::mpsc::channel();
+    r.surface(SurfaceCtl::ScanoutTranche { output: 0, reply: tx });
+    assert_eq!(rx.recv_timeout(Duration::from_secs(2)).expect("reply"), Some(tranche()));
+    // Smaller than the output: told it no longer covers it.
+    let small = [W as f32 - 100.0, H as f32];
+    r.surface(SurfaceCtl::SetWindowTree { window: w, size: small, tree: vec![TreeSurface { surface: SURFACE, offset: [0.0, 0.0], size: small }] });
+    // That frame rebuilds the list; the program's next commit's frame decides.
+    std::thread::sleep(Duration::from_millis(30));
+    r.commit(1, 3);
+    assert!(r.wait(Duration::from_secs(2), told(false)), "told it no longer covers the output");
     r.stop();
 }
 

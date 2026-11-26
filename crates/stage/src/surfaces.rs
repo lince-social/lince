@@ -319,6 +319,11 @@ pub enum SurfaceEvent {
     Presented { surface: u64, through: u64, output: usize, time_ns: Ns, refresh_ns: u64, variable_refresh: bool, seq: u64, flags: u32 },
     /// `wp_presentation_feedback.discarded`: the commit was replaced before it was shown.
     Discarded { surface: u64, through: u64 },
+    /// Surface `surface` now covers output `output` exactly (`candidate`), or no longer does: the
+    /// glue tells the program, through dmabuf feedback, what that output's primary plane scans out
+    /// (`SurfaceCtl::ScanoutTranche`), or withdraws it, so it can allocate buffers the plane takes
+    /// (P-11).
+    Scanout { surface: u64, output: usize, candidate: bool },
 }
 
 /// A point on a program's DRM syncobj timeline (`linux-drm-syncobj-v1`): the timeline's file

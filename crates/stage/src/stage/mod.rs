@@ -1081,6 +1081,8 @@ impl<H: Host> Stage<H> {
             } else if self.outputs[o].clock.take_due_wake(now) {
                 // A settle wake: flags that were held for 150 ms are due to clear.
                 self.settle(now);
+                // Or a held-back timed commit's frame is near (S-10, DR-34).
+                self.timed_wake(o, now);
                 self.arm_dirty(now);
                 if self.outputs[o].clock.state == ClockState::Idle {
                     let action = self.outputs[o].clock.compose_idle();

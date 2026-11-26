@@ -6,7 +6,7 @@
 #   - take the lock as soon as there is none (without waiting for a quiet machine), then wait
 #     until no cargo or rustc process has existed for 30 seconds and the package is at or
 #     below 85 °C (the desktop idles warm);
-#   - run one batch of at most 12 minutes, release the lock at once, and leave at least three
+#   - run one batch of at most 20 minutes, release the lock at once, and leave at least three
 #     minutes before the next batch;
 #   - store the ambient conditions at the start and at the end of the batch;
 #   - every figure is taken three times (median and spread are computed by summarize.py).
@@ -17,6 +17,7 @@
 #                                             | h1prof (H1's GPU time by part) | startup (cold, warm)
 #                                             | deadline (fence deadlines on and off, 60 and 120 Hz)
 #                                             | programs (program windows at their own pace, 60 Hz)
+#                                             | statics (1, 10, 50 windows; OLD_BIN before/after)
 #        BIN=<path> overrides the proof binary (default target/next-stage/release/stage-proof)
 # Run from the repository root inside the development shell (it provides the Vulkan loader).
 set -u
@@ -29,21 +30,13 @@ mine="workstream=render"
 tools=$root/.agents/reports/interface-architecture/tools
 mkdir -p "$out"
 
-foreign_lock() {
-  [ -e "$lock" ] || return 1
-  grep -q "^$mine" "$lock" 2>/dev/null && return 1   # ours: adopted, held continuously
-  local age=$(( $(date +%s) - $(stat -c %Y "$lock" 2>/dev/null || echo 0) ))
-  [ "$age" -lt 1800 ]
-}
-
-# Take the lock, or adopt ours if it is already held (07-workstreams.md §4: one continuous hold,
-# never released between attempts).
+# Take the lock with the shared helper (07-workstreams.md §4: it waits until the lock has been
+# free for two minutes, so builds get their turn), or adopt ours if it is already held; release it
+# with the helper at the end. One hold lasts at most 20 minutes: batch the runs within it.
 if ! { [ -e "$lock" ] && grep -q "^$mine" "$lock"; }; then
-  until { ! foreign_lock; } && ( set -o noclobber; echo "$mine $(date -Is) lince-stage proof, batch $batch" > "$lock" ) 2>/dev/null; do
-    sleep 5
-  done
+  "$tools/take-lock.sh" render "lince-stage proof, batch $batch"
 fi
-trap 'rm -f "$lock"' EXIT INT TERM
+trap '"$tools/release-lock.sh" render' EXIT INT TERM
 echo "lock held $(date +%T)"
 
 # Quiet enough to measure: the shared rule (no rustc, no other workstream's test binary for
@@ -185,6 +178,16 @@ for rep in 1 2 3; do
       wrun "ab-new-120-$rep" h1-synthetic --seconds 10 --hz 120 --one-output
       wrun "ab-gridonly-$rep" h1-synthetic --seconds 6 --hz 1000 --one-output --items 0 --edges 0
       wrun "ab-flatonly-$rep" h1-synthetic --seconds 6 --hz 1000 --one-output --items 0 --edges 0 --no-grid
+      ;;
+    statics)
+      # The Stage's cost per program frame beside 1, 10 and 50 windows (the Compositor's audit,
+      # item 3): one program at its own pace and 0, 9 or 49 still windows, the canvas idle, 60 Hz;
+      # OLD_BIN is the binary before the per-surface lists, interleaved with the new one.
+      old=${OLD_BIN:?OLD_BIN: the binary before the change}
+      for k in 0 9 49; do
+        bin=$old wrun "st-old-$((k + 1))-$rep" program --seconds 8 --one-output --static-windows $k
+        wrun "st-new-$((k + 1))-$rep" program --seconds 8 --one-output --static-windows $k
+      done
       ;;
     programs)
       # Program windows at their own pace at 60 Hz (they draw on their frame callbacks): one

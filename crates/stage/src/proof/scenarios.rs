@@ -1222,9 +1222,12 @@ struct PacedProgram {
 #[derive(Default)]
 struct PacedStats {
     committed: u64,
+    /// (serial, commit time, shown time) of each commit shown.
     presented: Vec<(u64, Ns, Ns)>,
     discarded: u64,
     no_buffer: u64,
+    /// When each frame callback reached the program.
+    callbacks: Vec<Ns>,
 }
 
 impl PacedProgram {
@@ -1382,6 +1385,7 @@ pub fn program(opts: &Options) -> Result<Value, String> {
                     E::FrameDone { surface, .. } => {
                         if let Some(p) = programs.iter_mut().find(|p| p.surface == surface) {
                             p.may_draw = true;
+                            p.stats.callbacks.push(now_ns());
                         }
                     }
                     E::Presented { surface, through, time_ns, .. } => {
@@ -1401,6 +1405,7 @@ pub fn program(opts: &Options) -> Result<Value, String> {
                             }
                         }
                     }
+                    E::Scanout { .. } => {}
                 }
             }
             for p in programs.iter_mut() {
@@ -1428,6 +1433,16 @@ pub fn program(opts: &Options) -> Result<Value, String> {
             let shown: Vec<Ns> = p.stats.presented.iter().map(|x| x.2).collect();
             let intervals: Vec<u64> = shown.windows(2).map(|w| w[1].saturating_sub(w[0])).collect();
             let late = intervals.iter().filter(|&&d| d > period + period / 2).count();
+            // Where in the refresh each commit came, from the vblank that showed the frame before
+            // it (when its frame callback went out), for the frames shown one period later (on
+            // time) and later (a refresh missed); and when the callback reached the program.
+            let pr = &p.stats.presented;
+            let (mut hit, mut miss) = (Vec::new(), Vec::new());
+            for w in pr.windows(2) {
+                let offset = w[1].1.saturating_sub(w[0].2);
+                if w[1].2.saturating_sub(w[0].2) > period + period / 2 { miss.push(offset) } else { hit.push(offset) }
+            }
+            let callback_after_vblank: Vec<u64> = p.stats.callbacks.iter().filter_map(|&c| pr.iter().rev().find(|x| x.2 <= c).map(|x| c - x.2)).collect();
             json!({
                 "size": p.size,
                 "frames_committed": p.stats.committed,
@@ -1438,6 +1453,9 @@ pub fn program(opts: &Options) -> Result<Value, String> {
                 "commit_to_shown_ms": ms_summary(p.stats.presented.iter().map(|x| x.2.saturating_sub(x.1)).collect()),
                 "shown_interval_ms": ms_summary(intervals),
                 "intervals_over_one_and_a_half_periods": late,
+                "commit_after_vblank_ms_shown_next_refresh": ms_summary(hit),
+                "commit_after_vblank_ms_shown_later": ms_summary(miss),
+                "callback_after_vblank_ms": ms_summary(callback_after_vblank),
             })
         })
         .collect();

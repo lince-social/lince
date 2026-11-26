@@ -144,9 +144,17 @@ PROGRAM = [
 ]
 
 
+PROGRAM_TIMING = [
+    ("program commit after vblank p50 ms, shown next refresh", "result.programs.0.commit_after_vblank_ms_shown_next_refresh.p50_ms"),
+    ("program commit after vblank p50 ms, shown later", "result.programs.0.commit_after_vblank_ms_shown_later.p50_ms"),
+    ("program callback after vblank p50 ms", "result.programs.0.callback_after_vblank_ms.p50_ms"),
+    ("program callback after vblank p99 ms", "result.programs.0.callback_after_vblank_ms.p99_ms"),
+]
+
+
 def figures_for(name):
-    if name.startswith("pg-"):
-        return PROGRAM
+    if name.startswith("pg-") or name.startswith("st-"):
+        return PROGRAM + PROGRAM_TIMING
     if name.startswith("s-") or name.startswith("hz-"):
         return suite_figures(name)
     if "idle" in name:

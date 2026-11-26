@@ -16,6 +16,9 @@ pub const FLAG_NONBLOCK: u32 = 0x0200;
 /// `DRM_MODE_ATOMIC_ALLOW_MODESET`.
 pub const FLAG_ALLOW_MODESET: u32 = 0x0400;
 
+/// `DRM_MODE_PAGE_FLIP_ASYNC`: flip at once, not at the vblank (tearing).
+pub const FLAG_PAGE_FLIP_ASYNC: u32 = 0x02;
+
 /// How a request is committed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CommitFlags {
@@ -27,15 +30,20 @@ pub struct CommitFlags {
     pub allow_modeset: bool,
     /// Only check it.
     pub test_only: bool,
+    /// Take effect at once instead of at the next vblank (`DRM_CAP_ATOMIC_ASYNC_PAGE_FLIP`): a
+    /// program that accepts tearing, scanned out directly.
+    pub async_flip: bool,
 }
 
 impl CommitFlags {
     /// A frame or a cursor move: non-blocking, with an event. Never blocks the Stage.
-    pub const FLIP: CommitFlags = CommitFlags { event: true, nonblock: true, allow_modeset: false, test_only: false };
+    pub const FLIP: CommitFlags = CommitFlags { event: true, nonblock: true, allow_modeset: false, test_only: false, async_flip: false };
+    /// A direct buffer's flip for a program that accepts tearing: at once, with an event.
+    pub const FLIP_ASYNC: CommitFlags = CommitFlags { event: true, nonblock: true, allow_modeset: false, test_only: false, async_flip: true };
     /// A mode set on the helper thread: blocking, with an event that gives the first vblank.
-    pub const MODESET: CommitFlags = CommitFlags { event: true, nonblock: false, allow_modeset: true, test_only: false };
+    pub const MODESET: CommitFlags = CommitFlags { event: true, nonblock: false, allow_modeset: true, test_only: false, async_flip: false };
     /// A check of a mode set.
-    pub const TEST_MODESET: CommitFlags = CommitFlags { event: false, nonblock: false, allow_modeset: true, test_only: true };
+    pub const TEST_MODESET: CommitFlags = CommitFlags { event: false, nonblock: false, allow_modeset: true, test_only: true, async_flip: false };
 
     /// The ioctl's flags. The kernel refuses an event on a test commit, so a test drops it.
     pub fn bits(self) -> u32 {
@@ -51,6 +59,9 @@ impl CommitFlags {
         }
         if self.allow_modeset {
             b |= FLAG_ALLOW_MODESET;
+        }
+        if self.async_flip && !self.test_only {
+            b |= FLAG_PAGE_FLIP_ASYNC;
         }
         b
     }
@@ -419,6 +430,7 @@ pub(crate) mod tests {
         assert_eq!(CommitFlags::MODESET.bits(), FLAG_PAGE_FLIP_EVENT | FLAG_ALLOW_MODESET);
         // A test commit may not ask for an event.
         assert_eq!(CommitFlags { event: true, ..CommitFlags::TEST_MODESET }.bits(), FLAG_TEST_ONLY | FLAG_ALLOW_MODESET);
+        assert_eq!(CommitFlags::FLIP_ASYNC.bits(), FLAG_PAGE_FLIP_EVENT | FLAG_NONBLOCK | FLAG_PAGE_FLIP_ASYNC);
     }
 
     #[test]

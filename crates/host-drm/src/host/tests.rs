@@ -547,6 +547,55 @@ fn a_full_screen_opaque_window_is_scanned_out_with_nothing_composed() {
 }
 
 #[test]
+fn a_program_that_accepts_tearing_gets_async_flips_where_the_driver_offers_them() {
+    use crate::kms::formats::XRGB8888;
+    let mut snap = laptop();
+    snap.caps.atomic_async_page_flip = true;
+    let mut r = rig_with(snap, DrmConfig::default(), |_| {});
+    let bufs: Vec<_> = (0..4).map(|_| dmabuf(1366, 768, XRGB8888, I915_Y_TILED)).collect();
+    let present = |r: &mut Rig, k: usize, serial: u64| {
+        assert_eq!(r.host.plan_planes(0, &[full_screen(k as u64 + 1, &bufs[k])]).direct, Some(k as u64 + 1));
+        r.host.slots[0].planes.next_tearing = true;
+        assert!(r.host.present_direct(0, serial, CursorUpdate::Unchanged));
+        let flags = r.dev.last_commit().1;
+        r.dev.flip(r.crtc(0), 2_000_000_000 + serial * 16_000);
+        r.poll(now_ns());
+        flags
+    };
+    // The first direct frame changes the plane's source: vsynced. Then only the framebuffer: async.
+    assert_eq!(present(&mut r, 0, 1), CommitFlags::FLIP);
+    assert_eq!(present(&mut r, 1, 2), CommitFlags::FLIP_ASYNC);
+    // The driver refuses one: the same frame goes vsynced, and so do the next ones.
+    r.dev.fail_next(22);
+    assert_eq!(present(&mut r, 2, 3), CommitFlags::FLIP, "retried vsynced");
+    assert_eq!(present(&mut r, 3, 4), CommitFlags::FLIP);
+    assert!(r.host.slots[0].planes.async_refused);
+    // Without the capability, never async.
+    let mut r = rig();
+    assert_eq!(r.host.plan_planes(0, &[full_screen(1, &bufs[0])]).direct, Some(1));
+    r.host.slots[0].planes.next_tearing = true;
+    assert!(r.host.present_direct(0, 1, CursorUpdate::Unchanged));
+    r.dev.flip(r.crtc(0), 2_000_016_000);
+    r.poll(now_ns());
+    assert_eq!(r.host.plan_planes(0, &[full_screen(2, &bufs[1])]).direct, Some(2));
+    r.host.slots[0].planes.next_tearing = true;
+    assert!(r.host.present_direct(0, 2, CursorUpdate::Unchanged));
+    assert_eq!(r.dev.last_commit().1, CommitFlags::FLIP);
+}
+
+#[test]
+fn the_scan_out_tranche_is_the_primary_planes_in_formats_on_the_device_node() {
+    let r = rig();
+    let t = lince_stage::host::Host::scanout_tranche(&r.host, 0).expect("an active output");
+    assert_eq!(t.device, rustix::fs::makedev(226, 1));
+    let plane = r.host.snapshot.plane(r.primary(0)).expect("the primary plane");
+    let want: Vec<(u32, Vec<u64>)> = if plane.in_formats.is_empty() { plane.formats.iter().map(|&f| (f, vec![crate::kms::formats::MOD_INVALID])).collect() } else { plane.in_formats.iter().map(|f| (f.fourcc, f.modifiers.clone())).collect() };
+    assert_eq!(t.formats, want);
+    assert!(!t.formats.is_empty());
+    assert_eq!(lince_stage::host::Host::scanout_tranche(&r.host, 9), None, "no such output");
+}
+
+#[test]
 fn direct_scan_out_needs_the_whole_output_opacity_a_format_the_plane_takes_and_the_kernels_test() {
     use crate::kms::formats::{I915_X_TILED, XRGB8888};
     let mut r = rig_with(laptop(), DrmConfig::default(), |d| d.refuse_modifiers.lock().expect("lock").push(I915_X_TILED));

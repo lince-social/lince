@@ -212,3 +212,19 @@ fullscreen opaque program, with the released buffers taken at every flip. So nex
 H-08's interim) and step 5 (measure full-screen video: no GPU time in the direct case) are
 unblocked; overlay planes are not offered by the Stage yet. Never run the DRM host on this
 machine: the live desktop owns the display.
+
+### Render's second delegation, 25 November (the coordinator's one-off: tearing and scan-out tranches)
+
+- `CommitFlags::async_flip` and `CommitFlags::FLIP_ASYNC` (`DRM_MODE_PAGE_FLIP_ASYNC`).
+  `present_direct` flips asynchronously when the Stage's candidate says the program accepts
+  tearing (`PlaneCandidate.tearing`, kept in `Planes::next_tearing` by the trait's
+  `plan_planes`), the device has `DRM_CAP_ATOMIC_ASYNC_PAGE_FLIP`, the plane already shows the
+  program's buffers (only `FB_ID` changes) and neither the cursor nor an overlay rides on the
+  commit. A refused async commit is retried vsynced at once, and the plan stays vsynced
+  (`Planes::async_refused`) until composition resumes.
+- `Host::scanout_tranche`: the primary plane's `IN_FORMATS` (its formats in the implicit layout
+  when it has none) on the node's `dev_t`, for the Stage's scan-out hint (dmabuf feedback).
+- Mock tests only (the DRM host was never run on this machine):
+  `a_program_that_accepts_tearing_gets_async_flips_where_the_driver_offers_them`,
+  `the_scan_out_tranche_is_the_primary_planes_in_formats_on_the_device_node`, and a bit of
+  `kms::commit`'s flag test.

@@ -342,11 +342,14 @@ something that stands in until a later round.
   motion to anything else still takes the pointer off the surface, which ends the lock (the
   caller decides where the pointer is, I-01). It costs one lookup in an almost always empty map.
   The motion that activates the lock is still sent, before `locked`.
-  Second, a motion to the surface the pointer is already on, at a point the program reads as the same
-  (`wl_fixed`, 1/256 px, truncated as wayland-scanner converts), sends nothing (it still lets a
-  waiting constraint activate). A native compositor sends no motion for a click. Programs
-  that hide their controls on motion (video players) or that read every motion as the user's
-  hand saw one per click and per scroll step.
+  Second, `pointer_to`, the call that puts the pointer where a button or scroll frame is routed,
+  sends nothing when the pointer is already on that surface at a point the program reads as the
+  same (`wl_fixed`, 1/256 px, truncated as wayland-scanner converts). It still lets a waiting
+  constraint activate. A native compositor sends no motion for a click. Programs that hide their
+  controls on motion (video players) or that read every motion as the user's hand saw one per
+  click and per scroll step. A motion the caller routes (`pointer_motion`) is always sent, moved
+  or not: a program that makes its `wl_pointer` while its surface already has the pointer hears
+  nothing else (Smithay sends no `enter` to a new pointer object, as wlroots does; known issue).
   **Not covered:** a confinement activated within a batch. Motion later in that batch, routed
   before the caller clamps, can still fall outside the region. The Stage clamps from its next
   turn, and motion waiting there (shell's DS-45). A whole-surface confinement, what games
@@ -508,6 +511,13 @@ something that stands in until a later round.
   `ProgramEv::Close` (the delete dialog's) on a not-responding window ends its program
   (`end_program`) instead of asking it to close, which it cannot answer. No request is new.
   Nothing runs while nobody uses a program: no input, no ping, no timer.
+- **G-06 — Feedback for native content dragged into programs** (round 5, shell's DS-65, agreed
+  through `main`). `CanvasDragTarget { action }` → `Stage::canvas_drag_target`: while the drag is
+  over a program window, the cursor shows what the program said (copy: the grabbing hand, move:
+  the move cursor, refused: not allowed). `CanvasDragFinished { action }` →
+  `Stage::canvas_drag_finished`, and Content hears `UiEvent::DragOutFinished { item, action }`,
+  so a move removes what moved. The release over a program no longer ends the drag for Content.
+  The canvas offers copy and move only, so a program's `ask` is taken as copy.
 
 ## Vendored Smithay
 

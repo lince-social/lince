@@ -3,8 +3,8 @@
 The protocol side of Lince's new interface core: other programs' windows (Wayland, and X11
 through Xwayland), on Smithay 0.7, driven from the Stage thread. Read with
 [`DECISIONS.md`](DECISIONS.md) (every gap, deviation and reading, numbered); this file says where
-the crate stands and how to continue. Owner: the Compositor workstream (`compositor`), round 4
-from 26 November (rounds 1–3 before). Shared rules:
+the crate stands and how to continue. Owner: the Compositor workstream (`compositor`), round 5
+from 26 November afternoon (rounds 1–4 before). Shared rules:
 `.agents/reports/interface-architecture/07-workstreams.md`. The glue in
 `crates/next/src/programs.rs` is this workstream's too, by `main`'s standing permission (the
 Program edits that file as well: exact edits only, commits through 07 §5's guarded form).
@@ -50,6 +50,14 @@ Hot-path costs measured in round 2 (`fast` profile, under the lock, desktop in u
 11.2 µs, a key with the Stage's masks 1.7 µs, idle dispatch 0.6 µs.
 
 ## 3. Rounds
+
+**Round 5 (26 November, afternoon), queue in order (`main`'s brief): games and programs behaving
+natively — input, drops, responsiveness.** Pointer-lock leaks (no absolute motion to a locked
+surface across clicks, the wheel and a lock taken mid-batch); an end-to-end drop of a granted
+file into a real program; "not responding" (pings on input, shown by the Program as an ordinary
+element); canvas-drag feedback (`CanvasDragTarget`, a move's `CanvasDragFinished` to Content,
+the Stage's API agreed with shell through `main`); later X11 drag-and-drop, cursor capture
+sessions, tablet pads. State of each in §7 "Round 5".
 
 **Round 4 (26 November), queue in order (`main`'s brief):** game input end to end in the glue;
 per-output fractional scale; the classified rerun once render's DR-40 and DR-37 are in (mpv once
@@ -100,15 +108,19 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   `crates/next/scripts/build-measure.sh`'s settings, as this workstream:
   `nix develop .#interface -c crates/compositor/scripts/next-build.sh test --bin lince-next --
   programs::` (or `build`; a backend rebuild there takes ~20 min when the engine changed).
-- **Game input, nested** (`scripts/lock-check.sh <out> <lince-next | --direct> [--confine]`, run
-  through `run-guarded.sh compositor`, ~30 s): a Niri of its own opens as a window of the
+- **Game input, nested** (`scripts/lock-check.sh <out> <lince-next | --direct> [--confine |
+  --mid-batch]`, run through `run-guarded.sh compositor hang-watch.sh`, ~45 s): a Niri of its own opens as a window of the
   desktop's (focused through Niri's IPC so frames flow), lince-next runs inside it with
   `lock-probe` as its program, and `virtual-pointer` drives the inner Niri's pointer: onto the
   probe, a click, 200 relative motions of (3, 1) at 500 Hz; the probe releases its lock after
   100, as a game opening its menu does. `--direct` runs the probe in the inner Niri itself (the
   baseline). The probe's last line is the summary: activations, relative motions (all, and while
   held), their sums, absolute motions while held (must be 0: lince-next locked the inner Niri's
-  pointer) and after the release.
+  pointer) and after the release. Since round 5, five clicks and five wheel steps come between
+  the bursts while the lock holds (`buttons_held`, `axes_held`: they must arrive with no motion),
+  and `--mid-batch` makes the probe ask for its lock at start, so the click that gives it the
+  keyboard activates it in the middle of one batch: `virtual-pointer click-burst` writes the
+  press, 40 relative motions and the release at once.
 
 ## 5. Public API in one screen
 
@@ -117,12 +129,16 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
 - Windows: `configure_toplevel` (answers `ToplevelNeedsConfigure`), `close_toplevel`,
   `set_popup_constraint`, `dismiss_popup`, `window_tree`, `window_root` (a surface's window),
   `surface_under`, `set_surface_outputs`, `set_surface_scale` (subsurfaces and open popups too),
-  `ping`/`check_pings`/`kill_client` (X11: `WindowUnresponsive`, `x11_pid`).
+  `ping`/`check_pings`/`set_ping_timeout` (the deadline on the compositor's own timer, W-09)/
+  `end_program` (a program the user closes while it does not answer)/`kill_client` (X11:
+  `WindowUnresponsive`, `x11_pid`).
 - Buffers and presentation: `Event::Commit` (`SurfaceCommit`: buffer, damage, sync points,
   timing, geometry), `release_buffer`, `frame_done`, `presented`, `discarded`,
   `set_dmabuf_feedback`, `set_surface_dmabuf_feedback`.
 - Input: `set_keyboard_focus`, `set_keymap_string`, `set_modifier_masks`, `forward_key_masks`,
-  `pointer_motion`, `pointer_relative_motion`, `pointer_button`, `pointer_axis`,
+  `pointer_motion` (never to a locked surface, I-11), `pointer_to` (before a button or a scroll
+  frame: nothing sent when the pointer is there already), `pointer_relative_motion`,
+  `pointer_button`, `pointer_axis`,
   `pointer_gesture`, `touch_*`, `tablet_*`. Pointer constraints: `PointerConstraintChanged` /
   `PointerConstraintRemoved` (I-04: active only while the window has the keyboard).
   `CursorChanged { image, surface }` (the surface that had the pointer).
@@ -135,17 +151,10 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
 
 ## 6. Known issues and open questions
 
-- **Waiting on the Stage (round 4, routed by `main`):** shell (round 5) is building
-  `ProgramEv::Leave {}` (a program window never got `wl_pointer.leave` when the pointer went from
-  it onto the canvas), confinement on the nested host (the parent's pointer confined, absolute
-  motion clamped; `Host::set_pointer_lock` becomes `set_pointer_constraint`), dropping a window's
-  constraint, lock, focus and cursor on unmap, and `Stage::set_program_cursor(window,
-  ProgramCursor::{Hidden, Shape, Surface})`. When shell commits: in the glue, `Leave` →
-  `pointer_motion(None, ms)`, and `CursorChanged { image, surface }` → `set_program_cursor` for
-  the window of `surface` (`window_root`), `Named` through `CursorShape::from_css_name`. Render
-  (lower priority): `SurfaceEvent::WindowOutputs { window, outputs, scale_120 }` for per-output
-  scale (D6 buckets); the glue then calls `set_surface_outputs` and `set_surface_scale` — add a
-  temporary wildcard arm first, as with `Scanout`.
+- **Waiting on the Stage (round 5):** shell's canvas-drag API (§6b item 1). Round 4's waits
+  (`ProgramEv::Leave`, confinement on the nested host, unmapping, `set_program_cursor`,
+  `WindowOutputs`) are all in and wired.
+- **Not covered by I-11:** a confinement activated within one batch (DECISIONS I-11).
 - **The classified rerun after render's DR-37..DR-41** (26 Nov 01:24–01:33, the fast lince-next
   of 00:55 frozen as `target/next-compositor/bench/lince-next-r4-fast`, nested, high-weight
   scope, 8 s runs; run 1 whole and run 2 for probe and vkcube, cut to keep the hold under 20 min;
@@ -201,31 +210,81 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   windows with input and showing "not responding" (the Stage's clock); a `fast` lince-next for
   gate figures (the Program builds it).
 
-## 6b. Next steps, in order (end of round 4, 26 November ~03:10)
+## 6b. Next steps, in order (end of round 5, 26 November)
 
-1. When render lands `SurfaceEvent::WindowOutputs { window, outputs, scale_120 }`: in the glue,
-   `set_surface_outputs(root, outputs)` and `set_surface_scale(root, scale_120 / 120)` for the
-   window (`by_stage`), and remove the temporary wildcard arm in `surface_events` (4496a1fb).
-2. **Rerun mpv nested, idle and panning** (render's 432f94be: on the nested host programs'
-   feedback carries the parent's own vblank `seq`): build lince-next (after the Program's
-   `window.rs` hunk compiles), then `nix develop .#interface -c crates/compositor/scripts/
-   measure-harness.sh <out> <lince-next> --runs 3 --seconds 8 --clients mpv,probe --modes
-   niri,idle,pan --scope`; last time 2 late intervals per 8 s, jitter 0.08 (Niri 0, 0.04). Check
-   that the probe's `seq` gaps (`summarize-harness.py --classify`, `missed_refreshes`) now match
-   the late intervals. Render also adds the `cursor_hotspot` line to the glue's `surfaces::Commit`
-   itself (programs' cursor surfaces).
-3. The Program's line in `window.rs`: fill `Programs::file_grants()` with `engine.file_grants`
-   when the backend opens (then remove the `allow(dead_code)` on it); then an end-to-end drop of
-   a granted file into a program (a native card's `DragOut` in a null-Stage test).
-4. Shell's queued items from the nested checks: motion inside a confinement stays the window's
-   (no hit test against what covers it); the one absolute motion at a lock's first instant.
-5. The glue: ping windows that have input and show "not responding" (`ping`/`check_pings`, the
-   Stage's clock; X11 windows report by window); `CanvasDragTarget` feedback and a move's
-   `CanvasDragFinished` to Content (the Stage's API has no slot for them yet).
-6. Later items: X11 drag-and-drop (Smithay's window manager has no XDND), cursor capture
-   sessions, tablet pads (Smithay 0.7 has none).
+Round 4's list is done: `WindowOutputs` (render, DR-48), mpv nested (0 dropped in the Program's
+table), shell's two confinement items (89f71adf), kept file grants (P-39), the lock's first
+instant and pings (round 5). Round 5's canvas-drag wiring is in (ab24c6cf, on shell's DS-65), and
+the Program connects the not-responding set to Content's `Model::not_responding` (d512235a),
+removing the glue's `expect(dead_code)` in the same edit.
+
+1. **The nested lock check on a fresh lince-next** (built from the shared tree after ab24c6cf, or
+   a clean snapshot): `nix develop .#interface -c /tmp/…` — or by hand, for each of `--direct`
+   and the frozen lince-next, with no mode, `--mid-batch` and `--confine`:
+   `$G/run-guarded.sh compositor $G/hang-watch.sh crates/compositor/scripts/lock-check.sh <out>
+   <lince-next | --direct> [mode]`. Expect, under the lock: `motions_held` 0, `buttons_held` 5,
+   `axes_held` 5, `relative_held` 100 with exact sums; then motion again after the release.
+2. A move dragged into a program: extend the granted-file drop test with a program that takes
+   a move (`DragOutFinished` with `Move`).
+3. A confinement activated within one batch (I-11's "not covered"): later motion of that batch
+   may fall outside the region; clamp it in `pointer_motion` as the lock is handled, if a game
+   shows it.
+4. Later items: X11 drag-and-drop (Smithay's window manager has no XDND), cursor capture
+   sessions (C-01: refused today; the Stage would render the cursor into the client's buffer),
+   tablet pads (Smithay 0.7 has none).
 
 ## 7. Progress
+
+### Round 5 (26 November, afternoon)
+
+- **Pointer-lock leaks fixed** (queue item 1, I-11; f0d1b4f8). `pointer_motion` sent
+  `wl_pointer.motion` to a locked surface in two cases: the motion the glue sends before every
+  button and scroll frame, and motion routed in the same batch after the motion (or the keyboard
+  arriving with a click) that activated the lock, before the Stage heard of it. A game with a
+  locked pointer saw the cursor jump at every click. Now the surface holding the active lock hears
+  no motion whatever the caller sends it (one lookup in an almost always empty map); a motion to
+  anything else still takes the pointer off it, which ends the lock (I-01). A click where the
+  pointer already is sends no motion either: the glue puts the pointer with `pointer_to` (59b49169),
+  which skips an unmoved one (the same `wl_fixed` point), while a routed `pointer_motion` is always
+  sent (a first try deduplicated those too and broke a program that made its `wl_pointer` late). Tests: `a_locked_pointer_hears_no_motion_across_clicks_and_the_wheel`,
+  `a_lock_activated_within_a_batch_stops_the_rest_of_its_motion`,
+  `a_click_where_the_pointer_is_sends_no_motion` (both lock tests fail with the check disabled);
+  the glue's `a_game_locks_the_pointer…` now clicks and scrolls three times under the lock with
+  the host's pointer a pixel off, and asserts no motion. The nested check on a fresh lince-next (clicks, the wheel and a lock taken mid-batch, against the
+  inner Niri's baseline) is the next step (§6b).
+- **A granted file dropped into a real program, end to end** (queue item 2): the glue's
+  `a_granted_file_dragged_out_of_a_card_drops_into_a_program` — the real Stage on its null host,
+  the Program's own extension with its grants, Content played by the test: a press on a card
+  with a drag region becomes `ShellRequest::DragOut` of a file grant (`DragBytes::Grant`);
+  over the window the program is offered `text/uri-list` alone, accepts it as a copy; dropped
+  there, it receives the granted file's `file://` URI from the glue's worker, reads the file
+  through it, and finishes; Content hears `DragOutEnded { dropped: None }`. The test's setup
+  fills `Programs::file_grants()` as `window.rs` does when the backend opens.
+- **"Not responding"** (queue item 3, W-09 amended, G-05, agreed with the Program). Compositor:
+  `set_ping_timeout` — each ping arms a one-shot timerfd in the pollable set for the earliest
+  unanswered ping, and the dispatch it wakes reports the hang (before, a program that hung after
+  the user's last click was reported only when something else woke the turn); a disconnected
+  client's ping is dropped; `end_program` (SIGKILL by the connection's pid, or the X server's
+  pid for an X11 window via XRes — never `_NET_WM_PID`, never the compositor or Xwayland; then
+  the connection closed); `kill_client` closes the connection at once (wayland-backend cleaned
+  up a killed client only after some client had input). Glue: a click, key, scroll or the
+  keyboard arriving pings the window's program (at most once a second of input time per
+  window); after 5 s without an answer its windows are not responding (Wayland by client, X11
+  by window), published as sorted Stage ids through `WindowList::connect_not_responding` (the
+  Program connects it beside `connect` in `window.rs`; Elements builds the signal and the
+  ordinary element — a label with Wait and Close on the window — queued by `main`); a Close
+  (`ProgramEv::Close`, the delete dialog's) on a not-responding window ends its program. Tests:
+  `a_ping_timeout_reports_a_hung_program_on_the_compositors_own_timer`,
+  `ending_a_hung_program_closes_its_connection_and_spares_the_compositor`; the glue's
+  `a_program_that_stops_answering_is_not_responding_and_closing_ends_it` (a hung program
+  named after the deadline, gone when it answers late, hung again and ended by
+  `CloseWindows`, its windows leaving the set).
+- **Canvas-drag feedback** (queue item 4): the Stage's API agreed through `main` and routed to
+  shell (`Stage::canvas_drag_target(Option<DropAction>)` for the cursor — Copy: the theme's copy
+  cursor or Grabbing, Move: Move, refused: NotAllowed — and
+  `Stage::canvas_drag_finished(Option<DropAction>)` → `UiEvent::DragOutFinished { item,
+  action }`, a move's end for Content; `lince_wire::DropAction`). The glue's two lines follow
+  shell's commit (§6b).
 
 ### Round 4 (26 November)
 

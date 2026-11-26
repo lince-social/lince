@@ -58,6 +58,8 @@ pub fn build<H: Host>(stage: &mut Stage<H>, output: usize, opts: &H2Options) -> 
     let path = scene.path.clone();
     let camera = path.camera(0.0, FOV_Y, aspect);
     let world = stage.add_world(scene.world, scene.meshes);
+    // The camera's colliders: the World's static geometry also goes to Dynamics (DR-43).
+    stage.set_colliders(world, std::sync::Arc::new(scene.colliders));
     stage.set_spatial(view, world, camera);
     H2Stage { view, world, faces, path, fronts, colours }
 }

@@ -28,8 +28,11 @@ use lince_world::camera::Camera;
 use lince_world::cull;
 use lince_world::fixture::FlyPath;
 use lince_world::gpu::DrawIndexed;
+use crate::scene::statics::StaticSet;
+use lince_world::collide::Colliders;
 use lince_world::mesh::Meshes;
 use lince_world::world::{Serials, ViewParams, World};
+use std::sync::Arc;
 
 /// The spatial tiers of C9.3: (world scale `s`, splat budget factor, `over` scale, shadow taps,
 /// lights per object).
@@ -125,6 +128,10 @@ pub struct WorldScene {
     /// its last range was handed over (the cull runs before the frame's uploads), so a layer drawn
     /// at an older count may lack it.
     pub(crate) uploads: u64,
+    /// The camera's snapshot of the world's static geometry, as its owner last replaced it.
+    pub colliders: Option<Arc<Colliders>>,
+    /// The statics each Dynamics world showing this World holds: (workspace, set).
+    pub(crate) statics: Vec<(u8, StaticSet)>,
 }
 
 impl std::fmt::Debug for WorldScene {
@@ -192,8 +199,61 @@ fn same_camera(a: &Camera, b: &Camera) -> bool {
 impl<H: Host> Stage<H> {
     /// Adds a world the Stage can draw (the World workstream's model and meshes); its index.
     pub fn add_world(&mut self, world: World, meshes: Meshes) -> usize {
-        self.spatial.worlds.push(WorldScene { world, meshes, gpu: None, scratch: Default::default(), culled: Default::default(), cmds: Vec::new(), uploads: 0 });
+        self.spatial.worlds.push(WorldScene { world, meshes, gpu: None, scratch: Default::default(), culled: Default::default(), cmds: Vec::new(), uploads: 0, colliders: None, statics: Vec::new() });
         self.spatial.worlds.len() - 1
+    }
+
+    /// The colliders of world `world` (`lince_world::collide::Colliders`: the camera's snapshot of
+    /// its static geometry), which its owner replaces, with a new `version`, whenever that geometry
+    /// changes. A new version brings the Dynamics world of every workspace a spatial view shows it
+    /// in to the World's statics (`scene::statics`): only what changed is sent.
+    pub fn set_colliders(&mut self, world: usize, colliders: Arc<Colliders>) {
+        let Some(scene) = self.spatial.worlds.get_mut(world) else {
+            return;
+        };
+        scene.colliders = Some(colliders);
+        self.sync_statics(world);
+    }
+
+    /// Brings the Dynamics worlds that show World `k` (the workspaces of its spatial views) to its
+    /// statics, each once per colliders' version (the first time whatever the version): what
+    /// appeared or changed is sent, what went is removed. Never per frame.
+    fn sync_statics(&mut self, k: usize) {
+        let mut shown: [Option<u8>; 8] = [None; 8];
+        let mut n = 0;
+        for sv in self.spatial.views.iter().filter(|s| s.world == k) {
+            let Some(ws) = self.shell.views.get(sv.view as usize).map(|v| v.workspace) else {
+                continue;
+            };
+            if n < shown.len() && !shown[..n].contains(&Some(ws)) {
+                shown[n] = Some(ws);
+                n += 1;
+            }
+        }
+        for ws in shown[..n].iter().flatten().copied() {
+            // Dynamics drops what is sent to a world it does not have.
+            self.ensure_world(ws);
+            let Some(scene) = self.spatial.worlds.get_mut(k) else {
+                return;
+            };
+            // Before its owner gave any colliders: a version of its own, so the first ones re-check.
+            let version = scene.colliders.as_ref().map_or(u64::MAX, |c| c.version);
+            let at = match scene.statics.iter().position(|(w, _)| *w == ws) {
+                Some(at) => at,
+                None => {
+                    scene.statics.push((ws, StaticSet::default()));
+                    scene.statics.len() - 1
+                }
+            };
+            let WorldScene { world, meshes, statics, .. } = scene;
+            let set = &mut statics[at].1;
+            if set.version == Some(version) {
+                continue;
+            }
+            let tx = &mut self.links.dyn_cmd;
+            set.sync(lince_wire::WorldId::from(ws), world, meshes, &mut |cmd| tx.send(cmd));
+            set.version = Some(version);
+        }
     }
 
     /// Makes view `view` spatial: it shows world `world` through `camera`, its placements as faces
@@ -222,6 +282,8 @@ impl<H: Host> Stage<H> {
         self.shell.views[view as usize].list_dirty = true;
         self.outputs[o].damage.add_full();
         self.outputs[o].dirty = true;
+        // Its workspace's Dynamics world gets the World's static colliders, once.
+        self.sync_statics(world);
     }
 
     /// The camera of a spatial view (a camera the Program or the input integrated).

@@ -285,6 +285,9 @@ pub struct StageCounters {
     /// Frames scanned out directly: a program's buffer on the primary plane, nothing composed
     /// (P-11).
     pub direct_frames: u64,
+    /// Overlay-only commits: windows on overlay planes showed new buffers, nothing composed
+    /// (P-11, DR-42).
+    pub overlay_frames: u64,
 }
 
 /// What the Stage hands back when it stops.
@@ -1175,6 +1178,7 @@ impl<H: Host> Stage<H> {
         }
         // Program buffers the planes stopped showing at this flip go back to their programs (P-11).
         self.planes_flipped(o);
+        self.overlays_flipped(o, serial, discarded);
         if !discarded {
             self.hit_maps_flipped();
             self.held_back_flipped(o, serial);

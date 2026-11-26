@@ -138,8 +138,8 @@ measurement is an ignored test, run under the measuring lock (07 §4):
 `src/stage/windows.rs`, `src/stage/{gfx,images,capture,spatial}.rs`, `src/surfaces.rs`,
 `shaders/**`, `src/proof/**`, `src/bin/**`, `src/measure/**`, `scripts/**`, the `*_gpu` tests,
 `images_null`, `capture_null`, `held_null`, `explicit_sync_null`, `text_quiet_null`,
-`cursor_null`. Shared files as above: exact-string edits only, commits through a private index
-(`07` §5). Decisions DR-1–DR-41 in [`DECISIONS.md`](DECISIONS.md).
+`cursor_null`, `planes_null`, `spatial_null`. Shared files as above: exact-string edits only,
+commits through a private index (`07` §5). Decisions DR-1–DR-43 in [`DECISIONS.md`](DECISIONS.md).
 
 **Priorities (the owner, 25 November evening):** 60 Hz only for now (not 120 Hz and above);
 programs' windows keep their native performance (`05-staged-plan.md`, "Programs' windows keep their
@@ -173,7 +173,9 @@ program-surface path, program windows in the suite at 60 Hz, then start-up and t
 | **A frame acquires only the program buffers it samples (DR-39):** the windows its views draw, and in a damage-filtered frame only those that meet the damage; all with a capture or a spatial view | `stage/windows.rs` (`frame_foreign_into`), `stage/compose.rs` | New; lavapipe with GPU-assisted validation |
 | **Nothing drawn under an opaque window (DR-40):** the background is cut around opaque windows (`opaque_holes`, `pieces_around`); in a damage-filtered frame what lies below the window covering most of the damage is drawn only around it (`DrawList::filter_each`), so a program-only frame draws the window's quad and a 2 px ring | `stage/compose.rs`, `scene/drawlist.rs` | New; unit tests, lavapipe |
 | **Nested presentation feedback at the light (DR-41):** programs' feedback is sent when the host reports the frame on screen (the parent's `wp_presentation` when nested), not when the parent took it | shared `stage/mod.rs` (`on_presented`), `stage/compose.rs` | New; null suites |
-| **Overlay-only commits, host side (P-11):** `Host::present_overlays` (default `false`; additive) and host-drm's `present_overlays`: the planned overlays and the cursor committed with the primary plane untouched, reported like a frame | shared `host/mod.rs`, `crates/host-drm/src/host/{planes,slot,mod,tests}.rs` | New; host-drm mock test. The Stage side (candidates, damage redirection, the overlay-only path in `compose`) is not built: next steps |
+| **Overlay-only commits, host side (P-11):** `Host::present_overlays` (default `false`; additive) and host-drm's `present_overlays`: the planned overlays and the cursor committed with the primary plane untouched, reported like a frame | shared `host/mod.rs`, `crates/host-drm/src/host/{planes,slot,mod,tests}.rs` | Done; host-drm mock test |
+| **Overlay planes, the Stage side (DR-42):** Video and Game windows (`content_type`) in buffers without alpha offered for overlay planes (bottom view, nothing above meeting them, snapped to whole px); the composed frame leaves them out (no instances, not acquired); their next frames are overlay-only commits (`overlay_step`, no GPU work); a window leaving its overlay is redrawn; buffers held until the host lets them go, given back if a composed frame carrying them is discarded | `stage/compose.rs` (`overlay_candidates`, `plan_overlays`, `overlay_step`, `overlays_presented`, `overlays_flipped`), `stage/windows.rs` (`Planes`, `overlay_buffer`, `damage_in_window`), `stage/capture.rs`, shared `stage/mod.rs` (`StageCounters::overlay_frames`, one call in `on_flip`) | New; `planes_null` with a host that takes overlays; the GPU path (skipped commands) on lavapipe through `overlay_gpu`-style runs is next (no host with planes there) |
+| **Static colliders to Dynamics (DR-43):** the World's slabs and room proxies as boxes, model meshes as triangles (built once per mesh, shared by instances), terrain tiles as height grids; stable ids (object slot; tiles by key, high bit); once per spatial workspace, then the diff at each new `Colliders.version` (`Stage::set_colliders`); the Dynamics world made first | `scene/statics.rs`, `stage/spatial.rs` (`set_colliders`, `sync_statics`), `proof/h2.rs`; shell's `cards.rs` (`ensure_world` made `pub(crate)`, approved) | New; unit tests, `spatial_null` (the H2 world) |
 
 ### Building, testing, measuring
 
@@ -218,6 +220,28 @@ program that draws MS after its callback), `--static-windows N`, `--program-size
 with `MESA_SHADER_CACHE_DISABLE=true LINCE_STAGE_PIPELINE_CACHE=off INTEL_DEBUG=vs,fs`.
 
 ### Figures
+
+**DR-40's refinement, and DR-36/DR-39 by window count** (`measure.sh programs-load statics`, 26
+November 01:37–01:47, **quiet** (no compiler for 30 s), headless 1920×1080 at 60 Hz, measured runs
+in the CPU-weight-1000 scope, load 6.7 → 0.5, package 81–86 °C, the GPU at 350 MHz requested;
+three runs each, interleaved, median [range]; results in `target/next-render/measure/plst-1126/`):
+
+| One 480×270 program, canvas idle (H1 below) | GPU p50 ms alone / beside H1 unpaced | GPU p95 | Fragments | Late per 10 s (loaded) |
+| --- | --- | --- | --- | --- |
+| before DR-40 (`bins/stage-proof-dr37`) | 0.331 [0.329–0.332] / 0.391 [0.378–0.457] | 1.13 / 0.77 | 437 K | 1 [1–4] |
+| DR-40 first (`dr41`) | 0.708 / 0.833 | 2.42 / 1.64 | 145 K | 3 [2–3] |
+| DR-40 refined (178e9ebe, `dr42`) | 0.353 [0.349–0.355] / 0.435 [0.381–0.496] | 1.18 / 0.82 | 302 K | 1 [1–2] |
+
+| Stage CPU ms per program frame at 1 / 10 / 50 windows | 5535fcc6 | DR-36 (7a2aa493) | 178e9ebe |
+| --- | --- | --- | --- |
+| CPU | 0.441 / 0.452 / 0.511 | 0.446 / 0.447 / 0.504 | 0.433 / 0.427 / 0.469 |
+| GPU p95 ms | 1.14 / 1.14 / 1.16 | 1.14 / 1.14 / 1.16 | 0.48 / 0.52 / 0.51 |
+| fence p95 ms | 1.71 / 1.72 / 1.73 | 1.72 / 1.68 / 1.74 | 0.85 / 1.01 / 0.94 |
+
+All at 60 fps with 0–1 late. The refinement removes the first version's vertex cost (the arrows'
+stream drawn per piece of the ring), but a program-only frame is no cheaper than before DR-40:
+the stream lies below the window, so what lies below is drawn once over the whole damage
+(next steps).
 
 **Programs at their own pace, frame callbacks at the flip against with the frame (DR-37)**
 (`measure.sh programs-ab`, 26 November 00:20–00:34, headless 1920×1080 at 60 Hz beside the H1
@@ -276,48 +300,34 @@ Nothing of render's.
 
 ### Next steps, in order
 
-1. **Measure DR-40's refinement and DR-36/DR-39** (queued at 00:52 on 26 November as
-   `measure.sh <out> "programs-load statics"` with the binaries in `target/next-render/bins/`;
-   results, if it ran, in `target/next-render/measure/pl-1126/`, summarised by
-   `/tmp/render-scripts/st-summary.py <dir>` or `summarize.py`) in one hold (each batch fits the
-   20 minutes, quiet wait included): `programs-load` (`LOAD_OLD_BIN=` the binary before DR-40: GPU time,
-   fragments and late frames of a program-only frame alone and beside a competing GPU load) and
-   `statics` (`ST_OLD_BIN=` a release build of 5535fcc6, `ST_MID_BIN=` of 7a2aa493, the binary:
-   1, 10, 50 windows). Release builds of older commits: `git archive <rev> -- Cargo.toml Cargo.lock
-   rust-toolchain.toml .cargo clippy.toml flake.nix flake.lock crates institute/assets/fonts/Lato |
-   tar -x -C /tmp/<dir>`, `touch` its changed sources (the shared target directory judges freshness
-   by mtime: an archive's older files are taken for fresh), build from there with
-   `nix develop <repo>#interface`, copy `release/stage-proof` aside, and check with `strings` that
-   it names the snapshot's path.
-2. **The Compositor reruns** its classified hold and the mpv check on lince-next built from this
-   commit (main asks): the probe's misses should go (DR-40), mpv's late intervals and jitter too
-   (DR-41). Its classifier needs lince-next's real lead (`latch_to_flip_ms`), and after DR-37 a
-   callback arrives before the vblank of its frame.
-3. **P-11, overlay planes, the Stage's side** (the host side is built: `Host::present_overlays`,
-   host-drm's overlay-only commit): candidates are windows whose root surface is a Video or Game
-   (`content_type`), one surface, a latched opaque dmabuf (`Surfaces::direct_buffer`), the
-   placement and the view unrotated, its rectangle on whole device px inside the output, with
-   nothing after its commands in the bottom view's list and nothing in a screen layer meeting that
-   rectangle; offered after the direct candidate, bottom first. A window an overlay takes keeps
-   its pixels out of the composed frame's damage: its surface damage on that output sets an
-   `overlay_due` bit and dirties the output instead; `compose`'s no-damage branch then plans the
-   same windows and calls `present_overlays` (frame callbacks, `plane_holds` for the buffers, as
-   the direct path). A window leaving its overlay damages its rectangle so the composed frame
-   shows its current buffer. Tests: `planes_null` with a host that takes overlays.
+1. **Streams culled to the damage, and nothing below a window that holds it** (the coordinator's
+   choice, 26 November; target: a program-only frame's GPU time below the 0.33 ms it had before
+   DR-40, figures above): in a damage-filtered frame, the arrow and proxy streams draw only the
+   instances whose bounds meet the damage (runs of the stream's instances, bounds from the rows'
+   boxes, capped in number); and when the damage lies wholly inside an opaque window's
+   pixel-snapped box (the px whose centres it covers: a surface quad has hard edges), nothing below
+   it is drawn — the window's own sampling stays where it is. Then `measure.sh programs-load`
+   again (`LOAD_OLD_BIN=bins/stage-proof-dr37`). Release builds of older commits for before-and-after
+   runs: `git archive <rev> -- Cargo.toml Cargo.lock rust-toolchain.toml .cargo clippy.toml
+   flake.nix flake.lock crates institute/assets/fonts/Lato | tar -x -C /tmp/<dir>`, `touch` its
+   changed sources (the shared target directory judges freshness by mtime), build from there with
+   `nix develop <repo>#interface`, copy `release/stage-proof` aside, check with `strings` that it
+   names the snapshot's path.
+2. **The Compositor reruns** its classified hold and the mpv check on lince-next built from 178e9ebe
+   or later (main forwards the results): the probe's misses should go (DR-40), mpv's late intervals
+   and jitter too (DR-41). Its classifier needs lince-next's real lead (`latch_to_flip_ms`), and
+   after DR-37 a callback arrives before the vblank of its frame.
+3. **Overlay planes, what is left** (DR-42): the skipped-command GPU path on lavapipe needs a host
+   with planes there (a headless host that takes overlays, for `overlay_gpu`-style runs); the
+   overlay planes' formats in the program's dmabuf feedback; alpha buffers with an opaque region
+   once host-drm sets the plane's `pixel blend mode` to None for opaque candidates (Seat's).
 4. **Per-output scale and programs' cursors** (queued by main, order agreed through main): the
    Compositor's proposed `SurfaceEvent::WindowOutputs { window, outputs, scale_120 }` (the
-   Compositor's wildcard arm first), and `Stage::set_program_cursor(Surface)` from shell: the
-   cursor plane's image from the surface's buffer and hotspot on the KMS host, `wl_pointer.set_cursor`
-   with our own surface nested.
-5. **Static colliders to Dynamics** (queued by main after the overlays, before 4): beside
-   `Colliders::from_world`, send `DynCmd::SetStatic { world, id, shape }` (D-35) for each loaded
-   spatial workspace: slabs and room proxies as `StaticShape::Box` (the OBBs of `Colliders.boxes`),
-   model instances as `StaticShape::Mesh` (model space, the triangles behind the instance's TriBvh,
-   uniform scale the pose's largest), terrain tiles as `StaticShape::Heights` (one per tile, rows
-   along y, heights along z); one stable `StaticId` per World object and a high-bit range for
-   tiles; `shape: None` when an object goes or hides; once on load, then only what changed at each
-   bump of `Colliders.version`, never per frame; world units, the cards' frame. Tell Dynamics
-   through main when it lands.
+   Compositor's wildcard arm first), and `ProgramCursor::Surface(id)` (shell's
+   `Stage::set_program_cursor`, ad884747): the cursor plane's image from the surface's buffer and
+   hotspot on the KMS host, `wl_pointer.set_cursor` with our own surface nested.
+5. **Static colliders, what is left** (DR-43): the Program's spatial workspaces call
+   `Stage::set_colliders` with the World owner's `Colliders` (the proof's H2 does); Dynamics told.
 6. **The parent's MSC in nested feedback** (DR-41 derives it from the parent's presentation
    times): a field on the nested host's presented event, shell's host.
 7. **CPU per program frame, what is left** (item 2 of the round): reused command buffers are not

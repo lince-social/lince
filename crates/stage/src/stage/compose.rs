@@ -23,6 +23,7 @@
 use super::{MAX_OUTPUTS, OutputState, Stage};
 use crate::geom::IRect;
 use super::gfx::{Gfx, VulkanGfx};
+use super::windows::OnOverlay;
 use crate::gpu::{AcquireWait, FrameEncoder, GpuResult, GridParams, LoadKind, SubmitInfo, Submitted, TargetImage};
 use crate::host::{Host, PresentInfo};
 use crate::measure::{FrameCounts, FrameRec, MissReason};
@@ -45,6 +46,8 @@ use std::sync::atomic::Ordering;
 
 /// Views one output can show at once (main view, previews, HUD: a handful).
 const MAX_VIEWS_PER_OUTPUT: usize = 4;
+/// Windows offered for one output's overlay planes (P-11): display engines have a few.
+const MAX_OVERLAYS: usize = 4;
 
 /// A view's part of a frame, kept between the build and the record steps.
 #[derive(Clone, Copy)]
@@ -400,7 +403,13 @@ impl<H: Host> Stage<H> {
 
         // 6 + 7. No damage and nothing forced: nothing to draw.
         let continuous = self.continuous(o);
-        if self.outputs[o].damage.current.is_empty() && !self.text.has_pending() && !self.surfaces.images.wants_frame(o) && !self.surfaces.captures.wants_frame(o) {
+        let quiet = |s: &Self| s.outputs[o].damage.current.is_empty() && !s.text.has_pending() && !s.surfaces.images.wants_frame(o) && !s.surfaces.captures.wants_frame(o);
+        // Only windows on overlay planes changed: their buffers go to the display alone, nothing is
+        // composed (P-11). If the host cannot take that, their rectangles were damaged: composed.
+        if self.surfaces.planes.overlay_due(o) && quiet(self) && self.overlay_step(o, target_vblank, t_latch, cpu0, &views, continuous) {
+            return;
+        }
+        if quiet(self) {
             // The cursor moved only: commit the cursor plane, render nothing (C4 step 7, C7
             // point 2, P-6). The commit flips like a frame, so there is at most one per refresh.
             if self.cursor_wants_commit(o) {
@@ -533,6 +542,8 @@ impl<H: Host> Stage<H> {
         // through `Stage::take_cursor_update`) still gets it.
         let cursor = if self.host.has_cursor_plane(o) { self.take_cursor_update(o) } else { crate::host::CursorUpdate::Unchanged };
         self.host.present(o, PresentInfo { serial, target_vblank, target: acquired.image, present_wait: recorded.submitted.present_wait }, &recorded.region, cursor);
+        // The windows on its overlay planes ride with it (P-11).
+        self.overlays_presented(o, serial);
         // The frame is on its way: programs shown here may draw their next one now, a whole
         // refresh before the latch that takes it (DR-37).
         self.surfaces_frame_done(o, target_vblank);
@@ -620,16 +631,20 @@ impl<H: Host> Stage<H> {
     #[allow(clippy::too_many_arguments, reason = "the frame's own values, passed down from compose")]
     fn plane_step(&mut self, o: usize, target_vblank: Ns, t_latch: Ns, cpu0: u64, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT], continuous: bool) -> bool {
         self.scanout_hint(o, views);
-        let candidate = self.direct_candidate(o, views);
-        let planned = self.surfaces.planes.planned.get(o).copied().unwrap_or(false);
-        let Some((buffer, src, tearing)) = candidate else {
-            if planned {
-                // Whatever the host planned for the last frame does not hold any more.
-                self.host.plan_planes(o, &[]);
-                self.set_planned(o, false);
-            }
-            return false;
-        };
+        if let Some((buffer, src, tearing)) = self.direct_candidate(o, views)
+            && self.direct_step(o, buffer, src, tearing, target_vblank, t_latch, cpu0, views, continuous)
+        {
+            return true;
+        }
+        // Composed: Video and Game windows the host takes on overlay planes are left out of it.
+        self.plan_overlays(o, views);
+        false
+    }
+
+    /// Direct scan-out of `buffer` (see `plane_step`); `false`, with the plan cleared, when the
+    /// host does not take it now.
+    #[allow(clippy::too_many_arguments, reason = "the frame's own values, passed down from compose")]
+    fn direct_step(&mut self, o: usize, buffer: u64, src: [u32; 4], tearing: bool, target_vblank: Ns, t_latch: Ns, cpu0: u64, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT], continuous: bool) -> bool {
         let plan = {
             let crate::stage::Stage { host, surfaces, .. } = self;
             let Some(desc) = surfaces.dmabuf_desc(buffer) else {
@@ -663,6 +678,11 @@ impl<H: Host> Stage<H> {
         self.surfaces_frame_done(o, target_vblank);
         // The host's plan holds until the next call: a composed frame clears it first.
         self.plane_holds(o, buffer);
+        // The direct commit turned any overlay plane off; the next composed frame redraws all.
+        if let Some(v) = self.surfaces.planes.overlays.get_mut(o) {
+            v.clear();
+        }
+        self.surfaces.planes.set_overlay_due(o, false);
         self.counters.direct_frames += 1;
         self.status.frames[o].fetch_add(1, Ordering::Relaxed);
         // Composed targets missed this frame: the next composed frame redraws all.
@@ -831,6 +851,309 @@ impl<H: Host> Stage<H> {
         let released = self.host.take_released(o);
         if !released.is_empty() {
             self.planes_released(o, released);
+        }
+    }
+
+    /// The windows output `o` could show on overlay planes (P-11), bottom first, each with its
+    /// buffer's source rectangle: a mapped window whose one surface shows a video or a game in a
+    /// buffer without alpha (`Surfaces::overlay_buffer`), drawn by the output's bottom view (flat,
+    /// unrotated, not a screen layer), its placement unrotated, fully opaque and shown, its
+    /// rectangle on the output snapped to whole device px and inside the view; no command after
+    /// its own in that view's list and nothing in a screen layer meets that rectangle (the planes
+    /// show above the composed frame). None while a list is about to be rebuilt, or while a capture
+    /// of the output runs or is carried by its frames (they read the composed image). O(windows +
+    /// the commands above each candidate).
+    fn overlay_candidates(&self, o: usize, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT], out: &mut Vec<(OnOverlay, [u32; 4])>) {
+        out.clear();
+        if self.surfaces.windows.is_empty() || self.surfaces.captures.wants_frame(o) || self.surfaces.captures.captures_output(o) {
+            return;
+        }
+        let mut bottom = None;
+        for (k, vf) in views.iter().enumerate() {
+            let Some(vf) = vf else {
+                continue;
+            };
+            if vf.gpu.flags & view_flags::SPATIAL != 0 || self.shell.views[vf.id as usize].list_dirty {
+                return;
+            }
+            if k == 0 {
+                bottom = Some(vf.id);
+            }
+        }
+        let Some(vi) = bottom.filter(|&v| v < 64) else {
+            return;
+        };
+        let view = &self.shell.views[vi as usize];
+        if view.camera.rot != 0.0 || view.is_overlay() {
+            return;
+        }
+        let (w, h) = (self.outputs[o].desc.width as f64, self.outputs[o].desc.height as f64);
+        let list = &self.lists[vi as usize];
+        let pl = &self.shell.placements;
+        let ppu = view.px_per_unit();
+        let (cx, cy) = (view.target.x0 as f64 + view.target.width() as f64 * 0.5, view.target.y0 as f64 + view.target.height() as f64 * 0.5);
+        // What a command of a list covers on the output, as the damage filter sees it.
+        let meets = |l: &crate::scene::drawlist::DrawList, v: &crate::shell::view::View, j: usize, dst: &IRect| {
+            let owner = l.owner[j];
+            owner == crate::scene::drawlist::OWNER_MANY || v.device_rect(&owner_world_rect(pl, owner, &l.bounds[j]), 2).intersects(dst)
+        };
+        // (position of its command in the list, the window).
+        let mut found: [(usize, OnOverlay, [u32; 4]); MAX_OVERLAYS] = [(0, OnOverlay { window: 0, row: 0, buffer: 0, dst: IRect::default() }, [0; 4]); MAX_OVERLAYS];
+        let mut n = 0;
+        for (wi, win) in self.surfaces.windows.iter().enumerate() {
+            if n == MAX_OVERLAYS {
+                break;
+            }
+            if !win.mapped || win.views & (1 << vi) == 0 || win.tree.len() != 1 {
+                continue;
+            }
+            let ts = win.tree[0];
+            let Some((buffer, src)) = self.surfaces.overlay_buffer(ts.surface, ts.size) else {
+                continue;
+            };
+            let r = win.row as usize;
+            let Some(pose) = pl.resolved.get(r) else {
+                continue;
+            };
+            if pose.is_rotated() || pl.opacity.get(r).is_none_or(|&a| a < 1.0) || pl.flags.get(r).is_some_and(|f| f & crate::shell::placements::pl_flags::HIDDEN != 0) {
+                continue;
+            }
+            // Its surface's rectangle on the output, device px, snapped to whole pixels (at most
+            // half a pixel: what lies under the snapped edge is the plane's, the hole cut for the
+            // window below it lies inside it).
+            let (origin, m0, m1) = crate::shell::placements::frame_of(pose, pl.half_ext[r]);
+            let x0 = origin[0] + (m0[0] * ts.offset[0] + m1[0] * ts.offset[1]) as f64;
+            let y0 = origin[1] + (m0[1] * ts.offset[0] + m1[1] * ts.offset[1]) as f64;
+            let dx0 = ((x0 - view.camera.centre[0]) * ppu + cx).round();
+            let dy0 = ((y0 - view.camera.centre[1]) * ppu + cy).round();
+            let dw = (ts.size[0] as f64 * m0[0] as f64 * ppu).round();
+            let dh = (ts.size[1] as f64 * m1[1] as f64 * ppu).round();
+            let t = view.target;
+            let inside = dw >= 1.0 && dh >= 1.0 && dx0 >= (t.x0 as f64).max(0.0) && dy0 >= (t.y0 as f64).max(0.0) && dx0 + dw <= (t.x1 as f64).min(w) && dy0 + dh <= (t.y1 as f64).min(h);
+            if !inside {
+                // Also false for anything not finite.
+                continue;
+            }
+            let dst = IRect { x0: dx0 as i32, y0: dy0 as i32, x1: (dx0 + dw) as i32, y1: (dy0 + dh) as i32 };
+            let Some(at) = list.owner.iter().rposition(|&ow| ow == win.row) else {
+                continue;
+            };
+            if (at + 1..list.cmds.len()).any(|j| meets(list, view, j, &dst)) {
+                continue;
+            }
+            let layered = views.iter().skip(1).flatten().any(|vf| {
+                let l = &self.lists[vf.id as usize];
+                let v = &self.shell.views[vf.id as usize];
+                (0..l.cmds.len()).any(|j| meets(l, v, j, &dst))
+            });
+            if layered {
+                continue;
+            }
+            found[n] = (at, OnOverlay { window: wi as u32, row: win.row, buffer, dst }, src);
+            n += 1;
+        }
+        found[..n].sort_unstable_by_key(|f| f.0);
+        out.extend(found[..n].iter().map(|f| (f.1, f.2)));
+    }
+
+    /// Asks the host which of `cands` its overlay planes take for output `o`'s next commit. `None`,
+    /// with the plan cleared, when it would scan one out directly instead (a window that covers
+    /// the output belongs to `direct_step`) or no candidate can be offered.
+    fn plan_overlay_candidates(&mut self, o: usize, cands: &[(OnOverlay, [u32; 4])]) -> Option<crate::host::PlanePlan> {
+        let plan = {
+            let Stage { host, surfaces, .. } = self;
+            let mut each = cands.iter().filter_map(|(c, src)| {
+                surfaces.dmabuf_desc(c.buffer).map(|dmabuf| crate::host::PlaneCandidate { buffer: c.buffer, dmabuf, src: *src, dst: [c.dst.x0, c.dst.y0, c.dst.width(), c.dst.height()], opaque: true, tearing: false })
+            });
+            each.next().map(|first| {
+                // No allocation per frame: the candidates in a fixed array.
+                let mut list = [first; MAX_OVERLAYS];
+                let mut n = 1;
+                for c in each.take(MAX_OVERLAYS - 1) {
+                    list[n] = c;
+                    n += 1;
+                }
+                host.plan_planes(o, &list[..n])
+            })
+        };
+        match plan {
+            Some(plan) if plan.direct.is_none() => {
+                self.set_planned(o, true);
+                Some(plan)
+            }
+            _ => {
+                self.host.plan_planes(o, &[]);
+                self.set_planned(o, false);
+                None
+            }
+        }
+    }
+
+    /// The overlay part of the plane step for a composed frame of output `o` (P-11): the host is
+    /// asked to take the overlay candidates; the windows it takes are left out of this frame and
+    /// their next buffers go out alone (`overlay_step`). A window that leaves its overlay, or moves
+    /// on it, is damaged where the plane showed it, so this frame draws what is there now.
+    fn plan_overlays(&mut self, o: usize, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT]) {
+        let planes = &mut self.surfaces.planes;
+        if planes.overlays.len() <= o {
+            planes.overlays.resize_with(o + 1, Vec::new);
+        }
+        let mut cands = std::mem::take(&mut planes.candidates);
+        let mut was = std::mem::take(&mut planes.overlays[o]);
+        self.overlay_candidates(o, views, &mut cands);
+        let mut now = std::mem::take(&mut self.surfaces.planes.overlays_spare);
+        now.clear();
+        if cands.is_empty() {
+            if self.surfaces.planes.planned.get(o).copied().unwrap_or(false) {
+                // Whatever the host planned for the last frame does not hold any more.
+                self.host.plan_planes(o, &[]);
+                self.set_planned(o, false);
+            }
+        } else if let Some(plan) = self.plan_overlay_candidates(o, &cands) {
+            now.extend(cands.iter().map(|c| c.0).filter(|c| plan.overlays.iter().any(|&(b, _)| b == c.buffer)));
+        }
+        for u in &was {
+            if !now.iter().any(|n| n.window == u.window && n.dst == u.dst) {
+                let rank = self.shell.placements.z_rank.get(u.row as usize).copied().unwrap_or(0);
+                self.outputs[o].damage.add(u.dst, rank);
+            }
+        }
+        was.clear();
+        let planes = &mut self.surfaces.planes;
+        planes.overlays[o] = now;
+        planes.overlays_spare = was;
+        planes.candidates = cands;
+        planes.set_overlay_due(o, false);
+    }
+
+    /// An overlay-only frame of output `o` (P-11): the windows on its overlay planes latched new
+    /// buffers and nothing else changed. The same windows must still qualify where they were and
+    /// the host must take them all; their buffers then go to the display with the primary plane
+    /// untouched: nothing is composed and the GPU does nothing. Otherwise their rectangles are
+    /// damaged and the frame is composed, which plans the overlays again. Returns whether the
+    /// frame went out.
+    #[allow(clippy::too_many_arguments, reason = "the frame's own values, passed down from compose")]
+    fn overlay_step(&mut self, o: usize, target_vblank: Ns, t_latch: Ns, cpu0: u64, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT], continuous: bool) -> bool {
+        self.surfaces.planes.set_overlay_due(o, false);
+        let mut cands = std::mem::take(&mut self.surfaces.planes.candidates);
+        self.overlay_candidates(o, views, &mut cands);
+        let was = self.surfaces.planes.overlays.get(o).map_or(&[][..], |v| v.as_slice());
+        let same = !was.is_empty() && cands.len() == was.len() && cands.iter().zip(was).all(|((c, _), u)| c.window == u.window && c.dst == u.dst);
+        let taken = same && self.plan_overlay_candidates(o, &cands).is_some_and(|plan| cands.iter().all(|(c, _)| plan.overlays.iter().any(|&(b, _)| b == c.buffer)));
+        let serial = self.serial + 1;
+        let told = self.seat.cursor_sent.get(o).copied().unwrap_or_default();
+        let went = taken && {
+            let cursor = if self.host.has_cursor_plane(o) { self.take_cursor_update(o) } else { crate::host::CursorUpdate::Unchanged };
+            self.host.present_overlays(o, serial, target_vblank, cursor)
+        };
+        if !went {
+            if taken && let Some(s) = self.seat.cursor_sent.get_mut(o) {
+                *s = told;
+            }
+            // Composed instead: the windows' new pixels are drawn (or planned again) there.
+            if let Some(v) = self.surfaces.planes.overlays.get(o) {
+                for u in v {
+                    let rank = self.shell.placements.z_rank.get(u.row as usize).copied().unwrap_or(0);
+                    self.outputs[o].damage.add(u.dst, rank);
+                }
+            }
+            self.surfaces.planes.candidates = cands;
+            return false;
+        }
+        let t_committed = now_ns();
+        self.serial = serial;
+        // The programs' next frames may be drawn now (DR-37).
+        self.surfaces_frame_done(o, target_vblank);
+        for (c, _) in &cands {
+            self.plane_holds(o, c.buffer);
+        }
+        if let Some(v) = self.surfaces.planes.overlays.get_mut(o) {
+            for (u, (c, _)) in v.iter_mut().zip(&cands) {
+                u.buffer = c.buffer;
+            }
+        }
+        self.surfaces.planes.candidates = cands;
+        self.counters.overlay_frames += 1;
+        self.status.frames[o].fetch_add(1, Ordering::Relaxed);
+        let out = &mut self.outputs[o];
+        if let ClockState::Armed { latch, target, .. } = out.clock.state {
+            out.clock.state = ClockState::Armed { latch, target, class: FrameClass::Partial };
+        }
+        out.last_class = FrameClass::Partial;
+        let action = out.clock.frame_submitted(continuous);
+        set_timer(&out.timer, action);
+        self.status.idle[o].store(false, Ordering::Relaxed);
+        let cpu_ns = (thread_cpu_ns() - cpu0).min(u32::MAX as u64) as u32;
+        let out = &mut self.outputs[o];
+        out.recs.push(FrameRec {
+            output: o as u8,
+            serial,
+            covers_input: self.covers_input,
+            covers_turn: self.covers_turn,
+            target_vblank,
+            class: FrameClass::Partial as u8,
+            tier: 0,
+            target_age: 0,
+            t_latch,
+            t_built: t_committed,
+            t_recorded: t_committed,
+            t_submitted: t_committed,
+            t_committed,
+            // Nothing for the GPU: the buffers were complete when they were latched (K2).
+            t_gpu_done: t_committed,
+            t_flip: 0,
+            t_presented: 0,
+            gpu_ns: [0; 6],
+            gpu_total_ns: 0,
+            fragments: 0,
+            cpu_ns,
+            n: FrameCounts { passes: 0, ..FrameCounts::default() },
+            late: false,
+            why: MissReason::None,
+        });
+        true
+    }
+
+    /// Composed frame `serial` of output `o` went to the host with its plan's overlays (P-11):
+    /// their buffers are held from now until the host gives them up. Those no earlier commit put on
+    /// a plane are remembered with the frame: if it is discarded, nothing showed them.
+    fn overlays_presented(&mut self, o: usize, serial: u64) {
+        let Some(v) = self.surfaces.planes.overlays.get(o).filter(|v| !v.is_empty()) else {
+            return;
+        };
+        let bit = 1u32.checked_shl(o as u32).unwrap_or(0);
+        let mut buffers = [0u64; MAX_OVERLAYS];
+        let n = v.len().min(MAX_OVERLAYS);
+        for (b, u) in buffers.iter_mut().zip(v.iter()) {
+            *b = u.buffer;
+        }
+        for &b in &buffers[..n] {
+            if self.surfaces.planes.held.get(&b).is_none_or(|m| m & bit == 0) {
+                self.surfaces.planes.overlay_flight.push((o, serial, b));
+            }
+            self.plane_holds(o, b);
+        }
+    }
+
+    /// Output `o`'s frame `serial` flipped, or was `discarded` (P-11): the overlay buffers that
+    /// frame first put on a plane are the host's to give back after a flip; after a discard the
+    /// display never showed them, so they go back now (or once nothing else holds them).
+    pub(crate) fn overlays_flipped(&mut self, o: usize, serial: u64, discarded: bool) {
+        if self.surfaces.planes.overlay_flight.is_empty() {
+            return;
+        }
+        let mut gone = Vec::new();
+        self.surfaces.planes.overlay_flight.retain(|&(out, s, b)| {
+            if out != o || s > serial {
+                return true;
+            }
+            if discarded && s == serial {
+                gone.push(b);
+            }
+            false
+        });
+        if !gone.is_empty() {
+            self.planes_released(o, gone);
         }
     }
 
@@ -1328,6 +1651,16 @@ impl<H: Host> Stage<H> {
             hole_count[k] = opaque_holes(view, 1 << vf.id, &surfaces.windows, &shell.placements, &mut holes[k]);
             cover[k] = holes[k][..hole_count[k]].iter().copied().filter(|(h, _)| h.intersects(&damage_box)).max_by_key(|(h, _)| h.intersect(&damage_box).area());
         }
+        // Windows on overlay planes (P-11): the display shows their buffers above this frame, so
+        // their commands draw nothing (no instances) and their buffers are not taken from their
+        // programs. Only the bottom view draws them (`overlay_candidates`).
+        let mut skip_rows = [Row::MAX; MAX_OVERLAYS];
+        let mut skip_count = 0;
+        for (r, u) in skip_rows.iter_mut().zip(surfaces.planes.overlays.get(o).map_or(&[][..], |v| v.as_slice())) {
+            *r = u.row;
+            skip_count += 1;
+        }
+        let skip_rows = &skip_rows[..skip_count];
         // Where the covering window's commands begin in each view's damage-filtered subset, and
         // whether a stream (arrows, proxies: many items in one command) lies below it.
         let mut split: [Option<usize>; MAX_VIEWS_PER_OUTPUT] = [None; MAX_VIEWS_PER_OUTPUT];
@@ -1355,6 +1688,8 @@ impl<H: Host> Stage<H> {
                 cmd_scratch.resize(at + list.cmds.len(), DrawCmd::default());
                 let cover_row = cover[k].map(|(_, row)| row);
                 let (first, streams) = (&mut split[k], &mut stream_below[k]);
+                let mut skipped = [usize::MAX; MAX_OVERLAYS];
+                let mut skip_n = 0;
                 let kept = list.filter_each(&region, &shell.views[vf.id as usize], &shell.placements, &mut cmd_scratch[at..], |i, owner| {
                     if first.is_none() {
                         if Some(owner) == cover_row {
@@ -1363,11 +1698,30 @@ impl<H: Host> Stage<H> {
                             *streams = true;
                         }
                     }
+                    if skip_n < MAX_OVERLAYS && skip_rows.contains(&owner) {
+                        skipped[skip_n] = i;
+                        skip_n += 1;
+                    }
                 });
                 cmd_scratch.truncate(at + kept);
+                for &i in &skipped[..skip_n] {
+                    cmd_scratch[at + i].instance_count = 0;
+                }
                 filtered_at[k] = Some(at);
                 total_prims += cmd_scratch[at..].iter().map(|c| c.instance_count as u64).sum::<u64>();
                 (enc.staging().push_pod(&cmd_scratch[at..], 16)?, kept as u32)
+            } else if !skip_rows.is_empty() && !spatial_view && list.owner.iter().any(|ow| skip_rows.contains(ow)) {
+                // The whole list but the windows on overlay planes.
+                let at = cmd_scratch.len();
+                cmd_scratch.extend_from_slice(&list.cmds);
+                for (c, ow) in cmd_scratch[at..].iter_mut().zip(&list.owner) {
+                    if skip_rows.contains(ow) {
+                        c.instance_count = 0;
+                    }
+                }
+                filtered_at[k] = Some(at);
+                total_prims += cmd_scratch[at..].iter().map(|c| c.instance_count as u64).sum::<u64>();
+                (enc.staging().push_pod(&cmd_scratch[at..], 16)?, list.cmds.len() as u32)
             } else {
                 total_prims += list.prims;
                 (enc.staging().push_pod(&list.cmds, 16)?, list.cmds.len() as u32)
@@ -1385,7 +1739,7 @@ impl<H: Host> Stage<H> {
         {
             let (pl, shell_views) = (&shell.placements, &shell.views);
             surfaces.frame_foreign_into(&mut foreign, all, view_bits, |win| {
-                !partial || views.iter().flatten().any(|vf| vf.id < 64 && win.views & (1 << vf.id) != 0 && region.intersects(&shell_views[vf.id as usize].device_rect(&owner_world_rect(pl, win.row, &win.bounds), 2)))
+                !skip_rows.contains(&win.row) && (!partial || views.iter().flatten().any(|vf| vf.id < 64 && win.views & (1 << vf.id) != 0 && region.intersects(&shell_views[vf.id as usize].device_rect(&owner_world_rect(pl, win.row, &win.bounds), 2))))
             });
         }
         if let Err(e) = surfaces.record_uploads(&mut enc, serial, &foreign) {

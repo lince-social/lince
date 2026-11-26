@@ -401,7 +401,7 @@ impl<H: Host> Stage<H> {
 
     /// Makes the Dynamics world of `workspace` once: physics on, the defaults (the Program may
     /// set its own with [`Stage::set_world_settings`]).
-    fn ensure_world(&mut self, workspace: u8) -> WorldId {
+    pub(crate) fn ensure_world(&mut self, workspace: u8) -> WorldId {
         let i = workspace as usize;
         if self.cards.worlds.len() <= i {
             self.cards.worlds.resize(i + 1, false);

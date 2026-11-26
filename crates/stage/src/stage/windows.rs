@@ -352,6 +352,48 @@ pub(crate) struct Planes {
     pub deferred_points: Vec<(u64, SyncPoint)>,
     /// Per output: the surface told it covers the output (`SurfaceEvent::Scanout`).
     pub scanout_hint: Vec<Option<u64>>,
+    /// Per output: the windows its overlay planes show since the last plan, bottom first. The
+    /// composed frame leaves them out; their surface damage makes an overlay-only commit instead.
+    pub overlays: Vec<Vec<OnOverlay>>,
+    /// Per output: a window on an overlay plane latched new pixels: the overlays alone are
+    /// committed (`Host::present_overlays`) when nothing else changed.
+    pub overlay_due: Vec<bool>,
+    /// Buffers a composed frame in flight was the first to put on an overlay plane: (output,
+    /// serial, buffer). They are held from the plan on; if that frame is discarded the display
+    /// never showed them and the host never gives them back, so the Stage does.
+    pub overlay_flight: Vec<(usize, u64, u64)>,
+    /// The frame's overlay candidates, and the previous plan's list (kept for their capacity: no
+    /// allocation per frame).
+    pub candidates: Vec<(OnOverlay, [u32; 4])>,
+    pub overlays_spare: Vec<OnOverlay>,
+}
+
+/// A program window on an overlay plane of an output (P-11).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct OnOverlay {
+    pub window: u32,
+    pub row: Row,
+    pub buffer: u64,
+    /// Where it lands, output device px.
+    pub dst: crate::geom::IRect,
+}
+
+impl Planes {
+    /// Whether the window at placement `row` is on an overlay plane of output `o`.
+    pub(crate) fn on_overlay(&self, o: usize, row: Row) -> bool {
+        self.overlays.get(o).is_some_and(|v| v.iter().any(|u| u.row == row))
+    }
+
+    pub(crate) fn set_overlay_due(&mut self, o: usize, due: bool) {
+        if self.overlay_due.len() <= o {
+            self.overlay_due.resize(o + 1, false);
+        }
+        self.overlay_due[o] = due;
+    }
+
+    pub(crate) fn overlay_due(&self, o: usize) -> bool {
+        self.overlay_due.get(o).copied().unwrap_or(false)
+    }
 }
 
 impl Surfaces {
@@ -381,6 +423,21 @@ impl Surfaces {
         let src = s.view.plane_source(b.size)?;
         let opaque = matches!(desc.fourcc, drm_format::XRGB8888 | drm_format::XBGR8888) || self.region_covers(surface, size);
         Some((buffer, src, opaque))
+    }
+
+    /// The dmabuf surface `surface` shows now and its source rectangle, when it may go on an
+    /// overlay plane (P-11): what `direct_buffer` allows, its program said it shows a video or a
+    /// game (`wp_content_type_v1`), and its format has no alpha. An overlay plane blends the alpha
+    /// channel of its buffer over what the primary shows below it, and the composed frame leaves
+    /// that out; a program's opaque region over a buffer with alpha does not make its alpha 1.
+    pub(crate) fn overlay_buffer(&self, surface: u64, size: [f32; 2]) -> Option<(u64, [u32; 4])> {
+        let s = self.surfaces.get(&surface)?;
+        if !matches!(s.content_type, ContentType::Video | ContentType::Game) {
+            return None;
+        }
+        let (buffer, src, _) = self.direct_buffer(surface, size)?;
+        let desc = self.dmabuf_desc(buffer)?;
+        drm_format::info(desc.fourcc).is_some_and(|(_, no_alpha)| no_alpha).then_some((buffer, src))
     }
 
     /// Whether surface `surface`'s program accepts tearing (`presentation_hint` Async).
@@ -1723,7 +1780,15 @@ impl<H: Host> Stage<H> {
         };
         for &v in &ws.shown_by {
             let view = &self.shell.views[v as usize];
-            let out = &mut self.outputs[view.output as usize];
+            let o = view.output as usize;
+            // A window on an overlay plane of this output shows its new pixels there: the overlays
+            // alone are committed, nothing is composed for it (P-11).
+            if self.surfaces.planes.on_overlay(o, row) {
+                self.surfaces.planes.set_overlay_due(o, true);
+                self.outputs[o].dirty = true;
+                continue;
+            }
+            let out = &mut self.outputs[o];
             out.damage.add(view.device_rect(&world, pad).intersect(&view.target), rank);
             out.dirty = true;
         }

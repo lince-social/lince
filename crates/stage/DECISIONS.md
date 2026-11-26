@@ -1908,8 +1908,11 @@ differently from what it says; **interim** something that stands in until a late
     needs a timeline identity from the Compositor (syncobj files share one anonymous inode).
     The acquire barriers still name every shown dmabuf texture each frame (O(windows) on the
     GPU side), not only those this output samples.
-  - Not measured yet: `measure.sh statics` with OLD_BIN = the binary before (1, 10, 50 windows).
-    `surfaces_gpu` on lavapipe first (the upload path's iteration changed, not its commands).
+  - **Measured** (`measure.sh statics`, 26 November 01:37–01:47, quiet, three runs, median): the
+    Stage's CPU per program frame beside 1, 10 and 50 windows was 0.441, 0.452 and 0.511 ms before
+    (5535fcc6), 0.446, 0.447 and 0.504 with this alone (7a2aa493), and 0.433, 0.427 and 0.469 with
+    DR-37–DR-41 (178e9ebe): the growth from 1 to 50 windows halved (+0.070 → +0.036 ms), DR-39's
+    share; the GPU's p95 went from 1.14 to 0.48–0.52 ms and the fence's p95 from 1.7 to 0.85–1.0 ms.
   - Tests: the surface suites unchanged (`surfaces_null`, `fifo_null`, `planes_null`,
     `occlusion_null`, `capture_null`, `explicit_sync_null`, `frames_null`, `host_null`).
 
@@ -2019,6 +2022,14 @@ differently from what it says; **interim** something that stands in until a late
   - Tests: unit tests of `subtract` and `pieces_around`; lavapipe with GPU-assisted validation
     (`program`, idle, panned and with still windows; pictures compared with the run before).
     Figures in HANDOFF.md (`measure.sh programs-load`, `statics`).
+  - **Measured** (`measure.sh programs-load`, 26 November 01:37–01:47, quiet, three runs, median;
+    one 480 × 270 program over the idle H1 canvas, alone and beside a back-to-back H1): GPU p50
+    0.331 and 0.391 ms before DR-40, 0.708 and 0.833 with its first version, 0.353 and 0.435 with
+    the refinement; fragments 437 K, 145 K, 302 K. The refinement removes the first version's cost
+    but a program-only frame is no cheaper than before: the arrows' stream lies below the window,
+    so what lies below is drawn once over the whole damage. Next: streams culled to the damage and
+    nothing below a window whose pixel-snapped box holds the damage (HANDOFF, the coordinator's
+    choice).
 
 - **DR-41 — Programs' presentation feedback reports the light, also when nested** (the
   Compositor's FIFO check of 25 November, 23:38–23:41: mpv inside lince-next at 60.1 fps with
@@ -2037,6 +2048,79 @@ differently from what it says; **interim** something that stands in until a late
     (it needs a field on the nested host's event, shell's).
   - Tests: the null suites (feedback at the flip there, unchanged); the Compositor's mpv check to
     rerun.
+
+- **DR-42 — Overlay planes, the Stage's side (P-11): a video or a game in a window goes on an
+  overlay plane, and its frames go to the display alone** (DR-31's "not built yet"; the host side,
+  `Host::present_overlays`, came with DR-41's commit).
+  - **Candidates** (`compose::overlay_candidates`, O(windows + the commands above each candidate),
+    at most four, bottom first): a mapped window whose one surface's program says it shows a video
+    or a game (`wp_content_type_v1`) in a latched dmabuf without alpha (`Surfaces::overlay_buffer`:
+    XRGB/XBGR; untransformed, not y-inverted, cropped to whole pixels as for direct scan-out),
+    drawn by the output's bottom view (flat, unrotated, not a screen layer), its placement
+    unrotated, fully opaque and shown, its rectangle on the output inside the view. No command
+    after the window's own in the bottom view's list, and nothing in any screen layer, may meet
+    that rectangle (grown by 2 px, as the damage filter sees commands; a stream command counts as
+    meeting it): the planes show above the composed frame. None while a list is about to be
+    rebuilt, while a capture of the output runs or one is carried by its frames (they read the
+    composed image), or with a spatial view.
+  - **Snapped to whole pixels.** A window at a fractional position goes on the plane at the
+    nearest pixel (at most half a pixel off). The hole DR-40 cuts for it (rounded inwards) always
+    lies inside the snapped rectangle, so no pixel the composed frame leaves out is left uncovered.
+  - **Alpha formats are not offered**, even with an opaque region over the buffer: an overlay plane
+    blends the buffer's alpha over what the primary shows below it, and the composed frame leaves
+    that out; a program's opaque region does not make its alpha 1 (Vulkan's opaque swapchains may
+    hold any alpha). Offering them needs the plane's `pixel blend mode` set to None for opaque
+    candidates (host-drm's `plane_rect` sets none), an item for the Seat workstream.
+  - **The composed frame** (`plane_step` → `plan_overlays`, when nothing is scanned out directly)
+    asks the host for the candidates; the windows it takes are left out: their commands are staged
+    with no instances (a full frame copies its list for that) and their buffers are not taken from
+    their programs (`frame_foreign_into`). The commit carries the overlays. A window that leaves
+    its overlay, or moves on it, is damaged where the plane showed it, so the same frame draws
+    what is there now. A plan the host would scan out directly is refused here (that is
+    `direct_step`'s).
+  - **An overlay-only frame** (`overlay_step`): a window on an overlay plane latched new pixels
+    (`damage_in_window` sets `overlay_due` for its output instead of damaging it) and nothing else
+    changed: the same windows must still qualify where they were and the host must take them all;
+    `present_overlays` commits their buffers with the primary plane untouched — nothing composed,
+    no GPU work, a frame record with no passes (`StageCounters::overlay_frames`), frame callbacks
+    with the commit (DR-37), feedback at its flip. Otherwise the windows' rectangles are damaged
+    and the frame is composed, which plans them again.
+  - **Buffers.** A buffer is held from the plan that puts it on a plane until the host gives it up
+    after the flip that replaced it (as DR-31's). A composed frame's overlays are committed only
+    when its GPU work is done, so a buffer it was the first to plan is remembered with the frame
+    (`overlay_flight`); if the frame is discarded the display never showed it and no host reports
+    it, so the Stage lets it go then (`overlays_flipped`, called from `on_flip`).
+  - Not done: the overlay planes' formats in the program's dmabuf feedback (a scan-out tranche per
+    overlay, so a video decoder can allocate what the plane takes); YUV buffers (the Stage samples
+    RGB only); a window under a stream command (the arrows, the proxies) is composed.
+  - Tests: `planes_null` (a video window on an overlay, its next frames committed alone with
+    nothing composed, buffers given back after the display let them go, frame callbacks each
+    frame; no video, alpha, or a host without overlay planes: composed; a window mapped above it
+    over its rectangle takes it off its overlay, one elsewhere does not, and it returns when that
+    window goes); host-drm's mocks for the host side.
+
+- **DR-43 — The static colliders of a spatial world go to Dynamics** (Dynamics' D-31 and D-35:
+  the Stage holds World's model, so it is the sender; `scene::statics`, `stage::spatial`).
+  - **What:** each World object as Dynamics' `StaticShape`: slabs and room proxies as oriented
+    boxes (a unit box under the pose about its mesh's centre, as `Colliders::from_world`); model
+    meshes as their finest level's triangles in model space under the pose, its scale the pose's
+    largest (uniform); terrain tiles as height grids from their 65 × 65 vertices (rows along y,
+    heights along z; a turned or scaled tile is skipped). Shader meshes and splat clouds have none.
+  - **Ids are stable:** a World object's slot; a terrain tile's key with the high bit set
+    (`tile_id`), so a tile rebuilt under another slot keeps its id.
+  - **When:** once when a view becomes spatial (`set_spatial`) for its workspace's Dynamics world,
+    then at each new `Colliders.version` (`Stage::set_colliders(world, Arc<Colliders>)`, the
+    owner's snapshot of the static geometry, kept for the camera's collision), never per frame.
+    Each sync diffs against what that Dynamics world holds: what appeared or changed is sent with
+    its shape, what went, hid or can no longer be built with `None`. O(objects) per sync.
+  - **Each mesh once:** a mesh's vertices and triangles are built once (keyed by its id and arena
+    ranges, so a reused id is told apart) and shared by every instance (the same `Arc`s); an
+    unchanged shape is not sent again (equal values, the same arcs).
+  - **The Dynamics world is made first** (`Stage::ensure_world`, shell's, made `pub(crate)` with
+    the coordinator's approval): Dynamics drops commands for a world it does not have.
+  - Tests: `scene::statics` (everything once, then nothing; a moved model, a hidden slab and a
+    removed proxy are exactly three commands; two instances share one mesh; tile ids distinct and
+    apart from object ids).
 
 ## Design issues found
 

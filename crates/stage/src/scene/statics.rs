@@ -1,0 +1,310 @@
+//! Static colliders of a spatial world for Dynamics (Dynamics' D-31 and D-35; render's queue):
+//! the World model's slabs and room proxies as oriented boxes, its model meshes as triangles under
+//! a pose, its terrain tiles as height grids. Cards collide with them; they never move.
+//!
+//! One [`StaticSet`] per pair of a Dynamics world (a workspace a spatial view shows) and a World.
+//! It sends everything once when the pair is made, then, when the World's owner replaces its
+//! colliders (a new `Colliders.version`), only what changed, never per frame: what appears or
+//! changes goes with its shape, what goes, hides or can no longer be built with `None`.
+//!
+//! - **Ids are stable:** a World object's slot; a terrain tile's key in a range of its own (the high
+//!   bit set), so a tile rebuilt under a new slot keeps its id.
+//! - **A mesh's triangles are built once** per World mesh and shared by every instance of it (the
+//!   same `Arc`s in each shape), and a shape that did not change is not sent again.
+//! - **World units, the cards' frame:** the World's own coordinates, as the faces of the cards.
+
+use lince_wire::dynamics::{DynCmd, Pose, StaticId, StaticShape, WorldId};
+use lince_world::mesh::{MeshId, Meshes};
+use lince_world::terrain::{GRID, STEP};
+use lince_world::world::{Object, ObjectId, ObjectKind, World};
+use std::collections::HashMap;
+use std::sync::Arc;
+
+/// Ids of terrain tiles: the high bit set, the tile's key below it.
+pub const TILE_IDS: StaticId = 1 << 63;
+
+/// The id of terrain tile `key` (keys within ±2³⁰ tiles are distinct).
+pub fn tile_id(key: (i32, i32)) -> StaticId {
+    TILE_IDS | (u64::from(key.0 as u32 & 0x7FFF_FFFF) << 32) | u64::from(key.1 as u32)
+}
+
+/// The id of World object `id`.
+pub fn object_id(id: ObjectId) -> StaticId {
+    u64::from(id.0)
+}
+
+/// What a mesh's arcs were built from: its id and its ranges in the arena (an id the arena reuses
+/// for another mesh is told apart by them).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct MeshKey {
+    id: MeshId,
+    vertices: (u32, u32),
+    indices: (u32, u32),
+}
+
+/// Model-space vertices and triangles of one World mesh, shared by every instance.
+type MeshArcs = (Arc<[[f32; 3]]>, Arc<[[u32; 3]]>);
+
+/// What one sync did.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SyncCounts {
+    /// Shapes sent (new or changed).
+    pub set: u32,
+    /// `None` sent (gone, hidden, no longer buildable).
+    pub removed: u32,
+    /// Meshes and grids built (the rest were reused).
+    pub built: u32,
+}
+
+/// The statics one Dynamics world holds from one World, and the shared arcs behind them.
+#[derive(Debug, Default)]
+pub struct StaticSet {
+    sent: HashMap<StaticId, Arc<StaticShape>>,
+    meshes: HashMap<MeshKey, MeshArcs>,
+    heights: HashMap<MeshKey, Arc<[f32]>>,
+    /// The colliders' version this set was last brought to; `None` before its first sync.
+    pub version: Option<u64>,
+}
+
+impl StaticSet {
+    /// How many statics Dynamics holds from this set.
+    pub fn len(&self) -> usize {
+        self.sent.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.sent.is_empty()
+    }
+
+    /// Brings Dynamics world `world` to the statics of `w`: sends what appeared or changed and
+    /// `None` for what went. O(objects), plus the triangles of meshes not seen before. Call it once
+    /// when the pair is made and at each new colliders' version, never per frame.
+    pub fn sync(&mut self, world: WorldId, w: &World, meshes: &Meshes, send: &mut impl FnMut(DynCmd)) -> SyncCounts {
+        let mut counts = SyncCounts::default();
+        let mut seen: HashMap<StaticId, ()> = HashMap::with_capacity(self.sent.len());
+        let mut used_meshes: Vec<MeshKey> = Vec::new();
+        for (id, o) in w.objects() {
+            let Some((sid, shape)) = self.shape_of(id, o, meshes, &mut used_meshes, &mut counts) else {
+                continue;
+            };
+            if !shape.is_valid() || seen.insert(sid, ()).is_some() {
+                continue;
+            }
+            if self.sent.get(&sid).is_some_and(|old| same_shape(old, &shape)) {
+                continue;
+            }
+            let shape = Arc::new(shape);
+            self.sent.insert(sid, shape.clone());
+            send(DynCmd::SetStatic { world, id: sid, shape: Some(shape) });
+            counts.set += 1;
+        }
+        let mut gone: Vec<StaticId> = self.sent.keys().filter(|k| !seen.contains_key(k)).copied().collect();
+        gone.sort_unstable();
+        for sid in gone {
+            self.sent.remove(&sid);
+            send(DynCmd::SetStatic { world, id: sid, shape: None });
+            counts.removed += 1;
+        }
+        // Arcs no shape uses any more go (Dynamics keeps its own while it holds the shapes).
+        self.meshes.retain(|k, _| used_meshes.contains(k));
+        self.heights.retain(|k, _| used_meshes.contains(k));
+        counts
+    }
+
+    /// The static of one World object, if it has one: its id and shape.
+    fn shape_of(&mut self, id: ObjectId, o: &Object, meshes: &Meshes, used: &mut Vec<MeshKey>, counts: &mut SyncCounts) -> Option<(StaticId, StaticShape)> {
+        if o.hidden {
+            return None;
+        }
+        let rot = [o.pose.rot.x, o.pose.rot.y, o.pose.rot.z, o.pose.rot.w];
+        match o.kind {
+            ObjectKind::Slab | ObjectKind::RoomProxy => {
+                // A unit box under its pose, about its mesh's centre (as `Colliders::from_world`).
+                let centre = meshes.get(o.mesh).map_or(lince_world::math::Vec3::ZERO, |m| m.bounds.centre);
+                let c = o.pose.apply(centre);
+                let half = o.pose.scale.abs() * 0.5;
+                Some((object_id(id), StaticShape::Box { centre: [c.x, c.y, c.z], rot, half: [half.x, half.y, half.z] }))
+            }
+            ObjectKind::Model => {
+                let (key, mesh) = mesh_key(meshes, o.mesh)?;
+                if mesh.terrain {
+                    return None;
+                }
+                if !used.contains(&key) {
+                    used.push(key);
+                }
+                let (vertices, triangles) = match self.meshes.get(&key) {
+                    Some(arcs) => arcs.clone(),
+                    None => {
+                        let arcs = mesh_triangles(meshes, mesh)?;
+                        counts.built += 1;
+                        self.meshes.insert(key, arcs.clone());
+                        arcs
+                    }
+                };
+                // Uniform scale: the pose's largest.
+                let scale = o.pose.scale.abs().max_element();
+                Some((object_id(id), StaticShape::Mesh { pose: Pose { pos: [o.pose.pos.x, o.pose.pos.y, o.pose.pos.z], rot, scale }, vertices, triangles }))
+            }
+            ObjectKind::Terrain { key: tile } => {
+                // A tile is a grid under a translation: turned or scaled, it is no height grid.
+                let unit = |v: f32| (v - 1.0).abs() <= 1e-6;
+                if !(unit(o.pose.scale.x) && unit(o.pose.scale.y) && unit(o.pose.scale.z) && rot[3].abs() >= 1.0 - 1e-6) {
+                    return None;
+                }
+                let (key, mesh) = mesh_key(meshes, o.mesh)?;
+                if !mesh.terrain {
+                    return None;
+                }
+                if !used.contains(&key) {
+                    used.push(key);
+                }
+                let heights = match self.heights.get(&key) {
+                    Some(h) => h.clone(),
+                    None => {
+                        let h = tile_heights(meshes, mesh)?;
+                        counts.built += 1;
+                        self.heights.insert(key, h.clone());
+                        h
+                    }
+                };
+                let p = o.pose.pos;
+                Some((tile_id(tile), StaticShape::Heights { origin: [p.x, p.y, p.z], step: STEP, columns: GRID as u32, rows: GRID as u32, heights }))
+            }
+            ObjectKind::ShaderMesh | ObjectKind::Splats => None,
+        }
+    }
+}
+
+fn mesh_key(meshes: &Meshes, id: MeshId) -> Option<(MeshKey, &lince_world::mesh::Mesh)> {
+    let m = meshes.get(id)?;
+    let l = m.level(0);
+    Some((MeshKey { id, vertices: (m.vertices.start, m.vertices.end), indices: (l.first_index, l.index_count) }, m))
+}
+
+/// A mesh's finest level as model-space vertices and triangles indexing them (checked: an index
+/// outside the mesh's vertices drops its triangle).
+fn mesh_triangles(meshes: &Meshes, m: &lince_world::mesh::Mesh) -> Option<MeshArcs> {
+    let verts = meshes.vertices.get(m.vertices.start as usize..m.vertices.end as usize)?;
+    let l = m.level(0);
+    let first = l.first_index as usize;
+    let idx = meshes.indices.get(first..first.checked_add(l.index_count as usize)?)?;
+    let base = i64::from(m.vertices.start);
+    let n = verts.len() as i64;
+    let local = |i: u32| -> Option<u32> {
+        let v = i64::from(i) + i64::from(l.vertex_offset) - base;
+        (0..n).contains(&v).then_some(v as u32)
+    };
+    let triangles: Vec<[u32; 3]> = idx.as_chunks::<3>().0.iter().filter_map(|t| Some([local(t[0])?, local(t[1])?, local(t[2])?])).collect();
+    if triangles.is_empty() {
+        return None;
+    }
+    let vertices: Vec<[f32; 3]> = verts.iter().map(|v| v.pos).collect();
+    Some((Arc::from(vertices), Arc::from(triangles)))
+}
+
+/// A terrain tile's heights, row by row along +y, from its mesh's `GRID × GRID` vertices.
+fn tile_heights(meshes: &Meshes, m: &lince_world::mesh::Mesh) -> Option<Arc<[f32]>> {
+    let verts = meshes.vertices.get(m.vertices.start as usize..m.vertices.end as usize)?;
+    (verts.len() == GRID * GRID).then(|| verts.iter().map(|v| v.pos[2]).collect::<Vec<f32>>().into())
+}
+
+/// Whether two shapes are the same for Dynamics: equal values, the shared arcs the same ones.
+fn same_shape(a: &StaticShape, b: &StaticShape) -> bool {
+    match (a, b) {
+        (StaticShape::Box { .. }, StaticShape::Box { .. }) => a == b,
+        (StaticShape::Mesh { pose: pa, vertices: va, triangles: ta }, StaticShape::Mesh { pose: pb, vertices: vb, triangles: tb }) => pa == pb && Arc::ptr_eq(va, vb) && Arc::ptr_eq(ta, tb),
+        (StaticShape::Heights { origin: oa, step: sa, columns: ca, rows: ra, heights: ha }, StaticShape::Heights { origin: ob, step: sb, columns: cb, rows: rb, heights: hb }) => oa == ob && sa == sb && ca == cb && ra == rb && Arc::ptr_eq(ha, hb),
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_world::math::{DVec3, Quat, Vec3};
+    use lince_world::mesh::MeshData;
+    use lince_world::terrain::{Field, build_tile};
+    use lince_world::world::Pose as WPose;
+
+    fn object(kind: ObjectKind, pose: WPose, mesh: MeshId) -> Object {
+        Object { kind, pose, mesh, material: 0, tint: u32::MAX, flags: 0, hidden: false }
+    }
+
+    /// A slab, a room proxy, a model placed twice and a terrain tile.
+    fn fixture() -> (World, Meshes, [ObjectId; 5]) {
+        let mut meshes = Meshes::default();
+        let mut world = World::new();
+        let cube = meshes.add_unit_box();
+        let tri = |p: [f32; 3]| lince_world::mesh::vertex(Vec3::new(p[0], p[1], p[2]), Vec3::new(0.0, 0.0, 1.0), [0.0; 2], [1.0; 4]);
+        let model = meshes.add(&MeshData::single(vec![tri([0.0, 0.0, 0.0]), tri([1.0, 0.0, 0.0]), tri([0.0, 1.0, 0.0]), tri([1.0, 1.0, 1.0])], vec![0, 1, 2, 1, 3, 2]));
+        let slab = world.add(object(ObjectKind::Slab, WPose { pos: DVec3::new(10.0, 0.0, 0.0), rot: Quat::IDENTITY, scale: Vec3::new(280.0, 112.0, 8.0) }, cube), &meshes);
+        let proxy = world.add(object(ObjectKind::RoomProxy, WPose { pos: DVec3::new(0.0, 0.0, -1.0), rot: Quat::IDENTITY, scale: Vec3::new(1000.0, 1000.0, 2.0) }, cube), &meshes);
+        let a = world.add(object(ObjectKind::Model, WPose { pos: DVec3::new(100.0, 0.0, 0.0), rot: Quat::IDENTITY, scale: Vec3::new(2.0, 3.0, 1.0) }, model), &meshes);
+        let b = world.add(object(ObjectKind::Model, WPose { pos: DVec3::new(-100.0, 0.0, 0.0), rot: Quat::IDENTITY, scale: Vec3::new(1.0, 1.0, 1.0) }, model), &meshes);
+        let mut terrain = lince_world::terrain::Terrain::new(Field::default(), 0);
+        let tile = terrain.insert(build_tile(&Field::default(), (2, -3)), &mut world, &mut meshes, 0.0);
+        (world, meshes, [slab, proxy, a, b, tile])
+    }
+
+    /// What a sync sent: (id, shape or `None`) in order.
+    type Sent = Vec<(StaticId, Option<Arc<StaticShape>>)>;
+
+    fn sync(set: &mut StaticSet, w: &World, m: &Meshes) -> (SyncCounts, Sent) {
+        let mut cmds = Vec::new();
+        let counts = set.sync(7, w, m, &mut |c| {
+            if let DynCmd::SetStatic { world, id, shape } = c {
+                assert_eq!(world, 7);
+                cmds.push((id, shape));
+            }
+        });
+        (counts, cmds)
+    }
+
+    #[test]
+    fn every_static_goes_once_then_only_what_changed() {
+        let (mut world, meshes, [slab, proxy, a, b, tile]) = fixture();
+        let mut set = StaticSet::default();
+        let (counts, cmds) = sync(&mut set, &world, &meshes);
+        assert_eq!((counts.set, counts.removed), (5, 0), "{cmds:?}");
+        // One mesh and one grid built: the model's two instances share their triangles.
+        assert_eq!(counts.built, 2);
+        let get = |id: StaticId| cmds.iter().find(|(i, _)| *i == id).and_then(|(_, s)| s.clone()).expect("sent");
+        let StaticShape::Box { centre, half, .. } = *get(object_id(slab)) else { panic!("a box") };
+        assert_eq!((centre, half), ([10.0, 0.0, 0.0], [140.0, 56.0, 4.0]));
+        assert!(matches!(*get(object_id(proxy)), StaticShape::Box { .. }));
+        let (StaticShape::Mesh { pose: pa, vertices: va, triangles: ta }, StaticShape::Mesh { vertices: vb, triangles: tb, .. }) = (&*get(object_id(a)), &*get(object_id(b))) else { panic!("meshes") };
+        assert!(Arc::ptr_eq(va, vb) && Arc::ptr_eq(ta, tb), "each mesh built and sent once");
+        assert_eq!((pa.scale, ta.len(), va.len()), (3.0, 2, 4), "uniform scale: the pose's largest");
+        let StaticShape::Heights { origin, step, columns, rows, ref heights } = *get(tile_id((2, -3))) else { panic!("a grid") };
+        assert_eq!((origin, step, columns, rows, heights.len()), ([1024.0, -1536.0, 0.0], STEP, 65, 65, 65 * 65));
+        assert!(!cmds.iter().any(|(id, _)| *id == object_id(tile)), "a tile's id is its key's, not its slot's");
+        // Nothing changed: nothing sent.
+        let (counts, cmds) = sync(&mut set, &world, &meshes);
+        assert_eq!((counts.set, counts.removed, counts.built), (0, 0, 0), "{cmds:?}");
+        // A model moves, the slab hides, the proxy goes: exactly those three.
+        world.set_pose(b, WPose { pos: DVec3::new(-50.0, 0.0, 0.0), rot: Quat::IDENTITY, scale: Vec3::new(1.0, 1.0, 1.0) }, &meshes);
+        let mut hidden = *world.get(slab).unwrap();
+        hidden.hidden = true;
+        world.update(slab, hidden, &meshes);
+        world.remove(proxy, 1);
+        let (counts, cmds) = sync(&mut set, &world, &meshes);
+        assert_eq!((counts.set, counts.removed, counts.built), (1, 2, 0), "{cmds:?}");
+        assert!(cmds.contains(&(object_id(slab), None)) && cmds.contains(&(object_id(proxy), None)));
+        let moved = cmds.iter().find(|(id, _)| *id == object_id(b)).and_then(|(_, s)| s.clone()).expect("the moved model");
+        let StaticShape::Mesh { pose, ref vertices, .. } = *moved else { panic!("a mesh") };
+        assert_eq!(pose.pos, [-50.0, 0.0, 0.0]);
+        assert!(Arc::ptr_eq(vertices, va), "the same triangles, not built again");
+        assert_eq!(set.len(), 3);
+    }
+
+    #[test]
+    fn tile_ids_are_distinct_and_apart_from_object_ids() {
+        let keys = [(0, 0), (1, 0), (0, 1), (-1, 0), (0, -1), (-1, -1), (1 << 29, -(1 << 29))];
+        let ids: Vec<StaticId> = keys.iter().map(|&k| tile_id(k)).collect();
+        for (i, a) in ids.iter().enumerate() {
+            assert!(a & TILE_IDS != 0 && object_id(ObjectId(u32::MAX)) & TILE_IDS == 0);
+            assert!(ids[i + 1..].iter().all(|b| b != a), "{keys:?} → {ids:?}");
+        }
+    }
+}

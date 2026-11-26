@@ -249,10 +249,12 @@ for rep in 1 2 3; do
       # A program window at its own pace, the canvas idle, alone and beside a competing GPU load (a
       # second proof drawing H1 back to back, as Firefox's video loaded the GPU in the Compositor's
       # harness): the program frames' GPU time and lateness, with LOAD_OLD_BIN (before DR-40) and
-      # the binary (after).
+      # the binary (after); LOAD_MID_BIN adds a third binary between them (pl-mid-*).
       old=${LOAD_OLD_BIN:-$bin}
-      for which in old new; do
+      mid=${LOAD_MID_BIN:-}
+      for which in old mid new; do
         x=$bin; [ "$which" = old ] && x=$old
+        if [ "$which" = mid ]; then [ -n "$mid" ] || continue; x=$mid; fi
         bin=$x wrun "pl-$which-alone-$rep" program --seconds 10 --one-output
         "$x" h1-synthetic --seconds 16 --unpaced --one-output > "$out/pl-$which-hog-$rep.json" 2> /dev/null & hog=$!
         sleep 2

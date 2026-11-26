@@ -67,3 +67,33 @@ fn every_world_draw_of_the_h2_path_stays_inside_its_buffers() {
         assert_eq!((meshes.vertices.len(), meshes.indices.len()), (verts, idx), "the meshes do not grow during the path");
     }
 }
+
+/// The H2 world's static colliders for Dynamics (DR-43): a box per slab and room proxy (as many
+/// as the camera's colliders hold), a mesh per model object, a height grid per terrain tile, every
+/// shape valid; a second sync sends nothing.
+#[test]
+fn the_h2_world_sends_its_static_colliders_once() {
+    use lince_stage::scene::statics::{StaticSet, TILE_IDS};
+    use lince_wire::{DynCmd, StaticShape};
+    use lince_world::world::ObjectKind;
+    let scene = h2(&H2Options::small());
+    let mut set = StaticSet::default();
+    let mut shapes = Vec::new();
+    let counts = set.sync(1, &scene.world, &scene.meshes, &mut |c| {
+        if let DynCmd::SetStatic { id, shape: Some(s), .. } = c {
+            shapes.push((id, s));
+        }
+    });
+    assert_eq!(counts.set as usize, shapes.len());
+    assert!(shapes.iter().all(|(_, s)| s.is_valid()), "every shape can be built");
+    let boxes = shapes.iter().filter(|(_, s)| matches!(**s, StaticShape::Box { .. })).count();
+    assert_eq!(boxes, scene.colliders.boxes.len(), "the camera's boxes");
+    let tiles = shapes.iter().filter(|(id, s)| matches!(**s, StaticShape::Heights { .. }) && id & TILE_IDS != 0).count();
+    let tile_objects = scene.world.objects().filter(|(_, o)| matches!(o.kind, ObjectKind::Terrain { .. }) && !o.hidden).count();
+    assert!(tiles > 0 && tiles == tile_objects, "{tiles} grids for {tile_objects} tiles");
+    let mesh_shapes: Vec<_> = shapes.iter().filter_map(|(_, s)| if let StaticShape::Mesh { vertices, .. } = &**s { Some(vertices.clone()) } else { None }).collect();
+    let models = scene.world.objects().filter(|(_, o)| matches!(o.kind, ObjectKind::Model) && !o.hidden).count();
+    assert_eq!(mesh_shapes.len(), models);
+    let again = set.sync(1, &scene.world, &scene.meshes, &mut |c| panic!("nothing changed, yet {c:?}"));
+    assert_eq!((again.set, again.removed), (0, 0));
+}

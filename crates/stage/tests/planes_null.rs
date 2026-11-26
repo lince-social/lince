@@ -2,6 +2,9 @@
 //! primary plane as it is and the Stage composes nothing; the buffer goes back to its program only
 //! once the display gives it up; composition resumes as soon as anything else must be shown.
 //!
+//! Overlay planes: a video or a game in a window goes on an overlay plane, the composed frame
+//! leaves it out, and its next frames go to the display alone with nothing composed.
+//!
 //! Runs the real Stage loop on the null host (no GPU), wrapped in a host with display planes.
 
 use lince_stage::gpu::TargetImage;
@@ -12,7 +15,7 @@ use lince_stage::scene::damage::Region;
 use lince_stage::shell::placements::Pose;
 use lince_stage::stage::proto::{StageCtl, SurfaceCtl};
 use lince_stage::stage::{Stage, StageConfig, StageLinks, StageReport, StageStatus};
-use lince_stage::surfaces::{Attach, Commit, DmabufDesc, DmabufPlane, SurfaceEvent, TreeSurface, drm_format};
+use lince_stage::surfaces::{Attach, Commit, ContentType, DmabufDesc, DmabufPlane, SurfaceEvent, TreeSurface, drm_format};
 use lince_stage::sync::{Sender, ThreadStats, mailbox};
 use lince_stage::time::{Ns, now_ns};
 use std::os::fd::{BorrowedFd, OwnedFd};
@@ -33,6 +36,12 @@ enum Seen {
     Direct(u64, u64),
     /// A composed frame.
     Frame(u64),
+    /// The overlay planes a composed frame's commit carried: its serial and their buffers.
+    Carried(u64, Vec<u64>),
+    /// An overlay-only commit: its serial and the overlays' buffers.
+    Overlays(u64, Vec<u64>),
+    /// Where the plan's overlay candidates land: (buffer, x, y, w, h).
+    Dst(Vec<(u64, [i32; 4])>),
 }
 
 #[derive(Default)]
@@ -41,7 +50,8 @@ struct Shared {
 }
 
 /// The null host with display planes: a candidate covering the whole output 1:1 and opaque goes
-/// direct; a buffer stops being shown at the flip of the next commit and is given back then.
+/// direct; with overlay planes, the other candidates go on them; a buffer stops being shown at the
+/// flip of the commit that no longer shows it and is given back then.
 struct PlaneHost {
     inner: NullHost,
     shared: Arc<Mutex<Shared>>,
@@ -50,6 +60,10 @@ struct PlaneHost {
     /// Buffers that stop being shown when frame `serial` flips.
     leaving: Vec<(u64, u64)>,
     released: Vec<u64>,
+    /// The host has overlay planes.
+    overlay_planes: bool,
+    next_overlays: Vec<u64>,
+    shown_overlays: Vec<u64>,
 }
 
 impl PlaneHost {
@@ -60,6 +74,13 @@ impl PlaneHost {
             self.leaving.push((serial, old));
         }
         self.shown = next;
+        // The commit carries the planned overlays; those it no longer shows leave at its flip.
+        for &b in &self.shown_overlays {
+            if !self.next_overlays.contains(&b) && Some(b) != next {
+                self.leaving.push((serial, b));
+            }
+        }
+        self.shown_overlays = self.next_overlays.clone();
     }
 }
 
@@ -85,7 +106,13 @@ impl Host for PlaneHost {
         self.inner.acquire(o)
     }
     fn present(&mut self, o: OutputId, frame: PresentInfo, damage: &Region, cursor: CursorUpdate) {
-        self.shared.lock().unwrap().seen.push(Seen::Frame(frame.serial));
+        {
+            let mut sh = self.shared.lock().unwrap();
+            sh.seen.push(Seen::Frame(frame.serial));
+            if !self.next_overlays.is_empty() {
+                sh.seen.push(Seen::Carried(frame.serial, self.next_overlays.clone()));
+            }
+        }
         self.replaced_by(frame.serial, None);
         self.inner.present(o, frame, damage, cursor);
     }
@@ -93,9 +120,29 @@ impl Host for PlaneHost {
         self.inner.frame_completed(o, serial, t_done);
     }
     fn plan_planes(&mut self, _o: OutputId, candidates: &[PlaneCandidate<'_>]) -> PlanePlan {
-        self.shared.lock().unwrap().seen.push(Seen::Plan(candidates.iter().map(|c| c.buffer).collect()));
+        {
+            let mut sh = self.shared.lock().unwrap();
+            sh.seen.push(Seen::Plan(candidates.iter().map(|c| c.buffer).collect()));
+            sh.seen.push(Seen::Dst(candidates.iter().map(|c| (c.buffer, c.dst)).collect()));
+        }
         self.next_direct = candidates.first().filter(|c| c.opaque && c.dst == [0, 0, W as i32, H as i32] && c.src == [0, 0, W, H] && c.dmabuf.width == W).map(|c| c.buffer);
-        PlanePlan { direct: self.next_direct, overlays: Vec::new() }
+        let rest = &candidates[usize::from(self.next_direct.is_some())..];
+        self.next_overlays = if self.overlay_planes { rest.iter().filter(|c| c.opaque).map(|c| c.buffer).collect() } else { Vec::new() };
+        PlanePlan { direct: self.next_direct, overlays: self.next_overlays.iter().enumerate().map(|(k, &b)| (b, 40 + k as u32)).collect() }
+    }
+    fn present_overlays(&mut self, o: OutputId, serial: u64, target_vblank: Ns, _cursor: CursorUpdate) -> bool {
+        if self.next_overlays.is_empty() || self.next_direct.is_some() {
+            return false;
+        }
+        self.shared.lock().unwrap().seen.push(Seen::Overlays(serial, self.next_overlays.clone()));
+        let shown = self.shown;
+        self.replaced_by(serial, shown);
+        // Nothing to render: the commit flips at its vblank like a frame.
+        let d = &self.inner.outputs()[o];
+        let target = TargetImage::null(d.width, d.height, 1);
+        self.inner.present(o, PresentInfo { serial, target_vblank, target, present_wait: None }, &Region::default(), CursorUpdate::Unchanged);
+        self.inner.frame_completed(o, serial, now_ns());
+        true
     }
     fn present_direct(&mut self, o: OutputId, serial: u64, target_vblank: Ns, _cursor: CursorUpdate) -> bool {
         let Some(buffer) = self.next_direct.take() else {
@@ -190,6 +237,10 @@ fn dmabuf(fourcc: u32) -> DmabufDesc {
 }
 
 fn start() -> Running {
+    start_with(true)
+}
+
+fn start_with(overlay_planes: bool) -> Running {
     let (stage_ends, content, _dynamics) = lince_wire::channels().unwrap();
     let status = Arc::new(StageStatus::default());
     let shared: Arc<Mutex<Shared>> = Arc::default();
@@ -205,7 +256,7 @@ fn start() -> Running {
             let _keep = (raster_req, raster_done);
             let outputs = [HeadlessOutput { name: "P".into(), width: W, height: H, period_ns: 4_166_667, scale: 1.0, phase_offset_ns: 0 }];
             let inner = NullHost::new(&outputs).map_err(|e| e.to_string())?;
-            let host = PlaneHost { inner, shared: sh, next_direct: None, shown: None, leaving: Vec::new(), released: Vec::new() };
+            let host = PlaneHost { inner, shared: sh, next_direct: None, shown: None, leaving: Vec::new(), released: Vec::new(), overlay_planes, next_overlays: Vec::new(), shown_overlays: Vec::new() };
             let (mut stage, _grants) = Stage::new_null(host, links, StageConfig::default(), ThreadStats::new(), st).map_err(|e| e.to_string())?;
             let ws = stage.add_workspace();
             let view = stage.add_view(0, ws);
@@ -379,5 +430,138 @@ fn composition_resumes_and_the_plan_is_cleared_when_the_window_moves() {
     assert!(directs(&later).is_empty(), "nothing direct once it does not cover the output: {later:?}");
     // Buffer 1 is back with its program once the composed frame has replaced it on the display —
     // or still the window's current buffer, sampled by the composed frames.
+    r.stop();
+}
+
+/// A dmabuf of `w` × `h` (see `dmabuf`), imported as `buffer`.
+fn import_sized(r: &mut Running, buffer: u64, fourcc: u32, w: u32, h: u32) {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let desc = DmabufDesc { fourcc, width: w, height: h, modifier: drm_format::MOD_LINEAR, y_inverted: false, planes: vec![DmabufPlane { fd: eventfd(), offset: 0, stride: w * 4 }] };
+    r.surface(SurfaceCtl::ImportDmabuf { buffer, desc, reply: Some(tx) });
+    rx.recv_timeout(Duration::from_secs(2)).expect("reply").expect("imported");
+}
+
+/// Maps a window of one surface, `surface`, at `centre`, `size` units.
+fn map_surface(r: &mut Running, surface: u64, centre: [f64; 2], size: [f32; 2]) -> u32 {
+    let (tx, rx) = std::sync::mpsc::channel();
+    r.surface(SurfaceCtl::MapWindow { workspace: 0, pose: Pose::flat(centre[0], centre[1]), size, tree: vec![TreeSurface { surface, offset: [0.0, 0.0], size }], reply: tx });
+    rx.recv_timeout(Duration::from_secs(2)).expect("reply").expect("a window")
+}
+
+/// A commit of `buffer` to `surface`, all of it damaged, saying what it shows.
+fn commit_as(r: &mut Running, surface: u64, buffer: u64, serial: u64, size: [u32; 2], content_type: ContentType) {
+    r.surface(SurfaceCtl::Commit { surface, commit: Commit { serial, attach: Attach::Buffer(buffer), damage: vec![[0, 0, size[0] as i32, size[1] as i32]], wants_frame: true, content_type, ..Default::default() } });
+}
+
+/// Commits as `commit_as` and waits until a frame that latched it went out (its frame callback).
+fn commit_shown(r: &mut Running, surface: u64, buffer: u64, serial: u64, size: [u32; 2], content_type: ContentType) {
+    let dones = |st: &StageStatus| st.surface_events.lock().unwrap().iter().filter(|e| matches!(e, SurfaceEvent::FrameDone { surface: s, .. } if *s == surface)).count();
+    let before = dones(&r.status);
+    commit_as(r, surface, buffer, serial, size, content_type);
+    assert!(r.wait(Duration::from_secs(2), |st, _| dones(st) > before), "a frame showed buffer {buffer}: {:?}", r.seen());
+}
+
+fn overlay_commits(seen: &[Seen]) -> Vec<Vec<u64>> {
+    seen.iter().filter_map(|s| if let Seen::Overlays(_, b) = s { Some(b.clone()) } else { None }).collect()
+}
+
+/// A 320 × 180 video window whose device rectangle is (40, 60) to (360, 240).
+const VIDEO: [u32; 2] = [320, 180];
+const VIDEO_AT: [f64; 2] = [200.0, 150.0];
+
+#[test]
+fn a_video_window_goes_on_an_overlay_plane_and_its_next_frames_go_out_alone() {
+    let mut r = start();
+    for b in 1..=4 {
+        import_sized(&mut r, b, drm_format::XRGB8888, VIDEO[0], VIDEO[1]);
+    }
+    map_surface(&mut r, SURFACE, VIDEO_AT, [VIDEO[0] as f32, VIDEO[1] as f32]);
+    // The frame that first shows the window rebuilds the view's list; the next one is composed
+    // with the window on an overlay plane, where it lands on the output.
+    commit_shown(&mut r, SURFACE, 1, 1, VIDEO, ContentType::Video);
+    commit_as(&mut r, SURFACE, 2, 2, VIDEO, ContentType::Video);
+    assert!(r.wait(Duration::from_secs(2), |_, sh| sh.seen.iter().any(|s| matches!(s, Seen::Carried(_, b) if b == &vec![2]))), "a composed frame carries the overlay: {:?}", r.seen());
+    assert!(r.seen().contains(&Seen::Dst(vec![(2, [40, 60, 320, 180])])), "where it lands: {:?}", r.seen());
+    assert!(r.wait(Duration::from_secs(2), |s, _| s.idle[0].load(Ordering::Relaxed)));
+    // Its next frames: the overlay alone, nothing composed.
+    let composed = r.seen().iter().filter(|s| matches!(s, Seen::Frame(_))).count();
+    commit_as(&mut r, SURFACE, 3, 3, VIDEO, ContentType::Video);
+    assert!(r.wait(Duration::from_secs(2), |_, sh| overlay_commits(&sh.seen).contains(&vec![3])), "buffer 3 alone on the overlay: {:?}", r.seen());
+    assert!(r.wait(Duration::from_secs(2), |s, _| s.idle[0].load(Ordering::Relaxed)));
+    commit_as(&mut r, SURFACE, 4, 4, VIDEO, ContentType::Video);
+    assert!(r.wait(Duration::from_secs(2), |_, sh| overlay_commits(&sh.seen).contains(&vec![4])), "buffer 4 alone on the overlay: {:?}", r.seen());
+    assert!(r.wait(Duration::from_secs(2), |s, _| s.idle[0].load(Ordering::Relaxed)));
+    std::thread::sleep(Duration::from_millis(20));
+    assert_eq!(r.seen().iter().filter(|s| matches!(s, Seen::Frame(_))).count(), composed, "nothing composed for the video's frames: {:?}", r.seen());
+    // A buffer goes back once the commit that replaced it on the plane has flipped; the one shown
+    // stays the display's.
+    let events = r.events();
+    for b in [2, 3] {
+        assert!(events.iter().any(|e| matches!(e, SurfaceEvent::Release { buffer } if *buffer == b)), "buffer {b} released after the display let it go: {events:?}");
+    }
+    assert!(!events.iter().any(|e| matches!(e, SurfaceEvent::Release { buffer: 4 })), "buffer 4 is on the plane: {events:?}");
+    assert!(events.iter().filter(|e| matches!(e, SurfaceEvent::FrameDone { .. })).count() >= 3, "frame callbacks with each frame: {events:?}");
+    let report = r.stop();
+    assert!(report.counters.overlay_frames >= 2, "{:?}", report.counters);
+}
+
+#[test]
+fn a_window_that_shows_no_video_or_has_alpha_or_a_host_without_overlay_planes_is_composed() {
+    for (fourcc, content, overlay_planes, why) in [
+        (drm_format::XRGB8888, ContentType::None, true, "not a video or a game"),
+        (drm_format::ARGB8888, ContentType::Video, true, "alpha"),
+        (drm_format::XRGB8888, ContentType::Video, false, "no overlay planes"),
+    ] {
+        let mut r = start_with(overlay_planes);
+        for b in 1..=3 {
+            import_sized(&mut r, b, fourcc, VIDEO[0], VIDEO[1]);
+        }
+        map_surface(&mut r, SURFACE, VIDEO_AT, [VIDEO[0] as f32, VIDEO[1] as f32]);
+        commit_shown(&mut r, SURFACE, 1, 1, VIDEO, content);
+        commit_shown(&mut r, SURFACE, 2, 2, VIDEO, content);
+        assert!(r.wait(Duration::from_secs(2), |s, _| s.idle[0].load(Ordering::Relaxed)));
+        let n = r.seen().len();
+        commit_as(&mut r, SURFACE, 3, 3, VIDEO, content);
+        assert!(r.wait(Duration::from_secs(2), |_, sh| sh.seen[n..].iter().any(|s| matches!(s, Seen::Frame(_)))), "{why}: composed: {:?}", r.seen());
+        let seen = r.seen();
+        assert!(overlay_commits(&seen).is_empty() && !seen.iter().any(|s| matches!(s, Seen::Carried(..))), "{why}: no overlay: {seen:?}");
+        if overlay_planes {
+            assert!(!seen.iter().any(|s| matches!(s, Seen::Plan(b) if !b.is_empty())), "{why}: not offered: {seen:?}");
+        }
+        r.stop();
+    }
+}
+
+#[test]
+fn a_video_window_leaves_its_overlay_when_a_window_is_drawn_above_it_and_comes_back_when_it_goes() {
+    const OTHER: u64 = 6;
+    let mut r = start();
+    for b in 1..=6 {
+        import_sized(&mut r, b, drm_format::XRGB8888, VIDEO[0], VIDEO[1]);
+    }
+    import_sized(&mut r, 20, drm_format::ARGB8888, 100, 100);
+    map_surface(&mut r, SURFACE, VIDEO_AT, [VIDEO[0] as f32, VIDEO[1] as f32]);
+    commit_shown(&mut r, SURFACE, 1, 1, VIDEO, ContentType::Video);
+    commit_as(&mut r, SURFACE, 2, 2, VIDEO, ContentType::Video);
+    assert!(r.wait(Duration::from_secs(2), |_, sh| sh.seen.iter().any(|s| matches!(s, Seen::Carried(_, b) if b == &vec![2]))), "on the overlay: {:?}", r.seen());
+    // A window mapped above it, far from it: the video stays on its overlay.
+    map_surface(&mut r, OTHER, [600.0, 400.0], [100.0, 100.0]);
+    commit_shown(&mut r, OTHER, 20, 1, [100, 100], ContentType::None);
+    commit_as(&mut r, SURFACE, 3, 3, VIDEO, ContentType::Video);
+    assert!(r.wait(Duration::from_secs(2), |_, sh| overlay_commits(&sh.seen).contains(&vec![3]) || sh.seen.iter().any(|s| matches!(s, Seen::Carried(_, b) if b == &vec![3]))), "still on the overlay: {:?}", r.seen());
+    // A window above it over its rectangle: the video is composed again.
+    let n = r.seen().len();
+    let w = map_surface(&mut r, OTHER + 1, [200.0, 150.0], [100.0, 100.0]);
+    commit_shown(&mut r, SURFACE, 4, 4, VIDEO, ContentType::Video);
+    assert!(r.wait(Duration::from_secs(2), |s, _| s.idle[0].load(Ordering::Relaxed)));
+    std::thread::sleep(Duration::from_millis(20));
+    let later = r.seen()[n..].to_vec();
+    assert!(later.iter().any(|s| matches!(s, Seen::Frame(_))), "composed: {later:?}");
+    assert!(!overlay_commits(&later).contains(&vec![4]) && !later.iter().any(|s| matches!(s, Seen::Carried(_, b) if b.contains(&4))), "not on an overlay under a window: {later:?}");
+    // The window above goes: back on the overlay.
+    r.surface(SurfaceCtl::UnmapWindow { window: w });
+    commit_shown(&mut r, SURFACE, 5, 5, VIDEO, ContentType::Video);
+    commit_as(&mut r, SURFACE, 6, 6, VIDEO, ContentType::Video);
+    assert!(r.wait(Duration::from_secs(2), |_, sh| overlay_commits(&sh.seen).contains(&vec![6]) || sh.seen.iter().any(|s| matches!(s, Seen::Carried(_, b) if b == &vec![6]))), "back on the overlay: {:?}", r.seen());
     r.stop();
 }

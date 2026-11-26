@@ -222,6 +222,12 @@ impl Captures {
         self.queued.iter().any(|r| r.ready && r.carrier == o && !self.shm_busy(r))
     }
 
+    /// Whether a capture of output `o` itself runs: it reads the composed image, so nothing of
+    /// that output goes on an overlay plane meanwhile (P-11).
+    pub(crate) fn captures_output(&self, o: usize) -> bool {
+        self.sessions.values().any(|s| s.output == Some(o))
+    }
+
     fn shm_busy(&self, r: &Request) -> bool {
         matches!(r.dst, Dst::Shm { .. }) && self.sessions.get(&r.session).is_some_and(|s| s.busy)
     }

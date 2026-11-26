@@ -831,7 +831,7 @@ the per-content dispatch extracted from `hit_in_view` (53a69fa3); render's `proo
 | The governor reads the GPU's clock: the prediction scales by the cost of the clock the frame will start at against the usual one (the median of the last 128), never below 1 for the choice; κ learns at the usual clock (`LINCE_STAGE_GOVERNOR_CLOCK=off` for before-and-after) | `stage/spatial.rs`, `stage/spatial/clock.rs` | built (767bdeda); unit tests; measured below; DW-22 |
 | A records World's clouds in the flat views of its workspace, at their placements' rows (a sync each flat compose; a World only flat views show keeps buffers sized to what it holds) | `stage/spatial/flat.rs`, `install.rs`; World `records.rs` | built (a18f30c5); `spatial_records_null`, `world_gpu` on lavapipe and the GPU; DW-23 |
 | Two spatial views of one World: a window of ground holes each; shadow maps shared by plan, a view's own layer when plans differ, the map image grown once to four layers | `stage/spatial.rs`, `gpu/world.rs`; World `gpu.rs`, `shaders/world.wgsl` | built (a18f30c5); unit test, `world_gpu` two views on lavapipe and the GPU; DW-24 |
-| C9.6 before edit mode ends: a camera inside geometry moves to the first free candidate, or edit mode stays with the product's message (`spatial_may_leave_edit`; shell adds the call in `set_edit_mode`) | `stage/spatial/camera.rs`, `install.rs` | built (b10823b8); `spatial_camera_null`; DW-25 |
+| C9.6 before edit mode ends: a camera inside geometry moves to the first free candidate, or edit mode stays with the product's message (`spatial_may_leave_edit`, called first by shell's `set_edit_mode`, DS-80) | `stage/spatial/camera.rs`, `install.rs`; shell's `shell/screen.rs` (c531f380) | built (b10823b8, 56f4633f); `spatial_camera_null` (directly and through `StageCtl::EditMode`); DW-25 |
 
 ### Building, testing, measuring
 
@@ -1020,9 +1020,7 @@ frame records); results in `target/next-world/measure/`:
    albedo as a material's colour and glow in the world pass, volume marched in the `over` pass).
 3. Picking's gaps (DW-19): DS-54's held poses in 3D, edit mode's resize handles, a slab seen
    edge-on.
-4. With shell's guard in `set_edit_mode`, a `spatial_camera_null` test through
-   `StageCtl::EditMode { on: false }` (DW-25).
-5. The late frames that stay are the GPU's lowest clock (owner decision `05u` #41, the 350 MHz
+4. The late frames that stay are the GPU's lowest clock (owner decision `05u` #41, the 350 MHz
    floor, removes them); the clock's power law and cap are this GPU's (a calibration per device,
    DW-21, DW-22).
 

@@ -4808,7 +4808,8 @@ The 3D workstream owns `src/stage/spatial.rs`, `src/gpu/world.rs` and the world'
   Content hears the product's message once (`UiEvent::CommandRefused` with `NO_CLEAR_POSITION`;
   command 0: leaving edit mode has no id in the screen table — shell's to add). Views without
   colliders or with a clear camera change nothing. `WorldCtl::MayLeaveEdit` reaches it for tests.
-  Tests: `spatial_camera_null`
+  Shell's `set_edit_mode` asks it first since c531f380 (DS-80). Tests: `spatial_camera_null`
   `leaving_edit_mode_moves_a_camera_out_of_geometry_or_stays_with_the_products_message` (a camera
   inside a wall moves clear behind itself; inside a solid block nothing is free, the camera stays,
-  the message once).
+  the message once) and `edit_mode_off_tests_the_camera_first` (through `StageCtl::EditMode`: normal
+  mode follows the move clear; inside the block edit mode stays, the message and no mode change).

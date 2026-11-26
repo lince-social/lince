@@ -653,7 +653,8 @@ impl Terrain {
                 bits[bit >> 5] |= 1 << (bit & 31);
             }
         }
-        let params = [(cam_pos.x - corner.0 as f64 * TILE_SIZE) as f32, (cam_pos.y - corner.1 as f64 * TILE_SIZE) as f32, HOLE_WINDOW as f32, TILE_SIZE as f32];
+        // z: the window's slot, the first; the Stage gives each spatial view its own (DW-24).
+        let params = [(cam_pos.x - corner.0 as f64 * TILE_SIZE) as f32, (cam_pos.y - corner.1 as f64 * TILE_SIZE) as f32, 0.0, TILE_SIZE as f32];
         (bits, params)
     }
 }
@@ -782,7 +783,7 @@ mod tests {
         // Holes: the built tiles are holes in the ground plane.
         let (bits, params) = t.holes(cam.pos);
         assert_eq!(bits.iter().map(|w| w.count_ones()).sum::<u32>(), 3);
-        assert_eq!(params[2], HOLE_WINDOW as f32);
+        assert_eq!(params[2], 0.0, "the first slot");
         assert_eq!(t.release_unused(2.5, &mut world, &mut meshes, 7), 0, "demanded at 1.0");
         assert_eq!(t.release_unused(3.5, &mut world, &mut meshes, 7), 3);
         assert_eq!(t.resident(), 0);

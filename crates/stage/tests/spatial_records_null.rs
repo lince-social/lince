@@ -320,6 +320,49 @@ fn a_spatial_view_goes_flat_switches_and_comes_back() {
     stage.stop().expect("stop");
 }
 
+/// DW-23: a records World's cloud shows in the flat views of its workspace at its placement's row
+/// (C9.5's cached image), goes when the view shows another workspace and comes back with it, and
+/// goes with its record.
+#[test]
+fn a_records_world_s_cloud_shows_in_its_flat_views() {
+    const CLOUD: &str = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+    let dir = std::env::temp_dir().join(format!("lince-records-flat-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join(CLOUD)).expect("asset folder");
+    cloud_ply(&dir.join(CLOUD), 5_000);
+    let (ends, content, dynamics) = lince_wire::channels().expect("channels");
+    std::mem::forget((content, dynamics));
+    let assets = dir.clone();
+    let (mut stage, _grants, (world, ws, other, view, row)) = spawn_null(NullStageConfig::default(), ends, move |s| {
+        let ws = s.add_workspace();
+        let other = s.add_workspace();
+        let view = s.add_view(0, ws);
+        let item = s.add_item(ws, Pose { pos: [300.0, 200.0, 0.0], rot: UP, scale: 1.0 }, [1.0, 1.0, 0.0], 0, Authority::Authored).expect("row");
+        s.set_item_pid(item, Pid(2));
+        let records = WorkspaceRecords {
+            lighting: Lighting::default(),
+            materials: Vec::new(),
+            records: vec![(Pid(2), Content::Splat { source: CLOUD.into() }, Spatial::Instance(InstanceSpec::default()))],
+            slab_materials: Vec::new(),
+            assets,
+        };
+        // Installed, never shown in 3D: the view stays flat.
+        let world = s.world_install(ws, records);
+        (world, ws, other, view, s.item_row(item).expect("its row"))
+    })
+    .expect("stage");
+    let p = wait(&mut stage, world, "the cloud lands and shows in the flat view", |p| p.clouds == 1 && !p.flat_layers.is_empty());
+    assert_eq!(p.flat_layers, vec![(view, 0, row)], "one layer, at the placement's row");
+    let switch = |stage: &mut StageHandle, to: u8| stage.send(StageCtl::Workspaces(lince_stage::shell::workspaces::WorkspacesCtl::Show { view, workspace: to }));
+    switch(&mut stage, other);
+    wait(&mut stage, world, "another workspace shown: the layer goes", |p| p.flat_layers.is_empty());
+    switch(&mut stage, ws);
+    wait(&mut stage, world, "back: the layer again", |p| p.flat_layers == vec![(view, 0, row)]);
+    stage.send(StageCtl::World(WorldCtl::Change { workspace: ws, change: Box::new(RecordChange::Spatial { placement: Pid(2), content: Content::Splat { source: CLOUD.into() }, record: None }) }));
+    wait(&mut stage, world, "the record cleared: the layer goes with the cloud", |p| p.clouds == 0 && p.flat_layers.is_empty());
+    stage.stop().expect("stop");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// DW-13 and the World's W-68: a cloud or a model whose record goes gives its memory back at once,
 /// not with its World — the cloud's residency and its hold on the file, the model's meshes and
 /// material rows, and the imported asset itself once nothing holds it.

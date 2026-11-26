@@ -234,16 +234,20 @@ fn vs_ground(@builtin(vertex_index) vi: u32) -> GroundOut {
     return out;
 }
 
-// Whether the ground point at camera-relative `rel` lies on a terrain tile (one bit per tile in a
-// window around the camera): there the tile's mesh is the ground.
+// The window of terrain tiles around the camera: its side in tiles, and the words of one window
+// (HOLE_WINDOW, HOLE_WORDS: each spatial view of a world has its own window in the buffer, DW-24).
+const HOLE_SIDE: i32 = 64;
+const HOLE_WORDS: u32 = 128u;
+
+// Whether the ground point at camera-relative `rel` lies on a terrain tile (one bit per tile in the
+// view's window around its camera, `view.holes.z` its slot): there the tile's mesh is the ground.
 fn in_hole(rel: vec2<f32>) -> bool {
-    let side = i32(view.holes.z);
     let t = vec2<i32>(floor((view.holes.xy + rel) / view.holes.w));
-    if t.x < 0 || t.y < 0 || t.x >= side || t.y >= side {
+    if t.x < 0 || t.y < 0 || t.x >= HOLE_SIDE || t.y >= HOLE_SIDE {
         return false;
     }
-    let bit = u32(t.y * side + t.x);
-    return ((holes[bit >> 5u] >> (bit & 31u)) & 1u) != 0u;
+    let bit = u32(t.y * HOLE_SIDE + t.x);
+    return ((holes[u32(view.holes.z) * HOLE_WORDS + (bit >> 5u)] >> (bit & 31u)) & 1u) != 0u;
 }
 
 @fragment

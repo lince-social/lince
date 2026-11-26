@@ -16,7 +16,7 @@ use super::frame::WorldRecorder;
 use super::memory::{Buffer, MemoryKind};
 use super::{Gpu, GpuError, GpuResult, VkCtx};
 use ash::vk;
-use lince_world::gpu::{DrawIndexed, HOLE_WORDS, MAX_SHADOWS, MAX_WORLD_TEXTURES, MaterialGpu, ObjectGpu, ShadowViewGpu, SplatChunkGpu, SplatViewGpu, Vertex, WorldViewGpu};
+use lince_world::gpu::{DrawIndexed, HOLE_SLOTS, HOLE_WORDS, MAX_SHADOWS, MAX_WORLD_TEXTURES, MaterialGpu, ObjectGpu, ShadowViewGpu, SplatChunkGpu, SplatViewGpu, Vertex, WorldViewGpu};
 use lince_world::shaders::{Binding, BindingKind, Blend, Compare, Cull, PassDesc, Topology};
 use std::sync::Arc;
 
@@ -555,6 +555,55 @@ impl Drop for OldArrays {
     }
 }
 
+/// What a world's shadow maps grew from (DW-24): the old image, its layer views and the pools of
+/// the sets that named it. Dropped past the last frame that used them.
+pub struct OldShadows {
+    shared: Arc<DeviceShared>,
+    image: Option<LayerImage>,
+    views: Vec<vk::ImageView>,
+    pool: vk::DescriptorPool,
+    shadow_pool: vk::DescriptorPool,
+}
+
+impl std::fmt::Debug for OldShadows {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OldShadows").field("layers", &self.views.len()).finish_non_exhaustive()
+    }
+}
+
+impl Drop for OldShadows {
+    fn drop(&mut self) {
+        // SAFETY: dropped past the last frame that sampled or drew the old maps through these views
+        // and sets; destroying a pool frees its set; null handles are skipped; the image after its
+        // views.
+        unsafe {
+            let dev = &self.shared.device;
+            for v in self.views.drain(..) {
+                dev.destroy_image_view(v, None);
+            }
+            if self.pool != vk::DescriptorPool::null() {
+                dev.destroy_descriptor_pool(self.pool, None);
+            }
+            if self.shadow_pool != vk::DescriptorPool::null() {
+                dev.destroy_descriptor_pool(self.shadow_pool, None);
+            }
+        }
+        drop(self.image.take());
+    }
+}
+
+/// One 2D depth view per layer of shadow-map image `image`, for the shadow pass to render into,
+/// appended to `out` (a view made before an error stays in `out` for its owner to destroy).
+fn layer_views(dev: &ash::Device, image: vk::Image, layers: u32, out: &mut Vec<vk::ImageView>) -> GpuResult<()> {
+    for layer in 0..layers {
+        let range = vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::DEPTH, base_mip_level: 0, level_count: 1, base_array_layer: layer, layer_count: 1 };
+        let vi = vk::ImageViewCreateInfo::default().image(image).view_type(vk::ImageViewType::TYPE_2D).format(LAYER_DEPTH).subresource_range(range);
+        // SAFETY: the image is bound and has this layer; its owner destroys the view.
+        out.push(unsafe { dev.create_image_view(&vi, None) }.ctx("vkCreateImageView (shadow layer)")?);
+    }
+    Ok(())
+}
+
 /// A new identity for a world's growable buffers.
 fn next_arrays() -> u64 {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -663,7 +712,8 @@ impl WorldBuffers {
         let shared = gpu.shared.clone();
         let dev = &shared.device;
         let [vertices, indices, objects, materials] = world_arrays(gpu, [vertices, indices, objects, materials])?;
-        let holes = Buffer::new(gpu, (HOLE_WORDS * 4).max(64) as u64, vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST, MemoryKind::DeviceOnly)?;
+        // One window of holes per spatial view of the world (DW-24).
+        let holes = Buffer::new(gpu, (HOLE_SLOTS * HOLE_WORDS * 4).max(64) as u64, vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST, MemoryKind::DeviceOnly)?;
         let shadows = layer_image(gpu, SHADOW_SIZE, SHADOW_SIZE, MAX_SHADOWS as u32, LAYER_DEPTH, LAYER_DEPTH, vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST)?;
         let si = vk::SamplerCreateInfo::default()
             .mag_filter(vk::Filter::LINEAR)
@@ -717,13 +767,52 @@ impl WorldBuffers {
         let sets = world_sets(dev, pipes, [&this.vertices, &this.indices, &this.objects, &this.materials], &inputs)?;
         (this.pool, this.set, this.shadow_pool, this.shadow_set) = sets;
         // The shadow pass renders into one view per layer.
-        for layer in 0..MAX_SHADOWS as u32 {
-            let range = vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::DEPTH, base_mip_level: 0, level_count: 1, base_array_layer: layer, layer_count: 1 };
-            let vi = vk::ImageViewCreateInfo::default().image(this.shadow_image).view_type(vk::ImageViewType::TYPE_2D).format(LAYER_DEPTH).subresource_range(range);
-            // SAFETY: the image is bound and has this layer; destroyed in Drop.
-            this.shadow_views.push(unsafe { dev.create_image_view(&vi, None) }.ctx("vkCreateImageView (shadow layer)")?);
-        }
+        layer_views(dev, this.shadow_image, MAX_SHADOWS as u32, &mut this.shadow_views)?;
         Ok(this)
+    }
+
+    /// Layers of the shadow-map image: `MAX_SHADOWS`, or more once two views of the world needed
+    /// maps of their own ([`WorldBuffers::grow_shadows`], DW-24).
+    pub fn shadow_layers(&self) -> usize {
+        self.shadow_views.len()
+    }
+
+    /// Replaces the shadow-map image by one of `layers` layers (DW-24: two spatial views whose maps
+    /// do not agree get maps of their own), its views, and the two sets (the world's names the
+    /// maps); what the maps held is gone (they are cleared once and redrawn as plans ask). Returns
+    /// the old image, views and pools, to retire past the last frame that used them. On an error
+    /// nothing changed.
+    pub fn grow_shadows(&mut self, gpu: &Gpu, pipes: &WorldPipelines, staging: vk::Buffer, empty: vk::ImageView, layers: u32) -> GpuResult<OldShadows> {
+        let dev = &self.shared.device;
+        let shadows = layer_image(gpu, SHADOW_SIZE, SHADOW_SIZE, layers, LAYER_DEPTH, LAYER_DEPTH, vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST)?;
+        let mut views = Vec::new();
+        if let Err(e) = layer_views(dev, shadows.image, layers, &mut views) {
+            // SAFETY: the views were made just now and are used by nothing.
+            unsafe { views.drain(..).for_each(|v| dev.destroy_image_view(v, None)) };
+            return Err(e);
+        }
+        let inputs = SetInputs { staging, empty, holes: &self.holes, shadow_sample: shadows.sample, shadow_sampler: self.shadow_sampler, texture_sampler: self.texture_sampler };
+        let sets = match world_sets(dev, pipes, [&self.vertices, &self.indices, &self.objects, &self.materials], &inputs) {
+            Ok(sets) => sets,
+            Err(e) => {
+                // SAFETY: as above.
+                unsafe { views.drain(..).for_each(|v| dev.destroy_image_view(v, None)) };
+                return Err(e);
+            }
+        };
+        let (pool, set, shadow_pool, shadow_set) = sets;
+        self.shadow_image = shadows.image;
+        let old = OldShadows {
+            shared: self.shared.clone(),
+            image: Some(std::mem::replace(&mut self.shadows, shadows)),
+            views: std::mem::replace(&mut self.shadow_views, views),
+            pool: std::mem::replace(&mut self.pool, pool),
+            shadow_pool: std::mem::replace(&mut self.shadow_pool, shadow_pool),
+        };
+        self.set = set;
+        self.shadow_set = shadow_set;
+        self.shadows_ready = false;
+        Ok(old)
     }
 
     /// What the growable buffers hold at most, in elements: vertices, indices, objects, materials.
@@ -761,7 +850,7 @@ impl WorldBuffers {
 
     /// Bytes of device memory these buffers and the shadow maps take (measurements).
     pub fn bytes(&self) -> u64 {
-        let maps = SHADOW_SIZE as u64 * SHADOW_SIZE as u64 * MAX_SHADOWS as u64 * 4;
+        let maps = SHADOW_SIZE as u64 * SHADOW_SIZE as u64 * self.shadow_views.len() as u64 * 4;
         self.vertices.size() + self.indices.size() + self.objects.size() + self.materials.size() + self.holes.size() + maps
     }
 }
@@ -1016,7 +1105,7 @@ pub(crate) fn shadow_maps_init(rec: &WorldRecorder<'_>, wb: &mut WorldBuffers) {
     use vk::AccessFlags2 as A;
     use vk::ImageLayout as L;
     use vk::PipelineStageFlags2 as S;
-    let range = vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::DEPTH, base_mip_level: 0, level_count: 1, base_array_layer: 0, layer_count: MAX_SHADOWS as u32 };
+    let range = vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::DEPTH, base_mip_level: 0, level_count: 1, base_array_layer: 0, layer_count: wb.shadow_views.len() as u32 };
     let to_dst = [vk::ImageMemoryBarrier2::default().src_stage_mask(S::NONE).dst_stage_mask(S::CLEAR).dst_access_mask(A::TRANSFER_WRITE).old_layout(L::UNDEFINED).new_layout(L::TRANSFER_DST_OPTIMAL).image(wb.shadow_image).subresource_range(range)];
     let to_read = [vk::ImageMemoryBarrier2::default()
         .src_stage_mask(S::CLEAR)

@@ -436,6 +436,64 @@ fn a_removed_cloud_gives_its_gpu_memory_back() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A records World's cloud shows in the flat views of its workspace (DW-23): installed and never
+/// shown in 3D, its cached image lies where its placement is, at the placement's stacking rank.
+#[test]
+fn a_records_world_s_cloud_shows_in_a_flat_view_of_its_workspace() {
+    use lince_scene::{Content, InstanceSpec, Lighting, Pid, Spatial};
+    use lince_stage::shell::placements::{Authority, Pose as RowPose};
+    use lince_world::records::WorkspaceRecords;
+    const CLOUD: &str = "0123456789abcdef0123456789abcde3";
+    let dir = std::env::temp_dir().join(format!("lince-world-gpu-flat-records-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join(CLOUD)).unwrap();
+    // 10 m across at the product's 100 units a metre: 1,000 units, 250 px at zoom 0.25.
+    red_block_ply(&dir.join(CLOUD).join("source.ply"), 50_000);
+    let assets = dir.clone();
+    let (stage_ends, content, _dynamics) = lince_wire::channels().unwrap();
+    std::mem::forget(content);
+    let outputs = vec![HeadlessOutput { name: "flat-records".into(), width: W, height: H, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 }];
+    let started = spawn_headless(outputs, StageConfig::default(), stage_ends, move |s| {
+        let ws = s.add_workspace();
+        let view = s.add_view(0, ws);
+        let row = s.add_item(ws, RowPose { pos: [0.0, 0.0, 0.0], rot: [0.0, 0.0, 0.0, 1.0], scale: 1.0 }, [1.0, 1.0, 0.0], 0, Authority::Authored).expect("row");
+        s.set_item_pid(row, Pid(1));
+        let records = WorkspaceRecords { lighting: Lighting::default(), materials: Vec::new(), records: vec![(Pid(1), Content::Splat { source: CLOUD.into() }, Spatial::Instance(InstanceSpec::default()))], slab_materials: Vec::new(), assets };
+        let world = s.world_install(ws, records);
+        s.set_camera(view, [0.0, 0.0], 0.25);
+        world
+    });
+    let (mut stage, _grants, _world) = match started {
+        Ok(v) => v,
+        Err(e) if e.contains("Vulkan") => {
+            eprintln!("skipped: no suitable Vulkan device ({e})");
+            return;
+        }
+        Err(e) => panic!("{e}"),
+    };
+    if std::env::var("LINCE_STAGE_SPLATS").is_ok_and(|v| v == "off") {
+        eprintln!("skipped: LINCE_STAGE_SPLATS=off");
+        return;
+    }
+    // The cloud lands on the imports worker, then its first image is rendered in tiles.
+    let deadline = std::time::Instant::now() + Duration::from_secs(120);
+    let red = |c: [u8; 3]| c[0] > 150 && c[1] < 80 && c[2] < 80;
+    let img = loop {
+        let _ = stage.settle(Duration::from_millis(250), Duration::from_secs(10));
+        let img = stage.snapshot(0).unwrap();
+        if red(px(&img, W / 2, H / 2)) {
+            break img;
+        }
+        assert!(std::time::Instant::now() < deadline, "the cloud's image at the view's centre: {:?}", px(&img, W / 2, H / 2));
+    };
+    // Its footprint is about 250 px across at this zoom: the corners stay the canvas.
+    for (x, y) in [(4, 4), (W - 4, 4), (4, H - 4), (W - 4, H - 4)] {
+        assert!(!red(px(&img, x, y)), "no cloud at ({x}, {y}): {:?}", px(&img, x, y));
+    }
+    let report = stage.stop().unwrap();
+    assert_eq!(report.counters.frames_skipped, 0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The ground-hole window (W-31, binding 6): where terrain tiles are drawn the ground plane gives
 /// way, so a card resting in a valley below the canvas plane shows. Before it was written, the
 /// plane at z = 0 covered the valley and everything in it.
@@ -490,6 +548,94 @@ fn terrain_below_the_canvas_plane_shows_through_the_ground() {
     let _ = std::fs::write(std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("world_gpu_holes.ppm"), ppm);
     let centre = px(&img, W / 2, H / 2);
     assert!(centre[0] > 150 && centre[1] < 90 && centre[2] < 90, "the card in the valley, below the canvas plane: {centre:?}");
+    let report = stage.stop().unwrap();
+    assert_eq!(report.counters.frames_skipped, 0);
+}
+
+/// Two spatial views of one World far apart (DW-24): each has its own window of ground holes, so
+/// the card in the valley under the first view shows through the plane while the second view
+/// draws too; and each has shadow maps of its own for two sun lights (the maps grow to four layers
+/// once), so that two cameras moving a little no longer redraw each other's maps every frame.
+#[test]
+fn two_views_of_one_world_keep_their_own_hole_windows_and_shadow_maps() {
+    use lince_scene::{Content, LightKind, LightSpec, Lighting, Pid, Spatial, TerrainEffectSpec, TerrainPreset};
+    use lince_stage::shell::placements::{Authority, Pose as RowPose};
+    use lince_stage::stage::proto::StageCtl;
+    use lince_stage::stage::spatial::{WorldCtl, WorldProbe};
+    use lince_world::fixture::{FlyPath, Key};
+    use lince_world::records::WorkspaceRecords;
+    // A camera circling a point at 3 units' radius, looking down from `h` above it (a path's pitch
+    // stops at 1.5 rad: the view's centre lies about h / 14 off the point, inside the card from
+    // 1,200 up): it moves every frame (so both outputs compose) and its maps' plans hardly change.
+    let hover = |x: f64, y: f64, h: f64| FlyPath {
+        keys: (0..=8)
+            .map(|k| {
+                let a = k as f64 / 8.0 * std::f64::consts::TAU;
+                Key { t: k as f32 * 2.0, pos: DVec3::new(x + 3.0 * a.sin(), y + 3.0 * a.cos(), h), look: DVec3::new(x, y + 1.0, 0.0) }
+            })
+            .collect(),
+    };
+    let (a_path, b_path) = (hover(0.0, -1200.0, 1200.0), hover(40_000.0, 0.0, 1200.0));
+    let (stage_ends, content, _dynamics) = lince_wire::channels().unwrap();
+    std::mem::forget(content);
+    let output = |name: &str| HeadlessOutput { name: name.into(), width: W, height: H, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 };
+    let outputs = vec![output("view-a"), output("view-b")];
+    let started = spawn_headless(outputs, StageConfig::default(), stage_ends, move |s| {
+        let ws = s.add_workspace();
+        let (a, b) = (s.add_view(0, ws), s.add_view(1, ws));
+        // A valley with a red card lying 200 units below the canvas plane in it (under view A).
+        let row = s.add_item(ws, RowPose::flat(0.0, -1200.0), [32.0, 32.0, 0.0], 0, Authority::Authored).expect("valley");
+        s.set_item_pid(row, Pid(30));
+        s.add_item(ws, RowPose { pos: [0.0, -1200.0, -200.0], rot: [0.0, 0.0, 0.0, 1.0], scale: 1.0 }, [150.0, 150.0, 10.0], 0xFF00_00FF, Authority::Authored).expect("card");
+        let valley = TerrainEffectSpec { name: "valley".into(), enabled: true, preset: TerrainPreset::Valley, amplitude: 300.0, radii: [600.0, 600.0], rotation: 0.0, falloff: 3.0 };
+        let mut records = vec![(Pid(30), Content::Native { kind: lince_scene::spatial::TERRAIN_KIND.into() }, Spatial::Terrain(valley))];
+        // Two suns with shadow maps.
+        for (n, dir) in [(40u128, [0.3f32, 0.2, -1.0]), (41, [-0.2, 0.3, -1.0])] {
+            let lamp = s.add_item(ws, RowPose::flat(500.0 * n as f64, 0.0), [10.0, 10.0, 0.0], 0, Authority::Authored).expect("sun");
+            s.set_item_pid(lamp, Pid(n));
+            records.push((Pid(n), Content::Light, Spatial::Light(LightSpec { kind: LightKind::Directional, dir, intensity: 2.0, shadow: Some(512), ..LightSpec::default() })));
+        }
+        let world = s.world_install(ws, WorkspaceRecords { lighting: Lighting::default(), materials: Vec::new(), records, slab_materials: Vec::new(), assets: std::path::PathBuf::from("/nonexistent") });
+        let aspect = W as f32 / H as f32;
+        s.set_spatial(a, world, a_path.camera(0.0, 1.05, aspect));
+        s.set_spatial(b, world, b_path.camera(0.0, 1.05, aspect));
+        s.fly(a, Some(a_path));
+        s.fly(b, Some(b_path));
+        world
+    });
+    let (mut stage, _grants, world) = match started {
+        Ok(v) => v,
+        Err(e) if e.contains("Vulkan") => {
+            eprintln!("skipped: no suitable Vulkan device ({e})");
+            return;
+        }
+        Err(e) => panic!("{e}"),
+    };
+    let probe = |stage: &mut lince_stage::proof::device::DeviceStage| -> WorldProbe {
+        let (tx, rx) = std::sync::mpsc::channel();
+        stage.send(StageCtl::World(WorldCtl::Probe { world, reply: tx }));
+        rx.recv_timeout(Duration::from_secs(5)).expect("probe")
+    };
+    let deadline = std::time::Instant::now() + Duration::from_secs(90);
+    loop {
+        let p = probe(&mut stage);
+        if p.tiles > 0 && p.tiles_stale == 0 && p.shadow_layers == 2 * lince_world::gpu::MAX_SHADOWS {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "the valley's tiles and the maps of a second view: {p:?}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // Both cameras keep moving: count the maps drawn over two seconds once settled.
+    std::thread::sleep(Duration::from_secs(2));
+    let before = probe(&mut stage).shadow_redraws;
+    let t0 = std::time::Instant::now();
+    std::thread::sleep(Duration::from_secs(2));
+    let redraws = probe(&mut stage).shadow_redraws - before;
+    eprintln!("two views moving: {redraws} shadow maps drawn in {:.1} s", t0.elapsed().as_secs_f64());
+    assert!(redraws <= 4, "each view keeps its own maps: {redraws} redraws in 2 s");
+    let img = stage.snapshot(0).unwrap();
+    let centre = px(&img, W / 2, H / 2);
+    assert!(centre[0] > 150 && centre[1] < 90 && centre[2] < 90, "view A sees the card in the valley through its own holes: {centre:?}");
     let report = stage.stop().unwrap();
     assert_eq!(report.counters.frames_skipped, 0);
 }

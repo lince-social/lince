@@ -107,7 +107,7 @@ const W_MATERIALS: Binding = b(2, BindingKind::StorageRead, false, true, "the ma
 const W_VERTICES: Binding = b(3, BindingKind::StorageRead, true, false, "the vertex arena, [Vertex]");
 const W_SHADOWS: Binding = b(4, BindingKind::DepthTexture, false, true, "the shadow maps, a 2-layer D32F array");
 const W_SHADOW_SAMPLER: Binding = b(5, BindingKind::ComparisonSampler, false, true, "shadow sampler");
-const W_HOLES: Binding = b(6, BindingKind::StorageRead, false, true, "ground holes, HOLE_WORDS u32 (crate::terrain::Terrain::holes)");
+const W_HOLES: Binding = b(6, BindingKind::StorageRead, false, true, "ground holes, HOLE_SLOTS windows of HOLE_WORDS u32 (crate::terrain::Terrain::holes)");
 const W_TEXTURES: Binding = b(7, BindingKind::TextureArray, false, true, "world textures");
 const W_SAMPLER: Binding = b(8, BindingKind::Sampler, false, true, "texture sampler");
 

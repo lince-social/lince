@@ -834,7 +834,7 @@ impl ViewParams {
             ground: true,
             shadow_layers: [None; gpu::MAX_SHADOWS],
             shadows: [ShadowGpu::zeroed(); gpu::MAX_SHADOWS],
-            holes: [0.0, 0.0, gpu::HOLE_WINDOW as f32, crate::terrain::TILE_SIZE as f32],
+            holes: [0.0, 0.0, 0.0, crate::terrain::TILE_SIZE as f32],
         }
     }
 }

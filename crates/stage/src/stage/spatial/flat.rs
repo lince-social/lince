@@ -80,6 +80,9 @@ pub(crate) struct FlatLayer {
     pub(crate) view: u32,
     pub(crate) world: usize,
     pub(crate) cloud: usize,
+    /// Made for a records World's cloud by the view's workspace (DW-23), not by
+    /// `Stage::show_splats_flat`: it follows the records (and the view's workspace).
+    from_records: bool,
     row: Row,
     /// The image on screen, its region, its scale.
     front: Option<(FlatImageGpu, [f64; 4], f64)>,
@@ -111,6 +114,13 @@ pub(crate) struct FlatResult {
     pub(crate) missing: Vec<u32>,
 }
 
+impl FlatLayer {
+    /// The row whose placement shows the cloud.
+    pub(crate) fn row(&self) -> Row {
+        self.row
+    }
+}
+
 fn inside(inner: [f64; 4], outer: [f64; 4]) -> bool {
     inner[0] >= outer[0] && inner[1] >= outer[1] && inner[2] <= outer[2] && inner[3] <= outer[3]
 }
@@ -130,18 +140,71 @@ impl<H: Host> Stage<H> {
             return Some(f.stats.clone());
         }
         let stats = Arc::new(FlatSplatStats::default());
-        self.spatial.flat.push(FlatLayer { view, world, cloud, row, front: None, slot: None, prims: ArenaRange::EMPTY, prim_bounds: Rect::EMPTY, foot_half: [0.0; 2], refresh: None, scale: 0.0, scale_since: 0, in_flight: None, generation: 0, refine: false, retired: Vec::new(), stats: stats.clone() });
+        self.add_flat_layer(view, world, cloud, row, false, stats.clone());
+        Some(stats)
+    }
+
+    /// A new layer for `cloud` of `world` in flat view `view`, at row `row`; the view is damaged so
+    /// that its next compose starts the first image.
+    fn add_flat_layer(&mut self, view: u32, world: usize, cloud: usize, row: Row, from_records: bool, stats: Arc<FlatSplatStats>) {
+        self.spatial.flat.push(FlatLayer { view, world, cloud, from_records, row, front: None, slot: None, prims: ArenaRange::EMPTY, prim_bounds: Rect::EMPTY, foot_half: [0.0; 2], refresh: None, scale: 0.0, scale_since: 0, in_flight: None, generation: 0, refine: false, retired: Vec::new(), stats });
         if let Some(o) = self.shell.views.get(view as usize).map(|v| v.output as usize) {
             self.outputs[o].damage.add_full();
             self.outputs[o].dirty = true;
         }
-        Some(stats)
+    }
+
+    /// A records World's clouds in the flat views of its workspace (C9.5, DW-23): each cloud placed
+    /// in the view's workspace gets a layer at its placement's row (made again on another row if
+    /// the placement's row changed); a records layer whose world is no longer the view's
+    /// workspace's (a switch, a removed World) goes. O(worlds + the World's clouds) a flat frame.
+    fn records_flat_sync(&mut self, vi: u32) {
+        if self.spatial.view(vi).is_some() {
+            return;
+        }
+        let Some(ws) = self.shell.views.get(vi as usize).map(|v| v.workspace) else {
+            return;
+        };
+        let k = self.records_world(ws);
+        // Records layers of this view that no longer belong: another World, a cloud no longer
+        // placed, or a placement now on another row.
+        let mut wanted: Vec<(usize, Row)> = Vec::new();
+        if let Some(k) = k
+            && let Some(scene) = self.spatial.worlds.get(k)
+            && let Some(rec) = scene.records.as_ref()
+        {
+            for (pid, object) in rec.sync.cloud_placements() {
+                let (Some(c), Some(row)) = (scene.clouds.iter().position(|cs| cs.object == object && !cs.gone && cs.cloud.is_some()), rec.row_of(pid)) else {
+                    continue;
+                };
+                wanted.push((c, row));
+            }
+        }
+        let stale: Vec<usize> = (0..self.spatial.flat.len())
+            .rev()
+            .filter(|&li| {
+                let f = &self.spatial.flat[li];
+                f.view == vi && f.from_records && (Some(f.world) != k || !wanted.contains(&(f.cloud, f.row)))
+            })
+            .collect();
+        for li in stale {
+            self.remove_flat_layer(li);
+        }
+        let Some(k) = k else {
+            return;
+        };
+        for (c, row) in wanted {
+            if !self.spatial.flat.iter().any(|f| f.view == vi && f.world == k && f.cloud == c) {
+                self.add_flat_layer(vi, k, c, row, true, Arc::new(FlatSplatStats::default()));
+            }
+        }
     }
 
     /// Compose step 3 for flat view `vi`, its camera final: each of its clouds' layers sees the
     /// view's rectangle and scale, starts a refresh when stale, swaps in a finished one (damaging
     /// the view), and knows its image's device rectangle for the output pass.
     pub(crate) fn flat_splats_frame(&mut self, vi: u32, now: Ns) {
+        self.records_flat_sync(vi);
         if !self.spatial.flat.iter().any(|f| f.view == vi) {
             return;
         }
@@ -391,7 +454,7 @@ impl<H: Host> Stage<H> {
             if let Some((f, old)) = scene.settle_growth(serial) {
                 retired.push((f, Box::new(old)));
             }
-            scene.ensure_gpu(gpu, world_pipelines, staging, bindings.textures.empty_view());
+            scene.ensure_gpu(gpu, world_pipelines, staging, bindings.textures.empty_view(), false);
             let (Some(wb), Some(cloud)) = (scene.gpu.as_ref(), scene.clouds.get(layer.cloud)) else {
                 continue;
             };

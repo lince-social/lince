@@ -278,6 +278,8 @@ fn shader_constants_match_rust() {
     for (name, value) in [("SV_FLAT", gpu::splat_view_flags::FLAT), ("SV_SH", gpu::splat_view_flags::SH), ("NO_SH", gpu::NO_SH)] {
         assert!(shaders::SPLAT_WGSL.contains(&format!("const {name}: u32 = {value}u;")), "{name}");
     }
+    assert!(src.contains(&format!("const HOLE_SIDE: i32 = {};", gpu::HOLE_WINDOW)), "HOLE_SIDE");
+    assert!(src.contains(&format!("const HOLE_WORDS: u32 = {}u;", gpu::HOLE_WORDS)), "HOLE_WORDS");
     for (name, value) in [("VF_NO_SHADOWS", gpu::world_view_flags::NO_SHADOWS), ("VF_NO_GROUND", gpu::world_view_flags::NO_GROUND)] {
         assert!(src.contains(&format!("const {name}: u32 = {value}u;")), "{name}");
     }

@@ -110,6 +110,11 @@ pub struct WorldProbe {
     pub physics_stale: usize,
     pub statics: usize,
     pub statics_version: u64,
+    /// Its clouds' layers in flat views: (view, cloud, the placement's row) (DW-23).
+    pub flat_layers: Vec<(u32, usize, u32)>,
+    /// Layers of its shadow maps, and the maps drawn so far (DW-24).
+    pub shadow_layers: usize,
+    pub shadow_redraws: u64,
 }
 
 /// A physics tile's field version and heights (DW-16).
@@ -507,6 +512,9 @@ impl<H: Host> Stage<H> {
             physics_stale: scene.records.as_ref().map_or(0, |r| r.physics.iter().filter(|(k, (v, _))| !r.terrain.accepts(**k, *v)).count()),
             statics: scene.statics.first().map_or(0, |(_, s)| s.len()),
             statics_version: scene.statics.first().and_then(|(_, s)| s.version).unwrap_or(0),
+            flat_layers: self.spatial.flat.iter().filter(|f| f.world == world).map(|f| (f.view, f.cloud, f.row())).collect(),
+            shadow_layers: scene.gpu.as_ref().map_or(0, |b| b.shadow_layers()),
+            shadow_redraws: scene.shadow_redraws,
         })
     }
 
@@ -557,7 +565,7 @@ impl<H: Host> Stage<H> {
     }
 
     /// The world built from `workspace`'s records, if any.
-    fn records_world(&self, workspace: u8) -> Option<usize> {
+    pub(super) fn records_world(&self, workspace: u8) -> Option<usize> {
         self.spatial.worlds.iter().position(|w| w.records.as_ref().is_some_and(|r| r.workspace == workspace))
     }
 
@@ -929,6 +937,26 @@ impl<H: Host> Stage<H> {
             self.add_splats_shared(k, cloud.clone(), object);
         }
         self.damage_world(k);
+        // The workspace's flat views show the cloud too (C9.5, DW-23): they compose to take it.
+        self.damage_flat_views_of(k);
+    }
+
+    /// Damages the flat views that show world `k`'s workspace (records Worlds only), so that their
+    /// next compose takes a cloud that landed or left (DW-23).
+    pub(super) fn damage_flat_views_of(&mut self, k: usize) {
+        let Some(ws) = self.spatial.worlds.get(k).and_then(|w| w.records.as_ref()).map(|r| r.workspace) else {
+            return;
+        };
+        let views: Vec<u32> = self.shell.workspaces.get(ws as usize).map_or(Vec::new(), |w| w.shown_by.clone());
+        for v in views {
+            if self.spatial.view(v).is_some() {
+                continue;
+            }
+            if let Some(o) = self.shell.views.get(v as usize).map(|v| v.output as usize) {
+                self.outputs[o].damage.add_full();
+                self.outputs[o].dirty = true;
+            }
+        }
     }
 
     /// The imports worker's results: each lands in every world waiting for it. Returns whether

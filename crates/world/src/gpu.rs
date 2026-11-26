@@ -185,7 +185,8 @@ pub struct WorldViewGpu {
     /// w the ground's light word (as [`ObjectGpu::lights`]).
     pub params: [u32; 4],
     /// Ground holes: x, y the camera's position relative to the first corner of the window of
-    /// tiles, units; z the window's side in tiles ([`HOLE_WINDOW`]); w the tile size, units.
+    /// tiles ([`HOLE_WINDOW`] on a side), units; z the window's slot in the buffer (each spatial
+    /// view of a world has its own, [`HOLE_SLOTS`]); w the tile size, units.
     pub holes: [f32; 4],
     pub lights: [LightGpu; MAX_LIGHTS],
     pub shadows: [ShadowGpu; MAX_SHADOWS],
@@ -201,8 +202,11 @@ pub mod world_view_flags {
 /// Side of the window of terrain tiles around the camera inside which the ground plane gives way
 /// to terrain meshes; one bit per tile in the `holes` storage buffer (DECISIONS.md W-31).
 pub const HOLE_WINDOW: i32 = 64;
-/// Words of the `holes` buffer.
+/// Words of one window of the `holes` buffer.
 pub const HOLE_WORDS: usize = (HOLE_WINDOW * HOLE_WINDOW / 32) as usize;
+/// Windows the `holes` buffer holds: one per spatial view of a world (the Stage's DW-24; a fifth
+/// view shares the last).
+pub const HOLE_SLOTS: usize = 4;
 
 /// The uniform of one shadow pass: the light's view. 96 bytes.
 #[repr(C)]

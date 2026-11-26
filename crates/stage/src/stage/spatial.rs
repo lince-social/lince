@@ -155,6 +155,16 @@ impl SpatialGovernor {
         self.kappa * self.clock_factor() * ns
     }
 
+    /// A prediction made at this frame's clock (`predicted`), as a frame starting at clock `mhz`
+    /// would take it (DW-22: the clock's lead for the next frame, armed before that frame reads the
+    /// clock again). `mhz` 0: unchanged.
+    pub fn at_clock(&self, predicted: f64, mhz: u32) -> f64 {
+        if mhz == 0 {
+            return predicted;
+        }
+        predicted / self.clock_factor() * clock::cost_ratio(mhz, self.usual_clock.mhz()).max(1.0)
+    }
+
     /// Predicted GPU time of `tier` (C9.3 `predict`): triangles, lit fill at the tier's scale
     /// (overdraw from the visible spheres' coverage), the splats and their fragments at the
     /// tier's `over` scale, the composition of the view.
@@ -312,30 +322,42 @@ pub(crate) struct ViewCloud {
     pub(crate) gpu: Option<SplatDraw>,
 }
 
-/// What one shadow map holds: the view whose plan drew it, the plan, and the world's caster and
-/// light serials then.
+/// What one shadow map holds: the plan that drew it, and the world's caster and light serials
+/// then.
 #[derive(Clone, Debug)]
 pub(crate) struct MapHolds {
-    view: u32,
     plan: ShadowPlan,
     casters: u64,
     light: u64,
 }
 
 impl MapHolds {
-    /// Whether this map still serves `plan` of view `view` (DW-2): the same light, unchanged
-    /// casters and light; a directional map's region moved by at most a quarter of its radius, a
-    /// perspective map not at all.
-    fn serves(&self, view: u32, plan: &ShadowPlan, serials: &Serials) -> bool {
+    /// Whether this map still serves `plan` (DW-2): the same light, unchanged casters and light; a
+    /// directional map's region moved by at most a quarter of its radius, a perspective map not at
+    /// all. Whichever view drew it (DW-24: views whose plans agree share a map — a spot or point
+    /// light's always does — and views whose plans differ each draw their own).
+    fn serves(&self, plan: &ShadowPlan, serials: &Serials) -> bool {
         let tol = 0.25 * plan.radius as f64;
-        self.view == view
-            && self.plan.light == plan.light
+        self.plan.light == plan.light
             && self.casters == serials.casters
             && serials.lights.get(plan.light) == Some(&self.light)
             && self.plan.radius == plan.radius
             && self.plan.view.rel_to_clip == plan.view.rel_to_clip
             && (self.plan.list.origin - plan.list.origin).length() <= tol
     }
+}
+
+/// Layers of a world's shadow maps at most: two per shadowed light, for two views whose plans
+/// differ (DW-24); a third such view shares.
+pub const SHADOW_LAYERS_MAX: usize = 2 * MAX_SHADOWS;
+
+/// The layer view `view` may draw its plan for shadow slot `home` into (DW-24): the one it read
+/// last (`prev`), its home layer, or any other — not one it already uses this frame for another
+/// light (`claimed`), nor one another view drew or read in the last two frames (`users`: per
+/// layer, the last view and frame). `None`: every layer is taken.
+fn pick_shadow_layer(users: &[(u32, u64)], view: u32, prev: Option<usize>, home: usize, frame: u64, claimed: &[usize]) -> Option<usize> {
+    let free = |l: usize| !claimed.contains(&l) && users.get(l).is_some_and(|&(v, f)| v == view || v == u32::MAX || frame.saturating_sub(f) > 2);
+    prev.into_iter().chain(std::iter::once(home)).chain(0..users.len()).find(|&l| l < users.len() && free(l))
 }
 
 /// Whether the shadow maps' cost counts in the tier chosen (DW-10). Off by default until the maps'
@@ -411,12 +433,18 @@ pub struct WorldScene {
     pub(crate) statics: Vec<(u8, StaticSet)>,
     /// Its splat clouds.
     pub(crate) clouds: Vec<CloudScene>,
-    /// What each shadow map holds, and what frames not yet known to be submitted drew into them:
-    /// (frame serial, layer, what).
-    shadow_holds: [Option<MapHolds>; MAX_SHADOWS],
+    /// What each layer of the shadow maps holds, and what frames not yet known to be submitted
+    /// drew into them: (frame serial, layer, what).
+    shadow_holds: Vec<Option<MapHolds>>,
     shadow_pending: Vec<(u64, usize, MapHolds)>,
-    /// The caster lists of the maps drawn this frame, and their commands.
-    shadow_culled: [cull::Culled; MAX_SHADOWS],
+    /// Per layer, the view that last drew or read it and the frame (DW-24: a layer another view
+    /// uses is not taken from it), and the layers wanted (more once two views' plans disagree).
+    shadow_users: Vec<(u32, u64)>,
+    shadow_layers_wanted: usize,
+    /// Shadow maps drawn so far (measurements, DW-24).
+    pub(crate) shadow_redraws: u64,
+    /// The caster lists of the maps drawn this frame (by layer), and their commands.
+    shadow_culled: Vec<cull::Culled>,
     shadow_cmds: Vec<DrawIndexed>,
     /// Built from a spatial workspace's saved records (DW-9): what keeps it in step with them.
     pub(crate) records: Option<Box<install::FromRecords>>,
@@ -432,7 +460,7 @@ pub struct WorldScene {
     pub(crate) grows: u32,
     pub(crate) buffers_ns_max: u64,
     /// What the ground-hole buffer (binding 6) holds: `None` before its first copy.
-    holes_shown: Option<[u32; lince_world::gpu::HOLE_WORDS]>,
+    holes_shown: [Option<[u32; lince_world::gpu::HOLE_WORDS]>; lince_world::gpu::HOLE_SLOTS],
 }
 
 impl WorldScene {
@@ -448,9 +476,12 @@ impl WorldScene {
             colliders: None,
             statics: Vec::new(),
             clouds: Vec::new(),
-            shadow_holds: Default::default(),
+            shadow_holds: vec![None; MAX_SHADOWS],
             shadow_pending: Vec::new(),
-            shadow_culled: Default::default(),
+            shadow_users: vec![(u32::MAX, 0); MAX_SHADOWS],
+            shadow_layers_wanted: MAX_SHADOWS,
+            shadow_redraws: 0,
+            shadow_culled: (0..MAX_SHADOWS).map(|_| cull::Culled::default()).collect(),
             shadow_cmds: Vec::new(),
             records: None,
             grow_from: None,
@@ -458,7 +489,7 @@ impl WorldScene {
             grow_failed: None,
             grows: 0,
             buffers_ns_max: 0,
-            holes_shown: None,
+            holes_shown: [None; lince_world::gpu::HOLE_SLOTS],
         }
     }
 
@@ -485,10 +516,14 @@ impl WorldScene {
     /// records say it will hold — every tile its field reaches (DW-20) — and grows by a quarter of
     /// what it needs when a model lands past that; another world doubles. Fresh memory costs its
     /// first submit time in proportion to its size, so fewer, earlier growths keep frames on time.
-    pub(crate) fn ensure_gpu(&mut self, gpu: &crate::gpu::Gpu, pipes: &crate::gpu::world::WorldPipelines, staging: ash::vk::Buffer, empty: ash::vk::ImageView) {
+    /// The world's GPU buffers made (or grown) for what it holds, and its clouds'. `reserve`: a
+    /// spatial view draws it, so a records World's buffers are sized at once for what its records
+    /// say it will hold (DW-20); a flat view showing its clouds (DW-23) needs only what it holds,
+    /// and the reservation waits for a spatial view (the growth it then makes).
+    pub(crate) fn ensure_gpu(&mut self, gpu: &crate::gpu::Gpu, pipes: &crate::gpu::world::WorldPipelines, staging: ash::vk::Buffer, empty: ash::vk::ImageView, reserve: bool) {
         let need = self.needs();
         let t0 = crate::time::now_ns();
-        let expect = self.records.as_deref().map(|r| r.expected_needs(&self.meshes, need));
+        let expect = if reserve { self.records.as_deref().map(|r| r.expected_needs(&self.meshes, need)) } else { None };
         match self.gpu.as_mut() {
             None => {
                 let cap = |i: usize| (need[i] * 3 / 2).max(expect.map_or(0, |e| e[i] + e[i] / 8)).max(1024);
@@ -590,12 +625,18 @@ pub struct SpatialView {
     pub(crate) redraw_over: bool,
     /// This frame's `over` would draw view-dependent colour (tier 0 or at rest, W-41).
     sh: bool,
-    /// The shadow maps this frame draws (their plans), and the turn among stale maps while the
-    /// camera moves (one map a frame, C9.2).
-    shadow_draw: Vec<ShadowPlan>,
+    /// The shadow maps this frame draws (their plans and the layers they go into), and the turn
+    /// among stale maps while the camera moves (one map a frame, C9.2).
+    shadow_draw: Vec<(ShadowPlan, usize)>,
     shadow_turn: usize,
+    /// The layer each of its shadowed lights reads (DW-24): one that serves its plan, or the one it
+    /// last drew while that map lags its camera (DW-2).
+    shadow_layer: [Option<usize>; MAX_SHADOWS],
     /// The camera's controller: input, collision, follow (DW-18).
     pub(crate) ctl: camera::Controller,
+    /// Its window of terrain tiles in the world's holes buffer (DW-24: each spatial view of a world
+    /// has its own, up to `HOLE_SLOTS`).
+    hole_slot: usize,
 }
 
 impl std::fmt::Debug for SpatialView {
@@ -938,6 +979,8 @@ impl<H: Host> Stage<H> {
         let period = self.outputs[v.output as usize].desc.period_ns;
         let o = v.output as usize;
         self.spatial.views.retain(|s| s.view != view);
+        // The first holes window no other spatial view of this world has (a fifth shares the last).
+        let hole_slot = (0..lince_world::gpu::HOLE_SLOTS).find(|&k| !self.spatial.views.iter().any(|s| s.world == world && s.hole_slot == k)).unwrap_or(lince_world::gpu::HOLE_SLOTS - 1);
         self.spatial.views.push(SpatialView {
             view,
             world,
@@ -958,7 +1001,9 @@ impl<H: Host> Stage<H> {
             sh: false,
             shadow_draw: Vec::new(),
             shadow_turn: 0,
+            shadow_layer: [None; MAX_SHADOWS],
             ctl: Default::default(),
+            hole_slot,
         });
         self.shell.views[view as usize].list_dirty = true;
         self.outputs[o].damage.add_full();
@@ -1060,7 +1105,32 @@ impl<H: Host> Stage<H> {
         if let Some((f, old)) = scene.settle_growth(serial) {
             retired.push((f, Box::new(old)));
         }
-        scene.ensure_gpu(gpu, world_pipelines, staging, bindings.textures.empty_view());
+        scene.ensure_gpu(gpu, world_pipelines, staging, bindings.textures.empty_view(), true);
+        // A second view whose shadow plans differ from the first's gets maps of its own (DW-24):
+        // the image grows once; what the old one held is drawn again as the plans ask.
+        let mut shadows_grown = false;
+        if let Some(wb) = scene.gpu.as_mut()
+            && scene.shadow_layers_wanted > wb.shadow_layers()
+        {
+            match wb.grow_shadows(gpu, world_pipelines, staging, bindings.textures.empty_view(), scene.shadow_layers_wanted as u32) {
+                Ok(old) => {
+                    retired.push((serial, Box::new(old)));
+                    let n = wb.shadow_layers();
+                    scene.shadow_holds = vec![None; n];
+                    scene.shadow_users = vec![(u32::MAX, 0); n];
+                    scene.shadow_culled.resize_with(n, cull::Culled::default);
+                    scene.shadow_pending.clear();
+                    shadows_grown = true;
+                    if world_log() {
+                        eprintln!("world-log {} shadow maps grown to {n} layers", crate::time::now_ns());
+                    }
+                }
+                Err(e) => {
+                    eprintln!("lince-stage: a world's shadow maps could not grow to {} layers: {e}", scene.shadow_layers_wanted);
+                    scene.shadow_layers_wanted = wb.shadow_layers();
+                }
+            }
+        }
         // Order buffers made over buffers the world has since outgrown name the old ones: made
         // again below, their orders copied again (DW-12).
         let arrays = scene.gpu.as_ref().map(|w| w.arrays);
@@ -1112,6 +1182,12 @@ impl<H: Host> Stage<H> {
                     .ok();
                 vc.uploaded_serial = 0;
                 vc.uploaded_n = 0;
+            }
+        }
+        if shadows_grown {
+            let w = sv.world;
+            for other in views.iter_mut().filter(|o| o.world == w) {
+                other.shadow_layer = [None; MAX_SHADOWS];
             }
         }
     }
@@ -1185,20 +1261,53 @@ impl<H: Host> Stage<H> {
         // while the camera moves; their casters culled before the tier is chosen, so that every
         // tier that samples them pays for drawing them (DW-10; tier 4 draws and samples none).
         sv.shadow_draw.clear();
-        let mut stale: Vec<ShadowPlan> = Vec::new();
+        let mut stale: Vec<(ShadowPlan, usize)> = Vec::new();
         let mut shadow_ns = 0.0;
         let (mut caster_triangles, mut map_texels) = (0.0f64, 0.0f64);
+        let frame = self.serial + 1;
         if shadows_enabled() && scene.gpu.is_some() {
             let plans = lince_world::shadow::plan(&scene.world, &cam, &ShadowSettings::default());
-            let holds = &scene.shadow_holds;
-            stale = plans.into_iter().filter(|p| !holds.get(p.layer as usize).and_then(Option::as_ref).is_some_and(|h| h.serves(vi, p, &serials))).collect();
+            // Each plan reads a layer that serves it, whichever view drew it; a plan none serves
+            // is drawn into a layer no other view uses (DW-24), or shares its own while the maps
+            // grow for a second view.
+            let mut planned = [false; MAX_SHADOWS];
+            // The layers this view reads or draws this frame, one per light; a layer is the view's
+            // from the moment it picks it (another view does not take it before it is drawn).
+            let mut claimed: Vec<usize> = Vec::with_capacity(MAX_SHADOWS);
+            for p in plans {
+                let slot = (p.layer as usize).min(MAX_SHADOWS - 1);
+                planned[slot] = true;
+                if let Some(l) = (0..scene.shadow_holds.len()).find(|&l| !claimed.contains(&l) && scene.shadow_holds[l].as_ref().is_some_and(|h| h.serves(&p, &serials))) {
+                    sv.shadow_layer[slot] = Some(l);
+                    scene.shadow_users[l] = (vi, frame);
+                    claimed.push(l);
+                    continue;
+                }
+                let l = match pick_shadow_layer(&scene.shadow_users, vi, sv.shadow_layer[slot], slot, frame, &claimed) {
+                    Some(l) => {
+                        scene.shadow_users[l] = (vi, frame);
+                        l
+                    }
+                    None => {
+                        scene.shadow_layers_wanted = SHADOW_LAYERS_MAX;
+                        slot
+                    }
+                };
+                claimed.push(l);
+                stale.push((p, l));
+            }
+            for (slot, on) in planned.iter().enumerate() {
+                if !on {
+                    sv.shadow_layer[slot] = None;
+                }
+            }
             if moving && stale.len() > 1 {
                 let pick = sv.shadow_turn % stale.len();
                 sv.shadow_turn = sv.shadow_turn.wrapping_add(1);
                 stale = vec![stale.swap_remove(pick)];
             }
-            for p in &stale {
-                if let Some(out) = scene.shadow_culled.get_mut(p.layer as usize) {
+            for (p, l) in &stale {
+                if let Some(out) = scene.shadow_culled.get_mut(*l) {
                     cull::cull(&scene.world, &scene.meshes, &p.list, cull::Purpose::Shadow, &mut scene.scratch, out);
                     shadow_ns += out.triangles[0] as f64 * NS_PER_CASTER_TRIANGLE + (p.size as f64).powi(2) * NS_PER_SHADOW_TEXEL;
                     caster_triangles += out.triangles[0] as f64;
@@ -1230,6 +1339,12 @@ impl<H: Host> Stage<H> {
             None => true,
         };
         if SPATIAL_TIERS[tier].3 > 0 {
+            for (p, l) in &stale {
+                sv.shadow_layer[(p.layer as usize).min(MAX_SHADOWS - 1)] = Some(*l);
+                if let Some(u) = scene.shadow_users.get_mut(*l) {
+                    *u = (vi, frame);
+                }
+            }
             sv.shadow_draw = stale;
         }
         if !sv.shadow_draw.is_empty() {
@@ -1674,17 +1789,22 @@ pub(super) fn record_world(enc: &mut crate::gpu::FrameEncoder<'_>, spatial: &mut
     }
     record_world_data(enc, scene, frame, left)?;
     // The ground-hole window (binding 6, W-31): the tiles drawn around this view's camera, where a
-    // tile is the ground and the plane gives way, so terrain below the canvas plane shows. Copied
-    // when it changes (512 bytes); a world without terrain holds zeros. (Two spatial views of one
-    // world share the buffer: the last view's window wins, as their shadow maps are shared.)
-    let holes = scene.records.as_deref().map(|r| r.holes(sv.camera.pos));
+    // tile is the ground and the plane gives way, so terrain below the canvas plane shows. Each
+    // spatial view of the world has its own window in the buffer (DW-24), copied when it changes
+    // (512 bytes); a world without terrain holds zeros.
+    let mut holes = scene.records.as_deref().map(|r| r.holes(sv.camera.pos));
+    let slot = sv.hole_slot.min(lince_world::gpu::HOLE_SLOTS - 1);
     let bits = holes.map_or([0; lince_world::gpu::HOLE_WORDS], |h| h.0);
-    if scene.holes_shown != Some(bits)
+    if scene.holes_shown[slot] != Some(bits)
         && let Some(wb) = scene.gpu.as_ref()
     {
         let src = enc.staging().push_pod(&bits[..], 16)?;
-        enc.copy_into(&wb.holes, &[crate::gpu::CopyRegion { src, dst: 0, len: (bits.len() * 4) as u32 }])?;
-        scene.holes_shown = Some(bits);
+        let dst = (slot * lince_world::gpu::HOLE_WORDS * 4) as u64;
+        enc.copy_into(&wb.holes, &[crate::gpu::CopyRegion { src, dst, len: (bits.len() * 4) as u32 }])?;
+        scene.holes_shown[slot] = Some(bits);
+    }
+    if let Some((_, window)) = holes.as_mut() {
+        window[2] = slot as f32;
     }
     let Some(wb) = scene.gpu.as_mut() else {
         return Ok(());
@@ -1696,8 +1816,8 @@ pub(super) fn record_world(enc: &mut crate::gpu::FrameEncoder<'_>, spatial: &mut
         if !sv.shadow_draw.is_empty() {
             let (index_cap, object_cap) = (wb.indices.size() / 4, wb.objects.size() / size_of::<lince_world::gpu::ObjectGpu>() as u64);
             let mut maps: Vec<(u32, u32, u32, u32)> = Vec::with_capacity(sv.shadow_draw.len());
-            for p in &sv.shadow_draw {
-                let l = p.layer as usize;
+            for (p, l) in &sv.shadow_draw {
+                let l = *l;
                 let Some(culled) = scene.shadow_culled.get(l) else {
                     continue;
                 };
@@ -1710,12 +1830,13 @@ pub(super) fn record_world(enc: &mut crate::gpu::FrameEncoder<'_>, spatial: &mut
                 });
                 let view_off = enc.staging().push_pod(std::slice::from_ref::<ShadowViewGpu>(&p.view), 256)?;
                 let cmds_off = if scene.shadow_cmds.is_empty() { 0 } else { enc.staging().push_pod(&scene.shadow_cmds, 4)? };
-                maps.push((p.layer, view_off, cmds_off, scene.shadow_cmds.len() as u32));
+                maps.push((l as u32, view_off, cmds_off, scene.shadow_cmds.len() as u32));
                 let light = scene.world.serials.lights.get(p.light).copied().unwrap_or(0);
-                scene.shadow_pending.push((frame, l, MapHolds { view: v, plan: p.clone(), casters: scene.world.serials.casters, light }));
+                scene.shadow_pending.push((frame, l, MapHolds { plan: p.clone(), casters: scene.world.serials.casters, light }));
             }
             let rec = enc.world_recorder()?;
             crate::gpu::world::shadow_maps_init(&rec, wb);
+            scene.shadow_redraws += maps.len() as u64;
             for (l, view_off, cmds_off, count) in maps {
                 crate::gpu::world::shadow_pass(&rec, wb, l, view_off, cmds_off, count);
             }
@@ -1725,15 +1846,20 @@ pub(super) fn record_world(enc: &mut crate::gpu::FrameEncoder<'_>, spatial: &mut
         let mut params = ViewParams::new(sv.camera, [0.0, 0.0, extent[0] as f32, extent[1] as f32]);
         params.lights_per_object = lights;
         params.shadow_taps = taps;
-        // Each map this view's plans drew, as it holds once this frame's passes ran, read where
-        // it was drawn (a directional map may lag the camera, DW-2).
+        // Each shadowed light reads its layer as it holds once this frame's passes ran, where it
+        // was drawn (a directional map may lag the camera, DW-2; a layer another view drew serves
+        // this one only for an agreeing plan, DW-24).
         let mut any_map = false;
         if taps > 0 && shadows_enabled() {
-            for l in 0..MAX_SHADOWS {
-                let held = scene.shadow_pending.iter().rev().find(|p| p.0 == frame && p.1 == l).map(|p| &p.2).or(scene.shadow_holds[l].as_ref());
-                if let Some(h) = held.filter(|h| h.view == v) {
-                    params.shadow_layers[l] = Some(h.plan.light);
-                    params.shadows[l] = h.plan.receiver_at(sv.camera.pos);
+            for (slot, layer) in sv.shadow_layer.iter().enumerate() {
+                let Some(l) = *layer else {
+                    continue;
+                };
+                let held = scene.shadow_pending.iter().rev().find(|p| p.0 == frame && p.1 == l).map(|p| &p.2).or(scene.shadow_holds.get(l).and_then(Option::as_ref));
+                if let Some(h) = held {
+                    params.shadow_layers[slot] = Some(h.plan.light);
+                    params.shadows[slot] = h.plan.receiver_at(sv.camera.pos);
+                    params.shadows[slot].layer = l as u32;
                     any_map = true;
                 }
             }
@@ -1754,6 +1880,12 @@ pub(super) fn record_world(enc: &mut crate::gpu::FrameEncoder<'_>, spatial: &mut
             ok
         });
         let cmds_off = if scene.cmds.is_empty() { 0 } else { enc.staging().push_pod(&scene.cmds, 4)? };
+        // The pass samples the whole map array: every layer readable, though this frame drew none
+        // (a grown image's new layers, DW-24).
+        if !wb.shadows_ready {
+            let rec = enc.world_recorder()?;
+            crate::gpu::world::shadow_maps_init(&rec, wb);
+        }
         enc.world_pass(wb, layer, view_off, cmds_off, scene.cmds.len() as u32, extent)?;
     }
     if !sv.redraw_over {
@@ -2005,7 +2137,19 @@ pub(super) fn wants_frame(spatial: &Spatial, out: &OutputState) -> bool {
 /// the tiles' share (DW-6, beside render's DR-51): 0 for an output with neither. O(views), no
 /// allocation: evaluated at every arm and look-ahead.
 pub(super) fn gpu_hint_ns(spatial: &Spatial, out: &OutputState) -> u32 {
-    let spatial_hint = out.views.iter().filter_map(|&v| spatial.view(v)).map(|sv| (sv.predicted * 1.25).clamp(0.0, u32::MAX as f64) as u32).max().unwrap_or(0);
+    // The clock the next frame will most likely start at (DW-22): a frame armed while the GPU's
+    // clock is low leads by what it will take there.
+    let mut mhz = None;
+    let spatial_hint = out
+        .views
+        .iter()
+        .filter_map(|&v| spatial.view(v))
+        .map(|sv| {
+            let f = *mhz.get_or_insert_with(|| if clock_rule() { spatial.clock.as_ref().map_or(0, |c| c.requested_mhz()) } else { 0 });
+            (sv.governor.at_clock(sv.predicted, f) * 1.25).clamp(0.0, u32::MAX as f64) as u32
+        })
+        .max()
+        .unwrap_or(0);
     let flat_hint = if flat::tiles_pending(spatial, &out.views) { out.clock.lead.gpu_estimate(crate::present::clock::FrameClass::FullFlat, 0).saturating_add(flat::TILE_HINT_NS) } else { 0 };
     spatial_hint.max(flat_hint)
 }
@@ -2055,6 +2199,28 @@ mod tests {
         assert!(g.predict(4, &tris, px, 1.0, &none) + huge[4] <= g.target_ns);
     }
 
+    /// DW-24: a view draws its map into the layer it read last or its home layer, never into one
+    /// another view used in the last two frames; with every layer another view's, none.
+    #[test]
+    fn a_view_never_takes_a_shadow_layer_another_view_uses() {
+        let free = (u32::MAX, 0);
+        // Two layers, nobody's: the home layer.
+        assert_eq!(pick_shadow_layer(&[free, free], 7, None, 1, 10, &[]), Some(1));
+        // The home layer is view 8's this frame: view 7 takes the other.
+        assert_eq!(pick_shadow_layer(&[free, (8, 10)], 7, None, 1, 10, &[]), Some(0));
+        // Both are view 8's: none (the maps grow for a second view).
+        assert_eq!(pick_shadow_layer(&[(8, 10), (8, 9)], 7, None, 1, 10, &[]), None);
+        // View 8 has not used them for three frames: free again.
+        assert_eq!(pick_shadow_layer(&[(8, 7), (8, 7)], 7, None, 1, 10, &[]), Some(1));
+        // A view keeps the layer it read last, even when another is free.
+        assert_eq!(pick_shadow_layer(&[free, (7, 9), free, free], 7, Some(1), 0, 10, &[]), Some(1));
+        // Never a layer it already uses this frame for its other light.
+        assert_eq!(pick_shadow_layer(&[(7, 10), free], 7, None, 0, 10, &[0]), Some(1));
+        assert_eq!(pick_shadow_layer(&[(7, 10), (8, 10)], 7, None, 1, 10, &[0]), None);
+        // A layer past the image is never picked.
+        assert_eq!(pick_shadow_layer(&[(8, 10)], 7, Some(3), 2, 10, &[]), None);
+    }
+
     /// DW-22: a frame the GPU will start at a low clock is predicted slower and gets a cheaper tier;
     /// a boosted clock never gets a better tier than the usual clock would.
     #[test]
@@ -2080,6 +2246,24 @@ mod tests {
         let mut h = SpatialGovernor::new(16_666_667);
         h.set_clock(0);
         assert_eq!(h.predict(0, &tris, px, 1.0, &none), usual);
+    }
+
+    /// DW-22: the lead armed for the next frame follows the clock it will start at: a prediction
+    /// made at the usual clock, armed at 100 MHz, leads by its cost there; a boost no less.
+    #[test]
+    fn the_next_frame_s_lead_follows_the_clock() {
+        let mut g = SpatialGovernor::new(16_666_667);
+        for _ in 0..40 {
+            g.set_clock(350);
+        }
+        let p = g.scaled(4.0e6);
+        assert_eq!(g.at_clock(p, 0), p, "no clock: unchanged");
+        assert!((g.at_clock(p, 100) - p * clock::cost_ratio(100, 350)).abs() < 1e-6);
+        assert_eq!(g.at_clock(p, 1300), p, "never below the usual clock's");
+        // A prediction made at a low clock, armed back at the usual one.
+        g.set_clock(100);
+        let slow = g.scaled(4.0e6);
+        assert!((g.at_clock(slow, 350) - p).abs() < 1e-6);
     }
 
     /// DW-22: κ learns at the usual clock — boosted frames' speed and a slow clock's cost are the

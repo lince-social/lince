@@ -376,6 +376,15 @@ impl WorldSync {
         self.held.get(&placement).map(|h| h.at)
     }
 
+    /// The placements whose records made a splat cloud's frame object, with that object (the
+    /// Stage shows each cloud in its workspace's flat views at its placement, C9.5).
+    pub fn cloud_placements(&self) -> impl Iterator<Item = (Pid, ObjectId)> + '_ {
+        self.held.iter().filter_map(|(p, h)| match h.made {
+            Made::Splats { object } => Some((*p, object)),
+            _ => None,
+        })
+    }
+
     /// The terrain field: the sum of the enabled effects.
     pub fn field(&self) -> Field {
         let mut effects: BTreeMap<Pid, Effect> = BTreeMap::new();

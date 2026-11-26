@@ -9,7 +9,8 @@
 #   firefox-lince, firefox-lince-fs     the same inside lince-next (its Compositor, the canvas)
 #   vkcube-native, vkcube-lince         a Vulkan client (the game stand-in), 1,800 frames
 #   mpv-native, mpv-lince               mpv playing the same video for PLAY_SECONDS, its own frame
-#                                       statistics at the end (crates/compositor/scripts/mpv-stats.lua)
+#                                       statistics 3 s in and 1 s before the end, while it still plays
+#                                       (scripts/mpv-stats.lua)
 #   several-lince                       Firefox, vkcube and a terminal emulator in lince-next while
 #                                       the canvas pans (H3's script)
 #
@@ -48,9 +49,10 @@ vkcube=$(nix build --no-link --print-out-paths nixpkgs#vulkan-tools 2>/dev/null)
 [ -x "$vkcube" ] || echo "vkcube unavailable: its variants are skipped"
 mpv=$(nix build --no-link --print-out-paths nixpkgs#mpv 2>/dev/null)/bin/mpv
 [ -x "$mpv" ] || echo "mpv unavailable: its variants are skipped"
-# mpv as the Compositor's harness runs it: no configuration, no audio, its own statistics printed
-# as one MPVSTATS line when playback ends.
-mpv_cmd="$mpv --no-config --audio=no --vo=gpu-next --hwdec=auto-safe --length=$secs --scripts=$root/crates/compositor/scripts/mpv-stats.lua --msg-level=all=warn $media/video.mp4"
+# mpv as the Compositor's harness runs it: no configuration, no audio; its own statistics printed
+# as an MPVSTATS-START line 3 s in and an MPVSTATS line 1 s before --length ends playback (at the
+# end only display-fps is left: round 5 lost every count that way).
+mpv_cmd="$mpv --no-config --audio=no --vo=gpu-next --hwdec=auto-safe --length=$secs --scripts=$scripts/mpv-stats.lua --script-opts=mpvstats-at=$((secs - 1)),mpvstats-from=3 --msg-level=all=warn $media/video.mp4"
 
 "$root/.agents/reports/interface-architecture/tools/take-lock.sh" program "programs native and in lince-next: ${VARIANTS:-all} (pid $$)"
 trap '"$root/.agents/reports/interface-architecture/tools/release-lock.sh" program; kill $(jobs -p) 2>/dev/null' EXIT
@@ -99,6 +101,9 @@ EOF
 
 # CPU time (user + system, clock ticks) of the oldest process whose command line names $1 and of
 # all its descendants: a program's whole process tree (Firefox's content and GPU processes too).
+# lince-next, the scripts and the scope that launch it name the program in their own command lines
+# (`--program …`): they are never the root, so a program inside lince-next is counted from the
+# `sh -c` lince-next starts it with, without lince-next's own time (round 5 counted both).
 cpu_of() {
   python3 -I - "$1" <<'PY'
 import os, sys
@@ -109,12 +114,15 @@ for d in os.listdir("/proc"):
         continue
     try:
         stat = open(f"/proc/{d}/stat").read()
-        cmd = open(f"/proc/{d}/cmdline", "rb").read().replace(b"\0", b" ").decode(errors="replace")
+        argv = open(f"/proc/{d}/cmdline", "rb").read().split(b"\0")
     except OSError:
         continue
+    cmd = b" ".join(argv).decode(errors="replace")
+    exe = os.path.basename(argv[0].decode(errors="replace")) if argv and argv[0] else ""
     f = stat[stat.rindex(")") + 2:].split()
-    procs[int(d)] = (int(f[1]), int(f[11]) + int(f[12]), int(f[19]), cmd)
-roots = sorted((v[2], p) for p, v in procs.items() if needle in v[3] and p != os.getpid())
+    procs[int(d)] = (int(f[1]), int(f[11]) + int(f[12]), int(f[19]), cmd, exe)
+launcher = lambda v: v[4].startswith("lince-next") or v[4] in ("bash", "systemd-run", "python3", "timeout")
+roots = sorted((v[2], p) for p, v in procs.items() if needle in v[3] and not launcher(v) and p != os.getpid())
 if not roots:
     print(0); sys.exit()
 root = roots[0][1]
@@ -126,6 +134,17 @@ def under(p):
     return False
 print(sum(v[1] for p, v in procs.items() if under(p)))
 PY
+}
+
+# In the background: `t0` seconds from now the program's CPU time (cpu_of `needle`), 2 s later the
+# ambient conditions (the GPU's busy share and its busiest clients), and at `t0 + span` the CPU time
+# again: one mark of the run's CPU over `span` seconds in quality.jsonl.
+sample_during() { # name needle t0 span
+  local name=$1 needle=$2 t0=$3 span=$4
+  ( sleep "$t0"; c0=$(cpu_of "$needle"); sleep 2
+    python3 "$root/crates/stage/scripts/ambient.py" > "$out/$name.ambient-during.json" 2>/dev/null
+    sleep $((span - 2)); c1=$(cpu_of "$needle")
+    echo "{\"run\": \"$name\", \"cpu_ticks\": $((c1 - c0)), \"seconds\": $span}" >> "$out/quality.jsonl" ) &
 }
 
 focus_title() {
@@ -174,28 +193,36 @@ native_vkcube() {
   local name=$1
   local t0; t0=$(date +%s.%N)
   env -u LD_LIBRARY_PATH "$vkcube" --wsi wayland --c 1800 > "$out/$name.log" 2>&1 & local pid=$!
+  sample_during "$name" "$vkcube --wsi wayland --c 1800" 6 18; local sampler=$!
   sleep 1; focus_title vkcube
-  wait "$pid"
+  wait "$pid"; wait "$sampler"
   echo "{\"run\": \"$name\", \"frames\": 1800, \"seconds\": $(python3 -c "import sys; print(round($(date +%s.%N) - $t0, 3))")}" > "$out/$name.json"
 }
 
 lince_vkcube() {
   local name=$1
+  sample_during "$name" "$vkcube --wsi wayland --c 1800" 8 18; local sampler=$!
   "$scripts/window.sh" "$bin" "$out/$name.json" -- --no-script --compositor --seconds 40 --program "$vkcube --wsi wayland --c 1800"
+  wait "$sampler"
 }
 
 native_mpv() {
   local name=$1
   env -u LD_LIBRARY_PATH $mpv_cmd > "$out/$name.mpv.log" 2>&1 & local pid=$!
+  sample_during "$name" "$media/video.mp4" 6 18; local sampler=$!
   sleep 1; focus_title mpv
-  wait "$pid"
-  grep '^MPVSTATS ' "$out/$name.mpv.log" | sed 's/^MPVSTATS //' > "$out/$name.mpvstats.json"
+  wait "$pid"; wait "$sampler"
+  grep '^MPVSTATS ' "$out/$name.mpv.log" | sed 's/^MPVSTATS //' | head -1 > "$out/$name.mpvstats.json"
+  grep '^MPVSTATS-START ' "$out/$name.mpv.log" | sed 's/^MPVSTATS-START //' | head -1 > "$out/$name.mpvstats-start.json"
 }
 
 lince_mpv() {
   local name=$1
+  sample_during "$name" "$media/video.mp4" 8 18; local sampler=$!
   "$scripts/window.sh" "$bin" "$out/$name.json" -- --no-script --compositor --seconds $((secs + 6)) --program "$mpv_cmd"
+  wait "$sampler"
   grep -h '^MPVSTATS ' "$out/$name.json.stdout" "$out/$name.json.err" 2>/dev/null | sed 's/^MPVSTATS //' | head -1 > "$out/$name.mpvstats.json"
+  grep -h '^MPVSTATS-START ' "$out/$name.json.stdout" "$out/$name.json.err" 2>/dev/null | sed 's/^MPVSTATS-START //' | head -1 > "$out/$name.mpvstats-start.json"
 }
 
 several_lince() {

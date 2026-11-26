@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Summarises a `programs.sh` output directory: for each run, the video's frames shown and dropped
 over the measured seconds (from the page's getVideoPlaybackQuality() reports, after the first
-report that shows playback), the program's CPU per second, the ambient GPU share during playback,
-and for runs inside lince-next its frames on time, Stage CPU and GPU per frame, the Compositor's
-statistics and lince-next's CPU while the program played. Median and spread over the runs of each
-workload.
+report that shows playback; mpv's own counts between its two dumps), the program's CPU per second,
+the ambient GPU share during playback, and for runs inside lince-next its frames on time, Stage CPU
+and GPU per frame, the Compositor's statistics (commits a second in all and per surface) and
+lince-next's CPU and wakeups while the program played. Median and spread over the runs of each
+workload, then the table of each program natively and inside lince-next side by side.
 
 usage: programs-summary.py <output dir>
 """
@@ -40,6 +41,25 @@ def video(run):
     return {"seconds": round(secs, 1), "frames_per_s": round(shown / secs, 2) if secs else None, "dropped": dropped, "dropped_share": round(dropped / shown, 4) if shown else None, "fullscreen": b.get("fullscreen"), "size": [b.get("width"), b.get("height")], "inner": b.get("inner")}
 
 
+def mpv(run):
+    """mpv's frames dropped between its warm-up dump (3 s in) and its last (1 s before the end)."""
+    def load(suffix):
+        try:
+            return json.loads(open(os.path.join(out, run + suffix)).read() or "null")
+        except (OSError, ValueError):
+            return None
+    end, start = load(".mpvstats.json"), load(".mpvstats-start.json")
+    if not end or "frame-drop-count" not in end:
+        return None
+    start = start if start and "frame-drop-count" in start else {}
+    dropped = lambda d: (d.get("frame-drop-count") or 0) + (d.get("decoder-frame-drop-count") or 0)
+    frames = (end.get("estimated-frame-number") or 0) - (start.get("estimated-frame-number") or 0)
+    secs = (end.get("playback-time") or 0) - (start.get("playback-time") or 0)
+    d = dropped(end) - dropped(start)
+    return {"seconds": round(secs, 1), "frames_per_s": round(frames / secs, 2) if secs else None, "dropped": d, "dropped_share": round(d / frames, 4) if frames else None,
+            "delayed": end.get("vo-delayed-frame-count"), "mistimed": end.get("mistimed-frame-count"), "estimated_display_fps": end.get("estimated-display-fps"), "when": end.get("when")}
+
+
 def gpu_busy(run):
     try:
         a = json.load(open(os.path.join(out, run + ".ambient-during.json")))
@@ -63,6 +83,8 @@ def lince(run):
         # The figure that shows a program painting: getVideoPlaybackQuality() counts frames decoded,
         # not frames shown, so a program that stalls on its frame callbacks reports nothing dropped.
         "commits_per_s": round((r.get("programs") or {}).get("commits", 0) / cpu["seconds"], 1) if cpu.get("seconds") else None,
+        # Each surface's commits and frame callbacks a second: Firefox's toplevel and subsurfaces.
+        "surfaces_per_s": [{"role": b.get("role"), "commits": round(b.get("commits", 0) / cpu["seconds"], 1), "frames": round(b.get("frames", 0) / cpu["seconds"], 1), "buffers": round(b.get("buffers", 0) / cpu["seconds"], 1)} for b in ((r.get("programs") or {}).get("surfaces") or {}).get("busiest", [])] if cpu.get("seconds") else None,
         "void_phases": r.get("void_phases"),
     }
 
@@ -70,14 +92,16 @@ def lince(run):
 runs = sorted({os.path.basename(p)[:-5] for p in glob.glob(os.path.join(out, "*.json"))} | set(reports) | set(marks))
 by_workload = collections.defaultdict(list)
 for run in runs:
-    if run.endswith(".launch") or ".ambient" in run or ".void" in run:
+    if run.endswith(".launch") or ".ambient" in run or ".void" in run or ".mpvstats" in run:
         continue
     m = marks.get(run, {})
-    row = {"run": run, "video": video(run), "program_cpu_per_s": round(m["cpu_ticks"] / 100 / m["seconds"], 3) if m.get("cpu_ticks") is not None and m.get("seconds") else None, "gpu": gpu_busy(run), "lince": lince(run) if "lince" in run else None}
+    row = {"run": run, "video": mpv(run) if run.startswith("mpv-") else video(run), "program_cpu_per_s": round(m["cpu_ticks"] / 100 / m["seconds"], 3) if m.get("cpu_ticks") is not None and m.get("seconds") else None, "gpu": gpu_busy(run), "lince": lince(run) if "lince" in run else None}
     if run.startswith("vkcube-native"):
         try:
-            row["vkcube"] = json.load(open(os.path.join(out, run + ".json")))
-        except (OSError, ValueError):
+            v = json.load(open(os.path.join(out, run + ".json")))
+            row["vkcube"] = v
+            row["video"] = {"frames_per_s": round(v["frames"] / v["seconds"], 2), "dropped": None} if v.get("seconds") else None
+        except (OSError, ValueError, KeyError):
             pass
     by_workload[run.rsplit("-", 1)[0]].append(row)
     print(json.dumps(row))
@@ -91,12 +115,37 @@ def spread(vals):
 
 
 print()
+summary = {}
 for w, rows in sorted(by_workload.items()):
-    print(w, json.dumps({
+    summary[w] = {
         "frames_per_s": spread([r["video"]["frames_per_s"] for r in rows if r["video"]]),
         "dropped": spread([r["video"]["dropped"] for r in rows if r["video"]]),
+        "dropped_share": spread([r["video"].get("dropped_share") for r in rows if r["video"]]),
         "program_cpu_per_s": spread([r["program_cpu_per_s"] for r in rows]),
+        "gpu_busy": spread([(r["gpu"] or {}).get("gpu_busy_share") for r in rows]),
         "lince_cpu_ms_per_s": spread([r["lince"]["cpu_ms_per_s"] for r in rows if r.get("lince")]),
+        "lince_wakeups_per_s": spread([r["lince"]["wakeups_per_s"] for r in rows if r.get("lince")]),
         "commits_per_s": spread([r["lince"]["commits_per_s"] for r in rows if r.get("lince") and r["lince"].get("commits_per_s") is not None]),
         "lince_on_time": spread([r["lince"]["hold"]["on_time_share"] for r in rows if r.get("lince") and r["lince"]["hold"]]),
-    }))
+    }
+    print(w, json.dumps(summary[w]))
+
+
+def cell(s, fmt="{:.4g}"):
+    if not s:
+        return "—"
+    m = fmt.format(s["median"])
+    return m if s["n"] == 1 or s["min"] == s["max"] else f"{m} ({fmt.format(s['min'])}–{fmt.format(s['max'])})"
+
+
+# Each program natively and inside lince-next, side by side: the owner's figure.
+print()
+print("| | native: dropped (share) | in lince-next: dropped (share) | commits/s | program cores native / lince | GPU busy native / lince | lince-next ms/s, wakeups/s | lince frames on time |")
+print("| --- | --- | --- | --- | --- | --- | --- | --- |")
+for prog in ("firefox", "firefox-fs", "vkcube", "mpv"):
+    n, l = summary.get(prog.replace("-fs", "") + "-native" + ("-fs" if prog.endswith("-fs") else "")), summary.get(prog.replace("-fs", "") + "-lince" + ("-fs" if prog.endswith("-fs") else ""))
+    if not n and not l:
+        continue
+    n, l = n or {}, l or {}
+    drop = lambda s: f"{cell(s.get('dropped'), '{:.0f}')} ({cell(s.get('dropped_share'), '{:.2%}')})" if s.get("dropped") else (f"{cell(s.get('frames_per_s'))} fps" if s.get("frames_per_s") else "—")
+    print(f"| {prog} | {drop(n)} | {drop(l)} | {cell(l.get('commits_per_s'), '{:.1f}')} | {cell(n.get('program_cpu_per_s'), '{:.2f}')} / {cell(l.get('program_cpu_per_s'), '{:.2f}')} | {cell(n.get('gpu_busy'), '{:.2f}')} / {cell(l.get('gpu_busy'), '{:.2f}')} | {cell(l.get('lince_cpu_ms_per_s'), '{:.1f}')}, {cell(l.get('lince_wakeups_per_s'), '{:.0f}')} | {cell(l.get('lince_on_time'), '{:.2%}')} |")

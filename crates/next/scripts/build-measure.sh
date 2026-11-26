@@ -11,11 +11,14 @@
 # For gate figures the backend must be optimised too: pass `--profile fast` (the workspace's
 # optimised profile without link-time optimisation; output in target/next-backend/fast).
 #
-# usage: build-measure.sh [build|test|clippy] [cargo options...]   (default: build)
+# usage: build-measure.sh [build|test|clippy|check] [cargo options...]   (default: build)
+#
+# A clean snapshot of a commit is built the same way from the repository root, with
+# `--manifest-path <snapshot>/Cargo.toml` and SNAPSHOT set to the commit (`build-snapshot.sh`).
 set -eu
 root=$(pwd)
 sub=build
-case "${1:-}" in build|test|clippy) sub=$1; shift ;; esac
+case "${1:-}" in build|test|clippy|check) sub=$1; shift ;; esac
 opt=()
 for p in lince-stage lince-wire lince-content lince-components lince-dynamics lince-scene lince-journal lince-next parley swash skrifa read-fonts harfrust fontique zeno ash rapier3d-f64 parry3d-f64 lince-compositor smithay wayland-server wayland-backend; do
   opt+=(--config "profile.dev.package.$p.opt-level=3" --config "profile.dev.package.$p.debug-assertions=false" --config "profile.dev.package.$p.overflow-checks=false")
@@ -39,6 +42,13 @@ if [ "$sub" = build ]; then
   for a in "$@"; do [ "$prev" = --profile ] && profile=$a; prev=$a; done
   [ "$profile" = dev ] && profile=debug
   mkdir -p "$CARGO_TARGET_DIR/$profile"
+  if [ -n "${SNAPSHOT:-}" ]; then
+    {
+      echo "started $(date -Iseconds)"
+      echo "head $(git -C "$root" rev-parse "$SNAPSHOT")"
+      echo "built from a clean git archive snapshot of that commit: no uncommitted changes ($*)"
+    } > "$CARGO_TARGET_DIR/$profile/lince-next.tree.txt"
+  else
   {
     echo "started $(date -Iseconds)"
     echo "head $(git -C "$root" rev-parse HEAD)"
@@ -47,5 +57,6 @@ if [ "$sub" = build ]; then
     echo "status:"
     git -C "$root" status --porcelain
   } > "$CARGO_TARGET_DIR/$profile/lince-next.tree.txt" 2>/dev/null || true
+  fi
 fi
 exec "$root/.agents/reports/interface-architecture/tools/cargo-guarded.sh" program "$sub" -p "${PKG:-lince-next}" "${opt[@]}" "$@"

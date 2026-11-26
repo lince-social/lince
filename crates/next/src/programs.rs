@@ -1012,6 +1012,10 @@ impl<H: Host> StageExtension<H> for Programs {
                         .map(|t| vec![comp::DmabufTranche { target_device: t.device, scanout: true, formats: t.formats.into_iter().collect() }]);
                     let _ = self.comp.set_surface_dmabuf_feedback(SurfaceId(surface), tranches);
                 }
+                // Until render's WindowOutputs lands (per-output scale): then set_surface_outputs and
+                // set_surface_scale for that window, and this arm goes.
+                #[allow(unreachable_patterns, reason = "SurfaceEvent::WindowOutputs is being added by render")]
+                _ => {}
             }
         }
         self.comp.flush();

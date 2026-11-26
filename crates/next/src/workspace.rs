@@ -515,15 +515,27 @@ pub fn discard(w: &mut World, pid: Pid) {
     }
 }
 
-/// Sets the palette's desktop commands: the command table's, then the lessons' pages (the interim
-/// `/help/practice/<page>`, P-50).
+/// `Model::spatial` says Stage workspace `ws` shows in 3D (`spatial`) or flat (P-55): what the View
+/// controls show.
+pub fn mark_spatial(w: &mut World, ws: u8, spatial: bool) {
+    let Some(sh) = w.ext::<Shared>() else { return };
+    let m = sh.tools.model();
+    let mut map = w.peek(m.spatial).unwrap_or_default();
+    if spatial {
+        map.insert(ws, true);
+    } else {
+        map.remove(&ws);
+    }
+    w.set(m.spatial, map);
+}
+
+/// Sets the palette's desktop commands from the command table and the bindings.
 pub fn set_commands(w: &mut World) {
     let Some(sh) = w.ext::<Shared>() else { return };
-    let mut rows = {
+    let rows = {
         let f = sh.feed.borrow();
         crate::commands::rows(&f.table, &f.bindings)
     };
-    rows.extend(crate::lesson::rows(w).iter().cloned());
     w.set(sh.tools.model().commands, rows);
 }
 
@@ -582,8 +594,6 @@ fn shown(w: &mut World, sh: &Shared, output: usize, ws: u8, adder: &Adder) {
     if output != 0 {
         return;
     }
-    // A spatial workspace shows in 3D, whoever switched (P-47).
-    adder.entered();
     let left = sh.feed.borrow_mut().show(ws);
     if let Some(left) = left {
         adder.save_camera(left);
@@ -678,6 +688,25 @@ pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc
             }
             // The lesson engine (P-50).
             Op::Tutorial(t) => crate::lesson::tutorial(w, t),
+            // The View control (P-55): the Stage thread turns the workspace and saves its mode; the
+            // controls follow `Model::spatial` once it did.
+            Op::SetSpatial { workspace: ws, spatial } => {
+                let pid = shared.feed.borrow().workspaces.iter().find(|x| x.stage == Some(ws) && x.trashed.is_none()).map(|x| x.pid);
+                if let Some(pid) = pid {
+                    adder.spatial(
+                        pid,
+                        spatial,
+                        Some((
+                            w.poster(),
+                            Box::new(move |w: &mut World, changed: bool| {
+                                if changed {
+                                    mark_spatial(w, ws, spatial);
+                                }
+                            }),
+                        )),
+                    );
+                }
+            }
             op => {
                 // Trashing the shown workspace shows its neighbour first; restoring one the Stage
                 // does not hold yet places it.
@@ -771,13 +800,8 @@ pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc
     })
 }
 
-/// A command from the palette, as its binding would run it; the interim `/help/practice/<page>`
-/// starts that page's lesson (P-50).
+/// A command from the palette, as its binding would run it.
 fn run_command(w: &mut World, tools: &Workspace, items: Items, path: &str) {
-    if let Some(page) = path.strip_prefix(crate::lesson::PATH) {
-        crate::lesson::start(w, page, lince_practice::practice::Mode::Free);
-        return;
-    }
     let Some(id) = crate::commands::id_of(path) else { return };
     if let Some(cmd) = crate::commands::stage_command(id) {
         w.stage_command(cmd);
@@ -790,9 +814,11 @@ fn run_command(w: &mut World, tools: &Workspace, items: Items, path: &str) {
                 w.camera(item, lince_wire::screen::CameraOp::Zoom(if id == "view.zoom-in" { step } else { 1.0 / step }));
             }
         }
+        // The Stage's mode: it answers with `ShellEvent::Mode`, which the tools follow (setting the
+        // tools' signal alone left the Stage in its mode).
         "edit.toggle" | "edit.toggle-native" => {
             let on = tools.edit_mode(w);
-            tools.set_edit_mode(w, !on);
+            w.set_edit_mode(!on);
         }
         _ => {}
     }
@@ -1120,6 +1146,23 @@ mod tests {
         op(Op::TrashWorkspace(2));
         until("Daily shown in its place", &mut || camera(&mut stage) == ([1000.0, 0.0], 0.5));
         until("the feed follows, two left", &mut || ask(Box::new(state)) == (b, true, 2));
+
+        // The palette's "Toggle desktop edit mode" turns the Stage's mode on and off; the tools
+        // follow what the Stage says.
+        let edit = |go: &mpsc::Sender<Box<dyn FnOnce(&mut World) + Send>>| {
+            let (rtx, rrx) = mpsc::channel();
+            go.send(Box::new(move |w: &mut World| {
+                let on = w.ext::<crate::store::Placing>().expect("placing").workspace.edit_mode(w);
+                let _ = rtx.send(on);
+            }))
+            .expect("posted");
+            rrx.recv_timeout(PATIENCE).expect("Content answers")
+        };
+        assert!(!edit(&go_tx));
+        op(Op::RunCommand(Arc::from("/edit/toggle")));
+        until("edit mode on, the Stage's", &mut || edit(&go_tx));
+        op(Op::RunCommand(Arc::from("/edit/toggle")));
+        until("edit mode off again", &mut || !edit(&go_tx));
         drop(go_tx);
         stage.stop().expect("a clean stop");
         content.join().expect("content stops");

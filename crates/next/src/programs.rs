@@ -89,7 +89,6 @@ impl WindowList {
     /// `to` hears which windows' programs are not responding, now and at every change (rare: a
     /// hang or a recovery), as sorted Stage window ids. The Program shows them as an ordinary
     /// element (the Compositor's W-09); `ProgramEv::Close` on such a window ends its program.
-    #[cfg_attr(not(test), expect(dead_code, reason = "the Program connects it once Elements' Model::not_responding exists"))]
     pub fn connect_not_responding(&self, to: NotRespondingListener) {
         let Ok(mut g) = self.0.lock() else { return };
         to(g.not_responding.clone());

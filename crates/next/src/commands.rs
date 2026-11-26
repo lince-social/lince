@@ -156,8 +156,25 @@ pub fn stage_command(id: &str) -> Option<u32> {
         // The user's order of workspaces (P-44, stage DS-54): next, previous, the one at a place.
         "workspace.next" => Some(command::WORKSPACE_NEXT),
         "workspace.previous" => Some(command::WORKSPACE_PREVIOUS),
+        // The 3D camera's held keys (stage DS-68): taken only without keyboard focus while the
+        // pointer's output shows a 3D canvas, so they never steal typing.
+        "camera.forward" => Some(command::CAMERA_FORWARD),
+        "camera.backward" => Some(command::CAMERA_BACK),
+        "camera.left" => Some(command::CAMERA_LEFT),
+        "camera.right" => Some(command::CAMERA_RIGHT),
+        "camera.down" => Some(command::CAMERA_DOWN),
+        "camera.up" => Some(command::CAMERA_UP),
+        "camera.turn-left" => Some(command::CAMERA_TURN_LEFT),
+        "camera.turn-right" => Some(command::CAMERA_TURN_RIGHT),
+        "camera.look-up" => Some(command::CAMERA_TURN_UP),
+        "camera.look-down" => Some(command::CAMERA_TURN_DOWN),
         _ => id.strip_prefix("workspace.select-").and_then(|n| n.parse::<u8>().ok()).filter(|n| (1..=9).contains(n)).map(|n| command::select_workspace(n - 1)),
     }
+}
+
+/// Whether a command is a held key the Stage reads while it is down (the 3D camera's, DS-68).
+pub fn held(id: &str) -> bool {
+    stage_command(id).is_some_and(|c| lince_wire::screen::command::camera_bit(c).is_some())
 }
 
 /// The palette's path of a command ("launch.terminal" is "/launch/terminal"), and back.
@@ -170,8 +187,12 @@ pub fn id_of(path: &str) -> Option<&'static str> {
     TABLE.iter().find(|t| t.0 == id).map(|t| t.0)
 }
 
-/// Why a command cannot run in the new core yet, if it cannot (the palette shows it, SK4).
+/// Why a command cannot run in the new core yet, if it cannot (the palette shows it, SK4). The 3D
+/// camera's commands are held keys: bound, never run once from the palette.
 pub fn unavailable(id: &str, scope: Scope) -> Option<&'static str> {
+    if held(id) {
+        return Some("Hold its key while the pointer is over the 3D view.");
+    }
     if stage_command(id).is_some() || matches!(id, "view.zoom-in" | "view.zoom-out" | "edit.toggle" | "edit.toggle-native") {
         return None;
     }
@@ -428,6 +449,13 @@ mod tests {
         assert_eq!(stage_command("workspace.select-9"), Some(command::select_workspace(8)));
         assert_eq!(stage_command("workspace.select-0"), None);
         assert!(unavailable("workspace.next", Scope::Desktop).is_none(), "the palette runs it");
+        // The 3D camera's held keys (DS-68): W forward (w and W), the arrows turn, no modifier; the
+        // palette does not run them once.
+        assert!(d.contains(&(0, 0x77, command::CAMERA_FORWARD)) && d.contains(&(0, 0x57, command::CAMERA_FORWARD)));
+        assert!(d.contains(&(0, 0x71, command::CAMERA_DOWN)) && d.contains(&(0, 0x65, command::CAMERA_UP)));
+        assert!(d.contains(&(0, 0xff51, command::CAMERA_TURN_LEFT)) && d.contains(&(0, 0xff52, command::CAMERA_TURN_UP)));
+        assert!(held("camera.forward") && held("camera.look-down") && !held("workspace.next"));
+        assert!(unavailable("camera.forward", Scope::Canvas3d).is_some());
         let mut b = Bindings { mod_key: ModKey::Alt, ..Bindings::default() };
         b.set.insert(Arc::from("selection.delete"), None);
         let a = stage_bindings(&t, &b);

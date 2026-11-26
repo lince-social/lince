@@ -117,7 +117,12 @@ pub fn place<H: Host>(stage: &mut Stage<H>, load: &Load) -> Placed {
     crate::adding::regroup(stage, &load.groups, &placed);
     let world = load.spatial.as_ref().map(|s| {
         crate::world3d::place_carriers(stage, ws, &s.carriers);
-        stage.world_install(ws, s.records.clone())
+        let world = stage.world_install(ws, s.records.clone());
+        // The Stage shows it in 3D through its saved camera whenever a canvas shows it, whoever
+        // switched (DS-63).
+        let a = aspect(stage);
+        stage.set_workspace_spatial(ws, Some((world, lince_world::records::camera(&load.cameras.spatial, a))));
+        world
     });
     Placed { pid: load.pid, stage: ws, elements, restored: load.restored.iter().cloned().zip(ids).collect(), world }
 }
@@ -146,8 +151,6 @@ struct Space {
     /// Its World and what turns a saved 3D operation into the World's change, when it is spatial
     /// (P-47).
     world: Option<(usize, crate::world3d::Index)>,
-    /// Its 3D camera as a view last showed it, not saved yet.
-    seen_3d: Option<SpatialCamera>,
 }
 
 /// The saved workspaces on the Stage thread (the Program's extension keeps it).
@@ -159,7 +162,7 @@ pub struct Spaces {
 impl Spaces {
     /// One placed workspace: the canvas the Program starts with.
     pub fn one(pid: Pid, stage: u8) -> Spaces {
-        Spaces { spaces: vec![Space { pid, stage: Some(stage), cameras: Cameras::default(), held: None, world: None, seen_3d: None }] }
+        Spaces { spaces: vec![Space { pid, stage: Some(stage), cameras: Cameras::default(), held: None, world: None }] }
     }
 
     /// Saved workspace `pid` is Stage workspace `stage`, seen with `cameras` when saved.
@@ -170,7 +173,7 @@ impl Spaces {
                 s.cameras = cameras;
                 s.held = None;
             }
-            None => self.spaces.push(Space { pid, stage: Some(stage), cameras, held: None, world: None, seen_3d: None }),
+            None => self.spaces.push(Space { pid, stage: Some(stage), cameras, held: None, world: None }),
         }
     }
 
@@ -184,7 +187,7 @@ impl Spaces {
     /// Saved workspace `load` is in the trash: placed if it is restored.
     pub fn hold(&mut self, load: Load) {
         if !self.spaces.iter().any(|s| s.pid == load.pid) {
-            self.spaces.push(Space { pid: load.pid, stage: None, cameras: load.cameras, held: Some(load), world: None, seen_3d: None });
+            self.spaces.push(Space { pid: load.pid, stage: None, cameras: load.cameras, held: Some(load), world: None });
         }
     }
 
@@ -219,51 +222,19 @@ impl Spaces {
     }
 
     /// Shows saved workspace `pid` on the first output's canvas, then focuses `item` there, the
-    /// camera following it (Overview's open): a spatial canvas goes flat first, its 3D camera kept
-    /// to be saved, and a spatial workspace shows in 3D (P-47). False when the Stage does not hold
-    /// it or refuses (a screen workspace).
+    /// camera following it (Overview's open). The Stage leaves 3D and enters it itself (DS-63): a
+    /// spatial canvas keeps its World and the 3D camera it was seen with, and a spatial workspace
+    /// shows in 3D through the camera it kept. False when the Stage does not hold it or refuses (a
+    /// screen workspace).
     pub fn show<H: Host>(&mut self, stage: &mut Stage<H>, pid: Pid, item: Option<ItemId>) -> bool {
         let (Some(ws), Some(view)) = (self.stage_of(pid), stage.canvas_view(0)) else { return false };
-        if stage.shown_workspace(0) != Some(ws) {
-            self.leave_3d(stage, view);
-        }
         if !stage.set_view_workspace(view, ws) {
             return false;
         }
-        self.enter_3d(stage, view);
         if let Some(item) = item.filter(|&i| stage.item_row(i).is_some()) {
             stage.set_focus(lince_stage::input::route::Target::Native(item), true);
         }
         true
-    }
-
-    /// Canvas view `view` of output 0 leaves 3D: the 3D camera of the workspace it shows is kept to
-    /// be saved, the view goes flat (its World stays installed).
-    pub fn leave_3d<H: Host>(&mut self, stage: &mut Stage<H>, view: u32) {
-        if !stage.is_spatial(view) {
-            return;
-        }
-        let shown = stage.shown_workspace(0);
-        if let (Some(cam), Some(s)) = (stage.spatial_camera(view), self.spaces.iter_mut().find(|s| s.stage.is_some() && s.stage == shown)) {
-            s.seen_3d = Some(lince_world::records::camera_record(&cam));
-        }
-        stage.set_flat(view);
-    }
-
-    /// Canvas view `view` of output 0 shows its workspace in 3D over its World when that workspace
-    /// is spatial and is not shown so already: through the 3D camera it was last seen with, else
-    /// its saved one.
-    pub fn enter_3d<H: Host>(&self, stage: &mut Stage<H>, view: u32) {
-        let shown = stage.shown_workspace(0);
-        let Some(s) = self.spaces.iter().find(|s| s.stage.is_some() && s.stage == shown) else { return };
-        if let Some((world, _)) = &s.world
-            && s.cameras.dim == Dim::Spatial
-            && !stage.is_spatial(view)
-        {
-            let cam = s.seen_3d.unwrap_or(s.cameras.spatial);
-            let a = aspect(stage);
-            stage.set_spatial(view, *world, lince_world::records::camera(&cam, a));
-        }
     }
 
     /// Hands the World of each spatial workspace the change a saved operation makes to it (P-47).
@@ -294,9 +265,47 @@ impl Spaces {
         Some((placed, load.programs))
     }
 
+    /// Turns saved workspace `pid` to 3D or flat (the user's View control, P-55). Spatial: it shows
+    /// in 3D over its World through the 3D camera it kept, the World installed now, with no records
+    /// yet, when it never was spatial in this run (`assets`: where its models would come from).
+    /// Flat: it keeps the 3D camera it was seen with for the way back, and its World stays. The
+    /// scene operation that saves its cameras with the new mode (`Cameras::dim`, the flat camera as
+    /// the Stage holds it); `None` when it is in that mode already or unknown.
+    pub fn set_spatial<H: Host>(&mut self, stage: &mut Stage<H>, pid: Pid, spatial: bool, assets: &std::path::Path) -> Option<SceneOp> {
+        let a = aspect(stage);
+        let s = self.spaces.iter_mut().find(|s| s.pid == pid && !s.pid.is_nil())?;
+        let ws = s.stage?;
+        let dim = if spatial { Dim::Spatial } else { Dim::Flat };
+        if s.cameras.dim == dim {
+            return None;
+        }
+        if let Some((centre, zoom)) = stage.workspace_camera(ws).filter(|(c, z)| c[0].is_finite() && c[1].is_finite() && z.is_finite()) {
+            s.cameras.flat = FlatCamera { centre: WorldPos::from_units([centre[0], centre[1], 0.0]), zoom, rot: s.cameras.flat.rot };
+        }
+        if spatial {
+            let world = match &s.world {
+                Some((w, _)) => *w,
+                None => {
+                    let records = lince_world::records::WorkspaceRecords { assets: assets.to_path_buf(), ..Default::default() };
+                    let w = stage.world_install(ws, records);
+                    s.world = Some((w, crate::world3d::Index::default()));
+                    w
+                }
+            };
+            stage.set_workspace_spatial(ws, Some((world, lince_world::records::camera(&s.cameras.spatial, a))));
+        } else {
+            if let Some(cam) = stage.workspace_spatial_camera(ws) {
+                s.cameras.spatial = lince_world::records::camera_record(&cam);
+            }
+            stage.set_workspace_spatial(ws, None);
+        }
+        s.cameras.dim = dim;
+        Some(SceneOp::SetWorkspace { pid, value: WorkspaceValue::Cameras(s.cameras) })
+    }
+
     /// The scene operation that saves the cameras of saved workspace `pid` as the Stage holds them,
-    /// when one moved since it was saved: the flat one, and the 3D one a view last showed it with
-    /// (P-47; a canvas showing it in 3D now gives its camera).
+    /// when one moved since it was saved: the flat one, and the 3D one (P-47): a canvas showing it
+    /// in 3D now gives its camera, else the one it kept for its return (DS-63).
     pub fn camera_op<H: Host>(&mut self, stage: &Stage<H>, pid: Pid) -> Option<SceneOp> {
         let s = self.spaces.iter_mut().find(|s| s.pid == pid && !s.pid.is_nil())?;
         let ws = s.stage?;
@@ -309,8 +318,8 @@ impl Spaces {
                 cameras.flat = FlatCamera { centre: WorldPos::from_units([centre[0], centre[1], 0.0]), zoom, rot: s.cameras.flat.rot };
             }
         }
-        let now_3d = stage.canvas_view(0).filter(|&v| stage.shown_workspace(0) == Some(ws) && stage.is_spatial(v)).and_then(|v| stage.spatial_camera(v)).map(|c| lince_world::records::camera_record(&c));
-        if let Some(cam) = now_3d.or(s.seen_3d.take()).filter(|c| c.pos.is_finite() && c.orient.iter().all(|v| v.is_finite()) && !same_3d(c, &s.cameras.spatial)) {
+        let now_3d = stage.workspace_spatial_camera(ws).map(|c| lince_world::records::camera_record(&c));
+        if let Some(cam) = now_3d.filter(|c| c.pos.is_finite() && c.orient.iter().all(|v| v.is_finite()) && !same_3d(c, &s.cameras.spatial)) {
             cameras.spatial = cam;
         }
         if cameras == s.cameras {

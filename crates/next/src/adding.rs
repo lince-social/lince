@@ -81,6 +81,9 @@ pub type SpaceDone = Box<dyn FnOnce(&mut World, Option<crate::spaces::Placed>) +
 /// P-46).
 pub type HeldDone = Box<dyn FnOnce(&mut World, Vec<crate::overview::Held>) + Send>;
 
+/// What runs on the Content thread once a workspace turned to 3D or flat: whether it changed.
+pub type SpatialDone = Box<dyn FnOnce(&mut World, bool) + Send>;
+
 /// What the Stage thread does for the Program.
 enum Job {
     Add(Request),
@@ -113,8 +116,9 @@ enum Job {
     Record(Vec<SceneOp>),
     /// What each saved workspace the Stage holds shows, for Overview (P-46).
     Held { poster: Poster, done: HeldDone },
-    /// The canvas shows another workspace (whoever switched): a spatial one shows in 3D (P-47).
-    Entered,
+    /// Turn a saved workspace to 3D or flat (P-55): saved as one batch of the Program's range, then
+    /// `done`, through its poster, with whether it changed.
+    Spatial { workspace: Pid, spatial: bool, done: Option<(Poster, SpatialDone)> },
 }
 
 /// The way into the Stage thread's additions, for the Content thread and the Program's workers.
@@ -202,10 +206,9 @@ impl Adder {
         self.job(Job::Held { poster, done })
     }
 
-    /// The canvas shows another workspace: a spatial one shows in 3D, if the switch was not the
-    /// Program's (a bound command, the swipe).
-    pub fn entered(&self) -> bool {
-        self.job(Job::Entered)
+    /// Turns saved workspace `workspace` to 3D or flat, then `done` through its poster.
+    pub fn spatial(&self, workspace: Pid, spatial: bool, done: Option<(Poster, SpatialDone)>) -> bool {
+        self.job(Job::Spatial { workspace, spatial, done })
     }
 }
 
@@ -259,6 +262,9 @@ pub struct Ext {
     /// Where file gestures are minted (DS-42), and the list they are taken into.
     grants: Option<crate::grants::Grants>,
     gestures: Vec<lince_stage::shell::files::FileGesture>,
+    /// The data directory's asset folder, for a World installed when a flat workspace turns
+    /// spatial (P-55).
+    assets: std::path::PathBuf,
 }
 
 impl Ext {
@@ -269,12 +275,17 @@ impl Ext {
         read.set_nonblocking(true)?;
         write.set_nonblocking(true)?;
         let (tx, rx) = mpsc::channel();
-        Ok((Ext { programs, rx, wake: read, spaces: crate::spaces::Spaces::one(workspace, canvas), sink, next_group: first_group(), grants: None, gestures: Vec::new() }, Adder { tx, wake: Arc::new(write) }))
+        Ok((Ext { programs, rx, wake: read, spaces: crate::spaces::Spaces::one(workspace, canvas), sink, next_group: first_group(), grants: None, gestures: Vec::new(), assets: std::path::PathBuf::new() }, Adder { tx, wake: Arc::new(write) }))
     }
 
     /// The saved workspaces the Stage holds, to register the others placed at start.
     pub fn spaces_mut(&mut self) -> &mut crate::spaces::Spaces {
         &mut self.spaces
+    }
+
+    /// Where a World installed for a workspace turned spatial finds its models (P-55).
+    pub fn set_assets(&mut self, assets: std::path::PathBuf) {
+        self.assets = assets;
     }
 
     /// The other saved workspaces at start (P-44): each placed as a Stage workspace (at most
@@ -316,12 +327,9 @@ impl Ext {
             .map(|(o, key)| {
                 if let (Some(view), Some(rec)) = (stage.canvas_view(o), saved.and_then(|m| m.get(&key))) {
                     let want = rec.workspace.into_iter().chain(rec.history.iter().copied()).find_map(|p| self.spaces.stage_of(p));
-                    if let Some(ws) = want
-                        && stage.set_view_workspace(view, ws)
-                        && o == 0
-                    {
-                        // A spatial workspace shows in 3D (P-47).
-                        self.spaces.enter_3d(stage, view);
+                    // A spatial workspace shows in 3D (P-47): the Stage enters it (DS-63).
+                    if let Some(ws) = want {
+                        stage.set_view_workspace(view, ws);
                     }
                 }
                 let shown = stage.shown_workspace(o);
@@ -411,14 +419,21 @@ impl Ext {
                         sink.push(Batch { group: 0, ops });
                     }
                 }
-                Job::Entered => {
-                    if let Some(view) = stage.canvas_view(0) {
-                        self.spaces.enter_3d(stage, view);
-                    }
-                }
                 Job::Held { poster, done } => {
                     let held = crate::overview::held(stage, &self.spaces.stages());
                     poster.post(move |w: &mut World| done(w, held));
+                }
+                Job::Spatial { workspace, spatial, done } => {
+                    let op = self.spaces.set_spatial(stage, workspace, spatial, &self.assets);
+                    let changed = op.is_some();
+                    if let (Some(op), Some(sink)) = (op, self.sink.as_mut()) {
+                        let group = self.next_group;
+                        self.next_group += 1;
+                        sink.push(Batch { group, ops: vec![op] });
+                    }
+                    if let Some((poster, done)) = done {
+                        poster.post(move |w: &mut World| done(w, changed));
+                    }
                 }
             }
         }

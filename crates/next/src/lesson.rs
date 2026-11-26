@@ -8,9 +8,11 @@
 //! and the saved progress at start ([`install`]), then stays as the progress's writer (the newest
 //! progress, replaced atomically, after every card command).
 //!
-//! A lesson starts from the interim palette command `/help/practice/<page>` (until Elements adds
-//! `TutorialOp::Start`). A page names an authored start, a lesson's subject (its first step) or a
-//! step (that step). Starting while a lesson runs discards that one first (TU2). Starting remembers
+//! A lesson starts with `TutorialOp::Start { page, mode }`: the palette's practice rows and the card's
+//! "Start another page" (TU11) list `Model::lesson_pages`, the pages a lesson starts from, which the
+//! Program sets once the handbook is read. A page names an authored start, a lesson's subject (its
+//! first step) or a step (that step). Starting while a lesson runs discards that one first (TU2).
+//! Starting remembers
 //! the workspace shown and edit mode, creates the workspace "Instinct practice" and shows it (TU3).
 //! In this slice no step's operation is performed: Next or Perform on it says so, and Skip records it
 //! Unavailable; reading steps advance. Close shows the summary. Keep goes back and keeps the practice
@@ -29,14 +31,10 @@ use lince_content::world::{ShellEvent, World};
 use lince_practice::practice::{LearningProgress, Lesson, Mode as RunMode, Observation, Phase, Progress, Runner};
 use lince_scene::Pid;
 use lince_tools_workspace::Workspace;
-use lince_tools_workspace::keys::Scope;
-use lince_tools_workspace::palette::CommandRow;
-use lince_tools_workspace::tutorial::{Lesson as Card, Mode as CardMode, TutorialOp};
+use lince_tools_workspace::tutorial::{Lesson as Card, LessonPage, Mode as CardMode, TutorialOp};
 
 use crate::adding::Adder;
 
-/// The interim palette command's path, the page after it.
-pub const PATH: &str = "/help/practice/";
 /// The practice workspace's name (TU3).
 pub const WORKSPACE_NAME: &str = "Instinct practice";
 /// The saved progress, in the data directory (TU36: the product's name and format).
@@ -236,14 +234,13 @@ pub enum Source {
     External,
     /// This handbook (tests).
     #[cfg(test)]
-    #[expect(dead_code, reason = "the null-Stage test gives it; that test builds with the wip feature until it passes")]
     Given(Handbook),
 }
 
 /// The handbook's state on the Content thread.
 enum Book {
     Loading,
-    Ready(Rc<Handbook>, Rc<Vec<CommandRow>>),
+    Ready(Rc<Handbook>),
     Missing(Arc<str>),
 }
 
@@ -348,15 +345,16 @@ pub fn install(w: &mut World, tools: &Workspace, adder: Adder, source: Source, d
     }));
 }
 
-/// The worker's handbook and progress, on the Content thread: the palette lists the lessons' pages.
+/// The worker's handbook and progress, on the Content thread: the pages a lesson starts from are
+/// listed (the palette's practice rows, the card's "Start another page").
 fn loaded(w: &mut World, handbook: Result<Option<Handbook>, String>, progress: LearningProgress) {
     let Some(ls) = w.ext::<Lessons>() else { return };
     *ls.progress.borrow_mut() = progress;
-    *ls.book.borrow_mut() = match handbook {
+    let book = match handbook {
         Ok(Some(h)) => {
-            let label = Scope::Interface.label();
-            let rows = h.starting_pages().into_iter().map(|p| CommandRow { path: Arc::from(format!("{PATH}{p}")), label: Arc::from(format!("Practice: {}", h.title(p))), binding: Arc::from("Unbound"), scope: Arc::from(label), unavailable: None }).collect();
-            Book::Ready(Rc::new(h), Rc::new(rows))
+            let pages: Vec<LessonPage> = h.starting_pages().into_iter().map(|p| LessonPage { page: Arc::from(p), title: Arc::from(h.title(p)) }).collect();
+            w.set(ls.tools.model().lesson_pages, pages);
+            Book::Ready(Rc::new(h))
         }
         Ok(None) => Book::Missing(Arc::from("No handbook with lessons is available.")),
         Err(e) => {
@@ -364,23 +362,11 @@ fn loaded(w: &mut World, handbook: Result<Option<Handbook>, String>, progress: L
             Book::Missing(Arc::from("The handbook could not be read."))
         }
     };
-    crate::workspace::set_commands(w);
-}
-
-/// The palette's rows of the interim command, one per page a lesson starts from.
-pub fn rows(w: &World) -> Rc<Vec<CommandRow>> {
-    match w.ext::<Lessons>().as_deref().map(|ls| ls.book.borrow()) {
-        Some(b) => match &*b {
-            Book::Ready(_, rows) => rows.clone(),
-            _ => Rc::default(),
-        },
-        None => Rc::default(),
-    }
+    *ls.book.borrow_mut() = book;
 }
 
 /// Whether the handbook has been read (with lessons or without).
 #[cfg(test)]
-#[expect(dead_code, reason = "the null-Stage test waits on it; that test builds with the wip feature until it passes")]
 pub fn ready(w: &World) -> bool {
     w.ext::<Lessons>().is_some_and(|ls| !matches!(*ls.book.borrow(), Book::Loading))
 }
@@ -390,7 +376,7 @@ pub fn start(w: &mut World, page: &str, mode: RunMode) {
     let t0 = lince_wire::now_ns();
     let Some(ls) = w.ext::<Lessons>() else { return };
     let handbook = match &*ls.book.borrow() {
-        Book::Ready(h, _) => Ok(h.clone()),
+        Book::Ready(h) => Ok(h.clone()),
         Book::Loading => Err(Arc::from("The handbook is still loading.")),
         Book::Missing(why) => Err(why.clone()),
     };
@@ -465,9 +451,13 @@ fn placed(w: &mut World, session: u64, stage: Option<u8>) {
     set_card(w, &ls);
 }
 
-/// What the user chose on the card.
+/// What the user chose: a page to start (the palette, the card's "Start another page"), or a card
+/// command.
 pub fn tutorial(w: &mut World, op: TutorialOp) {
     let Some(ls) = w.ext::<Lessons>() else { return };
+    if let TutorialOp::Start { page, mode } = &op {
+        return start(w, page, run_mode(*mode));
+    }
     let then = {
         let mut r = ls.running.borrow_mut();
         let Some(run) = r.as_mut() else { return };
@@ -510,7 +500,7 @@ pub fn tutorial(w: &mut World, op: TutorialOp) {
         Some(Then::End(discard)) => end(w, &ls, discard),
         Some(Then::Continue(subject, mode)) => {
             let next = match &*ls.book.borrow() {
-                Book::Ready(h, _) => h.next_page(subject),
+                Book::Ready(h) => h.next_page(subject),
                 _ => None,
             };
             if let Some(page) = next {
@@ -591,7 +581,7 @@ fn set_card(w: &mut World, ls: &Lessons) {
     let card = {
         let (r, b) = (ls.running.borrow(), ls.book.borrow());
         match (r.as_ref(), &*b) {
-            (Some(run), Book::Ready(h, _)) => {
+            (Some(run), Book::Ready(h)) => {
                 let sands = run.stage.map_or(0, |s| w.ext::<crate::store::Placing>().map_or(0, |p| p.sands.borrow().iter().filter(|x| x.ws == s).count()));
                 Some(card(h, run, ls.canvas.get(), sands))
             }
@@ -759,5 +749,263 @@ mod tests {
     fn teaching_text_drops_the_quotes_of_a_long_body() {
         assert_eq!(teaching_text("  \"\"\"\n  Read this.\n\"\"\"  "), "Read this.");
         assert_eq!(teaching_text(" plain "), "plain");
+    }
+}
+
+/// The lesson engine on the null Stage with Content, as the window runs it (P-50).
+#[cfg(test)]
+mod null_stage {
+    use super::*;
+    use crate::adding::{Ext, SharedSink};
+    use crate::workspace::{Feed, Items};
+    use lince_scene::{Batch, BatchSink, NewWorkspace, Scene, SceneOp, Text, Value, Workspace as SavedWorkspace};
+    use lince_tools_workspace::model::Op;
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+
+    const PATIENCE: Duration = Duration::from_secs(30);
+
+    type Go = mpsc::Sender<Box<dyn FnOnce(&mut World) + Send>>;
+
+    struct ToTest(mpsc::Sender<Batch>);
+    impl BatchSink for ToTest {
+        fn push(&mut self, batch: Batch) {
+            let _ = self.0.send(batch);
+        }
+        fn pump(&mut self) -> bool {
+            true
+        }
+    }
+
+    /// Runs `f` on the Content thread and hands back what it returns.
+    fn ask<T: Send + 'static>(go: &Go, f: impl FnOnce(&mut World) -> T + Send + 'static) -> T {
+        let (rtx, rrx) = mpsc::channel();
+        go.send(Box::new(move |w: &mut World| {
+            let _ = rtx.send(f(w));
+        }))
+        .expect("posted");
+        rrx.recv_timeout(PATIENCE).expect("Content answers")
+    }
+
+    fn model(w: &World) -> Rc<lince_tools_workspace::model::Model> {
+        w.ext::<crate::store::Placing>().expect("placing").workspace.model()
+    }
+
+    /// What the card shows now.
+    fn card_now(go: &Go) -> Option<Card> {
+        ask(go, |w| w.peek(model(w).lesson).flatten())
+    }
+
+    /// The user's choice, as the tools hand it over.
+    fn op(go: &Go, o: Op) {
+        ask(go, move |w| model(w).push(o));
+    }
+
+    /// Waits until the card is as `want` says and hands it back: an op is carried out at the end of
+    /// the turn it came in, after the answer to the post that handed it over.
+    fn card_when(go: &Go, what: &str, want: &dyn Fn(Option<&Card>) -> bool) -> Option<Card> {
+        let deadline = Instant::now() + PATIENCE;
+        loop {
+            let c = card_now(go);
+            if want(c.as_ref()) {
+                return c;
+            }
+            assert!(Instant::now() < deadline, "{what}: {c:?}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn until(what: &str, cond: &mut dyn FnMut() -> bool) {
+        let deadline = Instant::now() + PATIENCE;
+        while !cond() {
+            assert!(Instant::now() < deadline, "{what}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// The shown workspace, whether the card says it is the practice one, and edit mode.
+    fn shown(go: &Go) -> (Option<Pid>, Option<bool>, bool) {
+        ask(go, |w| {
+            let edit = w.ext::<crate::store::Placing>().expect("placing").workspace.edit_mode(w);
+            (crate::workspace::active(w), w.peek(model(w).lesson).flatten().map(|c| c.practice), edit)
+        })
+    }
+
+    /// A lesson runs on its practice workspace and ends discarded or kept: the pages a lesson starts
+    /// from are listed; starting one saves and shows "Instinct practice" (one batch of the
+    /// Program's range) and the card follows the runner (Next on a reading step, Perform on a step's
+    /// operation unavailable in this slice, Skip recording it, the next page offered when finished);
+    /// the progress is saved after every card command; Close then Discard goes back to the workspace
+    /// left with its edit mode, the practice workspace trashed for good (listed nowhere, purged at the
+    /// next start); a start while a lesson runs discards that one first (TU2); Close then Keep goes
+    /// back and keeps the practice workspace in the list. Also the start's cost on the Content thread
+    /// (printed).
+    #[test]
+    fn a_lesson_runs_on_its_practice_workspace_and_ends_discarded_or_kept() {
+        // Graph, shown, with its default elements.
+        let mut scene = Scene::new();
+        let graph = Pid::generate();
+        scene.apply(&SceneOp::AddWorkspace(Box::new(NewWorkspace { workspace: SavedWorkspace::new(graph, "Graph", 0), settings: Vec::new() }))).expect("Graph");
+        for o in crate::elements::seed(&scene, graph).expect("seeded") {
+            scene.apply(&o).expect("the defaults");
+        }
+        let data = tempfile::tempdir().expect("a data directory");
+        let progress_path = data.path().join(PROGRESS_FILE);
+        let fonts = lince_stage::text::font::ui_font_db().expect("fonts");
+        let (stage_ends, content_ends, _dynamics) = lince_wire::channels().expect("rings");
+        let cfg = lince_stage::harness::NullStageConfig { fonts: Some(fonts.clone()), ..Default::default() };
+        let (tx, batches) = mpsc::channel();
+        let graph_elements = crate::elements::saved(&scene, graph);
+        let (stage, grants, (adder, canvas, graph_placed)) = lince_stage::harness::spawn_null_with(cfg, stage_ends, move |s| {
+            let canvas = s.add_workspace();
+            let v = s.add_view(0, canvas);
+            s.set_camera(v, [0.0, 0.0], 1.0);
+            s.set_workspace_pid(canvas, graph);
+            let sink = SharedSink::new(Box::new(ToTest(tx)));
+            s.set_batch_sink(Box::new(sink.clone()));
+            let graph_placed = crate::elements::place(s, canvas, &graph_elements);
+            let (mut ext, adder) = Ext::new(None, canvas, graph, Some(sink)).expect("the extension");
+            ext.spaces_mut().placed(graph, canvas, lince_scene::Cameras::default());
+            ext.spaces_mut().set_order(s, &[graph]);
+            ((adder, canvas, graph_placed), ext)
+        })
+        .expect("the null host starts");
+
+        // Content as the window runs it, the lessons from the test's handbook.
+        let (go, go_rx) = mpsc::channel::<Box<dyn FnOnce(&mut World) + Send>>();
+        let (content_adder, content_scene, dir) = (adder.clone(), scene.clone(), data.path().to_path_buf());
+        let content = std::thread::spawn(move || -> Vec<(u64, u64)> {
+            let mut c = lince_content::content::Content::new(grants, fonts).expect("content");
+            let tools = lince_components::Tools::install(&mut c.w);
+            let ws_tools = crate::elements::declare(&mut c.w, &graph_placed, canvas);
+            c.w.set_ext(Rc::new(crate::store::Placing { tools, workspace: ws_tools.clone(), canvas: Cell::new(canvas), adder: Some(content_adder.clone()), view: 0, sands: Default::default() }));
+            let mut f = Feed::from_scene(&content_scene, graph, crate::commands::table(), dir.join("interface.lingua"));
+            f.placed(graph, canvas, Items::of(&graph_placed));
+            let rest = crate::workspace::install(&mut c.w, &ws_tools, f, content_adder.clone());
+            crate::elements::carry_out(&mut c.w, &ws_tools, Rc::new(|_: &[lince_wire::ItemId]| {}), Some(rest));
+            install(&mut c.w, &ws_tools, content_adder, Source::Given(super::tests::handbook()), &dir, Box::new(|| {}));
+            let poster = c.w.poster();
+            std::thread::spawn(move || {
+                while let Ok(f) = go_rx.recv() {
+                    poster.post(f);
+                }
+            });
+            let c = c.run(content_ends, None);
+            c.records.iter().map(|r| (r.t_handlers, r.t_publish)).collect()
+        });
+        // Every batch the Stage's sink took, in order, and the one wanted next.
+        let mut seen: Vec<Batch> = Vec::new();
+        let mut batch = |what: &str, want: &dyn Fn(&Batch) -> bool| -> Batch {
+            loop {
+                let b = batches.recv_timeout(PATIENCE).unwrap_or_else(|_| panic!("{what}"));
+                seen.push(b.clone());
+                if want(&b) {
+                    return b;
+                }
+            }
+        };
+        let created = |b: &Batch| match b.ops.first() {
+            Some(SceneOp::AddWorkspace(nw)) if &*nw.workspace.name == WORKSPACE_NAME => Some(nw.workspace.pid),
+            _ => None,
+        };
+        let discarded = |b: &Batch, pid: Pid| b.ops.iter().any(|o| matches!(o, SceneOp::Setting { pid: p, key, value: Some(Value::Int(t)) } if *p == pid && *key == Text::from(crate::workspace::TRASHED) && *t == crate::workspace::DISCARDED));
+        assert!(stage.settle(Duration::from_millis(50), PATIENCE), "the start rests");
+
+        // The pages a lesson starts from are listed (the palette's practice rows, the card's TU11 pane).
+        until("the handbook", &mut || ask(&go, |w| ready(w)));
+        let pages = ask(&go, |w| w.peek(model(w).lesson_pages).unwrap_or_default().iter().map(|p| (p.page.to_string(), p.title.to_string())).collect::<Vec<_>>());
+        assert_eq!(pages, [("first".to_string(), "First things".to_string()), ("second".to_string(), "Second things".to_string())]);
+        assert_eq!(shown(&go), (Some(graph), None, false), "Graph shown, no lesson, edit mode off");
+
+        // Start: the practice workspace saved in the Program's range, shown; the first step.
+        let t = ask(&go, |w| {
+            let t0 = lince_wire::now_ns();
+            start(w, "first", RunMode::Free);
+            (t0, lince_wire::now_ns())
+        });
+        let b = batch("the practice workspace is saved", &|b| created(b).is_some());
+        assert_ne!(b.group & (1 << 63), 0, "the Program's undo range");
+        let p1 = created(&b).expect("its pid");
+        until("the practice workspace shown", &mut || shown(&go).0 == Some(p1) && shown(&go).1 == Some(true));
+        let c = card_now(&go).expect("the card");
+        assert_eq!((&*c.title, c.intro.as_deref(), &*c.instructions, &*c.status, c.can_perform), ("First things", Some("Why the first things come first."), "Read this.", READY_READING, false));
+        let start_ns = ask(&go, |w| w.ext::<Lessons>().expect("lessons").last_start_ns.get());
+
+        // Edit mode on during the lesson; it comes back off when the lesson ends.
+        ask(&go, |w| w.set_edit_mode(true));
+        until("edit mode on", &mut || shown(&go).2);
+
+        // Next; Perform on the step's operation (unavailable here, Retry offered); Skip records it.
+        op(&go, Op::Tutorial(TutorialOp::Next));
+        let c = card_when(&go, "the second step", &|c| c.is_some_and(|c| &*c.status == READY_OPERATION)).expect("the card");
+        assert_eq!((&*c.instructions, c.can_perform), ("Open edit mode.", true));
+        op(&go, Op::Tutorial(TutorialOp::Perform));
+        let c = card_when(&go, "not on the new core yet", &|c| c.is_some_and(|c| &*c.status == NOT_YET)).expect("the card");
+        assert!(c.can_retry);
+        op(&go, Op::Tutorial(TutorialOp::Retry));
+        card_when(&go, "Retry readies the step again", &|c| c.is_some_and(|c| &*c.status == READY_OPERATION && !c.can_retry));
+        op(&go, Op::Tutorial(TutorialOp::Perform));
+        card_when(&go, "unavailable again", &|c| c.is_some_and(|c| &*c.status == NOT_YET));
+        op(&go, Op::Tutorial(TutorialOp::Skip));
+        let c = card_when(&go, "the page finished", &|c| c.is_some_and(|c| &*c.status == FINISHED)).expect("the card");
+        assert_eq!(c.next_page.as_deref(), Some("Second things"));
+        // Saved on the worker after the card's commands.
+        until("the progress saved", &mut || {
+            let p = read_progress(&progress_path);
+            p.0.get("first-read") == Some(&Progress::Visited) && p.0.get("first-op") == Some(&Progress::Unavailable) && p.0.get("first") == Some(&Progress::Unavailable)
+        });
+
+        // Close, then Discard: back to Graph with edit mode off; the practice workspace trashed for good.
+        op(&go, Op::Tutorial(TutorialOp::Close));
+        let c = card_when(&go, "the summary", &|c| c.is_some_and(|c| c.closed_summary.is_some())).expect("the card");
+        assert!(c.closed_summary.as_deref().is_some_and(|s| s.starts_with("This example created 1 workspace and 0 canvas objects.")), "{:?}", c.closed_summary);
+        op(&go, Op::Tutorial(TutorialOp::Discard));
+        card_when(&go, "the lesson ended", &|c| c.is_none());
+        batch("the practice workspace trashed for good", &|b| discarded(b, p1));
+        until("Graph shown again, edit mode off", &mut || shown(&go) == (Some(graph), None, false));
+        let listed = |go: &Go| ask(go, |w| {
+            let m = model(w);
+            (w.peek(m.workspaces).unwrap_or_default().iter().filter(|r| &*r.name == WORKSPACE_NAME).count(), w.peek(m.trash).unwrap_or_default().len())
+        });
+        assert_eq!(listed(&go), (0, 0), "listed nowhere");
+
+        // TU2: a start while a lesson runs discards that one first.
+        op(&go, Op::Tutorial(TutorialOp::Start { page: Arc::from("second"), mode: CardMode::Free }));
+        let p2 = created(&batch("the second practice workspace", &|b| created(b).is_some())).expect("its pid");
+        until("the second practice workspace shown", &mut || shown(&go).0 == Some(p2));
+        card_when(&go, "the second lesson", &|c| c.is_some_and(|c| &*c.title == "Second things"));
+        op(&go, Op::Tutorial(TutorialOp::Start { page: Arc::from("first"), mode: CardMode::Assisted }));
+        batch("the second one discarded", &|b| discarded(b, p2));
+        let p3 = created(&batch("the third practice workspace", &|b| created(b).is_some())).expect("its pid");
+        until("the third practice workspace shown", &mut || shown(&go).0 == Some(p3) && shown(&go).1 == Some(true));
+        card_when(&go, "the first lesson again, in its mode", &|c| c.is_some_and(|c| &*c.title == "First things" && c.mode == CardMode::Assisted));
+
+        // Close, then Keep: back to Graph; the practice workspace stays in the list.
+        op(&go, Op::Tutorial(TutorialOp::Close));
+        card_when(&go, "the summary", &|c| c.is_some_and(|c| c.closed_summary.is_some()));
+        op(&go, Op::Tutorial(TutorialOp::Keep));
+        card_when(&go, "the lesson ended", &|c| c.is_none());
+        until("Graph shown again", &mut || shown(&go) == (Some(graph), None, false));
+        assert_eq!(listed(&go), (1, 0), "the kept practice workspace is listed");
+
+        drop(go);
+        stage.stop().expect("a clean stop");
+        let turns = content.join().expect("content stops");
+        while let Ok(b) = batches.try_recv() {
+            seen.push(b);
+        }
+        // The journal's view: the discarded ones are purged at the next start, the kept one stays.
+        for b in &seen {
+            for o in &b.ops {
+                scene.apply(o).unwrap_or_else(|e| panic!("{o:?}: {e}"));
+            }
+        }
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
+        let expired = crate::trash::expired(&scene, now);
+        assert!(expired.contains(&p1) && expired.contains(&p2) && !expired.contains(&p3), "{expired:?}");
+        assert!(scene.workspaces.contains_key(&p3));
+        // The start's cost on the Content thread: its own work, then the turn that built the card.
+        let card_turn = turns.iter().find(|(h, _)| *h >= t.1).map(|(h, p)| p - h).unwrap_or(0);
+        eprintln!("lesson start on the Content thread: start {} µs (its own count {} µs), the next turn {} µs", (t.1 - t.0) / 1000, start_ns / 1000, card_turn / 1000);
     }
 }

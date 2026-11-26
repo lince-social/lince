@@ -967,3 +967,134 @@ requirement needs it).
   dual-licensed. As the product's credits do, it names the main dependencies, not every crate
   they pull in; an entry is added with the dependency. Set once at install. Checks: every entry
   carries its licence (unit).
+
+- **P-50 — The lesson engine, first slice** (Elements' spec `lesson`, PARITY TU1–TU40; the design
+  `main` approved on 26 November, HANDOFF's next step 2; `lesson.rs`). Lessons are the external
+  handbook's practice declaration (the practice lessons, then the reading ones, as the product
+  looks a subject up), run by the reviewed `lince_practice::practice::Runner` on the Content
+  thread. Elements' card shows what the Program sets in `Model::lesson` and hands back
+  `Op::Tutorial`. **No I/O on the Content thread:** a `lessons` worker (lowered like the other file
+  workers, `05n` §7) reads the handbook and `<data>/instinct-progress.json` at start, posts them to
+  Content, then stays as the progress's writer. After every card command it writes the newest
+  progress (the product's file and format, TU36: each step's state and each lesson's state under
+  its subject, TU35's precedence), replaced atomically (a file beside it, synced, renamed, the
+  directory synced). Older saves still waiting are dropped. **Starting:** `TutorialOp::Start {
+  page, mode }` (Elements' d512235a). The Program sets `Model::lesson_pages` once the worker has
+  read the handbook: the pages a lesson starts from, in the handbook's page order, then the
+  lessons' subjects no page names, each with its title. The palette's practice rows (Free) and the
+  card's "Start another page" (TU11, the running lesson's mode) push Start for them. The interim
+  palette rows of the first commit, 3430e993, are gone. A page names an authored start, else a
+  lesson's subject (its first step), else a step. A start at a later step visits that step, not the
+  first: `Runner::start` marks step 0 Visited, so its earlier state is put back. A lesson running is
+  discarded first (TU2), and the new one returns where that one came from. Starting remembers the
+  workspace shown and edit mode, and creates the workspace "Instinct practice" (one batch of the
+  Program's range, with its default elements, `workspace::create`), shown once placed (TU3). With no
+  room for it (`MAX_PLACED`), TU3's notice, and the lesson runs without one. **Steps in this
+  slice:** a reading step advances on Next. A step that names an operation offers Perform, but
+  neither Next nor Perform performs it: the runner hears `Observation::Unavailable("This sample
+  action is not on the new core yet…")`, Retry selects the step again, and Skip records it
+  Unavailable (TU21). Steps carry no target yet, the operation-to-control table being the next
+  slice's, so Assisted's gating (TU26–TU28; Elements builds the gate from `mode`, `practice`,
+  `target` and `samples`, agreed with it) never engages. `samples` stays empty until the next
+  slice places sample objects (TU5). **The card:** the title is the subject's handbook title. The
+  intro is the subject's text unless the step is the subject (TU8). The instructions are the step's
+  text, else TU9's line. The status line goes by phase (Ready, by whether the step names an
+  operation; Unavailable's message; TU21's finished line; "Practice stopped."). `can_perform` is
+  set for a step's operation. `next_page` is the next page that starts a lesson, once finished.
+  `practice` is set while output 0's canvas shows the practice workspace (`WorkspaceShown`).
+  `closed_summary` comes after Close, counting the workspace and the practice workspace's canvas
+  objects (`store::Placing::sands`). **Ending:** Keep goes back to the workspace left and restores
+  its edit mode; the practice workspace stays, a workspace like any other. Discard goes back the
+  same way and trashes the practice workspace for good: `workspace.trashed` = 0 (`DISCARDED`), so
+  it is purged at the next start, and it is out of the workspace list and the trash at once
+  (`Feed::trash` leaves it out). The Stage's `TUTORIAL_RELEASE` (Ctrl+Shift+Escape, TU33) discards.
+  A practice workspace trashed from the panel ends its lesson (TU34) and stays in the trash as the
+  user put it. Continue starts the next page in the same mode. Not in this slice: the sample Cell
+  (TU4), Perform through the features (TU18–TU19), targets and gating, recalling foundations (TU8),
+  the Laboratory (TU38). Checks: the page's resolution, TU35's precedence, the card through a
+  lesson, the progress file, the content source (unit); on the null Stage with Content, a lesson
+  started from the palette's path and directly, Next, Perform, Retry and Skip, the progress saved,
+  Close then Discard (back to Graph with edit mode off, the practice workspace listed nowhere and
+  expired for the next start's purge), a start while a lesson runs, and Close then Keep.
+
+- **P-51 — The handbook's source is never the owner's configuration** (HANDOFF's warning; made
+  with `main`'s one-off in `crates/practice`, 7f7b4ba7). `LINCE_CONTENT` was not enough:
+  `lince-practice` kept its resource library under `$XDG_CONFIG_HOME/lince` (else
+  `~/.config/lince`) whatever it named, and loading a local handbook read that directory's
+  catalogue and wrote the handbook's text into it. `content::set_library_root(root)` now sets the
+  library's root once, before the content loads. lince-next's start-up re-exec, the one that turns
+  discovery off, also sets `LINCE_CONTENT`: an inherited value when it is empty or an absolute local
+  path that exists outside the owner's Lince directory (links resolved), else the repository's
+  `institute/trails` (from the build's manifest directory, a snapshot's own copy for a snapshot
+  build), else empty, which means no handbook. A URL is refused: no network. After the data
+  directory's override, `lesson::set_up_source` checks it again and sets the library's root to
+  `<data>/content-library`. `Handbook::load` refuses to run before that, so a test or another path
+  can never load the handbook through the defaults. Checks: the source rules (unit; links into the
+  owner's directory refused); in `crates/practice`, a child process with a poisoned configuration
+  directory loads the handbook with the root set and leaves the directory untouched.
+
+- **P-52 — Spatial workspaces through the Stage's own 3D switch** (shell's DS-63, 0b38b256;
+  `main`'s three changes). The Stage now leaves 3D and enters it on every switch
+  (`set_view_workspace`, its commands, a slide's commit), keeping each workspace's World and the 3D
+  camera it was seen with. The Program gives a spatial workspace's World and saved 3D camera to the
+  Stage when it places it (`set_workspace_spatial` in `spaces::place`, so at start, on restore and on
+  create alike). `Spaces::show` only points the canvas (no `set_flat` / `set_spatial` of its own),
+  and the extension's `Entered` job is gone. `camera_op` saves `workspace_spatial_camera(ws)`: the
+  camera a canvas shows it with now, else the one it kept. This mends the mixed case of P-47, where
+  a stale camera came back after the Stage switched away from a workspace in 3D and the Program's
+  own switch went flat again. Not yet: `set_workspace_spatial(ws, None)` when the user turns a
+  workspace flat, which waits for `dim` being saved (next step 3). Checks: the room on the null
+  Stage, switched to and from 3D both ways (the Stage's own switch and the Program's) with the
+  camera kept, and the camera saved being the one it was left at.
+
+- **P-53 — The 3D camera's keys are the command table's, bound on the Stage** (shell's DS-68,
+  e2ea3717). The table already named them (`camera.forward` … `camera.look-down`, scope 3D canvas,
+  defaults W/S, A/D, Q/E and the arrows). They now map to the Stage's held commands
+  (`command::CAMERA_FORWARD` … `CAMERA_TURN_DOWN`), so they are bound at start with the others'
+  chords (`Mods(0)` for the defaults) and rebound when the shortcut editor saves, and
+  `interface.lingua` keeps them like any command. The Stage takes them only without keyboard focus
+  while the pointer's output shows a 3D canvas, so they never steal typing. The palette does not
+  run them once: a held key has no meaning as a single command, so its row says to hold the key
+  over the 3D view (`commands::held`). Checks: the chords bound for the defaults (unit).
+
+- **P-54 — The palette's edit-mode toggle asks the Stage** (fix of P-41's `run_command`). "Toggle
+  desktop edit mode" and "Toggle edit mode" set only the workspace tools' signal, so the panel
+  thought edit mode was on while the Stage stayed in its normal mode: no edit gestures, no
+  elements shown only in edit mode. They now ask the Stage (`World::set_edit_mode`), which answers
+  with `ShellEvent::Mode`, and the tools follow that, as for any other path. Their keyboard
+  chords still wait for Stage commands of their own (shell's next round, with zoom). Checks: on the
+  null Stage, the palette's toggle turns the Stage's mode on and off and the tools follow.
+
+- **P-55 — A workspace turned to 3D and back by the user** (Elements' `Op::SetSpatial { workspace,
+  spatial }` and `Model::spatial`, f120699a, in the shape agreed with the Program; item 3 of the
+  round). The View control (the toolbar's, the edit panel's General page) names a Stage workspace.
+  The Program finds its saved workspace and the Stage thread turns it (`Spaces::set_spatial`).
+  Spatial: it shows in 3D over its World through the 3D camera it kept. A workspace never spatial in
+  this run gets a World at once, with no records yet (lighting by default, models from
+  `<data>/assets`); its 3D records' later changes reach that World only once it is reloaded, since
+  its index starts empty. Flat: the workspace keeps the 3D camera it was seen with, its World stays
+  installed for the way back, and the Stage shows it flat. Each turn saves the workspace's cameras
+  with the new `Cameras::dim` as one batch of the Program's range (undoable like any user change),
+  the flat camera as the Stage holds it. `Model::spatial` is set from the Stage's answer, never from
+  the press: at start for every workspace placed spatial, and after each turn that changed. Not
+  yet: the commands `view.spatial` / `view.flat` (the product's table has none; added when one is
+  agreed), and `Model::spatial` for a workspace restored from the trash spatial. Checks: on the null
+  Stage, the room turned flat (its mode saved, its 3D camera kept) and back into 3D through that
+  camera; Graph, flat, turned spatial over a World of its own, shown in 3D, and flat again.
+
+- **P-56 — The hidden workspace's memory, measured through a switch** (`main`'s ask after shell's
+  DS-66, which frees a hidden workspace's Stage streams 2 s after its last view leaves; `window
+  --switch`). The Stage's share is small: 93 KiB for 3,000 prims. A heavy workspace's memory is
+  Content's chunks, text and pictures, which only the real program shows. Once the cards show and
+  the layout rests, the canvas goes to an empty, unsaved Stage workspace (`add_workspace`, no
+  persistent id: nothing is saved of it) for 3.5 s, then back. The switch is the Stage's own
+  (`WorkspacesCtl::Show`), as a bound command or the swipe makes it. Around each switch the run
+  record keeps three samples: before, once the switch's first frame is composed, and 3 s later.
+  Each sample holds the process's memory (`/proc/self/status`: resident, anonymous, file-backed,
+  shared), the GPU memory of its DRM clients (each client once by `drm-client-id`, fdinfo's
+  `drm-total-*` and `drm-resident-*` summed over regions), and what Content holds (items, built
+  items, live row nodes, asked on its thread). The record also keeps the switch's first frame
+  (Stage CPU, GPU, latch to presentation, late or not) and each switch's phase (frames on time).
+  The pictures workload also gives each picture its summary thumbnail (Content's C-107), so an item
+  first drawn as a summary shows its picture; the workload's camera stays above the Live scale,
+  since a summary thumbnail is not what it measures.

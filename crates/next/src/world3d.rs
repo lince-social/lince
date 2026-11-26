@@ -226,7 +226,7 @@ mod tests {
         let (others, held, order) = crate::spaces::loads(&scene, graph, &assets);
         let (stage_ends, content, dynamics) = lince_wire::channels().expect("rings");
         let (tx, batches) = mpsc::channel();
-        let (mut stage, _grants, (adder, world)) = lince_stage::harness::spawn_null_with(lince_stage::harness::NullStageConfig::default(), stage_ends, move |s| {
+        let (mut stage, _grants, (adder, world, canvas)) = lince_stage::harness::spawn_null_with(lince_stage::harness::NullStageConfig::default(), stage_ends, move |s| {
             let canvas = s.add_workspace();
             let v = s.add_view(0, canvas);
             s.set_camera(v, [250.0, -100.0], 1.0);
@@ -237,7 +237,7 @@ mod tests {
             ext.spaces_mut().placed(graph, canvas, Cameras::default());
             let placed = ext.place_saved(s, others, held, &order);
             let world = placed.iter().find(|p| p.pid == room).and_then(|p| p.world);
-            ((adder, world), ext)
+            ((adder, world, canvas), ext)
         })
         .expect("the null Stage");
         let world = world.expect("the room's World");
@@ -273,6 +273,86 @@ mod tests {
         assert!(matches!(saved.ops.as_slice(), [SceneOp::SetLighting { workspace, .. }] if *workspace == room));
         assert!(adder.save(vec![SceneOp::SetSpatial { pid: lamp, spatial: None }]));
         until(&mut stage, "the lamp's row becomes a card", &|p| p.lights.is_empty() && p.slabs == 5);
+        // Switching to and from the room both ways keeps its 3D camera (DS-63): the Stage's own
+        // switch (a bound command's, the swipe's) and the Program's leave 3D and come back through
+        // the camera the room was left at, and that camera is the one saved.
+        use lince_stage::shell::workspaces::{WorkspacesCtl, WorkspacesProbe};
+        use lince_world::camera::Camera;
+        use lince_world::math::DVec3;
+        let ws_probe = |stage: &mut lince_stage::harness::StageHandle| -> WorkspacesProbe {
+            let (rtx, rrx) = mpsc::channel();
+            stage.send(StageCtl::Workspaces(WorkspacesCtl::Probe { reply: rtx }));
+            rrx.recv_timeout(PATIENCE).expect("a probe")
+        };
+        let in_3d = |p: &WorkspacesProbe| p.views[0].2.map(|(w, c)| (w, c.pos));
+        let until_ws = |stage: &mut lince_stage::harness::StageHandle, what: &str, cond: &dyn Fn(&WorkspacesProbe) -> bool| {
+            let deadline = Instant::now() + PATIENCE;
+            loop {
+                let p = ws_probe(stage);
+                if cond(&p) {
+                    return p;
+                }
+                assert!(Instant::now() < deadline, "{what}: {:?}", p.views);
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+        let saved = lince_world::records::camera(&scene.workspaces[&room].cameras.spatial, 1.0);
+        let p = ws_probe(&mut stage);
+        let room_ws = p.views[0].0;
+        assert_eq!(in_3d(&p), Some((world, saved.pos)), "shown in 3D through its saved camera");
+        let look = |x: f64| Camera::from_yaw_pitch(DVec3::new(x, -900.0, 700.0), 0.2, -0.5, saved.fov_y, saved.near, saved.aspect);
+        // Moved, then the Stage's own switch to Graph: flat, the room keeping the camera it was left at.
+        stage.send(StageCtl::Workspaces(WorkspacesCtl::SpatialCamera { view: 0, camera: look(300.0) }));
+        stage.send(StageCtl::Workspaces(WorkspacesCtl::Show { view: 0, workspace: canvas }));
+        let p = ws_probe(&mut stage);
+        assert_eq!((p.views[0].0, in_3d(&p)), (canvas, None), "Graph shows flat");
+        assert_eq!(p.kept[room_ws as usize].map(|(w, c)| (w, c.pos)), Some((world, look(300.0).pos)), "the room keeps the camera it was left at");
+        // The Program's switch back: in 3D through that camera.
+        assert!(adder.show(room, None));
+        until_ws(&mut stage, "the room in 3D through the camera it was left at", &|p| p.views[0].0 == room_ws && in_3d(p) == Some((world, look(300.0).pos)));
+        // Moved again, the Program's switch to Graph; the camera saved is the one it was left at.
+        stage.send(StageCtl::Workspaces(WorkspacesCtl::SpatialCamera { view: 0, camera: look(-250.0) }));
+        assert!(adder.show(graph, None));
+        until_ws(&mut stage, "Graph flat", &|p| p.views[0].0 == canvas && in_3d(p).is_none());
+        assert!(adder.save_camera(room));
+        let cameras = loop {
+            let b = batches.recv_timeout(PATIENCE).expect("the room's cameras are saved");
+            if let [SceneOp::SetWorkspace { pid, value: lince_scene::WorkspaceValue::Cameras(c) }] = b.ops.as_slice()
+                && *pid == room
+            {
+                break *c;
+            }
+        };
+        let want = lince_world::records::camera_record(&look(-250.0));
+        assert_eq!(cameras.spatial.pos, want.pos, "the 3D camera it was left at");
+        assert!(cameras.spatial.orient.iter().zip(want.orient).all(|(a, b)| (a - b).abs() < 1e-6));
+        // The Stage's own switch back: in 3D through the same camera.
+        stage.send(StageCtl::Workspaces(WorkspacesCtl::Show { view: 0, workspace: room_ws }));
+        assert_eq!(in_3d(&ws_probe(&mut stage)), Some((world, look(-250.0).pos)));
+        // The View control (P-55): the room turned flat keeps the 3D camera it was seen with and saves
+        // its mode; turned back it shows in 3D through that camera. Graph, flat, turned spatial gets
+        // a World of its own, in 3D when shown, and flat again.
+        let dims = |batches: &mpsc::Receiver<Batch>, pid: Pid| loop {
+            let b = batches.recv_timeout(PATIENCE).expect("the cameras are saved");
+            if let [SceneOp::SetWorkspace { pid: p, value: lince_scene::WorkspaceValue::Cameras(c) }] = b.ops.as_slice()
+                && *p == pid
+            {
+                break *c;
+            }
+        };
+        assert!(adder.spatial(room, false, None));
+        until_ws(&mut stage, "the room flat", &|p| p.views[0].0 == room_ws && in_3d(p).is_none());
+        let c = dims(&batches, room);
+        assert_eq!((c.dim, c.spatial.pos), (Dim::Flat, want.pos), "its mode saved, the 3D camera it was seen with kept");
+        assert!(adder.spatial(room, true, None));
+        until_ws(&mut stage, "the room in 3D again through that camera", &|p| in_3d(p) == Some((world, look(-250.0).pos)));
+        assert_eq!(dims(&batches, room).dim, Dim::Spatial);
+        assert!(adder.spatial(graph, true, None));
+        assert_eq!(dims(&batches, graph).dim, Dim::Spatial);
+        assert!(adder.show(graph, None));
+        until_ws(&mut stage, "Graph in 3D over a World of its own", &|p| p.views[0].0 == canvas && in_3d(p).is_some_and(|(w, _)| w != world));
+        assert!(adder.spatial(graph, false, None));
+        until_ws(&mut stage, "Graph flat again", &|p| p.views[0].0 == canvas && in_3d(p).is_none());
         // Back on Graph: flat, at Graph's camera.
         assert!(adder.show(graph, None));
         let deadline = Instant::now() + PATIENCE;

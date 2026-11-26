@@ -560,6 +560,8 @@ struct Started {
     /// Each output's name (its record's key) and the Stage workspace its canvas shows at start
     /// (P-45), by the Stage's output number.
     outputs: Vec<(lince_scene::Text, Option<u8>)>,
+    /// The empty, unsaved workspace `--switch` goes to.
+    empty: Option<u8>,
 }
 
 /// The pictures of `--images`: a grid of 10 columns below the terminal and the editor, each
@@ -575,8 +577,8 @@ fn image_centre(i: u32) -> [f64; 2] {
 }
 
 /// The least scale the pictures are shown at: above the Stage's Live threshold (its
-/// `thresholds::LIVE_SCALE`, 0.45), below which an item is a summary and Content is never asked
-/// to build it, so its picture is never fetched.
+/// `thresholds::LIVE_SCALE`, 0.45), where Content builds each picture whole; below it a summary
+/// shows a thumbnail of at most 128 px (Content's C-107), which is not what this workload measures.
 const IMAGES_MIN_ZOOM: f64 = 0.5;
 
 /// The camera on a grid of `n` pictures for a screen of `size` logical px: the whole grid when it
@@ -741,6 +743,8 @@ struct StageSetup {
     others: Vec<crate::spaces::Load>,
     held: Vec<crate::spaces::Load>,
     order: Vec<Pid>,
+    /// The data directory's asset folder (P-47, P-55).
+    assets: std::path::PathBuf,
     /// Save the cameras that moved when the run ends (not in a measured run: its workloads start
     /// from the saved camera).
     save_cameras: bool,
@@ -750,6 +754,8 @@ struct StageSetup {
     /// The workspace a run names to start on (`--room`: the spatial room, P-47), shown on the first
     /// output's canvas before the first frame.
     start: Option<Pid>,
+    /// Add an empty, unsaved Stage workspace for `--switch`.
+    switch: bool,
     started_tx: mpsc::Sender<Started>,
 }
 
@@ -826,6 +832,7 @@ fn run_stage<H: lince_stage::host::Host>(mut stage: Stage<H>, grants: lince_wire
     // The Program's extension: the Compositor when it runs, and what is added at runtime (P-36).
     let (mut ext, adder) = crate::adding::Ext::new(programs, ws, s.workspace, s.sink).map_err(|e| format!("the additions' wake-up: {e}"))?;
     ext.spaces_mut().placed(s.workspace, ws, s.cameras);
+    ext.set_assets(s.assets.clone());
     // The other saved workspaces (P-44): each a Stage workspace from the start, so a switch shows
     // it at once; the ones in the trash held until restored. Then the user's order.
     let spaces = ext.place_saved(&mut stage, s.others, s.held, &s.order);
@@ -842,7 +849,9 @@ fn run_stage<H: lince_stage::host::Host>(mut stage: Stage<H>, grants: lince_wire
     // File gestures (DS-42) minted on a thread of their own once the Cell is open.
     let minter = crate::grants::Grants::spawn(adder.clone(), Box::new(|| {}), Some(s.keeping)).map_err(|e| format!("the file grants' thread: {e}"))?;
     ext.set_grants(minter.clone());
-    let _ = s.started_tx.send(Started { grants, area_item: area, area_row, echo_item: echo, echo_row, socket, x_display, output, elements, canvas: ws, terminal_item, editor_item, image_items, adder, restored, file_grants, minter, window_list, spaces, outputs });
+    // `--switch`'s empty workspace: no persistent id, nothing saved of it.
+    let empty = s.switch.then(|| stage.add_workspace());
+    let _ = s.started_tx.send(Started { grants, area_item: area, area_row, echo_item: echo, echo_row, socket, x_display, output, elements, canvas: ws, terminal_item, editor_item, image_items, adder, restored, file_grants, minter, window_list, spaces, outputs, empty });
     let report = stage.run_with(&mut ext);
     if save_cameras {
         ext.save_cameras(&stage);
@@ -1009,9 +1018,11 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         others,
         held,
         order,
+        assets: crate::world3d::assets_dir(&config.data_dir),
         save_cameras: opts.record.is_none(),
         outputs: restore_outputs.then(|| scene.outputs.clone()),
         start,
+        switch: opts.switch,
         started_tx,
     };
     let back_to_back = opts.back_to_back.then_some((opts.width, opts.height));
@@ -1122,6 +1133,17 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
                     }
                 });
             }));
+            // The windows whose program does not answer the glue's pings (the Compositor's W-09),
+            // shown by ordinary elements (Elements' EL-46); told only when the set changes.
+            let poster = c.w.poster();
+            list.connect_not_responding(Box::new(move |ids| {
+                poster.post(move |w: &mut lince_content::world::World| {
+                    if let Some(placing) = w.ext::<crate::store::Placing>() {
+                        let m = placing.workspace.model();
+                        w.set(m.not_responding, ids);
+                    }
+                });
+            }));
         }
         if start_shown {
             for (n, id) in restored_items.iter().zip(&restored_ids) {
@@ -1162,13 +1184,21 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
                 use lince_content::style::{LayoutStyle, Sizing, Visual};
                 w.image_source(root, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, &source, 4 << 20, lince_content::image::ImageFit::Fill);
             }));
+            // Drawn as a summary before it is ever built (zoomed out from the start), it shows a
+            // thumbnail of its picture (C-107).
+            c.w.summary_picture(item, &format!("files/pictures/pic-{i}.png"), 4 << 20, lince_content::image::ImageFit::Fill);
         }
         // The workspace model (P-41): its signals set, and what carries out its operations; each
         // saved workspace the Stage holds, with its Stage workspace and its elements' items (P-44).
         let mut feed = feed;
         feed.placed(workspace, canvas, crate::workspace::Items::of(&placed_elements));
+        // The spatial ones show in 3D: the View controls say so (P-55).
+        let mut spatial: Vec<u8> = Vec::new();
         for p in other_spaces {
             feed.placed(p.pid, p.stage, p.items());
+            if p.world.is_some() {
+                spatial.push(p.stage);
+            }
             crate::spaces::hold(&mut c.w, p);
         }
         // The outputs' records (P-45), and the workspace the first output shows.
@@ -1176,6 +1206,9 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         feed.outputs = start_outputs.iter().map(|(key, _)| crate::workspace::OutputRec { key: key.clone(), saved: saved_outputs.get(key).cloned().unwrap_or_default() }).collect();
         feed.show(first_shown);
         let rest = crate::workspace::install(&mut c.w, &workspace_tools, feed, adder.clone());
+        for ws in spatial {
+            crate::workspace::mark_spatial(&mut c.w, ws, true);
+        }
         // What the workspace tools hand back (a confirmed removal) is carried out at the end of
         // each turn; a removed terminal's session ends with it.
         let sessions = tools.sessions.clone();
@@ -1387,7 +1420,32 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     };
     let screen = Screen { size: started.output.0, scale: started.output.1 };
     let pointer = |ctl: &mut lince_wire::Sender<StageCtl>, pos: [f64; 2], kind: PointerCtl| step(ctl, StageCtl::Pointer { output: 0, pos, kind });
-    if opts.script && h1 {
+    // The memory of a hidden workspace (`--switch`; `main`'s ask after shell's DS-66, which frees a
+    // hidden workspace's Stage streams 2 s after its last view leaves): once the layout rests, the
+    // canvas goes from the cards to the empty workspace for 3.5 s and back. Around each switch:
+    // the process's memory, the GPU's and what Content holds, before, once the switch's first
+    // frame is composed, and 3 s later.
+    let mut switches: Vec<(&'static str, Ns, [serde_json::Value; 3])> = Vec::new();
+    if let Some(empty) = started.empty {
+        rest.wait(shown_at, REST_CAP);
+        thread::sleep(Duration::from_millis(500));
+        for (name, to) in [("switch-away", empty), ("switch-back", started.canvas)] {
+            let before = mem_sample(content_poster.as_ref());
+            let frames0 = probe(&mut ctl).map_or(0, |p| p.frames);
+            let start = now();
+            step(&mut ctl, StageCtl::Workspaces(lince_stage::shell::workspaces::WorkspacesCtl::Show { view: 0, workspace: to }));
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while probe(&mut ctl).is_some_and(|p| p.frames <= frames0) && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(2));
+            }
+            let after = mem_sample(content_poster.as_ref());
+            thread::sleep(Duration::from_secs(3));
+            let later = mem_sample(content_poster.as_ref());
+            thread::sleep(Duration::from_millis(500));
+            phases.push(Phase { name, start, end: now() });
+            switches.push((name, start, [before, after, later]));
+        }
+    } else if opts.script && h1 {
         // H1 (`05o` §3): the layout runs ten seconds from the cards shown; one card is held (the
         // Stage's move, right button; an unbuilt card is hit over its box, the Stage's DS-28)
         // and carried along a 1,200-unit diagonal through the cluster over four seconds while
@@ -1905,6 +1963,17 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         // phase "typing while moving", class Key); here only how many were sent.
         "typing_while_moving": { "keystrokes": keystrokes_moving.len() },
         "idle": idle,
+        // `--switch`: each switch's memory samples and its first frame.
+        "switches": switches.iter().map(|(name, t, samples)| {
+            let first = frames.iter().find(|r| r.t_latch >= *t);
+            serde_json::json!({
+                "switch": name,
+                "before": samples[0],
+                "after": samples[1],
+                "after_3s": samples[2],
+                "first_frame": first.map(|r| serde_json::json!({ "after_switch_ms": ms(r.t_latch - t), "stage_cpu_ms": r.cpu_ns as f64 / 1e6, "gpu_ms": r.gpu_total_ns as f64 / 1e6, "latch_to_presented_ms": (r.t_presented > r.t_latch).then(|| ms(r.t_presented - r.t_latch)), "late": r.late })),
+            })
+        }).collect::<Vec<_>>(),
         "hold_cpu": hold_cpu,
         "pan_cpu": pan_cpu,
         "shown_cards": shown,
@@ -2039,6 +2108,66 @@ fn latency_record(traced: &lince_stage::input::latency::Traced, period_ns: u64) 
 
 /// Each thread of this process: its name, CPU time and the times it went to sleep and woke
 /// (voluntary context switches), from `/proc`.
+/// The process's memory now (`/proc/self/status`, KiB: resident in all, anonymous, file-backed,
+/// shared), the GPU memory this process's DRM clients hold (each client once, its fdinfo's
+/// `drm-total-*` and `drm-resident-*` summed over memory regions, KiB), and what Content holds
+/// (items, built items, row nodes), asked on its thread.
+fn mem_sample(poster: Option<&lince_content::jobs::Poster>) -> serde_json::Value {
+    let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    let kib = |key: &str| status.lines().find_map(|l| l.strip_prefix(key)).and_then(|v| v.trim().trim_end_matches("kB").trim().parse::<u64>().ok());
+    let (gpu_total, gpu_resident) = gpu_kib();
+    let content = poster.and_then(|p| {
+        let (tx, rx) = mpsc::channel();
+        p.post(move |w: &mut lince_content::world::World| {
+            let built = w.items.values().filter(|i| i.is_live()).count();
+            let nodes = (0..w.rows.item.len() as u32).filter(|&n| w.rows.is_live(n)).count();
+            let _ = tx.send((w.items.len(), built, nodes));
+        });
+        rx.recv_timeout(Duration::from_secs(2)).ok()
+    });
+    serde_json::json!({
+        "rss_kib": kib("VmRSS:"),
+        "anon_kib": kib("RssAnon:"),
+        "file_kib": kib("RssFile:"),
+        "shmem_kib": kib("RssShmem:"),
+        "gpu_total_kib": gpu_total,
+        "gpu_resident_kib": gpu_resident,
+        "content": content.map(|(items, built, nodes)| serde_json::json!({ "items": items, "built": built, "row_nodes": nodes })),
+    })
+}
+
+/// The GPU memory of this process's DRM clients (i915's fdinfo; each client once, by
+/// `drm-client-id`): `drm-total-<region>` and `drm-resident-<region>` summed, KiB.
+fn gpu_kib() -> (u64, u64) {
+    let mut seen = std::collections::HashSet::new();
+    let (mut total, mut resident) = (0, 0);
+    let Ok(dir) = std::fs::read_dir("/proc/self/fdinfo") else { return (0, 0) };
+    for e in dir.flatten() {
+        let Ok(text) = std::fs::read_to_string(e.path()) else { continue };
+        let Some(id) = text.lines().find_map(|l| l.strip_prefix("drm-client-id:")).map(|v| v.trim().to_string()) else { continue };
+        if !seen.insert(id) {
+            continue;
+        }
+        for l in text.lines() {
+            let Some((k, v)) = l.split_once(':') else { continue };
+            let mut parts = v.split_whitespace();
+            let n = parts.next().and_then(|n| n.parse::<u64>().ok()).unwrap_or(0);
+            let n = match parts.next() {
+                Some("KiB") => n,
+                Some("MiB") => n * 1024,
+                Some("GiB") => n * 1024 * 1024,
+                _ => n / 1024,
+            };
+            if k.starts_with("drm-total-") {
+                total += n;
+            } else if k.starts_with("drm-resident-") {
+                resident += n;
+            }
+        }
+    }
+    (total, resident)
+}
+
 struct ProcSample {
     at: Instant,
     threads: Vec<(i32, String, u64, u64)>,

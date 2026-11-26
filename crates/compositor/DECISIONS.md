@@ -287,6 +287,11 @@ something that stands in until a later round.
   `PointerConstraintRemoved` that the constraint is gone. A pointer motion looks for a constraint
   to activate only on surfaces a program made one for (one set lookup otherwise, cheaper than
   before). Relative motion goes to the surface with the pointer, and nowhere during a drag.
+  **Amended in round 5 (I-11):** an active *lock* no longer ends when the surface loses the
+  pointer by the caller's routing. A locked pointer does not move, so a motion routed elsewhere
+  is ignored. It ends through its window's keyboard, its program, its surface's content (a
+  window that unmaps), a session lock or a drag. A confinement still ends when the pointer
+  leaves its surface.
 
 - **I-05 — Shortcut inhibitors are granted and reported** (`01b` R11). The Stage applies an
   inhibitor only while its window has the keyboard, and never to the session scope.
@@ -337,11 +342,18 @@ something that stands in until a later round.
   motion before every button and scroll frame, to put the pointer on the surface the press is
   routed to. Within one batch of input, it also routes motion after the motion that activated
   a lock (on entering the surface, or when the keyboard arrives with a click), before it hears
-  of the lock at the batch's end. So `pointer_motion` enforces it: a motion to the surface that
-  holds the active lock sends nothing and leaves the pointer's point where the lock took it. A
-  motion to anything else still takes the pointer off the surface, which ends the lock (the
-  caller decides where the pointer is, I-01). It costs one lookup in an almost always empty map.
-  The motion that activates the lock is still sent, before `locked`.
+  of the lock at the batch's end. So `pointer_motion` enforces it: while a surface holds the
+  active lock, nothing the caller routes moves the pointer. No motion is sent, and the pointer's
+  point stays where the lock took it. A motion to another surface or to none does not take the
+  pointer off the locked surface either, though the caller decides targets otherwise (I-01).
+  The nested check found why: with the lock activated by the click that gives the keyboard, the
+  Stage, not knowing of it yet, moved its own pointer onto native content pinned over the window
+  within the same batch and sent `Leave`, which ended the lock at once (round 5's first mid-batch
+  run). A native locked pointer never moves. The lock ends through the keyboard (I-04), its
+  program, its surface losing content, a session lock or a drag. The check costs one lookup in
+  an almost always empty map. The motion that activates the lock is still sent, before
+  `locked`. The Stage's half, routing presses and the wheel under a lock to the locked window as
+  DS-45 does for a confinement, was asked of shell through `main`.
   Second, `pointer_to`, the call that puts the pointer where a button or scroll frame is routed,
   sends nothing when the pointer is already on that surface at a point the program reads as the
   same (`wl_fixed`, 1/256 px, truncated as wayland-scanner converts). It still lets a waiting

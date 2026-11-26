@@ -148,8 +148,11 @@ fn cursor_shapes_and_cursor_surfaces_are_reported() {
     assert_eq!(h.comp.surface_role(cid), Some(Role::Cursor));
 }
 
+/// A lock holds the pointer on its surface (I-11): relative motion only, and a motion the caller
+/// routes elsewhere — stale, or its own pointer over native content covering the window — neither
+/// moves it nor ends the lock; the keyboard leaving does.
 #[test]
-fn a_locked_pointer_gets_relative_motion_until_it_leaves() {
+fn a_locked_pointer_gets_relative_motion_until_the_keyboard_leaves() {
     let mut h = Harness::new();
     let mut c = h.client(ClientCaps::none());
     let ptr = c.pointer();
@@ -179,6 +182,43 @@ fn a_locked_pointer_gets_relative_motion_until_it_leaves() {
 
     h.comp.pointer_motion(None, 2);
     h.deliver(&mut [&mut c]);
+    assert_eq!(c.state.locked_events, vec![true], "routed elsewhere, the pointer stays locked");
+    assert_eq!(c.state.ptr_leave, 0);
+    h.comp.pointer_relative_motion([1.0, 1.0], [1.0, 1.0], 2_000);
+    h.deliver(&mut [&mut c]);
+    assert_eq!(c.state.relative.len(), 2, "and still reads relative motion");
+
+    h.comp.set_keyboard_focus(None);
+    h.deliver(&mut [&mut c]);
+    assert_eq!(c.state.locked_events, vec![true, false]);
+    assert!(h.take().iter().any(|e| matches!(e, Event::PointerConstraintChanged { surface, active: false, .. } if *surface == id)));
+}
+
+/// A lock whose surface loses its content (the window unmaps) ends: it never keeps the pointer on
+/// a window that went away.
+#[test]
+fn a_lock_ends_when_its_window_unmaps() {
+    let mut h = Harness::new();
+    let mut c = h.client(ClientCaps::none());
+    let ptr = c.pointer();
+    let (s, id) = mapped(&mut h, &mut c);
+    h.comp.set_keyboard_focus(Some(id));
+    h.comp.pointer_motion(Some((id, [50.0, 50.0])), 1);
+    h.deliver(&mut [&mut c]);
+    let _lock = c.state.g.constraints.as_ref().expect("constraints").lock_pointer(
+        &s,
+        &ptr,
+        None,
+        zwp_pointer_constraints_v1::Lifetime::Persistent,
+        &c.qh,
+        (),
+    );
+    h.roundtrip(&mut [&mut c]);
+    assert_eq!(c.state.locked_events, vec![true]);
+    h.take();
+    s.attach(None, 0, 0);
+    s.commit();
+    h.roundtrip(&mut [&mut c]);
     assert_eq!(c.state.locked_events, vec![true, false]);
     assert!(h.take().iter().any(|e| matches!(e, Event::PointerConstraintChanged { surface, active: false, .. } if *surface == id)));
 }

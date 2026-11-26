@@ -274,15 +274,13 @@ impl State {
             self.drag_motion(target, time_ms);
             return;
         }
-        // A locked pointer stays where it is (I-11): the surface holding the active lock hears
-        // no `wl_pointer.motion`, whatever the caller sends it — the motion given before each
-        // button and scroll frame, or motion routed before the caller heard of a lock that
-        // activated earlier in the same batch. A motion to anything else takes the pointer off
-        // the surface, which ends the lock.
-        if let Some((id, _)) = target
-            && self.pointer_target == Some(id)
-            && self.lock_active(id)
-        {
+        // A locked pointer stays where it is, on its surface (I-11): while a surface holds the
+        // active lock nothing the caller routes moves it — no `wl_pointer.motion`, no leave. That
+        // is the motion given before each button and scroll frame, motion routed before the
+        // caller heard of a lock activated earlier in the same batch, and a leave its own pointer
+        // made meanwhile over native content covering the window. The lock ends through the
+        // keyboard (I-04), its program, its surface's content, a session lock or a drag.
+        if self.pointer_target.is_some_and(|id| self.lock_active(id)) {
             return;
         }
         let Some(ptr) = self.seat.get_pointer() else { return };
@@ -539,7 +537,10 @@ impl State {
 
     /// Whether the active constraint of `id` stays active; reports its end or its new region.
     fn keep_constraint(&mut self, id: SurfaceId, last: &mut PointerConstraintKind) -> bool {
-        let holds = self.pointer_target == Some(id) && self.input_allowed(id) && self.has_keyboard(id);
+        // A surface without content (unmapped) holds nothing: a lock never keeps the pointer on
+        // a window that went away (I-11).
+        let shown = self.surfaces.get(&id).is_some_and(|r| r.buffer.is_some());
+        let holds = shown && self.pointer_target == Some(id) && self.input_allowed(id) && self.has_keyboard(id);
         // None: gone; Some(None): ended (here, or before without a report); Some(Some): active.
         let now = self.wl(id).zip(self.seat.get_pointer()).and_then(|(wl, ptr)| {
             with_pointer_constraint(&wl, &ptr, |c| {

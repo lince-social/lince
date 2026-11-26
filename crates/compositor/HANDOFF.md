@@ -218,12 +218,13 @@ instant and pings (round 5). Round 5's canvas-drag wiring is in (ab24c6cf, on sh
 the Program connects the not-responding set to Content's `Model::not_responding` (d512235a),
 removing the glue's `expect(dead_code)` in the same edit.
 
-1. **The nested lock check on a fresh lince-next** (built from the shared tree after ab24c6cf, or
-   a clean snapshot): `nix develop .#interface -c /tmp/…` — or by hand, for each of `--direct`
-   and the frozen lince-next, with no mode, `--mid-batch` and `--confine`:
-   `$G/run-guarded.sh compositor $G/hang-watch.sh crates/compositor/scripts/lock-check.sh <out>
-   <lince-next | --direct> [mode]`. Expect, under the lock: `motions_held` 0, `buttons_held` 5,
-   `axes_held` 5, `relative_held` 100 with exact sums; then motion again after the release.
+1. **Rerun the mid-batch lock check** once shell routes presses and the wheel under a lock to the
+   locked window (asked through `main`) and a lince-next with the Compositor's amended I-11 is
+   built (`crates/compositor/scripts/next-build.sh build`, frozen with its tree):
+   `nix develop .#interface -c crates/compositor/scripts/lock-check-all.sh <out> <lince-next>`
+   runs every variant through `run-guarded.sh` and `hang-watch.sh`. Expect under the lock:
+   `motions_held` 0, `buttons_held` 5 (6 with the click-burst's own press), `axes_held` 5,
+   `relative_held` 100 with exact sums, `leaves_held` 0.
 2. A move dragged into a program: extend the granted-file drop test with a program that takes
    a move (`DragOutFinished` with `Move`).
 3. A confinement activated within one batch (I-11's "not covered"): later motion of that batch
@@ -250,8 +251,25 @@ removing the glue's `expect(dead_code)` in the same edit.
   `a_lock_activated_within_a_batch_stops_the_rest_of_its_motion`,
   `a_click_where_the_pointer_is_sends_no_motion` (both lock tests fail with the check disabled);
   the glue's `a_game_locks_the_pointer…` now clicks and scrolls three times under the lock with
-  the host's pointer a pixel off, and asserts no motion. The nested check on a fresh lince-next (clicks, the wheel and a lock taken mid-batch, against the
-  inner Niri's baseline) is the next step (§6b).
+  the host's pointer a pixel off, and asserts no motion.
+- **The nested lock check, round 5** (26 Nov 16:20–16:25, `scripts/lock-check-all.sh`;
+  lince-next built from the shared tree at af2b0eb6, which contains ab24c6cf, frozen as
+  `target/next-compositor/bench/lince-next-r5`, tree recorded beside it; load 5.6–6.4, builds
+  running, desktop in use; `target/next-compositor/measure/2026-11-26-round5-lock/`). Under the
+  lock — absolute motions / presses and wheel steps / relative motions, sums:
+  - lock at the first click: the inner Niri itself 0 / 5 and 5 / 100, exact; lince-next **0** /
+    **5 and 5** / **100, exact** (round 4: 1 absolute motion at the lock's first instant).
+  - confinement, lince-next: 74 motions, all inside the region; 5 and 5; 100, exact; no leave.
+  - lock taken mid-batch (`--mid-batch`): the inner Niri 1 (its own, at activation) / 6 and 5 /
+    100, exact; lince-next 0 absolute motions, but the lock ended inside the batch. The Stage,
+    not knowing of it yet, moved its pointer onto native content pinned over the window and sent
+    `Leave`, and the Compositor let the leave end the lock. Fixed on the Compositor's side
+    (I-11 amended: an active lock holds the pointer on its surface; it ends through the
+    keyboard, its program, its surface's content, a session lock or a drag; tests
+    `a_locked_pointer_gets_relative_motion_until_the_keyboard_leaves`,
+    `a_lock_ends_when_its_window_unmaps`). The Stage's half was asked of shell through `main`:
+    presses and the wheel under a lock to the locked window, as DS-45 does for a confinement.
+    Rerun `--mid-batch` once both are in (§6b).
 - **A granted file dropped into a real program, end to end** (queue item 2): the glue's
   `a_granted_file_dragged_out_of_a_card_drops_into_a_program` — the real Stage on its null host,
   the Program's own extension with its grants, Content played by the test: a press on a card

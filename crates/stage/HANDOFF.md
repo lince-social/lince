@@ -35,7 +35,10 @@ taking the present thread's image without a wake (`awaiting`, `await_targets`, `
 `dispatch`); `host/mod.rs` — `Host::before_block`, `Host::after_wake` (default no-ops; the widened
 one-off); `watchdog.rs` — `Watchdog::start_with`, `Deadline` (timerfds the Stage arms and disarms),
 the watchdog polling them and its eventfd with timed waits; `stage/mod.rs` `run_with` — the two
-hooks, the Stage's deadline, `StageCounters::watchdog_wakes`.
+hooks, the Stage's deadline, `StageCounters::watchdog_wakes`. Round 11, under main's one-off:
+`tests/input_null.rs`'s `focus_with_follow_slides_the_camera_to_the_item` on the virtual clock,
+stepped one frame period at a time through `StageHandle::step_clock` (render's DR-78; 20 of 20
+beside ten idle-priority burners).
 
 ### What is built
 
@@ -160,25 +163,27 @@ DS-74; Elements makes the not-responding notice on its window with it). 1b. ~~Th
 taken while the keyboard focus is not a text-editing control~~ (done, DS-75: after `Tab` docks the
 camera at a card in 3D, `W` flies; a focused field keeps its `W`). 2. Overview's views into a
 rectangle (the strip's machinery), with the cost per preview at Overview's sizes (done, DS-76, and
-its place in the stacking order, DS-77). 3. A virtual clock
-for the null Stage (the clock and its timers are in, DS-79; left: render's simulated fence on the
-thread's clock, then `focus_with_follow` stepped exactly). 4.
+its place in the stacking order, DS-77). 3. ~~A virtual clock
+for the null Stage~~ (done: the clock and its timers, DS-79; render's simulated fence on the
+thread's clock, DR-77, and the Stage stepping the clock between its turns, DR-78, d8e271c8;
+`focus_with_follow` stepped exactly under main's one-off). 4.
 ~~"Move item to workspace N"~~ (done, DS-78; the Program's side on its J-25). 5. A 3D strip
 during a slide (a hook in render's compose, agreed with render); the nested host's touch against
 Niri if touch can be simulated without grabbing devices. Also done: C9.6 before edit mode ends
 (DS-80, the 3D workstream's check).
 
-**What the next shell agent picks up, in order:** (a) the virtual clock made exact: ask render for
-`compose::simulated_fence` to complete on the thread's clock (`lince_wire::time::timer_ns`, or at
-once under a virtual clock), then step `input_null::focus_with_follow` one frame period at a time
-(a virtual version was written and passed only 5 of 20 under burners because of the fence; DS-79
-says how); then the other timed tests (tooltip and reveal delays, springs, DS-66's 2 s). (b) A 3D
+**What the next shell agent picks up, in order:** (a) ~~the virtual clock made exact~~ (done by
+render in round 11: DR-77, DR-78; the 5 of 20 came from probes answered in the middle of a turn
+while the test advanced the clock, not from the fence, so a test now steps through the Stage with
+`StageHandle::step_clock(ns)`, and `input_null::focus_with_follow` does, under main's one-off);
+next, the other timed tests (tooltip and reveal delays, springs, DS-66's 2 s) on `step_clock`. (b) A 3D
 strip during a slide (agree the compose hook with render, DS-63's reading). (c) The nested host's
 touch against Niri, if a virtual touch device needs no grab. (d) Waiting on others: Elements'
 Overview on `ShellRequest::Preview` with its buttons in an element above its list (DS-77's
 contract, queued by main); Elements' not-responding notice on `PinToWindow` (DS-74); the
 Program's `item.move-to-workspace-N` bindings and its undo replaying `carry_out_workspace_move`
-(DS-78); the 3D workstream's follow-up test of DS-80 through `StageCtl::EditMode`.
+(DS-78); ~~the 3D workstream's follow-up test of DS-80 through `StageCtl::EditMode`~~ (done,
+56f4633f).
 
 Round 8 (26 November, from 0b38b256) built DS-63–DS-66: the switch from a 3D view (the commands,
 the Program's switch and the three-finger slide leave and enter 3D on the Stage), the null suites

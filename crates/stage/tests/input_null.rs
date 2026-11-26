@@ -207,9 +207,16 @@ fn keys_content_passed_on_after_handing_focus_to_a_program_reach_the_program_in_
 
 #[test]
 fn focus_with_follow_slides_the_camera_to_the_item() {
+    use lince_wire::time::test_clock::{self, VirtualClock};
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget((content, dynamics));
-    let (mut stage, _grants, far) = spawn_null(NullStageConfig::default(), ends, |s| {
+    // The Stage's time is a virtual clock that moves only when the test steps it, one frame period
+    // at a time, through the Stage between its turns (DS-79, render's DR-78): every frame of the
+    // slide is composed and sampled at its own time, whatever the machine's load.
+    let clock = VirtualClock::new();
+    let on_stage = clock.clone();
+    let (mut stage, _grants, far) = spawn_null(NullStageConfig::default(), ends, move |s| {
+        test_clock::install(Some(on_stage));
         let ws = s.add_workspace();
         let v = s.add_view(0, ws);
         s.set_camera(v, [0.0, 0.0], 1.0);
@@ -218,25 +225,25 @@ fn focus_with_follow_slides_the_camera_to_the_item() {
     })
     .expect("stage");
     stage.send(StageCtl::FocusFollow { item: far });
-    // Sampled as fast as the Stage answers, so a loaded machine cannot make the test miss the
-    // slide (it once slept 60 ms and, at a load average of 17, woke after the camera had
-    // arrived): at least one frame on the way, none past the target, and there in the end. The
-    // spring's path is a function of time, so the samples need no timing of their own.
-    let deadline = Instant::now() + PATIENCE;
-    let (mut on_the_way, mut last) = (None, [0.0, 0.0]);
-    while Instant::now() < deadline {
-        last = stage.probe(0).expect("probe").centre;
-        assert!(last[0] <= 600.0 + 0.6 && last[1] <= 300.0 + 0.6, "no overshoot: {last:?}");
-        if last[0] > 10.0 && last[0] < 590.0 {
-            on_the_way.get_or_insert(last);
+    // The spring takes about half a second: a frame about every period on the way (240 Hz), never
+    // back, none past the target, and there in the end.
+    let period = NullStageConfig::default().outputs[0].period_ns;
+    let (mut on_the_way, mut last) = (0, [0.0, 0.0]);
+    for _ in 0..480 {
+        assert!(stage.step_clock(period), "the Stage answers");
+        let centre = stage.probe(0).expect("probe").centre;
+        assert!(centre[0] <= 600.0 + 0.6 && centre[1] <= 300.0 + 0.6, "no overshoot: {centre:?}");
+        assert!(centre[0] >= last[0] && centre[1] >= last[1], "never back: {centre:?} after {last:?}");
+        if centre != last && centre[0] > 10.0 && centre[0] < 590.0 {
+            on_the_way += 1;
         }
-        if (last[0] - 600.0).abs() < 0.6 && (last[1] - 300.0).abs() < 0.6 {
+        last = centre;
+        if (centre[0] - 600.0).abs() < 0.6 && (centre[1] - 300.0).abs() < 0.6 {
             break;
         }
-        std::thread::sleep(Duration::from_micros(500));
     }
-    assert!(on_the_way.is_some(), "sliding, not jumping: no frame between the start and the item (last {last:?})");
-    assert!((last[0] - 600.0).abs() < 0.6 && (last[1] - 300.0).abs() < 0.6, "arrived: {last:?} (on the way {on_the_way:?})");
+    assert!(on_the_way >= 60, "sliding, not jumping: {on_the_way} frames between the start and the item (last {last:?})");
+    assert!((last[0] - 600.0).abs() < 0.6 && (last[1] - 300.0).abs() < 0.6, "arrived: {last:?}");
     stage.stop().expect("clean stop");
 }
 

@@ -92,7 +92,7 @@ impl Tools {
     /// What an item saves with the workspace, as the kind to rebuild it with: a Todo's settings
     /// (`05ah` #34), a Kanban's query. `None` for an item whose kind keeps nothing of its own here.
     pub fn settings(&self, w: &World, item: lince_content::vocab::ItemId) -> Option<Kind> {
-        self.todos.settings(w, item).map(Kind::Todo).or_else(|| self.kanbans.settings(w, item).map(Kind::Kanban))
+        self.todos.settings(w, item).map(Kind::Todo).or_else(|| self.kanbans.settings(w, item).map(Kind::Kanban)).or_else(|| self.docs.picked(item).map(Kind::Editor))
     }
 
     /// Closes an item: its rows, its placements and the queries it opened go
@@ -102,6 +102,7 @@ impl Tools {
         self.todos.forget(w, item);
         self.kanbans.forget(w, item);
         self.compositions.forget(w, item);
+        self.docs.forget(item);
     }
 
     /// Declares item `item` of `kind`: a Protein Area's or a Kanban's data binding (its query

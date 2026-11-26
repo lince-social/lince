@@ -450,6 +450,14 @@ pub struct EditorDef {
 #[derive(Default)]
 pub struct DocStore {
     docs: RefCell<FxHashMap<Arc<str>, Rc<RefCell<Doc>>>>,
+    /// The editors showing a file the user picked, and what to save for each (C-108).
+    picked: RefCell<FxHashMap<ItemId, EditorDef>>,
+}
+
+/// Whether a document key names a file read through a grant (`file:<token>[/<path>]`) or in
+/// Lince's own files (`files/<path>`), rather than a document of its own (C-92).
+pub fn is_file_source(doc: &str) -> bool {
+    doc.starts_with("file:") || doc.starts_with("files/")
 }
 
 impl std::fmt::Debug for DocStore {
@@ -467,6 +475,17 @@ impl DocStore {
     /// An open document.
     pub fn doc(&self, key: &str) -> Option<Rc<RefCell<Doc>>> {
         self.docs.borrow().get(key).cloned()
+    }
+
+    /// What editor `item` saves when it shows a file the user picked (`Tools::settings`): its
+    /// definition keyed by the file's source, with no text (the file is read again).
+    pub fn picked(&self, item: ItemId) -> Option<EditorDef> {
+        self.picked.borrow().get(&item).cloned()
+    }
+
+    /// Editor `item` went.
+    pub fn forget(&self, item: ItemId) {
+        self.picked.borrow_mut().remove(&item);
     }
 
     /// The document of `def`, read from `file` (an opaque handle from a grant: Lince's `files/`
@@ -611,6 +630,16 @@ pub fn editor(doc: Rc<RefCell<Doc>>, face: u16, size: f32) -> Builder {
 /// picks in the interface's picker (`05u` #40, C-99): the item then shows that file's document,
 /// read through its grant and saved back with Ctrl+S.
 pub fn editor_in(def: EditorDef, docs: Rc<DocStore>) -> Builder {
+    // An editor saved while it showed a picked file (C-108): its document is read through the
+    // grant again when the item is built.
+    if def.text.is_empty() && is_file_source(&def.doc) && docs.doc(&def.doc).is_none() {
+        return Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
+            let doc = docs.open_file(w, &def, def.doc.clone());
+            docs.picked.borrow_mut().insert(item, def.clone());
+            let b = editor_with(doc, def.face, def.size, Some((def.clone(), docs.clone())));
+            b(w, item, root);
+        });
+    }
     let doc = docs.open(&def);
     let (face, size) = (def.face, def.size);
     editor_with(doc, face, size, Some((def, docs)))
@@ -621,6 +650,8 @@ fn open_picked(w: &mut World, item: ItemId, def: &EditorDef, docs: &Rc<DocStore>
     let source: Arc<str> = Arc::from(&*grant.source);
     let def = EditorDef { doc: source.clone(), text: Arc::from(""), syntax: Syntax::for_name(&grant.name), ..def.clone() };
     docs.open_file(w, &def, source);
+    // Saved as the item's settings: the file opens there again after a restart (C-108).
+    docs.picked.borrow_mut().insert(item, def.clone());
     w.set_builder(item, editor_in(def, docs.clone()));
 }
 
@@ -712,7 +743,9 @@ fn editor_with(doc: Rc<RefCell<Doc>>, face: u16, size: f32, files: Option<(Edito
             use lince_content::vocab::Mods;
             // Ctrl+O asks the user for a file to open here (the interface's picker).
             if opens && mods.has(Mods::CTRL) && (ks == 0x6f || ks == 0x4f) {
-                w.pick_file(item, lince_content::vocab::FileMode::ReadWrite, lince_content::vocab::FileScope::File, false);
+                // Kept across restarts where the Program keeps grants (a pinned editor): the
+                // editor saves the file it shows (C-108).
+                w.pick_file(item, lince_content::vocab::FileMode::ReadWrite, lince_content::vocab::FileScope::File, true);
                 return true;
             }
             // Ctrl+F finds; F3 and Shift+F3 go to the next and previous match.

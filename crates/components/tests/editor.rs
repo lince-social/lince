@@ -351,4 +351,23 @@ fn ctrl_o_opens_the_file_the_user_picks() {
     assert_eq!(doc.borrow().syntax(), Syntax::Rust, "coloured as its name says");
     assert!(doc.borrow().shown_in(1), "the item now shows the file");
     assert!(!tools.docs.doc("scratch").unwrap().borrow().shown_in(1), "and no longer the scratch document");
+    assert!(d.shell.iter().any(|r| matches!(r, ShellRequest::FilePicker { keep: true, .. })), "the grant is asked to be kept");
+    // Its settings name the file (C-108); restored in a new session, it reads the file again.
+    let Some(Tool::Editor(saved)) = tools.settings(&d.c.w, 1) else { panic!("the editor saves the file it shows") };
+    assert_eq!((&*saved.doc, &*saved.text, saved.syntax), (source, "", Syntax::Rust));
+    let mut d2 = double();
+    let tools2 = Tools::install(d2.w());
+    tools2.declare(d2.w(), 1, "Code editor", Tool::Editor(saved));
+    d2.place(1, [0.0, 0.0], [760.0, 600.0], Lod::Live);
+    d2.pump();
+    let fid = d2.c.w.store.out.iter().find_map(|r| match r {
+        Request::Fetch { id, source: s, .. } if &**s == source => Some(*id),
+        _ => None,
+    });
+    let fid = fid.expect("the saved file is read through its grant again");
+    d2.w().apply_envelope(&Envelope { stamp: 1, body: Body::Fetched { id: fid, result: Ok(Arc::from(&b"fn main() {}\n"[..])) } });
+    d2.pump();
+    d2.pump();
+    assert_eq!(tools2.docs.doc(source).expect("the file's document").borrow().text(), "fn main() {}\n");
+    assert!(tools2.settings(&d2.c.w, 1).is_some(), "and saves it again");
 }

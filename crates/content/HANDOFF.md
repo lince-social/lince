@@ -62,6 +62,10 @@ library (`organ`); `Tools` installs them for the Program.
   it was ever built). The Live version while one is at hand, else a thumbnail decoded on the
   workers at the box's size at the Live threshold (0.45), at most 128 px on its longer side; a
   band of constant screen height behind the title; the clip rounded, and made again on a resize.
+- **An editor saves the file it shows** (C-108): `Tools::settings` answers `Kind::Editor` with
+  the picked file's grant source and no text; declared again, the editor reads the file through
+  the grant (`editor::is_file_source`); Ctrl+O asks with `keep: true`. Waits for the Program to
+  save tools' settings and the Backend to persist grants.
 - **Clippy clean** over content, components, controls and tools-workspace (`--all-targets
   --no-deps`).
 - **In tools-workspace and controls, under main's one-off (Elements paused):** EL-43–EL-46 (the
@@ -372,9 +376,8 @@ files (2 ignored).
 
 1. Inline text boxes in the accessibility tree; compositions on the template path (about 1.2×
    a built-in); the text tools.
-2. Smaller: the editor's picked file in `Tools::settings` (a picked file's doc key is its grant
-   source: restore through `DocStore::open_file` when the saved key is one, once the Backend
-   persists grants); the picker's typed location and last folders (tools-workspace); a summary
+2. Smaller: the Program saving tools' settings (`Tools::settings`, now also an editor's picked
+   file, C-108); the picker's last folders across restarts (tools-workspace, EL-47); a summary
    thumbnail from the Live decode (one decode instead of two when a card is let go: the worker
    could resize the decoded Live pixels).
 

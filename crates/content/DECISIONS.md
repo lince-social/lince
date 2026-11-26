@@ -806,6 +806,18 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   when its rounding changes: a new clip slot, the old one removed through the free ring. Tests:
   `images` `a_picture_cards_summary_shows_its_picture`,
   `a_summary_picture_by_source_is_fetched_only_when_a_summary_needs_it`.
+- **C-108 — An editor saves the file it shows** (queue item 7; C-99's "not yet"). An editor
+  that opened a picked file (`DocStore` records it per item) answers `Tools::settings` with
+  `Kind::Editor(EditorDef { doc: <the grant's source>, text: "", syntax: <by the file's name>,
+  .. })`, so the Program can save it like a Todo's or a Kanban's settings; declared again with that
+  kind, the editor reads the file through the grant when the item is built
+  (`editor::is_file_source`: a key `file:…` or `files/…` with no text) and saves it again. Ctrl+O
+  now asks the picker with `keep: true`: the Program keeps a pinned editor's grant across
+  restarts by its own rule. **Needs:** the Program does not save tools' settings yet (nothing
+  calls `Tools::settings`), and the Backend does not persist grants yet, so after a restart a
+  restored editor says the file could not be read until both land. `Tools::close` forgets it.
+  Test: `editor` `ctrl_o_opens_the_file_the_user_picks` (the settings, then a new session
+  reading the file again).
 
 ## Not built in this round
 

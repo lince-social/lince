@@ -49,6 +49,9 @@ use std::sync::atomic::Ordering;
 const MAX_VIEWS_PER_OUTPUT: usize = 4;
 /// Windows offered for one output's overlay planes (P-11): display engines have a few.
 const MAX_OVERLAYS: usize = 4;
+/// The staging ring of a session with a 3D world (render's DR-70): D-05's 16 MiB, kept once the
+/// world's descriptor sets name it.
+const WORLD_STAGING_BYTES: u64 = 16 << 20;
 
 /// A view's part of a frame, kept between the build and the record steps.
 #[derive(Clone, Copy)]
@@ -293,6 +296,7 @@ impl<H: Host> Stage<H> {
         let cpu0 = thread_cpu_ns();
         let t_latch = now_ns();
         self.heartbeat.begin(self.hb.compose, t_latch);
+        self.ensure_stage_arena();
         let ClockState::Armed { target: target_vblank, .. } = self.outputs[o].clock.state else {
             return;
         };
@@ -306,6 +310,15 @@ impl<H: Host> Stage<H> {
             let action = self.outputs[o].clock.compose_deferred(&ctx);
             self.apply_timer(o, action);
             return;
+        }
+
+        // The 3D world's descriptor sets name the staging ring's buffer: before a spatial view or
+        // a flat splat layer makes them, the ring takes the size it always had and keeps it
+        // (render's DR-70).
+        let worlds = super::spatial::output_is_spatial(&self.spatial, &self.outputs[o]) || !self.spatial.flat.is_empty() || self.spatial.worlds.iter().any(|w| w.gpu.is_some());
+        if worlds && let super::gfx::Gfx::Vulkan(vk) = &mut self.gfx {
+            let vk = &mut **vk;
+            let _ = vk.frames.pin_staging(WORLD_STAGING_BYTES, &mut vk.bindings);
         }
 
         // 1. Apply every complete transaction (and whatever else arrived).
@@ -1695,6 +1708,20 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    /// Keeps a quarter of the Stage's own arena free (render's DR-71): its first block is small,
+    /// and a whole block is added before the stand-ins, marks and window quads would run out. A
+    /// failed block leaves the allocations that do not fit to fail as before.
+    pub(crate) fn ensure_stage_arena(&mut self) {
+        if self.arena_alloc.free_prims() * 4 >= self.arena_alloc.capacity() {
+            return;
+        }
+        if let Ok((block, grant)) = self.gfx.new_block() {
+            let prims = grant.capacity();
+            self.arena.attach(block, grant);
+            self.arena_alloc.add_block_of(block, prims);
+        }
+    }
+
     /// Steps 9–11: stage, record, submit.
     #[allow(clippy::too_many_arguments, reason = "the parts of one frame")]
     fn record(&mut self, o: usize, serial: u64, target: TargetImage, wait: Option<AcquireWait>, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT], t_present: Ns, n: &mut FrameCounts) -> GpuResult<Recorded> {
@@ -1727,7 +1754,10 @@ impl<H: Host> Stage<H> {
             world_bytes += super::spatial::WORLD_UPLOAD_BYTES + scene.world.objects.dirty().ranges().iter().map(|r| (r.end - r.start) as u64 * 72).sum::<u64>() + scene.world.materials.dirty().ranges().iter().map(|r| (r.end - r.start) as u64 * 64).sum::<u64>() + 64 * 1024;
         }
 
-        // Before anything is changed: is there room for this frame's transient data?
+        // Before anything is changed: is there room for this frame's transient data? Glyph images
+        // take at most a quarter of the ring's free part (render's DR-70: a burst lands over a few
+        // more frames rather than growing the ring), their curves and entries as much again.
+        let text_budget = if text.has_pending() { (frames.staging_free() / 4).clamp(256 << 10, UPLOAD_BUDGET_BYTES as u64) } else { 0 };
         let commands: u64 = views.iter().flatten().map(|v| lists[v.id as usize].cmds.len() as u64).sum();
         let need = [tables.roots.dirty().slots() as u64 * 80, tables.inners.dirty().slots() as u64 * 40, tables.clips.dirty().slots() as u64 * 48, tables.raster_entries.dirty().slots() as u64 * 16]
             .iter()
@@ -1735,19 +1765,17 @@ impl<H: Host> Stage<H> {
             + (tables.exact_base.dirty().slots() + tables.ladder_base.dirty().slots() + tables.surfaces.dirty().slots() * 8 + tables.curve_base.dirty().slots() + tables.curves.dirty().slots()) as u64 * 4
             + commands * size_of::<DrawCmd>() as u64
             + 1024 * MAX_VIEWS_PER_OUTPUT as u64
-            + if text.has_pending() { UPLOAD_BUDGET_BYTES as u64 } else { 0 }
+            + 2 * text_budget
             + world_bytes
             + 65_536;
-        if frames.staging_free() < need {
-            return Err(crate::gpu::GpuError::Exhausted("staging ring"));
-        }
+        frames.fit_staging(need, t_present, bindings)?;
 
         let mut enc = frames.begin(serial, bindings, pipelines)?;
 
         // Finished glyph rasters: atlas copies and entry writes travel in the same frame.
         upload_scratch.clear();
         rows_scratch.clear();
-        let pages = text.take_uploads(&mut enc.staging(), TextTables { exact_base: &mut tables.exact_base, entries: &mut tables.raster_entries, curve_base: &mut tables.curve_base, curves: &mut tables.curves }, UPLOAD_BUDGET_BYTES, upload_scratch, rows_scratch)?;
+        let pages = text.take_uploads(&mut enc.staging(), TextTables { exact_base: &mut tables.exact_base, entries: &mut tables.raster_entries, curve_base: &mut tables.curve_base, curves: &mut tables.curves }, text_budget as u32, upload_scratch, rows_scratch)?;
         if pages > enc.atlas_layers() {
             enc.grow_atlas(pages)?;
         }

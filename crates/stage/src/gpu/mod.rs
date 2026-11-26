@@ -14,11 +14,13 @@
 pub mod arena;
 pub mod bindings;
 pub mod cache;
+pub mod cache_file;
 pub mod capture;
 pub mod device;
 pub mod fence;
 pub mod frame;
 pub mod freq;
+pub(crate) mod heap;
 pub mod ledger;
 pub(crate) mod loader;
 pub mod memory;

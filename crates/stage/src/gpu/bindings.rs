@@ -104,7 +104,8 @@ pub struct MappedTables {
 }
 
 enum Retired {
-    Set(vk::DescriptorSet),
+    /// A set and the index of the pool it came from.
+    Set(vk::DescriptorSet, usize),
     Buffer(#[allow(dead_code, reason = "held only to be dropped once its last frame completes")] Buffer),
     Image(#[allow(dead_code, reason = "held only to be dropped once its last frame completes")] Image),
 }
@@ -113,7 +114,10 @@ enum Retired {
 pub struct SceneBindings {
     shared: Arc<DeviceShared>,
     pub(crate) layout: vk::DescriptorSetLayout,
-    pool: vk::DescriptorPool,
+    /// Pools of [`SETS_PER_POOL`] sets, made as needed and freed once idle (render's DR-72).
+    pools: Vec<Option<SetPool>>,
+    /// The pool of `current`.
+    current_pool: usize,
     sampler: vk::Sampler,
     /// Trilinear, every level: pictures and program surfaces.
     tex_sampler: vk::Sampler,
@@ -173,7 +177,34 @@ fn layout_bindings() -> Vec<vk::DescriptorSetLayoutBinding<'static>> {
     ]
 }
 
-const MAX_SETS: u32 = 16;
+/// Sets of one descriptor pool (render's DR-72; one pool of 16 before). A set names 4,097 sampled
+/// images, so the driver keeps about a quarter of a MiB per set a pool can hold, whether or not
+/// it is allocated; the current set and the few retiring behind it fit in one pool, and a burst
+/// of binding changes (pictures arriving) makes another.
+const SETS_PER_POOL: u32 = 4;
+/// A pool with no set for this many completed frames is freed (one always stays).
+const POOL_IDLE_FRAMES: u64 = 600;
+
+struct SetPool {
+    pool: vk::DescriptorPool,
+    live: u32,
+    /// The completed serial at which its last set was freed, while it has none.
+    empty_since: Option<u64>,
+}
+
+/// A descriptor pool for [`SETS_PER_POOL`] scene sets.
+fn create_pool(dev: &ash::Device) -> GpuResult<vk::DescriptorPool> {
+    let storage_buffers = MAX_BLOCKS + 12;
+    let sizes = [
+        vk::DescriptorPoolSize { ty: vk::DescriptorType::STORAGE_BUFFER, descriptor_count: storage_buffers * SETS_PER_POOL },
+        vk::DescriptorPoolSize { ty: vk::DescriptorType::SAMPLED_IMAGE, descriptor_count: SETS_PER_POOL * (1 + MAX_TEXTURES) },
+        vk::DescriptorPoolSize { ty: vk::DescriptorType::SAMPLER, descriptor_count: 2 * SETS_PER_POOL },
+        vk::DescriptorPoolSize { ty: vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC, descriptor_count: SETS_PER_POOL },
+    ];
+    let pool_info = vk::DescriptorPoolCreateInfo::default().max_sets(SETS_PER_POOL).pool_sizes(&sizes).flags(vk::DescriptorPoolCreateFlags::FREE_DESCRIPTOR_SET);
+    // SAFETY: valid create info; destroyed when idle or with the bindings.
+    unsafe { dev.create_descriptor_pool(&pool_info, None) }.ctx("vkCreateDescriptorPool")
+}
 
 impl SceneBindings {
     /// Creates the layout, the pool, the sampler, the mutable table buffers at their initial
@@ -215,20 +246,12 @@ impl SceneBindings {
         let layout_info = vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings);
         // SAFETY: valid create info; destroyed in Drop or on the error paths below.
         let layout = unsafe { dev.create_descriptor_set_layout(&layout_info, None) }.ctx("vkCreateDescriptorSetLayout")?;
-        let sizes = [
-            vk::DescriptorPoolSize { ty: vk::DescriptorType::STORAGE_BUFFER, descriptor_count: storage_buffers * MAX_SETS },
-            vk::DescriptorPoolSize { ty: vk::DescriptorType::SAMPLED_IMAGE, descriptor_count: MAX_SETS * (1 + MAX_TEXTURES) },
-            vk::DescriptorPoolSize { ty: vk::DescriptorType::SAMPLER, descriptor_count: 2 * MAX_SETS },
-            vk::DescriptorPoolSize { ty: vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC, descriptor_count: MAX_SETS },
-        ];
-        let pool_info = vk::DescriptorPoolCreateInfo::default().max_sets(MAX_SETS).pool_sizes(&sizes).flags(vk::DescriptorPoolCreateFlags::FREE_DESCRIPTOR_SET);
-        // SAFETY: valid create info.
-        let pool = match unsafe { dev.create_descriptor_pool(&pool_info, None) } {
+        let pool = match create_pool(dev) {
             Ok(p) => p,
             Err(e) => {
                 // SAFETY: the layout is unused.
                 unsafe { dev.destroy_descriptor_set_layout(layout, None) };
-                return Err(GpuError::Vk(e, "vkCreateDescriptorPool"));
+                return Err(e);
             }
         };
         // One sampler: bilinear, clamped. Exact text lands on texel centres, where bilinear
@@ -280,7 +303,8 @@ impl SceneBindings {
         let mut this = SceneBindings {
             shared,
             layout,
-            pool,
+            pools: vec![Some(SetPool { pool, live: 0, empty_since: None })],
+            current_pool: 0,
             sampler,
             tex_sampler,
             current: vk::DescriptorSet::null(),
@@ -297,7 +321,7 @@ impl SceneBindings {
             atlas_copy_from: None,
             staging: staging.buffer.handle,
         };
-        this.current = this.write_set()?;
+        (this.current, this.current_pool) = this.write_set()?;
         this.stale = false;
         Ok(this)
     }
@@ -338,6 +362,12 @@ impl SceneBindings {
         // `b`; the caller guarantees no GPU access is pending (above), and `&mut self` makes this
         // the only CPU access.
         Some(unsafe { std::slice::from_raw_parts_mut(base.as_ptr(), b.size() as usize) })
+    }
+
+    /// The staging ring was replaced (render's DR-70): the next frame's set names the new one.
+    pub(crate) fn set_staging(&mut self, staging: vk::Buffer) {
+        self.staging = staging;
+        self.stale = true;
     }
 
     pub fn table_bytes(&self, id: TableId) -> u64 {
@@ -393,9 +423,10 @@ impl SceneBindings {
             self.textures.changed = false;
         }
         if self.stale {
-            let new = self.write_set()?;
+            let (new, pool) = self.write_set()?;
             let old = std::mem::replace(&mut self.current, new);
-            self.retired.push((last_submitted, Retired::Set(old)));
+            let old_pool = std::mem::replace(&mut self.current_pool, pool);
+            self.retired.push((last_submitted, Retired::Set(old, old_pool)));
             self.stale = false;
             self.generation += 1;
         }
@@ -415,27 +446,95 @@ impl SceneBindings {
             return;
         }
         let dev = &self.shared.device;
-        let pool = self.pool;
+        let pools = &mut self.pools;
         self.retired.retain_mut(|(serial, what)| {
             if *serial > completed {
                 return true;
             }
-            if let Retired::Set(set) = what {
+            if let Retired::Set(set, p) = what
+                && let Some(Some(pool)) = pools.get_mut(*p)
+            {
                 // SAFETY: no pending frame uses the set (its last user has completed), and the
                 // pool was created with FREE_DESCRIPTOR_SET.
-                let _ = unsafe { dev.free_descriptor_sets(pool, &[*set]) };
+                let _ = unsafe { dev.free_descriptor_sets(pool.pool, &[*set]) };
+                pool.live = pool.live.saturating_sub(1);
+                if pool.live == 0 {
+                    pool.empty_since = Some(completed);
+                }
             }
             false // buffers and images are dropped here
         });
+        // A pool idle for a while goes (DR-72); the current set's pool and one other stay.
+        let current = self.current_pool;
+        let mut kept = self.pools.iter().flatten().count();
+        for (i, slot) in self.pools.iter_mut().enumerate() {
+            if kept <= 1 || i == current {
+                continue;
+            }
+            if let Some(pool) = slot
+                && pool.live == 0
+                && pool.empty_since.is_some_and(|since| completed.saturating_sub(since) > POOL_IDLE_FRAMES)
+            {
+                // SAFETY: the pool holds no set (every one was freed past its last frame).
+                unsafe { dev.destroy_descriptor_pool(pool.pool, None) };
+                *slot = None;
+                kept -= 1;
+            }
+        }
     }
 
-    fn write_set(&self) -> GpuResult<vk::DescriptorSet> {
+    /// A set from a pool with room, the newest first; a new pool when none has (DR-72). Returns the
+    /// set and its pool's index.
+    fn allocate_set(&mut self) -> GpuResult<(vk::DescriptorSet, usize)> {
         let dev = &self.shared.device;
         let layouts = [self.layout];
-        let alloc = vk::DescriptorSetAllocateInfo::default().descriptor_pool(self.pool).set_layouts(&layouts);
-        // SAFETY: the pool and layout are live; the pool holds MAX_SETS sets and retired sets
-        // are freed as their frames complete.
-        let set = unsafe { dev.allocate_descriptor_sets(&alloc) }.ctx("vkAllocateDescriptorSets")?[0];
+        for i in (0..self.pools.len()).rev() {
+            let Some(pool) = self.pools[i].as_mut() else {
+                continue;
+            };
+            if pool.live >= SETS_PER_POOL {
+                continue;
+            }
+            let alloc = vk::DescriptorSetAllocateInfo::default().descriptor_pool(pool.pool).set_layouts(&layouts);
+            // SAFETY: the pool and the layout are live; the pool has room for a set by its count.
+            match unsafe { dev.allocate_descriptor_sets(&alloc) } {
+                Ok(sets) => {
+                    pool.live += 1;
+                    pool.empty_since = None;
+                    return Ok((sets[0], i));
+                }
+                Err(vk::Result::ERROR_OUT_OF_POOL_MEMORY | vk::Result::ERROR_FRAGMENTED_POOL) => pool.live = SETS_PER_POOL,
+                Err(e) => return Err(GpuError::Vk(e, "vkAllocateDescriptorSets")),
+            }
+        }
+        let pool = create_pool(dev)?;
+        let alloc = vk::DescriptorSetAllocateInfo::default().descriptor_pool(pool).set_layouts(&layouts);
+        // SAFETY: a fresh pool with room for SETS_PER_POOL sets of this layout.
+        let set = match unsafe { dev.allocate_descriptor_sets(&alloc) } {
+            Ok(sets) => sets[0],
+            Err(e) => {
+                // SAFETY: the pool is unused.
+                unsafe { dev.destroy_descriptor_pool(pool, None) };
+                return Err(GpuError::Vk(e, "vkAllocateDescriptorSets"));
+            }
+        };
+        let entry = Some(SetPool { pool, live: 1, empty_since: None });
+        let i = match self.pools.iter().position(Option::is_none) {
+            Some(i) => {
+                self.pools[i] = entry;
+                i
+            }
+            None => {
+                self.pools.push(entry);
+                self.pools.len() - 1
+            }
+        };
+        Ok((set, i))
+    }
+
+    fn write_set(&mut self) -> GpuResult<(vk::DescriptorSet, usize)> {
+        let (set, pool) = self.allocate_set()?;
+        let dev = &self.shared.device;
 
         let whole = |b: vk::Buffer| vk::DescriptorBufferInfo { buffer: b, offset: 0, range: vk::WHOLE_SIZE };
         // Unused block slots name block 0, so every array element is a valid descriptor.
@@ -487,7 +586,7 @@ impl SceneBindings {
         // SAFETY: `set` is fresh and bound nowhere; every buffer, view and sampler named is
         // alive and stays alive at least as long as the set (they are retired together).
         unsafe { dev.update_descriptor_sets(&writes, &[]) };
-        Ok(set)
+        Ok((set, pool))
     }
 }
 
@@ -512,7 +611,9 @@ impl Drop for SceneBindings {
         unsafe {
             self.shared.device.destroy_sampler(self.sampler, None);
             self.shared.device.destroy_sampler(self.tex_sampler, None);
-            self.shared.device.destroy_descriptor_pool(self.pool, None);
+            for pool in self.pools.iter().flatten() {
+                self.shared.device.destroy_descriptor_pool(pool.pool, None);
+            }
             self.shared.device.destroy_descriptor_set_layout(self.layout, None);
         }
     }

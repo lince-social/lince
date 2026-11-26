@@ -46,11 +46,52 @@ fn find_memory_type(shared: &DeviceShared, type_bits: u32, kind: MemoryKind) -> 
     Err(GpuError::Missing(format!("memory type for {kind:?}")))
 }
 
+/// Where an object's memory is: an allocation of its own, or a range of a shared block (render's
+/// DR-69: allocations of at most `heap::SHARED_MAX` share blocks).
+#[derive(Debug)]
+pub(crate) enum Backing {
+    Own(vk::DeviceMemory),
+    Shared(super::heap::Slot),
+    /// Moved out (the object is being destroyed), or none (a view of another owner's image).
+    None,
+}
+
+impl Backing {
+    /// The memory and the offset an object is bound at.
+    fn bound(shared: &DeviceShared, ty: u32, image: bool, mapped: bool, owner: Owner, req: &vk::MemoryRequirements) -> GpuResult<(Backing, vk::DeviceMemory, u64, Option<NonNull<u8>>)> {
+        let dev = &shared.device;
+        if req.size <= super::heap::SHARED_MAX && (!image || req.size >= super::heap::SHARED_MIN_IMAGE) {
+            // Upload buffers are freed once copied: blocks of their own (DR-69).
+            let transient = matches!(owner, Owner::PictureUploads | Owner::WindowUploads);
+            let (slot, memory, at) = shared.heaps.lock().unwrap_or_else(|p| p.into_inner()).alloc(dev, ty, image, mapped, transient, req.size, req.alignment)?;
+            let offset = slot.offset;
+            return Ok((Backing::Shared(slot), memory, offset, at));
+        }
+        let alloc = vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(ty);
+        // SAFETY: valid allocate info for this device.
+        let memory = unsafe { dev.allocate_memory(&alloc, None) }.ctx("vkAllocateMemory")?;
+        let at = if mapped {
+            // SAFETY: host-visible memory, mapped once for its whole lifetime, never mapped twice.
+            match unsafe { dev.map_memory(memory, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty()) } {
+                Ok(p) => NonNull::new(p.cast::<u8>()),
+                Err(e) => {
+                    // SAFETY: the memory is bound to nothing.
+                    unsafe { dev.free_memory(memory, None) };
+                    return Err(GpuError::Vk(e, "vkMapMemory"));
+                }
+            }
+        } else {
+            None
+        };
+        Ok((Backing::Own(memory), memory, 0, at))
+    }
+}
+
 /// A buffer with its memory. Destroyed on drop.
 pub struct Buffer {
     shared: Arc<DeviceShared>,
     pub(crate) handle: vk::Buffer,
-    memory: vk::DeviceMemory,
+    backing: Backing,
     size: u64,
     mapped: Option<NonNull<u8>>,
     /// The allocation in the ledger of GPU memory (render's DR-66).
@@ -90,33 +131,19 @@ impl Buffer {
         let req = unsafe { dev.get_buffer_memory_requirements(handle) };
         let result = (|| {
             let ty = find_memory_type(&shared, req.memory_type_bits, kind)?;
-            let alloc = vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(ty);
-            // SAFETY: valid allocate info for this device.
-            let memory = unsafe { dev.allocate_memory(&alloc, None) }.ctx("vkAllocateMemory")?;
-            // SAFETY: `memory` is fresh, large enough (`req.size`) and of a type allowed by `req`.
-            if let Err(e) = unsafe { dev.bind_buffer_memory(handle, memory, 0) } {
-                // SAFETY: the memory is bound to nothing.
-                unsafe { dev.free_memory(memory, None) };
+            // At least a cache line: mapped writes cast to the tables' plain structs (DR-69).
+            let req = vk::MemoryRequirements { alignment: req.alignment.max(64), ..req };
+            let (backing, memory, offset, mapped) = Backing::bound(&shared, ty, false, kind != MemoryKind::DeviceOnly, owner, &req)?;
+            // SAFETY: `memory` at `offset` is free, large enough (`req.size`), aligned to
+            // `req.alignment` and of a type allowed by `req`.
+            if let Err(e) = unsafe { dev.bind_buffer_memory(handle, memory, offset) } {
+                shared.release(backing);
                 return Err(GpuError::Vk(e, "vkBindBufferMemory"));
             }
-            let mapped = if kind == MemoryKind::DeviceOnly {
-                None
-            } else {
-                // SAFETY: host-visible memory, mapped once for its whole lifetime, never mapped twice.
-                match unsafe { dev.map_memory(memory, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty()) } {
-                    Ok(p) => NonNull::new(p.cast::<u8>()),
-                    Err(e) => {
-                        // SAFETY: freeing memory also releases its binding; the buffer is
-                        // destroyed by the caller's error path right after.
-                        unsafe { dev.free_memory(memory, None) };
-                        return Err(GpuError::Vk(e, "vkMapMemory"));
-                    }
-                }
-            };
-            Ok((memory, mapped))
+            Ok((backing, mapped))
         })();
         match result {
-            Ok((memory, mapped)) => Ok(Buffer { shared, handle, memory, size, mapped, _counted: Counted::new(owner, req.size) }),
+            Ok((backing, mapped)) => Ok(Buffer { shared, handle, backing, size, mapped, _counted: Counted::new(owner, req.size) }),
             Err(e) => {
                 // SAFETY: the buffer was never used.
                 unsafe { dev.destroy_buffer(handle, None) };
@@ -155,10 +182,8 @@ impl Drop for Buffer {
     fn drop(&mut self) {
         // SAFETY: owners drop a buffer only once no submitted frame can still use it (retire
         // lists, invariant G5) or after the queue has been drained at shutdown.
-        unsafe {
-            self.shared.device.destroy_buffer(self.handle, None);
-            self.shared.device.free_memory(self.memory, None);
-        }
+        unsafe { self.shared.device.destroy_buffer(self.handle, None) };
+        self.shared.release(std::mem::replace(&mut self.backing, Backing::None));
     }
 }
 
@@ -167,7 +192,7 @@ pub struct Image {
     shared: Arc<DeviceShared>,
     pub(crate) handle: vk::Image,
     pub(crate) view: vk::ImageView,
-    memory: vk::DeviceMemory,
+    backing: Backing,
     pub width: u32,
     pub height: u32,
     pub layers: u32,
@@ -218,13 +243,11 @@ impl Image {
         let req = unsafe { dev.get_image_memory_requirements(handle) };
         let result = (|| {
             let ty = find_memory_type(&shared, req.memory_type_bits, MemoryKind::DeviceOnly)?;
-            let alloc = vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(ty);
-            // SAFETY: valid allocate info for this device.
-            let memory = unsafe { dev.allocate_memory(&alloc, None) }.ctx("vkAllocateMemory")?;
-            // SAFETY: fresh memory of an allowed type and sufficient size.
-            if let Err(e) = unsafe { dev.bind_image_memory(handle, memory, 0) } {
-                // SAFETY: bound to nothing.
-                unsafe { dev.free_memory(memory, None) };
+            let (backing, memory, offset, _) = Backing::bound(&shared, ty, true, false, owner, &req)?;
+            // SAFETY: memory of an allowed type, free and large enough at `offset`, which is
+            // aligned to `req.alignment`.
+            if let Err(e) = unsafe { dev.bind_image_memory(handle, memory, offset) } {
+                shared.release(backing);
                 return Err(GpuError::Vk(e, "vkBindImageMemory"));
             }
             let view_info = vk::ImageViewCreateInfo::default()
@@ -240,16 +263,16 @@ impl Image {
                 });
             // SAFETY: the image is bound to memory and the range is inside it.
             match unsafe { dev.create_image_view(&view_info, None) } {
-                Ok(view) => Ok((memory, view)),
+                Ok(view) => Ok((backing, view)),
                 Err(e) => {
-                    // SAFETY: no view exists; the image is destroyed by the outer error path.
-                    unsafe { dev.free_memory(memory, None) };
+                    // No view exists; the image is destroyed by the outer error path.
+                    shared.release(backing);
                     Err(GpuError::Vk(e, "vkCreateImageView"))
                 }
             }
         })();
         match result {
-            Ok((memory, view)) => Ok(Image { shared, handle, view, memory, width, height, layers, levels, format, counted: Counted::new(owner, req.size) }),
+            Ok((backing, view)) => Ok(Image { shared, handle, view, backing, width, height, layers, levels, format, counted: Counted::new(owner, req.size) }),
             Err(e) => {
                 // SAFETY: the image was never used.
                 unsafe { dev.destroy_image(handle, None) };
@@ -261,17 +284,18 @@ impl Image {
 
 impl Image {
     /// Takes the image, its memory and its view out of the wrapper, with its place in the ledger;
-    /// the caller destroys them and drops the count with the memory.
-    pub(crate) fn into_parts(self) -> (vk::Image, vk::DeviceMemory, vk::ImageView, Counted) {
+    /// the caller destroys them, gives the memory back (`DeviceShared::release`) and drops the
+    /// count with it.
+    pub(crate) fn into_parts(self) -> (vk::Image, Backing, vk::ImageView, Counted) {
         let this = std::mem::ManuallyDrop::new(self);
-        // SAFETY: `this` is never dropped or used again, so moving the `Arc` and the count out of
-        // it once each is the only access; the `Arc` is dropped here, which releases the
-        // wrapper's device reference, and the count moves to the caller.
-        let counted = unsafe {
+        // SAFETY: `this` is never dropped or used again, so moving the `Arc`, the backing and the
+        // count out of it once each is the only access; the `Arc` is dropped here, which releases
+        // the wrapper's device reference, and the backing and the count move to the caller.
+        let (backing, counted) = unsafe {
             drop(std::ptr::read(&this.shared));
-            std::ptr::read(&this.counted)
+            (std::ptr::read(&this.backing), std::ptr::read(&this.counted))
         };
-        (this.handle, this.memory, this.view, counted)
+        (this.handle, backing, this.view, counted)
     }
 }
 
@@ -283,7 +307,7 @@ impl Drop for Image {
         unsafe {
             self.shared.device.destroy_image_view(self.view, None);
             self.shared.device.destroy_image(self.handle, None);
-            self.shared.device.free_memory(self.memory, None);
         }
+        self.shared.release(std::mem::replace(&mut self.backing, Backing::None));
     }
 }

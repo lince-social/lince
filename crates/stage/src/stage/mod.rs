@@ -528,8 +528,10 @@ impl<H: Host> Stage<H> {
         let (font_table, font_writer) = gpu.create_mapped_table::<FontInstGpu>(FONT_INST_CAPACITY)?;
         let (glyph_table, glyph_writer) = gpu.create_mapped_table::<GlyphInfo>(GLYPH_CAPACITY)?;
 
-        let (stage_block, stage_grant) = gpu.create_arena_block()?;
-        let (content_block, content_grant) = gpu.create_arena_block()?;
+        // First blocks smaller than whole ones (render's DR-71): 1 MiB for the Stage, 2 MiB for
+        // Content; either grows by whole blocks.
+        let (stage_block, stage_grant) = gpu.create_arena_block_of(crate::gpu::arena::STAGE_FIRST_BLOCK_PRIMS)?;
+        let (content_block, content_grant) = gpu.create_arena_block_of(crate::gpu::arena::CONTENT_FIRST_BLOCK_PRIMS)?;
         let mapped = MappedTables { styles: styles_table, font_insts: font_table, glyph_info: glyph_table };
         let mut bindings = SceneBindings::new(&gpu, frames.staging_ring(), stage_block, mapped, [0; crate::gpu::bindings::TABLE_COUNT])?;
         let content_index = bindings.add_block(content_block)?;
@@ -559,8 +561,8 @@ impl<H: Host> Stage<H> {
         let (styles_table, styles_writer) = lince_wire::PlainTable::new::<Style>(STYLE_CAPACITY);
         let (font_table, font_writer) = lince_wire::PlainTable::new::<FontInstGpu>(FONT_INST_CAPACITY);
         let (glyph_table, glyph_writer) = lince_wire::PlainTable::new::<GlyphInfo>(GLYPH_CAPACITY);
-        let (stage_block, stage_grant) = lince_wire::PlainBlock::new(crate::scene::types::BLOCK_PRIMS);
-        let (content_block, content_grant) = lince_wire::PlainBlock::new(crate::scene::types::BLOCK_PRIMS);
+        let (stage_block, stage_grant) = lince_wire::PlainBlock::new(crate::gpu::arena::STAGE_FIRST_BLOCK_PRIMS);
+        let (content_block, content_grant) = lince_wire::PlainBlock::new(crate::gpu::arena::CONTENT_FIRST_BLOCK_PRIMS);
         let gfx = gfx::Gfx::Null(gfx::NullGfx { blocks: vec![stage_block, content_block], tables: [styles_table, font_table, glyph_table], last_submitted: 0, sink: Default::default(), next_tex: 0, gpu: Default::default() });
         let grants = ContentGrants { block_index: 1, block: content_grant, styles: styles_writer, font_insts: font_writer, glyph_info: glyph_writer };
         Self::assemble(gfx, host, links, cfg, stats, status, stage_grant, grants)
@@ -582,9 +584,10 @@ impl<H: Host> Stage<H> {
         stage_styles.write(crate::scene::streams::OUTLINE_STYLE.0, &crate::scene::streams::outline_style()).map_err(GpuError::from)?;
 
         let mut arena = ArenaWriter::new();
+        let stage_prims = stage_grant.capacity();
         arena.attach(0, stage_grant);
         let mut arena_alloc = RangeAlloc::new();
-        arena_alloc.add_block(0);
+        arena_alloc.add_block_of(0, stage_prims);
 
         let epoll = epoll::create(epoll::CreateFlags::CLOEXEC).map_err(|e| io_err("epoll_create", e))?;
         if let Some(fd) = links.wake.fd() {

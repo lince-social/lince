@@ -133,7 +133,7 @@ impl PipelineSet {
     pub fn create(gpu: &Gpu, bindings: &super::bindings::SceneBindings, shaders: &ShaderSet, formats: &[super::target::TargetFormat]) -> GpuResult<PipelineSet> {
         let t0 = std::time::Instant::now();
         // The persisted cache: a warm start compiles nothing (gpu::cache).
-        let cache = super::cache::PipelineCache::open(&gpu.shared, super::cache::default_path())?;
+        let cache = super::cache::PipelineCache::open(&gpu.shared)?;
         let shared = gpu.shared.clone();
         let dev = &shared.device;
         if (shared.info.max_push_constants_size as usize) < size_of::<GridParams>() {

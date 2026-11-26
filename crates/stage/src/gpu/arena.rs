@@ -25,10 +25,21 @@ use std::sync::Arc;
 
 pub use lince_wire::ArenaWriter;
 
-/// Bytes per arena block: 4 MiB.
+/// Bytes of a whole arena block: 4 MiB.
 pub const BLOCK_BYTES: u64 = BLOCK_PRIMS as u64 * size_of::<Prim>() as u64;
+/// Prims of the Stage's own first block (render's DR-71): 1 MiB, against the 4 MiB it had; the
+/// Stage adds whole blocks once three quarters are taken (`Stage::ensure_stage_arena`).
+pub const STAGE_FIRST_BLOCK_PRIMS: u32 = 32_768;
+/// Prims of Content's first block: 2 MiB; Content asks for whole ones when it fills (DR-71).
+pub const CONTENT_FIRST_BLOCK_PRIMS: u32 = 65_536;
 
-/// One 4 MiB block of the prim arena, as the binding layer sees it.
+/// Prims a block buffer of `bytes` holds.
+fn capacity_of(buffer: &Buffer) -> u32 {
+    (buffer.size() / size_of::<Prim>() as u64).min(BLOCK_PRIMS as u64) as u32
+}
+
+/// One block of the prim arena (4 MiB whole, smaller for the first ones), as the binding layer
+/// sees it.
 #[derive(Clone, Debug)]
 pub struct ArenaBlock {
     pub(crate) buffer: Arc<Buffer>,
@@ -38,7 +49,7 @@ impl ArenaBlock {
     /// Copies published prims `[first, first + out.len())` out of the block. The Stage uses
     /// this only for the packed-summary fallback, on ranges that a transaction has published.
     pub fn read(&self, first: u32, out: &mut [Prim]) -> GpuResult<()> {
-        if first as u64 + out.len() as u64 > BLOCK_PRIMS as u64 {
+        if first as u64 + out.len() as u64 > capacity_of(&self.buffer) as u64 {
             return Err(GpuError::Exhausted("arena read past the end of its block"));
         }
         let Some(base) = self.buffer.mapped() else {
@@ -62,18 +73,18 @@ struct GpuBlockMemory {
 
 impl BlockMemory for GpuBlockMemory {
     fn capacity(&self) -> u32 {
-        BLOCK_PRIMS
+        capacity_of(&self.buffer)
     }
 
     fn write(&self, first: u32, prims: &[Prim]) -> Result<(), MappedError> {
-        if first as u64 + prims.len() as u64 > BLOCK_PRIMS as u64 {
+        if first as u64 + prims.len() as u64 > capacity_of(&self.buffer) as u64 {
             return Err(MappedError::OutOfBounds);
         }
         let Some(base) = self.buffer.mapped() else {
             return Err(MappedError::Unmapped);
         };
         // SAFETY: the destination range lies inside the block's mapping (bounds checked above;
-        // the mapping covers BLOCK_BYTES). This object is reachable only through the one
+        // the mapping covers the buffer's size, of which the capacity is the whole prims). This object is reachable only through the one
         // `BlockGrant` made for it in `create_arena_block`, which writes through `&mut`, so this is
         // the only CPU write to the block and no two writes overlap in time. The ranges written
         // are not yet referenced by any chunk (G1), so neither the GPU nor the Stage reads them
@@ -87,10 +98,17 @@ impl BlockMemory for GpuBlockMemory {
 }
 
 impl Gpu {
-    /// Creates one arena block: a persistently mapped storage buffer of 131,072 prims, and the
-    /// exclusive right to write it.
+    /// Creates one whole arena block: a persistently mapped storage buffer of 131,072 prims, and
+    /// the exclusive right to write it.
     pub fn create_arena_block(&self) -> GpuResult<(ArenaBlock, BlockGrant)> {
-        let buffer = Arc::new(Buffer::with_owner(self, BLOCK_BYTES, vk::BufferUsageFlags::STORAGE_BUFFER, MemoryKind::HostWrite, super::ledger::Owner::Arena)?);
+        self.create_arena_block_of(BLOCK_PRIMS)
+    }
+
+    /// An arena block of `prims` prims (at most a whole block's): its grant says so, and its
+    /// writer allocates within it (DR-71).
+    pub fn create_arena_block_of(&self, prims: u32) -> GpuResult<(ArenaBlock, BlockGrant)> {
+        let bytes = prims.clamp(1, BLOCK_PRIMS) as u64 * size_of::<Prim>() as u64;
+        let buffer = Arc::new(Buffer::with_owner(self, bytes, vk::BufferUsageFlags::STORAGE_BUFFER, MemoryKind::HostWrite, super::ledger::Owner::Arena)?);
         Ok((ArenaBlock { buffer: buffer.clone() }, BlockGrant::new(Arc::new(GpuBlockMemory { buffer }))))
     }
 }

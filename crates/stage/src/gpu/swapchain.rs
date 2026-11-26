@@ -152,7 +152,11 @@ impl Swapchain {
         } else {
             vk::Extent2D { width: width.clamp(caps.min_image_extent.width.max(1), caps.max_image_extent.width.max(1)), height: height.clamp(caps.min_image_extent.height.max(1), caps.max_image_extent.height.max(1)) }
         };
-        let mut count = (caps.min_image_count + 1).max(3);
+        // The surface's minimum, at least three (render's DR-73; one more before): the Stage
+        // renders one frame at a time and paces it itself, so beside the image the compositor
+        // shows and the one it holds queued, one to render into is enough. Mesa's Wayland
+        // surfaces ask four for mailbox: a fifth image was 8 MiB at 1920 × 1052 doing nothing.
+        let mut count = caps.min_image_count.max(3);
         if caps.max_image_count != 0 {
             count = count.min(caps.max_image_count);
         }

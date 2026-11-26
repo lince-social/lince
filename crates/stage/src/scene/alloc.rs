@@ -27,6 +27,8 @@ pub struct RangeAlloc {
     by_size: BTreeSet<(u32, u16, u32)>,
     free_prims: u64,
     blocks: u32,
+    /// Prims of every block added.
+    capacity: u64,
 }
 
 impl RangeAlloc {
@@ -36,12 +38,26 @@ impl RangeAlloc {
 
     /// Makes a whole block available.
     pub fn add_block(&mut self, block: u16) {
-        self.insert(block, 0, BLOCK_PRIMS);
+        self.add_block_of(block, BLOCK_PRIMS);
+    }
+
+    /// Makes a block of `prims` prims available (render's DR-71: first blocks are smaller).
+    pub fn add_block_of(&mut self, block: u16, prims: u32) {
+        let prims = prims.min(BLOCK_PRIMS);
+        if prims > 0 {
+            self.insert(block, 0, prims);
+        }
         self.blocks += 1;
+        self.capacity += prims as u64;
     }
 
     pub fn blocks(&self) -> u32 {
         self.blocks
+    }
+
+    /// Prims of every block added.
+    pub fn capacity(&self) -> u64 {
+        self.capacity
     }
 
     pub fn free_prims(&self) -> u64 {

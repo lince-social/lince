@@ -171,9 +171,81 @@ pub fn check_layouts(prim: &naga::Module, grid: &naga::Module) -> GpuResult<()> 
     Ok(())
 }
 
-/// Translates the shaders of the first frame. Runs on the Prep thread, before the first frame.
+/// What the first frame's SPIR-V depends on: the sources, naga's version and the Rust mirrors'
+/// sizes (`check_layouts` compares them), so a cached translation is one that passed the check.
+fn first_frame_key() -> u64 {
+    let mut bytes = Vec::with_capacity(PRIM_WGSL.len() + GRID_WGSL.len() + 64);
+    bytes.extend_from_slice(PRIM_WGSL.as_bytes());
+    bytes.extend_from_slice(GRID_WGSL.as_bytes());
+    bytes.extend_from_slice(b"naga =30.0.2");
+    for size in [size_of::<t::Prim>(), size_of::<t::Style>(), size_of::<t::ViewGpu>(), size_of::<t::RootGpu>(), size_of::<t::InnerGpu>(), size_of::<t::ClipGpu>(), size_of::<t::GlyphInfo>(), size_of::<t::FontInstGpu>(), size_of::<t::SurfaceGpu>()] {
+        bytes.extend_from_slice(&(size as u64).to_le_bytes());
+    }
+    super::cache_file::fnv1a(&bytes)
+}
+
+/// Magic of the first frame's SPIR-V cache file.
+const SPIRV_MAGIC: &[u8; 8] = b"LNCSTSP1";
+
+/// The first frame's SPIR-V: four arrays of words, each its length first, after a magic and the
+/// key; then the sum of all of it.
+fn encode_spirv(key: u64, set: &ShaderSet) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend_from_slice(SPIRV_MAGIC);
+    out.extend_from_slice(&key.to_le_bytes());
+    for words in [&set.prim_vs, &set.prim_fs, &set.grid_vs, &set.grid_fs] {
+        out.extend_from_slice(&(words.len() as u32).to_le_bytes());
+        for w in words.iter() {
+            out.extend_from_slice(&w.to_le_bytes());
+        }
+    }
+    let sum = super::cache_file::fnv1a(&out);
+    out.extend_from_slice(&sum.to_le_bytes());
+    out
+}
+
+/// The first frame's SPIR-V of a file written for `key`, when its sum and shape hold.
+fn decode_spirv(file: &[u8], key: u64) -> Option<ShaderSet> {
+    let body = file.len().checked_sub(8).map(|n| &file[..n])?;
+    if file.len() < 24 || &file[..8] != SPIRV_MAGIC || u64::from_le_bytes(file[8..16].try_into().ok()?) != key || u64::from_le_bytes(file[body.len()..].try_into().ok()?) != super::cache_file::fnv1a(body) {
+        return None;
+    }
+    let mut at = 16;
+    let mut next = || -> Option<Vec<u32>> {
+        let n = u32::from_le_bytes(body.get(at..at + 4)?.try_into().ok()?) as usize;
+        at += 4;
+        let bytes = body.get(at..at.checked_add(n.checked_mul(4)?)?)?;
+        at += n * 4;
+        // SPIR-V starts with its magic number; nothing else is a module.
+        let words: Vec<u32> = bytes.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c)).collect();
+        (words.first() == Some(&0x0723_0203)).then_some(words)
+    };
+    let set = ShaderSet { prim_vs: next()?, prim_fs: next()?, grid_vs: next()?, grid_fs: next()? };
+    (at == body.len()).then_some(set)
+}
+
+/// Translates the shaders of the first frame, or reads them from their cache file (render's
+/// DR-74: naga took about 7 ms of every start). Runs on the Prep thread, before the first frame;
+/// `LINCE_STAGE_SHADER_CACHE=off` always translates.
 pub fn translate_first_frame() -> GpuResult<ShaderSet> {
     let t0 = std::time::Instant::now();
+    let key = first_frame_key();
+    let path = std::env::var_os("LINCE_STAGE_SHADER_CACHE").filter(|v| v == "off").map_or_else(|| super::cache_file::cache_dir(None).map(|d| d.join(format!("stage-shaders-{key:016x}.bin"))), |_| None);
+    if let Some(set) = path.as_ref().and_then(|p| std::fs::read(p).ok()).and_then(|f| decode_spirv(&f, key)) {
+        super::cache::STARTUP.shaders_cached.store(1, std::sync::atomic::Ordering::Relaxed);
+        super::cache::STARTUP.translate_ns.store(t0.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
+        return Ok(set);
+    }
+    let set = translate_first_frame_uncached()?;
+    if let Some(p) = &path {
+        let _ = super::cache_file::write_atomically(p, &encode_spirv(key, &set));
+    }
+    super::cache::STARTUP.translate_ns.store(t0.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
+    Ok(set)
+}
+
+/// Translates the shaders of the first frame with naga.
+fn translate_first_frame_uncached() -> GpuResult<ShaderSet> {
     let prim = check(&prim_source(false), "prim.wgsl")?;
     let grid = check(GRID_WGSL, "grid.wgsl")?;
     check_layouts(&prim.module, &grid.module)?;
@@ -183,7 +255,6 @@ pub fn translate_first_frame() -> GpuResult<ShaderSet> {
         grid_vs: to_spirv(&grid, naga::ShaderStage::Vertex, "vs_main")?,
         grid_fs: to_spirv(&grid, naga::ShaderStage::Fragment, "fs_main")?,
     };
-    super::cache::STARTUP.translate_ns.store(t0.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
     Ok(set)
 }
 
@@ -209,6 +280,21 @@ pub fn translate_late() -> GpuResult<LateShaders> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_first_frames_spirv_round_trips_its_cache_file() {
+        let set = translate_first_frame_uncached().unwrap_or_else(|e| panic!("{e}"));
+        let key = first_frame_key();
+        let file = encode_spirv(key, &set);
+        let back = decode_spirv(&file, key).expect("decoded");
+        assert_eq!((back.prim_vs, back.prim_fs, back.grid_vs, back.grid_fs), (set.prim_vs.clone(), set.prim_fs.clone(), set.grid_vs.clone(), set.grid_fs.clone()));
+        assert!(decode_spirv(&file, key ^ 1).is_none(), "another source's file");
+        let mut damaged = file.clone();
+        damaged[40] ^= 1;
+        assert!(decode_spirv(&damaged, key).is_none(), "a damaged file");
+        assert!(decode_spirv(&file[..file.len() - 9], key).is_none(), "a truncated file");
+        assert!(decode_spirv(&[], key).is_none());
+    }
 
     #[test]
     fn shaders_translate_and_layouts_agree() {

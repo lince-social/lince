@@ -394,10 +394,28 @@ impl FramePool {
         &self.staging
     }
 
-    /// Bytes of the staging ring not held by frames in flight. A frame that needs more than
-    /// this is skipped before it changes any state.
+    /// Bytes of the staging ring not held by frames in flight.
     pub fn staging_free(&self) -> u64 {
-        super::staging::RING_BYTES - self.staging.in_use()
+        self.staging.free()
+    }
+
+    /// Makes room in the staging ring for a frame that needs at most `need` bytes (render's
+    /// DR-70); the scene set names a new ring from the next frame. A frame whose need no ring can
+    /// hold is skipped before it changes any state.
+    pub fn fit_staging(&mut self, need: u64, now_ns: u64, bindings: &mut SceneBindings) -> GpuResult<()> {
+        if self.staging.fit(need, now_ns)? {
+            bindings.set_staging(self.staging.buffer.handle);
+        }
+        Ok(())
+    }
+
+    /// Makes the staging ring at least `bytes` large and keeps it (`StagingRing::pin`): before the
+    /// 3D world's descriptor sets name it.
+    pub fn pin_staging(&mut self, bytes: u64, bindings: &mut SceneBindings) -> GpuResult<()> {
+        if self.staging.pin(bytes)? {
+            bindings.set_staging(self.staging.buffer.handle);
+        }
+        Ok(())
     }
 
     /// Starts recording frame `serial`. Serials must increase.

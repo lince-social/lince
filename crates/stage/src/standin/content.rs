@@ -122,6 +122,9 @@ struct Item {
     /// The body line, shaped once (only with `body_lines`).
     body: ShapedLine,
     has_summary: bool,
+    /// With `live_text`: the item has a Live chunk (the summary's prims again, so the Stage
+    /// ensures its text at the view's exact context, not the label's: render's DR-75).
+    has_live: bool,
     queued: bool,
 }
 
@@ -171,9 +174,11 @@ pub fn run(init: ContentInit, links: ContentLinks, stats: Arc<ThreadStats>) -> R
     let ContentInit { grants, items, look, fonts } = init;
     let ContentGrants { block_index, block, mut styles, font_insts, glyph_info } = grants;
     let mut writer = ArenaWriter::new();
+    // A grant says its capacity: the first block is smaller than whole ones (render's DR-71).
+    let first_prims = block.capacity();
     writer.attach(block_index, block);
     let mut alloc = RangeAlloc::new();
-    alloc.add_block(block_index);
+    alloc.add_block_of(block_index, first_prims);
     // The one style of the summary frame: interned once, immutable.
     let frame_style = StyleId(styles.range().start);
     styles
@@ -190,7 +195,7 @@ pub fn run(init: ContentInit, links: ContentLinks, stats: Arc<ThreadStats>) -> R
 
     let max_item = items.iter().map(|s| s.item as usize + 1).max().unwrap_or(0);
     let mut table: Vec<Item> = (0..max_item)
-        .map(|_| Item { title: String::new(), frame_colour: 0, size: [0.0, 0.0], demand: Lod::Hidden, inner: None, shape: ShapedLine::default(), shape_valid: false, body: ShapedLine::default(), has_summary: false, queued: false })
+        .map(|_| Item { title: String::new(), frame_colour: 0, size: [0.0, 0.0], demand: Lod::Hidden, inner: None, shape: ShapedLine::default(), shape_valid: false, body: ShapedLine::default(), has_summary: false, has_live: false, queued: false })
         .collect();
     for seed in items {
         let it = &mut table[seed.item as usize];
@@ -318,8 +323,10 @@ impl Content {
             UiEvent::Demand { item, level, .. } => {
                 if let Some(it) = self.items.get_mut(item as usize) {
                     it.demand = level;
-                    // Built on Summary demand; not input, so deferred.
-                    if level >= Lod::Summary && !it.has_summary && !it.queued {
+                    // Built on Summary demand (and, for Live text, again as a Live chunk on Live
+                    // demand); not input, so deferred.
+                    let wants_live = self.look.live_text && level >= Lod::Live && !it.has_live;
+                    if level >= Lod::Summary && (!it.has_summary || wants_live) && !it.queued {
                         it.queued = true;
                         self.deferred.push_back(item);
                     }
@@ -361,8 +368,9 @@ impl Content {
             }
             UiEvent::Pointer { seq, .. } => self.covers_input = self.covers_input.max(seq),
             UiEvent::Block { index, grant } => {
+                let prims = grant.capacity();
                 self.writer.attach(index, grant);
-                self.alloc.add_block(index);
+                self.alloc.add_block_of(index, prims);
                 self.block_requested = false;
             }
             UiEvent::Stop => self.stop = true,
@@ -492,7 +500,31 @@ impl Content {
             self.alloc.free(range);
             return true;
         }
+        // Live text demanded at Live: the same prims as the item's Live chunk too (DR-75).
+        let live = if look.live_text && self.items[item as usize].demand >= Lod::Live {
+            match self.alloc.alloc(self.scratch.len() as u32) {
+                Some(r) if self.writer.write(r.block, r.first, &self.scratch).is_ok() => Some(r),
+                Some(r) => {
+                    self.alloc.free(r);
+                    None
+                }
+                None => None,
+            }
+        } else {
+            None
+        };
         self.publish(item, range, first_build.then_some((identity, label, clip)), size, font_inst, chunk_flags_extra);
+        if let Some(r) = live {
+            let had = self.items[item as usize].has_live;
+            let glyph_uses: Option<GlyphUses> = if self.slots_scratch.is_empty() { None } else { Some(vec![(font_inst, self.slots_scratch.clone().into_boxed_slice())].into_boxed_slice()) };
+            let bounds = Rect::from_xywh(0.0, 0.0, size[0], size[1]);
+            let flags = chunk_flags::HAS_TEXT | chunk_flags_extra;
+            let patch = if had { ChunkPatch::Replace { slot: 0, range: r, bounds, flags, glyph_uses } } else { ChunkPatch::Insert { at: 0, range: r, bounds, flags, glyph_uses } };
+            if let Some(update) = self.txn.items.last_mut() {
+                update.chunks.push(patch);
+            }
+            self.items[item as usize].has_live = true;
+        }
         let it = &mut self.items[item as usize];
         it.has_summary = true;
         self.summaries_built += 1;

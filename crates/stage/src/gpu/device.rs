@@ -60,6 +60,9 @@ pub struct DeviceInfo {
     /// How the driver was loaded (render's DR-67): `direct <library>` (the GPU's driver alone)
     /// or `loader (<why>)` (every driver the loader finds).
     pub driver_loading: String,
+    /// The driver's pipeline cache UUID: with the vendor, device and driver version, what the
+    /// persisted pipeline cache is keyed by (render's DR-74).
+    pub pipeline_cache_uuid: [u8; 16],
 }
 
 impl DeviceInfo {
@@ -93,6 +96,7 @@ impl DeviceInfo {
             global_priority: false,
             queue_priority: "none".into(),
             driver_loading: "none".into(),
+            pipeline_cache_uuid: [0; 16],
         }
     }
 }
@@ -122,6 +126,8 @@ pub struct DeviceShared {
     pub(crate) targets_gone: std::sync::atomic::AtomicU64,
     /// The drivers the Stage loaded itself (DR-67): unloaded after the instance is destroyed.
     pub(crate) _drivers: Option<super::loader::DirectDrivers>,
+    /// The shared blocks small buffers and images take their ranges from (render's DR-69).
+    pub(crate) heaps: Mutex<super::heap::Heaps>,
 }
 
 impl std::fmt::Debug for DeviceShared {
@@ -134,6 +140,19 @@ impl DeviceShared {
     /// A render target is being destroyed: recorded command buffers that name one are stale.
     pub(crate) fn target_gone(&self) {
         self.targets_gone.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Gives an object's memory back: frees its own allocation, or returns its range to its
+    /// shared block (DR-69). The object is destroyed and no submitted frame uses it (G5).
+    pub(crate) fn release(&self, backing: super::memory::Backing) {
+        match backing {
+            super::memory::Backing::Own(memory) => {
+                // SAFETY: the memory's object is destroyed and no submitted frame uses it.
+                unsafe { self.device.free_memory(memory, None) };
+            }
+            super::memory::Backing::Shared(slot) => self.heaps.lock().unwrap_or_else(|p| p.into_inner()).free(&self.device, slot),
+            super::memory::Backing::None => {}
+        }
     }
 
     /// Blocks until the queue has drained. Shutdown, start-up and tests only.
@@ -153,6 +172,7 @@ impl Drop for DeviceShared {
         // this value). Waiting for idle first makes destruction valid even after a failed frame.
         unsafe {
             let _ = self.device.device_wait_idle();
+            self.heaps.get_mut().unwrap_or_else(|p| p.into_inner()).destroy(&self.device);
             self.device.destroy_device(None);
             self.instance.destroy_instance(None);
         }
@@ -371,6 +391,7 @@ impl Gpu {
                 info,
                 targets_gone: std::sync::atomic::AtomicU64::new(0),
                 _drivers: direct,
+                heaps: Mutex::new(super::heap::Heaps::default()),
             }),
         })
     }
@@ -544,6 +565,7 @@ fn check_device(instance: &ash::Instance, pdev: vk::PhysicalDevice, cfg: DeviceC
         global_priority,
         queue_priority: if priority_ext_khr { "khr".into() } else { "default".into() },
         driver_loading: String::new(),
+        pipeline_cache_uuid: props.pipeline_cache_uuid,
     };
     Ok((rank, Picked { pdev, queue_family: queue_family as u32, incremental_present, info }))
 }

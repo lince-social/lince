@@ -20,7 +20,7 @@
 
 use super::device::DeviceShared;
 use super::ledger::{Counted, Owner};
-use super::memory::{Buffer, Image, MemoryKind};
+use super::memory::{Backing, Buffer, Image, MemoryKind};
 use super::{Gpu, GpuError, GpuResult};
 use crate::surfaces::{DmabufDesc, DmabufFormats, ImportError, drm_format};
 use ash::vk;
@@ -273,7 +273,8 @@ struct Texture {
     shared: Arc<DeviceShared>,
     image: vk::Image,
     view: vk::ImageView,
-    memory: vk::DeviceMemory,
+    /// Its memory: imported or its own, a range of a shared block (DR-69), none for an external view.
+    backing: Backing,
     kind: TexKind,
     size: [u32; 2],
     levels: u32,
@@ -294,8 +295,8 @@ impl Drop for Texture {
         unsafe {
             self.shared.device.destroy_image_view(self.view, None);
             self.shared.device.destroy_image(self.image, None);
-            self.shared.device.free_memory(self.memory, None);
         }
+        self.shared.release(std::mem::replace(&mut self.backing, Backing::None));
     }
 }
 
@@ -371,7 +372,7 @@ impl TextureSet {
     /// past the last frame that samples it, and calls [`TextureSet::drop_texture`] first.
     pub fn place_external(&mut self, view: vk::ImageView, size: [u32; 2]) -> Option<u32> {
         let slot = self.free.pop()?;
-        Some(self.place(slot, Texture { shared: self.shared.clone(), image: vk::Image::null(), view, memory: vk::DeviceMemory::null(), kind: TexKind::External, size, levels: 1, initialised: true, _counted: None }))
+        Some(self.place(slot, Texture { shared: self.shared.clone(), image: vk::Image::null(), view, backing: Backing::None, kind: TexKind::External, size, levels: 1, initialised: true, _counted: None }))
     }
 
     /// The view of the empty texture (index 0), for arrays that must name something everywhere.
@@ -386,8 +387,8 @@ impl TextureSet {
             return Err(img);
         };
         let (size, levels) = (img.size(), img.levels());
-        let (image, memory, view, counted) = img.image.into_parts();
-        Ok(self.place(slot, Texture { shared: self.shared.clone(), image, view, memory, kind: TexKind::Owned, size, levels, initialised: false, _counted: Some(counted) }))
+        let (image, backing, view, counted) = img.image.into_parts();
+        Ok(self.place(slot, Texture { shared: self.shared.clone(), image, view, backing, kind: TexKind::Owned, size, levels, initialised: false, _counted: Some(counted) }))
     }
 
     fn take_slot(&mut self) -> Result<u32, ImportError> {
@@ -424,7 +425,7 @@ impl TextureSet {
         }
         let slot = self.take_slot()?;
         match import_dmabuf_image(&self.shared, &mem_fd, desc, format, opaque, vk::ImageUsageFlags::SAMPLED) {
-            Ok((image, memory, view, counted)) => Ok(self.place(slot, Texture { shared: self.shared.clone(), image, view, memory, kind: TexKind::Foreign, size: [desc.width, desc.height], levels: 1, initialised: false, _counted: Some(counted) })),
+            Ok((image, memory, view, counted)) => Ok(self.place(slot, Texture { shared: self.shared.clone(), image, view, backing: Backing::Own(memory), kind: TexKind::Foreign, size: [desc.width, desc.height], levels: 1, initialised: false, _counted: Some(counted) })),
             Err(e) => {
                 self.free.push(slot);
                 Err(ImportError::Device(e))
@@ -443,7 +444,7 @@ impl TextureSet {
                 return Err(e);
             }
         };
-        let (image, memory, view, counted) = img.into_parts();
+        let (image, backing, view, counted) = img.into_parts();
         let view = if opaque {
             // A view that reads alpha as one: XRGB and XBGR ignore their fourth byte.
             let dev = &self.shared.device;
@@ -467,7 +468,7 @@ impl TextureSet {
         } else {
             view
         };
-        Ok(self.place(slot, Texture { shared: self.shared.clone(), image, view, memory, kind: TexKind::Owned, size: [width, height], levels: 1, initialised: false, _counted: Some(counted) }))
+        Ok(self.place(slot, Texture { shared: self.shared.clone(), image, view, backing, kind: TexKind::Owned, size: [width, height], levels: 1, initialised: false, _counted: Some(counted) }))
     }
 
     /// Drops texture `tex` once frame `last_submitted` (the newest that may sample it) has

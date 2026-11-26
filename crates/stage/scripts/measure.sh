@@ -197,13 +197,16 @@ for rep in 1 2 3; do
       # the pictures, a program window alone (480 × 270 and full screen), H1 nested (a window in
       # Niri: its swapchain) — with the GPU's driver alone (DR-67) and, for H1, with every driver
       # the loader finds. MEM_OLD_BIN: a binary before, for its totals.
-      wrun "m-h1-$rep" h1-synthetic --seconds 8 --one-output
-      LINCE_STAGE_VULKAN_DRIVER=loader wrun "m-h1-loader-$rep" h1-synthetic --seconds 8 --one-output
-      wrun "m-images-$rep" images --seconds 8 --one-output
-      wrun "m-program-$rep" program --seconds 8 --one-output
-      wrun "m-program-full-$rep" program --seconds 8 --one-output --program-size full
-      wrun_nested "m-h1-nested-$rep" h1-synthetic --seconds 8 --one-output
-      if [ -n "${MEM_OLD_BIN:-}" ]; then bin=$MEM_OLD_BIN wrun "m-h1-old-$rep" h1-synthetic --seconds 8 --one-output; fi
+      # MEM_OLD_BIN and MEM_MID_BIN: binaries before, run the same way (tags old, mid; new is BIN).
+      for which in new mid old; do
+        case $which in new) b=$bin ;; mid) b=${MEM_MID_BIN:-} ;; old) b=${MEM_OLD_BIN:-} ;; esac
+        [ -n "$b" ] || continue
+        bin=$b wrun "m-$which-h1-$rep" h1-synthetic --seconds 8 --one-output
+        bin=$b wrun "m-$which-images-$rep" images --seconds 8 --one-output
+        bin=$b wrun "m-$which-program-$rep" program --seconds 8 --one-output
+        bin=$b wrun "m-$which-program-full-$rep" program --seconds 8 --one-output --program-size full
+        bin=$b wrun_nested "m-$which-h1-nested-$rep" h1-synthetic --seconds 8 --one-output
+      done
       ;;
     images)
       # suite-mix's pictures rows alone (200 distinct pictures of 256 px at zoom 0.42).
@@ -239,14 +242,20 @@ for rep in 1 2 3; do
       wrun "p-flatonly-$rep" h1-synthetic --seconds 6 --hz 1000 --one-output --items 0 --edges 0 --no-grid
       ;;
     startup)
-      # Start-up to the first frame: cold (no driver shader cache, no pipeline cache), then with
-      # the persisted pipeline cache alone, then with both caches warm.
-      cache=$out/pipelines.bin; rm -f "$cache"
-      MESA_SHADER_CACHE_DISABLE=true LINCE_STAGE_PIPELINE_CACHE=off run "st-cold-$rep" startup --one-output
-      MESA_SHADER_CACHE_DISABLE=true LINCE_STAGE_PIPELINE_CACHE=$cache run "st-fill-$rep" startup --one-output
-      MESA_SHADER_CACHE_DISABLE=true LINCE_STAGE_PIPELINE_CACHE=$cache run "st-ours-$rep" startup --one-output
-      LINCE_STAGE_PIPELINE_CACHE=off run "st-mesa-$rep" startup --one-output
-      LINCE_STAGE_PIPELINE_CACHE=$cache run "st-both-$rep" startup --one-output
+      # Start-up to the first frame: cold (no driver shader cache, none of ours), then ours
+      # alone (the pipeline cache and, since DR-74, the first frame's SPIR-V), then the driver's
+      # alone, then both warm. ST_OLD_BIN: a binary before, run the same way (it ignores what it
+      # does not know: the SPIR-V cache, LINCE_STAGE_CACHE_DIR).
+      for which in new old; do
+        case $which in new) b=$bin ;; old) b=${ST_OLD_BIN:-} ;; esac
+        [ -n "$b" ] || continue
+        c=$out/cache-$which-$rep; rm -rf "$c"; mkdir -p "$c"
+        MESA_SHADER_CACHE_DISABLE=true LINCE_STAGE_PIPELINE_CACHE=off LINCE_STAGE_SHADER_CACHE=off bin=$b wrun "st-$which-cold-$rep" startup --one-output
+        MESA_SHADER_CACHE_DISABLE=true LINCE_STAGE_CACHE_DIR=$c LINCE_STAGE_PIPELINE_CACHE=$c/pipelines.bin bin=$b wrun "st-$which-fill-$rep" startup --one-output
+        MESA_SHADER_CACHE_DISABLE=true LINCE_STAGE_CACHE_DIR=$c LINCE_STAGE_PIPELINE_CACHE=$c/pipelines.bin bin=$b wrun "st-$which-ours-$rep" startup --one-output
+        LINCE_STAGE_PIPELINE_CACHE=off LINCE_STAGE_SHADER_CACHE=off bin=$b wrun "st-$which-mesa-$rep" startup --one-output
+        LINCE_STAGE_CACHE_DIR=$c LINCE_STAGE_PIPELINE_CACHE=$c/pipelines.bin bin=$b wrun "st-$which-both-$rep" startup --one-output
+      done
       ;;
     h1ab)
       # Before and after a change, interleaved under the same conditions: OLD_BIN is the binary

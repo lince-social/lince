@@ -50,10 +50,16 @@ pub enum Owner {
     Other,
     /// The proof's synthetic programs (devices of their own).
     ProofPrograms,
+    /// The free space of the shared blocks small buffers take their ranges from (DR-69).
+    BlockFree,
+    /// The same, of the blocks of small images.
+    BlockFreeImages,
+    /// The same, of the blocks of upload buffers.
+    BlockFreeUploads,
 }
 
 impl Owner {
-    pub const ALL: [Owner; 16] = [
+    pub const ALL: [Owner; 19] = [
         Owner::Staging,
         Owner::Arena,
         Owner::AppendTables,
@@ -70,6 +76,9 @@ impl Owner {
         Owner::World,
         Owner::Other,
         Owner::ProofPrograms,
+        Owner::BlockFree,
+        Owner::BlockFreeImages,
+        Owner::BlockFreeUploads,
     ];
 
     /// The name used in measurement records.
@@ -91,6 +100,9 @@ impl Owner {
             Owner::World => "world",
             Owner::Other => "other",
             Owner::ProofPrograms => "proof_programs",
+            Owner::BlockFree => "block_free",
+            Owner::BlockFreeImages => "block_free_images",
+            Owner::BlockFreeUploads => "block_free_uploads",
         }
     }
 
@@ -112,6 +124,8 @@ const N: usize = Owner::ALL.len();
 pub static STAGING_PEAK: AtomicU64 = AtomicU64::new(0);
 /// The most one frame took from the staging ring, bytes.
 pub static STAGING_FRAME_PEAK: AtomicU64 = AtomicU64::new(0);
+/// Times the staging ring was replaced by a larger or a smaller one (render's DR-70).
+pub static STAGING_RESIZES: AtomicU64 = AtomicU64::new(0);
 
 struct Ledger {
     bytes: [AtomicU64; N],
@@ -182,8 +196,20 @@ pub fn snapshot() -> Vec<OwnerUse> {
                 allocations: LEDGER.allocations[i].load(Ordering::Relaxed),
             }
         })
-        .filter(|u| u.allocations > 0)
+        .filter(|u| u.allocations > 0 || u.bytes > 0)
         .collect()
+}
+
+/// The shared blocks' free space of kind `kind` (one of the `BlockFree` owners) changed by `delta`
+/// bytes (a block made or freed, a range taken or given back: `gpu::heap`).
+pub(crate) fn block_free(kind: Owner, delta: i64) {
+    let i = kind as usize;
+    if delta >= 0 {
+        let now = LEDGER.bytes[i].fetch_add(delta as u64, Ordering::Relaxed).saturating_add(delta as u64);
+        LEDGER.peak[i].fetch_max(now, Ordering::Relaxed);
+    } else {
+        LEDGER.bytes[i].fetch_sub(delta.unsigned_abs(), Ordering::Relaxed);
+    }
 }
 
 /// Bytes held now by the owners on the Stage's device (all but the proof's programs).
@@ -335,6 +361,24 @@ mod tests {
         drop(bindings);
         drop(frames);
         step("all dropped but the device");
+        // The driver's memory for descriptor pools like the scene set's (`gpu::bindings`), by the
+        // number of sets they hold.
+        for sets in [1u32, 4, 16] {
+            let blocks = crate::scene::types::MAX_BLOCKS + 12;
+            let sizes = [
+                ash::vk::DescriptorPoolSize { ty: ash::vk::DescriptorType::STORAGE_BUFFER, descriptor_count: blocks * sets },
+                ash::vk::DescriptorPoolSize { ty: ash::vk::DescriptorType::SAMPLED_IMAGE, descriptor_count: sets * (1 + crate::gpu::MAX_TEXTURES) },
+                ash::vk::DescriptorPoolSize { ty: ash::vk::DescriptorType::SAMPLER, descriptor_count: 2 * sets },
+                ash::vk::DescriptorPoolSize { ty: ash::vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC, descriptor_count: sets },
+            ];
+            let info = ash::vk::DescriptorPoolCreateInfo::default().max_sets(sets).pool_sizes(&sizes).flags(ash::vk::DescriptorPoolCreateFlags::FREE_DESCRIPTOR_SET);
+            // SAFETY: valid create info on a live device; destroyed right after.
+            let pool = unsafe { gpu.shared.device.create_descriptor_pool(&info, None) }.expect("pool");
+            step(&format!("a descriptor pool of {sets} scene sets"));
+            // SAFETY: the pool is unused.
+            unsafe { gpu.shared.device.destroy_descriptor_pool(pool, None) };
+            step("  destroyed");
+        }
         // How the driver rounds allocations: eight buffers of each size, one size at a time.
         for kib in [4u64, 16, 64, 100, 256, 341, 512, 700, 1024, 1500, 2048, 3000, 4096] {
             let held: Vec<_> = (0..8).map(|_| crate::gpu::Buffer::with_owner(&gpu, kib * 1024, ash::vk::BufferUsageFlags::STORAGE_BUFFER, crate::gpu::memory::MemoryKind::HostWrite, Owner::Other).expect("buffer")).collect();

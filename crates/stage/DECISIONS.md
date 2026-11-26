@@ -3722,6 +3722,126 @@ differently from what it says; **interim** something that stands in until a late
     broken one, the search directories); lavapipe with GPU-assisted validation through both paths
     (`LVP_DIRECT=1`: only lavapipe and the layer mapped); the GPU through both.
 
+- **DR-69 — Small buffers and images share blocks the Stage allocates** (`gpu/heap.rs`; DR-66's
+  finding: ANV gives an allocation of 1 MiB or less a slot of a power-of-two size class in slabs of
+  2 MiB and more, one slab set per class, kept after a free).
+  - **Now.** A buffer or image of at most 1 MiB (`SHARED_MAX`; images from 64 KiB,
+    `SHARED_MIN_IMAGE`: the empty texture alone would open a 2 MiB block of images) takes a range
+    of a block the Stage allocates (above ANV's slab sizes, which it allocates exactly), first fit with its alignment
+    (at least 64 bytes for buffers: mapped writes cast to the tables' structs); a freed range
+    merges with its neighbours. Each object keeps its own `VkBuffer` or `VkImage`, bound at its
+    offset, so no recording, copy or descriptor code changed: `Buffer`, `Image` and the texture
+    array's entries hold a `Backing` (their own memory, a slot, or none) that
+    `DeviceShared::release` gives back. Heaps are kept apart by memory type, buffers against
+    images, mapped or not, and upload buffers (freed once copied) from lasting objects, so a table
+    made during a burst of uploads does not pin a block of freed upload space. A heap's first block
+    is 2 MiB and each further one twice its last, up to 8 MiB: a block's tail, too small for one
+    more object, stays a small part of it (pictures of 256 px with their mips take 448 KiB with
+    their 64 KiB alignment: four fit in 2 MiB, eighteen in 8). Of two empty blocks of a heap the
+    larger is freed; one stays for the next allocation. A mapped block is mapped once. Larger
+    objects (staging, whole arena blocks, the atlas, the targets, large pictures) keep allocations
+    of their own; imports, exports and scan-out images too. The ledger counts the blocks' free
+    space as `block_free`, `block_free_images` and `block_free_uploads`.
+  - **What it changes.** The append-only tables, the mutable tables at every size they grow
+    through, pictures of 256 px and their uploads, shared-memory windows' copies and the empty
+    texture no longer each open a slab class; a 341 KiB picture takes 341 KiB, not 512. A frame's
+    submission names far fewer buffer objects (every one of them is made resident by the kernel at
+    every submit). Measured below with the other cuts.
+  - Tests: `heap` unit tests (aligned carving, the gaps it leaves serving smaller ones, merging back
+    on both sides); every GPU suite on lavapipe with GPU-assisted validation, then the GPU.
+
+- **DR-70 — The staging ring follows its use** (`gpu/staging.rs`; DR-66: a frame of H1 held at
+  most 0.03 MiB of the ring's 16).
+  - **Now.** The ring is 2 MiB at rest (`MIN_STAGING_BYTES`). A frame whose need (the same upper
+    bound as before) does not fit the free part gets a ring twice as large or as large as the need
+    asks, up to 64 MiB, before it begins (`FramePool::fit_staging`); a ring that held less than an
+    eighth of itself for ten seconds is replaced by one four times its most, at least 2 MiB. A
+    replaced ring stays until the last frame that used it completes; the scene set names the new
+    one from the next frame (`SceneBindings::set_staging`), and the fast path's recorded command
+    buffers follow the set's generation (DR-58). Glyph images take at most a quarter of the free
+    part a frame (and their curves and entries as much again): a burst lands over a few more frames
+    instead of growing the ring.
+  - **The 3D world keeps its 16 MiB.** The world's descriptor sets (`gpu/world.rs`, the 3D
+    workstream's) name the ring's buffer and are not rewritten when it changes, so before a
+    spatial view or a flat splat layer makes them the ring is made 16 MiB and never replaced again
+    (`StagingRing::pin`). Found on lavapipe: a world drawn after the ring had grown read the
+    destroyed 2 MiB buffer (`VUID-vkCmdBindDescriptorSets-pDescriptorSets-01979`).
+  - Tests: `staging` unit tests (the sizing rule: grow twice or to the need, refuse past 64 MiB,
+    shrink to four times the window's most, never below 2 MiB, keep at an eighth); the GPU suites
+    (`spatial_gpu`, `world_gpu`, `slide_gpu` among them) on lavapipe with GPU-assisted
+    validation, then the GPU.
+
+- **DR-71 — First arena blocks are smaller** (`gpu/arena.rs`, `scene/alloc.rs`, the Stage's
+  construction in shared `stage/mod.rs`).
+  - **Now.** The Stage's own first block holds 32,768 prims (1 MiB, in a shared block), Content's
+    65,536 (2 MiB); later blocks are whole (4 MiB). A block's grant and its memory say its capacity
+    (Content already allocated within a grant's capacity); the Stage's allocator takes a capacity per
+    block. The Stage keeps a quarter of its own arena free: at each compose it adds a whole block
+    when less is left (`Stage::ensure_stage_arena`); an allocation that does not fit before that
+    fails as it always could (a stand-in made at a later rebuild). The null host uses the same sizes.
+    The proof's stand-in Content now allocates within its grants' capacities too (it assumed whole
+    blocks: a text-dense scene would have written past its first block's end, refused).
+  - Tests: every null suite (the stand-ins of `titles_null`, the windows of the program suites);
+    the GPU suites.
+
+- **DR-72 — Descriptor sets come from small pools, freed when idle** (`gpu/bindings.rs`; DR-66:
+  the one pool of 16 scene sets, each naming 4,097 sampled images, was about 6–10 MiB of the
+  driver's).
+  - **Now.** Pools of four sets (`SETS_PER_POOL`); a set comes from the newest pool with room, a new
+    pool is made when none has (or a pool refuses one); a set retired past its last frame goes back
+    to its pool; a pool with no set for 600 completed frames is destroyed, except the current set's
+    pool and the last one. The current set and the few retiring behind it fit in one pool; pictures
+    arriving one per frame make a second for a while.
+  - Tests: the GPU suites on lavapipe with GPU-assisted validation (pictures and windows change the
+    set every frame there), then the GPU.
+
+- **DR-73 — A nested window's swapchain has the surface's minimum of images** (`gpu/swapchain.rs`).
+  The Stage renders one frame at a time and paces it itself: beside the image the compositor shows
+  and the one it holds queued, one to render into is enough. It asked one more than the minimum;
+  Mesa's Wayland surfaces ask four for mailbox, so the fifth was 8 MiB at 1920 × 1052 doing
+  nothing. At least three still.
+
+- **DR-74 — The start-up caches: the pipeline cache per driver and device, validated, in the
+  Stage's cache directory; the first frame's SPIR-V cached** (`gpu/cache_file.rs`, `gpu/cache.rs`,
+  `gpu/shaders.rs`; the coordinator's round 10, item 2; DR-24 made the cache).
+  - **Where.** `LINCE_STAGE_CACHE_DIR`, else the directory the program gives the process
+    (`gpu::cache_file::set_cache_dir`, called before the Stage starts: lince-next is to pass its
+    development data's `cache/`), else `$XDG_CACHE_HOME/lince-stage`. DR-24's file was in
+    `~/.cache/lince`, the owner's Lince cache directory. A process-wide setting rather than a
+    `StageConfig` field: the configuration is `Copy` and shared with shell's code.
+  - **Per driver and device.** `stage-pipelines-<vendor>-<device>-<driver version>-<pipeline cache
+    UUID>.bin`. One file served every driver before: a lavapipe run (tests, validation) replaced
+    the GPU's cache with its own, and the GPU's next start compiled everything again.
+  - **Validated before the driver sees it.** Our header (magic, format, the vendor, device,
+    driver version and UUID it was written for, the blob's length, a 64-bit FNV-1a sum) and the
+    blob's own Vulkan header must match the device and the bytes; anything else starts an empty
+    cache, its reason in `StartupTimes::cache_status`. A driver trusts a blob that carries its own
+    header: a truncated or damaged one must not reach it. Saved atomically when its contents
+    changed (length and sum), not when only its size did.
+  - **The first frame's SPIR-V** (naga took about 7 ms of every start, DR-24's figures) is kept in
+    `stage-shaders-<key>.bin`: the key hashes the sources, naga's version and the sizes of the Rust
+    mirrors that `check_layouts` compares, so a hit is a translation that passed the check; the
+    file has a magic, the key, the four word arrays (each must start with SPIR-V's magic) and a
+    sum. A miss translates and writes it. `LINCE_STAGE_SHADER_CACHE=off` always translates.
+  - **Measured:** `measure.sh startup` (cold, ours, the driver's, both; `ST_OLD_BIN` before): below
+    once taken.
+  - Tests: `cache_file` unit tests (a round trip; truncated, damaged, foreign, another driver's and
+    a lying blob refused; the file's name by driver and device), `shaders` (the SPIR-V file round
+    trips; another key, damage and truncation refused).
+
+- **DR-75 — The proof's Live text has real Live chunks** (`standin/content.rs`; DR-64's gap, the
+  coordinator's item 4).
+  - **What was wrong.** With `--live-text` the stand-in Content put its scaled text in the summary
+    chunk, whose text the Stage ensures at the label context only (a summary's title is
+    screen-sized, C3): it was exact only where the view's scale equals the output's, so the
+    `livetext` batch could measure zoom 1 alone.
+  - **Now.** With `--live-text`, an item demanded at Live gets a Live chunk as well — the summary's
+    prims again (frame and text, the text under its non-screen-sized node), inserted at slot 0 and
+    replaced with every rebuild of the summary. The Stage draws it at Live and ensures its text at
+    the view's exact context, as Content's Live chunks; at Summary the summary draws as before. A
+    Live demand for an item that already has its summary queues one deferred rebuild.
+  - Tests: lavapipe with GPU-assisted validation (`--live-text` at zooms 1 and 1.5), the null suites.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

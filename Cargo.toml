@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-exclude = ["crates/vendor/parley", "crates/vendor/smithay", "crates/vendor/gemm-common"]
+exclude = ["crates/vendor/parley", "crates/vendor/smithay", "crates/vendor/gemm-common", "crates/vendor/wayland-backend-patched"]
 members = [
     "crates/lince",
     "crates/utils",
@@ -179,6 +179,7 @@ bevy_ui_render = { path = "crates/vendor/bevy-ui-render" }
 gemm-common = { path = "crates/vendor/gemm-common" }
 parley = { path = "crates/vendor/parley" }
 smithay = { path = "crates/vendor/smithay" }
+wayland-backend = { path = "crates/vendor/wayland-backend-patched" }
 
 [patch."https://github.com/Studio-Sadola/flexaudio"]
 flexaudio-mic = { path = "crates/vendor/flexaudio-mic" }

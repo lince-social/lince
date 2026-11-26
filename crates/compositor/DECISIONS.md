@@ -481,6 +481,22 @@ something that stands in until a later round.
      `WM_PROTOCOLS`, `X11Surface::ping(timestamp)`, and the answer (sent back to the root window,
      naming the client window) as `XwmHandler::pong`, a new method with an empty default.
 
+- **V-02 — A vendored wayland-backend whose flush visits only clients with queued output**
+  (round 4, approved by `main` on 26 November; `crates/vendor/wayland-backend-patched/`, the
+  exact diff in its `PATCHES.md`, used through the root `[patch.crates-io]`). wayland-backend
+  0.3.17's `flush_clients` flushed every client's socket on every flush (twice per program
+  frame), and the cleanup after each dispatch retained every client's `wl_registry`: the ~4 µs a
+  commit cost among 30 idle programs (P-04). Now every client reached through
+  `ClientStore::get_client_mut` — the only way anything writes to a client — is listed once, the
+  flush walks that list (a client whose socket would block stays listed), and the registry pass
+  runs only when a client died. A candidate for upstream; offering it is the owner's call. Verified on this
+  workstream's own builds with the patch given through `--config` (the shared tree untouched
+  until the commit): every compositor test, lince-next built with the wrapper and the nested
+  harness on it. Callgrind of `diag_commit_among_others` (the measured loop only), instructions
+  per frame at 0 → 30 idle programs: before, dispatch 14,707 → 16,057 and the presentation's
+  answer 1,680 → 2,760; after, 14,805 → 14,721 and 1,738 → 1,738 — flat (a flush costs 127
+  instructions whatever the number of clients, against 92 → 1,172). Timed (26 Nov 02:56–03:00, quiet: load 3.3, a fifth of a core busy; three runs each, p50): the terminal's dispatch alone and among 30 programs 4.98 → 5.06 µs before, 4.82 → 4.74 µs after; presented + release + flush 0.81 → 0.89 before, 0.76 → 0.74 after; bench_scaling's commit at 1 / 10 / 50 programs 4.95 / 5.03 / 5.11 → 4.49 / 4.53 / 4.61 µs. On a quiet machine the round-3 4 µs (under load) shrinks to its instruction share; the patch removes that too. The nested harness on the patched lince-next: probe and vkcube 60.06 fps, 0 late, idle and panning.
+
 ## Tests and demo
 
 - **T-01 — In-process clients** (gap). Tests run real `wayland-client` connections over socket

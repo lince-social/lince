@@ -191,9 +191,10 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   the same system calls per commit (nothing is sent to the idle ones). The difference is
   `flush_clients` visiting every client (92 → 1,172 instructions per flush, two flushes per
   frame) and the dispatch's cleanup retaining every client's `wl_registry` (+400); each idle
-  client's buffers are touched twice a frame, so under load cache misses add the rest. Fix (to
-  `main`): a vendored wayland-backend whose flush walks only clients with queued output and whose
-  cleanup skips the registry pass when no client died — the root `Cargo.toml` patch is `main`'s.
+  client's buffers are touched twice a frame, so under load cache misses add the rest. **Fixed by
+  V-02** (DECISIONS): `crates/vendor/wayland-backend-patched/` (its `PATCHES.md` holds the exact
+  diff), in the root `[patch.crates-io]` with `main`'s one-off permission; callgrind flat at
+  0 → 30 idle programs (dispatch 14,805 → 14,721, the answer 1,738 → 1,738 instructions).
 - Later: the Stage's side of native drags into programs (X-09: which drags carry data, the drag
   mode when one reaches a program window), X11 drag-and-drop (Smithay's window manager has no
   XDND), cursor capture sessions, tablet pads (Smithay 0.7 has none); in the glue, pinging

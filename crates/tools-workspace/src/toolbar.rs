@@ -122,6 +122,8 @@ pub fn toolbar(model: Rc<Model>, edit: Signal<bool>, workspace: u8) -> Builder {
             let on = w.peek(edit).unwrap_or(false);
             w.set_edit_mode(!on);
         });
+        // Opening and leaving edit mode only navigates: usable while the tutorial gates (TU26).
+        w.set_navigates(toggle, true);
         // Leaving edit mode gives the keyboard back to the toggle (EM10).
         let mut was = w.untrack(|w| w.get(edit));
         w.effect(move |w| {
@@ -148,6 +150,7 @@ pub fn toolbar(model: Rc<Model>, edit: Signal<bool>, workspace: u8) -> Builder {
                     w.label(more, LayoutStyle::default(), look::text(look::BODY, INK), "…");
                     let m2 = m.clone();
                     look::make_button(w, more, Some(MORE.into()), move |w| open_more(w, more, k, &m2, item, workspace));
+                    w.set_navigates(more, true);
                     look::tip(w, more, MORE, true);
                 }
             });
@@ -174,6 +177,7 @@ fn make_control(w: &mut World, parent: NodeIdx, c: Control, width: Option<f32>, 
             let pct = control(w, parent, width);
             w.bound_label(pct, LayoutStyle::default(), look::text(look::BODY, INK), move |w| zoom_text(w.with(m1.zooms, |z| z.get(&workspace).copied().unwrap_or(1.0))).into());
             look::make_button(w, pct, Some(RESET_ZOOM.into()), move |w| w.camera(item, CameraOp::ResetZoom));
+            w.set_navigates(pct, true);
             look::tip(w, pct, RESET_ZOOM, true);
             pct
         }
@@ -187,6 +191,8 @@ fn make_control(w: &mut World, parent: NodeIdx, c: Control, width: Option<f32>, 
             let b = control(w, parent, width);
             w.label(b, LayoutStyle::default(), look::text(look::BODY, INK), label);
             look::make_button(w, b, Some(name.into()), move |w| w.camera(item, op));
+            // The camera only navigates (TU26); bringing Sands here moves them.
+            w.set_navigates(b, c != Control::BringHere);
             look::tip(w, b, name, true);
             b
         }

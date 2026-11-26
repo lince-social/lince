@@ -93,6 +93,10 @@ pub struct Rig {
     pub cut_out: Option<(ItemId, u32, [f32; 4])>,
     /// `ShellRequest::HideTooltip` requests.
     pub tips_hidden: u32,
+    /// The tutorial's gate the Stage holds (`ShellRequest::Gate`, stage DS-52), and how many
+    /// times it was sent.
+    pub gate: Option<Vec<(ItemId, Option<lince_wire::NodeRef>)>>,
+    pub gates_sent: u32,
 }
 
 impl Rig {
@@ -103,7 +107,7 @@ impl Rig {
         let (c, block) = headless_content(Arc::new(db)).expect("headless content");
         let mut d = StageDouble::new(c, block, size);
         d.w().schema = FieldCatalogue::new(&FIELDS);
-        Rig { d, usable: [0.0, 40.0, size[0], size[1] - 40.0], scale: 1.0, edit: false, covers: Vec::new(), ws: None, camera: Vec::new(), shown: Vec::new(), output_cover: Vec::new(), pins: Vec::new(), modal: Vec::new(), capture: Vec::new(), highlight: None, selection: Vec::new(), selection_windows: Vec::new(), closed_windows: Vec::new(), tip: None, commands: Vec::new(), sessions: Vec::new(), picked: Vec::new(), picker_closed: Vec::new(), cut_out: None, tips_hidden: 0 }
+        Rig { d, usable: [0.0, 40.0, size[0], size[1] - 40.0], scale: 1.0, edit: false, covers: Vec::new(), ws: None, camera: Vec::new(), shown: Vec::new(), output_cover: Vec::new(), pins: Vec::new(), modal: Vec::new(), capture: Vec::new(), highlight: None, selection: Vec::new(), selection_windows: Vec::new(), closed_windows: Vec::new(), tip: None, commands: Vec::new(), sessions: Vec::new(), picked: Vec::new(), picker_closed: Vec::new(), cut_out: None, tips_hidden: 0, gate: None, gates_sent: 0 }
     }
 
     pub fn w(&mut self) -> &mut World {
@@ -204,6 +208,10 @@ impl Rig {
             ShellRequest::Highlight { target } => {
                 self.cut_out = target;
                 self.highlight = target.map(|t| t.0);
+            }
+            ShellRequest::Gate { allow } => {
+                self.gate = allow;
+                self.gates_sent += 1;
             }
             ShellRequest::HideTooltip => {
                 self.tips_hidden += 1;

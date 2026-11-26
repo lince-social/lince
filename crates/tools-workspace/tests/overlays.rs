@@ -5,7 +5,7 @@ mod common;
 use common::Rig;
 use lince_tools_workspace::overview::{item_name, OverviewItem};
 use lince_tools_workspace::model::{Op, WorkspaceRow};
-use lince_tools_workspace::tutorial::{self, Lesson, Mode, Target, TutorialOp};
+use lince_tools_workspace::tutorial::{self, Lesson, LessonPage, Mode, Target, TutorialOp};
 use lince_tools_workspace::{toolbar, Env, Workspace};
 use lince_content::reactive::RtExt;
 use lince_content::rows::Role;
@@ -102,6 +102,87 @@ fn tu_a_steps_target_is_found_once_highlighted_and_released_when_missing_or_doub
 }
 
 #[test]
+fn tu_another_page_starts_from_the_card_in_the_lessons_mode() {
+    // TU11: "Start another page" lists the handbook's pages the Program gives, in a pane of at
+    // most 120 px that builds only the rows in view; a page starts in the running lesson's mode.
+    let (mut rig, ws, _items) = start();
+    let m = ws.model();
+    let pages: Vec<LessonPage> = (0..40).map(|i| LessonPage { page: format!("page-{i}").into(), title: format!("Page {i}").into() }).collect();
+    rig.w().set(m.lesson_pages, pages);
+    let lesson = Lesson { title: "Areas of influence".into(), mode: Mode::Assisted, intro: None, instructions: "Draw an Area.".into(), status: "Waiting.".into(), can_perform: false, next_page: None, can_retry: false, closed_summary: None, target: None, practice: true, samples: Vec::new() };
+    rig.w().set(m.lesson, Some(lesson.clone()));
+    rig.pump();
+    assert!(rig.has(Role::Label, tutorial::START_WARNING));
+    let list = rig.find(Role::List, "Handbook pages");
+    let r = rig.d.node_rect(list).unwrap();
+    assert!(r[3] <= tutorial::PAGES_MAX_H + 0.5, "{r:?}");
+    let built = rig.d.c.w.rows.children(list).count();
+    assert!(built > 0 && built <= 12, "only the rows in view and their overscan exist, not 40: {built}");
+    rig.click(Role::Button, "Page 1");
+    assert_eq!(m.take_ops(), [Op::Tutorial(TutorialOp::Start { page: "page-1".into(), mode: Mode::Assisted })]);
+    // In Free, Free; a closed lesson shows only Keep and Discard.
+    rig.w().set(m.lesson, Some(Lesson { mode: Mode::Free, ..lesson.clone() }));
+    rig.pump();
+    rig.click(Role::Button, "Page 0");
+    assert_eq!(m.take_ops(), [Op::Tutorial(TutorialOp::Start { page: "page-0".into(), mode: Mode::Free })]);
+    rig.w().set(m.lesson, Some(Lesson { closed_summary: Some("Practice stopped.".into()), ..lesson }));
+    rig.pump();
+    assert!(!rig.has(Role::Label, tutorial::START_WARNING));
+}
+
+#[test]
+fn tu_assisted_gates_everything_but_the_target_the_card_and_the_samples() {
+    // TU26–TU28: in Assisted, on the practice workspace, with the step's target found once, only
+    // the target, the card and the lesson's samples take input (and what only navigates); the
+    // gate lifts in Free, when the target is missing, off the practice workspace and after Close.
+    let (mut rig, ws, items) = start();
+    let m = ws.model();
+    let lesson = |mode: Mode, name: &str| Lesson { title: "Canvas navigation".into(), mode, intro: None, instructions: "Bring the view back to the centre.".into(), status: "Waiting.".into(), can_perform: true, next_page: None, can_retry: false, closed_summary: None, target: Some(Target { role: Role::Button, name: name.into() }), practice: true, samples: vec![55, 56] };
+    // What only navigates says so in its region; bringing Sands here does not navigate.
+    let flags = |rig: &mut Rig, name: &str| {
+        let n = rig.find(Role::Button, name);
+        let r = rig.d.node_rect(n).expect("laid out");
+        rig.d.hit([r[0] + r[2] * 0.5, r[1] + r[3] * 0.5]).map(|h| h.4).expect("its region")
+    };
+    rig.w().set(m.lesson, Some(lesson(Mode::Free, "Recenter")));
+    rig.pump();
+    assert_eq!(rig.gate, None, "Free gates nothing");
+    for name in ["Recenter", "Zoom in", "Zoom out", toolbar::RESET_ZOOM, toolbar::EDIT_OFF] {
+        assert_ne!(flags(&mut rig, name) & lince_wire::hit_flags::NAVIGATE, 0, "{name} navigates");
+    }
+    assert_eq!(flags(&mut rig, "Bring Sands here") & lince_wire::hit_flags::NAVIGATE, 0);
+    let recenter = rig.find(Role::Button, "Recenter");
+    rig.w().set(m.lesson, Some(lesson(Mode::Assisted, "Recenter")));
+    rig.pump();
+    let held = Some(vec![(items.toolbar, Some(lince_wire::NodeRef(recenter))), (items.tutorial, None), (55, None), (56, None)]);
+    assert_eq!(rig.gate, held, "the target, the card and the samples");
+    let sent = rig.gates_sent;
+    // A new status line changes nothing the Stage enforces: not sent again.
+    rig.w().set(m.lesson, Some(Lesson { status: "Still waiting.".into(), ..lesson(Mode::Assisted, "Recenter") }));
+    rig.pump();
+    assert_eq!(rig.gates_sent, sent);
+    // Missing (TU23), off the practice workspace, after Close: lifted at once (TU28).
+    rig.w().set(m.lesson, Some(lesson(Mode::Assisted, "Fly away")));
+    rig.pump();
+    assert_eq!(rig.gate, None);
+    rig.w().set(m.lesson, Some(lesson(Mode::Assisted, "Recenter")));
+    rig.pump();
+    assert_eq!(rig.gate, held);
+    rig.w().set(m.lesson, Some(Lesson { practice: false, ..lesson(Mode::Assisted, "Recenter") }));
+    rig.pump();
+    assert_eq!(rig.gate, None);
+    rig.w().set(m.lesson, Some(lesson(Mode::Assisted, "Recenter")));
+    rig.pump();
+    assert_eq!(rig.gate, held);
+    rig.w().set(m.lesson, Some(Lesson { closed_summary: Some("Practice stopped.".into()), ..lesson(Mode::Assisted, "Recenter") }));
+    rig.pump();
+    assert_eq!(rig.gate, None);
+    rig.w().set(m.lesson, None);
+    rig.pump();
+    assert_eq!(rig.gate, None);
+}
+
+#[test]
 fn tu_a_target_in_a_scrolling_panel_is_brought_into_view() {
     // TU14: when the cut-out first appears, the panels around the target scroll it into view. On
     // a short output the General page's last control lies below the panel's fold.
@@ -118,6 +199,29 @@ fn tu_a_target_in_a_scrolling_panel_is_brought_into_view() {
     rig.pump();
     assert!(rig.d.visible(target), "scrolled into view");
     assert!(rig.cut_out.is_some(), "and cut out");
+}
+
+#[test]
+fn ov_four_fingers_up_close_overview() {
+    // The Stage's CLOSE_OVERVIEW (four fingers up, or its binding; stage DS-56) closes an open
+    // Overview and gives the keyboard back; with Overview closed it does nothing.
+    let (mut rig, ws, items) = start();
+    let close = |rig: &mut Rig| {
+        rig.d.send(lince_wire::UiEvent::Command { seq: 900, item: None, command: lince_wire::screen::command::CLOSE_OVERVIEW });
+        rig.pump();
+    };
+    close(&mut rig);
+    assert!(!rig.shown(items.overview) && !rig.modal.contains(&items.overview));
+    ws.open_overview(rig.w(), items.overview);
+    rig.pump();
+    assert!(rig.shown(items.overview) && rig.modal.contains(&items.overview));
+    close(&mut rig);
+    assert!(!rig.shown(items.overview), "closed");
+    assert!(!rig.modal.contains(&items.overview), "and no longer modal");
+    // Escape after the command finds nothing to close; opening again works.
+    ws.open_overview(rig.w(), items.overview);
+    rig.pump();
+    assert!(rig.shown(items.overview));
 }
 
 #[test]

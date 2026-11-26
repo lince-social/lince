@@ -248,6 +248,19 @@ impl Workspace {
         if n.is_none() {
             st.scrolled.set(None);
         }
+        // Assisted's gating (TU26–TU28): while the step waits in Assisted on the practice
+        // workspace and its target is found exactly once, only the target, the tutorial's card
+        // and the lesson's samples take input, beside what only navigates; lifted at once when
+        // the target is missing or doubled, in Free, after Close and off the practice workspace.
+        // Content tells the Stage only when the list changes.
+        let samples = n.and_then(|_| w.with(self.shared.model.lesson, |l| l.as_ref().filter(|l| l.mode == tutorial::Mode::Assisted && l.closed_summary.is_none()).map(|l| l.samples.clone())));
+        let allow = n.zip(samples).map(|(n, samples)| {
+            let mut allow = vec![(w.rows.item[n as usize], Some(n))];
+            allow.extend(self.shared.declared.borrow().iter().filter(|(k, _, _)| *k == Kind::Tutorial).map(|&(_, i, _)| (i, None)));
+            allow.extend(samples.into_iter().map(|s| (s, None)));
+            allow
+        });
+        w.gate(allow);
     }
 
     /// Asks the declared deletion dialog about `items` (the Stage's gathered selection, the store's
@@ -351,6 +364,18 @@ impl Workspace {
         w.on_command(command::OPEN_OVERVIEW, Rc::new(move |w: &mut World, item, _seq| {
             if let Some(o) = item.or_else(|| ws.first(|k| matches!(k, Kind::Overview { .. }))) {
                 ws.open_overview(w, o);
+            }
+        }));
+        // Four fingers up, or the command bound to it (stage DS-56): Overview closes — the one
+        // named, else every one open.
+        let ws = self.clone();
+        w.on_command(command::CLOSE_OVERVIEW, Rc::new(move |w: &mut World, item, _seq| {
+            let all: Vec<ItemId> = match item {
+                Some(o) => vec![o],
+                None => ws.shared.declared.borrow().iter().filter(|(k, _, _)| matches!(k, Kind::Overview { .. })).map(|&(_, i, _)| i).collect(),
+            };
+            for o in all {
+                ws.close_overview(w, o);
             }
         }));
     }
@@ -510,6 +535,12 @@ impl Workspace {
     pub fn open_overview(&self, w: &mut World, item: ItemId) {
         let st = self.shared.overview(w, item);
         overview::open(w, &st);
+    }
+
+    /// Closes Overview `item` if it is open (the Stage's `CLOSE_OVERVIEW` command, stage DS-56).
+    pub fn close_overview(&self, w: &mut World, item: ItemId) {
+        let st = self.shared.overview(w, item);
+        overview::close(w, &st);
     }
 
     /// The tutorial's cut-out over control `n` (or none): the Stage dims the output that shows it

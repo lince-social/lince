@@ -56,6 +56,10 @@ pub const COMMANDS: [(&str, &str, Tab); 4] = [
     ("/park", "Open Park status and controls", Tab::Park),
 ];
 
+/// The palette's practice rows: `/help/practice/<page>` starts that handbook page's lesson in
+/// Free (`TutorialOp::Start`; TU1), one row per page the Program lists (`Model::lesson_pages`).
+pub const PRACTICE: &str = "/help/practice/";
+
 /// A desktop command the palette lists after its own (OP14–OP16), from the shortcut table.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CommandRow {
@@ -131,9 +135,10 @@ pub fn catalogue(w: &mut World, sub: SubId) -> Catalogue {
 }
 
 /// The suggestions for `text` (OP13–OP17): up to six Records whose slug starts with the prefix
-/// after `@` (case-sensitive, in slug order), or the palette's commands, the Stage's, then the
-/// desktop commands whose path starts with the text after `/`; nothing for other text.
-pub fn suggest(text: &str, cat: &Catalogue, commands: &[CommandRow]) -> Vec<Suggestion> {
+/// after `@` (case-sensitive, in slug order), or the palette's commands, the Stage's, the desktop
+/// commands, then the lessons' practice rows whose path starts with the text after `/`; nothing
+/// for other text.
+pub fn suggest(text: &str, cat: &Catalogue, commands: &[CommandRow], pages: &[crate::tutorial::LessonPage]) -> Vec<Suggestion> {
     let t = text.trim();
     if let Some(prefix) = t.strip_prefix('@') {
         let start = cat.partition_point(|e| &*e.0 < prefix);
@@ -142,9 +147,11 @@ pub fn suggest(text: &str, cat: &Catalogue, commands: &[CommandRow]) -> Vec<Sugg
     if t.starts_with('/') {
         let own = COMMANDS.iter().filter(|(p, _, _)| p.starts_with(t)).map(|(p, d, _)| Suggestion { text: Arc::from(*p), row: format!("{p} — {d}").into() });
         let stage = STAGE_COMMANDS.iter().filter(|(p, ..)| p.starts_with(t)).map(|(p, d, b, _)| Suggestion { text: Arc::from(*p), row: format!("{p} — {d} · {b}").into() });
-        // A desktop command the Stage runs itself is listed once.
-        let desk = commands.iter().filter(|c| c.path.starts_with(t) && !STAGE_COMMANDS.iter().any(|s| *s.0 == *c.path)).map(|c| Suggestion { text: c.path.clone(), row: format!("{} — {} · {}", c.path, c.label, c.binding).into() });
-        return own.chain(stage).chain(desk).collect();
+        // A desktop command the Stage runs itself is listed once, and so is a practice row the
+        // Program still lists as a command.
+        let desk = commands.iter().filter(|c| c.path.starts_with(t) && !STAGE_COMMANDS.iter().any(|s| *s.0 == *c.path) && (pages.is_empty() || !c.path.starts_with(PRACTICE))).map(|c| Suggestion { text: c.path.clone(), row: format!("{} — {} · {}", c.path, c.label, c.binding).into() });
+        let practice = pages.iter().map(|p| (format!("{PRACTICE}{}", p.page), p)).filter(|(path, _)| path.starts_with(t)).map(|(path, p)| Suggestion { row: format!("{path} — Practice: {}", p.title).into(), text: path.into() });
+        return own.chain(stage).chain(desk).chain(practice).collect();
     }
     Vec::new()
 }
@@ -212,7 +219,8 @@ pub fn palette(model: Rc<Model>, panel: Rc<PanelState>, st: Rc<PaletteState>) ->
             let t = w.read(text);
             let c = w.read(cat);
             let cmds = w.get(m.commands);
-            suggest(&t, &c, &cmds)
+            let pages = w.get(m.lesson_pages);
+            suggest(&t, &c, &cmds, &pages)
         });
         // A new text clears the message and puts the highlight back on the first row; a new
         // catalogue keeps the highlighted suggestion where it still is (OP20, OP31).
@@ -345,6 +353,14 @@ fn enter(w: &mut World, st: &Rc<PaletteState>, m: &Model, panel: &PanelState, ca
     if let Some(&(_, _, _, id)) = STAGE_COMMANDS.iter().find(|(p, ..)| *p == t) {
         close(w, st);
         w.stage_command(id);
+        return;
+    }
+    // A practice row starts that page's lesson in Free (TU1); the card switches the mode.
+    if let Some(page) = t.strip_prefix(PRACTICE)
+        && w.with(m.lesson_pages, |p| p.iter().any(|p| *p.page == *page))
+    {
+        close(w, st);
+        m.push(Op::Tutorial(crate::tutorial::TutorialOp::Start { page: page.into(), mode: crate::tutorial::Mode::Free }));
         return;
     }
     if t.starts_with('/') {

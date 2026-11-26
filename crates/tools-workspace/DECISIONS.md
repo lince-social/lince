@@ -299,12 +299,48 @@ between possible readings.
   a pooled row cannot hold the keyboard, so the list does; the rows stay buttons named by their
   text for a press and for the test protocol. Up and Down stop at the ends instead of wrapping.
 
+- **EL-43 — Assisted's gate is sent from the target's tracking** (TU26–TU28; Content's C-105,
+  stage DS-52; made by Content under main's one-off, round 6). `Workspace::track_target`, which
+  already finds the step's target at the end of every turn in which something ran, sends
+  `World::gate`: while the lesson is in Assisted, on the practice workspace (`Lesson::practice`),
+  not closed, and its target is found exactly once, the list is the target (its element and
+  control), every declared tutorial card (whole) and `Lesson::samples` (whole); otherwise `None`.
+  Content sends the Stage a list only when it changes, so a new status line or an unchanged
+  target costs nothing. **What only navigates** carries `World::set_navigates`: the toolbar's Edit
+  toggle, Recenter, Zoom out, Zoom in, the percentage (Reset zoom) and "More controls"; the edit
+  panel's tabs and its "Close edit mode". "Bring Sands here" moves Sands, so it does not navigate;
+  Tiling changes the arrangement, so neither does it.
+- **EL-44 — A lesson starts from the interface** (TU1, TU11; queue item 3, agreed with the
+  Program). `TutorialOp::Start { page: Arc<str>, mode: Mode }`; the Program resolves the page (an
+  authored start, a lesson's subject, a step) and discards a running lesson first (TU2). The pages
+  come from `Model::lesson_pages: Vec<LessonPage { page, title }>` (the Program's handbook order).
+  **Where it starts:** the card's "Start another page" pane (TU11: its name, the warning, then one
+  button per page in a virtual list of at most 120 px, so 40 pages build about ten rows), keeping
+  the running lesson's mode; and the palette's practice rows, `palette::PRACTICE`
+  (`/help/practice/<page>`, "Practice: {title}", after the desktop commands), which start in Free
+  (the card switches the mode, TU25). **Gap filled (no handbook reader in the new core):** the
+  palette stands in for TU1's page buttons. **Transition:** Enter on a practice path pushes
+  `Start` only for a page in `lesson_pages`, else it falls through to the Program's interim
+  `RunCommand` rows of the same paths, which the suggestions skip once `lesson_pages` is set.
+- **EL-45 — Four fingers up close Overview** (stage DS-56). `on_command(CLOSE_OVERVIEW)` closes
+  the Overview it names, else every one open (`Workspace::close_overview`); Overview remembers
+  whether it is open (`OverviewState::is_open`), so a close while closed sends nothing (no
+  `Dismiss` that would move the keyboard).
+- **EL-46 — Programs not responding** (main's request; shape agreed with the Compositor and the
+  Program). `Model::not_responding: Signal<Vec<WindowId>>`, the sorted Stage window ids the glue's
+  `WindowList::connect_not_responding` gives, set by the Program through its poster. Closing such a
+  window (`World::close_windows`) ends its program (the Compositor's W-09). What shows it is in
+  "What remains".
+
 ## What remains
 
 In the order of the two hand-offs (`HANDOFF.md` here and in `crates/controls/`):
 
-1. Free/Assisted gating (TU26–TU28: queued with the Stage, Content and the Program for the next
-   shell round); the summary's paths and stopping state (the Program's).
+1. Free/Assisted gating: done (EL-43, C-105); the operation-to-control table that fills
+   `Lesson::target` and the samples are the Program's next slice. Not responding (EL-46): the
+   panel's "(not responding)" beside a selected window, the deletion dialog's line, and a notice
+   element pinned to the screen with "Wait" and "End program"; anchoring the notice to the window
+   needs a Stage request for an element placed against a window.
 2. The Program's integration: the model fed, the remaining `Op`s translated, the command table
    (EL-25), the picker's `Folders`.
 3. The picker: a name field for a new file once the Backend grants create-only paths; a location

@@ -119,8 +119,11 @@ pub struct PanelState {
     /// The shortcut editor's draft and state (the Shortcuts page).
     pub editor: Rc<crate::shortcuts::EditorState>,
     /// Asks the deletion confirmation about these items (set by `Workspace::install`).
-    pub asker: RefCell<Option<Rc<dyn Fn(&mut World, Vec<ItemId>)>>>,
+    pub asker: RefCell<Option<Asker>>,
 }
+
+/// What asks the deletion confirmation about items (the panel's Remove, CF2).
+pub type Asker = Rc<dyn Fn(&mut World, Vec<ItemId>)>;
 
 impl PanelState {
     pub fn new(w: &mut World) -> PanelState {
@@ -166,6 +169,7 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>) -> Builde
         w.semantics(title, Semantics { role: Role::Label, name: Some("Edit".into()), ..Default::default() });
         let close = w.label(head, LayoutStyle::default().pad(4.0), look::text(18.0, INK), "×");
         look::make_button(w, close, Some("Close edit mode".into()), |w| w.set_edit_mode(false));
+        w.set_navigates(close, true);
         // The tabs: every name shown, in rows of three, so all are reachable on a narrow output.
         let strip = w.node(frame, NodeKind::Box, LayoutStyle { dir: Dir::Grid { cols: 3 }, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
         w.semantics(strip, Semantics { role: Role::Group, name: Some("Edit panel tabs".into()), ..Default::default() });
@@ -175,6 +179,8 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>) -> Builde
             w.label(b, LayoutStyle::default(), look::text(SMALL, INK), t.caption());
             let s = st.clone();
             look::make_button(w, b, Some(t.name().into()), move |w| w.set(s.tab, t));
+            // A tab only navigates: usable while the tutorial gates the rest (TU26).
+            w.set_navigates(b, true);
             let tab = st.tab;
             w.effect(move |w| {
                 let on = w.get(tab) == t;

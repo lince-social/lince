@@ -47,11 +47,18 @@ pub struct OverviewState {
     pub item: Cell<ItemId>,
     /// Per card: its title button, then its item buttons left to right.
     stops: RefCell<Vec<Vec<NodeIdx>>>,
+    /// Shown, between [`open`] and [`close`].
+    open: Cell<bool>,
 }
 
 impl OverviewState {
     pub fn new() -> OverviewState {
-        OverviewState { item: Cell::new(0), stops: RefCell::new(Vec::new()) }
+        OverviewState { item: Cell::new(0), stops: RefCell::new(Vec::new()), open: Cell::new(false) }
+    }
+
+    /// Whether Overview is shown.
+    pub fn is_open(&self) -> bool {
+        self.open.get()
     }
 }
 
@@ -65,12 +72,18 @@ impl Default for OverviewState {
 /// that workspace's title (OV18).
 pub fn open(w: &mut World, st: &OverviewState) {
     let item = st.item.get();
+    st.open.set(true);
     w.set_visible(item, Visible::Shown(true));
     w.modal(item, true);
     w.build_item(item);
 }
 
+/// Closes Overview, if it is open: the Stage hides it and gives the keyboard back (Escape, OV5;
+/// four fingers up, the Stage's `CLOSE_OVERVIEW`, DS-56).
 pub fn close(w: &mut World, st: &OverviewState) {
+    if !st.open.replace(false) {
+        return;
+    }
     let item = st.item.get();
     w.modal(item, false);
     w.dismiss(item);

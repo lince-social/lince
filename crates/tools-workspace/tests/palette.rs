@@ -8,6 +8,7 @@ use common::{receipt, row, snapshot, Rig};
 use lince_tools_workspace::edit::Tab;
 use lince_tools_workspace::palette::{self, CommandRow, EXACT, FIELD_NAME, LOADING, NO_MATCHES, SETTING};
 use lince_tools_workspace::model::Op;
+use lince_tools_workspace::tutorial::{LessonPage, Mode, TutorialOp};
 use lince_tools_workspace::{Env, Workspace};
 use lince_content::bus::Value;
 use lince_content::reactive::RtExt;
@@ -187,6 +188,30 @@ fn op_commands_open_the_edit_panel_or_run_and_escape_closes() {
     rig.pump();
     rig.press(keysym::ESCAPE);
     assert!(!rig.shown(items.palette));
+}
+
+#[test]
+fn op_practice_rows_start_a_lesson_in_free() {
+    // TU1 from the palette: one row per handbook page the Program lists; Enter on one starts its
+    // lesson in Free. The Program's interim rows of the same paths are listed once.
+    let (mut rig, ws, items) = start();
+    let m = ws.model();
+    rig.w().set(m.commands, vec![CommandRow { path: "/help/practice/areas".into(), label: "Practice: Areas".into(), binding: "Unbound".into(), scope: "Interface".into(), unavailable: None }]);
+    rig.w().set(m.lesson_pages, vec![LessonPage { page: "areas".into(), title: "Areas of influence".into() }, LessonPage { page: "canvas".into(), title: "Canvas navigation".into() }]);
+    ws.open_palette(rig.w(), items.palette);
+    rig.pump();
+    rig.set_value(Role::TextInput, FIELD_NAME, palette::PRACTICE);
+    assert_eq!(rows(&rig), ["› /help/practice/areas — Practice: Areas of influence", "/help/practice/canvas — Practice: Canvas navigation"], "the first highlighted; the interim command listed once");
+    let f = rig.find(Role::TextInput, FIELD_NAME);
+    rig.set_value(Role::TextInput, FIELD_NAME, "/help/practice/nowhere");
+    rig.focus(f);
+    rig.press(keysym::RETURN);
+    assert_eq!(status(&rig), EXACT);
+    rig.set_value(Role::TextInput, FIELD_NAME, "/help/practice/canvas");
+    rig.focus(f);
+    rig.press(keysym::RETURN);
+    assert_eq!(m.take_ops(), [Op::Tutorial(TutorialOp::Start { page: "canvas".into(), mode: Mode::Free })]);
+    assert!(!rig.shown(items.palette), "closed");
 }
 
 #[test]

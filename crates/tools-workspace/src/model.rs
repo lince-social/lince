@@ -213,6 +213,11 @@ pub struct Model {
     /// Every program window and its title, as the Program keeps it from the window list (on map,
     /// unmap and a title change): what the panel and the deletion dialog call a window.
     pub windows: Signal<Vec<(WindowId, Arc<str>)>>,
+    /// Program windows whose program has not answered a ping for 5 s (the Compositor's W-09), as
+    /// sorted Stage window ids: set by the Program from the glue's window list
+    /// (`WindowList::connect_not_responding`); empty while every program answers. Closing such a
+    /// window (`World::close_windows`) ends its program.
+    pub not_responding: Signal<Vec<WindowId>>,
     /// Why the Stage refused the newest group command (`ShellEvent::CommandRefused`, DS-50), until
     /// the selection changes.
     pub refused: Signal<Option<Arc<str>>>,
@@ -230,6 +235,9 @@ pub struct Model {
     pub bindings: Signal<crate::keys::Bindings>,
     /// The lesson the tutorial's card shows, while one runs.
     pub lesson: Signal<Option<crate::tutorial::Lesson>>,
+    /// The handbook pages a lesson starts from, in the handbook's order (TU1, TU11): the card's
+    /// "Start another page" and the palette's practice rows start them (`TutorialOp::Start`).
+    pub lesson_pages: Signal<Vec<crate::tutorial::LessonPage>>,
     /// The items Overview shows, by workspace id, with their boxes in the preview (from the Stage).
     pub overview_items: Signal<Vec<(u32, crate::overview::OverviewItem)>>,
     ops: RefCell<Vec<Op>>,
@@ -252,6 +260,7 @@ impl Model {
             selection: w.signal(Vec::new()),
             selection_windows: w.signal(Vec::new()),
             windows: w.signal(Vec::new()),
+            not_responding: w.signal(Vec::new()),
             refused: w.signal(None),
             store: w.signal(Vec::new()),
             placed: w.signal(Vec::new()),
@@ -261,6 +270,7 @@ impl Model {
             command_table: w.signal(Vec::new()),
             bindings: w.signal(crate::keys::Bindings::default()),
             lesson: w.signal(None),
+            lesson_pages: w.signal(Vec::new()),
             overview_items: w.signal(Vec::new()),
             ops: RefCell::new(Vec::new()),
         })

@@ -7,11 +7,12 @@
 //! the Stage's (`World::highlight`, stage DS-41), and so is `Ctrl+Shift+Escape`, caught in
 //! the session scope before anything else can take it.
 
-use lince_controls::look::{self, BODY, INK, MUTED, SMALL};
+use lince_controls::look::{self, ACCENT, BODY, INK, MUTED, SMALL};
 use crate::model::{Model, Op};
+use lince_content::list::{ListDef, RowBuilder};
 use lince_content::reactive::{RtExt, Signal};
-use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{LayoutStyle, Sizing, Visual};
+use lince_content::rows::{Action, Live, NodeIdx, NodeKind, Role, Semantics};
+use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::vocab::ItemId;
 use lince_content::world::{BodyHit, Builder, World};
 use std::rc::Rc;
@@ -92,6 +93,23 @@ pub enum Mode {
     Assisted,
 }
 
+/// A handbook page a lesson starts from (TU1, TU11), as the Program lists them in the
+/// handbook's order: the card's "Start another page" pane and the palette's practice rows.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LessonPage {
+    /// The page's slug: an authored start, a lesson's subject or one of its steps.
+    pub page: Arc<str>,
+    pub title: Arc<str>,
+}
+
+/// The "Start another page" pane's name, and what it says before its pages (TU11).
+pub const START_ANOTHER: &str = "Start another page";
+pub const START_WARNING: &str = "Starting another page discards this disposable example. To retain it, Close and choose Keep first.";
+/// The pane's list holds at most this much of the card's height (TU11), one row of
+/// [`PAGE_ROW_H`] per page; only the rows in view exist.
+pub const PAGES_MAX_H: f32 = 120.0;
+pub const PAGE_ROW_H: f32 = 26.0;
+
 /// What the card shows, set by the Program.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Lesson {
@@ -124,6 +142,10 @@ pub struct Lesson {
 /// What the user chose on the card.
 #[derive(Clone, Debug, PartialEq)]
 pub enum TutorialOp {
+    /// Start the lesson at handbook page `page` in `mode` (TU1, TU11: the card's "Start another
+    /// page", keeping the running lesson's mode; the palette's practice rows, in Free). A running
+    /// lesson is discarded first (TU2); the Program resolves the page.
+    Start { page: Arc<str>, mode: Mode },
     Mode(Mode),
     Close,
     Perform,
@@ -195,6 +217,48 @@ pub fn card(model: Rc<Model>, found: Signal<Found>) -> Builder {
             if l.can_retry {
                 look::button(w, row, "Retry", op(&m, TutorialOp::Retry));
             }
+            let pages = w.get(m.lesson_pages);
+            if !pages.is_empty() {
+                start_another(w, card, &m, Rc::new(pages), l.mode);
+            }
         });
     })
+}
+
+/// The "Start another page" pane (TU11): its name and warning, then one button per handbook page
+/// in a list of at most [`PAGES_MAX_H`] that builds only the rows in view; a page starts in the
+/// running lesson's mode (TU11: "Continue and Start another page keep the current mode").
+fn start_another(w: &mut World, card: NodeIdx, m: &Rc<Model>, pages: Rc<Vec<LessonPage>>, mode: Mode) {
+    let pane = w.node(card, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+    w.semantics(pane, Semantics { role: Role::Group, name: Some(START_ANOTHER.into()), ..Default::default() });
+    look::label(w, pane, SMALL, INK, START_ANOTHER);
+    look::paragraph(w, pane, SMALL, MUTED, START_WARNING);
+    let (p, m) = (pages.clone(), m.clone());
+    let build: RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index: Signal<u32>| {
+        let row = w.owner_node(list, NodeKind::Box, LayoutStyle { padding: [4.0, 0.0, 4.0, 0.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(PAGE_ROW_H)).align(Align::Start, Align::Centre) }, Visual::NONE);
+        let label = w.label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, ACCENT), "");
+        // One computation per row: each time it shows another page.
+        let p2 = p.clone();
+        w.effect(move |w| {
+            let i = w.get(index) as usize;
+            w.untrack(|w| {
+                let title = p2.get(i).map_or_else(|| Arc::from(""), |pg| pg.title.clone());
+                w.set_text(label, title.clone());
+                w.semantics(row, Semantics { role: Role::Button, name: Some(title), set: Some((i as u32 + 1, p2.len() as u32)), ..Default::default() });
+            });
+        });
+        let (p3, m2) = (p.clone(), m.clone());
+        w.on_click(row, Action::Fn(Rc::new(move |w: &mut World, _n: NodeIdx| {
+            let i = w.peek(index).unwrap_or(0) as usize;
+            if let Some(pg) = p3.get(i) {
+                m2.push(Op::Tutorial(TutorialOp::Start { page: pg.page.clone(), mode }));
+            }
+        })));
+        w.rows.handlers.entry(row).or_default().focusable = true;
+        row
+    });
+    let n = pages.len();
+    let h = (n as f32 * PAGE_ROW_H).min(PAGES_MAX_H);
+    let list = w.list(pane, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(h)), Visual::NONE, ListDef { count: n as u32, row_h: PAGE_ROW_H, estimate: None }, build);
+    w.semantics(list, Semantics { role: Role::List, name: Some("Handbook pages".into()), ..Default::default() });
 }

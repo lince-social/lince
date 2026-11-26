@@ -541,7 +541,7 @@ impl Surfaces {
         self.surfaces.get(&surface).map(|s| s.slot)
     }
 
-    fn alloc_slot(&mut self) -> Option<u32> {
+    pub(crate) fn alloc_slot(&mut self) -> Option<u32> {
         if let Some(s) = self.free_slots.pop() {
             return Some(s);
         }
@@ -551,6 +551,12 @@ impl Surfaces {
             self.next_slot += 1;
             self.next_slot - 1
         })
+    }
+
+    /// Gives a slot back once no frame reads its record (a Stage-owned record: a flat splat image's,
+    /// DW-11).
+    pub(crate) fn release_slot(&mut self, slot: u32) {
+        self.free_slots.push(slot);
     }
 
     /// A surface's shown dmabuf texture changed from `old` to `new`: `foreign` (the textures every

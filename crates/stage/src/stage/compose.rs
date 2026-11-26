@@ -1471,7 +1471,9 @@ impl<H: Host> Stage<H> {
         let windows = &self.surfaces.windows;
         let window = |w: u32| windows.get(w as usize).filter(|w| w.mapped).map(|w| (w.chunk, w.bounds));
         self.lists[vi as usize].contiguous_runs = self.spatial.view(vi).is_some();
-        self.lists[vi as usize].build(vi, &view.visible, &self.shell.placements, ws, &mut self.items, &window);
+        let spatial = &self.spatial;
+        let stage_row = |row: Row| super::spatial::flat_prims(spatial, vi, row);
+        self.lists[vi as usize].build(vi, &view.visible, &self.shell.placements, ws, &mut self.items, &window, &stage_row);
         self.counters.list_rebuilds += 1;
         let visible = std::mem::take(&mut self.shell.views[vi as usize].visible);
         self.note_window_visibility(vi, &visible);
@@ -1872,7 +1874,6 @@ impl<H: Host> Stage<H> {
             if let Some(cmds) = draws
                 && !clip.is_empty()
                 && pieces_around(clip, &holes[k][..hole_count[k]], &mut pieces) == 0
-                && super::spatial::flat_splat_blits(spatial, vf.id, clip).is_empty()
             {
                 let frame = FastFrame { target: &target, load: if region.is_full() { LoadKind::Discard } else { LoadKind::Load }, textures: &foreign, scissor: clip, viewport: vf.target, view: &vf.gpu, cmds };
                 let took = enc.fast(&frame);
@@ -1923,15 +1924,6 @@ impl<H: Host> Stage<H> {
                             enc.set_scissor(*p);
                             enc.draw_grid(&vf.grid);
                         }
-                    }
-                    // Splat clouds as cached images over the grid (C9.5; DW-3: a backdrop for now).
-                    let blits = super::spatial::flat_splat_blits(spatial, vf.id, clip);
-                    for &(tex, scissor, rect) in &blits {
-                        enc.set_scissor(scissor);
-                        enc.blit(tex, rect, [1.0, 1.0]);
-                    }
-                    if !blits.is_empty() {
-                        enc.set_scissor(clip);
                     }
                     let cmds = match filtered_at[k] {
                         Some(at) => &cmd_scratch[at..at + staged[k].2 as usize],

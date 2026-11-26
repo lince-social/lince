@@ -8,11 +8,16 @@
 //!       filtered to it (no sort), tiles by footprint
 //!   the last tile drawn by a submitted frame? → the images swap; the view is damaged
 //! record (record_flat, inside record_world): the cloud's chunks, then as many tiles as fit
-//! output pass: the image as one quad over its region, above the grid (DW-3: a backdrop)
+//! output pass: the image as a Surface prim at the cloud placement's stacking rank (DW-11): a
+//! Stage surface slot names the image, a prim in the Stage's arena covers its region, and the
+//! placement's box is the cloud's footprint (its cull, hits and outlines)
 //! ```
 
 use super::{JobKind, NO_SLOT, SplatJob, Spatial, splat_log};
-use crate::geom::{DRect, IRect};
+use crate::geom::Rect;
+use crate::scene::alloc::ArenaRange;
+use crate::scene::types::{Kind, Prim, SurfaceGpu, prim_flags};
+use crate::shell::placements::Row;
 use crate::gpu::world::flat::{FlatDraw, FlatImageGpu};
 use crate::host::Host;
 use crate::stage::Stage;
@@ -70,14 +75,21 @@ struct Refresh {
     pending: Option<(u64, usize)>,
 }
 
-/// One cloud shown in one flat view.
+/// One cloud shown in one flat view, at the stacking rank of its placement `row` (DW-11).
 pub(crate) struct FlatLayer {
     pub(crate) view: u32,
     pub(crate) world: usize,
     pub(crate) cloud: usize,
-    /// The image on screen, its region, its scale; and its device rectangle this frame.
+    row: Row,
+    /// The image on screen, its region, its scale.
     front: Option<(FlatImageGpu, [f64; 4], f64)>,
-    front_rect: Option<IRect>,
+    /// The surface slot that names the front image, and the prim over its region (local to the
+    /// row's frame) with its bounds.
+    slot: Option<u32>,
+    prims: ArenaRange,
+    prim_bounds: Rect,
+    /// The footprint's half extents last given to the row's box.
+    foot_half: [f32; 2],
     refresh: Option<Refresh>,
     /// The scale this view had last frame, and since when.
     scale: f64,
@@ -105,17 +117,20 @@ fn inside(inner: [f64; 4], outer: [f64; 4]) -> bool {
 
 impl<H: Host> Stage<H> {
     /// Shows splat cloud `cloud` of world `world` in flat view `view` as a cached top-down image
-    /// (C9.5). Its statistics, for measurements; `None` for an unknown cloud or a spatial view.
-    pub fn show_splats_flat(&mut self, view: u32, world: usize, cloud: usize) -> Option<Arc<FlatSplatStats>> {
+    /// (C9.5), at the stacking rank of placement `item` (DW-11: a cloud among cards stacks like
+    /// them; the item's box becomes the cloud's footprint). Its statistics, for measurements;
+    /// `None` for an unknown cloud or item, or a spatial view.
+    pub fn show_splats_flat(&mut self, view: u32, world: usize, cloud: usize, item: lince_wire::ItemId) -> Option<Arc<FlatSplatStats>> {
         if self.spatial.view(view).is_some() || self.spatial.worlds.get(world).is_none_or(|w| w.clouds.get(cloud).is_none()) {
             return None;
         }
+        let row = self.item_row(item)?;
         if let Some(f) = self.spatial.flat.iter().find(|f| f.view == view && f.world == world && f.cloud == cloud) {
             // Already shown (its images may be in flight: the layer stays).
             return Some(f.stats.clone());
         }
         let stats = Arc::new(FlatSplatStats::default());
-        self.spatial.flat.push(FlatLayer { view, world, cloud, front: None, front_rect: None, refresh: None, scale: 0.0, scale_since: 0, in_flight: None, generation: 0, refine: false, retired: Vec::new(), stats: stats.clone() });
+        self.spatial.flat.push(FlatLayer { view, world, cloud, row, front: None, slot: None, prims: ArenaRange::EMPTY, prim_bounds: Rect::EMPTY, foot_half: [0.0; 2], refresh: None, scale: 0.0, scale_since: 0, in_flight: None, generation: 0, refine: false, retired: Vec::new(), stats: stats.clone() });
         if let Some(o) = self.shell.views.get(view as usize).map(|v| v.output as usize) {
             self.outputs[o].damage.add_full();
             self.outputs[o].dirty = true;
@@ -137,11 +152,24 @@ impl<H: Host> Stage<H> {
         let viewport = [rect.x0, rect.y0, rect.x1, rect.y1];
         self.ensure_flat_gpu(vi);
         let (submitted, completed) = (self.serial, self.last_completed);
+        // Slots no frame reads any more go back.
+        let surfaces = &mut self.surfaces;
+        self.spatial.retired_slots.retain(|&(s, slot)| {
+            let keep = s > completed;
+            if !keep {
+                surfaces.release_slot(slot);
+            }
+            keep
+        });
         let Spatial { worlds, flat, worker, .. } = &mut self.spatial;
         let mut damage = false;
         // Texture slots of images that left the screen: dropped below, at the last submitted frame.
         let mut drop_tex: Vec<u32> = Vec::new();
-        for layer in flat.iter_mut().filter(|f| f.view == vi) {
+        // Layers whose image or footprint changed (their prim and the row's box to redo), and
+        // layers whose cloud went (to remove).
+        let mut placed: Vec<(usize, [f32; 2])> = Vec::new();
+        let mut gone: Vec<usize> = Vec::new();
+        for (li, layer) in flat.iter_mut().enumerate().filter(|(_, f)| f.view == vi) {
             layer.retired.retain(|r| r.0 > completed);
             if layer.scale != ppu {
                 layer.scale = ppu;
@@ -177,6 +205,7 @@ impl<H: Host> Stage<H> {
                 }
                 layer.front = Some((image, r.region, r.wanted));
                 damage = true;
+                placed.push((li, layer.foot_half));
             }
             let Some(scene) = worlds.get_mut(layer.world) else {
                 continue;
@@ -184,17 +213,23 @@ impl<H: Host> Stage<H> {
             let Some(cloud) = scene.clouds.get(layer.cloud) else {
                 continue;
             };
-            let Some(pose) = scene.world.get(cloud.object).map(|ob| ob.pose) else {
+            // A cloud whose frame object went (its record cleared): the layer goes with it.
+            let Some(pose) = scene.world.get(cloud.object).filter(|ob| ob.kind == lince_world::world::ObjectKind::Splats).map(|ob| ob.pose) else {
+                gone.push(li);
                 continue;
             };
             // The footprint: the root chunk's sphere (it bounds every splat's quad), on the canvas.
             let root = cloud.cloud.chunk(cloud.cloud.root());
             let (c, r) = (pose.apply(root.centre()), (root.radius * pose.scale.abs().max_element()) as f64);
             let foot = [c.x - r, c.y - r, c.x + r, c.y + r];
-            layer.front_rect = match &layer.front {
-                Some((_, r, _)) if !rotated => Some(view_device_rect(&self.shell.views[vi as usize], *r)),
-                _ => None,
-            };
+            // The row's box covers the footprint about the row's centre.
+            let at = self.shell.placements.resolved.get(layer.row as usize).map_or([c.x, c.y], |p| [p.pos[0], p.pos[1]]);
+            let half = [(foot[0] - at[0]).abs().max((foot[2] - at[0]).abs()) as f32, (foot[1] - at[1]).abs().max((foot[3] - at[1]).abs()) as f32];
+            if half != layer.foot_half && !placed.iter().any(|p| p.0 == li) {
+                placed.push((li, half));
+            } else if let Some(p) = placed.iter_mut().find(|p| p.0 == li) {
+                p.1 = half;
+            }
             // Stale: no image; another scale, steady for a while; or the view left the region.
             let stale = match &layer.front {
                 None => true,
@@ -232,9 +267,104 @@ impl<H: Host> Stage<H> {
                 vk.bindings.textures.drop_texture(tex, submitted);
             }
         }
+        for (li, half) in placed {
+            self.place_flat_layer(li, half);
+        }
+        for li in gone.into_iter().rev() {
+            self.remove_flat_layer(li);
+            damage = true;
+        }
         if damage {
             self.outputs[o].damage.add_full();
             self.outputs[o].dirty = true;
+        }
+    }
+
+    /// Flat layer `li`'s row box becomes the cloud's footprint (half extents `half` about its
+    /// centre), and its front image is named by its surface slot and drawn by one Surface prim over
+    /// the image's region, in the row's frame (DW-11).
+    fn place_flat_layer(&mut self, li: usize, half: [f32; 2]) {
+        let Some(layer) = self.spatial.flat.get(li) else {
+            return;
+        };
+        let row = layer.row;
+        let i = row as usize;
+        if i >= self.shell.placements.half_ext.len() {
+            return;
+        }
+        // The box: the footprint, as a window's box is its size (`set_window_tree`).
+        if layer.foot_half != half {
+            let pl = &mut self.shell.placements;
+            pl.half_ext[i] = [half[0], half[1], 0.0];
+            pl.refresh_bounds(row);
+            self.tables.roots.write(row, self.shell.placements.root(row));
+            let ws = self.shell.placements.workspace[i];
+            self.shell.mark_placements_changed(ws);
+        }
+        let slot = match self.spatial.flat[li].slot.or_else(|| self.surfaces.alloc_slot()) {
+            Some(s) => s,
+            None => return,
+        };
+        let layer = &mut self.spatial.flat[li];
+        layer.foot_half = half;
+        layer.slot = Some(slot);
+        let Some((image, region, _)) = layer.front.as_ref() else {
+            return;
+        };
+        // The image names its slot; the prim covers its region in the row's frame (origin the
+        // box's top-left corner, units times the row's scale).
+        self.tables.surfaces.write(slot, SurfaceGpu::new(image.tex, 0, image.size, 1, SurfaceGpu::UV_IDENTITY));
+        let pose = self.shell.placements.resolved[i];
+        let (origin, _, _) = crate::shell::placements::frame_of(&pose, self.shell.placements.half_ext[i]);
+        let s = f64::from(pose.scale.max(1e-6));
+        let local = [((region[0] - origin[0]) / s) as f32, ((region[1] - origin[1]) / s) as f32, ((region[2] - region[0]) / s) as f32, ((region[3] - region[1]) / s) as f32];
+        let prim = Prim::surface(Kind::Surface, local, slot, 0xFFFF_FFFF, prim_flags::ROOT_DIRECT, row, 0);
+        let range = match self.arena_alloc.alloc(1) {
+            Some(range) if self.arena.write(range.block, range.first, std::slice::from_ref(&prim)).is_ok() => range,
+            Some(range) => {
+                self.arena_alloc.free(range);
+                ArenaRange::EMPTY
+            }
+            None => ArenaRange::EMPTY,
+        };
+        let layer = &mut self.spatial.flat[li];
+        let old = std::mem::replace(&mut layer.prims, range);
+        layer.prim_bounds = Rect::from_xywh(local[0], local[1], local[2], local[3]);
+        if !old.is_empty() {
+            self.retire_stage_range(old);
+        }
+        let ws = self.shell.placements.workspace[i];
+        if let Some(view) = self.shell.views.get_mut(self.spatial.flat[li].view as usize) {
+            view.list_dirty = true;
+        }
+        self.shell.mark_placements_changed(ws);
+    }
+
+    /// Removes flat layer `li` (its cloud went): its prim, slot and images retire past the frames
+    /// that may read them, and its row draws as itself again.
+    fn remove_flat_layer(&mut self, li: usize) {
+        if li >= self.spatial.flat.len() {
+            return;
+        }
+        let mut layer = self.spatial.flat.remove(li);
+        let serial = self.serial;
+        if !layer.prims.is_empty() {
+            self.retire_stage_range(layer.prims);
+        }
+        if let Some(slot) = layer.slot {
+            self.tables.surfaces.write(slot, SurfaceGpu::default());
+            self.spatial.retired_slots.push((serial, slot));
+        }
+        if let super::super::gfx::Gfx::Vulkan(vk) = &mut self.gfx {
+            let front = layer.front.as_ref().map(|f| f.0.tex);
+            let refreshing = layer.refresh.as_ref().and_then(|r| r.image.as_ref()).map(|i| i.tex);
+            for tex in front.into_iter().chain(refreshing) {
+                vk.bindings.textures.drop_texture(tex, serial);
+            }
+        }
+        self.spatial.retired.push((serial, Box::new((layer.front.take(), layer.refresh.take().map(|mut r| (r.image.take(), r.draw.take())), std::mem::take(&mut layer.retired)))));
+        if let Some(view) = self.shell.views.get_mut(layer.view as usize) {
+            view.list_dirty = true;
         }
     }
 
@@ -319,10 +449,6 @@ fn need_view(need: [f64; 4], viewport: [f64; 4]) -> [f64; 4] {
     [need[0].max(viewport[0]), need[1].max(viewport[1]), need[2].min(viewport[2]), need[3].min(viewport[3])]
 }
 
-fn view_device_rect(v: &crate::shell::view::View, r: [f64; 4]) -> IRect {
-    v.device_rect(&DRect { x0: r[0], y0: r[1], x1: r[2], y1: r[3] }, 0)
-}
-
 /// What a frame with refresh tiles adds to the clock's lead (DW-6): half again the tiles' share,
 /// for the estimate's error.
 pub(super) const TILE_HINT_NS: u32 = (TILE_BUDGET_NS * 1.5) as u32;
@@ -344,20 +470,12 @@ pub(super) fn flat_wants_frame(spatial: &Spatial, views: &[u32]) -> bool {
     })
 }
 
-/// The cached images flat view `v` draws over the grid, each as (texture, scissor inside `clip`,
-/// the image's device rectangle).
-pub(crate) fn flat_splat_blits(spatial: &Spatial, v: u32, clip: IRect) -> Vec<(u32, IRect, IRect)> {
-    spatial
-        .flat
-        .iter()
-        .filter(|f| f.view == v)
-        .filter_map(|f| {
-            let (img, _, _) = f.front.as_ref().filter(|i| i.0.readable)?;
-            let rect = f.front_rect?;
-            let scissor = rect.intersect(&clip);
-            (!scissor.is_empty()).then_some((img.tex, scissor, rect))
-        })
-        .collect()
+/// The Stage-encoded prims flat view `v` draws for placement `row` (its cloud's cached image,
+/// DW-11), for the draw list: a readable front image's prim and its bounds in the row's frame.
+pub(crate) fn flat_prims(spatial: &Spatial, v: u32, row: Row) -> Option<(ArenaRange, Rect)> {
+    let f = spatial.flat.iter().find(|f| f.view == v && f.row == row)?;
+    f.front.as_ref().filter(|i| i.0.readable)?;
+    (!f.prims.is_empty()).then_some((f.prims, f.prim_bounds))
 }
 
 /// Record step for flat view `v` (inside `record_world`): its clouds' chunks, then as many tiles

@@ -40,7 +40,9 @@ pub fn run(opts: &Options) -> Result<Value, String> {
         let ws = s.add_workspace();
         let view = s.add_view(0, ws);
         let w = s.add_world(world, meshes);
-        let stats = s.add_splats(w, cloud, frame).and_then(|k| s.show_splats_flat(view, w, k));
+        // The cloud's placement: its stacking rank among the view's items (DW-11).
+        let item = s.add_item(ws, crate::shell::placements::Pose::flat(centre[0], centre[1]), [32.0, 32.0, 0.0], 0, crate::shell::placements::Authority::Authored);
+        let stats = s.add_splats(w, cloud, frame).zip(item).and_then(|(k, item)| s.show_splats_flat(view, w, k, item));
         s.set_camera(view, centre, ZOOM);
         (view, stats)
     })?;

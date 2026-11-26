@@ -95,8 +95,9 @@ fn splats_show_over_the_world_and_hide_behind_it_per_pixel() {
     assert_eq!(report.counters.frames_skipped, 0);
 }
 
-/// A cloud in a flat view (DW-3, C9.5): its cached image shows the splat where the cloud lies, and
-/// a pan moves the image without a refresh.
+/// A cloud in a flat view (DW-3, C9.5): its cached image shows the splat where the cloud lies, at
+/// its placement's stacking rank (DW-11: over the card below it, under the card above it), and a
+/// pan moves the image without a refresh.
 #[test]
 fn a_flat_view_shows_a_cloud_as_a_cached_image_and_pans_it_without_a_refresh() {
     use lince_stage::stage::proto::StageCtl;
@@ -114,7 +115,14 @@ fn a_flat_view_shows_a_cloud_as_a_cached_image_and_pans_it_without_a_refresh() {
         let ws = s.add_workspace();
         let view = s.add_view(0, ws);
         let w = s.add_world(world, meshes);
-        let stats = s.add_splats(w, cloud, frame).and_then(|k| s.show_splats_flat(view, w, k));
+        // A green card below the cloud's placement and a blue one above it, each over a side of the
+        // splat.
+        let flat = |x: f64| lince_stage::shell::placements::Pose::flat(x, 300.0);
+        let authored = lince_stage::shell::placements::Authority::Authored;
+        s.add_item(ws, flat(440.0), [40.0, 40.0, 0.0], 0xFF00_FF00, authored).expect("card below");
+        let item = s.add_item(ws, flat(500.0), [16.0, 16.0, 0.0], 0, authored).expect("the cloud's placement");
+        s.add_item(ws, flat(560.0), [40.0, 40.0, 0.0], 0xFFFF_0000, authored).expect("card above");
+        let stats = s.add_splats(w, cloud, frame).and_then(|k| s.show_splats_flat(view, w, k, item));
         s.set_camera(view, [500.0, 300.0], 1.0);
         (view, stats)
     });
@@ -135,6 +143,12 @@ fn a_flat_view_shows_a_cloud_as_a_cached_image_and_pans_it_without_a_refresh() {
     let img = stage.snapshot(0).unwrap();
     let centre = px(&img, W / 2, H / 2);
     assert!(centre[0] > 200 && centre[1] < 60 && centre[2] < 60, "the splat at the view's centre: {centre:?}");
+    // 30 units left of the splat's centre (0.75 σ), over the green card below: the splat covers it.
+    let over_below = px(&img, W / 2 - 30, H / 2);
+    assert!(over_below[0] > 150 && over_below[0] > over_below[1], "the cloud over the card below it: {over_below:?}");
+    // 30 units right, over the blue card above: the card covers the splat.
+    let under_above = px(&img, W / 2 + 30, H / 2);
+    assert!(near(under_above, [0, 0, 255], 8), "the card above covers the cloud: {under_above:?}");
     // Pan by 100 px (zoom 1): the image moves with the camera, nothing is re-rendered. (A first
     // refresh may have shown an empty cut while the cloud's root was on its way: count from here.)
     let before = stats.refreshes.load(Ordering::Relaxed);

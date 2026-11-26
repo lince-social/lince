@@ -3253,3 +3253,22 @@ The 3D workstream owns `src/stage/spatial.rs`, `src/gpu/world.rs` and the world'
   the caster culls now run whatever the tier (they did for tiers 0–3 already).
   `LINCE_STAGE_SHADOWS_IN_CHOOSE=off` adds the cost after the choice, as before (before-and-after
   runs).
+
+- **DW-11 — A splat cloud's cached flat image is drawn at its placement's stacking rank** (DW-3's
+  follow-up, agreed with render: its `scene/drawlist.rs`, the `build` call in `stage/compose.rs`
+  and `Surfaces::alloc_slot`/`release_slot` in `stage/windows.rs`, exact edits). DW-3 drew the image
+  as one quad above the grid: a cloud was a backdrop under every card. Now `show_splats_flat` names
+  the cloud's placement (`item`), and the image is one Surface prim in the Stage's arena at that
+  row, like a program window: a Stage surface slot whose record names the front image (premultiplied
+  RGBA8, display-referred: no sRGB flag), the prim covering the image's region in the row's frame
+  (origin the box's top-left corner), `DrawList::build`'s `stage_row` lookup pushing it at the row's
+  place in the stacking order (per view: two flat views at two scales show two images). A swap
+  rewrites the record and re-encodes the prim, and damages the view. The row's box becomes the
+  cloud's footprint about its centre (as a window's box is its size), so the view's cull, hits and
+  outlines match where the cloud lies; in 3D a cloud's row has no slab. A layer whose cloud went (its
+  record cleared, DW-9) goes too: its prim, its slot (cleared, given back past its last frame) and
+  its images retire. DW-3's two compose hooks and the fast path's condition on them are gone: a
+  frame that changes only a program window takes the fast path with a cloud on screen. Tested:
+  `world_gpu` (the cloud over the card below its placement, under the card above), on lavapipe with
+  GPU-assisted validation, then with fast_gpu, marks_gpu and partial_redraw on the GPU with the hang
+  watcher (partial_redraw's partial-frame count, 5 of 6, is render's known issue).

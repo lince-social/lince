@@ -50,7 +50,7 @@ mod flat;
 mod install;
 pub use flat::FlatSplatStats;
 pub use install::{WorldCtl, WorldProbe};
-pub(super) use flat::flat_splat_blits;
+pub(super) use flat::flat_prims;
 
 /// The spatial tiers of C9.3: (world scale `s`, splat budget factor, `over` scale, shadow taps,
 /// lights per object).
@@ -547,6 +547,8 @@ pub(crate) struct Spatial {
     retired: Vec<(u64, Box<dyn std::any::Any>)>,
     /// Imported models and clouds by asset id, and the imports worker (DW-9).
     pub(crate) assets: install::Assets,
+    /// Surface slots of removed flat layers, given back once the frame given has completed.
+    pub(crate) retired_slots: Vec<(u64, u32)>,
 }
 
 impl std::fmt::Debug for Spatial {

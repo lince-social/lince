@@ -410,6 +410,18 @@ impl<H: Host> Stage<H> {
             if gpu.flags & view_flags::SCALING != 0 {
                 // Text that scales with the view takes the ladder while the zoom moves (C6.5).
                 self.ensure_view_ladder(vi);
+            } else if gpu.flags & view_flags::AXIS_ALIGNED != 0 {
+                // At a steady scale the view's resting Live text is exact (C6.2, C6.5): its
+                // context is the one for this device scale, and the visible Live text is ensured
+                // once when that context changes (DR-50).
+                let ctx = self.text.ctx_for_scale(gpu.px_per_unit);
+                if ctx != self.shell.views[vi as usize].exact_ctx {
+                    self.shell.views[vi as usize].exact_ctx = ctx;
+                    if let Some(f) = views[k].as_mut() {
+                        f.gpu.exact_ctx = ctx;
+                    }
+                    self.ensure_view_exact(vi);
+                }
             }
         }
         let t_built_views = now_ns();
@@ -521,7 +533,7 @@ impl<H: Host> Stage<H> {
         let spatial_tier = views.iter().flatten().find_map(|vf| self.spatial.view(vf.id).map(|sv| sv.tier as u8));
         let class = if spatial { FrameClass::Spatial } else if recorded.region.is_full() { FrameClass::FullFlat } else { FrameClass::Partial };
         for vf in views.iter().flatten() {
-            let super::spatial::Spatial { worlds, views: spatial_views } = &mut self.spatial;
+            let super::spatial::Spatial { worlds, views: spatial_views, .. } = &mut self.spatial;
             if let Some(sv) = spatial_views.iter_mut().find(|s| s.view == vf.id) {
                 sv.governor.submitted(serial, sv.predicted);
                 if sv.redraw_layer {

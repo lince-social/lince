@@ -42,7 +42,9 @@ fn write_ppm(name: &str, bgra: &[u8]) {
 }
 
 /// Renders the scene with one forced text path; returns (image at rest, partial == full held).
-fn render(mode: TextMode) -> Option<(Vec<u8>, bool)> {
+/// `live`: the titles and bodies are Live text, scaled with the view at zoom 1 (DR-50), instead of
+/// screen-sized labels.
+fn render(mode: TextMode, live: bool) -> Option<(Vec<u8>, bool)> {
     let mut cfg = RigConfig {
         second_output: false,
         headless_outputs: Some(vec![HeadlessOutput { name: "T".into(), width: W, height: H, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 }]),
@@ -56,6 +58,10 @@ fn render(mode: TextMode) -> Option<(Vec<u8>, bool)> {
     cfg.scene.look.label_px = 14.0;
     cfg.scene.look.line_px = 17.0;
     cfg.scene.look.body_lines = 1;
+    if live {
+        cfg.scene.look.live_text = true;
+        cfg.scene.zoom = 1.0;
+    }
     cfg.stage.text_mode = mode;
     let mut rig = match Rig::start(cfg) {
         Ok(rig) => rig,
@@ -74,8 +80,8 @@ fn render(mode: TextMode) -> Option<(Vec<u8>, bool)> {
     let full = after(&mut rig, StageCtl::Redraw { output: 0 });
     let same = partial == full;
     if !same {
-        write_ppm(&format!("text-{mode:?}-partial.ppm"), &partial);
-        write_ppm(&format!("text-{mode:?}-full.ppm"), &full);
+        write_ppm(&format!("text-{mode:?}-{live}-partial.ppm"), &partial);
+        write_ppm(&format!("text-{mode:?}-{live}-full.ppm"), &full);
     }
     rig.finish().expect("clean shutdown");
     Some((rest, same))
@@ -88,17 +94,29 @@ fn ink(img: &[u8], base: &[u8]) -> f64 {
 
 #[test]
 fn the_three_paths_draw_the_same_labels_and_partial_frames_equal_full_ones() {
-    let Some((none, _)) = render(TextMode::None) else {
+    three_paths(false);
+}
+
+/// Live text at rest (DR-50): the view's exact context is set at a steady scale, so the exact path
+/// draws Live text, with the ink and in the places the curve path does — the hand-over at a settle
+/// shows no jump in weight or position beyond hinting.
+#[test]
+fn live_text_draws_the_same_on_the_three_paths() {
+    three_paths(true);
+}
+
+fn three_paths(live: bool) {
+    let Some((none, _)) = render(TextMode::None, live) else {
         return;
     };
     let mut results = Vec::new();
     for mode in [TextMode::Exact, TextMode::Ladder, TextMode::Curve] {
-        let (img, same) = render(mode).expect("device present");
-        write_ppm(&format!("text-{mode:?}.ppm"), &img);
+        let (img, same) = render(mode, live).expect("device present");
+        write_ppm(&format!("text-{mode:?}-{live}.ppm"), &img);
         assert!(same, "{mode:?}: partial and full redraw differ (images written to {})", env!("CARGO_TARGET_TMPDIR"));
         results.push((mode, img));
     }
-    write_ppm("text-None.ppm", &none);
+    write_ppm(&format!("text-None-{live}.ppm"), &none);
     let exact_ink = ink(&results[0].1, &none);
     assert!(exact_ink > 1.0e5, "the exact path drew the labels: {exact_ink}");
     for (mode, img) in &results[1..] {
@@ -109,6 +127,6 @@ fn the_three_paths_draw_the_same_labels_and_partial_frames_equal_full_ones() {
         // And it is drawn in the same places: the difference is a fraction of the text itself.
         let diff = ink(img, &results[0].1) / exact_ink;
         assert!(diff < 0.6, "{mode:?}: differs from exact by {diff:.3} of the text's ink");
-        eprintln!("{mode:?}: ink ratio {ratio:.3}, difference {diff:.3} of exact's ink");
+        eprintln!("{} {mode:?}: ink ratio {ratio:.3}, difference {diff:.3} of exact's ink", if live { "live" } else { "labels" });
     }
 }

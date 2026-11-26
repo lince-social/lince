@@ -21,6 +21,8 @@
 #                                             | programs-nested (one program window, nested host)
 #                                             | programs-load (one program window alone and beside a
 #                                               competing GPU load; LOAD_OLD_BIN before/after)
+#                                             | livetext (Live text panned at a steady scale, 60 Hz
+#                                               and back to back; LT_OLD_BIN before/after DR-50)
 #                                             | programs-ab (program windows, frame callbacks at the
 #                                               flip and with the frame, interleaved; also programs
 #                                               that draw 8 and 13 ms after their callbacks)
@@ -170,6 +172,18 @@ for rep in 1 2 3; do
       wrun "s-slow-program-$rep" h1-synthetic --seconds 15 --producer slow
       wrun "s-h2-$rep" h2 --seconds 20
       wrun "s-h2-b2b-$rep" h2 --seconds 8 --unpaced
+      ;;
+    livetext)
+      # Live text (titles and bodies scaled with the view, not screen-sized) panned in whole
+      # pixels at a steady scale — the exact path's case; at rest nothing is drawn at all — at
+      # 60 Hz and back to back. LT_OLD_BIN is the binary before DR-50, whose views had no exact
+      # context, so Live text drew on the curve path.
+      old=${LT_OLD_BIN:?LT_OLD_BIN: the binary before the change}
+      lt=(pan --one-output --zoom 1 --body-lines 6 --live-text --pointer 500)
+      bin=$old wrun "lt-old-$rep" "${lt[@]}" --seconds 12
+      wrun "lt-new-$rep" "${lt[@]}" --seconds 12
+      bin=$old wrun "lt-old-b2b-$rep" "${lt[@]}" --seconds 6 --unpaced
+      wrun "lt-new-b2b-$rep" "${lt[@]}" --seconds 6 --unpaced
       ;;
     h1prof)
       # Where H1's GPU time goes: back to back (the GPU at its full clock) with each part taken

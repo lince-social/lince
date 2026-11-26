@@ -46,6 +46,8 @@ pub struct Options {
     pub text_mode: crate::stage::TextMode,
     /// Lines of body text under each title (a text-dense scene).
     pub body_lines: u32,
+    /// Titles and bodies drawn as Live text, scaled with the view (DR-50).
+    pub live_text: bool,
     /// Zoom of the busy view; default the H1 overview (0.164).
     pub zoom: Option<f64>,
     /// Label size in logical px; default 11.
@@ -100,6 +102,7 @@ impl Default for Options {
             headless_hz: None,
             text_mode: crate::stage::TextMode::Auto,
             body_lines: 0,
+            live_text: false,
             zoom: None,
             label_px: None,
             producer: None,
@@ -122,6 +125,7 @@ impl Default for Options {
 fn rig_config(opts: &Options) -> RigConfig {
     let mut scene = SceneSpec { items: opts.items, edges: opts.edges, grid: opts.grid, ..Default::default() };
     scene.look.body_lines = opts.body_lines;
+    scene.look.live_text = opts.live_text;
     if let Some(z) = opts.zoom {
         scene.zoom = z;
     }
@@ -698,6 +702,7 @@ fn run_window(scenario: &str, opts: &Options, default_seconds: f64, start: impl 
             "summaries_packed": packed,
             "text_mode": format!("{:?}", opts.text_mode),
             "body_lines": opts.body_lines,
+            "live_text": opts.live_text,
             "pictures": opts.pictures.map(|(n, side)| json!({ "distinct": n, "side_px": side, "all_landed_after_bring_up_ms": pictures_ms.map(|v| round(v, 1)) })),
             "bring_up_ms": round(bring_up_ms, 1),
             "producer": match opts.producer {

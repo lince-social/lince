@@ -72,12 +72,16 @@ pub struct SummaryLook {
     /// shows picture `k mod distinct`, each sent once (`ShellRequest::Image`) when a card first
     /// needs it: the many-images scenario. None in the design's Summary level.
     pub pictures: Option<(u32, u32)>,
+    /// The title and body drawn as Live text is: scaled with the view under an ordinary inner
+    /// node, not `SCREEN_SIZED` (the measurement of Live text's paths, render's DR-50). None in the
+    /// design's Summary level.
+    pub live_text: bool,
 }
 
 impl Default for SummaryLook {
     fn default() -> Self {
         use crate::scene::types::premul_rgba8;
-        SummaryLook { label_px: 11.0, label_pad: [4.0, 2.0], text_colour: premul_rgba8(226, 230, 238, 255), border_colour: premul_rgba8(96, 108, 132, 255), radius: 8.0, border: 2.0, shadow: None, body_lines: 0, line_px: 13.0, pictures: None }
+        SummaryLook { label_px: 11.0, label_pad: [4.0, 2.0], text_colour: premul_rgba8(226, 230, 238, 255), border_colour: premul_rgba8(96, 108, 132, 255), radius: 8.0, border: 2.0, shadow: None, body_lines: 0, line_px: 13.0, pictures: None, live_text: false }
     }
 }
 
@@ -507,7 +511,8 @@ impl Content {
         if let Some((identity, label, clip)) = new_slots {
             // Slots Content picked; the Stage sets the root and writes the values (C2.3).
             props.push(PropPatch::Add { slot: identity, parent: lince_wire::gpu::NONE, xf: InnerGpu::IDENTITY_XF, flags: 0, opacity: 1.0 });
-            props.push(PropPatch::Add { slot: label, parent: lince_wire::gpu::NONE, xf: [1.0, 0.0, 0.0, 1.0, look.label_pad[0], look.label_pad[1]], flags: inner_flags::SCREEN_SIZED, opacity: 1.0 });
+            let flags = if look.live_text { 0 } else { inner_flags::SCREEN_SIZED };
+            props.push(PropPatch::Add { slot: label, parent: lince_wire::gpu::NONE, xf: [1.0, 0.0, 0.0, 1.0, look.label_pad[0], look.label_pad[1]], flags, opacity: 1.0 });
             // The box, in the space of the identity node.
             props.push(PropPatch::AddClip { slot: clip, node: identity, rect: [0.0, 0.0, size[0], size[1]], radii: [0.0; 4] });
         }

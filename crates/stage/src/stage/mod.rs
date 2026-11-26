@@ -2084,6 +2084,21 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    /// The exact sets a view's visible Live text needs at its context (C6.5 "kind = Exact: when
+    /// v.SCALING clears"; DR-50): run when the view's exact context changes. O(visible text
+    /// chunks).
+    pub(crate) fn ensure_view_exact(&mut self, vi: u32) {
+        for k in 0..self.shell.views[vi as usize].visible.len() {
+            let r = self.shell.views[vi as usize].visible[k];
+            if r.occluded || r.lod != lince_wire::Lod::Live {
+                continue;
+            }
+            if let ContentRef::Native(item) = self.shell.placements.content[r.row as usize] {
+                self.ensure_item_text(item);
+            }
+        }
+    }
+
     pub(crate) fn send_raster_requests(&mut self) {
         if self.raster_scratch.is_empty() {
             return;

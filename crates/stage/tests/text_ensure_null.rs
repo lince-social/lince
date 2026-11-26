@@ -137,6 +137,40 @@ fn replaced_chunks_are_applied_and_the_stage_rests() {
     assert!(us > 0.0, "the Stage worked");
 }
 
+/// At a steady scale the view's exact context is set (DR-50): a replaced chunk's new glyph is
+/// asked for at the view's scale, and a replaced chunk whose glyphs are all present asks for
+/// nothing, however many other chunks the item has (DR-49).
+#[test]
+fn a_replaced_chunk_asks_for_its_new_glyphs_and_nothing_else() {
+    let (stage, mut content, item) = start();
+    let chunks = 12;
+    // Glyphs 1..=90 for the paragraphs, and 91, which nothing draws yet.
+    let glyph_defs = (1..=91).map(|s| GlyphDef { slot: s, face: 0, gid: 36 + (s % 90) as u16, g_local: s }).collect();
+    let first = (0..chunks).map(|k| ChunkPatch::Insert { at: k, range: ArenaRange { block: 0, first: k, count: 1 }, bounds: chunk_bounds(k), flags: 0, glyph_uses: uses(paragraph(k)) }).collect();
+    let requests = |s: &StageHandle| s.status.raster_requests.load(Ordering::Relaxed);
+    let r_start = requests(&stage);
+    send(&mut content, Txn { turn: 1, font_defs: vec![FontDef { font_inst: FONT, face: 0, size: 14.0 }], glyph_defs, items: vec![ItemUpdate { item, chunks: first, ..Default::default() }], ..Default::default() });
+    wait_applied(&stage, &mut content, 1);
+    assert!(stage.settle(Duration::from_millis(50), PATIENCE), "at rest");
+    // The curves of the 91 glyphs, and the exact rasters of the 90 drawn at the view's scale.
+    let r0 = requests(&stage);
+    assert!(r0 >= r_start + 2, "curves and exact rasters asked for: {} requests", r0 - r_start);
+    let replace = |k: u32, first: u32, glyphs: Vec<u32>| ChunkPatch::Replace { slot: k, range: ArenaRange { block: 0, first, count: 1 }, bounds: chunk_bounds(k), flags: 0, glyph_uses: uses(glyphs) };
+    // Chunk 3 again with its own glyphs: all present, nothing asked.
+    send(&mut content, Txn { turn: 2, items: vec![ItemUpdate { item, chunks: vec![replace(3, 100, paragraph(3))], ..Default::default() }], ..Default::default() });
+    wait_applied(&stage, &mut content, 2);
+    assert!(stage.settle(Duration::from_millis(30), PATIENCE), "at rest");
+    assert_eq!(requests(&stage), r0, "nothing new to raster");
+    // Chunk 5 with glyph 91: its exact raster is asked for.
+    let mut glyphs = paragraph(5);
+    glyphs.push(91);
+    send(&mut content, Txn { turn: 3, items: vec![ItemUpdate { item, chunks: vec![replace(5, 101, glyphs)], ..Default::default() }], ..Default::default() });
+    wait_applied(&stage, &mut content, 3);
+    assert!(stage.settle(Duration::from_millis(30), PATIENCE), "at rest");
+    assert_eq!(requests(&stage), r0 + 1, "one request, for the new glyph");
+    stage.stop().expect("clean stop");
+}
+
 #[test]
 #[ignore = "a measurement: run it under the measuring lock"]
 fn measure_the_text_ensure_per_transaction() {

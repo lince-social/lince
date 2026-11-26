@@ -154,7 +154,7 @@ windows in the selection, the edit panel and the delete dialog (Content and Elem
 `shaders/**`, `src/proof/**`, `src/bin/**`, `src/measure/**`, `scripts/**`, the `*_gpu` tests,
 `images_null`, `capture_null`, `held_null`, `explicit_sync_null`, `text_quiet_null`,
 `cursor_null`, `planes_null`, `spatial_null`. Shared files as above: exact-string edits only,
-commits through a private index (`07` §5). Decisions DR-1–DR-49 in [`DECISIONS.md`](DECISIONS.md).
+commits through a private index (`07` §5). Decisions DR-1–DR-50 in [`DECISIONS.md`](DECISIONS.md).
 
 **Priorities (the owner, 25 November evening):** 60 Hz only for now (not 120 Hz and above);
 programs' windows keep their native performance (`05-staged-plan.md`, "Programs' windows keep their
@@ -195,6 +195,7 @@ program-surface path, program windows in the suite at 60 Hz, then start-up and t
 | **Programs' own cursor images (DR-46, DR-47):** a cursor surface's shared-memory buffer read at its commit; on a cursor plane as `CursorUpdate::Image` once per image, on a host without one through `Host::set_cursor_image`; the nested host shows it as winit's custom cursor; the hotspot in buffer px (the glue multiplies by the buffer scale) | `stage/windows.rs`, `surfaces.rs`; shell's `stage/input.rs`, `host/{mod,nested}.rs` and the glue's line under the coordinator's one-off | New; `cursor_null`, the nested host's unit tests; not yet seen in a nested run |
 | **The outputs that show a window and its preferred scale (DR-48):** `SurfaceEvent::WindowOutputs { window, outputs, scale_120 }` on a change, from each list rebuild (covered windows still count; the largest scale of those outputs; kept while on none); the glue sends enter/leave and the preferred scale | `stage/windows.rs` (`shown_in`, `tell_window_outputs`), `surfaces.rs`; the glue's arm in `crates/next/src/programs.rs` under the coordinator's one-off | New; `outputs_null`; D6's zoom bucket not built |
 | **Text ensured once per item update (DR-49):** a transaction ensures the text of the chunks it replaced in place, once, after the update's last patch; a rebuild leaves it to `rebuild_list` | shared `stage/mod.rs` (`apply_chunk_patch`, `ensure_text`, `TextScope`) | New; `text_ensure_null`; measured (below) |
+| **Live text at rest on the exact path (DR-50):** a flat view at a steady scale takes the exact context of its device scale, and its visible Live text is ensured once when that changes (before, Live text drew on the curve path at rest); proof `--live-text`, the `livetext` batch | `stage/compose.rs` (step 5), shared `stage/mod.rs` (`ensure_view_exact`), `standin/content.rs` (`live_text`) | New; `text_paths` (lavapipe, GPU-assisted validation), `text_ensure_null`; GPU figures below |
 | **The parent's refresh count in nested feedback (DR-45):** `HostEvent::Presented { seq }` from the parent's `wp_presentation` (VSYNC only), given to programs as their sequence | `gpu/wsi.rs`, `stage/windows.rs` (`surfaces_shown`); shell's `host/{mod,nested}.rs`, `stage/{input,mod}.rs` under the coordinator's one-off | New; null suites; the Compositor's nested mpv check to rerun |
 
 ### Building, testing, measuring
@@ -374,29 +375,43 @@ Nothing of render's.
 
 ### Next steps, in order
 
-1. **Live text at rest on the exact path (DR-50):** a flat view's `exact_ctx` was never set, so
-   Live text at rest (documents, the terminal, the editor, Live cards) drew on the curve path.
-   Set it at a steady scale, ensure the visible Live text once when it changes; lavapipe with
-   GPU-assisted validation, then a full-screen text item's GPU time at rest before and after on
-   lavapipe and on the GPU; check the curve or ladder to exact hand-over for jumps.
-2. **`measure.sh suite-mix`** (images, program windows beside H1, H2; one hold).
-3. **The CPU remainder:** fixed staging slots so command buffers can be reused on the
-   one-surface fast path (the frame's tables, view uniforms and commands live at per-frame staging
-   offsets, and the acquire barriers name each frame's program buffer); then CPU per program frame
-   against Niri (now 0.29–0.41 ms from 1 to 50 windows, DR-44). Nested-only costs by thread are in
-   the figures of earlier rounds (the present helper, `wl-tap`, `wl-seat`, winit's monitor).
-4. Then: the Compositor's rerun of its classified hold and the mpv check (main forwards the
+1. **`measure.sh suite-mix`** (images, program windows beside H1, H2; one hold), with the
+   `livetext` batch (`LT_OLD_BIN=bins/stage-proof-dr49`, `BIN=bins/stage-proof-dr50`) if not yet.
+2. **The CPU remainder:** first a profile of a program-only frame's Stage CPU (0.29–0.41 ms from
+   1 to 50 windows, DR-44) to see whether recording is its cost; then fixed staging slots so
+   command buffers can be reused on the one-surface fast path (the frame's tables, view uniforms
+   and commands at per-frame staging offsets, the acquire barriers naming each frame's program
+   buffer); then CPU per program frame against Niri. Nested-only costs by thread are in the
+   figures of earlier rounds (the present helper, `wl-tap`, `wl-seat`, winit's monitor).
+3. **The marks encoder** (shell's DS-49 source, `Workspace::marks_src`: `outlines` rows and the
+   live `rect`): in `encode_streams` when `marks.dirty`, one hairline outline per row through its
+   placement record (1 device px at any zoom, inside the box, hidden rows skipped) and one for the
+   rectangle, in `shell::select::OUTLINE_COLOUR` (drop its `allow(dead_code)`); per-instance bounds
+   for the cull from the rows' boxes and the rectangle; `ViewProbe::marks` for tests.
+4. **Exact set eviction** (C6.2, least recently used by set): with DR-50 every distinct rest
+   scale makes exact sets; once the six atlas pages are full a new size stays on the ladder or the
+   curves.
+5. **A press scenario** for the latency split on the GPU hosts (shell's proposal, low priority):
+   `press` beside `key` and `wheel` in `proof/scenarios.rs` — the pointer on a card's centre,
+   presses and releases at 10 Hz, 100 of them; three runs each headless and nested. The Stage
+   traces a press as `InputClass::Button` (DS-23).
+6. **A lince-next test of a native drop into a real program window**, end to end through
+   `CanvasDrag` → `start_canvas_drag` (the coordinator's ask; the Stage, Content and glue pieces
+   are each tested).
+7. Then: the Compositor's rerun of its classified hold and the mpv check (main forwards the
    results; DR-40, DR-41, DR-44 and DR-45 should clear the probe's misses and mpv's late
    intervals); overlay planes' leftovers (a headless host with planes for the skipped-command GPU
    path on lavapipe; overlay formats in dmabuf feedback; alpha buffers once host-drm sets the
-   plane's blend mode to None); the Program's spatial workspaces calling `Stage::set_colliders`;
-   the marks stream's per-instance bounds once shell's marks land (culling, overlays); the
-   background fill; Package F's remainder; the clock items; the open list (Unsupported-buffer
-   notice, thumb chains below 0.5×, 15 Hz callbacks below 0.25×, FB_DAMAGE_CLIPS from the frame's
-   damage, the `round` batch once CAP_SYS_NICE is granted).
+   plane's blend mode to None); D6's zoom bucket in `WindowOutputs` (DR-48); the background
+   fill; the clock items; the open list (Unsupported-buffer notice, thumb chains below 0.5×, 15 Hz
+   callbacks below 0.25×, FB_DAMAGE_CLIPS from the frame's damage, the `round` batch once
+   CAP_SYS_NICE is granted, a capture view's exact context). Package F (splats, shadows, the flat
+   splat layer, camera input, picking, spatial layers) moved to the `world` workstream, with
+   `stage/spatial.rs` and `gpu/world.rs`.
 
 Before-and-after runs use the kept binaries in `target/next-render/bins/` (5535fcc6, 7a2aa493,
-dr37, dr41, dr42, dr44, dr44b) or release builds of older commits from a `git archive <rev> --
+dr37, dr41, dr42, dr44, dr44b, dr49, dr50; `text-ensure-{before,after}`; each kept from DR-49 on
+with its tree, `scripts/keep-bin.sh <binary> <name>`) or release builds of older commits from a `git archive <rev> --
 Cargo.toml Cargo.lock rust-toolchain.toml .cargo clippy.toml flake.nix flake.lock crates
 institute/assets/fonts/Lato` snapshot (`touch` its sources: the shared target directory judges
 freshness by mtime; check with `strings` that the binary names the snapshot's path). GPU paths go
@@ -414,9 +429,9 @@ through `bash crates/stage/scripts/lavapipe.sh proof|test …` (under `tools/run
 - `partial_redraw` on lavapipe (debug, GPU-assisted validation): every partial image equals its
   full redraw, but the test's count of partial frames is 5 of the 6 it expects, with or without
   DR-44 (checked against a8513d4e's binary): a frame of one change is not partial there.
-- `ensure_item_text` runs once per patched chunk and walks all the item's glyph lists (Content's
-  finding, 26 November: a 60-row terminal take ≈ 200,000 glyph checks on the Stage thread): ensure
-  each item's text once per transaction, after its patches; measure a Markdown document and the
-  terminal's take before and after (queued at medium priority).
+- Exact sets are never evicted (C6.2's least-recently-used is not built): since DR-50 every
+  distinct rest scale of a view makes its own sets, and once the six atlas pages are full a new
+  size stays on the ladder or the curves (next steps).
+- A capture view draws Live text with no exact context (`stage/capture.rs` sets NONE): curves.
 - The `program` scenario's debug binary on lavapipe stops at bring-up ("content did not arrive":
   Content is too slow in debug there); use release binaries on lavapipe.

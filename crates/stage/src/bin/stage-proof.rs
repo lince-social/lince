@@ -17,6 +17,7 @@
 //!             --hz N                     refresh rate of the headless busy output (1000: back to back)
 //!             --text-mode M              auto | exact | ladder | curve | none (measurements)
 //!             --body-lines N             lines of body text under each title (text-dense scene)
+//!             --live-text                titles and bodies drawn as Live text (scaled with the view)
 //!             --zoom Z                   zoom of the busy view (default 0.164)
 //!             --label-px N               label size in logical px (default 11)
 //!             --fullscreen               nested host: fullscreen windows
@@ -43,7 +44,7 @@ use std::process::ExitCode;
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: stage-proof <idle|h1-synthetic|pan|typing|zoom|images|h2|startup|program|probe> [--host headless|nested|null] [--seconds N] [--records FILE] [--dump FILE.ppm] [--snap] [--items N] [--edges N] [--one-output] [--shadows] [--pack-summaries] [--hz N] [--text-mode auto|exact|ladder|curve|none] [--body-lines N] [--zoom Z] [--label-px N] [--fullscreen] [--validation] [--producer normal|slow] [--producers N] [--pointer HZ] [--pictures N:SIDE] [--no-grid] [--unpaced] [--program-size WxH|full] [--canvas idle|pan|h1] [--static-windows N] [--program-delay MS]"
+        "usage: stage-proof <idle|h1-synthetic|pan|typing|zoom|images|h2|startup|program|probe> [--host headless|nested|null] [--seconds N] [--records FILE] [--dump FILE.ppm] [--snap] [--items N] [--edges N] [--one-output] [--shadows] [--pack-summaries] [--hz N] [--text-mode auto|exact|ladder|curve|none] [--body-lines N] [--live-text] [--zoom Z] [--label-px N] [--fullscreen] [--validation] [--producer normal|slow] [--producers N] [--pointer HZ] [--pictures N:SIDE] [--no-grid] [--unpaced] [--program-size WxH|full] [--canvas idle|pan|h1] [--static-windows N] [--program-delay MS]"
     );
     ExitCode::from(2)
 }
@@ -88,6 +89,7 @@ fn main() -> ExitCode {
                     }
                 }
                 "--body-lines" => opts.body_lines = value("--body-lines")?.parse().map_err(|e| format!("--body-lines: {e}"))?,
+                "--live-text" => opts.live_text = true,
                 "--producer" => {
                     opts.producer = match value("--producer")?.as_str() {
                         "normal" => Some(false),

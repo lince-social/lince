@@ -6,6 +6,7 @@
 #   nix develop .#interface -c .agents/reports/interface-architecture/tools/run-guarded.sh render \
 #     crates/stage/scripts/lavapipe.sh proof <stage-proof binary> <tag>
 #   … lavapipe.sh test <test binary> [test name filter]
+#   … lavapipe.sh run <stage-proof binary> <tag> <scenario and options…>
 #
 # `proof` runs the `program` scenarios (idle, panned, three programs, fullscreen, still windows),
 # 3 s each, into target/next-render/lvp/program/<tag>-*.json; use a release binary (in debug,
@@ -46,6 +47,14 @@ test)
   grep -E "^test .*\.\.\. (ok|FAILED)|test result|panicked" "$log" | head -20
   echo "log: $log"
   ;;
+run)
+  # One proof run with the given scenario and options, into target/next-render/lvp/run/<tag>.json.
+  bin=$2; tag=$3; shift 3
+  out=$(dirname "$0")/../../../target/next-render/lvp/run
+  mkdir -p "$out"
+  timeout 600 "$bin" "$@" > "$out/$tag.json" 2> "$out/$tag.err"
+  report "$tag" $? "$out/$tag.json"
+  ;;
 *)
-  echo "usage: lavapipe.sh proof <stage-proof> <tag> | lavapipe.sh test <test binary> [filter]"; exit 2 ;;
+  echo "usage: lavapipe.sh proof <stage-proof> <tag> | lavapipe.sh test <test binary> [filter] | lavapipe.sh run <stage-proof> <tag> <args…>"; exit 2 ;;
 esac

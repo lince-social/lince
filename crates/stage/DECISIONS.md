@@ -2534,6 +2534,50 @@ differently from what it says; **interim** something that stands in until a late
   - Tests: `text_ensure_null` (a document's in-place replacements applied whole, the Stage at
     rest; the measurement, ignored).
 
+- **DR-50 — A flat view at a steady scale has its exact context, so Live text at rest takes the
+  exact path** (C6.2 "one per distinct at-rest device scale of a flat view", C6.5 "kind = Exact:
+  when v.SCALING clears").
+  - **What was wrong.** `View.exact_ctx` was created as NONE and never set, since the first
+    build (dd011aec). The shader looks up the exact raster of any glyph that is not
+    `SCREEN_SIZED` through `view.exact_ctx`. Live text therefore never had an exact base: the
+    text of documents, the terminal, the editor and Live cards. Its ladder sets are ensured only
+    while gliding or scaling, so at rest it fell through to the curve path, about 250 operations
+    per fragment (U4), every frame that drew it. Summary labels use `label_ctx`, which was set,
+    so the suite and H1 never showed this, and the stand-in Content drew only summaries.
+  - **Now.** In compose step 5, a flat, axis-aligned view whose scale is steady (no `SCALING`)
+    takes `exact_ctx = ctx_for_scale(px_per_unit)`. That is the scale an exactable glyph is drawn
+    at: an unscaled item, `s = px_per_unit`. When the context changes (the first frame, a settle
+    after a zoom), the visible Live text is ensured once (`ensure_view_exact`). From then on,
+    list rebuilds and transactions ensure at that context (DR-49). During a zoom nothing changes,
+    because the shader takes the ladder while `SCALING` is set. Rotated and spatial views keep
+    NONE, since C6.1 puts their text on the ladder and the curves.
+  - **The hand-over.** The settle frame draws with the new context before its rasters exist.
+    Each glyph takes the ladder, from the sets the zoom ensured, or the curves, and the exact
+    raster replaces it a frame or two later when the worker's batch lands and damages the
+    rows (C6.3, `05b` §2). The weight does not jump. On lavapipe, Live text's ladder and curve
+    images carry 1.028× and 1.035× the exact image's ink, as labels do (1.030×, 1.037×). Where
+    they differ, by 0.32 and 0.26 of the exact image's ink (labels 0.31, 0.25), the difference is
+    hinting and placement. Exact puts glyphs in quarter-pixel bins and on whole-pixel baselines,
+    so a glyph moves by at most 1/8 px across and 1/2 px down at the switch. That is the
+    design's, as for labels.
+  - **Budget.** One context per distinct rest scale (1 KiB of `exact_base` each); exact sets per
+    face and size from the shared atlas (6 pages). Set eviction (C6.2's least-recently-used) is
+    still not built. After enough distinct rest zooms the atlas fills, and the glyphs of a new
+    size stay on the ladder or the curves, which is where all Live text was before this. That is
+    the next step of the text package.
+  - **The measurement's scene.** `SummaryLook::live_text` (proof `--live-text`) draws the stand-in's
+    titles and bodies under an ordinary inner node, scaled with the view like Live text. The
+    `livetext` batch of `measure.sh` pans it at zoom 1 with six body lines per card.
+  - **On lavapipe** (one run each, 4 s, `pan --one-output --zoom 1 --body-lines 6 --live-text`,
+    validation on; `lvp/run/lt-dr49`, `lt-dr50`): the output pass took 30.4 ms before and
+    26.9 ms after. Fragments fell from 3.69 M to 3.44 M a frame, because a curve glyph's quad is
+    its outline's box grown by a pixel, and an exact one is its bitmap. Lavapipe runs every path
+    on the CPU, so the curve path's cost per fragment shows less there than on a GPU.
+  - Tests: `text_paths::live_text_draws_the_same_on_the_three_paths` (lavapipe with GPU-assisted
+    validation: only naga's VUID-StandaloneSpirv-None-10684; partial equals full on every path);
+    `text_ensure_null::a_replaced_chunk_asks_for_its_new_glyphs_and_nothing_else` (the context
+    set at rest; a replaced chunk's new glyph asked for once, a present one never).
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

@@ -31,6 +31,20 @@ use std::sync::Arc;
 pub const FRAME_SLOTS: usize = 8;
 const QUERIES_PER_FRAME: u32 = 3;
 
+/// Recorded command buffers the fast path keeps (render's DR-58): enough for every pairing of a
+/// host's targets (a swapchain's 3 or 4 images) with one program's buffers (3 or 4).
+const FAST_ENTRIES: usize = 16;
+/// Bytes of an entry's fixed staging region: its view block, then its commands.
+const FAST_ENTRY_BYTES: usize = 1024;
+/// Where an entry's commands begin in its region.
+const FAST_CMDS_AT: usize = 256;
+/// Most commands, runs of one pipeline and program buffers a frame of the fast path has.
+const MAX_FAST_CMDS: usize = (FAST_ENTRY_BYTES - FAST_CMDS_AT) / size_of::<DrawCmd>();
+const MAX_FAST_RUNS: usize = 8;
+const MAX_FAST_TEXTURES: usize = 4;
+const _: () = assert!(size_of::<crate::scene::types::ViewGpu>() <= FAST_CMDS_AT);
+const _: () = assert!(FAST_ENTRIES * FAST_ENTRY_BYTES <= super::staging::FIXED_BYTES as usize);
+
 /// Parameters of the procedural background; mirrors `GridParams` in `shaders/grid.wgsl`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
@@ -178,6 +192,67 @@ struct Slot {
     busy: bool,
     /// The clock requested when this slot's frame was submitted (DR-53; 0 when not recorded).
     req_mhz: u16,
+    /// The queries its frame wrote: its own block, or a fast entry's (DR-58).
+    query_block: u32,
+    /// The fast entry whose command buffer its frame submitted.
+    fast: Option<usize>,
+}
+
+/// What a recorded command buffer of the fast path was recorded for (render's DR-58): equal keys
+/// record equal commands. What each submission rewrites in the entry's fixed region (the view
+/// block, the commands' contents) is not in it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct FastKey {
+    target: vk::Image,
+    view: vk::ImageView,
+    format: vk::Format,
+    rest_layout: vk::ImageLayout,
+    extent: [u32; 2],
+    keep: bool,
+    foreign_target: bool,
+    textures: [u32; MAX_FAST_TEXTURES],
+    texture_count: u8,
+    scissor: IRect,
+    viewport: IRect,
+    set_generation: u64,
+    targets_gone: u64,
+    /// The draws: runs of one pipeline and their lengths.
+    runs: [(vk::Pipeline, u8); MAX_FAST_RUNS],
+    run_count: u8,
+}
+
+/// One recorded command buffer of the fast path.
+struct FastEntry {
+    cb: vk::CommandBuffer,
+    /// What it holds; `None` while it holds nothing whole.
+    key: Option<FastKey>,
+    /// The serial of its last submission, until that frame is complete: its region and its
+    /// command buffer are left alone until then.
+    pending: Option<u64>,
+    /// The serial of its last use, for the least recently used choice.
+    used: u64,
+}
+
+/// A frame of the fast path (render's DR-58): one program window's change, drawn by one flat view
+/// under one scissor with nothing else in the frame.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct FastFrame<'f> {
+    pub(crate) target: &'f TargetImage,
+    pub(crate) load: LoadKind,
+    /// The program buffers it samples (dmabuf textures), taken and given back around the pass.
+    pub(crate) textures: &'f [u32],
+    pub(crate) scissor: IRect,
+    pub(crate) viewport: IRect,
+    pub(crate) view: &'f crate::scene::types::ViewGpu,
+    pub(crate) cmds: &'f [DrawCmd],
+}
+
+/// How a frame uses a fast entry.
+#[derive(Clone, Copy, Debug)]
+struct FastUse {
+    entry: usize,
+    /// Its command buffer is submitted as it was recorded for an earlier frame.
+    replay: bool,
 }
 
 /// Command buffers, fences, timestamp queries and the staging ring of the frames in flight.
@@ -195,6 +270,11 @@ pub struct FramePool {
     max_draw_count: u32,
     /// The GPU's clock files, when a measurement records the clock per frame (DR-53).
     freq: Option<super::freq::GpuFreq>,
+    /// The fast path's recorded command buffers (DR-58).
+    fast: Vec<FastEntry>,
+    /// Frames submitted through the fast path: replayed as recorded, and recorded for it.
+    fast_replays: u64,
+    fast_records: u64,
 }
 
 impl std::fmt::Debug for FramePool {
@@ -223,22 +303,32 @@ impl FramePool {
             ns_per_tick: shared.info.timestamp_period_ns as f64,
             max_draw_count: shared.info.max_draw_indirect_count.max(1),
             freq: super::freq::GpuFreq::open_if_recording(shared.info.drm_primary),
+            fast: Vec::with_capacity(FAST_ENTRIES),
+            fast_replays: 0,
+            fast_records: 0,
         };
-        // From here, `Drop` cleans up whatever exists if a later step fails.
-        let q_info = vk::QueryPoolCreateInfo::default().query_type(vk::QueryType::TIMESTAMP).query_count(FRAME_SLOTS as u32 * QUERIES_PER_FRAME);
+        // From here, `Drop` cleans up whatever exists if a later step fails. One block of queries
+        // per slot, then one per fast entry.
+        let blocks = (FRAME_SLOTS + FAST_ENTRIES) as u32;
+        let q_info = vk::QueryPoolCreateInfo::default().query_type(vk::QueryType::TIMESTAMP).query_count(blocks * QUERIES_PER_FRAME);
         // SAFETY: valid create info.
         this.queries = unsafe { dev.create_query_pool(&q_info, None) }.ctx("vkCreateQueryPool")?;
-        if shared.info.pipeline_statistics {
+        // Fragment counts only for a measurement (DR-58): otherwise a query reset and a begin and
+        // end per frame for a figure nobody reads.
+        if shared.info.pipeline_statistics && super::freq::recording() {
             let s_info = vk::QueryPoolCreateInfo::default()
                 .query_type(vk::QueryType::PIPELINE_STATISTICS)
-                .query_count(FRAME_SLOTS as u32)
+                .query_count(blocks)
                 .pipeline_statistics(vk::QueryPipelineStatisticFlags::FRAGMENT_SHADER_INVOCATIONS);
             // SAFETY: valid create info; the feature was enabled at device creation.
             this.stats = unsafe { dev.create_query_pool(&s_info, None) }.ctx("vkCreateQueryPool(statistics)")?;
         }
-        let alloc = vk::CommandBufferAllocateInfo::default().command_pool(cmd_pool).level(vk::CommandBufferLevel::PRIMARY).command_buffer_count(FRAME_SLOTS as u32);
+        let alloc = vk::CommandBufferAllocateInfo::default().command_pool(cmd_pool).level(vk::CommandBufferLevel::PRIMARY).command_buffer_count(blocks);
         // SAFETY: the pool is live.
-        let cbs = unsafe { dev.allocate_command_buffers(&alloc) }.ctx("vkAllocateCommandBuffers")?;
+        let mut cbs = unsafe { dev.allocate_command_buffers(&alloc) }.ctx("vkAllocateCommandBuffers")?;
+        for cb in cbs.drain(FRAME_SLOTS..) {
+            this.fast.push(FastEntry { cb, key: None, pending: None, used: 0 });
+        }
         for cb in cbs {
             let mut export = vk::ExportFenceCreateInfo::default().handle_types(vk::ExternalFenceHandleTypeFlags::SYNC_FD);
             let fence_info = vk::FenceCreateInfo::default().push_next(&mut export);
@@ -253,7 +343,8 @@ impl FramePool {
                     return Err(GpuError::Vk(e, "vkCreateSemaphore"));
                 }
             };
-            this.slots.push(Slot { cb, fence, semaphore, serial: 0, busy: false, req_mhz: 0 });
+            let query_block = this.slots.len() as u32;
+            this.slots.push(Slot { cb, fence, semaphore, serial: 0, busy: false, req_mhz: 0, query_block, fast: None });
         }
         Ok(this)
     }
@@ -278,7 +369,7 @@ impl FramePool {
     /// Bytes of the staging ring not held by frames in flight. A frame that needs more than
     /// this is skipped before it changes any state.
     pub fn staging_free(&self) -> u64 {
-        super::staging::STAGING_BYTES - self.staging.in_use()
+        super::staging::RING_BYTES - self.staging.in_use()
     }
 
     /// Starts recording frame `serial`. Serials must increase.
@@ -288,21 +379,9 @@ impl FramePool {
         };
         let set = bindings.prepare(self.last_submitted)?;
         let cb = self.slots[slot].cb;
-        let dev = &self.shared.device;
-        let begin = vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT);
-        let first_query = slot as u32 * QUERIES_PER_FRAME;
-        // SAFETY: the slot is free, so its command buffer is not pending; beginning it resets it
-        // (the pool allows per-buffer reset). The queries of this slot are not in use for the
-        // same reason. Only the Stage thread touches this pool.
-        unsafe {
-            dev.begin_command_buffer(cb, &begin).ctx("vkBeginCommandBuffer")?;
-            dev.cmd_reset_query_pool(cb, self.queries, first_query, QUERIES_PER_FRAME);
-            if self.stats != vk::QueryPool::null() {
-                dev.cmd_reset_query_pool(cb, self.stats, slot as u32, 1);
-            }
-            dev.cmd_write_timestamp2(cb, vk::PipelineStageFlags2::ALL_COMMANDS, self.queries, first_query);
-        }
         self.staging.begin_frame();
+        // The command buffer is begun by the first command recorded (`ensure_begun`), so a frame
+        // of the fast path records nothing into it (DR-58).
         let mut enc = FrameEncoder {
             pool: self,
             bindings,
@@ -310,6 +389,12 @@ impl FramePool {
             slot,
             serial,
             cb,
+            query_block: slot as u32,
+            begun: false,
+            ended: false,
+            sealed: false,
+            fast: None,
+            fast_key: None,
             set,
             copies_pending: false,
             in_pass: None,
@@ -319,9 +404,14 @@ impl FramePool {
             submitted: false,
             world_copies_pending: false,
         };
-        enc.prepare_atlas();
-        enc.prepare_textures();
+        enc.prepare_atlas()?;
+        enc.prepare_textures()?;
         Ok(enc)
+    }
+
+    /// Frames submitted through the fast path (DR-58): replayed as recorded, and recorded for it.
+    pub fn fast_counts(&self) -> (u64, u64) {
+        (self.fast_replays, self.fast_records)
     }
 
     /// The fence of frame `serial` in `slot` has signalled: frees the slot, releases the
@@ -340,6 +430,14 @@ impl FramePool {
         }
         s.busy = false;
         times.req_mhz = s.req_mhz;
+        let block = s.query_block;
+        if let Some(e) = s.fast.take()
+            && let Some(entry) = self.fast.get_mut(e)
+            && entry.pending == Some(serial)
+        {
+            // Its command buffer and region may be used again.
+            entry.pending = None;
+        }
         let fence = s.fence;
         // SAFETY: the frame that used this fence has completed, so no queue operation refers
         // to it. Exporting already reset it; this makes the unsignalled state certain.
@@ -348,12 +446,13 @@ impl FramePool {
         }
         self.staging.complete_through(serial);
         let mut data = [[0u64; 2]; QUERIES_PER_FRAME as usize];
-        // SAFETY: the query range belongs to this slot; the call does not wait (no WAIT flag)
-        // and writes at most `data`'s size.
+        // SAFETY: the query range is the one this frame wrote (its slot's or its fast entry's),
+        // reset by it and not by another frame since; the call does not wait (no WAIT flag) and
+        // writes at most `data`'s size.
         let ok = unsafe {
             self.shared.device.get_query_pool_results(
                 self.queries,
-                slot as u32 * QUERIES_PER_FRAME,
+                block * QUERIES_PER_FRAME,
                 &mut data,
                 vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WITH_AVAILABILITY,
             )
@@ -366,8 +465,8 @@ impl FramePool {
         }
         if self.stats != vk::QueryPool::null() {
             let mut st = [[0u64; 2]; 1];
-            // SAFETY: the query belongs to this slot, whose frame has completed; no WAIT flag.
-            let ok = unsafe { self.shared.device.get_query_pool_results(self.stats, slot as u32, &mut st, vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WITH_AVAILABILITY) };
+            // SAFETY: the query is the one this frame wrote, which has completed; no WAIT flag.
+            let ok = unsafe { self.shared.device.get_query_pool_results(self.stats, block, &mut st, vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WITH_AVAILABILITY) };
             if ok.is_ok() && st[0][1] != 0 {
                 times.fragments = st[0][0];
             }
@@ -413,7 +512,18 @@ pub struct FrameEncoder<'a> {
     pipelines: &'a PipelineSet,
     slot: usize,
     serial: u64,
+    /// What this frame records into and submits: its slot's command buffer, or a fast entry's.
     cb: vk::CommandBuffer,
+    /// The block of queries its commands write.
+    query_block: u32,
+    /// The command buffer has been begun, and ended.
+    begun: bool,
+    ended: bool,
+    /// The fast path took the frame: nothing more is recorded (DR-58).
+    sealed: bool,
+    fast: Option<FastUse>,
+    /// What a fast entry recorded in this frame holds, once submitted.
+    fast_key: Option<FastKey>,
     set: vk::DescriptorSet,
     copies_pending: bool,
     in_pass: Option<PassState>,
@@ -454,6 +564,35 @@ impl<'a> FrameEncoder<'a> {
 
     pub fn serial(&self) -> u64 {
         self.serial
+    }
+
+    /// Begins the command buffer before its first command: resets this frame's queries and
+    /// writes its first timestamp. A fast entry's command buffer is begun for any number of
+    /// submissions (DR-58), a slot's for one.
+    fn ensure_begun(&mut self) -> GpuResult<()> {
+        if self.sealed {
+            return Err(GpuError::Exhausted("recording into a frame the fast path took"));
+        }
+        if self.begun {
+            return Ok(());
+        }
+        let flags = if self.fast.is_some() { vk::CommandBufferUsageFlags::empty() } else { vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT };
+        let first_query = self.query_block * QUERIES_PER_FRAME;
+        let dev = &self.pool.shared.device;
+        // SAFETY: the command buffer is not pending (its slot is free, or its fast entry's last
+        // submission has completed) and not recording; beginning it resets it (the pool allows
+        // per-buffer reset). Its queries are not in use for the same reason. Only the Stage
+        // thread touches this pool.
+        unsafe {
+            dev.begin_command_buffer(self.cb, &vk::CommandBufferBeginInfo::default().flags(flags)).ctx("vkBeginCommandBuffer")?;
+            dev.cmd_reset_query_pool(self.cb, self.pool.queries, first_query, QUERIES_PER_FRAME);
+            if self.pool.stats != vk::QueryPool::null() {
+                dev.cmd_reset_query_pool(self.cb, self.pool.stats, self.query_block, 1);
+            }
+            dev.cmd_write_timestamp2(self.cb, vk::PipelineStageFlags2::ALL_COMMANDS, self.pool.queries, first_query);
+        }
+        self.begun = true;
+        Ok(())
     }
 
     /// The device, for images a pass needs that are made on first use (a capture's image).
@@ -505,8 +644,7 @@ impl<'a> FrameEncoder<'a> {
         self.bindings.grow_atlas(&self.pool.gpu, layers, self.pool.last_submitted)?;
         self.set = self.bindings.prepare(self.pool.last_submitted)?;
         self.atlas_prepared = false;
-        self.prepare_atlas();
-        Ok(())
+        self.prepare_atlas()
     }
 
     fn barrier_image(&self, image: vk::Image, old: vk::ImageLayout, new: vk::ImageLayout, src: (vk::PipelineStageFlags2, vk::AccessFlags2), dst: (vk::PipelineStageFlags2, vk::AccessFlags2)) {
@@ -526,11 +664,12 @@ impl<'a> FrameEncoder<'a> {
 
     /// A fresh atlas image is cleared (and, after growth, receives the old pages) before
     /// anything can sample it.
-    fn prepare_atlas(&mut self) {
+    fn prepare_atlas(&mut self) -> GpuResult<()> {
         if self.atlas_prepared || !self.bindings.atlas_fresh {
             self.atlas_prepared = true;
-            return;
+            return Ok(());
         }
+        self.ensure_begun()?;
         use vk::AccessFlags2 as A;
         use vk::ImageLayout as L;
         use vk::PipelineStageFlags2 as S;
@@ -550,14 +689,16 @@ impl<'a> FrameEncoder<'a> {
         }
         self.barrier_image(image, L::TRANSFER_DST_OPTIMAL, L::SHADER_READ_ONLY_OPTIMAL, (S::CLEAR | S::COPY, A::TRANSFER_WRITE), (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ));
         self.atlas_prepared = true;
+        Ok(())
     }
 
     /// The empty texture (index 0 of the texture array, and every unused element) is cleared and
     /// made readable before the first frame binds it.
-    fn prepare_textures(&mut self) {
+    fn prepare_textures(&mut self) -> GpuResult<()> {
         if !self.bindings.textures.empty_fresh {
-            return;
+            return Ok(());
         }
+        self.ensure_begun()?;
         use vk::AccessFlags2 as A;
         use vk::ImageLayout as L;
         use vk::PipelineStageFlags2 as S;
@@ -568,6 +709,7 @@ impl<'a> FrameEncoder<'a> {
         unsafe { self.dev().cmd_clear_color_image(self.cb, image, L::TRANSFER_DST_OPTIMAL, &clear, &[COLOR_RANGE]) };
         self.barrier_image(image, L::TRANSFER_DST_OPTIMAL, L::SHADER_READ_ONLY_OPTIMAL, (S::CLEAR, A::TRANSFER_WRITE), (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ));
         self.bindings.textures.empty_fresh = false;
+        Ok(())
     }
 
     /// Copies rectangles of `src` into the owned texture `tex` (a shared-memory window, an
@@ -586,6 +728,7 @@ impl<'a> FrameEncoder<'a> {
         if kind != super::textures::TexKind::Owned {
             return Err(GpuError::Missing("an owned texture to copy into".into()));
         }
+        self.ensure_begun()?;
         let size = self.bindings.textures.size(tex).unwrap_or([0, 0]);
         use vk::AccessFlags2 as A;
         use vk::ImageLayout as L;
@@ -638,6 +781,7 @@ impl<'a> FrameEncoder<'a> {
                 return Err(GpuError::Exhausted("image copy outside its level or buffer"));
             }
         }
+        self.ensure_begun()?;
         use vk::AccessFlags2 as A;
         use vk::ImageLayout as L;
         use vk::PipelineStageFlags2 as S;
@@ -668,7 +812,7 @@ impl<'a> FrameEncoder<'a> {
 
     /// Takes the program buffers this frame samples from their producers: a queue family
     /// ownership transfer from the foreign family, into a readable layout. Before the pass.
-    pub fn acquire_foreign(&mut self, texs: &[u32]) {
+    pub fn acquire_foreign(&mut self, texs: &[u32]) -> GpuResult<()> {
         let family = self.pool.shared.queue_family;
         let mut barriers: Vec<vk::ImageMemoryBarrier2> = Vec::with_capacity(texs.len());
         for &t in texs {
@@ -694,16 +838,18 @@ impl<'a> FrameEncoder<'a> {
             self.bindings.textures.set_initialised(t);
         }
         if barriers.is_empty() {
-            return;
+            return Ok(());
         }
+        self.ensure_begun()?;
         // SAFETY: recording into this frame's command buffer; the images are alive past this
         // frame (dropped textures are retired), and their producers committed them and do not
         // write them until released.
         unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().image_memory_barriers(&barriers)) };
+        Ok(())
     }
 
     /// Gives the program buffers back to their producers after the pass.
-    pub fn release_foreign(&mut self, texs: &[u32]) {
+    pub fn release_foreign(&mut self, texs: &[u32]) -> GpuResult<()> {
         let family = self.pool.shared.queue_family;
         let mut barriers: Vec<vk::ImageMemoryBarrier2> = Vec::with_capacity(texs.len());
         for &t in texs {
@@ -725,10 +871,12 @@ impl<'a> FrameEncoder<'a> {
             );
         }
         if barriers.is_empty() {
-            return;
+            return Ok(());
         }
+        self.ensure_begun()?;
         // SAFETY: as for `acquire_foreign`; each image was acquired earlier in this frame.
         unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().image_memory_barriers(&barriers)) };
+        Ok(())
     }
 
     /// Staged update of one mutable table (invariant G3). Before the pass only.
@@ -739,6 +887,7 @@ impl<'a> FrameEncoder<'a> {
         if self.in_pass.is_some() {
             return Err(GpuError::Exhausted("table copy inside a pass"));
         }
+        self.ensure_begun()?;
         let table_bytes = self.bindings.table_bytes(id);
         let mut vk_regions = [vk::BufferCopy::default(); crate::scene::table::MAX_DIRTY_RANGES];
         if regions.len() > vk_regions.len() {
@@ -775,6 +924,7 @@ impl<'a> FrameEncoder<'a> {
         if self.in_pass.is_some() {
             return Err(GpuError::Exhausted("atlas upload inside a pass"));
         }
+        self.ensure_begun()?;
         use vk::AccessFlags2 as A;
         use vk::ImageLayout as L;
         use vk::PipelineStageFlags2 as S;
@@ -810,6 +960,7 @@ impl<'a> FrameEncoder<'a> {
         let Some(fmt) = self.pipelines.for_format(target.format) else {
             return Err(GpuError::Missing(format!("pipelines for {:?}", target.format)));
         };
+        self.ensure_begun()?;
         use vk::AccessFlags2 as A;
         use vk::PipelineStageFlags2 as S;
         if self.copies_pending {
@@ -823,8 +974,8 @@ impl<'a> FrameEncoder<'a> {
             unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().memory_barriers(&b)) };
             self.copies_pending = false;
         }
-        let first_query = self.slot as u32 * QUERIES_PER_FRAME;
-        // SAFETY: recording into this frame's command buffer; the query belongs to this slot.
+        let first_query = self.query_block * QUERIES_PER_FRAME;
+        // SAFETY: recording into this frame's command buffer; the query is this frame's.
         unsafe { self.dev().cmd_write_timestamp2(self.cb, S::ALL_COMMANDS, self.pool.queries, first_query + 1) };
 
         let keep = load == LoadKind::Load && target.age > 0;
@@ -859,7 +1010,7 @@ impl<'a> FrameEncoder<'a> {
         let info = vk::RenderingInfo::default().render_area(area).layer_count(1).color_attachments(&attachments);
         if self.pool.stats != vk::QueryPool::null() {
             // SAFETY: the query was reset at the head of this command buffer and is not active.
-            unsafe { self.dev().cmd_begin_query(self.cb, self.pool.stats, self.slot as u32, vk::QueryControlFlags::empty()) };
+            unsafe { self.dev().cmd_begin_query(self.cb, self.pool.stats, self.query_block, vk::QueryControlFlags::empty()) };
         }
         // SAFETY: the view belongs to a live image in COLOR_ATTACHMENT_OPTIMAL (barrier above).
         unsafe { self.dev().cmd_begin_rendering(self.cb, &info) };
@@ -887,6 +1038,7 @@ impl<'a> FrameEncoder<'a> {
         let Some(fmt) = self.pipelines.for_format(format) else {
             return Err(GpuError::Missing(format!("pipelines for {format:?}")));
         };
+        self.ensure_begun()?;
         if self.copies_pending {
             let b = [vk::MemoryBarrier2::default()
                 .src_stage_mask(vk::PipelineStageFlags2::COPY)
@@ -995,6 +1147,7 @@ impl<'a> FrameEncoder<'a> {
         if self.in_pass.is_some() {
             return Err(GpuError::Exhausted("world copy inside a pass"));
         }
+        self.ensure_begun()?;
         if !self.world_copies_pending {
             // Order the writes after the reads of earlier frames.
             let b = [vk::MemoryBarrier2::default()
@@ -1039,6 +1192,7 @@ impl<'a> FrameEncoder<'a> {
             // The late Prep step has not made them yet (DR-24); nothing is recorded.
             return Err(GpuError::Missing("the world pipelines (still being made)".into()));
         }
+        self.ensure_begun()?;
         use vk::AccessFlags2 as A;
         use vk::ImageLayout as L;
         use vk::PipelineStageFlags2 as S;
@@ -1121,6 +1275,10 @@ impl<'a> FrameEncoder<'a> {
         if self.in_pass.is_some() {
             return Err(GpuError::Exhausted("world pass inside a pass"));
         }
+        if self.pipelines.world.is_none() {
+            return Err(GpuError::Missing("the world pipelines (still being made)".into()));
+        }
+        self.ensure_begun()?;
         let Some(pipelines) = self.pipelines.world.as_ref() else {
             return Err(GpuError::Missing("the world pipelines (still being made)".into()));
         };
@@ -1287,7 +1445,7 @@ impl<'a> FrameEncoder<'a> {
         unsafe { self.dev().cmd_end_rendering(self.cb) };
         if pass.query {
             // SAFETY: the query was begun with the pass, outside the rendering instance.
-            unsafe { self.dev().cmd_end_query(self.cb, self.pool.stats, self.slot as u32) };
+            unsafe { self.dev().cmd_end_query(self.cb, self.pool.stats, self.query_block) };
         }
         if pass.foreign {
             use vk::AccessFlags2 as A;
@@ -1314,18 +1472,117 @@ impl<'a> FrameEncoder<'a> {
         }
     }
 
+    /// The one-surface fast path (render's DR-58): when this frame has recorded nothing yet and is
+    /// `f` alone — one flat view's commands under one scissor, the program buffers they sample
+    /// taken and given back around the pass — it is submitted through a command buffer recorded
+    /// for an equal frame before, with only this frame's view block and commands written into
+    /// that command buffer's fixed staging region; or, the first time, one is recorded for it.
+    /// Returns whether the fast path took the frame: then nothing more may be recorded, and
+    /// [`FrameEncoder::submit`] submits it. `Ok(false)`: record the frame as usual.
+    pub(crate) fn fast(&mut self, f: &FastFrame<'_>) -> GpuResult<bool> {
+        if self.begun || self.sealed || f.cmds.is_empty() || f.cmds.len() > MAX_FAST_CMDS || f.textures.len() > MAX_FAST_TEXTURES {
+            return Ok(false);
+        }
+        let Some(fmt) = self.pipelines.for_format(f.target.format) else {
+            return Ok(false);
+        };
+        // The draws as `draw_prims_classed` records them: runs of one pipeline.
+        let mut runs = [(vk::Pipeline::null(), 0u8); MAX_FAST_RUNS];
+        let mut run_count = 0usize;
+        for c in f.cmds {
+            let p = fmt.for_class(c.class());
+            if run_count > 0 && runs[run_count - 1].0 == p {
+                runs[run_count - 1].1 += 1;
+            } else if run_count < MAX_FAST_RUNS {
+                runs[run_count] = (p, 1);
+                run_count += 1;
+            } else {
+                return Ok(false);
+            }
+        }
+        // Only buffers taken before: their acquisition starts from the layout their release left.
+        let mut textures = [0u32; MAX_FAST_TEXTURES];
+        for (slot, &t) in textures.iter_mut().zip(f.textures) {
+            if !matches!(self.bindings.textures.image(t), Some((_, super::textures::TexKind::Foreign, true))) {
+                return Ok(false);
+            }
+            *slot = t;
+        }
+        let key = FastKey {
+            target: f.target.image,
+            view: f.target.view,
+            format: f.target.format,
+            rest_layout: f.target.rest_layout,
+            extent: [f.target.width, f.target.height],
+            keep: f.load == LoadKind::Load && f.target.age > 0,
+            foreign_target: f.target.foreign,
+            textures,
+            texture_count: f.textures.len() as u8,
+            scissor: f.scissor,
+            viewport: f.viewport,
+            set_generation: self.bindings.generation(),
+            targets_gone: self.pool.shared.targets_gone.load(std::sync::atomic::Ordering::Relaxed),
+            runs,
+            run_count: run_count as u8,
+        };
+        let pool = &mut *self.pool;
+        let (entry, replay) = match pool.fast.iter().position(|e| e.key == Some(key)) {
+            Some(e) if pool.fast[e].pending.is_none() => (e, true),
+            // Still in flight: this frame records as usual.
+            Some(_) => return Ok(false),
+            None => match pool.fast.iter().enumerate().filter(|(_, e)| e.pending.is_none()).min_by_key(|(_, e)| e.used) {
+                Some((e, _)) => (e, false),
+                None => return Ok(false),
+            },
+        };
+        // This frame's view block and commands, at the entry's fixed offsets: what its recorded
+        // `set_view` and draws read. The entry is not pending, so nothing reads them now.
+        let base = entry * FAST_ENTRY_BYTES;
+        let (view_off, bytes) = pool.staging.fixed(base as u32, size_of::<crate::scene::types::ViewGpu>() as u32)?;
+        bytes.copy_from_slice(bytemuck::bytes_of(f.view));
+        let cmd_bytes: &[u8] = bytemuck::cast_slice(f.cmds);
+        let (cmds_off, bytes) = pool.staging.fixed((base + FAST_CMDS_AT) as u32, cmd_bytes.len() as u32)?;
+        bytes.copy_from_slice(cmd_bytes);
+        self.cb = pool.fast[entry].cb;
+        self.query_block = (FRAME_SLOTS + entry) as u32;
+        self.fast = Some(FastUse { entry, replay });
+        if !replay {
+            // Recorded as `record` would record this frame; whole only once submitted.
+            pool.fast[entry].key = None;
+            self.acquire_foreign(f.textures)?;
+            self.begin_pass(f.target, f.load)?;
+            self.set_scissor(f.scissor);
+            self.set_view(view_off, f.viewport);
+            self.draw_prims_classed(cmds_off, f.cmds);
+            self.end_pass();
+            self.release_foreign(f.textures)?;
+            self.fast_key = Some(key);
+        }
+        self.sealed = true;
+        Ok(true)
+    }
+
     /// Ends recording and submits. On success the frame is in flight.
     pub fn submit(mut self, info: SubmitInfo) -> GpuResult<Submitted> {
-        self.end_pass();
-        let first_query = self.slot as u32 * QUERIES_PER_FRAME;
+        let replay = self.fast.is_some_and(|f| f.replay);
+        if !replay {
+            // A frame that recorded nothing still writes its timestamps.
+            if self.fast.is_none() {
+                self.ensure_begun()?;
+            }
+            self.end_pass();
+            let first_query = self.query_block * QUERIES_PER_FRAME;
+            let dev = &self.pool.shared.device;
+            // SAFETY: recording into this frame's command buffer, then ending it.
+            unsafe {
+                dev.cmd_write_timestamp2(self.cb, vk::PipelineStageFlags2::ALL_COMMANDS, self.pool.queries, first_query + 2);
+                dev.end_command_buffer(self.cb).ctx("vkEndCommandBuffer")?;
+            }
+            self.ended = true;
+        }
         let dev = &self.pool.shared.device;
         let slot = &self.pool.slots[self.slot];
         let (fence, semaphore) = (slot.fence, slot.semaphore);
-        // SAFETY: recording into this frame's command buffer, then ending it.
-        unsafe {
-            dev.cmd_write_timestamp2(self.cb, vk::PipelineStageFlags2::ALL_COMMANDS, self.pool.queries, first_query + 2);
-            dev.end_command_buffer(self.cb).ctx("vkEndCommandBuffer")?;
-        }
         let cbs = [vk::CommandBufferSubmitInfo::default().command_buffer(self.cb)];
         let signals = [vk::SemaphoreSubmitInfo::default().semaphore(semaphore)];
         let waits = [vk::SemaphoreSubmitInfo::default().semaphore(info.wait_acquire.map_or(vk::Semaphore::null(), |w| w.0)).stage_mask(vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT)];
@@ -1354,6 +1611,21 @@ impl<'a> FrameEncoder<'a> {
         s.busy = true;
         s.serial = self.serial;
         s.req_mhz = req_mhz;
+        s.query_block = self.query_block;
+        s.fast = self.fast.map(|f| f.entry);
+        if let Some(f) = self.fast
+            && let Some(e) = self.pool.fast.get_mut(f.entry)
+        {
+            e.pending = Some(self.serial);
+            e.used = self.serial;
+            if f.replay {
+                self.pool.fast_replays += 1;
+            } else {
+                // Recorded whole and submitted: equal frames replay it.
+                e.key = self.fast_key;
+                self.pool.fast_records += 1;
+            }
+        }
         if self.bindings.atlas_fresh {
             self.bindings.atlas_fresh = false;
             self.bindings.atlas_copy_from = None;
@@ -1386,15 +1658,24 @@ impl Drop for FrameEncoder<'_> {
     fn drop(&mut self) {
         if !self.submitted {
             // Abandoned frame: nothing was submitted, so the staging bytes are free again and
-            // the slot was never marked busy. The command buffer is reset by its next `begin`.
+            // the slot was never marked busy. A command buffer it began is ended, so its next
+            // `begin` may reset it; a fast entry it recorded holds nothing whole (its key was
+            // never set), and one it replayed is unchanged.
             if let Some(pass) = self.in_pass.take() {
                 // SAFETY: a pass is open on this command buffer; closing it (and its query, when
-                // it has one) keeps the buffer in a valid recording state until it is reset.
+                // it has one) keeps the buffer in a valid recording state.
                 unsafe {
                     self.pool.shared.device.cmd_end_rendering(self.cb);
                     if pass.query {
-                        self.pool.shared.device.cmd_end_query(self.cb, self.pool.stats, self.slot as u32);
+                        self.pool.shared.device.cmd_end_query(self.cb, self.pool.stats, self.query_block);
                     }
+                }
+            }
+            if self.begun && !self.ended {
+                // SAFETY: the command buffer is recording (begun, not ended) and no pass or query
+                // is open in it.
+                unsafe {
+                    let _ = self.pool.shared.device.end_command_buffer(self.cb);
                 }
             }
             self.pool.staging.abort_frame();

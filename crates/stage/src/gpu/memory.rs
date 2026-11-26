@@ -256,6 +256,8 @@ impl Image {
 
 impl Drop for Image {
     fn drop(&mut self) {
+        // An off-screen target may be among them (render's DR-58).
+        self.shared.target_gone();
         // SAFETY: as for `Buffer`: owners retire images past the last frame that used them.
         unsafe {
             self.shared.device.destroy_image_view(self.view, None);

@@ -233,6 +233,12 @@ impl Captures {
     }
 
     /// This frame of output `o` changed `current` (device px): every session on `o` remembers it.
+    /// Whether a frame of output `o` has nothing to do here: no capture request it carries and no
+    /// session that keeps its damage (render's DR-58: the fast path records no capture step).
+    pub(crate) fn idle_for(&self, o: usize) -> bool {
+        !self.queued.iter().any(|r| r.carrier == o) && !self.sessions.values().any(|s| s.output == Some(o) && s.started)
+    }
+
     fn note_damage(&mut self, o: usize, current: &Region) {
         if current.is_empty() {
             return;

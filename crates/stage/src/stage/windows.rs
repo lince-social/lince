@@ -640,8 +640,12 @@ impl Surfaces {
             s.busy = Some((serial, mem));
             self.reading.push(id);
         }
-        enc.acquire_foreign(foreign);
-        Ok(())
+        enc.acquire_foreign(foreign)
+    }
+
+    /// Whether a frame has shared-memory rows to copy into textures.
+    pub(crate) fn has_copies(&self) -> bool {
+        !self.copying.is_empty()
     }
 
     /// A frame that recorded copies was abandoned before submission: its copies go back to be

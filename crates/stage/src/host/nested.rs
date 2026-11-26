@@ -124,11 +124,14 @@ pub struct NestedOptions {
     pub size: (u32, u32),
     /// Requested size of further windows.
     pub other_size: (u32, u32),
+    /// Parent events a second made on purpose (`WaylandTap::noise`): measurements of the
+    /// connection's readers. 0: none.
+    pub parent_noise_hz: u32,
 }
 
 impl Default for NestedOptions {
     fn default() -> Self {
-        NestedOptions { outputs: 1, fullscreen: false, size: (1920, 1080), other_size: (1366, 768) }
+        NestedOptions { outputs: 1, fullscreen: false, size: (1920, 1080), other_size: (1366, 768), parent_noise_hz: 0 }
     }
 }
 
@@ -210,6 +213,7 @@ struct Out {
     period_ns: u64,
     stats: Arc<ThreadStats>,
     counts: OutCounts,
+    acquire: Arc<crate::gpu::swapchain::AcquireStats>,
 }
 
 /// What the host compositor did with the frames of one window.
@@ -264,6 +268,8 @@ pub struct NestedHost {
     pub helper_stats: Vec<(String, Arc<ThreadStats>)>,
     app: App,
     event_loop: EventLoop<()>,
+    /// The parent events made on purpose for measurements (`NestedOptions::parent_noise_hz`).
+    noise: Option<(Arc<std::sync::atomic::AtomicBool>, JoinHandle<()>)>,
 }
 
 impl std::fmt::Debug for NestedHost {
@@ -353,9 +359,10 @@ impl NestedHost {
                 .map_err(platform)?;
             let present_wake = Wake::for_thread(join.thread().clone());
             let (tx, cmd_rx) = mailbox::<PresentCmd>(64, Some(present_wake.clone()));
-            start_tx.send(PresentLinks { wake: present_wake, rx: cmd_rx, tx: evt_tx }).map_err(|_| platform("present thread did not start"))?;
+            let acquire = Arc::new(crate::gpu::swapchain::AcquireStats::default());
+            start_tx.send(PresentLinks { wake: present_wake, rx: cmd_rx, tx: evt_tx, acquire: acquire.clone() }).map_err(|_| platform("present thread did not start"))?;
             helper_stats.push((format!("present{i}"), stats.clone()));
-            outs.push(Out { tx, rx, join: Some(join), acquired: None, generation: 0, frame_no: 0, image_frame: vec![0; sc.images as usize], pending: None, last_presented: None, period_ns, stats, counts: OutCounts::default() });
+            outs.push(Out { tx, rx, join: Some(join), acquired: None, generation: 0, frame_no: 0, image_frame: vec![0; sc.images as usize], pending: None, last_presented: None, period_ns, stats, counts: OutCounts::default(), acquire });
         }
 
         // The seat, on a queue of its own on the toolkit's connection.
@@ -375,6 +382,7 @@ impl NestedHost {
         }
         info.seat = seat.is_some();
 
+        let noise = if opts.parent_noise_hz > 0 { tap.noise(opts.parent_noise_hz).ok() } else { None };
         let (tap_tx, tap_rx) = mailbox::<WlEvent>(256, Some(wake.clone()));
         let tap_stop = tap.stopper();
         let tap_stats = ThreadStats::new();
@@ -383,7 +391,7 @@ impl NestedHost {
         let tap_join = std::thread::Builder::new().name("wl-tap".into()).spawn(move || tap.run(stopper, tap_tx, tap_stats)).map_err(platform)?;
 
         let custom_cursor = vec![false; surface_taps.len()];
-        Ok(NestedHost { outs, seat, surface_taps, custom_cursor, seat_rx, keymap: None, tap_rx, tap_stop, tap_join: Some(tap_join), wake, timer, descs, format: format.unwrap_or(crate::gpu::target::SDR_TARGET), info, helper_stats, app, event_loop })
+        Ok(NestedHost { outs, seat, surface_taps, custom_cursor, seat_rx, keymap: None, tap_rx, tap_stop, tap_join: Some(tap_join), wake, timer, descs, format: format.unwrap_or(crate::gpu::target::SDR_TARGET), info, helper_stats, app, event_loop, noise })
     }
 
     fn arm_timeout(&self) {
@@ -523,7 +531,18 @@ impl Host for NestedHost {
     }
 
     fn stats(&self) -> serde_json::Value {
-        serde_json::Value::Array(self.outs.iter().map(|o| serde_json::to_value(o.counts).unwrap_or(serde_json::Value::Null)).collect())
+        let outputs: Vec<serde_json::Value> = self
+            .outs
+            .iter()
+            .map(|o| {
+                let mut v = serde_json::to_value(o.counts).unwrap_or(serde_json::Value::Null);
+                if let Some(m) = v.as_object_mut() {
+                    m.insert("acquire".into(), o.acquire.summary());
+                }
+                v
+            })
+            .collect();
+        serde_json::json!({ "outputs": outputs, "parent_noise_hz": self.app.opts.parent_noise_hz })
     }
 
     fn poll(&mut self, now: Ns, events: &mut Vec<HostEvent>) {
@@ -672,6 +691,10 @@ impl Drop for NestedHost {
                 let _ = j.join();
             }
             let _ = &out.stats;
+        }
+        if let Some((stop, join)) = self.noise.take() {
+            stop.store(true, std::sync::atomic::Ordering::Relaxed);
+            let _ = join.join();
         }
         // The seat reader before the tap: both read the toolkit's connection.
         drop(self.seat.take());

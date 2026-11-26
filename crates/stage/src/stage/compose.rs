@@ -24,6 +24,7 @@ use super::{MAX_OUTPUTS, OutputState, Stage};
 use crate::geom::IRect;
 use super::gfx::{Gfx, VulkanGfx};
 use super::windows::OnOverlay;
+use crate::gpu::frame::FastFrame;
 use crate::gpu::{AcquireWait, FrameEncoder, GpuResult, GridParams, LoadKind, SubmitInfo, Submitted, TargetImage};
 use crate::host::{Host, PresentInfo};
 use crate::measure::{FrameCounts, FrameRec, MissReason};
@@ -121,6 +122,13 @@ pub(super) fn damage_edges_in(shell: &Shell, outputs: &mut [OutputState], row: R
 fn fence_deadlines() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("LINCE_STAGE_FENCE_DEADLINE").map(|v| v != "off" && v != "0").unwrap_or(true))
+}
+
+/// Whether one-surface frames go through recorded command buffers (render's DR-58).
+/// `LINCE_STAGE_FAST_PATH=off` records every frame (before-and-after runs, tests).
+fn fast_path() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LINCE_STAGE_FAST_PATH").map(|v| v != "off" && v != "0").unwrap_or(true))
 }
 
 /// With no GPU: stages a table's dirty ranges into memory that is dropped, so the table's
@@ -241,6 +249,17 @@ fn subtract(s: IRect, h: IRect, out: &mut [IRect]) -> usize {
         }
     }
     n
+}
+
+/// Where a view's commands start in a frame not filtered by damage: at the covering opaque window's
+/// first command when the scissor lies wholly inside the px it paints, nothing below it showing
+/// (DR-40 for whole frames: a fullscreen program on a host that cannot scan it out draws its quad
+/// alone, render's DR-58); else at the first.
+fn covered_from(list: &crate::scene::drawlist::DrawList, cover: Option<(IRect, Row)>, clip: IRect) -> usize {
+    match cover {
+        Some((hole, row)) if clip.x0 >= hole.x0 && clip.y0 >= hole.y0 && clip.x1 <= hole.x1 && clip.y1 <= hole.y1 => list.owner.iter().position(|&o| o == row).unwrap_or(0),
+        _ => 0,
+    }
 }
 
 /// `clip` without the holes, as at most [`MAX_PIECES`] rectangles (a hole that would cut it into
@@ -533,6 +552,7 @@ impl<H: Host> Stage<H> {
             }
         };
         let t_submitted = now_ns();
+        (self.counters.fast_replays, self.counters.fast_records) = self.gfx.fast_counts();
         self.serial = serial;
         self.images_committed(serial);
         self.captures_committed(serial);
@@ -1820,6 +1840,51 @@ impl<H: Host> Stage<H> {
                 !skip_rows.contains(&win.row) && (!partial || views.iter().flatten().any(|vf| vf.id < 64 && win.views & (1 << vf.id) != 0 && region.intersects(&shell_views[vf.id as usize].device_rect(&owner_world_rect(pl, win.row, &win.bounds), 2))))
             });
         }
+        // The one-surface fast path (render's DR-58): a frame that changed one program window and
+        // draws it alone — one flat view, one scissor wholly inside opaque windows (no background)
+        // with nothing below drawn, no copies, uploads, captures or world passes — is submitted
+        // through a command buffer recorded for an equal frame before.
+        let mut views_drawn = views.iter().enumerate().filter_map(|(k, v)| v.as_ref().map(|v| (k, v)));
+        if let (Some((k, vf)), None) = (views_drawn.next(), views_drawn.next())
+            && fast_path()
+            && scissor_count == 1
+            && vf.gpu.flags & view_flags::SPATIAL == 0
+            && !surfaces.has_copies()
+            && surfaces.captures.idle_for(o)
+            && !shell.views[vf.id as usize].is_overlay()
+        {
+            let clip = scissors[0].intersect(&vf.target);
+            let mut pieces = [IRect::default(); MAX_PIECES];
+            let all = match filtered_at[k] {
+                Some(at) => &cmd_scratch[at..at + staged[k].2 as usize],
+                None => &lists[vf.id as usize].cmds[..],
+            };
+            // What the pass below would draw: the commands from the covering window up, when what
+            // lies below it is drawn nowhere.
+            let draws = match (split[k], cover[k]) {
+                (Some(at), Some((hole, _))) if filtered_at[k].is_some() => {
+                    let mut four = [IRect::default(); 4];
+                    (at == 0 || subtract(clip, hole, &mut four) == 0).then(|| &all[at..])
+                }
+                _ if filtered_at[k].is_none() => Some(&all[covered_from(&lists[vf.id as usize], cover[k], clip)..]),
+                _ => Some(all),
+            };
+            if let Some(cmds) = draws
+                && !clip.is_empty()
+                && pieces_around(clip, &holes[k][..hole_count[k]], &mut pieces) == 0
+                && super::spatial::flat_splat_blits(spatial, vf.id, clip).is_empty()
+            {
+                let frame = FastFrame { target: &target, load: if region.is_full() { LoadKind::Discard } else { LoadKind::Load }, textures: &foreign, scissor: clip, viewport: vf.target, view: &vf.gpu, cmds };
+                let took = enc.fast(&frame);
+                if !matches!(took, Ok(false)) {
+                    surfaces.frame_foreign = foreign;
+                    took?;
+                    let t_recorded = now_ns();
+                    let submitted = enc.submit(SubmitInfo { signal_present: present_wait, wait_acquire: wait })?;
+                    return Ok(Recorded { submitted, region, commands: total_cmds, prims: total_prims, t_recorded });
+                }
+            }
+        }
         if let Err(e) = surfaces.record_uploads(&mut enc, serial, &foreign) {
             surfaces.frame_foreign = foreign;
             return Err(e);
@@ -1896,8 +1961,9 @@ impl<H: Host> Stage<H> {
                             enc.draw_prims_classed(staged[k].1 + (at * size_of::<DrawCmd>()) as u32, rest);
                         }
                         _ => {
+                            let at = if filtered_at[k].is_none() { covered_from(&lists[vf.id as usize], cover[k], clip) } else { 0 };
                             enc.set_scissor(clip);
-                            enc.draw_prims_classed(staged[k].1, cmds);
+                            enc.draw_prims_classed(staged[k].1 + (at * size_of::<DrawCmd>()) as u32, &cmds[at..]);
                         }
                     }
                 }
@@ -1908,9 +1974,10 @@ impl<H: Host> Stage<H> {
         // they sample are still this frame's.
         let overlays: [bool; MAX_VIEWS_PER_OUTPUT] = std::array::from_fn(|k| views[k].is_some_and(|vf| shell.views[vf.id as usize].is_overlay()));
         let captured = super::capture::record_captures(&mut enc, &mut surfaces.captures, outputs, o, &current, views, &overlays, lists, t_present);
-        enc.release_foreign(&foreign);
+        let released = enc.release_foreign(&foreign);
         surfaces.frame_foreign = foreign;
         captured?;
+        released?;
 
         // 11. Submit.
         let t_recorded = now_ns();

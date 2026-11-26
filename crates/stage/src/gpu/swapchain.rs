@@ -205,6 +205,7 @@ impl Swapchain {
 
     /// Destroys the views of the current images and the swapchain `old`.
     fn destroy_images(&mut self, old: vk::SwapchainKHR) {
+        self.shared.target_gone();
         // Semaphores tied to the old images go back to the pool.
         for s in self.image_sems.drain(..) {
             if s != vk::Semaphore::null() {
@@ -314,12 +315,33 @@ impl Drop for Swapchain {
     }
 }
 
+/// How long the present thread's acquisitions took (render's DR-59: a reader of the parent's
+/// connection must not hold the WSI's own reads back).
+#[derive(Debug, Default)]
+pub struct AcquireStats {
+    /// Each successful acquisition's time in µs, in order (at most a few minutes' worth).
+    pub us: std::sync::Mutex<Vec<u32>>,
+    /// Acquisitions that timed out (every image held by the window system).
+    pub timeouts: std::sync::atomic::AtomicU64,
+}
+
+impl AcquireStats {
+    /// Count, p50, p99 and max in µs.
+    pub fn summary(&self) -> serde_json::Value {
+        let mut v = self.us.lock().map(|v| v.clone()).unwrap_or_default();
+        v.sort_unstable();
+        let q = |p: f64| v.get(((v.len() as f64 - 1.0) * p).round().max(0.0) as usize).copied().unwrap_or(0);
+        serde_json::json!({ "count": v.len(), "p50_us": q(0.5), "p99_us": q(0.99), "max_us": v.last().copied().unwrap_or(0), "timeouts": self.timeouts.load(std::sync::atomic::Ordering::Relaxed) })
+    }
+}
+
 /// The present thread's ends of its rings.
 #[derive(Debug)]
 pub struct PresentLinks {
     pub wake: Arc<Wake>,
     pub rx: Receiver<PresentCmd>,
     pub tx: Sender<PresentEvt>,
+    pub acquire: Arc<AcquireStats>,
 }
 
 /// Body of a present thread: owns the swapchain; presents what the Stage submits and keeps one
@@ -333,12 +355,21 @@ pub fn present_thread(mut swapchain: Swapchain, tap: SurfaceTap, mut links: Pres
         if !have_image {
             // Short timeout: the image usually is free at once; when the window system holds
             // every image (window hidden), check for commands in between.
+            let t0 = now_ns();
             match swapchain.acquire(50_000_000) {
                 Ok(Some((target, wait))) => {
+                    let us = (now_ns().saturating_sub(t0) / 1_000).min(u32::MAX as u64) as u32;
+                    if let Ok(mut v) = links.acquire.us.lock()
+                        && v.len() < 1 << 20
+                    {
+                        v.push(us);
+                    }
                     links.tx.send(PresentEvt::Acquired { target, wait, generation: swapchain.generation });
                     have_image = true;
                 }
-                Ok(None) => {}
+                Ok(None) => {
+                    links.acquire.timeouts.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                }
                 Err(_) => {
                     links.tx.send(PresentEvt::Lost);
                     return;

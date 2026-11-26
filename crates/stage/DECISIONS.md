@@ -2954,6 +2954,52 @@ differently from what it says; **interim** something that stands in until a late
     0.068 ms (−18 %), submit 0.088 → 0.089; the frame's GPU p50 0.1125 → 0.1033 ms (−8 %, the
     blit gone).
 
+- **DR-58 — A frame that changed one program window and draws it alone is submitted through a
+  command buffer recorded for an equal frame before** (the coordinator's fast path for park mode;
+  gap: C4 step 10 records every frame, and a program frame records the same commands each time).
+  - **What was costly.** After DR-57 a program-only frame (DR-40/DR-44: one opaque window changed,
+    the filter starting at it) still began and reset a command buffer, reset its queries, and
+    recorded the window's acquire barrier, the target's barrier, a dynamic-rendering pass, the
+    scissor, viewport and set, one indirect draw and the release barriers: on ANV that is the
+    begin and reset (5.8 % of the Stage thread), the draw's state emission (8 %) and the pass
+    setup (1.9 %) of the profile of 26 November.
+  - **Now.** `FramePool` keeps 16 recorded command buffers (`FastEntry`), each with a fixed
+    region of 1 KiB at the tail of the staging buffer (`staging::FIXED_BYTES`; the ring hands out
+    the rest) and a block of queries of its own. `compose::record` offers a frame to
+    `FrameEncoder::fast` when it has one flat view, one scissor wholly inside opaque windows (no
+    background), nothing below the covering window drawn, no shared-memory copies, no capture
+    request or session on the output and no splat image; `fast` takes it when nothing was recorded
+    before (no table copy — DR-57's direct writes —, no upload, no atlas or texture preparation,
+    no world pass), every program buffer it samples was taken before, and the commands form at
+    most 8 runs of one pipeline and 48 commands. The entry is found by its `FastKey`: the target
+    (image, view, format, rest layout, size, whether its contents are kept, whether it is a
+    scan-out buffer), the textures, the scissor and viewport, the set's generation
+    (`SceneBindings::generation`, bumped by every set written), the count of render targets
+    destroyed (`DeviceShared::targets_gone`: a new image may get an old handle) and the runs'
+    pipelines and lengths. On a hit the frame writes its view block and its commands into the
+    entry's region and submits the entry's command buffer with its slot's fence and semaphores;
+    on a miss the least recently used entry not in flight is recorded by the encoder's own
+    methods (the same commands `record` would make, without `ONE_TIME_SUBMIT`) and becomes whole
+    once submitted. An entry whose last submission has not completed is never rewritten:
+    `complete` reads the queries of the block its frame used and frees the entry.
+  - **Lazy begin.** A slot's command buffer is begun by the frame's first command
+    (`ensure_begun`), so a frame of the fast path records nothing into it. An abandoned frame now
+    ends the command buffer it began, so its next begin may reset it (before, a buffer left
+    recording was begun again: VUID-vkBeginCommandBuffer-commandBuffer-00049).
+  - **Pipeline statistics only when measuring.** The statistics pool exists only while
+    `gpu::freq::recording()` (the proof; `--lean` runs it as lince-next does): lince-next no longer
+    resets, begins and ends a query per frame for a figure nobody reads.
+  - **Whole frames covered by one opaque window** (DR-40 extended): a frame not filtered by damage
+    whose scissor lies wholly inside the covering window's painted px draws from the window's
+    first command (`covered_from`), so a fullscreen program on a host that cannot scan it out
+    (nested, headless) draws its quad alone, and takes the fast path.
+  - `LINCE_STAGE_FAST_PATH=off` records every frame (before-and-after runs in one binary).
+  - Tests: `fast_gpu` (a program window's frames over three buffers: every frame's box shows the
+    program's newest pixels exactly and nothing around it changes; recorded once per buffer,
+    replayed after; with the switch off, never taken), on lavapipe with GPU-assisted validation
+    (only naga's 10684) and on the GPU with the hang watcher; every GPU suite and the lavapipe
+    `program` scenarios (idle and still windows: 275 and 272 frames replayed, 3 recorded).
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

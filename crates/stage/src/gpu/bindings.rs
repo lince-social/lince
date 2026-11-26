@@ -119,6 +119,9 @@ pub struct SceneBindings {
     current: vk::DescriptorSet,
     /// A binding changed since `current` was written.
     stale: bool,
+    /// Sets written so far: a command buffer recorded with the current set is reused only while
+    /// this is unchanged (render's DR-58; a retired set's handle may come back).
+    generation: u64,
     retired: Vec<(u64, Retired)>,
     blocks: Vec<ArenaBlock>,
     tables: [Buffer; TABLE_COUNT],
@@ -281,6 +284,7 @@ impl SceneBindings {
             tex_sampler,
             current: vk::DescriptorSet::null(),
             stale: true,
+            generation: 0,
             retired: Vec::with_capacity(16),
             blocks: vec![first_block],
             tables,
@@ -392,8 +396,14 @@ impl SceneBindings {
             let old = std::mem::replace(&mut self.current, new);
             self.retired.push((last_submitted, Retired::Set(old)));
             self.stale = false;
+            self.generation += 1;
         }
         Ok(self.current)
+    }
+
+    /// Which set [`SceneBindings::prepare`] returns: it changes with every set written.
+    pub(crate) fn generation(&self) -> u64 {
+        self.generation
     }
 
     /// Every frame with a serial up to `completed` has finished on the GPU: free what only

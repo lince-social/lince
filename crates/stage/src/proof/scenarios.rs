@@ -1584,7 +1584,7 @@ pub fn program(opts: &Options) -> Result<Value, String> {
     let program_frames: u64 = programs.iter().map(|p| p.stats.presented.len() as u64).sum();
     drop(programs);
     let settled = settle(&rig, outputs).is_ok();
-    let (threads, _) = thread_deltas(&a, &b);
+    let (threads, others) = thread_deltas(&a, &b);
     let resources = resource_fields(&a.res, &b.res, &rig.stage_drm);
     let mut m = describe(&rig, "program");
     let report = finish(rig, opts)?;
@@ -1603,6 +1603,7 @@ pub fn program(opts: &Options) -> Result<Value, String> {
             "program_delay_ms": opts.program_delay_ms,
             "program_callback_commit": opts.program_callback_commit,
             "threads": threads,
+            "other_threads_of_the_process": others,
             "resources": resources,
             "settled_afterwards": settled,
             "bring_up_ms": round(bring_up_ms, 1),

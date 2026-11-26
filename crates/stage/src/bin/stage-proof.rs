@@ -33,6 +33,8 @@
 //!             --static-windows N         program: N windows of one still picture each beside them
 //!             --program-delay MS         program: each program draws MS after its frame callback
 //!             --program-callback-commit  program: each frame a buffer commit, then a callback-only one
+//!             --parent-noise HZ          nested: HZ parent events a second (DR-59)
+//!             --lean                     no GPU clock or pipeline statistics, as lince-next (DR-58)
 //! ```
 
 use lince_stage::gpu::{DeviceConfig, Gpu};
@@ -45,7 +47,7 @@ use std::process::ExitCode;
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: stage-proof <idle|h1-synthetic|pan|typing|zoom|images|h2|startup|program|probe> [--host headless|nested|null] [--seconds N] [--records FILE] [--dump FILE.ppm] [--snap] [--items N] [--edges N] [--one-output] [--shadows] [--pack-summaries] [--hz N] [--text-mode auto|exact|ladder|curve|none] [--body-lines N] [--live-text] [--zoom Z] [--label-px N] [--fullscreen] [--validation] [--producer normal|slow] [--producers N] [--pointer HZ] [--pictures N:SIDE] [--no-grid] [--unpaced] [--program-size WxH|full] [--canvas idle|pan|h1] [--static-windows N] [--program-delay MS] [--program-callback-commit]"
+        "usage: stage-proof <idle|h1-synthetic|pan|typing|zoom|images|h2|startup|program|probe> [--host headless|nested|null] [--seconds N] [--records FILE] [--dump FILE.ppm] [--snap] [--items N] [--edges N] [--one-output] [--shadows] [--pack-summaries] [--hz N] [--text-mode auto|exact|ladder|curve|none] [--body-lines N] [--live-text] [--zoom Z] [--label-px N] [--fullscreen] [--validation] [--producer normal|slow] [--producers N] [--pointer HZ] [--pictures N:SIDE] [--no-grid] [--unpaced] [--program-size WxH|full] [--canvas idle|pan|h1] [--static-windows N] [--program-delay MS] [--program-callback-commit] [--parent-noise HZ] [--lean]"
     );
     ExitCode::from(2)
 }
@@ -122,6 +124,9 @@ fn main() -> ExitCode {
                 "--static-windows" => opts.static_windows = value("--static-windows")?.parse().map_err(|e| format!("--static-windows: {e}"))?,
                 "--program-delay" => opts.program_delay_ms = value("--program-delay")?.parse().map_err(|e| format!("--program-delay: {e}"))?,
                 "--program-callback-commit" => opts.program_callback_commit = true,
+                "--parent-noise" => nested_opts.parent_noise_hz = value("--parent-noise")?.parse().map_err(|e| format!("--parent-noise: {e}"))?,
+                // As lince-next runs: no GPU clock or pipeline statistics recorded (DR-58).
+                "--lean" => lince_stage::gpu::freq::record_per_frame(false),
                 "--producers" => opts.producers = value("--producers")?.parse().map_err(|e| format!("--producers: {e}"))?,
                 "--pointer" => opts.pointer = Some(value("--pointer")?.parse().map_err(|e| format!("--pointer: {e}"))?),
                 "--pictures" => {

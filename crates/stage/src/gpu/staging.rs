@@ -11,8 +11,15 @@ use ash::vk;
 use bytemuck::Pod;
 use std::collections::VecDeque;
 
-/// Size of the ring. DECISIONS.md D-05: one ring of 16 MiB rather than two halves of 8 MiB.
+/// Size of the staging buffer. DECISIONS.md D-05: one ring of 16 MiB rather than two halves of
+/// 8 MiB.
 pub const STAGING_BYTES: u64 = 16 << 20;
+/// The buffer's tail, which the ring never hands out: the fixed regions of the fast path's
+/// recorded command buffers (render's DR-58), each rewritten only while its command buffer is not
+/// pending.
+pub const FIXED_BYTES: u64 = 16 << 10;
+/// What the ring hands out.
+pub const RING_BYTES: u64 = STAGING_BYTES - FIXED_BYTES;
 
 /// Ring arithmetic, separate from the memory so it can be tested without a device.
 ///
@@ -85,7 +92,24 @@ impl StagingRing {
     pub fn new(gpu: &Gpu) -> GpuResult<StagingRing> {
         let usage = vk::BufferUsageFlags::UNIFORM_BUFFER | vk::BufferUsageFlags::INDIRECT_BUFFER | vk::BufferUsageFlags::TRANSFER_SRC;
         let buffer = Buffer::new(gpu, STAGING_BYTES, usage, MemoryKind::HostWrite)?;
-        Ok(StagingRing { buffer, cursor: RingCursor::new(STAGING_BYTES), frames: VecDeque::with_capacity(16), frame_start: 0 })
+        Ok(StagingRing { buffer, cursor: RingCursor::new(RING_BYTES), frames: VecDeque::with_capacity(16), frame_start: 0 })
+    }
+
+    /// `len` bytes at `at` in the fixed tail (past the ring): their offset in the buffer and the
+    /// bytes. The caller makes sure no pending submission reads them.
+    pub(crate) fn fixed(&mut self, at: u32, len: u32) -> GpuResult<(u32, &mut [u8])> {
+        let start = RING_BYTES + at as u64;
+        if at as u64 + len as u64 > FIXED_BYTES {
+            return Err(GpuError::Exhausted("fixed staging region"));
+        }
+        let Some(base) = self.buffer.mapped() else {
+            return Err(GpuError::Missing("staging ring is not mapped".into()));
+        };
+        // SAFETY: `[start, start + len)` lies in the fixed tail of the mapping (checked above),
+        // which the ring never hands out; `&mut self` keeps this the only live borrow of it; the
+        // caller makes sure no pending submission reads it.
+        let bytes = unsafe { std::slice::from_raw_parts_mut(base.as_ptr().add(start as usize), len as usize) };
+        Ok((start as u32, bytes))
     }
 
     /// Starts the slice of a new frame.

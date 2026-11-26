@@ -105,6 +105,10 @@ pub struct DeviceShared {
     pub(crate) wayland_ext: Option<ash::khr::wayland_surface::Instance>,
     pub(crate) swapchain_ext: Option<ash::khr::swapchain::Device>,
     pub info: DeviceInfo,
+    /// Render targets destroyed so far (swapchain images, scan-out buffers, off-screen images): a
+    /// command buffer recorded for a target is reused only while this is unchanged, since a new
+    /// image may get a destroyed one's handle (render's DR-58).
+    pub(crate) targets_gone: std::sync::atomic::AtomicU64,
 }
 
 impl std::fmt::Debug for DeviceShared {
@@ -114,6 +118,11 @@ impl std::fmt::Debug for DeviceShared {
 }
 
 impl DeviceShared {
+    /// A render target is being destroyed: recorded command buffers that name one are stale.
+    pub(crate) fn target_gone(&self) {
+        self.targets_gone.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
     /// Blocks until the queue has drained. Shutdown, start-up and tests only.
     pub(crate) fn wait_idle(&self) {
         let _q = self.queue.lock().unwrap_or_else(|p| p.into_inner());
@@ -302,6 +311,7 @@ impl Gpu {
                 wayland_ext,
                 swapchain_ext,
                 info,
+                targets_gone: std::sync::atomic::AtomicU64::new(0),
             }),
         })
     }

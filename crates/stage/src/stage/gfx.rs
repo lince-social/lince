@@ -42,6 +42,14 @@ pub(crate) enum Gfx {
 }
 
 impl Gfx {
+    /// Frames submitted through the fast path (render's DR-58): replayed, and recorded for it.
+    pub(crate) fn fast_counts(&self) -> (u64, u64) {
+        match self {
+            Gfx::Vulkan(v) => v.frames.fast_counts(),
+            Gfx::Null(_) => (0, 0),
+        }
+    }
+
     /// Whether every pipeline exists: the late Prep step's are taken over once it is done
     /// (DR-24). Always with no GPU.
     pub fn late_pipelines_ready(&mut self) -> bool {

@@ -148,6 +148,7 @@ impl std::fmt::Debug for ScanoutImage {
 
 impl Drop for ScanoutImage {
     fn drop(&mut self) {
+        self.shared.target_gone();
         // SAFETY: the host drops a scan-out image once no frame renders into it and the display
         // no longer scans it out.
         unsafe {

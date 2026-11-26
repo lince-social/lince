@@ -234,6 +234,26 @@ impl WaylandTap {
         TapStopper { conn: self.conn.clone(), qh: self.queue.handle(), stop: Arc::new(std::sync::atomic::AtomicBool::new(false)) }
     }
 
+    /// Asks the parent for `hz` events a second on this queue from a thread of its own: a
+    /// `wl_display.sync` each, answered with a callback the tap ignores. Stand-ins for pointer
+    /// motion in measurements of the connection's readers (render's DR-59) that leave the owner's
+    /// pointer alone. Ends when the returned flag is set.
+    pub fn noise(&self, hz: u32) -> std::io::Result<(Arc<std::sync::atomic::AtomicBool>, std::thread::JoinHandle<()>)> {
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (conn, qh, flag) = (self.conn.clone(), self.queue.handle(), stop.clone());
+        let period = std::time::Duration::from_secs_f64(1.0 / f64::from(hz.max(1)));
+        let join = std::thread::Builder::new().name("wl-noise".into()).spawn(move || {
+            let mut next = std::time::Instant::now();
+            while !flag.load(std::sync::atomic::Ordering::Relaxed) {
+                next += period;
+                std::thread::sleep(next.saturating_duration_since(std::time::Instant::now()));
+                let _ = conn.display().sync(&qh, FrameTag { output: STOP_OUTPUT, serial: 0 });
+                let _ = conn.flush();
+            }
+        })?;
+        Ok((stop, join))
+    }
+
     /// The toolkit's Wayland connection, as a safe handle: for objects of the host's own (a seat
     /// on an event queue of the nested host's), so that reaching the foreign display stays here.
     pub fn connection(&self) -> Connection {

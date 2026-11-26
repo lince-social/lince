@@ -299,6 +299,10 @@ pub struct StageCounters {
     pub woken_by_buffer_ready: u64,
     pub woken_by_programs: u64,
     pub woken_by_rings: u64,
+    /// Frames submitted through the fast path's recorded command buffers (render's DR-58):
+    /// replayed as recorded, and recorded for it.
+    pub fast_replays: u64,
+    pub fast_records: u64,
 }
 
 /// What the Stage hands back when it stops.

@@ -27,6 +27,9 @@
 #                                             | programs-fast (the program-only frame, FAST_OLD_BIN
 #                                               before; with a callback-only commit after each
 #                                               buffer, headless and nested)
+#                                             | programs-wakes (DR-59: wake-ups by cause per program
+#                                               frame, nested and headless, WAKE_OLD_BIN before; the
+#                                               30 s stall check with parent events at 500 Hz)
 #                                             | programs-prof (one program window, canvas idle: the
 #                                               Stage CPU per program frame, and a perf profile with
 #                                               PERF=<perf binary>)
@@ -294,11 +297,34 @@ for rep in 1 2 3; do
       # before): one 480x270 program at its own pace, the canvas idle, headless, both binaries; then
       # the new one with a callback-only commit after each buffer (Firefox's pattern inside
       # lince-next, DR-55), headless and on the nested host (a window in Niri).
+      # From DR-58 also: the new binary with recorded command buffers off (one binary's split) and
+      # as lince-next runs it (--lean: no GPU clock, no pipeline statistics), and the old binary
+      # nested.
       old=${FAST_OLD_BIN:?FAST_OLD_BIN: the binary before}
       bin=$old wrun "pf-old-$rep" program --seconds 10 --one-output
       wrun "pf-new-$rep" program --seconds 10 --one-output
+      LINCE_STAGE_FAST_PATH=off wrun "pf-nofast-$rep" program --seconds 10 --one-output
+      wrun "pf-lean-$rep" program --seconds 10 --one-output --lean
       wrun "pf-cb-$rep" program --seconds 10 --one-output --program-callback-commit
+      bin=$old wrun_nested "pf-old-cb-nested-$rep" program --seconds 10 --one-output --program-callback-commit
       wrun_nested "pf-cb-nested-$rep" program --seconds 10 --one-output --program-callback-commit
+      ;;
+    programs-wakes)
+      # Wake coalescing (render's DR-59), WAKE_OLD_BIN before: what wakes the Stage and its helpers
+      # per program frame — a program at its own pace with a callback-only commit after each
+      # buffer (Firefox's pattern), the canvas idle, nested and headless, as lince-next runs
+      # (--lean) — and the stall check: 30 s of continuous frames (the canvas panned) beside the
+      # program with 500 parent events a second (the present thread's acquisitions must not wait
+      # for the Stage's read guard). Summarised by wakes.py.
+      old=${WAKE_OLD_BIN:?WAKE_OLD_BIN: the binary before}
+      pw=(program --seconds 10 --one-output --program-callback-commit --lean)
+      bin=$old wrun_nested "pw-old-$rep" "${pw[@]}"
+      wrun_nested "pw-new-$rep" "${pw[@]}"
+      bin=$old wrun "pw-old-headless-$rep" "${pw[@]}"
+      wrun "pw-new-headless-$rep" "${pw[@]}"
+      ps=(program --seconds 30 --one-output --canvas pan --parent-noise 500 --lean)
+      bin=$old wrun_nested "pw-old-stress-$rep" "${ps[@]}"
+      wrun_nested "pw-new-stress-$rep" "${ps[@]}"
       ;;
     programs-prof)
       # Where a program-only frame's Stage CPU goes (render's queue, item 3): one 480x270 program at

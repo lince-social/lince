@@ -165,7 +165,10 @@ owner's desktop runs at 0.
 Owner until now: the Backend boundary workstream. Its decisions are in
 [transport's DECISIONS-BUS.md](../transport/DECISIONS-BUS.md) (the adapter's are under "The
 adapter round"); the backend side's hand-off is [crates/transport/HANDOFF.md](../transport/HANDOFF.md).
-Next: the terminal's backend side (see [crates/transport/HANDOFF.md](../transport/HANDOFF.md)).
+Terminal sessions (25 November, fd985485): `adapter::terminal::start(io, Program { cols, rows, .. })`
+gives a Content terminal session its program (the user's shell on a pseudo-terminal started without
+a fork, two threads, no timer); the Program calls it from Content's on-open hook. Its hand-off and
+measurements are in [crates/transport/HANDOFF.md](../transport/HANDOFF.md) ("The terminal's backend side").
 
 ### What it is
 

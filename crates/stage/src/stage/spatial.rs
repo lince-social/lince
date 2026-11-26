@@ -707,6 +707,38 @@ impl<H: Host> Stage<H> {
         self.sync_statics(world);
     }
 
+    /// Makes spatial view `view` flat again (the Program leaves 3D on a view, to switch its
+    /// workspace or to show it flat): its spatial state goes — the layer's textures and images and
+    /// its order buffers retire past their frames — and its placements are drawn flat from the next
+    /// frame. The World stays, for the next `set_spatial`.
+    pub fn set_flat(&mut self, view: u32) {
+        let Some(i) = self.spatial.views.iter().position(|s| s.view == view) else {
+            return;
+        };
+        let mut sv = self.spatial.views.remove(i);
+        let serial = self.serial;
+        if let super::gfx::Gfx::Vulkan(vk) = &mut self.gfx
+            && let Some(old) = sv.layer.take()
+        {
+            for tex in [old.tex_colour, old.tex_depth, old.tex_over] {
+                vk.bindings.textures.drop_texture(tex, serial);
+            }
+            self.spatial.retired.push((serial, Box::new(old)));
+        }
+        for vc in sv.clouds.drain(..) {
+            if let Some(d) = vc.gpu {
+                self.spatial.retired.push((serial, Box::new(d)));
+            }
+        }
+        if let Some(v) = self.shell.views.get_mut(view as usize) {
+            v.list_dirty = true;
+            v.placements_changed = true;
+            let o = v.output as usize;
+            self.outputs[o].damage.add_full();
+            self.outputs[o].dirty = true;
+        }
+    }
+
     /// The camera of a spatial view (a camera the Program or the input integrated).
     pub fn set_spatial_camera(&mut self, view: u32, camera: Camera) {
         let now = crate::time::now_ns();

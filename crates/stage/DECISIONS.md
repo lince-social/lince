@@ -3217,7 +3217,9 @@ The 3D workstream owns `src/stage/spatial.rs`, `src/gpu/world.rs` and the world'
     `set_spatial` and the saved camera, `lince_world::records::camera`), `world_change(workspace,
     change)` for each applied J-24 operation (and a card's `3d.material` setting), `world_remove`
     (an empty World at the same index, so no view's index moves), `spatial_camera(view)` to save
-    the camera; `StageCtl::World(WorldCtl)` for tests (`Probe` answers what a World holds). A second
+    the camera, `set_flat(view)` to leave 3D on a view (its layer and order buffers retire past
+    their frames; the World stays for the next `set_spatial`; the shell's workspace switch refuses a
+    spatial view, so the Program goes flat first); `StageCtl::World(WorldCtl)` for tests (`Probe` answers what a World holds). A second
     install replaces the World in place: the old one's GPU objects retire past their frames, the
     views showing it draw again, and Dynamics keeps its statics until the new World's replace them
     (the same `StaticSet`, diffed).

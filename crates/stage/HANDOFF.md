@@ -165,7 +165,20 @@ for the null Stage (the clock and its timers are in, DS-79; left: render's simul
 thread's clock, then `focus_with_follow` stepped exactly). 4.
 ~~"Move item to workspace N"~~ (done, DS-78; the Program's side on its J-25). 5. A 3D strip
 during a slide (a hook in render's compose, agreed with render); the nested host's touch against
-Niri if touch can be simulated without grabbing devices.
+Niri if touch can be simulated without grabbing devices. Also done: C9.6 before edit mode ends
+(DS-80, the 3D workstream's check).
+
+**What the next shell agent picks up, in order:** (a) the virtual clock made exact: ask render for
+`compose::simulated_fence` to complete on the thread's clock (`lince_wire::time::timer_ns`, or at
+once under a virtual clock), then step `input_null::focus_with_follow` one frame period at a time
+(a virtual version was written and passed only 5 of 20 under burners because of the fence; DS-79
+says how); then the other timed tests (tooltip and reveal delays, springs, DS-66's 2 s). (b) A 3D
+strip during a slide (agree the compose hook with render, DS-63's reading). (c) The nested host's
+touch against Niri, if a virtual touch device needs no grab. (d) Waiting on others: Elements'
+Overview on `ShellRequest::Preview` with its buttons in an element above its list (DS-77's
+contract, queued by main); Elements' not-responding notice on `PinToWindow` (DS-74); the
+Program's `item.move-to-workspace-N` bindings and its undo replaying `carry_out_workspace_move`
+(DS-78); the 3D workstream's follow-up test of DS-80 through `StageCtl::EditMode`.
 
 Round 8 (26 November, from 0b38b256) built DS-63–DS-66: the switch from a 3D view (the commands,
 the Program's switch and the three-finger slide leave and enter 3D on the Stage), the null suites

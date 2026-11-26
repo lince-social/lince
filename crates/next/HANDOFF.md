@@ -149,9 +149,39 @@ Conditions: the laptop panel (eDP-1, 1366 × 768 at 60.06 Hz; the window 1366 ×
   time, wheel p50 3.2 ms; typing key p50 5.7 ms, p95 12.1 ms. Start-up: first frame 308 ms, Cell
   open 270–310 ms, cards shown about 490 ms. **Images: 0 of 100 landed** — the workload's camera
   (fit at 0.333 on this panel) kept every picture a summary (P-43, fixed for the next build).
-- **Programs** (`scripts/programs.sh`): two script bugs found and fixed before any figure — the
-  play time read bash's `SECONDS` (runs of 8 s), and `lince_firefox` waited for the quality server
-  (the in-lince Firefox variant had never finished). Figures: see "Programs" below once measured.
+- **Programs on r4b** (`scripts/programs.sh`, after two script fixes: the play time read bash's
+  `SECONDS`, so runs were 8 s; `lince_firefox` waited for the quality server, so the in-lince
+  Firefox run had never finished; `target/next-runs/r5-fast-firefox`, `r5-fast-vkcube`, 05:44–06:03):
+  Firefox windowed natively 59.99 fps decoded, 14 (12–15) dropped of about 2,040 (0.7 %), 0.87
+  cores; **inside lince-next 292 (267–350) dropped of about 2,400 (12 %)**, 0.94 cores, lince-next
+  142 ms/s and 6,600 wakeups/s, its frames 100 % on time, GPU busy 0.41 (native 0.59) — about
+  5,500 commits and frame-dones a second: render's DR-52 (90d39ccd) found the cause, a commit asking
+  only for a frame callback answered at once on the nested host, so Firefox spun. The fullscreen
+  variants never went fullscreen (`requestFullscreen` needs a gesture): they run with `--kiosk`
+  now. vkcube natively 59.9 fps; inside lince-next 3,597 commits for its 1,800 frames, lince-next
+  62 ms/s and 850 wakeups/s. The rerun on a fast build with DR-52 follows.
+
+- **Park mode on the fast build from 69519436 with render's DR-52** (`target/next-runs/bin/lince-next-fast-r5`,
+  its tree beside it; `r5b-firefox`, `r5b-vk-mpv`, `r5b-images`, 06:42–07:06; 3 runs each):
+
+  | | Native under Niri | Inside lince-next |
+  | --- | --- | --- |
+  | Firefox windowed: dropped | 10 (8–12) of ~2,040, 0.49 % | **stalled**: 0 reported, but 181 commits in 40 s (≈4.5/s) |
+  | Firefox fullscreen (`--kiosk`): dropped | 180 (149–593), 8.9 % | stalled as windowed |
+  | Firefox's cores / GPU busy | 0.85 / 0.60 | 0.38 / 0.01 |
+  | vkcube | 59.95 fps (59.64–59.97) | 3,597 commits for 1,800 frames (all shown) |
+  | lince-next CPU, wakeups/s | — | Firefox 1.8 ms/s, 40/s (idle: it does not paint); vkcube 65 ms/s, 898/s; mpv 71 ms/s, 1,067/s |
+
+  Firefox has 3 surfaces (a toplevel, two subsurfaces): the 5,500 commits a second of r4b were a
+  spin, not many surfaces. After DR-52 an owed frame callback on an idle output is not answered
+  (≈2 a second), so Firefox stops painting while its page still reports every frame decoded
+  (`getVideoPlaybackQuality` counts decoding, not display; `programs-summary.py` now prints the
+  glue's commits per second, the figure that shows painting). Render has it as its top priority;
+  rerun this set on a fresh build after its fix. **mpv's drop counts are missing**: the
+  Compositor's `mpv-stats.lua` dumps at `end-file`, after `--length` has ended playback, when only
+  `display-fps` is left — dump on a timer at `PLAY_SECONDS − 1` instead.
+- **Images on the same build** (P-43): 56 pictures shown at zoom 0.5 landed in 236 ms (218–250),
+  90 fetches, 0 refused, 12.6 MB.
 
 Earlier, m2 (24 November, stand-in layout): first frame 515 ms, local echo p95 18.3 ms, H3 pan
 GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
@@ -278,7 +308,12 @@ owner's desktop runs at 0.
 
 ## Next steps, in order
 
-1. The rest of the real-program set on `lince-next-fast-r4b` (cards done, see "Round 4"), 3 runs
+1. Rerun the park-mode set (`scripts/programs.sh`: Firefox windowed and `--kiosk` fullscreen,
+   native and inside lince-next; vkcube; mpv once its statistics dump on a timer) on a fresh fast
+   build after render fixes the starved frame callbacks (DR-52's follow-up), with commits per
+   second beside dropped frames; then the debug half (`/tmp`-free: `VARIANTS="cards h1 terminal
+   editor images" measure-window.sh` on a debug build). Round 5's figures: "Round 5" above.
+   (Earlier note:) The rest of the real-program set on `lince-next-fast-r4b` (cards done, see "Round 4"), 3 runs
    each — `VARIANTS="h1"`, `VARIANTS="terminal editor images"`
    (`scripts/measure-window.sh`), the programs inside lince-next and natively
    (`scripts/programs.sh`: Firefox windowed and fullscreen playing the local 1080p60 video, vkcube)
@@ -290,6 +325,21 @@ owner's desktop runs at 0.
 3. In a spatial workspace with a World model: `Stage::set_colliders(world, Arc<Colliders>)` from
    `Colliders::from_world`, as the H2 proof does (render's a8513d4e), so bodies and the camera
    collide with the room.
+0. **Workspace switching, first** (shell's a6ad551d, DS-54–DS-56; `main`'s recipe, 26 November):
+   at load, every saved workspace not trashed gets a Stage workspace (`add_workspace`,
+   `set_workspace_pid`, its default elements placed as `elements::place` does, its saved camera
+   through `Stage::set_workspace_camera(ws, centre, zoom)`), and `Stage::set_workspace_order(&[u8])`
+   lists the canvas workspaces in saved order without the trashed ones (set again whenever the
+   order changes). `workspace::Feed`'s row ids then map to those Stage workspaces. `SwitchWorkspace`
+   and `OpenWorkspace` become jobs of the extension (`adding::Ext`, on the Stage thread):
+   `Stage::set_view_workspace(Stage::canvas_view(0), ws)` (false for an overlay, spatial or screen
+   workspace); `OpenWorkspace` then focuses its item. `CreateWorkspace` places the new workspace and
+   sets the order again; `TrashWorkspace` of the shown workspace first shows a neighbour; the purge
+   after the retention can follow. `commands.rs` maps `workspace.next`, `workspace.previous` and
+   `workspace.select-N` to `lince_wire::screen::command::{WORKSPACE_NEXT, WORKSPACE_PREVIOUS}` and
+   `select_workspace(k)` (Mod+1–9 then bind). `Feed::active` follows `UiEvent::WorkspaceShown`
+   once Content forwards it (shell's one-off). Save a workspace's camera with
+   `Stage::workspace_camera(ws)`. Test: a switch and back on the null Stage, the camera kept.
 4. The workspace model's integration: the first part is done (P-41: workspaces, trash, settings,
    the command table, the palette's commands, bindings, `RunCommand`, windows). Left, against
    Elements' spec (`crates/tools-workspace/HANDOFF.md`, "For the Program: integration"):
@@ -305,9 +355,14 @@ owner's desktop runs at 0.
    Todo or Kanban (their queries), a code editor on a file picked through the interface's picker
    (`editor.source` holds a grant's handle then, `05u` #40); the store's Castles group listing the
    saved custom Castles (EM69).
-6. World's typed scene additions (MaterialSpec, LightSpec, TerrainEffectSpec, model and splat
-   scale; codec tags as J-23 did; testkit): the exact fields are to come from the World
-   workstream (its W-11, W-14, W-33, W-62 name the product types they follow).
+6. World's typed scene additions, now unblocked (`main`, 26 November): the 3D workstream's field
+   lists are in `crates/world/HANDOFF.md`, "For the Program: typed scene additions" —
+   MaterialSpec (at most 64 per workspace), LightSpec (at most 8, at most 2 with a shadow, plus
+   ambient and exposure), TerrainEffectSpec (tiles of 512 units; presets or a formula the backend
+   compiles), model and splat placements (asset id, scale in units per metre, a 3D pose, an
+   optional splat budget). Save them in the scene (`crates/scene` types, the journal's codec under
+   new tags as J-23 did, testkit), and the Stage builds the World from them; with a World, item 3's
+   colliders follow (`Colliders::from_world`, `Stage::set_colliders`).
 7. Later: raising the Stage's threads once the owner grants `05u` #37 (P-28); restoring the
    daily workspaces' native items through the tools; the DRM host entry point.
 

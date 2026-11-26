@@ -60,6 +60,9 @@ def lince(run):
         "programs": r.get("programs"),
         "cpu_ms_per_s": cpu.get("cpu_ms_per_s"),
         "wakeups_per_s": cpu.get("wakeups_per_s"),
+        # The figure that shows a program painting: getVideoPlaybackQuality() counts frames decoded,
+        # not frames shown, so a program that stalls on its frame callbacks reports nothing dropped.
+        "commits_per_s": round((r.get("programs") or {}).get("commits", 0) / cpu["seconds"], 1) if cpu.get("seconds") else None,
         "void_phases": r.get("void_phases"),
     }
 
@@ -94,5 +97,6 @@ for w, rows in sorted(by_workload.items()):
         "dropped": spread([r["video"]["dropped"] for r in rows if r["video"]]),
         "program_cpu_per_s": spread([r["program_cpu_per_s"] for r in rows]),
         "lince_cpu_ms_per_s": spread([r["lince"]["cpu_ms_per_s"] for r in rows if r.get("lince")]),
+        "commits_per_s": spread([r["lince"]["commits_per_s"] for r in rows if r.get("lince") and r["lince"].get("commits_per_s") is not None]),
         "lince_on_time": spread([r["lince"]["hold"]["on_time_share"] for r in rows if r.get("lince") and r["lince"]["hold"]]),
     }))

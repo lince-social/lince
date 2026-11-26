@@ -107,8 +107,13 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   the source rectangle and transform, commit timing and FIFO (`content_timing` on since
   1a301e5f), the hints, scan-out feedback from `SurfaceEvent::Scanout`, opaque regions, the
   configure bounds, the vblank `seq`.
-- To check in the next hold: mpv starts inside lince-next (X-08 and the bounds), and vkcube and
-  mpv pace with fifo-v1 (`target/next-compositor/bench/lince-next-fifo`, the 23:06 build).
+- **FIFO check** (23:38–23:41, 2 × 8 s, `target/next-compositor/measure/2026-11-25-round3-fifo/`,
+  frozen 23:06 lince-next with fifo-v1 offered): mpv now starts inside lince-next (X-08). With
+  fifo-v1, Mesa commits twice per present (pairs 0.01–0.05 ms apart; the harness merges commits
+  under 2 ms). vkcube nested 59.99 / 60.13 fps, 1 / 0 late — as under Niri (60.05, 0). mpv nested
+  60.1 fps but 75 late intervals per run (p95 28 ms) and vsync jitter 0.40, against 0 and 0.00
+  under Niri: its display-resample cannot lock to lince-next's presentation times (nested, they
+  are lince-next's frame reaching Niri, not the parent's vblank) — render's.
 - The pan misses (render's): the classified hold (23:26–23:31, probe nested, 3 × 8 s idle and
   3 × 8 s panning, frozen 22:51 lince-next; `target/next-compositor/measure/
   2026-11-25-round3-classified/`, `scripts/summarize-harness.py --classify`) found 2/1/1 misses

@@ -114,7 +114,15 @@ def commit_intervals(debug_file):
         if d < 0:  # the clock wrapped
             d += wrap
         out.append(d)
-    return out
+    # Commits less than 2 ms apart are one frame (Mesa's WSI commits twice per present with
+    # fifo-v1): merge them, so the intervals are between frames.
+    merged, acc = [], 0.0
+    for d in out:
+        acc += d
+        if d >= 2.0:
+            merged.append(acc)
+            acc = 0.0
+    return merged
 
 
 def summarize_intervals(iv, period=16.667):

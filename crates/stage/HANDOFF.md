@@ -1001,6 +1001,8 @@ frame records); results in `target/next-world/measure/`:
 | H2, DW-22 off / on | 99.46 % [96.96–99.71], late 6 [3–12], longest run 1 [1–4] / **99.83 % [99.79–99.92], late 2 [1–2], run 1**; GPU max 15.0 / 13.0 ms; tiers better (tier 4: 30 → 22 % of frames) | 767bdeda, 3 × 40 s each interleaved, 18:28–18:40, quiet, `dw22-1126/` |
 | Flying by input, off / on | 99.58 % [99.58–99.67], late 5 / **99.75 % [99.71–99.92], late 3**; looking around 99.67 %, late 2 / **99.83 %, late 1** | same |
 | A model's landing, the longest on the Stage thread, before / after W-74 | room bench (null host) 1.82 ms [1.78–1.89] / 1.55 ms [1.50–1.84] (then the first tile's index sets, taken out in b10823b8); heavy room on the GPU 3.03 ms [2.14–4.07] / 1.95 ms [1.60–2.98] | 5ebaff13 / 767bdeda, 3 runs each interleaved, 19:05–19:06, quiet, `round6-1126/landing/` |
+| A landing with the stitched index sets shared too (W-74, b10823b8) | room bench 2.02 ms [1.64–2.41] → **0.061 ms [0.051–0.069]**; the heavy room's on the GPU 0.086–0.137 ms (3.03 ms before W-74) | 767bdeda / 6c0063ff, 5 runs each interleaved, 19:30–19:32, quiet, `round6-1126/landing2/` |
+| The heavy room on the GPU, DW-22 off / on (one binary) | late 4 [1–4] / 3 [1–4] a load, the first frame in every run (fresh memory, compose 14.6–16.6 ms); GPU p99 14.7 / 14.2 ms, max 15.9 / 15.3 ms | 6c0063ff, 5 runs each interleaved, same hold |
 | Two views of one World far apart, two suns, both cameras moving | 0 shadow maps drawn in 2 s (before DW-24 each view redrew the other's every frame); the maps grew to 4 layers once | `world_gpu`, lavapipe and the GPU |
 
 ### Next steps, in order
@@ -1011,10 +1013,11 @@ frame records); results in `target/next-world/measure/`:
    `DeviceMapped` on an integrated GPU and the layer and shadow images with a host-visible type
    there, on a worker, handing them to the Stage by mail (the world drawn a frame or two later
    instead of one late frame); the model's index growth (5.5 MB, 3.6–4 ms of submit) the same way.
-2. F5 effects (`04c` C8, `05g` §16): the program check as a pure module in `lince-world` first
-   (naga parse and validation, the subset, `ops ≤ 4,096`, diagnostics), then the effect views'
-   rings, the slices (≤ 2 ms worst case, a quarter of the period for all, one in flight, their own
-   submission after a frame's — render's submission path, agreed first) and the three modes.
+2. F5 effects (`04c` C8, `05g` §16): the program check is built (`lince_world::effect`, W-76);
+   next the effect views' rings, the slices (≤ 2 ms worst case from `effect::tile_px`, a quarter of
+   the period for all, one in flight, their own submission after a frame's — render's submission
+   path, agreed first), U13 from the calibration, and the three modes (flat as a Surface prim,
+   albedo as a material's colour and glow in the world pass, volume marched in the `over` pass).
 3. Picking's gaps (DW-19): DS-54's held poses in 3D, edit mode's resize handles, a slab seen
    edge-on.
 4. With shell's guard in `set_edit_mode`, a `spatial_camera_null` test through

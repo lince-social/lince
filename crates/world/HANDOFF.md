@@ -44,6 +44,7 @@ state of package F is also recorded in `crates/stage/HANDOFF.md` (render's secti
 | A tree over the colliders' boxes from 32 boxes (picking and the camera in dense rooms) | `collide.rs` | built, tested against a scan, measured (W-73) |
 | The mesh arena holds ranges of what an import or a tile made, without copying it (`ModelMesh::data` an `Arc<MeshData>`, `Meshes::add_shared`, `add_terrain_shared`; the stitched index sets built once per process, `terrain::stitched_index_sets_shared`) | `mesh.rs`, `model.rs`, `terrain.rs` | built, tested, measured (W-74) |
 | What the Stage reads for flat views and two views: `WorldSync::cloud_placements`; a window of ground holes per spatial view (`gpu::HOLE_SLOTS`, the view block's `holes.z` its slot) | `records.rs`, `gpu.rs`, `shaders/world.wgsl` | built, tested (W-75; the Stage's DW-23, DW-24) |
+| F5's check before a user's shader may run: naga parse and validation, the subset, `shade`/`deform` signatures, the expression bound ≤ 4,096, diagnostics with lines; a tile's area for a 2 ms worst case | `effect.rs` | built, tested (W-76); the Stage's slices next |
 
 On the Stage (render's round 3, the 3D workstream's from 26 November): the opaque pass and the
 ground into the world layer, WorldBlit, faces in 3D through the spatial ubershader, the spatial
@@ -120,12 +121,12 @@ each). H2 on the Stage: `crates/stage/scripts/measure.sh <out dir> "h2full"` wit
 ## Next steps, in order (the 3D workstream's queue, 26 November night)
 
 The Stage-side queue is in `crates/stage/HANDOFF.md` (3D section, "Next steps"). For this crate:
-F5's program check (`04c` C8 "check (Prep)": naga parse and validation, the subset — no loop, at
-most 64 KiB, 2,048 lines and 64 functions — and the expression bound `ops ≤ 4,096`, as a pure
-module with its diagnostics) before the Stage's effect slices; a tree over the faces too if a pick
+F5's next parts on the Stage (effect views, slices, modes; `effect` gives the check and the tile
+sizes, W-76) — the inputs `shade` takes beyond `uv`/`p` and `t` are to be settled with the Program's
+effect records; a tree over the faces too if a pick
 through very dense rooms matters (1,000 faces in view: 41 µs with W-73's box tree, mostly the faces'
-plane tests). Done in round 6: W-74 (the arena shares what imports and tiles made: a landing copies
-nothing on the Stage thread) and W-75 for the Stage's DW-23 and DW-24.
+plane tests). Done in round 6: W-74 (the arena shares what imports and tiles made: a landing
+1.82 → 0.061 ms on the Stage thread), W-75 for the Stage's DW-23 and DW-24, W-76 (F5's check).
 
 ## Known issues
 

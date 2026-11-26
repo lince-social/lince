@@ -448,7 +448,11 @@ The Stage-side decisions of this round are `DW-n` in `crates/stage/DECISIONS.md`
     `measure/round6-1126/landing/`): the longest landing on the Stage thread, the room bench (null
     host) 1.82 ms [1.78–1.89] before, 1.55 ms [1.50–1.84] after (the first tile's index sets, then
     taken out as above); the heavy room on the GPU 3.03 ms [2.14–4.07] before, 1.95 ms
-    [1.60–2.98] after.
+    [1.60–2.98] after. With the stitched sets shared too (19:30–19:32, five runs each interleaved,
+    clean snapshots of 767bdeda and 6c0063ff; `measure/round6-1126/landing2/`): the room bench's
+    longest landing 2.02 ms [1.64–2.41] → **0.061 ms [0.051–0.069]**, the heavy room's on the GPU
+    0.086–0.137 ms. A landing now makes the World's objects and material rows and queues uploads:
+    1.82 ms before W-74, 0.061 ms after.
 
 - **W-75 — Records the Stage reads for two views and flat views** (the Stage's DW-23 and DW-24).
   `WorldSync::cloud_placements` lists each placement whose record made a cloud's frame object, so

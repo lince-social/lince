@@ -313,6 +313,14 @@ and running through `run-guarded.sh` keeps test binaries out of another workstre
    `WindowId` needs Content's `vocab` re-export (tools do not depend on `wire`). `Op::DeleteItems`
    then carries the confirmed windows too, or the dialog calls `World::close_windows` itself. Content will change `{ items }` to `{ items, .. }` in `lib.rs` and
    `tests/null_stage.rs` itself; re-read those files before editing them.
+1. **Flat and 3D from the interface** (main's request from the Program, 26 November; the shape
+   agreed with the Program, not built): `Op::SetSpatial { workspace: u8, spatial: bool }`;
+   `Model::spatial: Signal<FxHashMap<u8, bool>>` (the Program sets it from every path that changes
+   a workspace's mode; absent: flat); a toolbar `Control::View` after Recenter ("3D" while flat,
+   "Flat" while spatial) and a General-page entry in the edit panel, both pushing the op and marked
+   `navigates`. The Program then adds `view.spatial` and `view.flat` to its command table (scope
+   Canvas, unbound) and runs them itself: it saves `Cameras::dim`, calls `set_workspace_spatial`,
+   and installs the World on a workspace's first turn to spatial.
 1. **The tutorial's gating: done** (EL-43, round 6). What the Program's next lesson slice fills
    (`Lesson::target` from its operation-to-control table, `samples`) makes it engage; TU27's
    `Operations::forbidden` is the Program's and independent of the gate.

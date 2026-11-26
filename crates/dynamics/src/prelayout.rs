@@ -129,12 +129,8 @@ impl Prelayout {
         let mut l0 = Level { weight: vec![1.0; n], link_weight: vec![1.0; links.len()], pos, half, movable, links, ..Level::default() };
         l0.largest = largest(&l0.half);
         let mut levels = vec![l0];
-        while coarse_work > 0.0 {
-            let last = levels.last().expect("level 0");
-            if last.movable.iter().filter(|&&m| m).count() <= MIN_NODES {
-                break;
-            }
-            match coarsen(last, clearance) {
+        while coarse_work > 0.0 && levels.last().expect("level 0").movable.iter().filter(|&&m| m).count() > MIN_NODES {
+            match coarsen(levels.last().expect("level 0"), clearance) {
                 Some(c) => levels.push(c),
                 None => break,
             }

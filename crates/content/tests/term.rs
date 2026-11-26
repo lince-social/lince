@@ -180,7 +180,8 @@ fn an_emulator_publishes_its_own_screen_and_content_moves_rows() {
     assert_eq!(rows, vec!["row 2", "row 3", "row 4", "row 5", "row 6", "row 7"]);
     assert_eq!(d.c.w.term_stats.rows_filled - filled, 2, "the two new rows copied");
     assert_eq!(d.c.w.term_stats.rows_moved - moved, 4, "the others moved");
-    assert_eq!(d.c.w.stats.chunks_encoded - encoded, 2, "two rows encoded");
+    // The two rows, and the chunk that lists the glyphs: "6" and "7" are new (C-95).
+    assert_eq!(d.c.w.stats.chunks_encoded - encoded, 3, "two rows encoded, and the glyph list");
 }
 
 /// A terminal shown below Live (a summary, hidden) is still written and never taken; shown at
@@ -507,4 +508,54 @@ fn a_cluster_is_shaped_once_and_drawn_in_its_cell() {
     assert_eq!(d.c.w.text.stats.word_misses, misses, "shaped once");
     let blue = d.prims(1).iter().filter(|(p, _)| p.kind_bits() == Kind::Glyph as u32 && p.colour == BLUE).count();
     assert!(blue >= 50, "{blue}");
+}
+
+/// The glyphs a terminal draws are listed once, by one chunk after its rows, not by every row
+/// (C-95): a character met for the first time is listed in the transaction that draws it, and
+/// nothing is listed again while nothing new comes.
+#[test]
+fn a_terminal_lists_its_glyphs_once() {
+    let mut d = double();
+    let (shared, _view) = terminal(&mut d, 80, 24);
+    // The glyphs each Live chunk of the terminal listed, in the transactions applied since.
+    let lists = |d: &StageDouble| -> Vec<usize> { d.glyph_lists.iter().filter(|(i, _)| *i == 1).map(|(_, g)| g.iter().map(|(_, s)| s.len()).sum()).collect() };
+    d.keep_txns = true;
+    shared.write(|g| {
+        print(g, 0, "abcabc", FG, BG);
+        print(g, 1, "cab", FG, BG);
+    });
+    d.pump();
+    assert_eq!(lists(&d), vec![3], "one chunk lists a, b and c; the rows list none");
+    d.glyph_lists.clear();
+    shared.write(|g| print(g, 2, "abcd", FG, BG));
+    d.pump();
+    assert_eq!(lists(&d), vec![4], "d is listed in the transaction that first draws it");
+    d.glyph_lists.clear();
+    shared.write(|g| print(g, 3, "dcba", FG, BG));
+    d.pump();
+    assert_eq!(lists(&d), Vec::<usize>::new(), "nothing new, nothing listed again");
+    assert_eq!(d.c.w.term_row_text(_view.get(), 3).as_deref(), Some("dcba"));
+}
+
+/// A take copies only the cells that draw (the row's measure), and a row that became shorter
+/// leaves no stale cells drawn.
+#[test]
+fn a_shorter_row_leaves_nothing_behind() {
+    let mut d = double();
+    let (shared, view) = terminal(&mut d, 80, 24);
+    let view = view.get();
+    shared.write(|g| print(g, 0, "a long line of text that runs on", RED, BG));
+    d.pump();
+    shared.write(|g| {
+        g.clear(0, 0..80);
+        print(g, 0, "short", RED, BG);
+    });
+    d.pump();
+    assert_eq!(d.c.w.term_row_text(view, 0).as_deref(), Some("short"));
+    let red = d.prims(1).iter().filter(|(p, _)| p.kind_bits() == Kind::Glyph as u32 && p.colour == RED).count();
+    assert_eq!(red, 5, "only the five glyphs of the short line");
+    // Longer again: the cells past the old end come in too.
+    shared.write(|g| print(g, 0, "shorter than before, then longer", RED, BG));
+    d.pump();
+    assert_eq!(d.c.w.term_row_text(view, 0).as_deref(), Some("shorter than before, then longer"));
 }

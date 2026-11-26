@@ -340,6 +340,8 @@ impl Content {
             // The Program's answer to what the user chose in the picker (`05u` #40).
             UiEvent::FileGranted { item, grants } => self.w.file_granted(item, grants),
             UiEvent::FileRefused { item, reason } => self.w.file_refused(item, reason),
+            // Where a drag out of the canvas ended (stage DS-43).
+            UiEvent::DragOutEnded { item, dropped } => self.w.drag_out_ended(item, dropped),
             UiEvent::Stop => self.stop = true,
             _ => {}
         }
@@ -606,6 +608,7 @@ impl Content {
                     return;
                 }
                 self.w.pressed = Some((item, n));
+                self.w.drag_press(item, n, local);
                 if self.w.rows.handlers.get(&n).is_some_and(|h| h.focusable) {
                     self.w.set_focus(Some(n));
                 }
@@ -622,6 +625,7 @@ impl Content {
                 }
             }
             PointerKind::Release { button } => {
+                self.w.drag_press_over();
                 if let Some(i) = self.dropped_press.iter().position(|p| *p == (item, button)) {
                     self.dropped_press.remove(i);
                     return;
@@ -633,7 +637,12 @@ impl Content {
                     self.run_action(&a, n);
                 }
             }
-            PointerKind::Cancel => self.w.pressed = None,
+            PointerKind::Cancel => {
+                self.w.pressed = None;
+                self.w.drag_press_over();
+            }
+            // The implicit grab: motion of the held press (a drag out past 5 px).
+            PointerKind::Motion => self.w.drag_motion(item, n, local),
             // A wheel over a region that asked for it (a calendar moves months): the node's
             // wheel handler, if the node is still the one the Stage saw.
             PointerKind::Wheel { steps, .. } => {

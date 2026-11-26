@@ -299,6 +299,8 @@ pub struct World {
     exts: FxHashMap<std::any::TypeId, Rc<dyn std::any::Any>>,
     /// The file picker's opener and its open sessions (`World::pick_file`).
     pub files: crate::files::Files,
+    /// A press that may become a drag out of the canvas, and the drag out under way.
+    pub drags: crate::drag::Drags,
 }
 
 /// What the Program runs at the end of a turn in which tool code ran ([`World::on_turn_end`]).
@@ -349,6 +351,10 @@ pub enum ShellEvent {
     /// What component `item` asked of the picker was refused: the picker closed without a choice
     /// ([`crate::files::CANCELLED`]), no picker could open, or the choice could not be granted.
     FileRefused { item: ItemId, reason: Box<str> },
+    /// Content dragged out of item `from` ended on the canvas (`World::drag_out`): a native drop
+    /// of `data` onto the element under the release (`at.over_item`), or onto the canvas at
+    /// `at.world`.
+    Dropped { from: ItemId, at: lince_wire::DropAt, data: Vec<lince_wire::DragData> },
 }
 
 /// How a box is painted, when not with its visual's solid fill (`05d`: the colour picker).
@@ -524,6 +530,7 @@ impl World {
             turn_end: Vec::new(),
             exts: FxHashMap::default(),
             files: Default::default(),
+            drags: Default::default(),
         }
     }
 

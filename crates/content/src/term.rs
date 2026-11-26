@@ -115,6 +115,30 @@ impl Default for Cell {
 /// shows it: never copied after it is cut.
 pub type Line = Arc<[Cell]>;
 
+/// What a row holds, measured when it is published (on the emulator's thread): its cells from
+/// `ext` on draw nothing, and whether any cell before has a background other than the default or
+/// an underline. A take copies `ext` cells of a row and the encoding looks at no more; a plain row
+/// skips the passes for backgrounds and underlines.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RowMeta {
+    pub ext: u16,
+    pub bg: bool,
+    pub ul: bool,
+}
+
+impl RowMeta {
+    /// Measures `cells` over the default background `bg`.
+    fn of(cells: &[Cell], bg: u32) -> RowMeta {
+        let ext = cells.iter().rposition(|c| c.draws(bg)).map_or(0, |i| i + 1);
+        let mut m = RowMeta { ext: ext as u16, bg: false, ul: false };
+        for c in &cells[..ext] {
+            m.bg |= c.bg != bg;
+            m.ul |= c.flags & cell_flags::UNDERLINE != 0;
+        }
+        m
+    }
+}
+
 /// The text of `cells` as a terminal shows it: spacers skipped, clusters spelled out, control
 /// characters as spaces, trailing spaces trimmed.
 fn cells_text(cells: &[Cell], clusters: &[Arc<str>]) -> String {
@@ -154,6 +178,9 @@ pub struct Grid {
     cells: Vec<Cell>,
     /// Ring index of screen row 0.
     top: u16,
+    /// Per ring row, what it holds: measured for the rows written when they are published
+    /// ([`Grid::measure_dirty`]), copied with them.
+    meta: Vec<RowMeta>,
     /// Screen rows written since the last publication.
     dirty: Vec<bool>,
     /// Lines the whole screen scrolled since the last publication.
@@ -188,6 +215,7 @@ impl Grid {
             rows,
             cells: vec![blank; cols as usize * rows as usize],
             top: 0,
+            meta: vec![RowMeta::default(); rows as usize],
             dirty: vec![true; rows as usize],
             scrolled: 0,
             resized: true,
@@ -304,6 +332,7 @@ impl Grid {
             let s = self.start(r as u16);
             let blank = self.blank;
             self.cells[s..s + cols].fill(blank);
+            self.meta[s / cols] = RowMeta::default();
         }
         self.top = ((self.top as usize + n as usize) % rows) as u16;
         self.dirty.rotate_left(k % rows);
@@ -438,6 +467,25 @@ impl Grid {
         self.history.len()
     }
 
+    /// Measures the rows written since the last publication (their [`RowMeta`]): the emulator's
+    /// thread pays for it, before the publication's lock, so Content's take copies and encodes
+    /// only what draws.
+    fn measure_dirty(&mut self) {
+        let (cols, rows) = (self.cols as usize, self.rows as usize);
+        let bg = self.blank.bg;
+        for r in 0..rows {
+            if self.dirty[r] {
+                let ring = (self.top as usize + r) % rows;
+                self.meta[ring] = RowMeta::of(&self.cells[ring * cols..(ring + 1) * cols], bg);
+            }
+        }
+    }
+
+    /// What screen row `row` holds, as last measured.
+    pub fn row_meta(&self, row: u16) -> RowMeta {
+        self.meta[self.start(row.min(self.rows - 1)) / self.cols as usize]
+    }
+
     /// Everything is published again.
     pub fn mark_all(&mut self) {
         self.dirty.iter_mut().for_each(|d| *d = true);
@@ -459,8 +507,10 @@ impl Grid {
             self.cols = src.cols;
             self.rows = src.rows;
             self.cells.clear();
+            self.meta.clear();
             for r in 0..src.rows {
                 self.cells.extend_from_slice(src.row(r));
+                self.meta.push(src.row_meta(r));
             }
             self.top = 0;
             self.dirty.clear();
@@ -480,6 +530,7 @@ impl Grid {
                 if src.dirty[r as usize] {
                     let (s, d) = (src.start(r), self.start(r));
                     self.cells[d..d + cols].copy_from_slice(&src.cells[s..s + cols]);
+                    self.meta[d / cols] = src.meta[s / cols];
                     self.dirty[r as usize] = true;
                 }
             }
@@ -490,6 +541,11 @@ impl Grid {
         }
         self.cursor = src.cursor;
         self.cursor_visible = src.cursor_visible;
+        if self.blank != src.blank {
+            // Rows measured over another default background: every cell may draw.
+            let all = RowMeta { ext: self.cols, bg: true, ul: true };
+            self.meta.iter_mut().for_each(|m| *m = all);
+        }
         self.blank = src.blank;
         self.touched = true;
         src.dirty.fill(false);
@@ -605,6 +661,8 @@ fn locked(m: &Mutex<Published>) -> MutexGuard<'_, Published> {
 
 impl TermShared {
     pub fn new(mut grid: Grid) -> Arc<TermShared> {
+        grid.mark_all();
+        grid.measure_dirty();
         let rows = grid.rows as usize;
         let (mut history, mut hist_end, mut dropped) = (VecDeque::new(), 0, Vec::new());
         absorb_history(&mut history, &mut hist_end, &mut grid, &mut dropped);
@@ -625,6 +683,7 @@ impl TermShared {
         if !grid.changed() {
             return;
         }
+        grid.measure_dirty();
         let mut dropped = Vec::new();
         let was_fresh = {
             let mut p = locked(&self.screen);
@@ -664,6 +723,7 @@ impl TermShared {
         let (r, was_fresh) = {
             let mut p = locked(&self.screen);
             let r = f(&mut p.grid);
+            p.grid.measure_dirty();
             let Published { grid, history, hist_end, .. } = &mut *p;
             absorb_history(history, hist_end, grid, &mut dropped);
             let was_fresh = match p.stamp() {
@@ -738,11 +798,17 @@ impl TermShared {
             m.cols = g.cols;
             m.rows = g.rows;
             m.cells.clone_from(&g.cells);
+            m.meta.clone_from(&g.meta);
             changed.extend(0..g.rows);
         } else {
             for (s, &seq) in p.seqs.iter().enumerate() {
                 if seq > m.seq {
-                    m.cells[s * cols..(s + 1) * cols].copy_from_slice(&g.cells[s * cols..(s + 1) * cols]);
+                    // The cells that draw, in the row as it is now or as the copy had it: past
+                    // both, the copy's cells draw nothing either way.
+                    let new = g.meta[s];
+                    let n = (new.ext.max(m.meta[s].ext) as usize).min(cols);
+                    m.cells[s * cols..s * cols + n].copy_from_slice(&g.cells[s * cols..s * cols + n]);
+                    m.meta[s] = new;
                     changed.push(s as u16);
                 }
             }
@@ -770,6 +836,8 @@ struct Mirror {
     rows: u16,
     top: u16,
     cells: Vec<Cell>,
+    /// Per ring row, what it holds (the shared screen's measure, copied with the row).
+    meta: Vec<RowMeta>,
     seq: u64,
     blank: Cell,
     cursor: Option<(u16, u16)>,
@@ -827,6 +895,10 @@ pub struct TermView {
     screen: NodeIdx,
     /// One row node per ring row of the copy.
     rows: Vec<NodeIdx>,
+    /// The node whose chunk lists the glyphs of the view's cell table (after the rows, so a glyph
+    /// a row met first is listed in the same transaction), and how many it listed last.
+    holder: NodeIdx,
+    listed: usize,
     /// The layout of a row (its size), interned once per size.
     row_style: LayoutStyleId,
     mirror: Mirror,
@@ -891,6 +963,9 @@ pub enum RowSrc {
     History(u64),
     /// Nothing (a history row in the pool).
     Idle,
+    /// Nothing drawn: the chunk that lists every glyph of the view's cell table, for the Stage to
+    /// have them ready (C-95). The screen's rows list none of their own.
+    Glyphs,
 }
 
 /// A terminal row node: the view it belongs to and what it draws.
@@ -969,6 +1044,8 @@ impl World {
                 hist_scope,
                 screen,
                 rows: Vec::new(),
+                holder: crate::rows::NIL,
+                listed: 0,
                 row_style,
                 mirror: Mirror::default(),
                 asked: false,
@@ -1045,17 +1122,23 @@ impl World {
         self.clear_scope(hist_scope);
         let row_style = self.styles.intern_layout(LayoutStyle::row().fixed((cols as f32 * cw).max(1.0), line_h));
         let style = *self.styles.l(row_style);
-        let nodes: Vec<NodeIdx> = self.within(scope, |w| {
-            (0..rows)
+        let (nodes, holder): (Vec<NodeIdx>, NodeIdx) = self.within(scope, |w| {
+            let nodes = (0..rows)
                 .map(|s| {
                     let n = w.owner_node(screen, NodeKind::Box, style, Visual::NONE);
                     w.term_rows.insert(n, TermRow { view, src: RowSrc::Screen(s) });
                     n
                 })
-                .collect()
+                .collect();
+            // Last, so it is encoded after the rows (C-95).
+            let holder = w.owner_node(screen, NodeKind::Box, LayoutStyle::default().fixed(0.0, 0.0), Visual::NONE);
+            w.term_rows.insert(holder, TermRow { view, src: RowSrc::Glyphs });
+            (nodes, holder)
         });
         if let Some(t) = self.terms.get_mut(&view) {
             t.rows = nodes;
+            t.holder = holder;
+            t.listed = 0;
             t.row_style = row_style;
             t.hist_rows.clear();
             t.hist_pool.clear();
@@ -1426,37 +1509,59 @@ pub(crate) fn place(w: &mut World, n: NodeIdx) -> bool {
     true
 }
 
+/// What a terminal row's encoding gave: the bounds of its prims, whether it drew a glyph, and a
+/// holder to list the view's glyphs again (a row met a glyph not listed yet).
+pub(crate) struct RowOut {
+    pub bounds: Rect,
+    pub glyphs: bool,
+    pub relist: Option<NodeIdx>,
+}
+
+impl RowOut {
+    const EMPTY: RowOut = RowOut { bounds: Rect::EMPTY, glyphs: false, relist: None };
+}
+
 /// The prims of a terminal row, straight from its cells (`02c` §7.2): one rectangle per run of a
 /// background colour other than the default, one glyph per cell through the view's
 /// [`crate::text::CellTable`] (a cluster's glyphs, shaped once), underlines, the cursor's block.
-/// In the row's own space. Pushes the glyphs used on `uses`; returns the bounds and whether a
-/// glyph was drawn.
-pub(crate) fn emit_row(w: &mut World, row: TermRow, node: u32, clip: u32, prims: &mut Vec<Prim>, uses: &mut Vec<(u32, u32)>) -> (Rect, bool) {
+/// In the row's own space. A screen row looks at the cells its [`RowMeta`] says draw and skips
+/// the background and underline passes when it has none; its glyphs are listed by the view's
+/// holder (C-95), a history row lists its own on `uses`.
+pub(crate) fn emit_row(w: &mut World, row: TermRow, node: u32, clip: u32, prims: &mut Vec<Prim>, uses: &mut Vec<(u32, u32)>) -> RowOut {
     let World { terms, term_tables, text, styles, .. } = w;
-    let Some(t) = terms.get(&row.view) else {
-        return (Rect::EMPTY, false);
+    let Some(t) = terms.get_mut(&row.view) else {
+        return RowOut::EMPTY;
+    };
+    let Some(table) = term_tables.get_mut(&t.style) else {
+        return RowOut::EMPTY;
     };
     let m = &t.mirror;
     let cols = m.cols as usize;
-    let (cells, cursor): (&[Cell], Option<usize>) = match row.src {
+    let (cells, cursor, meta, listing): (&[Cell], Option<usize>, RowMeta, bool) = match row.src {
         RowSrc::Screen(slot) => {
             if slot >= m.rows {
-                return (Rect::EMPTY, false);
+                return RowOut::EMPTY;
             }
             let s = slot as usize * cols;
             let cursor = m.cursor.filter(|&(r, _)| m.slot(r) == slot).map(|(_, c)| (c as usize).min(cols.saturating_sub(1)));
-            (&m.cells[s..s + cols], cursor)
+            (&m.cells[s..s + cols], cursor, m.meta.get(slot as usize).copied().unwrap_or(RowMeta { ext: m.cols, bg: true, ul: true }), false)
         }
         RowSrc::History(n) => match m.hist_line(n) {
-            Some(line) => (&line[..line.len().min(cols.max(1))], None),
-            None => return (Rect::EMPTY, false),
+            // Cut after its last cell that draws when it went into the history.
+            Some(line) => {
+                let cells = &line[..line.len().min(cols.max(1))];
+                (cells, None, RowMeta { ext: cells.len() as u16, bg: true, ul: true }, true)
+            }
+            None => return RowOut::EMPTY,
         },
-        RowSrc::Idle => return (Rect::EMPTY, false),
+        RowSrc::Idle => return RowOut::EMPTY,
+        RowSrc::Glyphs => {
+            table.list_glyphs(uses);
+            t.listed = table.glyph_count();
+            return RowOut::EMPTY;
+        }
     };
     let st = *styles.t(t.style);
-    let Some(table) = term_tables.get_mut(&t.style) else {
-        return (Rect::EMPTY, false);
-    };
     let (cw, lh, base) = (t.cw, t.line_h, table.baseline);
     let blank = m.blank;
     let rect = |prims: &mut Vec<Prim>, a: usize, b: usize, y: f32, h: f32, colour: u32| {
@@ -1464,36 +1569,50 @@ pub(crate) fn emit_row(w: &mut World, row: TermRow, node: u32, clip: u32, prims:
     };
     let all = cells;
     // Past the last cell that draws something, nothing is drawn (most rows are short).
-    let end = cells.iter().rposition(|c| c.draws(blank.bg)).map_or(0, |i| i + 1);
+    let end = (meta.ext as usize).min(cells.len());
     let cells = &cells[..end];
+    prims.reserve(end + 2);
     // Backgrounds, under everything else: one rectangle per run of a colour.
-    let mut run: Option<(usize, u32)> = None;
-    for (c, cell) in cells.iter().enumerate() {
-        let bg = (cell.bg != blank.bg).then_some(cell.bg);
-        match (run, bg) {
-            (Some((_, rc)), Some(b)) if rc == b => {}
-            (Some((a, rc)), _) => {
-                rect(prims, a, c, 0.0, lh, rc);
-                run = bg.map(|b| (c, b));
+    if meta.bg {
+        let mut run: Option<(usize, u32)> = None;
+        for (c, cell) in cells.iter().enumerate() {
+            let bg = (cell.bg != blank.bg).then_some(cell.bg);
+            match (run, bg) {
+                (Some((_, rc)), Some(b)) if rc == b => {}
+                (Some((a, rc)), _) => {
+                    rect(prims, a, c, 0.0, lh, rc);
+                    run = bg.map(|b| (c, b));
+                }
+                (None, Some(b)) => run = Some((c, b)),
+                (None, None) => {}
             }
-            (None, Some(b)) => run = Some((c, b)),
-            (None, None) => {}
+        }
+        if let Some((a, rc)) = run {
+            rect(prims, a, end, 0.0, lh, rc);
         }
     }
-    if let Some((a, rc)) = run {
-        rect(prims, a, end, 0.0, lh, rc);
-    }
     // One glyph per cell; a cluster's glyphs, shaped once.
-    let stamp = table.begin_uses();
-    let mut glyphs = false;
-    let mut underlined = false;
+    let stamp = if listing { table.begin_uses() } else { 0 };
+    let first = prims.len();
     for (c, cell) in cells.iter().enumerate() {
-        underlined |= cell.flags & cell_flags::UNDERLINE != 0;
-        if cell.ch <= ' ' || cell.flags & cell_flags::SPACER != 0 {
+        if cell.ch <= ' ' {
+            continue;
+        }
+        let x0 = c as f32 * cw;
+        // The common cell: plain ASCII, no attributes.
+        if cell.flags == 0 && (cell.ch as u32) < 128 {
+            if let Some(g) = table.ascii(text, cell.ch) {
+                prims.push(Prim::glyph([x0 + g.x, g.y], g.slot, g.font, cell.fg, node, clip));
+                if listing && table.first_use(g.id, stamp) {
+                    uses.push((g.font, g.slot));
+                }
+            }
+            continue;
+        }
+        if cell.flags & cell_flags::SPACER != 0 {
             continue;
         }
         let style = (cell.flags & cell_flags::BOLD != 0) as u8 | (((cell.flags & cell_flags::ITALIC != 0) as u8) << 1);
-        let x0 = c as f32 * cw;
         if cell.flags & cell_flags::CLUSTER != 0 {
             let Some(cluster) = cluster_index(cell.ch).and_then(|i| m.clusters.get(i)) else {
                 continue;
@@ -1502,10 +1621,9 @@ pub(crate) fn emit_row(w: &mut World, row: TermRow, node: u32, clip: u32, prims:
             for i in table.cluster(text, cluster, style, if wide { 2 } else { 1 }) {
                 let g = table.cluster_glyph(i);
                 prims.push(Prim::glyph([x0 + g.x, g.y], g.slot, g.font, cell.fg, node, clip));
-                if table.first_use(g.id, stamp) {
+                if listing && table.first_use(g.id, stamp) {
                     uses.push((g.font, g.slot));
                 }
-                glyphs = true;
             }
             continue;
         }
@@ -1513,13 +1631,13 @@ pub(crate) fn emit_row(w: &mut World, row: TermRow, node: u32, clip: u32, prims:
             continue;
         };
         prims.push(Prim::glyph([x0 + g.x, g.y], g.slot, g.font, cell.fg, node, clip));
-        if table.first_use(g.id, stamp) {
+        if listing && table.first_use(g.id, stamp) {
             uses.push((g.font, g.slot));
         }
-        glyphs = true;
     }
+    let glyphs = prims.len() > first;
     // Underlines, over the glyphs.
-    if underlined {
+    if meta.ul {
         let th = (st.size * 0.07).max(1.0);
         let mut run: Option<(usize, u32)> = None;
         for (c, cell) in cells.iter().enumerate() {
@@ -1545,5 +1663,7 @@ pub(crate) fn emit_row(w: &mut World, row: TermRow, node: u32, clip: u32, prims:
     }
     let top = (base - st.size).min(0.0);
     let bottom = lh.max(base + st.size * 0.3);
-    (Rect::from_xywh(0.0, top, cols as f32 * cw + cw, bottom - top), glyphs)
+    // A screen row met a glyph its view's holder does not list yet (the table only grows).
+    let relist = (!listing && table.glyph_count() > t.listed).then_some(t.holder);
+    RowOut { bounds: Rect::from_xywh(0.0, top, cols as f32 * cw + cw, bottom - top), glyphs, relist }
 }

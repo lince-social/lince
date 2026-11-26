@@ -527,9 +527,13 @@ fn encode_owner(w: &mut World, owner: NodeIdx) -> Emit {
     let base_clip = w.owners.get(&owner).map_or(0, |o| o.clip);
     // A terminal row: its prims come straight from its cells (`02c` §7.2).
     if let Some(&row) = w.term_rows.get(&owner) {
-        let (bounds, has_text) = crate::term::emit_row(w, row, slot, base_clip, &mut out.prims, &mut out.uses);
-        out.bounds = bounds;
-        out.has_text = has_text;
+        let r = crate::term::emit_row(w, row, slot, base_clip, &mut out.prims, &mut out.uses);
+        out.bounds = r.bounds;
+        out.has_text = r.glyphs;
+        // The holder comes after the rows: it lists the new glyph in this transaction (C-95).
+        if let Some(h) = r.relist {
+            w.paint_dirty.insert(h);
+        }
         out.uses_unique = true;
         out.no_images = true;
         w.stats.chunks_encoded += 1;
@@ -705,7 +709,8 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
             if h.focusable {
                 flags |= hit_flags::FOCUSABLE;
             }
-            if h.drag {
+            // It can be dragged: Content asks for the drag after 5 px (a drag out, DS-43).
+            if h.drag || h.drag_out.is_some() {
                 flags |= hit_flags::DRAG;
             }
             // The element's body in edit mode only: the Stage selects and moves it there.
@@ -750,7 +755,7 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
 /// Whether a node's handlers make its region take the pointer (a root with key handlers only
 /// keeps the body's region, C-42).
 fn takes_pointer(h: &crate::rows::Handlers) -> bool {
-    h.click.is_some() || h.press.is_some() || h.focusable || h.drag || h.wheel.is_some() || h.tooltip.is_some() || h.value.is_some() || h.edit_body || h.pick
+    h.click.is_some() || h.press.is_some() || h.focusable || h.drag || h.wheel.is_some() || h.tooltip.is_some() || h.value.is_some() || h.edit_body || h.pick || h.drag_out.is_some()
 }
 
 /// The colour word of a picker prim (Stage 198a621a): opaque alpha in bits 24–31 and, for the

@@ -182,6 +182,11 @@ pub struct Handlers {
     /// an open picker only. Published as `hit_flags::PICK` only while the node's item is a picker
     /// with an open session (`World::pick_file`): no other element, no composition, carries it.
     pub pick: bool,
+    /// What the control is dragged out of the canvas as, built when a press on it has travelled
+    /// 5 px (`World::drag_out`, stage DS-43).
+    pub drag_out: Option<crate::drag::DragOutFn>,
+    /// Where its drag out ended.
+    pub drag_end: Option<crate::drag::DragEndFn>,
 }
 
 impl std::fmt::Debug for Handlers {

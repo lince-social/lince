@@ -406,6 +406,34 @@ impl World {
         l.scroll_to = Some([0.0, y, w, h]);
         self.moved_owners.insert(list);
     }
+
+    /// Brings node `n` into view in every scroll container of its item that holds it, with
+    /// `margin` logical px around it: each container is asked (`PropPatch::ScrollTo`, an intent:
+    /// the Stage makes the smallest move) for the rect of what it holds — `n` itself in the
+    /// nearest, then the nearer container's viewport in the next one out, whose offset is the
+    /// Stage's.
+    pub fn scroll_into_view(&mut self, n: NodeIdx, margin: f32) {
+        if !self.rows.is_live(n) {
+            return;
+        }
+        let item = self.rows.item[n as usize];
+        let root = self.items.get(&item).map_or(crate::rows::NIL, |i| i.root);
+        let mut target = n;
+        let mut up = self.rows.parent[n as usize];
+        while up != crate::rows::NIL {
+            if matches!(self.rows.kind[up as usize], crate::rows::NodeKind::Scroll | crate::rows::NodeKind::List) {
+                let p = self.pos_in(target, up);
+                let b = self.rows.lbox[target as usize];
+                self.scroll_tos.insert(up, [p[0] - margin, p[1] - margin, b.w + 2.0 * margin, b.h + 2.0 * margin]);
+                self.moved_owners.insert(up);
+                target = up;
+            }
+            if up == root {
+                break;
+            }
+            up = self.rows.parent[up as usize];
+        }
+    }
 }
 
 /// Content size of a scroll owner (its list's total height).

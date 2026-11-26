@@ -153,6 +153,10 @@ pub struct CellTable {
     pub baseline: f32,
     /// By `char << 2 | style`: index + 1 in `glyphs`; 0 when not looked up yet.
     ascii: Box<[u32; 512]>,
+    /// The plain style's ASCII glyphs themselves, the common cell's one lookup: `slot` is
+    /// [`CellTable::UNSEEN`] until looked up, [`CellTable::NOTHING`] for a character that draws
+    /// nothing.
+    plain: Box<[CellGlyph; 128]>,
     other: FxHashMap<(char, u8), u32>,
     glyphs: Vec<Option<CellGlyph>>,
     /// Clusters (a character with marks on it) by text, style and cells: their glyphs' range in
@@ -168,6 +172,23 @@ pub struct CellTable {
 }
 
 impl CellTable {
+    const UNSEEN: u32 = u32::MAX;
+    const NOTHING: u32 = u32::MAX - 1;
+
+    /// The glyph of ASCII `ch` in the plain style (no bold, no italic): one load from a dense
+    /// table; `None` for a character that draws nothing.
+    #[inline]
+    pub fn ascii(&mut self, text: &mut TextSys, ch: char) -> Option<CellGlyph> {
+        let g = self.plain[(ch as usize) & 127];
+        if g.slot < Self::NOTHING {
+            return Some(g);
+        }
+        if g.slot == Self::NOTHING {
+            return None;
+        }
+        self.get(text, ch, 0)
+    }
+
     /// The glyph of `ch` in `style`, `None` for a character that draws nothing.
     #[inline]
     pub fn get(&mut self, text: &mut TextSys, ch: char, style: u8) -> Option<CellGlyph> {
@@ -202,10 +223,27 @@ impl CellTable {
         let idx = self.glyphs.len() as u32;
         if (ch as u32) < 128 {
             self.ascii[(ch as usize) << 2 | style as usize] = idx;
+            if style == 0 {
+                self.plain[ch as usize] = g.unwrap_or(CellGlyph { slot: Self::NOTHING, ..Self::unseen() });
+            }
         } else {
             self.other.insert((ch, style), idx);
         }
         g
+    }
+
+    fn unseen() -> CellGlyph {
+        CellGlyph { slot: Self::UNSEEN, font: 0, x: 0.0, y: 0.0, id: 0 }
+    }
+
+    /// Distinct glyphs (font instance, glyph slot) its characters and clusters draw so far.
+    pub fn glyph_count(&self) -> usize {
+        self.ids.len()
+    }
+
+    /// Pushes every glyph it has met, each once, as (font instance, glyph slot).
+    pub fn list_glyphs(&self, out: &mut Vec<(u32, u32)>) {
+        out.extend(self.ids.keys().copied());
     }
 
     /// The dense index of (font instance, glyph slot), made the first time.
@@ -621,7 +659,7 @@ impl TextSys {
         let (ascent, descent) = (m.ascent * k, m.descent * k);
         let baseline = ((line_h - (ascent + descent)) * 0.5 + ascent).round();
         let cw = self.word(style.face, "0").advance * k;
-        CellTable { faces: [style.face; 4], size: style.size, cw, baseline, ascii: Box::new([0; 512]), other: FxHashMap::default(), glyphs: Vec::new(), clusters: FxHashMap::default(), cluster_glyphs: Vec::new(), ids: FxHashMap::default(), seen: Vec::new(), stamp: 0 }
+        CellTable { faces: [style.face; 4], size: style.size, cw, baseline, ascii: Box::new([0; 512]), plain: Box::new([CellTable::unseen(); 128]), other: FxHashMap::default(), glyphs: Vec::new(), clusters: FxHashMap::default(), cluster_glyphs: Vec::new(), ids: FxHashMap::default(), seen: Vec::new(), stamp: 0 }
     }
 
     fn mono_cell(&mut self, face: FaceId, c: char) -> MonoCell {

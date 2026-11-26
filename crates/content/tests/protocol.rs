@@ -975,3 +975,118 @@ fn keys_left_by_controls_reach_the_item_root() {
     d.press(u32::from(b'x'));
     assert_eq!(heard.borrow().last(), Some(&u32::from(b'x')));
 }
+
+/// A press on a control that can be dragged out becomes a drag after 5 px of travel: the offer is
+/// built then, once, and the Stage is asked (`ShellRequest::DragOut`); a shorter travel stays a
+/// click. Where it ended reaches the control, and a drop on the canvas reaches every tool
+/// (stage DS-43).
+#[test]
+fn a_press_that_travels_5_px_drags_content_out() {
+    use lince_content::drag::{DragEnd, DragOffer};
+    use lince_content::world::ShellEvent;
+    use lince_wire::{DragBytes, DropAt, ShellRequest};
+    let mut d = double();
+    let (built, clicks) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(0)));
+    let ends: Rc<RefCell<Vec<DragEnd>>> = Rc::default();
+    let (b2, c2, e2) = (built.clone(), clicks.clone(), ends.clone());
+    d.w().add_item(1, "Card", Rc::new(move |w: &mut World, _, root| {
+        let t = w.label(root, LayoutStyle::default().pad(4.0), ink(14.0), "Buy milk");
+        let c = c2.clone();
+        w.on_click(t, Action::Fn(Rc::new(move |_, _| c.set(c.get() + 1))));
+        let b = b2.clone();
+        let e = e2.clone();
+        w.drag_out(t, Rc::new(move |_: &mut World, _| {
+            b.set(b.get() + 1);
+            Some(DragOffer::text("Buy milk"))
+        }), Some(Rc::new(move |_: &mut World, _, end| e.borrow_mut().push(end))));
+    }));
+    let drops: Rc<RefCell<Vec<ShellEvent>>> = Rc::default();
+    let dr = drops.clone();
+    let root = d.w().rt.root();
+    d.w().within(root, |w| {
+        w.on_shell(Rc::new(move |_: &mut World, ev: &ShellEvent| {
+            if matches!(ev, ShellEvent::Dropped { .. }) {
+                dr.borrow_mut().push(ev.clone());
+            }
+        }))
+    });
+    d.place(1, [0.0, 0.0], [300.0, 100.0], Lod::Live);
+    d.pump();
+    let (item, node, bind_gen, local, flags) = d.hit([10.0, 10.0]).expect("the label's region");
+    assert_ne!(flags & lince_wire::hit_flags::DRAG, 0, "it says it can be dragged");
+    let pointer = |d: &mut StageDouble, seq: u64, kind: PointerKind, at: [f32; 2]| {
+        d.send(UiEvent::Pointer { seq, source: PointerSource::Mouse, item, node, bind_gen, kind, local: at, mods: Mods(0), pen: None, time: 0 });
+    };
+    // 4 px and back: a click.
+    pointer(&mut d, 200, PointerKind::Press { button: button::LEFT, clicks: 1 }, local);
+    pointer(&mut d, 201, PointerKind::Motion, [local[0] + 4.0, local[1]]);
+    pointer(&mut d, 202, PointerKind::Release { button: button::LEFT }, local);
+    d.pump();
+    assert_eq!((clicks.get(), built.get()), (1, 0), "under 5 px it stays a click, and nothing is offered");
+    assert!(!d.shell.iter().any(|r| matches!(r, ShellRequest::DragOut { .. })));
+    // 3 then 6 px: a drag out, offered once.
+    pointer(&mut d, 203, PointerKind::Press { button: button::LEFT, clicks: 1 }, local);
+    pointer(&mut d, 204, PointerKind::Motion, [local[0] + 3.0, local[1]]);
+    pointer(&mut d, 205, PointerKind::Motion, [local[0] + 6.0, local[1]]);
+    pointer(&mut d, 206, PointerKind::Motion, [local[0] + 12.0, local[1]]);
+    d.pump();
+    assert_eq!(built.get(), 1, "the offer is built when the drag begins, once");
+    let asked = d.shell.iter().any(|r| matches!(r, ShellRequest::DragOut { item: 1, node: n, offer, actions } if *n == node && actions.copy && offer.len() == 1 && offer[0].mime.as_ref() == DragOffer::TEXT && matches!(&offer[0].data, DragBytes::Bytes(b) if &b[..] == b"Buy milk")));
+    assert!(asked, "{:?}", d.shell);
+    // The Stage takes the press over, and the drag ends on the canvas over element 5.
+    pointer(&mut d, 207, PointerKind::Cancel, local);
+    let at = DropAt { over_item: Some(5), world: [40.0, 50.0], output: 0 };
+    d.send(UiEvent::DragOutEnded { item: 1, dropped: Some(at) });
+    d.pump();
+    assert_eq!(clicks.get(), 1, "a drag is not a click");
+    assert_eq!(*ends.borrow(), vec![DragEnd::Canvas(at)]);
+    match drops.borrow().as_slice() {
+        [ShellEvent::Dropped { from: 1, at: a, data }] => {
+            assert_eq!(*a, at);
+            assert_eq!(DragOffer::text_of(data), Some("Buy milk"));
+        }
+        other => panic!("one native drop: {other:?}"),
+    }
+    // Over a program, or cancelled: the control hears it; no native drop.
+    pointer(&mut d, 208, PointerKind::Press { button: button::LEFT, clicks: 1 }, local);
+    pointer(&mut d, 209, PointerKind::Motion, [local[0], local[1] + 1.0]);
+    pointer(&mut d, 210, PointerKind::Motion, [local[0], local[1] + 9.0]);
+    d.send(UiEvent::DragOutEnded { item: 1, dropped: None });
+    d.pump();
+    assert_eq!(ends.borrow().last(), Some(&DragEnd::Elsewhere));
+    assert_eq!(drops.borrow().len(), 1);
+}
+
+/// `scroll_into_view` asks each scroll container that holds a node for the smallest move that
+/// shows it with a margin: the nearest for the node, the next one out for the nearer one's
+/// viewport.
+#[test]
+fn scroll_into_view_moves_every_container_that_holds_the_node() {
+    let mut d = double();
+    let found = Rc::new(Cell::new((0, 0, 0)));
+    let f2 = found.clone();
+    d.w().add_item(1, "Lessons", Rc::new(move |w: &mut World, _, root| {
+        let outer = w.owner_node(root, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y(), panel());
+        w.node(outer, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(300.0)), Visual::NONE);
+        let inner = w.owner_node(outer, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(100.0)).scroll_y(), panel());
+        let mut target = 0;
+        for i in 0..10 {
+            let l = w.label(inner, LayoutStyle::default().h(Sizing::Fixed(40.0)), ink(13.0), &format!("step {i}"));
+            if i == 5 {
+                target = l;
+            }
+        }
+        w.node(outer, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(300.0)), Visual::NONE);
+        f2.set((outer, inner, target));
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 200.0], Lod::Live);
+    d.pump();
+    let (outer, inner, target) = found.get();
+    let (so, si) = (d.c.w.rows.inner[outer as usize], d.c.w.rows.inner[inner as usize]);
+    d.w().scroll_into_view(target, 6.0);
+    d.pump();
+    d.pump();
+    // Step 5 stands at 200–240 in the inner list (100 tall); the inner list at 300–400 outside.
+    assert_eq!(d.scroll_offset(1, si), Some(240.0 + 6.0 - 100.0), "the inner container shows step 5 and 6 px below it");
+    assert_eq!(d.scroll_offset(1, so), Some(400.0 + 6.0 - 200.0), "the outer one shows the inner one");
+}

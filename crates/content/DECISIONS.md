@@ -639,6 +639,52 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   root before Escape gives the focus up (a dialog's Escape, a panel's shortcuts). A root whose
   handlers take no pointer (keys only) publishes no region of its own: the body's stays (C-42).
 
+- **C-95 — A terminal's glyphs are listed once per view, not by every row** (the cost of a
+  full-screen take on both threads; `02c` §7.2). A chunk's glyph list tells the Stage which
+  glyphs to have ready; every row of a flood listed its own (two allocations a row, a check per
+  glyph, freed again when the chunk came back), and the Stage, which ensures an item's text once
+  per patched chunk over all its chunks, walked 60 lists for each of 60 row patches a take.
+  Now one node after the screen's rows (`RowSrc::Glyphs`, a chunk with no prims) lists every
+  glyph of the view's cell table, and is encoded again only when a row met a glyph the table did
+  not have — later in the same publication, since it comes after the rows, so a new glyph is
+  listed in the transaction that first draws it. Screen rows list none; history rows (rare,
+  scrolled back) keep their own lists. **Reading:** the Stage's text ensure is set-based (a glyph
+  present in a set stays), so a list per view is equivalent to a list per row.
+- **C-96 — A row is measured when it is published, on the emulator's thread** (the take and the
+  encoding of a flood). Rows are mostly short: the encoding scanned every row from its end for
+  the last cell that draws, and the take copied whole rows. A publication now measures each row
+  it carries (`term::RowMeta`: the extent past which nothing draws, and whether a background
+  other than the default or an underline occurs before it) before its lock, and the measure
+  travels with the row to the shared screen and to each view's copy. The take copies a row's
+  cells only up to the larger of its new and old extents (past both, the copy's cells draw
+  nothing either way); the encoding starts at the extent and skips the background and underline
+  passes of plain rows; a plain ASCII cell is one load from a dense table (`CellTable::ascii`).
+  A change of the default background makes every row's measure conservative.
+- **C-97 — Content dragged out of the canvas** (stage DS-43; `05d` §11's mirror).
+  `World::drag_out(node, offer, end)`: a control says what it can be dragged out as — a
+  `DragOutFn` that builds a `DragOffer` (`DragOffer::text`, `::file(source)` for a grant,
+  `::bytes(mime, ..)`, `.and(..)`), called once, when a press on it has travelled
+  `DRAG_TRAVEL` = 5 logical px on the screen (item units × the item's content scale); a shorter
+  press stays a press (a click). Content then sends `ShellRequest::DragOut`; the Stage cancels
+  the press. `UiEvent::DragOutEnded` reaches the control's `DragEndFn` as `DragEnd::Elsewhere`
+  (a program took or refused it, or it was cancelled) or `DragEnd::Canvas(DropAt)`, and a drop
+  on the canvas is a native drop every tool hears: `ShellEvent::Dropped { from, at, data }`
+  (the element under the release decides what it does with it). Its region carries
+  `hit_flags::DRAG`. **Gap filled:** a press's point is in its region's space and the motions
+  of the implicit grab in the item's, so the travel is counted from the press when the region
+  lies in the item's own space, and from the first motion otherwise (one motion's worth of
+  travel at most). The Record card's title drags the card out as its text (title, then body).
+  **Not done:** a move (`DragActions::move_`) is offered only if a component asks; nothing
+  removes content at a move's end, since `DragOutEnded` does not say whether the program took a
+  copy or a move.
+- **C-98 — Smaller calls for Elements** (`main`, for the tutorial's TU14 and the toolbar):
+  `World::scroll_into_view(n, margin)` asks every scroll container of the item that holds `n`
+  for the smallest move (`PropPatch::ScrollTo`) that shows it with `margin` around it: the
+  nearest container for `n`, each next one out for the nearer one's viewport (whose own offset
+  is the Stage's). The tracked read of an item's configured size Elements asked for is
+  `World::item_size` (C-86), which existed already. The stage double keeps the glyph lists of
+  the chunks it applied when `keep_txns` is set (`StageDouble::glyph_lists`).
+
 ## Not built in this round
 
 Static template layout (C-11); Markdown blocks; the Summary chunk's colours from rules; release of a session's

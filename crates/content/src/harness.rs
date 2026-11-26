@@ -112,9 +112,11 @@ pub struct StageDouble {
     /// The newest transaction's input acknowledgement.
     pub covered: InputSeq,
     pub stats: DoubleStats,
-    /// Every transaction applied, kept when `keep_txns` is set (tests read them).
+    /// Every transaction applied, kept when `keep_txns` is set (tests read them), with the
+    /// glyph lists of the Live chunks they replaced or inserted, by item.
     pub keep_txns: bool,
     pub txns: Vec<Box<Txn>>,
+    pub glyph_lists: Vec<(ItemId, lince_wire::GlyphUses)>,
     /// Time spent in Content (its event handlers, turns and deferred units), not in the double.
     pub content_ns: u64,
     /// Whether `place` says its demand comes from motion (a card a layout or a pan brings in).
@@ -140,7 +142,7 @@ pub struct StageDouble {
 
 impl StageDouble {
     pub fn new(c: Content, block: Arc<PlainBlock>, output: [f32; 2]) -> Self {
-        StageDouble { c, blocks: vec![block], items: FxHashMap::default(), output, seq: 0, focus: None, queue: VecDeque::new(), flipped_turn: 0, applied_turn: 0, to_free: Vec::new(), ime: None, shell: Vec::new(), images: FxHashMap::default(), covered: 0, stats: DoubleStats::default(), keep_txns: false, txns: Vec::new(), content_ns: 0, moving: false, zoom: 1.0, next_item: 100_000, owned: FxHashMap::default(), arrangement: FxHashMap::default(), placements: Vec::new(), frame_requests: Vec::new(), vblank_ns: 0, last_vblank: 0, areas_of: FxHashMap::default() }
+        StageDouble { c, blocks: vec![block], items: FxHashMap::default(), output, seq: 0, focus: None, queue: VecDeque::new(), flipped_turn: 0, applied_turn: 0, to_free: Vec::new(), ime: None, shell: Vec::new(), images: FxHashMap::default(), covered: 0, stats: DoubleStats::default(), keep_txns: false, txns: Vec::new(), glyph_lists: Vec::new(), content_ns: 0, moving: false, zoom: 1.0, next_item: 100_000, owned: FxHashMap::default(), arrangement: FxHashMap::default(), placements: Vec::new(), frame_requests: Vec::new(), vblank_ns: 0, last_vblank: 0, areas_of: FxHashMap::default() }
     }
 
     pub fn w(&mut self) -> &mut World {
@@ -423,15 +425,21 @@ impl StageDouble {
                         }
                         drop(glyph_uses);
                     }
-                    ChunkPatch::Replace { slot, range, .. } => {
+                    ChunkPatch::Replace { slot, range, glyph_uses, .. } => {
                         if let Some(c) = it.chunks.get_mut(slot as usize) {
                             let old = std::mem::replace(c, range);
                             self.to_free.push(FreeMsg::Chunk { range: old, glyph_uses: None });
                         }
+                        if self.keep_txns && let Some(g) = glyph_uses {
+                            self.glyph_lists.push((up.item, g));
+                        }
                     }
-                    ChunkPatch::Insert { at, range, .. } => {
+                    ChunkPatch::Insert { at, range, glyph_uses, .. } => {
                         let at = (at as usize).min(it.chunks.len());
                         it.chunks.insert(at, range);
+                        if self.keep_txns && let Some(g) = glyph_uses {
+                            self.glyph_lists.push((up.item, g));
+                        }
                     }
                     ChunkPatch::Remove { slot } => {
                         if (slot as usize) < it.chunks.len() {

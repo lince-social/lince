@@ -381,6 +381,13 @@ pub fn body_document(w: &mut World, parent: NodeIdx, l: LayoutStyle, record: Rec
     Some(w.markdown_list(parent, l, Visual::NONE, blocks, look, Some(on_task)))
 }
 
+/// A card's text as a program takes it: its title, then its body after a blank line.
+pub fn card_text(w: &World, record: RecordId, head: Option<FieldId>, body: Option<FieldId>) -> String {
+    let title = head.map(|f| w.store.peek(record, f).display()).unwrap_or_default();
+    let body = body.map(|f| w.store.peek(record, f).display()).unwrap_or_default();
+    if body.trim().is_empty() { title.to_string() } else { format!("{title}\n\n{body}") }
+}
+
 /// A Record to call (a composition's Record part in call mode): its title and what is not there
 /// yet (calls are not on the new core).
 pub fn call_placeholder(w: &mut World, parent: NodeIdx, record: RecordId) {
@@ -403,6 +410,9 @@ pub fn record_card_body(w: &mut World, root: NodeIdx, record: RecordId, views: &
         let head = w.schema.id("head");
         let t = w.bound_label(title_row, LayoutStyle::default().w(Sizing::Fill(1.0)), text(16.0, INK), move |w| head.map_or_else(|| Arc::from(""), |f| w.cell(record, f).display()));
         w.semantics(t, Semantics { role: Role::Label, name: Some("title".into()), ..Default::default() });
+        // The title drags the card out into programs as its text (stage DS-43).
+        let body = w.schema.id("body");
+        w.drag_out(t, Rc::new(move |w: &mut World, _| Some(lince_content::drag::DragOffer::text(&card_text(w, record, head, body)))), None);
         // Identity and assertions: wrapping rows.
         let (slug, kind, asserts) = (w.schema.id("slug"), w.schema.id("kind"), w.schema.id("assertions"));
         w.bound_label(frame, LayoutStyle::default().w(Sizing::Fill(1.0)), text(12.0, MUTED), move |w| {

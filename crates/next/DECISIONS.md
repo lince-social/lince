@@ -172,6 +172,27 @@ requirement needs it).
   and still reads the first layout's tags (4, 5 and record 2), as shown always on layer 0 with a
   pin without offset. Checks: scene 17 tests, journal 31 (+1 ignored).
 
+- **J-24 — A workspace's 3D world is typed records beside its placements** (the 3D workstream's
+  field lists, `crates/world/HANDOFF.md` "For the Program: typed scene additions"; `lince_scene::spatial`).
+  What the World is built from is saved typed, with the product's ranges checked on apply (an op
+  out of range is refused, J-11): **materials** belong to a workspace (their own ids; at most 64,
+  at most 16 with an asset texture; `SetMaterial` adds or replaces, `RemoveMaterial`; a material
+  never moves to another workspace); a placement's **3D record** is keyed by the placement like an
+  Area's and must fit its content — a light's for `Content::Light` (at most 8 a workspace, 2 with
+  a shadow, maps 256, 512 or 1,024), a terrain effect's for a native placement of kind
+  `terrain-effect` (its centre is the placement's canvas position), a model's or splat cloud's for
+  `Content::Model` and `Content::Splat` (its asset the content's source, its pose the placement's
+  position and orientation; scale in units a metre, an optional splat budget) — replaced whole or
+  cleared by `SetSpatial`, removed with its placement (the inverse puts both back), and a content
+  change it would no longer fit is refused; a workspace's **lighting** (ambient, exposure) is
+  `SetLighting`, the World's defaults without one. Removing a workspace takes its materials and
+  lighting (the inverse brings them back). The codec writes them under new tags (ops 18–21,
+  snapshot records 9–11): older files read unchanged. A snapshot that lost a workspace or
+  placement drops the records that named it, and the records past a workspace's limits (a shadow
+  past the second is turned off), with a notice. Not yet: custom Castles carrying their items' 3D
+  records; the Stage building the World from them (then `Colliders::from_world` and
+  `Stage::set_colliders` for a spatial workspace).
+
 - **P-01 — The development data directory** (requirement of this round). Default
   `$XDG_DATA_HOME/lince-next/dev` (or `--data DIR`, or `LINCE_NEXT_DATA`); the Cell's data in
   `cell/`, the scene journal in `scene/`. Before anything else, the program computes where
@@ -789,3 +810,38 @@ requirement needs it).
   stays at 0.5 at least: the whole grid where it fits, else its top-left part, and the phase waits
   for the pictures the screen shows whole (`images.shown`; 56 of 100 on the laptop panel); the
   pan then brings more in. The run record also counts the adapter's fetches, refusals and bytes.
+
+- **P-44 — Every saved workspace is a Stage workspace from the start; Content declares its items
+  when it is first shown** (`05m` §1–§2, stage DS-54–DS-56, shell's a6ad551d; `main`'s recipe of
+  26 November). At load the shown workspace is placed as before (the relation Area's: the
+  workloads depend on it), then every other saved workspace not in the trash, in saved order: a
+  Stage workspace with its persistent id, its saved flat camera (`set_workspace_camera`), its
+  default elements (seeded once per workspace, P-31: the seeds of every workspace go into the
+  journal in the start-up batch), what was added to it at runtime (P-36) and its groups (P-40);
+  then `set_workspace_order` with the saved order of those not in the trash. Placing costs the
+  Stage a few µs an item and nothing per frame while no view shows the workspace. **Content
+  declares a workspace's items the first time the canvas shows it** (`spaces::Pending`, at
+  `ShellEvent::WorkspaceShown`), so a workspace never shown costs Content and the backend nothing:
+  no builder runs and no Protein Area subscribes (the fixture's two daily workspaces hold eight
+  Protein Areas: declared at start they would query the Cell during every measured start-up).
+  Until then the Stage draws a shown item's summary (DS-59), as during the touchpad's slide, whose
+  strip shows the neighbour before the switch. A workspace trashed before this run is held as the
+  saved scene had it (its contents cannot change in the trash) and placed when restored. At most
+  100 saved workspaces (`MAX_PLACED`): each takes a Stage workspace and one more for its screen
+  layer, and Stage workspace ids are bytes. **Switching** is the Stage's: `SwitchWorkspace` and
+  `OpenWorkspace` (which then focuses its item, the camera following) are jobs of the Program's
+  extension (`Adder::show` → `Stage::set_view_workspace(canvas_view(0), ws)`); the workspace
+  commands (`workspace.next`, `.previous`, `.select-1`–`9`) are Stage commands bound like the
+  others. The feed follows `WorkspaceShown`, whoever switched (the panel, a binding, the swipe):
+  the shown workspace's own settings (physics, tiling, "Always show controls") and its elements'
+  items become the panel's, additions and new program windows go to it. **Create** saves the
+  workspace and its default elements as one batch of the Program's range, places it, gives the
+  Stage the new order and shows it (Elements' spec). **Trash** may take the shown workspace: its
+  neighbour (the next not in the trash, else the one before) is shown first; the last workspace not
+  in the trash stays. **Cameras:** when the canvas leaves a workspace its camera is saved if it
+  moved (`SetWorkspace { Cameras }`, group 0: not an undoable action); at the end of a run every
+  moved camera is saved, except in a measured run (`--record`), whose workloads start from the
+  saved camera. Not yet: the output's saved workspace shown at start (`Output::workspace`; the
+  workloads would need to name theirs), the purge after the retention, spatial workspaces, new
+  windows placed at the shown view (they go to the shown workspace at the start workspace's
+  places).

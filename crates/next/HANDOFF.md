@@ -29,7 +29,9 @@ November; its section is below), `crates/journal`, `crates/scene`.
 | Runtime placements (`src/adding.rs`, P-36) | yes: the Program's Stage extension `Ext` (wraps the Compositor) places what the user adds at the view's centre with new persistent ids, journals it through the Stage's own sink lane (`SharedSink`), and has Content declare it; earlier additions restored before the first frame | unit tests; a null-Stage test (store item and Castle placed, saved, declared, restored after a restart) | — |
 | Store and declarations (`src/store.rs`) | yes: the store's catalogue (a composition at 1,000 × 900, CC11; the Custom Castles library; the Organ), `Op::AddItem`, the Organ's Add, `store::declare` from the World extension `Placing` | in the null-Stage test | — |
 | File grants (`src/grants.rs`, P-38, P-39) | yes: the Stage's file gestures (DS-42) taken by the extension after each turn, minted on a `file-grants` thread, answered through the Stage; kept grants of pinned requesters stored in `<data>/file-grants.kept` and put back under their tokens when the Cell opens (the engine's `FileGrants::restore`); files dropped from a program onto an element granted to it for reading (`ProgramEv::DragRelease::item`) | unit tests (modes, drops by kind, the store, restore); the whole flow on the null Stage with the picker and a restart; a real Wayland program's drop onto an element | — |
-| Workspace model (`src/workspace.rs`, `src/commands.rs`, P-41) | yes: workspaces (rename, create, trash as `workspace.trashed`, restore), the trash's days left, the settings saved and read back, the 121-command table, the palette's desktop commands, `RunCommand`, the bindings file (`<data>/interface.lingua`) read and saved off the Content thread, the Stage's chords for its commands; `Model::windows` from the glue's titles. Not yet: switching workspaces (the Stage's), `placed`, `licences`, `overview_items`, the lesson | unit tests (workspaces, settings, the table, the file, the chords); a real Wayland program's title in the window list | — |
+| Workspace model (`src/workspace.rs`, `src/commands.rs`, P-41) | yes: workspaces (rename, create, trash as `workspace.trashed`, restore), the trash's days left, the settings saved and read back, the 121-command table, the palette's desktop commands, `RunCommand`, the bindings file (`<data>/interface.lingua`) read and saved off the Content thread, the Stage's chords for its commands; `Model::windows` from the glue's titles. Not yet: `placed`, `licences`, `overview_items`, the lesson | unit tests (workspaces, settings, the table, the file, the chords); a real Wayland program's title in the window list | — |
+| Workspace switching (`src/spaces.rs`, P-44) | yes (round 6): every saved workspace a Stage workspace from the start (elements, additions, groups, camera), Content declaring its items at its first showing; `SwitchWorkspace`, `OpenWorkspace`, create (saved with its defaults, shown), trash of the shown one (its neighbour shown first), restore of one trashed before the run; the workspace commands bound (`workspace.next`, `.previous`, `.select-1`–`9`); the feed follows `WorkspaceShown`; cameras saved when the canvas leaves a workspace and at the end of an unrecorded run | unit tests (the feed follows the canvas; trash rules); the null Stage with Content: switch away and back with the camera kept, a bound command, create, trash of the shown one | — |
+| Park-mode timeline (`programs.rs` `GlueEvents`, `window.rs` `timeline`) | yes (round 6): the run record's per-second timeline — frames, late ones by cause, Stage CPU, overruns, and the glue's commits, buffers, releases, dones, buffers held, longest hold, commit → present | — | first on fast-r7 |
 | Cursor arrow (`src/cursor.rs`, P-42) | yes: the theme's Default arrow loaded at start for hosts with a cursor plane | a unit test (sizes, pixels, hotspot) | — |
 | Saved groups (`adding::saved_groups`, `regroup`, P-40) | yes: the open workspace's groups made Stage groups at load (`Stage::group_rows`) | a null-Stage restart test (grouped by GROUP, saved, placed again: moved and selected whole) | — |
 | Custom Castles (`src/castles.rs`, P-37) | yes: Content's outbox drained; capture (items, linked Areas, layout children, group families; ≤ 256), files in `<data>/custom-castles` (journal snapshot format; 4 MiB, 256 files, 32 MiB), Add with new ids, answers through the poster, on a `castles` thread that sleeps until asked | 7 unit tests and the null-Stage test | — |
@@ -183,20 +185,58 @@ Conditions: the laptop panel (eDP-1, 1366 × 768 at 60.06 Hz; the window 1366 ×
 - **Images on the same build** (P-43): 56 pictures shown at zoom 0.5 landed in 236 ms (218–250),
   90 fetches, 0 refused, 12.6 MB.
 
+### Round 6 (26 November)
+
+Conditions: the laptop panel (eDP-1, 1366 × 768 at 60.06 Hz; the window 1366 × 740), in the scope
+(P-29), at nice 5, under the lock with the build cap on (07 §4: guarded builds share one core while
+a measurer holds the lock); the binary `target/next-runs/bin/lince-next-fast-r6`, built 07:18–07:38
+from a **clean snapshot of f1d69966** (render's DR-55, 443fdd38, included; `scripts/build-snapshot.sh`,
+its tree beside it); 3 runs each, native and inside interleaved in each hold; medians (range).
+
+- **Firefox paints inside lince-next again** (DR-55; one windowed run first, `r6-ff-check`, 07:43):
+  its video subsurface 4,899 commits, 2,496 frame dones (59.4/s) and 2,390 buffers (56.9/s) in
+  42 s — two commits a frame (a buffer and a callback-only commit), never starved.
+- **The park-mode table** (`r6-firefox` 07:51–08:01, `r6-vk-mpv` 08:03–08:11):
+
+  | | Native under Niri | Inside lince-next |
+  | --- | --- | --- |
+  | Firefox windowed: dropped | 11 (10–19) of ~2,100, 0.52 % | 130 (115–195), 5.4 % |
+  | Firefox `--kiosk`: dropped | 230 (167–577), 11.3 % (Niri's fullscreen path) | 75 (15–98), 3.5 % |
+  | vkcube | 59.89 fps (59.87–59.98) | all 1,800 frames presented at 60/s |
+  | mpv (its own counts from 3 s to 29 s) | 0 dropped (0–1) | 0 dropped |
+  | glue commits a second | — | Firefox 117.7, vkcube 89.9 (2 a frame), mpv 299.9 (3 surfaces a frame) |
+  | program's cores | Firefox 0.85, vkcube 0.03, mpv 0.67 | 0.83, 0.03, 0.66 |
+  | GPU busy share | Firefox 0.56, vkcube 0.15, mpv 0.41 | 0.38, 0.21, 0.52 |
+  | lince-next CPU, wakeups a second | — | Firefox 74.5 ms/s, 1,422/s; vkcube 61.4, 868; mpv 71.2, 1,065 |
+  | lince-next frames on time | — | 99.91 % / 100 % / 100 % |
+
+  By thread inside, Firefox: stage 47–54 ms/s at 532–591 wakeups/s, present0 8–10 ms/s at ~57/s,
+  the nested host's readers `wl-tap` and `wl-seat` 5–6 ms/s at ~230/s each, `pump_events` 4 ms/s
+  at ~200/s, watchdog 1.9 ms/s at ~125/s (`programs-summary.py` prints each run's table).
+  Round 5 counted lince-next inside the program's cores (its command line names the program):
+  `programs.sh` now counts from the `sh -c` lince-next starts it with.
+- **Firefox's drops inside lince-next come in bursts** (`scripts/programs-timeline.py`): 2–4 a
+  windowed run of 2–4 s each at 20–28 drops a second, at different times in each run; native
+  windowed has none (a 5–7-drop second at ~28 s of playback in every run, native and inside: the
+  video or Firefox). No burst lines up with a late Stage frame or a watchdog overrun. `main`'s two
+  hypotheses — late buffer releases, or frame callbacks out of phase with Firefox's two requests a
+  frame — are told apart by the run record's new `timeline` (per second, the busiest surface's
+  commits, buffers, releases, dones, buffers held, longest hold, commit → present) and
+  `video_trace` (per frame callback: its vblank, the gap to the next buffer, whether it made the
+  next latch, the latch that took it, the predecessor's release), first on fast-r7.
+
 Earlier, m2 (24 November, stand-in layout): first frame 515 ms, local echo p95 18.3 ms, H3 pan
 GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
 (`--profile fast`).
 
 ## Uncommitted or half-done
 
-- Round 5 (26 November): the UI family's bold, italic and bold italic faces (Content's C-101);
-  kept grants and dropped files (P-39, with the engine's `FileGrants::restore` under `main`'s
-  one-off, noted in transport's HANDOFF); saved groups restored as groups (P-40). Tests at that
-  commit: lince-next 100 pass, 4 ignored; the engine's `file_grants` tests.
-- Measured in round 4: the elements check and idle at rest (fast build), the cards workload on the
-  clean fast build. Not yet: H1, the terminal, editor and images, the programs inside lince-next,
-  the debug-backend runs — "Next steps" 1 (on `lince-next-fast-r4b`, as `main` agreed, so the
-  figures match round 4's cards).
+- Round 6: workspace switching (P-44) and the park-mode timeline and trace are committed with
+  their tests (see the state table). The 3D records (J-24: `crates/scene/src/spatial.rs`,
+  `crates/journal/src/codec3d.rs`, wired by the scene's and journal's own files) land in their own
+  commit once their tests pass; until then `spatial.rs` and `codec3d.rs` are files no `mod` names.
+- Measured: the park-mode table on fast-r6 (round 6). Not yet: the debug-backend workload runs
+  (next step 2).
 - Clippy of lince-next does not run now: `cargo clippy` replaces the compiler wrapper, and the
   engine's file-sync future needs `-Zhigher-ranked-assumptions` (the wrapper's flag). lince-next
   builds with warnings denied and none appear.
@@ -308,62 +348,35 @@ owner's desktop runs at 0.
 
 ## Next steps, in order
 
-1. Rerun the park-mode set (`scripts/programs.sh`: Firefox windowed and `--kiosk` fullscreen,
-   native and inside lince-next; vkcube; mpv once its statistics dump on a timer) on a fresh fast
-   build after render fixes the starved frame callbacks (DR-52's follow-up), with commits per
-   second beside dropped frames; then the debug half (`/tmp`-free: `VARIANTS="cards h1 terminal
-   editor images" measure-window.sh` on a debug build). Round 5's figures: "Round 5" above.
-   (Earlier note:) The rest of the real-program set on `lince-next-fast-r4b` (cards done, see "Round 4"), 3 runs
-   each — `VARIANTS="h1"`, `VARIANTS="terminal editor images"`
-   (`scripts/measure-window.sh`), the programs inside lince-next and natively
-   (`scripts/programs.sh`: Firefox windowed and fullscreen playing the local 1080p60 video, vkcube)
-   — with the fast build and the debug one. `/tmp/program-measure-plan.sh` (not kept) chained them;
-   each script takes and releases the lock itself.
-2. File grants are done (P-38, P-39; the picker lists folders through `folders::LocalFolders`,
-   given in `elements::declare`). Left: a drop on the bare canvas makes an item through Content's
-   placeholder (P-23).
-3. In a spatial workspace with a World model: `Stage::set_colliders(world, Arc<Colliders>)` from
-   `Colliders::from_world`, as the H2 proof does (render's a8513d4e), so bodies and the camera
-   collide with the room.
-0. **Workspace switching, first** (shell's a6ad551d, DS-54–DS-56; `main`'s recipe, 26 November):
-   at load, every saved workspace not trashed gets a Stage workspace (`add_workspace`,
-   `set_workspace_pid`, its default elements placed as `elements::place` does, its saved camera
-   through `Stage::set_workspace_camera(ws, centre, zoom)`), and `Stage::set_workspace_order(&[u8])`
-   lists the canvas workspaces in saved order without the trashed ones (set again whenever the
-   order changes). `workspace::Feed`'s row ids then map to those Stage workspaces. `SwitchWorkspace`
-   and `OpenWorkspace` become jobs of the extension (`adding::Ext`, on the Stage thread):
-   `Stage::set_view_workspace(Stage::canvas_view(0), ws)` (false for an overlay, spatial or screen
-   workspace); `OpenWorkspace` then focuses its item. `CreateWorkspace` places the new workspace and
-   sets the order again; `TrashWorkspace` of the shown workspace first shows a neighbour; the purge
-   after the retention can follow. `commands.rs` maps `workspace.next`, `workspace.previous` and
-   `workspace.select-N` to `lince_wire::screen::command::{WORKSPACE_NEXT, WORKSPACE_PREVIOUS}` and
-   `select_workspace(k)` (Mod+1–9 then bind). `Feed::active` follows `UiEvent::WorkspaceShown`
-   once Content forwards it (shell's one-off). Save a workspace's camera with
-   `Stage::workspace_camera(ws)`. Test: a switch and back on the null Stage, the camera kept.
-4. The workspace model's integration: the first part is done (P-41: workspaces, trash, settings,
-   the command table, the palette's commands, bindings, `RunCommand`, windows). Left, against
-   Elements' spec (`crates/tools-workspace/HANDOFF.md`, "For the Program: integration"):
-   switching workspaces once the Stage switches a view's workspace (`main` gave it to a shell
-   agent: `Stage::set_view_workspace(view, ws)` or the design's API) — then `SwitchWorkspace`,
-   `OpenWorkspace`, the created workspace shown, trashing the shown one, the purge after the
-   retention; `placed` (names "{kind} {n}"), `licences` (generated at build), `overview_items` (when
-   Overview opens); the lesson engine, whose `lesson` carries `practice` (the practice workspace is
-   shown) and `samples` (the lesson's sample objects, usable while the tutorial's gate holds,
-   eb693a78); Stage commands for zoom and the edit toggle (shell's), so their chords bind like
-   Overview's and the palette's.
+1. **Firefox windowed's drop bursts** (round 6): on fast-r7 (a clean snapshot with the record's
+   `timeline` and `video_trace`), `VARIANTS="firefox-native firefox-lince" RUNS=3 programs.sh`,
+   then `programs-timeline.py <dir>`: inside a burst against the rest, the done → buffer gap, the
+   share of buffers that missed the next latch, dones and buffers a second, buffers held. Held at
+   its most with dones near 60 a second: lince-next releases late (ours: the Stage's release
+   path); dones or buffers near 30 a second with held below its most: the callbacks' phase (DR-52,
+   DR-55: render's). Send `main` the verdict before any fix. Every run from fast-r7 records Niri's
+   CPU and wakeups (`niri_ms_per_s`; the compositors' cost inside is Niri's plus lince-next's).
+2. The debug half of the workload set: `VARIANTS="cards h1 terminal editor images"
+   measure-window.sh` on a debug build (`build-measure.sh build`), and the same on fast-r7.
+3. **The World's typed scene additions** (J-24): the scene's records, ops, codec and snapshot are
+   written (`crates/scene/src/spatial.rs`, `crates/journal/src/codec3d.rs`; see "Uncommitted"
+   until they land); then the Stage building a spatial workspace's World from them, with
+   `Colliders::from_world` and `Stage::set_colliders(world, Arc<Colliders>)` as the H2 proof does
+   (render's a8513d4e); custom Castles carrying their items' 3D records.
+4. The rest of the workspace model (Elements' spec, `crates/tools-workspace/HANDOFF.md` "For the
+   Program: integration"): `placed` (the shown workspace's placements, names "{kind} {n}"),
+   `licences` (generated at build), `overview_items` (when Overview opens: the Stage's placements
+   per workspace in preview space), the lesson engine (`lesson` with `practice` — the practice
+   workspace shown — and `samples`, eb693a78), Stage commands for zoom and the edit toggle
+   (shell's) bound like Overview's; the output's saved workspace shown at start
+   (`Output::workspace`; the workloads then name theirs); the purge after the retention; new
+   program windows placed at the shown view.
 5. Store kinds that need more than a kind: a terminal (its own session and command, P-33), a
    Todo or Kanban (their queries), a code editor on a file picked through the interface's picker
    (`editor.source` holds a grant's handle then, `05u` #40); the store's Castles group listing the
-   saved custom Castles (EM69).
-6. World's typed scene additions, now unblocked (`main`, 26 November): the 3D workstream's field
-   lists are in `crates/world/HANDOFF.md`, "For the Program: typed scene additions" —
-   MaterialSpec (at most 64 per workspace), LightSpec (at most 8, at most 2 with a shadow, plus
-   ambient and exposure), TerrainEffectSpec (tiles of 512 units; presets or a formula the backend
-   compiles), model and splat placements (asset id, scale in units per metre, a 3D pose, an
-   optional splat budget). Save them in the scene (`crates/scene` types, the journal's codec under
-   new tags as J-23 did, testkit), and the Stage builds the World from them; with a World, item 3's
-   colliders follow (`Colliders::from_world`, `Stage::set_colliders`).
-7. Later: raising the Stage's threads once the owner grants `05u` #37 (P-28); restoring the
+   saved custom Castles (EM69). File grants: a drop on the bare canvas makes an item through
+   Content's placeholder (P-23).
+6. Later: raising the Stage's threads once the owner grants `05u` #37 (P-28); restoring the
    daily workspaces' native items through the tools; the DRM host entry point.
 
 ## The backend adapter (`src/adapter/**`)

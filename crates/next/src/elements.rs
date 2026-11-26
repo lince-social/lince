@@ -71,6 +71,12 @@ pub fn seed(scene: &Scene, workspace: Pid) -> Option<Vec<SceneOp>> {
     if !scene.workspaces.contains_key(&workspace) || scene.settings.contains_key(&(workspace, Text::from(SEEDED))) {
         return None;
     }
+    Some(seed_ops(workspace))
+}
+
+/// The ops of [`seed`] for `workspace`, unchecked: for a workspace being created, which the saved
+/// scene does not hold yet (they follow its `AddWorkspace` in the same batch).
+pub fn seed_ops(workspace: Pid) -> Vec<SceneOp> {
     let defaults = Workspace::defaults();
     let pids: Vec<Pid> = defaults.iter().map(|_| Pid::generate()).collect();
     let pid_of = |kind: Kind| defaults.iter().position(|d| d.kind == kind).map(|i| pids[i]);
@@ -99,7 +105,7 @@ pub fn seed(scene: &Scene, workspace: Pid) -> Option<Vec<SceneOp>> {
         ops.push(SceneOp::AddPlacement(Box::new(NewPlacement { placement: p, at: ZAt::Top, area: None, settings: Vec::new() })));
     }
     ops.push(SceneOp::Setting { pid: workspace, key: Text::from(SEEDED), value: Some(Value::Bool(true)) });
-    Some(ops)
+    ops
 }
 
 /// An element of the workspace tools as the saved scene holds it.

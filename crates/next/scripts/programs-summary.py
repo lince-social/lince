@@ -95,7 +95,11 @@ for run in runs:
     if run.endswith(".launch") or ".ambient" in run or ".void" in run or ".mpvstats" in run:
         continue
     m = marks.get(run, {})
-    row = {"run": run, "video": mpv(run) if run.startswith("mpv-") else video(run), "program_cpu_per_s": round(m["cpu_ticks"] / 100 / m["seconds"], 3) if m.get("cpu_ticks") is not None and m.get("seconds") else None, "gpu": gpu_busy(run), "lince": lince(run) if "lince" in run else None}
+    row = {"run": run, "video": mpv(run) if run.startswith("mpv-") else video(run), "program_cpu_per_s": round(m["cpu_ticks"] / 100 / m["seconds"], 3) if m.get("cpu_ticks") is not None and m.get("seconds") else None, "gpu": gpu_busy(run), "lince": lince(run) if "lince" in run else None,
+           # Niri's own CPU and wakeups over the same seconds (natively the program's compositor;
+           # inside, it composites lince-next's window).
+           "niri_ms_per_s": round(m["niri_ticks"] * 10 / m["seconds"], 1) if m.get("niri_ticks") is not None and m.get("seconds") else None,
+           "niri_wakeups_per_s": round(m["niri_wakeups"] / m["seconds"], 1) if m.get("niri_wakeups") is not None and m.get("seconds") else None}
     if run.startswith("vkcube-native"):
         try:
             v = json.load(open(os.path.join(out, run + ".json")))
@@ -127,6 +131,11 @@ for w, rows in sorted(by_workload.items()):
         "lince_wakeups_per_s": spread([r["lince"]["wakeups_per_s"] for r in rows if r.get("lince")]),
         "commits_per_s": spread([r["lince"]["commits_per_s"] for r in rows if r.get("lince") and r["lince"].get("commits_per_s") is not None]),
         "lince_on_time": spread([r["lince"]["hold"]["on_time_share"] for r in rows if r.get("lince") and r["lince"]["hold"]]),
+        "niri_ms_per_s": spread([r["niri_ms_per_s"] for r in rows]),
+        "niri_wakeups_per_s": spread([r["niri_wakeups_per_s"] for r in rows]),
+        # The compositors' cost inside: Niri's plus lince-next's.
+        "compositors_ms_per_s": spread([r["niri_ms_per_s"] + r["lince"]["cpu_ms_per_s"] for r in rows if r.get("lince") and r["niri_ms_per_s"] is not None and r["lince"].get("cpu_ms_per_s") is not None]),
+        "compositors_wakeups_per_s": spread([r["niri_wakeups_per_s"] + r["lince"]["wakeups_per_s"] for r in rows if r.get("lince") and r["niri_wakeups_per_s"] is not None and r["lince"].get("wakeups_per_s") is not None]),
     }
     print(w, json.dumps(summary[w]))
 
@@ -140,12 +149,25 @@ def cell(s, fmt="{:.4g}"):
 
 # Each program natively and inside lince-next, side by side: the owner's figure.
 print()
-print("| | native: dropped (share) | in lince-next: dropped (share) | commits/s | program cores native / lince | GPU busy native / lince | lince-next ms/s, wakeups/s | lince frames on time |")
-print("| --- | --- | --- | --- | --- | --- | --- | --- |")
+print("| | native: dropped (share) | in lince-next: dropped (share) | commits/s | program cores native / lince | GPU busy native / lince | lince-next ms/s, wakeups/s | lince frames on time | compositors ms/s, wakeups/s: Niri native / Niri + lince-next inside |")
+print("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
 for prog in ("firefox", "firefox-fs", "vkcube", "mpv"):
     n, l = summary.get(prog.replace("-fs", "") + "-native" + ("-fs" if prog.endswith("-fs") else "")), summary.get(prog.replace("-fs", "") + "-lince" + ("-fs" if prog.endswith("-fs") else ""))
     if not n and not l:
         continue
     n, l = n or {}, l or {}
     drop = lambda s: f"{cell(s.get('dropped'), '{:.0f}')} ({cell(s.get('dropped_share'), '{:.2%}')})" if s.get("dropped") else (f"{cell(s.get('frames_per_s'))} fps" if s.get("frames_per_s") else "—")
-    print(f"| {prog} | {drop(n)} | {drop(l)} | {cell(l.get('commits_per_s'), '{:.1f}')} | {cell(n.get('program_cpu_per_s'), '{:.2f}')} / {cell(l.get('program_cpu_per_s'), '{:.2f}')} | {cell(n.get('gpu_busy'), '{:.2f}')} / {cell(l.get('gpu_busy'), '{:.2f}')} | {cell(l.get('lince_cpu_ms_per_s'), '{:.1f}')}, {cell(l.get('lince_wakeups_per_s'), '{:.0f}')} | {cell(l.get('lince_on_time'), '{:.2%}')} |")
+    print(f"| {prog} | {drop(n)} | {drop(l)} | {cell(l.get('commits_per_s'), '{:.1f}')} | {cell(n.get('program_cpu_per_s'), '{:.2f}')} / {cell(l.get('program_cpu_per_s'), '{:.2f}')} | {cell(n.get('gpu_busy'), '{:.2f}')} / {cell(l.get('gpu_busy'), '{:.2f}')} | {cell(l.get('lince_cpu_ms_per_s'), '{:.1f}')}, {cell(l.get('lince_wakeups_per_s'), '{:.0f}')} | {cell(l.get('lince_on_time'), '{:.2%}')} | {cell(n.get('niri_ms_per_s'), '{:.1f}')}, {cell(n.get('niri_wakeups_per_s'), '{:.0f}')} / {cell(l.get('compositors_ms_per_s'), '{:.1f}')}, {cell(l.get('compositors_wakeups_per_s'), '{:.0f}')} |")
+
+# lince-next's threads during each run inside it: CPU ms and wakeups a second.
+print()
+for w, rows in sorted(by_workload.items()):
+    for r in rows:
+        if not r.get("lince"):
+            continue
+        try:
+            by = (json.load(open(os.path.join(out, r["run"] + ".json"))).get("hold_cpu") or {}).get("by_thread") or {}
+        except (OSError, ValueError):
+            continue
+        top = sorted(by.items(), key=lambda kv: -kv[1].get("cpu_ms_per_s", 0))
+        print(r["run"], "threads:", ", ".join(f"{t} {v.get('cpu_ms_per_s', 0):.1f} ms/s {v.get('wakeups_per_s', 0):.0f}/s" for t, v in top if v.get("cpu_ms_per_s", 0) >= 0.05 or v.get("wakeups_per_s", 0) >= 1))

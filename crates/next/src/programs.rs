@@ -162,6 +162,64 @@ pub struct ProgramStats {
     pub captures_failed: u64,
     /// Requests to enter or leave fullscreen.
     pub fullscreen_requests: u64,
+    /// When things happened, for the run record's per-second timeline.
+    pub events: GlueEvents,
+}
+
+/// The most events of each kind [`GlueEvents`] keeps (minutes of a 60 Hz program).
+const EVENTS_CAP: usize = 100_000;
+
+/// When the glue saw each commit (its surface, and the new buffer it attached, if any), each
+/// buffer's release (its surface, when it was attached), and each frame callback answered
+/// (monotonic ns): what the run record's timeline and per-frame trace read to tell whether a
+/// program lost frames because lince-next released its buffers late or answered its callbacks out
+/// of phase.
+#[derive(Debug, Default, Clone)]
+pub struct GlueEvents {
+    /// (time, surface, new buffer).
+    pub commits: Vec<(u64, u64, Option<u64>)>,
+    /// (surface, buffer, attached, released).
+    pub releases: Vec<(u64, u64, u64, u64)>,
+    /// (time, surface).
+    pub dones: Vec<(u64, u64)>,
+    /// Buffers attached and not released yet: buffer → (surface, when).
+    pub attached: HashMap<u64, (u64, u64)>,
+}
+
+impl GlueEvents {
+    fn commit(&mut self, now: u64, surface: u64, buffer: Option<u64>) {
+        if self.commits.len() < EVENTS_CAP {
+            self.commits.push((now, surface, buffer));
+        }
+        if let Some(b) = buffer
+            && self.attached.len() < EVENTS_CAP
+        {
+            self.attached.insert(b, (surface, now));
+        }
+    }
+
+    fn release(&mut self, buffer: u64, now: u64) {
+        if let Some((surface, at)) = self.attached.remove(&buffer)
+            && self.releases.len() < EVENTS_CAP
+        {
+            self.releases.push((surface, buffer, at, now));
+        }
+    }
+
+    fn done(&mut self, now: u64, surface: u64) {
+        if self.dones.len() < EVENTS_CAP {
+            self.dones.push((now, surface));
+        }
+    }
+
+    /// The surface with the most commits: a video player's video surface.
+    pub fn busiest(&self) -> Option<u64> {
+        let mut n: HashMap<u64, usize> = HashMap::new();
+        for c in &self.commits {
+            *n.entry(c.1).or_default() += 1;
+        }
+        n.into_iter().max_by_key(|&(s, k)| (k, std::cmp::Reverse(s))).map(|(s, _)| s)
+    }
 }
 
 impl ProgramStats {
@@ -602,6 +660,7 @@ impl Programs {
         if matches!(sc.buffer, BufferUpdate::New(_)) {
             count.buffers += 1;
         }
+        self.stats.events.commit(lince_wire::now_ns(), sc.surface.0, if let BufferUpdate::New(b) = &sc.buffer { Some(b.id.0) } else { None });
         let mut ready = None;
         let attach = match &sc.buffer {
             BufferUpdate::Unchanged => Attach::Unchanged,
@@ -866,7 +925,8 @@ impl Programs {
                     w.entries = entries;
                     let (size, tree) = window_tree(&w.entries, w.geometry);
                     let centre = w.place.0;
-                    w.stage = stage.map_window(self.workspace, Pose::flat(centre[0], centre[1]), size, &tree);
+                    // Into the workspace the canvas shows now (P-44).
+                    w.stage = stage.map_window(stage.shown_workspace(0).unwrap_or(self.workspace), Pose::flat(centre[0], centre[1]), size, &tree);
                     self.stats.mapped += u64::from(w.stage.is_some());
                     if let Some(id) = w.stage {
                         self.by_stage.insert(id, surface);
@@ -1175,10 +1235,12 @@ impl<H: Host> StageExtension<H> for Programs {
             match *e {
                 SurfaceEvent::Release { buffer } => {
                     self.stats.releases += 1;
+                    self.stats.events.release(buffer, lince_wire::now_ns());
                     self.comp.release_buffer(BufferId(buffer));
                 }
                 SurfaceEvent::FrameDone { surface, time_ms } => {
                     self.stats.frames_done += 1;
+                    self.stats.events.done(lince_wire::now_ns(), surface);
                     self.stats.surfaces.entry(surface).or_default().frames += 1;
                     self.comp.frame_done(SurfaceId(surface), time_ms);
                 }

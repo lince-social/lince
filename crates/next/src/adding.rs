@@ -73,6 +73,10 @@ impl std::fmt::Debug for Request {
 /// What the Stage thread hands on once it has looked up items' persistent ids.
 pub type Pids = Box<dyn FnOnce(Vec<Option<Pid>>) + Send>;
 
+/// What the Content thread runs once the Stage has placed a saved workspace (P-44): what it placed,
+/// or `None` when the Stage holds as many workspaces as it can.
+pub type SpaceDone = Box<dyn FnOnce(&mut World, Option<crate::spaces::Placed>) + Send>;
+
 /// What the Stage thread does for the Program.
 enum Job {
     Add(Request),
@@ -88,6 +92,18 @@ enum Job {
     /// Key chords bound to Stage commands, or unbound (`Stage::set_binding`): mods as the wire's
     /// bits, the keysym, the command.
     Bind(Vec<(u32, u32, Option<u32>)>),
+    /// Show a saved workspace on the first output's canvas, then focus an item of it (P-44).
+    Show { workspace: Pid, item: Option<ItemId> },
+    /// The user's order of the saved workspaces not in the trash.
+    Order(Vec<Pid>),
+    /// A new saved workspace: its scene operations saved as one batch of the Program's range, then
+    /// the workspace placed; `done` runs on Content's thread with what was placed.
+    Create { load: crate::spaces::Load, ops: Vec<SceneOp>, poster: Poster, done: SpaceDone },
+    /// A workspace back from the trash that the Stage does not hold yet (trashed before this run):
+    /// placed, then `done` as for `Create`.
+    Restore { workspace: Pid, poster: Poster, done: SpaceDone },
+    /// Save the camera of a saved workspace the canvas left, if it moved (not an undoable action).
+    SaveCamera(Pid),
 }
 
 /// The way into the Stage thread's additions, for the Content thread and the Program's workers.
@@ -138,6 +154,31 @@ impl Adder {
     pub fn bind(&self, chords: Vec<(u32, u32, Option<u32>)>) -> bool {
         !chords.is_empty() && self.job(Job::Bind(chords))
     }
+
+    /// Shows saved workspace `workspace` on the first output's canvas, then focuses `item` there.
+    pub fn show(&self, workspace: Pid, item: Option<ItemId>) -> bool {
+        self.job(Job::Show { workspace, item })
+    }
+
+    /// Gives the Stage the user's order of the saved workspaces not in the trash.
+    pub fn order(&self, order: Vec<Pid>) -> bool {
+        self.job(Job::Order(order))
+    }
+
+    /// Saves a new workspace's scene operations and places it; `done` runs through `poster`.
+    pub fn create(&self, load: crate::spaces::Load, ops: Vec<SceneOp>, poster: Poster, done: SpaceDone) -> bool {
+        self.job(Job::Create { load, ops, poster, done })
+    }
+
+    /// Places a workspace back from the trash, if the Stage does not hold it yet.
+    pub fn restore(&self, workspace: Pid, poster: Poster, done: SpaceDone) -> bool {
+        self.job(Job::Restore { workspace, poster, done })
+    }
+
+    /// Saves the camera of a workspace the canvas left, if it moved.
+    pub fn save_camera(&self, workspace: Pid) -> bool {
+        self.job(Job::SaveCamera(workspace))
+    }
 }
 
 /// The journal's sender as the Stage's sink and the extension's, both on the Stage thread: one
@@ -183,9 +224,8 @@ pub struct Ext {
     rx: mpsc::Receiver<Job>,
     /// The socket's reading end, non-blocking.
     wake: UnixStream,
-    /// The Stage workspace of the canvas and its persistent id.
-    canvas: u8,
-    workspace: Pid,
+    /// The saved workspaces the Stage holds (P-44): where additions go (the one the canvas shows).
+    spaces: crate::spaces::Spaces,
     sink: Option<SharedSink>,
     next_group: UndoGroup,
     /// Where file gestures are minted (DS-42), and the list they are taken into.
@@ -201,7 +241,27 @@ impl Ext {
         read.set_nonblocking(true)?;
         write.set_nonblocking(true)?;
         let (tx, rx) = mpsc::channel();
-        Ok((Ext { programs, rx, wake: read, canvas, workspace, sink, next_group: first_group(), grants: None, gestures: Vec::new() }, Adder { tx, wake: Arc::new(write) }))
+        Ok((Ext { programs, rx, wake: read, spaces: crate::spaces::Spaces::one(workspace, canvas), sink, next_group: first_group(), grants: None, gestures: Vec::new() }, Adder { tx, wake: Arc::new(write) }))
+    }
+
+    /// The saved workspaces the Stage holds, to register the others placed at start.
+    pub fn spaces_mut(&mut self) -> &mut crate::spaces::Spaces {
+        &mut self.spaces
+    }
+
+    /// Saves the camera of every saved workspace that moved (at the end of a run).
+    pub fn save_cameras<H: Host>(&mut self, stage: &Stage<H>) {
+        let ops = self.spaces.camera_ops(stage);
+        if let Some(sink) = self.sink.as_mut().filter(|_| !ops.is_empty()) {
+            sink.push(Batch { group: 0, ops });
+            // Nobody pumps once the loop has ended: move what waits for room now, a few times.
+            for _ in 0..100 {
+                if sink.pump() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+        }
     }
 
     /// Where the file gestures the Stage records go to be minted.
@@ -231,6 +291,33 @@ impl Ext {
                         stage.set_binding(lince_wire::Mods(mods), keysym, cmd);
                     }
                 }
+                Job::Show { workspace, item } => {
+                    self.spaces.show(stage, workspace, item);
+                }
+                Job::Order(order) => self.spaces.set_order(stage, &order),
+                Job::Create { load, ops, poster, done } => {
+                    let placed = (self.spaces.count() < crate::spaces::MAX_PLACED).then(|| {
+                        if let Some(sink) = self.sink.as_mut() {
+                            let group = self.next_group;
+                            self.next_group += 1;
+                            sink.push(Batch { group, ops });
+                        }
+                        let p = crate::spaces::place(stage, &load);
+                        self.spaces.placed(load.pid, p.stage, load.cameras);
+                        p
+                    });
+                    poster.post(move |w: &mut World| done(w, placed));
+                }
+                Job::Restore { workspace, poster, done } => {
+                    if let Some(p) = self.spaces.restore(stage, workspace) {
+                        poster.post(move |w: &mut World| done(w, Some(p)));
+                    }
+                }
+                Job::SaveCamera(pid) => {
+                    if let (Some(op), Some(sink)) = (self.spaces.camera_op(stage, pid), self.sink.as_mut()) {
+                        sink.push(Batch { group: 0, ops: vec![op] });
+                    }
+                }
             }
         }
     }
@@ -238,7 +325,10 @@ impl Ext {
     fn carry_out<H: Host>(&mut self, stage: &mut Stage<H>, request: Request) {
         let Request { items, groups, view, poster, done } = request;
         let centre = stage.view_camera(view).map_or([0.0, 0.0], |(c, _)| c);
-        let placed = place(stage, self.canvas, centre, &items);
+        // Into the workspace the canvas shows (P-44).
+        let canvas = stage.shown_workspace(0).or_else(|| self.spaces.first()).unwrap_or(0);
+        let workspace = self.spaces.pid_of(canvas).unwrap_or(Pid::NIL);
+        let placed = place(stage, canvas, centre, &items);
         let mut ops: Vec<SceneOp> = groups.into_iter().map(|g| SceneOp::AddGroup { group: Box::new(g), settings: Vec::new() }).collect();
         for (n, item) in items.into_iter().zip(&placed) {
             if item.is_none() {
@@ -246,7 +336,7 @@ impl Ext {
                 continue;
             }
             let NewItem { mut placement, area, settings } = n;
-            placement.workspace = self.workspace;
+            placement.workspace = workspace;
             if placement.pin.is_none() {
                 let off = placement.pos.to_units();
                 placement.pos = WorldPos::from_units([centre[0] + off[0], centre[1] + off[1], off[2]]);

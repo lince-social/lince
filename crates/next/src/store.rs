@@ -89,8 +89,9 @@ fn starting_settings(kind: &str) -> Vec<(Text, Value)> {
 pub struct Placing {
     pub tools: Tools,
     pub workspace: Workspace,
-    /// The Stage workspace of the canvas (the elements' toolbar follows its zoom).
-    pub canvas: u8,
+    /// The Stage workspace the canvas shows (the elements' toolbar follows its zoom); it follows
+    /// the shown workspace (P-44).
+    pub canvas: std::cell::Cell<u8>,
     /// Where additions go, and the view whose centre they start from.
     pub adder: Option<Adder>,
     pub view: u32,
@@ -138,7 +139,7 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem) {
         }
         Content::Native { kind } => {
             if let Some(k) = crate::elements::kind_of(kind) {
-                p.workspace.declare(w, item, k, &title, p.canvas);
+                p.workspace.declare(w, item, k, &title, p.canvas.get());
             } else if let Some(k) = tool_kind(w, kind, &n.settings) {
                 p.tools.declare(w, item, &title, k);
             }
@@ -311,7 +312,7 @@ mod tests {
             let mut c = lince_content::content::Content::new(grants, fonts).expect("content");
             let tools = Tools::install(&mut c.w);
             let workspace = Workspace::install(&mut c.w, lince_tools_workspace::Env::default());
-            c.w.set_ext(Rc::new(Placing { tools, workspace, canvas: 0, adder: Some(adder), view: 0 }));
+            c.w.set_ext(Rc::new(Placing { tools, workspace, canvas: std::cell::Cell::new(0), adder: Some(adder), view: 0 }));
             let worker = crate::castles::Worker::spawn(
                 library,
                 Box::new(move || read_from.lock().ok().map(|s| s.clone())),

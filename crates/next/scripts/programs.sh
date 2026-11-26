@@ -136,15 +136,33 @@ print(sum(v[1] for p, v in procs.items() if under(p)))
 PY
 }
 
+# Niri's own CPU time (clock ticks) and wakeups (voluntary context switches of all its threads),
+# read passively from /proc: natively Niri is the program's compositor; inside, it composites
+# lince-next's window, so the compositors' cost is Niri's plus lince-next's. Nothing is sent to
+# the owner's compositor.
+niri_pid=$(pgrep -x niri | head -1)
+niri_now() {
+  [ -n "$niri_pid" ] || { echo "0 0"; return; }
+  local t w
+  t=$(awk '{ print $14 + $15 }' "/proc/$niri_pid/stat" 2>/dev/null)
+  w=$(cat /proc/"$niri_pid"/task/*/status 2>/dev/null | awk '/^voluntary_ctxt_switches/ { s += $2 } END { print s + 0 }')
+  echo "${t:-0} ${w:-0}"
+}
+# The mark's fields for Niri between two `niri_now` readings.
+niri_mark() { # "t0 w0" "t1 w1"
+  local a=($1) b=($2)
+  echo "\"niri_ticks\": $((b[0] - a[0])), \"niri_wakeups\": $((b[1] - a[1]))"
+}
+
 # In the background: `t0` seconds from now the program's CPU time (cpu_of `needle`), 2 s later the
 # ambient conditions (the GPU's busy share and its busiest clients), and at `t0 + span` the CPU time
 # again: one mark of the run's CPU over `span` seconds in quality.jsonl.
 sample_during() { # name needle t0 span
   local name=$1 needle=$2 t0=$3 span=$4
-  ( sleep "$t0"; c0=$(cpu_of "$needle"); sleep 2
+  ( sleep "$t0"; c0=$(cpu_of "$needle"); n0=$(niri_now); sleep 2
     python3 "$root/crates/stage/scripts/ambient.py" > "$out/$name.ambient-during.json" 2>/dev/null
-    sleep $((span - 2)); c1=$(cpu_of "$needle")
-    echo "{\"run\": \"$name\", \"cpu_ticks\": $((c1 - c0)), \"seconds\": $span}" >> "$out/quality.jsonl" ) &
+    sleep $((span - 2)); c1=$(cpu_of "$needle"); n1=$(niri_now)
+    echo "{\"run\": \"$name\", \"cpu_ticks\": $((c1 - c0)), \"seconds\": $span, $(niri_mark "$n0" "$n1")}" >> "$out/quality.jsonl" ) &
 }
 
 focus_title() {
@@ -166,11 +184,11 @@ native_firefox() { # name fullscreen
   env -u LD_LIBRARY_PATH -u DISPLAY MOZ_ENABLE_WAYLAND=1 firefox --profile "$p" --no-remote --new-instance $kiosk "$url?fullscreen=$fs&run=$name" > "$out/$name.firefox.log" 2>&1 &
   local ff=$!
   sleep 6; focus_title "Lince video workload"
-  local c0; c0=$(cpu_of "$p")
+  local c0 n0; c0=$(cpu_of "$p"); n0=$(niri_now)
   sleep 2; python3 "$root/crates/stage/scripts/ambient.py" > "$out/$name.ambient-during.json" 2>/dev/null
   sleep $((secs - 2))
-  local c1; c1=$(cpu_of "$p")
-  echo "{\"run\": \"$name\", \"end\": $(date +%s.%N), \"cpu_ticks\": $((c1 - c0)), \"seconds\": $secs}" >> "$out/quality.jsonl"
+  local c1 n1; c1=$(cpu_of "$p"); n1=$(niri_now)
+  echo "{\"run\": \"$name\", \"end\": $(date +%s.%N), \"cpu_ticks\": $((c1 - c0)), \"seconds\": $secs, $(niri_mark "$n0" "$n1")}" >> "$out/quality.jsonl"
   kill "$ff" 2>/dev/null; sleep 1; pkill -f -- "$p" 2>/dev/null; wait "$ff" 2>/dev/null
   rm -rf "$p"
 }
@@ -178,8 +196,8 @@ native_firefox() { # name fullscreen
 lince_firefox() { # name fullscreen
   local name=$1 fs=$2 p; p=$(profile)
   echo "{\"run\": \"$name\", \"start\": $(date +%s.%N)}" >> "$out/quality.jsonl"
-  ( sleep 10; c0=$(cpu_of "$p"); sleep 2; python3 "$root/crates/stage/scripts/ambient.py" > "$out/$name.ambient-during.json" 2>/dev/null; sleep $((secs - 2)); c1=$(cpu_of "$p");
-    echo "{\"run\": \"$name\", \"cpu_ticks\": $((c1 - c0)), \"seconds\": $secs}" >> "$out/quality.jsonl" ) &
+  ( sleep 10; c0=$(cpu_of "$p"); n0=$(niri_now); sleep 2; python3 "$root/crates/stage/scripts/ambient.py" > "$out/$name.ambient-during.json" 2>/dev/null; sleep $((secs - 2)); c1=$(cpu_of "$p"); n1=$(niri_now);
+    echo "{\"run\": \"$name\", \"cpu_ticks\": $((c1 - c0)), \"seconds\": $secs, $(niri_mark "$n0" "$n1")}" >> "$out/quality.jsonl" ) &
   local sampler=$!
   "$scripts/window.sh" "$bin" "$out/$name.json" -- --no-script --compositor --seconds $((secs + 12)) \
     --program "MOZ_ENABLE_WAYLAND=1 firefox --profile $p --no-remote --new-instance $( [ "$fs" = 1 ] && echo --kiosk ) '$url?fullscreen=$fs&run=$name'"

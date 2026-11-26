@@ -50,6 +50,7 @@ mod headless;
 mod mirror;
 mod priority;
 mod programs;
+mod spaces;
 mod store;
 mod tools;
 mod window;

@@ -118,6 +118,117 @@ fn phase_record(frames: &[FrameRec], overruns: &[lince_stage::watchdog::Overrun]
     })
 }
 
+/// The run second by second from `t0` (the process's start): the Stage's frames (latched in the
+/// second: how many, late ones by their cause, the Stage thread's compose CPU, latch to
+/// presentation at worst), the watchdog's overruns, and the glue's events of the programs' busiest
+/// surface (a video player's video: commits, new buffers, releases, frame callbacks answered; the
+/// buffers lince-next held at the second's end and the longest it held one released in it; each
+/// new buffer's commit to the presentation of the first frame latched after it, median and worst).
+/// What tells whether a program lost frames because lince-next was late or held its buffers.
+fn timeline(frames: &[FrameRec], overruns: &[lince_stage::watchdog::Overrun], glue: Option<&programs::GlueEvents>, t0: Ns) -> serde_json::Value {
+    const S: u64 = 1_000_000_000;
+    let busiest = glue.and_then(programs::GlueEvents::busiest);
+    let end = frames.iter().map(|r| r.t_latch).max().unwrap_or(t0).max(glue.and_then(|g| g.commits.last().map(|c| c.0)).unwrap_or(t0));
+    let secs = (end.saturating_sub(t0) / S + 1).min(3_600);
+    let in_sec = |t: Ns, k: u64| t >= t0 + k * S && t < t0 + (k + 1) * S;
+    // Frames by latch, for each commit's first frame latched after it.
+    let mut by_latch: Vec<&FrameRec> = frames.iter().filter(|r| r.t_latch != 0).collect();
+    by_latch.sort_unstable_by_key(|r| r.t_latch);
+    let quant = |mut v: Vec<f64>| -> (Option<f64>, Option<f64>) {
+        if v.is_empty() {
+            return (None, None);
+        }
+        v.sort_by(f64::total_cmp);
+        (Some((v[v.len() / 2] * 100.0).round() / 100.0), v.last().map(|x| (x * 100.0).round() / 100.0))
+    };
+    let rows: Vec<serde_json::Value> = (0..secs)
+        .map(|k| {
+            let f: Vec<&FrameRec> = frames.iter().filter(|r| in_sec(r.t_latch, k)).collect();
+            let mut why: std::collections::BTreeMap<String, u32> = std::collections::BTreeMap::new();
+            for r in f.iter().filter(|r| r.late) {
+                *why.entry(format!("{:?}", r.why)).or_default() += 1;
+            }
+            let mut row = serde_json::json!({
+                "s": k,
+                "frames": f.len(),
+                "late": f.iter().filter(|r| r.late).count(),
+                "why": why,
+                "stage_cpu_ms": (f.iter().map(|r| f64::from(r.cpu_ns)).sum::<f64>() / 1e4).round() / 100.0,
+                "latch_to_presented_max_ms": f.iter().filter(|r| r.t_presented > r.t_latch).map(|r| ms(r.t_presented - r.t_latch)).fold(None, |a: Option<f64>, x| Some(a.map_or(x, |a| a.max(x)))),
+                "overruns": overruns.iter().filter(|o| in_sec(o.since, k)).count(),
+            });
+            if let (Some(g), Some(sf)) = (glue, busiest) {
+                let edge = t0 + (k + 1) * S;
+                let commits: Vec<&(u64, u64, Option<u64>)> = g.commits.iter().filter(|c| c.1 == sf && in_sec(c.0, k)).collect();
+                let rel = || g.releases.iter().filter(move |r| r.0 == sf);
+                let held = rel().filter(|r| r.2 < edge && r.3 >= edge).count() + g.attached.values().filter(|&&(s, a)| s == sf && a < edge).count();
+                let hold = rel().filter(|r| in_sec(r.3, k)).map(|r| ms(r.3 - r.2)).fold(None, |a: Option<f64>, x| Some(a.map_or(x, |a| a.max(x))));
+                let to_present = commits
+                    .iter()
+                    .filter(|c| c.2.is_some())
+                    .filter_map(|c| {
+                        let i = by_latch.partition_point(|r| r.t_latch < c.0);
+                        by_latch[i..].iter().find(|r| r.t_presented != 0).map(|r| ms(r.t_presented.saturating_sub(c.0)))
+                    })
+                    .collect();
+                let (p50, max) = quant(to_present);
+                let o = row.as_object_mut().expect("an object");
+                o.insert("commits".into(), commits.len().into());
+                o.insert("buffers".into(), commits.iter().filter(|c| c.2.is_some()).count().into());
+                o.insert("releases".into(), rel().filter(|r| in_sec(r.3, k)).count().into());
+                o.insert("dones".into(), g.dones.iter().filter(|d| d.1 == sf && in_sec(d.0, k)).count().into());
+                o.insert("held_at_end".into(), held.into());
+                o.insert("hold_max_ms".into(), hold.into());
+                o.insert("commit_to_presented_p50_ms".into(), p50.into());
+                o.insert("commit_to_presented_max_ms".into(), max.into());
+            }
+            row
+        })
+        .collect();
+    serde_json::Value::Array(rows)
+}
+
+/// The busiest program surface frame by frame (a video player's video): for each frame callback
+/// answered, its time (ms from `t0`) and the vblank of the latch that answered it (the frames'
+/// count of periods from `t0`), the next new buffer's arrival after it (ms), how long before the
+/// next latch after the callback that buffer arrived (ms; negative: it missed that latch), the
+/// vblank of the first latch after the buffer, and when the buffer before it was released,
+/// relative to the buffer's arrival (ms). Rows `[t, vblank, gap, lead, latched, prev_release]`.
+fn video_trace(frames: &[FrameRec], glue: Option<&programs::GlueEvents>, t0: Ns, period_ns: u64) -> serde_json::Value {
+    let (Some(g), Some(sf)) = (glue, glue.and_then(programs::GlueEvents::busiest)) else {
+        return serde_json::Value::Null;
+    };
+    let mut latches: Vec<(Ns, Ns)> = frames.iter().filter(|r| r.t_latch != 0).map(|r| (r.t_latch, r.target_vblank)).collect();
+    latches.sort_unstable();
+    let vblank = |t: Ns| (t.saturating_sub(t0) as f64 / period_ns.max(1) as f64).round() as i64;
+    let at = |t: Ns| (ms(t.saturating_sub(t0)) * 100.0).round() / 100.0;
+    let buffers: Vec<(Ns, u64)> = g.commits.iter().filter(|c| c.1 == sf).filter_map(|c| c.2.map(|b| (c.0, b))).collect();
+    let released: HashMap<(u64, Ns), Ns> = g.releases.iter().filter(|r| r.0 == sf).map(|r| ((r.1, r.2), r.3)).collect();
+    let rows: Vec<serde_json::Value> = g
+        .dones
+        .iter()
+        .filter(|d| d.1 == sf)
+        .map(|&(td, _)| {
+            // The latch that answered it: the last one at or before it.
+            let li = latches.partition_point(|l| l.0 <= td);
+            let answered = li.checked_sub(1).map(|i| vblank(latches[i].1));
+            let next_latch = latches.get(li).map(|l| l.0);
+            let bi = buffers.partition_point(|b| b.0 < td);
+            let (gap, lead, latched, prev) = match buffers.get(bi) {
+                Some(&(tc, _)) => {
+                    let lead = next_latch.map(|l| ((l as f64 - tc as f64) / 1e4).round() / 100.0);
+                    let latched = latches.get(latches.partition_point(|l| l.0 < tc)).map(|l| vblank(l.1));
+                    let prev = bi.checked_sub(1).and_then(|i| released.get(&(buffers[i].1, buffers[i].0))).map(|&r| ((r as f64 - tc as f64) / 1e4).round() / 100.0);
+                    (Some(((tc - td) as f64 / 1e4).round() / 100.0), lead, latched, prev)
+                }
+                None => (None, None, None, None),
+            };
+            serde_json::json!([at(td), answered, gap, lead, latched, prev])
+        })
+        .collect();
+    serde_json::json!({ "surface": sf, "fields": ["t_ms", "answered_vblank", "gap_ms", "lead_ms", "latched_vblank", "prev_release_ms"], "rows": rows })
+}
+
 /// A position along a back-and-forth sweep: from 0 out to +`amp`, back through 0 to −`amp`,
 /// and again, at `speed` per second.
 fn triangle(t: f64, speed: f64, amp: f64) -> f64 {
@@ -443,6 +554,9 @@ struct Started {
     /// The program windows and their titles, when the Compositor runs (the workspace tools'
     /// `Model::windows`).
     window_list: Option<programs::WindowList>,
+    /// The other saved workspaces the Stage holds (P-44): their items, for Content to declare when
+    /// each is first shown.
+    spaces: Vec<crate::spaces::Placed>,
 }
 
 /// The pictures of `--images`: a grid of 10 columns below the terminal and the editor, each
@@ -617,6 +731,15 @@ struct StageSetup {
     chords: Vec<(u32, u32, Option<u32>)>,
     /// The cursor theme's arrow, for hosts with a cursor plane (P-42).
     arrow: Option<lince_stage::host::CursorImage>,
+    /// The shown workspace's saved cameras, the other saved workspaces to place (not in the
+    /// trash) or to hold (in the trash), and the user's order of those not in the trash (P-44).
+    cameras: lince_scene::Cameras,
+    others: Vec<crate::spaces::Load>,
+    held: Vec<crate::spaces::Load>,
+    order: Vec<Pid>,
+    /// Save the cameras that moved when the run ends (not in a measured run: its workloads start
+    /// from the saved camera).
+    save_cameras: bool,
     started_tx: mpsc::Sender<Started>,
 }
 
@@ -683,13 +806,28 @@ fn run_stage<H: lince_stage::host::Host>(mut stage: Stage<H>, grants: lince_wire
     let file_grants = programs.as_ref().map(programs::Programs::file_grants);
     let window_list = programs.as_ref().map(programs::Programs::window_list);
     let output = stage.output_descs().first().map_or(([1_600, 900], 1.0), |o| ([o.width, o.height], o.scale));
+    // The other saved workspaces (P-44): each a Stage workspace from the start, so a switch shows
+    // it at once; the ones in the trash held until restored. Then the user's order.
+    let spaces: Vec<crate::spaces::Placed> = s.others.iter().take(crate::spaces::MAX_PLACED - 1).map(|l| crate::spaces::place(&mut stage, l)).collect();
     // The Program's extension: the Compositor when it runs, and what is added at runtime (P-36).
     let (mut ext, adder) = crate::adding::Ext::new(programs, ws, s.workspace, s.sink).map_err(|e| format!("the additions' wake-up: {e}"))?;
+    ext.spaces_mut().placed(s.workspace, ws, s.cameras);
+    for (p, l) in spaces.iter().zip(&s.others) {
+        ext.spaces_mut().placed(p.pid, p.stage, l.cameras);
+    }
+    for l in s.held.into_iter().chain(s.others.into_iter().skip(crate::spaces::MAX_PLACED - 1)) {
+        ext.spaces_mut().hold(l);
+    }
+    ext.spaces_mut().set_order(&mut stage, &s.order);
+    let save_cameras = s.save_cameras;
     // File gestures (DS-42) minted on a thread of their own once the Cell is open.
     let minter = crate::grants::Grants::spawn(adder.clone(), Box::new(|| {}), Some(s.keeping)).map_err(|e| format!("the file grants' thread: {e}"))?;
     ext.set_grants(minter.clone());
-    let _ = s.started_tx.send(Started { grants, area_item: area, area_row, echo_item: echo, echo_row, socket, x_display, output, elements, canvas: ws, terminal_item, editor_item, image_items, adder, restored, file_grants, minter, window_list });
+    let _ = s.started_tx.send(Started { grants, area_item: area, area_row, echo_item: echo, echo_row, socket, x_display, output, elements, canvas: ws, terminal_item, editor_item, image_items, adder, restored, file_grants, minter, window_list, spaces });
     let report = stage.run_with(&mut ext);
+    if save_cameras {
+        ext.save_cameras(&stage);
+    }
     stage.shutdown();
     Ok((report, ext.programs.map(|p| p.stats)))
 }
@@ -701,6 +839,7 @@ const REST_CAP: Duration = Duration::from_secs(40);
 pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Value> {
     let t_start = Instant::now();
     let t_start_ns = lince_wire::now_ns();
+    let start_unix_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64() * 1e3);
     let since = || t_start.elapsed().as_secs_f64() * 1e3;
     let after_start = |t: Ns| t.saturating_sub(t_start_ns) as f64 / 1e6;
     // The saved scene, at once: the window shows it before the Cell answers (`05h` §5).
@@ -716,6 +855,20 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     for op in seeded.iter().flatten() {
         scene.apply(op).map_err(|e| io::Error::other(format!("seeding the default elements: {e}")))?;
     }
+    // Every other saved workspace gets its defaults once too (P-44: each is a Stage workspace).
+    let mut seeded_others: Vec<SceneOp> = Vec::new();
+    let all: Vec<Pid> = scene.workspaces_in_order().into_iter().map(|w| w.pid).filter(|&p| p != workspace).collect();
+    for ws in all {
+        for op in crate::elements::seed(&scene, ws).into_iter().flatten() {
+            scene.apply(&op).map_err(|e| io::Error::other(format!("seeding the default elements: {e}")))?;
+            seeded_others.push(op);
+        }
+    }
+    // The other workspaces as the Stage places them: those in the trash held until restored.
+    let trashed = |pid: Pid| scene.settings.contains_key(&(pid, lince_scene::Text::from(crate::workspace::TRASHED)));
+    let (held, others): (Vec<crate::spaces::Load>, Vec<crate::spaces::Load>) = scene.workspaces_in_order().into_iter().filter(|w| w.pid != workspace).map(|w| crate::spaces::Load::of(&scene, w.pid, Pid::NIL)).partition(|l| trashed(l.pid));
+    let order: Vec<Pid> = scene.workspaces_in_order().into_iter().map(|w| w.pid).filter(|&p| !trashed(p)).collect();
+    let shown_cameras = scene.workspaces.get(&workspace).map(|w| w.cameras).unwrap_or_default();
     let elements = crate::elements::saved(&scene, workspace);
     let elements_saved: Vec<crate::elements::Saved> = elements.clone();
     // The workspace tools' model (P-41): workspaces, the trash, settings, the command table and
@@ -750,8 +903,10 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let sink = senders.pop().map(|mut tx| {
         // The seed goes first, through the Stage's own queue: the journal has the elements before
         // any change the Stage saves to them.
-        if let Some(ops) = seeded.clone() {
-            tx.push(Batch { group: 0, ops });
+        let mut seeds = seeded.clone().unwrap_or_default();
+        seeds.extend(seeded_others.iter().cloned());
+        if !seeds.is_empty() {
+            tx.push(Batch { group: 0, ops: seeds });
         }
         // The Stage's sink and the Program's extension's: one lane (P-36).
         crate::adding::SharedSink::new(Box::new(SceneSink { tx, uids: Arc::clone(&interner), pushed: Arc::clone(&pushed) }))
@@ -811,6 +966,11 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         groups: crate::adding::saved_groups(&scene, workspace),
         chords: stage_chords,
         arrow: crate::cursor::default_arrow(1.0),
+        cameras: shown_cameras,
+        others,
+        held,
+        order,
+        save_cameras: opts.record.is_none(),
         started_tx,
     };
     let back_to_back = opts.back_to_back.then_some((opts.width, opts.height));
@@ -862,6 +1022,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let adder = started.adder.clone();
     let restored_ids = started.restored.clone();
     let window_list = started.window_list.clone();
+    let other_spaces = started.spaces;
     let castles_dir = config.data_dir.clone();
     // A terminal's program sees the Stage's compositor, so that windows it opens open inside Lince;
     // its threads are normal (`05n` §7).
@@ -889,7 +1050,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         }));
         // What the user adds at runtime (P-36): the store's kinds, the Organ's components, custom
         // Castles (P-37); declared with the tools from the World; the earlier additions restored.
-        c.w.set_ext(std::rc::Rc::new(crate::store::Placing { tools: tools.clone(), workspace: workspace_tools.clone(), canvas, adder: Some(adder.clone()), view: 0 }));
+        c.w.set_ext(std::rc::Rc::new(crate::store::Placing { tools: tools.clone(), workspace: workspace_tools.clone(), canvas: std::cell::Cell::new(canvas), adder: Some(adder.clone()), view: 0 }));
         c.w.set(model.store, crate::store::catalogue());
         // The program windows and their titles (the edit panel's selection, the deletion dialog):
         // set whenever the glue's list changes, through this thread's poster.
@@ -939,10 +1100,15 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
                 w.image_source(root, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, &source, 4 << 20, lince_content::image::ImageFit::Fill);
             }));
         }
-        // The workspace model (P-41): its signals set, and what carries out its operations.
-        let element = |kind: lince_tools_workspace::Kind| placed_elements.iter().find(|e| e.kind == kind).map(|e| e.item);
-        let items = crate::workspace::Items { corner: element(lince_tools_workspace::Kind::CornerMark), toolbar: element(lince_tools_workspace::Kind::Toolbar) };
-        let rest = crate::workspace::install(&mut c.w, &workspace_tools, feed, items, adder.clone());
+        // The workspace model (P-41): its signals set, and what carries out its operations; each
+        // saved workspace the Stage holds, with its Stage workspace and its elements' items (P-44).
+        let mut feed = feed;
+        feed.placed(workspace, canvas, crate::workspace::Items::of(&placed_elements));
+        for p in other_spaces {
+            feed.placed(p.pid, p.stage, p.items());
+            crate::spaces::hold(&mut c.w, p);
+        }
+        let rest = crate::workspace::install(&mut c.w, &workspace_tools, feed, adder.clone());
         // What the workspace tools hand back (a confirmed removal) is carried out at the end of
         // each turn; a removed terminal's session ends with it.
         let sessions = tools.sessions.clone();
@@ -1736,6 +1902,11 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
             "activations": a.activations.load(Ordering::Relaxed),
             "actions": a.actions.load(Ordering::Relaxed),
         })),
+        // Second by second from the process's start (its wall-clock start beside it, to line up with
+        // a program's own reports), with the programs' glue when it ran.
+        "start_unix_ms": start_unix_ms,
+        "timeline": timeline(frames, &report.overruns, program_stats.as_ref().map(|p| &p.events), t_start_ns),
+        "video_trace": video_trace(frames, program_stats.as_ref().map(|p| &p.events), t_start_ns, period_ns),
         "programs": program_stats.map(|p| p.json()),
         "status_txns": status.txns.load(Ordering::Relaxed),
     });

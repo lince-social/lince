@@ -153,7 +153,10 @@ pub fn stage_command(id: &str) -> Option<u32> {
         "view.overview" => Some(command::OPEN_OVERVIEW),
         "selection.delete" => Some(command::DELETE_SELECTION),
         "operation.open-native" => Some(command::OPEN_OPERATION),
-        _ => None,
+        // The user's order of workspaces (P-44, stage DS-54): next, previous, the one at a place.
+        "workspace.next" => Some(command::WORKSPACE_NEXT),
+        "workspace.previous" => Some(command::WORKSPACE_PREVIOUS),
+        _ => id.strip_prefix("workspace.select-").and_then(|n| n.parse::<u8>().ok()).filter(|n| (1..=9).contains(n)).map(|n| command::select_workspace(n - 1)),
     }
 }
 
@@ -418,6 +421,13 @@ mod tests {
         assert!(d.contains(&(2, 0x6b, command::OPEN_OPERATION)) && d.contains(&(2, 0x4b, command::OPEN_OPERATION)));
         // Mod+Shift+Space opens Overview: Super (8) and Shift (1).
         assert!(d.contains(&(9, 0x20, command::OPEN_OVERVIEW)));
+        // The workspace commands (P-44): Mod+1 shows the first workspace of the user's order.
+        assert!(d.contains(&(8, 0x31, command::select_workspace(0))));
+        assert_eq!(stage_command("workspace.next"), Some(command::WORKSPACE_NEXT));
+        assert_eq!(stage_command("workspace.previous"), Some(command::WORKSPACE_PREVIOUS));
+        assert_eq!(stage_command("workspace.select-9"), Some(command::select_workspace(8)));
+        assert_eq!(stage_command("workspace.select-0"), None);
+        assert!(unavailable("workspace.next", Scope::Desktop).is_none(), "the palette runs it");
         let mut b = Bindings { mod_key: ModKey::Alt, ..Bindings::default() };
         b.set.insert(Arc::from("selection.delete"), None);
         let a = stage_bindings(&t, &b);

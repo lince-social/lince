@@ -15,6 +15,12 @@ Each keeps its own section here. Decisions are in [`DECISIONS.md`](DECISIONS.md)
 threads). Shared with render, additive edits only: `src/lib.rs`, `src/stage/mod.rs`,
 `src/stage/proto.rs`, `Cargo.toml`, `DECISIONS.md`, this file.
 
+**Made in shell's files by render under the coordinator's one-off (26 November):**
+`HostEvent::Presented` carries `seq: Option<u64>` (the parent's `wp_presentation` sequence with
+its VSYNC flag), forwarded by `host/nested.rs`, matched in `stage/input.rs` and passed through
+`on_presented` (DR-45); `Stage::ensure_world` is `pub(crate)` for the static-collider sender
+(DR-43).
+
 ### What is built
 
 | Area | Where | State |
@@ -137,7 +143,7 @@ measurement is an ignored test, run under the measuring lock (07 §4):
 `shaders/**`, `src/proof/**`, `src/bin/**`, `src/measure/**`, `scripts/**`, the `*_gpu` tests,
 `images_null`, `capture_null`, `held_null`, `explicit_sync_null`, `text_quiet_null`,
 `cursor_null`, `planes_null`, `spatial_null`. Shared files as above: exact-string edits only,
-commits through a private index (`07` §5). Decisions DR-1–DR-44 in [`DECISIONS.md`](DECISIONS.md).
+commits through a private index (`07` §5). Decisions DR-1–DR-45 in [`DECISIONS.md`](DECISIONS.md).
 
 **Priorities (the owner, 25 November evening):** 60 Hz only for now (not 120 Hz and above);
 programs' windows keep their native performance (`05-staged-plan.md`, "Programs' windows keep their
@@ -175,6 +181,7 @@ program-surface path, program windows in the suite at 60 Hz, then start-up and t
 | **Overlay planes, the Stage side (DR-42):** Video and Game windows (`content_type`) in buffers without alpha offered for overlay planes (bottom view, nothing above meeting them, snapped to whole px); the composed frame leaves them out (no instances, not acquired); their next frames are overlay-only commits (`overlay_step`, no GPU work); a window leaving its overlay is redrawn; buffers held until the host lets them go, given back if a composed frame carrying them is discarded | `stage/compose.rs` (`overlay_candidates`, `plan_overlays`, `overlay_step`, `overlays_presented`, `overlays_flipped`), `stage/windows.rs` (`Planes`, `overlay_buffer`, `damage_in_window`), `stage/capture.rs`, shared `stage/mod.rs` (`StageCounters::overlay_frames`, one call in `on_flip`) | New; `planes_null` with a host that takes overlays; the GPU path (skipped commands) on lavapipe through `overlay_gpu`-style runs is next (no host with planes there) |
 | **Static colliders to Dynamics (DR-43):** the World's slabs and room proxies as boxes, model meshes as triangles (built once per mesh, shared by instances), terrain tiles as height grids; stable ids (object slot; tiles by key, high bit); once per spatial workspace, then the diff at each new `Colliders.version` (`Stage::set_colliders`); the Dynamics world made first | `scene/statics.rs`, `stage/spatial.rs` (`set_colliders`, `sync_statics`), `proof/h2.rs`; shell's `cards.rs` (`ensure_world` made `pub(crate)`, approved) | New; unit tests, `spatial_null` (the H2 world) |
 | **Streams culled to the damage; an opaque window's damage held by the px it paints (DR-44):** in a damage-filtered frame the arrow and proxy streams draw only the instances whose boxes meet the damage (≤ 16 runs each); holes and an exact window's surface damage use the px a surface paints (`painted_box`), so a frame that changed only an opaque window draws its quad alone, the filter starting at the window | `scene/drawlist.rs` (`filter_culled`, `cull_runs`), `stage/compose.rs` (`painted_box`, `opaque_holes`, `record`), `stage/windows.rs` (`damage_in_window`) | New; unit tests, lavapipe (`partial_redraw` images equal, `program` scenarios), measured below |
+| **The parent's refresh count in nested feedback (DR-45):** `HostEvent::Presented { seq }` from the parent's `wp_presentation` (VSYNC only), given to programs as their sequence | `gpu/wsi.rs`, `stage/windows.rs` (`surfaces_shown`); shell's `host/{mod,nested}.rs`, `stage/{input,mod}.rs` under the coordinator's one-off | New; null suites; the Compositor's nested mpv check to rerun |
 
 ### Building, testing, measuring
 
@@ -343,8 +350,15 @@ Nothing of render's.
    hotspot on the KMS host, `wl_pointer.set_cursor` with our own surface nested.
 5. **Static colliders, what is left** (DR-43): the Program's spatial workspaces call
    `Stage::set_colliders` with the World owner's `Colliders` (the proof's H2 does); Dynamics told.
-6. **The parent's MSC in nested feedback** (DR-41 derives it from the parent's presentation
-   times): a field on the nested host's presented event, shell's host.
+6. **Programs' cursor surfaces, approved design** (the coordinator, 26 November): (1) render adds
+   `Commit.cursor_hotspot` and `Surfaces::program_cursor_image` (shm read at commit, ≤ 256×256,
+   premultiplied ARGB, a serial per image or hotspot; a dmabuf cursor gives `None`, the arrow
+   stays) together with the glue's `cursor_hotspot: sc.cursor_hotspot` (one-off granted in
+   `crates/next/src/programs.rs`); (2) shell one-offs: `CursorSent.image`, `CursorUpdate::Image` on
+   a change in `take_cursor_update`, `sync_host_cursor` → `Host::set_cursor_image` (a default
+   no-op) on hosts without a cursor plane, the nested host's own cursor surface with the hotspot
+   divided by the parent's scale. `SurfaceEvent::WindowOutputs` waits for the Compositor's
+   wildcard arm in HEAD (main says when).
 7. **CPU per program frame, what is left** (item 2 of the round): reused command buffers are not
    built (the frame's tables, view uniforms and commands live at per-frame staging offsets, and
    the acquire barriers name each frame's program buffer; reuse needs fixed staging slots);

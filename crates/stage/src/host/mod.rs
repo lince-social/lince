@@ -150,8 +150,11 @@ pub enum HostEvent {
     /// The host took frame `serial` of `output` at its vblank `ts`: a page flip on a display
     /// plane, the host compositor's latch on a nested host. Drives the frame clock.
     Flip { output: OutputId, serial: u64, ts: Ns },
-    /// Frame `serial` reached the screen at `ts`. Only from hosts that say they report it.
-    Presented { output: OutputId, serial: u64, ts: Ns },
+    /// Frame `serial` reached the screen at `ts`. Only from hosts that say they report it. `seq`:
+    /// the host's own vblank count of that presentation when it has one (the parent's
+    /// `wp_presentation` sequence when nested, given only with its VSYNC flag); `None` lets the
+    /// Stage count refreshes from the times (DR-34).
+    Presented { output: OutputId, serial: u64, ts: Ns, seq: Option<u64> },
     /// Frame `serial` will never be shown (replaced before it was displayed, or the output is
     /// not visible).
     Discarded { output: OutputId, serial: u64 },

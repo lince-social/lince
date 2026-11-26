@@ -1174,7 +1174,7 @@ impl<H: Host> Stage<H> {
             self.run_look_ahead(o, now);
         }
         if !self.outputs[o].desc.reports_presentation && !discarded {
-            self.on_presented(o, serial, ts);
+            self.on_presented(o, serial, ts, None);
         }
         // Program buffers the planes stopped showing at this flip go back to their programs (P-11).
         self.planes_flipped(o);
@@ -1189,7 +1189,7 @@ impl<H: Host> Stage<H> {
 
     /// Frame `serial` of output `o` reached the screen at `ts`: lateness, the safety margin,
     /// and the scan-out latency of the inputs it answered.
-    fn on_presented(&mut self, o: usize, serial: u64, ts: Ns) {
+    fn on_presented(&mut self, o: usize, serial: u64, ts: Ns, seq: Option<u64>) {
         self.status.shown[o].fetch_add(1, Ordering::Relaxed);
         let out = &mut self.outputs[o];
         let mut cpu_p95 = out.clock.lead.cpu_p95;
@@ -1226,7 +1226,7 @@ impl<H: Host> Stage<H> {
             self.pending_inputs.pop_front();
         }
         // Programs' presentation feedback, at the moment the frame reached the screen (DR-41).
-        self.surfaces_shown(o, serial, ts, true);
+        self.surfaces_shown(o, serial, ts, true, seq);
     }
 
     fn on_fences(&mut self, fences: u32) {

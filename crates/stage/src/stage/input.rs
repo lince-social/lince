@@ -2638,7 +2638,7 @@ impl<H: Host> Stage<H> {
         let n = self.outputs.len();
         match ev {
             HostEvent::Flip { output, serial, ts } if known(output, n) => self.on_flip(output, serial, ts, false),
-            HostEvent::Presented { output, serial, ts } if known(output, n) => self.on_presented(output, serial, ts),
+            HostEvent::Presented { output, serial, ts, seq } if known(output, n) => self.on_presented(output, serial, ts, seq),
             HostEvent::Discarded { output, serial } if known(output, n) => self.on_flip(output, serial, now_ns(), true),
             HostEvent::TargetReady { output } if known(output, n) => self.outputs[output].dirty = true,
             HostEvent::Resized { output, width, height } if known(output, n) => self.on_resize(output, width, height),

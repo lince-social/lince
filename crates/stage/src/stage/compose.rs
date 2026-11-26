@@ -461,7 +461,7 @@ impl<H: Host> Stage<H> {
             // Frame callbacks owed to surfaces shown here, and the feedback of commits latched with
             // no pixels changed: this vblank is their frame.
             self.surfaces_frame_done(o, target_vblank);
-            self.surfaces_shown(o, self.serial, target_vblank + self.outputs[o].desc.present_latency_ns, false);
+            self.surfaces_shown(o, self.serial, target_vblank + self.outputs[o].desc.present_latency_ns, false, None);
             self.apply_timer(o, action);
             // And to Content's items shown here (DS-34, after the timer: it may arm the clock).
             self.frames_presented(o, target_vblank);

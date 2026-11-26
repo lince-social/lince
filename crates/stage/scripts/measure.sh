@@ -40,7 +40,8 @@ mkdir -p "$out"
 # free for two minutes, so builds get their turn), or adopt ours if it is already held; release it
 # with the helper at the end. One hold lasts at most 20 minutes: batch the runs within it.
 if ! { [ -e "$lock" ] && grep -q "^$mine" "$lock"; }; then
-  "$tools/take-lock.sh" render "lince-stage proof, batch $batch"
+  # Never measure without the lock: a take-lock that was stopped (or failed) ends the batch here.
+  "$tools/take-lock.sh" render "lince-stage proof, batch $batch" || { echo "no lock taken: stopping"; exit 3; }
 fi
 trap '"$tools/release-lock.sh" render' EXIT INT TERM
 echo "lock held $(date +%T)"

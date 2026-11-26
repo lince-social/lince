@@ -89,8 +89,8 @@ pub enum WlEvent {
     /// callback was dispatched here.
     Latched { tag: FrameTag, t: Ns },
     /// The frame reached the screen at the host's vblank `ts`; `refresh_ns` is the host
-    /// output's refresh period (0 if unknown).
-    Presented { tag: FrameTag, ts: Ns, refresh_ns: u32 },
+    /// output's refresh period (0 if unknown); `seq` its vblank count, given with the VSYNC flag.
+    Presented { tag: FrameTag, ts: Ns, refresh_ns: u32, seq: Option<u64> },
     /// The frame was never shown.
     Discarded { tag: FrameTag },
 }
@@ -136,12 +136,16 @@ impl Dispatch<wl_callback::WlCallback, FrameTag> for WlState {
 impl Dispatch<wp_presentation_feedback::WpPresentationFeedback, FrameTag> for WlState {
     fn event(state: &mut Self, _: &wp_presentation_feedback::WpPresentationFeedback, event: wp_presentation_feedback::Event, tag: &FrameTag, _: &Connection, _: &QueueHandle<Self>) {
         match event {
-            wp_presentation_feedback::Event::Presented { tv_sec_hi, tv_sec_lo, tv_nsec, refresh, .. } => {
+            wp_presentation_feedback::Event::Presented { tv_sec_hi, tv_sec_lo, tv_nsec, refresh, seq_hi, seq_lo, flags } => {
                 let secs = ((tv_sec_hi as u64) << 32) | tv_sec_lo as u64;
                 // Timestamps on another clock than CLOCK_MONOTONIC cannot be compared with
                 // ours: fall back to the time of receipt.
                 let ts = if state.clock_id == Some(1) { secs * NS_PER_SEC + tv_nsec as u64 } else { now_ns() };
-                state.events.push(WlEvent::Presented { tag: *tag, ts, refresh_ns: refresh });
+                // The parent's own refresh count (MSC), meaningful only for a presentation synced
+                // to its vblank (DR-45).
+                let vsync = matches!(flags, wayland_client::WEnum::Value(k) if k.contains(wp_presentation_feedback::Kind::Vsync));
+                let seq = vsync.then(|| ((seq_hi as u64) << 32) | seq_lo as u64);
+                state.events.push(WlEvent::Presented { tag: *tag, ts, refresh_ns: refresh, seq });
             }
             wp_presentation_feedback::Event::Discarded => state.events.push(WlEvent::Discarded { tag: *tag }),
             _ => {}

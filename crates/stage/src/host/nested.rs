@@ -563,7 +563,7 @@ impl Host for NestedHost {
                     };
                     events.push(HostEvent::Flip { output: tag.output, serial: tag.serial, ts });
                 }
-                WlEvent::Presented { tag, ts, refresh_ns } => {
+                WlEvent::Presented { tag, ts, refresh_ns, seq } => {
                     if let Some(out) = self.outs.get_mut(tag.output) {
                         out.counts.shown += 1;
                         out.last_presented = Some(ts);
@@ -571,7 +571,7 @@ impl Host for NestedHost {
                             out.period_ns = refresh_ns as u64;
                         }
                     }
-                    events.push(HostEvent::Presented { output: tag.output, serial: tag.serial, ts });
+                    events.push(HostEvent::Presented { output: tag.output, serial: tag.serial, ts, seq });
                 }
                 WlEvent::Discarded { tag } => {
                     // Replaced before it was shown (mailbox), or not visible. The frame

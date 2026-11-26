@@ -1883,13 +1883,25 @@ impl<H: Host> Stage<H> {
     /// the parent's presentation report on a nested host (DR-41), so a program's timing follows the
     /// light, not the moment the parent took the frame. Their frame callbacks went out with the
     /// frame (`surfaces_frame_done`).
-    pub(crate) fn surfaces_shown(&mut self, o: usize, serial: u64, ts: Ns, presented: bool) {
+    pub(crate) fn surfaces_shown(&mut self, o: usize, serial: u64, ts: Ns, presented: bool, host_seq: Option<u64>) {
         if self.surfaces.owing.is_empty() {
             return;
         }
         let views: u64 = self.outputs[o].views.iter().filter(|&&v| v < 64).fold(0, |m, &v| m | 1 << v);
         let period = self.outputs[o].desc.period_ns;
-        let seq = self.vblank_seq(o, ts, period);
+        // The host's own vblank count when it gives one (the parent's MSC when nested, DR-45), else
+        // counted from the times; either way the next count follows on from it.
+        let seq = match host_seq {
+            Some(s) => {
+                let m = &mut self.surfaces.msc;
+                if m.len() <= o {
+                    m.resize(o + 1, (0, 0));
+                }
+                m[o] = (ts, s);
+                s
+            }
+            None => self.vblank_seq(o, ts, period),
+        };
         let Surfaces { surfaces, windows, events, owing, owing_walk, .. } = &mut self.surfaces;
         std::mem::swap(owing, owing_walk);
         owing_walk.sort_unstable();

@@ -2198,6 +2198,19 @@ differently from what it says; **interim** something that stands in until a late
     scenarios on lavapipe: a program frame draws 129,600 fragments, the window's 480 × 270 exactly
     (248,621 before), only naga's `VUID-StandaloneSpirv-None-10684`.
 
+- **DR-45 — Nested presentation feedback carries the parent's own refresh count** (DR-41's "not
+  passed through yet"; DR-34's sequence). The nested host reads `seq_hi`/`seq_lo` of the parent's
+  `wp_presentation_feedback.presented` and passes it as `HostEvent::Presented { seq }` when the
+  parent's flags include VSYNC (`None` otherwise: a sequence is meaningful only for a
+  presentation synced to its vblank). `surfaces_shown` gives programs that count as the
+  `wp_presentation` sequence and counts on from it; without one it counts refreshes from the
+  times, as before. The flip path, and hosts whose flip is the presentation, pass `None`.
+  - Made under the coordinator's one-off in shell's files (26 November): the variant's field in
+    `host/mod.rs`, its match in `stage/input.rs`, `on_presented`'s argument in `stage/mod.rs`, the
+    nested host's forwarding in `host/nested.rs`; render's `gpu/wsi.rs`, `stage/windows.rs`.
+  - Tests: the null and nested suites unchanged (their hosts give no sequence); the Compositor's
+    mpv check nested to rerun.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

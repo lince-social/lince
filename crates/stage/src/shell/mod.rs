@@ -8,8 +8,10 @@ pub mod arrange;
 pub(crate) mod declare;
 pub(crate) mod frames;
 pub mod placements;
+pub(crate) mod remove;
 pub(crate) mod saved;
 pub(crate) mod screen;
+pub(crate) mod select;
 pub mod view;
 
 use crate::scene::alloc::ArenaRange;
@@ -91,6 +93,22 @@ pub struct Workspace {
 }
 
 impl Workspace {
+    /// The edge list and its incidence, from the sets.
+    fn rebuild_edges(&mut self) {
+        self.edges.clear();
+        for (_, set) in &self.edge_sets {
+            self.edges.extend_from_slice(set);
+        }
+        self.incident.clear();
+        self.incident.reserve(self.edges.len() * 2);
+        for e in &self.edges {
+            self.incident.push((e.a, e.b));
+            self.incident.push((e.b, e.a));
+        }
+        self.incident.sort_unstable();
+        self.edge_stream.dirty = true;
+    }
+
     /// The rows at the other end of every edge of `row`. O(log E + degree).
     pub fn incident_of(&self, row: Row) -> &[(Row, Row)] {
         let start = self.incident.partition_point(|&(a, _)| a < row);
@@ -240,18 +258,27 @@ impl Shell {
             None if edges.is_empty() => {}
             None => ws.edge_sets.push((owner, edges)),
         }
-        ws.edges.clear();
-        for (_, set) in &ws.edge_sets {
-            ws.edges.extend_from_slice(set);
+        ws.rebuild_edges();
+    }
+
+    /// Row `row` was removed (DS-36): the arrows that end at it leave every edge set of its
+    /// workspace. Returns whether any did.
+    pub fn forget_edges_of(&mut self, row: Row) -> bool {
+        let Some(&w) = self.placements.workspace.get(row as usize) else {
+            return false;
+        };
+        let Some(ws) = self.workspaces.get_mut(w as usize) else {
+            return false;
+        };
+        if ws.incident_of(row).is_empty() {
+            return false;
         }
-        ws.incident.clear();
-        ws.incident.reserve(ws.edges.len() * 2);
-        for e in &ws.edges {
-            ws.incident.push((e.a, e.b));
-            ws.incident.push((e.b, e.a));
+        for (_, set) in ws.edge_sets.iter_mut() {
+            set.retain(|e| e.a != row && e.b != row);
         }
-        ws.incident.sort_unstable();
-        ws.edge_stream.dirty = true;
+        ws.edge_sets.retain(|(_, set)| !set.is_empty());
+        ws.rebuild_edges();
+        true
     }
 
     /// A placement of `workspace` moved, resized or was reordered: its views must re-check

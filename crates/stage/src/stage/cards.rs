@@ -390,7 +390,10 @@ impl<H: Host> Stage<H> {
     pub(crate) fn batch_placed(&mut self, batch: BatchId, rows: &[Row]) {
         self.cards.batches.remove(&batch);
         for &row in rows {
-            self.set_hidden(row, false);
+            // A card removed while its batch settled stays hidden (DS-36).
+            if self.shell.placements.flags.get(row as usize).is_some_and(|f| f & crate::shell::placements::pl_flags::REMOVED == 0) {
+                self.set_hidden(row, false);
+            }
         }
     }
 
@@ -516,7 +519,7 @@ impl<H: Host> Stage<H> {
 
     /// The links of a workspace's world: the edges of every graph owner in it whose two ends are
     /// bodies (R28), once.
-    fn send_links(&mut self, workspace: u8) {
+    pub(crate) fn send_links(&mut self, workspace: u8) {
         let world = WorldId::from(workspace);
         if !self.cards.worlds.get(workspace as usize).copied().unwrap_or(false) {
             return;
@@ -621,6 +624,52 @@ impl<H: Host> Stage<H> {
             }
         }
         self.place_cards(owner);
+    }
+
+    /// Element `item` was removed (DS-36). A card leaves its owner: its body leaves the world and
+    /// the owner's other cards close up. An owner's own Area and the Areas inside it leave the
+    /// world, and its cards are returned, to be removed with it.
+    pub(crate) fn cards_forget(&mut self, item: ItemId) -> Vec<ItemId> {
+        self.cards.bound.retain(|_, i| *i != item);
+        if let Some(owner) = self.cards.owner_of.remove(&item) {
+            let graph = self.cards.owners.get(&owner).is_some_and(|o| o.graph.is_some());
+            if let Some(o) = self.cards.owners.get_mut(&owner) {
+                o.cards.retain(|c| c.item != item);
+            }
+            if let Some(row) = self.item_row(item) {
+                if graph {
+                    self.links.dyn_cmd.send(DynCmd::RemoveBody { row });
+                }
+                if self.cards.held.is_some_and(|(r, _)| r == row) {
+                    self.cards.held = None;
+                    self.cards.hold_target = None;
+                }
+            }
+            self.place_cards(owner);
+        }
+        let Some(o) = self.cards.owners.remove(&item) else {
+            return Vec::new();
+        };
+        let cards: Vec<ItemId> = o.cards.iter().map(|c| c.item).collect();
+        for &c in &cards {
+            self.cards.owner_of.remove(&c);
+            if o.graph.is_some()
+                && let Some(row) = self.item_row(c)
+            {
+                self.links.dyn_cmd.send(DynCmd::RemoveBody { row });
+            }
+        }
+        if let Some(g) = o.graph {
+            self.links.dyn_cmd.send(DynCmd::RemoveArea { area: g.area });
+        }
+        for (_, area, _) in &o.areas {
+            self.links.dyn_cmd.send(DynCmd::RemoveArea { area: *area });
+        }
+        self.cards.batches.retain(|_, owner| *owner != item);
+        if let Some(row) = self.item_row(item) {
+            self.send_links(self.shell.placements.workspace[row as usize]);
+        }
+        cards
     }
 
     /// `ShellRequest::Reorder`: new order and groups of rows already spawned.

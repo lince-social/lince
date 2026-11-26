@@ -211,8 +211,9 @@ pub(crate) enum Grab {
     Move { row: Row, view: u32, offset: [f64; 2], start: [f64; 2] },
     /// The named edges follow the pointer.
     Resize { row: Row, view: u32, edges: u8, start: [f64; 2], size: [f32; 2], pos: [f64; 2] },
-    /// A selection rectangle from `start` (world).
-    Select { view: u32, start: [f64; 2] },
+    /// A selection press (`Ctrl` + right) from `start` (world), on the row `row` or the
+    /// background: a click selects (DS-35); the live rectangle comes later.
+    Select { view: u32, start: [f64; 2], row: Option<Row> },
     /// A value control's track (`hit_flags::VALUE`): the value follows the pointer; `rect` and
     /// `space` are the region's, `last` the fraction last applied.
     Value { item: ItemId, node: NodeRef, bind_gen: u32, button: u32, track: lince_wire::ValueTrack, rect: [f32; 4], space: u32, last: [f32; 2] },
@@ -286,6 +287,13 @@ pub(crate) struct Seat {
     /// The Stage changed something visible for the input being handled (a camera, a scroll, a
     /// placement the pointer drags).
     pub reacted: bool,
+    /// What the user selected (`05al`, DS-35).
+    pub selection: crate::shell::select::Selection,
+    /// The chords the Stage runs itself (key order step 4, DS-35).
+    pub bindings: crate::input::bindings::Bindings,
+    /// Where the newest press of the mouse was, device px: a release within 4 px of it is a
+    /// click.
+    pub press_at: [f64; 2],
     deliveries: Vec<Delivery<RoutedEv>>,
 }
 
@@ -364,6 +372,9 @@ impl Default for Seat {
             value_move: None,
             clips: std::collections::HashMap::new(),
             reacted: false,
+            selection: Default::default(),
+            bindings: Default::default(),
+            press_at: [0.0, 0.0],
             deliveries: Vec::new(),
         }
     }
@@ -531,6 +542,10 @@ impl<H: Host> Stage<H> {
             }
             let row = vr.row;
             let i = row as usize;
+            // A removed element is never hit, not even before the frame that hides it (DS-36).
+            if pl.flags[i] & crate::shell::placements::pl_flags::REMOVED != 0 {
+                continue;
+            }
             // A placement the Stage moved since this output's flip is where its screen shows it.
             let shown = match held.and_then(|hb| hb.get(HeldKey::Row(row))) {
                 Some(HeldOld::Row { pose, half }) => Some((pose, half)),
@@ -1106,6 +1121,13 @@ impl<H: Host> Stage<H> {
             }
         };
         let g = gesture::decide(self.seat.mode, btn, self.seat.mods, under);
+        // What the press does to the selection (`05al` §1, DS-35), before its gesture starts.
+        self.seat.press_at = pos;
+        let pressed_row = match hit {
+            Hit::Item { row, .. } | Hit::Window { row, .. } => Some(row),
+            Hit::Background { .. } => None,
+        };
+        self.press_selection(g, pressed_row, self.shell.views[view as usize].is_overlay(), btn);
         self.input_seq += 1;
         let seq = self.input_seq;
         match (g, hit) {
@@ -1164,7 +1186,7 @@ impl<H: Host> Stage<H> {
                 self.seat.grab = Grab::Resize { row, view, edges, start: world, size: [2.0 * h[0], 2.0 * h[1]], pos: [p[0], p[1]] };
             }
             (Gesture::Select, _) => {
-                self.seat.grab = Grab::Select { view, start: hit.world() };
+                self.seat.grab = Grab::Select { view, start: hit.world(), row: pressed_row };
             }
             _ => {}
         }
@@ -1226,9 +1248,25 @@ impl<H: Host> Stage<H> {
                     self.placement_changed_by_user(row, true);
                 }
             }
+            Grab::Select { row, .. } => {
+                // A click selects what was under the press, or clears the selection over the
+                // background (`05al` §1). The live rectangle comes later.
+                if self.released_as_click(pos) {
+                    match row {
+                        Some(r) => self.select_rows(&[r]),
+                        None => self.clear_selection(),
+                    }
+                }
+            }
+            Grab::Pan { .. } => {
+                // In edit mode a click on the background clears the selection (DS-35).
+                if btn == button::LEFT && self.seat.mode == Mode::Edit && self.released_as_click(pos) {
+                    self.clear_selection();
+                }
+            }
             other => {
                 // A release of another button keeps the grab.
-                if !matches!(other, Grab::Pan { .. } | Grab::Select { .. } | Grab::None) {
+                if other != Grab::None {
                     self.seat.grab = other;
                 }
             }

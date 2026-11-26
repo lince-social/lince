@@ -1307,6 +1307,11 @@ impl<H: Host> Stage<H> {
     #[allow(clippy::too_many_arguments, reason = "the fields of one key event, as the keymap resolved it")]
     fn route_key(&mut self, class: InputClass, keysym: lince_wire::Keysym, code: u32, pressed: bool, repeat: bool, mods: lince_wire::Mods, text: Option<Box<str>>, t_dev: Ns) {
         let t_stage = now_ns();
+        // Step 4 of the key order: a chord the Stage runs itself (DS-35).
+        if self.bound_key(keysym, pressed, mods) {
+            self.input_seq += 1;
+            return;
+        }
         if self.seat.router.focus() == input::Target::None {
             self.input_seq += 1;
             self.counters.inputs_dropped += 1;
@@ -1713,6 +1718,12 @@ impl<H: Host> Stage<H> {
                 ShellRequest::Image { slot, width, height, pixels } => self.request_image(slot, width, height, pixels),
                 ShellRequest::DropImage { slot } => self.drop_image(slot),
                 ShellRequest::FrameRequest { item } => self.request_frame(item),
+                ShellRequest::Remove { items } => self.remove_items(&items),
+                ShellRequest::Command { command } => {
+                    if !self.run_command(command) {
+                        self.counters.requests_ignored += 1;
+                    }
+                }
                 _ => self.counters.requests_ignored += 1,
             }
         }

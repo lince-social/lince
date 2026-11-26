@@ -287,6 +287,17 @@ pub enum ShellRequest {
     /// yet (an idle output: Content draws in time for the next one), else at the output's next
     /// presented vblank; at most once per vblank (stage DS-34).
     FrameRequest { item: ItemId },
+    /// The user removed these elements (the delete dialog's Delete, an element's own close). The
+    /// Stage hides their placements for good: out of drawing, hit testing, keyboard focus,
+    /// reveals, popups, tooltips, the selection, frame callbacks and Dynamics; a removed owner's
+    /// cards go with it. It saves one batch with `RemovePlacement` for each saved placement, as one
+    /// undo group (J-21). Content frees its own rows. An id with no placement, or one removed
+    /// already, is ignored (stage DS-36).
+    Remove { items: Vec<ItemId> },
+    /// Runs a Stage command ([`crate::screen::command`]) as its key binding would, for a button or
+    /// the palette: `DELETE_SELECTION` gathers the selection and answers
+    /// `UiEvent::DeleteRequest`. A command the Stage does not run is ignored (stage DS-35).
+    Command { command: u32 },
 }
 
 /// A font instance the Stage must learn about.

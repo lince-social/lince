@@ -1062,6 +1062,70 @@ differently from what it says; **interim** something that stands in until a late
     flood answered once per vblank, on the vblank grid, with nothing drawn; dropped for an item
     without a placement and for a despawned card); unit tests in `shell::frames`.
 
+- **DS-35 — The selection, its smallest part: a press selects in edit mode, `Delete` asks to
+  remove it** (`05al` §1–§3, `05ac` §6; the coordinator's order: removing the owner's default
+  elements needs it first). The Stage keeps the selected rows in order with a bit per row
+  (`shell::select`); no element knows it is selected, and Content hears the list
+  (`UiEvent::Selection`, new) for the edit panel.
+  - **Edit mode:** a left press that moves or resizes an element (its body or an edge, not one of
+    its controls: DS-29) selects it unless it is selected already (`05al` §1: the drag that follows
+    then moves the selection, when moving many is built). **Gap:** a click on the canvas
+    background (released within 4 px) clears the selection; `05al` gives no rule for edit mode,
+    and a click on empty canvas that kept a selection would leave no way to clear it with the
+    pointer.
+  - **Normal mode:** a left press on the canvas clears the selection (`05al` §1). **Reading:** not
+    a press on an element pinned to the screen — a toolbar's button or the edit panel acts on the
+    selection, and clearing it first would leave the button nothing to act on.
+  - **Both modes:** a `Ctrl` + right click selects the element under the pointer or, over the
+    background, clears the selection (`05al` §1). Starting a selection clears the keyboard focus.
+    The live rectangle is not built: a drag of `Ctrl` + right does nothing yet.
+  - **Keys:** the Stage now has the binding table of step 4 of the key order (`input::bindings`,
+    `02e` §10.2): a chord (Shift, Ctrl, Alt, logo; locks do not count) to a command of
+    `screen::command`. By default `Delete` and the keypad's `Delete` run `DELETE_SELECTION`, which
+    sends `UiEvent::DeleteRequest` with the selected items (the delete dialog of the Elements
+    workstream asks), and nothing when none is selected; `Escape` clears a selection. **Reading:**
+    the table is consulted only while nothing else would take the key — no capture, no modal, no
+    keyboard focus, no program's drag — so a field types its own `Delete` and `Escape`; selecting
+    clears the focus, so the key after a selection reaches the binding. `Stage::set_binding`
+    rebinds (the shortcut editor's table later); `ShellRequest::Command` (new) runs a Stage
+    command for a button or the palette.
+  - **Limits:** a program window can be selected (Mod + drag in edit mode) but is listed in
+    neither `Selection` nor `DeleteRequest`, which name items only. Not built: groups and
+    companions, the live rectangle, outlines in the marks stream (render's stream encoding),
+    moving and resizing the selection together, 3D.
+  - Tests: `tests/select_null.rs` (a press selects in edit mode, a control keeps its press,
+    `Delete` asks, nothing selected asks nothing, `Escape` clears, the command; a field types its
+    own `Delete`; `Ctrl` + right click; normal mode clears, the pinned toolbar does not); unit tests
+    in `shell::select` and `input::bindings`.
+
+- **DS-36 — A removed element is hidden for good, and its removal is one saved batch**
+  (`ShellRequest::Remove { items }`, new; the coordinator's item for the owner's "pinned to the
+  screen, removable, customisable" defaults; J-21, J-23). Content frees its own rows and tells the
+  Stage; `shell::remove`.
+  - The placement carries `pl_flags::REMOVED` and is hidden: drawn nowhere, and never hit — the hit
+    test skips it at once, before the frame that hides it flips (C12.3's displayed geometry would
+    otherwise let a press reach an element the user removed). No rule shows it again (a
+    visibility, reveal, popup or tooltip request for it is ignored); declaring its id again makes a
+    new element (DS-17's reuse of ids).
+  - Everything else lets go of it: its screen rules (pin, fill, layer, visibility, reveal), capture
+    and modal; a popup or tooltip it was, or was the anchor of, closes (Content hears
+    `PopupDismissed` and `Tooltip { on: false }`); the keyboard focus and any grab, hover or
+    camera-follow on it; the selection; its frame callback; the arrows that end at it (and the
+    links of a graph's world); Dynamics (a graph card's body). A removed card leaves its owner, whose
+    other cards close up; a removed owner takes its cards with it (they are removed too), and its
+    own Area and inner Areas leave the world.
+  - **Saving:** one batch, one undo group: `RemovePlacement` for each saved placement — cards
+    before their owner, since a member names its owner — and nothing for unsaved ones (derived
+    cards, windows without an id). **Deviation of the Stage's state from J-23's scene rule, kept
+    consistent:** an element revealed by a removed trigger is shown always from now on, the scene's
+    rule for a lost trigger, and `SetPlacement { Visibility::Always }` is saved for it before the
+    trigger's removal (the journal refuses to remove a trigger still in use).
+  - The row is not recycled (the known issue); a recycled row will have to clear the flag.
+  - Tests: `tests/select_null.rs` (hidden, never hit, out of the focus and the selection, its
+    revealed toolbar shown always, one batch with the visibility first, nothing for a second
+    removal or an unknown id or an unsaved element; a card's body leaves Dynamics and an owner
+    takes its cards and its Area).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

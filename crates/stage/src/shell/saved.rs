@@ -150,10 +150,23 @@ impl<H: Host> Stage<H> {
         for &(row, resized) in rows {
             self.change_ops(row, resized, &mut ops);
         }
+        self.save_action(ops);
+    }
+
+    /// The operations of one user action as one batch and one undo group; nothing for none.
+    pub(crate) fn save_action(&mut self, ops: Vec<SceneOp>) {
         if !ops.is_empty() {
             let group = self.saved.group();
             self.saved.push(Batch { group, ops });
         }
+    }
+
+    /// Row `row` was removed (DS-36): its persistent id, forgotten, so that nothing saves an
+    /// operation on it again.
+    pub(crate) fn forget_pid(&mut self, row: Row) -> Option<Pid> {
+        let pid = self.saved.pid(row)?;
+        self.saved.set_pid(row, Pid::NIL);
+        Some(pid)
     }
 
     /// The scene operations of one placement's change, appended to `ops`.

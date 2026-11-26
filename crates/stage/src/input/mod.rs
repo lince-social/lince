@@ -3,9 +3,10 @@
 //! The pure parts live here and are tested alone: the ordering of keys, buttons and scrolls
 //! against focus changes ([`route`]), the hit-map versions a press is tested against
 //! ([`hits`]), what a press starts by mode ([`gesture`]), the camera motions input causes
-//! ([`camera`]), and the keyboard's xkb state, keymap, compose and repeat ([`keyboard`]). The
-//! Stage drives them from `stage::input`.
+//! ([`camera`]), the keyboard's xkb state, keymap, compose and repeat ([`keyboard`]), and the
+//! chords the Stage runs itself ([`bindings`]). The Stage drives them from `stage::input`.
 
+pub mod bindings;
 pub mod camera;
 pub mod gesture;
 pub mod held;

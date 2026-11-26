@@ -1,0 +1,355 @@
+//! The selection (`05al`, DS-35) and removing elements (DS-36) on a Stage with no GPU: the test
+//! plays Content (and Dynamics where cards are bodies).
+
+use lince_scene::{Batch, BatchSink, PlacementValue, Pid, SceneOp, Visibility};
+use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
+use lince_stage::shell::placements::{Authority, Pose};
+use lince_stage::stage::PointerCtl;
+use lince_stage::stage::proto::StageCtl;
+use lince_wire::screen::{ScreenPin, Visible, command};
+use lince_wire::{
+    Arrangement, ContentEnds, CursorShape, DynCmd, GraphLayout, HitMap, HitRegion, ItemId, ItemUpdate, Mods, NO_GROUP, NodeRef, PointerKind, ShellRequest, SpawnMode, SpawnRow, Txn, UiEvent, button, hit_flags,
+};
+use std::sync::{Arc, mpsc};
+use std::time::{Duration, Instant};
+
+/// The ceiling of every wait on a condition: generous, because the machine is loaded (agents and
+/// the owner's desktop); a passing run never waits for it.
+const PATIENCE: Duration = Duration::from_secs(30);
+
+const PA: Pid = Pid(0xA00);
+const PT: Pid = Pid(0xB00);
+const WS: Pid = Pid(0xC00);
+
+/// A sink the test reads: batches cross back on a channel.
+struct ChanSink(mpsc::Sender<Batch>);
+
+impl BatchSink for ChanSink {
+    fn push(&mut self, batch: Batch) {
+        let _ = self.0.send(batch);
+    }
+    fn pump(&mut self) -> bool {
+        true
+    }
+}
+
+/// Canvas view 0 on the origin at zoom 1 (device = world + (400, 240)): card A (row 0) of
+/// 200 × 100 centred at world (−150, 0), so device 150–350 × 190–290, and card B (row 1) centred at
+/// (150, 0), device 450–650. Each card has a body region that drags (not a control) and a button
+/// at device (160–180, 230–250) for A, (460–480, …) for B. Row 2 is a toolbar of 100 × 30 pinned
+/// to the screen's top-left, with a button over all of it. A and the toolbar are saved (pids).
+fn start() -> (StageHandle, ContentEnds, [ItemId; 3], mpsc::Receiver<Batch>) {
+    let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
+    std::mem::forget(dynamics);
+    let (tx, rx) = mpsc::channel();
+    let (mut stage, _grants, items) = spawn_null(NullStageConfig::default(), ends, move |s| {
+        let ws = s.add_workspace();
+        let v = s.add_view(0, ws);
+        s.set_camera(v, [0.0, 0.0], 1.0);
+        let a = s.add_item(ws, Pose::flat(-150.0, 0.0), [100.0, 50.0, 0.0], 0xFF20_2020, Authority::Authored).expect("a");
+        let b = s.add_item(ws, Pose::flat(150.0, 0.0), [100.0, 50.0, 0.0], 0xFF30_3030, Authority::Authored).expect("b");
+        let t = s.add_item(ws, Pose::flat(0.0, 0.0), [50.0, 15.0, 0.0], 0xFF40_4040, Authority::Authored).expect("toolbar");
+        s.set_batch_sink(Box::new(ChanSink(tx)));
+        s.set_workspace_pid(ws, WS);
+        s.set_item_pid(a, PA);
+        s.set_item_pid(t, PT);
+        [a, b, t]
+    })
+    .expect("stage");
+    let card = |n: u32| Arc::new(HitMap::new(vec![HitRegion::rect([0.0, 0.0, 200.0, 100.0], NodeRef(n), 1, hit_flags::DRAG, CursorShape::Default), HitRegion::rect([10.0, 40.0, 20.0, 20.0], NodeRef(n + 1), 1, hit_flags::CLICK, CursorShape::Pointer)]));
+    send(&mut content, 1, |t| {
+        t.shell.push(ShellRequest::Pin { item: items[2], pin: Some(ScreenPin::at([10.0, 10.0])) });
+        t.items.push(ItemUpdate { item: items[0], hit: Some(card(10)), ..Default::default() });
+        t.items.push(ItemUpdate { item: items[1], hit: Some(card(20)), ..Default::default() });
+        t.items.push(ItemUpdate { item: items[2], hit: Some(Arc::new(HitMap::new(vec![HitRegion::rect([0.0, 0.0, 100.0, 30.0], NodeRef(30), 1, hit_flags::CLICK, CursorShape::Pointer)]))), ..Default::default() });
+    });
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        stage.send(StageCtl::Redraw { output: 0 });
+        let (ptx, prx) = mpsc::channel();
+        stage.send(StageCtl::HitProbe { item: items[2], reply: ptx });
+        let p = prx.recv_timeout(PATIENCE).expect("probe");
+        if !p.maps.is_empty() && p.flipped_turn.iter().all(|&t| t >= 1) {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the maps reached the screen");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(stage.settle(Duration::from_millis(20), PATIENCE));
+    drain(&mut content);
+    (stage, content, items, rx)
+}
+
+fn send(content: &mut ContentEnds, turn: u64, f: impl FnOnce(&mut Txn)) {
+    let mut txn = Box::new(Txn { turn, ..Default::default() });
+    f(&mut txn);
+    content.txn_tx.send(txn);
+    content.txn_tx.flush();
+}
+
+fn drain(content: &mut ContentEnds) -> Vec<UiEvent> {
+    let mut out = Vec::new();
+    while let Some(e) = content.ui_rx.recv() {
+        out.push(e);
+    }
+    out
+}
+
+/// Everything Content has heard once the Stage answers a probe sent now: the events of all the
+/// input sent before it, which the Stage handles in order. However slow the machine, nothing
+/// those inputs caused is still on its way.
+fn barrier(stage: &mut StageHandle, content: &mut ContentEnds) -> Vec<UiEvent> {
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::HitProbe { item: 0, reply: tx });
+    rx.recv_timeout(PATIENCE).expect("the Stage answers");
+    drain(content)
+}
+
+/// Everything Content has heard once the Stage has applied more than `before` transactions: the
+/// events of the transactions sent before.
+fn applied(stage: &mut StageHandle, content: &mut ContentEnds, before: u64) -> Vec<UiEvent> {
+    let deadline = Instant::now() + PATIENCE;
+    while stage.status.txns.load(std::sync::atomic::Ordering::Relaxed) <= before {
+        assert!(Instant::now() < deadline, "the transaction was applied");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    barrier(stage, content)
+}
+
+fn txns(stage: &StageHandle) -> u64 {
+    stage.status.txns.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Every event until one `pick` accepts (included), within the ceiling.
+fn until(content: &mut ContentEnds, what: &str, mut pick: impl FnMut(&UiEvent) -> bool) -> Vec<UiEvent> {
+    let deadline = Instant::now() + PATIENCE;
+    let mut seen = Vec::new();
+    while Instant::now() < deadline {
+        for e in drain(content) {
+            let done = pick(&e);
+            seen.push(e);
+            if done {
+                return seen;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    panic!("timed out waiting for {what}; heard {seen:?}");
+}
+
+/// The first event `pick` accepts, within the ceiling.
+fn wait_for<T>(content: &mut ContentEnds, what: &str, mut pick: impl FnMut(&UiEvent) -> Option<T>) -> T {
+    let deadline = Instant::now() + PATIENCE;
+    let mut seen = Vec::new();
+    while Instant::now() < deadline {
+        for e in drain(content) {
+            if let Some(t) = pick(&e) {
+                return t;
+            }
+            seen.push(format!("{e:?}"));
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    panic!("timed out waiting for {what}; heard {seen:?}");
+}
+
+fn selection(content: &mut ContentEnds) -> Vec<ItemId> {
+    wait_for(content, "a selection", |e| if let UiEvent::Selection { items } = e { Some(items.clone()) } else { None })
+}
+
+fn click(stage: &mut StageHandle, btn: u32, pos: [f64; 2]) {
+    stage.send(StageCtl::Pointer { output: 0, pos, kind: PointerCtl::Press { button: btn } });
+    stage.send(StageCtl::Pointer { output: 0, pos, kind: PointerCtl::Release { button: btn } });
+}
+
+/// A key by evdev code, pressed and released, through the Stage's keymap.
+fn key(stage: &mut StageHandle, code: u32) {
+    stage.send(StageCtl::RawKey { code, pressed: true, t_dev: lince_wire::now_ns() });
+    stage.send(StageCtl::RawKey { code, pressed: false, t_dev: lince_wire::now_ns() });
+}
+
+const KEY_DELETE: u32 = 111;
+const KEY_ESC: u32 = 1;
+
+fn shown(stage: &mut StageHandle) -> Vec<u32> {
+    stage.send(StageCtl::Redraw { output: 0 });
+    let mut rows: Vec<u32> = stage.probe(0).map(|p| p.visible.iter().map(|v| v.0).collect()).unwrap_or_default();
+    rows.extend(stage.probe(1).map(|p| p.visible.iter().map(|v| v.0).collect::<Vec<_>>()).unwrap_or_default());
+    rows
+}
+
+#[test]
+fn in_edit_mode_a_press_selects_an_element_and_delete_asks_to_remove_it() {
+    let (mut stage, mut content, [a, b, _t], _rx) = start();
+    stage.send(StageCtl::EditMode { on: true });
+    // A's body: selected at the press.
+    click(&mut stage, button::LEFT, [250.0, 240.0]);
+    assert_eq!(selection(&mut content), vec![a]);
+    // `Delete`: the selection goes to the delete dialog.
+    key(&mut stage, KEY_DELETE);
+    assert_eq!(wait_for(&mut content, "the delete request", |e| if let UiEvent::DeleteRequest { items } = e { Some(items.clone()) } else { None }), vec![a]);
+    // B's button is a control: it takes its press and the selection stays.
+    click(&mut stage, button::LEFT, [470.0, 240.0]);
+    let mut heard = until(&mut content, "B's press", |e| matches!(e, UiEvent::Pointer { item, kind: PointerKind::Press { .. }, .. } if *item == b));
+    heard.extend(barrier(&mut stage, &mut content));
+    assert!(!heard.iter().any(|e| matches!(e, UiEvent::Selection { .. })), "{heard:?}");
+    // B's body selects B; a click on the background clears.
+    click(&mut stage, button::LEFT, [550.0, 270.0]);
+    assert_eq!(selection(&mut content), vec![b]);
+    click(&mut stage, button::LEFT, [400.0, 400.0]);
+    assert_eq!(selection(&mut content), Vec::<ItemId>::new());
+    // Nothing selected: `Delete` asks nothing.
+    key(&mut stage, KEY_DELETE);
+    assert!(!barrier(&mut stage, &mut content).iter().any(|e| matches!(e, UiEvent::DeleteRequest { .. })));
+    // `Escape` clears a selection; the command deletes it, as a button would.
+    click(&mut stage, button::LEFT, [250.0, 240.0]);
+    assert_eq!(selection(&mut content), vec![a]);
+    key(&mut stage, KEY_ESC);
+    assert_eq!(selection(&mut content), Vec::<ItemId>::new());
+    click(&mut stage, button::LEFT, [250.0, 240.0]);
+    assert_eq!(selection(&mut content), vec![a]);
+    send(&mut content, 2, |t| t.shell.push(ShellRequest::Command { command: command::DELETE_SELECTION }));
+    assert_eq!(wait_for(&mut content, "the command's request", |e| if let UiEvent::DeleteRequest { items } = e { Some(items.clone()) } else { None }), vec![a]);
+    stage.stop().expect("clean stop");
+}
+
+#[test]
+fn a_field_types_its_own_delete_and_presses_in_normal_mode_clear_the_selection() {
+    let (mut stage, mut content, [a, b, _t], _rx) = start();
+    // `Ctrl` + right click selects in normal mode, and clears the keyboard focus.
+    stage.send(StageCtl::Focus { item: b });
+    stage.send(StageCtl::Modifiers { mods: Mods(Mods::CTRL) });
+    click(&mut stage, button::RIGHT, [250.0, 240.0]);
+    stage.send(StageCtl::Modifiers { mods: Mods(0) });
+    assert_eq!(selection(&mut content), vec![a]);
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::HitProbe { item: a, reply: tx });
+    assert_eq!(rx.recv_timeout(PATIENCE).expect("probe").focus_item, None, "selecting cleared the focus");
+    // A field with the keyboard types its own `Delete`: no delete request.
+    stage.send(StageCtl::Focus { item: b });
+    key(&mut stage, KEY_DELETE);
+    let mut heard = until(&mut content, "the key", |e| matches!(e, UiEvent::Key { item, pressed: false, .. } if *item == b));
+    heard.extend(barrier(&mut stage, &mut content));
+    assert!(heard.iter().any(|e| matches!(e, UiEvent::Key { item, pressed: true, .. } if *item == b)), "{heard:?}");
+    assert!(!heard.iter().any(|e| matches!(e, UiEvent::DeleteRequest { .. })), "{heard:?}");
+    // The toolbar pinned to the screen keeps the selection; a left press on the canvas clears it.
+    click(&mut stage, button::LEFT, [60.0, 25.0]);
+    assert!(!barrier(&mut stage, &mut content).iter().any(|e| matches!(e, UiEvent::Selection { .. })));
+    click(&mut stage, button::LEFT, [550.0, 270.0]);
+    assert_eq!(selection(&mut content), Vec::<ItemId>::new());
+    // `Ctrl` + right click over the background clears too.
+    stage.send(StageCtl::Modifiers { mods: Mods(Mods::CTRL) });
+    click(&mut stage, button::RIGHT, [250.0, 240.0]);
+    assert_eq!(selection(&mut content), vec![a]);
+    click(&mut stage, button::RIGHT, [400.0, 400.0]);
+    assert_eq!(selection(&mut content), Vec::<ItemId>::new());
+    stage.stop().expect("clean stop");
+}
+
+#[test]
+fn a_removed_element_is_hidden_for_good_and_its_removal_is_one_batch() {
+    let (mut stage, mut content, [a, b, t], rx) = start();
+    // The toolbar is revealed by A; A has the keyboard and is selected.
+    send(&mut content, 2, |tx| tx.shell.push(ShellRequest::Reveal { item: t, trigger: a, hide_ms: 100 }));
+    assert!(stage.settle(Duration::from_millis(20), PATIENCE));
+    assert!(!shown(&mut stage).contains(&2), "the toolbar waits for its trigger");
+    stage.send(StageCtl::EditMode { on: true });
+    click(&mut stage, button::LEFT, [250.0, 240.0]);
+    assert_eq!(selection(&mut content), vec![a]);
+    stage.send(StageCtl::EditMode { on: false });
+    stage.send(StageCtl::Focus { item: a });
+    drain(&mut content);
+    // The user removes A.
+    send(&mut content, 3, |tx| tx.shell.push(ShellRequest::Remove { items: vec![a] }));
+    let batch = rx.recv_timeout(PATIENCE).expect("a batch");
+    assert_ne!(batch.group, 0, "undoable");
+    assert_eq!(
+        batch.ops,
+        vec![SceneOp::SetPlacement { pid: PT, value: PlacementValue::Visibility(Visibility::Always) }, SceneOp::RemovePlacement(PA)],
+        "the toolbar it revealed is shown always, saved before its trigger goes"
+    );
+    assert_eq!(selection(&mut content), Vec::<ItemId>::new(), "it left the selection");
+    assert!(stage.settle(Duration::from_millis(20), PATIENCE));
+    let rows = shown(&mut stage);
+    assert!(!rows.contains(&0) && rows.contains(&1) && rows.contains(&2), "A is gone, the toolbar shows: {rows:?}");
+    let (ptx, prx) = mpsc::channel();
+    stage.send(StageCtl::HitProbe { item: b, reply: ptx });
+    assert_eq!(prx.recv_timeout(PATIENCE).expect("probe").focus_item, None, "the keyboard left it");
+    // Never hit again, and no rule shows it.
+    click(&mut stage, button::LEFT, [250.0, 240.0]);
+    let before = txns(&stage);
+    send(&mut content, 4, |tx| tx.shell.push(ShellRequest::Visible { item: a, visible: Visible::Shown(true) }));
+    let heard = applied(&mut stage, &mut content, before);
+    assert!(!heard.iter().any(|e| matches!(e, UiEvent::Pointer { item, .. } if *item == a)), "no press reached it: {heard:?}");
+    assert!(stage.settle(Duration::from_millis(20), PATIENCE));
+    assert!(!shown(&mut stage).contains(&0), "a rule does not show it again");
+    // Removing it again, or an id with no placement, saves nothing.
+    let before = txns(&stage);
+    send(&mut content, 5, |tx| tx.shell.push(ShellRequest::Remove { items: vec![a, 9_999] }));
+    applied(&mut stage, &mut content, before);
+    assert!(rx.try_recv().is_err(), "nothing more to save");
+    // B has no persistent id: removed, and nothing is saved for it.
+    let before = txns(&stage);
+    send(&mut content, 6, |tx| tx.shell.push(ShellRequest::Remove { items: vec![b] }));
+    applied(&mut stage, &mut content, before);
+    assert!(rx.try_recv().is_err(), "an unsaved element saves nothing");
+    assert!(stage.settle(Duration::from_millis(20), PATIENCE));
+    assert!(!shown(&mut stage).contains(&1));
+    stage.stop().expect("clean stop");
+}
+
+#[test]
+fn a_removed_card_leaves_its_owner_and_dynamics_and_a_removed_owner_takes_its_cards() {
+    let (ends, mut content, mut dynamics) = lince_wire::channels().expect("channels");
+    let (mut stage, _grants, owner) = spawn_null(NullStageConfig::default(), ends, |s| {
+        let ws = s.add_workspace();
+        let v = s.add_view(0, ws);
+        s.set_camera(v, [0.0, 0.0], 0.2);
+        s.add_item(ws, Pose::flat(0.0, 0.0), [1_000.0, 1_000.0, 0.0], 0xFF10_1010, Authority::Authored).expect("owner")
+    })
+    .expect("stage");
+    let row = |key: u64| SpawnRow { key, record: 100 + key, order: key as u32, group: [NO_GROUP, NO_GROUP], size: [200.0, 60.0], title: "card".into(), colour: 0xFF30_3030 };
+    send(&mut content, 1, |t| {
+        t.shell.push(ShellRequest::Arrange { owner, arrangement: Arrangement::Graph(GraphLayout::default()) });
+        t.shell.push(ShellRequest::Spawn { owner, batch: 1, rows: vec![row(1), row(2), row(3)], mode: SpawnMode::AtSource });
+    });
+    let cards = wait_for(&mut content, "the cards", |e| if let UiEvent::Spawned { items, .. } = e { Some(items.iter().map(|i| i.1).collect::<Vec<_>>()) } else { None });
+    // Each card became a body; the commands so far are drained.
+    let deadline = Instant::now() + PATIENCE;
+    let mut bodies = 0;
+    while bodies < 3 && Instant::now() < deadline {
+        while let Some(c) = dynamics.cmd_rx.recv() {
+            bodies += usize::from(matches!(c, DynCmd::AddBody { .. }));
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(bodies, 3, "three bodies");
+    // A card removed: its body leaves the world.
+    send(&mut content, 2, |t| t.shell.push(ShellRequest::Remove { items: vec![cards[0]] }));
+    let removed = |dynamics: &mut lince_wire::DynamicsEnds, n: usize| {
+        let deadline = Instant::now() + PATIENCE;
+        let (mut bodies, mut areas) = (0, 0);
+        while bodies < n && Instant::now() < deadline {
+            while let Some(c) = dynamics.cmd_rx.recv() {
+                bodies += usize::from(matches!(c, DynCmd::RemoveBody { .. }));
+                areas += usize::from(matches!(c, DynCmd::RemoveArea { .. }));
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        std::thread::sleep(Duration::from_millis(30));
+        while let Some(c) = dynamics.cmd_rx.recv() {
+            bodies += usize::from(matches!(c, DynCmd::RemoveBody { .. }));
+            areas += usize::from(matches!(c, DynCmd::RemoveArea { .. }));
+        }
+        (bodies, areas)
+    };
+    assert_eq!(removed(&mut dynamics, 1), (1, 0), "one body");
+    // The owner removed: its other two cards go with it, and its Area.
+    send(&mut content, 3, |t| t.shell.push(ShellRequest::Remove { items: vec![owner] }));
+    assert_eq!(removed(&mut dynamics, 2), (2, 1), "two bodies and the owner's Area");
+    assert!(stage.settle(Duration::from_millis(20), PATIENCE));
+    stage.send(StageCtl::Redraw { output: 0 });
+    let visible = stage.probe(0).map(|p| p.visible.len()).unwrap_or(99);
+    assert_eq!(visible, 0, "nothing of the owner shows");
+    stage.stop().expect("clean stop");
+}

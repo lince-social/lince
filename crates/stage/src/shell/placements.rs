@@ -46,6 +46,9 @@ pub mod pl_flags {
     pub const PINNED: u32 = 4;
     pub const MUST_BE_LIVE: u32 = 8;
     pub const CAPTURE_OK: u32 = 16;
+    /// Removed by the user (`ShellRequest::Remove`, DS-36): hidden for good, never hit; nothing the
+    /// Stage does shows it again (declaring its id again makes a new element).
+    pub const REMOVED: u32 = 32;
 }
 
 /// The placement table.

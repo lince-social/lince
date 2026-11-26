@@ -90,6 +90,8 @@ impl<H: Host> Stage<H> {
         let Some(row) = self.item_row(item) else {
             return;
         };
+        // An element removed before (DS-36) is a new one now.
+        self.shell.placements.flags[row as usize] &= !crate::shell::placements::pl_flags::REMOVED;
         if self.shell.placements.workspace[row as usize] != workspace {
             self.move_row_to_workspace(row, workspace);
         }

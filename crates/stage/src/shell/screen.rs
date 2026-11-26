@@ -461,9 +461,10 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The visibility rule of any placement (a program window as much as an item).
+    /// The visibility rule of any placement (a program window as much as an item). A removed
+    /// element takes none (DS-36).
     pub fn set_row_visible(&mut self, row: Row, visible: Visible) {
-        if row as usize >= self.shell.placements.flags.len() {
+        if self.shell.placements.flags.get(row as usize).is_none_or(|f| f & crate::shell::placements::pl_flags::REMOVED != 0) {
             return;
         }
         self.screen.reveals.remove(&row);
@@ -488,7 +489,7 @@ impl<H: Host> Stage<H> {
     /// `ShellRequest::Reveal`: shown while the pointer is over `trigger` or the element, hidden
     /// `hide_ms` after it leaves both; kept while edit mode is on or the keyboard is on either.
     pub fn set_reveal(&mut self, item: ItemId, trigger: ItemId, hide_ms: u32) {
-        let Some(row) = self.item_row(item) else {
+        let Some(row) = self.item_row(item).filter(|&r| self.shell.placements.flags[r as usize] & crate::shell::placements::pl_flags::REMOVED == 0) else {
             self.counters.requests_ignored += 1;
             return;
         };
@@ -613,6 +614,45 @@ impl<H: Host> Stage<H> {
     /// The item that takes keys before the focus: a capture (step 1), else a modal (step 5).
     pub(crate) fn key_owner(&self) -> Option<ItemId> {
         self.screen.capture.or(self.screen.modal)
+    }
+
+    /// Element `item` (row `row`) was removed (DS-36): every screen rule it had or was part of
+    /// goes — its pin, fill, layer, visibility and reveal; it no longer captures or holds a modal;
+    /// a popup or tooltip it was, or was the anchor of, closes (Content hears a dismissed popup and
+    /// a tooltip that is off); focus is never given back to it. An element it revealed is shown
+    /// always from now on (the scene's rule for a lost trigger, J-23): those rows are returned.
+    pub(crate) fn screen_forget(&mut self, row: Row, item: ItemId) -> Vec<Row> {
+        self.screen.pins.remove(&row);
+        self.screen.fills.remove(&row);
+        self.screen.layers.remove(&row);
+        self.screen.visible.remove(&row);
+        self.screen.reveals.remove(&row);
+        if self.screen.capture == Some(item) {
+            self.screen.capture = None;
+        }
+        if self.screen.modal == Some(item) {
+            self.screen.modal = None;
+        }
+        let orphans: Vec<Row> = self.screen.reveals.iter().filter(|(_, r)| r.trigger == item).map(|(&r, _)| r).collect();
+        for &r in &orphans {
+            self.set_row_visible(r, Visible::Always);
+        }
+        let popups: Vec<PopupRec> = self.screen.popups.iter().filter(|p| p.popup == item || p.anchor == item).copied().collect();
+        self.screen.popups.retain(|p| p.popup != item && p.anchor != item);
+        for p in popups {
+            if p.popup != item {
+                self.set_visible(p.popup, Visible::Shown(false));
+            }
+            self.send_ui(UiEvent::PopupDismissed { popup: p.popup });
+        }
+        while let Some(k) = self.screen.tooltips.iter().position(|t| t.tip == item || t.anchor == item) {
+            self.hide_tooltip_at(k, true);
+        }
+        if self.screen.tip_hover.is_some_and(|(i, ..)| i == item) {
+            self.screen.tip_hover = None;
+        }
+        self.screen.restore.remove(&item);
+        orphans
     }
 
     // ── tooltips (`05ac` §5, parity TT9–TT19) ─────────────────────────────────────────────────

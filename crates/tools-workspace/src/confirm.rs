@@ -5,7 +5,8 @@
 //! modal, so it takes the keyboard and the Stage remembers where the keyboard was — with the screen
 //! behind dimmed, two lines and two buttons, the keyboard starting on Cancel. Delete hands the items
 //! to the Program, which removes them as one undo step if the same workspace is still the active
-//! one; the Records are never touched.
+//! one; the Records are never touched. Program windows in the selection (stage DS-48) are listed by
+//! title and closed with `World::close_windows`: a program may ask to save first.
 
 use lince_controls::look::{self, BODY, INK, MUTED};
 use crate::model::{Model, Op};
@@ -13,7 +14,7 @@ use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{rgba, Align, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
-use lince_content::vocab::{ItemId, Visible};
+use lince_content::vocab::{ItemId, Visible, WindowId};
 use lince_content::world::{Builder, World};
 use std::cell::Cell;
 use std::rc::Rc;
@@ -29,11 +30,25 @@ pub fn title(n: usize) -> String {
     format!("Delete {n} canvas item(s)?")
 }
 
+/// The question for `n` items and `windows` program windows: CF7's when there are no windows.
+pub fn question(n: usize, windows: usize) -> String {
+    match (n, windows) {
+        (_, 0) => title(n),
+        (0, k) => format!("Close {k} window(s)?"),
+        (n, k) => format!("Delete {n} canvas item(s) and close {k} window(s)?"),
+    }
+}
+
+/// The line that names the windows to close (a program may ask to save first).
+pub fn windows_line(titles: &[std::sync::Arc<str>]) -> String {
+    format!("Windows to close: {}. A program may ask to save first.", titles.join(", "))
+}
+
 /// The dialog's state, kept apart from its rows.
 pub struct ConfirmState {
     pub item: Cell<ItemId>,
-    /// The items gathered when it opened (CF10), while it is open.
-    pub pending: Signal<Option<Vec<ItemId>>>,
+    /// The items and program windows gathered when it opened (CF10), while it is open.
+    pub pending: Signal<Option<(Vec<ItemId>, Vec<WindowId>)>>,
     cancel: Cell<NodeIdx>,
 }
 
@@ -46,15 +61,21 @@ impl ConfirmState {
 /// Asks to delete `items` (the Stage's selection): nothing for none; at once with "Canvas items: do
 /// not ask"; otherwise the dialog, unless one is open already (CF3–CF5).
 pub fn request(w: &mut World, st: &ConfirmState, m: &Model, items: Vec<ItemId>) {
-    if items.is_empty() || w.peek(st.pending).flatten().is_some() {
+    request_all(w, st, m, items, Vec::new());
+}
+
+/// As [`request`], with program windows to close (stage DS-48): listed by title in the dialog,
+/// closed with `World::close_windows` on Delete (at once with "Canvas items: do not ask").
+pub fn request_all(w: &mut World, st: &ConfirmState, m: &Model, items: Vec<ItemId>, windows: Vec<WindowId>) {
+    if (items.is_empty() && windows.is_empty()) || w.peek(st.pending).flatten().is_some() {
         return;
     }
     if !m.settings_now(w).confirm_items {
-        m.push(Op::DeleteItems(items));
+        delete(w, m, items, windows);
         return;
     }
     let item = st.item.get();
-    w.set(st.pending, Some(items));
+    w.set(st.pending, Some((items, windows)));
     w.set_visible(item, Visible::Shown(true));
     w.modal(item, true);
     w.build_item(item);
@@ -62,6 +83,14 @@ pub fn request(w: &mut World, st: &ConfirmState, m: &Model, items: Vec<ItemId>) 
     if w.rows.is_live(c) {
         w.set_focus(Some(c));
     }
+}
+
+/// The items to the Program, the windows to their programs.
+fn delete(w: &mut World, m: &Model, items: Vec<ItemId>, windows: Vec<WindowId>) {
+    if !items.is_empty() {
+        m.push(Op::DeleteItems(items));
+    }
+    w.close_windows(windows);
 }
 
 fn close(w: &mut World, st: &ConfirmState) {
@@ -82,9 +111,20 @@ pub fn dialog(model: Rc<Model>, st: Rc<ConfirmState>) -> Builder {
         w.semantics(card, Semantics { role: Role::Window, name: Some("Delete canvas items".into()), ..Default::default() });
         look::block_input(w, card);
         let s = st.clone();
-        let t = w.bound_label(card, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(22.0, INK), move |w| title(w.get(s.pending).map_or(0, |v| v.len())).into());
+        let t = w.bound_label(card, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(22.0, INK), move |w| w.get(s.pending).map_or_else(|| title(0), |(i, k)| question(i.len(), k.len())).into());
         w.semantics(t, Semantics { role: Role::Label, name: Some("Delete question".into()), ..Default::default() });
         look::paragraph(w, card, BODY, MUTED, EXPLAIN);
+        // The windows it closes, by title, while there are some.
+        let (s, m) = (st.clone(), model.clone());
+        let line = w.bound_label(card, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, MUTED), move |w| {
+            let windows = w.get(s.pending).map(|(_, k)| k).unwrap_or_default();
+            if windows.is_empty() {
+                return std::sync::Arc::from("");
+            }
+            let titles: Vec<std::sync::Arc<str>> = windows.iter().map(|&k| m.window_title(w, k)).collect();
+            windows_line(&titles).into()
+        });
+        w.semantics(line, Semantics { role: Role::Label, name: Some("Windows to close".into()), ..Default::default() });
         let button = |w: &mut World, s: &str, f: Box<dyn Fn(&mut World)>| {
             look::boxed_button(w, card, LayoutStyle { min: [0.0, 40.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)) }, s, f)
         };
@@ -95,8 +135,8 @@ pub fn dialog(model: Rc<Model>, st: Rc<ConfirmState>) -> Builder {
             w,
             "Delete",
             Box::new(move |w| {
-                if let Some(items) = w.peek(s.pending).flatten() {
-                    m.push(Op::DeleteItems(items));
+                if let Some((items, windows)) = w.peek(s.pending).flatten() {
+                    delete(w, &m, items, windows);
                 }
                 close(w, &s);
             }),

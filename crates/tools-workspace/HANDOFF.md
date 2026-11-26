@@ -6,6 +6,27 @@ the shortcut editor, the tutorial's card, Overview and the interface's file pick
 `elements`). Parity lists: `PARITY.md`; decisions: `DECISIONS.md` (EL-01…EL-33, also for
 `lince-controls`).
 
+## Made by Content under main's one-off (2026-11-26, Elements paused)
+
+- **Program windows in the selection** (stage DS-48, Content C-103): `Model::windows`
+  (`Signal<Vec<(WindowId, Arc<str>)>>`, id and title; the Program fills it from the glue's window
+  list on map, unmap and title change) and `Model::selection_windows` (from
+  `ShellEvent::Selection`); `Model::window_title`. The edit panel lists the selected windows by
+  title after the items (the count includes them; windows alone are a selection). The deletion
+  dialog asks "Delete N canvas item(s) and close M window(s)?" (or "Close M window(s)?"), names
+  the windows on a line of their own ("Windows to close: …. A program may ask to save first."),
+  and its Delete sends the items to the Program (`Op::DeleteItems`) and the windows to
+  `World::close_windows`; with "Canvas items: do not ask", at once. New calls beside the old
+  ones (unchanged): `Workspace::ask_delete_all`, `request_delete_all`, `confirm::request_all`,
+  `confirm::question`, `confirm::windows_line`; `ConfirmState::pending` holds items and windows.
+  The rig's `select_with` and `closed_windows`; test
+  `em_the_panel_lists_selected_windows_and_the_dialog_closes_them`.
+- **Not done yet (queued by main):** Group, Ungroup and Detach buttons in the edit panel (shell
+  9d8f578d, DS-50: `screen::command::{GROUP, UNGROUP, DETACH}` through `World::stage_command`),
+  and `UiEvent::CommandRefused { command, reason }` shown there (GROUP is refused for one item,
+  for items of different workspaces, for items pinned to the screen). Content forwards
+  `CommandRefused` once it adds the shell event.
+
 ## State (2026-11-26, round 3)
 
 | Tool | Module | Parity | Status |

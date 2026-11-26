@@ -253,8 +253,14 @@ impl Workspace {
     /// Asks the declared deletion dialog about `items` (the Stage's gathered selection, the store's
     /// Remove: CF1, CF2).
     pub fn ask_delete(&self, w: &mut World, items: Vec<ItemId>) {
+        self.ask_delete_all(w, items, Vec::new());
+    }
+
+    /// As [`Workspace::ask_delete`], with program windows to close (the Stage's gathered
+    /// selection, stage DS-48).
+    pub fn ask_delete_all(&self, w: &mut World, items: Vec<ItemId>, windows: Vec<lince_content::vocab::WindowId>) {
         if let Some(d) = self.first(|k| k == Kind::DeleteDialog) {
-            self.request_delete(w, d, items);
+            self.request_delete_all(w, d, items, windows);
         }
     }
 
@@ -292,7 +298,7 @@ impl Workspace {
                     w.set(m.zooms, z);
                 }
             }
-            ShellEvent::DeleteRequest { items, .. } => ws.ask_delete(w, items.clone()),
+            ShellEvent::DeleteRequest { items, windows } => ws.ask_delete_all(w, items.clone(), windows.clone()),
             // The Stage tells: the pointer entered a control with a tooltip (its text and whether
             // it is anchored come with it), or it hid the one shown (stage DS-32).
             ShellEvent::Tooltip { node, on, text, anchored, .. } => {
@@ -304,10 +310,13 @@ impl Workspace {
                     (false, _) => tooltip::hidden(&st, *node),
                 }
             }
-            ShellEvent::Selection { items, .. } => {
+            ShellEvent::Selection { items, windows } => {
                 let m = &ws.shared.model;
                 if w.with(m.selection, |s| s != items) {
                     w.set(m.selection, items.clone());
+                }
+                if w.with(m.selection_windows, |s| s != windows) {
+                    w.set(m.selection_windows, windows.clone());
                 }
             }
             _ => {}
@@ -444,8 +453,13 @@ impl Workspace {
     /// The Stage gathered a selection to delete (`ShellEvent::DeleteRequest`): the dialog `item`
     /// asks first, unless "Canvas items: do not ask" (CF1–CF5).
     pub fn request_delete(&self, w: &mut World, item: ItemId, items: Vec<ItemId>) {
+        self.request_delete_all(w, item, items, Vec::new());
+    }
+
+    /// As [`Workspace::request_delete`], with program windows the dialog's Delete closes.
+    pub fn request_delete_all(&self, w: &mut World, item: ItemId, items: Vec<ItemId>, windows: Vec<lince_content::vocab::WindowId>) {
         let st = self.shared.dialog(w, item);
-        confirm::request(w, &st, &self.shared.model, items);
+        confirm::request_all(w, &st, &self.shared.model, items, windows);
     }
 
     /// Shows `text` as the tooltip `item` of control `n` (anchored: no time limit), as when the

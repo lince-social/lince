@@ -8,7 +8,7 @@
 //! operation"). Nothing here keeps a copy of a Record.
 
 use lince_content::reactive::{RtExt, ScopeId, Signal};
-use lince_content::vocab::ItemId;
+use lince_content::vocab::{ItemId, WindowId};
 use lince_content::world::World;
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -208,6 +208,11 @@ pub struct Model {
     /// The selection, in the order its items were selected (`ShellEvent::Selection`): what the
     /// edit panel lists and acts on.
     pub selection: Signal<Vec<ItemId>>,
+    /// The program windows of the selection, in order (`ShellEvent::Selection`, stage DS-48).
+    pub selection_windows: Signal<Vec<WindowId>>,
+    /// Every program window and its title, as the Program keeps it from the window list (on map,
+    /// unmap and a title change): what the panel and the deletion dialog call a window.
+    pub windows: Signal<Vec<(WindowId, Arc<str>)>>,
     pub store: Signal<Vec<StoreKind>>,
     pub placed: Signal<Vec<PlacedItem>>,
     pub licences: Signal<Vec<Licence>>,
@@ -242,6 +247,8 @@ impl Model {
             trash: w.signal(Vec::new()),
             settings: w.signal(Settings::default()),
             selection: w.signal(Vec::new()),
+            selection_windows: w.signal(Vec::new()),
+            windows: w.signal(Vec::new()),
             store: w.signal(Vec::new()),
             placed: w.signal(Vec::new()),
             licences: w.signal(Vec::new()),
@@ -268,5 +275,10 @@ impl Model {
     /// The settings as they stand (untracked).
     pub fn settings_now(&self, w: &World) -> Settings {
         w.peek(self.settings).unwrap_or_default()
+    }
+
+    /// What a program window is called (its title; tracked), or its number when unknown.
+    pub fn window_title(&self, w: &mut World, window: WindowId) -> Arc<str> {
+        w.with(self.windows, |ws| ws.iter().find(|(id, _)| *id == window).map(|(_, t)| t.clone())).unwrap_or_else(|| format!("Window {window}").into())
     }
 }

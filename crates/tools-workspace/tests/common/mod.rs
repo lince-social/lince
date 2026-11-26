@@ -72,8 +72,12 @@ pub struct Rig {
     pub capture: Vec<ItemId>,
     /// The item the tutorial highlights.
     pub highlight: Option<ItemId>,
-    /// The Stage's selection, in the order it was made (`select`).
+    /// The Stage's selection, in the order it was made (`select`), and its program windows
+    /// (`select_with`, stage DS-48).
     pub selection: Vec<ItemId>,
+    pub selection_windows: Vec<lince_wire::WindowId>,
+    /// The program windows Content asked the Stage to close (`ShellRequest::CloseWindows`).
+    pub closed_windows: Vec<lince_wire::WindowId>,
     /// The tooltip shown, the control it names (item, node) and whether it is anchored, as the
     /// Stage holds them.
     pub tip: Option<(ItemId, ItemId, u32, bool)>,
@@ -99,7 +103,7 @@ impl Rig {
         let (c, block) = headless_content(Arc::new(db)).expect("headless content");
         let mut d = StageDouble::new(c, block, size);
         d.w().schema = FieldCatalogue::new(&FIELDS);
-        Rig { d, usable: [0.0, 40.0, size[0], size[1] - 40.0], scale: 1.0, edit: false, covers: Vec::new(), ws: None, camera: Vec::new(), shown: Vec::new(), output_cover: Vec::new(), pins: Vec::new(), modal: Vec::new(), capture: Vec::new(), highlight: None, selection: Vec::new(), tip: None, commands: Vec::new(), sessions: Vec::new(), picked: Vec::new(), picker_closed: Vec::new(), cut_out: None, tips_hidden: 0 }
+        Rig { d, usable: [0.0, 40.0, size[0], size[1] - 40.0], scale: 1.0, edit: false, covers: Vec::new(), ws: None, camera: Vec::new(), shown: Vec::new(), output_cover: Vec::new(), pins: Vec::new(), modal: Vec::new(), capture: Vec::new(), highlight: None, selection: Vec::new(), selection_windows: Vec::new(), closed_windows: Vec::new(), tip: None, commands: Vec::new(), sessions: Vec::new(), picked: Vec::new(), picker_closed: Vec::new(), cut_out: None, tips_hidden: 0 }
     }
 
     pub fn w(&mut self) -> &mut World {
@@ -140,6 +144,7 @@ impl Rig {
                 self.put(popup, p);
             }
             ShellRequest::ClosePopup { popup } => self.hide(popup),
+            ShellRequest::CloseWindows { windows } => self.closed_windows.extend(windows),
             // The Stage's tooltip rule (stage DS-32): centred above its control, kept inside the
             // output, in the tooltip layer.
             ShellRequest::Tooltip { item, anchor, node, slot, rect, size, anchored } => {
@@ -153,8 +158,8 @@ impl Rig {
             ShellRequest::Command { command } => {
                 self.commands.push(command);
                 // DELETE_SELECTION gathers the selection and asks Content (stage DS-35).
-                if command == lince_content::vocab::command::DELETE_SELECTION && !self.selection.is_empty() {
-                    self.d.send(lince_wire::UiEvent::DeleteRequest { items: self.selection.clone(), windows: vec![] });
+                if command == lince_content::vocab::command::DELETE_SELECTION && !(self.selection.is_empty() && self.selection_windows.is_empty()) {
+                    self.d.send(lince_wire::UiEvent::DeleteRequest { items: self.selection.clone(), windows: self.selection_windows.clone() });
                 }
             }
             ShellRequest::Visible { item, visible } => {
@@ -506,8 +511,14 @@ impl Rig {
 
     /// The Stage's selection becomes `items` (`UiEvent::Selection`, stage DS-35).
     pub fn select(&mut self, items: &[ItemId]) {
+        self.select_with(items, &[]);
+    }
+
+    /// Selects items and program windows, as the Stage reports a selection (stage DS-48).
+    pub fn select_with(&mut self, items: &[ItemId], windows: &[lince_wire::WindowId]) {
         self.selection = items.to_vec();
-        self.d.send(lince_wire::UiEvent::Selection { items: items.to_vec(), windows: vec![] });
+        self.selection_windows = windows.to_vec();
+        self.d.send(lince_wire::UiEvent::Selection { items: items.to_vec(), windows: windows.to_vec() });
         self.pump();
     }
 

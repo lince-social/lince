@@ -435,3 +435,40 @@ fn cc_on_a_narrow_output_the_toolbar_keeps_what_fits_and_opens_the_rest_from_mor
         assert!(r[0] + r[2] <= 400.0, "{name} at {r:?}");
     }
 }
+
+/// Program windows in the selection (stage DS-48), under main's one-off for Content: the panel
+/// lists them by title after the items, and deleting the selection asks about both, removing the
+/// items through the Program and closing the windows through the Stage.
+#[test]
+fn em_the_panel_lists_selected_windows_and_the_dialog_closes_them() {
+    let (mut rig, ws, items) = start([1280.0, 1600.0], 1.0);
+    let m = ws.model();
+    rig.w().set(m.placed, vec![PlacedItem { item: 103, name: "Todo 3".into(), size: [320.0, 240.0], has_text: false }]);
+    rig.w().set(m.windows, vec![(11, "Firefox".into()), (12, "Terminal".into())]);
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    rig.select_with(&[103], &[12, 11]);
+    assert_eq!(rig.value(Role::Label, "Selection count"), "3 selected");
+    assert!(rig.has(Role::ListItem, "Todo 3") && rig.has(Role::ListItem, "Terminal") && rig.has(Role::ListItem, "Firefox"));
+    // Windows alone are a selection too.
+    rig.select_with(&[], &[11]);
+    assert_eq!(rig.value(Role::Label, "Selection count"), "1 selected");
+    rig.select_with(&[103], &[12, 11]);
+    rig.click(Role::Button, edit::DELETE_SELECTION);
+    assert!(rig.shown(items.dialog), "the deletion dialog asks");
+    assert_eq!(rig.value(Role::Label, "Delete question"), "Delete 1 canvas item(s) and close 2 window(s)?");
+    assert_eq!(rig.value(Role::Label, "Windows to close"), "Windows to close: Terminal, Firefox. A program may ask to save first.");
+    assert!(rig.closed_windows.is_empty(), "nothing closed before Delete");
+    rig.click(Role::Button, "Delete");
+    assert_eq!(program(&mut rig, &ws), [Op::DeleteItems(vec![103])]);
+    assert_eq!(rig.closed_windows, vec![12, 11], "the windows' programs are asked to close");
+    // Windows only, with "Canvas items: do not ask": closed at once, nothing for the Program.
+    let mut s = m.settings_now(&rig.d.c.w);
+    s.confirm_items = false;
+    rig.w().set(m.settings, s);
+    rig.closed_windows.clear();
+    ws.request_delete_all(rig.w(), items.dialog, Vec::new(), vec![11]);
+    rig.pump();
+    assert!(!rig.shown(items.dialog));
+    assert!(program(&mut rig, &ws).is_empty());
+    assert_eq!(rig.closed_windows, vec![11]);
+}

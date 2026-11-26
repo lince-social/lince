@@ -356,12 +356,14 @@ fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
     let m1 = m.clone();
     w.effect(move |w| {
         let sel = w.get(m1.selection);
-        if sel.is_empty() {
+        // Program windows of the selection, by title after the items (stage DS-48).
+        let wins = w.get(m1.selection_windows);
+        if sel.is_empty() && wins.is_empty() {
             look::paragraph(w, holder, SMALL, MUTED, NOTHING_SELECTED);
             return;
         }
         let placed = w.get(m1.placed);
-        let count = w.label(holder, LayoutStyle::default(), look::text(SMALL, MUTED), &format!("{} selected", sel.len()));
+        let count = w.label(holder, LayoutStyle::default(), look::text(SMALL, MUTED), &format!("{} selected", sel.len() + wins.len()));
         w.semantics(count, Semantics { role: Role::Label, name: Some("Selection count".into()), live: Some(Live::Polite), ..Default::default() });
         let list = look::column(w, holder, 2.0);
         w.semantics(list, Semantics { role: Role::List, name: Some("Selected items".into()), ..Default::default() });
@@ -372,6 +374,14 @@ fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
         }
         if sel.len() > SHOWN {
             look::label(w, list, SMALL, MUTED, &format!("and {} more", sel.len() - SHOWN));
+        }
+        for &window in wins.iter().take(SHOWN) {
+            let name = m1.window_title(w, window);
+            let l = w.label(list, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, INK), &cut(&name, 48));
+            w.semantics(l, Semantics { role: Role::ListItem, name: Some(name), ..Default::default() });
+        }
+        if wins.len() > SHOWN {
+            look::label(w, list, SMALL, MUTED, &format!("and {} more windows", wins.len() - SHOWN));
         }
         let row = look::row(w, holder, 8.0);
         look::button(w, row, DELETE_SELECTION, |w| w.stage_command(command::DELETE_SELECTION));

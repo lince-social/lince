@@ -183,8 +183,9 @@ windows in the selection, the edit panel and the delete dialog (Content and Elem
 `src/stage/windows.rs`, `src/stage/{gfx,images,capture,spatial}.rs`, `src/surfaces.rs`,
 `shaders/**`, `src/proof/**`, `src/bin/**`, `src/measure/**`, `scripts/**`, the `*_gpu` tests,
 `images_null`, `capture_null`, `held_null`, `explicit_sync_null`, `text_quiet_null`,
-`cursor_null`, `planes_null`, `spatial_null`. Shared files as above: exact-string edits only,
-commits through a private index (`07` §5). Decisions DR-1–DR-57 in [`DECISIONS.md`](DECISIONS.md).
+`cursor_null`, `planes_null`, `spatial_null`, `ready_null`, `pacing_null`. Shared files as above:
+exact-string edits only, commits through a private index (`07` §5). Decisions DR-1–DR-62 in
+[`DECISIONS.md`](DECISIONS.md).
 
 **Priorities (the owner, 25 November evening):** 60 Hz only for now (not 120 Hz and above);
 programs' windows keep their native performance (`05-staged-plan.md`, "Programs' windows keep their
@@ -238,6 +239,10 @@ program-surface path, program windows in the suite at 60 Hz, then start-up and t
 | **A program window's frames through recorded command buffers (DR-58):** a frame that changed one window and draws it alone replays a command buffer recorded for an equal frame (16 entries keyed by target, buffers, scissor, set generation, destroyed targets, pipelines), rewriting only its view block and commands in the entry's fixed staging region; command buffers begun by their first command; pipeline statistics only when measuring; a whole frame covered by one opaque window draws from the window up; `LINCE_STAGE_FAST_PATH=off` | `gpu/frame.rs` (`fast`, `FastKey`, `ensure_begun`), `gpu/staging.rs` (`fixed`), `gpu/bindings.rs` (`generation`), `gpu/device.rs` (`targets_gone`), `stage/compose.rs` (`covered_from`, the offer), `stage/capture.rs` (`idle_for`) | New; `fast_gpu` (lavapipe with GPU-assisted validation, then the GPU with the hang watcher), every GPU suite; measured (below) |
 | **Wake coalescing (DR-59, under main's one-off):** the Stage is the nested host's one reader of the parent connection (the read guard held only inside `epoll_wait`: `Host::before_block`/`after_wake`; the tap's and the seat's queues dispatched on the Stage, winit pumped after reads; the wl-tap and wl-seat threads gone); the present thread's image wakes the Stage only while it awaits one; the watchdog sleeps on deadlines the Stage arms when it wakes (`watchdog::Deadline`) | shell's `host/{nested,seat,mod}.rs`, `watchdog.rs`, `stage/mod.rs` `run_with`; `gpu/wsi.rs`, `gpu/swapchain.rs` | New; watchdog unit test, the null suites, nested runs; measured (below) |
 | **Measurement aids for the wake work:** the present thread's acquisition times (`AcquireStats`, in the nested host's stats), parent events on purpose (`--parent-noise HZ`, `WaylandTap::noise`), `--lean` (no clock, no statistics: as lince-next), the watchdog among the program scenario's other threads, `scripts/wakes.py`, `measure.sh programs-wakes` (`WAKE_OLD_BIN`), `StageCounters.fast_replays`/`fast_records` | `gpu/swapchain.rs`, `gpu/wsi.rs`, shell's `host/nested.rs` (one-off), `bin/stage-proof.rs`, `proof/scenarios.rs`, `scripts/` | New |
+| **A frame's completion on one timeline semaphore (DR-60):** every submission signals the frames' timeline at its serial; exported once as a syncobj, it rings one edge-triggered eventfd per armed point (`SYNCOBJ_EVENTFD`), and the Stage reads the value (`vkGetSemaphoreCounterValue`) to complete every frame up to it; the sync file stays for scan-out buffers and as the fallback (`LINCE_STAGE_FENCE_WATCH=sync-file`); no second fence reset; the deadline skipped where the driver ignores it (i915) | `gpu/fence.rs`, `gpu/frame.rs` (`FrameFence`, `SubmitInfo::sync_file`), `gpu/syncobj.rs`, `gpu/device.rs` (`timeline_export`), `stage/gfx.rs`, `stage/compose.rs`, shared `stage/mod.rs` (`InFlight.fd`, `TOK_TIMELINE`, `on_fences`) | New; lavapipe (sync-file path), the GPU on both paths with the hang watcher and the Khronos layer; measured (below) |
+| **No readiness wake for a program buffer (DR-61):** a buffer not ready at its commit is held aside (`PendState::Held`) and looked at again by the next latch; only a fence still pending then joins `epoll` | `stage/windows.rs` (`hold_fence`, `recheck_held`, `SurfaceProbe::held_*`) | New; `ready_null`, lavapipe and the GPU; measured (below) |
+| **Callbacks at the phase of the output's frames (DR-62):** an arm while a program waits for its next frame takes at least the class of the output's last frame; no at-once compose before the vblank whose callbacks were answered (`ArmCtx::paced_until`); `LINCE_STAGE_CALLBACK_PHASE=late`. Fixes the Firefox `--kiosk` 30 Hz lock-in and DR-61's late full-screen frames | shared `stage/mod.rs` (`arm_ctx`), `stage/windows.rs` (`program_frame_due`), `present/clock.rs` | New; `pacing_null` (locks without it in 3 of 3 runs, 57–60 buffers a second with it); the Program's Firefox rerun pending |
+| **Measurement aids:** `measure.sh programs-fence` (`FENCE_OLD_BIN`, `FENCE_NEW_BIN`), `programs-held` (`HELD_OLD_BIN`); `scripts/syscalls.sh` and `syscalls.py` (system calls per program frame by thread and ioctl request, from a short and a long strace run); the null backend's simulated GPU times (`Stage::simulate_gpu_ns`: a timer stands in for each frame's sync file); `StageCounters.fence_eventfds`/`fence_sync_files` | `scripts/`, `stage/compose.rs`, `stage/gfx.rs` | New |
 
 ### Building, testing, measuring
 
@@ -282,6 +287,33 @@ program that draws MS after its callback), `--static-windows N`, `--program-size
 with `MESA_SHADER_CACHE_DISABLE=true LINCE_STAGE_PIPELINE_CACHE=off INTEL_DEBUG=vs,fs`.
 
 ### Figures
+
+**The frame fence, the readiness wake (DR-60, DR-61)** (`measure.sh "programs-fence programs-held"`,
+26 November 12:17–12:23, **quiet** (only capped compiles); clean snapshots `bins/stage-proof-pre60`
+(c05f109c), `-dr60` (34e1ca86), `-dr61` (a0be67e7); a 480 × 270 program at its own pace, the canvas
+idle, `--lean`, 60 Hz; three runs each, interleaved, median [range]; `measure/fence60-1126/`):
+
+| Per program frame | pre60 | dr60 | dr60 with the sync-file switch | dr61 |
+| --- | --- | --- | --- | --- |
+| Stage CPU ms, headless | 0.278 [0.269–0.281] | **0.258** [0.240–0.278] | 0.270 | **0.248** [0.244–0.254] (vs 0.263 in its own dr60 runs) |
+| Stage CPU ms, nested (callback-only commit after each buffer) | 0.382 [0.372–0.406] | **0.365** [0.346–0.373] | 0.372 | **0.357** [0.355–0.383] (vs 0.370) |
+| Stage turns woken, headless / nested | 5.79 / 6.72 | 5.84 / 6.74 | 5.73 / 6.67 | **4.70 / 5.68** (readiness wakes 1.12 → 0.00) |
+| Stage system calls (strace, headless `--lean`) | 31.8 | **26.5** | 30.7 | **25.6** |
+
+System calls by kind (`measure/syscalls60-1126/`, `syscalls.sh`): ioctl 6.0 → 3.0 (the export's
+wait, handle-to-fd and two resets and the deadline → `SYNCOBJ_EVENTFD` and `SYNCOBJ_QUERY`),
+`epoll_ctl` 2.5 → 0.8 → 0.0, `close` 2.0 → 1.0. The rest of a frame's 25.6: `timerfd_settime` 11.4
+(the watchdog's deadline, two per blocking turn: next steps), `epoll_pwait` 4.0, `read` 3.1,
+`clock_gettime` 2.0, `ppoll` 1.1. Submit-to-complete p95 unchanged (0.9–1.0 ms); its p50 0.356 →
+0.391 ms headless in one binary, the export's three ioctls no longer between the execbuffer and
+`t_submitted`.
+
+**The 30 Hz lock-in (DR-62)** (`pacing_null`, the null host showing frames at once while idle, a
+full-screen window, 7.5 ms simulated GPU, buffers ready 1.5 ms after their commit; buffers presented
+in the last second of 4 s, three runs each): with the rules before (`LINCE_STAGE_CALLBACK_PHASE=late`)
+a client that skips one callback then draws on every done 3/30/30, a Firefox-like client 29/7/30,
+the same with two late frames at the start 30/31/30, with buffers ready at commit 30/26/30; with
+DR-62 57, 60, 59, 60. The Program's Firefox `--kiosk` rerun on ff5464fb is pending.
 
 **Wake coalescing (DR-59)** (`measure.sh programs-wakes`, 26 November 10:34–10:42, **quiet**;
 nested, a program with a callback-only commit after each buffer, `--lean`; `bins/stage-proof-dr58`
@@ -496,7 +528,7 @@ all GPU, never two in a row; GPU p50 3.69 ms, p99 9.27; Stage compose p50 0.41 m
 ### Uncommitted
 
 Nothing. The dormant titles' first piece is committed and inert: `text::raster::{TitleReq,
-ShapedTitle}`, `RasterRequest::titles` and `RasterDone::titles` (next steps, item 2). The 3D
+ShapedTitle}`, `RasterRequest::titles` and `RasterDone::titles` (next steps, item 3). The 3D
 workstream's DW-11 (9341ae95, agreed) gave `DrawList::build` a `stage_row` lookup (a Stage prim
 range drawn at a native row's stacking rank) and `Surfaces::alloc_slot`/`release_slot`.
 
@@ -538,8 +570,9 @@ range drawn at a native row's stacking rank) and `Surfaces::alloc_slot`/`release
      host/seat.rs, render's gpu/wsi.rs); not processing a frame fence by a wake when nothing waits
      for it is costly for the lead (DR-51 needs the submit-to-fence time; it would need
      calibrated GPU timestamps instead).
-   **Wake coalescing (DR-59) is done** (figures above). Next for a program frame, in order:
-   (a) **the frame fence's export** — counted (26 November, `INTEL_DEBUG=submit` and `strace -T`
+   **Wake coalescing (DR-59), the fence's export (DR-60) and the readiness wake (DR-61) are done**
+   (figures above). Left for a program frame: **(b) buffer objects**, below. The counts that led to
+   DR-60 and DR-61, for reference: (a) **the frame fence's export** — counted (26 November, `INTEL_DEBUG=submit` and `strace -T`
    on `bins/stage-proof-dr59 program --lean`, `prof/bo59b.err`, `prof/bo59t.strace`; strace's own
    cost inflates each call by several µs): per frame the Stage makes `I915_GEM_EXECBUFFER2` (p50
    93 µs under strace), then for the fence's sync file `SYNCOBJ_TIMELINE_WAIT` (14), `HANDLE_TO_FD`
@@ -552,9 +585,16 @@ range drawn at a native row's stacking rank) and `Surfaces::alloc_slot`/`release
    (staging 16 MiB, tables, atlas) — ANV on i915 makes every BO of the device resident each submit
    (bindless). The synthetic program's own execbuffer, 13 BOs, takes 81 µs against the Stage's 93:
    the count is about a tenth of the call, so sub-allocating ours into a few blocks (26 → about 16)
-   would save perhaps 10 µs; worth it after (a). (c) The program buffer's readiness wake (about one
-   a frame): a commit whose fence has already signalled could be taken at once, no `epoll` round.
-2. **Dormant cards' titles** (shell's DS-59 source, `Placements::summary_title`; the coordinator's
+   would save perhaps 10 µs; only if it stays simple. (c) The program buffer's readiness wake (about
+   one a frame) — DR-61.
+2. **The watchdog's deadline churn** (the coordinator's next item, 26 November): about 11
+   `timerfd_settime` a program frame on the Stage thread (DR-59's deadline armed when the loop wakes
+   and disarmed before it blocks, two per turn), the largest syscall cost left. A fired deadline that
+   finds the Stage blocked does nothing, so: arm only when the new deadline is earlier than the armed
+   one, or keep one absolute deadline and move it only when a unit outlives it. Measure syscalls per
+   program frame and wake-ups; keep the overrun records exact and the unit test catching a long unit.
+   Shell's `watchdog.rs` and the shared loop: ask main for the one-off with the exact lines.
+3. **Dormant cards' titles** (shell's DS-59 source, `Placements::summary_title`; the coordinator's
    item after the marks encoder). Design reached, not built (only the raster request types are
    in, inert: `text::raster::{TitleReq, ShapedTitle}`, `RasterRequest::titles`,
    `RasterDone::titles`):
@@ -575,16 +615,16 @@ range drawn at a native row's stacking rank) and `Surfaces::alloc_slot`/`release
    - text ensured at the view's `label_ctx` (and the ladder while gliding);
    - measure the encoder over 1,000 summary rows (a null-host test like `text_ensure_null`).
    Not proxy-stream glyphs: the proxy stream's index is the stacking rank (runs and cull).
-3. **Exact set eviction** (C6.2's least-recently-used by set): since DR-50 every distinct rest
+4. **Exact set eviction** (C6.2's least-recently-used by set): since DR-50 every distinct rest
    scale makes exact sets; once the six atlas pages are full a new size stays on the ladder or the
    curves.
-4. **A press scenario** (shell's proposal): `press` beside `key` and `wheel` in
+5. **A press scenario** (shell's proposal): `press` beside `key` and `wheel` in
    `proof/scenarios.rs`, the pointer on a card's centre, presses and releases at 10 Hz, 100 of
    them; three runs each headless and nested; `InputClass::Button`.
-5. A quiet live-text rerun: both holds of 26 November were not quiet (lince-next's compiles began
+6. A quiet live-text rerun: both holds of 26 November were not quiet (lince-next's compiles began
    before the lock). With the coordinator's capped build slice from 26 November the next hold
    should be quiet; record whether the cap was on.
-6. Then the older list: overlay planes' leftovers (a headless host with planes for the skipped-command
+7. Then the older list: overlay planes' leftovers (a headless host with planes for the skipped-command
    GPU path on lavapipe; overlay formats in dmabuf feedback; alpha buffers once host-drm sets the
    plane's blend mode to None); D6's zoom bucket in `WindowOutputs` (DR-48); the background fill;
    the clock items; the open list (Unsupported-buffer notice, thumb chains below 0.5×, 15 Hz
@@ -606,6 +646,16 @@ through `bash crates/stage/scripts/lavapipe.sh proof|test …` (under `tools/run
 
 ### Known issues
 
+- **Null suites that time real frames flake at a load of about 15** (26 November): `workspaces_null`,
+  `input_null`'s focus slide, `frames_null`'s occluded terminal and shell's watchdog unit test each
+  failed once and passed on rerun (`workspaces_null` fails as often with DR-62's switch off). The
+  guards run tests at idle priority, so a loaded machine can stall the Stage thread for 100 ms and
+  more (`pacing_null`'s trace showed a flip handled that late). `pacing_null` takes the best of three
+  runs for that reason; the others assume wall-clock timing a loaded machine breaks (shell's to look
+  at when it next touches them).
+- strace makes the `program` scenario with callback-only commits too slow to count (frames do not
+  grow with the run's length; nested, Content misses bring-up): `syscalls.sh` counts headless
+  `--lean` runs without them.
 - At 120 Hz and above, H1 misses 10–30 % on this GPU (figures above); cheaper frames, a raised GPU
   priority (CAP_SYS_NICE) or adaptive two-frame pipelining (+1 period of latency) are the options
   if the owner returns to it.

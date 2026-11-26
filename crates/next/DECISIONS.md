@@ -145,6 +145,27 @@ requirement needs it).
   random ops that apply), random undo back to the start, codec round trips and truncation, bit rot survived and
   reported, fallback to the previous snapshot, unknown ops skipped, slow syncs shorten the delay.
 
+- **J-25 — A placement moves to another workspace with `Stack`; what may not move is
+  `Scene::can_move`** (round 9, item 4; shell's "move item to workspace N"). `SceneOp::Stack {
+  pid, workspace, at }` naming another workspace moves the placement there, at the top, the bottom
+  or directly above a placement of the destination; its inverse puts it back in the old workspace
+  directly above the placement that was below it (at the bottom when none was), so an undo
+  restores the old stacking position. The op and its codec tag are the first round's. What is new
+  is what a user's move may not break, `Scene::can_move(pid, to)`, which the command asks before
+  it moves: a card an Area derives moves only to its Area's workspace; an Area with saved cards
+  stays with them (not yet: moving them together); a room's member stays in the room's
+  workspace; a placement in a reveal relation stays with its partner (moving a trigger and what it
+  reveals together is not done yet); a placement naming a material (`3d.material`) stays where
+  the material is; a light moves only to a workspace with room for it (8 lights, 2 with a
+  shadow). Groups are not a workspace's (`Group` has none): a grouped placement may move alone.
+  **The op itself does not refuse these** (deviation from checking everything in `apply`, J-11):
+  the scene does not hold these ties as invariants elsewhere (a card, a reveal or a material in
+  another workspace can be reached, from older files or other paths), so a refusing `Stack` would
+  make the inverse of a move that mended such a state fail — an undo or a journal replay must
+  always apply. Checks: scene tests (a move from the middle of a stacking order and its undo,
+  above a destination member only, each refusal of `can_move`, the op still applying and undoing
+  where `can_move` refuses; the random ops' inverses).
+
 ## The program (`crates/next`)
 
 - **J-22 — The user's changes to derived cards are saved, keyed by owner and row** (`05y` §3; the

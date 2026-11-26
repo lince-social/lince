@@ -686,6 +686,58 @@ impl Scene {
         }])
     }
 
+    /// Whether the user may move placement `pid` to another workspace, `to` (J-25): what it takes
+    /// with it must fit there, and nothing it is tied to stays behind — a card an Area derives
+    /// moves only where its Area is, an Area with saved cards stays with them, a room's member
+    /// stays in the room's workspace, a placement in a reveal relation stays with its partner, a
+    /// placement naming a material stays with it, and a light moves only where there is room for
+    /// it. The command that moves an item asks this first; `SceneOp::Stack` itself stays the
+    /// data's (it applies whatever the state, so that an undo or a replay always does).
+    pub fn can_move(&self, pid: Pid, to: Pid) -> Result<(), ApplyError> {
+        let p = self.placements.get(&pid).ok_or(ApplyError::Missing(Entity::Placement(pid)))?;
+        if let Content::Member { owner, .. } = p.content
+            && self.placements.get(&owner).is_some_and(|o| o.workspace != to)
+        {
+            return Err(ApplyError::Invalid("a card an Area derives stays in its Area's workspace"));
+        }
+        if self.members_of(pid).next().is_some() {
+            return Err(ApplyError::InUse(Entity::Placement(pid)));
+        }
+        if let Some(r) = p.room
+            && self.rooms.get(&r.room).is_some_and(|room| room.workspace != to)
+        {
+            return Err(ApplyError::Invalid("a room's member stays in the room's workspace"));
+        }
+        if let Visibility::Reveal { trigger, .. } = p.visibility
+            && self.placements.get(&trigger).is_some_and(|t| t.workspace != to)
+        {
+            return Err(ApplyError::Invalid("a placement moves with what reveals it"));
+        }
+        if self.revealed_by(pid).any(|r| r.workspace != to) {
+            return Err(ApplyError::Invalid("a placement moves with what it reveals"));
+        }
+        if let Some(Value::Pid(m)) = self.settings.get(&(pid, Text::from(crate::spatial::MATERIAL_KEY)))
+            && self.spatial_materials_workspace(*m) != Some(to)
+        {
+            return Err(ApplyError::Invalid("a material stays in its workspace"));
+        }
+        if let Some(crate::spatial::Spatial::Light(l)) = self.spatial.get(&pid) {
+            let there: Vec<&crate::spatial::LightSpec> = self.lights_of(to).map(|(_, l)| l).collect();
+            if there.len() >= crate::spatial::MAX_LIGHTS {
+                return Err(ApplyError::Invalid("a workspace keeps at most 8 lights"));
+            }
+            if l.shadow.is_some() && there.iter().filter(|o| o.shadow.is_some()).count() >= crate::spatial::MAX_SHADOWED {
+                return Err(ApplyError::Invalid("a workspace keeps at most 2 lights with a shadow"));
+            }
+        }
+        Ok(())
+    }
+
+    /// The workspace material `m` belongs to.
+    fn spatial_materials_workspace(&self, m: Pid) -> Option<Pid> {
+        self.materials.get(&m).map(|x| x.workspace)
+    }
+
     fn check_references(&self, group: Option<Pid>, room: Option<RoomMember>) -> Result<(), ApplyError> {
         if let Some(g) = group
             && !self.groups.contains_key(&g)
@@ -981,6 +1033,84 @@ mod tests {
         s.check().expect("invariants");
         undo(&mut s, inv);
         assert_eq!(s, before);
+    }
+
+    /// A placement moved to another workspace comes back to its old place in the old stacking
+    /// order with the undo; what it is tied to keeps the user from moving it (J-25), while the op
+    /// itself still applies (an undo or a replay never fails on it).
+    #[test]
+    fn a_move_to_another_workspace_keeps_what_ties_it() {
+        let mut s = Scene::new();
+        let (w1, w2) = (ws(&mut s, 1), ws(&mut s, 2));
+        let (a, b, c) = (card(&mut s, 10, w1), card(&mut s, 11, w1), card(&mut s, 12, w1));
+        let d = card(&mut s, 13, w2);
+        let before = s.clone();
+        // From the middle of its stacking order to the top of another's, and back.
+        let inv = s.apply(&SceneOp::Stack { pid: b, workspace: w2, at: ZAt::Top }).expect("move");
+        assert_eq!((s.workspaces[&w1].z_order.clone(), s.workspaces[&w2].z_order.clone()), (vec![a, c], vec![d, b]));
+        undo(&mut s, inv);
+        assert_eq!(s, before);
+        // Above a placement of the destination, never above one elsewhere.
+        assert_eq!(s.apply(&SceneOp::Stack { pid: b, workspace: w2, at: ZAt::Above(a) }), Err(ApplyError::BadStack(a)));
+        s.apply(&SceneOp::Stack { pid: b, workspace: w2, at: ZAt::Bottom }).expect("to the bottom");
+        assert_eq!(s.workspaces[&w2].z_order, [b, d]);
+        let mut s = before.clone();
+
+        // An Area's saved cards stay with it, and it with them.
+        let area = Pid(20);
+        let p = Placement::new(area, w1, Content::Area, WorldPos::ORIGIN, [400.0, 400.0]);
+        s.apply(&SceneOp::AddPlacement(Box::new(NewPlacement { placement: p, at: ZAt::Top, area: Some(Area::new(area)), settings: vec![] }))).expect("area");
+        let member = Pid(21);
+        let m = Placement::new(member, w1, Content::Member { owner: area, key: 7, record: "r".into() }, WorldPos::ORIGIN, [100.0, 40.0]);
+        s.apply(&SceneOp::AddPlacement(Box::new(NewPlacement { placement: m, at: ZAt::Top, area: None, settings: vec![] }))).expect("member");
+        assert!(matches!(s.can_move(member, w2), Err(ApplyError::Invalid(_))));
+        assert_eq!(s.can_move(area, w2), Err(ApplyError::InUse(Entity::Placement(area))));
+        let kept = s.clone();
+        let inv = s.apply(&SceneOp::Stack { pid: member, workspace: w2, at: ZAt::Top }).expect("the op is the data's");
+        assert!(s.can_move(member, w1).is_ok(), "back to its Area's workspace");
+        undo(&mut s, inv);
+        assert_eq!(s, kept);
+
+        // A room's member stays in the room's workspace.
+        s.apply(&SceneOp::AddRoom { room: Box::new(Room { pid: Pid(30), workspace: w1, name: "den".into(), home: WorldPos::ORIGIN, home_orient: IDENTITY, ambient: [1.0; 4], parent: None }), settings: vec![] }).expect("room");
+        s.apply(&SceneOp::SetPlacement { pid: a, value: PlacementValue::Room(Some(RoomMember { room: Pid(30), role: RoomRole::Content })) }).expect("in the room");
+        assert!(matches!(s.can_move(a, w2), Err(ApplyError::Invalid(_))));
+        s.apply(&SceneOp::SetPlacement { pid: a, value: PlacementValue::Room(None) }).expect("out of the room");
+
+        // What reveals a placement and what it reveals go together.
+        s.apply(&SceneOp::SetPlacement { pid: c, value: PlacementValue::Visibility(Visibility::Reveal { trigger: a, hide_ms: 500 }) }).expect("revealed by a");
+        assert!(matches!(s.can_move(c, w2), Err(ApplyError::Invalid(_))), "the revealed one alone");
+        assert!(matches!(s.can_move(a, w2), Err(ApplyError::Invalid(_))), "the trigger alone");
+        s.apply(&SceneOp::SetPlacement { pid: c, value: PlacementValue::Visibility(Visibility::Always) }).expect("shown always");
+
+        // A material belongs to its workspace.
+        let mat = Pid(40);
+        s.apply(&SceneOp::SetMaterial(Box::new(crate::spatial::MaterialSpec::new(mat, w1)))).expect("material");
+        s.apply(&SceneOp::Setting { pid: a, key: Text::from(crate::spatial::MATERIAL_KEY), value: Some(Value::Pid(mat)) }).expect("named");
+        assert!(matches!(s.can_move(a, w2), Err(ApplyError::Invalid(_))));
+        s.apply(&SceneOp::Setting { pid: a, key: Text::from(crate::spatial::MATERIAL_KEY), value: None }).expect("unnamed");
+        assert!(s.can_move(a, w2).is_ok(), "free to move now");
+
+        // A light moves only where there is room for it.
+        let lamp = |s: &mut Scene, n: u128, w: Pid, shadow: Option<u32>| {
+            let pid = Pid(n);
+            let p = Placement::new(pid, w, Content::Light, WorldPos::ORIGIN, [10.0, 10.0]);
+            s.apply(&SceneOp::AddPlacement(Box::new(NewPlacement { placement: p, at: ZAt::Top, area: None, settings: vec![] }))).expect("light");
+            s.apply(&SceneOp::SetSpatial { pid, spatial: Some(Box::new(crate::spatial::Spatial::Light(crate::spatial::LightSpec { shadow, ..Default::default() }))) }).expect("its record");
+            pid
+        };
+        for i in 0..crate::spatial::MAX_SHADOWED as u128 {
+            lamp(&mut s, 50 + i, w2, Some(512));
+        }
+        let shadowed = lamp(&mut s, 60, w1, Some(512));
+        assert!(matches!(s.can_move(shadowed, w2), Err(ApplyError::Invalid(_))), "a third shadow");
+        let plain = lamp(&mut s, 61, w1, None);
+        assert!(s.can_move(plain, w2).is_ok(), "room for a plain light");
+        for i in crate::spatial::MAX_SHADOWED as u128..crate::spatial::MAX_LIGHTS as u128 {
+            lamp(&mut s, 50 + i, w2, None);
+        }
+        assert!(matches!(s.can_move(plain, w2), Err(ApplyError::Invalid(_))), "a ninth light");
+        s.check().expect("invariants");
     }
 
     #[test]

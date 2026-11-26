@@ -59,7 +59,7 @@ impl<H: Host> Stage<H> {
         let pl = &self.shell.placements;
         let mut found: Vec<(i32, i32, ItemId)> = Vec::new();
         for &v in &out.views {
-            if self.is_strip(v) {
+            if self.is_strip(v) || self.shell.views[v as usize].preview {
                 continue;
             }
             let view = &self.shell.views[v as usize];

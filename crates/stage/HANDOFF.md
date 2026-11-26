@@ -105,6 +105,7 @@ Presses and the wheel go to it whatever native content covers it, no `Leave` goe
 | A resized figure's graph cards held in Dynamics (DS-69); a figure under views turned differently keeps its shape (DS-71); each output's own history of workspaces and `WORKSPACE_BACK` (DS-70); a gesture resize re-encodes the proxy stream | `stage/cards.rs` (`hold_resized`), `stage/input.rs` (`figure_scaling`), `shell/workspaces.rs` (`note_history`, `workspace_history`, `set_workspace_history`), `shell/select.rs` (`selected_resized`) | built, tested (`graph_null`, unit, `workspaces_null`, `cards_null`); DS-69–DS-71 |
 | The workspace switch and slide measured on the GPU (an ignored test) | `tests/slide_gpu.rs` (`measure_a_workspace_switch_and_a_slide`) | measured, DS-72 |
 | An element pinned to a program window (`ShellRequest::PinToWindow`, `Stage::pin_to_window`): placed against the window as it shows (pan, zoom, turn), inside the output, in the screen layer, at its own size; following it as it moves and resizes, hidden with it, dropped at its unmap with `PopupDismissed`; placed again only after a change that can move it (`pl_flags::ANCHORED` through `damage_row`, cameras, switches, slides, output sizes), before the next screen layer is composed — nothing per frame otherwise | `shell/screen.rs` (`pin_to_window`, `place_window_pins`, `window_on_screen`), hooks in `stage/input.rs` (`slide_centre`, `hold_back_camera`, `input_window_unmapped`), `shell/workspaces.rs`, `shell/recycle.rs`, `stage/mod.rs` (`damage_row`, the request, `StageCounters::window_pin_passes`) | built, tested (`tests/window_pins_null.rs`); Elements' notice on its window (EL-46) is theirs to send; DS-74 |
+| Live previews of workspaces in an element's rectangles (`ShellRequest::Preview`, `Stage::set_preview`): an overlay-kind view of the workspace fitted into the rectangle (whole content, 5 % margin; fitted again when its size changes), drawn over the element, following it once a turn, cut by its clip, asking Content for nothing, never hit; taken off while nothing of it shows and its view kept for the next | `shell/previews.rs`, `shell/view.rs` (`View::preview`), skips in `stage/input.rs`, `shell/screen.rs`, `shell/workspaces.rs`, `shell/traverse.rs`; the request in `stage/mod.rs` | built, tested (`tests/previews_null.rs`, `tests/preview_gpu.rs` on lavapipe and the GPU); measured (DS-76); drawn above the screen layer for now (the gap in DS-76); Overview's side is Elements' |
 
 **Content's one-off edit (round 4, routed by `main` while no shell agent runs; CC11 of
 `crates/components/PARITY-compositions.md`):** `AreaDef` gained `immunity: Immunity` (`None` by
@@ -129,7 +130,7 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   --test elements_null --test host_null --test cards_null --test graph_null --test overlay_null \
   --test keyboard_null --test surfaces_null --test images_null --test null_host --test latency_null \
   --test frames_null --test select_null --test program_input_null --test files_null \
-  --test workspaces_null --test tab_null --test camera3d_null --test window_pins_null \
+  --test workspaces_null --test tab_null --test camera3d_null --test window_pins_null --test previews_null \
   --test spatial_camera_null --test spatial_pick_null --test hidden_poses_null --test held_null \
   --test cursor_null
 ```
@@ -155,7 +156,8 @@ measuring lock (07 §4): `test -p lince-stage --test latency_null -- --ignored -
 DS-74; Elements makes the not-responding notice on its window with it). 1b. ~~The `CAMERA_*` keys
 taken while the keyboard focus is not a text-editing control~~ (done, DS-75: after `Tab` docks the
 camera at a card in 3D, `W` flies; a focused field keeps its `W`). 2. Overview's views into a
-rectangle (the strip's machinery), with the cost per preview at Overview's sizes. 3. A virtual clock
+rectangle (the strip's machinery), with the cost per preview at Overview's sizes (built, DS-76; left:
+its place in the stacking order, the split screen layer of DS-76's gap). 3. A virtual clock
 for the null Stage (a test-only clock source; `focus_with_follow`'s "on the way" sample first). 4.
 "Move item to workspace N" once the Program's scene operation lands (main says when). 5. A 3D strip
 during a slide (a hook in render's compose, agreed with render); the nested host's touch against

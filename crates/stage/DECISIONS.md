@@ -2166,6 +2166,48 @@ differently from what it says; **interim** something that stands in until a late
     no `W`; a field of the card focused types its own `W`; the field let go, `W` flies again; the
     first test's focused element now types `W` through a focused field).
 
+- **DS-76 — Overview's previews are views of rectangles: a workspace fitted into an element's
+  rectangle, drawn over it, asking Content for nothing** (main's queue, round 9; `05t` §8 "several
+  views of one scene", `05ac` §3; Elements' EL-27). `ShellRequest::Preview { item, key, slot,
+  rect, clip, workspace }`, `Stage::set_preview`; `shell::previews`.
+  - **The view.** The slide's strip machinery (DS-55) generalised: an ordinary view of a rectangle
+    of the output — the rectangle of node `slot` of the element as the element shows it, cut by
+    clip `clip` (a scrolled list's viewport) and by the output — showing `workspace` through a
+    camera that fits the workspace's whole content with a margin of 5 % a side, fitted when the
+    preview is first shown and when the rectangle's size changes; rows that move, move in it. The
+    part of the rectangle that shows keeps the fitted mapping, so a card scrolled half out shows
+    half its preview, not a smaller one. One visible list and one command list over the same
+    chunks and tables.
+  - **Placed once a turn while any exists** (as popups are): put on the output when its rectangle
+    shows, moved with the element, taken off while nothing of it shows (scrolled away, the element
+    hidden or removed); its view is kept for the next preview (`Previews::free`), as the strip's
+    is. Nothing runs while there is none. An output's resize fits and places them again at once.
+  - **Nothing built.** Its view asks Content for nothing (`View::preview`: its demand stays
+    hidden, so the coalesced demand is the other views'): rows are drawn as they are — built
+    content, summaries, the Stage's labelled boxes (DR-63), proxies — and opening Overview builds
+    nothing for the inactive workspaces. A change inside a previewed workspace damages only the
+    preview's rectangle (`damage_row` over the views that show the row).
+  - **Stacking and input.** A preview is an overlay-kind view listed above the output's other
+    views: it draws no background (the element's card shows around the content), no lookup of the
+    output's canvas takes it, and it is never hit — presses reach the element under it (Overview's
+    item buttons). Rows of a previewed workspace are not "shown" for the rest of the Stage:
+    `row_shown`, `output_of_workspace`, a row's view (`control_on_screen`, `view_of_row`), Tab's
+    order and the hit test skip previews. **Gap:** the element's own drawing over the rectangle
+    (its item buttons' look, a focus ring) and every element stacked above it (a tooltip, a menu,
+    a dialog) are drawn below the previews. The remedy keeps a preview at its element's place in
+    the stacking order: the screen layer split into the rows up to the element and the rows above
+    it, the previews between (a z-range on the overlay view, the shell's), with Overview's buttons
+    in an element above its list; proposed to main and Elements.
+  - **Not handled:** a spatial workspace previews flat (its rows as they lie on the canvas).
+  - Tests: `previews_null` (B fitted into the rectangle at 0.3, centred, its three cards drawn, on
+    top of the output's views, no demand for them, a press over it reaching the element; the
+    element moved and the preview with it; cut by a clip, the camera keeping the mapping; off while
+    the element hides and back; taken away, its view serving the next preview; gone with its
+    removed element; a workspace the Stage does not have refused); `preview_gpu` (the card fitted
+    over the element, the element in the margin, the preview moved and taken away; lavapipe with
+    GPU-assisted validation, then the GPU under the hang watcher); unit tests of the fit and of the
+    shown part's camera.
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

@@ -623,10 +623,10 @@ impl<H: Host> Stage<H> {
         view_point_with(view, &view.camera, pos)
     }
 
-    /// The topmost view of output `o` that shows the workspace of `row`.
+    /// The topmost view of output `o` that shows the workspace of `row` (not a preview of it).
     fn view_of_row(&self, o: usize, row: Row) -> Option<u32> {
         let ws = *self.shell.placements.workspace.get(row as usize)?;
-        self.outputs.get(o)?.views.iter().rev().copied().find(|&v| self.shell.views[v as usize].workspace == ws)
+        self.outputs.get(o)?.views.iter().rev().copied().find(|&v| self.shell.views[v as usize].workspace == ws && !self.shell.views[v as usize].preview)
     }
 
     /// An overlay view on `output` showing `workspace` (a screen layer: the bell, panels,
@@ -689,10 +689,11 @@ impl<H: Host> Stage<H> {
         if self.shell.switching.slide.is_some_and(|s| s.output == o) {
             return None;
         }
-        // Views top to bottom: an overlay that shows nothing at the point lets it through.
+        // Views top to bottom: an overlay that shows nothing at the point lets it through; a
+        // preview is never hit (DS-76): the element under it takes the press.
         for &v in out.views.iter().rev() {
             let view = &self.shell.views[v as usize];
-            if !view_contains(view, pos) {
+            if !view_contains(view, pos) || view.preview {
                 continue;
             }
             // The screen still shows the workspace this view left (C12.3, DS-54): a press acts on
@@ -3186,9 +3187,13 @@ impl<H: Host> Stage<H> {
             self.seat.deliveries = out;
             self.flush_deliveries();
         }
-        // The held graph card's newest target: one Hold per turn; popups follow their controls.
+        // The held graph card's newest target: one Hold per turn; popups follow their controls,
+        // previews their elements (DS-76).
         self.flush_hold();
         self.place_popups();
+        if !self.shell.previews.list.is_empty() {
+            self.place_previews();
+        }
         self.place_tooltips();
         self.place_highlight();
         if self.screen.files.open() {

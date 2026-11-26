@@ -1,0 +1,185 @@
+//! Live previews of workspaces in an element's rectangles (`ShellRequest::Preview`, DS-76) on a
+//! Stage with no GPU, as Overview's cards will use them: a view of the workspace fitted into the
+//! rectangle, drawn over the element where it shows the rectangle, following it, cut by its clip,
+//! asking Content for nothing, never hit, taken off while the element hides and put back, its view
+//! kept for the next preview. The test plays Content.
+
+use lince_stage::geom::IRect;
+use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
+use lince_stage::shell::placements::{Authority, Pose};
+use lince_stage::shell::workspaces::{WorkspacesCtl, WorkspacesProbe};
+use lince_stage::stage::PointerCtl;
+use lince_stage::stage::proto::StageCtl;
+use lince_wire::screen::{ScreenPin, Visible};
+use lince_wire::{ContentEnds, ItemId, ItemUpdate, Lod, PointerKind, PropPatch, ShellRequest, Txn, UiEvent, button};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+/// The ceiling of every wait on a condition: generous, because the machine is loaded (agents and
+/// the owner's desktop); a passing run never waits for it.
+const PATIENCE: Duration = Duration::from_secs(30);
+
+/// The preview's view: the canvas is view 0, the screen layer the pin makes view 1.
+const PREVIEW_VIEW: u32 = 2;
+
+/// An 800 × 480 output whose canvas shows workspace A, with an "overview" element of 600 × 400;
+/// workspace B, shown by no view, holds three cards of 200 × 100 whose boxes span 1,200 × 500
+/// units around the origin.
+fn start() -> (StageHandle, ContentEnds, ItemId, [ItemId; 3], u8) {
+    let (ends, content, dynamics) = lince_wire::channels().expect("channels");
+    std::mem::forget(dynamics);
+    let (stage, _grants, (overview, cards, b)) = spawn_null(NullStageConfig::default(), ends, |s| {
+        let a = s.add_workspace();
+        let b = s.add_workspace();
+        let v = s.add_view(0, a);
+        s.set_camera(v, [0.0, 0.0], 1.0);
+        let overview = s.add_item(a, Pose::flat(0.0, 0.0), [300.0, 200.0, 0.0], 0xFF20_2020, Authority::Authored).expect("overview");
+        let card = |s: &mut lince_stage::stage::Stage<_>, x: f64, y: f64| s.add_item(b, Pose::flat(x, y), [100.0, 50.0, 0.0], 0xFF40_6080, Authority::Authored).expect("card");
+        let cards = [card(s, -500.0, -200.0), card(s, 500.0, 200.0), card(s, 0.0, 0.0)];
+        (overview, cards, b)
+    })
+    .expect("stage");
+    (stage, content, overview, cards, b)
+}
+
+fn send(content: &mut ContentEnds, turn: u64, f: impl FnOnce(&mut Txn)) {
+    let mut txn = Box::new(Txn { turn, ..Default::default() });
+    f(&mut txn);
+    content.txn_tx.send(txn);
+    content.txn_tx.flush();
+}
+
+fn ws_probe(stage: &mut StageHandle) -> WorkspacesProbe {
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::Workspaces(WorkspacesCtl::Probe { reply: tx }));
+    rx.recv_timeout(PATIENCE).expect("the Stage answers")
+}
+
+/// Waits until `pred` holds of the views, naming them if it never does.
+fn until(stage: &mut StageHandle, what: &str, pred: impl Fn(&WorkspacesProbe) -> bool) -> WorkspacesProbe {
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        let p = ws_probe(stage);
+        if pred(&p) {
+            return p;
+        }
+        assert!(Instant::now() < deadline, "timed out: {what}: views {:?}, outputs {:?}", p.views, p.outputs);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+/// The preview's view is on the output with rectangle `target`.
+fn shows_at(p: &WorkspacesProbe, b: u8, target: IRect) -> bool {
+    p.outputs[0].contains(&PREVIEW_VIEW) && p.views.get(PREVIEW_VIEW as usize).is_some_and(|v| v.0 == b && v.1 == target)
+}
+
+#[test]
+fn a_preview_shows_a_workspace_fitted_into_an_elements_rectangle_and_follows_it() {
+    let (mut stage, mut content, overview, cards, b) = start();
+    // The element pinned at the centre of the output: its box (100, 40, 600, 400). Its preview of
+    // B in its rectangle (50, 50, 400, 200): on the output (150, 90) to (550, 290).
+    send(&mut content, 1, |t| {
+        t.shell.push(ShellRequest::Pin { item: overview, pin: Some(ScreenPin { anchor: [0.5, 0.5], offset: [0.0, 0.0], scale: 1.0 }) });
+        t.shell.push(ShellRequest::Preview { item: overview, key: 1, slot: 0, rect: [50.0, 50.0, 400.0, 200.0], clip: 0, workspace: Some(b) });
+    });
+    until(&mut stage, "the preview shows B in its rectangle", |p| shows_at(p, b, IRect::new(150, 90, 550, 290)));
+    // B's whole content fitted with a margin: min(400 / 1,200, 200 / 500) × 0.9 = 0.3, centred.
+    let deadline = Instant::now() + PATIENCE;
+    let probe = loop {
+        stage.send(StageCtl::Redraw { output: 0 });
+        let p = stage.probe(PREVIEW_VIEW).expect("probe");
+        if p.visible.len() == 3 {
+            break p;
+        }
+        assert!(Instant::now() < deadline, "the preview drew B's cards: {:?}", p.visible);
+        std::thread::sleep(Duration::from_millis(2));
+    };
+    assert_eq!(probe.centre, [0.0, 0.0]);
+    assert!((probe.zoom - 0.3).abs() < 1e-9, "{}", probe.zoom);
+    // Above the screen layer, on top of the output's views.
+    assert_eq!(ws_probe(&mut stage).outputs[0].last(), Some(&PREVIEW_VIEW));
+    // Nothing was built for it: Content heard no demand for B's cards.
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::HitProbe { item: overview, reply: tx });
+    rx.recv_timeout(PATIENCE).expect("probe");
+    let mut heard = Vec::new();
+    while let Some(e) = content.ui_rx.recv() {
+        heard.push(e);
+    }
+    assert!(!heard.iter().any(|e| matches!(e, UiEvent::Demand { item, level, .. } if cards.contains(item) && *level != Lod::Hidden)), "no demand for the previewed cards: {heard:?}");
+    // It never takes the pointer: a press over it reaches the element.
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        stage.send(StageCtl::Redraw { output: 0 });
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::HitProbe { item: overview, reply: tx });
+        if rx.recv_timeout(PATIENCE).expect("probe").flipped_turn[0] >= 1 {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the pin on screen");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    stage.send(StageCtl::Pointer { output: 0, pos: [350.0, 190.0], kind: PointerCtl::Press { button: button::LEFT } });
+    stage.send(StageCtl::Pointer { output: 0, pos: [350.0, 190.0], kind: PointerCtl::Release { button: button::LEFT } });
+    let deadline = Instant::now() + PATIENCE;
+    let mut pressed = None;
+    while pressed.is_none() {
+        while let Some(e) = content.ui_rx.recv() {
+            if let UiEvent::Pointer { item, kind: PointerKind::Press { .. }, .. } = e {
+                pressed = Some(item);
+            }
+        }
+        assert!(Instant::now() < deadline, "a press reached something");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(pressed, Some(overview), "the element under the preview took the press");
+    // The element moves to the top-left corner: the preview follows it.
+    send(&mut content, 2, |t| t.shell.push(ShellRequest::Pin { item: overview, pin: Some(ScreenPin { anchor: [0.0, 0.0], offset: [0.0, 0.0], scale: 1.0 }) }));
+    until(&mut stage, "the preview followed its element", |p| shows_at(p, b, IRect::new(50, 50, 450, 250)));
+    // A clip over the element's top 150 px cuts it: the part that shows keeps the fitted mapping.
+    let clip = lince_wire::slots::CLIP;
+    send(&mut content, 3, |t| {
+        t.items.push(ItemUpdate { item: overview, props: vec![PropPatch::AddClip { slot: clip, node: 0, rect: [0.0, 0.0, 600.0, 150.0], radii: [0.0; 4] }], ..Default::default() });
+        t.shell.push(ShellRequest::Preview { item: overview, key: 1, slot: 0, rect: [50.0, 50.0, 400.0, 200.0], clip, workspace: Some(b) });
+    });
+    until(&mut stage, "the preview cut by its clip", |p| shows_at(p, b, IRect::new(50, 50, 450, 150)));
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        let c = stage.probe(PREVIEW_VIEW).expect("probe").centre;
+        // The shown part's centre is 50 px above the whole rectangle's: 50 / 0.3 units.
+        if (c[0]).abs() < 1e-6 && (c[1] + 50.0 / 0.3).abs() < 1e-6 {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the camera kept its mapping: {c:?}");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    stage.stop().expect("clean stop");
+}
+
+#[test]
+fn a_preview_goes_with_its_element_and_its_view_serves_the_next() {
+    let (mut stage, mut content, overview, _cards, b) = start();
+    send(&mut content, 1, |t| {
+        t.shell.push(ShellRequest::Pin { item: overview, pin: Some(ScreenPin { anchor: [0.0, 0.0], offset: [0.0, 0.0], scale: 1.0 }) });
+        t.shell.push(ShellRequest::Preview { item: overview, key: 1, slot: 0, rect: [50.0, 50.0, 400.0, 200.0], clip: 0, workspace: Some(b) });
+    });
+    until(&mut stage, "shown", |p| shows_at(p, b, IRect::new(50, 50, 450, 250)));
+    // The element hides (Overview closed): the preview comes off; shown again, back on.
+    send(&mut content, 2, |t| t.shell.push(ShellRequest::Visible { item: overview, visible: Visible::Shown(false) }));
+    until(&mut stage, "off while its element is hidden", |p| !p.outputs[0].contains(&PREVIEW_VIEW));
+    send(&mut content, 3, |t| t.shell.push(ShellRequest::Visible { item: overview, visible: Visible::Shown(true) }));
+    until(&mut stage, "back on", |p| shows_at(p, b, IRect::new(50, 50, 450, 250)));
+    // Taken away by Content: off, its view kept; a second preview takes the same view.
+    send(&mut content, 4, |t| t.shell.push(ShellRequest::Preview { item: overview, key: 1, slot: 0, rect: [0.0; 4], clip: 0, workspace: None }));
+    let views = until(&mut stage, "taken away", |p| !p.outputs[0].contains(&PREVIEW_VIEW)).views.len();
+    send(&mut content, 5, |t| t.shell.push(ShellRequest::Preview { item: overview, key: 2, slot: 0, rect: [0.0, 0.0, 300.0, 120.0], clip: 0, workspace: Some(b) }));
+    let p = until(&mut stage, "the next preview in the kept view", |p| shows_at(p, b, IRect::new(0, 0, 300, 120)));
+    assert_eq!(p.views.len(), views, "no view was made for it");
+    // The element removed: its preview goes.
+    send(&mut content, 6, |t| t.shell.push(ShellRequest::Remove { items: vec![overview] }));
+    until(&mut stage, "gone with its element", |p| !p.outputs[0].contains(&PREVIEW_VIEW));
+    // A screen workspace or one the Stage does not have is refused.
+    send(&mut content, 7, |t| t.shell.push(ShellRequest::Preview { item: overview, key: 3, slot: 0, rect: [0.0, 0.0, 10.0, 10.0], clip: 0, workspace: Some(200) }));
+    let report = stage.stop().expect("clean stop");
+    assert!(report.counters.requests_ignored >= 1);
+}

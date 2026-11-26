@@ -382,6 +382,19 @@ pub enum ShellRequest {
     /// saved: the scene keeps no pin to a window. Nothing runs for a pin while its window and the
     /// views that show it stay still (stage DS-74).
     PinToWindow { item: ItemId, window: WindowId, anchor: [f32; 2], offset: [f32; 2] },
+    /// A live preview of canvas workspace `workspace` in the rectangle `rect` of inner slot `slot`
+    /// of element `item` (as a hit region names them), cut by clip slot `clip` (0: none):
+    /// Overview's card (`05ac` §3, `05t` §8). The Stage shows it with a view of the workspace
+    /// fitted into the rectangle (its whole content with a margin, fitted again when the
+    /// rectangle's size changes; rows that move, move in it), drawn over the element where the
+    /// element shows that rectangle, following it as it moves and scrolls, taken off while nothing
+    /// of it shows and while the element is hidden. Nothing is built for it: its view asks Content
+    /// for nothing (no `Demand`), so rows are drawn as they are (built content, summaries, the
+    /// Stage's labelled boxes). It never takes the pointer: presses reach the element under it.
+    /// `key` tells an element's previews apart; `workspace: None` takes that preview away; a
+    /// removed element's previews go. Refused for a workspace the Stage does not have or a screen
+    /// workspace (stage DS-76).
+    Preview { item: ItemId, key: u32, slot: u32, rect: [f32; 4], clip: u32, workspace: Option<u8> },
 }
 
 /// A font instance the Stage must learn about.

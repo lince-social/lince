@@ -170,7 +170,7 @@ impl<H: Host> Stage<H> {
     // ── screens and the work rectangle ──────────────────────────────────────────────────────
 
     /// The output's rectangle in logical px: the whole output, or its usable part.
-    fn screen_rect(&self, output: usize, rect: CoverRect) -> Option<[f32; 4]> {
+    pub(crate) fn screen_rect(&self, output: usize, rect: CoverRect) -> Option<[f32; 4]> {
         let d = &self.outputs.get(output)?.desc;
         let whole = [0.0, 0.0, d.width as f32 / d.scale.max(1e-3), d.height as f32 / d.scale.max(1e-3)];
         Some(match rect {
@@ -239,9 +239,9 @@ impl<H: Host> Stage<H> {
         self.follows_moved();
     }
 
-    /// The first output with a view of `workspace`.
+    /// The first output with a view of `workspace` (a preview of it does not count, DS-76).
     pub(crate) fn output_of_workspace(&self, workspace: u8) -> Option<usize> {
-        self.outputs.iter().position(|out| out.views.iter().any(|&v| self.shell.views[v as usize].workspace == workspace))
+        self.outputs.iter().position(|out| out.views.iter().any(|&v| self.shell.views[v as usize].workspace == workspace && !self.shell.views[v as usize].preview))
     }
 
     /// Whether `workspace` holds pinned elements (a screen workspace).
@@ -414,6 +414,7 @@ impl<H: Host> Stage<H> {
     /// again.
     pub(crate) fn screen_resized(&mut self, output: usize) {
         self.window_pins_moved();
+        self.previews_resized(output);
         let mut rows: Vec<Row> = self.screen.pins.keys().chain(self.screen.fills.keys()).copied().collect();
         rows.sort_unstable();
         rows.dedup();
@@ -830,6 +831,7 @@ impl<H: Host> Stage<H> {
     pub(crate) fn screen_forget(&mut self, row: Row, item: ItemId) -> Vec<Row> {
         self.close_file_picker(item);
         self.drop_window_pin(item);
+        self.drop_previews_of(item);
         self.screen.pins.remove(&row);
         self.screen.fills.remove(&row);
         self.screen.layers.remove(&row);
@@ -1048,7 +1050,7 @@ impl<H: Host> Stage<H> {
             hole = meet(hole, self.control_on_screen(o, h.anchor, node, rect)?)?;
         }
         let ws = self.shell.placements.workspace[row as usize];
-        let view = self.outputs.get(o)?.views.iter().rev().copied().find(|&v| self.shell.views[v as usize].workspace == ws)?;
+        let view = self.outputs.get(o)?.views.iter().rev().copied().find(|&v| self.shell.views[v as usize].workspace == ws && !self.shell.views[v as usize].preview)?;
         let v = &self.shell.views[view as usize];
         let k = v.px_per_logical.max(1e-3);
         let t = v.target;
@@ -1132,14 +1134,14 @@ impl<H: Host> Stage<H> {
 
     /// The control's box in the logical px of output `o`: through its node, its item and the view
     /// that shows it there.
-    fn control_on_screen(&self, o: usize, anchor: ItemId, slot: u32, rect: [f32; 4]) -> Option<[f32; 4]> {
+    pub(crate) fn control_on_screen(&self, o: usize, anchor: ItemId, slot: u32, rect: [f32; 4]) -> Option<[f32; 4]> {
         use crate::scene::nodes::apply;
         let row = self.item_row(anchor)?;
         let xf = if slot == 0 { None } else { self.nodes.composed(slot) };
         let to_item = |p: [f32; 2]| xf.as_ref().map_or(p, |x| apply(x, p));
         let r = self.shell.placements.root(row);
         let origin = [r.cell[0] as f64 * 64.0 + r.off[0] as f64, r.cell[1] as f64 * 64.0 + r.off[1] as f64];
-        let view = self.outputs.get(o)?.views.iter().rev().copied().find(|&v| self.shell.views[v as usize].workspace == self.shell.placements.workspace[row as usize])?;
+        let view = self.outputs.get(o)?.views.iter().rev().copied().find(|&v| self.shell.views[v as usize].workspace == self.shell.placements.workspace[row as usize] && !self.shell.views[v as usize].preview)?;
         let v = &self.shell.views[view as usize];
         let ppu = v.px_per_unit();
         let scale = f64::from(v.px_per_logical.max(1e-3));
@@ -1387,7 +1389,7 @@ impl<H: Host> Stage<H> {
     fn window_on_screen(&self, o: usize, wrow: Row) -> Option<[f32; 4]> {
         let pl = &self.shell.placements;
         let ws = pl.workspace[wrow as usize];
-        let view = self.outputs.get(o)?.views.iter().rev().copied().find(|&v| self.shell.views[v as usize].workspace == ws && !self.is_strip(v))?;
+        let view = self.outputs.get(o)?.views.iter().rev().copied().find(|&v| self.shell.views[v as usize].workspace == ws && !self.is_strip(v) && !self.shell.views[v as usize].preview)?;
         if self.is_spatial(view) {
             return None;
         }

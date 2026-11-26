@@ -436,9 +436,9 @@ impl<H: Host> Stage<H> {
         self.canvases_of(ws).first().map(|&v| self.shell.views[v as usize].camera).or_else(|| self.shell.workspaces.get(ws as usize).and_then(|w| w.camera)).unwrap_or_default()
     }
 
-    /// Whether some view shows the workspace of `row`.
+    /// Whether some view shows the workspace of `row` (a preview of it does not count, DS-76).
     pub(crate) fn row_shown(&self, row: Row) -> bool {
-        self.shell.placements.workspace.get(row as usize).and_then(|&w| self.shell.workspaces.get(w as usize)).is_some_and(|w| !w.shown_by.is_empty())
+        self.shell.placements.workspace.get(row as usize).and_then(|&w| self.shell.workspaces.get(w as usize)).is_some_and(|w| w.shown_by.iter().any(|&v| !self.shell.views[v as usize].preview))
     }
 
     /// Moves view `view` to workspace `ws`'s viewers; its visible set is recomputed by the next
@@ -809,7 +809,7 @@ impl<H: Host> Stage<H> {
 
     /// Workspace `ws` may have lost its last view: if it did while holding encoded streams, they
     /// are released [`HIDDEN_RELEASE_NS`] from now unless a view comes back first.
-    fn note_unshown(&mut self, ws: u8) {
+    pub(crate) fn note_unshown(&mut self, ws: u8) {
         let Some(w) = self.shell.workspaces.get(ws as usize) else {
             return;
         };

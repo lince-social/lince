@@ -1924,6 +1924,7 @@ impl<H: Host> Stage<H> {
                 ShellRequest::CloseWindows { windows } => self.close_windows(&windows),
                 ShellRequest::Gate { allow } => self.set_gate(allow),
                 ShellRequest::PinToWindow { item, window, anchor, offset } => self.pin_to_window(item, window, anchor, offset),
+                ShellRequest::Preview { item, key, slot, rect, clip, workspace } => self.set_preview(item, key, slot, rect, clip, workspace),
                 ShellRequest::Command { command } => {
                     if !self.run_command(command) {
                         self.counters.requests_ignored += 1;

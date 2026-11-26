@@ -9,6 +9,7 @@ pub(crate) mod declare;
 pub mod files;
 pub(crate) mod frames;
 pub mod placements;
+pub(crate) mod previews;
 pub(crate) mod recycle;
 pub(crate) mod remove;
 pub(crate) mod saved;
@@ -161,6 +162,8 @@ pub struct Shell {
     /// Rows of Dynamics bodies whose cards went, with their item, given back once Dynamics says no
     /// snapshot names them any more (`DynEvent::Removed`, DS-67).
     pub(crate) awaiting_removal: Vec<(Row, u32)>,
+    /// Live previews of workspaces in elements' rectangles, and the views kept for them (DS-76).
+    pub(crate) previews: previews::Previews,
 }
 
 impl Shell {

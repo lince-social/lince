@@ -192,6 +192,10 @@ pub struct View {
     pub live_bias: f32,
     /// Half-octave of the device scale at which the ladder sets were last ensured.
     pub ladder_key: Option<i32>,
+    /// A live preview of its workspace in a rectangle of the output (`ShellRequest::Preview`,
+    /// DS-76): an overlay-kind view with a camera of its own that asks Content for nothing (no
+    /// demand: rows are drawn as they are) and is never hit.
+    pub preview: bool,
 }
 
 impl View {
@@ -223,6 +227,7 @@ impl View {
             drawn_camera: None,
             live_bias: 1.0,
             ladder_key: None,
+            preview: false,
         }
     }
 
@@ -382,7 +387,9 @@ impl View {
             let lod = classify(prev, s_w, s_h, e, f & pl_flags::HIDDEN != 0, f & pl_flags::MUST_BE_LIVE != 0, self.live_bias);
             self.level[i] = lod as u8;
             let prev_demand = Lod::from_u8(self.demand[i]);
-            let mut want = demand(prev_demand, lod, e);
+            // A preview asks for nothing (DS-76): its demand stays hidden, so Content builds
+            // nothing for it and the coalesced demand is the other views'.
+            let mut want = if self.preview { Lod::Hidden } else { demand(prev_demand, lod, e) };
             // A row its layout is moving (GLIDE: physics or a spring, until it has been still for
             // 150 ms) or one just outside the core is not promoted to Live: it asks for its
             // summary meanwhile, and is promoted when it settles in view.

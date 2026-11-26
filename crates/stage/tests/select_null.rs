@@ -675,3 +675,50 @@ fn resizing_one_element_of_a_selection_resizes_the_figure_as_a_whole() {
     assert!(matches!(batch.ops.as_slice(), [SceneOp::SetPlacement { pid: PA, value: PlacementValue::Natural(n) }, SceneOp::SetPlacement { pid: PA, value: PlacementValue::Pos(_) }] if *n == [250.0, 100.0]), "{batch:?}");
     stage.stop().expect("clean stop");
 }
+
+#[test]
+fn the_tutorials_gate_lets_only_listed_elements_navigation_and_the_canvas_take_presses() {
+    let (mut stage, mut content, [a, b, toolbar], _rx) = start();
+    let pressed = |stage: &mut StageHandle, content: &mut ContentEnds, pos: [f64; 2]| -> Vec<ItemId> {
+        click(stage, button::LEFT, pos);
+        barrier(stage, content).iter().filter_map(|e| if let UiEvent::Pointer { item, kind: PointerKind::Press { .. }, .. } = e { Some(*item) } else { None }).collect()
+    };
+    // B has the keyboard; the gate lists A whole and the toolbar's button only.
+    stage.send(StageCtl::Focus { item: b });
+    let before = txns(&stage);
+    send(&mut content, 2, |t| t.shell.push(ShellRequest::Gate { allow: Some(vec![(a, None), (toolbar, Some(NodeRef(30)))]) }));
+    applied(&mut stage, &mut content, before);
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::HitProbe { item: b, reply: tx });
+    assert_eq!(rx.recv_timeout(PATIENCE).expect("probe").focus_item, None, "focus moved off the unlisted element");
+    assert_eq!(pressed(&mut stage, &mut content, [470.0, 240.0]), Vec::<ItemId>::new(), "B's button is swallowed");
+    assert_eq!(pressed(&mut stage, &mut content, [550.0, 270.0]), Vec::<ItemId>::new(), "and its body");
+    assert_eq!(pressed(&mut stage, &mut content, [170.0, 240.0]), vec![a], "A takes its press");
+    assert_eq!(pressed(&mut stage, &mut content, [60.0, 25.0]), vec![toolbar], "the toolbar's listed button");
+    // A `Ctrl` + right click on B selects nothing.
+    stage.send(StageCtl::Modifiers { mods: Mods(Mods::CTRL) });
+    click(&mut stage, button::RIGHT, [550.0, 270.0]);
+    stage.send(StageCtl::Modifiers { mods: Mods(0) });
+    assert!(!barrier(&mut stage, &mut content).iter().any(|e| matches!(e, UiEvent::Selection { .. })), "no selection of an unlisted element");
+    // A control of B that only navigates stays usable.
+    let before = txns(&stage);
+    send(&mut content, 3, |t| t.items.push(ItemUpdate { item: b, hit: Some(Arc::new(HitMap::new(vec![HitRegion::rect([0.0, 0.0, 200.0, 100.0], NodeRef(20), 1, hit_flags::DRAG, CursorShape::Default), HitRegion::rect([10.0, 40.0, 20.0, 20.0], NodeRef(21), 1, hit_flags::CLICK | hit_flags::NAVIGATE, CursorShape::Pointer)]))), ..Default::default() }));
+    applied(&mut stage, &mut content, before);
+    let deadline = Instant::now() + PATIENCE;
+    while pressed(&mut stage, &mut content, [470.0, 240.0]) != vec![b] {
+        assert!(Instant::now() < deadline, "the navigating control takes its press once its map is shown");
+        stage.send(StageCtl::Redraw { output: 0 });
+    }
+    // The canvas still pans.
+    stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 400.0], kind: PointerCtl::Press { button: button::LEFT } });
+    stage.send(StageCtl::Pointer { output: 0, pos: [380.0, 400.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer { output: 0, pos: [380.0, 400.0], kind: PointerCtl::Release { button: button::LEFT } });
+    barrier(&mut stage, &mut content);
+    assert_eq!(stage.probe(0).expect("view").centre, [20.0, 0.0], "panned");
+    // Lifted: B takes presses everywhere again.
+    let before = txns(&stage);
+    send(&mut content, 4, |t| t.shell.push(ShellRequest::Gate { allow: None }));
+    applied(&mut stage, &mut content, before);
+    assert_eq!(pressed(&mut stage, &mut content, [550.0, 270.0]), vec![b], "B's body takes its press again");
+    stage.stop().expect("clean stop");
+}

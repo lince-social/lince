@@ -343,6 +343,13 @@ pub enum ShellRequest {
     /// windows of `UiEvent::DeleteRequest`): each program is asked to close; it may ask to save
     /// first, and its window goes when it unmaps. An unmapped window is ignored (stage DS-48).
     CloseWindows { windows: Vec<WindowId> },
+    /// The tutorial's Assisted gating (TU26–TU28; stage DS-52). While `Some`, only these elements
+    /// take presses — a listed element with a node only on that node — and anywhere a region
+    /// flagged [`crate::hit_flags::NAVIGATE`], a scroller, a pan of the canvas, a zoom and program
+    /// windows; everything else is swallowed whole (no press, no gesture, no selection). Keyboard
+    /// focus on an unlisted element is cleared, and the selection keeps only listed elements.
+    /// `None` lifts it.
+    Gate { allow: Option<Vec<(ItemId, Option<crate::hit::NodeRef>)>> },
 }
 
 /// A font instance the Stage must learn about.

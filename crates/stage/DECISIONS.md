@@ -1570,6 +1570,30 @@ differently from what it says; **interim** something that stands in until a late
     scaled by 1.25 in size and in distance from that edge; Content hears B's size at most twice;
     one saved batch).
 
+- **DS-52 — The tutorial's gate: while a lesson's step waits, only what it lists takes presses**
+  (TU26–TU28, Elements' proposal through the coordinator; `ShellRequest::Gate { allow }`,
+  `hit_flags::NAVIGATE`). Elements decides when the gate holds and what it lists (TU28: on the
+  practice workspace, the target found once, Assisted). While it holds:
+  - **What takes a press.** A listed element, whole, or only on its node when one is listed. On
+    any element, a region flagged `NAVIGATE` (an action that only navigates: the camera, a zoom,
+    opening edit mode or its tabs, following a link). A pan of the canvas. A program window's own
+    input ("other windows" stay usable).
+  - **Swallowed.** Everything else, whole, before any side effect: no press to Content, no grab,
+    no move, resize or selection, and no popup closed. The rule covers mouse presses, touch points
+    going down and tablet tips. A wheel over a `WHEEL` region obeys the same rule; scrollers and
+    the canvas zoom navigate and stay.
+  - **Keyboard and selection.** Setting the gate clears keyboard focus on an unlisted element;
+    the selection keeps only listed elements and windows. Tab inside elements is Content's
+    (`Handlers::navigates`, and it knows the gate it sent). The Stage has no `Tab` traversal
+    between elements yet, so "Tab visits only listed elements" is Content's order alone for now.
+  - **Reading.** `NAVIGATE` counts on any element, not only listed ones: TU26 keeps navigation
+    usable across the canvas and its pinned controls. Mod + drag and `Ctrl` + right on unlisted
+    elements are swallowed (not navigation).
+  - Test: `select_null` (the focus leaves an unlisted card; its button and body are swallowed; a
+    listed card takes its press, the toolbar only on its listed button; a `Ctrl` + right click on
+    the unlisted card selects nothing; a `NAVIGATE` control on it works; the canvas pans; lifted,
+    the card takes presses again).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

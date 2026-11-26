@@ -1134,6 +1134,30 @@ impl<H: Host> Stage<H> {
         (local[0] >= 0.0 && local[1] >= 0.0 && local[0] <= 2.0 * h[0] && local[1] <= 2.0 * h[1]).then_some(Hit::Window { view, world, row, window, local })
     }
 
+    /// Whether the tutorial's gate lets a press with gesture `g` reach what `hit` found (TU26,
+    /// DS-52): everything with no gate; with one, a listed element (only its node, when one is
+    /// listed), a region flagged `NAVIGATE` on any element, a pan of the canvas, and a program
+    /// window's own input.
+    pub(crate) fn gate_allows(&self, hit: &Hit, g: Gesture) -> bool {
+        let Some(allow) = &self.screen.gate else {
+            return true;
+        };
+        match *hit {
+            Hit::Window { .. } => g == Gesture::Content,
+            Hit::Background { .. } => g == Gesture::Pan,
+            Hit::Item { item, region, .. } => {
+                if g == Gesture::Content && region.is_some_and(|r| r.2 & hit_flags::NAVIGATE != 0) {
+                    return true;
+                }
+                match allow.iter().find(|(i, _)| *i == item) {
+                    Some((_, None)) => true,
+                    Some((_, Some(node))) => g == Gesture::Content && region.is_some_and(|r| r.0 == *node),
+                    None => false,
+                }
+            }
+        }
+    }
+
     /// Where an absolute motion to `pos` puts the pointer under the constraint of the window that
     /// has it (DS-40): `None` under a lock (the cursor stays where it is), the nearest point of the
     /// region under a confinement, else `pos`. O(1): that window's constraint only.
@@ -1656,7 +1680,8 @@ impl<H: Host> Stage<H> {
             TouchPhase::Down => {
                 let at = match self.hit_displayed(o, pos) {
                     Some(Hit::Window { window, .. }) => TouchAt::Window(window),
-                    Some(Hit::Item { item, region: Some((node, bind_gen, ..)), .. }) => TouchAt::Native { item, node, bind_gen },
+                    // The tutorial's gate (DS-52).
+                    Some(h @ Hit::Item { item, region: Some((node, bind_gen, ..)), .. }) if self.gate_allows(&h, Gesture::Content) => TouchAt::Native { item, node, bind_gen },
                     _ => TouchAt::Nothing,
                 };
                 self.seat.touches.retain(|(t, _)| *t != id);
@@ -1884,6 +1909,25 @@ impl<H: Host> Stage<H> {
         let Some(hit) = self.confined_hit(o, pos).or_else(|| self.hit_displayed(o, pos)) else {
             return;
         };
+        let view = hit.view();
+        let ppu = self.shell.views[view as usize].px_per_unit() as f32;
+        let under = match hit {
+            Hit::Background { .. } => Under::Background,
+            Hit::Item { row, local, .. } | Hit::Window { row, local, .. } => {
+                let h = self.shell.placements.half_ext[row as usize];
+                let s = self.shell.placements.resolved[row as usize].scale;
+                // A region that takes presses, text or focus is a control: it keeps its press in
+                // edit mode (DS-29).
+                let control = matches!(hit, Hit::Item { region: Some((_, _, flags, ..)), .. } if flags & (hit_flags::CLICK | hit_flags::TEXT | hit_flags::FOCUSABLE) != 0);
+                Under::Item { size: [2.0 * h[0], 2.0 * h[1]], at: local, units_per_px: 1.0 / (ppu * s).max(1e-6), tiled: false, window: matches!(hit, Hit::Window { .. }), control }
+            }
+        };
+        let g = gesture::decide(self.seat.mode, btn, self.seat.mods, under);
+        // The tutorial's gate swallows a press on what it does not list, whole (DS-52).
+        if !self.gate_allows(&hit, g) {
+            self.counters.inputs_dropped += 1;
+            return;
+        }
         // A press on a picker's PICK control waits for its release (DS-42); any other press ends it.
         let pick = match hit {
             Hit::Item { item, region: Some((node, _, flags, ..)), .. } if btn == button::LEFT => Some((item, node, flags)),
@@ -1899,20 +1943,6 @@ impl<H: Host> Stage<H> {
         };
         self.press_dismisses_popups(hit_item);
         self.tooltips_pressed();
-        let view = hit.view();
-        let ppu = self.shell.views[view as usize].px_per_unit() as f32;
-        let under = match hit {
-            Hit::Background { .. } => Under::Background,
-            Hit::Item { row, local, .. } | Hit::Window { row, local, .. } => {
-                let h = self.shell.placements.half_ext[row as usize];
-                let s = self.shell.placements.resolved[row as usize].scale;
-                // A region that takes presses, text or focus is a control: it keeps its press in
-                // edit mode (DS-29).
-                let control = matches!(hit, Hit::Item { region: Some((_, _, flags, ..)), .. } if flags & (hit_flags::CLICK | hit_flags::TEXT | hit_flags::FOCUSABLE) != 0);
-                Under::Item { size: [2.0 * h[0], 2.0 * h[1]], at: local, units_per_px: 1.0 / (ppu * s).max(1e-6), tiled: false, window: matches!(hit, Hit::Window { .. }), control }
-            }
-        };
-        let g = gesture::decide(self.seat.mode, btn, self.seat.mods, under);
         // What the press does to the selection (`05al` §1, DS-35), before its gesture starts.
         self.seat.press_at = pos;
         let pressed_row = match hit {
@@ -2165,7 +2195,12 @@ impl<H: Host> Stage<H> {
                     // At the end it stops; it never turns into a zoom.
                     return;
                 }
-                Some(Hit::Item { item, region: Some((node, bind_gen, flags, q, _, _)), .. }) if flags & hit_flags::WHEEL != 0 => {
+                Some(h @ Hit::Item { item, region: Some((node, bind_gen, flags, q, _, _)), .. }) if flags & hit_flags::WHEEL != 0 => {
+                    // The tutorial's gate: only where a press would reach (DS-52); scrollers and the
+                    // zoom navigate and stay.
+                    if !self.gate_allows(&h, Gesture::Content) {
+                        return;
+                    }
                     // A region that asked for the wheel: to Content, ordered like a press.
                     self.input_seq += 1;
                     let seq = self.input_seq;
@@ -3112,7 +3147,8 @@ impl<H: Host> Stage<H> {
         if tip == Some(true) && state.down.is_none() {
             let (at, samples, slot) = match self.hit_displayed(o, pos) {
                 Some(Hit::Window { window, .. }) => (TouchAt::Window(window), false, 0),
-                Some(Hit::Item { item, region: Some((node, bind_gen, flags, _, _, slot)), .. }) => (TouchAt::Native { item, node, bind_gen }, flags & hit_flags::WANTS_SAMPLES != 0, slot),
+                // The tutorial's gate (DS-52).
+                Some(h @ Hit::Item { item, region: Some((node, bind_gen, flags, _, _, slot)), .. }) if self.gate_allows(&h, Gesture::Content) => (TouchAt::Native { item, node, bind_gen }, flags & hit_flags::WANTS_SAMPLES != 0, slot),
                 _ => (TouchAt::Nothing, false, 0),
             };
             self.seat.tools[k].1 = ToolState { down: Some(at), samples, slot };

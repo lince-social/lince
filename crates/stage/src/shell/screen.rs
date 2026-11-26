@@ -108,6 +108,9 @@ pub(crate) struct Screen {
     /// Pinned elements whose box the Stage clamped to the usable rectangle (DS-46): their own
     /// size and the size the Stage gave them, item units.
     clamped: HashMap<Row, ([f32; 2], [f32; 2])>,
+    /// The tutorial's gate (`ShellRequest::Gate`, TU26; DS-52): the elements that take presses,
+    /// each with the one node it takes them on, if any.
+    pub gate: Option<Vec<(ItemId, Option<NodeRef>)>>,
 }
 
 /// The intersection of two rectangles (x, y, w, h), when they overlap.
@@ -687,6 +690,39 @@ impl<H: Host> Stage<H> {
                 back = Target::None;
             }
             self.set_focus(back, false);
+        }
+    }
+
+    /// `ShellRequest::Gate` (TU26–TU28, DS-52): while `Some`, only the listed elements take presses
+    /// (and anywhere `NAVIGATE` regions, scrollers, pans, zooms and program windows); keyboard focus
+    /// on an unlisted element is cleared, and the selection keeps only listed elements and windows.
+    /// `None` lifts it.
+    pub fn set_gate(&mut self, allow: Option<Vec<(ItemId, Option<NodeRef>)>>) {
+        let listed: Option<Vec<ItemId>> = allow.as_ref().map(|a| a.iter().map(|(i, _)| *i).collect());
+        self.screen.gate = allow;
+        let Some(listed) = listed else {
+            return;
+        };
+        if let Target::Native(item) = self.seat.router.focus()
+            && !listed.contains(&item)
+        {
+            self.set_focus(Target::None, false);
+        }
+        let pl = &self.shell.placements;
+        let keep: Vec<Row> = self
+            .seat
+            .selection
+            .rows()
+            .iter()
+            .copied()
+            .filter(|&r| match pl.content.get(r as usize) {
+                Some(ContentRef::Native(i)) => listed.contains(i),
+                Some(ContentRef::Window(_)) => true,
+                _ => false,
+            })
+            .collect();
+        if keep.len() != self.seat.selection.rows().len() && self.set_selected(&keep) {
+            self.selection_changed();
         }
     }
 

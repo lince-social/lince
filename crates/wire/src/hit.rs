@@ -56,6 +56,10 @@ pub mod hit_flags {
     /// a click on it, while the picker's session is open, lets the picker's choice through
     /// (`ShellRequest::FilePicked`, stage DS-42). Honoured on a picker element only.
     pub const PICK: u32 = 16384;
+    /// A control whose action only navigates — the camera, a zoom, opening edit mode or one of its
+    /// tabs, following a link (`Handlers::navigates`): it stays usable on any element while the
+    /// tutorial gates the rest (`ShellRequest::Gate`, TU26; stage DS-52).
+    pub const NAVIGATE: u32 = 32768;
 }
 
 /// How a [`hit_flags::VALUE`] region's value follows the pointer, published in the region's hit

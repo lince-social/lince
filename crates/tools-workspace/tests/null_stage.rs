@@ -204,7 +204,8 @@ fn the_toolbar_is_grabbed_between_its_controls_in_edit_mode_and_passes_presses_t
     })
     .expect("the null host starts");
     let pressed: Arc<Mutex<u32>> = Arc::default();
-    let heard: Arc<Mutex<(Vec<bool>, Vec<Vec<ItemId>>)>> = Arc::default();
+    type Heard = Arc<Mutex<(Vec<bool>, Vec<Vec<ItemId>>)>>;
+    let heard: Heard = Arc::default();
     let (p, h) = (pressed.clone(), heard.clone());
     let content = std::thread::spawn(move || {
         let mut c = Content::new(grants, fonts).expect("content");

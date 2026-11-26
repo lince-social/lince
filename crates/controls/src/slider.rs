@@ -92,7 +92,7 @@ impl SliderDef {
     /// [`MAX_STEPS`] equal ones, so the thumb stops where the value can be; else 0 (continuous).
     pub fn drag_steps(&self) -> u32 {
         let n = (self.end - self.start) / self.step;
-        if n.is_finite() && n >= 1.0 && n <= MAX_STEPS && (n - n.round()).abs() < 1e-6 { n.round() as u32 } else { 0 }
+        if n.is_finite() && (1.0..=MAX_STEPS).contains(&n) && (n - n.round()).abs() < 1e-6 { n.round() as u32 } else { 0 }
     }
 }
 

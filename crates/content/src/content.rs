@@ -361,6 +361,8 @@ impl Content {
             UiEvent::FileRefused { item, reason } => self.w.file_refused(item, reason),
             // Where a drag out of the canvas ended (stage DS-43).
             UiEvent::DragOutEnded { item, dropped } => self.w.drag_out_ended(item, dropped),
+            // Released over a program, which finished with it: a move removes what moved (DS-65).
+            UiEvent::DragOutFinished { item, action } => self.w.drag_out_finished(item, action),
             UiEvent::Stop => self.stop = true,
             _ => {}
         }

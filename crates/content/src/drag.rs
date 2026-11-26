@@ -5,15 +5,19 @@
 //! has travelled 5 px (`01`: "content drags start after 5 px"), Content builds the offer — only
 //! then — and asks the Stage ([`ShellRequest::DragOut`]); the Stage honours it while it still
 //! holds the press's grab, ends the press for Content as a `Cancel`, and lets the pointer drive
-//! the drag over programs as it drives theirs. Where the drag ended comes back
-//! (`UiEvent::DragOutEnded`): the control hears it ([`DragEnd`]), and a drag that ended on the
-//! canvas is a native drop every tool hears ([`ShellEvent::Dropped`]): the element under the
-//! release, or the canvas at a world point. A file goes as its grant's source; only the Program
-//! turns it into a `file://` URI, on a drop onto a program, and the path never comes back.
+//! the drag over programs as it drives theirs. How the drag ended comes back, once: cancelled,
+//! refused or dropped on the canvas (`UiEvent::DragOutEnded`), or released over a program window
+//! that then finished with it (`UiEvent::DragOutFinished`, stage DS-65). The control hears it
+//! ([`DragEnd`]): a program that took the content away ([`DragEnd::Moved`], only when the offer
+//! allowed it, [`DragOffer::moving`]) leaves the control to remove what it offered, as at a move's
+//! end. A drag that ended on the canvas is a native drop every tool hears
+//! ([`ShellEvent::Dropped`]): the element under the release, or the canvas at a world point. A
+//! file goes as its grant's source; only the Program turns it into a `file://` URI, on a drop onto
+//! a program, and the path never comes back.
 
 use crate::rows::NodeIdx;
 use crate::world::{ShellEvent, World};
-use lince_wire::{DragActions, DragBytes, DragData, DropAt, ItemId, NodeRef, ShellRequest};
+use lince_wire::{DragActions, DragBytes, DragData, DropAction, DropAt, ItemId, NodeRef, ShellRequest};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -50,6 +54,13 @@ impl DragOffer {
         DragOffer { data: vec![DragData { mime: mime.into(), data: DragBytes::Bytes(bytes) }], actions: DragActions { copy: true, move_: false } }
     }
 
+    /// This offer, which a program may also take away (`DragActions::move_`): the control's
+    /// [`DragEndFn`] then hears [`DragEnd::Moved`] and removes what it offered.
+    pub fn moving(mut self) -> DragOffer {
+        self.actions.move_ = true;
+        self
+    }
+
     /// This offer and `other`'s kinds of data too (a card as text and as a file).
     pub fn and(mut self, other: DragOffer) -> DragOffer {
         self.data.extend(other.data);
@@ -70,11 +81,16 @@ impl DragOffer {
 /// Builds what control `node` is dragged as, when its drag begins; `None`: not now.
 pub type DragOutFn = Rc<dyn Fn(&mut World, NodeIdx) -> Option<DragOffer>>;
 
-/// Where a drag out of a control ended.
+/// How a drag out of a control ended.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum DragEnd {
-    /// Over a program (it took the data or refused it), or cancelled.
-    Elsewhere,
+    /// Nothing was taken: cancelled, refused, or the program it was released over gave it up.
+    Cancelled,
+    /// The program it was released over took a copy.
+    Copied,
+    /// The program it was released over took it away, which the offer allowed
+    /// ([`DragOffer::moving`]): the control removes what it offered, as at a move's end.
+    Moved,
     /// On the canvas: a native drop, at the element under the release or at a world point.
     Canvas(DropAt),
 }
@@ -88,8 +104,8 @@ pub struct Drags {
     /// (item, control, where the travel is counted from in the item's space: the press's point
     /// when its region lies in the item's own space, else the first motion's).
     press: Option<(ItemId, NodeIdx, Option<[f32; 2]>)>,
-    /// (item, control, what was offered), until the Stage says it ended.
-    active: Option<(ItemId, NodeIdx, Vec<DragData>)>,
+    /// (item, control, what was offered, what a target may do), until the Stage says it ended.
+    active: Option<(ItemId, NodeIdx, Vec<DragData>, DragActions)>,
 }
 
 impl Drags {
@@ -149,7 +165,7 @@ impl World {
         let Some(offer) = f(self, n).filter(|o| !o.data.is_empty()) else {
             return;
         };
-        self.drags.active = Some((item, n, offer.data.clone()));
+        self.drags.active = Some((item, n, offer.data.clone(), offer.actions));
         self.shell.push(ShellRequest::DragOut { item, node: NodeRef(n), offer: offer.data, actions: offer.actions });
     }
 
@@ -158,25 +174,52 @@ impl World {
         self.drags.press = None;
     }
 
-    /// The drag out of `item` ended (`UiEvent::DragOutEnded`): its control hears where, and a
-    /// drop on the canvas is a native drop every tool hears.
+    /// The drag out of `item` ended (`UiEvent::DragOutEnded`): cancelled or refused, or dropped
+    /// on the canvas, which is a native drop every tool hears. Its control hears which.
     pub(crate) fn drag_out_ended(&mut self, item: ItemId, dropped: Option<DropAt>) {
-        let Some((ai, n, data)) = self.drags.active.take() else {
+        let Some((n, data, _)) = self.take_drag(item) else {
             return;
         };
-        if ai != item {
-            self.drags.active = Some((ai, n, data));
-            return;
+        self.drag_end_heard(item, n, dropped.map_or(DragEnd::Cancelled, DragEnd::Canvas));
+        if let Some(at) = dropped {
+            self.shell_event(&ShellEvent::Dropped { from: item, at, data });
         }
-        let end = dropped.map_or(DragEnd::Elsewhere, DragEnd::Canvas);
+    }
+
+    /// The drag out of `item` was released over a program window, which finished with it
+    /// (`UiEvent::DragOutFinished`, stage DS-65): its control hears whether the program took a
+    /// copy, took it away, or gave it up. A move counts only when the offer allowed one; one
+    /// that did not is a copy, and nothing is removed.
+    pub(crate) fn drag_out_finished(&mut self, item: ItemId, action: Option<DropAction>) {
+        let Some((n, _, actions)) = self.take_drag(item) else {
+            return;
+        };
+        let end = match action {
+            Some(DropAction::Move) if actions.move_ => DragEnd::Moved,
+            Some(_) => DragEnd::Copied,
+            None => DragEnd::Cancelled,
+        };
+        self.drag_end_heard(item, n, end);
+    }
+
+    /// The drag out under way, if it is `item`'s: it ends now.
+    fn take_drag(&mut self, item: ItemId) -> Option<(NodeIdx, Vec<DragData>, DragActions)> {
+        match self.drags.active.take() {
+            Some((ai, n, data, actions)) if ai == item => Some((n, data, actions)),
+            other => {
+                self.drags.active = other;
+                None
+            }
+        }
+    }
+
+    /// Control `n` of `item` hears how its drag out ended, if it is still there.
+    fn drag_end_heard(&mut self, item: ItemId, n: NodeIdx, end: DragEnd) {
         if self.rows.is_live(n)
             && self.rows.item[n as usize] == item
             && let Some(f) = self.rows.handlers.get(&n).and_then(|h| h.drag_end.clone())
         {
             f(self, n, end);
-        }
-        if let Some(at) = dropped {
-            self.shell_event(&ShellEvent::Dropped { from: item, at, data });
         }
     }
 }

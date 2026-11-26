@@ -1053,8 +1053,71 @@ fn a_press_that_travels_5_px_drags_content_out() {
     pointer(&mut d, 210, PointerKind::Motion, [local[0], local[1] + 9.0]);
     d.send(UiEvent::DragOutEnded { item: 1, dropped: None });
     d.pump();
-    assert_eq!(ends.borrow().last(), Some(&DragEnd::Elsewhere));
+    assert_eq!(ends.borrow().last(), Some(&DragEnd::Cancelled));
     assert_eq!(drops.borrow().len(), 1);
+}
+
+/// Released over a program window, a drag ends when the program finishes (stage DS-65): a move the
+/// offer allowed reaches the control as `Moved` (it removes what it offered), a move it did not
+/// allow is a copy, and a program that gave up is `Cancelled`. Each drag ends once; a finish for
+/// another item or with no drag under way changes nothing.
+#[test]
+fn a_program_that_finished_a_drop_says_whether_it_took_the_content_away() {
+    use lince_content::drag::{DragEnd, DragOffer};
+    use lince_wire::{DropAction, ShellRequest};
+    let mut d = double();
+    let ends: Rc<RefCell<Vec<DragEnd>>> = Rc::default();
+    let moving = Rc::new(Cell::new(true));
+    let (e2, m2) = (ends.clone(), moving.clone());
+    d.w().add_item(1, "Card", Rc::new(move |w: &mut World, _, root| {
+        let t = w.label(root, LayoutStyle::default().pad(4.0), ink(14.0), "Buy milk");
+        let m = m2.clone();
+        let e = e2.clone();
+        w.drag_out(t, Rc::new(move |_: &mut World, _| Some(if m.get() { DragOffer::text("Buy milk").moving() } else { DragOffer::text("Buy milk") })), Some(Rc::new(move |w: &mut World, _, end| {
+            e.borrow_mut().push(end);
+            // Taken away: the card removes itself, as at a move's end.
+            if end == DragEnd::Moved {
+                w.remove(&[1]);
+            }
+        })));
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 100.0], Lod::Live);
+    d.pump();
+    let (item, node, bind_gen, local, _) = d.hit([10.0, 10.0]).expect("the label's region");
+    let mut seq = 300;
+    let mut drag = |d: &mut StageDouble| {
+        for (kind, dx) in [(PointerKind::Press { button: button::LEFT, clicks: 1 }, 0.0), (PointerKind::Motion, 3.0), (PointerKind::Motion, 9.0), (PointerKind::Cancel, 9.0)] {
+            seq += 1;
+            d.send(UiEvent::Pointer { seq, source: PointerSource::Mouse, item, node, bind_gen, kind, local: [local[0] + dx, local[1]], mods: Mods(0), pen: None, time: 0 });
+        }
+        d.pump();
+    };
+    // A copy-only offer that a program finishes as a move: a copy, nothing removed.
+    moving.set(false);
+    drag(&mut d);
+    let offered = |d: &StageDouble| d.shell.iter().rev().find_map(|r| match r {
+        ShellRequest::DragOut { actions, .. } => Some(actions.move_),
+        _ => None,
+    });
+    assert_eq!(offered(&d), Some(false));
+    d.send(UiEvent::DragOutFinished { item: 1, action: Some(DropAction::Move) });
+    d.pump();
+    assert_eq!(*ends.borrow(), vec![DragEnd::Copied]);
+    // A program that gave up: nothing taken.
+    drag(&mut d);
+    d.send(UiEvent::DragOutFinished { item: 7, action: Some(DropAction::Move) });
+    d.send(UiEvent::DragOutFinished { item: 1, action: None });
+    d.send(UiEvent::DragOutFinished { item: 1, action: Some(DropAction::Move) });
+    d.pump();
+    assert_eq!(*ends.borrow(), vec![DragEnd::Copied, DragEnd::Cancelled], "another item's finish and a second finish change nothing");
+    // An offer that allows a move, taken away: the control removes the card.
+    moving.set(true);
+    drag(&mut d);
+    assert_eq!(offered(&d), Some(true));
+    d.send(UiEvent::DragOutFinished { item: 1, action: Some(DropAction::Move) });
+    d.pump();
+    assert_eq!(ends.borrow().last(), Some(&DragEnd::Moved));
+    assert!(d.shell.iter().any(|r| matches!(r, ShellRequest::Remove { items } if items == &vec![1])), "{:?}", d.shell);
 }
 
 /// `scroll_into_view` asks each scroll container that holds a node for the smallest move that
@@ -1166,7 +1229,8 @@ fn the_tutorials_gate_lets_only_what_it_allows_act() {
     };
     assert_ne!(flags_at(&d, zoom) & lince_wire::hit_flags::NAVIGATE, 0, "a control that navigates says so");
     assert_eq!(flags_at(&d, other) & lince_wire::hit_flags::NAVIGATE, 0);
-    let gates = |d: &StageDouble| -> Vec<Option<Vec<(u32, Option<NodeRef>)>>> {
+    type Gates = Vec<Option<Vec<(u32, Option<NodeRef>)>>>;
+    let gates = |d: &StageDouble| -> Gates {
         d.shell.iter().filter_map(|r| match r {
             ShellRequest::Gate { allow } => Some(allow.clone()),
             _ => None,

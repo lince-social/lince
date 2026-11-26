@@ -299,6 +299,108 @@ fn content_is_dragged_out_through_the_real_stage() {
     content.join().unwrap();
 }
 
+/// Content dragged into a program window ends when the program finishes (stage DS-65, C-106): a
+/// copy leaves the card where it is; a move the offer allowed reaches the control as `Moved`, and
+/// the card removes itself, so the Stage drops it.
+#[test]
+fn content_moved_into_a_program_is_removed_and_a_copy_stays() {
+    use lince_content::drag::{DragEnd, DragOffer};
+    use lince_stage::stage::PointerCtl;
+    use lince_stage::stage::proto::SurfaceCtl;
+    use lince_stage::surfaces::TreeSurface;
+    use lince_wire::DropAction;
+    use std::sync::{mpsc, Arc, Mutex};
+    let fonts = lince_stage::text::font::ui_font_db().unwrap();
+    let (stage_ends, content_ends, _dyn) = lince_wire::channels().unwrap();
+    let cfg = NullStageConfig { fonts: Some(fonts.clone()), ..NullStageConfig::default() };
+    // One item of 300 × 100 at the output's centre: device (250, 190) to (550, 290).
+    let (mut stage, grants, (ws, card)) = spawn_null(cfg, stage_ends, |stage| {
+        let ws = stage.add_workspace();
+        let view = stage.add_view(0, ws);
+        stage.set_camera(view, [400.0, 240.0], 1.0);
+        (ws, stage.add_item(ws, Pose::flat(400.0, 240.0), [150.0, 50.0, 0.0], rgba(40, 44, 60, 255), Authority::Authored).unwrap())
+    })
+    .expect("the null host starts");
+    // A program window at device (550, 40) to (750, 140).
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::Surface(SurfaceCtl::MapWindow { workspace: ws, pose: Pose::flat(650.0, 90.0), size: [200.0, 100.0], tree: vec![TreeSurface { surface: 1, offset: [0.0, 0.0], size: [200.0, 100.0] }], reply: tx }));
+    rx.recv_timeout(Duration::from_secs(10)).expect("reply").expect("a window");
+    let heard: Arc<Mutex<Vec<String>>> = Arc::default();
+    let h2 = heard.clone();
+    let content = std::thread::spawn(move || {
+        let mut c = Content::new(grants, fonts).expect("content");
+        let ink = TextStyle { face: 0, size: 14.0, line_height: 1.3, colour: rgba(24, 26, 32, 255) };
+        let h3 = h2.clone();
+        c.w.add_item(card, "Card", Rc::new(move |w: &mut World, _, root| {
+            let t = w.label(root, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0), ink, "Buy milk");
+            let h4 = h3.clone();
+            w.drag_out(t, Rc::new(|_: &mut World, _| Some(DragOffer::text("Buy milk").moving())), Some(Rc::new(move |w: &mut World, _, end| {
+                h4.lock().unwrap().push(format!("end {end:?}"));
+                // Taken away: the card goes, as at a move's end.
+                if end == DragEnd::Moved {
+                    w.remove(&[card]);
+                }
+            })));
+        }));
+        c.run(content_ends, None);
+    });
+    assert!(stage.wait_until(Duration::from_secs(20), |s| s.txns.load(Ordering::Relaxed) >= 1), "the card arrives");
+    assert!(stage.settle(Duration::from_millis(200), Duration::from_secs(20)), "the scene comes to rest");
+    let pointer = |stage: &mut lince_stage::harness::StageHandle, pos: [f64; 2], kind: PointerCtl| stage.send(StageCtl::Pointer { output: 0, pos, kind });
+    let item_box = |stage: &mut lince_stage::harness::StageHandle| {
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::ItemBox { item: card, reply: tx });
+        rx.recv_timeout(Duration::from_secs(10)).expect("the Stage answers")
+    };
+    let wait_heard = |n: usize| {
+        for _ in 0..500 {
+            if heard.lock().unwrap().len() >= n {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        heard.lock().unwrap().clone()
+    };
+    // Each drag: a press on the card that travels, Content's DragOut, the release over the window,
+    // and the program's answer when it finished.
+    let drag = |stage: &mut lince_stage::harness::StageHandle, action: DropAction| {
+        pointer(stage, [270.0, 205.0], PointerCtl::Motion);
+        pointer(stage, [270.0, 205.0], PointerCtl::Press { button: lince_wire::button::LEFT });
+        let txns = stage.status.txns.load(Ordering::Relaxed);
+        for x in [273.0, 280.0, 290.0] {
+            pointer(stage, [x, 205.0], PointerCtl::Motion);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(stage.wait_until(Duration::from_secs(5), |s| s.txns.load(Ordering::Relaxed) > txns), "Content asked for the drag");
+        std::thread::sleep(Duration::from_millis(100));
+        pointer(stage, [640.0, 80.0], PointerCtl::Motion);
+        pointer(stage, [650.0, 90.0], PointerCtl::Motion);
+        pointer(stage, [650.0, 90.0], PointerCtl::Release { button: lince_wire::button::LEFT });
+        stage.send(StageCtl::CanvasDragFinished { action: Some(action) });
+    };
+    // The program kept a copy: the card stays.
+    drag(&mut stage, DropAction::Copy);
+    let got = wait_heard(1);
+    assert_eq!(got, vec!["end Copied".to_string()]);
+    assert!(item_box(&mut stage).is_some(), "a copy leaves the card");
+    // It took the card away: the card removes itself and the Stage drops it.
+    assert!(stage.settle(Duration::from_millis(200), Duration::from_secs(20)), "at rest again");
+    drag(&mut stage, DropAction::Move);
+    let got = wait_heard(2);
+    assert_eq!(got, vec!["end Copied".to_string(), "end Moved".to_string()]);
+    let mut gone = false;
+    for _ in 0..500 {
+        if item_box(&mut stage).is_none() {
+            gone = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(gone, "a move removes the card");
+    stage.stop().unwrap();
+    content.join().unwrap();
+}
+
 /// Builds come nearest the view's centre first (C-60 with stage DS-22): the Stage sends a view
 /// pass's demands sorted by distance from the camera's centre, and Content builds a burst of Live
 /// demands in that order. A grid of 45 cards appearing at once is built from the centre outwards.

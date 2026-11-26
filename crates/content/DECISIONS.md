@@ -666,7 +666,8 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   `::bytes(mime, ..)`, `.and(..)`), called once, when a press on it has travelled
   `DRAG_TRAVEL` = 5 logical px on the screen (item units × the item's content scale); a shorter
   press stays a press (a click). Content then sends `ShellRequest::DragOut`; the Stage cancels
-  the press. `UiEvent::DragOutEnded` reaches the control's `DragEndFn` as `DragEnd::Elsewhere`
+  the press. `UiEvent::DragOutEnded` reaches the control's `DragEndFn` as `DragEnd::Elsewhere` (now
+  `Cancelled`, and a drop on a program ends as C-106 says)
   (a program took or refused it, or it was cancelled) or `DragEnd::Canvas(DropAt)`, and a drop
   on the canvas is a native drop every tool hears: `ShellEvent::Dropped { from, at, data }`
   (the element under the release decides what it does with it). Its region carries
@@ -764,6 +765,22 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   for every output, so with two outputs the one not showing the practice workspace is gated too.
   `Operations::forbidden` (TU27) is separate: tools check `operation_allowed`; the gate never
   reads it. Test: `protocol` `the_tutorials_gate_lets_only_what_it_allows_act`.
+- **C-106 — A drag into a program ends when the program finishes; a move removes what moved**
+  (stage DS-65; queue item 1; C-97's "not done"). A release over a program window no longer ends
+  the drag for Content: `UiEvent::DragOutFinished { item, action }` comes when the program has
+  the data, and each `DragOut` ends with exactly one of it or `DragOutEnded` (cancel, refusal,
+  canvas drop). `DragEnd` says how it ended: `Cancelled` (nothing taken: cancelled, refused, or
+  the program gave up), `Copied`, `Moved`, `Canvas(at)`. **A move is the control's to carry out:**
+  `DragOffer::moving()` allows it (`DragActions::move_`), and the control's `DragEndFn` hears
+  `Moved` and removes what it offered — a card itself (`World::remove`), a selection's text —
+  since only the component knows what its offer stood for; Content never removes on its own.
+  **Gap filled:** a `Move` from a program for an offer that did not allow one counts as a copy,
+  so nothing is removed that the component did not mean to give away. No built-in offers a move
+  yet (the Record card's title stays a copy: a card dragged into a program never loses the
+  Record). `DragEnd::Elsewhere` became `Cancelled` (only Content's tests matched on it). Tests:
+  `protocol` `a_program_that_finished_a_drop_says_whether_it_took_the_content_away`, `null_stage`
+  `content_moved_into_a_program_is_removed_and_a_copy_stays` (the real Stage: a copy leaves the
+  card, a move removes it from the Stage).
 
 ## Not built in this round
 

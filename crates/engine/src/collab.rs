@@ -124,9 +124,14 @@ impl crate::Engine {
         let through = stored.as_ref().map_or(0, |row| row.1);
         let tail: Vec<String> = store::sqlx::query_scalar("SELECT value FROM sync_op WHERE tbl='record' AND uid=? AND kind IN ('crdt','snapshot') AND seq>? AND value IS NOT NULL ORDER BY seq").bind(uid).bind(through).fetch_all(&mut **tx).await?;
         let has_history = stored.is_some() || !tail.is_empty();
-        let mut accepted = if let Some((snapshot, _)) = stored {
-            AcceptedDoc::from_trusted_snapshot(&snapshot, &limits()).map_err(refused)?
-        } else if tail.is_empty() {
+        let updates = tail
+            .iter()
+            .map(|encoded| B64.decode(encoded).map_err(refused))
+            .collect::<Result<Vec<_>, _>>()?;
+        // As `load_accepted_doc`: the snapshot and the operations after it at once.
+        let accepted = if let Some((snapshot, _)) = stored {
+            AcceptedDoc::from_trusted_parts(&snapshot, &updates, &limits()).map_err(refused)?
+        } else if updates.is_empty() {
             let doc = LoroDoc::new();
             doc.set_peer_id(seed_peer_id(uid, &previous_head, &previous_body))
                 .map_err(refused)?;
@@ -143,14 +148,9 @@ impl crate::Engine {
             )
             .map_err(refused)?
         } else {
-            AcceptedDoc::empty(&limits()).map_err(refused)?
+            let empty = LoroDoc::new().export(ExportMode::Snapshot).map_err(refused)?;
+            AcceptedDoc::from_trusted_parts(&empty, &updates, &limits()).map_err(refused)?
         };
-        for encoded in tail {
-            accepted = accepted
-                .prepare_replica(&B64.decode(encoded).map_err(refused)?, &limits())
-                .map_err(refused)?
-                .into_accepted_after_commit();
-        }
         let cell: String = store::sqlx::query_scalar(
             "SELECT uid FROM record WHERE slug='local-cell' AND kind='device'",
         )
@@ -258,34 +258,34 @@ impl crate::Engine {
         let stored = store::record_docs::get(&self.store.pool, uid).await?;
         let through = stored.as_ref().map_or(0, |row| row.through_seq);
         let tail = store::record_docs::doc_tail(&self.store.pool, uid, through).await?;
-        let mut accepted = if let Some(stored) = stored {
-            AcceptedDoc::from_trusted_snapshot(&stored.snapshot, &limits()).map_err(refused)?
-        } else if tail.is_empty() {
-            let record = store::records::text(&self.store.pool, uid)
-                .await?
-                .ok_or_else(|| EngineError::UnknownRecord(uid.into()))?;
-            let doc = LoroDoc::new();
-            doc.set_peer_id(seed_peer_id(uid, &record.head, &record.body))
-                .map_err(refused)?;
-            for (key, text) in [("head", record.head), ("body", record.body)] {
-                doc.get_text(key).insert(0, &text).map_err(refused)?;
-            }
-            doc.commit();
-            let snapshot = doc.export(ExportMode::Snapshot).map_err(refused)?;
-            let accepted =
-                AcceptedDoc::from_trusted_snapshot(&snapshot, &limits()).map_err(refused)?;
-            store::record_docs::put(&self.store.pool, uid, accepted.snapshot(), 0).await?;
-            accepted
-        } else {
-            AcceptedDoc::empty(&limits()).map_err(refused)?
-        };
-        for (_, encoded) in tail {
-            let bytes = B64.decode(&encoded).map_err(refused)?;
-            accepted = accepted
-                .prepare_replica(&bytes, &limits())
-                .map_err(refused)?
-                .into_accepted_after_commit();
+        let updates = tail
+            .iter()
+            .map(|(_, encoded)| B64.decode(encoded).map_err(refused))
+            .collect::<Result<Vec<_>, _>>()?;
+        // The snapshot and the operations logged after it are this Cell's own
+        // accepted state: imported together, then validated and measured once.
+        if let Some(stored) = stored {
+            return AcceptedDoc::from_trusted_parts(&stored.snapshot, &updates, &limits())
+                .map_err(refused);
         }
+        if !updates.is_empty() {
+            let empty = LoroDoc::new().export(ExportMode::Snapshot).map_err(refused)?;
+            return AcceptedDoc::from_trusted_parts(&empty, &updates, &limits()).map_err(refused);
+        }
+        // No history yet: the document is seeded from the Record's text.
+        let record = store::records::text(&self.store.pool, uid)
+            .await?
+            .ok_or_else(|| EngineError::UnknownRecord(uid.into()))?;
+        let doc = LoroDoc::new();
+        doc.set_peer_id(seed_peer_id(uid, &record.head, &record.body))
+            .map_err(refused)?;
+        for (key, text) in [("head", record.head), ("body", record.body)] {
+            doc.get_text(key).insert(0, &text).map_err(refused)?;
+        }
+        doc.commit();
+        let snapshot = doc.export(ExportMode::Snapshot).map_err(refused)?;
+        let accepted = AcceptedDoc::from_trusted_snapshot(&snapshot, &limits()).map_err(refused)?;
+        store::record_docs::put(&self.store.pool, uid, accepted.snapshot(), 0).await?;
         Ok(accepted)
     }
 

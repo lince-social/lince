@@ -186,9 +186,39 @@ impl AcceptedDoc {
     }
 
     pub fn from_trusted_snapshot(bytes: &[u8], limits: &Limits) -> Result<Self, GuardError> {
+        Self::from_trusted_parts(bytes, &[], limits)
+    }
+
+    /// A trusted snapshot and the trusted updates logged after it (this
+    /// Cell's own accepted operations), imported together, then validated
+    /// and measured once: the document [`AcceptedDoc::from_trusted_snapshot`]
+    /// followed by [`AcceptedDoc::prepare_replica`] of each update makes,
+    /// without a candidate per update (each of which validated, imported
+    /// again and measured the whole history).
+    pub fn from_trusted_parts(
+        snapshot: &[u8],
+        updates: &[Vec<u8>],
+        limits: &Limits,
+    ) -> Result<Self, GuardError> {
         validate_limits(limits)?;
-        bounded(bytes.len(), limits.snapshot_bytes, "snapshot bytes")?;
-        let doc = import_snapshot(bytes)?;
+        bounded(snapshot.len(), limits.snapshot_bytes, "snapshot bytes")?;
+        for update in updates {
+            bounded(update.len(), limits.snapshot_bytes, "replica bytes")?;
+        }
+        let doc = import_snapshot(snapshot)?;
+        let doc = if updates.is_empty() {
+            doc
+        } else {
+            isolate_import(doc, |doc| {
+                for update in updates {
+                    let status = doc.import(update).map_err(|_| GuardError::ImportRefused)?;
+                    if status.pending.is_some_and(|pending| !pending.is_empty()) {
+                        return Err(GuardError::PendingDependencies);
+                    }
+                }
+                Ok(())
+            })?
+        };
         validate_document(&doc, limits, None)?;
         let history = doc
             .export_json_updates_without_peer_compression(&VersionVector::default(), &doc.oplog_vv())

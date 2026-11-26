@@ -208,6 +208,18 @@ messages and costs the Cell at most 8 + 1 evaluations of that query.
    document afterwards costs about 100 ms either way: loading a document measures its whole
    history once per process, a cost for the first edit that a stored measurement could remove.
 
+   **The first read (25 November, later).** The ~100 ms was not the snapshot's own measurement:
+   a load replayed every operation logged after the stored snapshot (up to 99, until the next
+   compaction) through `prepare_replica`, each building a candidate that validated, imported
+   again and measured the whole history. `AcceptedDoc::from_trusted_parts` imports the snapshot
+   and those operations together, then validates and measures once — the same document, checked
+   by a test comparing both ways. Used by `load_accepted_doc` and `stage_record_text_on`.
+   Measured (`tests/journal_open.rs`, debug, under the lock, 25 November 22:56, load 5.3–6.0,
+   package 93 °C): loading a title with 220 changes and 20 operations after its snapshot, round
+   robin, three each — one by one 112.4, 111.7, 105.0 ms, together 8.6, 7.9, 8.2 ms; the first
+   read after an open 8.9, 8.5, 9.9 ms (about 100 ms before). Storing the measurement with the
+   snapshot would remove most of what remains (the snapshot's validation).
+
 5. **Never behind the engine gate.** A local session's `edit` bypasses the engine's access gate (as
    Fiote and speech requests already do): journaling touches no database state, so it never waits
    behind a refresh pass. The apply takes the gate as every write does, after the receipt.
@@ -465,6 +477,20 @@ pickup, gossip, saved searches, transfers, blob copies, plugin sync).
    driven), Claim recipes (already scheduled at their next refresh), the heartbeat (60 s).
 3. **Fiote no longer writes its queue file each second**: with nothing new and nothing to move
    on, a pass reads the fact cursor and returns.
+4. **Measured after** (the same test, under the lock after a 366 s quiet wait, 25 November
+   22:56–22:59, load 5.3–6.0, package 93 °C; the before runs had builds running at load 13–15):
+
+   | Run | Wake-ups/s (backend · sqlx) | CPU ms/s | Statements/s |
+   | --- | --- | --- | --- |
+   | Before, development Cell (two runs) | 437 · 450 (268–277 · 169–174) | 21.8 · 21.5 | 46.8 |
+   | Before, new Cell | 432 (261 · 171) | 19.6 | 46.8 |
+   | After, development Cell (two runs) | 17.0 · 21.9 (9.4–13.7 · 7.5–8.1) | 1.7 · 1.7 | 2.2 |
+   | After, new Cell | 20.5 (13.3 · 7.1) | 1.0 | — |
+
+   What is left: the sync runner's pass on its catch-up interval (the Organ and roster reads, the
+   mail and move-offer cleanups, about 2 statements a second) and timers outside the workers
+   (the peer endpoint's). The target is under 5 wake-ups a second: the sync runner can wait for a
+   change when the Cell has no peers (the same gate), next.
 
 ## Not built in this round
 
@@ -475,6 +501,16 @@ pickup, gossip, saved searches, transfers, blob copies, plugin sync).
 - **D8, remeasurement** in an optimised build under the measuring lock.
 
 ## Failures found that predate package D (left for the owner)
+
+- `engine` library tests (run 25 November with the working tree, which also held another
+  session's uncommitted `demeter`, `effects` and `optimization` edits): 225 pass, 4 fail —
+  `karma_runtime::tests::disabled_startup_does_not_initialize_frequencies_or_read_the_clock`
+  (the device reports executing), `projection::tests::changing_sources_eventually_publish_a_current_reusable_forecast`
+  (no snapshot published), `social::authority::tests::contact_results_recheck_actor_permission_after_the_last_answer_check`
+  ("Read permission is required for each selected query contact") and
+  `wire::private_wire::private_wire_granted_unknown_contact_uses_actual_peer_without_credentials`
+  ("JSON cannot hold BLOB values"). None of these modules was touched on 25 November (their files
+  last changed on 20–21 November); no HEAD baseline was run for them.
 
 - `lince-cell` tests (first run of the Cell's library tests in this checkout, 25 November):
   `fiote::tests::activation_restart_preserves_pending_and_interrupts_running_without_replaying`

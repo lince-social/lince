@@ -97,24 +97,22 @@ benchmarks are ignored tests, run under the measuring lock:
 
 ## Next steps, in order
 
-1. The Cell at rest (below): measure after the change under the lock, commit with the figures,
-   then check lince-next's whole process at rest with the Program (target: under 5 wake-ups a
-   second).
-2. `cargo clippy` of crates that depend on the engine stops in `engine/src/file_sync/directory.rs`
-   (check mode only): clippy replaces `RUSTC_WORKSPACE_WRAPPER`, so the
-   `-Zhigher-ranked-assumptions` workaround (rust-lang/rust#110338) is not applied. Make that
-   spawn's future `Send` without it (box the tick as a `Send` future) and look for the next stop.
-3. A document's first read after an open (DECISIONS-BUS D1.4: about 100 ms for 220 changes,
-   debug): in the working tree, `AcceptedDoc::from_trusted_parts` imports the stored snapshot and
-   every operation logged after it together and validates and measures once, instead of one
-   candidate per operation. Measure with `transport/tests/journal_open.rs`
-   (`measure_loading_a_document_with_operations_after_its_snapshot`: both ways on the same data,
-   round robin; `measure_opening_the_journal_after_a_session_of_text_edits`: the first read with
-   the engine's spans), then commit. Storing the history measurement with the snapshot (the
-   earlier plan) would remove what remains of the snapshot's own validation.
-4. The ontology's board queries and fields 36–44 (crates/next/HANDOFF.md, the adapter's next
+1. The Cell at rest is down from about 440 to 17–22 wake-ups a second (DECISIONS-BUS "The Cell at
+   rest" 4); the target is under 5. Gate the sync runner (`cell::sync_runner::spawn_runner`) on
+   `Engine::social_has_work` as the other peer workers are (its pass reads the Organ, the roster,
+   contacts and runs cleanups every catch-up interval), then measure what remains (the peer
+   endpoint's timers; local discovery is on in the development Cell) and check lince-next's whole
+   process at rest with the Program.
+2. `cargo clippy` / a plain `cargo check` stops in `engine/src/file_sync/directory.rs:350`
+   (rust-lang/rust#110338 without the workspace's compiler wrapper). The working tree boxes that
+   tick as a `Send` future; verify with `check -p engine` run without `RUSTC_WORKSPACE_WRAPPER`
+   (the normal build already compiles it), look for the next stop, commit.
+3. The ontology's board queries and fields 36–44 (crates/next/HANDOFF.md, the adapter's next
    steps); Boards also show `definition` (Definitions), which needs an id of its own.
-5. Run `cargo test -p lince-cell` and `cargo check -p transport --features axum`; fix what fails.
+4. Storing the history measurement with a document's snapshot would remove most of the first
+   read's remaining 8–10 ms (DECISIONS-BUS D1.4).
+5. Run `cargo check -p transport --features axum`; the Cell's and the engine's library tests now
+   run (their pre-existing failures are listed in DECISIONS-BUS).
 6. Typing through the adapter is measured (DECISIONS-BUS "The adapter round" 6: keystroke to
    journaled p50 about 6 ms, to applied 18 ms on a 100 KB body, debug); remeasure after changes.
 7. When the owner's priority allows: coalesce body persistence (above), then D8.

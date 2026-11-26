@@ -83,6 +83,9 @@ pub struct Options {
     /// `program`: each program draws this long after its frame callback, as a program that needs
     /// that much time per frame would (how much of the refresh a program may use, DR-37).
     pub program_delay_ms: f64,
+    /// `program`: each frame is a buffer commit and then a commit that only asks for the frame
+    /// callback, as Firefox's video does inside lince-next (two commits a frame; DR-55).
+    pub program_callback_commit: bool,
 }
 
 impl Default for Options {
@@ -118,6 +121,7 @@ impl Default for Options {
             canvas: "idle".into(),
             static_windows: 0,
             program_delay_ms: 0.0,
+            program_callback_commit: false,
         }
     }
 }
@@ -1293,6 +1297,10 @@ struct PacedProgram {
     draw_at: Ns,
     delay_ns: u64,
     frame: u64,
+    /// Each buffer commit is followed by a commit that only asks for the frame callback.
+    callback_commit: bool,
+    /// The surface's last commit serial.
+    serial: u64,
     /// Commits not yet presented or discarded: (serial, commit time).
     open: std::collections::VecDeque<(u64, Ns)>,
     stats: PacedStats,
@@ -1312,7 +1320,7 @@ struct PacedStats {
 impl PacedProgram {
     /// Program `k` of `of` with buffers of `size`, mapped 1:1 at the busy view's zoom: a single
     /// program the size of the output covers it exactly; otherwise windows sit across the middle.
-    fn start(rig: &mut Rig, k: usize, of: usize, size: [u32; 2], slow: bool, delay_ms: f64) -> Result<PacedProgram, String> {
+    fn start(rig: &mut Rig, k: usize, of: usize, size: [u32; 2], slow: bool, delay_ms: f64, callback_commit: bool) -> Result<PacedProgram, String> {
         use crate::stage::proto::SurfaceCtl;
         let p = crate::gpu::producer::SyntheticProducer::new(size[0], size[1], 3).map_err(|e| format!("program: {e}"))?;
         let surface = 100 + k as u64;
@@ -1346,7 +1354,7 @@ impl PacedProgram {
         // alpha format with an opaque region over the whole surface (DR-32).
         rig.send(StageCtl::Surface(SurfaceCtl::OpaqueRegion { surface, rects: vec![[0, 0, units[0].ceil() as i32, units[1].ceil() as i32]] }));
         let delay_ns = (delay_ms.max(0.0) * 1e6) as u64;
-        Ok(PacedProgram { free: (0..p.buffers()).collect(), p, size, slow, surface, first_buffer, may_draw: true, draw_at: 0, delay_ns, frame: 0, open: Default::default(), stats: PacedStats::default() })
+        Ok(PacedProgram { free: (0..p.buffers()).collect(), p, size, slow, surface, first_buffer, may_draw: true, draw_at: 0, delay_ns, frame: 0, callback_commit, serial: 0, open: Default::default(), stats: PacedStats::default() })
     }
 
     /// Draws and commits the next frame if its callback came and a buffer is free.
@@ -1367,11 +1375,18 @@ impl PacedProgram {
         match self.p.render(i, [0.2 + 0.2 * (k * 0.05).sin().abs(), 0.25, 0.35, 1.0], [1.0, 0.8, 0.2, 1.0], at, extra) {
             Ok(ready) => {
                 let t = now_ns();
+                self.serial += 1;
+                let serial = self.serial;
                 rig.send(StageCtl::Surface(SurfaceCtl::Commit {
                     surface: self.surface,
-                    commit: Commit { serial: self.frame, attach: Attach::Buffer(self.first_buffer + i as u64), damage: vec![[0, 0, self.size[0] as i32, self.size[1] as i32]], ready: Some(ready), wants_frame: true, wants_feedback: true, ..Default::default() },
+                    commit: Commit { serial, attach: Attach::Buffer(self.first_buffer + i as u64), damage: vec![[0, 0, self.size[0] as i32, self.size[1] as i32]], ready: Some(ready), wants_frame: !self.callback_commit, wants_feedback: true, ..Default::default() },
                 }));
-                self.open.push_back((self.frame, t));
+                if self.callback_commit {
+                    // Then nothing new but the callback, as Firefox's video does (DR-55).
+                    self.serial += 1;
+                    rig.send(StageCtl::Surface(SurfaceCtl::Commit { surface: self.surface, commit: Commit { serial: self.serial, attach: Attach::Unchanged, wants_frame: true, ..Default::default() } }));
+                }
+                self.open.push_back((serial, t));
                 self.may_draw = false;
                 self.stats.committed += 1;
             }
@@ -1434,7 +1449,7 @@ pub fn program(opts: &Options) -> Result<Value, String> {
     let n = opts.producers.max(1);
     let mut programs = Vec::with_capacity(n);
     for k in 0..n {
-        programs.push(PacedProgram::start(&mut rig, k, n, size, opts.producer == Some(true), opts.program_delay_ms)?);
+        programs.push(PacedProgram::start(&mut rig, k, n, size, opts.producer == Some(true), opts.program_delay_ms, opts.program_callback_commit)?);
     }
     let _stills = map_still_windows(&mut rig, opts.static_windows)?;
     match opts.canvas.as_str() {
@@ -1561,6 +1576,7 @@ pub fn program(opts: &Options) -> Result<Value, String> {
             "direct_frames": report.stage.counters.direct_frames,
             "still_windows": opts.static_windows,
             "program_delay_ms": opts.program_delay_ms,
+            "program_callback_commit": opts.program_callback_commit,
             "threads": threads,
             "resources": resources,
             "settled_afterwards": settled,

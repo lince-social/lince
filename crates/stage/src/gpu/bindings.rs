@@ -87,6 +87,13 @@ pub const ATLAS_SIZE: u32 = 2048;
 /// Smallest table buffer, so that an empty table still has a valid binding.
 const MIN_TABLE_BYTES: u64 = 1024;
 
+/// A mutable table's buffer: device-local and mapped where the device has such memory (render's
+/// DR-57), else device-only.
+fn table_buffer(gpu: &Gpu, bytes: u64) -> GpuResult<Buffer> {
+    let usage = vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST;
+    Buffer::new(gpu, bytes, usage, MemoryKind::DeviceMapped).or_else(|_| Buffer::new(gpu, bytes, usage, MemoryKind::DeviceOnly))
+}
+
 /// Append-only tables bound by the scene set.
 #[derive(Clone, Debug)]
 pub struct MappedTables {
@@ -184,7 +191,7 @@ impl SceneBindings {
             return Err(GpuError::Missing("uniform offset alignment of at most 256 bytes".into()));
         }
 
-        let table = |bytes: u64| Buffer::new(gpu, bytes.max(MIN_TABLE_BYTES), vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST, MemoryKind::DeviceOnly);
+        let table = |bytes: u64| table_buffer(gpu, bytes.max(MIN_TABLE_BYTES));
         let tables = [
             table(table_bytes[0])?,
             table(table_bytes[1])?,
@@ -313,6 +320,21 @@ impl SceneBindings {
         self.tables[id as usize].handle
     }
 
+    /// The bytes of table `id`'s buffer, when it is mapped (render's DR-57).
+    ///
+    /// # Safety
+    ///
+    /// No submitted frame that has not completed may read this buffer: no frame is in flight, or
+    /// the buffer was made since the last submission. The Stage thread is the only writer.
+    pub(crate) unsafe fn table_mapping(&mut self, id: TableId) -> Option<&mut [u8]> {
+        let b = &self.tables[id as usize];
+        let base = b.mapped()?;
+        // SAFETY: the mapping covers the whole buffer of `b.size()` bytes and lives as long as
+        // `b`; the caller guarantees no GPU access is pending (above), and `&mut self` makes this
+        // the only CPU access.
+        Some(unsafe { std::slice::from_raw_parts_mut(base.as_ptr(), b.size() as usize) })
+    }
+
     pub fn table_bytes(&self, id: TableId) -> u64 {
         self.tables[id as usize].size()
     }
@@ -327,7 +349,7 @@ impl SceneBindings {
             return Ok(false);
         }
         let new_size = bytes.max(self.tables[i].size() * 2);
-        let new = Buffer::new(gpu, new_size, vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST, MemoryKind::DeviceOnly)?;
+        let new = table_buffer(gpu, new_size)?;
         let old = std::mem::replace(&mut self.tables[i], new);
         self.retired.push((last_submitted, Retired::Buffer(old)));
         self.stale = true;

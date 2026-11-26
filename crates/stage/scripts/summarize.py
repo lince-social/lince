@@ -148,6 +148,17 @@ PROGRAM = [
     ("program commit to shown p95 ms", "result.programs.0.commit_to_shown_ms.p95_ms"),
     ("program commits discarded", "result.programs.0.commits_discarded"),
     ("Stage CPU ms per program frame", "result.stage_cpu_ms_per_program_frame"),
+    ("Stage compose CPU p50 ms", "result.busy_output.stage_compose_cpu_ms.p50_ms"),
+    ("compose: build ms", "result.busy_output.stage_compose_parts_mean_ms.build"),
+    ("compose: stage and record ms", "result.busy_output.stage_compose_parts_mean_ms.stage_and_record"),
+    ("compose: submit ms", "result.busy_output.stage_compose_parts_mean_ms.submit"),
+    ("Stage turns woken", "totals.stage_counters.turns_woken"),
+    ("woken by timer", "totals.stage_counters.woken_by_timer"),
+    ("woken by host", "totals.stage_counters.woken_by_host"),
+    ("woken by fence", "totals.stage_counters.woken_by_fence"),
+    ("woken by buffer ready", "totals.stage_counters.woken_by_buffer_ready"),
+    ("woken by rings", "totals.stage_counters.woken_by_rings"),
+    ("Stage wake-ups", "result.threads.stage.wakeups"),
     ("Stage thread % of a core", "result.threads.stage.cpu_percent_of_a_core"),
     ("canvas frames on time / due", "result.busy_output.share_on_time_of_due"),
     ("canvas GPU p50 ms", "result.busy_output.gpu_ms.p50_ms"),
@@ -166,7 +177,7 @@ PROGRAM_TIMING = [
 
 
 def figures_for(name):
-    if name.startswith("pg-") or name.startswith("st-"):
+    if name.startswith(("pg-", "st-", "pf-")) or name == "pp":
         return PROGRAM + PROGRAM_TIMING
     if name.startswith("s-") or name.startswith("hz-"):
         return suite_figures(name)

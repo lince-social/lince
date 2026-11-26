@@ -24,6 +24,12 @@
 #                                             | images (suite-mix's pictures rows alone)
 #                                             | livetext (Live text panned at a steady scale, 60 Hz
 #                                               and back to back; LT_OLD_BIN before/after DR-50)
+#                                             | programs-fast (the program-only frame, FAST_OLD_BIN
+#                                               before; with a callback-only commit after each
+#                                               buffer, headless and nested)
+#                                             | programs-prof (one program window, canvas idle: the
+#                                               Stage CPU per program frame, and a perf profile with
+#                                               PERF=<perf binary>)
 #                                             | programs-ab (program windows, frame callbacks at the
 #                                               flip and with the frame, interleaved; also programs
 #                                               that draw 8 and 13 ms after their callbacks)
@@ -282,6 +288,30 @@ for rep in 1 2 3; do
         bin=$x wrun "pl-$which-loaded-$rep" program --seconds 10 --one-output
         kill "$hog" 2> /dev/null; wait "$hog" 2> /dev/null
       done
+      ;;
+    programs-fast)
+      # The program-only frame before and after the fast-path work (FAST_OLD_BIN: the binary
+      # before): one 480x270 program at its own pace, the canvas idle, headless, both binaries; then
+      # the new one with a callback-only commit after each buffer (Firefox's pattern inside
+      # lince-next, DR-55), headless and on the nested host (a window in Niri).
+      old=${FAST_OLD_BIN:?FAST_OLD_BIN: the binary before}
+      bin=$old wrun "pf-old-$rep" program --seconds 10 --one-output
+      wrun "pf-new-$rep" program --seconds 10 --one-output
+      wrun "pf-cb-$rep" program --seconds 10 --one-output --program-callback-commit
+      wrun_nested "pf-cb-nested-$rep" program --seconds 10 --one-output --program-callback-commit
+      ;;
+    programs-prof)
+      # Where a program-only frame's Stage CPU goes (render's queue, item 3): one 480x270 program at
+      # its own pace, the canvas idle; three plain runs (Stage CPU per program frame), and in the
+      # first repetition one more under perf when PERF names its binary (user-space samples of every
+      # thread at 2 kHz with DWARF call graphs; `perf report -i pp-perf.data --comms stage`).
+      wrun "pp-$rep" program --seconds 10 --one-output
+      if [ "$rep" = 1 ] && [ -n "${PERF:-}" ] && [ "$hung" = 0 ]; then
+        watch_start
+        "${scope[@]}" "$PERF" record -q -o "$out/pp-perf.data" -e cpu-clock:u -F 2000 --call-graph dwarf,8192 --user-callchains -- "$bin" program --seconds 10 --one-output > "$out/pp-perf.json" 2> "$out/pp-perf.err"
+        echo "pp-perf: exit $? ($(date +%T))"
+        watch_stop
+      fi
       ;;
     programs-nested)
       # One program window at its own pace on the nested host (a window in Niri), the canvas idle

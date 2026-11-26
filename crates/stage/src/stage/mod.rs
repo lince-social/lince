@@ -288,6 +288,17 @@ pub struct StageCounters {
     /// Overlay-only commits: windows on overlay planes showed new buffers, nothing composed
     /// (P-11, DR-42).
     pub overlay_frames: u64,
+    /// Turns of the loop that slept and were woken, and by what (render's fast-path work; a turn
+    /// may have several causes): frame-clock timers, the host (flips, presentation, input, a
+    /// target ready), frame fences, program buffers made ready, programs' requests, and the
+    /// shared wake of the rings (control, transactions, rasters, Dynamics).
+    pub turns_woken: u64,
+    pub woken_by_timer: u64,
+    pub woken_by_host: u64,
+    pub woken_by_fence: u64,
+    pub woken_by_buffer_ready: u64,
+    pub woken_by_programs: u64,
+    pub woken_by_rings: u64,
 }
 
 /// What the Stage hands back when it stops.
@@ -986,10 +997,12 @@ impl<H: Host> Stage<H> {
             let mut ext_ready = false;
             let mut ready: [usize; 32] = [0; 32];
             let mut n_ready = 0;
+            let mut rings = false;
             for ev in &events[..n] {
                 let token = ev.data.u64();
                 if token == TOK_WAKE {
                     self.links.wake.drain();
+                    rings = true;
                 } else if (TOK_TIMER..TOK_TIMER + MAX_OUTPUTS as u64).contains(&token) {
                     timers |= 1 << (token - TOK_TIMER);
                 } else if (TOK_HOST..TOK_HOST + self.host_source_count as u64).contains(&token) {
@@ -1004,6 +1017,16 @@ impl<H: Host> Stage<H> {
                 }
             }
 
+            if block && n > 0 {
+                let c = &mut self.counters;
+                c.turns_woken += 1;
+                c.woken_by_timer += u64::from(timers != 0);
+                c.woken_by_host += u64::from(host_ready);
+                c.woken_by_fence += u64::from(fences != 0);
+                c.woken_by_buffer_ready += u64::from(n_ready > 0);
+                c.woken_by_programs += u64::from(ext_ready);
+                c.woken_by_rings += u64::from(rings);
+            }
             // 0. Completed frames: frees what they held and corrects the GPU queue model.
             if fences != 0 {
                 self.heartbeat.begin(self.hb.fences, now_ns());

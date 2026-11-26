@@ -2922,6 +2922,30 @@ differently from what it says; **interim** something that stands in until a late
     the accent on the box's outermost px and the card one px inside, at zoom 1 and 0.5, and the
     live rectangle the same).
 
+- **DR-57 — While no submitted frame can read them, table changes are written straight into the
+  table's mapped buffer** (deviation from invariant G3; the coordinator's quick win for a program
+  frame's CPU; `04d` §7 P0 named a replacement of the copy as the fallback).
+  - **What was costly.** A program-only frame changes one 48-byte surface record. Its
+    `vkCmdCopyBuffer` is, on ANV for this GPU, a BLORP blit: the 3D pipeline set up for a copy,
+    then set up again for the frame's draws, with a barrier before and after. The profile of a
+    program-only frame put 7 % of the Stage thread's CPU in that copy alone.
+  - **Now.** The mutable tables live in device-local, host-visible, coherent memory where the
+    device has it (`MemoryKind::DeviceMapped`: an integrated GPU, a resizable BAR; else
+    device-only as before), persistently mapped. `flush_table` writes a table's dirty ranges
+    straight into the mapping (`Table::flush_into`) when no frame is in flight — every slot's
+    fence seen — or when the buffer was made for this frame (grown). Host writes before the
+    submission are visible to it, so the frame records neither the copy nor its two barriers.
+    Otherwise, a frame in flight that may read the table, the staged copy as before. At 60 Hz the
+    GPU has finished the last frame when the next is composed, so a light frame takes the direct
+    path, and so does H1's thousand roots a frame when the GPU keeps up.
+  - **Safety.** Only the Stage thread writes; a frame that fails after the write leaves the GPU
+    table equal to the shadow, which is what the next frame wants; `mark_tables_dirty` re-sends
+    all of it anyway.
+  - Tests: `table` unit test (dirty slots written in place, the rest untouched, a short buffer
+    refused); the GPU suites on lavapipe with GPU-assisted validation (only naga's 10684; the known
+    `partial_redraw` frame count and `surfaces_gpu`'s missing device node there) and on the GPU
+    with the hang watcher (all pass but the same `partial_redraw` count, 5 partial frames of 6).
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

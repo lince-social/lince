@@ -8,8 +8,11 @@
 //! record(frame):              one vkCmdCopyBuffer per table with its regions, before the first pass
 //! ```
 //!
-//! The shadow is the Stage's authority; the GPU buffer is never written through a mapping
-//! (invariant G3). Cost is O(changed bytes): at most eight regions per table per frame.
+//! The shadow is the Stage's authority. Its changes reach the GPU buffer by staged copies, or —
+//! when the buffer is mapped (device-local and host-visible memory, as on an integrated GPU) and
+//! no submitted frame can read it — by writing them straight into the mapping before the frame is
+//! submitted ([`Table::flush_into`], render's DR-57: a deviation from invariant G3, which assumed a
+//! copy is cheap). Cost is O(changed bytes): at most eight regions per table per frame.
 //!
 //! The fallback named by the design, should a buffer copy prove too slow (`04d` §7 P0: "buffer
 //! copy > 0.1 ms → property ring"), replaces only [`Table::flush`] and the copy command: callers
@@ -309,6 +312,25 @@ impl<T: Pod> Table<T> {
         &self.dirty
     }
 
+    /// Writes every dirty range straight into the table's own memory `dst` (its whole buffer, at
+    /// least [`Table::required_bytes`] long) and returns the slots written: the path of a table
+    /// whose buffer is mapped while no submitted frame can read it (render's DR-57). O(changed
+    /// bytes). `None`, with nothing written, when `dst` is too short.
+    pub fn flush_into(&mut self, dst: &mut [u8]) -> Option<u32> {
+        let size = size_of::<T>();
+        if dst.len() < self.shadow.len() * size {
+            return None;
+        }
+        let mut slots = 0;
+        for &(s, e) in self.dirty.ranges() {
+            let bytes = bytemuck::cast_slice::<T, u8>(&self.shadow[s as usize..e as usize]);
+            dst[s as usize * size..e as usize * size].copy_from_slice(bytes);
+            slots += e - s;
+        }
+        self.dirty.clear();
+        Some(slots)
+    }
+
     /// Stages every dirty range and returns the copy regions for this frame. O(changed bytes).
     pub fn flush(&mut self, sink: &mut impl StagingSink) -> GpuResult<Regions> {
         let mut out = Regions::default();
@@ -337,6 +359,25 @@ mod tests {
         for &(s, e) in r {
             assert!(s < e);
         }
+    }
+
+    #[test]
+    fn a_direct_flush_writes_the_dirty_slots_in_place_and_clears_them() {
+        let mut t: Table<u32> = Table::new(TableId::Curves, 0, 0, 0);
+        t.write(200, 9);
+        let mut dst = vec![0xAAu8; t.required_bytes() as usize];
+        assert_eq!(t.flush_into(&mut dst), Some(201), "the growth: every slot up to 200, filled");
+        dst.fill(0xAA);
+        t.write(2, 7);
+        t.write(199, 5);
+        assert_eq!(t.flush_into(&mut dst), Some(2), "two far apart ranges, one slot each");
+        let words: &[u32] = bytemuck::cast_slice(&dst);
+        assert_eq!((words[2], words[199]), (7, 5));
+        assert_eq!((words[0], words[100], words[200]), (0xAAAA_AAAA, 0xAAAA_AAAA, 0xAAAA_AAAA), "slots not written since the last flush keep what the buffer held");
+        assert!(t.dirty().is_empty());
+        t.write(3, 1);
+        assert_eq!(t.flush_into(&mut dst[..8]), None, "too short: nothing written");
+        assert!(!t.dirty().is_empty(), "still dirty");
     }
 
     #[test]

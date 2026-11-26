@@ -10,8 +10,13 @@ use std::sync::Arc;
 /// Where a buffer's memory lives and how the CPU reaches it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MemoryKind {
-    /// Never mapped: mutable tables, written only by copy commands (invariant G3).
+    /// Never mapped: mutable tables where nothing better exists, written only by copy commands
+    /// (invariant G3).
     DeviceOnly,
+    /// Device-local and host-visible (an integrated GPU's memory, a resizable BAR), persistently
+    /// mapped: mutable tables, written by copy commands, or by the CPU straight into the mapping
+    /// while no submitted frame can read them (render's DR-57).
+    DeviceMapped,
     /// Persistently mapped, written by the CPU, read by the GPU: arena, staging, append-only tables.
     HostWrite,
     /// Persistently mapped, read by the CPU: read-back of test images.
@@ -22,6 +27,7 @@ fn find_memory_type(shared: &DeviceShared, type_bits: u32, kind: MemoryKind) -> 
     use vk::MemoryPropertyFlags as F;
     let wanted: &[F] = match kind {
         MemoryKind::DeviceOnly => &[F::DEVICE_LOCAL, F::empty()],
+        MemoryKind::DeviceMapped => &[F::from_raw(F::DEVICE_LOCAL.as_raw() | F::HOST_VISIBLE.as_raw() | F::HOST_COHERENT.as_raw())],
         MemoryKind::HostWrite => &[F::from_raw(F::HOST_VISIBLE.as_raw() | F::HOST_COHERENT.as_raw())],
         MemoryKind::HostRead => &[
             F::from_raw(F::HOST_VISIBLE.as_raw() | F::HOST_COHERENT.as_raw() | F::HOST_CACHED.as_raw()),

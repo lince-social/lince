@@ -483,6 +483,20 @@ impl<'a> FrameEncoder<'a> {
         Ok(grown)
     }
 
+    /// The bytes of table `id`'s buffer, to write its changes straight into (render's DR-57): when
+    /// the buffer is mapped and no submitted frame can read it — none is in flight, or `fresh`
+    /// (the buffer was made for this frame). `None`: stage and copy them instead. Host writes made
+    /// before the submission are visible to it (the memory is host-coherent), so the frame needs
+    /// neither the copy nor its barriers.
+    pub fn table_mapping(&mut self, id: TableId, fresh: bool) -> Option<&mut [u8]> {
+        if !fresh && self.pool.in_flight() > 0 {
+            return None;
+        }
+        // SAFETY: no frame that may read this buffer is pending on the GPU: every slot is free
+        // (its fence seen), or the buffer was made after the last submission (`fresh`).
+        unsafe { self.bindings.table_mapping(id) }
+    }
+
     /// Grows the atlas to `layers` pages; existing pages are copied at the head of this frame.
     pub fn grow_atlas(&mut self, layers: u32) -> GpuResult<()> {
         if self.in_pass.is_some() {

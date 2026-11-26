@@ -135,16 +135,24 @@ fn flush_table_null<T: Pod>(sink: &mut crate::scene::table::VecSink, table: &mut
     Ok(())
 }
 
-/// Stages a table's dirty ranges and records its copy (C2.3 `flush` and `record`).
+/// Stages a table's dirty ranges and records its copy (C2.3 `flush` and `record`); or, while no
+/// submitted frame can read its mapped buffer, writes them straight into it (render's DR-57: on an
+/// integrated GPU a small `vkCmdCopyBuffer` is a 3D blit with its state).
 fn flush_table<T: Pod>(enc: &mut FrameEncoder<'_>, table: &mut Table<T>, n: &mut FrameCounts) -> GpuResult<()> {
     if table.dirty().is_empty() {
         return Ok(());
     }
-    if enc.ensure_table_bytes(table.id(), table.required_bytes())? {
+    let fresh = enc.ensure_table_bytes(table.id(), table.required_bytes())?;
+    if fresh {
         // New, larger buffer: one full copy from the shadow.
         table.mark_all_dirty();
     }
     n.nodes_written += table.dirty().slots();
+    if let Some(dst) = enc.table_mapping(table.id(), fresh)
+        && table.flush_into(dst).is_some()
+    {
+        return Ok(());
+    }
     let regions = table.flush(&mut enc.staging())?;
     n.table_regions += regions.as_slice().len() as u32;
     enc.copy_table(table.id(), regions.as_slice())

@@ -1284,6 +1284,40 @@ differently from what it says; **interim** something that stands in until a late
     pointer; the cursor hidden, a shape, off and back on the window, a surface's stand-in); wire's
     unit test of the names. Not run yet against Niri: the parent's confinement and the cursor.
 
+- **DS-41 — The tutorial's cut-out is four rows of the Stage's own with no content; Content can
+  hide a tooltip** (`05ac` §8, Elements' TU13–TU15, `ShellRequest::Highlight { target }` and
+  `ShellRequest::HideTooltip`, the coordinator's queue).
+  - **The dim.** The output that shows the control is dimmed (`screen::HIGHLIGHT_DIM`, black at
+    55 %) everywhere but over what shows of the control: its box (`rect` in inner slot `slot` of
+    `anchor`) through its node, its item and the view that shows it, cut by the clip its hit region
+    names (a control scrolled half out of its panel shows half a hole), by that view's rectangle
+    and by the output. While nothing of the control shows — its element hidden or removed, panned
+    or scrolled off — there is no dim (TU14). It is placed once per turn, after the input of the
+    turn (the frame that shows a pan shows the dim following it), and at a request.
+  - **How it is drawn.** Four placements of the Stage's own in the screen workspace of that output
+    — above, below, left and right of the cut-out — with no content (`ContentRef::None`). The view
+    draws such a row as a flat box of its colour through the workspace's proxy stream, and the hit
+    test passes through it, so the dim takes no input (gating it is the tutorial's, TU26–TU28).
+    They lie at the bottom of the tutorial layer: above every element of a lower layer, below the
+    tutorial's own elements (its card, which fills the output at that layer) and the call UI.
+    Placing them writes four roots; a change of their sizes re-encodes the screen workspace's proxy
+    stream, a few dozen prims at most (`resize_row` now marks the stream of a row with no content).
+    Nothing runs while the highlight is off; one comparison a turn while it is on and still. The
+    rows are kept, hidden, for the next highlight (one set per screen workspace).
+  - **Rejected:** a shader mode drawing the whole dim from the control's own transform (exactly
+    the design's "follows through the placement record", no CPU per frame) — render's work, and
+    the four rows cost a few µs per turn only while the control moves; a Content element for the
+    dim, which would need a round trip per frame to follow the control.
+  - **`HideTooltip`** hides every shown tooltip as a press does: the one of the control under the
+    pointer comes back only once the pointer has left the control and returned. Content asked, so
+    no `Tooltip { on: false }` comes back for it.
+  - Program windows under the dim keep their native-rate motion: a row with no content is not
+    counted above a window in the motion cache (DS-39).
+  - Tests: `elements_null` (the dim around the control in the screen layer, following a pan, gone
+    while the element is hidden and while the control is off the output, cut to what shows at the
+    edge, taken away; a press on a dimmed part reaches the element; a tooltip Content hid comes back
+    only after the pointer left and returned, with nothing sent for it).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

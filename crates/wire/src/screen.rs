@@ -119,6 +119,10 @@ pub mod command {
     pub const TUTORIAL_RELEASE: u32 = 0x0001_0004;
 }
 
+/// The colour of the tutorial's dim around its cut-out (`ShellRequest::Highlight`): black at 55 %,
+/// premultiplied (bytes R, G, B, A from the least significant).
+pub const HIGHLIGHT_DIM: u32 = 0x8C00_0000;
+
 /// Gap between a control and its tooltip, logical px.
 pub const TOOLTIP_GAP: f32 = 8.0;
 /// How far inside the output a tooltip stays, logical px.

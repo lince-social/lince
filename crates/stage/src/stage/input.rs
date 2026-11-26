@@ -980,9 +980,11 @@ impl<H: Host> Stage<H> {
         let rect = [own[0].max(t.x0 as f64), own[1].max(t.y0 as f64), own[2].min(t.x1 as f64), own[3].min(t.y1 as f64)];
         let mut above = Vec::new();
         let k = v.visible.iter().position(|r| r.row == row)?;
+        // Rows with no content never take the pointer (the tutorial's dim): not above it.
+        let takes = |r: &crate::shell::view::VisRow| r.lod != Lod::Hidden && pl.content[r.row as usize] != ContentRef::None;
         for r in &v.visible[k + 1..] {
             let b = device(v, r.row as usize);
-            if r.lod != Lod::Hidden && meets(&b, &rect) {
+            if takes(r) && meets(&b, &rect) {
                 above.push(b);
             }
         }
@@ -992,7 +994,7 @@ impl<H: Host> Stage<H> {
             let vw = &self.shell.views[w as usize];
             for r in &vw.visible {
                 let b = device(vw, r.row as usize);
-                if r.lod != Lod::Hidden && meets(&b, &rect) {
+                if takes(r) && meets(&b, &rect) {
                     above.push(b);
                 }
             }
@@ -1940,7 +1942,15 @@ impl<H: Host> Stage<H> {
                 pl.resolved[row as usize].pos[1] = centre[1];
                 pl.refresh_bounds(row);
                 self.tables.roots.write(row, self.shell.placements.root(row));
-                self.shell.mark_placements_changed(self.shell.placements.workspace[row as usize]);
+                let ws = self.shell.placements.workspace[row as usize];
+                self.shell.mark_placements_changed(ws);
+                // A row with no content is drawn by its workspace's proxy stream, which carries
+                // its size (the tutorial's dim, DS-41).
+                if self.shell.placements.content[row as usize] == ContentRef::None
+                    && let Some(w) = self.shell.workspaces.get_mut(ws as usize)
+                {
+                    w.proxies.dirty = true;
+                }
                 self.damage_row(row, &b);
             }
         }
@@ -2312,6 +2322,7 @@ impl<H: Host> Stage<H> {
         self.flush_hold();
         self.place_popups();
         self.place_tooltips();
+        self.place_highlight();
         self.tooltip_tick(now_ns());
         self.update_reveals(now_ns());
         self.flush_value_move();

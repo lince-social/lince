@@ -16,10 +16,10 @@
 
 use crate::host::Host;
 use crate::input::route::Target;
-use crate::shell::placements::{ContentRef, Row};
+use crate::shell::placements::{Authority, ContentRef, Pose, Row};
 use crate::stage::Stage;
 use crate::time::{Ns, now_ns};
-use lince_wire::screen::{CoverRect, PopupSide, ScreenPin, Visible, place_popup, place_tooltip};
+use lince_wire::screen::{CoverRect, PopupSide, ScreenPin, Visible, layer, place_popup, place_tooltip};
 use lince_wire::{ItemId, NodeRef, UiEvent};
 use std::collections::HashMap;
 
@@ -51,6 +51,14 @@ struct TooltipRec {
     /// When it hides by itself (not anchored).
     until: Option<Ns>,
     placed: [f32; 4],
+}
+
+/// The tutorial's cut-out (`ShellRequest::Highlight`): the control it shows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct HighlightRec {
+    anchor: ItemId,
+    slot: u32,
+    rect: [f32; 4],
 }
 
 /// An element revealed on hover (`ShellRequest::Reveal`).
@@ -89,6 +97,29 @@ pub(crate) struct Screen {
     pub grants: crate::shell::declare::ItemGrants,
     /// Which target each element took the keyboard from, for `Dismiss` (`05d` §7).
     restore: HashMap<ItemId, Target>,
+    /// The control the tutorial's cut-out shows (DS-41).
+    highlight: Option<HighlightRec>,
+    /// Where the cut-out was last placed: the screen workspace and the hole (logical px).
+    highlight_placed: Option<(u8, [f32; 4])>,
+    /// The dim's four rows in each screen workspace that showed it, kept for the next time.
+    highlight_rows: Vec<(u8, [Row; 4])>,
+}
+
+/// The intersection of two rectangles (x, y, w, h), when they overlap.
+fn meet(a: [f32; 4], b: [f32; 4]) -> Option<[f32; 4]> {
+    let (x0, y0) = (a[0].max(b[0]), a[1].max(b[1]));
+    let (x1, y1) = ((a[0] + a[2]).min(b[0] + b[2]), (a[1] + a[3]).min(b[1] + b[3]));
+    (x1 > x0 && y1 > y0).then_some([x0, y0, x1 - x0, y1 - y0])
+}
+
+/// The dim around a cut-out `hole` inside `area` (x, y, w, h): above it and below it across the
+/// whole area, then left and right of it at its height. A box may be empty (the hole at an edge).
+fn dim_boxes(hole: [f32; 4], area: [f32; 4]) -> [[f32; 4]; 4] {
+    let [x, y, w, h] = hole;
+    let (x1, y1) = (x + w, y + h);
+    let [ax, ay, aw, ah] = area;
+    let (ax1, ay1) = (ax + aw, ay + ah);
+    [[ax, ay, aw, y - ay], [ax, y1, aw, ay1 - y1], [ax, y, x - ax, h], [x1, y, ax1 - x1, h]]
 }
 
 impl<H: Host> Stage<H> {
@@ -772,6 +803,126 @@ impl<H: Host> Stage<H> {
         self.screen.tooltips.iter().filter_map(|t| t.until).min()
     }
 
+    // ── the tutorial's cut-out (`05ac` §8, Elements' TU13–TU15, DS-41) ────────────────────────
+
+    /// `ShellRequest::Highlight`: the output that shows control `rect` of inner slot `slot` of
+    /// `anchor` is dimmed except a cut-out over what shows of the control; `None` takes it away.
+    pub fn set_highlight(&mut self, target: Option<(ItemId, u32, [f32; 4])>) {
+        self.screen.highlight = target.map(|(anchor, slot, rect)| HighlightRec { anchor, slot, rect });
+        self.place_highlight();
+    }
+
+    /// Places the dim around what shows of its control, when that changed: once per turn (pans,
+    /// drags, scrolls, the control's element shown or hidden), and at a request. While nothing of
+    /// the control shows — its element hidden or removed, scrolled or panned off — there is no dim.
+    pub(crate) fn place_highlight(&mut self) {
+        let want = self.screen.highlight.and_then(|h| self.highlight_hole(h));
+        if want == self.screen.highlight_placed {
+            return;
+        }
+        if let Some((was, _)) = self.screen.highlight_placed
+            && want.is_none_or(|(s, _)| s != was)
+            && let Some(&(_, rows)) = self.screen.highlight_rows.iter().find(|(w, _)| *w == was)
+        {
+            for r in rows {
+                self.set_hidden(r, true);
+            }
+        }
+        let shown_before = self.screen.highlight_placed.map(|(s, _)| s);
+        self.screen.highlight_placed = want;
+        let Some((s, hole)) = want else {
+            return;
+        };
+        let Some(area) = self.screen_area(s, CoverRect::Output) else {
+            return;
+        };
+        let rows = self.highlight_rows(s);
+        if shown_before != Some(s) {
+            self.stack_highlight(rows);
+        }
+        for (row, b) in rows.into_iter().zip(dim_boxes(hole, area)) {
+            if b[2] <= 0.0 || b[3] <= 0.0 {
+                self.set_hidden(row, true);
+            } else {
+                self.set_row_box(row, b);
+                self.set_hidden(row, false);
+            }
+        }
+    }
+
+    /// The screen workspace of the output that shows the highlighted control, and the part of the
+    /// control that shows there (logical px): its box through its node, its item and the view
+    /// that shows it, cut by the clip its hit region names, by that view and by the output. `None`
+    /// when nothing of it shows.
+    fn highlight_hole(&mut self, h: HighlightRec) -> Option<(u8, [f32; 4])> {
+        let row = self.item_row(h.anchor)?;
+        if self.shell.placements.hidden(row) {
+            return None;
+        }
+        let s = self.screen_for(row);
+        let o = self.output_of_workspace(s)?;
+        let mut hole = self.control_on_screen(o, h.anchor, h.slot, h.rect)?;
+        // The clip its region names: a control scrolled half out of its panel shows half a hole.
+        let clip = self.items.get(h.anchor as usize).and_then(|it| it.hits.newest()).and_then(|m| m.regions().iter().find(|r| r.node == h.slot && r.rect == h.rect).map(|r| r.clip));
+        if let Some(clip) = clip.filter(|&c| c != 0)
+            && let Some(&(node, rect, _)) = self.seat.clips.get(&clip)
+        {
+            hole = meet(hole, self.control_on_screen(o, h.anchor, node, rect)?)?;
+        }
+        let ws = self.shell.placements.workspace[row as usize];
+        let view = self.outputs.get(o)?.views.iter().rev().copied().find(|&v| self.shell.views[v as usize].workspace == ws)?;
+        let v = &self.shell.views[view as usize];
+        let k = v.px_per_logical.max(1e-3);
+        let t = v.target;
+        hole = meet(hole, [t.x0 as f32 / k, t.y0 as f32 / k, t.width() as f32 / k, t.height() as f32 / k])?;
+        hole = meet(hole, self.screen_rect(o, CoverRect::Output)?)?;
+        Some((s, hole))
+    }
+
+    /// The dim's four rows in screen workspace `s`, made the first time: placements of the Stage's
+    /// own with no content, which the Stage draws as flat boxes of their colour (the proxy stream)
+    /// and the hit test passes through. Kept, hidden, for the next highlight.
+    fn highlight_rows(&mut self, s: u8) -> [Row; 4] {
+        if let Some(&(_, rows)) = self.screen.highlight_rows.iter().find(|(w, _)| *w == s) {
+            return rows;
+        }
+        let mut rows = [0; 4];
+        for r in &mut rows {
+            if let Some(row) = self.shell.add_placement(s, Pose::flat(0.0, 0.0), [0.5, 0.5, 0.0], lince_wire::screen::HIGHLIGHT_DIM, Authority::Authored) {
+                self.tables.roots.write(row, self.shell.placements.root(row));
+                self.screen.layers.insert(row, layer::TUTORIAL);
+                self.set_hidden(row, true);
+                *r = row;
+            }
+        }
+        self.screen.highlight_rows.push((s, rows));
+        rows
+    }
+
+    /// The dim's rows at the bottom of the tutorial layer: above every element of a lower layer,
+    /// below the tutorial's own elements (its card) and the call UI.
+    fn stack_highlight(&mut self, rows: [Row; 4]) {
+        let ws = self.shell.placements.workspace[rows[0] as usize] as usize;
+        for r in rows {
+            let at = self.shell.workspaces.get(ws).map_or(0, |w| w.z_list.iter().filter(|&&x| !rows.contains(&x) && self.row_layer(x) < layer::TUTORIAL).count());
+            self.shell.place_in_stack(r, at);
+        }
+    }
+
+    // ── tooltips hidden by Content ─────────────────────────────────────────────────────────
+
+    /// `ShellRequest::HideTooltip`: every shown tooltip hides, as after a press — the one of the
+    /// control under the pointer comes back only once the pointer has left it and returned.
+    /// Content asked, so it hears nothing back.
+    pub fn hide_tooltips(&mut self) {
+        if let Some((item, node, g, false)) = self.screen.tip_hover {
+            self.screen.tip_hover = Some((item, node, g, true));
+        }
+        while !self.screen.tooltips.is_empty() {
+            self.hide_tooltip_at(0, false);
+        }
+    }
+
     // ── popups ──────────────────────────────────────────────────────────────────────────────
 
     /// `ShellRequest::Popup`: places `popup` against the control, in the screen of the output
@@ -861,5 +1012,29 @@ impl<H: Host> Stage<H> {
             self.set_visible(p.popup, Visible::Shown(false));
             self.send_ui(UiEvent::PopupDismissed { popup: p.popup });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_dim_lies_around_its_cut_out_and_nowhere_else() {
+        let area = [0.0, 0.0, 800.0, 480.0];
+        let b = dim_boxes([320.0, 200.0, 60.0, 30.0], area);
+        assert_eq!(b, [[0.0, 0.0, 800.0, 200.0], [0.0, 230.0, 800.0, 250.0], [0.0, 200.0, 320.0, 30.0], [380.0, 200.0, 420.0, 30.0]]);
+        // The four boxes and the hole cover the area exactly once.
+        let covered: f32 = b.iter().map(|r| r[2].max(0.0) * r[3].max(0.0)).sum::<f32>() + 60.0 * 30.0;
+        assert_eq!(covered, 800.0 * 480.0);
+        // A hole at the left edge leaves the left box empty.
+        assert_eq!(dim_boxes([0.0, 100.0, 20.0, 30.0], area)[2][2], 0.0);
+    }
+
+    #[test]
+    fn rectangles_meet_where_they_overlap() {
+        assert_eq!(meet([0.0, 0.0, 10.0, 10.0], [5.0, 5.0, 10.0, 10.0]), Some([5.0, 5.0, 5.0, 5.0]));
+        assert_eq!(meet([0.0, 0.0, 10.0, 10.0], [10.0, 0.0, 5.0, 5.0]), None, "touching is not overlapping");
+        assert_eq!(meet([-40.0, 180.0, 60.0, 30.0], [0.0, 0.0, 800.0, 480.0]), Some([0.0, 180.0, 20.0, 30.0]));
     }
 }

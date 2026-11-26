@@ -363,3 +363,124 @@ fn a_tooltip_region_tells_content_on_hover_and_its_tooltip_sits_above_the_contro
     wait_shown(&mut stage, 1, |r| !r.contains(&2), "hidden by the press");
     stage.stop().expect("clean stop");
 }
+
+/// The sizes of the boxes of the tutorial's dim colour that view `view` draws, sorted.
+fn dims(stage: &mut StageHandle, view: u32) -> Vec<[f32; 2]> {
+    stage.send(StageCtl::Redraw { output: 0 });
+    // A hidden row's prims stay in the proxy stream, but the GPU draws nothing of a hidden root:
+    // only the rows the view lists count.
+    let mut v: Vec<[f32; 2]> = stage
+        .probe(view)
+        .map(|p| {
+            let shown: Vec<u32> = p.visible.iter().filter(|v| v.1 != lince_wire::Lod::Hidden).map(|v| v.0).collect();
+            p.prims.iter().filter(|q| q.colour == lince_wire::screen::HIGHLIGHT_DIM && shown.contains(&q.node)).map(|q| [q.a[2], q.a[3]]).collect()
+        })
+        .unwrap_or_default();
+    v.sort_by(|a, b| a.partial_cmp(b).expect("sizes"));
+    v
+}
+
+/// Waits until view `view` draws dim boxes of these sizes (sorted).
+fn wait_dims(stage: &mut StageHandle, view: u32, want: &[[f32; 2]], what: &str) {
+    let deadline = Instant::now() + PATIENCE;
+    let mut last = Vec::new();
+    while Instant::now() < deadline {
+        last = dims(stage, view);
+        if last == want {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    panic!("timed out: {what}: the dim boxes are {last:?}, not {want:?}");
+}
+
+#[test]
+fn the_tutorials_cut_out_dims_the_output_around_the_control_follows_it_and_goes_with_it() {
+    let (mut stage, mut content, [card, ..]) = start();
+    // A control of the card at item (20, 10), 60 × 30: on the 800 × 480 output, the card's
+    // top-left corner is at device (300, 190), so the cut-out is 320–380 × 200–230.
+    send(&mut content, 2, |t| t.shell.push(ShellRequest::Highlight { target: Some((card, 0, [20.0, 10.0, 60.0, 30.0])) }));
+    // In the screen layer (view 1): above the cut-out, below it, left and right of it.
+    let mut want = vec![[800.0, 200.0], [800.0, 250.0], [320.0, 30.0], [420.0, 30.0]];
+    want.sort_by(|a, b| a.partial_cmp(b).expect("sizes"));
+    wait_dims(&mut stage, 1, &want, "dimmed around the control");
+    // It takes no input: a press on a dimmed part of the card reaches the card.
+    stage.send(StageCtl::Pointer { output: 0, pos: [310.0, 280.0], kind: PointerCtl::Press { button: button::LEFT } });
+    stage.send(StageCtl::Pointer { output: 0, pos: [310.0, 280.0], kind: PointerCtl::Release { button: button::LEFT } });
+    wait("the press reached the card under the dim", || {
+        let mut got = false;
+        while let Some(e) = content.ui_rx.recv() {
+            got |= matches!(e, UiEvent::Pointer { item, kind: PointerKind::Press { .. }, .. } if item == card);
+        }
+        got
+    });
+    // The canvas pans by (50, 20): the cut-out follows the control.
+    stage.send(StageCtl::Camera { view: 0, centre: [50.0, 20.0], zoom: 1.0 });
+    let mut want = vec![[800.0, 180.0], [800.0, 270.0], [270.0, 30.0], [470.0, 30.0]];
+    want.sort_by(|a, b| a.partial_cmp(b).expect("sizes"));
+    wait_dims(&mut stage, 1, &want, "followed the pan");
+    // The control's element hidden: nothing of it shows, so no dim; shown again, the dim is back.
+    send(&mut content, 3, |t| t.shell.push(ShellRequest::Visible { item: card, visible: Visible::Shown(false) }));
+    wait_dims(&mut stage, 1, &[], "no dim while nothing of the control shows");
+    send(&mut content, 4, |t| t.shell.push(ShellRequest::Visible { item: card, visible: Visible::Shown(true) }));
+    wait_dims(&mut stage, 1, &want, "back with its control");
+    // Panned until the control (device -130 to -70) is off the output: no dim.
+    stage.send(StageCtl::Camera { view: 0, centre: [450.0, 20.0], zoom: 1.0 });
+    wait_dims(&mut stage, 1, &[], "no dim while the control is off the output");
+    // Half on (device -40 to 20): the cut-out is the part that shows, with nothing left of it.
+    stage.send(StageCtl::Camera { view: 0, centre: [360.0, 20.0], zoom: 1.0 });
+    let mut want = vec![[800.0, 180.0], [800.0, 270.0], [780.0, 30.0]];
+    want.sort_by(|a, b| a.partial_cmp(b).expect("sizes"));
+    wait_dims(&mut stage, 1, &want, "cut to what shows, nothing at the left of it");
+    // Taken away.
+    send(&mut content, 5, |t| t.shell.push(ShellRequest::Highlight { target: None }));
+    wait_dims(&mut stage, 1, &[], "taken away");
+    stage.stop().expect("clean stop");
+}
+
+#[test]
+fn content_hides_a_tooltip_and_it_comes_back_only_after_the_pointer_left_and_returned() {
+    let (mut stage, mut content, [card, _toolbar, tip]) = start();
+    send(&mut content, 2, |t| {
+        let map = HitMap::new(vec![
+            HitRegion::rect([0.0, 0.0, 200.0, 100.0], NodeRef(1), 1, hit_flags::DRAG, CursorShape::Default),
+            HitRegion::rect([20.0, 20.0, 40.0, 20.0], NodeRef(9), 3, hit_flags::CLICK | hit_flags::TOOLTIP, CursorShape::Pointer),
+            HitRegion::rect([100.0, 20.0, 40.0, 20.0], NodeRef(10), 3, hit_flags::CLICK | hit_flags::TOOLTIP, CursorShape::Pointer),
+        ]);
+        t.items.push(ItemUpdate { item: card, hit: Some(Arc::new(map)), ..Default::default() });
+    });
+    wait("the map reached the screen", || {
+        stage.send(StageCtl::Redraw { output: 0 });
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::HitProbe { item: card, reply: tx });
+        rx.recv_timeout(PATIENCE).expect("probe").flipped_turn.iter().all(|&t| t >= 2)
+    });
+    let mut evs = Vec::new();
+    let mut tips = |content: &mut ContentEnds, want: usize| {
+        wait("tooltip events", || {
+            while let Some(e) = content.ui_rx.recv() {
+                evs.push(e);
+            }
+            evs.iter().filter(|e| matches!(e, UiEvent::Tooltip { .. })).count() >= want
+        });
+        evs.iter().filter_map(|e| match e {
+            UiEvent::Tooltip { node, on, .. } => Some((node.0, *on)),
+            _ => None,
+        }).collect::<Vec<_>>()
+    };
+    stage.send(StageCtl::Pointer { output: 0, pos: [340.0, 215.0], kind: PointerCtl::Motion });
+    assert_eq!(tips(&mut content, 1), vec![(9, true)]);
+    send(&mut content, 3, |t| t.shell.push(ShellRequest::Tooltip { item: tip, anchor: card, node: NodeRef(9), slot: 0, rect: [20.0, 20.0, 40.0, 20.0], size: [100.0, 30.0], anchored: false }));
+    wait_shown(&mut stage, 1, |r| r.contains(&2), "shown");
+    // Content hides it: hidden, and nothing comes back for it.
+    send(&mut content, 4, |t| t.shell.push(ShellRequest::HideTooltip));
+    wait_shown(&mut stage, 1, |r| !r.contains(&2), "hidden");
+    // Moving over the control asks nothing again, and leaving it says nothing (it was hidden):
+    // the next thing Content hears is the other button's tooltip; coming back asks again.
+    stage.send(StageCtl::Pointer { output: 0, pos: [345.0, 216.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer { output: 0, pos: [420.0, 215.0], kind: PointerCtl::Motion });
+    assert_eq!(tips(&mut content, 2), vec![(9, true), (10, true)], "nothing for the hidden tooltip's control");
+    stage.send(StageCtl::Pointer { output: 0, pos: [340.0, 215.0], kind: PointerCtl::Motion });
+    assert_eq!(tips(&mut content, 4), vec![(9, true), (10, true), (10, false), (9, true)], "the return asks again");
+    stage.stop().expect("clean stop");
+}

@@ -1729,6 +1729,8 @@ impl<H: Host> Stage<H> {
                 ShellRequest::DropImage { slot } => self.drop_image(slot),
                 ShellRequest::FrameRequest { item } => self.request_frame(item),
                 ShellRequest::Remove { items } => self.remove_items(&items),
+                ShellRequest::Highlight { target } => self.set_highlight(target),
+                ShellRequest::HideTooltip => self.hide_tooltips(),
                 ShellRequest::Command { command } => {
                     if !self.run_command(command) {
                         self.counters.requests_ignored += 1;

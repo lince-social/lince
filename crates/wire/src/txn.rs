@@ -298,6 +298,18 @@ pub enum ShellRequest {
     /// the palette: `DELETE_SELECTION` gathers the selection and answers
     /// `UiEvent::DeleteRequest`. A command the Stage does not run is ignored (stage DS-35).
     Command { command: u32 },
+    /// The tutorial's cut-out (`05ac` §8): the output that shows control `rect` of inner slot
+    /// `slot` of item `anchor` (as its hit region names it) is dimmed except over what shows of the
+    /// control — cut by its clip, its view and the output — following it every turn (pans, drags,
+    /// scrolls), at the bottom of the tutorial layer: above every element of a lower layer, below
+    /// the tutorial's own elements and the call UI. The dim takes no input. While nothing of the
+    /// control shows there is no dim. `None` takes it away; a new target replaces the old
+    /// (stage DS-41).
+    Highlight { target: Option<(ItemId, u32, [f32; 4])> },
+    /// Hides every tooltip shown (`Tooltip`), as a press does: the one of the control under the
+    /// pointer comes back only once the pointer has left the control and returned. Content asked,
+    /// so no `UiEvent::Tooltip { on: false }` comes back (stage DS-41).
+    HideTooltip,
 }
 
 /// A font instance the Stage must learn about.

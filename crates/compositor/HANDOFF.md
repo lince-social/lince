@@ -138,6 +138,16 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
 - **Harness:** `src/bin/pacing-probe.rs` (feature `demo`), `scripts/programs-harness.py`,
   `scripts/mpv-stats.lua`.
 
+- **The glue's program-side fixes** (one-off, `main`'s permission, 25 Nov): in
+  `crates/next/src/programs.rs` routed input finds its window through a map from the Stage's
+  window id (no search, no allocation per event); no implicit read fence is exported when the
+  commit carries an explicit acquire point; new windows are told the first output's scale
+  (`Config::default_scale`). `crates/next/scripts/build-measure.sh` optimises
+  `lince-compositor`, Smithay, wayland-server and wayland-backend in the measured build. Still to
+  forward there as the Stage's side lands: `PointerConstraintChanged` (shell holds the cursor),
+  the relative motion (shell's `ProgramEv::RelativeMotion`), the hints and the source rectangle
+  (render), per-output `set_surface_scale`.
+
 ### Outside this crate (sent to `main`)
 
 - Stage (render), `crates/stage/src/stage/windows.rs`, work proportional to every surface:

@@ -9286,6 +9286,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "lince-dynamics-rooms"
+version = "0.1.0"
+dependencies = [
+ "lince-dynamics",
+ "lince-stage",
+ "lince-wire",
+ "lince-world",
+]
+
+[[package]]
 name = "lince-editor"
 version = "0.8.0"
 dependencies = [

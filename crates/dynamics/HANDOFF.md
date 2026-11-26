@@ -5,7 +5,7 @@ The physics thread of the new interface core (`02f` Part 12, `04c` C10 and C13, 
 its own thread; cards are rigid bodies; Areas of Influence apply forces, sorting, scale,
 immunity and Record triggers; the relation view's graph layout; batches settled "after physics"
 before cards are shown; static colliders of spatial worlds. Every choice where the design left a
-gap or where this crate departs from it is in [`DECISIONS.md`](DECISIONS.md) (D-01 … D-49); this
+gap or where this crate departs from it is in [`DECISIONS.md`](DECISIONS.md) (D-01 … D-50); this
 file does not repeat them.
 
 ## Where it sits
@@ -41,7 +41,7 @@ file does not repeat them.
 
 ## State (26 November, round 5)
 
-What round 5 changed (decision D-49; figures: DECISIONS.md "Round 5 measurements"):
+What round 5 changed (decisions D-49, D-50; figures: DECISIONS.md "Round 5 measurements"):
 
 - **Spatial piles come to rest** (D-49): in spatial worlds a card at rest sleeps on its own,
   out of rapier's simulation (its body disabled, a fixed stand-in collider in its place: no
@@ -63,6 +63,20 @@ What round 5 changed (decision D-49; figures: DECISIONS.md "Round 5 measurements
 - Scripts: `measure.sh` runs measured runs in the high-weight scope and copies each binary's tree
   file; `keep-bin.sh` keeps a binary with its tree; `build-snapshot.sh <rev> <name>` builds
   measured binaries from a clean `git archive` snapshot (outside `target/`).
+- **A card resized on rapier gets a new collider** (D-50): rapier kept a reshaped collider's
+  pairs with their old contacts, so a growing card grew through its neighbour (199 units); now
+  it pushes it (about 12 units of overlap while growing, none after) on flat rapier worlds and,
+  for a pinned growing card, on spatial ones. The bodies test runs on rapier again.
+- **The bench in the product's room** (`dynamics-rooms`, package `lince-dynamics-rooms`, a
+  member since round 5): the H2 fixture's 64 static colliders exactly as the Stage sends them
+  (`StaticSet::sync`; 298,394 mesh triangles: the models' finest level). Exploratory (machine
+  busy, single runs): 500 cards never rest within 30 s, step p50 0.05 ms but p99 128 ms, max
+  205 ms; 2,000 cards (24 layers deep in a 1,600 × 1,200 room) 88.8 ms a step, p99 419. The
+  spikes match cards touching the models' finest meshes (a card over the 120,000-triangle
+  statue overlaps thousands of triangles); `--model-triangles N` sets the fixture's model
+  budget to compare. The fix belongs where the colliders are made: a coarse level for physics
+  (the World's detail chain halves down to n/8; the Stage's sender takes level 0) — proposed to
+  the coordinator.
 - Confirmed on the product: the Program measured the relation view's layout at rest 1,879 ms
   after the drag (round 4's bench: 1.73 s).
 
@@ -186,10 +200,7 @@ Round 2, what changed and why:
 
 ## Uncommitted or half-done
 
-- The rooms package (`crates/dynamics/rooms/`, `lince-dynamics-rooms`) is written but not yet a
-  workspace member: its line in the root `members` and its Cargo.lock entry come with its first
-  build (lince-stage compiles into `target/next-dynamics` for it).
-- The drag's rest is confirmed on the product (above).
+- Nothing uncommitted. The drag's rest is confirmed on the product (above).
 
 ## Build, test, measure
 
@@ -257,12 +268,17 @@ per second) if it wants the drawn box to follow it.
   out and its impulses still build.
 - **Showing 1,000 cards** takes the pre-layout about 50–90 ms (round 4; the coarse levels about
   half of it), so they appear later than the 0.07 s goal; 112 cards appear at 0.03 s.
-- **On rapier a growing collider does not push the sleeping card it grows into** (D-40): the
-  engine now wakes the sleeping bodies a growing box touches, but the card stays where it was
-  and the overlap equals the growth (199 units in
-  `a_card_that_grows_pushes_its_sleeping_neighbours_aside_without_landing_on_them`, ignored on
-  rapier). Planar worlds are fine. To look at: whether rapier updates a changed collider's
-  broad-phase box before the next step, and its corrective-velocity limit.
+- **A dynamic card growing into a dynamic neighbour on a spatial world's floor pushes nothing**
+  (overlap 190 in `a_card_growing_on_rapier_pushes_what_it_grows_into`, left out of it): D-50
+  fixed flat rapier worlds and pinned growing cards in spatial worlds; this case remains. To
+  look at: lone sleep's wakes during the growth (both cards are woken every step) and the
+  floor's friction.
+- **On rapier a graph batch's cards join awake** (`a_graph_batch_joins_cold_and_asleep…`,
+  ignored on rapier): rapier undoes one body's sleep inside an awake island, so D-46's "join
+  asleep" holds only on the planar engine; on rapier the world rests half a second later.
+  Lone sleep's stand-ins (D-49) could serve flat rapier worlds too.
+- **Static meshes too dense for contacts** (the H2 room, above): the models' finest level costs
+  up to hundreds of ms a step once cards touch them; a coarse collision level is needed upstream.
 - **Big islands** (flat worlds on rapier only, since D-49): an island sleeps only when every body
   in it is still; one restless card keeps a pile awake. Spatial worlds sleep card by card.
 - **The first second of a big drop** (D-49): while 2,000 cards fall and land, every step costs as
@@ -277,9 +293,9 @@ per second) if it wants the drawn box to follow it.
 ## Next steps, in order
 
 0. **Round 5 (26 November):** spatial piles rest (D-49). Next, in order: the spatial bench in the
-   product's room (`dynamics-rooms`: add the package to the root `members`, build it, run 2,000
-   and 500 cards with the same measures); rapier's growing collider (item 4's rest, below); the
-   appear time of 1,000 cards to 0.07 s (round 4's item below); then, if time allows, **the late
+   product's room (`dynamics-rooms`: built and run, exploratory figures above; measure it in a
+   quiet hold once model colliders come at a coarse level, with `--model-triangles` meanwhile);
+   rapier's growing collider (D-50 done, the spatial dynamic case open); the appear time of 1,000 cards to 0.07 s (round 4's item below); then, if time allows, **the late
    ticks while 2,000 cards land** (about 70 in the first second at 14.6 ms a step against the
    8.3 ms tick; the coordinator's follow-up): options are fewer solver iterations while many
    contacts are new, staggering a big drop, or stepping the landing at a coarser rate as long as

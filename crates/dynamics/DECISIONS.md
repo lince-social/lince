@@ -346,6 +346,21 @@ something that stands in until a later step.
   test of 1.): none let the pile rest. Friction stays 0.3 (`Tuning::spatial_friction`).
   Figures: "Round 5 measurements".
 
+- **D-50 — A card resized on rapier gets a new collider** (bug fix, round 5; closes D-40's open
+  issue on rapier: a growing card did not push the sleeping card it grew into). Rapier 0.36
+  kept the contacts of a reshaped collider's pairs as they were: a pair made while two cards
+  stood a unit apart kept its old contact, and the box grew through its neighbour — 199 units in
+  `a_card_that_grows_pushes_its_sleeping_neighbours_aside_without_landing_on_them`, whether the
+  neighbour slept or not, the growing card pinned or not, and the overlap stayed after the
+  growth stopped; a neighbour placed overlapping parted normally. Spatial worlds hid it while
+  their neighbours slept on their own (a sleeper wakes with a fresh collider, D-49). Now each
+  step of a resize replaces the card's collider by one of the new shape (same body, friction,
+  groups, hooks): its pairs start afresh. The growing box presses about 12 units into a
+  neighbour while it grows at 240 units/s (rapier's soft contacts; the planar engine stays under
+  4) and none once grown; the bodies test runs on rapier again (16 units allowed there). Cost:
+  a collider removed and inserted per step of growth, about 100 steps per card opened — rapier
+  runs only spatial worlds and flat worlds whose cards turn.
+
 ## Batches
 
 - **D-26 — A batch is settled in a scratch world** (gap: `05u` #32 chose "a real settle,

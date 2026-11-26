@@ -1,0 +1,26 @@
+[package]
+name = "lince-dynamics-rooms"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Dynamics' spatial piles bench in the product's room: the H2 fixture's static colliders as the Stage sends them."
+
+# A package of its own so that lince-dynamics never names the renderer (the coordinator, round 5).
+# The bench's machinery is lince-dynamics' `src/bin/spatial/piles.rs`, included by path.
+
+[[bin]]
+name = "dynamics-rooms"
+path = "src/main.rs"
+
+[dependencies]
+lince-dynamics = { path = ".." }
+lince-wire = { path = "../../wire" }
+# The H2 fixture's World (`lince_world::fixture::h2`).
+lince-world = { path = "../../world" }
+# The Stage's sender of a World's static colliders (`scene::statics::StaticSet`, behind
+# `Stage::set_colliders`): the shapes exactly as the product sends them. That conversion is pure
+# data and may later move into lince-world; this package would then drop the Stage.
+lince-stage = { path = "../../stage" }
+
+[lints]
+workspace = true

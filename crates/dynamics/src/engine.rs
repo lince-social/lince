@@ -911,15 +911,25 @@ impl Engine {
                 let rh = Rapier::h(h);
                 let Some(&c) = e.bodies[rh].colliders().first() else { return };
                 let grew = e.colliders[c].shape().as_cuboid().is_some_and(|b| half[0] > f(b.half_extents.x) || half[1] > f(b.half_extents.y));
+                let shape = SharedShape::cuboid(r(half[0]), r(half[1]), r(s.depth_half(half)));
                 let before = e.colliders[c].compute_aabb();
-                e.colliders[c].set_shape(SharedShape::cuboid(r(half[0]), r(half[1]), r(s.depth_half(half))));
                 if e.lone {
                     // What it rested against where it shrank, and what it grows into (D-49).
-                    let after = e.colliders[c].compute_aabb();
+                    let after = shape.compute_aabb(e.colliders[c].position());
                     e.lone_wake_in(&[before.loosened(r(WAKE_MARGIN)), after.loosened(r(WAKE_MARGIN))]);
                     e.lone_wake(rh);
                 }
-                let Rapier { islands, bodies, colliders, .. } = &mut **e;
+                // A new collider with the new shape, not the old one reshaped: rapier kept the
+                // contacts of a reshaped collider's pairs as they were, so a box that grew into a
+                // card never pushed it (D-50).
+                let (friction, data, hooks) = {
+                    let o = &e.colliders[c];
+                    (o.friction(), o.user_data, o.active_hooks())
+                };
+                let Rapier { islands, bodies, colliders, soft, .. } = &mut **e;
+                colliders.remove(c, islands, bodies, soft, false);
+                let fresh = ColliderBuilder::new(shape).density(1.0).friction(friction).restitution(0.0).user_data(data).active_hooks(hooks).build();
+                let c = colliders.insert_with_parent(fresh, rh, bodies);
                 islands.wake_up(bodies, rh, true);
                 if grew {
                     // A box that grows pushes what it meets: the sleeping bodies it now touches

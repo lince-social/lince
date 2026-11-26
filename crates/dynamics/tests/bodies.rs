@@ -168,7 +168,6 @@ fn a_collider_grows_at_a_bounded_speed_and_shrinks_at_once() {
 }
 
 #[test]
-#[cfg_attr(not(feature = "plane"), ignore = "on rapier a growing collider does not yet push the sleeping card it grows into (HANDOFF, open issues)")]
 fn a_card_that_grows_pushes_its_sleeping_neighbours_aside_without_landing_on_them() {
     let mut w = world();
     // A pinned card and a free one, each touching a sleeping neighbour on its right.
@@ -193,7 +192,10 @@ fn a_card_that_grows_pushes_its_sleeping_neighbours_aside_without_landing_on_the
             deepest = deepest.max(ha[0] + hb[0] - (pb[0] - pa[0]).abs());
         }
     }
-    assert!(deepest < 4.0, "the growing card never lands on its neighbour (deepest overlap {deepest:.2})");
+    // The planar engine recovers overlap at 300 units/s, above the growth's 240; rapier's soft
+    // contacts let the growing box press in by about 12 units while it grows (D-50).
+    let most = if cfg!(feature = "plane") { 4.0 } else { 16.0 };
+    assert!(deepest < most, "the growing card never lands on its neighbour (deepest overlap {deepest:.2})");
     assert_eq!(pos(&w, 1), [0.0, 0.0, 0.0], "pinned: it did not move");
     assert!(pos(&w, 2)[0] >= 340.0 + 140.0 - 1.0, "pushed by the pinned card: {:?}", pos(&w, 2));
     assert!(pos(&w, 4)[0] - pos(&w, 3)[0] >= 480.0 - 1.0, "pushed by the free card: {:?} {:?}", pos(&w, 3), pos(&w, 4));

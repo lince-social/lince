@@ -216,3 +216,34 @@ fn cards_dropped_on_a_height_grid_come_to_rest() {
         assert!(p[2] > 0.0 && p[2] < 260.0, "on the grid: {p:?}");
     }
 }
+
+#[test]
+fn a_card_growing_on_rapier_pushes_what_it_grows_into() {
+    // A flat world whose cards may turn runs on rapier; so does a spatial one. A card growing
+    // into a neighbour standing still pushes it aside (D-50): rapier kept the contacts of a
+    // reshaped collider's pairs as they were, and the box grew through the card.
+    // Not yet: a dynamic card growing into a dynamic neighbour on a spatial world's floor pushes
+    // nothing (overlap 190; HANDOFF, open questions).
+    for (spatial_world, pinned) in [(false, true), (false, false), (true, true)] {
+        {
+            let mut w = if spatial_world { spatial(true) } else { World::new(1, WorldSettings { rotation: true, ..WorldSettings::default() }) };
+            let z0 = if spatial_world { 8.0 } else { 0.0 };
+            let spec = |x: f64, kind: BodyKind| BodySpec { pose: Pose { pos: [x, 0.0, z0], rot: Pose::IDENTITY_ROT, scale: 1.0 }, size: [280.0, 112.0], kind, group: None, record: None, source: None, flags: 0 };
+            add(&mut w, 1, spec(0.0, if pinned { BodyKind::Pinned } else { BodyKind::Dynamic }));
+            add(&mut w, 2, spec(281.0, BodyKind::Dynamic));
+            assert!(settle(&mut w, 600) < 600, "both rest");
+            apply(&mut w, WorldCmd::Resize { row: 1, size: [680.0, 112.0] });
+            let mut deepest = 0.0f64;
+            for _ in 0..240 {
+                steps(&mut w, 1);
+                let (x1, x2) = (w.pose(1).expect("pose").pos[0], w.pose(2).expect("pose").pos[0]);
+                let (h1, h2) = (w.collider_half(1).expect("half"), w.collider_half(2).expect("half"));
+                deepest = deepest.max(h1[0] + h2[0] - (x2 - x1));
+            }
+            let (x1, x2) = (w.pose(1).expect("pose").pos[0], w.pose(2).expect("pose").pos[0]);
+            // Rapier's soft contacts let the growing box press in a little while it grows.
+            assert!(deepest < 30.0, "spatial {spatial_world} pinned {pinned}: never deep in its neighbour ({deepest:.1})");
+            assert!(x2 - x1 >= 340.0 + 140.0 - 1.0, "spatial {spatial_world} pinned {pinned}: pushed clear: {x1:.1} / {x2:.1}");
+        }
+    }
+}

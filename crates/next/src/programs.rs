@@ -260,6 +260,10 @@ impl Programs {
             socket: comp::SocketConfig::Auto,
             dmabuf: (!formats.formats.is_empty()).then(|| comp::DmabufConfig::new(formats.main_device, formats.formats.clone())),
             explicit_sync: true,
+            // Commit timing and FIFO (S-10): the Stage latches one FIFO commit per refresh, in
+            // order, and a timed commit at the first frame presented no earlier than its time
+            // (render's DR-34), so Vulkan and video pace themselves without frame callbacks.
+            content_timing: true,
             // The scale new windows are told before their first configure: the first output's.
             default_scale: stage.output_descs().first().map_or(1.0, |o| f64::from(o.scale)),
             // What capture clients may allocate: the Stage's capture formats, not its sampling ones.
@@ -384,6 +388,12 @@ impl Programs {
             acquire: surfaces::SyncPoint { timeline: s.acquire.timeline.clone(), point: s.acquire.point },
             release: surfaces::SyncPoint { timeline: s.release.timeline.clone(), point: s.release.point },
         });
+        // The program's opaque region, given before the commit it belongs to, when it changed:
+        // an opaque window hides what lies below it, which then is not drawn.
+        if sc.opaque_changed {
+            let rects: Vec<[i32; 4]> = sc.opaque.as_ref().map_or_else(Vec::new, |r| r.rects().iter().map(|q| [q.x, q.y, q.w, q.h]).collect());
+            stage.set_opaque_region(sc.surface.0, &rects);
+        }
         let release_unused = sc.release_unused.iter().map(|p| surfaces::SyncPoint { timeline: p.timeline.clone(), point: p.point }).collect();
         let commit = surfaces::Commit {
             serial: sc.serial.0,
@@ -489,7 +499,9 @@ impl Programs {
         };
         w.fullscreen = if on { output } else { None };
         let size = w.fullscreen.unwrap_or([w.place.1[0].round() as i32, w.place.1[1].round() as i32]);
-        let cfg = comp::ToplevelConfigure { size: Some(size), states: comp::ToplevelStates { activated: true, fullscreen: w.fullscreen.is_some(), ..Default::default() }, ..Default::default() };
+        // The bounds are the output's usable area, as other compositors give: programs size their
+        // windows within it (mpv sized its window to nothing from bounds of 0 × 0).
+        let cfg = comp::ToplevelConfigure { size: Some(size), states: comp::ToplevelStates { activated: true, fullscreen: w.fullscreen.is_some(), ..Default::default() }, bounds: self.outputs.first().and_then(|o| self.comp.usable_area(*o)).map(|r| [r.w, r.h]), ..Default::default() };
         let _ = self.comp.configure_toplevel(surface, &cfg);
         self.stats.fullscreen_requests += 1;
         if let Some(id) = w.stage
@@ -533,7 +545,7 @@ impl Programs {
                 let fullscreen = self.windows.get(&surface).and_then(|w| w.fullscreen);
                 let size = fullscreen.unwrap_or([place.1[0].round() as i32, place.1[1].round() as i32]);
                 self.comp.set_surface_outputs(surface, &self.outputs);
-                let cfg = comp::ToplevelConfigure { size: Some(size), states: comp::ToplevelStates { activated: true, fullscreen: fullscreen.is_some(), ..Default::default() }, ..Default::default() };
+                let cfg = comp::ToplevelConfigure { size: Some(size), states: comp::ToplevelStates { activated: true, fullscreen: fullscreen.is_some(), ..Default::default() }, bounds: self.outputs.first().and_then(|o| self.comp.usable_area(*o)).map(|r| [r.w, r.h]), ..Default::default() };
                 let _ = self.comp.configure_toplevel(surface, &cfg);
                 self.windows.entry(surface).or_insert(Window { stage: None, place, geometry: None, entries: Vec::new(), fullscreen: None });
             }
@@ -726,7 +738,7 @@ impl<H: Host> StageExtension<H> for Programs {
         self.comp.flush();
     }
 
-    fn surface_events(&mut self, _stage: &mut Stage<H>, events: &[SurfaceEvent]) {
+    fn surface_events(&mut self, stage: &mut Stage<H>, events: &[SurfaceEvent]) {
         for e in events {
             match *e {
                 SurfaceEvent::Release { buffer } => {
@@ -753,9 +765,17 @@ impl<H: Host> StageExtension<H> for Programs {
                     self.stats.discarded += 1;
                     self.comp.discarded(SurfaceId(surface), CommitSerial(through));
                 }
-                // Render's new events (scan-out candidates) land before they are handled here.
-                #[allow(unreachable_patterns, reason = "render adds SurfaceEvent variants after this")]
-                _ => {}
+                // A window covers an output exactly (or no longer does): while it does, its dmabuf
+                // feedback offers the primary plane's formats first, flagged scan-out, so the
+                // program can allocate buffers the plane takes (the Compositor keeps only those the
+                // Stage also samples, B-07); then the default feedback again.
+                SurfaceEvent::Scanout { surface, output, candidate } => {
+                    let tranches = candidate
+                        .then(|| stage.host().scanout_tranche(output))
+                        .flatten()
+                        .map(|t| vec![comp::DmabufTranche { target_device: t.device, scanout: true, formats: t.formats.into_iter().collect() }]);
+                    let _ = self.comp.set_surface_dmabuf_feedback(SurfaceId(surface), tranches);
+                }
             }
         }
         self.comp.flush();

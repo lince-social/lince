@@ -55,7 +55,7 @@ print(next((w['id'] for w in json.load(sys.stdin) if w.get('pid') == $niri_pid),
   [ -n "$id" ] && NIRI_SOCKET=$outer niri msg action focus-window --id "$id" >/dev/null 2>&1
 fi
 
-probe_args="--seconds 22 --release-after 100 --hide-cursor"
+probe_args="--seconds 30 --release-after 100 --hide-cursor ${PROBE_EXTRA:-}"
 [ "$mode" = "--confine" ] && probe_args="$probe_args --confine"
 if [ "$next" = "--direct" ]; then
   # The baseline: the probe in the inner Niri itself.
@@ -66,10 +66,10 @@ else
   # lince-next inside it, with the probe as its program, on a copy of the harness's data.
   cp -r /tmp/lince-compositor-harness/next-data "$work/next-data"
   WAYLAND_DISPLAY=$inner "$next" --data "$work/next-data" window --compositor --no-access --size 1280x800 \
-    --seconds 26 --no-script --record "$out/next.json" --program "$bin/lock-probe $probe_args > $out/probe.jsonl 2> $out/probe.err" \
+    --seconds 34 --no-script --record "$out/next.json" --program "$bin/lock-probe $probe_args > $out/probe.jsonl 2> $out/probe.err" \
     > "$out/next.out" 2> "$out/next.err" &
   next_pid=$!
-  sleep 6
+  sleep 8
 fi
 
 # The pointer onto the middle of the inner output (lince-next's window, the probe at its centre),
@@ -79,7 +79,18 @@ fi
 # hidden.
 vp() { WAYLAND_DISPLAY=$inner "$bin/virtual-pointer" "$@" >> "$out/pointer.jsonl" 2>> "$out/pointer.err"; }
 shot() { WAYLAND_DISPLAY=$inner grim -t ppm -c "$out/$1.ppm" 2>> "$out/grim.err"; }
-vp abs 500 500 1000 1000 wait 300 rel 2 0 wait 300
+# The probe must have the pointer before the click, and lince-next's elements pinned to the screen
+# may cover parts of its window: try points from the middle outwards until the probe's last
+# pointer event is an enter that holds for 300 ms.
+holds() { [ "$(grep -o '"event":"\(enter\|leave\)"' "$out/probe.jsonl" 2>/dev/null | tail -1)" = '"event":"enter"' ]; }
+found=
+for p in "500 500" "450 450" "550 550" "400 500" "600 500" "500 400" "500 600" "350 350" "650 650" \
+         "350 650" "650 350" "300 500" "700 500" "500 300" "500 700" "250 250" "750 750" "250 750" "750 250"; do
+  set -- $p
+  vp abs "$1" "$2" 1000 1000 wait 150 rel 1 0 wait 300
+  if holds; then found="$1 $2"; break; fi
+done
+[ -n "$found" ] && echo "the probe has the pointer at $found of 1000" >> "$out/notes.txt" || echo "the probe never had the pointer" >> "$out/notes.txt"
 shot before-click
 vp click wait 500
 shot held
@@ -87,6 +98,7 @@ vp burst 200 3 1 500 wait 500
 vp abs 20 20 1000 1000 wait 500
 shot left
 wait "$next_pid"
-python3 "$root/crates/compositor/scripts/cursor-crop.py" "$out/before-click.ppm" "$out/held.ppm" > "$out/cursor.json" 2>&1
+at=$(echo "${found:-500 500}" | tr ' ' ',')
+python3 "$root/crates/compositor/scripts/cursor-crop.py" --at "$at" "$out/before-click.ppm" "$out/held.ppm" > "$out/cursor.json" 2>&1
 tail -1 "$out/probe.jsonl"
 cat "$out/cursor.json"

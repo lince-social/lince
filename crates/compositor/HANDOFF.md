@@ -231,6 +231,26 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   `a_program_hears_the_pointer_leave_for_the_canvas`.
 - **The classified rerun** after render's DR-37..DR-41: §6 (mpv 75 → 2 late intervals per 8 s,
   the round-3 GPU-late misses gone as a class).
+- **Game input, nested** (26 Nov 02:03–02:13, `scripts/lock-check.sh`, lince-next built after
+  shell's ad884747 with the glue, frozen as `target/next-compositor/bench/lince-next-r4-leave`;
+  `target/next-compositor/measure/2026-11-26-round4-lock/`). Direct baseline (the probe in the inner
+  Niri): lock 0.2 ms after the click, 201 relative motions (100 while locked) with exact sums, 0
+  absolute motions while locked, 101 after; cursor pixels at the pointer 401 → 0 while held.
+  lince-next nested (the check searches for a point where fixture cards do not cover the probe):
+  exactly 100 relative motions while locked, exact sums, 1 absolute motion at the lock's first
+  instant (to shell), motion again after the release, the leave for the canvas heard, the hidden
+  cursor hidden in the parent (401 → 0 pixels). Confinement to the middle half: every confined
+  motion inside, clamped half a unit inside the edge; one leave while confined where native
+  content covers the window (to shell: motion inside a confinement stays the window's).
+- **Native content into programs, the glue** (DS-43): `CanvasDrag` → `start_canvas_drag` (or the
+  drag mode off when refused); `CanvasDragSend` → a worker writes the bytes, or a grant's
+  `file://` URI (`grant_uri`: the granted file, or a path of named components still inside a
+  granted folder). `Programs::file_grants()` is the slot the Program fills with
+  `engine.file_grants` when the backend opens (asked of the Program through `main`); until then
+  grant entries are not offered. Unit test `native_content_offers_its_bytes_and_a_granted_files_uri`.
+- **Fullscreen before the first configure** (found by the nested check): a game's
+  `set_fullscreen` before its first commit was dropped by the glue; now kept, the window
+  configured fullscreen and filling the output from its first map.
 - **Scale**: `set_surface_scale` reaches the window's open popups too (test
   `an_open_popup_follows_its_windows_scale`). Per-output scale waits for render's
   `WindowOutputs` (§6).

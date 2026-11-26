@@ -1,11 +1,12 @@
 //! A Wayland program that takes the pointer as a game does, to check game input end to end
 //! (HANDOFF §7): at its first left click (or at once with `--at-start`) it locks the pointer
-//! (`--confine`: confines it to its surface) and reads relative motion; after `--release-after N`
+//! (`--confine`: confines it to the middle half of its surface) and reads relative motion; after `--release-after N`
 //! relative motions it lets go of the lock, as a game opening its menu does. Every event is a JSON
 //! line on standard output; the last line is a summary.
 //!
 //! ```text
-//! lock-probe [--seconds S] [--size WxH] [--at-start] [--confine] [--release-after N]
+//! lock-probe [--seconds S] [--size WxH] [--at-start] [--confine] [--release-after N] [--hide-cursor]
+//!            [--fullscreen]
 //! ```
 //!
 //! It takes the size the compositor configures, unless `--size` gives one.
@@ -40,6 +41,10 @@ struct Probe {
     held: bool,
     /// A left click asked for the constraint (taken in the main loop).
     want: bool,
+    /// `--hide-cursor`: hide the cursor while the constraint holds, as games do.
+    hide_cursor: bool,
+    enter_serial: u32,
+    pointer: Option<wl_pointer::WlPointer>,
     stats: Stats,
 }
 
@@ -50,6 +55,10 @@ struct Stats {
     motions: u32,
     motions_held: u32,
     motions_after_release: u32,
+    leaves_held: u32,
+    /// The motion's extremes while held (a confinement keeps them inside the surface).
+    held_min: [f64; 2],
+    held_max: [f64; 2],
     buttons: u32,
     activations: u32,
     ends: u32,
@@ -117,19 +126,29 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Probe {
     fn event(p: &mut Self, _: &wl_pointer::WlPointer, event: wl_pointer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         let t = p.ms();
         match event {
-            wl_pointer::Event::Enter { surface_x, surface_y, .. } => {
+            wl_pointer::Event::Enter { serial, surface_x, surface_y, .. } => {
+                p.enter_serial = serial;
                 p.stats.enters += 1;
                 println!("{{\"ms\":{t:.3},\"event\":\"enter\",\"at\":[{surface_x},{surface_y}]}}");
             }
             wl_pointer::Event::Leave { .. } => {
                 p.stats.leaves += 1;
+                if p.held {
+                    p.stats.leaves_held += 1;
+                }
                 println!("{{\"ms\":{t:.3},\"event\":\"leave\"}}");
             }
             wl_pointer::Event::Motion { surface_x, surface_y, .. } => {
                 p.stats.motions += 1;
                 if p.held {
                     p.stats.motions_held += 1;
-                    println!("{{\"ms\":{t:.3},\"event\":\"motion while held\",\"at\":[{surface_x},{surface_y}]}}");
+                    let (lo, hi) = (&mut p.stats.held_min, &mut p.stats.held_max);
+                    if p.stats.motions_held == 1 {
+                        *lo = [surface_x, surface_y];
+                        *hi = [surface_x, surface_y];
+                    }
+                    *lo = [lo[0].min(surface_x), lo[1].min(surface_y)];
+                    *hi = [hi[0].max(surface_x), hi[1].max(surface_y)];
                 }
                 if p.stats.released {
                     p.stats.motions_after_release += 1;
@@ -165,6 +184,14 @@ impl Dispatch<zwp_relative_pointer_v1::ZwpRelativePointerV1, ()> for Probe {
 fn activated(p: &mut Probe, on: bool, what: &str) {
     let t = p.ms();
     p.held = on;
+    if on
+        && p.hide_cursor
+        && let Some(ptr) = &p.pointer
+    {
+        // A game hides the cursor while it holds the pointer.
+        ptr.set_cursor(p.enter_serial, None, 0, 0);
+        println!("{{\"ms\":{t:.3},\"event\":\"cursor hidden\"}}");
+    }
     if on {
         p.stats.activations += 1;
         p.stats.first_activation_ms.get_or_insert(t);
@@ -195,6 +222,7 @@ impl Dispatch<zwp_confined_pointer_v1::ZwpConfinedPointerV1, ()> for Probe {
 }
 
 delegate_noop!(Probe: ignore wl_compositor::WlCompositor);
+delegate_noop!(Probe: ignore wayland_client::protocol::wl_region::WlRegion);
 delegate_noop!(Probe: ignore wl_shm::WlShm);
 delegate_noop!(Probe: ignore wl_shm_pool::WlShmPool);
 delegate_noop!(Probe: ignore wl_buffer::WlBuffer);
@@ -212,7 +240,7 @@ fn main() {
     let mut seconds = 20.0f64;
     let (mut w, mut h) = (640i32, 400i32);
     let mut fixed = false;
-    let (mut at_start, mut confine) = (false, false);
+    let (mut at_start, mut confine, mut hide_cursor, mut fullscreen) = (false, false, false, false);
     let mut release_after: Option<u32> = None;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
@@ -228,6 +256,8 @@ fn main() {
             "--at-start" => at_start = true,
             "--confine" => confine = true,
             "--release-after" => release_after = args.next().and_then(|s| s.parse().ok()),
+            "--hide-cursor" => hide_cursor = true,
+            "--fullscreen" => fullscreen = true,
             _ => {}
         }
     }
@@ -235,7 +265,7 @@ fn main() {
     let mut queue = conn.new_event_queue();
     let qh = queue.handle();
     conn.display().get_registry(&qh, ());
-    let mut p = Probe { started: Some(Instant::now()), ..Probe::default() };
+    let mut p = Probe { started: Some(Instant::now()), hide_cursor, ..Probe::default() };
     queue.roundtrip(&mut p).expect("registry");
     queue.roundtrip(&mut p).expect("globals");
     let (Some(compositor), Some(shm), Some(wm), Some(seat), Some(relative), Some(constraints)) =
@@ -245,12 +275,17 @@ fn main() {
         std::process::exit(2);
     };
     let pointer = seat.get_pointer(&qh, ());
+    p.pointer = Some(pointer.clone());
     let _relative = relative.get_relative_pointer(&pointer, &qh, ());
     let surface = compositor.create_surface(&qh, ());
     let xdg = wm.get_xdg_surface(&surface, &qh, ());
     let toplevel = xdg.get_toplevel(&qh, ());
     toplevel.set_title("lock-probe".into());
     toplevel.set_app_id("lock-probe".into());
+    if fullscreen {
+        // A game's usual way: the whole output, above everything else on it.
+        toplevel.set_fullscreen(None);
+    }
     surface.commit();
     while p.configured.is_none() {
         queue.blocking_dispatch(&mut p).expect("configure");
@@ -280,7 +315,11 @@ fn main() {
         if p.want && held.is_none() && !p.stats.released {
             p.want = false;
             held = Some(if confine {
-                Held::Confine(constraints.confine_pointer(&surface, &pointer, None, zwp_pointer_constraints_v1::Lifetime::Persistent, &qh, ()))
+                // The middle half of the surface: the pointer must stay inside it.
+                let region = compositor.create_region(&qh, ());
+                region.add(w / 4, h / 4, w / 2, h / 2);
+                println!("{{\"ms\":{:.3},\"event\":\"confine region\",\"rect\":[{},{},{},{}]}}", p.ms(), w / 4, h / 4, w / 2, h / 2);
+                Held::Confine(constraints.confine_pointer(&surface, &pointer, Some(&region), zwp_pointer_constraints_v1::Lifetime::Persistent, &qh, ()))
             } else {
                 Held::Lock(constraints.lock_pointer(&surface, &pointer, None, zwp_pointer_constraints_v1::Lifetime::Persistent, &qh, ()))
             });
@@ -311,13 +350,18 @@ fn main() {
     }
     let s = &p.stats;
     println!(
-        "{{\"summary\":true,\"kind\":\"{}\",\"enters\":{},\"leaves\":{},\"motions\":{},\"motions_held\":{},\"motions_after_release\":{},\"buttons\":{},\
-\"activations\":{},\"ends\":{},\"first_activation_ms\":{},\"relative\":{},\"relative_held\":{},\"sum\":[{:.3},{:.3}],\"sum_unaccel\":[{:.3},{:.3}],\"released\":{}}}",
+        "{{\"summary\":true,\"kind\":\"{}\",\"enters\":{},\"leaves\":{},\"leaves_held\":{},\"motions\":{},\"motions_held\":{},\"held_box\":[{:.1},{:.1},{:.1},{:.1}],\"motions_after_release\":{},\"buttons\":{},\
+\"activations\":{},\"ends\":{},\"first_activation_ms\":{},\"relative\":{},\"relative_held\":{},\"sum\":[{:.3},{:.3}],\"sum_unaccel\":[{:.3},{:.3}],\"released\":{},\"size\":[{w},{h}]}}",
         if confine { "confine" } else { "lock" },
         s.enters,
         s.leaves,
+        s.leaves_held,
         s.motions,
         s.motions_held,
+        s.held_min[0],
+        s.held_min[1],
+        s.held_max[0],
+        s.held_max[1],
         s.motions_after_release,
         s.buttons,
         s.activations,

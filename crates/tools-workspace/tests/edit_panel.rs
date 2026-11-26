@@ -335,3 +335,68 @@ fn cc_the_toolbar_asks_the_stage_for_its_camera_actions() {
     assert!(rig.has(Role::Button, "Tiling on"));
     let _ = Arc::<str>::from("");
 }
+
+#[test]
+fn em_delete_in_edit_mode_deletes_the_selection_unless_a_field_has_the_keyboard() {
+    // EM9 gives the panel the keyboard in edit mode, so the Stage's own Delete binding (which acts
+    // only while no element has the keyboard) never fires there: the panel's controls run the
+    // Stage's DELETE_SELECTION themselves (EL-38).
+    use lince_content::vocab::{command::DELETE_SELECTION, Mods};
+    let (mut rig, ws, items) = start([1280.0, 1600.0], 1.0);
+    rig.select(&[103, 101]);
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    assert!(rig.focused_is(Role::Button, "General"), "the panel holds the keyboard");
+    rig.press(keysym::DELETE);
+    assert_eq!(rig.commands, [DELETE_SELECTION]);
+    assert!(rig.shown(items.dialog), "the deletion dialog asks");
+    rig.click(Role::Button, "Delete");
+    assert_eq!(program(&mut rig, &ws), [Op::DeleteItems(vec![103, 101])]);
+    // Another chord is not Delete; the keypad's Delete with Num Lock on is.
+    let general = rig.find(Role::Button, "General");
+    rig.focus(general);
+    rig.key(keysym::DELETE, Mods(Mods::CTRL));
+    assert_eq!(rig.commands.len(), 1, "Ctrl+Delete is another chord");
+    rig.key(edit::KP_DELETE, Mods(Mods::NUM_LOCK));
+    assert_eq!(rig.commands.len(), 2);
+    rig.click(Role::Button, "Cancel");
+    // A control of a page built later has the panel's keys too.
+    rig.click(Role::Button, "Workspaces");
+    let tab = rig.find(Role::Button, "Workspaces");
+    rig.focus(tab);
+    rig.press(keysym::DELETE);
+    assert_eq!(rig.commands.len(), 3);
+    rig.click(Role::Button, "Cancel");
+    // In a text field Delete is the field's: it deletes the character after the caret.
+    rig.click(Role::Button, "General");
+    let name = "Shadow radius (0–32 logical units)";
+    let f = rig.find(Role::TextInput, name);
+    rig.focus(f);
+    rig.press(keysym::HOME);
+    rig.press(keysym::DELETE);
+    assert_eq!(rig.commands.len(), 3, "a field keeps its Delete");
+    assert_eq!(rig.value(Role::TextInput, name), "2");
+}
+
+#[test]
+fn sk_a_key_the_stage_gives_the_capturing_editor_is_its_candidate() {
+    // SK29–SK32 on the real path: while capturing, the Stage gives the panel every key
+    // (`CaptureKeys`) and the panel's keys make it the candidate, Mod written as Mod; Delete is a
+    // candidate then, not a deletion.
+    use lince_content::vocab::Mods;
+    use lince_tools_workspace::keys::{self, CommandDef, Scope};
+    let (mut rig, ws, items) = start([1280.0, 1600.0], 1.0);
+    let def = |id: &str, name: &str, d: &str| CommandDef { id: id.into(), name: name.into(), scope: Scope::Desktop, default: keys::parse(d).unwrap(), mouse: false };
+    rig.w().set(ws.model().command_table, vec![def("focus.left", "Focus the item on the left", "Mod+H"), def("focus.down", "Focus the item below", "Mod+J")]);
+    rig.select(&[103]);
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    rig.click(Role::Button, Tab::Shortcuts.name());
+    rig.click(Role::Button, "Change Focus the item on the left: Mod+H");
+    assert_eq!(rig.capture, [items.panel]);
+    rig.key(0x79, Mods(Mods::SUPER));
+    assert!(rig.has(Role::Label, "Focus the item on the left: Mod+Y"), "Super+y while Mod is Super");
+    rig.key(keysym::DELETE, Mods(Mods::SUPER));
+    assert!(rig.has(Role::Label, "Focus the item on the left: Mod+Delete"));
+    assert!(rig.commands.is_empty(), "no deletion while capturing");
+    rig.press(keysym::ESCAPE);
+    assert!(rig.capture.is_empty(), "plain Escape cancels the capture");
+}

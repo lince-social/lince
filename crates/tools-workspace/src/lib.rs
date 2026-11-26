@@ -275,8 +275,10 @@ impl Workspace {
             _ => {}
         }));
         // Keyboard focus is Content's call: a control reached by navigation shows its tooltip, and
-        // the tooltip shown for it leaves with the keyboard (TT2, TT11).
+        // the tooltip shown for it leaves with the keyboard (TT2, TT11). A control of the edit
+        // panel that takes the keyboard gets the panel's keys (EL-38).
         let ws = self.clone();
+        let keys = edit::panel_keys(self.shared.panel.clone(), self.shared.model.clone());
         w.effect(move |w| {
             let now = w.focus_tracked();
             let by_keyboard = w.focus_by_keyboard;
@@ -284,6 +286,12 @@ impl Workspace {
                 if let Some(t) = ws.first(|k| k == Kind::Tooltip) {
                     let st = ws.shared.tooltip(w, t);
                     tooltip::focus_moved(w, &st, now, by_keyboard);
+                }
+                let panel = &ws.shared.panel;
+                if let Some(n) = now
+                    && panel.frame.get() != lince_content::rows::NIL
+                {
+                    edit::give_keys(w, panel.item.get(), n, &keys);
                 }
             });
         });

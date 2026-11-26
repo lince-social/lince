@@ -17,10 +17,10 @@ use lince_controls::look::{self, ACCENT, BODY, BORDER, DANGER, INK, MUTED, SELEC
 use crate::model::{Inspect, Model, Setting, Op, StoreGroup};
 use crate::toolbar;
 use lince_content::reactive::{RtExt, Signal};
-use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
+use lince_content::rows::{KeyModsHandler, Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, Dir, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
-use lince_content::vocab::{command, ItemId};
+use lince_content::vocab::{command, ItemId, Mods};
 use lince_content::world::{BodyHit, Builder, World};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -207,6 +207,59 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>) -> Builde
             s.frame.set(lince_content::rows::NIL);
         });
     })
+}
+
+/// The keypad's Delete.
+pub const KP_DELETE: u32 = 0xff9f;
+
+/// `Delete` or the keypad's, with no modifier but the locks: the default binding of the Stage's
+/// `DELETE_SELECTION`.
+pub fn is_delete(ks: u32, mods: Mods) -> bool {
+    (ks == keysym::DELETE || ks == KP_DELETE) && mods.0 & (Mods::SHIFT | Mods::CTRL | Mods::ALT | Mods::SUPER) == 0
+}
+
+/// The panel's keys ([`panel_key`]), given to whichever of its controls takes the keyboard
+/// ([`give_keys`], from the tools' one computation that follows the focus: pages and rows built
+/// later are covered, and a focus change costs nothing more).
+pub fn panel_keys(st: Rc<PanelState>, m: Rc<Model>) -> KeyModsHandler {
+    Rc::new(move |w: &mut World, _n, ks, mods, repeat| panel_key(w, &st, &m, ks, mods, repeat))
+}
+
+/// Gives control `n` of the panel `item` the panel's keys, unless it is a text field or has keys
+/// of its own with their modifiers.
+pub fn give_keys(w: &mut World, item: ItemId, n: NodeIdx, keys: &KeyModsHandler) {
+    if w.rows.item.get(n as usize) != Some(&item) || w.fields.contains_key(&n) {
+        return;
+    }
+    if let Some(h) = w.rows.handlers.get_mut(&n)
+        && h.key_mods.is_none()
+    {
+        h.key_mods = Some(keys.clone());
+    }
+}
+
+/// The panel's keys, on whichever of its controls has the keyboard (not a text field). While the
+/// shortcut editor captures, every key is its candidate (SK31: the Stage gives the panel every key
+/// then). Otherwise `Delete` deletes the selection through the Stage's `DELETE_SELECTION`, as the
+/// key does on the canvas: in edit mode the panel holds the keyboard (EM9), and the Stage's own
+/// binding acts only while no element has it (EL-38).
+fn panel_key(w: &mut World, st: &PanelState, m: &Model, ks: u32, mods: Mods, repeat: bool) -> bool {
+    if w.peek(st.editor.capturing).flatten().is_some() {
+        if !repeat {
+            let mk = w.peek(st.editor.draft).map(|d| d.mod_key).unwrap_or_default();
+            if let Some(chord) = crate::keys::chord_of(ks, mods.0, mk) {
+                crate::shortcuts::capture(w, &st.editor, m, chord);
+            }
+        }
+        return true;
+    }
+    if is_delete(ks, mods) {
+        if !repeat {
+            w.stage_command(command::DELETE_SELECTION);
+        }
+        return true;
+    }
+    false
 }
 
 fn build_page(w: &mut World, page: NodeIdx, t: Tab, m: &Rc<Model>, st: &Rc<PanelState>) {

@@ -218,6 +218,21 @@ between possible readings.
   semantics per turn in which something ran, never at rest. The Program sets the target only
   while the step waits for the user; otherwise the card shows the Program's status line.
 
+- **EL-38 — Delete in edit mode is the panel's key** (gap: the Stage's `Delete` binding acts only
+  while no element has the keyboard, stage DS-35, and in edit mode the panel holds it, EM9). The
+  panel gives one key handler (`Handlers::key_mods`) to whichever of its controls takes the
+  keyboard, from the tools' one computation that already follows the focus for tooltips (so pages
+  and rows built later are covered and a focus change computes nothing more); a text field keeps
+  its keys, and a control with keys of its own with their modifiers keeps those.
+  `Delete` or the keypad's, with no modifier but the locks, runs `command::DELETE_SELECTION` (a
+  key repeat runs nothing more), so the Stage gathers the selection and the dialog asks, as on the
+  canvas. While the shortcut editor captures, the same handler makes every key the candidate
+  (`keys::chord_of`: the keysym's name, shifted symbols as their US-layout key, the configured Mod
+  key written as Mod): the Stage gives the capturing panel every key (`CaptureKeys`), and nothing
+  carried them to the editor on the real path before. **Gap:** after Escape on a panel control
+  nothing inside the panel is focused while the Stage still routes keys to it, and Content then
+  drops every key but Tab (asked of Content: an item-level key handler).
+
 ## What remains
 
 In the order of the two hand-offs (`HANDOFF.md` here and in `crates/controls/`):

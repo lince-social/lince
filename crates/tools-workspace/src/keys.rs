@@ -118,6 +118,54 @@ impl Chord {
     }
 }
 
+/// The key names of keysyms that are not letters or digits (SK40, SK39). Shifted symbols name
+/// the key they are on, in the US layout ("!" is "1").
+const NAMED: [(u32, &str); 63] = [
+    (0xffff, "Delete"), (0xff9f, "Delete"), (0xff08, "Backspace"), (0xff1b, "Escape"), (0xff09, "Tab"), (0xfe20, "Tab"),
+    (0xff0d, "Enter"), (0xff8d, "Enter"), (0x20, "Space"), (0xff63, "Insert"), (0xff9e, "Insert"), (0xff50, "Home"),
+    (0xff95, "Home"), (0xff57, "End"), (0xff9c, "End"), (0xff55, "PageUp"), (0xff9a, "PageUp"), (0xff56, "PageDown"),
+    (0xff9b, "PageDown"), (0xff51, "Left"), (0xff96, "Left"), (0xff53, "Right"), (0xff98, "Right"), (0xff52, "Up"),
+    (0xff97, "Up"), (0xff54, "Down"), (0xff99, "Down"), (0x2d, "Minus"), (0x5f, "Minus"), (0x3d, "Equal"), (0x2b, "Equal"),
+    (0x5b, "BracketLeft"), (0x7b, "BracketLeft"), (0x5d, "BracketRight"), (0x7d, "BracketRight"), (0x5c, "Backslash"),
+    (0x7c, "Backslash"), (0x2f, "Slash"), (0x3f, "Slash"), (0x2c, "Comma"), (0x3c, "Comma"), (0x2e, "Period"),
+    (0x3e, "Period"), (0x3b, "Semicolon"), (0x3a, "Semicolon"), (0x27, "Quote"), (0x22, "Quote"), (0x60, "Backquote"),
+    (0x7e, "Backquote"), (0xff61, "Print"), (0x1008_ff11, "XF86AudioLowerVolume"), (0x1008_ff13, "XF86AudioRaiseVolume"),
+    (0x1008_ff12, "XF86AudioMute"), (0x1008_ff14, "XF86AudioPlay"), (0x1008_ff17, "XF86AudioNext"), (0x1008_ff16, "XF86AudioPrev"),
+    (0x1008_ff03, "XF86MonBrightnessDown"), (0x1008_ff02, "XF86MonBrightnessUp"), (0x1008_ffb2, "XF86AudioMicMute"),
+    (0x21, "1"), (0x40, "2"), (0x23, "3"), (0x24, "4"),
+];
+/// The digits' shifted symbols from "5" on, in the US layout.
+const SHIFTED_DIGITS: [(u32, &str); 6] = [(0x25, "5"), (0x5e, "6"), (0x26, "7"), (0x2a, "8"), (0x28, "9"), (0x29, "0")];
+
+/// The combination a key the Stage delivered makes: `keysym` as its keymap gave it, `mods` the
+/// wire's modifier bits (`Mods`), the key Mod stands for written as Mod (a binding made with
+/// Super while Mod is Super reads "Mod+…", SK46). `None` for a key no binding may use, such as a
+/// modifier alone: the capture waits for the next key (SK31).
+pub fn chord_of(keysym: u32, mods: u32, mk: ModKey) -> Option<Chord> {
+    let key: String = match keysym {
+        0x61..=0x7a => char::from_u32(keysym - 0x20)?.to_string(),
+        0x41..=0x5a | 0x30..=0x39 => char::from_u32(keysym)?.to_string(),
+        // F1–F12.
+        0xffbe..=0xffc9 => format!("F{}", keysym - 0xffbe + 1),
+        _ => NAMED.iter().chain(SHIFTED_DIGITS.iter()).find(|(k, _)| *k == keysym).map(|(_, n)| n.to_string())?,
+    };
+    // The wire's bits: Shift 1, Ctrl 2, Alt 4, Super 8.
+    let mut bits = 0u8;
+    for (wire, bit) in [(1u32, m::SHIFT), (2, m::CTRL), (4, m::ALT), (8, m::SUPER)] {
+        if mods & wire != 0 {
+            bits |= bit;
+        }
+    }
+    let physical_mod = match mk {
+        ModKey::Super => m::SUPER,
+        ModKey::Alt => m::ALT,
+    };
+    if bits & physical_mod != 0 {
+        bits = (bits & !physical_mod) | m::MOD;
+    }
+    Some(Chord { mods: bits, key: Arc::from(key) })
+}
+
 /// Reads a written combination (SK68–SK69): modifiers in any case, "control", "meta", "command"
 /// accepted, spaces around "+"; "Unbound" in any case means none.
 pub fn parse(text: &str) -> Result<Option<Chord>, &'static str> {
@@ -258,6 +306,22 @@ mod tests {
         assert_eq!(parse("Mod+Banana"), Err("Unknown key. Use letters, digits, F1–F12, arrows or names such as Delete."));
         assert_eq!(parse(&"A".repeat(81)), Err("Use a key with optional Mod, Ctrl, Alt, Shift or Super modifiers."));
         assert_eq!(Chord::new(m::MOD, "H").physical_text(ModKey::Super), "Super+H");
+    }
+
+    #[test]
+    fn a_delivered_key_makes_the_chord_the_file_writes() {
+        let s = ModKey::Super;
+        assert_eq!(chord_of(0x79, 8, s), Some(Chord::new(m::MOD, "Y")), "Super+y while Mod is Super");
+        assert_eq!(chord_of(0x79, 8, ModKey::Alt), Some(Chord::new(m::SUPER, "Y")));
+        assert_eq!(chord_of(0xffc0, 2 | 4, s), Some(Chord::new(m::CTRL | m::ALT, "F3")));
+        assert_eq!(chord_of(0xffff, 32, s), Some(Chord::new(0, "Delete")), "Num Lock is not a modifier of a chord");
+        assert_eq!(chord_of(0x21, 1, s), Some(Chord::new(m::SHIFT, "1")), "Shift+1 delivered as exclam");
+        assert_eq!(chord_of(0xfe20, 1, s), Some(Chord::new(m::SHIFT, "Tab")));
+        assert_eq!(chord_of(0xffe1, 1, s), None, "Shift alone");
+        for k in KEYS.iter().chain(HARDWARE.iter()) {
+            let found = NAMED.iter().any(|(_, n)| n == k) || k.len() == 1 || (k.starts_with('F') && k[1..].parse::<u32>().is_ok());
+            assert!(found, "{k} has a keysym");
+        }
     }
 
     #[test]

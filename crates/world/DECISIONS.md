@@ -436,6 +436,23 @@ The Stage-side decisions of this round are `DW-n` in `crates/stage/DECISIONS.md`
     arena's).
   - **What still copies** is the per-frame upload into the Stage's staging ring (at most 4 MiB a
     frame for a world, C7), as before.
+  - **The stitched index sets too** (b10823b8): built once per process
+    (`terrain::stitched_index_sets_shared`, first on the tile worker) and held by every arena
+    without a copy — a World's first tile landing built and copied their 2 MB on the Stage thread,
+    1.5–1.8 ms, the room bench's longest landing once the model's copy was gone.
   - Tested: `mesh` (a shared mesh's arena elements are the import's own, by address; it is let go
     once its last frame completed; ranges reused first fit and read only within one range),
     `terrain` (a tile's arena vertices are the resident tile's own and go with it).
+  - **Measured** (26 November 19:05–19:06, quiet; clean snapshots of 5ebaff13 and 767bdeda, three
+    runs each interleaved, `crates/world/scripts/measure-landing-ab.sh`; the Stage's
+    `measure/round6-1126/landing/`): the longest landing on the Stage thread, the room bench (null
+    host) 1.82 ms [1.78–1.89] before, 1.55 ms [1.50–1.84] after (the first tile's index sets, then
+    taken out as above); the heavy room on the GPU 3.03 ms [2.14–4.07] before, 1.95 ms
+    [1.60–2.98] after.
+
+- **W-75 — Records the Stage reads for two views and flat views** (the Stage's DW-23 and DW-24).
+  `WorldSync::cloud_placements` lists each placement whose record made a cloud's frame object, so
+  the Stage shows the cloud in its workspace's flat views at the placement's row. The ground-hole
+  buffer holds `gpu::HOLE_SLOTS` (4) windows, one per spatial view of a world: the view block's
+  `holes.z` is the view's slot (it was the window's side, now the shader's `HOLE_SIDE`, checked
+  against `HOLE_WINDOW` with `HOLE_WORDS`); `Terrain::holes` gives slot 0, the Stage the view's.

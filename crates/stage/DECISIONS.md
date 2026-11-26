@@ -4646,3 +4646,142 @@ The 3D workstream owns `src/stage/spatial.rs`, `src/gpu/world.rs` and the world'
     late in a row, no frameless vblank, GPU p50 4.2–4.5 ms and p99 10.2–11.0 either way. With the
     design's rates (10:17 the same day) it was 99.74 % and late 4 off, 99.60 % and late 6 on. The
     late frames are GPU spikes neither model predicts: counting the maps in the choice stays off.
+
+- **DW-22 — The spatial governor reads the GPU's clock: a frame's prediction scales with the clock
+  it will start at, and κ learns at the usual clock** (C9.3; the queue's item 1, H2's GPU spikes of
+  13–17 ms that no term predicted; design issue 9).
+  - **Found** (26 November 18:11–18:18, quiet; `bins/stage-proof-r6`, a clean snapshot of
+    bc1aa533; H2 ×2 and `h2-fly` ×1 of 40 s with every frame's record, and beside each run a
+    passive 1 kHz sampler of the GPU's requested and actual clock and every DRM client's render
+    time from `/proc/<pid>/fdinfo`, `crates/world/scripts/gpu-clients.py`; joined by
+    `gpu-spikes.py`; `measure/spikes-r6/`):
+    - Every world frame over 9 ms (34, 37 and 41 in the three runs) either started at a requested
+      clock of 300 MHz or less (29, 27, 30) or met one during the frame (5, 10, 8); all ten late
+      frames started at 100–217 MHz. By start clock, against 350 MHz (the fly run's terms):
+      100 MHz 2.07× at the median (p75 2.32, p90 2.48), 151–250 MHz 1.68×, 251–333 1.15×,
+      384–700 0.85×, 701–1,000 0.51×, 1,001–1,300 0.37×.
+    - Not another client's work inside the frame: this process's own engine time was 0.97–0.98
+      (p50) of each frame's measured GPU time; other clients ran 1 ms or more inside 3 of 112
+      spikes, each a low-clock frame too.
+    - Not a pass, memory or a pipeline: spikes at every tier, tier 4 included (no maps);
+      `LINCE_STAGE_WORLD_LOG` shows no buffer made or grown after the start; the world pipelines
+      come from the late Prep step before a spatial view draws.
+    - Not a wait of ours: `strace` of H2's ioctls shows no `I915_GEM_WAIT` (`SYNCOBJ_WAIT` only at
+      start and stop): Lince never asks for a waitboost.
+    - **Why the clock falls:** i915's RPS. During the runs it boosted the clock to 1,300 MHz 8.9–9.7
+      times a second (in the 3 ms before 82 % of the boosts ghostty rendered, 76 % niri; niri's
+      work followed 52 %: the display's boost of a flip whose job had not started by its vblank,
+      and the iris clients' waits). After each boost its down-steps double every 32 ms interval
+      (1,300 → 1,283 → 1,250 → 1,183 → 1,050 → 783 → 350/250) and, while the GPU stays awake,
+      overshoot the efficient clock to 100 MHz (143 of 439 boosts were followed by 150 MHz or less,
+      41 ms after the boost at the median). The requested clock was at most 300 MHz 9.7 % of the
+      time, 300–1,000 MHz 68 %, 1,000 or more 22 %. κ, an EWMA of measured over predicted, followed
+      the boosted frames down (0.37× the work), so the governor chose a heavy tier just as the
+      clock fell. The boosts are the desktop's (niri, ghostty), not Lince's; a compositor Lince
+      meets its clients' the same way (owner decision `05u` #41, the 350 MHz floor, removes them).
+  - **Rule.** As each spatial frame chooses its tier, the governor reads the clock the driver
+    requests (`stage/spatial/clock.rs`: i915's `gt_cur_freq_mhz` or xe's `freq0/cur_freq`, one
+    `pread` of a file kept open, about 0.5 µs, not waking the GPU) and compares it with the clock
+    spatial frames usually start at (the median of the last 128, by 25 MHz bins). The prediction
+    scales by the cost of the one against the other: below the usual clock `usual / f` up to 2.4
+    (the 75th percentile above; from the lowest clock the driver raises it during the frame), above
+    it `(usual / f)^0.75` (the median). The choice and the prediction take it never below 1 (a
+    boost lasts a few frames: chasing it would flicker the tiers); κ's correction takes the full
+    ratio out, so boosted and slow frames teach κ only what the clock does not explain. The
+    prediction the clock leads the next frame by carries the frame's own factor. No clock file
+    (another driver, lavapipe): the ratio is 1, as before.
+    `LINCE_STAGE_GOVERNOR_CLOCK=off` leaves it all out (before-and-after runs).
+  - **Gap left:** the cap and the power are this GPU's (fitted on its flight frames); another
+    device's driver ramps its clock otherwise — a calibration per device, as DW-21's rates.
+  - **Tried and taken out:** the next frame's lead scaled by the cost of the clock requested at its
+    arm (b10823b8 took it out again). Measured against the choice alone (26 November 19:07–19:11,
+    H2 40 s ×3 each interleaved, `bins/stage-proof-dw22c` and `bins/stage-proof-dw24`;
+    `measure/round6-1126/lead/`): 99.79 % on time either way, late 1 [0–3] against 2 [2–2]; the late
+    frames still had leads of 8.5–10 ms. The clock read about 15 ms before the frame starts does not
+    predict the clock it starts at (the driver's interval is 16–32 ms).
+  - Tests: `clock` (the cost ratio's shape; the usual clock a median that boosts and dips do not
+    move), `spatial` (a frame at 100 MHz predicted 2.4× and given a tier that fits; a boost no
+    better a tier; κ unmoved by frames that take what their clock says).
+  - **Measured** (26 November 18:28–18:40, quiet; one binary, `bins/stage-proof-dw22c`, a clean
+    snapshot of 767bdeda, the rule switched off by environment for "before"; three runs of 40 s
+    each, interleaved, the sampler beside each; hang watcher armed: no hang; median [range];
+    `measure/dw22-1126/`):
+
+    | | On time | Late | Longest late run | GPU p99 / max ms |
+    | --- | --- | --- | --- | --- |
+    | H2, before | 99.46 % [96.96–99.71] | 6 [3–12] | 1 [1–4] | 10.6 / 15.0 |
+    | H2, after | **99.83 % [99.79–99.92]** | **2 [1–2]** | **1 [1–1]** | 10.3 / 13.0 |
+    | flying by input, before | 99.58 % [99.58–99.67] | 5 [4–5] | 1 [1–2] | 10.7 / 13.6 |
+    | flying by input, after | **99.75 % [99.71–99.92]** | **3 [1–3]** | **1 [1–1]** | 10.7 / 13.4 |
+    | looking around, before | 99.67 % [99.58–99.83] | 2 [1–2] | 1 | 10.3 / 14.2 |
+    | looking around, after | **99.83 % [99.83–99.92]** | **1 [0–1]** | 1 [0–1] | 10.3 / 12.7 |
+
+    The tiers rose with κ no longer inflated by low-clock frames (H2's tiers 0–4: 0 / 2 / 23 / 44 /
+    30 % before, 3 / 9 / 30 / 36 / 22 % after; GPU p50 3.9 → 4.5 ms). What stays late are frames
+    that start at 100–233 MHz or meet it mid-frame (owner decision #41). One "before" run (96.96 %)
+    had frames waiting 60–404 ms from submission to fence while the render engine was 90 % idle
+    across every client: environmental, not GPU work.
+
+- **DW-23 — A records World's clouds show in the flat views of its workspace** (the queue's item
+  3; C9.5's cached image, DW-3 and DW-11). Before, only `Stage::show_splats_flat` (the proof, the
+  tests) gave a cloud a flat layer: a workspace whose World came from its records showed its clouds
+  in 3D only.
+  - **Rule.** Each compose of a flat view (`flat_splats_frame`) first syncs it: every cloud that its
+    workspace's records World holds for a placement (`WorldSync::cloud_placements`, a cloud not
+    released, its placement's row known) has a layer at the placement's row, made again on the new
+    row if the placement's row changed; a records layer of the view whose World is not the view's
+    workspace's any more (a switch, a removed World) or whose cloud left goes (its prim, slot and
+    images retire as DW-11's). O(the worlds and the World's clouds) a flat frame, no allocation when
+    nothing changed. A landing cloud damages its workspace's flat views, so a view at rest takes it.
+    Layers made by `show_splats_flat` are not touched.
+  - **Buffers.** A World a flat view shows only for its clouds keeps buffers sized to what it holds:
+    the records' reservation (DW-20: every tile its field reaches) waits for a spatial view, whose
+    first frame grows them (DW-20's growth by the records).
+  - Tests: `spatial_records_null` `a_records_world_s_cloud_shows_in_its_flat_views` (the cloud lands
+    and shows at its row, leaves with a workspace switch and comes back, goes with its record);
+    `world_gpu` `a_records_world_s_cloud_shows_in_a_flat_view_of_its_workspace` (installed, never
+    shown in 3D: the image where the placement is, the corners clear), on lavapipe with GPU-assisted
+    validation, then the GPU with the hang watcher.
+
+- **DW-24 — Two spatial views of one World: a window of ground holes each, and shadow maps shared by
+  plan** (the queue's item 4; DW-2 and DW-17's interims: two views shared one window, the last
+  view's winning, and two maps, each view redrawing them for its own plans).
+  - **Holes.** The holes buffer holds a window per spatial view of the world (`HOLE_SLOTS` = 4; a
+    fifth view shares the last); a view takes the first window no other spatial view of its world
+    has when it becomes spatial, copies its own when it changes, and its view block names it
+    (`holes.z`, the World's W-75).
+  - **Shadow maps.** A map serves any view whose plan agrees with the plan that drew it (DW-2's
+    test without the view: the same light, casters and light serial, size, projection, a region
+    within a quarter of its radius) — a spot or point light's map always, two suns' when the
+    cameras are near. A plan no map serves is drawn into the layer the view read last, its home
+    layer, or any other that no other view drew or read in the last two frames, never one the view
+    uses this frame for its other light; each layer remembers its last view and frame. With every
+    layer taken, the map image grows once to two layers per shadowed light
+    (`SHADOW_LAYERS_MAX` = 4, `WorldBuffers::grow_shadows`: a new image, its layer views and the
+    two sets; the old ones retire past their frames; every layer cleared once before a world pass
+    samples the array), and meanwhile the plan shares its home layer. Each light of a view reads its
+    own layer as before (a lagging map read where it was drawn, DW-2), the view block naming the
+    layer (`ShadowGpu::layer`).
+  - Tests: `spatial` `a_view_never_takes_a_shadow_layer_another_view_uses`; `world_gpu`
+    `two_views_of_one_world_keep_their_own_hole_windows_and_shadow_maps` (two outputs, views 40,000
+    units apart over a valley, two suns with maps, both cameras circling 3 units: the maps grow to
+    four layers, 0 maps drawn in 2 s once settled — before, each view redrew the other's every
+    frame — and the card in the valley under the first view shows through its own holes), on
+    lavapipe with GPU-assisted validation (found there first: a grown image's new layers were
+    sampled before any map was drawn into them, `VUID-vkCmdDraw-None-09600`; now cleared before
+    the first world pass), then the GPU with the hang watcher.
+  - **Gap left:** a third view whose plans differ from both shares a layer and redraws it.
+
+- **DW-25 — C9.6 before edit mode ends** (the queue's item 5; DW-18 tested the camera's sphere at
+  its next move, not when edit mode ended). `Stage::spatial_may_leave_edit`, which shell's
+  `set_edit_mode(false)` asks first (shell's one line): each spatial view's camera sphere is tested
+  against its World's colliders; a camera inside geometry moves to the first free of C9.6's
+  candidates (backwards along the view and upwards, 2 radii a step, at most 32 sphere queries:
+  `Colliders::clear_spot`), its view damaged; when some camera has none free, edit mode stays and
+  Content hears the product's message once (`UiEvent::CommandRefused` with `NO_CLEAR_POSITION`;
+  command 0: leaving edit mode has no id in the screen table — shell's to add). Views without
+  colliders or with a clear camera change nothing. `WorldCtl::MayLeaveEdit` reaches it for tests.
+  Tests: `spatial_camera_null`
+  `leaving_edit_mode_moves_a_camera_out_of_geometry_or_stays_with_the_products_message` (a camera
+  inside a wall moves clear behind itself; inside a solid block nothing is free, the camera stays,
+  the message once).

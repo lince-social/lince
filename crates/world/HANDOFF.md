@@ -42,6 +42,8 @@ state of package F is also recorded in `crates/stage/HANDOFF.md` (render's secti
 | Unbuilt tiles culled by the most their effects can reach (`Terrain` bounds; `loose_bounds` for before-and-after) | `terrain.rs` | built, measured (W-71) |
 | Model colliders tagged with their placement's pid (`WorldSync::colliders`); `WorldSync::models_pending` (no flight into a model not yet solid); `terrain::STITCHED_INDICES_MAX` (a records World's buffers sized at once, the Stage's DW-20) | `collide.rs`, `records.rs`, `terrain.rs` | built, tested (W-72) |
 | A tree over the colliders' boxes from 32 boxes (picking and the camera in dense rooms) | `collide.rs` | built, tested against a scan, measured (W-73) |
+| The mesh arena holds ranges of what an import or a tile made, without copying it (`ModelMesh::data` an `Arc<MeshData>`, `Meshes::add_shared`, `add_terrain_shared`; the stitched index sets built once per process, `terrain::stitched_index_sets_shared`) | `mesh.rs`, `model.rs`, `terrain.rs` | built, tested, measured (W-74) |
+| What the Stage reads for flat views and two views: `WorldSync::cloud_placements`; a window of ground holes per spatial view (`gpu::HOLE_SLOTS`, the view block's `holes.z` its slot) | `records.rs`, `gpu.rs`, `shaders/world.wgsl` | built, tested (W-75; the Stage's DW-23, DW-24) |
 
 On the Stage (render's round 3, the 3D workstream's from 26 November): the opaque pass and the
 ground into the world layer, WorldBlit, faces in 3D through the spatial ubershader, the spatial
@@ -115,21 +117,20 @@ each). H2 on the Stage: `crates/stage/scripts/measure.sh <out dir> "h2full"` wit
 - **The Program** will save the typed scene fields (materials, lights, terrain effects, model and
   splat scale) in `crates/scene`; their field lists come from here (next steps).
 
-## Next steps, in order (the 3D workstream's queue, 26 November evening)
+## Next steps, in order (the 3D workstream's queue, 26 November night)
 
 The Stage-side queue is in `crates/stage/HANDOFF.md` (3D section, "Next steps"). For this crate:
-a model's entry into the arena from its import worker (`Meshes::add` copies 3.6 MB on the Stage
-thread: 2.0–3.2 ms a landing); terrain tiles' vertices moved, not copied; a tree over the faces too if
-a pick through very dense rooms matters (1,000 faces in view: 41 µs with W-73's box tree, mostly the
-faces' plane tests). Done in round 5: W-72 (tagged colliders, `ray_hit`, `slide_clear`,
-`models_pending`, `STITCHED_INDICES_MAX`) and W-73 (the box tree: a dense room's pick 93–99 µs →
-41–42 µs, H2's 20–24 → 13–14) for the Stage's DW-18 (the camera controller), DW-19 (picking in
-3D), DW-20 (buffers sized once) and DW-21 (the governor calibrated).
+F5's program check (`04c` C8 "check (Prep)": naga parse and validation, the subset — no loop, at
+most 64 KiB, 2,048 lines and 64 functions — and the expression bound `ops ≤ 4,096`, as a pure
+module with its diagnostics) before the Stage's effect slices; a tree over the faces too if a pick
+through very dense rooms matters (1,000 faces in view: 41 µs with W-73's box tree, mostly the faces'
+plane tests). Done in round 6: W-74 (the arena shares what imports and tiles made: a landing copies
+nothing on the Stage thread) and W-75 for the Stage's DW-23 and DW-24.
 
 ## Known issues
 
-- A model's landing copies its meshes into the arena on the Stage thread (2.0–3.2 ms for the room
-  bench's 97,682-triangle model with its detail chain).
+- A model's landing still uploads its meshes through the Stage's staging ring (at most 4 MiB a
+  frame, about 0.2 ms a MB of copy on the Stage thread inside the frame that carries them).
 - Base-colour textures of glTF models are not decoded (W-50, interim).
 - A tilted cloud in a flat view needs a sort per refresh (W-48, not built).
 

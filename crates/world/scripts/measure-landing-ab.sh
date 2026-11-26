@@ -8,6 +8,8 @@
 # results; only after the room passed on lavapipe with validation.
 #
 #   ROOM_A=… ROOM_B=… BENCH_A=… BENCH_B=… nix develop .#interface -c bash crates/world/scripts/measure-landing-ab.sh <out dir>
+# ROOM_ENV_A / ROOM_ENV_B: an environment for the room runs of A or B (one binary, a rule switched
+# off for "before").
 set -u
 out=${1:?usage: measure-landing-ab.sh <out dir>}
 root=$(pwd)
@@ -34,11 +36,12 @@ for i in $(seq 1 "$reps"); do
   for v in A B; do
     [ "$hung" = 0 ] || break
     if [ $(( $(date +%s) - held_at )) -ge 1080 ]; then echo "room $v $i: skipped, the hold's 20 minutes are nearly up"; continue; fi
-    bin=$ROOM_A; [ "$v" = B ] && bin=$ROOM_B
+    bin=$ROOM_A; envs=${ROOM_ENV_A:-}; [ "$v" = B ] && { bin=$ROOM_B; envs=${ROOM_ENV_B:-}; }
     : > "$out/hang.txt"
     ( journalctl -k -f -n 0 --no-pager 2>/dev/null | grep --line-buffered -m1 -i 'gpu hang' > "$out/hang.txt"; pkill -f "$bin" ) & watcher=$!
     sleep 1
-    timeout 300 "$bin" --ignored --nocapture --test-threads 1 measure_a_heavy_room_landing > "$out/room-$v-$i.txt" 2>&1
+    # shellcheck disable=SC2086
+    env $envs timeout 300 "$bin" --ignored --nocapture --test-threads 1 measure_a_heavy_room_landing > "$out/room-$v-$i.txt" 2>&1
     echo "room $v $i: exit $? ($(date +%T))"
     pkill -P "$watcher" 2>/dev/null; kill "$watcher" 2>/dev/null
     if [ -s "$out/hang.txt" ]; then echo "GPU HANG during room $v $i: $(cat "$out/hang.txt")"; hung=1; fi

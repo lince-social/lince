@@ -812,6 +812,10 @@ the per-content dispatch extracted from `hit_in_view` (53a69fa3); render's `proo
 | Picking in 3D: the camera's ray, the nearest face seen from the front that takes the point (shell's per-content dispatch), unless static geometry is nearer; a model selects its placement; else the background under the ray | `stage/spatial/pick.rs`; shell's `hit_with`/`hit_content` (one-off) | built (53a69fa3); unit tests, `spatial_pick_null`; measured below; DW-19 |
 | A records World's buffers sized once from its records (every tile the field reaches, the stitched index sets); a growth makes again only the buffers that must grow | `stage/spatial.rs`, `install.rs`, `gpu/world.rs` | built (b18792c5, 3d802eaa); `world_gpu` growth and heavy room on lavapipe and the GPU; DW-20 |
 | The governor's rates calibrated on this GPU by a fit of flight frames (`LINCE_STAGE_GOVERNOR_LOG=1`, `fit-governor.py`) | `stage/spatial.rs`; `crates/world/scripts/fit-governor.py` | built (3d802eaa, 42cb2820); DW-10 remeasured below; DW-21 |
+| The governor reads the GPU's clock: the prediction scales by the cost of the clock the frame will start at against the usual one (the median of the last 128), never below 1 for the choice; κ learns at the usual clock (`LINCE_STAGE_GOVERNOR_CLOCK=off` for before-and-after) | `stage/spatial.rs`, `stage/spatial/clock.rs` | built (767bdeda); unit tests; measured below; DW-22 |
+| A records World's clouds in the flat views of its workspace, at their placements' rows (a sync each flat compose; a World only flat views show keeps buffers sized to what it holds) | `stage/spatial/flat.rs`, `install.rs`; World `records.rs` | built (a18f30c5); `spatial_records_null`, `world_gpu` on lavapipe and the GPU; DW-23 |
+| Two spatial views of one World: a window of ground holes each; shadow maps shared by plan, a view's own layer when plans differ, the map image grown once to four layers | `stage/spatial.rs`, `gpu/world.rs`; World `gpu.rs`, `shaders/world.wgsl` | built (a18f30c5); unit test, `world_gpu` two views on lavapipe and the GPU; DW-24 |
+| C9.6 before edit mode ends: a camera inside geometry moves to the first free candidate, or edit mode stays with the product's message (`spatial_may_leave_edit`; shell adds the call in `set_edit_mode`) | `stage/spatial/camera.rs`, `install.rs` | built (b10823b8); `spatial_camera_null`; DW-25 |
 
 ### Building, testing, measuring
 
@@ -969,32 +973,51 @@ with the hang watcher (no hang); results in `target/next-world/measure/`:
 | The governor's fit (DW-21) | per-tier means within 5 % (2.3–4.6 ms copies-and-world); R² 0.26 | 6,505 flight frames, `calibration-1126/` |
 | H2 with the calibrated rates, DW-10 off / on | 99.83 % [99.71–99.89], late 3 / 99.71 % [99.63–99.71], late 5; never two late in a row | 42cb2820, 3 runs each, `dw10-rates-1126/` |
 
+**Round 6 (the 3D workstream's sixth agent, 26 November night).** Binaries from clean snapshots, GPU
+paths on lavapipe with validation and GPU-assisted validation first, every GPU run with the hang
+watcher (no hang); a passive sampler beside each H2 run (`crates/world/scripts/gpu-clients.py`: the
+GPU's clock and every DRM client's engine time each millisecond; `gpu-spikes.py` joins them with the
+frame records); results in `target/next-world/measure/`:
+
+| | Figure | Conditions |
+| --- | --- | --- |
+| H2's GPU spikes (world frames over 9 ms) | all 112 of three runs started at a requested clock ≤ 300 MHz (86) or met one inside (23), or both; all 10 late frames started at 100–217 MHz; the process's own engine time 0.97–0.98 of each frame's GPU time (no other client inside); i915 boosted the clock 8.9–9.7 times a second (the desktop's niri and ghostty) and its down-steps overshot to 100 MHz | bc1aa533, 18:11–18:18, quiet, `spikes-r6/`; DW-22 |
+| H2, DW-22 off / on | 99.46 % [96.96–99.71], late 6 [3–12], longest run 1 [1–4] / **99.83 % [99.79–99.92], late 2 [1–2], run 1**; GPU max 15.0 / 13.0 ms; tiers better (tier 4: 30 → 22 % of frames) | 767bdeda, 3 × 40 s each interleaved, 18:28–18:40, quiet, `dw22-1126/` |
+| Flying by input, off / on | 99.58 % [99.58–99.67], late 5 / **99.75 % [99.71–99.92], late 3**; looking around 99.67 %, late 2 / **99.83 %, late 1** | same |
+| A model's landing, the longest on the Stage thread, before / after W-74 | room bench (null host) 1.82 ms [1.78–1.89] / 1.55 ms [1.50–1.84] (then the first tile's index sets, taken out in b10823b8); heavy room on the GPU 3.03 ms [2.14–4.07] / 1.95 ms [1.60–2.98] | 5ebaff13 / 767bdeda, 3 runs each interleaved, 19:05–19:06, quiet, `round6-1126/landing/` |
+| Two views of one World far apart, two suns, both cameras moving | 0 shadow maps drawn in 2 s (before DW-24 each view redrew the other's every frame); the maps grew to 4 layers once | `world_gpu`, lavapipe and the GPU |
+
 ### Next steps, in order
 
-1. A 3D workspace's first frame: its fresh GPU memory's binding (about 10 ms of submit with the
-   heavy room's terrain, DW-20) — made resident off the Stage thread by render's allocator (asked of
-   main); until then one late frame when such a workspace appears.
-2. The GPU spikes that stay (13–17 ms world frames the terms do not predict, DW-21's R² 0.26):
-   find what they are (other clients of the GPU, its clock) before any model change.
-3. A model's entry into the arena from the imports worker (2.0–3.2 ms a landing on the Stage
-   thread), and tiles' vertices moved instead of copied.
-4. A records World's clouds in its workspace's flat views (`show_splats_flat` with the cloud's row).
-5. F5 effects (user shaders as bounded slices, `05g` §16).
-6. Two views of one World: shadow maps and the hole window per view (DW-2, DW-17).
-7. C9.6 at the end of edit mode (the Stage tests the camera's sphere before leaving it; today the
-   next move does, DW-18); picking's gaps (DS-54's held poses in 3D, resize handles, DW-19).
+1. A 3D workspace's first frame: its fresh GPU memory (11.5–15 ms of submit in the heavy room: the
+   world's buffers with the terrain's reservation, the layer images, the shadow maps). Render's
+   DR-76 pre-faults mapped allocations where they are made: allocate the world's buffers
+   `DeviceMapped` on an integrated GPU and the layer and shadow images with a host-visible type
+   there, on a worker, handing them to the Stage by mail (the world drawn a frame or two later
+   instead of one late frame); the model's index growth (5.5 MB, 3.6–4 ms of submit) the same way.
+2. F5 effects (`04c` C8, `05g` §16): the program check as a pure module in `lince-world` first
+   (naga parse and validation, the subset, `ops ≤ 4,096`, diagnostics), then the effect views'
+   rings, the slices (≤ 2 ms worst case, a quarter of the period for all, one in flight, their own
+   submission after a frame's — render's submission path, agreed first) and the three modes.
+3. Picking's gaps (DW-19): DS-54's held poses in 3D, edit mode's resize handles, a slab seen
+   edge-on.
+4. With shell's guard in `set_edit_mode`, a `spatial_camera_null` test through
+   `StageCtl::EditMode { on: false }` (DW-25).
+5. The late frames that stay are the GPU's lowest clock (owner decision `05u` #41, the 350 MHz
+   floor, removes them); the clock's power law and cap are this GPU's (a calibration per device,
+   DW-21, DW-22).
 
 ### Known issues
 
-- Two spatial views of one world share its two shadow maps (DW-2).
+- A third spatial view whose shadow plans differ from two others' shares a layer and redraws it
+  (DW-24).
 - Several clouds in one view are drawn far to near by cloud, not merged per splat (DW-1).
 - A flat view's refresh frames are full-damage frames (DW-3).
 - A rotated flat camera shows no cached image (DW-3).
-- A model's landing copies its meshes into the arena on the Stage thread (about 3.6 MB for a
-  100,000-triangle model with its detail chain: 2.0–3.2 ms); DW-15's arena removed the reallocation,
-  not the copy.
-- A 3D workspace's first frame binds its fresh GPU memory in its submit (9.6–10.3 ms with the heavy
-  room's terrain sized at once, DW-20).
+- A 3D workspace's first frame binds its fresh GPU memory in its submit (11.5–15 ms with the heavy
+  room's terrain sized at once, DW-20): next step 1.
+- Leaving edit mode is refused with command 0 (`UiEvent::CommandRefused`): the screen table has
+  no id for it (DW-25).
 - The camera's fly keys go to a focused card that has the keyboard (DS-68): a follow started by Tab
   is let go by a look drag (DW-18). Nothing in lince-next binds `command::CAMERA_*` yet (the Program's).
 - A blocked start reaches Content as `UiEvent::CommandRefused` with the product's text; the edit panel

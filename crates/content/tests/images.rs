@@ -128,17 +128,24 @@ fn a_picture_cards_summary_shows_its_picture() {
     d.pump();
     d.pump();
     let live = d.c.w.images.entries[&k1].slot.expect("a Live version");
+    let decoded = d.c.w.images.stats.thumbs_decoded;
+    assert!(d.c.w.images.entries[&k1].thumb_ready.is_some(), "its thumbnail made with the Live version (C-111)");
     d.demand(1, Lod::Summary);
     d.pump();
     d.pump();
     assert_eq!(image_slot(&d, 1), Some(live), "while built, the Live version");
-    // Let go: the Live version goes; the thumbnail made meanwhile serves the summary.
+    // Let go: the Live version goes; the thumbnail made with it serves the summary, no decode.
     d.w().release_item(1);
     d.pump();
     d.pump();
     let thumb = image_slot(&d, 1).expect("still the picture");
     assert_ne!(thumb, live);
     assert_eq!(d.images[&thumb].0, [108, 81]);
+    assert_eq!((d.c.w.images.stats.thumbs_decoded, d.c.w.images.stats.thumbs_from_live), (decoded, 1), "sent, not decoded again");
+    // It looks like the thumbnail a decode of the bytes makes.
+    let reference = lince_content::image::decode_thumb(&png(1600, 1200), [144, 81]).unwrap();
+    let diff = d.images[&thumb].1.iter().zip(reference.pixels.iter()).map(|(a, b)| a.abs_diff(*b) as u64).sum::<u64>() / reference.pixels.len() as u64;
+    assert!(diff <= 12, "mean difference {diff} per channel");
     assert!(!d.images.contains_key(&live), "the Live version was given back");
     // Removed: the thumbnail is given back too.
     d.w().remove_item(1);

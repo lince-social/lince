@@ -78,6 +78,23 @@ pub fn decode_thumb(bytes: &[u8], target: [u32; 2]) -> Result<Decoded, Arc<str>>
     decode_as(bytes, target, true)
 }
 
+/// A summary's thumbnail for `target` device pixels ([`thumb_size`]) made from a Live version's
+/// pixels — already decoded and premultiplied, so a linear filter is right — in place of a second
+/// decode of the bytes; `None` when the version is smaller than the thumbnail would be (C-111).
+pub fn thumb_from(live: &Decoded, target: [u32; 2]) -> Option<Decoded> {
+    let size = thumb_size(live.natural, target);
+    if size[0] > live.size[0] || size[1] > live.size[1] {
+        return None;
+    }
+    let pixels: Arc<[u8]> = if size == live.size {
+        live.pixels.clone()
+    } else {
+        let img = image::ImageBuffer::<image::Rgba<u8>, &[u8]>::from_raw(live.size[0], live.size[1], &live.pixels[..])?;
+        Arc::from(image::imageops::resize(&img, size[0], size[1], image::imageops::FilterType::Triangle).into_raw())
+    };
+    Some(Decoded { natural: live.natural, size, pixels, average: live.average })
+}
+
 /// As [`decode`], at [`thumb_size`] when `thumb`.
 fn decode_as(bytes: &[u8], target: [u32; 2], thumb: bool) -> Result<Decoded, Arc<str>> {
     use image::ImageDecoder;
@@ -151,6 +168,9 @@ pub struct Entry {
     pub thumb_pending: Option<[u32; 2]>,
     /// The items whose summaries show it.
     pub thumb_users: u32,
+    /// A thumbnail made with a Live version (C-111), kept until a summary needs it: sent then in
+    /// place of a decode of the bytes; dropped when no summary shows the picture.
+    pub thumb_ready: Option<Decoded>,
 }
 
 /// A node that shows a picture.
@@ -167,6 +187,9 @@ struct Job {
     target: [u32; 2],
     /// A summary's thumbnail, not a Live version.
     thumb: bool,
+    /// With a Live version, a summary's thumbnail for this many device pixels too, made from its
+    /// pixels (C-111).
+    also: Option<[u32; 2]>,
 }
 
 pub(crate) struct Done {
@@ -174,6 +197,17 @@ pub(crate) struct Done {
     pub target: [u32; 2],
     pub thumb: bool,
     pub result: Result<Decoded, Arc<str>>,
+    /// The thumbnail made with the Live version, when the job asked for one.
+    pub also: Option<Decoded>,
+}
+
+impl Job {
+    /// Decodes it: the version, and a thumbnail from its pixels when asked.
+    fn run(&self) -> Done {
+        let result = decode_as(&self.bytes, self.target, self.thumb);
+        let also = self.also.and_then(|t| result.as_ref().ok().and_then(|d| thumb_from(d, t)));
+        Done { key: self.key, target: self.target, thumb: self.thumb, result, also }
+    }
 }
 
 /// Where decoding runs.
@@ -232,6 +266,9 @@ pub struct ImageStats {
     pub landed: u64,
     pub cancelled: u64,
     pub forgotten: u64,
+    /// Summaries' thumbnails decoded from bytes, and made with a Live version (C-111).
+    pub thumbs_decoded: u64,
+    pub thumbs_from_live: u64,
 }
 
 /// Resident bytes of a version: the texture and its mips.
@@ -263,8 +300,7 @@ impl Images {
                 loop {
                     let Ok(job) = crate::jobs::next_work(&rx, &mut tx) else { return };
                     let Some(job) = job else { continue };
-                    let result = decode_as(&job.bytes, job.target, job.thumb);
-                    tx.send(Done { key: job.key, target: job.target, thumb: job.thumb, result });
+                    tx.send(job.run());
                 }
             });
             done.push(drx);
@@ -275,8 +311,9 @@ impl Images {
         }
     }
 
-    /// Asks for a version of `key` that fits `target` device pixels.
-    pub(crate) fn request(&mut self, key: ImageKey, target: [u32; 2]) {
+    /// Asks for a version of `key` that fits `target` device pixels, and a summary's thumbnail
+    /// for `also` device pixels made from it (C-111).
+    pub(crate) fn request(&mut self, key: ImageKey, target: [u32; 2], also: Option<[u32; 2]>) {
         let Some(e) = self.entries.get_mut(&key) else {
             return;
         };
@@ -288,7 +325,7 @@ impl Images {
             None => target,
         };
         e.pending = Some(target);
-        self.decode_job(Job { key, bytes, target, thumb: false });
+        self.decode_job(Job { key, bytes, target, thumb: false, also });
     }
 
     /// Asks for a summary's thumbnail of `key` for `target` device pixels (C-107).
@@ -300,13 +337,14 @@ impl Images {
             return;
         };
         e.thumb_pending = Some(target);
-        self.decode_job(Job { key, bytes, target, thumb: true });
+        self.stats.thumbs_decoded += 1;
+        self.decode_job(Job { key, bytes, target, thumb: true, also: None });
     }
 
     /// Decodes inline under the stage double, else on the workers.
     fn decode_job(&mut self, job: Job) {
         match &mut self.decoder {
-            Decoder::Inline { done } => done.push(Done { key: job.key, target: job.target, thumb: job.thumb, result: decode_as(&job.bytes, job.target, job.thumb) }),
+            Decoder::Inline { done } => done.push(job.run()),
             Decoder::Workers { jobs, .. } => {
                 let _ = jobs.send(job);
             }
@@ -550,6 +588,13 @@ impl crate::world::World {
                 continue;
             }
             e.pending = None;
+            // The thumbnail made with it waits for a summary that needs it (C-111).
+            if let Some(t) = d.also
+                && e.thumb_users > 0
+                && !e.thumb.is_some_and(|(_, s)| s[0] >= t.size[0] && s[1] >= t.size[1])
+            {
+                e.thumb_ready = Some(t);
+            }
             // Summaries showing it may use its Live version, or its new placeholder colour.
             let redraw = e.slot.is_none() || d.result.as_ref().is_ok_and(|dec| dec.average != e.average);
             let (relayout, send) = match d.result {
@@ -611,18 +656,26 @@ impl crate::world::World {
         e.average = dec.average;
         e.error = None;
         if e.thumb_users > 0 {
-            let old = e.thumb;
-            let slot = match old {
-                Some((s, _)) => s,
-                None => self.images.alloc_slot(),
-            };
-            self.images.resident = self.images.resident.saturating_sub(old.map_or(0, |t| resident_bytes(t.1))) + resident_bytes(dec.size);
-            if let Some(e) = self.images.entries.get_mut(&d.key) {
-                e.thumb = Some((slot, dec.size));
-            }
-            self.shell.push(lince_wire::ShellRequest::Image { slot, width: dec.size[0], height: dec.size[1], pixels: dec.pixels });
+            self.send_thumb(d.key, dec);
         }
         self.redraw_summaries_of(d.key);
+    }
+
+    /// Sends picture `key`'s thumbnail to its slot (the one it had, else a new one), in place of
+    /// a thumbnail made with a Live version that had not been needed.
+    fn send_thumb(&mut self, key: ImageKey, dec: Decoded) {
+        let Some(e) = self.images.entries.get_mut(&key) else { return };
+        e.thumb_ready = None;
+        let old = e.thumb;
+        let slot = match old {
+            Some((s, _)) => s,
+            None => self.images.alloc_slot(),
+        };
+        self.images.resident = self.images.resident.saturating_sub(old.map_or(0, |t| resident_bytes(t.1))) + resident_bytes(dec.size);
+        if let Some(e) = self.images.entries.get_mut(&key) {
+            e.thumb = Some((slot, dec.size));
+        }
+        self.shell.push(lince_wire::ShellRequest::Image { slot, width: dec.size[0], height: dec.size[1], pixels: dec.pixels });
     }
 
     /// Pictures shown larger than the version they have ask for a sharper one; pictures nothing
@@ -669,8 +722,18 @@ impl crate::world::World {
             }
         }
         asks.sort_unstable_by_key(|a| a.0);
+        // A summary picture's Live version brings the thumbnail its summary will need when the
+        // item is let go, made from its pixels (C-111), unless one is at hand.
+        let thumbs = if asks.is_empty() { FxHashMap::default() } else { self.thumb_targets(true) };
         for (key, px) in asks {
-            self.images.request(key, px);
+            let also = thumbs.get(&key).copied().filter(|&t| {
+                self.images.entries.get(&key).is_some_and(|e| {
+                    let need = e.natural.map_or(t, |nat| thumb_size(nat, t));
+                    let has = |s: [u32; 2]| need[0] <= s[0] && need[1] <= s[1];
+                    !e.thumb.is_some_and(|(_, s)| has(s)) && !e.thumb_ready.as_ref().is_some_and(|d| has(d.size))
+                })
+            });
+            self.images.request(key, px, also);
         }
         self.thumbs_ask();
         // Pictures nothing shows give their slot back (`FreeMsg::Surface` returns it), and so do
@@ -689,6 +752,9 @@ impl crate::world::World {
                     *resident = resident.saturating_sub(e.sent.take().map_or(0, resident_bytes));
                     drops.push(slot);
                     redraw.push(key);
+                }
+                if e.thumb_users == 0 {
+                    e.thumb_ready = None;
                 }
                 if e.thumb_users == 0
                     && let Some((slot, size)) = e.thumb.take()
@@ -733,21 +799,12 @@ impl crate::world::World {
     /// an item not built, or let go 2 s after its Live demand ended — at the summary's largest
     /// drawn size; a picture by source is fetched for them only now (C-107).
     fn thumbs_ask(&mut self) {
-        let mut want: FxHashMap<ImageKey, [u32; 2]> = FxHashMap::default();
-        for (&item, &(key, _)) in &self.images.summaries {
-            let Some(it) = self.items.get(&item) else { continue };
-            if it.demand < lince_wire::Lod::Summary || it.size[0] <= 0.0 || (it.is_live() && it.release_at.is_none()) {
-                continue;
-            }
-            let k = THUMB_LIVE_SCALE * it.px_per_logical.max(0.01);
-            let px = [(it.size[0] * k).ceil().max(1.0) as u32, (it.size[1] * k).ceil().max(1.0) as u32];
-            let w = want.entry(key).or_insert([0, 0]);
-            *w = [w[0].max(px[0]), w[1].max(px[1])];
-        }
+        let want = self.thumb_targets(false);
         if want.is_empty() {
             return;
         }
         let mut thumbs = Vec::new();
+        let mut ready = Vec::new();
         let mut fetches = Vec::new();
         for (&key, &px) in &want {
             let Some(e) = self.images.entries.get_mut(&key) else { continue };
@@ -759,10 +816,21 @@ impl crate::world::World {
             if e.thumb.is_some_and(|(_, s)| need[0] <= s[0] && need[1] <= s[1]) {
                 continue;
             }
-            if e.bytes.is_some() {
+            if e.thumb_ready.as_ref().is_some_and(|d| need[0] <= d.size[0] && need[1] <= d.size[1]) {
+                ready.push(key);
+            } else if e.bytes.is_some() {
                 thumbs.push((key, px));
             } else if e.source.is_some() {
                 fetches.push(key);
+            }
+        }
+        // Thumbnails made with a Live version: sent, no decode (C-111).
+        ready.sort_unstable();
+        for key in ready {
+            if let Some(dec) = self.images.entries.get_mut(&key).and_then(|e| e.thumb_ready.take()) {
+                self.images.stats.thumbs_from_live += 1;
+                self.send_thumb(key, dec);
+                self.redraw_summaries_of(key);
             }
         }
         thumbs.sort_unstable_by_key(|t| t.0);
@@ -773,6 +841,24 @@ impl crate::world::World {
         for key in fetches {
             self.ensure_fetch(key);
         }
+    }
+
+    /// The device pixels each summary picture's thumbnail needs: the largest box at the Live
+    /// threshold among the items whose summaries show it — every one (`live_too`), or only those
+    /// that need it now, an item not built or let go.
+    fn thumb_targets(&self, live_too: bool) -> FxHashMap<ImageKey, [u32; 2]> {
+        let mut want: FxHashMap<ImageKey, [u32; 2]> = FxHashMap::default();
+        for (&item, &(key, _)) in &self.images.summaries {
+            let Some(it) = self.items.get(&item) else { continue };
+            if it.demand < lince_wire::Lod::Summary || it.size[0] <= 0.0 || (!live_too && it.is_live() && it.release_at.is_none()) {
+                continue;
+            }
+            let k = THUMB_LIVE_SCALE * it.px_per_logical.max(0.01);
+            let px = [(it.size[0] * k).ceil().max(1.0) as u32, (it.size[1] * k).ceil().max(1.0) as u32];
+            let w = want.entry(key).or_insert([0, 0]);
+            *w = [w[0].max(px[0]), w[1].max(px[1])];
+        }
+        want
     }
 
     /// The Stage refused a version (`UiEvent::ImageFailed`): the next is at most half its size.

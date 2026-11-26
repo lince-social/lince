@@ -53,6 +53,11 @@ library (`organ`); `Tools` installs them for the Program.
   `text_selection`, and `SetTextSelection` (gated like a focus); Parley's `accesskit` feature is
   on (`Field::access_runs`, `Field::select_from_access`). Not yet: read-only text and the code
   view as runs.
+- **A summary's thumbnail from the Live decode** (C-111, queue item 5): a summary picture's Live
+  decode also resizes its pixels into the thumbnail the summary will need, kept unsent
+  (`Entry::thumb_ready`) and sent when the card is let go — no second decode of the bytes.
+  `image::thumb_from`, `ImageStats::{thumbs_decoded, thumbs_from_live}`; the load scenario
+  `thumbs_from_live`.
 - **In tools-workspace and controls, under main's one-off (Elements paused):** flat and 3D from
   the interface (EL-48), the picker's last folders across restarts (EL-49), a refused command's
   reason as a notice that goes by itself (EL-50), and the two flaky idle checks of its

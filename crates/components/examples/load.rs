@@ -836,13 +836,88 @@ fn summary_pictures() -> String {
     )
 }
 
+/// Thumbnails made with the Live version (C-111): 200 picture cards of 320 × 180 built at zoom 1
+/// (each picture's Live version and the thumbnail made from its pixels landed), then zoomed out
+/// and let go, as a zoom-out does: each summary's thumbnail is sent from what the Live decode made,
+/// with no decode of the bytes. Content time per card let go, and the decodes it saved; and what a
+/// worker spends per thumbnail either way — a decode of the bytes, or a resize of the Live
+/// version's pixels — for 320 × 240 PNGs and for 2048 × 1536 JPEG photos.
+fn thumbs_from_live() -> String {
+    use lince_content::image::{decode, decode_thumb, thumb_from, ImageFit, ImageKey};
+    let n = 200u32;
+    let mut d = double([1920.0, 1200.0]);
+    let wake = lince_wire::Wake::parked();
+    d.c.w.images.start_workers(&wake);
+    let encode = |img: image::RgbaImage, format: image::ImageFormat| -> Arc<[u8]> {
+        let mut out = std::io::Cursor::new(Vec::new());
+        if format == image::ImageFormat::Jpeg {
+            image::DynamicImage::ImageRgba8(img).into_rgb8().write_to(&mut out, format).unwrap();
+        } else {
+            img.write_to(&mut out, format).unwrap();
+        }
+        Arc::from(out.into_inner())
+    };
+    let pngs: Vec<Arc<[u8]>> = (0..n).map(|i| encode(image::RgbaImage::from_fn(320, 240, |x, y| image::Rgba([(x + i) as u8, (y * 2 + i) as u8, (i * 7) as u8, 255])), image::ImageFormat::Png)).collect();
+    let keys: Vec<ImageKey> = pngs.iter().map(|p| d.w().image_from_bytes(p.clone())).collect();
+    for i in 0..n {
+        let key = keys[i as usize];
+        d.w().add_item(1 + i, &format!("Picture {i}"), Rc::new(move |w: &mut World, _, root| {
+            w.image(root, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, key, ImageFit::Fill);
+        }));
+        d.place(1 + i, [(i % 10) as f32 * 340.0, (i / 10) as f32 * 200.0], [320.0, 180.0], Lod::Live);
+    }
+    let ready = |d: &StageDouble| keys.iter().filter(|k| d.c.w.images.entries.get(k).is_some_and(|e| e.slot.is_some() && e.thumb_ready.is_some())).count();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while ready(&d) < keys.len() && std::time::Instant::now() < deadline {
+        d.pump();
+        std::thread::sleep(std::time::Duration::from_micros(500));
+    }
+    let made = ready(&d);
+    let decoded0 = d.c.w.images.stats.thumbs_decoded;
+    // Zoomed out and let go.
+    let c0 = d.content_ns;
+    for i in 1..=n {
+        d.demand(i, Lod::Summary);
+    }
+    d.pump();
+    for i in 1..=n {
+        d.w().release_item(i);
+    }
+    d.pump();
+    let let_go = (d.content_ns - c0) as f64 / 1e3 / n as f64;
+    let from_live = d.c.w.images.stats.thumbs_from_live;
+    let decoded = d.c.w.images.stats.thumbs_decoded - decoded0;
+    let shown = (1..=n).filter(|&i| d.prims(i).iter().any(|(p, _)| p.kind_bits() == lince_wire::Kind::Image as u32)).count();
+    // What a worker spends on one thumbnail: a decode of the bytes, or a resize of the Live pixels.
+    let per = |pics: &[Arc<[u8]>]| {
+        let t0 = std::time::Instant::now();
+        for p in pics {
+            let _ = decode_thumb(p, [144, 81]);
+        }
+        let dec = t0.elapsed().as_secs_f64() * 1e6 / pics.len() as f64;
+        let live: Vec<_> = pics.iter().map(|p| decode(p, [320, 180]).unwrap()).collect();
+        let t0 = std::time::Instant::now();
+        for l in &live {
+            let _ = thumb_from(l, [144, 81]);
+        }
+        (dec, t0.elapsed().as_secs_f64() * 1e6 / live.len() as f64, live[0].size)
+    };
+    let (png_dec, png_from, png_live) = per(&pngs[..50]);
+    let photos: Vec<Arc<[u8]>> = (0..6u32).map(|i| encode(image::RgbaImage::from_fn(2048, 1536, |x, y| image::Rgba([((x ^ y) + i) as u8, (x / 8 + y / 3) as u8, (y / 6 + i * 40) as u8, 255])), image::ImageFormat::Jpeg)).collect();
+    let (jpg_dec, jpg_from, jpg_live) = per(&photos);
+    format!(
+        "{n} picture cards of 320 × 180 built at zoom 1 ({made} with a thumbnail made with the Live version), zoomed out and let go: {let_go:.1} µs of Content time per card, {from_live} thumbnails sent from the Live decode, {decoded} decoded, {shown} summaries drawing the picture; a worker per thumbnail of 108 × 81: 320 × 240 PNG decoded {png_dec:.0} µs, from the Live version ({}×{}) {png_from:.0} µs; 2048 × 1536 JPEG decoded {jpg_dec:.0} µs, from the Live version ({}×{}) {jpg_from:.0} µs",
+        png_live[0], png_live[1], jpg_live[0], jpg_live[1],
+    )
+}
+
 /// A measurement: its name, and what it prints.
 type Scenario = (&'static str, fn() -> String);
 
 fn main() {
     // `load [name…]` runs only the scenarios whose names contain one of the words.
     let only: Vec<String> = std::env::args().skip(1).collect();
-    let scenarios: [Scenario; 17] = [
+    let scenarios: [Scenario; 18] = [
         ("list_scroll", list_scroll),
         ("long_document", long_document),
         ("typing_alone", typing_alone),
@@ -860,6 +935,7 @@ fn main() {
         ("markdown_document", markdown_document),
         ("markdown_cards", markdown_cards),
         ("summary_pictures", summary_pictures),
+        ("thumbs_from_live", thumbs_from_live),
     ];
     for run in 0..3 {
         println!("run {run}:");

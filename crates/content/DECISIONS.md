@@ -849,6 +849,21 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   focus (TU26) and ignored while the input method composes. **Not yet:** read-only text
   (paragraphs, Markdown blocks) and the code view's lines as text runs. Test `protocol`
   `a_fields_text_runs_and_caret_reach_assistive_technology`.
+- **C-111 — A summary's thumbnail is made with the Live version** (queue item 5; C-107's "one
+  decode instead of two when a card is let go"). A Live decode of a picture a summary shows (an
+  item names it: `thumb_users > 0`) also makes the thumbnail that summary will need — for the
+  largest box among the items naming it at the Live threshold, `thumb_size` — by resizing the
+  Live version's pixels in the same worker job (premultiplied, so a linear filter is right; the
+  pixels are borrowed, not copied). Content keeps it unsent (`Entry::thumb_ready`: at most 128 px
+  on its longer side, 34 KiB for 108 × 81) and sends it when a summary needs it — the item let
+  go, or its Live demand ended — in place of a decode of the bytes. It is made only when no
+  thumbnail of that size is sent or kept, is dropped when no summary shows the picture, and a
+  Live version smaller than the thumbnail makes none (the bytes are decoded then, as before).
+  **Reading:** kept in Content rather than sent at once, so the Stage holds no second texture
+  for a card that is never let go while zoomed out; the cost is that small buffer per built
+  picture card. `ImageStats::{thumbs_decoded, thumbs_from_live}`. Test `images`
+  `a_picture_cards_summary_shows_its_picture` (sent with no decode; its pixels within 12 per
+  channel of a decoded thumbnail's).
 
 ## Not built in this round
 

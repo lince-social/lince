@@ -30,6 +30,8 @@ bus (`bus.rs`), the Program translating to and from the backend.
 | `encode` | owners and chunks, hit maps, the summary chunk, publication |
 | `store` | the Record store: cells, overlays and receipts, text sessions, subscriptions, receipt states, fetches |
 | `place` | placements of data-bound views (spawn, arrange, Areas and their rules) |
+| `previews` | live previews of workspaces the Stage draws over a node (`World::preview`, C-113) |
+| `scroll` | scroll containers of several elements sharing one offset, Content's (`World::share_scroll`, `follow_scroll`, C-113) |
 | `access` | the AccessKit tree, the test index |
 | `files` | the interface's file picker as components ask for it (C-93): grants, never paths |
 | `drag` | content dragged out of the canvas into programs; native drops (C-97) |
@@ -42,6 +44,23 @@ the Protein Area (`protein`), the Todo (`todo`), the Kanban (`kanban`), the code
 (`editor`: sideways scrolling, find), the terminal (`terminal`), user compositions
 (`composition`, each in an isolating Area of its own), custom Castles (`castles`), the Organ
 library (`organ`); `Tools` installs them for the Program.
+
+## Round 8 (2026-11-26): what was added
+
+- **Live previews over a node** (C-113, queue item 1; stage DS-76): `World::preview(n, key,
+  workspace)`; the core sends `ShellRequest::Preview` with the node's slot, box and clip once laid
+  out and encoded, again only when one changes, and `None` when the node goes.
+  `World::clip_around`, `preview_sent`.
+- **Scroll groups** (C-113; DS-77's "one scroll offset driving both, Content's to keep"):
+  `World::share_scroll(group, n)` (its viewport takes the wheel for the group),
+  `World::follow_scroll(group, n)` (follows, no region), `scroll_group_offset`,
+  `scroll_group_to`; every member gets the exact offset in the same transaction;
+  `scroll_into_view` moves a member's group. The stage double routes `WHEEL` regions to Content.
+- **Text with no ink** (colour 0) emits no glyphs: a layout twin.
+- **`World::pin_to_window`** (stage DS-74, queue item 2).
+- **In tools-workspace, under main's one-off (Elements paused):** Overview's live previews as two
+  elements drawn as one (EL-51) and the not-responding notice on its own window (EL-52); see
+  `crates/tools-workspace/HANDOFF.md`.
 
 ## Round 7 (2026-11-26): what was added
 

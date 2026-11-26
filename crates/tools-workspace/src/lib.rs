@@ -330,6 +330,8 @@ impl Workspace {
             // Any other refusal — a blocked start of 3D flight (stage DW-18) — says why in a notice
             // that goes by itself (EL-50).
             ShellEvent::CommandRefused { reason, .. } => refused::show(w, &ws.shared.refused, &ws.shared.model, reason.clone()),
+            // A notice whose window unmapped: the Stage hid it, and it goes (EL-52).
+            ShellEvent::PopupDismissed { popup } => responding::dismissed(w, &ws.shared.responding, *popup),
             // Where notices are made: the workspace each output shows.
             ShellEvent::WorkspaceShown { output, workspace } => {
                 let m = &ws.shared.model;
@@ -401,6 +403,11 @@ impl Workspace {
                 ws.close_overview(w, o);
             }
         }));
+    }
+
+    /// The notices of programs not responding (EL-46, EL-52).
+    pub fn responding_state(&self) -> Rc<responding::RespondingState> {
+        self.shared.responding.clone()
     }
 
     /// The notice of a refused command's reason (EL-50).
@@ -559,10 +566,18 @@ impl Workspace {
         self.shared.pickers.get(w, item)
     }
 
-    /// Opens Overview `item` (the Stage's `OPEN_OVERVIEW` command).
+    /// Opens Overview `item` (the Stage's `OPEN_OVERVIEW` command): its backdrop with the live
+    /// previews under it, made the first time in Overview's workspace (EL-51).
     pub fn open_overview(&self, w: &mut World, item: ItemId) {
         let st = self.shared.overview(w, item);
-        overview::open(w, &st);
+        let (monitor, workspace) = self.shared.declared.borrow().iter().find(|(_, i, _)| *i == item).map_or((None, 0), |&(k, _, ws)| (if let Kind::Overview { monitor } = k { monitor } else { None }, ws));
+        st.workspace.set(workspace);
+        overview::open(w, &st, &self.shared.model, monitor);
+    }
+
+    /// The backdrop under Overview `item`, once it was opened (tests, measuring).
+    pub fn overview_backdrop(&self, w: &mut World, item: ItemId) -> Option<ItemId> {
+        self.shared.overview(w, item).backdrop.get()
     }
 
     /// Closes Overview `item` if it is open (the Stage's `CLOSE_OVERVIEW` command, stage DS-56).
@@ -591,6 +606,9 @@ impl Workspace {
 
     /// Closes an item of these tools: its rows go, and so does the state kept for it.
     pub fn close(&self, w: &mut World, item: ItemId) {
+        if let Some(st) = self.shared.overviews.get(w, item) {
+            overview::forget(w, &st);
+        }
         w.remove_item(item);
         self.shared.palettes.forget(w, item);
         self.shared.dialogs.forget(w, item);

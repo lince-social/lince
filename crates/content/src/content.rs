@@ -290,7 +290,11 @@ impl Content {
             UiEvent::Access { item, node, action } => self.access_action(item, node.0, action),
             UiEvent::Scroll { item: _, slot, offset } => {
                 let list = self.w.lists.iter().find(|(n, _)| self.w.rows.inner[**n as usize] == slot).map(|(n, _)| *n);
-                if let Some(l) = list {
+                // A member of a scroll group: Content's offset holds unless the Stage clamped it.
+                let grouped = if self.w.scroll_groups.is_empty() { None } else { self.w.scroll_groups.member_with_slot(&self.w.rows, slot) };
+                if let Some(n) = grouped {
+                    self.w.scroll_group_heard(n, offset);
+                } else if let Some(l) = list {
                     crate::list::on_scroll(&mut self.w, l, offset[1]);
                 } else if !self.w.terms.is_empty() {
                     // A terminal scrolled back: its history rows follow.
@@ -682,9 +686,13 @@ impl Content {
             PointerKind::Motion => self.w.drag_motion(item, n, local),
             // A wheel over a region that asked for it (a calendar moves months): the node's
             // wheel handler, if the node is still the one the Stage saw.
-            PointerKind::Wheel { steps, .. } => {
+            PointerKind::Wheel { steps, delta } => {
                 let valid = self.w.rows.is_live(n) && self.w.rows.ver[n as usize] == bind_gen && self.w.rows.item[n as usize] == item;
-                if valid && let Some(h) = self.w.rows.handlers.get(&n).and_then(|h| h.wheel.clone()) {
+                // A scroll container sharing its offset: the group moves, every member alike
+                // (C-113).
+                if valid && let Some(g) = self.w.scroll_groups.group_of(n) {
+                    self.w.scroll_group_by(g, delta);
+                } else if valid && let Some(h) = self.w.rows.handlers.get(&n).and_then(|h| h.wheel.clone()) {
                     h(&mut self.w, n, steps);
                 }
             }
@@ -868,6 +876,8 @@ impl Content {
         // 6–7. Encode and publish.
         let mut txn = self.txn_pool.pop().unwrap_or_default();
         publish(&mut self.w, &mut txn);
+        // Previews follow their nodes' boxes, slots and clips, known once encoded (C-113).
+        self.w.flush_previews();
         txn.shell.append(&mut self.w.shell);
         txn.access.append(&mut self.access_clicks);
         txn.ime = self.ime_state();

@@ -264,6 +264,11 @@ pub struct Model {
     pub lesson_pages: Signal<Vec<crate::tutorial::LessonPage>>,
     /// The items Overview shows, by workspace id, with their boxes in the preview (from the Stage).
     pub overview_items: Signal<Vec<(u32, crate::overview::OverviewItem)>>,
+    /// What each workspace's live preview needs (its Stage workspace, the rectangle the Stage fits,
+    /// the items' world boxes), as the Stage holds them when Overview opens: set by the Program
+    /// with `overview_items`. A workspace without one shows no preview, and its buttons are placed
+    /// from `overview_items`' fractions (EL-51).
+    pub overview_spaces: Signal<Vec<crate::overview::OverviewSpace>>,
     ops: RefCell<Vec<Op>>,
 }
 
@@ -299,6 +304,7 @@ impl Model {
             lesson: w.signal(None),
             lesson_pages: w.signal(Vec::new()),
             overview_items: w.signal(Vec::new()),
+            overview_spaces: w.signal(Vec::new()),
             ops: RefCell::new(Vec::new()),
         })
     }

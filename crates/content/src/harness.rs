@@ -668,7 +668,10 @@ impl StageDouble {
                 continue;
             }
             let scrolls = r.flags & (hit_flags::SCROLL_X | hit_flags::SCROLL_Y) != 0;
-            if scrolls != wheel {
+            // The wheel: a region that scrolls, or one that asks for it (`WHEEL`); presses and
+            // hover: every region that does not scroll.
+            let takes = if wheel { scrolls || r.flags & hit_flags::WHEEL != 0 } else { !scrolls };
+            if !takes {
                 continue;
             }
             let space = if scrolls { it.nodes.get(&r.node).map_or(0, |n| if n.parent == NONE { 0 } else { n.parent }) } else { r.node };
@@ -725,14 +728,22 @@ impl StageDouble {
         self.queue.push_back(UiEvent::Ime { seq, item, ev, time: 0 });
     }
 
-    /// Wheel over a device point, `dy` px (the Stage's 24 px per line): the topmost scroll
-    /// region under it names a scroller node; from it, the nearest scroller outward that can
+    /// Wheel over a device point, `dy` px (the Stage's 24 px per line): the topmost region under
+    /// it that takes the wheel decides. A region that asked for it (`WHEEL`) sends it to Content;
+    /// a scroll region names a scroller node, and from it the nearest scroller outward that can
     /// still move takes the step and Content is told the new offset. At the limit the wheel
-    /// stops there; it never zooms. Returns whether a scroll region caught it.
+    /// stops there; it never zooms. Returns whether a region caught it.
     pub fn wheel(&mut self, p: [f32; 2], dy: f32) -> bool {
-        let Some((id, r, _)) = self.hit_for(p, true) else {
+        let Some((id, r, q)) = self.hit_for(p, true) else {
             return false;
         };
+        // A region that asked for the wheel: to Content, as the Stage routes it (a calendar's
+        // months, a scroll group's offset).
+        if r.flags & (hit_flags::SCROLL_X | hit_flags::SCROLL_Y) == 0 {
+            let seq = self.next_seq();
+            self.queue.push_back(UiEvent::Pointer { seq, source: PointerSource::Mouse, item: id, node: r.target, bind_gen: r.bind_gen, kind: PointerKind::Wheel { delta: [0.0, dy], steps: [0.0, dy / 24.0] }, local: q, mods: Mods(0), pen: None, time: 0 });
+            return true;
+        }
         let Some(it) = self.items.get_mut(&id) else {
             return false;
         };
@@ -1065,7 +1076,11 @@ impl StageDouble {
                 }
             }
         }
-        let verdict = if glyphs == 0 {
+        // Text with no ink draws no glyphs (C-113): it is there, and transparent.
+        let no_ink = self.c.w.rows.text_style(n).is_some_and(|ts| self.c.w.styles.t(ts).colour == 0) && self.c.w.text_of(n).is_some_and(|t| !t.trim().is_empty());
+        let verdict = if glyphs == 0 && no_ink {
+            Err(Unreadable::Transparent)
+        } else if glyphs == 0 {
             if elsewhere > 0 && self.c.w.text_of(n).is_some_and(|t| !t.trim().is_empty()) { Err(Unreadable::Moved) } else { Err(Unreadable::Missing) }
         } else if transparent || min_c < 3.0 {
             Err(Unreadable::Transparent)

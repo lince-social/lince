@@ -1361,3 +1361,118 @@ fn the_tutorials_gate_lets_only_what_it_allows_act() {
     d.press(keysym::DELETE);
     assert_eq!(*acted.borrow(), vec!["Target", "Zoom in", "Other", "root delete"]);
 }
+
+/// A node's live preview is sent once its node is laid out and encoded — its slot, its box in
+/// that slot's space and the scroll viewport's clip — again only when one of them changes, and
+/// taken away with `None` or when the node goes (C-113, stage DS-76).
+#[test]
+fn previews_follow_their_nodes_and_go_with_them() {
+    use lince_wire::ShellRequest;
+    let mut d = double();
+    let built: Rc<RefCell<(NodeIdx, Vec<NodeIdx>)>> = Rc::default();
+    let b = built.clone();
+    d.w().add_item(1, "Overview", Rc::new(move |w: &mut World, _, root| {
+        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(20.0));
+        let list = w.node(root, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(300.0)).gap(10.0).scroll_y(), Visual::NONE);
+        let mut previews = Vec::new();
+        for k in 0..3u32 {
+            let card = w.node(list, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(8.0), panel());
+            let p = w.node(card, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(150.0)), Visual::NONE);
+            w.preview(p, k, Some(k as u8 + 1));
+            previews.push(p);
+        }
+        *b.borrow_mut() = (list, previews);
+    }));
+    d.place(1, [0.0, 0.0], [600.0, 400.0], Lod::Live);
+    d.pump();
+    let (list, previews) = built.borrow().clone();
+    let content_slot = d.w().rows.inner[list as usize];
+    type Sent = (u32, u32, [f32; 4], u32, Option<u8>);
+    let sent = |d: &StageDouble| -> Vec<Sent> {
+        d.shell.iter().filter_map(|r| match r {
+            ShellRequest::Preview { item: 1, key, slot, rect, clip, workspace } => Some((*key, *slot, *rect, *clip, *workspace)),
+            _ => None,
+        }).collect()
+    };
+    let first = sent(&d);
+    assert_eq!(first.len(), 3, "{first:?}");
+    let clip = first[0].3;
+    assert_ne!(clip, 0, "cut by the list's viewport");
+    for (k, (key, slot, rect, c, ws)) in first.iter().enumerate() {
+        assert_eq!((*key, *slot, *c, *ws), (k as u32, content_slot, clip, Some(k as u8 + 1)));
+        // In the list's content space: the card's padding in, one card (166 px) and a gap per row.
+        assert_eq!(*rect, [8.0, 8.0 + k as f32 * 176.0, 544.0, 150.0], "{k}");
+    }
+    assert_eq!(d.w().clip_around(previews[2]), clip);
+    // Nothing changed: nothing sent.
+    d.shell.clear();
+    d.w().set_visual(previews[0], panel());
+    d.pump();
+    assert!(sent(&d).is_empty(), "{:?}", sent(&d));
+    // The element wider: every box and the viewport's clip change, so each is sent again.
+    d.resize(1, [700.0, 400.0]);
+    d.pump();
+    let wider = sent(&d);
+    assert_eq!(wider.len(), 3);
+    assert!(wider.iter().all(|p| p.2[2] == 644.0 && p.3 != 0), "{wider:?}");
+    // Taken away by its tool, then with its node.
+    d.shell.clear();
+    d.w().preview(previews[0], 0, None);
+    d.pump();
+    assert_eq!(sent(&d), [(0, 0, [0.0; 4], 0, None)]);
+    d.shell.clear();
+    d.w().remove_item(1);
+    d.pump();
+    let mut gone: Vec<(u32, Option<u8>)> = sent(&d).into_iter().map(|p| (p.0, p.4)).collect();
+    gone.sort_unstable();
+    assert_eq!(gone, [(1, None), (2, None)]);
+    assert_eq!(d.w().preview_sent(1, 1), None);
+}
+
+/// Two elements' lists in one scroll group scroll as one: the wheel over either comes to Content,
+/// which sends both the same offset in the same transaction; the end clamps both alike, and
+/// scrolling a row of one into view moves the other with it (C-113).
+#[test]
+fn a_scroll_group_scrolls_two_elements_lists_as_one() {
+    let mut d = double();
+    type List = (NodeIdx, Vec<NodeIdx>);
+    let lists: Rc<RefCell<Vec<List>>> = Rc::default();
+    for item in [1u32, 2] {
+        let l = lists.clone();
+        d.w().add_item(item, "List", Rc::new(move |w: &mut World, _, root| {
+            let list = w.node(root, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y(), Visual::NONE);
+            let rows: Vec<NodeIdx> = (0..10).map(|_| w.node(list, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(100.0)), panel())).collect();
+            w.share_scroll(7, list);
+            l.borrow_mut().push((list, rows));
+        }));
+        d.place(item, [0.0, 0.0], [400.0, 300.0], Lod::Live);
+    }
+    d.pump();
+    let (a, b) = (lists.borrow()[0].clone(), lists.borrow()[1].clone());
+    let (sa, sb) = (d.w().rows.inner[a.0 as usize], d.w().rows.inner[b.0 as usize]);
+    let offsets = |d: &StageDouble| (d.scroll_offset(1, sa), d.scroll_offset(2, sb));
+    assert_eq!(offsets(&d), (Some(0.0), Some(0.0)));
+    // The wheel over the upper element (item 2) moves both, in one transaction.
+    assert!(d.wheel([200.0, 150.0], 48.0), "the group's viewport asks for the wheel");
+    assert_eq!(d.pump(), 1);
+    assert_eq!(offsets(&d), (Some(48.0), Some(48.0)));
+    assert_eq!(d.w().scroll_group_offset(7), Some([0.0, 48.0]));
+    // Past the end: both stop at content less viewport.
+    d.wheel([200.0, 150.0], 1.0e6);
+    d.pump();
+    assert_eq!(offsets(&d), (Some(700.0), Some(700.0)));
+    // A row of the lower element brought into view: the group follows.
+    let row = a.1[1];
+    d.w().scroll_into_view(row, 0.0);
+    d.pump();
+    assert_eq!(offsets(&d), (Some(100.0), Some(100.0)));
+    // Rebuilt, a member takes the group's offset.
+    d.w().release_item(2);
+    d.pump();
+    d.w().build_item(2);
+    d.pump();
+    assert_eq!(lists.borrow().len(), 3, "item 2 built again");
+    let nb = lists.borrow().last().unwrap().0;
+    let snb = d.w().rows.inner[nb as usize];
+    assert_eq!(d.scroll_offset(2, snb), Some(100.0));
+}

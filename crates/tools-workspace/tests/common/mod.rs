@@ -101,6 +101,14 @@ pub struct Rig {
     pub declares: Vec<(ItemId, u8)>,
     /// Pins Content asked for (`ShellRequest::Pin`), in order.
     pub pin_requests: Vec<(ItemId, Option<lince_content::vocab::ScreenPin>)>,
+    /// The live previews the Stage holds (`ShellRequest::Preview`, stage DS-76), by element and
+    /// key: the slot, the box in its space, the clip and the workspace.
+    pub previews: std::collections::BTreeMap<(ItemId, u32), Preview>,
+    /// Stacking layers Content asked for (`ShellRequest::Layer`), in order.
+    pub layers: Vec<(ItemId, u8)>,
+    /// Elements pinned to program windows (`ShellRequest::PinToWindow`, stage DS-74): element,
+    /// window, anchor and offset, in order.
+    pub window_pins: Vec<(ItemId, lince_wire::WindowId, [f32; 2], [f32; 2])>,
 }
 
 impl Rig {
@@ -111,7 +119,7 @@ impl Rig {
         let (c, block) = headless_content(Arc::new(db)).expect("headless content");
         let mut d = StageDouble::new(c, block, size);
         d.w().schema = FieldCatalogue::new(&FIELDS);
-        Rig { d, usable: [0.0, 40.0, size[0], size[1] - 40.0], scale: 1.0, edit: false, covers: Vec::new(), ws: None, camera: Vec::new(), shown: Vec::new(), output_cover: Vec::new(), pins: Vec::new(), modal: Vec::new(), capture: Vec::new(), highlight: None, selection: Vec::new(), selection_windows: Vec::new(), closed_windows: Vec::new(), tip: None, commands: Vec::new(), sessions: Vec::new(), picked: Vec::new(), picker_closed: Vec::new(), cut_out: None, tips_hidden: 0, gate: None, gates_sent: 0, declares: Vec::new(), pin_requests: Vec::new() }
+        Rig { d, usable: [0.0, 40.0, size[0], size[1] - 40.0], scale: 1.0, edit: false, covers: Vec::new(), ws: None, camera: Vec::new(), shown: Vec::new(), output_cover: Vec::new(), pins: Vec::new(), modal: Vec::new(), capture: Vec::new(), highlight: None, selection: Vec::new(), selection_windows: Vec::new(), closed_windows: Vec::new(), tip: None, commands: Vec::new(), sessions: Vec::new(), picked: Vec::new(), picker_closed: Vec::new(), cut_out: None, tips_hidden: 0, gate: None, gates_sent: 0, declares: Vec::new(), pin_requests: Vec::new(), previews: Default::default(), layers: Vec::new(), window_pins: Vec::new() }
     }
 
     pub fn w(&mut self) -> &mut World {
@@ -237,6 +245,33 @@ impl Rig {
             }
             ShellRequest::Camera { op, .. } => self.camera.push(op),
             ShellRequest::Declare { item, workspace, .. } => self.declares.push((item, workspace)),
+            // An element made on demand that fills a rectangle (Overview's backdrop): placed as
+            // the seeded ones are, shown by request.
+            ShellRequest::Fill { item, fill: Some(rect) } if !self.covers.iter().any(|(i, _)| *i == item) => {
+                self.covers.push((item, Cover::OnRequest));
+                if rect == lince_content::vocab::CoverRect::Output {
+                    self.output_cover.push(item);
+                }
+                self.show_covers();
+            }
+            ShellRequest::Layer { item, layer } => self.layers.push((item, layer)),
+            // The Stage places it on its window: here each window's top edge is a row of the
+            // output of its own (window `k` at x = 440 × (k mod 2), y = 120 + 100 × (k div 2)).
+            ShellRequest::PinToWindow { item, window, anchor, offset } => {
+                self.window_pins.push((item, window, anchor, offset));
+                let size = self.d.items.get(&item).map_or([420.0, 76.0], |i| if i.size[0] > 0.0 { i.size } else { [420.0, 76.0] });
+                let top = [440.0 * (window % 2) as f32 + 220.0, 120.0 + 100.0 * (window / 2) as f32];
+                let r = [top[0] - anchor[0] * size[0] + offset[0], top[1] - anchor[1] * size[1] + offset[1], size[0], size[1]];
+                self.put(item, r);
+            }
+            ShellRequest::Preview { item, key, slot, rect, clip, workspace } => match workspace {
+                Some(ws) => {
+                    self.previews.insert((item, key), (slot, rect, clip, ws));
+                }
+                None => {
+                    self.previews.remove(&(item, key));
+                }
+            },
             ShellRequest::Pin { item, pin } => self.pin_requests.push((item, pin)),
             ShellRequest::CaptureKeys { item, on } => {
                 self.capture.retain(|i| *i != item);
@@ -586,6 +621,9 @@ pub type Pin = (ItemId, lince_content::vocab::ScreenPin, [f32; 2]);
 
 /// When the Stage shows a pinned element that covers the usable rectangle (the rig's part of the
 /// placements the Program seeds; revealing by hover is not played: such an element shows).
+/// A live preview as the Stage holds it: the slot, the box in its space, the clip, the workspace.
+pub type Preview = (u32, [f32; 4], u32, u8);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cover {
     Always,

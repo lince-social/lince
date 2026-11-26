@@ -426,6 +426,11 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
             let mut runs = ColourRuns::new(&tl.colours, st.colour);
             for (k, g) in tl.glyphs.iter().enumerate() {
                 let colour = runs.at(k as u32);
+                // No ink (premultiplied zero): the text takes its room and draws nothing — a
+                // layout twin, as Overview's backdrop lays out the titles drawn above it (C-113).
+                if colour == 0 {
+                    continue;
+                }
                 let Some((gs, visible)) = w.text.glyph_slot(g.face, g.gid) else {
                     continue;
                 };
@@ -695,11 +700,22 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
         let clip = if owner == root { 0 } else { w.owners.get(&owner).map_or(0, |o| o.clip) };
         if matches!(kind, NodeKind::Scroll | NodeKind::List) {
             let idx = regions.len().min(u16::MAX as usize - 1) as u16;
-            // The wheel's region (C-41): it names the scroller node and covers the viewport in
-            // the scroller's unscrolled space (its parent's, where `pos` is). It catches the
-            // wheel only; presses and hover pass through it to the regions below.
-            regions.push(HitRegion { rect: [pos[0], pos[1], b.w, b.h], node: w.rows.inner[i], clip, target: NodeRef(n), bind_gen: w.rows.ver[i], parent, shape: HitShape::Rect, cursor: CursorShape::Default, flags: hit_flags::SCROLL_Y });
-            child_parent = idx;
+            if w.scroll_groups.follows(n) {
+                // It follows a scroll group and takes no wheel: no region (C-113).
+            } else if w.scroll_groups.group_of(n).is_some() {
+                // A container sharing its offset (C-113): its viewport asks for the wheel, which
+                // Content gives the whole group; a region of the node's own space, like a
+                // control's.
+                regions.push(HitRegion { rect: [pos[0], pos[1], b.w, b.h], node: node_slot, clip, target: NodeRef(n), bind_gen: w.rows.ver[i], parent, shape: HitShape::Rect, cursor: CursorShape::Default, flags: hit_flags::WHEEL });
+            } else {
+                // The wheel's region (C-41): it names the scroller node and covers the viewport
+                // in the scroller's unscrolled space (its parent's, where `pos` is). It catches
+                // the wheel only; presses and hover pass through it to the regions below.
+                regions.push(HitRegion { rect: [pos[0], pos[1], b.w, b.h], node: w.rows.inner[i], clip, target: NodeRef(n), bind_gen: w.rows.ver[i], parent, shape: HitShape::Rect, cursor: CursorShape::Default, flags: hit_flags::SCROLL_Y });
+            }
+            if !w.scroll_groups.follows(n) {
+                child_parent = idx;
+            }
         }
         if let Some(h) = w.rows.handlers.get(&n) {
             let mut flags = 0;

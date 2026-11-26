@@ -23,31 +23,52 @@ fn start() -> (Rig, Workspace, common::Seeded) {
 }
 
 #[test]
-fn nr_a_program_not_responding_is_said_where_its_windows_are_and_can_be_ended() {
-    // EL-46: a notice element while a program does not answer, one line per window with "Wait"
-    // and "End program"; the panel's selection and the deletion dialog mark such a window.
+fn nr_a_program_not_responding_is_said_on_its_window_and_can_be_ended() {
+    // EL-46, EL-52: a notice element per window whose program does not answer, placed on the
+    // window (its centre on the window's top edge, stage DS-74), with "Wait" and "End program";
+    // it goes when its window unmaps; the panel's selection and the deletion dialog mark it.
     use lince_tools_workspace::responding;
     let (mut rig, ws, _items) = start();
     let m = ws.model();
+    let st = ws.responding_state();
     rig.w().set(m.windows, vec![(7, "Firefox".into()), (8, "Editor".into())]);
     rig.pump();
     assert!(!rig.has(Role::Group, responding::TITLE), "every program answers: no notice");
     rig.w().set(m.not_responding, vec![7]);
     rig.pump();
+    let firefox = st.notice_of(7).expect("Firefox's notice");
     assert!(rig.has(Role::Group, responding::TITLE));
     assert!(rig.has(Role::Label, &responding::line("Firefox")));
     assert!(!rig.has(Role::Label, &responding::line("Editor")));
+    assert_eq!(rig.window_pins.last(), Some(&(firefox, 7, responding::ANCHOR, responding::OFFSET)), "on its window, centred on its top edge");
+    assert_eq!(responding::OFFSET, [0.0, -responding::HEIGHT / 2.0]);
+    // A second program stops: a notice of its own, on its own window.
+    rig.w().set(m.not_responding, vec![7, 8]);
+    rig.pump();
+    let editor = st.notice_of(8).expect("the Editor's notice");
+    assert_ne!(editor, firefox);
+    assert_eq!(rig.find_all(Role::Group, responding::TITLE).len(), 2);
+    assert_eq!(rig.window_pins.last(), Some(&(editor, 8, responding::ANCHOR, responding::OFFSET)));
     // End program asks the Stage to close the window; the glue ends a program that does not answer.
     rig.click(Role::Button, &responding::end_name("Firefox"));
     assert_eq!(rig.closed_windows, vec![7]);
-    // Wait: the notice goes until Firefox answers and stops again.
+    // Wait: Firefox's notice goes until it answers and stops again; the Editor's stays.
     rig.click(Role::Button, &responding::wait_name("Firefox"));
-    assert!(!rig.has(Role::Group, responding::TITLE), "waiting: no notice");
+    assert_eq!((st.notice_of(7), st.count()), (None, 1), "waiting for Firefox");
+    assert!(rig.has(Role::Label, &responding::line("Editor")));
+    // The Editor's window unmaps: the Stage hid its notice and says so; it goes.
+    rig.d.send(lince_wire::UiEvent::PopupDismissed { popup: editor });
+    rig.pump();
+    assert_eq!(st.count(), 0);
+    assert!(!rig.has(Role::Group, responding::TITLE));
     rig.w().set(m.not_responding, Vec::new());
     rig.pump();
     rig.w().set(m.not_responding, vec![7]);
     rig.pump();
     assert!(rig.has(Role::Group, responding::TITLE), "it answered, then stopped again: said again");
+    assert!(st.notice_of(7).is_some_and(|n| n == firefox || n == editor), "a closed notice's id serves the next");
+    // A long title is cut so the line stays one line.
+    assert_eq!(responding::line(&"x".repeat(60)).chars().count(), responding::TITLE_CHARS + "“” is not responding.".chars().count());
     // The panel's selection and the deletion dialog say it too.
     rig.select_with(&[], &[7]);
     rig.click(Role::Button, toolbar::EDIT_OFF);

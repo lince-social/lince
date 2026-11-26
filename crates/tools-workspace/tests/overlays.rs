@@ -3,7 +3,7 @@
 mod common;
 
 use common::Rig;
-use lince_tools_workspace::overview::{item_name, OverviewItem};
+use lince_tools_workspace::overview::{fit, item_name, OverviewItem, OverviewSpace, PREVIEW_H};
 use lince_tools_workspace::model::{Op, WorkspaceRow};
 use lince_tools_workspace::tutorial::{self, Lesson, LessonPage, Mode, Target, TutorialOp};
 use lince_tools_workspace::{toolbar, Env, Workspace};
@@ -260,4 +260,92 @@ fn ov_cards_titles_items_and_the_keyboard() {
     rig.press(keysym::ESCAPE);
     assert!(!rig.shown(items.overview));
     assert_eq!(item_name(&"x".repeat(200)).chars().count(), 160);
+}
+
+/// Overview's live previews (EL-51; stage DS-76, DS-77): a backdrop made under Overview holds the
+/// cards' canvas and asks the Stage for each workspace's preview over its card, laid out node for
+/// node as Overview's own card; Overview's item buttons lie over the items where the Stage fits
+/// them, transparent, their names as tooltips (OV15); the two lists scroll as one, by the wheel
+/// and by the keyboard; closing hides both.
+#[test]
+fn ov_live_previews_lie_under_the_buttons_and_both_lists_scroll_as_one() {
+    use lince_content::vocab::layer;
+    let (mut rig, ws, items) = start();
+    let m = ws.model();
+    let rows: Vec<WorkspaceRow> = (1..=5u32).map(|k| WorkspaceRow { id: k, number: Some(k), name: format!("Space {k}").into(), active: k == 1 }).collect();
+    rig.w().set(m.workspaces, rows);
+    rig.w().set(m.overview_items, vec![
+        (1, OverviewItem { item: 10, name: "Notes".into(), rect: [0.0; 4], focused: true }),
+        (1, OverviewItem { item: 11, name: "Terminal".into(), rect: [0.0; 4], focused: false }),
+        (5, OverviewItem { item: 50, name: "Board".into(), rect: [0.0; 4], focused: false }),
+    ]);
+    let boxes = |k: u32| match k {
+        1 => vec![(10, [0.0, 0.0, 400.0, 300.0]), (11, [600.0, 0.0, 1000.0, 500.0])],
+        5 => vec![(50, [0.0, 0.0, 200.0, 100.0])],
+        _ => Vec::new(),
+    };
+    rig.w().set(m.overview_spaces, (1..=5u32).map(|k| OverviewSpace { workspace: k, stage: 10 + k as u8, content: None, boxes: boxes(k) }).collect());
+    ws.open_overview(rig.w(), items.overview);
+    rig.pump();
+    let bd = ws.overview_backdrop(rig.w(), items.overview).expect("a backdrop under Overview");
+    assert!(rig.shown(bd) && rig.shown(items.overview));
+    // The backdrop to the top of the layer, then Overview over it.
+    assert_eq!(rig.layers, [(bd, layer::PANEL), (items.overview, layer::PANEL)]);
+    assert_eq!(rig.declares.last().map(|d| d.0), Some(bd));
+    // One preview per card, the backdrop's, showing its Stage workspace, cut by the list's viewport.
+    let shown: Vec<(u32, u8)> = rig.previews.iter().filter(|((i, _), _)| *i == bd).map(|((_, k), p)| (*k, p.3)).collect();
+    assert_eq!(shown, [(1, 11), (2, 12), (3, 13), (4, 14), (5, 15)]);
+    assert!(rig.previews.values().all(|p| p.2 != 0), "cut by the list's viewport");
+    // Each preview's box is Overview's own card's preview box (the same layout, node for node).
+    for k in 1..=5u32 {
+        let title = rig.find(Role::Button, &format!("{k} · Space {k}{}", if k == 1 { " · Current" } else { "" }));
+        let w = rig.w();
+        let card = w.rows.parent[title as usize];
+        let pbox = w.rows.children(card).nth(1).expect("the preview's box");
+        let (_, _, own) = w.region_of(pbox).expect("laid out");
+        assert_eq!(rig.previews[&(bd, k)].1, own, "card {k}");
+    }
+    // The item buttons lie where the Stage fits the items, transparent, named, with tooltips.
+    let notes = rig.find(Role::Button, "Notes");
+    let w = rig.w();
+    let pbox = w.rows.parent[notes as usize];
+    let width = w.rows.lbox[pbox as usize].w;
+    assert_eq!(width, 960.0);
+    let want = fit([0.0, 0.0, 1000.0, 500.0], [width, PREVIEW_H], [0.0, 0.0, 400.0, 300.0]);
+    let b = w.rows.lbox[notes as usize];
+    let close = |a: f32, b: f32| (a - b).abs() < 0.01;
+    assert!(close(b.x, want[0]) && close(b.y, want[1]) && close(b.w, want[2]) && close(b.h, want[3]), "{b:?} against {want:?}");
+    assert_eq!(w.styles.v(w.rows.vstyle[notes as usize]).fill, 0, "transparent over the preview");
+    assert_eq!(w.rows.children(notes).count(), 0, "the preview shows the item: no label drawn over it");
+    assert_eq!(w.rows.handlers.get(&notes).and_then(|h| h.tooltip.clone()).as_deref(), Some("Notes"));
+    assert!(rig.focused_is(Role::Button, "Notes"));
+    // The wheel over the list moves both lists alike, in one turn.
+    let list_of = |w: &mut lince_content::world::World, item| -> u32 {
+        let root = w.items[&item].root;
+        let mut stack = vec![root];
+        while let Some(n) = stack.pop() {
+            if w.rows.kind[n as usize] == lince_content::rows::NodeKind::Scroll {
+                return w.rows.inner[n as usize];
+            }
+            stack.extend(w.rows.children(n));
+        }
+        panic!("no list")
+    };
+    let (own, under) = (list_of(rig.w(), items.overview), list_of(rig.w(), bd));
+    assert!(rig.d.wheel([640.0, 400.0], 120.0), "the list takes the wheel");
+    rig.pump();
+    assert_eq!((rig.d.scroll_offset(items.overview, own), rig.d.scroll_offset(bd, under)), (Some(120.0), Some(120.0)));
+    // Down to the last card's title: brought into view, both lists following.
+    for _ in 0..4 {
+        rig.press(keysym::DOWN);
+    }
+    assert!(rig.focused_is(Role::Button, "5 · Space 5"));
+    let (a, b) = (rig.d.scroll_offset(items.overview, own), rig.d.scroll_offset(bd, under));
+    assert_eq!(a, b);
+    assert!(a > Some(120.0), "{a:?}");
+    let last = rig.find(Role::Button, "5 · Space 5");
+    assert!(rig.d.visible(last), "the focused title shows");
+    // Escape hides both.
+    rig.press(keysym::ESCAPE);
+    assert!(!rig.shown(items.overview) && !rig.shown(bd));
 }

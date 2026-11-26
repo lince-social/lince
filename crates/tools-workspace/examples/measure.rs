@@ -23,7 +23,7 @@ use lince_controls::{self as controls, look, ScheduleTarget, SliderDef};
 use lince_tools_workspace::edit::Tab;
 use lince_tools_workspace::keys::{self, CommandDef, Scope};
 use lince_tools_workspace::model::WorkspaceRow;
-use lince_tools_workspace::overview::OverviewItem;
+use lince_tools_workspace::overview::{OverviewItem, OverviewSpace};
 use lince_tools_workspace::palette::FIELD_NAME;
 use lince_tools_workspace::picker;
 use lince_tools_workspace::tutorial::{Lesson, Mode};
@@ -144,7 +144,7 @@ fn main() {
     let cards: Vec<(u32, OverviewItem)> = (0..12u32).map(|i| (1 + i % 2, OverviewItem { item: 10 + i, name: format!("Item {i}").into(), rect: [0.05 + 0.07 * (i / 2) as f32, 0.1, 0.06, 0.2], focused: i == 0 })).collect();
     rig.w().set(m.overview_items, cards);
     rig.pump();
-    let w2 = ws.clone();
+    let (w2, w3) = (ws.clone(), ws.clone());
     measure_after(
         "open Overview (2 workspaces, 12 items, built)",
         &mut rig,
@@ -152,6 +152,9 @@ fn main() {
             rig.d.key(keysym::ESCAPE, lince_wire::Mods(0), None);
             rig.pump();
             rig.d.c.w.release_item(items.overview);
+            if let Some(bd) = w3.overview_backdrop(rig.w(), items.overview) {
+                rig.d.c.w.release_item(bd);
+            }
         },
         move |rig, _| w2.open_overview(rig.w(), items.overview),
     );
@@ -159,6 +162,46 @@ fn main() {
     measure_after("open Overview again (rows kept 2 s)", &mut rig, |rig, _| rig.d.key(keysym::ESCAPE, lince_wire::Mods(0), None), move |rig, _| w2.open_overview(rig.w(), items.overview));
     let w2 = ws.clone();
     measure_after("close Overview (Escape)", &mut rig, move |rig, _| w2.open_overview(rig.w(), items.overview), |rig, _| rig.d.key(keysym::ESCAPE, lince_wire::Mods(0), None));
+    // Live previews (EL-51): five workspaces of 100 items, each with its Stage workspace and its
+    // items' world boxes; Overview and its backdrop built from scratch, then the wheel over the list.
+    let rows5: Vec<WorkspaceRow> = (1..=5u32).map(|k| WorkspaceRow { id: k, number: Some(k), name: format!("Workspace {k}").into(), active: k == 1 }).collect();
+    let items5: Vec<(u32, OverviewItem)> = (0..500u32).map(|i| (1 + i / 100, OverviewItem { item: 1000 + i, name: format!("Card {i}").into(), rect: [0.0; 4], focused: i == 0 })).collect();
+    let spaces5: Vec<OverviewSpace> = (1..=5u32)
+        .map(|k| OverviewSpace {
+            workspace: k,
+            stage: 10 + k as u8,
+            content: None,
+            boxes: (0..100u32)
+                .map(|j| {
+                    let (x, y) = (f64::from(j % 10) * 240.0, f64::from(j / 10) * 150.0);
+                    (1000 + (k - 1) * 100 + j, [x, y, x + 200.0, y + 100.0])
+                })
+                .collect(),
+        })
+        .collect();
+    rig.w().set(m.workspaces, rows5);
+    rig.w().set(m.overview_items, items5);
+    rig.w().set(m.overview_spaces, spaces5);
+    rig.pump();
+    let (w2, w3) = (ws.clone(), ws.clone());
+    measure_after(
+        "open Overview (5 workspaces, 500 items, previews, built)",
+        &mut rig,
+        move |rig, _| {
+            rig.d.key(keysym::ESCAPE, lince_wire::Mods(0), None);
+            rig.pump();
+            rig.d.c.w.release_item(items.overview);
+            if let Some(bd) = w3.overview_backdrop(rig.w(), items.overview) {
+                rig.d.c.w.release_item(bd);
+            }
+        },
+        move |rig, _| w2.open_overview(rig.w(), items.overview),
+    );
+    measure("one wheel step over Overview's list (both lists)", &mut rig, |rig, i| {
+        rig.d.wheel([640.0, 500.0], if i % 2 == 0 { 24.0 } else { -24.0 });
+    });
+    rig.d.key(keysym::ESCAPE, lince_wire::Mods(0), None);
+    rig.pump();
     let page = |i: usize| Lesson { title: "Edit mode and the store".into(), mode: Mode::Assisted, intro: None, instructions: format!("Step {i}: open Edit mode, then find the store.").into(), status: "Try the highlighted action, or use Next to perform it.".into(), can_perform: true, next_page: Some("Canvas navigation".into()), can_retry: false, closed_summary: None, target: None, practice: true, samples: Vec::new() };
     let m2 = m.clone();
     measure("the tutorial's card shows its next page", &mut rig, move |rig, i| rig.w().set(m2.lesson, Some(page(i))));

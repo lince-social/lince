@@ -424,8 +424,15 @@ impl World {
             if matches!(self.rows.kind[up as usize], crate::rows::NodeKind::Scroll | crate::rows::NodeKind::List) {
                 let p = self.pos_in(target, up);
                 let b = self.rows.lbox[target as usize];
-                self.scroll_tos.insert(up, [p[0] - margin, p[1] - margin, b.w + 2.0 * margin, b.h + 2.0 * margin]);
-                self.moved_owners.insert(up);
+                let r = [p[0] - margin, p[1] - margin, b.w + 2.0 * margin, b.h + 2.0 * margin];
+                // A container sharing its offset moves its whole group (C-113).
+                match self.scroll_groups.group_of(up) {
+                    Some(g) => self.scroll_group_reveal(g, up, r),
+                    None => {
+                        self.scroll_tos.insert(up, r);
+                        self.moved_owners.insert(up);
+                    }
+                }
                 target = up;
             }
             if up == root {
@@ -464,6 +471,10 @@ pub fn take_scroll_props(w: &mut World, list: NodeIdx, slot: u32, out: &mut Vec<
         out.push(PropPatch::ScrollStickEnd { slot, on });
     }
     if let Some(rect) = w.scroll_tos.remove(&list) {
+        out.push(PropPatch::ScrollTo { slot, rect });
+    }
+    // A scroll group's offset, exactly (C-113).
+    if let Some(rect) = w.scroll_group_take(list) {
         out.push(PropPatch::ScrollTo { slot, rect });
     }
     let Some(l) = w.lists.get_mut(&list) else {

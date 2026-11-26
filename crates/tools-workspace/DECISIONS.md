@@ -402,6 +402,48 @@ between possible readings.
   closed notice's id serves the next one only in the same workspace. Test `dialogs`
   `rn_a_refused_command_says_why_in_a_notice_that_goes_by_itself`.
 
+- **EL-51 — Overview's live previews: two elements drawn as one** (EL-27's rest; stage DS-76,
+  DS-77; Content under main's one-off, round 8). The Stage draws a preview just above the element
+  that asks for it, so Overview is two ordinary elements laid out from one skeleton
+  (`overview::skeleton`): **the backdrop** (made on demand at the first open, declared in
+  Overview's workspace, `Fill(Output)`, the top of `layer::PANEL` with Overview raised over it at
+  each open; shown and hidden with Overview; removed with it) holds the surface, each card's
+  canvas (`overview::CANVAS`) and the previews (`World::preview(card box, row id, stage)`), and
+  takes no input; **Overview itself** (the saved element) holds the heading, Back, the help line,
+  the titles and the item buttons, transparent over the previews with their borders and focus
+  ring above them. **Reading (deviation from DS-77's wording, not its contract):** DS-77 put the
+  titles in the lower element and only the item buttons above; here every control is in the upper
+  one, so the keyboard (OV19's arrows), the modal, `Tab` and the accessibility tree stay in one
+  element — nothing a control draws lies under a preview either way. The backdrop's text is
+  drawn with no ink (C-113) so its column takes the same room; its list follows Overview's
+  (`World::follow_scroll`) and Overview's takes the wheel (`World::share_scroll`): one offset,
+  Content's, both lists moved in the same transaction (C-113); the arrows bring the focused
+  control into view and the backdrop follows. **The buttons follow the Stage's mapping:** the
+  Stage fits a workspace's whole content into a preview with 5 % a side, centred, zoom at most 3
+  (DS-76), so `overview::fit` places each button from its item's world box over the card's
+  laid-out width (`item_size` less the padding, at most 960) — from `Model::overview_spaces`
+  (`OverviewSpace { workspace, stage, content, boxes }`), which the Program sets with
+  `overview_items` when Overview opens (agreed; queued first in the Program's next round:
+  `content` is the Stage's own union of shown rows, the boxes' union standing in). Without it a
+  workspace shows no preview and its buttons are placed from `overview_items`' fractions as
+  before. Over a live preview a button draws no name (the preview shows the item): the name is
+  its tooltip and accessible name (OV15). **Not handled:** a hover highlight (Content hears no
+  hover; the tooltip and the cursor say it); the backdrop appears in the accessibility tree as an
+  empty group; a user who restyles Overview's placement leaves the backdrop filling the output.
+  Tests: `overlays` `ov_live_previews_lie_under_the_buttons_and_both_lists_scroll_as_one`;
+  measured with `tests/overview_gpu.rs` (ignored) and `examples/measure.rs`.
+- **EL-52 — A notice of a program not responding sits on its window** (EL-46's rest; stage DS-74;
+  queue item 2). One notice element per hung window (`responding.rs`), declared on the shown
+  workspace and pinned to its window with `World::pin_to_window(item, window, [0.5, 0], [0, -h/2])`
+  — its centre on the window's top edge, following the window and the canvas, hidden with it —
+  shown before it is pinned, so a window already unmapped hides it at once. Each says
+  "“{title}” is not responding." (a title past 40 characters cut with an ellipsis, so the card
+  stays one line and `h` = 76 holds), "Wait" (that window's notice goes until it answers) and
+  "End program". When the window unmaps the Stage hides the notice and Content hears
+  `ShellEvent::PopupDismissed`: the notice goes and its id serves the next one in the same
+  workspace. Test `dialogs` `nr_a_program_not_responding_is_said_on_its_window_and_can_be_ended`
+  (the rig places a window-pinned element at its window's top edge).
+
 ## What remains
 
 In the order of the two hand-offs (`HANDOFF.md` here and in `crates/controls/`):

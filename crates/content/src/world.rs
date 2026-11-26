@@ -324,6 +324,10 @@ pub struct World {
     pub drags: crate::drag::Drags,
     /// The tutorial's gate ([`World::gate`]) and the popups it may reach.
     pub(crate) gate: crate::gate::Gate,
+    /// Live previews of workspaces the Stage draws over nodes ([`World::preview`]).
+    pub(crate) previews: crate::previews::Previews,
+    /// Scroll containers that share one offset ([`World::share_scroll`]).
+    pub scroll_groups: crate::scroll::ScrollGroups,
 }
 
 /// What the Program runs at the end of a turn in which tool code ran ([`World::on_turn_end`]).
@@ -461,6 +465,7 @@ impl Host for World {
         self.term_rows.remove(&n);
         self.term_screens.remove(&n);
         self.scroll_tos.remove(&n);
+        self.scroll_groups.released(n);
         if let Some(l) = self.lists.remove(&n) {
             crate::list::release(self, l);
         }
@@ -566,6 +571,8 @@ impl World {
             files: Default::default(),
             drags: Default::default(),
             gate: Default::default(),
+            previews: Default::default(),
+            scroll_groups: Default::default(),
         }
     }
 
@@ -1447,6 +1454,19 @@ impl World {
             self.immediate.insert(item);
         }
         self.shell.push(ShellRequest::Pin { item, pin });
+    }
+
+    /// Places element `item` against program window `window` (stage DS-74): the point at
+    /// fraction `anchor` of the element's box sits at fraction `anchor` of the window's box as
+    /// the window shows, plus `offset` logical px (`[0.5, 0]` and `[0, -h / 2]` centre an element
+    /// `h` tall on the window's top edge), kept inside the output, at the element's own size, in
+    /// the screen layer of the output that shows the window. It follows the window and hides
+    /// with it; when the window unmaps (or is not mapped) the Stage hides the element and tools
+    /// hear `ShellEvent::PopupDismissed` for it. A pin, a fill or a popup replaces it; nothing is
+    /// saved. Make the element shown before pinning it, so a window already gone hides it.
+    pub fn pin_to_window(&mut self, item: ItemId, window: lince_wire::WindowId, anchor: [f32; 2], offset: [f32; 2]) {
+        self.immediate.insert(item);
+        self.shell.push(ShellRequest::PinToWindow { item, window, anchor, offset });
     }
 
     /// The element's box fills the usable rectangle or the whole output (`None`: its own box).

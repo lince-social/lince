@@ -6,6 +6,29 @@ the shortcut editor, the tutorial's card, Overview and the interface's file pick
 `elements`). Parity lists: `PARITY.md`; decisions: `DECISIONS.md` (EL-01…EL-33, also for
 `lince-controls`).
 
+## Made by Content under main's one-off, round 8 (2026-11-26, Elements paused)
+
+- **Overview's live previews** (EL-51; stage DS-76, DS-77; Content's C-113): Overview is two
+  ordinary elements laid out from one skeleton. The backdrop (made on demand at the first open in
+  Overview's workspace, `Fill(Output)`, top of `layer::PANEL` with Overview raised over it, shown
+  and hidden with it, removed by `Workspace::close`) draws the surface, each card's canvas and
+  asks the Stage for each workspace's preview (`World::preview`); Overview draws every control
+  (heading, Back, help, titles, item buttons transparent over the previews, their borders and
+  focus ring above them). Its list takes the wheel for both (`World::share_scroll`), the
+  backdrop's follows (`World::follow_scroll`): one offset, Content's, both moved in one
+  transaction; the arrows bring the focused control into view. The buttons sit where the Stage
+  draws the items (`overview::fit`: content centred, 5 % margin a side, zoom ≤ 3, over the card's
+  laid-out width) from `Model::overview_spaces` (`OverviewSpace { workspace, stage, content,
+  boxes }`), which the Program sets with `overview_items` — **agreed with the Program and queued
+  first in its next round; until then Overview shows no previews and places its buttons from
+  `overview_items`' fractions as before.** `Workspace::overview_backdrop`.
+- **The not-responding notice on its window** (EL-52; stage DS-74): one notice per hung window,
+  pinned with `World::pin_to_window(item, window, [0.5, 0], [0, -38])` (its centre on the window's
+  top edge), shown before pinned; goes at `PopupDismissed` (the window unmapped), at Wait, or when
+  the program answers. `Workspace::responding_state`, `RespondingState::{notice_of, count}`.
+- The rig plays `Fill` of an element made on demand, `Layer`, `Preview` (`Rig::previews`) and
+  `PinToWindow` (`Rig::window_pins`, placed at its window's top edge).
+
 ## Made by Content under main's one-off, round 7 (2026-11-26, Elements paused)
 
 - **Flat and 3D from the interface** (EL-48; the shape agreed with the Program):
@@ -363,11 +386,7 @@ and running through `run-guarded.sh` keeps test binaries out of another workstre
 0. **Program windows in the selection: done** (stage DS-48, Content C-103, round 5): the panel
    lists them by title (`Model::windows`), the deletion dialog closes them with
    `World::close_windows`.
-0. **The not-responding notice on its window** (EL-46's last part): queued by main for shell's
-   next round (26 November, round 7) as a Stage request — an element placed against a program window
-   (`ShellRequest::PinToWindow { item, window, anchor, offset }`, followed as the window moves,
-   hidden with it, dropped when it unmaps). Then `responding.rs` makes one notice per hung
-   window on that window. The refused-command notice is done (EL-50, round 7).
+0. **The not-responding notice on its window: done** (EL-52, round 8, on stage DS-74).
 1. **Flat and 3D from the interface: done** (EL-48, round 7). The Program adds `view.spatial`
    and `view.flat` to its command table (scope Canvas, unbound), carries out `Op::SetSpatial`
    (saves `Cameras::dim`, calls `set_workspace_spatial`, installs the World on a workspace's first
@@ -387,9 +406,12 @@ and running through `run-guarded.sh` keeps test binaries out of another workstre
    paths (queued for its next round; the row is there). The typed location is done (EL-47, round
    6); the last folders across restarts are done on this side (EL-49, round 7; the Program's
    arm and file follow its current items).
-4. **Overview's previews** (EL-27): views of workspaces drawn into an element's rectangle; dragging
-   an item to another workspace, edge scrolling, file hover and four-finger gestures (the Stage's);
-   the settings section (OV43–OV48).
+4. **Overview's previews: done on this side** (EL-51, round 8; the Program sets
+   `Model::overview_spaces`, queued first in its next round). Left: dragging an item to another
+   workspace, edge scrolling (the Stage's, on a list whose offset is Content's: a Stage-animated
+   scroll would have to move both elements, so ask the Stage for a shared scroller or drive edge
+   scrolling from Content's group), file hover and four-finger gestures (the Stage's); the
+   settings section (OV43–OV48).
 5. **The toolbar on narrow outputs** — done (EL-41 with the Stage's DS-46): what does not fit the
    width opens from "More controls".
 6. **The shortcut editor** (its virtual list is done, EL-24): the review against the file

@@ -16,6 +16,8 @@
 //! | [`files`] | the interface's file picker as components ask for it; grants, never paths |
 //! | [`drag`] | native content dragged out of the canvas into programs; native drops |
 //! | [`place`] | placements of data-bound views (interim stand-in for `wire`) |
+//! | [`previews`] | live previews of workspaces the Stage draws over a node (Overview's cards) |
+//! | [`scroll`] | scroll containers of several elements sharing one offset, Content's |
 //! | [`content`] | the thread: events, turns, deferred units, the loop |
 //! | [`harness`] | a stage double, the test protocol, the "readable" definition |
 //! | [`world`] | all Content state and the API components build with |
@@ -36,8 +38,10 @@ pub mod layout;
 pub mod list;
 pub mod markdown;
 pub mod place;
+pub mod previews;
 pub mod reactive;
 pub mod rows;
+pub mod scroll;
 pub mod store;
 pub mod style;
 pub mod template;

@@ -877,6 +877,50 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   tests' own `shell` lists are the double's and the transaction's); the whole tree builds
   unchanged.
 
+## Round 8
+
+- **C-113 — Live previews over a node, scroll containers of several elements sharing one offset,
+  and text with no ink** (queue item 1: Overview's previews on stage DS-76 with DS-77's split).
+  - **Previews** (`previews.rs`). `World::preview(n, key, workspace)` asks the Stage to draw a
+    workspace live over node `n` (`ShellRequest::Preview`). **Reading:** the request names a
+    slot, a box in that slot's space and a clip, which are only known after layout and encoding
+    (a scroll viewport's clip slot is made at encoding and made anew when the viewport changes
+    size), so the core resolves them at publication (`flush_previews`, after `publish`) and sends
+    a request only when one of the three changed; a tool names a node and never handles slots
+    (C-112). A node that goes — its rows released 2 s after its element hides, a rebuild —
+    takes its preview with it (`workspace: None`); naming another node or workspace under the
+    same key sends it afresh. `World::clip_around(n)` is the clip that cuts a node's box (the
+    nearest scroll viewport's, or the nearest clipping node's). Cost: nothing while no preview
+    exists; with previews, one box lookup per preview per published turn.
+  - **Scroll groups** (`scroll.rs`; DS-77's "one scroll offset driving both, Content's to
+    keep"). Two elements drawn as one list must scroll in the same frame, and the Stage scrolls
+    each container on its own; a Stage-owned offset copied into the other element would arrive
+    a frame later (a wheel line of 24 px of misalignment for a frame at every step). **Reading:**
+    the group's offset is Content's: `World::share_scroll(group, n)` makes a plain scroll node's
+    viewport a `WHEEL` region (in the node's own space, like a control's), the wheel's px delta
+    (`PointerKind::Wheel::delta`, the Stage's 24 px a line or a touchpad's own) moves the group,
+    clamped to the smallest member's range, and every member is sent the exact offset as a
+    `ScrollTo` of its whole viewport (the Stage's smallest move to a viewport-sized rectangle
+    lands on it exactly) in the same transaction, which the Stage applies whole.
+    `World::follow_scroll(group, n)` joins a member that takes no wheel and publishes no region
+    at all (a list drawn under another member: Overview's backdrop). `scroll_into_view` inside a
+    member moves its group. What the Stage reports back is adopted only past 1 px (its rounding
+    to device px would otherwise eat a touchpad's fractions; a larger difference is a clamp).
+    A rebuilt member takes the group's offset. **Cost:** a wheel step is one Content turn
+    (handler, two owner props, publication); the scroll latency gains that turn (well under a
+    millisecond at rest) against a Stage-owned scroller, the price of alignment. Only plain
+    scroll nodes join (a virtual list's anchoring adjusts would need the group to follow them).
+    **Gap:** a member's viewport is opaque to presses between its own controls (a `WHEEL`
+    region is a press region for the Stage); a pass-through-for-presses flag would need the
+    Stage. The stage double now routes the wheel as the Stage does: a `WHEEL` region sends it to
+    Content (`StageDouble::wheel`).
+  - **Text with no ink** (premultiplied colour 0) emits no glyphs: it takes its room and draws
+    nothing — a layout twin, as Overview's backdrop lays out the titles drawn above it.
+  - Also `World::pin_to_window(item, window, anchor, offset)` (stage DS-74, queue item 2), shown
+    before pinned so a window already gone hides it again.
+  - Tests: `protocol` `previews_follow_their_nodes_and_go_with_them`,
+    `a_scroll_group_scrolls_two_elements_lists_as_one`.
+
 ## Not built in this round
 
 Static template layout (C-11); Markdown blocks; the Summary chunk's colours from rules; release of a session's

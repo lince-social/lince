@@ -6,6 +6,12 @@ elements). Owned by the Elements workstream (guard name `elements`). Decisions f
 `lince-tools-workspace` are in `crates/tools-workspace/DECISIONS.md` (EL-01…EL-33); the parity
 lists are in `PARITY.md` here.
 
+## Round 8 (2026-11-26, Content under main's one-off; Elements paused)
+
+Nothing changed in this crate. The round's Elements work is in `crates/tools-workspace` (EL-51
+Overview's live previews, EL-52 the not-responding notice on its window). Content's scroll groups
+(`World::share_scroll`, C-113) are there for any control whose parts live in two elements.
+
 ## Round 7 (2026-11-26, Content under main's one-off; Elements paused)
 
 Nothing changed in this crate. The round's Elements work is in `crates/tools-workspace` (EL-48

@@ -676,3 +676,18 @@ requirement needs it).
   settings); an item comes after what it names; P-36 places them at the view's centre, one undo
   group, and Content declares them; the answer (`Castles::done`) comes once they are placed.
   Answers go through Content's poster (`Castles::post_list`, `post_done`).
+
+- **P-38 — File grants by gesture: minted off the Stage thread** (stage DS-42, `05u` #40; the hook
+  `StageExtension::file_gestures` added with `main`'s one-off grant). The Stage calls the hook after
+  every turn of its loop (never at rest); the Program's extension takes the gestures the Stage
+  recorded (`Stage::take_file_gestures`: a choice confirmed in the interface's own picker) and hands
+  them to a `file-grants` thread, because minting reads the file system (`FileGrants::mint`
+  canonicalises the path and checks it is a file or a folder) and the Stage thread never waits on
+  a file. That thread mints every path of a gesture — the gesture's mode and scope for a picked
+  file, reading only for a dropped one (a drop is not consent to overwrite) — and answers through
+  the extension's channel; the Stage thread then calls `file_granted` (each grant's `source` is the
+  token's `file:<hex>`, its `name` the file's own name) or `file_refused` with the first failure's
+  reason. Gestures made before the Cell opens wait on that thread for the engine's grants. Not yet:
+  drops onto the canvas (`Stage::item_at` names the element; read-only grants from the drop's
+  `file://` URIs), kept grants stored across restarts for pinned requesters, the picker's folder
+  listing (`lince_tools_workspace::picker::Folders`, once Elements lands it).

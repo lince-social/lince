@@ -188,7 +188,9 @@ pub fn place<H: Host>(stage: &mut Stage<H>, workspace: u8, saved: &[Saved]) -> V
 /// soon as it shows); `workspace` is the Stage workspace of the canvas they belong to (the
 /// toolbar's percentage follows its zoom).
 pub fn declare(w: &mut World, placed: &[Placed], workspace: u8) -> Workspace {
-    let tools = Workspace::install(w, lince_tools_workspace::Env::default());
+    // The file picker lists folders through trusted Program code (`folders`), never a composition.
+    let env = lince_tools_workspace::Env { folders: Some(std::sync::Arc::new(crate::folders::LocalFolders)), ..lince_tools_workspace::Env::default() };
+    let tools = Workspace::install(w, env);
     for p in placed {
         tools.declare(w, p.item, p.kind, &p.title, workspace);
     }

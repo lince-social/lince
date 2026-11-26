@@ -28,6 +28,7 @@ November; its section is below), `crates/journal`, `crates/scene`.
 | Thread priorities (`src/priority.rs`, `src/backend.rs`) | yes (P-28): raised where granted, else the backend lowered by 10 from the process's own nice value | 2 tests | being measured with the backend busy |
 | Runtime placements (`src/adding.rs`, P-36) | yes: the Program's Stage extension `Ext` (wraps the Compositor) places what the user adds at the view's centre with new persistent ids, journals it through the Stage's own sink lane (`SharedSink`), and has Content declare it; earlier additions restored before the first frame | unit tests; a null-Stage test (store item and Castle placed, saved, declared, restored after a restart) | — |
 | Store and declarations (`src/store.rs`) | yes: the store's catalogue (a composition at 1,000 × 900, CC11; the Custom Castles library; the Organ), `Op::AddItem`, the Organ's Add, `store::declare` from the World extension `Placing` | in the null-Stage test | — |
+| File grants (`src/grants.rs`, P-38) | yes: the Stage's file gestures (DS-42) taken by the extension after each turn, minted on a `file-grants` thread, answered through the Stage | a unit test (modes, drops read-only, refusals) | — |
 | Custom Castles (`src/castles.rs`, P-37) | yes: Content's outbox drained; capture (items, linked Areas, layout children, group families; ≤ 256), files in `<data>/custom-castles` (journal snapshot format; 4 MiB, 256 files, 32 MiB), Add with new ids, answers through the poster, on a `castles` thread that sleeps until asked | 7 unit tests and the null-Stage test | — |
 
 Figures under the lock, g1 (25 November; `target/next-runs/g1`; lince-next @f1c46a03, the
@@ -131,10 +132,9 @@ GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
 
 - Round 4's code is committed: runtime placements (P-36: `adding.rs`, `store.rs`), custom Castles
   (P-37: `castles.rs`), the journal's `read_scene` and value depth, the elements check's removal by
-  EDIT_BODY, the build's tree record. Not committed, in the working tree: the lines of `window.rs`
-  that fill the Compositor's `Programs::file_grants()` slot when the Cell opens, and the removal of
-  that method's `allow(dead_code)` in `programs.rs` — both need the Compositor's uncommitted
-  DS-43 glue in `programs.rs`; commit them with it or right after it.
+  EDIT_BODY, the build's tree record (1904ecff); the Compositor's `Programs::file_grants()` slot
+  filled when the Cell opens (c0137061, after the glue's 2b9c5322). Nothing of the Program's is
+  uncommitted.
 - Measured in round 4: the elements check and idle at rest (fast build). Not yet: the workload set
   with a clean fast build (the first one held Dynamics' mid-edit tree), the programs inside
   lince-next, the debug-backend runs — "Next steps" 1.
@@ -257,31 +257,34 @@ owner's desktop runs at 0.
    (`scripts/programs.sh`: Firefox windowed and fullscreen playing the local 1080p60 video, vkcube)
    — with the fast build and the debug one. `/tmp/program-measure-plan.sh` (not kept) chained them;
    each script takes and releases the lock itself.
-2. File grants (shell's b0178abc, DS-42): each turn `Stage::take_file_gestures`; mint each path
-   (canonicalised) with `engine.file_grants.mint(path, mode, scope, origin, kept)`; answer
-   `Stage::file_granted(requester, grants)` (`source` is `token.source("")`, `name` the file's name
-   without folders) or `Stage::file_refused`; a drop on the canvas: `Stage::item_at(output, pos)`
-   says where it landed, read-only grants (`Origin::Dropped`) for the `file://` URIs. The folder
-   listing for Elements' picker: implement `lince_tools_workspace::picker::Folders` (`places`:
-   home, XDG dirs, `/`, mounted volumes; `list`: `read_dir` with metadata, following symlinks for
-   `folder`) and pass it in `Env { folders }` at `Workspace::install` — trusted Program code only
-   the built-in picker reaches (its module had not landed on 26 November, 02:30).
-3. The Compositor's DS-43 glue: `Programs::file_grants()` is filled in `window.rs` when the Cell
-   opens (in the working tree, uncommitted until the Compositor commits its `programs.rs`).
-4. In a spatial workspace with a World model: `Stage::set_colliders(world, Arc<Colliders>)` from
+2. File grants (P-38, `grants.rs`, `folders.rs`): the picker's gestures are minted and answered,
+   and the picker lists folders through `folders::LocalFolders` (passed in `Env::folders`). Still
+   to do: a null-Stage test of the whole flow (a component asks, Elements' picker shows who asks,
+   a PICK click, the Stage's gate, the mint, `UiEvent::FileGranted` with a `file:` source); drops
+   onto the canvas (`Stage::item_at(output, pos)` names the element; read-only grants,
+   `Origin::Dropped`, from the drop's `file://` URIs — the glue reads the drop); kept grants stored
+   for pinned requesters across restarts.
+3. In a spatial workspace with a World model: `Stage::set_colliders(world, Arc<Colliders>)` from
    `Colliders::from_world`, as the H2 proof does (render's a8513d4e), so bodies and the camera
    collide with the room.
-5. Translating the workspace tools' other operations (`Op::CreateWorkspace`, settings,
-   bindings, the tutorial) and the workspace model they read (`Model::workspaces`, settings,
-   licences, command table, bindings, lesson, Overview's items).
-6. Store kinds that need more than a kind: a terminal (its own session and command, P-33), a
+4. The workspace model's integration, as Elements specifies it in `crates/tools-workspace/HANDOFF.md`
+   ("For the Program: integration", 2e4df605): set the signals from the Program's sources
+   (workspaces, trash, settings, placed, licences, command table, commands, bindings, lesson,
+   Overview's items) and carry out the `Op`s in the turn-end hook (`elements::carry_out`: create,
+   rename, switch, trash and restore workspaces, run commands, save bindings, tutorial ops). The
+   answers given to `main` (26 November): the scene has no trash — a trashed workspace keeps its
+   placements and gets a setting `workspace.trashed` holding the time (Int, Unix ms), hidden from the
+   list and purged after the retention; the command table lives in a Program module
+   (`commands.rs`) that generates the `CommandDef`s from the product's table and gives the Stage
+   the same bindings (`Stage::set_binding`).
+5. Store kinds that need more than a kind: a terminal (its own session and command, P-33), a
    Todo or Kanban (their queries), a code editor on a file picked through the interface's picker
    (`editor.source` holds a grant's handle then, `05u` #40); the store's Castles group listing the
    saved custom Castles (EM69).
-7. World's typed scene additions (MaterialSpec, LightSpec, TerrainEffectSpec, model and splat
+6. World's typed scene additions (MaterialSpec, LightSpec, TerrainEffectSpec, model and splat
    scale; codec tags as J-23 did; testkit): the exact fields are to come from the World
    workstream (its W-11, W-14, W-33, W-62 name the product types they follow).
-8. Later: raising the Stage's threads once the owner grants `05u` #37 (P-28); restoring the
+7. Later: raising the Stage's threads once the owner grants `05u` #37 (P-28); restoring the
    daily workspaces' native items through the tools; the DRM host entry point.
 
 ## The backend adapter (`src/adapter/**`)

@@ -23,6 +23,8 @@
 //! | [`adding`] | Saved placements added while the program runs, through the Stage's extension |
 //! | [`store`] | The store's kinds, the Organ's Add, and declaring added or restored placements |
 //! | [`castles`] | Custom Castles: capture, files, and adding them again |
+//! | [`grants`] | File grants by gesture: minted off the Stage thread, answered through it |
+//! | [`folders`] | The folder listing behind the interface's file picker |
 //! | [`priority`] | Thread priorities: the frontend above the backend |
 
 #![forbid(unsafe_code)]
@@ -40,6 +42,8 @@ mod e2e;
 mod elements;
 mod fields;
 mod fixtures;
+mod folders;
+mod grants;
 mod headless;
 mod mirror;
 mod priority;

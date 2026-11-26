@@ -79,6 +79,9 @@ enum Job {
     /// The persistent ids of these items' placements (`None`: not saved), handed to the closure on
     /// the Stage thread (it only sends them on).
     Pids { items: Vec<ItemId>, then: Pids },
+    /// The grants minted for a component's file gesture (DS-42), or why there are none.
+    Granted { requester: ItemId, grants: Vec<lince_wire::files::FileGrant> },
+    Refused { requester: ItemId, reason: Box<str> },
 }
 
 /// The way into the Stage thread's additions, for the Content thread and the Program's workers.
@@ -107,6 +110,16 @@ impl Adder {
     /// Looks up the persistent ids of `items` on the Stage thread and hands them to `then` there.
     pub fn pids(&self, items: Vec<ItemId>, then: Pids) -> bool {
         self.job(Job::Pids { items, then })
+    }
+
+    /// Answers a file gesture with its grants (`Stage::file_granted` on the Stage thread).
+    pub fn granted(&self, requester: ItemId, grants: Vec<lince_wire::files::FileGrant>) -> bool {
+        self.job(Job::Granted { requester, grants })
+    }
+
+    /// Answers a file gesture with why nothing was granted (`Stage::file_refused`).
+    pub fn refused(&self, requester: ItemId, reason: Box<str>) -> bool {
+        self.job(Job::Refused { requester, reason })
     }
 }
 
@@ -158,6 +171,9 @@ pub struct Ext {
     workspace: Pid,
     sink: Option<SharedSink>,
     next_group: UndoGroup,
+    /// Where file gestures are minted (DS-42), and the list they are taken into.
+    grants: Option<crate::grants::Grants>,
+    gestures: Vec<lince_stage::shell::files::FileGesture>,
 }
 
 impl Ext {
@@ -168,7 +184,12 @@ impl Ext {
         read.set_nonblocking(true)?;
         write.set_nonblocking(true)?;
         let (tx, rx) = mpsc::channel();
-        Ok((Ext { programs, rx, wake: read, canvas, workspace, sink, next_group: first_group() }, Adder { tx, wake: Arc::new(write) }))
+        Ok((Ext { programs, rx, wake: read, canvas, workspace, sink, next_group: first_group(), grants: None, gestures: Vec::new() }, Adder { tx, wake: Arc::new(write) }))
+    }
+
+    /// Where the file gestures the Stage records go to be minted.
+    pub fn set_grants(&mut self, grants: crate::grants::Grants) {
+        self.grants = Some(grants);
     }
 
     /// Carries out the requests that came since the last time.
@@ -179,6 +200,8 @@ impl Ext {
             match job {
                 Job::Add(request) => self.carry_out(stage, request),
                 Job::Pids { items, then } => then(items.iter().map(|&i| stage.item_pid(i)).collect()),
+                Job::Granted { requester, grants } => stage.file_granted(requester, grants),
+                Job::Refused { requester, reason } => stage.file_refused(requester, reason),
             }
         }
     }
@@ -294,6 +317,23 @@ impl<H: Host> StageExtension<H> for Ext {
         match self.programs.as_mut() {
             Some(p) => p.capture_events(stage, events),
             None => lince_stage::surfaces::NoExtension.capture_events(stage, events),
+        }
+    }
+
+    /// Choices from the interface's picker go to the grants thread to be minted (DS-42): never on
+    /// this thread, which does not wait on files. Without one they are refused at once.
+    fn file_gestures(&mut self, stage: &mut Stage<H>) {
+        stage.take_file_gestures(&mut self.gestures);
+        if self.gestures.is_empty() {
+            return;
+        }
+        match &self.grants {
+            Some(g) => g.gestures(std::mem::take(&mut self.gestures)),
+            None => {
+                for g in self.gestures.drain(..) {
+                    stage.file_refused(g.requester, "Files cannot be opened here".into());
+                }
+            }
         }
     }
 }

@@ -304,6 +304,8 @@ pub struct World {
     pub files: crate::files::Files,
     /// A press that may become a drag out of the canvas, and the drag out under way.
     pub drags: crate::drag::Drags,
+    /// The tutorial's gate ([`World::gate`]) and the popups it may reach.
+    pub(crate) gate: crate::gate::Gate,
 }
 
 /// What the Program runs at the end of a turn in which tool code ran ([`World::on_turn_end`]).
@@ -543,6 +545,7 @@ impl World {
             exts: FxHashMap::default(),
             files: Default::default(),
             drags: Default::default(),
+            gate: Default::default(),
         }
     }
 
@@ -685,6 +688,7 @@ impl World {
         self.wants_build.retain(|i| *i != id);
         // A picker removed while open: its request is cancelled.
         self.picker_gone(id);
+        self.gate_popup_closed(id);
     }
 
     /// Removes these elements for good (the delete dialog confirmed, an element closed itself):
@@ -1127,6 +1131,10 @@ impl World {
     /// in another item than the one the Stage's focus is on hands the keyboard focus over: the
     /// Stage's focus follows with the next transaction (a notification opening its thread).
     pub fn set_focus(&mut self, to: Option<NodeIdx>) {
+        // The tutorial's gate keeps the keyboard off what it does not allow (TU26).
+        if to.is_some_and(|n| !self.gate_allows(n)) {
+            return;
+        }
         let new = to.filter(|n| self.rows.is_live(*n)).map(|n| (self.rows.item[n as usize], n));
         if let Some((item, _)) = new
             && self.stage_focus != Some(item)
@@ -1273,6 +1281,8 @@ impl World {
         };
         self.immediate.insert(popup);
         self.shell.push(ShellRequest::Popup { popup, anchor: item, slot, rect, size, side, layer });
+        // Opened from a control the tutorial's gate allows, it is listed with it.
+        self.gate_popup_opened(popup, anchor);
         true
     }
 
@@ -1289,6 +1299,7 @@ impl World {
 
     pub fn close_popup(&mut self, popup: ItemId) {
         self.shell.push(ShellRequest::ClosePopup { popup });
+        self.gate_popup_closed(popup);
     }
 
     /// Edit mode on or off; every tool hears `ShellEvent::Mode` when the Stage confirms.
@@ -1469,7 +1480,8 @@ impl World {
         }
     }
 
-    /// Focusable nodes of an item, in tree order (Tab order, `02e` §10.2 "Focus").
+    /// Focusable nodes of an item, in tree order (Tab order, `02e` §10.2 "Focus"); while the
+    /// tutorial's gate holds, only those it allows (TU26: the rest leave the Tab order).
     pub fn focus_order(&self, item: ItemId) -> Vec<NodeIdx> {
         let Some(root) = self.items.get(&item).map(|i| i.root).filter(|r| *r != NIL) else {
             return Vec::new();
@@ -1477,7 +1489,7 @@ impl World {
         let mut out = Vec::new();
         let mut stack = vec![root];
         while let Some(n) = stack.pop() {
-            if self.rows.handlers.get(&n).is_some_and(|h| h.focusable) {
+            if self.rows.handlers.get(&n).is_some_and(|h| h.focusable) && self.gate_allows(n) {
                 out.push(n);
             }
             let kids: Vec<NodeIdx> = self.rows.children(n).collect();

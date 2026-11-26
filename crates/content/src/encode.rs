@@ -721,6 +721,10 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
             if h.pick && w.files.is_open_picker(item) {
                 flags |= hit_flags::PICK;
             }
+            // It only navigates: usable on any element while the tutorial's gate holds (DS-52).
+            if h.navigates {
+                flags |= hit_flags::NAVIGATE;
+            }
             // The wheel over it goes to its handler, not to a scroller or the camera.
             if h.wheel.is_some() {
                 flags |= hit_flags::WHEEL;

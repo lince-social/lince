@@ -742,6 +742,29 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   deletion dialog's program windows and its Group, Ungroup and Detach buttons (noted in
   `crates/tools-workspace/HANDOFF.md`).
 
+## Round 6
+
+- **C-105 — The tutorial's gate as Content keeps it** (TU26–TU28; stage DS-52, DS-58; queue item
+  2). `World::gate(Some(list))` sends `ShellRequest::Gate { allow }` — elements whole, or one
+  control of an element (`(ItemId, Option<NodeIdx>)`) — and `None` lifts it; the Stage is told
+  only when what it enforces changes, so a tool may call it at the end of every turn.
+  `World::set_navigates(n, on)` (`Handlers::navigates`) publishes `hit_flags::NAVIGATE`: such a
+  control stays usable on any element while the gate holds. The Stage swallows presses; what it
+  cannot see is Content's: `focus_order` (Tab inside an element, `FocusEnter`) keeps only what the
+  gate allows (`World::gate_allows`: navigates, or `World::gate_lists`: the element listed whole,
+  or the listed control and what lies inside it); setting the gate moves Content's focus off a
+  control it does not allow, and `set_focus` refuses one while it holds; assistive technology
+  cannot click, focus, set a value or replace text on such a control (blur and scrolling stay);
+  and an element listed by one control takes no keys at its root (C-94's root keys act on more
+  than that control). **Gap filled:** a popup opened from a control the list allows (a
+  dropdown's menu when the step points at the dropdown) is added to the Stage's list whole while
+  it is open — Content knows each popup's anchor from `World::popup` — and nested popups follow
+  in the order they opened; one opened from a control allowed only because it navigates is not
+  added (its own navigating controls work anyway). **Known limit:** the Stage's gate is one list
+  for every output, so with two outputs the one not showing the practice workspace is gated too.
+  `Operations::forbidden` (TU27) is separate: tools check `operation_allowed`; the gate never
+  reads it. Test: `protocol` `the_tutorials_gate_lets_only_what_it_allows_act`.
+
 ## Not built in this round
 
 Static template layout (C-11); Markdown blocks; the Summary chunk's colours from rules; release of a session's

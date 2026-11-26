@@ -26,6 +26,7 @@ pub mod content;
 pub mod drag;
 pub mod encode;
 pub mod files;
+pub mod gate;
 pub mod harness;
 pub mod code;
 pub mod image;

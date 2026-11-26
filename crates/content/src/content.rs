@@ -524,6 +524,11 @@ impl Content {
         let Some(root) = self.w.items.get(&item).map(|i| i.root).filter(|r| *r != NIL && *r != focused) else {
             return false;
         };
+        // Under the tutorial's gate, an element listed by one control only takes no keys at its
+        // root (a panel's shortcuts act on more than that control, TU26).
+        if !self.w.gate_lists(root) {
+            return false;
+        }
         let Some(h) = self.w.rows.handlers.get(&root) else {
             return false;
         };
@@ -682,6 +687,11 @@ impl Content {
 
     fn access_action(&mut self, item: ItemId, n: NodeIdx, action: AccessAction) {
         if !self.w.rows.is_live(n) || self.w.rows.item[n as usize] != item {
+            return;
+        }
+        // The tutorial's gate holds for assistive technology too (TU26): what it does not allow
+        // is not clicked, focused or typed into; leaving and scrolling stay.
+        if !matches!(action, AccessAction::Blur | AccessAction::ScrollIntoView) && !self.w.gate_allows(n) {
             return;
         }
         match action {
@@ -1059,6 +1069,10 @@ impl Content {
             Some(accesskit::ActionData::Value(v)) => Some(v.clone()),
             _ => None,
         };
+        // The tutorial's gate (TU26): no click, focus or text for what it does not allow.
+        if matches!(req.action, accesskit::Action::Click | accesskit::Action::Focus | accesskit::Action::SetValue | accesskit::Action::ReplaceSelectedText) && !self.w.gate_allows(n) {
+            return;
+        }
         match req.action {
             accesskit::Action::Click => {
                 // The Stage takes it as a confirm gesture on an open picker's PICK control.

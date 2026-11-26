@@ -1097,7 +1097,8 @@ fn scroll_into_view_moves_every_container_that_holds_the_node() {
 fn windows_come_with_the_selection_and_are_closed_on_request() {
     use lince_content::world::ShellEvent;
     let mut d = double();
-    let heard: Rc<RefCell<Vec<(Vec<u32>, Vec<u32>)>>> = Rc::default();
+    type Heard = Rc<RefCell<Vec<(Vec<u32>, Vec<u32>)>>>;
+    let heard: Heard = Rc::default();
     let h = heard.clone();
     let root = d.w().rt.root();
     d.w().within(root, |w| {
@@ -1118,4 +1119,104 @@ fn windows_come_with_the_selection_and_are_closed_on_request() {
         _ => None,
     }).collect();
     assert_eq!(closes, vec![&vec![12]], "one request, none for no windows");
+}
+
+/// The tutorial's gate as Content keeps it (TU26; stage DS-52): the Stage is told what is listed,
+/// once per change; `Tab` inside an element visits only what the gate allows, the focus leaves the
+/// rest and cannot come back to it, a root listed by one control takes no keys, assistive
+/// technology clicks only what is allowed, a control that navigates stays usable, and a popup
+/// opened from the listed control is listed with it while it is open.
+#[test]
+fn the_tutorials_gate_lets_only_what_it_allows_act() {
+    use lince_content::text::keys::keysym;
+    use lince_wire::{AccessAction, ShellRequest};
+    let mut d = double();
+    let acted: Rc<RefCell<Vec<&'static str>>> = Rc::default();
+    let nodes = Rc::new(Cell::new([0 as NodeIdx; 3]));
+    let (a2, n2) = (acted.clone(), nodes.clone());
+    d.w().add_item(1, "Panel", Rc::new(move |w: &mut World, _, root| {
+        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), panel());
+        let mut made = [0; 3];
+        for (i, name) in ["Target", "Other", "Zoom in"].into_iter().enumerate() {
+            let b = w.label(col, LayoutStyle::default().pad(4.0), ink(13.0), name);
+            w.semantics(b, Semantics { role: Role::Button, ..Default::default() });
+            let a = a2.clone();
+            w.on_click(b, Action::Fn(Rc::new(move |_, _| a.borrow_mut().push(name))));
+            w.rows.handlers.entry(b).or_default().focusable = true;
+            made[i] = b;
+        }
+        w.set_navigates(made[2], true);
+        // The panel's own shortcut, at its root.
+        let a = a2.clone();
+        w.rows.handlers.entry(root).or_default().key = Some(Rc::new(move |_, _, ks, _| {
+            if ks == keysym::DELETE {
+                a.borrow_mut().push("root delete");
+                return true;
+            }
+            false
+        }));
+        n2.set(made);
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 120.0], Lod::Live);
+    d.pump();
+    let [target, other, zoom] = nodes.get();
+    let flags_at = |d: &StageDouble, n: NodeIdx| {
+        let r = d.node_rect(n).unwrap();
+        d.hit([r[0] + 2.0, r[1] + 2.0]).map(|h| h.4).unwrap()
+    };
+    assert_ne!(flags_at(&d, zoom) & lince_wire::hit_flags::NAVIGATE, 0, "a control that navigates says so");
+    assert_eq!(flags_at(&d, other) & lince_wire::hit_flags::NAVIGATE, 0);
+    let gates = |d: &StageDouble| -> Vec<Option<Vec<(u32, Option<NodeRef>)>>> {
+        d.shell.iter().filter_map(|r| match r {
+            ShellRequest::Gate { allow } => Some(allow.clone()),
+            _ => None,
+        }).collect()
+    };
+    // The keyboard on "Other" before the gate: it leaves when the gate lists only the target.
+    d.focus = Some(1);
+    d.w().set_focus(Some(other));
+    d.w().gate(Some(vec![(1, Some(target))]));
+    d.w().gate(Some(vec![(1, Some(target))]));
+    d.pump();
+    assert_eq!(gates(&d), vec![Some(vec![(1, Some(NodeRef(target)))])], "told once");
+    assert_eq!(d.c.w.focus, None, "the focus left what the gate does not allow");
+    assert!(d.c.w.gated());
+    assert_eq!(d.c.w.focus_order(1), vec![target, zoom], "Tab visits the target and what navigates");
+    d.w().set_focus(Some(other));
+    assert_eq!(d.c.w.focus, None, "the keyboard cannot come back to it");
+    // Nothing focused: the root takes no keys (it is listed by one control), Tab enters the
+    // target, then goes to the zoom.
+    d.press(keysym::DELETE);
+    assert!(acted.borrow().is_empty(), "{:?}", acted.borrow());
+    d.press(keysym::TAB);
+    assert_eq!(d.c.w.focus.map(|f| f.1), Some(target));
+    d.press(keysym::TAB);
+    assert_eq!(d.c.w.focus.map(|f| f.1), Some(zoom));
+    // Assistive technology: no click, no focus on "Other"; the target and the zoom act.
+    for n in [other, target, zoom] {
+        d.send(UiEvent::Access { item: 1, node: NodeRef(n), action: AccessAction::Click });
+    }
+    d.send(UiEvent::Access { item: 1, node: NodeRef(other), action: AccessAction::Focus });
+    d.pump();
+    assert_eq!(*acted.borrow(), vec!["Target", "Zoom in"]);
+    assert_eq!(d.c.w.focus.map(|f| f.1), Some(zoom), "no focus for what the gate does not allow");
+    // A popup opened from the target is listed with it, and leaves the list when it closes.
+    d.shell.clear();
+    assert!(d.w().popup(30, target, [120.0, 60.0], lince_wire::screen::PopupSide::Below, lince_wire::screen::layer::MENU));
+    d.pump();
+    assert_eq!(gates(&d), vec![Some(vec![(1, Some(NodeRef(target))), (30, None)])]);
+    d.w().close_popup(30);
+    d.pump();
+    assert_eq!(gates(&d).last(), Some(&Some(vec![(1, Some(NodeRef(target)))])));
+    // One from "Other" is not listed (no new gate); lifted, everything acts again.
+    d.shell.clear();
+    assert!(d.w().popup(31, other, [120.0, 60.0], lince_wire::screen::PopupSide::Below, lince_wire::screen::layer::MENU));
+    d.w().gate(None);
+    d.pump();
+    assert_eq!(gates(&d), vec![None], "lifted once");
+    assert_eq!(d.c.w.focus_order(1), vec![target, other, zoom]);
+    d.send(UiEvent::Access { item: 1, node: NodeRef(other), action: AccessAction::Click });
+    d.w().set_focus(None);
+    d.press(keysym::DELETE);
+    assert_eq!(*acted.borrow(), vec!["Target", "Zoom in", "Other", "root delete"]);
 }

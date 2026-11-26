@@ -189,6 +189,10 @@ pub struct Handlers {
     pub drag_out: Option<crate::drag::DragOutFn>,
     /// Where its drag out ended.
     pub drag_end: Option<crate::drag::DragEndFn>,
+    /// The control only navigates — the camera, a zoom, opening edit mode or one of its tabs,
+    /// following a link (`World::set_navigates`): its region carries `hit_flags::NAVIGATE`, so it
+    /// stays usable on any element while the tutorial's gate holds (TU26, stage DS-52).
+    pub navigates: bool,
 }
 
 impl std::fmt::Debug for Handlers {

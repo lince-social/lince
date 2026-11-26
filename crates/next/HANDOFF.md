@@ -288,6 +288,18 @@ its tree beside it); 3 runs each, native and inside interleaved in each hold; me
   against 2.1 ms in runs 2–3) and Firefox followed at 31 buffers a second (1,156 drops); told to
   render through `main` (`programs-timeline.py target/next-runs/r8-firefox2 firefox-lince-fs-1`).
 
+- **The debug half of the workload set** (`measure-window.sh`, 3 runs each, inside the dev shell,
+  the watcher armed; the debug-backend build `lince-next-debug-r8`, 38647b8d plus other
+  workstreams' uncommitted work (its tree file beside it), `r8-debug-a`/`-b` 13:09–13:25; the fast
+  build `lince-next-fast-r8`, `r8-fast-a`/`-b` 13:27–13:35; window0 1920 × 1052 at 60 Hz):
+  every phase on time in every run of both builds (pan, zoom, drag, H1 drag+pan and settling,
+  local echo, typing while moving, terminal typing and flood, editor scroll and typing, images
+  landing and pan). Debug backend → fast: first frame 474 → 346 ms, the Cell open 1,154 → 411 ms,
+  cards shown 1,448 → 605 ms; the layout rests 1.9 s after the drag in both; local echo p95 20.1 ms
+  in both; at rest 0.86 → 0.71 ms/s and 4 → 3 wakeups/s; the 100 pictures landed in 4,091 → 322 ms;
+  editor wheel p50 2.8 → 2.4 ms, typing key p50 3.6 → 2.4 ms; terminal key → echo on screen p50 1.8
+  → 1.3 ms, `seq 1 100000` 56 → 51 ms. `summary.txt` in each directory.
+
 Earlier, m2 (24 November, stand-in layout): first frame 515 ms, local echo p95 18.3 ms, H3 pan
 GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
 (`--profile fast`).
@@ -463,9 +475,8 @@ owner's desktop runs at 0.
    data in a separate Cell; a round of its own), and the Stage commands for zoom and the edit toggle
    (shell adds them to `lince_wire::screen::command` first; the palette runs them through Content
    until then).
-4. The debug half of the workload set: `VARIANTS="cards h1 terminal editor images"
-   measure-window.sh` on a debug build (`build-measure.sh build`), and the same on a fresh fast
-   build.
+4. (Done in round 7: see "Round 7".) The debug half again on a later build, the same way: two
+   holds per binary (`cards h1`, then `terminal editor images`), inside the dev shell.
 5. The World's rest (P-47's "not yet"): the Stage's own workspace commands and the swipe on a canvas
    in 3D (shell: `set_view_workspace` refuses a spatial view; it could take it flat, as the
    Program's switch does), saving `dim` when the user turns a workspace to 3D and back, custom

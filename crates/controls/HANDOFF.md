@@ -6,13 +6,13 @@ elements). Owned by the Elements workstream (guard name `elements`). Decisions f
 `lince-tools-workspace` are in `crates/tools-workspace/DECISIONS.md` (EL-01…EL-33); the parity
 lists are in `PARITY.md` here.
 
-## State (2026-11-25, at 9d7a0331)
+## State (2026-11-25, at 7f699ef9)
 
 | Control | Module | Parity | Status |
 | --- | --- | --- | --- |
 | Dropdown | `dropdown.rs` | DD1–DD16 | built; `Role::ComboBox` with `expanded`; the menu is a popup the Stage places (`World::popup`); keyboard per EL-06 |
-| Slider | `slider.rs` | SL1–SL12 | built; `Role::Slider` with value and range; a press on the track lands on one of ≤ 32 parts until the Stage drags value regions (EL-07) |
-| Colour picker | `colour.rs` | CP1–CP16 | built; the square and the strip are painted by the Stage (`Paint::PickerHsv`, `Paint::PickerHue`) under pressable cells (EL-08) |
+| Slider | `slider.rs` | SL1–SL12 | built; `Role::Slider` with value and range; the track is one value region the Stage drags (`Handlers::value`, stage DS-33): its thumb is its own node, the drag stops on the range's steps (EL-07) |
+| Colour picker | `colour.rs` | CP1–CP16 | built; the square and the strip are painted by the Stage (`Paint::PickerHsv`, `Paint::PickerHue`) and are value regions, with a ring and a marker the Stage moves; the hue stays exact through a drag (EL-08) |
 | Question form | `question.rs` | QF1–QF14 | built; `pattern`/`uri`/`date`/`date-time` left to the backend's refusal (EL-09) |
 | Schedule editor | `schedule.rs` | SE1–SE21 | built; time zones from the Program (`Zones`), UTC only without (EL-10) |
 
@@ -21,8 +21,10 @@ Everything goes through Content's committed element methods: a popup is declared
 against its control with `World::popup`, closed with `close_popup`; its id comes from
 `World::alloc_item`, and a closed popup's id is used again for the next one (the Stage never
 recycles a placement's row, EL-29); a press outside the chain closes it
-(`ShellEvent::PopupDismissed` through `on_shell`); `set_paint` for the picker; the Slider and
-ComboBox roles. Shared parts: `look.rs` (colours, text styles, buttons, inputs, `keyed` children),
+(`ShellEvent::PopupDismissed` through `on_shell`); `set_paint` for the picker; `Handlers::value` for the slider and the picker's square and strip;
+the Slider and ComboBox roles. Shared parts: `look.rs` (colours, text styles, buttons, inputs,
+`keyed` children; an element's body in edit mode only, `edit_body`, for stage DS-38; tooltips,
+`tip` and `tip_label`; help behind the tooltip setting's info marks, `help`, TT4–TT8),
 `popup.rs` (one chain of popups open at a time, `escape_closes`), `screen.rs` (`Highlight`, which
 the Stage has no request for yet, through `screen::take()`, and the `place_popup` rule the tests'
 Stage double uses).
@@ -58,7 +60,8 @@ nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-elements CARGO_
 ```
 
 - `tests/controls.rs`: every control through the test protocol on the stage double; `tests/common`
-  plays the Stage's part of popups (`Popup`, `ClosePopup`).
+  plays the Stage's part of popups (`Popup`, `ClosePopup`) and of value drags (`Rig::drag_value`:
+  `UiEvent::Value` Begin, Move, End; `Rig::value_track`: the region and track a control publishes).
 - `tests/null_stage.rs`: a dropdown on the real Stage's null host (no GPU): a real press opens the
   menu as a popup the Stage places in the screen layer, the keys choose in it, a press outside
   closes it, opening it again takes the closed menu's id and placement row (EL-29), and nothing is
@@ -72,22 +75,20 @@ nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-elements CARGO_
 
 ## Remaining, in order
 
-1. **The slider on the Stage's value dragging.** When the Stage's `VALUE` hit flag and its value
-   event land (EL-07): the track becomes one value region, the thumb follows the pointer
-   continuously (SL7 and SL8 lose "interim"), and the ≤ 32 track parts go.
-2. **The colour picker on GPU primitives all the way.** The square and the strip are already one
-   painted primitive each (`Paint::PickerHsv`, `Paint::PickerHue`); with value dragging their
-   presses and drags become value regions too, and the 16 × 12 and 24 cells go (most of the
-   picker's 233 µs opening). The channel tracks' gradients (CP4) follow when the content core draws
-   gradients.
-3. **The tutorial's highlight.** When the Stage takes a highlight request, `screen.rs`'s queue
-   (`screen::take()`) goes; the tutorial's side is in `crates/tools-workspace/HANDOFF.md`.
-4. **DD11.** The menu closing when the keyboard leaves the dropdown, through
+1. **The channel tracks' gradients (CP4)**, when the content core draws gradients. (The slider and
+   the picker's square and strip are on the Stage's value dragging since 7f699ef9.)
+2. **The tutorial's highlight.** No shell agent runs this round; main queued
+   `ShellRequest::Highlight { target: Option<(anchor ItemId, slot u32, rect [f32; 4])> }` for the
+   next shell round: a dimmed layer over the output with a cut-out over the control's rectangle,
+   following the anchor's placement every frame, clipped like the control, above everything but
+   the call UI. Then `screen.rs`'s queue (`screen::take()`) goes; the tutorial's side is in
+   `crates/tools-workspace/HANDOFF.md`.
+3. **DD11.** The menu closing when the keyboard leaves the dropdown, through
    `World::focus_tracked`, if the owner wants the product's behaviour back (today **changed**: a
    press outside, another popup, new choices or the toggle's rows going close it).
-5. **Long menus.** Content's virtual list for a menu of hundreds of choices; today every choice is
+4. **Long menus.** Content's virtual list for a menu of hundreds of choices; today every choice is
    built, which is fine for tens.
-6. **The mandatory Protein case** (`05am` §3) on this dropdown, once the Protein Area's filter
+5. **The mandatory Protein case** (`05am` §3) on this dropdown, once the Protein Area's filter
    editor moves to it.
 
 Known limitation: the popup chain and the closed popups' ids are kept per thread, so one `World`

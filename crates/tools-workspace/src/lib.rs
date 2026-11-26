@@ -141,6 +141,7 @@ struct Shared {
     dialogs: PerItem<confirm::ConfirmState>,
     tooltips: PerItem<tooltip::TooltipState>,
     overviews: PerItem<overview::OverviewState>,
+    tutorial: tutorial::TutorialState,
     next_sub: Cell<SubId>,
     /// The items declared through [`Workspace::declare`], by kind: where the Stage's commands and
     /// events go.
@@ -170,7 +171,8 @@ impl Workspace {
         let model = Rc::new(model::Model::new(w, scope));
         let panel = w.within(scope, |w| Rc::new(edit::PanelState::new(w)));
         let next_sub = Cell::new(env.catalogue_sub);
-        let ws = Workspace { shared: Rc::new(Shared { env, model, panel, palettes: PerItem::default(), dialogs: PerItem::default(), tooltips: PerItem::default(), overviews: PerItem::default(), next_sub, declared: RefCell::new(Vec::new()) }) };
+        let tutorial = w.within(scope, tutorial::TutorialState::new);
+        let ws = Workspace { shared: Rc::new(Shared { env, model, panel, palettes: PerItem::default(), dialogs: PerItem::default(), tooltips: PerItem::default(), overviews: PerItem::default(), tutorial, next_sub, declared: RefCell::new(Vec::new()) }) };
         // The panel's Remove asks the deletion confirmation (a weak link: the panel's state is the
         // tools' own).
         let weak = Rc::downgrade(&ws.shared);
@@ -180,7 +182,34 @@ impl Workspace {
             }
         }));
         w.within(scope, |w| ws.listen(w));
+        // The tutorial's target is found again at the end of each turn in which something ran,
+        // while a step names one (TU14, TU15): controls come and go with any change.
+        let tracker = ws.clone();
+        w.on_turn_end(Rc::new(move |w: &mut World| tracker.track_target(w)));
         ws
+    }
+
+    /// Finds the ready step's target (`Lesson::target`): the card's status line follows, and the
+    /// Stage is asked for the cut-out over it only while it is found exactly once (TU13–TU15,
+    /// TU22–TU24). Costs one emptiness test while no step names a target.
+    pub fn track_target(&self, w: &mut World) {
+        let target = w.with(self.shared.model.lesson, |l| l.as_ref().and_then(|l| l.target.clone()));
+        let st = &self.shared.tutorial;
+        let found = match &target {
+            Some(t) => tutorial::find(w, t),
+            None => tutorial::Found::None,
+        };
+        if w.peek(st.found) != Some(found) {
+            w.set(st.found, found);
+        }
+        let n = match found {
+            tutorial::Found::Once(n) => Some(n),
+            _ => None,
+        };
+        if st.highlighted.get() != n {
+            st.highlighted.set(n);
+            self.highlight(w, n);
+        }
     }
 
     /// Asks the declared deletion dialog about `items` (the Stage's gathered selection, the store's
@@ -344,7 +373,7 @@ impl Workspace {
                 let st = s.tooltip(w, item);
                 tooltip::tooltip(st)(w, item, root)
             }),
-            Kind::Tutorial => tutorial::card(m),
+            Kind::Tutorial => tutorial::card(m, s.tutorial.found),
             Kind::Overview { monitor } => Rc::new(move |w: &mut World, item, root| {
                 let st = s.overview(w, item);
                 overview::overview(s.model.clone(), st, monitor)(w, item, root)

@@ -49,7 +49,7 @@ Each section names its sources.
 | CF | CF1, CF2 (the panel's "Delete selection", the palette's `/selection/delete`, the store's Remove), CF3–CF10, CF16 | `dialogs.rs`: `cf_delete_asks_with_the_keyboard_on_cancel_and_removes_only_on_delete`; `edit_panel.rs`: `em_the_panel_lists_the_selection_and_deletes_it_through_the_stage`; `palette.rs`: `op_the_delete_command_runs_on_the_stage_and_asks_before_deleting` |
 | TT | TT1, TT2, TT4–TT11, TT12–TT13 (anchored or not, as asked of the Stage), TT14 (as changed), TT16–TT18; CC12 | `dialogs.rs`: `tt_a_tooltip_shows_above_its_control_takes_no_press_and_hides`, `tt_keyboard_navigation_shows_a_controls_tooltip_and_leaving_hides_it`, `tt_help_shows_through_an_info_mark_only_while_the_tooltip_setting_is_on` |
 | SK | SK20, SK22, SK23, SK25–SK27, SK29–SK34, SK46–SK48, SK51, SK52, SK54, SK56–SK58, SK61, SK63–SK69 | `shortcuts.rs` (two tests); `keys::tests` |
-| TU | TU6, TU7, TU10, TU13 (the Stage's cut-out requested) | `overlays.rs`: `tu_the_card_shows_the_lesson_and_hands_the_choices_to_the_program` |
+| TU | TU6, TU7, TU10, TU13–TU15 (the target found once on what is shown, the Stage's cut-out requested only then), TU22–TU24 | `overlays.rs`: `tu_the_card_shows_the_lesson_and_hands_the_choices_to_the_program`, `tu_a_steps_target_is_found_once_highlighted_and_released_when_missing_or_doubled` |
 | OV | OV5, OV8, OV11, OV15, OV16, OV18, OV19, OV21 | `ov_cards_titles_items_and_the_keyboard` |
 
 Lines not yet built are listed in `DECISIONS.md` ("What remains").

@@ -5,7 +5,7 @@ mod common;
 use common::Rig;
 use lince_tools_workspace::overview::{item_name, OverviewItem};
 use lince_tools_workspace::model::{Op, WorkspaceRow};
-use lince_tools_workspace::tutorial::{Lesson, Mode, TutorialOp};
+use lince_tools_workspace::tutorial::{self, Lesson, Mode, Target, TutorialOp};
 use lince_tools_workspace::{toolbar, Env, Workspace};
 use lince_content::reactive::RtExt;
 use lince_content::rows::Role;
@@ -28,7 +28,7 @@ fn tu_the_card_shows_the_lesson_and_hands_the_choices_to_the_program() {
     // No lesson: the card's layer takes no press (the toolbar under it still works).
     rig.click(Role::Button, "Recenter");
     assert_eq!(rig.camera.len(), 1);
-    let lesson = Lesson { title: "Edit mode and the store".into(), mode: Mode::Assisted, intro: None, instructions: "Open Edit mode. Find the store and the workspace controls.".into(), status: "Try the highlighted action, or use Next to perform it. Skip leaves it unchanged.".into(), can_perform: true, next_page: Some("Canvas navigation".into()), can_retry: false, closed_summary: None };
+    let lesson = Lesson { title: "Edit mode and the store".into(), mode: Mode::Assisted, intro: None, instructions: "Open Edit mode. Find the store and the workspace controls.".into(), status: "Try the highlighted action, or use Next to perform it. Skip leaves it unchanged.".into(), can_perform: true, next_page: Some("Canvas navigation".into()), can_retry: false, closed_summary: None, target: None };
     rig.w().set(m.lesson, Some(lesson));
     rig.pump();
     // TU6, TU7, TU10.
@@ -48,6 +48,47 @@ fn tu_the_card_shows_the_lesson_and_hands_the_choices_to_the_program() {
     assert_eq!(rig.highlight, Some(items.toolbar));
     ws.highlight(&rig.d.c.w, None);
     rig.pump();
+    assert_eq!(rig.highlight, None);
+}
+
+#[test]
+fn tu_a_steps_target_is_found_once_highlighted_and_released_when_missing_or_doubled() {
+    // TU13–TU15, TU22–TU24: the card finds the step's control by role and name on what is shown.
+    let (mut rig, ws, items) = start();
+    let m = ws.model();
+    let lesson = |target: Option<Target>| Lesson { title: "Canvas navigation".into(), mode: Mode::Assisted, intro: None, instructions: "Bring the view back to the centre.".into(), status: "Waiting.".into(), can_perform: true, next_page: None, can_retry: false, closed_summary: None, target };
+    let recenter = Target { role: Role::Button, name: "Recenter".into() };
+    rig.w().set(m.lesson, Some(lesson(Some(recenter))));
+    rig.pump();
+    assert_eq!(rig.value(Role::Label, "Tutorial status"), tutorial::FOUND);
+    assert_eq!(rig.highlight, Some(items.toolbar), "the cut-out over the toolbar's Recenter");
+    // Missing: interaction is released, no cut-out (TU23).
+    rig.w().set(m.lesson, Some(lesson(Some(Target { role: Role::Button, name: "Fly away".into() }))));
+    rig.pump();
+    assert_eq!(rig.value(Role::Label, "Tutorial status"), tutorial::MISSING);
+    assert_eq!(rig.highlight, None);
+    // Doubled: two controls answer to the name (TU24); one going makes it unique again.
+    let root = rig.w().rt.root();
+    let host = rig.w().within(root, |w| w.signal(2usize));
+    rig.item(77, "Twins", [600.0, 200.0], [200.0, 100.0], std::rc::Rc::new(move |w: &mut lince_content::world::World, _, root| {
+        w.effect(move |w| {
+            for _ in 0..w.get(host) {
+                lince_controls::look::button(w, root, "Twin", |_w| {});
+            }
+        });
+    }));
+    rig.w().set(m.lesson, Some(lesson(Some(Target { role: Role::Button, name: "Twin".into() }))));
+    rig.pump();
+    assert_eq!(rig.value(Role::Label, "Tutorial status"), tutorial::DOUBLED);
+    assert_eq!(rig.highlight, None);
+    rig.w().set(host, 1);
+    rig.pump();
+    assert_eq!(rig.value(Role::Label, "Tutorial status"), tutorial::FOUND);
+    assert_eq!(rig.highlight, Some(77));
+    // No target: the Program's line, and the cut-out goes.
+    rig.w().set(m.lesson, Some(lesson(None)));
+    rig.pump();
+    assert_eq!(rig.value(Role::Label, "Tutorial status"), "Waiting.");
     assert_eq!(rig.highlight, None);
 }
 

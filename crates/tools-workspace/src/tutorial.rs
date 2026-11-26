@@ -9,7 +9,7 @@
 
 use lince_controls::look::{self, BODY, INK, MUTED, SMALL};
 use crate::model::{Model, Op};
-use lince_content::reactive::RtExt;
+use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing, Visual};
 use lince_content::vocab::ItemId;
@@ -21,6 +21,62 @@ use std::sync::Arc;
 pub const WIDTH: f32 = 360.0;
 /// Its distance from the output's top-left corner.
 pub const INSET: f32 = 16.0;
+
+/// What a step points at: the control with this role and accessible name (TU13–TU15). The Program
+/// sets it while the step waits for the user; the card finds it and asks for the cut-out.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Target {
+    pub role: Role,
+    pub name: Arc<str>,
+}
+
+/// How a step's target stands: not found, found once (the control), or more than once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Found {
+    None,
+    Once(NodeIdx),
+    Many,
+}
+
+/// The status line of a ready step whose target is found once, missing, or doubled (TU22–TU24).
+pub const FOUND: &str = "Try the highlighted action, or use Next to perform it. Skip leaves it unchanged.";
+pub const MISSING: &str = "The intended control is unavailable. Interaction is released. Next can prepare the sample again; Skip or Close is always available.";
+pub const DOUBLED: &str = "More than one control matches this step. Interaction is released. Choose Free, Skip or Close; guidance will resume when the target is unique.";
+
+/// The controls `t` names on what is shown (Live elements only), stopping at the second (TU15:
+/// only a target found exactly once is highlighted). One pass over the rows' semantics.
+pub fn find(w: &World, t: &Target) -> Found {
+    let mut found = None;
+    for (&n, s) in &w.rows.semantics {
+        if s.role != t.role || !w.rows.is_live(n) || !w.items.get(&w.rows.item[n as usize]).is_some_and(|it| it.is_live()) {
+            continue;
+        }
+        let named = match &s.name {
+            Some(name) => **name == *t.name,
+            None => w.text_of(n).is_some_and(|x| *x == *t.name),
+        };
+        if named {
+            if found.is_some() {
+                return Found::Many;
+            }
+            found = Some(n);
+        }
+    }
+    found.map_or(Found::None, Found::Once)
+}
+
+/// The step's target as last found, kept apart from the card's rows.
+pub struct TutorialState {
+    pub found: Signal<Found>,
+    /// The control the cut-out was last asked for.
+    pub highlighted: std::cell::Cell<Option<NodeIdx>>,
+}
+
+impl TutorialState {
+    pub fn new(w: &mut World) -> TutorialState {
+        TutorialState { found: w.signal(Found::None), highlighted: std::cell::Cell::new(None) }
+    }
+}
 
 /// How a lesson runs (TU25).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,6 +104,9 @@ pub struct Lesson {
     pub can_retry: bool,
     /// The lesson was closed: the summary and Keep / Discard (TU30).
     pub closed_summary: Option<Arc<str>>,
+    /// What the ready step points at (TU13–TU15): with it, the status line says whether it is
+    /// found once, missing or doubled (TU22–TU24), and the cut-out follows it.
+    pub target: Option<Target>,
 }
 
 /// What the user chose on the card.
@@ -65,7 +124,7 @@ pub enum TutorialOp {
 }
 
 /// The card's builder: nothing while no lesson runs.
-pub fn card(model: Rc<Model>) -> Builder {
+pub fn card(model: Rc<Model>, found: Signal<Found>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         if let Some(it) = w.items.get_mut(&item) {
             it.body = BodyHit::None;
@@ -101,7 +160,14 @@ pub fn card(model: Rc<Model>) -> Builder {
             }
             let ins = look::paragraph(w, card, BODY, INK, &l.instructions);
             w.semantics(ins, Semantics { role: Role::Label, name: Some("Practice instructions".into()), ..Default::default() });
-            let st = w.label(card, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, MUTED), &l.status);
+            // A step with a target says how it stands (TU22–TU24); the Program's line otherwise.
+            let line: Arc<str> = match (&l.target, w.get(found)) {
+                (None, _) => l.status.clone(),
+                (Some(_), Found::Once(_)) => Arc::from(FOUND),
+                (Some(_), Found::None) => Arc::from(MISSING),
+                (Some(_), Found::Many) => Arc::from(DOUBLED),
+            };
+            let st = w.label(card, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, MUTED), &line);
             w.semantics(st, Semantics { role: Role::Label, name: Some("Tutorial status".into()), live: Some(Live::Polite), ..Default::default() });
             // One button per line: the card is narrow (TU6).
             let row = look::column(w, card, 4.0);

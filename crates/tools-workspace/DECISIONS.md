@@ -208,28 +208,35 @@ between possible readings.
   `DeleteRequest`, and the dialog asks (CF1–CF5). The palette lists the Stage's own commands after
   its four and before the Program's table, once. The store's "Remove {item}" asks the same dialog
   about that item (CF2), not about the selection.
+- **EL-37 — A tutorial step's target is a control's role and accessible name, found on what is
+  shown** (TU13–TU15, TU22–TU24; gap: `05ac` §8 says only "the item it points at", and the
+  product's native control identity is not on the new core). `Lesson::target` names the role and
+  the name; `Workspace::track_target`, a turn-end hook (`World::on_turn_end`), counts the live
+  controls of Live elements that answer to them, stopping at the second. Found once: the card says
+  so (TU22) and the cut-out is asked for over it. Missing or doubled: TU23 or TU24, and no
+  cut-out. With no target the hook costs one test per turn; with one, a pass over the rows'
+  semantics per turn in which something ran, never at rest. The Program sets the target only
+  while the step waits for the user; otherwise the card shows the Program's status line.
 
 ## What remains
 
 In the order of the two hand-offs (`HANDOFF.md` here and in `crates/controls/`):
 
-1. The slider and the colour picker on the Stage's value dragging (`VALUE` flag, EL-07, EL-08):
-   the track parts and the picker's cells go; the channel tracks' gradients (CP4) when the content
-   core draws gradients.
-2. The tutorial's targets: one target found exactly once (TU13–TU15, TU23, TU24), the cut-out
-   through the Stage's highlight request (`Request::Highlight` until then), Free/Assisted gating
-   (TU26–TU28, with the Stage); the summary's paths and stopping state (the Program's).
-3. The Program's integration: the defaults seeded and declared per workspace, `Op`s translated,
-   the model fed, the command table (EL-25).
-4. Tooltips on the Stage's tooltip events; the info marks of the tooltip setting (TT5–TT8).
-5. Overview: previews as views of workspaces (EL-27), dragging an item to another workspace, edge
+1. The tutorial's cut-out through the Stage's highlight request (`Request::Highlight` queued until
+   `ShellRequest::Highlight` lands), Free/Assisted gating (TU26–TU28, with the Stage), bringing
+   the target into view (TU14); the summary's paths and stopping state (the Program's).
+2. The Program's integration: the model fed, the remaining `Op`s translated, the command table
+   (EL-25).
+3. A Stage request that hides a tooltip (EL-23).
+4. Overview: previews as views of workspaces (EL-27), dragging an item to another workspace, edge
    scrolling and file hover, four-finger gestures (the Stage's), the settings section (OV43–OV48).
-6. The toolbar on outputs narrower than its 760 px box (a natural-size request or a wrapping row).
-7. The shortcut editor: a virtual list (EL-24), the review against the file (SK81–SK90), the
+5. The toolbar on outputs narrower than its 760 px box (a natural-size request or a wrapping row).
+6. The shortcut editor: a virtual list (EL-24), the review against the file (SK81–SK90), the
    window-layout dialog (SK91–SK100), the file's status (SK80), mouse-button capture (SK42–SK44),
    the interaction reference (SK9).
-8. The edit panel: the scene document, the text page, the canvas colours, the Item controls
+7. The edit panel: the scene document, the text page, the canvas colours, the Item controls
    inspector, the item action bar, the Area drawing tools (the Stage's), the Customization,
    Information, Park and Areas pages (their own elements), EL-11 and EL-16.
-9. The dropdown: DD11's keyboard-leaving close if wanted back; a virtual list for long menus; the
-   05am mandatory Protein case once the Protein Area's filter editor moves.
+8. The controls: the channel tracks' gradients (CP4); DD11's keyboard-leaving close if wanted
+   back; a virtual list for long menus; the 05am mandatory Protein case once the Protein Area's
+   filter editor moves.

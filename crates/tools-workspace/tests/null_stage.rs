@@ -19,6 +19,14 @@ use std::sync::atomic::Ordering;
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
+/// The real-Stage tests run one at a time: each asserts that an idle screen composes nothing for
+/// 300 ms, which threads of a concurrent test would make depend on the scheduler under load.
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+fn serial() -> std::sync::MutexGuard<'static, ()> {
+    ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn frames(s: &StageHandle) -> u64 {
     s.status.frames[0].load(Ordering::Relaxed)
 }
@@ -145,6 +153,7 @@ fn stop(r: Run) -> bool {
 
 #[test]
 fn the_default_elements_take_real_presses_and_an_idle_screen_composes_nothing() {
+    let _serial = serial();
     let mut r = run();
     into_edit_mode(&mut r);
     // The binding's way out (Alt+E on the Stage): the panel goes, and the screen rests.
@@ -159,6 +168,7 @@ fn the_default_elements_take_real_presses_and_an_idle_screen_composes_nothing() 
 fn done_editing_takes_a_press_through_the_edit_panels_transparent_area() {
     // `edit-panel-geometry`: the workspace controls stay visible and usable under the open panel,
     // whose element fills the usable rectangle and is transparent outside its frame.
+    let _serial = serial();
     let mut r = run();
     into_edit_mode(&mut r);
     pointer(&mut r.stage, TOGGLE, &PRESS);
@@ -175,6 +185,7 @@ fn done_editing_takes_a_press_through_the_edit_panels_transparent_area() {
 #[test]
 fn the_toolbar_is_grabbed_between_its_controls_in_edit_mode_and_passes_presses_through_outside() {
     use lince_controls::look;
+    let _serial = serial();
     let fonts = lince_stage::text::font::ui_font_db().unwrap();
     let (stage_ends, content_ends, dynamics) = lince_wire::channels().unwrap();
     let cfg = NullStageConfig { fonts: Some(fonts.clone()), ..NullStageConfig::default() };

@@ -156,7 +156,7 @@ fn main() {
     measure_after("open Overview again (rows kept 2 s)", &mut rig, |rig, _| rig.d.key(keysym::ESCAPE, lince_wire::Mods(0), None), move |rig, _| w2.open_overview(rig.w(), items.overview));
     let w2 = ws.clone();
     measure_after("close Overview (Escape)", &mut rig, move |rig, _| w2.open_overview(rig.w(), items.overview), |rig, _| rig.d.key(keysym::ESCAPE, lince_wire::Mods(0), None));
-    let page = |i: usize| Lesson { title: "Edit mode and the store".into(), mode: Mode::Assisted, intro: None, instructions: format!("Step {i}: open Edit mode, then find the store.").into(), status: "Try the highlighted action, or use Next to perform it.".into(), can_perform: true, next_page: Some("Canvas navigation".into()), can_retry: false, closed_summary: None };
+    let page = |i: usize| Lesson { title: "Edit mode and the store".into(), mode: Mode::Assisted, intro: None, instructions: format!("Step {i}: open Edit mode, then find the store.").into(), status: "Try the highlighted action, or use Next to perform it.".into(), can_perform: true, next_page: Some("Canvas navigation".into()), can_retry: false, closed_summary: None, target: None };
     let m2 = m.clone();
     measure("the tutorial's card shows its next page", &mut rig, move |rig, i| rig.w().set(m2.lesson, Some(page(i))));
     drop(ws);

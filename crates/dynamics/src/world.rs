@@ -97,6 +97,11 @@ pub struct Tuning {
     pub grid_tolerance: f64,
     /// Spatial worlds: the canvas plane z = 0 is the ground, giving way to height grids (D-52).
     pub spatial_ground: bool,
+    /// Spatial worlds with lone sleep: how far a card's centre must travel to count as going and
+    /// wake the sleepers it reaches, units; 0: the still distance (D-49's rule).
+    pub mover_reach: f64,
+    /// Spatial worlds: how fast contacts correct an overlap at most, units/s.
+    pub corrective_speed: f64,
 }
 
 impl Default for Tuning {
@@ -115,6 +120,8 @@ impl Default for Tuning {
             lone_wake_speed: crate::engine::LONE_WAKE_SPEED,
             grid_tolerance: crate::engine::GRID_TOLERANCE,
             spatial_ground: true,
+            mover_reach: 0.0,
+            corrective_speed: crate::engine::CORRECTIVE_SPEED,
         }
     }
 }
@@ -581,6 +588,8 @@ fn engine_settings(s: &WorldSettings, t: &Tuning) -> EngineSettings {
         wake_speed: t.lone_wake_speed,
         grid_tolerance: t.grid_tolerance,
         ground: s.spatial && t.spatial_ground,
+        mover_reach: t.mover_reach,
+        corrective_speed: if s.spatial { t.corrective_speed } else { crate::engine::CORRECTIVE_SPEED },
     }
 }
 

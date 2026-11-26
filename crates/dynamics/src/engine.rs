@@ -77,6 +77,9 @@ const SETTLE_TURN: f64 = 0.26;
 /// jammed pile.
 const MOVING_STEPS: u64 = 12;
 
+/// How fast contacts correct an overlap at most by default, units/s: rapier's 3 m/s at
+/// [`LENGTH_UNIT`].
+pub const CORRECTIVE_SPEED: f64 = 300.0;
 /// How far a static height grid may be simplified for contacts by default, units (D-51): the
 /// farthest any of its heights may lie from the coarser surface the cards meet.
 pub const GRID_TOLERANCE: f64 = 2.0;
@@ -148,11 +151,13 @@ struct Anchor {
     moved: u64,
     wide: RPose,
     wide_since: u64,
+    /// Where the body last counted as going: it goes again once its centre is `mover_reach` away.
+    goes_from: RPose,
 }
 
 impl Anchor {
     fn at(pose: RPose, step: u64) -> Anchor {
-        Anchor { pose, since: step, moved: u64::MAX, wide: pose, wide_since: step }
+        Anchor { pose, since: step, moved: u64::MAX, wide: pose, wide_since: step, goes_from: pose }
     }
 }
 
@@ -213,6 +218,11 @@ pub struct EngineSettings {
     /// Rapier, spatial worlds: the canvas plane z = 0 is the ground, giving way to height grids
     /// (D-52).
     pub ground: bool,
+    /// With `lone_sleep`: how far a body's centre must travel to count as going and wake the
+    /// sleepers it reaches, units; at most the still distance: the still test's own step.
+    pub mover_reach: f64,
+    /// Rapier: how fast contacts correct an overlap at most, units/s (rapier's 3 m/s by default).
+    pub corrective_speed: f64,
 }
 
 impl EngineSettings {
@@ -475,7 +485,7 @@ impl Rapier {
     /// than the still distance, or which turned from its still orientation by more than
     /// `STILL_TURN`, takes its new pose as the still one, from this step; the same for the wider
     /// test.
-    fn lone_track(&mut self, sleep_speed: f64) {
+    fn lone_track(&mut self, sleep_speed: f64, mover_reach: f64) {
         let still = sleep_speed;
         let Rapier { islands, bodies, anchors, steps, .. } = self;
         for h in islands.active_bodies() {
@@ -491,9 +501,15 @@ impl Rapier {
             let went = f((pose.translation - a.pose.translation).length()) > still;
             if went || f(pose.rotation.angle_between(a.pose.rotation)) > STILL_TURN {
                 (a.pose, a.since) = (pose, *steps);
-                if went {
+                if went && mover_reach <= still {
                     a.moved = *steps;
                 }
+            }
+            // With a mover reach beyond the still distance, going is the centre travelling that far
+            // from where it last counted as going — not the few units a woken card is squeezed out
+            // of a pile by.
+            if mover_reach > still && f((pose.translation - a.goes_from.translation).length()) > mover_reach {
+                (a.goes_from, a.moved) = (pose, *steps);
             }
             if f((pose.translation - a.wide.translation).length()) > SETTLE_REACH * still || f(pose.rotation.angle_between(a.wide.rotation)) > SETTLE_TURN {
                 (a.wide, a.wide_since) = (pose, *steps);
@@ -739,7 +755,13 @@ impl Engine {
             plane.set_iterations(s.iterations);
             return Engine::Planar(Box::new(Planar { plane, rows: Vec::new() }));
         }
-        let params = IntegrationParameters { dt: r(DT), length_unit: r(LENGTH_UNIT), num_solver_iterations: s.iterations.max(1) as usize, ..IntegrationParameters::default() };
+        let params = IntegrationParameters {
+            dt: r(DT),
+            length_unit: r(LENGTH_UNIT),
+            num_solver_iterations: s.iterations.max(1) as usize,
+            normalized_max_corrective_velocity: r(s.corrective_speed / LENGTH_UNIT),
+            ..IntegrationParameters::default()
+        };
         let mut e = Box::new(Rapier {
             params,
             pipeline: PhysicsPipeline::new(),
@@ -1362,7 +1384,7 @@ impl Engine {
                 if e.lone {
                     let t2 = std::time::Instant::now();
                     e.steps += 1;
-                    e.lone_track(s.sleep_speed);
+                    e.lone_track(s.sleep_speed, s.mover_reach);
                     e.lone_sleep_still();
                     e.seen.asleep = e.lone_asleep as u32;
                     e.seen.wake_ns = (t1 - t0).as_nanos() as u64;
@@ -1418,7 +1440,7 @@ mod tests {
     }
 
     fn settings() -> EngineSettings {
-        EngineSettings { spatial: false, rotation: false, slab: 16.0, damping: 4.0, sleep_speed: 2.0, iterations: 4, gravity: [0.0; 3], friction: FRICTION, lone_sleep: false, wake_speed: LONE_WAKE_SPEED, grid_tolerance: GRID_TOLERANCE, ground: false }
+        EngineSettings { spatial: false, rotation: false, slab: 16.0, damping: 4.0, sleep_speed: 2.0, iterations: 4, gravity: [0.0; 3], friction: FRICTION, lone_sleep: false, wake_speed: LONE_WAKE_SPEED, grid_tolerance: GRID_TOLERANCE, ground: false, mover_reach: 0.0, corrective_speed: CORRECTIVE_SPEED }
     }
 
     #[test]

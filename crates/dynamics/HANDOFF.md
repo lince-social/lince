@@ -309,19 +309,28 @@ per second) if it wants the drawn box to follow it.
   out and its impulses still build.
 - **Showing 1,000 cards** takes the pre-layout about 50–90 ms (round 4; the coarse levels about
   half of it), so they appear later than the 0.07 s goal; 112 cards appear at 0.03 s.
-- **A dynamic card growing into a dynamic neighbour on a spatial world's floor pushes nothing**
-  (overlap 190 in `a_card_growing_on_rapier_pushes_what_it_grows_into`, left out of it): D-50
-  fixed flat rapier worlds and pinned growing cards in spatial worlds; this case remains. To
-  look at: lone sleep's wakes during the growth (both cards are woken every step) and the
-  floor's friction.
-- **On rapier a graph batch's cards join awake** (`a_graph_batch_joins_cold_and_asleep…`,
-  ignored on rapier): rapier undoes one body's sleep inside an awake island, so D-46's "join
-  asleep" holds only on the planar engine; on rapier the world rests half a second later.
-  Lone sleep's stand-ins (D-49) could serve flat rapier worlds too.
-- **The H2 room's steps spike to 90–130 ms and its cards do not all rest** (above): not the
-  models' density (measured); the terrain's fine grids are the suspect, unverified.
-- **Big islands** (flat worlds on rapier only, since D-49): an island sleeps only when every body
-  in it is still; one restless card keeps a pile awake. Spatial worlds sleep card by card.
+- **2,000 cards in the H2 room never rest** (round 6; 500 rest at 5.7 s): `--diag` shows churn —
+  from 3 s to 30 s about 1,800 of 2,000 stay awake while about 1,100 a second fall asleep and are
+  woken again, by 20–40 "movers" a step; only 15–27 cards go more than 2 units in 0.1 s. The drop
+  builds 84 towers of 24 cards (the room holds 20 drop places, the hills 64). Readings to test
+  (the coordinator's hints): a woken card is squeezed out of overlaps built while it was a frozen
+  stand-in, shoots out at up to rapier's 300 units/s corrective speed and counts as a mover —
+  `Tuning::corrective_speed` (`--corrective`) caps that speed in spatial worlds; and depenetration
+  should not make a mover — `Tuning::mover_reach` (`--mover-reach`) makes going a centre travelling
+  that far, not the still distance (both knobs in the working tree / round 6's last commit,
+  defaults keeping D-49's behaviour). Friction 0.5 alone changed nothing in the first 6 s.
+- **On rapier a graph batch's cards join awake** (`a_graph_batch_joins_cold_and_asleep…`, ignored
+  on rapier): rapier undoes one body's sleep inside an awake island. Round 6 tried lone sleep's
+  stand-ins on flat rapier worlds (`lone_sleep: t.lone_sleep` in `engine_settings`): the batch
+  test then passes on rapier, but two body tests fail there (`a_card_that_grows_pushes_its_
+  sleeping_neighbours_aside…`, `a_push_through_sleeping_cards_wakes_them…`: a pushed card slower
+  than the wake speed meets the next sleeper as a fixed stand-in), so it was left out; it needs
+  pushes through flat sleepers to wake them (the planar engine's D-42 rule) first.
+- **Big islands** (flat worlds on rapier only): an island sleeps only when every body in it is
+  still; one restless card keeps a pile awake. Spatial worlds sleep card by card.
+- **The bench room's rest time is chaotic in its tail**: 2,000 cards rest at 8.7–15.8 s with the
+  ground and 10.3–13.3 s without, for friction 0.2999 / 0.3 / 0.3001 (round 6); compare medians
+  or the 95 %-asleep time (5.0–7.0 s), not one run.
 - **The first second of a big drop** (D-49): while 2,000 cards fall and land, every step costs as
   before (14.6 ms), so the thread runs about 70 ticks late (Y1). Fewer, cheaper contacts while
   landing would need another solver configuration; the piles are an extreme case.
@@ -332,6 +341,21 @@ per second) if it wants the drawn box to follow it.
   proportions, so the patch draws in a little (D-43's rejected alternative explains why).
 
 ## Next steps, in order
+
+0. **Round 6 (26 November):** done — the H2 room's spikes and endless fall (D-51, D-52, measured),
+   the landing's poses (D-53), the growing card on a spatial floor (D-54). Next, in order:
+   1. **2,000 cards in the H2 room never rest** (open questions): test `--corrective 20` (below
+      the 25 units/s wake speed) and `--mover-reach 8` on `dynamics-rooms --bodies 2000 --max 20`
+      (`--diag` shows woken/slept per interval and the movers); keep what makes the pile rest
+      without the 500-card room or the bench room resting later (compare medians: the tail is
+      chaotic); then measure 2,000 cards with the profiled build — after DW-16's coarse model
+      levels the statue's 170,000–210,000 tests are gone, so the narrow phase's share is new.
+   2. **The appear time of 1,000 cards** (0.1 s → 0.07 s): the pre-layout is ~90 % of the batch
+      (world-only, loaded machine: 127 ms of 143; level 0 hits its 100-iteration cap; 9 levels);
+      sweep `dynamics-view --world-only --no-resize --global-heat --json` with `--pre-coarse`
+      (12 → 6, 3) and `--pre-iterations` (100 → 60, 40), quality by `global_mean`/`joined_overlaps`
+      (script idea: round 6's `sweep3.sh` in the session's temporary directory).
+   3. Later cleanup: `StaticSet`'s conversion into lince-world (the coordinator).
 
 0. **Round 5 (26 November):** spatial piles rest (D-49). Next, in order: the spatial bench in the
    product's room (`dynamics-rooms`: built and run, exploratory figures above; measure it in a

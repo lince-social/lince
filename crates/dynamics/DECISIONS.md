@@ -926,3 +926,32 @@ points). Most of the 2,000 cards are still awake at 30 s: the pile does not rest
 | At rest | 10.28 s | 15.84 s |
 | Step mean / p99, ms | 4.27 / 20.5 | 2.52 / 18.9 (after the landing: p99 10.7, max 13.4) |
 | Steps' CPU to rest | 5.26 s | 4.78 s |
+
+Hold 2, 26 November 13:37–13:44 (`…/hold2/`): quiet (no compiler and no other workstream's
+binary for 30 s), load average 10.8 decaying to 4.9, package 57–83 °C; three runs per
+configuration, round-robin; clean snapshots of 28bcdc06 (r6a: before D-53) and 87896a79 (r6b:
+D-53, D-54, and `dynamics-rooms` seeding World's coarse model levels, DW-16).
+
+| Bench's room, 2,000 cards, real thread | r6a (before D-53) | r6b (D-53) |
+| --- | --- | --- |
+| Settled snapshot | 10.68 s [10.33–18.3] | 10.25 s [7.72–10.27] |
+| Thread CPU until then; at rest | 5.27 s; 0.000 ms/s | 5.13 s; 0.000 ms/s |
+| Steps / snapshots | 1,175 / 1,060 | 1,111 / **1,111** (every step published) |
+| Late ticks | 128 | 117 |
+| Frames at 60 Hz while moving without new poses | about 53 (641 frames until rest, 588 with poses) | **5** [4–8], the last at 1.18 s |
+
+| H2 room, coarse model levels (r6b) | 500 cards | 2,000 cards (20 s) |
+| --- | --- | --- |
+| Cards that left the world | 0 | 0 |
+| At rest | 5.87 s (95 % asleep 4.4 s) | never (1,841 awake on average) |
+| Step p50 / p99 / max, ms | 1.66 / 58.7 / 72.2 | 24.6 / 153 / 204 |
+| After the landing: p50 / p99 / max, ms | 0.31 / 3.51 / 4.41 | 24.4 / 32.6 / 41.1 |
+| Real thread: settled, thread CPU, at rest | 8.32 s, 4.53 s, 0.000 ms/s (102 frames without new poses, the last at 3.2 s) | — |
+
+- D-53 gives the Stage new poses nearly every frame while a big drop lands (5 frames without
+  them, against about 53); the late ticks and the thread's CPU are unchanged, as expected.
+- The models' coarse levels change the 2,000-card room little after the landing (p99 32.6
+  against 34.7 ms with level 0): its cost is the pile's churn (HANDOFF, open questions).
+- The bench room's rest time is chaotic in its tail: with friction 0.2999 / 0.3 / 0.3001 it rests
+  at 8.73 / 15.84 / 8.70 s with the ground and 11.30 / 10.28 / 13.31 s without (world-only,
+  deterministic per run): D-52 is not a regression there.

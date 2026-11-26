@@ -22,7 +22,8 @@
 //! Options: `[--bodies N] [--max S] [--gravity G] [--damping C] [--sleep-speed V] [--slab D]
 //! [--iterations I] [--friction F] [--no-lone] [--wake-speed V] [--every S] [--diag] [--drag S]
 //! [--thread [--after S]] [--without boxes,meshes,grids] [--grid-tolerance T] [--no-ground]
-//! [--json]` (the world's settings and the spatial tuning of D-49: friction, whether a card at
+//! [--mover-reach R] [--corrective V] [--seed S] [--json]` (the world's settings and the spatial
+//! tuning of D-49: friction, whether a card at
 //! rest sleeps on its own, and how fast a card must move to wake the sleepers it reaches;
 //! `--without`: the room without those kinds of static collider; D-51's tolerance of height
 //! grids met at a coarser resolution, 0 for the full grids; D-52's ground off).
@@ -119,9 +120,9 @@ struct Scene {
     region: fn([f64; 3]) -> &'static str,
 }
 
-fn scene(n: u32, settings: WorldSettings, tuning: Tuning, room: Room) -> Scene {
+fn scene(n: u32, settings: WorldSettings, tuning: Tuning, room: Room, seed: u64) -> Scene {
     let Room { statics, drop, region, .. } = room;
-    let mut rng = Lcg(0x5eed_0003);
+    let mut rng = Lcg(seed);
     let mut bodies = Vec::with_capacity(n as usize);
     let mut reach = Vec::with_capacity(n as usize);
     for i in 0..n {
@@ -159,7 +160,9 @@ pub fn run(room: Room) {
     let wake_speed: f64 = arg("--wake-speed").and_then(|v| v.parse().ok()).unwrap_or(t.lone_wake_speed);
     let grid_tolerance: f64 = arg("--grid-tolerance").and_then(|v| v.parse().ok()).unwrap_or(t.grid_tolerance);
     let ground = !flag("--no-ground");
-    let tuning = Tuning { spatial_friction: friction, lone_sleep: lone, lone_wake_speed: wake_speed, grid_tolerance, spatial_ground: ground, ..t };
+    let mover_reach: f64 = arg("--mover-reach").and_then(|v| v.parse().ok()).unwrap_or(t.mover_reach);
+    let corrective: f64 = arg("--corrective").and_then(|v| v.parse().ok()).unwrap_or(t.corrective_speed);
+    let tuning = Tuning { spatial_friction: friction, lone_sleep: lone, lone_wake_speed: wake_speed, grid_tolerance, spatial_ground: ground, mover_reach, corrective_speed: corrective, ..t };
     let name = room.name;
     // `--without boxes,meshes,grids`: the room without those kinds of static collider.
     let without = arg("--without").unwrap_or_default();
@@ -172,12 +175,15 @@ pub fn run(room: Room) {
         };
         !without.split(',').any(|w| w == kind)
     });
-    let sc = scene(n, settings, tuning, room);
+    // `--seed`: the drop's jitter, sizes and orientations (a pile's rest time is chaotic in its
+    // tail: report it over several seeds).
+    let seed: u64 = arg("--seed").and_then(|v| v.parse().ok()).unwrap_or(0x5eed_0003);
+    let sc = scene(n, settings, tuning, room, seed);
     let label = format!(
         "\"bodies\":{n},\"engine\":\"rapier3d-f64\",\"profile\":\"{}\",\"sleep_speed\":{sleep_speed},\"slab\":{slab},\"iterations\":{iterations},\"gravity\":{gravity},\"damping\":{damping},\"friction\":{friction},\"lone_sleep\":{lone},\"wake_speed\":{wake_speed}",
         if cfg!(debug_assertions) { "debug" } else { "release" }
     );
-    let label = format!("{label},\"room\":\"{name}\",\"without\":\"{without}\",\"grid_tolerance\":{grid_tolerance},\"ground\":{ground}");
+    let label = format!("{label},\"room\":\"{name}\",\"without\":\"{without}\",\"grid_tolerance\":{grid_tolerance},\"ground\":{ground},\"mover_reach\":{mover_reach},\"corrective\":{corrective},\"seed\":{seed}");
     if flag("--thread") {
         threaded(sc, &label);
     } else {

@@ -19,7 +19,7 @@ November; its section is below), `crates/journal`, `crates/scene`.
 > never load the handbook: they give the engine a handbook of their own. The same holds for any
 > crate that resolves Lince's default directories (P-01: the data directory).
 
-## State (26 November)
+## State (26 November, round 9)
 
 | Part | Built | Tested | Measured |
 | --- | --- | --- | --- |
@@ -48,6 +48,10 @@ November; its section is below), `crates/journal`, `crates/scene`.
 | Park-mode timeline (`programs.rs` `GlueEvents`, `window.rs` `timeline`) | yes (round 6): the run record's per-second timeline — frames, late ones by cause, Stage CPU, overruns, and the glue's commits, buffers, releases, dones, buffers held, longest hold, commit → present | — | first on fast-r7 |
 | Cursor arrow (`src/cursor.rs`, P-42) | yes: the theme's Default arrow loaded at start for hosts with a cursor plane | a unit test (sizes, pixels, hotspot) | — |
 | Saved groups (`adding::saved_groups`, `regroup`, P-40) | yes: the open workspace's groups made Stage groups at load (`Stage::group_rows`) | a null-Stage restart test (grouped by GROUP, saved, placed again: moved and selected whole) | — |
+| Memory audit (`src/memory.rs`, `src/heap_audit.rs`, P-57) | yes (round 9): the whole sample from inside the process (smaps groups with thread stacks and glibc arenas, mallinfo2, GPU ledger and DRM, Content, threads by name, resident code pages); `--features heap-audit`: the live Rust heap by allocating thread with its arena; `--features jemalloc` for the comparison | unit tests (groups, this process, the trim, the trimmer) | round 9 (below) |
+| Trim after start-up and releases (`src/memory.rs`, P-58) | yes (round 9): a lowered `trim` thread, `malloc_trim(0)` 8 s after start and after ≥ 16 Content releases (checked 2.3 s after a switch); `--no-trim` | unit test (one trim per burst) | round 9 (below) |
+| Moving the selection to another workspace (`adding.rs`, `commands.rs`, J-25, P-61) | yes (round 9): `Scene::can_move`; `item.move-to-workspace-1…9` (Mod+Shift+N) → the Stage's DS-78 queue → checked on a `workspace-move` thread against the journal's copy → refused or saved (one batch) and carried out | scene tests; the ops and refusals (unit); the Stage's side in shell's `moves_null` | — |
+| Picker's last folders (`folders.rs`, P-59) and `view.spatial`/`view.flat` (P-60) | yes (round 9) | unit tests (the list, the writer, a damaged file; the table) | — |
 | Custom Castles (`src/castles.rs`, P-37) | yes: Content's outbox drained; capture (items, linked Areas, layout children, group families; ≤ 256), files in `<data>/custom-castles` (journal snapshot format; 4 MiB, 256 files, 32 MiB), Add with new ids, answers through the poster, on a `castles` thread that sleeps until asked | 7 unit tests and the null-Stage test | — |
 
 Figures under the lock, g1 (25 November; `target/next-runs/g1`; lince-next @f1c46a03, the
@@ -344,12 +348,41 @@ its tree beside it); 3 runs each, native and inside interleaved in each hold; me
   not keep a hidden workspace's built state for ever; returning its memory to the system (the
   allocator's trimming, or Content's chunks as one arena) would be Content's item if RSS matters.
 
+### Round 9 (26 November, evening)
+
+- **The memory audit** (P-57; `scripts/memory-audit.sh`, `memory-summary.py`, `memory-code.py`;
+  `target/next-runs/r11-mem` and `r11-audit`; fast-r11 = a clean snapshot of 41ce7d86, window0 at
+  60 Hz, under the lock, the watcher armed, 3 runs (heap-audit 2), medians). The cards session
+  rests at **230.8 MiB**: glibc's thread arenas 117 resident, the binary's code 69.5 (of 239 MiB of
+  functions) and read-only data 23.3, the Vulkan driver 4.7, libc 4.1, thread stacks 2.0 (51
+  threads), other anonymous 6.5; glibc 106.5 MiB in use + 33.5 free; GPU 86 MiB by DRM (the Stage's
+  ledger 15.5). **The Rust heap is only 31 MiB** (the Cell's runtime 10.6, the Stage 6.7, the Cell's
+  opening 3.9, Content 3.1, main 2.4, Dynamics 1.8, the handbook 1.1, fonts 0.6); **the other 76–77
+  MiB in use are C allocations** (GPU driver, SQLite, native libraries), the same in every session.
+  Pictures add 15 in use (the fetched bytes, counted on the Cell's threads) and 10 free; one vkcube
+  window adds 11 free and 2 of code. Resident code by crate: engine 7.3, nucleus 4.4, store 4.3,
+  tokio 3.3, serde_json 3.1, protein 3.1, the Stage 2.5, naga 1.3, netlink + rustls + iroh ≈ 3,
+  tract 0.5; the frontend about 8 of the 69. In the binary, 80 MiB of functions are copies of the
+  same instantiation (same name and size, no LTO and 16 codegen units), ML crates (tract, candle,
+  ndarray, rustfft…) 14.9 MiB and network services (iroh, quinn, h2, rustls, netlink, openidconnect,
+  rmcp…) 6.8 MiB, mostly never resident.
+- **The trim** (P-58; trim and `--no-trim` interleaved, 3 runs): 3 s after leaving the workspace
+  212.6 vs 232.0 MiB (cards), 230.0 vs 258.4 (pictures), 217.1 vs 234.1 (vkcube); a trim 2.3–4.4 ms
+  on its thread, returning 14–17 MiB; no late switch frame once the checks are delayed (the first
+  version's turn-end poke made one late frame in 2 of 3 pictures runs). A trim at the end of a
+  no-trim run returns 17–24 MiB: the start-up's garbage, now trimmed 8 s after start.
+
 Earlier, m2 (24 November, stand-in layout): first frame 515 ms, local echo p95 18.3 ms, H3 pan
 GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
 (`--profile fast`).
 
 ## Uncommitted or half-done
 
+- Round 9: everything is committed — 704e0434 (the audit and the trim), 41ce7d86 (resident code,
+  SQLite's count, the Stage's cache directory), d8051e87 (J-25), 3b835662 (P-59, P-60, P-61, the
+  trim's final rules), 8423e7ea (arenas; P-57, P-58). Not measured yet: fast-r12 (8423e7ea, the trim at 8 s and the delayed checks) against
+  `--no-trim`, and jemalloc (`target/next-runs/bin/lince-next-fast-r11-jemalloc`) — see "Next
+  steps" 1. lince-next tests: the round's new ones pass (14); the whole suite was not rerun.
 - Round 8: everything is committed with its tests (7f7b4ba7 in `crates/practice`, 3430e993,
   236f1055 and the hand-off): lince-next 129 pass (4 ignored). The `--switch` measurement's
   figures are under "Round 8" when measured; not reached this round: see the next steps 1–3.
@@ -393,7 +426,18 @@ crates/next/scripts/programs.sh <bin> <out-dir>           # programs natively an
 lince-next fixtures                                       # also adds the spatial Room to a scene from before it and writes its model to <data>/assets
 crates/next/scripts/window.sh <bin> out.json -- --room --seconds 10   # the Room in 3D from the start (P-47), its frames recorded
 PKG=lince-stage crates/next/scripts/build-measure.sh test --lib --test graph_null   # another package with the same settings
+# The memory audit (P-57): variants as label=binary[,window options]; one hold, 3 runs each.
+crates/next/scripts/build-snapshot.sh <rev> fast-rN-audit --profile fast --features heap-audit
+EXTRA_CFLAGS=-Wno-error=int-conversion crates/next/scripts/build-snapshot.sh <rev> fast-rN-jemalloc --profile fast --features jemalloc
+nix develop .#interface -c crates/next/scripts/memory-audit.sh <out> trim=<bin> notrim=<bin>,--no-trim
+python3 crates/next/scripts/memory-summary.py <out>          # RSS at rest / hidden / back, groups, trims
+python3 crates/next/scripts/memory-code.py <bin> <out>/*.json  # code size and resident code by crate
 ```
+
+A feature build (`heap-audit`, `jemalloc`) rebuilds the backend's crates from `lingua` up in
+`target/next-backend/fast` (about 30 minutes): build the variants back to back. Never run a
+binary from before render's DR-74 (fast-r10 and older) without `LINCE_STAGE_PIPELINE_CACHE=off`: it
+writes a pipeline cache into the owner's `~/.cache/lince`.
 
 Keep at least 35 GB free on /home/user/git (07 §3): below 25 GB a service deletes the oldest
 files of `target/` and of the owner's Lince directories.
@@ -483,36 +527,35 @@ owner's desktop runs at 0.
 
 ## Next steps, in order
 
-1. (Done in round 8: see "Round 8".) The hidden workspace's memory again after a change to
-   Content's release or the allocator: `window.sh <bin> out.json -- --switch`, 3 runs, one hold.
-2. **The lesson engine, next slice** (P-50's "not in this slice"): the operation-to-control table
-   (each operation's target, role and accessible name, TU13–TU15; Elements' gate then engages),
-   the sample objects on the practice workspace (`samples`, TU5), Perform through the features and
-   their confirmation (TU17–TU19, Content's `Operations`: `report_operation` observed, `forbidden`
-   set for TU27), the sample Cell (TU4, the Backend's), recalling foundations (TU8); the start's
-   cost on a fast build.
-3. **The rest of the workspace model:** the picker's last folders (Elements' 3750f846:
-   `Model::last_folders` set at start from `<data>/picker-folders.json`, at most 32 requesters,
-   most recent first; `Op::FolderChosen` persisted atomically on a worker, as agreed); the tools'
-   settings saved with their placements (`Tools::settings`: a Todo's, a Kanban's query, an
-   editor's picked file through its grant, Content's C-108); custom Castles carrying their items'
-   3D records (`Scene::spatial` entries and the materials they name, remapped like the pids);
-   `view.spatial` / `view.flat` commands once agreed, and `Model::spatial` for a workspace restored
-   from the trash spatial (P-55); **a scene operation moving a placement to another workspace**
-   (`PlacementValue::Workspace` or an equivalent, undoable, its inverse restoring the old stacking
-   place; shell's "move item to workspace N" command waits on it).
-4. The park-mode table again when `main` asks (`programs.sh`, every variant, 3 runs, native and
-   inside interleaved per hold); the debug half again on a later build (two holds per binary).
-5. The World's rest (P-47's "not yet"): formula effects and asset textures are the 3D
-   workstream's; a flat workspace turned spatial gets its records' changes only after a reload
-   (P-55).
-6. Store kinds that need more than a kind: a terminal (its own session and command, P-33), a Todo
-   or Kanban (their queries), a code editor on a picked file (`05u` #40); the store's Castles group
-   listing the saved custom Castles (EM69). File grants: a drop on the bare canvas makes an item
-   through Content's placeholder (P-23).
-7. Later: raising the Stage's threads once the owner grants `05u` #37 (P-28); restoring the daily
-   workspaces' native items through the tools; the DRM host entry point; purging a workspace
-   whose retention ends while the program runs (P-45) and refreshing the trash's days once a day.
+1. **Finish the memory round**: one hold with `memory-audit.sh` on fast-r12 (trim) and fast-r12
+   `--no-trim`, plus `jemalloc=…fast-r11-jemalloc` (P-58's comparison); then split the C heap's
+   76 MiB by thread with a heap-audit build of 8423e7ea or later (`memory.audits.rest.mappings.
+   arenas_kib` joined with `rust_heap_by_thread.by_thread_kib.*.arena`): the Stage thread's arena
+   holds the GPU driver's, the `sqlx-sqlite-worker` threads' SQLite's, the `fiote-speech-*` and
+   `fiote-recognition` threads' whatever they load. Then the proposals to `main` (the backend is
+   the owner's: proposals only): the ML crates and network services behind features or loaded on
+   demand; ThinLTO or linker ICF for the 80 MiB of duplicated instantiations (root profiles are
+   `main`'s); fewer idle threads (53 at rest: list them from `status.threads_by_name`).
+2. **`Model::overview_spaces`** (Content's EL-51, asked 26 November): in `set_overview`, per held
+   workspace `OverviewSpace { workspace: row as u32, stage, content, boxes }` — `boxes` the Held's
+   (item, world box) unchanged; `content` the union of `pl.bounds(row)` over the workspace's
+   `z_list` without HIDDEN | REMOVED, computed in `overview::held` on the Stage thread and carried
+   in `Held` (`None` falls back to the boxes' union); set in the same turn as `overview_items`.
+3. **Undo of a workspace move** (P-61): replay the inverse `Stack` onto the Stage with
+   `carry_out_workspace_move` (to = the old workspace) once lince-next replays undone ops.
+4. **Saving `Tools::settings`** (queue item 3, not started): at the end of each Content turn
+   compare each saved tool item's `Tools::settings` with what was saved and save the change as
+   settings of its placement (`EDITOR_SOURCE` for an editor's picked file, through its kept grant;
+   a Kanban's query; a Todo's settings), restored by `store::restorable`/`declare_in`.
+5. **Custom Castles carrying their items' 3D records** (`Scene::spatial` entries and the materials
+   they name, remapped like the pids) — queue item 6.
+6. **The lesson engine, next slice** (queue item 7; P-50's "not in this slice"): the
+   operation-to-control table (TU13–TU15), sample objects (TU5), Perform through the features
+   (TU17–TU19), the sample Cell (TU4), recalling foundations (TU8); the start's cost on a fast build.
+7. The park-mode table again when `main` asks; the debug half again on a later build.
+8. Later: raising the Stage's threads once the owner grants `05u` #37 (P-28); store kinds that
+   need more than a kind (P-33, `05u` #40); the World's rest (P-47, P-55); purging a workspace whose
+   retention ends while the program runs (P-45).
 
 ## The backend adapter (`src/adapter/**`)
 

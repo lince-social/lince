@@ -24,7 +24,18 @@ its VSYNC flag), forwarded by `host/nested.rs`, matched in `stage/input.rs` and 
 `Host::set_cursor_image` (a default no-op) in `host/mod.rs`; the nested host's custom cursor
 (winit's `CustomCursor`, `custom_cursor`, `straight_rgba`, one flag per window) in
 `host/nested.rs`. Round 7: `select::OUTLINE_COLOUR` lost its `allow(dead_code)`, now that
-render's marks encoder reads it (DR-56).
+render's marks encoder reads it (DR-56). Round 7, under main's one-off for the wake coalescing
+(DR-58's measurement aids, DR-59): `host/nested.rs` — `NestedOptions::parent_noise_hz`, the present
+threads' acquisition times in `stats()`, then the Stage as the parent connection's one reader
+(`before_block` dispatches what another reader queued or takes the read guard, `after_wake` reads
+or drops it, `poll` dispatches the tap's and the seat's queues and pumps winit; `sources()` the
+connection's socket first, winit's descriptor gone), the wl-tap and wl-seat threads gone, `acquire`
+taking the present thread's image without a wake (`awaiting`, `await_targets`, `take_present`);
+`host/seat.rs` — `SeatReader` without its thread (`start(conn, surfaces, &mut first)`,
+`dispatch`); `host/mod.rs` — `Host::before_block`, `Host::after_wake` (default no-ops; the widened
+one-off); `watchdog.rs` — `Watchdog::start_with`, `Deadline` (timerfds the Stage arms and disarms),
+the watchdog polling them and its eventfd with timed waits; `stage/mod.rs` `run_with` — the two
+hooks, the Stage's deadline, `StageCounters::watchdog_wakes`.
 
 ### What is built
 
@@ -156,6 +167,10 @@ windows in the selection, the edit panel and the delete dialog (Content and Elem
 
 - A Dynamics body's row (a graph card) and an unmapped window's are not given back (DS-60): a long
   session of graph churn still grows the table.
+- `cards_null::a_despawned_cards_row_is_given_back_and_the_next_card_takes_it` is flaky (2 of 8
+  runs at 7c283f84, before DR-59; render's finding): it asks `ItemBox` right after the Despawn's
+  transaction, but the row is given back at the next turn's input tick (DS-60), which may come after
+  the `ItemBox` request. It should wait for an input tick (two probe round trips) first.
 - `tests/images_null.rs` (render's) timed out once under load while the suite ran.
 - The Program's smoke run of 24 November 22:12 (`target/next-runs/g-smoke/cards.json`) had
   compose units of 0.6–1.9 s whose frames used at most 18 ms of Stage CPU, with Content and
@@ -222,6 +237,7 @@ program-surface path, program windows in the suite at 60 Hz, then start-up and t
 | **Table changes written straight into mapped tables while no frame is in flight (DR-57):** no BLORP copy or barriers for a light frame | `gpu/{memory,bindings,frame}.rs`, `scene/table.rs` (`flush_into`), `stage/compose.rs` (`flush_table`) | New; GPU suites on lavapipe and the GPU; measured (below) |
 | **Measurement aids:** the proof's `--program-callback-commit` (a buffer commit and a callback-only commit a frame, Firefox's pattern); the Stage loop's wake-ups by cause (`StageCounters.turns_woken`, `woken_by_*`); `measure.sh` batches `programs-fast` (`FAST_OLD_BIN`) and `programs-prof` (`PERF=`, perf with `--user-callchains`); `keep-bin.sh` `SNAPSHOT=<rev>` | `proof/scenarios.rs`, `bin/stage-proof.rs`, shared `stage/mod.rs`, `scripts/` | New |
 | **A program window's frames through recorded command buffers (DR-58):** a frame that changed one window and draws it alone replays a command buffer recorded for an equal frame (16 entries keyed by target, buffers, scissor, set generation, destroyed targets, pipelines), rewriting only its view block and commands in the entry's fixed staging region; command buffers begun by their first command; pipeline statistics only when measuring; a whole frame covered by one opaque window draws from the window up; `LINCE_STAGE_FAST_PATH=off` | `gpu/frame.rs` (`fast`, `FastKey`, `ensure_begun`), `gpu/staging.rs` (`fixed`), `gpu/bindings.rs` (`generation`), `gpu/device.rs` (`targets_gone`), `stage/compose.rs` (`covered_from`, the offer), `stage/capture.rs` (`idle_for`) | New; `fast_gpu` (lavapipe with GPU-assisted validation, then the GPU with the hang watcher), every GPU suite; measured (below) |
+| **Wake coalescing (DR-59, under main's one-off):** the Stage is the nested host's one reader of the parent connection (the read guard held only inside `epoll_wait`: `Host::before_block`/`after_wake`; the tap's and the seat's queues dispatched on the Stage, winit pumped after reads; the wl-tap and wl-seat threads gone); the present thread's image wakes the Stage only while it awaits one; the watchdog sleeps on deadlines the Stage arms when it wakes (`watchdog::Deadline`) | shell's `host/{nested,seat,mod}.rs`, `watchdog.rs`, `stage/mod.rs` `run_with`; `gpu/wsi.rs`, `gpu/swapchain.rs` | New; watchdog unit test, the null suites, nested runs; measured (below) |
 | **Measurement aids for the wake work:** the present thread's acquisition times (`AcquireStats`, in the nested host's stats), parent events on purpose (`--parent-noise HZ`, `WaylandTap::noise`), `--lean` (no clock, no statistics: as lince-next), the watchdog among the program scenario's other threads, `scripts/wakes.py`, `measure.sh programs-wakes` (`WAKE_OLD_BIN`), `StageCounters.fast_replays`/`fast_records` | `gpu/swapchain.rs`, `gpu/wsi.rs`, shell's `host/nested.rs` (one-off), `bin/stage-proof.rs`, `proof/scenarios.rs`, `scripts/` | New |
 
 ### Building, testing, measuring
@@ -267,6 +283,17 @@ program that draws MS after its callback), `--static-windows N`, `--program-size
 with `MESA_SHADER_CACHE_DISABLE=true LINCE_STAGE_PIPELINE_CACHE=off INTEL_DEBUG=vs,fs`.
 
 ### Figures
+
+**Wake coalescing (DR-59)** (`measure.sh programs-wakes`, 26 November 10:34–10:42, **quiet**;
+nested, a program with a callback-only commit after each buffer, `--lean`; `bins/stage-proof-dr58`
+against `-dr59`; three runs each, interleaved, median; `measure/wakes59-1126/`, `wakes.py`): per
+program frame the Stage woken 8.6 → 6.9 times (by the host 4.4 → 2.4), the tap and seat threads
+2.0 each → gone, the watchdog 2.1 → 0, the present thread 1.0 → 1.0; readers' wake-ups per parent
+event 3.47 → 0.99; the Stage, present, tap and seat threads' CPU 0.665 → 0.576 ms a frame (the
+Stage's own 0.380 → 0.409: it now reads). With 500 parent events a second and the canvas panned for
+30 s (the stall check): the present thread's acquisitions p50 7 → 7 µs, p99 52 → 59, max 80 → 111;
+frames on time 100 % both; the four threads 1.267 → 0.886 ms a frame. DECISIONS.md DR-59 has the
+table.
 
 **The fast path (DR-58)** (`measure.sh programs-fast`, 26 November 09:52–09:57, **not quiet**: an
 `engine` compile in the capped build slice; one 480 × 270 program at its own pace, the canvas idle,
@@ -470,7 +497,9 @@ all GPU, never two in a row; GPU p50 3.69 ms, p99 9.27; Stage compose p50 0.41 m
 ### Uncommitted
 
 Nothing. The dormant titles' first piece is committed and inert: `text::raster::{TitleReq,
-ShapedTitle}`, `RasterRequest::titles` and `RasterDone::titles` (next steps, item 2).
+ShapedTitle}`, `RasterRequest::titles` and `RasterDone::titles` (next steps, item 2). The 3D
+workstream's DW-11 (9341ae95, agreed) gave `DrawList::build` a `stage_row` lookup (a Stage prim
+range drawn at a native row's stacking rank) and `Surfaces::alloc_slot`/`release_slot`.
 
 ### Next steps, in order
 
@@ -510,6 +539,16 @@ ShapedTitle}`, `RasterRequest::titles` and `RasterDone::titles` (next steps, ite
      host/seat.rs, render's gpu/wsi.rs); not processing a frame fence by a wake when nothing waits
      for it is costly for the lead (DR-51 needs the submit-to-fence time; it would need
      calibrated GPU timestamps instead).
+   **Wake coalescing (DR-59) is done** (figures above). Next for a program frame, in order: (a)
+   the submission's 0.095 ms in the kernel — count the buffer objects ANV passes each execbuffer
+   (`strace -e ioctl` decodes `buffer_count`) and see whether sub-allocating images and buffers
+   from a few large blocks cuts it (main's ask); (b) the program buffer's readiness wake (about one
+   a frame): a commit whose fence has already signalled could be taken at once, no `epoll` round;
+   (c) the sync file per frame (above).
+1b. **`partial_redraw`'s count** (main's ask): "expected at least 6 partial frames, saw 5" — one of
+   the six changes is drawn as a whole frame. The test should say which change and why (the third
+   move's arrows may damage over 60 % of the 800 × 480 output, which makes the region full by
+   design), then expect it or make the move smaller.
 2. **Dormant cards' titles** (shell's DS-59 source, `Placements::summary_title`; the coordinator's
    item after the marks encoder). Design reached, not built (only the raster request types are
    in, inert: `text::raster::{TitleReq, ShapedTitle}`, `RasterRequest::titles`,

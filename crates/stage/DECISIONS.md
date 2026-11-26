@@ -3013,6 +3013,71 @@ differently from what it says; **interim** something that stands in until a late
     frame. After the first frames every frame took the fast path (710–715 replays a 10 s run;
     recorded 3 times headless, 9 nested: 3 swapchain images × 3 buffers).
 
+- **DR-59 — Wake coalescing: the Stage is the one reader of the nested host's parent connection,
+  the present thread wakes it only when it awaits an image, and the watchdog sleeps on deadlines**
+  (the coordinator's item 2 of round 7; main's one-off for shell's `host/nested.rs`,
+  `host/seat.rs` and `watchdog.rs`, widened to two default methods in `host/mod.rs` and the loop
+  in `stage/mod.rs`).
+  - **What was costly** (DR-58's binary, nested, a program at its own pace with a callback-only
+    commit after each buffer): per program frame the Stage was woken 8.8 times (the host 4.5), the
+    tap thread 2.0, the seat thread 2.0, the present thread 1.0 and the watchdog 2.1. Every parent
+    event — a frame callback, presentation feedback, a buffer release, a pointer motion — woke
+    three readers of the one socket (the tap thread, the seat thread, the Stage through the
+    toolkit's descriptor) in libwayland's read rendezvous, and the tap's message woke the Stage
+    again; the present thread's `Acquired` woke the Stage every frame although it takes the image
+    only at its next frame; the watchdog woke with each turn's first unit and 10 ms later.
+  - **One reader.** Before the Stage blocks (`Host::before_block`) the nested host dispatches the
+    tap's and the seat's queues on the Stage's thread: events another reader queued meanwhile (Mesa's
+    WSI reads the socket in a present thread when it waits for a free image) are handled at once,
+    without blocking. Otherwise it takes the connection's read guard (`WaylandTap::prepare_read`)
+    for the wait alone. When the Stage wakes (`Host::after_wake`, the bit of each host source that
+    was readable) it reads the socket if its bit is set and drops the guard otherwise; `poll`
+    dispatches the two queues and pumps the toolkit, whose events came through the same read. The
+    guard is held only inside `epoll_wait` (level-triggered on the socket) and nothing calls
+    libwayland while it is held, so a present thread's `read_events` waits at most for the
+    Stage's wake: while the guard is held no read completes elsewhere, so what made the socket
+    readable is still there when the Stage reads. The toolkit's own descriptor left the Stage's
+    `epoll`; the tap and seat threads are gone (`SeatReader::dispatch`, `WaylandTap::dispatch`).
+  - **The present thread's image.** `Acquired` goes into its ring without a wake. `acquire` takes
+    it; an output that finds none is marked `awaiting` and arms the Stage's present wake (looked
+    at again after arming), which the next acquisition fires; a refused frame, a new swapchain
+    and a lost surface fire it always. ("Queued only on failure" was already so.)
+  - **The watchdog's deadlines.** The Stage arms a timer (`watchdog::Deadline`, a timerfd) when its
+    loop wakes from a blocking wait, at now + 4 ms, and disarms it before it blocks again. The
+    watchdog polls those timers and the eventfd its other heartbeats wake (Content's, as before),
+    with a timed wait to a running unit's beginning + its limit once a deadline has passed, and
+    every 10 ms while a unit is over its limit. A turn that ends in time costs the watchdog
+    nothing; the Stage pays two `timerfd_settime` calls per blocking turn.
+  - **Kept:** the frame fence's wake (DR-51's lead needs the submit-to-fence time).
+  - **Proof of no stall** (main's condition; `measure.sh programs-wakes`, 26 November 10:34–10:42,
+    **quiet**; nested, a window in Niri; 30 s of continuous frames — the canvas panned — beside a
+    program at its own pace, with 500 parent events a second on the tap's queue (`--parent-noise`,
+    a `wl_display.sync` each: stand-ins for pointer motion, which this machine's live session
+    cannot be given without moving the owner's pointer); `bins/stage-proof-dr58` against `-dr59`,
+    clean snapshots of 8b58a030 and 97fa495f; three runs each, interleaved, median [range];
+    `measure/wakes59-1126/`): the present thread's acquisitions p50 7 µs → 7, p99 52 [50–57] →
+    59 [50–62], max 80 [77–131] → 111 [99–149] µs; canvas frames on time 100 % → 100 %, longest
+    run of misses 0 [0–1] → 0; program 60.0 fps both, commit to shown p50 41.5 → 41.6 ms.
+  - **Measured** (the same hold; `--lean`; per program frame of a program with a callback-only
+    commit after each buffer, the canvas idle; `python3 crates/stage/scripts/wakes.py`):
+
+    | Nested, per program frame | DR-58 | DR-59 |
+    | --- | --- | --- |
+    | Stage turns woken (by the host) | 8.6 (4.4) | 6.9 (2.4) |
+    | tap / seat / present / watchdog wake-ups | 2.0 / 2.0 / 1.0 / 2.1 | — / — / 1.0 / 0 |
+    | readers' wake-ups per parent event | 3.47 | 0.99 |
+    | Stage CPU ms | 0.380 [0.369–0.405] | 0.409 [0.378–0.424] |
+    | Stage, present, tap and seat CPU ms | 0.665 [0.630–0.695] | 0.576 [0.511–0.579] |
+    | with 500 parent events a second: readers' wake-ups per event; the four threads' CPU ms | 2.98; 1.267 | 1.02; 0.886 |
+
+    The Stage's own CPU rises by what the tap and seat threads did (reading and dispatching); the
+    threads together fall 13 % (30 % with parent events at 500 Hz), and the wake-ups of Lince's
+    threads per program frame halve (about 15.7 → 7.9). Headless only the watchdog changes (2.1
+    wake-ups a frame → 0; the Stage's CPU 0.288 → 0.289 ms: two `timerfd_settime` calls a turn
+    instead of the watchdog's unpark). What still wakes the Stage nested, about once a frame each:
+    the latch timer, the frame's fence, the program buffer's readiness, the program's commit and
+    the parent's two events (the frame callback and the presentation feedback).
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

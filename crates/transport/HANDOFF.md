@@ -108,9 +108,12 @@ checked. Then, in order (agreed with `main`):
    History) in `crates/next/src/adapter/boards.rs`: field ids 36–45 are in the catalogue
    (`crates/next/src/fields.rs`, agreed with `main`); `boards::answered` still closes them with
    "not answered yet". Also `revise_definition` carrying the revision the user read.
-3. **The peer endpoint at rest**: its local discovery (mDNS, cadence 700 ms) is what wakes the
-   Cell at rest (figures in "Round 4"); options for the owner: a slower cadence while nothing is
-   being paired, or local discovery on only while pairing (the product's `local_until`).
+3. **The peer endpoint at rest**: with local discovery off (the development Cell's setting has
+   expired) the whole Cell rests at 1.3–1.4 wake-ups a second. Measure mDNS on: give the idle
+   test's `LINCE_IDLE_LOCAL` a value that forces it on (`Wire::set_local_discovery(true)`) and
+   run `measure-idle.sh` with it; its cadence is 700 ms. If it costs much, options for the owner:
+   a slower cadence while nothing is being paired, or local discovery on only while pairing (the
+   product's `local_until`). Then lince-next's whole process at rest with the Program.
 4. Storing the history measurement with a document's snapshot would remove most of the first
    read's remaining 8–10 ms (DECISIONS-BUS D1.4).
 5. The Stage's grants kept across restarts (`Grant::kept`): store them when the Stage's picker
@@ -129,6 +132,13 @@ field ids 36–54). Decisions: DECISIONS-BUS "File grants and saving files", "Co
 allowlisted actions", "Sand packages and the ontology's lists", and "The Cell at rest" (the
 round-4 figures at its end).
 
+- **The Cell at rest, measured** (DECISIONS-BUS "The Cell at rest, continued"): 20.4–20.9
+  wake-ups a second before the gate, **1.3–1.4 after** (no statement, 0.3 ms CPU a second;
+  target under 5). Local discovery is off in the development Cell (expired setting), so the
+  bound endpoint and everything else share the 1.4; mDNS when on is not measured yet.
+  Re-measure: build `test -p lince-cell --test idle --no-run`, copy the binary out of the target
+  directory, then `crates/cell/scripts/measure-idle.sh <out> name=<binary>[:ENV=VALUE,…]…`
+  inside the development shell (it takes and releases the lock itself).
 - **The sync runner gate** (`cell::sync_runner`): its pass is gated on `Engine::social_has_work`
   like every peer worker; with nobody to sync with it waits for a change (at most
   `pace::IDLE_CEILING`). The loop is generic over the pass (`sync_runner::run`), so its rests

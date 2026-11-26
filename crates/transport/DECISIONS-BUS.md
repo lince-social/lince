@@ -492,6 +492,41 @@ pickup, gossip, saved searches, transfers, blob copies, plugin sync).
    (the peer endpoint's). The target is under 5 wake-ups a second: the sync runner can wait for a
    change when the Cell has no peers (the same gate), next.
 
+## The Cell at rest, continued: the sync runner (26 November)
+
+5. **The sync runner waits for a change when the Cell has nobody to sync with** (6d696620).
+   Its pass (`Wire::sync_once`) is gated on `Engine::social_has_work`, the gate of every peer
+   worker. Each step of a pass is a no-op without social or peer state: group membership needs
+   participants, introductions and catch-up need contacts, sibling pulls, own mail and the
+   sealing key need a roster, the mailbox sweep needs mailbox rows, the op-log prune's floor is
+   the contacts' acknowledgements (none: nothing pruned), and stale-document compaction only
+   finds operations imported from peers (local writes compact inline). So the pass is skipped,
+   not reduced, and the runner rests until a change or a fact (at most `pace::IDLE_CEILING`);
+   whatever gives it peers announces a change (a contact added, a device paired, a message
+   received). With peers its interval and passes are as before. The hourly roster renewal still
+   runs, within 5 minutes of due.
+6. **Measured** (`crates/cell/scripts/measure-idle.sh`, under the lock after a 341 s quiet
+   wait, 26 November 01:55–02:02; ambient: load 4.2 → 0.5, GPU busy 12 % → 4 %, mean 2.5 → 1.5
+   GHz, package 51–57 °C; a copy of the development Cell, `LINCE_DISCOVERY_INTERNET=0`, 15 s
+   settle, 20 s window, round robin, three runs each; `target/next-backend/measure/backend-idle-r4`):
+
+   | Variant | Wake-ups/s (backend · sqlx) | CPU ms/s | Statements/s |
+   | --- | --- | --- | --- |
+   | Before (round 3's binary, no gate) | 20.5, 20.4, 20.9 (13.4–13.9 · 6.9–7.0) | 2.76, 1.68, 1.11 | 2.25 |
+   | Gated | **1.4, 1.3, 1.4** (1.3–1.4 · 0.0) | 0.28, 0.27, 0.30 | 0.00 |
+   | Gated, local discovery forced off | 1.4, 1.4, 1.4 (1.3 · 0.0) | 0.30, 0.30, 0.32 | 0.00 |
+   | Gated, no endpoint (node key unreadable) | 4.4, 4.7, 4.5 (2.7–3.0 · 1.6) | 0.64, 0.73, 0.49 | 0.55 |
+
+   The target (under 5 a second) is met: 1.3–1.4 wake-ups a second, no statement, 0.3 ms of CPU
+   a second. **The peer endpoint's share:** local discovery is *off* in the development Cell
+   (its setting has expired: the wire reports `local_discovery: false` in every run), so no mDNS
+   ran; the bound endpoint (`Reach::Local`) and everything else together cost the 1.3–1.4
+   wake-ups. Without an endpoint the Cell costs *more* (4.5): the wire supervisor retries an
+   unbound wire every 30 s by design (`wire_supervisor`), and each retry reads the settings and
+   the node key — a Cell whose wire failed, not one at rest. Not measured: mDNS when it is on
+   (its cadence is 700 ms, at least ~1.4 queries a second plus answers); the idle test's
+   `LINCE_IDLE_LOCAL` turns it off only, a value that forces it on is a next step.
+
 ## File grants and saving files (26 November)
 
 `05u` #40 (adopted 25 November): no component names a path of the machine. `engine::file_grants`.

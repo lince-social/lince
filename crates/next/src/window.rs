@@ -1070,6 +1070,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let first_shown = start_outputs.first().and_then(|(_, w)| *w).unwrap_or(canvas);
     let start_shown = first_shown == canvas;
     let castles_dir = config.data_dir.clone();
+    let lesson_dir = config.data_dir.clone();
     // A terminal's program sees the Stage's compositor, so that windows it opens open inside Lince;
     // its threads are normal (`05n` §7).
     let term_env: Vec<(String, String)> = started.socket.iter().map(|s| ("WAYLAND_DISPLAY".to_string(), s.clone())).collect();
@@ -1183,6 +1184,14 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
                 sessions.close("shell");
             }
         }), Some(rest));
+        // The lesson engine (P-50): the handbook and the saved progress read on its worker, which
+        // then writes the progress; file work never competes with the frontend (`05n` §7).
+        let lower_lessons: Box<dyn FnOnce() + Send> = Box::new(move || {
+            if let Some(plan) = plan {
+                let _ = plan.apply(crate::priority::Class::Lowered);
+            }
+        });
+        crate::lesson::install(&mut c.w, &workspace_tools, adder.clone(), crate::lesson::Source::External, &lesson_dir, lower_lessons);
         if let Some(item) = echo_item {
             // One editable field bound to a Record's title (`05o`: local echo): the relation
             // view's first result row, once it has rows.

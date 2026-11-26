@@ -26,6 +26,7 @@
 //! | [`grants`] | File grants by gesture: minted off the Stage thread, answered through it |
 //! | [`folders`] | The folder listing behind the interface's file picker |
 //! | [`priority`] | Thread priorities: the frontend above the backend |
+//! | [`lesson`] | The lesson engine: the handbook's lessons on the practice workspace |
 
 #![forbid(unsafe_code)]
 // The window's run record is one `serde_json::json!` literal, deeper than the default allows.
@@ -47,6 +48,7 @@ mod fixtures;
 mod folders;
 mod grants;
 mod headless;
+mod lesson;
 mod licences;
 mod mirror;
 mod overview;
@@ -64,6 +66,26 @@ use std::os::unix::process::CommandExt;
 use std::process::ExitCode;
 
 use config::Command;
+
+/// The handbook's source for this run (P-51): `LINCE_CONTENT` as inherited when it is usable
+/// (empty, or a local path outside the owner's Lince directory `owner`), else the repository's
+/// handbook, else none.
+fn content_source(owner: Option<&std::path::Path>) -> String {
+    if let Ok(v) = std::env::var("LINCE_CONTENT") {
+        match lesson::check_content(&v, owner) {
+            Ok(()) => return v,
+            Err(e) => eprintln!("lince-next: {e}; the repository's handbook is used instead"),
+        }
+    }
+    let repo = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/trails"));
+    match repo.canonicalize() {
+        Ok(p) if p.join("Lince.lingua").is_file() => {
+            let s = p.to_string_lossy().into_owned();
+            if lesson::check_content(&s, owner).is_ok() { s } else { String::new() }
+        }
+        _ => String::new(),
+    }
+}
 
 fn fail(message: impl std::fmt::Display) -> ExitCode {
     eprintln!("lince-next: {message}");
@@ -83,18 +105,20 @@ fn main() -> ExitCode {
         println!("{}", config::USAGE);
         return ExitCode::SUCCESS;
     }
-    // The development Cell stays off relays and LAN discovery. Its discovery setting is read from
-    // the environment, which may only be changed before any thread exists: restart once with it.
+    // Where the owner's Lince keeps its data: a path, computed before the override, never opened.
+    let owner = utils::config::lince_data_dir();
+    // The development Cell stays off relays and LAN discovery, and the handbook comes from the
+    // repository unless a usable one is named (P-51). Both are read from the environment, which may
+    // only be changed before any thread exists: restart once with them.
     if std::env::var("LINCE_DISCOVERY_INTERNET").as_deref() != Ok("0") {
         let exe = match std::env::current_exe() {
             Ok(exe) => exe,
             Err(e) => return fail(format!("cannot find this program to restart it: {e}")),
         };
-        let error = std::process::Command::new(exe).args(&args).env("LINCE_DISCOVERY_INTERNET", "0").exec();
+        let content = content_source(owner.as_deref());
+        let error = std::process::Command::new(exe).args(&args).env("LINCE_DISCOVERY_INTERNET", "0").env("LINCE_CONTENT", content).exec();
         return fail(format!("could not restart with networking off: {error}"));
     }
-    // Where the owner's Lince keeps its data: a path, computed before the override, never opened.
-    let owner = utils::config::lince_data_dir();
     if let Err(e) = config::check_separate(&config.data_dir, owner.as_deref()) {
         return fail(e);
     }
@@ -106,6 +130,10 @@ fn main() -> ExitCode {
     }
     if utils::config::lince_data_dir().as_deref() != Some(config.cell_dir().as_path()) {
         return fail("the data directory override did not take");
+    }
+    // The handbook's library keeps its catalogue in the development data directory (P-51).
+    if let Err(e) = lesson::set_up_source(config.data_dir.join("content-library"), owner.as_deref()) {
+        eprintln!("lince-next: no lessons in this run: {e}");
     }
     // The backend's warnings on standard error, as today's program shows them.
     let _ = utils::logging::init();

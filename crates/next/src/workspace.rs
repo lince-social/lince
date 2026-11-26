@@ -30,6 +30,9 @@ use crate::adding::Adder;
 
 /// The workspace setting that marks a workspace trashed: when, in Unix ms.
 pub const TRASHED: &str = "workspace.trashed";
+/// The time a discarded workspace is marked trashed at (a lesson's practice workspace, P-50): past
+/// any retention, so it is purged at the next start, and listed nowhere meanwhile.
+pub const DISCARDED: i64 = 0;
 /// How long the default elements' toolbar stays after the pointer leaves the corner mark.
 const REVEAL_MS: u32 = 1000;
 /// A day in ms.
@@ -290,14 +293,15 @@ impl Feed {
             .collect()
     }
 
-    /// The trash: each trashed workspace with the days left before it is purged, rounded up.
+    /// The trash: each trashed workspace with the days left before it is purged, rounded up; a
+    /// discarded one is not listed.
     pub fn trash(&self, now_ms: i64) -> Vec<TrashRow> {
         let keep = i64::from(self.settings.retention_days) * DAY_MS;
         self.workspaces
             .iter()
             .enumerate()
             .filter_map(|(i, w)| {
-                let left = keep - (now_ms - w.trashed?);
+                let left = keep - (now_ms - w.trashed.filter(|&t| t != DISCARDED)?);
                 Some(TrashRow { id: i as u32, name: w.name.clone(), days_left: ((left.max(0) + DAY_MS - 1) / DAY_MS) as u32 })
             })
             .collect()
@@ -318,20 +322,9 @@ impl Feed {
                 w.name = Arc::from(name.as_str());
                 Some(vec![SceneOp::SetWorkspace { pid: w.pid, value: WorkspaceValue::Name(Text::from(name.as_str())) }])
             }
-            // A new workspace with its default elements (P-31), in one batch. The Stage holds at most
-            // `MAX_PLACED` saved workspaces, trashed ones counted.
             Op::CreateWorkspace => {
-                if self.workspaces.len() >= crate::spaces::MAX_PLACED {
-                    return None;
-                }
                 let name = self.new_name();
-                let pid = Pid::generate();
-                let order = self.workspaces.len() as i32;
-                let mut ops = vec![SceneOp::AddWorkspace(Box::new(NewWorkspace { workspace: SavedWorkspace::new(pid, &name, order), settings: Vec::new() }))];
-                ops.extend(crate::elements::seed_ops(pid));
-                let made = scene_of(&ops);
-                self.workspaces.push(Saved::of(&made, made.workspaces.get(&pid)?));
-                Some(ops)
+                self.create(&name).map(|(_, ops)| ops)
             }
             // The shown workspace may go too: another is shown first (the caller's). The last one
             // not in the trash stays.
@@ -349,6 +342,29 @@ impl Feed {
             Op::Set(s) => self.set(s),
             _ => None,
         }
+    }
+
+    /// A new workspace named `name` with its default elements (P-31): its pid and its operations, one
+    /// batch. The Stage holds at most `MAX_PLACED` saved workspaces, trashed ones counted.
+    pub fn create(&mut self, name: &str) -> Option<(Pid, Vec<SceneOp>)> {
+        if self.workspaces.len() >= crate::spaces::MAX_PLACED {
+            return None;
+        }
+        let pid = Pid::generate();
+        let order = self.workspaces.len() as i32;
+        let mut ops = vec![SceneOp::AddWorkspace(Box::new(NewWorkspace { workspace: SavedWorkspace::new(pid, name, order), settings: Vec::new() }))];
+        ops.extend(crate::elements::seed_ops(pid));
+        let made = scene_of(&ops);
+        self.workspaces.push(Saved::of(&made, made.workspaces.get(&pid)?));
+        Some((pid, ops))
+    }
+
+    /// Workspace `pid` trashed for good (P-50): marked [`DISCARDED`], out of the list and the trash
+    /// at once, purged at the next start. `None` when it is not a saved workspace out of the trash.
+    pub fn discard(&mut self, pid: Pid) -> Option<Vec<SceneOp>> {
+        let w = self.workspaces.iter_mut().find(|w| w.pid == pid && w.trashed.is_none())?;
+        w.trashed = Some(DISCARDED);
+        Some(vec![SceneOp::Setting { pid, key: Text::from(TRASHED), value: Some(Value::Int(DISCARDED)) }])
     }
 
     /// A setting's new value: the settings and the scene operation that saves it.
@@ -450,6 +466,98 @@ impl Items {
 pub struct Shared {
     feed: RefCell<Feed>,
     tools: Workspace,
+    adder: Adder,
+}
+
+/// The saved workspace the first output's canvas shows.
+pub fn active(w: &World) -> Option<Pid> {
+    w.ext::<Shared>().map(|sh| sh.feed.borrow().active)
+}
+
+/// Shows saved workspace `pid` on the first output's canvas, if the Stage holds it out of the
+/// trash (the feed follows `WorkspaceShown`).
+pub fn show(w: &World, pid: Pid) {
+    let Some(sh) = w.ext::<Shared>() else { return };
+    let held = sh.feed.borrow().workspaces.iter().any(|x| x.pid == pid && x.trashed.is_none() && x.stage.is_some());
+    if held {
+        sh.adder.show(pid, None);
+    }
+}
+
+/// What runs on the Content thread once the Stage placed a created workspace: its Stage workspace,
+/// `None` when the Stage holds no more.
+pub type Created = Box<dyn FnOnce(&mut World, Option<u8>) + Send>;
+
+/// A new saved workspace named `name` with its default elements, saved as one batch of the
+/// Program's range and placed by the Stage (shown by `then`'s choice, once placed). Its pid, `None`
+/// when no more can be kept (`MAX_PLACED`).
+pub fn create(w: &mut World, name: &str, then: Created) -> Option<Pid> {
+    let sh = w.ext::<Shared>()?;
+    let made = sh.feed.borrow_mut().create(name);
+    let Some((pid, ops)) = made else {
+        w.notices.push(Arc::from(format!("At most {} workspaces can be kept.", crate::spaces::MAX_PLACED)));
+        return None;
+    };
+    place_created(w, &sh.adder, ops, then);
+    set_workspaces(w, &sh);
+    Some(pid)
+}
+
+/// Saved workspace `pid` trashed for good (a lesson's discarded practice workspace, P-50): saved,
+/// out of the Stage's order and the panel's lists at once, purged at the next start.
+pub fn discard(w: &mut World, pid: Pid) {
+    let Some(sh) = w.ext::<Shared>() else { return };
+    let ops = sh.feed.borrow_mut().discard(pid);
+    if let Some(ops) = ops {
+        sh.adder.save(ops);
+        sh.adder.order(sh.feed.borrow().order());
+        set_workspaces(w, &sh);
+    }
+}
+
+/// Sets the palette's desktop commands: the command table's, then the lessons' pages (the interim
+/// `/help/practice/<page>`, P-50).
+pub fn set_commands(w: &mut World) {
+    let Some(sh) = w.ext::<Shared>() else { return };
+    let mut rows = {
+        let f = sh.feed.borrow();
+        crate::commands::rows(&f.table, &f.bindings)
+    };
+    rows.extend(crate::lesson::rows(w).iter().cloned());
+    w.set(sh.tools.model().commands, rows);
+}
+
+/// Saves the operations of a workspace the feed just created and has the Stage place it; then, on
+/// this thread, the feed learns its Stage workspace and the Stage the new order, and `then` runs
+/// (with `None` when the Stage holds no more: the feed forgets it).
+fn place_created(w: &mut World, adder: &Adder, ops: Vec<SceneOp>, then: Created) {
+    let Some(load) = Feed::load_of(&ops) else { return };
+    let (pid, a) = (load.pid, adder.clone());
+    adder.create(
+        load,
+        ops,
+        w.poster(),
+        Box::new(move |w: &mut World, p: Option<crate::spaces::Placed>| {
+            let stage = p.as_ref().map(|p| p.stage);
+            match p {
+                Some(p) => {
+                    placed(w, p);
+                    if let Some(sh) = w.ext::<Shared>() {
+                        a.order(sh.feed.borrow().order());
+                        set_workspaces(w, &sh);
+                    }
+                }
+                None => {
+                    if let Some(sh) = w.ext::<Shared>() {
+                        sh.feed.borrow_mut().workspaces.retain(|w| w.pid != pid);
+                        set_workspaces(w, &sh);
+                    }
+                    w.notices.push(Arc::from(format!("At most {} workspaces can be kept.", crate::spaces::MAX_PLACED)));
+                }
+            }
+            then(w, stage);
+        }),
+    );
 }
 
 /// Sets the panel's workspace signals from the feed: the list, the trash, the settings.
@@ -529,12 +637,12 @@ pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc
     w.set(m.command_table, feed.table.clone());
     w.set(m.licences, crate::licences::list());
     w.set(m.bindings, feed.bindings.clone());
-    w.set(m.commands, crate::commands::rows(&feed.table, &feed.bindings));
     if let Some(e) = &feed.bindings_error {
         w.notices.push(e.clone());
     }
-    let shared = Rc::new(Shared { feed: RefCell::new(feed), tools: tools.clone() });
+    let shared = Rc::new(Shared { feed: RefCell::new(feed), tools: tools.clone(), adder: adder.clone() });
     w.set_ext(shared.clone());
+    set_commands(w);
     // What each output's canvas shows, whoever switched it (the panel follows the first output's).
     let (sh, a) = (shared.clone(), adder.clone());
     w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| {
@@ -568,6 +676,8 @@ pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc
                 s.settings_error = None;
                 w.set(m.settings, s);
             }
+            // The lesson engine (P-50).
+            Op::Tutorial(t) => crate::lesson::tutorial(w, t),
             op => {
                 // Trashing the shown workspace shows its neighbour first; restoring one the Stage
                 // does not hold yet places it.
@@ -601,36 +711,29 @@ pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc
                     // Saved and placed by the Stage in one job, then shown (Elements' spec).
                     Op::CreateWorkspace => {
                         let Some(load) = Feed::load_of(&ops) else { return };
-                        let (pid, order, a) = (load.pid, shared.feed.borrow().order(), adder.clone());
-                        adder.create(
-                            load,
+                        let (pid, a) = (load.pid, adder.clone());
+                        place_created(
+                            w,
+                            &adder,
                             ops,
-                            w.poster(),
-                            Box::new(move |w: &mut World, p: Option<crate::spaces::Placed>| match p {
-                                Some(p) => {
-                                    placed(w, p);
-                                    a.order(order);
+                            Box::new(move |_w: &mut World, stage: Option<u8>| {
+                                if stage.is_some() {
                                     a.show(pid, None);
-                                    if let Some(sh) = w.ext::<Shared>() {
-                                        set_workspaces(w, &sh);
-                                    }
-                                }
-                                None => {
-                                    if let Some(sh) = w.ext::<Shared>() {
-                                        sh.feed.borrow_mut().workspaces.retain(|w| w.pid != pid);
-                                        set_workspaces(w, &sh);
-                                    }
-                                    w.notices.push(Arc::from(format!("At most {} workspaces can be kept.", crate::spaces::MAX_PLACED)));
                                 }
                             }),
                         );
                     }
-                    Op::TrashWorkspace(_) => {
+                    Op::TrashWorkspace(id) => {
                         adder.save(ops);
                         if let Some(next) = neighbour.filter(|_| active) {
                             adder.show(next, None);
                         }
                         adder.order(shared.feed.borrow().order());
+                        // A lesson's practice workspace trashed this way ends the lesson (TU34).
+                        let pid = shared.feed.borrow().workspaces.get(id as usize).map(|w| w.pid);
+                        if let Some(pid) = pid {
+                            crate::lesson::trashed(w, pid);
+                        }
                     }
                     Op::RestoreWorkspace(id) => {
                         adder.save(ops);
@@ -668,8 +771,13 @@ pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc
     })
 }
 
-/// A command from the palette, as its binding would run it.
+/// A command from the palette, as its binding would run it; the interim `/help/practice/<page>`
+/// starts that page's lesson (P-50).
 fn run_command(w: &mut World, tools: &Workspace, items: Items, path: &str) {
+    if let Some(page) = path.strip_prefix(crate::lesson::PATH) {
+        crate::lesson::start(w, page, lince_practice::practice::Mode::Free);
+        return;
+    }
     let Some(id) = crate::commands::id_of(path) else { return };
     if let Some(cmd) = crate::commands::stage_command(id) {
         w.stage_command(cmd);
@@ -710,9 +818,8 @@ fn save_bindings(w: &mut World, shared: &Shared, b: Bindings, adder: Adder) {
             match written {
                 Ok(()) => {
                     let m = sh.tools.model();
-                    let rows = crate::commands::rows(&table, &b);
                     sh.feed.borrow_mut().bindings = b.clone();
-                    w.set(m.commands, rows);
+                    set_commands(w);
                     w.set(m.bindings, b);
                 }
                 Err(e) => w.notices.push(Arc::from(format!("The shortcuts could not be saved: {e}"))),

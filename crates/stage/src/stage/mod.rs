@@ -1873,8 +1873,18 @@ impl<H: Host> Stage<H> {
                 self.push_hit_map(upd.item, map, txn.turn);
             }
             self.note_image_chunks(upd.item, &upd.chunks);
+            // The text of the chunks replaced in place is ensured once, after all of the update's
+            // patches; a list rebuild ensures the text of every item it shows (DR-49).
+            let (mut rebuilt, mut summary, mut slots) = (false, false, Vec::new());
             for patch in upd.chunks {
-                self.apply_chunk_patch(upd.item, row, patch);
+                match self.apply_chunk_patch(upd.item, row, patch) {
+                    Some(TextPatched::Summary) => summary = true,
+                    Some(TextPatched::Chunk(slot)) => slots.push(slot),
+                    None => rebuilt = true,
+                }
+            }
+            if !rebuilt && (summary || !slots.is_empty()) {
+                self.ensure_text(upd.item, TextScope::Patched { summary, slots: &slots });
             }
             if let Some(n) = natural {
                 // A card that grows makes its line taller (`05y`).
@@ -1897,15 +1907,20 @@ impl<H: Host> Stage<H> {
         self.links.free_tx.send(FreeMsg::Txn(txn));
     }
 
-    fn apply_chunk_patch(&mut self, item_id: ItemId, row: Row, patch: ChunkPatch) {
+    /// Applies one chunk patch. Returns the chunk replaced in place, whose glyphs the caller
+    /// ensures with the rest of the update's (DR-49); `None` when the lists that show the item are
+    /// rebuilt instead.
+    fn apply_chunk_patch(&mut self, item_id: ItemId, row: Row, patch: ChunkPatch) -> Option<TextPatched> {
         let wsi = self.shell.placements.workspace[row as usize] as usize;
         let item = &mut self.items[item_id as usize];
         let (new_bounds, old_bounds);
         // (old chunk, whether the draw lists must be rebuilt)
         let mut old: Option<Chunk> = None;
         let rebuild;
+        let patched;
         match patch {
             ChunkPatch::Summary { range, bounds, flags, glyph_uses } => {
+                patched = TextPatched::Summary;
                 let new = Chunk { range, kind: ChunkKind::Prims, bounds, flags, glyph_uses, generation: item.serial as u32 + 1 };
                 new_bounds = bounds;
                 old = item.summary_chunk.replace(new);
@@ -1927,6 +1942,7 @@ impl<H: Host> Stage<H> {
                 rebuild = !patched_all;
             }
             ChunkPatch::Replace { slot, range, bounds, flags, glyph_uses } => {
+                patched = TextPatched::Chunk(slot);
                 new_bounds = bounds;
                 let generation = item.serial as u32 + 1;
                 match item.chunks.get_mut(slot as usize) {
@@ -1951,6 +1967,7 @@ impl<H: Host> Stage<H> {
                 }
             }
             ChunkPatch::Insert { at, range, bounds, flags, glyph_uses } => {
+                patched = TextPatched::Chunk(at);
                 new_bounds = bounds;
                 old_bounds = None;
                 let at = (at as usize).min(item.chunks.len());
@@ -1958,6 +1975,7 @@ impl<H: Host> Stage<H> {
                 rebuild = true;
             }
             ChunkPatch::Remove { slot } => {
+                patched = TextPatched::Chunk(slot);
                 new_bounds = crate::geom::Rect::EMPTY;
                 if (slot as usize) < item.chunks.len() {
                     old = Some(item.chunks.remove(slot as usize));
@@ -1973,21 +1991,27 @@ impl<H: Host> Stage<H> {
                     self.shell.views[v as usize].list_dirty = true;
                 }
             }
-        } else {
-            // The patched chunk may use glyphs its raster set lacks.
-            self.ensure_item_text(item_id);
         }
         let bounds = old_bounds.map_or(new_bounds, |o| o.union(&new_bounds));
         self.damage_row(row, &bounds);
         if let Some(c) = old {
             self.retire_to_content(FreeMsg::Chunk { range: c.range, glyph_uses: c.glyph_uses });
         }
+        // The patched chunk may use glyphs its raster set lacks.
+        (!rebuild).then_some(patched)
     }
 
     /// C6.5 `ensure_text` for one item, in every view that shows it: the exact sets of its
     /// resting text; the ladder sets of text that scales or glides (or of all text, when the
     /// ladder path is forced for measurement); and a wait for glyphs whose curves are not built.
     pub(crate) fn ensure_item_text(&mut self, item_id: ItemId) {
+        self.ensure_text(item_id, TextScope::All);
+    }
+
+    /// [`Stage::ensure_item_text`] for the chunks `scope` names: all of the item's, or the ones a
+    /// transaction replaced in place, whose glyphs are the only new ones (DR-49). O(the glyphs of
+    /// those chunks × the views that show the item).
+    fn ensure_text(&mut self, item_id: ItemId, scope: TextScope<'_>) {
         use crate::scene::types::view_flags;
         let item = &self.items[item_id as usize];
         let row = item.row;
@@ -1998,18 +2022,29 @@ impl<H: Host> Stage<H> {
         let force_ladder = self.cfg.text_mode == TextMode::Ladder;
         let gliding = self.shell.placements.motion_flags[row as usize] & (root_flags::GLIDE | root_flags::SCALING) != 0;
         let item_scale = self.shell.placements.resolved[row as usize].scale;
+        // The chunks looked at: every one, or those named, in order.
+        let (summary, slots) = match scope {
+            TextScope::All => (true, None),
+            TextScope::Patched { summary, slots } => (summary, Some(slots)),
+        };
+        let count = slots.map_or(item.chunks.len(), <[u32]>::len);
+        let uses_of = |i: usize| match slots {
+            None => item.chunks[i].glyph_uses.as_ref(),
+            Some(s) => item.chunks.get(s[i] as usize).and_then(|c| c.glyph_uses.as_ref()),
+        };
+        let summary_uses = item.summary_chunk.as_ref().and_then(|c| c.glyph_uses.as_ref()).filter(|_| summary);
         for &v in &ws.shown_by {
             let view = &self.shell.views[v as usize];
             let view_moving = view.gpu_flags & view_flags::SCALING != 0 || (view.gpu_flags & view_flags::MOVING != 0 && view.camera.rot != 0.0);
             // Labels of the Summary level rest at px_per_logical; Live text at the view's scale.
-            if let Some(uses) = item.summary_chunk.as_ref().and_then(|c| c.glyph_uses.as_ref()) {
+            if let Some(uses) = summary_uses {
                 self.text.ensure(view.label_ctx, uses, row, &mut self.tables.exact_base, &mut self.tables.raster_entries, &mut self.raster_scratch);
                 if gliding || force_ladder {
                     self.text.ensure_ladder(view.px_per_logical, uses, row, &mut self.tables.ladder_base, &mut self.tables.raster_entries, &mut self.raster_scratch);
                 }
             }
-            for c in &item.chunks {
-                let Some(uses) = c.glyph_uses.as_ref() else {
+            for i in 0..count {
+                let Some(uses) = uses_of(i) else {
                     continue;
                 };
                 if view.exact_ctx != crate::scene::types::NONE {
@@ -2022,7 +2057,7 @@ impl<H: Host> Stage<H> {
             }
         }
         // Glyphs whose curves have not landed: this placement is redrawn when they do.
-        let waits = item.summary_chunk.iter().chain(item.chunks.iter()).filter_map(|c| c.glyph_uses.as_ref()).any(|u| u.iter().any(|(_, slots)| slots.iter().any(|&s| !self.text.has_curves(s))));
+        let waits = summary_uses.into_iter().chain((0..count).filter_map(uses_of)).any(|u| u.iter().any(|(_, slots)| slots.iter().any(|&s| !self.text.has_curves(s))));
         if waits {
             self.text.wait_for_curves(row);
         }
@@ -2191,4 +2226,20 @@ mod tests {
         // Time before the start does not move the camera backwards.
         assert_eq!(s.at(0), 100.0);
     }
+}
+
+/// What one chunk patch replaced in place, for the text ensure after its update (DR-49).
+#[derive(Clone, Copy, Debug)]
+enum TextPatched {
+    Summary,
+    Chunk(u32),
+}
+
+/// Which of an item's chunks the text ensure looks at (C6.5).
+#[derive(Clone, Copy, Debug)]
+enum TextScope<'a> {
+    /// All of them and the Summary chunk: a list rebuild, a zoom bucket, a glide.
+    All,
+    /// Those a transaction replaced in place (DR-49): their glyphs are the only new ones.
+    Patched { summary: bool, slots: &'a [u32] },
 }

@@ -2501,6 +2501,37 @@ differently from what it says; **interim** something that stands in until a late
   - Tests: `outputs_null` (two outputs at 1 and 1.5 showing one workspace: both, then A alone,
     then none with the scale kept, then B alone; nothing told for a pan within them).
 
+- **DR-49 — A transaction ensures the text of the chunks it replaced, once per item update**
+  (C6.5 "O(visible text chunks + missing glyphs)"; Content's finding on 26 November).
+  - **What was wrong.** `apply_chunk_patch` ran `ensure_item_text` for every chunk it replaced in
+    place. That walked all the item's chunks in every view that shows it, plus the curve-wait
+    scan over all their glyphs, so a transaction cost O(patches × the item's glyphs). A terminal
+    take of 60 row patches walked 60 lists 60 times, before Content's C-95.
+  - **Now.** `apply_chunk_patch` returns what it replaced in place: the Summary chunk or a slot,
+    or `None` when the lists that show the item are rebuilt. The update ensures once, after its
+    last patch, only those chunks (`ensure_text` with `TextScope::Patched`), and the curve-wait
+    scan covers the same chunks. A chunk that was not replaced has nothing new. An update that
+    rebuilds the lists ensures nothing itself, because `rebuild_list` ensures the text of every
+    visible item. `ensure_item_text` is `TextScope::All`, for list rebuilds, zoom buckets and
+    glides.
+  - **Measured** (26 November 04:51–04:57, the measuring lock, **quiet**, load 4.1 → 1.8;
+    `tests/text_ensure_null.rs`, release, null host at 240 Hz; Stage CPU µs per transaction,
+    three runs each, before and after round robin, each run the median of three; binaries
+    `bins/text-ensure-{before,after}` with their trees; `measure/ensure-1126/`):
+
+    | Transaction | Before | After |
+    | --- | --- | --- |
+    | Markdown, 40 paragraphs of 100 glyphs, 1 replaced | 14.1 [13.3–14.8] | 4.7 [4.6–4.7] |
+    | Markdown, 10 of the 40 replaced | 105.2 [104.7–106.1] | 9.1 [8.5–9.2] |
+    | Terminal take, 60 rows each listing its glyphs (before C-95) | 488.9 [485.6–523.6] | 24.5 [24.0–25.5] |
+    | Terminal take, 60 rows and one glyph chunk (C-95) | 37.9 [30.5–38.3] | 14.2 [14.1–14.3] (two runs) |
+
+    These were taken before DR-50, while a view's exact context was never set. The ensure then
+    did the curve-wait scan and the loops but no exact set checks. With DR-50 each ensured chunk
+    also costs its exact check per view, which keeps the gap.
+  - Tests: `text_ensure_null` (a document's in-place replacements applied whole, the Stage at
+    rest; the measurement, ignored).
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

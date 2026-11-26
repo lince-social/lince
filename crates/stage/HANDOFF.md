@@ -150,7 +150,7 @@ outside the Stage).
 `shaders/**`, `src/proof/**`, `src/bin/**`, `src/measure/**`, `scripts/**`, the `*_gpu` tests,
 `images_null`, `capture_null`, `held_null`, `explicit_sync_null`, `text_quiet_null`,
 `cursor_null`, `planes_null`, `spatial_null`. Shared files as above: exact-string edits only,
-commits through a private index (`07` §5). Decisions DR-1–DR-48 in [`DECISIONS.md`](DECISIONS.md).
+commits through a private index (`07` §5). Decisions DR-1–DR-49 in [`DECISIONS.md`](DECISIONS.md).
 
 **Priorities (the owner, 25 November evening):** 60 Hz only for now (not 120 Hz and above);
 programs' windows keep their native performance (`05-staged-plan.md`, "Programs' windows keep their
@@ -190,6 +190,7 @@ program-surface path, program windows in the suite at 60 Hz, then start-up and t
 | **Streams culled to the damage; an opaque window's damage held by the px it paints (DR-44):** in a damage-filtered frame the arrow and proxy streams draw only the instances whose boxes meet the damage (≤ 16 runs each); holes and an exact window's surface damage use the px a surface paints (`painted_box`), so a frame that changed only an opaque window draws its quad alone, the filter starting at the window | `scene/drawlist.rs` (`filter_culled`, `cull_runs`), `stage/compose.rs` (`painted_box`, `opaque_holes`, `record`), `stage/windows.rs` (`damage_in_window`) | New; unit tests, lavapipe (`partial_redraw` images equal, `program` scenarios), measured below |
 | **Programs' own cursor images (DR-46, DR-47):** a cursor surface's shared-memory buffer read at its commit; on a cursor plane as `CursorUpdate::Image` once per image, on a host without one through `Host::set_cursor_image`; the nested host shows it as winit's custom cursor; the hotspot in buffer px (the glue multiplies by the buffer scale) | `stage/windows.rs`, `surfaces.rs`; shell's `stage/input.rs`, `host/{mod,nested}.rs` and the glue's line under the coordinator's one-off | New; `cursor_null`, the nested host's unit tests; not yet seen in a nested run |
 | **The outputs that show a window and its preferred scale (DR-48):** `SurfaceEvent::WindowOutputs { window, outputs, scale_120 }` on a change, from each list rebuild (covered windows still count; the largest scale of those outputs; kept while on none); the glue sends enter/leave and the preferred scale | `stage/windows.rs` (`shown_in`, `tell_window_outputs`), `surfaces.rs`; the glue's arm in `crates/next/src/programs.rs` under the coordinator's one-off | New; `outputs_null`; D6's zoom bucket not built |
+| **Text ensured once per item update (DR-49):** a transaction ensures the text of the chunks it replaced in place, once, after the update's last patch; a rebuild leaves it to `rebuild_list` | shared `stage/mod.rs` (`apply_chunk_patch`, `ensure_text`, `TextScope`) | New; `text_ensure_null`; measured (below) |
 | **The parent's refresh count in nested feedback (DR-45):** `HostEvent::Presented { seq }` from the parent's `wp_presentation` (VSYNC only), given to programs as their sequence | `gpu/wsi.rs`, `stage/windows.rs` (`surfaces_shown`); shell's `host/{mod,nested}.rs`, `stage/{input,mod}.rs` under the coordinator's one-off | New; null suites; the Compositor's nested mpv check to rerun |
 
 ### Building, testing, measuring
@@ -235,6 +236,13 @@ program that draws MS after its callback), `--static-windows N`, `--program-size
 with `MESA_SHADER_CACHE_DISABLE=true LINCE_STAGE_PIPELINE_CACHE=off INTEL_DEBUG=vs,fs`.
 
 ### Figures
+
+**Text ensured once per item update (DR-49)** (26 November 04:51–04:57, **quiet**, load 4.1 →
+1.8; `text_ensure_null` release, null host; Stage CPU µs per transaction, three runs each round
+robin, median [range]; `measure/ensure-1126/`): Markdown, 40 paragraphs, 1 replaced 14.1 → 4.7,
+10 replaced 105.2 → 9.1; a terminal take of 60 rows listing their glyphs 488.9 → 24.5, and with
+Content's C-95 37.9 → 14.2. Run again with
+`target/next-render/bins/text-ensure-{before,after} --ignored --nocapture measure_the_text_ensure`.
 
 **Start-up and the 2D suite** (`measure.sh "startup suite-2d"`, 26 November 03:32–03:40, **not
 quiet** (no 30 s without a compiler in 5 minutes), load 4.9 → 0.8, package 99 → 88 °C, headless
@@ -362,9 +370,11 @@ Nothing of render's.
 
 ### Next steps, in order
 
-1. **`ensure_item_text` once per transaction** (Content's finding, 26 November): it runs for every
-   patched chunk and walks all the item's glyph lists; ensure each item's text once, after its
-   patches. Measure a Markdown document and the terminal's take before and after.
+1. **Live text at rest on the exact path (DR-50):** a flat view's `exact_ctx` was never set, so
+   Live text at rest (documents, the terminal, the editor, Live cards) drew on the curve path.
+   Set it at a steady scale, ensure the visible Live text once when it changes; lavapipe with
+   GPU-assisted validation, then a full-screen text item's GPU time at rest before and after on
+   lavapipe and on the GPU; check the curve or ladder to exact hand-over for jumps.
 2. **`measure.sh suite-mix`** (images, program windows beside H1, H2; one hold).
 3. **The CPU remainder:** fixed staging slots so command buffers can be reused on the
    one-surface fast path (the frame's tables, view uniforms and commands live at per-frame staging

@@ -72,6 +72,12 @@ pub struct WorldProbe {
     pub frame_ns_max: u64,
     /// The longest import on the imports worker so far, ns.
     pub longest_import_ns: u64,
+    /// How many times its GPU buffers grew (DW-12).
+    pub grows: u32,
+    /// Bytes of device memory it holds: its buffers, its clouds', its views' order buffers.
+    pub gpu_bytes: u64,
+    /// GPU objects retired across the Stage and not yet dropped.
+    pub retired: usize,
 }
 
 /// Per row of the placement table, for a world built from records: what its slab was made from.
@@ -352,6 +358,9 @@ impl<H: Host> Stage<H> {
             frame_ns: scene.records.as_ref().map_or(0, |r| r.frame_ns),
             frame_ns_max: scene.records.as_ref().map_or(0, |r| r.frame_ns_max),
             longest_import_ns: self.spatial.assets.longest_import_ns,
+            grows: scene.grows,
+            gpu_bytes: self.spatial.world_gpu_bytes(world),
+            retired: self.spatial.retired_count(),
         })
     }
 

@@ -43,6 +43,8 @@ pub struct FlatDraw {
     pub(crate) capacity: u32,
     pool: vk::DescriptorPool,
     pub(crate) set: vk::DescriptorSet,
+    /// The world's growable buffers its set names ([`WorldBuffers::arrays`]).
+    pub(crate) arrays: u64,
 }
 
 impl std::fmt::Debug for FlatDraw {
@@ -63,7 +65,7 @@ impl FlatDraw {
         let pi = vk::DescriptorPoolCreateInfo::default().max_sets(1).pool_sizes(&sizes);
         // SAFETY: valid create info; destroyed in Drop.
         let pool = unsafe { dev.create_descriptor_pool(&pi, None) }.ctx("vkCreateDescriptorPool (flat splats)")?;
-        let mut this = FlatDraw { shared: shared.clone(), order, capacity, pool, set: vk::DescriptorSet::null() };
+        let mut this = FlatDraw { shared: shared.clone(), order, capacity, pool, set: vk::DescriptorSet::null(), arrays: world.arrays };
         let layouts = [pipes.flat_set_layout];
         let ai = vk::DescriptorSetAllocateInfo::default().descriptor_pool(pool).set_layouts(&layouts);
         // SAFETY: the pool has room for this one set.

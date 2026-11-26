@@ -485,9 +485,11 @@ impl WorldLayerGpu {
     }
 }
 
-/// The world's buffers and descriptor set: the vertex and index arenas, the object and material
+/// The world's buffers and descriptor sets: the vertex and index arenas, the object and material
 /// tables, the ground holes, the shadow maps and the samplers. One copy each (G3): changed only by
-/// staged copies at the head of a frame.
+/// staged copies at the head of a frame. The four growable buffers and the two sets that name them
+/// are replaced together when the world outgrows them ([`WorldBuffers::grow`], DW-12); the shadow
+/// maps, the holes and the samplers stay.
 pub struct WorldBuffers {
     shared: Arc<DeviceShared>,
     pub(crate) vertices: Buffer,
@@ -508,6 +510,9 @@ pub struct WorldBuffers {
     /// The shadow maps have been cleared once (to "lit everywhere").
     pub(crate) shadows_ready: bool,
     pub(crate) shadow_image: vk::Image,
+    /// Which growable buffers these are (unique across worlds): a set made elsewhere over them (an
+    /// order buffer's, a flat refresh's) is made again when it changes (DW-12).
+    pub(crate) arrays: u64,
 }
 
 impl std::fmt::Debug for WorldBuffers {
@@ -516,20 +521,144 @@ impl std::fmt::Debug for WorldBuffers {
     }
 }
 
+/// What a grown world leaves (DW-12): its old buffers, which the growing frame copies into the new
+/// ones ([`copy_grown`]), and the pools of the sets that named them. Dropped past that frame.
+pub struct OldArrays {
+    shared: Arc<DeviceShared>,
+    pub(crate) vertices: Buffer,
+    pub(crate) indices: Buffer,
+    pub(crate) objects: Buffer,
+    pub(crate) materials: Buffer,
+    pool: vk::DescriptorPool,
+    shadow_pool: vk::DescriptorPool,
+}
+
+impl std::fmt::Debug for OldArrays {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OldArrays").field("vertices", &self.vertices.size()).field("indices", &self.indices.size()).finish_non_exhaustive()
+    }
+}
+
+impl Drop for OldArrays {
+    fn drop(&mut self) {
+        // SAFETY: dropped past the last frame that used the sets (and copied from the buffers);
+        // destroying a pool frees its set; null handles are skipped.
+        unsafe {
+            let dev = &self.shared.device;
+            if self.pool != vk::DescriptorPool::null() {
+                dev.destroy_descriptor_pool(self.pool, None);
+            }
+            if self.shadow_pool != vk::DescriptorPool::null() {
+                dev.destroy_descriptor_pool(self.shadow_pool, None);
+            }
+        }
+    }
+}
+
+/// A new identity for a world's growable buffers.
+fn next_arrays() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The four growable buffers for `capacity` elements: vertices, indices, objects, materials. Each
+/// may be copied from when the world grows again (`TRANSFER_SRC`).
+fn world_arrays(gpu: &Gpu, capacity: [u64; 4]) -> GpuResult<[Buffer; 4]> {
+    let usage = vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST | vk::BufferUsageFlags::TRANSFER_SRC;
+    let bytes = |n: u64, size: usize| n.max(1).saturating_mul(size as u64).max(1024);
+    Ok([
+        Buffer::new(gpu, bytes(capacity[0], size_of::<Vertex>()), usage, MemoryKind::DeviceOnly)?,
+        Buffer::new(gpu, bytes(capacity[1], 4), vk::BufferUsageFlags::INDEX_BUFFER | usage, MemoryKind::DeviceOnly)?,
+        Buffer::new(gpu, bytes(capacity[2], size_of::<ObjectGpu>()), usage, MemoryKind::DeviceOnly)?,
+        Buffer::new(gpu, bytes(capacity[3], size_of::<MaterialGpu>()), usage, MemoryKind::DeviceOnly)?,
+    ])
+}
+
+/// What a world's two descriptor sets name besides the growable buffers.
+struct SetInputs<'a> {
+    staging: vk::Buffer,
+    empty: vk::ImageView,
+    holes: &'a Buffer,
+    shadow_sample: vk::ImageView,
+    shadow_sampler: vk::Sampler,
+    texture_sampler: vk::Sampler,
+}
+
+/// The world pass's set and the shadow pass's set over `arrays` (vertices, indices, objects,
+/// materials), each in a pool of its own: `(pool, set, shadow_pool, shadow_set)`.
+fn world_sets(dev: &ash::Device, pipes: &WorldPipelines, arrays: [&Buffer; 4], inputs: &SetInputs<'_>) -> GpuResult<(vk::DescriptorPool, vk::DescriptorSet, vk::DescriptorPool, vk::DescriptorSet)> {
+    let [vertices, _, objects, materials] = arrays;
+    let sizes = [
+        vk::DescriptorPoolSize { ty: vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC, descriptor_count: 1 },
+        vk::DescriptorPoolSize { ty: vk::DescriptorType::STORAGE_BUFFER, descriptor_count: 4 },
+        vk::DescriptorPoolSize { ty: vk::DescriptorType::SAMPLED_IMAGE, descriptor_count: 1 + MAX_WORLD_TEXTURES },
+        vk::DescriptorPoolSize { ty: vk::DescriptorType::SAMPLER, descriptor_count: 2 },
+    ];
+    let pi = vk::DescriptorPoolCreateInfo::default().max_sets(1).pool_sizes(&sizes);
+    // SAFETY: valid create info; destroyed by the owner of the sets (or below on error).
+    let pool = unsafe { dev.create_descriptor_pool(&pi, None) }.ctx("vkCreateDescriptorPool (world)")?;
+    let fail = |e: GpuError| {
+        // SAFETY: the pool's set (if any) is bound nowhere yet.
+        unsafe { dev.destroy_descriptor_pool(pool, None) };
+        e
+    };
+    let layouts = [pipes.set_layout];
+    let ai = vk::DescriptorSetAllocateInfo::default().descriptor_pool(pool).set_layouts(&layouts);
+    // SAFETY: the pool has room for this one set.
+    let set = unsafe { dev.allocate_descriptor_sets(&ai) }.ctx("vkAllocateDescriptorSets (world)").map_err(fail)?[0];
+    let whole = |b: &Buffer| [vk::DescriptorBufferInfo { buffer: b.handle, offset: 0, range: vk::WHOLE_SIZE }];
+    let view = [vk::DescriptorBufferInfo { buffer: inputs.staging, offset: 0, range: size_of::<WorldViewGpu>() as u64 }];
+    let (o, m, v, h) = (whole(objects), whole(materials), whole(vertices), whole(inputs.holes));
+    let shadow = [vk::DescriptorImageInfo { sampler: vk::Sampler::null(), image_view: inputs.shadow_sample, image_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL }];
+    let ss = [vk::DescriptorImageInfo { sampler: inputs.shadow_sampler, image_view: vk::ImageView::null(), image_layout: vk::ImageLayout::UNDEFINED }];
+    let tex: Vec<vk::DescriptorImageInfo> = (0..MAX_WORLD_TEXTURES).map(|_| vk::DescriptorImageInfo { sampler: vk::Sampler::null(), image_view: inputs.empty, image_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL }).collect();
+    let ts = [vk::DescriptorImageInfo { sampler: inputs.texture_sampler, image_view: vk::ImageView::null(), image_layout: vk::ImageLayout::UNDEFINED }];
+    let w = |binding: u32, ty: vk::DescriptorType| vk::WriteDescriptorSet::default().dst_set(set).dst_binding(binding).descriptor_type(ty);
+    let writes = [
+        w(0, vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).buffer_info(&view),
+        w(1, vk::DescriptorType::STORAGE_BUFFER).buffer_info(&o),
+        w(2, vk::DescriptorType::STORAGE_BUFFER).buffer_info(&m),
+        w(3, vk::DescriptorType::STORAGE_BUFFER).buffer_info(&v),
+        w(4, vk::DescriptorType::SAMPLED_IMAGE).image_info(&shadow),
+        w(5, vk::DescriptorType::SAMPLER).image_info(&ss),
+        w(6, vk::DescriptorType::STORAGE_BUFFER).buffer_info(&h),
+        w(7, vk::DescriptorType::SAMPLED_IMAGE).image_info(&tex),
+        w(8, vk::DescriptorType::SAMPLER).image_info(&ts),
+    ];
+    // SAFETY: the set is fresh and bound nowhere; everything it names lives as long as the sets
+    // (the owner drops them first, past their last frame).
+    unsafe { dev.update_descriptor_sets(&writes, &[]) };
+    let sizes = [vk::DescriptorPoolSize { ty: vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC, descriptor_count: 1 }, vk::DescriptorPoolSize { ty: vk::DescriptorType::STORAGE_BUFFER, descriptor_count: 2 }];
+    let pi = vk::DescriptorPoolCreateInfo::default().max_sets(1).pool_sizes(&sizes);
+    // SAFETY: valid create info; destroyed by the owner of the sets.
+    let shadow_pool = unsafe { dev.create_descriptor_pool(&pi, None) }.ctx("vkCreateDescriptorPool (shadow)").map_err(fail)?;
+    let fail_both = |e: GpuError| {
+        // SAFETY: neither pool's set is bound anywhere yet.
+        unsafe { dev.destroy_descriptor_pool(shadow_pool, None) };
+        fail(e)
+    };
+    let layouts = [pipes.shadow_set_layout];
+    let ai = vk::DescriptorSetAllocateInfo::default().descriptor_pool(shadow_pool).set_layouts(&layouts);
+    // SAFETY: the pool has room for this one set.
+    let shadow_set = unsafe { dev.allocate_descriptor_sets(&ai) }.ctx("vkAllocateDescriptorSets (shadow)").map_err(fail_both)?[0];
+    let view = [vk::DescriptorBufferInfo { buffer: inputs.staging, offset: 0, range: size_of::<ShadowViewGpu>() as u64 }];
+    let w = |binding: u32, ty: vk::DescriptorType| vk::WriteDescriptorSet::default().dst_set(shadow_set).dst_binding(binding).descriptor_type(ty);
+    let writes = [w(0, vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).buffer_info(&view), w(1, vk::DescriptorType::STORAGE_BUFFER).buffer_info(&o), w(3, vk::DescriptorType::STORAGE_BUFFER).buffer_info(&v)];
+    // SAFETY: as above.
+    unsafe { dev.update_descriptor_sets(&writes, &[]) };
+    Ok((pool, set, shadow_pool, shadow_set))
+}
+
 impl WorldBuffers {
     /// Buffers for at most `vertices` vertices, `indices` indices, `objects` objects and
-    /// `materials` materials, and their descriptor set. `staging` is the frame staging buffer the
+    /// `materials` materials, and their descriptor sets. `staging` is the frame staging buffer the
     /// view block is read from; `empty` names every world texture (none are decoded yet: W-50).
     #[allow(clippy::too_many_arguments, reason = "the capacities and the objects the set names")]
     pub fn new(gpu: &Gpu, pipes: &WorldPipelines, staging: vk::Buffer, empty: vk::ImageView, vertices: u64, indices: u64, objects: u64, materials: u64) -> GpuResult<WorldBuffers> {
         let shared = gpu.shared.clone();
         let dev = &shared.device;
-        let storage = vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST;
-        let vertices = Buffer::new(gpu, (vertices.max(1) * size_of::<Vertex>() as u64).max(1024), storage, MemoryKind::DeviceOnly)?;
-        let indices = Buffer::new(gpu, (indices.max(1) * 4).max(1024), vk::BufferUsageFlags::INDEX_BUFFER | storage, MemoryKind::DeviceOnly)?;
-        let objects = Buffer::new(gpu, (objects.max(1) * size_of::<ObjectGpu>() as u64).max(1024), storage, MemoryKind::DeviceOnly)?;
-        let materials = Buffer::new(gpu, (materials.max(1) * size_of::<MaterialGpu>() as u64).max(1024), storage, MemoryKind::DeviceOnly)?;
-        let holes = Buffer::new(gpu, (HOLE_WORDS * 4).max(64) as u64, storage, MemoryKind::DeviceOnly)?;
+        let [vertices, indices, objects, materials] = world_arrays(gpu, [vertices, indices, objects, materials])?;
+        let holes = Buffer::new(gpu, (HOLE_WORDS * 4).max(64) as u64, vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST, MemoryKind::DeviceOnly)?;
         let shadows = layer_image(gpu, SHADOW_SIZE, SHADOW_SIZE, MAX_SHADOWS as u32, LAYER_DEPTH, LAYER_DEPTH, vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST)?;
         let si = vk::SamplerCreateInfo::default()
             .mag_filter(vk::Filter::LINEAR)
@@ -558,26 +687,8 @@ impl WorldBuffers {
                 return Err(GpuError::Vk(e, "vkCreateSampler (world textures)"));
             }
         };
-        let sizes = [
-            vk::DescriptorPoolSize { ty: vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC, descriptor_count: 1 },
-            vk::DescriptorPoolSize { ty: vk::DescriptorType::STORAGE_BUFFER, descriptor_count: 4 },
-            vk::DescriptorPoolSize { ty: vk::DescriptorType::SAMPLED_IMAGE, descriptor_count: 1 + MAX_WORLD_TEXTURES },
-            vk::DescriptorPoolSize { ty: vk::DescriptorType::SAMPLER, descriptor_count: 2 },
-        ];
-        let pi = vk::DescriptorPoolCreateInfo::default().max_sets(1).pool_sizes(&sizes);
-        // SAFETY: valid create info.
-        let pool = match unsafe { dev.create_descriptor_pool(&pi, None) } {
-            Ok(p) => p,
-            Err(e) => {
-                // SAFETY: unused.
-                unsafe {
-                    dev.destroy_sampler(shadow_sampler, None);
-                    dev.destroy_sampler(texture_sampler, None);
-                }
-                return Err(GpuError::Vk(e, "vkCreateDescriptorPool (world)"));
-            }
-        };
         let shadow_image = shadows.image;
+        // From here Drop releases whatever was made.
         let mut this = WorldBuffers {
             shared: shared.clone(),
             vertices,
@@ -588,63 +699,62 @@ impl WorldBuffers {
             shadows,
             shadow_sampler,
             texture_sampler,
-            pool,
+            pool: vk::DescriptorPool::null(),
             set: vk::DescriptorSet::null(),
             shadow_pool: vk::DescriptorPool::null(),
             shadow_set: vk::DescriptorSet::null(),
             shadow_views: Vec::new(),
             shadows_ready: false,
             shadow_image,
+            arrays: next_arrays(),
         };
-        let layouts = [pipes.set_layout];
-        let ai = vk::DescriptorSetAllocateInfo::default().descriptor_pool(pool).set_layouts(&layouts);
-        // SAFETY: the pool has room for this one set.
-        this.set = unsafe { dev.allocate_descriptor_sets(&ai) }.ctx("vkAllocateDescriptorSets (world)")?[0];
-        let whole = |b: &Buffer| [vk::DescriptorBufferInfo { buffer: b.handle, offset: 0, range: vk::WHOLE_SIZE }];
-        let view = [vk::DescriptorBufferInfo { buffer: staging, offset: 0, range: size_of::<WorldViewGpu>() as u64 }];
-        let (o, m, v, h) = (whole(&this.objects), whole(&this.materials), whole(&this.vertices), whole(&this.holes));
-        let shadow = [vk::DescriptorImageInfo { sampler: vk::Sampler::null(), image_view: this.shadows.sample, image_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL }];
-        let ss = [vk::DescriptorImageInfo { sampler: shadow_sampler, image_view: vk::ImageView::null(), image_layout: vk::ImageLayout::UNDEFINED }];
-        let tex: Vec<vk::DescriptorImageInfo> = (0..MAX_WORLD_TEXTURES).map(|_| vk::DescriptorImageInfo { sampler: vk::Sampler::null(), image_view: empty, image_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL }).collect();
-        let ts = [vk::DescriptorImageInfo { sampler: texture_sampler, image_view: vk::ImageView::null(), image_layout: vk::ImageLayout::UNDEFINED }];
-        let set = this.set;
-        let w = |binding: u32, ty: vk::DescriptorType| vk::WriteDescriptorSet::default().dst_set(set).dst_binding(binding).descriptor_type(ty);
-        let writes = [
-            w(0, vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).buffer_info(&view),
-            w(1, vk::DescriptorType::STORAGE_BUFFER).buffer_info(&o),
-            w(2, vk::DescriptorType::STORAGE_BUFFER).buffer_info(&m),
-            w(3, vk::DescriptorType::STORAGE_BUFFER).buffer_info(&v),
-            w(4, vk::DescriptorType::SAMPLED_IMAGE).image_info(&shadow),
-            w(5, vk::DescriptorType::SAMPLER).image_info(&ss),
-            w(6, vk::DescriptorType::STORAGE_BUFFER).buffer_info(&h),
-            w(7, vk::DescriptorType::SAMPLED_IMAGE).image_info(&tex),
-            w(8, vk::DescriptorType::SAMPLER).image_info(&ts),
-        ];
-        // SAFETY: the set is fresh and bound nowhere; everything it names lives as long as `this`.
-        unsafe { dev.update_descriptor_sets(&writes, &[]) };
-        // The shadow pass: one view per layer to render into, and its own set.
+        let inputs = SetInputs { staging, empty, holes: &this.holes, shadow_sample: this.shadows.sample, shadow_sampler, texture_sampler };
+        let sets = world_sets(dev, pipes, [&this.vertices, &this.indices, &this.objects, &this.materials], &inputs)?;
+        (this.pool, this.set, this.shadow_pool, this.shadow_set) = sets;
+        // The shadow pass renders into one view per layer.
         for layer in 0..MAX_SHADOWS as u32 {
             let range = vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::DEPTH, base_mip_level: 0, level_count: 1, base_array_layer: layer, layer_count: 1 };
             let vi = vk::ImageViewCreateInfo::default().image(this.shadow_image).view_type(vk::ImageViewType::TYPE_2D).format(LAYER_DEPTH).subresource_range(range);
             // SAFETY: the image is bound and has this layer; destroyed in Drop.
             this.shadow_views.push(unsafe { dev.create_image_view(&vi, None) }.ctx("vkCreateImageView (shadow layer)")?);
         }
-        let sizes = [vk::DescriptorPoolSize { ty: vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC, descriptor_count: 1 }, vk::DescriptorPoolSize { ty: vk::DescriptorType::STORAGE_BUFFER, descriptor_count: 2 }];
-        let pi = vk::DescriptorPoolCreateInfo::default().max_sets(1).pool_sizes(&sizes);
-        // SAFETY: valid create info; destroyed in Drop.
-        this.shadow_pool = unsafe { dev.create_descriptor_pool(&pi, None) }.ctx("vkCreateDescriptorPool (shadow)")?;
-        let layouts = [pipes.shadow_set_layout];
-        let ai = vk::DescriptorSetAllocateInfo::default().descriptor_pool(this.shadow_pool).set_layouts(&layouts);
-        // SAFETY: the pool has room for this one set.
-        this.shadow_set = unsafe { dev.allocate_descriptor_sets(&ai) }.ctx("vkAllocateDescriptorSets (shadow)")?[0];
-        let view = [vk::DescriptorBufferInfo { buffer: staging, offset: 0, range: size_of::<ShadowViewGpu>() as u64 }];
-        let (o, v) = (whole(&this.objects), whole(&this.vertices));
-        let set = this.shadow_set;
-        let w = |binding: u32, ty: vk::DescriptorType| vk::WriteDescriptorSet::default().dst_set(set).dst_binding(binding).descriptor_type(ty);
-        let writes = [w(0, vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).buffer_info(&view), w(1, vk::DescriptorType::STORAGE_BUFFER).buffer_info(&o), w(3, vk::DescriptorType::STORAGE_BUFFER).buffer_info(&v)];
-        // SAFETY: the set is fresh and bound nowhere; everything it names lives as long as `this`.
-        unsafe { dev.update_descriptor_sets(&writes, &[]) };
         Ok(this)
+    }
+
+    /// What the growable buffers hold at most, in elements: vertices, indices, objects, materials.
+    pub fn capacity(&self) -> [u64; 4] {
+        [self.vertices.size() / size_of::<Vertex>() as u64, self.indices.size() / 4, self.objects.size() / size_of::<ObjectGpu>() as u64, self.materials.size() / size_of::<MaterialGpu>() as u64]
+    }
+
+    /// Replaces the four growable buffers by ones of `capacity` elements (never smaller than they
+    /// are) and the two sets by sets naming them (DW-12); the shadow maps, the holes and the
+    /// samplers stay. Returns the old buffers, for the growing frame to copy from ([`copy_grown`])
+    /// and drop past it. On an error nothing changed.
+    pub fn grow(&mut self, gpu: &Gpu, pipes: &WorldPipelines, staging: vk::Buffer, empty: vk::ImageView, capacity: [u64; 4]) -> GpuResult<OldArrays> {
+        let now = self.capacity();
+        let capacity = [0, 1, 2, 3].map(|i| capacity[i].max(now[i]));
+        let [vertices, indices, objects, materials] = world_arrays(gpu, capacity)?;
+        let inputs = SetInputs { staging, empty, holes: &self.holes, shadow_sample: self.shadows.sample, shadow_sampler: self.shadow_sampler, texture_sampler: self.texture_sampler };
+        let (pool, set, shadow_pool, shadow_set) = world_sets(&self.shared.device, pipes, [&vertices, &indices, &objects, &materials], &inputs)?;
+        let old = OldArrays {
+            shared: self.shared.clone(),
+            vertices: std::mem::replace(&mut self.vertices, vertices),
+            indices: std::mem::replace(&mut self.indices, indices),
+            objects: std::mem::replace(&mut self.objects, objects),
+            materials: std::mem::replace(&mut self.materials, materials),
+            pool: std::mem::replace(&mut self.pool, pool),
+            shadow_pool: std::mem::replace(&mut self.shadow_pool, shadow_pool),
+        };
+        self.set = set;
+        self.shadow_set = shadow_set;
+        self.arrays = next_arrays();
+        Ok(old)
+    }
+
+    /// Bytes of device memory these buffers and the shadow maps take (measurements).
+    pub fn bytes(&self) -> u64 {
+        let maps = SHADOW_SIZE as u64 * SHADOW_SIZE as u64 * MAX_SHADOWS as u64 * 4;
+        self.vertices.size() + self.indices.size() + self.objects.size() + self.materials.size() + self.holes.size() + maps
     }
 }
 
@@ -660,10 +770,40 @@ impl Drop for WorldBuffers {
             if self.shadow_pool != vk::DescriptorPool::null() {
                 dev.destroy_descriptor_pool(self.shadow_pool, None);
             }
-            dev.destroy_descriptor_pool(self.pool, None);
+            if self.pool != vk::DescriptorPool::null() {
+                dev.destroy_descriptor_pool(self.pool, None);
+            }
             dev.destroy_sampler(self.shadow_sampler, None);
             dev.destroy_sampler(self.texture_sampler, None);
         }
+    }
+}
+
+/// Copies what a grown world's old buffers hold into its new ones (DW-12): `bytes` of each
+/// (vertices, indices, objects, materials), after the earlier frames' copies into the old ones and
+/// before this frame's copies and passes. Outside any pass.
+pub(crate) fn copy_grown(rec: &WorldRecorder<'_>, old: &OldArrays, new: &WorldBuffers, bytes: [u64; 4]) {
+    use vk::AccessFlags2 as A;
+    use vk::PipelineStageFlags2 as S;
+    let before = [vk::MemoryBarrier2::default().src_stage_mask(S::COPY).src_access_mask(A::TRANSFER_WRITE).dst_stage_mask(S::COPY).dst_access_mask(A::TRANSFER_READ | A::TRANSFER_WRITE)];
+    let after = [vk::MemoryBarrier2::default()
+        .src_stage_mask(S::COPY)
+        .src_access_mask(A::TRANSFER_WRITE)
+        .dst_stage_mask(S::COPY | S::VERTEX_SHADER | S::FRAGMENT_SHADER | S::INDEX_INPUT)
+        .dst_access_mask(A::TRANSFER_WRITE | A::SHADER_STORAGE_READ | A::INDEX_READ)];
+    let pairs = [(&old.vertices, &new.vertices, bytes[0]), (&old.indices, &new.indices, bytes[1]), (&old.objects, &new.objects, bytes[2]), (&old.materials, &new.materials, bytes[3])];
+    // SAFETY: recording outside any pass into this frame's command buffer; the old buffers have
+    // TRANSFER_SRC usage and the new TRANSFER_DST; every range lies inside both buffers; the old
+    // buffers live until this frame has completed (the caller retires them past it).
+    unsafe {
+        rec.dev.cmd_pipeline_barrier2(rec.cb, &vk::DependencyInfo::default().memory_barriers(&before));
+        for (src, dst, n) in pairs {
+            let n = n.min(src.size()).min(dst.size());
+            if n > 0 {
+                rec.dev.cmd_copy_buffer(rec.cb, src.handle, dst.handle, &[vk::BufferCopy { src_offset: 0, dst_offset: 0, size: n }]);
+            }
+        }
+        rec.dev.cmd_pipeline_barrier2(rec.cb, &vk::DependencyInfo::default().memory_barriers(&after));
     }
 }
 
@@ -695,6 +835,11 @@ impl SplatBuffers {
         let chunks = Buffer::new(gpu, CHUNK_SLOTS * size_of::<SplatChunkGpu>() as u64, storage, MemoryKind::DeviceOnly)?;
         Ok(SplatBuffers { arena, sh, chunks, cleared: false })
     }
+
+    /// Bytes of device memory these buffers take (measurements).
+    pub fn bytes(&self) -> u64 {
+        self.arena.size() + self.sh.size() + self.chunks.size()
+    }
 }
 
 /// What one view draws of one cloud: the order buffer the worker's latest order is copied into
@@ -706,6 +851,8 @@ pub struct SplatDraw {
     pub(crate) capacity: u32,
     pool: vk::DescriptorPool,
     pub(crate) set: vk::DescriptorSet,
+    /// The world's growable buffers its set names ([`WorldBuffers::arrays`]).
+    pub(crate) arrays: u64,
 }
 
 impl std::fmt::Debug for SplatDraw {
@@ -730,7 +877,7 @@ impl SplatDraw {
         let pi = vk::DescriptorPoolCreateInfo::default().max_sets(1).pool_sizes(&sizes);
         // SAFETY: valid create info; destroyed in Drop.
         let pool = unsafe { dev.create_descriptor_pool(&pi, None) }.ctx("vkCreateDescriptorPool (splats)")?;
-        let mut this = SplatDraw { shared: shared.clone(), order, capacity, pool, set: vk::DescriptorSet::null() };
+        let mut this = SplatDraw { shared: shared.clone(), order, capacity, pool, set: vk::DescriptorSet::null(), arrays: world.arrays };
         let layouts = [pipes.splat_set_layout];
         let ai = vk::DescriptorSetAllocateInfo::default().descriptor_pool(pool).set_layouts(&layouts);
         // SAFETY: the pool has room for this one set.
@@ -754,6 +901,11 @@ impl SplatDraw {
         // owner drops this before the layer and the cloud's buffers, past their last frame).
         unsafe { dev.update_descriptor_sets(&writes, &[]) };
         Ok(this)
+    }
+
+    /// Bytes of device memory its order buffer takes (measurements).
+    pub fn bytes(&self) -> u64 {
+        self.order.size()
     }
 }
 

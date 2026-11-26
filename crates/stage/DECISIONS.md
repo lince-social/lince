@@ -3340,3 +3340,35 @@ The 3D workstream owns `src/stage/spatial.rs`, `src/gpu/world.rs` and the world'
   `world_gpu` (the cloud over the card below its placement, under the card above), on lavapipe with
   GPU-assisted validation, then with fast_gpu, marks_gpu and partial_redraw on the GPU with the hang
   watcher (partial_redraw's partial-frame count, 5 of 6, is render's known issue).
+
+- **DW-12 — A world's buffers grow when it outgrows them; freed slots and mesh ranges are reused;
+  retired GPU objects go every turn** (the resource limits of DW-9's interim, found while freeing a
+  removed cloud's memory).
+  - **Found.** A world's vertex, index, object and material buffers were sized once, at its first
+    spatial frame (1.5 × what it held then, at least 1,024 each), and never grew. A records World
+    holds only its slabs' box at install, so its first terrain tile or landed model made `copy_into`
+    fail ("world copy past the end of its buffer") — that frame and every frame after it. The Stage
+    never called `World::frames_completed` or `Meshes::frames_completed`, so removed objects' slots
+    and meshes' ranges were never reused (a released tile came back as a new range). Retired GPU
+    objects were dropped only inside a spatial frame: a view gone flat, a removed World, kept their
+    memory until some spatial view composed again.
+  - **Growth.** A world's records pass now runs before its buffers are sized for the frame; a
+    buffer its contents no longer fit is replaced by one twice as big or 1.5 × what it needs, all
+    four together with the world pass's and the shadow pass's sets (`WorldBuffers::grow`); the
+    shadow maps, the holes and the samplers stay, so no map is redrawn. The next frame that records
+    the world copies the old buffers' used bytes into the new on the GPU (`copy_grown`: a barrier
+    after earlier frames' copies, one `vkCmdCopyBuffer` per buffer, a barrier before this frame's
+    copies and passes; no staging). The old buffers are held until that frame is known submitted (a
+    frame that failed copies again), then retire past it. One growth at a time; an allocation that
+    fails is reported once and tried again when the world needs more. Order buffers and flat
+    refreshes whose sets named the old buffers (an identity per generation, `arrays`) are made
+    again, their orders copied again.
+  - **What does not fit waits.** A table flush or a mesh upload that would pass its buffer's end is
+    left for a later frame (after the growth): no frame fails for it.
+  - **Each turn** (`spatial_turn`, from the Stage's mail, whether or not a view composes the world):
+    growth copies settled, `World::frames_completed` and `Meshes::frames_completed` at the last
+    completed frame, the retired GPU objects dropped up to it.
+  - Tested: `world_gpu` `a_records_world_grows_its_buffers_as_its_models_land` (two imported models
+    of 3,362 vertices, each landing past the buffers; the first still drawn after the second growth;
+    no frame skipped; the old buffers dropped), on lavapipe with GPU-assisted validation, then on the
+    GPU with the hang watcher (`crates/world/scripts/gpu-test.sh`).

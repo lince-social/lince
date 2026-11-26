@@ -161,3 +161,151 @@ fn a_flat_view_shows_a_cloud_as_a_cached_image_and_pans_it_without_a_refresh() {
     let report = stage.stop().unwrap();
     assert_eq!(report.counters.frames_skipped, 0);
 }
+
+/// A glTF grid of `n` × `n` quads, 2 m across, 5 cm above the ground, unlit in `colour`, both
+/// sides: (n + 1)² × 2 vertices, every one of them past a fresh world's 1,024.
+fn grid_gltf(n: u32, colour: [f32; 3]) -> Vec<u8> {
+    let mut bin = Vec::new();
+    for j in 0..=n {
+        for i in 0..=n {
+            for v in [2.0 * i as f32 / n as f32 - 1.0, 0.05, 2.0 * j as f32 / n as f32 - 1.0] {
+                bin.extend_from_slice(&v.to_le_bytes());
+            }
+        }
+    }
+    let positions = bin.len();
+    for j in 0..n {
+        for i in 0..n {
+            let a = j * (n + 1) + i;
+            for k in [a, a + n + 1, a + 1, a + 1, a + n + 1, a + n + 2] {
+                bin.extend_from_slice(&k.to_le_bytes());
+            }
+        }
+    }
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut enc = String::new();
+    for c in bin.chunks(3) {
+        let v = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        for k in 0..4 {
+            enc.push(if k <= c.len() { T[((v >> (18 - 6 * k)) & 63) as usize] as char } else { '=' });
+        }
+    }
+    let (count, indices, total) = ((n + 1) * (n + 1), n * n * 6, bin.len());
+    let [r, g, b] = colour;
+    format!(
+        r#"{{"asset":{{"version":"2.0"}},"extensionsUsed":["KHR_materials_unlit"],"scene":0,"scenes":[{{"nodes":[0]}}],"nodes":[{{"mesh":0}}],
+        "meshes":[{{"primitives":[{{"attributes":{{"POSITION":0}},"indices":1,"material":0}}]}}],
+        "materials":[{{"pbrMetallicRoughness":{{"baseColorFactor":[{r},{g},{b},1.0]}},"doubleSided":true,"extensions":{{"KHR_materials_unlit":{{}}}}}}],
+        "accessors":[{{"bufferView":0,"componentType":5126,"count":{count},"type":"VEC3","min":[-1,0.05,-1],"max":[1,0.05,1]}},
+                     {{"bufferView":1,"componentType":5125,"count":{indices},"type":"SCALAR"}}],
+        "bufferViews":[{{"buffer":0,"byteLength":{positions}}},{{"buffer":0,"byteOffset":{positions},"byteLength":{ib}}}],
+        "buffers":[{{"byteLength":{total},"uri":"data:application/octet-stream;base64,{enc}"}}]}}"#,
+        ib = total - positions
+    )
+    .into_bytes()
+}
+
+/// A records World outgrows the buffers its first frame made (DW-12): each imported model lands
+/// past them, the buffers grow with the old contents copied on the GPU, no frame fails, and the
+/// first model still shows after the second growth.
+#[test]
+fn a_records_world_grows_its_buffers_as_its_models_land() {
+    use lince_scene::{Content, InstanceSpec, Lighting, Pid, Spatial};
+    use lince_stage::shell::placements::{Authority, Pose as RowPose};
+    use lince_stage::stage::proto::StageCtl;
+    use lince_stage::stage::spatial::{WorldCtl, WorldProbe};
+    use lince_world::records::{RecordChange, WorkspaceRecords};
+    const RED: &str = "0123456789abcdef0123456789abcde0";
+    const GREEN: &str = "0123456789abcdef0123456789abcde1";
+    let dir = std::env::temp_dir().join(format!("lince-world-gpu-grow-{}", std::process::id()));
+    for (id, colour) in [(RED, [1.0, 0.0, 0.0]), (GREEN, [0.0, 1.0, 0.0])] {
+        std::fs::create_dir_all(dir.join(id)).unwrap();
+        std::fs::write(dir.join(id).join("source.gltf"), grid_gltf(40, colour)).unwrap();
+    }
+    let assets = dir.clone();
+    let up = [0.0, 0.0, 0.0, 1.0];
+    // Straight down from 1,000 units: the red grid left of the middle, the green one right.
+    let cam = Camera::from_yaw_pitch(DVec3::new(0.0, 0.0, 1000.0), 0.0, -std::f32::consts::FRAC_PI_2, 1.05, 0.5, W as f32 / H as f32);
+    let (stage_ends, content, _dynamics) = lince_wire::channels().unwrap();
+    std::mem::forget(content);
+    let outputs = vec![HeadlessOutput { name: "grow".into(), width: W, height: H, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 }];
+    let started = spawn_headless(outputs, StageConfig::default(), stage_ends, move |s| {
+        let ws = s.add_workspace();
+        let view = s.add_view(0, ws);
+        // The models' rows, with tiny faces (a face is drawn at every row of a spatial view).
+        for (n, x) in [(1u128, -300.0), (2, 300.0)] {
+            let row = s.add_item(ws, RowPose { pos: [x, 0.0, 0.0], rot: up, scale: 1.0 }, [1.0, 1.0, 0.0], 0, Authority::Authored).expect("row");
+            s.set_item_pid(row, Pid(n));
+        }
+        // No record yet: each model's comes once the world's buffers exist.
+        let records = WorkspaceRecords { lighting: Lighting::default(), materials: Vec::new(), records: Vec::new(), slab_materials: Vec::new(), assets };
+        let world = s.world_install(ws, records);
+        s.set_spatial(view, world, cam);
+        (world, ws)
+    });
+    let (mut stage, _grants, (world, ws)) = match started {
+        Ok(v) => v,
+        Err(e) if e.contains("Vulkan") => {
+            eprintln!("skipped: no suitable Vulkan device ({e})");
+            return;
+        }
+        Err(e) => panic!("{e}"),
+    };
+    let probe = |stage: &mut lince_stage::proof::device::DeviceStage| -> WorldProbe {
+        let (tx, rx) = std::sync::mpsc::channel();
+        stage.send(StageCtl::World(WorldCtl::Probe { world, reply: tx }));
+        rx.recv_timeout(Duration::from_secs(5)).expect("probe")
+    };
+    let until = |stage: &mut lince_stage::proof::device::DeviceStage, what: &str, cond: &dyn Fn(&WorldProbe) -> bool| -> WorldProbe {
+        let deadline = std::time::Instant::now() + Duration::from_secs(60);
+        loop {
+            let p = probe(stage);
+            if cond(&p) {
+                return p;
+            }
+            assert!(std::time::Instant::now() < deadline, "{what}: {p:?}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    let focal = cam.focal_px(H as f32);
+    let at = |x: f64| ((W as f64 / 2.0 + x * focal as f64 / 1000.0) as u32, H / 2);
+    let red_px = at(-300.0 + 40.0);
+    let green_px = at(300.0 + 40.0);
+    let model = |pid: u128, source: &str| {
+        let change = RecordChange::Spatial { placement: Pid(pid), content: Content::Model { source: source.into() }, record: Some(Spatial::Instance(InstanceSpec::default())) };
+        StageCtl::World(WorldCtl::Change { workspace: ws, change: Box::new(change) })
+    };
+    // The first spatial frame makes the buffers (once the world pipelines exist), for what the
+    // world holds then: nothing but the ground.
+    until(&mut stage, "the world's buffers", &|p| p.gpu_bytes > 0);
+    stage.send(model(1, RED));
+    until(&mut stage, "the red model lands", &|p| p.models >= 1);
+    assert!(stage.settle(Duration::from_millis(250), Duration::from_secs(30)), "comes to rest");
+    let first = probe(&mut stage);
+    let img = stage.snapshot(0).unwrap();
+    let red = px(&img, red_px.0, red_px.1);
+    assert!(red[0] > 200 && red[1] < 60 && red[2] < 60, "the red model: {red:?} ({first:?})");
+    assert!(first.grows >= 1, "the red model's vertices did not fit the first frame's buffers: {first:?}");
+    // The green model's record: it lands past the grown buffers, which grow again.
+    stage.send(model(2, GREEN));
+    until(&mut stage, "the green model lands", &|p| p.models >= 2);
+    assert!(stage.settle(Duration::from_millis(250), Duration::from_secs(30)), "comes to rest again");
+    let second = probe(&mut stage);
+    assert!(second.grows > first.grows, "the second model grew the buffers again: {first:?} → {second:?}");
+    assert!(second.gpu_bytes > first.gpu_bytes);
+    let img = stage.snapshot(0).unwrap();
+    let mut ppm = format!("P6\n{W} {H}\n255\n").into_bytes();
+    for p in img.as_chunks::<4>().0 {
+        ppm.extend_from_slice(&[p[2], p[1], p[0]]);
+    }
+    let _ = std::fs::write(std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("world_gpu_grow.ppm"), ppm);
+    let red = px(&img, red_px.0, red_px.1);
+    assert!(red[0] > 200 && red[1] < 60 && red[2] < 60, "the red model after the copy into the grown buffers: {red:?}");
+    let green = px(&img, green_px.0, green_px.1);
+    assert!(green[1] > 200 && green[0] < 60 && green[2] < 60, "the green model: {green:?}");
+    // The old buffers went once their frames completed.
+    let after = until(&mut stage, "the old buffers dropped", &|p| p.retired == 0);
+    let report = stage.stop().unwrap();
+    assert_eq!(report.counters.frames_skipped, 0, "no frame failed ({after:?})");
+    let _ = std::fs::remove_dir_all(&dir);
+}

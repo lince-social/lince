@@ -21,7 +21,7 @@
 //! ```
 
 use super::{OutputState, Stage};
-use crate::gpu::world::{OverDraw, SplatBuffers, SplatDraw, WorldBuffers, WorldLayerGpu};
+use crate::gpu::world::{OldArrays, OverDraw, SplatBuffers, SplatDraw, WorldBuffers, WorldLayerGpu};
 use crate::host::Host;
 use crate::scene::statics::StaticSet;
 use crate::scene::types::{NONE, ViewGpu, view_flags};
@@ -300,6 +300,15 @@ pub struct WorldScene {
     shadow_cmds: Vec<DrawIndexed>,
     /// Built from a spatial workspace's saved records (DW-9): what keeps it in step with them.
     pub(crate) records: Option<Box<install::FromRecords>>,
+    /// Buffers the world outgrew (DW-12): the old ones, which the next frame recording the world
+    /// copies into the new; then, until that frame is known submitted, the frame and the old ones.
+    grow_from: Option<OldArrays>,
+    grow_pending: Option<(u64, OldArrays)>,
+    /// What the world needed when growing its buffers last failed: not tried again until it
+    /// needs more.
+    grow_failed: Option<[u64; 4]>,
+    /// How many times its buffers grew (measurements).
+    pub(crate) grows: u32,
 }
 
 impl WorldScene {
@@ -320,15 +329,59 @@ impl WorldScene {
             shadow_culled: Default::default(),
             shadow_cmds: Vec::new(),
             records: None,
+            grow_from: None,
+            grow_pending: None,
+            grow_failed: None,
+            grows: 0,
         }
     }
 
+    /// Elements the world's buffers must hold: vertices, indices, objects, materials.
+    fn needs(&self) -> [u64; 4] {
+        [self.meshes.vertices.len() as u64, self.meshes.indices.len() as u64, self.world.objects.len() as u64, self.world.materials.len() as u64]
+    }
+
+    /// The copy into grown buffers counts once its frame is known submitted (frames up to
+    /// `submitted` were, DW-12): the old buffers are handed back, to retire past that frame. A frame
+    /// that failed leaves the copy to the next.
+    fn settle_growth(&mut self, submitted: u64) -> Option<(u64, OldArrays)> {
+        let (frame, old) = self.grow_pending.take()?;
+        if frame <= submitted {
+            return Some((frame, old));
+        }
+        self.grow_from = Some(old);
+        None
+    }
+
     /// The world's buffers and its clouds', made on first use (by its first spatial or flat view).
+    /// Buffers the world has outgrown — a records World grows as its tiles and imports land — are
+    /// replaced by bigger ones (DW-12): at least twice as big, or half again what it needs; the
+    /// old ones stay for the next frame to copy from. One growth at a time.
     pub(crate) fn ensure_gpu(&mut self, gpu: &crate::gpu::Gpu, pipes: &crate::gpu::world::WorldPipelines, staging: ash::vk::Buffer, empty: ash::vk::ImageView) {
-        if self.gpu.is_none() {
-            let m = &self.meshes;
-            let cap = |n: usize| (n as u64 * 3 / 2).max(1024);
-            self.gpu = WorldBuffers::new(gpu, pipes, staging, empty, cap(m.vertices.len()), cap(m.indices.len()), cap(self.world.objects.len()), cap(self.world.materials.len())).ok();
+        let need = self.needs();
+        match self.gpu.as_mut() {
+            None => {
+                let cap = |n: u64| (n * 3 / 2).max(1024);
+                self.gpu = WorldBuffers::new(gpu, pipes, staging, empty, cap(need[0]), cap(need[1]), cap(need[2]), cap(need[3])).ok();
+            }
+            Some(wb) if self.grow_from.is_none() && self.grow_pending.is_none() && self.grow_failed.is_none_or(|f| (0..4).any(|i| need[i] > f[i])) => {
+                let have = wb.capacity();
+                if (0..4).any(|i| need[i] > have[i]) {
+                    let want = [0, 1, 2, 3].map(|i| if need[i] > have[i] { (need[i] * 3 / 2).max(have[i] * 2) } else { have[i] });
+                    match wb.grow(gpu, pipes, staging, empty, want) {
+                        Ok(old) => {
+                            self.grow_from = Some(old);
+                            self.grow_failed = None;
+                            self.grows += 1;
+                        }
+                        Err(e) => {
+                            eprintln!("lince-stage: a world's buffers could not grow to {want:?} elements: {e}");
+                            self.grow_failed = Some(need);
+                        }
+                    }
+                }
+            }
+            Some(_) => {}
         }
         for c in &mut self.clouds {
             if c.gpu.is_none() {
@@ -565,6 +618,22 @@ impl Spatial {
 
     pub(crate) fn view_mut(&mut self, v: u32) -> Option<&mut SpatialView> {
         self.views.iter_mut().find(|s| s.view == v)
+    }
+
+    /// GPU objects retired and not yet dropped (measurements).
+    pub(crate) fn retired_count(&self) -> usize {
+        self.retired.len()
+    }
+
+    /// Bytes of device memory world `k` holds: its buffers, its clouds' and the order buffers of
+    /// the spatial views showing it (measurements; layers and flat images not included).
+    pub(crate) fn world_gpu_bytes(&self, k: usize) -> u64 {
+        let Some(w) = self.worlds.get(k) else {
+            return 0;
+        };
+        let own = w.gpu.as_ref().map_or(0, |b| b.bytes()) + w.clouds.iter().filter_map(|c| c.gpu.as_ref()).map(|b| b.bytes()).sum::<u64>();
+        let orders: u64 = self.views.iter().filter(|v| v.world == k).flat_map(|v| v.clouds.iter()).filter_map(|c| c.gpu.as_ref()).map(|d| d.bytes()).sum();
+        own + orders
     }
 
     /// Whether view `v` is spatial and its camera moves (a path is playing, or it moved within
@@ -804,7 +873,23 @@ impl<H: Host> Stage<H> {
             return;
         };
         let staging = frames.staging_ring().buffer.handle;
+        if let Some((f, old)) = scene.settle_growth(serial) {
+            retired.push((f, Box::new(old)));
+        }
         scene.ensure_gpu(gpu, world_pipelines, staging, bindings.textures.empty_view());
+        // Order buffers made over buffers the world has since outgrown name the old ones: made
+        // again below, their orders copied again (DW-12).
+        let arrays = scene.gpu.as_ref().map(|w| w.arrays);
+        for vc in sv.clouds.iter_mut() {
+            if vc.gpu.as_ref().is_some_and(|d| Some(d.arrays) != arrays)
+                && let Some(d) = vc.gpu.take()
+            {
+                retired.push((serial, Box::new(d)));
+                vc.uploaded_serial = 0;
+                vc.uploaded_n = 0;
+                vc.upload_pending = None;
+            }
+        }
         // A resized view gets a layer of its new size (DW-4); the old one, and the order buffers
         // that name its depth, go once the frames that may use them have completed.
         if sv.layer.as_ref().is_some_and(|l| l.size != [target.width() as u32, target.height() as u32])
@@ -874,13 +959,13 @@ impl<H: Host> Stage<H> {
                 }
             }
         }
-        // The world's buffers and this view's layer, on first use: before the view's uniform names
-        // the layer's depth.
-        self.ensure_world_gpu(k, target);
         // A World built from records follows its rows, builds its terrain and refreshes its
-        // colliders (DW-9), before its cull.
+        // colliders (DW-9), before its cull and before its buffers are sized for this frame.
         let (cam_now, world_now) = (self.spatial.views[k].camera, self.spatial.views[k].world);
         self.records_frame(world_now, &cam_now, now);
+        // The world's buffers (grown if it outgrew them, DW-12) and this view's layer, on first
+        // use: before the view's uniform names the layer's depth.
+        self.ensure_world_gpu(k, target);
         // What the last frame recorded is shown only if that frame was submitted.
         let submitted = self.serial;
         self.splats_settle(k, submitted);
@@ -1053,6 +1138,22 @@ impl<H: Host> Stage<H> {
         Some((gpu, target))
     }
 
+    /// Once a turn, whether or not a view still composes a world (DW-12): copies into grown buffers
+    /// settled; the object slots and mesh ranges that completed frames freed made reusable; and
+    /// the GPU objects no frame can read any more dropped (a flat view's, a removed world's).
+    fn spatial_turn(&mut self) {
+        let (submitted, completed) = (self.serial, self.last_completed);
+        let Spatial { worlds, retired, .. } = &mut self.spatial;
+        for scene in worlds.iter_mut() {
+            if let Some((f, old)) = scene.settle_growth(submitted) {
+                retired.push((f, Box::new(old)));
+            }
+            scene.world.frames_completed(completed);
+            scene.meshes.frames_completed(completed);
+        }
+        retired.retain(|(s, _)| *s > completed);
+    }
+
     /// What frames recorded for spatial view `k` holds only if they were submitted: frames up to
     /// `submitted` were. An `over` drawn, an order copied or chunks planned by a frame that failed
     /// are taken back, so the next frame does them again.
@@ -1098,6 +1199,7 @@ impl<H: Host> Stage<H> {
     /// becomes its view's latest (its order goes up in the next frame). Returns whether anything
     /// arrived. Called with the other mail of a turn.
     pub(crate) fn on_splat_results(&mut self) -> bool {
+        self.spatial_turn();
         let imported = self.on_import_results();
         let mut done = Vec::new();
         if let Some(w) = self.spatial.worker.as_mut() {
@@ -1447,22 +1549,40 @@ pub(super) fn record_world(enc: &mut crate::gpu::FrameEncoder<'_>, spatial: &mut
 /// chunks within `left` bytes. What is left of the allowance.
 pub(super) fn record_world_data(enc: &mut crate::gpu::FrameEncoder<'_>, scene: &mut WorldScene, frame: u64, mut left: u64) -> crate::gpu::GpuResult<u64> {
     use crate::scene::table::StagingSink;
+    use lince_world::gpu::{MaterialGpu, ObjectGpu, Vertex};
+    let need = scene.needs();
     let Some(wb) = scene.gpu.as_mut() else {
         return Ok(left);
     };
-    let mut regions = Vec::new();
-    for (range, bytes) in scene.world.objects.take_dirty() {
-        let src = enc.staging().push_bytes(bytes, 16)?;
-        regions.push(crate::gpu::CopyRegion { src, dst: range.start as u64 * size_of::<lince_world::gpu::ObjectGpu>() as u64, len: bytes.len() as u32 });
+    // Buffers the world outgrew: what the old ones hold goes into the new first, on the GPU, and
+    // the old ones wait for this frame to be known submitted (DW-12).
+    if scene.grow_from.is_some() {
+        let rec = enc.world_recorder()?;
+        if let Some(old) = scene.grow_from.take() {
+            let used = [need[0] * size_of::<Vertex>() as u64, need[1] * 4, need[2] * size_of::<ObjectGpu>() as u64, need[3] * size_of::<MaterialGpu>() as u64];
+            crate::gpu::world::copy_grown(&rec, &old, wb, used);
+            scene.grow_pending = Some((frame, old));
+        }
     }
-    enc.copy_into(&wb.objects, &regions)?;
-    regions.clear();
-    for (range, bytes) in scene.world.materials.take_dirty() {
-        let src = enc.staging().push_bytes(bytes, 16)?;
-        regions.push(crate::gpu::CopyRegion { src, dst: range.start as u64 * size_of::<lince_world::gpu::MaterialGpu>() as u64, len: bytes.len() as u32 });
+    // What does not fit the buffers yet waits for them to grow (the next frame's): a copy past a
+    // buffer's end would fail the frame.
+    let cap = wb.capacity();
+    let (tables_fit, meshes_fit) = (need[2] <= cap[2] && need[3] <= cap[3], need[0] <= cap[0] && need[1] <= cap[1]);
+    if tables_fit {
+        let mut regions = Vec::new();
+        for (range, bytes) in scene.world.objects.take_dirty() {
+            let src = enc.staging().push_bytes(bytes, 16)?;
+            regions.push(crate::gpu::CopyRegion { src, dst: range.start as u64 * size_of::<ObjectGpu>() as u64, len: bytes.len() as u32 });
+        }
+        enc.copy_into(&wb.objects, &regions)?;
+        regions.clear();
+        for (range, bytes) in scene.world.materials.take_dirty() {
+            let src = enc.staging().push_bytes(bytes, 16)?;
+            regions.push(crate::gpu::CopyRegion { src, dst: range.start as u64 * size_of::<MaterialGpu>() as u64, len: bytes.len() as u32 });
+        }
+        enc.copy_into(&wb.materials, &regions)?;
     }
-    enc.copy_into(&wb.materials, &regions)?;
-    let ups = scene.meshes.take_uploads(left as usize);
+    let ups = if meshes_fit { scene.meshes.take_uploads(left as usize) } else { Vec::new() };
     if !ups.is_empty() {
         scene.uploads += 1;
     }

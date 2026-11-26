@@ -379,11 +379,15 @@ impl<H: Host> Stage<H> {
             return;
         };
         let staging = frames.staging_ring().buffer.handle;
-        let Spatial { worlds, flat, .. } = &mut self.spatial;
+        let serial = self.serial;
+        let Spatial { worlds, flat, retired, .. } = &mut self.spatial;
         for layer in flat.iter_mut().filter(|f| f.view == vi) {
             let Some(scene) = worlds.get_mut(layer.world) else {
                 continue;
             };
+            if let Some((f, old)) = scene.settle_growth(serial) {
+                retired.push((f, Box::new(old)));
+            }
             scene.ensure_gpu(gpu, world_pipelines, staging, bindings.textures.empty_view());
             let (Some(wb), Some(cloud)) = (scene.gpu.as_ref(), scene.clouds.get(layer.cloud)) else {
                 continue;
@@ -394,6 +398,11 @@ impl<H: Host> Stage<H> {
             let Some(r) = layer.refresh.as_mut() else {
                 continue;
             };
+            // An order buffer made over buffers the world has since outgrown names the old ones:
+            // made again below (the tiles left copy their keys as they are drawn, DW-12).
+            if r.draw.as_ref().is_some_and(|d| d.arrays != wb.arrays) {
+                layer.retired.push((serial, None, r.draw.take()));
+            }
             if r.tiles.is_some() && r.image.is_none() {
                 r.image = FlatImageGpu::new(gpu, &mut bindings.textures, r.size[0], r.size[1]).ok();
             }

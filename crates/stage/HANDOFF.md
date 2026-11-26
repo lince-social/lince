@@ -242,6 +242,26 @@ with `MESA_SHADER_CACHE_DISABLE=true LINCE_STAGE_PIPELINE_CACHE=off INTEL_DEBUG=
 
 ### Figures
 
+**The mixed suite, first taken, and Live text exact at rest** (`measure.sh "livetext suite-mix"`,
+26 November 05:28–05:42, **quiet**, load 2.0 → 0.6, package 82 → 95 °C, headless 1920×1080 at
+60 Hz, measured runs in the CPU-weight-1000 scope, `bins/stage-proof-dr50` (and `-dr49` for the
+before rows), three runs each, median [range]; `target/next-render/measure/mix-1126/`):
+
+| Workload | On time | Late (longest run) | GPU p50 / p95 ms | Stage CPU ms per frame | Back to back |
+| --- | --- | --- | --- | --- | --- |
+| Live text panned at zoom 1, before DR-50 (curves) | 95.0 % [94.2–96.7] | 12–21 (2) | 3.055 / 3.40 | 0.76 | 291 fps, GPU p50 2.69 |
+| Live text panned at zoom 1, DR-50 (exact) | 95.8 % [95.0–96.7] | 12–18 (4) | **1.726** / 4.36 | 0.71 | 322 fps, GPU p50 2.23 |
+| H1 with three program windows at their own pace | 98.4 % [94.0–99.6] | 2–27 (2) | 2.39 / 6.58 | 0.90 | 261 fps, GPU p50 2.74 |
+| H1 beside one program slow on the GPU | 99.1 % [87.2–99.7] | 2–58 (2) | 0.70 / 0.78 | 0.91 | — |
+| H2 (the 60 s fly-through, no splats yet) | 99.4 % [99.3–99.7] | 2–4 (1) | 4.53 / 7.28 | 0.41 (compose) | 311 fps, GPU p50 2.41 |
+| Many pictures (200 × 256 px at zoom 0.42) | — | — | — | — | failed: waited for 200 pictures, 128 are shown |
+
+Every late frame was the GPU's (`late_by_reason`): at 60 Hz the GPU runs at its lowest clocks
+and the lead does not cover its slowest frames (design issue 9). The pictures rows failed in the
+scenario, not the Stage: a card asks for its picture when it is first drawn, and at zoom 0.42 the
+view draws 128 of the 200. `pictures_landed` now waits for the count to stop growing (uncommitted
+until the tree compiles; run `images` again).
+
 **Text ensured once per item update (DR-49)** (26 November 04:51–04:57, **quiet**, load 4.1 →
 1.8; `text_ensure_null` release, null host; Stage CPU µs per transaction, three runs each round
 robin, median [range]; `measure/ensure-1126/`): Markdown, 40 paragraphs, 1 replaced 14.1 → 4.7,
@@ -375,8 +395,8 @@ Nothing of render's.
 
 ### Next steps, in order
 
-1. **`measure.sh suite-mix`** (images, program windows beside H1, H2; one hold), with the
-   `livetext` batch (`LT_OLD_BIN=bins/stage-proof-dr49`, `BIN=bins/stage-proof-dr50`) if not yet.
+1. **The pictures rows of `suite-mix`** again (`images`, `images --unpaced`) once the
+   scenario's fix is in (above).
 2. **The CPU remainder:** first a profile of a program-only frame's Stage CPU (0.29–0.41 ms from
    1 to 50 windows, DR-44) to see whether recording is its cost; then fixed staging slots so
    command buffers can be reused on the one-surface fast path (the frame's tables, view uniforms

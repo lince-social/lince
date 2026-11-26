@@ -2573,6 +2573,21 @@ differently from what it says; **interim** something that stands in until a late
     26.9 ms after. Fragments fell from 3.69 M to 3.44 M a frame, because a curve glyph's quad is
     its outline's box grown by a pixel, and an exact one is its bitmap. Lavapipe runs every path
     on the CPU, so the curve path's cost per fragment shows less there than on a GPU.
+  - **On the GPU** (`measure.sh livetext`, 26 November 05:28–05:31, **quiet**, load 2.0,
+    package 82 °C, headless 1920 × 1080 at 60 Hz; `bins/stage-proof-dr49` against `-dr50`,
+    three runs each, interleaved; `measure/mix-1126/lt-*`):
+
+    | Live text panned at zoom 1 | GPU p50 ms | GPU p95 ms | Fragments | Back to back |
+    | --- | --- | --- | --- | --- |
+    | before (curves) | 3.055 [3.042–3.064] | 3.40 | 4.05 M | 291 fps, GPU p50 2.69 ms |
+    | after (exact) | **1.726** [1.716–1.731] | 4.36 | 3.73 M | 322 fps, GPU p50 2.23 ms |
+
+    The GPU's time for this frame falls by 43 %. Frames on time are the same before and after,
+    95.0 % [94.2–96.7] and 95.8 % [95.0–96.7], all of the late ones the GPU's. The longest late run
+    was 2 before and 4 after: at a sixth of the duty the GPU runs at its lowest clock (100 MHz
+    requested at the start), and the lead does not cover the slowest frames (design issue 9;
+    fence deadlines are a no-op on i915, DR-25). The p95 rose for the same reason. Cheaper frames
+    make the clock's lag weigh more, which is the open question of the clock items.
   - Tests: `text_paths::live_text_draws_the_same_on_the_three_paths` (lavapipe with GPU-assisted
     validation: only naga's VUID-StandaloneSpirv-None-10684; partial equals full on every path);
     `text_ensure_null::a_replaced_chunk_asks_for_its_new_glyphs_and_nothing_else` (the context

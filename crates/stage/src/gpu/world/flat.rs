@@ -30,7 +30,10 @@ impl std::fmt::Debug for FlatImageGpu {
 impl FlatImageGpu {
     /// A `w × h` image placed in the scene's texture array.
     pub fn new(gpu: &Gpu, textures: &mut crate::gpu::TextureSet, w: u32, h: u32) -> GpuResult<FlatImageGpu> {
-        let image = layer_image(gpu, w.max(1), h.max(1), 1, OVER_FORMAT, OVER_FORMAT, vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED)?;
+        // Made on the Stage thread when a refresh's tiles arrive: device-only, so its pages come
+        // with its first submission rather than in this frame's build (DW-26 leaves flat images
+        // to a later step).
+        let image = layer_image(gpu, w.max(1), h.max(1), 1, OVER_FORMAT, OVER_FORMAT, vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED, false)?;
         let tex = textures.place_external(image.sample, [w.max(1), h.max(1)]).ok_or(GpuError::Exhausted("texture slots"))?;
         Ok(FlatImageGpu { image, size: [w.max(1), h.max(1)], tex, started: false, readable: false })
     }

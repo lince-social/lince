@@ -147,6 +147,11 @@ impl<H: Host> Stage<H> {
     /// A new layer for `cloud` of `world` in flat view `view`, at row `row`; the view is damaged so
     /// that its next compose starts the first image.
     fn add_flat_layer(&mut self, view: u32, world: usize, cloud: usize, row: Row, from_records: bool, stats: Arc<FlatSplatStats>) {
+        // The staging ring its sets will name, asked of the 3D worker now (DW-26), so compose's own
+        // pin finds it pinned rather than making it in a frame.
+        if matches!(self.gfx, super::super::gfx::Gfx::Vulkan(_)) {
+            self.spatial.memory.want_ring();
+        }
         self.spatial.flat.push(FlatLayer { view, world, cloud, from_records, row, front: None, slot: None, prims: ArenaRange::EMPTY, prim_bounds: Rect::EMPTY, foot_half: [0.0; 2], refresh: None, scale: 0.0, scale_since: 0, in_flight: None, generation: 0, refine: false, retired: Vec::new(), stats });
         if let Some(o) = self.shell.views.get(view as usize).map(|v| v.output as usize) {
             self.outputs[o].damage.add_full();
@@ -434,9 +439,14 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The GPU objects flat view `vi`'s layers need: the world's buffers and the clouds' (as a
-    /// spatial view makes them), each refresh's image and order buffer once its tiles are known.
+    /// The GPU objects flat view `vi`'s layers need: the world's buffers and the clouds' (asked of
+    /// the 3D worker as a spatial view asks them, DW-26), each refresh's image and order buffer once
+    /// its tiles are known.
     fn ensure_flat_gpu(&mut self, vi: u32) {
+        if !super::memory::worker_on() {
+            // Before-and-after runs: what earlier frames asked for, made here (DW-26's switch).
+            self.make_queued_now();
+        }
         let super::super::gfx::Gfx::Vulkan(vk) = &mut self.gfx else {
             return;
         };
@@ -445,8 +455,8 @@ impl<H: Host> Stage<H> {
             return;
         };
         let staging = frames.staging_ring().buffer.handle;
-        let serial = self.serial;
-        let Spatial { worlds, flat, retired, .. } = &mut self.spatial;
+        let (serial, now) = (self.serial, crate::time::now_ns());
+        let Spatial { worlds, flat, retired, memory, .. } = &mut self.spatial;
         for layer in flat.iter_mut().filter(|f| f.view == vi) {
             let Some(scene) = worlds.get_mut(layer.world) else {
                 continue;
@@ -454,7 +464,7 @@ impl<H: Host> Stage<H> {
             if let Some((f, old)) = scene.settle_growth(serial) {
                 retired.push((f, Box::new(old)));
             }
-            scene.ensure_gpu(gpu, world_pipelines, staging, bindings.textures.empty_view(), false);
+            scene.want_gpu(memory, false, now);
             let (Some(wb), Some(cloud)) = (scene.gpu.as_ref(), scene.clouds.get(layer.cloud)) else {
                 continue;
             };

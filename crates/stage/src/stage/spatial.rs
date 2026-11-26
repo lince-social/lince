@@ -50,10 +50,12 @@ mod camera;
 mod clock;
 mod flat;
 mod install;
+mod memory;
 mod pick;
 pub use camera::CameraProbe;
 pub use flat::FlatSplatStats;
 pub use install::{WorldCtl, WorldProbe};
+pub use memory::MemoryStats;
 pub(super) use flat::flat_prims;
 
 /// The spatial tiers of C9.3: (world scale `s`, splat budget factor, `over` scale, shadow taps,
@@ -259,6 +261,8 @@ pub(crate) struct CloudScene {
     rows: HashMap<u32, SplatChunkGpu>,
     dirty: Vec<u32>,
     pub(crate) gpu: Option<SplatBuffers>,
+    /// Its buffers on the 3D worker (DW-26).
+    mem_wait: Option<memory::Wait>,
     /// Chunks planned by a frame not yet known to be submitted: (frame serial, splat chunks,
     /// colour chunks). A frame that failed takes them back.
     planned: Option<(u64, Vec<u32>, Vec<u32>)>,
@@ -311,6 +315,8 @@ pub(crate) struct ViewCloud {
     /// An order copied by a frame not yet known to be submitted: (frame serial, result serial, n).
     upload_pending: Option<(u64, u64, u32)>,
     pub(crate) gpu: Option<SplatDraw>,
+    /// Its order buffer on the 3D worker (DW-26).
+    order_wait: Option<memory::Wait>,
 }
 
 /// What one shadow map holds: the plan that drew it, and the world's caster and light serials
@@ -446,8 +452,14 @@ pub struct WorldScene {
     /// What the world needed when growing its buffers last failed: not tried again until it
     /// needs more.
     grow_failed: Option<[u64; 4]>,
-    /// How many times its buffers grew, and the longest making of its buffers on the Stage thread,
-    /// ns (measurements).
+    /// Its first buffers or a growth on the 3D worker (DW-26), one at a time; a growth of its
+    /// shadow maps; when the worker last failed to make its first buffers (asked again
+    /// `memory::RETRY_NS` later).
+    mem_wait: Option<memory::Wait>,
+    shadow_wait: Option<memory::Wait>,
+    mem_failed_at: Option<Ns>,
+    /// How many times its buffers grew, and the longest landing of its buffers on the Stage thread
+    /// (their sets and samplers; the memory is the worker's since DW-26), ns (measurements).
     pub(crate) grows: u32,
     pub(crate) buffers_ns_max: u64,
     /// What the ground-hole buffer (binding 6) holds: `None` before its first copy.
@@ -478,6 +490,9 @@ impl WorldScene {
             grow_from: None,
             grow_pending: None,
             grow_failed: None,
+            mem_wait: None,
+            shadow_wait: None,
+            mem_failed_at: None,
             grows: 0,
             buffers_ns_max: 0,
             holes_shown: [None; lince_world::gpu::HOLE_SLOTS],
@@ -501,29 +516,27 @@ impl WorldScene {
         None
     }
 
-    /// The world's buffers and its clouds', made on first use (by its first spatial or flat view).
-    /// Buffers the world has outgrown are replaced by bigger ones (DW-12), the old ones kept for the
-    /// next frame to copy from, one growth at a time. A records World is sized at once for what its
-    /// records say it will hold — every tile its field reaches (DW-20) — and grows by a quarter of
-    /// what it needs when a model lands past that; another world doubles. Fresh memory costs its
-    /// first submit time in proportion to its size, so fewer, earlier growths keep frames on time.
-    /// The world's GPU buffers made (or grown) for what it holds, and its clouds'. `reserve`: a
-    /// spatial view draws it, so a records World's buffers are sized at once for what its records
-    /// say it will hold (DW-20); a flat view showing its clouds (DW-23) needs only what it holds,
-    /// and the reservation waits for a spatial view (the growth it then makes).
-    pub(crate) fn ensure_gpu(&mut self, gpu: &crate::gpu::Gpu, pipes: &crate::gpu::world::WorldPipelines, staging: ash::vk::Buffer, empty: ash::vk::ImageView, reserve: bool) {
+    /// Asks the 3D worker for what the world's GPU side lacks (DW-26): its buffers on first use (by
+    /// its first spatial or flat view), bigger ones once it outgrew them (DW-12; one growth at a
+    /// time, the old ones kept for the next frame to copy from), its clouds' buffers. A records
+    /// World is sized at once for what its records say it will hold — every tile its field reaches
+    /// (DW-20) — and grows by a quarter of what it needs when a model lands past that; another world
+    /// doubles. `reserve`: a spatial view draws it; a flat view showing its clouds (DW-23) needs only
+    /// what it holds, and the reservation waits for a spatial view (the growth it then makes). On
+    /// i915 fresh memory costs its first submission time in proportion to its size unless it was
+    /// given its pages where it was made: the worker gives them.
+    pub(crate) fn want_gpu(&mut self, mem: &mut memory::Memory, reserve: bool, now: Ns) {
         let need = self.needs();
-        let t0 = crate::time::now_ns();
         let expect = if reserve { self.records.as_deref().map(|r| r.expected_needs(&self.meshes, need)) } else { None };
-        match self.gpu.as_mut() {
-            None => {
-                let cap = |i: usize| (need[i] * 3 / 2).max(expect.map_or(0, |e| e[i] + e[i] / 8)).max(1024);
-                self.gpu = WorldBuffers::new(gpu, pipes, staging, empty, cap(0), cap(1), cap(2), cap(3)).ok();
+        match self.gpu.as_ref() {
+            None if self.mem_wait.is_none() && self.mem_failed_at.is_none_or(|t| now.saturating_sub(t) >= memory::RETRY_NS) => {
+                let cap = [0, 1, 2, 3].map(|i| (need[i] * 3 / 2).max(expect.map_or(0, |e| e[i] + e[i] / 8)).max(1024));
+                self.mem_wait = Some(mem.ask(memory::Job::World(cap), now));
                 if world_log() {
-                    eprintln!("world-log {} buffers made for {need:?} in {} µs", crate::time::now_ns(), crate::time::now_ns().saturating_sub(t0) / 1000);
+                    eprintln!("world-log {now} buffers asked for {need:?}: {cap:?}");
                 }
             }
-            Some(wb) if self.grow_from.is_none() && self.grow_pending.is_none() && self.grow_failed.is_none_or(|f| (0..4).any(|i| need[i] > f[i])) => {
+            Some(wb) if self.mem_wait.is_none() && self.grow_from.is_none() && self.grow_pending.is_none() && self.grow_failed.is_none_or(|f| (0..4).any(|i| need[i] > f[i])) => {
                 let have = wb.capacity();
                 if (0..4).any(|i| need[i] > have[i]) {
                     let want = [0, 1, 2, 3].map(|i| match expect {
@@ -531,40 +544,35 @@ impl WorldScene {
                         Some(e) => (need[i] + need[i] / 4).max(e[i] + e[i] / 8),
                         None => (need[i] * 3 / 2).max(have[i] * 2),
                     });
-                    match wb.grow(gpu, pipes, staging, empty, want) {
-                        Ok(old) => {
-                            self.grow_from = Some(old);
-                            self.grow_failed = None;
-                            self.grows += 1;
-                            if world_log() {
-                                eprintln!("world-log {} buffers grown to {want:?} in {} µs", crate::time::now_ns(), crate::time::now_ns().saturating_sub(t0) / 1000);
-                            }
-                        }
-                        Err(e) => {
-                            eprintln!("lince-stage: a world's buffers could not grow to {want:?} elements: {e}");
-                            self.grow_failed = Some(need);
-                        }
+                    self.mem_wait = Some(mem.ask(memory::Job::Grow { have, capacity: want }, now));
+                    if world_log() {
+                        eprintln!("world-log {now} buffers' growth asked for {need:?}: {want:?}");
                     }
                 }
             }
-            Some(_) => {}
+            _ => {}
         }
-        self.buffers_ns_max = self.buffers_ns_max.max(crate::time::now_ns().saturating_sub(t0));
         for c in &mut self.clouds {
-            if c.gpu.is_none() && !c.gone {
+            if c.gpu.is_none() && !c.gone && c.mem_wait.is_none() {
+                c.mem_wait = Some(mem.ask(memory::Job::Cloud { records: c.records, sh_records: c.sh_records }, now));
                 if world_log() {
-                    eprintln!("world-log {} cloud buffers for {} records", crate::time::now_ns(), c.records);
+                    eprintln!("world-log {now} cloud buffers asked for {} records", c.records);
                 }
-                c.gpu = SplatBuffers::new(gpu, c.records, c.sh_records)
-                    .inspect_err(|e| {
-                        if splat_log() {
-                            eprintln!("splats: no buffers for a cloud: {e}");
-                        }
-                    })
-                    .ok();
             }
         }
     }
+}
+
+/// What a spatial view's frame draws with, as far as its memory goes (DW-26).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ViewMemory {
+    /// Its World's buffers and a layer of its size are there (or the worker failed to make them:
+    /// nothing to wait for).
+    Ready,
+    /// On their way from the 3D worker: its output waits (compose's DR-24 deferral).
+    Waiting,
+    /// Waited [`memory::WAIT_MAX_NS`]: what is still missing is made on the Stage thread.
+    Overdue,
 }
 
 impl std::fmt::Debug for WorldScene {
@@ -628,6 +636,11 @@ pub struct SpatialView {
     /// Its window of terrain tiles in the world's holes buffer (DW-24: each spatial view of a world
     /// has its own, up to `HOLE_SLOTS`).
     hole_slot: usize,
+    /// Its layer's images on the 3D worker (DW-26); when the worker last failed to make them; since
+    /// when its output has waited for memory before composing.
+    layer_wait: Option<memory::Wait>,
+    layer_failed_at: Option<Ns>,
+    waiting_since: Option<Ns>,
 }
 
 impl std::fmt::Debug for SpatialView {
@@ -811,6 +824,8 @@ pub(crate) struct Spatial {
     /// first spatial frame on a GPU (`None` where the driver has no such file).
     clock: Option<clock::GpuClock>,
     clock_opened: bool,
+    /// The worlds' GPU memory made on the 3D worker (DW-26).
+    pub(crate) memory: memory::Memory,
 }
 
 impl std::fmt::Debug for Spatial {
@@ -853,7 +868,7 @@ impl Spatial {
     /// The splat worker finished a job the Stage has not taken yet. The Stage's loop checks this
     /// after it arms its wake, as it checks every ring that wakes it.
     pub(crate) fn has_mail(&self) -> bool {
-        self.worker.as_ref().is_some_and(|w| !w.rx.is_empty()) || self.assets.has_mail()
+        self.worker.as_ref().is_some_and(|w| !w.rx.is_empty()) || self.assets.has_mail() || self.memory.has_mail()
     }
 }
 
@@ -887,7 +902,7 @@ impl<H: Host> Stage<H> {
         let sh_records = (cloud.sh_records().len() as u64).min(SH_ARENA_BYTES / 16);
         let residency = Residency::new(&cloud, records as u32, object.0);
         let colour = Residency::colour(&cloud, sh_records as u32, object.0);
-        scene.clouds.push(CloudScene { cloud: Some(cloud), object, residency, colour, records, sh_records, rows: HashMap::new(), dirty: Vec::new(), gpu: None, planned: None, upload_frames: 0, upload_bytes: 0, colour_frames: 0, gone: false });
+        scene.clouds.push(CloudScene { cloud: Some(cloud), object, residency, colour, records, sh_records, rows: HashMap::new(), dirty: Vec::new(), gpu: None, mem_wait: None, planned: None, upload_frames: 0, upload_bytes: 0, colour_frames: 0, gone: false });
         let k = scene.clouds.len() - 1;
         self.ensure_splat_worker();
         Some(k)
@@ -997,10 +1012,20 @@ impl<H: Host> Stage<H> {
             shadow_layer: [None; MAX_SHADOWS],
             ctl: Default::default(),
             hole_slot,
+            layer_wait: None,
+            layer_failed_at: None,
+            waiting_since: None,
         });
         self.shell.views[view as usize].list_dirty = true;
         self.outputs[o].damage.add_full();
         self.outputs[o].dirty = true;
+        // Its World's memory and its layer, asked of the 3D worker now (DW-26): sent at this turn's
+        // end, likely landed by the latch of its first frame.
+        if matches!(self.gfx, super::gfx::Gfx::Vulkan(_)) && memory::worker_on() {
+            let k = self.spatial.views.len() - 1;
+            let target = self.shell.views[view as usize].target;
+            self.view_memory(k, [target.width() as u32, target.height() as u32], crate::time::now_ns(), false);
+        }
         // Its workspace's Dynamics world gets the World's static colliders, once.
         self.sync_statics(world);
     }
@@ -1071,75 +1096,57 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The GPU objects of spatial view `k` (its index among the spatial views): its world's
-    /// buffers, its clouds' buffers, its layer and its order buffers, made on first use. Nothing
-    /// on the null backend; after a device error the view draws no world this frame and tries
-    /// again the next.
+    /// The GPU objects of spatial view `k` (its index among the spatial views), asked of the 3D
+    /// worker on first use and as they grow (DW-26): its world's buffers, its clouds', its layer,
+    /// its order buffers. A view that waited `memory::WAIT_MAX_NS` for them gets what is still
+    /// missing made here, as before DW-26. Order buffers whose sets name buffers the world has
+    /// outgrown get new sets over the same order buffers (DW-12). Nothing on the null backend.
     fn ensure_world_gpu(&mut self, k: usize, target: crate::geom::IRect) {
-        let super::gfx::Gfx::Vulkan(vk) = &mut self.gfx else {
-            return;
-        };
-        let super::gfx::VulkanGfx { frames, bindings, pipelines, gpu } = &mut **vk;
+        let now = crate::time::now_ns();
         let (serial, completed) = (self.serial, self.last_completed);
-        let Spatial { worlds, views, retired, clock, clock_opened, .. } = &mut self.spatial;
-        if !*clock_opened {
-            *clock = clock::GpuClock::open(gpu.info().drm_primary);
-            *clock_opened = true;
+        {
+            let Stage { gfx, spatial, .. } = self;
+            let super::gfx::Gfx::Vulkan(vk) = gfx else {
+                return;
+            };
+            let Spatial { worlds, views, retired, clock, clock_opened, .. } = spatial;
+            if !*clock_opened {
+                *clock = clock::GpuClock::open(vk.gpu.info().drm_primary);
+                *clock_opened = true;
+            }
+            retired.retain(|(s, _)| *s > completed);
+            if let Some(scene) = worlds.get_mut(views[k].world)
+                && let Some((f, old)) = scene.settle_growth(serial)
+            {
+                retired.push((f, Box::new(old)));
+            }
         }
-        retired.retain(|(s, _)| *s > completed);
-        let sv = &mut views[k];
-        let Some(scene) = worlds.get_mut(sv.world) else {
+        let size = [target.width() as u32, target.height() as u32];
+        if self.view_memory(k, size, now, true) == ViewMemory::Overdue {
+            self.make_view_memory_now(k);
+        }
+        if !memory::worker_on() {
+            self.make_queued_now();
+        }
+        let Stage { gfx, spatial, .. } = self;
+        let super::gfx::Gfx::Vulkan(vk) = gfx else {
             return;
         };
+        let super::gfx::VulkanGfx { frames, bindings, pipelines, .. } = &mut **vk;
         let Some(world_pipelines) = pipelines.world.as_ref() else {
             return;
         };
         let staging = frames.staging_ring().buffer.handle;
-        if let Some((f, old)) = scene.settle_growth(serial) {
-            retired.push((f, Box::new(old)));
-        }
-        scene.ensure_gpu(gpu, world_pipelines, staging, bindings.textures.empty_view(), true);
-        // A second view whose shadow plans differ from the first's gets maps of its own (DW-24):
-        // the image grows once; what the old one held is drawn again as the plans ask.
-        let mut shadows_grown = false;
-        if let Some(wb) = scene.gpu.as_mut()
-            && scene.shadow_layers_wanted > wb.shadow_layers()
-        {
-            match wb.grow_shadows(gpu, world_pipelines, staging, bindings.textures.empty_view(), scene.shadow_layers_wanted as u32) {
-                Ok(old) => {
-                    retired.push((serial, Box::new(old)));
-                    let n = wb.shadow_layers();
-                    scene.shadow_holds = vec![None; n];
-                    scene.shadow_users = vec![(u32::MAX, 0); n];
-                    scene.shadow_culled.resize_with(n, cull::Culled::default);
-                    scene.shadow_pending.clear();
-                    shadows_grown = true;
-                    if world_log() {
-                        eprintln!("world-log {} shadow maps grown to {n} layers", crate::time::now_ns());
-                    }
-                }
-                Err(e) => {
-                    eprintln!("lince-stage: a world's shadow maps could not grow to {} layers: {e}", scene.shadow_layers_wanted);
-                    scene.shadow_layers_wanted = wb.shadow_layers();
-                }
-            }
-        }
-        // Order buffers made over buffers the world has since outgrown name the old ones: made
-        // again below, their orders copied again (DW-12).
-        let arrays = scene.gpu.as_ref().map(|w| w.arrays);
-        for vc in sv.clouds.iter_mut() {
-            if vc.gpu.as_ref().is_some_and(|d| Some(d.arrays) != arrays)
-                && let Some(d) = vc.gpu.take()
-            {
-                retired.push((serial, Box::new(d)));
-                vc.uploaded_serial = 0;
-                vc.uploaded_n = 0;
-                vc.upload_pending = None;
-            }
-        }
-        // A resized view gets a layer of its new size (DW-4); the old one, and the order buffers
-        // that name its depth, go once the frames that may use them have completed.
-        if sv.layer.as_ref().is_some_and(|l| l.size != [target.width() as u32, target.height() as u32])
+        let Spatial { worlds, views, retired, memory, .. } = spatial;
+        let sv = &mut views[k];
+        let Some(scene) = worlds.get_mut(sv.world) else {
+            return;
+        };
+        // A layer of another size than the view's is never drawn into (its passes would pass its
+        // edge): only a view whose new layer the worker failed to make reaches here with one. It
+        // goes, with the order buffers that name its depth; the view draws no world until a layer
+        // of its size lands.
+        if sv.layer.as_ref().is_some_and(|l| l.size != size)
             && let Some(old) = sv.layer.take()
         {
             for tex in [old.tex_colour, old.tex_depth, old.tex_over] {
@@ -1150,39 +1157,443 @@ impl<H: Host> Stage<H> {
                 if let Some(d) = vc.gpu.take() {
                     retired.push((serial, Box::new(d)));
                 }
-                vc.uploaded_serial = 0;
-                vc.uploaded_n = 0;
-                vc.upload_pending = None;
+                (vc.uploaded_serial, vc.uploaded_n, vc.upload_pending) = (0, 0, None);
             }
-            sv.over_pending = None;
+            (sv.layer_shows, sv.over_shows, sv.over_pending) = (None, None, None);
         }
-        if sv.layer.is_none() {
-            sv.layer = WorldLayerGpu::new(gpu, &mut bindings.textures, target.width() as u32, target.height() as u32).ok();
-            sv.layer_shows = None;
-            sv.over_shows = None;
+        // A second view whose shadow plans differ from the first's gets maps of its own (DW-24):
+        // the image grows once, on the worker; meanwhile the plan shares its home layer.
+        if let Some(wb) = scene.gpu.as_ref()
+            && scene.shadow_layers_wanted > wb.shadow_layers()
+            && scene.shadow_wait.is_none()
+        {
+            scene.shadow_wait = Some(memory.ask(memory::Job::Shadows(scene.shadow_layers_wanted as u32), now));
         }
+        // Order buffers whose sets name buffers the world has since outgrown: new sets over the new
+        // buffers, the same order buffers (DW-12); their orders copied again.
         sv.clouds.resize_with(scene.clouds.len(), ViewCloud::default);
-        for (c, vc) in scene.clouds.iter_mut().zip(sv.clouds.iter_mut()) {
-            if vc.gpu.is_none()
-                && let (Some(wb), Some(cb), Some(layer)) = (scene.gpu.as_ref(), c.gpu.as_ref(), sv.layer.as_ref())
-            {
-                vc.gpu = SplatDraw::new(gpu, world_pipelines, staging, wb, cb, layer, ORDER_CAPACITY)
-                    .inspect_err(|e| {
-                        if splat_log() {
-                            eprintln!("splats: no order buffer for view {}: {e}", sv.view);
+        let arrays = scene.gpu.as_ref().map(|w| w.arrays);
+        for (c, vc) in scene.clouds.iter().zip(sv.clouds.iter_mut()) {
+            let Some(d) = vc.gpu.as_mut() else {
+                continue;
+            };
+            if Some(d.arrays) == arrays {
+                continue;
+            }
+            let rebound = match (scene.gpu.as_ref(), c.gpu.as_ref(), sv.layer.as_ref()) {
+                (Some(wb), Some(cb), Some(layer)) => d.rebind(world_pipelines, staging, wb, cb, layer),
+                _ => Err(crate::gpu::GpuError::Missing("a world, a cloud or a layer".into())),
+            };
+            match rebound {
+                Ok(old) => retired.push((serial, Box::new(old))),
+                Err(_) => {
+                    if let Some(d) = vc.gpu.take() {
+                        retired.push((serial, Box::new(d)));
+                    }
+                }
+            }
+            (vc.uploaded_serial, vc.uploaded_n, vc.upload_pending) = (0, 0, None);
+        }
+        // Each cloud's order buffer for this view, from the worker once the world, the cloud and
+        // the layer are there.
+        let mut asked = false;
+        for (c, vc) in scene.clouds.iter().zip(sv.clouds.iter_mut()) {
+            if vc.gpu.is_none() && vc.order_wait.is_none() && !c.gone && c.gpu.is_some() && scene.gpu.is_some() && sv.layer.is_some() {
+                vc.order_wait = Some(memory.ask(memory::Job::Order(ORDER_CAPACITY), now));
+                asked = true;
+            }
+        }
+        if asked && !memory::worker_on() {
+            self.make_queued_now();
+        }
+    }
+
+    /// `LINCE_STAGE_WORLD_WORKER=off` (before-and-after runs): the jobs asked so far, made here and
+    /// now and landed, as before DW-26 — in the frame that asks.
+    pub(super) fn make_queued_now(&mut self) {
+        let super::gfx::Gfx::Vulkan(vk) = &self.gfx else {
+            return;
+        };
+        let gpu = vk.gpu.clone();
+        for (ticket, job) in self.spatial.memory.take_queue() {
+            let t0 = crate::time::now_ns();
+            let made = memory::make(&gpu, job);
+            self.land_memory(memory::Done { ticket, job, made, ns: crate::time::now_ns().saturating_sub(t0) });
+        }
+    }
+
+    /// Whether spatial view `k`, of `size` device px, has what its frame draws with — its World's
+    /// buffers and a layer of its size — asking the 3D worker for what it lacks (DW-26). Nothing is
+    /// waited for after the worker failed to make it (asked again `memory::RETRY_NS` later).
+    /// `holding`: its output would be held back for it (a compose), so the wait counts towards
+    /// `memory::WAIT_MAX_NS`; an early ask (`set_spatial`) only asks.
+    fn view_memory(&mut self, k: usize, size: [u32; 2], now: Ns, holding: bool) -> ViewMemory {
+        let Spatial { worlds, views, memory, .. } = &mut self.spatial;
+        let Some(sv) = views.get_mut(k) else {
+            return ViewMemory::Ready;
+        };
+        let Some(scene) = worlds.get_mut(sv.world) else {
+            return ViewMemory::Ready;
+        };
+        scene.want_gpu(memory, true, now);
+        let fits = sv.layer.as_ref().is_some_and(|l| l.size == size);
+        if !fits && sv.layer_wait.is_none() && sv.layer_failed_at.is_none_or(|t| now.saturating_sub(t) >= memory::RETRY_NS) {
+            sv.layer_wait = Some(memory.ask(memory::Job::Layer(size), now));
+        }
+        let world_ok = scene.gpu.is_some() || scene.mem_wait.is_none();
+        let layer_ok = fits || sv.layer_wait.is_none();
+        if world_ok && layer_ok {
+            if let Some(t0) = sv.waiting_since.take() {
+                memory.stats.waited_ns_max = memory.stats.waited_ns_max.max(now.saturating_sub(t0));
+            }
+            return ViewMemory::Ready;
+        }
+        if !holding {
+            return ViewMemory::Waiting;
+        }
+        let since = *sv.waiting_since.get_or_insert(now);
+        if now.saturating_sub(since) >= memory::WAIT_MAX_NS { ViewMemory::Overdue } else { ViewMemory::Waiting }
+    }
+
+    /// What spatial view `k` still waits for after `memory::WAIT_MAX_NS` — its World's first
+    /// buffers, its layer — made here on the Stage thread and landed as the worker's would be (the
+    /// path before DW-26; the worker's own result, when it comes, finds nobody waiting).
+    fn make_view_memory_now(&mut self, k: usize) {
+        let super::gfx::Gfx::Vulkan(vk) = &self.gfx else {
+            return;
+        };
+        let gpu = vk.gpu.clone();
+        let Some(sv) = self.spatial.views.get(k) else {
+            return;
+        };
+        let world = self.spatial.worlds.get(sv.world).and_then(|w| w.mem_wait).filter(|w| matches!(w.job, memory::Job::World(_)));
+        for w in world.into_iter().chain(sv.layer_wait) {
+            let t0 = crate::time::now_ns();
+            let made = memory::make(&gpu, w.job);
+            self.spatial.memory.stats.fallbacks += 1;
+            self.land_memory(memory::Done { ticket: w.ticket, job: w.job, made, ns: crate::time::now_ns().saturating_sub(t0) });
+        }
+    }
+
+    /// Whether output `o` may compose (render's compose asks it before composing an output with a
+    /// spatial view, beside the late pipelines: DR-24, DW-26): the 3D worker's results landed
+    /// first, what its spatial views lack asked for. True at once with no GPU, and once a view has
+    /// waited `memory::WAIT_MAX_NS` (its frame then makes what is missing itself).
+    pub(crate) fn spatial_memory_ready(&mut self, o: usize) -> bool {
+        if !matches!(self.gfx, super::gfx::Gfx::Vulkan(_)) || !memory::worker_on() {
+            return true;
+        }
+        self.on_memory_results();
+        let now = crate::time::now_ns();
+        let mut ready = true;
+        for i in 0..self.outputs[o].views.len() {
+            let vi = self.outputs[o].views[i];
+            let Some(k) = self.spatial.views.iter().position(|s| s.view == vi) else {
+                continue;
+            };
+            let Some(target) = self.shell.views.get(vi as usize).map(|v| v.target) else {
+                continue;
+            };
+            if self.view_memory(k, [target.width() as u32, target.height() as u32], now, true) == ViewMemory::Waiting {
+                ready = false;
+            }
+        }
+        if !ready {
+            self.spatial.memory.stats.deferred += 1;
+        }
+        ready
+    }
+
+    /// The 3D worker's results, each landed where its ticket waits (DW-26). Whether anything
+    /// landed (results waiting for the world pipelines do not count).
+    pub(crate) fn on_memory_results(&mut self) -> bool {
+        let mut any = false;
+        for d in self.spatial.memory.take_done() {
+            any |= self.land_memory(d);
+        }
+        any
+    }
+
+    /// One result of the 3D worker, landed where its ticket waits (DW-26): a World's buffers with
+    /// their samplers and sets, a growth (the next frame copies the old contents in, DW-12), the
+    /// grown shadow maps (DW-24), a view's layer with its texture slots (the old one retired, the
+    /// view's order buffers given sets over its depth), a cloud's buffers, an order buffer with its
+    /// set. A result nobody waits for any more is dropped: no frame named it. One that needs the
+    /// world pipelines before the late Prep step made them waits for them (DR-24). Whether it
+    /// landed.
+    fn land_memory(&mut self, d: memory::Done) -> bool {
+        let now = crate::time::now_ns();
+        let serial = self.serial;
+        let (damage_world, damage_view) = {
+            let Stage { gfx, spatial, shell, .. } = self;
+            let super::gfx::Gfx::Vulkan(vk) = gfx else {
+                return false;
+            };
+            let super::gfx::VulkanGfx { frames, bindings, pipelines, gpu } = &mut **vk;
+            // The ring the worlds' sets name, made on the worker: swapped in here and pinned
+            // (render's `pin_staging_with`; a ring already pinned keeps its buffer). The worker
+            // makes it first, so it lands before any set is made.
+            let d = match d.made {
+                Ok(memory::Made::Ring(ring)) => {
+                    frames.pin_staging_with(ring, bindings);
+                    if world_log() {
+                        eprintln!("world-log {now} staging ring landed: {} µs on the worker", d.ns / 1000);
+                    }
+                    return true;
+                }
+                made => memory::Done { made, ..d },
+            };
+            if matches!(d.job, memory::Job::Ring(_)) {
+                // It failed: compose's own pin, or the one below, makes the ring here instead.
+                eprintln!("lince-stage: the 3D worker could not make the staging ring: {}", d.made.as_ref().err().map_or(String::new(), |e| e.to_string()));
+                return false;
+            }
+            let Some(pipes) = pipelines.world.as_ref() else {
+                spatial.memory.parked.push(d);
+                return false;
+            };
+            // The world's sets name the staging ring's buffer: pinned at its 3D size before any is
+            // made (render's DR-70) — the worker's ring did, unless it failed.
+            let _ = frames.pin_staging(super::compose::WORLD_STAGING_BYTES, bindings);
+            let staging = frames.staging_ring().buffer.handle;
+            let empty = bindings.textures.empty_view();
+            let Spatial { worlds, views, memory, retired, .. } = spatial;
+            let ticket = d.ticket;
+            let waits = |w: &Option<memory::Wait>| w.is_some_and(|w| w.ticket == ticket);
+            let (mut damage_world, mut damage_view, mut stale) = (None, None, false);
+            match d.made {
+                Err(e) => {
+                    eprintln!("lince-stage: the 3D worker could not make {:?}: {e}", d.job);
+                    match d.job {
+                        memory::Job::World(_) => {
+                            if let Some(s) = worlds.iter_mut().find(|w| waits(&w.mem_wait)) {
+                                (s.mem_wait, s.mem_failed_at) = (None, Some(now));
+                            }
                         }
-                    })
-                    .ok();
-                vc.uploaded_serial = 0;
-                vc.uploaded_n = 0;
+                        memory::Job::Grow { .. } => {
+                            if let Some(s) = worlds.iter_mut().find(|w| waits(&w.mem_wait)) {
+                                s.mem_wait = None;
+                                s.grow_failed = Some(s.needs());
+                            }
+                        }
+                        memory::Job::Shadows(_) => {
+                            if let Some(s) = worlds.iter_mut().find(|w| waits(&w.shadow_wait)) {
+                                s.shadow_wait = None;
+                                s.shadow_layers_wanted = s.gpu.as_ref().map_or(MAX_SHADOWS, |b| b.shadow_layers());
+                            }
+                        }
+                        memory::Job::Layer(_) => {
+                            if let Some(v) = views.iter_mut().find(|v| waits(&v.layer_wait)) {
+                                (v.layer_wait, v.layer_failed_at) = (None, Some(now));
+                            }
+                        }
+                        memory::Job::Cloud { .. } => {
+                            for c in worlds.iter_mut().flat_map(|w| w.clouds.iter_mut()).filter(|c| waits(&c.mem_wait)) {
+                                c.mem_wait = None;
+                            }
+                        }
+                        memory::Job::Order(_) => {
+                            for vc in views.iter_mut().flat_map(|v| v.clouds.iter_mut()).filter(|vc| waits(&vc.order_wait)) {
+                                vc.order_wait = None;
+                            }
+                        }
+                        // Handled above.
+                        memory::Job::Ring(_) => {}
+                    }
+                }
+                // Landed above.
+                Ok(memory::Made::Ring(_)) => {}
+                Ok(memory::Made::World(m)) => match worlds.iter().position(|w| waits(&w.mem_wait)) {
+                    Some(k) => {
+                        let scene = &mut worlds[k];
+                        scene.mem_wait = None;
+                        if scene.gpu.is_some() {
+                            stale = true;
+                        } else {
+                            let bytes = m.bytes();
+                            match WorldBuffers::from_memory(gpu, pipes, staging, empty, m) {
+                                Ok(wb) => scene.gpu = Some(wb),
+                                Err(e) => {
+                                    eprintln!("lince-stage: a world's buffers could not be set up: {e}");
+                                    scene.mem_failed_at = Some(now);
+                                }
+                            }
+                            let here = crate::time::now_ns().saturating_sub(now);
+                            scene.buffers_ns_max = scene.buffers_ns_max.max(here);
+                            if world_log() {
+                                eprintln!("world-log {now} buffers landed: {:.1} MB, {} µs on the worker, {} µs here", bytes as f64 / 1e6, d.ns / 1000, here / 1000);
+                            }
+                            damage_world = Some(k);
+                        }
+                    }
+                    None => stale = true,
+                },
+                Ok(memory::Made::Grow(fresh)) => match worlds.iter().position(|w| waits(&w.mem_wait)) {
+                    Some(k) => {
+                        let scene = &mut worlds[k];
+                        scene.mem_wait = None;
+                        let need = scene.needs();
+                        let bytes: u64 = fresh.iter().flatten().map(|b| b.size()).sum();
+                        match scene.gpu.as_mut().map(|wb| wb.grow_with(pipes, staging, empty, fresh)) {
+                            Some(Ok(old)) => {
+                                (scene.grow_from, scene.grow_failed) = (Some(old), None);
+                                scene.grows += 1;
+                                let here = crate::time::now_ns().saturating_sub(now);
+                                scene.buffers_ns_max = scene.buffers_ns_max.max(here);
+                                if world_log() {
+                                    eprintln!("world-log {now} buffers grown: {:.1} MB, {} µs on the worker, {} µs here", bytes as f64 / 1e6, d.ns / 1000, here / 1000);
+                                }
+                                damage_world = Some(k);
+                            }
+                            Some(Err(e)) => {
+                                eprintln!("lince-stage: a world's buffers could not grow: {e}");
+                                scene.grow_failed = Some(need);
+                            }
+                            None => stale = true,
+                        }
+                    }
+                    None => stale = true,
+                },
+                Ok(memory::Made::Shadows(img)) => match worlds.iter().position(|w| waits(&w.shadow_wait)) {
+                    Some(k) => {
+                        let scene = &mut worlds[k];
+                        scene.shadow_wait = None;
+                        match scene.gpu.as_mut().map(|wb| wb.grow_shadows_with(pipes, staging, empty, img)) {
+                            Some(Ok(old)) => {
+                                retired.push((serial, Box::new(old)));
+                                let n = scene.gpu.as_ref().map_or(MAX_SHADOWS, |wb| wb.shadow_layers());
+                                scene.shadow_holds = vec![None; n];
+                                scene.shadow_users = vec![(u32::MAX, 0); n];
+                                scene.shadow_culled.resize_with(n, cull::Culled::default);
+                                scene.shadow_pending.clear();
+                                for other in views.iter_mut().filter(|v| v.world == k) {
+                                    other.shadow_layer = [None; MAX_SHADOWS];
+                                }
+                                if world_log() {
+                                    eprintln!("world-log {now} shadow maps grown to {n} layers");
+                                }
+                                damage_world = Some(k);
+                            }
+                            Some(Err(e)) => {
+                                eprintln!("lince-stage: a world's shadow maps could not grow: {e}");
+                                scene.shadow_layers_wanted = scene.gpu.as_ref().map_or(MAX_SHADOWS, |b| b.shadow_layers());
+                            }
+                            None => stale = true,
+                        }
+                    }
+                    None => stale = true,
+                },
+                Ok(memory::Made::Layer(m)) => match views.iter().position(|v| waits(&v.layer_wait)) {
+                    Some(k) => {
+                        let sv = &mut views[k];
+                        sv.layer_wait = None;
+                        let want = shell.views.get(sv.view as usize).map(|v| [v.target.width() as u32, v.target.height() as u32]);
+                        if want != Some(m.size()) {
+                            // Resized again meanwhile: the size it has now is asked for.
+                            stale = true;
+                        } else {
+                            if let Some(old) = sv.layer.take() {
+                                for tex in [old.tex_colour, old.tex_depth, old.tex_over] {
+                                    bindings.textures.drop_texture(tex, serial);
+                                }
+                                retired.push((serial, Box::new(old)));
+                            }
+                            match WorldLayerGpu::from_memory(&mut bindings.textures, m) {
+                                Ok(layer) => sv.layer = Some(layer),
+                                Err(e) => {
+                                    eprintln!("lince-stage: a world layer could not be set up: {e}");
+                                    sv.layer_failed_at = Some(now);
+                                }
+                            }
+                            (sv.layer_shows, sv.over_shows, sv.over_pending) = (None, None, None);
+                            // Its order buffers' sets named the old layer's depth: new sets over the
+                            // new one, the same order buffers.
+                            let scene = worlds.get(sv.world);
+                            for (c, vc) in sv.clouds.iter_mut().enumerate() {
+                                let Some(dr) = vc.gpu.as_mut() else {
+                                    continue;
+                                };
+                                let rebound = match (scene.and_then(|s| s.gpu.as_ref()), scene.and_then(|s| s.clouds.get(c)).and_then(|c| c.gpu.as_ref()), sv.layer.as_ref()) {
+                                    (Some(wb), Some(cb), Some(layer)) => dr.rebind(pipes, staging, wb, cb, layer),
+                                    _ => Err(crate::gpu::GpuError::Missing("a world, a cloud or a layer".into())),
+                                };
+                                match rebound {
+                                    Ok(old) => retired.push((serial, Box::new(old))),
+                                    Err(_) => {
+                                        if let Some(dr) = vc.gpu.take() {
+                                            retired.push((serial, Box::new(dr)));
+                                        }
+                                    }
+                                }
+                                (vc.uploaded_serial, vc.uploaded_n, vc.upload_pending) = (0, 0, None);
+                            }
+                            damage_view = Some(sv.view);
+                        }
+                    }
+                    None => stale = true,
+                },
+                Ok(memory::Made::Cloud(b)) => {
+                    let mut b = Some(b);
+                    let at = worlds.iter().enumerate().find_map(|(k, w)| w.clouds.iter().position(|c| waits(&c.mem_wait)).map(|c| (k, c)));
+                    match at {
+                        Some((k, c)) => {
+                            let cloud = &mut worlds[k].clouds[c];
+                            cloud.mem_wait = None;
+                            if cloud.gone || cloud.gpu.is_some() {
+                                stale = true;
+                            } else {
+                                cloud.gpu = b.take();
+                                damage_world = Some(k);
+                            }
+                        }
+                        None => stale = true,
+                    }
+                }
+                Ok(memory::Made::Order(b)) => {
+                    let at = views.iter().enumerate().find_map(|(k, v)| v.clouds.iter().position(|vc| waits(&vc.order_wait)).map(|c| (k, c)));
+                    match at {
+                        Some((k, c)) => {
+                            let sv = &mut views[k];
+                            let scene = worlds.get(sv.world);
+                            let (wb, cb) = (scene.and_then(|s| s.gpu.as_ref()), scene.and_then(|s| s.clouds.get(c)).and_then(|c| c.gpu.as_ref()));
+                            let vc = &mut sv.clouds[c];
+                            vc.order_wait = None;
+                            match (vc.gpu.is_none(), wb, cb, sv.layer.as_ref()) {
+                                (true, Some(wb), Some(cb), Some(layer)) => match SplatDraw::with_order(gpu, pipes, staging, wb, cb, layer, b) {
+                                    Ok(draw) => {
+                                        vc.gpu = Some(draw);
+                                        (vc.uploaded_serial, vc.uploaded_n, vc.upload_pending) = (0, 0, None);
+                                        damage_view = Some(sv.view);
+                                    }
+                                    Err(e) => {
+                                        if splat_log() {
+                                            eprintln!("splats: no order buffer for view {}: {e}", sv.view);
+                                        }
+                                    }
+                                },
+                                _ => stale = true,
+                            }
+                        }
+                        None => stale = true,
+                    }
+                }
             }
-        }
-        if shadows_grown {
-            let w = sv.world;
-            for other in views.iter_mut().filter(|o| o.world == w) {
-                other.shadow_layer = [None; MAX_SHADOWS];
+            if stale {
+                memory.stats.stale += 1;
             }
+            (damage_world, damage_view)
+        };
+        if let Some(k) = damage_world {
+            self.damage_world(k);
+            self.damage_flat_views_of(k);
         }
+        if let Some(v) = damage_view
+            && let Some(o) = self.shell.views.get(v as usize).map(|v| v.output as usize)
+        {
+            self.outputs[o].damage.add_full();
+            self.outputs[o].dirty = true;
+        }
+        true
     }
 
     /// Whether view `v` is spatial.
@@ -1479,6 +1890,12 @@ impl<H: Host> Stage<H> {
         retired.retain(|(s, _)| *s > completed);
         // Imported files and models nothing holds any more (DW-13).
         assets.release_unused();
+        // The memory asked for this turn goes to the 3D worker now, after any frame the turn
+        // submitted (DW-26): its pages are not being given while that frame's submission names it.
+        let Stage { gfx, spatial, links, .. } = self;
+        if let super::gfx::Gfx::Vulkan(vk) = gfx {
+            spatial.memory.flush(&vk.gpu, &links.wake);
+        }
     }
 
     /// Clouds of world `k` whose frame object went (their record cleared or replaced, DW-13): their
@@ -1568,8 +1985,9 @@ impl<H: Host> Stage<H> {
     /// becomes its view's latest (its order goes up in the next frame). Returns whether anything
     /// arrived. Called with the other mail of a turn.
     pub(crate) fn on_splat_results(&mut self) -> bool {
+        let landed = self.on_memory_results();
         self.spatial_turn();
-        let imported = self.on_import_results();
+        let imported = self.on_import_results() || landed;
         let mut done = Vec::new();
         if let Some(w) = self.spatial.worker.as_mut() {
             while let Some(d) = w.rx.recv() {
@@ -2113,7 +2531,9 @@ pub(super) fn wants_frame(spatial: &Spatial, out: &OutputState) -> bool {
     out.views.iter().any(|&v| {
         spatial.view(v).is_some_and(|sv| {
             spatial.worlds.get(sv.world).is_some_and(|w| {
-                w.meshes.pending_bytes() > 0
+                // Mesh data that waits for the world's buffers to grow needs no frame until they
+                // land from the 3D worker (DW-26): the landing damages the world's views.
+                (w.meshes.pending_bytes() > 0 && w.mem_wait.is_none())
                     || sv.layer_shows.is_some_and(|l| l.3 != w.uploads)
                     // Chunks to hand over, or a cut to make now that the last one's chunks landed.
                     || w.clouds.iter().zip(sv.clouds.iter()).any(|(c, vc)| c.gpu.is_some() && (c.residency.waiting() > 0 || (sv.sh && c.colour.waiting() > 0) || vc.refine))

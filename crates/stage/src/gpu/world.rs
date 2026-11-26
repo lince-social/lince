@@ -39,6 +39,38 @@ pub const OVER_ALLOC: f32 = 0.5;
 /// Rows of a cloud's chunk table: every slot a residency can hand out (an order key's high half).
 pub const CHUNK_SLOTS: u64 = 1 << 16;
 
+/// Which of a world's large allocations are made mapped (DW-26): on an integrated GPU or a CPU
+/// device (one memory) its buffers and images take a host-visible device-local type and are given
+/// their pages where they are made — on the 3D worker — instead of in the first submission that
+/// names them (render's DR-76; on i915 that submission allocates and clears every page of a new
+/// buffer object: 10–11 ms of a 3D workspace's first frame). A discrete GPU keeps device-only
+/// memory. `LINCE_STAGE_WORLD_MAPPED=off` maps neither, `=buffers` the buffers alone
+/// (before-and-after runs). `(buffers, images)`.
+pub(crate) fn world_mapped(gpu: &Gpu) -> (bool, bool) {
+    static MODE: std::sync::OnceLock<(bool, bool)> = std::sync::OnceLock::new();
+    let (buffers, images) = *MODE.get_or_init(|| match std::env::var("LINCE_STAGE_WORLD_MAPPED").as_deref() {
+        Ok("off") => (false, false),
+        Ok("buffers") => (true, false),
+        _ => (true, true),
+    });
+    let one_memory = matches!(gpu.shared.info.device_type.as_str(), "INTEGRATED_GPU" | "CPU");
+    (buffers && one_memory, images && one_memory)
+}
+
+/// A buffer of the 3D world: mapped where [`world_mapped`] says (render's `Buffer::new` then
+/// pre-faults it on the calling thread, DR-76), device-only otherwise or where no such memory type
+/// exists (a discrete GPU without a resizable BAR).
+#[track_caller]
+fn world_buffer(gpu: &Gpu, size: u64, usage: vk::BufferUsageFlags) -> GpuResult<Buffer> {
+    if world_mapped(gpu).0 {
+        match Buffer::new(gpu, size, usage, MemoryKind::DeviceMapped) {
+            Err(GpuError::Missing(_)) => {}
+            made => return made,
+        }
+    }
+    Buffer::new(gpu, size, usage, MemoryKind::DeviceOnly)
+}
+
 /// SPIR-V of the world passes the Stage records today.
 #[derive(Clone, Debug)]
 pub struct WorldShaders {
@@ -330,7 +362,11 @@ impl Drop for LayerImage {
     }
 }
 
-fn layer_image(gpu: &Gpu, w: u32, h: u32, layers: u32, format: vk::Format, sample_format: vk::Format, usage: vk::ImageUsageFlags) -> GpuResult<LayerImage> {
+/// An image of `layers` layers with its memory and views. `mapped`: the memory is a host-visible
+/// device-local type where the image allows one, mapped once and given its pages here (one byte
+/// written per page, render's DR-76), then unmapped — the caller is the 3D worker (DW-26).
+#[allow(clippy::too_many_arguments, reason = "the fields of one image description and its memory")]
+fn layer_image(gpu: &Gpu, w: u32, h: u32, layers: u32, format: vk::Format, sample_format: vk::Format, usage: vk::ImageUsageFlags, mapped: bool) -> GpuResult<LayerImage> {
     let shared = gpu.shared.clone();
     let dev = &shared.device;
     let depth = format == LAYER_DEPTH;
@@ -351,9 +387,11 @@ fn layer_image(gpu: &Gpu, w: u32, h: u32, layers: u32, format: vk::Format, sampl
     let image = unsafe { dev.create_image(&info, None) }.ctx("vkCreateImage (world layer)")?;
     // SAFETY: a live image of this device.
     let req = unsafe { dev.get_image_memory_requirements(image) };
-    let ty = (0..shared.mem_props.memory_type_count)
-        .find(|&i| req.memory_type_bits & (1 << i) != 0 && shared.mem_props.memory_types[i as usize].property_flags.contains(vk::MemoryPropertyFlags::DEVICE_LOCAL))
-        .or_else(|| (0..32).find(|&i| req.memory_type_bits & (1 << i) != 0));
+    use vk::MemoryPropertyFlags as F;
+    let has = |i: u32, flags: F| req.memory_type_bits & (1 << i) != 0 && shared.mem_props.memory_types[i as usize].property_flags.contains(flags);
+    let visible = F::DEVICE_LOCAL | F::HOST_VISIBLE | F::HOST_COHERENT;
+    let mapped_ty = if mapped { (0..shared.mem_props.memory_type_count).find(|&i| has(i, visible)) } else { None };
+    let ty = mapped_ty.or_else(|| (0..shared.mem_props.memory_type_count).find(|&i| has(i, F::DEVICE_LOCAL))).or_else(|| (0..32).find(|&i| req.memory_type_bits & (1 << i) != 0));
     let Some(ty) = ty else {
         // SAFETY: unused image.
         unsafe { dev.destroy_image(image, None) };
@@ -369,6 +407,19 @@ fn layer_image(gpu: &Gpu, w: u32, h: u32, layers: u32, format: vk::Format, sampl
             return Err(GpuError::Vk(e, "vkAllocateMemory (world layer)"));
         }
     };
+    if mapped_ty.is_some() {
+        // Its pages here, not in the first submission that names it (DW-26, render's DR-76). A
+        // failed mapping only leaves that to the submission.
+        // SAFETY: host-visible memory of this device, bound to nothing yet and mapped by nobody.
+        if let Ok(p) = unsafe { dev.map_memory(memory, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty()) } {
+            if let Some(base) = std::ptr::NonNull::new(p.cast::<u8>()) {
+                // SAFETY: the whole fresh allocation is mapped and nothing uses it.
+                unsafe { super::heap::prefault(base, req.size) };
+            }
+            // SAFETY: mapped just above; the image's contents are undefined until its first pass.
+            unsafe { dev.unmap_memory(memory) };
+        }
+    }
     // SAFETY: fresh memory of an allowed type and size.
     if let Err(e) = unsafe { dev.bind_image_memory(image, memory, 0) } {
         // SAFETY: unbound memory, unused image.
@@ -442,13 +493,50 @@ impl std::fmt::Debug for WorldLayerGpu {
     }
 }
 
-impl WorldLayerGpu {
-    /// Makes the layer of a `w × h` view and places its views in the scene's texture array.
-    pub fn new(gpu: &Gpu, textures: &mut super::TextureSet, w: u32, h: u32) -> GpuResult<WorldLayerGpu> {
-        let colour = layer_image(gpu, w, h, 1, LAYER_COLOUR, LAYER_COLOUR_RAW, vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED)?;
-        let depth = layer_image(gpu, w, h, 1, LAYER_DEPTH, LAYER_DEPTH, vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED)?;
+/// The images of a spatial view's world layer (colour, depth, `over`), made on the 3D worker
+/// (DW-26); [`WorldLayerGpu::from_memory`] places them in the scene's texture array.
+pub struct LayerMemory {
+    colour: LayerImage,
+    depth: LayerImage,
+    over: LayerImage,
+    size: [u32; 2],
+    over_size: [u32; 2],
+}
+
+impl std::fmt::Debug for LayerMemory {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LayerMemory").field("size", &self.size).finish_non_exhaustive()
+    }
+}
+
+impl LayerMemory {
+    /// The images of a `w × h` view's layer.
+    pub fn new(gpu: &Gpu, w: u32, h: u32) -> GpuResult<LayerMemory> {
+        let mapped = world_mapped(gpu).1;
+        let colour = layer_image(gpu, w, h, 1, LAYER_COLOUR, LAYER_COLOUR_RAW, vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED, mapped)?;
+        let depth = layer_image(gpu, w, h, 1, LAYER_DEPTH, LAYER_DEPTH, vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED, mapped)?;
         let over_size = [((w as f32 * OVER_ALLOC).ceil() as u32).max(1), ((h as f32 * OVER_ALLOC).ceil() as u32).max(1)];
-        let over = layer_image(gpu, over_size[0], over_size[1], 1, OVER_FORMAT, OVER_FORMAT, vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED)?;
+        let over = layer_image(gpu, over_size[0], over_size[1], 1, OVER_FORMAT, OVER_FORMAT, vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED, mapped)?;
+        Ok(LayerMemory { colour, depth, over, size: [w, h], over_size })
+    }
+
+    /// The view size the images were made for.
+    pub fn size(&self) -> [u32; 2] {
+        self.size
+    }
+
+    /// Bytes of the three images, about (measurements).
+    pub fn bytes(&self) -> u64 {
+        let px = |s: [u32; 2]| s[0] as u64 * s[1] as u64 * 4;
+        2 * px(self.size) + px(self.over_size)
+    }
+}
+
+impl WorldLayerGpu {
+    /// The layer whose images the 3D worker made (DW-26), its views placed in the scene's texture
+    /// array: on the Stage thread.
+    pub fn from_memory(textures: &mut super::TextureSet, mem: LayerMemory) -> GpuResult<WorldLayerGpu> {
+        let LayerMemory { colour, depth, over, size: [w, h], over_size } = mem;
         let tex_colour = textures.place_external(colour.sample, [w, h]).ok_or(GpuError::Exhausted("texture slots"))?;
         let Some(tex_depth) = textures.place_external(depth.sample, [w, h]) else {
             textures.drop_texture(tex_colour, 0);
@@ -488,7 +576,7 @@ impl WorldLayerGpu {
 /// The world's buffers and descriptor sets: the vertex and index arenas, the object and material
 /// tables, the ground holes, the shadow maps and the samplers. One copy each (G3): changed only by
 /// staged copies at the head of a frame. The four growable buffers and the two sets that name them
-/// are replaced together when the world outgrows them ([`WorldBuffers::grow`], DW-12); the shadow
+/// are replaced together when the world outgrows them ([`WorldBuffers::grow_with`], DW-12); the shadow
 /// maps, the holes and the samplers stay.
 pub struct WorldBuffers {
     shared: Arc<DeviceShared>,
@@ -625,7 +713,76 @@ fn world_array(gpu: &Gpu, i: usize, n: u64) -> GpuResult<Buffer> {
         2 => (size_of::<ObjectGpu>(), usage),
         _ => (size_of::<MaterialGpu>(), usage),
     };
-    Buffer::new(gpu, n.max(1).saturating_mul(size as u64).max(1024), usage, MemoryKind::DeviceOnly)
+    world_buffer(gpu, n.max(1).saturating_mul(size as u64).max(1024), usage)
+}
+
+/// The buffers a growth replaces (DW-12, DW-20): a new one for each growable buffer whose capacity
+/// `capacity` asks more of than `have` (vertices, indices, objects, materials), none for the
+/// others. On the 3D worker (DW-26); [`WorldBuffers::grow_with`] puts them in place.
+pub fn grow_arrays(gpu: &Gpu, have: [u64; 4], capacity: [u64; 4]) -> GpuResult<[Option<Buffer>; 4]> {
+    let mut fresh: [Option<Buffer>; 4] = [None, None, None, None];
+    for i in 0..4 {
+        if capacity[i] > have[i] {
+            fresh[i] = Some(world_array(gpu, i, capacity[i])?);
+        }
+    }
+    Ok(fresh)
+}
+
+/// The shadow-map image of a world (`layers` 1024² depth layers), made on the 3D worker (DW-26).
+pub struct ShadowImage {
+    image: LayerImage,
+    layers: u32,
+}
+
+impl std::fmt::Debug for ShadowImage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ShadowImage").field("layers", &self.layers).finish_non_exhaustive()
+    }
+}
+
+impl ShadowImage {
+    pub fn new(gpu: &Gpu, layers: u32) -> GpuResult<ShadowImage> {
+        let layers = layers.max(1);
+        let image = layer_image(gpu, SHADOW_SIZE, SHADOW_SIZE, layers, LAYER_DEPTH, LAYER_DEPTH, vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST, world_mapped(gpu).1)?;
+        Ok(ShadowImage { image, layers })
+    }
+
+    /// Bytes of the image, about (measurements).
+    pub fn bytes(&self) -> u64 {
+        SHADOW_SIZE as u64 * SHADOW_SIZE as u64 * 4 * self.layers as u64
+    }
+}
+
+/// A world's first GPU memory, made on the 3D worker (DW-26): the four growable buffers, the
+/// ground holes and the shadow maps. [`WorldBuffers::from_memory`] makes its samplers and sets on
+/// the Stage thread.
+pub struct WorldMemory {
+    arrays: [Buffer; 4],
+    holes: Buffer,
+    shadows: ShadowImage,
+}
+
+impl std::fmt::Debug for WorldMemory {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WorldMemory").field("bytes", &self.bytes()).finish_non_exhaustive()
+    }
+}
+
+impl WorldMemory {
+    /// Buffers for at most `capacity` vertices, indices, objects and materials; a window of holes
+    /// per spatial view (DW-24); the shadow maps' `MAX_SHADOWS` layers.
+    pub fn new(gpu: &Gpu, capacity: [u64; 4]) -> GpuResult<WorldMemory> {
+        let arrays = world_arrays(gpu, capacity)?;
+        let holes = world_buffer(gpu, (HOLE_SLOTS * HOLE_WORDS * 4).max(64) as u64, vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST)?;
+        let shadows = ShadowImage::new(gpu, MAX_SHADOWS as u32)?;
+        Ok(WorldMemory { arrays, holes, shadows })
+    }
+
+    /// Bytes of its buffers and maps (measurements).
+    pub fn bytes(&self) -> u64 {
+        self.arrays.iter().map(Buffer::size).sum::<u64>() + self.holes.size() + self.shadows.bytes()
+    }
 }
 
 /// What a world's two descriptor sets name besides the growable buffers.
@@ -704,17 +861,14 @@ fn world_sets(dev: &ash::Device, pipes: &WorldPipelines, arrays: [&Buffer; 4], i
 }
 
 impl WorldBuffers {
-    /// Buffers for at most `vertices` vertices, `indices` indices, `objects` objects and
-    /// `materials` materials, and their descriptor sets. `staging` is the frame staging buffer the
-    /// view block is read from; `empty` names every world texture (none are decoded yet: W-50).
-    #[allow(clippy::too_many_arguments, reason = "the capacities and the objects the set names")]
-    pub fn new(gpu: &Gpu, pipes: &WorldPipelines, staging: vk::Buffer, empty: vk::ImageView, vertices: u64, indices: u64, objects: u64, materials: u64) -> GpuResult<WorldBuffers> {
+    /// The world's buffers from the memory the 3D worker made ([`WorldMemory`], DW-26): its
+    /// samplers and its two descriptor sets, made here on the Stage thread. `staging` is the frame
+    /// staging buffer the view block is read from (pinned, render's DR-70); `empty` names every
+    /// world texture (none are decoded yet: W-50).
+    pub fn from_memory(gpu: &Gpu, pipes: &WorldPipelines, staging: vk::Buffer, empty: vk::ImageView, mem: WorldMemory) -> GpuResult<WorldBuffers> {
         let shared = gpu.shared.clone();
         let dev = &shared.device;
-        let [vertices, indices, objects, materials] = world_arrays(gpu, [vertices, indices, objects, materials])?;
-        // One window of holes per spatial view of the world (DW-24).
-        let holes = Buffer::new(gpu, (HOLE_SLOTS * HOLE_WORDS * 4).max(64) as u64, vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST, MemoryKind::DeviceOnly)?;
-        let shadows = layer_image(gpu, SHADOW_SIZE, SHADOW_SIZE, MAX_SHADOWS as u32, LAYER_DEPTH, LAYER_DEPTH, vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST)?;
+        let WorldMemory { arrays: [vertices, indices, objects, materials], holes, shadows: ShadowImage { image: shadows, layers } } = mem;
         let si = vk::SamplerCreateInfo::default()
             .mag_filter(vk::Filter::LINEAR)
             .min_filter(vk::Filter::LINEAR)
@@ -767,24 +921,24 @@ impl WorldBuffers {
         let sets = world_sets(dev, pipes, [&this.vertices, &this.indices, &this.objects, &this.materials], &inputs)?;
         (this.pool, this.set, this.shadow_pool, this.shadow_set) = sets;
         // The shadow pass renders into one view per layer.
-        layer_views(dev, this.shadow_image, MAX_SHADOWS as u32, &mut this.shadow_views)?;
+        layer_views(dev, this.shadow_image, layers, &mut this.shadow_views)?;
         Ok(this)
     }
 
     /// Layers of the shadow-map image: `MAX_SHADOWS`, or more once two views of the world needed
-    /// maps of their own ([`WorldBuffers::grow_shadows`], DW-24).
+    /// maps of their own ([`WorldBuffers::grow_shadows_with`], DW-24).
     pub fn shadow_layers(&self) -> usize {
         self.shadow_views.len()
     }
 
-    /// Replaces the shadow-map image by one of `layers` layers (DW-24: two spatial views whose maps
-    /// do not agree get maps of their own), its views, and the two sets (the world's names the
-    /// maps); what the maps held is gone (they are cleared once and redrawn as plans ask). Returns
-    /// the old image, views and pools, to retire past the last frame that used them. On an error
-    /// nothing changed.
-    pub fn grow_shadows(&mut self, gpu: &Gpu, pipes: &WorldPipelines, staging: vk::Buffer, empty: vk::ImageView, layers: u32) -> GpuResult<OldShadows> {
+    /// Replaces the shadow-map image by `image` (DW-24: two spatial views whose maps do not agree
+    /// get maps of their own; the 3D worker made it, DW-26), its views, and the two sets (the
+    /// world's names the maps); what the maps held is gone (they are cleared once and redrawn as
+    /// plans ask). Returns the old image, views and pools, to retire past the last frame that used
+    /// them. On an error nothing changed.
+    pub fn grow_shadows_with(&mut self, pipes: &WorldPipelines, staging: vk::Buffer, empty: vk::ImageView, image: ShadowImage) -> GpuResult<OldShadows> {
         let dev = &self.shared.device;
-        let shadows = layer_image(gpu, SHADOW_SIZE, SHADOW_SIZE, layers, LAYER_DEPTH, LAYER_DEPTH, vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST)?;
+        let ShadowImage { image: shadows, layers } = image;
         let mut views = Vec::new();
         if let Err(e) = layer_views(dev, shadows.image, layers, &mut views) {
             // SAFETY: the views were made just now and are used by nothing.
@@ -820,16 +974,17 @@ impl WorldBuffers {
         [self.vertices.size() / size_of::<Vertex>() as u64, self.indices.size() / 4, self.objects.size() / size_of::<ObjectGpu>() as u64, self.materials.size() / size_of::<MaterialGpu>() as u64]
     }
 
-    /// Replaces each growable buffer `capacity` asks more of by one of that many elements, keeps
-    /// the others (DW-20), and the two sets by sets naming them (DW-12); the shadow maps, the holes
-    /// and the samplers stay. Returns the buffers it replaced, for the growing frame to copy from
-    /// ([`copy_grown`]) and drop past it. On an error nothing changed.
-    pub fn grow(&mut self, gpu: &Gpu, pipes: &WorldPipelines, staging: vk::Buffer, empty: vk::ImageView, capacity: [u64; 4]) -> GpuResult<OldArrays> {
-        let now = self.capacity();
-        let mut fresh: [Option<Buffer>; 4] = [None, None, None, None];
-        for i in 0..4 {
-            if capacity[i] > now[i] {
-                fresh[i] = Some(world_array(gpu, i, capacity[i])?);
+    /// Replaces each growable buffer by its `Some` in `fresh` (the 3D worker made them, [`grow_arrays`],
+    /// DW-26; one no larger than the buffer is dropped), keeps the others (DW-20), and the two sets
+    /// by sets naming them (DW-12); the shadow maps, the holes and the samplers stay. Returns the
+    /// buffers it replaced, for the growing frame to copy from ([`copy_grown`]) and drop past it.
+    /// On the Stage thread. On an error nothing changed.
+    pub fn grow_with(&mut self, pipes: &WorldPipelines, staging: vk::Buffer, empty: vk::ImageView, fresh: [Option<Buffer>; 4]) -> GpuResult<OldArrays> {
+        let now = [self.vertices.size(), self.indices.size(), self.objects.size(), self.materials.size()];
+        let mut fresh = fresh;
+        for (i, f) in fresh.iter_mut().enumerate() {
+            if f.as_ref().is_some_and(|b| b.size() <= now[i]) {
+                *f = None;
             }
         }
         let inputs = SetInputs { staging, empty, holes: &self.holes, shadow_sample: self.shadows.sample, shadow_sampler: self.shadow_sampler, texture_sampler: self.texture_sampler };
@@ -926,11 +1081,12 @@ impl std::fmt::Debug for SplatBuffers {
 
 impl SplatBuffers {
     /// Buffers for `records` 16-byte splat records and `sh_records` 16-byte colour records.
+    /// On the 3D worker (DW-26): mapped where [`world_mapped`] says.
     pub fn new(gpu: &Gpu, records: u64, sh_records: u64) -> GpuResult<SplatBuffers> {
         let storage = vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST;
-        let arena = Buffer::new(gpu, records.max(1).saturating_mul(16).max(1024), storage, MemoryKind::DeviceOnly)?;
-        let sh = Buffer::new(gpu, sh_records.max(1).saturating_mul(16).max(1024), storage, MemoryKind::DeviceOnly)?;
-        let chunks = Buffer::new(gpu, CHUNK_SLOTS * size_of::<SplatChunkGpu>() as u64, storage, MemoryKind::DeviceOnly)?;
+        let arena = world_buffer(gpu, records.max(1).saturating_mul(16).max(1024), storage)?;
+        let sh = world_buffer(gpu, sh_records.max(1).saturating_mul(16).max(1024), storage)?;
+        let chunks = world_buffer(gpu, CHUNK_SLOTS * size_of::<SplatChunkGpu>() as u64, storage)?;
         Ok(SplatBuffers { arena, sh, chunks, cleared: false })
     }
 
@@ -959,51 +1115,99 @@ impl std::fmt::Debug for SplatDraw {
     }
 }
 
+/// A view's order buffer of `capacity` keys (at least one) for one cloud: on the 3D worker
+/// (DW-26), mapped where [`world_mapped`] says.
+pub fn order_buffer(gpu: &Gpu, capacity: u32) -> GpuResult<Buffer> {
+    world_buffer(gpu, capacity.max(1) as u64 * 4, vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST)
+}
+
 impl SplatDraw {
-    /// The order buffer of `capacity` keys and the set naming the view block in `staging`, the
-    /// world's objects, the cloud's buffers and the layer's depth.
-    pub fn new(gpu: &Gpu, pipes: &WorldPipelines, staging: vk::Buffer, world: &WorldBuffers, cloud: &SplatBuffers, layer: &WorldLayerGpu, capacity: u32) -> GpuResult<SplatDraw> {
+    /// The draw over order buffer `order` (the 3D worker made it, [`order_buffer`], DW-26) with the
+    /// set naming the view block in `staging`, the world's objects, the cloud's buffers and the
+    /// layer's depth: the set alone is made here, on the Stage thread.
+    pub fn with_order(gpu: &Gpu, pipes: &WorldPipelines, staging: vk::Buffer, world: &WorldBuffers, cloud: &SplatBuffers, layer: &WorldLayerGpu, order: Buffer) -> GpuResult<SplatDraw> {
         let shared = gpu.shared.clone();
-        let dev = &shared.device;
-        let capacity = capacity.max(1);
-        let order = Buffer::new(gpu, capacity as u64 * 4, vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST, MemoryKind::DeviceOnly)?;
-        let sizes = [
-            vk::DescriptorPoolSize { ty: vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC, descriptor_count: 1 },
-            vk::DescriptorPoolSize { ty: vk::DescriptorType::STORAGE_BUFFER, descriptor_count: 5 },
-            vk::DescriptorPoolSize { ty: vk::DescriptorType::SAMPLED_IMAGE, descriptor_count: 1 },
-        ];
-        let pi = vk::DescriptorPoolCreateInfo::default().max_sets(1).pool_sizes(&sizes);
-        // SAFETY: valid create info; destroyed in Drop.
-        let pool = unsafe { dev.create_descriptor_pool(&pi, None) }.ctx("vkCreateDescriptorPool (splats)")?;
-        let mut this = SplatDraw { shared: shared.clone(), order, capacity, pool, set: vk::DescriptorSet::null(), arrays: world.arrays };
-        let layouts = [pipes.splat_set_layout];
-        let ai = vk::DescriptorSetAllocateInfo::default().descriptor_pool(pool).set_layouts(&layouts);
-        // SAFETY: the pool has room for this one set.
-        let set = unsafe { dev.allocate_descriptor_sets(&ai) }.ctx("vkAllocateDescriptorSets (splats)")?[0];
-        this.set = set;
-        let whole = |b: &Buffer| [vk::DescriptorBufferInfo { buffer: b.handle, offset: 0, range: vk::WHOLE_SIZE }];
-        let view = [vk::DescriptorBufferInfo { buffer: staging, offset: 0, range: size_of::<SplatViewGpu>() as u64 }];
-        let (objects, chunks, arena, order, sh) = (whole(&world.objects), whole(&cloud.chunks), whole(&cloud.arena), whole(&this.order), whole(&cloud.sh));
-        let depth = [vk::DescriptorImageInfo { sampler: vk::Sampler::null(), image_view: layer.depth.sample, image_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL }];
-        let w = |binding: u32, ty: vk::DescriptorType| vk::WriteDescriptorSet::default().dst_set(set).dst_binding(binding).descriptor_type(ty);
-        let writes = [
-            w(0, vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).buffer_info(&view),
-            w(1, vk::DescriptorType::STORAGE_BUFFER).buffer_info(&objects),
-            w(2, vk::DescriptorType::STORAGE_BUFFER).buffer_info(&chunks),
-            w(3, vk::DescriptorType::STORAGE_BUFFER).buffer_info(&arena),
-            w(4, vk::DescriptorType::STORAGE_BUFFER).buffer_info(&order),
-            w(5, vk::DescriptorType::SAMPLED_IMAGE).image_info(&depth),
-            w(6, vk::DescriptorType::STORAGE_BUFFER).buffer_info(&sh),
-        ];
-        // SAFETY: the set is fresh and bound nowhere; the buffers and the view outlive it (the
-        // owner drops this before the layer and the cloud's buffers, past their last frame).
-        unsafe { dev.update_descriptor_sets(&writes, &[]) };
-        Ok(this)
+        let capacity = (order.size() / 4).min(u32::MAX as u64) as u32;
+        let (pool, set) = splat_set(&shared.device, pipes, staging, world, cloud, layer, &order)?;
+        Ok(SplatDraw { shared, order, capacity, pool, set, arrays: world.arrays })
+    }
+
+    /// A set naming the world's buffers as they are now and `layer`'s depth, over the same order
+    /// buffer (DW-12's growth, a resized layer; DW-26 keeps the order buffer rather than ask the
+    /// worker for a new one). Returns the old set's pool, to retire past the last frame that used
+    /// it. On an error nothing changed.
+    pub fn rebind(&mut self, pipes: &WorldPipelines, staging: vk::Buffer, world: &WorldBuffers, cloud: &SplatBuffers, layer: &WorldLayerGpu) -> GpuResult<OldSet> {
+        let (pool, set) = splat_set(&self.shared.device, pipes, staging, world, cloud, layer, &self.order)?;
+        self.set = set;
+        self.arrays = world.arrays;
+        Ok(OldSet { shared: self.shared.clone(), pool: std::mem::replace(&mut self.pool, pool) })
     }
 
     /// Bytes of device memory its order buffer takes (measurements).
     pub fn bytes(&self) -> u64 {
         self.order.size()
+    }
+}
+
+/// The `over` pass's set of one view and cloud, in a pool of its own: the view block in
+/// `staging`, the world's objects, the cloud's buffers, `order` and the layer's depth.
+fn splat_set(dev: &ash::Device, pipes: &WorldPipelines, staging: vk::Buffer, world: &WorldBuffers, cloud: &SplatBuffers, layer: &WorldLayerGpu, order: &Buffer) -> GpuResult<(vk::DescriptorPool, vk::DescriptorSet)> {
+    let sizes = [
+        vk::DescriptorPoolSize { ty: vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC, descriptor_count: 1 },
+        vk::DescriptorPoolSize { ty: vk::DescriptorType::STORAGE_BUFFER, descriptor_count: 5 },
+        vk::DescriptorPoolSize { ty: vk::DescriptorType::SAMPLED_IMAGE, descriptor_count: 1 },
+    ];
+    let pi = vk::DescriptorPoolCreateInfo::default().max_sets(1).pool_sizes(&sizes);
+    // SAFETY: valid create info; destroyed by the owner of the set (or below on error).
+    let pool = unsafe { dev.create_descriptor_pool(&pi, None) }.ctx("vkCreateDescriptorPool (splats)")?;
+    let layouts = [pipes.splat_set_layout];
+    let ai = vk::DescriptorSetAllocateInfo::default().descriptor_pool(pool).set_layouts(&layouts);
+    // SAFETY: the pool has room for this one set.
+    let set = match unsafe { dev.allocate_descriptor_sets(&ai) } {
+        Ok(sets) => sets[0],
+        Err(e) => {
+            // SAFETY: the pool holds no set.
+            unsafe { dev.destroy_descriptor_pool(pool, None) };
+            return Err(GpuError::Vk(e, "vkAllocateDescriptorSets (splats)"));
+        }
+    };
+    let whole = |b: &Buffer| [vk::DescriptorBufferInfo { buffer: b.handle, offset: 0, range: vk::WHOLE_SIZE }];
+    let view = [vk::DescriptorBufferInfo { buffer: staging, offset: 0, range: size_of::<SplatViewGpu>() as u64 }];
+    let (objects, chunks, arena, order, sh) = (whole(&world.objects), whole(&cloud.chunks), whole(&cloud.arena), whole(order), whole(&cloud.sh));
+    let depth = [vk::DescriptorImageInfo { sampler: vk::Sampler::null(), image_view: layer.depth.sample, image_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL }];
+    let w = |binding: u32, ty: vk::DescriptorType| vk::WriteDescriptorSet::default().dst_set(set).dst_binding(binding).descriptor_type(ty);
+    let writes = [
+        w(0, vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).buffer_info(&view),
+        w(1, vk::DescriptorType::STORAGE_BUFFER).buffer_info(&objects),
+        w(2, vk::DescriptorType::STORAGE_BUFFER).buffer_info(&chunks),
+        w(3, vk::DescriptorType::STORAGE_BUFFER).buffer_info(&arena),
+        w(4, vk::DescriptorType::STORAGE_BUFFER).buffer_info(&order),
+        w(5, vk::DescriptorType::SAMPLED_IMAGE).image_info(&depth),
+        w(6, vk::DescriptorType::STORAGE_BUFFER).buffer_info(&sh),
+    ];
+    // SAFETY: the set is fresh and bound nowhere; the buffers and the view outlive it (its owner
+    // drops it before the layer and the cloud's and world's buffers, past their last frame).
+    unsafe { dev.update_descriptor_sets(&writes, &[]) };
+    Ok((pool, set))
+}
+
+/// The pool of a set a [`SplatDraw`] no longer uses ([`SplatDraw::rebind`]): destroyed past the
+/// last frame that used it.
+pub struct OldSet {
+    shared: Arc<DeviceShared>,
+    pool: vk::DescriptorPool,
+}
+
+impl std::fmt::Debug for OldSet {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OldSet").finish_non_exhaustive()
+    }
+}
+
+impl Drop for OldSet {
+    fn drop(&mut self) {
+        // SAFETY: dropped past the last frame that used its set; destroying the pool frees it.
+        unsafe { self.shared.device.destroy_descriptor_pool(self.pool, None) };
     }
 }
 

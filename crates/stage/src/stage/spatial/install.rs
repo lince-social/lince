@@ -90,10 +90,12 @@ pub struct WorldProbe {
     pub colliders_ns_max: u64,
     pub statics_ns_max: u64,
     pub landing_ns_max: u64,
-    /// How many times its GPU buffers grew (DW-12), and the longest making of them on the Stage
-    /// thread (new or grown), ns.
+    /// How many times its GPU buffers grew (DW-12), and the longest landing of them on the Stage
+    /// thread (new or grown: their sets and samplers; the memory is the 3D worker's, DW-26), ns.
     pub grows: u32,
     pub buffers_ns_max: u64,
+    /// What the 3D worker has made for every World (DW-26), across the Stage.
+    pub memory: super::MemoryStats,
     /// Bytes of device memory it holds: its buffers, its clouds', its views' order buffers.
     pub gpu_bytes: u64,
     /// GPU objects retired across the Stage and not yet dropped.
@@ -504,6 +506,7 @@ impl<H: Host> Stage<H> {
             landing_ns_max: scene.records.as_ref().map_or(0, |r| r.landing_ns_max),
             grows: scene.grows,
             buffers_ns_max: scene.buffers_ns_max,
+            memory: self.spatial.memory.stats,
             gpu_bytes: self.spatial.world_gpu_bytes(world),
             retired: self.spatial.retired_count(),
             assets: self.spatial.assets.held().0,

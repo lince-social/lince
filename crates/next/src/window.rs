@@ -435,6 +435,8 @@ struct Started {
     adder: crate::adding::Adder,
     /// The items of the restored additions, in their order (`None`: not placed).
     restored: Vec<Option<u32>>,
+    /// Where the Compositor's glue finds the engine's file grants (DS-43), when it runs.
+    file_grants: Option<programs::FileGrantsSlot>,
 }
 
 /// The pictures of `--images`: a grid of 10 columns below the terminal and the editor, each
@@ -624,10 +626,12 @@ fn run_stage<H: lince_stage::host::Host>(mut stage: Stage<H>, grants: lince_wire
     let programs = if s.compositor { Some(programs::Programs::new(&stage, ws, s.places, s.xwayland)?) } else { None };
     let socket = programs.as_ref().and_then(programs::Programs::socket);
     let x_display = programs.as_ref().and_then(programs::Programs::x_display);
+    // Filled with the engine's file grants once the Cell opens (a grant dragged onto a program).
+    let file_grants = programs.as_ref().map(programs::Programs::file_grants);
     let output = stage.output_descs().first().map_or(([1_600, 900], 1.0), |o| ([o.width, o.height], o.scale));
     // The Program's extension: the Compositor when it runs, and what is added at runtime (P-36).
     let (mut ext, adder) = crate::adding::Ext::new(programs, ws, s.workspace, s.sink).map_err(|e| format!("the additions' wake-up: {e}"))?;
-    let _ = s.started_tx.send(Started { grants, area_item: area, area_row, echo_item: echo, echo_row, socket, x_display, output, elements, canvas: ws, terminal_item, editor_item, image_items, adder, restored });
+    let _ = s.started_tx.send(Started { grants, area_item: area, area_row, echo_item: echo, echo_row, socket, x_display, output, elements, canvas: ws, terminal_item, editor_item, image_items, adder, restored, file_grants });
     let report = stage.run_with(&mut ext);
     stage.shutdown();
     Ok((report, ext.programs.map(|p| p.stats)))
@@ -975,6 +979,9 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let (backend, cell_opened) = opening.join().map_err(|_| io::Error::other("the Cell's opening thread panicked"))?;
     let backend = backend?;
     let cell_open_ms = cell_opened.saturating_duration_since(t_start).as_secs_f64() * 1e3;
+    if let Some(slot) = &started.file_grants {
+        let _ = slot.set(backend.cell().engine.file_grants.clone());
+    }
     let link = adapter::start(&backend.handle(), backend.cell().clone(), Box::new(bus_tx), Arc::clone(&interner));
     let _ = acks.set(Arc::clone(&link.acks));
     held.lock().map_err(|_| io::Error::other("the held requests' lock is poisoned"))?.connect(link.requests.clone());

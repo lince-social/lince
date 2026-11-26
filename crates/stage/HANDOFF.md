@@ -227,6 +227,30 @@ with `MESA_SHADER_CACHE_DISABLE=true LINCE_STAGE_PIPELINE_CACHE=off INTEL_DEBUG=
 
 ### Figures
 
+**Start-up and the 2D suite** (`measure.sh "startup suite-2d"`, 26 November 03:32–03:40, **not
+quiet** (no 30 s without a compiler in 5 minutes), load 4.9 → 0.8, package 99 → 88 °C, headless
+1920×1080 at 60 Hz, binary `bins/stage-proof-dr44b`; three runs each, median [range]; results in
+`target/next-render/measure/suite2-1126/`, summarised by `python3 crates/stage/scripts/summarize.py`):
+
+| Start-up, one output | First frame flipped ms | Stage::new ms | Device ms | Every summary shown ms |
+| --- | --- | --- | --- | --- |
+| cold (no driver cache, no pipeline cache) | 289 | 148 | 105 | 739 |
+| our pipeline cache only (`ours`) | 153 | 13 | 103 | 604 |
+| the driver's cache only (`mesa`) | 120 | 15 | 69 | 570 |
+| both warm | 120 | 14 | 69 | 570 |
+
+| 2D workload at 60 Hz | On time | Late (longest run) | GPU p50 / p95 ms | Stage CPU ms per frame |
+| --- | --- | --- | --- | --- |
+| H1 (1,000 cards, 2,000 links moving) | 94.9 % [94.2–97.6] | 23 (2) | 2.26 / 6.00 | 0.60 |
+| pan (pointer at 500 Hz) | 98.0 % [97.8–100] | 9 (3) | 1.67 / 3.99 | 0.68 |
+| text-dense pan (zoom 0.42) | 95.3 % [95.1–100] | 21 (2) | 2.50 / 3.05 | 0.50 |
+| typing | — | — | — | input to scan-out p50 0.71 periods |
+| back to back (unpaced) | H1 2.91 ms GPU p50, pan 2.19, text 2.81 | | | |
+
+Not quiet (compiles at 4.9 load and the package at 99 °C at the start): the late frames of H1 and
+the text pan are the GPU's at this load; earlier quiet H1 runs were 98.3 % (DR-30). The wheel-zoom
+rows' on-time share counts its sparse frames against every vblank and is not comparable.
+
 **A program-only frame after DR-44** (`measure.sh programs-load`, 26 November 02:30–02:34, **not
 quiet** (no 30 s without a compiler in 5 minutes), load 4.3 → 1.1, package 97 → 74 °C, headless
 1920×1080 at 60 Hz, CPU-weight-1000 scope; three runs each, interleaved, median [range]; results in
@@ -329,47 +353,44 @@ Nothing of render's.
 
 ### Next steps, in order
 
-1. **Before-and-after runs** keep using release builds of older commits: `git archive <rev> --
-   Cargo.toml Cargo.lock rust-toolchain.toml .cargo clippy.toml flake.nix flake.lock crates
-   institute/assets/fonts/Lato | tar -x -C /tmp/<dir>`, `touch` its changed sources (the shared
-   target directory judges freshness by mtime), build from there with `nix develop <repo>#interface`,
-   copy `release/stage-proof` aside, check with `strings` that it names the snapshot's path. Kept
-   binaries: `target/next-render/bins/` (5535fcc6, 7a2aa493, dr37, dr41, dr42, dr44, dr44b).
-2. **The Compositor reruns** its classified hold and the mpv check on lince-next built from 178e9ebe
-   or later (main forwards the results): the probe's misses should go (DR-40), mpv's late intervals
-   and jitter too (DR-41). Its classifier needs lince-next's real lead (`latch_to_flip_ms`), and
-   after DR-37 a callback arrives before the vblank of its frame.
-3. **Overlay planes, what is left** (DR-42): the skipped-command GPU path on lavapipe needs a host
-   with planes there (a headless host that takes overlays, for `overlay_gpu`-style runs); the
-   overlay planes' formats in the program's dmabuf feedback; alpha buffers with an opaque region
-   once host-drm sets the plane's `pixel blend mode` to None for opaque candidates (Seat's).
-4. **Per-output scale and programs' cursors** (queued by main, order agreed through main): the
-   Compositor's proposed `SurfaceEvent::WindowOutputs { window, outputs, scale_120 }` (the
-   Compositor's wildcard arm first), and `ProgramCursor::Surface(id)` (shell's
-   `Stage::set_program_cursor`, ad884747): the cursor plane's image from the surface's buffer and
-   hotspot on the KMS host, `wl_pointer.set_cursor` with our own surface nested.
-5. **Static colliders, what is left** (DR-43): the Program's spatial workspaces call
-   `Stage::set_colliders` with the World owner's `Colliders` (the proof's H2 does); Dynamics told.
-6. **Programs' cursor surfaces, approved design** (the coordinator, 26 November): (1) done
-   (DR-46: `Commit.cursor_hotspot`, `Stage::program_cursor_image`, the glue's line); (2) shell
-   one-offs (granted to render, not yet made): `CursorSent.image`, `CursorUpdate::Image` on
-   a change in `take_cursor_update`, `sync_host_cursor` → `Host::set_cursor_image` (a default
-   no-op) on hosts without a cursor plane, the nested host's own cursor surface with the hotspot
-   divided by the parent's scale. `SurfaceEvent::WindowOutputs` waits for the Compositor's
-   wildcard arm in HEAD (main says when).
-7. **CPU per program frame, what is left** (item 2 of the round): reused command buffers are not
-   built (the frame's tables, view uniforms and commands live at per-frame staging offsets, and
-   the acquire barriers name each frame's program buffer; reuse needs fixed staging slots);
-   nested-only costs, by thread in lince-next's own records (25 November, probe, idle): the present
-   helper 3.0 ms/s, `wl-tap` 3.1, `wl-seat` 2.4, winit's `pump_events` monitor 2.1, against the
-   Stage thread's 20.2 ms/s; the three event threads each wake for every event of the parent
-   (frame callbacks and presentation feedback for every frame). The physical host commits to KMS
-   on the Stage thread, with none of these.
-8. Program windows in the suite at 60 Hz (`measure.sh programs`, `programs-nested`); start-up cold
-   and warm (`measure.sh startup`); the suite batches `suite-2d` and `suite-mix`; H1's background
-   fill; Package F's remainder; the clock items; the open list (Unsupported-buffer notice, thumb
-   chains below 0.5×, 15 Hz callbacks below 0.25×, FB_DAMAGE_CLIPS from the frame's damage, the
-   `round` batch once CAP_SYS_NICE is granted).
+1. **The shell cursor one-offs** (still granted to render by the coordinator; DR-46 is step 1):
+   `CursorSent` gains `image: Option<(u64, u64)>` (surface, serial); `cursor_wanted` and
+   `take_cursor_update` (shell's `stage/input.rs`): while the pointer's program cursor is
+   `ProgramCursor::Surface(id)` and `Stage::program_cursor_image(id)` is `Some`, send
+   `CursorUpdate::Image` when (id, serial) changed, else `Move`; `sync_host_cursor`: on a host
+   without a cursor plane call a new `Host::set_cursor_image(o, Option<&CursorImage>)` (default
+   no-op, `host/mod.rs`) instead of `set_cursor_shape`; the nested host (`host/nested.rs`, winit)
+   shows it as its own cursor (a custom cursor from the pixels, the hotspot divided by the
+   parent's scale). A new image of the current program cursor must also wake the cursor path
+   (`arm_dirty`). Exact edits, the two-phase commit, the whole-tree check with lince-next.
+2. **`SurfaceEvent::WindowOutputs { window, outputs, scale_120 }`** for fractional scale: the
+   Compositor's temporary wildcard arm is in HEAD (4496a1fb), so the variant can be added; the
+   Compositor then handles it in the glue.
+3. **`ensure_item_text` once per transaction** (Content's finding, 26 November): it runs for every
+   patched chunk and walks all the item's glyph lists; ensure each item's text once, after its
+   patches. Measure a Markdown document and the terminal's take before and after.
+4. **`measure.sh suite-mix`** (images, program windows beside H1, H2; one hold).
+5. **The CPU remainder:** fixed staging slots so command buffers can be reused on the
+   one-surface fast path (the frame's tables, view uniforms and commands live at per-frame staging
+   offsets, and the acquire barriers name each frame's program buffer); then CPU per program frame
+   against Niri (now 0.29–0.41 ms from 1 to 50 windows, DR-44). Nested-only costs by thread are in
+   the figures of earlier rounds (the present helper, `wl-tap`, `wl-seat`, winit's monitor).
+6. Then: the Compositor's rerun of its classified hold and the mpv check (main forwards the
+   results; DR-40, DR-41, DR-44 and DR-45 should clear the probe's misses and mpv's late
+   intervals); overlay planes' leftovers (a headless host with planes for the skipped-command GPU
+   path on lavapipe; overlay formats in dmabuf feedback; alpha buffers once host-drm sets the
+   plane's blend mode to None); the Program's spatial workspaces calling `Stage::set_colliders`;
+   the marks stream's per-instance bounds once shell's marks land (culling, overlays); the
+   background fill; Package F's remainder; the clock items; the open list (Unsupported-buffer
+   notice, thumb chains below 0.5×, 15 Hz callbacks below 0.25×, FB_DAMAGE_CLIPS from the frame's
+   damage, the `round` batch once CAP_SYS_NICE is granted).
+
+Before-and-after runs use the kept binaries in `target/next-render/bins/` (5535fcc6, 7a2aa493,
+dr37, dr41, dr42, dr44, dr44b) or release builds of older commits from a `git archive <rev> --
+Cargo.toml Cargo.lock rust-toolchain.toml .cargo clippy.toml flake.nix flake.lock crates
+institute/assets/fonts/Lato` snapshot (`touch` its sources: the shared target directory judges
+freshness by mtime; check with `strings` that the binary names the snapshot's path). GPU paths go
+through `bash crates/stage/scripts/lavapipe.sh proof|test …` (under `tools/run-guarded.sh`) first.
 
 ### Known issues
 

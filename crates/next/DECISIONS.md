@@ -1211,7 +1211,13 @@ requirement needs it).
   asked for at the end of a no-trim run returns 17–24 MiB (the start-up's garbage, hence the trim
   at 8 s). The first version also poked from the turn-end hook at once: in the pictures session
   a trim then ran during the switch back's rebuild and 2 of 3 runs had one late frame there,
-  which is why every check is now delayed. **Not chosen yet: jemalloc** (`--features jemalloc`,
-  one background purge thread, 1 s decay, no lazy state; it needs `EXTRA_CFLAGS=
-  -Wno-error=int-conversion` to build jemalloc 5.3 with this GCC): it would cover only the Rust
-  heap, 31 of the 107 MiB in use, while the trim also returns what the C libraries freed.
+  which is why every check is now delayed. **jemalloc measured, not chosen** (`--features
+  jemalloc`: the Rust heap on jemalloc, one background purge thread, 1 s decay, no lazy state; it
+  needs `EXTRA_CFLAGS=-Wno-error=int-conversion` to build jemalloc 5.3 with this GCC;
+  `target/next-runs/r11-jemalloc`, both with the trim, 3 runs): at rest it is lower (cards 220.0
+  against 229.0 MiB, pictures 236.9 against 261.4, vkcube 224.2 against 232.1), but 3 s after
+  leaving the workspace it is higher (217.5 against 212.6, 234.2 against 230.4, 220.3 against
+  216.9), and its own bookkeeping is large (cards at rest: 41 MiB allocated, 59 resident, 14 of
+  metadata). The C heap (72 MiB in use in that build) stays glibc's either way. With the trim 8 s
+  after start, glibc's rest figure drops by the 17–24 MiB a start-up trim returns, below
+  jemalloc's; so glibc with the trim stays.

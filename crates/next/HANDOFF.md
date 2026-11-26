@@ -371,6 +371,10 @@ its tree beside it); 3 runs each, native and inside interleaved in each hold; me
   on its thread, returning 14–17 MiB; no late switch frame once the checks are delayed (the first
   version's turn-end poke made one late frame in 2 of 3 pictures runs). A trim at the end of a
   no-trim run returns 17–24 MiB: the start-up's garbage, now trimmed 8 s after start.
+- **jemalloc against glibc** (both with the trim, `r11-jemalloc`, 3 runs; MiB at rest → 3 s after
+  leaving): cards 220.0 → 217.5 against 229.0 → 212.6; pictures 236.9 → 234.2 against 261.4 →
+  230.4; vkcube 224.2 → 220.3 against 232.1 → 216.9. jemalloc's own count at rest: 41 allocated,
+  59 resident, 14 metadata. Not chosen (P-58): glibc with the start-up trim is lower at rest too.
 
 Earlier, m2 (24 November, stand-in layout): first frame 515 ms, local echo p95 18.3 ms, H3 pan
 GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
@@ -380,9 +384,8 @@ GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
 
 - Round 9: everything is committed — 704e0434 (the audit and the trim), 41ce7d86 (resident code,
   SQLite's count, the Stage's cache directory), d8051e87 (J-25), 3b835662 (P-59, P-60, P-61, the
-  trim's final rules), 8423e7ea (arenas; P-57, P-58). Not measured yet: fast-r12 (8423e7ea, the trim at 8 s and the delayed checks) against
-  `--no-trim`, and jemalloc (`target/next-runs/bin/lince-next-fast-r11-jemalloc`) — see "Next
-  steps" 1. lince-next tests: the round's new ones pass (14); the whole suite was not rerun.
+  trim's final rules), 8423e7ea (arenas; P-57, P-58). Not measured yet: fast-r12 (8423e7ea, the trim at 8 s and the
+  delayed checks) against `--no-trim` — see "Next steps" 1. lince-next tests: the round's new ones pass (14); the whole suite was not rerun.
 - Round 8: everything is committed with its tests (7f7b4ba7 in `crates/practice`, 3430e993,
   236f1055 and the hand-off): lince-next 129 pass (4 ignored). The `--switch` measurement's
   figures are under "Round 8" when measured; not reached this round: see the next steps 1–3.
@@ -528,7 +531,7 @@ owner's desktop runs at 0.
 ## Next steps, in order
 
 1. **Finish the memory round**: one hold with `memory-audit.sh` on fast-r12 (trim) and fast-r12
-   `--no-trim`, plus `jemalloc=…fast-r11-jemalloc` (P-58's comparison); then split the C heap's
+   `--no-trim` (jemalloc was measured: P-58); then split the C heap's
    76 MiB by thread with a heap-audit build of 8423e7ea or later (`memory.audits.rest.mappings.
    arenas_kib` joined with `rust_heap_by_thread.by_thread_kib.*.arena`): the Stage thread's arena
    holds the GPU driver's, the `sqlx-sqlite-worker` threads' SQLite's, the `fiote-speech-*` and

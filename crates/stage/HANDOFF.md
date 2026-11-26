@@ -605,7 +605,7 @@ fixture's cloud (`add_splats`); `proof/scenarios.rs` `h2` builds the design's 1.
 | A flip handled after the next vblank's latch still gets that vblank while the frame fits; the queue rule takes the GPU estimate capped like the lead (H2's frameless vblanks) | render's `present/clock.rs` (agreed, 76a87016) | built; 3 clock tests, render's null suites; measured below; DW-7 |
 | A frame that missed its vblank on the GPU leads the next frames of its class (the flat pan's pairs at the GPU's lowest clock) | render's `present/clock.rs`, `stage/mod.rs` `frame_completed` (agreed, 76a87016) | built; clock test; measured below (no pairs occurred); DW-8 |
 | The proof's frame statistics: `frameless_vblanks`, `longest_run_of_misses` (late frames and frameless vblanks in frame order) | render's `proof/scenarios.rs` `frame_stats` (asked by render) | built; render adds them to `summarize.py` |
-| The shadow maps a frame redraws counted in the tier it chooses | `stage/spatial.rs` | built (cc693185); unit test; measured below (no fewer late frames; lower tiers); DW-10 |
+| The shadow maps a frame redraws counted in the tier it chooses | `stage/spatial.rs` | built (cc693185); unit test; measured below (no fewer late frames; lower tiers): **off by default** until calibrated (`LINCE_STAGE_SHADOWS_IN_CHOOSE=on`); DW-10 |
 | A cloud's flat image as one Surface prim at its placement's stacking rank (a Stage surface slot; the drawlist's `stage_row` lookup; the row's box its footprint; a gone cloud's layer retired) | `stage/spatial/flat.rs`; render's `scene/drawlist.rs`, `compose.rs` `build` call, `windows.rs` slots (agreed) | built (9341ae95); `world_gpu` stacking checks on lavapipe and the GPU; DW-11 |
 | `Stage::set_flat(view)`: leave 3D on a view, the World kept (the Program's workspace switch) | `stage/spatial.rs` | built (e1938aa0); `spatial_records_null`; DW-9 |
 | A spatial workspace's World from its saved records: `world_install`, `world_change` (one record at a time), `world_remove`, `spatial_camera`, `world_probe`, `StageCtl::World`; record rows followed; slabs from rows; imports on an `imports` worker shared by asset id; terrain tiles on demand on the splat worker; colliders once a frame | `stage/spatial/install.rs`, `stage/spatial.rs`, shared `proto.rs` (one variant) and `mod.rs` (one arm) | built (51e3b7f1, 7c283f84); `spatial_records_null`; lavapipe `world_gpu`, `spatial_gpu`; measured below; the Program wires it; DW-9 |
@@ -728,7 +728,7 @@ late frames are spikes elsewhere. Calibration is the next step.
 2. Calibrate the governor on this GPU (DW-10's follow-up): U10 for a depth-only shadow pass and U11's
    splat rates, from per-pass GPU times (render's frame has three timestamps: more need an agreed edit
    of `gpu/frame.rs`) or from a fit of per-frame terms against the frame's world time; then remeasure
-   DW-10 (`LINCE_STAGE_SHADOWS_IN_CHOOSE=off` is the before).
+   DW-10 against off (off is the default now; `LINCE_STAGE_SHADOWS_IN_CHOOSE=on` turns it on).
 3. Camera input with collision (hooks in shell's `input.rs` and `route_key`: send main the exact lines
    for a one-off), picking in 3D through the Stage's hit path.
 4. F5 effects; the ground-hole window (binding 6) so terrain below the canvas plane shows.

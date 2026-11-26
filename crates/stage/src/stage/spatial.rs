@@ -259,11 +259,12 @@ impl MapHolds {
     }
 }
 
-/// `LINCE_STAGE_SHADOWS_IN_CHOOSE=off` adds the shadow maps' cost after the tier is chosen, as
-/// before DW-10 (before-and-after runs).
+/// Whether the shadow maps' cost counts in the tier chosen (DW-10). Off by default until the maps'
+/// charge is calibrated: measured, it lowered the tiers without fewer late frames; the cost is then
+/// added after the choice, as before DW-10. `LINCE_STAGE_SHADOWS_IN_CHOOSE=on` counts it.
 fn shadows_in_choose() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("LINCE_STAGE_SHADOWS_IN_CHOOSE").map_or(true, |v| v != "off"))
+    *ON.get_or_init(|| std::env::var("LINCE_STAGE_SHADOWS_IN_CHOOSE").is_ok_and(|v| v == "on"))
 }
 
 /// `LINCE_STAGE_SHADOWS=off` draws no shadow map (before-and-after runs).
@@ -930,8 +931,8 @@ impl<H: Host> Stage<H> {
             }
         }
         let with_maps: [f64; 5] = SPATIAL_TIERS.map(|t| if t.3 > 0 { shadow_ns } else { 0.0 });
-        // `LINCE_STAGE_SHADOWS_IN_CHOOSE=off`: the maps' cost added after the choice, as before
-        // DW-10 (before-and-after runs).
+        // Counted in the choice only with `LINCE_STAGE_SHADOWS_IN_CHOOSE=on` until calibrated
+        // (DW-10); otherwise added after it, as before.
         let extra = if shadows_in_choose() { with_maps } else { [0.0; 5] };
         let best = (sv.governor.choose(&triangles, view_px, overdraw, &load, &extra, false) + sv.governor.overrun_steps(now, self.last_completed)).min(SPATIAL_TIERS.len() - 1);
         let tier = if resting {

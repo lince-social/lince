@@ -2154,7 +2154,12 @@ impl<H: Host> Stage<H> {
             }
         }
         let bounds = old_bounds.map_or(new_bounds, |o| o.union(&new_bounds));
-        self.damage_row(row, &bounds);
+        // A hidden row draws nothing, so its new content changes no pixel: `set_hidden` damaged
+        // its box when it hid and damages it again when it shows (render's DR-68; a hidden
+        // element's released rows cost a frame over their whole area before).
+        if !self.shell.placements.hidden(row) {
+            self.damage_row(row, &bounds);
+        }
         if let Some(c) = old {
             self.retire_to_content(FreeMsg::Chunk { range: c.range, glyph_uses: c.glyph_uses });
         }

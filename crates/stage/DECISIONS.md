@@ -3615,6 +3615,20 @@ differently from what it says; **interim** something that stands in until a late
     when the flags change, and takes the view's exact context.
   - Tests: `atlas_null` (twelve rests, twelve contexts), every null suite.
 
+- **DR-68 — A hidden row's new content damages nothing** (a work-at-rest bug the Content agent
+  found, through the coordinator).
+  - **What was wrong.** `apply_chunk_patch` damaged every view of the row's workspace
+    (`damage_row`) whatever the row's flags. An element that hides keeps its rows, and Content
+    releases their chunks about 2 s later: each release composed a frame over the element's whole
+    box — the edit panel each time edit mode ends, Overview and the file picker (the whole output),
+    the palette, the delete dialog, every popup.
+  - **Now.** A patch of a row already hidden (`pl_flags::HIDDEN`) adds no damage; its views' lists
+    are still marked for a rebuild and the old chunk is retired as before. `set_hidden` still
+    damages the row's box when it hides (to erase it) and when it shows (to draw its content as it
+    is then), so nothing goes stale.
+  - Tests: tools-workspace's `null_stage::a_hidden_panel_whose_rows_are_released_composes_nothing`
+    (no frame; one before), the Stage's null suites.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

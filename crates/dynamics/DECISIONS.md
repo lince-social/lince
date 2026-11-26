@@ -312,6 +312,31 @@ something that stands in until a later step.
   its old size, or after it had left); a change inside a batch does not restart its anneal. A
   resize to the same size is no change and restarts nothing.
 
+- **D-45 — A graph batch is laid out on positions first, then settled** (decision, ordered by the
+  coordinator; a gap in `05g` §5, whose 120 steps were assumed to settle a layout). Before its
+  physical steps, a batch whose world has a graph layout runs a pre-layout: up to 300
+  iterations of R49's forces on positions alone, taken at the proportions R49's own cooling
+  leaves a layout at (every member at heat 0.15, the clearance push counting 1/√0.15 ≈ 2.6 times
+  what it does hot: the cards stop moving long before the cut-off), each of
+  the batch's cards moving along its own force by a step that grows by a fifth while the
+  direction holds and halves when it turns back (from a quarter of the largest half-size up to
+  twice it); the world's own cards stay where they are. No inertia, no contacts: the physical
+  steps follow, starting at that heat instead of 1, and part what still overlaps. The heat was
+  chosen by measurement (1,000 cards, world-only): at 0.15 the pre-layout lands at R49's own
+  converged radius (3,887 units against 3,883 after a full R49 run), and a later global restart
+  moves the cards 113 units on average (max 741) instead of 1,568 (max 3,699) without the
+  pre-layout; R49's own converged layout moves 24 under the same restart. At the cut-off's
+  proportions (0.01) the layout lands too spread (radius 4,389, a restart moves it 443); at
+  heat 1, too tight (745 overlaps after the restart). 600 iterations instead of 300 gave 82 for
+  twice the work. Two
+  iterations count as one step of the batch's budget (a force pass is about half a step's work),
+  so the thread still slices batches between ticks, and replay runs the same iterations. Why: the
+  Stage's spiral gives each card three times its box where R49's balance gives about 1.3, and the
+  batch's second of annealing barely moved it; the shown layout was then far from balance and any
+  later global heat — a card or a link added — contracted all of it at the speed cap, compressing
+  the piles (D-39, D-43). The alternative is denser seeds from the Stage (shell's), which would
+  not group linked cards.
+
 ## Engines
 
 - **D-27 — One engine interface, two engines; the contract does not change with them**

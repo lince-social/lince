@@ -128,25 +128,33 @@ Round 2, what changed and why:
 
 ## Build, test, measure
 
-All cargo commands through the shared guard (07 §4); `scripts/cargo.sh` wraps it.
+All cargo commands through the shared guard (07 §4); `scripts/cargo.sh` wraps it. Give long
+commands a long `timeout`: the guard's waits for other workstreams' locks count against it.
 
 ```sh
 # From the repository root.
-crates/dynamics/scripts/cargo.sh test -p lince-dynamics
+crates/dynamics/scripts/cargo.sh test -p lince-dynamics --release
 crates/dynamics/scripts/cargo.sh clippy -p lince-dynamics --all-targets --no-deps
 crates/dynamics/scripts/cargo.sh build --release -p lince-dynamics --bins
 # Rapier only (every world on rapier):
-crates/dynamics/scripts/cargo.sh test -p lince-dynamics --no-default-features --features f64,block-solver
+crates/dynamics/scripts/cargo.sh test -p lince-dynamics --release --no-default-features --features f64,block-solver
 
 # Benches (any heavy run through the run guard):
 T=.agents/reports/interface-architecture/tools
-$T/run-guarded.sh dynamics target/next-dynamics/release/dynamics-h1 [--cards 2048] [--json]
-$T/run-guarded.sh dynamics target/next-dynamics/release/dynamics-view [--resize-window 5] [--json]
-$T/run-guarded.sh dynamics target/next-dynamics/release/dynamics-view --world-only   # deterministic, fast
-LINCE_DYNAMICS_TRACE=1 <any program running the thread>                               # heat, restarts, commands per second
+B=target/next-dynamics/release
+$T/run-guarded.sh dynamics $B/dynamics-h1 [--cards 2048] [--json]
+$T/run-guarded.sh dynamics $B/dynamics-view [--resize-window 5 | --no-resize | --open] [--drag 4 [--drop]] [--no-prelayout] [--json]
+$T/run-guarded.sh dynamics $B/dynamics-view --world-only [...]   # the same on a World: deterministic, fast
+#   --world-only extras: --global-heat (restart the whole layout once at rest: how far it moves),
+#   --converge (run the layout to rest first), --diag (how deep overlaps form),
+#   --max-acc A --max-speed V --grow G --fade-damping D --hold H (Tuning)
+$T/run-guarded.sh dynamics $B/dynamics-spatial [--bodies 2000] [--gravity G] [--damping C] [--json]
+LINCE_DYNAMICS_TRACE=1 <any program running the thread>   # heat, restarts, commands per second
 
-# Measured figures: under the lock, waits for quiet, three runs round-robin, ambient recorded.
-crates/dynamics/scripts/measure.sh <out-dir> "<what>" plane=target/next-dynamics/bins/<h1-binary> -- ...
+# Measured figures: takes the lock with take-lock.sh (2 minutes after the last release), waits
+# for quiet, three runs round-robin with the ambient recorded, holds at most ~19 minutes,
+# releases with release-lock.sh.
+crates/dynamics/scripts/measure.sh <out-dir> "<what>" label=target/next-dynamics/bins/<binary> [args] -- ...
 ```
 
 Copy each measured binary into `target/next-dynamics/bins/` and check its JSON `engine` label
@@ -154,45 +162,45 @@ Copy each measured binary into `target/next-dynamics/bins/` and check its JSON `
 
 ## Public API
 
-`spawn(Config, Links) -> JoinHandle<Report>`, `Links::from_wire(DynamicsEnds)`, `local_links()`
-for tests and tools, `replay(&WorldLog) -> World`. `World::{new, apply(WorldCmd), step,
-drain_changed, at_rest, pose, all_poses, stats, restarts, heats, seen, broad_phase,
-static_counts}`. `WorldCmd` mirrors `DynCmd` per world, plus `SetStatic`. `Restart` (R49's
-causes), `StaticShape`, `StaticId`. The wire's dynamics vocabulary is re-exported.
+`spawn(Config, Links) -> JoinHandle<Report>` (`Config { record_log, tuning }`),
+`Links::from_wire(DynamicsEnds)`, `local_links()` for tests and tools, `replay(&WorldLog) ->
+World` (default tuning). `World::{new, apply(WorldCmd), step, drain_changed, at_rest, pose,
+all_poses, stats, restarts, heats, seen, broad_phase, static_counts, collider_half,
+extra_damping, tuning, set_tuning}`. `Tuning` (the layout's limits, growth speed, fade damping,
+size hold, pre-layout iterations; defaults are the constants in `world.rs`: `LAYOUT_MAX_ACC`,
+`LAYOUT_MAX_SPEED`, `GROW_SPEED`, `FADE_DAMPING`, `OVERLAP_HOLDS`, `PRELAYOUT_ITERATIONS`,
+`PRELAYOUT_SETTLE_HEAT`), `limit_layout_acc`. `WorldCmd` mirrors `DynCmd` per world, plus
+`SetStatic`. `Restart` (R49's causes), `StaticShape`, `StaticId`. The wire's dynamics
+vocabulary is re-exported. For the Stage: a collider grows at `GROW_SPEED` (240 units per side
+per second) if it wants the drawn box to follow it.
 
 ## Open questions and known issues
 
-- **Debug builds**: `lince-dynamics` and rapier compile at opt-level 0 in the dev profile, where a
-  1,000-card step cannot keep 120 Hz; simulated time then lags the wall clock and a layout's
-  ten seconds of cooling stretch. The Program's measurement build optimises the frame path;
-  debug runs of the relation view should optimise these two crates too (the root profile is
-  the coordinator's).
-- **Natural sizes after showing**: each card's natural size arriving after it is shown warms
-  the cards around it (D-37); a stream of them keeps those moving until ten seconds after the
-  last. Best avoided upstream: natural sizes before the batch settles.
+- **Dense layouts rest slowly after a big change**: opening a card in a converged 1,000-card
+  layout pushes a wide region; D-43 keeps the cards around it warm until nothing overlaps by
+  more than 2 units, which takes about 7.6 s (world-only). Correct, not fast.
+- **The size jam** (every natural size within 5 s of showing) rests 11.7 s after the last size
+  (world-only, before D-45); Content's spawn at the natural size (coordinator, 25 November)
+  removes it on open; Fit-height cards in other Areas only grow (D-40) and have no layout heat.
+- **Crushes between a held card and a pinned one** are not covered by D-42: the card has no way
+  out and its impulses still build.
+- **Rapier reads no overlaps back**: on rapier (spatial worlds, turned cards) a local warmth always
+  fades within the second (D-43 is planar only).
+- **Area forces (R45) are not speed-capped** (D-39 limits the layout's forces only).
 - **Big islands**: an island sleeps only when every body in it is still; one restless card keeps
   a pile of hundreds awake.
+- **A held card stirs its neighbours by up to ~50 units**: a local warmth takes R49's hot
+  proportions, so the patch draws in a little (D-43's rejected alternative explains why).
 
 ## Next steps, in order
 
-1. Rest after a drag is 2.63 s against the coordinator's target of about 1–2 s: after the
-   release, the drag's warmth fades in 1 s (D-38), damping needs about 0.9 s to bring the last
-   cards under the sleep speed, then 0.5 s of stillness before sleep (with or without a throw; a
-   0.5 s fade gave 2.45–2.63 s). Options: a shorter stillness before sleep (0.25 s) for cards
-   whose drag warmth has faded, or more damping as that warmth fades. Measure with
-   `dynamics-view --no-resize --drag 4 [--drop]` under the lock.
-2. Many cards changing size right after they are shown (natural sizes arriving late) jam the
-   layout: R49's strongest repulsion meets deep overlaps and cards fly at thousands of units per
-   second (rapier too). Best fixed upstream (natural sizes before the batch settles); here, a cap
-   on layout-driven speed, or a softer law for overlapping pairs, would tame it.
-3. H1's random start leaves pairs of cards that began on top of each other locked under the
-   layout's compression (the product does not spawn that way, but a `Move` onto another card
-   could); a recovery that can switch a deep contact's axis when its own is blocked would free
-   them.
-4. Static shapes from the Stage (Stage · render) and a spatial world measured with them.
-5. Solver trim: the four recovery passes per part visit every contact though only those
-   overlapping beyond the slop act; list those once per part (about 40,000 visits saved per
-   H1 step; the solver is 0.52 of H1's 0.92 ms).
-6. The planar engine's broad phase rebuilds its whole list when anything moves past the skin;
-   with thousands of sleeping cards and one moving, a static/dynamic split would make that
-   proportional to what moves.
+1. Finish and measure D-45 (the converging batch) if "In progress" above still says so: the
+   batch's cost, a later global heat with and without, the size jam again.
+2. The broad-phase split between sleeping and moving cards (trim (b) of round 3's queue), if
+   the phase timers show the broad phase is worth it.
+3. Static shapes from the Stage (Stage · render) and the spatial bench with them in the
+   product's rooms.
+4. H1's random start leaves pairs of cards that began on top of each other locked under the
+   layout's compression; a recovery that can switch a deep contact's axis when its own is
+   blocked would free them.
+5. Overlap read-back on rapier (contact manifolds' depths) so D-43 holds there too.

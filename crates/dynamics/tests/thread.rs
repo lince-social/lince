@@ -158,7 +158,7 @@ fn a_batch_is_placed_in_one_snapshot() {
 #[test]
 fn a_live_run_replays_bit_for_bit() {
     let (links, mut ends) = local_links();
-    let h = spawn(Config { record_log: true }, links);
+    let h = spawn(Config { record_log: true, ..Config::default() }, links);
     ends.cmd.send(DynCmd::World { world: 1, settings: WorldSettings::default() });
     let mut g = AreaSpec::rect([0.0, 0.0], [3_000.0, 3_000.0]);
     g.graph = Some(GraphLayout::default());

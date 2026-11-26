@@ -51,6 +51,15 @@ pub const FADE_DAMPING: f64 = 16.0;
 /// A card overlapping a neighbour by more than this, units, keeps its local warmth on the Area's
 /// cooling instead of fading (D-43): the layout parts them first.
 pub const OVERLAP_HOLDS: f64 = 2.0;
+/// A batch of graph members is first laid out on positions alone, at most this many iterations
+/// of R49's forces, before its physical steps (D-45).
+pub const PRELAYOUT_ITERATIONS: u32 = 300;
+/// The heat whose proportions a batch's pre-layout takes, and its physical steps then start at
+/// instead of 1 (D-45): the proportions R49's own cooling leaves a layout at (the clearance push
+/// counts 1/√heat times what it does hot), since its cards stop moving long before the cut-off.
+pub const PRELAYOUT_HEAT: f64 = 0.15;
+/// A pre-layout member whose step has fallen below this, units, has found its place.
+const PRE_DONE: f64 = 0.5;
 
 /// How the world integrates layouts, grows colliders and fades local warmth (D-39–D-41): the
 /// constants above by default; benches and tests may set others ([`World::set_tuning`]).
@@ -62,11 +71,23 @@ pub struct Tuning {
     pub fade_damping: f64,
     /// Seconds a size, scale or Record change holds the cards around it at full heat.
     pub size_hold: f64,
+    /// A graph batch's pre-layout iterations at most; 0: none (D-45).
+    pub prelayout_iterations: u32,
+    /// The heat whose proportions the pre-layout takes (D-45).
+    pub prelayout_heat: f64,
 }
 
 impl Default for Tuning {
     fn default() -> Self {
-        Tuning { layout_max_acc: LAYOUT_MAX_ACC, layout_max_speed: LAYOUT_MAX_SPEED, grow_speed: GROW_SPEED, fade_damping: FADE_DAMPING, size_hold: crate::graph::SIZE_HOLD }
+        Tuning {
+            layout_max_acc: LAYOUT_MAX_ACC,
+            layout_max_speed: LAYOUT_MAX_SPEED,
+            grow_speed: GROW_SPEED,
+            fade_damping: FADE_DAMPING,
+            size_hold: crate::graph::SIZE_HOLD,
+            prelayout_iterations: PRELAYOUT_ITERATIONS,
+            prelayout_heat: PRELAYOUT_HEAT,
+        }
     }
 }
 
@@ -307,6 +328,8 @@ struct Batch {
     world: Box<World>,
     specs: Vec<(Row, BodySpec)>,
     ticks_left: u32,
+    /// Pre-layout iterations still to run before the physical steps (D-45).
+    prelayout_left: u32,
 }
 
 /// The rows a batch just joined with and the heat its layouts ended at: the next refresh
@@ -509,6 +532,10 @@ pub struct World {
     /// A batch's scratch world: its layouts start once, when the batch's cards first join, and
     /// then only cool (the batch is the restart: D-34).
     anneal: bool,
+    /// The heat a batch's anneal starts at: 1, or low after a pre-layout (D-45).
+    anneal_heat: f64,
+    /// A batch's pre-layout, per graph and member: its step, units, and its last direction.
+    pre: Vec<Vec<(f64, V2)>>,
     tuning: Tuning,
 }
 
@@ -550,6 +577,8 @@ impl World {
             joined: None,
             statics: BTreeMap::new(),
             anneal: false,
+            anneal_heat: 1.0,
+            pre: Vec::new(),
             tuning: Tuning::default(),
         }
     }
@@ -1295,12 +1324,15 @@ impl World {
         // The cards are to appear at rest: a layout cools within the batch's steps (an anneal
         // fitted to them), so the batch ends cold and joining moves nothing.
         w.anneal = true;
+        // A graph's cards are first laid out on positions alone (D-45); the anneal then starts low.
+        let iterations = if w.graphs.is_empty() { 0 } else { self.tuning.prelayout_iterations };
+        w.anneal_heat = if iterations > 0 { self.tuning.prelayout_heat.clamp(HEAT_FLOOR * 1.5, 1.0) } else { 1.0 };
         let ticks = ticks.clamp(1, MAX_BATCH_TICKS);
-        let fitted = (1.0 / HEAT_FLOOR).ln() / (f64::from(ticks) * DT) * 1.001;
+        let fitted = (w.anneal_heat / HEAT_FLOOR).ln() / (f64::from(ticks) * DT) * 1.001;
         for g in &mut w.graphs {
             g.settings.cooling = g.settings.cooling.max(fitted);
         }
-        self.batches.push(Batch { id: batch, world: Box::new(w), specs: bodies, ticks_left: ticks });
+        self.batches.push(Batch { id: batch, world: Box::new(w), specs: bodies, ticks_left: ticks, prelayout_left: iterations });
     }
 
     /// A row waiting in a batch, if any: the batch's index.
@@ -1335,8 +1367,18 @@ impl World {
         let mut budget = max_ticks;
         let mut sink = Outbox::default();
         for b in &mut self.batches {
-            if b.ticks_left == 0 {
+            if b.ticks_left == 0 && b.prelayout_left == 0 {
                 continue;
+            }
+            // The pre-layout first (D-45): two of its iterations for a step of the budget, each
+            // being a force pass, about half a step's work.
+            while b.prelayout_left > 0 && budget > 0 {
+                for _ in 0..2 {
+                    if b.prelayout_left > 0 {
+                        b.prelayout_left = if b.world.prelayout_iteration() { 0 } else { b.prelayout_left - 1 };
+                    }
+                }
+                budget -= 1;
             }
             let n = b.ticks_left.min(budget);
             for _ in 0..n {
@@ -1345,7 +1387,7 @@ impl World {
             }
             b.ticks_left -= n;
             budget -= n;
-            if b.ticks_left == 0 {
+            if b.ticks_left == 0 && b.prelayout_left == 0 {
                 done.push(b.id);
             }
             if budget == 0 {
@@ -1359,6 +1401,9 @@ impl World {
         let Some(i) = self.batches.iter().position(|b| b.id == batch) else { return };
         let mut b = self.batches.remove(i);
         let mut sink = Outbox::default();
+        while b.prelayout_left > 0 {
+            b.prelayout_left = if b.world.prelayout_iteration() { 0 } else { b.prelayout_left - 1 };
+        }
         while b.ticks_left > 0 {
             b.world.step(&mut sink);
             sink.clear();
@@ -1786,7 +1831,7 @@ impl World {
                     }
                 }
                 // A batch's scratch world: the cards' first arrival starts its anneal.
-                _ if self.anneal && joined_or_left && !had_members => self.graphs[g].restart(),
+                _ if self.anneal && joined_or_left && !had_members => self.graphs[g].restart_at(self.anneal_heat),
                 _ if joined_or_left || relinked => self.restart_graph(g, if joined_or_left { Restart::Members } else { Restart::Links }),
                 _ => {}
             }
@@ -1827,6 +1872,87 @@ impl World {
     }
 
     // ── the step ─────────────────────────────────────────────────────────────────────────────
+
+    /// One iteration of a batch's pre-layout (D-45). Each graph layout's movable members — the
+    /// batch's own cards, not the world's frozen ones — move along R49's forces taken at the
+    /// proportions R49's cooling leaves a layout at ([`Tuning::prelayout_heat`]), each by a step of its own that
+    /// grows by a fifth while its direction holds and halves when it turns back: the long pulls
+    /// (the centre, stretched links) travel far in a few iterations and the stiff pushes
+    /// (clearance, repulsion up close) settle. Positions only — no inertia, no contacts: the
+    /// batch's physical steps follow. Returns whether every member's step has fallen below a half
+    /// unit.
+    fn prelayout_iteration(&mut self) -> bool {
+        self.refresh();
+        if self.pre.len() != self.graphs.len() {
+            self.pre.resize(self.graphs.len(), Vec::new());
+        }
+        let mut moving = false;
+        for gi in 0..self.graphs.len() {
+            let n = self.graphs[gi].members.len();
+            let Some(target) = self.areas.get(self.graphs[gi].area).map(|a| a.target()) else { continue };
+            if n == 0 {
+                continue;
+            }
+            let (mut pos, mut half, mut acc) = (std::mem::take(&mut self.scr.pos), std::mem::take(&mut self.scr.half), std::mem::take(&mut self.scr.acc));
+            let mut movable = std::mem::take(&mut self.scr.overlapped);
+            pos.clear();
+            half.clear();
+            movable.clear();
+            let mut largest = 1.0f64;
+            for &row in &self.graphs[gi].members {
+                let b = self.body(row).expect("layout member");
+                let t = self.eng.translation(b.handle);
+                pos.push([t[0] - target[0], t[1] - target[1]]);
+                let h = b.half();
+                largest = largest.max(h[0]).max(h[1]);
+                half.push(h);
+                movable.push(b.flags & FROZEN == 0 && b.kind == BodyKind::Dynamic && b.held.is_none());
+            }
+            if self.pre[gi].len() != n {
+                self.pre[gi] = vec![(0.25 * largest, [0.0, 0.0]); n];
+            }
+            let heat = vec![self.tuning.prelayout_heat.clamp(HEAT_FLOOR, 1.0); n];
+            {
+                let g = &mut self.graphs[gi];
+                layout_acc(&g.settings, &heat, &pos, &half, &g.links, &mut acc, &mut self.scr.layout, &mut g.near);
+            }
+            let most = 2.0 * largest;
+            for k in 0..n {
+                if !movable[k] {
+                    continue;
+                }
+                let a = acc[k];
+                let m = (a[0] * a[0] + a[1] * a[1]).sqrt();
+                let (mut step, last) = self.pre[gi][k];
+                if m <= 1e-12 {
+                    self.pre[gi][k].0 = step * 0.5;
+                    continue;
+                }
+                let u = [a[0] / m, a[1] / m];
+                let turn = u[0] * last[0] + u[1] * last[1];
+                if turn < 0.0 {
+                    step *= 0.5;
+                } else if turn > 0.5 {
+                    step = (step * 1.2).min(most);
+                }
+                self.pre[gi][k] = (step, u);
+                if step < PRE_DONE {
+                    continue;
+                }
+                moving = true;
+                let h = self.body(self.graphs[gi].members[k]).expect("layout member").handle;
+                let mut p = self.eng.pose(h, 1.0);
+                p.pos[0] += u[0] * step;
+                p.pos[1] += u[1] * step;
+                self.eng.set_pose(h, &p, false);
+            }
+            self.scr.pos = pos;
+            self.scr.half = half;
+            self.scr.acc = acc;
+            self.scr.overlapped = movable;
+        }
+        !moving
+    }
 
     /// Brings derived state up to date after commands, without stepping. The physics thread
     /// calls it for a world with physics off; [`Self::step`] calls it itself.

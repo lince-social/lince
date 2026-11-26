@@ -187,3 +187,46 @@ fn a_restart_in_the_tick_a_batch_joins_reaches_its_cards() {
     let (_, max, warm) = w.heats().next().expect("the layout");
     assert!(max == 1.0 && warm == 30, "a setting change warms every card ({warm})");
 }
+
+/// A batch of 200 linked cards from the Stage's spiral seeds, joined and rested; then the layout
+/// restarted as a whole (a setting nudged, as a card or a link added would do). Returns the
+/// cards' mean move until they rest again, and the steps the batch's work took to rest after it
+/// joined.
+fn moved_by_a_later_restart(prelayout: bool) -> (f64, usize) {
+    let mut w = graph_world();
+    if !prelayout {
+        let mut t = w.tuning();
+        t.prelayout_iterations = 0;
+        w.set_tuning(t);
+    }
+    apply(&mut w, WorldCmd::SettleBatch { batch: 1, bodies: seeded(200), ticks: 120 });
+    // Twenty clusters of ten, linked in chains, and a link between neighbouring clusters.
+    let mut l: Vec<(u32, u32)> = (0..200u32).filter(|i| i % 10 != 9).map(|i| (200 + i, 201 + i)).collect();
+    l.extend((0..19u32).map(|c| (200 + c * 10, 210 + c * 10)));
+    apply(&mut w, WorldCmd::SetLinks { links: l.into() });
+    run_to_end(&mut w, 1);
+    let mut out = Outbox::default();
+    let first = settle(&mut w, 1_200, &mut out);
+    let before: Vec<[f64; 3]> = (200..400).map(|r| pos(&w, r)).collect();
+    let mut a = AreaSpec::rect([0.0, 0.0], [600.0, 400.0]);
+    a.graph = Some(lince_dynamics::GraphLayout { cooling: 0.479, ..lince_dynamics::GraphLayout::default() });
+    a.own_cards_only = true;
+    a.reach = lince_dynamics::Reach::Unlimited;
+    area(&mut w, 7, a);
+    settle(&mut w, 6_000, &mut out);
+    assert!(w.at_rest());
+    let moved = (200..400).zip(&before).map(|(r, b)| dist2(pos(&w, r), *b)).sum::<f64>() / 200.0;
+    (moved, first)
+}
+
+#[test]
+fn a_graph_batch_lands_near_its_balance_so_a_later_restart_moves_it_little() {
+    // D-45: the pre-layout brings the batch near the layout's balance before its physical steps;
+    // without it the spiral, three times too spread, is barely moved by the batch's second of
+    // anneal and contracts at the first global restart.
+    let (with, first) = moved_by_a_later_restart(true);
+    let (without, _) = moved_by_a_later_restart(false);
+    eprintln!("a later restart moved the cards {with:.1} units on average with the pre-layout, {without:.1} without");
+    assert!(with < 0.5 * without, "with the pre-layout {with:.1}, without {without:.1}");
+    assert!(first < 120, "still at rest within a second of joining ({first} steps)");
+}

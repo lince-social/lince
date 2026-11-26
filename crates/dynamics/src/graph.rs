@@ -90,7 +90,13 @@ impl Graph {
 
     /// Every member back to full heat, cooling on the Area's rate (a global cause: D-37).
     pub fn restart(&mut self) {
-        self.heat.fill(1.0);
+        self.restart_at(1.0);
+    }
+
+    /// Every member at heat `h`, cooling on the Area's rate (a batch's anneal after its
+    /// pre-layout starts low: D-45).
+    pub fn restart_at(&mut self, h: f64) {
+        self.heat.fill(h);
         self.fade.fill(Fade::Area);
         self.hold.fill(0.0);
     }

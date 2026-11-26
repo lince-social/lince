@@ -4,39 +4,36 @@
 #
 #   measure.sh <out-dir> <what> <label>=<binary> [args...] [-- <label>=<binary> [args...]] ...
 #
-# Protocol: wait while another workstream's lock younger than 30 minutes exists; take the lock
-# (one line: workstream=dynamics <time> <what>); wait for quiet with the shared wait-quiet.sh (no
-# rustc and no other workstream's test binary for 30 s, at most 10 minutes; past that, measure
-# anyway and label the runs with what was running); run each configuration three times,
-# round-robin; at most 12 minutes of measuring; release the lock.
+# Protocol (07-workstreams.md §4, 25 November evening): take the lock with the shared
+# take-lock.sh (it waits until the lock has been free for two minutes since the last release, so
+# queued builds get their turn); wait for quiet with the shared wait-quiet.sh (no rustc and no
+# other workstream's test binary for 30 s, at most 5 minutes; past that, measure anyway and label
+# the runs with what was running); run each configuration three times, round-robin; start no run
+# once the hold has lasted 19 minutes (the lock is held at most 20 minutes at a time: split a
+# longer session into several calls); release with release-lock.sh, also on interruption.
 set -u
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 TOOLS="$REPO/.agents/reports/interface-architecture/tools"
-LOCK="$REPO/target/.measuring.lock"
 OUT="$1"; shift
 WHAT="$1"; shift
 mkdir -p "$OUT"
 LOG="$OUT/measure.log"
 say() { echo "$(date -Is) $*" | tee -a "$LOG" >&2; }
 
-owner() { grep -oiE 'shell|render|stage|content|dynamics|backend|program|compositor|world|boards|elements|chrome|seat' "$LOCK" 2>/dev/null | head -n 1 | tr 'A-Z' 'a-z'; }
-lock_age() { echo $(( $(date +%s) - $(stat -c %Y "$LOCK" 2>/dev/null || date +%s) )); }
-while [ -e "$LOCK" ] && [ "$(owner)" != dynamics ] && [ "$(lock_age)" -lt 1800 ]; do
-  say "waiting: another workstream's lock: $(head -c 120 "$LOCK" | tr '\n' ' ')"; sleep 10
-done
-( set -o noclobber; printf 'workstream=dynamics %s %s (pid %s)\n' "$(date -Is)" "$WHAT" "$$" > "$LOCK" ) 2>/dev/null || { say "could not take the lock"; exit 75; }
-trap 'rm -f "$LOCK"; say "lock released"' EXIT
+say "taking the lock: $WHAT"
+"$TOOLS/take-lock.sh" dynamics "$WHAT (pid $$)" || { say "could not take the lock"; exit 75; }
+TAKEN=$(date +%s)
+trap '"$TOOLS/release-lock.sh" dynamics; say "lock released"' EXIT
 say "lock taken: $WHAT"
 
 LABEL=quiet
-if "$TOOLS/wait-quiet.sh" dynamics 10; then
+if "$TOOLS/wait-quiet.sh" dynamics 5; then
   say "quiet"
 else
   LABEL="under load: $(ps -eo args= | grep -E '^(/[^ ]*/)?rustc |/target/next-' | grep -v next-dynamics | awk '{print $1}' | sort | uniq -c | tr '\n' ';')"
-  say "not quiet within 10 minutes; measuring anyway, labelled: $LABEL"
+  say "not quiet within 5 minutes; measuring anyway, labelled: $LABEL"
 fi
 echo "$LABEL" > "$OUT/condition.txt"
-# The 12 minutes of measuring count from here.
 START=$(date +%s)
 
 ambient() {
@@ -70,7 +67,7 @@ n=0
 for run in 1 2 3; do
   for k in "${!labels[@]}"; do
     label="${labels[$k]}"; bin="${bins[$k]}"
-    if [ $(( $(date +%s) - START )) -gt 660 ]; then say "12-minute limit: $label run $run not run"; continue; fi
+    if [ $(( $(date +%s) - TAKEN )) -gt 1140 ]; then say "19 minutes held: $label run $run not run"; continue; fi
     ambient "$OUT/$label.run$run.ambient.txt"
     say "$label run $run: $bin${argss[$k]}"
     # shellcheck disable=SC2086

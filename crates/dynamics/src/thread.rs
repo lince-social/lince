@@ -18,7 +18,7 @@
 //! settled snapshot always arrives (DECISIONS.md D-04).
 
 use lince_wire::{AreaId, BatchId, DynCmd, DynContentEvent, DynEvent, Pose, Row, TICK_NS, Vel, WorldId, WorldSettings};
-use crate::world::{Outbox, Restart, World, WorldCmd};
+use crate::world::{Outbox, Restart, Tuning, World, WorldCmd};
 use lince_wire::{DynamicsEnds, Receiver, Sender, SnapshotPublisher, SnapshotReader, ThreadStats, Wake, mailbox, merge_unread, now_ns, snapshot_slot};
 use rustc_hash::FxHashMap;
 use std::collections::BTreeMap;
@@ -87,6 +87,9 @@ pub fn local_links() -> (Links, LocalEnds) {
 pub struct Config {
     /// Keep every world's `(tick, command)` log, returned in the report.
     pub record_log: bool,
+    /// Other values than the defaults for every world ([`Tuning`]), for benches. A replay of
+    /// such a run must set the same tuning.
+    pub tuning: Option<Tuning>,
 }
 
 /// A world's replay log.
@@ -209,6 +212,7 @@ struct Router {
     area_world: FxHashMap<AreaId, WorldId>,
     batch_world: FxHashMap<BatchId, WorldId>,
     record_log: bool,
+    tuning: Option<Tuning>,
 }
 
 impl Router {
@@ -237,6 +241,9 @@ impl Router {
                 None => {
                     let mut w = World::new(world, settings.clone());
                     w.record_log(self.record_log);
+                    if let Some(t) = self.tuning {
+                        w.set_tuning(t);
+                    }
                     self.worlds.insert(world, Slot { world: w, settings, inbox: Vec::new(), awake: false, next_t: 0, label: 0, trace: SlotTrace::default() });
                 }
             },
@@ -309,7 +316,7 @@ fn run(config: Config, mut links: Links) -> Report {
         s.register();
     }
     let mut report = Report::default();
-    let mut r = Router { worlds: BTreeMap::new(), row_world: FxHashMap::default(), area_world: FxHashMap::default(), batch_world: FxHashMap::default(), record_log: config.record_log };
+    let mut r = Router { worlds: BTreeMap::new(), row_world: FxHashMap::default(), area_world: FxHashMap::default(), batch_world: FxHashMap::default(), record_log: config.record_log, tuning: config.tuning };
     let mut out = Outbox::default();
     let mut rows: Vec<(Row, Pose, Vel)> = Vec::new();
     let mut scratch: Vec<(Row, Pose, Vel)> = Vec::new();

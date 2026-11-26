@@ -9,10 +9,11 @@
 //! frames with motion, and the thread's steps.
 //!
 //! Usage: `dynamics-view [--cards N] [--links M] [--ticks K] [--resize-window S | --no-resize |
-//! --open] [--drag S [--drop]] [--max S] [--world-only [--converge] [--diag]] [--json]`
+//! --open] [--drag S [--drop]] [--no-prelayout] [--max S] [--world-only [--converge] [--diag]
+//! [--global-heat]] [--json]`
 //! With `LINCE_DYNAMICS_TRACE=1` the thread prints its trace (heat, restarts by cause, commands).
 
-use lince_dynamics::{AreaSpec, BodyKind, BodySpec, Config, DynCmd, DynEvent, GraphLayout, Outbox, Pose, Reach, World, WorldCmd, WorldSettings, local_links, spawn};
+use lince_dynamics::{AreaSpec, BodyKind, BodySpec, Config, DynCmd, DynEvent, GraphLayout, Outbox, Pose, Reach, Tuning, World, WorldCmd, WorldSettings, local_links, spawn};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -79,6 +80,11 @@ fn world_only(cards: u32, ticks: u32, l: Vec<(u32, u32)>, bodies: Vec<(u32, Body
     t.grow_speed = num("--grow", t.grow_speed);
     t.fade_damping = num("--fade-damping", t.fade_damping);
     t.size_hold = num("--hold", t.size_hold);
+    if std::env::args().any(|a| a == "--no-prelayout") {
+        t.prelayout_iterations = 0;
+    }
+    t.prelayout_heat = num("--pre-heat", t.prelayout_heat);
+    t.prelayout_iterations = num("--pre-iterations", f64::from(t.prelayout_iterations)) as u32;
     w.set_tuning(t);
     eprintln!("tuning: {t:?}");
     let mut out = Outbox::default();
@@ -87,12 +93,17 @@ fn world_only(cards: u32, ticks: u32, l: Vec<(u32, u32)>, bodies: Vec<(u32, Body
     w.apply(WorldCmd::SettleBatch { batch: 1, bodies, ticks }, &mut out);
     w.apply(WorldCmd::SetLinks { links: Arc::from(l) }, &mut out);
     let mut all = Vec::new();
+    let tb = std::time::Instant::now();
     loop {
         if !w.run_batches(64).is_empty() {
             w.apply(WorldCmd::ApplyBatch { batch: 1 }, &mut out);
             break;
         }
     }
+    let batch_ms = tb.elapsed().as_secs_f64() * 1e3;
+    w.all_poses(&mut all);
+    let radius = all.iter().map(|e| e.1.pos[0].hypot(e.1.pos[1])).fold(0.0f64, f64::max);
+    eprintln!("batch: {batch_ms:.1} ms of work (pre-layout and {ticks} steps); the cards within {radius:.0} of the centre");
     w.all_poses(&mut all);
     let o = overlaps(&w, &all, 0.5);
     eprintln!("joined: {} cards; overlaps beyond the slop {} (deepest {:.1}, mean {:.1})", all.len(), o.0, o.1, o.2);
@@ -168,6 +179,42 @@ fn world_only(cards: u32, ticks: u32, l: Vec<(u32, u32)>, bodies: Vec<(u32, Body
             eprintln!("at rest at {:.2} s of simulated time: {:.2} s after the last resize; peak speed {peak:.1} (after the last resize {peak_after:.1}); {cpu_steps} steps", step as f64 / 120.0, step as f64 / 120.0 - last_resize);
             break;
         }
+    }
+    // `--global-heat`: once the view rests, the layout restarted as a whole (a setting nudged, as
+    // a card or a link added would do): how far the cards move and how long until rest again.
+    if std::env::args().any(|a| a == "--global-heat") && w.at_rest() {
+        w.all_poses(&mut all);
+        let start: Vec<[f64; 3]> = all.iter().map(|e| e.1.pos).collect();
+        let mut nudged = spec_again.clone();
+        if let Some(g) = &mut nudged.graph {
+            g.cooling *= 0.9998;
+        }
+        w.apply(WorldCmd::SetArea { area: 7, spec: Box::new(nudged) }, &mut out);
+        let t0 = std::time::Instant::now();
+        let (mut n, mut top) = (0u64, 0.0f32);
+        let mut changed = Vec::new();
+        while (n == 0 || !w.at_rest()) && n < 120 * 60 {
+            w.step(&mut out);
+            out.clear();
+            n += 1;
+            changed.clear();
+            w.drain_changed(&mut changed);
+            top = changed.iter().map(|e| (e.2.lin[0] * e.2.lin[0] + e.2.lin[1] * e.2.lin[1]).sqrt()).fold(top, f32::max);
+        }
+        let ms = t0.elapsed().as_secs_f64() * 1e3;
+        w.all_poses(&mut all);
+        let d: Vec<f64> = all.iter().zip(&start).map(|(e, s)| (e.1.pos[0] - s[0]).hypot(e.1.pos[1] - s[1])).collect();
+        let mean = d.iter().sum::<f64>() / d.len().max(1) as f64;
+        let max = d.iter().fold(0.0f64, |m, &x| m.max(x));
+        let moved = d.iter().filter(|&&x| x > 1.0).count();
+        let o = overlaps(&w, &all, 0.5);
+        eprintln!(
+            "global heat: rest {:.2} s later; cards moved mean {mean:.1}, max {max:.1} units, {moved} more than a unit; peak speed {top:.1}; {n} steps, {:.3} ms each; overlaps at rest {} (deepest {:.1})",
+            n as f64 / 120.0,
+            ms / n.max(1) as f64,
+            o.0,
+            o.1
+        );
     }
     // `--drag S [--drop]` after the rest, as in the threaded run: the card nearest the centre held
     // where it is and dragged 1,200 units along a diagonal over S seconds, the pointer moving at
@@ -352,7 +399,11 @@ fn main() {
     }
 
     let (thread_links, mut ends) = local_links();
-    let join = spawn(Config::default(), thread_links);
+    let mut tuning = Tuning::default();
+    if std::env::args().any(|a| a == "--no-prelayout") {
+        tuning.prelayout_iterations = 0;
+    }
+    let join = spawn(Config { tuning: Some(tuning), ..Config::default() }, thread_links);
     ends.cmd.send(DynCmd::World { world, settings: WorldSettings { physics: true, ..WorldSettings::default() } });
     ends.cmd.send(DynCmd::SetArea { world, area, spec: Box::new(spec) });
     let t0 = Instant::now();

@@ -139,15 +139,19 @@ pub struct WindowOptions {
     /// 3D over its World, instead of the relation view, without the script; it holds for
     /// `--seconds` and records its frames (the room's first frames: its uploads and imports).
     pub room: bool,
-    /// The memory of a hidden workspace (`--switch`): once the cards show and the layout rests,
-    /// the canvas goes to an empty workspace for 3.5 s and back, the process's and the GPU's
-    /// memory sampled around each switch.
+    /// The memory of a hidden workspace (`--switch`, P-56, P-57): once the session rests (the
+    /// layout at rest, the pictures landed, the programs shown), the canvas goes to an empty
+    /// workspace for 4.5 s and back, the process's and the GPU's memory sampled around each
+    /// switch, and the whole memory audit at rest, after each switch and after a trim at the end.
     pub switch: bool,
+    /// Freed heap memory given back to the system after a burst of Content's releases (P-58); off
+    /// with `--no-trim`.
+    pub trim: bool,
 }
 
 impl Default for WindowOptions {
     fn default() -> Self {
-        WindowOptions { script: true, physics: false, seconds: 0, priorities: true, backend_load: 0, zoom: 1.0, centre: None, fullscreen: false, width: 1600, height: 900, record: None, compositor: false, programs: Vec::new(), xwayland: false, back_to_back: false, access: true, elements: false, terminal: false, editor: false, snapshot: false, pan_seconds: 0, elements_remove: false, images: 0, room: false, switch: false }
+        WindowOptions { script: true, physics: false, seconds: 0, priorities: true, backend_load: 0, zoom: 1.0, centre: None, fullscreen: false, width: 1600, height: 900, record: None, compositor: false, programs: Vec::new(), xwayland: false, back_to_back: false, access: true, elements: false, terminal: false, editor: false, snapshot: false, pan_seconds: 0, elements_remove: false, images: 0, room: false, switch: false, trim: true }
     }
 }
 
@@ -213,7 +217,7 @@ commands:
            backend, adapter, Content and the Stage on its null host, on the relation view
   window   [--no-script] [--physics] [--seconds N] [--zoom Z] [--centre X,Y] [--fullscreen] [--size WxH]
            [--compositor] [--xwayland] [--program CMD]... [--no-access] [--back-to-back] [--record FILE.json]
-           [--no-priorities] [--backend-load N] [--elements] [--terminal] [--editor] [--snapshot] [--pan-seconds N] [--elements-remove] [--images N] [--room] [--switch]
+           [--no-priorities] [--backend-load N] [--elements] [--terminal] [--editor] [--snapshot] [--pan-seconds N] [--elements-remove] [--images N] [--room] [--switch] [--no-trim]
            the relation view in a window inside the host compositor, its cards placed by the graph
            layout; pan, zoom, drag and local echo measured over the cards (H3), or with --physics
            the overview while the layout runs, a card carried while the canvas pans (H1); with
@@ -223,6 +227,7 @@ commands:
            with --editor a 100,000-line document in a code editor, scrolled and typed into;
            with --room the fixture's spatial room in 3D, held for --seconds without the script;
            with --switch the cards' workspace left for an empty one and back, memory sampled
+           (after the session's pictures or programs); --no-trim keeps freed memory in the allocator
   help
 
 The data directory defaults to $XDG_DATA_HOME/lince-next/dev (or $LINCE_NEXT_DATA). It is never
@@ -323,6 +328,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Config, String> {
                         }
                         "--snapshot" => o.snapshot = true,
                         "--switch" => o.switch = true,
+                        "--no-trim" => o.trim = false,
                         "--pan-seconds" => o.pan_seconds = number("--pan-seconds", args.next())?,
                         "--elements-remove" => o.elements_remove = true,
                         "--images" => o.images = number("--images", args.next())?,
@@ -378,5 +384,9 @@ mod tests {
         let c = parse(["--data", "/tmp/x", "window", "--no-priorities", "--backend-load", "4"].map(String::from)).expect("parse");
         let Command::Window(o) = c.command else { panic!("a window") };
         assert!(!o.priorities && o.backend_load == 4);
+        assert!(o.trim, "freed memory is given back unless asked not to");
+        let c = parse(["--data", "/tmp/x", "window", "--switch", "--no-trim"].map(String::from)).expect("parse");
+        let Command::Window(o) = c.command else { panic!("a window") };
+        assert!(o.switch && !o.trim);
     }
 }

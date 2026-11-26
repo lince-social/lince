@@ -9656,6 +9656,8 @@ dependencies = [
  "smallvec",
  "store",
  "tempfile",
+ "tikv-jemalloc-sys",
+ "tikv-jemallocator",
  "tokio",
  "transport",
  "wayland-client",

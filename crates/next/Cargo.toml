@@ -55,6 +55,18 @@ lingua = { workspace = true }
 xcursor = "=0.3.11"
 # The lesson engine (P-50): the handbook's practice declaration and the reviewed runner.
 lince-practice = { workspace = true }
+# The memory audit's comparison (P-58): the Rust heap on jemalloc, which gives freed memory back by
+# itself after a decay, with a background purge (`--features jemalloc`; its statistics through the
+# sys crate's `mallctl`).
+tikv-jemallocator = { version = "=0.5.4", optional = true }
+tikv-jemalloc-sys = { version = "=0.5.4", optional = true, features = ["stats"] }
+
+[features]
+# The memory audit's counting allocator (P-57): the live heap by the thread that allocated it, in
+# the run record's audits. An audit build only (a header per allocation).
+heap-audit = []
+# The Rust heap on jemalloc instead of glibc's allocator (P-58's comparison; not with heap-audit).
+jemalloc = ["dep:tikv-jemallocator", "dep:tikv-jemalloc-sys"]
 
 [dev-dependencies]
 tempfile = "=3.27.0"

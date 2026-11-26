@@ -921,7 +921,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let saved_members = members.len();
     let scene_restored_ms = since();
 
-    let fonts = font_db().map_err(io::Error::other)?;
+    let fonts = crate::heap_audit::scope("fonts", font_db).map_err(io::Error::other)?;
     let (stage_ends, content_ends, dynamics_ends) = lince_wire::channels()?;
     // Dynamics: the relation Area's graph arrangement makes the workspace's world; the Stage's
     // shutdown stops it.
@@ -1086,6 +1086,17 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     // its threads are normal (`05n` §7).
     let term_env: Vec<(String, String)> = started.socket.iter().map(|s| ("WAYLAND_DISPLAY".to_string(), s.clone())).collect();
     let term_nice = plan.map(|p| p.nice(crate::priority::Class::Normal));
+    // Freed heap memory goes back to the system after a burst of Content's releases (P-58), unless
+    // `--no-trim`; the trim thread is background work (`05n` §7).
+    let trimmer = match opts.trim {
+        true => Some(crate::memory::Trimmer::spawn(Box::new(move || {
+            if let Some(plan) = plan {
+                let _ = plan.apply(crate::priority::Class::Lowered);
+            }
+        }))?),
+        false => None,
+    };
+    let content_trimmer = trimmer.clone();
     // Content's poster, for the scripted runs that use a tool's own path (the palette's command).
     let (poster_tx, poster_rx) = mpsc::channel::<lince_content::jobs::Poster>();
     let content_join = thread::Builder::new().name("content".into()).spawn(move || -> Result<u64, String> {
@@ -1225,6 +1236,9 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
             }
         });
         crate::lesson::install(&mut c.w, &workspace_tools, adder.clone(), crate::lesson::Source::External, &lesson_dir, lower_lessons);
+        if let Some(t) = content_trimmer {
+            crate::memory::watch_releases(&mut c.w, t);
+        }
         if let Some(item) = echo_item {
             // One editable field bound to a Record's title (`05o`: local echo): the relation
             // view's first result row, once it has rows.
@@ -1420,31 +1434,12 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     };
     let screen = Screen { size: started.output.0, scale: started.output.1 };
     let pointer = |ctl: &mut lince_wire::Sender<StageCtl>, pos: [f64; 2], kind: PointerCtl| step(ctl, StageCtl::Pointer { output: 0, pos, kind });
-    // The memory of a hidden workspace (`--switch`; `main`'s ask after shell's DS-66, which frees a
-    // hidden workspace's Stage streams 2 s after its last view leaves): once the layout rests, the
-    // canvas goes from the cards to the empty workspace for 3.5 s and back. Around each switch:
-    // the process's memory, the GPU's and what Content holds, before, once the switch's first
-    // frame is composed, and 3 s later.
-    let mut switches: Vec<(&'static str, Ns, [serde_json::Value; 3])> = Vec::new();
-    if let Some(empty) = started.empty {
+    // `--switch` (P-56, P-57) runs after the session's own phases (the pictures landed, the
+    // programs shown) instead of the scripted ones.
+    let mut switches: Vec<(&'static str, Ns, [serde_json::Value; 4])> = Vec::new();
+    let mut audits: Vec<(&'static str, serde_json::Value)> = Vec::new();
+    if started.empty.is_some() {
         rest.wait(shown_at, REST_CAP);
-        thread::sleep(Duration::from_millis(500));
-        for (name, to) in [("switch-away", empty), ("switch-back", started.canvas)] {
-            let before = mem_sample(content_poster.as_ref());
-            let frames0 = probe(&mut ctl).map_or(0, |p| p.frames);
-            let start = now();
-            step(&mut ctl, StageCtl::Workspaces(lince_stage::shell::workspaces::WorkspacesCtl::Show { view: 0, workspace: to }));
-            let deadline = Instant::now() + Duration::from_secs(2);
-            while probe(&mut ctl).is_some_and(|p| p.frames <= frames0) && Instant::now() < deadline {
-                thread::sleep(Duration::from_millis(2));
-            }
-            let after = mem_sample(content_poster.as_ref());
-            thread::sleep(Duration::from_secs(3));
-            let later = mem_sample(content_poster.as_ref());
-            thread::sleep(Duration::from_millis(500));
-            phases.push(Phase { name, start, end: now() });
-            switches.push((name, start, [before, after, later]));
-        }
     } else if opts.script && h1 {
         // H1 (`05o` §3): the layout runs ten seconds from the cards shown; one card is held (the
         // Stage's move, right button; an unbuilt card is hit over its box, the Stage's DS-28)
@@ -1795,6 +1790,43 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         latency.push(take_latency(&mut ctl, phases.last()));
         pan_cpu = Some(ProcSample::take().since(&before));
     }
+    // The memory of a hidden workspace (`--switch`; `main`'s ask after shell's DS-66, which frees a
+    // hidden workspace's Stage streams 2 s after its last view leaves): once the session rests
+    // (the layout at rest, the pictures landed, the programs shown), the canvas goes to the empty
+    // workspace for 4.5 s and back. Around each switch: the process's memory, the GPU's and what
+    // Content holds, before, once the switch's first frame is composed, 3 s later and 4 s later
+    // (after the trim that follows Content's release, P-58). The whole audit (P-57) at rest, 3 s
+    // after the switch away and 3 s after the switch back; at the end, once more after a trim
+    // asked for there, which shows what the allocator still kept.
+    if let Some(empty) = started.empty {
+        if !opts.programs.is_empty() {
+            // The programs started with the window: give them time to show.
+            thread::sleep(Duration::from_secs(4));
+        }
+        thread::sleep(Duration::from_millis(500));
+        audits.push(("rest", crate::memory::audit(content_poster.as_ref())));
+        for (name, to) in [("switch-away", empty), ("switch-back", started.canvas)] {
+            let before = crate::memory::brief(content_poster.as_ref());
+            let frames0 = probe(&mut ctl).map_or(0, |p| p.frames);
+            let start = now();
+            step(&mut ctl, StageCtl::Workspaces(lince_stage::shell::workspaces::WorkspacesCtl::Show { view: 0, workspace: to }));
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while probe(&mut ctl).is_some_and(|p| p.frames <= frames0) && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(2));
+            }
+            let after = crate::memory::brief(content_poster.as_ref());
+            thread::sleep(Duration::from_nanos((start + 3_000_000_000).saturating_sub(now())));
+            let later = crate::memory::brief(content_poster.as_ref());
+            audits.push((if name == "switch-away" { "hidden_3s" } else { "back_3s" }, crate::memory::audit(content_poster.as_ref())));
+            thread::sleep(Duration::from_nanos((start + 4_000_000_000).saturating_sub(now())));
+            let last = crate::memory::brief(content_poster.as_ref());
+            thread::sleep(Duration::from_millis(500));
+            phases.push(Phase { name, start, end: now() });
+            switches.push((name, start, [before, after, later, last]));
+        }
+        let asked = crate::memory::trim_now();
+        audits.push(("trimmed_at_end", serde_json::json!({ "trim": asked.record(t_start_ns), "audit": crate::memory::audit(content_poster.as_ref()) })));
+    }
     // The window kept open (`--seconds`): a phase of its own, with the process's CPU by thread
     // (another program playing in a window, for example).
     let hold = Duration::from_secs(opts.seconds);
@@ -1971,9 +2003,18 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
                 "before": samples[0],
                 "after": samples[1],
                 "after_3s": samples[2],
+                "after_4s": samples[3],
                 "first_frame": first.map(|r| serde_json::json!({ "after_switch_ms": ms(r.t_latch - t), "stage_cpu_ms": r.cpu_ns as f64 / 1e6, "gpu_ms": r.gpu_total_ns as f64 / 1e6, "latch_to_presented_ms": (r.t_presented > r.t_latch).then(|| ms(r.t_presented - r.t_latch)), "late": r.late })),
             })
         }).collect::<Vec<_>>(),
+        // The memory audit (P-57): whole samples at rest, 3 s after each switch and after a trim
+        // asked for at the end; the trims after Content's releases (P-58).
+        "memory": {
+            "trim_after_releases": opts.trim,
+            "trim_pokes": trimmer.as_ref().map(crate::memory::Trimmer::pokes),
+            "trims": trimmer.as_ref().map(|t| t.log().iter().map(|x| x.record(t_start_ns)).collect::<Vec<_>>()),
+            "audits": audits.into_iter().map(|(k, v)| (k.to_string(), v)).collect::<serde_json::Map<_, _>>(),
+        },
         "hold_cpu": hold_cpu,
         "pan_cpu": pan_cpu,
         "shown_cards": shown,
@@ -2108,66 +2149,6 @@ fn latency_record(traced: &lince_stage::input::latency::Traced, period_ns: u64) 
 
 /// Each thread of this process: its name, CPU time and the times it went to sleep and woke
 /// (voluntary context switches), from `/proc`.
-/// The process's memory now (`/proc/self/status`, KiB: resident in all, anonymous, file-backed,
-/// shared), the GPU memory this process's DRM clients hold (each client once, its fdinfo's
-/// `drm-total-*` and `drm-resident-*` summed over memory regions, KiB), and what Content holds
-/// (items, built items, row nodes), asked on its thread.
-fn mem_sample(poster: Option<&lince_content::jobs::Poster>) -> serde_json::Value {
-    let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
-    let kib = |key: &str| status.lines().find_map(|l| l.strip_prefix(key)).and_then(|v| v.trim().trim_end_matches("kB").trim().parse::<u64>().ok());
-    let (gpu_total, gpu_resident) = gpu_kib();
-    let content = poster.and_then(|p| {
-        let (tx, rx) = mpsc::channel();
-        p.post(move |w: &mut lince_content::world::World| {
-            let built = w.items.values().filter(|i| i.is_live()).count();
-            let nodes = (0..w.rows.item.len() as u32).filter(|&n| w.rows.is_live(n)).count();
-            let _ = tx.send((w.items.len(), built, nodes));
-        });
-        rx.recv_timeout(Duration::from_secs(2)).ok()
-    });
-    serde_json::json!({
-        "rss_kib": kib("VmRSS:"),
-        "anon_kib": kib("RssAnon:"),
-        "file_kib": kib("RssFile:"),
-        "shmem_kib": kib("RssShmem:"),
-        "gpu_total_kib": gpu_total,
-        "gpu_resident_kib": gpu_resident,
-        "content": content.map(|(items, built, nodes)| serde_json::json!({ "items": items, "built": built, "row_nodes": nodes })),
-    })
-}
-
-/// The GPU memory of this process's DRM clients (i915's fdinfo; each client once, by
-/// `drm-client-id`): `drm-total-<region>` and `drm-resident-<region>` summed, KiB.
-fn gpu_kib() -> (u64, u64) {
-    let mut seen = std::collections::HashSet::new();
-    let (mut total, mut resident) = (0, 0);
-    let Ok(dir) = std::fs::read_dir("/proc/self/fdinfo") else { return (0, 0) };
-    for e in dir.flatten() {
-        let Ok(text) = std::fs::read_to_string(e.path()) else { continue };
-        let Some(id) = text.lines().find_map(|l| l.strip_prefix("drm-client-id:")).map(|v| v.trim().to_string()) else { continue };
-        if !seen.insert(id) {
-            continue;
-        }
-        for l in text.lines() {
-            let Some((k, v)) = l.split_once(':') else { continue };
-            let mut parts = v.split_whitespace();
-            let n = parts.next().and_then(|n| n.parse::<u64>().ok()).unwrap_or(0);
-            let n = match parts.next() {
-                Some("KiB") => n,
-                Some("MiB") => n * 1024,
-                Some("GiB") => n * 1024 * 1024,
-                _ => n / 1024,
-            };
-            if k.starts_with("drm-total-") {
-                total += n;
-            } else if k.starts_with("drm-resident-") {
-                resident += n;
-            }
-        }
-    }
-    (total, resident)
-}
-
 struct ProcSample {
     at: Instant,
     threads: Vec<(i32, String, u64, u64)>,

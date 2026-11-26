@@ -27,8 +27,12 @@
 //! | [`folders`] | The folder listing behind the interface's file picker |
 //! | [`priority`] | Thread priorities: the frontend above the backend |
 //! | [`lesson`] | The lesson engine: the handbook's lessons on the practice workspace |
+//! | [`memory`] | The memory audit, and freed memory given back after a burst of releases |
+//! | [`heap_audit`] | The live heap by allocating thread (`--features heap-audit`) |
 
-#![forbid(unsafe_code)]
+// Unsafe code only for FFI (07 §3): glibc's allocator in `memory` (the trim) and the audit's
+// counting allocator in `heap_audit`, each allowed where it is, with its SAFETY comment.
+#![deny(unsafe_code)]
 // The window's run record is one `serde_json::json!` literal, deeper than the default allows.
 #![recursion_limit = "256"]
 
@@ -48,8 +52,10 @@ mod fixtures;
 mod folders;
 mod grants;
 mod headless;
+mod heap_audit;
 mod lesson;
 mod licences;
+mod memory;
 mod mirror;
 mod overview;
 mod priority;
@@ -64,6 +70,18 @@ mod world3d;
 
 use std::os::unix::process::CommandExt;
 use std::process::ExitCode;
+
+// The audit's counting allocator and jemalloc are two global allocators: one at a time.
+#[cfg(all(feature = "jemalloc", feature = "heap-audit"))]
+compile_error!("the features `jemalloc` and `heap-audit` each set the global allocator: build with one");
+
+/// The Rust heap on jemalloc (P-58's comparison).
+#[cfg(feature = "jemalloc")]
+#[global_allocator]
+static JEMALLOC: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
+
+/// The environment variable jemalloc reads its options from (the sys crate's `_rjem_` prefix).
+const JEMALLOC_CONF: &str = "_RJEM_MALLOC_CONF";
 
 use config::Command;
 
@@ -116,7 +134,15 @@ fn main() -> ExitCode {
             Err(e) => return fail(format!("cannot find this program to restart it: {e}")),
         };
         let content = content_source(owner.as_deref());
-        let error = std::process::Command::new(exe).args(&args).env("LINCE_DISCOVERY_INTERNET", "0").env("LINCE_CONTENT", content).exec();
+        let mut command = std::process::Command::new(exe);
+        command.args(&args).env("LINCE_DISCOVERY_INTERNET", "0").env("LINCE_CONTENT", content);
+        // jemalloc reads its options once, from the environment, when the first allocation
+        // starts it (P-58): unless they are given, freed memory goes back one second after it
+        // was freed, by one background thread, without the lazy state that keeps pages resident.
+        if cfg!(feature = "jemalloc") && std::env::var_os(JEMALLOC_CONF).is_none() {
+            command.env(JEMALLOC_CONF, "background_thread:true,max_background_threads:1,dirty_decay_ms:1000,muzzy_decay_ms:0");
+        }
+        let error = command.exec();
         return fail(format!("could not restart with networking off: {error}"));
     }
     if let Err(e) = config::check_separate(&config.data_dir, owner.as_deref()) {

@@ -188,6 +188,22 @@ pub struct StageStatus {
     pub images_landed: AtomicU64,
     /// Capture events of a Stage with no protocol front end.
     pub capture_events: std::sync::Mutex<Vec<crate::surfaces::CaptureEvent>>,
+    /// A thread to unpark whenever `dyn_awake` changes value (a program's rest watch), so it
+    /// parks instead of polling.
+    pub dyn_watch: std::sync::Mutex<Option<std::thread::Thread>>,
+}
+
+impl StageStatus {
+    /// Sets `dyn_awake`. Lock-free unless the value changes; then the thread in `dyn_watch`, if
+    /// any, is unparked.
+    pub fn set_dyn_awake(&self, awake: bool) {
+        if self.dyn_awake.swap(awake, Ordering::Relaxed) != awake
+            && let Ok(w) = self.dyn_watch.lock()
+            && let Some(t) = w.as_ref()
+        {
+            t.unpark();
+        }
+    }
 }
 
 struct InFlight {
@@ -1568,7 +1584,7 @@ impl<H: Host> Stage<H> {
                             }
                         }
                     }
-                    self.status.dyn_awake.store(true, Ordering::Relaxed);
+                    self.status.set_dyn_awake(true);
                 }
                 DynEvent::Area(change) => {
                     // To the item the placement shows, in the ordered ring.

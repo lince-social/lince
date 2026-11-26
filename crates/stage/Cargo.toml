@@ -47,5 +47,9 @@ skrifa = "=0.44.0"
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.154"
 
+[dev-dependencies]
+# the tests' virtual clock (shell's DS-79: `lince_wire::time::test_clock`), never in the product
+lince-wire = { path = "../wire", features = ["test-clock"] }
+
 [lints]
 workspace = true

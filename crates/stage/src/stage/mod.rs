@@ -510,8 +510,9 @@ fn set_timer(fd: &OwnedFd, action: TimerAction) {
     let at = match action {
         TimerAction::Keep => return,
         TimerAction::Clear => 0,
-        // An absolute time of zero disarms a timerfd, so never pass exactly zero.
-        TimerAction::Set(t) => t.max(1),
+        // An absolute time of zero disarms a timerfd, so never pass exactly zero; under a test's
+        // virtual clock, as far ahead of the real one (shell's DS-79).
+        TimerAction::Set(t) => crate::time::timer_ns(t).max(1),
     };
     let spec = Itimerspec { it_interval: Timespec { tv_sec: 0, tv_nsec: 0 }, it_value: Timespec { tv_sec: (at / NS_PER_SEC) as i64, tv_nsec: (at % NS_PER_SEC) as i64 } };
     let _ = timerfd_settime(fd, TimerfdTimerFlags::ABSTIME, &spec);
@@ -1184,7 +1185,7 @@ impl<H: Host> Stage<H> {
 
     /// Hosts whose events do not all arrive through a file descriptor ask to be polled.
     fn host_wants_poll(&self) -> bool {
-        false
+        self.host.wants_poll()
     }
 
     /// Composes every output whose latch has come due: deadline first.

@@ -346,6 +346,13 @@ pub trait Host {
     /// host whose sources hold events another thread has already read returns `true`: the Stage
     /// does not block and polls it. Otherwise the host may hold, for the wait alone, what must be
     /// held only while the Stage sleeps (the nested host's read guard of its parent connection).
+    /// The host has events due that no file descriptor will announce (shell's DS-79: a null
+    /// host's virtual vblank under a test's virtual clock): the Stage polls it this turn. Asked
+    /// once a turn; the default is no.
+    fn wants_poll(&self) -> bool {
+        false
+    }
+
     fn before_block(&mut self) -> bool {
         false
     }

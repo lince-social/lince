@@ -11,5 +11,9 @@ crossbeam-utils = "=0.8.23"
 rtrb = "=0.3.5"
 rustix = { version = "=1.1.6", features = ["event", "thread", "time"] }
 
+[features]
+# The tests' virtual clock (`time::test_clock`, stage DS-79): never enabled in the product.
+test-clock = []
+
 [lints]
 workspace = true

@@ -56,6 +56,8 @@ fn vblank_at_or_after(phase: Ns, period: Ns, t: Ns) -> Ns {
 }
 
 fn arm_timer(fd: &OwnedFd, at: Ns) {
+    // A test's virtual clock: as far ahead of the real one (DS-79); `at` itself otherwise.
+    let at = crate::time::timer_ns(at);
     let spec = Itimerspec { it_interval: Timespec { tv_sec: 0, tv_nsec: 0 }, it_value: Timespec { tv_sec: (at / NS_PER_SEC) as i64, tv_nsec: (at % NS_PER_SEC).max(1) as i64 } };
     let _ = timerfd_settime(fd, TimerfdTimerFlags::ABSTIME, &spec);
 }
@@ -146,15 +148,32 @@ impl Host for NullHost {
         }
     }
 
+    /// A frame whose virtual vblank has come under a test's virtual clock (DS-79) flips in the
+    /// turn the clock reached it, not when its timer fires: the clock moved when the test moved
+    /// it. With the real clock its timer has fired by then, or is about to.
+    fn wants_poll(&self) -> bool {
+        let now = now_ns();
+        self.outs.iter().any(|o| o.pending.is_some_and(|p| now >= p.check_at))
+    }
+
+    fn before_block(&mut self) -> bool {
+        self.wants_poll()
+    }
+
     fn poll(&mut self, now: Ns, events: &mut Vec<HostEvent>) {
         for (o, out) in self.outs.iter_mut().enumerate() {
             let Some(p) = out.pending.as_mut() else {
                 continue;
             };
+            let mut buf = [0u8; 8];
             if now < p.check_at {
+                // Its timer fired before a test's virtual clock reached the vblank (DS-79): armed
+                // again, as far ahead, so it does not stay readable.
+                if rustix::io::read(&out.timer, &mut buf).is_ok() {
+                    arm_timer(&out.timer, p.check_at);
+                }
                 continue;
             }
-            let mut buf = [0u8; 8];
             let _ = rustix::io::read(&out.timer, &mut buf);
             if p.done {
                 events.push(HostEvent::Flip { output: o, serial: p.serial, ts: p.check_at });

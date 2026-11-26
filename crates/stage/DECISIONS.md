@@ -2304,6 +2304,33 @@ differently from what it says; **interim** something that stands in until a late
     moves for the run only and one removed before is skipped; a pinned element goes into C's screen
     layer at its pin).
 
+- **DS-79 — A virtual clock for tests, free in the product; the null Stage's frames do not follow
+  it yet** (main's queue item 3, round 9). `lince_wire::time::test_clock` (`VirtualClock`,
+  `install`, `current`), `time::real_ns`, `time::timer_ns`; the `test-clock` feature of
+  `lince-wire`, enabled only by `lince-stage`'s dev-dependency.
+  - **The clock.** Per thread: `now_ns` reads the virtual clock installed on its thread, else
+    `CLOCK_MONOTONIC`. Time moves only when the test sets or advances it. Without the feature (every
+    product build) `now_ns` has no branch, `install` does nothing and `current` is `None`.
+  - **Timers.** A kernel timer for deadline `at` fires at `timer_ns(at)`: `at` itself, or under a
+    virtual clock as far ahead of the real clock as `at` is of the virtual one, so a frozen clock's
+    timers fire, find nothing due and are armed again — nothing spins (the frame clock's
+    `set_timer`, the null host's vblanks, the watchdog's deadlines; the watchdog's thread takes its
+    parent's clock). The null host flips a frame in the turn the clock reaches its vblank
+    (`Host::wants_poll`, polled once a turn; the default is no) and re-arms a timer that fired early.
+  - **Not exact yet:** the null Stage's frame pipeline still runs on real time where render's
+    stand-ins wait: a simulated frame completes after a real-time delay (`compose::simulated_fence`),
+    so a test that steps the virtual clock faster than frames complete sees none (a virtual
+    `focus_with_follow` passed 5 of 20 under ten burners; the test keeps DS-64's real-clock form).
+    Next: the simulated fence completing on the thread's clock (render's file), then
+    `focus_with_follow` stepping one frame period at a time, its "on the way" exact.
+  - Tests: the clock's unit test in `lince-wire` (frozen, advanced, never backwards, a timer as
+    far ahead, another thread on the real clock).
+
+- **DS-80 — Edit mode ends only from a clear camera in 3D** (main's request, the 3D workstream's
+  C9.6, b10823b8): `set_edit_mode(false)` asks `spatial_may_leave_edit()` first; with no clear
+  position for some spatial view, edit mode stays on and Content hears `CommandRefused` once (the
+  3D workstream's message). Views without colliders, or with a clear camera, change nothing.
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

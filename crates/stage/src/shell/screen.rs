@@ -742,6 +742,11 @@ impl<H: Host> Stage<H> {
     /// Edit mode on or off: pointer gestures by mode, edit-mode elements shown or hidden in the
     /// same frame, Content told (`UiEvent::Mode`).
     pub fn set_edit_mode(&mut self, on: bool) {
+        // C9.6: leaving edit mode in 3D needs a clear camera position for every spatial view; with
+        // none, edit mode stays and Content hears why once (the 3D workstream's check).
+        if !on && self.screen.edit && !self.spatial_may_leave_edit() {
+            return;
+        }
         self.set_mode(if on { crate::input::gesture::Mode::Edit } else { crate::input::gesture::Mode::Normal });
         if self.screen.edit == on {
             return;

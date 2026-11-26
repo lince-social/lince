@@ -230,6 +230,8 @@ impl Deadline {
 
 /// Sets a timer to fire at `at` (`CLOCK_MONOTONIC` ns); 0 disarms it.
 fn set_deadline(fd: &OwnedFd, at: Ns) {
+    // A test's virtual clock: as far ahead of the real one (DS-79); `at` itself (0 disarms).
+    let at = if at == 0 { 0 } else { crate::time::timer_ns(at) };
     let spec = Itimerspec { it_interval: Timespec { tv_sec: 0, tv_nsec: 0 }, it_value: Timespec { tv_sec: (at / NS_PER_SEC) as i64, tv_nsec: (at % NS_PER_SEC) as i64 } };
     let _ = timerfd_settime(fd, TimerfdTimerFlags::ABSTIME, &spec);
 }
@@ -270,7 +272,12 @@ impl Watchdog {
         let records: Arc<Mutex<Vec<Overrun>>> = Arc::default();
         let wakes = Arc::new(AtomicU64::new(0));
         let (s, w, r, k) = (stop.clone(), wake.clone(), records.clone(), wakes.clone());
-        let join = std::thread::Builder::new().name("watchdog".into()).spawn(move || run(watched, s, w, r, k))?;
+        // A test's virtual clock is the watchdog's time too (DS-79; nothing without one).
+        let clock = lince_wire::time::test_clock::current();
+        let join = std::thread::Builder::new().name("watchdog".into()).spawn(move || {
+            lince_wire::time::test_clock::install(clock);
+            run(watched, s, w, r, k)
+        })?;
         Ok((Watchdog { stop, wake, records, wakes, join: Some(join) }, deadlines))
     }
 

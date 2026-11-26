@@ -7,10 +7,12 @@
 //! frame is started" (`05g` §15). Nothing is integrated here.
 //!
 //! - **Held commands.** A key the binding table binds to one of `command::CAMERA_*` (fly forward,
-//!   back, left, right, down, up; turn left, right, up, down), pressed while nothing has the
-//!   keyboard and the output with the pointer shows a canvas in 3D, holds that command until its
-//!   key is released — whatever the modifiers at the release. Keyboard focus taken by an element
-//!   or a window, the keyboard lost, or the canvas leaving 3D lets go of every held command.
+//!   back, left, right, down, up; turn left, right, up, down), pressed while no text field and no
+//!   program window has the keyboard (nothing has it, or an element with no field focused: after
+//!   `Tab` docks the camera at a card, DS-75) and the output with the pointer shows a canvas in 3D,
+//!   holds that command until its key is released — whatever the modifiers at the release.
+//!   Keyboard focus taken by an element or a window, the keyboard lost, or the canvas leaving 3D
+//!   lets go of every held command.
 //! - **Look.** A drag on the background of a canvas in 3D turns the camera (`Grab::Look`): its
 //!   motion adds up in device px. A flat canvas pans as before.
 //! - **Wheel.** Wheel steps over a canvas in 3D add up, with the touchpad's two-finger scroll and

@@ -152,11 +152,13 @@ pub mod command {
         SELECT_WORKSPACE + k as u32
     }
 
-    /// Held commands for the 3D camera of the canvas under the pointer (`05g` §15; stage DS-68):
-    /// the Stage's binding table takes a key bound to one while nothing has the keyboard and the
-    /// pointer's output shows a canvas in 3D, held from its press to its release; the camera's
-    /// controller reads them at each frame (`Stage::take_camera_input`). Fly forward, back, left,
-    /// right, down and up (`W` `S` `A` `D` `Q` `E` by default), and turn (the arrows).
+    /// Held commands for the 3D camera of the canvas under the pointer (`05g` §15; stage DS-68,
+    /// DS-75): the Stage's binding table takes a key bound to one while no text field and no
+    /// program window has the keyboard (an element with no field focused, a card `Tab` reached,
+    /// lets it through) and the pointer's output shows a canvas in 3D, held from its press to its
+    /// release; the camera's controller reads them at each frame (`Stage::take_camera_input`). Fly
+    /// forward, back, left, right, down and up (`W` `S` `A` `D` `Q` `E` by default), and turn (the
+    /// arrows).
     pub const CAMERA_FORWARD: u32 = 0x0001_0200;
     pub const CAMERA_BACK: u32 = 0x0001_0201;
     pub const CAMERA_LEFT: u32 = 0x0001_0202;

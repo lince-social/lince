@@ -2148,6 +2148,24 @@ differently from what it says; **interim** something that stands in until a late
     unmapped: dismissed, hidden, following nothing; a pin to an unmapped window dismissed at once;
     twenty frames that move no window run no pass, five pan steps at most five).
 
+- **DS-75 — The 3D camera's held commands pass a focused element that edits no text** (main's
+  item from the 3D agent's report; refines DS-68 as DS-56 refined DS-35). After `Tab` reached a
+  card on a canvas in 3D (the camera docking in front of it, DW-18), `W` went to the card: DS-68
+  took the `CAMERA_*` keys only while nothing had the keyboard, so flying needed a look drag or a
+  click on the background first. Now a key bound to a held camera command passes keyboard focus
+  on an element to the binding table unless a text field of that element has the keyboard —
+  which the Stage knows from Content's input-method state (`Txn::ime`: Content reports one exactly
+  while its focus is a field). A focused field keeps its `W`; a program window keeps every key (a
+  game flies itself); the logo chords pass as DS-56 says. The table then takes the key only over a
+  canvas in 3D (`camera_key_pressed`); elsewhere it goes on to the focus as before. Keyboard focus
+  that moves still lets go of held commands (DS-68), so a key held across a `Tab` is pressed again.
+  **Reading:** an element that is not a field and binds letters itself loses them while the pointer
+  is over a canvas in 3D; the camera's keys are the canvas's navigation there, as the arrows are a
+  list's. Cost: one comparison of the focus and the input-method item per bound key.
+  - Tests: `camera3d_null` (`Tab` from one card to another in 3D, then `W` flies and the card hears
+    no `W`; a field of the card focused types its own `W`; the field let go, `W` flies again; the
+    first test's focused element now types `W` through a focused field).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

@@ -1,21 +1,22 @@
-//! The 3D camera's input (DS-68) on a Stage with no GPU: held fly and turn commands taken only
-//! while nothing has the keyboard and the pointer's output shows a canvas in 3D, released whatever
-//! the modifiers at the release; a drag on the background of a canvas in 3D as look, the wheel and
-//! the touchpad's pinch as wheel steps; added up until the controller takes them; a flat canvas as
-//! before. The test plays the controller with `Camera3dCtl::Take`.
+//! The 3D camera's input (DS-68, DS-75) on a Stage with no GPU: held fly and turn commands taken
+//! only while no text field has the keyboard (nothing has it, or an element `Tab` reached) and the
+//! pointer's output shows a canvas in 3D, released whatever the modifiers at the release; a drag
+//! on the background of a canvas in 3D as look, the wheel and the touchpad's pinch as wheel steps;
+//! added up until the controller takes them; a flat canvas as before. The test plays the
+//! controller with `Camera3dCtl::Take`.
 
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::input::camera3d::{CameraInput, Camera3dCtl};
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::shell::workspaces::WorkspacesCtl;
 use lince_stage::stage::proto::StageCtl;
-use lince_stage::stage::{PadGesture, PointerCtl};
+use lince_stage::stage::{HitProbe, PadGesture, PointerCtl};
 use lince_wire::screen::command;
-use lince_wire::{ContentEnds, Mods, UiEvent, button};
+use lince_wire::{ContentEnds, CursorShape, HitMap, HitRegion, ImeState, ItemUpdate, Mods, NodeRef, TabOut, Txn, UiEvent, button, hit_flags};
 use lince_world::camera::Camera;
 use lince_world::math::DVec3;
 use lince_world::records::WorkspaceRecords;
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 const PATIENCE: Duration = Duration::from_secs(30);
@@ -81,7 +82,7 @@ fn pointer(stage: &mut StageHandle, pos: [f64; 2], kind: PointerCtl) {
 }
 
 #[test]
-fn held_commands_are_the_cameras_only_without_keyboard_focus_and_let_go_at_their_release() {
+fn held_commands_are_the_cameras_unless_a_field_has_the_keyboard_and_let_go_at_their_release() {
     let (mut stage, mut content, _c, _f, card) = start();
     pointer(&mut stage, [400.0, 240.0], PointerCtl::Motion);
     // W and D held: forward and right; the take says since when.
@@ -105,23 +106,116 @@ fn held_commands_are_the_cameras_only_without_keyboard_focus_and_let_go_at_their
     // The arrow turns.
     key(&mut stage, KEY_LEFT, true);
     assert_eq!(take(&mut stage).0.held, TURN_LEFT);
-    // An element takes the keyboard: what was held lets go, and W is the element's.
+    // An element takes the keyboard: what was held lets go; a text field of it has the keyboard
+    // (Content reports its input method), and W is the field's (DS-75).
     stage.send(StageCtl::Focus { item: card });
     let (input, active) = take(&mut stage);
     assert_eq!((input.held, active), (0, false));
     key(&mut stage, KEY_LEFT, false);
+    field_focused(&mut stage, &mut content, card, true);
     key(&mut stage, KEY_W, true);
     key(&mut stage, KEY_W, false);
-    assert_eq!(take(&mut stage).0.held, 0, "a focused element types its own W");
+    assert_eq!(take(&mut stage).0.held, 0, "a focused field types its own W");
+    wait_heard_w(&mut content, card);
+    stage.stop().expect("clean stop");
+}
+
+/// Content reports that a text field of `item` has the keyboard (`Txn::ime`: its input-method
+/// state), or that none has; returns once the Stage holds it.
+fn field_focused(stage: &mut StageHandle, content: &mut ContentEnds, item: u32, on: bool) {
+    let ime = on.then(|| ImeState { item, node: 0, caret: [4.0, 4.0, 1.0, 16.0], surrounding: Some(("".into(), 0, 0)), multiline: false, secret: false });
+    content.txn_tx.send(Box::new(Txn { turn: 1, ime: Some(ime.clone()), ..Default::default() }));
+    content.txn_tx.flush();
+    let deadline = Instant::now() + PATIENCE;
+    while hit_probe(stage, item).ime != ime {
+        assert!(Instant::now() < deadline, "the Stage took the input-method state");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+fn hit_probe(stage: &mut StageHandle, item: u32) -> HitProbe {
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::HitProbe { item, reply: tx });
+    rx.recv_timeout(PATIENCE).expect("probe")
+}
+
+/// Waits until Content heard the W key addressed to `item`.
+fn wait_heard_w(content: &mut ContentEnds, item: u32) {
     let deadline = Instant::now() + PATIENCE;
     let mut heard_w = false;
     while !heard_w {
         while let Some(e) = content.ui_rx.recv() {
-            heard_w |= matches!(e, UiEvent::Key { item, keysym: XK_W, .. } if item == card);
+            heard_w |= matches!(e, UiEvent::Key { item: i, keysym: XK_W, .. } if i == item);
         }
         assert!(Instant::now() < deadline, "the element heard W");
         std::thread::sleep(Duration::from_millis(1));
     }
+}
+
+/// `Tab` reaches a card on a canvas in 3D and the camera docks at it (DS-58, DW-18): `W` flies,
+/// as the 3D agent found it did not (the card took it). A text field of the card focused keeps its
+/// `W`; once no field has the keyboard, `W` flies again (DS-75).
+#[test]
+fn after_tab_reaches_a_card_in_3d_w_flies_and_a_focused_field_keeps_its_w() {
+    let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
+    std::mem::forget(dynamics);
+    // Two cards of 800 × 600 side by side in a workspace shown in 3D: Live faces (DS-58's order).
+    let (mut stage, _grants, (a, b)) = spawn_null(NullStageConfig::default(), ends, |s| {
+        let c = s.add_workspace();
+        let v = s.add_view(0, c);
+        s.set_camera(v, [0.0, 0.0], 1.0);
+        let a = s.add_item(c, Pose::flat(-500.0, 0.0), [400.0, 300.0, 10.0], 0xFF30_3030, Authority::Authored).expect("a");
+        let b = s.add_item(c, Pose::flat(500.0, 0.0), [400.0, 300.0, 10.0], 0xFF30_3030, Authority::Authored).expect("b");
+        let world = s.world_install(c, WorkspaceRecords::default());
+        s.set_workspace_spatial(c, Some((world, Camera::from_yaw_pitch(DVec3::new(0.0, 1500.0, 1800.0), 0.0, -0.7, 1.05, 0.5, 800.0 / 480.0))));
+        s.set_binding(Mods(0), XK_W, Some(command::CAMERA_FORWARD));
+        (a, b)
+    })
+    .expect("stage");
+    // Each card takes the keyboard (a focusable control over it).
+    let focusable = || Arc::new(HitMap::new(vec![HitRegion::rect([0.0, 0.0, 800.0, 600.0], NodeRef(1), 1, hit_flags::CLICK | hit_flags::FOCUSABLE, CursorShape::Default)]));
+    let mut txn = Box::new(Txn { turn: 1, ..Default::default() });
+    txn.items.push(ItemUpdate { item: a, hit: Some(focusable()), ..Default::default() });
+    txn.items.push(ItemUpdate { item: b, hit: Some(focusable()), ..Default::default() });
+    content.txn_tx.send(txn);
+    content.txn_tx.flush();
+    pointer(&mut stage, [400.0, 240.0], PointerCtl::Motion);
+    // The keyboard on A; Tab passes its last control: the Stage moves it to B, the camera docking.
+    let deadline = Instant::now() + PATIENCE;
+    stage.send(StageCtl::Focus { item: a });
+    loop {
+        let tab = Box::new(Txn { turn: 2, tab_out: Some(TabOut { item: a, back: false, seq: 0 }), ..Default::default() });
+        content.txn_tx.send(tab);
+        content.txn_tx.flush();
+        std::thread::sleep(Duration::from_millis(5));
+        if hit_probe(&mut stage, b).focus_item == Some(b) {
+            break;
+        }
+        // Not yet: the faces were not classified Live yet (the first frames of the view in 3D).
+        assert!(Instant::now() < deadline, "Tab reached B");
+        stage.send(StageCtl::Focus { item: a });
+    }
+    // W flies the camera; B hears nothing of it.
+    key(&mut stage, KEY_W, true);
+    let (input, active) = take(&mut stage);
+    assert_eq!((input.held, active), (FORWARD, true), "W flies with a card focused");
+    key(&mut stage, KEY_W, false);
+    assert_eq!(take(&mut stage).0.held, 0, "let go at its release");
+    hit_probe(&mut stage, b);
+    while let Some(e) = content.ui_rx.recv() {
+        assert!(!matches!(e, UiEvent::Key { keysym: XK_W, .. }), "the card heard no W: {e:?}");
+    }
+    // A text field of B has the keyboard: W is the field's.
+    field_focused(&mut stage, &mut content, b, true);
+    key(&mut stage, KEY_W, true);
+    key(&mut stage, KEY_W, false);
+    assert_eq!(take(&mut stage).0.held, 0, "a focused field keeps its W");
+    wait_heard_w(&mut content, b);
+    // The field lets go of the keyboard (B still has it): W flies again.
+    field_focused(&mut stage, &mut content, b, false);
+    key(&mut stage, KEY_W, true);
+    assert_eq!(take(&mut stage).0.held, FORWARD, "W flies again");
+    key(&mut stage, KEY_W, false);
     stage.stop().expect("clean stop");
 }
 

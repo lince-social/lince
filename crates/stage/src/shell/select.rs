@@ -475,8 +475,11 @@ impl<H: Host> Stage<H> {
             return false;
         }
         // With keyboard focus, only a chord with the logo key is the table's, and not one text
-        // editing keeps (DS-56): a field types its own `Delete`, `Escape` and `Ctrl+…`.
-        if self.seat.router.focus() != Target::None && !crate::input::bindings::desktop_chord(mods, keysym) {
+        // editing keeps (DS-56): a field types its own `Delete`, `Escape` and `Ctrl+…`. A held
+        // camera command passes too while the focus is an element with no text field focused
+        // (DS-75): after `Tab` docks the camera at a card in 3D, `W` flies.
+        let focus = self.seat.router.focus();
+        if focus != Target::None && !crate::input::bindings::desktop_chord(mods, keysym) && !self.camera_key_passes(focus, mods, keysym) {
             return false;
         }
         if keysym == KEY_ESCAPE && mods.0 & CHORD_MODS == 0 {
@@ -502,6 +505,21 @@ impl<H: Host> Stage<H> {
             self.send_ui(UiEvent::Command { seq, item: None, command: cmd });
         }
         true
+    }
+
+    /// Whether a key bound to a held camera command (`command::CAMERA_*`) passes keyboard focus
+    /// `focus` to the binding table (DS-75): the focus is an element, and no text field of it has
+    /// the keyboard — Content reports a focused field's input-method state (`Txn::ime`), so a field
+    /// keeps its `W`; a program window keeps every key. The table then takes it only over a canvas
+    /// in 3D (`camera_key_pressed`), else it goes on to the focus.
+    fn camera_key_passes(&self, focus: Target, mods: Mods, keysym: Keysym) -> bool {
+        let Target::Native(item) = focus else {
+            return false;
+        };
+        if self.seat.ime.as_ref().is_some_and(|s| s.item == item) {
+            return false;
+        }
+        self.seat.bindings.command(mods, keysym).and_then(command::camera_bit).is_some()
     }
 
     /// What a press of `btn` that starts gesture `g` does to the selection, before the gesture

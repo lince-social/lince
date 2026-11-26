@@ -449,15 +449,16 @@ between possible readings.
 In the order of the two hand-offs (`HANDOFF.md` here and in `crates/controls/`):
 
 1. Free/Assisted gating: done (EL-43, C-105); the operation-to-control table that fills
-   `Lesson::target` and the samples are the Program's next slice. Not responding (EL-46) is
-   built; anchoring its notice to the window waits for `ShellRequest::PinToWindow`, queued for
-   shell's next round (round 7). A refused command's reason: done (EL-50).
+   `Lesson::target` and the samples are the Program's next slice. Not responding: done, its
+   notice on its own window (EL-46, EL-52). A refused command's reason: done (EL-50).
 2. The Program's integration: the model fed, the remaining `Op`s translated, the command table
    (EL-25), the picker's `Folders`.
-3. The picker: a name field for a new file once the Backend grants create-only paths (the typed
-   location is done, EL-47; the last folders across restarts, EL-49).
-4. Overview: previews as views of workspaces (EL-27), dragging an item to another workspace, edge
-   scrolling and file hover, four-finger gestures (the Stage's), the settings section (OV43–OV48).
+3. The picker: a name field for a new file once the Backend grants create-only paths — still
+   blocked at round 8 (`FileMode` is `Read` or `ReadWrite`; no create-only grant exists). The
+   typed location is done (EL-47); the last folders across restarts (EL-49).
+4. Overview: previews done on this side (EL-51; the Program's `overview_spaces` next); dragging an
+   item to another workspace, edge scrolling on the Content-owned offset and file hover,
+   four-finger gestures (the Stage's), the settings section (OV43–OV48).
 5. The toolbar on narrow outputs: done (EL-41, with the Stage's DS-46).
 6. The shortcut editor: the review against the file (SK81–SK90), the window-layout dialog
    (SK91–SK100), the file's status (SK80), mouse-button capture (SK42–SK44), the interaction

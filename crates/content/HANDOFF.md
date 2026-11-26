@@ -64,6 +64,17 @@ library (`organ`); `Tools` installs them for the Program.
   `Field::{selected, on_selection}`.
 - **`World::keep_tab(item, on)`** (C-115): `Tab` wraps inside an element without making it modal;
   the notifications panel uses it (tools-boards, main's one-off).
+
+Round 8 figures (Overview's previews on the GPU and the double; the full table and conditions in
+`crates/tools-workspace/HANDOFF.md`): opening Overview over 5 workspaces (500 buttons, 5 previews)
+3 frames, 0 late, Content's build turn 0.9–1.0 ms; scrolling one wheel step a frame, 90 of 90 on
+time in three runs, Content 12 µs per wheel turn (p95 26–34 µs), Stage compose 0.14–0.18 ms p50,
+GPU 0.84–1.39 ms p50; nothing at rest.
+
+Round 8 tests: content 47 unit, protocol 36 (new: previews, a scroll group, a field's selection
+dragged out), the rest unchanged; tools-workspace overlays 8 (new: live previews), dialogs 6
+(rewritten: the notice on its window), null_stage 6; tools-boards notifications 10 (fixed); all
+pass, clippy clean.
 - **In tools-workspace, under main's one-off (Elements paused):** Overview's live previews as two
   elements drawn as one (EL-51) and the not-responding notice on its own window (EL-52); see
   `crates/tools-workspace/HANDOFF.md`.
@@ -448,7 +459,23 @@ files (2 ignored).
   not follow the item's size yet (`Session::resize` exists; nothing calls it on `Configure`); no
   scrollback (`05k`: the Stage owns scrolling back).
 
-## Next steps, in order (after round 7, 2026-11-26; the owner's priority: interface speed first)
+## Next steps, in order (after round 8, 2026-11-26; the owner's priority: interface speed first)
+
+1. Read-only text (paragraphs, Markdown blocks) and the code view's lines as text runs (C-110's
+   rest; queue item 4 of round 8, not started): the word path's glyphs give each character's
+   position; the code view's cells give them by column.
+2. Compositions on the template path (about 1.2× a built-in today), then the text tools (queue
+   item 5, not started).
+3. The picker's name field (queue item 6): **blocked** — `lince_wire::files::FileMode` has only
+   `Read` and `ReadWrite`; a create-only grant (a mode or a path grant for a file not yet there)
+   is needed from the Backend and the Program's minting before the picker can name a new file.
+4. Overview: the Program sets `Model::overview_spaces` (agreed, first in its next round); edge
+   scrolling while dragging an item (OV33) on the Content-owned group offset — a Stage animation
+   would need a Stage scroller shared by two elements, else Content steps the group once a frame
+   only while the pointer is in the band; a hover highlight would need hover events from the
+   Stage.
+
+## Next steps after round 7 (kept for reference)
 
 1. Compositions on the template path (about 1.2× a built-in today: compile a composition into
    the `template` module's form so it builds as a built-in does); the text tools.

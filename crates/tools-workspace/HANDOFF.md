@@ -29,6 +29,26 @@ the shortcut editor, the tutorial's card, Overview and the interface's file pick
 - The rig plays `Fill` of an element made on demand, `Layer`, `Preview` (`Rig::previews`) and
   `PinToWindow` (`Rig::window_pins`, placed at its window's top edge).
 
+Round 8 figures — Overview's live previews (the measuring lock 20:47:28–20:48:21, quiet by
+`wait-quiet.sh`, load 3.6–4.2, package 77–93 °C, CPU powersave, GPU busy 7–9 % (the owner's
+desktop); binaries built from a clean snapshot of 0ab22dce, fast profile
+(`target/next-content/bins/{overview_gpu,ws-measure}-0ab22dce` with their `.tree`); three runs
+each; raw output and ambient in `target/next-content/measure/overview-20261126-2045/`; script
+`scripts/measure-overview.sh`):
+
+| What | Figure (three runs) |
+| --- | --- |
+| GPU (`tests/overview_gpu.rs`): the real Stage on a headless 1920 × 1080 output at 60 Hz, Content's real loop, under the hang watcher; Overview opened over 5 workspaces of 100 cards (the Stage's labelled boxes), 500 item buttons, 5 previews | 3 frames per run, 0 late; Stage compose CPU p50 1.37–1.51 ms (max 2.30–2.64); GPU p50 1.00–1.81 ms (max 1.02–1.91); Content 2 turns, the build 0.89–1.01 ms |
+| Overview open, at rest for 0.5 s | 0 frames, 0 Content turns |
+| The list scrolled, one wheel step a frame, 45 down and 45 up | 90 of 90 frames on time in every run (never late); Stage compose CPU p50 0.14–0.18 ms (p95 0.27–0.35, max 0.50–0.58); GPU p50 0.84–1.39 ms (p95 3.7–4.2, max 4.2–4.6); Content per wheel turn p50 12 µs (p95 26–34, max 33–69), 1.2 ms for all 90 |
+| Closing | 1–2 frames, 0 late; Content 0.04–0.07 ms |
+| Stage double (`examples/measure.rs`): open Overview, 5 workspaces, 500 items, previews, both elements built | median 415.7 µs (runs 413.0–634.5), 5 computations |
+| one wheel step over the list (both lists' offset) | median 4.3 µs (4.3–6.7), 0 computations |
+| open Overview, 2 workspaces, 12 items, built (round 3: 25.8 µs, one element) | median 34.7 µs (30.3–51.9) |
+
+The GPU path ran first on lavapipe with validation and GPU-assisted validation (0 errors beyond
+naga's expected 10684; `target/next-content/measure/overview-lvp-*.log`).
+
 ## Made by Content under main's one-off, round 7 (2026-11-26, Elements paused)
 
 - **Flat and 3D from the interface** (EL-48; the shape agreed with the Program):

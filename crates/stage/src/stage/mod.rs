@@ -1396,6 +1396,7 @@ impl<H: Host> Stage<H> {
                 StageCtl::TouchFrame => self.touch_frame(),
                 StageCtl::Constraint { window, constraint } => self.set_pointer_constraint(window, constraint),
                 StageCtl::ProgramCursor { window, cursor } => self.set_program_cursor(window, cursor),
+                StageCtl::Files(ctl) => self.on_files_ctl(ctl),
                 StageCtl::ProgramDrag { on } => self.set_program_drag(on),
                 StageCtl::Ime { ev, t_dev } => self.route_ime(ev, t_dev),
                 StageCtl::Resize { item, size } => self.resize_item(item, size),
@@ -1731,6 +1732,9 @@ impl<H: Host> Stage<H> {
                 ShellRequest::Remove { items } => self.remove_items(&items),
                 ShellRequest::Highlight { target } => self.set_highlight(target),
                 ShellRequest::HideTooltip => self.hide_tooltips(),
+                ShellRequest::FilePicker { picker, requester, name, mode, scope, keep } => self.open_file_picker(picker, requester, name, mode, scope, keep),
+                ShellRequest::FilePicked { picker, paths } => self.file_picked(picker, paths),
+                ShellRequest::FilePickerClosed { picker } => self.close_file_picker(picker),
                 ShellRequest::Command { command } => {
                     if !self.run_command(command) {
                         self.counters.requests_ignored += 1;

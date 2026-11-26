@@ -97,6 +97,8 @@ pub(crate) struct Screen {
     pub grants: crate::shell::declare::ItemGrants,
     /// Which target each element took the keyboard from, for `Dismiss` (`05d` §7).
     restore: HashMap<ItemId, Target>,
+    /// The file pickers open and the choices waiting for the Program (DS-42).
+    pub files: crate::shell::files::Files,
     /// The control the tutorial's cut-out shows (DS-41).
     highlight: Option<HighlightRec>,
     /// Where the cut-out was last placed: the screen workspace and the hole (logical px).
@@ -240,7 +242,7 @@ impl<H: Host> Stage<H> {
     }
 
     /// The screen workspace an element of `row`'s workspace is pinned into.
-    fn screen_for(&mut self, row: Row) -> u8 {
+    pub(crate) fn screen_for(&mut self, row: Row) -> u8 {
         let ws = self.shell.placements.workspace[row as usize];
         if self.is_screen_workspace(ws) { ws } else { self.ensure_companion(ws) }
     }
@@ -424,6 +426,13 @@ impl<H: Host> Stage<H> {
         if row as usize >= self.shell.placements.workspace.len() {
             return;
         }
+        // The layers above the tutorial's are the Stage's to give — the open file picker's and the
+        // call UI's — so no element can ask to lie over the picker (DS-42).
+        self.place_at_layer(row, layer.min(lince_wire::screen::layer::TUTORIAL));
+    }
+
+    /// Puts a row in `layer` at the top of that layer, whatever the layer (the Stage's own use).
+    pub(crate) fn place_at_layer(&mut self, row: Row, layer: u8) {
         self.screen.layers.insert(row, layer);
         self.restack(row);
     }
@@ -653,6 +662,7 @@ impl<H: Host> Stage<H> {
     /// a tooltip that is off); focus is never given back to it. An element it revealed is shown
     /// always from now on (the scene's rule for a lost trigger, J-23): those rows are returned.
     pub(crate) fn screen_forget(&mut self, row: Row, item: ItemId) -> Vec<Row> {
+        self.close_file_picker(item);
         self.screen.pins.remove(&row);
         self.screen.fills.remove(&row);
         self.screen.layers.remove(&row);

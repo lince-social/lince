@@ -217,6 +217,11 @@ pub enum UiEvent {
     Frame { item: ItemId, output: u8, time: Ns, interval: Ns },
     /// Shut down: finish the turn and exit.
     Stop,
+    /// Files the user granted component `item` in the interface's picker (`05u` #40): the sources
+    /// to fetch and save through, none naming a path (stage DS-42).
+    FileGranted { item: ItemId, grants: Vec<crate::files::FileGrant> },
+    /// What the user chose for component `item` could not be granted (unreadable, not a file).
+    FileRefused { item: ItemId, reason: Box<str> },
 }
 
 /// Where a value drag is (`UiEvent::Value`).

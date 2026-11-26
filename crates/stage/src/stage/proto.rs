@@ -98,6 +98,8 @@ pub enum StageCtl {
     Constraint { window: WindowId, constraint: Option<crate::stage::input::PointerConstraint> },
     /// What a program asked its pointer to show (`Stage::set_program_cursor`).
     ProgramCursor { window: WindowId, cursor: crate::stage::input::ProgramCursor },
+    /// The Program's part of the file picker (`shell::files`), played by a test.
+    Files(crate::shell::files::FilesCtl),
     /// A program's drag started or ended (`Stage::set_program_drag`).
     ProgramDrag { on: bool },
     /// An input-method event for the focused native field.

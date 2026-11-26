@@ -52,6 +52,10 @@ pub mod hit_flags {
     /// it (stage DS-29, DS-35), while outside edit mode the gaps pass the pointer through like
     /// [`PASS`]. Its controls, above it, keep their presses (stage DS-38).
     pub const EDIT_BODY: u32 = 8192;
+    /// A confirm control of the interface's file picker (its Open or Save button, its entries):
+    /// a click on it, while the picker's session is open, lets the picker's choice through
+    /// (`ShellRequest::FilePicked`, stage DS-42). Honoured on a picker element only.
+    pub const PICK: u32 = 16384;
 }
 
 /// How a [`hit_flags::VALUE`] region's value follows the pointer, published in the region's hit

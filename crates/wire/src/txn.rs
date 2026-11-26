@@ -310,6 +310,22 @@ pub enum ShellRequest {
     /// pointer comes back only once the pointer has left the control and returned. Content asked,
     /// so no `UiEvent::Tooltip { on: false }` comes back (stage DS-41).
     HideTooltip,
+    /// Content opened the interface's file picker, element `picker`, for component `requester`
+    /// (`05u` #40): `name` is the requester as Content's registry names it, for the picker to show
+    /// who asks and for what ("Code editor wants to read and write a file"); `keep` asks that a
+    /// requester pinned to the screen keep the grant across restarts. Until `FilePickerClosed` the
+    /// Stage keeps the picker in the screen layer of the output that shows the requester (pinned
+    /// at its centre unless pinned already), above every other element but the call UI, opaque to
+    /// the pointer over its whole box, and taking the keys (stage DS-42).
+    FilePicker { picker: ItemId, requester: ItemId, name: Box<str>, mode: crate::files::FileMode, scope: crate::files::FileScope, keep: bool },
+    /// What the user chose in picker `picker`. Honoured only within
+    /// [`crate::files::PICK_WINDOW_NS`] of a confirm gesture the Stage saw on that picker — a
+    /// click on one of its [`crate::hit_flags::PICK`] regions, or `Return` while it takes the keys
+    /// — and once per gesture; the Program then mints the grants and the requester hears
+    /// `UiEvent::FileGranted` or `FileRefused`. The requester never sees the paths.
+    FilePicked { picker: ItemId, paths: Vec<std::path::PathBuf> },
+    /// Picker `picker` closed (done or cancelled): its session ends.
+    FilePickerClosed { picker: ItemId },
 }
 
 /// A font instance the Stage must learn about.

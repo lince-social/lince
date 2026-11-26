@@ -1318,6 +1318,52 @@ differently from what it says; **interim** something that stands in until a late
     edge, taken away; a press on a dimmed part reaches the element; a tooltip Content hid comes back
     only after the pointer left and returned, with nothing sent for it).
 
+- **DS-42 — File grants by gesture: the Stage is the gate, the Program mints** (`05u` #40, the
+  coordinator's approval of the shell's proposal with two safeguards, 26 November; the Backend's
+  `engine::file_grants`, 5db1d61c). No component names a path; `lince_wire::files`,
+  `shell::files`.
+  - **The session.** Content opens the interface's picker — an ordinary element of trusted
+    built-in code (Elements builds it; the Program lists folders for it) — and tells the Stage
+    with `ShellRequest::FilePicker { picker, requester, name, mode, scope, keep }`. `name` is the
+    requester as Content's registry names it, so the picker shows who asks and for what ("Code
+    editor wants to read and write a file").
+  - **Nothing covers the picker** (safeguard 1). While its session is open the picker lies in the
+    screen layer of the output that shows the requester, in `layer::PICKER`, above every other
+    element but the call UI (`layer::CALL`, now 12). The layers above the tutorial's are the Stage's
+    to give: a layer Content asks for stops at `layer::TUTORIAL`, so no element can ask to lie over
+    the picker (the call UI, when it exists, will be placed by the Stage like the picker). Each turn while a picker is open the Stage puts it back above
+    anything restacked, pinned or declared over it since (one pass over that screen's stacking
+    order; nothing while no picker is open). It is opaque to the pointer over its whole box — a
+    press or the wheel between its controls is its own, never passed to what lies below — and it
+    takes the keys (`Modal`). So no composition can draw over its Open button or take a press meant
+    for it.
+  - **The gesture.** The picker's confirm controls carry `hit_flags::PICK` (its Open or Save
+    button; its entries, for a double click). A click released on the PICK control the press went
+    to (within 4 px), or `Return` / the keypad's `Enter` pressed while the picker takes the keys,
+    opens a window of `files::PICK_WINDOW_NS` (1 s) in which one `ShellRequest::FilePicked
+    { picker, paths }` is honoured. Anything else — no gesture, a stale one, a second choice for one
+    gesture, an unknown picker — is ignored and counted. Paths travel picker → Stage → Program (the
+    coordinator's answer (a)): the picker is trusted, the Stage is the gate, the requester never
+    sees a path.
+  - **Minting.** An honoured choice becomes a `FileGesture { requester, name, paths, mode, scope,
+    origin: Picked, kept }` that the Program takes each turn (`Stage::take_file_gestures`); `kept`
+    is `keep` for a requester pinned to the screen (a pinned element may keep its grant across
+    restarts; storing it is the Program's). The Program canonicalises and mints each path and
+    answers `Stage::file_granted(requester, Vec<FileGrant { source, name, mode, scope }>)` or
+    `Stage::file_refused(requester, reason)`, which reach Content in the ordered stream as
+    `UiEvent::FileGranted` / `FileRefused`. No engine type enters the Stage.
+  - **Drops onto the canvas grant reading only** (the coordinator's ruling): a drop is not consent
+    to overwrite. The Program mints them from the drop's `file://` URIs (its own path, Origin
+    Dropped); `Stage::item_at(output, pos)` names the element a drop lands on.
+  - `FilePickerClosed { picker }` (or the picker's removal) ends the session; the keys go to the
+    next open picker, if any.
+  - **Not covered:** another overlay view added above the screen layer on the same output would
+    draw above the picker (none exists today: each output has one screen layer).
+  - Tests: `files_null` (a choice without a gesture, after the window, or twice is ignored; a click
+    on the PICK button and `Return` each let one through, with the session's mode, scope, name and
+    `kept` for a pinned requester; the picker stays above an element restacked over it and takes a
+    press between its controls; `file_granted` and `file_refused` reach Content).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

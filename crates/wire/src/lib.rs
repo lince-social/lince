@@ -66,6 +66,7 @@
 pub mod cards;
 pub mod dynamics;
 pub mod event;
+pub mod files;
 pub mod fonts;
 pub mod geom;
 pub mod gpu;
@@ -85,6 +86,7 @@ pub use dynamics::{
     body_flags,
 };
 pub use event::{AccessAction, FreeMsg, ImeEvent, ItemId, Keysym, Lod, Mods, PenSample, PointerKind, PointerSource, UiEvent, ValuePhase, WindowId, button};
+pub use files::{FileGrant, FileMode, FileScope};
 pub use fonts::{Face, FontDb};
 pub use geom::Rect;
 pub use gpu::{ArenaRange, FontInstGpu, GlyphInfo, GlyphUses, Kind, Prim, Style, StyleId, chunk_flags, inner_flags, premul_rgba8, prim_flags, slots};

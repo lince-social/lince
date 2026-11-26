@@ -105,7 +105,12 @@ pub mod layer {
     pub const MENU: u8 = 8;
     pub const TOOLTIP: u8 = 9;
     pub const TUTORIAL: u8 = 10;
-    pub const CALL: u8 = 11;
+    /// The interface's file picker while its session is open, above everything but the call UI
+    /// (stage DS-42).
+    pub const PICKER: u8 = 11;
+    /// The call UI. The picker's and the call UI's layers are the Stage's to give: a layer Content
+    /// asks for stops at [`TUTORIAL`] (stage DS-42).
+    pub const CALL: u8 = 12;
 }
 
 /// Command ids shared by Chrome, Content and the Stage (`UiEvent::Command::command`).

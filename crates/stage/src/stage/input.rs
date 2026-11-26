@@ -680,10 +680,12 @@ impl<H: Host> Stage<H> {
                     // the overview); a frame, as an Area's band, stays a frame. The wheel passes
                     // over it, so the canvas zooms over a field of cards.
                     let below_live = self.shell.views[view as usize].level_of(row) < Lod::Live;
+                    // An open file picker is opaque over its whole box, to the wheel too (DS-42).
+                    let picker = self.is_picker(item);
                     let map = match map {
                         Some(map) if !below_live => map,
                         _ => {
-                            if wheel {
+                            if wheel && !picker {
                                 continue;
                             }
                             let body = match map {
@@ -700,7 +702,7 @@ impl<H: Host> Stage<H> {
                     // A native item is transparent wherever its hit map has no region: the test
                     // continues down the rows (a relation Area under its cards leaves its interior
                     // to the background; a card is opaque through its body region).
-                    if region.is_none() {
+                    if region.is_none() && !picker {
                         continue;
                     }
                     return Some(Hit::Item { view, world, row, item, region, local });
@@ -1512,6 +1514,12 @@ impl<H: Host> Stage<H> {
         let Some(hit) = self.hit_displayed(o, pos) else {
             return;
         };
+        // A press on a picker's PICK control waits for its release (DS-42); any other press ends it.
+        let pick = match hit {
+            Hit::Item { item, region: Some((node, _, flags, ..)), .. } if btn == button::LEFT => Some((item, node, flags)),
+            _ => None,
+        };
+        self.pick_pressed(pick.map_or(0, |p| p.0), pick.map_or(NodeRef(0), |p| p.1), pick.map_or(0, |p| p.2));
         // A press ends a wheel zoom's hold on the canvas, and one outside the open popups closes
         // them.
         self.seat.wheel_keep = None;
@@ -1615,6 +1623,9 @@ impl<H: Host> Stage<H> {
         let now = now_ns();
         match grab {
             Grab::Content { item, node, bind_gen, button } if button == btn => {
+                // A click on a picker's PICK control is a confirm gesture (DS-42).
+                let click = self.released_as_click(pos);
+                self.pick_released(item, node, click);
                 let local = self.item_local_at(o, pos, item).unwrap_or([0.0, 0.0]);
                 let ev = Ordered { seq, time: t_dev, at: Some(Target::Native(item)), ev: RoutedEv::Release { source: PointerSource::Mouse, button: btn, node, bind_gen, local, window_local: local, pen: None } };
                 let mut out = std::mem::take(&mut self.seat.deliveries);
@@ -1980,6 +1991,12 @@ impl<H: Host> Stage<H> {
         // A capturing or modal shell item takes the keys before the focus (`05d` §6 steps 1, 5).
         let at = self.key_owner().map(Target::Native);
         let native = at.is_some() || self.seat.router.focus().is_native();
+        // `Return` while an open picker takes the keys is a confirm gesture (DS-42).
+        let to = match at.unwrap_or(self.seat.router.focus()) {
+            Target::Native(item) => Some(item),
+            _ => None,
+        };
+        self.pick_key(to, keysym, pressed, repeat);
         let ev = Ordered { seq, time: t_dev, at, ev: RoutedEv::Key { keysym, code, pressed, repeat, mods, text, masks } };
         let mut out = std::mem::take(&mut self.seat.deliveries);
         self.seat.router.route(ev, now_ns(), &mut out);
@@ -2323,6 +2340,9 @@ impl<H: Host> Stage<H> {
         self.place_popups();
         self.place_tooltips();
         self.place_highlight();
+        if self.screen.files.open() {
+            self.keep_pickers_on_top();
+        }
         self.tooltip_tick(now_ns());
         self.update_reveals(now_ns());
         self.flush_value_move();

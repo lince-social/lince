@@ -100,6 +100,10 @@ pub struct SpatialGovernor {
     pending: Vec<(u64, f64)>,
     /// The last frame submitted: (serial, predicted ns, when).
     last: Option<(u64, f64, Ns)>,
+    /// With `LINCE_STAGE_GOVERNOR_LOG=1`: the terms of the frame being composed, and those of the
+    /// frames submitted (the last 32,768), measured once their times arrive.
+    pub(crate) next_terms: Option<FrameTerms>,
+    pub(crate) terms: Vec<FrameTerms>,
 }
 
 /// What a tier's `over` pass draws, from the latest cut of each cloud in view: splats, and
@@ -108,7 +112,7 @@ pub type SplatLoad = [(f64, f64); 5];
 
 impl SpatialGovernor {
     pub fn new(period_ns: u64) -> SpatialGovernor {
-        SpatialGovernor { target_ns: 0.6 * period_ns as f64, floor: 0, kappa: 1.0, under: 0, pending: Vec::new(), last: None }
+        SpatialGovernor { target_ns: 0.6 * period_ns as f64, floor: 0, kappa: 1.0, under: 0, pending: Vec::new(), last: None, next_terms: None, terms: Vec::new() }
     }
 
     /// Predicted GPU time of `tier` (C9.3 `predict`): triangles, lit fill at the tier's scale
@@ -132,6 +136,13 @@ impl SpatialGovernor {
     }
 
     pub fn submitted(&mut self, serial: u64, predicted: f64) {
+        if let Some(mut t) = self.next_terms.take() {
+            (t.serial, t.predicted, t.kappa) = (serial, predicted, self.kappa);
+            if self.terms.len() >= 1 << 15 {
+                self.terms.drain(..1 << 12);
+            }
+            self.terms.push(t);
+        }
         self.last = Some((serial, predicted, crate::time::now_ns()));
         self.pending.push((serial, predicted));
         if self.pending.len() > 16 {
@@ -162,6 +173,9 @@ impl SpatialGovernor {
 
     /// A frame's measured GPU time (timestamp queries, C9.3 "after the frame").
     pub fn observe(&mut self, serial: u64, measured_ns: f64) {
+        if let Some(t) = self.terms.iter_mut().rev().take(64).find(|t| t.serial == serial) {
+            t.measured = measured_ns;
+        }
         let Some(k) = self.pending.iter().position(|p| p.0 == serial) else {
             return;
         };
@@ -288,6 +302,40 @@ impl MapHolds {
 fn shadows_in_choose() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("LINCE_STAGE_SHADOWS_IN_CHOOSE").is_ok_and(|v| v == "on"))
+}
+
+/// `LINCE_STAGE_GOVERNOR_LOG=1` keeps each spatial frame's prediction terms with its serial and
+/// measured GPU time (the governor's calibration, DW-21).
+fn governor_log() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LINCE_STAGE_GOVERNOR_LOG").is_ok_and(|v| v == "1"))
+}
+
+/// The terms of one spatial frame's prediction at the tier it drew (`LINCE_STAGE_GOVERNOR_LOG=1`;
+/// the governor's calibration, DW-21): what it drew and the units each rate multiplies.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct FrameTerms {
+    pub serial: u64,
+    pub tier: u8,
+    /// The opaque layer and `over` were drawn.
+    pub layer: bool,
+    pub over: bool,
+    /// World triangles at the tier; lit fragments (view px · s² · overdraw) and the shadow taps.
+    pub triangles: f64,
+    pub fill_px: f64,
+    pub taps: u8,
+    /// Splats drawn and their predicted fragments at the tier's `over` scale.
+    pub splats: f64,
+    pub splat_px: f64,
+    /// Shadow maps drawn, their casters' triangles and their texels.
+    pub maps: u8,
+    pub caster_triangles: f64,
+    pub map_texels: f64,
+    pub view_px: f64,
+    /// The prediction (κ included), κ, and the frame's measured GPU time once known (ns).
+    pub predicted: f64,
+    pub kappa: f64,
+    pub measured: f64,
 }
 
 /// `LINCE_STAGE_WORLD_LOG=1` reports, with the time, each world's buffers made or grown and each
@@ -1082,6 +1130,7 @@ impl<H: Host> Stage<H> {
         sv.shadow_draw.clear();
         let mut stale: Vec<ShadowPlan> = Vec::new();
         let mut shadow_ns = 0.0;
+        let (mut caster_triangles, mut map_texels) = (0.0f64, 0.0f64);
         if shadows_enabled() && scene.gpu.is_some() {
             let plans = lince_world::shadow::plan(&scene.world, &cam, &ShadowSettings::default());
             let holds = &scene.shadow_holds;
@@ -1095,6 +1144,8 @@ impl<H: Host> Stage<H> {
                 if let Some(out) = scene.shadow_culled.get_mut(p.layer as usize) {
                     cull::cull(&scene.world, &scene.meshes, &p.list, cull::Purpose::Shadow, &mut scene.scratch, out);
                     shadow_ns += out.triangles[0] as f64 * NS_PER_TRIANGLE + (p.size as f64).powi(2) * NS_PER_SHADOW_TEXEL;
+                    caster_triangles += out.triangles[0] as f64;
+                    map_texels += (p.size as f64).powi(2);
                 }
             }
         }
@@ -1181,6 +1232,25 @@ impl<H: Host> Stage<H> {
         }
         let key = OverKey { camera: cam, tier, results: serial_sum, colour: colour_sum, sh: sv.sh };
         sv.redraw_over = any_order && (sv.over_shows.is_none_or(|(k, _)| k != key) || sv.layer.as_ref().is_none_or(|l| !l.over_ready));
+        if governor_log() {
+            let (s, _, over_scale, taps, _) = SPATIAL_TIERS[tier];
+            let maps = sv.shadow_draw.len();
+            sv.governor.next_terms = Some(FrameTerms {
+                tier: tier as u8,
+                layer: sv.redraw_layer,
+                over: sv.redraw_over,
+                triangles: triangles[tier] as f64,
+                fill_px: view_px * (s * s) as f64 * overdraw,
+                taps: taps as u8,
+                splats: load[tier].0,
+                splat_px: load[tier].1 * ((s * over_scale) * (s * over_scale)) as f64,
+                maps: maps as u8,
+                caster_triangles: if maps > 0 { caster_triangles } else { 0.0 },
+                map_texels: if maps > 0 { map_texels } else { 0.0 },
+                view_px,
+                ..FrameTerms::default()
+            });
+        }
         if !any_order && sv.over_shows.is_some_and(|s| s.1) {
             // Nothing to draw any more: the stale splats must go.
             sv.over_shows = None;

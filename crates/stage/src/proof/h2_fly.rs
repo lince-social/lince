@@ -161,9 +161,20 @@ pub fn run(opts: &Options) -> Result<Value, String> {
     let t3 = now_ns();
     let (res3, tasks3) = (Resources::now(Some(&stage.status)), procfs::tasks());
     let look_probe = probe(&mut stage, false);
+    // The governor's prediction terms per frame (with LINCE_STAGE_GOVERNOR_LOG=1), for its
+    // calibration: joined with the frame records by serial (DW-21).
+    let terms: Vec<Value> = {
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::World(WorldCtl::Terms { view, reply: tx }));
+        rx.recv_timeout(Duration::from_secs(5)).unwrap_or_default().iter().map(|t| {
+            json!({ "serial": t.serial, "tier": t.tier, "layer": t.layer, "over": t.over, "triangles": t.triangles, "fill_px": t.fill_px, "taps": t.taps,
+                    "splats": t.splats, "splat_px": t.splat_px, "maps": t.maps, "caster_triangles": t.caster_triangles, "map_texels": t.map_texels,
+                    "view_px": t.view_px, "predicted": t.predicted, "kappa": t.kappa, "measured": t.measured })
+        }).collect()
+    };
     let report = stage.stop()?;
     if let Some(path) = &opts.records {
-        let v = json!({ "frames": report.frames, "inputs": report.inputs });
+        let v = json!({ "frames": report.frames, "inputs": report.inputs, "terms": terms });
         std::fs::write(path, serde_json::to_vec(&v).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     }
     let frames = &report.frames[0];

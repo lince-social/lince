@@ -54,6 +54,8 @@ pub enum WorldCtl {
     /// Spatial view `view`'s camera alone ([`Stage::spatial_camera`]: cheap, for a scenario that
     /// steers by it).
     Pose { view: u32, reply: mpsc::Sender<Option<Camera>> },
+    /// The prediction terms spatial view `view`'s governor kept (`LINCE_STAGE_GOVERNOR_LOG=1`).
+    Terms { view: u32, reply: mpsc::Sender<Vec<super::FrameTerms>> },
 }
 
 /// What a World holds, for tests and measurements.
@@ -529,6 +531,9 @@ impl<H: Host> Stage<H> {
             }
             WorldCtl::Pose { view, reply } => {
                 let _ = reply.send(self.spatial_camera(view));
+            }
+            WorldCtl::Terms { view, reply } => {
+                let _ = reply.send(self.spatial.view(view).map(|s| s.governor.terms.clone()).unwrap_or_default());
             }
         }
     }

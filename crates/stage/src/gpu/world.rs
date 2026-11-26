@@ -525,17 +525,17 @@ impl std::fmt::Debug for WorldBuffers {
 /// ones ([`copy_grown`]), and the pools of the sets that named them. Dropped past that frame.
 pub struct OldArrays {
     shared: Arc<DeviceShared>,
-    pub(crate) vertices: Buffer,
-    pub(crate) indices: Buffer,
-    pub(crate) objects: Buffer,
-    pub(crate) materials: Buffer,
+    /// The buffers a growth replaced (vertices, indices, objects, materials); `None` for one it
+    /// kept (DW-20: only a buffer that must grow is made again, so its contents alone are copied
+    /// and only its memory is fresh).
+    pub(crate) arrays: [Option<Buffer>; 4],
     pool: vk::DescriptorPool,
     shadow_pool: vk::DescriptorPool,
 }
 
 impl std::fmt::Debug for OldArrays {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("OldArrays").field("vertices", &self.vertices.size()).field("indices", &self.indices.size()).finish_non_exhaustive()
+        f.debug_struct("OldArrays").field("replaced", &self.arrays.each_ref().map(|b| b.as_ref().map(|b| b.size()))).finish_non_exhaustive()
     }
 }
 
@@ -564,14 +564,19 @@ fn next_arrays() -> u64 {
 /// The four growable buffers for `capacity` elements: vertices, indices, objects, materials. Each
 /// may be copied from when the world grows again (`TRANSFER_SRC`).
 fn world_arrays(gpu: &Gpu, capacity: [u64; 4]) -> GpuResult<[Buffer; 4]> {
+    Ok([world_array(gpu, 0, capacity[0])?, world_array(gpu, 1, capacity[1])?, world_array(gpu, 2, capacity[2])?, world_array(gpu, 3, capacity[3])?])
+}
+
+/// The growable buffer `i` (vertices, indices, objects, materials) for `n` elements.
+fn world_array(gpu: &Gpu, i: usize, n: u64) -> GpuResult<Buffer> {
     let usage = vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST | vk::BufferUsageFlags::TRANSFER_SRC;
-    let bytes = |n: u64, size: usize| n.max(1).saturating_mul(size as u64).max(1024);
-    Ok([
-        Buffer::new(gpu, bytes(capacity[0], size_of::<Vertex>()), usage, MemoryKind::DeviceOnly)?,
-        Buffer::new(gpu, bytes(capacity[1], 4), vk::BufferUsageFlags::INDEX_BUFFER | usage, MemoryKind::DeviceOnly)?,
-        Buffer::new(gpu, bytes(capacity[2], size_of::<ObjectGpu>()), usage, MemoryKind::DeviceOnly)?,
-        Buffer::new(gpu, bytes(capacity[3], size_of::<MaterialGpu>()), usage, MemoryKind::DeviceOnly)?,
-    ])
+    let (size, usage) = match i {
+        0 => (size_of::<Vertex>(), usage),
+        1 => (4, vk::BufferUsageFlags::INDEX_BUFFER | usage),
+        2 => (size_of::<ObjectGpu>(), usage),
+        _ => (size_of::<MaterialGpu>(), usage),
+    };
+    Buffer::new(gpu, n.max(1).saturating_mul(size as u64).max(1024), usage, MemoryKind::DeviceOnly)
 }
 
 /// What a world's two descriptor sets name besides the growable buffers.
@@ -726,22 +731,25 @@ impl WorldBuffers {
         [self.vertices.size() / size_of::<Vertex>() as u64, self.indices.size() / 4, self.objects.size() / size_of::<ObjectGpu>() as u64, self.materials.size() / size_of::<MaterialGpu>() as u64]
     }
 
-    /// Replaces the four growable buffers by ones of `capacity` elements (never smaller than they
-    /// are) and the two sets by sets naming them (DW-12); the shadow maps, the holes and the
-    /// samplers stay. Returns the old buffers, for the growing frame to copy from ([`copy_grown`])
-    /// and drop past it. On an error nothing changed.
+    /// Replaces each growable buffer `capacity` asks more of by one of that many elements, keeps
+    /// the others (DW-20), and the two sets by sets naming them (DW-12); the shadow maps, the holes
+    /// and the samplers stay. Returns the buffers it replaced, for the growing frame to copy from
+    /// ([`copy_grown`]) and drop past it. On an error nothing changed.
     pub fn grow(&mut self, gpu: &Gpu, pipes: &WorldPipelines, staging: vk::Buffer, empty: vk::ImageView, capacity: [u64; 4]) -> GpuResult<OldArrays> {
         let now = self.capacity();
-        let capacity = [0, 1, 2, 3].map(|i| capacity[i].max(now[i]));
-        let [vertices, indices, objects, materials] = world_arrays(gpu, capacity)?;
+        let mut fresh: [Option<Buffer>; 4] = [None, None, None, None];
+        for i in 0..4 {
+            if capacity[i] > now[i] {
+                fresh[i] = Some(world_array(gpu, i, capacity[i])?);
+            }
+        }
         let inputs = SetInputs { staging, empty, holes: &self.holes, shadow_sample: self.shadows.sample, shadow_sampler: self.shadow_sampler, texture_sampler: self.texture_sampler };
-        let (pool, set, shadow_pool, shadow_set) = world_sets(&self.shared.device, pipes, [&vertices, &indices, &objects, &materials], &inputs)?;
+        let named = [fresh[0].as_ref().unwrap_or(&self.vertices), fresh[1].as_ref().unwrap_or(&self.indices), fresh[2].as_ref().unwrap_or(&self.objects), fresh[3].as_ref().unwrap_or(&self.materials)];
+        let (pool, set, shadow_pool, shadow_set) = world_sets(&self.shared.device, pipes, named, &inputs)?;
+        let [v, i, o, m] = fresh;
         let old = OldArrays {
             shared: self.shared.clone(),
-            vertices: std::mem::replace(&mut self.vertices, vertices),
-            indices: std::mem::replace(&mut self.indices, indices),
-            objects: std::mem::replace(&mut self.objects, objects),
-            materials: std::mem::replace(&mut self.materials, materials),
+            arrays: [v.map(|b| std::mem::replace(&mut self.vertices, b)), i.map(|b| std::mem::replace(&mut self.indices, b)), o.map(|b| std::mem::replace(&mut self.objects, b)), m.map(|b| std::mem::replace(&mut self.materials, b))],
             pool: std::mem::replace(&mut self.pool, pool),
             shadow_pool: std::mem::replace(&mut self.shadow_pool, shadow_pool),
         };
@@ -791,7 +799,8 @@ pub(crate) fn copy_grown(rec: &WorldRecorder<'_>, old: &OldArrays, new: &WorldBu
         .src_access_mask(A::TRANSFER_WRITE)
         .dst_stage_mask(S::COPY | S::VERTEX_SHADER | S::FRAGMENT_SHADER | S::INDEX_INPUT)
         .dst_access_mask(A::TRANSFER_WRITE | A::SHADER_STORAGE_READ | A::INDEX_READ)];
-    let pairs = [(&old.vertices, &new.vertices, bytes[0]), (&old.indices, &new.indices, bytes[1]), (&old.objects, &new.objects, bytes[2]), (&old.materials, &new.materials, bytes[3])];
+    let news = [&new.vertices, &new.indices, &new.objects, &new.materials];
+    let pairs = (0..4).filter_map(|i| old.arrays[i].as_ref().map(|src| (src, news[i], bytes[i])));
     // SAFETY: recording outside any pass into this frame's command buffer; the old buffers have
     // TRANSFER_SRC usage and the new TRANSFER_DST; every range lies inside both buffers; the old
     // buffers live until this frame has completed (the caller retires them past it).

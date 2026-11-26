@@ -577,6 +577,9 @@ fixture's cloud (`add_splats`); `proof/scenarios.rs` `h2` builds the design's 1.
 | Shadow maps: plans per frame, a map redrawn when it no longer serves its plan (one a frame in motion), a lagging map read where it was drawn, taps by tier | `stage/spatial.rs`, `gpu/world.rs` | built; lavapipe as above; measured below; DW-2 |
 | A cloud in a flat view (`Stage::show_splats_flat`): a cached image refreshed in tiles on the worker's cut (stale on a steady new scale or when the view leaves the region), drawn as one quad above the grid — **temporary: not yet at the placement's stacking rank** (follow-up: the encoder's Surface prim path, with render) | `stage/spatial/flat.rs`, `gpu/world/flat.rs`, compose's flat branch (two hooks, approved), `proof/flat_splats.rs` | built; `world_gpu` (the image where the cloud lies; a pan moves it with no refresh) and the `flat-splats` scenario on lavapipe with GPU-assisted validation; measured below; DW-3 |
 | A resized spatial view gets a layer of its size; the old one and the order buffers naming its depth retired past their frames | `stage/spatial.rs` | built; DW-4 |
+| A flip handled after the next vblank's latch still gets that vblank while the frame fits; the queue rule takes the GPU estimate capped like the lead (H2's frameless vblanks) | render's `present/clock.rs` (agreed, 76a87016) | built; 3 clock tests, render's null suites; measured below; DW-7 |
+| A frame that missed its vblank on the GPU leads the next frames of its class (the flat pan's pairs at the GPU's lowest clock) | render's `present/clock.rs`, `stage/mod.rs` `frame_completed` (agreed, 76a87016) | built; clock test; measured below (no pairs occurred); DW-8 |
+| The proof's frame statistics: `frameless_vblanks`, `longest_run_of_misses` (late frames and frameless vblanks in frame order) | render's `proof/scenarios.rs` `frame_stats` (asked by render) | built; render adds them to `summarize.py` |
 
 ### Building, testing, measuring
 
@@ -588,7 +591,10 @@ lince-world --all-targets`; the GPU tests (`--test world_gpu --test spatial_gpu 
 `LINCE_STAGE_SPLAT_LOG=1` reports each splat result and the residency's fill on standard error.
 H2 under the lock: `bash crates/world/scripts/measure-h2.sh <out dir> "<name>:<environment>" …`
 (BIN defaults to `target/next-world/bins/stage-proof`, kept with its tree); summarised by
-`python3 crates/stage/scripts/summarize.py <out dir>`.
+`python3 crates/stage/scripts/summarize.py <out dir>`. A variant `flat-splats@<name>:<env>` runs
+the flat scenario in the same hold; `REPS`, `B2B=0`, `SECONDS_PACED`, `SECONDS_FLAT`; `BURNER=1`
+loads the capped build slice like a build during the hold. Switches: `LINCE_STAGE_LATE_FLIP=off`
+(DW-7), `LINCE_STAGE_LATE_HOLD=off` (DW-8).
 
 ### Figures
 
@@ -630,14 +636,50 @@ environment for "before"; three runs each, interleaved; `target/next-world/measu
   89–91 % on time with few late frames (vblanks with no frame, not attributed yet). DW-5 shows no
   measurable effect in this sample; it costs nothing when no frame overruns.
 
+**H2's frameless vblanks, found** (26 November 08:46–08:51, real GPU, hang watcher armed, quiet but
+for two capped rustc builds; a diagnostic build logging how long after its vblank each flip was
+handled, `target/next-world/bins/stage-proof-diag`; 8 runs of 30 s, half with eight busy loops in the
+build slice; `target/next-world/measure/h2-frameless-1126/`): the spatial lead sits at its cap,
+period − 1 ms, so a flip handled over 1 ms after its vblank left the next vblank without a frame.
+The capped build slice released its throttled builds every 100 ms (CFS period, locked to the
+clock); one run in 8 had that release just after a vblank: 90.0 % on time, 170 frameless vblanks,
+167 right after flips handled 1.8–5.0 ms late, all at one phase mod 6. The other runs had 1–12
+flips handled over 1 ms late, each a frameless vblank (99.2–99.8 % on time). The coordinator has
+since made `lince.slice` idle-priority with 10 ms periods under a hold.
+
+**DW-7 and DW-8, before and after** (26 November 09:08–09:14 and 09:24–09:29, the build slice at
+idle priority and loaded by `BURNER=1`, package 76–98 °C, load 2–7; one binary,
+`target/next-world/bins/stage-proof-dw78` from a clean snapshot of 76a87016, the rules switched off by
+environment; median [range]; `target/next-world/measure/dw78-1126/`, `dw8-flat-1126/`):
+
+| | On time | Late | Frameless vblanks | Longest run of misses | GPU p50 / p99 ms | Lead p50 ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| H2 40 s ×3, DW-7 off | 99.54 % [99.38–99.79] | 5 [2–5] | 0 [0–4] | 1 [1–2] | 4.92 / 10.53 | 14.52 |
+| H2 40 s ×3, DW-7 on | 99.62 % [99.62–99.79] | 4 [2–4] | **0 [0–0]** | **1 [1–1]** | 5.26 / 10.18 | 15.24 |
+| flat pan 30 s ×4, DW-8 off | 99.36 % [99.28–99.61] | 4 [2–5] | 2.5 [2–3] | 1 | 1.14 / 3.84 | 7.42 |
+| flat pan 30 s ×4, DW-8 on | 99.34 % [99.22–99.44] | 3.5 [3–5] | 4 [4–4] | 1 | 1.14 / 3.85 | 7.58 |
+
+The sixth-vblank pattern is gone with the slice at idle priority (DW-7 off, the slice loaded: no
+run with it). DW-7 removed what frameless vblanks remained and the one run of two misses. No pair of
+late frames occurred in the flat pan with DW-8 off or on: this morning's late frames were single
+frames that waited 3–8 ms behind another client's GPU work (submit-to-fence 5.5–11.6 ms against
+GPU 1.4–3.9 ms; ghostty at 3–4 % and Niri at 1 % of the render engine), not the low-clock pairs of
+26 November's early runs (5 of 9 runs). DW-8 costs nothing visible (lead p50 +0.16 ms, within the
+spread); its effect on a low-clock pair is the clock test's. The pan's frameless vblanks are likely
+its turnarounds (an unchanged camera composes nothing), which the field also counts.
+
 ### Next steps, in order
 
-1. The flat layer at its placement's stacking rank (DW-3's follow-up, with render).
-2. The H2 runs at 89–91 % on time with few late frames: find the vblanks that had no frame
-   (`--records`, the watchdog's fields).
+1. **A spatial workspace's World from its saved records** (the coordinator's item 3, agreed with the
+   Program; `lince_world::records` landed in e40e4c62, W-67): `Stage::world_install`,
+   `world_change`, `world_remove`, `spatial_camera`, `StageCtl::World`; slabs from the Stage's rows;
+   the rows with records followed; model and cloud imports on a worker; terrain tiles on demand;
+   colliders to Dynamics. Then tell the Program (ab83cfa01e86ec05d) the commit.
+2. The flat layer at its placement's stacking rank (DW-3's follow-up, with render).
 3. The governor's tail in H2: fold the shadow maps into `choose`, calibrate U11 on this GPU (DW-5
    added; remeasure over more runs).
 4. Camera input with collision, picking in 3D, the remaining World items (`crates/world/HANDOFF.md`).
+5. Remeasure DW-8 when the pan's low-clock pairs recur (a quieter GPU, early runs).
 
 ### Known issues
 

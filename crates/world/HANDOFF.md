@@ -33,6 +33,7 @@ state of package F is also recorded in `crates/stage/HANDOFF.md` (render's secti
 | Splats: PLY and `.gcloud` import, octree with merged levels, 16-byte quantised splats, cut for a budget, radix sort, residency, flat height order | `splat/*`, `shaders/splat.wgsl` | built, tested, measured (W-40…W-49, W-63, W-64); drawn by the Stage in the `over` pass (DW-1), measured |
 | Camera collision: slide, push-out, clear spot, picking rays | `collide.rs` | built, tested (W-53); not yet used by the Stage's camera |
 | The H2 fixture and its 60 s fly-through | `fixture.rs` | built, tested (W-60…W-62) |
+| A workspace's World from the saved scene's J-24 records: conversions, `WorldSync` (one change at a time; slabs from the Stage's rows; imports asked once; colliders) | `records.rs` | built, tested (W-67); the Stage's side next |
 
 On the Stage (render's round 3, the 3D workstream's from 26 November): the opaque pass and the
 ground into the world layer, WorldBlit, faces in 3D through the spatial ubershader, the spatial
@@ -108,6 +109,12 @@ each). H2 on the Stage: `crates/stage/scripts/measure.sh <out dir> "h2full"` wit
 
 ## Next steps, in order (the 3D workstream's queue, 26 November)
 
+0. **Round 3 (from 26 November 08:30):** H2's frameless vblanks found and fixed (DW-7, in render's
+   clock: a flip handled after the next latch still gets that vblank while the frame fits; the
+   coordinator's build slice at idle priority) and the flat pan's low-clock pairs addressed (DW-8),
+   both measured (`crates/stage/HANDOFF.md`, 3D section). Item 3, agreed with the Program and
+   approved: `records.rs` (W-67) is in; the Stage's `world_install`, `world_change`, `world_remove`,
+   `spatial_camera` and `StageCtl::World` are next (the Program, ab83cfa01e86ec05d, wires them).
 1. Done this round: the splat pass on screen in H2 (DW-1) and shadows (DW-2), measured above.
 2. The governor's tail in H2: the late frames are spikes the prediction missed (12–15.6 ms GPU at
    tiers 0–1); the shadow map's cost is added after the tier is chosen (DW-2), and the splat

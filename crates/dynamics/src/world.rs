@@ -89,6 +89,11 @@ pub struct Tuning {
     /// Spatial worlds with lone sleep: how fast a card must move to wake the sleepers within its
     /// reach, units/s (D-49).
     pub lone_wake_speed: f64,
+    /// Spatial worlds: how far a static height grid may be simplified for contacts, units
+    /// (D-51); 0: the full grid.
+    pub grid_tolerance: f64,
+    /// Spatial worlds: the canvas plane z = 0 is the ground, giving way to height grids (D-52).
+    pub spatial_ground: bool,
 }
 
 impl Default for Tuning {
@@ -105,6 +110,8 @@ impl Default for Tuning {
             spatial_friction: crate::engine::FRICTION,
             lone_sleep: true,
             lone_wake_speed: crate::engine::LONE_WAKE_SPEED,
+            grid_tolerance: crate::engine::GRID_TOLERANCE,
+            spatial_ground: true,
         }
     }
 }
@@ -569,6 +576,8 @@ fn engine_settings(s: &WorldSettings, t: &Tuning) -> EngineSettings {
         friction: if s.spatial { t.spatial_friction } else { crate::engine::FRICTION },
         lone_sleep: s.spatial && t.lone_sleep,
         wake_speed: t.lone_wake_speed,
+        grid_tolerance: t.grid_tolerance,
+        ground: s.spatial && t.spatial_ground,
     }
 }
 
@@ -811,6 +820,11 @@ impl World {
         self.eng.contact_count()
     }
 
+    /// Rapier's narrow phase by what a card touches (`None` on the planar engine; for benches).
+    pub fn census(&self) -> Option<crate::engine::Census> {
+        self.eng.census()
+    }
+
     /// The planar engine's broad phase: pairs listed and times built (`None` on rapier).
     pub fn broad_phase(&self) -> Option<(usize, u64)> {
         self.eng.broad_phase()
@@ -1021,6 +1035,7 @@ impl World {
         if let Some(new) = &shape {
             regions.push(new.bounds());
         }
+        let set = shape.clone();
         match shape {
             Some(s) => {
                 self.eng.set_static(id, Some(&s));
@@ -1044,6 +1059,48 @@ impl World {
         }
         for h in wake {
             self.eng.wake(h);
+        }
+        if let Some(s) = set {
+            self.lift_onto_grid(&s);
+        }
+    }
+
+    /// A height grid set in a spatial world lifts the free cards its surface passes above onto
+    /// it, at rest and awake (D-52): a card that fell to the plane before its terrain tile came,
+    /// or ground a field change raised under cards, would otherwise stay buried below the
+    /// surface, where the grid meets nothing.
+    fn lift_onto_grid(&mut self, grid: &StaticShape) {
+        let StaticShape::Heights { origin, step, columns, rows, heights } = grid else { return };
+        if !self.settings.spatial {
+            return;
+        }
+        let es = self.engine_settings();
+        let (nc, nr) = (*columns as usize, *rows as usize);
+        let surface = |x: f64, y: f64| -> Option<f64> {
+            let (gx, gy) = ((x - origin[0]) / step, (y - origin[1]) / step);
+            if !(0.0..=(nc - 1) as f64).contains(&gx) || !(0.0..=(nr - 1) as f64).contains(&gy) {
+                return None;
+            }
+            let (i, j) = ((gx.floor() as usize).min(nc - 2), (gy.floor() as usize).min(nr - 2));
+            let (fx, fy) = (gx - i as f64, gy - j as f64);
+            let h = |i: usize, j: usize| f64::from(heights[j * nc + i]);
+            Some(origin[2] + (h(i, j) * (1.0 - fx) + h(i + 1, j) * fx) * (1.0 - fy) + (h(i, j + 1) * (1.0 - fx) + h(i + 1, j + 1) * fx) * fy)
+        };
+        let mut lift = Vec::new();
+        for b in self.slots.iter().flatten().filter(|b| b.held.is_none() && b.motion() == Motion::Dynamic) {
+            let p = self.eng.translation(b.handle);
+            let rest = es.depth_half(b.half());
+            if let Some(h) = surface(p[0], p[1])
+                && p[2] < h + rest - 1.0
+            {
+                lift.push((b.handle, h + rest));
+            }
+        }
+        for (handle, z) in lift {
+            let mut pose = self.eng.pose(handle, 1.0);
+            pose.pos[2] = z;
+            self.eng.set_pose(handle, &pose, true);
+            self.eng.set_linvel(handle, [0.0; 3], true);
         }
     }
 

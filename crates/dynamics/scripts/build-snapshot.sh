@@ -11,7 +11,8 @@
 #
 # Run from the repository root, outside the development shell:
 #   crates/dynamics/scripts/build-snapshot.sh <rev> <name> [cargo options...]
-#   (default: --release -p lince-dynamics --bins)
+#   (default: --release -p lince-dynamics --bins; add -p lince-dynamics-rooms for the product's
+#   room, which builds the Stage too)
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
 rev=$(git -C "$root" rev-parse --verify "${1:?usage: build-snapshot.sh <rev> <name> [cargo options...]}^{commit}")
@@ -35,7 +36,7 @@ echo "build-snapshot: $rev in $snap ($*), started $(date +%T)"
 cd "$root"
 nix develop "$root#interface" -c env CARGO_TARGET_DIR="$root/target/next-dynamics" CARGO_BUILD_JOBS=2 \
   "$root/.agents/reports/interface-architecture/tools/cargo-guarded.sh" dynamics build --manifest-path "$snap/Cargo.toml" "$@"
-for b in dynamics-h1 dynamics-view dynamics-spatial; do
+for b in dynamics-h1 dynamics-view dynamics-spatial dynamics-rooms; do
   [ -e "$root/target/next-dynamics/release/$b" ] && SNAPSHOT="$rev" "$root/crates/dynamics/scripts/keep-bin.sh" "$root/target/next-dynamics/release/$b" "$name-$b"
 done
 echo "build-snapshot: done ($(date +%T))"

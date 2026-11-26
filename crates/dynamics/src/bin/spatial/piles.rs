@@ -21,9 +21,16 @@
 //!
 //! Options: `[--bodies N] [--max S] [--gravity G] [--damping C] [--sleep-speed V] [--slab D]
 //! [--iterations I] [--friction F] [--no-lone] [--wake-speed V] [--every S] [--diag] [--drag S]
-//! [--thread [--after S]] [--json]` (the world's settings and the spatial tuning of D-49:
-//! friction, whether a card at rest sleeps on its own, and how fast a card must move to wake
-//! the sleepers it reaches).
+//! [--thread [--after S]] [--without boxes,meshes,grids] [--grid-tolerance T] [--no-ground]
+//! [--json]` (the world's settings and the spatial tuning of D-49: friction, whether a card at
+//! rest sleeps on its own, and how fast a card must move to wake the sleepers it reaches;
+//! `--without`: the room without those kinds of static collider; D-51's tolerance of height
+//! grids met at a coarser resolution, 0 for the full grids; D-52's ground off).
+//!
+//! Every run counts the cards that left the world (fell 200 units below every static
+//! collider's box: `fallen`); `--diag` also prints, once a second, rapier's narrow phase by what
+//! the cards touch (`World::census`: pairs, convex tests, tests that touch, contact points) and,
+//! for each card that leaves the world, its height and vertical speed over its last half second.
 
 use lince_dynamics::{BodyKind, BodySpec, Config, DynCmd, Outbox, Pose, StaticShape, Tuning, World, WorldCmd, WorldSettings, local_links, spawn};
 use std::sync::Arc;
@@ -149,14 +156,27 @@ pub fn run(room: Room) {
     let friction: f64 = arg("--friction").and_then(|v| v.parse().ok()).unwrap_or(t.spatial_friction);
     let lone = !flag("--no-lone");
     let wake_speed: f64 = arg("--wake-speed").and_then(|v| v.parse().ok()).unwrap_or(t.lone_wake_speed);
-    let tuning = Tuning { spatial_friction: friction, lone_sleep: lone, lone_wake_speed: wake_speed, ..t };
+    let grid_tolerance: f64 = arg("--grid-tolerance").and_then(|v| v.parse().ok()).unwrap_or(t.grid_tolerance);
+    let ground = !flag("--no-ground");
+    let tuning = Tuning { spatial_friction: friction, lone_sleep: lone, lone_wake_speed: wake_speed, grid_tolerance, spatial_ground: ground, ..t };
     let name = room.name;
+    // `--without boxes,meshes,grids`: the room without those kinds of static collider.
+    let without = arg("--without").unwrap_or_default();
+    let mut room = room;
+    room.statics.retain(|(_, s)| {
+        let kind = match **s {
+            StaticShape::Box { .. } => "boxes",
+            StaticShape::Mesh { .. } => "meshes",
+            StaticShape::Heights { .. } => "grids",
+        };
+        !without.split(',').any(|w| w == kind)
+    });
     let sc = scene(n, settings, tuning, room);
     let label = format!(
         "\"bodies\":{n},\"engine\":\"rapier3d-f64\",\"profile\":\"{}\",\"sleep_speed\":{sleep_speed},\"slab\":{slab},\"iterations\":{iterations},\"gravity\":{gravity},\"damping\":{damping},\"friction\":{friction},\"lone_sleep\":{lone},\"wake_speed\":{wake_speed}",
         if cfg!(debug_assertions) { "debug" } else { "release" }
     );
-    let label = format!("{label},\"room\":\"{name}\"");
+    let label = format!("{label},\"room\":\"{name}\",\"without\":\"{without}\",\"grid_tolerance\":{grid_tolerance},\"ground\":{ground}");
     if flag("--thread") {
         threaded(sc, &label);
     } else {
@@ -180,6 +200,8 @@ fn world_only(sc: Scene, label: &str) {
     w.set_tuning(sc.tuning);
     let mut out = Outbox::default();
     let triangles: usize = sc.statics.iter().map(|(_, s)| if let StaticShape::Mesh { triangles, .. } = &**s { triangles.len() } else { 0 }).sum();
+    // A card this far below every static collider's box has left the world for good.
+    let bottom = sc.statics.iter().map(|(_, s)| s.bounds().0[2] - 200.0).reduce(f64::min).unwrap_or(f64::NEG_INFINITY);
     for (id, shape) in sc.statics {
         w.apply(WorldCmd::SetStatic { id, shape: Some(shape) }, &mut out);
     }
@@ -204,6 +226,10 @@ fn world_only(sc: Scene, label: &str) {
     let (mut acc_ns, mut acc_max, mut acc_n) = (0u64, 0u64, 0u64);
     // `--diag`: every card's place a tenth of a second before each report.
     let mut before: Vec<[f64; 3]> = Vec::new();
+    // Cards that left the world, and when; with `--diag`, each card's height and vertical speed
+    // over its last half second, to tell a fall through a floor from a slow push through it.
+    let mut fallen: Vec<Option<f64>> = vec![None; n as usize];
+    let mut trail: Vec<[(f32, f32); 60]> = if diag { vec![[(0.0, 0.0); 60]; n as usize] } else { Vec::new() };
     let t_all = Instant::now();
     for k in 0..(max_s * 120.0) as u64 {
         let t0 = Instant::now();
@@ -253,6 +279,23 @@ fn world_only(sc: Scene, label: &str) {
             (acc_ns, acc_max, acc_n) = (0, 0, 0);
             (movers_acc, woken_at, slept_at) = (0, lone.woken, lone.slept);
         }
+        for r in 0..n {
+            let i = r as usize;
+            if fallen[i].is_some() {
+                continue;
+            }
+            let Some(p) = w.pose(r) else { continue };
+            if diag {
+                trail[i][(k % 60) as usize] = (p.pos[2] as f32, w.vel(r).map_or(0.0, |v| v.lin[2]));
+            }
+            if p.pos[2] < bottom {
+                fallen[i] = Some(s);
+                if diag {
+                    let seq: Vec<String> = (0..10).map(|j| trail[i][((k + 1 + j * 6) % 60) as usize]).map(|(z, vz)| format!("{z:.0}/{vz:.0}")).collect();
+                    eprintln!("    card {r} left the world at {s:.2} s over ({:.0}, {:.0}), the {}: z/vz over its last 0.5 s: {}", p.pos[0], p.pos[1], (sc.region)(p.pos), seq.join(" "));
+                }
+            }
+        }
         if diag && k % 120 == 107 {
             before = (0..n).map(|r| w.pose(r).map_or([0.0; 3], |p| p.pos)).collect();
         }
@@ -271,6 +314,12 @@ fn world_only(sc: Scene, label: &str) {
             );
             (wake_ns, sleep_ns) = (0, 0);
             if diag {
+                if let Some(c) = w.census() {
+                    let f = |w: lince_dynamics::engine::ContactWork| format!("{} pairs, {} tests, {} touching, {} points", w.pairs, w.tests, w.touching, w.points);
+                    eprintln!("    narrow phase: cards {}; boxes {}; meshes {}; grids {}", f(c.cards), f(c.boxes), f(c.meshes), f(c.grids));
+                }
+                let l = series.last().copied();
+                eprintln!("    steps in the last interval: mean {:.3} ms, max {:.3} ms; left the world so far: {}", l.map_or(0.0, |e| e.3), l.map_or(0.0, |e| e.4), fallen.iter().flatten().count());
                 diagnose(&w, n, &sc.reach, sleep_test, sc.region);
                 going(&w, n, &before, sc.region);
             }
@@ -291,7 +340,7 @@ fn world_only(sc: Scene, label: &str) {
     let loadavg = std::fs::read_to_string("/proc/loadavg").unwrap_or_default();
     let series_json: Vec<String> = series.iter().map(|e| format!("[{:.2},{},{},{:.3},{:.3},{},{:.1},{},{}]", e.0, e.1, e.2, e.3, e.4, e.5, e.6, e.7, e.8)).collect();
     let summary = format!(
-        "{{{label},\"mode\":\"world\",\"statics\":{statics},\"statics_in_engine\":{run_by_engine},\"mesh_triangles\":{triangles},\"steps\":{steps},\"mean_ms\":{:.4},\"p50_ms\":{:.4},\"p95_ms\":{:.4},\"p99_ms\":{:.4},\"max_ms\":{:.4},\"snapshot_mean_ms\":{:.4},\"merge_mean_ms\":{:.4},\"awake_mean\":{:.1},\"contacts_max\":{contacts_max},\"half_asleep_s\":{half_asleep:.3},\"asleep_95_s\":{most_asleep:.3},\"rest_s\":{rest_s:.3},\"cpu_share_settling\":{:.4},\"cpu_s_to_rest\":{:.3},\"elapsed_s\":{elapsed:.2},\"loadavg_end\":\"{}\",\"series\":[{}]{}}}",
+        "{{{label},\"mode\":\"world\",\"statics\":{statics},\"statics_in_engine\":{run_by_engine},\"mesh_triangles\":{triangles},\"steps\":{steps},\"mean_ms\":{:.4},\"p50_ms\":{:.4},\"p95_ms\":{:.4},\"p99_ms\":{:.4},\"max_ms\":{:.4},\"snapshot_mean_ms\":{:.4},\"merge_mean_ms\":{:.4},\"awake_mean\":{:.1},\"contacts_max\":{contacts_max},\"half_asleep_s\":{half_asleep:.3},\"asleep_95_s\":{most_asleep:.3},\"rest_s\":{rest_s:.3},\"fallen\":{},\"cpu_share_settling\":{:.4},\"cpu_s_to_rest\":{:.3},\"elapsed_s\":{elapsed:.2},\"loadavg_end\":\"{}\",\"series\":[{}]{}}}",
         mean / 1e6,
         quantile(&sorted, 0.5) / 1e6,
         quantile(&sorted, 0.95) / 1e6,
@@ -300,6 +349,7 @@ fn world_only(sc: Scene, label: &str) {
         snap / 1e6,
         merge / 1e6,
         awake_sum as f64 / steps.max(1) as f64,
+        fallen.iter().flatten().count(),
         mean / 1e9 * 120.0,
         sorted.iter().sum::<u64>() as f64 / 1e9,
         loadavg.trim(),
@@ -307,7 +357,7 @@ fn world_only(sc: Scene, label: &str) {
         drag.as_ref().map_or(String::new(), |d| format!(",\"drag\":{}", d.json())),
     );
     eprintln!(
-        "{n} bodies, {statics} static colliders ({triangles} mesh triangles): {steps} steps, step mean {:.3} ms p50 {:.3} p95 {:.3} p99 {:.3} max {:.3}; snapshot {:.4} ms, merge {:.4} ms; awake mean {:.0}; half asleep at {half_asleep:.2} s, 95 % at {most_asleep:.2} s, at rest at {rest_s:.2} s; {:.1} % of a core while settling, {:.2} s of steps to rest",
+        "{n} bodies, {statics} static colliders ({triangles} mesh triangles): {steps} steps, step mean {:.3} ms p50 {:.3} p95 {:.3} p99 {:.3} max {:.3}; snapshot {:.4} ms, merge {:.4} ms; awake mean {:.0}; half asleep at {half_asleep:.2} s, 95 % at {most_asleep:.2} s, at rest at {rest_s:.2} s; {} left the world; {:.1} % of a core while settling, {:.2} s of steps to rest",
         mean / 1e6,
         quantile(&sorted, 0.5) / 1e6,
         quantile(&sorted, 0.95) / 1e6,
@@ -316,6 +366,7 @@ fn world_only(sc: Scene, label: &str) {
         snap / 1e6,
         merge / 1e6,
         awake_sum as f64 / steps.max(1) as f64,
+        fallen.iter().flatten().count(),
         mean / 1e9 * 120.0 * 100.0,
         sorted.iter().sum::<u64>() as f64 / 1e9,
     );

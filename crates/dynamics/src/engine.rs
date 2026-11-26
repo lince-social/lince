@@ -32,6 +32,7 @@ use rp::dynamics::{
 };
 use rp::geometry::{Aabb, BroadPhaseBvh, Collider, ColliderBuilder, ColliderHandle, ColliderSet, HeightFieldFlags, NarrowPhase, SharedShape, SolverFlags, TriMeshFlags};
 use rp::parry::bounding_volume::BoundingVolume;
+use rp::parry::shape::ShapeType;
 use rp::parry::utils::Array2;
 use rp::math::{Pose as RPose, Real, Rotation, Vector};
 use rp::pipeline::{ActiveHooks, PairFilterContext, PhysicsHooks, PhysicsPipeline, QueryFilter};
@@ -76,6 +77,17 @@ const SETTLE_TURN: f64 = 0.26;
 /// jammed pile.
 const MOVING_STEPS: u64 = 12;
 
+/// How far a static height grid may be simplified for contacts by default, units (D-51): the
+/// farthest any of its heights may lie from the coarser surface the cards meet.
+pub const GRID_TOLERANCE: f64 = 2.0;
+/// The canvas plane's ground (D-52) reaches this far from the origin along x and y, units, and
+/// is this deep below z = 0, so nothing falls through it in a step.
+const GROUND_REACH: f64 = 1.0e10;
+const GROUND_DEPTH: f64 = 1_000.0;
+/// A level static box whose top lies this close to the canvas plane is a floor: the ground gives
+/// way to it (D-52), units.
+const FLOOR_GAP: f64 = 2.0;
+
 /// What lone sleep did (D-49): for benches and traces.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LoneSeen {
@@ -91,6 +103,27 @@ pub struct LoneSeen {
     pub wake_ns: u64,
     /// Time tracking still places and putting still bodies to sleep, ns.
     pub sleep_ns: u64,
+}
+
+/// One kind of pair in rapier's narrow phase after a step (for benches): the pairs kept, the
+/// convex tests run for them (one per triangle of a mesh or a grid under the card's box, else
+/// one), the tests that found contact points, and the points.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ContactWork {
+    pub pairs: usize,
+    pub tests: usize,
+    pub touching: usize,
+    pub points: usize,
+}
+
+/// Rapier's narrow phase by what a card touches: another card (or a sleeper's stand-in), a
+/// static box, a static mesh, a height grid.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Census {
+    pub cards: ContactWork,
+    pub boxes: ContactWork,
+    pub meshes: ContactWork,
+    pub grids: ContactWork,
 }
 
 /// Where a body last held still, the step it got there, and the last step its centre left a
@@ -161,6 +194,12 @@ pub struct EngineSettings {
     pub lone_sleep: bool,
     /// With `lone_sleep`: how fast a dynamic body must move to wake the sleepers it reaches.
     pub wake_speed: f64,
+    /// Rapier: how far a static height grid may be simplified for contacts, units (D-51); 0:
+    /// the full grid.
+    pub grid_tolerance: f64,
+    /// Rapier, spatial worlds: the canvas plane z = 0 is the ground, giving way to height grids
+    /// (D-52).
+    pub ground: bool,
 }
 
 impl EngineSettings {
@@ -242,6 +281,13 @@ pub struct Rapier {
     /// Scratch: the boxes moving bodies sweep this step; the bodies to wake or put to sleep.
     swept: Vec<Aabb>,
     touched: Vec<RigidBodyHandle>,
+    /// How far a height grid may be simplified for contacts (D-51).
+    grid_tolerance: f64,
+    /// The canvas plane as ground (D-52): whether there is one, the boxes it is made of, and the
+    /// footprints `[x0, y0, x1, y1]` of the height grids it gives way to.
+    ground: bool,
+    ground_boxes: Vec<ColliderHandle>,
+    footprints: BTreeMap<StaticId, [f64; 4]>,
 }
 
 /// The planar engine, with the row of each slot.
@@ -290,16 +336,21 @@ impl Rapier {
                 (SharedShape::trimesh_with_flags(v, triangles.to_vec(), TriMeshFlags::FIX_INTERNAL_EDGES_TWO_SIDED).ok()?, Pose { scale: 1.0, ..*pose })
             }
             StaticShape::Heights { origin, step, columns, rows, heights } => {
+                // Contacts meet every `s`-th height only, as far as the surface stays within the
+                // tolerance (D-51): each triangle under a card is a contact test.
+                let (nc0, nr0) = (*columns as usize, *rows as usize);
+                let s = grid_stride(nc0, nr0, heights, self.grid_tolerance);
                 // Rapier's grid lies in its x-z plane with heights along y, rows along z, columns
                 // along x, centred on its origin. A quarter turn about x takes its y to our z and
                 // its z to our −y, so its first row is our last (greatest y).
-                let (nc, nr) = (*columns as usize, *rows as usize);
+                let (nc, nr) = ((nc0 - 1) / s + 1, (nr0 - 1) / s + 1);
                 let mut data: Vec<Real> = vec![r(0.0); nc * nr];
                 for i in 0..nr {
                     for c in 0..nc {
-                        data[i + c * nr] = r(f64::from(heights[(nr - 1 - i) * nc + c]));
+                        data[i + c * nr] = r(f64::from(heights[(nr - 1 - i) * s * nc0 + c * s]));
                     }
                 }
+                let step = step * s as f64;
                 let (sx, sy) = (step * (nc - 1) as f64, step * (nr - 1) as f64);
                 let q = std::f32::consts::FRAC_1_SQRT_2;
                 // Cards lying on a grid rocked on the edges between its triangles and never slept
@@ -308,6 +359,32 @@ impl Rapier {
             }
         };
         Some(ColliderBuilder::new(built).position(self.to_engine(&pose)).friction(r(self.friction)).restitution(0.0).user_data(u128::from(u32::MAX)).build())
+    }
+
+    /// The canvas plane's ground rebuilt around the height grids' footprints (D-52): boxes whose
+    /// tops lie at z = 0, covering the plane once except under the grids.
+    fn rebuild_ground(&mut self) {
+        {
+            let Rapier { colliders, islands, bodies, soft, ground_boxes, .. } = self;
+            for h in ground_boxes.drain(..) {
+                colliders.remove(h, islands, bodies, soft, true);
+            }
+        }
+        if !self.ground {
+            return;
+        }
+        let feet: Vec<[f64; 4]> = self.footprints.values().copied().collect();
+        for rect in ground_rects(&feet, GROUND_REACH) {
+            let pose = Pose { pos: [(rect[0] + rect[2]) * 0.5, (rect[1] + rect[3]) * 0.5, -GROUND_DEPTH * 0.5], rot: Pose::IDENTITY_ROT, scale: 1.0 };
+            let co = ColliderBuilder::cuboid(r((rect[2] - rect[0]) * 0.5), r((rect[3] - rect[1]) * 0.5), r(GROUND_DEPTH * 0.5))
+                .position(self.to_engine(&pose))
+                .friction(r(self.friction))
+                .restitution(0.0)
+                .user_data(u128::from(u32::MAX))
+                .build();
+            let h = self.colliders.insert(co);
+            self.ground_boxes.push(h);
+        }
     }
 
     fn to_engine(&self, p: &Pose) -> RPose {
@@ -547,6 +624,85 @@ impl Rapier {
     }
 }
 
+/// The stride at which a height grid is sampled for contacts (D-51): the largest power of two
+/// that divides both sides' cells and leaves every height of the full grid within `tolerance`
+/// units of the coarser surface, whichever diagonal splits its cells; 1 for a tolerance of 0.
+pub fn grid_stride(columns: usize, rows: usize, heights: &[f32], tolerance: f64) -> usize {
+    let mut best = 1;
+    let mut s = 2;
+    while tolerance > 0.0 && columns >= 2 && rows >= 2 && (columns - 1).is_multiple_of(s) && (rows - 1).is_multiple_of(s) && grid_error(columns, rows, heights, s) <= tolerance {
+        best = s;
+        s *= 2;
+    }
+    best
+}
+
+/// The farthest any height of a grid lies from the surface through every `s`-th height (either
+/// diagonal of its cells), units. `s` divides both sides' cells.
+fn grid_error(columns: usize, rows: usize, heights: &[f32], s: usize) -> f64 {
+    let h = |i: usize, j: usize| f64::from(heights[j * columns + i]);
+    let mut worst = 0.0f64;
+    for j0 in (0..rows - 1).step_by(s) {
+        for i0 in (0..columns - 1).step_by(s) {
+            let (i1, j1) = (i0 + s, j0 + s);
+            let (h00, h10, h01, h11) = (h(i0, j0), h(i1, j0), h(i0, j1), h(i1, j1));
+            for j in j0..=j1 {
+                for i in i0..=i1 {
+                    let (fx, fy) = ((i - i0) as f64 / s as f64, (j - j0) as f64 / s as f64);
+                    let a = if fx >= fy { h00 + fx * (h10 - h00) + fy * (h11 - h10) } else { h00 + fy * (h01 - h00) + fx * (h11 - h01) };
+                    let b = if fx + fy <= 1.0 { h00 + fx * (h10 - h00) + fy * (h01 - h00) } else { h11 + (1.0 - fx) * (h01 - h11) + (1.0 - fy) * (h10 - h11) };
+                    let v = h(i, j);
+                    worst = worst.max((a - v).abs()).max((b - v).abs());
+                }
+            }
+        }
+    }
+    worst
+}
+
+/// Rectangles `[x0, y0, x1, y1]` covering the square of half-side `reach` once, except the
+/// footprints (D-52): vertical slabs between the footprints' edges, each cut where footprints
+/// cover it, neighbouring slabs cut alike merged.
+pub fn ground_rects(footprints: &[[f64; 4]], reach: f64) -> Vec<[f64; 4]> {
+    let mut xs: Vec<f64> = vec![-reach, reach];
+    for f in footprints {
+        xs.push(f[0].clamp(-reach, reach));
+        xs.push(f[2].clamp(-reach, reach));
+    }
+    xs.sort_by(f64::total_cmp);
+    xs.dedup();
+    let mut out = Vec::new();
+    // The slab run being built: where it starts, and its free intervals along y.
+    let mut run: Option<(f64, Vec<(f64, f64)>)> = None;
+    for w in xs.windows(2) {
+        let (xa, xb) = (w[0], w[1]);
+        let mut cover: Vec<(f64, f64)> = footprints.iter().filter(|f| f[0] <= xa && f[2] >= xb).map(|f| (f[1].max(-reach), f[3].min(reach))).filter(|c| c.1 > c.0).collect();
+        cover.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut free = Vec::new();
+        let mut y = -reach;
+        for (a, b) in cover {
+            if a > y {
+                free.push((y, a));
+            }
+            y = y.max(b);
+        }
+        if y < reach {
+            free.push((y, reach));
+        }
+        if run.as_ref().is_some_and(|r| r.1 == free) {
+            continue;
+        }
+        if let Some((x0, intervals)) = run.take() {
+            out.extend(intervals.into_iter().map(|(a, b)| [x0, a, xa, b]));
+        }
+        run = Some((xa, free));
+    }
+    if let Some((x0, intervals)) = run {
+        out.extend(intervals.into_iter().map(|(a, b)| [x0, a, reach, b]));
+    }
+    out
+}
+
 impl Engine {
     pub fn new(s: &EngineSettings) -> Engine {
         if s.planar() {
@@ -555,7 +711,7 @@ impl Engine {
             return Engine::Planar(Box::new(Planar { plane, rows: Vec::new() }));
         }
         let params = IntegrationParameters { dt: r(DT), length_unit: r(LENGTH_UNIT), num_solver_iterations: s.iterations.max(1) as usize, ..IntegrationParameters::default() };
-        Engine::Rapier(Box::new(Rapier {
+        let mut e = Box::new(Rapier {
             params,
             pipeline: PhysicsPipeline::new(),
             islands: IslandManager::new(),
@@ -579,7 +735,13 @@ impl Engine {
             seen: LoneSeen::default(),
             swept: Vec::new(),
             touched: Vec::new(),
-        }))
+            grid_tolerance: s.grid_tolerance,
+            ground: s.ground,
+            ground_boxes: Vec::new(),
+            footprints: BTreeMap::new(),
+        });
+        e.rebuild_ground();
+        Engine::Rapier(e)
     }
 
     /// Sets, replaces or (with `None`) removes a static collider. Only rapier runs them: the
@@ -593,6 +755,24 @@ impl Engine {
         if let Some(c) = shape.and_then(|s| e.static_collider(s)) {
             let h = e.colliders.insert(c);
             e.statics.insert(id, h);
+        }
+        // The ground gives way to height grids, and to level boxes whose top lies on it (a room's
+        // floor), which would only double its contacts (D-52).
+        let footprint = match shape {
+            _ if !e.statics.contains_key(&id) => None,
+            Some(StaticShape::Heights { origin, step, columns, rows, .. }) => Some([origin[0], origin[1], origin[0] + step * f64::from(columns - 1), origin[1] + step * f64::from(rows - 1)]),
+            Some(StaticShape::Box { centre, rot, half }) if rot[3].abs() >= 1.0 - 1e-6 && (centre[2] + f64::from(half[2])).abs() <= FLOOR_GAP => {
+                let (hx, hy) = (f64::from(half[0]), f64::from(half[1]));
+                Some([centre[0] - hx, centre[1] - hy, centre[0] + hx, centre[1] + hy])
+            }
+            _ => None,
+        };
+        let changed = match footprint {
+            Some(f) => e.footprints.insert(id, f) != Some(f),
+            None => e.footprints.remove(&id).is_some(),
+        };
+        if changed && e.ground {
+            e.rebuild_ground();
         }
     }
 
@@ -1059,6 +1239,30 @@ impl Engine {
         }
     }
 
+    /// Rapier's narrow phase by what a card touches (O(pairs + tests): for benches; the planar
+    /// engine: none).
+    pub fn census(&self) -> Option<Census> {
+        let Engine::Rapier(e) = self else { return None };
+        let mut c = Census::default();
+        for pair in e.narrow.contact_pairs() {
+            let (Some(c1), Some(c2)) = (e.colliders.get(pair.collider1), e.colliders.get(pair.collider2)) else { continue };
+            // A static collider has no body; a card's (or a sleeper's stand-in's) has one.
+            let fixed = if c1.parent().is_none() { Some(c1) } else if c2.parent().is_none() { Some(c2) } else { None };
+            let w = match fixed.map(|co| co.shape().shape_type()) {
+                None => &mut c.cards,
+                Some(ShapeType::TriMesh) => &mut c.meshes,
+                Some(ShapeType::HeightField) => &mut c.grids,
+                Some(_) => &mut c.boxes,
+            };
+            let m = pair.manifolds();
+            w.pairs += 1;
+            w.tests += m.len();
+            w.touching += m.iter().filter(|m| !m.points.is_empty()).count();
+            w.points += m.iter().map(|m| m.points.len()).sum::<usize>();
+        }
+        Some(c)
+    }
+
     /// What the planar engine's last step saw (rapier: none).
     pub fn seen(&self) -> Option<crate::plane::Seen> {
         match self {
@@ -1121,8 +1325,48 @@ impl Engine {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_grid_is_sampled_as_coarsely_as_its_tolerance_allows() {
+        let flat = vec![5.0f32; 65 * 65];
+        assert_eq!(grid_stride(65, 65, &flat, 2.0), 64, "a flat grid: its corners");
+        assert_eq!(grid_stride(65, 65, &flat, 0.0), 1, "no tolerance: the full grid");
+        // A bump of 10 at one height: no coarser grid keeps it within 2 units.
+        let mut bump = flat.clone();
+        bump[32 * 65 + 33] = 15.0;
+        assert_eq!(grid_stride(65, 65, &bump, 2.0), 1);
+        assert_eq!(grid_stride(65, 65, &bump, 20.0), 64);
+        // A plane is exact at any stride; a grid whose cells do not halve keeps its own.
+        let slope: Vec<f32> = (0..9).flat_map(|j| (0..9).map(move |i| (3 * i + 2 * j) as f32)).collect();
+        assert_eq!(grid_stride(9, 9, &slope, 0.1), 8);
+        assert_eq!(grid_stride(10, 10, &vec![0.0; 100], 2.0), 1);
+    }
+
+    #[test]
+    fn the_ground_covers_the_plane_once_except_under_the_grids() {
+        let reach = 10_000.0;
+        assert_eq!(ground_rects(&[], reach), vec![[-reach, -reach, reach, reach]]);
+        // Two grids side by side and one apart: no rectangle meets a footprint, and together
+        // with the footprints they cover the square's area exactly once.
+        let feet = [[0.0, 0.0, 512.0, 512.0], [512.0, 0.0, 1_024.0, 512.0], [-2_000.0, 3_000.0, -1_000.0, 3_512.0]];
+        let rects = ground_rects(&feet, reach);
+        let area = |r: &[f64; 4]| (r[2] - r[0]) * (r[3] - r[1]);
+        let overlap = |a: &[f64; 4], b: &[f64; 4]| (a[2].min(b[2]) - a[0].max(b[0])).max(0.0) * (a[3].min(b[3]) - a[1].max(b[1])).max(0.0);
+        for (i, r) in rects.iter().enumerate() {
+            assert!(r[2] > r[0] && r[3] > r[1], "{r:?}");
+            for f in &feet {
+                assert_eq!(overlap(r, f), 0.0, "{r:?} meets {f:?}");
+            }
+            for q in &rects[i + 1..] {
+                assert_eq!(overlap(r, q), 0.0, "{r:?} meets {q:?}");
+            }
+        }
+        let total: f64 = rects.iter().map(area).sum::<f64>() + feet.iter().map(area).sum::<f64>();
+        assert!((total - 4.0 * reach * reach).abs() < 1e-3, "{total}");
+        assert!(rects.len() <= 7, "slabs cut alike merge: {}", rects.len());
+    }
+
     fn settings() -> EngineSettings {
-        EngineSettings { spatial: false, rotation: false, slab: 16.0, damping: 4.0, sleep_speed: 2.0, iterations: 4, gravity: [0.0; 3], friction: FRICTION, lone_sleep: false, wake_speed: LONE_WAKE_SPEED }
+        EngineSettings { spatial: false, rotation: false, slab: 16.0, damping: 4.0, sleep_speed: 2.0, iterations: 4, gravity: [0.0; 3], friction: FRICTION, lone_sleep: false, wake_speed: LONE_WAKE_SPEED, grid_tolerance: GRID_TOLERANCE, ground: false }
     }
 
     #[test]

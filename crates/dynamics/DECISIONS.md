@@ -361,6 +361,55 @@ something that stands in until a later step.
   a collider removed and inserted per step of growth, about 100 steps per card opened — rapier
   runs only spatial worlds and flat worlds whose cards turn.
 
+## Engines (round 6)
+
+- **D-51 — A height grid is met at the coarsest resolution that stays within 2 units of it**
+  (deviation from `02e` §11.2, "Part 12 uses the same `HeightGrid` as a collision height
+  field"; measured). In the product's room (`dynamics-rooms`: the H2 fixture's colliders as the
+  Stage sends them) the 25 terrain tiles, 65 × 65 heights 8 units apart, cost more than
+  everything else together: rapier tests a card against every triangle under its box, one
+  convex test and one manifold each, and at the landing of 500 cards it ran 311,968 such tests
+  against the grids and kept 107,696 contact points from them, against 3,889 points between
+  cards, 285 with boxes and 661 with the models' meshes (24,324 tests); steps reached hundreds of
+  milliseconds (`World::census`, `dynamics-rooms --diag`, exploratory). A card is 160–320 units
+  across and its slab 16 deep: contacts do not need the drawing's 8-unit cells. Now a grid is
+  met at every *s*-th height, *s* the largest power of two that divides both sides' cells and
+  leaves every height of the full grid within `Tuning::grid_tolerance` (2 units) of the coarser
+  surface, whichever diagonal splits its cells (`engine::grid_stride`). H2's steepest tiles take
+  *s* = 4 (17 × 17 heights, 32-unit cells, 1.2 units off at most), flatter ones coarser, flat
+  ones their four corners; the same landing ran 19,714 grid tests and kept 8,485 points.
+  Neighbouring tiles met at different strides meet with a step of at most the tolerance at their
+  shared edge. The wire's `Heights` stay the tile's full grid: the resolution contacts need is
+  this crate's choice, not the sender's. A tolerance of 0 restores the full grid.
+
+- **D-52 — Spatial worlds stand on the canvas plane, which gives way to height grids** (gap).
+  `01`: "a canvas is an unbounded 2D plane that is also the ground plane of a 3D world"; World's
+  colliders always carry that ground (`Colliders::ground`, the canvas plane lifted by the
+  terrain's effects; the records' colliders are built with `Some(field)`), but the Stage sends
+  Dynamics only the terrain tiles resident for the camera, and nothing for the plane. In the
+  H2 room 34 of 500 cards slid off the terrain block's edges or into the gap between the room
+  and the hills and fell for ever (at the 19,600 units/s that damping 0.5 leaves under gravity):
+  the world never rested and its thread never parked — round 5's "they never fully rest". Now
+  the engine of every spatial world holds the plane z = 0 itself: boxes 1,000 deep (nothing
+  crosses them in a step) reaching 10¹⁰ units along x and y, covering the plane once except the
+  footprints of the height grids it holds (`engine::ground_rects`: slabs between the footprints'
+  edges, cut where footprints cover them, neighbours cut alike merged), rebuilt when a grid comes
+  or goes. Over a grid, the grid holds the cards, also where it lies below the plane (H2's valley
+  reaches −35). The ground also gives way to a level static box whose top lies within 2 units of
+  the plane — a room's floor — whose contacts would only double the ground's (in the bench's
+  room, 1,350 box pairs instead of 695 at the landing of 2,000 cards). `Tuning::spatial_ground`
+  (on). Flat worlds have no ground (no gravity along z).
+  A grid set under cards lifts the free cards (not held, not pinned) whose centre lies below its
+  surface plus half a slab onto it, at rest and awake: a card that fell to the plane before its
+  tile came would otherwise stay buried in the hill, where a grid meets nothing (parry tests
+  only the triangles whose boxes meet the card's); the same lifts cards when a field change
+  raises the ground under them (lowered ground wakes them, D-35, and they fall onto it).
+  The sender (the 3D workstream, agreed 26 November): the tiles a card rests on must stay while
+  it rests there, whatever the camera looks at — until now a tile the camera left was removed
+  after 2 s. World sends every tile of the field, built on its workers, kept by key whatever the
+  render tiles do, nearest the cards first; and model meshes at the coarsest detail level within
+  2 units, instead of level 0.
+
 ## Batches
 
 - **D-26 — A batch is settled in a scratch world** (gap: `05u` #32 chose "a real settle,

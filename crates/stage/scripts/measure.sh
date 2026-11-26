@@ -33,6 +33,9 @@
 #                                             | programs-fence (DR-60: the frame fence on the timeline
 #                                               against the sync file, FENCE_OLD_BIN before; headless
 #                                               and nested, as lince-next runs)
+#                                             | programs-held (DR-61: a buffer not ready at its commit
+#                                               looked at again by the latch, HELD_OLD_BIN before;
+#                                               wake-ups per program frame, headless and nested)
 #                                             | programs-prof (one program window, canvas idle: the
 #                                               Stage CPU per program frame, and a perf profile with
 #                                               PERF=<perf binary>)
@@ -336,14 +339,28 @@ for rep in 1 2 3; do
       # with LINCE_STAGE_FENCE_WATCH=sync-file (one binary's split). The Stage CPU per program
       # frame and the submit-to-complete time by summarize.py, the wake-ups by wakes.py; system
       # calls per frame by syscalls.sh, outside the lock (strace gives counts, not times).
+      # FENCE_NEW_BIN: the binary after, when another batch of the same hold measures BIN.
       old=${FENCE_OLD_BIN:?FENCE_OLD_BIN: the binary before}
+      new=${FENCE_NEW_BIN:-$bin}
       pe=(program --seconds 10 --one-output --lean)
       bin=$old wrun "pe-old-$rep" "${pe[@]}"
-      wrun "pe-new-$rep" "${pe[@]}"
-      LINCE_STAGE_FENCE_WATCH=sync-file wrun "pe-file-$rep" "${pe[@]}"
+      bin=$new wrun "pe-new-$rep" "${pe[@]}"
+      bin=$new LINCE_STAGE_FENCE_WATCH=sync-file wrun "pe-file-$rep" "${pe[@]}"
       bin=$old wrun_nested "pe-old-nested-$rep" "${pe[@]}" --program-callback-commit
-      wrun_nested "pe-new-nested-$rep" "${pe[@]}" --program-callback-commit
-      LINCE_STAGE_FENCE_WATCH=sync-file wrun_nested "pe-file-nested-$rep" "${pe[@]}" --program-callback-commit
+      bin=$new wrun_nested "pe-new-nested-$rep" "${pe[@]}" --program-callback-commit
+      bin=$new LINCE_STAGE_FENCE_WATCH=sync-file wrun_nested "pe-file-nested-$rep" "${pe[@]}" --program-callback-commit
+      ;;
+    programs-held)
+      # A program buffer not ready at its commit is looked at again by the next latch (render's
+      # DR-61), HELD_OLD_BIN before: wake-ups by cause per program frame (wakes.py) and the Stage
+      # CPU per program frame, a program at its own pace with a callback-only commit after each
+      # buffer, as lince-next runs (--lean), nested and headless.
+      old=${HELD_OLD_BIN:?HELD_OLD_BIN: the binary before}
+      ph=(program --seconds 10 --one-output --program-callback-commit --lean)
+      bin=$old wrun_nested "ph-old-nested-$rep" "${ph[@]}"
+      wrun_nested "ph-new-nested-$rep" "${ph[@]}"
+      bin=$old wrun "ph-old-$rep" "${ph[@]}"
+      wrun "ph-new-$rep" "${ph[@]}"
       ;;
     programs-prof)
       # Where a program-only frame's Stage CPU goes (render's queue, item 3): one 480x270 program at

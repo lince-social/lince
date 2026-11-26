@@ -708,6 +708,13 @@ fn callbacks_at_flip() -> bool {
     *FLIP.get_or_init(|| std::env::var("LINCE_STAGE_FRAME_CALLBACKS").is_ok_and(|v| v == "flip"))
 }
 
+/// Whether programs' frame callbacks are answered at the phase of the output's frames (render's
+/// DR-62); `LINCE_STAGE_CALLBACK_PHASE=late` restores the late latch of a quiet arm.
+pub(crate) fn callbacks_at_frames_phase() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LINCE_STAGE_CALLBACK_PHASE").map_or(true, |v| v != "late"))
+}
+
 fn fence_signalled(fd: &OwnedFd) -> bool {
     use rustix::event::{PollFd, PollFlags, poll};
     let mut fds = [PollFd::new(fd, PollFlags::IN)];
@@ -2166,9 +2173,20 @@ impl<H: Host> Stage<H> {
 
     pub(crate) fn surfaces_want_frame(&self, o: usize) -> bool {
         // Pictures on their way, and captures due, ride on this output's frames.
-        if self.surfaces.images.wants_frame(o) || self.surfaces.captures.wants_frame(o) {
-            return true;
-        }
+        self.surfaces.images.wants_frame(o) || self.surfaces.captures.wants_frame(o) || self.program_callbacks_owed(o)
+    }
+
+    /// A program waits for its next frame on output `o`: a frame callback owed to a surface shown
+    /// there, or a commit waiting for the latch (render's DR-62). Its arm takes the class of the
+    /// output's frames, so its callbacks come at one phase every refresh and a buffer drawn on one
+    /// makes the next latch. `LINCE_STAGE_CALLBACK_PHASE=late` restores the rule before (a quiet
+    /// arm's class: Partial's late latch) for before-and-after runs.
+    pub(crate) fn program_frame_due(&self, o: usize) -> bool {
+        callbacks_at_frames_phase() && (!self.surfaces.to_latch.is_empty() || self.program_callbacks_owed(o))
+    }
+
+    /// A frame callback is owed to a program surface shown on output `o`.
+    pub(crate) fn program_callbacks_owed(&self, o: usize) -> bool {
         if self.surfaces.owing.is_empty() {
             return false;
         }

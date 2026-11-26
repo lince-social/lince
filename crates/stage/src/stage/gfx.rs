@@ -22,6 +22,23 @@ pub(crate) struct VulkanGfx {
     pub gpu: Gpu,
 }
 
+/// Simulated GPU times of the null backend's frames (tests of the clock against a slow or late
+/// GPU): the script's times in order, then `steady` for every later frame; 0 completes a frame at
+/// once, as before. A frame with a time completes when a timer fires, which stands in for its
+/// sync file (render's DR-62's test).
+#[derive(Debug, Default)]
+pub(crate) struct NullGpu {
+    pub script: std::collections::VecDeque<u64>,
+    pub steady: u64,
+}
+
+impl NullGpu {
+    /// The GPU time of the next frame, ns.
+    pub fn next(&mut self) -> u64 {
+        self.script.pop_front().unwrap_or(self.steady)
+    }
+}
+
 /// No GPU: plain memory and a frame counter.
 pub(crate) struct NullGfx {
     /// Arena blocks, by block number.
@@ -34,6 +51,8 @@ pub(crate) struct NullGfx {
     pub sink: VecSink,
     /// Texture ids handed out so far (no textures exist: surfaces are tested for their logic).
     pub next_tex: u32,
+    /// Simulated GPU times (tests).
+    pub gpu: NullGpu,
 }
 
 pub(crate) enum Gfx {

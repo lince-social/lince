@@ -3159,6 +3159,62 @@ differently from what it says; **interim** something that stands in until a late
     before its latch releases its buffer and lets its fence go. The surfaces, explicit-sync, FIFO,
     plane and callback suites are unchanged.
 
+- **DR-62 — A program pacing on its frame callbacks is answered at the phase of the output's
+  frames, every refresh** (the coordinator's top item after DR-61: the Program's park-mode table
+  found Firefox `--kiosk` inside lince-next locked at 30 Hz for a whole run; refines DR-37, DR-52,
+  DR-55 and DR-61).
+  - **What happened** (fast-r8, nested 1920 × 1052 at 60 Hz, run 1 of `firefox-lince-fs`;
+    `programs-timeline.py target/next-runs/r8-firefox2 firefox-lince-fs-1` and the video surface's
+    trace). Firefox commits each buffer without a callback, then a callback-only commit. After a
+    late start (two GpuLate frames), its callbacks came in pairs 33.3 ms apart. One was answered with
+    the frame that latched its buffer, at the full frame's latch (about T − 9.3 ms: FullFlat's lead
+    with the GPU at its low clock). The other came from its callback-only commit and was answered by
+    a quiet arm at T − 2 ms: an arm with no damage has class Partial in `arm_ctx`, so its lead was
+    Partial's. The first callback arrived 8 ms after Firefox's last draw, and Firefox skipped it every
+    time. It drew 1.2–2 ms after the second, which came after the next frame latch, so the buffer made
+    only the latch after it: 28.8 vblanks a second without a Stage frame, 31 buffers a second, 48 %
+    of the video dropped, a GPU p50 of 4.1 ms against 2.1 in the runs that stayed at 60. Nothing pulled
+    the callbacks back to one phase: the frames' lead stayed high with the slow GPU's tail, and the
+    quiet arms kept Partial's.
+  - **Now.** (1) When a program waits for its next frame on an output — a frame callback owed to a
+    surface shown there, or a commit waiting for the latch (`Stage::program_frame_due`) — the arm
+    takes at least the class of the output's last frame (`arm_ctx`). Callbacks then come at one
+    phase every refresh, whether or not a frame is composed, a period apart, and a buffer drawn on
+    one makes the next latch. This also gives a full-screen buffer held for the latch (DR-61: no
+    damage until the latch finds it ready) the full frame's lead, where Partial's would have
+    composed it late. (2) On a host that shows a frame at once when idle (the nested host, D-48),
+    an idle output is not composed at once before the vblank whose latch last answered programs'
+    callbacks (`ArmCtx::paced_until`). A program drawing on that callback draws for the latch after
+    it; composing its buffer at once answered its next callback a millisecond after its draw, which a
+    client like Firefox skips. `LINCE_STAGE_CALLBACK_PHASE=late` restores the rules before, for
+    before-and-after runs.
+  - **What it costs.** A frame of small damage armed while a program's callback is owed latches at
+    the full frame's lead, a few ms earlier than it needed (its own class still feeds the estimates).
+    An idle nested output that gets new damage within the lead before an answered vblank composes at
+    that vblank's next latch instead of at once.
+  - **Reproduced on the null host** (`pacing_null`). The real Stage loop runs on the null host
+    showing frames at once while idle (the nested host's way), with a full-screen window and
+    simulated GPU times (`Stage::simulate_gpu_ns`: a timer stands in for each frame's sync file;
+    7.5 ms a frame puts the full frame's lead near 9 ms). The client draws Firefox's way 1.6 ms after
+    a done, and its buffer is ready 1.5 ms after its commit. With the rules before
+    (`LINCE_STAGE_CALLBACK_PHASE=late`), every case locked at 26–31 buffers a second in all three
+    runs, in two ways:
+    - A client that skips one callback, then draws on every done: each buffer was held for the latch
+      (DR-61) with no damage, so its arm took Partial's lead. Its frame was composed about 4.5 ms
+      before the vblank with 7.5 ms of GPU work, came in late, and flipped a vblank later. Every frame
+      was late, one in two vblanks. So DR-61 alone (a0be67e7) composes a full-screen held buffer
+      late; DR-62's class rule fixes it.
+    - A Firefox-like client that skips callbacks less than 10 ms after its draw: the nested host's
+      at-once frame took its buffer and answered its next callback 2.4 ms after its draw. It
+      skipped that callback, and the callback after came a vblank later.
+    With DR-62 all four cases keep 57–60 buffers a second: the two above, two late frames (25 ms) at
+    the start, and buffers ready at their commit.
+  - Tests: `pacing_null`'s four cases, each the best of three runs: the test runs at the guards' idle
+    priority, and another workstream's load can stall its Stage for a hundred milliseconds, which a
+    trace shows as a flip handled that late. Also the unit tests and every null suite (callbacks,
+    callback spin, FIFO, planes, ready, surfaces), and the GPU suites on the GPU with the hang
+    watcher.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

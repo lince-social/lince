@@ -117,6 +117,15 @@ pub(super) fn damage_edges_in(shell: &Shell, outputs: &mut [OutputState], row: R
     }
 }
 
+/// A timer that becomes readable `ns` from now: a simulated frame's stand-in for its sync file.
+fn simulated_fence(ns: u64) -> Option<std::os::fd::OwnedFd> {
+    use rustix::time::{Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec, timerfd_create, timerfd_settime};
+    let fd = timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC).ok()?;
+    let value = Timespec { tv_sec: (ns / 1_000_000_000) as i64, tv_nsec: (ns % 1_000_000_000) as i64 };
+    timerfd_settime(&fd, TimerfdTimerFlags::empty(), &Itimerspec { it_interval: Timespec { tv_sec: 0, tv_nsec: 0 }, it_value: value }).ok()?;
+    Some(fd)
+}
+
 /// Whether one-surface frames go through recorded command buffers (render's DR-58).
 /// `LINCE_STAGE_FAST_PATH=off` records every frame (before-and-after runs, tests).
 fn fast_path() -> bool {
@@ -1620,7 +1629,25 @@ impl<H: Host> Stage<H> {
         }
         null.last_submitted = serial;
         let staging_bytes = null.sink.0.len() as u64;
-        Ok(Recorded { submitted: Submitted { serial, slot: 0, fence: FrameFence::Done, present_wait: None, staging_bytes }, region, commands: total_cmds, prims: total_prims, t_recorded: now_ns() })
+        // A simulated GPU time (tests): the frame completes when a timer fires, as a sync file would
+        // become readable, in a slot of its own while others are in flight.
+        let (slot, fence) = match null.gpu.next() {
+            0 => (0, FrameFence::Done),
+            ns => match simulated_fence(ns) {
+                Some(fd) => ((serial % crate::gpu::frame::FRAME_SLOTS as u64) as usize, FrameFence::SyncFile(fd)),
+                None => (0, FrameFence::Done),
+            },
+        };
+        Ok(Recorded { submitted: Submitted { serial, slot, fence, present_wait: None, staging_bytes }, region, commands: total_cmds, prims: total_prims, t_recorded: now_ns() })
+    }
+
+    /// The null backend's frames take these GPU times from now on (ns): `script` in order, then
+    /// `steady` for every later frame; 0 completes a frame at once. Tests of the frame clock against
+    /// a slow or late GPU; ignored with a device.
+    pub fn simulate_gpu_ns(&mut self, script: &[u64], steady: u64) {
+        if let Gfx::Null(null) = &mut self.gfx {
+            null.gpu = super::gfx::NullGpu { script: script.iter().copied().collect(), steady };
+        }
     }
 
     /// Steps 9–11: stage, record, submit.

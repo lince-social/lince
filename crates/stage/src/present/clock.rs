@@ -257,6 +257,10 @@ pub struct ArmCtx {
     pub other_outputs_cpu: u32,
     /// When the GPU queue is predicted to be free.
     pub gpu_free_at: Ns,
+    /// The vblank whose latch last answered programs' frame callbacks: a program pacing on them
+    /// draws for the latch after it, so until that vblank an idle output is not composed at once
+    /// on a host that shows frames at once (render's DR-62). 0: none.
+    pub paced_until: Ns,
 }
 
 /// Frame clock of one output.
@@ -374,7 +378,7 @@ impl FrameClock {
     /// Arms an idle output: at the late latch, or at once on a host that shows a frame as
     /// soon as it gets one (the target is still the vblank the frame is expected at).
     fn arm_from_idle(&mut self, ctx: &ArmCtx) -> TimerAction {
-        if self.at_once_when_idle && self.phase_known {
+        if self.at_once_when_idle && self.phase_known && ctx.now >= ctx.paced_until {
             let (_, target) = self.pick(ctx, 0);
             self.state = ClockState::Armed { latch: ctx.now, target, class: ctx.class };
             return TimerAction::Set(ctx.now);
@@ -601,7 +605,7 @@ mod tests {
     const MS: u64 = NS_PER_MS;
 
     fn ctx(now: Ns, class: FrameClass) -> ArmCtx {
-        ArmCtx { now, class, governor_predicted: 0, other_outputs_cpu: 0, gpu_free_at: 0 }
+        ArmCtx { now, class, governor_predicted: 0, other_outputs_cpu: 0, gpu_free_at: 0, paced_until: 0 }
     }
 
     /// A clock whose lead is exactly `cpu + gpu + 1 ms` for every class.

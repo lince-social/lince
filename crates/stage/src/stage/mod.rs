@@ -539,7 +539,7 @@ impl<H: Host> Stage<H> {
         let (glyph_table, glyph_writer) = lince_wire::PlainTable::new::<GlyphInfo>(GLYPH_CAPACITY);
         let (stage_block, stage_grant) = lince_wire::PlainBlock::new(crate::scene::types::BLOCK_PRIMS);
         let (content_block, content_grant) = lince_wire::PlainBlock::new(crate::scene::types::BLOCK_PRIMS);
-        let gfx = gfx::Gfx::Null(gfx::NullGfx { blocks: vec![stage_block, content_block], tables: [styles_table, font_table, glyph_table], last_submitted: 0, sink: Default::default(), next_tex: 0 });
+        let gfx = gfx::Gfx::Null(gfx::NullGfx { blocks: vec![stage_block, content_block], tables: [styles_table, font_table, glyph_table], last_submitted: 0, sink: Default::default(), next_tex: 0, gpu: Default::default() });
         let grants = ContentGrants { block_index: 1, block: content_grant, styles: styles_writer, font_insts: font_writer, glyph_info: glyph_writer };
         Self::assemble(gfx, host, links, cfg, stats, status, stage_grant, grants)
     }
@@ -870,6 +870,11 @@ impl<H: Host> Stage<H> {
         } else {
             FrameClass::Partial
         };
+        // A program's next frame — a callback owed to it, a buffer waiting for the latch — is armed
+        // with the class of the output's frames, not a quiet arm's: its callbacks come at one phase
+        // every refresh, and a full-screen buffer held for the latch is not composed at Partial's
+        // late latch (render's DR-62).
+        let class = if (class as usize) < (out.last_class as usize) && self.program_frame_due(o) { out.last_class } else { class };
         // The Stage composes one output at a time: allow for the compose of the others that
         // are active. An idle output composes nothing and adds nothing.
         let mut other = 0;
@@ -880,7 +885,8 @@ impl<H: Host> Stage<H> {
         }
         // The GPU-aware latch: a spatial output leads by its governor's prediction.
         let governor_predicted = spatial::gpu_hint_ns(&self.spatial, out);
-        ArmCtx { now, class, governor_predicted, other_outputs_cpu: other, gpu_free_at: self.gpu_queue.free_at }
+        let paced_until = if windows::callbacks_at_frames_phase() { self.callbacks_answered(o) } else { 0 };
+        ArmCtx { now, class, governor_predicted, other_outputs_cpu: other, gpu_free_at: self.gpu_queue.free_at, paced_until }
     }
 
     /// Whether a visible continuous source wants a frame on every vblank of this output.

@@ -8,12 +8,12 @@
 set -u
 out=$1; next=$2; shift 2
 root=/home/user/git/lince-social/lince
-lock=$root/target/.measuring.lock
 tools=$root/.agents/reports/interface-architecture/tools
 mkdir -p "$out"
-while [ -e "$lock" ] && ! grep -qi compositor "$lock"; do sleep 5; done
-echo "workstream=compositor $(date -Iseconds) programs' harness: probe, vkcube, mpv; Niri, lince-next idle and panning" > "$lock"
-trap 'rm -f "$lock"' EXIT
+# The shared helpers: taken once free for 2 minutes since the last release; held at most 20 min
+# (split longer harnesses into holds with --runs and --clients).
+"$tools/take-lock.sh" compositor "programs' harness: $*"
+trap '"$tools/release-lock.sh" compositor' EXIT
 "$tools/wait-quiet.sh" compositor 10 || echo "not quiet within 10 min: measured anyway" >> "$out/notes.txt"
 python3 "$root/crates/stage/scripts/ambient.py" > "$out/ambient-before.json" 2>/dev/null
 nix shell nixpkgs#vulkan-tools nixpkgs#mpv -c python3 "$root/crates/compositor/scripts/programs-harness.py" \

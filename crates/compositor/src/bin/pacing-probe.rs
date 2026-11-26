@@ -5,9 +5,11 @@
 //! two can be compared at the protocol level (HANDOFF §7, the programs' harness).
 //!
 //! ```text
-//! pacing-probe [--seconds S] [--size WxH] [--label NAME]     --size: keep this size whatever
-//!                                                            the compositor configures
+//! pacing-probe [--seconds S] [--size WxH] [--label NAME] [--frames FILE.csv]
 //! ```
+//!
+//! `--size` keeps that size whatever the compositor configures (the same work everywhere);
+//! `--frames` writes every frame's callback, commit and presentation times and vblank counter.
 //!
 //! Shared memory, triple-buffered; each frame rewrites and damages one 64-px band, so the program's
 //! own CPU stays small and what is measured is the compositor's path.
@@ -23,7 +25,8 @@ use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_ba
 const BUFFERS: usize = 3;
 
 struct Frame {
-    /// CLOCK_MONOTONIC of the commit, ns.
+    /// CLOCK_MONOTONIC of the frame callback that let this frame be drawn, and of its commit, ns.
+    callback: u64,
     committed: u64,
     presented: Option<(u64, u64, u32)>,
     discarded: bool,
@@ -39,6 +42,8 @@ struct Probe {
     configured: Option<(u32, i32, i32)>,
     closed: bool,
     frame_due: bool,
+    /// When the last frame callback arrived (CLOCK_MONOTONIC ns).
+    callback_at: u64,
     busy: [bool; BUFFERS],
     frames: Vec<Frame>,
     refresh_ns: u32,
@@ -97,6 +102,7 @@ impl Dispatch<wl_callback::WlCallback, ()> for Probe {
     fn event(p: &mut Self, _: &wl_callback::WlCallback, event: wl_callback::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         if let wl_callback::Event::Done { .. } = event {
             p.frame_due = true;
+            p.callback_at = monotonic_ns();
         }
     }
 }
@@ -155,6 +161,7 @@ fn main() {
     let mut seconds = 10.0f64;
     let (mut w, mut h) = (640i32, 360i32);
     let mut label = String::from("probe");
+    let mut frames_out: Option<String> = None;
     let mut fixed = false;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
@@ -168,6 +175,7 @@ fn main() {
                 }
             }
             "--label" => label = args.next().unwrap_or(label),
+            "--frames" => frames_out = args.next(),
             _ => {}
         }
     }
@@ -236,7 +244,7 @@ fn main() {
             surface.frame(&qh, ());
             presentation.feedback(&surface, &qh, p.frames.len());
             p.busy[b] = true;
-            p.frames.push(Frame { committed: monotonic_ns(), presented: None, discarded: false });
+            p.frames.push(Frame { callback: p.callback_at, committed: monotonic_ns(), presented: None, discarded: false });
             surface.commit();
             n += 1;
         }
@@ -247,6 +255,18 @@ fn main() {
     let end = Instant::now() + Duration::from_millis(300);
     while Instant::now() < end && p.frames.iter().rev().take(3).any(|f| f.presented.is_none() && !f.discarded) {
         let _ = queue.roundtrip(&mut p);
+    }
+    // Every frame, for matching missed refreshes against the compositor's own frames:
+    // callback, commit and presentation times (CLOCK_MONOTONIC ns), the vblank counter, discarded.
+    if let Some(path) = &frames_out {
+        let mut csv = String::from("callback_ns,committed_ns,presented_ns,seq,discarded\n");
+        for f in &p.frames {
+            let (t, seq) = f.presented.map_or((0, 0), |(t, s, _)| (t, s));
+            csv.push_str(&format!("{},{},{},{},{}\n", f.callback, f.committed, t, seq, u8::from(f.discarded)));
+        }
+        if let Err(e) = std::fs::write(path, csv) {
+            eprintln!("pacing-probe: {path}: {e}");
+        }
     }
     let refresh = if p.refresh_ns > 0 { f64::from(p.refresh_ns) } else { 16_666_667.0 };
     let presented: Vec<(u64, u64, u64, u32)> = p.frames.iter().filter_map(|f| f.presented.map(|(t, s, fl)| (f.committed, t, s, fl))).collect();

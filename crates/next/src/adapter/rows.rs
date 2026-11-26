@@ -80,6 +80,8 @@ pub fn date(days: i32) -> String {
 
 /// The calendar's `source_record`: the Record a forecast came from, as Content's id.
 static SOURCE_RECORD: LazyLock<Option<FieldId>> = LazyLock::new(|| fields::id("source_record"));
+/// The ontology's lists of Records as Content's ids: a concept's `parents` and `linguas`.
+static ID_LISTS: LazyLock<[Option<FieldId>; 2]> = LazyLock::new(|| [fields::id("parents"), fields::id("linguas")]);
 
 /// A JSON value of `field` as Content's value. Dates become day counts; a quantity given as text
 /// (an exact decimal) a number; links the Record ids of their other ends, once each; a source
@@ -97,6 +99,16 @@ pub fn value(field: FieldId, v: &serde_json::Value, interner: &mut Interner) -> 
         J::String(s) if field == fields::QUANTITY => s.parse::<f64>().map_or_else(|_| Value::Text(Arc::from(s.as_str())), Value::Float),
         J::String(s) if Some(field) == *SOURCE_RECORD => Value::Ids(Arc::from([interner.id(s)])),
         J::String(s) => Value::Text(Arc::from(s.as_str())),
+        J::Array(items) if ID_LISTS.contains(&Some(field)) => {
+            let mut ids: Vec<RecordId> = Vec::with_capacity(items.len());
+            for uid in items.iter().filter_map(J::as_str) {
+                let id = interner.id(uid);
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
+            }
+            Value::Ids(Arc::from(ids))
+        }
         J::Array(items) if field == fields::LINKS => {
             let mut ids: Vec<RecordId> = Vec::with_capacity(items.len());
             for item in items {
@@ -147,6 +159,17 @@ mod tests {
             assert_eq!(days(&date(d)), Some(d), "{}", date(d));
         }
         assert_eq!(date(20_781), "2026-11-24");
+    }
+
+    #[test]
+    fn a_concepts_parents_and_linguas_are_record_ids() {
+        let mut interner = Interner::default();
+        let parents = fields::id("parents").expect("parents");
+        let got = value(parents, &serde_json::json!(["c_a", "c_b", "c_a"]), &mut interner);
+        let (a, b) = (interner.id("c_a"), interner.id("c_b"));
+        assert_eq!(got, Value::Ids(Arc::from([a, b])));
+        let linguas = fields::id("linguas").expect("linguas");
+        assert_eq!(value(linguas, &serde_json::json!([]), &mut interner), Value::Ids(Arc::from([])));
     }
 
     #[test]

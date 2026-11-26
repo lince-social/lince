@@ -7,7 +7,7 @@
 use crate::bus::FieldId;
 
 /// Every known field: its id and the name today's rows use.
-pub const FIELDS: [(FieldId, &str); 35] = [
+pub const FIELDS: [(FieldId, &str); 54] = [
     (1, "head"),
     (2, "body"),
     (3, "quantity"),
@@ -46,6 +46,30 @@ pub const FIELDS: [(FieldId, &str); 35] = [
     (33, "source_record"),
     (34, "author_name"),
     (35, "message_state"),
+    // The ontology's rows (Boards' commit 4cdb1239): Linguas, concepts, terms (agreed with `main`
+    // as the same one-off exception as 18–35, 26 November).
+    (36, "visibility"),
+    (37, "concept_count"),
+    (38, "organ_count"),
+    (39, "permanent"),
+    (40, "parents"),
+    (41, "linguas"),
+    (42, "language"),
+    (43, "preferred"),
+    (44, "personal"),
+    // A concept's definition versions.
+    (45, "definition"),
+    // Sand packages, as the Organ's component library reads them (rows also use `name`, `kind`
+    // and `origin`): the catalogue and one package's manifest.
+    (46, "author"),
+    (47, "execution"),
+    (48, "public"),
+    (49, "origin_verified"),
+    (50, "version"),
+    (51, "licenses"),
+    (52, "credits"),
+    (53, "permissions"),
+    (54, "payload"),
 ];
 
 pub const HEAD: FieldId = 1;
@@ -75,6 +99,13 @@ mod tests {
             assert_eq!(super::name(id), Some(name));
         }
         assert_eq!(super::id("uid"), None, "the uid is the Record id, not a field");
+    }
+
+    #[test]
+    fn every_board_field_has_an_id() {
+        for name in lince_tools_boards::FIELDS {
+            assert!(super::id(name).is_some(), "{name}");
+        }
     }
 
     #[test]

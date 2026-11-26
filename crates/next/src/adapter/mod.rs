@@ -9,9 +9,11 @@
 //! whose answers come back as Content's receipts. It runs as a task on the Cell's runtime with one
 //! local session, so the translation happens on Cell threads, never on Content's (`02b` §5.6).
 
+mod actions;
 pub mod boards;
 #[cfg(test)]
 mod live_tests;
+mod packages;
 pub mod rows;
 pub mod terminal;
 #[cfg(test)]
@@ -198,6 +200,9 @@ enum Waiting {
 /// A fetch's answer.
 type Fetched = (FetchId, Result<Arc<[u8]>, Arc<str>>);
 
+/// A save's answer.
+type Saved = (MutationId, crate::bus::SaveOutcome);
+
 /// A board query's computed rows, for the result set of that epoch.
 type Computed = (SubId, u64, Result<Vec<serde_json::Value>, String>);
 
@@ -222,6 +227,8 @@ struct Adapter {
     fetches: HashMap<FetchId, tokio::task::AbortHandle>,
     fetched: UnboundedSender<Fetched>,
     fetching: Arc<tokio::sync::Semaphore>,
+    /// Saves of whole files on their way; their answers arrive on the run loop's channel.
+    saved: UnboundedSender<Saved>,
     /// Subscriptions to Boards' queries, whose results the adapter computes.
     boards: HashMap<SubId, boards::Board>,
     computed: UnboundedSender<Computed>,
@@ -481,6 +488,16 @@ impl Adapter {
                     self.board_subscribe(sub, board, &demand);
                     return;
                 }
+                if let Some(packages) = packages::parse(&query) {
+                    match packages {
+                        Ok(query) => self.packages_subscribe(sub, query, &demand),
+                        Err(e) => {
+                            count(&self.stats.closed, 1);
+                            self.emit(Body::Closed { sub, reason: Arc::from(format!("the query could not be read: {e}")) });
+                        }
+                    }
+                    return;
+                }
                 let (protein, arrange) = match translate::split_arrange(&query) {
                     Ok(p) => p,
                     Err(e) => {
@@ -507,7 +524,7 @@ impl Adapter {
                 self.acked.remove(&sub);
                 if self.boards.remove(&sub).is_some() {
                     self.subs.remove(&sub);
-                    if !self.boards.values().any(|b| matches!(b.query, lince_tools_boards::queries::BoardQuery::Notices)) {
+                    if !self.boards.values().any(|b| matches!(b.query, boards::Query::Board(lince_tools_boards::queries::BoardQuery::Notices))) {
                         self.notices = None;
                     }
                 } else if self.subs.remove(&sub).is_some() {
@@ -568,12 +585,30 @@ impl Adapter {
             }
             Request::Action { id, record: _, action } => {
                 count(&self.stats.actions, 1);
+                // The allowlist first (`actions`), then Boards' typed actions; nothing else.
+                if let Some(mapped) = actions::parse(&action) {
+                    let result = match mapped {
+                        Ok(actions::Mapped::Engine(action)) => self.act(action).await,
+                        Ok(actions::Mapped::ReceivePackage { package }) => match self.package_place(package) {
+                            Some((Some(organ), identity)) => {
+                                let request = nucleus::sand_package::Command::Receive { organ, identity };
+                                self.act(engine::actions::Action::SandPackage { request }).await
+                            }
+                            Some((None, _)) => Err(Arc::from("this package is already in this Organ's library")),
+                            None => Err(Arc::from("unknown package: list the catalogue first")),
+                        },
+                        Err(refusal) => Err(Arc::from(refusal)),
+                    };
+                    self.receipt(id, result);
+                    return;
+                }
                 match lince_tools_boards::outbox::Action::parse(&action) {
                     Some(action) => self.board_action(session, id, action).await,
                     None => self.receipt(id, Err(Arc::from("this action is not one the Program knows"))),
                 }
             }
             Request::Fetch { id, source, max_bytes } => self.fetch(id, source, max_bytes),
+            Request::SaveFile { id, target, bytes, expect } => self.save_file(id, target, bytes, expect),
             Request::CancelFetch { id } => {
                 if let Some(task) = self.fetches.remove(&id) {
                     task.abort();
@@ -1019,8 +1054,30 @@ impl Adapter {
         }
         self.subs.insert(sub, b::Mirror::new());
         self.acked.remove(&sub);
-        self.boards.insert(sub, boards::Board::new(query, target, b::Feed::new(translate::demand(demand))));
+        self.boards.insert(sub, boards::Board::new(boards::Query::Board(query), target, b::Feed::new(translate::demand(demand))));
         self.board_compute(sub);
+    }
+
+    /// A subscription to Sand packages (`packages`): computed and fed like a board's.
+    fn packages_subscribe(&mut self, sub: SubId, query: packages::Query, demand: &crate::bus::SubDemand) {
+        let resolved = match query {
+            packages::Query::List { organ, offset } => Some(packages::Resolved::List { organ, offset }),
+            packages::Query::Inspect { package } => self.package_place(package).map(|(organ, identity)| packages::Resolved::Inspect { organ, identity }),
+        };
+        let Some(resolved) = resolved else {
+            count(&self.stats.closed, 1);
+            self.emit(Body::Closed { sub, reason: Arc::from("unknown package: list the catalogue first") });
+            return;
+        };
+        self.subs.insert(sub, b::Mirror::new());
+        self.acked.remove(&sub);
+        self.boards.insert(sub, boards::Board::new(boards::Query::Packages(resolved), None, b::Feed::new(translate::demand(demand))));
+        self.board_compute(sub);
+    }
+
+    /// Where a package row was listed and its identity, from the row's id.
+    fn package_place(&self, package: RecordId) -> Option<(Option<String>, nucleus::sand_package::Identity)> {
+        lock(&self.interner).uid(package).and_then(|uid| packages::place(uid))
     }
 
     /// Computes a board's result on the Cell's runtime; one computation at a time per board.
@@ -1104,6 +1161,24 @@ impl Adapter {
         self.fetches.insert(id, task.abort_handle());
     }
 
+    /// Replaces a file whole (`05u` #40) on the Cell's runtime, inside its grant and only over the
+    /// bytes it was opened with (`engine::file_grants`); answered with `Receipt::Saved`.
+    fn save_file(&mut self, id: MutationId, target: Arc<str>, bytes: Arc<[u8]>, expect: Option<u64>) {
+        use crate::bus::SaveOutcome as Out;
+        use engine::file_grants::SaveOutcome as Written;
+        let engine = Arc::clone(&self.runtime.engine);
+        let answers = self.saved.clone();
+        tokio::spawn(async move {
+            let outcome = match engine.save_file(None, &target, bytes, expect).await {
+                Written::Accepted { hash } => Out::Accepted { hash },
+                Written::Changed(why) => Out::Changed(Arc::from(why)),
+                Written::Refused(why) => Out::Refused(Arc::from(why)),
+                Written::Failed(why) => Out::Failed(Arc::from(why)),
+            };
+            let _ = answers.send((id, outcome));
+        });
+    }
+
     /// A fetch's answer, unless it was cancelled meanwhile.
     fn answer_fetch(&mut self, (id, result): Fetched) {
         if self.fetches.remove(&id).is_none() {
@@ -1126,6 +1201,7 @@ pub fn start(handle: &tokio::runtime::Handle, runtime: cell::CellRuntime, out: B
     let (requests, rx) = tokio::sync::mpsc::unbounded_channel();
     let (ack_tx, ack_rx) = tokio::sync::mpsc::unbounded_channel();
     let (fetched, fetched_rx) = tokio::sync::mpsc::unbounded_channel();
+    let (saved, saved_rx) = tokio::sync::mpsc::unbounded_channel();
     let (computed, computed_rx) = tokio::sync::mpsc::unbounded_channel();
     let (notices_changed, notices_rx) = tokio::sync::mpsc::unbounded_channel();
     let stats = Arc::new(AdapterStats::default());
@@ -1143,13 +1219,14 @@ pub fn start(handle: &tokio::runtime::Handle, runtime: cell::CellRuntime, out: B
         fetches: HashMap::new(),
         fetched,
         fetching: Arc::new(tokio::sync::Semaphore::new(FETCHES)),
+        saved,
         boards: HashMap::new(),
         computed,
         notices: None,
         notices_changed,
         stamp: 0,
     };
-    handle.spawn(run(adapter, Channels { requests: rx, acks: ack_rx, fetched: fetched_rx, computed: computed_rx, notices: notices_rx }));
+    handle.spawn(run(adapter, Channels { requests: rx, acks: ack_rx, fetched: fetched_rx, saved: saved_rx, computed: computed_rx, notices: notices_rx }));
     AdapterLink { requests, acks: Arc::new(Acks { tx: ack_tx }), stats }
 }
 
@@ -1158,12 +1235,13 @@ struct Channels {
     requests: UnboundedReceiver<Request>,
     acks: UnboundedReceiver<(SubId, u64)>,
     fetched: UnboundedReceiver<Fetched>,
+    saved: UnboundedReceiver<Saved>,
     computed: UnboundedReceiver<Computed>,
     notices: UnboundedReceiver<()>,
 }
 
 async fn run(mut adapter: Adapter, channels: Channels) {
-    let Channels { mut requests, mut acks, mut fetched, mut computed, mut notices } = channels;
+    let Channels { mut requests, mut acks, mut fetched, mut saved, mut computed, mut notices } = channels;
     let mut session = adapter.runtime.local_session();
     let mut events = transport::SyncEvents::new(&adapter.runtime.engine);
     let mut acks_open = true;
@@ -1193,6 +1271,11 @@ async fn run(mut adapter: Adapter, channels: Channels) {
             answer = fetched.recv() => {
                 if let Some(answer) = answer {
                     adapter.answer_fetch(answer);
+                }
+            }
+            answer = saved.recv() => {
+                if let Some((id, outcome)) = answer {
+                    adapter.emit(Body::Receipt(Receipt::Saved { id, outcome }));
                 }
             }
             result = computed.recv() => {

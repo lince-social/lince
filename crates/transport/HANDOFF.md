@@ -97,51 +97,62 @@ benchmarks are ignored tests, run under the measuring lock:
 
 ## Next steps, in order
 
-State at the hand-off (25 November, night): committed fd985485 (terminal), 8af1a45c (the Cell at
-rest), 2573b287 (the first read), and with this hand-off the engine's check-mode fix and the
-adapter's terminal handle. Not in the tree:
-- **The sync runner gate** (the last polling worker at rest: its pass gated on
-  `Engine::social_has_work` like the other peer workers) is saved, not applied, as
-  `.agents/reports/interface-architecture/patches/backend-sync-runner-gate.patch` (`git apply`
-  it). It was never compiled: apply, build `test -p lince-cell --lib` (the `pace` tests cover the
-  wake-on-change mechanism it shares), measure with `crates/cell/tests/idle.rs`, commit.
-- `crates/engine/src/file_sync/directory.rs` (committed): the file-sync tick boxed as a `Send`
-  future so a build without the workspace's compiler wrapper (`cargo clippy`, a plain `cargo
-  check`) compiles the engine (rust-lang/rust#110338 stopped it at line 350). The normal build
-  compiles it; still to verify: `check -p engine` with `RUSTC_WORKSPACE_WRAPPER` unset (through
-  the guard), then look for the next stop.
-- `crates/next/src/adapter/terminal.rs` (committed): `start` returns the reader's
-  `io::Result<JoinHandle<Option<i32>>>` (a `Running` wrapper would be dead code in the binary now
-  that the Program removed the `allow`); the Program's lince-next builds have compiled it since
-  22:16; run `test --bin lince-next -- adapter::terminal` to confirm.
-
-Then, in order (agreed with `main`):
-1. The Cell at rest: measure with the sync runner gated (`crates/cell/tests/idle.rs`, below;
-   take the lock with `tools/take-lock.sh`, release with `tools/release-lock.sh`); target under
-   5 wake-ups a second. What remains after it: the peer endpoint's timers (local discovery is on
-   in the development Cell). Then lince-next's whole process at rest with the Program.
-2. **The file grant table** (05u #40, adopted 25 November): no component names a path; access
-   only inside a grant made by a gesture no component can fake (Lince's `files/` root now; the
-   Stage's picker and drops mint grants in the next shell round: design the grant as an opaque
-   handle with mode — read or read-write — and scope — file or subtree — kept in the backend).
-   Every `file:` request canonicalised (symlinks resolved) and checked; `Fetch { source:
-   "file:…" }` under the check; `Request::SaveFile { id, path, bytes, expect }`: temporary file
-   beside the target, fsync, rename, fsync the directory; `expect` = xxh3-64 of the bytes opened,
-   `None` = create only (refused if the file exists); 64 MiB; Refused("The file changed on disk
-   since it was opened").
-3. **`Request::Action` mapping `create-record`** (`{"action":"create-record","kind":"sand",
-   "head":…,"body":…}` → `Action::CreateRecord`, kinds allowlisted: sand, plain if cheap), the
-   receipt naming the uid. No arbitrary engine Action JSON.
-4. **Sand packages**: list and inspect as board-style queries (`Action::SandPackage` with
-   `{"operation":"list","organ":…,"offset":0}` and `inspect`), receive as a mapped action;
-   licences are `manifest.licenses: [{name, text}]`, credits `manifest.credits`.
-5. The ontology's board queries and fields 36–44 (crates/next/HANDOFF.md, the adapter's next
-   steps); Boards also show `definition` (Definitions), which needs an id of its own.
-6. Storing the history measurement with a document's snapshot would remove most of the first
+State at the hand-off (26 November, round 4): see "Round 4" below for what landed and how it was
+checked. Then, in order (agreed with `main`):
+1. **Wire Content's `Request::SaveFile` and `Receipt::Saved`** in the adapter as soon as Content
+   adds them (the exact shapes are in "Round 4", sent to `main` on 26 November): one arm calling
+   `Engine::save_file` on the Cell's runtime and answering `Receipt::Saved`, plus a live test
+   with the engine's table pointed at a temporary data folder (`FileGrants::with_data_folder`,
+   never the default, which is the owner's `~/.config/lince` when no override is set).
+2. **The ontology's board queries** (Linguas, Concepts, AllAssertions, Terms, Definitions,
+   History) in `crates/next/src/adapter/boards.rs`: field ids 36–45 are in the catalogue
+   (`crates/next/src/fields.rs`, agreed with `main`); `boards::answered` still closes them with
+   "not answered yet". Also `revise_definition` carrying the revision the user read.
+3. **The peer endpoint at rest**: its local discovery (mDNS, cadence 700 ms) is what wakes the
+   Cell at rest (figures in "Round 4"); options for the owner: a slower cadence while nothing is
+   being paired, or local discovery on only while pairing (the product's `local_until`).
+4. Storing the history measurement with a document's snapshot would remove most of the first
    read's remaining 8–10 ms (DECISIONS-BUS D1.4).
-7. `cargo check -p transport --features axum`; remeasure typing through the adapter after
+5. The Stage's grants kept across restarts (`Grant::kept`): store them when the Stage's picker
+   mints them; a file tree for a granted folder if the editor needs one.
+6. `cargo check -p transport --features axum`; remeasure typing through the adapter after
    changes (DECISIONS-BUS "The adapter round" 6); coalesce body persistence, then D8, when the
    owner's priority allows.
+
+## Round 4 (26 November)
+
+Commits: 6d696620 (the sync runner gate), 5db1d61c (file grants and `Engine::save_file`),
+bff89ed1 (transport: an unused `mut` without debug assertions, latent since d13378ff, which
+stopped the Program's `--profile fast`), and the adapter's commit with this hand-off (the
+allowlisted actions, Sand packages, the ontology's Linguas and concepts, `Request::SaveFile`,
+field ids 36–54). Decisions: DECISIONS-BUS "File grants and saving files", "Content's
+allowlisted actions", "Sand packages and the ontology's lists", and "The Cell at rest" (the
+round-4 figures at its end).
+
+- **The sync runner gate** (`cell::sync_runner`): its pass is gated on `Engine::social_has_work`
+  like every peer worker; with nobody to sync with it waits for a change (at most
+  `pace::IDLE_CEILING`). The loop is generic over the pass (`sync_runner::run`), so its rests
+  are tested without a wire: `a_resting_runner_syncs_within_a_second_of_a_peer_arriving`,
+  `a_runner_with_peers_keeps_its_catch_up_interval` (with `pace`'s two: `test -p lince-cell --lib
+  -- sync_runner pace`, 6 pass).
+- **File grants** (`engine::file_grants`, `Engine::save_file`, `Engine::fetch_bytes` for file
+  sources): 10 tests (`test -p engine --lib file_grants`). Content's bus has `Request::SaveFile`,
+  `Receipt::Saved` and `SaveOutcome` (Content, 26 November); the adapter answers them
+  (`adapter::save_file`, live test `files_are_saved_whole_only_over_the_bytes_they_were_opened_with`).
+  The Stage mints grants (`engine.file_grants.mint(path, Mode, Scope, Origin, kept)`) in its next
+  round. **Tests must never use the default table** (no data-directory override means the owner's
+  `~/.config/lince`): the adapter's live harness points it at its temporary directory.
+- **Allowlisted actions** (`adapter/actions.rs`): `create-record` (kind `sand` → the engine's
+  validated `CreateCustomComponent`, kind `plain` → `CreateRecord`), `sand-package` `receive`.
+- **Sand packages** (`adapter/packages.rs`): catalogue and package queries, a row's id standing
+  for the package; live test `this_organs_packages_are_listed_and_inspected_by_their_row`.
+- **The ontology**: Linguas and Concepts answered (`boards::linguas`, `boards::all_concepts`,
+  `store::linguas::counts`); live test `the_ontologys_linguas_and_concepts_are_answered_and_follow_its_actions`.
+- **The wrapper-less check of the engine** (6dce6133's `directory.rs` fix) is not run: a build
+  without `RUSTC_WORKSPACE_WRAPPER` in `target/next-backend` would overwrite the workspace
+  crates' artifacts that every wrapper build (the Program's included) then rebuilds; run it as
+  `check -p engine` (separate check artifacts), when the machine is free, or in a target
+  directory of its own.
 
 ## The Cell at rest (25 November)
 

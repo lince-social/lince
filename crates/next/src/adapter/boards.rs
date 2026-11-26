@@ -19,9 +19,18 @@ use serde_json::{Value as J, json};
 /// At most this many completions (E25).
 const COMPLETIONS: usize = 12;
 
-/// A subscription to one of Boards' queries.
+/// What a computed subscription answers.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Query {
+    /// One of Boards' typed queries.
+    Board(BoardQuery),
+    /// Sand packages, for the Organ's component library (`super::packages`).
+    Packages(super::packages::Resolved),
+}
+
+/// A subscription to one of Boards' queries, or another result the adapter computes.
 pub struct Board {
-    pub query: BoardQuery,
+    pub query: Query,
     /// The Record the query is about, as a uid (assertions, threads, messages).
     pub target: Option<String>,
     pub feed: Feed,
@@ -35,7 +44,7 @@ pub struct Board {
 }
 
 impl Board {
-    pub fn new(query: BoardQuery, target: Option<String>, feed: Feed) -> Board {
+    pub fn new(query: Query, target: Option<String>, feed: Feed) -> Board {
         Board { query, target, feed, result: None, epoch: 0, running: false, again: false }
     }
 }
@@ -53,20 +62,31 @@ pub enum Event {
 
 /// Whether the query is one the adapter answers (the ontology's queries are not yet).
 pub fn answered(query: &BoardQuery) -> bool {
-    matches!(query, BoardQuery::Notices | BoardQuery::Assertions { .. } | BoardQuery::Complete { .. } | BoardQuery::Calendar { .. } | BoardQuery::Threads { .. } | BoardQuery::Messages { .. })
+    matches!(query, BoardQuery::Notices | BoardQuery::Assertions { .. } | BoardQuery::Complete { .. } | BoardQuery::Calendar { .. } | BoardQuery::Threads { .. } | BoardQuery::Messages { .. } | BoardQuery::Linguas | BoardQuery::Concepts)
 }
 
-/// Whether a change may change the query's result.
-pub fn concerns(query: &BoardQuery, event: Event) -> bool {
+/// Whether a change may change the query's result. A contact's catalogue or package is fetched
+/// once per subscription: nothing here tells when the contact changes it.
+pub fn concerns(query: &Query, event: Event) -> bool {
+    use super::packages::Resolved;
     match (query, event) {
-        (BoardQuery::Notices, e) => e == Event::Notices,
-        (BoardQuery::Calendar { .. }, e) => e != Event::Notices,
-        (_, e) => e == Event::Data,
+        (Query::Board(BoardQuery::Notices), e) => e == Event::Notices,
+        (Query::Board(BoardQuery::Calendar { .. }), e) => e != Event::Notices,
+        (Query::Board(_), e) => e == Event::Data,
+        (Query::Packages(Resolved::List { organ, .. } | Resolved::Inspect { organ, .. }), e) => organ.is_none() && e == Event::Data,
     }
 }
 
-/// The query's rows, each with its `uid` (its identity) and Boards' field names.
-pub async fn rows(engine: &engine::Engine, query: &BoardQuery, target: Option<&str>) -> Result<Vec<J>, String> {
+/// The query's rows, each with its `uid` (its identity) and the catalogue's field names.
+pub async fn rows(engine: &engine::Engine, query: &Query, target: Option<&str>) -> Result<Vec<J>, String> {
+    match query {
+        Query::Board(query) => board_rows(engine, query, target).await,
+        Query::Packages(query) => super::packages::rows(engine, query).await,
+    }
+}
+
+/// A board query's rows, with Boards' field names.
+async fn board_rows(engine: &engine::Engine, query: &BoardQuery, target: Option<&str>) -> Result<Vec<J>, String> {
     let target = || target.ok_or_else(|| "unknown Record".to_string());
     match query {
         BoardQuery::Notices => Ok(notices()),
@@ -76,6 +96,8 @@ pub async fn rows(engine: &engine::Engine, query: &BoardQuery, target: Option<&s
         BoardQuery::Calendar { from, until, zone, area } => calendar(engine, *from, *until, zone, area).await,
         BoardQuery::Threads { .. } => threads(engine, target()?).await,
         BoardQuery::Messages { .. } => messages(engine, target()?).await,
+        BoardQuery::Linguas => linguas(engine).await,
+        BoardQuery::Concepts => all_concepts(engine).await,
         _ => Err("this board query is not answered yet".into()),
     }
 }
@@ -91,6 +113,35 @@ async fn run(engine: &engine::Engine, query: J) -> Result<Vec<J>, String> {
 
 fn text<'a>(row: &'a J, key: &str) -> &'a str {
     row.get(key).and_then(J::as_str).unwrap_or("")
+}
+
+/// Every Lingua, by name (O21–O23): `name`, `visibility`, `concept_count`, `organ_count`, and
+/// `permanent` (the local Lingua cannot be deleted).
+async fn linguas(engine: &engine::Engine) -> Result<Vec<J>, String> {
+    let pool = &engine.store.pool;
+    let counts = store::linguas::counts(pool).await.map_err(failed)?;
+    let linguas = store::linguas::list(pool).await.map_err(failed)?;
+    Ok(linguas
+        .into_iter()
+        .map(|l| {
+            let (concepts, organs) = counts.get(&l.uid).copied().unwrap_or_default();
+            let permanent = l.uid == store::linguas::LOCAL_UID;
+            json!({ "uid": l.uid, "name": l.name, "visibility": l.visibility, "concept_count": concepts, "organ_count": organs, "permanent": permanent })
+        })
+        .collect())
+}
+
+/// Every concept, by name (O37–O45): `name`, its direct `parents` and the `linguas` including
+/// it, both as Record ids.
+async fn all_concepts(engine: &engine::Engine) -> Result<Vec<J>, String> {
+    let pool = &engine.store.pool;
+    let concepts = store::concepts::list_all(pool).await.map_err(failed)?;
+    let uids: Vec<&str> = concepts.iter().map(|c| c.uid.as_str()).collect();
+    let mut linguas = store::linguas::linguas_for_concepts(pool, &uids).await.map_err(failed)?;
+    Ok(concepts
+        .iter()
+        .map(|c| json!({ "uid": c.uid, "name": c.canonical_name, "parents": c.parents, "linguas": linguas.remove(&c.uid).unwrap_or_default() }))
+        .collect())
 }
 
 /// The notice log, oldest first: a repeat moves to the newest end (B-09).
@@ -288,20 +339,30 @@ mod tests {
 
     #[test]
     fn which_changes_concern_which_query() {
-        assert!(concerns(&BoardQuery::Notices, Event::Notices));
-        assert!(!concerns(&BoardQuery::Notices, Event::Data));
-        assert!(concerns(&BoardQuery::Threads { record: 1 }, Event::Data));
-        assert!(!concerns(&BoardQuery::Threads { record: 1 }, Event::Projection));
-        let month = BoardQuery::Calendar { from: 0, until: 31, zone: "UTC".into(), area: "{}".into() };
+        use super::super::packages::Resolved;
+        let board = |q: BoardQuery| Query::Board(q);
+        assert!(concerns(&board(BoardQuery::Notices), Event::Notices));
+        assert!(!concerns(&board(BoardQuery::Notices), Event::Data));
+        assert!(concerns(&board(BoardQuery::Threads { record: 1 }), Event::Data));
+        assert!(!concerns(&board(BoardQuery::Threads { record: 1 }), Event::Projection));
+        let month = board(BoardQuery::Calendar { from: 0, until: 31, zone: "UTC".into(), area: "{}".into() });
         assert!(concerns(&month, Event::Projection) && concerns(&month, Event::Data) && !concerns(&month, Event::Notices));
-        assert!(!answered(&BoardQuery::Linguas));
+        assert!(answered(&BoardQuery::Linguas) && answered(&BoardQuery::Concepts));
+        assert!(!answered(&BoardQuery::History { record: 1 }));
+        // This Organ's library follows its data; a contact's catalogue is fetched once.
+        assert!(concerns(&Query::Packages(Resolved::List { organ: None, offset: 0 }), Event::Data));
+        assert!(!concerns(&Query::Packages(Resolved::List { organ: Some("r-contact".into()), offset: 0 }), Event::Data));
     }
 
     /// The fields of the rows this module makes, beside `uid`: each must be in the Program's
     /// catalogue (`crate::fields`), or Content never sees it.
-    const FIELDS: [&str; 20] = [
+    const FIELDS: [&str; 36] = [
         "source", "message", "occurrences", "last_seen", "predicate", "predicate_id", "target", "address", "amount", "unit_name", "role", "name", "original_name",
         "concept_id", "origin", "source_record", "author_name", "message_state", "head", "slug",
+        // Sand packages (`packages`; also `name` and `origin`).
+        "kind", "author", "execution", "public", "origin_verified", "version", "permissions", "licenses", "credits", "payload",
+        // The ontology's Linguas and concepts.
+        "visibility", "concept_count", "organ_count", "permanent", "parents", "linguas",
     ];
 
     #[test]

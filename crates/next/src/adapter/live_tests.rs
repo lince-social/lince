@@ -30,7 +30,10 @@ impl Harness {
         let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).thread_stack_size(32 << 20).enable_all().build().unwrap();
         let engine = runtime.block_on(async {
             let url = format!("sqlite://{}?mode=rwc", dir.path().join("cell.sqlite").display());
-            let engine = Arc::new(Engine::open(&url).await.unwrap());
+            let mut engine = Engine::open(&url).await.unwrap();
+            // Lince's `files/` of this test, never the default (the owner's data directory).
+            engine.file_grants = engine::file_grants::FileGrants::with_data_folder(dir.path().join("data/files"));
+            let engine = Arc::new(engine);
             engine.open_edit_journal(&dir.path().join("edits")).await.unwrap();
             engine
         });
@@ -184,6 +187,157 @@ fn boards_actions_create_threads_and_messages_and_name_what_they_made() {
     h.send(Request::Action { id: 3, record: None, action: Arc::from(r#"{"unknown":{}}"#) });
     let refused = h.wait("a refusal", |b| matches!(b, Body::Receipt(Receipt::Mutation { id: 3, result: Err(_) })));
     assert!(matches!(refused, Body::Receipt(Receipt::Mutation { result: Err(_), .. })));
+}
+
+#[test]
+fn a_composition_is_saved_into_the_organ_as_a_sand_record_and_other_kinds_are_refused() {
+    let mut h = Harness::new();
+    // What Content's Organ library sends (`lince_components::organ::create_action`).
+    let body = r#"{"format":"lince.custom_component","composition":{"name":"Day counter","parts":[{"id":"count","size":[200,24],"component":{"kind":"text","text":"Days"}}]}}"#;
+    let save = lince_components::organ::create_action("Day counter", body);
+    h.send(Request::Action { id: 1, record: None, action: Arc::from(save) });
+    let made = h.accepted(1).created.expect("the receipt names the Record it made");
+    let uid = h.interner.lock().unwrap().uid(made).cloned().expect("an interned uid");
+    let record = h.runtime.block_on(store::records::get(&h.engine.store.pool, &uid)).unwrap().expect("the Record");
+    assert_eq!(record.kind, "sand");
+    assert_eq!(record.head, "Day counter");
+    assert!(record.body.contains("\"Day counter\""), "{}", record.body);
+    // A plain Record by the same action; the kinds not on the list, unknown fields, and a
+    // document the engine does not accept are refused with a reason.
+    h.send(Request::Action { id: 2, record: None, action: Arc::from(r#"{"action":"create-record","kind":"plain","head":"Milk","body":"oat"}"#) });
+    assert!(h.accepted(2).created.is_some());
+    let refused = [
+        r#"{"action":"create-record","kind":"rule","head":"x"}"#.to_string(),
+        r#"{"action":"create-record","kind":"sand","head":"x","slug":"admin"}"#.to_string(),
+        lince_components::organ::create_action("Another name", body),
+        lince_components::organ::create_action("Broken", "{\"format\":\"lince.custom_component\"}"),
+    ];
+    for (n, action) in refused.iter().enumerate() {
+        let id = 10 + n as u64;
+        h.send(Request::Action { id, record: None, action: Arc::from(action.as_str()) });
+        let answer = h.wait("a refusal", |b| matches!(b, Body::Receipt(Receipt::Mutation { id: i, .. }) if *i == id));
+        assert!(matches!(answer, Body::Receipt(Receipt::Mutation { result: Err(_), .. })), "{action}: {answer:?}");
+    }
+}
+
+#[test]
+fn this_organs_packages_are_listed_and_inspected_by_their_row() {
+    let mut h = Harness::new();
+    // A component saved into the Organ, then packaged with its licence and credits (a package is
+    // signed with the Organ's key, as a Cell holds it).
+    let body = r#"{"format":"lince.custom_component","composition":{"name":"Day counter","parts":[{"id":"count","size":[200,24],"component":{"kind":"text","text":"Days"}}]}}"#;
+    h.send(Request::Action { id: 1, record: None, action: Arc::from(lince_components::organ::create_action("Day counter", body)) });
+    let made = h.accepted(1).created.expect("the Sand Record");
+    let uid = h.interner.lock().unwrap().uid(made).cloned().expect("an interned uid").to_string();
+    let key = h.dir.path().join("organ.key");
+    h.runtime.block_on(async {
+        let organ = store::organs::local(&h.engine.store.pool).await.unwrap().expect("the local Organ");
+        h.engine.set_organ_signer(engine::trust::Signer::load_or_create(&key, &organ.uid, "organ-key").unwrap()).await.unwrap();
+        let licenses = vec![nucleus::sand_package::License { name: "MIT".into(), text: "Permission is granted.".into() }];
+        let request = nucleus::sand_package::Command::Save { record: uid.clone(), kind: nucleus::sand_package::Kind::Sand, licenses, credits: vec!["Ana".into()] };
+        h.engine.act(Action::SandPackage { request }, None).await.expect("packaged");
+    });
+    let field = |row: &crate::bus::Row, name: &str| row.values.iter().find(|(f, _)| Some(*f) == fields::id(name)).map(|(_, v)| v.clone());
+    h.send(Request::Subscribe { sub: 5, query: Arc::from(r#"{"source":"sand-packages","organ":null,"offset":0}"#), demand: crate::bus::everything() });
+    let Body::Snapshot(catalogue) = h.wait("the catalogue", |b| matches!(b, Body::Snapshot(s) if s.sub == 5)) else { unreachable!() };
+    assert_eq!(catalogue.rows.len(), 1, "{catalogue:?}");
+    let row = &catalogue.rows[0];
+    assert_eq!(field(row, "name"), Some(Value::Text(Arc::from("Day counter"))));
+    assert_eq!(field(row, "kind"), Some(Value::Text(Arc::from("sand"))));
+    assert_eq!(field(row, "version"), Some(Value::Int(1)));
+    // The row's id stands for the package: inspected by it alone.
+    let package = row.record;
+    h.send(Request::Subscribe { sub: 6, query: Arc::from(format!(r#"{{"source":"sand-package","package":{package}}}"#)), demand: crate::bus::everything() });
+    let Body::Snapshot(inspected) = h.wait("the package", |b| matches!(b, Body::Snapshot(s) if s.sub == 6)) else { unreachable!() };
+    assert_eq!(inspected.rows.len(), 1);
+    let text = |name: &str| match field(&inspected.rows[0], name) {
+        Some(Value::Text(t)) => t.to_string(),
+        other => panic!("{name}: {other:?}"),
+    };
+    assert!(text("licenses").contains("\"MIT\"") && text("licenses").contains("Permission is granted."));
+    assert_eq!(text("credits"), r#"["Ana"]"#);
+    assert!(text("payload").contains("Day counter"));
+    // This Organ's own package is not received; an id no catalogue listed is unknown.
+    h.send(Request::Action { id: 2, record: None, action: Arc::from(format!(r#"{{"action":"sand-package","operation":"receive","package":{package}}}"#)) });
+    assert!(matches!(h.wait("a refusal", |b| matches!(b, Body::Receipt(Receipt::Mutation { id: 2, .. }))), Body::Receipt(Receipt::Mutation { result: Err(_), .. })));
+    h.send(Request::Subscribe { sub: 7, query: Arc::from(r#"{"source":"sand-package","package":12345}"#), demand: crate::bus::everything() });
+    h.wait("closed", |b| matches!(b, Body::Closed { sub: 7, .. }));
+}
+
+#[test]
+fn the_ontologys_linguas_and_concepts_are_answered_and_follow_its_actions() {
+    let mut h = Harness::new();
+    let field = |row: &crate::bus::Row, name: &str| row.values.iter().find(|(f, _)| Some(*f) == fields::id(name)).map(|(_, v)| v.clone());
+    let create = lince_tools_boards::outbox::Action::CreateLingua { name: Arc::from("Cooking") };
+    h.send(Request::Action { id: 1, record: None, action: Arc::from(create.json()) });
+    h.accepted(1);
+    h.send(Request::Subscribe { sub: 1, query: lince_tools_boards::queries::BoardQuery::Linguas.to_query(), demand: crate::bus::everything() });
+    let Body::Snapshot(linguas) = h.wait("the Linguas", |b| matches!(b, Body::Snapshot(s) if s.sub == 1)) else { unreachable!() };
+    let cooking = linguas.rows.iter().find(|r| field(r, "name") == Some(Value::Text(Arc::from("Cooking")))).expect("the new Lingua").clone();
+    assert_eq!(field(&cooking, "concept_count"), Some(Value::Int(0)));
+    assert_eq!(field(&cooking, "permanent"), Some(Value::Bool(false)));
+    assert!(field(&cooking, "visibility").is_some() && field(&cooking, "organ_count").is_some());
+    h.send(Request::Subscribe { sub: 2, query: lince_tools_boards::queries::BoardQuery::Concepts.to_query(), demand: crate::bus::everything() });
+    h.wait("the concepts", |b| matches!(b, Body::Snapshot(s) if s.sub == 2));
+    // A concept created in the Lingua: the concepts follow, naming the Lingua by its row's id.
+    let concept = lince_tools_boards::outbox::Action::CreateConcept { lingua: cooking.record, name: Arc::from("braise") };
+    h.send(Request::Action { id: 2, record: None, action: Arc::from(concept.json()) });
+    h.accepted(2);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let braise = loop {
+        while let Ok(env) = h.rx.pop() {
+            h.arrived.push(env.body);
+        }
+        let found = h.arrived.iter().find_map(|b| match b {
+            Body::Snapshot(s) if s.sub == 2 => s.rows.iter().find(|r| field(r, "name") == Some(Value::Text(Arc::from("braise")))).cloned(),
+            Body::Delta(d) if d.sub == 2 => d.list.iter().find_map(|op| match op {
+                crate::bus::ListOp::Insert { row: Some(r), .. } if field(&**r, "name") == Some(Value::Text(Arc::from("braise"))) => Some((**r).clone()),
+                _ => None,
+            }),
+            _ => None,
+        });
+        if let Some(row) = found {
+            break row;
+        }
+        assert!(Instant::now() < deadline, "no row for the new concept: {:?}", h.arrived);
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    assert_eq!(field(&braise, "linguas"), Some(Value::Ids(Arc::from([cooking.record]))));
+}
+
+#[test]
+fn files_are_saved_whole_only_over_the_bytes_they_were_opened_with() {
+    let mut h = Harness::new();
+    let files = h.dir.path().join("data/files");
+    let save = |h: &mut Harness, id: u64, target: &str, bytes: &[u8], expect: Option<u64>| {
+        h.send(Request::SaveFile { id, target: Arc::from(target), bytes: Arc::from(bytes), expect });
+        match h.wait("a save's answer", |b| matches!(b, Body::Receipt(Receipt::Saved { id: i, .. }) if *i == id)) {
+            Body::Receipt(Receipt::Saved { outcome, .. }) => outcome,
+            other => panic!("{other:?}"),
+        }
+    };
+    use crate::bus::{SaveOutcome, file_stamp};
+    assert_eq!(save(&mut h, 1, "files/notes.md", b"one", None), SaveOutcome::Accepted { hash: file_stamp(b"one") });
+    assert!(matches!(save(&mut h, 2, "files/notes.md", b"again", None), SaveOutcome::Changed(_)), "created only once");
+    assert!(matches!(save(&mut h, 3, "files/notes.md", b"two", Some(file_stamp(b"stale"))), SaveOutcome::Changed(_)));
+    assert_eq!(save(&mut h, 4, "files/notes.md", b"two", Some(file_stamp(b"one"))), SaveOutcome::Accepted { hash: file_stamp(b"two") });
+    assert!(matches!(save(&mut h, 5, "files/../escape", b"x", None), SaveOutcome::Refused(_)));
+    assert!(matches!(save(&mut h, 6, "/etc/hostname", b"x", None), SaveOutcome::Refused(_)));
+    assert_eq!(std::fs::read(files.join("notes.md")).unwrap(), b"two");
+    assert!(!h.dir.path().join("data/escape").exists());
+    // Open, edit, save: the stamp of what the fetch opened guards the save, which answers the
+    // new stamp; a second save still based on the old one is a conflict.
+    std::fs::write(files.join("draft.md"), b"draft written elsewhere").unwrap();
+    h.send(Request::Fetch { id: 7, source: Arc::from("files/draft.md"), max_bytes: 64 << 20 });
+    let opened = match h.wait("the bytes", |b| matches!(b, Body::Fetched { id: 7, .. })) {
+        Body::Fetched { result: Ok(bytes), .. } => bytes,
+        other => panic!("{other:?}"),
+    };
+    let mut edited = opened.to_vec();
+    edited.extend_from_slice(b", then edited");
+    assert_eq!(save(&mut h, 8, "files/draft.md", &edited, Some(file_stamp(&opened))), SaveOutcome::Accepted { hash: file_stamp(&edited) });
+    assert_eq!(save(&mut h, 9, "files/draft.md", b"from the old text", Some(file_stamp(&opened))), SaveOutcome::Changed(Arc::from("The file changed on disk since it was opened")));
+    assert_eq!(std::fs::read(files.join("draft.md")).unwrap(), edited);
 }
 
 #[test]

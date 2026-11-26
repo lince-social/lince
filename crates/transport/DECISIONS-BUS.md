@@ -492,6 +492,95 @@ pickup, gossip, saved searches, transfers, blob copies, plugin sync).
    (the peer endpoint's). The target is under 5 wake-ups a second: the sync runner can wait for a
    change when the Cell has no peers (the same gate), next.
 
+## File grants and saving files (26 November)
+
+`05u` #40 (adopted 25 November): no component names a path of the machine. `engine::file_grants`.
+
+1. **A grant is an unguessable token kept in the backend.** 128 random bits, written as 32 hex
+   digits; the table (`FileGrants`, a cheap `Clone` handle on the Engine, `Engine::file_grants`)
+   maps it to the file or folder (canonical when granted), its mode (read, read-write), its scope
+   (one file, a folder and everything under it), its origin (picked, dropped) and whether it is
+   kept across restarts. Holding the token is the capability; it says nothing of the path, and a
+   log shows only its last four digits. Rejected: small integer handles — any component could
+   count through them and use a grant made for another.
+2. **Only a gesture mints one.** `FileGrants::mint` is a Rust call for the Stage (its picker, a
+   drop), through the Program; no bus request reaches it, so no component can grant itself a path.
+   Lince's `files/` is the standing grant (read-write: the editor saves there); the Stage's
+   grants come with its next round. `kept` is recorded but grants live as long as the process:
+   storing the kept ones belongs with the picker that makes them.
+3. **Sources.** `files/<path>` (Lince's folder, as before), `file:<token>` (a granted file),
+   `file:<token>/<path>` (inside a granted folder). The path inside is named components only —
+   no `..`, `.`, root or empty part.
+4. **Resolved, then contained.** Every request canonicalises the target (links included) and
+   refuses it unless it is the granted file, or strictly inside the granted folder. A granted
+   folder must still canonicalise to itself: replaced by a link to elsewhere, it is no longer
+   granted. `files/` is wherever its link leads (it may be another disk). A new file's folder
+   must exist (no folders are made, except Lince's own `files/`). The final open does not follow
+   a link (`O_NOFOLLOW`), so a link put in place between the check and the open is refused.
+   Interim, accepted: the folders above are not opened by descriptor, so another program racing
+   to swap a folder for a link between the check and the write could redirect it; no component
+   can make links (it can only write whole files inside a grant).
+5. **A save replaces the file whole, only over the bytes it was opened with.** Under the file's
+   own lock (one save at a time per file in this process): the file on disk is hashed (XXH3-64,
+   seed 0; streamed, never more than 64 MiB read) and compared with `expect`; `None` creates and
+   is refused if the file exists; a file gone since it was opened is a conflict too. Then a
+   temporary file beside it (`.<name>.lince-save-<random>.tmp`, created exclusively) takes the
+   bytes and the file's permissions, is flushed (`fsync`), renamed over the file, and the folder
+   is flushed. Saving through a link inside the grant writes the file it leads to and keeps the
+   link. The answer: `Accepted { hash }` (the hash of what is now on disk: the next `expect`),
+   `Changed(why)` (the editor shows the difference: "The file changed on disk since it was
+   opened", it exists, it was removed), `Refused(why)` (outside the grant, read-only, larger than
+   64 MiB, not a file, an unknown token, a remote session), `Failed(error)` (the I/O error; the
+   file is as it was, and the temporary file is removed). A folder flush that fails after the
+   rename is logged, not reported: the file is already replaced.
+6. **Off the async threads.** A read or a save is one blocking task (`spawn_blocking`); fetches
+   of files used four `tokio::fs` round trips before.
+7. **Accepted limits.** A rename makes a new file: hard links to the old one keep the old bytes,
+   and extended attributes are not copied. A crash between the temporary file and the rename
+   leaves the temporary file (hidden, beside the target).
+
+## Content's allowlisted actions (26 November)
+
+`Request::Action` carries JSON. Besides Boards' typed actions (a one-key object, `{"assert":{…}}`),
+the adapter maps an explicit allowlist (`crates/next/src/adapter/actions.rs`): flat objects naming
+themselves in `action`, each field listed, each mapped to one engine action. Engine Action JSON is
+never passed through: a composition from a contact is code someone else wrote, and the engine's
+actions reach far wider than any tool needs (slugs, permissions, deletions, peers).
+
+1. **`create-record` of kind `sand` is the engine's `CreateCustomComponent`,** the product's
+   "save this component into the Organ": the engine checks the composition document (its format,
+   limits, parts, the components it names and the permissions they need), requires the
+   document's own name to be `head`, and makes the Sand Record with its visibility rule and its
+   fact. Rejected: `CreateRecord` of kind Sand, which stores any body unchecked and leaves out
+   what the product's Sand Records carry. Content's Organ library sends exactly this
+   (`lince_components::organ::create_action`).
+2. **Kind `plain`** is `CreateRecord` (no slug, quantity 0). Any other kind, an unknown field
+   (`slug`, `quantity`…), or a missing `head` is refused with its reason. The receipt names the
+   Record made (`MutationOk::created`).
+
+## Sand packages and the ontology's lists, computed by the adapter (26 November)
+
+1. **Sand packages are board-style queries.** `{"source":"sand-packages","organ":<uid or
+   null>,"offset":0}` (a page of at most 32 of this Organ's library or a contact's published
+   catalogue) and `{"source":"sand-package","package":<row id>}` (one package: its manifest,
+   permissions, licences and credits as JSON text, and its payload) are computed from the
+   engine's `SandPackage` operations and fed through a `nucleus::rows::Feed` like Boards' queries
+   (`boards::Query` holds either). This Organ's library is computed again on each fact batch; a
+   contact's catalogue once per subscription (a remote fetch, and nothing here tells when the
+   contact changes it).
+2. **A package row's id stands for the package** (agreed with `main`): its uid encodes where it
+   was listed and its identity, so Content inspects or receives a package by the row's id alone
+   (`{"action":"sand-package","operation":"receive","package":<row id>}`) and never builds an
+   identity. An id the adapter never listed is refused ("list the catalogue first"); this
+   Organ's own package is not received.
+3. **Field ids 36–54** (agreed with `main`, the same one-off exception as 18–35): the ontology's
+   nine names, `definition`, and the package rows' nine (`crates/next/src/fields.rs`).
+4. **The ontology's Linguas and concepts** are answered (Boards' `Linguas`, `Concepts`): a
+   Lingua's concept and Organ counts are two grouped counts (`store::linguas::counts`), the
+   local Lingua is `permanent`; a concept's `parents` and `linguas` travel as Content's Record
+   ids. Terms, definitions, every assertion and a Record's history are still closed with "not
+   answered yet", and so are the field writes these lists offer (renames, inclusions, parents).
+
 ## Not built in this round
 
 - **Relation views (C13).** A watch with `window: None` and a summary field mask already sends every

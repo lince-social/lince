@@ -272,6 +272,32 @@ pub async fn linguas_for_concepts(
     .await
 }
 
+/// For every vocabulary, how many concepts it includes and how many Organs adopted it: two
+/// grouped counts, for the ontology's list of Linguas.
+///
+/// # Errors
+/// Returns an error if a count query fails.
+pub async fn counts(pool: &SqlitePool) -> Result<HashMap<String, (i64, i64)>, StoreError> {
+    let mut counts = HashMap::<String, (i64, i64)>::new();
+    for (uid, concepts) in query_as::<_, (String, i64)>(
+        "SELECT lingua_uid, COUNT(*) FROM lingua_concept GROUP BY lingua_uid",
+    )
+    .fetch_all(pool)
+    .await?
+    {
+        counts.entry(uid).or_default().0 = concepts;
+    }
+    for (uid, organs) in query_as::<_, (String, i64)>(
+        "SELECT vocabulary_uid, COUNT(*) FROM organ_vocabulary GROUP BY vocabulary_uid",
+    )
+    .fetch_all(pool)
+    .await?
+    {
+        counts.entry(uid).or_default().1 = organs;
+    }
+    Ok(counts)
+}
+
 async fn memberships(
     pool: &SqlitePool,
     selected: &[&str],

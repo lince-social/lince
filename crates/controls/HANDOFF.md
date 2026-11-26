@@ -6,6 +6,13 @@ elements). Owned by the Elements workstream (guard name `elements`). Decisions f
 `lince-tools-workspace` are in `crates/tools-workspace/DECISIONS.md` (EL-01…EL-33); the parity
 lists are in `PARITY.md` here.
 
+## Round 7 (2026-11-26, Content under main's one-off; Elements paused)
+
+Nothing changed in this crate. The round's Elements work is in `crates/tools-workspace` (EL-48
+flat and 3D, EL-49 the picker's last folders, EL-50 the refused-command notice, and its real-Stage
+tests made robust under load; its HANDOFF). Content's new timer (`World::after`, C-109) is there
+for any control that must change by itself after a while.
+
 ## Round 6 (2026-11-26, Content under main's one-off; Elements paused)
 
 Clippy clean (`--all-targets --no-deps`): the slider's step check uses a range's `contains`. The

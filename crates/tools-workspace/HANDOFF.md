@@ -360,17 +360,14 @@ and running through `run-guarded.sh` keeps test binaries out of another workstre
 
 ## Remaining, in order
 
-0. **Program windows in the selection** (shell DS-48, 00441115; Content is adding `windows:
-   Vec<WindowId>` to `ShellEvent::Selection` and `DeleteRequest`, and `World::close_windows`):
-   the edit panel lists selected windows by title beside the items, and the deletion dialog counts
-   them and, confirmed, calls `close_windows` for them alongside `remove(items)` (a program may ask
-   to save first; its window goes when it unmaps). **Decided by main (26 November):** the titles
-   come from the Program through the model — add `windows: Signal<Vec<(WindowId, Arc<str>)>>` to
-   `model::Model` (the Program sets it whenever a window maps, unmaps or changes its title, as the
-   other signals; it is in the Program's integration list); Content's events carry ids only.
-   `WindowId` needs Content's `vocab` re-export (tools do not depend on `wire`). `Op::DeleteItems`
-   then carries the confirmed windows too, or the dialog calls `World::close_windows` itself. Content will change `{ items }` to `{ items, .. }` in `lib.rs` and
-   `tests/null_stage.rs` itself; re-read those files before editing them.
+0. **Program windows in the selection: done** (stage DS-48, Content C-103, round 5): the panel
+   lists them by title (`Model::windows`), the deletion dialog closes them with
+   `World::close_windows`.
+0. **The not-responding notice on its window** (EL-46's last part): queued by main for shell's
+   next round (26 November, round 7) as a Stage request — an element placed against a program window
+   (`ShellRequest::PinToWindow { item, window, anchor, offset }`, followed as the window moves,
+   hidden with it, dropped when it unmaps). Then `responding.rs` makes one notice per hung
+   window on that window. The refused-command notice is done (EL-50, round 7).
 1. **Flat and 3D from the interface: done** (EL-48, round 7). The Program adds `view.spatial`
    and `view.flat` to its command table (scope Canvas, unbound), carries out `Op::SetSpatial`
    (saves `Cameras::dim`, calls `set_workspace_spatial`, installs the World on a workspace's first

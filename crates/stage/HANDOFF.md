@@ -251,8 +251,11 @@ Nothing of render's.
 
 ### Next steps, in order
 
-1. **Measure DR-40's refinement and DR-36/DR-39** in one hold (each batch fits the 20 minutes,
-   quiet wait included): `programs-load` (`LOAD_OLD_BIN=` the binary before DR-40: GPU time,
+1. **Measure DR-40's refinement and DR-36/DR-39** (queued at 00:52 on 26 November as
+   `measure.sh <out> "programs-load statics"` with the binaries in `target/next-render/bins/`;
+   results, if it ran, in `target/next-render/measure/pl-1126/`, summarised by
+   `/tmp/render-scripts/st-summary.py <dir>` or `summarize.py`) in one hold (each batch fits the
+   20 minutes, quiet wait included): `programs-load` (`LOAD_OLD_BIN=` the binary before DR-40: GPU time,
    fragments and late frames of a program-only frame alone and beside a competing GPU load) and
    `statics` (`ST_OLD_BIN=` a release build of 5535fcc6, `ST_MID_BIN=` of 7a2aa493, the binary:
    1, 10, 50 windows). Release builds of older commits: `git archive <rev> -- Cargo.toml Cargo.lock
@@ -281,9 +284,18 @@ Nothing of render's.
    Compositor's wildcard arm first), and `Stage::set_program_cursor(Surface)` from shell: the
    cursor plane's image from the surface's buffer and hotspot on the KMS host, `wl_pointer.set_cursor`
    with our own surface nested.
-5. **The parent's MSC in nested feedback** (DR-41 derives it from the parent's presentation
+5. **Static colliders to Dynamics** (queued by main after the overlays, before 4): beside
+   `Colliders::from_world`, send `DynCmd::SetStatic { world, id, shape }` (D-35) for each loaded
+   spatial workspace: slabs and room proxies as `StaticShape::Box` (the OBBs of `Colliders.boxes`),
+   model instances as `StaticShape::Mesh` (model space, the triangles behind the instance's TriBvh,
+   uniform scale the pose's largest), terrain tiles as `StaticShape::Heights` (one per tile, rows
+   along y, heights along z); one stable `StaticId` per World object and a high-bit range for
+   tiles; `shape: None` when an object goes or hides; once on load, then only what changed at each
+   bump of `Colliders.version`, never per frame; world units, the cards' frame. Tell Dynamics
+   through main when it lands.
+6. **The parent's MSC in nested feedback** (DR-41 derives it from the parent's presentation
    times): a field on the nested host's presented event, shell's host.
-6. **CPU per program frame, what is left** (item 2 of the round): reused command buffers are not
+7. **CPU per program frame, what is left** (item 2 of the round): reused command buffers are not
    built (the frame's tables, view uniforms and commands live at per-frame staging offsets, and
    the acquire barriers name each frame's program buffer; reuse needs fixed staging slots);
    nested-only costs, by thread in lince-next's own records (25 November, probe, idle): the present
@@ -291,7 +303,7 @@ Nothing of render's.
    Stage thread's 20.2 ms/s; the three event threads each wake for every event of the parent
    (frame callbacks and presentation feedback for every frame). The physical host commits to KMS
    on the Stage thread, with none of these.
-7. Program windows in the suite at 60 Hz (`measure.sh programs`, `programs-nested`); start-up cold
+8. Program windows in the suite at 60 Hz (`measure.sh programs`, `programs-nested`); start-up cold
    and warm (`measure.sh startup`); the suite batches `suite-2d` and `suite-mix`; H1's background
    fill; Package F's remainder; the clock items; the open list (Unsupported-buffer notice, thumb
    chains below 0.5×, 15 Hz callbacks below 0.25×, FB_DAMAGE_CLIPS from the frame's damage, the

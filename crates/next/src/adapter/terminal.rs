@@ -75,33 +75,20 @@ impl Program {
     }
 }
 
-/// A started program's threads. Dropping it leaves them running: they end with the program or
-/// the session.
-#[derive(Debug)]
-pub struct Running {
-    reader: JoinHandle<Option<i32>>,
-}
-
-impl Running {
-    /// Waits until the program has ended and been reaped; its exit code as a shell reports it.
-    pub fn join(self) -> Option<i32> {
-        self.reader.join().ok().flatten()
-    }
-}
-
 /// Gives the session whose meeting point is `io` its program. Returns at once: the program starts
 /// on the reader thread, so the caller (Content's thread, perhaps) never waits for it. A program
 /// that cannot start says why in the terminal and ends the session with exit code 127 (not found)
-/// or 126.
+/// or 126. The handle is the reader's: joining it waits until the program has ended and been
+/// reaped (its exit code as a shell reports it); dropping it leaves both threads to end with the
+/// program or the session.
 ///
 /// # Errors
 /// The reader thread could not be created.
-pub fn start(io: Arc<SessionIo>, program: Program) -> io::Result<Running> {
-    let reader = std::thread::Builder::new()
+pub fn start(io: Arc<SessionIo>, program: Program) -> io::Result<JoinHandle<Option<i32>>> {
+    std::thread::Builder::new()
         .name("term-reader".into())
         .stack_size(256 * 1024)
-        .spawn(move || run(io, program))?;
-    Ok(Running { reader })
+        .spawn(move || run(io, program))
 }
 
 fn run(io: Arc<SessionIo>, program: Program) -> Option<i32> {
@@ -282,7 +269,13 @@ fn write_input(io: &SessionIo, pty: &Pty) {
 mod tests {
     use super::{Program, start};
     use lince_components::terminal::Session;
+    use std::thread::JoinHandle;
     use std::time::{Duration, Instant};
+
+    /// The program's exit code, once it has ended and its reader is done.
+    fn ended(reader: JoinHandle<Option<i32>>) -> Option<i32> {
+        reader.join().ok().flatten()
+    }
 
     /// The grid's rows, trimmed.
     fn screen(session: &Session) -> Vec<String> {
@@ -309,7 +302,7 @@ mod tests {
     fn a_program_writes_the_grid_and_its_exit_is_shown_after_its_output() {
         let session = Session::new(60, 6);
         let running = start(session.io(), sh("printf 'hello from %s\\n' \"$X\"; exit 3", 60, 6)).expect("start");
-        assert_eq!(running.join(), Some(3));
+        assert_eq!(ended(running), Some(3));
         assert_eq!(session.exit_code(), Some(3));
         assert!(shows(&session, "[process exited with code 3]"), "{:?}", screen(&session));
         let rows = screen(&session);
@@ -325,7 +318,7 @@ mod tests {
         let mut program = sh("echo \"$X in $(pwd)\"", 80, 6);
         program.env = vec![("X".into(), "x1".into())];
         program.cwd = Some(dir.path().to_path_buf());
-        assert_eq!(start(session.io(), program).expect("start").join(), Some(0));
+        assert_eq!(ended(start(session.io(), program).expect("start")), Some(0));
         let expected = format!("x1 in {}", dir.path().display());
         assert!(shows(&session, &expected), "{:?}", screen(&session));
     }
@@ -336,7 +329,7 @@ mod tests {
         // The size is read after the resize has had time to arrive.
         let running = start(session.io(), sh("sleep 0.5; stty size", 40, 5)).expect("start");
         session.resize(50, 7);
-        assert_eq!(running.join(), Some(0));
+        assert_eq!(ended(running), Some(0));
         assert!(shows(&session, "7 50"), "{:?}", screen(&session));
     }
 
@@ -347,7 +340,7 @@ mod tests {
         assert!(shows(&session, "started"));
         let closed = Instant::now();
         drop(session);
-        assert_eq!(running.join(), Some(128 + 1), "SIGHUP ends it");
+        assert_eq!(ended(running), Some(128 + 1), "SIGHUP ends it");
         assert!(closed.elapsed() < Duration::from_secs(2), "{:?}", closed.elapsed());
     }
 
@@ -355,7 +348,7 @@ mod tests {
     fn a_program_that_cannot_start_says_why() {
         let session = Session::new(80, 5);
         let program = Program { cwd: Some("/nonexistent/lince-dir".into()), cols: 80, rows: 5, ..Program::default() };
-        assert_eq!(start(session.io(), program).expect("start").join(), Some(127));
+        assert_eq!(ended(start(session.io(), program).expect("start")), Some(127));
         assert!(shows(&session, "[could not start"), "{:?}", screen(&session));
         assert!(shows(&session, "[process exited with code 127]"), "{:?}", screen(&session));
     }
@@ -365,7 +358,7 @@ mod tests {
         let session = Session::new(60, 6);
         let running = start(session.io(), sh("read line; echo \"got $line\"", 60, 6)).expect("start");
         session.send(b"typed\r");
-        assert_eq!(running.join(), Some(0));
+        assert_eq!(ended(running), Some(0));
         assert!(shows(&session, "got typed"), "{:?}", screen(&session));
     }
 
@@ -444,7 +437,7 @@ mod tests {
                 println!("echo round {round} {mode:12}: {} keys, p50 {p50:.3} ms, p95 {p95:.3} ms, max {max:.3} ms, mean {mean:.3} ms", samples.len());
             }
             drop(session);
-            let _ = running.join();
+            let _ = ended(running);
         }
     }
 
@@ -464,7 +457,7 @@ mod tests {
             let before = status_kib("VmRSS");
             let started = Instant::now();
             let running = start(session.io(), sh("seq 1 1000000", 80, 24)).expect("start");
-            assert_eq!(running.join(), Some(0));
+            assert_eq!(ended(running), Some(0));
             let handed = started.elapsed();
             let shown = poll_until(|| screen(&session).iter().any(|r| r.contains("[process exited with code 0]")), Duration::from_secs(60));
             let parsed = started.elapsed();
@@ -541,7 +534,7 @@ mod tests {
         }
         drop(sessions);
         for r in running {
-            let _ = r.join();
+            let _ = ended(r);
         }
     }
 }

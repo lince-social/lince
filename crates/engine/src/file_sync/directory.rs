@@ -19,7 +19,7 @@
 // - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
 //   15, 16, 17, 18, 19, 20, 21, 26, 27, 28, 29, 30, 32, 33, 34, 36, 37, 42, 51, 52, 53, 54, 258.
 
-use super::{DEFAULT_INTERVAL, Engine, EngineError, FileConflict, FileFormat, FileSyncState};
+use super::{DEFAULT_INTERVAL, Engine, EngineError, FileConflict, FileFormat, FileSyncReport, FileSyncState};
 use nucleus::sync::{PERSONAL_FILE_ORIGIN, valid_file_origin};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -356,9 +356,13 @@ pub(super) async fn reconcile(
                     biased;
                     _ = &mut stopped => break,
                     _ = ticker.tick() => {
-                        let _ = engine.file_sync_tick_with(
-                            Path::new(&config.path), &organ, &mut state, Some(&config),
-                        ).await;
+                        // Boxed as a `Send` future here, so the spawned task is `Send` without the
+                        // higher-ranked assumptions the workspace's compiler wrapper turns on
+                        // (rust-lang/rust#110338): a build without the wrapper (`cargo clippy`, a
+                        // plain `cargo check`) compiles this crate too.
+                        let tick: std::pin::Pin<Box<dyn std::future::Future<Output = Result<FileSyncReport, EngineError>> + Send + '_>> =
+                            Box::pin(engine.file_sync_tick_with(Path::new(&config.path), &organ, &mut state, Some(&config)));
+                        let _ = tick.await;
                     }
                 }
             }

@@ -98,22 +98,22 @@ benchmarks are ignored tests, run under the measuring lock:
 ## Next steps, in order
 
 State at the hand-off (25 November, night): committed fd985485 (terminal), 8af1a45c (the Cell at
-rest), 2573b287 (the first read). In the working tree, not committed (each verified only as
-noted):
-- `crates/cell/src/sync_runner.rs`: the sync runner's pass gated on `Engine::social_has_work`
-  like the other peer workers (the last polling worker at rest). Build the idle test, measure
-  (below), commit.
-- `crates/engine/src/file_sync/directory.rs`: the file-sync tick boxed as a `Send` future so a
-  build without the workspace's compiler wrapper (`cargo clippy`, plain `cargo check`) compiles
-  the engine (rust-lang/rust#110338 stopped it at line 350). The normal build compiles it; verify
-  with `/tmp`-style `cargo check -p engine` run with `RUSTC_WORKSPACE_WRAPPER` unset (through the
-  guard), look for the next stop, commit.
-- `crates/next/src/adapter/terminal.rs`: `start` returns the reader's
+rest), 2573b287 (the first read), and with this hand-off the engine's check-mode fix and the
+adapter's terminal handle. Not in the tree:
+- **The sync runner gate** (the last polling worker at rest: its pass gated on
+  `Engine::social_has_work` like the other peer workers) is saved, not applied, as
+  `.agents/reports/interface-architecture/patches/backend-sync-runner-gate.patch` (`git apply`
+  it). It was never compiled: apply, build `test -p lince-cell --lib` (the `pace` tests cover the
+  wake-on-change mechanism it shares), measure with `crates/cell/tests/idle.rs`, commit.
+- `crates/engine/src/file_sync/directory.rs` (committed): the file-sync tick boxed as a `Send`
+  future so a build without the workspace's compiler wrapper (`cargo clippy`, a plain `cargo
+  check`) compiles the engine (rust-lang/rust#110338 stopped it at line 350). The normal build
+  compiles it; still to verify: `check -p engine` with `RUSTC_WORKSPACE_WRAPPER` unset (through
+  the guard), then look for the next stop.
+- `crates/next/src/adapter/terminal.rs` (committed): `start` returns the reader's
   `io::Result<JoinHandle<Option<i32>>>` (a `Running` wrapper would be dead code in the binary now
-  that the Program removed the `allow`). Verify with `test --bin lince-next -- adapter::terminal`
-  (the Program's build-measure overrides), commit.
-- `crates/next/HANDOFF.md`: one line in the adapter section pointing at the terminal (the file
-  holds the Program's uncommitted hunks: commit only that hunk through a private index, 07 §5).
+  that the Program removed the `allow`); the Program's lince-next builds have compiled it since
+  22:16; run `test --bin lince-next -- adapter::terminal` to confirm.
 
 Then, in order (agreed with `main`):
 1. The Cell at rest: measure with the sync runner gated (`crates/cell/tests/idle.rs`, below;

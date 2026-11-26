@@ -754,3 +754,43 @@ from the Stage's spiral seeds, links sent right after the batch; "later restart"
   of the 94 (the coarse levels about half). 112 cards appear at 0.033 s.
 - The drag moves more cards than round 3's (691 against 541) because the layout is denser with
   its links pulling clusters together; its rest and CPU are the same.
+
+## Round 5 measurements
+
+Quiet window, 26 November 09:32–09:36 (`measurements/2026-11-26-dynamics-round5/`: quiet after
+51 s, load average 0.9–1.6, package 50–82 °C; measured runs in the high-weight scope; release
+builds from clean snapshots: round 4 = 76a87016, round 5 = 11608554; three runs per
+configuration, round-robin; median (runs), spread = (max − min) ÷ median). `dynamics-spatial`,
+the bench's room (floor, walls, ramp, table, dome, a terrain tile), cards of 160–320 × 80–200
+dropped in layers at random orientations, gravity 9,810, damping 0.5, friction 0.3. World-only
+rows step the world as fast as it goes (simulated time, deterministic: the same rest time every
+run); "real thread" runs the thread in real time with snapshots read at 60 Hz.
+
+| 2,000 cards | Round 4 (whole islands) | Round 5, whole islands (`--no-lone`) | Round 5 (D-49) |
+| --- | --- | --- | --- |
+| At rest | never (20 s) | never (20 s) | **10.28 s** (half asleep 2.7 s, 95 % 5.9 s) |
+| Step while settling: mean / p50 / p99 | 8.38 / 8.07 / 14.4 ms (3 %) | 8.26 / 7.90 / 14.6 ms (4 %) | **3.31 / 0.97 / 16.1 ms** (1 %) |
+| Cards awake (mean) | 1,951 | 1,964 | 583 |
+| Steps' CPU until rest | 1 core for ever | 1 core for ever | **4.08 s** (4.07–4.12) |
+| Real thread: settled snapshot, thread CPU until then, CPU at rest | — | — | 10.52 s, 4.71 s, **0.000 ms/s** over 3 s (68 late ticks in the first seconds) |
+| A drag through the rested pile (2 s, 1,000 units): step / rest after the drop / cards woken | — | — | **0.46 ms** (p99 0.70), 98 awake; 4.36 s; 160 |
+
+Cards awake over time (round 5): 1 s 1,997 (14.6 ms a step), 2 s 1,382 (9.5), 3 s 816 (6.2),
+5 s 143 (1.1), 8 s 89 (0.7), 10 s 7 (0.1), at rest 10.28 s.
+
+| 500 cards | Round 4 | Round 5, whole islands | Round 5 (D-49) |
+| --- | --- | --- | --- |
+| At rest | never (half asleep 1.5 s; 91 awake for good) | never (26 awake for good from 3 s) | **3.20 s** (half asleep 1.3 s, 95 % 2.2 s) |
+| Step while settling: mean / p50 / p99 | 0.476 / 0.374 / 2.83 ms | 0.386 / 0.259 / 3.28 ms | 0.966 / 0.488 / 3.97 ms (until rest, then none) |
+| Steps' CPU until rest | 5.7 % of a core for ever | 4.6 % for ever | **0.37 s** |
+| Real thread: settled, thread CPU, CPU at rest | — | — | 3.22 s, 0.81 s, **0.000 ms/s** |
+| A drag through the rested pile: step / rest after / woken | — | — | 0.088 ms, 20 awake; 0.61 s; 44 |
+
+- Whole islands never rest at either size: the internal-edge fix alone (round 5 with
+  `--no-lone`) changes nothing; D-49's per-card sleep is what brings the piles to rest and the
+  thread to zero.
+- The first second of 2,000 cards falling costs as much as before (14.6 ms a step: every card
+  awake and landing), so the real thread runs late for about 70 ticks (Y1: the simulation slows,
+  frames do not); from 3 s the step falls below 6 ms, from 5 s about 1 ms.
+- A drag through a rested pile wakes only the cards around the held card (160 of 2,000) and
+  costs about what they cost: sleepers cost nothing per step (stand-ins, D-49 3.).

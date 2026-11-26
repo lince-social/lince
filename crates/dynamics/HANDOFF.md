@@ -5,7 +5,7 @@ The physics thread of the new interface core (`02f` Part 12, `04c` C10 and C13, 
 its own thread; cards are rigid bodies; Areas of Influence apply forces, sorting, scale,
 immunity and Record triggers; the relation view's graph layout; batches settled "after physics"
 before cards are shown; static colliders of spatial worlds. Every choice where the design left a
-gap or where this crate departs from it is in [`DECISIONS.md`](DECISIONS.md) (D-01 … D-45); this
+gap or where this crate departs from it is in [`DECISIONS.md`](DECISIONS.md) (D-01 … D-49); this
 file does not repeat them.
 
 ## Where it sits
@@ -36,7 +36,35 @@ file does not repeat them.
 | `statics.rs` | static collider shapes from World's model (D-35) |
 | `src/bin/h1.rs` | H1 bench (`dynamics-h1`) |
 | `src/bin/view.rs` | the relation view as the Stage drives it, real thread in real time, time to rest (`dynamics-view`); `--world-only` runs the same on a `World`, deterministic, with `--open`, `--drag`, `--global-heat`, `--converge`, `--diag` and tuning flags |
-| `src/bin/spatial.rs` | rigid bodies settling in a room of static colliders on rapier (`dynamics-spatial`) |
+| `src/bin/spatial.rs`, `src/bin/spatial/piles.rs` | cards settling in a room of static colliders on rapier (`dynamics-spatial`): the bench's room; the machinery (`piles.rs`) is shared with `dynamics-rooms` |
+| `rooms/` (package `lince-dynamics-rooms`) | the same bench in the product's room (`dynamics-rooms`): the H2 fixture's World turned into static colliders by the Stage's own sender (`lince_stage::scene::statics::StaticSet`, behind `Stage::set_colliders`). A package of its own so that lince-dynamics never names the renderer (the coordinator); that conversion is pure data and may later move into lince-world, and this package would then drop the Stage |
+
+## State (26 November, round 5)
+
+What round 5 changed (decision D-49; figures: DECISIONS.md "Round 5 measurements"):
+
+- **Spatial piles come to rest** (D-49): in spatial worlds a card at rest sleeps on its own,
+  out of rapier's simulation (its body disabled, a fixed stand-in collider in its place: no
+  island, nothing per step), until something really moves against it. Still is net motion
+  (centre within 2 units, turn within 3°, for 0.5 s; or 8 units and 15° for 2 s, for jams that
+  tremble); still neighbours fall asleep together; held cards and cards going somewhere faster
+  than 25 units/s wake the sleepers within reach before the step that reaches them; a woken card
+  wakes nothing until it moves; commands and supports that go wake too. Static meshes and height
+  grids fix their internal edges.
+- Measured (quiet, three runs): 2,000 cards rest at 10.28 s simulated (round 4: never, 8.38 ms a
+  step for ever), settling mean 3.31 ms (p50 0.97, p99 16.1), 4.08 s of steps in all; on the real
+  thread 4.71 s of CPU until the settled snapshot, then **0.000 ms per second**. 500 cards rest
+  at 3.2 s (0.37 s of steps). A drag through the rested 2,000 costs 0.46 ms a step (160 cards
+  wake) and rests 4.36 s after the drop.
+- Benches: `dynamics-spatial` reports cards awake over time (`series`), `--diag` (what keeps
+  moving and where, what goes more than 2 units in 0.1 s), `--drag S`, `--thread` (CPU per second
+  at rest); `--friction`, `--no-lone`, `--wake-speed`; its machinery is `src/bin/spatial/piles.rs`.
+  `World::lone_seen` reports lone sleep's movers, wakes, sleeps and time.
+- Scripts: `measure.sh` runs measured runs in the high-weight scope and copies each binary's tree
+  file; `keep-bin.sh` keeps a binary with its tree; `build-snapshot.sh <rev> <name>` builds
+  measured binaries from a clean `git archive` snapshot (outside `target/`).
+- Confirmed on the product: the Program measured the relation view's layout at rest 1,879 ms
+  after the drag (round 4's bench: 1.73 s).
 
 ## State (26 November, round 4)
 
@@ -158,11 +186,10 @@ Round 2, what changed and why:
 
 ## Uncommitted or half-done
 
-- Nothing uncommitted. The Stage's sender of static shapes landed (render, a8513d4e, DR-43); the
-  spatial bench has not yet been run in the product's rooms on it.
-- Not yet confirmed on the product: the Program's cards run on a build from 8bbdec1b or later
-  (the 15.4 s drag rest it measured came from a mid-edit build; the bench with the product's
-  inputs gives 1.70 s).
+- The rooms package (`crates/dynamics/rooms/`, `lince-dynamics-rooms`) is written but not yet a
+  workspace member: its line in the root `members` and its Cargo.lock entry come with its first
+  build (lince-stage compiles into `target/next-dynamics` for it).
+- The drag's rest is confirmed on the product (above).
 
 ## Build, test, measure
 
@@ -186,7 +213,8 @@ $T/run-guarded.sh dynamics $B/dynamics-view --world-only [...]   # the same on a
 #   --world-only extras: --global-heat (restart the whole layout once at rest: how far it moves),
 #   --converge (run the layout to rest first), --diag (how deep overlaps form),
 #   --max-acc A --max-speed V --grow G --fade-damping D --hold H (Tuning)
-$T/run-guarded.sh dynamics $B/dynamics-spatial [--bodies 2000] [--gravity G] [--damping C] [--json]
+$T/run-guarded.sh dynamics $B/dynamics-spatial [--bodies 2000] [--max S] [--gravity G] [--damping C] [--friction F] \
+    [--no-lone] [--wake-speed V] [--diag] [--drag S] [--thread [--after S]] [--json]   # spatial piles (D-49)
 LINCE_DYNAMICS_TRACE=1 <any program running the thread>   # heat, restarts, commands per second
 
 # Measured figures: takes the lock with take-lock.sh (2 minutes after the last release), waits
@@ -196,7 +224,10 @@ crates/dynamics/scripts/measure.sh <out-dir> "<what>" label=target/next-dynamics
 ```
 
 Copy each measured binary into `target/next-dynamics/bins/` and check its JSON `engine` label
-(a pipeline once masked a failed build and measured a stale binary).
+(a pipeline once masked a failed build and measured a stale binary). Measured binaries come from
+a clean snapshot of a commit: `crates/dynamics/scripts/build-snapshot.sh <rev> <name>` keeps
+`bins/<name>-dynamics-{h1,view,spatial}` with a `.tree` file each; round 5's session:
+`measurements/2026-11-26-dynamics-round5/` (`measure.sh` with r4/r5 binaries, 24 runs, 233 s).
 
 ## Public API
 
@@ -205,9 +236,11 @@ Copy each measured binary into `target/next-dynamics/bins/` and check its JSON `
 World` (default tuning). `World::{new, apply(WorldCmd), step, drain_changed, at_rest, pose,
 all_poses, stats, restarts, heats, seen, broad_phase, static_counts, collider_half,
 extra_damping, tuning, set_tuning}`. `Tuning` (the layout's limits, growth speed, fade damping,
-size hold, pre-layout iterations; defaults are the constants in `world.rs`: `LAYOUT_MAX_ACC`,
-`LAYOUT_MAX_SPEED`, `GROW_SPEED`, `FADE_DAMPING`, `OVERLAP_HOLDS`, `PRELAYOUT_ITERATIONS`,
-`PRELAYOUT_SETTLE_HEAT`), `limit_layout_acc`. `WorldCmd` mirrors `DynCmd` per world, plus
+size hold, pre-layout iterations; spatial friction, lone sleep and its wake speed (D-49);
+defaults are the constants in `world.rs` and `engine.rs`: `LAYOUT_MAX_ACC`, `LAYOUT_MAX_SPEED`,
+`GROW_SPEED`, `FADE_DAMPING`, `OVERLAP_HOLDS`, `PRELAYOUT_ITERATIONS`, `PRELAYOUT_HEAT`,
+`engine::FRICTION`, `engine::LONE_WAKE_SPEED`; a change the engine reads rebuilds it),
+`limit_layout_acc`, `World::lone_seen` (`engine::LoneSeen`). `WorldCmd` mirrors `DynCmd` per world, plus
 `SetStatic`. `Restart` (R49's causes), `StaticShape`, `StaticId`. The wire's dynamics
 vocabulary is re-exported. For the Stage: a collider grows at `GROW_SPEED` (240 units per side
 per second) if it wants the drawn box to follow it.
@@ -230,14 +263,30 @@ per second) if it wants the drawn box to follow it.
   `a_card_that_grows_pushes_its_sleeping_neighbours_aside_without_landing_on_them`, ignored on
   rapier). Planar worlds are fine. To look at: whether rapier updates a changed collider's
   broad-phase box before the next step, and its corrective-velocity limit.
-- **Big islands**: an island sleeps only when every body in it is still; one restless card keeps
-  a pile of hundreds awake.
+- **Big islands** (flat worlds on rapier only, since D-49): an island sleeps only when every body
+  in it is still; one restless card keeps a pile awake. Spatial worlds sleep card by card.
+- **The first second of a big drop** (D-49): while 2,000 cards fall and land, every step costs as
+  before (14.6 ms), so the thread runs about 70 ticks late (Y1). Fewer, cheaper contacts while
+  landing would need another solver configuration; the piles are an extreme case.
+- **A sleeper meets a slow mover as a fixed body**: a card moving slower than 25 units/s (or
+  turning in place) does not wake the sleepers it touches (D-49 4.); it stops against them
+  instead of nudging them. Real pushes, throws, drops and drags are far faster.
 - **A held card stirs its neighbours by up to ~50 units**: a local warmth takes R49's hot
   proportions, so the patch draws in a little (D-43's rejected alternative explains why).
 
 ## Next steps, in order
 
-0. **Round 4 (26 November):** the showing regression is fixed in method (D-46); what remains of it
+0. **Round 5 (26 November):** spatial piles rest (D-49). Next, in order: the spatial bench in the
+   product's room (`dynamics-rooms`: add the package to the root `members`, build it, run 2,000
+   and 500 cards with the same measures); rapier's growing collider (item 4's rest, below); the
+   appear time of 1,000 cards to 0.07 s (round 4's item below); then, if time allows, **the late
+   ticks while 2,000 cards land** (about 70 in the first second at 14.6 ms a step against the
+   8.3 ms tick; the coordinator's follow-up): options are fewer solver iterations while many
+   contacts are new, staggering a big drop, or stepping the landing at a coarser rate as long as
+   the poses stay smooth; measure the late ticks and how the landing looks (the pose rate the
+   Stage samples). Then the open questions. Later cleanup (the coordinator): `StaticSet`'s
+   conversion may move into lince-world, and the rooms package would then drop the Stage.
+1. **Round 4 (26 November):** the showing regression is fixed in method (D-46); what remains of it
    is time: 1,000 cards appear at about 0.1 s (goal 0.07 s). Make the coarse levels cheaper
    (fewer iterations where they converge anyway; their neighbour lists are rebuilt often), then
    level 0's iteration (the contacts pass could ride on the force pass's pair loop). After that:
@@ -253,7 +302,7 @@ per second) if it wants the drawn box to follow it.
    sleeps whole islands; the planar engine's D-33 rules show the kind of rule needed), and the
    bench in the product's rooms on render's sender (`Stage::set_colliders`, a8513d4e; the H2
    fixture's colliders through `lince-world` as a bench-only dependency behind a feature).
-1. *(Round 3's list, kept for its reasoning.)* **The showing regression (D-45's cost), first.** Cards now appear at 0.18 s instead of
+2. *(Round 3's list, kept for its reasoning.)* **The showing regression (D-45's cost), first.** Cards now appear at 0.18 s instead of
    0.07 s — the owner's first look at a relation view — and rest 1.08 s after showing instead of
    0.48 s. Goal: first appearance at 0.07 s or better, rest after showing back towards 0.5 s.
    Options to weigh, each measured with `dynamics-view --no-resize [--no-prelayout]` (shown at /
@@ -266,16 +315,17 @@ per second) if it wants the drawn box to follow it.
    - in every case, a positional overlap projection in the last iterations (for each listed
      neighbour pair whose boxes overlap, move the movable cards apart along the axis of least
      overlap), so contacts have nothing left to part after the join.
-2. **Spatial worlds at 2,000 bodies on rapier.** 8.2 ms a step (p99 13.9 ms) fills the whole
+   - ~~Spatial worlds at 2,000 bodies on rapier~~ (done: D-49, round 5). 8.2 ms a step (p99 13.9 ms) fills the whole
    120 Hz budget, and the pile of thin cards (slab 16) never rests within 20 s (500 neither):
    `02f` §12.6's slab-stacking risk, now measured. Candidates, each measured with
    `dynamics-spatial --bodies 2000` (sleep columns fixed after the session): sleep thresholds
    (rapier's angular threshold and time to sleep), solver iterations, contact skin, thicker
    colliders, or an aggregated pile.
-3. Static shapes from the Stage (Stage · render), then the spatial bench in the product's rooms.
-4. ~~Overlap read-back on rapier~~ (done: D-47).
-5. H1's random start leaves pairs of cards that began on top of each other locked under the
+   - ~~Static shapes from the Stage~~ (render's sender landed, a8513d4e); the bench in the product's
+     room: item 0.
+   - ~~Overlap read-back on rapier~~ (done: D-47).
+   - H1's random start leaves pairs of cards that began on top of each other locked under the
    layout's compression; a recovery that can switch a deep contact's axis when its own is
    blocked would free them.
-6. The broad-phase split between sleeping and moving cards: measured not worth it (7 % of the
+   - The broad-phase split between sleeping and moving cards: measured not worth it (7 % of the
    step); only if the step grows elsewhere.

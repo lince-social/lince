@@ -44,6 +44,7 @@ threads). Shared with render, additive edits only: `src/lib.rs`, `src/stage/mod.
 | The selection, its smallest part (`05al`): a press selects in edit mode, a background click clears; `Ctrl` + right click; normal mode's left press on the canvas clears; `UiEvent::Selection` to Content. The binding table of key step 4: `Delete` runs `DELETE_SELECTION` → `UiEvent::DeleteRequest`, `Escape` clears, only with no focus, capture or modal; `ShellRequest::Command` runs a Stage command | `shell/select.rs`, `input/bindings.rs`, `stage/input.rs` (press, release); hook in `stage/mod.rs` (`route_key`) | built, tested (`tests/select_null.rs`, unit); DS-35 |
 | Removing elements (`ShellRequest::Remove`): hidden for good (`pl_flags::REMOVED`), never hit, out of focus, rules, popups, tooltips, selection, frame callbacks, arrows and Dynamics; a removed owner takes its cards; one saved batch of `RemovePlacement`, cards first, a revealed element's `Visibility::Always` before its trigger | `shell/remove.rs`, `shell/screen.rs` (`screen_forget`), `stage/cards.rs` (`cards_forget`), `shell/saved.rs` | built, tested (`tests/select_null.rs`); DS-36 |
 | Input to programs at native rate: a motion over a program's window is a rectangle test however full the canvas (a cache valid until the output flips); the interface's hover once per turn; relative motion to a locked or confined window with no hit test; `ProgramEv::RelativeMotion { delta, unaccel, time_us }` in f64; the nested host's `zwp_relative_pointer_v1` and parent lock (`Host::set_pointer_lock`) | `stage/input.rs` (`hover_motion`, `PointerCache`), `host/seat.rs`, `host/nested.rs`, `host/mod.rs` | built, tested (`tests/program_input_null.rs`); 0.41–0.45 µs of Stage CPU per motion with 1,000 cards or none; the nested parts untried against Niri; DS-39 |
+| Program pointers, the Compositor's four findings: `ProgramEv::Leave {}` when the pointer leaves a window (and `PointerCtl::Leave`, the nested host's `wl_pointer.leave`); absolute motion obeys the lock or confinement of the window with the pointer; the parent's pointer confined like the program's (`Host::set_pointer_constraint(o, Option<HostConstraint>)`, replacing `set_pointer_lock`; `zwp_confined_pointer_v1` with `set_region`); an unmapped window lets go of everything (`input_window_unmapped`, one line in render's `unmap_window`); `Stage::set_program_cursor(window, ProgramCursor::{Hidden, Shape, Surface})` while its window has the pointer, `CursorShape::from_css_name`, `Host::set_cursor_shape` (the nested host's cursor through winit, region cursors included) | `stage/input.rs`, `host/mod.rs`, `host/nested.rs`, `host/seat.rs`, `lince_wire::hit` | built, tested (`tests/program_input_null.rs`); a program's own cursor surface shows the arrow until render's cursor path takes it; not yet run against Niri; DS-40 |
 | `hit_flags::EDIT_BODY`: an element's body in edit mode only (a toolbar grabbed and selected between its controls), skipped like `PASS` outside it | `lince_wire::hit`, `stage/input.rs` (`region_at`) | built, tested (`tests/select_null.rs`); DS-38 |
 
 **Content's one-off edit (round 4, routed by `main` while no shell agent runs; CC11 of
@@ -81,8 +82,12 @@ measurement is an ignored test, run under the measuring lock (07 §4):
 
 ### Next steps, in order
 
-1. Try the nested host's relative pointer and parent lock against Niri: a nested run with a
-   program that locks the pointer (DS-39 builds and tests the Stage side only).
+1. Try the nested host's relative pointer, parent lock and confinement and the cursor against
+   Niri: the Compositor's `crates/compositor/scripts/lock-check.sh` (an inner Niri as a window of
+   the desktop's, lince-next inside it, `lock-probe` as the program, `virtual-pointer` driving the
+   inner Niri's pointer, never the desktop's), with a lince-next that has the glue's `Leave` →
+   `pointer_motion(None)` and `CursorChanged` → `set_program_cursor` (DS-39, DS-40 build and test
+   the Stage side only).
 2. The rest of `05al`: companions and groups, the live rectangle (`Grab::Select` keeps its row
    already), outlines in the marks stream (render's stream encoding: ask), moving and resizing the
    selection together, windows in `Selection`/`DeleteRequest`, 3D.

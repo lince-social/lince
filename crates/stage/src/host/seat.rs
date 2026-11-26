@@ -20,9 +20,10 @@ use std::os::fd::OwnedFd;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use wayland_client::protocol::{wl_callback, wl_keyboard, wl_pointer, wl_registry, wl_seat, wl_surface};
+use wayland_client::protocol::{wl_callback, wl_compositor, wl_keyboard, wl_pointer, wl_region, wl_registry, wl_seat, wl_surface};
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum};
-use wayland_protocols::wp::pointer_constraints::zv1::client::{zwp_locked_pointer_v1, zwp_pointer_constraints_v1};
+use wayland_client::backend::ObjectId;
+use wayland_protocols::wp::pointer_constraints::zv1::client::{zwp_confined_pointer_v1, zwp_locked_pointer_v1, zwp_pointer_constraints_v1};
 use wayland_protocols::wp::relative_pointer::zv1::client::{zwp_relative_pointer_manager_v1, zwp_relative_pointer_v1};
 
 /// Highest `wl_seat` version the reader understands (9: `axis_relative_direction`).
@@ -52,12 +53,31 @@ struct AxisAcc {
     any: bool,
 }
 
-/// What the Stage's thread needs to lock the parent's pointer: the seat's pointer and the
-/// constraints global, as the reader thread last saw them.
+/// What the Stage's thread needs to constrain the parent's pointer: the seat's pointer, the
+/// constraints global and the compositor (for a confinement's region), as the reader thread last
+/// saw them.
 #[derive(Debug, Default)]
 struct LockParts {
     pointer: Option<wl_pointer::WlPointer>,
     constraints: Option<zwp_pointer_constraints_v1::ZwpPointerConstraintsV1>,
+    compositor: Option<wl_compositor::WlCompositor>,
+}
+
+/// What this host asks of its parent's pointer while a program inside constrains its own
+/// (DS-39, DS-40).
+#[derive(Clone, Debug, PartialEq)]
+pub enum ParentConstraint {
+    Lock,
+    /// Rectangles x, y, w, h in the window's surface-local logical px.
+    Confine(Vec<[i32; 4]>),
+}
+
+/// The constraint this host holds on its parent's pointer.
+#[derive(Debug)]
+enum Held {
+    Locked(zwp_locked_pointer_v1::ZwpLockedPointerV1),
+    /// On the surface with this id.
+    Confined(zwp_confined_pointer_v1::ZwpConfinedPointerV1, ObjectId),
 }
 
 struct SeatState {
@@ -137,6 +157,14 @@ impl Dispatch<wl_registry::WlRegistry, ()> for SeatState {
                     && p.constraints.is_none()
                 {
                     p.constraints = Some(registry.bind(name, 1, qh, ()));
+                }
+            }
+            // For a confinement's region (DS-40); version 1 has `create_region`.
+            "wl_compositor" => {
+                if let Ok(mut p) = state.lock_parts.lock()
+                    && p.compositor.is_none()
+                {
+                    p.compositor = Some(registry.bind(name, 1, qh, ()));
                 }
             }
             _ => {}
@@ -223,7 +251,10 @@ impl Dispatch<wl_pointer::WlPointer, ()> for SeatState {
             }
             wl_pointer::Event::Leave { .. } => {
                 state.flush_axis();
-                state.pointer_at = None;
+                // The Stage ends hover and tells the program that had the pointer (DS-40).
+                if let Some((output, pos)) = state.pointer_at.take() {
+                    state.out.push(SeatEvent::Pointer { output, pos, kind: PointerCtl::Leave, t: now });
+                }
             }
             wl_pointer::Event::Motion { time, surface_x, surface_y } => {
                 if let Some((output, pos)) = state.pointer_at.as_mut() {
@@ -311,6 +342,18 @@ impl Dispatch<zwp_locked_pointer_v1::ZwpLockedPointerV1, ()> for SeatState {
     fn event(_: &mut Self, _: &zwp_locked_pointer_v1::ZwpLockedPointerV1, _: zwp_locked_pointer_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
 }
 
+impl Dispatch<zwp_confined_pointer_v1::ZwpConfinedPointerV1, ()> for SeatState {
+    fn event(_: &mut Self, _: &zwp_confined_pointer_v1::ZwpConfinedPointerV1, _: zwp_confined_pointer_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+}
+
+impl Dispatch<wl_compositor::WlCompositor, ()> for SeatState {
+    fn event(_: &mut Self, _: &wl_compositor::WlCompositor, _: wl_compositor::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+}
+
+impl Dispatch<wl_region::WlRegion, ()> for SeatState {
+    fn event(_: &mut Self, _: &wl_region::WlRegion, _: wl_region::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+}
+
 /// The parent compositor's µs time of a relative motion on the Stage's clock: the same instant
 /// when the clocks agree (within 10 s), else now.
 pub fn wl_time_us_ns(us: u64) -> Ns {
@@ -324,8 +367,8 @@ pub struct SeatReader {
     conn: Connection,
     qh: QueueHandle<SeatState>,
     lock_parts: Arc<Mutex<LockParts>>,
-    /// The parent's pointer lock this host holds, while a program inside holds one.
-    locked: Mutex<Option<zwp_locked_pointer_v1::ZwpLockedPointerV1>>,
+    /// The constraint this host holds on the parent's pointer, while a program inside holds one.
+    held: Mutex<Option<Held>>,
     stop: Arc<AtomicBool>,
     join: Option<std::thread::JoinHandle<()>>,
 }
@@ -378,23 +421,56 @@ impl SeatReader {
                 }
             })
             .map_err(|e| e.to_string())?;
-        Ok(SeatReader { conn, qh, lock_parts, locked: Mutex::new(None), stop, join: Some(join) })
+        Ok(SeatReader { conn, qh, lock_parts, held: Mutex::new(None), stop, join: Some(join) })
     }
 
-    /// Locks the parent compositor's pointer on `surface` — a program inside holds a lock, so only
-    /// relative motion comes and the parent's cursor stays — or lets it go (`None`). Nothing
-    /// without the parent's `zwp_pointer_constraints_v1`.
-    pub fn lock_pointer(&self, surface: Option<&wl_surface::WlSurface>) {
-        let Ok(mut locked) = self.locked.lock() else {
+    /// Constrains the parent compositor's pointer on `surface` as a program inside constrains its
+    /// own — locked, so only relative motion comes and the parent's cursor stays, or confined to
+    /// rectangles of the window — or lets it go (`None`). A confinement on the same surface takes
+    /// its new rectangles in place (`set_region`, applied with the window's next commit, which
+    /// shows the frame that moved them). Nothing without the parent's
+    /// `zwp_pointer_constraints_v1`.
+    pub fn constrain(&self, constraint: Option<(&wl_surface::WlSurface, ParentConstraint)>) {
+        let (Ok(mut held), Ok(parts)) = (self.held.lock(), self.lock_parts.lock()) else {
             return;
         };
-        if let Some(l) = locked.take() {
-            l.destroy();
-        }
-        if let (Some(s), Ok(parts)) = (surface, self.lock_parts.lock())
-            && let (Some(p), Some(c)) = (parts.pointer.as_ref(), parts.constraints.as_ref())
+        let region = |rects: &[[i32; 4]]| {
+            let region = parts.compositor.as_ref()?.create_region(&self.qh, ());
+            for r in rects {
+                region.add(r[0], r[1], r[2], r[3]);
+            }
+            Some(region)
+        };
+        if let (Some((surface, ParentConstraint::Confine(rects))), Some(Held::Confined(confined, on))) = (&constraint, held.as_ref())
+            && *on == surface.id()
         {
-            *locked = Some(c.lock_pointer(s, p, None, zwp_pointer_constraints_v1::Lifetime::Persistent, &self.qh, ()));
+            if let Some(r) = region(rects) {
+                confined.set_region(Some(&r));
+                r.destroy();
+            }
+            let _ = self.conn.flush();
+            return;
+        }
+        match held.take() {
+            Some(Held::Locked(l)) => l.destroy(),
+            Some(Held::Confined(c, _)) => c.destroy(),
+            None => {}
+        }
+        if let Some((surface, c)) = constraint
+            && let (Some(p), Some(k)) = (parts.pointer.as_ref(), parts.constraints.as_ref())
+        {
+            let lifetime = zwp_pointer_constraints_v1::Lifetime::Persistent;
+            *held = Some(match c {
+                ParentConstraint::Lock => Held::Locked(k.lock_pointer(surface, p, None, lifetime, &self.qh, ())),
+                ParentConstraint::Confine(rects) => {
+                    let r = region(&rects);
+                    let confined = k.confine_pointer(surface, p, r.as_ref(), lifetime, &self.qh, ());
+                    if let Some(r) = r {
+                        r.destroy();
+                    }
+                    Held::Confined(confined, surface.id())
+                }
+            });
         }
         let _ = self.conn.flush();
     }

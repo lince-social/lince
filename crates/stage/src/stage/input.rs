@@ -23,7 +23,7 @@ use crate::input::keyboard::{KEY_ESCAPE, Keyboard, KeymapError};
 pub use crate::input::programs::{PadGesture, PointerConstraint, TouchPhase};
 use crate::input::programs::confine;
 use crate::input::route::{Delivery, Ordered, Router};
-use crate::host::{CursorImage, CursorUpdate, HostEvent, OutputDesc};
+use crate::host::{CursorImage, CursorUpdate, HostConstraint, HostEvent, OutputDesc};
 pub use crate::input::route::Target;
 use crate::measure::InputClass;
 use crate::shell::placements::{ContentRef, Row};
@@ -106,6 +106,25 @@ pub enum PointerCtl {
     Relative { delta: [f64; 2], unaccel: [f64; 2] },
     /// A touchpad gesture at the pointer.
     Gesture(PadGesture),
+    /// The pointer left every output (a nested host's parent moved it off the windows): hover
+    /// ends, and the program window that had the pointer gets [`ProgramEv::Leave`]. The next
+    /// motion finds what is under the pointer again.
+    Leave,
+}
+
+/// What a program asked its pointer to show (`wl_pointer.set_cursor`, `wp_cursor_shape_v1`):
+/// shown while its window has the pointer — under it, or holding it in an implicit grab
+/// ([`Stage::set_program_cursor`], DS-40).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ProgramCursor {
+    /// No cursor (a game that holds the lock draws its own, or none).
+    Hidden,
+    /// A named shape ([`CursorShape::from_css_name`] maps the protocol's names).
+    Shape(CursorShape),
+    /// The program's own cursor surface (the Compositor's id). The default arrow stands in until
+    /// render's cursor path shows a program's surface.
+    Surface(u64),
 }
 
 /// Input for a program window, for the Compositor to deliver on its seat.
@@ -136,6 +155,12 @@ pub enum ProgramEv {
     Button { button: u32, pressed: bool, local: [f32; 2] },
     #[non_exhaustive]
     Motion { local: [f32; 2] },
+    /// The pointer left the window: onto the canvas or an element, onto another window (whose
+    /// first `Motion` follows), or off the outputs (`wl_pointer.leave`; DS-40). A window holding
+    /// an implicit grab gets it after the grab's release. The glue leaves the pointer focus only
+    /// while it is still in this window's surfaces.
+    #[non_exhaustive]
+    Leave {},
     /// A scroll frame over the window.
     #[non_exhaustive]
     Axis { frame: AxisFrame, local: [f32; 2] },
@@ -306,7 +331,25 @@ pub(crate) struct Seat {
     pub hover_tested: Option<(usize, u64)>,
     /// The program window with the pointer, as the last full hover test found it.
     pub pointer_focus: Option<WindowId>,
+    /// What each program asked its pointer to show (DS-40); none: the default arrow.
+    pub program_cursors: std::collections::HashMap<WindowId, ProgramCursor>,
+    /// The constraint the host was last asked to put on its parent's pointer (DS-40): the output
+    /// and what, in device px.
+    pub host_constraint: Option<(usize, HostConstraintSent)>,
+    /// The shape a host that shows its parent's cursor was last given (DS-40): the output and
+    /// the shape, `None` hidden.
+    pub host_cursor: Option<(usize, Option<CursorShape>)>,
+    /// Room for a confinement's rectangles, reused each turn.
+    confine_scratch: Vec<[f64; 4]>,
     deliveries: Vec<Delivery<RoutedEv>>,
+}
+
+/// A host's constraint on its parent's pointer, as the Stage last asked for it (DS-40).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum HostConstraintSent {
+    Lock,
+    /// Rectangles x0, y0, x1, y1 in device px of the output.
+    Confine(Vec<[f64; 4]>),
 }
 
 /// A program window under the pointer, as a full hit test found it (DS-39).
@@ -418,6 +461,10 @@ impl Default for Seat {
             motion_due: None,
             hover_tested: None,
             pointer_focus: None,
+            program_cursors: std::collections::HashMap::new(),
+            host_constraint: None,
+            host_cursor: None,
+            confine_scratch: Vec::new(),
             deliveries: Vec::new(),
         }
     }
@@ -619,6 +666,9 @@ impl<H: Host> Stage<H> {
                 continue;
             }
             match pl.content[i] {
+                // An unmapped window has no program to take input, not even before the frame
+                // that hides it (DS-40): what lies below it is hit.
+                ContentRef::Window(window) if !self.surfaces.windows.get(window as usize).is_some_and(|w| w.mapped) => continue,
                 ContentRef::Window(window) => return Some(Hit::Window { view, world, row, window, local }),
                 ContentRef::Native(item) => {
                     let map = self.items.get(item as usize).and_then(|it| it.hits.for_flipped(flipped));
@@ -757,8 +807,21 @@ impl<H: Host> Stage<H> {
         if !matches!(kind, PointerCtl::Motion | PointerCtl::Relative { .. }) {
             self.flush_motion();
         }
+        if matches!(kind, PointerCtl::Leave) {
+            self.pointer_left(t_dev);
+            self.flush_deliveries();
+            self.arm_dirty(now_ns());
+            return;
+        }
         // Relative motion first: a lock keeps the cursor where it is, a confinement clamps it.
         let pos = match kind {
+            // Absolute motion obeys the window with the pointer as well (DS-40): a host whose
+            // parent compositor reports it on its own may send some before the parent's own
+            // constraint holds.
+            PointerCtl::Motion => match self.constrained_motion(o, pos) {
+                Some(p) => p,
+                None => return,
+            },
             PointerCtl::Relative { delta, unaccel } => match self.pointer_relative(o, pos, delta, unaccel, t_dev) {
                 // Relative motion alone, from a host that reports the absolute motion on its own
                 // (the nested host): the program has it, and nothing else moves.
@@ -802,6 +865,7 @@ impl<H: Host> Stage<H> {
             PointerCtl::Wheel { steps } => self.pointer_axis(o, pos, AxisFrame::wheel(steps), t_dev),
             PointerCtl::Axis(frame) => self.pointer_axis(o, pos, frame, t_dev),
             PointerCtl::Gesture(g) => self.pointer_gesture(o, pos, g, t_dev),
+            PointerCtl::Leave => {}
         }
         // The latency trace: a Stage-only reaction (a pan, a drag, a wheel step) or a press that
         // went to native content.
@@ -848,8 +912,18 @@ impl<H: Host> Stage<H> {
     }
 
     /// After a full hover test: the program window under the pointer has it, and is cached; or
-    /// none has, as of this frame of the output.
-    fn note_pointer_target(&mut self, o: usize, hit: Option<&Hit>) {
+    /// none has, as of this frame of the output. The window that had it before gets `Leave`
+    /// (DS-40), before anything the new target gets.
+    fn note_pointer_target(&mut self, o: usize, hit: Option<&Hit>, t_dev: Ns) {
+        let now = match hit {
+            Some(&Hit::Window { window, .. }) => Some(window),
+            _ => None,
+        };
+        if let Some(was) = self.seat.pointer_focus
+            && now != Some(was)
+        {
+            self.seat.program.push(ProgramInput { seq: self.input_seq, window: was, ev: ProgramEv::Leave {}, time: t_dev });
+        }
         match hit {
             Some(&Hit::Window { view, row, window, .. }) => {
                 self.seat.pointer_focus = Some(window);
@@ -960,42 +1034,140 @@ impl<H: Host> Stage<H> {
         let Some(w) = window else {
             return Some(pos);
         };
-        match self.seat.constraints.get(&w).cloned() {
+        match self.seat.constraints.get(&w) {
             Some(PointerConstraint::Lock) => None,
-            Some(PointerConstraint::Confine { region }) => {
-                let row = self.window_row(w)?;
-                let view = self.view_of_row(o, row)?;
-                let local = self.world_to_item(row, self.view_point(view, pos))?;
-                let h = self.shell.placements.half_ext[row as usize];
-                let q = confine(local, &region, [2.0 * h[0], 2.0 * h[1]]);
-                if q == local {
-                    return Some(pos);
-                }
-                // Back to device px through the placement and the view.
-                let r = self.shell.placements.root(row);
-                let origin = [r.cell[0] as f64 * 64.0 + r.off[0] as f64, r.cell[1] as f64 * 64.0 + r.off[1] as f64];
-                let world = [origin[0] + r.m0[0] as f64 * q[0] as f64 + r.m1[0] as f64 * q[1] as f64, origin[1] + r.m0[1] as f64 * q[0] as f64 + r.m1[1] as f64 * q[1] as f64];
-                let v = &self.shell.views[view as usize];
-                let t = v.target;
-                let ppu = v.px_per_unit();
-                let (s, c) = (v.camera.rot as f64).sin_cos();
-                let (dx, dy) = (world[0] - v.camera.centre[0], world[1] - v.camera.centre[1]);
-                Some([t.x0 as f64 + t.width() as f64 * 0.5 + (c * dx + s * dy) * ppu, t.y0 as f64 + t.height() as f64 * 0.5 + (-s * dx + c * dy) * ppu])
-            }
+            Some(PointerConstraint::Confine { region }) => self.confined_point(o, w, region, pos),
             None => Some(pos),
         }
     }
 
+    /// The program window that has the pointer: the one holding an implicit grab, else the one
+    /// the last full hover test found under it.
+    fn pointer_program(&self) -> Option<WindowId> {
+        match self.seat.grab {
+            Grab::Program { window, .. } => Some(window),
+            _ => self.seat.pointer_focus,
+        }
+    }
+
+    /// Where an absolute motion to `pos` puts the pointer under the constraint of the window that
+    /// has it (DS-40): `None` under a lock (the cursor stays where it is), the nearest point of the
+    /// region under a confinement, else `pos`. O(1): that window's constraint only.
+    fn constrained_motion(&self, o: usize, pos: [f64; 2]) -> Option<[f64; 2]> {
+        let Some(w) = self.pointer_program() else {
+            return Some(pos);
+        };
+        match self.seat.constraints.get(&w) {
+            Some(PointerConstraint::Lock) => None,
+            Some(PointerConstraint::Confine { region }) => Some(self.confined_point(o, w, region, pos).unwrap_or(pos)),
+            None => Some(pos),
+        }
+    }
+
+    /// The point of window `w`'s confinement `region` nearest to `pos` (device px of output `o`),
+    /// in device px: `pos` itself when inside. `None` when the window is not shown there.
+    fn confined_point(&self, o: usize, w: WindowId, region: &[[f32; 4]], pos: [f64; 2]) -> Option<[f64; 2]> {
+        let row = self.window_row(w)?;
+        let view = self.view_of_row(o, row)?;
+        let local = self.world_to_item(row, self.view_point(view, pos))?;
+        let h = self.shell.placements.half_ext[row as usize];
+        let q = confine(local, region, [2.0 * h[0], 2.0 * h[1]]);
+        if q == local {
+            return Some(pos);
+        }
+        Some(self.item_to_device(row, view, q))
+    }
+
+    /// A point of row `row`'s own space (logical px from its box's top-left corner) in device px
+    /// of the output of view `view`: through the placement and the camera.
+    fn item_to_device(&self, row: Row, view: u32, q: [f32; 2]) -> [f64; 2] {
+        let r = self.shell.placements.root(row);
+        let origin = [r.cell[0] as f64 * 64.0 + r.off[0] as f64, r.cell[1] as f64 * 64.0 + r.off[1] as f64];
+        let world = [origin[0] + r.m0[0] as f64 * q[0] as f64 + r.m1[0] as f64 * q[1] as f64, origin[1] + r.m0[1] as f64 * q[0] as f64 + r.m1[1] as f64 * q[1] as f64];
+        let v = &self.shell.views[view as usize];
+        let t = v.target;
+        let ppu = v.px_per_unit();
+        let (s, c) = (v.camera.rot as f64).sin_cos();
+        let (dx, dy) = (world[0] - v.camera.centre[0], world[1] - v.camera.centre[1]);
+        [t.x0 as f64 + t.width() as f64 * 0.5 + (c * dx + s * dy) * ppu, t.y0 as f64 + t.height() as f64 * 0.5 + (-s * dx + c * dy) * ppu]
+    }
+
+    /// Window `w`'s confinement on output `o` in device px, as rectangles x0, y0, x1, y1: each
+    /// rectangle of `region` (the whole window when it has none) through the placement and the
+    /// camera — its bounds when either is rotated — cut to the window's box shown in its view.
+    fn confine_device_rects(&self, o: usize, w: WindowId, region: &[[f32; 4]], out: &mut Vec<[f64; 4]>) {
+        let (Some(row), Some(view)) = (self.window_row(w), self.window_row(w).and_then(|r| self.view_of_row(o, r))) else {
+            return;
+        };
+        let h = self.shell.placements.half_ext[row as usize];
+        let whole = [[0.0, 0.0, 2.0 * h[0], 2.0 * h[1]]];
+        let rects: &[[f32; 4]] = if region.is_empty() { &whole } else { region };
+        let bounds = |r: &[f32; 4]| {
+            let corners = [[r[0], r[1]], [r[0] + r[2], r[1]], [r[0], r[1] + r[3]], [r[0] + r[2], r[1] + r[3]]].map(|q| self.item_to_device(row, view, q));
+            let x = corners.map(|c| c[0]);
+            let y = corners.map(|c| c[1]);
+            [x.iter().copied().fold(f64::INFINITY, f64::min), y.iter().copied().fold(f64::INFINITY, f64::min), x.iter().copied().fold(f64::NEG_INFINITY, f64::max), y.iter().copied().fold(f64::NEG_INFINITY, f64::max)]
+        };
+        let shown = bounds(&whole[0]);
+        let t = self.shell.views[view as usize].target;
+        let clip = [shown[0].max(t.x0 as f64), shown[1].max(t.y0 as f64), shown[2].min(t.x1 as f64), shown[3].min(t.y1 as f64)];
+        for r in rects {
+            let b = bounds(r);
+            let b = [b[0].max(clip[0]), b[1].max(clip[1]), b[2].min(clip[2]), b[3].min(clip[3])];
+            if b[2] > b[0] && b[3] > b[1] {
+                out.push(b);
+            }
+        }
+    }
+
+    /// What the host should do to its parent's pointer now (DS-39, DS-40): lock or confine it
+    /// while the window with the pointer holds a lock or a confinement, else nothing. Asks the host
+    /// only when that changed. While a confinement is active it runs once per turn (the window or
+    /// the camera may move it): a few rectangles mapped, nothing allocated.
+    fn sync_host_constraint(&mut self) {
+        let o = self.seat.output;
+        let mut rects = std::mem::take(&mut self.seat.confine_scratch);
+        rects.clear();
+        let want = match self.pointer_program().and_then(|w| self.seat.constraints.get(&w).map(|c| (w, c))) {
+            Some((_, PointerConstraint::Lock)) => Some(false),
+            Some((w, PointerConstraint::Confine { region })) => {
+                self.confine_device_rects(o, w, region, &mut rects);
+                Some(true)
+            }
+            None => None,
+        };
+        let same = match (&self.seat.host_constraint, want) {
+            (None, None) => true,
+            (Some((was, HostConstraintSent::Lock)), Some(false)) => *was == o,
+            (Some((was, HostConstraintSent::Confine(r))), Some(true)) => *was == o && *r == rects,
+            _ => false,
+        };
+        if !same {
+            if let Some((was, _)) = self.seat.host_constraint.take()
+                && (want.is_none() || was != o)
+            {
+                self.host.set_pointer_constraint(was, None);
+            }
+            self.seat.host_constraint = match want {
+                Some(false) => {
+                    self.host.set_pointer_constraint(o, Some(HostConstraint::Lock));
+                    Some((o, HostConstraintSent::Lock))
+                }
+                Some(true) => {
+                    self.host.set_pointer_constraint(o, Some(HostConstraint::Confine(&rects)));
+                    Some((o, HostConstraintSent::Confine(rects.clone())))
+                }
+                None => None,
+            };
+        }
+        self.seat.confine_scratch = rects;
+    }
+
     /// A program's pointer constraint became active (`Some`) or ended (`None`), as the
-    /// Compositor reports it (its I-04).
+    /// Compositor reports it (its I-04: while the window has the pointer and the keyboard). The
+    /// host's parent pointer follows: locked, or confined to the region shown (DS-39, DS-40).
     pub fn set_pointer_constraint(&mut self, window: WindowId, constraint: Option<PointerConstraint>) {
         self.seat.ptr_cache = None;
-        // A lock of the window with the pointer locks a parent compositor's pointer too (DS-39).
-        let was = matches!(self.seat.constraints.get(&window), Some(PointerConstraint::Lock));
-        let now = matches!(constraint, Some(PointerConstraint::Lock));
-        if was != now && (!now || self.seat.pointer_focus == Some(window)) {
-            self.host.set_pointer_lock(self.seat.output, now);
-        }
         match constraint {
             Some(c) => {
                 self.seat.constraints.insert(window, c);
@@ -1004,6 +1176,53 @@ impl<H: Host> Stage<H> {
                 self.seat.constraints.remove(&window);
             }
         }
+        self.sync_host_constraint();
+    }
+
+    /// What window `window`'s program asked its pointer to show (DS-40): shown while the window
+    /// has the pointer, on a cursor plane, or by a nested host's parent compositor.
+    pub fn set_program_cursor(&mut self, window: WindowId, cursor: ProgramCursor) {
+        self.seat.program_cursors.insert(window, cursor);
+        self.sync_host_cursor();
+    }
+
+    /// The pointer left every output (`PointerCtl::Leave`): native hover ends, the window that
+    /// had the pointer gets `Leave`. A grab keeps everything until its release.
+    fn pointer_left(&mut self, t_dev: Ns) {
+        if self.seat.grab != Grab::None {
+            return;
+        }
+        self.seat.motion_due = None;
+        if let Some((item, node)) = self.seat.hover.take() {
+            self.send_pointer(item, node, 0, PointerKind::Leave, [0.0, 0.0], t_dev);
+        }
+        self.reveal_hover(None, now_ns());
+        self.tooltip_hover(None);
+        self.seat.cursor = CursorShape::Default;
+        if let Some(w) = self.seat.pointer_focus.take() {
+            self.seat.program.push(ProgramInput { seq: self.input_seq, window: w, ev: ProgramEv::Leave {}, time: t_dev });
+        }
+        self.seat.ptr_cache = None;
+        self.seat.hover_tested = None;
+        self.sync_host_constraint();
+    }
+
+    /// Window `window` was unmapped (`Stage::unmap_window`): it no longer has the pointer, an
+    /// implicit grab, a constraint or a cursor, and the host's parent pointer is let go if it held
+    /// it (DS-40). The glue clears the constraint before; this is the Stage's own guarantee.
+    pub(crate) fn input_window_unmapped(&mut self, window: WindowId) {
+        self.seat.constraints.remove(&window);
+        self.seat.program_cursors.remove(&window);
+        if matches!(self.seat.grab, Grab::Program { window: w, .. } if w == window) {
+            self.seat.grab = Grab::None;
+        }
+        if self.seat.pointer_focus == Some(window) {
+            self.seat.pointer_focus = None;
+            self.seat.ptr_cache = None;
+            self.seat.hover_tested = None;
+        }
+        self.sync_host_constraint();
+        self.sync_host_cursor();
     }
 
     /// A program's drag started (`true`) or ended. While it lasts every pointer motion and the
@@ -1228,7 +1447,7 @@ impl<H: Host> Stage<H> {
                 let hit = self.hit(o, pos);
                 // The newest point is handled now; the program window under it, if any, is cached.
                 self.seat.motion_due = None;
-                self.note_pointer_target(o, hit.as_ref());
+                self.note_pointer_target(o, hit.as_ref(), t_dev);
                 // Elements revealed on hover note where the pointer is; a tooltip region tells Content.
                 let hit_item = match hit {
                     Some(Hit::Item { item, .. }) => Some(item),
@@ -1351,6 +1570,8 @@ impl<H: Host> Stage<H> {
             }
             (Gesture::Content, Hit::Window { window, local, .. }) => {
                 self.set_focus(Target::Program(window), false);
+                // The window has the pointer now, even with no motion before the press (DS-40).
+                self.note_pointer_target(o, Some(&hit), t_dev);
                 self.seat.grab = Grab::Program { window, button: btn };
                 let ev = Ordered { seq, time: t_dev, at: Some(Target::Program(window)), ev: RoutedEv::Press { source: PointerSource::Mouse, button: btn, node: NodeRef(0), bind_gen: 0, local, window_local: local, pen: None } };
                 let now = now_ns();
@@ -1404,6 +1625,12 @@ impl<H: Host> Stage<H> {
                 let mut out = std::mem::take(&mut self.seat.deliveries);
                 self.seat.router.route(ev, now, &mut out);
                 self.seat.deliveries = out;
+                // The grab ended off the window: what lies under the pointer has it now, and the
+                // window gets `Leave` after its release (DS-40).
+                if !matches!(self.hit(o, pos), Some(Hit::Window { window: w, .. }) if w == window) {
+                    self.flush_deliveries();
+                    self.pointer_motion(o, pos, t_dev);
+                }
             }
             Grab::Value { item, node, bind_gen, button, last, .. } if button == btn => {
                 self.seat.value_move = None;
@@ -2088,6 +2315,11 @@ impl<H: Host> Stage<H> {
         self.tooltip_tick(now_ns());
         self.update_reveals(now_ns());
         self.flush_value_move();
+        // The host's parent pointer and cursor follow the window with the pointer (DS-40).
+        if !self.seat.constraints.is_empty() || self.seat.host_constraint.is_some() {
+            self.sync_host_constraint();
+        }
+        self.sync_host_cursor();
         // Pen samples gathered this turn, one batch per region.
         for (item, node, samples) in std::mem::take(&mut self.seat.samples) {
             self.links.ui_tx.send(UiEvent::PenSamples { item, node, samples });
@@ -2137,6 +2369,11 @@ impl<H: Host> Stage<H> {
                         RoutedEv::Touch { id, phase, local } => ProgramEv::Touch { id: *id, phase: *phase, local: *local },
                     };
                     self.seat.program.push(ProgramInput { seq: *seq, window, ev: pe, time: *time });
+                    // A release the router held until after the window lost the pointer: the glue
+                    // enters the window for the button, so `Leave` follows it again (DS-40).
+                    if matches!(ev, RoutedEv::Release { source: PointerSource::Mouse, .. }) && self.pointer_program() != Some(window) {
+                        self.seat.program.push(ProgramInput { seq: *seq, window, ev: ProgramEv::Leave {}, time: *time });
+                    }
                 }
                 (Target::None, _) => self.counters.inputs_dropped += 1,
             }
@@ -2558,14 +2795,43 @@ impl<H: Host> Stage<H> {
         if o != self.seat.output || self.seat.session_inactive || o >= self.outputs.len() {
             return CursorSent::default();
         }
-        let shape = if self.seat.cursor_images.contains_key(&self.seat.cursor) {
-            Some(self.seat.cursor)
+        // A program that hid its cursor while its window has the pointer: none (DS-40).
+        let Some(want) = self.pointer_shape() else {
+            return CursorSent::default();
+        };
+        let shape = if self.seat.cursor_images.contains_key(&want) {
+            Some(want)
         } else if self.seat.cursor_images.contains_key(&CursorShape::Default) {
             Some(CursorShape::Default)
         } else {
             None
         };
         CursorSent { pos: Some([self.seat.pos[0] as f32, self.seat.pos[1] as f32]), shape }
+    }
+
+    /// The shape the pointer shows now (DS-40): while a program window has the pointer, what its
+    /// program asked for (`None`: hidden; the default arrow when it asked for nothing yet, or for a
+    /// surface of its own, which render's cursor path does not show yet); elsewhere the cursor of
+    /// what lies under it.
+    fn pointer_shape(&self) -> Option<CursorShape> {
+        match self.pointer_program() {
+            Some(w) => match self.seat.program_cursors.get(&w) {
+                Some(ProgramCursor::Hidden) => None,
+                Some(ProgramCursor::Shape(s)) => Some(*s),
+                Some(ProgramCursor::Surface(_)) | None => Some(CursorShape::Default),
+            },
+            None => Some(self.seat.cursor),
+        }
+    }
+
+    /// Tells a host that shows its parent compositor's cursor (the nested host) the shape the
+    /// pointer shows, on the output it is on, when that changed (DS-40): one comparison a turn.
+    fn sync_host_cursor(&mut self) {
+        let want = (self.seat.output, self.pointer_shape());
+        if self.seat.host_cursor != Some(want) {
+            self.seat.host_cursor = Some(want);
+            self.host.set_cursor_shape(want.0, want.1);
+        }
     }
 
     /// Whether output `o`'s cursor plane must be told something: a cursor-only commit is due

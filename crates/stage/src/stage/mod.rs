@@ -22,7 +22,7 @@ pub(crate) mod windows;
 pub(crate) mod cards;
 pub mod input;
 
-pub use input::{AxisFrame, AxisSource, HitProbe, NO_WINDOW, PadGesture, PointerConstraint, PointerCtl, ProgramEv, ProgramInput, TouchPhase};
+pub use input::{AxisFrame, AxisSource, HitProbe, NO_WINDOW, PadGesture, PointerConstraint, PointerCtl, ProgramCursor, ProgramEv, ProgramInput, TouchPhase};
 pub use windows::SurfaceProbe;
 
 use crate::geom::IRect;
@@ -1395,6 +1395,7 @@ impl<H: Host> Stage<H> {
                 StageCtl::Touch { output, id, phase, pos } => self.touch(output as usize, id, phase, pos, now_ns()),
                 StageCtl::TouchFrame => self.touch_frame(),
                 StageCtl::Constraint { window, constraint } => self.set_pointer_constraint(window, constraint),
+                StageCtl::ProgramCursor { window, cursor } => self.set_program_cursor(window, cursor),
                 StageCtl::ProgramDrag { on } => self.set_program_drag(on),
                 StageCtl::Ime { ev, t_dev } => self.route_ime(ev, t_dev),
                 StageCtl::Resize { item, size } => self.resize_item(item, size),

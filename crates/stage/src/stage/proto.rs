@@ -96,6 +96,8 @@ pub enum StageCtl {
     TouchFrame,
     /// A program's pointer constraint became active (`Some`) or ended.
     Constraint { window: WindowId, constraint: Option<crate::stage::input::PointerConstraint> },
+    /// What a program asked its pointer to show (`Stage::set_program_cursor`).
+    ProgramCursor { window: WindowId, cursor: crate::stage::input::ProgramCursor },
     /// A program's drag started or ended (`Stage::set_program_drag`).
     ProgramDrag { on: bool },
     /// An input-method event for the focused native field.

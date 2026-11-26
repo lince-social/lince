@@ -134,6 +134,40 @@ pub enum CursorShape {
     ResizeSw,
 }
 
+impl CursorShape {
+    /// The nearest shape to a cursor name of the cursor-shape protocol or CSS (`"text"`,
+    /// `"ew-resize"`, `"not_allowed"`; hyphens or underscores): a program's request
+    /// (`wp_cursor_shape_device_v1`) shown by the Stage. A two-way resize shows its first
+    /// direction; names with no near shape (`"help"`, `"copy"`, `"zoom-in"`, unknown ones) show
+    /// the default arrow.
+    pub fn from_css_name(name: &str) -> CursorShape {
+        let mut buf = [0u8; 16];
+        let n = name.len().min(buf.len());
+        for (b, c) in buf.iter_mut().zip(name.bytes().take(n)) {
+            *b = if c == b'_' { b'-' } else { c.to_ascii_lowercase() };
+        }
+        match &buf[..n] {
+            b"pointer" => CursorShape::Pointer,
+            b"text" | b"vertical-text" => CursorShape::Text,
+            b"move" | b"all-scroll" | b"all-resize" => CursorShape::Move,
+            b"grab" => CursorShape::Grab,
+            b"grabbing" => CursorShape::Grabbing,
+            b"crosshair" | b"cell" => CursorShape::Crosshair,
+            b"not-allowed" | b"no-drop" => CursorShape::NotAllowed,
+            b"wait" | b"progress" => CursorShape::Wait,
+            b"n-resize" | b"ns-resize" | b"row-resize" => CursorShape::ResizeN,
+            b"s-resize" => CursorShape::ResizeS,
+            b"e-resize" | b"ew-resize" | b"col-resize" => CursorShape::ResizeE,
+            b"w-resize" => CursorShape::ResizeW,
+            b"ne-resize" | b"nesw-resize" => CursorShape::ResizeNe,
+            b"nw-resize" | b"nwse-resize" => CursorShape::ResizeNw,
+            b"se-resize" => CursorShape::ResizeSe,
+            b"sw-resize" => CursorShape::ResizeSw,
+            _ => CursorShape::Default,
+        }
+    }
+}
+
 /// No enclosing region.
 pub const NO_PARENT: u16 = u16::MAX;
 
@@ -362,6 +396,18 @@ mod tests {
 
     fn identity(_: u32, p: [f32; 2]) -> Option<[f32; 2]> {
         Some(p)
+    }
+
+    #[test]
+    fn a_programs_cursor_name_takes_the_nearest_shape() {
+        assert_eq!(CursorShape::from_css_name("text"), CursorShape::Text);
+        assert_eq!(CursorShape::from_css_name("ew-resize"), CursorShape::ResizeE);
+        assert_eq!(CursorShape::from_css_name("NOT_ALLOWED"), CursorShape::NotAllowed);
+        assert_eq!(CursorShape::from_css_name("nwse_resize"), CursorShape::ResizeNw);
+        assert_eq!(CursorShape::from_css_name("progress"), CursorShape::Wait);
+        assert_eq!(CursorShape::from_css_name("help"), CursorShape::Default);
+        assert_eq!(CursorShape::from_css_name("a-name-longer-than-sixteen-bytes"), CursorShape::Default);
+        assert_eq!(CursorShape::from_css_name(""), CursorShape::Default);
     }
 
     #[test]

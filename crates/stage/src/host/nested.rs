@@ -27,7 +27,7 @@
 //! for the Stage's xkb state; the pointer with exact scroll frames. Should the parent have no
 //! seat, the toolkit's typed characters stand in for keys.
 
-use super::seat::{SeatEvent, SeatReader};
+use super::seat::{ParentConstraint, SeatEvent, SeatReader};
 use super::{AcquiredTarget, CursorUpdate, Host, HostEvent, OutputDesc, OutputId, PresentInfo};
 use crate::gpu::swapchain::{PresentCmd, PresentEvt, PresentLinks, Swapchain, present_thread};
 use crate::gpu::target::TargetFormat;
@@ -54,6 +54,44 @@ use winit::window::{Fullscreen, Window, WindowId};
 /// A frame the host compositor has not acknowledged for this long is taken as never shown
 /// (the window is hidden): the clock must not wait for it forever.
 const LATCH_TIMEOUT_NS: u64 = NS_PER_SEC;
+
+/// Device px rectangles (x0, y0, x1, y1) as the window's surface-local logical px (x, y, w, h),
+/// rounded inwards so the parent never lets the pointer outside them; at least 1 × 1 each.
+fn logical_rects(rects: &[[f64; 4]], scale: f64) -> Vec<[i32; 4]> {
+    rects
+        .iter()
+        .map(|r| {
+            let (x0, y0) = ((r[0] / scale).ceil() as i32, (r[1] / scale).ceil() as i32);
+            let (x1, y1) = ((r[2] / scale).floor() as i32, (r[3] / scale).floor() as i32);
+            [x0, y0, (x1 - x0).max(1), (y1 - y0).max(1)]
+        })
+        .collect()
+}
+
+/// The toolkit's name of a cursor shape.
+fn cursor_icon(shape: lince_wire::CursorShape) -> winit::window::CursorIcon {
+    use lince_wire::CursorShape as S;
+    use winit::window::CursorIcon as I;
+    match shape {
+        S::Pointer => I::Pointer,
+        S::Text => I::Text,
+        S::Move => I::Move,
+        S::Grab => I::Grab,
+        S::Grabbing => I::Grabbing,
+        S::Crosshair => I::Crosshair,
+        S::NotAllowed => I::NotAllowed,
+        S::Wait => I::Wait,
+        S::ResizeN => I::NResize,
+        S::ResizeS => I::SResize,
+        S::ResizeE => I::EResize,
+        S::ResizeW => I::WResize,
+        S::ResizeNe => I::NeResize,
+        S::ResizeNw => I::NwResize,
+        S::ResizeSe => I::SeResize,
+        S::ResizeSw => I::SwResize,
+        _ => I::Default,
+    }
+}
 
 /// Options of the nested host.
 #[derive(Clone, Debug)]
@@ -338,12 +376,36 @@ impl Host for NestedHost {
         &self.descs
     }
 
-    /// A program inside locks the pointer on output `o`'s window: the parent's pointer is locked
-    /// there too (`zwp_pointer_constraints_v1`), so its cursor stays and only relative motion comes
-    /// (DS-39).
-    fn set_pointer_lock(&mut self, o: OutputId, locked: bool) {
-        if let Some(seat) = &self.seat {
-            seat.lock_pointer(if locked { self.surface_taps.get(o).map(|t| t.wl_surface()) } else { None });
+    /// A program inside constrains the pointer on output `o`'s window: the parent's pointer is
+    /// constrained there too (`zwp_pointer_constraints_v1`) — locked, so its cursor stays and only
+    /// relative motion comes (DS-39), or confined to the program's region on the window, in the
+    /// window's logical px, rounded inwards (DS-40).
+    fn set_pointer_constraint(&mut self, o: OutputId, constraint: Option<super::HostConstraint<'_>>) {
+        let Some(seat) = &self.seat else {
+            return;
+        };
+        let surface = self.surface_taps.get(o).map(|t| t.wl_surface());
+        let scale = self.descs.get(o).map_or(1.0, |d| f64::from(d.scale).max(1e-3));
+        let parent = match (constraint, surface) {
+            (Some(super::HostConstraint::Lock), Some(s)) => Some((s, ParentConstraint::Lock)),
+            (Some(super::HostConstraint::Confine(rects)), Some(s)) => Some((s, ParentConstraint::Confine(logical_rects(rects, scale)))),
+            _ => None,
+        };
+        seat.constrain(parent);
+    }
+
+    /// The parent compositor draws this window's cursor: the shape, or none, through the window
+    /// toolkit (the cursor-shape protocol where the parent offers it, else the cursor theme).
+    fn set_cursor_shape(&mut self, o: OutputId, shape: Option<lince_wire::CursorShape>) {
+        let Some(window) = self.app.windows.get(o) else {
+            return;
+        };
+        match shape {
+            None => window.set_cursor_visible(false),
+            Some(s) => {
+                window.set_cursor(cursor_icon(s));
+                window.set_cursor_visible(true);
+            }
         }
     }
 

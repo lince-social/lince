@@ -23,9 +23,15 @@ const ZOOM: f64 = 0.065;
 /// zoom that shows them all on the 800 × 480 output, and a program window of 4,000 × 3,000 units
 /// (260 × 195 px) mapped on top of them at the centre.
 fn start(cards: usize) -> (StageHandle, WindowId) {
+    start_with(cards, |_| {})
+}
+
+/// As [`start`], with `setup` run on the Stage before the window is mapped.
+fn start_with(cards: usize, setup: impl FnOnce(&mut lince_stage::stage::Stage<lince_stage::host::null::NullHost>) + Send + 'static) -> (StageHandle, WindowId) {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget((content, dynamics));
     let (mut stage, _grants, ()) = spawn_null(NullStageConfig::default(), ends, move |s| {
+        setup(s);
         let ws = s.add_workspace();
         let v = s.add_view(0, ws);
         s.set_camera(v, [0.0, 0.0], ZOOM);
@@ -153,6 +159,178 @@ fn a_window_that_locks_the_pointer_gets_relative_motion_and_the_cursor_stays() {
     assert_eq!(rel[99], ([1.99, -0.5], [1.99 * 0.8, -0.4]));
     assert!(!p.iter().any(|i| matches!(i.ev, ProgramEv::Motion { .. })), "the cursor stays where it is: no motion");
     drop(p);
+    stage.stop().expect("clean stop");
+}
+
+/// Every event `window` got so far, in order, once `done` holds for them; then forgotten.
+fn take_events_when(stage: &StageHandle, window: WindowId, done: impl Fn(&[ProgramEv]) -> bool) -> Vec<ProgramEv> {
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        {
+            let mut p = stage.status.program_input.lock().expect("input");
+            let got: Vec<ProgramEv> = p.iter().filter(|i| i.window == window).map(|i| i.ev.clone()).collect();
+            if done(&got) {
+                p.clear();
+                return got;
+            }
+            assert!(Instant::now() < deadline, "timed out with {got:?}");
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+fn is_leave(e: &ProgramEv) -> bool {
+    matches!(e, ProgramEv::Leave { .. })
+}
+
+fn pointer(stage: &mut StageHandle, pos: [f64; 2], kind: PointerCtl) {
+    stage.send(StageCtl::Pointer { output: 0, pos, kind });
+}
+
+#[test]
+fn a_window_the_pointer_leaves_hears_it_before_anything_else_happens() {
+    let (mut stage, window) = start(1_000);
+    // The window is device 270–530 × 142.5–337.5: in, then out over the cards.
+    pointer(&mut stage, [300.0, 240.0], PointerCtl::Motion);
+    pointer(&mut stage, [100.0, 50.0], PointerCtl::Motion);
+    let got = take_events_when(&stage, window, |e| e.iter().any(is_leave));
+    assert!(matches!(got.as_slice(), [ProgramEv::Motion { .. }, ProgramEv::Leave { .. }]), "a motion, then the leave: {got:?}");
+    // Back in, then off every output (a nested host's parent took the pointer elsewhere).
+    pointer(&mut stage, [301.0, 241.0], PointerCtl::Motion);
+    pointer(&mut stage, [301.0, 241.0], PointerCtl::Leave);
+    let got = take_events_when(&stage, window, |e| e.iter().any(is_leave));
+    assert!(matches!(got.as_slice(), [ProgramEv::Motion { .. }, ProgramEv::Leave { .. }]), "{got:?}");
+    // Another leave of the outputs, or a motion over the cards, tells it nothing more.
+    pointer(&mut stage, [301.0, 241.0], PointerCtl::Leave);
+    pointer(&mut stage, [90.0, 40.0], PointerCtl::Motion);
+    barrier(&mut stage);
+    pointer(&mut stage, [302.0, 242.0], PointerCtl::Motion);
+    let got = take_events_when(&stage, window, |e| !e.is_empty());
+    assert!(matches!(got.as_slice(), [ProgramEv::Motion { .. }]), "only the motion back in: {got:?}");
+    stage.stop().expect("clean stop");
+}
+
+#[test]
+fn a_press_held_off_the_window_leaves_it_after_its_release() {
+    let (mut stage, window) = start(0);
+    let left = lince_wire::button::LEFT;
+    pointer(&mut stage, [300.0, 240.0], PointerCtl::Press { button: left });
+    // Dragged off the window: the implicit grab keeps the motion the program's.
+    pointer(&mut stage, [100.0, 50.0], PointerCtl::Motion);
+    pointer(&mut stage, [100.0, 50.0], PointerCtl::Release { button: left });
+    let got = take_events_when(&stage, window, |e| e.iter().any(is_leave));
+    let kinds: Vec<&str> = got
+        .iter()
+        .map(|e| match e {
+            ProgramEv::Button { pressed: true, .. } => "press",
+            ProgramEv::Button { pressed: false, .. } => "release",
+            ProgramEv::Motion { .. } => "motion",
+            ProgramEv::Leave { .. } => "leave",
+            ProgramEv::Focus { .. } => "focus",
+            _ => "other",
+        })
+        .filter(|k| *k != "focus")
+        .collect();
+    assert_eq!(kinds, ["press", "motion", "release", "leave"], "{got:?}");
+    stage.stop().expect("clean stop");
+}
+
+#[test]
+fn absolute_motion_obeys_the_lock_and_the_confinement_of_the_window_with_the_pointer() {
+    let (mut stage, window) = start(0);
+    pointer(&mut stage, [300.0, 240.0], PointerCtl::Motion);
+    take_events_when(&stage, window, |e| !e.is_empty());
+    // Locked: the pointer stays, the program hears no motion (the parent's own lock may not
+    // hold yet).
+    stage.send(StageCtl::Constraint { window, constraint: Some(lince_stage::stage::PointerConstraint::Lock) });
+    pointer(&mut stage, [500.0, 300.0], PointerCtl::Motion);
+    pointer(&mut stage, [100.0, 50.0], PointerCtl::Motion);
+    barrier(&mut stage);
+    stage.send(StageCtl::Constraint { window, constraint: None });
+    // Confined to 1,000 × 1,000 units at (500, 500) of the window: a motion far off it lands on
+    // the region's nearest corner, still the program's.
+    stage.send(StageCtl::Constraint { window, constraint: Some(lince_stage::stage::PointerConstraint::Confine { region: vec![[500.0, 500.0, 1_000.0, 1_000.0]] }) });
+    pointer(&mut stage, [10.0, 10.0], PointerCtl::Motion);
+    let got = take_events_when(&stage, window, |e| !e.is_empty());
+    let [ProgramEv::Motion { local, .. }] = got.as_slice() else { panic!("one motion, none while locked: {got:?}") };
+    assert!((local[0] - 500.0).abs() < 1.0 && (local[1] - 500.0).abs() < 1.0, "at the region's corner: {local:?}");
+    stage.stop().expect("clean stop");
+}
+
+#[test]
+fn an_unmapped_window_lets_go_of_the_pointer_and_of_its_lock() {
+    let (mut stage, window) = start(0);
+    pointer(&mut stage, [300.0, 240.0], PointerCtl::Motion);
+    take_events_when(&stage, window, |e| !e.is_empty());
+    // A second window to the right (device 595–855): its motion, last, shows that everything
+    // before it has been handed over.
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::Surface(SurfaceCtl::MapWindow { workspace: 0, pose: Pose::flat(5_000.0, 0.0), size: [4_000.0, 3_000.0], tree: vec![TreeSurface { surface: 2, offset: [0.0, 0.0], size: [4_000.0, 3_000.0] }], reply: tx }));
+    let other = rx.recv_timeout(PATIENCE).expect("reply").expect("a window");
+    // In the views' lists before the pointer reaches it.
+    assert!(stage.settle(Duration::from_millis(30), PATIENCE), "at rest");
+    stage.send(StageCtl::Constraint { window, constraint: Some(lince_stage::stage::PointerConstraint::Lock) });
+    stage.send(StageCtl::Surface(SurfaceCtl::UnmapWindow { window }));
+    // Neither held still by a lock nobody holds, nor sent to the window that went away.
+    pointer(&mut stage, [300.0, 240.0], PointerCtl::Relative { delta: [3.0, 1.0], unaccel: [3.0, 1.0] });
+    pointer(&mut stage, [700.0, 240.0], PointerCtl::Motion);
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        let p = stage.status.program_input.lock().expect("input");
+        if p.iter().any(|i| i.window == other && matches!(i.ev, ProgramEv::Motion { .. })) {
+            assert!(!p.iter().any(|i| i.window == window), "nothing for the unmapped window: {p:?}");
+            break;
+        }
+        assert!(Instant::now() < deadline, "the other window's motion arrives");
+        drop(p);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    stage.stop().expect("clean stop");
+}
+
+#[test]
+fn a_programs_cursor_shows_while_its_window_has_the_pointer() {
+    use lince_stage::host::{CursorImage, CursorUpdate};
+    use lince_stage::stage::ProgramCursor;
+    use lince_wire::CursorShape;
+    use std::sync::Arc;
+    let image = |w: u32| CursorImage { width: w, height: w, hotspot: [1, 1], argb: Arc::from(vec![0xFF00_0000u32; (w * w) as usize]) };
+    let (arrow, beam) = (image(24), image(16));
+    let (a, b) = (arrow.clone(), beam.clone());
+    let (mut stage, window) = start_with(0, move |s| {
+        s.set_cursor_image(CursorShape::Default, Some(a));
+        s.set_cursor_image(CursorShape::Text, Some(b));
+    });
+    // Cursor updates until one is what is wanted: a motion's hover work may wait for the end of
+    // its turn, so the moves before it are passed over.
+    let until = |stage: &mut StageHandle, want: &dyn Fn(&CursorUpdate) -> bool| {
+        let deadline = Instant::now() + PATIENCE;
+        loop {
+            let (tx, rx) = mpsc::channel();
+            stage.send(StageCtl::Cursor { output: 0, reply: tx });
+            let c = rx.recv_timeout(PATIENCE).expect("cursor");
+            if want(&c) {
+                return;
+            }
+            assert!(Instant::now() < deadline, "the cursor never became what was wanted: last {c:?}");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    };
+    pointer(&mut stage, [300.0, 240.0], PointerCtl::Motion);
+    until(&mut stage, &|c| matches!(c, CursorUpdate::Image { width: 24, .. }));
+    // A game hides it; a text field asks for the beam, shown where the pointer is.
+    stage.send(StageCtl::ProgramCursor { window, cursor: ProgramCursor::Hidden });
+    until(&mut stage, &|c| *c == CursorUpdate::Hide);
+    stage.send(StageCtl::ProgramCursor { window, cursor: ProgramCursor::Shape(CursorShape::Text) });
+    until(&mut stage, &|c| matches!(c, CursorUpdate::Image { width: 16, x: 300.0, y: 240.0, .. }));
+    // Off the window the canvas's arrow; back on it the program's beam again.
+    pointer(&mut stage, [100.0, 50.0], PointerCtl::Motion);
+    until(&mut stage, &|c| matches!(c, CursorUpdate::Image { width: 24, x: 100.0, y: 50.0, .. }));
+    pointer(&mut stage, [310.0, 250.0], PointerCtl::Motion);
+    until(&mut stage, &|c| matches!(c, CursorUpdate::Image { width: 16, x: 310.0, y: 250.0, .. }));
+    // Its own surface: the arrow stands in.
+    stage.send(StageCtl::ProgramCursor { window, cursor: ProgramCursor::Surface(7) });
+    until(&mut stage, &|c| matches!(c, CursorUpdate::Image { width: 24, .. }));
     stage.stop().expect("clean stop");
 }
 

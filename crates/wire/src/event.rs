@@ -193,6 +193,9 @@ pub enum UiEvent {
     /// `windows`: the program windows selected, in the order selected (a window is selected by
     /// `Ctrl` + right click or by moving it in edit mode).
     Selection { items: Vec<ItemId>, windows: Vec<WindowId> },
+    /// A Stage command ([`crate::screen::command`]) was refused, for the user to read: `reason`
+    /// names the rule that failed ("Select at least two items to group them.").
+    CommandRefused { command: u32, reason: Box<str> },
     /// A value control's fraction while the pointer drags it (`hit_flags::VALUE`): `Begin` at
     /// the press (the value jumps to the pointer), `Move` at most once per Stage turn with the
     /// newest fraction, `End` at the release with the final one. Each axis 0–1 along the track's

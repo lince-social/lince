@@ -122,6 +122,15 @@ pub mod command {
     pub const OPEN_OVERVIEW: u32 = 0x0001_0003;
     /// The tutorial lets go of the input it held.
     pub const TUTORIAL_RELEASE: u32 = 0x0001_0004;
+    /// Group the selection (`05al` §1, §7): at least two elements, all in one workspace, none
+    /// pinned to the screen; groups it touches merge into the new one. A refusal comes back as
+    /// `UiEvent::CommandRefused` naming the rule that failed (stage DS-50).
+    pub const GROUP: u32 = 0x0001_0005;
+    /// Dissolve every group the selection touches.
+    pub const UNGROUP: u32 = 0x0001_0006;
+    /// Take the first selected grouped element out of its group and select it alone; a group left
+    /// with one member ends.
+    pub const DETACH: u32 = 0x0001_0007;
 }
 
 /// The colour of the tutorial's dim around its cut-out (`ShellRequest::Highlight`): black at 55 %,

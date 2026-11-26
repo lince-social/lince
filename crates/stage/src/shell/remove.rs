@@ -81,6 +81,10 @@ impl<H: Host> Stage<H> {
             }
         }
         self.unselect_row(row);
+        // It leaves its group (DS-50).
+        if self.shell.groups.leave(row).is_some() {
+            self.set_body_group(row, None);
+        }
         self.frames.forget(item);
         if self.shell.forget_edges_of(row) {
             let w = self.shell.placements.workspace[row as usize];

@@ -141,6 +141,8 @@ pub struct Shell {
     pub placements: Placements,
     pub workspaces: Vec<Workspace>,
     pub views: Vec<View>,
+    /// The groups of placements (`05al` §7, DS-50).
+    pub(crate) groups: select::Groups,
 }
 
 impl Shell {

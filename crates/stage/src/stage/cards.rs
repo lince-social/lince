@@ -176,7 +176,7 @@ impl<H: Host> Stage<H> {
                     && let Some(row) = self.item_row(item)
                 {
                     let h = self.shell.placements.half_ext[row as usize];
-                    let b = body(self.shell.placements.resolved[row as usize], [2.0 * h[0], 2.0 * h[1]], true, r.record, g.area);
+                    let b = BodySpec { group: self.shell.groups.of(row), ..body(self.shell.placements.resolved[row as usize], [2.0 * h[0], 2.0 * h[1]], true, r.record, g.area) };
                     self.links.dyn_cmd.send(DynCmd::AddBody { world: g.world, row, body: b });
                 }
                 self.cards.owner_of.insert(item, owner);
@@ -492,7 +492,8 @@ impl<H: Host> Stage<H> {
             if !member {
                 pl.authority[row as usize] = Authority::Physics;
             }
-            let b = body(pl.resolved[row as usize], [2.0 * h[0], 2.0 * h[1]], member, record, area);
+            // A grouped card never collides with its group (DS-50).
+            let b = BodySpec { group: self.shell.groups.of(row), ..body(pl.resolved[row as usize], [2.0 * h[0], 2.0 * h[1]], member, record, area) };
             self.links.dyn_cmd.send(DynCmd::AddBody { world, row, body: b });
         }
         self.send_links(workspace);
@@ -559,6 +560,14 @@ impl<H: Host> Stage<H> {
             return false;
         };
         self.cards.owner_of.get(&item).and_then(|o| self.cards.owners.get(o)).is_some_and(|o| o.graph.is_some())
+    }
+
+    /// A graph card's collision group in Dynamics (`05al` §7, DS-50): members of one group never
+    /// collide with each other. Nothing for a placement that is not a body.
+    pub(crate) fn set_body_group(&mut self, row: Row, group: Option<lince_wire::GroupId>) {
+        if self.is_graph_body(row) {
+            self.links.dyn_cmd.send(DynCmd::SetBody { row, change: lince_wire::BodyChange::Group(group) });
+        }
     }
 
     /// A drag picks up a graph card: it becomes kinematic in Dynamics and the Stage draws it at

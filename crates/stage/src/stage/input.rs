@@ -1357,17 +1357,19 @@ impl<H: Host> Stage<H> {
     }
 
     /// The rows that move with `row` (`05al` §1, companions): the rest of the selection when `row`
-    /// is selected (groups are not built yet), each with the view that shows it on output `o` and
-    /// where it started.
+    /// is selected, else the rest of its group (DS-50), each with the view that shows it on output
+    /// `o` and where it started.
     fn companions(&self, o: usize, row: Row) -> Vec<(Row, u32, [f64; 2])> {
-        if !self.seat.selection.contains(row) {
-            return Vec::new();
-        }
+        let rows: &[Row] = if self.seat.selection.contains(row) {
+            self.seat.selection.rows()
+        } else {
+            match self.shell.groups.of(row) {
+                Some(g) => self.shell.groups.members(g),
+                None => return Vec::new(),
+            }
+        };
         let pl = &self.shell.placements;
-        self.seat
-            .selection
-            .rows()
-            .iter()
+        rows.iter()
             .copied()
             .filter(|&r| r != row && (r as usize) < pl.flags.len() && !pl.hidden(r))
             .filter_map(|r| {
@@ -1699,7 +1701,8 @@ impl<H: Host> Stage<H> {
                     }
                     let now = self.view_point(view, pos);
                     let rect = [start[0].min(now[0]), start[1].min(now[1]), start[0].max(now[0]), start[1].max(now[1])];
-                    let rows = self.rows_inside(view, rect);
+                    // A group comes whole: one member inside selects all of it (`05al` §1).
+                    let rows = self.with_groups(&self.rows_inside(view, rect));
                     self.set_selected(&rows);
                     // Drawn by the marks stream (DS-49).
                     self.set_live_rect(view, Some(rect));
@@ -1977,7 +1980,11 @@ impl<H: Host> Stage<H> {
                     }
                 } else if self.released_as_click(pos) {
                     match row {
-                        Some(r) => self.select_rows(&[r]),
+                        // The element and the rest of its group (`05al` §1).
+                        Some(r) => {
+                            let rows = self.with_groups(&[r]);
+                            self.select_rows(&rows);
+                        }
                         None => self.clear_selection(),
                     }
                 }

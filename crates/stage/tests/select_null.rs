@@ -554,3 +554,88 @@ fn barrier_only(stage: &mut StageHandle) {
     stage.send(StageCtl::HitProbe { item: 0, reply: tx });
     rx.recv_timeout(PATIENCE).expect("the Stage answers");
 }
+
+#[test]
+fn groups_are_selected_and_moved_whole_and_grouping_ungrouping_and_detaching_are_saved() {
+    let (mut stage, mut content, [a, b, _toolbar], batches) = start();
+    let mut turn = 1;
+    let mut command = |stage: &mut StageHandle, content: &mut ContentEnds, cmd: u32| {
+        turn += 1;
+        let before = txns(stage);
+        send(content, turn, |t| t.shell.push(ShellRequest::Command { command: cmd }));
+        applied(stage, content, before)
+    };
+    let rect_both = |stage: &mut StageHandle| {
+        stage.send(StageCtl::Modifiers { mods: Mods(Mods::CTRL) });
+        stage.send(StageCtl::Pointer { output: 0, pos: [100.0, 150.0], kind: PointerCtl::Press { button: button::RIGHT } });
+        stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 330.0], kind: PointerCtl::Motion });
+        stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 330.0], kind: PointerCtl::Release { button: button::RIGHT } });
+        stage.send(StageCtl::Modifiers { mods: Mods(0) });
+    };
+    let sorted = |mut v: Vec<ItemId>| {
+        v.sort_unstable();
+        v
+    };
+    let ab = sorted(vec![a, b]);
+    // Group A and B: one saved action, the new group and A's membership (B is not saved).
+    rect_both(&mut stage);
+    assert_eq!(sorted(selection(&mut content)), ab);
+    command(&mut stage, &mut content, command::GROUP);
+    let batch = batches.recv_timeout(PATIENCE).expect("grouping saved");
+    let g = match batch.ops.as_slice() {
+        [SceneOp::AddGroup { group, .. }, SceneOp::SetPlacement { pid: PA, value: PlacementValue::Group(Some(g)) }] if group.pid == *g => *g,
+        ops => panic!("the group and A's membership: {ops:?}"),
+    };
+    // A `Ctrl` + right click on A selects its group.
+    key(&mut stage, KEY_ESC);
+    assert_eq!(selection(&mut content), Vec::<ItemId>::new());
+    stage.send(StageCtl::Modifiers { mods: Mods(Mods::CTRL) });
+    click(&mut stage, button::RIGHT, [250.0, 240.0]);
+    stage.send(StageCtl::Modifiers { mods: Mods(0) });
+    assert_eq!(sorted(selection(&mut content)), ab, "the group comes whole");
+    // Unselected, B is moved by a right drag and its group follows by the same distance.
+    key(&mut stage, KEY_ESC);
+    assert_eq!(selection(&mut content), Vec::<ItemId>::new());
+    stage.send(StageCtl::Pointer { output: 0, pos: [550.0, 270.0], kind: PointerCtl::Press { button: button::RIGHT } });
+    stage.send(StageCtl::Pointer { output: 0, pos: [575.0, 285.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer { output: 0, pos: [600.0, 300.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer { output: 0, pos: [600.0, 300.0], kind: PointerCtl::Release { button: button::RIGHT } });
+    barrier(&mut stage, &mut content);
+    let centre = |stage: &mut StageHandle, item: ItemId| {
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::ItemBox { item, reply: tx });
+        rx.recv_timeout(PATIENCE).expect("box").expect("placed").0
+    };
+    assert_eq!(centre(&mut stage, b), [200.0, 30.0], "the dragged card");
+    assert_eq!(centre(&mut stage, a), [-100.0, 30.0], "its group, by the same distance");
+    let moved = batches.recv_timeout(PATIENCE).expect("the move is saved");
+    assert!(moved.ops.iter().any(|op| matches!(op, SceneOp::SetPlacement { pid: PA, value: PlacementValue::Pos(_) })), "{moved:?}");
+    // Detach A: it leaves and is the selection; B alone ends the group.
+    stage.send(StageCtl::Modifiers { mods: Mods(Mods::CTRL) });
+    click(&mut stage, button::RIGHT, [300.0, 270.0]);
+    stage.send(StageCtl::Modifiers { mods: Mods(0) });
+    assert_eq!(sorted(selection(&mut content)), ab);
+    let heard = command(&mut stage, &mut content, command::DETACH);
+    let batch = batches.recv_timeout(PATIENCE).expect("detaching saved");
+    assert_eq!(batch.ops, vec![SceneOp::SetPlacement { pid: PA, value: PlacementValue::Group(None) }, SceneOp::RemoveGroup(g)]);
+    assert!(heard.iter().any(|e| matches!(e, UiEvent::Selection { items, .. } if *items == vec![a])), "A alone is the selection: {heard:?}");
+    // B alone: grouping one item is refused, with the rule.
+    stage.send(StageCtl::Modifiers { mods: Mods(Mods::CTRL) });
+    click(&mut stage, button::RIGHT, [600.0, 300.0]);
+    stage.send(StageCtl::Modifiers { mods: Mods(0) });
+    assert_eq!(selection(&mut content), vec![b], "no group any more");
+    let heard = command(&mut stage, &mut content, command::GROUP);
+    assert!(heard.iter().any(|e| matches!(e, UiEvent::CommandRefused { command: c, reason } if *c == command::GROUP && reason.contains("two"))), "{heard:?}");
+    // Grouped again, then ungrouped: one action each.
+    rect_both(&mut stage);
+    assert_eq!(sorted(selection(&mut content)), ab);
+    command(&mut stage, &mut content, command::GROUP);
+    let g2 = match batches.recv_timeout(PATIENCE).expect("grouped again").ops.as_slice() {
+        [SceneOp::AddGroup { group, .. }, ..] => group.pid,
+        ops => panic!("{ops:?}"),
+    };
+    command(&mut stage, &mut content, command::UNGROUP);
+    let batch = batches.recv_timeout(PATIENCE).expect("ungrouping saved");
+    assert_eq!(batch.ops, vec![SceneOp::SetPlacement { pid: PA, value: PlacementValue::Group(None) }, SceneOp::RemoveGroup(g2)]);
+    stage.stop().expect("clean stop");
+}

@@ -153,6 +153,30 @@ impl<H: Host> Stage<H> {
         self.save_action(ops);
     }
 
+    /// A change of groups as one user action (`05al` §7, DS-50): `add`, the new scene group, first;
+    /// then each saved member's group; then the groups that ended (no placement refers to them by
+    /// then). Unsaved members (derived cards, windows without an id) are the Stage's alone.
+    pub(crate) fn save_groups(&mut self, add: Option<Pid>, members: &[(Row, Option<Pid>)], ended: &[Pid]) {
+        let mut ops = Vec::new();
+        if let Some(pid) = add {
+            ops.push(SceneOp::AddGroup { group: Box::new(lince_scene::Group { pid, parent: None, name: None, orientation: None }), settings: Vec::new() });
+        }
+        for &(row, group) in members {
+            if let Some(pid) = self.saved.pid(row) {
+                ops.push(SceneOp::SetPlacement { pid, value: PlacementValue::Group(group) });
+            }
+        }
+        for &g in ended {
+            if Some(g) != add {
+                ops.push(SceneOp::RemoveGroup(g));
+            }
+        }
+        // A group with no saved member was never saved: nothing to say about it.
+        if ops.iter().any(|op| matches!(op, SceneOp::SetPlacement { .. })) || ops.iter().any(|op| matches!(op, SceneOp::RemoveGroup(_))) {
+            self.save_action(ops);
+        }
+    }
+
     /// The operations of one user action as one batch and one undo group; nothing for none.
     pub(crate) fn save_action(&mut self, ops: Vec<SceneOp>) {
         if !ops.is_empty() {

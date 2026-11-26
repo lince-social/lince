@@ -1519,6 +1519,35 @@ differently from what it says; **interim** something that stands in until a late
     outlines its card; a live rectangle is drawn while it moves, with both cards outlined, and is
     gone at the release; `Escape` clears both).
 
+- **DS-50 — Groups: selected, moved and kept apart in Dynamics as one figure; grouping is a Stage
+  command saved as one action** (`05al` §1, §7). `shell::select::Groups` keeps each grouped row's
+  group (the Stage's ids, which Dynamics' collision groups take too) and a saved group's scene id.
+  Nothing is drawn differently.
+  - **Selection.** A `Ctrl` + right click, an edit-mode press on an unselected element and the
+    live rectangle select each element with its whole group (`with_groups`; hidden members left
+    out). The companions of an unselected row are its group, so dragging one member moves the
+    figure; those of a selected row are the selection, as before.
+  - **Commands** (`screen::command::{GROUP, UNGROUP, DETACH}`, run by `ShellRequest::Command`; no
+    default chord yet). `GROUP` makes the selection, its groups made whole, one group. Groups it
+    touches merge into the new one and end. It is refused for fewer than two items, items of
+    several workspaces (the Stage's stand-in for `05al`'s "same room parent", until rooms reach
+    the Stage), or items pinned to the screen; the refusal reaches Content as
+    `UiEvent::CommandRefused { command, reason }` with the rule's sentence. `UNGROUP` ends every
+    group the selection touches. `DETACH` takes the first selected grouped element out and selects
+    it alone; a group left with one member ends.
+  - **Saving.** One batch per command: `AddGroup` (when any member is saved), the saved members'
+    `SetPlacement { Group }`, then `RemoveGroup` for the groups that ended. Unsaved members (derived
+    cards, windows without an id) are grouped on the Stage only. The Program groups rows at load
+    with `Stage::group_rows(rows, pid)`.
+  - **Dynamics.** A graph card's body gets `BodyChange::Group` when it joins or leaves a group, and
+    its group in its `BodySpec` when the body is added again. A removed row leaves its group.
+  - **Not built:** a group's own pose in 3D (spatial views are package F's); resizing a group as a
+    figure (the selection's resize, next).
+  - Tests: `select_null` (a group made of two cards, saved with the saved card's membership; a
+    `Ctrl` + right click selects it whole; dragging the unselected member moves both; detaching
+    ends a group of two; grouping one item is refused with the rule; grouping again and ungrouping
+    each saved as one action), unit tests of `Groups` and of the refusals.
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

@@ -26,8 +26,10 @@ use crate::input::keyboard::KEY_ESCAPE;
 use crate::input::route::Target;
 use crate::shell::placements::{ContentRef, Row};
 use crate::stage::Stage;
+use lince_scene::Pid;
 use lince_wire::screen::command;
-use lince_wire::{ItemId, Keysym, Mods, UiEvent, WindowId, button};
+use lince_wire::{GroupId, ItemId, Keysym, Mods, UiEvent, WindowId, button};
+use std::collections::HashMap;
 
 /// Device px a press may travel and still be a click (`02e` §10.2).
 pub const CLICK_PX: f64 = 4.0;
@@ -97,6 +99,81 @@ impl Selection {
         }
         true
     }
+}
+
+/// Groups (`05al` §1, §7; DS-50): members are selected, moved and resized as one figure, and
+/// never collide with each other in Dynamics; nothing is drawn differently. The ids are the
+/// Stage's (Dynamics' collision groups take the same ones); a saved group keeps its scene id.
+#[derive(Debug, Default)]
+pub(crate) struct Groups {
+    of: HashMap<Row, GroupId>,
+    members: HashMap<GroupId, Vec<Row>>,
+    pids: HashMap<GroupId, Pid>,
+    next: GroupId,
+}
+
+impl Groups {
+    /// The group of `row`.
+    pub(crate) fn of(&self, row: Row) -> Option<GroupId> {
+        self.of.get(&row).copied()
+    }
+
+    /// The members of group `g`, in the order they joined.
+    pub(crate) fn members(&self, g: GroupId) -> &[Row] {
+        self.members.get(&g).map_or(&[], |m| m.as_slice())
+    }
+
+    /// The scene id of group `g`, when it is saved.
+    pub(crate) fn pid(&self, g: GroupId) -> Option<Pid> {
+        self.pids.get(&g).copied()
+    }
+
+    /// A new group of `rows`, each taken out of the group it was in; `pid`: its scene id.
+    pub(crate) fn make(&mut self, rows: &[Row], pid: Option<Pid>) -> GroupId {
+        self.next += 1;
+        let g = self.next;
+        let mut members = Vec::with_capacity(rows.len());
+        for &r in rows {
+            if !members.contains(&r) {
+                self.leave(r);
+                self.of.insert(r, g);
+                members.push(r);
+            }
+        }
+        self.members.insert(g, members);
+        if let Some(p) = pid {
+            self.pids.insert(g, p);
+        }
+        g
+    }
+
+    /// `row` leaves its group, which is returned; a group left empty is forgotten.
+    pub(crate) fn leave(&mut self, row: Row) -> Option<GroupId> {
+        let g = self.of.remove(&row)?;
+        if let Some(m) = self.members.get_mut(&g) {
+            m.retain(|&r| r != row);
+            if m.is_empty() {
+                self.members.remove(&g);
+                self.pids.remove(&g);
+            }
+        }
+        Some(g)
+    }
+}
+
+/// Why `GROUP` refuses `rows` (`05al` §1: at least two, all under one parent — one workspace on the
+/// Stage — none pinned to the screen), in that order; `None`: it may group them.
+pub(crate) fn group_refusal(workspaces: &[u8], pinned: impl Fn(u8) -> bool) -> Option<&'static str> {
+    if workspaces.len() < 2 {
+        return Some("Select at least two items to group them.");
+    }
+    if workspaces.iter().any(|&w| w != workspaces[0]) {
+        return Some("Only items in the same workspace can be grouped.");
+    }
+    if pinned(workspaces[0]) {
+        return Some("Items pinned to the screen cannot be grouped.");
+    }
+    None
 }
 
 impl<H: Host> Stage<H> {
@@ -246,11 +323,123 @@ impl<H: Host> Stage<H> {
     /// it.
     pub(crate) fn run_command(&mut self, cmd: u32) -> bool {
         match cmd {
-            command::DELETE_SELECTION => {
-                self.delete_selection();
-                true
+            command::DELETE_SELECTION => self.delete_selection(),
+            command::GROUP => self.group_selection(),
+            command::UNGROUP => self.ungroup_selection(),
+            command::DETACH => self.detach_selected(),
+            _ => return false,
+        }
+        true
+    }
+
+    /// `rows` with their groups made whole (`05al` §1: selecting an element selects its group):
+    /// each row followed by the other members of its group not listed yet, hidden ones left out.
+    pub(crate) fn with_groups(&self, rows: &[Row]) -> Vec<Row> {
+        let pl = &self.shell.placements;
+        let mut out: Vec<Row> = Vec::with_capacity(rows.len());
+        let mut seen = std::collections::HashSet::with_capacity(rows.len());
+        for &r in rows {
+            if seen.insert(r) {
+                out.push(r);
             }
-            _ => false,
+            if let Some(g) = self.shell.groups.of(r) {
+                for &m in self.shell.groups.members(g) {
+                    if (m as usize) < pl.flags.len() && !pl.hidden(m) && seen.insert(m) {
+                        out.push(m);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// `GROUP` (`05al` §1, §7; DS-50): the selection, its groups made whole, becomes one group —
+    /// refused, with the rule that failed told to Content, for fewer than two elements, elements of
+    /// several workspaces, or elements pinned to the screen. The groups it touches merge into the
+    /// new one and end. One saved action; Dynamics hears the members' group.
+    fn group_selection(&mut self) {
+        let rows = self.with_groups(self.seat.selection.rows());
+        let spaces: Vec<u8> = rows.iter().filter_map(|&r| self.shell.placements.workspace.get(r as usize).copied()).collect();
+        if let Some(reason) = group_refusal(&spaces, |w| self.is_screen_workspace(w)) {
+            self.send_ui(UiEvent::CommandRefused { command: command::GROUP, reason: reason.into() });
+            return;
+        }
+        let mut ended: Vec<Pid> = Vec::new();
+        for &r in &rows {
+            if let Some(p) = self.shell.groups.of(r).and_then(|g| self.shell.groups.pid(g))
+                && !ended.contains(&p)
+            {
+                ended.push(p);
+            }
+        }
+        // Saved when any member is: the scene's group holds the saved members.
+        let pid = rows.iter().any(|&r| self.saved.pid(r).is_some()).then(Pid::generate);
+        let g = self.shell.groups.make(&rows, pid);
+        for &r in &rows {
+            self.set_body_group(r, Some(g));
+        }
+        let members: Vec<(Row, Option<Pid>)> = rows.iter().map(|&r| (r, pid)).collect();
+        self.save_groups(pid, &members, &ended);
+        self.select_rows(&rows);
+    }
+
+    /// `UNGROUP`: every group the selection touches ends; its members stay selected. One saved
+    /// action.
+    fn ungroup_selection(&mut self) {
+        let mut groups: Vec<GroupId> = Vec::new();
+        for &r in self.seat.selection.rows() {
+            if let Some(g) = self.shell.groups.of(r)
+                && !groups.contains(&g)
+            {
+                groups.push(g);
+            }
+        }
+        let (mut members, mut ended) = (Vec::new(), Vec::new());
+        for g in groups {
+            ended.extend(self.shell.groups.pid(g));
+            for r in self.shell.groups.members(g).to_vec() {
+                self.shell.groups.leave(r);
+                self.set_body_group(r, None);
+                members.push((r, None));
+            }
+        }
+        self.save_groups(None, &members, &ended);
+    }
+
+    /// `DETACH`: the first selected element in a group leaves it and becomes the selection; a group
+    /// left with one member ends. One saved action.
+    fn detach_selected(&mut self) {
+        let Some(row) = self.seat.selection.rows().iter().copied().find(|&r| self.shell.groups.of(r).is_some()) else {
+            return;
+        };
+        let Some(g) = self.shell.groups.of(row) else {
+            return;
+        };
+        let pid = self.shell.groups.pid(g);
+        let mut members = vec![(row, None)];
+        self.shell.groups.leave(row);
+        self.set_body_group(row, None);
+        let mut ended = Vec::new();
+        if let [last] = *self.shell.groups.members(g) {
+            self.shell.groups.leave(last);
+            self.set_body_group(last, None);
+            members.push((last, None));
+            ended.extend(pid);
+        }
+        self.save_groups(None, &members, &ended);
+        self.select_rows(&[row]);
+    }
+
+    /// The Program's: `rows` form one group, saved as scene group `pid` (at load, from the scene's
+    /// `Placement::group`; each row leaves the group it was in). Nothing is saved.
+    pub fn group_rows(&mut self, rows: &[Row], pid: Option<Pid>) {
+        let rows: Vec<Row> = rows.iter().copied().filter(|&r| (r as usize) < self.shell.placements.flags.len()).collect();
+        if rows.is_empty() {
+            return;
+        }
+        let g = self.shell.groups.make(&rows, pid);
+        for &r in &rows {
+            self.set_body_group(r, Some(g));
         }
     }
 
@@ -305,7 +494,9 @@ impl<H: Host> Stage<H> {
                     && let Some(row) = row
                     && !self.seat.selection.contains(row)
                 {
-                    self.select_rows(&[row]);
+                    // The element and its group (`05al` §1).
+                    let rows = self.with_groups(&[row]);
+                    self.select_rows(&rows);
                 }
             }
             Mode::Normal => {
@@ -336,6 +527,30 @@ mod tests {
         assert!(!s.set(&[70, 3, 9]), "the same selection is no change");
         assert!(s.set(&[3]));
         assert!(!s.contains(70) && s.contains(3));
+    }
+
+    #[test]
+    fn groups_merge_when_made_over_members_and_end_when_their_last_member_leaves() {
+        let mut g = Groups::default();
+        let a = g.make(&[1, 2], Some(Pid(7)));
+        assert_eq!((g.of(1), g.of(2), g.members(a)), (Some(a), Some(a), &[1u32, 2][..]));
+        assert_eq!(g.pid(a), Some(Pid(7)));
+        // A new group over a member and a loose row: the member moves; the old group keeps the rest.
+        let b = g.make(&[2, 3, 3], None);
+        assert_eq!((g.members(a), g.members(b)), (&[1u32][..], &[2u32, 3][..]));
+        assert_eq!(g.pid(b), None);
+        assert_eq!(g.leave(1), Some(a));
+        assert_eq!((g.members(a), g.pid(a)), (&[][..], None), "an empty group is forgotten");
+        assert_eq!(g.leave(1), None);
+    }
+
+    #[test]
+    fn grouping_needs_two_items_of_one_workspace_none_pinned() {
+        let pinned = |w: u8| w == 9;
+        assert_eq!(group_refusal(&[0], pinned), Some("Select at least two items to group them."));
+        assert_eq!(group_refusal(&[0, 1], pinned), Some("Only items in the same workspace can be grouped."));
+        assert_eq!(group_refusal(&[9, 9], pinned), Some("Items pinned to the screen cannot be grouped."));
+        assert_eq!(group_refusal(&[0, 0, 0], pinned), None);
     }
 
     #[test]

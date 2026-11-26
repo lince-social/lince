@@ -819,6 +819,37 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   Test: `editor` `ctrl_o_opens_the_file_the_user_picks` (the settings, then a new session
   reading the file again).
 
+## Round 7
+
+- **C-109 — Tools' timers** (gap: Content had no timer a tool could ask for; main's refused-command
+  notice, tools-workspace EL-50). `World::after(delay_ns, f) -> TimerId` runs `f` once on the
+  Content thread, in a turn, when it is due; `cancel_timer`; `next_timer`; `run_timers(now)` (the
+  turn calls it; a test passes a later time to run timers early). Content's loop parks until the
+  earliest of a release grace, a build's promotion dwell and the timers, so a pending timer costs
+  one wake when it is due and nothing before, and `has_work` counts a due one. A timer's turn is
+  tool code: the turn-end hooks run after it. **Reading:** for a change the user is meant to see
+  happen by itself (a notice that goes after a while), never polling or animation — what moves at
+  the frame rate is the Stage's (`05ac`: the Stage owns what must be instant). Not tied to a
+  scope: the code that makes one cancels it, or its callback checks that what it acts on is still
+  there (tying it to the current scope would leave a cleanup entry per re-armed timer in a scope
+  that lives long). Test `protocol` `a_timer_runs_once_when_due_and_a_cancelled_one_never`.
+- **C-110 — A text field's inline text boxes** (queue item 4; `02f` Part 16, X1: the tree is a
+  projection of the rows, here of the field's own layout). Every text field that is not secret
+  gets AccessKit `TextRun` children — Parley's spans of one style, with each character's length,
+  position and width and the words, placed from the field's text origin (its box plus padding,
+  in the item's space like every node) — and its caret and selection as the field's
+  `text_selection`, with the `SetTextSelection` action: a screen reader reads characters, words
+  and lines and follows the caret. **Reading:** Parley builds them (its `accesskit` feature, on
+  the vendored crate already in the lock file: `PlainEditor::accessibility`,
+  `select_from_accesskit`), so the runs are the same layout that is drawn and keep their ids
+  while their spans stay; their ids are Content's own space (`RUN_BASE`, the top two bits) and
+  resolve to the field for actions. A field is sent again when its text or its caret changes
+  (`field_changed` already marks it), only while a client is attached (X2: no cost otherwise).
+  A secret field has no runs (its value was never sent). `SetTextSelection` is gated like a
+  focus (TU26) and ignored while the input method composes. **Not yet:** read-only text
+  (paragraphs, Markdown blocks) and the code view's lines as text runs. Test `protocol`
+  `a_fields_text_runs_and_caret_reach_assistive_technology`.
+
 ## Not built in this round
 
 Static template layout (C-11); Markdown blocks; the Summary chunk's colours from rules; release of a session's

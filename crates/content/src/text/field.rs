@@ -185,6 +185,25 @@ impl Field {
         [b.x0 as f32, b.y0 as f32, b.x1 as f32, b.y1 as f32]
     }
 
+    /// The field's text for assistive technology (C-110): Parley's spans of one style, each a
+    /// `TextRun` child of `node` with its characters' lengths, positions and widths and its
+    /// words, placed from `origin` (the text's top-left in the item's space); the caret and the
+    /// selection on `node` (`text_selection`) and the `SetTextSelection` action. A new span takes
+    /// its id from `next_id`; a span that stays keeps its id.
+    pub fn access_runs(&mut self, sys: &mut TextSys, update: &mut accesskit::TreeUpdate, node: &mut accesskit::Node, next_id: impl FnMut() -> accesskit::NodeId, origin: [f32; 2]) {
+        let _ = self.editor.driver(&mut sys.fcx, &mut sys.lcx).accessibility(update, node, next_id, f64::from(origin[0]), f64::from(origin[1]), |_, _| {});
+    }
+
+    /// Assistive technology set the caret or the selection (`SetTextSelection`, C-110), by the
+    /// text runs it was last given; not while the input method composes.
+    pub fn select_from_access(&mut self, sys: &mut TextSys, sel: &accesskit::TextSelection) -> Edit {
+        if self.is_composing() {
+            return Edit::None;
+        }
+        self.editor.driver(&mut sys.fcx, &mut sys.lcx).select_from_accesskit(sel);
+        Edit::View
+    }
+
     /// Caret and anchor as byte offsets of the committed text.
     pub fn selection_bytes(&self) -> (usize, usize) {
         let r = self.editor.raw_selection();

@@ -29,6 +29,41 @@ fn panel() -> Visual {
     Visual { fill: rgba(250, 250, 252, 255), ..Visual::NONE }
 }
 
+/// A tool's timer runs once, in a turn, when it is due; a cancelled one never runs; what it
+/// changes goes out like any handler's change (C-109).
+#[test]
+fn a_timer_runs_once_when_due_and_a_cancelled_one_never() {
+    let mut d = double();
+    let shown = Rc::new(RefCell::new(None));
+    let s = shown.clone();
+    let text = d.w().signal(std::sync::Arc::<str>::from("before"));
+    d.w().add_item(1, "Notice", Rc::new(move |w: &mut World, _, root| {
+        *s.borrow_mut() = Some(w.bound_label(root, LayoutStyle::default(), ink(14.0), move |w| w.get(text)));
+    }));
+    d.place(1, [0.0, 0.0], [200.0, 40.0], Lod::Live);
+    d.pump();
+    let label = shown.borrow().expect("built");
+    let ran = Rc::new(Cell::new(0));
+    let r = ran.clone();
+    d.w().after(30_000_000, move |w| {
+        r.set(r.get() + 1);
+        w.set(text, std::sync::Arc::from("after"));
+    });
+    let cancelled = d.w().after(30_000_000, |_w| panic!("a cancelled timer ran"));
+    d.w().cancel_timer(cancelled);
+    assert!(d.w().next_timer().is_some());
+    d.pump();
+    assert_eq!(ran.get(), 0, "not before it is due");
+    std::thread::sleep(std::time::Duration::from_millis(40));
+    let txns = d.pump();
+    assert_eq!(ran.get(), 1, "once, when due");
+    assert!(txns >= 1, "what it changed is published");
+    assert_eq!(d.w().text_of(label).as_deref(), Some("after"));
+    assert_eq!(d.w().next_timer(), None);
+    d.pump();
+    assert_eq!(ran.get(), 1);
+}
+
 /// A press acts on the control that was displayed, or on nothing; its release goes with it
 /// (C12.3, the `05s` E4 check).
 #[test]
@@ -348,6 +383,48 @@ fn a_tracked_field_read_follows_text_and_caret() {
     let quiet = runs.get();
     d.pump();
     assert_eq!(runs.get(), quiet, "nothing changed, nothing ran");
+}
+
+/// A text field's characters, caret and selection reach assistive technology as text runs
+/// (C-110); a screen reader's SetTextSelection moves the caret; a secret field shows nothing.
+#[test]
+fn a_fields_text_runs_and_caret_reach_assistive_technology() {
+    use lince_content::world::FieldBinding;
+    let mut d = double();
+    let field = Rc::new(Cell::new(0));
+    let f2 = field.clone();
+    d.w().add_item(1, "Form", Rc::new(move |w: &mut World, _, root| {
+        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(8.0).gap(8.0), panel());
+        let f = w.field(col, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), panel(), ink(14.0), FieldBinding::Local, false);
+        w.semantics(f, Semantics { role: Role::TextInput, name: Some("Name".into()), ..Default::default() });
+        w.set_field_text(f, "hello world");
+        f2.set(f);
+        let s = w.field(col, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), panel(), ink(14.0), FieldBinding::Local, false);
+        w.semantics(s, Semantics { role: Role::TextInput, name: Some("Password".into()), secret: true, ..Default::default() });
+        w.set_field_text(s, "hunter2");
+    }));
+    d.place(1, [0.0, 0.0], [400.0, 200.0], Lod::Live);
+    d.pump();
+    d.attach();
+    d.pump();
+    let updates = d.c.take_access_updates();
+    let nodes: Vec<(accesskit::NodeId, &accesskit::Node)> = updates.iter().flat_map(|u| u.nodes.iter().map(|(id, n)| (*id, n))).collect();
+    let (input, node) = nodes.iter().rev().find(|(_, n)| n.role() == accesskit::Role::TextInput && n.label() == Some("Name")).copied().expect("the field");
+    let runs: Vec<&accesskit::Node> = node.children().iter().filter_map(|c| nodes.iter().rev().find(|(id, _)| id == c).map(|(_, n)| *n)).collect();
+    assert!(!runs.is_empty() && runs.iter().all(|r| r.role() == accesskit::Role::TextRun), "its text runs");
+    assert_eq!(runs.iter().filter_map(|r| r.value()).collect::<String>(), "hello world");
+    assert!(runs.iter().all(|r| r.character_lengths().len() == r.value().unwrap_or("").chars().count()), "one length per character");
+    assert!(node.text_selection().is_some() && node.supports_action(accesskit::Action::SetTextSelection), "its caret");
+    let (_, pw) = nodes.iter().rev().find(|(_, n)| n.label() == Some("Password")).copied().expect("the secret field");
+    assert!(pw.children().is_empty() && pw.value().is_none(), "a secret field shows nothing of its text");
+    // A screen reader puts the caret after "hello": the field's caret moves and the tree says so.
+    let at = accesskit::TextPosition { node: node.children()[0], character_index: 5 };
+    d.c.access_request(accesskit::ActionRequest { action: accesskit::Action::SetTextSelection, target_tree: accesskit::TreeId::ROOT, target_node: input, data: Some(accesskit::ActionData::SetTextSelection(accesskit::TextSelection { anchor: at, focus: at })) });
+    d.pump();
+    assert_eq!(d.w().fields[&field.get()].field.selection_bytes(), (5, 5));
+    let updates = d.c.take_access_updates();
+    let sel = updates.iter().flat_map(|u| u.nodes.iter()).rev().find(|(id, _)| *id == input).and_then(|(_, n)| n.text_selection().copied());
+    assert_eq!(sel.map(|s| s.focus.character_index), Some(5));
 }
 
 /// C5: a status line announces its changes politely.

@@ -828,6 +828,8 @@ impl Content {
         let (finished, posted) = (self.w.jobs.stats.finished, self.w.jobs.stats.posted);
         self.w.jobs_landed();
         self.ran |= self.w.jobs.stats.finished != finished || self.w.jobs.stats.posted != posted;
+        // Tools' timers that came due (C-109).
+        self.ran |= self.w.run_timers(now_ns());
         // 4. Dependents again.
         self.w.flush();
         rec.t_flush = now_ns();
@@ -952,7 +954,7 @@ impl Content {
 
     /// Whether deferred work waits.
     pub fn has_work(&self) -> bool {
-        self.deferred_due() || !self.w.wants_build.is_empty() || !self.bus.is_empty() || self.w.rt.pending() || self.w.images.has_done() || self.w.jobs.has_done() || self.w.terms_due()
+        self.deferred_due() || !self.w.wants_build.is_empty() || !self.bus.is_empty() || self.w.rt.pending() || self.w.images.has_done() || self.w.jobs.has_done() || self.w.terms_due() || self.w.next_timer().is_some_and(|t| t <= now_ns())
     }
 
     /// Items declared with Live demand already given (C-44) wait for a build like any other.
@@ -980,9 +982,10 @@ impl Content {
             let bus_empty = bus.as_ref().is_none_or(|b| b.rx.is_empty() && b.access_actions.as_ref().is_none_or(|a| a.is_empty()));
             if ends.ui_rx.is_empty() && ends.dyn_rx.is_empty() && bus_empty && !self.has_work() {
                 ends.heartbeat.end();
-                // A pending release (`02b` §4.2: 2 s after Live demand ends) is the only timer
-                // Content has; with none, it parks until something arrives.
-                match self.releasing.iter().filter_map(|i| self.w.items.get(i)?.release_at).chain(self.next_due()).min() {
+                // A pending release (`02b` §4.2: 2 s after Live demand ends), a build's promotion
+                // dwell and the tools' timers (C-109) are what Content waits for; with none, it
+                // parks until something arrives.
+                match self.releasing.iter().filter_map(|i| self.w.items.get(i)?.release_at).chain(self.next_due()).chain(self.w.next_timer()).min() {
                     Some(t) => std::thread::park_timeout(std::time::Duration::from_nanos(t.saturating_sub(now_ns()).max(1_000_000))),
                     None => std::thread::park(),
                 }
@@ -1077,7 +1080,7 @@ impl Content {
             _ => None,
         };
         // The tutorial's gate (TU26): no click, focus or text for what it does not allow.
-        if matches!(req.action, accesskit::Action::Click | accesskit::Action::Focus | accesskit::Action::SetValue | accesskit::Action::ReplaceSelectedText) && !self.w.gate_allows(n) {
+        if matches!(req.action, accesskit::Action::Click | accesskit::Action::Focus | accesskit::Action::SetValue | accesskit::Action::ReplaceSelectedText | accesskit::Action::SetTextSelection) && !self.w.gate_allows(n) {
             return;
         }
         match req.action {
@@ -1100,6 +1103,13 @@ impl Content {
                 }
             }
             accesskit::Action::ScrollIntoView => self.access_action(item, n, AccessAction::ScrollIntoView),
+            // The caret or the selection, by the text runs the field was last given (C-110).
+            accesskit::Action::SetTextSelection => {
+                if let Some(accesskit::ActionData::SetTextSelection(sel)) = req.data {
+                    let seq = self.covers_input;
+                    self.edit_field(n, |f, sys| f.select_from_access(sys, &sel), seq);
+                }
+            }
             accesskit::Action::ScrollDown | accesskit::Action::ScrollUp => {
                 // The Stage owns the offset: Content asks for the row one viewport away.
                 let down = req.action == accesskit::Action::ScrollDown;

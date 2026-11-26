@@ -43,6 +43,25 @@ the Protein Area (`protein`), the Todo (`todo`), the Kanban (`kanban`), the code
 (`composition`, each in an isolating Area of its own), custom Castles (`castles`), the Organ
 library (`organ`); `Tools` installs them for the Program.
 
+## Round 7 (2026-11-26): what was added
+
+- **Tools' timers** (C-109): `World::after(delay_ns, f) -> TimerId`, `cancel_timer`,
+  `next_timer`, `run_timers(now)`; Content's loop parks until the earliest timer too, so a pending
+  one costs one wake when due. First user: the refused-command notice (tools-workspace EL-50).
+- **A text field's inline text boxes** (C-110, queue item 4): non-secret fields get Parley's
+  `TextRun` children (characters' lengths, positions, widths; words), their caret and selection as
+  `text_selection`, and `SetTextSelection` (gated like a focus); Parley's `accesskit` feature is
+  on (`Field::access_runs`, `Field::select_from_access`). Not yet: read-only text and the code
+  view as runs.
+- **In tools-workspace and controls, under main's one-off (Elements paused):** flat and 3D from
+  the interface (EL-48), the picker's last folders across restarts (EL-49), a refused command's
+  reason as a notice that goes by itself (EL-50), and the two flaky idle checks of its
+  `null_stage.rs` found — a test start-up race, behind which the Stage composed a frame for a
+  hidden element's released rows (fixed by render, DR-68); see `crates/tools-workspace/HANDOFF.md`.
+
+Round 7 tests: content 47 unit, protocol 33 (new: a timer, a field's text runs), the rest
+unchanged; all pass.
+
 ## Round 6 (2026-11-26): what was added
 
 - **The tutorial's gate** (C-105; stage DS-52, TU26–TU28): `World::gate(Some(list))` sends

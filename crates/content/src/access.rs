@@ -20,6 +20,10 @@ use std::sync::Arc;
 
 const ROOT: NodeId = NodeId(1);
 
+/// Text runs' ids (C-110): the top two bits set; an item's id has the top bit only (and fits 33
+/// bits), a row's hash has it clear.
+const RUN_BASE: u64 = 0xC000_0000_0000_0000;
+
 fn ak_role(r: Role) -> accesskit::Role {
     match r {
         Role::Group => accesskit::Role::Group,
@@ -56,6 +60,8 @@ pub struct Access {
     by_id: FxHashMap<u64, NodeIdx>,
     /// `Rows::frees` when gone rows were last swept.
     swept_frees: u64,
+    /// The last text run id given out.
+    run_seq: u64,
 }
 
 impl Access {
@@ -129,7 +135,7 @@ impl Access {
                         if x == w.items.get(&w.rows.item[x as usize]).map_or(NIL, |i| i.root) {
                             items.insert(w.rows.item[x as usize]);
                         } else if is_semantic(w, x) {
-                            nodes.push((node_id(w, x), self.node(w, x)));
+                            self.push_node(w, x, &mut nodes);
                         }
                     }
                 }
@@ -151,7 +157,7 @@ impl Access {
         }
     }
 
-    fn item_subtree(&mut self, w: &World, item: ItemId, out: &mut Vec<(NodeId, Node)>) {
+    fn item_subtree(&mut self, w: &mut World, item: ItemId, out: &mut Vec<(NodeId, Node)>) {
         let root = w.items.get(&item).map_or(NIL, |i| i.root);
         out.push((item_id(item), self.item_node(w, item, root)));
         if root == NIL {
@@ -160,10 +166,37 @@ impl Access {
         let mut stack: Vec<NodeIdx> = w.rows.children(root).collect();
         while let Some(n) = stack.pop() {
             if is_semantic(w, n) {
-                out.push((node_id(w, n), self.node(w, n)));
+                self.push_node(w, n, out);
             }
             stack.extend(w.rows.children(n));
         }
+    }
+
+    /// Row `n`'s node, and a text field's text runs with it (C-110): a screen reader reads its
+    /// characters, words and lines and follows its caret. A secret field shows nothing of its text.
+    fn push_node(&mut self, w: &mut World, n: NodeIdx, out: &mut Vec<(NodeId, Node)>) {
+        let id = node_id(w, n);
+        let mut node = self.node(w, n);
+        if w.rows.semantics.get(&n).is_some_and(|s| s.role == Role::TextInput && !s.secret) && w.fields.contains_key(&n) {
+            let root = w.rows.root_of(n);
+            let p = w.pos_in(n, root);
+            let l = *w.styles.l(w.rows.lstyle[n as usize]);
+            let origin = [p[0] + l.padding[0], p[1] + l.padding[1]];
+            let mut update = TreeUpdate { nodes: Vec::new(), tree: None, tree_id: TreeId::ROOT, focus: ROOT };
+            let World { fields, text, .. } = w;
+            if let Some(fs) = fields.get_mut(&n) {
+                let seq = &mut self.run_seq;
+                fs.field.access_runs(text, &mut update, &mut node, || {
+                    *seq += 1;
+                    NodeId(RUN_BASE | *seq)
+                }, origin);
+            }
+            for (run, _) in &update.nodes {
+                self.by_id.insert(run.0, n);
+            }
+            out.extend(update.nodes);
+        }
+        out.push((id, node));
     }
 
     /// The placement node: named from the stored title, so a dormant item is present too.

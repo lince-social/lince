@@ -171,6 +171,15 @@ pub struct WorldStats {
     pub items_released: u64,
 }
 
+/// A tool's timer ([`World::after`]).
+pub type TimerId = u64;
+
+struct Timer {
+    due: u64,
+    id: TimerId,
+    f: Box<dyn FnOnce(&mut World)>,
+}
+
 /// The state of the Content thread.
 pub struct World {
     pub rt: Rt<World>,
@@ -301,6 +310,9 @@ pub struct World {
     pub wake: Option<Arc<lince_wire::Wake>>,
     /// What runs at the end of a turn in which tool code ran ([`World::on_turn_end`]).
     pub(crate) turn_end: Vec<TurnEndHook>,
+    /// Tools' timers ([`World::after`]), in no order: a few at most.
+    timers: Vec<Timer>,
+    timer_seq: TimerId,
     /// Shared state tools register by type ([`World::set_ext`]), for code that gets only the
     /// World (work posted from another thread).
     exts: FxHashMap<std::any::TypeId, Rc<dyn std::any::Any>>,
@@ -546,6 +558,8 @@ impl World {
             term_stats: Default::default(),
             wake: None,
             turn_end: Vec::new(),
+            timers: Vec::new(),
+            timer_seq: 0,
             exts: FxHashMap::default(),
             files: Default::default(),
             drags: Default::default(),
@@ -755,6 +769,51 @@ impl World {
     /// rows or applied the Stage's bookkeeping. With no hook, a turn pays one emptiness test.
     pub fn on_turn_end(&mut self, f: TurnEndHook) {
         self.turn_end.push(f);
+    }
+
+    /// Runs `f` once on the Content thread, `delay_ns` from now, in a turn (C-109). Content's
+    /// loop parks until the earliest timer, so a pending timer costs one wake when it is due and
+    /// nothing before. For a change the user is meant to see happen by itself (a notice that goes
+    /// after a while), never for polling or animation: what moves at the frame rate is the
+    /// Stage's. Not tied to a scope: `f` finds out for itself whether what it acts on is still
+    /// there, or the code that made it cancels it ([`World::cancel_timer`]).
+    pub fn after(&mut self, delay_ns: u64, f: impl FnOnce(&mut World) + 'static) -> TimerId {
+        self.timer_seq += 1;
+        let id = self.timer_seq;
+        self.timers.push(Timer { due: lince_wire::now_ns().saturating_add(delay_ns), id, f: Box::new(f) });
+        id
+    }
+
+    /// Cancels timer `id` if it has not run.
+    pub fn cancel_timer(&mut self, id: TimerId) {
+        self.timers.retain(|t| t.id != id);
+    }
+
+    /// When the earliest timer is due (`now_ns` time).
+    pub fn next_timer(&self) -> Option<u64> {
+        self.timers.iter().map(|t| t.due).min()
+    }
+
+    /// Runs the timers due at `now`, earliest first, and says whether any ran. Content's turn
+    /// calls it; a test may pass a later time to run timers early.
+    pub fn run_timers(&mut self, now: u64) -> bool {
+        if !self.timers.iter().any(|t| t.due <= now) {
+            return false;
+        }
+        let mut due = Vec::new();
+        let mut k = 0;
+        while k < self.timers.len() {
+            if self.timers[k].due <= now {
+                due.push(self.timers.swap_remove(k));
+            } else {
+                k += 1;
+            }
+        }
+        due.sort_unstable_by_key(|t| (t.due, t.id));
+        for t in due {
+            (t.f)(self);
+        }
+        true
     }
 
     /// Replaces an item's root layout style (its sizing on the canvas).

@@ -11,7 +11,7 @@ description = "The Content thread of the new interface core: values and their re
 [dependencies]
 lince-wire = { path = "../wire" }
 # Paragraphs and editable fields (the workspace patches this crate: crates/vendor/parley).
-parley = { version = "=0.11.1", default-features = false, features = ["std"] }
+parley = { version = "=0.11.1", default-features = false, features = ["std", "accesskit"] }
 # Glyph outlines for the CPU coverage used by the "readable" check (05am §4).
 swash = "=0.2.10"
 # The accessibility tree.

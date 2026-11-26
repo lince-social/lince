@@ -675,8 +675,13 @@ impl<H: Host> Stage<H> {
             }
             nodes.composed(slot).and_then(|xf| invert(&xf)).map(|inv| apply(&inv, p))
         };
+        let edit = self.seat.mode == Mode::Edit;
         for r in map.regions().iter().rev() {
             if r.flags & hit_flags::PASS != 0 {
+                continue;
+            }
+            // The element's body in edit mode only: outside it, a gap between controls (DS-38).
+            if r.flags & hit_flags::EDIT_BODY != 0 && !edit {
                 continue;
             }
             let scrolls = r.flags & (hit_flags::SCROLL_X | hit_flags::SCROLL_Y) != 0;

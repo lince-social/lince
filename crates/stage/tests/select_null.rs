@@ -353,3 +353,75 @@ fn a_removed_card_leaves_its_owner_and_dynamics_and_a_removed_owner_takes_its_ca
     assert_eq!(visible, 0, "nothing of the owner shows");
     stage.stop().expect("clean stop");
 }
+
+#[test]
+fn an_edit_body_region_grabs_an_element_between_its_controls_in_edit_mode_only() {
+    let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
+    std::mem::forget(dynamics);
+    // A card (row 0) of 200 × 100 at the origin (device 300–500 × 190–290), and above it a
+    // toolbar (row 1) of 160 × 30 (device 320–480 × 225–255): a button at each end, and between
+    // them nothing but its edit-mode body.
+    let (mut stage, _grants, (card, bar)) = spawn_null(NullStageConfig::default(), ends, |s| {
+        let ws = s.add_workspace();
+        let v = s.add_view(0, ws);
+        s.set_camera(v, [0.0, 0.0], 1.0);
+        let card = s.add_item(ws, Pose::flat(0.0, 0.0), [100.0, 50.0, 0.0], 0xFF20_2020, Authority::Authored).expect("card");
+        let bar = s.add_item(ws, Pose::flat(0.0, 0.0), [80.0, 15.0, 0.0], 0xFF40_4040, Authority::Authored).expect("toolbar");
+        (card, bar)
+    })
+    .expect("stage");
+    send(&mut content, 1, |t| {
+        let body = HitMap::new(vec![HitRegion::rect([0.0, 0.0, 200.0, 100.0], NodeRef(1), 1, hit_flags::DRAG, CursorShape::Default)]);
+        t.items.push(ItemUpdate { item: card, hit: Some(Arc::new(body)), ..Default::default() });
+        let bar_map = HitMap::new(vec![
+            HitRegion::rect([0.0, 0.0, 160.0, 30.0], NodeRef(10), 1, hit_flags::EDIT_BODY, CursorShape::Default),
+            HitRegion::rect([0.0, 0.0, 30.0, 30.0], NodeRef(11), 1, hit_flags::CLICK, CursorShape::Pointer),
+            HitRegion::rect([130.0, 0.0, 30.0, 30.0], NodeRef(12), 1, hit_flags::CLICK, CursorShape::Pointer),
+        ]);
+        t.items.push(ItemUpdate { item: bar, hit: Some(Arc::new(bar_map)), ..Default::default() });
+    });
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        stage.send(StageCtl::Redraw { output: 0 });
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::HitProbe { item: bar, reply: tx });
+        if rx.recv_timeout(PATIENCE).expect("probe").flipped_turn.iter().all(|&t| t >= 1) {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the maps reached the screen");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    drain(&mut content);
+    let pressed = |e: &UiEvent, item: ItemId| matches!(e, UiEvent::Pointer { item: i, kind: PointerKind::Press { .. }, .. } if *i == item);
+    // Outside edit mode the gap passes the pointer through: the press is the card's.
+    click(&mut stage, button::LEFT, [400.0, 240.0]);
+    let mut heard = until(&mut content, "the card's press", |e| pressed(e, card));
+    heard.extend(barrier(&mut stage, &mut content));
+    assert!(!heard.iter().any(|e| pressed(e, bar)), "{heard:?}");
+    // A Ctrl + right click there selects the card.
+    stage.send(StageCtl::Modifiers { mods: Mods(Mods::CTRL) });
+    click(&mut stage, button::RIGHT, [400.0, 240.0]);
+    stage.send(StageCtl::Modifiers { mods: Mods(0) });
+    assert_eq!(selection(&mut content), vec![card]);
+    // In edit mode the gap is the toolbar's body: a press selects it, a drag moves it.
+    stage.send(StageCtl::EditMode { on: true });
+    stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 240.0], kind: PointerCtl::Press { button: button::LEFT } });
+    stage.send(StageCtl::Pointer { output: 0, pos: [420.0, 300.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer { output: 0, pos: [420.0, 300.0], kind: PointerCtl::Release { button: button::LEFT } });
+    assert_eq!(selection(&mut content), vec![bar]);
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::ItemBox { item: bar, reply: tx });
+        if rx.recv_timeout(PATIENCE).expect("reply").map(|b| b.0) == Some([20.0, 60.0]) {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the toolbar moved by its body");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    // Its buttons keep their presses in edit mode (now at device 340–370 × 285–315).
+    click(&mut stage, button::LEFT, [355.0, 300.0]);
+    let heard = until(&mut content, "the button's press", |e| matches!(e, UiEvent::Pointer { item, node: NodeRef(11), kind: PointerKind::Press { .. }, .. } if *item == bar));
+    assert!(!heard.iter().any(|e| matches!(e, UiEvent::Selection { .. })), "{heard:?}");
+    stage.stop().expect("clean stop");
+}

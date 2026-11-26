@@ -46,6 +46,12 @@ pub mod hit_flags {
     /// inner node is the thumb. A press is the Stage's: the value follows the pointer, the Stage
     /// moves the thumb itself every frame, and Content gets `UiEvent::Value`.
     pub const VALUE: u32 = 4096;
+    /// The element's body in edit mode, transparent outside it: an element with gaps between its
+    /// controls (a toolbar, the corner controls, a panel) publishes one beneath them over its box,
+    /// so that in edit mode a press between its controls selects and moves it and its edges resize
+    /// it (stage DS-29, DS-35), while outside edit mode the gaps pass the pointer through like
+    /// [`PASS`]. Its controls, above it, keep their presses (stage DS-38).
+    pub const EDIT_BODY: u32 = 8192;
 }
 
 /// How a [`hit_flags::VALUE`] region's value follows the pointer, published in the region's hit
@@ -253,7 +259,9 @@ impl HitMap {
     /// `to_node(slot, p)` maps an item-space point into the space of inner node `slot` (the
     /// Stage's current transform; `None` if the node is gone); `in_clip(slot, p)` says whether the
     /// item-space point lies inside clip `slot`. Returns the region's index and the point in its
-    /// node space. O(regions), or O(regions in one grid cell + loose regions) with a grid.
+    /// node space. O(regions), or O(regions in one grid cell + loose regions) with a grid. An
+    /// [`hit_flags::EDIT_BODY`] region counts here like any other: the Stage, which knows the mode,
+    /// skips it outside edit mode.
     pub fn lookup(&self, p: [f32; 2], to_node: impl Fn(u32, [f32; 2]) -> Option<[f32; 2]>, in_clip: impl Fn(u32, [f32; 2]) -> bool) -> Option<(usize, [f32; 2])> {
         let test = |i: usize| -> Option<(usize, [f32; 2])> {
             let r = &self.regions[i];

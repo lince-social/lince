@@ -44,6 +44,7 @@ threads). Shared with render, additive edits only: `src/lib.rs`, `src/stage/mod.
 | The selection, its smallest part (`05al`): a press selects in edit mode, a background click clears; `Ctrl` + right click; normal mode's left press on the canvas clears; `UiEvent::Selection` to Content. The binding table of key step 4: `Delete` runs `DELETE_SELECTION` → `UiEvent::DeleteRequest`, `Escape` clears, only with no focus, capture or modal; `ShellRequest::Command` runs a Stage command | `shell/select.rs`, `input/bindings.rs`, `stage/input.rs` (press, release); hook in `stage/mod.rs` (`route_key`) | built, tested (`tests/select_null.rs`, unit); DS-35 |
 | Removing elements (`ShellRequest::Remove`): hidden for good (`pl_flags::REMOVED`), never hit, out of focus, rules, popups, tooltips, selection, frame callbacks, arrows and Dynamics; a removed owner takes its cards; one saved batch of `RemovePlacement`, cards first, a revealed element's `Visibility::Always` before its trigger | `shell/remove.rs`, `shell/screen.rs` (`screen_forget`), `stage/cards.rs` (`cards_forget`), `shell/saved.rs` | built, tested (`tests/select_null.rs`); DS-36 |
 | Input to programs at native rate: a motion over a program's window is a rectangle test however full the canvas (a cache valid until the output flips); the interface's hover once per turn; relative motion to a locked or confined window with no hit test; `ProgramEv::RelativeMotion { delta, unaccel, time_us }` in f64; the nested host's `zwp_relative_pointer_v1` and parent lock (`Host::set_pointer_lock`) | `stage/input.rs` (`hover_motion`, `PointerCache`), `host/seat.rs`, `host/nested.rs`, `host/mod.rs` | built, tested (`tests/program_input_null.rs`); the nested parts untried against Niri; DS-39 |
+| `hit_flags::EDIT_BODY`: an element's body in edit mode only (a toolbar grabbed and selected between its controls), skipped like `PASS` outside it | `lince_wire::hit`, `stage/input.rs` (`region_at`) | built, tested (`tests/select_null.rs`); DS-38 |
 
 ### Building and testing
 
@@ -68,20 +69,17 @@ measurement is an ignored test, run under the measuring lock (07 §4):
 
 ### Next steps, in order
 
-1. `hit_flags::EDIT_BODY` (DS-38, approved): a region that is the element's body in edit mode
-   and transparent outside it, so that an element with gaps (a toolbar) is grabbed and selected
-   between its controls; the Elements' defaults publish it in their next round.
-2. Try the nested host's relative pointer and parent lock against Niri: a nested run with a
+1. Try the nested host's relative pointer and parent lock against Niri: a nested run with a
    program that locks the pointer (DS-39 builds and tests the Stage side only).
-3. The rest of `05al`: companions and groups, the live rectangle (`Grab::Select` keeps its row
+2. The rest of `05al`: companions and groups, the live rectangle (`Grab::Select` keeps its row
    already), outlines in the marks stream (render's stream encoding: ask), moving and resizing the
    selection together, windows in `Selection`/`DeleteRequest`, 3D.
-4. Touch panning and multi-touch shell gestures on the canvas; the nested host's touch, gestures,
+3. Touch panning and multi-touch shell gestures on the canvas; the nested host's touch, gestures,
    relative pointer and cursor shape.
-5. `InAreas` for grid and groups owners; dormant cards' titles drawn without Content.
-6. Placement rows recycled (known issue below); a recycled item must also `frames.forget` its
+4. `InAreas` for grid and groups owners; dormant cards' titles drawn without Content.
+5. Placement rows recycled (known issue below); a recycled item must also `frames.forget` its
    frame callback (DS-34) and clear `pl_flags::REMOVED` (DS-36).
-7. The Program's stalls (H3's zoom, the drag): read the overrun fields of DS-30 from a rerun. If
+6. The Program's stalls (H3's zoom, the drag): read the overrun fields of DS-30 from a rerun. If
    the long units are blocked with major faults, the frontend's memory is being reclaimed; the
    remedy is at launch (its own cgroup with `memory.swap.max = 0` and `memory.low`, or
    `mlockall` with a memlock limit for the session), not in the frame code.

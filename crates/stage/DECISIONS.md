@@ -1175,6 +1175,23 @@ differently from what it says; **interim** something that stands in until a late
     that race under load). A rate is judged against the vblanks that actually passed: the frame
     callback flood runs until twenty answers instead of counting them in 300 ms.
 
+- **DS-38 — An element is grabbed between its controls in edit mode through an opt-in body region,
+  `hit_flags::EDIT_BODY`** (the Program's restart check: a press between the pinned toolbar's
+  buttons went through to a graph card, which was dragged and selected instead; the coordinator's
+  choice among the options, approved 25 November). An element with gaps between its controls — a
+  toolbar, the corner controls, a panel — publishes one `EDIT_BODY` region over its box beneath its
+  controls. In edit mode it is the element's body by DS-29: a press there selects (DS-35) and
+  moves it, its edges resize it, and a `Ctrl` + right click selects it; the controls above it keep
+  their presses, and elements above it win by stacking. Outside edit mode the region is skipped
+  like `PASS`, so the gaps pass the pointer through, as before. **Rejected:** the whole box as the
+  body in edit mode for every element, which would take a large Area's empty interior and break
+  panning there (DS-28 keeps a frame's interior for the canvas); a handle only, or `Mod` + drag
+  only, which hide how to grab the defaults the owner wants removable and customisable. An element
+  meant to be solid in both modes keeps a plain body region (`DRAG`, `05d` §2). The default
+  elements' regions are the Elements workstream's next round. Test: `select_null`'s toolbar over a
+  card (a press and a `Ctrl` + right click in the gap reach the card outside edit mode; in edit
+  mode the gap selects and moves the toolbar, and its buttons keep their presses).
+
 - **DS-39 — Input to programs: a motion over a program's window costs a rectangle test however
   full the canvas; the interface's own hover work runs once per turn; a window that locks or
   confines the pointer gets relative motion with no hit test** (the owner: programs in park mode

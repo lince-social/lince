@@ -189,12 +189,18 @@ pub struct Store {
     pub turn: u64,
     /// Signals of subscriptions read before they were opened.
     early: FxHashMap<SubId, SignalId>,
+    /// The next id of a subscription Content opens itself ([`World::own_sub`]).
+    next_own_sub: SubId,
     pub stats: StoreStats,
 }
 
+/// Subscription ids from here up are Content's own ([`World::own_sub`]): a tool part that opens
+/// a query of its own (a composition's Record part). The Program numbers its subscriptions below.
+pub const OWN_SUBS: SubId = 0x8000_0000;
+
 impl Default for Store {
     fn default() -> Self {
-        Store { records: FxHashMap::default(), sessions: FxHashMap::default(), pending: VecDeque::new(), next_mutation: 1, subs: FxHashMap::default(), out: Vec::new(), messages: Vec::new(), errors: FxHashMap::default(), scope: None, receipts: Vec::new(), acked: Vec::new(), waiters: FxHashMap::default(), receipt_states: FxHashMap::default(), receipt_sig: None, next_fetch: 1, fetched: FxHashMap::default(), landed: Vec::new(), fetch_sig: None, turn: 0, early: FxHashMap::default(), stats: StoreStats::default() }
+        Store { records: FxHashMap::default(), sessions: FxHashMap::default(), pending: VecDeque::new(), next_mutation: 1, subs: FxHashMap::default(), out: Vec::new(), messages: Vec::new(), errors: FxHashMap::default(), scope: None, receipts: Vec::new(), acked: Vec::new(), waiters: FxHashMap::default(), receipt_states: FxHashMap::default(), receipt_sig: None, next_fetch: 1, fetched: FxHashMap::default(), landed: Vec::new(), fetch_sig: None, turn: 0, early: FxHashMap::default(), next_own_sub: OWN_SUBS, stats: StoreStats::default() }
     }
 }
 
@@ -591,6 +597,19 @@ impl World {
             self.notify(signal);
         }
         self.store.out.push(Request::Subscribe { sub, query, demand });
+    }
+
+    /// A subscription id of Content's own range ([`OWN_SUBS`]), never used before: for a query a
+    /// tool part opens itself.
+    pub fn own_sub(&mut self) -> SubId {
+        let s = self.store.next_own_sub;
+        self.store.next_own_sub = s.wrapping_add(1).max(OWN_SUBS);
+        s
+    }
+
+    /// The Record a subscription's row stands for, when the row arrived in full.
+    pub fn sub_record(&self, sub: SubId, key: RowKey) -> Option<RecordId> {
+        self.store.subs.get(&sub)?.records.get(&key).copied()
     }
 
     /// Opens `item`'s data (`05ah` step 3): a subscription that belongs to the item. It is

@@ -51,7 +51,7 @@ place, the terminal (published screens, taken at the Stage's frame callback, row
 cells: C-74–C-76); in components the code editor, the terminal (a VT emulator per session) and
 user-authored compositions (checked on a worker, compiled, built as rows; one hears the boards'
 calendar and drives another on the real Stage).
-123 tests and 2 ignored (`cargo test -p lince-content -p lince-components`; the ignored ones are
+129 tests and 2 ignored (`cargo test -p lince-content -p lince-components`; the ignored ones are
 measurements).
 
 Measured (the measuring lock, reference machine, debug of the content crates unless said):
@@ -71,6 +71,8 @@ Measured (the measuring lock, reference machine, debug of the content crates unl
 | Code editor, 400,000 lines | 113–121 µs per keystroke (p95 178–199), 1 line read; a line break 214–246 µs; a one-line scroll 0.2 µs; a jump 321–780 µs; the syntax worker 29–57 µs per keystroke, off the thread | `examples/load`, fast, the lock, 19:29 (after C-71) |
 | A composition hearing "Date selected" and driving another | 6.5–12.2 µs per event, both answering; the two documents checked and compiled on a worker in 8.5–16 µs; 8.6 KB per counter composition | the same run |
 | An item of 50 parts built | a built-in template 46–53 µs, a composition 55–64 µs (about 1.2×) | the same run |
+| 200 pictures by source landing at once (`World::image_source`; one item, 20 × 10 at 84 × 63; 320 × 240 PNGs) | median 22.5–23.0 µs of Content time per landed picture, from the answer to the decoded version sent and drawn; all 200 sent in 86–90 ms; decoding on two workers | `examples/load pictures_landing`, fast profile, the lock, 22:42; three runs; rustc on about one core, load 2.6–2.8, CPU 2.5–2.9 GHz, GPU busy under 1 %, package 94–99 °C |
+| Typing in a field with a turn-end hook set, and without | median 33.4–37.8 µs (p95 57.3–63.4) with, 35.2–38.5 µs (p95 56.7–64.8) without, per key | the same run |
 | A terminal of 213 × 60 flooded for a second (the double answers frames at 60 Hz) | 58 takes (one per vblank); median 190–193 µs, p95 206–234 µs, max 708–870 µs of Content time per take (take and layout 25–26 µs, encoding and publication 161–164 µs), every row new each take; the program at 30–33 MiB/s. Was 116–120 reads at 2.4–3.0 ms (p95 7.6–14.5 ms) | `examples/load terminal`, fast profile, the lock, 21:12; three runs; measured while others compiled (wait-quiet found no quiet 30 s in 10 min; rustc at about six threads, load 6.5–9.1, CPU 2.8–2.9 GHz powersave, GPU busy 8–12 %, package 93–94 °C) |
 | The same terminal idle at its prompt for a second | 0 publications, 0 takes, Content had work at 0 of ~1,000 checks | the same run |
 | One line printed at a time (a one-line scroll) | median 19.0–20.5 µs, p95 22.6–26.1 µs, max 38.3–50.7 µs of Content time per take, frames answered at once; 2 rows copied (the new one and the cursor's) and 58 moved per take | the same run |
@@ -80,9 +82,6 @@ Measured (the measuring lock, reference machine, debug of the content crates unl
 
 ## Uncommitted or half-done
 
-- **Prepared, not in the tree yet:** Record parts (C-80): a patch kept by the last agent; see the
-  next steps for what it does. The pictures' figures (200 landing, the hook's cost per key) are to
-  be measured with `examples/load typing_alone typing_with_hook pictures_landing`.
 - **Images** are in (C-62); their bytes come from `World::image_from_bytes`, or from
   `World::image_source` (`Request::Fetch`, which the Backend's adapter answers).
   Pictures get sharper on zoom now that the Stage sends `Demand` on a scale change within a
@@ -162,25 +161,22 @@ real Dynamics thread in tests). Consumers: `crates/next` (the Program: `Tools`, 
 
 ## Next steps, in order (main's queue, 2026-11-25; the owner's priority: interface speed first)
 
-1. Record parts as cards in compositions: a Record part resolves its reference (a Record UID)
-   through a query of its own (`{"source":"record","where":[{"uid_eq":…}],"limit":1}`, with a
-   field mask; the adapter's interner gives the Record id, confirmed by the Backend) and shows
-   the Record card (full), its body (description) or a call placeholder; subscriptions opened by
-   Content take ids from `store::OWN_SUBS` up.
-2. CC11–CC13 (`PARITY-compositions.md`): a composition's own Area; custom Castles (capture and
+1. CC11–CC13 (`PARITY-compositions.md`): a composition's own Area; custom Castles (capture and
    files); the Organ library and packages.
-3. Compositions on the template path (about 1.2× a built-in template's cost today).
-4. The terminal's remaining encoding (about 2.7 µs per 213-cell row; a full-screen take 190 µs
+2. Compositions on the template path (about 1.2× a built-in template's cost today).
+3. The terminal's remaining encoding (about 2.7 µs per 213-cell row; a full-screen take 190 µs
    against `05b` §8's ~120 µs), then combining-mark clusters, the grid following the item's size,
    and scrollback.
-5. The editor's horizontal scrolling and find; builds nearest the view's centre; Markdown blocks;
+4. The editor's horizontal scrolling and find; builds nearest the view's centre; Markdown blocks;
    the summary chunk's look; inline text boxes in the accessibility tree; the text tools. The
    editor's saving waits on a Backend request (to propose to main).
 
 ## Components
 
-- `src/composition.rs`: user compositions (`PARITY-compositions.md`: CC1–CC10, CC14–CC17 built;
-  CC11–CC13 later). `Kind::Composition(CompositionDef { body })`.
+- `src/composition.rs`: user compositions (`PARITY-compositions.md`: CC1–CC10, CC14–CC18 built;
+  CC11–CC13 later). `Kind::Composition(CompositionDef { body })`. A Record part resolves its
+  Record UID through a `uid_eq` query of its own with a field mask and shows the Record card
+  (`card::record_card_body`), the body (`card::description`) or a call placeholder (C-80).
 - `src/terminal.rs`: the VT/xterm emulator (`Vt`), sessions (`SessionStore::open`, the on-open
   hook `set_on_open(Box<dyn Fn(&str, &TerminalDef, Arc<SessionIo>)>)` where the Program hands a
   new session to the Backend's adapter), `Session::io()` → `SessionIo` (`write_output` bounded at

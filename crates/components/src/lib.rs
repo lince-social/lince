@@ -69,7 +69,10 @@ impl std::fmt::Debug for Tools {
 impl Tools {
     /// Installs the tools into Content's state.
     pub fn install(w: &mut World) -> Tools {
-        Tools { views: Rc::new(card::ViewStore::new(w)), todos: Rc::new(todo::TodoStore::default()), kanbans: Rc::new(kanban::KanbanStore::default()), docs: Rc::new(editor::DocStore::default()), sessions: Rc::new(terminal::SessionStore::default()), compositions: Rc::new(composition::CompositionStore::default()) }
+        let views = Rc::new(card::ViewStore::new(w));
+        let compositions = Rc::new(composition::CompositionStore::default());
+        compositions.parts.set_views(views.clone());
+        Tools { views, todos: Rc::new(todo::TodoStore::default()), kanbans: Rc::new(kanban::KanbanStore::default()), docs: Rc::new(editor::DocStore::default()), sessions: Rc::new(terminal::SessionStore::default()), compositions }
     }
 
     /// What an item saves with the workspace, as the kind to rebuild it with: a Todo's settings

@@ -488,6 +488,17 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   retry results that waited for room in their ring before they sleep (the last results of a
   burst could stay behind).
 
+- **C-80 — A composition's Record part resolves through a query of its own** (CC8, `05e` §10's
+  "its query becomes this one Record"; gap: the Program has no resolver). The part opens
+  `{"source":"record","where":[{"uid_eq":UID}],"limit":1}` as a query of its item, with a field
+  mask (the whole card asks every field, description the body, call the title); the backend's
+  adapter interns the row's UID into the store's Record id, so the snapshot's row names it (the
+  Backend confirmed the shape and the id split); the part then shows the Record card (full), the body (description) or a call placeholder (calls
+  are not on the new core), and until then its reference. A binding's ordinary Action that names
+  no Record acts on the part's Record. Subscriptions a tool part opens itself take ids from
+  `store::OWN_SUBS` (0x8000_0000) up, one per (item, Record part) for the item's life; the
+  Program numbers its own below.
+
 ## Not built in this round
 
 Static template layout (C-11); Markdown blocks; the Summary chunk's colours from rules; release of a session's

@@ -9,9 +9,11 @@
 //! button runs its action. Actions are composition-local (`composition.set`, `composition.emit`)
 //! or go to the backend as ordinary Actions, where permissions are decided.
 
+use crate::card;
+use lince_content::bus::{RecordId, SubDemand, SubId};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{Action, NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{rgba, Dir, LayoutStyle, Sizing, TextStyle, Visual};
+use lince_content::style::{rgba, Dir, LayoutStyle, Overflow, Sizing, TextStyle, Visual};
 use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, World};
 use serde::{Deserialize, Serialize};
@@ -756,8 +758,9 @@ pub enum CKind {
     /// Text shown, from its `text` setting or its own text.
     Text(Setting),
     Button { label: Setting, act: Option<Act> },
-    /// A Record shown by reference (as a card once the reference names a Record of the store).
-    Record { record: Arc<str> },
+    /// A Record shown by reference, a Record UID: the Record card (full), its body
+    /// (description) or a call placeholder once the reference resolves to a Record of the store.
+    Record { record: Arc<str>, mode: RecordMode },
     /// A tool this crate does not build (a calendar, Karma, an Area): its frame and name.
     Placeholder(&'static str),
     Nested(Box<Compiled>),
@@ -946,7 +949,7 @@ fn compile_parts(c: &Composition, known: &dyn Fn(&str) -> bool, inputs: &mut Inp
                 };
                 CKind::Button { label: l, act: Some(act(action, known, inputs)?) }
             }
-            Component::Record { record, .. } => CKind::Record { record: Arc::from(record.as_str()) },
+            Component::Record { record, mode, .. } => CKind::Record { record: Arc::from(record.as_str()), mode: *mode },
             Component::Calendar => CKind::Placeholder("Calendar"),
             Component::Karma { .. } => CKind::Placeholder("Karma"),
             Component::Frequency { .. } => CKind::Placeholder("Frequency"),
@@ -974,6 +977,8 @@ struct Instance {
     /// Slot 0 is the current event's payload; then the values; then the constants.
     slots: Vec<Signal<Val>>,
     scope: lince_content::reactive::ScopeId,
+    /// Record parts built so far, in the order the parts are built: each one's query id.
+    records: std::cell::Cell<u32>,
 }
 
 impl Instance {
@@ -993,7 +998,9 @@ impl Instance {
         }
     }
 
-    fn run(&self, w: &mut World, a: &Act, payload: Val) {
+    /// Runs an action of a part; `part_record` is the part's own Record (a Record part's, once
+    /// resolved), the argument of an ordinary Action that names none (CC16).
+    fn run(&self, w: &mut World, a: &Act, payload: Val, part_record: Option<RecordId>) {
         let event = self.slots[0];
         w.set(event, payload);
         match a {
@@ -1012,7 +1019,7 @@ impl Instance {
                 w.emit(self.scope, name, Rc::new(p));
             }
             Act::Backend { json, record } => {
-                let _ = w.action(*record, json);
+                let _ = w.action(record.or(part_record), json);
             }
         }
     }
@@ -1052,6 +1059,11 @@ pub fn composition(compiled: Arc<Compiled>) -> Builder {
 #[derive(Clone, Default)]
 pub struct Parts {
     builders: Rc<RefCell<FxHashMap<Arc<str>, Builder>>>,
+    /// The Record cards' per-Record view state (the tools' `ViewStore`), for Record parts.
+    views: Rc<RefCell<Option<Rc<card::ViewStore>>>>,
+    /// The query of each Record part, by (item, its place among the item's Record parts): one id
+    /// per part for the item's life, so a rebuild reopens the same query.
+    record_subs: Rc<RefCell<FxHashMap<(ItemId, u32), SubId>>>,
 }
 
 impl std::fmt::Debug for Parts {
@@ -1069,6 +1081,20 @@ impl Parts {
     fn get(&self, kind: &str) -> Option<Builder> {
         self.builders.borrow().get(kind).cloned()
     }
+
+    /// The Record cards' view state Record parts share with the Record card tool.
+    pub fn set_views(&self, views: Rc<card::ViewStore>) {
+        *self.views.borrow_mut() = Some(views);
+    }
+
+    fn record_sub(&self, w: &mut World, item: ItemId, k: u32) -> SubId {
+        *self.record_subs.borrow_mut().entry((item, k)).or_insert_with(|| w.own_sub())
+    }
+
+    /// Forgets an item's Record parts' queries (the item is gone).
+    pub fn forget(&self, item: ItemId) {
+        self.record_subs.borrow_mut().retain(|(i, _), _| *i != item);
+    }
 }
 
 /// Builds a compiled composition's rows under `root`, its values and its listeners in the
@@ -1082,9 +1108,43 @@ fn instantiate(w: &mut World, item: ItemId, root: NodeIdx, compiled: &Arc<Compil
     for (_, v) in &compiled.constants {
         slots.push(w.signal(v.clone()));
     }
-    let inst = Rc::new(Instance { compiled: compiled.clone(), slots, scope });
+    let inst = Rc::new(Instance { compiled: compiled.clone(), slots, scope, records: std::cell::Cell::new(0) });
     let frame = w.node(root, NodeKind::Box, LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual { fill: rgba(248, 248, 250, 255), radius: 8.0, ..Visual::NONE });
     build_parts(w, &inst, frame, &compiled.parts, item, parts);
+}
+
+/// A Record part (CC8): its reference, a Record UID, resolves through a query of its own
+/// (`uid_eq`; the backend's adapter turns the UID into the store's Record id), and the part then
+/// shows the Record card (full), its body (description) or a call placeholder; until then, the
+/// reference. Returns the part's node and its Record once resolved.
+#[allow(clippy::too_many_arguments, reason = "a part's place, its item, its query and its definition")]
+fn record_part(w: &mut World, parent: NodeIdx, l: LayoutStyle, item: ItemId, sub: SubId, uid: &Arc<str>, mode: RecordMode, views: Option<Rc<card::ViewStore>>) -> (NodeIdx, Rc<std::cell::Cell<Option<RecordId>>>) {
+    let b = w.node(parent, NodeKind::Box, LayoutStyle { overflow: [Overflow::Clip; 2], ..l }, Visual::NONE);
+    let query: Arc<str> = serde_json::json!({ "source": "record", "where": [{ "uid_eq": &**uid }], "limit": 1 }).to_string().into();
+    // Only the fields the part shows (the whole card shows them all).
+    let fields: Arc<[lince_content::bus::FieldId]> = match mode {
+        RecordMode::Full => Arc::from([]),
+        RecordMode::Description => w.schema.id("body").into_iter().collect(),
+        RecordMode::Call => w.schema.id("head").into_iter().collect(),
+    };
+    w.open_query(item, sub, query, SubDemand { live: true, window: 0..1, fields, keys_only: false });
+    let resolved: Rc<std::cell::Cell<Option<RecordId>>> = Rc::default();
+    let (uid, r2) = (uid.clone(), resolved.clone());
+    w.effect(move |w| {
+        let keys = w.sub_keys(sub);
+        let record = keys.first().and_then(|k| w.sub_record(sub, *k));
+        r2.set(record);
+        match (record, mode, &views) {
+            (Some(r), RecordMode::Full, Some(v)) => card::record_card_body(w, b, r, v),
+            (Some(r), RecordMode::Full, None) | (Some(r), RecordMode::Description, _) => card::description(w, b, r),
+            (Some(r), RecordMode::Call, _) => card::call_placeholder(w, b, r),
+            (None, _, _) => {
+                let n = w.label(b, LayoutStyle::default().pad(6.0), ink(12.0), &format!("Record {uid}"));
+                w.semantics(n, Semantics { role: Role::Label, ..Default::default() });
+            }
+        }
+    });
+    (b, resolved)
 }
 
 /// What a composition item shows (plain data): its saved document.
@@ -1121,6 +1181,7 @@ impl CompositionStore {
 
     pub fn forget(&self, w: &mut World, item: ItemId) {
         self.checked.forget(w, item);
+        self.parts.forget(item);
     }
 }
 
@@ -1151,6 +1212,8 @@ pub fn composition_in(def: CompositionDef, store: Rc<CompositionStore>) -> Build
 
 fn build_parts(w: &mut World, inst: &Rc<Instance>, parent: NodeIdx, parts: &[CPart], item: ItemId, kinds: &Parts) {
     for p in parts {
+        // A Record part's own Record, once its reference resolves: its actions' argument.
+        let mut part_record: Option<Rc<std::cell::Cell<Option<RecordId>>>> = None;
         let mut l = LayoutStyle::default().w(Sizing::Fixed(p.size[0])).h(Sizing::Fixed(p.size[1]));
         l.free_pos = p.position;
         let n = match &p.kind {
@@ -1167,7 +1230,7 @@ fn build_parts(w: &mut World, inst: &Rc<Instance>, parent: NodeIdx, parts: &[CPa
                 w.bound_label(b, LayoutStyle::default(), ink(14.0), move |w| i.eval(w, &s).text());
                 if let Some(a) = act.clone() {
                     let i = inst.clone();
-                    w.on_click(b, Action::Fn(Rc::new(move |w: &mut World, _n| i.run(w, &a, Val::Text(Arc::from(""))))));
+                    w.on_click(b, Action::Fn(Rc::new(move |w: &mut World, _n| i.run(w, &a, Val::Text(Arc::from("")), None))));
                 }
                 let name = match label {
                     Setting::Literal(v) => Some(v.text()),
@@ -1176,7 +1239,15 @@ fn build_parts(w: &mut World, inst: &Rc<Instance>, parent: NodeIdx, parts: &[CPa
                 w.semantics(b, Semantics { role: Role::Button, name, ..Default::default() });
                 b
             }
-            CKind::Record { record } => w.label(parent, l, ink(13.0), record),
+            CKind::Record { record, mode } => {
+                let k = inst.records.get();
+                inst.records.set(k + 1);
+                let sub = kinds.record_sub(w, item, k);
+                let views = kinds.views.borrow().clone();
+                let (n, resolved) = record_part(w, parent, l, item, sub, record, *mode, views);
+                part_record = Some(resolved);
+                n
+            }
             CKind::Placeholder(kind) => match kinds.get(&kind.to_lowercase()) {
                 // Another crate's tool, built under the part's node.
                 Some(b) => {
@@ -1202,8 +1273,8 @@ fn build_parts(w: &mut World, inst: &Rc<Instance>, parent: NodeIdx, parts: &[CPa
         // Bindings: listeners in the item's scope, gone with it (CC9).
         for (event, a) in &p.bindings {
             let name = w.rt.event_name(event);
-            let (i, a) = (inst.clone(), a.clone());
-            w.listen(name, move |w, msg| i.run(w, &a, payload_val(msg.payload.as_ref())));
+            let (i, a, r) = (inst.clone(), a.clone(), part_record.clone());
+            w.listen(name, move |w, msg| i.run(w, &a, payload_val(msg.payload.as_ref()), r.as_ref().and_then(|r| r.get())));
         }
     }
 }

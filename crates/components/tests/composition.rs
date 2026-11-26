@@ -4,7 +4,7 @@
 
 use lince_components::composition::{CompositionDef, MAX_BYTES};
 use lince_components::{Kind as Tool, Tools};
-use lince_content::bus::{FieldCatalogue, Request};
+use lince_content::bus::{Body, Envelope, FieldCatalogue, Request, Row, Snapshot, Value};
 use lince_content::harness::{headless_content, StageDouble};
 use lince_content::rows::Role;
 use lince_content::text::face_from_bytes;
@@ -128,4 +128,38 @@ fn a_calendar_part_is_built_by_the_tool_the_program_registered() {
     d.click(Role::Button, "Select 2026-11-10").unwrap();
     d.pump();
     assert!(text_of(&d, 2).contains(&"Chosen: 2026-11-10".to_string()), "{:?}", text_of(&d, 2));
+}
+
+/// A Record part resolves its reference (a Record UID) through a query of its own and shows the
+/// Record card; until the backend answers it shows the reference. A binding's ordinary Action
+/// that names no Record takes the part's Record as its argument (CC16).
+#[test]
+fn a_record_part_resolves_its_reference_and_shows_the_record_card() {
+    let (mut d, tools, _boards) = setup();
+    let doc = r#"{"format":"lince.custom_component","composition":{"name":"Pinned","parts":[
+      {"id":"r","size":[300,80],"component":{"kind":"record","record":"r_ABC","mode":"full"},
+       "events":[{"event":"Ping","action":{"action":"touch"}}]},
+      {"id":"b","position":[0,85],"size":[80,30],"component":{"kind":"button","label":"Ping","action":{"action":"composition.emit","event":"Ping"}}}
+    ]}}"#;
+    open(&mut d, &tools, 3, doc, 0.0);
+    assert!(text_of(&d, 3).iter().any(|t| t == "Record r_ABC"), "the reference until it resolves: {:?}", text_of(&d, 3));
+    // The query the part opened: by UID, with an id of Content's own range.
+    let sub = d.c.w.store.out.iter().find_map(|r| match r {
+        Request::Subscribe { sub, query, .. } if query.contains("\"uid_eq\":\"r_ABC\"") => Some(*sub),
+        _ => None,
+    });
+    let sub = sub.expect("a query by UID");
+    assert!(sub >= lince_content::store::OWN_SUBS);
+    // The backend answers: one row, Record 42.
+    let row = Row { key: 9, record: 42, rev: 1, values: smallvec::smallvec![(1, Value::Text("Buy milk".into()))] };
+    d.w().apply_envelope(&Envelope { stamp: 1, body: Body::Snapshot(Box::new(Snapshot { sub, rev: 1, total: 1, keys: Arc::from([9u64]), window: 0..1, rows: Arc::from([row]) })) });
+    d.pump();
+    let texts = text_of(&d, 3);
+    assert!(texts.iter().any(|t| t == "Buy milk"), "the Record card's title: {texts:?}");
+    assert!(!texts.iter().any(|t| t == "Record r_ABC"), "the reference is gone");
+    // The button emits "Ping"; the Record part's binding acts on Record 42.
+    d.w().store.out.clear();
+    d.attach();
+    d.click(Role::Button, "Ping").unwrap();
+    assert!(d.c.w.store.out.iter().any(|r| matches!(r, Request::Action { record: Some(42), .. })), "{:?}", d.c.w.store.out);
 }

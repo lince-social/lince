@@ -275,6 +275,31 @@ pub fn record_card(views: Rc<ViewStore>) -> Builder {
         let Some(record) = w.items.get(&item).and_then(|i| i.record) else {
             return;
         };
+        record_card_body(w, root, record, &views);
+    })
+}
+
+/// A Record's body text as a paragraph (a composition's Record part in description mode).
+pub fn description(w: &mut World, parent: NodeIdx, record: RecordId) {
+    let body = w.schema.id("body");
+    let n = w.bound_label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(8.0), text(13.0, INK), move |w| body.map_or_else(|| Arc::from(""), |f| w.cell(record, f).display()));
+    w.semantics(n, Semantics { role: Role::Label, name: Some("description".into()), ..Default::default() });
+}
+
+/// A Record to call (a composition's Record part in call mode): its title and what is not there
+/// yet (calls are not on the new core).
+pub fn call_placeholder(w: &mut World, parent: NodeIdx, record: RecordId) {
+    let frame = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(8.0).gap(4.0), card_visual());
+    let head = w.schema.id("head");
+    let t = w.bound_label(frame, LayoutStyle::default().w(Sizing::Fill(1.0)), text(14.0, INK), move |w| head.map_or_else(|| Arc::from(""), |f| w.cell(record, f).display()));
+    w.semantics(t, Semantics { role: Role::Label, name: Some("title".into()), ..Default::default() });
+    w.label(frame, LayoutStyle::default(), text(12.0, MUTED), "Calls are not available here yet");
+}
+
+/// The Record card's shape under `root`, for `record`: what [`record_card`] builds, and what a
+/// composition's Record part shows once its reference resolves.
+pub fn record_card_body(w: &mut World, root: NodeIdx, record: RecordId, views: &Rc<ViewStore>) {
+    {
         let (open, show_filled) = views.of(w, record);
         let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).pad(12.0).gap(6.0), card_visual());
         // Title, with an accent border on its left.
@@ -328,7 +353,7 @@ pub fn record_card(views: Rc<ViewStore>) -> Builder {
             }
         });
         let _ = FieldBinding::Local;
-    })
+    }
 }
 
 #[cfg(test)]

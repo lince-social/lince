@@ -1447,6 +1447,8 @@ differently from what it says; **interim** something that stands in until a late
     delivers one batch (`pointer_motion` activates after its motion, and later motions of the batch
     follow `locked`), and the motion the glue sends before each button and scroll frame; the
     Compositor's `pointer_motion` should send nothing to a surface whose lock is active.
+  - **Cost.** While no window holds a constraint (almost always), a motion looks nothing up for
+    either rule (`constraints.is_empty()` first), so DS-39's per-motion cost is unchanged.
   - Tests: `program_input_null` (a card pinned over the window takes the pointer without a
     constraint and not with one — motion, press, wheel, a motion off the window clamped into it,
     no leave; a test extension activates a lock, then a confinement, in its dispatch after a motion

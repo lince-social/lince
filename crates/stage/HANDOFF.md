@@ -67,6 +67,7 @@ its VSYNC flag), forwarded by `host/nested.rs`, matched in `stage/input.rs` and 
 | Groups: selected, moved and kept apart in Dynamics as one figure; `GROUP`/`UNGROUP`/`DETACH` with `05al`'s refusals (`UiEvent::CommandRefused`), one saved batch each; `Stage::group_rows` for the Program at load | `shell/select.rs` (`Groups`, `with_groups`), `shell/saved.rs` (`save_groups`), `stage/cards.rs` (`set_body_group`) | built, tested (`tests/select_null.rs`, unit); DS-50 |
 | Resizing a selection or a group as one figure (`05al` §6); the companions' `Configure` at most once a frame period and at the release | `stage/input.rs` (`resize_companions`, `resize_item_quietly`, `flush_configures`) | built, tested (`tests/select_null.rs`); DS-51 |
 | The tutorial's gate (TU26–TU28): `ShellRequest::Gate`, `hit_flags::NAVIGATE`; presses on what it does not list swallowed whole | `stage/input.rs` (`gate_allows`), `shell/screen.rs` (`set_gate`) | built, tested (`tests/select_null.rs`); DS-52 |
+| Touch on the canvas: a control takes a touch as a press, a window its own, anything else on a canvas moves the camera (one finger pans, two pinch about their midpoint); three fingers across the touchpad pan live (`05d` §10's recogniser); the nested host's `wl_touch` | `stage/input.rs` (`canvas_touch`, `swipe_pan`, `TOUCH_CONTROL`), `host/seat.rs`, `host/nested.rs` | built, tested (`tests/shell_null.rs`); the nested touch untried against Niri (no touch screen here); DS-53 |
 | `hit_flags::EDIT_BODY`: an element's body in edit mode only (a toolbar grabbed and selected between its controls), skipped like `PASS` outside it | `lince_wire::hit`, `stage/input.rs` (`region_at`) | built, tested (`tests/select_null.rs`); DS-38 |
 
 **Content's one-off edit (round 4, routed by `main` while no shell agent runs; CC11 of
@@ -104,18 +105,20 @@ measurement is an ignored test, run under the measuring lock (07 §4):
 
 ### Next steps, in order
 
-Round 6 (26 November) built DS-45–DS-52; what follows is what is left, in order.
+Round 6 (26 November) built DS-45–DS-53; what follows is what is left, in order.
 
-1. **Touch on the canvas** (`05d` §10, §12; `05u` #33): touch panning and pinch on the canvas
-   with touch points (DS-14 ignores a point on the canvas today); three- and four-finger swipes
-   (the Stage's: rows, workspaces, Overview, following the fingers and committing past a quarter);
-   the nested host's touch (`wl_touch` on its own seat, `HostEvent::Touch`).
-2. `InAreas` for grid and groups owners; dormant cards' titles drawn without Content.
+1. `InAreas` for grid and groups owners: each card in one of the named Areas (stable per Record,
+   as for a graph owner, DS-13), the cards of an Area laid out by the owner's arithmetic inside the
+   Area's rectangle, the assignment kept across reflows (`stage/cards.rs`, `shell/arrange.rs`).
+2. Dormant cards' titles drawn without Content (DS-13's gap): a summary label from the stored title
+   for a card that has no summary chunk; needs render's text path (agree through main).
 3. Placement rows recycled (known issue below); a recycled row must also `frames.forget` its
    frame callback (DS-34), clear `pl_flags::REMOVED` (DS-36), leave its group (DS-50), and not be
    one of the tutorial dim's rows (DS-41).
-4. A press scenario in render's proof, so the latency split has a press class on the GPU hosts
-   (render's file: agree through main).
+4. Touch, the rest (DS-53): an element moved or resized by touch in edit mode; vertical
+   three-finger and four-finger swipes once workspace switching and Overview exist on the Stage
+   (`05u` #33: following the fingers, committing past a quarter); the nested host's touch tried
+   against Niri with a virtual touch device.
 5. A `Tab` traversal between elements on the Stage (`05d` §14: Content reports the end of an
    item's order, the Stage moves to the next item); the gate's "Tab visits only listed elements"
    (DS-52) then applies there too.
@@ -123,14 +126,15 @@ Round 6 (26 November) built DS-45–DS-52; what follows is what is left, in orde
    as rows today); resizing many under rotated views.
 7. The Program's stalls (H3's zoom, the drag): read the overrun fields of DS-30 from a rerun.
 
-**Waiting on other workstreams** (routed by main): render's marks encoder (DS-49); Content's
-`Txn::access` filling (DS-47), `windows` forwarded to the edit panel and dialog and
-`World::close_windows` (DS-48), `Handlers::navigates` and a World API for the gate (DS-52);
-Elements' group buttons and `CommandRefused` notice, the gate per TU28, windows in the panel and
-the dialog; the glue's `ProgramEv::Close` → `close_toplevel`; the Program's `group_rows` at load;
-the Compositor's nested rerun of `lock-check.sh` (with and without `--confine`) to confirm DS-45
-on Niri, and `pointer_motion` sending nothing to a surface whose lock is active (DS-45's cases
-outside the Stage).
+**Waiting on other workstreams** (routed by main): render's press scenario in its proof (agreed;
+after its text work), so the latency split has a press class on the GPU hosts; render's marks
+encoder (DS-49); Content's `Txn::access` filling (DS-47), `Handlers::navigates` and a World API for
+the gate (DS-52); Elements' gate per TU28; the Program's `group_rows` at load (DS-50); the
+Compositor's nested rerun of `lock-check.sh` (with and without `--confine`) to confirm DS-45 on
+Niri, and `pointer_motion` sending nothing to a surface whose lock is active (DS-45's cases outside
+the Stage). Done by others in round 6: `ProgramEv::Close` → `close_toplevel` (render, d804fd36);
+windows in the selection, the edit panel and the delete dialog (Content and Elements, 0236d481,
+34eaa25d); the group buttons and `CommandRefused` (04b00fe1).
 
 ### Known issues
 

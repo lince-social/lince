@@ -1126,6 +1126,10 @@ impl<H: Host> Stage<H> {
     /// own — motion, buttons and the wheel — whatever native content covers part of the window
     /// (a card above it must not take the pointer, which would end the confinement).
     fn confining_window(&self) -> Option<WindowId> {
+        // No constraint anywhere (almost always): no lookup on the motion path.
+        if self.seat.constraints.is_empty() {
+            return None;
+        }
         let w = self.pointer_program()?;
         matches!(self.seat.constraints.get(&w), Some(PointerConstraint::Confine { .. })).then_some(w)
     }
@@ -1184,7 +1188,7 @@ impl<H: Host> Stage<H> {
     /// has it (DS-40): `None` under a lock (the cursor stays where it is), the nearest point of the
     /// region under a confinement, else `pos`. O(1): that window's constraint only.
     fn constrained_motion(&self, o: usize, pos: [f64; 2]) -> Option<[f64; 2]> {
-        let Some(w) = self.pointer_program() else {
+        let Some(w) = self.pointer_program().filter(|_| !self.seat.constraints.is_empty()) else {
             return Some(pos);
         };
         match self.seat.constraints.get(&w) {

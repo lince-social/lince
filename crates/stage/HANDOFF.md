@@ -499,6 +499,8 @@ fixture's cloud (`add_splats`); `proof/scenarios.rs` `h2` builds the design's 1.
 | --- | --- | --- |
 | Splats in the `over` pass: the cut and sort on a `splats` worker (one job per view and cloud, results wake the Stage), residency and the splat arena, colour at tier 0 and at rest, one order buffer per view and cloud, the pass at `s · over_scale` testing the layer's depth, OverBlit after the faces, the governor's U11 terms | `stage/spatial.rs`, `gpu/world.rs`, `world/shaders/splat.wgsl` | built; `world_gpu` (a splat in the open, one behind a box) and `spatial_gpu` pass on lavapipe with GPU-assisted validation; H2 with the 1.5 M cloud on lavapipe (still and flying) clean; measured below; DW-1 |
 | Shadow maps: plans per frame, a map redrawn when it no longer serves its plan (one a frame in motion), a lagging map read where it was drawn, taps by tier | `stage/spatial.rs`, `gpu/world.rs` | built; lavapipe as above; measured below; DW-2 |
+| A cloud in a flat view (`Stage::show_splats_flat`): a cached image refreshed in tiles on the worker's cut (stale on a steady new scale or when the view leaves the region), drawn as one quad above the grid — **temporary: not yet at the placement's stacking rank** (follow-up: the encoder's Surface prim path, with render) | `stage/spatial/flat.rs`, `gpu/world/flat.rs`, compose's flat branch (two hooks, approved), `proof/flat_splats.rs` | built; `world_gpu` (the image where the cloud lies; a pan moves it with no refresh) and the `flat-splats` scenario on lavapipe with GPU-assisted validation; measured below; DW-3 |
+| A resized spatial view gets a layer of its size; the old one and the order buffers naming its depth retired past their frames | `stage/spatial.rs` | built; DW-4 |
 
 ### Building, testing, measuring
 
@@ -530,10 +532,20 @@ splat worker took 2.4–2.7 % of a core. Back to back (1 kHz output) the governo
 world passes 2.04 ms, output pass 1.0 ms. While the cloud's residency fills (the path's first
 second) only the first frame is late; a still view of the grove fills in 10 frames of uploads.
 
+**A cloud in the flat view** (`flat-splats`, 26 November 07:46–07:48, **quiet**, load 1.1, headless
+1920×1080 at 60 Hz, the H2 grove of 1.5 M splats filling the view at 0.42 px per unit, three runs,
+hang watcher armed; `target/next-world/bins/stage-proof-flat` built from a snapshot of bea24cea with
+the flat files, its tree beside it; results in `target/next-world/measure/flat-splats-1126b/`):
+the first image in 71 ms; a pan at 500 px/s inside the image's region for 10 s: 99.0–99.3 % on
+time, 1–2 late (GPU; a run of 2 in two runs), GPU p50 1.13 / p95 3.7 / p99 3.8 ms, Stage CPU 0.29 ms,
+2 refreshes; one zoom step (×1.5): the new image 342–358 ms after the zoom (150 ms of steady scale,
+then 180 ms for 15 tiles over 6 frames), one late frame during it, GPU at most 4.2–5.0 ms. The late
+frames are refresh frames whose tiles the flat latch's lead did not expect (next steps).
+
 ### Next steps, in order
 
-1. The flat splat layer (DW-3): built next with the coordinator's approval of compose's two hooks and
-   the `flat-splats` scenario.
+1. The flat layer at its placement's stacking rank (DW-3's follow-up, with render); its refresh
+   frames' tile cost given to the clock's lead, as a spatial view's prediction is.
 2. The governor's tail in H2 (two late in a row once): fold the shadow maps into `choose`, calibrate
    U11 on this GPU.
 3. Camera input with collision, picking in 3D, the remaining World items (`crates/world/HANDOFF.md`).
@@ -542,4 +554,5 @@ second) only the first frame is late; a still view of the grove fills in 10 fram
 
 - Two spatial views of one world share its two shadow maps (DW-2).
 - Several clouds in one view are drawn far to near by cloud, not merged per splat (DW-1).
-- A flat view's refresh frames are full-damage frames (DW-3, once built).
+- A flat view's refresh frames are full-damage frames (DW-3).
+- A rotated flat camera shows no cached image (DW-3).

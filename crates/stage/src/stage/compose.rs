@@ -423,6 +423,8 @@ impl<H: Host> Stage<H> {
                     self.ensure_view_exact(vi);
                 }
             }
+            // Splat clouds shown in this flat view: their cached images (C9.5, DW-3).
+            self.flat_splats_frame(vi, t_latch);
         }
         let t_built_views = now_ns();
         let _ = t_built_views;
@@ -1848,6 +1850,15 @@ impl<H: Host> Stage<H> {
                             enc.set_scissor(*p);
                             enc.draw_grid(&vf.grid);
                         }
+                    }
+                    // Splat clouds as cached images over the grid (C9.5; DW-3: a backdrop for now).
+                    let blits = super::spatial::flat_splat_blits(spatial, vf.id, clip);
+                    for &(tex, scissor, rect) in &blits {
+                        enc.set_scissor(scissor);
+                        enc.blit(tex, rect, [1.0, 1.0]);
+                    }
+                    if !blits.is_empty() {
+                        enc.set_scissor(clip);
                     }
                     let cmds = match filtered_at[k] {
                         Some(at) => &cmd_scratch[at..at + staged[k].2 as usize],

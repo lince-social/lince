@@ -20,6 +20,8 @@ use lince_world::gpu::{DrawIndexed, HOLE_WORDS, MAX_SHADOWS, MAX_WORLD_TEXTURES,
 use lince_world::shaders::{Binding, BindingKind, Blend, Compare, Cull, PassDesc, Topology};
 use std::sync::Arc;
 
+pub mod flat;
+
 /// Formats of the world layer (`lince_world::shaders::formats`).
 pub const LAYER_COLOUR: vk::Format = vk::Format::R8G8B8A8_SRGB;
 /// The same image read raw by WorldBlit: the scene blends in encoded space.
@@ -47,6 +49,8 @@ pub struct WorldShaders {
     pub splat_vs: Vec<u32>,
     pub splat_fs: Vec<u32>,
     pub shadow_vs: Vec<u32>,
+    pub flat_vs: Vec<u32>,
+    pub flat_fs: Vec<u32>,
 }
 
 /// Translates the World workstream's WGSL with the Stage's naga and options. On the Prep thread.
@@ -64,6 +68,8 @@ pub fn translate_world() -> GpuResult<WorldShaders> {
         splat_vs: to_spirv(&splat, naga::ShaderStage::Vertex, s.vertex)?,
         splat_fs: to_spirv(&splat, naga::ShaderStage::Fragment, s.fragment.unwrap_or("fs_splat"))?,
         shadow_vs: to_spirv(&shadow, naga::ShaderStage::Vertex, lince_world::shaders::SHADOW.vertex)?,
+        flat_vs: to_spirv(&splat, naga::ShaderStage::Vertex, lince_world::shaders::FLAT_SPLATS.vertex)?,
+        flat_fs: to_spirv(&splat, naga::ShaderStage::Fragment, lince_world::shaders::FLAT_SPLATS.fragment.unwrap_or("fs_flat"))?,
     })
 }
 
@@ -81,6 +87,9 @@ pub struct WorldPipelines {
     pub(crate) shadow_set_layout: vk::DescriptorSetLayout,
     pub(crate) shadow_layout: vk::PipelineLayout,
     pub(crate) shadow: vk::Pipeline,
+    pub(crate) flat_set_layout: vk::DescriptorSetLayout,
+    pub(crate) flat_layout: vk::PipelineLayout,
+    pub(crate) flat: vk::Pipeline,
 }
 
 impl std::fmt::Debug for WorldPipelines {
@@ -150,6 +159,9 @@ impl WorldPipelines {
             shadow_set_layout: vk::DescriptorSetLayout::null(),
             shadow_layout: vk::PipelineLayout::null(),
             shadow: vk::Pipeline::null(),
+            flat_set_layout: vk::DescriptorSetLayout::null(),
+            flat_layout: vk::PipelineLayout::null(),
+            flat: vk::Pipeline::null(),
         };
         let layer = (Some(LAYER_COLOUR), Some(LAYER_DEPTH));
         this.opaque = create_pass(dev, cache, layout, &lince_world::shaders::OPAQUE, &shaders.opaque_vs, Some(&shaders.opaque_fs), layer)?;
@@ -162,6 +174,9 @@ impl WorldPipelines {
         (this.shadow_set_layout, this.shadow_layout) = layouts(dev, shadow.bindings, "vkCreatePipelineLayout (shadow)")?;
         // Depth only: no fragment stage, no colour attachment.
         this.shadow = create_pass(dev, cache, this.shadow_layout, shadow, &shaders.shadow_vs, None, (None, Some(LAYER_DEPTH)))?;
+        let flat = &lince_world::shaders::FLAT_SPLATS;
+        (this.flat_set_layout, this.flat_layout) = layouts(dev, flat.bindings, "vkCreatePipelineLayout (flat splats)")?;
+        this.flat = create_pass(dev, cache, this.flat_layout, flat, &shaders.flat_vs, Some(&shaders.flat_fs), (Some(OVER_FORMAT), None))?;
         Ok(this)
     }
 }
@@ -172,17 +187,17 @@ impl Drop for WorldPipelines {
         // SAFETY: the queue is idle, so no frame uses these objects; null handles are skipped.
         unsafe {
             let dev = &self.shared.device;
-            for p in [self.opaque, self.ground, self.splats, self.shadow] {
+            for p in [self.opaque, self.ground, self.splats, self.shadow, self.flat] {
                 if p != vk::Pipeline::null() {
                     dev.destroy_pipeline(p, None);
                 }
             }
-            for l in [self.layout, self.splat_layout, self.shadow_layout] {
+            for l in [self.layout, self.splat_layout, self.shadow_layout, self.flat_layout] {
                 if l != vk::PipelineLayout::null() {
                     dev.destroy_pipeline_layout(l, None);
                 }
             }
-            for l in [self.set_layout, self.splat_set_layout, self.shadow_set_layout] {
+            for l in [self.set_layout, self.splat_set_layout, self.shadow_set_layout, self.flat_set_layout] {
                 if l != vk::DescriptorSetLayout::null() {
                     dev.destroy_descriptor_set_layout(l, None);
                 }

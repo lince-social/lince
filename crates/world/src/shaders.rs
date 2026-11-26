@@ -136,7 +136,9 @@ pub const OPAQUE: PassDesc = PassDesc {
 };
 
 /// The ground, after the opaque draws in the same render pass: `vkCmdDraw(6, 1, 0, 0)`.
-pub const GROUND: PassDesc = PassDesc { name: "world-ground", vertex: "vs_ground", fragment: Some("fs_ground"), bindings: GROUND_BINDINGS, ..OPAQUE };
+/// It loses ties: a constant and slope bias pushes it away (reversed Z: negative), so a floor or a
+/// slab whose face lies in the canvas plane wins over it everywhere (W-66).
+pub const GROUND: PassDesc = PassDesc { name: "world-ground", vertex: "vs_ground", fragment: Some("fs_ground"), bindings: GROUND_BINDINGS, depth_bias: Some((-1.0, -1.0)), ..OPAQUE };
 
 /// One shadow map: the light's world list as an indexed indirect multi-draw into one layer.
 pub const SHADOW: PassDesc = PassDesc {

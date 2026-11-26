@@ -94,3 +94,56 @@ fn splats_show_over_the_world_and_hide_behind_it_per_pixel() {
     let report = stage.stop().unwrap();
     assert_eq!(report.counters.frames_skipped, 0);
 }
+
+/// A cloud in a flat view (DW-3, C9.5): its cached image shows the splat where the cloud lies, and
+/// a pan moves the image without a refresh.
+#[test]
+fn a_flat_view_shows_a_cloud_as_a_cached_image_and_pans_it_without_a_refresh() {
+    use lince_stage::stage::proto::StageCtl;
+    use std::sync::atomic::Ordering;
+    let mut world = World::new();
+    let meshes = Meshes::default();
+    // One red splat at the cloud's origin, 40 units across (σ), lying on the canvas.
+    let g = Gaussian { pos: Vec3::new(0.0, 0.0, 0.0), rot: Quat::IDENTITY, scale: Vec3::new(40.0, 40.0, 4.0), colour: [1.0, 0.0, 0.0], opacity: 1.0, sh: ShCoeffs::NONE };
+    let cloud = SplatCloud::from_bytes(&build(vec![g], &BuildOptions::default())).unwrap();
+    let frame = world.add(Object { kind: ObjectKind::Splats, pose: Pose::at(DVec3::new(500.0, 300.0, 0.0)), mesh: MeshId::NONE, material: 0, tint: u32::MAX, flags: 0, hidden: false }, &meshes);
+    let (stage_ends, content, _dynamics) = lince_wire::channels().unwrap();
+    std::mem::forget(content);
+    let outputs = vec![HeadlessOutput { name: "flat".into(), width: W, height: H, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 }];
+    let started = spawn_headless(outputs, StageConfig::default(), stage_ends, move |s| {
+        let ws = s.add_workspace();
+        let view = s.add_view(0, ws);
+        let w = s.add_world(world, meshes);
+        let stats = s.add_splats(w, cloud, frame).and_then(|k| s.show_splats_flat(view, w, k));
+        s.set_camera(view, [500.0, 300.0], 1.0);
+        (view, stats)
+    });
+    let (mut stage, _grants, (view, stats)) = match started {
+        Ok(v) => v,
+        Err(e) if e.contains("Vulkan") => {
+            eprintln!("skipped: no suitable Vulkan device ({e})");
+            return;
+        }
+        Err(e) => panic!("{e}"),
+    };
+    let Some(stats) = stats else {
+        eprintln!("skipped: LINCE_STAGE_SPLATS=off");
+        return;
+    };
+    assert!(stage.wait_until(Duration::from_secs(30), |_| stats.refreshes.load(Ordering::Relaxed) >= 1), "the first image arrives");
+    assert!(stage.settle(Duration::from_millis(250), Duration::from_secs(30)), "comes to rest");
+    let img = stage.snapshot(0).unwrap();
+    let centre = px(&img, W / 2, H / 2);
+    assert!(centre[0] > 200 && centre[1] < 60 && centre[2] < 60, "the splat at the view's centre: {centre:?}");
+    // Pan by 100 px (zoom 1): the image moves with the camera, nothing is re-rendered. (A first
+    // refresh may have shown an empty cut while the cloud's root was on its way: count from here.)
+    let before = stats.refreshes.load(Ordering::Relaxed);
+    stage.send(StageCtl::Camera { view, centre: [600.0, 300.0], zoom: 1.0 });
+    assert!(stage.settle(Duration::from_millis(250), Duration::from_secs(30)), "comes to rest after the pan");
+    let img = stage.snapshot(0).unwrap();
+    let moved = px(&img, W / 2 - 100, H / 2);
+    assert!(moved[0] > 200 && moved[1] < 60 && moved[2] < 60, "the splat moved left with the pan: {moved:?}");
+    assert_eq!(stats.refreshes.load(Ordering::Relaxed), before, "a pan inside the region re-renders nothing");
+    let report = stage.stop().unwrap();
+    assert_eq!(report.counters.frames_skipped, 0);
+}

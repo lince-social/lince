@@ -10,7 +10,8 @@
 # A variant is `<name>:<environment>`, e.g. `splats:` and `nosplats:LINCE_STAGE_SPLATS=off`;
 # runs of the variants interleave. BIN=<path> is the stage-proof binary
 # (default target/next-world/bins/stage-proof). Run from the repository root inside the
-# development shell. SECONDS_PACED (58) and SECONDS_B2B (8) set the runs' lengths.
+# development shell. SECONDS_PACED (58) and SECONDS_B2B (8) set the runs' lengths; SCENARIO (h2)
+# picks the proof's scenario (`flat-splats` for the flat view's cached cloud).
 set -u
 out=${1:?usage: measure-h2.sh <out dir> <variant...>}; shift
 [ $# -gt 0 ] || set -- "splats:"
@@ -20,11 +21,12 @@ tools=$root/.agents/reports/interface-architecture/tools
 scripts=$root/crates/stage/scripts
 paced=${SECONDS_PACED:-58}
 b2b=${SECONDS_B2B:-8}
+scenario=${SCENARIO:-h2}
 mkdir -p "$out"
 [ -x "$bin" ] || { echo "no binary at $bin"; exit 2; }
 [ -e "$bin.tree" ] && cp "$bin.tree" "$out/binary.tree"
 
-"$tools/take-lock.sh" world "H2 on the Stage: $*" || { echo "no lock taken: stopping"; exit 3; }
+"$tools/take-lock.sh" world "$scenario on the Stage: $*" || { echo "no lock taken: stopping"; exit 3; }
 trap '"$tools/release-lock.sh" world' EXIT INT TERM
 held_at=$(date +%s)
 quiet=yes
@@ -43,10 +45,10 @@ run() {  # run <name> <environment> <stage-proof arguments...>
   [ "$hung" = 0 ] || return 0
   if [ $(( $(date +%s) - held_at )) -ge 1080 ]; then echo "$name: skipped, the hold's 20 minutes are nearly up"; return 0; fi
   : > "$out/hang.txt"
-  ( journalctl -k -f -n 0 --no-pager 2>/dev/null | grep --line-buffered -m1 -i 'gpu hang' > "$out/hang.txt"; pkill -f "$bin h2" ) & local watcher=$!
+  ( journalctl -k -f -n 0 --no-pager 2>/dev/null | grep --line-buffered -m1 -i 'gpu hang' > "$out/hang.txt"; pkill -f "$bin $scenario" ) & local watcher=$!
   ( while :; do echo "$(cat "$card/gt_act_freq_mhz" 2>/dev/null)"; sleep 0.25; done ) > "$out/$name.clocks" & local sampler=$!
   # shellcheck disable=SC2086
-  env $envs "${scope[@]}" "$bin" h2 "$@" > "$out/$name.json" 2> "$out/$name.err"
+  env $envs "${scope[@]}" "$bin" "$scenario" "$@" > "$out/$name.json" 2> "$out/$name.err"
   echo "$name: exit $? ($(date +%T))"
   kill "$sampler" 2>/dev/null; wait "$sampler" 2>/dev/null
   pkill -P "$watcher" 2>/dev/null; kill "$watcher" 2>/dev/null

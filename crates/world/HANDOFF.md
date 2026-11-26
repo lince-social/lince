@@ -112,19 +112,23 @@ each). H2 on the Stage: `crates/stage/scripts/measure.sh <out dir> "h2full"` wit
 2. The governor's tail in H2: the late frames are spikes the prediction missed (12–15.6 ms GPU at
    tiers 0–1); the shadow map's cost is added after the tier is chosen (DW-2), and the splat
    fragments of a close cloud are underestimated by the per-chunk cap. Fold the map into `choose`,
-   calibrate U11 on this GPU, then remeasure the two-in-a-row case.
-3. The flat splat layer (C9.5): a cached top-down image per (cloud, flat view), refreshed in tiles.
+   calibrate U11 on this GPU, or step down a tier while the previous frame still overruns at the
+   latch; then remeasure the two-in-a-row case (the coordinator's item after the flat layer).
+3. Done this round: the flat splat layer (DW-3: a cached top-down image per cloud and flat view,
+   refreshed in tiles on the worker's cut; temporary: drawn above the grid, not yet at the
+   placement's stacking rank — the follow-up goes through the encoder's Surface prim path with
+   render); a resized spatial view gets a new layer (DW-4); the ground loses ties with floors in the
+   canvas plane (W-66). Measured (`flat-splats`, quiet): first image 71 ms; a pan inside the region
+   99.0–99.3 % on time, GPU p99 3.8 ms; after a zoom step the new image in 342–358 ms (15 tiles in
+   6 frames), one late frame (`crates/stage/HANDOFF.md`).
 4. Camera input with collision: fly keys and pointer look integrated at compose, swept against
    `Colliders` (`05g` §15).
 5. Picking in 3D through the Stage's hit path; a face behind world geometry is rejected (`ray`).
-6. A spatial layer remade when its view is resized.
-7. The H2 floor proxy coplanar with the ground plane (z = 0); F5 effects; the typed scene field
-   lists (MaterialSpec, LightSpec, TerrainEffectSpec, model and splat scale) for the Program.
+6. F5 effects (user shaders as bounded slices, `05g` §16); the ground-hole window (binding 6)
+   written from `terrain::Terrain::holes`, so valleys below z = 0 show.
 
 ## Known issues
 
-- The room's floor proxy is coplanar with the ground plane at z = 0 and loses the depth fight in
-  some views (item 7).
 - The ground-hole window (binding 6) is never written by the Stage yet, so the ground plane covers
   terrain below z = 0 (the H2 valley).
 - Base-colour textures of glTF models are not decoded (W-50, interim).

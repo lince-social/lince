@@ -320,3 +320,7 @@ The Stage-side decisions of this round are `DW-n` in `crates/stage/DECISIONS.md`
   camera-to-light translation for a later camera, so a map the Stage did not redraw this frame stays
   registered with the world; `ShadowPlan::radius` (half a directional map's side) lets the Stage
   keep a map while its region has moved less than a quarter of it (DW-2).
+- **W-66 — The ground loses ties** (the H2 floor proxy's depth fight). The ground pass carries a
+  constant and slope depth bias of −1 (reversed Z: away from the camera), so a floor, a slab or a
+  terrain edge whose face lies in the canvas plane wins over the ground plane in every view; what
+  lies below the plane stays hidden except within that bias at grazing angles.

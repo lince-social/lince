@@ -3025,3 +3025,38 @@ The 3D workstream owns `src/stage/spatial.rs`, `src/gpu/world.rs` and the world'
   - Two spatial views of one world share its two maps and redraw them for their own plans (gap:
     maps per view are not built). A map drawn by a frame that failed holds nothing (`self.serial`).
   - `LINCE_STAGE_SHADOWS=off` draws none (before-and-after runs).
+
+- **DW-3 — A splat cloud in a flat view: a cached image, refreshed in tiles on the splat worker's
+  cut, drawn as one quad above the grid (temporary: not yet at the placement's stacking rank)**
+  (C9.5, R32).
+  - **Per (cloud, flat view)** (`Stage::show_splats_flat`): the image on screen with its region and
+    scale, and at most one refresh under way. The image is premultiplied RGBA8 (UNORM,
+    display-referred, W-44), at most 4 Mpx (the scale lowered to fit).
+  - **Stale** (checked each compose of the view, `flat_splats_frame`): no image yet; the view's
+    scale differs from the image's and has been steady for 150 ms; or the cloud's part of the
+    viewport left the image's region (the region is the footprint ∩ the viewport, inflated by 25 %).
+    A pan inside the region re-renders nothing. While the image's scale differs from the view's,
+    frames keep coming so that the refresh starts once the scale has been steady 150 ms.
+  - **A refresh:** the splat worker cuts by projected size at the view's scale (W-45, budget
+    400,000), filters the stored height order to the cut (W-48, no sort) and splits it into tiles
+    of 512 px by footprint; the Stage draws as many tiles a frame as fit 2.5 ms of U11's estimate
+    (8 ns a key, 64 px a key and the tile's own px at 0.4 ns; at least one tile; a fixed share — the
+    design's "what is left of the governor's target" waits for a flat-view governor's prediction),
+    into a second image while the old one stays on screen; when
+    the last tile's frame is known submitted, the images swap and the view is damaged. Chunks the cut
+    asked for are uploaded first (the world's allowance, half of it in a flat view); tiles wait for
+    them. Frames keep coming while tiles are left (`wants_frame`: full damage, a known cost of a
+    refresh frame).
+  - **Temporary: the quad is drawn at the bottom of the view's stream, right above the grid**
+    (compose's flat branch, the coordinator's approval of 26 November), not as a Surface prim at
+    the cloud placement's stacking rank: clouds are backdrops for now. **Follow-up:** rank it
+    through the encoder's Surface prim path, agreed with render, so that a cloud placed among cards
+    stacks like them.
+  - A rotated flat camera shows no cached image (its blit is axis-aligned; gap).
+  - Measured by the proof's `flat-splats` scenario (pan at 500 px/s, then one zoom step).
+
+- **DW-4 — A spatial view's layer is remade when its view is resized** (render's known issue). A
+  layer whose size differs from the view's target is retired with the order buffers that name its
+  depth: their texture slots go with `drop_texture` at the last submitted frame, the images and
+  sets once that frame has completed (`Spatial::retired`); the view draws a new layer from the next
+  frame (its first frame after a resize redraws the world at once).

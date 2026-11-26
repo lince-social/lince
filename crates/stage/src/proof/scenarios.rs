@@ -396,7 +396,7 @@ fn traces(rig: &mut Rig) -> crate::input::latency::Traced {
     rx.recv_timeout(Duration::from_secs(5)).unwrap_or_default()
 }
 
-fn round(v: f64, digits: i32) -> f64 {
+pub(crate) fn round(v: f64, digits: i32) -> f64 {
     let k = 10f64.powi(digits);
     (v * k).round() / k
 }
@@ -448,7 +448,7 @@ fn periods_after(r: &FrameRec, period: u64) -> u64 {
 }
 
 /// Statistics of the frames of one output latched in `[t0, t1)`.
-fn frame_stats(frames: &[FrameRec], t0: Ns, t1: Ns, period: u64) -> Value {
+pub(crate) fn frame_stats(frames: &[FrameRec], t0: Ns, t1: Ns, period: u64) -> Value {
     let f: Vec<&FrameRec> = frames.iter().filter(|r| r.t_latch >= t0 && r.t_latch < t1).collect();
     let due = ((t1 - t0) as f64 / period as f64).round() as u64;
     let presented = f.iter().filter(|r| r.t_presented != 0).count() as u64;
@@ -1580,6 +1580,7 @@ pub fn run(name: &str, opts: &Options) -> Result<Value, String> {
         "pan" => pan(opts),
         "typing" => typing(opts),
         "h2" => h2(opts),
+        "flat-splats" => crate::proof::flat_splats::run(opts),
         "zoom" => zoom(opts),
         "images" => images(opts),
         "startup" => startup(opts),

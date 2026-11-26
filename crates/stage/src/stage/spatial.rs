@@ -46,6 +46,10 @@ use lince_world::world::{ObjectId, Pose, Serials, ViewParams, World};
 use std::collections::HashMap;
 use std::sync::Arc;
 
+mod flat;
+pub use flat::FlatSplatStats;
+pub(super) use flat::flat_splat_blits;
+
 /// The spatial tiers of C9.3: (world scale `s`, splat budget factor, `over` scale, shadow taps,
 /// lights per object).
 pub const SPATIAL_TIERS: [(f32, f32, f32, u32, u32); 5] = [(1.00, 1.00, 0.5, 4, 4), (0.85, 0.80, 0.5, 1, 4), (0.70, 0.60, 0.5, 1, 3), (0.60, 0.45, 0.35, 1, 2), (0.50, 0.30, 0.35, 0, 2)];
@@ -259,6 +263,28 @@ pub struct WorldScene {
     shadow_cmds: Vec<DrawIndexed>,
 }
 
+impl WorldScene {
+    /// The world's buffers and its clouds', made on first use (by its first spatial or flat view).
+    pub(crate) fn ensure_gpu(&mut self, gpu: &crate::gpu::Gpu, pipes: &crate::gpu::world::WorldPipelines, staging: ash::vk::Buffer, empty: ash::vk::ImageView) {
+        if self.gpu.is_none() {
+            let m = &self.meshes;
+            let cap = |n: usize| (n as u64 * 3 / 2).max(1024);
+            self.gpu = WorldBuffers::new(gpu, pipes, staging, empty, cap(m.vertices.len()), cap(m.indices.len()), cap(self.world.objects.len()), cap(self.world.materials.len())).ok();
+        }
+        for c in &mut self.clouds {
+            if c.gpu.is_none() {
+                c.gpu = SplatBuffers::new(gpu, c.records, c.sh_records)
+                    .inspect_err(|e| {
+                        if splat_log() {
+                            eprintln!("splats: no buffers for a cloud: {e}");
+                        }
+                    })
+                    .ok();
+            }
+        }
+    }
+}
+
 impl std::fmt::Debug for WorldScene {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("WorldScene").field("objects", &self.world.len()).field("clouds", &self.clouds.len()).finish_non_exhaustive()
@@ -328,9 +354,21 @@ struct SplatJob {
     generation: u64,
     data: Arc<SplatCloud>,
     pose: Pose,
-    params: CutParams,
+    kind: JobKind,
     /// Each chunk's GPU slot as the residency stood when the job was sent, `NO_SLOT` if absent.
     slots: Vec<u32>,
+}
+
+/// What a job makes: a spatial view's cut and sort, or a flat view's refresh (C9.5).
+enum JobKind {
+    Cut(CutParams),
+    Flat { region: [f64; 4], size: [u32; 2], scale: f64 },
+}
+
+/// What a job made.
+enum JobResult {
+    Frame(SplatFrame),
+    Flat(flat::FlatResult),
 }
 
 /// What the worker made of a job.
@@ -339,7 +377,7 @@ struct SplatDone {
     world: usize,
     cloud: usize,
     generation: u64,
-    frame: SplatFrame,
+    result: JobResult,
     slots: Vec<u32>,
     elapsed_ns: u64,
 }
@@ -368,9 +406,25 @@ fn splat_worker(rx: std::sync::mpsc::Receiver<SplatJob>, mut tx: Sender<SplatDon
         let slots = &job.slots;
         let resident = |c: u32| slots.get(c as usize).is_some_and(|&s| s != NO_SLOT);
         let slot_of = |c: u32| slots.get(c as usize).copied().unwrap_or(0);
-        let frame = lince_world::splat::splat_frame(&job.data, &job.pose, &job.params, resident, slot_of, &mut scratch);
+        let result = match &job.kind {
+            JobKind::Cut(params) => JobResult::Frame(lince_world::splat::splat_frame(&job.data, &job.pose, params, resident, slot_of, &mut scratch)),
+            JobKind::Flat { region, size, scale } => {
+                use lince_world::splat::flat::{FLAT_BUDGET, flat_cut, flat_order, flat_tiles};
+                let k = flat_cut(&job.data, &job.pose, *region, *scale as f32, FLAT_BUDGET, resident);
+                let mut order = Vec::new();
+                flat_order(&job.data, &k.chunks, slot_of, &mut order);
+                let mut chunk_of = vec![u32::MAX; 1 << 16];
+                for (c, &s) in slots.iter().enumerate() {
+                    if let Some(e) = chunk_of.get_mut(s as usize) {
+                        *e = c as u32;
+                    }
+                }
+                let tiles = flat_tiles(&job.data, &job.pose, *region, *size, flat::TILE_PX, &order, |s| chunk_of.get(s as usize).copied().unwrap_or(0));
+                JobResult::Flat(flat::FlatResult { tiles, cut: k.chunks, missing: k.missing })
+            }
+        };
         let elapsed_ns = crate::time::now_ns().saturating_sub(t0);
-        tx.send(SplatDone { view: job.view, world: job.world, cloud: job.cloud, generation: job.generation, frame, slots: job.slots, elapsed_ns });
+        tx.send(SplatDone { view: job.view, world: job.world, cloud: job.cloud, generation: job.generation, result, slots: job.slots, elapsed_ns });
         tx.flush();
         // The Stage drains its ring every turn; while it is behind, keep what did not fit.
         while tx.spilled() > 0 {
@@ -398,6 +452,11 @@ pub(crate) struct Spatial {
     pub(crate) worlds: Vec<WorldScene>,
     pub(crate) views: Vec<SpatialView>,
     worker: Option<SplatWorker>,
+    /// Clouds shown in flat views (C9.5).
+    pub(crate) flat: Vec<flat::FlatLayer>,
+    /// GPU objects frames may still use (a resized view's layer, its order buffers): dropped once
+    /// the frame that last could has completed.
+    retired: Vec<(u64, Box<dyn std::any::Any>)>,
 }
 
 impl std::fmt::Debug for Spatial {
@@ -606,7 +665,9 @@ impl<H: Host> Stage<H> {
             return;
         };
         let super::gfx::VulkanGfx { frames, bindings, pipelines, gpu } = &mut **vk;
-        let Spatial { worlds, views, .. } = &mut self.spatial;
+        let (serial, completed) = (self.serial, self.last_completed);
+        let Spatial { worlds, views, retired, .. } = &mut self.spatial;
+        retired.retain(|(s, _)| *s > completed);
         let sv = &mut views[k];
         let Some(scene) = worlds.get_mut(sv.world) else {
             return;
@@ -615,10 +676,25 @@ impl<H: Host> Stage<H> {
             return;
         };
         let staging = frames.staging_ring().buffer.handle;
-        if scene.gpu.is_none() {
-            let m = &scene.meshes;
-            let cap = |n: usize| (n as u64 * 3 / 2).max(1024);
-            scene.gpu = WorldBuffers::new(gpu, world_pipelines, staging, bindings.textures.empty_view(), cap(m.vertices.len()), cap(m.indices.len()), cap(scene.world.objects.len()), cap(scene.world.materials.len())).ok();
+        scene.ensure_gpu(gpu, world_pipelines, staging, bindings.textures.empty_view());
+        // A resized view gets a layer of its new size (DW-4); the old one, and the order buffers
+        // that name its depth, go once the frames that may use them have completed.
+        if sv.layer.as_ref().is_some_and(|l| l.size != [target.width() as u32, target.height() as u32])
+            && let Some(old) = sv.layer.take()
+        {
+            for tex in [old.tex_colour, old.tex_depth, old.tex_over] {
+                bindings.textures.drop_texture(tex, serial);
+            }
+            retired.push((serial, Box::new(old)));
+            for vc in sv.clouds.iter_mut() {
+                if let Some(d) = vc.gpu.take() {
+                    retired.push((serial, Box::new(d)));
+                }
+                vc.uploaded_serial = 0;
+                vc.uploaded_n = 0;
+                vc.upload_pending = None;
+            }
+            sv.over_pending = None;
         }
         if sv.layer.is_none() {
             sv.layer = WorldLayerGpu::new(gpu, &mut bindings.textures, target.width() as u32, target.height() as u32).ok();
@@ -627,15 +703,6 @@ impl<H: Host> Stage<H> {
         }
         sv.clouds.resize_with(scene.clouds.len(), ViewCloud::default);
         for (c, vc) in scene.clouds.iter_mut().zip(sv.clouds.iter_mut()) {
-            if c.gpu.is_none() {
-                c.gpu = SplatBuffers::new(gpu, c.records, c.sh_records)
-                    .inspect_err(|e| {
-                        if splat_log() {
-                            eprintln!("splats: no buffers for a cloud: {e}");
-                        }
-                    })
-                    .ok();
-            }
             if vc.gpu.is_none()
                 && let (Some(wb), Some(cb), Some(layer)) = (scene.gpu.as_ref(), c.gpu.as_ref(), sv.layer.as_ref())
             {
@@ -690,7 +757,7 @@ impl<H: Host> Stage<H> {
         let (cam, world_i) = (self.spatial.views[k].camera, self.spatial.views[k].world);
         // The world list, every tier at once; the governor picks.
         let view_px = target.width() as f64 * target.height() as f64;
-        let Spatial { worlds, views, worker } = &mut self.spatial;
+        let Spatial { worlds, views, worker, .. } = &mut self.spatial;
         let scene = worlds.get_mut(world_i)?;
         cull::cull_view(&scene.world, &scene.meshes, &cam, target.height() as f32, &mut scene.scratch, &mut scene.culled);
         let triangles = scene.culled.triangles;
@@ -774,7 +841,7 @@ impl<H: Host> Stage<H> {
                 let slots: Vec<u32> = (0..n_chunks as u32).map(|i| cloud.residency.slot(i).unwrap_or(NO_SLOT)).collect();
                 let params = CutParams::new(cam, target.height() as f32, DEFAULT_BUDGET, tier);
                 vc.generation += 1;
-                let job = SplatJob { view: vi, world: world_i, cloud: c, generation: vc.generation, data: cloud.cloud.clone(), pose, params, slots };
+                let job = SplatJob { view: vi, world: world_i, cloud: c, generation: vc.generation, data: cloud.cloud.clone(), pose, kind: JobKind::Cut(params), slots };
                 if tx.send(job).is_ok() {
                     vc.in_flight = Some(vc.generation);
                     let dist = vc.latest.as_ref().map_or_else(|| (pose.pos - cam.pos).length() as f32, |f| f.depth_ref);
@@ -892,6 +959,13 @@ impl<H: Host> Stage<H> {
             return false;
         }
         for d in done {
+            let frame = match d.result {
+                JobResult::Frame(f) => f,
+                JobResult::Flat(r) => {
+                    self.flat_result(d.view, d.world, d.cloud, d.generation, r, &d.slots);
+                    continue;
+                }
+            };
             let Spatial { worlds, views, .. } = &mut self.spatial;
             let Some(sv) = views.iter_mut().find(|s| s.view == d.view && s.world == d.world) else {
                 continue;
@@ -904,23 +978,23 @@ impl<H: Host> Stage<H> {
             }
             vc.in_flight = None;
             // A chunk evicted or moved since the job started would draw the wrong splats.
-            let intact = d.frame.cut.iter().all(|&c| cloud.residency.slot(c) == d.slots.get(c as usize).copied().filter(|&s| s != NO_SLOT));
+            let intact = frame.cut.iter().all(|&c| cloud.residency.slot(c) == d.slots.get(c as usize).copied().filter(|&s| s != NO_SLOT));
             if !intact {
                 vc.trigger.invalidate();
                 continue;
             }
-            cloud.residency.request(&d.frame.missing);
-            vc.refine = !d.frame.missing.is_empty();
+            cloud.residency.request(&frame.missing);
+            vc.refine = !frame.missing.is_empty();
             if splat_log() {
                 eprintln!(
                     "splats: view {} cloud {} result {}: {} splats in {} chunks, {} missing, {:.0} fragments at tier 0, {:.2} ms on the worker; resident {} chunks ({} records), {} uploads in {} frames ({} bytes)",
                     d.view,
                     d.cloud,
                     vc.latest_serial + 1,
-                    d.frame.n,
-                    d.frame.cut.len(),
-                    d.frame.missing.len(),
-                    d.frame.pred_fragments,
+                    frame.n,
+                    frame.cut.len(),
+                    frame.missing.len(),
+                    frame.pred_fragments,
                     d.elapsed_ns as f64 * 1e-6,
                     cloud.residency.resident_count(),
                     cloud.residency.used_records(),
@@ -929,7 +1003,7 @@ impl<H: Host> Stage<H> {
                     cloud.upload_bytes
                 );
             }
-            vc.latest = Some(d.frame);
+            vc.latest = Some(frame);
             vc.latest_serial += 1;
             // Its view draws `over` again: the whole view is damage (an output with no damage is
             // not armed).
@@ -1039,7 +1113,10 @@ pub(super) fn over_blit(spatial: &Spatial, v: u32) -> Option<(u32, [f32; 2])> {
 /// tables, its mesh uploads, its splat chunks and the view's splat orders, G3) and, when stale,
 /// the layer's opaque pass at the tier's scale and its `over` pass at `s · over_scale` (C9.2).
 pub(super) fn record_world(enc: &mut crate::gpu::FrameEncoder<'_>, spatial: &mut Spatial, v: u32, target: crate::geom::IRect) -> crate::gpu::GpuResult<()> {
-    use crate::scene::table::StagingSink;
+    if spatial.view(v).is_none() {
+        // A flat view: its clouds' cached images (C9.5).
+        return flat::record_flat(enc, spatial, v);
+    }
     let Spatial { worlds, views, .. } = spatial;
     let Some(sv) = views.iter_mut().find(|s| s.view == v) else {
         return Ok(());
@@ -1047,22 +1124,10 @@ pub(super) fn record_world(enc: &mut crate::gpu::FrameEncoder<'_>, spatial: &mut
     let Some(scene) = worlds.get_mut(sv.world) else {
         return Ok(());
     };
-    let Some(wb) = scene.gpu.as_mut() else {
+    if scene.gpu.is_none() {
         return Ok(());
-    };
+    }
     let frame = enc.serial();
-    let mut regions = Vec::new();
-    for (range, bytes) in scene.world.objects.take_dirty() {
-        let src = enc.staging().push_bytes(bytes, 16)?;
-        regions.push(crate::gpu::CopyRegion { src, dst: range.start as u64 * size_of::<lince_world::gpu::ObjectGpu>() as u64, len: bytes.len() as u32 });
-    }
-    enc.copy_into(&wb.objects, &regions)?;
-    regions.clear();
-    for (range, bytes) in scene.world.materials.take_dirty() {
-        let src = enc.staging().push_bytes(bytes, 16)?;
-        regions.push(crate::gpu::CopyRegion { src, dst: range.start as u64 * size_of::<lince_world::gpu::MaterialGpu>() as u64, len: bytes.len() as u32 });
-    }
-    enc.copy_into(&wb.materials, &regions)?;
     // The upload allowance: this view's newest splat orders first (what the frame draws), then
     // mesh data, then splat chunks and their colour.
     let mut left = WORLD_UPLOAD_BYTES;
@@ -1086,22 +1151,10 @@ pub(super) fn record_world(enc: &mut crate::gpu::FrameEncoder<'_>, spatial: &mut
         left -= bytes;
         vc.upload_pending = Some((frame, vc.latest_serial, n as u32));
     }
-    let ups = scene.meshes.take_uploads(left as usize);
-    if !ups.is_empty() {
-        scene.uploads += 1;
-    }
-    for up in ups {
-        let (bytes, dst, stride) = match up.buffer {
-            lince_world::mesh::Buffer::Vertices => (scene.meshes.vertex_bytes(&up.range), &wb.vertices, size_of::<lince_world::gpu::Vertex>() as u64),
-            lince_world::mesh::Buffer::Indices => (scene.meshes.index_bytes(&up.range), &wb.indices, 4),
-        };
-        left = left.saturating_sub(bytes.len() as u64);
-        let src = enc.staging().push_bytes(bytes, 16)?;
-        enc.copy_into(dst, &[crate::gpu::CopyRegion { src, dst: up.range.start as u64 * stride, len: bytes.len() as u32 }])?;
-    }
-    for cloud in scene.clouds.iter_mut() {
-        left = upload_cloud(enc, cloud, frame, left)?;
-    }
+    record_world_data(enc, scene, frame, left)?;
+    let Some(wb) = scene.gpu.as_mut() else {
+        return Ok(());
+    };
     if sv.redraw_layer
         && let Some(layer) = sv.layer.as_mut()
     {
@@ -1236,6 +1289,44 @@ pub(super) fn record_world(enc: &mut crate::gpu::FrameEncoder<'_>, spatial: &mut
     Ok(())
 }
 
+/// A world's staged copies (G3): its object and material tables, then mesh data and its clouds'
+/// chunks within `left` bytes. What is left of the allowance.
+pub(super) fn record_world_data(enc: &mut crate::gpu::FrameEncoder<'_>, scene: &mut WorldScene, frame: u64, mut left: u64) -> crate::gpu::GpuResult<u64> {
+    use crate::scene::table::StagingSink;
+    let Some(wb) = scene.gpu.as_mut() else {
+        return Ok(left);
+    };
+    let mut regions = Vec::new();
+    for (range, bytes) in scene.world.objects.take_dirty() {
+        let src = enc.staging().push_bytes(bytes, 16)?;
+        regions.push(crate::gpu::CopyRegion { src, dst: range.start as u64 * size_of::<lince_world::gpu::ObjectGpu>() as u64, len: bytes.len() as u32 });
+    }
+    enc.copy_into(&wb.objects, &regions)?;
+    regions.clear();
+    for (range, bytes) in scene.world.materials.take_dirty() {
+        let src = enc.staging().push_bytes(bytes, 16)?;
+        regions.push(crate::gpu::CopyRegion { src, dst: range.start as u64 * size_of::<lince_world::gpu::MaterialGpu>() as u64, len: bytes.len() as u32 });
+    }
+    enc.copy_into(&wb.materials, &regions)?;
+    let ups = scene.meshes.take_uploads(left as usize);
+    if !ups.is_empty() {
+        scene.uploads += 1;
+    }
+    for up in ups {
+        let (bytes, dst, stride) = match up.buffer {
+            lince_world::mesh::Buffer::Vertices => (scene.meshes.vertex_bytes(&up.range), &wb.vertices, size_of::<lince_world::gpu::Vertex>() as u64),
+            lince_world::mesh::Buffer::Indices => (scene.meshes.index_bytes(&up.range), &wb.indices, 4),
+        };
+        left = left.saturating_sub(bytes.len() as u64);
+        let src = enc.staging().push_bytes(bytes, 16)?;
+        enc.copy_into(dst, &[crate::gpu::CopyRegion { src, dst: up.range.start as u64 * stride, len: bytes.len() as u32 }])?;
+    }
+    for cloud in scene.clouds.iter_mut() {
+        left = upload_cloud(enc, cloud, frame, left)?;
+    }
+    Ok(left)
+}
+
 /// One cloud's chunk and colour uploads within `left` bytes, and the chunk table's changed rows:
 /// what is left of the allowance.
 fn upload_cloud(enc: &mut crate::gpu::FrameEncoder<'_>, cloud: &mut CloudScene, frame: u64, mut left: u64) -> crate::gpu::GpuResult<u64> {
@@ -1346,7 +1437,7 @@ pub(super) fn wants_frame(spatial: &Spatial, out: &OutputState) -> bool {
                     || w.clouds.iter().zip(sv.clouds.iter()).any(|(c, vc)| c.gpu.is_some() && (c.residency.waiting() > 0 || (sv.sh && c.colour.waiting() > 0) || vc.refine))
             })
         })
-    })
+    }) || flat::flat_wants_frame(spatial, &out.views)
 }
 
 /// The GPU time the clock should lead output `out`'s next frame by for its spatial views (C9.3,

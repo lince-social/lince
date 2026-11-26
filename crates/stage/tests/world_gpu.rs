@@ -595,6 +595,7 @@ fn measure_a_heavy_room_landing() {
     let report = stage.stop().unwrap();
     let frames: Vec<_> = report.frames[0].iter().filter(|f| f.t_latch >= t_install && f.t_latch < t_end).collect();
     let late: Vec<_> = frames.iter().filter(|f| f.late).collect();
+    println!("  install at {t_install} ns (absolute, as LINCE_STAGE_WORLD_LOG=1's lines)");
     let mut run = 0;
     let mut longest = 0;
     for f in &frames {

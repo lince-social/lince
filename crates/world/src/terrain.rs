@@ -330,6 +330,20 @@ pub fn level_triangles(level: usize) -> u32 {
     2 * q * q
 }
 
+/// Indices the shared index sets hold at most (every level's full grid under each of the 16 edge
+/// masks; a mask that skips edge vertices holds fewer): what a world's index buffer reserves for
+/// them before they are built.
+pub const STITCHED_INDICES_MAX: usize = {
+    let mut n = 0;
+    let mut level = 0;
+    while level < LEVELS {
+        let q = QUADS >> level;
+        n += 16 * q * q * 6;
+        level += 1;
+    }
+    n
+};
+
 /// The shared index sets: per level and per edge mask (bit 0 north, 1 east, 2 south, 3 west:
 /// that edge meets a coarser neighbour), a triangle list over the 65 × 65 grid with front faces
 /// up by the winding rule.

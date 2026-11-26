@@ -211,6 +211,17 @@ impl FromRecords {
         set.use_tiles(Some(self.physics.iter().map(|(k, (_, h))| (*k, h.clone())).collect()));
     }
 
+    /// What a world's buffers will hold, as far as its records tell (DW-20), given what they hold
+    /// now (`now`: vertices, indices, objects, materials): every tile the field reaches that is not
+    /// drawn yet adds its 65 × 65 vertices and its object, and the shared stitched index sets come
+    /// with the first tile. Models add what they bring when they land.
+    pub(super) fn expected_needs(&self, meshes: &Meshes, now: [u64; 4]) -> [u64; 4] {
+        use lince_world::terrain::{GRID, STITCHED_INDICES_MAX};
+        let missing = self.terrain.candidates().len().saturating_sub(self.terrain.resident()) as u64;
+        let stitched = if meshes.terrain_indices.is_none() && missing > 0 { STITCHED_INDICES_MAX as u64 } else { 0 };
+        [now[0] + missing * (GRID * GRID) as u64, now[1] + stitched, now[2] + missing, now[3]]
+    }
+
     /// The row of placement `pid`, as last found (a model's placement, which picking selects).
     pub(super) fn row_of(&self, pid: Pid) -> Option<Row> {
         self.rows.get(&pid).copied()
@@ -894,6 +905,9 @@ impl<H: Host> Stage<H> {
             return;
         };
         if rec.sync.waits_for(id) {
+            if super::world_log() {
+                eprintln!("world-log {t0} model {id} lands");
+            }
             let s = rec.sync.model_ready(id, model, world, meshes);
             rec.note(s);
             self.damage_world(k);

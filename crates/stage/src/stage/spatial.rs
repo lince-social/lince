@@ -290,6 +290,13 @@ fn shadows_in_choose() -> bool {
     *ON.get_or_init(|| std::env::var("LINCE_STAGE_SHADOWS_IN_CHOOSE").is_ok_and(|v| v == "on"))
 }
 
+/// `LINCE_STAGE_WORLD_LOG=1` reports, with the time, each world's buffers made or grown and each
+/// cloud's buffers made, on standard error (diagnostics).
+pub(crate) fn world_log() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LINCE_STAGE_WORLD_LOG").is_ok_and(|v| v == "1"))
+}
+
 /// `LINCE_STAGE_SHADOWS=off` draws no shadow map (before-and-after runs).
 fn shadows_enabled() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -383,26 +390,39 @@ impl WorldScene {
     }
 
     /// The world's buffers and its clouds', made on first use (by its first spatial or flat view).
-    /// Buffers the world has outgrown — a records World grows as its tiles and imports land — are
-    /// replaced by bigger ones (DW-12): at least twice as big, or half again what it needs; the
-    /// old ones stay for the next frame to copy from. One growth at a time.
+    /// Buffers the world has outgrown are replaced by bigger ones (DW-12), the old ones kept for the
+    /// next frame to copy from, one growth at a time. A records World is sized at once for what its
+    /// records say it will hold — every tile its field reaches (DW-20) — and grows by a quarter of
+    /// what it needs when a model lands past that; another world doubles. Fresh memory costs its
+    /// first submit time in proportion to its size, so fewer, earlier growths keep frames on time.
     pub(crate) fn ensure_gpu(&mut self, gpu: &crate::gpu::Gpu, pipes: &crate::gpu::world::WorldPipelines, staging: ash::vk::Buffer, empty: ash::vk::ImageView) {
         let need = self.needs();
         let t0 = crate::time::now_ns();
+        let expect = self.records.as_deref().map(|r| r.expected_needs(&self.meshes, need));
         match self.gpu.as_mut() {
             None => {
-                let cap = |n: u64| (n * 3 / 2).max(1024);
-                self.gpu = WorldBuffers::new(gpu, pipes, staging, empty, cap(need[0]), cap(need[1]), cap(need[2]), cap(need[3])).ok();
+                let cap = |i: usize| (need[i] * 3 / 2).max(expect.map_or(0, |e| e[i] + e[i] / 8)).max(1024);
+                self.gpu = WorldBuffers::new(gpu, pipes, staging, empty, cap(0), cap(1), cap(2), cap(3)).ok();
+                if world_log() {
+                    eprintln!("world-log {} buffers made for {need:?} in {} µs", crate::time::now_ns(), crate::time::now_ns().saturating_sub(t0) / 1000);
+                }
             }
             Some(wb) if self.grow_from.is_none() && self.grow_pending.is_none() && self.grow_failed.is_none_or(|f| (0..4).any(|i| need[i] > f[i])) => {
                 let have = wb.capacity();
                 if (0..4).any(|i| need[i] > have[i]) {
-                    let want = [0, 1, 2, 3].map(|i| if need[i] > have[i] { (need[i] * 3 / 2).max(have[i] * 2) } else { have[i] });
+                    let want = [0, 1, 2, 3].map(|i| match expect {
+                        _ if need[i] <= have[i] => have[i],
+                        Some(e) => (need[i] + need[i] / 4).max(e[i] + e[i] / 8),
+                        None => (need[i] * 3 / 2).max(have[i] * 2),
+                    });
                     match wb.grow(gpu, pipes, staging, empty, want) {
                         Ok(old) => {
                             self.grow_from = Some(old);
                             self.grow_failed = None;
                             self.grows += 1;
+                            if world_log() {
+                                eprintln!("world-log {} buffers grown to {want:?} in {} µs", crate::time::now_ns(), crate::time::now_ns().saturating_sub(t0) / 1000);
+                            }
                         }
                         Err(e) => {
                             eprintln!("lince-stage: a world's buffers could not grow to {want:?} elements: {e}");
@@ -416,6 +436,9 @@ impl WorldScene {
         self.buffers_ns_max = self.buffers_ns_max.max(crate::time::now_ns().saturating_sub(t0));
         for c in &mut self.clouds {
             if c.gpu.is_none() && !c.gone {
+                if world_log() {
+                    eprintln!("world-log {} cloud buffers for {} records", crate::time::now_ns(), c.records);
+                }
                 c.gpu = SplatBuffers::new(gpu, c.records, c.sh_records)
                     .inspect_err(|e| {
                         if splat_log() {

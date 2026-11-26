@@ -94,7 +94,8 @@ hooks, the Stage's deadline, `StageCounters::watchdog_wakes`.
 | A focus slide ends only in a frame that shows it arrive (`Slide::rest`, `Slide::landed`); the null suites wait for conditions, never durations | `input/camera.rs`, `stage/input.rs` (`slide_centre`, `sliding`), the tests, `harness.rs` | built, tested 20 times each under load 9–20; DS-64 |
 | A drag of native content over a program shows the program's answer (`canvas_drag_target`: copy grabbing, move, refused not-allowed); a drop on a program ends for Content when the program finishes (`canvas_drag_finished` → `UiEvent::DragOutFinished`, `lince_wire::DropAction`) | `stage/input.rs` (`canvas_drag_over`, `canvas_drop`, `hold_canvas_drop`), `lince_wire::drag`, `StageCtl::CanvasDragTarget`/`CanvasDragFinished` | built, tested (`tests/elements_null.rs`); the Compositor wires the glue, Content handles the move; DS-65 |
 | A workspace no view shows gives its proxy, edge and marks streams back 2 s after the last view left (one wake at the mark plus 2 s; encoded again by the frame that shows it) | `shell/workspaces.rs` (`note_unshown`, `release_deadline`, `release_hidden`), `stage/input.rs` (`input_deadline`, `input_tick`) | built, tested (`tests/workspaces_null.rs`: 1,000 cards and 2,000 links, 93 KiB back after 2 s); DS-66 |
-| A Dynamics body's row goes back once Dynamics says no snapshot names it (`DynEvent::Removed`): kept until then, scrubbed from the two held snapshots, given back at the next tick | `shell/recycle.rs` (`recycle_after_body`, `bodies_removed`), `shell/remove.rs`, `stage/cards.rs`, hook in `stage/mod.rs` (`on_mail`) | built, tested (`tests/graph_null.rs`); Dynamics sends the event (routed); DS-67 |
+| A Dynamics body's row goes back once Dynamics says no snapshot names it (`DynEvent::Removed`): kept until then, scrubbed from the two held snapshots, given back at the next tick | `shell/recycle.rs` (`recycle_after_body`, `bodies_removed`), `shell/remove.rs`, `stage/cards.rs`, hook in `stage/mod.rs` (`on_mail`) | built, tested (`tests/graph_null.rs`); Dynamics sends the event (6ef2ac57, under main's one-off); DS-67 |
+| The 3D camera's input: held fly and turn commands (`command::CAMERA_*`, without keyboard focus, over a canvas in 3D), a look drag on its background, the wheel and the pinch as steps, taken by the controller at a frame's start (`take_camera_input`); frames while held (`camera_input_active`) | `input/camera3d.rs`, `stage/input.rs` (`Grab::Look`, `GestureAt::PinchSpatial`, the wheel), `shell/select.rs` (`bound_key`), hooks in `stage/mod.rs` (`continuous`, `StageCtl::Camera3d`) | built, tested (`tests/camera3d_null.rs`); the controller is the 3D workstream's, the default keys the Program's; DS-68 |
 
 **Content's one-off edit (round 4, routed by `main` while no shell agent runs; CC11 of
 `crates/components/PARITY-compositions.md`):** `AreaDef` gained `immunity: Immunity` (`None` by
@@ -151,9 +152,8 @@ what is left, in order (main's round-8 queue first).
    memory before, right after and 3 s after: Content's chunks go after 2 s by D1, the Stage's
    streams by DS-66). The Program's `lince-next window` has no switch phase yet: ask it (through
    main) for one, or measure on render's proof.
-3. **Camera input hooks for the 3D workstream** (`crates/world/HANDOFF.md`, next steps: camera
-   input with collision): routing hooks in `stage/input.rs` and `route_key` for a controller the
-   next 3D agent attaches; agree the shape with main first.
+3. ~~Camera input hooks for the 3D workstream~~ (done, DS-68): the next 3D agent writes the
+   controller on `take_camera_input`; the Program binds the default keys.
 4. Graph companions: held during a move (DS-62); left: held during a resize, and resizing many
    under rotated views.
 5. From DS-54/55, not built: each output's own history of workspaces (`05m` §2); moving an element

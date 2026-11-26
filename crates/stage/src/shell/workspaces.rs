@@ -348,6 +348,10 @@ impl<H: Host> Stage<H> {
         if let Some(w) = self.shell.workspaces.get_mut(ws as usize) {
             w.spatial = Some(entry);
         }
+        // Its held camera commands let go with it (DS-68).
+        if self.seat.camera3d.view == Some(view) {
+            self.camera_keys_released();
+        }
         self.set_flat(view);
     }
 

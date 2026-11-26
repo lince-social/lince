@@ -148,6 +148,28 @@ pub mod command {
     pub const fn select_workspace(k: u8) -> u32 {
         SELECT_WORKSPACE + k as u32
     }
+
+    /// Held commands for the 3D camera of the canvas under the pointer (`05g` §15; stage DS-68):
+    /// the Stage's binding table takes a key bound to one while nothing has the keyboard and the
+    /// pointer's output shows a canvas in 3D, held from its press to its release; the camera's
+    /// controller reads them at each frame (`Stage::take_camera_input`). Fly forward, back, left,
+    /// right, down and up (`W` `S` `A` `D` `Q` `E` by default), and turn (the arrows).
+    pub const CAMERA_FORWARD: u32 = 0x0001_0200;
+    pub const CAMERA_BACK: u32 = 0x0001_0201;
+    pub const CAMERA_LEFT: u32 = 0x0001_0202;
+    pub const CAMERA_RIGHT: u32 = 0x0001_0203;
+    pub const CAMERA_DOWN: u32 = 0x0001_0204;
+    pub const CAMERA_UP: u32 = 0x0001_0205;
+    pub const CAMERA_TURN_LEFT: u32 = 0x0001_0206;
+    pub const CAMERA_TURN_RIGHT: u32 = 0x0001_0207;
+    pub const CAMERA_TURN_UP: u32 = 0x0001_0208;
+    pub const CAMERA_TURN_DOWN: u32 = 0x0001_0209;
+
+    /// The bit of a held camera command in `CameraInput::held` (`1 << (cmd − CAMERA_FORWARD)`),
+    /// `None` for any other command.
+    pub const fn camera_bit(cmd: u32) -> Option<u16> {
+        if cmd >= CAMERA_FORWARD && cmd <= CAMERA_TURN_DOWN { Some(1 << (cmd - CAMERA_FORWARD)) } else { None }
+    }
 }
 
 /// The colour of the tutorial's dim around its cut-out (`ShellRequest::Highlight`): black at 55 %,

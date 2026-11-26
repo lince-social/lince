@@ -8,6 +8,7 @@
 
 pub mod bindings;
 pub mod camera;
+pub mod camera3d;
 pub mod gesture;
 pub mod held;
 pub mod hits;

@@ -105,6 +105,8 @@ pub enum StageCtl {
     Files(crate::shell::files::FilesCtl),
     /// The Program's part of switching workspaces (`shell::workspaces`), played by a test.
     Workspaces(crate::shell::workspaces::WorkspacesCtl),
+    /// The 3D camera's input, as its controller takes it (`input::camera3d`, DS-68).
+    Camera3d(crate::input::camera3d::Camera3dCtl),
     /// A spatial workspace's World from its saved records (`stage::spatial::WorldCtl`, DW-9).
     World(crate::stage::spatial::WorldCtl),
     /// A program's drag started or ended (`Stage::set_program_drag`).

@@ -455,6 +455,10 @@ impl<H: Host> Stage<H> {
     /// `Escape`. `Escape` clears a selection; a bound chord runs its command on the press (Content's
     /// commands go to Content), and its release is taken with it.
     pub(crate) fn bound_key(&mut self, keysym: Keysym, pressed: bool, mods: Mods) -> bool {
+        // The release of a key that holds a camera command, whatever has the keyboard now (DS-68).
+        if !pressed && self.camera_key_released(keysym) {
+            return true;
+        }
         // `Escape` during a live rectangle gives back the selection it replaced (`05al` §1).
         if keysym == KEY_ESCAPE && self.seat.select_before.is_some() {
             if pressed {
@@ -482,6 +486,10 @@ impl<H: Host> Stage<H> {
         let Some(cmd) = self.seat.bindings.command(mods, keysym) else {
             return false;
         };
+        // A held camera command, while the pointer's output shows a canvas in 3D (DS-68).
+        if let Some(bit) = lince_wire::screen::command::camera_bit(cmd) {
+            return pressed && self.camera_key_pressed(keysym, bit);
+        }
         // A command the Stage does not run itself is Content's (`02e` §10.2 step 4: content
         // commands as `UiEvent::Command`, in input order): Overview, the palette (DS-56).
         if pressed && !self.run_command(cmd) {

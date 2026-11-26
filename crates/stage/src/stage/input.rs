@@ -243,6 +243,9 @@ pub(crate) enum Grab {
     Program { window: WindowId, button: u32 },
     /// The camera follows the pointer: `anchor` (world) stays under it.
     Pan { view: u32, anchor: [f64; 2] },
+    /// A drag on the background of a canvas in 3D turns its camera (DS-68): the motion since
+    /// `last` (device px) is the camera's look input.
+    Look { view: u32, last: [f64; 2] },
     /// The item follows the pointer at the offset of the press; `start` is its centre then.
     /// Points are in the world of `view`, the view it was pressed in.
     Move { row: Row, view: u32, offset: [f64; 2], start: [f64; 2] },
@@ -356,6 +359,9 @@ pub(crate) struct Seat {
     confine_scratch: Vec<[f64; 4]>,
     /// The element whose content the pointer drags out of the canvas (DS-43).
     pub canvas_drag: Option<ItemId>,
+    /// What the user asked of the 3D camera of a canvas in 3D since its controller last took it
+    /// (DS-68).
+    pub camera3d: crate::input::camera3d::Camera3dInput,
     /// The program window that drag is over (DS-65): its program's answer
     /// (`Stage::canvas_drag_target`) sets the cursor while it is.
     pub canvas_drag_over: Option<WindowId>,
@@ -480,6 +486,9 @@ pub(crate) enum GestureAt {
     Kept { fingers: u32, travel: [f32; 2], axis: u8, view: Option<u32>, speed: f32, last: Ns },
     /// A pinch over the canvas zooms it about the pointer: (view, world point, zoom at the start).
     Pinch { view: u32, anchor: [f64; 2], zoom0: f64 },
+    /// A pinch over a canvas in 3D: its scale as wheel steps for the camera (DS-68), `last` the
+    /// scale already given.
+    PinchSpatial { view: u32, last: f32 },
 }
 
 impl Default for Seat {
@@ -532,6 +541,7 @@ impl Default for Seat {
             host_cursor: None,
             confine_scratch: Vec::new(),
             canvas_drag: None,
+            camera3d: crate::input::camera3d::Camera3dInput::default(),
             canvas_drag_over: None,
             canvas_drop: None,
             moving: Vec::new(),
@@ -966,7 +976,7 @@ impl<H: Host> Stage<H> {
         // The latency trace: a Stage-only reaction (a pan, a drag, a wheel step) or a press that
         // went to native content.
         let traced = match kind {
-            PointerCtl::Motion | PointerCtl::Relative { .. } if self.seat.reacted && matches!(grab0, Grab::Pan { .. } | Grab::Move { .. } | Grab::Resize { .. }) => Some((InputClass::Motion, true)),
+            PointerCtl::Motion | PointerCtl::Relative { .. } if self.seat.reacted && matches!(grab0, Grab::Pan { .. } | Grab::Look { .. } | Grab::Move { .. } | Grab::Resize { .. }) => Some((InputClass::Motion, true)),
             PointerCtl::Wheel { .. } | PointerCtl::Axis(_) if self.seat.reacted => Some((InputClass::Wheel, true)),
             PointerCtl::Press { .. } if self.input_seq > seq0 && matches!(self.seat.grab, Grab::Content { .. }) => Some((InputClass::Button, false)),
             _ => None,
@@ -1756,6 +1766,7 @@ impl<H: Host> Stage<H> {
             } else {
                 match self.hit(o, pos) {
                     Some(Hit::Window { window, .. }) => Some(GestureAt::Window(window)),
+                    Some(Hit::Background { view, .. }) if matches!(g, PadGesture::PinchBegin { .. }) && self.is_spatial(view) => Some(GestureAt::PinchSpatial { view, last: 1.0 }),
                     Some(Hit::Background { view, world }) if matches!(g, PadGesture::PinchBegin { .. }) => Some(GestureAt::Pinch { view, anchor: world, zoom0: self.shell.views[view as usize].camera.zoom }),
                     _ => None,
                 }
@@ -1769,6 +1780,12 @@ impl<H: Host> Stage<H> {
                     let steps = (zoom0 * f64::from(scale.max(1e-3)) / v.camera.zoom).ln() / crate::input::camera::WHEEL_STEP.ln();
                     let (centre, zoom) = wheel_zoom(v.camera.centre, v.camera.zoom, anchor, steps);
                     self.user_camera(view, centre, zoom);
+                }
+            }
+            Some(GestureAt::PinchSpatial { view, last }) => {
+                if let PadGesture::PinchUpdate { scale, .. } = g {
+                    self.camera_pinch(view, last, scale);
+                    self.seat.gesture = Some(GestureAt::PinchSpatial { view, last: scale });
                 }
             }
             Some(GestureAt::Kept { fingers, travel, axis, view, speed, last }) => {
@@ -2012,6 +2029,11 @@ impl<H: Host> Stage<H> {
 
     fn pointer_motion(&mut self, o: usize, pos: [f64; 2], t_dev: Ns) {
         match self.seat.grab {
+            Grab::Look { view, last } => {
+                self.camera_look(view, [pos[0] - last[0], pos[1] - last[1]]);
+                self.seat.grab = Grab::Look { view, last: pos };
+                self.seat.reacted = true;
+            }
             Grab::Pan { view, anchor } => {
                 // Keep the anchor under the pointer.
                 let world = self.view_point(view, pos);
@@ -2232,6 +2254,10 @@ impl<H: Host> Stage<H> {
                 self.seat.router.route(ev, now, &mut out);
                 self.seat.deliveries = out;
             }
+            (Gesture::Pan, _) if self.is_spatial(view) => {
+                self.seat.grab = Grab::Look { view, last: pos };
+                self.camera_looking(view, true);
+            }
             (Gesture::Pan, _) => {
                 self.seat.grab = Grab::Pan { view, anchor: hit.world() };
             }
@@ -2383,6 +2409,7 @@ impl<H: Host> Stage<H> {
                     }
                 }
             }
+            Grab::Look { view, .. } => self.camera_looking(view, false),
             Grab::Pan { .. } => {
                 // In edit mode a click on the background clears the selection (DS-35).
                 if btn == button::LEFT && self.seat.mode == Mode::Edit && self.released_as_click(pos) {
@@ -2487,6 +2514,12 @@ impl<H: Host> Stage<H> {
             return;
         };
         let view = kept.unwrap_or(view);
+        // Over a canvas in 3D the steps are its camera's (DS-68), the two-finger scroll's too.
+        if self.is_spatial(view) {
+            self.camera_wheel(view, steps);
+            self.seat.reacted = true;
+            return;
+        }
         let v = &self.shell.views[view as usize];
         let (centre, zoom) = wheel_zoom(v.camera.centre, v.camera.zoom, world, -(steps as f64));
         self.user_camera(view, centre, zoom);
@@ -2809,6 +2842,10 @@ impl<H: Host> Stage<H> {
     /// slides to the item on a spring and tracks it (`05u` #35).
     pub fn set_focus(&mut self, to: Target, follow: bool) {
         let old = self.seat.router.focus();
+        // Keys go to what takes the keyboard: held camera commands let go (DS-68).
+        if to != Target::None {
+            self.camera_keys_released();
+        }
         if old != to {
             self.seat.before = old;
             self.note_focus_taken(old, to);
@@ -3376,6 +3413,10 @@ impl<H: Host> Stage<H> {
                 self.seat.value_move = None;
                 self.links.ui_tx.send(UiEvent::Value { item, node, bind_gen, fraction: last, phase: lince_wire::ValuePhase::End });
             }
+            Grab::Look { view, .. } => {
+                self.camera_looking(view, false);
+                self.seat.grab = Grab::None;
+            }
             Grab::Pan { .. } | Grab::Select { .. } | Grab::None => self.seat.grab = Grab::None,
         }
         if self.seat.program_drag {
@@ -3415,6 +3456,10 @@ impl<H: Host> Stage<H> {
         match self.seat.grab {
             Grab::Move { view: v, row, .. } | Grab::Resize { view: v, row, .. } if v == view || !self.row_shown(row) => self.pointer_release(o, pos, 0, now),
             Grab::Pan { view: v, .. } if v == view => self.seat.grab = Grab::None,
+            Grab::Look { view: v, .. } if v == view => {
+                self.camera_looking(v, false);
+                self.seat.grab = Grab::None;
+            }
             Grab::Select { view: v, .. } if v == view => {
                 self.cancel_live_rect();
                 self.seat.grab = Grab::None;

@@ -921,7 +921,7 @@ impl<H: Host> Stage<H> {
         let now = now_ns();
         self.outputs[o].views.iter().any(|&v| {
             let view = &self.shell.views[v as usize];
-            self.sweeps[v as usize].is_some() || self.shell.workspaces[view.workspace as usize].dynamics == DynState::Awake || self.sliding(v, now) || self.spatial.moving(v, now)
+            self.sweeps[v as usize].is_some() || self.shell.workspaces[view.workspace as usize].dynamics == DynState::Awake || self.sliding(v, now) || self.spatial.moving(v, now) || self.camera_input_active(v)
         })
     }
 
@@ -1554,6 +1554,7 @@ impl<H: Host> Stage<H> {
                 StageCtl::ProgramCursor { window, cursor } => self.set_program_cursor(window, cursor),
                 StageCtl::Files(ctl) => self.on_files_ctl(ctl),
                 StageCtl::Workspaces(ctl) => self.on_workspaces_ctl(ctl),
+                StageCtl::Camera3d(ctl) => self.on_camera3d_ctl(ctl),
                 StageCtl::World(ctl) => self.on_world_ctl(ctl),
                 StageCtl::ProgramDrag { on } => self.set_program_drag(on),
                 StageCtl::CanvasDragTarget { action } => self.canvas_drag_target(action),

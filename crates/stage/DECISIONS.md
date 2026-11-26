@@ -1981,7 +1981,39 @@ differently from what it says; **interim** something that stands in until a late
     row is kept as before — nothing regresses, the table only grows under graph churn.
   - Test: `graph_null` (a despawned graph card's row, named by a snapshot published before the
     removal, is not taken by the next card; after `Removed` the next card takes it and stays at its
-    own place in the grid owner).
+    own place in the grid owner). Dynamics' side: 6ef2ac57 (under main's one-off; its
+    `tests/thread.rs` checks that no snapshot after the event names the row until an `AddBody`).
+
+- **DS-68 — The 3D camera's input is gathered by the shell and taken by its controller at a
+  frame's start** (main's queue, round 8, the shape agreed with main; `05g` §15, `02e` §11 "Camera
+  control"; for the 3D workstream's controller with collision). `input::camera3d`;
+  `Stage::take_camera_input`, `Stage::camera_input_active`.
+  - **Held commands.** `command::CAMERA_FORWARD … CAMERA_TURN_DOWN` (fly forward, back, left,
+    right, down, up; turn left, right, up, down), bound by the Program (`W` `S` `A` `D` `Q` `E` and
+    the arrows) and rebindable. The binding table takes them only while nothing has the keyboard
+    (DS-35's rule: a focused field keeps its `W`) and the output with the pointer shows a canvas in
+    3D: the press holds the command, the release lets it go whatever the modifiers then (keys kept
+    by keysym, letters folded: `Shift` let go first turns `W` into `w`). Keyboard focus taken by an
+    element or window, the keyboard lost (its held keys released through the table) and the canvas
+    leaving 3D let go of every held command.
+  - **Look.** A press that would pan the background of a canvas in 3D is `Grab::Look`: its motion
+    adds device px to the look; flat canvases pan as before.
+  - **Wheel.** Wheel steps and the touchpad's two-finger scroll over a canvas in 3D add up as the
+    wheel total, and a pinch adds its scale as steps of the flat canvas's zoom (× 1.2 a step,
+    fingers apart negative); the three- and four-finger swipes stay the workspaces' and Overview's.
+  - **Taken at a frame's start** (`05g` §15: "added up at the moment the frame is started"):
+    `take_camera_input(view, now)` gives the held bits, the look and wheel since the last take
+    (then cleared) and when that was (or when the first command went down after none was held);
+    the controller integrates with dt = now − since (capped at 50 ms), clamps pitch, sweeps its
+    sphere (`lince_world::collide`), sets the camera, drops its own follow when a command is held
+    and opens edit mode on a blocked start. Input for another canvas, or one not in 3D, is nothing.
+  - **Frames.** Input asks its output for a frame; `camera_input_active(view)` (a command held or a
+    look drag) keeps it composing (one condition in `continuous`), even when collision stops the
+    camera. Nothing runs per frame otherwise; a key costs one comparison.
+  - Tests: `camera3d_null` (W and D held then let go, with the take's times; D let go after Shift
+    went down; the arrow turns; an element taking the keyboard lets go and types its own W; a drag
+    on the 3D background looks, cleared by each take, and pans nothing; a wheel step and a pinch to
+    1.2 as +1 and −1 steps, nothing zoomed; a flat canvas pans and gives the controller nothing).
 
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 

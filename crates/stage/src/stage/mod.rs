@@ -1051,6 +1051,8 @@ impl<H: Host> Stage<H> {
                 let events = std::mem::take(&mut self.surfaces.captures.events);
                 ext.capture_events(self, &events);
             }
+            // Files the user chose by a gesture (DS-42): the extension takes them, if any.
+            ext.file_gestures(self);
             // Saved-scene batches that waited for room in the journal's queue (J-21).
             self.pump_batches();
             self.stats.worked();

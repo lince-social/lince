@@ -471,6 +471,13 @@ pub trait StageExtension<H: Host> {
     fn capture_events(&mut self, stage: &mut Stage<H>, events: &[CaptureEvent]) {
         let _ = (stage, events);
     }
+
+    /// The user chose files by a gesture no component can fake (`Stage::take_file_gestures`
+    /// holds them): mint off this thread and answer. Called after every turn of the loop (never
+    /// at rest); take what is there, usually nothing.
+    fn file_gestures(&mut self, stage: &mut Stage<H>) {
+        let _ = stage;
+    }
 }
 
 /// The extension of a Stage with no protocol front end ([`Stage::run`]): surface events go to

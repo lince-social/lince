@@ -753,6 +753,9 @@ impl<H: Host> StageExtension<H> for Programs {
                     self.stats.discarded += 1;
                     self.comp.discarded(SurfaceId(surface), CommitSerial(through));
                 }
+                // Render's new events (scan-out candidates) land before they are handled here.
+                #[allow(unreachable_patterns, reason = "render adds SurfaceEvent variants after this")]
+                _ => {}
             }
         }
         self.comp.flush();

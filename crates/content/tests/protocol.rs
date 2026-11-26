@@ -553,7 +553,7 @@ fn shell_events_modifier_keys_and_the_tracked_focus() {
         assert!(seen.iter().filter(|s| s.starts_with("focus")).count() >= 2, "the tracked read ran on the focus change: {seen:?}");
         assert!(seen.iter().any(|s| s.contains("Mode { edit: true }")), "{seen:?}");
         assert!(seen.iter().any(|s| s.contains("PopupDismissed { popup: 9 }")), "{seen:?}");
-        assert!(seen.iter().any(|s| s.contains("DeleteRequest { items: [4, 5] }")), "{seen:?}");
+        assert!(seen.iter().any(|s| s.contains("DeleteRequest { items: [4, 5], windows: [] }")), "{seen:?}");
     }
     // A popup against a control: the Stage gets the control's slot and box as its region has
     // them; a control with a tooltip asks the Stage for tooltip events.
@@ -893,7 +893,7 @@ fn the_selection_reaches_tools_and_a_stage_command_goes_out() {
     let heard: Rc<RefCell<Vec<Vec<u32>>>> = Rc::default();
     let h = heard.clone();
     d.w().on_shell(Rc::new(move |_w: &mut World, ev: &lince_content::world::ShellEvent| {
-        if let lince_content::world::ShellEvent::Selection { items } = ev {
+        if let lince_content::world::ShellEvent::Selection { items, .. } = ev {
             h.borrow_mut().push(items.clone());
         }
     }));
@@ -1089,4 +1089,33 @@ fn scroll_into_view_moves_every_container_that_holds_the_node() {
     // Step 5 stands at 200–240 in the inner list (100 tall); the inner list at 300–400 outside.
     assert_eq!(d.scroll_offset(1, si), Some(240.0 + 6.0 - 100.0), "the inner container shows step 5 and 6 px below it");
     assert_eq!(d.scroll_offset(1, so), Some(400.0 + 6.0 - 200.0), "the outer one shows the inner one");
+}
+
+/// Program windows travel with the selection and the delete request (stage DS-48), and a tool
+/// closes the confirmed ones with `World::close_windows`.
+#[test]
+fn windows_come_with_the_selection_and_are_closed_on_request() {
+    use lince_content::world::ShellEvent;
+    let mut d = double();
+    let heard: Rc<RefCell<Vec<(Vec<u32>, Vec<u32>)>>> = Rc::default();
+    let h = heard.clone();
+    let root = d.w().rt.root();
+    d.w().within(root, |w| {
+        w.on_shell(Rc::new(move |_: &mut World, ev: &ShellEvent| match ev {
+            ShellEvent::Selection { items, windows } | ShellEvent::DeleteRequest { items, windows } => h.borrow_mut().push((items.clone(), windows.clone())),
+            _ => {}
+        }))
+    });
+    d.send(UiEvent::Selection { items: vec![3], windows: vec![11, 12] });
+    d.send(UiEvent::DeleteRequest { items: vec![3], windows: vec![12] });
+    d.pump();
+    assert_eq!(*heard.borrow(), vec![(vec![3], vec![11, 12]), (vec![3], vec![12])]);
+    d.w().close_windows(vec![12]);
+    d.w().close_windows(Vec::new());
+    d.pump();
+    let closes: Vec<&Vec<u32>> = d.shell.iter().filter_map(|r| match r {
+        lince_wire::ShellRequest::CloseWindows { windows } => Some(windows),
+        _ => None,
+    }).collect();
+    assert_eq!(closes, vec![&vec![12]], "one request, none for no windows");
 }

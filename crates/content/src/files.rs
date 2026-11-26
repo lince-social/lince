@@ -5,7 +5,8 @@
 //! ([`World::set_file_picker`]) makes the picker element, an ordinary element of trusted built-in
 //! code; Content tells the Stage (`ShellRequest::FilePicker`), which keeps the picker above every
 //! other element and watches for the user's confirm gesture on it. The picker hands the chosen
-//! paths to the Stage ([`World::file_picked`]), the Program mints the grants, and the requester
+//! paths to the Stage ([`World::file_picked_with`], with the key only the installed opener holds),
+//! the Program mints the grants, and the requester
 //! hears [`ShellEvent::FileGranted`] — sources to fetch and save through, none naming a path — or
 //! [`ShellEvent::FileRefused`]. A picker closed without a choice ([`World::file_picker_closed`],
 //! or the element removed) refuses the request here with [`CANCELLED`]: the Stage sends nothing
@@ -126,15 +127,6 @@ impl World {
         s.picked = true;
         self.shell.push(ShellRequest::FilePicked { picker, paths });
         true
-    }
-
-    /// The choice without the key: kept only until the workspace tools' picker hands it over with
-    /// [`World::file_picked_with`] (the key from [`World::set_file_picker`]), then removed.
-    pub fn file_picked(&mut self, picker: ItemId, paths: Vec<PathBuf>) {
-        if let Some(s) = self.files.sessions.get_mut(&picker) {
-            s.picked = true;
-        }
-        self.shell.push(ShellRequest::FilePicked { picker, paths });
     }
 
     /// The picker element closed (done or cancelled): its session ends. Without a choice the

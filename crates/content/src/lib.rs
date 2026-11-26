@@ -49,7 +49,7 @@ pub mod vocab {
     pub use lince_wire::dynamics::{AreaId, AreaRules, Conflict, Decimal, GraphLayout, Immunity, PauseReason, QuantityOp, RecordSet, Rule};
     pub use lince_wire::dynamics::Pose;
     pub use lince_wire::screen::{command, layer, CameraOp, CoverRect, PopupSide, ScreenPin, Visible};
-    pub use lince_wire::{ItemId, Lod, Mods};
+    pub use lince_wire::{ItemId, Lod, Mods, WindowId};
     pub use lince_wire::files::{FileGrant, FileMode, FileScope};
     pub use lince_wire::drag::{DragActions, DragBytes, DragData, DropAt};
 }

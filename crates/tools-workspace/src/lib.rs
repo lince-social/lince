@@ -292,7 +292,7 @@ impl Workspace {
                     w.set(m.zooms, z);
                 }
             }
-            ShellEvent::DeleteRequest { items } => ws.ask_delete(w, items.clone()),
+            ShellEvent::DeleteRequest { items, .. } => ws.ask_delete(w, items.clone()),
             // The Stage tells: the pointer entered a control with a tooltip (its text and whether
             // it is anchored come with it), or it hid the one shown (stage DS-32).
             ShellEvent::Tooltip { node, on, text, anchored, .. } => {
@@ -304,7 +304,7 @@ impl Workspace {
                     (false, _) => tooltip::hidden(&st, *node),
                 }
             }
-            ShellEvent::Selection { items } => {
+            ShellEvent::Selection { items, .. } => {
                 let m = &ws.shared.model;
                 if w.with(m.selection, |s| s != items) {
                     w.set(m.selection, items.clone());

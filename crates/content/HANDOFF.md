@@ -69,8 +69,12 @@ library (`organ`); `Tools` installs them for the Program.
   the word path and Parley's; Markdown's strong, emphasis, headings and table heads. The Program
   must load Lato Bold, Italic and Bold Italic (asked of main); without them nothing changes.
 - **The picker's safety** (C-102): `set_file_picker` returns a `PickerKey`;
-  `file_picked_with(&key, ..)` is the keyed call (the unkeyed `file_picked` goes once Elements
-  passes the key); assistive clicks reach `Txn::access` from Content's core only (DS-47).
+  `file_picked_with(&key, ..)` is the only way to hand a choice over; assistive clicks reach
+  `Txn::access` from Content's core only (DS-47).
+- **Program windows in the selection** (C-103): `ShellEvent::Selection` / `DeleteRequest` carry
+  `windows`; `World::close_windows`.
+- **Builds nearest the centre, on the real Stage**: a burst of 45 cards is built from the view's
+  centre outwards (content `null_stage`).
 
 Round 5 figures (the measuring lock, fast profile, reference machine at rest — load 0.5–1.0,
 package 52–64 °C, CPU 0.4–1.4 GHz powersave idle — round-robin before/after, three runs each;
@@ -154,8 +158,7 @@ Measured (the measuring lock, reference machine, debug of the content crates unl
 Round 5: see the last commit's message; the HANDOFF is committed with it. Not built yet: the
 real-Stage nearest-centre test; `Tools::settings` for an editor showing a picked file; removing
 content at a drag-out's move end (`DragOutEnded` does not say whether the program took a copy or
-a move); removing the unkeyed `World::file_picked` once the workspace tools' picker uses
-`file_picked_with`; narrowing `World::shell` (pub: built-in code that depends on `lince-wire` —
+a move); narrowing `World::shell` (pub: built-in code that depends on `lince-wire` —
 the Program — can push any request; tool crates cannot name `ShellRequest`).
 
 Round 4: nothing uncommitted at the last commit.
@@ -294,13 +297,11 @@ files (2 ignored).
 
 ## Next steps, in order (after round 5, 2026-11-26; the owner's priority: interface speed first)
 
-1. **A real-Stage test that builds come nearest the view's centre first** (C-60 builds the
-   newest demands in the Stage's order; DS-22 makes it nearest first).
-2. The terminal's bold and italic cells in their faces: `CellTable::faces` holds four faces
+1. The terminal's bold and italic cells in their faces: `CellTable::faces` holds four faces
    but they are the regular face until set; `TextSys::styled_face` now finds them (C-101).
-3. The summary chunk's look; inline text boxes in the accessibility tree; the text tools;
+2. The summary chunk's look; inline text boxes in the accessibility tree; the text tools;
    compositions on the template path (about 1.2× a built-in).
-4. Smaller: the editor's picked file in `Tools::settings`; the Stage could ensure an item's text
+3. Smaller: the editor's picked file in `Tools::settings`; the Stage could ensure an item's text
    once per transaction instead of once per patched chunk (render's; told to main).
 
 The round-4 list follows for reference (items 1, 2 and 6 are done in round 5).

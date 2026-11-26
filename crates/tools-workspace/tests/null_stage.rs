@@ -223,7 +223,7 @@ fn the_toolbar_is_grabbed_between_its_controls_in_edit_mode_and_passes_presses_t
         c.w.within(root, |w| {
             w.on_shell(Rc::new(move |_: &mut World, ev: &ShellEvent| match ev {
                 ShellEvent::Mode { edit } => h.lock().unwrap().0.push(*edit),
-                ShellEvent::Selection { items } => h.lock().unwrap().1.push(items.clone()),
+                ShellEvent::Selection { items, .. } => h.lock().unwrap().1.push(items.clone()),
                 _ => {}
             }))
         });

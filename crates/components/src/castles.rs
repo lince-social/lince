@@ -98,7 +98,7 @@ impl Castles {
         let c2 = c.clone();
         w.within(root, |w| {
             w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| {
-                if let ShellEvent::Selection { items } = ev {
+                if let ShellEvent::Selection { items, .. } = ev {
                     w.set(c2.selection, items.clone());
                 }
             }))

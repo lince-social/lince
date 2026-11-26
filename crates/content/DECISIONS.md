@@ -728,6 +728,13 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   before its handler runs, to the turn's `Txn::access`, which nothing in `World` can reach: the
   Stage takes such a click on an open picker's PICK control as a confirm gesture.
 
+- **C-103 — Program windows in the selection** (stage DS-48; `main`'s request for Elements).
+  `ShellEvent::Selection` and `DeleteRequest` carry the program windows beside the items, as the
+  Stage sends them; `World::close_windows(windows)` closes the ones the user confirmed
+  (`ShellRequest::CloseWindows`; nothing is sent for none); `vocab::WindowId`. The unkeyed
+  `World::file_picked` is gone (Elements passes the key since 47137f1e): a choice reaches the
+  Stage only with the installed opener's key (C-102).
+
 ## Not built in this round
 
 Static template layout (C-11); Markdown blocks; the Summary chunk's colours from rules; release of a session's

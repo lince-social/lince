@@ -338,13 +338,15 @@ pub enum ShellEvent {
     Tooltip { item: ItemId, node: NodeIdx, bind_gen: u32, on: bool, by_keyboard: bool, text: Option<Arc<str>>, anchored: bool },
     /// Edit mode on or off.
     Mode { edit: bool },
-    /// Delete these items (the shared "delete the selection" command).
-    DeleteRequest { items: Vec<ItemId> },
+    /// Delete these items and close these program windows (the shared "delete the selection"
+    /// command; the windows go through [`World::close_windows`] once confirmed, stage DS-48).
+    DeleteRequest { items: Vec<ItemId>, windows: Vec<lince_wire::WindowId> },
     /// The zoom of the canvas a workspace shows (the corner controls' readout).
     CanvasZoom { workspace: u8, zoom: f64 },
-    /// The selection changed: its items in the order they were selected, empty when cleared
-    /// (for the edit panel; no element is told it is selected).
-    Selection { items: Vec<ItemId> },
+    /// The selection changed: its items in the order they were selected, and its program
+    /// windows, both empty when cleared (for the edit panel; no element is told it is selected;
+    /// a window that unmaps leaves it, stage DS-48).
+    Selection { items: Vec<ItemId>, windows: Vec<lince_wire::WindowId> },
     /// Files the user granted component `item` in the interface's picker
     /// ([`World::pick_file`]): the sources to fetch and save through, none naming a path.
     FileGranted { item: ItemId, grants: Vec<lince_wire::FileGrant> },
@@ -710,6 +712,15 @@ impl World {
     /// over the control, following it; `None` takes the dim away, a new target replaces the old.
     pub fn highlight(&mut self, target: Option<(ItemId, u32, [f32; 4])>) {
         self.shell.push(ShellRequest::Highlight { target });
+    }
+
+    /// Closes these program windows, as the user confirmed (the delete dialog's Delete for the
+    /// windows of `ShellEvent::DeleteRequest`): each program is asked to close and may ask to
+    /// save first; its window goes when it unmaps (stage DS-48).
+    pub fn close_windows(&mut self, windows: Vec<lince_wire::WindowId>) {
+        if !windows.is_empty() {
+            self.shell.push(ShellRequest::CloseWindows { windows });
+        }
     }
 
     /// Hides every tooltip shown, as a press does (stage DS-41): the one of the control under the

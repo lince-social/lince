@@ -21,6 +21,10 @@ use lince_stage::shell::placements::Pose;
 use lince_stage::stage::{AxisSource, PointerConstraint, ProgramCursor, ProgramEv, ProgramInput, Stage};
 use lince_stage::surfaces::{self, Attach, StageExtension, SurfaceEvent, TreeSurface};
 
+/// The Program's engine file grants, filled once the backend is open: only the glue turns a
+/// grant's source into a `file://` URI, on a drop the user makes onto a program (stage DS-43).
+pub type FileGrantsSlot = Arc<std::sync::OnceLock<engine::file_grants::FileGrants>>;
+
 /// A saved Program placement: app id, centre, size, persistent id.
 pub type SavedPlace = (String, [f64; 2], [f32; 2], lince_scene::Pid);
 
@@ -159,6 +163,13 @@ pub struct Programs {
     wake: (UnixStream, UnixStream),
     /// Serial of the Stage's keymap last given to the Compositor (0: none yet).
     keymap_serial: u64,
+    /// Toplevels that asked for fullscreen before their first configure (a game does it first
+    /// thing): they are configured fullscreen from the start.
+    fullscreen_first: HashSet<SurfaceId>,
+    /// Native content being dragged into programs (DS-43): what it offers, until the program it
+    /// was dropped on has it.
+    canvas_offer: Option<Arc<[lince_wire::DragData]>>,
+    file_grants: FileGrantsSlot,
     pub stats: ProgramStats,
 }
 
@@ -232,6 +243,60 @@ fn confine_region(region: Option<&comp::Region>, offset: [i32; 2], size: [i32; 2
     };
     // An empty list would read as "the whole window" to the Stage: the surface it is.
     if rects.is_empty() { vec![in_window(whole)] } else { rects }
+}
+
+/// Whether a program may be offered this kind of native content: bytes always; a file grant as
+/// its `file://` URI (a URI list or plain text) once the grants are known.
+fn canvas_offerable(d: &lince_wire::DragData, grants: bool) -> bool {
+    match d.data {
+        lince_wire::DragBytes::Bytes(_) => true,
+        lince_wire::DragBytes::Grant(_) => grants && (d.mime.eq_ignore_ascii_case("text/uri-list") || d.mime.starts_with("text/plain")),
+    }
+}
+
+/// What a program receives for `mime` of native content's offer (DS-43): the bytes, or for a file
+/// grant its `file://` URI, resolved inside the grant — a URI list for `text/uri-list`.
+fn canvas_bytes(offer: &[lince_wire::DragData], mime: &str, grants: Option<&engine::file_grants::FileGrants>) -> Option<Vec<u8>> {
+    let d = offer.iter().find(|d| &*d.mime == mime)?;
+    match &d.data {
+        lince_wire::DragBytes::Bytes(b) => Some(b.to_vec()),
+        lince_wire::DragBytes::Grant(source) => {
+            let uri = grant_uri(grants?, source)?;
+            Some(if mime.eq_ignore_ascii_case("text/uri-list") { format!("{uri}\r\n") } else { uri }.into_bytes())
+        }
+    }
+}
+
+/// A grant's source (`file:<token>[/<path>]`) as a `file://` URI: the granted file, or a path
+/// inside the granted folder made only of named components and still inside it once resolved.
+fn grant_uri(grants: &engine::file_grants::FileGrants, source: &str) -> Option<String> {
+    use engine::file_grants::{GrantToken, Scope};
+    let rest = source.strip_prefix("file:")?;
+    let (token, inner) = rest.split_once('/').unwrap_or((rest, ""));
+    let grant = grants.grant(GrantToken::parse(token)?)?;
+    let path = if inner.is_empty() {
+        grant.path
+    } else {
+        let rel = std::path::Path::new(inner);
+        if !matches!(grant.scope, Scope::Folder) || !rel.components().all(|c| matches!(c, std::path::Component::Normal(_))) {
+            return None;
+        }
+        let p = grant.path.join(rel).canonicalize().ok()?;
+        if !p.starts_with(&grant.path) {
+            return None;
+        }
+        p
+    };
+    use std::os::unix::ffi::OsStrExt;
+    let mut uri = String::from("file://");
+    for &b in path.as_os_str().as_bytes() {
+        if b.is_ascii_alphanumeric() || b"/-._~".contains(&b) {
+            uri.push(char::from(b));
+        } else {
+            uri.push_str(&format!("%{b:02X}"));
+        }
+    }
+    Some(uri)
 }
 
 /// The Compositor's buffer transform as the Stage's (both numbered as `wl_output.transform`).
@@ -324,12 +389,18 @@ impl Programs {
         }
         let wake = UnixStream::pair().map_err(|e| format!("the drop wake-up: {e}"))?;
         wake.0.set_nonblocking(true).map_err(|e| format!("the drop wake-up: {e}"))?;
-        Ok(Programs { comp: c, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), by_stage: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, stats })
+        Ok(Programs { comp: c, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), by_stage: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, fullscreen_first: HashSet::new(), canvas_offer: None, file_grants: FileGrantsSlot::default(), stats })
     }
 
     /// The X display programs use (`DISPLAY=:N`), when Xwayland was started.
     pub fn x_display(&self) -> Option<u32> {
         self.stats.x_display
+    }
+
+    /// Where the Program puts its engine's file grants once the backend is open: a dropped
+    /// file's grant becomes a `file://` URI only on a drop onto a program.
+    pub fn file_grants(&self) -> FileGrantsSlot {
+        Arc::clone(&self.file_grants)
     }
 
     /// The socket programs connect to (the value for `WAYLAND_DISPLAY`).
@@ -514,6 +585,12 @@ impl Programs {
             [(o.width as f32 / s).round() as i32, (o.height as f32 / s).round() as i32]
         });
         let Some(w) = self.windows.get_mut(&surface) else {
+            // Asked before the first configure: kept for it.
+            if on {
+                self.fullscreen_first.insert(surface);
+            } else {
+                self.fullscreen_first.remove(&surface);
+            }
             return;
         };
         w.fullscreen = if on { output } else { None };
@@ -604,12 +681,18 @@ impl Programs {
                         self.places.take(app_id.as_deref())
                     }
                 };
-                let fullscreen = self.windows.get(&surface).and_then(|w| w.fullscreen);
+                let first = self.fullscreen_first.remove(&surface).then(|| {
+                    stage.output_descs().first().map(|o| {
+                        let s = o.scale.max(1e-3);
+                        [(o.width as f32 / s).round() as i32, (o.height as f32 / s).round() as i32]
+                    })
+                });
+                let fullscreen = self.windows.get(&surface).and_then(|w| w.fullscreen).or(first.flatten());
                 let size = fullscreen.unwrap_or([place.1[0].round() as i32, place.1[1].round() as i32]);
                 self.comp.set_surface_outputs(surface, &self.outputs);
                 let cfg = comp::ToplevelConfigure { size: Some(size), states: comp::ToplevelStates { activated: true, fullscreen: fullscreen.is_some(), ..Default::default() }, bounds: self.outputs.first().and_then(|o| self.comp.usable_area(*o)).map(|r| [r.w, r.h]), ..Default::default() };
                 let _ = self.comp.configure_toplevel(surface, &cfg);
-                self.windows.entry(surface).or_insert(Window { stage: None, place, geometry: None, entries: Vec::new(), fullscreen: None, constrained: None });
+                self.windows.entry(surface).or_insert(Window { stage: None, place, geometry: None, entries: Vec::new(), fullscreen, constrained: None });
             }
             Event::Mapped { surface, role: comp::Role::Toplevel } => {
                 let entries = self.comp.window_tree(surface);
@@ -621,6 +704,13 @@ impl Programs {
                     self.stats.mapped += u64::from(w.stage.is_some());
                     if let Some(id) = w.stage {
                         self.by_stage.insert(id, surface);
+                        // A window fullscreen from the start fills the output at once.
+                        if w.fullscreen.is_some()
+                            && let Some(row) = stage.window_row(id)
+                        {
+                            stage.fill_row(row, Some(lince_wire::screen::CoverRect::Output));
+                            stage.set_window_layer(id, FULLSCREEN_LAYER);
+                        }
                     }
                     // A saved place: the user's changes to the window are saved to it (J-21).
                     if let (Some(id), Some(pid)) = (w.stage, w.place.2) {
@@ -684,6 +774,17 @@ impl Programs {
             // However the drag ended (dropped, cancelled, its source gone), the mode ends.
             Event::DragEnded { .. } => stage.set_program_drag(false),
             Event::CanvasDrop { mime_type, .. } => self.read_drop(mime_type),
+            // The program native content was dropped on asks for it: a worker writes it, the Stage
+            // thread never waits on a program's pipe.
+            Event::CanvasDragSend { mime_type, fd } => {
+                if let Some(bytes) = self.canvas_offer.as_deref().and_then(|o| canvas_bytes(o, &mime_type, self.file_grants.get())) {
+                    let _ = std::thread::Builder::new().name("drag-write".into()).spawn(move || {
+                        let mut f = std::fs::File::from(fd);
+                        let _ = f.write_all(&bytes);
+                    });
+                }
+            }
+            Event::CanvasDragFinished { .. } => self.canvas_offer = None,
             Event::CaptureSessionStarted { .. } => self.stats.capture_sessions += 1,
             Event::CaptureRefused { .. } => self.stats.captures_refused += 1,
             Event::CaptureFrame(f) => self.capture(stage, f),
@@ -763,6 +864,19 @@ impl<H: Host> StageExtension<H> for Programs {
                 }
                 ProgramEv::DragCancel { .. } => {
                     self.comp.cancel_drag();
+                    continue;
+                }
+                // Native content dragged out of the canvas (DS-43): the Compositor offers it to the
+                // program under the pointer; refused (a drag already runs, locked), the mode ends.
+                ProgramEv::CanvasDrag { offer, actions, .. } => {
+                    let grants = self.file_grants.get().is_some();
+                    let mimes: Vec<String> = offer.iter().filter(|d| canvas_offerable(d, grants)).map(|d| d.mime.to_string()).collect();
+                    let acts: Vec<comp::DropAction> = [(actions.copy, comp::DropAction::Copy), (actions.move_, comp::DropAction::Move)].into_iter().filter(|(on, _)| *on).map(|(_, a)| a).collect();
+                    if self.comp.start_canvas_drag(mimes, &acts, None) {
+                        self.canvas_offer = Some(Arc::clone(offer));
+                    } else {
+                        stage.set_program_drag(false);
+                    }
                     continue;
                 }
                 _ => {}
@@ -939,6 +1053,36 @@ mod tests {
         assert_eq!(root_point([100.0, 50.0], Some(comp::Rect::new(26, 23, 900, 600))), [126.0, 73.0]);
         assert_eq!(root_point([100.0, 50.0], None), [100.0, 50.0]);
         assert_eq!(root_point([100.0, 50.0], Some(comp::Rect::new(26, 23, 0, 0))), [100.0, 50.0], "an empty frame is no frame");
+    }
+
+    #[test]
+    fn native_content_offers_its_bytes_and_a_granted_files_uri() {
+        use engine::file_grants::{FileGrants, Mode, Origin, Scope};
+        let dir = tempfile::tempdir().expect("a folder");
+        let file = dir.path().join("a note.md");
+        std::fs::write(&file, b"# hi").expect("a file");
+        std::fs::create_dir(dir.path().join("sub")).expect("a sub-folder");
+        std::fs::write(dir.path().join("sub/b.txt"), b"b").expect("a file");
+        let grants = FileGrants::with_data_folder(dir.path().join("data"));
+        let file_token = grants.mint(&file, Mode::Read, Scope::File, Origin::Dropped, false).expect("a file grant");
+        let folder_token = grants.mint(dir.path(), Mode::Read, Scope::Folder, Origin::Dropped, false).expect("a folder grant");
+        let canonical = file.canonicalize().expect("canonical");
+        let offer = [
+            lince_wire::DragData { mime: "text/plain;charset=utf-8".into(), data: lince_wire::DragBytes::Bytes(Arc::from(&b"a card's text"[..])) },
+            lince_wire::DragData { mime: "text/uri-list".into(), data: lince_wire::DragBytes::Grant(file_token.source("").into()) },
+        ];
+        // A card's text: its bytes.
+        assert_eq!(canvas_bytes(&offer, "text/plain;charset=utf-8", None).as_deref(), Some(&b"a card's text"[..]));
+        // A granted file: its file:// URI, as a URI list, only once the grants are known.
+        let uri = canvas_bytes(&offer, "text/uri-list", Some(&grants)).expect("the file's URI");
+        assert_eq!(String::from_utf8(uri).expect("text"), format!("file://{}\r\n", canonical.display().to_string().replace(' ', "%20")));
+        assert_eq!(canvas_bytes(&offer, "text/uri-list", None), None, "no grants, no URI");
+        assert!(canvas_offerable(&offer[1], true) && !canvas_offerable(&offer[1], false));
+        // A path inside a granted folder, and nothing outside it.
+        assert!(grant_uri(&grants, &folder_token.source("sub/b.txt")).is_some_and(|u| u.ends_with("/sub/b.txt")));
+        assert_eq!(grant_uri(&grants, &folder_token.source("../x")), None);
+        assert_eq!(grant_uri(&grants, &file_token.source("sub/b.txt")), None, "a file grant has no inside");
+        assert_eq!(grant_uri(&grants, "file:00000000000000000000000000000000"), None, "an unknown token");
     }
 
     #[test]

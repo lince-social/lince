@@ -59,18 +59,22 @@ pub(super) use flat::flat_prims;
 /// lights per object).
 pub const SPATIAL_TIERS: [(f32, f32, f32, u32, u32); 5] = [(1.00, 1.00, 0.5, 4, 4), (0.85, 0.80, 0.5, 1, 4), (0.70, 0.60, 0.5, 1, 3), (0.60, 0.45, 0.35, 1, 2), (0.50, 0.30, 0.35, 0, 2)];
 
-/// Unit costs of `04` §5, in ns per unit: U10 triangles (150,000 per ms), U9 lit world fragments
-/// (0.7 Gpx/s with one shadow tap, 0.5 with four), U5 blits (2.5 Gpx/s), U11 splats (vertex
-/// 125,000 per ms; fragments 2.5 G/s into a half-size target).
-const NS_PER_TRIANGLE: f64 = 1.0e6 / 150_000.0;
-const NS_PER_FRAGMENT_1TAP: f64 = 1.0 / 0.7;
-const NS_PER_FRAGMENT_4TAP: f64 = 1.0 / 0.5;
+/// Unit costs in ns per unit, calibrated on this GPU (Iris Xe, DW-21: a fit of 6,505 H2 flight
+/// frames' copies-and-world GPU time against the governor's terms; `04` §5's design values in
+/// brackets): world triangles 43,700 per ms [150,000], lit fragments 3.0 Gpx/s with four shadow
+/// taps [0.5] and 7.5 with one [0.7], splats 49,800 per ms [125,000] and their fragments 8.7 G/s
+/// [2.5], shadow casters (depth only) 256,000 triangles per ms [the colour pass's 150,000] and
+/// 3.8 Gtexel/s [an estimate of 10], a world frame's fixed part 0.76 ms [none]. The output pass
+/// keeps U5's 2.5 Gpx/s, which its measured 0.87 ms at 1080p confirms. κ corrects what drifts.
+const NS_PER_TRIANGLE: f64 = 22.9;
+const NS_PER_FRAGMENT_1TAP: f64 = 0.134;
+const NS_PER_FRAGMENT_4TAP: f64 = 0.335;
 const NS_PER_BLIT_PX: f64 = 1.0 / 2.5;
-const NS_PER_SPLAT: f64 = 1.0e6 / 125_000.0;
-const NS_PER_SPLAT_FRAGMENT: f64 = 1.0 / 2.5;
-/// A shadow map's depth-only fill per texel (an estimate four times U9's colour rate; kappa
-/// corrects it).
-const NS_PER_SHADOW_TEXEL: f64 = 0.1;
+const NS_PER_SPLAT: f64 = 20.1;
+const NS_PER_SPLAT_FRAGMENT: f64 = 0.115;
+const NS_PER_CASTER_TRIANGLE: f64 = 3.9;
+const NS_PER_SHADOW_TEXEL: f64 = 0.263;
+const NS_PER_WORLD_FRAME: f64 = 760_000.0;
 /// A camera unchanged for this long is at rest (C6.4, C9.3).
 const REST_NS: Ns = 150_000_000;
 
@@ -124,7 +128,7 @@ impl SpatialGovernor {
         let s2 = (s * s) as f64;
         let o2 = ((s * over_scale) * (s * over_scale)) as f64;
         let (n, fragments) = splats[tier];
-        self.kappa * (triangles[tier] as f64 * NS_PER_TRIANGLE + view_px * s2 * overdraw * fill + n * NS_PER_SPLAT + fragments * o2 * NS_PER_SPLAT_FRAGMENT + view_px * NS_PER_BLIT_PX)
+        self.kappa * (NS_PER_WORLD_FRAME + triangles[tier] as f64 * NS_PER_TRIANGLE + view_px * s2 * overdraw * fill + n * NS_PER_SPLAT + fragments * o2 * NS_PER_SPLAT_FRAGMENT + view_px * NS_PER_BLIT_PX)
     }
 
     /// The best tier whose prediction, with `extra` ns of its own (the shadow maps it would draw,
@@ -1143,7 +1147,7 @@ impl<H: Host> Stage<H> {
             for p in &stale {
                 if let Some(out) = scene.shadow_culled.get_mut(p.layer as usize) {
                     cull::cull(&scene.world, &scene.meshes, &p.list, cull::Purpose::Shadow, &mut scene.scratch, out);
-                    shadow_ns += out.triangles[0] as f64 * NS_PER_TRIANGLE + (p.size as f64).powi(2) * NS_PER_SHADOW_TEXEL;
+                    shadow_ns += out.triangles[0] as f64 * NS_PER_CASTER_TRIANGLE + (p.size as f64).powi(2) * NS_PER_SHADOW_TEXEL;
                     caster_triangles += out.triangles[0] as f64;
                     map_texels += (p.size as f64).powi(2);
                 }
@@ -1980,11 +1984,14 @@ mod tests {
     #[test]
     fn a_shadow_maps_cost_counts_in_the_tier_chosen() {
         let g = SpatialGovernor::new(16_666_667);
-        let (px, none, tris) = (1920.0 * 1080.0, [(0.0, 0.0); 5], [400_000u64; 5]);
-        // 400,000 triangles and a full-resolution lit layer: about 7.7 ms at tier 0, inside 10.
+        let (px, none) = (1920.0 * 1080.0, [(0.0, 0.0); 5]);
+        // Detail falling with the tier, as a world list's levels do; tier 0 at 80 % of the target.
+        let fixed = g.predict(0, &[0; 5], px, 1.0, &none);
+        let t0 = ((0.8 * g.target_ns - fixed) / NS_PER_TRIANGLE) as u64;
+        let tris = [t0, t0 * 6 / 10, t0 * 4 / 10, t0 * 3 / 10, t0 / 5];
         assert_eq!(g.choose(&tris, px, 1.0, &none, &[0.0; 5], false), 0);
-        // A 1,024² map with 600,000 caster triangles: 4.1 ms more in tiers 0–3.
-        let map = 600_000.0 * NS_PER_TRIANGLE + 1024.0f64.powi(2) * NS_PER_SHADOW_TEXEL;
+        // A map worth 30 % of the target: tier 0 no longer fits, tier 1 does.
+        let map = 0.3 * g.target_ns;
         let with = SPATIAL_TIERS.map(|t| if t.3 > 0 { map } else { 0.0 });
         assert_eq!(g.choose(&tris, px, 1.0, &none, &with, false), 1, "tier 0 with the map is over the target");
         // A map too heavy for any tier that samples it: tier 4, uncharged.
@@ -2005,11 +2012,13 @@ mod tests {
             let want = 150_000.0 * NS_PER_SPLAT + 3.0e6 * ((s * os) as f64).powi(2) * NS_PER_SPLAT_FRAGMENT;
             assert!((extra - want).abs() < 1e-6 * want, "tier {t}: {extra} vs {want}");
         }
-        // A heavy cloud pushes the choice down a tier before anything is recorded (`04d` §2.2).
+        // A heavy cloud pushes the choice down before anything is recorded (`04d` §2.2): its cut at
+        // each tier's budget, what the tier-0 cut alone would cost taking 70 % of the target.
         let px = 1920.0 * 1080.0;
         let light = g.choose(&[50_000; 5], px, 1.0, &none, &[0.0; 5], false);
-        // 60 M fragments at tier 0's resolution: 6 ms in a half-size `over`, 4.3 ms at tier 1's.
-        let heavy = g.choose(&[50_000; 5], px, 1.0, &[(200_000.0, 6.0e7); 5], &[0.0; 5], false);
-        assert_eq!((light, heavy), (0, 1));
+        let n0 = 0.7 * g.target_ns / NS_PER_SPLAT;
+        let heavy: SplatLoad = SPATIAL_TIERS.map(|t| (n0 * t.1 as f64, 20.0 * n0 * t.1 as f64));
+        let pushed = g.choose(&[50_000; 5], px, 1.0, &heavy, &[0.0; 5], false);
+        assert!(light == 0 && pushed > 0 && pushed < 4, "{light} {pushed}");
     }
 }

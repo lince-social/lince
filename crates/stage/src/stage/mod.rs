@@ -1380,6 +1380,8 @@ impl<H: Host> Stage<H> {
         it.size_serial += 1;
         let size_serial = it.size_serial;
         self.links.ui_tx.send(UiEvent::Configure { item, size_serial, size, px_per_logical: 1.0 });
+        // A selected item's outline is re-encoded at its new size (DS-49).
+        self.selected_resized(row);
     }
 
     fn on_ctl(&mut self) {
@@ -1521,6 +1523,7 @@ impl<H: Host> Stage<H> {
             prims,
             centre: v.camera.centre,
             zoom: v.camera.zoom,
+            marks: self.shell.workspaces.get(v.workspace as usize).map(|w| w.marks_src.clone()).unwrap_or_default(),
         }
     }
 

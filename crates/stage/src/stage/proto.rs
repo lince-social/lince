@@ -32,6 +32,9 @@ pub struct ViewProbe {
     pub prims: Vec<lince_wire::Prim>,
     pub centre: [f64; 2],
     pub zoom: f64,
+    /// What the marks stream of the view's workspace shows (DS-49): the outlined rows and the
+    /// live rectangle.
+    pub marks: crate::shell::MarksSrc,
 }
 
 /// Driver → Stage: the surface API of [`crate::surfaces`], for tests and synthetic producers

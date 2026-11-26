@@ -1495,6 +1495,25 @@ differently from what it says; **interim** something that stands in until a late
   click is in `Selection` and `DeleteRequest`, `CloseWindows` asks its program, its unmap clears
   it from the selection, a window that is gone is not asked again).
 
+- **DS-49 — The shell keeps the source of the marks stream: the selection's outlines and the live
+  rectangle** (`05al` §2, §4; the split agreed through the coordinator: the shell owns
+  `Workspace::marks_src`, render encodes it and culls by it). Each workspace's `MarksSrc` holds
+  its selected rows in the order selected (`outlines`) and, while one is drawn, the live rectangle
+  in its world units (`rect`). The shell sets `marks.dirty` when the selection changes, when a
+  selected row is resized, and when the rectangle moves or ends.
+  - **Damage.** Every change of the selection goes through `set_selected`, which damages the box
+    of each row that gained or lost its outline (the outline lies inside the box). A resize of a
+    selected row damages its box already. The rectangle damages four strips, 2 device px either
+    side of its old and new edges, at the top rank.
+  - **Colour.** The accent colour is `select::OUTLINE_COLOUR`.
+  - **Render's part.** `encode_streams` writes one hairline outline prim per row, through the
+    row's placement record (1 device px at any zoom, inside its box), skipping hidden rows, and one
+    for the rectangle; the cull uses the rows' boxes and the rectangle. Until then nothing is
+    drawn: the marks stream stays empty.
+  - `ViewProbe::marks` shows the source to tests. Test: `select_null` (a `Ctrl` + right click
+    outlines its card; a live rectangle is drawn while it moves, with both cards outlined, and is
+    gone at the release; `Escape` clears both).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

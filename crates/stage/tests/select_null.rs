@@ -510,3 +510,47 @@ fn a_selected_program_window_is_listed_closed_on_request_and_forgotten_when_it_u
     assert!(!stage.status.program_input.lock().expect("input").iter().any(|i| matches!(i.ev, ProgramEv::Close { .. })));
     stage.stop().expect("clean stop");
 }
+
+#[test]
+fn the_marks_stream_outlines_the_selection_and_the_live_rectangle() {
+    let (mut stage, mut content, [a, b, _toolbar], _rx) = start();
+    let marks = |stage: &mut StageHandle| {
+        barrier_only(stage);
+        stage.probe(0).expect("view 0").marks
+    };
+    assert_eq!(marks(&mut stage), Default::default(), "nothing selected, nothing drawn");
+    // `Ctrl` + right click on A: A (row 0) is outlined.
+    stage.send(StageCtl::Modifiers { mods: Mods(Mods::CTRL) });
+    click(&mut stage, button::RIGHT, [250.0, 240.0]);
+    assert_eq!(selection(&mut content), vec![a]);
+    assert_eq!(marks(&mut stage).outlines, vec![0]);
+    // A live rectangle over both cards: drawn while it moves, both outlined; gone at the release.
+    stage.send(StageCtl::Pointer { output: 0, pos: [100.0, 150.0], kind: PointerCtl::Press { button: button::RIGHT } });
+    stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 330.0], kind: PointerCtl::Motion });
+    let during = marks(&mut stage);
+    assert_eq!(during.rect, Some([-300.0, -90.0, 300.0, 90.0]), "the rectangle in world units");
+    let mut rows = during.outlines.clone();
+    rows.sort_unstable();
+    assert_eq!(rows, vec![0, 1]);
+    stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 330.0], kind: PointerCtl::Release { button: button::RIGHT } });
+    stage.send(StageCtl::Modifiers { mods: Mods(0) });
+    let mut got = selection(&mut content);
+    got.sort_unstable();
+    let mut want = vec![a, b];
+    want.sort_unstable();
+    assert_eq!(got, want);
+    let after = marks(&mut stage);
+    assert_eq!((after.rect, after.outlines.len()), (None, 2), "the rectangle goes, the outlines stay");
+    // `Escape` clears the selection and its outlines.
+    key(&mut stage, KEY_ESC);
+    assert_eq!(selection(&mut content), Vec::<ItemId>::new());
+    assert_eq!(marks(&mut stage), Default::default());
+    stage.stop().expect("clean stop");
+}
+
+/// Waits until the Stage has handled everything sent on its control ring before.
+fn barrier_only(stage: &mut StageHandle) {
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::HitProbe { item: 0, reply: tx });
+    rx.recv_timeout(PATIENCE).expect("the Stage answers");
+}

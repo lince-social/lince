@@ -69,6 +69,20 @@ impl Default for Background {
     }
 }
 
+/// What the Stage marks on a workspace (`05al` §2, §4; DS-49): a 1 px outline in the accent colour
+/// ([`crate::shell::select::OUTLINE_COLOUR`]) around each selected row of the workspace, drawn
+/// through the row's placement record so it follows the row with nothing re-encoded, and around
+/// the live rectangle while one is drawn. The shell keeps it and sets `marks.dirty` when the
+/// selection changes, a selected row is resized, or the rectangle moves; the damage of a change is
+/// the shell's too (a row's box, the rectangle's border).
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct MarksSrc {
+    /// The selected rows of this workspace, in the order selected.
+    pub outlines: Vec<Row>,
+    /// The live rectangle, world units of this workspace (x0, y0, x1, y1).
+    pub rect: Option<[f64; 4]>,
+}
+
 /// A workspace: a stacking order over some rows of the placement table, plus its streams.
 #[derive(Debug, Default)]
 pub struct Workspace {
@@ -87,6 +101,9 @@ pub struct Workspace {
     pub proxies: Stream,
     pub edge_stream: Stream,
     pub marks: Stream,
+    /// What the marks stream shows (`05al` §2, DS-49): render's `encode_streams` writes `marks`
+    /// from it when `marks.dirty` is set, and its cull reads it.
+    pub(crate) marks_src: MarksSrc,
     pub dynamics: DynState,
     pub background: Background,
     /// Views currently looking at it.

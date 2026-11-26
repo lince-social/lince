@@ -1414,12 +1414,39 @@ impl<H: Host> Stage<H> {
             .collect()
     }
 
+    /// Damage over the border of world rectangle `r` of workspace `ws`, in every view of it: four
+    /// strips 2 device px either side of each edge, above everything in the workspace.
+    pub(crate) fn damage_world_border(&mut self, ws: u8, r: [f64; 4]) {
+        let Some(w) = self.shell.workspaces.get(ws as usize) else {
+            return;
+        };
+        for &v in &w.shown_by {
+            let view = &self.shell.views[v as usize];
+            let d = view.device_rect(&crate::geom::DRect { x0: r[0], y0: r[1], x1: r[2], y1: r[3] }, 0);
+            let m = 2;
+            let strips = [
+                crate::geom::IRect { x0: d.x0 - m, y0: d.y0 - m, x1: d.x1 + m, y1: d.y0 + m },
+                crate::geom::IRect { x0: d.x0 - m, y0: d.y1 - m, x1: d.x1 + m, y1: d.y1 + m },
+                crate::geom::IRect { x0: d.x0 - m, y0: d.y0 - m, x1: d.x0 + m, y1: d.y1 + m },
+                crate::geom::IRect { x0: d.x1 - m, y0: d.y0 - m, x1: d.x1 + m, y1: d.y1 + m },
+            ];
+            let o = view.output as usize;
+            let target = view.target;
+            let out = &mut self.outputs[o];
+            for s in strips {
+                out.damage.add(s.intersect(&target), u32::MAX);
+            }
+            out.dirty = true;
+        }
+    }
+
     /// A live rectangle interrupted (`Escape`, the pointer or the keyboard leaving): the selection
     /// it replaced comes back, and the rectangle's grab ends.
     pub(crate) fn cancel_live_rect(&mut self) {
         if let Some(before) = self.seat.select_before.take() {
-            self.seat.selection.set(&before);
-            if matches!(self.seat.grab, Grab::Select { .. }) {
+            self.set_selected(&before);
+            if let Grab::Select { view, .. } = self.seat.grab {
+                self.set_live_rect(view, None);
                 self.seat.grab = Grab::None;
             }
         }
@@ -1668,7 +1695,9 @@ impl<H: Host> Stage<H> {
                     let now = self.view_point(view, pos);
                     let rect = [start[0].min(now[0]), start[1].min(now[1]), start[0].max(now[0]), start[1].max(now[1])];
                     let rows = self.rows_inside(view, rect);
-                    self.seat.selection.set(&rows);
+                    self.set_selected(&rows);
+                    // Drawn by the marks stream (DS-49).
+                    self.set_live_rect(view, Some(rect));
                 }
             }
             Grab::Value { item, node, bind_gen, button, track, rect, space, last } => {
@@ -1933,9 +1962,10 @@ impl<H: Host> Stage<H> {
                     self.placement_changed_by_user(row, true);
                 }
             }
-            Grab::Select { row, .. } => {
+            Grab::Select { row, view, .. } => {
                 // The live rectangle's end: Content hears the selection once (`05al` §4). A click
                 // selects what was under the press, or clears the selection over the background.
+                self.set_live_rect(view, None);
                 if let Some(before) = self.seat.select_before.take() {
                     if before != self.seat.selection.rows() {
                         self.selection_changed();
@@ -2213,6 +2243,7 @@ impl<H: Host> Stage<H> {
                 self.tables.roots.write(row, self.shell.placements.root(row));
                 let ws = self.shell.placements.workspace[row as usize];
                 self.shell.mark_placements_changed(ws);
+                self.selected_resized(row);
                 // A row with no content is drawn by its workspace's proxy stream, which carries
                 // its size (the tutorial's dim, DS-41).
                 if self.shell.placements.content[row as usize] == ContentRef::None

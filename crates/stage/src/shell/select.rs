@@ -32,6 +32,11 @@ use lince_wire::{ItemId, Keysym, Mods, UiEvent, WindowId, button};
 /// Device px a press may travel and still be a click (`02e` §10.2).
 pub const CLICK_PX: f64 = 4.0;
 
+/// The accent colour of the selection's outlines and of the live rectangle (`05al` §1): opaque
+/// blue, premultiplied RGBA8 as the wire writes it (R in the least significant byte).
+#[allow(dead_code, reason = "read by render's encode of the marks stream (DS-49)")]
+pub const OUTLINE_COLOUR: u32 = 0xFFFF_9A4C;
+
 /// The selected rows, in the order selected, with a bit per row.
 #[derive(Debug, Default)]
 pub struct Selection {
@@ -79,11 +84,6 @@ impl Selection {
         }
         self.rows = new;
         true
-    }
-
-    /// Empties the selection. Returns whether it changed.
-    pub fn clear(&mut self) -> bool {
-        self.set(&[])
     }
 
     /// A row that went away leaves the selection. Returns whether it was in it.
@@ -138,22 +138,93 @@ impl<H: Host> Stage<H> {
         if !rows.is_empty() {
             self.set_focus(Target::None, false);
         }
-        if self.seat.selection.set(rows) {
+        if self.set_selected(rows) {
             self.selection_changed();
         }
     }
 
     /// Clears the selection; Content hears it.
     pub(crate) fn clear_selection(&mut self) {
-        if self.seat.selection.clear() {
+        if self.set_selected(&[]) {
             self.selection_changed();
         }
     }
 
     /// A row that went away leaves the selection.
     pub(crate) fn unselect_row(&mut self, row: Row) {
-        if self.seat.selection.remove(row) {
+        if self.seat.selection.contains(row) {
+            let old = self.seat.selection.rows().to_vec();
+            self.seat.selection.remove(row);
+            self.outlines_changed(&old);
             self.selection_changed();
+        }
+    }
+
+    /// Replaces the selection with `rows`, silently (Content is told by the caller, or once at the
+    /// end of a live rectangle); the outlines follow. Returns whether it changed.
+    pub(crate) fn set_selected(&mut self, rows: &[Row]) -> bool {
+        let old = self.seat.selection.rows().to_vec();
+        if !self.seat.selection.set(rows) {
+            return false;
+        }
+        self.outlines_changed(&old);
+        true
+    }
+
+    /// The selection changed from `old` (DS-49): each workspace a changed row belongs to outlines
+    /// its selected rows anew (`MarksSrc::outlines`, its marks stream to re-encode), and each
+    /// changed row's box is damaged (its outline lies inside it). O(changed + selection).
+    fn outlines_changed(&mut self, old: &[Row]) {
+        let mut changed: Vec<Row> = old.iter().copied().filter(|&r| !self.seat.selection.contains(r)).collect();
+        changed.extend(self.seat.selection.rows().iter().copied().filter(|r| !old.contains(r)));
+        let mut spaces: Vec<u8> = Vec::new();
+        for &row in &changed {
+            let Some(&ws) = self.shell.placements.workspace.get(row as usize) else {
+                continue;
+            };
+            if !spaces.contains(&ws) {
+                spaces.push(ws);
+            }
+            let h = self.shell.placements.half_ext[row as usize];
+            self.damage_row(row, &crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]));
+        }
+        for ws in spaces {
+            let pl = &self.shell.placements;
+            let rows: Vec<Row> = self.seat.selection.rows().iter().copied().filter(|&r| pl.workspace.get(r as usize) == Some(&ws)).collect();
+            if let Some(w) = self.shell.workspaces.get_mut(ws as usize) {
+                w.marks_src.outlines = rows;
+                w.marks.dirty = true;
+            }
+        }
+    }
+
+    /// A selected row changed size: its outline is re-encoded (DS-49).
+    pub(crate) fn selected_resized(&mut self, row: Row) {
+        if self.seat.selection.contains(row)
+            && let Some(&ws) = self.shell.placements.workspace.get(row as usize)
+            && let Some(w) = self.shell.workspaces.get_mut(ws as usize)
+        {
+            w.marks.dirty = true;
+        }
+    }
+
+    /// The live rectangle of view `view`'s workspace is `rect` (world x0, y0, x1, y1), or gone
+    /// (DS-49): the marks stream re-encodes it, and the border it left and the one it has are
+    /// damaged.
+    pub(crate) fn set_live_rect(&mut self, view: u32, rect: Option<[f64; 4]>) {
+        let Some(ws) = self.shell.views.get(view as usize).map(|v| v.workspace) else {
+            return;
+        };
+        let Some(w) = self.shell.workspaces.get_mut(ws as usize) else {
+            return;
+        };
+        let was = std::mem::replace(&mut w.marks_src.rect, rect);
+        if was == rect {
+            return;
+        }
+        w.marks.dirty = true;
+        for r in [was, rect].into_iter().flatten() {
+            self.damage_world_border(ws, r);
         }
     }
 
@@ -275,7 +346,7 @@ mod tests {
         assert!(!s.remove(5));
         assert_eq!(s.rows(), &[6]);
         assert!(!s.contains(5));
-        assert!(s.clear());
-        assert!(s.is_empty() && !s.clear());
+        assert!(s.set(&[]));
+        assert!(s.is_empty() && !s.set(&[]));
     }
 }

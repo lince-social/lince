@@ -129,7 +129,7 @@ fn cursor_shapes_and_cursor_surfaces_are_reported() {
     let device = c.state.g.cursor_shape.as_ref().expect("cursor shape").get_pointer(&ptr, &c.qh, ());
     device.set_shape(enter_serial, wp_cursor_shape_device_v1::Shape::Text);
     h.roundtrip(&mut [&mut c]);
-    assert!(h.take().iter().any(|e| matches!(e, Event::CursorChanged { image: CursorImage::Named("text") })));
+    assert!(h.take().iter().any(|e| matches!(e, Event::CursorChanged { image: CursorImage::Named("text"), surface: Some(s) } if *s == id)));
 
     let cursor = c.surface();
     ptr.set_cursor(enter_serial, Some(&cursor), 4, 5);
@@ -139,7 +139,7 @@ fn cursor_shapes_and_cursor_surfaces_are_reported() {
     h.roundtrip(&mut [&mut c]);
     let events = h.take();
     let cid = newest_surface(&events, c.id).expect("cursor surface");
-    assert!(events.iter().any(|e| matches!(e, Event::CursorChanged { image: CursorImage::Surface(s) } if *s == cid)));
+    assert!(events.iter().any(|e| matches!(e, Event::CursorChanged { image: CursorImage::Surface(s), surface: Some(at) } if *s == cid && *at == id)));
     let hotspot = events.iter().find_map(|e| match e {
         Event::Commit(c) => c.surfaces.iter().find(|s| s.surface == cid).and_then(|s| s.cursor_hotspot),
         _ => None,
@@ -155,6 +155,7 @@ fn a_locked_pointer_gets_relative_motion_until_it_leaves() {
     let ptr = c.pointer();
     let (s, id) = mapped(&mut h, &mut c);
     let _rel = c.state.g.relative.as_ref().expect("relative pointer").get_relative_pointer(&ptr, &c.qh, ());
+    h.comp.set_keyboard_focus(Some(id));
     h.comp.pointer_motion(Some((id, [50.0, 50.0])), 1);
     h.deliver(&mut [&mut c]);
     h.take();
@@ -180,6 +181,163 @@ fn a_locked_pointer_gets_relative_motion_until_it_leaves() {
     h.deliver(&mut [&mut c]);
     assert_eq!(c.state.locked_events, vec![true, false]);
     assert!(h.take().iter().any(|e| matches!(e, Event::PointerConstraintChanged { surface, active: false, .. } if *surface == id)));
+}
+
+/// A constraint holds only while its window has the keyboard (I-04, as Mutter, KWin and sway
+/// do): a lock asked for over an unfocused window waits for the keyboard, and moving the
+/// keyboard away frees the pointer — the way out of a game that holds it.
+#[test]
+fn a_lock_follows_the_keyboard() {
+    let mut h = Harness::new();
+    let mut c = h.client(ClientCaps::none());
+    let ptr = c.pointer();
+    let (s, id) = mapped(&mut h, &mut c);
+    h.comp.pointer_motion(Some((id, [50.0, 50.0])), 1);
+    h.deliver(&mut [&mut c]);
+    h.take();
+    let _lock = c.state.g.constraints.as_ref().expect("constraints").lock_pointer(
+        &s,
+        &ptr,
+        None,
+        zwp_pointer_constraints_v1::Lifetime::Persistent,
+        &c.qh,
+        (),
+    );
+    h.roundtrip(&mut [&mut c]);
+    h.comp.pointer_motion(Some((id, [60.0, 50.0])), 2);
+    h.deliver(&mut [&mut c]);
+    assert!(c.state.locked_events.is_empty(), "no lock without the keyboard");
+    assert!(!h.take().iter().any(|e| matches!(e, Event::PointerConstraintChanged { .. })));
+
+    // The window gets the keyboard (a click): the lock takes the pointer at once.
+    h.comp.set_keyboard_focus(Some(id));
+    h.deliver(&mut [&mut c]);
+    assert_eq!(c.state.locked_events, vec![true]);
+    assert!(h.take().iter().any(|e| matches!(e, Event::PointerConstraintChanged { surface, active: true, .. } if *surface == id)));
+
+    // The keyboard goes elsewhere (a binding of the Stage): the pointer is free.
+    h.comp.set_keyboard_focus(None);
+    h.deliver(&mut [&mut c]);
+    assert_eq!(c.state.locked_events, vec![true, false]);
+    assert!(h.take().iter().any(|e| matches!(e, Event::PointerConstraintChanged { surface, active: false, .. } if *surface == id)));
+
+    // A persistent lock takes it again with the keyboard.
+    h.comp.set_keyboard_focus(Some(id));
+    h.deliver(&mut [&mut c]);
+    assert_eq!(c.state.locked_events, vec![true, false, true]);
+}
+
+/// A program that lets go of an active lock (a game opening its menu) destroys the object, of
+/// which Smithay says nothing: the end is still reported after the dispatch, or the Stage would
+/// hold the cursor for nobody.
+#[test]
+fn a_released_lock_is_reported() {
+    let mut h = Harness::new();
+    let mut c = h.client(ClientCaps::none());
+    let ptr = c.pointer();
+    let (s, id) = mapped(&mut h, &mut c);
+    h.comp.set_keyboard_focus(Some(id));
+    h.comp.pointer_motion(Some((id, [50.0, 50.0])), 1);
+    h.deliver(&mut [&mut c]);
+    let lock = c.state.g.constraints.as_ref().expect("constraints").lock_pointer(
+        &s,
+        &ptr,
+        None,
+        zwp_pointer_constraints_v1::Lifetime::Persistent,
+        &c.qh,
+        (),
+    );
+    h.roundtrip(&mut [&mut c]);
+    assert_eq!(c.state.locked_events, vec![true]);
+    h.take();
+    lock.destroy();
+    h.roundtrip(&mut [&mut c]);
+    assert!(h.take().iter().any(|e| matches!(e, Event::PointerConstraintRemoved { surface } if *surface == id)));
+
+    // A new lock later is announced and activated as the first was.
+    let _again = c.state.g.constraints.as_ref().expect("constraints").lock_pointer(
+        &s,
+        &ptr,
+        None,
+        zwp_pointer_constraints_v1::Lifetime::Persistent,
+        &c.qh,
+        (),
+    );
+    h.roundtrip(&mut [&mut c]);
+    assert!(h.take().iter().any(|e| matches!(e, Event::PointerConstraintChanged { surface, active: true, .. } if *surface == id)));
+}
+
+/// A confinement's region reaches the Stage, and again when the program changes it.
+#[test]
+fn a_confinement_reports_its_region_and_its_changes() {
+    let mut h = Harness::new();
+    let mut c = h.client(ClientCaps::none());
+    let ptr = c.pointer();
+    let (s, id) = mapped(&mut h, &mut c);
+    h.comp.set_keyboard_focus(Some(id));
+    h.comp.pointer_motion(Some((id, [50.0, 50.0])), 1);
+    h.deliver(&mut [&mut c]);
+    h.take();
+    let compositor = c.state.g.compositor.clone().expect("wl_compositor");
+    let region = compositor.create_region(&c.qh, ());
+    region.add(10, 10, 100, 80);
+    let confine = c.state.g.constraints.as_ref().expect("constraints").confine_pointer(
+        &s,
+        &ptr,
+        Some(&region),
+        zwp_pointer_constraints_v1::Lifetime::Persistent,
+        &c.qh,
+        (),
+    );
+    h.roundtrip(&mut [&mut c]);
+    assert_eq!(c.state.confined_events, vec![true]);
+    let rects = |events: &[Event]| {
+        events.iter().find_map(|e| match e {
+            Event::PointerConstraintChanged { surface, kind: PointerConstraintKind::Confine { region }, active: true } if *surface == id => {
+                Some(region.as_ref().map(|r| r.rects()))
+            }
+            _ => None,
+        })
+    };
+    assert_eq!(rects(&h.take()), Some(Some(vec![Rect::new(10, 10, 100, 80)])));
+
+    // The program narrows it: applied with its next commit, reported again.
+    let narrower = compositor.create_region(&c.qh, ());
+    narrower.add(20, 20, 50, 40);
+    confine.set_region(Some(&narrower));
+    s.commit();
+    h.roundtrip(&mut [&mut c]);
+    assert_eq!(rects(&h.take()), Some(Some(vec![Rect::new(20, 20, 50, 40)])));
+}
+
+/// A window destroyed while it holds the pointer frees it.
+#[test]
+fn a_destroyed_surface_ends_its_lock() {
+    let mut h = Harness::new();
+    let mut c = h.client(ClientCaps::none());
+    let ptr = c.pointer();
+    let (s, id) = mapped(&mut h, &mut c);
+    h.comp.set_keyboard_focus(Some(id));
+    h.comp.pointer_motion(Some((id, [50.0, 50.0])), 1);
+    h.deliver(&mut [&mut c]);
+    let lock = c.state.g.constraints.as_ref().expect("constraints").lock_pointer(
+        &s,
+        &ptr,
+        None,
+        zwp_pointer_constraints_v1::Lifetime::Persistent,
+        &c.qh,
+        (),
+    );
+    h.roundtrip(&mut [&mut c]);
+    assert_eq!(c.state.locked_events, vec![true]);
+    h.take();
+    // The program ends: its surfaces and the lock go with it.
+    drop((lock, s, ptr, c));
+    for _ in 0..20 {
+        h.pump();
+    }
+    let events = h.take();
+    assert!(events.iter().any(|e| matches!(e, Event::PointerConstraintRemoved { surface } if *surface == id)), "{events:?}");
 }
 
 #[test]

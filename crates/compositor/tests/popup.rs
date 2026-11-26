@@ -224,3 +224,29 @@ fn a_windows_tree_holds_only_its_own_popups() {
     assert_eq!(h.comp.window_tree(idb).len(), 2);
     assert_eq!(h.comp.surface_under(ida, [40.0, 40.0]).map(|(s, _)| s), Some(ida), "the window is under the closed menu's place");
 }
+
+/// A window's new scale (another output, a zoom bucket) reaches its open menu too, not only the
+/// menus opened later (X-05).
+#[test]
+fn an_open_popup_follows_its_windows_scale() {
+    use xdg_positioner::{Anchor, ConstraintAdjustment as Adj, Gravity};
+    let mut h = Harness::new();
+    let mut c = h.client(ClientCaps::none());
+    let (_s, xdg, id) = mapped_window(&mut h, &mut c);
+    let p = positioner(&c, (100, 80), (10, 10, 20, 20), Anchor::BottomRight, Gravity::BottomRight, Adj::empty());
+    let (ps, pxs, _pp) = popup(&c, &xdg, &p);
+    let frac = c.state.g.fractional.clone().expect("fractional scale manager");
+    let _fs = frac.get_fractional_scale(&ps, &c.qh, ());
+    ps.commit();
+    h.roundtrip(&mut [&mut c]);
+    pxs.ack_configure(*c.state.surface_configures.last().expect("serial"));
+    let buf = c.shm_buffer(100, 80, 0xff00_00ff, 200);
+    ps.attach(Some(&buf), 0, 0);
+    ps.commit();
+    h.roundtrip(&mut [&mut c]);
+    h.take();
+    c.state.fractional_scale.clear();
+    h.comp.set_surface_scale(id, 1.75);
+    h.deliver(&mut [&mut c]);
+    assert_eq!(c.state.fractional_scale.last(), Some(&210), "1.75 × 120, to the menu's own scale object");
+}

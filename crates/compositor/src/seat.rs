@@ -105,6 +105,15 @@ impl State {
         }
         self.keyboard_target = target;
         self.apply_keyboard_focus();
+        // Pointer constraints follow the keyboard (I-04): the window that lost it frees the
+        // pointer, the one under the pointer that gained it may take it.
+        self.refresh_constraints();
+        if let Some(id) = self.pointer_target
+            && !self.active_constraints.contains_key(&id)
+        {
+            let location = self.seat.get_pointer().map(|p| p.current_location()).unwrap_or_default();
+            self.maybe_activate_constraint(id, location);
+        }
     }
 
     /// Updates the keymap state with a key and interprets it. Every key goes through here
@@ -269,6 +278,10 @@ impl State {
     }
 
     pub(crate) fn pointer_relative_motion(&mut self, delta: [f64; 2], unaccelerated: [f64; 2], time_us: u64) {
+        // While a drag runs no program has the pointer (X-02).
+        if self.drag_by_pointer() {
+            return;
+        }
         let Some(ptr) = self.seat.get_pointer() else { return };
         let focus = self.pointer_target.and_then(|id| self.wl(id)).map(|s| (s, Point::from((0.0, 0.0))));
         ptr.relative_motion(
@@ -404,13 +417,29 @@ impl State {
         }
     }
 
+    /// Whether a surface's window has the keyboard (the Stage's choice): a constraint is active
+    /// only then (I-04).
+    fn has_keyboard(&self, id: SurfaceId) -> bool {
+        let Some(k) = self.keyboard_target else { return false };
+        let root = |s: SurfaceId| self.window_root_of(s).unwrap_or(s);
+        k == id || root(k) == root(id)
+    }
+
     /// Activates the constraint of the surface under the pointer when the pointer is inside its
-    /// region (`zwp_pointer_constraints_v1`: the compositor decides when).
+    /// region and its window has the keyboard (`zwp_pointer_constraints_v1`: the compositor
+    /// decides when; I-04). Costs one set lookup for a surface that never asked for one.
     fn maybe_activate_constraint(&mut self, id: SurfaceId, location: Point<f64, Logical>) {
+        if !self.constrained.contains(&id) || self.active_constraints.contains_key(&id) || !self.has_keyboard(id) {
+            return;
+        }
         let Some(wl) = self.wl(id) else { return };
         let Some(ptr) = self.seat.get_pointer() else { return };
+        let mut exists = true;
         let activated = with_pointer_constraint(&wl, &ptr, |c| {
-            let c = c?;
+            let Some(c) = c else {
+                exists = false;
+                return None;
+            };
             if c.is_active() {
                 return None;
             }
@@ -421,24 +450,81 @@ impl State {
             c.activate();
             Some(Self::constraint_kind(&c))
         });
+        if !exists {
+            // The program destroyed it; a new one is announced by `new_constraint`.
+            self.constrained.remove(&id);
+        }
         if let Some(kind) = activated {
-            self.active_constraints.insert(id);
+            self.active_constraints.insert(id, kind.clone());
             self.emit(Event::PointerConstraintChanged { surface: id, kind, active: true });
         }
     }
 
     /// Smithay deactivates a constraint when its surface loses the pointer; report it.
     fn constraint_focus_lost(&mut self, id: SurfaceId) {
-        if !self.active_constraints.remove(&id) {
+        let Some(last) = self.active_constraints.remove(&id) else {
             return;
-        }
-        let kind = self
+        };
+        let exists = self
             .wl(id)
             .zip(self.seat.get_pointer())
-            .and_then(|(wl, ptr)| with_pointer_constraint(&wl, &ptr, |c| c.map(|c| Self::constraint_kind(&c))));
-        match kind {
-            Some(kind) => self.emit(Event::PointerConstraintChanged { surface: id, kind, active: false }),
-            None => self.emit(Event::PointerConstraintRemoved { surface: id }),
+            .is_some_and(|(wl, ptr)| with_pointer_constraint(&wl, &ptr, |c| c.is_some()));
+        if exists {
+            self.emit(Event::PointerConstraintChanged { surface: id, kind: last, active: false });
+        } else {
+            self.emit(Event::PointerConstraintRemoved { surface: id });
+        }
+    }
+
+    /// Brings the active constraints up to date, looking only at them (at most the pointer's
+    /// surface, P-04): one ends when its program destroyed it (Smithay says nothing then), its
+    /// surface went away, the pointer was taken from programs (a lock, a drag) or its window lost
+    /// the keyboard; a confinement whose region changed is reported again. Run after every
+    /// dispatch and keyboard focus change; nothing when no constraint is active.
+    pub(crate) fn refresh_constraints(&mut self) {
+        if self.active_constraints.is_empty() {
+            return;
+        }
+        let mut active = std::mem::take(&mut self.active_constraints);
+        active.retain(|&id, last| self.keep_constraint(id, last));
+        // Nothing activates meanwhile: `keep_constraint` only ends or updates.
+        self.active_constraints = active;
+    }
+
+    /// Whether the active constraint of `id` stays active; reports its end or its new region.
+    fn keep_constraint(&mut self, id: SurfaceId, last: &mut PointerConstraintKind) -> bool {
+        let holds = self.pointer_target == Some(id) && self.input_allowed(id) && self.has_keyboard(id);
+        // None: gone; Some(None): ended (here, or before without a report); Some(Some): active.
+        let now = self.wl(id).zip(self.seat.get_pointer()).and_then(|(wl, ptr)| {
+            with_pointer_constraint(&wl, &ptr, |c| {
+                let c = c?;
+                if !c.is_active() {
+                    return Some(None);
+                }
+                if !holds {
+                    c.deactivate();
+                    return Some(None);
+                }
+                Some(Some(Self::constraint_kind(&c)))
+            })
+        });
+        match now {
+            Some(Some(kind)) => {
+                if kind != *last {
+                    *last = kind.clone();
+                    self.emit(Event::PointerConstraintChanged { surface: id, kind, active: true });
+                }
+                true
+            }
+            Some(None) => {
+                self.emit(Event::PointerConstraintChanged { surface: id, kind: last.clone(), active: false });
+                false
+            }
+            None => {
+                self.constrained.remove(&id);
+                self.emit(Event::PointerConstraintRemoved { surface: id });
+                false
+            }
         }
     }
 }
@@ -473,7 +559,8 @@ impl SeatHandler for State {
                 None => CursorImage::Hidden,
             },
         };
-        self.emit(Event::CursorChanged { image });
+        let surface = self.pointer_target;
+        self.emit(Event::CursorChanged { image, surface });
     }
 }
 
@@ -481,6 +568,7 @@ impl SeatHandler for State {
 impl PointerConstraintsHandler for State {
     fn new_constraint(&mut self, surface: &WlSurface, _pointer: &smithay::input::pointer::PointerHandle<Self>) {
         let Some(id) = State::id_of(surface) else { return };
+        self.constrained.insert(id);
         if self.pointer_target == Some(id) {
             let location = self.seat.get_pointer().map(|p| p.current_location()).unwrap_or_default();
             self.maybe_activate_constraint(id, location);
@@ -489,12 +577,10 @@ impl PointerConstraintsHandler for State {
 
     fn cursor_position_hint(&mut self, surface: &WlSurface, _pointer: &smithay::input::pointer::PointerHandle<Self>, location: Point<f64, Logical>) {
         let Some(id) = State::id_of(surface) else { return };
-        if self.active_constraints.contains(&id) {
-            self.emit(Event::PointerConstraintChanged {
-                surface: id,
-                kind: PointerConstraintKind::Lock { cursor_hint: Some([location.x, location.y]) },
-                active: true,
-            });
+        if let Some(last) = self.active_constraints.get_mut(&id) {
+            let kind = PointerConstraintKind::Lock { cursor_hint: Some([location.x, location.y]) };
+            *last = kind.clone();
+            self.emit(Event::PointerConstraintChanged { surface: id, kind, active: true });
         }
     }
 }

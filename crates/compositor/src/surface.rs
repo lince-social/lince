@@ -702,6 +702,10 @@ impl CompositorHandler for State {
         if self.pointer_target == Some(id) {
             self.pointer_target = None;
         }
+        // An active constraint of the surface is reported ended after this dispatch.
+        if !self.active_constraints.contains_key(&id) {
+            self.constrained.remove(&id);
+        }
         self.emit(Event::SurfaceDestroyed { surface: id });
     }
 }

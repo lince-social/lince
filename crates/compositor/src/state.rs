@@ -214,8 +214,11 @@ pub(crate) struct State {
     /// What the caller asked to focus; the keyboard may be redirected to a grabbing popup.
     pub keyboard_target: Option<SurfaceId>,
     pub pointer_target: Option<SurfaceId>,
-    /// Surfaces with an active pointer constraint, as last reported.
-    pub active_constraints: HashSet<SurfaceId>,
+    /// Surfaces with an active pointer constraint, with the constraint as last reported.
+    pub active_constraints: HashMap<SurfaceId, crate::types::PointerConstraintKind>,
+    /// Surfaces a program made a pointer constraint for (it may have destroyed it since): a
+    /// pointer motion looks for a constraint to activate only on these.
+    pub constrained: HashSet<SurfaceId>,
     /// Activation tokens the caller created for programs it launches.
     pub caller_tokens: HashSet<String>,
     /// Serials of recent input events and the client each went to.
@@ -404,7 +407,8 @@ impl State {
             lock: LockState::Unlocked,
             keyboard_target: None,
             pointer_target: None,
-            active_constraints: HashSet::new(),
+            active_constraints: HashMap::new(),
+            constrained: HashSet::new(),
             caller_tokens: HashSet::new(),
             recent_serials: Default::default(),
             ime: Default::default(),

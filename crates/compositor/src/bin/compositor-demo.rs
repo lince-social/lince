@@ -185,7 +185,7 @@ impl App {
                         self.hosted = None;
                     }
                 }
-                Event::CursorChanged { image } => log!(self, "cursor: {image:?}"),
+                Event::CursorChanged { image, .. } => log!(self, "cursor: {image:?}"),
                 Event::SurfaceCreated { .. } | Event::SurfaceDestroyed { .. } | Event::TreeChanged { .. } => {}
                 other => log!(self, "{other:?}"),
             }

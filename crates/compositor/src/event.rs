@@ -262,7 +262,10 @@ pub enum Event {
     Unlocked,
 
     // ── seat ─────────────────────────────────────────────────────────────────────────────────
-    CursorChanged { image: CursorImage },
+    /// The program with the pointer set its cursor: `surface` is the surface that had the pointer
+    /// then (`None` when none did). The image holds while the pointer stays on that program; a
+    /// program sets it again after each `wl_pointer.enter`.
+    CursorChanged { image: CursorImage, surface: Option<SurfaceId> },
     PointerConstraintChanged { surface: SurfaceId, kind: PointerConstraintKind, active: bool },
     PointerConstraintRemoved { surface: SurfaceId },
     /// A program asks for a window to be focused. `token_valid` says whether the token answers a
@@ -295,4 +298,14 @@ pub enum Event {
     /// comes with it. Read the data with [`crate::Compositor::read_canvas_drop`] (a worker reads
     /// the pipe, size-capped), then call [`crate::Compositor::finish_canvas_drop`] (`05d` §11).
     CanvasDrop { mime_types: Vec<String>, mime_type: String, action: DropAction },
+    /// During a drag of native content ([`crate::Compositor::start_canvas_drag`]): what the
+    /// program under the pointer would take if dropped there — a type and an action, or nothing
+    /// yet — for the Stage's feedback. `surface: None` is the canvas again.
+    CanvasDragTarget { surface: Option<SurfaceId>, mime_type: Option<String>, action: Option<DropAction> },
+    /// The program native content was dropped on asks for it as `mime_type` (more than one type
+    /// may be asked): a worker writes the data to `fd`, then closes it (`05d` §11).
+    CanvasDragSend { mime_type: String, fd: OwnedFd },
+    /// That program has the data: `Some(action)` it took it (a move lets the Stage remove the
+    /// original), `None` it gave up.
+    CanvasDragFinished { action: Option<DropAction> },
 }

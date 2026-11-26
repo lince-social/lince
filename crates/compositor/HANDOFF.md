@@ -3,8 +3,11 @@
 The protocol side of Lince's new interface core: other programs' windows (Wayland, and X11
 through Xwayland), on Smithay 0.7, driven from the Stage thread. Read with
 [`DECISIONS.md`](DECISIONS.md) (every gap, deviation and reading, numbered); this file says where
-the crate stands and how to continue. Owner: the Compositor workstream (`compositor`), round 3
-from 25 November. Shared rules: `.agents/reports/interface-architecture/07-workstreams.md`.
+the crate stands and how to continue. Owner: the Compositor workstream (`compositor`), round 4
+from 26 November (rounds 1–3 before). Shared rules:
+`.agents/reports/interface-architecture/07-workstreams.md`. The glue in
+`crates/next/src/programs.rs` is this workstream's too, by `main`'s standing permission (the
+Program edits that file as well: exact edits only, commits through 07 §5's guarded form).
 
 ## 1. What it is and where it sits
 
@@ -46,13 +49,19 @@ Hot-path costs measured in round 2 (`fast` profile, under the lock, desktop in u
 90–94 °C; `target/next-compositor/measure/`): a commit 7.6 µs, a commit among 30 windows
 11.2 µs, a key with the Stage's masks 1.7 µs, idle dispatch 0.6 µs.
 
-## 3. Round 3 (25 November): programs' native performance
+## 3. Rounds
 
-Queue, in order (from `main`'s brief): this file; the commit path audited for constant time and
-no waits, benchmarked at N = 1, 10, 50 windows; the protocols programs' performance needs
-(viewporter's crop to the Stage, fractional scale, relative pointer, tearing control, content
-type, scan-out tranches); Xwayland without fork (`posix_spawn`); a nested harness (a Vulkan
-client and mpv, idle and panning canvas, against Niri). Progress is recorded in §7.
+**Round 4 (26 November), queue in order (`main`'s brief):** game input end to end in the glue;
+per-output fractional scale; the classified rerun once render's DR-40 and DR-37 are in (mpv once
+the nested host reports the parent's presentation); the ~4 µs of `bench_commits`' terminal among
+30 windows; then drags from the canvas into programs, X11 drag-and-drop and ping, cursor capture,
+tablet pads. State of each in §7 "Round 4".
+
+**Round 3 (25 November):** this file; the commit path audited for constant time and no waits,
+benchmarked at N = 1, 10, 50 windows; the protocols programs' performance needs (viewporter's
+crop, fractional scale, relative pointer, tearing control, content type, scan-out tranches);
+Xwayland without fork; a nested harness (a Vulkan client and mpv, idle and panning canvas, against
+Niri). Recorded in §7 "Round 3".
 
 ## 4. Build, test, measure
 
@@ -81,29 +90,67 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   <binary> --ignored --nocapture --test-threads 1
   ```
 - **Demo** (`--features demo`): `compositor-demo [--no-window] [--] PROGRAM [ARGS…]` hosts one
-  program on its own socket and shows its shm frames in a Niri window (T-02).
+  program on its own socket and shows its shm frames in a Niri window (T-02). Also
+  `pacing-probe` (§7, round 3), `lock-probe` (takes the pointer as a game does and reports what
+  it got) and `virtual-pointer` (moves a *nested* compositor's pointer through
+  `zwlr_virtual_pointer_v1`; never point it at the desktop's).
+- **The glue's tests** live in lince-next (`crates/next/src/programs.rs`, module `tests`, the
+  `end_to_end` ones run the real Stage on its null host with the Compositor in its loop and a
+  real Wayland program). lince-next is built in `target/next-backend` with
+  `crates/next/scripts/build-measure.sh`'s settings, as this workstream:
+  `nix develop .#interface -c crates/compositor/scripts/next-build.sh test --bin lince-next --
+  programs::` (or `build`; a backend rebuild there takes ~20 min when the engine changed).
+- **Game input, nested** (`scripts/lock-check.sh <out> <lince-next | --direct> [--confine]`, run
+  through `run-guarded.sh compositor`, ~30 s): a Niri of its own opens as a window of the
+  desktop's (focused through Niri's IPC so frames flow), lince-next runs inside it with
+  `lock-probe` as its program, and `virtual-pointer` drives the inner Niri's pointer: onto the
+  probe, a click, 200 relative motions of (3, 1) at 500 Hz; the probe releases its lock after
+  100, as a game opening its menu does. `--direct` runs the probe in the inner Niri itself (the
+  baseline). The probe's last line is the summary: activations, relative motions (all, and while
+  held), their sums, absolute motions while held (must be 0: lince-next locked the inner Niri's
+  pointer) and after the release.
 
 ## 5. Public API in one screen
 
 - `Compositor::new(Config)`; `poll_fd`, `dispatch`, `take_events`, `flush`; `insert_client`.
 - Outputs: `add_output`, `update_output`, `remove_output`, `set_active_output`, `usable_area`.
 - Windows: `configure_toplevel` (answers `ToplevelNeedsConfigure`), `close_toplevel`,
-  `set_popup_constraint`, `dismiss_popup`, `window_tree`, `surface_under`, `set_surface_outputs`,
-  `set_surface_scale`, `ping`/`check_pings`/`kill_client`.
+  `set_popup_constraint`, `dismiss_popup`, `window_tree`, `window_root` (a surface's window),
+  `surface_under`, `set_surface_outputs`, `set_surface_scale` (subsurfaces and open popups too),
+  `ping`/`check_pings`/`kill_client`.
 - Buffers and presentation: `Event::Commit` (`SurfaceCommit`: buffer, damage, sync points,
   timing, geometry), `release_buffer`, `frame_done`, `presented`, `discarded`,
   `set_dmabuf_feedback`, `set_surface_dmabuf_feedback`.
 - Input: `set_keyboard_focus`, `set_keymap_string`, `set_modifier_masks`, `forward_key_masks`,
   `pointer_motion`, `pointer_relative_motion`, `pointer_button`, `pointer_axis`,
-  `pointer_gesture`, `touch_*`, `tablet_*`.
+  `pointer_gesture`, `touch_*`, `tablet_*`. Pointer constraints: `PointerConstraintChanged` /
+  `PointerConstraintRemoved` (I-04: active only while the window has the keyboard).
+  `CursorChanged { image, surface }` (the surface that had the pointer).
 - Data, session, capture: `set_selection`/`request_selection`, `set_canvas_drop`/
-  `read_canvas_drop`/`finish_canvas_drop`/`cancel_drag`, `confirm_lock`,
+  `read_canvas_drop`/`finish_canvas_drop`/`cancel_drag`; native content into programs:
+  `start_canvas_drag` → `CanvasDragTarget`, `CanvasDragSend { mime_type, fd }`,
+  `CanvasDragFinished` (X-09); `confirm_lock`,
   `create_activation_token`, `set_capture_allowed`, `capture_done`/`capture_failed`.
 - Xwayland: `start_xwayland` → `XwaylandReady { display }`.
 
 ## 6. Known issues and open questions
 
-- Settled this round with render (DR-33/34/35) and in the glue (one-off, `main`'s permission):
+- **Waiting on the Stage (round 4, routed by `main`):** shell (round 5) is building
+  `ProgramEv::Leave {}` (a program window never got `wl_pointer.leave` when the pointer went from
+  it onto the canvas), confinement on the nested host (the parent's pointer confined, absolute
+  motion clamped; `Host::set_pointer_lock` becomes `set_pointer_constraint`), dropping a window's
+  constraint, lock, focus and cursor on unmap, and `Stage::set_program_cursor(window,
+  ProgramCursor::{Hidden, Shape, Surface})`. When shell commits: in the glue, `Leave` →
+  `pointer_motion(None, ms)`, and `CursorChanged { image, surface }` → `set_program_cursor` for
+  the window of `surface` (`window_root`), `Named` through `CursorShape::from_css_name`. Render
+  (lower priority): `SurfaceEvent::WindowOutputs { window, outputs, scale_120 }` for per-output
+  scale (D6 buckets); the glue then calls `set_surface_outputs` and `set_surface_scale` — add a
+  temporary wildcard arm first, as with `Scanout`.
+- **Synchronous X11 requests on the Stage thread:** Smithay's window manager reads window
+  properties with round trips when a window maps or changes a property (and a selection target's
+  name); a blocked Xwayland would stall the Stage there. The debug-only lookups are gone (V-01
+  item 3); the rest would need an asynchronous window manager.
+- Settled in round 3 with render (DR-33/34/35) and in the glue (one-off, `main`'s permission):
   the source rectangle and transform, commit timing and FIFO (`content_timing` on since
   1a301e5f), the hints, scan-out feedback from `SurfaceEvent::Scanout`, opaque regions, the
   configure bounds, the vblank `seq`.
@@ -121,14 +168,50 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   previous presentation and the commit ~0.1 ms later, ~14 ms before the next vblank, and the
   frame was still shown a refresh late. The Stage skipped the refresh or did not latch the ready
   shm commit (the upload worker's copy?). Sent to render through `main`.
-- Still to forward in the glue when shell lands them: `PointerConstraintChanged` (hold the
-  cursor) and `ProgramEv::RelativeMotion` → `pointer_relative_motion`; per-output
-  `set_surface_scale`.
 - `bench_commits`' "among 30 other windows" stays ~4 µs above the window alone (§7).
-- Later: drags from native items into programs, X11 drag-and-drop and ping, cursor capture
-  sessions, tablet pads; a `fast` lince-next for gate figures (the Program builds it).
+- Later: the Stage's side of native drags into programs (X-09: which drags carry data, the drag
+  mode when one reaches a program window), X11 drag-and-drop (Smithay's window manager has no
+  XDND) and ping (`_NET_WM_PING`: a small Smithay patch, prepared but not applied), cursor capture
+  sessions, tablet pads (Smithay 0.7 has none); a `fast` lince-next for gate figures (the Program
+  builds it).
 
-## 7. Progress this round
+## 7. Progress
+
+### Round 4 (26 November)
+
+- **Game input end to end** (queue item 1). Compositor: a constraint is active only while its
+  window has the keyboard (I-04 amended: a binding that moves the keyboard frees a held pointer);
+  a program destroying an active lock or confinement (a game opening its menu), its surface going
+  away, the pointer taken by a session lock or a drag, are now reported (Smithay is silent about
+  a destroyed constraint; the active ones, at most one, are looked at after each dispatch); a
+  confinement's new region is reported again; pointer motion looks for a constraint to activate
+  only on surfaces that made one (one set lookup); no relative motion during a drag.
+  `Compositor::window_root` (new). Glue (G-01, G-02): `PointerConstraintChanged`/`Removed` →
+  `Stage::set_pointer_constraint` (lock, or confinement in the window's space); `RelativeMotion`
+  → `pointer_relative_motion`; a window that unmaps frees the pointer first; the Compositor's
+  events are handled after input in the same turn. Tests: 4 new in `tests/seat.rs`; in the glue
+  `a_game_locks_the_pointer_and_reads_relative_motion_until_the_keyboard_leaves` and
+  `a_confined_pointer_stays_in_its_region` (the real Stage on its null host, a real program),
+  `a_confinement_is_given_in_the_windows_space`. Nested check: `scripts/lock-check.sh` with
+  `lock-probe` and `virtual-pointer` (demo bins): a Niri of its own as a window of the desktop's,
+  driven through `zwlr_virtual_pointer_v1`, never the desktop's pointer.
+- **Program drags in the glue** (found while wiring input): drags never reached another
+  program's window — the glue ignored the Stage's drag mode. Now `DragStarted` turns it on,
+  `DragEnded` off, `DragMotion`/`DragRelease` target the window under the pointer, `DragCancel`
+  cancels. Test: `a_programs_drag_drops_on_the_canvas`.
+- **Cursor**: `Event::CursorChanged` names the surface that had the pointer (`surface`), for
+  shell's `set_program_cursor`.
+- **Scale**: `set_surface_scale` reaches the window's open popups too (test
+  `an_open_popup_follows_its_windows_scale`). Per-output scale waits for render's
+  `WindowOutputs` (§6).
+- **Native content dragged into programs** (X-09, from the later items): the compositor side —
+  `start_canvas_drag`, offers to the program under the pointer, `CanvasDragTarget`,
+  `CanvasDragSend`, `CanvasDragFinished`; tests `native_content_dragged_into_a_program` and
+  `native_content_dragged_back_to_the_canvas`. The Stage's side is shell's and Content's.
+- **No synchronous X round trips for log lines** (V-01 item 3): every X11 client message asked
+  the X server for its atom's name on the Stage thread, only for a debug line.
+
+### Round 3 (25 November)
 
 - **25 Nov — this file** (`4d180de4`).
 - **The commit path audited** (P-04, S-11). Followed from `wl_surface.commit` (wayland-backend →

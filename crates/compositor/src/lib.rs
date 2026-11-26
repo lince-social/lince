@@ -344,6 +344,8 @@ impl Compositor {
             self.state.arrange_output(o);
         }
         self.state.refresh_windows();
+        // Constraints the requests ended (destroyed, their surface gone, the pointer taken).
+        self.state.refresh_constraints();
     }
 
     // ── outputs ──────────────────────────────────────────────────────────────────────────────
@@ -429,10 +431,16 @@ impl Compositor {
 
     // ── surfaces ─────────────────────────────────────────────────────────────────────────────
 
-    /// The preferred scale of a surface tree (`02d` D6): fractional where the program supports
-    /// it, the integer above otherwise.
+    /// The preferred scale of a window (`02d` D6, X-05): fractional where the program supports
+    /// it, the integer above otherwise; to its subsurfaces and its open popups with theirs (new
+    /// ones inherit it).
     pub fn set_surface_scale(&mut self, root: SurfaceId, scale: f64) {
         self.state.send_scale(root, scale);
+        // A menu open while the window changes output or zoom bucket is drawn at the new scale.
+        let popups = self.state.window_popups.get(&root).cloned().unwrap_or_default();
+        for p in popups {
+            self.state.send_scale(p, scale);
+        }
         if self.state.capture.active() {
             self.state.capture_source_changed(CaptureSource::Window(root));
         }
@@ -446,6 +454,20 @@ impl Compositor {
     /// [`Event::CanvasDrop`], a release over a refusing canvas cancels the drag.
     pub fn set_canvas_drop(&mut self, accept: Option<(String, DropAction)>) {
         self.state.set_canvas_accept(accept);
+    }
+
+    /// Starts a drag of native content (a card, a file, text) that programs may take (`05d` §11,
+    /// the mirror of a drop on the canvas): the canvas offers `mime_types` with `actions`. From
+    /// now the pointer — or the touch point `touch_slot` — drives it as it drives a program's
+    /// drag: targets name program surfaces or nothing (the canvas), and programs see no pointer.
+    /// A program the drag passes over gets an offer; its choice comes back as
+    /// [`Event::CanvasDragTarget`]. A release over a program that accepted drops there
+    /// ([`Event::DragEnded`], validated): it asks for the data with [`Event::CanvasDragSend`]
+    /// and ends with [`Event::CanvasDragFinished`]. A release anywhere else ends the drag
+    /// unvalidated, and the native drop is the Stage's. Returns false, starting nothing, while a
+    /// drag runs, while locked, or when nothing is offered.
+    pub fn start_canvas_drag(&mut self, mime_types: Vec<String>, actions: &[DropAction], touch_slot: Option<u32>) -> bool {
+        self.state.start_canvas_drag(mime_types, actions, touch_slot)
     }
 
     /// Whether a drag runs: pointer and touch targets then name drop targets.
@@ -523,6 +545,12 @@ impl Compositor {
         self.state.window_entries(root).into_owned()
     }
 
+    /// The window a surface belongs to: the root surface of its toplevel (xdg or X11), bar or
+    /// lock surface, through subsurfaces and popups.
+    pub fn window_root(&self, surface: SurfaceId) -> Option<SurfaceId> {
+        self.state.window_root_of(surface)
+    }
+
     /// Offset of a surface inside its window (from the root surface's origin), for turning
     /// window-local coordinates into the surface's own during an implicit grab.
     pub fn surface_offset(&self, root: SurfaceId, surface: SurfaceId) -> Option<[i32; 2]> {
@@ -554,7 +582,9 @@ impl Compositor {
     // ── input ────────────────────────────────────────────────────────────────────────────────
 
     /// Gives the keyboard to a surface, or to nobody. While locked only lock surfaces can have
-    /// it; while a popup grab is active its newest popup does.
+    /// it; while a popup grab is active its newest popup does. Pointer constraints follow it: the
+    /// window that loses the keyboard frees the pointer, and the one under the pointer that
+    /// gains it may lock or confine it (I-04).
     pub fn set_keyboard_focus(&mut self, target: Option<SurfaceId>) {
         self.state.set_keyboard_focus(target);
     }
@@ -619,7 +649,9 @@ impl Compositor {
         self.state.pointer_motion(target, time_ms);
     }
 
-    /// Relative motion for programs that locked or confined the pointer, or asked for it.
+    /// Relative motion (logical px, accelerated and not; the device time in µs) for the surface
+    /// under the pointer, whose program reads it through `zwp_relative_pointer_v1` — with a lock
+    /// it is all the program gets. Nothing during a drag.
     pub fn pointer_relative_motion(&mut self, delta: [f64; 2], unaccelerated: [f64; 2], time_us: u64) {
         self.state.pointer_relative_motion(delta, unaccelerated, time_us);
     }

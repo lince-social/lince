@@ -298,3 +298,92 @@ fn a_refusing_canvas_cancels_and_touch_drags_drop_too() {
     assert_eq!(h.comp.read_canvas_drop("text/plain".into(), pipe().1), Err(SelectionError::Unavailable));
 }
 
+
+/// Native content dragged into a program (`05d` §11): the program over which it passes gets an
+/// offer of the canvas's types; its choice reaches the Stage; dropped there, the program asks
+/// for the data, which the Stage writes, and finishes.
+#[test]
+fn native_content_dragged_into_a_program() {
+    let mut h = Harness::new();
+    let mut b = h.client(ClientCaps::none());
+    let _pb = b.pointer();
+    let _ddb = b.data_device();
+    let (_sb, idb) = mapped(&mut h, &mut b);
+    h.comp.pointer_motion(Some((idb, [5.0, 5.0])), 1);
+    h.deliver(&mut [&mut b]);
+    assert!(h.comp.start_canvas_drag(vec!["text/plain".into(), "text/uri-list".into()], &[DropAction::Copy, DropAction::Move], None));
+    assert!(!h.comp.start_canvas_drag(vec!["text/plain".into()], &[DropAction::Copy], None), "one drag at a time");
+    assert!(h.comp.drag_active());
+
+    // Over the program: offered both types and both actions.
+    h.comp.pointer_motion(Some((idb, [40.0, 30.0])), 2);
+    h.deliver(&mut [&mut b]);
+    assert_eq!(b.state.dnd_events.last().map(String::as_str), Some("enter 40 30"));
+    let offer = b.state.dnd_offer.clone().expect("an offer");
+    use wayland_client::Proxy;
+    assert_eq!(b.state.offers.get(&offer.id()), Some(&vec!["text/plain".to_string(), "text/uri-list".to_string()]));
+    assert!(h.take().iter().any(|e| matches!(e, Event::CanvasDragTarget { surface: Some(s), mime_type: None, action: None } if *s == idb)));
+    offer.accept(b.state.dnd_serial, Some("text/plain".into()));
+    offer.set_actions(wl_data_device_manager::DndAction::Copy | wl_data_device_manager::DndAction::Move, wl_data_device_manager::DndAction::Move);
+    h.roundtrip(&mut [&mut b]);
+    let last_target = h.take().into_iter().rev().find_map(|e| match e {
+        Event::CanvasDragTarget { surface, mime_type, action } => Some((surface, mime_type, action)),
+        _ => None,
+    });
+    assert_eq!(last_target, Some((Some(idb), Some("text/plain".to_string()), Some(DropAction::Move))), "the program takes text, moved");
+
+    // Released there: dropped; the program asks for the text, the Stage writes it.
+    h.comp.pointer_button(BTN_LEFT, false, 3);
+    h.deliver(&mut [&mut b]);
+    assert!(b.state.dnd_events.iter().any(|e| e == "drop"));
+    assert!(h.take().iter().any(|e| matches!(e, Event::DragEnded { target: Some(t), validated: true } if *t == idb)));
+    let (r, w) = pipe();
+    offer.receive("text/plain".into(), w.as_fd());
+    drop(w);
+    h.roundtrip(&mut [&mut b]);
+    let fd = h.take().into_iter().find_map(|e| match e {
+        Event::CanvasDragSend { mime_type, fd } if mime_type == "text/plain" => Some(fd),
+        _ => None,
+    });
+    let mut f = std::fs::File::from(fd.expect("the program asked for the data"));
+    std::io::Write::write_all(&mut f, b"a card's text").expect("write");
+    drop(f);
+    assert_eq!(read_all(r), b"a card's text");
+    offer.finish();
+    h.roundtrip(&mut [&mut b]);
+    assert!(h.take().iter().any(|e| matches!(e, Event::CanvasDragFinished { action: Some(DropAction::Move) })));
+    assert!(!h.comp.drag_active());
+}
+
+/// Native content that goes back to the canvas: the program hears it leave, nothing is dropped
+/// on it, and the drop is the Stage's.
+#[test]
+fn native_content_dragged_back_to_the_canvas() {
+    let mut h = Harness::new();
+    let mut b = h.client(ClientCaps::none());
+    let _pb = b.pointer();
+    let _ddb = b.data_device();
+    let (_sb, idb) = mapped(&mut h, &mut b);
+    assert!(h.comp.start_canvas_drag(vec!["image/png".into()], &[DropAction::Copy], None));
+    h.comp.pointer_motion(Some((idb, [10.0, 10.0])), 1);
+    h.deliver(&mut [&mut b]);
+    let offer = b.state.dnd_offer.clone().expect("an offer");
+    offer.accept(b.state.dnd_serial, Some("image/png".into()));
+    offer.set_actions(wl_data_device_manager::DndAction::Copy, wl_data_device_manager::DndAction::Copy);
+    h.roundtrip(&mut [&mut b]);
+    h.take();
+    // Back over the canvas, released there.
+    h.comp.pointer_motion(None, 2);
+    h.comp.pointer_button(BTN_LEFT, false, 3);
+    h.deliver(&mut [&mut b]);
+    assert_eq!(b.state.dnd_events.last().map(String::as_str), Some("leave"));
+    assert!(!b.state.dnd_events.iter().any(|e| e == "drop"));
+    let events = h.take();
+    assert!(events.iter().any(|e| matches!(e, Event::CanvasDragTarget { surface: None, .. })));
+    assert!(events.iter().any(|e| matches!(e, Event::DragEnded { target: None, validated: false })));
+    // An offer asked after the drag ended reads nothing.
+    let (_r, w) = pipe();
+    offer.receive("image/png".into(), w.as_fd());
+    h.roundtrip(&mut [&mut b]);
+    assert!(!h.take().iter().any(|e| matches!(e, Event::CanvasDragSend { .. })));
+}

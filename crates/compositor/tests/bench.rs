@@ -117,6 +117,17 @@ fn bench_commits() {
     commit_loop("terminal among 30 other windows", 800, 600, (96, 26, 12, 13), 30, 4000);
 }
 
+/// Where a commit's time goes with other programs connected (`bench_commits`' terminal among 30
+/// other windows): the same loop with `LINCE_DIAG_OTHERS` other programs (default 30) and
+/// `LINCE_DIAG_COMMITS` commits (default 1,000), to run under a profiler (callgrind, strace -c)
+/// once with 0 and once with 30.
+#[test]
+#[ignore = "diagnosis; run under a profiler"]
+fn diag_commit_among_others() {
+    let env = |k: &str, d: usize| std::env::var(k).ok().and_then(|s| s.parse().ok()).unwrap_or(d);
+    commit_loop("diagnosis", 800, 600, (96, 26, 12, 13), env("LINCE_DIAG_OTHERS", 30), env("LINCE_DIAG_COMMITS", 1000));
+}
+
 /// One program among `n`: each program has a mapped 400 × 300 window with one open menu (a
 /// mapped popup), a pointer and a keyboard, so whatever a commit or an input event looks at
 /// beyond its own window shows up as growth with `n`.

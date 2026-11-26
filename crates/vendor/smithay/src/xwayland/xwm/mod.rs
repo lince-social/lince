@@ -2271,12 +2271,16 @@ where
             )?;
         }
         Event::ClientMessage(msg) => {
-            if let Some(reply) = conn.get_atom_name(msg.type_)?.reply_unchecked()? {
-                debug!(
-                    event = std::str::from_utf8(&reply.name).unwrap(),
-                    message = ?msg,
-                    "got X11 client event message",
-                );
+            // lince: the atom's name is a synchronous round trip to the X server, on the thread
+            // that runs the compositor; ask for it only when the message is logged.
+            if tracing::enabled!(tracing::Level::DEBUG) {
+                if let Some(reply) = conn.get_atom_name(msg.type_)?.reply_unchecked()? {
+                    debug!(
+                        event = std::str::from_utf8(&reply.name).unwrap(),
+                        message = ?msg,
+                        "got X11 client event message",
+                    );
+                }
             }
             match msg.type_ {
                 x if x == xwm.atoms.WL_SURFACE_ID => {
@@ -2359,21 +2363,24 @@ where
                 }
                 x if x == xwm.atoms._NET_WM_STATE => {
                     let data = msg.data.as_data32();
-                    debug!(
-                        "X11: Got _NET_WM_STATE change request to ({:?}): {:?} / {:?}",
-                        match &data[0] {
-                            0 => "REMOVE",
-                            1 => "SET",
-                            2 => "TOGGLE",
-                            _ => "Unknown",
-                        },
-                        conn.get_atom_name(data[1])?
-                            .reply_unchecked()?
-                            .map(|reply| String::from_utf8(reply.name)),
-                        conn.get_atom_name(data[2])?
-                            .reply_unchecked()?
-                            .map(|reply| String::from_utf8(reply.name)),
-                    );
+                    // lince: two synchronous round trips for a log line: only when it is logged.
+                    if tracing::enabled!(tracing::Level::DEBUG) {
+                        debug!(
+                            "X11: Got _NET_WM_STATE change request to ({:?}): {:?} / {:?}",
+                            match &data[0] {
+                                0 => "REMOVE",
+                                1 => "SET",
+                                2 => "TOGGLE",
+                                _ => "Unknown",
+                            },
+                            conn.get_atom_name(data[1])?
+                                .reply_unchecked()?
+                                .map(|reply| String::from_utf8(reply.name)),
+                            conn.get_atom_name(data[2])?
+                                .reply_unchecked()?
+                                .map(|reply| String::from_utf8(reply.name)),
+                        );
+                    }
                     if let Some(surface) = xwm.windows.iter().find(|x| x.window_id() == msg.window).cloned() {
                         drop(_guard);
                         match &data[1..=2] {
@@ -2446,12 +2453,14 @@ where
                         }
                     }
                 }
-                x => {
+                // lince: the name is a synchronous round trip: only when it is logged.
+                x if tracing::enabled!(tracing::Level::DEBUG) => {
                     debug!(
                         "Unhandled client msg of type {:?}",
                         String::from_utf8(conn.get_atom_name(x)?.reply_unchecked()?.unwrap().name).ok()
                     )
                 }
+                _ => {}
             }
         }
         Event::RandrNotify(n) => {

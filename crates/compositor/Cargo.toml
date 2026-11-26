@@ -23,9 +23,23 @@ name = "pacing-probe"
 path = "src/bin/pacing-probe.rs"
 required-features = ["demo"]
 
+# Takes the pointer as a game does (lock or confinement, relative motion) and reports what it got:
+# game input end to end, nested (HANDOFF §7).
+[[bin]]
+name = "lock-probe"
+path = "src/bin/lock-probe.rs"
+required-features = ["demo"]
+
+# Moves the pointer of a nested compositor through zwlr_virtual_pointer_v1, so checks need neither
+# a real device nor the desktop's own pointer.
+[[bin]]
+name = "virtual-pointer"
+path = "src/bin/virtual-pointer.rs"
+required-features = ["demo"]
+
 [features]
 default = []
-demo = ["dep:wayland-client", "dep:wayland-protocols"]
+demo = ["dep:wayland-client", "dep:wayland-protocols", "dep:wayland-protocols-wlr"]
 
 [dependencies]
 smithay = { version = "=0.7.0", default-features = false, features = ["wayland_frontend", "xwayland"] }
@@ -33,6 +47,7 @@ rustix = { version = "=1.1.6", features = ["event", "fs", "net", "pipe", "time"]
 # demo only
 wayland-client = { version = "=0.31.15", optional = true }
 wayland-protocols = { version = "=0.32.13", features = ["client", "staging", "unstable"], optional = true }
+wayland-protocols-wlr = { version = "=0.3.12", features = ["client"], optional = true }
 
 [dev-dependencies]
 x11rb = { version = "=0.13.2", default-features = false }

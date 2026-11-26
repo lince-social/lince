@@ -247,10 +247,19 @@ something that stands in until a later round.
 - **I-03 — The lock is enforced here too** (`02e` N4). While a lock is requested or held, only
   lock surfaces can have the keyboard or the pointer, whatever the caller asks.
 
-- **I-04 — Pointer constraints are activated by the pointer** (gap). A constraint activates when
-  the pointer is over its surface and inside its region, and ends when the surface loses the
-  pointer. `PointerConstraintChanged` tells the Stage to hold the cursor (lock) or clamp it in
-  surface-local space (confine, `02e` §10.6).
+- **I-04 — Pointer constraints are activated by the pointer and the keyboard** (gap; amended in
+  round 4 for games). A constraint activates when the pointer is over its surface, inside its
+  region, and the surface's window has the keyboard (the Stage's `set_keyboard_focus`; Mutter,
+  KWin and sway require the same). It ends when the surface loses the pointer, when its window
+  loses the keyboard — so a binding that moves the keyboard always frees the pointer, the way out
+  of a game that holds it — when its program destroys it (a game opening its menu), or when its
+  surface goes away. Smithay says nothing when a program destroys a constraint object, so the
+  active constraints (at most the pointer's surface) are looked at after every dispatch; a
+  confinement whose region changes is reported again. `PointerConstraintChanged` tells the Stage
+  to hold the cursor (lock) or clamp it in surface-local space (confine, `02e` §10.6),
+  `PointerConstraintRemoved` that the constraint is gone. A pointer motion looks for a constraint
+  to activate only on surfaces a program made one for (one set lookup otherwise, cheaper than
+  before). Relative motion goes to the surface with the pointer, and nowhere during a drag.
 
 - **I-05 — Shortcut inhibitors are granted and reported** (`01b` R11). The Stage applies an
   inhibitor only while its window has the keyboard, and never to the session scope.
@@ -365,6 +374,21 @@ something that stands in until a later round.
   destination, a protocol error); Niri and Weston also tell a surface its outputs once it is
   shown.
 
+- **X-09 — Native content dragged into programs** (round 4; gap: `05d` §11 designs drops from
+  programs onto the canvas, not the reverse). `start_canvas_drag(mime_types, actions, touch_slot)`
+  starts a drag whose source is the canvas: the pointer (or that touch point) then drives it as it
+  drives a program's drag (X-02) — the Stage's targets name program surfaces or nothing, programs
+  see no pointer. A program the drag passes over gets an offer of the canvas's types and actions;
+  what it accepts and the action it chooses come back as `CanvasDragTarget` (for the Stage's
+  feedback; `surface: None` over the canvas). A release over a program that accepted drops there
+  (`DragEnded`, validated); the program's `receive` becomes `CanvasDragSend { mime_type, fd }` — a
+  worker writes the data and closes the descriptor, as for the clipboard (X-01) — and its `finish`
+  `CanvasDragFinished { action }` (`None`: it gave up; a version-1/2 offer let go after the drop
+  counts as a copy). A release anywhere else ends the drag unvalidated, and the native drop is the
+  Stage's. Refused while a drag runs, while locked, or with nothing offered. The Stage's side —
+  which native drags carry data, and turning on the drag mode when one reaches a program
+  window — is shell's and Content's to build on it.
+
 ## Capture
 
 - **C-01 — Nothing is captured until allowed** (`05u` #14, `01b` R5, `04c` C7.5, `02d` K3).
@@ -397,6 +421,21 @@ something that stands in until a later round.
   size at the output's scale, clipped to the output. A window: its surface size at its preferred
   scale, so a viewport-scaled buffer is captured at the size it is shown.
 
+## The glue (`crates/next/src/programs.rs`, `main`'s standing permission)
+
+- **G-01 — A constraint reaches the Stage in the window's space** (round 4, DS-39). The glue maps
+  a constraint's surface to its window (`Compositor::window_root`), calls
+  `Stage::set_pointer_constraint` with `Lock`, or `Confine` whose rectangles are the region moved
+  from the surface's own coordinates by the surface's offset in the window and the frame's origin
+  (the space of the Stage's `TreeSurface` offsets), cut to the surface; no region is the whole
+  surface (an empty list would mean the whole window to the Stage). A window that unmaps or goes
+  away frees the pointer first: the Stage's `unmap_window` keeps the constraint. The lock's cursor
+  hint is not passed (the Stage has no warp yet).
+- **G-02 — What input changes on the Compositor's side reaches the Stage in the same turn**
+  (round 4). The glue's `program_input` handles the Compositor's events after delivering the
+  input, as `dispatch` does: a constraint the pointer or the keyboard activated or ended would
+  otherwise wait for the next request of any program, and the cursor would be held or freed late.
+
 ## Vendored Smithay
 
 - **V-01 — Patches to `crates/vendor/smithay`, each marked `// lince:`** (round 3).
@@ -406,6 +445,12 @@ something that stands in until a later round.
   2. `xwayland/xserver.rs`: `XWayland::spawn` starts the server with `posix_spawn` (X-07); its
      `stdout`/`stderr` parameters are `Option<BorrowedFd>` (`None`: `/dev/null`) instead of
      `Stdio`, and the client data keeps the pid, reaped on disconnect as before.
+  3. `xwayland/xwm/mod.rs` (round 4): every X11 client message (`_NET_WM_STATE`,
+     `_NET_ACTIVE_WINDOW`, the surface serial at each map, …) asked the X server for its atom's
+     name — a synchronous round trip on the Stage thread — only to log it; `_NET_WM_STATE` asked
+     for two more. Now only when debug logging is on. The window manager's other synchronous
+     requests (property reads when a window maps or changes a property, a selection target's
+     name) remain Smithay's: a blocked Xwayland would stall the Stage there (open issue, HANDOFF §6).
 
 ## Tests and demo
 

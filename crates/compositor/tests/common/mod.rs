@@ -173,6 +173,7 @@ pub struct TestState {
     pub capture_failed: u32,
     pub relative: Vec<(f64, f64, f64, f64)>,
     pub locked_events: Vec<bool>,
+    pub confined_events: Vec<bool>,
     pub activation_tokens: Vec<String>,
     pub decoration_modes: Vec<u32>,
     pub gesture_events: Vec<String>,
@@ -656,6 +657,16 @@ impl Dispatch<zwp_locked_pointer_v1::ZwpLockedPointerV1, ()> for TestState {
     }
 }
 
+impl Dispatch<zwp_confined_pointer_v1::ZwpConfinedPointerV1, ()> for TestState {
+    fn event(state: &mut Self, _: &zwp_confined_pointer_v1::ZwpConfinedPointerV1, event: zwp_confined_pointer_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            zwp_confined_pointer_v1::Event::Confined => state.confined_events.push(true),
+            zwp_confined_pointer_v1::Event::Unconfined => state.confined_events.push(false),
+            _ => {}
+        }
+    }
+}
+
 impl Dispatch<xdg_activation_token_v1::XdgActivationTokenV1, ()> for TestState {
     fn event(state: &mut Self, _: &xdg_activation_token_v1::XdgActivationTokenV1, event: xdg_activation_token_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         if let xdg_activation_token_v1::Event::Done { token } = event {
@@ -967,7 +978,6 @@ wayland_client::delegate_noop!(TestState: ignore wp_fractional_scale_manager_v1:
 wayland_client::delegate_noop!(TestState: ignore wp_cursor_shape_manager_v1::WpCursorShapeManagerV1);
 wayland_client::delegate_noop!(TestState: ignore wp_cursor_shape_device_v1::WpCursorShapeDeviceV1);
 wayland_client::delegate_noop!(TestState: ignore zwp_pointer_constraints_v1::ZwpPointerConstraintsV1);
-wayland_client::delegate_noop!(TestState: ignore zwp_confined_pointer_v1::ZwpConfinedPointerV1);
 wayland_client::delegate_noop!(TestState: ignore zwp_relative_pointer_manager_v1::ZwpRelativePointerManagerV1);
 wayland_client::delegate_noop!(TestState: ignore xdg_activation_v1::XdgActivationV1);
 wayland_client::delegate_noop!(TestState: ignore zxdg_decoration_manager_v1::ZxdgDecorationManagerV1);

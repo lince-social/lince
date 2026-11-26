@@ -174,3 +174,154 @@ fn a_canvas_in_3d_slides_whole_and_springs_back_or_switches() {
     let report = stage.stop().unwrap();
     assert_eq!(report.counters.frames_skipped, 0);
 }
+
+// ── The measurement (an ignored test, run under the measuring lock) ─────────────────────────
+
+/// The frames of one phase: how many, how many late (and the longest run of late frames), and the
+/// Stage's compose CPU and the GPU per frame (p50 / p95 / max, ms).
+fn summary(name: &str, frames: &[&lince_stage::measure::FrameRec]) -> String {
+    let pct = |v: &mut Vec<f64>, q: f64| {
+        if v.is_empty() {
+            return 0.0;
+        }
+        v.sort_by(|a, b| a.total_cmp(b));
+        v[((v.len() - 1) as f64 * q).round() as usize]
+    };
+    let mut cpu: Vec<f64> = frames.iter().map(|f| f.cpu_ns as f64 * 1e-6).collect();
+    let mut gpu: Vec<f64> = frames.iter().map(|f| f.gpu_total_ns as f64 * 1e-6).collect();
+    let late = frames.iter().filter(|f| f.late).count();
+    let (mut run, mut longest) = (0, 0);
+    for f in frames {
+        run = if f.late { run + 1 } else { 0 };
+        longest = longest.max(run);
+    }
+    let mut whys: Vec<(String, usize)> = Vec::new();
+    for f in frames.iter().filter(|f| f.late) {
+        let w = format!("{:?}", f.why);
+        match whys.iter_mut().find(|(k, _)| *k == w) {
+            Some(e) => e.1 += 1,
+            None => whys.push((w, 1)),
+        }
+    }
+    let whys = whys.iter().map(|(k, n)| format!("\"{k}\": {n}")).collect::<Vec<_>>().join(", ");
+    format!(
+        "{{\"phase\": \"{name}\", \"frames\": {}, \"late\": {late}, \"longest_late_run\": {longest}, \"cpu_ms\": [{:.3}, {:.3}, {:.3}], \"gpu_ms\": [{:.3}, {:.3}, {:.3}], \"late_why\": {{{whys}}}}}",
+        frames.len(),
+        pct(&mut cpu, 0.5),
+        pct(&mut cpu, 0.95),
+        pct(&mut cpu, 1.0),
+        pct(&mut gpu, 0.5),
+        pct(&mut gpu, 0.95),
+        pct(&mut gpu, 1.0),
+    )
+}
+
+/// Workspace switches and three-finger slides between two heavy workspaces, on the GPU: the frame
+/// that shows a switch (its streams kept, switched back within 2 s; or released, after 3 s, and
+/// encoded again: DS-66), the frames on time around it, and every frame of a slide down and up
+/// (the fingers at 125 Hz, then the spring). One output of 1920 × 1080 at 60 Hz; each workspace 1,000
+/// cards drawn as their proxies (no Content) in a grid of 40 columns and 2,000 links, the canvas at
+/// zoom 0.2 so most of them show. Prints one JSON line per phase.
+#[test]
+#[ignore = "a measurement: run it under the measuring lock, on the GPU with the hang watcher"]
+fn measure_a_workspace_switch_and_a_slide() {
+    use lince_stage::host::HostEvent;
+    use lince_stage::scene::types::StyleId;
+    use lince_stage::shell::EdgeRec;
+    use lince_stage::shell::placements::{Authority, Pose as StagePose};
+    let (ends, content, _dynamics) = lince_wire::channels().unwrap();
+    std::mem::forget(content);
+    let outputs = vec![HeadlessOutput { name: "measure".into(), width: 1920, height: 1080, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 }];
+    let started = spawn_headless(outputs, StageConfig::default(), ends, |s| {
+        let a = s.add_workspace();
+        let b = s.add_workspace();
+        let v = s.add_view(0, a);
+        for (ws, colour) in [(a, 0xFF30_4060u32), (b, 0xFF60_4030)] {
+            let rows: Vec<u32> = (0..1000)
+                .map(|k| {
+                    let item = s.add_item(ws, StagePose::flat((k % 40) as f64 * 240.0 - 4_800.0, (k / 40) as f64 * 150.0 - 1_900.0), [100.0, 50.0, 0.0], colour, Authority::Authored).expect("card");
+                    s.item_row(item).expect("row")
+                })
+                .collect();
+            let link = |x: usize, y: usize| EdgeRec { a: rows[x], b: rows[y], style: StyleId(0), colour: 0xFF90_9090, flags: 0 };
+            let mut edges: Vec<EdgeRec> = (0..1000).filter(|k| k % 40 != 39).map(|k| link(k, k + 1)).collect();
+            edges.extend((0..960).map(|k| link(k, k + 40)));
+            edges.extend((0..2000 - edges.len()).map(|k| link(k, k + 41)));
+            s.set_edges(ws, edges);
+        }
+        s.set_workspace_camera(a, [0.0, 0.0], 0.2);
+        s.set_workspace_camera(b, [0.0, 0.0], 0.2);
+        s.set_camera(v, [0.0, 0.0], 0.2);
+        s.set_workspace_order(&[a, b]);
+        (a, b)
+    });
+    let (mut stage, _grants, (ws_a, ws_b)) = match started {
+        Ok(v) => v,
+        Err(e) if e.contains("Vulkan") => {
+            eprintln!("skipped: no suitable Vulkan device ({e})");
+            return;
+        }
+        Err(e) => panic!("{e}"),
+    };
+    let rest = |stage: &mut DeviceStage| assert!(stage.settle(Duration::from_millis(250), PATIENCE), "at rest");
+    let shows = |stage: &mut DeviceStage, ws: u8| {
+        let deadline = Instant::now() + PATIENCE;
+        loop {
+            let p = ws_probe(stage);
+            if p.views[0].0 == ws && p.outputs[0] == [0] && p.views[0].1 == IRect::from_size(1920, 1080) {
+                return;
+            }
+            assert!(Instant::now() < deadline, "shows workspace {ws}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    rest(&mut stage);
+    // Switches: each command's send time, to find the frame that shows it.
+    let mut kept: Vec<u64> = Vec::new();
+    let mut released: Vec<u64> = Vec::new();
+    let mut to = ws_b;
+    for round in 0..26 {
+        // Twenty switched back within 2 s (streams kept), then six after 3 s (released).
+        let wait = if round < 20 { Duration::from_millis(1_000) } else { Duration::from_millis(3_000) };
+        std::thread::sleep(wait);
+        let t = lince_wire::now_ns();
+        stage.send(StageCtl::Workspaces(WorkspacesCtl::Show { view: 0, workspace: to }));
+        shows(&mut stage, to);
+        rest(&mut stage);
+        if round < 20 { kept.push(t) } else { released.push(t) }
+        to = if to == ws_b { ws_a } else { ws_b };
+    }
+    // Slides: fingers down then up, 40 moves of 10 logical px at 125 Hz, released past a quarter.
+    let mut slides: Vec<(u64, u64)> = Vec::new();
+    for k in 0..10 {
+        std::thread::sleep(Duration::from_millis(500));
+        let (dy, end) = if k % 2 == 0 { (10.0, ws_b) } else { (-10.0, ws_a) };
+        let t0 = lince_wire::now_ns();
+        let g = |stage: &mut DeviceStage, g: PadGesture| stage.send(StageCtl::Host(HostEvent::Pointer { output: 0, pos: [960.0, 540.0], kind: PointerCtl::Gesture(g), t_dev: lince_wire::now_ns() }));
+        g(&mut stage, PadGesture::SwipeBegin { fingers: 3 });
+        for _ in 0..40 {
+            std::thread::sleep(Duration::from_millis(8));
+            g(&mut stage, PadGesture::SwipeUpdate { delta: [0.0, dy] });
+        }
+        g(&mut stage, PadGesture::SwipeEnd { cancelled: false });
+        shows(&mut stage, end);
+        let t1 = lince_wire::now_ns();
+        rest(&mut stage);
+        slides.push((t0, t1));
+    }
+    let report = stage.stop().unwrap();
+    let frames = &report.frames[0];
+    // The frame that shows a switch: the first latched after its command was sent; and the frames
+    // of the half second from the command.
+    let first_after = |t: u64| frames.iter().find(|f| f.t_latch > t);
+    let window = |t0: u64, t1: u64| frames.iter().filter(move |f| f.t_latch > t0 && f.t_latch <= t1).collect::<Vec<_>>();
+    let switch_kept: Vec<_> = kept.iter().filter_map(|&t| first_after(t)).collect();
+    let switch_released: Vec<_> = released.iter().filter_map(|&t| first_after(t)).collect();
+    let around: Vec<_> = kept.iter().chain(&released).flat_map(|&t| window(t, t + 500_000_000)).collect();
+    let slide_frames: Vec<_> = slides.iter().flat_map(|&(t0, t1)| window(t0, t1)).collect();
+    println!("{}", summary("switch frame, streams kept", &switch_kept));
+    println!("{}", summary("switch frame, streams released and encoded again", &switch_released));
+    println!("{}", summary("every frame within 0.5 s of a switch", &around));
+    println!("{}", summary("every frame of 10 slides (fingers, then the spring)", &slide_frames));
+    println!("{{\"slides\": {}, \"frames_per_slide\": {:.1}, \"frames_total\": {}, \"skipped\": {}}}", slides.len(), slide_frames.len() as f64 / slides.len() as f64, frames.len(), report.counters.frames_skipped);
+}

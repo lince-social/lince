@@ -20,6 +20,10 @@ const OUTPUT: u8 = 6;
 const SETTING: u8 = 7;
 /// A placement in the codec's second layout (the first, `PLACEMENT`, is read only).
 const PLACEMENT2: u8 = 8;
+/// The 3D records (J-24).
+const MATERIAL: u8 = 9;
+const SPATIAL: u8 = 10;
+const LIGHTING: u8 = 11;
 const END: u8 = 0xFF;
 
 /// Encodes `scene`, the state after entry `seq`.
@@ -30,7 +34,10 @@ pub fn encode(scene: &Scene, seq: u64, time_ms: u64) -> Vec<u8> {
         + scene.groups.len()
         + scene.rooms.len()
         + scene.outputs.len()
-        + scene.settings.len();
+        + scene.settings.len()
+        + scene.materials.len()
+        + scene.spatial.len()
+        + scene.lighting.len();
     let mut out = Vec::with_capacity(64 + scene.placements.len() * 160);
     out.extend_from_slice(&frame::SNAPSHOT_MAGIC);
     out.extend_from_slice(&frame::FORMAT.to_le_bytes());
@@ -73,6 +80,21 @@ pub fn encode(scene: &Scene, seq: u64, time_ms: u64) -> Vec<u8> {
             w.pid(*owner);
             w.text(key);
             w.put(value);
+        });
+    }
+    for m in scene.materials.values() {
+        item(&mut out, MATERIAL, |w| w.put(m));
+    }
+    for (pid, s) in &scene.spatial {
+        item(&mut out, SPATIAL, |w| {
+            w.pid(*pid);
+            w.put(s);
+        });
+    }
+    for (pid, l) in &scene.lighting {
+        item(&mut out, LIGHTING, |w| {
+            w.pid(*pid);
+            w.put(l);
         });
     }
     item(&mut out, END, |w| w.var(items as u64));
@@ -188,6 +210,23 @@ fn read_item(scene: &mut Scene, payload: &[u8]) -> Decoded<Option<()>> {
             r.finish()?;
             scene.settings.insert((owner, key), value);
         }
+        MATERIAL => {
+            let m = lince_scene::MaterialSpec::get(&mut r)?;
+            r.finish()?;
+            scene.materials.insert(m.pid, m);
+        }
+        SPATIAL => {
+            let pid = r.pid()?;
+            let s = lince_scene::Spatial::get(&mut r)?;
+            r.finish()?;
+            scene.spatial.insert(pid, s);
+        }
+        LIGHTING => {
+            let pid = r.pid()?;
+            let l = lince_scene::Lighting::get(&mut r)?;
+            r.finish()?;
+            scene.lighting.insert(pid, l);
+        }
         END => return Ok(None),
         tag => return Err(crate::codec::DecodeError::Tag { what: "snapshot record", tag }),
     }
@@ -245,6 +284,38 @@ pub fn repair(scene: &mut Scene) -> Vec<String> {
             scene.areas.insert(p.pid, Area::new(p.pid));
             notices.push(format!("Area {} lost its settings and was reset", p.pid));
         }
+    }
+    // 3D records (J-24): of a lost workspace or placement, or that no longer fit it, go; past a
+    // workspace's limits, the last ones go (a shadow beyond the second is turned off).
+    let before = (scene.materials.len(), scene.spatial.len(), scene.lighting.len());
+    let workspaces: std::collections::BTreeSet<Pid> = scene.workspaces.keys().copied().collect();
+    scene.materials.retain(|_, m| workspaces.contains(&m.workspace));
+    scene.lighting.retain(|ws, _| workspaces.contains(ws));
+    let placements = &scene.placements;
+    scene.spatial.retain(|pid, s| placements.get(pid).is_some_and(|p| s.fits(&p.content)));
+    for ws in &workspaces {
+        let extra: Vec<Pid> = scene.materials.values().filter(|m| m.workspace == *ws).map(|m| m.pid).skip(lince_scene::spatial::MAX_MATERIALS).collect();
+        for pid in extra {
+            scene.materials.remove(&pid);
+        }
+        let lights: Vec<Pid> = scene.lights_of(*ws).map(|(pid, _)| pid).collect();
+        for pid in lights.iter().skip(lince_scene::spatial::MAX_LIGHTS) {
+            scene.spatial.remove(pid);
+        }
+        let mut shadows = 0;
+        for pid in lights.iter().take(lince_scene::spatial::MAX_LIGHTS) {
+            if let Some(lince_scene::Spatial::Light(l)) = scene.spatial.get_mut(pid)
+                && l.shadow.is_some()
+            {
+                shadows += 1;
+                if shadows > lince_scene::spatial::MAX_SHADOWED {
+                    l.shadow = None;
+                }
+            }
+        }
+    }
+    if before != (scene.materials.len(), scene.spatial.len(), scene.lighting.len()) {
+        notices.push("3D records of lost workspaces or placements, or past their limits, were dropped".to_string());
     }
     let stray_areas: Vec<Pid> =
         scene.areas.keys().copied().filter(|pid| scene.placements.get(pid).is_none_or(|p| p.content != Content::Area)).collect();

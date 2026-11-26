@@ -177,6 +177,14 @@ pub enum SceneOp {
     SetOutput { key: Text, output: Option<Box<Output>> },
     /// Sets or clears one setting.
     Setting { pid: Pid, key: Text, value: Option<Value> },
+    /// Adds or replaces a workspace's material (J-24).
+    SetMaterial(Box<crate::spatial::MaterialSpec>),
+    /// Removes a material.
+    RemoveMaterial(Pid),
+    /// Sets or clears a placement's 3D record (a light's, a terrain effect's, a model's).
+    SetSpatial { pid: Pid, spatial: Option<Box<crate::spatial::Spatial>> },
+    /// Sets or clears a workspace's lighting beside its lights.
+    SetLighting { workspace: Pid, lighting: Option<crate::spatial::Lighting> },
 }
 
 impl SceneOp {
@@ -230,6 +238,8 @@ impl SceneOp {
             SceneOp::SetRoom(room) => 128 + room.name.len(),
             SceneOp::SetOutput { key, output } => key.len() + output.as_ref().map_or(0, |o| 32 + o.history.len() * 16),
             SceneOp::Setting { key, value, .. } => key.len() + value.as_ref().map_or(0, Value::weight),
+            SceneOp::SetMaterial(_) => 96,
+            SceneOp::SetSpatial { spatial, .. } => 16 + spatial.as_ref().map_or(0, |s| s.weight()),
             _ => 48,
         }
     }
@@ -268,6 +278,9 @@ pub enum Expect {
     Room(Box<Room>),
     Output { key: Text, output: Option<Box<Output>> },
     Setting { pid: Pid, key: Text, value: Option<Value> },
+    Material { pid: Pid, material: Option<Box<crate::spatial::MaterialSpec>> },
+    Spatial { pid: Pid, spatial: Option<Box<crate::spatial::Spatial>> },
+    Lighting { workspace: Pid, lighting: Option<crate::spatial::Lighting> },
 }
 
 /// An op with the state it expects.
@@ -366,7 +379,14 @@ impl Scene {
             }
             SceneOp::AddPlacement(np) => self.add_placement(np),
             SceneOp::RemovePlacement(pid) => self.remove_placement(*pid),
+            SceneOp::SetPlacement { pid, value: PlacementValue::Content(c) } if self.spatial.get(pid).is_some_and(|s| !s.fits(c)) => {
+                Err(ApplyError::Invalid("a placement with a 3D record keeps content it fits"))
+            }
             SceneOp::SetPlacement { pid, value } => self.set_placement(*pid, value),
+            SceneOp::SetMaterial(m) => self.set_material(m),
+            SceneOp::RemoveMaterial(pid) => self.remove_material(*pid),
+            SceneOp::SetSpatial { pid, spatial } => self.set_spatial(*pid, spatial.as_deref()),
+            SceneOp::SetLighting { workspace, lighting } => self.set_lighting(*workspace, *lighting),
             SceneOp::Stack { pid, workspace, at } => self.stack(*pid, *workspace, at),
             SceneOp::SetArea(area) => {
                 let p = self.placements.get(&area.pid).ok_or(ApplyError::Missing(Entity::Placement(area.pid)))?;
@@ -480,6 +500,9 @@ impl Scene {
             Expect::Room(r) => self.rooms.get(&r.pid) == Some(&**r),
             Expect::Output { key, output } => self.outputs.get(key) == output.as_deref(),
             Expect::Setting { pid, key, value } => self.settings.get(&(*pid, key.clone())) == value.as_ref(),
+            Expect::Material { pid, material } => self.materials.get(pid) == material.as_deref(),
+            Expect::Spatial { pid, spatial } => self.spatial.get(pid) == spatial.as_deref(),
+            Expect::Lighting { workspace, lighting } => self.lighting.get(workspace) == lighting.as_ref(),
         }
     }
 
@@ -523,10 +546,13 @@ impl Scene {
         }
         let old = self.workspaces.remove(&pid).ok_or(ApplyError::Missing(Entity::Workspace(pid)))?;
         let settings = self.take_settings(pid);
-        Ok(vec![Guarded {
+        let world = self.take_world(pid);
+        let mut inverse = vec![Guarded {
             op: SceneOp::AddWorkspace(Box::new(NewWorkspace { workspace: old, settings })),
             expect: Expect::Absent(Entity::Workspace(pid)),
-        }])
+        }];
+        inverse.extend(world);
+        Ok(inverse)
     }
 
     /// A placement revealed on hover needs its trigger, another placement.
@@ -594,10 +620,13 @@ impl Scene {
         let old = self.placements.remove(&pid).ok_or(ApplyError::Missing(Entity::Placement(pid)))?;
         let area = self.areas.remove(&pid);
         let settings = self.take_settings(pid);
-        Ok(vec![Guarded {
+        let spatial = self.take_spatial(pid);
+        let mut inverse = vec![Guarded {
             op: SceneOp::AddPlacement(Box::new(NewPlacement { placement: old, at: ZAt::above(below), area, settings })),
             expect: Expect::Absent(Entity::Placement(pid)),
-        }])
+        }];
+        inverse.extend(spatial);
+        Ok(inverse)
     }
 
     fn set_placement(&mut self, pid: Pid, value: &PlacementValue) -> Inverse {
@@ -884,6 +913,8 @@ fn validate(op: &SceneOp) -> Result<(), ApplyError> {
         | SceneOp::Stack { .. }
         | SceneOp::RemoveGroup(_)
         | SceneOp::RemoveRoom(_) => Ok(()),
+        // Checked where they apply (`crate::spatial`): ranges, limits, the content they fit.
+        SceneOp::SetMaterial(_) | SceneOp::RemoveMaterial(_) | SceneOp::SetSpatial { .. } | SceneOp::SetLighting { .. } => Ok(()),
     }
 }
 

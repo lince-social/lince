@@ -14,8 +14,8 @@ November; its section is below), `crates/journal`, `crates/scene`.
 
 | Part | Built | Tested | Measured |
 | --- | --- | --- | --- |
-| Saved scene (`crates/scene`) | yes, with Member overrides of derived cards (J-22), and pins with offsets, visibility rules and layers for any placement (J-23) | 17 tests | — |
-| Journal (`crates/journal`) | yes: framed ops, 50 ms durability, snapshots, recovery, undo receipts; the placement's second layout under new tags (J-23); `Sender::read_scene` (a copy made on the journal's thread, P-37); setting values nested at most 32 lists deep | 33 tests (+1 ignored); SIGKILL loses ≤ 0.12 ms of committed work (load 7–15) | fdatasync under build load: mean 26 ms, max 885 ms |
+| Saved scene (`crates/scene`) | yes, with Member overrides of derived cards (J-22), pins with offsets, visibility rules and layers for any placement (J-23), and a workspace's 3D records — materials, a light's, terrain effect's or model's record, lighting (J-24, round 6) | 18 tests | — |
+| Journal (`crates/journal`) | yes: framed ops, 50 ms durability, snapshots, recovery, undo receipts; the placement's second layout under new tags (J-23); `Sender::read_scene` (a copy made on the journal's thread, P-37); setting values nested at most 32 lists deep; the 3D records under ops 18–21 and snapshot records 9–11 (J-24) | 33 tests (+1 ignored; the random round trips now include 3D records); SIGKILL loses ≤ 0.12 ms of committed work (load 7–15) | fdatasync under build load: mean 26 ms, max 885 ms |
 | Backend adapter (`src/adapter`) | yes: the Backend's revisioned rows translated for Content's bus; scalar edits journaled | adapter tests against the backend's own `Feed`; headless check: 6,012 fields equal to a fresh snapshot | headless, debug backend under load (not gate figures) |
 | Tools (`src/tools.rs`) | yes: tools installed; the relation Area declared a Protein Area, its cards from the Area's saved card definition | 2 tests | — |
 | AccessKit thread (`src/access.rs`) | yes | 2 tests | tree of ~1,100–1,400 nodes |
@@ -231,10 +231,8 @@ GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
 
 ## Uncommitted or half-done
 
-- Round 6: workspace switching (P-44) and the park-mode timeline and trace are committed with
-  their tests (see the state table). The 3D records (J-24: `crates/scene/src/spatial.rs`,
-  `crates/journal/src/codec3d.rs`, wired by the scene's and journal's own files) land in their own
-  commit once their tests pass; until then `spatial.rs` and `codec3d.rs` are files no `mod` names.
+- Round 6: workspace switching (P-44), the park-mode timeline and trace (9c5f308e) and the 3D
+  records (J-24) are committed with their tests (see the state table).
 - Measured: the park-mode table on fast-r6 (round 6). Not yet: the debug-backend workload runs
   (next step 2).
 - Clippy of lince-next does not run now: `cargo clippy` replaces the compiler wrapper, and the
@@ -359,8 +357,8 @@ owner's desktop runs at 0.
 2. The debug half of the workload set: `VARIANTS="cards h1 terminal editor images"
    measure-window.sh` on a debug build (`build-measure.sh build`), and the same on fast-r7.
 3. **The World's typed scene additions** (J-24): the scene's records, ops, codec and snapshot are
-   written (`crates/scene/src/spatial.rs`, `crates/journal/src/codec3d.rs`; see "Uncommitted"
-   until they land); then the Stage building a spatial workspace's World from them, with
+   done (`crates/scene/src/spatial.rs`, `crates/journal/src/codec3d.rs`); next the Stage building
+   a spatial workspace's World from them, with
    `Colliders::from_world` and `Stage::set_colliders(world, Arc<Colliders>)` as the H2 proof does
    (render's a8513d4e); custom Castles carrying their items' 3D records.
 4. The rest of the workspace model (Elements' spec, `crates/tools-workspace/HANDOFF.md` "For the

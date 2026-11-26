@@ -24,6 +24,7 @@
 #![forbid(unsafe_code)]
 
 pub mod codec;
+pub mod codec3d;
 pub mod core;
 pub mod frame;
 pub mod recover;

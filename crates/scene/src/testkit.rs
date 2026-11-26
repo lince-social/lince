@@ -7,6 +7,7 @@ use std::sync::Arc;
 use crate::model::*;
 use crate::op::*;
 use crate::pid::Pid;
+use crate::spatial::*;
 
 /// SplitMix64: small, fast, seeded.
 #[derive(Clone, Debug)]
@@ -94,6 +95,7 @@ impl Rng {
             3 | 4 => Content::Record { record: Text::from(format!("rec_{:026}", self.below(1_000_000))), owner: self.chance(0.5).then(|| self.pid()) },
             5 => Content::Program { app_id: Text::from("org.example.App"), command: self.chance(0.5).then(|| Text::from("example --flag")) },
             6 => Content::Model { source: Text::from("desk.glb") },
+            _ if self.chance(0.3) => Content::Native { kind: Text::from(TERRAIN_KIND) },
             _ => Content::Light,
         }
     }
@@ -159,6 +161,9 @@ fn random_visibility(rng: &mut Rng, placements: &[Pid]) -> Visibility {
 
 /// A random op against `scene`: mostly ones that apply, some that are refused.
 pub fn random_op(rng: &mut Rng, scene: &Scene) -> SceneOp {
+    if rng.chance(0.06) {
+        return random_world_op(rng, scene);
+    }
     let workspaces = keys(&scene.workspaces);
     let placements = keys(&scene.placements);
     let areas = keys(&scene.areas);
@@ -387,4 +392,65 @@ pub fn random_batch(rng: &mut Rng, scene: &mut Scene, group: UndoGroup) -> Batch
         }
     }
     Batch { group, ops }
+}
+
+/// A random op on the 3D records (J-24), sometimes invalid: a material set or removed, a
+/// placement's 3D record set or cleared (of its content's kind, mostly), a workspace's lighting.
+fn random_world_op(rng: &mut Rng, scene: &Scene) -> SceneOp {
+    let workspaces: Vec<Pid> = scene.workspaces.keys().copied().collect();
+    let placements: Vec<Pid> = scene.placements.keys().copied().collect();
+    let materials: Vec<Pid> = scene.materials.keys().copied().collect();
+    let some = |rng: &mut Rng, items: &[Pid]| if rng.chance(0.93) { rng.pick(items).unwrap_or_else(|| rng.pid()) } else { rng.pid() };
+    match rng.below(4) {
+        0 => {
+            let pid = if rng.chance(0.4) { some(rng, &materials) } else { rng.pid() };
+            let ws = scene.materials.get(&pid).map_or_else(|| some(rng, &workspaces), |m| m.workspace);
+            let mut m = MaterialSpec::new(pid, ws);
+            m.colour = [rng.unit() as f32, rng.unit() as f32, rng.unit() as f32, 1.0];
+            m.roughness = rng.range(0.089, 1.0) as f32;
+            m.texture = match rng.below(5) {
+                0 => Texture::Plain,
+                1 => Texture::Grain,
+                2 => Texture::Tiles { grout: rng.range(0.0, 0.6) as f32 },
+                3 => Texture::Brushed,
+                _ => Texture::Asset(Text::from(format!("{:016x}{:016x}", rng.next_u64(), rng.next_u64()))),
+            };
+            SceneOp::SetMaterial(Box::new(m))
+        }
+        1 => SceneOp::RemoveMaterial(some(rng, &materials)),
+        2 => {
+            let pid = some(rng, &placements);
+            let spatial = if rng.chance(0.2) {
+                None
+            } else {
+                Some(match scene.placements.get(&pid).map(|p| &p.content) {
+                    Some(Content::Model { .. } | Content::Splat { .. }) => Spatial::Instance(InstanceSpec { scale: rng.range(1.0, 200.0) as f32, budget: rng.chance(0.3).then_some(50_000) }),
+                    Some(Content::Native { .. }) => Spatial::Terrain(TerrainEffectSpec {
+                        name: rng.text(),
+                        enabled: rng.chance(0.9),
+                        preset: if rng.chance(0.2) { TerrainPreset::Formula(Text::from("sin(x) * cos(y)")) } else { TerrainPreset::Hill },
+                        amplitude: rng.range(-500.0, 500.0),
+                        radii: [rng.range(32.0, 900.0), rng.range(32.0, 900.0)],
+                        rotation: rng.unit(),
+                        falloff: rng.range(2.0, 16.0),
+                    }),
+                    _ => Spatial::Light(LightSpec {
+                        kind: match rng.below(3) {
+                            0 => LightKind::Point,
+                            1 => LightKind::Spot { inner: 0.3, outer: rng.range(0.3, 1.6) as f32 },
+                            _ => LightKind::Directional,
+                        },
+                        shadow: rng.chance(0.3).then_some(512),
+                        intensity: rng.range(0.0, 20_000.0) as f32,
+                        ..LightSpec::default()
+                    }),
+                })
+            };
+            SceneOp::SetSpatial { pid, spatial: spatial.map(Box::new) }
+        }
+        _ => SceneOp::SetLighting {
+            workspace: some(rng, &workspaces),
+            lighting: rng.chance(0.8).then(|| Lighting { ambient: [rng.unit() as f32 * 0.3; 3], exposure_ev100: rng.range(4.0, 10.0) as f32 }),
+        },
+    }
 }

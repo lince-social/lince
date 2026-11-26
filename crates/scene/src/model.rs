@@ -583,6 +583,11 @@ pub struct Scene {
     pub outputs: BTreeMap<Text, Output>,
     /// Settings keyed by (owner id, key). [`Pid::NIL`] owns global settings.
     pub settings: BTreeMap<(Pid, Text), Value>,
+    /// The workspaces' 3D records (J-24, `crate::spatial`): materials by their own id, a
+    /// placement's 3D record by the placement's id, a workspace's lighting by the workspace's.
+    pub materials: BTreeMap<Pid, crate::spatial::MaterialSpec>,
+    pub spatial: BTreeMap<Pid, crate::spatial::Spatial>,
+    pub lighting: BTreeMap<Pid, crate::spatial::Lighting>,
 }
 
 impl Scene {
@@ -699,7 +704,7 @@ impl Scene {
                 return Err(format!("room {pid} has missing parent {parent}"));
             }
         }
-        Ok(())
+        self.check_world()
     }
 }
 

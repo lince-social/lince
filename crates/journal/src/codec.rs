@@ -1129,6 +1129,25 @@ impl Codec for SceneOp {
                 w.text(key);
                 w.put(value);
             }
+            // The 3D records (J-24).
+            SceneOp::SetMaterial(m) => {
+                w.u8(18);
+                w.put(m);
+            }
+            SceneOp::RemoveMaterial(pid) => {
+                w.u8(19);
+                w.pid(*pid);
+            }
+            SceneOp::SetSpatial { pid, spatial } => {
+                w.u8(20);
+                w.pid(*pid);
+                w.put(spatial);
+            }
+            SceneOp::SetLighting { workspace, lighting } => {
+                w.u8(21);
+                w.pid(*workspace);
+                w.put(lighting);
+            }
         }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
@@ -1150,6 +1169,10 @@ impl Codec for SceneOp {
             14 => SceneOp::SetRoom(r.get()?),
             15 => SceneOp::SetOutput { key: r.text()?, output: r.get()? },
             16 => SceneOp::Setting { pid: r.pid()?, key: r.text()?, value: r.get()? },
+            18 => SceneOp::SetMaterial(r.get()?),
+            19 => SceneOp::RemoveMaterial(r.pid()?),
+            20 => SceneOp::SetSpatial { pid: r.pid()?, spatial: r.get()? },
+            21 => SceneOp::SetLighting { workspace: r.pid()?, lighting: r.get()? },
             tag => return Err(bad("op", tag)),
         })
     }

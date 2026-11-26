@@ -10,6 +10,10 @@ use lince_wire::{ContentEnds, ItemId, ItemUpdate, Ns, Rect, ShellRequest, Txn, U
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
 
+/// The ceiling of every wait on a condition: generous, because the machine is loaded (agents and
+/// the owner's desktop); a passing run never waits for it.
+const PATIENCE: Duration = Duration::from_secs(30);
+
 /// The refresh period of the null harness's output (240 Hz).
 const PERIOD: Ns = 4_166_667;
 
@@ -30,7 +34,7 @@ fn start() -> (StageHandle, ContentEnds, u32, ItemId) {
 }
 
 fn settle(stage: &StageHandle) {
-    assert!(stage.settle(Duration::from_millis(30), Duration::from_secs(5)), "the Stage went idle");
+    assert!(stage.settle(Duration::from_millis(30), PATIENCE), "the Stage went idle");
 }
 
 fn send(content: &mut ContentEnds, turn: u64, f: impl FnOnce(&mut Txn)) {
@@ -42,6 +46,18 @@ fn send(content: &mut ContentEnds, turn: u64, f: impl FnOnce(&mut Txn)) {
 
 fn ask(content: &mut ContentEnds, turn: u64, item: ItemId) {
     send(content, turn, |t| t.shell.push(ShellRequest::FrameRequest { item }));
+}
+
+/// Asks, then waits until the Stage has applied the request, however slow the machine: an
+/// answer it gave at once is in the ring by then.
+fn ask_applied(stage: &StageHandle, content: &mut ContentEnds, turn: u64, item: ItemId) {
+    let before = stage.status.txns.load(Relaxed);
+    ask(content, turn, item);
+    let deadline = Instant::now() + PATIENCE;
+    while stage.status.txns.load(Relaxed) <= before {
+        assert!(Instant::now() < deadline, "the request was applied");
+        std::thread::sleep(Duration::from_millis(1));
+    }
 }
 
 /// The answers for `item` that arrive within `wait`: (output, time, interval).
@@ -95,7 +111,7 @@ fn an_idle_terminal_costs_nothing_and_its_request_is_answered_at_once_without_a_
     // at once and names its newest vblank: what the terminal draws now makes the next one.
     let asked = now_ns();
     ask(&mut content, 1, term);
-    let (output, time, interval) = answer(&mut content, term, Duration::from_secs(2)).expect("answered");
+    let (output, time, interval) = answer(&mut content, term, PATIENCE).expect("answered");
     let got = now_ns();
     assert_eq!((output, interval), (0, PERIOD));
     assert!(time <= got && time + PERIOD >= asked, "the newest vblank when it was answered: {time}, asked at {asked}, answered by {got}");
@@ -113,31 +129,31 @@ fn a_request_for_a_hidden_terminal_is_held_then_answered_by_the_frame_that_shows
     stage.send(StageCtl::Camera { view, centre: [5_000.0, 5_000.0], zoom: 1.0 });
     settle(&stage);
     let f0 = frames(&stage);
-    ask(&mut content, 1, term);
+    ask_applied(&stage, &mut content, 1, term);
     assert!(answers(&mut content, term, Duration::from_millis(80)).is_empty(), "held while out of view");
     assert_eq!(frames(&stage), f0, "a held request composes nothing");
     // Back in view: the frame that shows it answers, at its flip.
     let shown = now_ns();
     stage.send(StageCtl::Camera { view, centre: [0.0, 0.0], zoom: 1.0 });
-    let (_, time, _) = answer(&mut content, term, Duration::from_secs(2)).expect("answered once shown");
+    let (_, time, _) = answer(&mut content, term, PATIENCE).expect("answered once shown");
     assert!(time >= shown, "at the flip of the frame that shows it: {time} < {shown}");
     assert!(frames(&stage) > f0);
 
     // Below Live (a proxy at zoom 0.1): held; zoomed in again: answered.
     stage.send(StageCtl::Camera { view, centre: [0.0, 0.0], zoom: 0.1 });
     settle(&stage);
-    ask(&mut content, 2, term);
+    ask_applied(&stage, &mut content, 2, term);
     assert!(answers(&mut content, term, Duration::from_millis(80)).is_empty(), "held below Live");
     stage.send(StageCtl::Camera { view, centre: [0.0, 0.0], zoom: 1.0 });
-    assert!(answer(&mut content, term, Duration::from_secs(2)).is_some(), "answered at Live");
+    assert!(answer(&mut content, term, PATIENCE).is_some(), "answered at Live");
 
     // Hidden by its rule: held; shown again: answered.
     send(&mut content, 3, |t| t.shell.push(ShellRequest::Visible { item: term, visible: Visible::Shown(false) }));
     settle(&stage);
-    ask(&mut content, 4, term);
+    ask_applied(&stage, &mut content, 4, term);
     assert!(answers(&mut content, term, Duration::from_millis(80)).is_empty(), "held while hidden");
     send(&mut content, 5, |t| t.shell.push(ShellRequest::Visible { item: term, visible: Visible::Shown(true) }));
-    assert!(answer(&mut content, term, Duration::from_secs(2)).is_some(), "answered once shown");
+    assert!(answer(&mut content, term, PATIENCE).is_some(), "answered once shown");
     stage.stop().expect("clean stop");
 }
 
@@ -157,11 +173,11 @@ fn a_terminal_behind_an_opaque_element_is_held_until_it_shows() {
     .expect("stage");
     send(&mut content, 1, |t| t.items.push(ItemUpdate { item: panel, opaque: Some(Some(Rect::from_xywh(0.0, 0.0, 600.0, 400.0))), ..Default::default() }));
     settle(&stage);
-    ask(&mut content, 2, term);
+    ask_applied(&stage, &mut content, 2, term);
     assert!(answers(&mut content, term, Duration::from_millis(80)).is_empty(), "held while occluded");
     // The panel moves aside: the frame that uncovers the terminal answers.
     stage.send(StageCtl::Move { item: panel, x: 2_000.0, y: 0.0 });
-    assert!(answer(&mut content, term, Duration::from_secs(2)).is_some(), "answered once uncovered");
+    assert!(answer(&mut content, term, PATIENCE).is_some(), "answered once uncovered");
     stage.stop().expect("clean stop");
 }
 
@@ -174,9 +190,10 @@ fn a_flood_of_requests_is_answered_once_per_vblank_and_no_faster() {
     let mut turn = 1;
     let f0 = frames(&stage);
     ask(&mut content, turn, term);
-    let begin = Instant::now();
-    let run = Duration::from_millis(300);
-    while begin.elapsed() < run {
+    // Until twenty answers, however long a loaded machine takes; then the rate is judged against
+    // the vblanks that passed meanwhile.
+    let (begin, t0) = (Instant::now(), now_ns());
+    while times.len() < 20 && begin.elapsed() < PATIENCE {
         while let Some(e) = content.ui_rx.recv() {
             if let UiEvent::Frame { item, time, .. } = e
                 && item == term
@@ -191,10 +208,11 @@ fn a_flood_of_requests_is_answered_once_per_vblank_and_no_faster() {
         }
         std::thread::sleep(Duration::from_micros(200));
     }
-    let vblanks = run.as_nanos() as u64 / PERIOD;
+    let vblanks = (now_ns() - t0) / PERIOD + 1;
+    assert!(times.len() >= 20, "the flood is answered: {} answers", times.len());
+    // One answer at once for the vblank before the first request, and each later one named by a
+    // vblank still a lead ahead when it is told: two more than the vblanks that passed at most.
     assert!(times.len() as u64 <= vblanks + 2, "{} answers in {vblanks} vblanks", times.len());
-    // Under load a test thread may miss vblanks; with none missed this is one answer per vblank.
-    assert!(times.len() as u64 >= vblanks / 4, "{} answers in {vblanks} vblanks", times.len());
     for w in times.windows(2) {
         let d = w[1] - w[0];
         assert!(d >= PERIOD / 2, "two answers {d} ns apart: {times:?}");
@@ -220,7 +238,7 @@ fn a_request_for_an_item_that_does_not_exist_or_goes_away_is_dropped() {
     .expect("stage");
     // An id the Stage granted for an element Content will declare: no placement yet, so the
     // request is dropped, and declaring the element later answers nothing.
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + PATIENCE;
     let mut first = None;
     while first.is_none() && Instant::now() < deadline {
         while let Some(e) = content.ui_rx.recv() {
@@ -241,7 +259,7 @@ fn a_request_for_an_item_that_does_not_exist_or_goes_away_is_dropped() {
         t.shell.push(ShellRequest::Arrange { owner, arrangement: lince_wire::Arrangement::grid(2, 200.0, 16.0) });
         t.shell.push(ShellRequest::Spawn { owner, batch: 1, rows: vec![row], mode: lince_wire::SpawnMode::AtSource });
     });
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + PATIENCE;
     let mut card = None;
     while card.is_none() && Instant::now() < deadline {
         while let Some(e) = content.ui_rx.recv() {

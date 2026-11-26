@@ -22,6 +22,10 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use std::time::Duration;
 
+/// The ceiling of every wait on a condition: generous, because the machine is loaded (agents and
+/// the owner's desktop); a passing run never waits for it.
+const PATIENCE: Duration = Duration::from_secs(30);
+
 /// Six 280 × 112 cards at zoom 0.4 on a 60 Hz output of 800 × 480 (camera at (750, 0)): card k
 /// is centred at device (400 + (300k − 750) · 0.4, 240), Summary with a region over its box.
 fn start() -> (StageHandle, std::thread::JoinHandle<Result<content::ContentReport, String>>, Vec<lince_wire::ItemId>) {
@@ -38,8 +42,8 @@ fn start() -> (StageHandle, std::thread::JoinHandle<Result<content::ContentRepor
     let seeds: Vec<ItemSeed> = items.iter().map(|&item| ItemSeed { item, title: format!("Card {item}"), frame_colour: premul_rgba8(40, 44, 60, 255) }).collect();
     let fonts = ui_font_db().expect("fonts");
     let content = std::thread::spawn(move || content::run(ContentInit { grants, items: seeds, look: SummaryLook::default(), fonts }, content_ends, ThreadStats::new()));
-    assert!(stage.wait_until(Duration::from_secs(10), |s| s.summaries.load(Ordering::Relaxed) >= 6 && s.text_quiet.load(Ordering::Relaxed)), "every summary arrived");
-    assert!(stage.settle(Duration::from_millis(100), Duration::from_secs(10)), "at rest");
+    assert!(stage.wait_until(PATIENCE, |s| s.summaries.load(Ordering::Relaxed) >= 6 && s.text_quiet.load(Ordering::Relaxed)), "every summary arrived");
+    assert!(stage.settle(Duration::from_millis(100), PATIENCE), "at rest");
     (stage, content, items)
 }
 
@@ -81,7 +85,7 @@ fn keys(stage: &mut StageHandle, item: lince_wire::ItemId, n: usize, gap: Durati
 fn latency(stage: &mut StageHandle) -> Traced {
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::Latency { reply: tx });
-    rx.recv_timeout(Duration::from_secs(5)).expect("latency")
+    rx.recv_timeout(PATIENCE).expect("latency")
 }
 
 fn of(all: &[(InputTrace, Option<LatencySplit>)], class: InputClass) -> Vec<LatencySplit> {
@@ -94,7 +98,7 @@ fn a_pan_a_press_and_a_key_are_traced_to_the_frame_that_shows_them() {
     pan(&mut stage, 20);
     presses(&mut stage, 3, Duration::from_millis(60));
     keys(&mut stage, items[2], 3, Duration::from_millis(60));
-    assert!(stage.settle(Duration::from_millis(100), Duration::from_secs(10)));
+    assert!(stage.settle(Duration::from_millis(100), PATIENCE));
     let all = latency(&mut stage);
     let (pans, press, key) = (of(&all, InputClass::Motion), of(&all, InputClass::Button), of(&all, InputClass::Key));
     assert!(pans.len() >= 30, "the pan's moves were traced and shown: {}", pans.len());
@@ -146,10 +150,10 @@ fn measure_input_to_frame_latency_on_the_null_host() {
         pan(&mut stage, 100);
         std::thread::sleep(Duration::from_millis(50));
     }
-    assert!(stage.settle(Duration::from_millis(100), Duration::from_secs(10)), "at rest after the pans");
+    assert!(stage.settle(Duration::from_millis(100), PATIENCE), "at rest after the pans");
     presses(&mut stage, 100, Duration::from_millis(37));
     keys(&mut stage, items[2], 100, Duration::from_millis(41));
-    assert!(stage.settle(Duration::from_millis(100), Duration::from_secs(20)));
+    assert!(stage.settle(Duration::from_millis(100), PATIENCE));
     let all = latency(&mut stage);
     println!("input-to-frame latency on the null host at 60 Hz, µs (median/p95):");
     table("pan", &of(&all, InputClass::Motion));

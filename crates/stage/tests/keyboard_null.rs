@@ -13,6 +13,10 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 use xkbcommon::xkb;
 
+/// The ceiling of every wait on a condition: generous, because the machine is loaded (agents and
+/// the owner's desktop); a passing run never waits for it.
+const PATIENCE: Duration = Duration::from_secs(30);
+
 // evdev codes
 const KEY_A: u32 = 30;
 const KEY_LEFTSHIFT: u32 = 42;
@@ -37,7 +41,7 @@ fn start() -> (StageHandle, ContentEnds, ItemId, WindowId) {
     .expect("stage");
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::Surface(SurfaceCtl::MapWindow { workspace: 0, pose: Pose::flat(700.0 - 400.0, 0.0), size: [100.0, 100.0], tree: vec![TreeSurface { surface: 4, offset: [0.0, 0.0], size: [100.0, 100.0] }], reply: tx }));
-    let window = rx.recv_timeout(Duration::from_secs(2)).expect("reply").expect("window");
+    let window = rx.recv_timeout(PATIENCE).expect("reply").expect("window");
     let serial = hit_probe(&mut stage, item).keymap_serial;
     stage.send(StageCtl::Keymap { text: us_keymap() });
     wait(&mut stage, "the keymap", |s| hit_probe(s, item).keymap_serial == serial + 1);
@@ -47,11 +51,11 @@ fn start() -> (StageHandle, ContentEnds, ItemId, WindowId) {
 fn hit_probe(stage: &mut StageHandle, item: ItemId) -> HitProbe {
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::HitProbe { item, reply: tx });
-    rx.recv_timeout(Duration::from_secs(2)).expect("probe")
+    rx.recv_timeout(PATIENCE).expect("probe")
 }
 
 fn wait(stage: &mut StageHandle, what: &str, mut pred: impl FnMut(&mut StageHandle) -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + PATIENCE;
     while Instant::now() < deadline {
         if pred(stage) {
             return;
@@ -101,7 +105,7 @@ fn keys_by_evdev_code_reach_native_content_with_the_keymaps_keysym_text_and_modi
     key(&mut stage, KEY_A, true);
     key(&mut stage, KEY_A, false);
     let mut presses = Vec::new();
-    let ev = events(&mut content, Duration::from_secs(2), |e| {
+    let ev = events(&mut content, PATIENCE, |e| {
         if let UiEvent::Key { code: KEY_A, pressed: true, keysym, text, mods, .. } = e {
             presses.push((*keysym, text.clone(), mods.has(Mods::SHIFT)));
         }
@@ -154,7 +158,7 @@ fn a_held_key_repeats_for_native_content_and_stops_at_its_release() {
     let t0 = Instant::now();
     key(&mut stage, KEY_A, true);
     let mut repeats = 0;
-    let ev = events(&mut content, Duration::from_secs(2), |e| {
+    let ev = events(&mut content, PATIENCE, |e| {
         if matches!(e, UiEvent::Key { code: KEY_A, repeat: true, pressed: true, .. }) {
             repeats += 1;
         }
@@ -164,7 +168,7 @@ fn a_held_key_repeats_for_native_content_and_stops_at_its_release() {
     assert!(t0.elapsed() >= Duration::from_millis(55), "the delay, then 10 ms apart");
     assert!(ev.iter().filter(|e| matches!(e, UiEvent::Key { repeat: true, .. })).all(|e| matches!(e, UiEvent::Key { text: Some(t), .. } if &**t == "a")));
     key(&mut stage, KEY_A, false);
-    events(&mut content, Duration::from_secs(1), |e| matches!(e, UiEvent::Key { pressed: false, .. }));
+    events(&mut content, PATIENCE, |e| matches!(e, UiEvent::Key { pressed: false, .. }));
     let after = events(&mut content, Duration::from_millis(100), |_| false);
     assert!(!after.iter().any(|e| matches!(e, UiEvent::Key { repeat: true, .. })), "no repeat after the release: {after:?}");
     stage.stop().expect("clean stop");
@@ -250,9 +254,9 @@ fn a_native_scroller_moves_by_the_fingers_delta_and_by_24_px_per_wheel_line() {
     let (mut stage, mut content, item, _window) = start();
     scroller(&mut content, item);
     wait(&mut stage, "the map arrives", |s| hit_probe(s, item).maps.len() == 1);
-    assert!(stage.wait_until(Duration::from_secs(3), |s| s.frames[0].load(std::sync::atomic::Ordering::Relaxed) > 0), "a frame");
+    assert!(stage.wait_until(PATIENCE, |s| s.frames[0].load(std::sync::atomic::Ordering::Relaxed) > 0), "a frame");
     let offset = |content: &mut ContentEnds| {
-        let ev = events(content, Duration::from_secs(2), |e| matches!(e, UiEvent::Scroll { .. }));
+        let ev = events(content, PATIENCE, |e| matches!(e, UiEvent::Scroll { .. }));
         ev.iter().rev().find_map(|e| if let UiEvent::Scroll { slot: 300, offset, .. } = e { Some(offset[1]) } else { None })
     };
     stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 240.0], kind: PointerCtl::Axis(AxisFrame { source: AxisSource::Finger, delta: [0.0, 10.5], ..Default::default() }) });

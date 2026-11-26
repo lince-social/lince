@@ -10,6 +10,10 @@ use lince_wire::{ContentEnds, CursorShape, HitMap, HitRegion, ItemId, ItemUpdate
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
+/// The ceiling of every wait on a condition: generous, because the machine is loaded (agents and
+/// the owner's desktop); a passing run never waits for it.
+const PATIENCE: Duration = Duration::from_secs(30);
+
 /// The canvas (view 0, workspace 0, camera at the origin) with a card of 200 × 100 at the origin
 /// (device (300, 190)–(500, 290)); the screen layer (view 1, workspace 1) with a bell of 80 × 40
 /// whose top-left is at logical (20, 10).
@@ -35,12 +39,12 @@ fn start() -> (StageHandle, ContentEnds, ItemId, ItemId) {
     content.txn_tx.send(txn);
     content.txn_tx.flush();
     // The maps reach the screen with a frame.
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + PATIENCE;
     loop {
         stage.send(StageCtl::Redraw { output: 0 });
         let (tx, rx) = mpsc::channel();
         stage.send(StageCtl::HitProbe { item: bell, reply: tx });
-        let p = rx.recv_timeout(Duration::from_secs(2)).expect("probe");
+        let p = rx.recv_timeout(PATIENCE).expect("probe");
         if !p.maps.is_empty() && p.flipped_turn.iter().all(|&t| t >= 1) {
             break;
         }
@@ -56,7 +60,7 @@ fn press(stage: &mut StageHandle, pos: [f64; 2], btn: u32) {
 }
 
 fn next_press(content: &mut ContentEnds) -> Option<(ItemId, NodeRef, [f32; 2])> {
-    let deadline = Instant::now() + Duration::from_secs(1);
+    let deadline = Instant::now() + PATIENCE;
     while Instant::now() < deadline {
         while let Some(e) = content.ui_rx.recv() {
             if let UiEvent::Pointer { item, node, kind: PointerKind::Press { .. }, local, .. } = e {
@@ -90,7 +94,7 @@ fn the_pointer_takes_the_overlays_items_and_falls_through_everywhere_else() {
     stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 400.0], kind: PointerCtl::Press { button: button::LEFT } });
     stage.send(StageCtl::Pointer { output: 0, pos: [650.0, 380.0], kind: PointerCtl::Motion });
     stage.send(StageCtl::Pointer { output: 0, pos: [650.0, 380.0], kind: PointerCtl::Release { button: button::LEFT } });
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + PATIENCE;
     while Instant::now() < deadline && stage.probe(0).expect("probe").centre != [50.0, 20.0] {
         std::thread::sleep(Duration::from_millis(2));
     }
@@ -98,7 +102,7 @@ fn the_pointer_takes_the_overlays_items_and_falls_through_everywhere_else() {
     assert_eq!(stage.probe(1).expect("probe").centre, [400.0, 240.0], "the overlay stays");
     // The wheel over the overlay's empty part zooms the canvas, never the overlay.
     stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 400.0], kind: PointerCtl::Wheel { steps: [0.0, -1.0] } });
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + PATIENCE;
     while Instant::now() < deadline && stage.probe(0).expect("probe").zoom == 1.0 {
         std::thread::sleep(Duration::from_millis(2));
     }
@@ -115,12 +119,12 @@ fn an_overlay_item_moves_in_the_overlays_own_space() {
     stage.send(StageCtl::Pointer { output: 0, pos: [60.0, 30.0], kind: PointerCtl::Press { button: button::RIGHT } });
     stage.send(StageCtl::Pointer { output: 0, pos: [90.0, 30.0], kind: PointerCtl::Motion });
     stage.send(StageCtl::Pointer { output: 0, pos: [90.0, 30.0], kind: PointerCtl::Release { button: button::RIGHT } });
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + PATIENCE;
     let mut at = [0.0, 0.0];
     while Instant::now() < deadline {
         let (tx, rx) = mpsc::channel();
         stage.send(StageCtl::ItemBox { item: bell, reply: tx });
-        at = rx.recv_timeout(Duration::from_secs(2)).expect("reply").expect("box").0;
+        at = rx.recv_timeout(PATIENCE).expect("reply").expect("box").0;
         if at == [90.0, 30.0] {
             break;
         }

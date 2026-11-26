@@ -11,6 +11,10 @@ use lince_wire::{ContentEnds, CursorShape, HitMap, HitRegion, ItemId, ItemUpdate
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
+/// The ceiling of every wait on a condition: generous, because the machine is loaded (agents and
+/// the owner's desktop); a passing run never waits for it.
+const PATIENCE: Duration = Duration::from_secs(30);
+
 /// Canvas view 0 (camera at the origin) with a window of 100 × 100 at device (650, 190)–(750,
 /// 290) and a card at device (300, 190)–(500, 290); screen layer view 1 on workspace 1 with three
 /// shell items: a panel, a popup, and an empty full-output item with no regions.
@@ -32,7 +36,7 @@ fn start() -> (StageHandle, ContentEnds, WindowId, [ItemId; 4]) {
     .expect("stage");
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::Surface(SurfaceCtl::MapWindow { workspace: 0, pose: Pose::flat(300.0, 0.0), size: [100.0, 100.0], tree: vec![TreeSurface { surface: 4, offset: [0.0, 0.0], size: [100.0, 100.0] }], reply: tx }));
-    let window = rx.recv_timeout(Duration::from_secs(2)).expect("reply").expect("window");
+    let window = rx.recv_timeout(PATIENCE).expect("reply").expect("window");
     // The card and the panel are opaque through a region; the cover item's map is empty (an item
     // with no map at all is opaque over its box), and the popup's too.
     let region = |w: f32, h: f32| Arc::new(HitMap::new(vec![HitRegion::rect([0.0, 0.0, w, h], NodeRef(1), 1, hit_flags::CLICK, CursorShape::Default)]));
@@ -43,12 +47,12 @@ fn start() -> (StageHandle, ContentEnds, WindowId, [ItemId; 4]) {
     txn.items.push(ItemUpdate { item: items[3], hit: Some(Arc::new(HitMap::empty())), ..Default::default() });
     content.txn_tx.send(txn);
     content.txn_tx.flush();
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + PATIENCE;
     loop {
         stage.send(StageCtl::Redraw { output: 0 });
         let (tx, rx) = mpsc::channel();
         stage.send(StageCtl::HitProbe { item: items[1], reply: tx });
-        let p = rx.recv_timeout(Duration::from_secs(2)).expect("probe");
+        let p = rx.recv_timeout(PATIENCE).expect("probe");
         if !p.maps.is_empty() && p.flipped_turn.iter().all(|&t| t >= 1) {
             break;
         }
@@ -63,7 +67,7 @@ fn program(stage: &StageHandle) -> Vec<(WindowId, ProgramEv)> {
 }
 
 fn wait(what: &str, mut pred: impl FnMut() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + PATIENCE;
     while Instant::now() < deadline {
         if pred() {
             return;
@@ -76,7 +80,7 @@ fn wait(what: &str, mut pred: impl FnMut() -> bool) {
 fn item_box(stage: &mut StageHandle, item: ItemId) -> ([f64; 2], [f32; 2]) {
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::ItemBox { item, reply: tx });
-    rx.recv_timeout(Duration::from_secs(2)).expect("reply").expect("box")
+    rx.recv_timeout(PATIENCE).expect("reply").expect("box")
 }
 
 fn send(content: &mut ContentEnds, turn: u64, f: impl FnOnce(&mut Txn)) {
@@ -100,7 +104,7 @@ fn a_programs_drag_reports_its_targets_and_where_it_lands_and_escape_cancels_the
     assert!(evs.iter().any(|(w, e)| *w == NO_WINDOW && matches!(e, ProgramEv::DragRelease { over: None, world, output: 0, button: button::LEFT, .. } if *world == [-300.0, -140.0])), "{evs:?}");
     // The drag mode ended with the release: a press reaches the card again.
     stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 240.0], kind: PointerCtl::Press { button: button::LEFT } });
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + PATIENCE;
     let mut pressed = false;
     while Instant::now() < deadline && !pressed {
         while let Some(e) = content.ui_rx.recv() {
@@ -191,11 +195,14 @@ fn shell_items_cover_the_usable_rectangle_follow_edit_mode_stack_by_layer_and_an
 fn a_modal_item_takes_the_keys_and_dismiss_gives_focus_back() {
     let (mut stage, mut content, _window, [card, panel, ..]) = start();
     stage.send(StageCtl::Focus { item: card });
+    let applied = stage.status.txns.load(std::sync::atomic::Ordering::Relaxed);
     send(&mut content, 2, |t| {
         t.shell.push(ShellRequest::Visible { item: panel, visible: Visible::Shown(true) });
         t.shell.push(ShellRequest::Modal { item: panel, on: true });
     });
-    std::thread::sleep(Duration::from_millis(30));
+    // The key comes after the modal: wait until its transaction is applied, however long that
+    // takes on a loaded machine.
+    wait("the modal applied", || stage.status.txns.load(std::sync::atomic::Ordering::Relaxed) > applied);
     stage.send(StageCtl::Key { code: 'q' as u32, t_dev: lince_wire::now_ns() });
     let mut to = None;
     wait("the key", || {
@@ -212,7 +219,7 @@ fn a_modal_item_takes_the_keys_and_dismiss_gives_focus_back() {
     wait("focus back", || {
         let (tx, rx) = mpsc::channel();
         stage.send(StageCtl::HitProbe { item: card, reply: tx });
-        rx.recv_timeout(Duration::from_secs(2)).expect("probe").focus_item == Some(card)
+        rx.recv_timeout(PATIENCE).expect("probe").focus_item == Some(card)
     });
     stage.stop().expect("clean stop");
 }
@@ -246,7 +253,7 @@ fn the_edit_panel_takes_the_left_of_the_work_rectangle_and_camera_follow_centres
 
 /// The next `UiEvent::ItemBlock` Content receives, collecting the events before it into `seen`.
 fn item_block(content: &mut ContentEnds, seen: &mut Vec<UiEvent>) -> (ItemId, u32) {
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + PATIENCE;
     while Instant::now() < deadline {
         while let Some(e) = content.ui_rx.recv() {
             if let UiEvent::ItemBlock { first, count } = e {
@@ -262,7 +269,7 @@ fn item_block(content: &mut ContentEnds, seen: &mut Vec<UiEvent>) -> (ItemId, u3
 fn try_item_box(stage: &mut StageHandle, item: ItemId) -> Option<([f64; 2], [f32; 2])> {
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::ItemBox { item, reply: tx });
-    rx.recv_timeout(Duration::from_secs(2)).expect("reply")
+    rx.recv_timeout(PATIENCE).expect("reply")
 }
 
 #[test]
@@ -285,7 +292,7 @@ fn content_declares_an_element_with_a_granted_id_and_its_content_lands_with_it()
         stage.send(StageCtl::Redraw { output: 0 });
         let (tx, rx) = mpsc::channel();
         stage.send(StageCtl::HitProbe { item: first, reply: tx });
-        let p = rx.recv_timeout(Duration::from_secs(2)).expect("probe");
+        let p = rx.recv_timeout(PATIENCE).expect("probe");
         !p.maps.is_empty() && p.flipped_turn.iter().all(|&t| t >= 2)
     });
     // A press on it is a press on the declared element, above the card below it.
@@ -323,7 +330,7 @@ fn the_corner_controls_camera_actions_set_the_camera_at_once_and_gather_the_canv
     let (mut stage, mut content, window, [card, panel, ..]) = start();
     let mut seen = Vec::new();
     let zoom_heard = |content: &mut ContentEnds, seen: &mut Vec<UiEvent>, z: f64| {
-        let deadline = Instant::now() + Duration::from_secs(3);
+        let deadline = Instant::now() + PATIENCE;
         while Instant::now() < deadline {
             while let Some(e) = content.ui_rx.recv() {
                 seen.push(e);
@@ -366,7 +373,7 @@ fn the_corner_controls_camera_actions_set_the_camera_at_once_and_gather_the_canv
     wait("the card brought", || item_box(&mut stage, card).0 == [1000.0, 1112.0]);
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::Surface(SurfaceCtl::Probe { surface: 4, reply: tx }));
-    let _ = rx.recv_timeout(Duration::from_secs(2));
+    let _ = rx.recv_timeout(PATIENCE);
     assert_eq!(camera(&mut stage), ([1000.0, 1000.0], 0.5), "the camera does not move");
     let _ = window;
     stage.stop().expect("clean stop");

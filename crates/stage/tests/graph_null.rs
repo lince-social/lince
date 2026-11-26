@@ -13,6 +13,10 @@ use lince_wire::{
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+/// The ceiling of every wait on a condition: generous, because the machine is loaded (agents and
+/// the owner's desktop); a passing run never waits for it.
+const PATIENCE: Duration = Duration::from_secs(30);
+
 /// An owner of 2,000 × 2,000 centred at the origin; the view at the origin, zoom 1.
 fn start() -> (StageHandle, ContentEnds, DynamicsEnds, ItemId) {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
@@ -39,7 +43,7 @@ fn row(key: u64) -> SpawnRow {
 
 /// Commands the Stage sent to Dynamics until `stop` says enough.
 fn commands(dynamics: &mut DynamicsEnds, mut stop: impl FnMut(&DynCmd) -> bool) -> Vec<DynCmd> {
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + PATIENCE;
     let mut out = Vec::new();
     while Instant::now() < deadline {
         while let Some(c) = dynamics.cmd_rx.recv() {
@@ -59,7 +63,7 @@ type AreaOfRec = (ItemId, u32, u32, u32);
 
 /// The cards of the next `Spawned`, and the owner Areas Content learnt before it.
 fn spawned_with_areas(content: &mut ContentEnds) -> (Vec<(u64, ItemId)>, Vec<AreaOfRec>) {
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + PATIENCE;
     let mut areas = Vec::new();
     while Instant::now() < deadline {
         while let Some(e) = content.ui_rx.recv() {
@@ -81,7 +85,7 @@ fn spawned(content: &mut ContentEnds) -> Vec<(u64, ItemId)> {
 fn item_box(stage: &mut StageHandle, item: ItemId) -> ([f64; 2], [f32; 2]) {
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::ItemBox { item, reply: tx });
-    rx.recv_timeout(Duration::from_secs(2)).expect("reply").expect("a placement")
+    rx.recv_timeout(PATIENCE).expect("reply").expect("a placement")
 }
 
 fn visible_rows(stage: &mut StageHandle) -> usize {
@@ -114,7 +118,7 @@ fn cards_spawned_after_physics_stay_hidden_until_dynamics_places_them_at_rest() 
     let (items, areas) = spawned_with_areas(&mut content);
     assert_eq!(areas, vec![(owner, 0, 0, area)]);
     // While Dynamics settles the batch, only the owner is visible.
-    assert!(stage.wait_until(Duration::from_secs(3), |s| s.frames[0].load(std::sync::atomic::Ordering::Relaxed) > 0), "a frame");
+    assert!(stage.wait_until(PATIENCE, |s| s.frames[0].load(std::sync::atomic::Ordering::Relaxed) > 0), "a frame");
     assert_eq!(visible_rows(&mut stage), 1, "the cards are hidden");
     // Dynamics publishes the settled poses, then says the batch joined.
     let rows: Vec<u32> = bodies.iter().map(|(r, _)| *r).collect();
@@ -126,12 +130,12 @@ fn cards_spawned_after_physics_stay_hidden_until_dynamics_places_them_at_rest() 
     dynamics.snapshots.publish(snap);
     dynamics.evt_tx.send(DynEvent::Placed { batch: *batch, rows: rows.clone().into() });
     dynamics.evt_tx.flush();
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + PATIENCE;
     while Instant::now() < deadline && visible_rows(&mut stage) < 4 {
         std::thread::sleep(Duration::from_millis(2));
     }
     assert_eq!(visible_rows(&mut stage), 4, "the cards appear");
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + PATIENCE;
     while Instant::now() < deadline && item_box(&mut stage, items[2].1).0 != [400.0, 150.0] {
         std::thread::sleep(Duration::from_millis(2));
     }
@@ -182,13 +186,13 @@ fn a_graph_owners_edges_are_its_cards_links_and_a_drag_holds_then_releases_a_car
     // card needs a body region (an item is transparent without one), on screen.
     let map = std::sync::Arc::new(HitMap::new(vec![HitRegion::rect([0.0, 0.0, 280.0, 112.0], NodeRef(1), 1, hit_flags::DRAG, CursorShape::Default)]));
     send(&mut content, 3, |t| t.items.push(ItemUpdate { item: items[0].1, hit: Some(map), ..Default::default() }));
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + PATIENCE;
     loop {
         // A map alone damages nothing: a forced frame carries its turn to the screen.
         stage.send(StageCtl::Redraw { output: 0 });
         let (tx, rx) = mpsc::channel();
         stage.send(StageCtl::HitProbe { item: items[0].1, reply: tx });
-        let p = rx.recv_timeout(Duration::from_secs(2)).expect("probe");
+        let p = rx.recv_timeout(PATIENCE).expect("probe");
         if !p.maps.is_empty() && p.flipped_turn.iter().all(|&t| t >= 3) {
             break;
         }
@@ -228,7 +232,7 @@ fn leaving_the_graph_removes_the_bodies_and_the_area_and_the_grid_takes_the_card
     let cmds = commands(&mut dynamics, |c| matches!(c, DynCmd::RemoveArea { .. }));
     assert!(cmds.iter().any(|c| matches!(c, DynCmd::RemoveBody { row } if *row == card_row)), "{cmds:?}");
     // The grid's first slot: the owner's top-left (−1,000, −1,000) plus the inset and half a card.
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + PATIENCE;
     while Instant::now() < deadline && item_box(&mut stage, items[0].1).0 != [-1_000.0 + 12.0 + 140.0, -1_000.0 + 12.0 + 56.0] {
         std::thread::sleep(Duration::from_millis(2));
     }
@@ -258,7 +262,7 @@ fn areas_inside_an_owner_go_to_dynamics_kept_by_key_and_each_new_one_is_announce
     // The owner's top-left is (−1,000, −1,000): the columns' centres follow from their rects.
     assert_eq!(specs.iter().map(|s| (s.1, s.2, s.3, s.4)).collect::<Vec<_>>(), vec![([-750.0, 0.0], true, 0, true), ([-250.0, 0.0], true, 1, false)], "{cmds:?}");
     let ids = [specs[0].0, specs[1].0];
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + PATIENCE;
     let mut announced = Vec::new();
     while Instant::now() < deadline && announced.len() < 2 {
         while let Some(e) = content.ui_rx.recv() {

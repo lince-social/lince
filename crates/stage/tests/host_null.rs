@@ -12,6 +12,10 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
+/// The ceiling of every wait on a condition: generous, because the machine is loaded (agents and
+/// the owner's desktop); a passing run never waits for it.
+const PATIENCE: Duration = Duration::from_secs(30);
+
 /// A card of 200 × 100 at the world origin (device (300, 190)–(500, 290) on the 800 × 480
 /// output): a button over its left half (node 7, pointer cursor) and a drawing surface over its
 /// right half (node 8, samples batched).
@@ -39,14 +43,14 @@ fn start(setup: impl FnOnce(&mut lince_stage::stage::Stage<lince_stage::host::nu
         stage.send(StageCtl::Redraw { output: 0 });
         let (tx, rx) = mpsc::channel();
         stage.send(StageCtl::HitProbe { item: card, reply: tx });
-        let p = rx.recv_timeout(Duration::from_secs(2)).expect("probe");
+        let p = rx.recv_timeout(PATIENCE).expect("probe");
         !p.maps.is_empty() && p.flipped_turn.iter().all(|&t| t >= 1)
     });
     (stage, content, card)
 }
 
 fn wait(what: &str, mut pred: impl FnMut() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + PATIENCE;
     while Instant::now() < deadline {
         if pred() {
             return;
@@ -69,7 +73,7 @@ fn frames(stage: &StageHandle) -> u64 {
 #[test]
 fn an_output_that_cannot_present_composes_nothing_and_wakes_nothing_until_it_can() {
     let (mut stage, _content, _card) = start(|_| {});
-    assert!(stage.settle(Duration::from_millis(30), Duration::from_secs(3)), "idle");
+    assert!(stage.settle(Duration::from_millis(30), PATIENCE), "idle");
     stage.send(StageCtl::Host(HostEvent::Presentable { output: 0, presentable: false }));
     std::thread::sleep(Duration::from_millis(10));
     let (f0, w0) = (frames(&stage), stage.stats.wakes.load(Ordering::Relaxed));
@@ -101,7 +105,7 @@ fn a_changed_output_takes_its_new_mode_and_scale() {
     let outputs = |stage: &mut StageHandle| {
         let (tx, rx) = mpsc::channel();
         stage.send(StageCtl::Outputs { reply: tx });
-        rx.recv_timeout(Duration::from_secs(2)).expect("outputs")
+        rx.recv_timeout(PATIENCE).expect("outputs")
     };
     wait("the new mode", || {
         let d = &outputs(&mut stage)[0];
@@ -133,7 +137,7 @@ fn going_inactive_cancels_a_press_and_ends_a_move_where_it_is() {
     let item_box = |stage: &mut StageHandle| {
         let (tx, rx) = mpsc::channel();
         stage.send(StageCtl::ItemBox { item: card, reply: tx });
-        rx.recv_timeout(Duration::from_secs(2)).expect("reply").expect("box")
+        rx.recv_timeout(PATIENCE).expect("reply").expect("box")
     };
     wait("moved by the drag only", || item_box(&mut stage).0 == [20.0, 10.0]);
     std::thread::sleep(Duration::from_millis(20));
@@ -192,7 +196,7 @@ fn the_cursor_follows_the_pointer_with_the_image_of_the_shape_under_it() {
     let cursor = |stage: &mut StageHandle| {
         let (tx, rx) = mpsc::channel();
         stage.send(StageCtl::Cursor { output: 0, reply: tx });
-        rx.recv_timeout(Duration::from_secs(2)).expect("cursor")
+        rx.recv_timeout(PATIENCE).expect("cursor")
     };
     // Over the background: the arrow, where the pointer is.
     stage.send(StageCtl::Pointer { output: 0, pos: [100.0, 100.0], kind: PointerCtl::Motion });

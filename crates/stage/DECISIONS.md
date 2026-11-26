@@ -1126,6 +1126,24 @@ differently from what it says; **interim** something that stands in until a late
     removal or an unknown id or an unsaved element; a card's body leaves Dynamics and an owner
     takes its cards and its Area).
 
+- **DS-37 — A frame done after its target flips at the next vblank on the null host; the shell's
+  tests wait on conditions, not on time** (render's report through the coordinator: under a load
+  average of about 20, `shell_null` failed a different test each run on a timeout; and
+  `latency_null` once read a split whose flip came before its latch).
+  - **Null host** (fix of D-60): a frame the Stage composed after its target vblank — a Stage
+    descheduled on a loaded machine — was flipped at that past vblank, so its flip time preceded
+    its latch and submission, and the latency split added up to more than its total. It now flips
+    at the first vblank at or after both its target and its completion, as an atomic commit with a
+    fence would (unit test in `host::null`).
+  - **Tests:** every wait on a condition has one generous ceiling (`PATIENCE`, 30 s); a passing
+    run never waits for it. A check that something did not happen first waits for an ordering
+    barrier rather than a fixed window: a probe round trip for input (the Stage handles its
+    control ring in order, so everything earlier input caused is out by the answer), the applied
+    transaction counter (`StageStatus::txns`) for transactions. An input that must follow a
+    transaction waits for the counter (the modal test sent its key 30 ms after the modal and lost
+    that race under load). A rate is judged against the vblanks that actually passed: the frame
+    callback flood runs until twenty answers instead of counting them in 300 ms.
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

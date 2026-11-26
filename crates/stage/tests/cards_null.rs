@@ -26,7 +26,7 @@ fn spawned_rows_become_cards_in_a_grid_and_a_growing_card_pushes_the_line_below(
     txn.shell.push(ShellRequest::Spawn { owner, batch: 7, rows: vec![row(10, 0), row(11, 1), row(12, 2)], mode: SpawnMode::AtSource });
     content.txn_tx.send(txn);
     content.txn_tx.flush();
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + PATIENCE;
     let mut items: Vec<(u64, ItemId)> = Vec::new();
     while Instant::now() < deadline && items.is_empty() {
         while let Some(e) = content.ui_rx.recv() {
@@ -41,7 +41,7 @@ fn spawned_rows_become_cards_in_a_grid_and_a_growing_card_pushes_the_line_below(
     let mut item_box = |item: ItemId| {
         let (tx, rx) = mpsc::channel();
         stage.send(StageCtl::ItemBox { item, reply: tx });
-        rx.recv_timeout(Duration::from_secs(2)).expect("reply").expect("a placement")
+        rx.recv_timeout(PATIENCE).expect("reply").expect("a placement")
     };
     let (c0, s0) = item_box(items[0].1);
     let (c1, _) = item_box(items[1].1);
@@ -54,7 +54,7 @@ fn spawned_rows_become_cards_in_a_grid_and_a_growing_card_pushes_the_line_below(
     txn.items.push(ItemUpdate { item: items[1].1, natural: Some([200.0, 120.0]), ..Default::default() });
     content.txn_tx.send(txn);
     content.txn_tx.flush();
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + PATIENCE;
     let mut moved = c2;
     while Instant::now() < deadline && moved == c2 {
         moved = item_box(items[2].1).0;
@@ -85,7 +85,7 @@ fn spawn_is_idempotent_per_owner_and_key_and_returns_a_bound_member() {
         txn.shell.push(ShellRequest::Spawn { owner, batch, rows: vec![row(41, 0), row(42, 1)], mode: SpawnMode::AtSource });
         content.txn_tx.send(txn);
         content.txn_tx.flush();
-        let deadline = Instant::now() + Duration::from_secs(3);
+        let deadline = Instant::now() + PATIENCE;
         while Instant::now() < deadline {
             while let Some(e) = content.ui_rx.recv() {
                 if let UiEvent::Spawned { batch: b, items, .. } = e
@@ -105,7 +105,7 @@ fn spawn_is_idempotent_per_owner_and_key_and_returns_a_bound_member() {
     // The member stays where the user left it; the derived card is arranged.
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::ItemBox { item: member, reply: tx });
-    assert_eq!(rx.recv_timeout(Duration::from_secs(2)).expect("reply").expect("box").0, [650.0, 500.0]);
+    assert_eq!(rx.recv_timeout(PATIENCE).expect("reply").expect("box").0, [650.0, 500.0]);
     stage.stop().expect("clean stop");
 }
 
@@ -114,6 +114,10 @@ fn spawn_is_idempotent_per_owner_and_key_and_returns_a_bound_member() {
 use lince_scene::{Batch, BatchSink, Content, PlacementValue, Pid, SceneOp, WorldPos, ZAt};
 use lince_stage::stage::PointerCtl;
 use lince_wire::button;
+
+/// The ceiling of every wait on a condition: generous, because the machine is loaded (agents and
+/// the owner's desktop); a passing run never waits for it.
+const PATIENCE: Duration = Duration::from_secs(30);
 
 /// A sink the test reads: batches cross back on a channel.
 struct ChanSink(mpsc::Sender<Batch>);
@@ -162,7 +166,7 @@ fn drag(stage: &mut lince_stage::harness::StageHandle, btn: u32, from: [f64; 2],
 }
 
 fn next_batch(rx: &mpsc::Receiver<Batch>) -> Batch {
-    rx.recv_timeout(Duration::from_secs(3)).expect("a batch")
+    rx.recv_timeout(PATIENCE).expect("a batch")
 }
 
 /// Content gives `item` a body region over its whole box (items are transparent without one),
@@ -174,13 +178,13 @@ fn body_region(stage: &mut lince_stage::harness::StageHandle, content: &mut linc
     txn.items.push(ItemUpdate { item, hit: Some(map), ..Default::default() });
     content.txn_tx.send(txn);
     content.txn_tx.flush();
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + PATIENCE;
     loop {
         // A map alone damages nothing: a forced frame carries its turn to the screen.
         stage.send(StageCtl::Redraw { output: 0 });
         let (tx, rx) = mpsc::channel();
         stage.send(StageCtl::HitProbe { item, reply: tx });
-        let p = rx.recv_timeout(Duration::from_secs(2)).expect("probe");
+        let p = rx.recv_timeout(PATIENCE).expect("probe");
         if !p.maps.is_empty() && p.flipped_turn.iter().all(|&t| t >= turn) {
             return;
         }
@@ -196,7 +200,7 @@ fn a_move_of_a_saved_placement_is_one_batch_with_its_new_position_and_a_click_sa
     // The note is at device (1,000 − 400 + 400, …): off screen; bring it in view first.
     stage.send(StageCtl::Camera { view: 0, centre: [900.0, 300.0], zoom: 1.0 });
     // A press acts on what the screen shows (C12.3): the camera reaches it first.
-    assert!(stage.settle(Duration::from_millis(20), Duration::from_secs(3)), "the camera reached the screen");
+    assert!(stage.settle(Duration::from_millis(20), PATIENCE), "the camera reached the screen");
     // Device (500, 240) is world (1,000, 300): the note's centre. A right drag moves it.
     stage.send(StageCtl::Pointer { output: 0, pos: [500.0, 240.0], kind: PointerCtl::Press { button: button::RIGHT } });
     stage.send(StageCtl::Pointer { output: 0, pos: [500.0, 240.0], kind: PointerCtl::Release { button: button::RIGHT } });
@@ -216,7 +220,7 @@ fn a_resize_saves_the_natural_size_then_the_position() {
     body_region(&mut stage, &mut content, 1, note, [200.0, 100.0]);
     stage.send(StageCtl::Camera { view: 0, centre: [900.0, 300.0], zoom: 1.0 });
     // A press acts on what the screen shows (C12.3): the camera reaches it first.
-    assert!(stage.settle(Duration::from_millis(20), Duration::from_secs(3)), "the camera reached the screen");
+    assert!(stage.settle(Duration::from_millis(20), PATIENCE), "the camera reached the screen");
     stage.send(StageCtl::EditMode { on: true });
     // The note's right edge is at device x = 600; a left drag from x = 596 moves it 40 right.
     drag(&mut stage, button::LEFT, [596.0, 240.0], [40.0, 0.0]);
@@ -242,7 +246,7 @@ fn a_pinned_element_saves_its_pin_with_its_anchor_kept_and_never_its_position() 
     content.txn_tx.send(txn);
     content.txn_tx.flush();
     body_region(&mut stage, &mut content, 2, note, [200.0, 100.0]);
-    assert!(stage.settle(Duration::from_millis(20), Duration::from_secs(3)), "pinned and shown");
+    assert!(stage.settle(Duration::from_millis(20), PATIENCE), "pinned and shown");
     // A right drag by (−100, −50): the pin keeps its anchor and takes the offset of the new
     // place, and that is all the batch says.
     drag(&mut stage, button::RIGHT, [684.0, 414.0], [-100.0, -50.0]);
@@ -269,7 +273,7 @@ fn spawned_comes_before_the_cards_configure_and_a_derived_cards_first_change_sav
     content.txn_tx.send(txn);
     content.txn_tx.flush();
     // The order on the ring: Spawned, then each new card's Configure at its target size.
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + PATIENCE;
     let mut seen: Vec<UiEvent> = Vec::new();
     while Instant::now() < deadline && seen.iter().filter(|e| matches!(e, UiEvent::Configure { .. })).count() < 2 {
         while let Some(e) = content.ui_rx.recv() {
@@ -291,7 +295,7 @@ fn spawned_comes_before_the_cards_configure_and_a_derived_cards_first_change_sav
     // device is world. A right drag.
     stage.send(StageCtl::Camera { view: 0, centre: [400.0, 240.0], zoom: 1.0 });
     // A press acts on what the screen shows (C12.3): the camera reaches it first.
-    assert!(stage.settle(Duration::from_millis(20), Duration::from_secs(3)), "the camera reached the screen");
+    assert!(stage.settle(Duration::from_millis(20), PATIENCE), "the camera reached the screen");
     body_region(&mut stage, &mut content, 2, items[0].1, [200.0, 60.0]);
     drag(&mut stage, button::RIGHT, [112.0, 42.0], [0.0, 100.0]);
     let b = next_batch(&rx);
@@ -309,13 +313,19 @@ fn spawned_comes_before_the_cards_configure_and_a_derived_cards_first_change_sav
     drag(&mut stage, button::RIGHT, [112.0, 142.0], [30.0, 0.0]);
     let b2 = next_batch(&rx);
     assert_eq!(b2.ops, vec![SceneOp::SetPlacement { pid: member, value: PlacementValue::Pos(WorldPos::from_units([142.0, 142.0, 0.0])) }]);
+    let applied = stage.status.txns.load(std::sync::atomic::Ordering::Relaxed);
     let mut txn = Box::new(Txn { turn: 3, ..Default::default() });
     txn.shell.push(ShellRequest::Reorder { owner, rows: vec![(10, 1, [NO_GROUP, NO_GROUP]), (11, 0, [NO_GROUP, NO_GROUP])] });
     content.txn_tx.send(txn);
     content.txn_tx.flush();
+    // The reorder applied, however long that takes: then the member must not have moved.
+    let deadline = Instant::now() + PATIENCE;
+    while stage.status.txns.load(std::sync::atomic::Ordering::Relaxed) <= applied {
+        assert!(Instant::now() < deadline, "the reorder was applied");
+        std::thread::sleep(Duration::from_millis(1));
+    }
     let (tx, rxb) = mpsc::channel();
-    std::thread::sleep(Duration::from_millis(50));
     stage.send(StageCtl::ItemBox { item: items[0].1, reply: tx });
-    assert_eq!(rxb.recv_timeout(Duration::from_secs(2)).expect("reply").expect("box").0, [142.0, 142.0], "a member stays where the user put it");
+    assert_eq!(rxb.recv_timeout(PATIENCE).expect("reply").expect("box").0, [142.0, 142.0], "a member stays where the user put it");
     stage.stop().expect("clean stop");
 }

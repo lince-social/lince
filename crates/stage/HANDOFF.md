@@ -41,6 +41,8 @@ threads). Shared with render, additive edits only: `src/lib.rs`, `src/stage/mod.
 | Static colliders on the wire for Dynamics (`StaticShape`, `DynCmd::SetStatic`); the sender is render's | `lince_wire::dynamics` | types and unit test |
 | Frame callbacks for Content's items (`ShellRequest::FrameRequest` → `UiEvent::Frame`): answered at once when the output has not answered the item for its newest vblank, else at its next presented vblank (a flip, or a vblank with nothing new); held while no output shows the item at Live; at most once per vblank; an idle output is armed for it, late-latched, and composes nothing | `shell/frames.rs`, `stage/input.rs` (`arm_idle_for_frame`); hooks in `stage/mod.rs` (`apply_txn`, `on_flip`) and `stage/compose.rs` (the idle path) | built, tested (`tests/frames_null.rs`, unit); DS-34 |
 | A pinned element's gesture saves its `Pin` (J-23): a move `{ Pin }`, a resize `{ Natural }` then `{ Pin }`, never `pos` | `shell/saved.rs` | built, tested (`tests/cards_null.rs`); DS-18 |
+| The selection, its smallest part (`05al`): a press selects in edit mode, a background click clears; `Ctrl` + right click; normal mode's left press on the canvas clears; `UiEvent::Selection` to Content. The binding table of key step 4: `Delete` runs `DELETE_SELECTION` → `UiEvent::DeleteRequest`, `Escape` clears, only with no focus, capture or modal; `ShellRequest::Command` runs a Stage command | `shell/select.rs`, `input/bindings.rs`, `stage/input.rs` (press, release); hook in `stage/mod.rs` (`route_key`) | built, tested (`tests/select_null.rs`, unit); DS-35 |
+| Removing elements (`ShellRequest::Remove`): hidden for good (`pl_flags::REMOVED`), never hit, out of focus, rules, popups, tooltips, selection, frame callbacks, arrows and Dynamics; a removed owner takes its cards; one saved batch of `RemovePlacement`, cards first, a revealed element's `Visibility::Always` before its trigger | `shell/remove.rs`, `shell/screen.rs` (`screen_forget`), `stage/cards.rs` (`cards_forget`), `shell/saved.rs` | built, tested (`tests/select_null.rs`); DS-36 |
 
 ### Building and testing
 
@@ -51,27 +53,40 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   /home/user/git/lince-social/lince/.agents/reports/interface-architecture/tools/cargo-guarded.sh shell \
   test -p lince-stage --lib --test input_null --test shell_null --test elements_null --test host_null \
   --test cards_null --test graph_null --test overlay_null --test keyboard_null --test surfaces_null \
-  --test images_null --test null_host --test latency_null --test frames_null
+  --test images_null --test null_host --test latency_null --test frames_null --test select_null
 ```
 
 and `clippy -p lince-stage -p lince-wire --all-targets` the same way. The `*_null` tests run the
-real Stage loop on the null host (no GPU, D-60); the `*_gpu` tests are render's. The latency
+real Stage loop on the null host (no GPU, D-60); the `*_gpu` tests are render's. They run under
+load (agents, the owner's desktop): wait on a condition with the `PATIENCE` ceiling, and check that
+something did not happen only after an ordering barrier (a probe round trip, the applied
+transaction counter), never in a fixed window (DS-37). The latency
 measurement is an ignored test, run under the measuring lock (07 §4):
 `test -p lince-stage --test latency_null -- --ignored --nocapture`.
 
 ### Next steps, in order
 
-1. Input-to-frame latency on the GPU hosts: the DS-23 split from render's proof on the headless
-   and nested hosts (`stage-proof pan --pointer HZ`, `typing`; the JSON's `input_latency`), three
-   runs under the lock, beside the null host's figures in DS-23.
-2. The selection model (`05al`): selection flag and list, Ctrl+right rectangle, companions, the
-   marks stream's outlines.
-3. Touch panning and multi-touch shell gestures on the canvas; the nested host's touch, gestures,
+1. Input-to-frame latency on the GPU hosts, at 60 Hz (the owner: no need for 120 Hz and above
+   now): the DS-23 split from render's proof on the headless and nested hosts
+   (`stage-proof pan --pointer HZ`, `typing`, `zoom`; the JSON's `input_latency`), three runs
+   under the lock, beside the null host's figures in DS-23. A press class needs a proof scenario
+   (render's) or is measured on the null host only.
+2. Input to programs (the owner: programs in park mode at native performance, games to video):
+   - relative motion to a program holding `zwp_relative_pointer_v1` and a pointer constraint (games'
+     mouse look; the Compositor adds the protocol, the event agreed through `main`);
+   - high-rate mice (1,000–8,000 Hz) delivered to programs without added latency, coalesced per
+     frame only for the interface's own handling;
+   - no per-event work that grows with the canvas: a pointer event for a focused program must not
+     touch the item index; measure the cost per event with 1,000 cards against an empty canvas.
+3. The rest of `05al`: companions and groups, the live rectangle (`Grab::Select` keeps its row
+   already), outlines in the marks stream (render's stream encoding: ask), moving and resizing the
+   selection together, windows in `Selection`/`DeleteRequest`, 3D.
+4. Touch panning and multi-touch shell gestures on the canvas; the nested host's touch, gestures,
    relative pointer and cursor shape.
-4. `InAreas` for grid and groups owners; dormant cards' titles drawn without Content.
-5. Placement rows recycled (known issue below); a recycled item must also `frames.forget` its
-   frame callback (DS-34).
-6. The Program's stalls (H3's zoom, the drag): read the overrun fields of DS-30 from a rerun. If
+5. `InAreas` for grid and groups owners; dormant cards' titles drawn without Content.
+6. Placement rows recycled (known issue below); a recycled item must also `frames.forget` its
+   frame callback (DS-34) and clear `pl_flags::REMOVED` (DS-36).
+7. The Program's stalls (H3's zoom, the drag): read the overrun fields of DS-30 from a rerun. If
    the long units are blocked with major faults, the frontend's memory is being reclaimed; the
    remedy is at launch (its own cgroup with `memory.swap.max = 0` and `memory.low`, or
    `mlockall` with a memlock limit for the session), not in the frame code.
@@ -81,10 +96,6 @@ measurement is an ignored test, run under the measuring lock (07 §4):
 - Placement rows are never recycled (a hidden window or a despawned card keeps its row): declared
   elements are reused by declaring their id again.
 - `tests/images_null.rs` (render's) timed out once under load while the suite ran.
-- `tests/host_null.rs`'s cursor test fails with render's uncommitted cursor-only commits (DR-26,
-  25 November): on a host without a cursor plane the first offer takes the cursor update, so the
-  Program's `Cursor` query reads `Unchanged`. Render's to settle (give the update back when the
-  host refuses it, or change the test with DR-26).
 - The Program's smoke run of 24 November 22:12 (`target/next-runs/g-smoke/cards.json`) had
   compose units of 0.6–1.9 s whose frames used at most 18 ms of Stage CPU, with Content and
   Dynamics stalling in turn and the backend's SQLite taking 1–4 s per trivial statement: the

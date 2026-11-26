@@ -11,6 +11,10 @@ use lince_wire::{ContentEnds, CursorShape, HitMap, HitRegion, ItemId, ItemUpdate
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
+/// The ceiling of every wait on a condition: generous, because the machine is loaded (agents and
+/// the owner's desktop); a passing run never waits for it.
+const PATIENCE: Duration = Duration::from_secs(30);
+
 /// One canvas workspace on an 800 × 480 output, camera at the origin, zoom 1, and three canvas
 /// elements, each opaque through one region: a card of 200 × 100 (row 0), a toolbar of 300 × 40
 /// (row 1) and a corner of 22 × 22 (row 2). No screen layer exists until something is pinned.
@@ -37,7 +41,7 @@ fn start() -> (StageHandle, ContentEnds, [ItemId; 3]) {
         stage.send(StageCtl::Redraw { output: 0 });
         let (tx, rx) = mpsc::channel();
         stage.send(StageCtl::HitProbe { item: items[2], reply: tx });
-        let p = rx.recv_timeout(Duration::from_secs(2)).expect("probe");
+        let p = rx.recv_timeout(PATIENCE).expect("probe");
         !p.maps.is_empty() && p.flipped_turn.iter().all(|&t| t >= 1)
     });
     (stage, content, items)
@@ -51,7 +55,7 @@ fn send(content: &mut ContentEnds, turn: u64, f: impl FnOnce(&mut Txn)) {
 }
 
 fn wait(what: &str, mut pred: impl FnMut() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + PATIENCE;
     while Instant::now() < deadline {
         if pred() {
             return;
@@ -63,7 +67,7 @@ fn wait(what: &str, mut pred: impl FnMut() -> bool) {
 
 /// Waits until `item`'s box is `want`, naming the last box seen if it never is.
 fn wait_box(stage: &mut StageHandle, item: ItemId, want: ([f64; 2], [f32; 2]), what: &str) {
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + PATIENCE;
     let mut last = None;
     while Instant::now() < deadline {
         last = item_box(stage, item);
@@ -77,7 +81,7 @@ fn wait_box(stage: &mut StageHandle, item: ItemId, want: ([f64; 2], [f32; 2]), w
 
 /// Waits until view `view` shows `rows`, naming what it shows if it never does.
 fn wait_shown(stage: &mut StageHandle, view: u32, mut ok: impl FnMut(&[u32]) -> bool, what: &str) {
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + PATIENCE;
     let mut last = Vec::new();
     while Instant::now() < deadline {
         last = shown(stage, view);
@@ -92,7 +96,7 @@ fn wait_shown(stage: &mut StageHandle, view: u32, mut ok: impl FnMut(&[u32]) -> 
 fn item_box(stage: &mut StageHandle, item: ItemId) -> Option<([f64; 2], [f32; 2])> {
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::ItemBox { item, reply: tx });
-    rx.recv_timeout(Duration::from_secs(2)).expect("reply")
+    rx.recv_timeout(PATIENCE).expect("reply")
 }
 
 /// The rows view `view` shows, bottom to top.
@@ -113,9 +117,17 @@ fn a_pinned_card_keeps_its_corner_of_the_screen_whatever_the_canvas_does_and_unp
     wait_box(&mut stage, card, ([116.0, 414.0], [200.0, 100.0]), "pinned");
     // The canvas pans and zooms under it; it stays.
     stage.send(StageCtl::Camera { view: 0, centre: [500.0, 500.0], zoom: 2.0 });
-    std::thread::sleep(Duration::from_millis(20));
+    wait("the camera moved", || stage.probe(0).is_some_and(|p| p.zoom == 2.0));
     assert_eq!(item_box(&mut stage, card), Some(([116.0, 414.0], [200.0, 100.0])));
-    // A press where it shows reaches it, through the screen layer.
+    // A press where it shows reaches it, through the screen layer, once a frame with the pin has
+    // flipped: a press acts on what is displayed (C12.3, DS-21), however long a loaded machine
+    // takes to show it.
+    wait("the pin on screen", || {
+        stage.send(StageCtl::Redraw { output: 0 });
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::HitProbe { item: card, reply: tx });
+        rx.recv_timeout(PATIENCE).expect("probe").flipped_turn.iter().all(|&t| t >= 2)
+    });
     stage.send(StageCtl::Pointer { output: 0, pos: [116.0, 414.0], kind: PointerCtl::Press { button: button::LEFT } });
     stage.send(StageCtl::Pointer { output: 0, pos: [116.0, 414.0], kind: PointerCtl::Release { button: button::LEFT } });
     let mut evs = Vec::new();
@@ -201,7 +213,7 @@ fn dismiss_gives_the_keyboard_back_to_what_had_it_when_content_moved_it() {
     let focus = |stage: &mut StageHandle| {
         let (tx, rx) = mpsc::channel();
         stage.send(StageCtl::HitProbe { item: card, reply: tx });
-        rx.recv_timeout(Duration::from_secs(2)).expect("probe").focus_item
+        rx.recv_timeout(PATIENCE).expect("probe").focus_item
     };
     // The control ring and Content's ring are separate: the card has the keyboard first.
     wait("the card has the keyboard", || focus(&mut stage) == Some(card));
@@ -237,9 +249,9 @@ fn a_small_element_is_live_when_readable_pinned_or_on_the_canvas_at_zoom_one() {
     });
     // Its 22 × 22 box at the bottom-left corner (0–22, 458–480), once the screen shows it there
     // (a press reads what the screen shows, DS-21).
-    assert!(stage.settle(Duration::from_millis(30), Duration::from_secs(3)), "the pin reached the screen");
+    assert!(stage.settle(Duration::from_millis(30), PATIENCE), "the pin reached the screen");
     stage.send(StageCtl::Pointer { output: 0, pos: [11.0, 469.0], kind: PointerCtl::Press { button: button::LEFT } });
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + PATIENCE;
     let mut pressed = false;
     while Instant::now() < deadline && !pressed {
         while let Some(e) = content.ui_rx.recv() {
@@ -270,7 +282,7 @@ fn in_edit_mode_a_pinned_elements_button_takes_its_press_and_its_body_moves_it()
         stage.send(StageCtl::Redraw { output: 0 });
         let (tx, rx) = mpsc::channel();
         stage.send(StageCtl::HitProbe { item: toolbar, reply: tx });
-        rx.recv_timeout(Duration::from_secs(2)).expect("probe").flipped_turn.iter().all(|&t| t >= 2)
+        rx.recv_timeout(PATIENCE).expect("probe").flipped_turn.iter().all(|&t| t >= 2)
     });
     stage.send(StageCtl::EditMode { on: true });
     // The button (130–170, 446–466) takes its press in edit mode.
@@ -314,7 +326,7 @@ fn a_tooltip_region_tells_content_on_hover_and_its_tooltip_sits_above_the_contro
         stage.send(StageCtl::Redraw { output: 0 });
         let (tx, rx) = mpsc::channel();
         stage.send(StageCtl::HitProbe { item: card, reply: tx });
-        rx.recv_timeout(Duration::from_secs(2)).expect("probe").flipped_turn.iter().all(|&t| t >= 2)
+        rx.recv_timeout(PATIENCE).expect("probe").flipped_turn.iter().all(|&t| t >= 2)
     });
     let mut evs = Vec::new();
     let mut tips = |content: &mut ContentEnds, want: usize| {

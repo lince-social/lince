@@ -3,7 +3,8 @@
 //! Paired with a Stage built by `Stage::new_null`, it lets the Stage and Content run together
 //! without a device: every frame is composed as on a display plane — at its latch, for its
 //! vblank, with the same damage, draw lists and clocks — and "completes" at once; it flips at the
-//! first virtual vblank at or after its target, as an atomic commit would. Each output's vblank
+//! first virtual vblank at or after both its target and its completion, as an atomic commit with
+//! a fence would (a frame composed late flips late). Each output's vblank
 //! is `phase + k · period` on `CLOCK_MONOTONIC`. An output with no frame pending holds no timer.
 
 use super::headless::HeadlessOutput;
@@ -44,6 +45,14 @@ impl std::fmt::Debug for NullHost {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("NullHost").field("outputs", &self.descs).finish()
     }
+}
+
+/// The first vblank at or after `t` on the grid `phase + k · period`.
+fn vblank_at_or_after(phase: Ns, period: Ns, t: Ns) -> Ns {
+    if t <= phase {
+        return phase;
+    }
+    phase + (t - phase).div_ceil(period) * period
 }
 
 fn arm_timer(fd: &OwnedFd, at: Ns) {
@@ -118,11 +127,22 @@ impl Host for NullHost {
         self.presented[o] += 1;
     }
 
-    fn frame_completed(&mut self, o: OutputId, serial: u64, _t_done: Ns) {
-        if let Some(Some(p)) = self.outs.get_mut(o).map(|out| out.pending.as_mut())
-            && p.serial == serial
-        {
-            p.done = true;
+    fn frame_completed(&mut self, o: OutputId, serial: u64, t_done: Ns) {
+        let phase = self.descs.get(o).and_then(|d| d.phase).unwrap_or(0);
+        let Some(out) = self.outs.get_mut(o) else {
+            return;
+        };
+        let period = out.period_ns.max(1);
+        let Some(p) = out.pending.as_mut().filter(|p| p.serial == serial) else {
+            return;
+        };
+        p.done = true;
+        // Done after its target vblank (a Stage composing late, a loaded machine): it flips at
+        // the first vblank after it is done, as an atomic commit with a fence would, never at a
+        // vblank that passed before it existed.
+        if p.check_at < t_done {
+            p.check_at = vblank_at_or_after(phase, period, t_done);
+            arm_timer(&out.timer, p.check_at);
         }
     }
 
@@ -146,5 +166,18 @@ impl Host for NullHost {
                 arm_timer(&out.timer, p.check_at);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::vblank_at_or_after;
+
+    #[test]
+    fn a_frame_done_late_flips_at_the_next_vblank_on_the_grid() {
+        assert_eq!(vblank_at_or_after(1_000, 100, 900), 1_000);
+        assert_eq!(vblank_at_or_after(1_000, 100, 1_000), 1_000);
+        assert_eq!(vblank_at_or_after(1_000, 100, 1_001), 1_100);
+        assert_eq!(vblank_at_or_after(1_000, 100, 1_350), 1_400);
     }
 }

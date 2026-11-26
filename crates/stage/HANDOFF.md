@@ -96,6 +96,8 @@ hooks, the Stage's deadline, `StageCounters::watchdog_wakes`.
 | A workspace no view shows gives its proxy, edge and marks streams back 2 s after the last view left (one wake at the mark plus 2 s; encoded again by the frame that shows it) | `shell/workspaces.rs` (`note_unshown`, `release_deadline`, `release_hidden`), `stage/input.rs` (`input_deadline`, `input_tick`) | built, tested (`tests/workspaces_null.rs`: 1,000 cards and 2,000 links, 93 KiB back after 2 s); DS-66 |
 | A Dynamics body's row goes back once Dynamics says no snapshot names it (`DynEvent::Removed`): kept until then, scrubbed from the two held snapshots, given back at the next tick | `shell/recycle.rs` (`recycle_after_body`, `bodies_removed`), `shell/remove.rs`, `stage/cards.rs`, hook in `stage/mod.rs` (`on_mail`) | built, tested (`tests/graph_null.rs`); Dynamics sends the event (6ef2ac57, under main's one-off); DS-67 |
 | The 3D camera's input: held fly and turn commands (`command::CAMERA_*`, without keyboard focus, over a canvas in 3D), a look drag on its background, the wheel and the pinch as steps, taken by the controller at a frame's start (`take_camera_input`); frames while held (`camera_input_active`) | `input/camera3d.rs`, `stage/input.rs` (`Grab::Look`, `GestureAt::PinchSpatial`, the wheel), `shell/select.rs` (`bound_key`), hooks in `stage/mod.rs` (`continuous`, `StageCtl::Camera3d`) | built, tested (`tests/camera3d_null.rs`); the controller is the 3D workstream's, the default keys the Program's; DS-68 |
+| A resized figure's graph cards held in Dynamics (DS-69); a figure under views turned differently keeps its shape (DS-71); each output's own history of workspaces and `WORKSPACE_BACK` (DS-70); a gesture resize re-encodes the proxy stream | `stage/cards.rs` (`hold_resized`), `stage/input.rs` (`figure_scaling`), `shell/workspaces.rs` (`note_history`, `workspace_history`, `set_workspace_history`), `shell/select.rs` (`selected_resized`) | built, tested (`graph_null`, unit, `workspaces_null`, `cards_null`); DS-69–DS-71 |
+| The workspace switch and slide measured on the GPU (an ignored test) | `tests/slide_gpu.rs` (`measure_a_workspace_switch_and_a_slide`) | measured, DS-72 |
 
 **Content's one-off edit (round 4, routed by `main` while no shell agent runs; CC11 of
 `crates/components/PARITY-compositions.md`):** `AreaDef` gained `immunity: Immunity` (`None` by
@@ -147,19 +149,20 @@ what is left, in order (main's round-8 queue first).
 
 1. ~~A Dynamics body's row given back~~ (the Stage's side done, DS-67): Dynamics sends
    `DynEvent::Removed` (routed through main); until it does, body rows are kept as before.
-2. **Measure a workspace switch and a slide** (frames on time, the switch frame's cost, the slide's
-   frames), and **the process's memory around a switch away from a heavy workspace** (RSS and GPU
-   memory before, right after and 3 s after: Content's chunks go after 2 s by D1, the Stage's
-   streams by DS-66). The Program's `lince-next window` has no switch phase yet: ask it (through
-   main) for one, or measure on render's proof.
+2. ~~Measure a workspace switch and a slide~~ (done, DS-72: the switch frame 0.55 ms CPU and 1.0 ms
+   GPU, none late of 60 with streams kept; slides 99.86 % on time, never two late in a row); the
+   process's memory around a switch is the Program's (a switch phase in `lince-next window`, asked
+   by main).
 3. ~~Camera input hooks for the 3D workstream~~ (done, DS-68): the next 3D agent writes the
    controller on `take_camera_input`; the Program binds the default keys.
-4. Graph companions: held during a move (DS-62) and a resize (DS-69); left: resizing many under
-   rotated views (a companion in a view rotated differently is scaled along its own axes).
-5. From DS-54/55, not built: each output's own history of workspaces (`05m` §2); moving an element
-   to another workspace ("Move item to workspace N", a Stage gesture saved as `SetPlacement`); the
-   strip's machinery (a canvas view of a rectangle of an output, put on and taken off) is what
-   Overview's previews need (Elements asks for "Stage views into a rectangle").
+4. ~~Graph companions~~ held during a move (DS-62) and a resize (DS-69); ~~resizing many under
+   rotated views~~ (DS-71).
+5. ~~Each output's own history of workspaces~~ (DS-70). Left from DS-54/55: **moving an element to
+   another workspace** ("Move item to workspace N") needs a saved operation for a placement's
+   workspace — the scene has no `PlacementValue::Workspace` (the Program's `crates/scene`): ask
+   main for it, then a Stage command saved through it; the strip's machinery (a canvas view of a
+   rectangle of an output, put on and taken off) is what Overview's previews need (Elements asks
+   for "Stage views into a rectangle").
 6. Touch: edit-mode moves done (DS-61); left: the nested host's touch tried against Niri with a
    virtual touch device.
 7. Later: **a virtual clock for the null Stage**, so tests of timed behaviour (a slide's "on the

@@ -140,6 +140,9 @@ pub mod command {
     /// Close Overview (Content's command, as `OPEN_OVERVIEW` opens it): four fingers up on the
     /// touchpad (`05d` §10).
     pub const CLOSE_OVERVIEW: u32 = 0x0001_000A;
+    /// Show the workspace the output with the pointer showed before the one it shows now: each
+    /// output keeps its own history (`05m` §2), so two of these go back and forth (stage DS-70).
+    pub const WORKSPACE_BACK: u32 = 0x0001_000B;
     /// `SELECT_WORKSPACE + k` shows the workspace at position `k` (from 0, below 256) of the user's
     /// order ("Select workspace k + 1", `Mod+1`…`Mod+9`); past the end, nothing.
     pub const SELECT_WORKSPACE: u32 = 0x0001_0100;

@@ -2028,6 +2028,46 @@ differently from what it says; **interim** something that stands in until a late
     mode: both held, both colliders' last width over 280, both released; the card 40 px wider and
     its centre 20 px to the right).
 
+- **DS-70 — Each output keeps its own history of workspaces** (`05m` §2: "previous workspace" means
+  the previous one on that output; main's queue, round 8). Every switch of an output's canvas
+  (`switch_view`: the Program's, the commands, a slide's commit) makes the workspace it left the
+  latest of that output's history (each once, at most 16). `command::WORKSPACE_BACK` shows the
+  latest the Stage still has, so two go back and forth; the order's `WORKSPACE_PREVIOUS` is
+  unchanged. `Stage::workspace_history(o)` for the Program to save with the output,
+  `Stage::set_workspace_history(o, &[u8])` to seed it from the saved one (the shown workspace,
+  screen workspaces and repeats left out). Test: `workspaces_null` (A then B: back to A, back to B;
+  a seeded history followed).
+
+- **DS-71 — A figure resized under views turned differently keeps its shape** (the rest of DS-51;
+  main's queue, round 8). A companion in a view turned `θ` more than the view of the gesture (a
+  pinned element in the screen layer while the canvas is rotated) took the figure's per-axis
+  scaling along its own axes. Now the scaling is mapped into its view: `R(θ) · diag(f) · R(−θ)`
+  (`figure_scaling`) moves its centre exactly, and its axis-aligned box takes the bounding extent of
+  what the scaling makes of it. Views that turn alike (the common case) are unchanged. Unit test of
+  the mapping (alike, a quarter turn swapping the axes, 45°); `select_null`'s figure resizes.
+
+- **DS-72 — A workspace switch and a slide, measured on the GPU** (main's queue item 5, round 8;
+  `slide_gpu::measure_a_workspace_switch_and_a_slide`, an ignored test). 26 November 15:46–15:52,
+  the measuring lock held, quiet for 30 s after 42 s (others' capped builds in the idle slice), load
+  2.4–5.0, package 86–98 °C, GPU 8–18 % busy; headless 1920 × 1080 at 60 Hz; two workspaces of
+  1,000 cards drawn as their proxies (no Content) and 2,000 links each, the canvas at zoom 0.2;
+  `target/next-shell/bins/slide_gpu-7360858d` built in the fast profile from a clean snapshot of
+  7360858d, its tree beside it; three runs, median [range]; results in
+  `target/next-shell/measure/switch-slide-1126/`.
+
+    | | Frames | Late | Compose CPU p50 / max ms | GPU p50 / max ms |
+    | --- | --- | --- | --- | --- |
+    | The switch frame, streams kept (switched back within 2 s) | 20 a run | 0, 0, 0 | 0.545 [0.544–0.870] / 1.44 | 1.02 [0.95–1.11] / 3.28 |
+    | The switch frame, streams released and encoded again (3 s) | 6 a run | 1, 0, 0 (GPU) | 0.563 [0.487–0.619] / 1.12 | 0.95 [0.87–1.18] / 3.26 |
+    | Every frame within 0.5 s of a switch | 26 a run | 1, 0, 0 | 0.554 [0.531–0.724] / 1.44 | 1.11 [0.87–1.11] / 3.28 |
+    | Every frame of 10 slides (fingers at 125 Hz, then the spring) | 488–490 a run | 2, 0, 0 (GPU, never two in a row) | 0.237 [0.225–0.241] / 0.77 | 1.06 [1.04–1.14] / 4.24 |
+
+  A switch is one frame of about half a millisecond of Stage CPU and a millisecond of GPU here,
+  and re-encoding a hidden workspace's 3,000 released prims (DS-66) costs nothing measurable; a
+  slide is about 49 frames, 99.86 % of them on time. The process's memory around a switch away
+  from the real 1,000-card view (Content's chunks released after 2 s) is the Program's
+  measurement (main asked it for a switch phase in `lince-next window`).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

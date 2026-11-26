@@ -47,6 +47,8 @@ const COMMIT_SHARE: f64 = 0.25;
 pub(crate) const FLING_LPX_S: f64 = 500.0;
 /// Within this many device px of its end a released slide is done.
 const SETTLED_PX: f64 = 0.5;
+/// How many workspaces an output's history keeps (DS-70).
+const HISTORY: usize = 16;
 /// How long a workspace no view shows keeps the streams the Stage encodes for it (`02` D1: what
 /// leaves the view is released 2 s later, as Content releases its chunks; DS-66).
 pub(crate) const HIDDEN_RELEASE_NS: Ns = 2_000_000_000;
@@ -68,6 +70,8 @@ pub enum WorkspacesCtl {
     SpatialCamera { view: u32, camera: Camera },
     /// What every view shows and what every workspace keeps.
     Probe { reply: std::sync::mpsc::Sender<WorkspacesProbe> },
+    /// [`Stage::set_workspace_history`].
+    History { output: usize, history: Vec<u8> },
 }
 
 /// A World (its index) and a 3D camera.
@@ -89,6 +93,8 @@ pub struct WorkspacesProbe {
     pub arena_free: u64,
     /// How many hidden workspaces' streams were released so far.
     pub released: u64,
+    /// Each output's own history of workspaces, the latest last (DS-70).
+    pub history: Vec<Vec<u8>>,
 }
 
 impl WorkspacesProbe {
@@ -131,6 +137,9 @@ pub(crate) struct Switching {
     pub hidden: Vec<Option<Ns>>,
     /// How many hidden workspaces' streams were released so far.
     pub released: u64,
+    /// Per output: the workspaces its canvas showed before the one it shows now, the latest last
+    /// (`05m` §2: each output keeps its own history; DS-70), each once, at most [`HISTORY`].
+    pub history: Vec<Vec<u8>>,
 }
 
 impl Switching {
@@ -215,6 +224,47 @@ impl<H: Host> Stage<H> {
             }
         }
         self.shell.switching.order = out;
+    }
+
+    /// Output `o`'s own history of workspaces (`05m` §2, DS-70): the ones its canvas showed before
+    /// the one it shows now, the latest last. For the Program to save with the output.
+    pub fn workspace_history(&self, o: usize) -> Vec<u8> {
+        self.shell.switching.history.get(o).cloned().unwrap_or_default()
+    }
+
+    /// Output `o`'s history as the Program saved it (the latest last): what `WORKSPACE_BACK`
+    /// returns to. Workspaces the Stage does not have, screen workspaces, the one shown now and
+    /// repeats are left out.
+    pub fn set_workspace_history(&mut self, o: usize, history: &[u8]) {
+        let shown = self.shown_workspace(o);
+        let mut h: Vec<u8> = Vec::with_capacity(history.len().min(HISTORY));
+        for &w in history {
+            if (w as usize) < self.shell.workspaces.len() && !self.is_screen_workspace(w) && Some(w) != shown {
+                h.retain(|&x| x != w);
+                h.push(w);
+            }
+        }
+        let cut = h.len().saturating_sub(HISTORY);
+        h.drain(..cut);
+        let all = &mut self.shell.switching.history;
+        if all.len() <= o {
+            all.resize(o + 1, Vec::new());
+        }
+        all[o] = h;
+    }
+
+    /// Output `o`'s canvas went from `old` to `new`: `old` is the latest of its history.
+    fn note_history(&mut self, o: usize, old: u8, new: u8) {
+        let all = &mut self.shell.switching.history;
+        if all.len() <= o {
+            all.resize(o + 1, Vec::new());
+        }
+        let h = &mut all[o];
+        h.retain(|&w| w != old && w != new);
+        h.push(old);
+        if h.len() > HISTORY {
+            h.remove(0);
+        }
     }
 
     /// The camera a view takes when it comes to workspace `ws` (the saved one, `05m` §1); a canvas
@@ -319,12 +369,13 @@ impl<H: Host> Stage<H> {
             WorkspacesCtl::Camera { workspace, centre, zoom } => self.set_workspace_camera(workspace, centre, zoom),
             WorkspacesCtl::Spatial { workspace, spatial } => self.set_workspace_spatial(workspace, spatial),
             WorkspacesCtl::SpatialCamera { view, camera } => self.set_spatial_camera(view, camera),
+            WorkspacesCtl::History { output, history } => self.set_workspace_history(output, &history),
             WorkspacesCtl::Probe { reply } => {
                 let views = self.shell.views.iter().enumerate().map(|(v, view)| (view.workspace, view.target, self.spatial.view(v as u32).map(|s| (s.world, s.camera)))).collect();
                 let kept = self.shell.workspaces.iter().map(|w| w.spatial.map(|e| (e.world, e.camera))).collect();
                 let outputs = self.outputs.iter().map(|o| o.views.clone()).collect();
                 let streams = self.shell.workspaces.iter().map(|w| [w.proxies.range.count, w.edge_stream.range.count, w.marks.range.count]).collect();
-                let _ = reply.send(WorkspacesProbe { views, kept, outputs, streams, arena_free: self.arena_alloc.free_prims(), released: self.shell.switching.released });
+                let _ = reply.send(WorkspacesProbe { views, kept, outputs, streams, arena_free: self.arena_alloc.free_prims(), released: self.shell.switching.released, history: self.shell.switching.history.clone() });
             }
         }
     }
@@ -420,6 +471,8 @@ impl<H: Host> Stage<H> {
         };
         // The workspace left keeps the camera it was seen with, for its return.
         self.shell.workspaces[old as usize].camera = Some(leaving);
+        // It is the latest of the output's own history (DS-70).
+        self.note_history(o, old, ws);
         // Until the frame that shows the switch flips, a press there acts on nothing old held.
         self.hold(1u32.checked_shl(o as u32).unwrap_or(0), crate::input::held::HeldKey::ViewWorkspace(view), crate::input::held::HeldOld::Workspace(old));
         self.point_view(view, ws);
@@ -501,7 +554,7 @@ impl<H: Host> Stage<H> {
     /// one of them (a target past the ends shows nothing new).
     pub(crate) fn workspace_command(&mut self, cmd: u32) -> bool {
         let at = cmd.wrapping_sub(command::SELECT_WORKSPACE);
-        if !matches!(cmd, command::WORKSPACE_NEXT | command::WORKSPACE_PREVIOUS) && at >= 256 {
+        if !matches!(cmd, command::WORKSPACE_NEXT | command::WORKSPACE_PREVIOUS | command::WORKSPACE_BACK) && at >= 256 {
             return false;
         }
         let Some(view) = self.canvas_view(self.seat.output) else {
@@ -511,6 +564,12 @@ impl<H: Host> Stage<H> {
         let target = match cmd {
             command::WORKSPACE_NEXT => self.neighbour(ws, 1),
             command::WORKSPACE_PREVIOUS => self.neighbour(ws, -1),
+            // The output's own previous (DS-70): the latest of its history the Stage still has.
+            command::WORKSPACE_BACK => {
+                let o = self.seat.output;
+                let n = self.shell.workspaces.len();
+                self.shell.switching.history.get(o).and_then(|h| h.iter().rev().copied().find(|&w| (w as usize) < n && w != ws))
+            }
             _ => self.shell.switching.order.get(at as usize).copied(),
         };
         if let Some(t) = target {

@@ -1518,8 +1518,13 @@ impl<H: Host> Stage<H> {
                 continue;
             }
             let a = if w == view { anchor } else { self.view_point(w, anchor_dev) };
-            let c = [if fx.is_some() { a[0] + (c0[0] - a[0]) * f[0] } else { c0[0] }, if fy.is_some() { a[1] + (c0[1] - a[1]) * f[1] } else { c0[1] }];
-            let size = [(f64::from(s0[0]) * f[0]).max(1.0) as f32, (f64::from(s0[1]) * f[1]).max(1.0) as f32];
+            // The figure's scaling in the axes of the companion's view: the same as the gesture's
+            // when both views turn alike, else turned by the difference (DS-71).
+            let m = figure_scaling([fx.map_or(1.0, |_| f[0]), fy.map_or(1.0, |_| f[1])], f64::from(self.shell.views[w as usize].camera.rot) - rot);
+            let d = [c0[0] - a[0], c0[1] - a[1]];
+            let c = [a[0] + m[0][0] * d[0] + m[0][1] * d[1], a[1] + m[1][0] * d[0] + m[1][1] * d[1]];
+            let (hw, hh) = (f64::from(s0[0]) * 0.5, f64::from(s0[1]) * 0.5);
+            let size = [(2.0 * (m[0][0].abs() * hw + m[0][1].abs() * hh)).max(1.0) as f32, (2.0 * (m[1][0].abs() * hw + m[1][1].abs() * hh)).max(1.0) as f32];
             match self.shell.placements.content[r as usize] {
                 ContentRef::Native(item) => self.resize_item_quietly(item, size, c, now),
                 _ => self.resize_row(r, size, c),
@@ -3967,6 +3972,14 @@ impl<H: Host> Stage<H> {
     }
 }
 
+/// A figure's scaling `f` (per axis of the view it is resized in) in the axes of a view turned
+/// `theta` radians more (DS-71): `R(θ) · diag(f) · R(−θ)`. Views that turn alike give `diag(f)`;
+/// a box takes the bounding extent of what the scaling makes of it.
+pub(crate) fn figure_scaling(f: [f64; 2], theta: f64) -> [[f64; 2]; 2] {
+    let (s, c) = theta.sin_cos();
+    [[c * c * f[0] + s * s * f[1], c * s * (f[1] - f[0])], [c * s * (f[1] - f[0]), s * s * f[0] + c * c * f[1]]]
+}
+
 /// Device point `pos` in the world of `view` seen through `camera`.
 fn view_point_with(view: &crate::shell::view::View, camera: &crate::shell::view::FlatCamera, pos: [f64; 2]) -> [f64; 2] {
     let t = view.target;
@@ -4087,4 +4100,20 @@ pub fn native_scroll(frame: &AxisFrame, shift: bool) -> [f32; 2] {
     let s = frame.step_equiv();
     let d = [s[0] * LINE_PX, s[1] * LINE_PX];
     if shift && d[1] != 0.0 { [d[1], 0.0] } else { d }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::figure_scaling;
+
+    fn close(a: [[f64; 2]; 2], b: [[f64; 2]; 2]) -> bool {
+        a.iter().flatten().zip(b.iter().flatten()).all(|(x, y)| (x - y).abs() < 1e-12)
+    }
+
+    #[test]
+    fn a_figures_scaling_turns_with_the_views_difference() {
+        assert!(close(figure_scaling([2.0, 0.5], 0.0), [[2.0, 0.0], [0.0, 0.5]]), "views that turn alike");
+        assert!(close(figure_scaling([2.0, 0.5], std::f64::consts::FRAC_PI_2), [[0.5, 0.0], [0.0, 2.0]]), "a quarter turn swaps the axes");
+        assert!(close(figure_scaling([2.0, 1.0], std::f64::consts::FRAC_PI_4), [[1.5, -0.5], [-0.5, 1.5]]), "45°");
+    }
 }

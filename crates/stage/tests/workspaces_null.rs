@@ -656,3 +656,27 @@ fn a_hidden_workspaces_streams_go_back_two_seconds_after_it_leaves_the_view_and_
     assert_eq!(p.streams[heavy as usize][..2], [1000, 2000]);
     stage.stop().expect("clean stop");
 }
+
+// ── Each output's own history (DS-70) ───────────────────────────────────────────────────────
+
+#[test]
+fn each_output_keeps_its_own_history_and_back_returns_to_the_last_one_shown() {
+    let mut r = start();
+    // A, then B: A is the output's latest; back goes to A, and again to B.
+    show(&mut r.stage, 0, r.ws_b);
+    shown(&mut r.content, r.ws_b);
+    assert_eq!(ws_probe(&mut r.stage).history[0], vec![r.ws_a]);
+    send(&mut r.content, 2, |t| t.shell.push(ShellRequest::Command { command: command::WORKSPACE_BACK }));
+    shown(&mut r.content, r.ws_a);
+    assert_eq!(ws_probe(&mut r.stage).history[0], vec![r.ws_b]);
+    send(&mut r.content, 3, |t| t.shell.push(ShellRequest::Command { command: command::WORKSPACE_BACK }));
+    shown(&mut r.content, r.ws_b);
+    // The Program seeds it from the saved output: the shown one, a screen workspace and repeats
+    // left out; back follows it.
+    r.stage.send(StageCtl::Workspaces(WorkspacesCtl::History { output: 0, history: vec![r.ws_a, 2, r.ws_b, r.ws_a] }));
+    let p = ws_probe(&mut r.stage);
+    assert_eq!(p.history[0], vec![r.ws_a]);
+    send(&mut r.content, 4, |t| t.shell.push(ShellRequest::Command { command: command::WORKSPACE_BACK }));
+    shown(&mut r.content, r.ws_a);
+    r.stage.stop().expect("clean stop");
+}

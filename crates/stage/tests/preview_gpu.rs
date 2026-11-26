@@ -23,6 +23,9 @@ const PATIENCE: Duration = Duration::from_secs(60);
 /// significant).
 const RED: u32 = 0xFF00_00E0;
 const GREY: u32 = 0xFF30_3030;
+/// A tooltip's and a dialog's colours, over the preview (DS-77).
+const YELLOW: u32 = 0xFF00_E0E0;
+const GREEN: u32 = 0xFF00_E000;
 
 fn px(img: &[u8], w: u32, x: u32, y: u32) -> [u8; 3] {
     let i = ((y * w + x) * 4) as usize;
@@ -31,6 +34,14 @@ fn px(img: &[u8], w: u32, x: u32, y: u32) -> [u8; 3] {
 
 fn red(p: [u8; 3]) -> bool {
     p[0] > 150 && p[1] < 80 && p[2] < 80
+}
+
+fn yellow(p: [u8; 3]) -> bool {
+    p[0] > 150 && p[1] > 150 && p[2] < 80
+}
+
+fn green(p: [u8; 3]) -> bool {
+    p[0] < 80 && p[1] > 150 && p[2] < 80
 }
 
 fn ws_probe(stage: &mut DeviceStage) -> WorkspacesProbe {
@@ -60,7 +71,9 @@ fn until(stage: &mut DeviceStage, what: &str, pred: impl Fn(&WorkspacesProbe) ->
 }
 
 /// One output of 480 × 270: the canvas shows workspace A, under an element that fills the output
-/// (grey, drawn as its proxy: no Content); workspace B holds one red card of 200 × 100.
+/// (grey, drawn as its proxy: no Content); workspace B holds one red card of 200 × 100. A tooltip
+/// (yellow) and a dialog (green), stacked above the element, lie over the preview: they are drawn
+/// above it (DS-77).
 #[test]
 fn a_preview_draws_its_workspace_fitted_over_the_element_and_follows_its_rectangle() {
     const W: u32 = 480;
@@ -72,10 +85,12 @@ fn a_preview_draws_its_workspace_fitted_over_the_element_and_follows_its_rectang
         let b = s.add_workspace();
         s.add_view(0, a);
         let element = s.add_item(a, Pose::flat(0.0, 0.0), [240.0, 135.0, 0.0], GREY, Authority::Authored).expect("element");
+        let tip = s.add_item(a, Pose::flat(0.0, 0.0), [20.0, 10.0, 0.0], YELLOW, Authority::Authored).expect("tooltip");
+        let dialog = s.add_item(a, Pose::flat(0.0, 0.0), [30.0, 15.0, 0.0], GREEN, Authority::Authored).expect("dialog");
         s.add_item(b, Pose::flat(0.0, 0.0), [100.0, 50.0, 0.0], RED, Authority::Authored).expect("card");
-        (element, b)
+        (element, tip, dialog, b)
     });
-    let (mut stage, _grants, (element, b)): (DeviceStage, _, (ItemId, u8)) = match started {
+    let (mut stage, _grants, (element, tip, dialog, b)): (DeviceStage, _, (ItemId, ItemId, ItemId, u8)) = match started {
         Ok(v) => v,
         Err(e) if e.contains("Vulkan") => {
             eprintln!("skipped: no suitable Vulkan device ({e})");
@@ -84,13 +99,21 @@ fn a_preview_draws_its_workspace_fitted_over_the_element_and_follows_its_rectang
         Err(e) => panic!("{e}"),
     };
     // The preview in (140, 85, 200, 100): the card fitted at 0.9, 180 × 90 around (240, 135).
+    // The tooltip at (220, 110)–(260, 130) and the dialog at (160, 150)–(220, 180), over the card.
     send(&mut content, 1, |t| {
         t.shell.push(ShellRequest::Fill { item: element, fill: Some(CoverRect::Output) });
+        t.shell.push(ShellRequest::Pin { item: tip, pin: Some(lince_wire::screen::ScreenPin::at([220.0, 110.0])) });
+        t.shell.push(ShellRequest::Layer { item: tip, layer: lince_wire::screen::layer::TOOLTIP });
+        t.shell.push(ShellRequest::Pin { item: dialog, pin: Some(lince_wire::screen::ScreenPin::at([160.0, 150.0])) });
+        t.shell.push(ShellRequest::Layer { item: dialog, layer: lince_wire::screen::layer::TUTORIAL });
         t.shell.push(ShellRequest::Preview { item: element, key: 1, slot: 0, rect: [140.0, 85.0, 200.0, 100.0], clip: 0, workspace: Some(b) });
     });
-    until(&mut stage, "the preview on", |p| p.outputs[0].len() == 3);
+    // The canvas, the screen layer up to the element, the preview, the rows above the element.
+    until(&mut stage, "the preview on", |p| p.outputs[0].len() == 4);
     let img = stage.snapshot(0).unwrap();
-    assert!(red(px(&img, W, 240, 135)), "the card in the preview: {:?}", px(&img, W, 240, 135));
+    assert!(red(px(&img, W, 240, 145)), "the card in the preview: {:?}", px(&img, W, 240, 145));
+    assert!(yellow(px(&img, W, 240, 120)), "the tooltip over the preview: {:?}", px(&img, W, 240, 120));
+    assert!(green(px(&img, W, 190, 165)), "the dialog over the preview: {:?}", px(&img, W, 190, 165));
     assert!(red(px(&img, W, 155, 95)), "the card's corner: {:?}", px(&img, W, 155, 95));
     let grey = px(&img, W, 60, 220);
     assert!(!red(grey), "the element outside the preview: {grey:?}");
@@ -103,7 +126,7 @@ fn a_preview_draws_its_workspace_fitted_over_the_element_and_follows_its_rectang
     assert_eq!(px(&img, W, 240, 135), grey, "nothing left where it was");
     // Taken away: the element alone.
     send(&mut content, 3, |t| t.shell.push(ShellRequest::Preview { item: element, key: 1, slot: 0, rect: [0.0; 4], clip: 0, workspace: None }));
-    until(&mut stage, "the preview off", |p| p.outputs[0].len() == 2);
+    until(&mut stage, "the preview off, the screen layer whole", |p| p.outputs[0].len() == 2);
     let img = stage.snapshot(0).unwrap();
     assert_eq!(px(&img, W, 70, 45), grey);
     let report = stage.stop().unwrap();
@@ -229,7 +252,8 @@ fn measure_previews_at_overviews_sizes() {
         ("1 preview of 960 x 180", layout(1, [960.0, 180.0], 1)),
         ("5 previews of 960 x 180", layout(5, [960.0, 180.0], 1)),
     ] {
-        let views = 2 + rects.len();
+        // The canvas, the screen layer, the previews and, with any, the rows above the element.
+        let views = 2 + rects.len() + usize::from(!rects.is_empty());
         let t = lince_wire::now_ns();
         set_previews(&mut content, &mut tn, &rects);
         let deadline = Instant::now() + PATIENCE;

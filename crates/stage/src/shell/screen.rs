@@ -283,6 +283,8 @@ impl<H: Host> Stage<H> {
     /// dropped per switch); an output with no screen layer gets one only when `canvas` has pinned
     /// elements. Returns the overlay view pointed elsewhere and the screen it showed.
     pub(crate) fn screen_follows_canvas(&mut self, o: usize, old: u8, canvas: u8) -> Option<(u32, u8)> {
+        // A screen layer split around an element with previews is whole again first (DS-77).
+        self.unsplit_screen(o);
         let old_screen = self.screen.companion.get(&old).copied();
         let overlay = old_screen.and_then(|s| self.outputs.get(o)?.views.iter().copied().find(|&v| self.shell.views[v as usize].is_overlay() && self.shell.views[v as usize].workspace == s));
         let moved = match (overlay, old_screen) {

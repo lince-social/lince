@@ -96,8 +96,9 @@ fn a_preview_shows_a_workspace_fitted_into_an_elements_rectangle_and_follows_it(
     };
     assert_eq!(probe.centre, [0.0, 0.0]);
     assert!((probe.zoom - 0.3).abs() < 1e-9, "{}", probe.zoom);
-    // Above the screen layer, on top of the output's views.
-    assert_eq!(ws_probe(&mut stage).outputs[0].last(), Some(&PREVIEW_VIEW));
+    // Above the screen layer's rows up to its element, below those above it (DS-77): the screen
+    // layer, the preview, the upper half.
+    assert_eq!(ws_probe(&mut stage).outputs[0], [0, 1, PREVIEW_VIEW, 3]);
     // Nothing was built for it: Content heard no demand for B's cards.
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::HitProbe { item: overview, reply: tx });
@@ -182,4 +183,111 @@ fn a_preview_goes_with_its_element_and_its_view_serves_the_next() {
     send(&mut content, 7, |t| t.shell.push(ShellRequest::Preview { item: overview, key: 3, slot: 0, rect: [0.0, 0.0, 10.0, 10.0], clip: 0, workspace: Some(200) }));
     let report = stage.stop().expect("clean stop");
     assert!(report.counters.requests_ignored >= 1);
+}
+
+/// What is stacked above the element that owns the previews is drawn above them (DS-77): the
+/// screen layer splits at the element — the rows at or below it under the previews, the rows above
+/// it over them — and is whole again when the previews go. Overview's item buttons (an element
+/// stacked above its list, holding the keyboard: its focus ring is its own drawing), a tooltip and
+/// a dialog over the previews all land in the upper half.
+#[test]
+fn what_is_stacked_above_the_previews_element_is_drawn_above_its_previews() {
+    use lince_wire::screen::layer;
+    let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
+    std::mem::forget(dynamics);
+    let (mut stage, _grants, (list, buttons, tip, dialog, b)) = spawn_null(NullStageConfig::default(), ends, |s| {
+        let a = s.add_workspace();
+        let b = s.add_workspace();
+        let v = s.add_view(0, a);
+        s.set_camera(v, [0.0, 0.0], 1.0);
+        let el = |s: &mut lince_stage::stage::Stage<_>, h: [f32; 2]| s.add_item(a, Pose::flat(0.0, 0.0), [h[0], h[1], 0.0], 0xFF20_2020, Authority::Authored).expect("element");
+        let (list, buttons, tip, dialog) = (el(s, [300.0, 200.0]), el(s, [200.0, 100.0]), el(s, [40.0, 12.0]), el(s, [120.0, 60.0]));
+        for (x, y) in [(-500.0, -200.0), (500.0, 200.0), (0.0, 0.0)] {
+            s.add_item(b, Pose::flat(x, y), [100.0, 50.0, 0.0], 0xFF40_6080, Authority::Authored).expect("card");
+        }
+        (list, buttons, tip, dialog, b)
+    })
+    .expect("stage");
+    let centred = |offset: [f32; 2]| Some(ScreenPin { anchor: [0.5, 0.5], offset, scale: 1.0 });
+    // Overview's list (the previews' owner) and its buttons above it, a tooltip and a dialog.
+    send(&mut content, 1, |t| {
+        t.shell.push(ShellRequest::Pin { item: list, pin: centred([0.0, 0.0]) });
+        t.shell.push(ShellRequest::Layer { item: list, layer: layer::PANEL });
+        t.shell.push(ShellRequest::Pin { item: buttons, pin: centred([0.0, 0.0]) });
+        t.shell.push(ShellRequest::Layer { item: buttons, layer: layer::PANEL });
+        t.shell.push(ShellRequest::Pin { item: tip, pin: centred([0.0, -20.0]) });
+        t.shell.push(ShellRequest::Layer { item: tip, layer: layer::TOOLTIP });
+        t.shell.push(ShellRequest::Pin { item: dialog, pin: centred([60.0, 40.0]) });
+        t.shell.push(ShellRequest::Layer { item: dialog, layer: layer::TUTORIAL });
+        t.shell.push(ShellRequest::Modal { item: dialog, on: true });
+    });
+    let screen_rows = |stage: &mut StageHandle, view: u32| -> Vec<u32> {
+        stage.send(StageCtl::Redraw { output: 0 });
+        stage.probe(view).map(|p| p.visible.iter().map(|v| v.0).collect()).unwrap_or_default()
+    };
+    let rows: Vec<u32> = [list, buttons, tip, dialog].iter().map(|&i| i - list).collect();
+    let (list_row, buttons_row, tip_row, dialog_row) = (rows[0], rows[1], rows[2], rows[3]);
+    // No preview: one screen layer with everything, no upper view made.
+    let deadline = Instant::now() + PATIENCE;
+    while screen_rows(&mut stage, 1) != [list_row, buttons_row, tip_row, dialog_row] {
+        assert!(Instant::now() < deadline, "the screen layer: {:?}", screen_rows(&mut stage, 1));
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(ws_probe(&mut stage).outputs[0], [0, 1], "no split while no preview shows");
+    // The list's preview of B: the list under it, its buttons, the tooltip and the dialog over it.
+    send(&mut content, 2, |t| t.shell.push(ShellRequest::Preview { item: list, key: 1, slot: 0, rect: [100.0, 100.0, 400.0, 200.0], clip: 0, workspace: Some(b) }));
+    until(&mut stage, "split: screen layer, preview, the rows above the list", |p| p.outputs[0] == [0, 1, PREVIEW_VIEW, 3] && p.views[PREVIEW_VIEW as usize].0 == b);
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        let (lower, upper) = (screen_rows(&mut stage, 1), screen_rows(&mut stage, 3));
+        if lower == [list_row] && upper == [buttons_row, tip_row, dialog_row] {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the halves: below {lower:?}, above {upper:?}");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    // The buttons take the keyboard (their focus ring is their own drawing, above the preview).
+    stage.send(StageCtl::Focus { item: buttons });
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::HitProbe { item: buttons, reply: tx });
+    assert_eq!(rx.recv_timeout(PATIENCE).expect("probe").focus_item, Some(buttons));
+    assert_eq!(screen_rows(&mut stage, 3), [buttons_row, tip_row, dialog_row]);
+    // A press on the dialog over the preview reaches the dialog; one on the list's free part, the list.
+    // The dialog's box: centred plus (60, 40): (400 + 60 - 120, 240 + 40 - 60) to (580, 340).
+    let press = |stage: &mut StageHandle, content: &mut ContentEnds, pos: [f64; 2]| -> ItemId {
+        stage.send(StageCtl::Pointer { output: 0, pos, kind: PointerCtl::Press { button: button::LEFT } });
+        stage.send(StageCtl::Pointer { output: 0, pos, kind: PointerCtl::Release { button: button::LEFT } });
+        let deadline = Instant::now() + PATIENCE;
+        loop {
+            while let Some(e) = content.ui_rx.recv() {
+                if let UiEvent::Pointer { item, kind: PointerKind::Press { .. }, .. } = e {
+                    return item;
+                }
+            }
+            assert!(Instant::now() < deadline, "a press reached something");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    };
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        stage.send(StageCtl::Redraw { output: 0 });
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::HitProbe { item: list, reply: tx });
+        if rx.recv_timeout(PATIENCE).expect("probe").flipped_turn[0] >= 2 {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the split on screen");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(press(&mut stage, &mut content, [500.0, 320.0]), dialog, "the dialog over the preview takes the press");
+    send(&mut content, 3, |t| t.shell.push(ShellRequest::Modal { item: dialog, on: false }));
+    // The preview goes: one screen layer again, with everything.
+    send(&mut content, 4, |t| t.shell.push(ShellRequest::Preview { item: list, key: 1, slot: 0, rect: [0.0; 4], clip: 0, workspace: None }));
+    until(&mut stage, "whole again", |p| p.outputs[0] == [0, 1]);
+    let deadline = Instant::now() + PATIENCE;
+    while screen_rows(&mut stage, 1) != [list_row, buttons_row, tip_row, dialog_row] {
+        assert!(Instant::now() < deadline, "the screen layer whole: {:?}", screen_rows(&mut stage, 1));
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    stage.stop().expect("clean stop");
 }

@@ -58,6 +58,21 @@ pub(crate) struct Previews {
     pub list: Vec<PreviewRec>,
     /// Preview views off every output, kept for the next preview.
     pub free: Vec<u32>,
+    /// Per output, its screen layer's split while previews show there (DS-77).
+    pub splits: Vec<Option<Split>>,
+    /// Upper views off every output, kept for the next split.
+    pub free_uppers: Vec<u32>,
+}
+
+/// An output's screen layer split around the element its previews draw above (DS-77): the lower
+/// view (the screen layer itself) shows the rows stacked at or below `owner`, the previews come
+/// next, and the upper view shows the rows above `owner` — so whatever is stacked above the
+/// element (its buttons, a tooltip, a menu, a dialog) is drawn above its previews.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Split {
+    pub owner: Row,
+    pub lower: u32,
+    pub upper: u32,
 }
 
 /// The intersection of two rectangles (x, y, w, h), when they overlap.
@@ -139,11 +154,13 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Preview `k` goes: its view comes off its output.
+    /// Preview `k` goes: its view comes off its output, and the output's screen layer is whole
+    /// again when it was the last there (DS-77).
     fn drop_preview(&mut self, k: usize) {
         let p = self.shell.previews.list.swap_remove(k);
         if let Some((v, o)) = p.view {
             self.retire_preview_view(v, o);
+            self.update_splits();
         }
     }
 
@@ -179,6 +196,100 @@ impl<H: Host> Stage<H> {
             }
             k += 1;
         }
+        self.update_splits();
+    }
+
+    /// Each output's screen layer split around the topmost element with previews on it, or whole
+    /// again with none (DS-77). Nothing runs while no split exists and no preview shows.
+    fn update_splits(&mut self) {
+        for o in 0..self.outputs.len() {
+            let pl = &self.shell.placements;
+            let owner = self.shell.previews.list.iter().filter(|p| p.view.is_some_and(|(_, out)| out == o)).filter_map(|p| self.item_row(p.item)).max_by_key(|&r| pl.z_rank[r as usize]);
+            let current = self.shell.previews.splits.get(o).copied().flatten();
+            match (current, owner) {
+                (None, None) => {}
+                (Some(_), None) => self.unsplit_screen(o),
+                (Some(s), Some(h)) if s.owner == h && self.shell.views[s.lower as usize].workspace == self.shell.placements.workspace[h as usize] => {}
+                (_, Some(h)) => {
+                    self.unsplit_screen(o);
+                    self.split_screen(o, h);
+                }
+            }
+        }
+    }
+
+    /// Splits output `o`'s screen layer around element row `owner` (DS-77): the screen layer that
+    /// shows it keeps the rows at or below it, an upper view of the same workspace — one kept from
+    /// an earlier split, else a new one — shows the rows above it, listed above the output's
+    /// previews. Nothing when no screen layer of `o` shows the element (an element on a canvas:
+    /// its previews stay above everything).
+    fn split_screen(&mut self, o: usize, owner: Row) {
+        let s = self.shell.placements.workspace[owner as usize];
+        let Some(lower) = self.outputs[o].views.iter().copied().find(|&v| {
+            let view = &self.shell.views[v as usize];
+            view.is_overlay() && !view.preview && view.workspace == s
+        }) else {
+            return;
+        };
+        let upper = match self.shell.previews.free_uppers.pop() {
+            Some(v) => {
+                self.point_view(v, s);
+                let (scale, (w, h)) = (self.outputs[o].desc.scale, (self.outputs[o].desc.width, self.outputs[o].desc.height));
+                let view = &mut self.shell.views[v as usize];
+                view.output = o as u8;
+                view.px_per_logical = scale;
+                view.target = IRect::from_size(w, h);
+                view.fit_overlay();
+                self.outputs[o].views.push(v);
+                v
+            }
+            None => {
+                let v = self.add_view(o, s);
+                let view = &mut self.shell.views[v as usize];
+                view.kind = ViewKind::Overlay;
+                view.fit_overlay();
+                v
+            }
+        };
+        for (v, up) in [(lower, false), (upper, true)] {
+            let view = &mut self.shell.views[v as usize];
+            view.split = Some((owner, up));
+            view.placements_changed = true;
+            view.list_dirty = true;
+        }
+        if self.shell.previews.splits.len() <= o {
+            self.shell.previews.splits.resize(o + 1, None);
+        }
+        self.shell.previews.splits[o] = Some(Split { owner, lower, upper });
+        self.damage_output(o);
+    }
+
+    /// Output `o`'s screen layer whole again (DS-77): the upper view comes off the output, kept,
+    /// and what it asked Content for is asked for no more than the views still showing it ask.
+    pub(crate) fn unsplit_screen(&mut self, o: usize) {
+        let Some(split) = self.shell.previews.splits.get_mut(o).and_then(Option::take) else {
+            return;
+        };
+        let lower = &mut self.shell.views[split.lower as usize];
+        lower.split = None;
+        lower.placements_changed = true;
+        lower.list_dirty = true;
+        self.outputs[o].views.retain(|&x| x != split.upper);
+        let ws = self.shell.views[split.upper as usize].workspace;
+        if let Some(w) = self.shell.workspaces.get_mut(ws as usize) {
+            w.shown_by.retain(|&x| x != split.upper);
+        }
+        let view = &mut self.shell.views[split.upper as usize];
+        view.split = None;
+        let asked = view.reset();
+        self.withdraw_demand(&asked);
+        let pack = std::mem::replace(&mut self.packs[split.upper as usize], lince_wire::ArenaRange::EMPTY);
+        if !pack.is_empty() {
+            self.retire_stage_range(pack);
+        }
+        self.lists[split.upper as usize] = crate::scene::drawlist::DrawList::default();
+        self.shell.previews.free_uppers.push(split.upper);
+        self.damage_output(o);
     }
 
     /// Where preview `p` shows now: its output, the whole rectangle and the part of it that shows
@@ -268,6 +379,13 @@ impl<H: Host> Stage<H> {
                 v
             }
         };
+        // Below the upper half of a split screen layer (DS-77).
+        if let Some(up) = self.shell.previews.splits.get(o).copied().flatten().map(|s| s.upper)
+            && let Some(at) = self.outputs[o].views.iter().position(|&x| x == up)
+        {
+            self.outputs[o].views.retain(|&x| x != v);
+            self.outputs[o].views.insert(at, v);
+        }
         self.damage_output(o);
         v
     }

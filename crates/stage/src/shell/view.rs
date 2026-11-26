@@ -196,6 +196,9 @@ pub struct View {
     /// DS-76): an overlay-kind view with a camera of its own that asks Content for nothing (no
     /// demand: rows are drawn as they are) and is never hit.
     pub preview: bool,
+    /// A screen layer split around the element that previews draw above (DS-77): this view shows
+    /// only the rows stacked at or below that row (`false`) or only those above it (`true`).
+    pub(crate) split: Option<(Row, bool)>,
 }
 
 impl View {
@@ -228,6 +231,7 @@ impl View {
             live_bias: 1.0,
             ladder_key: None,
             preview: false,
+            split: None,
         }
     }
 
@@ -369,10 +373,19 @@ impl View {
         // Walk the stacking order: `visible` comes out z-ordered.
         let ppu = self.px_per_unit() as f32;
         let ppl = self.px_per_logical;
+        // A split screen layer (DS-77): the rows at or below the element previews draw above, or
+        // those above it. A row the other half shows keeps what this view asked for it, so the
+        // demand over the two never dips.
+        let cut = self.split.map(|(owner, upper)| (pl.z_rank.get(owner as usize).copied().unwrap_or(u32::MAX), upper));
         self.scratch.clear();
         for &r in z_list {
             let i = r as usize;
             if self.vis[i >> 6] & (1u64 << (i & 63)) == 0 {
+                continue;
+            }
+            if let Some((rank, upper)) = cut
+                && (pl.z_rank[i] > rank) != upper
+            {
                 continue;
             }
             let h = pl.half_ext[i];

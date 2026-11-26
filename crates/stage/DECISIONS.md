@@ -2192,12 +2192,10 @@ differently from what it says; **interim** something that stands in until a late
     output's canvas takes it, and it is never hit — presses reach the element under it (Overview's
     item buttons). Rows of a previewed workspace are not "shown" for the rest of the Stage:
     `row_shown`, `output_of_workspace`, a row's view (`control_on_screen`, `view_of_row`), Tab's
-    order and the hit test skip previews. **Gap:** the element's own drawing over the rectangle
-    (its item buttons' look, a focus ring) and every element stacked above it (a tooltip, a menu,
-    a dialog) are drawn below the previews. The remedy keeps a preview at its element's place in
-    the stacking order: the screen layer split into the rows up to the element and the rows above
-    it, the previews between (a z-range on the overlay view, the shell's), with Overview's buttons
-    in an element above its list; proposed to main and Elements.
+    order and the hit test skip previews. Every element stacked above the one that owns the
+    previews is drawn above them: the screen layer splits around it (DS-77). The owner's own
+    drawing over the rectangle is below them: Overview puts its item buttons in an element above
+    its list (DS-77's contract).
   - **Not handled:** a spatial workspace previews flat (its rows as they lie on the canvas).
   - **Measured** (`preview_gpu::measure_previews_at_overviews_sizes`, ignored). 26 November
     18:24–18:26, the measuring lock held, quiet for 30 s after 30 s, load 1.6–2.3, package 100 °C,
@@ -2230,6 +2228,45 @@ differently from what it says; **interim** something that stands in until a late
     over the element, the element in the margin, the preview moved and taken away; lavapipe with
     GPU-assisted validation, then the GPU under the hang watcher); unit tests of the fit and of the
     shown part's camera.
+
+- **DS-77 — A preview is drawn at its element's place in the stacking order: the screen layer
+  splits around the element** (main's ruling on DS-76's gap, round 9: nothing may hide what it
+  covers). `View::split`, `Previews::splits`; `shell::previews` (`split_screen`, `unsplit_screen`).
+  - **The split.** While previews show on an output, its screen layer — the overlay view of the
+    screen workspace that holds the element owning them — shows only the rows stacked at or below
+    that element; the previews come next; an upper view of the same workspace shows the rows
+    stacked above the element, listed above the previews. Whatever is stacked above the element —
+    Overview's item buttons in their own element, a tooltip, a menu, a dialog, the tutorial, the
+    picker, the call UI — is drawn above its previews. The hit test walks the views top down as
+    before: the rows above the element, the previews never, then the element and what it covers.
+  - **When.** Made by the placement pass that puts the first preview on the output, at the topmost
+    element with previews there; whole again when the last preview there goes (the upper view off
+    the output, kept for the next split, what it asked Content for withdrawn as the views still
+    showing those rows ask) and at once when the output's canvas switches workspace (the screen
+    layer follows the canvas, DS-54). A restack is seen by the next classification: the split
+    compares stacking ranks, it lists no rows.
+  - **Cost.** Nothing while no preview shows: no upper view exists, and a screen layer that is not
+    split classifies as before (one branch on an empty option). With previews, one more overlay
+    view, classified over the same rows, each row in one half.
+  - **Demand.** A row the other half shows keeps what this view asked for it, so the coalesced
+    demand over the two never dips while split; a row first shown while split (a tooltip) is asked
+    for by the upper view, withdrawn when the split ends and asked again by the whole layer in the
+    same frame — Content's releases wait 2 s (D1), so nothing is built twice.
+  - **The stacking contract for Overview (Elements).** The previews draw just above the element
+    that asks for them; anything of that element is under them, anything stacked above it over
+    them. So Overview's list (its frame, titles and the cards' backgrounds) owns the previews, and
+    its item buttons go in a second element stacked above the list — transparent fills over the
+    previews, their borders, hover and focus ring drawn on top — kept over the cards as the list
+    scrolls (one scroll offset driving both, Content's to keep).
+  - **Not handled:** previews of an element on a canvas (not in a screen layer) stay above
+    everything; two elements with previews on one output split at the higher one, so the lower
+    one's previews are drawn above what lies between them.
+  - Tests: `previews_null` (Overview's list with its buttons above it, a tooltip and a modal
+    dialog over its preview: no split and no upper view while no preview shows; with it, the
+    screen layer under the preview holds the list and the view over it the buttons, the tooltip
+    and the dialog; the buttons keep the keyboard; a press over the preview reaches the dialog;
+    whole again when the preview goes); `preview_gpu` (a yellow tooltip and a green dialog drawn
+    over the preview's red card, on lavapipe and the GPU).
 
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 

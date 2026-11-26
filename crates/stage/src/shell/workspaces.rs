@@ -772,7 +772,7 @@ impl<H: Host> Stage<H> {
 
     /// A view stopped asking for `rows`: each one's coalesced demand (the most any view still
     /// showing its workspace asks) is told to Content where it changed.
-    fn withdraw_demand(&mut self, rows: &[Row]) {
+    pub(crate) fn withdraw_demand(&mut self, rows: &[Row]) {
         for &row in rows {
             let Some(&ContentRef::Native(item)) = self.shell.placements.content.get(row as usize) else {
                 continue;

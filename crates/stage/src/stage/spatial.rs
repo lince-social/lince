@@ -47,7 +47,9 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 mod flat;
+mod install;
 pub use flat::FlatSplatStats;
+pub use install::{WorldCtl, WorldProbe};
 pub(super) use flat::flat_splat_blits;
 
 /// The spatial tiers of C9.3: (world scale `s`, splat budget factor, `over` scale, shadow taps,
@@ -203,6 +205,8 @@ pub(crate) struct CloudScene {
     pub(crate) upload_frames: u64,
     colour_frames: u64,
     pub(crate) upload_bytes: u64,
+    /// Its frame object went (a record cleared, DW-9): nothing of it is drawn or sorted again.
+    gone: bool,
 }
 
 /// What one spatial view does with one cloud of its world: the sort trigger, the job in flight,
@@ -285,9 +289,31 @@ pub struct WorldScene {
     /// The caster lists of the maps drawn this frame, and their commands.
     shadow_culled: [cull::Culled; MAX_SHADOWS],
     shadow_cmds: Vec<DrawIndexed>,
+    /// Built from a spatial workspace's saved records (DW-9): what keeps it in step with them.
+    pub(crate) records: Option<Box<install::FromRecords>>,
 }
 
 impl WorldScene {
+    pub(crate) fn new(world: World, meshes: Meshes) -> WorldScene {
+        WorldScene {
+            world,
+            meshes,
+            gpu: None,
+            scratch: Default::default(),
+            culled: Default::default(),
+            cmds: Vec::new(),
+            uploads: 0,
+            colliders: None,
+            statics: Vec::new(),
+            clouds: Vec::new(),
+            shadow_holds: Default::default(),
+            shadow_pending: Vec::new(),
+            shadow_culled: Default::default(),
+            shadow_cmds: Vec::new(),
+            records: None,
+        }
+    }
+
     /// The world's buffers and its clouds', made on first use (by its first spatial or flat view).
     pub(crate) fn ensure_gpu(&mut self, gpu: &crate::gpu::Gpu, pipes: &crate::gpu::world::WorldPipelines, staging: ash::vk::Buffer, empty: ash::vk::ImageView) {
         if self.gpu.is_none() {
@@ -383,6 +409,13 @@ struct SplatJob {
     slots: Vec<u32>,
 }
 
+/// What the splat worker is sent: a splat job, or a terrain tile of a World built from records
+/// (W-30's tiles, built on the worker, DW-9).
+enum WorkerJob {
+    Splat(SplatJob),
+    Tile { world: usize, key: (i32, i32), version: u64, field: Arc<lince_world::terrain::Field> },
+}
+
 /// What a job makes: a spatial view's cut and sort, or a flat view's refresh (C9.5).
 enum JobKind {
     Cut(CutParams),
@@ -393,6 +426,8 @@ enum JobKind {
 enum JobResult {
     Frame(SplatFrame),
     Flat(flat::FlatResult),
+    /// A terrain tile built from the field of version `version`.
+    Tile { key: (i32, i32), version: u64, tile: Box<lince_world::terrain::Tile> },
 }
 
 /// What the worker made of a job.
@@ -408,7 +443,7 @@ struct SplatDone {
 
 /// The splat worker thread: one job at a time, never awaited by a frame.
 struct SplatWorker {
-    tx: Option<std::sync::mpsc::Sender<SplatJob>>,
+    tx: Option<std::sync::mpsc::Sender<WorkerJob>>,
     rx: Receiver<SplatDone>,
     join: Option<std::thread::JoinHandle<()>>,
 }
@@ -423,10 +458,24 @@ impl Drop for SplatWorker {
     }
 }
 
-fn splat_worker(rx: std::sync::mpsc::Receiver<SplatJob>, mut tx: Sender<SplatDone>) {
+fn splat_worker(rx: std::sync::mpsc::Receiver<WorkerJob>, mut tx: Sender<SplatDone>) {
     let mut scratch = SortScratch::default();
     while let Ok(job) = rx.recv() {
         let t0 = crate::time::now_ns();
+        let job = match job {
+            WorkerJob::Splat(job) => job,
+            WorkerJob::Tile { world, key, version, field } => {
+                let tile = lince_world::terrain::build_tile(&field, key);
+                let elapsed_ns = crate::time::now_ns().saturating_sub(t0);
+                tx.send(SplatDone { view: 0, world, cloud: 0, generation: 0, result: JobResult::Tile { key, version, tile: Box::new(tile) }, slots: Vec::new(), elapsed_ns });
+                tx.flush();
+                while tx.spilled() > 0 {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                    tx.flush();
+                }
+                continue;
+            }
+        };
         let slots = &job.slots;
         let resident = |c: u32| slots.get(c as usize).is_some_and(|&s| s != NO_SLOT);
         let slot_of = |c: u32| slots.get(c as usize).copied().unwrap_or(0);
@@ -488,6 +537,8 @@ pub(crate) struct Spatial {
     /// GPU objects frames may still use (a resized view's layer, its order buffers): dropped once
     /// the frame that last could has completed.
     retired: Vec<(u64, Box<dyn std::any::Any>)>,
+    /// Imported models and clouds by asset id, and the imports worker (DW-9).
+    pub(crate) assets: install::Assets,
 }
 
 impl std::fmt::Debug for Spatial {
@@ -514,7 +565,7 @@ impl Spatial {
     /// The splat worker finished a job the Stage has not taken yet. The Stage's loop checks this
     /// after it arms its wake, as it checks every ring that wakes it.
     pub(crate) fn has_mail(&self) -> bool {
-        self.worker.as_ref().is_some_and(|w| !w.rx.is_empty())
+        self.worker.as_ref().is_some_and(|w| !w.rx.is_empty()) || self.assets.has_mail()
     }
 }
 
@@ -526,15 +577,7 @@ fn same_camera(a: &Camera, b: &Camera) -> bool {
 impl<H: Host> Stage<H> {
     /// Adds a world the Stage can draw (the World workstream's model and meshes); its index.
     pub fn add_world(&mut self, world: World, meshes: Meshes) -> usize {
-        self.spatial.worlds.push(WorldScene { world, meshes, gpu: None, scratch: Default::default(), culled: Default::default(), cmds: Vec::new(), uploads: 0,
-            colliders: None,
-            statics: Vec::new(),
-            clouds: Vec::new(),
-            shadow_holds: Default::default(),
-            shadow_pending: Vec::new(),
-            shadow_culled: Default::default(),
-            shadow_cmds: Vec::new(),
-        });
+        self.spatial.worlds.push(WorldScene::new(world, meshes));
         self.spatial.worlds.len() - 1
     }
 
@@ -542,25 +585,36 @@ impl<H: Host> Stage<H> {
     /// `ObjectKind::Splats` frame: pose and cell): its index among the world's clouds. Nothing
     /// with `LINCE_STAGE_SPLATS=off` or an unknown world.
     pub fn add_splats(&mut self, world: usize, cloud: SplatCloud, object: ObjectId) -> Option<usize> {
+        self.add_splats_shared(world, Arc::new(cloud), object)
+    }
+
+    /// As [`Stage::add_splats`], for a cloud shared with other placements or worlds (an imported
+    /// asset, DW-9).
+    pub(crate) fn add_splats_shared(&mut self, world: usize, cloud: Arc<SplatCloud>, object: ObjectId) -> Option<usize> {
         if !splats_enabled() {
             return None;
         }
-        let wake = self.links.wake.clone();
         let scene = self.spatial.worlds.get_mut(world)?;
         let records = cloud.header.n_records.min(SPLAT_ARENA_BYTES / 16);
         let sh_records = (cloud.sh_records().len() as u64).min(SH_ARENA_BYTES / 16);
         let residency = Residency::new(&cloud, records as u32, object.0);
         let colour = Residency::colour(&cloud, sh_records as u32, object.0);
-        scene.clouds.push(CloudScene { cloud: Arc::new(cloud), object, residency, colour, records, sh_records, rows: HashMap::new(), dirty: Vec::new(), gpu: None, planned: None, upload_frames: 0, upload_bytes: 0, colour_frames: 0 });
+        scene.clouds.push(CloudScene { cloud, object, residency, colour, records, sh_records, rows: HashMap::new(), dirty: Vec::new(), gpu: None, planned: None, upload_frames: 0, upload_bytes: 0, colour_frames: 0, gone: false });
         let k = scene.clouds.len() - 1;
+        self.ensure_splat_worker();
+        Some(k)
+    }
+
+    /// The splat worker, started at first use (a cloud, a terrain tile).
+    pub(super) fn ensure_splat_worker(&mut self) {
         if self.spatial.worker.is_none() {
-            let (job_tx, job_rx) = std::sync::mpsc::channel::<SplatJob>();
+            let wake = self.links.wake.clone();
+            let (job_tx, job_rx) = std::sync::mpsc::channel::<WorkerJob>();
             let (done_tx, done_rx) = mailbox::<SplatDone>(16, Some(wake));
             if let Ok(join) = std::thread::Builder::new().name("splats".into()).spawn(move || splat_worker(job_rx, done_tx)) {
                 self.spatial.worker = Some(SplatWorker { tx: Some(job_tx), rx: done_rx, join: Some(join) });
             }
         }
-        Some(k)
     }
 
     /// The colliders of world `world` (`lince_world::collide::Colliders`: the camera's snapshot of
@@ -780,6 +834,10 @@ impl<H: Host> Stage<H> {
         // The world's buffers and this view's layer, on first use: before the view's uniform names
         // the layer's depth.
         self.ensure_world_gpu(k, target);
+        // A World built from records follows its rows, builds its terrain and refreshes its
+        // colliders (DW-9), before its cull.
+        let (cam_now, world_now) = (self.spatial.views[k].camera, self.spatial.views[k].world);
+        self.records_frame(world_now, &cam_now, now);
         // What the last frame recorded is shown only if that frame was submitted.
         let submitted = self.serial;
         self.splats_settle(k, submitted);
@@ -854,6 +912,15 @@ impl<H: Host> Stage<H> {
         let mut colour_sum = 0u64;
         let mut any_order = false;
         for (c, (cloud, vc)) in scene.clouds.iter_mut().zip(sv.clouds.iter_mut()).enumerate() {
+            // A cloud whose frame object went (its record cleared, DW-9) draws and sorts nothing
+            // again, even once its object's slot is reused.
+            cloud.gone |= scene.world.get(cloud.object).is_none_or(|o| o.kind != lince_world::world::ObjectKind::Splats);
+            if cloud.gone {
+                (vc.latest, vc.in_flight, vc.uploaded_n, vc.upload_pending) = (None, None, 0, None);
+                serial_sum += vc.latest_serial;
+                colour_sum += cloud.colour_frames;
+                continue;
+            }
             cloud.residency.frames_completed(self.last_completed);
             cloud.colour.frames_completed(self.last_completed);
             if vc.refine && cloud.residency.waiting() == 0 {
@@ -873,7 +940,7 @@ impl<H: Host> Stage<H> {
                 let params = CutParams::new(cam, target.height() as f32, DEFAULT_BUDGET, tier);
                 vc.generation += 1;
                 let job = SplatJob { view: vi, world: world_i, cloud: c, generation: vc.generation, data: cloud.cloud.clone(), pose, kind: JobKind::Cut(params), slots };
-                if tx.send(job).is_ok() {
+                if tx.send(WorkerJob::Splat(job)).is_ok() {
                     vc.in_flight = Some(vc.generation);
                     let dist = vc.latest.as_ref().map_or_else(|| (pose.pos - cam.pos).length() as f32, |f| f.depth_ref);
                     vc.trigger.started(&cam, dist);
@@ -980,6 +1047,7 @@ impl<H: Host> Stage<H> {
     /// becomes its view's latest (its order goes up in the next frame). Returns whether anything
     /// arrived. Called with the other mail of a turn.
     pub(crate) fn on_splat_results(&mut self) -> bool {
+        let imported = self.on_import_results();
         let mut done = Vec::new();
         if let Some(w) = self.spatial.worker.as_mut() {
             while let Some(d) = w.rx.recv() {
@@ -987,13 +1055,17 @@ impl<H: Host> Stage<H> {
             }
         }
         if done.is_empty() {
-            return false;
+            return imported;
         }
         for d in done {
             let frame = match d.result {
                 JobResult::Frame(f) => f,
                 JobResult::Flat(r) => {
                     self.flat_result(d.view, d.world, d.cloud, d.generation, r, &d.slots);
+                    continue;
+                }
+                JobResult::Tile { key, version, tile } => {
+                    self.tile_landed(d.world, key, version, *tile);
                     continue;
                 }
             };

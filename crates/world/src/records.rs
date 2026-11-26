@@ -431,6 +431,11 @@ impl WorldSync {
         self.asked.remove(id);
     }
 
+    /// Whether an instance waits for asset `id` (asked for and not landed).
+    pub fn waits_for(&self, id: &str) -> bool {
+        self.asked.contains_key(id)
+    }
+
     /// A card's slab, by the Stage's key for its row: made, or moved and retinted.
     pub fn slab(&mut self, key: u32, placement: Option<Pid>, face: SlabFace, world: &mut World, meshes: &Meshes) -> Synced {
         let out = face.rot.rotate(Vec3::Z);

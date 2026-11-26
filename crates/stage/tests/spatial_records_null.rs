@@ -1,0 +1,292 @@
+//! A spatial workspace's World built from its saved records on the null host (DW-9, the World's
+//! W-67): the Program places the items with their pids and calls `world_install`; the cards get
+//! their slabs from their rows, the lamp its light at its row, the model is imported on the worker
+//! and lands, the hill's tiles are built on demand as a view looks at them, the colliders follow;
+//! a moved row moves its light, a changed record changes only itself, and `world_remove` empties
+//! the World. Also measures the install on the Stage thread and the import on the worker.
+
+use lince_scene::{Content, InstanceSpec, LightSpec, Lighting, MaterialSpec, Pid, Spatial, TerrainEffectSpec, TerrainPreset};
+use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
+use lince_stage::shell::placements::{Authority, Pose};
+use lince_stage::stage::proto::StageCtl;
+use lince_stage::stage::spatial::{WorldCtl, WorldProbe};
+use lince_world::camera::Camera;
+use lince_world::math::DVec3;
+use lince_world::records::{RecordChange, WorkspaceRecords};
+use std::path::PathBuf;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+const ASSET: &str = "00112233445566778899aabbccddeeff";
+const UP: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
+
+/// A one-triangle glTF with its buffer in a data URI (as the World crate's model tests).
+fn triangle_gltf() -> Vec<u8> {
+    let mut bin = Vec::new();
+    for v in [0.0f32, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0] {
+        bin.extend_from_slice(&v.to_le_bytes());
+    }
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut enc = String::new();
+    for c in bin.chunks(3) {
+        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        for k in 0..4 {
+            enc.push(if k <= c.len() { T[((n >> (18 - 6 * k)) & 63) as usize] as char } else { '=' });
+        }
+    }
+    format!(
+        r#"{{"asset":{{"version":"2.0"}},"scene":0,"scenes":[{{"nodes":[0]}}],"nodes":[{{"mesh":0}}],
+        "meshes":[{{"primitives":[{{"attributes":{{"POSITION":0}},"material":0}}]}}],
+        "materials":[{{"pbrMetallicRoughness":{{"baseColorFactor":[0.2,0.4,0.6,1.0]}},"doubleSided":true}}],
+        "accessors":[{{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]}}],
+        "bufferViews":[{{"buffer":0,"byteLength":36}}],
+        "buffers":[{{"byteLength":36,"uri":"data:application/octet-stream;base64,{enc}"}}]}}"#
+    )
+    .into_bytes()
+}
+
+fn assets_dir() -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("lince-records-null-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join(ASSET)).expect("asset folder");
+    std::fs::write(dir.join(ASSET).join("source.gltf"), triangle_gltf()).expect("asset");
+    dir
+}
+
+fn probe(stage: &mut StageHandle, world: usize) -> WorldProbe {
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::World(WorldCtl::Probe { world, reply: tx }));
+    rx.recv_timeout(Duration::from_secs(5)).expect("probe")
+}
+
+fn wait(stage: &mut StageHandle, world: usize, what: &str, pred: impl Fn(&WorldProbe) -> bool) -> WorldProbe {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        let p = probe(stage, world);
+        if pred(&p) {
+            return p;
+        }
+        assert!(Instant::now() < deadline, "{what}: {p:?}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn hill() -> TerrainEffectSpec {
+    TerrainEffectSpec { name: "hill".into(), enabled: true, preset: TerrainPreset::Hill, amplitude: 200.0, radii: [600.0, 600.0], rotation: 0.0, falloff: 3.0 }
+}
+
+#[test]
+fn a_room_installs_from_its_records_and_follows_their_changes() {
+    let dir = assets_dir();
+    let (ends, content, dynamics) = lince_wire::channels().expect("channels");
+    std::mem::forget((content, dynamics));
+    let assets = dir.clone();
+    let (mut stage, _grants, (world, lamp, ws)) = spawn_null(NullStageConfig::default(), ends, move |s| {
+        let ws = s.add_workspace();
+        let view = s.add_view(0, ws);
+        // Three cards with bodies 20 units deep, face-up on the canvas plane.
+        for (n, x) in [(1u128, 0.0), (2, 400.0), (3, 800.0)] {
+            let card = s.add_item(ws, Pose { pos: [x, 0.0, 20.0], rot: UP, scale: 1.0 }, [140.0, 90.0, 10.0], 0xFFC0_4020, Authority::Authored).expect("card");
+            s.set_item_pid(card, Pid(n));
+        }
+        // A lamp, a model and a hill: rows the Program placed with their pids.
+        // The lamp's row has depth: a slab only once it is no longer a light.
+        let lamp = s.add_item(ws, Pose { pos: [100.0, 100.0, 300.0], rot: UP, scale: 1.0 }, [10.0, 10.0, 5.0], 0, Authority::Authored).expect("lamp");
+        s.set_item_pid(lamp, Pid(20));
+        let model = s.add_item(ws, Pose { pos: [-500.0, 0.0, 0.0], rot: UP, scale: 1.0 }, [50.0, 50.0, 0.0], 0, Authority::Authored).expect("model");
+        s.set_item_pid(model, Pid(40));
+        let hill_row = s.add_item(ws, Pose::flat(0.0, -1200.0), [32.0, 32.0, 0.0], 0, Authority::Authored).expect("hill");
+        s.set_item_pid(hill_row, Pid(30));
+        let records = WorkspaceRecords {
+            lighting: Lighting::default(),
+            materials: vec![MaterialSpec::new(Pid(10), Pid(1))],
+            records: vec![
+                (Pid(20), Content::Light, Spatial::Light(LightSpec { shadow: Some(512), ..LightSpec::default() })),
+                (Pid(40), Content::Model { source: ASSET.into() }, Spatial::Instance(InstanceSpec::default())),
+                (Pid(30), Content::Native { kind: lince_scene::spatial::TERRAIN_KIND.into() }, Spatial::Terrain(hill())),
+            ],
+            slab_materials: vec![(Pid(2), Pid(10))],
+            assets,
+        };
+        let world = s.world_install(ws, records);
+        // From above the room, looking north-down at it and the hill beyond.
+        s.set_spatial(view, world, Camera::from_yaw_pitch(DVec3::new(0.0, 1500.0, 1800.0), 0.0, -0.7, 1.05, 0.5, 16.0 / 9.0));
+        (world, lamp, ws)
+    })
+    .expect("stage");
+
+    let p = probe(&mut stage, world);
+    assert_eq!(p.slabs, 3, "a slab for each card, none for the lamp, the model or the hill");
+    assert_eq!(p.lights, vec![[100.0, 100.0, 300.0]]);
+    assert!(p.materials >= 3, "the ground, the slabs' default, the workspace's material (and the model's, once it lands): {}", p.materials);
+    println!("install on the Stage thread: {:.3} ms", p.install_ns as f64 * 1e-6);
+    assert!(p.install_ns < 50_000_000, "an install is not a stall: {} ns", p.install_ns);
+
+    // The model lands from the imports worker; the hill's tiles come as the view looks.
+    let t0 = Instant::now();
+    let p = wait(&mut stage, world, "the model lands", |p| p.models == 1 && p.imports_pending == 0);
+    println!("model imported and landed in {:.1} ms", t0.elapsed().as_secs_f64() * 1e3);
+    let p2 = wait(&mut stage, world, "the hill's tiles", |p| p.tiles > 0);
+    assert!(p.collider_boxes >= 3 || p2.collider_boxes >= 3, "the slabs collide");
+    let p = wait(&mut stage, world, "the model's BVH in the colliders", |p| p.collider_meshes == 1 && p.colliders_version >= 1);
+    assert_eq!(p.slabs, 3);
+    let materials = p.materials;
+
+    // The lamp's row moves: its light follows.
+    stage.send(StageCtl::Move { item: lamp, x: 200.0, y: 100.0 });
+    wait(&mut stage, world, "the light follows its row", |p| p.lights == vec![[200.0, 100.0, 300.0]]);
+
+    // Records change one at a time: the model's record cleared takes the model away; the
+    // lighting changes in place.
+    stage.send(StageCtl::World(WorldCtl::Change { workspace: ws, change: Box::new(RecordChange::Spatial { placement: Pid(40), content: Content::Model { source: ASSET.into() }, record: None }) }));
+    stage.send(StageCtl::World(WorldCtl::Change { workspace: ws, change: Box::new(RecordChange::Lighting(Lighting { ambient: [0.3, 0.3, 0.3], exposure_ev100: 6.0 })) }));
+    let p = wait(&mut stage, world, "the model goes, the lighting changes", |p| p.models == 0 && p.ambient == [0.3, 0.3, 0.3]);
+    assert_eq!((p.slabs, p.lights.len(), p.materials), (3, 1, materials), "nothing else changed");
+    // The lamp's record cleared: its row is a card's, with a slab.
+    stage.send(StageCtl::World(WorldCtl::Change { workspace: ws, change: Box::new(RecordChange::Spatial { placement: Pid(20), content: Content::Light, record: None }) }));
+    wait(&mut stage, world, "the lamp's row becomes a card", |p| p.lights.is_empty() && p.slabs == 4);
+
+    // Removed: an empty World at the same index.
+    stage.send(StageCtl::World(WorldCtl::Remove { workspace: ws }));
+    let p = wait(&mut stage, world, "the World emptied", |p| p.slabs == 0);
+    assert!(p.lights.is_empty());
+    stage.stop().expect("stop");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A grid of `n × n` quads as a glTF with its buffer beside it (`source.bin`): 2 n² triangles.
+fn grid_gltf(dir: &std::path::Path, n: u32) {
+    let mut bin = Vec::new();
+    for y in 0..=n {
+        for x in 0..=n {
+            let (fx, fy) = (x as f32 / n as f32, y as f32 / n as f32);
+            let h = (fx * 9.0).sin() * (fy * 7.0).cos() * 0.05;
+            for v in [fx, h, fy] {
+                bin.extend_from_slice(&v.to_le_bytes());
+            }
+        }
+    }
+    let vbytes = bin.len();
+    for y in 0..n {
+        for x in 0..n {
+            let i = y * (n + 1) + x;
+            for v in [i, i + n + 1, i + 1, i + 1, i + n + 1, i + n + 2] {
+                bin.extend_from_slice(&v.to_le_bytes());
+            }
+        }
+    }
+    let ibytes = bin.len() - vbytes;
+    std::fs::write(dir.join("source.bin"), &bin).expect("bin");
+    let verts = (n + 1) * (n + 1);
+    let gltf = format!(
+        r#"{{"asset":{{"version":"2.0"}},"scene":0,"scenes":[{{"nodes":[0]}}],"nodes":[{{"mesh":0}}],
+        "meshes":[{{"primitives":[{{"attributes":{{"POSITION":0}},"indices":1,"material":0}}]}}],
+        "materials":[{{"pbrMetallicRoughness":{{"baseColorFactor":[0.6,0.6,0.6,1.0]}}}}],
+        "accessors":[{{"bufferView":0,"componentType":5126,"count":{verts},"type":"VEC3","min":[0,-0.05,0],"max":[1,0.05,1]}},
+                     {{"bufferView":1,"componentType":5125,"count":{},"type":"SCALAR"}}],
+        "bufferViews":[{{"buffer":0,"byteLength":{vbytes}}},{{"buffer":0,"byteOffset":{vbytes},"byteLength":{ibytes}}}],
+        "buffers":[{{"byteLength":{},"uri":"source.bin"}}]}}"#,
+        n * n * 6,
+        bin.len()
+    );
+    std::fs::write(dir.join("source.gltf"), gltf).expect("gltf");
+}
+
+/// A binary Gaussian PLY of `n` splats spread over a 40 m block (degree-0 colour).
+fn cloud_ply(dir: &std::path::Path, n: usize) {
+    let mut out = format!("ply\nformat binary_little_endian 1.0\nelement vertex {n}\n").into_bytes();
+    for p in ["x", "y", "z", "rot_0", "rot_1", "rot_2", "rot_3", "scale_0", "scale_1", "scale_2", "opacity", "f_dc_0", "f_dc_1", "f_dc_2"] {
+        out.extend_from_slice(format!("property float {p}\n").as_bytes());
+    }
+    out.extend_from_slice(b"end_header\n");
+    let mut seed = 0x9E37_79B9_7F4A_7C15u64;
+    let mut rnd = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed >> 11) as f32 / (1u64 << 53) as f32
+    };
+    for _ in 0..n {
+        let v = [rnd() * 40.0 - 20.0, rnd() * 4.0, rnd() * 40.0 - 20.0, 1.0, 0.0, 0.0, 0.0, -3.0 + rnd(), -3.0 + rnd(), -3.0 + rnd(), 1.5, rnd() - 0.5, rnd() - 0.5, rnd() - 0.5];
+        for x in v {
+            out.extend_from_slice(&x.to_le_bytes());
+        }
+    }
+    std::fs::write(dir.join("source.ply"), out).expect("ply");
+}
+
+/// What installing a room costs (the coordinator's ask, 26 November): the install on the Stage
+/// thread, the spatial frames after it, and the imports on the worker. A release build under the
+/// measuring lock: `cargo test --release --test spatial_records_null -- --ignored --nocapture`.
+#[test]
+#[ignore = "a measurement"]
+fn measure_installing_a_room() {
+    const MODEL: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const CLOUD: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    let dir = std::env::temp_dir().join(format!("lince-records-room-{}", std::process::id()));
+    for id in [MODEL, CLOUD] {
+        std::fs::create_dir_all(dir.join(id)).expect("asset folder");
+    }
+    grid_gltf(&dir.join(MODEL), 221); // 97,682 triangles
+    cloud_ply(&dir.join(CLOUD), 300_000);
+    let (ends, content, dynamics) = lince_wire::channels().expect("channels");
+    std::mem::forget((content, dynamics));
+    let assets = dir.clone();
+    let (mut stage, _grants, (world, ws)) = spawn_null(NullStageConfig::default(), ends, move |s| {
+        let ws = s.add_workspace();
+        let view = s.add_view(0, ws);
+        let mut records = Vec::new();
+        // 300 cards on three walls and the floor of a 6,000-unit room.
+        for n in 0..300u128 {
+            let (x, y) = ((n % 20) as f64 * 300.0 - 3000.0, (n / 20) as f64 * 200.0 - 1500.0);
+            let card = s.add_item(ws, Pose { pos: [x, y, 15.0], rot: UP, scale: 1.0 }, [140.0, 90.0, 10.0], 0xFF80_6040 | (n as u32 & 0x3F), Authority::Authored).expect("card");
+            s.set_item_pid(card, Pid(1_000 + n));
+        }
+        // 8 lights, two with shadows; 16 materials; 3 terrain effects; the model twice; the cloud.
+        for n in 0..8u128 {
+            let lamp = s.add_item(ws, Pose { pos: [n as f64 * 700.0 - 2800.0, 0.0, 600.0], rot: UP, scale: 1.0 }, [10.0, 10.0, 0.0], 0, Authority::Authored).expect("lamp");
+            s.set_item_pid(lamp, Pid(100 + n));
+            records.push((Pid(100 + n), Content::Light, Spatial::Light(LightSpec { shadow: (n < 2).then_some(1024), ..LightSpec::default() })));
+        }
+        for (n, x) in [(200u128, -6000.0), (201, 0.0), (202, 6000.0)] {
+            let row = s.add_item(ws, Pose::flat(x, -6000.0), [32.0, 32.0, 0.0], 0, Authority::Authored).expect("effect");
+            s.set_item_pid(row, Pid(n));
+            records.push((Pid(n), Content::Native { kind: lince_scene::spatial::TERRAIN_KIND.into() }, Spatial::Terrain(TerrainEffectSpec { radii: [2500.0, 2500.0], ..hill() })));
+        }
+        for (n, x) in [(300u128, -1500.0), (301, 1500.0)] {
+            let row = s.add_item(ws, Pose { pos: [x, 2500.0, 0.0], rot: UP, scale: 1.0 }, [50.0, 50.0, 0.0], 0, Authority::Authored).expect("model");
+            s.set_item_pid(row, Pid(n));
+            records.push((Pid(n), Content::Model { source: MODEL.into() }, Spatial::Instance(InstanceSpec { scale: 10.0, budget: None })));
+        }
+        let cloud = s.add_item(ws, Pose { pos: [0.0, -3500.0, 0.0], rot: UP, scale: 1.0 }, [50.0, 50.0, 0.0], 0, Authority::Authored).expect("cloud");
+        s.set_item_pid(cloud, Pid(400));
+        records.push((Pid(400), Content::Splat { source: CLOUD.into() }, Spatial::Instance(InstanceSpec::default())));
+        let materials = (0..16u128).map(|n| MaterialSpec::new(Pid(500 + n), Pid(1))).collect();
+        let world = s.world_install(ws, WorkspaceRecords { lighting: Lighting::default(), materials, records, slab_materials: Vec::new(), assets });
+        s.set_spatial(view, world, Camera::from_yaw_pitch(DVec3::new(0.0, 6000.0, 4000.0), 0.0, -0.5, 1.05, 0.5, 16.0 / 9.0));
+        (world, ws)
+    })
+    .expect("stage");
+    let t0 = Instant::now();
+    wait(&mut stage, world, "the room whole", |p| p.models == 2 && p.clouds == 1 && p.imports_pending == 0 && p.tiles > 0);
+    let whole = t0.elapsed();
+    let p = wait(&mut stage, world, "the colliders", |p| p.collider_meshes == 2 && p.colliders_version >= 1);
+    println!(
+        "room: {} slabs, {} lights, {} materials, {} tiles, 2 models of 97,682 triangles, a 300,000-splat cloud\n  install on the Stage thread {:.3} ms; records frame last {:.3} ms, longest {:.3} ms\n  longest import on the worker {:.1} ms; the room whole {:.0} ms after install",
+        p.slabs,
+        p.lights.len(),
+        p.materials,
+        p.tiles,
+        p.install_ns as f64 * 1e-6,
+        p.frame_ns as f64 * 1e-6,
+        p.frame_ns_max as f64 * 1e-6,
+        p.longest_import_ns as f64 * 1e-6,
+        whole.as_secs_f64() * 1e3
+    );
+    // One light edited: a change of one record.
+    let t = Instant::now();
+    stage.send(StageCtl::World(WorldCtl::Change { workspace: ws, change: Box::new(RecordChange::Spatial { placement: Pid(103), content: Content::Light, record: Some(Spatial::Light(LightSpec { intensity: 12_000.0, ..LightSpec::default() })) }) }));
+    let p = probe(&mut stage, world);
+    println!("  a light's change round trip {:.3} ms ({} lights)", t.elapsed().as_secs_f64() * 1e3, p.lights.len());
+    stage.stop().expect("stop");
+    let _ = std::fs::remove_dir_all(dir);
+}

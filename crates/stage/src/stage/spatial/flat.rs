@@ -221,7 +221,7 @@ impl<H: Host> Stage<H> {
             let slots: Vec<u32> = (0..n_chunks as u32).map(|i| cloud.residency.slot(i).unwrap_or(NO_SLOT)).collect();
             layer.generation += 1;
             let job = SplatJob { view: vi, world: layer.world, cloud: layer.cloud, generation: layer.generation, data: cloud.cloud.clone(), pose, kind: JobKind::Flat { region: reg, size, scale }, slots };
-            if tx.send(job).is_ok() {
+            if tx.send(super::WorkerJob::Splat(job)).is_ok() {
                 layer.in_flight = Some(layer.generation);
                 layer.refine = false;
                 layer.refresh = Some(Refresh { region: reg, wanted: ppu, size, since: now, tiles: None, offsets: Vec::new(), next: 0, image: None, draw: None, frames: 0, done_at: None, pending: None });

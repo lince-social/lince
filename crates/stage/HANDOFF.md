@@ -167,10 +167,9 @@ windows in the selection, the edit panel and the delete dialog (Content and Elem
 
 - A Dynamics body's row (a graph card) and an unmapped window's are not given back (DS-60): a long
   session of graph churn still grows the table.
-- `cards_null::a_despawned_cards_row_is_given_back_and_the_next_card_takes_it` is flaky (2 of 8
-  runs at 7c283f84, before DR-59; render's finding): it asks `ItemBox` right after the Despawn's
-  transaction, but the row is given back at the next turn's input tick (DS-60), which may come after
-  the `ItemBox` request. It should wait for an input tick (two probe round trips) first.
+- (Fixed by render under main's one-off, 0f752400.) `cards_null::a_despawned_cards_row_is_given_back_and_the_next_card_takes_it`
+  failed 2 runs of 8: it asked `ItemBox` once right after the Despawn's transaction, but the row
+  goes back at the next turn's input tick (DS-60); it now asks until that tick has run.
 - `tests/images_null.rs` (render's) timed out once under load while the suite ran.
 - The Program's smoke run of 24 November 22:12 (`target/next-runs/g-smoke/cards.json`) had
   compose units of 0.6–1.9 s whose frames used at most 18 ms of Stage CPU, with Content and
@@ -545,10 +544,6 @@ range drawn at a native row's stacking rank) and `Surfaces::alloc_slot`/`release
    from a few large blocks cuts it (main's ask); (b) the program buffer's readiness wake (about one
    a frame): a commit whose fence has already signalled could be taken at once, no `epoll` round;
    (c) the sync file per frame (above).
-1b. **`partial_redraw`'s count** (main's ask): "expected at least 6 partial frames, saw 5" — one of
-   the six changes is drawn as a whole frame. The test should say which change and why (the third
-   move's arrows may damage over 60 % of the 800 × 480 output, which makes the region full by
-   design), then expect it or make the move smaller.
 2. **Dormant cards' titles** (shell's DS-59 source, `Placements::summary_title`; the coordinator's
    item after the marks encoder). Design reached, not built (only the raster request types are
    in, inert: `text::raster::{TitleReq, ShapedTitle}`, `RasterRequest::titles`,
@@ -608,10 +603,10 @@ through `bash crates/stage/scripts/lavapipe.sh proof|test …` (under `tools/run
 - A spatial view's layer is sized at first use and not remade when its view is resized.
 - The floor proxy of the H2 room is coplanar with the ground plane (z = 0) (World's).
 - `tools/wait-quiet.sh` counted only `rustc` until the coordinator's fix of 25 November evening.
-- `partial_redraw` on lavapipe (debug, GPU-assisted validation) and on the GPU: every partial
-  image equals its full redraw, but the test's count of partial frames is 5 of the 6 it expects,
-  with or without DR-44 (checked against a8513d4e's binary): a frame of one change is not partial
-  there. `surfaces_gpu` needs a DRM device node, so it fails on lavapipe by design.
+- `surfaces_gpu` needs a DRM device node, so it fails on lavapipe by design. (`partial_redraw`'s
+  count of 5 partial frames of 6 is fixed, 92a63e53: its first key could come with Content's
+  answer to the focus and bring-up's last patches, over the damage's rectangle limit, and was drawn
+  whole by design; an uncounted key now goes first.)
 - Selection rings are not drawn in spatial views (culled in the vertex stage, DR-56).
 - Exact sets are never evicted (C6.2's least-recently-used is not built): since DR-50 every
   distinct rest scale of a view makes its own sets, and once the six atlas pages are full a new

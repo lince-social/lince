@@ -135,8 +135,18 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   round and tested: `wp_viewporter`, `wp_fractional_scale_v1`, `zwp_relative_pointer_v1`.
 - **Xwayland without fork** (X-07): `posix_spawn` with `adddup2(fd, fd)` in vendored Smithay;
   strace shows `clone3(CLONE_VM|CLONE_VFORK|CLONE_CLEAR_SIGHAND)` and the X11 test passes.
-- **Harness:** `src/bin/pacing-probe.rs` (feature `demo`), `scripts/programs-harness.py`,
-  `scripts/mpv-stats.lua`.
+- **Harness:** `src/bin/pacing-probe.rs` (feature `demo`: shm, frame-callback driven, feedback
+  for every commit; prints intervals, missed refreshes, commit-to-presented latency),
+  `scripts/programs-harness.py` (probe, vkcube, mpv on a local 1080p60 test pattern; under Niri,
+  and inside lince-next nested with the canvas idle or panning; WAYLAND_DEBUG commit intervals
+  for vkcube and mpv; compositor CPU per program frame over a baseline without the program),
+  `scripts/measure-harness.sh` (the lock, quiet, ambient, the run). Build the probe with
+  `cargo-guarded.sh compositor build --profile fast -p lince-compositor --features demo --bin
+  pacing-probe`; generate the video with ffmpeg's `testsrc2=size=1920x1080:rate=60` into
+  `/tmp/lince-compositor-harness/testsrc-1080p60.mp4`; make the data directory with
+  `lince-next --data /tmp/lince-compositor-harness/next-data fixtures`; then
+  `nix develop .#interface -c crates/compositor/scripts/measure-harness.sh <out> <lince-next>
+  --runs 3 --seconds 8`.
 
 - **The glue's program-side fixes** (one-off, `main`'s permission, 25 Nov): in
   `crates/next/src/programs.rs` routed input finds its window through a map from the Stage's

@@ -85,26 +85,34 @@ def pct(v, p):
 
 
 def commit_intervals(debug_file):
-    """Intervals between the main surface's commits, ms, from a WAYLAND_DEBUG=client log."""
+    """Intervals between the main surface's commits, ms, from a WAYLAND_DEBUG=client log.
+    libwayland stamps lines `[HH:MM:SS.uuuuuu]` (newer) or `[ mmmmmmm.uuu]` (older)."""
     per = {}
-    pat = re.compile(r"^\[\s*(\d+)\.(\d+)\].*-> wl_surface[@#](\d+)\.commit\(\)")
+    pat = re.compile(r"^\[\s*(?:(\d+):(\d+):(\d+)\.(\d+)|(\d+)\.(\d+))\].*-> wl_surface[@#](\d+)\.commit\(\)")
     try:
         lines = open(debug_file, errors="replace").read().splitlines()
     except OSError:
         return []
     for line in lines:
         m = pat.match(line)
-        if m:
-            t = int(m.group(1)) + int(m.group(2)) / 1000.0
-            per.setdefault(m.group(3), []).append(t)
+        if not m:
+            continue
+        if m.group(1) is not None:
+            frac = m.group(4)
+            t = (int(m.group(1)) * 3600 + int(m.group(2)) * 60 + int(m.group(3)) + int(frac) / 10 ** len(frac)) * 1000.0
+            wrap = 86400 * 1000.0
+        else:
+            t = int(m.group(5)) + int(m.group(6)) / 1000.0
+            wrap = 2**32 / 1000.0
+        per.setdefault(m.group(7), []).append((t, wrap))
     if not per:
         return []
     times = max(per.values(), key=len)
     out = []
-    for a, b in zip(times, times[1:]):
+    for (a, wrap), (b, _) in zip(times, times[1:]):
         d = b - a
-        if d < 0:  # the millisecond counter wraps
-            d += 2**32 / 1000.0
+        if d < 0:  # the clock wrapped
+            d += wrap
         out.append(d)
     return out
 

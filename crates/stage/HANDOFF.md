@@ -73,6 +73,11 @@ its VSYNC flag), forwarded by `host/nested.rs`, matched in `stage/input.rs` and 
 | Three fingers slide the canvas to the neighbouring workspace, following them (a strip view shows the neighbour beside the canvas), committing past a quarter of the output or on a fast release, springing back otherwise; four fingers open and close Overview (Content's commands) | `shell/workspaces.rs` (`slide_workspace`, `apply_slide`, `slide_released`, `end_slide`), `stage/input.rs` (`pointer_gesture`, `overview_swipe`) | built, tested (`tests/workspaces_null.rs`, unit); DS-55 |
 | A bound command the Stage does not run reaches Content (`OPEN_OVERVIEW`, `OPEN_OPERATION` were dropped); chords with the logo key are the table's whatever has the keyboard, except text editing's | `shell/select.rs` (`bound_key`), `input/bindings.rs` (`desktop_chord`) | built, tested (`tests/workspaces_null.rs`, unit); DS-56 |
 | `InAreas` for grid and groups owners: each card in one of the named Areas by its Record, each Area's cards laid out by the owner's arithmetic from the Area's corner, the assignment kept across reflows and moved when its Area goes | `stage/cards.rs` (`pick_area`, `place_cards`, `set_owner_areas`) | built, tested (`tests/cards_null.rs`); DS-57 |
+| `Tab` between elements: Content reports the end of an item's order (`Txn::tab_out`), the Stage moves the keyboard to the next element in reading order (only listed ones under the gate; a modal keeps `Tab`), Content lands with `UiEvent::FocusEnter`; Content's side and the `WorkspaceShown` forward under main's one-off | `shell/traverse.rs`, `stage/input.rs` (`apply_txn_input`), `lince_wire` (`TabOut`, `FocusEnter`), content's `content.rs`, `world.rs` | built, tested (`tests/tab_null.rs`); DS-58 |
+| Each row's stored title for the summary drawn without Content (`Placements::summary_title`, from Spawn rows and `SetSummary`, dirtying the proxy stream); render's encoder draws it | `shell/placements.rs`, `stage/cards.rs` (`set_row_title`) | built (the shell's part); DS-59 |
+| Placement rows given back and used again: a removed element's or a despawned card's row at the next input tick (not a Dynamics body's) | `shell/recycle.rs`, `shell/placements.rs` (`give_back`, `push`), `shell/mod.rs` (`free_row`), `shell/view.rs` (`forget_row`) | built, tested (`tests/cards_null.rs`, unit); DS-60 |
+| In edit mode a finger moves an element and resizes it at its edges, through the pointer's gesture | `stage/input.rs` (`touch`, `TouchAt::Pointer`) | built, tested (`tests/select_null.rs`); DS-61 |
+| Graph cards among the companions of a move held in Dynamics, released together | `stage/cards.rs` (`held` for many), `stage/input.rs` (`move_companions`, the Move press and release) | built, tested (`tests/graph_null.rs`); DS-62 |
 
 **Content's one-off edit (round 4, routed by `main` while no shell agent runs; CC11 of
 `crates/components/PARITY-compositions.md`):** `AreaDef` gained `immunity: Immunity` (`None` by
@@ -96,7 +101,7 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   test -p lince-stage --lib --test input_null --test shell_null --test elements_null --test host_null \
   --test cards_null --test graph_null --test overlay_null --test keyboard_null --test surfaces_null \
   --test images_null --test null_host --test latency_null --test frames_null --test select_null \
-  --test program_input_null --test files_null --test workspaces_null
+  --test program_input_null --test files_null --test workspaces_null --test tab_null
 ```
 
 and `clippy -p lince-stage -p lince-wire --all-targets` the same way. The `*_null` tests run the
@@ -109,23 +114,22 @@ measurement is an ignored test, run under the measuring lock (07 §4):
 
 ### Next steps, in order
 
-Round 7 (26 November) built DS-54–DS-56: workspace switching, the vertical touchpad swipes, bound
-commands for Content. What follows is what is left, in order.
+Round 7 (26 November) built DS-54–DS-62: workspace switching, the vertical touchpad swipes, bound
+commands for Content, `InAreas` for grid and groups owners, `Tab` between elements (with Content's
+side under main's one-off), each row's stored title, recycled rows, edit-mode moves by touch, held
+graph companions. What follows is what is left, in order.
 
 1. ~~`InAreas` for grid and groups owners~~ (done, DS-57).
-2. Dormant cards' titles drawn without Content (DS-13's gap): a summary label from the stored title
-   for a card that has no summary chunk; needs render's text path (agree through main).
-3. Placement rows recycled (known issue below); a recycled row must also `frames.forget` its
-   frame callback (DS-34), clear `pl_flags::REMOVED` (DS-36), leave its group (DS-50), and not be
-   one of the tutorial dim's rows (DS-41).
-4. Touch, the rest (DS-53): an element moved or resized by touch in edit mode; the nested host's
-   touch tried against Niri with a virtual touch device.
-5. A `Tab` traversal between elements on the Stage (`05d` §14: Content reports the end of an
-   item's order, the Stage moves to the next item); the gate's "Tab visits only listed elements"
-   (DS-52) then applies there too.
-6. Graph companions held in Dynamics while a selection or a group moves or resizes (they are moved
-   as rows today); resizing many under rotated views.
-7. The Program's stalls (H3's zoom, the drag): read the overrun fields of DS-30 from a rerun.
+2. ~~Dormant cards' titles~~: the shell's part done (DS-59); render draws them (queued by main).
+3. ~~Placement rows recycled~~ (done, DS-60); a Dynamics body's row is still kept (see DS-60).
+4. Touch: edit-mode moves done (DS-61); left: the nested host's touch tried against Niri with a
+   virtual touch device.
+5. ~~`Tab` between elements~~ (done, DS-58).
+6. Graph companions: held during a move (DS-62); left: held during a resize, and resizing many
+   under rotated views.
+7. The Program's stalls: none left to read — its measured session A on the graph path recorded 0
+   overruns (the earlier stalls were the swapping machine, `06-progress.md`); look again only if a
+   new run shows overruns.
 8. From DS-54/55, not built: each output's own history of workspaces (`05m` §2); moving an element
    to another workspace ("Move item to workspace N", a Stage gesture saved as `SetPlacement`); a
    hidden workspace's Stage streams freed after 2 s; the strip's machinery (a canvas view of a
@@ -149,8 +153,8 @@ windows in the selection, the edit panel and the delete dialog (Content and Elem
 
 ### Known issues
 
-- Placement rows are never recycled (a hidden window or a despawned card keeps its row): declared
-  elements are reused by declaring their id again.
+- A Dynamics body's row (a graph card) and an unmapped window's are not given back (DS-60): a long
+  session of graph churn still grows the table.
 - `tests/images_null.rs` (render's) timed out once under load while the suite ran.
 - The Program's smoke run of 24 November 22:12 (`target/next-runs/g-smoke/cards.json`) had
   compose units of 0.6–1.9 s whose frames used at most 18 ms of Stage CPU, with Content and

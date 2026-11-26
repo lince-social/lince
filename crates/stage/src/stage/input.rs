@@ -466,8 +466,9 @@ pub(crate) enum GestureAt {
     /// A swipe of three or four fingers: the Stage's (`05d` §10). Its direction is undecided until
     /// one axis has travelled 12 units and one and a half times the other (`axis`: 0 undecided,
     /// 1 horizontal, 2 vertical); three fingers horizontally pan the canvas view under the pointer
-    /// live (DS-53).
-    Kept { fingers: u32, travel: [f32; 2], axis: u8, view: Option<u32> },
+    /// live (DS-53), vertically slide it to the neighbouring workspace, and four vertically open or
+    /// close Overview (DS-55). `speed`: along the decided axis, logical px a second, as of `last`.
+    Kept { fingers: u32, travel: [f32; 2], axis: u8, view: Option<u32>, speed: f32, last: Ns },
     /// A pinch over the canvas zooms it about the pointer: (view, world point, zoom at the start).
     Pinch { view: u32, anchor: [f64; 2], zoom0: f64 },
 }
@@ -662,11 +663,24 @@ impl<H: Host> Stage<H> {
 
     fn hit_with(&self, o: usize, pos: [f64; 2], wheel: bool, held: Option<&HeldBack>) -> Option<Hit> {
         let out = self.outputs.get(o)?;
+        // While three fingers slide another workspace onto the output, nothing on it takes the
+        // pointer: nothing is half-switched (DS-55).
+        if self.shell.switching.slide.is_some_and(|s| s.output == o) {
+            return None;
+        }
         // Views top to bottom: an overlay that shows nothing at the point lets it through.
         for &v in out.views.iter().rev() {
             let view = &self.shell.views[v as usize];
             if !view_contains(view, pos) {
                 continue;
+            }
+            // The screen still shows the workspace this view left (C12.3, DS-54): a press acts on
+            // nothing it held — over a canvas, on the new workspace's background.
+            if held.is_some_and(|h| h.get(HeldKey::ViewWorkspace(v)).is_some()) {
+                if view.is_overlay() {
+                    continue;
+                }
+                return Some(Hit::Background { view: v, world: view_point_with(view, &view.camera, pos) });
             }
             let camera = match held.and_then(|h| h.get(HeldKey::Camera(v))) {
                 Some(HeldOld::Camera(c)) => c,
@@ -694,8 +708,9 @@ impl<H: Host> Stage<H> {
             }
             let row = vr.row;
             let i = row as usize;
-            // A removed element is never hit, not even before the frame that hides it (DS-36).
-            if pl.flags[i] & crate::shell::placements::pl_flags::REMOVED != 0 {
+            // A removed element is never hit, not even before the frame that hides it (DS-36);
+            // nor a row of the workspace the view left before its next classification (DS-54).
+            if pl.flags[i] & crate::shell::placements::pl_flags::REMOVED != 0 || pl.workspace[i] != v.workspace {
                 continue;
             }
             // A placement the Stage moved since this output's flip is where its screen shows it.
@@ -1664,7 +1679,7 @@ impl<H: Host> Stage<H> {
             self.seat.gesture = if let PadGesture::SwipeBegin { fingers } = g
                 && g.kept_by_stage()
             {
-                Some(GestureAt::Kept { fingers, travel: [0.0; 2], axis: 0, view: self.view_at(o, pos).map(|(v, _)| v) })
+                Some(GestureAt::Kept { fingers, travel: [0.0; 2], axis: 0, view: self.view_at(o, pos).map(|(v, _)| v), speed: 0.0, last: t_dev })
             } else {
                 match self.hit(o, pos) {
                     Some(Hit::Window { window, .. }) => Some(GestureAt::Window(window)),
@@ -1683,7 +1698,7 @@ impl<H: Host> Stage<H> {
                     self.user_camera(view, centre, zoom);
                 }
             }
-            Some(GestureAt::Kept { fingers, travel, axis, view }) => {
+            Some(GestureAt::Kept { fingers, travel, axis, view, speed, last }) => {
                 if let PadGesture::SwipeUpdate { delta } = g {
                     let t = [travel[0] + delta[0], travel[1] + delta[1]];
                     let decided = match axis {
@@ -1691,22 +1706,40 @@ impl<H: Host> Stage<H> {
                         0 if t[1].abs() >= SWIPE_DECIDE && t[1].abs() >= 1.5 * t[0].abs() => 2,
                         a => a,
                     };
-                    self.seat.gesture = Some(GestureAt::Kept { fingers, travel: t, axis: decided, view });
-                    // Three fingers across: the canvas follows them, from the start of the swipe
-                    // once the direction is known. Vertical swipes and four fingers change the
-                    // workspace or open Overview, which the Stage does not have yet.
-                    if fingers == 3
-                        && decided == 1
-                        && let Some(v) = view
-                    {
-                        let dx = if axis == 0 { t[0] } else { delta[0] };
-                        self.swipe_pan(v, pos, dx);
+                    // The fingers' speed along the swipe, for a fast release (`05u` #33): a pause
+                    // of more than a tenth of a second starts it again.
+                    let along = if decided == 1 { delta[0] } else { delta[1] };
+                    let dt = t_dev.saturating_sub(last) as f32 * 1e-9;
+                    let speed = if dt > SWIPE_PAUSE_S { 0.0 } else if dt > 0.0 { 0.5 * speed + 0.5 * along / dt } else { speed };
+                    self.seat.gesture = Some(GestureAt::Kept { fingers, travel: t, axis: decided, view, speed, last: t_dev });
+                    match (fingers, decided, view) {
+                        // Three fingers across: the canvas follows them, from the start of the
+                        // swipe once the direction is known.
+                        (3, 1, Some(v)) => {
+                            let dx = if axis == 0 { t[0] } else { delta[0] };
+                            self.swipe_pan(v, pos, dx);
+                        }
+                        // Three fingers down or up: the canvas slides to the neighbouring
+                        // workspace, following them (DS-55).
+                        (3, 2, Some(v)) => self.slide_workspace(v, t[1], speed),
+                        _ => {}
                     }
                 }
             }
             None => {}
         }
         if g.is_end() {
+            // A vertical swipe ends: the slide springs to its end; four fingers open or close
+            // Overview past the threshold (`05d` §10).
+            if let Some(GestureAt::Kept { fingers, travel, axis: 2, speed, last, .. }) = self.seat.gesture {
+                let cancelled = matches!(g, PadGesture::SwipeEnd { cancelled: true });
+                let speed = if t_dev.saturating_sub(last) as f32 * 1e-9 > SWIPE_PAUSE_S { 0.0 } else { speed };
+                match fingers {
+                    3 => self.slide_released(cancelled, speed),
+                    4 if !cancelled => self.overview_swipe(o, travel[1], speed),
+                    _ => {}
+                }
+            }
             self.seat.gesture = None;
         }
     }
@@ -2764,6 +2797,10 @@ impl<H: Host> Stage<H> {
     /// Compose step 3 for a view's slide: the camera's centre at `t`, tracking the item.
     /// Returns `Some(centre)` while the slide moves the camera.
     pub(crate) fn slide_centre(&mut self, view: u32, t: Ns) -> Option<[f64; 2]> {
+        // A workspace slide owns the canvas it moves and the strip beside it (DS-55).
+        if let Some(c) = self.workspace_slide_centre(view, t) {
+            return Some(c);
+        }
         let (mut slide, row) = (*self.seat.slides.get(view as usize)?)?;
         let to = self.follow_target(view, row);
         slide.track(t, to);
@@ -2783,6 +2820,9 @@ impl<H: Host> Stage<H> {
 
     /// Whether a view's slide still moves (the output needs frames for it).
     pub(crate) fn sliding(&self, view: u32, t: Ns) -> bool {
+        if self.workspace_sliding(view) {
+            return true;
+        }
         match self.seat.slides.get(view as usize).copied().flatten() {
             Some((s, row)) => {
                 let to = self.follow_target(view, row);
@@ -2897,7 +2937,10 @@ impl<H: Host> Stage<H> {
     pub(crate) fn input_tick(&mut self) {
         self.flush_motion();
         self.grant_first_items();
+        // A released workspace slide that reached its end is done (DS-55).
+        self.slide_tick(now_ns());
         self.report_zoom();
+        self.report_shown();
         if self.seat.router.deadline().is_some_and(|d| now_ns() >= d) {
             let mut out = std::mem::take(&mut self.seat.deliveries);
             if self.seat.router.tick(now_ns(), &mut out) {
@@ -3245,6 +3288,128 @@ impl<H: Host> Stage<H> {
         self.flush_deliveries();
     }
 
+    /// View `view` shows another workspace now (DS-54): what the pointer, touch points and tools
+    /// held there, or on what no view shows any more, lets go — a move or resize ends where it is
+    /// (and is saved), a live rectangle gives back the selection it replaced, a pan ends, a native
+    /// press is cancelled, a program gets its button or touch point back; fingers on that canvas
+    /// stop moving it until they lift, and a gesture over it goes nowhere.
+    pub(crate) fn release_switched(&mut self, view: u32) {
+        let now = now_ns();
+        let (o, pos) = (self.seat.output, self.seat.pos);
+        let gone_item = |s: &Self, item: ItemId| s.item_row(item).is_some_and(|r| !s.row_shown(r));
+        let gone_window = |s: &Self, w: WindowId| s.window_row(w).is_some_and(|r| !s.row_shown(r));
+        match self.seat.grab {
+            Grab::Move { view: v, row, .. } | Grab::Resize { view: v, row, .. } if v == view || !self.row_shown(row) => self.pointer_release(o, pos, 0, now),
+            Grab::Pan { view: v, .. } if v == view => self.seat.grab = Grab::None,
+            Grab::Select { view: v, .. } if v == view => {
+                self.cancel_live_rect();
+                self.seat.grab = Grab::None;
+            }
+            Grab::Content { item, node, bind_gen, .. } if gone_item(self, item) => {
+                self.seat.grab = Grab::None;
+                self.send_pointer(item, node, bind_gen, PointerKind::Cancel, [0.0, 0.0], now);
+            }
+            Grab::Program { window, button } if gone_window(self, window) => {
+                self.seat.grab = Grab::None;
+                self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Button { button, pressed: false, local: [0.0, 0.0] }, time: now });
+            }
+            Grab::Value { item, node, bind_gen, last, .. } if gone_item(self, item) => {
+                self.seat.grab = Grab::None;
+                self.seat.value_move = None;
+                self.links.ui_tx.send(UiEvent::Value { item, node, bind_gen, fraction: last, phase: lince_wire::ValuePhase::End });
+            }
+            _ => {}
+        }
+        if self.seat.canvas_touch.as_ref().is_some_and(|c| c.view == view) {
+            self.seat.canvas_touch = None;
+        }
+        for k in 0..self.seat.touches.len() {
+            let (id, at) = self.seat.touches[k];
+            let gone = match at {
+                TouchAt::Canvas { view: v } => v == view,
+                TouchAt::Native { item, node, bind_gen } if gone_item(self, item) => {
+                    self.send_pointer_from(PointerSource::Touch(id), item, node, bind_gen, PointerKind::Cancel, [0.0, 0.0], now);
+                    true
+                }
+                TouchAt::Window(window) if gone_window(self, window) => {
+                    self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Touch { id, phase: TouchPhase::Cancel, local: [0.0, 0.0] }, time: now });
+                    if !self.seat.touched.contains(&window) {
+                        self.seat.touched.push(window);
+                    }
+                    true
+                }
+                _ => false,
+            };
+            if gone {
+                self.seat.touches[k].1 = TouchAt::Nothing;
+            }
+        }
+        for k in 0..self.seat.tools.len() {
+            let gone = match self.seat.tools[k].1.down {
+                Some(TouchAt::Native { item, node, bind_gen }) if gone_item(self, item) => {
+                    self.send_pointer(item, node, bind_gen, PointerKind::Cancel, [0.0, 0.0], now);
+                    true
+                }
+                Some(TouchAt::Window(window)) if gone_window(self, window) => {
+                    self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Button { button: button::LEFT, pressed: false, local: [0.0, 0.0] }, time: now });
+                    true
+                }
+                _ => false,
+            };
+            if gone {
+                self.seat.tools[k].1.down = Some(TouchAt::Nothing);
+            }
+        }
+        match self.seat.gesture {
+            Some(GestureAt::Pinch { view: v, .. }) if v == view => self.seat.gesture = None,
+            Some(GestureAt::Kept { view: Some(v), .. }) if v == view => {
+                if let Some(GestureAt::Kept { view: kept, .. }) = self.seat.gesture.as_mut() {
+                    *kept = None;
+                }
+            }
+            _ => {}
+        }
+        if let Some((item, node)) = self.seat.hover
+            && gone_item(self, item)
+        {
+            self.seat.hover = None;
+            self.send_pointer(item, node, 0, PointerKind::Leave, [0.0, 0.0], now);
+        }
+        self.flush_deliveries();
+    }
+
+    /// The input sequence the next ordered input takes (a bound command's key, DS-56).
+    pub(crate) fn next_input_seq(&self) -> InputSeq {
+        self.input_seq + 1
+    }
+
+    /// Output `o` is redrawn whole at its next frame.
+    pub(crate) fn damage_output(&mut self, o: usize) {
+        if let Some(out) = self.outputs.get_mut(o) {
+            out.damage.add_full();
+            out.dirty = true;
+        }
+    }
+
+    /// Four fingers moved `travel` logical px down (negative: up), lifting at `speed` logical px a
+    /// second, on output `o`: past a quarter of the output, or released fast that way, they open
+    /// Overview (down) or close it (up) — Content's commands, run when the gesture ends (`05d`
+    /// §10). Overview is Content's element, so nothing follows the fingers meanwhile (DS-55).
+    fn overview_swipe(&mut self, o: usize, travel: f32, speed: f32) {
+        let Some(out) = self.outputs.get(o) else {
+            return;
+        };
+        let h = f64::from(out.desc.height) / f64::from(out.desc.scale.max(1e-3));
+        let (travel, speed) = (f64::from(travel), f64::from(speed));
+        let fast = speed.abs() >= crate::shell::workspaces::FLING_LPX_S && speed * travel > 0.0;
+        if travel == 0.0 || (travel.abs() < h * 0.25 && !fast) {
+            return;
+        }
+        let command = if travel > 0.0 { lince_wire::screen::command::OPEN_OVERVIEW } else { lince_wire::screen::command::CLOSE_OVERVIEW };
+        self.input_seq += 1;
+        self.links.ui_tx.send(UiEvent::Command { seq: self.input_seq, item: None, command });
+    }
+
     /// A tablet tool (P-5, C12.4): its tip pressed on a native control presses it with the tool
     /// as the source and a pen sample, and its motion while down reaches that control — batched
     /// once per turn in a `WANTS_SAMPLES` region (a drawing surface), as `Motion` with the
@@ -3517,7 +3682,7 @@ impl<H: Host> Stage<H> {
         w.shown_by.iter().fold(0, |m, &v| m | 1u32.checked_shl(u32::from(self.shell.views[v as usize].output)).unwrap_or(0))
     }
 
-    fn hold(&mut self, outputs: u32, key: HeldKey, old: HeldOld) {
+    pub(crate) fn hold(&mut self, outputs: u32, key: HeldKey, old: HeldOld) {
         let serial = self.serial;
         for o in 0..self.outputs.len().min(32) {
             if outputs & (1 << o) == 0 {
@@ -3718,6 +3883,9 @@ pub const LINE_PX: f32 = 24.0;
 /// Units a swipe travels on one axis, one and a half times the other, before its direction is
 /// decided (`05d` §10).
 const SWIPE_DECIDE: f32 = 12.0;
+
+/// Fingers that rested this long before moving on, or before lifting, have no speed (s).
+const SWIPE_PAUSE_S: f32 = 0.1;
 
 /// The regions a touch point presses (C12.4): controls. On anything else of a canvas — a body, a
 /// drag handle, the background — fingers move the camera (DS-53).

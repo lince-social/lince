@@ -15,10 +15,27 @@ use std::collections::HashMap;
 pub mod keysym {
     pub const DELETE: u32 = 0xffff;
     pub const KP_DELETE: u32 = 0xff9f;
+    pub const BACKSPACE: u32 = 0xff08;
+    pub const HOME: u32 = 0xff50;
+    pub const LEFT: u32 = 0xff51;
+    pub const DOWN: u32 = 0xff54;
+    pub const END: u32 = 0xff57;
 }
 
 /// The modifiers a chord compares: Shift, Ctrl, Alt and the logo key; locks do not count.
 pub const CHORD_MODS: u32 = Mods::SHIFT | Mods::CTRL | Mods::ALT | Mods::SUPER;
+
+/// Whether a key with `mods` is the desktop's whatever has the keyboard (DS-56): it carries the logo
+/// key and is not a chord `05d` §6 reserves for text editing (the logo key with A, C, X, V, Z, Y,
+/// BackSpace, Delete, Home, End or an arrow, without Alt).
+pub fn desktop_chord(mods: Mods, keysym: Keysym) -> bool {
+    if mods.0 & Mods::SUPER == 0 {
+        return false;
+    }
+    let editing = matches!(keysym, 0x61 | 0x63 | 0x76 | 0x78 | 0x79 | 0x7a | 0x41 | 0x43 | 0x56 | 0x58 | 0x59 | 0x5a | keysym::BACKSPACE | keysym::DELETE | keysym::HOME | keysym::END)
+        || (keysym::LEFT..=keysym::DOWN).contains(&keysym);
+    !editing || mods.0 & Mods::ALT != 0
+}
 
 /// Modifiers and a keysym.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -76,6 +93,19 @@ mod tests {
         assert_eq!(b.command(Mods(0), keysym::DELETE), Some(command::DELETE_SELECTION));
         assert_eq!(b.command(Mods(Mods::NUM_LOCK | Mods::CAPS_LOCK), keysym::KP_DELETE), Some(command::DELETE_SELECTION));
         assert_eq!(b.command(Mods(Mods::CTRL), keysym::DELETE), None, "another chord");
+    }
+
+    #[test]
+    fn chords_with_the_logo_key_are_the_desktops_except_those_text_editing_keeps() {
+        let sup = Mods(Mods::SUPER);
+        assert!(desktop_chord(sup, 0x32), "Mod+2");
+        assert!(desktop_chord(Mods(Mods::SUPER | Mods::SHIFT), 0x20), "Mod+Shift+Space");
+        assert!(!desktop_chord(Mods(Mods::CTRL), 0x6b), "Ctrl+K stays with the focus");
+        assert!(!desktop_chord(Mods(0), keysym::DELETE));
+        for k in [0x61, 0x43, 0x76, keysym::BACKSPACE, keysym::DELETE, keysym::HOME, keysym::END, keysym::LEFT, keysym::DOWN] {
+            assert!(!desktop_chord(sup, k), "{k:#x} is text editing's");
+        }
+        assert!(desktop_chord(Mods(Mods::SUPER | Mods::ALT), keysym::LEFT), "with Alt it is not");
     }
 
     #[test]

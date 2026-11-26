@@ -348,11 +348,14 @@ impl View {
         }
         // The camera moved, not jumped with a workspace switch or an output resize.
         let camera_moved = self.classified.is_some_and(|(ws, target, cam)| ws == self.workspace && target == self.target && cam != self.camera);
+        // A workspace switch shows each row where it is: none jumped for this view, even one a
+        // layout moved while the workspace was hidden (DS-31, DS-54).
+        let switched = self.classified.is_some_and(|(ws, ..)| ws != self.workspace);
         // A row moves when its layout or physics glides it, or when it is not where this view
         // last saw it (a jump by a layout); a row seen for the first time does not.
         let row_moved = |seen: &mut [f64; 2], i: usize| {
             let p = pl.resolved[i].pos;
-            let jumped = !seen[0].is_nan() && (seen[0] != p[0] || seen[1] != p[1]);
+            let jumped = !switched && !seen[0].is_nan() && (seen[0] != p[0] || seen[1] != p[1]);
             *seen = [p[0], p[1]];
             jumped || pl.motion_flags[i] & root_flags::GLIDE != 0
         };
@@ -446,6 +449,35 @@ impl View {
     /// Demand this view last reported for a row.
     pub fn demand_of(&self, row: Row) -> Lod {
         self.demand.get(row as usize).map_or(Lod::Hidden, |&d| Lod::from_u8(d))
+    }
+
+    /// The content scale this view reported with a row's demand (0 when it asks for nothing).
+    pub fn demand_scale_of(&self, row: Row) -> f32 {
+        self.demand_scale.get(row as usize).copied().unwrap_or(0.0)
+    }
+
+    /// Forgets everything the view saw (a view taken off its output, DS-55): its visible set,
+    /// levels, demand and where it saw each row; the next update classifies from scratch. Returns
+    /// the rows it asked Content for something, for the caller to withdraw (the coalesced demand
+    /// is the Stage's, over every view of a workspace). O(rows).
+    pub fn reset(&mut self) -> Vec<Row> {
+        let asked: Vec<Row> = self.demand.iter().enumerate().filter(|&(_, &d)| d != Lod::Hidden as u8).map(|(r, _)| r as Row).collect();
+        self.visible.clear();
+        self.scratch.clear();
+        self.level.fill(Lod::Hidden as u8);
+        self.demand.fill(Lod::Hidden as u8);
+        self.demand_scale.fill(0.0);
+        self.seen_pos.fill([f64::NAN; 2]);
+        self.classified = None;
+        self.vis.clear();
+        self.fat_bounds = DRect::default();
+        self.classified_zoom = 0.0;
+        self.list_dirty = true;
+        self.placements_changed = true;
+        self.drawn_camera = None;
+        self.ladder_key = None;
+        self.exact_ctx = crate::scene::types::NONE;
+        asked
     }
 
     /// The view uniform for a frame presented at `t_present`.
@@ -589,6 +621,59 @@ mod tests {
         let live: Vec<&DemandChange> = demand.iter().filter(|d| d.level == Lod::Live).collect();
         assert!(!live.is_empty() && live.iter().all(|d| d.rescale && (d.scale - 1.4).abs() < 1e-6), "{demand:?}");
         assert!(demand.iter().all(|d| d.level == Lod::Live || d.level == Lod::Hidden));
+    }
+
+    #[test]
+    fn a_reset_view_forgets_what_it_saw_and_returns_what_it_asked_for() {
+        let (pl, members, z) = grid(1000);
+        let mut v = view_over(40.0, 1.0);
+        let mut demand = Vec::new();
+        v.update(&pl, &members, &z, |_| None, &mut demand);
+        let mut want: Vec<Row> = demand.iter().filter(|d| d.level != Lod::Hidden).map(|d| d.row).collect();
+        want.sort_unstable();
+        assert!(!want.is_empty());
+        assert!(v.demand_scale_of(want[0]) > 0.0);
+        let asked = v.reset();
+        assert_eq!(asked, want, "every row it asked for, in row order");
+        assert!(v.visible.is_empty() && v.needs_update() && v.list_dirty);
+        assert!(want.iter().all(|&r| v.demand_of(r) == Lod::Hidden && v.level_of(r) == Lod::Hidden && v.demand_scale_of(r) == 0.0));
+        // The next update classifies from scratch: the same rows asked for again, none of it motion.
+        demand.clear();
+        v.update(&pl, &members, &z, |_| None, &mut demand);
+        let mut again: Vec<Row> = demand.iter().map(|d| d.row).collect();
+        again.sort_unstable();
+        assert_eq!(again, want);
+        assert!(demand.iter().all(|d| !d.moving));
+    }
+
+    #[test]
+    fn a_switch_is_not_motion_even_for_a_row_a_layout_moved_while_the_workspace_was_hidden() {
+        // Rows 0..500 in workspace 0, 500..1000 in workspace 1 (same places, apart in x).
+        let (mut pl, all, z) = grid(1000);
+        let mut m0 = all.clone();
+        let mut m1 = all;
+        for r in 0..1000usize {
+            let other = if r < 500 { &mut m1 } else { &mut m0 };
+            other[r >> 6] &= !(1u64 << (r & 63));
+        }
+        let (z0, z1): (Vec<Row>, Vec<Row>) = z.iter().partition(|&&r| r < 500);
+        let mut v = view_over(40.0, 0.164);
+        let mut demand = Vec::new();
+        v.update(&pl, &m0, &z0, |_| None, &mut demand);
+        assert!(!demand.is_empty() && demand.iter().all(|d| d.row < 500));
+        // Workspace 1 is shown; a layout moves row 3 of workspace 0 meanwhile; 0 comes back.
+        v.workspace = 1;
+        demand.clear();
+        v.update(&pl, &m1, &z1, |_| None, &mut demand);
+        assert!(demand.iter().any(|d| d.row < 500 && d.level == Lod::Hidden) && demand.iter().any(|d| d.row >= 500 && d.level != Lod::Hidden));
+        assert!(demand.iter().all(|d| !d.moving), "a switch is not motion");
+        pl.resolved[3].pos[0] += 7.0;
+        pl.refresh_bounds(3);
+        v.workspace = 0;
+        demand.clear();
+        v.update(&pl, &m0, &z0, |_| None, &mut demand);
+        assert!(demand.iter().any(|d| d.row == 3));
+        assert!(demand.iter().all(|d| !d.moving), "{:?}", demand.iter().filter(|d| d.moving).collect::<Vec<_>>());
     }
 
     #[test]

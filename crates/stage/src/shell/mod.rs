@@ -14,11 +14,12 @@ pub(crate) mod saved;
 pub(crate) mod screen;
 pub(crate) mod select;
 pub mod view;
+pub mod workspaces;
 
 use crate::scene::alloc::ArenaRange;
 use crate::scene::types::StyleId;
 use placements::{Authority, Placements, Pose, Row};
-use view::View;
+use view::{FlatCamera, View};
 
 /// A relation arrow or force arrow between two placements (C3).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -108,6 +109,9 @@ pub struct Workspace {
     pub background: Background,
     /// Views currently looking at it.
     pub shown_by: Vec<u32>,
+    /// The flat camera a view takes when it comes to this workspace while no canvas shows it: the
+    /// one it was last seen with, or the saved one the Program gave (`05m` §1; DS-54).
+    pub(crate) camera: Option<FlatCamera>,
 }
 
 impl Workspace {
@@ -143,6 +147,9 @@ pub struct Shell {
     pub views: Vec<View>,
     /// The groups of placements (`05al` §7, DS-50).
     pub(crate) groups: select::Groups,
+    /// The user's order of workspaces, what each output's canvas was last reported to show, and
+    /// the three-finger slide (DS-54, DS-55).
+    pub(crate) switching: workspaces::Switching,
 }
 
 impl Shell {

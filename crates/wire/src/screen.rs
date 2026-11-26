@@ -131,6 +131,23 @@ pub mod command {
     /// Take the first selected grouped element out of its group and select it alone; a group left
     /// with one member ends.
     pub const DETACH: u32 = 0x0001_0007;
+    /// Show the next workspace of the user's order (`Stage::set_workspace_order`) on the canvas of
+    /// the output with the pointer; at the last one, nothing (`05d` §10: "down is the next"; stage
+    /// DS-54).
+    pub const WORKSPACE_NEXT: u32 = 0x0001_0008;
+    /// Show the previous workspace of the user's order; at the first one, nothing.
+    pub const WORKSPACE_PREVIOUS: u32 = 0x0001_0009;
+    /// Close Overview (Content's command, as `OPEN_OVERVIEW` opens it): four fingers up on the
+    /// touchpad (`05d` §10).
+    pub const CLOSE_OVERVIEW: u32 = 0x0001_000A;
+    /// `SELECT_WORKSPACE + k` shows the workspace at position `k` (from 0, below 256) of the user's
+    /// order ("Select workspace k + 1", `Mod+1`…`Mod+9`); past the end, nothing.
+    pub const SELECT_WORKSPACE: u32 = 0x0001_0100;
+
+    /// The command that shows the workspace at position `k` of the user's order.
+    pub const fn select_workspace(k: u8) -> u32 {
+        SELECT_WORKSPACE + k as u32
+    }
 }
 
 /// The colour of the tutorial's dim around its cut-out (`ShellRequest::Highlight`): black at 55 %,

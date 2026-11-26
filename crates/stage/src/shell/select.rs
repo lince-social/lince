@@ -327,7 +327,8 @@ impl<H: Host> Stage<H> {
             command::GROUP => self.group_selection(),
             command::UNGROUP => self.ungroup_selection(),
             command::DETACH => self.detach_selected(),
-            _ => return false,
+            // The workspace commands (DS-54).
+            _ => return self.workspace_command(cmd),
         }
         true
     }
@@ -449,10 +450,11 @@ impl<H: Host> Stage<H> {
         self.seat.bindings.bind(crate::input::bindings::Chord::new(mods, keysym), cmd);
     }
 
-    /// Step 4 of the key order (`05d` §6): whether the Stage's own bindings take the key. Only
-    /// while nothing else would — no capture, no modal, no keyboard focus, no program's drag: a
-    /// field types its own `Delete` and `Escape`. `Escape` clears a selection; a bound chord runs
-    /// its command on the press, and its release is taken with it.
+    /// Step 4 of the key order (`05d` §6): whether the Stage's own bindings take the key. Never
+    /// during a capture, a modal or a program's drag; with keyboard focus, only a chord with the
+    /// logo key that text editing does not keep (DS-56): a field types its own `Delete` and
+    /// `Escape`. `Escape` clears a selection; a bound chord runs its command on the press (Content's
+    /// commands go to Content), and its release is taken with it.
     pub(crate) fn bound_key(&mut self, keysym: Keysym, pressed: bool, mods: Mods) -> bool {
         // `Escape` during a live rectangle gives back the selection it replaced (`05al` §1).
         if keysym == KEY_ESCAPE && self.seat.select_before.is_some() {
@@ -461,7 +463,12 @@ impl<H: Host> Stage<H> {
             }
             return true;
         }
-        if self.key_owner().is_some() || self.seat.router.focus() != Target::None || self.seat.program_drag {
+        if self.key_owner().is_some() || self.seat.program_drag {
+            return false;
+        }
+        // With keyboard focus, only a chord with the logo key is the table's, and not one text
+        // editing keeps (DS-56): a field types its own `Delete`, `Escape` and `Ctrl+…`.
+        if self.seat.router.focus() != Target::None && !crate::input::bindings::desktop_chord(mods, keysym) {
             return false;
         }
         if keysym == KEY_ESCAPE && mods.0 & CHORD_MODS == 0 {
@@ -476,8 +483,11 @@ impl<H: Host> Stage<H> {
         let Some(cmd) = self.seat.bindings.command(mods, keysym) else {
             return false;
         };
-        if pressed {
-            self.run_command(cmd);
+        // A command the Stage does not run itself is Content's (`02e` §10.2 step 4: content
+        // commands as `UiEvent::Command`, in input order): Overview, the palette (DS-56).
+        if pressed && !self.run_command(cmd) {
+            let seq = self.next_input_seq();
+            self.send_ui(UiEvent::Command { seq, item: None, command: cmd });
         }
         true
     }

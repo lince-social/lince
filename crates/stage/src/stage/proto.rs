@@ -103,6 +103,8 @@ pub enum StageCtl {
     ProgramCursor { window: WindowId, cursor: crate::stage::input::ProgramCursor },
     /// The Program's part of the file picker (`shell::files`), played by a test.
     Files(crate::shell::files::FilesCtl),
+    /// The Program's part of switching workspaces (`shell::workspaces`), played by a test.
+    Workspaces(crate::shell::workspaces::WorkspacesCtl),
     /// A program's drag started or ended (`Stage::set_program_drag`).
     ProgramDrag { on: bool },
     /// An input-method event for the focused native field.

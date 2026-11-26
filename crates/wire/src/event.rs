@@ -215,6 +215,12 @@ pub enum UiEvent {
     /// zoom percentage, CC17). An element on that canvas, or pinned to the screen over it, shows
     /// this zoom.
     CanvasZoom { workspace: u8, output: u8, zoom: f64 },
+    /// Output `output`'s canvas shows workspace `workspace` (the Stage's index; the Program maps it
+    /// to its saved workspace): sent when the Stage starts and whenever the workspace an output's
+    /// canvas shows changes, whoever changed it — the Program (`Stage::set_view_workspace`), a
+    /// bound command, a three-finger swipe — at most once per Stage turn, newest only (stage
+    /// DS-54).
+    WorkspaceShown { output: u8, workspace: u8 },
     /// The answer to `ShellRequest::FrameRequest`: `output`, which shows `item`, presented a frame
     /// at `time` (its flip) and presents one every `interval` ns.
     ///

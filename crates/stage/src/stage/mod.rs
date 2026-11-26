@@ -1413,6 +1413,7 @@ impl<H: Host> Stage<H> {
                 StageCtl::Constraint { window, constraint } => self.set_pointer_constraint(window, constraint),
                 StageCtl::ProgramCursor { window, cursor } => self.set_program_cursor(window, cursor),
                 StageCtl::Files(ctl) => self.on_files_ctl(ctl),
+                StageCtl::Workspaces(ctl) => self.on_workspaces_ctl(ctl),
                 StageCtl::ProgramDrag { on } => self.set_program_drag(on),
                 StageCtl::Ime { ev, t_dev } => self.route_ime(ev, t_dev),
                 StageCtl::Resize { item, size } => self.resize_item(item, size),

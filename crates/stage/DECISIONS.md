@@ -1624,6 +1624,106 @@ differently from what it says; **interim** something that stands in until a late
     nothing before; a finger on the card's control still presses it). The nested host's touch is
     untried against Niri (no touch screen on this machine; a virtual one could drive it).
 
+- **DS-54 — A view switches workspace on the Stage; each workspace keeps its camera; what no view
+  shows lets go** (`05m` §1–§2, `02a` §2.4 "Workspace switch", `02g` S7, `02` D1; the Program's
+  workspace model, P-41, needs it). `Stage::set_view_workspace(view, ws) -> bool`;
+  `shell::workspaces`.
+  - **The switch.** The view joins `ws`'s viewers and takes the camera `ws` kept: the one a canvas
+    shows it with now, else the one it was last seen with (a view leaving a workspace leaves its
+    camera there), else the saved one the Program gave (`set_workspace_camera`), else the origin
+    at zoom 1. It is set directly, not as a camera motion, so the first frame is at rest and its
+    text exact; the output is redrawn whole. The next frame's view update recomputes the visible
+    set: the old workspace's rows leave the view's demand (Content releases them 2 s later, D1),
+    the new one's are asked for nearest the centre first. A switch is never motion
+    (`DemandChange::moving` is false, even for a row a layout moved while hidden: DS-31).
+  - **The screen layer.** The output's overlay view that showed the old workspace's pinned elements
+    is pointed at the new workspace's companion, made empty when it has none, so no view is made or
+    dropped per switch; its pinned elements are placed for this output. An output with no screen
+    layer gets one only when the new workspace has pinned elements.
+  - **What lets go.** Keyboard focus on an element or window no view shows, and those rows of the
+    selection (Content hears `Focus` and `Selection`); a move or resize grab in the view ends where
+    it is and is saved; a live rectangle gives back the selection it replaced; a pan ends; a native
+    press, value drag, touch point or tablet tip on what is not shown is cancelled; a program gets
+    its button or touch point back; fingers on that canvas stop moving it until they lift; open
+    popups no view shows close (`PopupDismissed`); tooltips hide; a modal or capture held by an
+    element no view shows no longer takes the keys (it cannot be seen, so it cannot be answered).
+    The hover is found again at the end of the turn.
+  - **Presses (C12.3).** Until the frame that shows the switch flips on its output, a press on the
+    switched view is the new workspace's background (it can pan) and one on its screen layer
+    passes through (`HeldKey::ViewWorkspace`). The hit test also skips rows of another workspace
+    still in a view's visible list before its next classification.
+  - **Dynamics (D1).** Nothing is sent: the old workspace's world keeps stepping until it settles,
+    then sleeps. **Gap in render's sampling:** `sample_dynamics` writes poses only for rows shown
+    on the output it composes, and a snapshot taken is not offered again, so bodies of a hidden
+    workspace that move after the switch show at their old places when it returns, until they move
+    again. Proposed to render through the coordinator: write the newest pose (no blend, no
+    damage) of rows whose workspace no view shows.
+  - **Who switches.** The Program (its panel's `SwitchWorkspace` and `OpenWorkspace`, a workspace
+    it creates and shows, the shown one trashed after it shows another); the commands
+    `WORKSPACE_NEXT`, `WORKSPACE_PREVIOUS` and `SELECT_WORKSPACE + k` over the user's order
+    (`set_workspace_order`; no wrapping, `05d` §10), on the canvas of the output with the pointer,
+    from a binding or `ShellRequest::Command`; the three-finger slide (DS-55).
+  - **Telling.** `UiEvent::WorkspaceShown { output, workspace }` at start and after every change,
+    whoever made it, once per turn (Content forwards it to its tools as a shell event; routed).
+  - **Refused:** a screen layer, a spatial view (its World, statics and 3D camera follow the
+    workspace: the 3D workstream's), a workspace the Stage does not have, a screen workspace.
+  - **Not built:** each output's own history (`05m` §2: "previous workspace" on that output; the
+    order's previous is built); moving an element to another workspace ("Move item to workspace
+    N"); saving the camera (the Program reads `workspace_camera` to save it).
+  - Tests: `workspaces_null` (a switch shows the other workspace with its saved camera and its
+    pinned panel, Content hears the new demand and the old withdrawn; each workspace comes back
+    with the camera it was left at; the focus and the selection let go and a press right after
+    reaches nothing of the old workspace; the commands without wrapping; a bound key).
+
+- **DS-55 — Three fingers slide the canvas to the neighbouring workspace, following them; four
+  fingers open and close Overview** (`05d` §10; `05u` #33's default: the slide follows the fingers
+  and commits past a quarter of the way or on a fast release, else springs back).
+  - **The slide.** Once DS-53's recogniser decides a three-finger swipe is vertical, the canvas
+    view under the pointer follows the fingers: down brings the next workspace of the user's order
+    in from above (`05d` §10: "down is the next"), up the previous one from below; towards no
+    neighbour nothing moves. The canvas keeps its part of the output with its content moved by the
+    travel (its rectangle shrinks, its camera keeps what it showed in place), and a second canvas
+    view of the output, the strip, shows the neighbour in the rest as if attached to it, through
+    the camera it will be shown with. Both are ordinary views of rectangles of the output: no draw
+    path changes. The strip is listed below the canvas, so the output's topmost canvas view stays
+    its own (zoom reports, camera actions, pinned elements); it is made at the first slide and kept,
+    off the output, for the next. It asks Content for what it shows, so the neighbour's cards are
+    built while they slide in.
+  - **The end.** Lifted past a quarter of the output, or at more than 500 logical px a second
+    towards the neighbour, the slide commits; otherwise, or cancelled, it springs back. A
+    critically damped spring (`SLIDE_OMEGA`, about 0.25 s) carries the offset from the fingers'
+    speed to the whole output or to 0, evaluated from presentation time in compose's slide hook;
+    within half a pixel of its end the turn finishes it: on a commit the canvas switches (DS-54)
+    with the camera the strip showed, so nothing jumps, and the strip is taken off. On a commit the
+    strip's demand needs no withdrawing (the canvas's visible set covers it); on a spring back each
+    row it asked for gets its coalesced demand again over the views still showing it.
+  - **Meanwhile.** Nothing on that output takes the pointer (nothing is half-switched); a modal, a
+    capture or a file picker keeps a slide from starting; the Program's switch ends a slide at once.
+  - **Four fingers.** Overview is Content's element, so nothing follows them: down past a quarter
+    of the output (or fast) sends `OPEN_OVERVIEW`, up `CLOSE_OVERVIEW` (new; Elements' Overview is to
+    handle it, routed), when the gesture ends; short, slow or cancelled, nothing.
+  - **Cost.** A slide redraws its output each frame it moves, as a pan does; at rest nothing runs.
+  - Tests: `workspaces_null` (150 px down: the canvas 150 px lower, the strip with B's bottom
+    150 px and B's card, nothing switched until the lift, then B; three fingers up bring A back; a
+    short slow swipe springs back and withdraws what the strip asked for; a cancelled one springs
+    back; a fast flick of 60 px commits; four fingers open and close Overview, short, slow or
+    cancelled do nothing). Unit tests of the rectangles and the cameras through them.
+
+- **DS-56 — A bound command the Stage does not run is Content's; chords with the logo key are taken
+  whatever has the keyboard** (`02e` §10.2 key routing step 4; fixes DS-35's table, found while
+  binding the workspace commands: the Program binds `Mod+Shift+Space` to `OPEN_OVERVIEW` and
+  `Ctrl+K` to `OPEN_OPERATION`, which the table took and dropped).
+  - A chord bound to a command the Stage does not run goes to Content as `UiEvent::Command
+    { seq: the key's, item: None, command }`, in the ordered stream.
+  - With keyboard focus on an element or a program, the table takes the chords that carry the logo
+    key (`Mod`), except those `05d` §6 reserves for text editing (with A, C, X, V, Z, Y, BackSpace,
+    Delete, Home, End or an arrow, without Alt); every other chord goes to the focus, as before (a
+    field types its own `Delete`, `Escape` and `Ctrl+…`). A capture, a modal and a program's drag
+    still take every key first.
+  - **Known limit:** the table has no scopes (`05d` §6: Interface, Desktop, 3D canvas, Park). When
+    the user sets `Mod` to another key, the Program's chords lose the logo key and stay with the
+    focus.
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

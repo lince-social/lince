@@ -242,17 +242,73 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The screen workspace of canvas workspace `canvas`, made with an overlay view on every output
-    /// that shows the canvas when it is first needed.
-    fn ensure_companion(&mut self, canvas: u8) -> u8 {
+    /// The screen workspace of canvas workspace `canvas`, made (empty, shown by no view) when it
+    /// has none.
+    fn make_companion(&mut self, canvas: u8) -> u8 {
         if let Some(&s) = self.screen.companion.get(&canvas) {
             return s;
         }
         let s = self.add_workspace();
         self.screen.companion.insert(canvas, s);
         self.screen.canvas_of.insert(s, canvas);
+        s
+    }
+
+    /// Output `o`'s canvas shows `canvas` now instead of `old` (DS-54): its screen layer shows the
+    /// pinned elements of `canvas`, placed for this output. The overlay view that showed `old`'s
+    /// screen is pointed at `canvas`'s (made, empty, when `canvas` has none, so no view is made or
+    /// dropped per switch); an output with no screen layer gets one only when `canvas` has pinned
+    /// elements. Returns the overlay view pointed elsewhere and the screen it showed.
+    pub(crate) fn screen_follows_canvas(&mut self, o: usize, old: u8, canvas: u8) -> Option<(u32, u8)> {
+        let old_screen = self.screen.companion.get(&old).copied();
+        let overlay = old_screen.and_then(|s| self.outputs.get(o)?.views.iter().copied().find(|&v| self.shell.views[v as usize].is_overlay() && self.shell.views[v as usize].workspace == s));
+        let moved = match (overlay, old_screen) {
+            (Some(view), Some(s)) => {
+                let new = self.make_companion(canvas);
+                self.point_view(view, new);
+                Some((view, s))
+            }
+            _ => {
+                if let Some(&s) = self.screen.companion.get(&canvas) {
+                    self.add_overlay_view(o, s);
+                }
+                None
+            }
+        };
+        self.screen_resized(o);
+        moved
+    }
+
+    /// After a workspace switch (DS-54): an open popup that no view shows, or whose control none
+    /// shows, closes (Content hears it dismissed), and an element no view shows no longer takes
+    /// the keys (a modal, a capture, a file picker's: it cannot be seen, so it cannot be answered).
+    pub(crate) fn screen_unshown(&mut self) {
+        let shown = |s: &Self, item: ItemId| s.item_row(item).is_none_or(|r| s.row_shown(r));
+        let gone: Vec<ItemId> = self.screen.popups.iter().filter(|p| !shown(self, p.popup) || !shown(self, p.anchor)).map(|p| p.popup).collect();
+        if !gone.is_empty() {
+            self.screen.popups.retain(|p| !gone.contains(&p.popup));
+            for popup in gone {
+                self.set_visible(popup, Visible::Shown(false));
+                self.send_ui(UiEvent::PopupDismissed { popup });
+            }
+        }
+        if self.screen.modal.is_some_and(|m| !shown(self, m)) {
+            self.screen.modal = None;
+        }
+        if self.screen.capture.is_some_and(|c| !shown(self, c)) {
+            self.screen.capture = None;
+        }
+    }
+
+    /// The screen workspace of canvas workspace `canvas`, made with an overlay view on every output
+    /// that shows the canvas when it is first needed.
+    fn ensure_companion(&mut self, canvas: u8) -> u8 {
+        if let Some(&s) = self.screen.companion.get(&canvas) {
+            return s;
+        }
+        let s = self.make_companion(canvas);
         for o in 0..self.outputs.len() {
-            let shows = self.outputs[o].views.iter().any(|&v| !self.shell.views[v as usize].is_overlay() && self.shell.views[v as usize].workspace == canvas);
+            let shows = self.outputs[o].views.iter().any(|&v| !self.shell.views[v as usize].is_overlay() && !self.is_strip(v) && self.shell.views[v as usize].workspace == canvas);
             if shows {
                 self.add_overlay_view(o, s);
             }

@@ -26,6 +26,12 @@
 //! - `add_overlay_view(output, workspace) -> view`, a screen layer above it (one unit per logical
 //!   px from the top-left; the pointer falls through where it shows no item);
 //! - `set_camera(view, centre, zoom)`, a camera the Program sets;
+//! - `set_view_workspace(view, workspace) -> bool`: the view shows another workspace (DS-54), with
+//!   the camera that workspace kept, its screen layer, a whole frame and the new demand; Content
+//!   hears `UiEvent::WorkspaceShown`; `canvas_view(output)`, `shown_workspace(output)`;
+//!   `set_workspace_order(&[workspace])`, the user's order the workspace commands and the
+//!   three-finger slide move through (DS-55); `set_workspace_camera(workspace, centre, zoom)` (the
+//!   saved camera) and `workspace_camera(workspace)` (to save it);
 //! - `set_focus(Target, follow)`: with follow, the camera slides to the focused item on a ~200 ms
 //!   spring and tracks it (`05u` #35);
 //! - `pointer(output, pos, PointerCtl, t)`: hit testing, presses by mode (`05d` §3) and scroll

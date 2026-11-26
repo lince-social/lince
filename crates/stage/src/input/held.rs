@@ -24,6 +24,9 @@ pub enum HeldKey {
     Scroll(u32),
     /// A view's camera.
     Camera(u32),
+    /// The workspace a view shows (DS-54): until the frame that shows a switch flips, a press on
+    /// that view acts on nothing the old workspace held.
+    ViewWorkspace(u32),
 }
 
 /// Its value before the change.
@@ -32,6 +35,7 @@ pub enum HeldOld {
     Row { pose: Pose, half: [f32; 3] },
     Scroll([f32; 2]),
     Camera(FlatCamera),
+    Workspace(u8),
 }
 
 /// Epochs an output keeps before the newest absorbs later changes (an output that stopped

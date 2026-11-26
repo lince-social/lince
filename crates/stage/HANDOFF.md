@@ -69,6 +69,9 @@ its VSYNC flag), forwarded by `host/nested.rs`, matched in `stage/input.rs` and 
 | The tutorial's gate (TU26–TU28): `ShellRequest::Gate`, `hit_flags::NAVIGATE`; presses on what it does not list swallowed whole | `stage/input.rs` (`gate_allows`), `shell/screen.rs` (`set_gate`) | built, tested (`tests/select_null.rs`); DS-52 |
 | Touch on the canvas: a control takes a touch as a press, a window its own, anything else on a canvas moves the camera (one finger pans, two pinch about their midpoint); three fingers across the touchpad pan live (`05d` §10's recogniser); the nested host's `wl_touch` | `stage/input.rs` (`canvas_touch`, `swipe_pan`, `TOUCH_CONTROL`), `host/seat.rs`, `host/nested.rs` | built, tested (`tests/shell_null.rs`); the nested touch untried against Niri (no touch screen here); DS-53 |
 | `hit_flags::EDIT_BODY`: an element's body in edit mode only (a toolbar grabbed and selected between its controls), skipped like `PASS` outside it | `lince_wire::hit`, `stage/input.rs` (`region_at`) | built, tested (`tests/select_null.rs`); DS-38 |
+| Switching a view's workspace (`05m` §2): `Stage::set_view_workspace(view, ws)`; each workspace keeps its camera (`set_workspace_camera`, `workspace_camera`); the visible set and demand recomputed by the next frame, the whole output redrawn; the screen layer follows the canvas; focus, selection, grabs, touch points, popups and a modal's keys on what no view shows let go; presses held back until the switch flips (`HeldKey::ViewWorkspace`); `UiEvent::WorkspaceShown`; the user's order (`set_workspace_order`) and `WORKSPACE_NEXT`, `WORKSPACE_PREVIOUS`, `SELECT_WORKSPACE + k` | `shell/workspaces.rs`, `shell/screen.rs` (`screen_follows_canvas`, `screen_unshown`), `stage/input.rs` (`release_switched`, the hit test), `input/held.rs`, `shell/view.rs` (`reset`, a switch is not motion), `lince_wire` (`WorkspaceShown`, `screen::command`) | built, tested (`tests/workspaces_null.rs`, unit); DS-54 |
+| Three fingers slide the canvas to the neighbouring workspace, following them (a strip view shows the neighbour beside the canvas), committing past a quarter of the output or on a fast release, springing back otherwise; four fingers open and close Overview (Content's commands) | `shell/workspaces.rs` (`slide_workspace`, `apply_slide`, `slide_released`, `end_slide`), `stage/input.rs` (`pointer_gesture`, `overview_swipe`) | built, tested (`tests/workspaces_null.rs`, unit); DS-55 |
+| A bound command the Stage does not run reaches Content (`OPEN_OVERVIEW`, `OPEN_OPERATION` were dropped); chords with the logo key are the table's whatever has the keyboard, except text editing's | `shell/select.rs` (`bound_key`), `input/bindings.rs` (`desktop_chord`) | built, tested (`tests/workspaces_null.rs`, unit); DS-56 |
 
 **Content's one-off edit (round 4, routed by `main` while no shell agent runs; CC11 of
 `crates/components/PARITY-compositions.md`):** `AreaDef` gained `immunity: Immunity` (`None` by
@@ -92,7 +95,7 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   test -p lince-stage --lib --test input_null --test shell_null --test elements_null --test host_null \
   --test cards_null --test graph_null --test overlay_null --test keyboard_null --test surfaces_null \
   --test images_null --test null_host --test latency_null --test frames_null --test select_null \
-  --test program_input_null --test files_null
+  --test program_input_null --test files_null --test workspaces_null
 ```
 
 and `clippy -p lince-stage -p lince-wire --all-targets` the same way. The `*_null` tests run the
@@ -105,7 +108,8 @@ measurement is an ignored test, run under the measuring lock (07 §4):
 
 ### Next steps, in order
 
-Round 6 (26 November) built DS-45–DS-53; what follows is what is left, in order.
+Round 7 (26 November) built DS-54–DS-56: workspace switching, the vertical touchpad swipes, bound
+commands for Content. What follows is what is left, in order.
 
 1. `InAreas` for grid and groups owners: each card in one of the named Areas (stable per Record,
    as for a graph owner, DS-13), the cards of an Area laid out by the owner's arithmetic inside the
@@ -115,18 +119,26 @@ Round 6 (26 November) built DS-45–DS-53; what follows is what is left, in orde
 3. Placement rows recycled (known issue below); a recycled row must also `frames.forget` its
    frame callback (DS-34), clear `pl_flags::REMOVED` (DS-36), leave its group (DS-50), and not be
    one of the tutorial dim's rows (DS-41).
-4. Touch, the rest (DS-53): an element moved or resized by touch in edit mode; vertical
-   three-finger and four-finger swipes once workspace switching and Overview exist on the Stage
-   (`05u` #33: following the fingers, committing past a quarter); the nested host's touch tried
-   against Niri with a virtual touch device.
+4. Touch, the rest (DS-53): an element moved or resized by touch in edit mode; the nested host's
+   touch tried against Niri with a virtual touch device.
 5. A `Tab` traversal between elements on the Stage (`05d` §14: Content reports the end of an
    item's order, the Stage moves to the next item); the gate's "Tab visits only listed elements"
    (DS-52) then applies there too.
 6. Graph companions held in Dynamics while a selection or a group moves or resizes (they are moved
    as rows today); resizing many under rotated views.
 7. The Program's stalls (H3's zoom, the drag): read the overrun fields of DS-30 from a rerun.
+8. From DS-54/55, not built: each output's own history of workspaces (`05m` §2); moving an element
+   to another workspace ("Move item to workspace N", a Stage gesture saved as `SetPlacement`); a
+   hidden workspace's Stage streams freed after 2 s; the strip's machinery (a canvas view of a
+   rectangle of an output, put on and taken off) is what Overview's previews need (Elements asks
+   for "Stage views into a rectangle").
 
-**Waiting on other workstreams** (routed by main): render's press scenario in its proof (agreed;
+**Waiting on other workstreams** (routed by main): from DS-54/55 — Content forwarding
+`UiEvent::WorkspaceShown` to its tools as a shell event, Elements' Overview handling
+`CLOSE_OVERVIEW`, the Program calling `set_view_workspace` / `set_workspace_order` /
+`set_workspace_camera` for its panel's `SwitchWorkspace` and `OpenWorkspace` (and mapping
+`workspace.next`, `.previous`, `.select-N` to the new commands), and render's sampling of a hidden
+workspace's poses (DS-54's gap). Earlier: render's press scenario in its proof (agreed;
 after its text work), so the latency split has a press class on the GPU hosts; render's marks
 encoder (DS-49); Content's `Txn::access` filling (DS-47), `Handlers::navigates` and a World API for
 the gate (DS-52); Elements' gate per TU28; the Program's `group_rows` at load (DS-50); the

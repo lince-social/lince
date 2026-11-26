@@ -174,6 +174,9 @@ fn mappings() -> serde_json::Value {
             "anon_kib": m.anon,
         })).collect::<Vec<_>>(),
         "threads_with_a_stack_seen": stacks.len(),
+        // Every glibc thread arena's heap by its start (the heap-audit build names the threads
+        // whose blocks come from each).
+        "arenas_kib": maps.iter().filter(|m| group_of(m, &exe, &stacks) == "allocator: thread arenas").map(|m| (format!("{:x}", m.start), serde_json::json!(m.rss))).collect::<serde_json::Map<_, _>>(),
     })
 }
 

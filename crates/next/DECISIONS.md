@@ -1162,3 +1162,56 @@ requirement needs it).
   moved light's or model's World following before a reload. Checks: the ops and the refusals'
   text (unit); the table (132 commands, the nine mapped); the Stage's side in shell's
   `moves_null`.
+
+- **P-57 — The memory audit, from inside the process** (main's round 9, item 1; render's DR-66
+  ledger and smaps groups). `memory::audit` samples the kernel's totals and threads by name;
+  resident memory by mapping group from smaps (the binary's code, read-only data and data, the
+  Vulkan driver, Mesa's loader, libc, other libraries, font files, glibc's main heap and its thread
+  arenas — a thread arena's heap starts on a 64 MiB boundary —, thread stacks found by each
+  thread's stack pointer from `/proc/self/task/*/syscall`, GPU buffers mapped, shared memory,
+  other anonymous) with the largest mappings and every arena; glibc's `mallinfo2` (through the
+  Stage's wrapper); the Stage's GPU ledger and the DRM clients; what Content holds; at rest, which
+  code pages of the binary are resident (`/proc/self/pagemap`, named by crate from the symbols by
+  `scripts/memory-code.py`). `--features heap-audit` swaps in a counting allocator: each Rust block
+  carries a 16-byte header naming its thread's slot (or a scope's: the fonts), so the live Rust
+  heap is counted by allocating thread, with each thread's arena; C allocations (the GPU driver,
+  SQLite, libxkbcommon) are the allocator's in-use total less that. `window --switch` records the
+  whole audit at rest, 3 s after each switch and after a trim asked for at the end;
+  `scripts/memory-audit.sh` runs the cards, pictures and program (vkcube) sessions for any
+  variants in one hold, `memory-summary.py` summarises. SQLite's own count reads null: the
+  workspace builds it with `SQLITE_DEFAULT_MEMSTATUS=0` (the owner's `.cargo/config.toml`).
+  **Findings** (fast-r11, clean snapshot of 41ce7d86, window0 at 60 Hz, 3 runs, medians): the
+  cards session rests at 230.8 MiB (133.1 anonymous, 97.7 file): glibc's thread arenas 117 MiB
+  resident (main heap 0.6), the binary's code 69.5 of its 239 MiB of functions and its read-only
+  data 23.3 (about 6 of it PIE relocations made private), the Vulkan driver 4.7, libc 4.1, thread
+  stacks 2.0 over 51 threads, other anonymous 6.5; glibc 106.5 MiB in use and 33.5 free in its
+  arenas; GPU 86 MiB by DRM, 15.5 of it the Stage's ledger. Of the heap in use, **the Rust heap is
+  31 MiB** (heap-audit, 2 runs): the Cell's runtime threads 10.6, the Stage 6.7, the Cell's
+  opening 3.9, Content 3.1, the main thread 2.4, Dynamics 1.8, the handbook 1.1, the fonts 0.6,
+  the rest under 0.3 each; with 100 pictures the Cell's threads hold 24 (their fetched bytes).
+  **The other 76–77 MiB are C allocations**, the same in every session (made at start): the GPU
+  driver, SQLite and the native libraries, not split yet (the heap-audit build now records each
+  thread's arena, and the audit every arena's resident size, to split them by thread). Resident code by crate at rest: engine 7.3, nucleus 4.4, store
+  4.3, tokio 3.3, serde_json 3.1, protein 3.1, std 2.8, the Stage 2.5, C 2.3, karma 1.8, naga 1.3,
+  sqlx 1.3, lince-next 1.2, cell 1.1, Content 1.0, netlink 1.0, redb 0.9; the frontend about 8 of
+  the 69.
+
+- **P-58 — Freed heap memory given back: a trim after start-up and after Content's releases**
+  (main's round 9, item 1's cut; P-56's finding). A `trim` thread (lowered, like the file
+  workers) sleeps until poked, waits until the pokes have stopped for 250 ms, then calls glibc's
+  `malloc_trim(0)` (the crate's one FFI call outside the audit; it now denies unsafe code instead
+  of forbidding it). Content pokes it once 8 s after start (the start-up's own garbage) and when
+  16 items or more were released since the last poke, checked 2.3 s after the canvas shows another
+  workspace (after Content's 2 s grace; a later switch puts the check off, so a run of switches
+  gives one) or after a turn of tool code that released items — never in the releasing turn
+  itself. `--no-trim` turns it off. **Measured** (fast-r11, 3 runs each, trim and no-trim
+  interleaved in one hold): 3 s after leaving the workspace, RSS 212.6 MiB against 232.0 (cards),
+  230.0 against 258.4 (pictures), 217.1 against 234.1 (one vkcube window); each trim took 2.3–4.4
+  ms on its thread and returned 14–17 MiB; the switches' frames on time in all 18 runs. A trim
+  asked for at the end of a no-trim run returns 17–24 MiB (the start-up's garbage, hence the trim
+  at 8 s). The first version also poked from the turn-end hook at once: in the pictures session
+  a trim then ran during the switch back's rebuild and 2 of 3 runs had one late frame there,
+  which is why every check is now delayed. **Not chosen yet: jemalloc** (`--features jemalloc`,
+  one background purge thread, 1 s decay, no lazy state; it needs `EXTRA_CFLAGS=
+  -Wno-error=int-conversion` to build jemalloc 5.3 with this GCC): it would cover only the Rust
+  heap, 31 of the 107 MiB in use, while the trim also returns what the C libraries freed.

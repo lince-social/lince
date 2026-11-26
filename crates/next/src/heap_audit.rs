@@ -55,6 +55,12 @@ mod counting {
     static TAKEN: AtomicUsize = AtomicUsize::new(0);
     static LIVE: [AtomicI64; SLOTS] = [const { AtomicI64::new(0) }; SLOTS];
     static BLOCKS: [AtomicI64; SLOTS] = [const { AtomicI64::new(0) }; SLOTS];
+    /// The glibc arena heap each slot's latest block came from (the block's address rounded down
+    /// to the 64 MiB a thread arena's heap is aligned to; the main arena's `[heap]` otherwise): a
+    /// thread's C allocations come from the same arena, so the audit can name what holds an
+    /// arena's resident memory beyond the Rust blocks counted here.
+    static ARENA: [AtomicUsize; SLOTS] = [const { AtomicUsize::new(0) }; SLOTS];
+    const ARENA_HEAP: usize = 64 << 20;
 
     thread_local! {
         /// This thread's slot (or its scope's while one runs).
@@ -144,6 +150,7 @@ mod counting {
                 return raw;
             }
             let slot = current();
+            ARENA[slot as usize].store(raw as usize & !(ARENA_HEAP - 1), Ordering::Relaxed);
             // SAFETY: `raw` holds `h` header bytes before the block.
             unsafe {
                 let p = raw.add(h);
@@ -165,6 +172,7 @@ mod counting {
                 return raw;
             }
             let slot = current();
+            ARENA[slot as usize].store(raw as usize & !(ARENA_HEAP - 1), Ordering::Relaxed);
             // SAFETY: as in `alloc`.
             unsafe {
                 let p = raw.add(h);
@@ -209,15 +217,15 @@ mod counting {
 
     pub fn report() -> serde_json::Value {
         let taken = TAKEN.load(Ordering::Acquire).min(OTHER as usize);
-        let mut by: Vec<(String, i64, i64)> = Vec::new();
+        let mut by: Vec<(String, i64, i64, usize)> = Vec::new();
         let mut add = |name: String, i: usize| {
-            let (live, blocks) = (LIVE[i].load(Ordering::Relaxed), BLOCKS[i].load(Ordering::Relaxed));
+            let (live, blocks, arena) = (LIVE[i].load(Ordering::Relaxed), BLOCKS[i].load(Ordering::Relaxed), ARENA[i].load(Ordering::Relaxed));
             match by.iter_mut().find(|(n, ..)| *n == name) {
                 Some(row) => {
                     row.1 += live;
                     row.2 += blocks;
                 }
-                None => by.push((name, live, blocks)),
+                None => by.push((name, live, blocks, arena)),
             }
         };
         for i in 0..taken {
@@ -235,7 +243,7 @@ mod counting {
             "live_kib": by.iter().map(|r| r.1).sum::<i64>() / 1024,
             "blocks": blocks,
             "headers_kib": blocks * HEADER as i64 / 1024,
-            "by_thread_kib": by.iter().filter(|r| r.1.abs() >= 1024).map(|(n, live, blocks)| (n.clone(), serde_json::json!({ "live_kib": live / 1024, "blocks": blocks }))).collect::<serde_json::Map<_, _>>(),
+            "by_thread_kib": by.iter().filter(|r| r.1.abs() >= 1024).map(|(n, live, blocks, arena)| (n.clone(), serde_json::json!({ "live_kib": live / 1024, "blocks": blocks, "arena": format!("{arena:x}") }))).collect::<serde_json::Map<_, _>>(),
         })
     }
 

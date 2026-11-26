@@ -48,6 +48,12 @@ pub enum WorldCtl {
     Remove { workspace: u8 },
     /// What world `world` holds ([`Stage::world_probe`]).
     Probe { world: usize, reply: mpsc::Sender<WorldProbe> },
+    /// What spatial view `view`'s camera controller has done ([`Stage::camera_probe`]); with
+    /// `reset`, its measurements start again afterwards (a scenario's phases).
+    Camera { view: u32, reset: bool, reply: mpsc::Sender<super::CameraProbe> },
+    /// Spatial view `view`'s camera alone ([`Stage::spatial_camera`]: cheap, for a scenario that
+    /// steers by it).
+    Pose { view: u32, reply: mpsc::Sender<Option<Camera>> },
 }
 
 /// What a World holds, for tests and measurements.
@@ -495,6 +501,15 @@ impl<H: Host> Stage<H> {
             WorldCtl::Remove { workspace } => self.world_remove(workspace),
             WorldCtl::Probe { world, reply } => {
                 let _ = reply.send(self.world_probe(world).unwrap_or_default());
+            }
+            WorldCtl::Camera { view, reset, reply } => {
+                let _ = reply.send(self.camera_probe(view));
+                if reset {
+                    self.camera_probe_reset(view);
+                }
+            }
+            WorldCtl::Pose { view, reply } => {
+                let _ = reply.send(self.spatial_camera(view));
             }
         }
     }

@@ -7,6 +7,7 @@
 pub mod device;
 pub mod flat_splats;
 pub mod h2;
+pub mod h2_fly;
 pub mod procfs;
 pub mod scenarios;
 

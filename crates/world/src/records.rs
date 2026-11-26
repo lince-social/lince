@@ -444,6 +444,12 @@ impl WorldSync {
         self.asked.contains_key(id)
     }
 
+    /// Whether a model the records place is still being imported: until it lands it has no
+    /// collision shape, so the camera does not fly (`05g` §15).
+    pub fn models_pending(&self) -> bool {
+        self.asked.values().any(|k| *k == AssetKind::Model)
+    }
+
     /// A card's slab, by the Stage's key for its row: made, or moved and retinted.
     pub fn slab(&mut self, key: u32, placement: Option<Pid>, face: SlabFace, world: &mut World, meshes: &Meshes) -> Synced {
         let out = face.rot.rotate(Vec3::Z);

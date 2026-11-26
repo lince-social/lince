@@ -1706,12 +1706,13 @@ pub fn run(name: &str, opts: &Options) -> Result<Value, String> {
         "typing" => typing(opts),
         "press" => press(opts),
         "h2" => h2(opts),
+        "h2-fly" => crate::proof::h2_fly::run(opts),
         "flat-splats" => crate::proof::flat_splats::run(opts),
         "zoom" => zoom(opts),
         "images" => images(opts),
         "startup" => startup(opts),
         "program" => program(opts),
-        other => Err(format!("unknown scenario {other:?}; expected idle, h1-synthetic, pan, typing, press, zoom, images, startup, program or h2")),
+        other => Err(format!("unknown scenario {other:?}; expected idle, h1-synthetic, pan, typing, press, zoom, images, startup, program, h2 or h2-fly")),
     }
 }
 

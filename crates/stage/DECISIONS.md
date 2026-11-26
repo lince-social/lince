@@ -3999,3 +3999,55 @@ The 3D workstream owns `src/stage/spatial.rs`, `src/gpu/world.rs` and the world'
   `world_gpu` `terrain_below_the_canvas_plane_shows_through_the_ground` (a red card 200 units
   below the plane, in a valley, seen from above), on lavapipe with GPU-assisted validation and on
   the GPU with the hang watcher.
+
+- **DW-18 — The 3D camera's controller: input taken at the frame's start and integrated to its
+  presentation, the sphere's slide on the Stage thread, a follow that docks, the wheel dollies**
+  (`05g` §15, `02e` §11 "Camera control", C9.6; on shell's DS-68; `stage/spatial/camera.rs`).
+  - **Where.** At the start of each frame of a spatial view, after its records pass (so it
+    collides with this frame's colliders) and before its cull. A scripted path (the proof's H2)
+    skips it; any input drops the path.
+  - **The product's rules.** Fly 400 units/s along the camera's own axes, the held commands
+    combined and normalised, pitch included (up is the camera's up); turn commands 1.5 rad/s; a
+    look drag 0.005 rad per logical px (device px ÷ the view's px per logical px); the pitch within
+    ±1.5 rad.
+  - **Gap — a camera already beyond ±1.5 rad** (the default camera looks straight down, −π/2): not
+    snapped into range at the first key; it only comes back towards it (the pitch is clamped to
+    [min(−1.5, p₀), max(1.5, p₀)]). A turn rebuilds the orientation from heading and elevation (a
+    roll goes); a flight alone keeps it.
+  - **Reading — dt.** The input is taken at the frame's presentation time (`take_camera_input(view,
+    t_present)`), not its latch: the camera shown is where it is when seen, and a steady hold moves
+    it by velocity × period every frame (latch times wander, presentation times do not); capped at
+    50 ms; the first frame after a press integrates from the press.
+  - **Deviation from `05g` §15** ("the sphere and its slide run on the physics thread … the Stage
+    uses the answer in the next frame"): the slide runs on the Stage thread against the World's
+    `Colliders` snapshot, as `02e` §11 and DS-68 have it. It costs microseconds (measured below),
+    and this frame's input shows in this frame; the round trip would show it a frame later, or
+    make the Stage wait. Dynamics keeps receiving the same static geometry (DR-43).
+  - **Collision**, in normal mode, not following, when the World has colliders. A move starts from
+    the camera when its sphere is clear; else pushed out; else from its last clear position (the
+    product's); else from the first free of C9.6's 32 candidates. None free: the camera stays, edit
+    mode opens (`set_edit_mode(true)`) and Content hears `UiEvent::CommandRefused` with the held fly
+    command (`CAMERA_FORWARD` for the wheel) and the product's text (`NO_CLEAR_POSITION`) — once per
+    blocked start, not every frame the key stays down. Edit mode flies freely. A rotation alone
+    never collides.
+  - **Models loading.** A records World with a model import pending does not fly, it only turns
+    (`WorldSync::models_pending`): a model is not solid before it lands.
+  - **Gap — the wheel in 3D** (the product ignores it): a step dollies along the view — the distance
+    to what lies ahead (the colliders' ray up to 100,000 units, 1,000 when it meets nothing) becomes
+    × 1.2^steps (the flat zoom's step; negative steps, away from the user, approach), at most 16
+    steps a frame, slid like a flight.
+  - **Gap — the follow** ("the camera docks in front of the focused item's face"). A focus that
+    follows on a spatial view (shell's `follow_row`, an agreed one-off) docks the camera on the
+    face's normal, looking at its centre with its up (the camera's orientation is the face's
+    rotation), where the face fills 80 % of the view's width or height: position on three springs
+    and the turn on a 0 → 1 spring of the flat slide's ω, landed within half a pixel at the face's
+    distance, tracked when the item moves. Any input lets it go; collision is off while it
+    follows. A focused card keeps its keys (DS-68), so a look drag ends a follow that Tab started.
+    **Found:** before, `follow_row` gave a spatial view a flat slide that only the flat branch
+    advances: `sliding` never ended and the output composed every vblank at rest after a Tab on a
+    3D view (`spatial_camera_null` now checks the output rests).
+  - **The camera's aspect follows its view** (a resize, another output); before, a camera kept the
+    aspect it was saved with.
+  - Tests: `camera.rs` unit tests (the rules above, the clear start, the arc); `spatial_camera_null`
+    (a wall stops and slides the sphere, edit mode flies through, a blocked start opens edit mode
+    with the message once, the look rate, the follow docks and the output rests).

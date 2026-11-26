@@ -2923,6 +2923,11 @@ impl<H: Host> Stage<H> {
             if self.shell.views[v as usize].is_overlay() {
                 continue;
             }
+            // A spatial view's camera docks in front of the face instead (DW-18).
+            if self.is_spatial(v) {
+                self.follow_row_3d(v, row);
+                continue;
+            }
             if self.seat.slides.len() <= v as usize {
                 self.seat.slides.resize(v as usize + 1, None);
             }

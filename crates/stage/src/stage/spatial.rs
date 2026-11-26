@@ -46,8 +46,10 @@ use lince_world::world::{ObjectId, ObjectKind, Pose, Serials, ViewParams, World}
 use std::collections::HashMap;
 use std::sync::Arc;
 
+mod camera;
 mod flat;
 mod install;
+pub use camera::CameraProbe;
 pub use flat::FlatSplatStats;
 pub use install::{WorldCtl, WorldProbe};
 pub(super) use flat::flat_prims;
@@ -473,6 +475,8 @@ pub struct SpatialView {
     /// camera moves (one map a frame, C9.2).
     shadow_draw: Vec<ShadowPlan>,
     shadow_turn: usize,
+    /// The camera's controller: input, collision, follow (DW-18).
+    pub(crate) ctl: camera::Controller,
 }
 
 impl std::fmt::Debug for SpatialView {
@@ -822,6 +826,7 @@ impl<H: Host> Stage<H> {
             sh: false,
             shadow_draw: Vec::new(),
             shadow_turn: 0,
+            ctl: Default::default(),
         });
         self.shell.views[view as usize].list_dirty = true;
         self.outputs[o].damage.add_full();
@@ -1006,6 +1011,10 @@ impl<H: Host> Stage<H> {
         // colliders (DW-9), before its cull and before its buffers are sized for this frame.
         let (cam_now, world_now) = (self.spatial.views[k].camera, self.spatial.views[k].world);
         self.records_frame(world_now, &cam_now, now);
+        // The camera's controller (DW-18): the input of this frame, against this frame's colliders.
+        if self.spatial.views[k].path.is_none() {
+            self.camera_frame(k, vi, t_present, now, px_per_logical, [target.width() as f32, target.height() as f32]);
+        }
         // The world's buffers (grown if it outgrew them, DW-12) and this view's layer, on first
         // use: before the view's uniform names the layer's depth.
         self.ensure_world_gpu(k, target);

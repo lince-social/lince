@@ -259,6 +259,16 @@ impl State {
     }
 
     pub(crate) fn pointer_motion(&mut self, target: Option<(SurfaceId, [f64; 2])>, time_ms: u32) {
+        self.move_pointer(target, time_ms, false);
+    }
+
+    /// The pointer put where a button or a scroll frame is routed: nothing is sent when it is
+    /// there already (I-11).
+    pub(crate) fn pointer_to(&mut self, target: Option<(SurfaceId, [f64; 2])>, time_ms: u32) {
+        self.move_pointer(target, time_ms, true);
+    }
+
+    fn move_pointer(&mut self, target: Option<(SurfaceId, [f64; 2])>, time_ms: u32, only_if_moved: bool) {
         if self.drag_by_pointer() {
             // During a drag the target is the drop target: a program, or nothing (the canvas).
             self.drag_motion(target, time_ms);
@@ -282,9 +292,11 @@ impl State {
             _ => ptr.current_location(),
         };
         let new_target = focus.as_ref().and_then(|(s, _)| State::id_of(s));
-        // Nothing moved — the same surface, at a point its program reads as the same (wl_fixed,
-        // 1/256 px) — sends nothing (I-11): a native compositor sends no motion for a click.
-        if let Some(id) = new_target
+        // Before a button or a scroll frame, nothing moved — the same surface, at a point its
+        // program reads as the same (wl_fixed, 1/256 px) — sends nothing (I-11): a native
+        // compositor sends no motion for a click.
+        if only_if_moved
+            && let Some(id) = new_target
             && self.pointer_target == Some(id)
             && same_fixed(location, ptr.current_location())
         {

@@ -741,11 +741,16 @@ impl Compositor {
     }
 
     /// The pointer is over `target` at a surface-local position, or over no program surface.
-    /// Call it before a button or a scroll frame to put the pointer where the event is routed:
-    /// nothing is sent when it is there already, and nothing ever reaches the surface that holds
-    /// the active lock (I-11).
+    /// Nothing reaches the surface that holds the active lock (I-11).
     pub fn pointer_motion(&mut self, target: Option<(SurfaceId, [f64; 2])>, time_ms: u32) {
         self.state.pointer_motion(target, time_ms);
+    }
+
+    /// Puts the pointer where the button or scroll frame that follows is routed, as
+    /// [`Self::pointer_motion`] does, except that nothing is sent when it is there already: a
+    /// click is no motion (I-11).
+    pub fn pointer_to(&mut self, target: Option<(SurfaceId, [f64; 2])>, time_ms: u32) {
+        self.state.pointer_to(target, time_ms);
     }
 
     /// Relative motion (logical px, accelerated and not; the device time in µs) for the surface

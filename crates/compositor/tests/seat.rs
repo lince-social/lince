@@ -183,17 +183,17 @@ fn a_locked_pointer_gets_relative_motion_until_it_leaves() {
     assert!(h.take().iter().any(|e| matches!(e, Event::PointerConstraintChanged { surface, active: false, .. } if *surface == id)));
 }
 
-/// What the glue sends for one button or scroll frame: a motion to the point it is routed to,
-/// then the button or the frame.
+/// What the glue sends for one button or scroll frame: the pointer put at the point it is routed
+/// to, then the button or the frame.
 fn click_as_the_glue_does(h: &mut Harness, id: SurfaceId, at: [f64; 2], time: u32) {
-    h.comp.pointer_motion(Some((id, at)), time);
+    h.comp.pointer_to(Some((id, at)), time);
     h.comp.pointer_button(BTN_LEFT, true, time);
-    h.comp.pointer_motion(Some((id, at)), time + 1);
+    h.comp.pointer_to(Some((id, at)), time + 1);
     h.comp.pointer_button(BTN_LEFT, false, time + 1);
 }
 
 fn wheel_as_the_glue_does(h: &mut Harness, id: SurfaceId, at: [f64; 2], time: u32) {
-    h.comp.pointer_motion(Some((id, at)), time);
+    h.comp.pointer_to(Some((id, at)), time);
     h.comp.pointer_axis(
         &AxisEvent { source: AxisSource::Wheel, vertical: Some(AxisValue { value: 15.0, v120: Some(120), stop: false, inverted: false }), horizontal: None },
         time,
@@ -332,6 +332,11 @@ fn a_click_where_the_pointer_is_sends_no_motion() {
     click_as_the_glue_does(&mut h, id, [50.5, 50.0], 7);
     h.deliver(&mut [&mut c]);
     assert_eq!(c.state.ptr_motion, vec![(50.5, 50.0)]);
+    // A motion the Stage routes is always one, moved or not (a program may have just made its
+    // pointer object).
+    h.comp.pointer_motion(Some((id, [50.5, 50.0])), 9);
+    h.deliver(&mut [&mut c]);
+    assert_eq!(c.state.ptr_motion, vec![(50.5, 50.0), (50.5, 50.0)]);
 }
 
 /// A constraint holds only while its window has the keyboard (I-04, as Mutter, KWin and sway

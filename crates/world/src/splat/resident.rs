@@ -62,6 +62,26 @@ pub struct Residency {
     pinned: u32,
 }
 
+impl Default for Residency {
+    /// A residency holding nothing, over an empty arena: what a released cloud keeps (the Stage's
+    /// DW-13).
+    fn default() -> Residency {
+        Residency {
+            stream: Stream::Splats,
+            evicted: Vec::new(),
+            capacity: 0,
+            object: 0,
+            resident: HashMap::new(),
+            free_ranges: Vec::new(),
+            free_slots: Vec::new(),
+            next_slot: 0,
+            wanted: VecDeque::new(),
+            retiring: Vec::new(),
+            pinned: super::format::NONE,
+        }
+    }
+}
+
 impl Residency {
     /// A residency over an arena of `capacity` records, for the cloud drawn through object slot
     /// `object`. The root chunk is never evicted.

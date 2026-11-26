@@ -317,3 +317,57 @@ fn a_spatial_view_goes_flat_switches_and_comes_back() {
     assert_eq!(steps, vec![true; 9], "spatial, its camera, a switch refused; flat, no camera, switched away and back; spatial again over the same World");
     stage.stop().expect("stop");
 }
+
+/// DW-13 and the World's W-68: a cloud or a model whose record goes gives its memory back at once,
+/// not with its World — the cloud's residency and its hold on the file, the model's meshes and
+/// material rows, and the imported asset itself once nothing holds it.
+#[test]
+fn a_removed_cloud_and_model_give_their_memory_back() {
+    const MODEL: &str = "cccccccccccccccccccccccccccccccc";
+    const CLOUD: &str = "dddddddddddddddddddddddddddddddd";
+    let dir = std::env::temp_dir().join(format!("lince-records-release-{}", std::process::id()));
+    for id in [MODEL, CLOUD] {
+        std::fs::create_dir_all(dir.join(id)).expect("asset folder");
+    }
+    grid_gltf(&dir.join(MODEL), 20);
+    cloud_ply(&dir.join(CLOUD), 20_000);
+    let (ends, content, dynamics) = lince_wire::channels().expect("channels");
+    std::mem::forget((content, dynamics));
+    let assets = dir.clone();
+    let (mut stage, _grants, (world, ws)) = spawn_null(NullStageConfig::default(), ends, move |s| {
+        let ws = s.add_workspace();
+        let view = s.add_view(0, ws);
+        for (n, x) in [(1u128, -400.0), (2, 400.0)] {
+            let row = s.add_item(ws, Pose { pos: [x, 0.0, 0.0], rot: UP, scale: 1.0 }, [1.0, 1.0, 0.0], 0, Authority::Authored).expect("row");
+            s.set_item_pid(row, Pid(n));
+        }
+        let records = WorkspaceRecords {
+            lighting: Lighting::default(),
+            materials: Vec::new(),
+            records: vec![(Pid(1), Content::Model { source: MODEL.into() }, Spatial::Instance(InstanceSpec::default())), (Pid(2), Content::Splat { source: CLOUD.into() }, Spatial::Instance(InstanceSpec::default()))],
+            slab_materials: Vec::new(),
+            assets,
+        };
+        let world = s.world_install(ws, records);
+        s.set_spatial(view, world, Camera::from_yaw_pitch(DVec3::new(0.0, 0.0, 2000.0), 0.0, -1.5, 1.05, 0.5, 16.0 / 9.0));
+        (world, ws)
+    })
+    .expect("stage");
+    let both = wait(&mut stage, world, "the model and the cloud land", |p| p.models == 1 && p.clouds == 1 && p.imports_pending == 0);
+    assert_eq!(both.assets, 2, "{both:?}");
+    // The cloud's record goes: its cloud is released and the file dropped (nothing else holds it).
+    let clear = |pid: u128, content: Content| StageCtl::World(WorldCtl::Change { workspace: ws, change: Box::new(RecordChange::Spatial { placement: Pid(pid), content, record: None }) });
+    stage.send(clear(2, Content::Splat { source: CLOUD.into() }));
+    let p = wait(&mut stage, world, "the cloud released", |p| p.clouds == 0 && p.assets == 1);
+    assert!(p.asset_bytes < both.asset_bytes, "{both:?} → {p:?}");
+    assert_eq!((p.models, p.splat_frames), (1, 0));
+    // The model's: its meshes and material rows leave the World, the asset goes.
+    stage.send(clear(1, Content::Model { source: MODEL.into() }));
+    let p = wait(&mut stage, world, "the model released", |p| p.models == 0 && p.assets == 0);
+    assert_eq!(p.asset_bytes, 0);
+    // Its collider goes with the next rebuild (the slots its material rows held are reused by the
+    // next model or material: the World's W-68 unit test).
+    wait(&mut stage, world, "the model's collider gone", |p| p.collider_meshes == 0);
+    stage.stop().expect("stop");
+    let _ = std::fs::remove_dir_all(dir);
+}

@@ -108,9 +108,15 @@ impl ModelAsset {
     /// Puts the model's meshes into the arena and its materials into the world, once per world:
     /// its instances share them (W-67).
     pub fn enter(&self, world: &mut World, meshes: &mut Meshes) -> Entered {
-        let mut materials: Vec<u16> = self.materials.iter().map(|m| world.add_material(*m)).collect();
+        self.enter_with(meshes, |m| world.add_material(m))
+    }
+
+    /// As [`ModelAsset::enter`], each material row's slot from `material` (a caller that frees and
+    /// reuses slots, W-68).
+    pub fn enter_with(&self, meshes: &mut Meshes, mut material: impl FnMut(Material) -> u16) -> Entered {
+        let mut materials: Vec<u16> = self.materials.iter().map(|m| material(*m)).collect();
         if materials.is_empty() {
-            materials.push(world.add_material(Material::lit([0.8, 0.8, 0.8], 0.6)));
+            materials.push(material(Material::lit([0.8, 0.8, 0.8], 0.6)));
         }
         Entered { meshes: self.meshes.iter().map(|m| meshes.add(&m.data)).collect(), materials }
     }

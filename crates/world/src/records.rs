@@ -395,7 +395,15 @@ impl WorldSync {
     /// A model asset came back from its import: every instance of it waiting is made.
     pub fn model_ready(&mut self, id: &str, asset: Arc<ModelAsset>, world: &mut World, meshes: &mut Meshes) -> Synced {
         self.asked.remove(id);
-        let entered = asset.enter(world, meshes);
+        // Its material rows take the slots models and materials freed first (W-68).
+        let free = &mut self.free_materials;
+        let entered = asset.enter_with(meshes, |m| match free.pop() {
+            Some(slot) => {
+                world.set_material(slot, m);
+                slot
+            }
+            None => world.add_material(m),
+        });
         self.entered.insert(id.to_string(), (asset, entered));
         let waiting: Vec<Pid> = self.held.iter().filter(|(_, h)| matches!(h.made, Made::Waiting) && source_of(&h.content).is_some_and(|(s, k)| s == id && k == AssetKind::Model)).map(|(p, _)| *p).collect();
         let mut synced = Synced::default();
@@ -537,7 +545,7 @@ impl WorldSync {
     /// Replaces (or clears) a placement's record and what it made.
     #[expect(clippy::too_many_arguments, reason = "a record, its placement, and the World it changes")]
     fn set_record(&mut self, pid: Pid, content: Content, record: Option<Spatial>, at: Option<Placed>, world: &mut World, meshes: &mut Meshes, serial: u64) -> Synced {
-        let mut synced = self.unmake(pid, world, serial);
+        let mut synced = self.unmake(pid, world, meshes, serial);
         let Some(record) = record else {
             return synced;
         };
@@ -602,7 +610,7 @@ impl WorldSync {
     }
 
     /// Takes away what a placement's record made.
-    fn unmake(&mut self, pid: Pid, world: &mut World, serial: u64) -> Synced {
+    fn unmake(&mut self, pid: Pid, world: &mut World, meshes: &mut Meshes, serial: u64) -> Synced {
         let Some(h) = self.held.remove(&pid) else {
             return Synced::default();
         };
@@ -627,6 +635,10 @@ impl WorldSync {
                 for o in objects {
                     world.remove(o, serial);
                 }
+                // Its model's last instance: the model leaves the World (W-68).
+                if let Some((id, _)) = source_of(&h.content) {
+                    self.leave_if_unused(&id, world, meshes, serial);
+                }
                 Synced { terrain: false, statics: true }
             }
             Made::Splats { object } => {
@@ -634,6 +646,32 @@ impl WorldSync {
                 Synced::default()
             }
         }
+    }
+}
+
+impl WorldSync {
+    /// A model no placement shows any more leaves the World (W-68): its meshes are released at frame
+    /// `serial` (their ranges reused once it has completed), its material rows' slots go back to the
+    /// free list, reset to the default, and its asset is no longer held here.
+    fn leave_if_unused(&mut self, id: &str, world: &mut World, meshes: &mut Meshes, serial: u64) {
+        if self.held.values().any(|h| matches!(h.made, Made::Model { .. }) && source_of(&h.content).is_some_and(|(s, _)| s == id)) {
+            return;
+        }
+        let Some((_, entered)) = self.entered.remove(id) else {
+            return;
+        };
+        for m in entered.meshes {
+            meshes.remove(m, serial);
+        }
+        for slot in entered.materials {
+            world.set_material(slot, Material::default());
+            self.free_materials.push(slot);
+        }
+    }
+
+    /// The models in the World (entered and shared by their instances), by asset id.
+    pub fn models_entered(&self) -> usize {
+        self.entered.len()
     }
 }
 
@@ -776,6 +814,36 @@ mod tests {
         assert_eq!(world.objects().count(), before + 1);
         // Its BVH is in the colliders, under its pose.
         assert_eq!(sync.colliders(&world, &meshes, 7).version, 7);
+    }
+
+    /// W-68: the last instance of a model takes the model out of the World — its meshes once the
+    /// frame that removed it has completed, its material slots at once, for the next to reuse.
+    #[test]
+    fn a_models_last_instance_takes_its_meshes_and_materials_with_it() {
+        let mut world = World::new();
+        let mut meshes = Meshes::default();
+        let (mut sync, _) = WorldSync::install(&records(), &mut world, &mut meshes, resolve);
+        sync.take_wanted();
+        let (meshes_before, materials_before) = (meshes.len(), world.material_slots());
+        sync.model_ready(ASSET, box_model(), &mut world, &mut meshes);
+        let second = RecordChange::Spatial { placement: pid(41), content: Content::Model { source: ASSET.into() }, record: Some(Spatial::Instance(InstanceSpec::default())) };
+        sync.apply(&second, &mut world, &mut meshes, 0, resolve);
+        assert_eq!((meshes.len(), world.material_slots(), sync.models_entered()), (meshes_before + 1, materials_before + 1, 1));
+        // One instance goes: the model stays for the other.
+        sync.apply(&RecordChange::Spatial { placement: pid(40), content: Content::Model { source: ASSET.into() }, record: None }, &mut world, &mut meshes, 5, resolve);
+        assert_eq!((meshes.len(), sync.models_entered()), (meshes_before + 1, 1));
+        // The last one goes at frame 6: the mesh is released once frame 6 has completed.
+        sync.apply(&RecordChange::Spatial { placement: pid(41), content: Content::Model { source: ASSET.into() }, record: None }, &mut world, &mut meshes, 6, resolve);
+        assert_eq!(sync.models_entered(), 0);
+        meshes.frames_completed(5);
+        assert_eq!(meshes.len(), meshes_before + 1, "frame 6 may still draw it");
+        meshes.frames_completed(6);
+        assert_eq!(meshes.len(), meshes_before);
+        // The model lands again: its material row takes the freed slot, not a new one.
+        sync.apply(&second, &mut world, &mut meshes, 7, resolve);
+        assert_eq!(sync.take_wanted().len(), 1, "asked for again");
+        sync.model_ready(ASSET, box_model(), &mut world, &mut meshes);
+        assert_eq!((world.material_slots(), sync.models_entered()), (materials_before + 1, 1));
     }
 
     #[test]

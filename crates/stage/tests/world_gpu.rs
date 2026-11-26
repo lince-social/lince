@@ -309,3 +309,129 @@ fn a_records_world_grows_its_buffers_as_its_models_land() {
     assert_eq!(report.counters.frames_skipped, 0, "no frame failed ({after:?})");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A binary Gaussian PLY of `n` opaque red splats in a 10 m × 10 m block 1 m deep (Y up, as the
+/// product's files), degree-0 colour.
+fn red_block_ply(path: &std::path::Path, n: usize) {
+    let mut out = format!("ply\nformat binary_little_endian 1.0\nelement vertex {n}\n").into_bytes();
+    for p in ["x", "y", "z", "rot_0", "rot_1", "rot_2", "rot_3", "scale_0", "scale_1", "scale_2", "opacity", "f_dc_0", "f_dc_1", "f_dc_2"] {
+        out.extend_from_slice(format!("property float {p}\n").as_bytes());
+    }
+    out.extend_from_slice(b"end_header\n");
+    let mut seed = 0x2545_F491_4F6C_DD1Du64;
+    let mut rnd = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed >> 11) as f32 / (1u64 << 53) as f32
+    };
+    // Colour 0.5 + C0 · f_dc: red is (1.77, −1.77, −1.77); scales are log metres; opacity a logit.
+    let (on, off) = (0.5 / 0.282_095, -0.5 / 0.282_095);
+    for _ in 0..n {
+        let s = (0.08 + 0.04 * rnd()).ln();
+        for x in [rnd() * 10.0 - 5.0, rnd(), rnd() * 10.0 - 5.0, 1.0, 0.0, 0.0, 0.0, s, s, s, 5.0, on, off, off] {
+            out.extend_from_slice(&x.to_le_bytes());
+        }
+    }
+    std::fs::write(path, out).unwrap();
+}
+
+/// This process's GPU memory as the kernel's DRM driver counts it (`drm-total-*` of its render
+/// nodes, KiB); `None` without one (lavapipe).
+fn drm_total_kib() -> Option<u64> {
+    let mut total = None;
+    for fd in std::fs::read_dir("/proc/self/fd").ok()?.flatten() {
+        if !std::fs::read_link(fd.path()).is_ok_and(|t| t.starts_with("/dev/dri")) {
+            continue;
+        }
+        let info = std::fs::read_to_string(format!("/proc/self/fdinfo/{}", fd.file_name().to_string_lossy())).unwrap_or_default();
+        for line in info.lines().filter(|l| l.starts_with("drm-total-") && !l.contains("stolen")) {
+            let kib: u64 = line.split_whitespace().nth(1).and_then(|v| v.parse().ok()).unwrap_or(0);
+            *total.get_or_insert(0) += kib;
+        }
+    }
+    total
+}
+
+/// A cloud whose record goes gives its GPU memory back at once, not with its World (DW-13): its
+/// arena, colour stream and chunk table and the view's order buffer retire past their frames and
+/// are dropped, the splats leave the picture, and no frame fails.
+#[test]
+fn a_removed_cloud_gives_its_gpu_memory_back() {
+    use lince_scene::{Content, InstanceSpec, Lighting, Pid, Spatial};
+    use lince_stage::shell::placements::{Authority, Pose as RowPose};
+    use lince_stage::stage::proto::StageCtl;
+    use lince_stage::stage::spatial::{WorldCtl, WorldProbe};
+    use lince_world::records::{RecordChange, WorkspaceRecords};
+    const CLOUD: &str = "0123456789abcdef0123456789abcde2";
+    let dir = std::env::temp_dir().join(format!("lince-world-gpu-release-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join(CLOUD)).unwrap();
+    red_block_ply(&dir.join(CLOUD).join("source.ply"), 100_000);
+    let assets = dir.clone();
+    let cam = Camera::from_yaw_pitch(DVec3::new(0.0, 0.0, 3000.0), 0.0, -std::f32::consts::FRAC_PI_2, 1.05, 0.5, W as f32 / H as f32);
+    let (stage_ends, content, _dynamics) = lince_wire::channels().unwrap();
+    std::mem::forget(content);
+    let outputs = vec![HeadlessOutput { name: "release".into(), width: W, height: H, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 }];
+    let started = spawn_headless(outputs, StageConfig::default(), stage_ends, move |s| {
+        let ws = s.add_workspace();
+        let view = s.add_view(0, ws);
+        let row = s.add_item(ws, RowPose { pos: [0.0, 0.0, 0.0], rot: [0.0, 0.0, 0.0, 1.0], scale: 1.0 }, [1.0, 1.0, 0.0], 0, Authority::Authored).expect("row");
+        s.set_item_pid(row, Pid(1));
+        let records = WorkspaceRecords { lighting: Lighting::default(), materials: Vec::new(), records: vec![(Pid(1), Content::Splat { source: CLOUD.into() }, Spatial::Instance(InstanceSpec::default()))], slab_materials: Vec::new(), assets };
+        let world = s.world_install(ws, records);
+        s.set_spatial(view, world, cam);
+        (world, ws)
+    });
+    let (mut stage, _grants, (world, ws)) = match started {
+        Ok(v) => v,
+        Err(e) if e.contains("Vulkan") => {
+            eprintln!("skipped: no suitable Vulkan device ({e})");
+            return;
+        }
+        Err(e) => panic!("{e}"),
+    };
+    let probe = |stage: &mut lince_stage::proof::device::DeviceStage| -> WorldProbe {
+        let (tx, rx) = std::sync::mpsc::channel();
+        stage.send(StageCtl::World(WorldCtl::Probe { world, reply: tx }));
+        rx.recv_timeout(Duration::from_secs(5)).expect("probe")
+    };
+    let until = |stage: &mut lince_stage::proof::device::DeviceStage, what: &str, cond: &dyn Fn(&WorldProbe) -> bool| -> WorldProbe {
+        let deadline = std::time::Instant::now() + Duration::from_secs(120);
+        loop {
+            let p = probe(stage);
+            if cond(&p) {
+                return p;
+            }
+            assert!(std::time::Instant::now() < deadline, "{what}: {p:?}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    let landed = until(&mut stage, "the cloud lands", &|p| p.clouds == 1 && p.imports_pending == 0);
+    if landed.splat_frames == 1 && std::env::var("LINCE_STAGE_SPLATS").is_ok_and(|v| v == "off") {
+        eprintln!("skipped: LINCE_STAGE_SPLATS=off");
+        return;
+    }
+    assert!(stage.settle(Duration::from_millis(250), Duration::from_secs(60)), "comes to rest");
+    let with = until(&mut stage, "the old buffers dropped", &|p| p.retired == 0);
+    let drm_with = drm_total_kib();
+    let img = stage.snapshot(0).unwrap();
+    let centre = px(&img, W / 2, H / 2);
+    assert!(centre[0] > 150 && centre[1] < 80, "the cloud at the view's centre: {centre:?}");
+    // The record goes.
+    let change = RecordChange::Spatial { placement: Pid(1), content: Content::Splat { source: CLOUD.into() }, record: None };
+    stage.send(StageCtl::World(WorldCtl::Change { workspace: ws, change: Box::new(change) }));
+    let gone = until(&mut stage, "the cloud released", &|p| p.clouds == 0);
+    assert!(stage.settle(Duration::from_millis(250), Duration::from_secs(30)), "comes to rest again");
+    let without = until(&mut stage, "the cloud's buffers dropped", &|p| p.retired == 0);
+    let drm_without = drm_total_kib();
+    let freed = with.gpu_bytes - without.gpu_bytes;
+    eprintln!("a cloud of 100,000 splats: the world's GPU bytes {} → {} (freed {freed}); the process's drm-total {drm_with:?} → {drm_without:?} KiB; assets {} → {} ({} → {} bytes)", with.gpu_bytes, without.gpu_bytes, with.assets, without.assets, with.asset_bytes, without.asset_bytes);
+    assert!(freed >= 100_000 * 16, "the arena alone is 1.6 MB: {with:?} → {without:?}");
+    assert_eq!((gone.assets, without.asset_bytes), (0, 0), "the file dropped");
+    let img = stage.snapshot(0).unwrap();
+    let centre = px(&img, W / 2, H / 2);
+    assert!(centre[0] < 100, "the splats left the picture: {centre:?}");
+    let report = stage.stop().unwrap();
+    assert_eq!(report.counters.frames_skipped, 0);
+    let _ = std::fs::remove_dir_all(&dir);
+}

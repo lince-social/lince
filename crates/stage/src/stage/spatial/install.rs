@@ -78,6 +78,9 @@ pub struct WorldProbe {
     pub gpu_bytes: u64,
     /// GPU objects retired across the Stage and not yet dropped.
     pub retired: usize,
+    /// Imported assets the Stage holds (shared by every world), and the bytes of their data.
+    pub assets: usize,
+    pub asset_bytes: u64,
 }
 
 /// Per row of the placement table, for a world built from records: what its slab was made from.
@@ -174,6 +177,22 @@ pub(crate) struct Assets {
 impl Assets {
     pub(crate) fn has_mail(&self) -> bool {
         self.worker.as_ref().is_some_and(|w| !w.rx.is_empty())
+    }
+
+    /// Imported clouds and models nothing holds any more — no world's cloud, no world's model, no
+    /// job — are dropped (DW-13): one asked for again is imported again. How many went.
+    pub(crate) fn release_unused(&mut self) -> usize {
+        let before = self.models.len() + self.clouds.len();
+        self.models.retain(|_, m| Arc::strong_count(m) > 1);
+        self.clouds.retain(|_, c| Arc::strong_count(c) > 1);
+        before - self.models.len() - self.clouds.len()
+    }
+
+    /// Imported assets held, and the bytes of their data (a cloud's file, a model's meshes).
+    fn held(&self) -> (usize, u64) {
+        let models: u64 = self.models.values().map(|m| m.meshes.iter().map(|x| x.data.vertices.len() as u64 * 28 + x.data.indices.len() as u64 * 4).sum::<u64>()).sum();
+        let clouds: u64 = self.clouds.values().map(|c| c.bytes().len() as u64).sum();
+        (self.models.len() + self.clouds.len(), models + clouds)
     }
 }
 
@@ -319,6 +338,9 @@ impl<H: Host> Stage<H> {
         }
         self.request_imports(k);
         self.damage_world(k);
+        // A cloud or a model the change took away gives its memory back now (DW-13).
+        self.release_gone_clouds(k);
+        self.spatial.assets.release_unused();
     }
 
     /// Removes the World of a spatial workspace (purged, or no longer spatial): its index stays
@@ -353,7 +375,7 @@ impl<H: Host> Stage<H> {
             collider_boxes: c.map_or(0, |c| c.boxes.len()),
             collider_meshes: c.map_or(0, |c| c.meshes.len()),
             imports_pending: self.spatial.assets.importing.len(),
-            clouds: scene.clouds.len(),
+            clouds: scene.clouds.iter().filter(|c| !c.gone).count(),
             install_ns: scene.records.as_ref().map_or(0, |r| r.install_ns),
             frame_ns: scene.records.as_ref().map_or(0, |r| r.frame_ns),
             frame_ns_max: scene.records.as_ref().map_or(0, |r| r.frame_ns_max),
@@ -361,6 +383,8 @@ impl<H: Host> Stage<H> {
             grows: scene.grows,
             gpu_bytes: self.spatial.world_gpu_bytes(world),
             retired: self.spatial.retired_count(),
+            assets: self.spatial.assets.held().0,
+            asset_bytes: self.spatial.assets.held().1,
         })
     }
 
@@ -450,7 +474,7 @@ impl<H: Host> Stage<H> {
     }
 
     /// Every output showing world `k` composes again.
-    fn damage_world(&mut self, k: usize) {
+    pub(super) fn damage_world(&mut self, k: usize) {
         let views: Vec<u32> = self.spatial.views.iter().filter(|s| s.world == k).map(|s| s.view).collect();
         for v in views {
             if let Some(o) = self.shell.views.get(v as usize).map(|v| v.output as usize) {

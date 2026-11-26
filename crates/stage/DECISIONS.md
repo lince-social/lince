@@ -3372,3 +3372,28 @@ The 3D workstream owns `src/stage/spatial.rs`, `src/gpu/world.rs` and the world'
     of 3,362 vertices, each landing past the buffers; the first still drawn after the second growth;
     no frame skipped; the old buffers dropped), on lavapipe with GPU-assisted validation, then on the
     GPU with the hang watcher (`crates/world/scripts/gpu-test.sh`).
+
+- **DW-13 — A removed cloud's memory goes when it goes, not with its World; imported assets go
+  when nothing holds them** (DW-9's interim; the World's W-68 does the same for models).
+  - **When.** Right after the `world_change` that took a cloud's frame object away (its record
+    cleared or replaced), and at every turn for any world (`release_gone_clouds`, before
+    `World::frames_completed` can hand the object's slot to another object). Until then a frame
+    already draws and sorts nothing of it.
+  - **What.** The cloud's arena, colour stream and chunk table, and every view's order buffer and
+    set for it, retire past the last submitted frame (dropped once it has completed, DW-12's turn);
+    the flat layers showing it go (prim, slot, images); its residency, chunk rows and its hold on
+    the imported file are dropped; its views' state is reset with the job generation kept, so a
+    result still on its way is refused. Its index stays, holding nothing (a released cloud is a
+    record of about 200 bytes), so no other cloud's index — which jobs, results, flat layers and
+    the Program name — moves; indices are not reused.
+  - **Assets.** The Stage's cache of imported clouds and models (shared by every World by asset id,
+    DW-9) drops an asset nothing else holds (`Assets::release_unused`, after each change and each
+    turn): a placement that asks for it again imports it again on the worker (the undo of a removal
+    costs that import, never a Stage frame).
+  - **Measured** (`world_gpu` `a_removed_cloud_gives_its_gpu_memory_back`, a 100,000-splat PLY,
+    debug build, 26 November): the world's GPU bytes 13.90 → 8.56 MB at removal (5.34 MB freed:
+    the arena, the chunk table, the colour stream, the view's order buffer); the imported file
+    2.72 MB → 0. On the GPU the process's `drm-total-system0` (i915 fdinfo) fell by 1.1 MiB at once
+    and stayed there a second later: the driver keeps the rest of the freed memory for its next
+    allocations, as far as the kernel shows. Tested on lavapipe with GPU-assisted validation and on
+    the GPU with the hang watcher; `spatial_records_null` `a_removed_cloud_and_model_give_their_memory_back`.

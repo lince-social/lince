@@ -351,3 +351,14 @@ The Stage-side decisions of this round are `DW-n` in `crates/stage/DECISIONS.md`
     Stage's worker, and handed back (`model_ready`, `cloud_frame`, `import_failed`).
   - **Colliders**: slabs as boxes, each model instance by its asset's BVH under its pose, the ground
     lifted by the field (W-53).
+
+## Round 4 (26 November): the 3D workstream
+
+- **W-68 — A model leaves the World with its last instance** (gap: W-67 entered a model's meshes and
+  material rows once per World and kept them for good). When a placement's record that made the
+  last instance of an asset goes, `WorldSync` removes the model's meshes at that frame (their ranges
+  reused once it has completed, `Meshes::frames_completed`) and gives its material rows' slots back
+  to the free list, reset to the default; the next model or material takes those slots first
+  (`ModelAsset::enter_with` takes each slot from the caller). The asset is then held by nothing in
+  the World, and the Stage's cache drops it (the Stage's DW-13). `Residency::default` is the empty
+  residency a released cloud keeps.

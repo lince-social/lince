@@ -42,7 +42,7 @@ use lince_world::splat::cut::{CutParams, DEFAULT_BUDGET, SortTrigger};
 use lince_world::splat::format::SplatCloud;
 use lince_world::splat::resident::Residency;
 use lince_world::splat::sort::SortScratch;
-use lince_world::world::{ObjectId, Pose, Serials, ViewParams, World};
+use lince_world::world::{ObjectId, ObjectKind, Pose, Serials, ViewParams, World};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -187,7 +187,8 @@ impl SpatialGovernor {
 /// A splat cloud of a world (C9.4): its file, its frame in the object table, which of its chunks
 /// and colour records are on the GPU, and the chunk table's rows as the GPU will hold them.
 pub(crate) struct CloudScene {
-    pub(crate) cloud: Arc<SplatCloud>,
+    /// Its file; `None` once released (DW-13).
+    pub(crate) cloud: Option<Arc<SplatCloud>>,
     pub(crate) object: ObjectId,
     pub(crate) residency: Residency,
     pub(crate) colour: Residency,
@@ -206,8 +207,27 @@ pub(crate) struct CloudScene {
     pub(crate) upload_frames: u64,
     colour_frames: u64,
     pub(crate) upload_bytes: u64,
-    /// Its frame object went (a record cleared, DW-9): nothing of it is drawn or sorted again.
+    /// Its frame object went (a record cleared, DW-9) and it was released (DW-13): nothing of it is
+    /// drawn, sorted or uploaded again, and it holds no memory beyond this record.
     gone: bool,
+}
+
+impl CloudScene {
+    /// Its frame object went (DW-13): its buffers retire past frame `serial`; its residency, chunk
+    /// rows and hold on the file go.
+    fn release(&mut self, serial: u64, retired: &mut Vec<(u64, Box<dyn std::any::Any>)>) {
+        if let Some(b) = self.gpu.take() {
+            retired.push((serial, Box::new(b)));
+        }
+        self.cloud = None;
+        self.residency = Residency::default();
+        self.colour = Residency::default();
+        self.rows = HashMap::new();
+        self.dirty = Vec::new();
+        self.planned = None;
+        (self.records, self.sh_records) = (0, 0);
+        self.gone = true;
+    }
 }
 
 /// What one spatial view does with one cloud of its world: the sort trigger, the job in flight,
@@ -384,7 +404,7 @@ impl WorldScene {
             Some(_) => {}
         }
         for c in &mut self.clouds {
-            if c.gpu.is_none() {
+            if c.gpu.is_none() && !c.gone {
                 c.gpu = SplatBuffers::new(gpu, c.records, c.sh_records)
                     .inspect_err(|e| {
                         if splat_log() {
@@ -679,7 +699,7 @@ impl<H: Host> Stage<H> {
         let sh_records = (cloud.sh_records().len() as u64).min(SH_ARENA_BYTES / 16);
         let residency = Residency::new(&cloud, records as u32, object.0);
         let colour = Residency::colour(&cloud, sh_records as u32, object.0);
-        scene.clouds.push(CloudScene { cloud, object, residency, colour, records, sh_records, rows: HashMap::new(), dirty: Vec::new(), gpu: None, planned: None, upload_frames: 0, upload_bytes: 0, colour_frames: 0, gone: false });
+        scene.clouds.push(CloudScene { cloud: Some(cloud), object, residency, colour, records, sh_records, rows: HashMap::new(), dirty: Vec::new(), gpu: None, planned: None, upload_frames: 0, upload_bytes: 0, colour_frames: 0, gone: false });
         let k = scene.clouds.len() - 1;
         self.ensure_splat_worker();
         Some(k)
@@ -1048,10 +1068,10 @@ impl<H: Host> Stage<H> {
         let mut colour_sum = 0u64;
         let mut any_order = false;
         for (c, (cloud, vc)) in scene.clouds.iter_mut().zip(sv.clouds.iter_mut()).enumerate() {
-            // A cloud whose frame object went (its record cleared, DW-9) draws and sorts nothing
-            // again, even once its object's slot is reused.
-            cloud.gone |= scene.world.get(cloud.object).is_none_or(|o| o.kind != lince_world::world::ObjectKind::Splats);
-            if cloud.gone {
+            // A cloud whose frame object went (its record cleared, DW-9) draws and sorts nothing;
+            // its memory goes at the end of the turn that removed it (DW-13), before its object's
+            // slot can be reused.
+            if cloud.gone || scene.world.get(cloud.object).is_none_or(|o| o.kind != ObjectKind::Splats) {
                 (vc.latest, vc.in_flight, vc.uploaded_n, vc.upload_pending) = (None, None, 0, None);
                 serial_sum += vc.latest_serial;
                 colour_sum += cloud.colour_frames;
@@ -1070,12 +1090,13 @@ impl<H: Host> Stage<H> {
                 && let Some(w) = worker.as_ref()
                 && let Some(tx) = w.tx.as_ref()
                 && let Some(pose) = scene.world.get(cloud.object).map(|o| o.pose)
+                && let Some(data) = cloud.cloud.clone()
             {
-                let n_chunks = cloud.cloud.header.n_chunks as usize;
+                let n_chunks = data.header.n_chunks as usize;
                 let slots: Vec<u32> = (0..n_chunks as u32).map(|i| cloud.residency.slot(i).unwrap_or(NO_SLOT)).collect();
                 let params = CutParams::new(cam, target.height() as f32, DEFAULT_BUDGET, tier);
                 vc.generation += 1;
-                let job = SplatJob { view: vi, world: world_i, cloud: c, generation: vc.generation, data: cloud.cloud.clone(), pose, kind: JobKind::Cut(params), slots };
+                let job = SplatJob { view: vi, world: world_i, cloud: c, generation: vc.generation, data, pose, kind: JobKind::Cut(params), slots };
                 if tx.send(WorkerJob::Splat(job)).is_ok() {
                     vc.in_flight = Some(vc.generation);
                     let dist = vc.latest.as_ref().map_or_else(|| (pose.pos - cam.pos).length() as f32, |f| f.depth_ref);
@@ -1142,8 +1163,12 @@ impl<H: Host> Stage<H> {
     /// settled; the object slots and mesh ranges that completed frames freed made reusable; and
     /// the GPU objects no frame can read any more dropped (a flat view's, a removed world's).
     fn spatial_turn(&mut self) {
+        // Clouds whose objects went, before their objects' slots can be reused (DW-13).
+        for k in 0..self.spatial.worlds.len() {
+            self.release_gone_clouds(k);
+        }
         let (submitted, completed) = (self.serial, self.last_completed);
-        let Spatial { worlds, retired, .. } = &mut self.spatial;
+        let Spatial { worlds, retired, assets, .. } = &mut self.spatial;
         for scene in worlds.iter_mut() {
             if let Some((f, old)) = scene.settle_growth(submitted) {
                 retired.push((f, Box::new(old)));
@@ -1152,6 +1177,50 @@ impl<H: Host> Stage<H> {
             scene.meshes.frames_completed(completed);
         }
         retired.retain(|(s, _)| *s > completed);
+        // Imported files and models nothing holds any more (DW-13).
+        assets.release_unused();
+    }
+
+    /// Clouds of world `k` whose frame object went (their record cleared or replaced, DW-13): their
+    /// memory goes now, not with the World. The cloud's buffers and each view's order buffer for it
+    /// retire past the last submitted frame, the flat layers showing it go, its residency, chunk
+    /// rows and hold on the imported file are dropped (the file itself once nothing holds it,
+    /// `Assets::release_unused`). Its index stays, holding nothing, so no other cloud's index moves.
+    /// Whether any went.
+    pub(super) fn release_gone_clouds(&mut self, k: usize) -> bool {
+        let serial = self.serial;
+        let Spatial { worlds, views, retired, flat, .. } = &mut self.spatial;
+        let Some(scene) = worlds.get_mut(k) else {
+            return false;
+        };
+        let mut gone = Vec::new();
+        for (c, cloud) in scene.clouds.iter_mut().enumerate() {
+            if !cloud.gone && scene.world.get(cloud.object).is_none_or(|o| o.kind != ObjectKind::Splats) {
+                cloud.release(serial, retired);
+                gone.push(c);
+            }
+        }
+        if gone.is_empty() {
+            return false;
+        }
+        for sv in views.iter_mut().filter(|v| v.world == k) {
+            for &c in &gone {
+                if let Some(vc) = sv.clouds.get_mut(c) {
+                    if let Some(d) = vc.gpu.take() {
+                        retired.push((serial, Box::new(d)));
+                    }
+                    // Its jobs' results are refused (no job in flight); the generation goes on.
+                    let generation = vc.generation;
+                    *vc = ViewCloud { generation, ..ViewCloud::default() };
+                }
+            }
+        }
+        let layers: Vec<usize> = flat.iter().enumerate().filter(|(_, f)| f.world == k && gone.contains(&f.cloud)).map(|(i, _)| i).collect();
+        for li in layers.into_iter().rev() {
+            self.remove_flat_layer(li);
+        }
+        self.damage_world(k);
+        true
     }
 
     /// What frames recorded for spatial view `k` holds only if they were submitted: frames up to
@@ -1619,7 +1688,9 @@ fn upload_cloud(enc: &mut crate::gpu::FrameEncoder<'_>, cloud: &mut CloudScene, 
     for c in cloud.residency.take_evicted() {
         cloud.colour.forget(c, frame);
     }
-    let data = cloud.cloud.clone();
+    let Some(data) = cloud.cloud.clone() else {
+        return Ok(left);
+    };
     let ups = cloud.residency.plan(&data, left as usize, frame, KEEP_FRAMES);
     for up in ups {
         let bytes = &data.bytes()[up.src.clone()];

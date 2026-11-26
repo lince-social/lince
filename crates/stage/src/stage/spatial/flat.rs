@@ -218,8 +218,11 @@ impl<H: Host> Stage<H> {
                 gone.push(li);
                 continue;
             };
+            let Some(data) = cloud.cloud.clone() else {
+                continue;
+            };
             // The footprint: the root chunk's sphere (it bounds every splat's quad), on the canvas.
-            let root = cloud.cloud.chunk(cloud.cloud.root());
+            let root = data.chunk(data.root());
             let (c, r) = (pose.apply(root.centre()), (root.radius * pose.scale.abs().max_element()) as f64);
             let foot = [c.x - r, c.y - r, c.x + r, c.y + r];
             // The row's box covers the footprint about the row's centre.
@@ -252,10 +255,10 @@ impl<H: Host> Stage<H> {
             let Some(tx) = worker.as_ref().and_then(|w| w.tx.as_ref()) else {
                 continue;
             };
-            let n_chunks = cloud.cloud.header.n_chunks as usize;
+            let n_chunks = data.header.n_chunks as usize;
             let slots: Vec<u32> = (0..n_chunks as u32).map(|i| cloud.residency.slot(i).unwrap_or(NO_SLOT)).collect();
             layer.generation += 1;
-            let job = SplatJob { view: vi, world: layer.world, cloud: layer.cloud, generation: layer.generation, data: cloud.cloud.clone(), pose, kind: JobKind::Flat { region: reg, size, scale }, slots };
+            let job = SplatJob { view: vi, world: layer.world, cloud: layer.cloud, generation: layer.generation, data, pose, kind: JobKind::Flat { region: reg, size, scale }, slots };
             if tx.send(super::WorkerJob::Splat(job)).is_ok() {
                 layer.in_flight = Some(layer.generation);
                 layer.refine = false;
@@ -342,7 +345,7 @@ impl<H: Host> Stage<H> {
 
     /// Removes flat layer `li` (its cloud went): its prim, slot and images retire past the frames
     /// that may read them, and its row draws as itself again.
-    fn remove_flat_layer(&mut self, li: usize) {
+    pub(super) fn remove_flat_layer(&mut self, li: usize) {
         if li >= self.spatial.flat.len() {
             return;
         }

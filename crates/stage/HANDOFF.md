@@ -691,8 +691,10 @@ path), and a snapshot build of the same commit writes the same path.
 
 ## The 3D workstream (`world`, from 26 November)
 
-**Paths:** `src/stage/spatial.rs`, `src/gpu/world.rs`, `tests/world_gpu.rs`, and the world's shaders
-(`crates/world/shaders`). The rest of the Stage's GPU code is render's; edits there are exact and
+**Paths:** `src/stage/spatial.rs` and `src/stage/spatial/` (`camera.rs` the controller, `pick.rs`
+picking, `install.rs` records Worlds, `flat.rs` flat clouds), `src/gpu/world.rs` and `src/gpu/world/`,
+`src/proof/flat_splats.rs`, `src/proof/h2_fly.rs`, `tests/world_gpu.rs`, `tests/spatial_*`, and the
+world's shaders (`crates/world/shaders`). The rest of the Stage's GPU code is render's; edits there are exact and
 agreed through main (`07` §2). Decisions DW-1… in [`DECISIONS.md`](DECISIONS.md); the World crate's
 own state and its next steps are in `crates/world/HANDOFF.md`.
 
@@ -701,6 +703,10 @@ own state and its next steps are in `crates/world/HANDOFF.md`.
 with, outside any pass); `stage/compose.rs` OverBlit after the faces in the spatial branch;
 `stage/mod.rs` `has_mail` and `on_mail` hear the splat worker; `proof/h2.rs` gives the Stage the
 fixture's cloud (`add_splats`); `proof/scenarios.rs` `h2` builds the design's 1.5 M-splat cloud.
+**Round 5 (main's one-offs):** shell's `stage/input.rs` — `follow_row` gives a spatial view to the
+controller's dock (2e992506), `hit_with` sends a spatial view to the 3D pick and `hit_content` is
+the per-content dispatch extracted from `hit_in_view` (53a69fa3); render's `proof/mod.rs` and
+`proof/scenarios.rs` — the `h2-fly` module line and dispatch arm (2e992506).
 
 ### What is built
 
@@ -723,6 +729,10 @@ fixture's cloud (`add_splats`); `proof/scenarios.rs` `h2` builds the design's 1.
 | The loading frames' static work off the Stage thread: colliders' arcs made on the workers and seeded into `StaticSet`, a sync that validates only new or changed shapes, a mesh arena that never reallocates | `stage/spatial.rs`, `install.rs`; render's `scene/statics.rs` (agreed); World `mesh.rs` (`Arena`), `model.rs`, `terrain.rs` | built; statics unit tests, null suites; DW-15 |
 | Physics stands on every tile the field reaches whatever the views look at (heights-only jobs, `StaticSet::use_tiles`); model colliders at a physics detail level (2 units) | `install.rs`, `spatial.rs`; render's `scene/statics.rs` (agreed); World `terrain.rs`, `mesh.rs` | built; `spatial_records_null`; DW-16 (Dynamics' asks) |
 | The ground-hole window (binding 6): the plane gives way where a terrain tile is the ground, so terrain below the canvas plane shows | `stage/spatial.rs`, `install.rs` | built; `world_gpu` (a card in a valley below the plane) on lavapipe and the GPU; DW-17 |
+| The camera's controller on shell's DS-68 input: fly 400 u/s, turn 1.5 rad/s, look 0.005 rad/logical px, pitch ±1.5, dt to the frame's presentation (≤ 50 ms); the 8-unit sphere slides on the World's colliders in normal mode (push-out → last clear → C9.6's 32 candidates → edit mode with the product's message, once); no flight while a model imports; the wheel dollies; a focus that follows docks the camera in front of the face (and the output rests after it) | `stage/spatial/camera.rs`; shell's `follow_row` (one-off) | built (2e992506, 53a69fa3); unit tests, `spatial_camera_null`; `h2-fly` measured below; DW-18 |
+| Picking in 3D: the camera's ray, the nearest face seen from the front that takes the point (shell's per-content dispatch), unless static geometry is nearer; a model selects its placement; else the background under the ray | `stage/spatial/pick.rs`; shell's `hit_with`/`hit_content` (one-off) | built (53a69fa3); unit tests, `spatial_pick_null`; measured below; DW-19 |
+| A records World's buffers sized once from its records (every tile the field reaches, the stitched index sets); a growth makes again only the buffers that must grow | `stage/spatial.rs`, `install.rs`, `gpu/world.rs` | built (b18792c5, 3d802eaa); `world_gpu` growth and heavy room on lavapipe and the GPU; DW-20 |
+| The governor's rates calibrated on this GPU by a fit of flight frames (`LINCE_STAGE_GOVERNOR_LOG=1`, `fit-governor.py`) | `stage/spatial.rs`; `crates/world/scripts/fit-governor.py` | built (3d802eaa, 42cb2820); DW-10 remeasured below; DW-21 |
 
 ### Building, testing, measuring
 
@@ -730,6 +740,14 @@ As render's section, in `target/next-world` with `world` as the workstream:
 `test -p lince-stage --lib --test spatial_null`, `test -p lince-world`, `clippy -p lince-stage -p
 lince-world --all-targets`; the GPU tests (`--test world_gpu --test spatial_gpu --no-run`, then
 `crates/stage/scripts/lavapipe.sh test <binary>` under `tools/run-guarded.sh world`).
+Round 5's holds, each from the repository root inside the development shell with binaries from
+clean snapshots (`crates/world/scripts/snapshot.sh <rev> <name> <cargo args>`, which refuses below
+40 GB free): `measure-h2.sh <out> "h2-fly@fly:"` (the controller; `SECONDS_PACED` the flight),
+`measure-pick.sh <out>` (a pick's cost, null host), `measure-landing.sh <out>` (the heavy room on
+the GPU and the pick), `measure-calibration.sh <out>` (the room, then two flights with the governor's
+terms), then `python3 crates/world/scripts/fit-governor.py <out>/cal-*-records.json`. Switches:
+`LINCE_STAGE_WORLD_LOG=1` (buffers made or grown, clouds' buffers, model landings, with the time),
+`LINCE_STAGE_GOVERNOR_LOG=1` (the governor's terms per frame; `h2-fly --records` writes them).
 `LINCE_STAGE_SPLATS=off` and `LINCE_STAGE_SHADOWS=off` leave splats or shadows out;
 `LINCE_STAGE_SPLAT_LOG=1` reports each splat result and the residency's fill on standard error.
 H2 under the lock: `bash crates/world/scripts/measure-h2.sh <out dir> "<name>:<environment>" …`
@@ -859,20 +877,33 @@ frame that carried the tiles' and indices' uploads (3.0 MB, inside one frame's 4
 2.1–2.6 ms; 4 frames in the whole 10 s (nothing moves: no work at rest), none late, none skipped.
 No upload needs spreading over frames at this size; a heavier room (the bench's) is the next check.
 
+**Round 5 (the 3D workstream's fifth agent, 26 November evening).** Binaries from clean snapshots,
+lavapipe with validation and GPU-assisted validation first (only naga's expected VUID), every GPU run
+with the hang watcher (no hang); results in `target/next-world/measure/`:
+
+| | Figure | Conditions |
+| --- | --- | --- |
+| H2 flown by input (`h2-fly`: `W` held and the turn keys steering along the course, collision on; 40 s) | 99.58 % on time [99.42–99.62], late 5 [4–7], longest run 1; GPU p50 4.2–4.7, p99 10.2–10.6 ms; the controller 9.3 µs a frame [9.25–9.44], p99 20–22 µs | 2e992506, 3 runs, 16:13–16:17, load 9.8 (capped builds), `h2-fly-1126/` |
+| Looking around the grove (a drag sweeping ±1.5 rad at up to 3.8 rad/s; 20 s) | 99.25 % [99.17–99.75], late 4 [1–5], run 1; the controller 3.2 µs, p99 6.7–7.9 µs; the splat worker 6.9–8.8 % of a core | same |
+| A pick (null host, release, hover picks paced 3 ms apart) | H2 mean 19.9–24.2 µs (longest 75–116); a dense room of 1,000 cards with slabs, all in view, 92.9–98.6 µs (longest 209–248) before W-73's box tree | 83e0e484, 3 runs, `landing-1126/` |
+| The heavy room landing (the bench's contents installed while the camera circles, 1920 × 1080 at 60 Hz) | before DW-20: 2–5 late a load (the first frame, the submits after the 23 MB and 45 MB growths, GPU spikes), 6 growths; after: 1–2 (the first frame, submit 9.6–10.3 ms; a GPU spike), 1 growth (indices), imports land 0.54–0.58 s after the install | 3 runs each, `landing-1126b/`, `landing-dw20-1126/`, `calibration-1126/` |
+| The governor's fit (DW-21) | per-tier means within 5 % (2.3–4.6 ms copies-and-world); R² 0.26 | 6,505 flight frames, `calibration-1126/` |
+| H2 with the calibrated rates, DW-10 off / on | 99.83 % [99.71–99.89], late 3 / 99.71 % [99.63–99.71], late 5; never two late in a row | 42cb2820, 3 runs each, `dw10-rates-1126/` |
+
 ### Next steps, in order
 
-1. The room's first frames with the bench's heavier contents on the GPU (a 97,682-triangle model
-   and a 300,000-splat cloud: the model's landing still copies about 3.6 MB into the arena on the
-   Stage thread, 1.7 ms; spread it, or enter meshes in parts, if a frame goes late).
-2. Calibrate the governor on this GPU (DW-10's follow-up): U10 for a depth-only shadow pass and U11's
-   splat rates, from a fit of per-frame terms against the frame's world time or per-pass timestamps
-   (an agreed edit of render's `gpu/frame.rs`; render is a9e1a81e5f6bb863f); then remeasure DW-10
-   against off (off is the default; `LINCE_STAGE_SHADOWS_IN_CHOOSE=on`).
-3. Camera input with collision (hooks in shell's `input.rs` and `route_key`: send main the exact lines
-   for a one-off), then picking in 3D through the Stage's hit path.
+1. A 3D workspace's first frame: its fresh GPU memory's binding (about 10 ms of submit with the
+   heavy room's terrain, DW-20) — made resident off the Stage thread by render's allocator (asked of
+   main); until then one late frame when such a workspace appears.
+2. The GPU spikes that stay (13–17 ms world frames the terms do not predict, DW-21's R² 0.26):
+   find what they are (other clients of the GPU, its clock) before any model change.
+3. A model's entry into the arena from the imports worker (2.0–3.2 ms a landing on the Stage
+   thread), and tiles' vertices moved instead of copied.
 4. A records World's clouds in its workspace's flat views (`show_splats_flat` with the cloud's row).
-5. F5 effects (user shaders as bounded slices, `05g` §16). The ground-hole window is done (DW-17).
-6. Remeasure DW-8 when the pan's low-clock pairs recur.
+5. F5 effects (user shaders as bounded slices, `05g` §16).
+6. Two views of one World: shadow maps and the hole window per view (DW-2, DW-17).
+7. C9.6 at the end of edit mode (the Stage tests the camera's sphere before leaving it; today the
+   next move does, DW-18); picking's gaps (DS-54's held poses in 3D, resize handles, DW-19).
 
 ### Known issues
 
@@ -881,6 +912,13 @@ No upload needs spreading over frames at this size; a heavier room (the bench's)
 - A flat view's refresh frames are full-damage frames (DW-3).
 - A rotated flat camera shows no cached image (DW-3).
 - A model's landing copies its meshes into the arena on the Stage thread (about 3.6 MB for a
-  100,000-triangle model with its detail chain); DW-15's arena removed the reallocation, not the copy.
+  100,000-triangle model with its detail chain: 2.0–3.2 ms); DW-15's arena removed the reallocation,
+  not the copy.
+- A 3D workspace's first frame binds its fresh GPU memory in its submit (9.6–10.3 ms with the heavy
+  room's terrain sized at once, DW-20).
+- The camera's fly keys go to a focused card that has the keyboard (DS-68): a follow started by Tab
+  is let go by a look drag (DW-18). Nothing in lince-next binds `command::CAMERA_*` yet (the Program's).
+- A blocked start reaches Content as `UiEvent::CommandRefused` with the product's text; the edit panel
+  shows refusals only for group commands today (Elements').
 - A released cloud keeps its index as an empty record (about 200 bytes) for as long as its World
   lives (DW-13).

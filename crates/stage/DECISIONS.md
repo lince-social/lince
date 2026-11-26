@@ -4190,3 +4190,57 @@ The 3D workstream owns `src/stage/spatial.rs`, `src/gpu/world.rs` and the world'
     front hides it, a press on a model focuses its placement); shell's eight null suites (input,
     select, held, hidden_poses, program_input, tab, cursor, elements) the same 60 passes before and
     after the extraction.
+
+- **DW-20 — A records World's buffers are sized once from what its records say it will hold, and
+  a growth makes again only the buffers that must grow** (DW-12's growth; the coordinator's ask
+  after the heavy room's figures).
+  - **Found** (world_gpu `measure_a_heavy_room_landing`: the room bench's contents installed while
+    the camera circles at 1920 × 1080 and 60 Hz, `LINCE_STAGE_WORLD_LOG=1`): the frames that went
+    late while the room loaded followed its growths — a submit of 6.3–7.4 ms and 8.6–11 ms of GPU
+    after the vertex buffer grew to 1.62 M vertices (45 MB, the old 23 MB copied), 2.7–4.0 ms after
+    the model's growth; six doublings a load. Making or growing the buffers took 74–116 µs of CPU:
+    the cost is the first submit that uses fresh memory (the kernel populates and binds it), in
+    proportion to its size.
+  - **Rule.** At its first frame a records World's buffers hold what its records say they will:
+    every tile its field reaches and not drawn yet (65 × 65 vertices and an object each), the
+    stitched index sets with the first tile (`terrain::STITCHED_INDICES_MAX`), an eighth more; a
+    model that lands past that grows them by a quarter of what they need. A growth makes again only
+    the buffers that must grow (`OldArrays` holds those alone; the others keep their memory and are
+    not copied). A world without records doubles as before.
+  - **Measured** (3 runs each, quiet holds, clean snapshots): before, 3–5 late frames a load (the
+    first frame, the growths' submits, GPU spikes) and 6 growths; after, 1–2: the world's first
+    frame (its submit 9.6–10.3 ms now binds the terrain's 38 MB at once) and an occasional GPU
+    spike; one growth (the model's indices, 5.5 MB), whose frame is no longer late.
+  - **Left:** a 3D workspace's first frame carries the binding of its fresh memory (about 10 ms
+    with this terrain): making large GPU memory resident off the Stage thread is render's
+    allocator's to do (proposed to main).
+
+- **DW-21 — The spatial governor's rates are calibrated on this GPU, by a fit of flight frames**
+  (C9.3: "every rate comes from the calibration step"; DW-10's follow-up).
+  - **How.** `LINCE_STAGE_GOVERNOR_LOG=1` keeps each spatial frame's terms at the tier it drew
+    (`FrameTerms`: triangles; lit fragments and taps; splats and their fragments at the `over`
+    scale; the shadow maps' caster triangles and texels) with its serial and measured time;
+    `h2-fly --records` writes them beside the frame records; `crates/world/scripts/fit-governor.py`
+    fits each flight frame's copies-and-world GPU time (`gpu_ns[0]`: uploads, copies, the shadow,
+    opaque and `over` passes) by least squares, every rate non-negative.
+  - **Fit** (6,505 flight frames of two `h2-fly` runs, 26 November 17:24–17:27, quiet,
+    `target/next-world/measure/calibration-1126/`): world triangles 22.9 ns (43,700 per ms; the
+    design's 150,000), lit fill 0.335 ns/px with four taps (3.0 Gpx/s; 0.5) and 0.134 with one
+    (7.5; 0.7), splats 20.1 ns (49,800 per ms; 125,000), splat fragments 0.115 ns (8.7 G/s; 2.5),
+    shadow casters 3.9 ns (depth only, a rate of their own), map texels 0.263 ns, a world frame's
+    fixed part 0.76 ms; the output pass's measured 0.87 ms at 1080p keeps U5's 0.4 ns/px. Per tier
+    the fitted means are within 5 % of the measured (2.3–4.6 ms), where the design's rates
+    overpredicted 1.4–2.6× before κ. R² 0.26: most of a frame's variance is spikes no term explains
+    (other clients of the GPU, its clock); the two runs' fits agree on the main rates (triangles
+    19–26 ns, 4-tap fill 0.32–0.36, splats 18–22, splat fragments 0.107–0.123, texels 0.22–0.23)
+    and scatter on the 1-tap fill, the casters and the constant.
+  - **Adopted** as this GPU's constants; κ corrects what drifts. A calibration per device at start
+    (or a running fit) is the gap left.
+  - **DW-10 remeasured with them** (H2's 58 s path, three runs each interleaved, 26 November 17:31–
+    17:39, quiet but for two capped builds in the idle slice, load 2.7, the GPU 8 % busy with other
+    clients; `target/next-world/bins/stage-proof-dw21` from a clean snapshot of 42cb2820;
+    `target/next-world/measure/dw10-rates-1126/`): maps after the choice (the default) 99.83 % on
+    time [99.71–99.89], late 3 [2–5]; in the choice 99.71 % [99.63–99.71], late 5 [5–6]; never two
+    late in a row, no frameless vblank, GPU p50 4.2–4.5 ms and p99 10.2–11.0 either way. With the
+    design's rates (10:17 the same day) it was 99.74 % and late 4 off, 99.60 % and late 6 on. The
+    late frames are GPU spikes neither model predicts: counting the maps in the choice stays off.

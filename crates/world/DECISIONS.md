@@ -403,3 +403,12 @@ The Stage-side decisions of this round are `DW-n` in `crates/stage/DECISIONS.md`
   sphere is known clear where the slide ends (its last correction found no contact), so the
   camera's next move may start there without a query. `WorldSync::models_pending`: a model of the
   records still being imported (the camera does not fly into what is not solid yet, `05g` §15).
+
+- **W-73 — A tree over the colliders' boxes** (the Stage's DW-19 measured a pick through a dense
+  room of 1,000 slabs at 93–99 µs, the camera's sphere queries scanning every box too). From 32
+  boxes a snapshot's queries go through a bounding volume tree over the boxes' axis-aligned bounds
+  (median splits on the longest axis of the centres, leaves of 4, a fixed stack: no allocation per
+  query), made once at the snapshot's first query (`BoxTreeCache`, a public field only so that
+  `Colliders { .., ..Default::default() }` builds); a smaller snapshot, or one changed after its tree
+  was made, scans as before. Tested against a scan: the same deepest contact and the same nearest
+  ray hit for 3,000 random spheres and rays among 2,000 rotated boxes.

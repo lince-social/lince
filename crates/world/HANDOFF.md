@@ -12,7 +12,9 @@ Design: `.agents/reports/interface-architecture/04c-rendering-core.md` C9 (with 
 (W-n). The crate-root docs in `src/lib.rs` say how the Stage drives each module.
 
 **Owner: the 3D workstream (`world`)**, from 26 November: `crates/world/**`, and in `crates/stage`
-`src/stage/spatial.rs`, `src/gpu/world.rs` and the spatial, splat and shadow shaders. The Stage's
+`src/stage/spatial.rs` and `src/stage/spatial/`, `src/gpu/world.rs` and `src/gpu/world/`,
+`src/proof/flat_splats.rs` and `src/proof/h2_fly.rs`, `tests/world_gpu.rs`, `tests/spatial_*`, and
+the spatial, splat and shadow shaders. The Stage's
 other GPU files (`compose.rs`, `gpu/frame.rs`, `gpu/mod.rs`, the pipelines, `present/**`, `proof/**`)
 are render's: any edit there is exact and agreed with render through `main` first. The Stage-side
 state of package F is also recorded in `crates/stage/HANDOFF.md` (render's section) and the Stage's
@@ -31,13 +33,14 @@ state of package F is also recorded in `crates/stage/HANDOFF.md` (render's secti
 | Shadow plans: light cameras, receiver matrices, caster lists, a map read where it was drawn | `shadow.rs` | built, tested (W-13, W-65); drawn by the Stage (DW-2), measured |
 | Terrain: effects, tiles by demand, stitched levels, ground holes | `terrain.rs` | built, tested (W-30…W-34) |
 | Splats: PLY and `.gcloud` import, octree with merged levels, 16-byte quantised splats, cut for a budget, radix sort, residency, flat height order | `splat/*`, `shaders/splat.wgsl` | built, tested, measured (W-40…W-49, W-63, W-64); drawn by the Stage in the `over` pass (DW-1), measured |
-| Camera collision: slide, push-out, clear spot, picking rays | `collide.rs` | built, tested (W-53); not yet used by the Stage's camera |
+| Camera collision: slide (and whether it ended clear), push-out, clear spot, picking rays that name the model they meet | `collide.rs` | built, tested (W-53, W-72); the Stage's camera controller (DW-18) and picking in 3D (DW-19) use it |
 | The H2 fixture and its 60 s fly-through | `fixture.rs` | built, tested (W-60…W-62) |
 | A workspace's World from the saved scene's J-24 records: conversions, `WorldSync` (one change at a time; slabs from the Stage's rows; imports asked once; colliders) | `records.rs` | built, tested (W-67); on the Stage (DW-9), measured |
 | A model leaves the World with its last instance (meshes released, material slots reused) | `records.rs`, `model.rs` (`enter_with`) | built, tested (W-68; the Stage's DW-13) |
 | A field change re-tiles only the tiles a changed effect reaches (`changed_tiles`, `Terrain::set_field`/`accepts`/`replace`) | `terrain.rs` | built, tested (W-69; the Stage's DW-14) |
 | The mesh arena never reallocates (`mesh::Arena`: chunks of doubling capacity); colliders' arcs made where meshes are made (`MeshData::collision_arcs` at a physics level, `Tile::heights` as an `Arc`, `terrain::tile_heights`) | `mesh.rs`, `model.rs`, `terrain.rs` | built, tested (the Stage's DW-15, DW-16) |
 | Unbuilt tiles culled by the most their effects can reach (`Terrain` bounds; `loose_bounds` for before-and-after) | `terrain.rs` | built, measured (W-71) |
+| Model colliders tagged with their placement's pid (`WorldSync::colliders`); `WorldSync::models_pending` (no flight into a model not yet solid); `terrain::STITCHED_INDICES_MAX` (a records World's buffers sized at once, the Stage's DW-20) | `collide.rs`, `records.rs`, `terrain.rs` | built, tested (W-72) |
 
 On the Stage (render's round 3, the 3D workstream's from 26 November): the opaque pass and the
 ground into the world layer, WorldBlit, faces in 3D through the spatial ubershader, the spatial
@@ -111,21 +114,20 @@ each). H2 on the Stage: `crates/stage/scripts/measure.sh <out dir> "h2full"` wit
 - **The Program** will save the typed scene fields (materials, lights, terrain effects, model and
   splat scale) in `crates/scene`; their field lists come from here (next steps).
 
-## Next steps, in order (the 3D workstream's queue, 26 November afternoon)
+## Next steps, in order (the 3D workstream's queue, 26 November evening)
 
-The Stage-side queue is in `crates/stage/HANDOFF.md` (3D section, "Next steps"): DW-15's quiet
-figures and the room's first frames on the GPU; the governor's calibration on this GPU; camera input
-with collision (`collide::Colliders`, `05g` §15); picking in 3D (`collide::ray`); a records World's
-clouds in flat views; F5 effects and the ground-hole window (binding 6, from `terrain::Terrain::holes`).
-Done this round: DW-10's default, DW-12 (growing buffers, freed slots reused), DW-13 with W-68
-(removed clouds and models give their memory back), DW-14 with W-69 (partial re-tiling), DW-15
-(static work off the Stage thread, the arena), DW-16 (physics' own tiles, model colliders at a
-physics level), W-71 (unbuilt tiles culled by what their effects reach: no rebuild loop at rest),
-DW-17 (the ground-hole window written: terrain below the canvas plane shows). Figures in
-`crates/stage/HANDOFF.md` (3D section, "Round 4").
+The Stage-side queue is in `crates/stage/HANDOFF.md` (3D section, "Next steps"). For this crate:
+a box BVH in `collide::Colliders` (a dense room of 1,000 slabs: a pick 93–99 µs, the camera's sphere
+queries linear in the boxes); a model's entry into the arena from its import worker (`Meshes::add`
+copies 3.6 MB on the Stage thread: 2.0–3.2 ms a landing); terrain tiles' vertices moved, not copied.
+Done in round 5: W-72 (tagged colliders, `ray_hit`, `slide_clear`, `models_pending`,
+`STITCHED_INDICES_MAX`) for the Stage's DW-18 (the camera controller), DW-19 (picking in 3D),
+DW-20 (buffers sized once) and DW-21 (the governor calibrated).
 
 ## Known issues
 
+- A model's landing copies its meshes into the arena on the Stage thread (2.0–3.2 ms for the room
+  bench's 97,682-triangle model with its detail chain).
 - Base-colour textures of glTF models are not decoded (W-50, interim).
 - A tilted cloud in a flat view needs a sort per refresh (W-48, not built).
 

@@ -70,6 +70,117 @@ pub struct Colliders {
     pub ground: Option<Field>,
     /// Bumped by the owner on every replacement.
     pub version: u64,
+    /// A tree over the boxes, made at the first query of a snapshot with many boxes (public only so
+    /// that `Colliders { .., ..Default::default() }` builds; nothing to set).
+    pub tree: BoxTreeCache,
+}
+
+/// Boxes from which a snapshot's queries use a tree over the boxes' bounds rather than a scan (a
+/// dense room: 1,000 slabs cost a pick about 95 µs scanned, W-73).
+const TREE_MIN: usize = 32;
+/// Boxes in a leaf of that tree.
+const TREE_LEAF: usize = 4;
+
+/// The tree over a snapshot's boxes, made once at its first query (W-73).
+#[derive(Clone, Debug, Default)]
+pub struct BoxTreeCache(std::sync::OnceLock<BoxTree>);
+
+/// A bounding volume tree over the boxes' axis-aligned bounds: median splits on the longest axis of
+/// the centres, leaves of at most [`TREE_LEAF`] boxes.
+#[derive(Clone, Debug, Default)]
+pub struct BoxTree {
+    nodes: Vec<BoxNode>,
+    order: Vec<u32>,
+    /// The boxes it was made over (a snapshot changed since falls back to a scan).
+    boxes: usize,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct BoxNode {
+    lo: [f64; 3],
+    hi: [f64; 3],
+    /// A leaf (`count > 0`): `order[first..first + count]`; an inner node: children `first` and
+    /// `first + 1`.
+    first: u32,
+    count: u32,
+}
+
+/// An oriented box's axis-aligned bounds, a hair larger than the rounding of its single-precision
+/// rotation and extents.
+fn obb_bounds(b: &Obb) -> ([f64; 3], [f64; 3]) {
+    let [c0, c1, c2] = b.rot.to_basis();
+    let (hx, hy, hz) = (b.half.x.abs(), b.half.y.abs(), b.half.z.abs());
+    let e = [c0.x.abs() * hx + c1.x.abs() * hy + c2.x.abs() * hz, c0.y.abs() * hx + c1.y.abs() * hy + c2.y.abs() * hz, c0.z.abs() * hx + c1.z.abs() * hy + c2.z.abs() * hz];
+    let c = [b.centre.x, b.centre.y, b.centre.z];
+    let m = |i: usize| e[i] as f64 * (1.0 + 1e-5) + 1e-3;
+    ([c[0] - m(0), c[1] - m(1), c[2] - m(2)], [c[0] + m(0), c[1] + m(1), c[2] + m(2)])
+}
+
+impl BoxTree {
+    fn build(boxes: &[Obb]) -> BoxTree {
+        let bounds: Vec<([f64; 3], [f64; 3])> = boxes.iter().map(obb_bounds).collect();
+        let centre = |i: u32, a: usize| 0.5 * (bounds[i as usize].0[a] + bounds[i as usize].1[a]);
+        let mut order: Vec<u32> = (0..boxes.len() as u32).collect();
+        let mut nodes = vec![BoxNode::default()];
+        let mut stack = vec![(0usize, 0usize, order.len())];
+        while let Some((n, s, e)) = stack.pop() {
+            let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);
+            let (mut clo, mut chi) = ([f64::MAX; 3], [f64::MIN; 3]);
+            for &i in &order[s..e] {
+                for a in 0..3 {
+                    lo[a] = lo[a].min(bounds[i as usize].0[a]);
+                    hi[a] = hi[a].max(bounds[i as usize].1[a]);
+                    clo[a] = clo[a].min(centre(i, a));
+                    chi[a] = chi[a].max(centre(i, a));
+                }
+            }
+            nodes[n].lo = lo;
+            nodes[n].hi = hi;
+            if e - s <= TREE_LEAF {
+                (nodes[n].first, nodes[n].count) = (s as u32, (e - s) as u32);
+                continue;
+            }
+            let axis = (0..3).max_by(|&a, &b| (chi[a] - clo[a]).total_cmp(&(chi[b] - clo[b]))).unwrap_or(0);
+            let mid = (s + e) / 2;
+            order[s..e].select_nth_unstable_by(mid - s, |&a, &b| centre(a, axis).total_cmp(&centre(b, axis)));
+            let left = nodes.len();
+            nodes.push(BoxNode::default());
+            nodes.push(BoxNode::default());
+            (nodes[n].first, nodes[n].count) = (left as u32, 0);
+            stack.push((left, s, mid));
+            stack.push((left + 1, mid, e));
+        }
+        BoxTree { nodes, order, boxes: boxes.len() }
+    }
+
+    /// Calls `f` with each box whose leaf's bounds `overlaps` accepts (every inner node on the way
+    /// accepted too). No allocation: a fixed stack (the depth is about log₂ of the boxes).
+    fn visit(&self, overlaps: impl Fn(&[f64; 3], &[f64; 3]) -> bool, mut f: impl FnMut(usize)) {
+        let mut stack = [0u32; 64];
+        let mut top = 1;
+        while top > 0 {
+            top -= 1;
+            let n = self.nodes[stack[top] as usize];
+            if !overlaps(&n.lo, &n.hi) {
+                continue;
+            }
+            if n.count > 0 {
+                for &i in &self.order[n.first as usize..(n.first + n.count) as usize] {
+                    f(i as usize);
+                }
+            } else if top + 2 <= stack.len() {
+                stack[top] = n.first;
+                stack[top + 1] = n.first + 1;
+                top += 2;
+            } else {
+                // Deeper than the stack (never with median splits): every box below, unfiltered.
+                for &i in &self.order {
+                    f(i as usize);
+                }
+                return;
+            }
+        }
+    }
 }
 
 impl Colliders {
@@ -106,6 +217,19 @@ impl Colliders {
         self.meshes.push(MeshCollider { bvh, pose, tag, centre, radius });
     }
 
+    /// Calls `f` with the index of each box a query may touch: every box of a small snapshot; in a
+    /// large one those whose bounds `overlaps` accepts, through the tree (W-73).
+    fn boxes_where(&self, overlaps: impl Fn(&[f64; 3], &[f64; 3]) -> bool, mut f: impl FnMut(usize)) {
+        if self.boxes.len() >= TREE_MIN {
+            let tree = self.tree.0.get_or_init(|| BoxTree::build(&self.boxes));
+            if tree.boxes == self.boxes.len() {
+                tree.visit(overlaps, f);
+                return;
+            }
+        }
+        (0..self.boxes.len()).for_each(&mut f);
+    }
+
     /// The deepest contact of a sphere, if it touches anything.
     pub fn contact(&self, p: DVec3, r: f32) -> Option<Contact> {
         let mut best: Option<Contact> = None;
@@ -114,33 +238,17 @@ impl Colliders {
                 best = Some(c);
             }
         };
-        for b in &self.boxes {
-            let reach = b.half.length() as f64 + r as f64;
-            if (p - b.centre).length_squared() > reach * reach {
-                continue;
+        let rr = r as f64;
+        let near = |lo: &[f64; 3], hi: &[f64; 3]| {
+            let d = |a: usize, v: f64| if v < lo[a] { lo[a] - v } else if v > hi[a] { v - hi[a] } else { 0.0 };
+            let (dx, dy, dz) = (d(0, p.x), d(1, p.y), d(2, p.z));
+            dx * dx + dy * dy + dz * dz <= rr * rr
+        };
+        self.boxes_where(near, |i| {
+            if let Some(c) = box_contact(&self.boxes[i], p, r) {
+                take(c);
             }
-            let inv = b.rot.conjugate();
-            let l = inv.rotate((p - b.centre).as_vec3());
-            let q = l.max(-b.half).min(b.half);
-            let d = (l - q).length();
-            if d > 0.0 {
-                if d < r {
-                    take(Contact { depth: (r - d) as f64, normal: b.rot.rotate((l - q) * (1.0 / d)) });
-                }
-            } else {
-                // Inside: leave by the nearest face.
-                let gaps = [b.half.x - l.x.abs(), b.half.y - l.y.abs(), b.half.z - l.z.abs()];
-                let a = (0..3).min_by(|&i, &j| gaps[i].total_cmp(&gaps[j])).unwrap_or(0);
-                let mut n = Vec3::ZERO;
-                let sign = if l[a] >= 0.0 { 1.0 } else { -1.0 };
-                match a {
-                    0 => n.x = sign,
-                    1 => n.y = sign,
-                    _ => n.z = sign,
-                }
-                take(Contact { depth: (gaps[a] + r) as f64, normal: b.rot.rotate(n) });
-            }
-        }
+        });
         for m in &self.meshes {
             let reach = m.radius + r as f64;
             if (p - m.centre).length_squared() > reach * reach {
@@ -244,19 +352,18 @@ impl Colliders {
         let mut best = t_max;
         let mut hit = false;
         let mut tag = None;
-        for b in &self.boxes {
-            let inv = b.rot.conjugate();
-            let o = inv.rotate((origin - b.centre).as_vec3());
-            let d = inv.rotate(dir);
-            let id = Vec3::new(1.0 / d.x, 1.0 / d.y, 1.0 / d.z);
-            if let Some(t) = slab_entry(o, id, -b.half, b.half)
-                && (t as f64) < best
+        let inv_d = [1.0 / dir.x as f64, 1.0 / dir.y as f64, 1.0 / dir.z as f64];
+        let o = [origin.x, origin.y, origin.z];
+        let along = |lo: &[f64; 3], hi: &[f64; 3]| aabb_entry(o, inv_d, lo, hi).is_some_and(|t| t <= t_max);
+        self.boxes_where(along, |i| {
+            if let Some(t) = box_ray(&self.boxes[i], origin, dir)
+                && t < best
             {
-                best = t as f64;
+                best = t;
                 hit = true;
                 tag = None;
             }
-        }
+        });
         for m in &self.meshes {
             let s = m.pose.scale.abs().max_element().max(1e-6);
             let inv = m.pose.rot.conjugate();
@@ -304,6 +411,64 @@ impl Colliders {
     }
 }
 
+/// What a sphere touches of a box: its depth and the way out (from inside, by the nearest face).
+fn box_contact(b: &Obb, p: DVec3, r: f32) -> Option<Contact> {
+    let reach = b.half.length() as f64 + r as f64;
+    if (p - b.centre).length_squared() > reach * reach {
+        return None;
+    }
+    let inv = b.rot.conjugate();
+    let l = inv.rotate((p - b.centre).as_vec3());
+    let q = l.max(-b.half).min(b.half);
+    let d = (l - q).length();
+    if d > 0.0 {
+        return (d < r).then(|| Contact { depth: (r - d) as f64, normal: b.rot.rotate((l - q) * (1.0 / d)) });
+    }
+    // Inside: leave by the nearest face.
+    let gaps = [b.half.x - l.x.abs(), b.half.y - l.y.abs(), b.half.z - l.z.abs()];
+    let a = (0..3).min_by(|&i, &j| gaps[i].total_cmp(&gaps[j])).unwrap_or(0);
+    let mut n = Vec3::ZERO;
+    let sign = if l[a] >= 0.0 { 1.0 } else { -1.0 };
+    match a {
+        0 => n.x = sign,
+        1 => n.y = sign,
+        _ => n.z = sign,
+    }
+    Some(Contact { depth: (gaps[a] + r) as f64, normal: b.rot.rotate(n) })
+}
+
+/// Where a ray (`dir` unit length) enters a box, if it does.
+fn box_ray(b: &Obb, origin: DVec3, dir: Vec3) -> Option<f64> {
+    let inv = b.rot.conjugate();
+    let o = inv.rotate((origin - b.centre).as_vec3());
+    let d = inv.rotate(dir);
+    let id = Vec3::new(1.0 / d.x, 1.0 / d.y, 1.0 / d.z);
+    slab_entry(o, id, -b.half, b.half).map(|t| t as f64)
+}
+
+/// Entry distance of a ray into axis-aligned bounds, in double precision (0 if it starts inside).
+fn aabb_entry(o: [f64; 3], inv: [f64; 3], lo: &[f64; 3], hi: &[f64; 3]) -> Option<f64> {
+    let (mut t0, mut t1) = (0.0f64, f64::MAX);
+    for a in 0..3 {
+        let (mut n, mut f) = ((lo[a] - o[a]) * inv[a], (hi[a] - o[a]) * inv[a]);
+        if n > f {
+            std::mem::swap(&mut n, &mut f);
+        }
+        if n.is_nan() || f.is_nan() {
+            if o[a] < lo[a] || o[a] > hi[a] {
+                return None;
+            }
+            continue;
+        }
+        t0 = t0.max(n);
+        t1 = t1.min(f);
+        if t0 > t1 {
+            return None;
+        }
+    }
+    Some(t0)
+}
+
 /// Entry distance of a ray into a box (0 if it starts inside).
 fn slab_entry(o: Vec3, inv: Vec3, lo: Vec3, hi: Vec3) -> Option<f32> {
     let mut t0 = 0.0f32;
@@ -339,6 +504,34 @@ mod tests {
         c.add_box(Obb { centre: DVec3::new(0.0, 100.0, 150.0), rot: Quat::IDENTITY, half: Vec3::new(10.0, 5.0, 150.0) });
         c.ground = Some(Field::default());
         c
+    }
+
+    /// W-73: with many boxes the tree finds what a scan finds — the same deepest contact and the
+    /// same nearest ray hit — for random rotated boxes, spheres and rays.
+    #[test]
+    fn the_box_tree_answers_as_a_scan() {
+        let mut rng = crate::math::Rng::new(73);
+        let mut c = Colliders::default();
+        for _ in 0..2_000 {
+            let axis = Vec3::new(rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), rng.range(-1.0, 1.0));
+            let centre = DVec3::new(rng.range(-3000.0, 3000.0) as f64, rng.range(-3000.0, 3000.0) as f64, rng.range(0.0, 600.0) as f64);
+            c.add_box(Obb { centre, rot: Quat::from_axis_angle(axis, rng.range(0.0, 3.0)), half: Vec3::new(rng.range(5.0, 120.0), rng.range(5.0, 80.0), rng.range(2.0, 40.0)) });
+        }
+        let scan_contact = |p: DVec3, r: f32| c.boxes.iter().filter_map(|b| box_contact(b, p, r)).filter(|k| k.depth > 0.0).max_by(|a, b| a.depth.total_cmp(&b.depth));
+        let scan_ray = |o: DVec3, d: Vec3| c.boxes.iter().filter_map(|b| box_ray(b, o, d)).min_by(f64::total_cmp);
+        let (mut contacts, mut hits) = (0, 0);
+        for _ in 0..3_000 {
+            let p = DVec3::new(rng.range(-3100.0, 3100.0) as f64, rng.range(-3100.0, 3100.0) as f64, rng.range(-50.0, 650.0) as f64);
+            let r = rng.range(1.0, 60.0);
+            let (a, b) = (c.contact(p, r), scan_contact(p, r));
+            assert_eq!(a.map(|k| k.depth), b.map(|k| k.depth), "contact at {p:?} r {r}");
+            contacts += a.is_some() as usize;
+            let d = Vec3::new(rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), rng.range(-0.5, 0.5)).normalize_or_zero();
+            let (a, b) = (c.ray(p, d, 1e9), scan_ray(p, d));
+            assert_eq!(a, b, "ray from {p:?} along {d:?}");
+            hits += a.is_some() as usize;
+        }
+        assert!(contacts > 100 && hits > 100, "the cases meet boxes: {contacts} contacts, {hits} hits");
     }
 
     #[test]

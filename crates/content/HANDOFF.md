@@ -57,7 +57,8 @@ library (`organ`); `Tools` installs them for the Program.
   Program does the files); the Organ library of Sand components (C-91; saving waits for the
   Backend's allowlisted `create-record`, packages for its `SandPackage` operations).
 - **Markdown blocks** (C-88): card descriptions as blocks; `card::body_document` for long bodies.
-- **The editor**: the columns follow the caret (C-87); find with Ctrl+F on a worker (C-90).
+- **The editor**: the columns follow the caret (C-87); find with Ctrl+F on a worker (C-90);
+  saving a granted file, guarded by the hash of what was read (C-92, the Backend's shapes).
 - Also: `World::item_size` (tracked), `World::set_ext`/`ext`, `World::mono_face` (the Program sets
   its monospace face), `World::rich_label`, `World::mono_label`, `World::scroll_tos` for plain
   scroll nodes.
@@ -107,11 +108,24 @@ Measured (the measuring lock, reference machine, debug of the content crates unl
 
 ## Uncommitted or half-done
 
-Round 4: nothing uncommitted at the last commit. Not built yet: the editor's saving (the
-Backend's `Request::SaveFile` against a grant handle, agreed; a `DocStore` binding of a document
-to its file handle, so `EditorDef` keeps its fields), a contact's packages in the Organ library,
+Round 4: nothing uncommitted at the last commit. Not built yet: a contact's packages in the
+Organ library (the Backend's shapes are in main's message of 26 November: `sand-packages`
+catalogue, `sand-package` by row id, `receive` by row id; permissions shown before receiving);
 nearest-centre builds beyond the Stage's demand order (C-60 already builds the newest demands in
-the order the Stage sent them, which DS-22 makes nearest first).
+the order the Stage sent them, which DS-22 makes nearest first); the terminal's encoding is
+still above `05b` §8's ~120 µs per full screen (see the figures).
+
+Round 4 figures (the measuring lock; fast profile; reference machine under heavy load from
+other workstreams' builds — wait-quiet found no quiet 30 s in 10 min — rustc at about five
+threads, load 13.4–14.6, CPU 2.9 GHz powersave, package 93 °C; three runs each):
+
+| What | Figure |
+| --- | --- |
+| A terminal of 213 × 60 flooded for a second (`examples/terminal flood`: a feeder thread plays the emulator, ~0.9 million lines a second, the double answers frames at 60 Hz) | 58 takes; median 175.9–178.6 µs, p95 195.7–223.7 µs of Content time per take (take and layout 24.5–26.9 µs; encoding and publication 146.0–147.9 µs, p95 161.5–189.0); 60 rows copied per take; the history full at 10,000 lines, 0 history rows made. Round 3: 190–193 µs, encoding 161–164 µs, under load 6.5–9.1 |
+| One line printed at a time | median 20.7–20.8 µs, p95 24.9–25.6 µs per take; 1 row copied, 59 moved |
+| The same terminal idle for a second | 0 publications, 0 takes, Content had work at 0 of ~1,000 checks |
+| A Markdown document of 2,000 blocks (132 KB) as a measured list (`load markdown_document`) | cut in 2.3–5.0 ms (a worker's part); shown in 0.9–1.6 ms of Content time; read upward, 300 steps of 240 px: median 0.3–0.5 µs, p95 299–491 µs per step, 74 rows exist; an edit off screen: 71–118 µs, no row made again |
+| 1,000 cards showing a Markdown description (6 blocks each; `load markdown_cards`) | median 42.6–65.7 µs, p95 76.7–87.5 µs of Content time per card built; 22.9 KB per card |
 
 Round 3's notes:
 
@@ -148,7 +162,14 @@ nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-content CARGO_B
 #   LINCE_HZ=60 <that binary> --ignored --nocapture --test-threads=1 terminal_echo_latency
 ```
 
-`load [name…]` runs only the scenarios whose names contain one of the words.
+`load [name…]` runs only the scenarios whose names contain one of the words (round 4 added
+`markdown_document` and `markdown_cards`).
+
+```sh
+# the terminal's take and encoding on the Content thread, a feeder thread playing the emulator
+# (no components crate, so it builds while a dev-dependency of components does not):
+... cargo-guarded.sh content run -p lince-content --profile fast --example terminal [flood|line|idle]
+```
 
 Measuring: take `target/.measuring.lock` with `workstream=content <ISO time> <what>`, wait with
 `tools/wait-quiet.sh content`, run three times, report median and spread with the conditions.

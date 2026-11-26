@@ -51,6 +51,9 @@ pub enum Inspected {
     Rejected(Arc<str>),
 }
 
+/// A component's document as checked: its name, its parts, where it came from.
+type Checked = (Arc<str>, usize, Option<Arc<str>>);
+
 /// The library's model, shared with the Program.
 pub struct Organ {
     /// What happened last.
@@ -121,7 +124,7 @@ impl Organ {
                 let origin = serde_json::from_str::<composition::Document>(&body).ok().and_then(|d| d.composition.origin).map(|o| Arc::<str>::from(format!("agent {} · conversation {}", o.agent, o.thread)));
                 composition::decode(&body).map(|c| (c.name.clone(), c.parts.len(), origin)).map_err(Arc::<str>::from)
             },
-            move |w: &mut World, r: Result<(Arc<str>, usize, Option<Arc<str>>), Arc<str>>| {
+            move |w: &mut World, r: Result<Checked, Arc<str>>| {
             let still = w.peek(me.open).flatten().is_some_and(|(o, _)| o == record);
             if still {
                 let shown = match r {

@@ -22,7 +22,7 @@
 use lince_components::card::{CardDef, Property};
 use lince_components::protein::{ProteinDef, View};
 use lince_components::{Kind, Tools};
-use lince_content::bus::{Body, Envelope, FieldCatalogue, Patch, Row, Snapshot, Value};
+use lince_content::bus::{Body, Envelope, FieldCatalogue, Patch, Row, Snapshot, SubDemand, Value};
 use lince_content::harness::{headless_content, StageDouble};
 use lince_content::list::{ListDef, RowBuilder};
 use lince_content::reactive::RtExt;
@@ -505,6 +505,103 @@ fn terminal_line() -> String {
     format!("terminal 213 × 60, one line printed at a time: median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs of Content time per take; {filled:.1} rows copied and {moved:.1} moved per take")
 }
 
+/// A Markdown body of `blocks` blocks: headings, paragraphs with inline styles, task items, code.
+fn md_body(blocks: usize, seed: u64) -> String {
+    let mut s = String::new();
+    for i in 0..blocks as u64 {
+        let k = (i + seed) % 10;
+        match k {
+            0 => s.push_str(&format!("## Part {i}\n\n")),
+            1 | 2 => s.push_str(&format!("- [{}] task {i} for **today**\n", if i % 3 == 0 { "x" } else { " " })),
+            3 => s.push_str(&format!("```\nlet v{i} = compute({i});\n```\n\n")),
+            _ => s.push_str(&format!("Paragraph {i} with *emphasis*, `code` and a [link](https://example.org/{i}) about item {}.\n\n", i * 7)),
+        }
+    }
+    s
+}
+
+/// A long Markdown body (2,000 blocks) as a measured list, read upward by the wheel: Content time
+/// per step; then one block edited: what is made again.
+fn markdown_document() -> String {
+    use lince_content::markdown::{parse, Block};
+    let mut d = double([1280.0, 800.0]);
+    let src = md_body(2_000, 0);
+    let t0 = std::time::Instant::now();
+    let blocks: Arc<[Block]> = Arc::from(parse(&src));
+    let parse_us = t0.elapsed().as_secs_f64() * 1e6;
+    type Blocks = lince_content::reactive::Signal<Arc<[Block]>>;
+    let sig: Rc<std::cell::Cell<Option<Blocks>>> = Rc::default();
+    let s2 = sig.clone();
+    let b0 = blocks.clone();
+    d.w().add_item(1, "Document", Rc::new(move |w: &mut World, _, root| {
+        let s = w.signal(b0.clone());
+        s2.set(Some(s));
+        let look = lince_components::card::md_look(w);
+        w.markdown_list(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, s, look, None);
+    }));
+    let c0 = d.content_ns;
+    d.place(1, [0.0, 0.0], [640.0, 720.0], Lod::Live);
+    d.pump();
+    let first_us = (d.content_ns - c0) as f64 / 1e3;
+    let list = *d.c.w.lists.keys().next().unwrap();
+    d.w().list_scroll_to(list, 1_500);
+    d.pump();
+    let mut t = Vec::new();
+    for _ in 0..300 {
+        let (us, _) = timed(&mut d, |d| {
+            d.wheel([300.0, 300.0], -240.0);
+        });
+        t.push(us);
+    }
+    let (m, p95, max) = spread(t);
+    // One block edited: the document cut again (a worker's part), one row made again.
+    let edited = src.replacen("Paragraph 1404 with", "Paragraph 1404 now with", 1);
+    let t1 = std::time::Instant::now();
+    let next: Arc<[Block]> = Arc::from(parse(&edited));
+    let reparse_us = t1.elapsed().as_secs_f64() * 1e6;
+    let built = d.c.w.stats.nodes_built;
+    let s = sig.get().unwrap();
+    let (edit_us, _) = timed(&mut d, |d| d.c.w.set(s, next));
+    let rows = d.c.w.lists[&list].rows.len();
+    format!(
+        "Markdown document of 2,000 blocks ({} KB): cut in {parse_us:.0} µs (a worker's part), shown in {first_us:.0} µs of Content time; read upward, 300 steps of 240 px: median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs per step, {rows} rows exist; one block edited: cut again in {reparse_us:.0} µs, {edit_us:.1} µs of Content time, {} nodes made again",
+        src.len() / 1024,
+        d.c.w.stats.nodes_built - built
+    )
+}
+
+/// 1,000 cards that show their Record's description as Markdown blocks: Content time per card
+/// built, memory per card.
+fn markdown_cards() -> String {
+    let mut d = double([1920.0, 1080.0]);
+    let body = d.w().schema.id("body").unwrap();
+    let head = d.w().schema.id("head").unwrap();
+    // The Records, as a snapshot of a subscription the cards read from.
+    let rows: Vec<Row> = (0..1000u64)
+        .map(|i| Row { key: i + 1, record: 10_000 + i, rev: 1, values: smallvec![(head, Value::Text(format!("Card {i}").into())), (body, Value::Text(md_body(6, i).into()))] })
+        .collect();
+    d.w().subscribe(90, Arc::from("{}"), SubDemand { live: true, window: 0..u32::MAX, fields: Arc::from([head, body]), keys_only: false });
+    d.w().apply_envelope(&Envelope { stamp: 1, body: Body::Snapshot(Box::new(Snapshot { sub: 90, rev: 1, total: 1000, keys: (1..=1000u64).collect::<Vec<_>>().into(), window: 0..1000, rows: rows.into() })) });
+    for i in 0..1000u32 {
+        let record = 10_000 + i as u64;
+        d.w().add_item(100 + i, "Card", Rc::new(move |w: &mut World, _, root| {
+            let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE);
+            lince_components::card::description(w, col, record);
+        }));
+    }
+    let held0 = HELD.load(Ordering::Relaxed);
+    let mut per = Vec::new();
+    for i in 0..1000u32 {
+        let (x, y) = ((i % 40) as f32 * 330.0, (i / 40) as f32 * 260.0);
+        let (us, _) = timed(&mut d, |d| d.place(100 + i, [x, y], [320.0, 250.0], Lod::Live));
+        per.push(us);
+    }
+    let bytes = (HELD.load(Ordering::Relaxed) - held0) as f64 / 1000.0;
+    let glyphs = d.glyph_count(100);
+    let (m, p95, max) = spread(per);
+    format!("1,000 cards showing a Markdown description (6 blocks each: a heading or task items, code, paragraphs with styles): median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs of Content time per card built; {:.1} KB per card; {glyphs} glyphs in the first", bytes / 1024.0)
+}
+
 /// "Date selected" heard by a composition that drives another (`05e` §9–§10): Content time per
 /// event, both compositions answering; the documents' check on a worker; memory per instance.
 fn composition_events() -> String {
@@ -648,7 +745,7 @@ type Scenario = (&'static str, fn() -> String);
 fn main() {
     // `load [name…]` runs only the scenarios whose names contain one of the words.
     let only: Vec<String> = std::env::args().skip(1).collect();
-    let scenarios: [Scenario; 14] = [
+    let scenarios: [Scenario; 16] = [
         ("list_scroll", list_scroll),
         ("long_document", long_document),
         ("typing_alone", typing_alone),
@@ -663,6 +760,8 @@ fn main() {
         ("composition_events", composition_events),
         ("composition_against_builtin", composition_against_builtin),
         ("pictures_landing", pictures_landing),
+        ("markdown_document", markdown_document),
+        ("markdown_cards", markdown_cards),
     ];
     for run in 0..3 {
         println!("run {run}:");

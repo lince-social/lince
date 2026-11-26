@@ -269,7 +269,8 @@ fn releasing_an_item_returns_everything() {
     let live = d.c.w.rt.live();
     assert_eq!((live.comps, live.listeners), (live0.comps, live0.listeners), "no computation or listener survives");
     // Only the summary chunk is left in the arena.
-    let summary = d.items[&1].summary.map_or(0, |r| r.count as u64);
+    // A range holds its size class's slot while it is out (C-85).
+    let summary = d.items[&1].summary.map_or(0, |r| lince_content::encode::RangeAlloc::held(r.count) as u64);
     assert_eq!(d.c.w.enc.alloc.free_prims(), free0 - summary, "every Live range came back");
     let _ = Wait::Absent(Role::TextInput, "Name".into());
 }

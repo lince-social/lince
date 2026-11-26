@@ -98,7 +98,8 @@ fn a_body_is_shown_as_block_rows() {
 fn a_long_body_builds_only_what_shows_and_an_edit_rebuilds_one_block() {
     let mut d = double();
     let src: String = (0..2_000).map(|i| if i % 50 == 0 { format!("## Part {i}\n\n") } else { format!("Paragraph {i} says something about item {} and more words to wrap it.\n\n", i * 7) }).collect();
-    let blocks_sig: Rc<RefCell<Option<lince_content::reactive::Signal<Arc<[Block]>>>>> = Rc::default();
+    type Blocks = lince_content::reactive::Signal<Arc<[Block]>>;
+    let blocks_sig: Rc<RefCell<Option<Blocks>>> = Rc::default();
     let b2 = blocks_sig.clone();
     let first = parse(&src);
     assert_eq!(first.len(), 2_000);

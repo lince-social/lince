@@ -83,6 +83,10 @@ pub const INLINE_PARSE_BYTES: usize = 4096;
 /// The most blocks a body gives; the rest of a longer body is one last paragraph of its text.
 pub const MAX_BLOCKS: usize = 20_000;
 
+/// A list item whose first leaf is not made yet: its number when ordered, and for a task item its
+/// state and the byte that holds it.
+type OpenItem = (Option<u64>, Option<(bool, u32)>);
+
 /// A leaf being gathered.
 struct Leaf {
     kind: BlockKind,
@@ -129,7 +133,7 @@ pub fn parse(src: &str) -> Vec<Block> {
     // leaf has not been made yet (its number and task state).
     let mut lists: Vec<Option<u64>> = Vec::new();
     let mut quote = 0u8;
-    let mut item: Option<(Option<u64>, Option<(bool, u32)>)> = None;
+    let mut item: Option<OpenItem> = None;
     let mut table_head = false;
     let mut cells: Vec<Range<u32>> = Vec::new();
     let mut cell_start: Option<u32> = None;
@@ -393,7 +397,7 @@ pub fn parse(src: &str) -> Vec<Block> {
 }
 
 /// The leaf of a paragraph or of text that starts: a list item's first one when an item is open.
-fn item_leaf(item: Option<(Option<u64>, Option<(bool, u32)>)>, at: u32) -> Leaf {
+fn item_leaf(item: Option<OpenItem>, at: u32) -> Leaf {
     match item {
         Some((number, task)) => {
             let mut l = Leaf::new(BlockKind::Item { number, task: task.map(|t| t.0) }, at);
@@ -584,7 +588,7 @@ impl World {
         let est = estimate(line);
         let now: Arc<[Block]> = self.peek(blocks).unwrap_or_else(|| Arc::from([]));
         let first = now.clone();
-        let est_now = move |i: u32| first.get(i as usize).map_or(line, |b| est(b));
+        let est_now = move |i: u32| first.get(i as usize).map_or(line, &est);
         let build: crate::list::RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index| {
             let row = w.owner_node(list, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).pad(look.body.size * 0.2), Visual::NONE);
             let block = w.memo(move |w| {
@@ -606,7 +610,7 @@ impl World {
             w.set_list_count(list, b.len() as u32);
             let est = estimate(line);
             let b2 = b.clone();
-            w.set_list_estimate(list, Rc::new(move |i: u32| b2.get(i as usize).map_or(line, |b| est(b))));
+            w.set_list_estimate(list, Rc::new(move |i: u32| b2.get(i as usize).map_or(line, &est)));
         });
         list
     }

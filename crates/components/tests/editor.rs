@@ -244,3 +244,58 @@ fn find_selects_the_next_match_and_escape_returns_to_the_text() {
     d.pump();
     assert!(doc.borrow().text().contains("needleX 7") || doc.borrow().text().contains("X"), "typing goes to the text again");
 }
+
+
+/// A document opened from a file the user granted: empty until the bytes land, then their text;
+/// Ctrl+S writes it back with the stamp of what was read, and a refusal (the file changed on disk)
+/// is what the editor says.
+#[test]
+fn a_file_opens_from_its_grant_and_saves_guarded_by_its_stamp() {
+    use lince_content::bus::{file_stamp, Body, Envelope, Receipt, Request, SaveOutcome};
+    use lince_content::rows::Role;
+    let mut d = double();
+    let tools = Tools::install(d.w());
+    let def = EditorDef { doc: "notes".into(), text: "".into(), syntax: Syntax::Plain, tab: 4, face: 0, size: 14.0 };
+    let doc = tools.docs.open_file(d.w(), &def, "files/notes.txt".into());
+    let fid = d.c.w.store.out.iter().find_map(|r| match r {
+        Request::Fetch { id, source, .. } if &**source == "files/notes.txt" => Some(*id),
+        _ => None,
+    });
+    let fid = fid.expect("the file is fetched through its grant");
+    open(&mut d, &doc, 1, 0.0);
+    let read: &[u8] = b"hello\nworld\n";
+    d.w().apply_envelope(&Envelope { stamp: 1, body: Body::Fetched { id: fid, result: Ok(Arc::from(read)) } });
+    d.pump();
+    assert_eq!(doc.borrow().text(), "hello\nworld\n");
+    let p = at(&mut d, 0.0, 0, 5.0);
+    d.click_at(p);
+    d.pump();
+    d.text("!");
+    d.pump();
+    d.press_key(keysym::LOWER_S, Mods(Mods::CTRL));
+    d.pump();
+    let save = d.c.w.store.out.iter().find_map(|r| match r {
+        Request::SaveFile { id, target, bytes, expect } if &**target == "files/notes.txt" => Some((*id, bytes.clone(), *expect)),
+        _ => None,
+    });
+    let (sid, bytes, expect) = save.unwrap_or_else(|| panic!("a guarded save: {:?} / file {:?} / text {:?}", d.c.w.store.out.iter().map(|r| format!("{r:?}").chars().take(60).collect::<String>()).collect::<Vec<_>>(), doc.borrow().file, doc.borrow().text()));
+    assert_eq!(&*bytes, b"hello!\nworld\n");
+    assert_eq!(expect, Some(file_stamp(read)), "guarded by the stamp of what was read");
+    d.w().apply_envelope(&Envelope { stamp: 2, body: Body::Receipt(Receipt::Saved { id: sid, outcome: SaveOutcome::Changed(Arc::from("the file changed on disk since it was opened")) }) });
+    d.pump();
+    d.attach();
+    let shown = d.find(Role::Label, "file status").and_then(|n| d.c.w.text_of(n)).unwrap_or_default();
+    assert_eq!(&*shown, "Not saved: the file changed on disk since it was opened");
+    // Saved after review: the next save is guarded by the new hash.
+    d.press_key(keysym::LOWER_S, Mods(Mods::CTRL));
+    d.pump();
+    let sid2 = d.c.w.store.out.iter().rev().find_map(|r| match r {
+        Request::SaveFile { id, .. } => Some(*id),
+        _ => None,
+    });
+    let sid2 = sid2.expect("saved again");
+    d.w().apply_envelope(&Envelope { stamp: 3, body: Body::Receipt(Receipt::Saved { id: sid2, outcome: SaveOutcome::Accepted { hash: 42 } }) });
+    d.pump();
+    let shown = d.find(Role::Label, "file status").and_then(|n| d.c.w.text_of(n)).unwrap_or_default();
+    assert_eq!(&*shown, "Saved");
+}

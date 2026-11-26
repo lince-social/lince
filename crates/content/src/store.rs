@@ -109,6 +109,18 @@ const RECEIPT_TURNS: u64 = 64;
 
 struct Waiter(ReceiptFn);
 
+/// What runs with a file save's outcome ([`World::on_saved`]).
+pub type SavedFn = Box<dyn FnOnce(&mut World, crate::bus::SaveOutcome)>;
+
+/// What waits for a file save's outcome.
+struct SavedWaiter(SavedFn);
+
+impl std::fmt::Debug for SavedWaiter {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SavedWaiter")
+    }
+}
+
 impl std::fmt::Debug for Waiter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("Waiter")
@@ -176,6 +188,7 @@ pub struct Store {
     pub acked: Vec<(SubId, u64)>,
     /// What runs when a mutation's final receipt arrives ([`World::on_receipt`]).
     waiters: FxHashMap<MutationId, Waiter>,
+    saved_waiters: FxHashMap<MutationId, SavedWaiter>,
     /// Where each recent mutation stands ([`World::receipt`]), with the turn it got there.
     receipt_states: FxHashMap<MutationId, (ReceiptState, u64)>,
     receipt_sig: Option<SignalId>,
@@ -200,7 +213,7 @@ pub const OWN_SUBS: SubId = 0x8000_0000;
 
 impl Default for Store {
     fn default() -> Self {
-        Store { records: FxHashMap::default(), sessions: FxHashMap::default(), pending: VecDeque::new(), next_mutation: 1, subs: FxHashMap::default(), out: Vec::new(), messages: Vec::new(), errors: FxHashMap::default(), scope: None, receipts: Vec::new(), acked: Vec::new(), waiters: FxHashMap::default(), receipt_states: FxHashMap::default(), receipt_sig: None, next_fetch: 1, fetched: FxHashMap::default(), landed: Vec::new(), fetch_sig: None, turn: 0, early: FxHashMap::default(), next_own_sub: OWN_SUBS, stats: StoreStats::default() }
+        Store { records: FxHashMap::default(), sessions: FxHashMap::default(), pending: VecDeque::new(), next_mutation: 1, subs: FxHashMap::default(), out: Vec::new(), messages: Vec::new(), errors: FxHashMap::default(), scope: None, receipts: Vec::new(), acked: Vec::new(), waiters: FxHashMap::default(), saved_waiters: FxHashMap::default(), receipt_states: FxHashMap::default(), receipt_sig: None, next_fetch: 1, fetched: FxHashMap::default(), landed: Vec::new(), fetch_sig: None, turn: 0, early: FxHashMap::default(), next_own_sub: OWN_SUBS, stats: StoreStats::default() }
     }
 }
 
@@ -409,6 +422,20 @@ impl World {
         let id = self.next_mutation_id();
         self.store.out.push(Request::Action { id, record, action: Arc::from(action) });
         id
+    }
+
+    /// Replaces the file `target` (a source as `fetch` takes it) with `bytes`, if it still holds
+    /// what was read (`expect`, its [`crate::bus::file_stamp`]; `None` creates it). Where it
+    /// stands is [`World::receipt`]; what became of it, [`World::on_saved`].
+    pub fn save_file(&mut self, target: &str, bytes: Arc<[u8]>, expect: Option<u64>) -> MutationId {
+        let id = self.next_mutation_id();
+        self.store.out.push(Request::SaveFile { id, target: Arc::from(target), bytes, expect });
+        id
+    }
+
+    /// Runs `f` with what became of save `id`, once it is known.
+    pub fn on_saved(&mut self, id: MutationId, f: impl FnOnce(&mut World, crate::bus::SaveOutcome) + 'static) {
+        self.store.saved_waiters.insert(id, SavedWaiter(Box::new(f)));
     }
 
     /// Asks for the bytes of a resource a Record names, at most `max_bytes`.
@@ -857,6 +884,16 @@ impl World {
             }
             Body::Summary { record, title, rev } => {
                 self.summary_title(*record, title.clone(), *rev);
+            }
+            Body::Receipt(Receipt::Saved { id, outcome }) => {
+                let state = match outcome {
+                    crate::bus::SaveOutcome::Accepted { .. } => ReceiptState::Accepted { created: None, warnings: Arc::from([]) },
+                    crate::bus::SaveOutcome::Changed(m) | crate::bus::SaveOutcome::Refused(m) | crate::bus::SaveOutcome::Failed(m) => ReceiptState::Refused(m.clone()),
+                };
+                self.set_receipt_state(*id, state);
+                if let Some(SavedWaiter(f)) = self.store.saved_waiters.remove(id) {
+                    f(self, outcome.clone());
+                }
             }
             Body::Closed { sub, reason } => {
                 if let Some(s) = self.store.subs.get_mut(sub) {

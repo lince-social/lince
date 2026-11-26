@@ -598,6 +598,18 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   kind Sand the Backend maps), and asks the Program to add one to the canvas (`OrganOp::Add`). A
   contact's packages wait for the Backend's `SandPackage` operations.
 
+- **C-92 — The editor saves a granted file, guarded by what it read** (`05u` #40; shapes from the
+  Backend, 5db1d61c). No component names a path: a document opened from a file is keyed by its
+  source (`files/<path>`, `file:<grant>`, `file:<grant>/<path>`), opaque text never parsed.
+  `DocStore::open_file` fetches the bytes through the grant (`Request::Fetch`), shows them as text
+  once they land (a non-UTF-8 file says so), and keeps their XXH3-64 (seed 0, `bus::file_stamp`,
+  on a worker over 1 MiB). Ctrl+S sends `Request::SaveFile { target, bytes, expect }`;
+  `Receipt::Saved` carries the outcome: `Accepted { hash }` (the next save's guard), `Changed` (the
+  file changed on disk: the text stays for the user to review), `Refused`, `Failed`.
+  `World::on_saved` hears it; `World::receipt` follows it like any mutation. Where the file
+  stands is a line under the text while there is something to say, so the text never moves for
+  it. `EditorDef` keeps its fields (the Program's literals stay valid).
+
 ## Not built in this round
 
 Static template layout (C-11); Markdown blocks; the Summary chunk's colours from rules; release of a session's

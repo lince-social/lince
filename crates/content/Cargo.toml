@@ -22,6 +22,8 @@ rustc-hash = "=2.1.3"
 smallvec = { version = "=1.16.6", features = ["union", "const_generics"] }
 # Markdown bodies cut into blocks (05b §6).
 pulldown-cmark = { version = "=0.13.6", default-features = false }
+# The stamp of a file's bytes a save is guarded by: XXH3-64, seed 0 (the Backend's).
+twox-hash = { version = "=2.1.4", default-features = false, features = ["xxhash3_64"] }
 
 [dev-dependencies]
 proptest = "=1.11.0"

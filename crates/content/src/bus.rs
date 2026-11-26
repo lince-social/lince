@@ -129,6 +129,8 @@ pub enum Receipt {
     Synced { record: RecordId, field: FieldId, through: u64 },
     /// The latest draft of a session, before which input is held (R19).
     Draft { record: RecordId, field: FieldId, text: Arc<str> },
+    /// What became of a file save.
+    Saved { id: MutationId, outcome: SaveOutcome },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -210,6 +212,32 @@ pub enum Request {
     Fetch { id: FetchId, source: Arc<str>, max_bytes: u64 },
     /// What asked for it is gone: the answer is no longer wanted.
     CancelFetch { id: FetchId },
+    /// Replaces a file whole (`05u` #40). `target` is a file source as `Fetch` takes it
+    /// (`files/<path>`, `file:<grant>`, `file:<grant>/<path>`: opaque text, never parsed and
+    /// never a path of the machine). Written only if the file on disk still holds the bytes it
+    /// was opened with: `expect` is their XXH3-64 (seed 0, [`file_stamp`]); `None` creates the file
+    /// and is refused if it exists. At most 64 MiB. Answered with [`Receipt::Saved`].
+    SaveFile { id: MutationId, target: Arc<str>, bytes: Arc<[u8]>, expect: Option<u64> },
+}
+
+/// What became of a [`Request::SaveFile`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SaveOutcome {
+    /// Written and flushed; `hash` is the next save's `expect`.
+    Accepted { hash: u64 },
+    /// Not written: changed on disk since opened, removed, or exists when creating. Show the
+    /// difference for review.
+    Changed(Arc<str>),
+    /// Not written: outside its grant, a read-only grant, over 64 MiB, not a file, or an unknown
+    /// or withdrawn grant.
+    Refused(Arc<str>),
+    /// Writing failed (the I/O error); the file is as it was.
+    Failed(Arc<str>),
+}
+
+/// The stamp a save of these bytes is guarded by: XXH3-64 with seed 0 (the Backend's).
+pub fn file_stamp(bytes: &[u8]) -> u64 {
+    twox_hash::XxHash3_64::oneshot(bytes)
 }
 
 /// The names of Record fields and their ids, given by the Program at start-up (the backend's

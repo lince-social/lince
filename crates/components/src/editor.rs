@@ -9,7 +9,7 @@
 //! document share its text and history, each with its own caret and scroll.
 
 use lince_content::code::{CodeDef, CodeMarks, LineFn};
-use lince_content::reactive::RtExt;
+use lince_content::reactive::{Host, RtExt};
 use lince_content::rows::{Action, NodeIdx, NodeKind, Role, Semantics, NIL};
 use lince_content::style::{rgba, LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::text::keys::keysym;
@@ -341,6 +341,12 @@ pub struct Doc {
     wanted: Option<Range<usize>>,
     lexing: bool,
     views: Vec<View>,
+    /// The file it was opened from (an opaque handle from a grant), the stamp of the bytes on
+    /// disk as last read or written, and where the newest save stands (C-92).
+    pub file: Option<Arc<str>>,
+    disk: Option<u64>,
+    saving: Option<(lince_content::bus::MutationId, u64)>,
+    status: Option<lince_content::reactive::Signal<Option<Arc<str>>>>,
 }
 
 /// The most undo steps a document keeps.
@@ -361,6 +367,10 @@ impl Doc {
             wanted: None,
             lexing: false,
             views: Vec::new(),
+            file: None,
+            disk: None,
+            saving: None,
+            status: None,
         }))
     }
 
@@ -442,10 +452,137 @@ impl DocStore {
         self.docs.borrow().get(key).cloned()
     }
 
+    /// The document of `def`, read from `file` (an opaque handle from a grant: Lince's `files/`
+    /// folder, a file the user picked or dropped) the first time: it shows empty until the bytes
+    /// land, then holds them as text; Ctrl+S writes it back, guarded by the stamp of what was
+    /// read (C-92).
+    pub fn open_file(&self, w: &mut World, def: &EditorDef, file: Arc<str>) -> Rc<RefCell<Doc>> {
+        if let Some(d) = self.docs.borrow().get(&def.doc) {
+            return d.clone();
+        }
+        let doc = Doc::new("", def.syntax, def.tab);
+        {
+            let root = w.rt().root();
+            let status = w.within(root, |w| w.signal(None));
+            let mut d = doc.borrow_mut();
+            d.file = Some(file.clone());
+            d.status = Some(status);
+            w.set(status, Some(Arc::from("Opening…")));
+        }
+        self.docs.borrow_mut().insert(def.doc.clone(), doc.clone());
+        let id = w.fetch(&file, MAX_FILE);
+        let d2 = doc.clone();
+        let root = w.rt().root();
+        // Once: the answer is kept, and other fetches landing run this again.
+        let done = Rc::new(std::cell::Cell::new(false));
+        w.within(root, |w| {
+            w.effect(move |w| {
+                if done.get() {
+                    return;
+                }
+                let Some(got) = w.fetched(id) else {
+                    return;
+                };
+                done.set(true);
+                let status = d2.borrow().status;
+                let message = match got {
+                    Ok(bytes) => match std::str::from_utf8(&bytes) {
+                        Ok(text) => {
+                            let text = text.to_string();
+                            w.untrack(|w| load(w, &d2, &text));
+                            // The stamp the next save is guarded by: on a worker for a large file.
+                            if bytes.len() > 1 << 20 {
+                                let d3 = d2.clone();
+                                let b = bytes.clone();
+                                w.job(move || lince_content::bus::file_stamp(&b), move |_w: &mut World, h: u64| d3.borrow_mut().disk = Some(h));
+                            } else {
+                                d2.borrow_mut().disk = Some(lince_content::bus::file_stamp(&bytes));
+                            }
+                            None
+                        }
+                        Err(_) => Some(Arc::from("This file is not UTF-8 text")),
+                    },
+                    Err(why) => Some(why),
+                };
+                if let Some(s) = status {
+                    w.set(s, message);
+                }
+            });
+        });
+        doc
+    }
+
     /// Closes a document no editor shows any more.
     pub fn close(&self, key: &str) {
         self.docs.borrow_mut().remove(key);
     }
+}
+
+/// The most bytes of a file the editor opens or writes (the Backend's limit).
+pub const MAX_FILE: u64 = 64 << 20;
+
+/// A document's whole text replaced by `text` (its file's bytes landed): every editor of it shows
+/// it from the top; not an undo step.
+fn load(w: &mut World, doc: &Rc<RefCell<Doc>>, text: &str) {
+    let item = doc.borrow().views.first().map(|v| v.item);
+    match item {
+        Some(item) => {
+            let len = doc.borrow().rope.len_chars();
+            edit(w, doc, item, 0..len, text, false);
+            set_caret(w, doc, item, 0, false, None);
+        }
+        None => {
+            let mut d = doc.borrow_mut();
+            d.rope = Rope::from_str(text);
+            d.revision += 1;
+        }
+    }
+}
+
+/// Writes the document back to its file (Ctrl+S), guarded by the stamp of what is on disk: a
+/// file that changed meanwhile is refused and says so, for the user to review (C-92).
+fn save(w: &mut World, doc: &Rc<RefCell<Doc>>) {
+    let (file, bytes, expect, status) = {
+        let d = doc.borrow();
+        let Some(file) = d.file.clone() else {
+            return;
+        };
+        let text = d.rope.to_string();
+        (file, Arc::<[u8]>::from(text.into_bytes()), d.disk, d.status)
+    };
+    if bytes.len() as u64 > MAX_FILE {
+        if let Some(s) = status {
+            w.set(s, Some(Arc::from("The file is larger than 64 MiB")));
+        }
+        return;
+    }
+    let id = w.save_file(&file, bytes, expect);
+    doc.borrow_mut().saving = Some((id, 0));
+    if let Some(s) = status {
+        w.set(s, Some(Arc::from("Saving…")));
+    }
+    let d2 = doc.clone();
+    w.on_saved(id, move |w: &mut World, outcome: lince_content::bus::SaveOutcome| {
+        use lince_content::bus::SaveOutcome;
+        let mut d = d2.borrow_mut();
+        if d.saving.is_some_and(|(i, _)| i == id) {
+            d.saving = None;
+        }
+        let message: Arc<str> = match outcome {
+            SaveOutcome::Accepted { hash } => {
+                d.disk = Some(hash);
+                Arc::from("Saved")
+            }
+            // The file changed on disk: the editor keeps the text for the user to review.
+            SaveOutcome::Changed(why) => Arc::from(format!("Not saved: {why}")),
+            SaveOutcome::Refused(why) | SaveOutcome::Failed(why) => Arc::from(format!("Not saved: {why}")),
+        };
+        let status = d.status;
+        drop(d);
+        if let Some(s) = status {
+            w.set(s, Some(message));
+        }
+    });
 }
 
 /// The builder of an editor over `doc`, in `face` (monospace) at `size`.
@@ -487,6 +624,19 @@ pub fn editor(doc: Rc<RefCell<Doc>>, face: u16, size: f32) -> Builder {
         let view = w.code_view(col, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(4.0), Visual { fill: rgba(250, 250, 248, 255), ..Visual::NONE }, def, line);
         let find = Finder::new(w);
         find_bar(w, &doc, item, view, bar, find);
+        // Where the file stands (opening, saving, saved, or why not): a line under the text while
+        // there is something to say, so the text never moves for it.
+        let status = doc.borrow().status;
+        if let Some(status) = status {
+            let foot = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)), Visual::NONE);
+            w.effect(move |w| {
+                let Some(m) = w.get(status).filter(|m| !m.is_empty()) else {
+                    return;
+                };
+                let t = w.label(foot, LayoutStyle::default().pad(4.0), TextStyle { face: 0, size: 12.0, line_height: 1.3, colour: rgba(96, 102, 116, 255) }, &m);
+                w.semantics(t, Semantics { role: Role::Label, name: Some("file status".into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
+            });
+        }
         {
             let mut d = doc.borrow_mut();
             let caret = d.view(item).map(|v| v.caret).unwrap_or_default();
@@ -506,6 +656,11 @@ pub fn editor(doc: Rc<RefCell<Doc>>, face: u16, size: f32) -> Builder {
             }
             if ks == keysym::F3 {
                 find.step(w, &dk, item, !mods.has(Mods::SHIFT));
+                return true;
+            }
+            // Ctrl+S writes a document opened from a file back to it.
+            if mods.has(Mods::CTRL) && (ks == keysym::LOWER_S || ks == 0x53) && dk.borrow().file.is_some() {
+                save(w, &dk);
                 return true;
             }
             key(w, &dk, item, ks, mods)

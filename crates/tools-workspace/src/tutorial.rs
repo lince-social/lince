@@ -72,13 +72,18 @@ pub struct TutorialState {
     pub highlighted: std::cell::Cell<Option<(ItemId, u32, [f32; 4])>>,
     /// The control found before it was laid out, looked at again in the next turn.
     pub retried: std::cell::Cell<Option<NodeIdx>>,
+    /// The control last brought into view.
+    pub scrolled: std::cell::Cell<Option<NodeIdx>>,
 }
 
 impl TutorialState {
     pub fn new(w: &mut World) -> TutorialState {
-        TutorialState { found: w.signal(Found::None), highlighted: std::cell::Cell::new(None), retried: std::cell::Cell::new(None) }
+        TutorialState { found: w.signal(Found::None), highlighted: std::cell::Cell::new(None), retried: std::cell::Cell::new(None), scrolled: std::cell::Cell::new(None) }
     }
 }
+
+/// The room kept around a step's target when the panels around it scroll it into view (TU14).
+pub const TARGET_MARGIN: f32 = 6.0;
 
 /// How a lesson runs (TU25).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,6 +114,11 @@ pub struct Lesson {
     /// What the ready step points at (TU13–TU15): with it, the status line says whether it is
     /// found once, missing or doubled (TU22–TU24), and the cut-out follows it.
     pub target: Option<Target>,
+    /// The practice workspace is the one shown: the cut-out (and Assisted's gating) only then
+    /// (TU15, TU28).
+    pub practice: bool,
+    /// The lesson's own sample objects, usable while Assisted gates the rest (TU26).
+    pub samples: Vec<ItemId>,
 }
 
 /// What the user chose on the card.
@@ -162,8 +172,9 @@ pub fn card(model: Rc<Model>, found: Signal<Found>) -> Builder {
             }
             let ins = look::paragraph(w, card, BODY, INK, &l.instructions);
             w.semantics(ins, Semantics { role: Role::Label, name: Some("Practice instructions".into()), ..Default::default() });
-            // A step with a target says how it stands (TU22–TU24); the Program's line otherwise.
-            let line: Arc<str> = match (&l.target, w.get(found)) {
+            // A step with a target, on the practice workspace, says how it stands (TU22–TU24); the
+            // Program's line otherwise.
+            let line: Arc<str> = match (l.target.as_ref().filter(|_| l.practice), w.get(found)) {
                 (None, _) => l.status.clone(),
                 (Some(_), Found::Once(_)) => Arc::from(FOUND),
                 (Some(_), Found::None) => Arc::from(MISSING),

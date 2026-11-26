@@ -25,8 +25,16 @@ say "taking the lock"
 "$TOOLS/take-lock.sh" elements "Content time per event of the controls and workspace tools (pid $$)" || { say "could not take the lock"; exit 75; }
 trap '"$TOOLS/release-lock.sh" elements; say "lock released"' EXIT
 say "lock taken"
-git -C "$REPO" rev-parse HEAD > "$OUT/commit.txt"
-git -C "$REPO" status --short crates/controls crates/tools-workspace >> "$OUT/commit.txt"
+# The tree the binary was built from (07-workstreams.md §4): HEAD, the status, a hash of the diff
+# and the crates holding uncommitted changes, with the binary's build time.
+{
+  echo "HEAD: $(git -C "$REPO" rev-parse HEAD)"
+  echo "binary built: $(date -Is -r "$BIN")"
+  echo "diff sha256: $(git -C "$REPO" diff | sha256sum | cut -d' ' -f1)"
+  echo "crates with uncommitted changes: $(git -C "$REPO" status --porcelain | awk '{print $2}' | grep '^crates/' | cut -d/ -f2 | sort -u | tr '\n' ' ')"
+  echo "status:"
+  git -C "$REPO" status --porcelain
+} > "$OUT/tree.txt"
 
 LABEL=quiet
 if "$TOOLS/wait-quiet.sh" elements 10; then

@@ -204,7 +204,8 @@ impl Workspace {
     /// Stage is asked for the cut-out over it only while it is found exactly once (TU13–TU15,
     /// TU22–TU24). Costs one emptiness test while no step names a target.
     pub fn track_target(&self, w: &mut World) {
-        let target = w.with(self.shared.model.lesson, |l| l.as_ref().and_then(|l| l.target.clone()));
+        // A step's target counts only on the practice workspace (TU15).
+        let target = w.with(self.shared.model.lesson, |l| l.as_ref().filter(|l| l.practice).and_then(|l| l.target.clone()));
         let st = &self.shared.tutorial;
         let found = match &target {
             Some(t) => tutorial::find(w, t),
@@ -231,6 +232,17 @@ impl Workspace {
         if st.highlighted.get() != laid_out {
             st.highlighted.set(laid_out);
             w.highlight(laid_out);
+        }
+        // A target first found is brought into view in the panels that scroll around it (TU14).
+        if let Some(n) = n
+            && laid_out.is_some()
+            && st.scrolled.get() != Some(n)
+        {
+            st.scrolled.set(Some(n));
+            w.scroll_into_view(n, tutorial::TARGET_MARGIN);
+        }
+        if n.is_none() {
+            st.scrolled.set(None);
         }
     }
 

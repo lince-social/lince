@@ -139,11 +139,19 @@ between possible readings.
   `look::tip_label` for the toggles whose names follow their state: one computation for the
   caption and the tooltip).
 - **EL-24 — The shortcut editor is the edit panel's Shortcuts page** (deviation from SK10's dialog):
-  the page holds the search, the command rows (kept by command id, so a row keeps its state while the
-  search and the filter change; a virtual list inside the panel's scrolling page is left for when
-  nested scroll views are tested on the Stage) and the footer; the draft is the editor's view state
+  the page holds the search, the commands and the footer; the draft is the editor's view state
   (`05ac` §7). A captured key reaches it with its modifiers (`Workspace::capture_key`; the Stage's
-  `CaptureKeys`).
+  `CaptureKeys`; on the real path `shortcuts::capture_key`, EL-38). **The commands are a virtual
+  list** (`05ac` §7, done 26 November): only the rows in view exist (76 px each). While the panel
+  is at least 680 px tall (`edit::SHORTCUTS_FIXED_H`, read with `World::item_size`) the page is
+  fixed and the list fills it, so no scroll view nests in another; on a shorter panel the page
+  scrolls like the others around a list four rows tall. Each row holds the command its position
+  shows (a signal set when the row is bound to another position and when the list changes: one
+  computation hands every bound row its command, and only a row whose command changed computes)
+  and binds its title, combination, names and note in one computation. The search's text per
+  command is made again only when the table or the draft changes; a key is a pass of `contains`.
+  A row no longer keeps per-command state across a search (the keyed rows did); focus on a row
+  follows the row, not the command.
 - **EL-25 — The command table comes from the Program** (gap): the product's 121 commands, scopes and
   defaults (PARITY.md, SK) are data the Stage's key routing and the editor share; the editor takes
   them as `Model::command_table`, and `keys` holds the rules for binding them.
@@ -259,20 +267,32 @@ between possible readings.
   (type-ahead, 1 s), Escape. The folder each requester last chose in is kept for the session (by
   its name). The picker opens no popup and shows no tooltip: those layers lie under it.
   **Limitation:** an assistive technology's click on the confirm is no gesture of the Stage's, so
-  the choice is refused; Return on the list or the confirm works.
+  the choice is refused; Return on the list or the confirm works. Each row binds its texts, name,
+  position and choice in one computation; type-ahead allocates nothing and does not look again for
+  a prefix that matched nothing.
+- **EL-41 — The toolbar keeps what fits in its width; the rest opens from "More controls"** (the
+  owner's reachability on narrow outputs; `05ac` §9). The controls after the Edit toggle have
+  fixed widths (`toolbar::CONTROLS`), so how many fit is arithmetic (`toolbar::fitting`) over the
+  width the Stage gives the toolbar (`World::item_size`, a tracked read): a memo, so the row is
+  rebuilt only when that number changes. Those that do not fit go behind a "More controls" button
+  ("…"), which opens them in a popup above it, one per row; the Edit toggle always shows.
+  **Interim:** the Stage pins the toolbar at its natural 760 px whatever the output (main queued
+  the clamp of a pinned box to the usable rectangle for the next shell round); until then the
+  rule applies to the width the Stage gives, which the tests' double clamps already.
 - **EL-40 — The tutorial's cut-out follows the target's laid-out region** (stage DS-41,
   `World::highlight`; TU13–TU15). `Workspace::track_target` sends the target's region
   (`World::region_of`) when it changes — a new target, a control that moved inside its element (a
   turn late at most) — and `None` when the target is missing or doubled. A control found in the
   turn it was built has no layout until that turn ends: the hook asks for one more turn (a posted
-  no-op, once per control) and sends it then.
+  no-op, once per control) and sends it then. A target first found is brought into view in the
+  panels that scroll around it (`World::scroll_into_view`, 6 px of room, once per control: TU14).
 
 ## What remains
 
 In the order of the two hand-offs (`HANDOFF.md` here and in `crates/controls/`):
 
-1. Free/Assisted gating (TU26–TU28, with the Stage), bringing the target into view (TU14); the
-   summary's paths and stopping state (the Program's).
+1. Free/Assisted gating (TU26–TU28: queued with the Stage, Content and the Program for the next
+   shell round); the summary's paths and stopping state (the Program's).
 2. The Program's integration: the model fed, the remaining `Op`s translated, the command table
    (EL-25), the picker's `Folders`.
 3. The picker: a name field for a new file once the Backend grants create-only paths; a location
@@ -280,10 +300,11 @@ In the order of the two hand-offs (`HANDOFF.md` here and in `crates/controls/`):
    Stage's null host.
 4. Overview: previews as views of workspaces (EL-27), dragging an item to another workspace, edge
    scrolling and file hover, four-finger gestures (the Stage's), the settings section (OV43–OV48).
-5. The toolbar on outputs narrower than its 760 px box (a natural-size request or a wrapping row).
-6. The shortcut editor: a virtual list (EL-24), the review against the file (SK81–SK90), the
-   window-layout dialog (SK91–SK100), the file's status (SK80), mouse-button capture (SK42–SK44),
-   the interaction reference (SK9).
+5. The toolbar on narrow outputs: done on Elements' side (EL-41); the Stage's clamp of a pinned box
+   to the usable rectangle is queued.
+6. The shortcut editor: the review against the file (SK81–SK90), the window-layout dialog
+   (SK91–SK100), the file's status (SK80), mouse-button capture (SK42–SK44), the interaction
+   reference (SK9).
 7. The edit panel: the scene document, the text page, the canvas colours, the Item controls
    inspector, the item action bar, the Area drawing tools (the Stage's), the Customization,
    Information, Park and Areas pages (their own elements), EL-11 and EL-16.

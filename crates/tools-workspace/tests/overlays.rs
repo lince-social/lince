@@ -28,7 +28,7 @@ fn tu_the_card_shows_the_lesson_and_hands_the_choices_to_the_program() {
     // No lesson: the card's layer takes no press (the toolbar under it still works).
     rig.click(Role::Button, "Recenter");
     assert_eq!(rig.camera.len(), 1);
-    let lesson = Lesson { title: "Edit mode and the store".into(), mode: Mode::Assisted, intro: None, instructions: "Open Edit mode. Find the store and the workspace controls.".into(), status: "Try the highlighted action, or use Next to perform it. Skip leaves it unchanged.".into(), can_perform: true, next_page: Some("Canvas navigation".into()), can_retry: false, closed_summary: None, target: None };
+    let lesson = Lesson { title: "Edit mode and the store".into(), mode: Mode::Assisted, intro: None, instructions: "Open Edit mode. Find the store and the workspace controls.".into(), status: "Try the highlighted action, or use Next to perform it. Skip leaves it unchanged.".into(), can_perform: true, next_page: Some("Canvas navigation".into()), can_retry: false, closed_summary: None, target: None, practice: true, samples: Vec::new() };
     rig.w().set(m.lesson, Some(lesson));
     rig.pump();
     // TU6, TU7, TU10.
@@ -56,7 +56,7 @@ fn tu_a_steps_target_is_found_once_highlighted_and_released_when_missing_or_doub
     // TU13–TU15, TU22–TU24: the card finds the step's control by role and name on what is shown.
     let (mut rig, ws, items) = start();
     let m = ws.model();
-    let lesson = |target: Option<Target>| Lesson { title: "Canvas navigation".into(), mode: Mode::Assisted, intro: None, instructions: "Bring the view back to the centre.".into(), status: "Waiting.".into(), can_perform: true, next_page: None, can_retry: false, closed_summary: None, target };
+    let lesson = |target: Option<Target>| Lesson { title: "Canvas navigation".into(), mode: Mode::Assisted, intro: None, instructions: "Bring the view back to the centre.".into(), status: "Waiting.".into(), can_perform: true, next_page: None, can_retry: false, closed_summary: None, target, practice: true, samples: Vec::new() };
     let recenter = Target { role: Role::Button, name: "Recenter".into() };
     rig.w().set(m.lesson, Some(lesson(Some(recenter))));
     rig.pump();
@@ -90,6 +90,34 @@ fn tu_a_steps_target_is_found_once_highlighted_and_released_when_missing_or_doub
     rig.pump();
     assert_eq!(rig.value(Role::Label, "Tutorial status"), "Waiting.");
     assert_eq!(rig.highlight, None);
+    // Off the practice workspace a target counts for nothing (TU15).
+    let recenter = Target { role: Role::Button, name: "Recenter".into() };
+    rig.w().set(m.lesson, Some(lesson(Some(recenter.clone()))));
+    rig.pump();
+    assert_eq!(rig.highlight, Some(items.toolbar));
+    rig.w().set(m.lesson, Some(Lesson { practice: false, ..lesson(Some(recenter)) }));
+    rig.pump();
+    assert_eq!(rig.highlight, None);
+    assert_eq!(rig.value(Role::Label, "Tutorial status"), "Waiting.");
+}
+
+#[test]
+fn tu_a_target_in_a_scrolling_panel_is_brought_into_view() {
+    // TU14: when the cut-out first appears, the panels around the target scroll it into view. On
+    // a short output the General page's last control lies below the panel's fold.
+    let mut rig = Rig::new([1280.0, 560.0]);
+    let ws = Workspace::install(rig.w(), Env::default());
+    rig.seed(&ws);
+    rig.d.attach();
+    rig.pump();
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    let target = rig.find(Role::Button, "Records: ask");
+    assert!(!rig.d.visible(target), "below the fold at first");
+    let lesson = Lesson { title: "Deletion".into(), mode: Mode::Free, intro: None, instructions: "Find the Records confirmation.".into(), status: "Waiting.".into(), can_perform: false, next_page: None, can_retry: false, closed_summary: None, target: Some(Target { role: Role::Button, name: "Records: ask".into() }), practice: true, samples: Vec::new() };
+    rig.w().set(ws.model().lesson, Some(lesson));
+    rig.pump();
+    assert!(rig.d.visible(target), "scrolled into view");
+    assert!(rig.cut_out.is_some(), "and cut out");
 }
 
 #[test]

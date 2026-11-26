@@ -51,6 +51,45 @@ pub fn zoom_text(zoom: f64) -> String {
     }
 }
 
+/// The toolbar's controls after the Edit toggle, in order, each with its width.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Control {
+    Tiling,
+    Recenter,
+    BringHere,
+    ZoomOut,
+    Percent,
+    ZoomIn,
+}
+
+/// The controls after the Edit toggle and their widths.
+pub const CONTROLS: [(Control, f32); 6] = [(Control::Tiling, 96.0), (Control::Recenter, 92.0), (Control::BringHere, 104.0), (Control::ZoomOut, 40.0), (Control::Percent, 72.0), (Control::ZoomIn, 40.0)];
+/// Between two controls of the row.
+pub const GAP: f32 = 6.0;
+/// The "More controls" button, which opens the controls that do not fit.
+pub const MORE_W: f32 = 48.0;
+pub const MORE: &str = "More controls";
+
+/// How many of [`CONTROLS`] fit after the Edit toggle in a toolbar `width` wide: all of them, or
+/// as many as leave room for "More controls" (the Edit toggle always shows).
+pub fn fitting(width: f32) -> usize {
+    let room = width - 2.0 * PAD - EDIT_W;
+    let all: f32 = CONTROLS.iter().map(|(_, w)| GAP + w).sum();
+    if all <= room {
+        return CONTROLS.len();
+    }
+    let mut used = GAP + MORE_W;
+    let mut k = 0;
+    for (_, w) in CONTROLS {
+        if used + GAP + w > room {
+            break;
+        }
+        used += GAP + w;
+        k += 1;
+    }
+    k
+}
+
 fn control(w: &mut World, parent: NodeIdx, width: Option<f32>) -> NodeIdx {
     let mut l = LayoutStyle { padding: [10.0, 0.0, 10.0, 0.0], ..LayoutStyle::row().h(Sizing::Fixed(CONTROL_H)).align(Align::Centre, Align::Centre) };
     if let Some(wd) = width {
@@ -92,31 +131,85 @@ pub fn toolbar(model: Rc<Model>, edit: Signal<bool>, workspace: u8) -> Builder {
             }
             was = on;
         });
-        // Tiling, then the camera controls (CC11, CC14).
+        // Tiling, then the camera controls (CC11, CC14), as many as the toolbar's width holds;
+        // the others behind "More controls" (a narrow output: the Stage keeps a pinned box inside
+        // the usable rectangle). Rebuilt only when the number that fits changes.
+        let rest = w.node(row, NodeKind::Box, LayoutStyle::row().gap(GAP).align(Align::Start, Align::Centre), Visual::NONE);
+        let fit = w.memo(move |w| fitting(w.item_size(item)[0]));
         let m = model.clone();
-        let tiling = control(w, row, None);
-        look::tip_label(w, tiling, LayoutStyle::default(), look::text(look::BODY, INK), true, move |w| Arc::from(if w.with(m.settings, |s| s.tiling) { "Tiling on" } else { "Tiling off" }));
-        let m = model.clone();
-        look::make_button(w, tiling, None, move |w| {
-            let on = m.settings_now(w).tiling;
-            m.push(Op::Set(Setting::Tiling(!on)));
+        w.effect(move |w| {
+            let k = w.read(fit);
+            w.untrack(|w| {
+                for &(c, width) in &CONTROLS[..k] {
+                    make_control(w, rest, c, Some(width), &m, item, workspace);
+                }
+                if k < CONTROLS.len() {
+                    let more = control(w, rest, Some(MORE_W));
+                    w.label(more, LayoutStyle::default(), look::text(look::BODY, INK), "…");
+                    let m2 = m.clone();
+                    look::make_button(w, more, Some(MORE.into()), move |w| open_more(w, more, k, &m2, item, workspace));
+                    look::tip(w, more, MORE, true);
+                }
+            });
         });
-        for (label, name, op) in [("Recenter", "Recenter", CameraOp::Recenter), ("Bring here", "Bring Sands here", CameraOp::BringHere), ("−", "Zoom out", CameraOp::Zoom(1.0 / ZOOM_STEP))] {
-            let b = control(w, row, None);
+    })
+}
+
+/// Builds toolbar control `c` under `parent` (`width`: fixed, else its natural width).
+fn make_control(w: &mut World, parent: NodeIdx, c: Control, width: Option<f32>, m: &Rc<Model>, item: ItemId, workspace: u8) -> NodeIdx {
+    match c {
+        Control::Tiling => {
+            let tiling = control(w, parent, width);
+            let m1 = m.clone();
+            look::tip_label(w, tiling, LayoutStyle::default(), look::text(look::BODY, INK), true, move |w| Arc::from(if w.with(m1.settings, |s| s.tiling) { "Tiling on" } else { "Tiling off" }));
+            let m2 = m.clone();
+            look::make_button(w, tiling, None, move |w| {
+                let on = m2.settings_now(w).tiling;
+                m2.push(Op::Set(Setting::Tiling(!on)));
+            });
+            tiling
+        }
+        Control::Percent => {
+            let m1 = m.clone();
+            let pct = control(w, parent, width);
+            w.bound_label(pct, LayoutStyle::default(), look::text(look::BODY, INK), move |w| zoom_text(w.with(m1.zooms, |z| z.get(&workspace).copied().unwrap_or(1.0))).into());
+            look::make_button(w, pct, Some(RESET_ZOOM.into()), move |w| w.camera(item, CameraOp::ResetZoom));
+            look::tip(w, pct, RESET_ZOOM, true);
+            pct
+        }
+        Control::Recenter | Control::BringHere | Control::ZoomOut | Control::ZoomIn => {
+            let (label, name, op) = match c {
+                Control::Recenter => ("Recenter", "Recenter", CameraOp::Recenter),
+                Control::BringHere => ("Bring here", "Bring Sands here", CameraOp::BringHere),
+                Control::ZoomOut => ("−", "Zoom out", CameraOp::Zoom(1.0 / ZOOM_STEP)),
+                _ => ("+", "Zoom in", CameraOp::Zoom(ZOOM_STEP)),
+            };
+            let b = control(w, parent, width);
             w.label(b, LayoutStyle::default(), look::text(look::BODY, INK), label);
             look::make_button(w, b, Some(name.into()), move |w| w.camera(item, op));
             look::tip(w, b, name, true);
+            b
         }
-        let m = model.clone();
-        let pct = control(w, row, Some(72.0));
-        w.bound_label(pct, LayoutStyle::default(), look::text(look::BODY, INK), move |w| zoom_text(w.with(m.zooms, |z| z.get(&workspace).copied().unwrap_or(1.0))).into());
-        look::make_button(w, pct, Some(RESET_ZOOM.into()), move |w| w.camera(item, CameraOp::ResetZoom));
-        look::tip(w, pct, RESET_ZOOM, true);
-        let b = control(w, row, None);
-        w.label(b, LayoutStyle::default(), look::text(look::BODY, INK), "+");
-        look::make_button(w, b, Some("Zoom in".into()), move |w| w.camera(item, CameraOp::Zoom(ZOOM_STEP)));
-        look::tip(w, b, "Zoom in", true);
-    })
+    }
+}
+
+/// "More controls": the controls after the first `k` in a popup above the button, one per row.
+fn open_more(w: &mut World, more: NodeIdx, k: usize, m: &Rc<Model>, item: ItemId, workspace: u8) {
+    let n = CONTROLS.len() - k;
+    let size = [160.0, n as f32 * (CONTROL_H + 4.0) + 8.0];
+    let m = m.clone();
+    let build: Builder = Rc::new(move |w: &mut World, _popup: ItemId, root: NodeIdx| {
+        w.set_layout(root, LayoutStyle { padding: [4.0; 4], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(4.0) });
+        w.set_visual(root, look::floating_visual());
+        w.semantics(root, Semantics { role: Role::Group, name: Some(MORE.into()), ..Default::default() });
+        look::block_input(w, root);
+        for &(c, _) in &CONTROLS[k..] {
+            let n = make_control(w, root, c, None, &m, item, workspace);
+            w.set_layout(n, LayoutStyle { padding: [10.0, 0.0, 10.0, 0.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(CONTROL_H)).align(Align::Start, Align::Centre) });
+        }
+        lince_controls::popup::escape_closes(w, root, Rc::new(|w: &mut World| lince_controls::popup::close_all(w)));
+    });
+    lince_controls::popup::open(w, more, lince_controls::popup::PopupDef { title: MORE.into(), size, side: lince_content::vocab::PopupSide::Above, layer: lince_content::vocab::layer::MENU }, build, None);
 }
 
 /// The zoom percentage's name (CC14).

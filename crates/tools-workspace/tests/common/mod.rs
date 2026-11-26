@@ -322,8 +322,11 @@ impl Rig {
             let r = if self.output_cover.contains(&item) {
                 [0.0, 0.0, self.d.output[0], self.d.output[1]]
             } else if let Some(&(_, pin, size)) = self.pins.iter().find(|p| p.0 == item) {
-                // The Stage's rule for a pinned element.
-                pin.place(size, u)
+                // The Stage's rule for a pinned element: placed by its pin, its box kept inside
+                // the usable rectangle (the narrow-output clamp queued for the Stage).
+                let r = pin.place(size, u);
+                let (w, h) = (r[2].min(u[2]), r[3].min(u[3]));
+                [r[0].clamp(u[0], u[0] + u[2] - w), r[1].clamp(u[1], u[1] + u[3] - h), w, h]
             } else {
                 u
             };

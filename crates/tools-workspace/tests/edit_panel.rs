@@ -415,3 +415,23 @@ fn sk_a_key_the_stage_gives_the_capturing_editor_is_its_candidate() {
     rig.press(keysym::ESCAPE);
     assert!(rig.capture.is_empty(), "plain Escape cancels the capture");
 }
+
+#[test]
+fn cc_on_a_narrow_output_the_toolbar_keeps_what_fits_and_opens_the_rest_from_more() {
+    // The toolbar's box is kept inside the usable rectangle (a 400 px output): the Edit toggle,
+    // Tiling and Recenter fit; "More controls" opens the others in a popup above it.
+    assert_eq!(toolbar::fitting(760.0), toolbar::CONTROLS.len(), "the default box holds them all");
+    assert_eq!(toolbar::fitting(400.0), 2);
+    let (mut rig, _ws, _) = start([400.0, 700.0], 1.0);
+    assert!(rig.has(Role::Button, toolbar::EDIT_OFF) && rig.has(Role::Button, "Tiling off") && rig.has(Role::Button, "Recenter"));
+    assert!(!rig.has(Role::Button, "Zoom in"), "not in the row");
+    rig.click(Role::Button, toolbar::MORE);
+    assert_eq!(lince_controls::popup::open_popups().len(), 1, "the rest in a popup");
+    rig.click(Role::Button, "Zoom in");
+    assert_eq!(rig.camera, [CameraOp::Zoom(1.2)]);
+    // Every control of the row is inside the output.
+    for name in [toolbar::EDIT_OFF, "Recenter", toolbar::MORE] {
+        let r = rect(&rig, Role::Button, name);
+        assert!(r[0] + r[2] <= 400.0, "{name} at {r:?}");
+    }
+}

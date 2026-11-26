@@ -56,7 +56,7 @@ fn edit_mode() -> (u64, u64, u64) {
     (enter, leave, tab)
 }
 
-/// One key typed into the shortcut editor's search over `n` commands.
+/// One key typed into the shortcut editor's search over `n` commands ("Command 1" to "Command 10").
 fn shortcut_search(n: usize) -> u64 {
     let (mut rig, ws, _) = start([1280.0, 1600.0]);
     let table: Vec<CommandDef> = (0..n).map(|i| CommandDef { id: format!("cmd.{i}").into(), name: format!("Command {i}").into(), scope: Scope::Desktop, default: keys::parse("Unbound").unwrap(), mouse: false }).collect();
@@ -99,15 +99,17 @@ fn dialogs() -> (u64, u64, u64, u64) {
 fn one_change_computes_a_bounded_amount_that_does_not_grow_with_the_data() {
     let ((t10, e10), (t1000, e1000)) = (palette_key(10), palette_key(1000));
     let (enter, leave, tab) = edit_mode();
-    let (s10, s100) = (shortcut_search(10), shortcut_search(100));
+    // The shortcut editor's list is a virtual list (EL-24): a search key rebinds the rows in view,
+    // so past a viewport of commands what it computes no longer grows.
+    let (s1000, s10000) = (shortcut_search(1000), shortcut_search(10_000));
     let (ask, cancel, show, hide) = dialogs();
-    eprintln!("palette key {t10}/{e10} vs {t1000}/{e1000} (10 vs 1,000 Records); edit mode enter {enter}, leave {leave}, tab {tab}; shortcut search {s10} vs {s100}; delete ask {ask}, cancel {cancel}; tooltip show {show}, hide {hide}");
+    eprintln!("palette key {t10}/{e10} vs {t1000}/{e1000} (10 vs 1,000 Records); edit mode enter {enter}, leave {leave}, tab {tab}; shortcut search {s1000} vs {s10000}; delete ask {ask}, cancel {cancel}; tooltip show {show}, hide {hide}");
     assert_eq!((t10, e10), (t1000, e1000), "a palette key over 1,000 Records");
-    assert_eq!(s10, s100, "a search key over 100 commands");
+    assert_eq!(s1000, s10000, "a search key over 10,000 commands");
     // The bounds (counted 2026-11-24: 16/16; 3, 3, 15; 3; 1, 1; 1, 1), with a little headroom.
     assert!(t10 <= 18 && e10 <= 18, "a palette key: {t10}, {e10}");
     assert!(enter <= 4 && leave <= 4, "edit mode entered ({enter}) and left ({leave}) with the panel's rows kept");
     assert!(tab <= 17, "a tab switched: {tab}");
-    assert!(s10 <= 4, "a search key: {s10}");
+    assert!(s1000 <= 40, "a search key: {s1000} (one per row in view, and a few)");
     assert!(ask <= 2 && cancel <= 2 && show <= 2 && hide <= 2, "the deletion dialog ({ask}, {cancel}), a tooltip ({show}, {hide})");
 }

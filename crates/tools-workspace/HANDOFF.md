@@ -6,17 +6,17 @@ the shortcut editor, the tutorial's card, Overview and the interface's file pick
 `elements`). Parity lists: `PARITY.md`; decisions: `DECISIONS.md` (EL-01…EL-33, also for
 `lince-controls`).
 
-## State (2026-11-25, at 7f699ef9)
+## State (2026-11-26, round 3)
 
 | Tool | Module | Parity | Status |
 | --- | --- | --- | --- |
 | Edit panel | `edit.rs` | EM | Delete in edit mode runs the Stage's `DELETE_SELECTION` (its root's keys, EL-38); frame, tabs, General (with the selection: named, "Delete selection", one item's actions), Workspaces, Sand store, Shortcuts (the editor), Park and Licenses pages; default geometry = the owner's requirement (`edit_panel_usable_bounds`); its frame is its body in edit mode (EDIT_BODY) |
-| Toolbar, corner mark | `toolbar.rs` | CC, EM1 | Edit toggle, Tiling, Recenter, Bring here, zoom −/%/+, each with an anchored tooltip of its name (CC12); pinned at the bottom-left, revealed by the corner mark; their boxes are their bodies in edit mode only (EDIT_BODY, DS-38) |
+| Toolbar, corner mark | `toolbar.rs` | CC, EM1 | Edit toggle, Tiling, Recenter, Bring here, zoom −/%/+, each with an anchored tooltip of its name (CC12); what does not fit its width opens from "More controls" (EL-41); pinned at the bottom-left, revealed by the corner mark; their boxes are their bodies in edit mode only (EDIT_BODY, DS-38) |
 | Palette | `palette.rs` | OP | catalogue subscription, `@`/`/` suggestions, the Stage's `/selection/delete`, Enter, completion, receipts; its field's help behind the tooltip setting (OP7) |
 | Deletion dialog | `confirm.rs` | CF | modal, dimmed, Cancel first, Escape, settings honoured; asked by the Stage's `DELETE_SELECTION` (the Delete key, the panel's button, the palette) and by the store's Remove |
 | Tooltip | `tooltip.rs` | TT | the Stage tells, the element shows (`World::show_tooltip`, sized to its paragraph), the Stage places and hides; Content hides with `World::hide_tooltip`; keyboard navigation shows tooltips (TT2) |
-| Shortcut editor | `shortcuts.rs`, `keys.rs` | SK | draft, capture (real keys reach it: `keys::chord_of`), rules, conflicts, Mod, search, affected filter, save |
-| Tutorial card | `tutorial.rs` | TU | card over the Program's lesson; the step's target found once by role and name on what is shown (TU13–TU15), its status line (TU22–TU24); the Stage's cut-out (`World::highlight`) over its laid-out region only then, followed when it moves (EL-40) |
+| Shortcut editor | `shortcuts.rs`, `keys.rs` | SK | draft, capture (real keys reach it: `keys::chord_of`), rules, conflicts, Mod, search, affected filter, save; the commands a virtual list on a fixed page (EL-24) |
+| Tutorial card | `tutorial.rs` | TU | card over the Program's lesson; the step's target found once by role and name on what is shown (TU13–TU15), its status line (TU22–TU24); the Stage's cut-out (`World::highlight`) over its laid-out region only then, followed when it moves, on the practice workspace only; the target scrolled into view (TU14, EL-40) |
 | Overview | `overview.rs` | OV | frame, cards, item buttons, keyboard; previews wait for the Stage's views |
 | File picker | `picker.rs` | `05u` #40 | made per request by the opener Content calls (`World::pick_file`); who asks and for what; places, folder, up, hidden files; a virtual list listed and sorted on a worker through the Program's `Folders`; "Open"/"Save" and the entries carry `Handlers::pick`; `file_picked` then `file_picker_closed`; Cancel/Escape cancel (EL-39) |
 
@@ -45,51 +45,59 @@ saved: EL-30).
 
 Content time per event on the stage double (`examples/measure.rs`, fast profile, 60 samples per
 event; Content's handlers, turns and deferred units only), and the computations each event re-ran.
-Measured 2026-11-25 23:55 under the lock (`take-lock.sh`) at 7f699ef9. **Under load:** wait-quiet
-found no quiet 30 s within 10 minutes (four `rustc` of other workstreams' builds running), so the
-three runs were taken labelled: load average 11.6, package 91–94 °C, governor powersave. The
-spread is wide; the fastest run is the near-quiet bound. Raw runs, ambient conditions and the
-summary: `.agents/reports/interface-architecture/measurements/2026-11-25-elements/`. The figures
-of 2026-11-24 (load 6.7–8.1, at f56d6ec6) are in the same directory's sibling
-`2026-11-24-elements/`.
+Measured 2026-11-26 03:20 under the lock (`take-lock.sh`), **quiet** (wait-quiet passed; load 3.2,
+package 54 °C, governor powersave), with a binary built at 03:13 from HEAD 96063183 and this round's
+uncommitted work (the tree and the diff's hash are in `tree.txt`). Raw runs, ambient conditions and
+the summary: `.agents/reports/interface-architecture/measurements/2026-11-26-elements/`; the
+earlier rounds' are its siblings `2026-11-25-elements/` (under load) and `2026-11-24-elements/`.
+**Measured before** the shortcut editor's virtual list (EL-24) and the picker's one-computation
+rows (EL-39): "one key in the shortcut search" and "a type-ahead letter in the picker" are the
+keyed rows' and four computations per picker row's figures.
 
-| Event | median of 3 runs | spread of the runs' medians | computations | 24 Nov |
+| Event | median of 3 runs | spread of the runs' medians | computations | 25 Nov, under load |
 | --- | --- | --- | --- | --- |
-| enter edit mode (panel + General built) | 259.1 µs | 141.7–294.5 µs | 36 | 131.6 µs |
-| enter edit mode again (rows kept 2 s) | 21.7 µs | 13.6–25.4 µs | 4 | 20.3 µs |
-| leave edit mode | 17.5 µs | 10.5–19.9 µs | 4 | 11.0 µs |
-| switch the panel's tab | 80.6 µs | 50.5–99.1 µs | 16 | 42.8 µs |
-| the selection changes (panel open, 1 or 2 items) | 81.8 µs | 47.7–98.0 µs | 1 | new |
-| one key in the shortcut search (100 commands) | 333.8 µs | 197.6–383.3 µs | 33 | 185.9 µs |
-| ask to delete two items (dialog built) | 21.5 µs | 13.4–24.9 µs | 2 | 11.9 µs |
-| cancel the deletion | 11.8 µs | 7.8–14.2 µs | 1 | 7.1 µs |
-| show a tooltip (the Stage's hover, text kept) | 2.2 µs | 1.2–2.4 µs | 0 | new |
-| hide a tooltip | 1.0 µs | 0.6–1.1 µs | 0 | 2.1 µs |
-| open Overview (2 workspaces, 12 items, built) | 56.4 µs | 34.3–66.7 µs | 3 | 30.8 µs |
-| the tutorial's card shows its next page | 55.9 µs | 35.4–63.4 µs | 1 | 32.9 µs |
-| open a dropdown's menu (12 choices) | 74.9 µs | 61.7–85.0 µs | 0 | 49.6 µs |
-| choose in an open menu | 90.7 µs | 53.4–101.3 µs | 2 | 53.5 µs |
-| one slider step (key) | 23.3 µs | 14.1–26.0 µs | 3 | 18.0 µs |
-| one step of the Stage's slider drag | 22.9 µs | 13.6–25.3 µs | 3 | new |
-| a hex colour typed (picker closed) | 27.9 µs | 17.2–32.0 µs | 3 | 23.5 µs |
-| open the colour picker (square, strip painted) | **75.3 µs** | 46.7–91.5 µs | 19 | **232.5 µs** |
-| one step of the Stage's drag in the picker's square | 65.2 µs | 37.9–77.8 µs | 16 | new |
-| close the colour picker | 4.0 µs | 2.7–4.5 µs | 0 | 2.7 µs |
-| one answer typed into a question form | 20.6 µs | 12.2–22.7 µs | 0 | 13.6 µs |
-| open the schedule editor | 82.3 µs | 50.9–99.1 µs | 2 | 49.6 µs |
-| one key in the palette (1,000 Records) | 101.0 µs | 64.4–112.9 µs | 16 | 60.9 µs |
-| open the palette | 7.8 µs | 4.6–8.7 µs | 1 | 4.1 µs |
+| enter edit mode (panel + General built) | 127.1 µs | 125.0–137.7 µs | 36 | 259.1 µs |
+| enter edit mode again (rows kept 2 s) | 9.4 µs | 9.4–10.2 µs | 4 | 21.7 µs |
+| leave edit mode | 7.2 µs | 7.1–8.0 µs | 4 | 17.5 µs |
+| switch the panel's tab | 33.9 µs | 33.9–34.2 µs | 16 | 80.6 µs |
+| the selection changes (panel open, 1 or 2 items) | 35.1 µs | 33.1–39.1 µs | 1 | 81.8 µs |
+| one key in the shortcut search (100 commands) | 131.2 µs | 130.5–133.2 µs | 33 | 333.8 µs |
+| ask to delete two items (dialog built) | 9.4 µs | 9.0–9.8 µs | 2 | 21.5 µs |
+| ask again (rows kept 2 s) | 4.9 µs | 4.9–5.0 µs | 1 | 11.3 µs |
+| cancel the deletion | 5.2 µs | 5.1–5.2 µs | 1 | 11.8 µs |
+| show a tooltip (the Stage's hover) | 1.0 µs | 0.9–1.0 µs | 0 | 2.2 µs |
+| show a tooltip | 0.6 µs | 0.6–0.6 µs | 0 | 1.4 µs |
+| hide a tooltip | 0.4 µs | 0.4–0.4 µs | 0 | 1.0 µs |
+| open Overview (2 workspaces, 12 items, built) | 23.4 µs | 22.8–24.7 µs | 3 | 56.4 µs |
+| open Overview again (rows kept 2 s) | 0.4 µs | 0.4–0.4 µs | 0 | 1.0 µs |
+| close Overview (Escape) | 0.5 µs | 0.5–0.5 µs | 0 | 1.2 µs |
+| the tutorial's card shows its next page | 24.3 µs | 24.0–24.4 µs | 1 | 55.9 µs |
+| open a dropdown's menu (12 choices) | 33.8 µs | 33.6–37.7 µs | 0 | 74.9 µs |
+| choose in an open menu | 37.6 µs | 36.0–64.0 µs | 2 | 90.7 µs |
+| one slider step (key) | 9.7 µs | 9.3–17.2 µs | 3 | 23.3 µs |
+| one step of the Stage's slider drag | 10.3 µs | 9.0–17.6 µs | 3 | 22.9 µs |
+| a hex colour typed (picker closed) | 13.7 µs | 12.1–22.2 µs | 3 | 27.9 µs |
+| open the colour picker (square, strip painted) | 32.4 µs | 32.4–33.0 µs | 19 | 75.3 µs |
+| one step of the Stage's drag in the picker's square | 26.2 µs | 26.1–28.1 µs | 16 | 65.2 µs |
+| close the colour picker | 1.9 µs | 1.8–1.9 µs | 0 | 4.0 µs |
+| one answer typed into a question form | 8.5 µs | 8.3–8.9 µs | 0 | 20.6 µs |
+| open the schedule editor | 37.3 µs | 35.8–37.4 µs | 2 | 82.3 µs |
+| one key in the palette (1,000 Records) | 46.0 µs | 45.7–50.6 µs | 16 | 101.0 µs |
+| open the palette | 3.6 µs | 3.4–4.3 µs | 1 | 7.8 µs |
+| open the file picker (20 entries, listed) | 168.7 µs | 165.0–179.6 µs | 94 | new |
+| one step of the picker's choice (20,000 entries) | 16.9 µs | 16.1–17.2 µs | 3 | new |
+| a type-ahead letter in the picker (20,000) | 203.9 µs | 192.2–206.4 µs | 135 | new |
+| a type-ahead miss in the picker (20,000) | 66.7 µs | 66.6–68.4 µs | 0 | new |
+| show a folder of 20,000 entries (listed inline) | 2195.1 µs | 2183.7–2238.7 µs | 138 | new |
 
-Every event stays far inside a frame even under load. The colour picker's opening fell from
-232.5 µs to 46.7 µs in the near-quiet run (75.3 µs median under load): the 16 × 12 + 24 cells
-are gone. A step of the Stage's drag costs Content 13.6 µs on a slider and 37.9 µs in the
-picker's square (the hex text, four channel sliders, the swatch and the ring follow); the thumb
-itself moves on the Stage in the frame the pointer moves, with no Content time. The near-quiet
-run's other figures are within about 25 % of 24 Nov's (some lower), under a heavier load (11.6
-against 6.7–8.1); the medians of three track the load. No frames while idle: both crates'
-`null_stage.rs` assert that the real Stage composes nothing at rest at every step, including
-the new edit-body test. The computations per change are bounded in `tests/costs.rs` (EL-31):
-tooltip show and hide went from 1 and 1 to 0 and 0 (the text is kept while hidden).
+Every event stays far inside a frame. New this round: the file picker opens in 169 µs (its card,
+the first listing of 20 entries and their rows), and one step of its choice over 20,000 entries
+costs 17 µs (two rows restyled); a type-ahead jump to a distant entry rebinds the rows in view
+(204 µs with four computations per row; one per row since); a type-ahead miss is one pass over
+20,000 names with nothing allocated (67 µs) and later letters of the same miss cost nothing;
+showing a folder of 20,000 entries costs 2.2 ms here because its listing and sorting run inline
+under the double — on a Content worker in the program. No frames while idle: both crates'
+`null_stage.rs` assert that the real Stage composes nothing at rest at every step.
 
 ## API
 
@@ -184,17 +192,27 @@ Fed by the Stage through the tools' own listeners (nothing to do): `selection`, 
   picker's listing (EL-39). `Workspace::install` already registers the picker's opener with
   Content, so `World::pick_file` works once `folders` is given.
 
-**Open questions for the Program (answer through main):** is there a trash in `lince_scene`, or
-should trashed workspaces use the settings mark above? Where does the command table live — a
-Program module generating `CommandDef`s from the product's table, shared with the Stage's bindings,
-is the suggestion.
+**Answered by the Program (26 November):** `lince_scene` has no trash, so a trashed workspace is
+marked with the setting `workspace.trashed` (Int, Unix ms): it keeps its placements, leaves the list,
+comes back when the mark is cleared, and is purged after the retention; `days_left` follows from the
+mark. The command table lives in `crates/next/src/commands.rs`, which generates the `CommandDef`s
+from the product's table and gives the Stage the same bindings, so the editor and the Stage cannot
+disagree.
 
 ## Build, test, measure
 
 ```
-nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-elements CARGO_BUILD_JOBS=1 \
-  .agents/reports/interface-architecture/tools/cargo-guarded.sh elements test -p lince-tools-workspace
+nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-elements CARGO_BUILD_JOBS=2 \
+  .agents/reports/interface-architecture/tools/cargo-guarded.sh elements test --profile fast \
+  -p lince-tools-workspace -p lince-controls --no-run
+# then each binary it lists, inside the dev shell (the real-Stage tests need its libraries):
+nix develop .#interface -c .agents/reports/interface-architecture/tools/run-guarded.sh elements <binary>
 ```
+
+One profile per target directory (07 §3, the disk rule): round 3 builds tests and the measuring
+example in the `fast` profile only (`target/next-elements` about 0.8 GB). Building with `--no-run`
+and running through `run-guarded.sh` keeps test binaries out of another workstream's measurement
+(`cargo test` runs them even when a lock appeared during the build).
 
 - `tests/edit_panel.rs` (the requirement and EM lines; the selection listed and deleted through
   the Stage), `palette.rs` (also `/selection/delete`), `dialogs.rs` (CF; TT: the Stage's tooltip
@@ -204,7 +222,11 @@ nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-elements CARGO_
   visibility, edit mode and capture.
 - `tests/costs.rs` (`05ah` step 6): the computations one palette key, edit-mode change, tab,
   search key, dialog and tooltip re-run, each under a bound, and the same over 10 and 1,000
-  Records, 10 and 100 commands.
+  Records, 1,000 and 10,000 commands (the virtual list: past a viewport a search key no longer
+  grows).
+- `tests/picker.rs` (`05u` #40, EL-39): who asks and for what, browsing and choosing, a double
+  click, Cancel and Escape (the requester hears Cancelled), folder scope, 20,000 entries building
+  the rows in view only, `PICK` on the confirm controls only, no listing.
 - `tests/null_stage.rs`, the real Stage on its null host (no GPU; its tests run one at a time, as
   each asserts that an idle screen composes nothing for 300 ms): the corner mark, toolbar and
   edit panel applied from `defaults()`; stage DS-38 (a press in the toolbar's gap reaches the
@@ -221,12 +243,12 @@ nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-elements CARGO_
 
 ## Remaining, in order
 
-1. **The tutorial's gating and scrolling** (the cut-out is done, EL-40). Assisted's gating
-   (TU26–TU28): every other control of the practice canvas disabled while the target is found
-   once, lifted at once when it is missing or doubled — it needs a Stage request (presses, Tab
-   order between elements) and Content's Tab order inside items. Bringing the target into view
-   in scrolling panels (TU14) needs a Content request that scrolls a node's scroll ancestors
-   (Content has `list_scroll_to` for lists only).
+1. **The tutorial's gating** (the cut-out and scrolling are done, EL-40). Assisted's gating
+   (TU26–TU28) waits for the next shell round: main queued the whole proposal (`ShellRequest::Gate
+   { allow }`, `hit_flags::NAVIGATE`, Content's `Handlers::navigates` and gate awareness, the
+   lesson's `samples` and `practice`, which exist). Elements' side then: send the gate from
+   `track_target` in Assisted while the target is found once, mark the toolbar's camera controls,
+   the Edit toggle and the panel's tabs `navigates`.
 2. **The Program's integration** (`crates/next/src/elements.rs` already seeds, places and declares
    the defaults per workspace and carries out `Op::DeleteItems` and `Op::RemoveItem` through
    `World::on_turn_end`). Still to agree through main: feeding the model (workspaces, trash,
@@ -242,13 +264,13 @@ nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-elements CARGO_
 4. **Overview's previews** (EL-27): views of workspaces drawn into an element's rectangle; dragging
    an item to another workspace, edge scrolling, file hover and four-finger gestures (the Stage's);
    the settings section (OV43–OV48).
-5. **The toolbar on narrow outputs.** Its box is 760 px wide, so below that the controls after the
-   first few are off the screen (the Edit toggle stays): a pinned element asking for its natural
-   size, or the row wrapping inside a fill.
-6. **The shortcut editor.** A virtual list inside the panel's scrolling page (EL-24; today a row
-   per command shown, kept by id) once nested scroll views are tested on the Stage; the review
-   against the file (SK80–SK90), the window-layout dialog (SK91–SK100), mouse-button capture
-   (SK42–SK44), the interaction reference (SK9).
+5. **The toolbar on narrow outputs** (Elements' side done, EL-41): what does not fit the width the
+   Stage gives opens from "More controls". It works fully once the Stage keeps a pinned box inside
+   the usable rectangle (queued for the next shell round: today the toolbar is pinned at 760 px on
+   any output); the tests' double already clamps.
+6. **The shortcut editor** (its virtual list is done, EL-24): the review against the file
+   (SK80–SK90; with the Program's file), the window-layout dialog (SK91–SK100), mouse-button
+   capture (SK42–SK44), the interaction reference (SK9).
 7. **The edit panel's other pages.** The scene document, the text page, the canvas colours, the
    Item controls inspector, the item action bar (its Delete runs the same `DELETE_SELECTION`), the
    Area drawing tools (the Stage's), the Customization, Information, Park and Areas pages (their

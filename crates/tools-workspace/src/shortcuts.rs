@@ -186,82 +186,121 @@ pub fn problem(d: &Bindings, cmds: &[CommandDef]) -> Option<String> {
     None
 }
 
-fn filtered(w: &mut World, st: &EditorState, m: &Model) -> Vec<CommandDef> {
+/// Each command with what the search looks in (its name, id, scope and combination, lower case),
+/// made again only when the table or the draft changes, not on every key.
+fn haystacks(w: &mut World, st: &EditorState, m: &Model) -> Rc<Vec<(CommandDef, String)>> {
     let cmds = w.get(m.command_table);
     let d = w.get(st.draft);
+    Rc::new(
+        cmds.into_iter()
+            .map(|c| {
+                let combo = d.of(&c).map_or_else(|| "Unbound".to_string(), |x| x.text());
+                let hay = format!("{} {} {} {}", c.name, c.id, c.scope.label(), combo).to_lowercase();
+                (c, hay)
+            })
+            .collect(),
+    )
+}
+
+/// The commands the list shows: those the search finds, of the affected ones while that filter is
+/// on (SK25–SK27).
+fn filtered(w: &mut World, st: &EditorState, hays: Memo<Rc<Vec<(CommandDef, String)>>>) -> Rc<Vec<CommandDef>> {
+    let hays = w.read(hays);
     let q = w.get(st.search).to_lowercase();
     let only = w.get(st.affected_only);
     let affected = w.get(st.affected);
-    cmds.into_iter()
-        .filter(|c| {
-            let combo = d.of(c).map_or_else(|| "Unbound".to_string(), |x| x.text());
-            let hay = format!("{} {} {} {}", c.name, c.id, c.scope.label(), combo).to_lowercase();
-            (q.is_empty() || hay.contains(&q)) && (!only || affected.contains(&c.id))
-        })
-        .collect()
+    Rc::new(hays.iter().filter(|(c, hay)| (q.is_empty() || hay.contains(&q)) && (!only || affected.contains(&c.id))).map(|(c, _)| c.clone()).collect())
 }
 
+/// A command row's height in the list, its 4 px gap included.
+pub const ROW_H: f32 = 76.0;
+
 /// One command's row (SK20–SK23): its name and scope, the combination button, Unbind, Restore
-/// default, and its note.
-fn command_row(w: &mut World, parent: NodeIdx, c: CommandDef, st: &Rc<EditorState>, m: &Rc<Model>) -> NodeIdx {
-    let row = w.owner_node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(4.0).gap(2.0), Visual { fill: look::SURFACE, border: 1.0, border_colour: look::BORDER, radius: 4.0, shadow: None });
-    w.label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, INK), &format!("{} · {}", c.name, c.scope.label()));
-    let line = look::row(w, row, 8.0);
-    let (s2, c2) = (st.clone(), c.clone());
-    let combo = w.bound_label(line, LayoutStyle::default().pad(3.0), look::text(BODY, ACCENT), move |w| w.with(s2.draft, |d| d.of(&c2).map_or_else(|| "Unbound".to_string(), |x| x.text())).into());
-    let (s3, id) = (st.clone(), c.id.clone());
-    look::make_button(w, combo, None, move |w| start_capture(w, &s3, id.clone()));
+/// default, and its note. A row of the virtual list: `cmd` is the command its position shows now
+/// (set when the row is bound to another position and when the list changes), so the row reads
+/// nothing else of the list.
+fn command_row(w: &mut World, list: NodeIdx, cmd: Signal<Option<CommandDef>>, st: &Rc<EditorState>, m: &Rc<Model>) -> NodeIdx {
+    let row = w.owner_node(list, NodeKind::Box, LayoutStyle { padding: [0.0, 0.0, 0.0, 4.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(ROW_H)) }, Visual::NONE);
+    let card = w.node(row, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(4.0).gap(2.0), Visual { fill: look::SURFACE, border: 1.0, border_colour: look::BORDER, radius: 4.0, shadow: None });
+    w.semantics(row, Semantics { role: Role::ListItem, ..Default::default() });
+    let title = w.label(card, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, INK), "");
+    let line = look::row(w, card, 8.0);
+    let combo = w.label(line, LayoutStyle::default().pad(3.0), look::text(BODY, ACCENT), "");
+    let s3 = st.clone();
+    look::make_button(w, combo, None, move |w| {
+        if let Some(c) = w.peek(cmd).flatten() {
+            start_capture(w, &s3, c.id);
+        }
+    });
     let (s6, m6) = (st.clone(), m.clone());
     w.rows.handlers.entry(combo).or_default().key_mods = Some(Rc::new(move |w: &mut World, _n: NodeIdx, ks: u32, mods: lince_content::vocab::Mods, repeat: bool| capture_key(w, &s6, &m6, ks, mods, repeat)));
-    let (s4, c4) = (st.clone(), c.clone());
-    w.effect(move |w| {
-        let name = w.with(s4.draft, |d| format!("Change {}: {}", c4.name, d.of(&c4).map_or_else(|| "Unbound".to_string(), |x| x.text())));
-        if let Some(sem) = w.rows.semantics.get_mut(&combo) {
-            sem.name = Some(name.into());
-        }
-        w.sem_dirty.insert(combo);
-    });
-    let (s5, m5, id) = (st.clone(), m.clone(), c.id.clone());
+    let (s5, m5) = (st.clone(), m.clone());
     look::button(w, line, "Unbind", move |w| {
+        let Some(c) = w.peek(cmd).flatten() else { return };
         let mut d = w.peek(s5.draft).unwrap_or_default();
-        d.set.insert(id.clone(), None);
+        d.set.insert(c.id, None);
         w.set(s5.draft, d);
         let cmds = w.peek(m5.command_table).unwrap_or_default();
         mark_affected(w, &s5, &cmds);
         say(w, &s5, UNBOUND_MSG);
     });
-    let (s6, m6, id) = (st.clone(), m.clone(), c.id.clone());
+    let (s6, m6) = (st.clone(), m.clone());
     look::button(w, line, "Restore default", move |w| {
+        let Some(c) = w.peek(cmd).flatten() else { return };
         let mut d = w.peek(s6.draft).unwrap_or_default();
-        d.set.remove(&id);
+        d.set.remove(&c.id);
         w.set(s6.draft, d);
         let cmds = w.peek(m6.command_table).unwrap_or_default();
         mark_affected(w, &s6, &cmds);
         say(w, &s6, DEFAULT_MSG);
     });
-    // "Conflicts with: …", or "Was … · changed in draft" (SK22).
+    let note = w.label(card, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, MUTED), "");
+    // One computation per row: its command (a new position, a new list), the draft, the table or
+    // the active bindings changed — the title, the combination and its name, and the note
+    // ("Conflicts with: …", or "Was … · changed in draft", SK22) follow.
     let (s7, m7) = (st.clone(), m.clone());
-    let note = w.bound_label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, MUTED), move |w| {
+    w.effect(move |w| {
+        let c = w.get(cmd);
         let d = w.get(s7.draft);
         let cmds = w.get(m7.command_table);
-        let o = d.others(&cmds, &c.id);
-        if !o.is_empty() {
-            return format!("Conflicts with: {}", names(&cmds, &o)).into();
-        }
         let active = w.get(m7.bindings);
-        if d.changed(&active, &c) {
-            let was = active.of(&c).map_or_else(|| "Unbound".to_string(), |x| x.physical_text(active.mod_key));
-            return format!("Was {was} · changed in draft").into();
-        }
-        Arc::from("")
+        w.untrack(|w| {
+            let Some(c) = c else {
+                for n in [title, combo, note] {
+                    w.set_text(n, Arc::from(""));
+                }
+                return;
+            };
+            let chord = d.of(&c).map_or_else(|| "Unbound".to_string(), |x| x.text());
+            w.set_text(title, format!("{} · {}", c.name, c.scope.label()).into());
+            w.set_text(combo, chord.as_str().into());
+            if let Some(sem) = w.rows.semantics.get_mut(&combo) {
+                sem.name = Some(format!("Change {}: {chord}", c.name).into());
+            }
+            w.sem_dirty.insert(combo);
+            if let Some(sem) = w.rows.semantics.get_mut(&row) {
+                sem.name = Some(c.name.clone());
+            }
+            w.sem_dirty.insert(row);
+            let o = d.others(&cmds, &c.id);
+            let text: Arc<str> = if !o.is_empty() {
+                format!("Conflicts with: {}", names(&cmds, &o)).into()
+            } else if d.changed(&active, &c) {
+                let was = active.of(&c).map_or_else(|| "Unbound".to_string(), |x| x.physical_text(active.mod_key));
+                format!("Was {was} · changed in draft").into()
+            } else {
+                Arc::from("")
+            };
+            w.set_text(note, text);
+        });
     });
     w.semantics(note, Semantics { role: Role::Label, live: Some(Live::Polite), ..Default::default() });
-    w.semantics(row, Semantics { role: Role::ListItem, ..Default::default() });
     row
 }
 
-/// The editor's rows under `page`.
-pub fn editor(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<EditorState>, item: ItemId) {
+/// The editor's rows under `page`; its command list fills the page (`list_h` `None`: a fixed page)
+/// or is that tall (inside a scrolling page).
+pub fn editor(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<EditorState>, item: ItemId, list_h: Option<f32>) {
     st.item.set(item);
     if w.peek(st.base).unwrap_or_default() == Bindings::default() {
         let active = w.peek(m.bindings).unwrap_or_default();
@@ -353,18 +392,59 @@ pub fn editor(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<EditorState>,
         }
         t.into()
     });
-    // The list: one row per command shown, kept by its id, so a row keeps its rows while the
-    // search or the filter changes around it (EL-24).
-    let list = look::column(w, page, 4.0);
+    // The commands: a virtual list filling the page (EL-24), so only the rows in view exist and a
+    // search key rebinds those alone. Each row holds the command its position shows; when the list
+    // changes, one computation hands each row in view its command, and only a row whose command
+    // changed computes again.
+    let (s, m1) = (st.clone(), m.clone());
+    let hays: Memo<Rc<Vec<(CommandDef, String)>>> = w.memo(move |w| haystacks(w, &s, &m1));
+    let s = st.clone();
+    let shown: Memo<Rc<Vec<CommandDef>>> = w.memo(move |w| filtered(w, &s, hays));
+    let cmds_of: Rc<std::cell::RefCell<rustc_hash::FxHashMap<NodeIdx, Signal<Option<CommandDef>>>>> = Rc::default();
+    let (s, m1, rows) = (st.clone(), m.clone(), cmds_of.clone());
+    let build: lince_content::list::RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index: Signal<u32>| {
+        let start = w.untrack(|w| w.read(shown)).get(w.untrack(|w| w.get(index)) as usize).cloned();
+        let cmd = w.signal(start);
+        let root = command_row(w, list, cmd, &s, &m1);
+        rows.borrow_mut().insert(root, cmd);
+        // Bound to another position (scrolled, pooled and used again): its command follows.
+        let mut first = true;
+        w.effect(move |w| {
+            let i = w.get(index);
+            if std::mem::take(&mut first) {
+                return;
+            }
+            let c = w.untrack(|w| w.read(shown)).get(i as usize).cloned();
+            w.untrack(|w| w.set(cmd, c));
+        });
+        let rows = rows.clone();
+        w.on_cleanup(move |_w| {
+            rows.borrow_mut().remove(&root);
+        });
+        root
+    });
+    let n = w.untrack(|w| w.read(shown).len() as u32);
+    let list = w.list(page, LayoutStyle::column().w(Sizing::Fill(1.0)).h(list_h.map_or(Sizing::Fill(1.0), Sizing::Fixed)), Visual::NONE, lince_content::list::ListDef { count: n, row_h: ROW_H, estimate: None }, build);
     w.semantics(list, Semantics { role: Role::List, name: Some("Commands".into()), ..Default::default() });
-    let (s, m1) = (st.clone(), m.clone());
-    let shown: Memo<Vec<CommandDef>> = w.memo(move |w| filtered(w, &s, &m1));
-    let (s, m1) = (st.clone(), m.clone());
-    look::keyed(w, list, move |w| w.read(shown).into_iter().map(|c| c.id).collect::<Vec<Arc<str>>>(), move |w, parent, id| {
-        let Some(c) = w.untrack(|w| w.read(shown)).into_iter().find(|c| c.id == *id) else {
-            return w.node(parent, NodeKind::Box, LayoutStyle::default(), Visual::NONE);
-        };
-        command_row(w, parent, c, &s, &m1)
+    let rows = cmds_of.clone();
+    let mut first = true;
+    w.effect(move |w| {
+        let v = w.read(shown);
+        if std::mem::take(&mut first) {
+            return;
+        }
+        w.untrack(|w| {
+            w.set_list_count(list, v.len() as u32);
+            // The rows in view, and the pooled ones (one used again at its old position keeps
+            // its index, so its command must already be the list's).
+            let bound: Vec<(NodeIdx, u32)> = w.lists.get(&list).map(|l| l.rows.values().chain(l.pool.iter()).map(|r| (r.root, w.peek(r.index).unwrap_or(0))).collect()).unwrap_or_default();
+            let map = rows.borrow().clone();
+            for (root, i) in bound {
+                if let Some(&cmd) = map.get(&root) {
+                    w.set(cmd, v.get(i as usize).cloned());
+                }
+            }
+        });
     });
     // The footer (SK17): Save is refused while capturing or while a problem remains (SK58).
     let row = look::row(w, page, 6.0);

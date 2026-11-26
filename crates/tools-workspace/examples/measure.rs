@@ -9,7 +9,9 @@
 //! given its next page; a dropdown's menu opened and a choice made; one step of a slider by key and
 //! one by the Stage's drag; the colour picker opened, dragged in its square and a hex colour typed;
 //! one answer typed into a question form; the schedule editor opened; one key in the Operation
-//! palette over 1,000 Records, and the palette opened.
+//! palette over 1,000 Records, and the palette opened; the file picker opened, one step of its
+//! choice and a type-ahead letter over 20,000 entries, and a folder of 20,000 entries shown (its
+//! listing and sorting run inline here: on a worker in the program).
 //!
 //! `cargo run -p lince-tools-workspace --profile fast --example measure`
 
@@ -23,6 +25,7 @@ use lince_tools_workspace::keys::{self, CommandDef, Scope};
 use lince_tools_workspace::model::WorkspaceRow;
 use lince_tools_workspace::overview::OverviewItem;
 use lince_tools_workspace::palette::FIELD_NAME;
+use lince_tools_workspace::picker;
 use lince_tools_workspace::tutorial::{Lesson, Mode};
 use lince_tools_workspace::{toolbar, Env, Workspace};
 use lince_content::bus::Value;
@@ -156,7 +159,7 @@ fn main() {
     measure_after("open Overview again (rows kept 2 s)", &mut rig, |rig, _| rig.d.key(keysym::ESCAPE, lince_wire::Mods(0), None), move |rig, _| w2.open_overview(rig.w(), items.overview));
     let w2 = ws.clone();
     measure_after("close Overview (Escape)", &mut rig, move |rig, _| w2.open_overview(rig.w(), items.overview), |rig, _| rig.d.key(keysym::ESCAPE, lince_wire::Mods(0), None));
-    let page = |i: usize| Lesson { title: "Edit mode and the store".into(), mode: Mode::Assisted, intro: None, instructions: format!("Step {i}: open Edit mode, then find the store.").into(), status: "Try the highlighted action, or use Next to perform it.".into(), can_perform: true, next_page: Some("Canvas navigation".into()), can_retry: false, closed_summary: None, target: None };
+    let page = |i: usize| Lesson { title: "Edit mode and the store".into(), mode: Mode::Assisted, intro: None, instructions: format!("Step {i}: open Edit mode, then find the store.").into(), status: "Try the highlighted action, or use Next to perform it.".into(), can_perform: true, next_page: Some("Canvas navigation".into()), can_retry: false, closed_summary: None, target: None, practice: true, samples: Vec::new() };
     let m2 = m.clone();
     measure("the tutorial's card shows its next page", &mut rig, move |rig, i| rig.w().set(m2.lesson, Some(page(i))));
     drop(ws);
@@ -267,5 +270,57 @@ fn main() {
             ws.open_palette(rig.w(), items.palette);
         }
     });
+    picker_events();
     let _ = toolbar::EDIT_OFF;
+}
+
+/// A folder tree in memory: home with 20 entries, and `Projects` with 20,000.
+struct Tree(std::collections::HashMap<std::path::PathBuf, Vec<picker::Entry>>);
+
+impl picker::Folders for Tree {
+    fn places(&self) -> Vec<picker::Place> {
+        vec![picker::Place { name: "Home".into(), path: "/home/someone".into() }]
+    }
+
+    fn list(&self, dir: &std::path::Path) -> Result<Vec<picker::Entry>, String> {
+        self.0.get(dir).cloned().ok_or_else(|| "No such folder".to_string())
+    }
+}
+
+fn picker_events() {
+    let entry = |name: String, folder: bool| picker::Entry { name: name.into(), folder, size: 4_200, modified: 1_764_115_200 };
+    let mut home: Vec<picker::Entry> = (0..19).map(|i| entry(format!("note {i}.txt"), false)).collect();
+    home.push(entry("Projects".into(), true));
+    let mut t = std::collections::HashMap::new();
+    t.insert(std::path::PathBuf::from("/home/someone"), home);
+    t.insert(std::path::PathBuf::from("/home/someone/Projects"), (0..20_000).map(|i| entry(format!("item{i:05}"), false)).collect());
+    let mut rig = Rig::new([1920.0, 1080.0]);
+    let ws = Workspace::install(rig.w(), Env { folders: Some(Arc::new(Tree(t))), ..Env::default() });
+    rig.item(77, "Code editor", [40.0, 60.0], [300.0, 200.0], Rc::new(|w: &mut World, _item, root| {
+        w.node(root, NodeKind::Box, LayoutStyle::default(), Visual::NONE);
+    }));
+    rig.d.attach();
+    rig.pump();
+    let ask = |rig: &mut Rig| {
+        rig.w().pick_file(77, lince_content::vocab::FileMode::ReadWrite, lince_content::vocab::FileScope::File, false);
+    };
+    measure_after("open the file picker (20 entries, listed)", &mut rig, |rig, i| {
+        if i > 0 {
+            rig.d.key(keysym::ESCAPE, lince_wire::Mods(0), None);
+        }
+    }, |rig, _| ask(rig));
+    // Into the folder of 20,000 entries.
+    let projects = rig.find(Role::ListItem, "Projects");
+    rig.click_n(projects, 2);
+    measure("one step of the picker's choice (20,000 entries)", &mut rig, |rig, i| {
+        rig.d.key(if i % 2 == 0 { keysym::DOWN } else { keysym::UP }, lince_wire::Mods(0), None);
+    });
+    let open = rig.sessions.first().map(|s| s.0).expect("a picker is open");
+    let st = ws.picker_state(&rig.d.c.w, open).expect("its state");
+    measure_after("a type-ahead letter in the picker (20,000)", &mut rig, |_, _| st.restart_type_ahead(), |rig, i| rig.d.text(if i % 2 == 0 { "item1" } else { "item0" }));
+    measure_after("a type-ahead miss in the picker (20,000)", &mut rig, |_, _| st.restart_type_ahead(), |rig, _| rig.d.text("z"));
+    measure_after("show a folder of 20,000 entries (listed inline)", &mut rig, |rig, _| {
+        rig.d.key(keysym::BACKSPACE, lince_wire::Mods(0), None);
+    }, |rig, _| rig.d.key(keysym::RETURN, lince_wire::Mods(0), None));
+    let _ = ws;
 }

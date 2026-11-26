@@ -227,8 +227,8 @@ pub struct PickerState {
     list: Cell<NodeIdx>,
     /// The click count of the newest press on an entry (a double click opens it).
     clicks: Cell<u8>,
-    /// The type-ahead prefix and when its last letter came.
-    typed: RefCell<(String, u64)>,
+    /// The type-ahead prefix, when its last letter came, and whether it matched nothing.
+    typed: RefCell<(String, u64, bool)>,
     closed: Cell<bool>,
 }
 
@@ -250,9 +250,16 @@ impl PickerState {
             job: Cell::new(None),
             list: Cell::new(NIL),
             clicks: Cell::new(1),
-            typed: RefCell::new((String::new(), 0)),
+            typed: RefCell::new((String::new(), 0, false)),
             closed: Cell::new(false),
         }
+    }
+
+    /// The next typed letter starts a new prefix (a new listing does this too).
+    pub fn restart_type_ahead(&self) {
+        let mut t = self.typed.borrow_mut();
+        t.0.clear();
+        t.2 = false;
     }
 
     /// The entry at position `i` among those that show.
@@ -384,6 +391,7 @@ fn shown_listing(w: &mut World, st: &Rc<PickerState>, l: Listed, select: Option<
         }
     }
     w.set(st.dir, Some(l.dir));
+    st.restart_type_ahead();
     refilter(w, st, select);
 }
 
@@ -538,27 +546,42 @@ fn list_key(w: &mut World, st: &Rc<PickerState>, ks: u32, mods: Mods, repeat: bo
 /// The keypad's Enter.
 pub const KP_ENTER: u32 = 0xff8d;
 
-/// Typed letters on the list choose the first entry whose name starts with them (the letters typed
-/// within [`TYPE_AHEAD_NS`] of each other make one prefix).
+/// Typed letters on the list choose the first entry whose name starts with them, ignoring case (the
+/// letters typed within [`TYPE_AHEAD_NS`] of each other make one prefix). One pass over the names
+/// that show, allocating nothing; a prefix that matched nothing is not looked for again longer.
 fn type_ahead(w: &mut World, st: &PickerState, text: &str) -> bool {
     let now = w.now_ns;
     let prefix = {
         let mut t = st.typed.borrow_mut();
         if now.saturating_sub(t.1) > TYPE_AHEAD_NS {
             t.0.clear();
+            t.2 = false;
         }
-        t.0.push_str(&text.to_lowercase());
+        t.0.extend(text.chars().flat_map(char::to_lowercase));
         t.1 = now;
+        if t.2 {
+            return true;
+        }
         t.0.clone()
     };
     let found = {
         let l = st.listing.borrow();
-        l.shown.iter().position(|&k| l.entries[k as usize].name.to_lowercase().starts_with(&prefix))
+        l.shown.iter().position(|&k| starts_with_folded(&l.entries[k as usize].name, &prefix))
     };
-    if let Some(p) = found {
-        select(w, st, Some(p as u32));
+    match found {
+        Some(p) => select(w, st, Some(p as u32)),
+        None => st.typed.borrow_mut().2 = true,
     }
     true
+}
+
+/// Whether `name` starts with `prefix` (already lower case), ignoring case.
+fn starts_with_folded(name: &str, prefix: &str) -> bool {
+    if name.is_ascii() && prefix.is_ascii() {
+        return name.len() >= prefix.len() && name.as_bytes()[..prefix.len()].eq_ignore_ascii_case(prefix.as_bytes());
+    }
+    let mut n = name.chars().flat_map(char::to_lowercase);
+    prefix.chars().all(|c| n.next() == Some(c))
 }
 
 /// A button of the picker: a bordered control whose Escape cancels.
@@ -713,26 +736,30 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<PickerState>) {
 fn entry_row(w: &mut World, list: NodeIdx, index: Signal<u32>, st: &Rc<PickerState>) -> NodeIdx {
     let row = w.owner_node(list, NodeKind::Box, LayoutStyle { padding: [8.0, 0.0, 8.0, 0.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(ROW_H)).align(Align::Start, Align::Centre).gap(12.0) }, Visual::NONE);
     w.semantics(row, Semantics { role: Role::ListItem, ..Default::default() });
+    let name = w.label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), "");
+    let size = w.label(row, LayoutStyle::default().min_w(72.0), look::text(SMALL, MUTED), "");
+    let date = w.label(row, LayoutStyle::default().min_w(84.0), look::text(SMALL, MUTED), "");
+    // One computation per row: each time it shows another entry (a new position, a new listing),
+    // its texts, name, position and whether it is chosen follow.
     let s = st.clone();
-    let at = move |w: &mut World| {
+    w.effect(move |w| {
         w.get(s.generation);
         let i = w.get(index);
-        (i, s.entry(i))
-    };
-    let a = at.clone();
-    w.bound_label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), move |w| a(w).1.map_or_else(String::new, |e| if e.folder { format!("{}/", cut(&e.name, 64)) } else { cut(&e.name, 64) }).into());
-    let a = at.clone();
-    w.bound_label(row, LayoutStyle::default().min_w(72.0), look::text(SMALL, MUTED), move |w| a(w).1.map_or_else(String::new, |e| if e.folder { "Folder".into() } else { size_text(e.size) }).into());
-    let a = at.clone();
-    w.bound_label(row, LayoutStyle::default().min_w(84.0), look::text(SMALL, MUTED), move |w| a(w).1.map_or_else(String::new, |e| date_text(e.modified)).into());
-    // Its name, position and whether it is chosen, again each time it shows another entry.
-    let (a, s) = (at.clone(), st.clone());
-    w.effect(move |w| {
-        let (i, e) = a(w);
-        let n = w.untrack(|w| w.peek(s.count).unwrap_or(0));
-        let on = w.untrack(|w| w.peek(s.selected).flatten()) == Some(i);
-        w.semantics(row, Semantics { role: Role::ListItem, name: e.map(|e| e.name), set: Some((i + 1, n)), selected: Some(on), ..Default::default() });
-        paint_row(w, row, on);
+        w.untrack(|w| {
+            let e = s.entry(i);
+            let (n, sz, d) = match &e {
+                Some(e) if e.folder => (format!("{}/", cut(&e.name, 64)), "Folder".to_string(), date_text(e.modified)),
+                Some(e) => (cut(&e.name, 64), size_text(e.size), date_text(e.modified)),
+                None => (String::new(), String::new(), String::new()),
+            };
+            w.set_text(name, n.into());
+            w.set_text(size, sz.into());
+            w.set_text(date, d.into());
+            let count = w.peek(s.count).unwrap_or(0);
+            let on = w.peek(s.selected).flatten() == Some(i);
+            w.semantics(row, Semantics { role: Role::ListItem, name: e.map(|e| e.name), set: Some((i + 1, count)), selected: Some(on), ..Default::default() });
+            paint_row(w, row, on);
+        });
     });
     // A press chooses; the click count says whether it was a double click, which opens.
     let s = st.clone();

@@ -183,13 +183,24 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>) -> Builde
             tabs.push((t, b));
         }
         *st.tabs.borrow_mut() = tabs;
-        // The page, scrolling inside the frame.
-        let scroll = w.node(frame, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y(), Visual::NONE);
-        let page = w.node(scroll, NodeKind::Box, LayoutStyle { padding: [0.0, 0.0, 0.0, 16.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0) }, Visual::NONE);
+        // The page, scrolling inside the frame. The Shortcuts page is fixed instead, its command
+        // list scrolling itself (a virtual list, EL-24), while the panel is tall enough to give
+        // the list room; on a shorter one it scrolls like the others, around a list of fixed height.
+        let body = w.node(frame, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE);
+        let tall = w.memo(move |w| w.item_size(item)[1] >= SHORTCUTS_FIXED_H);
         let (m, s) = (model.clone(), st.clone());
         w.effect(move |w| {
             let t = w.get(s.tab);
-            w.untrack(|w| build_page(w, page, t, &m, &s));
+            let fixed = t == Tab::Shortcuts && w.read(tall);
+            w.untrack(|w| {
+                let page = if fixed {
+                    w.node(body, NodeKind::Box, LayoutStyle { padding: [0.0, 0.0, 0.0, 8.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0) }, Visual::NONE)
+                } else {
+                    let scroll = w.node(body, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y(), Visual::NONE);
+                    w.node(scroll, NodeKind::Box, LayoutStyle { padding: [0.0, 0.0, 0.0, 16.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0) }, Visual::NONE)
+                };
+                build_page(w, page, t, &m, &s, fixed);
+            });
         });
         // Opening edit mode gives the keyboard to the shown tab's button (EM9).
         let s = st.clone();
@@ -240,7 +251,11 @@ fn panel_key(w: &mut World, st: &PanelState, m: &Model, ks: u32, mods: Mods, rep
     false
 }
 
-fn build_page(w: &mut World, page: NodeIdx, t: Tab, m: &Rc<Model>, st: &Rc<PanelState>) {
+/// The panel's height (its usable rectangle) from which the Shortcuts page is fixed with its list
+/// filling it: the frame's head and tabs, the page's other rows, and two command rows.
+pub const SHORTCUTS_FIXED_H: f32 = 680.0;
+
+fn build_page(w: &mut World, page: NodeIdx, t: Tab, m: &Rc<Model>, st: &Rc<PanelState>, fixed: bool) {
     look::heading(w, page, t.heading());
     match t {
         Tab::General => general(w, page, m),
@@ -250,7 +265,7 @@ fn build_page(w: &mut World, page: NodeIdx, t: Tab, m: &Rc<Model>, st: &Rc<Panel
         Tab::Park => {
             look::paragraph(w, page, SMALL, MUTED, "Session status, sharing and desktop automation. Desktop settings are in Customization.");
         }
-        Tab::Shortcuts => crate::shortcuts::editor(w, page, m, &st.editor, st.item.get()),
+        Tab::Shortcuts => crate::shortcuts::editor(w, page, m, &st.editor, st.item.get(), if fixed { None } else { Some(4.0 * crate::shortcuts::ROW_H) }),
         Tab::Customization | Tab::Information | Tab::Areas => {}
     }
 }

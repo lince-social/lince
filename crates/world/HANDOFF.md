@@ -41,6 +41,7 @@ state of package F is also recorded in `crates/stage/HANDOFF.md` (render's secti
 | The mesh arena never reallocates (`mesh::Arena`: chunks of doubling capacity); colliders' arcs made where meshes are made (`MeshData::collision_arcs` at a physics level, `Tile::heights` as an `Arc`, `terrain::tile_heights`) | `mesh.rs`, `model.rs`, `terrain.rs` | built, tested (the Stage's DW-15, DW-16) |
 | Unbuilt tiles culled by the most their effects can reach (`Terrain` bounds; `loose_bounds` for before-and-after) | `terrain.rs` | built, measured (W-71) |
 | Model colliders tagged with their placement's pid (`WorldSync::colliders`); `WorldSync::models_pending` (no flight into a model not yet solid); `terrain::STITCHED_INDICES_MAX` (a records World's buffers sized at once, the Stage's DW-20) | `collide.rs`, `records.rs`, `terrain.rs` | built, tested (W-72) |
+| A tree over the colliders' boxes from 32 boxes (picking and the camera in dense rooms) | `collide.rs` | built, tested against a scan, measured (W-73) |
 
 On the Stage (render's round 3, the 3D workstream's from 26 November): the opaque pass and the
 ground into the world layer, WorldBlit, faces in 3D through the spatial ubershader, the spatial
@@ -117,12 +118,13 @@ each). H2 on the Stage: `crates/stage/scripts/measure.sh <out dir> "h2full"` wit
 ## Next steps, in order (the 3D workstream's queue, 26 November evening)
 
 The Stage-side queue is in `crates/stage/HANDOFF.md` (3D section, "Next steps"). For this crate:
-a box BVH in `collide::Colliders` (a dense room of 1,000 slabs: a pick 93–99 µs, the camera's sphere
-queries linear in the boxes); a model's entry into the arena from its import worker (`Meshes::add`
-copies 3.6 MB on the Stage thread: 2.0–3.2 ms a landing); terrain tiles' vertices moved, not copied.
-Done in round 5: W-72 (tagged colliders, `ray_hit`, `slide_clear`, `models_pending`,
-`STITCHED_INDICES_MAX`) for the Stage's DW-18 (the camera controller), DW-19 (picking in 3D),
-DW-20 (buffers sized once) and DW-21 (the governor calibrated).
+a model's entry into the arena from its import worker (`Meshes::add` copies 3.6 MB on the Stage
+thread: 2.0–3.2 ms a landing); terrain tiles' vertices moved, not copied; a tree over the faces too if
+a pick through very dense rooms matters (1,000 faces in view: 41 µs with W-73's box tree, mostly the
+faces' plane tests). Done in round 5: W-72 (tagged colliders, `ray_hit`, `slide_clear`,
+`models_pending`, `STITCHED_INDICES_MAX`) and W-73 (the box tree: a dense room's pick 93–99 µs →
+41–42 µs, H2's 20–24 → 13–14) for the Stage's DW-18 (the camera controller), DW-19 (picking in
+3D), DW-20 (buffers sized once) and DW-21 (the governor calibrated).
 
 ## Known issues
 

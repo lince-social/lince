@@ -411,4 +411,6 @@ The Stage-side decisions of this round are `DW-n` in `crates/stage/DECISIONS.md`
   query), made once at the snapshot's first query (`BoxTreeCache`, a public field only so that
   `Colliders { .., ..Default::default() }` builds); a smaller snapshot, or one changed after its tree
   was made, scans as before. Tested against a scan: the same deepest contact and the same nearest
-  ray hit for 3,000 random spheres and rays among 2,000 rotated boxes.
+  ray hit for 3,000 random spheres and rays among 2,000 rotated boxes. Measured (the Stage's
+  `measure_picking`, release, null host, 3 runs, quiet, 52b1a332): a pick through a dense room of
+  1,000 cards with slabs 41.0–42.2 µs mean (92.9–98.6 before), in H2 12.7–14.5 µs (19.9–24.2).

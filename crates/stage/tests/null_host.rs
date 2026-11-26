@@ -70,7 +70,8 @@ fn content_and_the_stage_run_together_without_a_gpu() {
     assert_eq!(report.counters.frames_skipped, 0);
     // The replaced label's range came back through the free ring: Content's arena holds only
     // the live chunks (6 frames + 31 glyphs).
-    assert_eq!(content.free_prims, lince_stage::scene::types::BLOCK_PRIMS as u64 - (6 + 31) as u64, "the old range was returned");
+    // (Content's first block is smaller than whole ones since render's DR-71.)
+    assert_eq!(content.free_prims, lince_stage::gpu::arena::CONTENT_FIRST_BLOCK_PRIMS as u64 - (6 + 31) as u64, "the old range was returned");
     // The key's frame was a partial redraw.
     let partial = report.frames[0].iter().filter(|r| r.class == 0).count();
     assert!(partial >= 1);

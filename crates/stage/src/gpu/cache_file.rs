@@ -2,10 +2,12 @@
 //! and device, and their validation before anything of them reaches the driver.
 //!
 //! **Where.** `LINCE_STAGE_CACHE_DIR` when set, else the directory the program gives the Stage
-//! ([`set_cache_dir`], before the Stage starts: lince-next passes its development data's `cache/`), else
-//! `$XDG_CACHE_HOME/lince-stage` (`~/.cache/lince-stage`). Never the owner's Lince cache directory
-//! (`~/.cache/lince`, where DR-24's file was). `LINCE_STAGE_PIPELINE_CACHE=off` disables the
-//! pipeline cache, `=<file>` names its file outright (measurements).
+//! ([`set_cache_dir`], before the Stage starts: lince-next passes its development data's
+//! `cache/`). Otherwise nothing is kept: no default under the user's home, so tests and agents'
+//! runs write nothing there (the measurement scripts set the variable to a temporary directory),
+//! and never the owner's Lince cache directory (`~/.cache/lince`, where DR-24's file was).
+//! `LINCE_STAGE_PIPELINE_CACHE=off` disables the pipeline cache, `=<file>` names its file
+//! outright (measurements).
 //!
 //! **One file per driver and device**: `stage-pipelines-<vendor>-<device>-<driver>-<cache uuid>.bin`.
 //! Before, one file served every driver: a lavapipe run replaced the GPU's cache with its own, and
@@ -78,11 +80,7 @@ pub fn cache_dir(configured: Option<&Path>) -> Option<PathBuf> {
     if let Some(v) = std::env::var_os("LINCE_STAGE_CACHE_DIR").filter(|v| !v.is_empty()) {
         return Some(PathBuf::from(v));
     }
-    if let Some(dir) = configured.or_else(|| CACHE_DIR.get().map(PathBuf::as_path)) {
-        return Some(dir.to_path_buf());
-    }
-    let base = std::env::var_os("XDG_CACHE_HOME").filter(|v| !v.is_empty()).map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))?;
-    Some(base.join("lince-stage"))
+    configured.or_else(|| CACHE_DIR.get().map(PathBuf::as_path)).map(Path::to_path_buf)
 }
 
 /// The pipeline cache's file for `key` (see the module's docs), or `None` when disabled.

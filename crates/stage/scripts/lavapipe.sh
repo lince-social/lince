@@ -18,6 +18,8 @@ export VK_DRIVER_FILES=${LVP_ICD:-/nix/store/v2isk5r5fzlriczi14ckn20hf45079di-me
 export VK_LAYER_PATH=${LVP_LAYERS:-/nix/store/dmbsm2kdcnnzyx5hwip3r3xkbkplrvb4-vulkan-validation-layers-1.4.341.0/share/vulkan/explicit_layer.d}
 export VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation
 export VK_LAYER_GPUAV_ENABLE=1
+# The Stage's caches in the session's temporary directory, never under the user's home (DR-74).
+export LINCE_STAGE_CACHE_DIR=${LINCE_STAGE_CACHE_DIR:-/home/user/.claude/jobs/c9fcd6a7/tmp/stage-cache}
 [ -e "$VK_DRIVER_FILES" ] || { echo "no lavapipe ICD at $VK_DRIVER_FILES (set LVP_ICD)"; exit 2; }
 # LVP_DIRECT=1: lavapipe through the Stage's own direct driver loading (render's DR-67) instead of
 # the loader's VK_DRIVER_FILES, so that path runs under validation too.

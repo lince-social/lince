@@ -3866,9 +3866,14 @@ differently from what it says; **interim** something that stands in until a late
   `gpu/shaders.rs`; the coordinator's round 10, item 2; DR-24 made the cache).
   - **Where.** `LINCE_STAGE_CACHE_DIR`, else the directory the program gives the process
     (`gpu::cache_file::set_cache_dir`, called before the Stage starts: lince-next is to pass its
-    development data's `cache/`), else `$XDG_CACHE_HOME/lince-stage`. DR-24's file was in
-    `~/.cache/lince`, the owner's Lince cache directory. A process-wide setting rather than a
-    `StageConfig` field: the configuration is `Copy` and shared with shell's code.
+    development data's `cache/`). **No default:** without either nothing is kept, so tests and
+    agents' runs write nothing under the user's home; `measure.sh` and `lavapipe.sh` point the
+    variable at the session's temporary directory, and old binaries measured beside new ones get
+    `LINCE_STAGE_PIPELINE_CACHE` there (they would write DR-24's file). DR-24's file was in
+    `~/.cache/lince`, the owner's Lince cache directory; the first version of this decision
+    defaulted to `~/.cache/lince-stage`, and agents' runs filled it (removed). A product that wants
+    a persisted cache passes its directory. A process-wide setting rather than a `StageConfig`
+    field: the configuration is `Copy` and shared with shell's code.
   - **Per driver and device.** `stage-pipelines-<vendor>-<device>-<driver version>-<pipeline cache
     UUID>.bin`. One file served every driver before: a lavapipe run (tests, validation) replaced
     the GPU's cache with its own, and the GPU's next start compiled everything again.

@@ -207,3 +207,55 @@ fn a_host_without_a_cursor_plane_is_never_asked_and_the_change_stays_for_the_pro
     let report = r.stop();
     assert_eq!(report.counters.cursor_commits, 0);
 }
+
+/// A program's cursor surface (`Commit::cursor_hotspot`): its shared-memory buffer becomes its
+/// cursor image at the commit, premultiplied ARGB with its hotspot; a commit without a buffer moves
+/// the hotspot with a new serial; a buffer past 256 px gives none (the default arrow stands in).
+#[test]
+fn a_program_cursor_surface_becomes_its_cursor_image() {
+    use lince_stage::surfaces::{Attach, Commit, ShmDesc, drm_format};
+    let (stage_ends, _content, _dynamics) = lince_wire::channels().unwrap();
+    let wake = stage_ends.wake.clone();
+    let (raster_tx, _raster_req) = mailbox(64, None);
+    let (_raster_done, raster_rx) = mailbox(64, Some(wake.clone()));
+    let (_ctl, ctl_rx) = mailbox::<StageCtl>(16, Some(wake));
+    let links = StageLinks::new(stage_ends, raster_tx, raster_rx, ctl_rx);
+    let outputs = [HeadlessOutput { name: "C".into(), width: 320, height: 240, period_ns: PERIOD, scale: 1.0, phase_offset_ns: 0 }];
+    let host = NullHost::new(&outputs).unwrap();
+    let (mut stage, _grants) = Stage::new_null(host, links, StageConfig::default(), ThreadStats::new(), Arc::new(StageStatus::default())).unwrap();
+    // Opaque red, half-transparent black, opaque green, nothing: premultiplied 0xAARRGGBB.
+    let px: [u32; 4] = [0xFFFF_0000, 0x8000_0000, 0xFF00_FF00, 0x0000_0000];
+    let shm = |w: u32, h: u32| ShmDesc {
+        width: w,
+        height: h,
+        stride: w * 4,
+        fourcc: drm_format::ARGB8888,
+        bytes_per_pixel: 4,
+        copy: Arc::new(move |r: [i32; 4], dst: &mut [u8], stride: usize| {
+            for y in 0..r[3] as usize {
+                for x in 0..r[2] as usize {
+                    let v = px[(y * 2 + x) % 4];
+                    dst[y * stride + x * 4..y * stride + x * 4 + 4].copy_from_slice(&v.to_le_bytes());
+                }
+            }
+            true
+        }),
+    };
+    stage.import_shm(1, shm(2, 2)).unwrap();
+    stage.import_shm(2, shm(300, 2)).unwrap();
+    stage.commit(9, Commit { serial: 1, attach: Attach::Buffer(1), damage: vec![[0, 0, 2, 2]], cursor_hotspot: Some([1, 0]), ..Default::default() });
+    let (s1, img) = stage.program_cursor_image(9).map(|(s, i)| (s, i.clone())).expect("an image");
+    assert_eq!((img.width, img.height, img.hotspot), (2, 2, [1, 0]));
+    assert_eq!(&img.argb[..], &px[..]);
+    // The hotspot moves without a new buffer.
+    stage.commit(9, Commit { serial: 2, cursor_hotspot: Some([0, 1]), ..Default::default() });
+    let (s2, img) = stage.program_cursor_image(9).map(|(s, i)| (s, i.clone())).expect("still an image");
+    assert!(s2 > s1, "a new serial");
+    assert_eq!((img.hotspot, &img.argb[..]), ([0, 1], &px[..]));
+    // Too wide for a cursor plane.
+    stage.commit(9, Commit { serial: 3, attach: Attach::Buffer(2), damage: vec![[0, 0, 300, 2]], cursor_hotspot: Some([0, 0]), ..Default::default() });
+    assert!(stage.program_cursor_image(9).is_none(), "past 256 px: the default arrow");
+    // A surface that never had the cursor role has none.
+    assert!(stage.program_cursor_image(10).is_none());
+    stage.shutdown();
+}

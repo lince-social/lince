@@ -148,6 +148,11 @@ pub struct Commit {
     pub presentation_hint: PresentationHint,
     /// `wp_content_type_v1`.
     pub content_type: ContentType,
+    /// Cursor surfaces (`wl_pointer.set_cursor`): the hotspot in surface-local logical px, as the
+    /// Compositor tracks it (set_cursor's, moved by the surface's attach offsets); `None` for any
+    /// other surface. A program's cursor surface goes to a cursor plane with it
+    /// (`Surfaces::program_cursor_image`).
+    pub cursor_hotspot: Option<[i32; 2]>,
 }
 
 /// How a program rotated or flipped its buffer (`wl_surface.set_buffer_transform`, numbered as

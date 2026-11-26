@@ -510,6 +510,7 @@ impl Programs {
                 comp::ContentType::Game => surfaces::ContentType::Game,
                 comp::ContentType::None => surfaces::ContentType::None,
             },
+            cursor_hotspot: sc.cursor_hotspot,
         };
         stage.commit_explicit(sc.surface.0, commit, sync, release_unused);
     }

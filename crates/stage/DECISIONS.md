@@ -2211,6 +2211,20 @@ differently from what it says; **interim** something that stands in until a late
   - Tests: the null and nested suites unchanged (their hosts give no sequence); the Compositor's
     mpv check nested to rerun.
 
+- **DR-46 — A program's cursor surface becomes a cursor image at its commit** (the coordinator's
+  approved design for programs' cursors, step 1 of 3). `surfaces::Commit` carries
+  `cursor_hotspot` (the Compositor's, for cursor surfaces; the glue maps it, one line granted in
+  `crates/next/src/programs.rs`). A commit with it reads a shared-memory buffer into a premultiplied
+  ARGB `CursorImage` there and then (the program may not touch the buffer until it is released),
+  at most 256 × 256 (what a cursor plane takes), with a serial new at every image or hotspot; a
+  commit without a buffer moves the hotspot; a dmabuf, a larger buffer or a failed copy gives
+  none, and the default arrow stands in. `Stage::program_cursor_image(surface)`. Next: shell's
+  cursor path shows it (`CursorSent.image`, `CursorUpdate::Image` on a change,
+  `Host::set_cursor_image` on hosts without a cursor plane, the nested host's own cursor
+  surface), under the coordinator's one-off.
+  - Tests: `cursor_null` (an image with its hotspot and pixels; a hotspot moved with a new serial;
+    none past 256 px or for a surface without the role).
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

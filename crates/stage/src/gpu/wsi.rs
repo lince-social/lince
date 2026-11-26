@@ -144,7 +144,7 @@ impl Dispatch<wp_presentation_feedback::WpPresentationFeedback, FrameTag> for Wl
                 // The parent's own refresh count (MSC), meaningful only for a presentation synced
                 // to its vblank (DR-45).
                 let vsync = matches!(flags, wayland_client::WEnum::Value(k) if k.contains(wp_presentation_feedback::Kind::Vsync));
-                let seq = vsync.then(|| ((seq_hi as u64) << 32) | seq_lo as u64);
+                let seq = vsync.then_some(((seq_hi as u64) << 32) | seq_lo as u64);
                 state.events.push(WlEvent::Presented { tag: *tag, ts, refresh_ns: refresh, seq });
             }
             wp_presentation_feedback::Event::Discarded => state.events.push(WlEvent::Discarded { tag: *tag }),

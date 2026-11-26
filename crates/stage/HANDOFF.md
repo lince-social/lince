@@ -143,7 +143,7 @@ measurement is an ignored test, run under the measuring lock (07 §4):
 `shaders/**`, `src/proof/**`, `src/bin/**`, `src/measure/**`, `scripts/**`, the `*_gpu` tests,
 `images_null`, `capture_null`, `held_null`, `explicit_sync_null`, `text_quiet_null`,
 `cursor_null`, `planes_null`, `spatial_null`. Shared files as above: exact-string edits only,
-commits through a private index (`07` §5). Decisions DR-1–DR-45 in [`DECISIONS.md`](DECISIONS.md).
+commits through a private index (`07` §5). Decisions DR-1–DR-46 in [`DECISIONS.md`](DECISIONS.md).
 
 **Priorities (the owner, 25 November evening):** 60 Hz only for now (not 120 Hz and above);
 programs' windows keep their native performance (`05-staged-plan.md`, "Programs' windows keep their
@@ -350,11 +350,9 @@ Nothing of render's.
    hotspot on the KMS host, `wl_pointer.set_cursor` with our own surface nested.
 5. **Static colliders, what is left** (DR-43): the Program's spatial workspaces call
    `Stage::set_colliders` with the World owner's `Colliders` (the proof's H2 does); Dynamics told.
-6. **Programs' cursor surfaces, approved design** (the coordinator, 26 November): (1) render adds
-   `Commit.cursor_hotspot` and `Surfaces::program_cursor_image` (shm read at commit, ≤ 256×256,
-   premultiplied ARGB, a serial per image or hotspot; a dmabuf cursor gives `None`, the arrow
-   stays) together with the glue's `cursor_hotspot: sc.cursor_hotspot` (one-off granted in
-   `crates/next/src/programs.rs`); (2) shell one-offs: `CursorSent.image`, `CursorUpdate::Image` on
+6. **Programs' cursor surfaces, approved design** (the coordinator, 26 November): (1) done
+   (DR-46: `Commit.cursor_hotspot`, `Stage::program_cursor_image`, the glue's line); (2) shell
+   one-offs (granted to render, not yet made): `CursorSent.image`, `CursorUpdate::Image` on
    a change in `take_cursor_update`, `sync_host_cursor` → `Host::set_cursor_image` (a default
    no-op) on hosts without a cursor plane, the nested host's own cursor surface with the hotspot
    divided by the parent's scale. `SurfaceEvent::WindowOutputs` waits for the Compositor's
@@ -385,5 +383,9 @@ Nothing of render's.
 - `partial_redraw` on lavapipe (debug, GPU-assisted validation): every partial image equals its
   full redraw, but the test's count of partial frames is 5 of the 6 it expects, with or without
   DR-44 (checked against a8513d4e's binary): a frame of one change is not partial there.
+- `ensure_item_text` runs once per patched chunk and walks all the item's glyph lists (Content's
+  finding, 26 November: a 60-row terminal take ≈ 200,000 glyph checks on the Stage thread): ensure
+  each item's text once per transaction, after its patches; measure a Markdown document and the
+  terminal's take before and after (queued at medium priority).
 - The `program` scenario's debug binary on lavapipe stops at bring-up ("content did not arrive":
   Content is too slow in debug there); use release binaries on lavapipe.

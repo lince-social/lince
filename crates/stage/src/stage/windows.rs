@@ -336,6 +336,30 @@ pub(crate) struct Surfaces {
     foreign_refs: HashMap<u32, (u32, usize)>,
     /// Free entries of `watches`.
     free_watches: Vec<usize>,
+    /// Programs' cursor surfaces with a shared-memory image: (serial, image), the serial new with
+    /// every image or hotspot (`program_cursor_image`).
+    cursors: HashMap<u64, (u64, crate::host::CursorImage)>,
+    cursor_serial: u64,
+}
+
+/// The largest cursor image read from a program's buffer (a cursor plane takes 256 × 256 at most).
+const MAX_CURSOR_PX: u32 = 256;
+
+/// A program's cursor image from its shared-memory buffer: premultiplied ARGB8888 rows (an XRGB
+/// buffer made opaque), the hotspot in its pixels. `None` past `MAX_CURSOR_PX` or when the copy
+/// fails.
+fn read_cursor(desc: &ShmDesc, hotspot: [i32; 2]) -> Option<crate::host::CursorImage> {
+    let (w, h) = (desc.width, desc.height);
+    if w == 0 || h == 0 || w > MAX_CURSOR_PX || h > MAX_CURSOR_PX || desc.bytes_per_pixel != 4 {
+        return None;
+    }
+    let opaque = drm_format::info(desc.fourcc)?.1;
+    let mut bytes = vec![0u8; w as usize * h as usize * 4];
+    if !(desc.copy)([0, 0, w as i32, h as i32], &mut bytes, w as usize * 4) {
+        return None;
+    }
+    let argb: Vec<u32> = bytes.as_chunks::<4>().0.iter().map(|p| u32::from_le_bytes(*p) | if opaque { 0xFF00_0000 } else { 0 }).collect();
+    Some(crate::host::CursorImage { width: w, height: h, hotspot, argb: argb.into() })
 }
 
 /// Program buffers on the host's display planes (P-11): a buffer a plane shows is given back to its
@@ -448,6 +472,14 @@ impl Surfaces {
     /// Whether surface `surface`'s opaque region covers a surface of logical `size`.
     fn region_covers(&self, surface: u64, size: [f32; 2]) -> bool {
         self.opaque.get(&surface).is_some_and(|rects| rects.iter().any(|r| r[0] <= 0 && r[1] <= 0 && (r[0] + r[2]) as f32 >= size[0] && (r[1] + r[3]) as f32 >= size[1]))
+    }
+
+    /// The image of program cursor surface `surface` (`ProgramCursor::Surface`), with a serial that
+    /// changes with every new image or hotspot: its shared-memory buffer as premultiplied ARGB,
+    /// read when it was committed. `None` while it has none, past 256 × 256, or for a dmabuf (not
+    /// read back): the default arrow stands in.
+    pub(crate) fn program_cursor_image(&self, surface: u64) -> Option<(u64, &crate::host::CursorImage)> {
+        self.cursors.get(&surface).map(|(serial, image)| (*serial, image))
     }
 
     /// The rectangle of window `w` (window-local logical px: x, y, w, h) that is opaque and shown:
@@ -982,6 +1014,9 @@ impl<H: Host> Stage<H> {
             self.surfaces.surfaces.insert(surface, entry);
         }
         let view = commit_view(&commit);
+        if let Some(hotspot) = commit.cursor_hotspot {
+            self.cursor_committed(surface, commit.attach, hotspot);
+        }
         let Commit { serial, attach, damage, ready, wants_frame, wants_feedback, fifo_barrier, fifo_wait, target_time, presentation_hint, content_type, .. } = commit;
         if let Some(s) = self.surfaces.surfaces.get_mut(&surface) {
             s.presentation_hint = presentation_hint;
@@ -1208,6 +1243,7 @@ impl<H: Host> Stage<H> {
     /// The program destroyed a surface: its buffers are released once no frame samples them.
     pub fn destroy_surface(&mut self, surface: u64) {
         self.capture_window_gone(surface);
+        self.surfaces.cursors.remove(&surface);
         self.surfaces.opaque.remove(&surface);
         self.surfaces.opaque_pending.remove(&surface);
         self.drain_queue(surface);
@@ -1695,6 +1731,30 @@ impl<H: Host> Stage<H> {
     }
 
 
+    /// A commit of a program's cursor surface (`Commit::cursor_hotspot`): a shared-memory buffer is
+    /// read into its cursor image now, while the program may not touch it (≤ 256 × 256, once per
+    /// commit); a commit without a buffer moves the hotspot; a dmabuf drops the image (the default
+    /// arrow). The pointer's cursor picks it up at the next cursor commit.
+    fn cursor_committed(&mut self, surface: u64, attach: Attach, hotspot: [i32; 2]) {
+        let image = match attach {
+            Attach::Buffer(b) => match self.surfaces.buffers.get(&b).map(|e| &e.kind) {
+                Some(BufKind::Shm(desc)) => read_cursor(desc, hotspot),
+                _ => None,
+            },
+            Attach::Unchanged => self.surfaces.cursors.get(&surface).map(|(_, i)| crate::host::CursorImage { hotspot, ..i.clone() }),
+            _ => None,
+        };
+        match image {
+            Some(image) => {
+                self.surfaces.cursor_serial += 1;
+                self.surfaces.cursors.insert(surface, (self.surfaces.cursor_serial, image));
+            }
+            None => {
+                self.surfaces.cursors.remove(&surface);
+            }
+        }
+    }
+
     /// Marks the outputs that show a surface's window as needing a look (a frame callback is owed).
     fn dirty_surface_outputs(&mut self, surface: u64) {
         let Some(row) = self.surfaces.surfaces.get(&surface).and_then(|s| s.window).and_then(|w| self.surfaces.windows.get(w as usize)).map(|w| w.row) else {
@@ -1707,6 +1767,13 @@ impl<H: Host> Stage<H> {
                 self.outputs[o].dirty = true;
             }
         }
+    }
+
+    /// The cursor image of a program's cursor surface (`Commit::cursor_hotspot`) and its serial,
+    /// new with every image or hotspot: what the pointer shows while that program's cursor is its
+    /// surface (`ProgramCursor::Surface`). `None`: no shared-memory image (the default arrow).
+    pub fn program_cursor_image(&self, surface: u64) -> Option<(u64, &crate::host::CursorImage)> {
+        self.surfaces.program_cursor_image(surface)
     }
 
     /// What the Stage holds for a surface: tests and the proof.

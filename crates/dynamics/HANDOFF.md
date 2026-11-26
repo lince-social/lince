@@ -158,8 +158,11 @@ Round 2, what changed and why:
 
 ## Uncommitted or half-done
 
-- The Stage's sender of static shapes (beside `Colliders::from_world`, Stage · render) is not
-  written yet; until then spatial worlds have no static geometry.
+- Nothing uncommitted. The Stage's sender of static shapes landed (render, a8513d4e, DR-43); the
+  spatial bench has not yet been run in the product's rooms on it.
+- Not yet confirmed on the product: the Program's cards run on a build from 8bbdec1b or later
+  (the 15.4 s drag rest it measured came from a mid-edit build; the bench with the product's
+  inputs gives 1.70 s).
 
 ## Build, test, measure
 
@@ -240,6 +243,16 @@ per second) if it wants the drawn box to follow it.
    level 0's iteration (the contacts pass could ride on the force pass's pair loop). After that:
    the spatial piles (item 2), the spatial bench in the product's rooms on render's sender
    (a8513d4e, DR-43: `Stage::set_colliders`), and rapier's growing collider (item 4's rest).
+   **Spatial piles (item 2), round 4's sweep** (`dynamics-spatial --bodies 2000 --max 20`, single
+   runs while others built, so the step times are only indicative): with the sleep speed at 2, 5,
+   10 or 20 units/s, the slab at 32, or 8 solver iterations, about 1,950 of 2,000 cards stay
+   awake for all 20 s; none sleeps. The threshold is not what keeps them awake: the cards cover
+   the floor twice over and touch into one rapier island, and some never stop — cards slide on
+   the ramp (22.6°, steeper than friction 0.3 holds) and off the dome — so the island never
+   sleeps. Next: friction and damping for spatial worlds, a pile that sleeps in parts (rapier
+   sleeps whole islands; the planar engine's D-33 rules show the kind of rule needed), and the
+   bench in the product's rooms on render's sender (`Stage::set_colliders`, a8513d4e; the H2
+   fixture's colliders through `lince-world` as a bench-only dependency behind a feature).
 1. *(Round 3's list, kept for its reasoning.)* **The showing regression (D-45's cost), first.** Cards now appear at 0.18 s instead of
    0.07 s — the owner's first look at a relation view — and rest 1.08 s after showing instead of
    0.48 s. Goal: first appearance at 0.07 s or better, rest after showing back towards 0.5 s.

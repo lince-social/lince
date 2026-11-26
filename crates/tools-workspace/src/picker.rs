@@ -199,7 +199,12 @@ struct Listed {
     entries: Result<Vec<Entry>, String>,
     /// The places, with the first listing.
     places: Option<Vec<Place>>,
+    /// The entry to choose when the job itself found which (a typed file's name).
+    choose: Option<Arc<str>>,
 }
+
+/// The typed location's accessible name (a folder to show, or a file to choose).
+pub const LOCATION: &str = "Location";
 
 /// The folders each requester last chose in, by name: a picker opens there again.
 pub type LastFolders = Rc<RefCell<FxHashMap<Arc<str>, PathBuf>>>;
@@ -330,12 +335,12 @@ pub fn start(w: &mut World, st: &Rc<PickerState>) {
         for dir in tried {
             let entries = list_sorted(&*folders, &dir, only_folders);
             let ok = entries.is_ok();
-            out = Some(Listed { dir, entries, places: None });
+            out = Some(Listed { dir, entries, places: None, choose: None });
             if ok {
                 break;
             }
         }
-        let mut l = out.unwrap_or(Listed { dir: PathBuf::from("/"), entries: Err(NO_FOLDERS.into()), places: None });
+        let mut l = out.unwrap_or(Listed { dir: PathBuf::from("/"), entries: Err(NO_FOLDERS.into()), places: None, choose: None });
         l.places = Some(places);
         l
     });
@@ -348,7 +353,41 @@ pub fn go(w: &mut World, st: &Rc<PickerState>, dir: PathBuf, select: Option<Arc<
     let only_folders = st.ask.scope == FileScope::Folder;
     run(w, st, select, move || {
         let entries = list_sorted(&*folders, &dir, only_folders);
-        Listed { dir, entries, places: None }
+        Listed { dir, entries, places: None, choose: None }
+    });
+}
+
+/// A location the user typed (the Location field's Enter): a folder is shown; a file is chosen in
+/// the folder that holds it; `~` stands for the first place (home) and a relative path starts at
+/// the folder shown. Listed on a worker like any folder: when the path does not list, the folder
+/// above it is listed and its last part chosen, if it is there; otherwise the path's own error
+/// shows.
+pub fn go_typed(w: &mut World, st: &Rc<PickerState>, text: &str) {
+    let t = text.trim();
+    let Some(folders) = st.folders.clone().filter(|_| !t.is_empty()) else { return };
+    let home = w.with(st.places, |p| p.first().map(|p| p.path.clone()));
+    let path = match (t.strip_prefix('~'), home) {
+        (Some(rest), Some(h)) if rest.is_empty() || rest.starts_with('/') => h.join(rest.trim_start_matches('/')),
+        _ => PathBuf::from(t),
+    };
+    let path = match w.peek(st.dir).flatten() {
+        Some(d) if path.is_relative() => d.join(path),
+        _ => path,
+    };
+    let only_folders = st.ask.scope == FileScope::Folder;
+    run(w, st, None, move || match list_sorted(&*folders, &path, only_folders) {
+        Ok(entries) => Listed { dir: path, entries: Ok(entries), places: None, choose: None },
+        Err(e) => {
+            let name: Option<Arc<str>> = path.file_name().map(|n| Arc::from(n.to_string_lossy().as_ref()));
+            let above = path.parent().filter(|p| !p.as_os_str().is_empty()).map(Path::to_path_buf);
+            match (above, name) {
+                (Some(dir), Some(name)) => match list_sorted(&*folders, &dir, only_folders) {
+                    Ok(v) if v.iter().any(|x| x.name == name) => Listed { dir, entries: Ok(v), places: None, choose: Some(name) },
+                    _ => Listed { dir: path, entries: Err(e), places: None, choose: None },
+                },
+                _ => Listed { dir: path, entries: Err(e), places: None, choose: None },
+            }
+        }
     });
 }
 
@@ -373,6 +412,7 @@ fn run(w: &mut World, st: &Rc<PickerState>, select: Option<Arc<str>>, work: impl
             return;
         }
         s.job.set(None);
+        let select = select.clone().or_else(|| l.choose.clone());
         shown_listing(w, &s, l, select);
     });
     st.job.set(Some(id));
@@ -675,6 +715,14 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<PickerState>) {
         refilter(w, &s2, keep);
     });
     escape_cancels(w, hidden, st);
+    // A location typed: a folder to show, or a file to choose in its folder.
+    let loc = look::input(w, card, LayoutStyle::default().w(Sizing::Fill(1.0)), LOCATION, "", 4096);
+    let s = st.clone();
+    look::on_submit(w, loc, move |w| {
+        let t = look::field_text(w, loc);
+        go_typed(w, &s, &t);
+    });
+    escape_cancels(w, loc, st);
     // The entries: a virtual list (only the rows in view exist).
     let s = st.clone();
     let build_row: lince_content::list::RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index: Signal<u32>| entry_row(w, list, index, &s));

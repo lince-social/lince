@@ -109,6 +109,32 @@ impl FindRole for Rig {
     }
 }
 
+/// A typed location (EL-47): a folder is shown, a file is chosen in the folder that holds it, `~`
+/// is home, a relative path starts at the folder shown, and a path that does not list says why.
+#[test]
+fn a_typed_location_shows_its_folder_or_chooses_its_file() {
+    let (mut rig, ws, _heard) = start(Some(tree(3)));
+    let p = ask(&mut rig, FileMode::Read, FileScope::File);
+    let st = ws.picker_state(&rig.d.c.w, p).expect("an open picker");
+    let typed = |rig: &mut Rig, t: &str| {
+        rig.set_value(Role::TextInput, picker::LOCATION, t);
+        let f = rig.find(Role::TextInput, picker::LOCATION);
+        rig.focus(f);
+        rig.press(keysym::RETURN);
+        rig.pump();
+    };
+    let dir = |rig: &Rig| rig.d.c.w.peek(st.dir).flatten();
+    typed(&mut rig, "/home/someone/Documents");
+    assert_eq!(dir(&rig), Some(PathBuf::from(format!("{HOME}/Documents"))));
+    typed(&mut rig, "~/notes.txt");
+    assert_eq!(dir(&rig), Some(PathBuf::from(HOME)), "a file's folder");
+    assert_eq!(st.choice(&rig.d.c.w), Some(PathBuf::from(format!("{HOME}/notes.txt"))), "the file chosen");
+    typed(&mut rig, "Projects");
+    assert_eq!(dir(&rig), Some(PathBuf::from(format!("{HOME}/Projects"))), "relative to the folder shown");
+    typed(&mut rig, "/nowhere/at/all");
+    assert_eq!(rig.value(Role::Label, picker::STATUS), "This folder cannot be opened: No such folder");
+}
+
 #[test]
 fn fp_the_picker_says_who_asks_and_for_what_and_lists_the_folder() {
     let (mut rig, _ws, _) = start(Some(tree(3)));

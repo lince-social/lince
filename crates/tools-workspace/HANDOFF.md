@@ -29,6 +29,9 @@ the shortcut editor, the tutorial's card, Overview and the interface's file pick
   (`responding.rs`): made on demand while a window to show is not responding (no saved default,
   so no Program change), pinned at the top centre, one line per window with "Wait" and "End
   program" (`World::close_windows`). Test `nr_a_program_not_responding_is_said_where_its_windows_are_and_can_be_ended`.
+- **The picker's typed location** (EL-47): a "Location" field; a folder is listed, a file is
+  chosen in its folder, `~` is home, a relative path starts at the folder shown
+  (`picker::go_typed`, `picker::LOCATION`). Test `a_typed_location_shows_its_folder_or_chooses_its_file`.
 - **Clippy clean** (`--all-targets --no-deps`): `edit::Asker`; controls' slider range check; a
   test alias in `null_stage.rs`.
 
@@ -322,8 +325,9 @@ and running through `run-guarded.sh` keeps test binaries out of another workstre
    choices); the picker's `Folders` in `Env` (main routed it to the Program, 26 November). The
    store's Remove asks the deletion dialog (CF2), so `Op::RemoveItem` comes only from elsewhere.
 3. **The picker's rest** (EL-39): a name field for a new file once the Backend grants create-only
-   paths (queued for its next round; the row is there); a location field (a typed path); the
-   folders last chosen kept across restarts.
+   paths (queued for its next round; the row is there); the folders last chosen kept across
+   restarts (needs the Program's storage: `Model::last_folders` and `Op::FolderChosen`, EL-47).
+   The typed location is done (EL-47, round 6).
 4. **Overview's previews** (EL-27): views of workspaces drawn into an element's rectangle; dragging
    an item to another workspace, edge scrolling, file hover and four-finger gestures (the Stage's);
    the settings section (OV43–OV48).

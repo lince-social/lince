@@ -342,6 +342,16 @@ between possible readings.
   A closed notice's id serves the next one (the Stage never recycles a placement's row).
   **Not yet:** the notice anchored to the window itself (needs a Stage request for an element
   placed against a window).
+- **EL-47 — The picker takes a typed location** (EL-39's rest; Content under main's one-off).
+  A "Location" field under the folder bar: Enter lists what was typed on the worker like any
+  folder; a path that does not list is taken as a file: the folder above it is listed and the
+  file chosen, if it is there, else the path's own error shows (Content never looks at the file
+  system: only the Program's `Folders` lists). `~` stands for the first place (home); a relative
+  path starts at the folder shown; Escape in the field cancels, as on every picker control.
+  **Not yet:** the folders last chosen kept across restarts — `LastFolders` lives in memory, so
+  keeping it needs the Program's storage (proposal: `Model::last_folders` set at start and an
+  `Op::FolderChosen { requester, folder }` it saves). Test `picker`
+  `a_typed_location_shows_its_folder_or_chooses_its_file`.
 
 ## What remains
 

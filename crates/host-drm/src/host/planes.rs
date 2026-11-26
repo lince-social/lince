@@ -333,6 +333,59 @@ impl DrmHost {
         }
     }
 
+    /// Frame `serial` of output `o` that changes only what its overlay planes show (P-11): the
+    /// planned overlays and the cursor are committed with the primary plane left as it is, so a
+    /// video frame on an overlay needs no composition. `false` without a plan of overlays alone,
+    /// before the primary plane shows anything, or with the CRTC busy: the Stage then composes.
+    pub fn present_overlays(&mut self, o: OutputId, serial: u64, cursor: CursorUpdate) -> bool {
+        let Some(slot) = self.slots.get(o) else {
+            return false;
+        };
+        let p = &slot.planes;
+        if p.next_overlays.is_empty() || p.next_direct.is_some() || (slot.front.is_none() && p.committed_direct.is_none()) {
+            return false;
+        }
+        if !self.active || slot.state != SlotState::Active || !slot.crtc_free() || slot.waiting.is_some() {
+            return false;
+        }
+        self.apply_cursor(o, &cursor);
+        let mut req = AtomicRequest::new();
+        let next = self.slots[o].planes.next_overlays.clone();
+        self.overlay_entries(o, &next, &mut req);
+        let carries_cursor = self.slots[o].cursor.dirty();
+        if carries_cursor {
+            let c = self.slots[o].cursor.plane();
+            req.cursor(&self.slots[o].props, c);
+        }
+        match self.dev.commit(&req, CommitFlags::FLIP) {
+            Ok(()) => {
+                let slot = &mut self.slots[o];
+                slot.pending = Some(Pending::Overlays { serial });
+                slot.stats.frames += 1;
+                slot.stats.overlay_only_frames += 1;
+                if carries_cursor {
+                    let freed = slot.cursor.committed_now();
+                    slot.cursor_due = None;
+                    super::free_cursor_images(self.dev.as_ref(), freed);
+                }
+                let direct = self.slots[o].planes.committed_direct;
+                self.planes_committed(o, direct);
+                true
+            }
+            Err(e) if is_busy(&e) => false,
+            Err(e) => {
+                if self.stats.commit_errors < 8 {
+                    eprintln!("lince-host-drm: {}: overlay commit failed: {e}", self.slots[o].name);
+                }
+                self.stats.commit_errors += 1;
+                // The shape is not taken after all: compose from now on.
+                self.plane_tests.retain(|k, _| k.first() != Some(&(o as u64)));
+                self.slots[o].planes.next_overlays.clear();
+                false
+            }
+        }
+    }
+
     /// Buffers no plane of output `o` shows any more, since the last call: the Stage may give
     /// them back to their programs.
     pub fn take_released(&mut self, o: OutputId) -> Vec<u64> {

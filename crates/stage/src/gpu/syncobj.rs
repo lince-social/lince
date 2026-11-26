@@ -3,10 +3,10 @@
 //!
 //! A program's commit names an acquire point (the buffer may be read once it signals) and a
 //! release point (signal it when the commit's buffer is no longer read). The Stage holds the DRM
-//! render node of its device; it imports each timeline the program hands over, turns an acquire
-//! point into an eventfd that joins its `epoll` set (`DRM_IOCTL_SYNCOBJ_EVENTFD`), and signals a
-//! release point from the CPU once the last frame that sampled the buffer has completed.
-//! DECISIONS.md DR-11.
+//! render node of its device; it imports each timeline the program hands over once and keeps the
+//! handle while anything holds the timeline (DR-38), turns an acquire point into an eventfd that
+//! joins its `epoll` set (`DRM_IOCTL_SYNCOBJ_EVENTFD`), and signals a release point from the CPU
+//! once the last frame that sampled the buffer has completed. DECISIONS.md DR-11.
 
 use rustix::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
 use rustix::ioctl::{Opcode, Updater, ioctl, opcode};

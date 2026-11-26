@@ -18,6 +18,12 @@
 #                                             | deadline (fence deadlines on and off, 60 and 120 Hz)
 #                                             | programs (program windows at their own pace, 60 Hz)
 #                                             | statics (1, 10, 50 windows; OLD_BIN before/after)
+#                                             | programs-nested (one program window, nested host)
+#                                             | programs-load (one program window alone and beside a
+#                                               competing GPU load; LOAD_OLD_BIN before/after)
+#                                             | programs-ab (program windows, frame callbacks at the
+#                                               flip and with the frame, interleaved; also programs
+#                                               that draw 8 and 13 ms after their callbacks)
 #        BIN=<path> overrides the proof binary (default target/next-stage/release/stage-proof)
 # Run from the repository root inside the development shell (it provides the Vulkan loader).
 set -u
@@ -38,6 +44,15 @@ if ! { [ -e "$lock" ] && grep -q "^$mine" "$lock"; }; then
 fi
 trap '"$tools/release-lock.sh" render' EXIT INT TERM
 echo "lock held $(date +%T)"
+held_at=$(date +%s)
+# A hold lasts at most 20 minutes, the quiet wait included (07 §4): no run starts after 18.
+hold_budget=${HOLD_BUDGET_S:-1080}
+# Measured runs in a cgroup scope of their own that builds (CPU weight 10) cannot starve, as the
+# Program's window.sh runs lince-next (the coordinator, 26 November).
+scope=()
+if command -v systemd-run >/dev/null 2>&1 && systemd-run --user --scope --quiet --collect true 2>/dev/null; then
+  scope=(systemd-run --user --scope --quiet --collect -p CPUWeight=1000 -p MemorySwapMax=0 -p MemoryLow=1G)
+fi
 
 # Quiet enough to measure: the shared rule (no rustc, no other workstream's test binary for
 # 30 s). No temperature gate: the package temperature and the clocks are recorded with every
@@ -51,15 +66,15 @@ busy_now() {  # compilers and other workstreams' programs running now, one per l
   done
 }
 quiet=yes
-if ! bash "$tools/wait-quiet.sh" render 10; then
+if ! bash "$tools/wait-quiet.sh" render 5; then
   quiet=no
-  echo "no quiet 30 s in 10 minutes: measuring anyway, labelled"
+  echo "no quiet 30 s in 5 minutes: measuring anyway, labelled"
 fi
 start=$(date +%s)
 echo "measuring from $(date +%T) (quiet: $quiet)"
 tag=$(echo "$batch" | tr " " "+")
 python3 "$scripts/ambient.py" > "$out/$tag-ambient-start.json"
-{ echo "quiet: $quiet"; echo "busy at start:"; busy_now; } > "$out/$tag-busy.txt"
+{ echo "quiet: $quiet"; echo "measured runs' scope: ${scope[*]:-none}"; echo "busy at start:"; busy_now; } > "$out/$tag-busy.txt"
 
 card=$(ls -d /sys/class/drm/card[0-9] 2>/dev/null | head -1)
 pkg=$(for z in /sys/class/thermal/thermal_zone*; do [ "$(cat "$z/type" 2>/dev/null)" = x86_pkg_temp ] && echo "$z/temp"; done | head -1)
@@ -71,8 +86,11 @@ sample_clocks() {  # four times a second while a run lasts: "<gpu MHz> <mean cpu
 }
 run() {  # run <name> <scenario and options...>
   local name=$1; shift
+  if [ $(( $(date +%s) - held_at )) -ge "$hold_budget" ]; then
+    echo "$name: skipped, the hold's 20 minutes are nearly up ($(date +%T))"; return 0
+  fi
   sample_clocks > "$out/$name.clocks" & local sampler=$!
-  "$bin" "$@" > "$out/$name.json" 2> "$out/$name.err"
+  "${scope[@]}" "$bin" "$@" > "$out/$name.json" 2> "$out/$name.err"
   local code=$?
   last_code=$code
   kill "$sampler" 2>/dev/null; wait "$sampler" 2>/dev/null
@@ -115,6 +133,10 @@ hung=0
 wrun() {  # wrun <name> <scenario and options...>: a run with the hang watcher armed
   [ "$hung" = 0 ] || return 0
   watch_start; run "$@"; watch_stop
+}
+wrun_nested() {  # the same on the nested host (a window in Niri)
+  [ "$hung" = 0 ] || return 0
+  watch_start; run_nested "$@"; watch_stop
 }
 
 # A list of batches ("h1prof deadline") runs them one after the other under one hold of the lock.
@@ -183,10 +205,15 @@ for rep in 1 2 3; do
       # The Stage's cost per program frame beside 1, 10 and 50 windows (the Compositor's audit,
       # item 3): one program at its own pace and 0, 9 or 49 still windows, the canvas idle, 60 Hz;
       # OLD_BIN is the binary before the per-surface lists, interleaved with the new one.
-      old=${OLD_BIN:?OLD_BIN: the binary before the change}
+      # ST_OLD_BIN and ST_NEW_BIN override OLD_BIN and BIN for this batch alone; ST_MID_BIN adds a
+      # third binary between them (st-mid-*).
+      old=${ST_OLD_BIN:-${OLD_BIN:?OLD_BIN: the binary before the change}}
+      new=${ST_NEW_BIN:-$bin}
+      mid=${ST_MID_BIN:-}
       for k in 0 9 49; do
         bin=$old wrun "st-old-$((k + 1))-$rep" program --seconds 8 --one-output --static-windows $k
-        wrun "st-new-$((k + 1))-$rep" program --seconds 8 --one-output --static-windows $k
+        [ -n "$mid" ] && bin=$mid wrun "st-mid-$((k + 1))-$rep" program --seconds 8 --one-output --static-windows $k
+        bin=$new wrun "st-new-$((k + 1))-$rep" program --seconds 8 --one-output --static-windows $k
       done
       ;;
     programs)
@@ -200,6 +227,45 @@ for rep in 1 2 3; do
       wrun "pg-one-h1-$rep" program --seconds 10 --one-output --canvas h1
       wrun "pg-three-pan-$rep" program --seconds 10 --one-output --producers 3 --canvas pan
       wrun "pg-full-idle-$rep" program --seconds 10 --one-output --program-size full
+      ;;
+    programs-ab)
+      # Program windows at their own pace with frame callbacks at the flip (the rule before DR-37,
+      # LINCE_STAGE_FRAME_CALLBACKS=flip) and with the frame (DR-37), interleaved, one binary: one
+      # window with the canvas idle, panned and moving (H1); three while panned; and one that needs
+      # 8 or 13 ms after each callback to draw, while the canvas pans (how much of the refresh a
+      # program may use).
+      for v in idle pan; do
+        LINCE_STAGE_FRAME_CALLBACKS=flip wrun "pa-flip-$v-$rep" program --seconds 10 --one-output --canvas $v
+        wrun "pa-frame-$v-$rep" program --seconds 10 --one-output --canvas $v
+      done
+      LINCE_STAGE_FRAME_CALLBACKS=flip wrun "pa-flip-three-$rep" program --seconds 10 --one-output --producers 3 --canvas pan
+      wrun "pa-frame-three-$rep" program --seconds 10 --one-output --producers 3 --canvas pan
+      for d in 8 13; do
+        LINCE_STAGE_FRAME_CALLBACKS=flip wrun "pa-flip-d$d-$rep" program --seconds 10 --one-output --canvas pan --program-delay $d
+        wrun "pa-frame-d$d-$rep" program --seconds 10 --one-output --canvas pan --program-delay $d
+      done
+      ;;
+    programs-load)
+      # A program window at its own pace, the canvas idle, alone and beside a competing GPU load (a
+      # second proof drawing H1 back to back, as Firefox's video loaded the GPU in the Compositor's
+      # harness): the program frames' GPU time and lateness, with LOAD_OLD_BIN (before DR-40) and
+      # the binary (after).
+      old=${LOAD_OLD_BIN:-$bin}
+      for which in old new; do
+        x=$bin; [ "$which" = old ] && x=$old
+        bin=$x wrun "pl-$which-alone-$rep" program --seconds 10 --one-output
+        "$x" h1-synthetic --seconds 16 --unpaced --one-output > "$out/pl-$which-hog-$rep.json" 2> /dev/null & hog=$!
+        sleep 2
+        bin=$x wrun "pl-$which-loaded-$rep" program --seconds 10 --one-output
+        kill "$hog" 2> /dev/null; wait "$hog" 2> /dev/null
+      done
+      ;;
+    programs-nested)
+      # One program window at its own pace on the nested host (a window in Niri), the canvas idle
+      # and panned: where the CPU of a program frame goes by thread when the Stage presents through
+      # the parent's Wayland WSI (the present helper, the event threads), against the headless runs.
+      wrun_nested "pn-idle-$rep" program --seconds 10 --one-output
+      wrun_nested "pn-pan-$rep" program --seconds 10 --one-output --canvas pan
       ;;
     h1ab2)
       # The class-specialised pipelines and the half-pixel shaft (DR-30, DR-28) against OLD_BIN
@@ -250,7 +316,7 @@ for rep in 1 2 3; do
       [ "$rep" = 1 ] && rec="--records $out/h2-records.json"
       run "h2-$rep" h2 --seconds 20 $rec
       if [ "$rep" = 1 ] && [ "$last_code" != 0 ]; then
-        echo "the first run failed: giving the lock back"; rm -f "$lock"; trap - EXIT INT TERM; exit 4
+        echo "the first run failed: giving the lock back"; exit 4
       fi
       run "h2-b2b-$rep" h2 --seconds 8 --hz 1000
       ;;
@@ -292,7 +358,7 @@ for rep in 1 2 3; do
       for mode in none exact ladder curve; do
         run3 "text-b2b-$mode-$rep" pan --one-output --zoom 0.42 --body-lines 3 --text-mode $mode --seconds 6 --hz 1000
         if [ "$rep" = 1 ] && [ "$mode" = none ] && [ "$last_code" != 0 ]; then
-          echo "the first run failed: giving the lock back"; rm -f "$lock"; trap - EXIT INT TERM; exit 4
+          echo "the first run failed: giving the lock back"; exit 4
         fi
         run "text-60-$mode-$rep" pan --one-output --zoom 0.42 --body-lines 3 --text-mode $mode --seconds 6
       done
@@ -310,5 +376,6 @@ done
 done
 python3 "$scripts/ambient.py" > "$out/$tag-ambient-end.json"
 { echo "busy at end:"; busy_now; } >> "$out/$tag-busy.txt"
-rm -f "$lock"; trap - EXIT INT TERM
+trap - EXIT INT TERM
+"$tools/release-lock.sh" render
 echo "lock released $(date +%T) after $(( $(date +%s) - start ))s of measuring"

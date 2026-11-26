@@ -345,7 +345,7 @@ fn a_window_that_covers_the_output_is_told_what_the_plane_scans_out_and_told_aga
     r.commit(1, 1);
     std::thread::sleep(Duration::from_millis(30));
     r.commit(1, 2);
-    let told = |candidate: bool| move |st: &StageStatus, _: &Shared| st.surface_events.lock().unwrap().iter().any(|e| *e == SurfaceEvent::Scanout { surface: SURFACE, output: 0, candidate });
+    let told = |candidate: bool| move |st: &StageStatus, _: &Shared| st.surface_events.lock().unwrap().contains(&SurfaceEvent::Scanout { surface: SURFACE, output: 0, candidate });
     assert!(r.wait(Duration::from_secs(2), told(true)), "told it covers the output");
     let (tx, rx) = std::sync::mpsc::channel();
     r.surface(SurfaceCtl::ScanoutTranche { output: 0, reply: tx });

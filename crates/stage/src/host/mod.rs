@@ -73,6 +73,17 @@ pub enum CursorUpdate {
     Image { width: u32, height: u32, hotspot: [i32; 2], argb: std::sync::Arc<[u32]>, x: f32, y: f32 },
 }
 
+/// A constraint a host puts on its parent compositor's pointer while the window with the pointer
+/// holds one ([`Host::set_pointer_constraint`], DS-39, DS-40).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum HostConstraint<'a> {
+    /// The parent's cursor stays where it is; only relative motion comes.
+    Lock,
+    /// The parent's cursor stays inside these rectangles, x0, y0, x1, y1 in device px of the
+    /// output: the program's region as the output shows it.
+    Confine(&'a [[f64; 4]]),
+}
+
 /// A cursor image the Program loads from the cursor theme (`Stage::set_cursor_image`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct CursorImage {
@@ -260,6 +271,16 @@ pub trait Host {
         false
     }
 
+    /// Frame `serial` of output `o`, planned with overlays and no direct buffer, that changed only
+    /// what the overlay planes show (P-11): they are committed (with the cursor) and the primary
+    /// plane keeps what it shows, so a video frame on an overlay needs no composition. Reports
+    /// [`HostEvent::Flip`] (or `Discarded`) for `serial` like a frame's. `false` when it cannot now:
+    /// the Stage composes the frame instead.
+    fn present_overlays(&mut self, o: OutputId, serial: u64, target_vblank: Ns, cursor: CursorUpdate) -> bool {
+        let _ = (o, serial, target_vblank, cursor);
+        false
+    }
+
     /// Program buffers no plane of output `o` shows any more since the last call (P-11): the Stage
     /// may give them back to their programs.
     fn take_released(&mut self, o: OutputId) -> Vec<u64> {
@@ -283,11 +304,20 @@ pub trait Host {
         let _ = (caps, num, scroll);
     }
 
-    /// A program holds a pointer lock on a window of output `o` (`locked`), or no longer does: a
-    /// host whose pointer belongs to a parent compositor locks it there too, so only relative
-    /// motion comes (DS-39). Hosts that own the pointer need nothing.
-    fn set_pointer_lock(&mut self, o: OutputId, locked: bool) {
-        let _ = (o, locked);
+    /// The window with the pointer on output `o` holds a pointer constraint, or no longer does
+    /// (`None`): a host whose pointer belongs to a parent compositor constrains it there too —
+    /// locked, so only relative motion comes, or confined to the rectangles the program's region
+    /// covers on the output — so the parent's cursor obeys the program (DS-39, DS-40). Called again
+    /// when a confinement's rectangles move. Hosts that own the pointer need nothing.
+    fn set_pointer_constraint(&mut self, o: OutputId, constraint: Option<HostConstraint<'_>>) {
+        let _ = (o, constraint);
+    }
+
+    /// The pointer on output `o` shows `shape` (`None`: no cursor, a program hid it): for a host
+    /// whose cursor is a parent compositor's, which draws it (DS-40). Hosts with a cursor plane
+    /// take images through [`CursorUpdate`] instead.
+    fn set_cursor_shape(&mut self, o: OutputId, shape: Option<lince_wire::CursorShape>) {
+        let _ = (o, shape);
     }
 
     /// The time of the output's most recent vblank, when the host can ask for it without a

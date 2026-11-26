@@ -641,6 +641,38 @@ fn a_video_rides_an_overlay_plane_in_the_composed_frames_and_is_released_when_it
 }
 
 #[test]
+fn a_video_frame_on_an_overlay_is_an_overlay_only_commit_and_its_old_buffer_goes_back_at_its_flip() {
+    use crate::kms::formats::XRGB8888;
+    let mut r = rig();
+    let (v1, v2) = (dmabuf(640, 360, XRGB8888, I915_Y_TILED), dmabuf(640, 360, XRGB8888, I915_Y_TILED));
+    let cand = |buffer: u64, d| PlaneCandidate { buffer, dmabuf: d, src: [0, 0, 640, 360], dst: [300, 200, 640, 360], opaque: true };
+    // Without a plan of overlays there is nothing to commit.
+    assert!(!r.host.present_overlays(0, 1, CursorUpdate::Unchanged), "nothing planned");
+    // A composed frame carries the video's first buffer.
+    assert_eq!(r.host.plan_planes(0, &[cand(9, &v1)]).overlays, vec![(9, 35)]);
+    r.frame(0, 1, true, &full(), CursorUpdate::Unchanged);
+    r.dev.flip(r.crtc(0), 2_000_016_000);
+    r.poll(now_ns());
+    // The next video frame: the overlay alone, the primary plane untouched.
+    assert_eq!(r.host.plan_planes(0, &[cand(10, &v2)]).overlays, vec![(10, 35)]);
+    assert!(r.host.present_overlays(0, 2, CursorUpdate::Unchanged));
+    let (req, flags) = r.dev.last_commit();
+    assert_eq!(flags, CommitFlags::FLIP);
+    let fb10 = u64::from(r.host.client_fbs[&10].fb);
+    assert_eq!(req.get(35, P("FB_ID")), Some(fb10));
+    assert!(req.entries().iter().all(|(o, _, _)| *o == 35), "nothing but the overlay plane: {:?}", req.entries());
+    // One commit per CRTC: another one waits for the flip.
+    assert!(!r.host.present_overlays(0, 3, CursorUpdate::Unchanged));
+    assert!(r.host.take_released(0).is_empty(), "buffer 9 is shown until the flip");
+    r.dev.flip(r.crtc(0), 2_000_032_000);
+    let ev = r.poll(now_ns());
+    assert!(ev.contains(&HostEvent::Flip { output: 0, serial: 2, ts: 2_000_032_000 }), "reported like a frame's: {ev:?}");
+    assert!(!ev.iter().any(|e| matches!(e, HostEvent::TargetReady { .. })), "the composed buffers did not change");
+    assert_eq!(r.host.take_released(0), vec![9]);
+    assert_eq!(r.host.slots[0].stats.overlay_only_frames, 1);
+}
+
+#[test]
 fn overlays_follow_paint_order_and_drop_from_the_top_when_the_kernel_refuses() {
     use crate::kms::formats::{I915_X_TILED, XRGB8888};
     let mut r = rig_with(laptop(), DrmConfig::default(), |d| d.refuse_modifiers.lock().expect("lock").push(I915_X_TILED));

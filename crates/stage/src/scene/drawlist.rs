@@ -205,6 +205,12 @@ impl DrawList {
     /// in list order. Stream commands are always kept; the scissor bounds their fill.
     /// O(commands). Returns the number of commands written to `out`.
     pub fn filter_into(&self, damage: &Region, view: &View, pl: &Placements, out: &mut [DrawCmd]) -> usize {
+        self.filter_each(damage, view, pl, out, |_, _| {})
+    }
+
+    /// As [`DrawList::filter_into`], telling `kept(k, owner)` the owner of each command kept, `k`
+    /// its place in `out` (DR-40: where a window lies in the subset).
+    pub fn filter_each(&self, damage: &Region, view: &View, pl: &Placements, out: &mut [DrawCmd], mut kept: impl FnMut(usize, u32)) -> usize {
         let mut n = 0;
         for (i, cmd) in self.cmds.iter().enumerate() {
             let owner = self.owner[i];
@@ -217,6 +223,7 @@ impl DrawList {
                     break;
                 }
                 out[n] = *cmd;
+                kept(n, owner);
                 n += 1;
             }
         }

@@ -1176,7 +1176,6 @@ impl<H: Host> Stage<H> {
         // Program buffers the planes stopped showing at this flip go back to their programs (P-11).
         self.planes_flipped(o);
         if !discarded {
-            self.surfaces_shown(o, serial, ts, true);
             self.hit_maps_flipped();
             self.held_back_flipped(o, serial);
         }
@@ -1222,6 +1221,8 @@ impl<H: Host> Stage<H> {
             self.inputs.push(*front);
             self.pending_inputs.pop_front();
         }
+        // Programs' presentation feedback, at the moment the frame reached the screen (DR-41).
+        self.surfaces_shown(o, serial, ts, true);
     }
 
     fn on_fences(&mut self, fences: u32) {

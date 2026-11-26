@@ -11,7 +11,9 @@
 //! latch (compose step 4)          the surface record names B's texture (32 bytes in the shadow
 //!         │                       table); the previous dmabuf is released once the last frame
 //!         ▼                       that sampled it has completed
-//! flip                            FrameDone and Presented for surfaces visible on that output
+//! frame submitted                 FrameDone for surfaces visible on that output (DR-37)
+//!         ▼
+//! flip                            Presented for the commits that frame showed
 //! ```
 //!
 //! A buffer whose rendering has not finished is never sampled and never waited for: until its
@@ -243,6 +245,10 @@ pub struct SurfaceProbe {
     /// A committed buffer not shown yet.
     pub pending: Option<u64>,
     pub window: Option<u32>,
+    /// Programs' timelines the Stage holds imported (all surfaces'), and the imports made since
+    /// the start: explicit sync imports a timeline once, not per point (DR-38).
+    pub timelines: u32,
+    pub timeline_imports: u64,
 }
 
 /// A program window: a placement whose content is a surface tree (02d §9.1 `WindowContent`).
@@ -278,8 +284,12 @@ pub(crate) struct Surfaces {
     pub events: Vec<SurfaceEvent>,
     /// Releases that wait for a frame to complete: (frame, buffer).
     retire: VecDeque<(u64, u64)>,
-    /// Dmabuf textures latched now: acquired from and released to their producers by every frame.
+    /// Dmabuf textures latched now. A frame acquires from and releases to their producers only
+    /// those it samples (`frame_foreign_into`, DR-39); all of them when it carries a capture or
+    /// draws a spatial view.
     pub foreign: Vec<u32>,
+    /// The textures the frame being recorded samples (kept for its capacity).
+    pub(crate) frame_foreign: Vec<u32>,
     upload_tx: Option<Sender<UploadJob>>,
     upload_rx: Option<Receiver<UploadDone>>,
     upload_join: Option<std::thread::JoinHandle<()>>,
@@ -289,6 +299,13 @@ pub(crate) struct Surfaces {
     pub(crate) captures: super::capture::Captures,
     /// The DRM render node for programs' syncobjs, opened at the first explicit commit.
     drm: Option<crate::gpu::syncobj::DrmSync>,
+    /// Programs' timelines imported into `drm` once each, by the address of the `Arc` the
+    /// Compositor keeps per timeline object (every point clones it). The entry holds a clone, so
+    /// the address stays unique while it lives; its handle goes once only the entry holds the
+    /// `Arc`: the timeline object is gone and no point on it is pending anywhere (DR-38).
+    timelines: HashMap<usize, (Arc<OwnedFd>, u32)>,
+    /// Timelines imported since the start (tests and the proof: one per timeline, not per point).
+    timeline_imports: u64,
     /// Release points that wait for a frame to complete: (frame, point).
     release_points: VecDeque<(u64, SyncPoint)>,
     /// Syncobj calls that failed (a timeline that would not import, a signal refused).
@@ -307,8 +324,11 @@ pub(crate) struct Surfaces {
     /// Per output: the vblank time and sequence of the last presentation reported (MSC).
     msc: Vec<(Ns, u64)>,
     /// Surfaces that may owe a frame callback or presentation feedback, pushed when one is asked
-    /// (duplicates allowed): a flip looks at these, not at every surface.
+    /// (duplicates allowed): a frame or a flip looks at these, not at every surface.
     owing: Vec<u64>,
+    /// The list being walked while `owing` takes the surfaces still owing (kept for its capacity:
+    /// no allocation per frame).
+    owing_walk: Vec<u64>,
     /// Surfaces with copies for the next frame, and those whose copies a frame in flight reads.
     copying: Vec<u64>,
     reading: Vec<u64>,
@@ -477,7 +497,31 @@ impl Surfaces {
 
     /// Records this frame's texture copies and takes the program buffers it samples. Before
     /// the pass. Copied upload buffers are busy until `serial` completes.
-    pub(crate) fn record_uploads(&mut self, enc: &mut FrameEncoder<'_>, serial: u64) -> GpuResult<()> {
+    /// The dmabuf textures a frame samples, into `out`: every shown one when `all` (the frame
+    /// carries a capture or draws a spatial view), else those of the mapped windows whose bit is in
+    /// `views` and that `meets` (the frame's damage, for a damage-filtered frame); a texture two
+    /// surfaces show is named once. O(windows) on the CPU instead of a barrier per shown texture on
+    /// the GPU (DR-39).
+    pub(crate) fn frame_foreign_into(&self, out: &mut Vec<u32>, all: bool, views: u64, meets: impl Fn(&WindowContent) -> bool) {
+        out.clear();
+        if all {
+            out.extend_from_slice(&self.foreign);
+            return;
+        }
+        if self.foreign.is_empty() {
+            return;
+        }
+        for win in &self.windows {
+            if !win.mapped || win.views & views == 0 || !meets(win) {
+                continue;
+            }
+            out.extend(win.tree.iter().filter_map(|t| self.surfaces.get(&t.surface).and_then(|s| s.foreign_tex)));
+        }
+        out.sort_unstable();
+        out.dedup();
+    }
+
+    pub(crate) fn record_uploads(&mut self, enc: &mut FrameEncoder<'_>, serial: u64, foreign: &[u32]) -> GpuResult<()> {
         let ids = std::mem::take(&mut self.copying);
         for (k, &id) in ids.iter().enumerate() {
             let Some(s) = self.surfaces.get_mut(&id) else {
@@ -499,7 +543,7 @@ impl Surfaces {
             s.busy = Some((serial, mem));
             self.reading.push(id);
         }
-        enc.acquire_foreign(&self.foreign);
+        enc.acquire_foreign(foreign);
         Ok(())
     }
 
@@ -537,6 +581,13 @@ impl Surfaces {
 }
 
 /// Whether a fence (a sync file or an eventfd) has signalled already: readable at once.
+/// Measurement only: `LINCE_STAGE_FRAME_CALLBACKS=flip` sends programs' frame callbacks at the
+/// flip, as before DR-37, for before-and-after runs with one binary. Read once.
+fn callbacks_at_flip() -> bool {
+    static FLIP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *FLIP.get_or_init(|| std::env::var("LINCE_STAGE_FRAME_CALLBACKS").is_ok_and(|v| v == "flip"))
+}
+
 fn fence_signalled(fd: &OwnedFd) -> bool {
     use rustix::event::{PollFd, PollFlags, poll};
     let mut fds = [PollFd::new(fd, PollFlags::IN)];
@@ -755,7 +806,8 @@ impl<H: Host> Stage<H> {
         if let Some(sync) = sync {
             if matches!(commit.attach, Attach::Buffer(_)) {
                 let acquire = sync.acquire;
-                match self.sync_device().map(|d| d.watch(std::os::fd::AsFd::as_fd(&*acquire.timeline), acquire.point)) {
+                let fd = self.timeline_handle(&acquire.timeline).and_then(|h| self.surfaces.drm.as_ref().map(|d| d.eventfd(h, acquire.point)));
+                match fd {
                     Some(Ok(fd)) => commit.ready = Some(fd),
                     // A point that cannot be watched cannot be waited for either (as `watch`).
                     _ => self.surfaces.sync_errors += 1,
@@ -781,11 +833,50 @@ impl<H: Host> Stage<H> {
         self.surfaces.drm.as_ref()
     }
 
-    /// Signals a program's release point now.
+    /// The Stage's handle of a program's timeline: imported at its first point and kept (one ioctl
+    /// per point after that instead of three, DR-38). A miss first lets go of the timelines nobody
+    /// holds any more.
+    fn timeline_handle(&mut self, timeline: &Arc<OwnedFd>) -> Option<u32> {
+        let key = Arc::as_ptr(timeline) as usize;
+        if let Some(&(_, handle)) = self.surfaces.timelines.get(&key) {
+            return Some(handle);
+        }
+        self.sweep_timelines();
+        let handle = self.sync_device()?.import(std::os::fd::AsFd::as_fd(&**timeline)).ok()?;
+        self.surfaces.timelines.insert(key, (timeline.clone(), handle));
+        self.surfaces.timeline_imports += 1;
+        Some(handle)
+    }
+
+    /// Lets go of the timelines only the cache holds: their objects are gone (the Compositor
+    /// dropped its `Arc`) and no point on them is pending — queued, pending, shown or waiting for a
+    /// frame or a plane (each holds a clone). O(timelines held), on a miss and when a surface goes.
+    fn sweep_timelines(&mut self) {
+        let Surfaces { timelines, drm, .. } = &mut self.surfaces;
+        let Some(drm) = drm.as_ref() else {
+            return;
+        };
+        timelines.retain(|_, (arc, handle)| {
+            if Arc::strong_count(arc) > 1 {
+                return true;
+            }
+            drm.destroy(*handle);
+            false
+        });
+    }
+
+    /// Signals a program's release point now. The last point of a timeline whose object is gone
+    /// lets go of its handle at once (only the cache and this point hold its `Arc`).
     fn signal_release(&mut self, p: &SyncPoint) {
-        let ok = self.sync_device().is_some_and(|d| d.signal_point(std::os::fd::AsFd::as_fd(&*p.timeline), p.point).is_ok());
+        let ok = self.timeline_handle(&p.timeline).is_some_and(|h| self.surfaces.drm.as_ref().is_some_and(|d| d.signal(h, p.point).is_ok()));
         if !ok {
             self.surfaces.sync_errors += 1;
+        }
+        if Arc::strong_count(&p.timeline) == 2
+            && let Some((_, handle)) = self.surfaces.timelines.remove(&(Arc::as_ptr(&p.timeline) as usize))
+            && let Some(drm) = self.surfaces.drm.as_ref()
+        {
+            drm.destroy(handle);
         }
     }
 
@@ -1087,6 +1178,8 @@ impl<H: Host> Stage<H> {
             let h = self.shell.placements.half_ext[win.row as usize];
             self.set_window_tree(w, [2.0 * h[0], 2.0 * h[1]], &tree);
         }
+        // Its timelines may be held by nothing else now.
+        self.sweep_timelines();
     }
 
     /// Maps a program window: a placement in `workspace` at `pose` whose content is the surface
@@ -1561,7 +1654,16 @@ impl<H: Host> Stage<H> {
     /// What the Stage holds for a surface: tests and the proof.
     pub fn surface_probe(&self, surface: u64) -> Option<SurfaceProbe> {
         let s = self.surfaces.surfaces.get(&surface)?;
-        Some(SurfaceProbe { slot: s.slot, current: s.current, tex: s.tex, size: s.size, pending: s.pending.as_ref().map(|p| p.buffer), window: s.window })
+        Some(SurfaceProbe {
+            slot: s.slot,
+            current: s.current,
+            tex: s.tex,
+            size: s.size,
+            pending: s.pending.as_ref().map(|p| p.buffer),
+            window: s.window,
+            timelines: self.surfaces.timelines.len() as u32,
+            timeline_imports: self.surfaces.timeline_imports,
+        })
     }
 
     /// Damages rectangles of a surface (buffer px), mapped into its window's placement.
@@ -1575,7 +1677,7 @@ impl<H: Host> Stage<H> {
         let Some(t) = win.tree.iter().find(|t| t.surface == surface) else {
             return;
         };
-        let row = win.row;
+        let (row, exact) = (win.row, win.occluder.is_some());
         let size = s.size;
         let view = s.view;
         if rects.is_empty() || size[0] == 0 || size[1] == 0 {
@@ -1588,7 +1690,41 @@ impl<H: Host> Stage<H> {
         // are not their bounding box), up to a few; more are their box.
         let areas: Vec<Rect> = if rects.len() <= MAX_SEPARATE_DAMAGE { rects.iter().filter_map(local).collect() } else { vec![rects.iter().filter_map(local).fold(Rect::EMPTY, |a, r| a.union(&r))] };
         for area in &areas {
-            self.damage_row(row, area);
+            self.damage_in_window(row, exact, area);
+        }
+    }
+
+    /// Damages `area` (window-local logical px) of the window at placement `row` on every output
+    /// that shows it: that rectangle mapped through the placement, not the whole window
+    /// (`damage_row` grows to the placement's box, right for items, too much for a video in a
+    /// browser). Exact for a window that hides what lies below it (its pixels are its buffer's,
+    /// with nothing blended at its edges), so a frame that changed only such a window can leave
+    /// everything below it out (DR-40); 2 px of margin otherwise.
+    fn damage_in_window(&mut self, row: Row, exact: bool, area: &Rect) {
+        let pl = &self.shell.placements;
+        let i = row as usize;
+        let (Some(pose), Some(&h)) = (pl.resolved.get(i), pl.half_ext.get(i)) else {
+            return;
+        };
+        let (origin, m0, m1) = crate::shell::placements::frame_of(pose, h);
+        let corners = [(area.x0, area.y0), (area.x1, area.y0), (area.x0, area.y1), (area.x1, area.y1)];
+        let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+        for (x, y) in corners {
+            let wx = origin[0] + (m0[0] * x + m1[0] * y) as f64;
+            let wy = origin[1] + (m0[1] * x + m1[1] * y) as f64;
+            (x0, y0, x1, y1) = (x0.min(wx), y0.min(wy), x1.max(wx), y1.max(wy));
+        }
+        let world = crate::geom::DRect { x0, y0, x1, y1 };
+        let pad = if exact && !pose.is_rotated() { 0 } else { 2 };
+        let rank = pl.z_rank[i];
+        let Some(ws) = self.shell.workspaces.get(pl.workspace[i] as usize) else {
+            return;
+        };
+        for &v in &ws.shown_by {
+            let view = &self.shell.views[v as usize];
+            let out = &mut self.outputs[view.output as usize];
+            out.damage.add(view.device_rect(&world, pad).intersect(&view.target), rank);
+            out.dirty = true;
         }
     }
 
@@ -1597,11 +1733,11 @@ impl<H: Host> Stage<H> {
         let Some(s) = self.surfaces.surfaces.get(&surface) else {
             return;
         };
-        let Some(t) = s.window.and_then(|w| self.surfaces.windows.get(w as usize)).and_then(|win| win.tree.iter().find(|t| t.surface == surface).map(|t| (win.row, *t))) else {
+        let Some(t) = s.window.and_then(|w| self.surfaces.windows.get(w as usize)).and_then(|win| win.tree.iter().find(|t| t.surface == surface).map(|t| (win.row, win.occluder.is_some(), *t))) else {
             return;
         };
-        let (row, t) = t;
-        self.damage_row(row, &Rect::from_xywh(t.offset[0], t.offset[1], t.size[0], t.size[1]));
+        let (row, exact, t) = t;
+        self.damage_in_window(row, exact, &Rect::from_xywh(t.offset[0], t.offset[1], t.size[0], t.size[1]));
     }
 
     /// Damage for a pending buffer that became ready: its whole surface when its size differs.
@@ -1630,9 +1766,44 @@ impl<H: Host> Stage<H> {
         self.dirty_surface_outputs(surface);
     }
 
+    /// A frame of output `o` went out — composed and submitted, scanned out directly, a cursor-only
+    /// commit, or found to need nothing — for the vblank `target`: frame callbacks owed to the
+    /// surfaces of windows visible there (`wl_callback.done`). Sent now rather than at the flip, so
+    /// a program's next commit has a whole refresh until the latch of the frame after, whatever this
+    /// output's lead (DR-37); its timestamp is the vblank before `target`, never later than now.
+    /// Presentation feedback stays at the flip (`surfaces_shown`).
+    pub(crate) fn surfaces_frame_done(&mut self, o: usize, target: Ns) {
+        if self.surfaces.owing.is_empty() || callbacks_at_flip() {
+            return;
+        }
+        let views: u64 = self.outputs[o].views.iter().filter(|&&v| v < 64).fold(0, |m, &v| m | 1 << v);
+        let period = self.outputs[o].desc.period_ns;
+        let time_ms = (target.saturating_sub(period).min(now_ns()) / 1_000_000) as u32;
+        let Surfaces { surfaces, windows, events, owing, owing_walk, .. } = &mut self.surfaces;
+        std::mem::swap(owing, owing_walk);
+        owing_walk.sort_unstable();
+        owing_walk.dedup();
+        for &id in owing_walk.iter() {
+            let Some(s) = surfaces.get_mut(&id) else {
+                continue;
+            };
+            if s.frame_requested && s.window.and_then(|w| windows.get(w as usize)).is_some_and(|w| w.mapped && w.views & views != 0) {
+                s.frame_requested = false;
+                events.push(SurfaceEvent::FrameDone { surface: id, time_ms });
+            }
+            if s.frame_requested || !s.feedback.is_empty() {
+                owing.push(id);
+            }
+        }
+        owing_walk.clear();
+    }
+
     /// Frame `serial` of output `o` was shown at `ts` (or, with `presented == false`, the
-    /// output went idle without a frame): frame callbacks and presentation feedback for the
-    /// surfaces of windows visible there.
+    /// output went idle without a frame): presentation feedback for the surfaces of windows
+    /// visible there. Called when the frame reached the screen: at the flip on a display plane, at
+    /// the parent's presentation report on a nested host (DR-41), so a program's timing follows the
+    /// light, not the moment the parent took the frame. Their frame callbacks went out with the
+    /// frame (`surfaces_frame_done`).
     pub(crate) fn surfaces_shown(&mut self, o: usize, serial: u64, ts: Ns, presented: bool) {
         if self.surfaces.owing.is_empty() {
             return;
@@ -1640,11 +1811,11 @@ impl<H: Host> Stage<H> {
         let views: u64 = self.outputs[o].views.iter().filter(|&&v| v < 64).fold(0, |m, &v| m | 1 << v);
         let period = self.outputs[o].desc.period_ns;
         let seq = self.vblank_seq(o, ts, period);
-        let Surfaces { surfaces, windows, events, owing, .. } = &mut self.surfaces;
-        let mut list = std::mem::take(owing);
-        list.sort_unstable();
-        list.dedup();
-        for id in list {
+        let Surfaces { surfaces, windows, events, owing, owing_walk, .. } = &mut self.surfaces;
+        std::mem::swap(owing, owing_walk);
+        owing_walk.sort_unstable();
+        owing_walk.dedup();
+        for &id in owing_walk.iter() {
             let Some(s) = surfaces.get_mut(&id) else {
                 continue;
             };
@@ -1656,7 +1827,8 @@ impl<H: Host> Stage<H> {
                 owing.push(id);
                 continue;
             }
-            if s.frame_requested {
+            if s.frame_requested && callbacks_at_flip() {
+                // Measurement only: the rule before DR-37.
                 s.frame_requested = false;
                 events.push(SurfaceEvent::FrameDone { surface: id, time_ms: (ts / 1_000_000) as u32 });
             }
@@ -1691,6 +1863,7 @@ impl<H: Host> Stage<H> {
                 owing.push(id);
             }
         }
+        owing_walk.clear();
     }
 
     /// Output `o`'s vblank sequence (MSC) for a presentation at vblank `ts`: the last one reported

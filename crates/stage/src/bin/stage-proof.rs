@@ -30,6 +30,7 @@
 //!             --program-size WxH|full    program: the programs' buffers (default 480x270)
 //!             --canvas idle|pan|h1       program: the canvas beside the programs
 //!             --static-windows N         program: N windows of one still picture each beside them
+//!             --program-delay MS         program: each program draws MS after its frame callback
 //! ```
 
 use lince_stage::gpu::{DeviceConfig, Gpu};
@@ -42,7 +43,7 @@ use std::process::ExitCode;
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: stage-proof <idle|h1-synthetic|pan|typing|zoom|images|h2|startup|program|probe> [--host headless|nested|null] [--seconds N] [--records FILE] [--dump FILE.ppm] [--snap] [--items N] [--edges N] [--one-output] [--shadows] [--pack-summaries] [--hz N] [--text-mode auto|exact|ladder|curve|none] [--body-lines N] [--zoom Z] [--label-px N] [--fullscreen] [--validation] [--producer normal|slow] [--producers N] [--pointer HZ] [--pictures N:SIDE] [--no-grid] [--unpaced] [--program-size WxH|full] [--canvas idle|pan|h1] [--static-windows N]"
+        "usage: stage-proof <idle|h1-synthetic|pan|typing|zoom|images|h2|startup|program|probe> [--host headless|nested|null] [--seconds N] [--records FILE] [--dump FILE.ppm] [--snap] [--items N] [--edges N] [--one-output] [--shadows] [--pack-summaries] [--hz N] [--text-mode auto|exact|ladder|curve|none] [--body-lines N] [--zoom Z] [--label-px N] [--fullscreen] [--validation] [--producer normal|slow] [--producers N] [--pointer HZ] [--pictures N:SIDE] [--no-grid] [--unpaced] [--program-size WxH|full] [--canvas idle|pan|h1] [--static-windows N] [--program-delay MS]"
     );
     ExitCode::from(2)
 }
@@ -114,6 +115,7 @@ fn main() -> ExitCode {
                 }
                 "--canvas" => opts.canvas = value("--canvas")?,
                 "--static-windows" => opts.static_windows = value("--static-windows")?.parse().map_err(|e| format!("--static-windows: {e}"))?,
+                "--program-delay" => opts.program_delay_ms = value("--program-delay")?.parse().map_err(|e| format!("--program-delay: {e}"))?,
                 "--producers" => opts.producers = value("--producers")?.parse().map_err(|e| format!("--producers: {e}"))?,
                 "--pointer" => opts.pointer = Some(value("--pointer")?.parse().map_err(|e| format!("--pointer: {e}"))?),
                 "--pictures" => {

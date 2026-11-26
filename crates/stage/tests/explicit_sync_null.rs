@@ -4,6 +4,8 @@
 //! its buffer for it (replaced after it was shown, or replaced unshown, at once); points of
 //! commits that never applied signal at once.
 //!
+//! Each timeline is imported once, not per point, and let go once nothing holds it (DR-38).
+//!
 //! Needs a DRM render node; without one the test reports that and passes.
 
 use lince_stage::gpu::syncobj::DrmSync;
@@ -41,8 +43,12 @@ fn start() -> StageHandle {
 }
 
 fn probe(stage: &mut StageHandle) -> SurfaceProbe {
+    probe_of(stage, WIN)
+}
+
+fn probe_of(stage: &mut StageHandle, surface: u64) -> SurfaceProbe {
     let (tx, rx) = mpsc::channel();
-    stage.send(StageCtl::Surface(SurfaceCtl::Probe { surface: WIN, reply: tx }));
+    stage.send(StageCtl::Surface(SurfaceCtl::Probe { surface, reply: tx }));
     rx.recv_timeout(Duration::from_secs(2)).expect("reply").expect("the surface")
 }
 
@@ -102,5 +108,23 @@ fn buffers_wait_for_their_acquire_point_and_release_points_follow_their_commits(
     // A release point of a commit that never applied signals at once.
     commit(&mut stage, 5, 2, sync(2, 5), vec![SyncPoint { timeline: rel_fd.clone(), point: 6 }]);
     wait("the unused point", || drm.is_signalled(rel, 6).unwrap());
+
+    // DR-38: two timelines over five commits, each imported once and kept.
+    wait("commit 5 shown", || probe(&mut stage).pending.is_none());
+    let p = probe(&mut stage);
+    assert_eq!((p.timelines, p.timeline_imports), (2, 2), "one import per timeline, not per point");
+
+    // The program destroys its timelines and its surface: the handles go once nothing holds them
+    // (commit 5's release point was the last pending point). Another surface reports the count.
+    const OTHER: u64 = 4;
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::Surface(SurfaceCtl::MapWindow { workspace: 0, pose: Pose::flat(300.0, 0.0), size: [200.0, 100.0], tree: vec![TreeSurface { surface: OTHER, offset: [0.0, 0.0], size: [200.0, 100.0] }], reply: tx }));
+    rx.recv_timeout(Duration::from_secs(2)).expect("reply").expect("a window");
+    stage.send(StageCtl::Surface(SurfaceCtl::Commit { surface: OTHER, commit: Commit { serial: 1, attach: Attach::Buffer(1), damage: vec![[0, 0, 200, 100]], ..Default::default() } }));
+    wait("the other surface shown", || probe_of(&mut stage, OTHER).current == Some(1));
+    drop((acq_fd, rel_fd));
+    stage.send(StageCtl::Surface(SurfaceCtl::DestroySurface { surface: WIN }));
+    wait("the timelines let go", || probe_of(&mut stage, OTHER).timelines == 0);
+    assert!(drm.is_signalled(rel, 5).unwrap(), "commit 5's release point signalled when its surface went");
     stage.stop().unwrap();
 }

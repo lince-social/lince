@@ -312,8 +312,10 @@ pub struct TreeSurface {
 pub enum SurfaceEvent {
     /// The program may reuse this buffer.
     Release { buffer: u64 },
-    /// `wl_callback.done`: a frame that shows the surface flipped (or, for a hidden surface,
-    /// the program may draw again).
+    /// `wl_callback.done`: a frame of an output that shows the surface went out (composed and
+    /// submitted, scanned out, or found to need nothing), so the program's next commit has a whole
+    /// refresh until the latch of the frame after (DR-37). `time_ms` is the vblank before that
+    /// frame's target.
     FrameDone { surface: u64, time_ms: u32 },
     /// `wp_presentation_feedback.presented` for commits up to `through`.
     Presented { surface: u64, through: u64, output: usize, time_ns: Ns, refresh_ns: u64, variable_refresh: bool, seq: u64, flags: u32 },

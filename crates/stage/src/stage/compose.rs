@@ -147,6 +147,100 @@ fn flush_table<T: Pod>(enc: &mut FrameEncoder<'_>, table: &mut Table<T>, n: &mut
     enc.copy_table(table.id(), regions.as_slice())
 }
 
+/// At most this many opaque windows per view keep the background from being drawn (DR-40), the
+/// largest first.
+const MAX_HOLES: usize = 4;
+/// The most rectangles the background of one scissor rectangle is cut into around them.
+const MAX_PIECES: usize = 16;
+
+/// The device px of `view` that opaque windows cover fully, rounded inwards, the largest first,
+/// with each window's placement row (DR-40): whatever lies below them there is never seen. The
+/// occlusion pass's rule (DR-32): a window's root surface while shown and opaque (`occluder`), its
+/// placement unrotated, fully opaque and not hidden, in an unrotated view. Returns how many.
+fn opaque_holes(view: &crate::shell::view::View, bit: u64, windows: &[super::windows::WindowContent], pl: &crate::shell::placements::Placements, out: &mut [(IRect, Row); MAX_HOLES]) -> usize {
+    if view.camera.rot != 0.0 {
+        return 0;
+    }
+    let ppu = view.px_per_unit();
+    let cx = view.target.x0 as f64 + view.target.width() as f64 * 0.5;
+    let cy = view.target.y0 as f64 + view.target.height() as f64 * 0.5;
+    let mut n = 0;
+    for win in windows {
+        let Some(r) = win.occluder.filter(|_| win.mapped && win.views & bit != 0) else {
+            continue;
+        };
+        let i = win.row as usize;
+        let Some(pose) = pl.resolved.get(i) else {
+            continue;
+        };
+        if pose.is_rotated() || pl.opacity.get(i).is_none_or(|&a| a < 1.0) || pl.flags.get(i).is_some_and(|f| f & crate::shell::placements::pl_flags::HIDDEN != 0) {
+            continue;
+        }
+        let (origin, m0, m1) = crate::shell::placements::frame_of(pose, pl.half_ext[i]);
+        let (x0, y0) = (origin[0] + (m0[0] * r[0]) as f64, origin[1] + (m1[1] * r[1]) as f64);
+        let (x1, y1) = (x0 + (m0[0] * r[2]) as f64, y0 + (m1[1] * r[3]) as f64);
+        let dx = |x: f64| (x - view.camera.centre[0]) * ppu + cx;
+        let dy = |y: f64| (y - view.camera.centre[1]) * ppu + cy;
+        let hole = IRect { x0: dx(x0).ceil() as i32, y0: dy(y0).ceil() as i32, x1: dx(x1).floor() as i32, y1: dy(y1).floor() as i32 }.intersect(&view.target);
+        if hole.width() <= 0 || hole.height() <= 0 {
+            continue;
+        }
+        // Insertion by area, the largest first; the smallest falls off a full list.
+        let mut k = n.min(MAX_HOLES - 1);
+        if n == MAX_HOLES && out[k].0.area() >= hole.area() {
+            continue;
+        }
+        out[k] = (hole, win.row);
+        while k > 0 && out[k - 1].0.area() < out[k].0.area() {
+            out.swap(k - 1, k);
+            k -= 1;
+        }
+        n = (n + 1).min(MAX_HOLES);
+    }
+    n
+}
+
+/// `s` without `h`: at most four rectangles (above, below, left, right of it).
+fn subtract(s: IRect, h: IRect, out: &mut [IRect]) -> usize {
+    if !s.intersects(&h) {
+        out[0] = s;
+        return 1;
+    }
+    let mut n = 0;
+    let (my0, my1) = (s.y0.max(h.y0), s.y1.min(h.y1));
+    for r in [IRect { x0: s.x0, y0: s.y0, x1: s.x1, y1: h.y0 }, IRect { x0: s.x0, y0: h.y1, x1: s.x1, y1: s.y1 }, IRect { x0: s.x0, y0: my0, x1: h.x0, y1: my1 }, IRect { x0: h.x1, y0: my0, x1: s.x1, y1: my1 }] {
+        let r = r.intersect(&s);
+        if r.width() > 0 && r.height() > 0 {
+            out[n] = r;
+            n += 1;
+        }
+    }
+    n
+}
+
+/// `clip` without the holes, as at most [`MAX_PIECES`] rectangles (a hole that would cut it into
+/// more is left in: the background is drawn there, beneath the window, as before).
+fn pieces_around(clip: IRect, holes: &[(IRect, Row)], out: &mut [IRect; MAX_PIECES]) -> usize {
+    out[0] = clip;
+    let mut n = 1;
+    for &(h, _) in holes {
+        let mut next = [IRect::default(); MAX_PIECES];
+        let mut m = 0;
+        for &p in &out[..n] {
+            let mut four = [IRect::default(); 4];
+            let k = subtract(p, h, &mut four);
+            if m + k > MAX_PIECES {
+                return n;
+            }
+            next[m..m + k].copy_from_slice(&four[..k]);
+            m += k;
+        }
+        out[..m].copy_from_slice(&next[..m]);
+        n = m;
+    }
+    n
+}
+
 impl<H: Host> Stage<H> {
     /// Composes output `o` for the vblank its clock is armed for.
     pub(crate) fn compose(&mut self, o: usize) {
@@ -327,6 +421,8 @@ impl<H: Host> Stage<H> {
                     let action = self.outputs[o].clock.frame_submitted(continuous);
                     self.apply_timer(o, action);
                     self.status.idle[o].store(false, Ordering::Relaxed);
+                    // Frame callbacks owed to surfaces shown here go out with the commit (DR-37).
+                    self.surfaces_frame_done(o, target_vblank);
                     return;
                 }
             }
@@ -339,8 +435,10 @@ impl<H: Host> Stage<H> {
                 self.outputs[o].governor.on_idle();
                 self.outputs[o].clock.compose_idle()
             };
-            // Frame callbacks owed to surfaces shown here: this vblank is their frame.
-            self.surfaces_shown(o, self.serial, target_vblank, false);
+            // Frame callbacks owed to surfaces shown here, and the feedback of commits latched with
+            // no pixels changed: this vblank is their frame.
+            self.surfaces_frame_done(o, target_vblank);
+            self.surfaces_shown(o, self.serial, target_vblank + self.outputs[o].desc.present_latency_ns, false);
             self.apply_timer(o, action);
             // And to Content's items shown here (DS-34, after the timer: it may arm the clock).
             self.frames_presented(o, target_vblank);
@@ -435,6 +533,9 @@ impl<H: Host> Stage<H> {
         // through `Stage::take_cursor_update`) still gets it.
         let cursor = if self.host.has_cursor_plane(o) { self.take_cursor_update(o) } else { crate::host::CursorUpdate::Unchanged };
         self.host.present(o, PresentInfo { serial, target_vblank, target: acquired.image, present_wait: recorded.submitted.present_wait }, &recorded.region, cursor);
+        // The frame is on its way: programs shown here may draw their next one now, a whole
+        // refresh before the latch that takes it (DR-37).
+        self.surfaces_frame_done(o, target_vblank);
         let t_committed = now_ns();
 
         // 12. The GPU queue model, the clock, the record.
@@ -558,6 +659,8 @@ impl<H: Host> Stage<H> {
         }
         let t_committed = now_ns();
         self.serial = serial;
+        // The program's next frame may be drawn now (DR-37).
+        self.surfaces_frame_done(o, target_vblank);
         // The host's plan holds until the next call: a composed frame clears it first.
         self.plane_holds(o, buffer);
         self.counters.direct_frames += 1;
@@ -1205,6 +1308,30 @@ impl<H: Host> Stage<H> {
 
         // View uniforms and commands into staging.
         let partial = !region.is_full() && region.coverage(bounds) < filter_below;
+        // Opaque windows hide what lies below them (DR-40): per flat view, the px each covers
+        // fully. The background is not drawn there; in a damage-filtered frame, what lies below
+        // the window that covers most of the damage is drawn only outside it, so a frame that
+        // changed only that window draws its quad and the ring of damage around it.
+        let (scissors, scissor_count) = region.scissors(bounds);
+        let damage_box = scissors[..scissor_count].iter().skip(1).fold(scissors[0], |a, s| a.union(s));
+        let mut holes = [[(IRect::default(), 0 as Row); MAX_HOLES]; MAX_VIEWS_PER_OUTPUT];
+        let mut hole_count = [0usize; MAX_VIEWS_PER_OUTPUT];
+        let mut cover: [Option<(IRect, Row)>; MAX_VIEWS_PER_OUTPUT] = [None; MAX_VIEWS_PER_OUTPUT];
+        for (k, vf) in views.iter().enumerate() {
+            let Some(vf) = vf else {
+                continue;
+            };
+            let view = &shell.views[vf.id as usize];
+            if vf.id >= 64 || vf.gpu.flags & view_flags::SPATIAL != 0 || view.is_overlay() {
+                continue;
+            }
+            hole_count[k] = opaque_holes(view, 1 << vf.id, &surfaces.windows, &shell.placements, &mut holes[k]);
+            cover[k] = holes[k][..hole_count[k]].iter().copied().filter(|(h, _)| h.intersects(&damage_box)).max_by_key(|(h, _)| h.intersect(&damage_box).area());
+        }
+        // Where the covering window's commands begin in each view's damage-filtered subset, and
+        // whether a stream (arrows, proxies: many items in one command) lies below it.
+        let mut split: [Option<usize>; MAX_VIEWS_PER_OUTPUT] = [None; MAX_VIEWS_PER_OUTPUT];
+        let mut stream_below = [false; MAX_VIEWS_PER_OUTPUT];
         let mut staged: [(u32, u32, u32); MAX_VIEWS_PER_OUTPUT] = [(0, 0, 0); MAX_VIEWS_PER_OUTPUT];
         // Which views drew the damage-filtered subset: its commands are in `cmd_scratch` from
         // `filtered_at[k]` on (the class of each command picks its pipeline, DR-30).
@@ -1226,7 +1353,17 @@ impl<H: Host> Stage<H> {
                 // written.
                 let at = cmd_scratch.len();
                 cmd_scratch.resize(at + list.cmds.len(), DrawCmd::default());
-                let kept = list.filter_into(&region, &shell.views[vf.id as usize], &shell.placements, &mut cmd_scratch[at..]);
+                let cover_row = cover[k].map(|(_, row)| row);
+                let (first, streams) = (&mut split[k], &mut stream_below[k]);
+                let kept = list.filter_each(&region, &shell.views[vf.id as usize], &shell.placements, &mut cmd_scratch[at..], |i, owner| {
+                    if first.is_none() {
+                        if Some(owner) == cover_row {
+                            *first = Some(i);
+                        } else if owner == crate::scene::drawlist::OWNER_MANY {
+                            *streams = true;
+                        }
+                    }
+                });
                 cmd_scratch.truncate(at + kept);
                 filtered_at[k] = Some(at);
                 total_prims += cmd_scratch[at..].iter().map(|c| c.instance_count as u64).sum::<u64>();
@@ -1239,13 +1376,26 @@ impl<H: Host> Stage<H> {
             total_cmds += count;
         }
 
-        // Program surfaces: shared-memory rows into their textures; dmabufs taken from their
-        // producers for this frame.
-        surfaces.record_uploads(&mut enc, serial)?;
+        // Program surfaces: shared-memory rows into their textures; the dmabufs this frame samples
+        // taken from their producers (DR-39): those of the windows its views draw, and in a
+        // damage-filtered frame only the windows that meet the damage.
+        let view_bits = views.iter().flatten().filter(|vf| vf.id < 64).fold(0u64, |m, vf| m | 1 << vf.id);
+        let all = surfaces.captures.wants_frame(o) || views.iter().flatten().any(|vf| vf.gpu.flags & view_flags::SPATIAL != 0);
+        let mut foreign = std::mem::take(&mut surfaces.frame_foreign);
+        {
+            let (pl, shell_views) = (&shell.placements, &shell.views);
+            surfaces.frame_foreign_into(&mut foreign, all, view_bits, |win| {
+                !partial || views.iter().flatten().any(|vf| vf.id < 64 && win.views & (1 << vf.id) != 0 && region.intersects(&shell_views[vf.id as usize].device_rect(&owner_world_rect(pl, win.row, &win.bounds), 2)))
+            });
+        }
+        if let Err(e) = surfaces.record_uploads(&mut enc, serial, &foreign) {
+            surfaces.frame_foreign = foreign;
+            return Err(e);
+        }
 
         // 10. The output pass, under the damage scissor.
         enc.begin_pass(&target, if region.is_full() { LoadKind::Discard } else { LoadKind::Load })?;
-        let (scissors, scissor_count) = region.scissors(bounds);
+        let mut pieces = [IRect::default(); MAX_PIECES];
         for s in &scissors[..scissor_count] {
             for (k, vf) in views.iter().enumerate() {
                 let Some(vf) = vf else {
@@ -1265,15 +1415,46 @@ impl<H: Host> Stage<H> {
                     enc.draw_prims_spatial(staged[k].1, staged[k].2);
                 } else {
                     // An overlay draws no background: it composes over the view below, inside the
-                    // same scissor (DR-16).
+                    // same scissor (DR-16). Nor is it drawn under an opaque window (DR-40).
                     if !shell.views[vf.id as usize].is_overlay() {
-                        enc.draw_grid(&vf.grid);
+                        let n = pieces_around(clip, &holes[k][..hole_count[k]], &mut pieces);
+                        for p in &pieces[..n] {
+                            enc.set_scissor(*p);
+                            enc.draw_grid(&vf.grid);
+                        }
                     }
                     let cmds = match filtered_at[k] {
                         Some(at) => &cmd_scratch[at..at + staged[k].2 as usize],
                         None => &lists[vf.id as usize].cmds[..],
                     };
-                    enc.draw_prims_classed(staged[k].1, cmds);
+                    match (split[k], cover[k]) {
+                        // What lies below the covering window only around it; the window and
+                        // what lies above it over the whole scissor.
+                        (Some(at), Some((hole, _))) if filtered_at[k].is_some() => {
+                            let (below, rest) = cmds.split_at(at);
+                            let mut four = [IRect::default(); 4];
+                            let n = subtract(clip, hole, &mut four);
+                            if !below.is_empty() && n > 0 {
+                                if stream_below[k] {
+                                    // A stream's vertices cost the same in every piece: once, over
+                                    // the scissor, as before.
+                                    enc.set_scissor(clip);
+                                    enc.draw_prims_classed(staged[k].1, below);
+                                } else {
+                                    for p in &four[..n] {
+                                        enc.set_scissor(*p);
+                                        enc.draw_prims_classed(staged[k].1, below);
+                                    }
+                                }
+                            }
+                            enc.set_scissor(clip);
+                            enc.draw_prims_classed(staged[k].1 + (at * size_of::<DrawCmd>()) as u32, rest);
+                        }
+                        _ => {
+                            enc.set_scissor(clip);
+                            enc.draw_prims_classed(staged[k].1, cmds);
+                        }
+                    }
                 }
             }
         }
@@ -1281,12 +1462,61 @@ impl<H: Host> Stage<H> {
         // Capture passes this frame carries (C4 step 10, C7 point 5), while the program buffers
         // they sample are still this frame's.
         let overlays: [bool; MAX_VIEWS_PER_OUTPUT] = std::array::from_fn(|k| views[k].is_some_and(|vf| shell.views[vf.id as usize].is_overlay()));
-        super::capture::record_captures(&mut enc, &mut surfaces.captures, outputs, o, &current, views, &overlays, lists, t_present)?;
-        enc.release_foreign(&surfaces.foreign);
+        let captured = super::capture::record_captures(&mut enc, &mut surfaces.captures, outputs, o, &current, views, &overlays, lists, t_present);
+        enc.release_foreign(&foreign);
+        surfaces.frame_foreign = foreign;
+        captured?;
 
         // 11. Submit.
         let t_recorded = now_ns();
         let submitted = enc.submit(SubmitInfo { signal_present: present_wait, wait_acquire: wait })?;
         Ok(Recorded { submitted, region, commands: total_cmds, prims: total_prims, t_recorded })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn r(x0: i32, y0: i32, x1: i32, y1: i32) -> IRect {
+        IRect { x0, y0, x1, y1 }
+    }
+
+    fn area(rs: &[IRect]) -> i64 {
+        rs.iter().map(|r| r.area()).sum()
+    }
+
+    #[test]
+    fn a_rectangle_without_a_hole_is_the_ring_around_it_and_nothing_overlaps() {
+        let mut out = [IRect::default(); 4];
+        // A window's damage (its box grown by 2 px) without the window: four thin pieces.
+        let n = subtract(r(98, 98, 1002, 702), r(100, 100, 1000, 700), &mut out);
+        assert_eq!(n, 4);
+        assert_eq!(area(&out[..n]), 904 * 604 - 900 * 600);
+        for (i, a) in out[..n].iter().enumerate() {
+            assert!(!a.intersects(&r(100, 100, 1000, 700)), "piece {i} enters the hole: {a:?}");
+            for b in &out[i + 1..n] {
+                assert!(!a.intersects(b), "{a:?} overlaps {b:?}");
+            }
+        }
+        // A hole that misses the rectangle leaves it whole; one that covers it leaves nothing.
+        assert_eq!((subtract(r(0, 0, 10, 10), r(20, 20, 30, 30), &mut out), out[0]), (1, r(0, 0, 10, 10)));
+        assert_eq!(subtract(r(10, 10, 20, 20), r(0, 0, 30, 30), &mut out), 0);
+    }
+
+    #[test]
+    fn the_background_is_cut_around_several_holes_and_left_whole_past_the_piece_limit() {
+        let mut pieces = [IRect::default(); MAX_PIECES];
+        let clip = r(0, 0, 1920, 1080);
+        let holes = [(r(100, 100, 900, 700), 1), (r(1000, 100, 1800, 700), 2)];
+        let n = pieces_around(clip, &holes, &mut pieces);
+        assert_eq!(area(&pieces[..n]), clip.area() - holes.iter().map(|(h, _)| h.area()).sum::<i64>());
+        assert!(pieces[..n].iter().all(|p| holes.iter().all(|(h, _)| !p.intersects(h))));
+        // Holes that would cut the scissor into more than MAX_PIECES pieces stop the cutting where
+        // it was: the background is drawn under the rest, as before DR-40.
+        let many: Vec<(IRect, Row)> = (0..8).map(|i| (r(10 + 200 * i, 10, 100 + 200 * i, 50), i as Row)).collect();
+        let n = pieces_around(clip, &many, &mut pieces);
+        assert!(n <= MAX_PIECES);
+        assert!(area(&pieces[..n]) >= clip.area() - many.iter().map(|(h, _)| h.area()).sum::<i64>());
     }
 }

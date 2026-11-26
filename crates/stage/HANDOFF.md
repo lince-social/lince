@@ -114,7 +114,7 @@ measurement is an ignored test, run under the measuring lock (07 §4):
 `shaders/**`, `src/proof/**`, `src/bin/**`, `src/measure/**`, `scripts/**`, the `*_gpu` tests,
 `images_null`, `capture_null`, `held_null`, `explicit_sync_null`, `text_quiet_null`,
 `cursor_null`. Shared files as above: exact-string edits only, commits through a private index
-(`07` §5). Decisions DR-1–DR-30 in [`DECISIONS.md`](DECISIONS.md).
+(`07` §5). Decisions DR-1–DR-41 in [`DECISIONS.md`](DECISIONS.md).
 
 **Priorities (the owner, 25 November evening):** 60 Hz only for now (not 120 Hz and above);
 programs' windows keep their native performance (`05-staged-plan.md`, "Programs' windows keep their
@@ -142,7 +142,13 @@ program-surface path, program windows in the suite at 60 Hz, then start-up and t
 | **The scan-out hint and tearing:** `SurfaceEvent::Scanout` while a surface covers an output, `SurfaceCtl::ScanoutTranche`, `PlaneCandidate.tearing`, `Host::scanout_tranche`; host-drm's async flips and tranche (delegated) | `stage/compose.rs` (`covering_surface`, `scanout_hint`), `surfaces.rs`, shared `host/mod.rs`, `crates/host-drm` | New (DR-35); null-host and mock tests |
 | **`fifo-v1` and `commit-timing-v1` in the latch:** a per-surface queue of held-back commits, one FIFO commit per refresh in order, timed commits admitted at their frame (outputs woken for it), a signalled fence ready at once; presentation feedback's `seq` the output's vblank count | `stage/windows.rs` (`Queued`, `admit`, `wake_for_timed`), `stage/compose.rs` | New (DR-34), tested on the null host (`fifo_null`) |
 | **The commit's viewport, transform, timing and hints** (`surfaces::Commit`: `source`, `transform`, `target_time`, `fifo_*`, `presentation_hint`, `content_type`): crop and transform latched with the buffer and folded into `uv_xf`, damage mapped back through them, a cropped buffer scanned out with its crop | `surfaces.rs` (`SurfaceView`, `BufferTransform`), `stage/windows.rs`, `stage/compose.rs` | New (DR-33); hints carried, not yet honoured |
-| **The program-surface path, audited:** damage per rectangle (up to four); opaque regions (`Stage::set_opaque_region`, double-buffered with the commit); opaque windows as occluders (each window's `occluder`, refreshed at latch, detach, tree and unmap, re-running the views' occlusion when it changes); plane buffers given back when a host lets them go without a flip; a scenario of programs at their own pace (`program`: frame callbacks, presentation feedback, commit-to-shown latency) | `stage/windows.rs`, `stage/compose.rs`, `proof/scenarios.rs` | New (DR-32), tested on the null host (`occlusion_null`, `planes_null`); `program` not yet run |
+| **The program-surface path, audited:** damage per rectangle (up to four); opaque regions (`Stage::set_opaque_region`, double-buffered with the commit); opaque windows as occluders (each window's `occluder`, refreshed at latch, detach, tree and unmap, re-running the views' occlusion when it changes); plane buffers given back when a host lets them go without a flip; a scenario of programs at their own pace (`program`: frame callbacks, presentation feedback, commit-to-shown latency) | `stage/windows.rs`, `stage/compose.rs`, `proof/scenarios.rs` | New (DR-32), tested on the null host (`occlusion_null`, `planes_null`); `program` run on lavapipe and measured (below); its per-rectangle damage only took effect with DR-40 |
+| **Frame callbacks with the frame (DR-37):** a program's `FrameDone` goes out when a frame of an output showing it is submitted (or scanned out, or found to need nothing), so its next commit has a whole refresh until the next latch whatever the lead; presentation feedback stays at the presentation. `LINCE_STAGE_FRAME_CALLBACKS=flip` restores the old rule for before-and-after runs | `stage/windows.rs` (`surfaces_frame_done`), `stage/compose.rs` | New; tested (`callbacks_null`, flips held back by the host) |
+| **Timelines imported once (DR-38):** explicit sync keeps each program timeline's syncobj handle, keyed by the Compositor's `Arc` per timeline object, and lets it go once only the cache holds it; one ioctl per point instead of three | `stage/windows.rs` (`timeline_handle`, `sweep_timelines`), `gpu/syncobj.rs` | New; tested (`explicit_sync_null`) |
+| **A frame acquires only the program buffers it samples (DR-39):** the windows its views draw, and in a damage-filtered frame only those that meet the damage; all with a capture or a spatial view | `stage/windows.rs` (`frame_foreign_into`), `stage/compose.rs` | New; lavapipe with GPU-assisted validation |
+| **Nothing drawn under an opaque window (DR-40):** the background is cut around opaque windows (`opaque_holes`, `pieces_around`); in a damage-filtered frame what lies below the window covering most of the damage is drawn only around it (`DrawList::filter_each`), so a program-only frame draws the window's quad and a 2 px ring | `stage/compose.rs`, `scene/drawlist.rs` | New; unit tests, lavapipe |
+| **Nested presentation feedback at the light (DR-41):** programs' feedback is sent when the host reports the frame on screen (the parent's `wp_presentation` when nested), not when the parent took it | shared `stage/mod.rs` (`on_presented`), `stage/compose.rs` | New; null suites |
+| **Overlay-only commits, host side (P-11):** `Host::present_overlays` (default `false`; additive) and host-drm's `present_overlays`: the planned overlays and the cursor committed with the primary plane untouched, reported like a frame | shared `host/mod.rs`, `crates/host-drm/src/host/{planes,slot,mod,tests}.rs` | New; host-drm mock test. The Stage side (candidates, damage redirection, the overlay-only path in `compose`) is not built: next steps |
 
 ### Building, testing, measuring
 
@@ -151,8 +157,11 @@ G=/home/user/git/lince-social/lince/.agents/reports/interface-architecture/tools
 nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/lince/target/next-render CARGO_BUILD_JOBS=2 $G render \
   test -p lince-stage --lib --test cursor_null --test images_null --test capture_null --test text_quiet_null --test spatial_null \
   --test spatial_gpu --test images_gpu --test capture_gpu --test overlay_gpu --test picker_gpu --test scanout_gpu --test surfaces_gpu \
-  --test partial_redraw --test text_paths
+  --test partial_redraw --test text_paths --test callbacks_null --test explicit_sync_null --test planes_null \
+  --test fifo_null --test occlusion_null --test surfaces_null
 ```
+
+and `test -p lince-host-drm` for the plane step's host side (mocks only; never run the DRM host).
 
 Run shell's null suites too before committing anything that touches the clock or the cursor
 (`host_null`, `input_null`, … as in shell's section). `clippy -p lince-stage --all-targets` the same
@@ -167,7 +176,10 @@ suite batch). The only validation message expected is naga's `VUID-StandaloneSpi
 Measurements: `build --release -p lince-stage --bin stage-proof`, then from the repository root
 inside the shell `bash crates/stage/scripts/measure.sh <out dir> "<batch> [batch…]"` — batches
 `suite-2d`, `suite-mix`, `hz`, `h1prof`, `h1ab` / `h1ab2` (before and after, `OLD_BIN=` the
-binary before), `deadline`, `startup`, and the older `headless`, `nested`, `variants`, `text`,
+binary before), `deadline`, `startup`, `programs`, `programs-ab` (frame callbacks at the flip against
+with the frame, one binary), `programs-load` (`LOAD_OLD_BIN`; one program alone and beside a second
+proof drawing H1 back to back), `programs-nested` (a window in Niri), `statics` (`ST_OLD_BIN`,
+`ST_MID_BIN`, the binary: 1, 10, 50 windows), and the older `headless`, `nested`, `variants`, `text`,
 `round`, `h2`, `h2full`. Several batches run under one hold of the lock. It waits at most 10
 minutes for quiet, then measures anyway and writes what was running to `<batches>-busy.txt`.
 `python3 crates/stage/scripts/summarize.py <out dir>` prints median, range and spread per
@@ -175,10 +187,31 @@ figure, and the GPU's clock while awake per run. Useful proof switches: `--unpac
 to back on a 1 kHz output: the headroom), `--pointer HZ`, `--pictures N:SIDE`, `--producer
 normal|slow --producers N`, `--no-grid`, `--items 0 --edges 0`; environment
 `LINCE_STAGE_PROBE_VERTEX=1` (a one-pixel scissor: the vertex stage's share),
-`LINCE_STAGE_FENCE_DEADLINE=off`, `LINCE_STAGE_PIPELINE_CACHE=<file>|off`; ANV's shader statistics
+`LINCE_STAGE_FENCE_DEADLINE=off`, `LINCE_STAGE_PIPELINE_CACHE=<file>|off`,
+`LINCE_STAGE_FRAME_CALLBACKS=flip` (the rule before DR-37); `program`'s `--program-delay MS` (a
+program that draws MS after its callback), `--static-windows N`, `--program-size WxH|full`; ANV's shader statistics
 with `MESA_SHADER_CACHE_DISABLE=true LINCE_STAGE_PIPELINE_CACHE=off INTEL_DEBUG=vs,fs`.
 
 ### Figures
+
+**Programs at their own pace, frame callbacks at the flip against with the frame (DR-37)**
+(`measure.sh programs-ab`, 26 November 00:20–00:34, headless 1920×1080 at 60 Hz beside the H1
+scene, one binary with all of DR-37–DR-41 but DR-40's refinement; three runs each, interleaved,
+median [range]; **not quiet**: other workstreams' compiles at 7.5 cores, load 8–12, so the panning
+figures carry the Stage's own late frames under that load; runs before the CPU-weight scope):
+
+| Program | At the flip: fps, late per 10 s | With the frame: fps, late per 10 s |
+| --- | --- | --- |
+| draws 13 ms after its callback, canvas panning | 29.6 [29.5–29.7], 295 | 59.9 [59.5–60.0], 1 [0–5] |
+| draws 8 ms after, panning | 36.1 [35.7–41.2], 240 | 59.0 [58.9–59.0], 10 (the Stage's own) |
+| fast, canvas idle | 59.9 [59.8–60.0], 1 [0–2] | 59.9 [59.8–60.0], 1 [0–2] |
+| fast, panning | 59.0, 10 (the Stage's own) | 59.0, 11 (the Stage's own) |
+| three programs, panning | 59.0, 10 | 59.4, 6 |
+
+Commit-to-shown p50 16.2 → 21.3 ms (the lead, DR-37's known cost). A program-only frame drew
+437 K fragments before DR-40 and 145 K after it, but its GPU p50 rose from 0.33 to 0.71 ms (one run
+each, `programs-load` rep 1): the streams below the window were drawn once per piece of the ring;
+fixed in DR-40's refinement (streams once, exact damage for opaque windows), to be measured.
 
 **H1 at 60 Hz, before and after DR-30** (`measure.sh h1ab2`, 25 November 20:12–20:16, quiet,
 one output 1920×1080, three runs each interleaved, median [range]; CPU 3.0–3.4 GHz, package
@@ -218,45 +251,51 @@ Nothing of render's.
 
 ### Next steps, in order
 
-1. **Programs miss refreshes while the canvas pans** (the Compositor's locked harness, 22:08–22:22:
-   per 8 s, the probe misses 0 under Niri, about 1 nested with the canvas idle, 4 while it pans;
-   vkcube 0, 1, 1). **Hypothesis:** a panning frame is full, so the GPU-aware latch is early (shell
-   measured 6.4–6.8 ms before the flip at 60 Hz, against 3.3 ms for a partial frame); a program that
-   draws on its frame callback (sent at the flip) commits 2–5 ms later and misses that latch, so its
-   frame waits a refresh. **Confirm:** `measure.sh programs` — `pg-one-pan` against `pg-one-idle`:
-   `commit_after_vblank_ms_shown_later` against `..._shown_next_refresh` (misses should be the
-   commits after the latch), `callback_after_vblank_ms` (late callbacks would show here instead);
-   and the Compositor's per-frame logs, which classify each miss. **Remedies, to measure:**
-   (a) frame callbacks sent so a program gets the whole period — at the Stage's latch of the
-   frame that will show its next commit rather than at the flip (one frame of latency more,
-   steady pacing); (b) a late latch for program surfaces only: the canvas latched at its lead, the
-   program's surface record (`SurfaceGpu`, one table entry) and its acquire barrier taken just
-   before submission, so a buffer ready by then is in this frame.
-2. **CPU per program frame with the canvas at rest** (the Compositor: 1.30–1.69 ms nested against
-   Niri's 0.44–0.72 ms; the Stage thread 0.40–0.42 ms of it, the rest the present helper and the
-   driver). Split it by thread (`program`'s `threads`), then a fast path for "only one surface's
-   buffer changed": damage limited to that window (it is: DR-32), the frame's command buffers
-   reused when the draw list and the target are unchanged, one submission, the acquire barrier for
-   that texture only (not every foreign texture). Nested-only: presenting through the parent's
-   Wayland WSI and the present helper; the physical host commits to KMS directly.
-3. **Per-surface lists, measured** (DR-36 is committed, not measured): run `surfaces_gpu` on
-   lavapipe, then `measure.sh statics` with OLD_BIN = a release build of 5535fcc6 (before DR-36):
-   the Stage's CPU per program frame at 1, 10 and 50 windows must not grow. Left: explicit sync
-   imports the timeline per commit (3 ioctls; cache it once the Compositor names timelines), and
-   the acquire barriers name every shown dmabuf each frame.
-4. **P-11, overlay planes for video** (direct scan-out is built, DR-31, with crops DR-33): offer
-   the topmost windows with nothing above them (Video and Game first, `content_type`), leave a
-   window on an overlay out of the composed frame, damage its rectangle when it goes on or off the
-   plane; an overlay-only commit on the KMS host (host-drm's `present` carries overlays only with
-   a composed frame) so a video frame needs no composition.
-5. **The glue passes opaque regions** (`Stage::set_opaque_region`, DR-32) — the Compositor and the
-   Program — and replaces lince-next's temporary `SurfaceEvent` wildcard with the `Scanout`
-   handling (DR-35).
-6. Program windows in the suite at 60 Hz (`measure.sh programs`, run `program` on lavapipe first:
-   it is a new proof path); start-up cold and warm (`measure.sh startup`); the suite batches
-   `suite-2d` and `suite-mix`; H1's background fill; Package F's remainder; the clock items; the
-   open list (Unsupported-buffer notice, thumb chains below 0.5×, 15 Hz callbacks below 0.25×,
-   FB_DAMAGE_CLIPS from the frame's damage, the `round` batch once CAP_SYS_NICE is granted).
+1. **Measure DR-40's refinement and DR-36/DR-39** in one hold (each batch fits the 20 minutes,
+   quiet wait included): `programs-load` (`LOAD_OLD_BIN=` the binary before DR-40: GPU time,
+   fragments and late frames of a program-only frame alone and beside a competing GPU load) and
+   `statics` (`ST_OLD_BIN=` a release build of 5535fcc6, `ST_MID_BIN=` of 7a2aa493, the binary:
+   1, 10, 50 windows). Release builds of older commits: `git archive <rev> -- Cargo.toml Cargo.lock
+   rust-toolchain.toml .cargo clippy.toml flake.nix flake.lock crates institute/assets/fonts/Lato |
+   tar -x -C /tmp/<dir>`, `touch` its changed sources (the shared target directory judges freshness
+   by mtime: an archive's older files are taken for fresh), build from there with
+   `nix develop <repo>#interface`, copy `release/stage-proof` aside, and check with `strings` that
+   it names the snapshot's path.
+2. **The Compositor reruns** its classified hold and the mpv check on lince-next built from this
+   commit (main asks): the probe's misses should go (DR-40), mpv's late intervals and jitter too
+   (DR-41). Its classifier needs lince-next's real lead (`latch_to_flip_ms`), and after DR-37 a
+   callback arrives before the vblank of its frame.
+3. **P-11, overlay planes, the Stage's side** (the host side is built: `Host::present_overlays`,
+   host-drm's overlay-only commit): candidates are windows whose root surface is a Video or Game
+   (`content_type`), one surface, a latched opaque dmabuf (`Surfaces::direct_buffer`), the
+   placement and the view unrotated, its rectangle on whole device px inside the output, with
+   nothing after its commands in the bottom view's list and nothing in a screen layer meeting that
+   rectangle; offered after the direct candidate, bottom first. A window an overlay takes keeps
+   its pixels out of the composed frame's damage: its surface damage on that output sets an
+   `overlay_due` bit and dirties the output instead; `compose`'s no-damage branch then plans the
+   same windows and calls `present_overlays` (frame callbacks, `plane_holds` for the buffers, as
+   the direct path). A window leaving its overlay damages its rectangle so the composed frame
+   shows its current buffer. Tests: `planes_null` with a host that takes overlays.
+4. **Per-output scale and programs' cursors** (queued by main, order agreed through main): the
+   Compositor's proposed `SurfaceEvent::WindowOutputs { window, outputs, scale_120 }` (the
+   Compositor's wildcard arm first), and `Stage::set_program_cursor(Surface)` from shell: the
+   cursor plane's image from the surface's buffer and hotspot on the KMS host, `wl_pointer.set_cursor`
+   with our own surface nested.
+5. **The parent's MSC in nested feedback** (DR-41 derives it from the parent's presentation
+   times): a field on the nested host's presented event, shell's host.
+6. **CPU per program frame, what is left** (item 2 of the round): reused command buffers are not
+   built (the frame's tables, view uniforms and commands live at per-frame staging offsets, and
+   the acquire barriers name each frame's program buffer; reuse needs fixed staging slots);
+   nested-only costs, by thread in lince-next's own records (25 November, probe, idle): the present
+   helper 3.0 ms/s, `wl-tap` 3.1, `wl-seat` 2.4, winit's `pump_events` monitor 2.1, against the
+   Stage thread's 20.2 ms/s; the three event threads each wake for every event of the parent
+   (frame callbacks and presentation feedback for every frame). The physical host commits to KMS
+   on the Stage thread, with none of these.
+7. Program windows in the suite at 60 Hz (`measure.sh programs`, `programs-nested`); start-up cold
+   and warm (`measure.sh startup`); the suite batches `suite-2d` and `suite-mix`; H1's background
+   fill; Package F's remainder; the clock items; the open list (Unsupported-buffer notice, thumb
+   chains below 0.5×, 15 Hz callbacks below 0.25×, FB_DAMAGE_CLIPS from the frame's damage, the
+   `round` batch once CAP_SYS_NICE is granted).
 
 ### Known issues
 

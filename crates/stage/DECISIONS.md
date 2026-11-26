@@ -1237,6 +1237,53 @@ differently from what it says; **interim** something that stands in until a late
     an ignored test there. Not run yet: the nested host's relative pointer and lock against Niri (a
     nested run).
 
+- **DS-40 — A program window hears the pointer leave; absolute motion obeys its constraint; the
+  parent's pointer is confined like the program's; an unmapped window lets go; a program's cursor
+  shows while its window has the pointer** (the Compositor's four findings while wiring game input
+  in the glue, round 4; the coordinator's approval, 26 November).
+  - **Leave.** `ProgramEv::Leave {}` (new) goes to the window that had the pointer when a full
+    hover test finds no window or another one — before the new window's first `Motion` — and when
+    a press on a window gives that window the pointer with no motion before it. A window holding
+    an implicit grab gets it after the grab's release off the window; if the router held that
+    release past the leave (C12.2), `Leave` follows the release again, since the glue enters the
+    window for a button. `PointerCtl::Leave` (new: the nested host's `wl_pointer.leave`, the
+    parent's pointer left our window) ends native hover, reveals and tooltips as well, and is
+    ignored during a grab. The glue leaves its pointer focus only while that focus is still in the
+    window's surfaces, so an early `Leave` costs nothing.
+  - **Absolute motion under a constraint.** A nested host's parent reports absolute motion apart
+    from relative motion, and some arrives before the parent's own constraint holds. Under the lock
+    of the window with the pointer (under it, or holding its implicit grab) absolute motion no longer
+    moves the Stage's pointer and the program hears no motion; under its confinement the point is
+    clamped into the region. O(1): only that window's constraint is read.
+  - **The parent's pointer.** `Host::set_pointer_lock(o, bool)` became
+    `Host::set_pointer_constraint(o, Option<HostConstraint>)`: `Lock`, or `Confine(rects)` — the
+    program's region through the placement and the camera, in device px of the output (each
+    rectangle's bounds when either is rotated), cut to the window's box in its view. The nested host
+    confines the parent's pointer with `zwp_confined_pointer_v1` to those rectangles in the window's
+    logical px, rounded inwards, and moves them with `set_region`, which the parent applies with
+    the window's next commit — the frame that shows the move. While a confinement is active the
+    Stage maps its rectangles once per turn into a reused buffer and asks the host only when they
+    change; with no constraint the turn costs one test.
+  - **Unmapping** (`Stage::unmap_window`; one line in render's file, granted): the window's
+    constraint, implicit grab, pointer focus, motion cache and cursor go, and the parent's pointer
+    is let go. An unmapped window is never hit, not even before the frame that hides it flips (as a
+    removed element, DS-36): it has no program to take the input, and what lies below it does.
+  - **Cursors.** `Stage::set_program_cursor(window, ProgramCursor)` keeps each program's request:
+    `Hidden`, `Shape(CursorShape)`, or `Surface(id)`, its own cursor surface. While its window has
+    the pointer the cursor is that — none, the shape, or the default arrow standing in for a
+    surface until render's cursor path takes a program's surface (queued with render) — and the
+    arrow before the program asks. `CursorShape::from_css_name` maps the protocol's names to the
+    nearest of wire's 17 shapes (a two-way resize shows its first direction; `help`, `copy`, the
+    zooms and unknown names the arrow). A host whose parent compositor draws the cursor gets
+    `Host::set_cursor_shape(o, Option<CursorShape>)` when the shape changes (one comparison a
+    turn): the nested host sets it through the window toolkit, with the cursor-shape protocol
+    where the parent offers it. The nested host thereby shows region cursors as well.
+  - Tests: `program_input_null` (a window hears the leave before anything else, and nothing more
+    after; a press dragged off the window leaves it after its release; absolute motion under a lock
+    and a confinement; an unmapped window gets nothing more, and its lock no longer holds the
+    pointer; the cursor hidden, a shape, off and back on the window, a surface's stand-in); wire's
+    unit test of the names. Not run yet against Niri: the parent's confinement and the cursor.
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**
@@ -1757,6 +1804,131 @@ differently from what it says; **interim** something that stands in until a late
     `surfaces_gpu` on lavapipe first (the upload path's iteration changed, not its commands).
   - Tests: the surface suites unchanged (`surfaces_null`, `fifo_null`, `planes_null`,
     `occlusion_null`, `capture_null`, `explicit_sync_null`, `frames_null`, `host_null`).
+
+- **DR-37 — A program's frame callback goes out with the frame, not at its flip** (deviation from
+  02d §9.2 and C7, "frame callbacks at flips"; render's queue item 1: programs missed refreshes
+  while the canvas panned).
+  - **What was wrong.** The late latch puts a frame's latch `lead` before its vblank, and a
+    program that draws on its frame callback, sent at the flip, had `period − lead` (less the
+    host's delay in reporting the flip) to commit before the next latch. The lead covers the time
+    from submission to the fence (D-47), so it grows when other programs load the GPU: lince-next
+    nested in Niri latched 10.5–12.6 ms before the flip while the canvas panned with Firefox
+    playing video (its own records, 25 November 22:08–22:22), which left the pacing probe 3–5 ms
+    after its callback; it missed 4 refreshes in 8 s, against none under Niri. A game whose frame
+    takes longer than `period − lead` would miss every other refresh.
+  - **Now.** `FrameDone` goes to the surfaces visible on an output when a frame of that output
+    goes out: composed and submitted (right after `Host::present`), scanned out directly, a
+    cursor-only commit, or found to need nothing (the idle path, as before). A program's next
+    commit then has a whole refresh until the latch of the frame after, whatever the lead.
+    Presentation feedback stays at the flip; `time_ms` is the vblank before the frame's target,
+    never later than now. Every major compositor sends its callbacks when it composes (Weston's
+    repaint window, Mutter, KWin, wlroots), for the same reason.
+  - **What it costs.** A program that samples its input at its callback shows it `lead` later than
+    it did when its commit made the latch after a flip-time callback. Nested, a program-only frame
+    is no longer composed at once on its commit (the commit now arrives while the previous frame
+    waits for its flip, so it is latched late), which adds up to a host refresh there. In return a
+    program may use the whole refresh to draw.
+  - **Not done:** a late latch for program surfaces alone (the canvas latched at its lead, a
+    window's record and acquire taken just before submission): the window between latch and
+    submission is the compose CPU (0.3–0.5 ms), too small to matter without splitting the frame.
+  - **Measured** (`measure.sh programs-ab`, 26 November 00:20–00:34, not quiet: other workstreams'
+    compiles at 7.5 cores, load 8–12; three runs, median): a program that draws 13 ms after its
+    callback went from 29.6 to 59.9 fps, one that draws 8 ms after from 36.1 to 59.0; a fast
+    program is unchanged (59.9 idle); commit-to-shown p50 16.2 → 21.3 ms (the lead).
+  - **Evidence for `05u` #37 (thread and GPU priorities):** while panning under that load the
+    Stage's own frames were late 10–11 times in 10 s in both arms, and the program's misses were
+    exactly those; and nested, every probe miss of the Compositor's classified hold was a
+    program-only frame late by its GPU behind Firefox's video (DR-40). Measured runs now start in
+    a scope of CPU weight 1000 (`measure.sh`), builds run at 10.
+  - Tests: `callbacks_null` (with the host's flips held back, a commit's callback arrives while its
+    frame's flip is held and its feedback only after; a frame request with nothing new is answered
+    with no frame and no flip). Figures in HANDOFF.md (`measure.sh programs-ab`).
+
+- **DR-38 — A program's timeline is imported once** (DR-36's open item; the Compositor's audit,
+  item 3).
+  - `Surfaces::timelines` keeps the Stage's syncobj handle per timeline, keyed by the address of
+    the `Arc<OwnedFd>` the Compositor makes per `wp_linux_drm_syncobj_timeline_v1` object (every
+    point clones it, and so does the glue). The entry holds a clone, so the address cannot be
+    reused while it lives. A point costs one ioctl (`SYNCOBJ_EVENTFD` for an acquire,
+    `SYNCOBJ_TIMELINE_SIGNAL` for a release) instead of three (`FD_TO_HANDLE`, the call,
+    `DESTROY`).
+  - **Letting go.** A handle is destroyed once the entry is the `Arc`'s only holder: the timeline
+    object is gone and no point on it is queued, pending, shown, or waiting for a frame or a
+    plane. Checked when a release point is signalled (the last point of a destroyed timeline lets
+    go at once), on a miss and when a surface is destroyed. Agreed with the Compositor through
+    `main` on 25 November: no id and no event, since a new field on `SyncPoint` would have broken
+    the glue's literals. The contract is one `Arc` per timeline object, cloned into each point.
+  - Tests: `explicit_sync_null` (two timelines over five commits imported once each; both let go
+    once the program drops them and destroys its surface).
+
+- **DR-39 — A frame acquires only the program buffers it samples** (DR-36's other open item).
+  Every frame took every shown dmabuf from its producer and gave it back (a queue-family transfer
+  and a layout transition each, in two barriers), whatever it drew: with 50 windows, 100 image
+  barriers in a frame that redraws one window. Now `Surfaces::frame_foreign_into` names the
+  textures of the windows the output's views draw (`WindowContent::views`), and in a
+  damage-filtered frame only those whose box meets the damage, through the same test as the
+  command filter (`owner_world_rect`, `device_rect` grown by 2 px). A frame that carries a capture
+  or draws a spatial view still takes all of them (captures sample windows of other outputs; the
+  spatial lists are not filtered). O(windows) of CPU per frame instead of O(windows) barriers for
+  the GPU and the driver. Tests: the surface suites; lavapipe with GPU-assisted validation
+  (`program` with still windows: a texture sampled without its acquire would be in the wrong
+  layout). Figures in HANDOFF.md (`measure.sh statics`).
+
+- **DR-40 — Nothing is drawn under an opaque window, and a frame that changed only that window
+  draws its quad and the ring of damage around it** (render's queue item 1, the cause the
+  Compositor's classified hold found; DR-32's open "leaving the background out behind an opaque
+  window").
+  - **What was wrong.** Every probe miss in the Compositor's hold of 25 November (23:26–23:31) was
+    one of lince-next's own frames, late by its GPU: program-only partial frames of 546,016 px
+    (the probe's 900 × 600 box grown by 2 px) whose time to the fence, 1.9–5.7 ms with Firefox's
+    video on the GPU, passed the 7 ms lead; two came in a row. Most of that work was the
+    background's fill under the window (a third of an H1 frame's GPU time) and whatever lay
+    below the window, all hidden by it.
+  - **Now.** `record` finds, per flat view, the device px that opaque windows cover fully
+    (`opaque_holes`: the occlusion pass's rule of DR-32 — the root surface shown and opaque by
+    format or region, the placement unrotated, fully opaque and shown, the view unrotated —
+    rounded inwards; at most four, the largest first). The background is drawn only around
+    them (`pieces_around`, at most 16 scissor rectangles; past that the rest is drawn as before).
+    In a damage-filtered frame, the window that covers most of the damage splits the subset
+    (`DrawList::filter_each` reports where its commands begin): what lies below it is drawn only
+    in the damage outside it (`subtract`, four rectangles), the window and what lies above it
+    over the whole damage. A frame that changed only that window's buffer thus draws the
+    window's quad and the 2 px ring of background and neighbours around it.
+  - **A surface's damage is its rectangle, not its window** (a fix of DR-32): `damage_surface`
+    went through `damage_row`, which grows any rectangle to the placement's whole box, so a
+    video's rectangle damaged its whole browser window. `damage_in_window` maps the rectangle
+    through the placement and pads it by 2 px only for windows that are not opaque or are
+    rotated: an opaque window's damage is exactly its pixels (textures carry no blended fringe),
+    so for a pixel-aligned window the hole covers the damage and nothing below it is drawn.
+  - **Streams below the window are drawn once.** A stream command (the arrows, the proxies: many
+    items in one command) is always kept by the filter; drawn once per piece of the ring it cost
+    four times its vertices (a program frame's GPU p50 went from 0.33 to 0.71 ms in the first
+    run, 26 November 00:20, with 3 times fewer fragments). When one lies below the covering
+    window, what lies below is drawn once over the damage, as before; otherwise per piece.
+  - Pixels are unchanged: inside a hole the window's opaque surface covers every pixel it would
+    have covered. A program that marks translucent pixels opaque gets the repaint artifacts the
+    Wayland specification promises it (its opaque region is a hint the compositor may trust).
+  - Tests: unit tests of `subtract` and `pieces_around`; lavapipe with GPU-assisted validation
+    (`program`, idle, panned and with still windows; pictures compared with the run before).
+    Figures in HANDOFF.md (`measure.sh programs-load`, `statics`).
+
+- **DR-41 — Programs' presentation feedback reports the light, also when nested** (the
+  Compositor's FIFO check of 25 November, 23:38–23:41: mpv inside lince-next at 60.1 fps with
+  75 late intervals per run and a vsync jitter of 0.40, against Niri's none and 0.00).
+  - **What was wrong.** Feedback went out at the Stage's flip. On a nested host the flip is the
+    parent's frame callback (the parent took the frame), aligned to its vblank, a refresh or
+    less before the parent shows it, and by how much depends on whether the parent was idle.
+    mpv's display-resample locks to presentation times, and these were not the screen's.
+  - **Now.** `surfaces_shown` (the feedback) runs from `on_presented`: at the flip on a host
+    whose flip is the presentation (the KMS host, the headless and null hosts, as before), at the
+    host's own presentation report where it makes one (`reports_presentation`: the nested host
+    forwards the parent's `wp_presentation` time). A commit latched by a frame that composed
+    nothing is reported at that frame's vblank plus the host's presentation latency. The
+    sequence is still derived from the times (the last one plus the refreshes since): with real
+    presentation times its steps are the parent's; the parent's own MSC is not passed through yet
+    (it needs a field on the nested host's event, shell's).
+  - Tests: the null suites (feedback at the flip there, unchanged); the Compositor's mpv check to
+    rerun.
 
 ## Design issues found
 

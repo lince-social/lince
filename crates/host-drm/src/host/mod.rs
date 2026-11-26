@@ -772,6 +772,12 @@ impl DrmHost {
                 events.push(HostEvent::Flip { output: s, serial, ts: f.ts });
                 false
             }
+            Some(Pending::Overlays { serial }) => {
+                // The primary plane kept its buffer: only what the overlays stopped showing goes.
+                slot.stats.flips += 1;
+                events.push(HostEvent::Flip { output: s, serial, ts: f.ts });
+                true
+            }
             Some(Pending::Cursor) | Some(Pending::Modeset) => false,
             None => {
                 slot.stats.stray_events += 1;
@@ -813,7 +819,7 @@ impl DrmHost {
         self.stats.pauses += 1;
         events.push(HostEvent::Session { active: false });
         for (i, slot) in self.slots.iter_mut().enumerate() {
-            if let Some(Pending::Frame { serial, .. } | Pending::Direct { serial, .. } | Pending::CursorFrame { serial }) = slot.pending.take() {
+            if let Some(Pending::Frame { serial, .. } | Pending::Direct { serial, .. } | Pending::CursorFrame { serial } | Pending::Overlays { serial }) = slot.pending.take() {
                 slot.stats.discarded += 1;
                 events.push(HostEvent::Discarded { output: i, serial });
             }
@@ -910,7 +916,7 @@ impl DrmHost {
                 continue;
             }
             let slot = &mut self.slots[i];
-            if let Some(Pending::Frame { serial, .. } | Pending::Direct { serial, .. } | Pending::CursorFrame { serial }) = slot.pending.take() {
+            if let Some(Pending::Frame { serial, .. } | Pending::Direct { serial, .. } | Pending::CursorFrame { serial } | Pending::Overlays { serial }) = slot.pending.take() {
                 events.push(HostEvent::Discarded { output: i, serial });
             }
             if let Some(w) = slot.waiting.take() {
@@ -1346,6 +1352,10 @@ impl Host for DrmHost {
 
     fn present_direct(&mut self, o: OutputId, serial: u64, _target_vblank: Ns, cursor: CursorUpdate) -> bool {
         DrmHost::present_direct(self, o, serial, cursor)
+    }
+
+    fn present_overlays(&mut self, o: OutputId, serial: u64, _target_vblank: Ns, cursor: CursorUpdate) -> bool {
+        DrmHost::present_overlays(self, o, serial, cursor)
     }
 
     fn take_released(&mut self, o: OutputId) -> Vec<u64> {

@@ -46,6 +46,9 @@ pub enum Pending {
     Modeset,
     /// Frame `serial` whose primary plane shows a program's buffer (direct scan-out).
     Direct { serial: u64, buffer: u64 },
+    /// Frame `serial` that changed only the overlay planes (`present_overlays`): the primary plane
+    /// kept what it showed; its flip is reported like a frame's.
+    Overlays { serial: u64 },
 }
 
 /// A program buffer on an overlay plane.
@@ -132,6 +135,8 @@ pub struct SlotStats {
     pub direct_frames: u64,
     /// Commits that carried at least one overlay plane.
     pub overlay_frames: u64,
+    /// Commits of the overlay planes alone (a video frame with nothing composed).
+    pub overlay_only_frames: u64,
     /// Plane plans checked by the kernel (`TEST_ONLY`); repeated shapes come from the cache.
     pub plane_tests: u64,
 }

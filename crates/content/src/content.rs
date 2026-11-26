@@ -557,7 +557,7 @@ impl Content {
         // Past the item's last (first) control the keyboard goes to the next (previous) element,
         // which the Stage picks in reading order (`05d` §14, stage DS-58): reported, not wrapped —
         // except in a modal item (a dialog), which keeps the keyboard and wraps.
-        if ((back && i == 0) || (!back && i + 1 == k)) && !self.w.modals.contains(&item) {
+        if ((back && i == 0) || (!back && i + 1 == k)) && !self.w.modals.contains(&item) && !self.w.tab_kept.contains(&item) {
             self.tab_out = Some(lince_wire::TabOut { item, back, seq });
             return;
         }
@@ -662,11 +662,23 @@ impl Content {
                     let p = self.w.node_local(n, local);
                     let (x, y) = (p[0] - l.padding[0], p[1] - l.padding[1]);
                     let shift = mods.has(Mods::SHIFT);
-                    self.edit_field(n, |f, sys| f.press(sys, x, y, clicks, shift), self.covers_input);
+                    // A press on the selection may drag it into a program (C-114): the caret
+                    // moves only if it stays a click.
+                    if clicks == 1 && !shift && self.w.fields.get(&n).is_some_and(|fs| fs.field.on_selection(x, y)) {
+                        self.w.field_drag_press(item, n, local, [x, y]);
+                    } else {
+                        self.edit_field(n, |f, sys| f.press(sys, x, y, clicks, shift), self.covers_input);
+                    }
                 }
             }
             PointerKind::Release { button } => {
-                self.w.drag_press_over();
+                // A press on a field's selection that never travelled was a click: the caret goes
+                // where it pressed.
+                if let Some((f, at)) = self.w.drag_press_over()
+                    && self.w.fields.contains_key(&f)
+                {
+                    self.edit_field(f, |fld, sys| fld.press(sys, at[0], at[1], 1, false), self.covers_input);
+                }
                 if let Some(i) = self.dropped_press.iter().position(|p| *p == (item, button)) {
                     self.dropped_press.remove(i);
                     return;
@@ -680,7 +692,7 @@ impl Content {
             }
             PointerKind::Cancel => {
                 self.w.pressed = None;
-                self.w.drag_press_over();
+                let _ = self.w.drag_press_over();
             }
             // The implicit grab: motion of the held press (a drag out past 5 px).
             PointerKind::Motion => self.w.drag_motion(item, n, local),

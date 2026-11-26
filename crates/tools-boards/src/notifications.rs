@@ -374,6 +374,9 @@ pub(crate) fn panel(w: &mut World, item: lince_content::vocab::ItemId, root: Nod
             it.body = if open { BodyHit::Whole } else { BodyHit::None };
         }
         w.hit_dirty.insert(item);
+        // Open, it holds the keyboard until Escape: Tab stays inside it (N9; Content's C-115,
+        // main's one-off, round 8).
+        w.keep_tab(item, open);
         w.set_visual(root, if open { Visual { fill: kit::SURFACE, border: 1.0, border_colour: kit::ACCENT, radius: 8.0, shadow: Some(([0.0, 4.0, 12.0, 0.0], rgba(0, 0, 0, 70))) } } else { Visual::NONE });
         if !open {
             l.panel_close.set(None);

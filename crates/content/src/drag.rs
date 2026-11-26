@@ -106,6 +106,12 @@ pub struct Drags {
     press: Option<(ItemId, NodeIdx, Option<[f32; 2]>)>,
     /// (item, control, what was offered, what a target may do), until the Stage says it ended.
     active: Option<(ItemId, NodeIdx, Vec<DragData>, DragActions)>,
+    /// A press on a field's selection that has not travelled: the field and where its caret goes
+    /// if the press stays a click (C-114).
+    field_click: Option<(NodeIdx, [f32; 2])>,
+    /// The field whose selection a drag out offers, the byte offset it started at and its text:
+    /// what a move takes away.
+    field_offer: Option<(NodeIdx, usize, String)>,
 }
 
 impl Drags {
@@ -139,6 +145,15 @@ impl World {
         self.drags.press = Some((item, n, from));
     }
 
+    /// A press on field `n`'s selection at `local` (its region's space), at field point `at`: it
+    /// drags the selection out once it travels, and puts the caret at `at` if it stays a click
+    /// (C-114).
+    pub(crate) fn field_drag_press(&mut self, item: ItemId, n: NodeIdx, local: [f32; 2], at: [f32; 2]) {
+        let from = self.region_of(n).filter(|r| r.1 == 0).map(|_| local);
+        self.drags.press = Some((item, n, from));
+        self.drags.field_click = Some((n, at));
+    }
+
     /// The pointer moved while the press on `n` is held (`local` in the item's space): past the
     /// travel, the drag out begins.
     pub(crate) fn drag_motion(&mut self, item: ItemId, n: NodeIdx, local: [f32; 2]) {
@@ -159,10 +174,22 @@ impl World {
         }
         // One try per press: the offer is built now, and only now.
         self.drags.press = None;
-        let Some(f) = self.rows.handlers.get(&n).and_then(|h| h.drag_out.clone()) else {
-            return;
+        let offer = if self.drags.field_click.is_some_and(|c| c.0 == n) {
+            // A field's selection, which a program may take away: the field then loses it.
+            self.drags.field_click = None;
+            let sel = self.fields.get(&n).and_then(|fs| fs.field.selected());
+            sel.map(|(at, text)| {
+                let o = DragOffer::text(&text).moving();
+                self.drags.field_offer = Some((n, at, text));
+                o
+            })
+        } else {
+            let Some(f) = self.rows.handlers.get(&n).and_then(|h| h.drag_out.clone()) else {
+                return;
+            };
+            f(self, n)
         };
-        let Some(offer) = f(self, n).filter(|o| !o.data.is_empty()) else {
+        let Some(offer) = offer.filter(|o| !o.data.is_empty()) else {
             return;
         };
         self.drags.active = Some((item, n, offer.data.clone(), offer.actions));
@@ -170,8 +197,11 @@ impl World {
     }
 
     /// The press ended (released, or cancelled because the drag began): no travel is counted.
-    pub(crate) fn drag_press_over(&mut self) {
+    /// A press on a field's selection that never travelled is returned: a click, whose caret goes
+    /// where it pressed.
+    pub(crate) fn drag_press_over(&mut self) -> Option<(NodeIdx, [f32; 2])> {
         self.drags.press = None;
+        self.drags.field_click.take()
     }
 
     /// The drag out of `item` ended (`UiEvent::DragOutEnded`): cancelled or refused, or dropped
@@ -202,6 +232,28 @@ impl World {
         self.drag_end_heard(item, n, end);
     }
 
+    /// Field `n`'s text `text` at byte `at` was moved into a program: it is removed, as a cut is
+    /// (an edit of the field's session, so undo brings it back) — only if the text there is still
+    /// what was offered, so nothing the user did not give away is lost.
+    fn field_moved_out(&mut self, n: NodeIdx, at: usize, text: &str) {
+        let (edit, binding) = {
+            let World { fields, text: sys, .. } = &mut *self;
+            let Some(fs) = fields.get_mut(&n) else {
+                return;
+            };
+            if fs.field.text().get(at..at + text.len()) != Some(text) {
+                return;
+            }
+            (fs.field.apply_splice(sys, at, text.len(), ""), fs.binding)
+        };
+        if let crate::text::field::Edit::Text(sp) = edit
+            && let crate::world::FieldBinding::Cell { record, field } = binding
+        {
+            self.edit_text(record, field, sp.at, sp.delete, &sp.insert);
+        }
+        self.field_changed(n);
+    }
+
     /// The drag out under way, if it is `item`'s: it ends now.
     fn take_drag(&mut self, item: ItemId) -> Option<(NodeIdx, Vec<DragData>, DragActions)> {
         match self.drags.active.take() {
@@ -215,6 +267,13 @@ impl World {
 
     /// Control `n` of `item` hears how its drag out ended, if it is still there.
     fn drag_end_heard(&mut self, item: ItemId, n: NodeIdx, end: DragEnd) {
+        // A field's selection taken away by a program: the field removes it (C-114).
+        if let Some((f, at, text)) = self.drags.field_offer.take() {
+            if f == n && end == DragEnd::Moved && self.rows.is_live(n) && self.rows.item[n as usize] == item {
+                self.field_moved_out(n, at, &text);
+            }
+            return;
+        }
         if self.rows.is_live(n)
             && self.rows.item[n as usize] == item
             && let Some(f) = self.rows.handlers.get(&n).and_then(|h| h.drag_end.clone())

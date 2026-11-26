@@ -1476,3 +1476,75 @@ fn a_scroll_group_scrolls_two_elements_lists_as_one() {
     let snb = d.w().rows.inner[nb as usize];
     assert_eq!(d.scroll_offset(2, snb), Some(100.0));
 }
+
+/// A field's selected text, pressed and dragged 5 px, becomes a drag out that offers it as a move;
+/// a program that takes it away removes it from the field, one that copies it leaves it; a press
+/// on the selection that does not travel puts the caret there (C-114).
+#[test]
+fn a_fields_selected_text_drags_out_into_a_program_as_a_move() {
+    use lince_content::world::FieldBinding;
+    use lince_wire::{DropAction, ShellRequest};
+    let mut d = double();
+    let field = Rc::new(Cell::new(0));
+    let f2 = field.clone();
+    d.w().add_item(1, "Note", Rc::new(move |w: &mut World, _, root| {
+        let f = w.field(root, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(30.0)), Visual::NONE, ink(14.0), FieldBinding::Local, false);
+        w.set_field_text(f, "Buy milk now");
+        f2.set(f);
+    }));
+    d.place(1, [0.0, 0.0], [400.0, 100.0], Lod::Live);
+    d.pump();
+    let f = field.get();
+    let select_all = |d: &mut StageDouble| {
+        d.w().set_focus(Some(f));
+        d.focus = Some(1);
+        d.key(lince_content::text::keys::keysym::LOWER_A, Mods(Mods::CTRL), None);
+        d.pump();
+        assert_eq!(d.w().fields[&f].field.selected(), Some((0, "Buy milk now".to_string())));
+    };
+    let (item, node, bind_gen, local, _) = d.hit([20.0, 15.0]).expect("the field's region");
+    assert_eq!(node.0, f);
+    let mut seq = 500;
+    let mut drag = |d: &mut StageDouble| {
+        for (kind, dx) in [(PointerKind::Press { button: button::LEFT, clicks: 1 }, 0.0), (PointerKind::Motion, 3.0), (PointerKind::Motion, 9.0), (PointerKind::Cancel, 9.0)] {
+            seq += 1;
+            d.send(UiEvent::Pointer { seq, source: PointerSource::Mouse, item, node, bind_gen, kind, local: [local[0] + dx, local[1]], mods: Mods(0), pen: None, time: 0 });
+        }
+        d.pump();
+    };
+    let offered = |d: &mut StageDouble| {
+        let o = d.shell.iter().rev().find_map(|r| match r {
+            ShellRequest::DragOut { offer, actions, .. } => Some((lince_content::drag::DragOffer::text_of(offer).map(str::to_string), actions.move_)),
+            _ => None,
+        });
+        d.shell.clear();
+        o
+    };
+    // Copied: the field keeps its text.
+    select_all(&mut d);
+    drag(&mut d);
+    assert_eq!(offered(&mut d), Some((Some("Buy milk now".to_string()), true)), "the selection, as a move");
+    d.send(UiEvent::DragOutFinished { item: 1, action: Some(DropAction::Copy) });
+    d.pump();
+    assert_eq!(d.w().field_text(f), Some("Buy milk now"));
+    // Taken away: the field loses it.
+    select_all(&mut d);
+    drag(&mut d);
+    assert!(offered(&mut d).is_some());
+    d.send(UiEvent::DragOutFinished { item: 1, action: Some(DropAction::Move) });
+    d.pump();
+    assert_eq!(d.w().field_text(f), Some(""));
+    // A press on the selection that does not travel is a click: the caret goes there, nothing is
+    // dragged.
+    d.w().set_field_text(f, "Buy milk now");
+    select_all(&mut d);
+    for kind in [PointerKind::Press { button: button::LEFT, clicks: 1 }, PointerKind::Release { button: button::LEFT }] {
+        seq += 1;
+        d.send(UiEvent::Pointer { seq, source: PointerSource::Mouse, item, node, bind_gen, kind, local, mods: Mods(0), pen: None, time: 0 });
+    }
+    d.pump();
+    assert_eq!(offered(&mut d), None);
+    assert_eq!(d.w().fields[&f].field.selected(), None, "the selection collapsed to the caret");
+    let (caret, _) = d.w().fields[&f].field.selection_bytes();
+    assert!(caret > 0 && caret < "Buy milk now".len(), "the caret where it pressed: {caret}");
+}

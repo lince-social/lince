@@ -921,6 +921,29 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   - Tests: `protocol` `previews_follow_their_nodes_and_go_with_them`,
     `a_scroll_group_scrolls_two_elements_lists_as_one`.
 
+- **C-114 — A field's selected text drags out into a program, as a move** (queue item 3; C-106's
+  "no built-in offers a move"). A press on the highlight of a field's selection (one click, no
+  Shift; `Field::on_selection`) no longer moves the caret at once: it counts the travel like any
+  drag out (5 px), and the caret goes where it pressed only if it stays a click (at the release:
+  `drag_press_over` hands the pending click back). Past the travel the field offers its selected
+  text (`Field::selected`) as `DragOffer::text(..).moving()`; a program that takes it away
+  (`DragEnd::Moved`) removes it from the field as a cut does — an edit through the field's
+  session, so Ctrl+Z brings it back for a Record's field — and only if the text at that place is
+  still what was offered, so nothing the user did not give away is lost; a copy, a refusal or a
+  cancel leaves the field as it was; a canvas drop is the ordinary native drop every tool hears.
+  **Reading:** the field is the core's own built-in, so the offer is the core's too — no handler
+  for tools to install, and a secret field (or one composing) offers nothing. Test `protocol`
+  `a_fields_selected_text_drags_out_into_a_program_as_a_move`.
+
+- **C-115 — An element can keep `Tab` within itself without being modal** (main's one-off for
+  the notifications panel; refines DS-58's Content side). `World::keep_tab(item, on)`: while on,
+  `Tab` past the item's last control (`Shift+Tab` past its first) wraps inside it as in a modal
+  item, instead of reporting `Txn::tab_out`. **Reading:** a panel that holds the keyboard until
+  Escape (the notifications panel, N9) behaves as a popup for `Tab`, but must not take every key
+  or hold presses the way `World::modal` asks the Stage to; so this is Content's alone (no
+  request), beside `modals`. Test: tools-boards `notifications`
+  `the_panel_takes_the_keyboard_and_escape_gives_it_back_to_the_bell`.
+
 ## Not built in this round
 
 Static template layout (C-11); Markdown blocks; the Summary chunk's colours from rules; release of a session's

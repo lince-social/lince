@@ -58,6 +58,12 @@ library (`organ`); `Tools` installs them for the Program.
   `scroll_into_view` moves a member's group. The stage double routes `WHEEL` regions to Content.
 - **Text with no ink** (colour 0) emits no glyphs: a layout twin.
 - **`World::pin_to_window`** (stage DS-74, queue item 2).
+- **A field's selected text dragged into a program, as a move** (C-114, queue item 3): a press
+  on the selection drags it out past 5 px (the caret moves only if it stays a click); a program
+  that takes it away removes it from the field (undoable through the session), a copy leaves it.
+  `Field::{selected, on_selection}`.
+- **`World::keep_tab(item, on)`** (C-115): `Tab` wraps inside an element without making it modal;
+  the notifications panel uses it (tools-boards, main's one-off).
 - **In tools-workspace, under main's one-off (Elements paused):** Overview's live previews as two
   elements drawn as one (EL-51) and the not-responding notice on its own window (EL-52); see
   `crates/tools-workspace/HANDOFF.md`.
@@ -280,6 +286,9 @@ Measured (the measuring lock, reference machine, debug of the content crates unl
 | 1,000-card relation view on the real Stage and Dynamics, over 40 s | plain queue: 207 items built, 85 released, 345 turns, 104 ms busy; newest-first, gathered, 100 ms promotion dwell: 70 built, 0 released, 282 turns, 180 ms busy (busy time is noisy here); transactions stop within the first seconds after the dwell, while the Stage still composes 200+ frames/s at 40 s (the layout keeps moving) | debug, null host, `relation_view_timeline`, loaded machine, 21:25 (not under the lock) |
 
 ## Uncommitted or half-done
+
+Round 8: see the round's commits; not built: read-only text and the code view as text runs
+(C-110's rest), compositions on the template path, the text tools, the picker's name field.
 
 Round 7: nothing uncommitted at the last commit. Not built: a built-in that offers a move (C-106);
 read-only text and the code view as text runs (C-110); compositions on the template path; the

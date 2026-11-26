@@ -5,6 +5,16 @@ threads and the ontology, built on `lince-content` only (`05x`). What each tool 
 (`PARITY.md`, 526 lines; status table at its end); how it does it, and every departure from the design, is
 in `DECISIONS.md` (B-01 onwards, needs sent to `main`, measurements).
 
+## Made by Content under main's one-off (26 November, round 8; Boards paused)
+
+- **The notifications panel keeps `Tab` within itself** (N9): since stage DS-58 (round 5), `Tab`
+  past an element's last control reports `tab_out` and the Stage moves the keyboard to the next
+  element, unless the element is modal — so `Tab` left the open panel, and
+  `notifications::the_panel_takes_the_keyboard_and_escape_gives_it_back_to_the_bell` failed. The
+  panel now calls `World::keep_tab(item, open)` (Content's C-115: `Tab` wraps inside an item
+  without making it modal) from the effect that follows `panel_open`. One line in
+  `src/notifications.rs`; the test passes unchanged.
+
 ## State (24 November)
 
 | Tool | Module | State |

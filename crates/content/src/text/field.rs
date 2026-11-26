@@ -204,6 +204,23 @@ impl Field {
         Edit::View
     }
 
+    /// The selected text and the byte offset it starts at, unless the field is secret or
+    /// composing: what a drag out of the selection offers (C-114).
+    pub fn selected(&self) -> Option<(usize, String)> {
+        if self.secret || self.is_composing() {
+            return None;
+        }
+        let (c, a) = self.selection_bytes();
+        let (lo, hi) = (c.min(a), c.max(a));
+        self.committed.get(lo..hi).filter(|t| !t.is_empty()).map(|t| (lo, t.to_string()))
+    }
+
+    /// Whether field point (x, y) lies on the selection's highlight: a press there may drag the
+    /// selection out instead of moving the caret (C-114).
+    pub fn on_selection(&self, x: f32, y: f32) -> bool {
+        self.selected().is_some() && self.selection().iter().any(|r| x >= r[0] && x < r[2] && y >= r[1] && y < r[3])
+    }
+
     /// Caret and anchor as byte offsets of the committed text.
     pub fn selection_bytes(&self) -> (usize, usize) {
         let r = self.editor.raw_selection();

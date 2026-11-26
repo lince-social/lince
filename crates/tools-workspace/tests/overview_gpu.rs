@@ -63,7 +63,7 @@ fn frames(name: &str, all: &[lince_stage::measure::FrameRec], t0: u64, t1: u64) 
     )
 }
 
-/// Content's turns that began in `(t0, t1]`: how many, and their CPU (begin to publication).
+/// Content's turns that started in `(t0, t1]`: how many, and their CPU (start to publication).
 fn turns(turns: &[(u64, u64)], t0: u64, t1: u64) -> String {
     let mut ms: Vec<f64> = turns.iter().filter(|t| t.0 > t0 && t.0 <= t1).map(|t| t.1.saturating_sub(t.0) as f64 * 1e-6).collect();
     let n = ms.len();
@@ -124,7 +124,9 @@ fn measure_opening_overview_and_scrolling_its_list() {
         c.w.set_ext(Rc::new(ws));
         post_tx.send(c.w.poster()).expect("the test listens");
         let c = c.run(content_ends, None);
-        c.records.iter().map(|r| (r.t_begin, r.t_publish)).collect::<Vec<(u64, u64)>>()
+        // A turn's CPU: from its start to its publication (`t_begin` is the previous turn's
+        // clock, so it would count the idle time between turns).
+        c.records.iter().map(|r| (r.t_handlers, r.t_publish)).collect::<Vec<(u64, u64)>>()
     });
     let poster = post_rx.recv_timeout(PATIENCE).expect("Content starts");
     assert!(stage.settle(Duration::from_millis(500), PATIENCE), "at rest before Overview opens");

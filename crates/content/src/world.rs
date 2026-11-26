@@ -257,6 +257,8 @@ pub struct World {
     /// The items a tool made modal (`World::modal`): `Tab` wraps inside them instead of leaving
     /// (stage DS-58).
     pub(crate) modals: Vec<ItemId>,
+    /// Items that keep `Tab` within themselves without being modal ([`World::keep_tab`]).
+    pub(crate) tab_kept: Vec<ItemId>,
     focus_sig: Option<crate::reactive::SignalId>,
     /// The focus ring's look: drawn around the focused control, outside its box.
     pub focus_ring: Visual,
@@ -539,6 +541,7 @@ impl World {
             focus_by_keyboard: false,
             in_key: false,
             modals: Vec::new(),
+            tab_kept: Vec::new(),
             focus_sig: None,
             focus_ring: Visual { fill: 0, border_colour: crate::style::rgba(70, 120, 230, 255), border: 2.0, radius: 4.0, shadow: None },
             mono_face: 0,
@@ -1392,6 +1395,17 @@ impl World {
             self.modals.push(item);
         }
         self.shell.push(ShellRequest::Modal { item, on });
+    }
+
+    /// While `on`, `Tab` past the item's last control (and `Shift+Tab` past its first) wraps
+    /// inside it instead of moving the keyboard to the next element (C-115): a panel that holds
+    /// the keyboard until Escape, as a popup does — the keys still go where the Stage's focus is,
+    /// and nothing else is held, unlike [`World::modal`].
+    pub fn keep_tab(&mut self, item: ItemId, on: bool) {
+        self.tab_kept.retain(|&i| i != item);
+        if on {
+            self.tab_kept.push(item);
+        }
     }
 
     /// The item takes every key first while `on` (the shortcut editor).

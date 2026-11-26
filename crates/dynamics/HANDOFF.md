@@ -64,9 +64,11 @@ from the Stage's spiral seeds, links sent right after the batch: the cards join 
 beyond resting contacts, settled (they join asleep; the world rests at the first step after),
 and a later global restart moves them 83 units on average (round 3: 113, but its layouts never
 had their links; round 3's method with the links fix alone: 458, and 1,266 overlaps that never
-part). Product-like threaded runs (`--cards 112 --varied`, the Program's drag): shown at 0.03 s
-and at rest at once; rest 1.7 s after the drag's release. Threaded measurements against round 3's
-binaries: DECISIONS.md "Round 4 measurements" (when taken).
+part). Measured (quiet window, 26 November 03:04–03:10, three runs round-robin against round 3's
+binaries; DECISIONS.md "Round 4 measurements"): 1,000 cards shown at 0.117 s (round 3 0.184 s;
+round 3 with the links fix alone 0.483 s) and at rest at once (1.083 s; 1.783 s), 0.09 s of
+thread CPU (0.23 s); a drag's rest 1.733 s after the release (the same as round 3); 112
+product-like cards shown at 0.033 s, rest 1.70 s after the Program's drag.
 
 ## State (25 November, round 3)
 

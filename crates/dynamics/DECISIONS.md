@@ -671,3 +671,28 @@ cards' mean and largest move until they rest again.
   appear at 0.03 s and rest at once; with natural sizes arriving within 0.5 s, rest 2.4 s after
   the last size; rest 1.7 s after the drag's release (the Program's run of a mid-edit build
   measured 15.4 s: its pre-layout jammed linked layouts and D-43 held the dragged region warm).
+
+## Round 4 measurements
+
+Quiet window, 26 November 03:04–03:10 (`measurements/2026-11-26-dynamics-round4/`: quiet, load
+average 1.2, package 47 °C; release builds; three runs per configuration, round-robin; median
+(runs), spread = (max − min) ÷ median; `binaries.txt` names each binary's tree). The relation
+view on the real thread in real time (`dynamics-view`), 1,000 cards of 280 × 112 and 2,000 links
+from the Stage's spiral seeds, links sent right after the batch; "later restart" world-only.
+
+| Workload | Round 3 (630e85f4) | Round 3 + the links fix alone | Round 4 (8bbdec1b) |
+| --- | --- | --- | --- |
+| Shown at | 0.184 s (0.184 ×3; 0 %) | 0.483 s (0.467–0.484; 4 %) | **0.117 s** (0.117 ×3; 0 %) |
+| Rest after showing | 1.083 s, 66 frames with motion | 1.783 s, 108 frames | **0.000 s, 1 frame** (the cards join asleep) |
+| Thread CPU, command to rest | 0.23 s | 0.93 s | **0.09 s** |
+| Batch's work (world-only) | 153.5 ms (152.5–155.1) | 459 ms (452–465) | 93.9 ms (93.3–97.0) |
+| Later restart: mean / max move, overlaps at rest | 113 / 741, 0 | 458 / 1,050, **1,266** | **83 / 468, 0** |
+| A drag through the cards, thrown: rest after the release | 1.733 s (1.700–1.817), 541 cards moved, 0.71 s CPU | — | 1.733 s (1.717–1.767), 691 moved, 0.75 s CPU |
+| Product-like (`--cards 112 --varied`, natural sizes within 0.5 s, the Program's drag) | — | — | shown at 0.033 s; rest 2.43 s after the last size; **1.70 s after the release** |
+
+- Round 3's figures are of layouts that never had their links (D-46's bug); the links fix alone
+  shows what its method does with them: jams it never parts.
+- 1,000 cards still appear later than the 0.07 s goal: the pre-layout's levels take about 85 ms
+  of the 94 (the coarse levels about half). 112 cards appear at 0.033 s.
+- The drag moves more cards than round 3's (691 against 541) because the layout is denser with
+  its links pulling clusters together; its rest and CPU are the same.

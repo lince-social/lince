@@ -9633,6 +9633,7 @@ dependencies = [
  "accesskit",
  "accesskit_unix 0.22.1",
  "engine",
+ "libsqlite3-sys",
  "lince-cell",
  "lince-components",
  "lince-compositor",

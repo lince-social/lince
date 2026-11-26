@@ -262,6 +262,16 @@ fn jemalloc() -> serde_json::Value {
     serde_json::Value::Null
 }
 
+/// SQLite's own count of the heap it holds now and at most since the start (the backend's page
+/// caches, statements and schemas; part of the allocator's in-use total), KiB.
+#[allow(unsafe_code, reason = "SQLite's memory statistics, FFI calls with no arguments to check (07 §3)")]
+fn sqlite() -> serde_json::Value {
+    // SAFETY: both calls only read SQLite's global statistics under its own mutex; the argument 0
+    // leaves the high-water mark as it is.
+    let (used, highest) = unsafe { (libsqlite3_sys::sqlite3_memory_used(), libsqlite3_sys::sqlite3_memory_highwater(0)) };
+    serde_json::json!({ "in_use": used / 1024, "highest": highest / 1024 })
+}
+
 /// One sample of the process's memory by what holds it (see the module's text).
 pub fn audit(poster: Option<&lince_content::jobs::Poster>) -> serde_json::Value {
     let heap = lince_stage::gpu::ledger::heap();
@@ -275,9 +285,51 @@ pub fn audit(poster: Option<&lince_content::jobs::Poster>) -> serde_json::Value 
         },
         "rust_heap_by_thread": crate::heap_audit::report(),
         "jemalloc_kib": jemalloc(),
+        "sqlite_kib": sqlite(),
         "gpu": gpu(),
         "content": content(poster),
     })
+}
+
+/// Which pages of the binary's code are resident (`/proc/self/pagemap`'s present bit, which a
+/// process may read for itself): runs of resident pages as `[first page, pages]`, counted in pages
+/// of the file from its start, so that `scripts/memory-code.py` can name the code they hold from
+/// the binary's symbols. `null` where the map cannot be read.
+pub fn code_residency() -> serde_json::Value {
+    use std::os::unix::fs::FileExt;
+    let exe = std::fs::read_link("/proc/self/exe").map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+    let maps = std::fs::read_to_string("/proc/self/maps").unwrap_or_default();
+    let Ok(pagemap) = std::fs::File::open("/proc/self/pagemap") else { return serde_json::Value::Null };
+    const PAGE: u64 = 4096;
+    let mut runs: Vec<[u64; 2]> = Vec::new();
+    let (mut resident, mut pages) = (0u64, 0u64);
+    for line in maps.lines() {
+        let f: Vec<&str> = line.split_whitespace().collect();
+        if f.len() < 6 || f[1] != "r-xp" || f[5..].join(" ") != exe {
+            continue;
+        }
+        let Some((a, b)) = f[0].split_once('-') else { continue };
+        let (Ok(start), Ok(end), Ok(offset)) = (u64::from_str_radix(a, 16), u64::from_str_radix(b, 16), u64::from_str_radix(f[2], 16)) else { continue };
+        let n = (end - start) / PAGE;
+        let mut buf = vec![0u8; n as usize * 8];
+        if pagemap.read_exact_at(&mut buf, start / PAGE * 8).is_err() {
+            return serde_json::Value::Null;
+        }
+        for (i, e) in buf.chunks_exact(8).enumerate() {
+            let entry = u64::from_ne_bytes(e.try_into().unwrap_or_default());
+            if entry >> 63 & 1 == 0 {
+                continue;
+            }
+            resident += 1;
+            let page = offset / PAGE + i as u64;
+            match runs.last_mut() {
+                Some(r) if r[0] + r[1] == page => r[1] += 1,
+                _ => runs.push([page, 1]),
+            }
+        }
+        pages += n;
+    }
+    serde_json::json!({ "page": PAGE, "code_pages": pages, "resident_pages": resident, "runs": runs })
 }
 
 /// A short sample around a switch (P-56): the kernel's totals, the allocator's count and what
@@ -464,6 +516,9 @@ mod tests {
         std::thread::sleep(Duration::from_millis(50));
         assert!(stack_pointers().iter().any(|(n, _)| !n.is_empty()));
         let _ = t.join();
+        // The code running now is resident.
+        let code = code_residency();
+        assert!(code["resident_pages"].as_u64().is_some_and(|n| n > 0) && code["code_pages"].as_u64() >= code["resident_pages"].as_u64());
     }
 
     #[test]

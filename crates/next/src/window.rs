@@ -1805,6 +1805,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         }
         thread::sleep(Duration::from_millis(500));
         audits.push(("rest", crate::memory::audit(content_poster.as_ref())));
+        audits.push(("rest_code", crate::memory::code_residency()));
         for (name, to) in [("switch-away", empty), ("switch-back", started.canvas)] {
             let before = crate::memory::brief(content_poster.as_ref());
             let frames0 = probe(&mut ctl).map_or(0, |p| p.frames);

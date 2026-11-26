@@ -60,6 +60,9 @@ lince-practice = { workspace = true }
 # sys crate's `mallctl`).
 tikv-jemallocator = { version = "=0.5.4", optional = true }
 tikv-jemalloc-sys = { version = "=0.5.4", optional = true, features = ["stats"] }
+# The memory audit (P-57): SQLite's own count of the heap it holds (the backend's databases), as
+# the store links it.
+libsqlite3-sys = { version = "=0.40.0", default-features = false }
 
 [features]
 # The memory audit's counting allocator (P-57): the live heap by the thread that allocated it, in

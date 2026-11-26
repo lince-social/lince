@@ -157,6 +157,9 @@ fn main() -> ExitCode {
     if utils::config::lince_data_dir().as_deref() != Some(config.cell_dir().as_path()) {
         return fail("the data directory override did not take");
     }
+    // The Stage's caches across runs (render's DR-74): its pipeline cache in the development data's
+    // `cache/`, set before any Stage starts; never under the user's home.
+    lince_stage::gpu::cache_file::set_cache_dir(config.data_dir.join("cache"));
     // The handbook's library keeps its catalogue in the development data directory (P-51).
     if let Err(e) = lesson::set_up_source(config.data_dir.join("content-library"), owner.as_deref()) {
         eprintln!("lince-next: no lessons in this run: {e}");

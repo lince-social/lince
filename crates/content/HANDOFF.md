@@ -244,6 +244,10 @@ files (2 ignored).
    nearest first); a test with the real Stage that a burst builds centre-first would pin it.
 5. The summary chunk's look; inline text boxes in the accessibility tree (`SetTextSelection`);
    the text tools; compositions on the template path (about 1.2× a built-in today).
+6. Queued by main on 26 November, not started: the drag-out side (`ShellRequest::DragOut`,
+   `UiEvent::DragOutEnded`; shell 41ce4c8f), and components opening the file picker
+   (`ShellRequest::FilePicker`, `UiEvent::FileGranted` / `FileRefused`; shell b0178abc) — a
+   granted file's source then goes to `DocStore::open_file` (C-92).
 
 ## Components
 

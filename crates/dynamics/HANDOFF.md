@@ -71,12 +71,14 @@ What round 5 changed (decisions D-49, D-50; figures: DECISIONS.md "Round 5 measu
   member since round 5): the H2 fixture's 64 static colliders exactly as the Stage sends them
   (`StaticSet::sync`; 298,394 mesh triangles: the models' finest level). Exploratory (machine
   busy, single runs): 500 cards never rest within 30 s, step p50 0.05 ms but p99 128 ms, max
-  205 ms; 2,000 cards (24 layers deep in a 1,600 × 1,200 room) 88.8 ms a step, p99 419. The
-  spikes match cards touching the models' finest meshes (a card over the 120,000-triangle
-  statue overlaps thousands of triangles); `--model-triangles N` sets the fixture's model
-  budget to compare. The fix belongs where the colliders are made: a coarse level for physics
-  (the World's detail chain halves down to n/8; the Stage's sender takes level 0) — proposed to
-  the coordinator.
+  205 ms; 2,000 cards (24 layers deep in a 1,600 × 1,200 room) 88.8 ms a step, p99 419. Not the
+  models: with `--model-triangles 3000` or `30000` (the fixture's budget; 300,000 by default)
+  500 cards still spike (p99 91–93 ms, max 128–130) and still do not all rest (95 % asleep at
+  7.8 s with 3,000). The suspect, unverified: the terrain — 25 tiles of 65 × 65 heights with
+  8-unit cells, so a card lying on a hill covers about 1,800 of a grid's triangles, each a
+  contact test (round 5's internal-edge fix makes each dearer). Next: `--diag` in this room
+  (which part restless cards are on, the step time by phase), then a coarser grid for physics
+  or a cheaper card-grid contact.
 - Confirmed on the product: the Program measured the relation view's layout at rest 1,879 ms
   after the drag (round 4's bench: 1.73 s).
 
@@ -277,8 +279,8 @@ per second) if it wants the drawn box to follow it.
   ignored on rapier): rapier undoes one body's sleep inside an awake island, so D-46's "join
   asleep" holds only on the planar engine; on rapier the world rests half a second later.
   Lone sleep's stand-ins (D-49) could serve flat rapier worlds too.
-- **Static meshes too dense for contacts** (the H2 room, above): the models' finest level costs
-  up to hundreds of ms a step once cards touch them; a coarse collision level is needed upstream.
+- **The H2 room's steps spike to 90–130 ms and its cards do not all rest** (above): not the
+  models' density (measured); the terrain's fine grids are the suspect, unverified.
 - **Big islands** (flat worlds on rapier only, since D-49): an island sleeps only when every body
   in it is still; one restless card keeps a pile awake. Spatial worlds sleep card by card.
 - **The first second of a big drop** (D-49): while 2,000 cards fall and land, every step costs as

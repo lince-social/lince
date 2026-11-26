@@ -113,15 +113,18 @@ pub(crate) struct Cards {
     /// Batches settling in Dynamics: their owner.
     batches: HashMap<BatchId, ItemId>,
     /// The cards a drag holds in Dynamics — the dragged one and the graph cards among its
-    /// companions (DS-62) — with the authority each had, and the newest targets not yet sent (at
-    /// most one Hold per card per Stage turn).
+    /// companions (DS-62), or a resized figure's (DS-69) — with the authority each had, and the
+    /// newest targets not yet sent (at most one Hold per card per Stage turn).
     held: HashMap<Row, Authority>,
     hold_targets: HashMap<Row, Pose>,
+    /// Held cards whose box a resize changed since the turn's end: their colliders follow once
+    /// per turn (DS-69).
+    resize_targets: Vec<Row>,
 }
 
 impl Default for Cards {
     fn default() -> Self {
-        Cards { owners: HashMap::new(), owner_of: HashMap::new(), bound: HashMap::new(), worlds: Vec::new(), next_area: FIRST_AREA, next_batch: 1, batches: HashMap::new(), held: HashMap::new(), hold_targets: HashMap::new() }
+        Cards { owners: HashMap::new(), owner_of: HashMap::new(), bound: HashMap::new(), worlds: Vec::new(), next_area: FIRST_AREA, next_batch: 1, batches: HashMap::new(), held: HashMap::new(), hold_targets: HashMap::new(), resize_targets: Vec::new() }
     }
 }
 
@@ -656,8 +659,18 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Sends the held cards' newest targets (the turn's end).
+    /// A held card's box changed size (a resize, DS-69): its collider follows at the turn's end.
+    pub(crate) fn hold_resized(&mut self, row: Row) {
+        if self.cards.held.contains_key(&row) && !self.cards.resize_targets.contains(&row) {
+            self.cards.resize_targets.push(row);
+        }
+    }
+
+    /// Sends the held cards' newest sizes and targets (the turn's end).
     pub(crate) fn flush_hold(&mut self) {
+        for row in std::mem::take(&mut self.cards.resize_targets) {
+            self.body_resized(row);
+        }
         if self.cards.hold_targets.is_empty() {
             return;
         }
@@ -735,6 +748,7 @@ impl<H: Host> Stage<H> {
                 }
                 self.cards.held.remove(&row);
                 self.cards.hold_targets.remove(&row);
+                self.cards.resize_targets.retain(|&r| r != row);
             }
             self.place_cards(owner);
         }

@@ -1524,6 +1524,9 @@ impl<H: Host> Stage<H> {
                 ContentRef::Native(item) => self.resize_item_quietly(item, size, c, now),
                 _ => self.resize_row(r, size, c),
             }
+            // A graph card among them is held: its newest pose and size (DS-69).
+            self.hold_moved(r);
+            self.hold_resized(r);
         }
     }
 
@@ -2060,6 +2063,8 @@ impl<H: Host> Stage<H> {
                     let tl = [p0[0] - size[0] as f64 * 0.5 * s, p0[1] - size[1] as f64 * 0.5 * s];
                     let c = [tl[0] + (shift[0] as f64 + new[0] as f64 * 0.5) * s, tl[1] + (shift[1] as f64 + new[1] as f64 * 0.5) * s];
                     self.resize_row(row, new, c);
+                    self.hold_moved(row);
+                    self.hold_resized(row);
                     // The rest of the figure is scaled with it (`05al` §6, DS-51).
                     if !self.seat.resizing.is_empty() {
                         let tl1 = [tl[0] + shift[0] as f64 * s, tl[1] + shift[1] as f64 * s];
@@ -2289,6 +2294,17 @@ impl<H: Host> Stage<H> {
                 // The rest of the selection, or its group, is resized as one figure (`05al` §6).
                 let pl = &self.shell.placements;
                 self.seat.resizing = self.companions(o, row).into_iter().map(|(r, v, c0)| (r, v, c0, [2.0 * pl.half_ext[r as usize][0], 2.0 * pl.half_ext[r as usize][1]])).collect();
+                // Its graph cards are held in Dynamics while it is resized, so the layout does not
+                // move them under the pointer; their colliders follow (DS-69).
+                if self.is_graph_body(row) {
+                    self.hold_body(row);
+                }
+                for k in 0..self.seat.resizing.len() {
+                    let r = self.seat.resizing[k].0;
+                    if self.is_graph_body(r) {
+                        self.hold_body(r);
+                    }
+                }
             }
             (Gesture::Select, _) => {
                 self.seat.grab = Grab::Select { view, start: hit.world(), row: pressed_row };
@@ -2369,6 +2385,12 @@ impl<H: Host> Stage<H> {
                 self.counters.gestures_ended += 1;
                 // Content hears the companions' sizes now, if it has not yet (DS-51).
                 self.flush_configures(true);
+                // Its held graph cards join the layout again, at their new sizes (DS-69).
+                self.release_body(row);
+                for k in 0..self.seat.resizing.len() {
+                    let r = self.seat.resizing[k].0;
+                    self.release_body(r);
+                }
                 // Saved: the figure as one batch and one undo group (`05al` §6).
                 let mut changed = Vec::new();
                 let figure = std::iter::once((row, [pos[0], pos[1]], size)).chain(std::mem::take(&mut self.seat.resizing).into_iter().map(|(r, _, c0, s0)| (r, c0, s0)));

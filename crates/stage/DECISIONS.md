@@ -2015,6 +2015,19 @@ differently from what it says; **interim** something that stands in until a late
     on the 3D background looks, cleared by each take, and pans nothing; a wheel step and a pinch to
     1.2 as +1 and −1 steps, nothing zoomed; a flat canvas pans and gives the controller nothing).
 
+- **DS-69 — A resized figure's graph cards are held in Dynamics while it is resized** (the rest of
+  DS-62; main's queue, round 8). As a move holds them (DS-62), a resize at an element's edge now
+  holds the resized card, if it is a graph card, and every graph card among its companions
+  (DS-51): kinematic, drawn where the Stage puts them, `Authority::Held`. Each turn sends their
+  newest poses (`Hold`) and, for those whose box changed, their sizes (`Resize`, coalesced:
+  `hold_resized`, at most one a card a turn), so the colliders push their neighbours at their new
+  sizes while the figure grows; at the release they join the layout again. Before, the layout
+  could move a resized graph card under the pointer, and its collider took the new size only at
+  the release.
+  - Test: `graph_null` (two selected graph cards, the first's right edge dragged 40 px in edit
+    mode: both held, both colliders' last width over 280, both released; the card 40 px wider and
+    its centre 20 px to the right).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

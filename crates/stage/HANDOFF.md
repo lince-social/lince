@@ -154,8 +154,8 @@ what is left, in order (main's round-8 queue first).
    main) for one, or measure on render's proof.
 3. ~~Camera input hooks for the 3D workstream~~ (done, DS-68): the next 3D agent writes the
    controller on `take_camera_input`; the Program binds the default keys.
-4. Graph companions: held during a move (DS-62); left: held during a resize, and resizing many
-   under rotated views.
+4. Graph companions: held during a move (DS-62) and a resize (DS-69); left: resizing many under
+   rotated views (a companion in a view rotated differently is scaled along its own axes).
 5. From DS-54/55, not built: each output's own history of workspaces (`05m` §2); moving an element
    to another workspace ("Move item to workspace N", a Stage gesture saved as `SetPlacement`); the
    strip's machinery (a canvas view of a rectangle of an output, put on and taken off) is what

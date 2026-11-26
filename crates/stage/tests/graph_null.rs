@@ -496,3 +496,95 @@ fn a_bodys_row_goes_back_once_dynamics_says_no_snapshot_names_it() {
     assert!(centre[0] > 0.0, "in the grid owner, not where the old body was: {centre:?}");
     stage.stop().expect("clean stop");
 }
+
+/// A selected figure of graph cards resized at one card's edge: every graph card in it is held in
+/// Dynamics while it is resized (the layout does not move them under the pointer), its collider
+/// follows the new size, and all join the layout again at the release (DS-69).
+#[test]
+fn a_resized_selection_holds_its_graph_cards_and_their_colliders_follow() {
+    use lince_wire::Mods;
+    let (mut stage, mut content, mut dynamics, owner) = start();
+    send(&mut content, 1, |t| {
+        t.shell.push(ShellRequest::Arrange { owner, arrangement: Arrangement::Graph(GraphLayout::default()) });
+        t.shell.push(ShellRequest::Spawn { owner, batch: 1, rows: vec![row(1), row(2)], mode: SpawnMode::AtSource });
+    });
+    let mut bodies = Vec::new();
+    commands(&mut dynamics, |c| {
+        if let DynCmd::AddBody { row, .. } = c {
+            bodies.push(*row);
+        }
+        bodies.len() == 2
+    });
+    let items = spawned(&mut content);
+    let map = |n: u32| std::sync::Arc::new(HitMap::new(vec![HitRegion::rect([0.0, 0.0, 280.0, 112.0], NodeRef(n), 1, hit_flags::DRAG, CursorShape::Default)]));
+    send(&mut content, 2, |t| {
+        t.items.push(ItemUpdate { item: items[0].1, hit: Some(map(1)), ..Default::default() });
+        t.items.push(ItemUpdate { item: items[1].1, hit: Some(map(2)), ..Default::default() });
+    });
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        stage.send(StageCtl::Redraw { output: 0 });
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::HitProbe { item: items[1].1, reply: tx });
+        let p = rx.recv_timeout(PATIENCE).expect("probe");
+        if !p.maps.is_empty() && p.flipped_turn.iter().all(|&t| t >= 2) {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the maps reached the screen");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    // Both selected by a live rectangle (device = world + (400, 240)).
+    let boxes: Vec<([f64; 2], [f32; 2])> = items.iter().map(|&(_, item)| item_box(&mut stage, item)).collect();
+    let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+    for (c, s) in &boxes {
+        for k in 0..2 {
+            lo[k] = lo[k].min(c[k] - f64::from(s[k]) * 0.5 - 10.0);
+            hi[k] = hi[k].max(c[k] + f64::from(s[k]) * 0.5 + 10.0);
+        }
+    }
+    let dev = |w: [f64; 2]| [w[0] + 400.0, w[1] + 240.0];
+    stage.send(StageCtl::Modifiers { mods: Mods(Mods::CTRL) });
+    stage.send(StageCtl::Pointer { output: 0, pos: dev(lo), kind: PointerCtl::Press { button: button::RIGHT } });
+    stage.send(StageCtl::Pointer { output: 0, pos: [(dev(lo)[0] + dev(hi)[0]) * 0.5, (dev(lo)[1] + dev(hi)[1]) * 0.5], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer { output: 0, pos: dev(hi), kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer { output: 0, pos: dev(hi), kind: PointerCtl::Release { button: button::RIGHT } });
+    stage.send(StageCtl::Modifiers { mods: Mods(0) });
+    let deadline = Instant::now() + PATIENCE;
+    let mut selected = Vec::new();
+    while selected.len() != 2 {
+        while let Some(e) = content.ui_rx.recv() {
+            if let UiEvent::Selection { items: s, .. } = e {
+                selected = s;
+            }
+        }
+        assert!(Instant::now() < deadline, "the rectangle selected both: {selected:?}");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    // In edit mode, the first card's right edge dragged 40 px right resizes the figure.
+    stage.send(StageCtl::EditMode { on: true });
+    while dynamics.cmd_rx.recv().is_some() {}
+    let (c0, s0) = boxes[0];
+    let at = [dev(c0)[0] + f64::from(s0[0]) * 0.5 - 4.0, dev(c0)[1]];
+    stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Press { button: button::LEFT } });
+    for k in 1..=4 {
+        stage.send(StageCtl::Pointer { output: 0, pos: [at[0] + 10.0 * f64::from(k), at[1]], kind: PointerCtl::Motion });
+    }
+    stage.send(StageCtl::Pointer { output: 0, pos: [at[0] + 40.0, at[1]], kind: PointerCtl::Release { button: button::LEFT } });
+    let mut released = Vec::new();
+    let cmds = commands(&mut dynamics, |c| {
+        if let DynCmd::Release { row } = c {
+            released.push(*row);
+        }
+        released.len() == 2
+    });
+    for &r in &bodies {
+        assert!(cmds.iter().any(|c| matches!(c, DynCmd::Hold { row, .. } if *row == r)), "row {r} held while resized: {cmds:?}");
+        let sizes: Vec<f64> = cmds.iter().filter_map(|c| if let DynCmd::Resize { row, size } = c { (*row == r).then_some(size[0]) } else { None }).collect();
+        assert!(sizes.last().is_some_and(|&w| w > 280.0), "row {r}'s collider follows its new width: {sizes:?}");
+        assert!(released.contains(&r), "row {r} released");
+    }
+    // The held cards were drawn where the Stage put them: the resized card grew 40 px to the right.
+    let (c, s) = item_box(&mut stage, items[0].1);
+    assert_eq!((s[0], c[0]), (s0[0] + 40.0, c0[0] + 20.0));
+    stage.stop().expect("clean stop");
+}

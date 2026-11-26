@@ -230,6 +230,12 @@ pub enum Event {
     ClientUnresponsive { client: ClientId },
     /// A program reported unresponsive answered after all.
     ClientResponsive { client: ClientId },
+    /// An X11 window's program did not answer a ping (`_NET_WM_PING`) in time. X11 programs share
+    /// Xwayland's client, so the window is named; end the program with the pid from
+    /// [`crate::Compositor::x11_pid`].
+    WindowUnresponsive { window: SurfaceId },
+    /// An X11 window reported unresponsive answered after all.
+    WindowResponsive { window: SurfaceId },
 
     // ── Xwayland ──────────────────────────────────────────────────────────────────────────────
     /// Xwayland is running: X11 programs can be started with `DISPLAY=:{display}`. Their windows

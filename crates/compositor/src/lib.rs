@@ -297,17 +297,25 @@ impl Compositor {
         self.state.tablet_tool_proximity_out(tool, time_ms);
     }
 
-    /// Pings the program owning a window (`xdg_wm_base.ping`); false when it cannot be pinged
-    /// (not an xdg window, or a ping is already pending). See [`Self::check_pings`].
+    /// Pings the program owning a window (`xdg_wm_base.ping`, or `_NET_WM_PING` for an X11
+    /// window); false when it cannot be pinged (neither, or an X11 window that does not take part
+    /// in the protocol). See [`Self::check_pings`].
     pub fn ping(&mut self, window: SurfaceId) -> bool {
         self.state.ping(window)
     }
 
     /// Reports, once each, programs that have not answered a ping within `timeout`
-    /// ([`Event::ClientUnresponsive`]); a late answer gives [`Event::ClientResponsive`]. The
+    /// ([`Event::ClientUnresponsive`], for X11 windows [`Event::WindowUnresponsive`]); a late
+    /// answer gives [`Event::ClientResponsive`] / [`Event::WindowResponsive`]. The
     /// Stage owns the clock: it pings (say, every second while a program has input) and checks.
     pub fn check_pings(&mut self, timeout: std::time::Duration) {
         self.state.check_pings(timeout);
+    }
+
+    /// The process of an X11 window's program (`_NET_WM_PID`), when it said: Xwayland's client
+    /// is every X11 program's, so one that stopped answering is ended by its pid.
+    pub fn x11_pid(&self, window: SurfaceId) -> Option<u32> {
+        self.state.x11_pid(window)
     }
 
     /// Disconnects a client.

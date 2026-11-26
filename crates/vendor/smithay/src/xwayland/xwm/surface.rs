@@ -106,6 +106,8 @@ pub(super) type Protocols = Vec<WMProtocol>;
 pub(super) enum WMProtocol {
     TakeFocus,
     DeleteWindow,
+    // lince: `_NET_WM_PING`, for telling a program that stopped answering.
+    Ping,
 }
 
 /// https://x.org/releases/X11R7.6/doc/xorg-docs/specs/ICCCM/icccm.html#input_focus
@@ -815,6 +817,7 @@ impl X11Surface {
             .filter_map(|atom| match atom {
                 x if x == self.atoms.WM_TAKE_FOCUS => Some(WMProtocol::TakeFocus),
                 x if x == self.atoms.WM_DELETE_WINDOW => Some(WMProtocol::DeleteWindow),
+                x if x == self.atoms._NET_WM_PING => Some(WMProtocol::Ping),
                 _ => None,
             })
             .collect::<Vec<_>>();
@@ -929,6 +932,26 @@ impl X11Surface {
     /// Retrieve user_data associated with this X11 window
     pub fn user_data(&self) -> &UserDataMap {
         &self.user_data
+    }
+
+    /// lince: Pings the window's program (`_NET_WM_PING`, EWMH): its answer comes back as
+    /// [`super::XwmHandler::pong`] with the same `timestamp`. Returns `false` when the window does
+    /// not take part in the protocol (nothing is sent).
+    pub fn ping(&self, timestamp: u32) -> Result<bool, ConnectionError> {
+        let conn = self.conn.upgrade().ok_or(ConnectionError::UnknownError)?;
+        let state = self.state.lock().unwrap();
+        if !state.protocols.contains(&WMProtocol::Ping) {
+            return Ok(false);
+        }
+        let event = ClientMessageEvent::new(
+            32,
+            self.window,
+            self.atoms.WM_PROTOCOLS,
+            [self.atoms._NET_WM_PING, timestamp, self.window, 0, 0],
+        );
+        conn.send_event(false, self.window, EventMask::NO_EVENT, event)?;
+        conn.flush()?;
+        Ok(true)
     }
 
     /// Send a close request to this window.

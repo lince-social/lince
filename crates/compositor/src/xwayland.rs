@@ -224,10 +224,29 @@ impl State {
     /// An X11 window leaves the canvas: unmapped on the X side, destroyed, or its surface went
     /// away (Xwayland makes a new surface each time a window is mapped). It ends like a Wayland
     /// window, and a later map announces it afresh with its new surface.
+    /// Pings an X11 window's program (`_NET_WM_PING`); false when the window does not take part
+    /// in the protocol. One ping is timed per window until it is answered.
+    pub(crate) fn x11_ping(&mut self, id: SurfaceId) -> bool {
+        let Some(rec) = self.x11_by_surface.get(&id).and_then(|w| self.x11.get(w)) else { return false };
+        let t = rustix::time::clock_gettime(rustix::time::ClockId::Monotonic);
+        let stamp = (t.tv_sec as u64 * 1000 + t.tv_nsec as u64 / 1_000_000) as u32;
+        if !matches!(rec.window.ping(stamp), Ok(true)) {
+            return false;
+        }
+        self.x11_pings.entry(id).or_insert((std::time::Instant::now(), false));
+        true
+    }
+
+    /// The program of an X11 window, from `_NET_WM_PID` (to end one that stopped answering).
+    pub(crate) fn x11_pid(&self, id: SurfaceId) -> Option<u32> {
+        self.x11_by_surface.get(&id).and_then(|w| self.x11.get(w)).and_then(|r| r.window.pid())
+    }
+
     fn x11_withdraw(&mut self, wid: u32) {
         let Some(rec) = self.x11.get_mut(&wid) else { return };
         let announced = std::mem::replace(&mut rec.announced, false);
         let Some(id) = rec.surface.take() else { return };
+        self.x11_pings.remove(&id);
         let override_redirect = rec.window.is_override_redirect();
         self.x11_by_surface.remove(&id);
         if !announced {
@@ -331,6 +350,13 @@ impl XwmHandler for State {
             rec.granted = false;
         }
         self.x11_withdraw(wid);
+    }
+
+    fn pong(&mut self, _xwm: XwmId, window: X11Surface, _timestamp: u32) {
+        let Some(id) = self.x11.get(&window.window_id()).and_then(|r| r.surface) else { return };
+        if let Some((_, true)) = self.x11_pings.remove(&id) {
+            self.emit(Event::WindowResponsive { window: id });
+        }
     }
 
     fn destroyed_window(&mut self, _xwm: XwmId, window: X11Surface) {

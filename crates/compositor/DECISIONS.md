@@ -230,7 +230,10 @@ something that stands in until a later round.
   sends `xdg_wm_base.ping` to the window's program (one pending at a time); `check_pings(timeout)`
   reports programs that have not answered as `ClientUnresponsive`, once; a late answer gives
   `ClientResponsive`. No timer lives here: the Stage pings, say, every second while a program has
-  input, shows "not responding" and offers `kill_client`. X11 programs are not pinged yet.
+  input, shows "not responding" and offers `kill_client`. X11 programs (round 4): `ping` sends
+  `_NET_WM_PING` to a window that lists it in `WM_PROTOCOLS` (V-01 item 4); they all share
+  Xwayland's client, so they are reported by window (`WindowUnresponsive`, `WindowResponsive`)
+  and ended by the pid of their `_NET_WM_PID` (`x11_pid`), not by `kill_client`.
 
 ## Input
 
@@ -451,6 +454,9 @@ something that stands in until a later round.
      for two more. Now only when debug logging is on. The window manager's other synchronous
      requests (property reads when a window maps or changes a property, a selection target's
      name) remain Smithay's: a blocked Xwayland would stall the Stage there (open issue, HANDOFF §6).
+  4. `xwayland/xwm/{surface,mod}.rs` (round 4): `_NET_WM_PING` — `WMProtocol::Ping` read from
+     `WM_PROTOCOLS`, `X11Surface::ping(timestamp)`, and the answer (sent back to the root window,
+     naming the client window) as `XwmHandler::pong`, a new method with an empty default.
 
 ## Tests and demo
 

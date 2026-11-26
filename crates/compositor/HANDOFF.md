@@ -117,7 +117,7 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
 - Windows: `configure_toplevel` (answers `ToplevelNeedsConfigure`), `close_toplevel`,
   `set_popup_constraint`, `dismiss_popup`, `window_tree`, `window_root` (a surface's window),
   `surface_under`, `set_surface_outputs`, `set_surface_scale` (subsurfaces and open popups too),
-  `ping`/`check_pings`/`kill_client`.
+  `ping`/`check_pings`/`kill_client` (X11: `WindowUnresponsive`, `x11_pid`).
 - Buffers and presentation: `Event::Commit` (`SurfaceCommit`: buffer, damage, sync points,
   timing, geometry), `release_buffer`, `frame_done`, `presented`, `discarded`,
   `set_dmabuf_feedback`, `set_surface_dmabuf_feedback`.
@@ -171,9 +171,9 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
 - `bench_commits`' "among 30 other windows" stays ~4 µs above the window alone (§7).
 - Later: the Stage's side of native drags into programs (X-09: which drags carry data, the drag
   mode when one reaches a program window), X11 drag-and-drop (Smithay's window manager has no
-  XDND) and ping (`_NET_WM_PING`: a small Smithay patch, prepared but not applied), cursor capture
-  sessions, tablet pads (Smithay 0.7 has none); a `fast` lince-next for gate figures (the Program
-  builds it).
+  XDND), cursor capture sessions, tablet pads (Smithay 0.7 has none); in the glue, pinging
+  windows with input and showing "not responding" (the Stage's clock); a `fast` lince-next for
+  gate figures (the Program builds it).
 
 ## 7. Progress
 
@@ -210,6 +210,10 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   `native_content_dragged_back_to_the_canvas`. The Stage's side is shell's and Content's.
 - **No synchronous X round trips for log lines** (V-01 item 3): every X11 client message asked
   the X server for its atom's name on the Stage thread, only for a debug line.
+- **X11 programs are pinged** (W-09, V-01 item 4, from the later items): `_NET_WM_PING` through
+  a small Smithay patch; reported by window (`WindowUnresponsive`/`WindowResponsive`, X11 programs
+  share Xwayland's client), `x11_pid` to end one. Test `x11_programs_are_pinged` (a real X11
+  program that answers, then stops, then answers late).
 
 ### Round 3 (25 November)
 

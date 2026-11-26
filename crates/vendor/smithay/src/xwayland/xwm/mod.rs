@@ -412,6 +412,9 @@ pub trait XwmHandler {
 
     /// WM has lost connection to X server
     fn disconnected(&mut self, _xwm: XwmId) {}
+
+    /// lince: A window's program answered a ping ([`X11Surface::ping`]) with `timestamp`.
+    fn pong(&mut self, _xwm: XwmId, _window: X11Surface, _timestamp: u32) {}
 }
 
 /// The runtime state of an reparenting XWayland window manager.
@@ -2359,6 +2362,15 @@ where
                             3 => state.minimize_request(xwm_id, surface),
                             _ => {}
                         }
+                    }
+                }
+                // lince: the answer to `_NET_WM_PING` comes back to the root window, naming the
+                // client window in its third field (EWMH).
+                x if x == xwm.atoms.WM_PROTOCOLS && msg.data.as_data32()[0] == xwm.atoms._NET_WM_PING => {
+                    let data = msg.data.as_data32();
+                    if let Some(surface) = xwm.windows.iter().find(|w| w.window_id() == data[2]).cloned() {
+                        drop(_guard);
+                        state.pong(xwm_id, surface, data[1]);
                     }
                 }
                 x if x == xwm.atoms._NET_WM_STATE => {

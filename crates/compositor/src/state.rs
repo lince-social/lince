@@ -208,6 +208,9 @@ pub(crate) struct State {
     pub surface_feedback: HashMap<SurfaceId, smithay::wayland::dmabuf::DmabufFeedback>,
     /// Pings sent and not answered: when, and whether the client was reported unresponsive.
     pub pings: HashMap<ClientId, (std::time::Instant, bool)>,
+    /// X11 windows pinged (`_NET_WM_PING`) and not answered: when, and whether reported. X11
+    /// programs share Xwayland's client, so they are told apart by window.
+    pub x11_pings: HashMap<SurfaceId, (std::time::Instant, bool)>,
     pub popup_grab: Option<PopupGrab>,
     pub lock: LockState,
 
@@ -403,6 +406,7 @@ impl State {
             popup_constraints: HashMap::new(),
             surface_feedback: HashMap::new(),
             pings: HashMap::new(),
+            x11_pings: HashMap::new(),
             popup_grab: None,
             lock: LockState::Unlocked,
             keyboard_target: None,

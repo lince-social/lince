@@ -435,7 +435,7 @@ impl State {
     /// Pings the program owning a window; false when it cannot be pinged (not an xdg window, or
     /// a ping is pending).
     pub(crate) fn ping(&mut self, id: SurfaceId) -> bool {
-        let Some(rec) = self.toplevels.get(&id) else { return false };
+        let Some(rec) = self.toplevels.get(&id) else { return self.x11_ping(id) };
         let Some(client) = self.surfaces.get(&id).map(|r| r.client) else { return false };
         let shell = rec.toplevel.client();
         let _ = shell.with_data(|d| d.insert_if_missing(|| PingClient(client)));
@@ -455,6 +455,13 @@ impl State {
                 p.1 = true;
             }
             self.emit(Event::ClientUnresponsive { client });
+        }
+        let late: Vec<SurfaceId> = self.x11_pings.iter().filter(|(_, (t, reported))| !reported && now.duration_since(*t) >= timeout).map(|(w, _)| *w).collect();
+        for window in late {
+            if let Some(p) = self.x11_pings.get_mut(&window) {
+                p.1 = true;
+            }
+            self.emit(Event::WindowUnresponsive { window });
         }
     }
 }

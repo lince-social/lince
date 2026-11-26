@@ -27,4 +27,6 @@ export CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-0}"
 export RUSTC_WORKSPACE_WRAPPER=$root/.agents/reports/interface-architecture/tools/lince-rustc-wrapper.sh
 # The shared build guard (07-workstreams.md §4): it waits while the measuring lock is another
 # workstream's, then for 60 s of its absence, and execs cargo.
-exec "$root/.agents/reports/interface-architecture/tools/cargo-guarded.sh" program "$sub" -p lince-next "${opt[@]}" "$@"
+# PKG names another package built with the same settings (its tests share the frame path's
+# artifacts), for example PKG=lince-stage for the Stage's tests.
+exec "$root/.agents/reports/interface-architecture/tools/cargo-guarded.sh" program "$sub" -p "${PKG:-lince-next}" "${opt[@]}" "$@"

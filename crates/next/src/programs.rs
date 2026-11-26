@@ -100,6 +100,8 @@ pub struct ProgramStats {
     pub capture_frames: u64,
     pub captures_done: u64,
     pub captures_failed: u64,
+    /// Requests to enter or leave fullscreen.
+    pub fullscreen_requests: u64,
 }
 
 impl ProgramStats {
@@ -113,6 +115,7 @@ impl ProgramStats {
             "drags": self.drags, "drops": self.drops, "drop_bytes": self.drop_bytes, "drops_truncated": self.drops_truncated,
             "capture_sessions": self.capture_sessions, "captures_refused": self.captures_refused, "capture_frames": self.capture_frames,
             "captures_done": self.captures_done, "captures_failed": self.captures_failed,
+            "fullscreen_requests": self.fullscreen_requests,
         })
     }
 }
@@ -126,7 +129,13 @@ struct Window {
     geometry: Option<comp::Rect>,
     /// Every visible surface, as the Compositor last reported.
     entries: Vec<comp::WindowSurface>,
+    /// The output's size (logical px) while the program is fullscreen.
+    fullscreen: Option<[i32; 2]>,
 }
+
+/// The layer of a fullscreen window: above the canvas and the pinned controls, below the edit
+/// panel, menus, dialogs and the tutorial (`05m` §10).
+const FULLSCREEN_LAYER: u8 = lince_wire::screen::layer::CORNER + 1;
 
 /// The Compositor as the Stage's extension.
 pub struct Programs {
@@ -427,6 +436,37 @@ impl Programs {
         }
     }
 
+    /// A program asked to be fullscreen, or to leave it (`xdg_toplevel.set_fullscreen`): its window
+    /// fills the output in [`FULLSCREEN_LAYER`], configured at the output's size; leaving, it goes
+    /// back to the canvas where it shows, at its own size. Not saved: fullscreen is the program's
+    /// state, asked again when it starts.
+    fn fullscreen<H: Host>(&mut self, stage: &mut Stage<H>, surface: SurfaceId, on: bool) {
+        let output = stage.output_descs().first().map(|o| {
+            let s = o.scale.max(1e-3);
+            [(o.width as f32 / s).round() as i32, (o.height as f32 / s).round() as i32]
+        });
+        let Some(w) = self.windows.get_mut(&surface) else {
+            return;
+        };
+        w.fullscreen = if on { output } else { None };
+        let size = w.fullscreen.unwrap_or([w.place.1[0].round() as i32, w.place.1[1].round() as i32]);
+        let cfg = comp::ToplevelConfigure { size: Some(size), states: comp::ToplevelStates { activated: true, fullscreen: w.fullscreen.is_some(), ..Default::default() }, ..Default::default() };
+        let _ = self.comp.configure_toplevel(surface, &cfg);
+        self.stats.fullscreen_requests += 1;
+        if let Some(id) = w.stage
+            && let Some(row) = stage.window_row(id)
+        {
+            if w.fullscreen.is_some() {
+                stage.fill_row(row, Some(lince_wire::screen::CoverRect::Output));
+                stage.set_window_layer(id, FULLSCREEN_LAYER);
+            } else {
+                stage.fill_row(row, None);
+                stage.set_window_pin(id, None);
+                stage.set_window_layer(id, 0);
+            }
+        }
+    }
+
     fn event<H: Host>(&mut self, stage: &mut Stage<H>, ev: Event) {
         match ev {
             Event::Commit(group) => {
@@ -451,11 +491,12 @@ impl Programs {
                         self.places.take(app_id.as_deref())
                     }
                 };
-                let size = [place.1[0].round() as i32, place.1[1].round() as i32];
+                let fullscreen = self.windows.get(&surface).and_then(|w| w.fullscreen);
+                let size = fullscreen.unwrap_or([place.1[0].round() as i32, place.1[1].round() as i32]);
                 self.comp.set_surface_outputs(surface, &self.outputs);
-                let cfg = comp::ToplevelConfigure { size: Some(size), states: comp::ToplevelStates { activated: true, ..Default::default() }, ..Default::default() };
+                let cfg = comp::ToplevelConfigure { size: Some(size), states: comp::ToplevelStates { activated: true, fullscreen: fullscreen.is_some(), ..Default::default() }, ..Default::default() };
                 let _ = self.comp.configure_toplevel(surface, &cfg);
-                self.windows.entry(surface).or_insert(Window { stage: None, place, geometry: None, entries: Vec::new() });
+                self.windows.entry(surface).or_insert(Window { stage: None, place, geometry: None, entries: Vec::new(), fullscreen: None });
             }
             Event::Mapped { surface, role: comp::Role::Toplevel } => {
                 let entries = self.comp.window_tree(surface);
@@ -486,6 +527,7 @@ impl Programs {
                     stage.unmap_window(id);
                 }
             }
+            Event::FullscreenRequested { surface, fullscreen, .. } => self.fullscreen(stage, surface, fullscreen),
             Event::SurfaceDestroyed { surface } => stage.destroy_surface(surface.0),
             Event::BufferDestroyed { buffer } => {
                 self.refused.remove(&buffer.0);

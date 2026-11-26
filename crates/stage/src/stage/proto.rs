@@ -109,6 +109,12 @@ pub enum StageCtl {
     World(crate::stage::spatial::WorldCtl),
     /// A program's drag started or ended (`Stage::set_program_drag`).
     ProgramDrag { on: bool },
+    /// The program under a drag of native content would take it so (`Stage::canvas_drag_target`),
+    /// as the glue reports the Compositor's `CanvasDragTarget`.
+    CanvasDragTarget { action: Option<lince_wire::DropAction> },
+    /// The program a drag of native content was released over finished with it
+    /// (`Stage::canvas_drag_finished`), as the glue reports `CanvasDragFinished`.
+    CanvasDragFinished { action: Option<lince_wire::DropAction> },
     /// An input-method event for the focused native field.
     Ime { ev: ImeEvent, t_dev: Ns },
     /// An item's box changes size (a resize handle, an arrangement): a new size serial and a

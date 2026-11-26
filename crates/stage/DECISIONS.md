@@ -1905,6 +1905,36 @@ differently from what it says; **interim** something that stands in until a late
     `frames_null` (load 10.2–13.8), `input_null` (14.6–19.1), `workspaces_null` (18.4–19.8), the
     camera unit tests (9.2–10.2) and the watchdog's (10.4–10.9).
 
+- **DS-65 — Over a program, a drag of native content shows the program's answer; a drop on a
+  program ends when the program finishes** (main's design for the Compositor, round 8; refines
+  DS-43). `Stage::canvas_drag_target(Option<DropAction>)`,
+  `Stage::canvas_drag_finished(Option<DropAction>)`; `lince_wire::DropAction { Copy, Move }`;
+  `UiEvent::DragOutFinished { item, action }`.
+  - **The cursor.** While the drag is over a program window, the cursor shows the program's answer
+    (the Compositor's `CanvasDragTarget`, through the glue): a copy keeps the grabbing hand (the
+    cursor shapes have no copy cursor), a move shows the move cursor, a refusal or no matching type
+    the not-allowed one. Onto another window, or off every window, it is the grabbing hand until
+    the next answer. One comparison per event, nothing per frame; a host with a cursor plane shows
+    a change with a commit.
+  - **The end.** A release over a program window no longer ends the drag for Content. The Stage
+    keeps the item (`seat.canvas_drop`) and Content hears `DragOutFinished { item, action }` when
+    the program finishes (`CanvasDragFinished`): `Some(Move)` — it took the content away, and
+    Content removes what moved; `Some(Copy)` — it kept a copy; `None` — it gave up, or the source
+    went. Before, Content heard `DragOutEnded { dropped: None }` at the release, before the program
+    had the data, so a moved card never left. A cancel, the glue refusing the drag and a drop on
+    the canvas end with `DragOutEnded` as before, so each `DragOut` ends with exactly one of the
+    two. One drop at a time: a release over a program gives up on a drop still waiting
+    (`DragOutFinished { action: None }`).
+  - **Reading:** `DropAction` has no "ask": a program's ask resolves to a copy or a move before it
+    finishes, and one never resolved is `None`.
+  - Tests: `elements_null` (over the canvas the grabbing hand; onto the window grabbing until the
+    program answers; refused: not allowed; a move: the move cursor; off the window and back; released
+    there: the arrow, and nothing for Content until the program finishes; a late answer changes
+    nothing; finished as a move: `DragOutFinished` once; the drop test finishing with a copy).
+  - **For the Compositor:** the glue calls `canvas_drag_target` on `CanvasDragTarget` and
+    `canvas_drag_finished` on `CanvasDragFinished`; the test in `next/src/programs.rs` that waits
+    for `DragOutEnded { item, None }` after a drop on a program waits for `DragOutFinished` now.
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

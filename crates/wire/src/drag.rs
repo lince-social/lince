@@ -36,6 +36,17 @@ pub struct DragActions {
     pub move_: bool,
 }
 
+/// What the program under a drag of native content would do with it, or did (the Compositor's
+/// `CanvasDragTarget` and `CanvasDragFinished`, through the glue's `Stage::canvas_drag_target` and
+/// `Stage::canvas_drag_finished`; stage DS-65). A program's "ask" resolves to one of the two
+/// before it finishes; a refusal, or a drop no type matched, is `None` where this is optional.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum DropAction {
+    Copy,
+    /// The program took the content away: Content removes what moved, as at a move's end.
+    Move,
+}
+
 /// Where a drag that left no program ended: on the canvas or an element of it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DropAt {

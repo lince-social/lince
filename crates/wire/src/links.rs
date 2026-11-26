@@ -96,8 +96,9 @@ pub fn channels() -> std::io::Result<(StageEnds, ContentEnds, DynamicsEnds)> {
 }
 
 /// What Content needs from the Stage's GPU layer to write GPU memory: its first arena block and
-/// its parts of the append-only tables (style ids from `slots::STAGE_STYLES` up; all font
-/// instances and glyph slots). Made by the Stage at start-up; moved to Content's thread.
+/// its parts of the append-only tables (style ids from `slots::STAGE_STYLES` up; 248 of the 256
+/// font instances and the first 16,384 glyph slots — the Stage keeps the rest for the titles it
+/// draws itself, render's DR-63). Made by the Stage at start-up; moved to Content's thread.
 #[derive(Debug)]
 pub struct ContentGrants {
     pub block_index: u16,

@@ -239,10 +239,16 @@ pub enum UiEvent {
     FileGranted { item: ItemId, grants: Vec<crate::files::FileGrant> },
     /// What the user chose for component `item` could not be granted (unreadable, not a file).
     FileRefused { item: ItemId, reason: Box<str> },
-    /// The drag of `item`'s content (`ShellRequest::DragOut`) ended: over a program (`None`: the
-    /// program took it or refused it; or the drag was cancelled), or on the canvas (`Some`: where,
-    /// and the element there, for a native drop) (stage DS-43).
+    /// The drag of `item`'s content (`ShellRequest::DragOut`) ended without a program taking it:
+    /// cancelled, or the glue could not start it (`None`), or on the canvas (`Some`: where, and the
+    /// element there, for a native drop) (stage DS-43). A release over a program window ends with
+    /// [`UiEvent::DragOutFinished`] instead.
     DragOutEnded { item: ItemId, dropped: Option<crate::drag::DropAt> },
+    /// The drag of `item`'s content was released over a program window, and the program finished
+    /// with it: `Some(Move)` — it took the content away, so Content removes what moved, as at a
+    /// move's end; `Some(Copy)` — it kept a copy; `None` — it gave up, or the source went (stage
+    /// DS-65). Each `DragOut` ends with exactly one of this and `DragOutEnded`.
+    DragOutFinished { item: ItemId, action: Option<crate::drag::DropAction> },
 }
 
 /// Where a value drag is (`UiEvent::Value`).

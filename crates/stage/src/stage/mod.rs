@@ -1530,6 +1530,8 @@ impl<H: Host> Stage<H> {
                 StageCtl::Workspaces(ctl) => self.on_workspaces_ctl(ctl),
                 StageCtl::World(ctl) => self.on_world_ctl(ctl),
                 StageCtl::ProgramDrag { on } => self.set_program_drag(on),
+                StageCtl::CanvasDragTarget { action } => self.canvas_drag_target(action),
+                StageCtl::CanvasDragFinished { action } => self.canvas_drag_finished(action),
                 StageCtl::Ime { ev, t_dev } => self.route_ime(ev, t_dev),
                 StageCtl::Resize { item, size } => self.resize_item(item, size),
                 StageCtl::Surface(op) => self.on_surface_ctl(op),

@@ -580,6 +580,106 @@ fn a_pinned_box_stays_inside_the_usable_rectangle_and_content_hears_the_size_it_
 }
 
 #[test]
+fn a_drag_over_a_program_shows_its_answer_and_content_hears_the_move_it_finished() {
+    use lince_stage::host::{CursorImage, CursorUpdate};
+    use lince_stage::stage::proto::SurfaceCtl;
+    use lince_stage::surfaces::TreeSurface;
+    use lince_wire::{DragActions, DragBytes, DragData, DropAction};
+    // Each shape the drag shows has its own image, told apart by its size.
+    let image = |w: u32| CursorImage { width: w, height: w, hotspot: [1, 1], argb: Arc::from(vec![0xFF00_0000u32; (w * w) as usize]) };
+    let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
+    std::mem::forget(dynamics);
+    let (mut stage, _grants, card) = spawn_null(NullStageConfig::default(), ends, move |s| {
+        let canvas = s.add_workspace();
+        let v = s.add_view(0, canvas);
+        s.set_camera(v, [0.0, 0.0], 1.0);
+        for (shape, w) in [(CursorShape::Default, 24), (CursorShape::Grabbing, 20), (CursorShape::Move, 22), (CursorShape::NotAllowed, 26)] {
+            s.set_cursor_image(shape, Some(image(w)));
+        }
+        s.add_item(canvas, Pose::flat(0.0, 0.0), [100.0, 50.0, 0.0], 0xFF20_2020, Authority::Authored).expect("card")
+    })
+    .expect("stage");
+    send(&mut content, 1, |t| t.items.push(ItemUpdate { item: card, hit: Some(Arc::new(HitMap::new(vec![HitRegion::rect([0.0, 0.0, 200.0, 100.0], NodeRef(1), 1, hit_flags::CLICK, CursorShape::Default)]))), ..Default::default() }));
+    // A program window at device 550–750 × 40–140.
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::Surface(SurfaceCtl::MapWindow { workspace: 0, pose: Pose::flat(250.0, -150.0), size: [200.0, 100.0], tree: vec![TreeSurface { surface: 1, offset: [0.0, 0.0], size: [200.0, 100.0] }], reply: tx }));
+    rx.recv_timeout(PATIENCE).expect("reply").expect("a window");
+    wait("the card's map reached the screen", || {
+        stage.send(StageCtl::Redraw { output: 0 });
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::HitProbe { item: card, reply: tx });
+        let p = rx.recv_timeout(PATIENCE).expect("probe");
+        !p.maps.is_empty() && p.flipped_turn.iter().all(|&t| t >= 1)
+    });
+    // What the pointer shows now: the image's size when its shape changed, 0 when only it moved.
+    let cursor = |stage: &mut StageHandle| {
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::Cursor { output: 0, reply: tx });
+        match rx.recv_timeout(PATIENCE).expect("cursor") {
+            CursorUpdate::Image { width, .. } => width,
+            _ => 0,
+        }
+    };
+    let motion = |stage: &mut StageHandle, pos: [f64; 2]| stage.send(StageCtl::Pointer { output: 0, pos, kind: PointerCtl::Motion });
+    // The press on the card becomes a drag of its content (a move allowed).
+    stage.send(StageCtl::Pointer { output: 0, pos: [320.0, 200.0], kind: PointerCtl::Press { button: button::LEFT } });
+    wait("the press reached Content", || {
+        let mut got = false;
+        while let Some(e) = content.ui_rx.recv() {
+            got |= matches!(e, UiEvent::Pointer { item, kind: PointerKind::Press { .. }, .. } if item == card);
+        }
+        got
+    });
+    let offer = vec![DragData { mime: "text/plain;charset=utf-8".into(), data: DragBytes::Bytes(Arc::from(&b"Buy milk"[..])) }];
+    send(&mut content, 2, |t| t.shell.push(ShellRequest::DragOut { item: card, node: NodeRef(1), offer, actions: DragActions { copy: true, move_: true } }));
+    wait("applied", || stage.status.txns.load(std::sync::atomic::Ordering::Relaxed) >= 2);
+    motion(&mut stage, [330.0, 210.0]);
+    assert_eq!(cursor(&mut stage), 20, "over the canvas: the grabbing hand");
+    // Onto the window: grabbing until the program answers; it refuses, then would take a move.
+    motion(&mut stage, [600.0, 80.0]);
+    assert_eq!(cursor(&mut stage), 0, "no answer yet: still the grabbing hand");
+    stage.send(StageCtl::CanvasDragTarget { action: None });
+    assert_eq!(cursor(&mut stage), 26, "refused: not allowed");
+    stage.send(StageCtl::CanvasDragTarget { action: Some(DropAction::Move) });
+    assert_eq!(cursor(&mut stage), 22, "a move");
+    // Off the window the canvas's grabbing hand; back on it, grabbing until it answers again.
+    motion(&mut stage, [400.0, 300.0]);
+    assert_eq!(cursor(&mut stage), 20);
+    motion(&mut stage, [610.0, 90.0]);
+    assert_eq!(cursor(&mut stage), 0);
+    stage.send(StageCtl::CanvasDragTarget { action: Some(DropAction::Move) });
+    assert_eq!(cursor(&mut stage), 22);
+    // Released there: the arrow again, and Content hears nothing until the program finishes.
+    stage.send(StageCtl::Pointer { output: 0, pos: [610.0, 90.0], kind: PointerCtl::Release { button: button::LEFT } });
+    assert_eq!(cursor(&mut stage), 24, "the drag is over");
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::HitProbe { item: 0, reply: tx });
+    rx.recv_timeout(PATIENCE).expect("the Stage answers");
+    let mut early = Vec::new();
+    while let Some(e) = content.ui_rx.recv() {
+        early.push(e);
+    }
+    assert!(!early.iter().any(|e| matches!(e, UiEvent::DragOutEnded { .. } | UiEvent::DragOutFinished { .. })), "{early:?}");
+    // An answer after the drag changes nothing.
+    stage.send(StageCtl::CanvasDragTarget { action: None });
+    assert_eq!(cursor(&mut stage), 0);
+    // The program took it away: Content hears the move, once.
+    stage.send(StageCtl::CanvasDragFinished { action: Some(DropAction::Move) });
+    stage.send(StageCtl::CanvasDragFinished { action: None });
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::HitProbe { item: 0, reply: tx });
+    rx.recv_timeout(PATIENCE).expect("the Stage answers");
+    let mut finished = Vec::new();
+    while let Some(e) = content.ui_rx.recv() {
+        if let UiEvent::DragOutFinished { item, action } = e {
+            finished.push((item, action));
+        }
+    }
+    assert_eq!(finished, [(card, Some(DropAction::Move))]);
+    stage.stop().expect("clean stop");
+}
+
+#[test]
 fn content_dragged_out_onto_a_program_window_is_the_programs_drop_and_a_refused_drag_ends_at_once() {
     use lince_stage::stage::ProgramEv;
     use lince_stage::stage::proto::SurfaceCtl;
@@ -620,7 +720,7 @@ fn content_dragged_out_onto_a_program_window_is_the_programs_drop_and_a_refused_
         end.expect("ended")
     };
     // Dragged onto the window and released there: the program's drop, at its own point; Content
-    // hears that it ended off the canvas.
+    // hears nothing until the program finishes with it (DS-65).
     drag_out(&mut stage, &mut content);
     stage.send(StageCtl::Pointer { output: 0, pos: [600.0, 80.0], kind: PointerCtl::Motion });
     stage.send(StageCtl::Pointer { output: 0, pos: [650.0, 90.0], kind: PointerCtl::Release { button: button::LEFT } });
@@ -635,7 +735,26 @@ fn content_dragged_out_onto_a_program_window_is_the_programs_drop_and_a_refused_
         got.iter().any(|g| g.0 == "release")
     });
     assert_eq!(got, [("motion", window, Some(window), [50.0, 40.0]), ("release", window, Some(window), [100.0, 50.0])]);
-    assert_eq!(ended(&mut content), (card, None), "a drop on a program is the program's");
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::HitProbe { item: 0, reply: tx });
+    rx.recv_timeout(PATIENCE).expect("the Stage answers");
+    let mut early = Vec::new();
+    while let Some(e) = content.ui_rx.recv() {
+        early.push(e);
+    }
+    assert!(!early.iter().any(|e| matches!(e, UiEvent::DragOutEnded { .. } | UiEvent::DragOutFinished { .. })), "nothing before the program finishes: {early:?}");
+    // The program finished with a copy: Content hears it.
+    stage.send(StageCtl::CanvasDragFinished { action: Some(lince_wire::DropAction::Copy) });
+    let mut finished = None;
+    wait("the program finished", || {
+        while let Some(e) = content.ui_rx.recv() {
+            if let UiEvent::DragOutFinished { item, action } = e {
+                finished = Some((item, action));
+            }
+        }
+        finished.is_some()
+    });
+    assert_eq!(finished, Some((card, Some(lince_wire::DropAction::Copy))), "a drop on a program is the program's");
     // The glue cannot start the drag (another drag runs, the pointer is locked): it turns the
     // mode off, Content hears the end at once, and the pointer is the interface's again.
     stage.status.program_input.lock().expect("input").clear();

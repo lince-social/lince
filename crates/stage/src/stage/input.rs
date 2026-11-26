@@ -356,6 +356,12 @@ pub(crate) struct Seat {
     confine_scratch: Vec<[f64; 4]>,
     /// The element whose content the pointer drags out of the canvas (DS-43).
     pub canvas_drag: Option<ItemId>,
+    /// The program window that drag is over (DS-65): its program's answer
+    /// (`Stage::canvas_drag_target`) sets the cursor while it is.
+    pub canvas_drag_over: Option<WindowId>,
+    /// The element whose content was released over a program window that has not finished with it
+    /// yet (DS-65): Content hears `DragOutFinished` when it does.
+    pub canvas_drop: Option<ItemId>,
     /// The companions of the row a move grab drags (`05al` §1, §5; DS-44): each with the view that
     /// shows it and where it started.
     pub moving: Vec<(Row, u32, [f64; 2])>,
@@ -526,6 +532,8 @@ impl Default for Seat {
             host_cursor: None,
             confine_scratch: Vec::new(),
             canvas_drag: None,
+            canvas_drag_over: None,
+            canvas_drop: None,
             moving: Vec::new(),
             select_before: None,
             resizing: Vec::new(),
@@ -1640,12 +1648,62 @@ impl<H: Host> Stage<H> {
         self.seat.program.push(ProgramInput { seq: self.input_seq, window: NO_WINDOW, ev: ProgramEv::CanvasDrag { offer: offer.into(), actions }, time: t });
     }
 
-    /// The drag of native content ended (DS-43): Content hears where.
+    /// The drag of native content ended with no program taking it (DS-43): Content hears where.
     fn end_canvas_drag(&mut self, dropped: Option<lince_wire::DropAt>) {
         if let Some(item) = self.seat.canvas_drag.take() {
+            self.seat.canvas_drag_over = None;
             self.seat.cursor = CursorShape::Default;
             self.send_ui(UiEvent::DragOutEnded { item, dropped });
         }
+    }
+
+    /// The drag of native content was released over a program window (DS-65): the program has
+    /// the drop now, and Content hears how it finished when it does (`canvas_drag_finished`). One
+    /// at a time: a drop still waiting is given up on.
+    fn hold_canvas_drop(&mut self) {
+        let Some(item) = self.seat.canvas_drag.take() else {
+            return;
+        };
+        self.seat.canvas_drag_over = None;
+        self.seat.cursor = CursorShape::Default;
+        if let Some(old) = self.seat.canvas_drop.replace(item) {
+            self.send_ui(UiEvent::DragOutFinished { item: old, action: None });
+        }
+    }
+
+    /// The Compositor's `CanvasDragTarget`, from the glue (DS-65): the program under a drag of
+    /// native content would take it as `action` (`None`: it refuses it, or accepts no type
+    /// offered). While the drag is over that program's window the cursor says so: a copy keeps the
+    /// grabbing hand (there is no copy cursor among the shapes), a move shows the move cursor, a
+    /// refusal the not-allowed one; over the canvas it stays the grabbing hand. One comparison
+    /// per event, nothing per frame. Ignored while no drag of native content is over a window.
+    pub fn canvas_drag_target(&mut self, action: Option<lince_wire::DropAction>) {
+        if self.seat.canvas_drag.is_none() || self.seat.canvas_drag_over.is_none() {
+            self.counters.requests_ignored += 1;
+            return;
+        }
+        let shape = match action {
+            Some(lince_wire::DropAction::Copy) => CursorShape::Grabbing,
+            Some(lince_wire::DropAction::Move) => CursorShape::Move,
+            None => CursorShape::NotAllowed,
+        };
+        if self.seat.cursor != shape {
+            self.seat.cursor = shape;
+            // A host with a cursor plane shows it with a commit.
+            self.arm_dirty(now_ns());
+        }
+    }
+
+    /// The Compositor's `CanvasDragFinished`, from the glue (DS-65): the program the content was
+    /// released over finished with it — `Some(Move)`: it took it away, and Content removes what
+    /// moved; `Some(Copy)`: it kept a copy; `None`: it gave up, or the source went. Content hears
+    /// `UiEvent::DragOutFinished`. Ignored when no drop waits.
+    pub fn canvas_drag_finished(&mut self, action: Option<lince_wire::DropAction>) {
+        let Some(item) = self.seat.canvas_drop.take() else {
+            self.counters.requests_ignored += 1;
+            return;
+        };
+        self.send_ui(UiEvent::DragOutFinished { item, action });
     }
 
     /// One drag event at device point `pos`: the window under it (or none: the canvas), the
@@ -1658,6 +1716,12 @@ impl<H: Host> Stage<H> {
             _ => (None, [0.0, 0.0], None),
         };
         let world = self.view_at(o, pos).map_or([0.0, 0.0], |(_, w)| w);
+        // A drag of native content onto another window, or off every window: no answer for it
+        // yet, so the grabbing hand (DS-65).
+        if self.seat.canvas_drag.is_some() && over != self.seat.canvas_drag_over {
+            self.seat.canvas_drag_over = over;
+            self.seat.cursor = CursorShape::Grabbing;
+        }
         let ev = match release {
             Some(button) => {
                 self.seat.program_drag = false;
@@ -1669,10 +1733,14 @@ impl<H: Host> Stage<H> {
             None => ProgramEv::DragMotion { over, local, world, output: o },
         };
         self.seat.program.push(ProgramInput { seq: self.input_seq, window: over.unwrap_or(NO_WINDOW), ev, time: t_dev });
-        // A drag of native content that ended on the canvas is a native drop (DS-43).
+        // A drag of native content that ended on the canvas is a native drop (DS-43); over a
+        // program, the program's, whose end Content hears when it finishes (DS-65).
         if release.is_some() {
-            let dropped = over.is_none().then_some(lince_wire::DropAt { over_item: under, world, output: o as u8 });
-            self.end_canvas_drag(dropped);
+            if over.is_some() {
+                self.hold_canvas_drop();
+            } else {
+                self.end_canvas_drag(Some(lince_wire::DropAt { over_item: under, world, output: o as u8 }));
+            }
         }
     }
 

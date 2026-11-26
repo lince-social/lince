@@ -379,11 +379,18 @@ impl Session {
                     id: id.clone(),
                     rows: Arc::clone(set.rows()),
                 };
-                let mut subscription = Subscription::new(query, Some(set), None);
+                let subscription = Subscription::new(query, Some(set), None);
+                // The chain's check runs in builds with debug assertions only, so only they need
+                // the subscription mutable (a build without them, `--profile fast`, denies an
+                // unused `mut`).
                 #[cfg(debug_assertions)]
-                if let Some(set) = &subscription.result {
-                    subscription.adapter.check(set);
-                }
+                let subscription = {
+                    let mut subscription = subscription;
+                    if let Some(set) = &subscription.result {
+                        subscription.adapter.check(set);
+                    }
+                    subscription
+                };
                 self.subscriptions.insert(id, subscription);
                 vec![message]
             }

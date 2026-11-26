@@ -94,6 +94,28 @@ fn a_file_grant_is_that_file_alone() {
     }
 }
 
+/// A kept grant comes back under its own token after a restart (a new table): checked again as a
+/// mint is, kept, and never over a token in use.
+#[test]
+fn a_kept_grant_is_restored_under_its_own_token() {
+    let (dir, grants) = setup();
+    std::fs::write(dir.path().join("notes.txt"), b"notes").unwrap();
+    let token = grants.mint(&dir.path().join("notes.txt"), Mode::ReadWrite, Scope::File, Origin::Picked, true).unwrap();
+    let after = FileGrants::with_data_folder(dir.path().join("data/files"));
+    assert!(after.read_blocking(&token.source(""), FILE_LIMIT).is_err(), "a new table knows no token");
+    after.restore(token, &dir.path().join("notes.txt"), Mode::ReadWrite, Scope::File, Origin::Picked).unwrap();
+    assert_eq!(&*after.read_blocking(&token.source(""), FILE_LIMIT).unwrap(), b"notes");
+    let grant = after.grant(token).unwrap();
+    assert_eq!((grant.mode, grant.scope, grant.origin, grant.kept), (Mode::ReadWrite, Scope::File, Origin::Picked, true));
+    assert!(after.restore(token, &dir.path().join("notes.txt"), Mode::Read, Scope::File, Origin::Picked).is_err(), "a token in use");
+    assert_eq!(after.grant(token).unwrap().mode, Mode::ReadWrite, "the grant in use is unchanged");
+    let other = GrantToken::random().unwrap();
+    assert!(after.restore(other, &dir.path().join("gone.txt"), Mode::Read, Scope::File, Origin::Picked).is_err(), "removed since");
+    assert!(after.restore(other, dir.path(), Mode::Read, Scope::File, Origin::Picked).is_err(), "no longer a file");
+    assert!(after.restore(other, &dir.path().join("notes.txt"), Mode::Read, Scope::Folder, Origin::Picked).is_err(), "not a folder");
+    assert!(after.grant(other).is_none());
+}
+
 #[test]
 #[cfg(unix)]
 fn a_granted_folder_replaced_by_a_link_is_no_longer_granted() {

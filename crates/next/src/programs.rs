@@ -170,6 +170,10 @@ pub struct Programs {
     /// was dropped on has it.
     canvas_offer: Option<Arc<[lince_wire::DragData]>>,
     file_grants: FileGrantsSlot,
+    /// The element a program's drag was released over (off every window), until its drop is read.
+    drop_on: Option<lince_wire::ItemId>,
+    /// Files dropped onto elements, for the Program's grants (read only; [`Programs::take_dropped`]).
+    dropped: Vec<lince_stage::shell::files::FileGesture>,
     pub stats: ProgramStats,
 }
 
@@ -180,6 +184,53 @@ struct DropRead {
     bytes: Vec<u8>,
     /// The data went past the limit of its kind; what is here is the beginning.
     truncated: bool,
+    /// The element it was dropped onto, if any.
+    on: Option<lince_wire::ItemId>,
+}
+
+/// The most files one drop grants.
+const MAX_DROPPED: usize = 256;
+
+/// The local files a dropped URI list names (RFC 2483: a URI a line, `#` comments): `file://` URIs
+/// of this machine (no host, or `localhost`), percent-decoded; anything else is left out, and so is
+/// the last, partial line of a list cut at its limit.
+fn dropped_paths(list: &[u8], truncated: bool) -> Vec<std::path::PathBuf> {
+    use std::os::unix::ffi::OsStrExt;
+    let mut lines: Vec<&[u8]> = list.split(|&b| b == b'\n').collect();
+    if truncated {
+        lines.pop();
+    }
+    let decode = |s: &[u8]| -> Option<Vec<u8>> {
+        let mut out = Vec::with_capacity(s.len());
+        let mut i = 0;
+        while i < s.len() {
+            if s[i] == b'%' {
+                out.push(u8::from_str_radix(std::str::from_utf8(s.get(i + 1..i + 3)?).ok()?, 16).ok()?);
+                i += 3;
+            } else {
+                out.push(s[i]);
+                i += 1;
+            }
+        }
+        Some(out)
+    };
+    lines
+        .into_iter()
+        .filter_map(|line| {
+            let line = line.trim_ascii();
+            if line.len() < 7 || !line[..7].eq_ignore_ascii_case(b"file://") {
+                return None;
+            }
+            let rest = &line[7..];
+            let slash = rest.iter().position(|&b| b == b'/')?;
+            if !(slash == 0 || rest[..slash].eq_ignore_ascii_case(b"localhost")) {
+                return None;
+            }
+            let path = decode(&rest[slash..]).filter(|p| !p.contains(&0))?;
+            Some(std::path::PathBuf::from(std::ffi::OsStr::from_bytes(&path)))
+        })
+        .take(MAX_DROPPED)
+        .collect()
 }
 
 /// What a drop from another program becomes, best first (05d §11: files and URIs, images,
@@ -389,12 +440,18 @@ impl Programs {
         }
         let wake = UnixStream::pair().map_err(|e| format!("the drop wake-up: {e}"))?;
         wake.0.set_nonblocking(true).map_err(|e| format!("the drop wake-up: {e}"))?;
-        Ok(Programs { comp: c, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), by_stage: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, fullscreen_first: HashSet::new(), canvas_offer: None, file_grants: FileGrantsSlot::default(), stats })
+        Ok(Programs { comp: c, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), by_stage: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, fullscreen_first: HashSet::new(), canvas_offer: None, file_grants: FileGrantsSlot::default(), drop_on: None, dropped: Vec::new(), stats })
     }
 
     /// The X display programs use (`DISPLAY=:N`), when Xwayland was started.
     pub fn x_display(&self) -> Option<u32> {
         self.stats.x_display
+    }
+
+    /// The files dropped onto elements since the last call, as gestures for the Program's grants
+    /// (reading only, `FileOrigin::Dropped`).
+    pub fn take_dropped(&mut self) -> Vec<lince_stage::shell::files::FileGesture> {
+        std::mem::take(&mut self.dropped)
     }
 
     /// Where the Program puts its engine's file grants once the backend is open: a dropped
@@ -562,13 +619,14 @@ impl Programs {
             return;
         };
         let tx = self.drops.0.clone();
+        let on = self.drop_on.take();
         let spawned = std::thread::Builder::new().name("drop-read".into()).spawn(move || {
             let mut bytes = Vec::new();
             let read = reader.take(limit as u64 + 1).read_to_end(&mut bytes);
             let truncated = bytes.len() > limit;
             bytes.truncate(limit);
             if read.is_ok() {
-                let _ = tx.send(DropRead { mime, bytes, truncated });
+                let _ = tx.send(DropRead { mime, bytes, truncated, on });
             }
             let _ = wake.write_all(&[1]);
         });
@@ -833,6 +891,19 @@ impl<H: Host> StageExtension<H> for Programs {
             self.stats.drops += 1;
             self.stats.drop_bytes += read.bytes.len() as u64;
             self.stats.drops_truncated += u64::from(read.truncated);
+            // Files dropped onto an element: granted to it for reading (05u #40; a drop is not
+            // consent to overwrite), minted off this thread by the Program's grants (P-38).
+            if let Some(on) = read.on
+                && read.mime.eq_ignore_ascii_case("text/uri-list")
+            {
+                let paths = dropped_paths(&read.bytes, read.truncated);
+                if !paths.is_empty() {
+                    use lince_stage::shell::files::{FileGesture, FileOrigin};
+                    use lince_wire::files::{FileMode, FileScope};
+                    self.dropped.push(FileGesture { requester: on, name: "".into(), paths, mode: FileMode::Read, scope: FileScope::File, origin: FileOrigin::Dropped, kept: false });
+                    continue;
+                }
+            }
             // Making an item of it is Content's, at the pointer's place, through a placeholder
             // that offers what it can become (05d §11; P-23).
             eprintln!("lince-next: {} bytes of {} dropped on the canvas{}", read.bytes.len(), read.mime, if read.truncated { " (cut at its limit)" } else { "" });
@@ -858,7 +929,9 @@ impl<H: Host> StageExtension<H> for Programs {
                     self.comp.pointer_motion(target, ms);
                     continue;
                 }
-                ProgramEv::DragRelease { over, local, button, .. } => {
+                ProgramEv::DragRelease { over, local, button, item, .. } => {
+                    // Off every window, the element under the release takes the drop's files.
+                    self.drop_on = if over.is_none() { *item } else { None };
                     let target = self.drag_target(*over, *local);
                     self.comp.pointer_motion(target, ms);
                     self.comp.pointer_button(*button, false, ms);
@@ -1165,6 +1238,8 @@ mod tests {
             /// What the program's drag source heard: `target:<type>`, `send:<type>`, `dropped`,
             /// `finished`, `cancelled`.
             source_events: Vec<String>,
+            /// What its drag source sends when asked (default: a line of text).
+            send_bytes: Option<Vec<u8>>,
         }
 
         impl Dispatch<wl_registry::WlRegistry, ()> for Program {
@@ -1249,7 +1324,7 @@ mod tests {
                     wl_data_source::Event::Send { mime_type, fd } => {
                         p.source_events.push(format!("send:{mime_type}"));
                         let mut f = std::fs::File::from(fd);
-                        let _ = std::io::Write::write_all(&mut f, b"dropped from a program");
+                        let _ = std::io::Write::write_all(&mut f, p.send_bytes.as_deref().unwrap_or(b"dropped from a program"));
                     }
                     wl_data_source::Event::DndDropPerformed => p.source_events.push("dropped".into()),
                     wl_data_source::Event::DndFinished => p.source_events.push("finished".into()),
@@ -1319,24 +1394,64 @@ mod tests {
 
         /// `None` without `XDG_RUNTIME_DIR` (the Compositor has nowhere to listen).
         fn open_window() -> Option<Opened> {
+            open_window_with(false).map(|(o, _)| o)
+        }
+
+        /// For a drop onto an element: the element (100 × 100 at (−545, 0), pixels (45..145,
+        /// 310..410), left of the window), the engine's grants table the Program mints into, and
+        /// Content's ends of the rings.
+        struct Dropping {
+            item: lince_wire::ItemId,
+            table: engine::file_grants::FileGrants,
+            content: lince_wire::ContentEnds,
+            _data: tempfile::TempDir,
+        }
+
+        /// As [`open_window`]; with `dropping`, the Stage's extension is the Program's own (the
+        /// Compositor inside `adding::Ext`, with its file grants) and an element lies beside the
+        /// window.
+        fn open_window_with(dropping: bool) -> Option<(Opened, Option<Dropping>)> {
             let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") else {
                 eprintln!("no XDG_RUNTIME_DIR: the Compositor has nowhere to listen; skipped");
                 return None;
             };
-            let (stage_ends, _content, _dynamics) = lince_wire::channels().expect("rings");
+            let (stage_ends, content, _dynamics) = lince_wire::channels().expect("rings");
             // The other ends stay open for the Stage's whole run.
-            std::mem::forget((_content, _dynamics));
+            std::mem::forget(_dynamics);
             let output = HeadlessOutput { name: "N".into(), width: 1_280, height: 720, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 };
             let cfg = NullStageConfig { outputs: vec![output], ..NullStageConfig::default() };
             let places = Places { saved: Vec::new(), next: [0.0, 0.0], size: [900.0, 600.0], gap: 40.0 };
-            let (mut stage, _grants, socket) = spawn_null_with(cfg, stage_ends, move |stage| {
-                let ws = stage.add_workspace();
-                let view = stage.add_view(0, ws);
-                stage.set_camera(view, [0.0, 0.0], 1.0);
-                let p = Programs::new(stage, ws, places, false).expect("the Compositor starts");
-                (p.socket(), p)
-            })
-            .expect("the null Stage");
+            let (mut stage, socket, dropping) = if dropping {
+                let data = tempfile::tempdir().expect("a data folder");
+                let table = engine::file_grants::FileGrants::with_data_folder(data.path().join("files"));
+                let minted = table.clone();
+                let (stage, _grants, (socket, item)) = spawn_null_with(cfg, stage_ends, move |stage| {
+                    let ws = stage.add_workspace();
+                    let view = stage.add_view(0, ws);
+                    stage.set_camera(view, [0.0, 0.0], 1.0);
+                    let item = stage.add_item(ws, lince_stage::shell::placements::Pose::flat(-545.0, 0.0), [50.0, 50.0, 0.0], 0xFF20_2020, lince_stage::shell::placements::Authority::Authored).expect("an element");
+                    let p = Programs::new(stage, ws, places, false).expect("the Compositor starts");
+                    let socket = p.socket();
+                    let (mut ext, adder) = crate::adding::Ext::new(Some(p), ws, lince_scene::Pid::NIL, None).expect("the extension");
+                    let minter = crate::grants::Grants::spawn(adder, Box::new(|| {}), None).expect("the grants' thread");
+                    minter.engine_ready(minted);
+                    ext.set_grants(minter);
+                    ((socket, item), ext)
+                })
+                .expect("the null Stage");
+                (stage, socket, Some(Dropping { item, table, content, _data: data }))
+            } else {
+                std::mem::forget(content);
+                let (stage, _grants, socket) = spawn_null_with(cfg, stage_ends, move |stage| {
+                    let ws = stage.add_workspace();
+                    let view = stage.add_view(0, ws);
+                    stage.set_camera(view, [0.0, 0.0], 1.0);
+                    let p = Programs::new(stage, ws, places, false).expect("the Compositor starts");
+                    (p.socket(), p)
+                })
+                .expect("the null Stage");
+                (stage, socket, None)
+            };
             let socket = socket.expect("a socket");
             let conn = Connection::from_socket(UnixStream::connect(std::path::Path::new(&runtime).join(&socket)).expect("connect")).expect("a connection");
             let mut queue = conn.new_event_queue();
@@ -1363,13 +1478,14 @@ mod tests {
             surface.damage_buffer(0, 0, w, h);
             surface.commit();
             let pointer = seat.get_pointer(&qh, ());
-            // The Stage shows the window: one visible row.
+            // The Stage shows the window: one visible row more than the element, if any.
+            let rows = 1 + usize::from(dropping.is_some());
             let deadline = Instant::now() + Duration::from_secs(10);
-            while stage.probe(0).is_none_or(|v| v.visible.is_empty()) && Instant::now() < deadline {
+            while stage.probe(0).is_none_or(|v| v.visible.len() < rows) && Instant::now() < deadline {
                 let _ = queue.roundtrip(&mut p);
                 std::thread::sleep(Duration::from_millis(10));
             }
-            Some(Opened { stage, queue, p, qh, surface, pointer, _keep: (xdg, toplevel, pool, buffer, file) })
+            Some((Opened { stage, queue, p, qh, surface, pointer, _keep: (xdg, toplevel, pool, buffer, file) }, dropping))
         }
 
         #[test]
@@ -1490,6 +1606,72 @@ mod tests {
             drop(queue);
             let _ = stage.stop();
         }
+
+        /// Files dragged from a program and released over an element, off every window, are
+        /// granted to that element for reading (`05u` #40, P-38): the glue reads the URI list, the
+        /// Program mints read-only grants (`Origin::Dropped`) on its grants thread, and Content
+        /// hears `UiEvent::FileGranted` for the element; no path reaches it.
+        #[test]
+        fn files_dropped_on_an_element_are_granted_to_it_for_reading() {
+            use engine::file_grants::{GrantToken, Mode, Origin};
+            use lince_wire::files::{FileMode, FileScope};
+            let Some((Opened { mut stage, mut queue, mut p, qh, surface, _keep, .. }, Some(mut d))) = open_window_with(true) else { return };
+            let dir = tempfile::tempdir().expect("a folder");
+            let file = dir.path().join("a note.md");
+            std::fs::write(&file, b"# hi").expect("a file");
+            let canonical = file.canonicalize().expect("canonical");
+            // As a file manager sends it: a comment, the file, and an address that is not a file.
+            p.send_bytes = Some(format!("# dragged\r\nfile://{}\r\nhttps://example.com/x\r\n", canonical.display().to_string().replace(' ', "%20")).into_bytes());
+            let (Some(ddm), Some(seat)) = (p.ddm.clone(), p.seat.clone()) else { panic!("a data device manager") };
+            let device = ddm.get_data_device(&seat, &qh, ());
+            let at = [290.0, 110.0];
+            stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Motion });
+            stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Press { button: lince_wire::button::LEFT } });
+            assert!(until(&mut queue, &mut p, |p| p.press_serial.is_some()), "the press reached the program");
+            let source = ddm.create_data_source(&qh, ());
+            source.offer("text/uri-list".into());
+            source.set_actions(wl_data_device_manager::DndAction::Copy);
+            device.start_drag(Some(&source), &surface, None, p.press_serial.unwrap_or_default());
+            assert!(queue.roundtrip(&mut p).is_ok());
+            // Over the element, left of the window: the canvas takes the URI list.
+            stage.send(StageCtl::Pointer { output: 0, pos: [95.0, 360.0], kind: PointerCtl::Motion });
+            assert!(until(&mut queue, &mut p, |p| p.source_events.iter().any(|e| e == "target:text/uri-list")), "the canvas accepts: {:?}", p.source_events);
+            stage.send(StageCtl::Pointer { output: 0, pos: [95.0, 360.0], kind: PointerCtl::Release { button: lince_wire::button::LEFT } });
+            assert!(until(&mut queue, &mut p, |p| p.source_events.iter().any(|e| e == "finished")), "the drop was read and finished: {:?}", p.source_events);
+            let deadline = Instant::now() + Duration::from_secs(10);
+            let mut granted = None;
+            while granted.is_none() && Instant::now() < deadline {
+                while let Some(ev) = d.content.ui_rx.recv() {
+                    if let lince_wire::UiEvent::FileGranted { item, grants } = ev {
+                        granted = Some((item, grants));
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            let (item, grants) = granted.expect("the element hears its grant");
+            assert_eq!(item, d.item, "granted to the element under the release");
+            assert_eq!(grants.len(), 1, "the file alone: neither the comment nor the web address");
+            let g = &grants[0];
+            assert_eq!((&*g.name, g.mode, g.scope), ("a note.md", FileMode::Read, FileScope::File));
+            assert!(!g.source.contains("note"), "a source says nothing of where the file is");
+            let token = GrantToken::parse(g.source.strip_prefix("file:").expect("a file source")).expect("a token");
+            let grant = d.table.grant(token).expect("in the engine's table");
+            assert_eq!((grant.path, grant.mode, grant.origin, grant.kept), (canonical, Mode::Read, Origin::Dropped, false));
+            drop(queue);
+            let _ = stage.stop();
+        }
+    }
+
+    /// A dropped URI list's local files: `file://` URIs of this machine, percent-decoded; comments,
+    /// other hosts, other schemes and a list's cut last line are left out.
+    #[test]
+    fn a_dropped_uri_list_names_local_files_only() {
+        use std::os::unix::ffi::OsStrExt;
+        let list = b"# a comment\r\nfile:///home/someone/a%20note.md\r\nFILE://localhost/tmp/b.txt\r\nfile://elsewhere/c.txt\r\nhttps://example.com/d\r\nfile:///tmp/caf%E9\r\nfile:///tmp/nul%00x\r\nfile:///tmp/bad%zz\r\n\r\nfile:///tmp/cut";
+        let paths = dropped_paths(list, false);
+        let expect: Vec<std::path::PathBuf> = vec!["/home/someone/a note.md".into(), "/tmp/b.txt".into(), std::path::PathBuf::from(std::ffi::OsStr::from_bytes(b"/tmp/caf\xe9")), "/tmp/cut".into()];
+        assert_eq!(paths, expect);
+        assert_eq!(dropped_paths(list, true), expect[..3], "the last line of a cut list is partial");
     }
 
     #[test]

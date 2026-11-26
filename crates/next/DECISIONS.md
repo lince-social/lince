@@ -691,3 +691,41 @@ requirement needs it).
   drops onto the canvas (`Stage::item_at` names the element; read-only grants from the drop's
   `file://` URIs), kept grants stored across restarts for pinned requesters, the picker's folder
   listing (`lince_tools_workspace::picker::Folders`, once Elements lands it).
+
+- **P-39 — Kept grants and dropped files** (`05u` #40; completes P-38 with the engine's
+  `FileGrants::restore`, added under `main`'s one-off while the Backend is paused, and shell's
+  `ProgramEv::DragRelease::item`, 0f9e09f8). **Kept:** a requester that asks with `keep` and is
+  pinned to the screen when the user confirms (the Stage's rule) keeps its grant across restarts.
+  The extension sends such a gesture with the requester's persistent id (`Stage::item_pid`; an
+  unsaved requester keeps it for the run only), and the grants thread stores each kept grant —
+  token, requester, canonical path, mode, scope, origin — in `<data>/file-grants.kept`: a JSON
+  list, the path as its bytes in hexadecimal (a path need not be UTF-8), written beside, flushed,
+  renamed over, the folder flushed; at most 256, the oldest let go. The file is never part of the
+  saved scene, because a custom Castle copies its items' settings and no path may leave the machine
+  with one. When the Cell opens, before any waiting gesture is minted, each stored grant whose
+  requester is a placement pinned in the scene the program started from is put back under its own
+  token (`restore` resolves and checks the path again); the rest are let go and the file is stored
+  again. So the contract for a component is: the handle it received stays valid across restarts
+  while it stays pinned, and it keeps that handle in its own settings like any state (the editor's
+  `editor.source`); nothing is sent again at start. **Dropped:** a program's drag released over an
+  element, off every window, names that element (`item`); the glue keeps it until the drop is read.
+  A `text/uri-list` drop then becomes a gesture for that element: the local `file://` URIs (no host
+  or `localhost`; percent-decoded; a NUL refused; comments, other hosts and schemes and a cut list's
+  last line left out; at most 256), minted for reading only with `Origin::Dropped`, each path as
+  the file or folder it is, never kept. The element hears `FileGranted` as from the picker. A drop
+  on the bare canvas is still only counted (making an item of it is P-23's). Checks: the engine's
+  `a_kept_grant_is_restored_under_its_own_token`; grants' store, restore and mint tests; the whole
+  flow on the null Stage with Content and the workspace tools' picker (a pinned component asks,
+  Down and Return, the grant reaches it, stored; after a restart back under its token while pinned,
+  let go when not); a real Wayland program's file dropped on an element (`programs::end_to_end`).
+
+- **P-40 — Saved groups come back as groups** (stage DS-50, 9d8f578d). At load the Program reads
+  the open workspace's groups from the scene (each `Placement::group`) and, once every saved
+  placement is placed, makes the rows of each group's placed members one Stage group with its scene
+  id (`Stage::group_rows`); the user's later Group, Ungroup and Detach are saved by the Stage.
+  Groups are flat as the Stage keeps them: a placement belongs to its own group, a group's parent is
+  not followed. A group with fewer than two members placed is left alone (one member is no group),
+  and program windows are not regrouped at load (they map later). Check: two saved cards grouped by
+  the user's GROUP (one batch: the group and both memberships), placed again from the saved scene:
+  a drag of one moves the other by the same distance, both moves saved, and a Ctrl + right click
+  selects both.

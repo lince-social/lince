@@ -21,14 +21,15 @@ November; its section is below), `crates/journal`, `crates/scene`.
 | AccessKit thread (`src/access.rs`) | yes | 2 tests | tree of ~1,100–1,400 nodes |
 | Program windows (`src/programs.rs`) | yes: Compositor as the Stage's extension; input; Xwayland; drops; capture; explicit sync | end-to-end test with a real Wayland client (frame offset) | ghostty smoke run |
 | Fixtures (`src/fixtures.rs`) | yes: 1,300 Records, 2,000 links, the daily scene, the relation Area | 3 tests | 138 s through the engine (debug) |
-| Window (`src/window.rs`) | yes: the relation view through the Stage's graph path with the Dynamics thread (P-27); the journal as the Stage's sink (J-21); H3 and H1 through the Stage's pointer; time to rest; per-input latency; slow frames; Content and the Cell started with the window (P-32); void phases marked (P-34); `--terminal`, `--editor`, `--elements`, `--snapshot` scenarios | 7 tests | g1, g2 (below); round 3: see "Round 3" |
+| Window (`src/window.rs`) | yes: five faces (Lato Regular, DejaVu Sans Mono, Lato Bold, Italic, Bold Italic: Content's bold and italic, C-101); the relation view through the Stage's graph path with the Dynamics thread (P-27); the journal as the Stage's sink (J-21); H3 and H1 through the Stage's pointer; time to rest; per-input latency; slow frames; Content and the Cell started with the window (P-32); void phases marked (P-34); `--terminal`, `--editor`, `--elements`, `--snapshot` scenarios | 7 tests | g1, g2 (below); round 3: see "Round 3" |
 | Default elements (`src/elements.rs`) | yes (P-31): seeded once per workspace, restored on the Stage's thread before the first frame, declared in Content; moves saved as pins | 5 tests, one on the null Stage across a restart | `check-elements.sh` (round 3) |
 | Terminal (`window.rs`, P-33) | yes: sessions start their program through the Backend's `adapter::terminal`; a monospace face | — | `VARIANTS=terminal` (round 3) |
 | Programs' fullscreen (`src/programs.rs`) | yes: a program's fullscreen request fills the output above the pinned controls | — | — |
 | Thread priorities (`src/priority.rs`, `src/backend.rs`) | yes (P-28): raised where granted, else the backend lowered by 10 from the process's own nice value | 2 tests | being measured with the backend busy |
 | Runtime placements (`src/adding.rs`, P-36) | yes: the Program's Stage extension `Ext` (wraps the Compositor) places what the user adds at the view's centre with new persistent ids, journals it through the Stage's own sink lane (`SharedSink`), and has Content declare it; earlier additions restored before the first frame | unit tests; a null-Stage test (store item and Castle placed, saved, declared, restored after a restart) | — |
 | Store and declarations (`src/store.rs`) | yes: the store's catalogue (a composition at 1,000 × 900, CC11; the Custom Castles library; the Organ), `Op::AddItem`, the Organ's Add, `store::declare` from the World extension `Placing` | in the null-Stage test | — |
-| File grants (`src/grants.rs`, P-38) | yes: the Stage's file gestures (DS-42) taken by the extension after each turn, minted on a `file-grants` thread, answered through the Stage | a unit test (modes, drops read-only, refusals) | — |
+| File grants (`src/grants.rs`, P-38, P-39) | yes: the Stage's file gestures (DS-42) taken by the extension after each turn, minted on a `file-grants` thread, answered through the Stage; kept grants of pinned requesters stored in `<data>/file-grants.kept` and put back under their tokens when the Cell opens (the engine's `FileGrants::restore`); files dropped from a program onto an element granted to it for reading (`ProgramEv::DragRelease::item`) | unit tests (modes, drops by kind, the store, restore); the whole flow on the null Stage with the picker and a restart; a real Wayland program's drop onto an element | — |
+| Saved groups (`adding::saved_groups`, `regroup`, P-40) | yes: the open workspace's groups made Stage groups at load (`Stage::group_rows`) | a null-Stage restart test (grouped by GROUP, saved, placed again: moved and selected whole) | — |
 | Custom Castles (`src/castles.rs`, P-37) | yes: Content's outbox drained; capture (items, linked Areas, layout children, group families; ≤ 256), files in `<data>/custom-castles` (journal snapshot format; 4 MiB, 256 files, 32 MiB), Add with new ids, answers through the poster, on a `castles` thread that sleeps until asked | 7 unit tests and the null-Stage test | — |
 
 Figures under the lock, g1 (25 November; `target/next-runs/g1`; lince-next @f1c46a03, the
@@ -138,14 +139,14 @@ GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
 
 ## Uncommitted or half-done
 
-- Round 4's code is committed: runtime placements (P-36: `adding.rs`, `store.rs`), custom Castles
-  (P-37: `castles.rs`), the journal's `read_scene` and value depth, the elements check's removal by
-  EDIT_BODY, the build's tree record (1904ecff); the Compositor's `Programs::file_grants()` slot
-  filled when the Cell opens (c0137061, after the glue's 2b9c5322). Nothing of the Program's is
-  uncommitted.
-- Measured in round 4: the elements check and idle at rest (fast build). Not yet: the workload set
-  with a clean fast build (the first one held Dynamics' mid-edit tree), the programs inside
-  lince-next, the debug-backend runs — "Next steps" 1.
+- Round 5 (26 November): the UI family's bold, italic and bold italic faces (Content's C-101);
+  kept grants and dropped files (P-39, with the engine's `FileGrants::restore` under `main`'s
+  one-off, noted in transport's HANDOFF); saved groups restored as groups (P-40). Tests at that
+  commit: lince-next 100 pass, 4 ignored; the engine's `file_grants` tests.
+- Measured in round 4: the elements check and idle at rest (fast build), the cards workload on the
+  clean fast build. Not yet: H1, the terminal, editor and images, the programs inside lince-next,
+  the debug-backend runs — "Next steps" 1 (on `lince-next-fast-r4b`, as `main` agreed, so the
+  figures match round 4's cards).
 - Clippy of lince-next does not run now: `cargo clippy` replaces the compiler wrapper, and the
   engine's file-sync future needs `-Zhigher-ranked-assumptions` (the wrapper's flag). lince-next
   builds with warnings denied and none appear.
@@ -257,23 +258,15 @@ owner's desktop runs at 0.
 
 ## Next steps, in order
 
-0. In `window.rs`'s `font_db()`, push `Lato-Bold.ttf`, `Lato-Italic.ttf` and `Lato-BoldItalic.ttf`
-   from `institute/assets/fonts/Lato/` after the mono face (faces 0 and 1 keep their indices):
-   Content renders bold and italic as real faces once loaded (7e370504), found by family and
-   attributes.
 1. The rest of the real-program set on `lince-next-fast-r4b` (cards done, see "Round 4"), 3 runs
    each — `VARIANTS="h1"`, `VARIANTS="terminal editor images"`
    (`scripts/measure-window.sh`), the programs inside lince-next and natively
    (`scripts/programs.sh`: Firefox windowed and fullscreen playing the local 1080p60 video, vkcube)
    — with the fast build and the debug one. `/tmp/program-measure-plan.sh` (not kept) chained them;
    each script takes and releases the lock itself.
-2. File grants (P-38, `grants.rs`, `folders.rs`): the picker's gestures are minted and answered,
-   and the picker lists folders through `folders::LocalFolders` (passed in `Env::folders`). Still
-   to do: a null-Stage test of the whole flow (a component asks, Elements' picker shows who asks,
-   a PICK click, the Stage's gate, the mint, `UiEvent::FileGranted` with a `file:` source); drops
-   onto the canvas (`Stage::item_at(output, pos)` names the element; read-only grants,
-   `Origin::Dropped`, from the drop's `file://` URIs — the glue reads the drop); kept grants stored
-   for pinned requesters across restarts.
+2. File grants are done (P-38, P-39; the picker lists folders through `folders::LocalFolders`,
+   given in `elements::declare`). Left: a drop on the bare canvas makes an item through Content's
+   placeholder (P-23).
 3. In a spatial workspace with a World model: `Stage::set_colliders(world, Arc<Colliders>)` from
    `Colliders::from_world`, as the H2 proof does (render's a8513d4e), so bodies and the camera
    collide with the room.
@@ -286,7 +279,11 @@ owner's desktop runs at 0.
    placements and gets a setting `workspace.trashed` holding the time (Int, Unix ms), hidden from the
    list and purged after the retention; the command table lives in a Program module
    (`commands.rs`) that generates the `CommandDef`s from the product's table and gives the Stage
-   the same bindings (`Stage::set_binding`).
+   the same bindings (`Stage::set_binding`). Also from `main` (26 November): `Model::windows`
+   (`Vec<(WindowId, Arc<str>)>`, 34eaa25d) from the glue's window list on map, unmap and title
+   change (titles from `Event::TitleChanged`); the lesson's `practice` (the practice workspace is
+   shown) and `samples` (the lesson's sample objects, usable while the tutorial's gate holds,
+   eb693a78).
 5. Store kinds that need more than a kind: a terminal (its own session and command, P-33), a
    Todo or Kanban (their queries), a code editor on a file picked through the interface's picker
    (`editor.source` holds a grant's handle then, `05u` #40); the store's Castles group listing the

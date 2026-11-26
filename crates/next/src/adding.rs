@@ -15,7 +15,7 @@
 //!
 //! At rest nothing here runs: the Stage sleeps on the socket with its other sources.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{Read, Write};
 use std::os::fd::{AsFd, BorrowedFd};
 use std::os::unix::net::UnixStream;
@@ -25,7 +25,7 @@ use std::sync::{Arc, Mutex};
 use lince_content::jobs::Poster;
 use lince_content::vocab::{CoverRect, ScreenPin, Visible};
 use lince_content::world::World;
-use lince_scene::{Area, Batch, BatchSink, Content, Group, NewPlacement, Pid, Placement, PlacementFlags, SceneOp, Text, UndoGroup, Value, Visibility, WorldPos, ZAt};
+use lince_scene::{Area, Batch, BatchSink, Content, Group, NewPlacement, Pid, Placement, PlacementFlags, Scene, SceneOp, Text, UndoGroup, Value, Visibility, WorldPos, ZAt};
 use lince_stage::host::Host;
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::{ProgramInput, Stage};
@@ -285,6 +285,31 @@ pub fn place<H: Host>(stage: &mut Stage<H>, canvas: u8, centre: [f64; 2], items:
     ids
 }
 
+/// The saved groups of `workspace` (`05al` §7, stage DS-50): each group's scene id with the
+/// placements that name it, in the scene's order.
+pub fn saved_groups(scene: &Scene, workspace: Pid) -> Vec<(Pid, Vec<Pid>)> {
+    let mut by: BTreeMap<Pid, Vec<Pid>> = BTreeMap::new();
+    for p in scene.placements.values().filter(|p| p.workspace == workspace) {
+        if let Some(g) = p.group {
+            by.entry(g).or_default().push(p.pid);
+        }
+    }
+    by.into_iter().collect()
+}
+
+/// Saved groups come back as groups (DS-50): the rows of each group's placed members form one
+/// group with its scene id, so they are selected whole and move together; the Stage saves the
+/// user's later Group, Ungroup and Detach itself. A group with fewer than two members placed is
+/// left alone (one member is no group). Nothing is saved.
+pub fn regroup<H: Host>(stage: &mut Stage<H>, groups: &[(Pid, Vec<Pid>)], placed: &HashMap<Pid, ItemId>) {
+    for (g, members) in groups {
+        let rows: Vec<lince_wire::dynamics::Row> = members.iter().filter_map(|p| placed.get(p)).filter_map(|&i| stage.item_row(i)).collect();
+        if rows.len() >= 2 {
+            stage.group_rows(&rows, Some(*g));
+        }
+    }
+}
+
 impl<H: Host> StageExtension<H> for Ext {
     fn sources(&self) -> Vec<BorrowedFd<'_>> {
         let mut fds = self.programs.as_ref().map(|p| <Programs as StageExtension<H>>::sources(p)).unwrap_or_default();
@@ -296,6 +321,12 @@ impl<H: Host> StageExtension<H> for Ext {
         self.take_requests(stage);
         if let Some(p) = self.programs.as_mut() {
             p.dispatch(stage, now);
+            // Files dropped onto elements: minted for reading on the grants thread (P-38), never
+            // kept.
+            let dropped = p.take_dropped();
+            if let Some(g) = self.grants.as_ref().filter(|_| !dropped.is_empty()) {
+                g.gestures(dropped.into_iter().map(|gesture| crate::grants::Asked { gesture, requester: None }).collect());
+            }
         }
     }
 
@@ -321,14 +352,27 @@ impl<H: Host> StageExtension<H> for Ext {
     }
 
     /// Choices from the interface's picker go to the grants thread to be minted (DS-42): never on
-    /// this thread, which does not wait on files. Without one they are refused at once.
+    /// this thread, which does not wait on files. Without one they are refused at once. A grant to
+    /// be kept goes with its requester's persistent id (P-39); an unsaved requester keeps it for
+    /// this run only.
     fn file_gestures(&mut self, stage: &mut Stage<H>) {
         stage.take_file_gestures(&mut self.gestures);
         if self.gestures.is_empty() {
             return;
         }
         match &self.grants {
-            Some(g) => g.gestures(std::mem::take(&mut self.gestures)),
+            Some(g) => {
+                let asked = self
+                    .gestures
+                    .drain(..)
+                    .map(|mut gesture| {
+                        let requester = if gesture.kept { stage.item_pid(gesture.requester) } else { None };
+                        gesture.kept &= requester.is_some();
+                        crate::grants::Asked { gesture, requester }
+                    })
+                    .collect();
+                g.gestures(asked);
+            }
             None => {
                 for g in self.gestures.drain(..) {
                     stage.file_refused(g.requester, "Files cannot be opened here".into());
@@ -378,5 +422,157 @@ mod tests {
         stage_side.push(Batch { group: 2, ops: vec![SceneOp::Setting { pid: Pid::NIL, key: "b".into(), value: None }] });
         assert_eq!(*kept.lock().unwrap(), [1, 2], "in the order pushed, through one sender");
         assert!(stage_side.pump());
+    }
+
+    /// A group survives a restart (stage DS-50): two saved cards grouped by the user's GROUP are
+    /// saved in one batch (the group, both memberships); placed again from the saved scene and
+    /// regrouped ([`regroup`]), a drag of one card while nothing is selected moves the other by the
+    /// same distance, and a Ctrl + right click on one selects both.
+    #[test]
+    fn a_group_survives_a_restart() {
+        use lince_scene::{NewWorkspace, PlacementValue, Workspace as SavedWorkspace};
+        use lince_stage::stage::PointerCtl;
+        use lince_stage::stage::proto::StageCtl;
+        use lince_wire::{CursorShape, HitMap, HitRegion, ItemUpdate, Mods, NodeRef, ShellRequest, Txn, UiEvent, button, hit_flags, screen::command};
+        use std::time::{Duration, Instant};
+        const PATIENCE: Duration = Duration::from_secs(10);
+        struct ToTest(mpsc::Sender<Batch>);
+        impl BatchSink for ToTest {
+            fn push(&mut self, batch: Batch) {
+                let _ = self.0.send(batch);
+            }
+            fn pump(&mut self) -> bool {
+                true
+            }
+        }
+        let ws = Pid::generate();
+        let mut scene = Scene::new();
+        scene.apply(&SceneOp::AddWorkspace(Box::new(NewWorkspace { workspace: SavedWorkspace::new(ws, "Canvas", 0), settings: Vec::new() }))).expect("a workspace");
+        // Cards A and B, 200 × 100 at world (−150, 0) and (150, 0): device 150–350 and 450–650 by
+        // 190–290 (device = world + (400, 240)).
+        let mut pids = Vec::new();
+        for x in [-150.0, 150.0] {
+            let mut p = new_placement(Content::Native { kind: "test.card".into() }, [x, 0.0], [200.0, 100.0], "card");
+            p.workspace = ws;
+            pids.push(p.pid);
+            scene.apply(&SceneOp::AddPlacement(Box::new(NewPlacement { placement: p, at: ZAt::Top, area: None, settings: Vec::new() }))).expect("a card");
+        }
+        let start = |scene: &Scene| {
+            let (stage_ends, content, dynamics) = lince_wire::channels().expect("rings");
+            std::mem::forget(dynamics);
+            let (tx, batches) = mpsc::channel();
+            let items: Vec<NewItem> = pids.iter().map(|p| NewItem { placement: scene.placements[p].clone(), area: None, settings: Vec::new() }).collect();
+            let groups = saved_groups(scene, ws);
+            let (stage, _grants, cards) = lince_stage::harness::spawn_null(lince_stage::harness::NullStageConfig::default(), stage_ends, move |s| {
+                let canvas = s.add_workspace();
+                let v = s.add_view(0, canvas);
+                s.set_camera(v, [0.0, 0.0], 1.0);
+                s.set_workspace_pid(canvas, ws);
+                s.set_batch_sink(Box::new(ToTest(tx)));
+                let ids = place(s, canvas, [0.0, 0.0], &items);
+                let by_pid: HashMap<Pid, ItemId> = items.iter().zip(&ids).filter_map(|(n, i)| i.map(|i| (n.placement.pid, i))).collect();
+                regroup(s, &groups, &by_pid);
+                [ids[0].expect("A placed"), ids[1].expect("B placed")]
+            })
+            .expect("the null host starts");
+            (stage, content, cards, batches)
+        };
+        let send = |content: &mut lince_wire::ContentEnds, turn: u64, f: &dyn Fn(&mut Txn)| {
+            let mut txn = Box::new(Txn { turn, ..Default::default() });
+            f(&mut txn);
+            content.txn_tx.send(txn);
+            content.txn_tx.flush();
+        };
+        // The cards' bodies drag; once their maps are on the screen, the Stage rests.
+        let ready = |stage: &mut lince_stage::harness::StageHandle, content: &mut lince_wire::ContentEnds, cards: [ItemId; 2]| {
+            let body = |n: u32| std::sync::Arc::new(HitMap::new(vec![HitRegion::rect([0.0, 0.0, 200.0, 100.0], NodeRef(n), 1, hit_flags::DRAG, CursorShape::Default)]));
+            send(content, 1, &|t: &mut Txn| {
+                t.items.push(ItemUpdate { item: cards[0], hit: Some(body(10)), ..Default::default() });
+                t.items.push(ItemUpdate { item: cards[1], hit: Some(body(20)), ..Default::default() });
+            });
+            let deadline = Instant::now() + PATIENCE;
+            loop {
+                stage.send(StageCtl::Redraw { output: 0 });
+                let (tx, rx) = mpsc::channel();
+                stage.send(StageCtl::HitProbe { item: cards[1], reply: tx });
+                let p = rx.recv_timeout(PATIENCE).expect("probe");
+                if !p.maps.is_empty() && p.flipped_turn.iter().all(|&t| t >= 1) {
+                    break;
+                }
+                assert!(Instant::now() < deadline, "the maps reached the screen");
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            assert!(stage.settle(Duration::from_millis(20), PATIENCE));
+        };
+        let selection = |content: &mut lince_wire::ContentEnds| -> Vec<ItemId> {
+            let deadline = Instant::now() + PATIENCE;
+            while Instant::now() < deadline {
+                while let Some(e) = content.ui_rx.recv() {
+                    if let UiEvent::Selection { mut items, .. } = e {
+                        items.sort_unstable();
+                        return items;
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            panic!("no selection heard");
+        };
+        let pointer = |stage: &mut lince_stage::harness::StageHandle, pos: [f64; 2], kind: PointerCtl| stage.send(StageCtl::Pointer { output: 0, pos, kind });
+
+        // The first run: the user selects both with a Ctrl + right rectangle and groups them.
+        let (mut stage, mut content, cards, batches) = start(&scene);
+        let mut both = cards.to_vec();
+        both.sort_unstable();
+        ready(&mut stage, &mut content, cards);
+        stage.send(StageCtl::Modifiers { mods: Mods(Mods::CTRL) });
+        pointer(&mut stage, [100.0, 150.0], PointerCtl::Press { button: button::RIGHT });
+        pointer(&mut stage, [700.0, 330.0], PointerCtl::Motion);
+        pointer(&mut stage, [700.0, 330.0], PointerCtl::Release { button: button::RIGHT });
+        stage.send(StageCtl::Modifiers { mods: Mods(0) });
+        assert_eq!(selection(&mut content), both);
+        send(&mut content, 2, &|t: &mut Txn| t.shell.push(ShellRequest::Command { command: command::GROUP }));
+        let batch = batches.recv_timeout(PATIENCE).expect("grouping is saved");
+        let g = match batch.ops.as_slice() {
+            [SceneOp::AddGroup { group, .. }, SceneOp::SetPlacement { pid: a, value: PlacementValue::Group(Some(ga)) }, SceneOp::SetPlacement { pid: b, value: PlacementValue::Group(Some(gb)) }]
+                if *a == pids[0] && *b == pids[1] && *ga == group.pid && *gb == group.pid =>
+            {
+                group.pid
+            }
+            ops => panic!("the group and both memberships: {ops:?}"),
+        };
+        for op in &batch.ops {
+            scene.apply(op).expect("the batch applies");
+        }
+        stage.stop().expect("a clean stop");
+        assert_eq!(saved_groups(&scene, ws), [(g, pids.clone())]);
+
+        // The restart: placed from the saved scene and regrouped. Nothing is selected: dragging B
+        // moves its group with it.
+        let (mut stage, mut content, cards, batches) = start(&scene);
+        ready(&mut stage, &mut content, cards);
+        pointer(&mut stage, [550.0, 270.0], PointerCtl::Press { button: button::RIGHT });
+        pointer(&mut stage, [575.0, 285.0], PointerCtl::Motion);
+        pointer(&mut stage, [600.0, 300.0], PointerCtl::Motion);
+        pointer(&mut stage, [600.0, 300.0], PointerCtl::Release { button: button::RIGHT });
+        let centre = |stage: &mut lince_stage::harness::StageHandle, item: ItemId| {
+            let (tx, rx) = mpsc::channel();
+            stage.send(StageCtl::ItemBox { item, reply: tx });
+            rx.recv_timeout(PATIENCE).expect("a box").expect("placed").0
+        };
+        let moved = batches.recv_timeout(PATIENCE).expect("the move is saved");
+        assert_eq!(centre(&mut stage, cards[1]), [200.0, 30.0], "the dragged card");
+        assert_eq!(centre(&mut stage, cards[0]), [-100.0, 30.0], "its group, by the same distance");
+        for pid in &pids {
+            assert!(moved.ops.iter().any(|op| matches!(op, SceneOp::SetPlacement { pid: p, value: PlacementValue::Pos(_) } if p == pid)), "both saved where they went: {moved:?}");
+        }
+        // A Ctrl + right click on A takes its group whole.
+        stage.send(StageCtl::Modifiers { mods: Mods(Mods::CTRL) });
+        pointer(&mut stage, [300.0, 270.0], PointerCtl::Press { button: button::RIGHT });
+        pointer(&mut stage, [300.0, 270.0], PointerCtl::Release { button: button::RIGHT });
+        stage.send(StageCtl::Modifiers { mods: Mods(0) });
+        let mut both = cards.to_vec();
+        both.sort_unstable();
+        assert_eq!(selection(&mut content), both, "the group comes back whole");
+        stage.stop().expect("a clean stop");
     }
 }

@@ -11,6 +11,7 @@
 //! Cell's runtime with the adapter, and the AccessKit adapter thread. H3's pan, zoom and drag and
 //! H1's held card go through the Stage's pointer input (hit testing, gestures).
 
+use std::collections::HashMap;
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
@@ -498,13 +499,25 @@ const TERM_COMMAND: &str = "exec bash --noprofile --norc";
 pub(crate) const MONO_FACE: u16 = 1;
 const MONO_BYTES: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/DejaVuSans/DejaVuSansMono.ttf"));
 
-/// The faces Content shapes with and the raster worker scales: the UI face (0) and a monospace
-/// face (1) for terminals.
+/// The UI family's other faces (faces 2–4 of [`font_db`]): Content sets bold and italic text in
+/// them, found by family, weight and slant (content C-101).
+const UI_FAMILY_FACES: [&[u8]; 3] = [
+    include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/Lato-Bold.ttf")),
+    include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/Lato-Italic.ttf")),
+    include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/Lato-BoldItalic.ttf")),
+];
+
+/// The faces Content shapes with and the raster worker scales: the UI face (0), a monospace face
+/// (1) for terminals and code, then the UI family's bold, italic and bold italic (2–4). Faces 0
+/// and 1 keep their indices: they are named by index elsewhere ([`MONO_FACE`], the Stage's D-13).
 pub(crate) fn font_db() -> Result<Arc<lince_stage::text::font::FontDb>, String> {
     use lince_stage::text::font::{FontDb, UI_FACE_BYTES, face_from_bytes};
     let mut db = FontDb::default();
     db.push(face_from_bytes(Arc::new(UI_FACE_BYTES.to_vec()), 0)?);
     db.push(face_from_bytes(Arc::new(MONO_BYTES.to_vec()), 0)?);
+    for bytes in UI_FAMILY_FACES {
+        db.push(face_from_bytes(Arc::new(bytes.to_vec()), 0)?);
+    }
     Ok(Arc::new(db))
 }
 
@@ -582,6 +595,10 @@ struct StageSetup {
     compositor: bool,
     xwayland: bool,
     places: programs::Places,
+    /// The kept file grants' store and the requesters that may keep one (P-39).
+    keeping: crate::grants::Keeping,
+    /// The workspace's saved groups: each group's scene id and its placements (DS-50).
+    groups: Vec<(Pid, Vec<Pid>)>,
     started_tx: mpsc::Sender<Started>,
 }
 
@@ -596,14 +613,18 @@ fn run_stage<H: lince_stage::host::Host>(mut stage: Stage<H>, grants: lince_wire
     let (p, n, colour, area_pid) = s.area;
     let area = stage.add_item(ws, Pose::flat(p[0], p[1]), [n[0] / 2.0, n[1] / 2.0, 0.0], colour, Authority::Authored);
     let area_row = area.and_then(|i| stage.item_row(i));
+    // Every saved placement placed, by persistent id: where the saved groups find their rows.
+    let mut placed: HashMap<Pid, u32> = HashMap::new();
     if let Some(area) = area {
         stage.set_item_pid(area, area_pid);
+        placed.insert(area_pid, area);
         // Saved members (R27): where the user left them, bound before their rows arrive, so they
         // show with the saved scene and stay pinned in the layout.
         for (key, pid, p, n, colour) in s.members {
             if let Some(item) = stage.add_item(ws, Pose::flat(p[0], p[1]), [n[0] / 2.0, n[1] / 2.0, 0.0], colour, Authority::Authored) {
                 stage.bind_member(area, key, item);
                 stage.set_item_pid(item, pid);
+                placed.insert(pid, item);
             }
         }
     }
@@ -620,6 +641,10 @@ fn run_stage<H: lince_stage::host::Host>(mut stage: Stage<H>, grants: lince_wire
     let elements = crate::elements::place(&mut stage, ws, &s.elements);
     // What was added at runtime before, where it was saved (P-36).
     let restored = crate::adding::place(&mut stage, ws, [0.0, 0.0], &s.restored);
+    // Saved groups come back as groups (DS-50), once their members are placed.
+    placed.extend(elements.iter().map(|e| (e.pid, e.item)));
+    placed.extend(s.restored.iter().zip(&restored).filter_map(|(n, i)| i.map(|i| (n.placement.pid, i))));
+    crate::adding::regroup(&mut stage, &s.groups, &placed);
     // The user's changes to saved placements go into the journal (J-21).
     stage.set_workspace_pid(ws, s.workspace);
     if let Some(sink) = &s.sink {
@@ -634,7 +659,7 @@ fn run_stage<H: lince_stage::host::Host>(mut stage: Stage<H>, grants: lince_wire
     // The Program's extension: the Compositor when it runs, and what is added at runtime (P-36).
     let (mut ext, adder) = crate::adding::Ext::new(programs, ws, s.workspace, s.sink).map_err(|e| format!("the additions' wake-up: {e}"))?;
     // File gestures (DS-42) minted on a thread of their own once the Cell is open.
-    let minter = crate::grants::Grants::spawn(adder.clone(), Box::new(|| {})).map_err(|e| format!("the file grants' thread: {e}"))?;
+    let minter = crate::grants::Grants::spawn(adder.clone(), Box::new(|| {}), Some(s.keeping)).map_err(|e| format!("the file grants' thread: {e}"))?;
     ext.set_grants(minter.clone());
     let _ = s.started_tx.send(Started { grants, area_item: area, area_row, echo_item: echo, echo_row, socket, x_display, output, elements, canvas: ws, terminal_item, editor_item, image_items, adder, restored, file_grants, minter });
     let report = stage.run_with(&mut ext);
@@ -751,6 +776,9 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         compositor,
         xwayland,
         places,
+        // Kept grants come back for the placements pinned in the scene the program starts from.
+        keeping: crate::grants::Keeping { store: crate::grants::KeptStore::new(&config.data_dir), pinned: scene.placements.values().filter(|p| p.pin.is_some()).map(|p| p.pid).collect() },
+        groups: crate::adding::saved_groups(&scene, workspace),
         started_tx,
     };
     let back_to_back = opts.back_to_back.then_some((opts.width, opts.height));
@@ -1967,5 +1995,20 @@ mod tests {
         let got: Vec<String> = std::iter::from_fn(|| rx.try_recv().ok()).map(|r| format!("{r:?}")).collect();
         assert_eq!(got, ["Unsubscribe { sub: 1 }", "CancelFetch { id: 2 }", "Unsubscribe { sub: 3 }"]);
         assert!(held.queued.is_empty());
+    }
+
+    /// The UI face and the monospace face keep faces 0 and 1; Content finds the UI family's bold,
+    /// italic and bold italic among the rest (content C-101), and a face without them keeps its own.
+    #[test]
+    fn bold_and_italic_are_the_ui_familys_own_faces() {
+        use lince_content::text::{TextSys, face_bits::{BOLD, ITALIC}};
+        let db = font_db().expect("fonts");
+        assert_eq!(db.faces.len(), 5);
+        let (_, fonts) = lince_wire::PlainTable::new::<lince_wire::FontInstGpu>(256);
+        let (_, glyphs) = lince_wire::PlainTable::new::<lince_wire::GlyphInfo>(1024);
+        let mut t = TextSys::new(db, fonts, glyphs).expect("text");
+        assert_eq!((t.family(0), t.family(MONO_FACE)), ("Lato", "DejaVu Sans Mono"));
+        assert_eq!([t.styled_face(0, BOLD), t.styled_face(0, ITALIC), t.styled_face(0, BOLD | ITALIC)], [2, 3, 4]);
+        assert_eq!(t.styled_face(MONO_FACE, BOLD | ITALIC), MONO_FACE);
     }
 }

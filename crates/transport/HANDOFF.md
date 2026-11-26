@@ -152,6 +152,12 @@ round-4 figures at its end).
   The Stage mints grants (`engine.file_grants.mint(path, Mode, Scope, Origin, kept)`) in its next
   round. **Tests must never use the default table** (no data-directory override means the owner's
   `~/.config/lince`): the adapter's live harness points it at its temporary directory.
+  Round 5 (the Program, under `main`'s one-off while this workstream is paused): `FileGrants::restore(token,
+  path, mode, scope, origin)` puts a kept grant back under its own token after a restart (checked
+  again as `mint` does, `kept: true`, refused over a token in use; test
+  `a_kept_grant_is_restored_under_its_own_token`); the Program stores the kept grants and restores
+  those of requesters still pinned (lince-next P-39). The engine builds only with the compiler wrapper
+  (`RUSTC_WORKSPACE_WRAPPER`, rust#110338).
 - **Allowlisted actions** (`adapter/actions.rs`): `create-record` (kind `sand` → the engine's
   validated `CreateCustomComponent`, kind `plain` → `CreateRecord`), `sand-package` `receive`.
 - **Sand packages** (`adapter/packages.rs`): catalogue and package queries, a row's id standing

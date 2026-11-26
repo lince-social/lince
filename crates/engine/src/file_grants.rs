@@ -276,6 +276,37 @@ impl FileGrants {
         Ok(token)
     }
 
+    /// Puts a kept grant back under its own token after a restart (a pinned element's grant,
+    /// which the Program stores; `05u` #40), so a source saved with it reaches the file again.
+    /// The path is resolved and checked again as [`FileGrants::mint`] does. Like `mint`, for the
+    /// Program only: never reachable from the bus.
+    ///
+    /// # Errors
+    /// The path cannot be resolved or is no longer a file (a folder) as `scope` says, or the
+    /// token is already in use.
+    pub fn restore(
+        &self,
+        token: GrantToken,
+        path: &Path,
+        mode: Mode,
+        scope: Scope,
+        origin: Origin,
+    ) -> Result<(), EngineError> {
+        let canonical = path.canonicalize().map_err(unreadable)?;
+        let metadata = std::fs::metadata(&canonical).map_err(unreadable)?;
+        match scope {
+            Scope::File if !metadata.is_file() => return Err(refused("This is not a file")),
+            Scope::Folder if !metadata.is_dir() => return Err(refused("This is not a folder")),
+            Scope::File | Scope::Folder => {}
+        }
+        let mut grants = self.inner.grants.lock().unwrap_or_else(PoisonError::into_inner);
+        if grants.contains_key(&token) {
+            return Err(refused("This file grant is already in use"));
+        }
+        grants.insert(token, Grant { path: canonical, mode, scope, origin, kept: true });
+        Ok(())
+    }
+
     /// Withdraws a grant; later requests through its token are refused. False if it was unknown.
     pub fn revoke(&self, token: GrantToken) -> bool {
         self.inner

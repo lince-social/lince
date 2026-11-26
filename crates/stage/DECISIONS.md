@@ -3486,3 +3486,45 @@ The 3D workstream owns `src/stage/spatial.rs`, `src/gpu/world.rs` and the world'
   `spatial_records_null` `a_terrain_change_rebuilds_only_the_tiles_it_reaches` (two alike hills; the
   grown one's tiles rebuilt once each, the other's untouched, the tile count never drops while they
   are rebuilt).
+
+- **DW-15 — The loading frames' static work leaves the Stage thread: colliders' arcs made on the
+  workers, a sync that validates only what changed, a mesh arena that never moves** (the queue's
+  item, DW-9's interim: "the loading frame's 2 ms of colliders and statics").
+  - **Found** (the room of DW-9's measurement, release build, noisy diagnostic runs in the idle
+    build slice): the colliders' build 0.03–0.05 ms; Dynamics' statics sync 2.5–10 ms; an import or
+    a tile landing 5–23 ms — all on the Stage thread, inside frames (landings come with the turn's
+    mail, which compose drains first). The sync built each new mesh's triangles and each new
+    tile's heights from the arena (`mesh_triangles`, `tile_heights`), and validated every shape at
+    every sync before checking it was unchanged (`is_valid` walks every height and index): O(all
+    the geometry) at every colliders' version, i.e. every frame while tiles land. A landing grew
+    the mesh arena's `Vec`, which reallocated and copied tens of MB of terrain vertices.
+  - **Arcs from the workers.** A model mesh's collider arcs are made at import
+    (`MeshData::collision_arcs`, `ModelMesh::collision`), a tile's heights on its tile job
+    (`Tile::heights` is an `Arc`), and each `StaticSet` is seeded with them before a sync
+    (`seed_mesh`, `seed_heights`, agreed with render; a test compares seeded and unseeded shapes
+    shape for shape, local indices included).
+  - **Only what changed is validated** (`StaticSet::offer`, agreed with render): an unchanged shape
+    is the very shape validated when it was sent (`same_shape` compares every scalar, a NaN never
+    equal, and arcs by pointer).
+  - **The arena never moves** (the World's `mesh::Arena`): chunks of doubling capacity (64 Ki to
+    1 Mi elements; untouched capacity costs no memory), each allocation inside one chunk, freed
+    ranges reused within their chunk; global indices stay contiguous, so they remain the GPU
+    buffer's offsets.
+
+- **DW-16 — Physics stands on every tile the field reaches, whatever the views look at; model
+  meshes at a physics level** (Dynamics' asks of 26 November, agreed with Dynamics and render).
+  - **Tiles.** Dynamics' Heights followed the drawn tiles, which come and go with the views (2 s
+    after a view leaves): a card resting on a hill fell when the camera left it. A records World now
+    keeps physics' own tiles: every tile the field reaches (`Terrain::candidates`), heights only
+    (`terrain::tile_heights`, the same values as a drawn tile's vertices), built on the splat worker
+    sixteen to a job, one job a spatial frame, nearest the camera first, kept by key with the field
+    version they came from. A field change drops the tiles no effect reaches and rebuilds the ones
+    it reaches (W-69), their old heights standing meanwhile. Each `StaticSet` sends them instead of
+    the drawn tiles (`StaticSet::use_tiles`, agreed with render: the same checks as any shape, the
+    origin the drawn tile's); a landing bumps the World's colliders' version, so the sync runs
+    although nothing drawn changed. H2 and hand-built worlds keep the drawn tiles. Dynamics lifts a
+    card buried by ground that arrives under it (its side).
+  - **Model meshes.** A model mesh's collider is its coarsest detail level whose measured error is
+    within 2 units at the product's 100 units a metre (`mesh::PHYSICS_ERROR_M` = 0.02 m), with only
+    the vertices it names; the finest level when none is. One level per mesh (Dynamics: instances
+    are mostly at scale 1).

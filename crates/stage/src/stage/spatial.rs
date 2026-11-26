@@ -496,6 +496,8 @@ struct SplatJob {
 enum WorkerJob {
     Splat(SplatJob),
     Tile { world: usize, key: (i32, i32), version: u64, field: Arc<lince_world::terrain::Field> },
+    /// Physics' heights of these tiles, from the field of version `version` (DW-16).
+    Heights { world: usize, keys: Vec<(i32, i32)>, version: u64, field: Arc<lince_world::terrain::Field> },
 }
 
 /// What a job makes: a spatial view's cut and sort, or a flat view's refresh (C9.5).
@@ -510,6 +512,8 @@ enum JobResult {
     Flat(flat::FlatResult),
     /// A terrain tile built from the field of version `version`.
     Tile { key: (i32, i32), version: u64, tile: Box<lince_world::terrain::Tile> },
+    /// Physics' heights of tiles, from the field of version `version` (DW-16).
+    Heights { version: u64, tiles: crate::scene::statics::GivenTiles },
 }
 
 /// What the worker made of a job.
@@ -550,6 +554,17 @@ fn splat_worker(rx: std::sync::mpsc::Receiver<WorkerJob>, mut tx: Sender<SplatDo
                 let tile = lince_world::terrain::build_tile(&field, key);
                 let elapsed_ns = crate::time::now_ns().saturating_sub(t0);
                 tx.send(SplatDone { view: 0, world, cloud: 0, generation: 0, result: JobResult::Tile { key, version, tile: Box::new(tile) }, slots: Vec::new(), elapsed_ns });
+                tx.flush();
+                while tx.spilled() > 0 {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                    tx.flush();
+                }
+                continue;
+            }
+            WorkerJob::Heights { world, keys, version, field } => {
+                let tiles = keys.into_iter().map(|k| (k, lince_world::terrain::tile_heights(&field, k))).collect();
+                let elapsed_ns = crate::time::now_ns().saturating_sub(t0);
+                tx.send(SplatDone { view: 0, world, cloud: 0, generation: 0, result: JobResult::Heights { version, tiles }, slots: Vec::new(), elapsed_ns });
                 tx.flush();
                 while tx.spilled() > 0 {
                     std::thread::sleep(std::time::Duration::from_millis(1));
@@ -759,10 +774,15 @@ impl<H: Host> Stage<H> {
                     scene.statics.len() - 1
                 }
             };
-            let WorldScene { world, meshes, statics, .. } = scene;
+            let WorldScene { world, meshes, statics, records, .. } = scene;
             let set = &mut statics[at].1;
             if set.version == Some(version) {
                 continue;
+            }
+            // A records World's meshes and tiles bring their colliders' arcs, made on the workers
+            // that built them: the sync builds none on this thread (DW-15).
+            if let Some(rec) = records.as_deref() {
+                rec.seed(set, meshes);
             }
             let tx = &mut self.links.dyn_cmd;
             set.sync(lince_wire::WorldId::from(ws), world, meshes, &mut |cmd| tx.send(cmd));
@@ -1288,6 +1308,10 @@ impl<H: Host> Stage<H> {
                 }
                 JobResult::Tile { key, version, tile } => {
                     self.tile_landed(d.world, key, version, *tile);
+                    continue;
+                }
+                JobResult::Heights { version, tiles } => {
+                    self.heights_landed(d.world, version, tiles);
                     continue;
                 }
             };

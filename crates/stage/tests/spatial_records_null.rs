@@ -287,6 +287,7 @@ fn measure_installing_a_room() {
     stage.send(StageCtl::World(WorldCtl::Change { workspace: ws, change: Box::new(RecordChange::Spatial { placement: Pid(103), content: Content::Light, record: Some(Spatial::Light(LightSpec { intensity: 12_000.0, ..LightSpec::default() })) }) }));
     let p = probe(&mut stage, world);
     println!("  a light's change round trip {:.3} ms ({} lights)", t.elapsed().as_secs_f64() * 1e3, p.lights.len());
+    println!("  on the Stage thread, longest: colliders' build {:.3} ms, Dynamics' statics sync {:.3} ms, an import or tile landing {:.3} ms", p.colliders_ns_max as f64 * 1e-6, p.statics_ns_max as f64 * 1e-6, p.landing_ns_max as f64 * 1e-6);
     stage.stop().expect("stop");
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -416,5 +417,86 @@ fn a_terrain_change_rebuilds_only_the_tiles_it_reaches() {
     };
     assert_eq!(done.tiles_restaled as usize, per_hill, "only the east hill's tiles: {done:?}");
     assert_eq!(done.tiles_built as usize, built.tiles + per_hill, "each rebuilt once: {done:?}");
+    stage.stop().expect("stop");
+}
+
+/// DW-16: physics stands on every tile the field reaches, whatever the view looks at — heights
+/// built on the worker, sent to Dynamics in place of the drawn tiles — and a field change rebuilds
+/// the tiles it reaches and brings Dynamics to them even though no drawn tile changed.
+#[test]
+fn physics_stands_on_every_tile_the_field_reaches() {
+    let (ends, content, dynamics) = lince_wire::channels().expect("channels");
+    std::mem::forget((content, dynamics));
+    let (mut stage, _grants, (world, ws)) = spawn_null(NullStageConfig::default(), ends, move |s| {
+        let ws = s.add_workspace();
+        let view = s.add_view(0, ws);
+        let row = s.add_item(ws, Pose::flat(0.0, -1200.0), [32.0, 32.0, 0.0], 0, Authority::Authored).expect("hill");
+        s.set_item_pid(row, Pid(30));
+        let records = WorkspaceRecords {
+            lighting: Lighting::default(),
+            materials: Vec::new(),
+            records: vec![(Pid(30), Content::Native { kind: lince_scene::spatial::TERRAIN_KIND.into() }, Spatial::Terrain(hill()))],
+            slab_materials: Vec::new(),
+            assets: PathBuf::from("/nonexistent"),
+        };
+        let world = s.world_install(ws, records);
+        // South of the room, looking south: the hill lies behind the camera, no tile of it drawn.
+        s.set_spatial(view, world, Camera::from_yaw_pitch(DVec3::new(0.0, 3000.0, 600.0), std::f32::consts::PI, -0.3, 1.05, 0.5, 16.0 / 9.0));
+        (world, ws)
+    })
+    .expect("stage");
+    let reach = lince_world::terrain::Field { effects: vec![lince_world::records::effect(&hill(), [0.0, -1200.0])] }.tiles().len();
+    wait(&mut stage, world, "physics' tiles", |p| p.physics_tiles == reach && p.statics == reach && p.statics_version == p.colliders_version);
+    // No drawn tile (the view looks away from the hill; an unbuilt tile is culled by what its
+    // effects can reach): physics keeps its own all the same.
+    let p = wait(&mut stage, world, "the drawn tiles released", |p| p.tiles == 0 && p.statics_version == p.colliders_version);
+    assert_eq!((p.physics_tiles, p.statics), (reach, reach), "physics keeps every tile: {p:?}");
+    // The hill grows: physics' tiles are rebuilt and Dynamics brought to them, no drawn tile involved.
+    let higher = TerrainEffectSpec { amplitude: 450.0, ..hill() };
+    let change = RecordChange::Spatial { placement: Pid(30), content: Content::Native { kind: lince_scene::spatial::TERRAIN_KIND.into() }, record: Some(Spatial::Terrain(higher)) };
+    stage.send(StageCtl::World(WorldCtl::Change { workspace: ws, change: Box::new(change) }));
+    let after = wait(&mut stage, world, "physics' tiles rebuilt", |q| q.colliders_version > p.colliders_version && q.physics_stale == 0 && q.statics_version == q.colliders_version);
+    assert_eq!((after.physics_tiles, after.statics, after.tiles), (reach, reach, 0), "{after:?}");
+    stage.stop().expect("stop");
+}
+
+/// What a records World does at rest with terrain behind its camera (the World's W-71): drawn tiles
+/// built and colliders' versions over 30 s with nothing moving. `LINCE_STAGE_TILE_BOUNDS=loose`
+/// gives the culling before W-71. A release build:
+/// `cargo test --release --test spatial_records_null measure_tiles_at_rest -- --ignored --nocapture`.
+#[test]
+#[ignore = "a measurement"]
+fn measure_tiles_at_rest() {
+    let (ends, content, dynamics) = lince_wire::channels().expect("channels");
+    std::mem::forget((content, dynamics));
+    let (mut stage, _grants, world) = spawn_null(NullStageConfig::default(), ends, move |s| {
+        let ws = s.add_workspace();
+        let view = s.add_view(0, ws);
+        let row = s.add_item(ws, Pose::flat(0.0, -1200.0), [32.0, 32.0, 0.0], 0, Authority::Authored).expect("hill");
+        s.set_item_pid(row, Pid(30));
+        let records = WorkspaceRecords {
+            lighting: Lighting::default(),
+            materials: Vec::new(),
+            records: vec![(Pid(30), Content::Native { kind: lince_scene::spatial::TERRAIN_KIND.into() }, Spatial::Terrain(hill()))],
+            slab_materials: Vec::new(),
+            assets: PathBuf::from("/nonexistent"),
+        };
+        let world = s.world_install(ws, records);
+        s.set_spatial(view, world, Camera::from_yaw_pitch(DVec3::new(0.0, 3000.0, 600.0), std::f32::consts::PI, -0.3, 1.05, 0.5, 16.0 / 9.0));
+        world
+    })
+    .expect("stage");
+    std::thread::sleep(Duration::from_secs(3));
+    let a = probe(&mut stage, world);
+    std::thread::sleep(Duration::from_secs(30));
+    let b = probe(&mut stage, world);
+    println!(
+        "at rest, terrain behind the camera ({}): over 30 s, {} drawn tiles built, {} colliders' versions; drawn tiles now {}, physics' {}",
+        std::env::var("LINCE_STAGE_TILE_BOUNDS").unwrap_or_else(|_| "bounded".into()),
+        b.tiles_built - a.tiles_built,
+        b.colliders_version - a.colliders_version,
+        b.tiles,
+        b.physics_tiles
+    );
     stage.stop().expect("stop");
 }

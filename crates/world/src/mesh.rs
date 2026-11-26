@@ -11,6 +11,7 @@ use crate::gpu::Vertex;
 use crate::math::{Vec3, oct_encode, pack_rgba8};
 use std::collections::VecDeque;
 use std::ops::Range;
+use std::sync::Arc;
 
 /// Detail levels a mesh can carry.
 pub const MAX_LEVELS: usize = 4;
@@ -124,7 +125,55 @@ impl MeshData {
     pub fn triangles(&self, level: usize) -> u32 {
         self.levels.get(level).map_or(0, |l| l.indices.1 / 3)
     }
+
+    /// What physics takes of this mesh (the Stage's static colliders, DW-15), made where the mesh
+    /// is made (a worker): its vertices' positions and the triangles of its coarsest level whose
+    /// measured error is at most `max_error` (mesh units; the finest level when none is, DW-16),
+    /// indices local to the mesh — a triangle with an index outside the mesh dropped, as the
+    /// Stage's statics build them from the arena. A coarser level keeps only the vertices it uses.
+    /// `None` without a triangle.
+    pub fn collision_arcs(&self, max_error: f32) -> Option<CollisionArcs> {
+        let k = self.levels.iter().rposition(|l| l.error <= max_error).unwrap_or(0);
+        let l = self.levels.get(k)?;
+        let idx = self.indices.get(l.indices.0 as usize..l.indices.0 as usize + l.indices.1 as usize)?;
+        let n = self.vertices.len() as u64;
+        let local = |i: u32| -> Option<u32> {
+            let v = u64::from(i) + u64::from(l.first_vertex);
+            (v < n).then_some(v as u32)
+        };
+        let triangles: Vec<[u32; 3]> = idx.as_chunks::<3>().0.iter().filter_map(|t| Some([local(t[0])?, local(t[1])?, local(t[2])?])).collect();
+        if triangles.is_empty() {
+            return None;
+        }
+        if k == 0 {
+            let vertices: Vec<[f32; 3]> = self.vertices.iter().map(|v| v.pos).collect();
+            return Some((Arc::from(vertices), Arc::from(triangles)));
+        }
+        // A coarser level: only the vertices it names, in the order first named.
+        let mut remap = vec![u32::MAX; self.vertices.len()];
+        let mut vertices: Vec<[f32; 3]> = Vec::new();
+        let triangles: Vec<[u32; 3]> = triangles
+            .iter()
+            .map(|t| {
+                t.map(|i| {
+                    if remap[i as usize] == u32::MAX {
+                        remap[i as usize] = vertices.len() as u32;
+                        vertices.push(self.vertices[i as usize].pos);
+                    }
+                    remap[i as usize]
+                })
+            })
+            .collect();
+        Some((Arc::from(vertices), Arc::from(triangles)))
+    }
 }
+
+/// The error a model mesh's physics level may have, metres: 2 units at the product's 100 units a
+/// metre (W-51; the Stage's DW-16, agreed with Dynamics).
+pub const PHYSICS_ERROR_M: f32 = 0.02;
+
+/// A mesh's vertices' positions and its triangles, shared (`MeshData::collision_arcs`).
+pub type CollisionArcs = (Arc<[[f32; 3]]>, Arc<[[u32; 3]]>);
 
 /// Which arena buffer an upload targets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -147,6 +196,84 @@ impl Upload {
         match self.buffer {
             Buffer::Vertices => n * size_of::<Vertex>(),
             Buffer::Indices => n * 4,
+        }
+    }
+}
+
+/// A growable element array that never moves what it holds (DW-15): chunks of doubling capacity,
+/// each allocation inside one chunk, freed ranges reused within their chunk. A `Vec` that grew by
+/// reallocating copied the whole arena — tens of MB of terrain vertices — on the Stage thread, in
+/// the frame an import or a tile landed. Global indices are contiguous across chunks (a chunk
+/// starts where the one before it stopped being used), so they are the GPU buffer's offsets.
+#[derive(Clone, Debug, Default)]
+pub struct Arena<T> {
+    chunks: Vec<Chunk<T>>,
+}
+
+#[derive(Clone, Debug)]
+struct Chunk<T> {
+    /// Global index of its first element.
+    base: u32,
+    /// Its elements; its capacity is reserved once (untouched capacity costs no memory).
+    data: Vec<T>,
+    free: FreeList,
+}
+
+/// The first chunk's capacity, in elements, and the most a chunk reserves (a larger allocation gets
+/// a chunk of its own size).
+const FIRST_CHUNK: usize = 1 << 16;
+const MAX_CHUNK: usize = 1 << 20;
+
+impl<T: Copy> Arena<T> {
+    /// Elements up to the end of the last chunk's used part: what a GPU copy must hold.
+    pub fn len(&self) -> usize {
+        self.chunks.last().map_or(0, |c| c.base as usize + c.data.len())
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// The elements of global range `r`, if they lie in one chunk (every range `push` gave does).
+    pub fn get(&self, r: std::ops::Range<usize>) -> Option<&[T]> {
+        let i = self.chunks.partition_point(|c| c.base as usize <= r.start).checked_sub(1)?;
+        let c = &self.chunks[i];
+        c.data.get(r.start - c.base as usize..r.end.checked_sub(c.base as usize)?)
+    }
+
+    /// Copies `data` in: into a freed range of a chunk, the last chunk's spare capacity, or a new
+    /// chunk. Its first element's global index.
+    pub fn push(&mut self, data: &[T]) -> u32 {
+        let n = data.len();
+        if n == 0 {
+            return self.len() as u32;
+        }
+        for c in &mut self.chunks {
+            if let Some(start) = c.free.alloc(n as u32) {
+                let s = (start - c.base) as usize;
+                c.data[s..s + n].copy_from_slice(data);
+                return start;
+            }
+        }
+        if let Some(c) = self.chunks.last_mut()
+            && c.data.capacity() - c.data.len() >= n
+        {
+            let start = c.base + c.data.len() as u32;
+            c.data.extend_from_slice(data);
+            return start;
+        }
+        let cap = self.chunks.last().map_or(FIRST_CHUNK, |c| (c.data.capacity() * 2).min(MAX_CHUNK)).max(n);
+        let base = self.len() as u32;
+        let mut v = Vec::with_capacity(cap);
+        v.extend_from_slice(data);
+        self.chunks.push(Chunk { base, data: v, free: FreeList::default() });
+        base
+    }
+
+    /// Gives back global range `r` (one `push` gave), for reuse within its chunk.
+    pub fn release(&mut self, r: Range<u32>) {
+        if let Some(i) = self.chunks.partition_point(|c| c.base <= r.start).checked_sub(1) {
+            self.chunks[i].free.release(r);
         }
     }
 }
@@ -191,10 +318,8 @@ impl FreeList {
 pub struct Meshes {
     meshes: Vec<Option<Mesh>>,
     free_ids: Vec<u32>,
-    pub vertices: Vec<Vertex>,
-    pub indices: Vec<u32>,
-    vfree: FreeList,
-    ifree: FreeList,
+    pub vertices: Arena<Vertex>,
+    pub indices: Arena<u32>,
     pending: VecDeque<(MeshId, Upload)>,
     /// The stitched index sets of terrain tiles, once built: per level and edge mask, a range of
     /// `indices` over a 65 × 65 grid ([`crate::terrain`]).
@@ -215,30 +340,12 @@ impl Meshes {
         self.len() == 0
     }
 
-    fn alloc_vertices(&mut self, n: u32) -> u32 {
-        self.vfree.alloc(n).unwrap_or_else(|| {
-            let start = self.vertices.len() as u32;
-            self.vertices.resize(start as usize + n as usize, Vertex::default());
-            start
-        })
-    }
-
-    fn alloc_indices(&mut self, n: u32) -> u32 {
-        self.ifree.alloc(n).unwrap_or_else(|| {
-            let start = self.indices.len() as u32;
-            self.indices.resize(start as usize + n as usize, 0);
-            start
-        })
-    }
-
     /// Puts a mesh into the arena and queues its upload.
     pub fn add(&mut self, data: &MeshData) -> MeshId {
         let nv = data.vertices.len() as u32;
         let ni = data.indices.len() as u32;
-        let v0 = self.alloc_vertices(nv);
-        let i0 = self.alloc_indices(ni);
-        self.vertices[v0 as usize..(v0 + nv) as usize].copy_from_slice(&data.vertices);
-        self.indices[i0 as usize..(i0 + ni) as usize].copy_from_slice(&data.indices);
+        let v0 = self.vertices.push(&data.vertices);
+        let i0 = self.indices.push(&data.indices);
         let mut levels = [MeshLevel::default(); MAX_LEVELS];
         for (k, l) in data.levels.iter().take(MAX_LEVELS).enumerate() {
             levels[k] = MeshLevel { first_index: i0 + l.indices.0, index_count: l.indices.1, vertex_offset: (v0 + l.first_vertex) as i32, error: l.error };
@@ -271,8 +378,7 @@ impl Meshes {
     /// A terrain tile: vertices only; its levels' errors. Draws use [`Meshes::terrain_indices`].
     pub fn add_terrain(&mut self, vertices: &[Vertex], errors: [f32; 4]) -> MeshId {
         let nv = vertices.len() as u32;
-        let v0 = self.alloc_vertices(nv);
-        self.vertices[v0 as usize..(v0 + nv) as usize].copy_from_slice(vertices);
+        let v0 = self.vertices.push(vertices);
         let mut levels = [MeshLevel::default(); MAX_LEVELS];
         for (k, e) in errors.iter().enumerate() {
             levels[k] = MeshLevel { first_index: 0, index_count: 0, vertex_offset: v0 as i32, error: *e };
@@ -301,8 +407,7 @@ impl Meshes {
         for (level, masks) in sets.iter().enumerate() {
             for (mask, list) in masks.iter().enumerate() {
                 let n = list.len() as u32;
-                let i0 = self.alloc_indices(n);
-                self.indices[i0 as usize..(i0 + n) as usize].copy_from_slice(list);
+                let i0 = self.indices.push(list);
                 self.pending.push_back((MeshId::NONE, Upload { buffer: Buffer::Indices, range: i0..i0 + n }));
                 table[level][mask] = i0..i0 + n;
             }
@@ -344,8 +449,8 @@ impl Meshes {
         });
         for id in done {
             if let Some(m) = self.meshes.get_mut(id.0 as usize).and_then(Option::take) {
-                self.vfree.release(m.vertices);
-                self.ifree.release(m.indices);
+                self.vertices.release(m.vertices);
+                self.indices.release(m.indices);
                 self.free_ids.push(id.0);
             }
         }
@@ -392,11 +497,11 @@ impl Meshes {
     }
 
     pub fn vertex_bytes(&self, r: &Range<u32>) -> &[u8] {
-        bytemuck::cast_slice(&self.vertices[r.start as usize..r.end as usize])
+        bytemuck::cast_slice(self.vertices.get(r.start as usize..r.end as usize).unwrap_or(&[]))
     }
 
     pub fn index_bytes(&self, r: &Range<u32>) -> &[u8] {
-        bytemuck::cast_slice(&self.indices[r.start as usize..r.end as usize])
+        bytemuck::cast_slice(self.indices.get(r.start as usize..r.end as usize).unwrap_or(&[]))
     }
 
     /// The unit box, centred on the origin, flat-shaded: slabs and room proxies scale it.

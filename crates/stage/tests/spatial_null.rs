@@ -50,7 +50,12 @@ fn every_world_draw_of_the_h2_path_stays_inside_its_buffers() {
                     if c.instance_count != 1 || c.first_instance as usize >= objs || c.first_instance as u64 >= ocap {
                         bad.push(format!("t {t} tier {tier}: instance {} of {} (count {})", c.first_instance, objs, c.instance_count));
                     }
-                    let max_index = meshes.indices[c.first_index as usize..end as usize].iter().copied().max().unwrap_or(0) as i64;
+                    // A draw's indices lie in one chunk of the arena (one mesh level, or one stitched set).
+                    let Some(list) = meshes.indices.get(c.first_index as usize..end as usize) else {
+                        bad.push(format!("t {t} tier {tier}: indices {}..{end} across the arena's chunks", c.first_index));
+                        continue;
+                    };
+                    let max_index = list.iter().copied().max().unwrap_or(0) as i64;
                     let last_vertex = c.vertex_offset as i64 + max_index;
                     if c.vertex_offset < 0 || last_vertex >= verts as i64 || last_vertex as u64 >= vcap {
                         bad.push(format!("t {t} tier {tier}: vertex {last_vertex} (offset {}) past {verts}", c.vertex_offset));

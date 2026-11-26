@@ -673,6 +673,12 @@ impl WorldSync {
     pub fn models_entered(&self) -> usize {
         self.entered.len()
     }
+
+    /// Each entered model mesh's arena id and its collider's arcs, made at import (the Stage seeds
+    /// its static colliders from them, DW-15).
+    pub fn model_collision(&self) -> impl Iterator<Item = (MeshId, &crate::mesh::CollisionArcs)> + '_ {
+        self.entered.values().flat_map(|(asset, entered)| entered.meshes.iter().zip(&asset.meshes).filter_map(|(&id, m)| m.collision.as_ref().map(|c| (id, c))))
+    }
 }
 
 /// The asset an instance's content shows: its id and kind.

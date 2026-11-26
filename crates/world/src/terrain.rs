@@ -152,6 +152,23 @@ impl Field {
     }
 }
 
+/// For each tile of `keys`, the most its heights can reach either way: the sum of the amplitudes of
+/// the effects that reach it (a preset's shape stays within its amplitude; a formula's height is
+/// only clamped, so it counts 100,000), at most 100,000.
+fn height_bounds(field: &Field, keys: &[(i32, i32)]) -> Vec<f64> {
+    let live: Vec<&Effect> = field.effects.iter().filter(|e| e.enabled && e.amplitude != 0.0).collect();
+    keys.iter()
+        .map(|&(tx, ty)| {
+            let (ax, ay) = (tx as f64 * TILE_SIZE, ty as f64 * TILE_SIZE);
+            let reaches = |e: &&&Effect| {
+                let (nx, ny) = (e.centre[0].clamp(ax, ax + TILE_SIZE), e.centre[1].clamp(ay, ay + TILE_SIZE));
+                (nx - e.centre[0]).powi(2) + (ny - e.centre[1]).powi(2) < e.reach().powi(2)
+            };
+            live.iter().filter(reaches).map(|e| if e.preset == Preset::Formula { 1.0e5 } else { e.amplitude.abs() }).sum::<f64>().min(1.0e5)
+        })
+        .collect()
+}
+
 /// Adds the tiles effect `e` reaches to `set`; `false` once the set holds [`MAX_TILES`].
 fn effect_tiles(e: &Effect, set: &mut std::collections::BTreeSet<(i32, i32)>) -> bool {
     let r = e.reach();
@@ -216,8 +233,9 @@ pub fn tile_origin(key: (i32, i32)) -> DVec3 {
 #[derive(Clone, Debug)]
 pub struct Tile {
     pub key: (i32, i32),
-    /// `GRID × GRID` heights, row by row (y), units.
-    pub heights: Vec<f32>,
+    /// `GRID × GRID` heights, row by row (y), units: its vertices' z, shared with the Stage's
+    /// static collider (DW-15).
+    pub heights: Arc<[f32]>,
     pub min: f32,
     pub max: f32,
     pub vertices: Vec<Vertex>,
@@ -237,6 +255,19 @@ impl Tile {
         let bottom = h(i, j + 1) * (1.0 - fx) + h(i + 1, j + 1) * fx;
         top * (1.0 - fy) + bottom * fy
     }
+}
+
+/// A tile's heights alone (`GRID × GRID`, row by row, units): what physics stands on (the Stage's
+/// DW-16), the same values [`build_tile`] gives its vertices, without the mesh. A job for a worker.
+pub fn tile_heights(field: &Field, key: (i32, i32)) -> Arc<[f32]> {
+    let o = tile_origin(key);
+    let mut heights = Vec::with_capacity(GRID * GRID);
+    for j in 0..GRID {
+        for i in 0..GRID {
+            heights.push(field.height(o.x + i as f64 * STEP, o.y + j as f64 * STEP) as f32);
+        }
+    }
+    heights.into()
 }
 
 /// Builds a tile: a job for a worker lane. Heights are evaluated in world coordinates, so tiles
@@ -290,7 +321,7 @@ pub fn build_tile(field: &Field, key: (i32, i32)) -> Tile {
     if lo > hi {
         (lo, hi) = (0.0, 0.0);
     }
-    Tile { key, heights, min: lo, max: hi, vertices, errors }
+    Tile { key, heights: heights.into(), min: lo, max: hi, vertices, errors }
 }
 
 /// Triangles of a level (the same for every edge mask).
@@ -401,6 +432,9 @@ struct Resident {
 pub struct Terrain {
     pub field: Field,
     candidates: Vec<(i32, i32)>,
+    /// The most each candidate's heights can reach either way, units (the sum of its effects'
+    /// amplitudes): what an unbuilt tile is culled with.
+    bounds: Vec<f64>,
     resident: HashMap<(i32, i32), Resident>,
     /// Bumped when the field changes: tiles built from an older field are rebuilt.
     pub version: u64,
@@ -408,12 +442,15 @@ pub struct Terrain {
     /// The field version at which each tile was last reached by a changed effect (W-69): a tile
     /// built from an older field is stale there. Kept for candidates only.
     changed_at: HashMap<(i32, i32), u64>,
+    /// Culls unbuilt tiles with ±100,000 units, as before W-71 (before-and-after runs only).
+    pub loose_bounds: bool,
 }
 
 impl Terrain {
     pub fn new(field: Field, material: u16) -> Terrain {
         let candidates = field.tiles();
-        Terrain { field, candidates, resident: HashMap::new(), version: 1, material, changed_at: HashMap::new() }
+        let bounds = height_bounds(&field, &candidates);
+        Terrain { field, candidates, bounds, resident: HashMap::new(), version: 1, material, changed_at: HashMap::new(), loose_bounds: false }
     }
 
     /// Replaces the field (W-69). Only the tiles an effect that changed reaches — added, removed or
@@ -424,6 +461,7 @@ impl Terrain {
     pub fn set_field(&mut self, field: Field, world: &mut World, meshes: &mut Meshes, serial: u64) -> usize {
         let reached = changed_tiles(&self.field, &field);
         self.candidates = field.tiles();
+        self.bounds = height_bounds(&field, &self.candidates);
         self.field = field;
         self.version += 1;
         for &k in &reached {
@@ -454,9 +492,13 @@ impl Terrain {
     pub fn demand_view(&mut self, cam: &Camera, now: f64) -> Vec<(i32, i32)> {
         let f = cam.frustum();
         let mut missing = Vec::new();
-        for &key in &self.candidates {
+        for (&key, &bound) in self.candidates.iter().zip(&self.bounds) {
             let o = tile_origin(key);
-            let (lo, hi) = self.resident.get(&key).map_or((-1.0e5, 1.0e5), |r| (r.tile.min as f64, r.tile.max as f64));
+            // An unbuilt tile by what its effects can reach: a looser box kept every unbuilt tile
+            // in view, so a tile behind the camera was built, released 2 s later and asked for
+            // again, for ever.
+            let bound = if self.loose_bounds { 1.0e5 } else { bound };
+            let (lo, hi) = self.resident.get(&key).map_or((-bound, bound), |r| (r.tile.min as f64, r.tile.max as f64));
             let centre = DVec3::new(o.x + TILE_SIZE * 0.5, o.y + TILE_SIZE * 0.5, (lo + hi) * 0.5);
             let half_z = ((hi - lo) * 0.5).min(1.0e5);
             let radius = (2.0 * (TILE_SIZE * 0.5).powi(2) + half_z * half_z).sqrt() as f32;
@@ -543,6 +585,17 @@ impl Terrain {
 
     pub fn resident(&self) -> usize {
         self.resident.len()
+    }
+
+    /// Every tile some effect reaches ([`Field::tiles`] of the field): what physics stands on
+    /// whatever the views look at (the Stage's DW-16).
+    pub fn candidates(&self) -> &[(i32, i32)] {
+        &self.candidates
+    }
+
+    /// Each resident tile's mesh and tile (the Stage seeds its static colliders from them, DW-15).
+    pub fn tile_meshes(&self) -> impl Iterator<Item = (MeshId, &Arc<Tile>)> + '_ {
+        self.resident.values().map(|r| (r.mesh, &r.tile))
     }
 
     pub fn tile(&self, key: (i32, i32)) -> Option<&Arc<Tile>> {

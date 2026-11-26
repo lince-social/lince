@@ -653,6 +653,11 @@ fixture's cloud (`add_splats`); `proof/scenarios.rs` `h2` builds the design's 1.
 | A cloud's flat image as one Surface prim at its placement's stacking rank (a Stage surface slot; the drawlist's `stage_row` lookup; the row's box its footprint; a gone cloud's layer retired) | `stage/spatial/flat.rs`; render's `scene/drawlist.rs`, `compose.rs` `build` call, `windows.rs` slots (agreed) | built (9341ae95); `world_gpu` stacking checks on lavapipe and the GPU; DW-11 |
 | `Stage::set_flat(view)`: leave 3D on a view, the World kept (the Program's workspace switch) | `stage/spatial.rs` | built (e1938aa0); `spatial_records_null`; DW-9 |
 | A spatial workspace's World from its saved records: `world_install`, `world_change` (one record at a time), `world_remove`, `spatial_camera`, `world_probe`, `StageCtl::World`; record rows followed; slabs from rows; imports on an `imports` worker shared by asset id; terrain tiles on demand on the splat worker; colliders once a frame | `stage/spatial/install.rs`, `stage/spatial.rs`, shared `proto.rs` (one variant) and `mod.rs` (one arm) | built (51e3b7f1, 7c283f84); `spatial_records_null`; lavapipe `world_gpu`, `spatial_gpu`; measured below; the Program wires it; DW-9 |
+| A world's buffers grow when it outgrows them (the old contents copied on the GPU, no staging; the shadow maps kept); what does not fit yet waits instead of failing the frame; freed object slots and mesh ranges reused; retired GPU objects dropped every turn | `stage/spatial.rs`, `gpu/world.rs` (`WorldBuffers::grow`, `copy_grown`) | built (5b6310e2); `world_gpu` growth test on lavapipe and the GPU; DW-12 |
+| A removed cloud's memory goes when it goes (its buffers, its views' order buffers, flat layers, residency, the file once nothing holds it); a model's meshes and material slots with its last instance (W-68); the asset cache drops what nothing holds | `stage/spatial.rs`, `stage/spatial/install.rs`; World `records.rs` | built (70fb740c); `world_gpu` release test (lavapipe, GPU), `spatial_records_null`; measured below; DW-13 |
+| A terrain change re-tiles only the tiles it reaches, the old tiles drawn until theirs land (W-69) | `stage/spatial/install.rs`; World `terrain.rs` | built (c05f109c); `spatial_records_null`; DW-14 |
+| The loading frames' static work off the Stage thread: colliders' arcs made on the workers and seeded into `StaticSet`, a sync that validates only new or changed shapes, a mesh arena that never reallocates | `stage/spatial.rs`, `install.rs`; render's `scene/statics.rs` (agreed); World `mesh.rs` (`Arena`), `model.rs`, `terrain.rs` | built; statics unit tests, null suites; DW-15 |
+| Physics stands on every tile the field reaches whatever the views look at (heights-only jobs, `StaticSet::use_tiles`); model colliders at a physics detail level (2 units) | `install.rs`, `spatial.rs`; render's `scene/statics.rs` (agreed); World `terrain.rs`, `mesh.rs` | built; `spatial_records_null`; DW-16 (Dynamics' asks) |
 
 ### Building, testing, measuring
 
@@ -764,24 +769,33 @@ lowers the tiers chosen as designed but shows no fewer late frames in this sampl
 (caster triangles at U10, the colour pass's rate) is likely too high for a depth-only pass, and the
 late frames are spikes elsewhere. Calibration is the next step.
 
+**Round 4 (the 3D workstream's fourth agent, 26 November afternoon).** A cloud's removal (DW-13,
+`world_gpu` `a_removed_cloud_gives_its_gpu_memory_back`, a 100,000-splat PLY, debug build): the
+world's GPU bytes 13.90 → 8.56 MB at removal (5.34 MB freed: arena, chunk table, colour stream, the
+view's order buffer), the imported file 2.72 MB → 0; on the GPU the process's `drm-total-system0`
+(i915 fdinfo) fell 1.1 MiB at once and stayed there a second later (the driver keeps the rest for
+its next allocations). The room's loading frames before DW-15 (release `measure_installing_a_room`,
+noisy diagnostic runs in the idle build slice, three runs): colliders' build 0.03–0.05 ms; statics
+sync 5.1–6.5 ms; an import or tile landing 13.6–23 ms (the arena's reallocation). Quiet figures
+before and after DW-15, and the room's first frames on the GPU, are the next measurements.
+
 ### Next steps, in order
 
-1. The Program wires item 3 (ab83cfa01e86ec05d has the commits and signatures; e1938aa0 `set_flat`);
-   then the room from records on the GPU: the first frame's mesh uploads, any late frame while they
-   happen, the uploads spread over frames if one does (the coordinator's ask).
+1. Measure DW-15 under the lock (the room's records frames and landings, `measure_installing_a_room`
+   release, before at c05f109c and after), then the room's first frames on the GPU (item 3): the
+   Program's room (698d23eb; `lince-next fixtures` once, then `crates/next/scripts/window.sh <bin>
+   <out>.json -- --room --seconds 10`, with a kernel-log hang watcher around it: window.sh arms
+   none), a fast build from a clean snapshot in `target/next-world`; any frame late while the meshes
+   upload or land; spread the uploads or the landings over frames if one is.
 2. Calibrate the governor on this GPU (DW-10's follow-up): U10 for a depth-only shadow pass and U11's
-   splat rates, from per-pass GPU times (render's frame has three timestamps: more need an agreed edit
-   of `gpu/frame.rs`) or from a fit of per-frame terms against the frame's world time; then remeasure
-   DW-10 against off (off is the default now; `LINCE_STAGE_SHADOWS_IN_CHOOSE=on` turns it on).
+   splat rates, from a fit of per-frame terms against the frame's world time or per-pass timestamps
+   (an agreed edit of render's `gpu/frame.rs`; render is a9e1a81e5f6bb863f); then remeasure DW-10
+   against off (off is the default; `LINCE_STAGE_SHADOWS_IN_CHOOSE=on`).
 3. Camera input with collision (hooks in shell's `input.rs` and `route_key`: send main the exact lines
-   for a one-off), picking in 3D through the Stage's hit path.
-4. F5 effects; the ground-hole window (binding 6) so terrain below the canvas plane shows.
-5. A records World's clouds in its workspace's flat views (`show_splats_flat` with the cloud's row)
-   once the Program shows spatial workspaces flat.
-6. Remeasure DW-8 when the pan's low-clock pairs recur (a quieter GPU, early runs).
-7. DW-9's interim: a changed terrain field re-tiles everything (only the tiles an effect reaches
-   need it); a removed cloud's GPU memory goes only with its World; the loading frame's 2 ms
-   (colliders and statics) could move to the worker.
+   for a one-off), then picking in 3D through the Stage's hit path.
+4. A records World's clouds in its workspace's flat views (`show_splats_flat` with the cloud's row).
+5. F5 effects; the ground-hole window (binding 6) so terrain below the canvas plane shows.
+6. Remeasure DW-8 when the pan's low-clock pairs recur.
 
 ### Known issues
 
@@ -789,3 +803,7 @@ late frames are spikes elsewhere. Calibration is the next step.
 - Several clouds in one view are drawn far to near by cloud, not merged per splat (DW-1).
 - A flat view's refresh frames are full-damage frames (DW-3).
 - A rotated flat camera shows no cached image (DW-3).
+- A model's landing copies its meshes into the arena on the Stage thread (about 3.6 MB for a
+  100,000-triangle model with its detail chain); DW-15's arena removed the reallocation, not the copy.
+- A released cloud keeps its index as an empty record (about 200 bytes) for as long as its World
+  lives (DW-13).

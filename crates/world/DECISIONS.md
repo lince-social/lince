@@ -372,3 +372,21 @@ The Stage-side decisions of this round are `DW-n` in `crates/stage/DECISIONS.md`
   `replace` swaps in a tile built from field version v only if no change reached its key after v
   and an effect still reaches it, releasing the one drawn there. `accepts(key, v)` tells a job's
   result from a stale one.
+- **W-70 — The mesh arena in chunks that never move; colliders' arrays made where meshes are made**
+  (the Stage's DW-15 and DW-16). `mesh::Arena` replaces the arena's `Vec`s: chunks of doubling
+  capacity (64 Ki to 1 Mi elements), each allocation inside one chunk, freed ranges reused within
+  their chunk, global indices contiguous (the GPU buffers' offsets); a `Vec` that grew reallocated
+  and copied the whole arena on the Stage thread. `MeshData::collision_arcs(max_error)` gives a
+  mesh's collider — the coarsest level within `max_error` (models: `PHYSICS_ERROR_M`, 2 units at
+  100 units a metre), only the vertices it names, a triangle naming a vertex outside the mesh
+  dropped as the Stage's statics drop it — made at import (`ModelMesh::collision`); a tile's heights
+  are an `Arc` shared with physics, and `terrain::tile_heights` builds them alone, without the mesh.
+- **W-71 — An unbuilt tile is culled by what its effects can reach** (a fix: W-30's demand culled an
+  unbuilt tile with ±100,000 units of height, so every unbuilt tile was in every view; a tile
+  behind the camera was built, its true bounds then left the view, it was released 2 s later and
+  asked for again — for ever, at rest: 300 tiles built and 405 colliders' versions in 60 s for a
+  hill of ten tiles behind a still camera, null host). Each candidate now carries the most its
+  heights can reach either way, the sum of the amplitudes of the effects that reach it (a preset
+  stays within its amplitude; a formula, only clamped, counts 100,000), and an unbuilt tile is
+  culled with that. `Terrain::loose_bounds` (the Stage's `LINCE_STAGE_TILE_BOUNDS=loose`) culls as
+  before, for before-and-after runs.

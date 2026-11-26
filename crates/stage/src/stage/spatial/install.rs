@@ -32,6 +32,9 @@ use std::sync::{Arc, mpsc};
 
 /// Tile jobs a spatial frame starts at most (each about 0.4 ms on the worker).
 const TILE_JOBS_PER_FRAME: usize = 8;
+/// Physics' tiles one heights job builds at most (each about 0.1 ms on the worker), one job a
+/// spatial frame (DW-16).
+const HEIGHTS_PER_JOB: usize = 16;
 
 /// The Program's World commands as messages (tests and the proof; the Program calls the methods
 /// from its extension, on the Stage thread).
@@ -72,6 +75,10 @@ pub struct WorldProbe {
     pub frame_ns_max: u64,
     /// The longest import on the imports worker so far, ns.
     pub longest_import_ns: u64,
+    /// The longest colliders' build, statics sync and import landing on the Stage thread, ns.
+    pub colliders_ns_max: u64,
+    pub statics_ns_max: u64,
+    pub landing_ns_max: u64,
     /// How many times its GPU buffers grew (DW-12).
     pub grows: u32,
     /// Bytes of device memory it holds: its buffers, its clouds', its views' order buffers.
@@ -86,7 +93,17 @@ pub struct WorldProbe {
     pub tiles_stale: usize,
     pub tiles_restaled: u64,
     pub tiles_built: u64,
+    /// Physics' tiles held (DW-16), those of them a field change has reached since they were
+    /// built, the statics the World's first Dynamics world holds and the colliders' version they
+    /// were last brought to.
+    pub physics_tiles: usize,
+    pub physics_stale: usize,
+    pub statics: usize,
+    pub statics_version: u64,
 }
+
+/// A physics tile's field version and heights (DW-16).
+type PhysicsTile = (u64, Arc<[f32]>);
 
 /// Per row of the placement table, for a world built from records: what its slab was made from.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -124,6 +141,12 @@ pub(crate) struct FromRecords {
     /// Tiles a field change made stale, and tiles that landed and entered (measurements, W-69).
     tiles_restaled: u64,
     tiles_built: u64,
+    /// Physics' tiles (DW-16): each tile the field reaches, its heights and the field version they
+    /// were built from, whatever the views look at; those being built; whether some may be
+    /// missing or stale (a pass over the candidates is due).
+    physics: HashMap<(i32, i32), PhysicsTile>,
+    physics_building: HashMap<(i32, i32), u64>,
+    physics_due: bool,
     /// The field changed since the tiles were made: re-tiled at the next frame.
     terrain_due: bool,
     colliders_due: bool,
@@ -133,9 +156,47 @@ pub(crate) struct FromRecords {
     install_ns: u64,
     frame_ns: u64,
     frame_ns_max: u64,
+    /// The longest colliders' build, Dynamics' statics sync and import landing on the Stage
+    /// thread, ns (measurements).
+    colliders_ns_max: u64,
+    statics_ns_max: u64,
+    landing_ns_max: u64,
 }
 
 impl FromRecords {
+    /// Physics' next heights job while tiles are missing or stale (DW-16): up to
+    /// [`HEIGHTS_PER_JOB`] tiles nearest `near` (the cards are where the user looks); none once a
+    /// pass finds every tile current or on its way (a refused landing makes a pass due again).
+    fn physics_job(&mut self, world: usize, near: DVec3) -> Option<WorkerJob> {
+        if !self.physics_due {
+            return None;
+        }
+        let (terrain, physics, building) = (&self.terrain, &self.physics, &self.physics_building);
+        let mut wanted: Vec<(i32, i32)> = terrain.candidates().iter().copied().filter(|k| !building.contains_key(k) && !physics.get(k).is_some_and(|(v, _)| terrain.accepts(*k, *v))).collect();
+        if wanted.is_empty() {
+            self.physics_due = false;
+            return None;
+        }
+        let d = |k: &(i32, i32)| (lince_world::terrain::tile_origin(*k) + DVec3::new(256.0, 256.0, 0.0) - near).length_squared();
+        wanted.sort_by(|a, b| d(a).total_cmp(&d(b)));
+        wanted.truncate(HEIGHTS_PER_JOB);
+        let version = self.terrain.version;
+        for &key in &wanted {
+            self.physics_building.insert(key, version);
+        }
+        Some(WorkerJob::Heights { world, keys: wanted, version, field: self.field.clone() })
+    }
+
+    /// Gives static set `set` the arcs of this World's model meshes and terrain tiles, made at
+    /// import and on the tile jobs (DW-15).
+    pub(super) fn seed(&self, set: &mut crate::scene::statics::StaticSet, meshes: &Meshes) {
+        for (mesh, (vertices, triangles)) in self.sync.model_collision() {
+            set.seed_mesh(meshes, mesh, vertices.clone(), triangles.clone());
+        }
+        // Physics stands on its own tiles, not the drawn ones (DW-16).
+        set.use_tiles(Some(self.physics.iter().map(|(k, (_, h))| (*k, h.clone())).collect()));
+    }
+
     fn note(&mut self, s: Synced) {
         self.terrain_due |= s.terrain;
         self.colliders_due |= s.statics || s.terrain;
@@ -261,7 +322,10 @@ impl<H: Host> Stage<H> {
         let pl = &self.shell.placements;
         let (sync, synced) = WorldSync::install(&records, &mut world, &mut meshes, |pid| rows.get(&pid).map(|&r| placed(&pl.resolved[r as usize])));
         let field = sync.field();
-        let terrain = Terrain::new(field.clone(), world.ground_material);
+        let mut terrain = Terrain::new(field.clone(), world.ground_material);
+        // `LINCE_STAGE_TILE_BOUNDS=loose`: unbuilt tiles culled as before the World's W-71
+        // (before-and-after runs).
+        terrain.loose_bounds = std::env::var("LINCE_STAGE_TILE_BOUNDS").is_ok_and(|v| v == "loose");
         let mut rec = FromRecords {
             workspace,
             sync,
@@ -274,6 +338,9 @@ impl<H: Host> Stage<H> {
             building: HashMap::new(),
             tiles_restaled: 0,
             tiles_built: 0,
+            physics: HashMap::new(),
+            physics_building: HashMap::new(),
+            physics_due: true,
             terrain_due: false,
             colliders_due: true,
             colliders_version: 0,
@@ -281,6 +348,9 @@ impl<H: Host> Stage<H> {
             install_ns: 0,
             frame_ns: 0,
             frame_ns_max: 0,
+            colliders_ns_max: 0,
+            statics_ns_max: 0,
+            landing_ns_max: 0,
         };
         rec.note(Synced { terrain: false, statics: synced.statics });
         let k = match self.records_world(workspace) {
@@ -389,6 +459,9 @@ impl<H: Host> Stage<H> {
             frame_ns: scene.records.as_ref().map_or(0, |r| r.frame_ns),
             frame_ns_max: scene.records.as_ref().map_or(0, |r| r.frame_ns_max),
             longest_import_ns: self.spatial.assets.longest_import_ns,
+            colliders_ns_max: scene.records.as_ref().map_or(0, |r| r.colliders_ns_max),
+            statics_ns_max: scene.records.as_ref().map_or(0, |r| r.statics_ns_max),
+            landing_ns_max: scene.records.as_ref().map_or(0, |r| r.landing_ns_max),
             grows: scene.grows,
             gpu_bytes: self.spatial.world_gpu_bytes(world),
             retired: self.spatial.retired_count(),
@@ -397,6 +470,10 @@ impl<H: Host> Stage<H> {
             tiles_stale: scene.records.as_ref().map_or(0, |r| r.terrain.stale()),
             tiles_restaled: scene.records.as_ref().map_or(0, |r| r.tiles_restaled),
             tiles_built: scene.records.as_ref().map_or(0, |r| r.tiles_built),
+            physics_tiles: scene.records.as_ref().map_or(0, |r| r.physics.len()),
+            physics_stale: scene.records.as_ref().map_or(0, |r| r.physics.iter().filter(|(k, (v, _))| !r.terrain.accepts(**k, *v)).count()),
+            statics: scene.statics.first().map_or(0, |(_, s)| s.len()),
+            statics_version: scene.statics.first().and_then(|(_, s)| s.version).unwrap_or(0),
         })
     }
 
@@ -608,8 +685,14 @@ impl<H: Host> Stage<H> {
                 rec.field = Arc::new(rec.terrain.field.clone());
                 // Jobs under way for tiles the change reached read the old field: theirs are
                 // refused when they land, and the tiles asked for again.
-                let FromRecords { building, terrain, .. } = &mut **rec;
+                let FromRecords { building, terrain, physics, physics_building, .. } = &mut **rec;
                 building.retain(|key, version| terrain.accepts(*key, *version));
+                // Physics' tiles: those no effect reaches go at once; reached ones are rebuilt
+                // (their old heights stand meanwhile).
+                let candidates: HashSet<(i32, i32)> = terrain.candidates().iter().copied().collect();
+                physics.retain(|key, _| candidates.contains(key));
+                physics_building.retain(|key, version| terrain.accepts(*key, *version));
+                rec.physics_due = true;
                 rec.terrain_due = false;
                 rec.colliders_due = true;
             }
@@ -627,6 +710,9 @@ impl<H: Host> Stage<H> {
             }
             if rec.terrain.release_unused(now_s, world, meshes, serial) > 0 {
                 rec.colliders_due = true;
+            }
+            if let Some(job) = rec.physics_job(k, cam.pos) {
+                jobs.push(job);
             }
         }
         if !jobs.is_empty() {
@@ -660,6 +746,46 @@ impl<H: Host> Stage<H> {
         rec.tiles_built += 1;
         rec.colliders_due = true;
         self.damage_world(k);
+        self.landed_in(k, now);
+    }
+
+    /// Physics' heights built on the worker (DW-16): each enters world `k`'s physics tiles if no
+    /// change of the field has reached it since its job started and an effect still reaches it;
+    /// Dynamics gets them with the next colliders' version.
+    pub(super) fn heights_landed(&mut self, k: usize, version: u64, tiles: crate::scene::statics::GivenTiles) {
+        let Some(rec) = self.spatial.worlds.get_mut(k).and_then(|w| w.records.as_mut()) else {
+            return;
+        };
+        let mut changed = false;
+        for (key, heights) in tiles {
+            if rec.physics_building.get(&key) == Some(&version) {
+                rec.physics_building.remove(&key);
+            }
+            let newer = rec.physics.get(&key).is_none_or(|(v, _)| *v < version);
+            if newer && rec.terrain.accepts(key, version) && rec.terrain.candidates().contains(&key) {
+                rec.physics.insert(key, (version, heights));
+                changed = true;
+            } else {
+                // Refused: a pass looks again.
+                rec.physics_due = true;
+            }
+        }
+        // The next batch at once, and Dynamics brought to these now: no frame needed, so ground
+        // never waits for an unrelated change.
+        let near = self.spatial.views.iter().find(|v| v.world == k).map_or(DVec3::ZERO, |v| v.camera.pos);
+        let next = self.spatial.worlds.get_mut(k).and_then(|w| w.records.as_mut()).and_then(|rec| {
+            rec.colliders_due |= changed;
+            rec.physics_job(k, near)
+        });
+        if let Some(job) = next {
+            self.ensure_splat_worker();
+            if let Some(tx) = self.spatial.worker.as_ref().and_then(|w| w.tx.as_ref()) {
+                let _ = tx.send(job);
+            }
+        }
+        if changed {
+            self.refresh_colliders(k);
+        }
     }
 
     /// The colliders of world `k` rebuilt after static geometry changed (at most once a frame),
@@ -675,10 +801,25 @@ impl<H: Host> Stage<H> {
         if !rec.colliders_due {
             return;
         }
+        let t0 = now_ns();
         rec.colliders_due = false;
         rec.colliders_version += 1;
         *colliders = Some(Arc::new(rec.sync.colliders(world, meshes, rec.colliders_version)));
+        let t1 = now_ns();
+        rec.colliders_ns_max = rec.colliders_ns_max.max(t1.saturating_sub(t0));
         self.sync_statics(k);
+        let t2 = now_ns();
+        if let Some(rec) = self.spatial.worlds.get_mut(k).and_then(|w| w.records.as_mut()) {
+            rec.statics_ns_max = rec.statics_ns_max.max(t2.saturating_sub(t1));
+        }
+    }
+
+    /// Notes how long a landing took on the Stage thread (measurements).
+    fn landed_in(&mut self, k: usize, t0: Ns) {
+        let ns = now_ns().saturating_sub(t0);
+        if let Some(rec) = self.spatial.worlds.get_mut(k).and_then(|w| w.records.as_mut()) {
+            rec.landing_ns_max = rec.landing_ns_max.max(ns);
+        }
     }
 
     /// The imports world `k`'s records asked for: landed at once from the shared assets, or sent
@@ -715,6 +856,7 @@ impl<H: Host> Stage<H> {
     }
 
     fn land_model(&mut self, k: usize, id: &str, model: Arc<ModelAsset>) {
+        let t0 = now_ns();
         let Some(scene) = self.spatial.worlds.get_mut(k) else {
             return;
         };
@@ -726,6 +868,7 @@ impl<H: Host> Stage<H> {
             let s = rec.sync.model_ready(id, model, world, meshes);
             rec.note(s);
             self.damage_world(k);
+            self.landed_in(k, t0);
         }
     }
 

@@ -34,6 +34,9 @@ state of package F is also recorded in `crates/stage/HANDOFF.md` (render's secti
 | Camera collision: slide, push-out, clear spot, picking rays | `collide.rs` | built, tested (W-53); not yet used by the Stage's camera |
 | The H2 fixture and its 60 s fly-through | `fixture.rs` | built, tested (W-60…W-62) |
 | A workspace's World from the saved scene's J-24 records: conversions, `WorldSync` (one change at a time; slabs from the Stage's rows; imports asked once; colliders) | `records.rs` | built, tested (W-67); on the Stage (DW-9), measured |
+| A model leaves the World with its last instance (meshes released, material slots reused) | `records.rs`, `model.rs` (`enter_with`) | built, tested (W-68; the Stage's DW-13) |
+| A field change re-tiles only the tiles a changed effect reaches (`changed_tiles`, `Terrain::set_field`/`accepts`/`replace`) | `terrain.rs` | built, tested (W-69; the Stage's DW-14) |
+| The mesh arena never reallocates (`mesh::Arena`: chunks of doubling capacity); colliders' arcs made where meshes are made (`MeshData::collision_arcs` at a physics level, `Tile::heights` as an `Arc`, `terrain::tile_heights`) | `mesh.rs`, `model.rs`, `terrain.rs` | built, tested (the Stage's DW-15, DW-16) |
 
 On the Stage (render's round 3, the 3D workstream's from 26 November): the opaque pass and the
 ground into the world layer, WorldBlit, faces in 3D through the spatial ubershader, the spatial
@@ -107,38 +110,16 @@ each). H2 on the Stage: `crates/stage/scripts/measure.sh <out dir> "h2full"` wit
 - **The Program** will save the typed scene fields (materials, lights, terrain effects, model and
   splat scale) in `crates/scene`; their field lists come from here (next steps).
 
-## Next steps, in order (the 3D workstream's queue, 26 November)
+## Next steps, in order (the 3D workstream's queue, 26 November afternoon)
 
-0. **Round 3 (from 26 November 08:30):** H2's frameless vblanks found and fixed (DW-7, in render's
-   clock: a flip handled after the next latch still gets that vblank while the frame fits; the
-   coordinator's build slice at idle priority) and the flat pan's low-clock pairs addressed (DW-8),
-   both measured (`crates/stage/HANDOFF.md`, 3D section). Item 3, agreed with the Program and
-   approved: `records.rs` (W-67, e40e4c62) and the Stage's side (DW-9: `world_install`,
-   `world_change`, `world_remove`, `spatial_camera`, `StageCtl::World`; 51e3b7f1, 7c283f84) are in
-   and measured (install of a 300-card room 0.20 ms on the Stage thread); the Program
-   (ab83cfa01e86ec05d) wires them (`set_flat` for its workspace switch, e1938aa0). The governor's
-   shadow maps counted in `choose` (DW-10, measured: lower tiers, no fewer late frames — calibration
-   next) and a cloud's flat image at its placement's stacking rank (DW-11, with render) are in.
-1. Done this round: the splat pass on screen in H2 (DW-1) and shadows (DW-2), measured above.
-2. The governor's tail in H2: the late frames are spikes the prediction missed (12–15.6 ms GPU at
-   tiers 0–1); the shadow map's cost is added after the tier is chosen (DW-2), and the splat
-   fragments of a close cloud are underestimated by the per-chunk cap. Fold the map into `choose`,
-   calibrate U11 on this GPU. Added: a latch that finds the last frame still running steps down
-   (DW-5); a flat frame carrying refresh tiles leads by them (DW-6: the zoom refresh's late frames
-   gone). Before and after DW-5, H2's longest late run was 1 in all six runs: remeasure over more
-   runs, and find the vblanks with no frame in the runs at 89–91 % (`crates/stage/HANDOFF.md`).
-3. Done this round: the flat splat layer (DW-3: a cached top-down image per cloud and flat view,
-   refreshed in tiles on the worker's cut; temporary: drawn above the grid, not yet at the
-   placement's stacking rank — the follow-up goes through the encoder's Surface prim path with
-   render); a resized spatial view gets a new layer (DW-4); the ground loses ties with floors in the
-   canvas plane (W-66). Measured (`flat-splats`, quiet): first image 71 ms; a pan inside the region
-   99.0–99.3 % on time, GPU p99 3.8 ms; after a zoom step the new image in 342–358 ms (15 tiles in
-   6 frames), one late frame (`crates/stage/HANDOFF.md`).
-4. Camera input with collision: fly keys and pointer look integrated at compose, swept against
-   `Colliders` (`05g` §15).
-5. Picking in 3D through the Stage's hit path; a face behind world geometry is rejected (`ray`).
-6. F5 effects (user shaders as bounded slices, `05g` §16); the ground-hole window (binding 6)
-   written from `terrain::Terrain::holes`, so valleys below z = 0 show.
+The Stage-side queue is in `crates/stage/HANDOFF.md` (3D section, "Next steps"): DW-15's quiet
+figures and the room's first frames on the GPU; the governor's calibration on this GPU; camera input
+with collision (`collide::Colliders`, `05g` §15); picking in 3D (`collide::ray`); a records World's
+clouds in flat views; F5 effects and the ground-hole window (binding 6, from `terrain::Terrain::holes`).
+Done this round: DW-10's default, DW-12 (growing buffers, freed slots reused), DW-13 with W-68
+(removed clouds and models give their memory back), DW-14 with W-69 (partial re-tiling), DW-15
+(static work off the Stage thread, the arena), DW-16 (physics' own tiles, model colliders at a
+physics level).
 
 ## Known issues
 

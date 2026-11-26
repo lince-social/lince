@@ -41,6 +41,8 @@ impl std::error::Error for ImportError {}
 pub struct ModelMesh {
     pub data: MeshData,
     pub material: usize,
+    /// Its static collider's arcs, made at import (`MeshData::collision_arcs`, the Stage's DW-15).
+    pub collision: Option<crate::mesh::CollisionArcs>,
 }
 
 /// An imported model, ready to enter the arena.
@@ -91,7 +93,9 @@ impl ModelAsset {
                 levels.push(LevelData { indices: (all.len() as u32, l.indices.len() as u32), first_vertex: 0, error: l.error });
                 all.extend_from_slice(&l.indices);
             }
-            meshes.push(ModelMesh { data: MeshData { vertices, indices: all, levels }, material });
+            let data = MeshData { vertices, indices: all, levels };
+            let collision = data.collision_arcs(crate::mesh::PHYSICS_ERROR_M);
+            meshes.push(ModelMesh { data, material, collision });
         }
         let triangles = tris.len() as u32;
         ModelAsset { meshes, materials, bounds: Sphere::around(points.into_iter()), collider: Arc::new(TriBvh::build(tris)), triangles }

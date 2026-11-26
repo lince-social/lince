@@ -369,6 +369,19 @@ between possible readings.
   The Program carries the op out (it saves `Cameras::dim`, calls `set_workspace_spatial`, installs
   the World on a workspace's first turn to 3D) and adds the commands `view.spatial`, `view.flat`.
   Test `edit_panel` `cc_the_view_turns_the_workspace_flat_or_3d_from_the_toolbar_and_the_general_page`.
+- **EL-49 — The picker's last folders are kept across restarts** (EL-47's "not yet"; the shape
+  agreed with the Program). `Model::last_folders: Signal<FxHashMap<Arc<str>, PathBuf>>`, the
+  folder each requester (by `PickerAsk::name`) last chose in, which the Program sets at start
+  from `<data>/picker-folders.json` (at most 32 requesters, most recent first, read off the
+  Content thread, written atomically on a worker), and `Op::FolderChosen { requester, folder }`.
+  **Reading:** the picker updates the signal itself when a choice is confirmed in another folder
+  — nothing there can be refused, and this session's next picker opens there with no round trip —
+  and pushes the op for the Program to keep; the same folder again changes nothing and asks
+  nothing; a cancel keeps nothing. What is kept is the chosen file's folder in File scope and the
+  folder shown in Folder scope (EL-39). A kept folder that no longer lists falls back to the first
+  place with no error (the first listing tries it, then the first place, then `/`). The picker's
+  own in-memory map (`picker::LastFolders`) is gone: the tools keep no copy. Test `picker`
+  `fp_the_folder_last_chosen_opens_the_next_picker_across_a_restart`.
 
 ## What remains
 
@@ -380,8 +393,8 @@ In the order of the two hand-offs (`HANDOFF.md` here and in `crates/controls/`):
    a window.
 2. The Program's integration: the model fed, the remaining `Op`s translated, the command table
    (EL-25), the picker's `Folders`.
-3. The picker: a name field for a new file once the Backend grants create-only paths; a location
-   field (a typed path); the folders last chosen kept across restarts.
+3. The picker: a name field for a new file once the Backend grants create-only paths (the typed
+   location is done, EL-47; the last folders across restarts, EL-49).
 4. Overview: previews as views of workspaces (EL-27), dragging an item to another workspace, edge
    scrolling and file hover, four-finger gestures (the Stage's), the settings section (OV43–OV48).
 5. The toolbar on narrow outputs: done (EL-41, with the Stage's DS-46).

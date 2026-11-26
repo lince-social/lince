@@ -15,6 +15,12 @@ the shortcut editor, the tutorial's card, Overview and the interface's file pick
   "View: 3D", both pushing the op for the workspace they belong to, both `navigates`, both
   following the model only. `edit::panel` takes the panel's Stage workspace. Test
   `cc_the_view_turns_the_workspace_flat_or_3d_from_the_toolbar_and_the_general_page`.
+- **The picker's last folders across restarts** (EL-49; agreed with the Program, which keeps them
+  in `<data>/picker-folders.json`): `Model::last_folders` (requester name → folder), set by the
+  Program at start; a choice confirmed in another folder updates it at once and pushes
+  `Op::FolderChosen { requester, folder }`; the same folder again pushes nothing. `PickerState::new`
+  takes the model in place of the removed `picker::LastFolders`. Test
+  `fp_the_folder_last_chosen_opens_the_next_picker_across_a_restart`.
 
 ## Made by Content under main's one-off, round 6 (2026-11-26, Elements paused)
 
@@ -211,6 +217,7 @@ simply not re-set, and the panel keeps showing the old value.
 | `overview_items: Vec<(workspace u32, OverviewItem { item, name, rect, focused })>` | the Stage's placements per workspace; `rect` in the workspace's preview space | when Overview opens |
 | `windows: Vec<(WindowId, Arc<str>)>` (to be added with Content's `windows`, item 0 of "Remaining") | the programs' windows and their titles | when a window maps, unmaps or retitles |
 | `spatial: FxHashMap<u8, bool>` (EL-48) | each Stage workspace's mode (absent: flat) | start, after `Op::SetSpatial`, after `view.spatial` / `view.flat`, a workspace loaded spatial |
+| `last_folders: FxHashMap<Arc<str>, PathBuf>` (EL-49) | `<data>/picker-folders.json` | start (the picker updates it itself after a choice) |
 
 Fed by the Stage through the tools' own listeners (nothing to do): `selection`, `zooms`, `edit`.
 
@@ -241,6 +248,8 @@ Fed by the Stage through the tools' own listeners (nothing to do): `selection`, 
 - `SetSpatial { workspace, spatial }` (EL-48): turn that Stage workspace to 3D or flat — save
   `Cameras::dim`, `set_workspace_spatial`, install the World on its first turn to 3D — then set
   `spatial` again.
+- `FolderChosen { requester, folder }` (EL-49): keep it in `<data>/picker-folders.json` (at most 32
+  requesters, most recent first, written atomically on a worker); `last_folders` is already set.
 
 **C. What each `Setting` means**
 
@@ -343,9 +352,9 @@ and running through `run-guarded.sh` keeps test binaries out of another workstre
    choices); the picker's `Folders` in `Env` (main routed it to the Program, 26 November). The
    store's Remove asks the deletion dialog (CF2), so `Op::RemoveItem` comes only from elsewhere.
 3. **The picker's rest** (EL-39): a name field for a new file once the Backend grants create-only
-   paths (queued for its next round; the row is there); the folders last chosen kept across
-   restarts (needs the Program's storage: `Model::last_folders` and `Op::FolderChosen`, EL-47).
-   The typed location is done (EL-47, round 6).
+   paths (queued for its next round; the row is there). The typed location is done (EL-47, round
+   6); the last folders across restarts are done on this side (EL-49, round 7; the Program's
+   arm and file follow its current items).
 4. **Overview's previews** (EL-27): views of workspaces drawn into an element's rectangle; dragging
    an item to another workspace, edge scrolling, file hover and four-finger gestures (the Stage's);
    the settings section (OV43–OV48).

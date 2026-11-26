@@ -19,6 +19,7 @@
 //! the call UI, so popups and tooltips (lower layers) would hide under it: it opens none.
 
 use crate::edit::cut;
+use crate::model::{Model, Op};
 use lince_content::files::PickerAsk;
 use lince_content::jobs::JobId;
 use lince_content::reactive::{RtExt, Signal};
@@ -28,7 +29,6 @@ use lince_content::text::keys::keysym;
 use lince_content::vocab::{FileMode, FileScope, ItemId, Mods};
 use lince_content::world::World;
 use lince_controls::look::{self, BODY, BORDER, INK, MUTED, SELECTED, SMALL, SURFACE};
-use rustc_hash::FxHashMap;
 use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
@@ -206,9 +206,6 @@ struct Listed {
 /// The typed location's accessible name (a folder to show, or a file to choose).
 pub const LOCATION: &str = "Location";
 
-/// The folders each requester last chose in, by name: a picker opens there again.
-pub type LastFolders = Rc<RefCell<FxHashMap<Arc<str>, PathBuf>>>;
-
 /// The key Content gave the tools' picker opener (`World::set_file_picker`, C-102): a picker hands
 /// over a choice only with it (`World::file_picked_with`).
 pub type Key = Rc<RefCell<Option<lince_content::files::PickerKey>>>;
@@ -218,7 +215,8 @@ pub struct PickerState {
     pub item: Cell<ItemId>,
     pub ask: PickerAsk,
     pub folders: Option<Arc<dyn Folders>>,
-    last: LastFolders,
+    /// The tools' model: where each requester last chose ([`Model::last_folders`]).
+    model: Rc<Model>,
     key: Key,
     /// The folder shown.
     pub dir: Signal<Option<PathBuf>>,
@@ -243,12 +241,12 @@ pub struct PickerState {
 }
 
 impl PickerState {
-    pub fn new(w: &mut World, ask: PickerAsk, folders: Option<Arc<dyn Folders>>, last: LastFolders, key: Key) -> PickerState {
+    pub fn new(w: &mut World, ask: PickerAsk, folders: Option<Arc<dyn Folders>>, model: Rc<Model>, key: Key) -> PickerState {
         PickerState {
             item: Cell::new(0),
             ask,
             folders,
-            last,
+            model,
             key,
             dir: w.signal(None),
             listing: RefCell::new(Listing::default()),
@@ -325,7 +323,7 @@ pub fn start(w: &mut World, st: &Rc<PickerState>) {
         w.set(st.status, Arc::from(NO_FOLDERS));
         return;
     };
-    let last = st.last.borrow().get(&st.ask.name).cloned();
+    let last = w.untrack(|w| w.with(st.model.last_folders, |l| l.get(&st.ask.name).cloned()));
     let only_folders = st.ask.scope == FileScope::Folder;
     run(w, st, None, move || {
         let places = folders.places();
@@ -519,7 +517,7 @@ pub fn choose(w: &mut World, st: &Rc<PickerState>) {
         FileScope::Folder => w.peek(st.dir).flatten(),
     };
     if let Some(f) = folder {
-        st.last.borrow_mut().insert(st.ask.name.clone(), f);
+        remember(w, &st.model, &st.ask.name, f);
     }
     // Only with the key Content gave the opener, and only for an open session; a choice that
     // cannot be handed over closes the picker as a cancel would.
@@ -530,6 +528,19 @@ pub fn choose(w: &mut World, st: &Rc<PickerState>) {
     }
     drop(key);
     close(w, st);
+}
+
+/// Keeps `folder` as the one `requester` last chose in: at once in the model, so this session's
+/// next picker opens there, and for the Program to keep across restarts (`Op::FolderChosen`,
+/// EL-49). The same folder again changes nothing and asks nothing.
+fn remember(w: &mut World, m: &Model, requester: &Arc<str>, folder: PathBuf) {
+    if w.untrack(|w| w.with(m.last_folders, |l| l.get(requester) == Some(&folder))) {
+        return;
+    }
+    let mut l = w.peek(m.last_folders).unwrap_or_default();
+    l.insert(requester.clone(), folder.clone());
+    w.set(m.last_folders, l);
+    m.push(Op::FolderChosen { requester: requester.clone(), folder });
 }
 
 /// Closes the picker (done, Cancel, Escape): its session ends — without a choice the requester

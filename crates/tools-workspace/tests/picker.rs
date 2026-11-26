@@ -13,6 +13,7 @@ use lince_content::style::{LayoutStyle, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::vocab::{FileMode, FileScope, ItemId, Mods};
 use lince_content::world::{ShellEvent, World};
+use lince_tools_workspace::model::Op;
 use lince_tools_workspace::picker::{self, Entry, Folders, Place};
 use lince_tools_workspace::{Env, Workspace};
 use std::cell::RefCell;
@@ -190,6 +191,52 @@ fn fp_browsing_and_choosing_a_file_hands_over_its_path_and_closes() {
     assert_eq!(again, p, "a closed picker's id serves again");
     assert_eq!(rig.value(Role::Label, picker::FOLDER), HOME);
     assert!(rig.has(Role::Label, "Code editor wants to read a file") && rig.has(Role::Button, "Open"));
+}
+
+/// The folder a requester last chose in opens its next picker: in this session at once, and after
+/// a restart from what the Program kept (EL-49). A choice confirmed in another folder updates the
+/// model and asks the Program to keep it; the same folder again asks nothing; a kept folder that
+/// no longer lists falls back to the first place.
+#[test]
+fn fp_the_folder_last_chosen_opens_the_next_picker_across_a_restart() {
+    let documents = format!("{HOME}/Documents");
+    let kept = {
+        let (mut rig, ws, _) = start(Some(tree(3)));
+        let m = ws.model();
+        ask(&mut rig, FileMode::Read, FileScope::File);
+        assert_eq!(rig.value(Role::Label, picker::FOLDER), HOME, "nothing kept: the first place");
+        let docs = rig.find(Role::ListItem, "Documents");
+        rig.click_n(docs, 2);
+        rig.click(Role::ListItem, "report.pdf");
+        rig.click(Role::Button, "Open");
+        assert_eq!(m.take_ops(), [Op::FolderChosen { requester: "Code editor".into(), folder: PathBuf::from(&documents) }]);
+        // This session's next picker opens there; the same folder again asks the Program nothing.
+        rig.pump();
+        ask(&mut rig, FileMode::ReadWrite, FileScope::File);
+        assert_eq!(rig.value(Role::Label, picker::FOLDER), documents);
+        rig.click(Role::ListItem, "report.pdf");
+        rig.click(Role::Button, "Save");
+        assert_eq!(rig.picked.len(), 2);
+        assert!(m.take_ops().is_empty(), "the same folder again");
+        rig.d.c.w.peek(m.last_folders).unwrap()
+    };
+    // A restart: new tools over the same folders; the Program sets what it kept.
+    let (mut rig, ws, _) = start(Some(tree(3)));
+    let m = ws.model();
+    rig.w().set(m.last_folders, kept.clone());
+    rig.pump();
+    ask(&mut rig, FileMode::Read, FileScope::File);
+    assert_eq!(rig.value(Role::Label, picker::FOLDER), documents, "where the last session chose");
+    rig.key(keysym::ESCAPE, Mods(0));
+    assert!(m.take_ops().is_empty(), "a cancel keeps nothing");
+    // A kept folder that no longer lists: the first place, with no error.
+    let mut gone = kept;
+    gone.insert("Code editor".into(), PathBuf::from("/nowhere"));
+    rig.w().set(m.last_folders, gone);
+    rig.pump();
+    ask(&mut rig, FileMode::Read, FileScope::File);
+    assert_eq!(rig.value(Role::Label, picker::FOLDER), HOME);
+    assert_eq!(rig.value(Role::Label, picker::STATUS), "5 items");
 }
 
 #[test]

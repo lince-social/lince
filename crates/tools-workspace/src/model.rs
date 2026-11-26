@@ -11,6 +11,7 @@ use lince_content::reactive::{RtExt, ScopeId, Signal};
 use lince_content::vocab::{ItemId, WindowId};
 use lince_content::world::World;
 use std::cell::RefCell;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 /// One workspace in the edit panel's list (EM51).
@@ -201,6 +202,10 @@ pub enum Op {
     /// Stage's view (`set_workspace_spatial`), installs the workspace's World on its first turn to
     /// 3D, and sets [`Model::spatial`] again; until then nothing changes on the screen.
     SetSpatial { workspace: u8, spatial: bool },
+    /// A file picker's choice was confirmed in `folder` for the requester named `requester`
+    /// (`PickerAsk::name`), a folder other than the one kept for it: the Program keeps it across
+    /// restarts (EL-49). The picker has already updated [`Model::last_folders`].
+    FolderChosen { requester: Arc<str>, folder: PathBuf },
 }
 
 /// The workspace's state, set by the Program, and its outbox.
@@ -237,6 +242,11 @@ pub struct Model {
     /// `view.flat`, a workspace loaded spatial): the toolbar's View control and the General page's
     /// entry show it.
     pub spatial: Signal<rustc_hash::FxHashMap<u8, bool>>,
+    /// The folder each file picker requester last chose in, by its name (`PickerAsk::name`, the
+    /// requesting item's title): a picker opens there again. The Program sets it at start from
+    /// what it keeps across restarts; a picker updates it at once when a choice is confirmed in
+    /// another folder, and pushes [`Op::FolderChosen`] for the Program to keep (EL-49).
+    pub last_folders: Signal<rustc_hash::FxHashMap<Arc<str>, PathBuf>>,
     /// The desktop commands the palette lists after its own (OP14–OP16), from the shortcut table.
     pub commands: Signal<Vec<crate::palette::CommandRow>>,
     /// Every command that can be bound, in the editor's order (SK16).
@@ -277,6 +287,7 @@ impl Model {
             licences: w.signal(Vec::new()),
             zooms: w.signal(rustc_hash::FxHashMap::default()),
             spatial: w.signal(rustc_hash::FxHashMap::default()),
+            last_folders: w.signal(rustc_hash::FxHashMap::default()),
             commands: w.signal(Vec::new()),
             command_table: w.signal(Vec::new()),
             bindings: w.signal(crate::keys::Bindings::default()),

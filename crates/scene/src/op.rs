@@ -343,6 +343,12 @@ pub trait BatchSink: Send {
     fn push(&mut self, batch: Batch);
     /// Moves batches that waited for room; call once per turn. True when none waits any more.
     fn pump(&mut self) -> bool;
+    /// A copy of the saved scene as the sink's store holds it once it has what this sink handed
+    /// over, made off the caller's thread, for a check that needs the whole scene (J-25's
+    /// `Scene::can_move`); `None` for a sink that keeps no scene.
+    fn read_scene(&mut self) -> Option<std::sync::mpsc::Receiver<Scene>> {
+        None
+    }
 }
 
 /// A sink that keeps what it is given, for tests and for running without a journal.

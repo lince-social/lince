@@ -119,6 +119,9 @@ enum Job {
     /// Turn a saved workspace to 3D or flat (P-55): saved as one batch of the Program's range, then
     /// `done`, through its poster, with whether it changed.
     Spatial { workspace: Pid, spatial: bool, done: Option<(Poster, SpatialDone)> },
+    /// A move to another workspace the user asked for (stage DS-78), checked against the saved
+    /// scene off this thread (J-25): carried out and saved, or refused with the reason.
+    Moved { m: lince_stage::shell::moves::WorkspaceMove, verdict: Result<(), String> },
 }
 
 /// The way into the Stage thread's additions, for the Content thread and the Program's workers.
@@ -240,6 +243,28 @@ impl BatchSink for SharedSink {
     fn pump(&mut self) -> bool {
         self.0.lock().map(|mut s| s.pump()).unwrap_or(true)
     }
+
+    fn read_scene(&mut self) -> Option<mpsc::Receiver<Scene>> {
+        self.0.lock().ok().and_then(|mut s| s.read_scene())
+    }
+}
+
+/// The scene operations of a checked move: each saved placement at the top of the destination,
+/// bottom to top, so they keep their order there (J-25).
+fn move_ops(m: &lince_stage::shell::moves::WorkspaceMove, to: Pid) -> Vec<SceneOp> {
+    m.placements.iter().filter_map(|p| p.pid).map(|pid| SceneOp::Stack { pid, workspace: to, at: ZAt::Top }).collect()
+}
+
+/// What the user reads when a move is refused (`Scene::can_move`'s reason as a sentence).
+fn refusal(e: &lince_scene::ApplyError) -> String {
+    match e {
+        lince_scene::ApplyError::InUse(_) => "An Area moves together with its saved cards, which is not possible yet.".to_string(),
+        lince_scene::ApplyError::Invalid(why) => {
+            let mut c = why.chars();
+            c.next().map_or_else(String::new, |f| format!("{}{}.", f.to_uppercase(), c.as_str()))
+        }
+        other => format!("This cannot move to that workspace: {other}."),
+    }
 }
 
 /// A fresh undo group of the Program's own range: the top bit set, so it never meets the Stage's
@@ -265,9 +290,38 @@ pub struct Ext {
     /// The data directory's asset folder, for a World installed when a flat workspace turns
     /// spatial (P-55).
     assets: std::path::PathBuf,
+    /// Its own queue, for the threads that check a move against the saved scene (P-61).
+    me: Adder,
 }
 
 impl Ext {
+    /// A move to another workspace the user asked for (stage DS-78, P-61). With nothing saved to
+    /// move (no persistent ids, an unsaved destination) or no journal, the Stage moves it for this
+    /// run at once. Otherwise a thread of its own checks every saved placement with
+    /// `Scene::can_move` on a copy of the saved scene the journal makes (never on this thread),
+    /// and the verdict comes back as a job: refused with the first reason, or saved as one batch
+    /// of the Program's undo range and carried out.
+    fn workspace_move<H: Host>(&mut self, stage: &mut Stage<H>, m: lince_stage::shell::moves::WorkspaceMove) {
+        let pids: Vec<Pid> = m.placements.iter().filter_map(|p| p.pid).collect();
+        let to = m.to_pid.filter(|_| !pids.is_empty());
+        let scene = to.and_then(|_| self.sink.as_mut().and_then(BatchSink::read_scene));
+        let (Some(to), Some(scene)) = (to, scene) else {
+            stage.carry_out_workspace_move(&m);
+            return;
+        };
+        let me = self.me.clone();
+        let spawned = std::thread::Builder::new().name("workspace-move".into()).spawn(move || {
+            let verdict = match scene.recv_timeout(std::time::Duration::from_secs(5)) {
+                Ok(scene) => pids.iter().try_for_each(|&pid| scene.can_move(pid, to)).map_err(|e| refusal(&e)),
+                Err(_) => Err("The workspaces could not be read: nothing moved.".to_string()),
+            };
+            me.job(Job::Moved { m, verdict });
+        });
+        if spawned.is_err() {
+            eprintln!("lince-next: a move to another workspace could not be checked");
+        }
+    }
+
     /// The extension and the handle that feeds it. `sink` is the journal's sender the Stage was
     /// also given (`None`: nothing is saved).
     pub fn new(programs: Option<Programs>, canvas: u8, workspace: Pid, sink: Option<SharedSink>) -> std::io::Result<(Ext, Adder)> {
@@ -275,7 +329,8 @@ impl Ext {
         read.set_nonblocking(true)?;
         write.set_nonblocking(true)?;
         let (tx, rx) = mpsc::channel();
-        Ok((Ext { programs, rx, wake: read, spaces: crate::spaces::Spaces::one(workspace, canvas), sink, next_group: first_group(), grants: None, gestures: Vec::new(), assets: std::path::PathBuf::new() }, Adder { tx, wake: Arc::new(write) }))
+        let adder = Adder { tx, wake: Arc::new(write) };
+        Ok((Ext { programs, rx, wake: read, spaces: crate::spaces::Spaces::one(workspace, canvas), sink, next_group: first_group(), grants: None, gestures: Vec::new(), assets: std::path::PathBuf::new(), me: adder.clone() }, adder))
     }
 
     /// The saved workspaces the Stage holds, to register the others placed at start.
@@ -377,6 +432,17 @@ impl Ext {
                         sink.push(Batch { group, ops });
                     }
                 }
+                Job::Moved { m, verdict } => match verdict {
+                    Err(reason) => stage.refuse_command(m.command, &reason),
+                    Ok(()) => {
+                        if let (Some(sink), Some(to)) = (self.sink.as_mut(), m.to_pid) {
+                            let group = self.next_group;
+                            self.next_group += 1;
+                            sink.push(Batch { group, ops: move_ops(&m, to) });
+                        }
+                        stage.carry_out_workspace_move(&m);
+                    }
+                },
                 Job::Bind(chords) => {
                     for (mods, keysym, cmd) in chords {
                         stage.set_binding(lince_wire::Mods(mods), keysym, cmd);
@@ -602,6 +668,9 @@ impl<H: Host> StageExtension<H> for Ext {
     /// be kept goes with its requester's persistent id (P-39); an unsaved requester keeps it for
     /// this run only.
     fn file_gestures(&mut self, stage: &mut Stage<H>) {
+        for m in stage.take_workspace_moves() {
+            self.workspace_move(stage, m);
+        }
         stage.take_file_gestures(&mut self.gestures);
         if self.gestures.is_empty() {
             return;
@@ -639,6 +708,18 @@ pub fn new_placement(content: Content, offset: [f64; 2], natural: [f32; 2], titl
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A checked move's ops keep the placements' order on top of the destination; unsaved ones
+    /// add none; refusals read as sentences (P-61).
+    #[test]
+    fn a_moves_ops_and_its_refusals() {
+        use lince_stage::shell::moves::{Moved, MovedPlacement, WorkspaceMove};
+        let (a, b, to) = (Pid(10), Pid(11), Pid(2));
+        let m = WorkspaceMove { command: lince_wire::screen::command::move_to_workspace(1), to: 1, to_pid: Some(to), placements: vec![MovedPlacement { what: Moved::Item(5), pid: Some(a) }, MovedPlacement { what: Moved::Item(6), pid: None }, MovedPlacement { what: Moved::Item(7), pid: Some(b) }] };
+        assert_eq!(move_ops(&m, to), [SceneOp::Stack { pid: a, workspace: to, at: ZAt::Top }, SceneOp::Stack { pid: b, workspace: to, at: ZAt::Top }]);
+        assert_eq!(refusal(&lince_scene::ApplyError::Invalid("a material stays in its workspace")), "A material stays in its workspace.");
+        assert!(refusal(&lince_scene::ApplyError::InUse(lince_scene::Entity::Placement(a))).contains("saved cards"));
+    }
 
     #[test]
     fn program_undo_groups_never_meet_the_stages() {

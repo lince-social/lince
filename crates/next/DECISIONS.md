@@ -1119,3 +1119,46 @@ requirement needs it).
   The pictures workload also gives each picture its summary thumbnail (Content's C-107), so an item
   first drawn as a summary shows its picture; the workload's camera stays above the Live scale,
   since a summary thumbnail is not what it measures.
+
+- **P-59 — The picker's last folders, kept** (Elements' EL-49, 3750f846; round 9, item 2). The
+  folder each picker's requester last chose in is kept in `<data>/picker-folders.json`: a JSON list
+  of `{requester, folder}`, most recent first, at most 32 requesters (`folders::Kept`). It is read
+  on the main thread at start, before Content runs (a file over 64 KiB, unreadable or not JSON
+  counts as none; an entry with an empty requester, a relative folder or a requester already seen
+  is left out), and set into `Model::last_folders` when the workspace tools install.
+  `Op::FolderChosen { requester, folder }` (the picker has already updated the signal) puts the
+  requester first, drops the oldest past 32, and hands the whole list to the `picker-folders`
+  writer, a lowered thread that writes only the newest list waiting, atomically (a file beside it,
+  synced, renamed over it, the directory synced). A folder whose path is not UTF-8 is not kept
+  (the file is JSON); the picker still opens there for the rest of the run. Checks: the list's
+  rules, the writer's file read back after a restart, a damaged or hand-edited file (unit).
+
+- **P-60 — `view.spatial` and `view.flat`, and a workspace restored in 3D** (P-55's "not yet";
+  round 9, item 5). The command table gets two commands of the new core, after "Tiled view":
+  `view.spatial` ("3D view") and `view.flat` ("Flat view"), desktop scope, no default chord (the
+  product's table has neither; the user binds them in the shortcut editor). Run from the palette or
+  a binding, they turn the shown workspace exactly as its View control does (`set_spatial`: the
+  Stage thread turns it and saves its mode, the controls follow `Model::spatial` once it did). A
+  workspace placed spatial after the start (restored from the trash in 3D) is marked in
+  `Model::spatial` when it is placed, as those placed at start are. Checks: the table (123
+  commands, 71 on the desktop, both runnable).
+
+- **P-61 — Moving the selection to another workspace: the Program's side** (shell's DS-78,
+  e729fb19, in the shape agreed with shell; J-25). Nine commands of the new core,
+  `item.move-to-workspace-1`…`9` ("Move the selection to workspace N", desktop scope, default
+  Mod+Shift+N), map to the Stage's `move_to_workspace(N − 1)` (the position in the user's order)
+  and are bound at start like the other Stage commands. The Stage refuses the obvious cases itself
+  and queues the rest; the extension takes the queue after each Stage turn, where it takes the
+  file gestures. A move with nothing saved to move (no persistent ids, a destination with none)
+  or no journal is carried out at once, for this run. Otherwise a `workspace-move` thread asks
+  the journal for a copy of the saved scene (`BatchSink::read_scene`, a default method the
+  journal's sender implements; the copy is made on the journal's thread, never on the Stage's)
+  and runs `Scene::can_move` for each saved placement; the verdict comes back as a job on the
+  Stage thread a few milliseconds later: refused with the first reason as a sentence
+  (`Stage::refuse_command`, the Stage's notice), or saved as one batch of the Program's undo range
+  (`Stack { at: Top }` for each, bottom to top, so they keep their order) and carried out
+  (`Stage::carry_out_workspace_move`, which skips items gone meanwhile). Not yet: replaying an
+  undo of that batch onto the Stage (lince-next replays no undone op onto the Stage yet), and a
+  moved light's or model's World following before a reload. Checks: the ops and the refusals'
+  text (unit); the table (132 commands, the nine mapped); the Stage's side in shell's
+  `moves_null`.

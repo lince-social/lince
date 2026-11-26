@@ -151,6 +151,10 @@ pub struct Feed {
     pub bindings_path: PathBuf,
     /// Why the bindings file could not be read at start, if it could not.
     pub bindings_error: Option<Arc<str>>,
+    /// The folder each picker's requester last chose in (EL-49, P-59), read at start, and the
+    /// thread that keeps them; without one (tests), they last as long as the run.
+    pub folders: crate::folders::Kept,
+    pub folders_writer: Option<crate::folders::KeptWriter>,
 }
 
 fn bool_of(scene: &Scene, k: &str, default: bool) -> bool {
@@ -210,7 +214,7 @@ impl Feed {
             Ok(b) => (b, None),
             Err(e) => (Bindings::default(), Some(Arc::from(format!("The shortcuts file could not be read: {e}")))),
         };
-        Feed { outputs: Vec::new(), save_outputs: false, workspaces, active, settings, table, bindings, bindings_path, bindings_error }
+        Feed { outputs: Vec::new(), save_outputs: false, workspaces, active, settings, table, bindings, bindings_path, bindings_error, folders: crate::folders::Kept::default(), folders_writer: None }
     }
 
     /// Output `o` shows Stage workspace `stage` now: its record follows, and the operation that
@@ -634,7 +638,12 @@ fn set_overview(w: &mut World, held: Vec<crate::overview::Held>) {
 fn placed(w: &mut World, placed: crate::spaces::Placed) {
     let Some(sh) = w.ext::<Shared>() else { return };
     sh.feed.borrow_mut().placed(placed.pid, placed.stage, placed.items());
+    // Placed spatial (restored from the trash in 3D): the View controls say so (P-55, P-60).
+    let (stage, spatial) = (placed.stage, placed.world.is_some());
     crate::spaces::hold(w, placed);
+    if spatial {
+        mark_spatial(w, stage, true);
+    }
 }
 
 /// Sets every signal from `feed` and returns what carries out the tools' operations (those
@@ -647,6 +656,7 @@ pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc
     w.set(m.command_table, feed.table.clone());
     w.set(m.licences, crate::licences::list());
     w.set(m.bindings, feed.bindings.clone());
+    w.set(m.last_folders, feed.folders.map());
     if let Some(e) = &feed.bindings_error {
         w.notices.push(e.clone());
     }
@@ -669,6 +679,19 @@ pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc
         let m = shared.tools.model();
         match op {
             Op::RunCommand(path) => {
+                // The shown workspace in 3D or flat (P-60), as its View control turns it.
+                let view = crate::commands::id_of(&path).and_then(|id| match id {
+                    "view.spatial" => Some(true),
+                    "view.flat" => Some(false),
+                    _ => None,
+                });
+                if let Some(spatial) = view {
+                    let shown = shared.feed.borrow().workspaces.iter().find(|x| x.pid == shared.feed.borrow().active).and_then(|x| x.stage);
+                    if let Some(ws) = shown {
+                        set_spatial(w, &shared, &adder, ws, spatial);
+                    }
+                    return;
+                }
                 let items = shared.feed.borrow().items();
                 run_command(w, &shared.tools, items, &path);
             }
@@ -688,25 +711,18 @@ pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc
             }
             // The lesson engine (P-50).
             Op::Tutorial(t) => crate::lesson::tutorial(w, t),
-            // The View control (P-55): the Stage thread turns the workspace and saves its mode; the
-            // controls follow `Model::spatial` once it did.
-            Op::SetSpatial { workspace: ws, spatial } => {
-                let pid = shared.feed.borrow().workspaces.iter().find(|x| x.stage == Some(ws) && x.trashed.is_none()).map(|x| x.pid);
-                if let Some(pid) = pid {
-                    adder.spatial(
-                        pid,
-                        spatial,
-                        Some((
-                            w.poster(),
-                            Box::new(move |w: &mut World, changed: bool| {
-                                if changed {
-                                    mark_spatial(w, ws, spatial);
-                                }
-                            }),
-                        )),
-                    );
+            // The picker has set `last_folders` itself; the Program keeps the choice (P-59).
+            Op::FolderChosen { requester, folder } => {
+                let mut f = shared.feed.borrow_mut();
+                if f.folders.chosen(requester, folder)
+                    && let Some(writer) = &f.folders_writer
+                {
+                    writer.save(f.folders.clone());
                 }
             }
+            // The View control (P-55): the Stage thread turns the workspace and saves its mode; the
+            // controls follow `Model::spatial` once it did.
+            Op::SetSpatial { workspace: ws, spatial } => set_spatial(w, &shared, &adder, ws, spatial),
             op => {
                 // Trashing the shown workspace shows its neighbour first; restoring one the Stage
                 // does not hold yet places it.
@@ -798,6 +814,26 @@ pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc
             }
         }
     })
+}
+
+/// Turns Stage workspace `ws` to 3D or flat (P-55): the Stage thread turns it and saves its mode;
+/// the controls follow `Model::spatial` once it did.
+fn set_spatial(w: &mut World, shared: &Shared, adder: &Adder, ws: u8, spatial: bool) {
+    let pid = shared.feed.borrow().workspaces.iter().find(|x| x.stage == Some(ws) && x.trashed.is_none()).map(|x| x.pid);
+    if let Some(pid) = pid {
+        adder.spatial(
+            pid,
+            spatial,
+            Some((
+                w.poster(),
+                Box::new(move |w: &mut World, changed: bool| {
+                    if changed {
+                        mark_spatial(w, ws, spatial);
+                    }
+                }),
+            )),
+        );
+    }
 }
 
 /// A command from the palette, as its binding would run it.

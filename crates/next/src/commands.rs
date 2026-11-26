@@ -1,5 +1,6 @@
 //! The command table (Elements' EL-25: the product's 121 commands, their scopes and defaults,
-//! PARITY SK16 and SK24) and the bindings file, `interface.lingua`. One table feeds the shortcut
+//! PARITY SK16 and SK24; and the new core's `view.spatial` and `view.flat`, P-60, and
+//! `item.move-to-workspace-1`…`9`, P-61) and the bindings file, `interface.lingua`. One table feeds the shortcut
 //! editor (`Model::command_table`), the palette's desktop commands (`Model::commands`) and the
 //! chords the Stage binds (`Stage::set_binding`) for the commands it carries out, so the three
 //! cannot disagree (P-41).
@@ -13,9 +14,13 @@ use lince_tools_workspace::palette::CommandRow;
 
 /// (id, label, scope, default chord or "" for none, takes a mouse button), in the product's
 /// order (the editor lists them so).
-const TABLE: [(&str, &str, Scope, &str, bool); 121] = [
+const TABLE: [(&str, &str, Scope, &str, bool); 132] = [
     ("view.overview", "Overview", Scope::Desktop, "Mod+Shift+Space", false),
     ("view.tiled", "Tiled view", Scope::Desktop, "Mod+Space", false),
+    // The shown workspace in 3D or flat, as its View control turns it (P-60; not in the product's
+    // table, which has no such command).
+    ("view.spatial", "3D view", Scope::Desktop, "", false),
+    ("view.flat", "Flat view", Scope::Desktop, "", false),
     ("view.zoom-out", "Zoom out", Scope::Desktop, "Mod+Minus", false),
     ("view.zoom-in", "Zoom in", Scope::Desktop, "Mod+Shift+Equal", false),
     ("pointer.move", "Move an item with the mouse", Scope::Desktop, "Mod+MouseLeft", true),
@@ -90,6 +95,17 @@ const TABLE: [(&str, &str, Scope, &str, bool); 121] = [
     ("workspace.next", "Next workspace", Scope::Desktop, "", false),
     ("workspace.move-earlier", "Move workspace earlier", Scope::Desktop, "", false),
     ("workspace.move-later", "Move workspace later", Scope::Desktop, "", false),
+    // The selection, or the focused item, to the workspace at a position of the user's order
+    // (stage DS-78, P-61; not in the product's table).
+    ("item.move-to-workspace-1", "Move the selection to workspace 1", Scope::Desktop, "Mod+Shift+1", false),
+    ("item.move-to-workspace-2", "Move the selection to workspace 2", Scope::Desktop, "Mod+Shift+2", false),
+    ("item.move-to-workspace-3", "Move the selection to workspace 3", Scope::Desktop, "Mod+Shift+3", false),
+    ("item.move-to-workspace-4", "Move the selection to workspace 4", Scope::Desktop, "Mod+Shift+4", false),
+    ("item.move-to-workspace-5", "Move the selection to workspace 5", Scope::Desktop, "Mod+Shift+5", false),
+    ("item.move-to-workspace-6", "Move the selection to workspace 6", Scope::Desktop, "Mod+Shift+6", false),
+    ("item.move-to-workspace-7", "Move the selection to workspace 7", Scope::Desktop, "Mod+Shift+7", false),
+    ("item.move-to-workspace-8", "Move the selection to workspace 8", Scope::Desktop, "Mod+Shift+8", false),
+    ("item.move-to-workspace-9", "Move the selection to workspace 9", Scope::Desktop, "Mod+Shift+9", false),
     ("item.workspace-1", "Move item to workspace 1", Scope::Desktop, "Mod+Shift+1", false),
     ("item.workspace-2", "Move item to workspace 2", Scope::Desktop, "Mod+Shift+2", false),
     ("item.workspace-3", "Move item to workspace 3", Scope::Desktop, "Mod+Shift+3", false),
@@ -168,7 +184,12 @@ pub fn stage_command(id: &str) -> Option<u32> {
         "camera.turn-right" => Some(command::CAMERA_TURN_RIGHT),
         "camera.look-up" => Some(command::CAMERA_TURN_UP),
         "camera.look-down" => Some(command::CAMERA_TURN_DOWN),
-        _ => id.strip_prefix("workspace.select-").and_then(|n| n.parse::<u8>().ok()).filter(|n| (1..=9).contains(n)).map(|n| command::select_workspace(n - 1)),
+        _ => id
+            .strip_prefix("workspace.select-")
+            .and_then(|n| n.parse::<u8>().ok())
+            .filter(|n| (1..=9).contains(n))
+            .map(|n| command::select_workspace(n - 1))
+            .or_else(|| id.strip_prefix("item.move-to-workspace-").and_then(|n| n.parse::<u8>().ok()).filter(|n| (1..=9).contains(n)).map(|n| command::move_to_workspace(n - 1))),
     }
 }
 
@@ -193,7 +214,7 @@ pub fn unavailable(id: &str, scope: Scope) -> Option<&'static str> {
     if held(id) {
         return Some("Hold its key while the pointer is over the 3D view.");
     }
-    if stage_command(id).is_some() || matches!(id, "view.zoom-in" | "view.zoom-out" | "edit.toggle" | "edit.toggle-native") {
+    if stage_command(id).is_some() || matches!(id, "view.zoom-in" | "view.zoom-out" | "view.spatial" | "view.flat" | "edit.toggle" | "edit.toggle-native") {
         return None;
     }
     Some(match scope {
@@ -385,16 +406,22 @@ pub fn write(table: &[CommandDef], path: &Path, b: &Bindings) -> Result<(), Stri
 mod tests {
     use super::*;
 
-    /// The table is the product's: 121 commands, unique ids, the scopes' counts of SK24, every
-    /// default a combination the rules accept for its command.
+    /// The table is the product's 121 commands and the new core's eleven (`view.spatial`,
+    /// `view.flat`, P-60; `item.move-to-workspace-1`…`9`, P-61): unique ids, the scopes' counts of
+    /// SK24 (eleven more on the desktop), every default a combination the rules accept for its
+    /// command.
     #[test]
     fn the_table_is_the_products() {
         let t = table();
-        assert_eq!(t.len(), 121);
+        assert_eq!(t.len(), 132);
         let ids: std::collections::BTreeSet<&str> = t.iter().map(|c| &*c.id).collect();
-        assert_eq!(ids.len(), 121, "unique ids");
+        assert_eq!(ids.len(), 132, "unique ids");
         let count = |s: Scope| t.iter().filter(|c| c.scope == s).count();
-        assert_eq!([count(Scope::Interface), count(Scope::Canvas3d), count(Scope::Desktop), count(Scope::Park)], [3, 10, 69, 39]);
+        assert_eq!([count(Scope::Interface), count(Scope::Canvas3d), count(Scope::Desktop), count(Scope::Park)], [3, 10, 80, 39]);
+        assert_eq!(stage_command("item.move-to-workspace-1"), Some(lince_wire::screen::command::move_to_workspace(0)));
+        assert_eq!(stage_command("item.move-to-workspace-9"), Some(lince_wire::screen::command::move_to_workspace(8)));
+        assert_eq!(stage_command("item.move-to-workspace-10"), None);
+        assert!(unavailable("view.spatial", Scope::Desktop).is_none() && unavailable("view.flat", Scope::Desktop).is_none(), "both run");
         for (c, raw) in t.iter().zip(TABLE.iter()) {
             assert_eq!(c.default.is_some(), !raw.3.is_empty(), "{}'s default reads", c.id);
             if let Some(d) = &c.default {

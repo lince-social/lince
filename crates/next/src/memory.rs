@@ -177,11 +177,24 @@ fn mappings() -> serde_json::Value {
     })
 }
 
-/// The kernel's totals for the process (`/proc/self/status`, KiB) and its thread count.
+/// The process's threads by name (`/proc/self/task/*/comm`), how many of each.
+fn threads_by_name() -> serde_json::Map<String, serde_json::Value> {
+    let mut by: std::collections::BTreeMap<String, u64> = std::collections::BTreeMap::new();
+    if let Ok(dir) = std::fs::read_dir("/proc/self/task") {
+        for e in dir.flatten() {
+            let name = std::fs::read_to_string(e.path().join("comm")).unwrap_or_default().trim().to_string();
+            *by.entry(name).or_default() += 1;
+        }
+    }
+    by.into_iter().map(|(k, v)| (k, serde_json::json!(v))).collect()
+}
+
+/// The kernel's totals for the process (`/proc/self/status`, KiB) and its threads.
 fn status() -> serde_json::Value {
     let text = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
     let num = |key: &str| text.lines().find_map(|l| l.strip_prefix(key)).and_then(|v| v.trim().trim_end_matches("kB").trim().parse::<u64>().ok());
     serde_json::json!({
+        "threads_by_name": threads_by_name(),
         "rss_kib": num("VmRSS:"),
         "anon_kib": num("RssAnon:"),
         "file_kib": num("RssFile:"),
@@ -263,12 +276,17 @@ fn jemalloc() -> serde_json::Value {
 }
 
 /// SQLite's own count of the heap it holds now and at most since the start (the backend's page
-/// caches, statements and schemas; part of the allocator's in-use total), KiB.
+/// caches, statements and schemas; part of the allocator's in-use total), KiB; `null` while the
+/// workspace builds SQLite with its memory statistics off (`.cargo/config.toml`'s
+/// `SQLITE_DEFAULT_MEMSTATUS=0`, for speed), when both read 0.
 #[allow(unsafe_code, reason = "SQLite's memory statistics, FFI calls with no arguments to check (07 §3)")]
 fn sqlite() -> serde_json::Value {
     // SAFETY: both calls only read SQLite's global statistics under its own mutex; the argument 0
     // leaves the high-water mark as it is.
     let (used, highest) = unsafe { (libsqlite3_sys::sqlite3_memory_used(), libsqlite3_sys::sqlite3_memory_highwater(0)) };
+    if used == 0 && highest == 0 {
+        return serde_json::Value::Null;
+    }
     serde_json::json!({ "in_use": used / 1024, "highest": highest / 1024 })
 }
 
@@ -457,25 +475,53 @@ impl Trimmer {
     }
 }
 
-/// Pokes `trimmer` once [`RELEASE_BURST`] items or more were released since the last poke (a
-/// hidden workspace's built items, P-56): checked [`CHECK_AFTER_NS`] after the canvas shows
-/// another workspace (Content's release turn may run no tool code, so no turn-end hook sees it),
-/// and at the end of any turn that ran tool code (items removed).
+/// When the start-up's own garbage is given back: once the saved scene is shown, the Cell has
+/// answered and the layout has settled (about 3 s on the development scene), with room to spare.
+const START_TRIM_NS: u64 = 8_000_000_000;
+
+/// Pokes `trimmer` once after the start-up ([`START_TRIM_NS`]) and whenever [`RELEASE_BURST`]
+/// items or more were released since the last poke (a hidden workspace's built items, P-56). The
+/// releases are checked [`CHECK_AFTER_NS`] after the canvas shows another workspace (Content's
+/// release turn may run no tool code, so no turn-end hook sees it) and after a turn of tool code
+/// that released items (items removed) — always later, never in the turn itself: a trim during the
+/// rebuild that follows a switch back made a frame late (P-58).
 pub fn watch_releases(w: &mut World, trimmer: Trimmer) {
+    let started = trimmer.clone();
+    w.after(START_TRIM_NS, move |_: &mut World| started.poke());
     let seen = Rc::new(Cell::new(w.stats.items_released));
-    let check = Rc::new(move |w: &mut World| {
-        let n = w.stats.items_released;
-        if n >= seen.get() + RELEASE_BURST {
-            seen.set(n);
-            trimmer.poke();
+    // The check waiting, if one is: a switch while it waits puts it off until after that switch's
+    // releases too, so a run of switches gives one check.
+    let pending: Rc<Cell<Option<lince_content::world::TimerId>>> = Rc::new(Cell::new(None));
+    let check = {
+        let (seen, pending) = (Rc::clone(&seen), Rc::clone(&pending));
+        Rc::new(move |w: &mut World| {
+            pending.set(None);
+            let n = w.stats.items_released;
+            if n >= seen.get() + RELEASE_BURST {
+                seen.set(n);
+                trimmer.poke();
+            }
+        })
+    };
+    let schedule = {
+        let pending = Rc::clone(&pending);
+        Rc::new(move |w: &mut World| {
+            if let Some(id) = pending.take() {
+                w.cancel_timer(id);
+            }
+            let check = Rc::clone(&check);
+            pending.set(Some(w.after(CHECK_AFTER_NS, move |w: &mut World| check(w))));
+        })
+    };
+    let at_turn_end = Rc::clone(&schedule);
+    w.on_turn_end(Rc::new(move |w: &mut World| {
+        if w.stats.items_released >= seen.get() + RELEASE_BURST && pending.get().is_none() {
+            at_turn_end(w);
         }
-    });
-    let at_turn_end = Rc::clone(&check);
-    w.on_turn_end(Rc::new(move |w: &mut World| at_turn_end(w)));
+    }));
     w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| {
         if let ShellEvent::WorkspaceShown { .. } = ev {
-            let check = Rc::clone(&check);
-            w.after(CHECK_AFTER_NS, move |w: &mut World| check(w));
+            schedule(w);
         }
     }));
 }

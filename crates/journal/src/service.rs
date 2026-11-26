@@ -195,6 +195,9 @@ impl lince_scene::BatchSink for Sender {
     fn pump(&mut self) -> bool {
         Sender::pump(self)
     }
+    fn read_scene(&mut self) -> Option<mpsc::Receiver<Scene>> {
+        Some(Sender::read_scene(self))
+    }
 }
 
 impl Drop for Sender {

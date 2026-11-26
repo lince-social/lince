@@ -372,6 +372,10 @@ impl BatchSink for SceneSink {
     fn pump(&mut self) -> bool {
         self.tx.pump()
     }
+
+    fn read_scene(&mut self) -> Option<mpsc::Receiver<lince_scene::Scene>> {
+        Some(self.tx.read_scene())
+    }
 }
 
 /// A colour of the saved scene (`0xRRGGBBAA`) in the wire's literal form (`r | g << 8 | b << 16
@@ -909,7 +913,10 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let elements_saved: Vec<crate::elements::Saved> = elements.clone();
     // The workspace tools' model (P-41): workspaces, the trash, settings, the command table and
     // the bindings file; the Stage binds the commands it carries out to the same chords.
-    let feed = crate::workspace::Feed::from_scene(&scene, workspace, crate::commands::table(), crate::commands::bindings_path(&config.data_dir));
+    let mut feed = crate::workspace::Feed::from_scene(&scene, workspace, crate::commands::table(), crate::commands::bindings_path(&config.data_dir));
+    // The picker's last folders (P-59): read here, off the Content thread.
+    let folders_file = config.data_dir.join(crate::folders::KEPT_FILE);
+    feed.folders = crate::folders::Kept::read(&folders_file);
     let stage_chords = crate::commands::rebind(&crate::commands::stage_bindings(&feed.table, &Default::default()), &crate::commands::stage_bindings(&feed.table, &feed.bindings));
     let members: Vec<SavedMember> = scene
         .members_of(rel.area)
@@ -928,6 +935,13 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     // Thread priorities (P-28): the frontend above the backend, raised where the system grants
     // it, otherwise the backend lowered.
     let plan = opts.priorities.then(crate::priority::Plan::probe);
+    // ... and kept by a writer of their own (file work never competes with the frontend, `05n` §7).
+    feed.folders_writer = crate::folders::KeptWriter::spawn(folders_file, Box::new(move || {
+        if let Some(plan) = plan {
+            let _ = plan.apply(crate::priority::Class::Lowered);
+        }
+    }))
+    .ok();
     let dynamics = lince_dynamics::spawn(lince_dynamics::Config::default(), lince_dynamics::Links::from_wire(dynamics_ends));
     if let Some(plan) = plan {
         plan.apply_named("dynamics", crate::priority::Class::Raised);

@@ -3,6 +3,10 @@
 //! tools' install — never a composition. The picker calls `list` through `World::job`, off the
 //! Content thread. What the user confirms in the picker still goes through the Stage's gesture gate
 //! and is minted by the Program (P-38): listing a folder grants nothing.
+//!
+//! The folder each requester last chose in ([`Kept`], Elements' EL-49) is kept across restarts in
+//! `<data>/picker-folders.json`: read at start into `Model::last_folders`, written on a thread of
+//! its own after `Op::FolderChosen` (P-59).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -74,6 +78,110 @@ impl Folders for LocalFolders {
     }
 }
 
+/// The file holding the folders last chosen in the picker (EL-49), in the data directory.
+pub const KEPT_FILE: &str = "picker-folders.json";
+
+/// Requesters whose last folder is kept: the most recent ones.
+pub const KEPT_FOLDERS: usize = 32;
+
+/// A kept file larger than this is not read (32 entries need far less).
+const KEPT_LIMIT: u64 = 64 << 10;
+
+/// The folder each requester last chose in, most recent first (Elements' EL-49: read at start
+/// into `Model::last_folders`, `Op::FolderChosen` kept).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Kept(Vec<(Arc<str>, PathBuf)>);
+
+impl Kept {
+    /// The kept folders in `path`: empty when there is none or it does not read; entries with an
+    /// empty requester or a relative folder are left out, a requester's later entries too, and
+    /// those past the first [`KEPT_FOLDERS`].
+    pub fn read(path: &Path) -> Kept {
+        let small = std::fs::metadata(path).is_ok_and(|m| m.len() <= KEPT_LIMIT);
+        let value: serde_json::Value = small.then(|| std::fs::read(path).ok()).flatten().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let mut kept = Kept::default();
+        for e in value.as_array().map(Vec::as_slice).unwrap_or_default() {
+            let (Some(r), Some(f)) = (e["requester"].as_str(), e["folder"].as_str()) else { continue };
+            let folder = PathBuf::from(f);
+            if r.is_empty() || !folder.is_absolute() || kept.0.iter().any(|(k, _)| &**k == r) {
+                continue;
+            }
+            kept.0.push((Arc::from(r), folder));
+            if kept.0.len() == KEPT_FOLDERS {
+                break;
+            }
+        }
+        kept
+    }
+
+    /// `requester` chose in `folder`: first, its earlier entry gone, the oldest past
+    /// [`KEPT_FOLDERS`] dropped. A folder whose path is not UTF-8 is not kept (the file is JSON).
+    pub fn chosen(&mut self, requester: Arc<str>, folder: PathBuf) -> bool {
+        if folder.to_str().is_none() || !folder.is_absolute() {
+            return false;
+        }
+        self.0.retain(|(r, _)| *r != requester);
+        self.0.insert(0, (requester, folder));
+        self.0.truncate(KEPT_FOLDERS);
+        true
+    }
+
+    /// As a map from requester to folder (the workspace tools' model holds them so).
+    pub fn map<C: FromIterator<(Arc<str>, PathBuf)>>(&self) -> C {
+        self.0.iter().cloned().collect()
+    }
+
+    fn encode(&self) -> Vec<u8> {
+        let list: Vec<serde_json::Value> = self.0.iter().map(|(r, f)| serde_json::json!({ "requester": &**r, "folder": f.to_string_lossy() })).collect();
+        serde_json::to_vec(&list).unwrap_or_default()
+    }
+}
+
+/// Writes the kept folders on a thread of its own, atomically (a file beside it, synced, renamed
+/// over it, the directory synced); a newer list waiting replaces an older one not written yet.
+#[derive(Clone, Debug)]
+pub struct KeptWriter {
+    tx: std::sync::mpsc::Sender<Kept>,
+}
+
+impl KeptWriter {
+    /// Starts the writer for `path`; `lower` runs first on its thread (file work never competes
+    /// with the frontend, `05n` §7).
+    pub fn spawn(path: PathBuf, lower: Box<dyn FnOnce() + Send>) -> std::io::Result<KeptWriter> {
+        let (tx, rx) = std::sync::mpsc::channel::<Kept>();
+        std::thread::Builder::new().name("picker-folders".into()).spawn(move || {
+            lower();
+            while let Ok(mut kept) = rx.recv() {
+                while let Ok(newer) = rx.try_recv() {
+                    kept = newer;
+                }
+                if let Err(e) = write_atomically(&path, &kept.encode()) {
+                    eprintln!("lince-next: the picker's last folders could not be kept: {e}");
+                }
+            }
+        })?;
+        Ok(KeptWriter { tx })
+    }
+
+    pub fn save(&self, kept: Kept) {
+        let _ = self.tx.send(kept);
+    }
+}
+
+fn write_atomically(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let dir = path.parent().ok_or_else(|| std::io::Error::other("the file has no directory"))?;
+    std::fs::create_dir_all(dir)?;
+    let tmp = path.with_extension("json.tmp");
+    {
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()?;
+    }
+    std::fs::rename(&tmp, path)?;
+    std::fs::File::open(dir)?.sync_all()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -91,6 +199,39 @@ mod tests {
         assert_eq!(seen, [("a.txt", false, 5), ("broken", false, 0), ("link-to-sub", true, 0), ("sub", true, 0)]);
         assert!(list.iter().find(|e| &*e.name == "a.txt").is_some_and(|e| e.modified > 0));
         assert!(LocalFolders.list(&dir.path().join("missing")).unwrap_err().contains("cannot be opened"));
+    }
+
+    #[test]
+    fn kept_folders_are_the_most_recent_requesters_and_survive_a_restart() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let file = dir.path().join(KEPT_FILE);
+        assert_eq!(Kept::read(&file), Kept::default(), "no file: nothing kept");
+        let mut kept = Kept::default();
+        for i in 0..KEPT_FOLDERS + 3 {
+            assert!(kept.chosen(Arc::from(format!("req-{i}")), PathBuf::from(format!("/data/{i}"))));
+        }
+        assert!(kept.chosen(Arc::from("req-5"), PathBuf::from("/data/again")), "chosen again: first");
+        assert!(!kept.chosen(Arc::from("rel"), PathBuf::from("relative/path")), "a relative folder is not kept");
+        let map: std::collections::HashMap<Arc<str>, PathBuf> = kept.map();
+        assert_eq!(map.len(), KEPT_FOLDERS);
+        assert_eq!(map.get("req-5").map(PathBuf::as_path), Some(Path::new("/data/again")));
+        assert!(!map.contains_key("req-0") && !map.contains_key("req-2") && map.contains_key("req-3"), "the three oldest went");
+        // Written by the writer thread, atomically, and read back as it was.
+        let writer = KeptWriter::spawn(file.clone(), Box::new(|| {})).expect("writer");
+        writer.save(kept.clone());
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while Kept::read(&file) != kept && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(Kept::read(&file), kept);
+        assert!(!dir.path().join("picker-folders.json.tmp").exists(), "the file beside it was renamed");
+        // A damaged or hand-edited file keeps what reads.
+        std::fs::write(&file, br#"[{"requester":"a","folder":"/x"},{"requester":"a","folder":"/y"},{"requester":"","folder":"/z"},{"requester":"b","folder":"rel"},{"requester":"c"},{"requester":"d","folder":"/w"}]"#).unwrap();
+        let read: std::collections::HashMap<Arc<str>, PathBuf> = Kept::read(&file).map();
+        assert_eq!(read.len(), 2);
+        assert_eq!(read.get("a").map(PathBuf::as_path), Some(Path::new("/x")), "a requester's first entry");
+        std::fs::write(&file, b"not json").unwrap();
+        assert_eq!(Kept::read(&file), Kept::default());
     }
 
     #[test]

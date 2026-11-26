@@ -1216,42 +1216,30 @@ pub fn press(opts: &Options) -> Result<Value, String> {
     let host_is_nested = rig.info.host_name == "nested";
     let report = finish(rig, opts)?;
 
-    let inputs: Vec<&InputRec> = report.stage.inputs.iter().filter(|r| r.class == InputClass::Button && r.t_dev >= t0).collect();
-    let answered: Vec<&&InputRec> = inputs.iter().filter(|r| r.t_completed != 0 && r.t_flip != 0).collect();
-    let completed: Vec<u64> = answered.iter().map(|r| r.t_completed.saturating_sub(r.t_dev)).collect();
-    let scanout: Vec<u64> = answered.iter().map(|r| r.t_flip.saturating_sub(r.t_dev)).collect();
-    let routed: Vec<u64> = inputs.iter().map(|r| r.t_routed.saturating_sub(r.t_dev)).collect();
-    let scan = Summary::of(scanout);
+    // A press is traced by the latency split (`input::latency`, class Button): the per-input
+    // records (`report.stage.inputs`) are the keys' only.
+    let latency = latency_fields(&traced, t0, b.t);
+    let button = latency.get("button").cloned().unwrap_or(Value::Null);
+    let n = |k: &str| button.get(k).and_then(Value::as_u64).unwrap_or(0);
+    let total_p95 = button.get("total_ms").and_then(|t| t.get("p95_ms")).and_then(Value::as_f64).unwrap_or(f64::INFINITY);
     let p = period as f64 / 1e6;
-    let serials: Vec<u64> = answered.iter().map(|r| r.frame).collect();
-    let frames: Vec<&FrameRec> = report.stage.frames[0].iter().filter(|r| serials.contains(&r.serial)).collect();
-    let partial = frames.iter().filter(|r| r.class == 0).count();
     let turn_ns: Vec<u64> = report.content.turns.iter().filter(|t| t.t_begin >= t0 && t.n.items_encoded > 0).map(|t| t.t_commit.saturating_sub(t.t_begin)).collect();
     let not_observed = vec![
         "the device: the driver's presses reach the Stage through its control ring and are stamped when the Stage reads them, so the kernel-to-Stage hop of a real device is not included",
-        if host_is_nested { "anything after the host compositor's presentation timestamp (panel response)" } else { "physical scan-out: the flip is a virtual vblank" },
+        if host_is_nested { "anything after the host's latch: the nested host's shown time is the parent compositor's taking of the frame" } else { "physical scan-out: the flip is a virtual vblank" },
     ];
     m.insert(
         "result".into(),
         json!({
             "presses_sent": PRESSES,
-            "presses_traced": inputs.len(),
-            "presses_answered": answered.len(),
+            "presses_traced": n("traced"),
+            "presses_shown": n("shown"),
             "period_ms": round(p, 4),
-            "input_to_completed_frame_ms": ms_summary(completed),
-            "input_to_scanout_ms": serde_json::to_value(scan).unwrap_or(Value::Null),
-            "input_to_scanout_periods": { "p50": round(scan.p50_ms / p, 3), "p95": round(scan.p95_ms / p, 3), "max": round(scan.max_ms / p, 3) },
-            "input_to_routed_ms": ms_summary(routed),
+            "input_to_shown_periods_p95": round(total_p95 / p, 3),
             "content_turn_ms": ms_summary(turn_ns),
-            "answering_frames": {
-                "count": frames.len(),
-                "partial": partial,
-                "gpu_ms": ms_summary(frames.iter().filter(|r| r.gpu_total_ns != 0).map(|r| r.gpu_total_ns as u64).collect()),
-                "stage_compose_wall_ms": ms_summary(frames.iter().map(|r| r.t_committed - r.t_latch).collect()),
-            },
             "threads": threads,
             "resources": resources,
-            "input_latency": latency_fields(&traced, t0, b.t),
+            "input_latency": latency,
             "could_not_observe": not_observed,
             "bring_up_ms": round(bring_up_ms, 1),
         }),
@@ -1259,8 +1247,8 @@ pub fn press(opts: &Options) -> Result<Value, String> {
     m.insert(
         "criteria".into(),
         json!({
-            "press_scanout_p95_at_most_1_3_periods": { "pass": scan.p95_ms / p <= 1.3, "measured_periods": round(scan.p95_ms / p, 3) },
-            "every_press_answered": { "pass": answered.len() as u64 == PRESSES && inputs.len() as u64 == PRESSES },
+            "press_to_shown_p95_at_most_1_3_periods": { "pass": total_p95 / p <= 1.3, "measured_periods": round(total_p95 / p, 3) },
+            "every_press_shown": { "pass": n("traced") == PRESSES && n("shown") == PRESSES },
         }),
     );
     m.insert("totals".into(), tail(&report));

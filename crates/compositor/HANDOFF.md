@@ -201,6 +201,25 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   windows with input and showing "not responding" (the Stage's clock); a `fast` lince-next for
   gate figures (the Program builds it).
 
+## 6b. Next steps, in order (end of round 4, 26 November ~03:10)
+
+1. When render lands `SurfaceEvent::WindowOutputs { window, outputs, scale_120 }`: in the glue,
+   `set_surface_outputs(root, outputs)` and `set_surface_scale(root, scale_120 / 120)` for the
+   window (`by_stage`), and remove the temporary wildcard arm in `surface_events`.
+2. Render's coming glue items, routed by `main`: cursor surfaces with a hotspot (render adds the
+   `cursor_hotspot` line to the glue's `surfaces::Commit` itself), the parent's MSC on the nested
+   host — then rerun mpv nested (`measure-harness.sh … --clients mpv --modes niri,idle --scope`).
+3. The Program's line in `window.rs`: fill `Programs::file_grants()` with `engine.file_grants`
+   when the backend opens (then remove the `allow(dead_code)` on it); then an end-to-end drop of
+   a granted file into a program (a native card's `DragOut` in a null-Stage test).
+4. Shell's queued items from the nested checks: motion inside a confinement stays the window's
+   (no hit test against what covers it); the one absolute motion at a lock's first instant.
+5. The glue: ping windows that have input and show "not responding" (`ping`/`check_pings`, the
+   Stage's clock; X11 windows report by window); `CanvasDragTarget` feedback and a move's
+   `CanvasDragFinished` to Content (the Stage's API has no slot for them yet).
+6. Later items: X11 drag-and-drop (Smithay's window manager has no XDND), cursor capture
+   sessions, tablet pads (Smithay 0.7 has none).
+
 ## 7. Progress
 
 ### Round 4 (26 November)

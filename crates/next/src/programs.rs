@@ -18,7 +18,7 @@ use lince_compositor as comp;
 use lince_compositor::{BufferContent, BufferId, BufferUpdate, CommitSerial, Compositor, Event, OutputId, SurfaceCommit, SurfaceId};
 use lince_stage::host::Host;
 use lince_stage::shell::placements::Pose;
-use lince_stage::stage::{AxisSource, ProgramEv, ProgramInput, Stage};
+use lince_stage::stage::{AxisSource, PointerConstraint, ProgramCursor, ProgramEv, ProgramInput, Stage};
 use lince_stage::surfaces::{self, Attach, StageExtension, SurfaceEvent, TreeSurface};
 
 /// A saved Program placement: app id, centre, size, persistent id.
@@ -131,6 +131,9 @@ struct Window {
     entries: Vec<comp::WindowSurface>,
     /// The output's size (logical px) while the program is fullscreen.
     fullscreen: Option<[i32; 2]>,
+    /// The surface whose pointer constraint (lock or confinement) the Stage holds for this
+    /// window.
+    constrained: Option<SurfaceId>,
 }
 
 /// The layer of a fullscreen window: above the canvas and the pinned controls, below the edit
@@ -213,6 +216,22 @@ fn window_tree(entries: &[comp::WindowSurface], geometry: Option<comp::Rect>) ->
         .map(|e| TreeSurface { surface: e.surface.0, offset: [(e.offset[0] - frame.x) as f32, (e.offset[1] - frame.y) as f32], size: [e.size[0] as f32, e.size[1] as f32] })
         .collect();
     ([frame.w.max(1) as f32, frame.h.max(1) as f32], tree)
+}
+
+/// A confinement's region in the window's space (the frame's origin at 0, 0), where the Stage
+/// clamps the cursor. The region is in its surface's own coordinates; the surface sits at
+/// `offset` from the root surface's origin and measures `size`. No region is the whole surface;
+/// parts outside the surface are cut away (the pointer never goes there).
+fn confine_region(region: Option<&comp::Region>, offset: [i32; 2], size: [i32; 2], geometry: Option<comp::Rect>) -> Vec<[f32; 4]> {
+    let frame = geometry.filter(|g| !g.is_empty()).map_or([0, 0], |g| [g.x, g.y]);
+    let whole = comp::Rect::new(0, 0, size[0], size[1]);
+    let in_window = |r: comp::Rect| [(r.x + offset[0] - frame[0]) as f32, (r.y + offset[1] - frame[1]) as f32, r.w as f32, r.h as f32];
+    let rects: Vec<[f32; 4]> = match region {
+        Some(r) => r.rects().into_iter().filter_map(|q| q.intersection(&whole)).map(in_window).collect(),
+        None => Vec::new(),
+    };
+    // An empty list would read as "the whole window" to the Stage: the surface it is.
+    if rects.is_empty() { vec![in_window(whole)] } else { rects }
 }
 
 /// The Compositor's buffer transform as the Stage's (both numbered as `wl_output.transform`).
@@ -518,6 +537,49 @@ impl Programs {
         }
     }
 
+    /// A program's pointer constraint became active (`Some`) or ended, as the Compositor reports
+    /// (its I-04: over the surface, inside the region, while the window has the keyboard). The
+    /// Stage then holds the cursor still and sends only relative motion (a lock) or keeps it in
+    /// the region (a confinement, given in the window's space); on the nested host it locks the
+    /// parent's pointer too.
+    fn pointer_constraint<H: Host>(&mut self, stage: &mut Stage<H>, surface: SurfaceId, kind: Option<&comp::PointerConstraintKind>) {
+        // The surface's window; once the surface is gone, the window that holds its constraint.
+        let root = self.comp.window_root(surface).or_else(|| self.windows.iter().find(|(_, w)| w.constrained == Some(surface)).map(|(r, _)| *r));
+        let Some(w) = root.and_then(|r| self.windows.get_mut(&r)) else {
+            return;
+        };
+        let Some(id) = w.stage else {
+            return;
+        };
+        let constraint = kind.map(|k| match k {
+            comp::PointerConstraintKind::Lock { .. } => PointerConstraint::Lock,
+            comp::PointerConstraintKind::Confine { region } => {
+                let (offset, size) = w.entries.iter().find(|e| e.surface == surface).map_or(([0, 0], [0, 0]), |e| (e.offset, e.size));
+                PointerConstraint::Confine { region: confine_region(region.as_ref(), offset, size, w.geometry) }
+            }
+        });
+        w.constrained = constraint.is_some().then_some(surface);
+        stage.set_pointer_constraint(id, constraint);
+    }
+
+    /// During a drag, the surface under the point `local` of the Stage's window `over`: a program
+    /// surface, or nothing (the canvas, or a window that is not a program's).
+    fn drag_target(&self, over: Option<u32>, local: [f32; 2]) -> Option<(SurfaceId, [f64; 2])> {
+        let root = *self.by_stage.get(&over?)?;
+        let geometry = self.windows.get(&root)?.geometry;
+        self.comp.surface_under(root, root_point(local, geometry))
+    }
+
+    /// Handles what the Compositor reported since the last time.
+    fn drain_events<H: Host>(&mut self, stage: &mut Stage<H>) {
+        let mut events = std::mem::take(&mut self.events);
+        self.comp.take_events(&mut events);
+        for ev in events.drain(..) {
+            self.event(stage, ev);
+        }
+        self.events = events;
+    }
+
     fn event<H: Host>(&mut self, stage: &mut Stage<H>, ev: Event) {
         match ev {
             Event::Commit(group) => {
@@ -547,7 +609,7 @@ impl Programs {
                 self.comp.set_surface_outputs(surface, &self.outputs);
                 let cfg = comp::ToplevelConfigure { size: Some(size), states: comp::ToplevelStates { activated: true, fullscreen: fullscreen.is_some(), ..Default::default() }, bounds: self.outputs.first().and_then(|o| self.comp.usable_area(*o)).map(|r| [r.w, r.h]), ..Default::default() };
                 let _ = self.comp.configure_toplevel(surface, &cfg);
-                self.windows.entry(surface).or_insert(Window { stage: None, place, geometry: None, entries: Vec::new(), fullscreen: None });
+                self.windows.entry(surface).or_insert(Window { stage: None, place, geometry: None, entries: Vec::new(), fullscreen: None, constrained: None });
             }
             Event::Mapped { surface, role: comp::Role::Toplevel } => {
                 let entries = self.comp.window_tree(surface);
@@ -567,17 +629,42 @@ impl Programs {
                 }
             }
             Event::Unmapped { surface, role: comp::Role::Toplevel } => {
-                if let Some(id) = self.windows.get_mut(&surface).and_then(|w| w.stage.take()) {
+                if let Some(w) = self.windows.get_mut(&surface)
+                    && let Some(id) = w.stage.take()
+                {
+                    // A window that goes away frees the pointer it held.
+                    if w.constrained.take().is_some() {
+                        stage.set_pointer_constraint(id, None);
+                    }
                     self.by_stage.remove(&id);
                     stage.unmap_window(id);
                 }
             }
             Event::ToplevelDestroyed { surface } => {
-                if let Some(id) = self.windows.remove(&surface).and_then(|w| w.stage) {
+                if let Some(w) = self.windows.remove(&surface)
+                    && let Some(id) = w.stage
+                {
+                    if w.constrained.is_some() {
+                        stage.set_pointer_constraint(id, None);
+                    }
                     self.by_stage.remove(&id);
                     stage.unmap_window(id);
                 }
             }
+            Event::PointerConstraintChanged { surface, kind, active } => self.pointer_constraint(stage, surface, active.then_some(&kind)),
+            // The program with the pointer set its cursor: the Stage shows it while that window
+            // has the pointer (a game that holds the pointer usually hides it).
+            Event::CursorChanged { image, surface: Some(surface) } => {
+                if let Some(id) = self.comp.window_root(surface).and_then(|r| self.windows.get(&r)).and_then(|w| w.stage) {
+                    let cursor = match image {
+                        comp::CursorImage::Hidden => ProgramCursor::Hidden,
+                        comp::CursorImage::Named(name) => ProgramCursor::Shape(lince_wire::CursorShape::from_css_name(name)),
+                        comp::CursorImage::Surface(s) => ProgramCursor::Surface(s.0),
+                    };
+                    stage.set_program_cursor(id, cursor);
+                }
+            }
+            Event::PointerConstraintRemoved { surface } => self.pointer_constraint(stage, surface, None),
             Event::FullscreenRequested { surface, fullscreen, .. } => self.fullscreen(stage, surface, fullscreen),
             Event::SurfaceDestroyed { surface } => stage.destroy_surface(surface.0),
             Event::BufferDestroyed { buffer } => {
@@ -590,7 +677,12 @@ impl Programs {
                 self.stats.drags += 1;
                 let accept = drop_choice(&mime_types).map(|(mime, _)| (mime, comp::DropAction::Copy));
                 self.comp.set_canvas_drop(accept);
+                // The Stage's drag mode: every motion and the release come with the window under
+                // the pointer (another program's, or none: the canvas), Escape cancels.
+                stage.set_program_drag(true);
             }
+            // However the drag ended (dropped, cancelled, its source gone), the mode ends.
+            Event::DragEnded { .. } => stage.set_program_drag(false),
             Event::CanvasDrop { mime_type, .. } => self.read_drop(mime_type),
             Event::CaptureSessionStarted { .. } => self.stats.capture_sessions += 1,
             Event::CaptureRefused { .. } => self.stats.captures_refused += 1,
@@ -645,12 +737,7 @@ impl<H: Host> StageExtension<H> for Programs {
         if self.comp.dispatch().is_err() {
             self.stats.dispatch_errors += 1;
         }
-        let mut events = std::mem::take(&mut self.events);
-        self.comp.take_events(&mut events);
-        for ev in events.drain(..) {
-            self.event(stage, ev);
-        }
-        self.events = events;
+        self.drain_events(stage);
         self.comp.flush();
     }
 
@@ -659,13 +746,33 @@ impl<H: Host> StageExtension<H> for Programs {
     fn program_input(&mut self, stage: &mut Stage<H>, input: &[ProgramInput]) {
         self.forward_keymap(stage);
         for i in input {
+            let ms = (i.time / 1_000_000) as u32;
+            // A program's drag, in the Stage's drag mode (DS-14): the target is the window under
+            // the pointer, whichever it is, or the canvas — not the window the drag began in.
+            match &i.ev {
+                ProgramEv::DragMotion { over, local, .. } => {
+                    let target = self.drag_target(*over, *local);
+                    self.comp.pointer_motion(target, ms);
+                    continue;
+                }
+                ProgramEv::DragRelease { over, local, button, .. } => {
+                    let target = self.drag_target(*over, *local);
+                    self.comp.pointer_motion(target, ms);
+                    self.comp.pointer_button(*button, false, ms);
+                    continue;
+                }
+                ProgramEv::DragCancel { .. } => {
+                    self.comp.cancel_drag();
+                    continue;
+                }
+                _ => {}
+            }
             // One lookup per event, nothing allocated: high-rate mice cost the same with any
             // number of windows.
             let Some((root, geometry)) = self.by_stage.get(&i.window).and_then(|r| self.windows.get(r).map(|w| (*r, w.geometry))) else {
                 continue;
             };
             self.stats.input += 1;
-            let ms = (i.time / 1_000_000) as u32;
             let at = |local: [f32; 2]| root_point(local, geometry);
             match &i.ev {
                 ProgramEv::Key { code, pressed, masks, .. } => self.comp.forward_key_masks(*code, *pressed, ms, *masks),
@@ -710,9 +817,24 @@ impl<H: Host> StageExtension<H> for Programs {
                     }
                 }
                 ProgramEv::Modifiers { masks, .. } => self.comp.set_modifier_masks(*masks),
+                // Device motion for games (DS-39): to the surface the program has the pointer on,
+                // through `zwp_relative_pointer_v1`; under a lock it is all the program gets.
+                ProgramEv::RelativeMotion { delta, unaccel, time_us, .. } => self.comp.pointer_relative_motion(*delta, *unaccel, *time_us),
+                // The window lost the pointer (DS-40): the program hears `leave`, but only while
+                // the pointer is still on one of its surfaces — a late Leave must not take it
+                // from the window it has moved to.
+                ProgramEv::Leave { .. } => {
+                    if self.comp.pointer_focus().and_then(|s| self.comp.window_root(s)) == Some(root) {
+                        self.comp.pointer_motion(None, ms);
+                    }
+                }
                 _ => {}
             }
         }
+        // What the input changed on the Compositor's side reaches the Stage in this turn, not at
+        // the next request of a program: a constraint the pointer or the keyboard activated or
+        // ended (the cursor is held or freed at once).
+        self.drain_events(stage);
         self.comp.flush();
     }
 
@@ -819,12 +941,26 @@ mod tests {
         assert_eq!(root_point([100.0, 50.0], Some(comp::Rect::new(26, 23, 0, 0))), [100.0, 50.0], "an empty frame is no frame");
     }
 
+    #[test]
+    fn a_confinement_is_given_in_the_windows_space() {
+        let frame = Some(comp::Rect::new(26, 23, 900, 600));
+        let region = |rects: &[comp::Rect]| comp::Region { ops: rects.iter().map(|r| comp::RegionOp::Add(*r)).collect() };
+        // On the root surface (952 × 646, the frame at (26, 23)): minus the frame's offset.
+        assert_eq!(confine_region(Some(&region(&[comp::Rect::new(100, 50, 200, 200)])), [0, 0], [952, 646], frame), vec![[74.0, 27.0, 200.0, 200.0]]);
+        // No region: the whole surface, shadows included.
+        assert_eq!(confine_region(None, [0, 0], [952, 646], frame), vec![[-26.0, -23.0, 952.0, 646.0]]);
+        // On a subsurface at (40, 60) of the root: plus its offset; what lies outside it is cut.
+        assert_eq!(confine_region(Some(&region(&[comp::Rect::new(-10, 0, 50, 20)])), [40, 60], [320, 240], frame), vec![[14.0, 37.0, 40.0, 20.0]]);
+        // A region wholly outside its surface leaves the surface, never "the whole window".
+        assert_eq!(confine_region(Some(&region(&[comp::Rect::new(500, 500, 10, 10)])), [0, 0], [100, 100], None), vec![[0.0, 0.0, 100.0, 100.0]]);
+    }
+
     /// The whole path of a press on a program window: the real Stage on its null host with the
     /// Compositor in its loop, and a real Wayland program whose frame sits at (26, 23) inside its
     /// surface (client-side shadows). A press on a known pixel must reach the program at the
     /// surface point under it.
     mod end_to_end {
-        use lince_stage::harness::{NullStageConfig, spawn_null_with};
+        use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null_with};
         use lince_stage::host::headless::HeadlessOutput;
         use lince_stage::stage::PointerCtl;
         use lince_stage::stage::proto::StageCtl;
@@ -832,8 +968,14 @@ mod tests {
         use std::os::fd::AsFd;
         use std::os::unix::net::UnixStream;
         use std::time::{Duration, Instant};
-        use wayland_client::protocol::{wl_buffer, wl_compositor, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface};
+        use wayland_client::protocol::{
+            wl_buffer, wl_compositor, wl_data_device, wl_data_device_manager, wl_data_offer, wl_data_source, wl_pointer, wl_region, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface,
+        };
         use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, WEnum, delegate_noop};
+        // The unstable protocols come with the Stage's features of wayland-protocols (its nested
+        // host locks the parent's pointer).
+        use wayland_protocols::wp::pointer_constraints::zv1::client::{zwp_confined_pointer_v1, zwp_locked_pointer_v1, zwp_pointer_constraints_v1};
+        use wayland_protocols::wp::relative_pointer::zv1::client::{zwp_relative_pointer_manager_v1, zwp_relative_pointer_v1};
         use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
         #[derive(Default)]
@@ -846,6 +988,22 @@ mod tests {
             /// Where the pointer is, surface-local, as the program was told.
             at: Option<(f64, f64)>,
             pressed: Vec<(u32, (f64, f64))>,
+            relative_manager: Option<zwp_relative_pointer_manager_v1::ZwpRelativePointerManagerV1>,
+            constraints: Option<zwp_pointer_constraints_v1::ZwpPointerConstraintsV1>,
+            /// `wl_pointer.motion` and `wl_pointer.leave` events so far.
+            motions: u32,
+            leaves: u32,
+            /// Relative motion as the program read it: dx, dy, unaccelerated dx, dy.
+            relative: Vec<(f64, f64, f64, f64)>,
+            /// `locked` (true) and `unlocked` (false), in order; the same for a confinement.
+            locked: Vec<bool>,
+            confined: Vec<bool>,
+            ddm: Option<wl_data_device_manager::WlDataDeviceManager>,
+            /// The serial of the last button press, for a drag.
+            press_serial: Option<u32>,
+            /// What the program's drag source heard: `target:<type>`, `send:<type>`, `dropped`,
+            /// `finished`, `cancelled`.
+            source_events: Vec<String>,
         }
 
         impl Dispatch<wl_registry::WlRegistry, ()> for Program {
@@ -856,6 +1014,9 @@ mod tests {
                         "wl_shm" => p.shm = Some(registry.bind(name, 1, qh, ())),
                         "xdg_wm_base" => p.wm_base = Some(registry.bind(name, 1, qh, ())),
                         "wl_seat" => p.seat = Some(registry.bind(name, version.min(5), qh, ())),
+                        "zwp_relative_pointer_manager_v1" => p.relative_manager = Some(registry.bind(name, 1, qh, ())),
+                        "zwp_pointer_constraints_v1" => p.constraints = Some(registry.bind(name, 1, qh, ())),
+                        "wl_data_device_manager" => p.ddm = Some(registry.bind(name, version.min(3), qh, ())),
                         _ => {}
                     }
                 }
@@ -881,8 +1042,14 @@ mod tests {
         impl Dispatch<wl_pointer::WlPointer, ()> for Program {
             fn event(p: &mut Self, _: &wl_pointer::WlPointer, event: wl_pointer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
                 match event {
+                    wl_pointer::Event::Motion { .. } => p.motions += 1,
+                    wl_pointer::Event::Leave { .. } => p.leaves += 1,
+                    _ => {}
+                }
+                match event {
                     wl_pointer::Event::Enter { surface_x, surface_y, .. } | wl_pointer::Event::Motion { surface_x, surface_y, .. } => p.at = Some((surface_x, surface_y)),
-                    wl_pointer::Event::Button { button, state: WEnum::Value(wl_pointer::ButtonState::Pressed), .. } => {
+                    wl_pointer::Event::Button { button, serial, state: WEnum::Value(wl_pointer::ButtonState::Pressed), .. } => {
+                        p.press_serial = Some(serial);
                         if let Some(at) = p.at {
                             p.pressed.push((button, at));
                         }
@@ -899,6 +1066,65 @@ mod tests {
         delegate_noop!(Program: ignore wl_surface::WlSurface);
         delegate_noop!(Program: ignore wl_seat::WlSeat);
         delegate_noop!(Program: ignore xdg_toplevel::XdgToplevel);
+        delegate_noop!(Program: ignore wl_region::WlRegion);
+        delegate_noop!(Program: ignore zwp_relative_pointer_manager_v1::ZwpRelativePointerManagerV1);
+        delegate_noop!(Program: ignore zwp_pointer_constraints_v1::ZwpPointerConstraintsV1);
+
+        delegate_noop!(Program: ignore wl_data_device_manager::WlDataDeviceManager);
+        delegate_noop!(Program: ignore wl_data_offer::WlDataOffer);
+
+        impl Dispatch<wl_data_device::WlDataDevice, ()> for Program {
+            fn event(_: &mut Self, _: &wl_data_device::WlDataDevice, _: wl_data_device::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+
+            wayland_client::event_created_child!(Program, wl_data_device::WlDataDevice, [
+                wl_data_device::EVT_DATA_OFFER_OPCODE => (wl_data_offer::WlDataOffer, ()),
+            ]);
+        }
+
+        impl Dispatch<wl_data_source::WlDataSource, ()> for Program {
+            fn event(p: &mut Self, _: &wl_data_source::WlDataSource, event: wl_data_source::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+                match event {
+                    wl_data_source::Event::Target { mime_type } => p.source_events.push(format!("target:{}", mime_type.unwrap_or_default())),
+                    wl_data_source::Event::Send { mime_type, fd } => {
+                        p.source_events.push(format!("send:{mime_type}"));
+                        let mut f = std::fs::File::from(fd);
+                        let _ = std::io::Write::write_all(&mut f, b"dropped from a program");
+                    }
+                    wl_data_source::Event::DndDropPerformed => p.source_events.push("dropped".into()),
+                    wl_data_source::Event::DndFinished => p.source_events.push("finished".into()),
+                    wl_data_source::Event::Cancelled => p.source_events.push("cancelled".into()),
+                    _ => {}
+                }
+            }
+        }
+
+        impl Dispatch<zwp_relative_pointer_v1::ZwpRelativePointerV1, ()> for Program {
+            fn event(p: &mut Self, _: &zwp_relative_pointer_v1::ZwpRelativePointerV1, event: zwp_relative_pointer_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+                if let zwp_relative_pointer_v1::Event::RelativeMotion { dx, dy, dx_unaccel, dy_unaccel, .. } = event {
+                    p.relative.push((dx, dy, dx_unaccel, dy_unaccel));
+                }
+            }
+        }
+
+        impl Dispatch<zwp_locked_pointer_v1::ZwpLockedPointerV1, ()> for Program {
+            fn event(p: &mut Self, _: &zwp_locked_pointer_v1::ZwpLockedPointerV1, event: zwp_locked_pointer_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+                match event {
+                    zwp_locked_pointer_v1::Event::Locked => p.locked.push(true),
+                    zwp_locked_pointer_v1::Event::Unlocked => p.locked.push(false),
+                    _ => {}
+                }
+            }
+        }
+
+        impl Dispatch<zwp_confined_pointer_v1::ZwpConfinedPointerV1, ()> for Program {
+            fn event(p: &mut Self, _: &zwp_confined_pointer_v1::ZwpConfinedPointerV1, event: zwp_confined_pointer_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+                match event {
+                    zwp_confined_pointer_v1::Event::Confined => p.confined.push(true),
+                    zwp_confined_pointer_v1::Event::Unconfined => p.confined.push(false),
+                    _ => {}
+                }
+            }
+        }
 
         /// Round trips until `done` holds (the Compositor answers from the Stage's loop).
         fn until(queue: &mut EventQueue<Program>, p: &mut Program, done: impl Fn(&Program) -> bool) -> bool {
@@ -915,13 +1141,30 @@ mod tests {
             false
         }
 
-        #[test]
-        fn a_press_reaches_the_surface_point_under_it() {
+        /// The real Stage on its null host (one 1,280 × 720 output, zoom 1) with the Compositor in
+        /// its loop, and a real Wayland program with one window: a 952 × 646 buffer whose frame,
+        /// 900 × 600, sits at (26, 23) inside its surface (client-side shadows). The box is the
+        /// frame, centred at (0, 0): its top-left is pixel (640 − 450, 360 − 300), so pixel
+        /// (290, 110) is the box's (100, 50), the root surface's (126, 73).
+        struct Opened {
+            stage: StageHandle,
+            queue: EventQueue<Program>,
+            p: Program,
+            qh: QueueHandle<Program>,
+            surface: wl_surface::WlSurface,
+            pointer: wl_pointer::WlPointer,
+            _keep: (xdg_surface::XdgSurface, xdg_toplevel::XdgToplevel, wl_shm_pool::WlShmPool, wl_buffer::WlBuffer, std::fs::File),
+        }
+
+        /// `None` without `XDG_RUNTIME_DIR` (the Compositor has nowhere to listen).
+        fn open_window() -> Option<Opened> {
             let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") else {
                 eprintln!("no XDG_RUNTIME_DIR: the Compositor has nowhere to listen; skipped");
-                return;
+                return None;
             };
             let (stage_ends, _content, _dynamics) = lince_wire::channels().expect("rings");
+            // The other ends stay open for the Stage's whole run.
+            std::mem::forget((_content, _dynamics));
             let output = HeadlessOutput { name: "N".into(), width: 1_280, height: 720, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 };
             let cfg = NullStageConfig { outputs: vec![output], ..NullStageConfig::default() };
             let places = Places { saved: Vec::new(), next: [0.0, 0.0], size: [900.0, 600.0], gap: 40.0 };
@@ -945,11 +1188,10 @@ mod tests {
             };
             let surface = compositor.create_surface(&qh, ());
             let xdg = wm_base.get_xdg_surface(&surface, &qh, ());
-            let _toplevel = xdg.get_toplevel(&qh, ());
+            let toplevel = xdg.get_toplevel(&qh, ());
             surface.commit();
             assert!(until(&mut queue, &mut p, |p| p.configure.is_some()), "a configure");
             xdg.ack_configure(p.configure.unwrap_or_default());
-            // A 952 × 646 buffer whose frame is 900 × 600 at (26, 23).
             xdg.set_window_geometry(26, 23, 900, 600);
             let (w, h) = (952, 646);
             let file = tempfile::tempfile().expect("a pool file");
@@ -959,20 +1201,131 @@ mod tests {
             surface.attach(Some(&buffer), 0, 0);
             surface.damage_buffer(0, 0, w, h);
             surface.commit();
-            let _pointer = seat.get_pointer(&qh, ());
+            let pointer = seat.get_pointer(&qh, ());
             // The Stage shows the window: one visible row.
             let deadline = Instant::now() + Duration::from_secs(10);
             while stage.probe(0).is_none_or(|v| v.visible.is_empty()) && Instant::now() < deadline {
                 let _ = queue.roundtrip(&mut p);
                 std::thread::sleep(Duration::from_millis(10));
             }
-            // The box is the frame, centred at (0, 0): its top-left is pixel (640 − 450, 360 − 300)
-            // on a 1,280 × 720 output at zoom 1. Pixel (290, 110) is the box's (100, 50), the
-            // root surface's (126, 73).
+            Some(Opened { stage, queue, p, qh, surface, pointer, _keep: (xdg, toplevel, pool, buffer, file) })
+        }
+
+        #[test]
+        fn a_press_reaches_the_surface_point_under_it() {
+            let Some(Opened { mut stage, mut queue, mut p, .. }) = open_window() else { return };
             stage.send(StageCtl::Pointer { output: 0, pos: [290.0, 110.0], kind: PointerCtl::Motion });
             stage.send(StageCtl::Pointer { output: 0, pos: [290.0, 110.0], kind: PointerCtl::Press { button: lince_wire::button::LEFT } });
             assert!(until(&mut queue, &mut p, |p| !p.pressed.is_empty()), "the press reached the program");
             assert_eq!(p.pressed[0], (lince_wire::button::LEFT, (126.0, 73.0)));
+            drop(queue);
+            let _ = stage.stop();
+        }
+
+        /// Game input end to end (DS-39, the Compositor's I-04): a program that has the pointer and
+        /// the keyboard locks the pointer; every device motion reaches it as relative motion while
+        /// the cursor stays; moving the keyboard elsewhere frees the pointer, and the cursor moves
+        /// again.
+        #[test]
+        fn a_game_locks_the_pointer_and_reads_relative_motion_until_the_keyboard_leaves() {
+            let Some(Opened { mut stage, mut queue, mut p, qh, surface, pointer, _keep }) = open_window() else { return };
+            let (Some(relative), Some(constraints)) = (p.relative_manager.clone(), p.constraints.clone()) else { panic!("relative pointer and constraints offered") };
+            let _relative = relative.get_relative_pointer(&pointer, &qh, ());
+            // The pointer over the window and a click: the window has the pointer and the keyboard.
+            let at = [290.0, 110.0];
+            stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Motion });
+            stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Press { button: lince_wire::button::LEFT } });
+            stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Release { button: lince_wire::button::LEFT } });
+            assert!(until(&mut queue, &mut p, |p| !p.pressed.is_empty()), "the click reached the program");
+            let _lock = constraints.lock_pointer(&surface, &pointer, None, zwp_pointer_constraints_v1::Lifetime::Persistent, &qh, ());
+            assert!(until(&mut queue, &mut p, |p| p.locked == [true]), "the lock is active: {:?}", p.locked);
+            let motions = p.motions;
+            // Device motion far across the output: all of it reaches the program, the cursor stays.
+            // (Values a wl_fixed holds exactly: it has 1/256 steps.)
+            for k in 0..10 {
+                let d = [5.0 + f64::from(k), -3.0];
+                stage.send(StageCtl::Pointer { output: 0, pos: [600.0 + 5.0 * f64::from(k), 400.0], kind: PointerCtl::Relative { delta: d, unaccel: [d[0] * 0.75, -2.0] } });
+            }
+            assert!(until(&mut queue, &mut p, |p| p.relative.len() == 10), "every relative motion: {:?}", p.relative);
+            assert_eq!(p.relative[0], (5.0, -3.0, 3.75, -2.0));
+            assert_eq!(p.relative[9], (14.0, -3.0, 10.5, -2.0));
+            assert_eq!(p.motions, motions, "the cursor stays: no motion under the lock");
+            // The keyboard goes to native content (a binding of the Stage): the pointer is free.
+            stage.send(StageCtl::Focus { item: 7 });
+            assert!(until(&mut queue, &mut p, |p| p.locked == [true, false]), "the lock ended: {:?}", p.locked);
+            // The cursor moves again: device motion to another point of the window is a motion there.
+            stage.send(StageCtl::Pointer { output: 0, pos: [300.0, 120.0], kind: PointerCtl::Relative { delta: [10.0, 10.0], unaccel: [10.0, 10.0] } });
+            assert!(until(&mut queue, &mut p, |p| p.motions > motions), "the cursor moves");
+            assert_eq!(p.at, Some((136.0, 83.0)));
+            drop(queue);
+            let _ = stage.stop();
+        }
+
+        /// A confinement keeps the cursor in its region, given in the program's surface and
+        /// clamped by the Stage in the window's space.
+        #[test]
+        fn a_confined_pointer_stays_in_its_region() {
+            let Some(Opened { mut stage, mut queue, mut p, qh, surface, pointer, _keep }) = open_window() else { return };
+            let (Some(compositor), Some(constraints)) = (p.compositor.clone(), p.constraints.clone()) else { panic!("constraints offered") };
+            let at = [290.0, 110.0];
+            stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Motion });
+            stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Press { button: lince_wire::button::LEFT } });
+            stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Release { button: lince_wire::button::LEFT } });
+            assert!(until(&mut queue, &mut p, |p| !p.pressed.is_empty()), "the click reached the program");
+            // Confined to the surface's (100, 50)–(300, 250): the pointer at (126, 73) is inside.
+            let region = compositor.create_region(&qh, ());
+            region.add(100, 50, 200, 200);
+            let _confine = constraints.confine_pointer(&surface, &pointer, Some(&region), zwp_pointer_constraints_v1::Lifetime::Persistent, &qh, ());
+            assert!(until(&mut queue, &mut p, |p| p.confined == [true]), "the confinement is active: {:?}", p.confined);
+            // Device motion far to the right and down: the cursor stops at the region's corner,
+            // half a unit inside (the surface's (299.5, 249.5)).
+            stage.send(StageCtl::Pointer { output: 0, pos: [900.0, 600.0], kind: PointerCtl::Relative { delta: [610.0, 490.0], unaccel: [610.0, 490.0] } });
+            assert!(until(&mut queue, &mut p, |p| p.at.is_some_and(|a| a.0 > 200.0)), "the cursor moved to the edge: {:?}", p.at);
+            assert_eq!(p.at, Some((299.5, 249.5)));
+            drop(queue);
+            let _ = stage.stop();
+        }
+
+        /// The pointer leaving a window for the canvas is the program's `leave` (DS-40), once.
+        #[test]
+        fn a_program_hears_the_pointer_leave_for_the_canvas() {
+            let Some(Opened { mut stage, mut queue, mut p, .. }) = open_window() else { return };
+            stage.send(StageCtl::Pointer { output: 0, pos: [290.0, 110.0], kind: PointerCtl::Motion });
+            assert!(until(&mut queue, &mut p, |p| p.at.is_some()), "the pointer entered");
+            // Left of the window (device x < 190): the canvas.
+            stage.send(StageCtl::Pointer { output: 0, pos: [100.0, 360.0], kind: PointerCtl::Motion });
+            stage.send(StageCtl::Pointer { output: 0, pos: [90.0, 380.0], kind: PointerCtl::Motion });
+            assert!(until(&mut queue, &mut p, |p| p.leaves > 0), "the program heard the pointer leave");
+            assert!(queue.roundtrip(&mut p).is_ok());
+            assert_eq!(p.leaves, 1, "once");
+            drop(queue);
+            let _ = stage.stop();
+        }
+
+        /// A program's drag goes through the Stage's drag mode (DS-14): released over the canvas,
+        /// which takes text, the drop is read from the program on a worker and finished.
+        #[test]
+        fn a_programs_drag_drops_on_the_canvas() {
+            let Some(Opened { mut stage, mut queue, mut p, qh, surface, _keep, .. }) = open_window() else { return };
+            let (Some(ddm), Some(seat)) = (p.ddm.clone(), p.seat.clone()) else { panic!("a data device manager") };
+            let device = ddm.get_data_device(&seat, &qh, ());
+            let at = [290.0, 110.0];
+            stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Motion });
+            stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Press { button: lince_wire::button::LEFT } });
+            assert!(until(&mut queue, &mut p, |p| p.press_serial.is_some()), "the press reached the program");
+            let source = ddm.create_data_source(&qh, ());
+            source.offer("text/plain;charset=utf-8".into());
+            source.set_actions(wl_data_device_manager::DndAction::Copy);
+            device.start_drag(Some(&source), &surface, None, p.press_serial.unwrap_or_default());
+            // Once the Compositor has the drag, the Stage is in its drag mode.
+            assert!(queue.roundtrip(&mut p).is_ok());
+            // Over the canvas, left of the window (device x < 190): the canvas takes the text.
+            stage.send(StageCtl::Pointer { output: 0, pos: [100.0, 360.0], kind: PointerCtl::Motion });
+            assert!(until(&mut queue, &mut p, |p| p.source_events.iter().any(|e| e == "target:text/plain;charset=utf-8")), "the canvas accepts: {:?}", p.source_events);
+            stage.send(StageCtl::Pointer { output: 0, pos: [100.0, 360.0], kind: PointerCtl::Release { button: lince_wire::button::LEFT } });
+            assert!(until(&mut queue, &mut p, |p| p.source_events.iter().any(|e| e == "finished")), "the drop was read and finished: {:?}", p.source_events);
+            let order: Vec<&str> = p.source_events.iter().map(String::as_str).filter(|e| !e.starts_with("target")).collect();
+            assert_eq!(order, ["dropped", "send:text/plain;charset=utf-8", "finished"]);
             drop(queue);
             let _ = stage.stop();
         }

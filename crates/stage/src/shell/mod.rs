@@ -8,6 +8,7 @@ pub mod arrange;
 pub(crate) mod declare;
 pub mod files;
 pub(crate) mod frames;
+pub mod moves;
 pub mod placements;
 pub(crate) mod previews;
 pub(crate) mod recycle;
@@ -164,6 +165,8 @@ pub struct Shell {
     pub(crate) awaiting_removal: Vec<(Row, u32)>,
     /// Live previews of workspaces in elements' rectangles, and the views kept for them (DS-76).
     pub(crate) previews: previews::Previews,
+    /// Moves to another workspace the user asked for, waiting for the Program (DS-78).
+    pub(crate) moves: Vec<moves::WorkspaceMove>,
 }
 
 impl Shell {

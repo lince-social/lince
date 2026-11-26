@@ -510,7 +510,7 @@ impl<H: Host> Stage<H> {
     }
 
     /// Keyboard focus on an element or window no view shows leaves it; so does the selection.
-    fn unshown_focus_and_selection(&mut self) {
+    pub(crate) fn unshown_focus_and_selection(&mut self) {
         let lost = match self.seat.router.focus() {
             Target::Native(item) => self.item_row(item).is_some_and(|r| !self.row_shown(r)),
             Target::Program(w) => self.window_row(w).is_some_and(|r| !self.row_shown(r)),

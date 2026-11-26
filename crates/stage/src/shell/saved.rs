@@ -62,7 +62,7 @@ impl Saved {
         self.row_pids[i] = pid;
     }
 
-    fn ws_pid(&self, workspace: u8) -> Option<Pid> {
+    pub(crate) fn ws_pid(&self, workspace: u8) -> Option<Pid> {
         self.ws_pids.get(workspace as usize).copied().filter(|p| !p.is_nil())
     }
 

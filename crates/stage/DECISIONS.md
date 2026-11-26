@@ -2268,6 +2268,42 @@ differently from what it says; **interim** something that stands in until a late
     whole again when the preview goes); `preview_gpu` (a yellow tooltip and a green dialog drawn
     over the preview's red card, on lavapipe and the GPU).
 
+- **DS-78 — "Move item to workspace N": the Stage gathers and refuses what it can tell, the
+  Program checks the scene and saves, the Stage carries it out** (main's queue item 4, round 9; the
+  shape agreed with the Program on its J-25: `SceneOp::Stack`, `Scene::can_move`).
+  `command::MOVE_TO_WORKSPACE + k` (`move_to_workspace(k)`); `shell::moves`
+  (`Stage::take_workspace_moves`, `refuse_command`, `carry_out_workspace_move`).
+  - **What moves.** The selection (elements and windows, groups as selected), else the element or
+    window with the keyboard, towards the workspace at position `k` of the user's order (as
+    `SELECT_WORKSPACE + k` reads it). The Stage refuses at once, with `UiEvent::CommandRefused`,
+    what it alone can tell: nothing to move ("Select an item to move it to another workspace."),
+    no workspace at that position, everything there already, a graph card (it stays with its
+    owner). An element pinned to the screen counts as its canvas's.
+  - **The ask.** The rest is queued as a `WorkspaceMove { command, to, to_pid, placements }`, the
+    placements bottom to top in their stacking order with their persistent ids (none: an element
+    made on demand, moved for this run only); `to_pid` is the destination's saved id (none: nothing
+    to save). The Program takes the queue in its per-turn hook, asks `Scene::can_move(pid, to_pid)`
+    for each saved one on a worker (the scene lives on the journal thread), and a few ms later
+    either `refuse_command(command, reason)` — Content hears the rule — or journals one batch of
+    `SceneOp::Stack { pid, workspace: to_pid, at: ZAt::Top }` in that order (one undo group) and
+    calls `carry_out_workspace_move`. **Reading:** the Stage saves nothing for it (the Program
+    journaled it), unlike its gestures' changes (DS-8): the check needs the scene, which only the
+    Program holds.
+  - **Carried out.** Each placement still there goes to the destination at the same world position,
+    on top of its stacking order in the move's order; one pinned to the screen goes into the
+    destination's screen layer with its pin, placed when that workspace shows. One gone meanwhile
+    is skipped. Keyboard focus, the selection and popups on what no view shows let go, as after a
+    switch (DS-54). Undo: the Program will call it with the old workspace when lince-next replays
+    undone ops onto the Stage.
+  - **Bindings.** The Program's command table maps `item.move-to-workspace-1`…`9` (default
+    `Mod+Shift+1`…`9`) to `move_to_workspace(0..8)`: the keysym of a shifted digit is the layout's,
+    which the table already handles; the Stage's own defaults stay `Delete`.
+  - Tests: `moves_null` (nothing to move, past the order, already there: refused at once; to B the
+    Program gets the move with its ids; refused by the scene: Content hears the reason, nothing
+    moves; carried out: the element leaves A with the keyboard and shows in B; an element with no id
+    moves for the run only and one removed before is skipped; a pinned element goes into C's screen
+    layer at its pin).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

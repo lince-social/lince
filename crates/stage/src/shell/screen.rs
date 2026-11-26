@@ -249,6 +249,12 @@ impl<H: Host> Stage<H> {
         self.screen.canvas_of.contains_key(&workspace)
     }
 
+    /// The canvas workspace whose pinned elements screen workspace `workspace` holds, if it is one
+    /// with a canvas of its own.
+    pub(crate) fn screen_canvas(&self, workspace: u8) -> Option<u8> {
+        self.screen.canvas_of.get(&workspace).copied().filter(|&c| c != workspace)
+    }
+
     /// Registers `screen` as the workspace of the pinned elements of the canvas workspace that
     /// output `output` shows (`add_overlay_view`).
     pub(crate) fn note_screen_workspace(&mut self, output: usize, screen: u8) {
@@ -327,7 +333,7 @@ impl<H: Host> Stage<H> {
 
     /// The screen workspace of canvas workspace `canvas`, made with an overlay view on every output
     /// that shows the canvas when it is first needed.
-    fn ensure_companion(&mut self, canvas: u8) -> u8 {
+    pub(crate) fn ensure_companion(&mut self, canvas: u8) -> u8 {
         if let Some(&s) = self.screen.companion.get(&canvas) {
             return s;
         }
@@ -587,7 +593,7 @@ impl<H: Host> Stage<H> {
     }
 
     /// Puts a row at the top of its layer in its workspace's stacking order.
-    fn restack(&mut self, row: Row) {
+    pub(crate) fn restack(&mut self, row: Row) {
         let ws = self.shell.placements.workspace[row as usize] as usize;
         let Some(w) = self.shell.workspaces.get(ws) else {
             return;

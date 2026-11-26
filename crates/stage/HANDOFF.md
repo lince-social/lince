@@ -106,6 +106,7 @@ Presses and the wheel go to it whatever native content covers it, no `Leave` goe
 | The workspace switch and slide measured on the GPU (an ignored test) | `tests/slide_gpu.rs` (`measure_a_workspace_switch_and_a_slide`) | measured, DS-72 |
 | An element pinned to a program window (`ShellRequest::PinToWindow`, `Stage::pin_to_window`): placed against the window as it shows (pan, zoom, turn), inside the output, in the screen layer, at its own size; following it as it moves and resizes, hidden with it, dropped at its unmap with `PopupDismissed`; placed again only after a change that can move it (`pl_flags::ANCHORED` through `damage_row`, cameras, switches, slides, output sizes), before the next screen layer is composed — nothing per frame otherwise | `shell/screen.rs` (`pin_to_window`, `place_window_pins`, `window_on_screen`), hooks in `stage/input.rs` (`slide_centre`, `hold_back_camera`, `input_window_unmapped`), `shell/workspaces.rs`, `shell/recycle.rs`, `stage/mod.rs` (`damage_row`, the request, `StageCounters::window_pin_passes`) | built, tested (`tests/window_pins_null.rs`); Elements' notice on its window (EL-46) is theirs to send; DS-74 |
 | Live previews of workspaces in an element's rectangles (`ShellRequest::Preview`, `Stage::set_preview`): an overlay-kind view of the workspace fitted into the rectangle (whole content, 5 % margin; fitted again when its size changes), drawn over the element, following it once a turn, cut by its clip, asking Content for nothing, never hit; taken off while nothing of it shows and its view kept for the next | `shell/previews.rs`, `shell/view.rs` (`View::preview`), skips in `stage/input.rs`, `shell/screen.rs`, `shell/workspaces.rs`, `shell/traverse.rs`; the request in `stage/mod.rs` | built, tested (`tests/previews_null.rs`, `tests/preview_gpu.rs` on lavapipe and the GPU); measured on the GPU at 1080p (DS-76: per preview 3–20 µs of Stage CPU and 0.03–0.22 ms of GPU in a whole redraw, none late twice in a row; a live change redraws only its rectangle); at its element's place in the stacking order — the screen layer split around the element, what is stacked above it drawn above the previews (DS-77); Overview's side is Elements' (its buttons in an element above its list) |
+| "Move item to workspace N" (`command::move_to_workspace(k)`): the selection (else the keyboard's element or window) gathered and refused at once where the Stage can tell, queued for the Program (`take_workspace_moves`), which checks `Scene::can_move` and journals `SceneOp::Stack`, then `refuse_command` or `carry_out_workspace_move` | `shell/moves.rs`, `shell/select.rs` (`run_command`), `lince_wire::screen::command` | built, tested (`tests/moves_null.rs`); the Program's side and the bindings (`item.move-to-workspace-N`) are its; DS-78 |
 
 **Content's one-off edit (round 4, routed by `main` while no shell agent runs; CC11 of
 `crates/components/PARITY-compositions.md`):** `AreaDef` gained `immunity: Immunity` (`None` by
@@ -130,7 +131,7 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   --test elements_null --test host_null --test cards_null --test graph_null --test overlay_null \
   --test keyboard_null --test surfaces_null --test images_null --test null_host --test latency_null \
   --test frames_null --test select_null --test program_input_null --test files_null \
-  --test workspaces_null --test tab_null --test camera3d_null --test window_pins_null --test previews_null \
+  --test workspaces_null --test tab_null --test camera3d_null --test window_pins_null --test previews_null --test moves_null \
   --test spatial_camera_null --test spatial_pick_null --test hidden_poses_null --test held_null \
   --test cursor_null
 ```
@@ -159,7 +160,7 @@ camera at a card in 3D, `W` flies; a focused field keeps its `W`). 2. Overview's
 rectangle (the strip's machinery), with the cost per preview at Overview's sizes (done, DS-76, and
 its place in the stacking order, DS-77). 3. A virtual clock
 for the null Stage (a test-only clock source; `focus_with_follow`'s "on the way" sample first). 4.
-"Move item to workspace N" once the Program's scene operation lands (main says when). 5. A 3D strip
+~~"Move item to workspace N"~~ (done, DS-78; the Program's side on its J-25). 5. A 3D strip
 during a slide (a hook in render's compose, agreed with render); the nested host's touch against
 Niri if touch can be simulated without grabbing devices.
 

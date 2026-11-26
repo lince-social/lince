@@ -331,8 +331,8 @@ impl<H: Host> Stage<H> {
             command::GROUP => self.group_selection(),
             command::UNGROUP => self.ungroup_selection(),
             command::DETACH => self.detach_selected(),
-            // The workspace commands (DS-54).
-            _ => return self.workspace_command(cmd),
+            // Moving the selection to another workspace (DS-78) and the workspace commands (DS-54).
+            _ => return self.move_command(cmd) || self.workspace_command(cmd),
         }
         true
     }

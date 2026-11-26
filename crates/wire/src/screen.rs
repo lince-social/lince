@@ -152,6 +152,18 @@ pub mod command {
         SELECT_WORKSPACE + k as u32
     }
 
+    /// `MOVE_TO_WORKSPACE + k` moves the selection — or, with nothing selected, the element or
+    /// window with the keyboard — to the workspace at position `k` (from 0, below 256) of the
+    /// user's order ("Move item to workspace k + 1", `Mod+Shift+1`…`Mod+Shift+9` in the Program's
+    /// table). The Program checks what may move (`Scene::can_move`) and saves it; a refusal comes
+    /// back as `UiEvent::CommandRefused` naming the rule (stage DS-78).
+    pub const MOVE_TO_WORKSPACE: u32 = 0x0001_0300;
+
+    /// The command that moves the selection to the workspace at position `k` of the user's order.
+    pub const fn move_to_workspace(k: u8) -> u32 {
+        MOVE_TO_WORKSPACE + k as u32
+    }
+
     /// Held commands for the 3D camera of the canvas under the pointer (`05g` §15; stage DS-68,
     /// DS-75): the Stage's binding table takes a key bound to one while no text field and no
     /// program window has the keyboard (an element with no field focused, a card `Tab` reached,

@@ -726,6 +726,12 @@ impl<H: Host> Stage<H> {
         self.outputs[o].dirty = true;
     }
 
+    /// A view's camera: its centre (world units) and zoom; `None` for a view that does not exist.
+    /// The Program places what the user adds (a store item, a custom Castle) at the view's centre.
+    pub fn view_camera(&self, view: u32) -> Option<([f64; 2], f64)> {
+        self.shell.views.get(view as usize).map(|v| (v.camera.centre, v.camera.zoom))
+    }
+
     /// Whether a workspace has dynamics, and their state.
     pub fn set_dynamics(&mut self, workspace: u8, state: DynState) {
         if let Some(ws) = self.shell.workspaces.get_mut(workspace as usize) {

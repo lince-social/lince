@@ -53,6 +53,11 @@ default; `AreaDef` now implements `Default`, and literals say `..Default::defaul
 `attract`. A placed composition declares one Area over its whole box with `Isolation`, attraction
 off and no rules. Content's C-86 has the reasoning.
 
+**The Program's one-off edit (round 4, granted by `main` while no shell agent runs):**
+`Stage::view_camera(view) -> Option<(centre, zoom)>`, read-only, beside `set_camera` in
+`stage/mod.rs`. The Program's Stage extension uses it to place what the user adds at runtime (a
+store item, a custom Castle's items) at the view's centre (lince-next P-36).
+
 ### Building and testing
 
 Inside the development shell, with the shared guard (`07` §3–4):

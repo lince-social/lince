@@ -408,8 +408,8 @@ In the order of the two hand-offs (`HANDOFF.md` here and in `crates/controls/`):
 
 1. Free/Assisted gating: done (EL-43, C-105); the operation-to-control table that fills
    `Lesson::target` and the samples are the Program's next slice. Not responding (EL-46) is
-   built; anchoring its notice to the window needs a Stage request for an element placed against
-   a window.
+   built; anchoring its notice to the window waits for `ShellRequest::PinToWindow`, queued for
+   shell's next round (round 7). A refused command's reason: done (EL-50).
 2. The Program's integration: the model fed, the remaining `Op`s translated, the command table
    (EL-25), the picker's `Folders`.
 3. The picker: a name field for a new file once the Backend grants create-only paths (the typed

@@ -7,6 +7,7 @@
 
 use lince_content::content::Content;
 use lince_content::reactive::RtExt;
+use lince_content::vocab::Visible;
 use lince_content::world::{ShellEvent, World};
 use lince_stage::harness::{spawn_null, NullStageConfig, StageHandle};
 use lince_stage::shell::placements::{Authority, Pose};
@@ -90,6 +91,12 @@ fn run() -> Run {
         let corner = s.add_item(canvas, Pose::flat(0.0, 0.0), half([toolbar::CORNER, toolbar::CORNER]), 0, Authority::Authored).expect("corner");
         let bar = s.add_item(canvas, Pose::flat(0.0, 0.0), half(toolbar::SIZE), 0, Authority::Authored).expect("toolbar");
         let panel = s.add_item(canvas, Pose::flat(0.0, 0.0), half([400.0, 300.0]), 0, Authority::Authored).expect("panel");
+        // Placed hidden before the first frame, as the Program places a saved element shown by a
+        // rule (`elements::place`); Content's `apply` gives each its rule. Shown on the canvas for
+        // a moment instead, an element was built and hidden, and Content's release of its rows 2 s
+        // later fell into an idle check (see the ignored test below).
+        s.set_visible(bar, Visible::Shown(false));
+        s.set_visible(panel, Visible::EditMode);
         [corner, bar, panel]
     })
     .expect("the null host starts");
@@ -162,6 +169,30 @@ fn the_default_elements_take_real_presses_and_an_idle_screen_composes_nothing() 
     wait("edit mode off", || modes.lock().unwrap().as_slice() == [true, false]);
     idle(&mut r.stage, "after the edit panel closed");
     assert!(!stop(r), "every tool heard edit mode go on and off");
+}
+
+/// A hidden element whose rows Content releases composes nothing: 2 s after edit mode ends,
+/// Content lets the edit panel's rows go (its release grace), a transaction that touches only the
+/// hidden panel. Ignored until the Stage stops damaging a hidden row's chunk patches (told to main
+/// on 26 November): today it composes one frame over the panel's area each time edit mode ends,
+/// and the same for any built element that hides (the palette, the dialog, Overview, a popup, the
+/// file picker).
+#[test]
+#[ignore = "waits for the Stage: a hidden row's chunk patches damage its output"]
+fn a_hidden_panel_whose_rows_are_released_composes_nothing() {
+    let _serial = serial();
+    let mut r = run();
+    into_edit_mode(&mut r);
+    r.stage.send(StageCtl::EditMode { on: false });
+    let modes = r.modes.clone();
+    wait("edit mode off", || modes.lock().unwrap().as_slice() == [true, false]);
+    idle(&mut r.stage, "after the edit panel closed");
+    let (f0, t0) = (frames(&r.stage), r.stage.status.txns.load(Ordering::Relaxed));
+    let released = r.stage.wait_until(Duration::from_secs(10), |s| s.txns.load(Ordering::Relaxed) > t0);
+    assert!(released, "Content releases the hidden panel's rows");
+    assert!(r.stage.settle(Duration::from_millis(250), Duration::from_secs(30)), "at rest after the release");
+    assert_eq!(frames(&r.stage), f0, "the release of a hidden element's rows composes nothing");
+    assert!(!stop(r));
 }
 
 #[test]

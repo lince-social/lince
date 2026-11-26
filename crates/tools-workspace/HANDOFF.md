@@ -21,6 +21,26 @@ the shortcut editor, the tutorial's card, Overview and the interface's file pick
   `Op::FolderChosen { requester, folder }`; the same folder again pushes nothing. `PickerState::new`
   takes the model in place of the removed `picker::LastFolders`. Test
   `fp_the_folder_last_chosen_opens_the_next_picker_across_a_restart`.
+- **The two flaky idle checks found** (`null_stage.rs`: `the_default_elements…` and
+  `done_editing…`, one extra frame "over the toggle"). Instrumented and rerun 20 times beside
+  load, one test thread: 6 failures in 80 test runs (load 2.8–8.1), every one the same: a Content
+  transaction about 2.09 s after the run started, then one frame, with Content's
+  `items_released: 1` only in the failing runs. **Cause:** the test's Stage placed the toolbar and
+  the panel visibly on the canvas, and Content's `apply` hid them in its first turn; when the
+  Stage's first demand came first, Content built the panel (declared immediate), the rule then
+  hid it, and Content released its rows 2 s later (its release grace) — inside the "over the
+  toggle" window. Not render's DR-65 settle frame (no zoom in these tests). **Test fixed:** the
+  setup places the toolbar and the panel hidden before the first frame, as the Program does
+  (`elements::place`); then 0 failures in 40 runs (load 4.3–6.1). **Work at rest found, the
+  Stage's:** a transaction for a hidden row still damages its output — `apply_chunk_patch` calls
+  `damage_row` (shared `src/stage/mod.rs`), which damages every view of the row's workspace
+  without looking at `HIDDEN` — so each built element that hides costs one frame over its area
+  2 s later, when Content lets its rows go: the edit panel every time edit mode ends (most of the
+  usable rectangle), Overview and the file picker (the whole output), the palette, the dialog,
+  popups. (`set_hidden` sets the flag before it damages, so the skip belongs in the chunk-patch
+  path, not in `damage_row`.) Told to main; the ignored test
+  `a_hidden_panel_whose_rows_are_released_composes_nothing` reproduces it 3 of 3 (run with
+  `--ignored`) and is to be un-ignored once the Stage skips it.
 
 ## Made by Content under main's one-off, round 6 (2026-11-26, Elements paused)
 
@@ -316,7 +336,10 @@ and running through `run-guarded.sh` keeps test binaries out of another workstre
   the open panel's transparent area (the edit-mode rule: a control keeps its press, DS-29); on a
   400 px output the toolbar's box kept inside it (DS-46) and "More controls" opening "Zoom in";
   and the file picker's gesture gate end to end (a requester's press opens it, Down and Return
-  choose, the Program receives one gesture with the path).
+  choose, the Program receives one gesture with the path). An element shown by a rule is placed
+  with it before the first frame, as the Program does: one shown on the canvas for a moment is
+  built, and its release 2 s after it hides lands in a later idle check. Ignored until the Stage
+  skips a hidden row's damage: `a_hidden_panel_whose_rows_are_released_composes_nothing`.
 - `examples/measure.rs` and `scripts/measure.sh`: Content time per event (median, p10–p90) and the
   computations each event re-ran, for every element. Build it with
   `cargo-guarded.sh elements build -p lince-tools-workspace --profile fast --example measure`,

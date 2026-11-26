@@ -57,8 +57,16 @@ its VSYNC flag), forwarded by `host/nested.rs`, matched in `stage/input.rs` and 
 | Program pointers, the Compositor's four findings: `ProgramEv::Leave {}` when the pointer leaves a window (and `PointerCtl::Leave`, the nested host's `wl_pointer.leave`); absolute motion obeys the lock or confinement of the window with the pointer; the parent's pointer confined like the program's (`Host::set_pointer_constraint(o, Option<HostConstraint>)`, replacing `set_pointer_lock`; `zwp_confined_pointer_v1` with `set_region`); an unmapped window lets go of everything (`input_window_unmapped`, one line in render's `unmap_window`); `Stage::set_program_cursor(window, ProgramCursor::{Hidden, Shape, Surface})` while its window has the pointer, `CursorShape::from_css_name`, `Host::set_cursor_shape` (the nested host's cursor through winit, region cursors included) | `stage/input.rs`, `host/mod.rs`, `host/nested.rs`, `host/seat.rs`, `lince_wire::hit` | built, tested (`tests/program_input_null.rs`); a program's own cursor surface shows the arrow until render's cursor path takes it; not yet run against Niri; DS-40 |
 | The tutorial's cut-out (`ShellRequest::Highlight`): the output dimmed around what shows of a control — through its node, item and view, cut by its clip, its view and the output — following it every turn, gone while nothing of it shows; four rows of the Stage's own with no content (drawn by the proxy stream, never hit) at the bottom of the tutorial layer. `ShellRequest::HideTooltip` | `shell/screen.rs` (`place_highlight`, `hide_tooltips`), `lince_wire::screen::HIGHLIGHT_DIM` | built, tested (`tests/elements_null.rs`); DS-41 |
 | File grants by gesture, the Stage's side (`05u` #40): picker sessions (`ShellRequest::FilePicker`/`FilePicked`/`FilePickerClosed`), the picker on top of everything but the call UI, opaque over its box and taking the keys; `hit_flags::PICK` and `Return` as the confirm gesture, a choice honoured within 1 s once; `Stage::take_file_gestures` for the Program, `file_granted` / `file_refused` → `UiEvent::FileGranted` / `FileRefused`; `Stage::item_at` for drops; `layer::PICKER` (11), `layer::CALL` (12), layers clamped to it | `shell/files.rs`, `lince_wire::files`, `stage/input.rs` (the gate's hooks, the opaque picker) | built, tested (`tests/files_null.rs`); the picker element (Elements), its folder listing and the minting (the Program) and the World API (Content) are theirs; DS-42 |
-| Native content dragged into programs: `ShellRequest::DragOut` honoured while the press's implicit grab is held; the press cancelled for Content; DS-14's drag mode with `ProgramEv::CanvasDrag { offer, actions }` first; `UiEvent::DragOutEnded { item, dropped: Option<DropAt> }` | `stage/input.rs` (`drag_out`, `end_canvas_drag`), `lince_wire::drag` | built, tested (`tests/elements_null.rs`); Content's side and the glue's are theirs; DS-43 |
-| `05al`, the live rectangle and moving together: a `Ctrl` + right drag past 4 px selects the boxes wholly inside (Content hears `Selection` once, at the end; `Escape`, leaving or losing the keyboard restores); a move of a selected row moves the rest of the selection by the same distance on screen, one batch and one undo group | `stage/input.rs` (`companions`, `move_companions`, `rows_inside`, `cancel_live_rect`), `shell/select.rs` | built, tested (`tests/select_null.rs`); outlines, groups, resizing many, windows in `Selection` not built; DS-44 |
+| Native content dragged into programs: `ShellRequest::DragOut` honoured while the press's implicit grab is held; the press cancelled for Content; DS-14's drag mode with `ProgramEv::CanvasDrag { offer, actions }` first; `UiEvent::DragOutEnded { item, dropped: Option<DropAt> }`; a release off every window names the element under it (`DragRelease::item`, for the Program's read grant) | `stage/input.rs` (`drag_out`, `end_canvas_drag`, `drag_event`), `lince_wire::drag` | built, tested (`tests/elements_null.rs`: onto the canvas, onto a program window, a drag the glue refuses; `tests/shell_null.rs`); Content's real-Stage test is c8ad7f70; the lince-next test with a real program receiving the drop is render's (programs.rs); DS-43 |
+| `05al`, the live rectangle and moving together: a `Ctrl` + right drag past 4 px selects the boxes wholly inside (Content hears `Selection` once, at the end; `Escape`, leaving or losing the keyboard restores); a move of a selected row moves the rest of the selection by the same distance on screen, one batch and one undo group | `stage/input.rs` (`companions`, `move_companions`, `rows_inside`, `cancel_live_rect`), `shell/select.rs` | built, tested (`tests/select_null.rs`); DS-44 |
+| Game input, the Compositor's nested check: a window that confines the pointer keeps motion, presses, the wheel and its grab's release with no hit test (a card or a pinned element over it no longer ends the confinement); a constraint activated in the turn of a motion drops (lock) or clamps (confinement) that motion before the glue gets it | `stage/input.rs` (`confined_motion`, `confined_hit`, `constrain_waiting_motion`) | built, tested (`tests/program_input_null.rs`, a test extension activating in its dispatch); the nested rerun is the Compositor's; DS-45 |
+| Pinned boxes inside the usable rectangle: clamped after the pin's scale (the row resized, Content hears `Configure`), moved inside, their own size back with room | `shell/screen.rs` (`place_pinned`, `pinned_box`) | built, tested (`tests/elements_null.rs`, unit); Elements' toolbar overflow uses it (7a70dde2); DS-46 |
+| An assistive-technology click on an open picker's `PICK` control is a confirm gesture (`Txn::access`, filled by Content's core only) | `shell/files.rs` (`access_clicks`), `lince_wire::Txn` | built, tested (`tests/files_null.rs`); Content's filling is theirs; DS-47 |
+| Program windows in `Selection`/`DeleteRequest` (`windows`); `ShellRequest::CloseWindows` → `ProgramEv::Close {}`; an unmapped window leaves the selection | `shell/select.rs`, `stage/input.rs` (`close_windows`) | built, tested (`tests/select_null.rs`); the glue's `close_toplevel` is render's or the Compositor's; DS-48 |
+| The marks stream's source: `Workspace::marks_src` (the selection's outlines per workspace, the live rectangle), `marks.dirty` and the damage | `shell/mod.rs` (`MarksSrc`), `shell/select.rs` (`set_selected`, `outlines_changed`, `set_live_rect`), `stage/input.rs` (`damage_world_border`) | built, tested (`tests/select_null.rs` through `ViewProbe::marks`); render's encoder draws it; DS-49 |
+| Groups: selected, moved and kept apart in Dynamics as one figure; `GROUP`/`UNGROUP`/`DETACH` with `05al`'s refusals (`UiEvent::CommandRefused`), one saved batch each; `Stage::group_rows` for the Program at load | `shell/select.rs` (`Groups`, `with_groups`), `shell/saved.rs` (`save_groups`), `stage/cards.rs` (`set_body_group`) | built, tested (`tests/select_null.rs`, unit); DS-50 |
+| Resizing a selection or a group as one figure (`05al` §6); the companions' `Configure` at most once a frame period and at the release | `stage/input.rs` (`resize_companions`, `resize_item_quietly`, `flush_configures`) | built, tested (`tests/select_null.rs`); DS-51 |
+| The tutorial's gate (TU26–TU28): `ShellRequest::Gate`, `hit_flags::NAVIGATE`; presses on what it does not list swallowed whole | `stage/input.rs` (`gate_allows`), `shell/screen.rs` (`set_gate`) | built, tested (`tests/select_null.rs`); DS-52 |
 | `hit_flags::EDIT_BODY`: an element's body in edit mode only (a toolbar grabbed and selected between its controls), skipped like `PASS` outside it | `lince_wire::hit`, `stage/input.rs` (`region_at`) | built, tested (`tests/select_null.rs`); DS-38 |
 
 **Content's one-off edit (round 4, routed by `main` while no shell agent runs; CC11 of
@@ -96,38 +104,33 @@ measurement is an ignored test, run under the measuring lock (07 §4):
 
 ### Next steps, in order
 
-1. **The nested Niri run** (DS-39, DS-40): the Compositor wires `ProgramEv::Leave` →
-   `pointer_motion(None)` (only while its focus is still in that window) and `CursorChanged` →
-   `set_program_cursor`, then runs `crates/compositor/scripts/lock-check.sh` (an inner Niri as a
-   window of the desktop's, lince-next inside it, `lock-probe`, `virtual-pointer` driving the inner
-   Niri's pointer — never the desktop's); main forwards the figures. Then the same with
-   `--confine` (the parent's `zwp_confined_pointer_v1` and its `set_region`).
-2. **Dragging native content into programs** (DS-43): built on the Stage's side; Content's
-   `DragOut`/`DragOutEnded` and the glue's `CanvasDrag` → `start_canvas_drag` are queued with them.
-   Try it end to end once both land (a card's text into a terminal, a granted file into Firefox).
-3. **The rest of `05al`**, in this order:
-   - *Outlines and the live rectangle in the marks stream* — render's encoding; proposed: the shell
-     keeps per workspace the rows to outline and the rectangle, marks `ws.marks.dirty`; render's
-     `encode_streams` writes one `ROOT_DIRECT` outline prim per row (a hairline, 1 device px at any
-     zoom, inside the box so the row's own damage covers it) and one for the rectangle.
-   - *Groups*: a group column in the placements (the Program sets it at load, from the scene's
-     `Placement::group`); `GROUP`/`UNGROUP`/`DETACH` Stage commands with the three refusals of
-     `05al` §1 named to Content; saved as `SceneOp::AddGroup` + `SetPlacement { Group }` (+
-     `RemoveGroup`) in one undo group; Dynamics told which bodies share a group (no collisions).
-   - *Resizing many* (`05al` §6: companions scaled by the same factors, and their distances from
-     the dragged item) and graph companions held in Dynamics; moving many and the live rectangle's
-     selection are built (DS-44).
-   - *Windows in `Selection` and `DeleteRequest`*: a field on both events (`windows`), agreed with
-     Content first (it destructures `{ items }` today).
-4. Touch panning and multi-touch shell gestures on the canvas; the nested host's touch and
-   gestures (its cursor shape is DS-40's).
-5. `InAreas` for grid and groups owners; dormant cards' titles drawn without Content.
-6. Placement rows recycled (known issue below); a recycled row must also `frames.forget` its
-   frame callback (DS-34), clear `pl_flags::REMOVED` (DS-36), and not be one of the tutorial dim's
-   rows (DS-41).
-7. A press scenario in render's proof, so the latency split has a press class on the GPU hosts
+Round 6 (26 November) built DS-45–DS-52; what follows is what is left, in order.
+
+1. **Touch on the canvas** (`05d` §10, §12; `05u` #33): touch panning and pinch on the canvas
+   with touch points (DS-14 ignores a point on the canvas today); three- and four-finger swipes
+   (the Stage's: rows, workspaces, Overview, following the fingers and committing past a quarter);
+   the nested host's touch (`wl_touch` on its own seat, `HostEvent::Touch`).
+2. `InAreas` for grid and groups owners; dormant cards' titles drawn without Content.
+3. Placement rows recycled (known issue below); a recycled row must also `frames.forget` its
+   frame callback (DS-34), clear `pl_flags::REMOVED` (DS-36), leave its group (DS-50), and not be
+   one of the tutorial dim's rows (DS-41).
+4. A press scenario in render's proof, so the latency split has a press class on the GPU hosts
    (render's file: agree through main).
-8. The Program's stalls (H3's zoom, the drag): read the overrun fields of DS-30 from a rerun.
+5. A `Tab` traversal between elements on the Stage (`05d` §14: Content reports the end of an
+   item's order, the Stage moves to the next item); the gate's "Tab visits only listed elements"
+   (DS-52) then applies there too.
+6. Graph companions held in Dynamics while a selection or a group moves or resizes (they are moved
+   as rows today); resizing many under rotated views.
+7. The Program's stalls (H3's zoom, the drag): read the overrun fields of DS-30 from a rerun.
+
+**Waiting on other workstreams** (routed by main): render's marks encoder (DS-49); Content's
+`Txn::access` filling (DS-47), `windows` forwarded to the edit panel and dialog and
+`World::close_windows` (DS-48), `Handlers::navigates` and a World API for the gate (DS-52);
+Elements' group buttons and `CommandRefused` notice, the gate per TU28, windows in the panel and
+the dialog; the glue's `ProgramEv::Close` → `close_toplevel`; the Program's `group_rows` at load;
+the Compositor's nested rerun of `lock-check.sh` (with and without `--confine`) to confirm DS-45
+on Niri, and `pointer_motion` sending nothing to a surface whose lock is active (DS-45's cases
+outside the Stage).
 
 ### Known issues
 

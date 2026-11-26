@@ -3110,3 +3110,44 @@ The 3D workstream owns `src/stage/spatial.rs`, `src/gpu/world.rs` and the world'
   lead's `max(measured, hint)` then covers a refresh frame only while tiles are pending, whatever
   class is armed. The GPU queue model's prediction at submission does not include the tiles (its
   fence corrects it). `LINCE_STAGE_FLAT_HINT=off` leaves it out.
+
+- **DW-7 — A flip handled after the next vblank's latch still gets that vblank while the frame
+  fits; the queue rule takes the GPU estimate capped like the lead** (agreed with render, in its
+  `present/clock.rs`; a gap between 02a §1.2's `on_flip`, T = ts + period, and C10's `arm`, the
+  first vblank whose latch is still ahead).
+  - **Found** (H2, 26 November): runs at 89–91 % on time with few late frames had a vblank with
+    no frame at every sixth vblank. A spatial frame's lead sits at its cap, period − 1 ms, so its
+    latch is 1 ms after the flip that arms it; a flip handled later than that left the next vblank
+    without a frame, and nothing counted it late. Under a measurer's hold the capped build slice
+    released its throttled builds every 100 ms (CFS period, phase-locked to the clock), and when
+    that landed just after a vblank the Stage handled flips 1.8–5 ms late at every sixth vblank
+    for the whole run (diagnostic build, `target/next-world/measure/h2-frameless-1126/`: one run
+    in 8 at that phase, 90.0 % on time, 170 frameless vblanks, 167 right after such flips; the
+    other runs 1–12 flips handled over 1 ms late, each a frameless vblank). The coordinator has
+    since made the build slice idle-priority with 10 ms periods; real use has such jitter too.
+  - **Rule:** `on_flip` with a frame wanted, when the next vblank's latch has passed, composes at
+    once for that vblank if the frame's measured cost fits before it (`fits_now`: compose CPU p95
+    + the class's GPU p95 — not DR-23's half nor the governor's prediction, margins on top of it —
+    + safety + the other outputs' compose, and the queue free in time); otherwise, as before, the
+    first vblank that fits. A frame that then runs late is shown at the vblank it would have had.
+  - **The queue rule** (`T − safety − g ≥ gpu.free_at`) takes `g` at most the lead's GPU share
+    (lead − compose − safety − other outputs): an estimate above what the capped lead covers (H2's
+    frame 792: a hint of prediction × 1.25 over the period, the queue free) otherwise held the
+    frame from the next vblank of a free queue although the lead composes it at its cap anyway.
+  - `LINCE_STAGE_LATE_FLIP=off` leaves both out (before-and-after runs). The proof's frame
+    statistics count `frameless_vblanks` (no new frame between two frames at most four periods
+    apart, the periods a late frame was shown late left out) and `longest_run_of_misses` (late
+    frames and frameless vblanks in frame order).
+
+- **DW-8 — A frame that missed its vblank on the GPU leads the next frames of its class** (agreed
+  with render, in `present/clock.rs` and `stage/mod.rs`'s `frame_completed`; beside DR-51).
+  - **Found** (flat-splats pan, 26 November): every late frame of the pan ran at the GPU's lowest
+    clock (100–150 MHz, 100 requested; submit-to-fence only 0.5–0.6 ms over its GPU time, so no
+    other user of the GPU), and they came in pairs: about 3.8 ms each against leads of 3.3–4.5 ms,
+    the driver keeping the clock low for the second frame too. DR-51's tail counts a slow frame
+    only once two are in the window, so the second frame led like the first.
+  - **Rule:** a frame whose fence comes after its target vblank records its submit-to-fence time
+    as its class's late time (`LeadEstimator::record_late_gpu`); a flat class's GPU term in the
+    lead is at least that time while it is among the class's last 60 frames, at most half the
+    period like the tail. Spatial frames keep DR-23's rule. The first late frame of a pair stays
+    (the GPU's minimum clock, owner decision `05u` #41). `LINCE_STAGE_LATE_HOLD=off` leaves it out.

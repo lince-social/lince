@@ -84,6 +84,10 @@ pub struct LeadEstimator {
     pub gpu_tail: [u32; 3],
     pub safety_ns: u32,
     on_time_run: u32,
+    /// Per class: the submit-to-fence time of the newest frame that missed its vblank on the GPU,
+    /// and how many frames of the class were measured since (DW-8).
+    late_gpu: [u32; 3],
+    late_age: [u32; 3],
 }
 
 impl Default for LeadEstimator {
@@ -103,6 +107,8 @@ impl LeadEstimator {
             gpu_tail: [0; 3],
             safety_ns: SAFETY_MIN_NS,
             on_time_run: 0,
+            late_gpu: [0; 3],
+            late_age: [WINDOW as u32; 3],
         }
     }
 
@@ -123,6 +129,27 @@ impl LeadEstimator {
         if let Some(t) = self.gpu[c].p98() {
             self.gpu_tail[c] = t;
         }
+        self.late_age[c] = self.late_age[c].saturating_add(1);
+    }
+
+    /// The frame of `class` just measured (`record_gpu`) missed its vblank on the GPU, its fence
+    /// `ns` after its submission (DW-8): the next frames of the class lead by at least that while
+    /// it is among their last [`WINDOW`]. The clock that made it slow — the GPU's lowest, which the
+    /// driver keeps at a light duty — is most likely still low for the frame after.
+    pub fn record_late_gpu(&mut self, class: FrameClass, ns: u32) {
+        let c = class as usize;
+        self.late_gpu[c] = ns;
+        self.late_age[c] = 0;
+    }
+
+    /// The newest late frame's submit-to-fence time for `class` while it is among the class's last
+    /// [`WINDOW`] frames, else 0 (DW-8). `LINCE_STAGE_LATE_HOLD=off` leaves it out (before-and-after
+    /// runs).
+    pub fn late_hold(&self, class: FrameClass) -> u32 {
+        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let on = *ON.get_or_init(|| std::env::var("LINCE_STAGE_LATE_HOLD").map_or(true, |v| v != "off"));
+        let c = class as usize;
+        if on && self.late_age[c] < WINDOW as u32 { self.late_gpu[c] } else { 0 }
     }
 
     /// A flip arrived. Late: the margin grows by 0.5 ms (up to 3 ms). On time: after every 600
@@ -163,10 +190,12 @@ impl LeadEstimator {
     /// A flat frame's GPU time also counts its recent tail when that is longer (DR-51): at a
     /// light duty the GPU idles at its lowest clock, and a frame that meets it slow takes a
     /// multiple of its p95 (design issue 9). The tail counts up to half the period, so the lead
-    /// grows only while slow frames recur, and by no more than that.
+    /// grows only while slow frames recur, and by no more than that. So does the newest frame of
+    /// the class that missed its vblank on the GPU, from the frame right after it (DW-8): the
+    /// clock is most likely still low then, and the tail would wait for a second slow frame.
     pub fn lead(&self, class: FrameClass, governor_predicted: u32, other_outputs_cpu: u32, period_ns: u64) -> u64 {
         let g = self.gpu_estimate(class, governor_predicted) as u64;
-        let g = if class == FrameClass::Spatial { g } else { g.max((self.gpu_tail[class as usize] as u64).min(period_ns / 2)) };
+        let g = if class == FrameClass::Spatial { g } else { g.max((self.gpu_tail[class as usize].max(self.late_hold(class)) as u64).min(period_ns / 2)) };
         let raw = self.cpu_p95[class as usize] as u64 + g + self.safety_ns as u64 + other_outputs_cpu as u64;
         raw.clamp(LEAD_MIN_NS, period_ns.saturating_sub(NS_PER_MS).max(LEAD_MIN_NS))
     }
@@ -317,6 +346,12 @@ impl FrameClock {
         }
         let lead = self.lead_for(ctx);
         let g = self.lead.gpu_estimate(ctx.class, ctx.governor_predicted) as u64;
+        // The queue is wanted free for the GPU share of the lead (DW-7): an estimate above what the
+        // lead covers at its cap would hold the frame from a free queue's next vblank, which the
+        // capped lead composes for anyway.
+        let c = ctx.class as usize;
+        let share = lead.saturating_sub(self.lead.cpu_p95[c] as u64 + self.lead.safety_ns as u64 + ctx.other_outputs_cpu as u64);
+        let g = if Self::late_flip_rule() { g.min(share) } else { g };
         let gpu_ready = ctx.gpu_free_at + self.lead.safety_ns as u64 + g;
         let earliest = (ctx.now + lead).max(gpu_ready).max(not_before);
         let target = self.vblank_at_or_after(earliest);
@@ -451,6 +486,24 @@ impl FrameClock {
         }
     }
 
+    /// `LINCE_STAGE_LATE_FLIP=off` leaves DW-7 out (before-and-after runs): a flip handled after
+    /// the next vblank's latch waits for the first vblank whose latch is ahead, and the queue rule
+    /// counts the whole GPU estimate.
+    fn late_flip_rule() -> bool {
+        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ON.get_or_init(|| std::env::var("LINCE_STAGE_LATE_FLIP").map_or(true, |v| v != "off"))
+    }
+
+    /// Whether a frame composed now is still ready for `target` by its measured cost (DW-7): its
+    /// compose CPU p95, its class's GPU p95 (without DR-23's half or the governor's prediction,
+    /// margins on top of it), the safety margin and the other outputs' compose; and the GPU queue
+    /// free in time.
+    fn fits_now(&self, ctx: &ArmCtx, target: Ns) -> bool {
+        let c = ctx.class as usize;
+        let (cpu, gpu, safety) = (self.lead.cpu_p95[c] as u64, self.lead.gpu_p95[c] as u64, self.lead.safety_ns as u64);
+        ctx.now + cpu + gpu + safety + ctx.other_outputs_cpu as u64 <= target && ctx.gpu_free_at + safety + gpu <= target
+    }
+
     /// `on_flip(o, ts)`: the host took the pending frame at its vblank `ts`. For a display
     /// plane this is the page flip; for a nested host it is the host compositor's latch. Sets
     /// the phase and re-arms if a frame is wanted, else goes idle.
@@ -459,7 +512,15 @@ impl FrameClock {
         self.phase_known = true;
         self.state = ClockState::Idle;
         if self.needs_frame {
-            // T = ts + period when its latch is still ahead, else the first vblank that fits.
+            // T = ts + period when its latch is still ahead. A flip handled after that latch still
+            // gets T, composed at once, while the frame's measured cost fits before it (DW-7): a
+            // lead at its cap of period − 1 ms leaves 1 ms to handle the flip in, and a Stage that
+            // woke later would leave T without a frame. Else the first vblank that fits.
+            let next = ts + self.period_ns;
+            if !self.unpaced && Self::late_flip_rule() && ctx.now + self.lead_for(ctx) > next && self.fits_now(ctx, next) {
+                self.state = ClockState::Armed { latch: ctx.now, target: next, class: ctx.class };
+                return TimerAction::Set(ctx.now);
+            }
             self.arm(ctx, ts + 1)
         } else {
             match self.wake_at {
@@ -886,6 +947,92 @@ mod tests {
         let act = c.on_damage(&x);
         assert_eq!(act, TimerAction::Set(now));
         assert_eq!(c.state, ClockState::Armed { latch: now, target: 1_000 * MS + 4 * P, class: FrameClass::FullFlat });
+    }
+
+    /// DW-7: a flip handled after the next vblank's latch still gets that vblank, composed at once,
+    /// while the frame's measured cost fits before it; beyond that, the vblank after.
+    #[test]
+    fn a_flip_handled_after_the_next_latch_still_gets_the_next_vblank_while_the_frame_fits() {
+        let t0 = 1_000 * MS;
+        let flip_handled_after = |late_by: u64| {
+            // A spatial frame: compose 1 ms, GPU p95 10 ms (15 with DR-23's half): the lead is at
+            // its cap, period − 1 ms.
+            let mut c = clock(1_000, 10_000);
+            c.on_damage(&ctx(t0 - P + 100_000, FrameClass::Spatial));
+            c.frame_submitted(true);
+            let act = c.on_flip(t0, &ctx(t0 + late_by, FrameClass::Spatial));
+            (c, act)
+        };
+        // Within the 1 ms the capped lead leaves: the next vblank's latch.
+        let (c, act) = flip_handled_after(500_000);
+        assert_eq!((act, c.target()), (TimerAction::Set(t0 + MS), Some(t0 + P)));
+        // 1.5 ms late (H2 under a throttled build slice, 26 November): 1 + 10 + 1 ms still fit
+        // before the next vblank, composed at once.
+        let (c, act) = flip_handled_after(1_500_000);
+        assert_eq!(act, TimerAction::Set(t0 + 1_500_000));
+        assert_eq!(c.state, ClockState::Armed { latch: t0 + 1_500_000, target: t0 + P, class: FrameClass::Spatial });
+        // 6 ms late: 12 ms no longer fit in 10.7: the vblank after, at its latch.
+        let (c, act) = flip_handled_after(6_000_000);
+        assert_eq!((act, c.target()), (TimerAction::Set(t0 + P + MS), Some(t0 + 2 * P)));
+    }
+
+    /// DW-7: the queue rule takes the GPU estimate capped like the lead, so an estimate above the
+    /// period does not hold the frame from a free queue's next vblank.
+    #[test]
+    fn an_estimate_above_the_period_does_not_hold_a_frame_from_a_free_queue() {
+        // H2's frame 792 (26 November): its fence came 70 µs before its vblank, its flip was
+        // handled at once, and the governor's hint (prediction × 1.25) was 18 ms.
+        let mut c = clock(1_000, 6_000);
+        let ts = 1_000 * MS + 5 * P;
+        c.needs_frame = true;
+        c.state = ClockState::FlipPending { target: ts, class: FrameClass::Spatial };
+        let a = ArmCtx { governor_predicted: 18_000_000, gpu_free_at: ts - 70_000, ..ctx(ts + 20_000, FrameClass::Spatial) };
+        assert_eq!(c.on_flip(ts, &a), TimerAction::Set(ts + MS));
+        assert_eq!(c.target(), Some(ts + P));
+        // A queue still busy with another frame for 8 ms more still pushes it out.
+        let mut d = clock(1_000, 6_000);
+        d.needs_frame = true;
+        d.state = ClockState::FlipPending { target: ts, class: FrameClass::Spatial };
+        let busy = ArmCtx { gpu_free_at: ts + 8 * MS, ..a };
+        d.on_flip(ts, &busy);
+        assert_eq!(d.target(), Some(ts + 2 * P));
+    }
+
+    /// DW-8: a frame that missed its vblank on the GPU leads the next frames of its class by its
+    /// time while it is among their last 60, at most half the period; spatial frames keep DR-23's
+    /// rule and other classes are unaffected.
+    #[test]
+    fn a_late_frames_time_leads_the_next_frames_of_its_class_for_a_window() {
+        let mut e = LeadEstimator::new();
+        e.cpu_p95 = [300_000; 3];
+        for _ in 0..60 {
+            e.record_gpu(FrameClass::FullFlat, 1_100_000);
+        }
+        let base = e.lead(FrameClass::FullFlat, 0, 0, P);
+        assert_eq!(base, 300_000 + 1_100_000 + 1_000_000);
+        // The flat-splats pan of 26 November: a frame at the GPU's lowest clock, 4.2 ms to its
+        // fence. The tail alone would wait for a second one.
+        e.record_gpu(FrameClass::FullFlat, 4_200_000);
+        assert_eq!(e.lead(FrameClass::FullFlat, 0, 0, P), base);
+        e.record_late_gpu(FrameClass::FullFlat, 4_200_000);
+        let held = 300_000 + 4_200_000 + 1_000_000;
+        assert_eq!(e.lead(FrameClass::FullFlat, 0, 0, P), held, "the frame right after");
+        for _ in 0..59 {
+            e.record_gpu(FrameClass::FullFlat, 1_100_000);
+        }
+        assert_eq!(e.lead(FrameClass::FullFlat, 0, 0, P), held, "59 frames later");
+        e.record_gpu(FrameClass::FullFlat, 1_100_000);
+        assert_eq!(e.lead(FrameClass::FullFlat, 0, 0, P), base, "out of the window");
+        // At most half the period.
+        e.record_late_gpu(FrameClass::FullFlat, 14_000_000);
+        assert_eq!(e.lead(FrameClass::FullFlat, 0, 0, P), 300_000 + P / 2 + 1_000_000);
+        // Another class, and spatial frames, unaffected.
+        assert_eq!(e.lead(FrameClass::Partial, 0, 0, P), 300_000 + 1_000_000 + 1_000_000);
+        for _ in 0..60 {
+            e.record_gpu(FrameClass::Spatial, 2_000_000);
+        }
+        e.record_late_gpu(FrameClass::Spatial, 12_000_000);
+        assert_eq!(e.lead(FrameClass::Spatial, 0, 0, P), 300_000 + 3_000_000 + 1_000_000);
     }
 
     #[test]

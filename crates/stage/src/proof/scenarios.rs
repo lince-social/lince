@@ -465,6 +465,29 @@ pub(crate) fn frame_stats(frames: &[FrameRec], t0: Ns, t1: Ns, period: u64) -> V
         max_run = max_run.max(run);
     }
     let why = |w: MissReason| late.iter().filter(|r| r.why == w).count();
+    // Vblanks that showed no new frame between two frames at most four periods apart, the vblanks
+    // a late frame was shown after its target left out: in a continuous workload, frames dropped
+    // without being late (a flip handled after the next latch, DW-7). In the longest run of misses
+    // each counts beside the late frames, in frame order; a longer gap is idle and ends the run.
+    let (mut frameless, mut miss_run, mut max_miss_run) = (0u64, 0u64, 0u64);
+    for w in f.windows(2) {
+        let (p, r) = (w[0], w[1]);
+        let gap = (r.target_vblank.saturating_sub(p.target_vblank) + period / 2) / period;
+        if gap <= 4 {
+            let shown_late = if p.t_presented != 0 { periods_after(p, period) } else { 0 };
+            let n = gap.saturating_sub(1).saturating_sub(shown_late);
+            frameless += n;
+            miss_run += n;
+            max_miss_run = max_miss_run.max(miss_run);
+        } else {
+            miss_run = 0;
+        }
+        miss_run = if r.late { miss_run + 1 } else { 0 };
+        max_miss_run = max_miss_run.max(miss_run);
+    }
+    if f.first().is_some_and(|r| r.late) {
+        max_miss_run = max_miss_run.max(1);
+    }
     // Largest gap between consecutive shown frames.
     let mut shown: Vec<Ns> = f.iter().filter(|r| r.t_presented != 0).map(|r| r.t_presented).collect();
     shown.sort_unstable();
@@ -483,6 +506,8 @@ pub(crate) fn frame_stats(frames: &[FrameRec], t0: Ns, t1: Ns, period: u64) -> V
         "late": late.len(),
         "late_by_reason": { "cpu": why(MissReason::CpuLate), "gpu": why(MissReason::GpuLate), "host_or_kernel": why(MissReason::KernelLate) },
         "longest_run_of_late_frames": max_run,
+        "frameless_vblanks": frameless,
+        "longest_run_of_misses": max_miss_run,
         "largest_gap_between_shown_frames_ms": round(max_gap as f64 / 1e6, 3),
         "frame_interval_ms": ms_summary(intervals),
         "frames_shown_per_second": if window_s > 0.0 { round(presented as f64 / window_s, 2) } else { 0.0 },

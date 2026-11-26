@@ -1314,6 +1314,7 @@ impl<H: Host> Stage<H> {
         let out = &mut self.outputs[o];
         let mut covers = 0;
         let mut t_submitted = now;
+        let mut target = 0;
         if let Some(rec) = out.recs.find_recent_mut(16, |r| r.serial == serial) {
             rec.t_gpu_done = now;
             rec.gpu_ns = [times.gpu_ns[0], times.gpu_ns[1], 0, 0, 0, 0];
@@ -1322,6 +1323,7 @@ impl<H: Host> Stage<H> {
             (rec.gpu_req_mhz, rec.gpu_act_mhz, rec.gpu_throttled) = (times.req_mhz, times.act_mhz, times.throttled);
             covers = rec.covers_input;
             t_submitted = rec.t_submitted;
+            target = rec.target_vblank;
         }
         // The lead must allow for the time from submission to the fence: the frame's own GPU
         // time plus whatever else the GPU was doing (other processes' frames, a clock that had
@@ -1331,6 +1333,11 @@ impl<H: Host> Stage<H> {
         let latency = now.saturating_sub(t_submitted.max(self.last_done_at));
         self.last_done_at = now;
         out.clock.lead.record_gpu(class, latency.min(u32::MAX as u64) as u32);
+        // A fence after its vblank: the frame missed it on the GPU, and the next frames of its class
+        // lead by at least its time (DW-8).
+        if target != 0 && now > target {
+            out.clock.lead.record_late_gpu(class, latency.min(u32::MAX as u64) as u32);
+        }
         if times.valid && class == FrameClass::FullFlat {
             out.governor.observe(times.total_ns);
         }

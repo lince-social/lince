@@ -1,0 +1,286 @@
+//! A spatial workspace's World from its saved 3D records (J-24; the split agreed with the 3D
+//! workstream, its DW-9 and W-67; P-47).
+//!
+//! At load the Program places a spatial workspace's items (its 3D camera in use) with their slab
+//! depth (`half_ext[2] = depth / 2`) at their 3D poses, and the placements that carry a record —
+//! lights, models, splat clouds, terrain effects — as rows with their pids; then the Stage installs
+//! the World from the records (`Stage::world_install`) and follows the rows itself: slabs, imports
+//! of `<data>/assets/<id>/source.*` off its thread, terrain tiles, colliders. A J-24 operation the
+//! Program saves afterwards reaches the World as one change (`Stage::world_change`), worked out
+//! from what the Program keeps of each spatial workspace (`Index`). A card shows one of its
+//! workspace's materials through its setting `3d.material`.
+
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+
+use lince_scene::{Content, Dim, Pid, Placement, PlacementValue, Scene, SceneOp, Text, Value};
+use lince_stage::host::Host;
+use lince_stage::shell::placements::{Authority, Pose};
+use lince_stage::stage::Stage;
+use lince_wire::ItemId;
+use lince_world::records::{RecordChange, WorkspaceRecords};
+
+/// The data directory's asset folder: `<data>/assets/<32-hex id>/source.{gltf,glb,gcloud,ply}`.
+pub fn assets_dir(data: &Path) -> PathBuf {
+    data.join("assets")
+}
+
+/// Whether workspace `ws` is spatial: its 3D camera is the one in use.
+pub fn is_spatial(scene: &Scene, ws: Pid) -> bool {
+    scene.workspaces.get(&ws).is_some_and(|w| w.cameras.dim == Dim::Spatial)
+}
+
+/// The material placement `pid` names with its setting `3d.material`.
+fn material_of(scene: &Scene, pid: Pid) -> Option<Pid> {
+    match scene.settings.get(&(pid, Text::from(lince_scene::spatial::MATERIAL_KEY))) {
+        Some(Value::Pid(m)) => Some(*m),
+        _ => None,
+    }
+}
+
+/// What the Stage needs of a spatial workspace beside its ordinary items: the placements that
+/// carry a record, and the records the World is installed from.
+#[derive(Clone, Debug)]
+pub struct SpatialLoad {
+    pub carriers: Vec<Placement>,
+    pub records: WorkspaceRecords,
+    /// Every placement's content, for later changes.
+    pub index: Index,
+}
+
+/// Workspace `ws`'s spatial part, when it is spatial; `assets`: the data directory's asset folder.
+pub fn load(scene: &Scene, ws: Pid, assets: &Path) -> Option<SpatialLoad> {
+    if !is_spatial(scene, ws) {
+        return None;
+    }
+    let placements: Vec<&Placement> = scene.placements.values().filter(|p| p.workspace == ws).collect();
+    let records = WorkspaceRecords {
+        lighting: scene.lighting.get(&ws).copied().unwrap_or_default(),
+        materials: scene.materials.values().filter(|m| m.workspace == ws).cloned().collect(),
+        records: placements.iter().filter_map(|p| scene.spatial.get(&p.pid).map(|s| (p.pid, p.content.clone(), s.clone()))).collect(),
+        slab_materials: placements.iter().filter_map(|p| material_of(scene, p.pid).map(|m| (p.pid, m))).collect(),
+        assets: assets.to_path_buf(),
+    };
+    let carriers = placements.iter().filter(|p| scene.spatial.contains_key(&p.pid)).map(|p| (*p).clone()).collect();
+    let index = Index {
+        contents: placements.iter().map(|p| (p.pid, p.content.clone())).collect(),
+        carriers: records.records.iter().map(|(pid, ..)| *pid).collect(),
+        materials: records.materials.iter().map(|m| m.pid).collect(),
+    };
+    Some(SpatialLoad { carriers, records, index })
+}
+
+/// A placement's pose in 3D: its position with its elevation, its orientation (upright without
+/// one).
+pub fn pose(p: &Placement) -> Pose {
+    Pose { pos: p.pos.to_units(), rot: p.orientation.unwrap_or(lince_scene::IDENTITY), scale: 1.0 }
+}
+
+/// A placement's half extents in a spatial workspace: its natural size and its slab's depth.
+pub fn half_ext(p: &Placement) -> [f32; 3] {
+    [p.natural[0] / 2.0, p.natural[1] / 2.0, p.depth / 2.0]
+}
+
+/// Places the record carriers on Stage workspace `ws` with their pids: rows the World follows
+/// (Content builds nothing for them). The items in order, `None` where the Stage made none.
+pub fn place_carriers<H: Host>(stage: &mut Stage<H>, ws: u8, carriers: &[Placement]) -> Vec<Option<ItemId>> {
+    carriers
+        .iter()
+        .map(|p| {
+            let item = stage.add_item(ws, pose(p), half_ext(p), crate::window::literal_colour(p.summary.colour), Authority::Authored)?;
+            stage.set_item_pid(item, p.pid);
+            Some(item)
+        })
+        .collect()
+}
+
+/// What the Program keeps of a spatial workspace to turn a J-24 operation into the World's change:
+/// each placement's content, those that carry a record, the workspace's materials.
+#[derive(Clone, Debug, Default)]
+pub struct Index {
+    contents: HashMap<Pid, Content>,
+    carriers: HashSet<Pid>,
+    materials: HashSet<Pid>,
+}
+
+impl Index {
+    /// The World's change for `op`, when it touches this workspace's World (`ws`); the index
+    /// follows the operation.
+    pub fn change(&mut self, ws: Pid, op: &SceneOp) -> Option<RecordChange> {
+        match op {
+            SceneOp::SetMaterial(m) if m.workspace == ws => {
+                self.materials.insert(m.pid);
+                Some(RecordChange::Material((**m).clone()))
+            }
+            SceneOp::RemoveMaterial(pid) if self.materials.remove(pid) => Some(RecordChange::MaterialRemoved(*pid)),
+            SceneOp::SetLighting { workspace, lighting } if *workspace == ws => Some(RecordChange::Lighting(lighting.unwrap_or_default())),
+            SceneOp::SetSpatial { pid, spatial } => {
+                let content = self.contents.get(pid)?.clone();
+                if spatial.is_some() {
+                    self.carriers.insert(*pid);
+                } else {
+                    self.carriers.remove(pid);
+                }
+                Some(RecordChange::Spatial { placement: *pid, content, record: spatial.as_deref().cloned() })
+            }
+            // A carrier's content (a model's source): the World follows; another's is no record.
+            SceneOp::SetPlacement { pid, value: PlacementValue::Content(c) } => {
+                let was = self.contents.get_mut(pid)?;
+                *was = c.clone();
+                self.carriers.contains(pid).then(|| RecordChange::Content { placement: *pid, content: c.clone() })
+            }
+            SceneOp::Setting { pid, key, value } if &**key == lince_scene::spatial::MATERIAL_KEY && self.contents.contains_key(pid) => {
+                let material = match value {
+                    Some(Value::Pid(m)) => Some(*m),
+                    _ => None,
+                };
+                Some(RecordChange::SlabMaterial { placement: *pid, material })
+            }
+            SceneOp::AddPlacement(np) if np.placement.workspace == ws => {
+                self.contents.insert(np.placement.pid, np.placement.content.clone());
+                None
+            }
+            SceneOp::RemovePlacement(pid) => {
+                self.contents.remove(pid);
+                self.carriers.remove(pid);
+                None
+            }
+            _ => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_scene::{Batch, BatchSink, Cameras, Lighting, NewWorkspace, Workspace as SavedWorkspace};
+    use lince_stage::stage::proto::StageCtl;
+    use lince_stage::stage::spatial::{WorldCtl, WorldProbe};
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+
+    /// The fixture's room beside a flat Graph: its scene, the two workspaces and the lamp.
+    fn room_scene() -> (Scene, Pid, Pid, Pid) {
+        let mut s = Scene::new();
+        let graph = Pid::generate();
+        s.apply(&SceneOp::AddWorkspace(Box::new(NewWorkspace { workspace: SavedWorkspace::new(graph, "Graph", 0), settings: Vec::new() }))).expect("Graph");
+        let (room, batch, _) = crate::fixtures::room(1);
+        let mut lamp = Pid::NIL;
+        for op in &batch.ops {
+            if let SceneOp::AddPlacement(np) = op
+                && np.placement.content == Content::Light
+            {
+                lamp = np.placement.pid;
+            }
+            s.apply(op).unwrap_or_else(|e| panic!("{op:?}: {e}"));
+        }
+        s.check().expect("consistent");
+        (s, graph, room, lamp)
+    }
+
+    /// The room's records, its carriers and its slabs' material, as the Stage installs them; a
+    /// saved 3D operation becomes the World's change, a flat workspace's none.
+    #[test]
+    fn a_spatial_workspace_loads_its_records_and_turns_operations_into_changes() {
+        let (s, graph, room, lamp) = room_scene();
+        assert!(load(&s, graph, Path::new("/a")).is_none(), "a flat workspace has no World");
+        let mut l = load(&s, room, Path::new("/a")).expect("the room is spatial");
+        assert_eq!(l.records.assets, Path::new("/a"));
+        assert_eq!(l.records.records.len(), 3, "the lamp, the model, the hill");
+        assert_eq!(l.carriers.len(), 3);
+        assert_eq!((l.records.materials.len(), l.records.slab_materials.len()), (1, 1), "one card in the room's material");
+        assert_eq!(l.records.lighting, Lighting::default());
+        let lighting = Lighting { ambient: [0.3, 0.3, 0.3], exposure_ev100: 6.0 };
+        assert!(matches!(l.index.change(room, &SceneOp::SetLighting { workspace: room, lighting: Some(lighting) }), Some(RecordChange::Lighting(x)) if x == lighting));
+        assert!(l.index.change(room, &SceneOp::SetLighting { workspace: graph, lighting: Some(lighting) }).is_none(), "another workspace's");
+        assert!(matches!(l.index.change(room, &SceneOp::SetSpatial { pid: lamp, spatial: None }), Some(RecordChange::Spatial { placement, record: None, .. }) if placement == lamp));
+        // Once the lamp carries no record, a change of its content is none of the World's.
+        assert!(l.index.change(room, &SceneOp::SetPlacement { pid: lamp, value: PlacementValue::Content(Content::Empty) }).is_none());
+        let card = l.records.slab_materials[0].0;
+        assert!(matches!(l.index.change(room, &SceneOp::Setting { pid: card, key: lince_scene::spatial::MATERIAL_KEY.into(), value: None }), Some(RecordChange::SlabMaterial { placement, material: None }) if placement == card));
+        let m = l.records.materials[0].pid;
+        assert!(matches!(l.index.change(room, &SceneOp::RemoveMaterial(m)), Some(RecordChange::MaterialRemoved(x)) if x == m));
+        assert!(l.index.change(room, &SceneOp::RemoveMaterial(m)).is_none(), "not the room's any more");
+    }
+
+    /// The room on the null Stage (P-47), as the Program places it at start: its cards with their
+    /// slabs, its lamp, model and hill as rows, its World installed from its records; the model
+    /// lands from the data directory's assets. Shown, it is in 3D (its hill's tiles are built as the
+    /// view looks); a saved 3D operation changes its World; back on Graph the canvas is flat.
+    #[test]
+    fn the_room_is_installed_shown_in_3d_and_follows_saved_operations() {
+        const PATIENCE: Duration = Duration::from_secs(60);
+        struct ToTest(mpsc::Sender<Batch>);
+        impl BatchSink for ToTest {
+            fn push(&mut self, batch: Batch) {
+                let _ = self.0.send(batch);
+            }
+            fn pump(&mut self) -> bool {
+                true
+            }
+        }
+        let (scene, graph, room, lamp) = room_scene();
+        let dir = tempfile::tempdir().expect("a data folder");
+        let assets = assets_dir(dir.path());
+        crate::fixtures::write_room_model(&assets).expect("the room's model");
+        let (others, held, order) = crate::spaces::loads(&scene, graph, &assets);
+        let (stage_ends, content, dynamics) = lince_wire::channels().expect("rings");
+        let (tx, batches) = mpsc::channel();
+        let (mut stage, _grants, (adder, world)) = lince_stage::harness::spawn_null_with(lince_stage::harness::NullStageConfig::default(), stage_ends, move |s| {
+            let canvas = s.add_workspace();
+            let v = s.add_view(0, canvas);
+            s.set_camera(v, [250.0, -100.0], 1.0);
+            s.set_workspace_pid(canvas, graph);
+            let sink = crate::adding::SharedSink::new(Box::new(ToTest(tx)));
+            s.set_batch_sink(Box::new(sink.clone()));
+            let (mut ext, adder) = crate::adding::Ext::new(None, canvas, graph, Some(sink)).expect("the extension");
+            ext.spaces_mut().placed(graph, canvas, Cameras::default());
+            let placed = ext.place_saved(s, others, held, &order);
+            let world = placed.iter().find(|p| p.pid == room).and_then(|p| p.world);
+            ((adder, world), ext)
+        })
+        .expect("the null Stage");
+        let world = world.expect("the room's World");
+        let probe = |stage: &mut lince_stage::harness::StageHandle| -> WorldProbe {
+            let (rtx, rrx) = mpsc::channel();
+            stage.send(StageCtl::World(WorldCtl::Probe { world, reply: rtx }));
+            rrx.recv_timeout(PATIENCE).expect("a probe")
+        };
+        let until = |stage: &mut lince_stage::harness::StageHandle, what: &str, cond: &dyn Fn(&WorldProbe) -> bool| -> WorldProbe {
+            let deadline = Instant::now() + PATIENCE;
+            loop {
+                let p = probe(stage);
+                if cond(&p) {
+                    return p;
+                }
+                assert!(Instant::now() < deadline, "{what}: {p:?}");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+        let p = probe(&mut stage);
+        assert_eq!(p.slabs, 4, "a slab for each card");
+        assert_eq!(p.lights, vec![[100.0, 100.0, 300.0]], "the lamp at its row");
+        assert!(p.materials >= 3, "the ground, the slabs', the room's: {}", p.materials);
+        until(&mut stage, "the model lands", &|p| p.models == 1 && p.imports_pending == 0);
+        // Shown: in 3D over its World.
+        assert!(adder.show(room, None));
+        until(&mut stage, "the hill's tiles as the view looks", &|p| p.tiles > 0);
+        // A saved 3D operation changes the World, and is saved.
+        let lighting = Lighting { ambient: [0.3, 0.3, 0.3], exposure_ev100: 6.0 };
+        assert!(adder.save(vec![SceneOp::SetLighting { workspace: room, lighting: Some(lighting) }]));
+        until(&mut stage, "the lighting changes", &|p| p.ambient == [0.3, 0.3, 0.3]);
+        let saved = batches.recv_timeout(PATIENCE).expect("saved");
+        assert!(matches!(saved.ops.as_slice(), [SceneOp::SetLighting { workspace, .. }] if *workspace == room));
+        assert!(adder.save(vec![SceneOp::SetSpatial { pid: lamp, spatial: None }]));
+        until(&mut stage, "the lamp's row becomes a card", &|p| p.lights.is_empty() && p.slabs == 5);
+        // Back on Graph: flat, at Graph's camera.
+        assert!(adder.show(graph, None));
+        let deadline = Instant::now() + PATIENCE;
+        while stage.probe(0).is_none_or(|v| v.centre != [250.0, -100.0] || v.zoom != 1.0) {
+            assert!(Instant::now() < deadline, "Graph shown");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        stage.stop().expect("a clean stop");
+        drop((content, dynamics));
+    }
+}

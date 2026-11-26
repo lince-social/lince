@@ -15,12 +15,13 @@ use lince_components::composition::{self, CompositionDef};
 use lince_components::editor;
 use lince_components::organ::{OrganDef, OrganOp};
 use lince_components::{Kind, Tools};
+use lince_content::reactive::RtExt;
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
 use lince_scene::{Content, Pid, Scene, Text, Value};
 use std::collections::BTreeSet;
 use lince_tools_workspace::Workspace;
-use lince_tools_workspace::model::{StoreGroup, StoreKind};
+use lince_tools_workspace::model::{PlacedItem, StoreGroup, StoreKind};
 
 use crate::adding::{self, Adder, NewItem, Request};
 
@@ -85,6 +86,16 @@ fn starting_settings(kind: &str) -> Vec<(Text, Value)> {
     }
 }
 
+/// An item of one of the store's kinds on the canvas (a Sand, EM71): its Stage workspace, its kind
+/// and its natural size.
+#[derive(Clone, Copy, Debug)]
+pub struct Sand {
+    pub ws: u8,
+    pub item: ItemId,
+    pub entry: Entry,
+    pub size: [f32; 2],
+}
+
 /// The Program's tools in Content's World, for declarations made with only the World.
 pub struct Placing {
     pub tools: Tools,
@@ -95,6 +106,50 @@ pub struct Placing {
     /// Where additions go, and the view whose centre they start from.
     pub adder: Option<Adder>,
     pub view: u32,
+    /// The store's items declared so far, in order: the panel's `placed` lists the shown
+    /// workspace's (P-48).
+    pub sands: std::cell::RefCell<Vec<Sand>>,
+}
+
+/// The panel's `placed` for Stage workspace `ws` (EM71): its Sands in the order they came, each
+/// named "{kind} {n}" by its kind's count.
+pub fn placed_of(sands: &[Sand], ws: u8) -> Vec<PlacedItem> {
+    let mut counts: Vec<(&str, u32)> = Vec::new();
+    sands
+        .iter()
+        .filter(|s| s.ws == ws)
+        .map(|s| {
+            let n = match counts.iter_mut().find(|(k, _)| *k == s.entry.kind) {
+                Some(c) => {
+                    c.1 += 1;
+                    c.1
+                }
+                None => {
+                    counts.push((s.entry.kind, 1));
+                    1
+                }
+            };
+            PlacedItem { item: s.item, name: Arc::from(format!("{} {n}", s.entry.name)), size: s.size, has_text: s.entry.kind == "composition" }
+        })
+        .collect()
+}
+
+/// Sets the panel's `placed` from the shown workspace's Sands.
+pub fn set_placed(w: &mut World) {
+    let Some(p) = w.ext::<Placing>() else { return };
+    let placed = placed_of(&p.sands.borrow(), p.canvas.get());
+    let m = p.workspace.model();
+    w.set(m.placed, placed);
+}
+
+/// Items removed: they leave the Sands.
+pub fn forget(w: &mut World, items: &[ItemId]) {
+    let Some(p) = w.ext::<Placing>() else { return };
+    let before = p.sands.borrow().len();
+    p.sands.borrow_mut().retain(|s| !items.contains(&s.item));
+    if p.sands.borrow().len() != before {
+        set_placed(w);
+    }
 }
 
 impl std::fmt::Debug for Placing {
@@ -122,8 +177,14 @@ fn tool_kind(w: &mut World, kind: &str, settings: &[(Text, Value)]) -> Option<Ki
 /// Declares an added or restored placement shown by item `item`: a default element with the
 /// workspace tools, a native tool with its kind, a Protein Area from its settings (its own
 /// subscription); anything else shows as its summary. A member of an Area needs nothing: the
-/// Stage bound it to its row, and the Area's cards are Content's.
+/// Stage bound it to its row, and the Area's cards are Content's. An item of the canvas shown.
 pub fn declare(w: &mut World, item: ItemId, n: &NewItem) {
+    declare_in(w, item, n, None);
+}
+
+/// [`declare`] for an item of Stage workspace `ws` (`None`: the one the canvas shows); one of the
+/// store's kinds joins the Sands the panel lists (P-48).
+pub fn declare_in(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
     let Some(p) = w.ext::<Placing>() else { return };
     let title = n.placement.summary.title.to_string();
     match &n.placement.content {
@@ -142,6 +203,13 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem) {
                 p.workspace.declare(w, item, k, &title, p.canvas.get());
             } else if let Some(k) = tool_kind(w, kind, &n.settings) {
                 p.tools.declare(w, item, &title, k);
+                if let Some(entry) = KINDS.iter().find(|e| e.kind == &**kind) {
+                    let ws = ws.unwrap_or(p.canvas.get());
+                    p.sands.borrow_mut().push(Sand { ws, item, entry: *entry, size: n.placement.natural });
+                    if ws == p.canvas.get() {
+                        set_placed(w);
+                    }
+                }
             }
         }
         Content::Area => {
@@ -228,6 +296,19 @@ pub fn organ_drain(w: &mut World, organ: Rc<lince_components::organ::Organ>) {
 mod tests {
     use super::*;
 
+    /// The panel's `placed` (P-48): the shown workspace's Sands in the order they came, named by
+    /// their kind's count, compositions holding text.
+    #[test]
+    fn the_panel_names_the_shown_workspaces_sands_by_kind() {
+        let e = |k: &str| *KINDS.iter().find(|e| e.kind == k).expect("a kind");
+        let sand = |ws, item, kind, size| Sand { ws, item, entry: e(kind), size };
+        let sands = [sand(1, 10, "composition", [1.0, 2.0]), sand(2, 11, "composition", [1.0, 2.0]), sand(1, 12, "organ", [3.0, 4.0]), sand(1, 13, "composition", [5.0, 6.0])];
+        let placed = placed_of(&sands, 1);
+        assert_eq!(placed.iter().map(|p| (p.item, p.name.to_string(), p.has_text)).collect::<Vec<_>>(), [(10, "Composition 1".to_string(), true), (12, "Organ 1".to_string(), false), (13, "Composition 2".to_string(), true)]);
+        assert_eq!(placed[2].size, [5.0, 6.0]);
+        assert!(placed_of(&sands, 3).is_empty());
+    }
+
     #[test]
     fn a_composition_takes_its_default_size_and_a_valid_document() {
         let e = KINDS.iter().find(|e| e.kind == "composition").expect("the store offers compositions");
@@ -312,7 +393,7 @@ mod tests {
             let mut c = lince_content::content::Content::new(grants, fonts).expect("content");
             let tools = Tools::install(&mut c.w);
             let workspace = Workspace::install(&mut c.w, lince_tools_workspace::Env::default());
-            c.w.set_ext(Rc::new(Placing { tools, workspace, canvas: std::cell::Cell::new(0), adder: Some(adder), view: 0 }));
+            c.w.set_ext(Rc::new(Placing { tools, workspace, canvas: std::cell::Cell::new(0), adder: Some(adder), view: 0, sands: Default::default() }));
             let worker = crate::castles::Worker::spawn(
                 library,
                 Box::new(move || read_from.lock().ok().map(|s| s.clone())),

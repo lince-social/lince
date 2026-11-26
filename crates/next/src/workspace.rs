@@ -33,7 +33,7 @@ pub const TRASHED: &str = "workspace.trashed";
 /// How long the default elements' toolbar stays after the pointer leaves the corner mark.
 const REVEAL_MS: u32 = 1000;
 /// A day in ms.
-const DAY_MS: i64 = 86_400_000;
+pub const DAY_MS: i64 = 86_400_000;
 
 /// The global settings the panel changes, by key (the saved scene's settings of no entity).
 mod key {
@@ -104,11 +104,39 @@ fn scene_of(ops: &[SceneOp]) -> Scene {
     s
 }
 
+/// The most earlier workspaces an output's record keeps (`lince_scene::Output`).
+const OUTPUT_HISTORY: usize = 16;
+
+/// An output's record (`05m` §2: the workspace it shows, its earlier ones, most recent first),
+/// saved under the output's name (P-45).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct OutputRec {
+    pub key: Text,
+    pub saved: lince_scene::Output,
+}
+
+impl OutputRec {
+    /// The record once the output shows `pid`: the workspace it showed goes first in its history.
+    /// `None` when it shows `pid` already.
+    pub fn shown(&self, pid: Pid) -> Option<lince_scene::Output> {
+        if self.saved.workspace == Some(pid) {
+            return None;
+        }
+        let mut history: Vec<Pid> = self.saved.workspace.into_iter().chain(self.saved.history.iter().copied()).filter(|w| *w != pid).collect();
+        history.truncate(OUTPUT_HISTORY);
+        Some(lince_scene::Output { workspace: Some(pid), history })
+    }
+}
+
 /// What the Program keeps for the model, read from the saved scene at start and kept up to date by
 /// the operations it carries out (only they change workspaces and these settings) and by what the
 /// canvas shows.
 #[derive(Clone, Debug)]
 pub struct Feed {
+    /// Each output's record, by the Stage's output number (P-45), and whether a change is saved
+    /// (not in a measured run, whose workloads name their workspace).
+    pub outputs: Vec<OutputRec>,
+    pub save_outputs: bool,
     /// Every saved workspace in order, trashed ones included: a row's id is its position here.
     pub workspaces: Vec<Saved>,
     /// The workspace the window shows.
@@ -143,6 +171,11 @@ fn int_of(scene: &Scene, k: &str, default: i64) -> i64 {
     }
 }
 
+/// The trash's retention in days as the scene holds it (1–365; the tools' default without one).
+pub fn retention_days(scene: &Scene) -> u32 {
+    int_of(scene, key::RETENTION_DAYS, i64::from(Settings::default().retention_days)).clamp(1, 365) as u32
+}
+
 impl Feed {
     /// What the saved scene says, `active` the workspace the window shows. The toolbar shows always
     /// when its rule is `Always`.
@@ -166,7 +199,7 @@ impl Feed {
             fade_ms: int_of(scene, key::FADE_MS, i64::from(defaults.fade_ms)).clamp(0, 10_000) as u32,
             confirm_items: bool_of(scene, key::CONFIRM_ITEMS, defaults.confirm_items),
             confirm_records: bool_of(scene, key::CONFIRM_RECORDS, defaults.confirm_records),
-            retention_days: int_of(scene, key::RETENTION_DAYS, i64::from(defaults.retention_days)).clamp(1, 365) as u32,
+            retention_days: retention_days(scene),
             settings_path: Arc::from("the saved scene"),
             ..defaults
         };
@@ -174,7 +207,16 @@ impl Feed {
             Ok(b) => (b, None),
             Err(e) => (Bindings::default(), Some(Arc::from(format!("The shortcuts file could not be read: {e}")))),
         };
-        Feed { workspaces, active, settings, table, bindings, bindings_path, bindings_error }
+        Feed { outputs: Vec::new(), save_outputs: false, workspaces, active, settings, table, bindings, bindings_path, bindings_error }
+    }
+
+    /// Output `o` shows Stage workspace `stage` now: its record follows, and the operation that
+    /// saves it when it changed and records are saved.
+    pub fn output_shown(&mut self, o: usize, stage: u8) -> Option<SceneOp> {
+        let pid = self.workspaces.iter().find(|w| w.stage == Some(stage))?.pid;
+        let rec = self.outputs.get_mut(o)?;
+        rec.saved = rec.shown(pid)?;
+        self.save_outputs.then(|| SceneOp::SetOutput { key: rec.key.clone(), output: Some(Box::new(rec.saved.clone())) })
     }
 
     /// The workspace the window shows.
@@ -419,19 +461,54 @@ fn set_workspaces(w: &mut World, sh: &Shared) {
     w.set(m.settings, f.settings.clone());
 }
 
-/// The canvas shows Stage workspace `ws` now (`ShellEvent::WorkspaceShown`, whoever switched):
-/// its items are declared at its first showing; the feed follows, the camera of the workspace left
-/// is saved, and additions go to the new one.
-fn shown(w: &mut World, sh: &Shared, ws: u8, adder: &Adder) {
+/// Output `output`'s canvas shows Stage workspace `ws` now (`ShellEvent::WorkspaceShown`, whoever
+/// switched): its items are declared at its first showing and the output's record follows (P-45);
+/// on the first output the feed follows too, the camera of the workspace left is saved, and
+/// additions go to the new one.
+fn shown(w: &mut World, sh: &Shared, output: usize, ws: u8, adder: &Adder) {
     crate::spaces::declare_pending(w, ws);
+    let record = sh.feed.borrow_mut().output_shown(output, ws);
+    if let Some(op) = record {
+        adder.record(vec![op]);
+    }
+    if output != 0 {
+        return;
+    }
+    // A spatial workspace shows in 3D, whoever switched (P-47).
+    adder.entered();
     let left = sh.feed.borrow_mut().show(ws);
     if let Some(left) = left {
         adder.save_camera(left);
         if let Some(p) = w.ext::<crate::store::Placing>() {
             p.canvas.set(ws);
         }
+        // The panel's `placed` follows (P-48).
+        crate::store::set_placed(w);
         set_workspaces(w, sh);
     }
+}
+
+/// Overview's items (P-46) from what each saved workspace the Stage holds shows: by the panel's
+/// workspace row, each saved placement named by its title, its box fitted into the preview, the
+/// item with the keyboard focus marked.
+fn set_overview(w: &mut World, held: Vec<crate::overview::Held>) {
+    use lince_tools_workspace::overview::{OverviewItem, PREVIEW_H, item_name};
+    let Some(sh) = w.ext::<Shared>() else { return };
+    let focus = w.focus.map(|(item, _)| item);
+    let mut items = Vec::new();
+    {
+        let f = sh.feed.borrow();
+        for (stage, shown) in held {
+            let Some(row) = f.workspaces.iter().position(|x| x.stage == Some(stage) && x.trashed.is_none()) else { continue };
+            let boxes: Vec<[f64; 4]> = shown.iter().map(|(_, b)| *b).collect();
+            for ((item, _), rect) in shown.iter().zip(crate::overview::fit(&boxes, f64::from(PREVIEW_H))) {
+                let name = item_name(w.items.get(item).map_or("", |i| &i.title));
+                items.push((row as u32, OverviewItem { item: *item, name, rect, focused: focus == Some(*item) }));
+            }
+        }
+    }
+    let m = sh.tools.model();
+    w.set(m.overview_items, items);
 }
 
 /// A workspace the Stage placed for the panel (created, or back from the trash): the feed learns
@@ -457,12 +534,17 @@ pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc
     }
     let shared = Rc::new(Shared { feed: RefCell::new(feed), tools: tools.clone() });
     w.set_ext(shared.clone());
-    // What the canvas shows, whoever switched it (output 0: the window's one output).
+    // What each output's canvas shows, whoever switched it (the panel follows the first output's).
     let (sh, a) = (shared.clone(), adder.clone());
     w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| {
-        if let ShellEvent::WorkspaceShown { output: 0, workspace } = *ev {
-            shown(w, &sh, workspace, &a);
+        if let ShellEvent::WorkspaceShown { output, workspace } = *ev {
+            shown(w, &sh, usize::from(output), workspace, &a);
         }
+    }));
+    // Overview opens (the tools build it): its items from the Stage (P-46), a turn later.
+    let a = adder.clone();
+    w.on_command(lince_wire::screen::command::OPEN_OVERVIEW, Rc::new(move |w: &mut World, _item, _seq| {
+        a.held(w.poster(), Box::new(set_overview));
     }));
     Rc::new(move |w: &mut World, op: Op| {
         let m = shared.tools.model();
@@ -840,7 +922,7 @@ mod tests {
             let mut c = lince_content::content::Content::new(grants, fonts).expect("content");
             let tools = lince_components::Tools::install(&mut c.w);
             let ws_tools = crate::elements::declare(&mut c.w, &graph_placed, canvas);
-            c.w.set_ext(Rc::new(crate::store::Placing { tools, workspace: ws_tools.clone(), canvas: std::cell::Cell::new(canvas), adder: Some(content_adder.clone()), view: 0 }));
+            c.w.set_ext(Rc::new(crate::store::Placing { tools, workspace: ws_tools.clone(), canvas: std::cell::Cell::new(canvas), adder: Some(content_adder.clone()), view: 0, sands: Default::default() }));
             let mut f = Feed::from_scene(&content_scene, a, crate::commands::table(), PathBuf::from("/nonexistent/interface.lingua"));
             f.placed(a, canvas, Items::of(&graph_placed));
             f.placed(b, daily_placed.stage, daily_placed.items());
@@ -935,5 +1017,123 @@ mod tests {
         content.join().expect("content stops");
         let _ = canvas;
         let _ = daily_ws;
+    }
+
+    /// An output's record (P-45): the workspace it shows goes first in the history it keeps, at
+    /// most 16, never twice.
+    #[test]
+    fn an_outputs_record_keeps_what_it_showed_most_recent_first() {
+        let (a, b, c) = (Pid::generate(), Pid::generate(), Pid::generate());
+        let rec = OutputRec { key: "N".into(), saved: lince_scene::Output { workspace: Some(a), history: vec![b, c] } };
+        assert_eq!(rec.shown(a), None, "already shown");
+        assert_eq!(rec.shown(b), Some(lince_scene::Output { workspace: Some(b), history: vec![a, c] }));
+        let fresh = OutputRec { key: "N".into(), saved: lince_scene::Output::default() };
+        assert_eq!(fresh.shown(a), Some(lince_scene::Output { workspace: Some(a), history: vec![] }));
+        let long = OutputRec { key: "N".into(), saved: lince_scene::Output { workspace: Some(a), history: (0..16).map(|_| Pid::generate()).collect() } };
+        let next = long.shown(b).expect("changed");
+        assert_eq!((next.history.len(), next.history[0]), (16, a), "the oldest falls off");
+    }
+
+    /// Each output starts on its saved workspace and keeps its record (P-45), on the null Stage
+    /// with Content: the output (`N`) last showed Old, now in the trash, after Daily and Graph. At
+    /// start its canvas shows Daily — the latest of its earlier ones the Stage holds — with Daily's
+    /// camera, and its record says so; the panel's Switch to Graph saves the record again. Both are
+    /// no user action (group 0).
+    #[test]
+    fn each_output_starts_on_its_saved_workspace_and_keeps_its_record() {
+        use crate::adding::{Ext, SharedSink};
+        use lince_scene::{Batch, BatchSink, Cameras, FlatCamera, Output, WorldPos};
+        use std::sync::mpsc;
+        use std::time::Duration;
+        const PATIENCE: Duration = Duration::from_secs(30);
+        struct ToTest(mpsc::Sender<Batch>);
+        impl BatchSink for ToTest {
+            fn push(&mut self, batch: Batch) {
+                let _ = self.0.send(batch);
+            }
+            fn pump(&mut self) -> bool {
+                true
+            }
+        }
+        let (mut scene, graph, daily) = scene();
+        let old = Pid::generate();
+        scene.apply(&SceneOp::AddWorkspace(Box::new(NewWorkspace { workspace: SavedWorkspace::new(old, "Old", 2), settings: Vec::new() }))).expect("Old");
+        scene.apply(&SceneOp::Setting { pid: old, key: Text::from(TRASHED), value: Some(Value::Int(now_ms())) }).expect("Old in the trash");
+        let daily_cam = Cameras { flat: FlatCamera { centre: WorldPos::from_units([1000.0, 0.0, 0.0]), zoom: 0.5, rot: 0.0 }, ..Cameras::default() };
+        scene.apply(&SceneOp::SetWorkspace { pid: daily, value: WorkspaceValue::Cameras(daily_cam) }).expect("Daily's camera");
+        scene.apply(&SceneOp::SetOutput { key: "N".into(), output: Some(Box::new(Output { workspace: Some(old), history: vec![daily, graph] })) }).expect("the output's record");
+        let fonts = lince_stage::text::font::ui_font_db().expect("fonts");
+        let (stage_ends, content_ends, _dynamics) = lince_wire::channels().expect("rings");
+        // The default null output is named "N".
+        let cfg = lince_stage::harness::NullStageConfig { fonts: Some(fonts.clone()), ..Default::default() };
+        let (tx, batches) = mpsc::channel();
+        let graph_elements = crate::elements::saved(&scene, graph);
+        let (others, held, order) = crate::spaces::loads(&scene, graph, std::path::Path::new(""));
+        let outputs = scene.outputs.clone();
+        let (mut stage, grants, (adder, canvas, graph_placed, placed, shown)) = lince_stage::harness::spawn_null_with(cfg, stage_ends, move |s| {
+            let canvas = s.add_workspace();
+            let v = s.add_view(0, canvas);
+            s.set_camera(v, [0.0, 0.0], 1.0);
+            s.set_workspace_pid(canvas, graph);
+            let sink = SharedSink::new(Box::new(ToTest(tx)));
+            s.set_batch_sink(Box::new(sink.clone()));
+            let graph_placed = crate::elements::place(s, canvas, &graph_elements);
+            let (mut ext, adder) = Ext::new(None, canvas, graph, Some(sink)).expect("the extension");
+            ext.spaces_mut().placed(graph, canvas, Cameras::default());
+            let placed = ext.place_saved(s, others, held, &order);
+            let shown = ext.show_saved_outputs(s, Some(&outputs));
+            ((adder, canvas, graph_placed, placed, shown), ext)
+        })
+        .expect("the null host starts");
+        assert_eq!(placed.iter().map(|p| p.pid).collect::<Vec<_>>(), [daily], "Old, in the trash, is held");
+        let daily_ws = placed[0].stage;
+        assert_eq!(shown, [(Text::from("N"), Some(daily_ws))], "the latest of its earlier workspaces the Stage holds");
+        assert_eq!(stage.probe(0).map(|p| (p.centre, p.zoom)), Some(([1000.0, 0.0], 0.5)), "with Daily's camera");
+
+        // Content as the window runs it, the outputs' records saved.
+        let (go_tx, go_rx) = mpsc::channel::<Box<dyn FnOnce(&mut World) + Send>>();
+        let content_scene = scene.clone();
+        let content_adder = adder.clone();
+        let content = std::thread::spawn(move || {
+            let mut c = lince_content::content::Content::new(grants, fonts).expect("content");
+            let tools = lince_components::Tools::install(&mut c.w);
+            let ws_tools = crate::elements::declare(&mut c.w, &graph_placed, canvas);
+            c.w.set_ext(Rc::new(crate::store::Placing { tools, workspace: ws_tools.clone(), canvas: std::cell::Cell::new(daily_ws), adder: Some(content_adder.clone()), view: 0, sands: Default::default() }));
+            let mut f = Feed::from_scene(&content_scene, graph, crate::commands::table(), PathBuf::from("/nonexistent/interface.lingua"));
+            f.placed(graph, canvas, Items::of(&graph_placed));
+            for p in placed {
+                f.placed(p.pid, p.stage, p.items());
+                crate::spaces::hold(&mut c.w, p);
+            }
+            f.save_outputs = true;
+            f.outputs = shown.iter().map(|(key, _)| OutputRec { key: key.clone(), saved: content_scene.outputs.get(key).cloned().unwrap_or_default() }).collect();
+            f.show(daily_ws);
+            let rest = install(&mut c.w, &ws_tools, f, content_adder);
+            crate::elements::carry_out(&mut c.w, &ws_tools, Rc::new(|_: &[ItemId]| {}), Some(rest));
+            let poster = c.w.poster();
+            std::thread::spawn(move || {
+                while let Ok(f) = go_rx.recv() {
+                    poster.post(f);
+                }
+            });
+            c.run(content_ends, None);
+        });
+        let record = |batches: &mpsc::Receiver<Batch>| loop {
+            let b = batches.recv_timeout(PATIENCE).expect("the output's record is saved");
+            if let [SceneOp::SetOutput { key, output: Some(o) }] = b.ops.as_slice()
+                && &**key == "N"
+            {
+                break (b.group, (**o).clone());
+            }
+        };
+        // At start the record follows what the canvas shows.
+        assert_eq!(record(&batches), (0, Output { workspace: Some(daily), history: vec![old, graph] }));
+        // The panel's Switch to Graph (row 0).
+        go_tx.send(Box::new(|w: &mut World| w.ext::<crate::store::Placing>().expect("placing").workspace.model().push(Op::SwitchWorkspace(0)))).expect("posted");
+        assert_eq!(record(&batches), (0, Output { workspace: Some(graph), history: vec![daily, old] }));
+        assert_eq!(stage.probe(0).map(|p| p.centre), Some([0.0, 0.0]), "Graph shown");
+        drop(go_tx);
+        stage.stop().expect("a clean stop");
+        content.join().expect("content stops");
     }
 }

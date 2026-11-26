@@ -29,6 +29,8 @@ lince-content = { path = "../content" }
 lince-stage = { path = "../stage" }
 lince-wire = { path = "../wire" }
 lince-dynamics = { path = "../dynamics" }
+# A spatial workspace's World from its saved records (P-47): the records' conversion and changes.
+lince-world = { path = "../world" }
 # The built-in tools: the Record card, the Protein Area, the Todo, the Kanban.
 lince-components = { path = "../components" }
 # The workspace's tools as ordinary elements; the default elements a workspace starts with.

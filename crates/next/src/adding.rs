@@ -77,6 +77,10 @@ pub type Pids = Box<dyn FnOnce(Vec<Option<Pid>>) + Send>;
 /// or `None` when the Stage holds as many workspaces as it can.
 pub type SpaceDone = Box<dyn FnOnce(&mut World, Option<crate::spaces::Placed>) + Send>;
 
+/// What the Content thread runs with what each saved workspace the Stage holds shows (Overview,
+/// P-46).
+pub type HeldDone = Box<dyn FnOnce(&mut World, Vec<crate::overview::Held>) + Send>;
+
 /// What the Stage thread does for the Program.
 enum Job {
     Add(Request),
@@ -104,6 +108,13 @@ enum Job {
     Restore { workspace: Pid, poster: Poster, done: SpaceDone },
     /// Save the camera of a saved workspace the canvas left, if it moved (not an undoable action).
     SaveCamera(Pid),
+    /// Scene operations that are no user action (an output's record, P-45): one batch of group 0,
+    /// never undone.
+    Record(Vec<SceneOp>),
+    /// What each saved workspace the Stage holds shows, for Overview (P-46).
+    Held { poster: Poster, done: HeldDone },
+    /// The canvas shows another workspace (whoever switched): a spatial one shows in 3D (P-47).
+    Entered,
 }
 
 /// The way into the Stage thread's additions, for the Content thread and the Program's workers.
@@ -179,6 +190,23 @@ impl Adder {
     pub fn save_camera(&self, workspace: Pid) -> bool {
         self.job(Job::SaveCamera(workspace))
     }
+
+    /// Saves scene operations that are no user action (never undone), ordered with the Stage's
+    /// batches.
+    pub fn record(&self, ops: Vec<SceneOp>) -> bool {
+        !ops.is_empty() && self.job(Job::Record(ops))
+    }
+
+    /// Hands what each saved workspace the Stage holds shows to `done`, through `poster`.
+    pub fn held(&self, poster: Poster, done: HeldDone) -> bool {
+        self.job(Job::Held { poster, done })
+    }
+
+    /// The canvas shows another workspace: a spatial one shows in 3D, if the switch was not the
+    /// Program's (a bound command, the swipe).
+    pub fn entered(&self) -> bool {
+        self.job(Job::Entered)
+    }
 }
 
 /// The journal's sender as the Stage's sink and the extension's, both on the Stage thread: one
@@ -249,6 +277,59 @@ impl Ext {
         &mut self.spaces
     }
 
+    /// The other saved workspaces at start (P-44): each placed as a Stage workspace (at most
+    /// [`crate::spaces::MAX_PLACED`] in all), its programs' windows going to its saved Program
+    /// placements (P-45); those in the trash, and those past the limit, held until restored; then
+    /// the user's order. What was placed, for Content to declare at each one's first showing.
+    pub fn place_saved<H: Host>(&mut self, stage: &mut Stage<H>, others: Vec<crate::spaces::Load>, held: Vec<crate::spaces::Load>, order: &[Pid]) -> Vec<crate::spaces::Placed> {
+        let room = crate::spaces::MAX_PLACED.saturating_sub(self.spaces.count());
+        let mut others = others.into_iter();
+        let placed: Vec<crate::spaces::Placed> = others
+            .by_ref()
+            .take(room)
+            .map(|l| {
+                let p = crate::spaces::place(stage, &l);
+                self.spaces.placed(l.pid, p.stage, l.cameras);
+                self.spaces.set_world(l.pid, p.world, &l);
+                if let Some(programs) = self.programs.as_mut() {
+                    programs.set_saved_places(p.stage, l.programs);
+                }
+                p
+            })
+            .collect();
+        for l in held.into_iter().chain(others) {
+            self.spaces.hold(l);
+        }
+        self.spaces.set_order(stage, order);
+        placed
+    }
+
+    /// Each output's canvas shows its saved workspace (P-45; `saved`: the outputs' records by
+    /// name, `None` to leave every canvas as it is): the one it showed last, else the latest of
+    /// its earlier ones the Stage holds (not in the trash). Each output's name and the Stage
+    /// workspace its canvas shows, by the Stage's output number.
+    pub fn show_saved_outputs<H: Host>(&self, stage: &mut Stage<H>, saved: Option<&BTreeMap<lince_scene::Text, lince_scene::Output>>) -> Vec<(lince_scene::Text, Option<u8>)> {
+        let names: Vec<lince_scene::Text> = stage.output_descs().iter().map(|o| lince_scene::Text::from(o.name.as_str())).collect();
+        names
+            .into_iter()
+            .enumerate()
+            .map(|(o, key)| {
+                if let (Some(view), Some(rec)) = (stage.canvas_view(o), saved.and_then(|m| m.get(&key))) {
+                    let want = rec.workspace.into_iter().chain(rec.history.iter().copied()).find_map(|p| self.spaces.stage_of(p));
+                    if let Some(ws) = want
+                        && stage.set_view_workspace(view, ws)
+                        && o == 0
+                    {
+                        // A spatial workspace shows in 3D (P-47).
+                        self.spaces.enter_3d(stage, view);
+                    }
+                }
+                let shown = stage.shown_workspace(o);
+                (key, shown)
+            })
+            .collect()
+    }
+
     /// Saves the camera of every saved workspace that moved (at the end of a run).
     pub fn save_cameras<H: Host>(&mut self, stage: &Stage<H>) {
         let ops = self.spaces.camera_ops(stage);
@@ -280,6 +361,8 @@ impl Ext {
                 Job::Granted { requester, grants } => stage.file_granted(requester, grants),
                 Job::Refused { requester, reason } => stage.file_refused(requester, reason),
                 Job::Save(ops) => {
+                    // A spatial workspace's World follows what is saved of its records (P-47).
+                    self.spaces.world_changes(stage, &ops);
                     if let Some(sink) = self.sink.as_mut() {
                         let group = self.next_group;
                         self.next_group += 1;
@@ -309,7 +392,11 @@ impl Ext {
                     poster.post(move |w: &mut World| done(w, placed));
                 }
                 Job::Restore { workspace, poster, done } => {
-                    if let Some(p) = self.spaces.restore(stage, workspace) {
+                    if let Some((p, saved)) = self.spaces.restore(stage, workspace) {
+                        // Its programs' windows go to their saved placements there (P-45).
+                        if let Some(programs) = self.programs.as_mut() {
+                            programs.set_saved_places(p.stage, saved);
+                        }
                         poster.post(move |w: &mut World| done(w, Some(p)));
                     }
                 }
@@ -317,6 +404,21 @@ impl Ext {
                     if let (Some(op), Some(sink)) = (self.spaces.camera_op(stage, pid), self.sink.as_mut()) {
                         sink.push(Batch { group: 0, ops: vec![op] });
                     }
+                }
+                Job::Record(ops) => {
+                    self.spaces.world_changes(stage, &ops);
+                    if let Some(sink) = self.sink.as_mut() {
+                        sink.push(Batch { group: 0, ops });
+                    }
+                }
+                Job::Entered => {
+                    if let Some(view) = stage.canvas_view(0) {
+                        self.spaces.enter_3d(stage, view);
+                    }
+                }
+                Job::Held { poster, done } => {
+                    let held = crate::overview::held(stage, &self.spaces.stages());
+                    poster.post(move |w: &mut World| done(w, held));
                 }
             }
         }
@@ -359,14 +461,24 @@ impl Ext {
 /// reveal whose trigger is not among them is shown always; a member is bound to its owner among
 /// them (its row's card is this item). The item ids in order, `None` where the Stage made none.
 pub fn place<H: Host>(stage: &mut Stage<H>, canvas: u8, centre: [f64; 2], items: &[NewItem]) -> Vec<Option<ItemId>> {
+    place_in(stage, canvas, centre, items, false)
+}
+
+/// [`place`]; in a `spatial` workspace each item that is not pinned stands at its 3D pose (its
+/// elevation and orientation) with its slab's depth (`half_ext[2] = depth / 2`, P-47).
+pub fn place_in<H: Host>(stage: &mut Stage<H>, canvas: u8, centre: [f64; 2], items: &[NewItem], spatial: bool) -> Vec<Option<ItemId>> {
     let ids: Vec<Option<ItemId>> = items
         .iter()
         .map(|n| {
             let p = &n.placement;
             let off = p.pos.to_units();
             let at = if p.pin.is_some() { [0.0, 0.0] } else { [centre[0] + off[0], centre[1] + off[1]] };
-            let half = [p.natural[0] / 2.0, p.natural[1] / 2.0, 0.0];
-            let item = stage.add_item(canvas, Pose::flat(at[0], at[1]), half, crate::window::literal_colour(p.summary.colour), Authority::Authored)?;
+            let (pose, half) = if spatial && p.pin.is_none() {
+                (Pose { pos: [at[0], at[1], off[2]], ..crate::world3d::pose(p) }, crate::world3d::half_ext(p))
+            } else {
+                (Pose::flat(at[0], at[1]), [p.natural[0] / 2.0, p.natural[1] / 2.0, 0.0])
+            };
+            let item = stage.add_item(canvas, pose, half, crate::window::literal_colour(p.summary.colour), Authority::Authored)?;
             stage.set_item_pid(item, p.pid);
             Some(item)
         })

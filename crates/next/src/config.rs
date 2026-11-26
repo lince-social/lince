@@ -135,11 +135,15 @@ pub struct WindowOptions {
     /// after the script, the time until every picture has landed and a pan over them, measured.
     /// The pictures are written by `scripts/make-pictures.py`.
     pub images: u32,
+    /// The spatial room (`--room`, P-47): the run starts on the fixture's Room workspace, shown in
+    /// 3D over its World, instead of the relation view, without the script; it holds for
+    /// `--seconds` and records its frames (the room's first frames: its uploads and imports).
+    pub room: bool,
 }
 
 impl Default for WindowOptions {
     fn default() -> Self {
-        WindowOptions { script: true, physics: false, seconds: 0, priorities: true, backend_load: 0, zoom: 1.0, centre: None, fullscreen: false, width: 1600, height: 900, record: None, compositor: false, programs: Vec::new(), xwayland: false, back_to_back: false, access: true, elements: false, terminal: false, editor: false, snapshot: false, pan_seconds: 0, elements_remove: false, images: 0 }
+        WindowOptions { script: true, physics: false, seconds: 0, priorities: true, backend_load: 0, zoom: 1.0, centre: None, fullscreen: false, width: 1600, height: 900, record: None, compositor: false, programs: Vec::new(), xwayland: false, back_to_back: false, access: true, elements: false, terminal: false, editor: false, snapshot: false, pan_seconds: 0, elements_remove: false, images: 0, room: false }
     }
 }
 
@@ -205,14 +209,15 @@ commands:
            backend, adapter, Content and the Stage on its null host, on the relation view
   window   [--no-script] [--physics] [--seconds N] [--zoom Z] [--centre X,Y] [--fullscreen] [--size WxH]
            [--compositor] [--xwayland] [--program CMD]... [--no-access] [--back-to-back] [--record FILE.json]
-           [--no-priorities] [--backend-load N] [--elements] [--terminal] [--editor] [--snapshot] [--pan-seconds N] [--elements-remove] [--images N]
+           [--no-priorities] [--backend-load N] [--elements] [--terminal] [--editor] [--snapshot] [--pan-seconds N] [--elements-remove] [--images N] [--room]
            the relation view in a window inside the host compositor, its cards placed by the graph
            layout; pan, zoom, drag and local echo measured over the cards (H3), or with --physics
            the overview while the layout runs, a card carried while the canvas pans (H1); with
            --compositor other programs' windows (each --program CMD is started on its socket);
            with --elements the default toolbar moved to a new place, saved for the next run;
            with --terminal a shell in a terminal on the canvas, a line typed and a flood of output;
-           with --editor a 100,000-line document in a code editor, scrolled and typed into
+           with --editor a 100,000-line document in a code editor, scrolled and typed into;
+           with --room the fixture's spatial room in 3D, held for --seconds without the script
   help
 
 The data directory defaults to $XDG_DATA_HOME/lince-next/dev (or $LINCE_NEXT_DATA). It is never
@@ -307,6 +312,10 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Config, String> {
                         "--elements" => o.elements = true,
                         "--terminal" => o.terminal = true,
                         "--editor" => o.editor = true,
+                        "--room" => {
+                            o.room = true;
+                            o.script = false;
+                        }
                         "--snapshot" => o.snapshot = true,
                         "--pan-seconds" => o.pan_seconds = number("--pan-seconds", args.next())?,
                         "--elements-remove" => o.elements_remove = true,

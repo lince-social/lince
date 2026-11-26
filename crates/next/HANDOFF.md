@@ -31,6 +31,9 @@ November; its section is below), `crates/journal`, `crates/scene`.
 | File grants (`src/grants.rs`, P-38, P-39) | yes: the Stage's file gestures (DS-42) taken by the extension after each turn, minted on a `file-grants` thread, answered through the Stage; kept grants of pinned requesters stored in `<data>/file-grants.kept` and put back under their tokens when the Cell opens (the engine's `FileGrants::restore`); files dropped from a program onto an element granted to it for reading (`ProgramEv::DragRelease::item`) | unit tests (modes, drops by kind, the store, restore); the whole flow on the null Stage with the picker and a restart; a real Wayland program's drop onto an element | — |
 | Workspace model (`src/workspace.rs`, `src/commands.rs`, P-41) | yes: workspaces (rename, create, trash as `workspace.trashed`, restore), the trash's days left, the settings saved and read back, the 121-command table, the palette's desktop commands, `RunCommand`, the bindings file (`<data>/interface.lingua`) read and saved off the Content thread, the Stage's chords for its commands; `Model::windows` from the glue's titles. Not yet: `placed`, `licences`, `overview_items`, the lesson | unit tests (workspaces, settings, the table, the file, the chords); a real Wayland program's title in the window list | — |
 | Workspace switching (`src/spaces.rs`, P-44) | yes (round 6): every saved workspace a Stage workspace from the start (elements, additions, groups, camera), Content declaring its items at its first showing; `SwitchWorkspace`, `OpenWorkspace`, create (saved with its defaults, shown), trash of the shown one (its neighbour shown first), restore of one trashed before the run; the workspace commands bound (`workspace.next`, `.previous`, `.select-1`–`9`); the feed follows `WorkspaceShown`; cameras saved when the canvas leaves a workspace and at the end of an unrecorded run | unit tests (the feed follows the canvas; trash rules); the null Stage with Content: switch away and back with the camera kept, a bound command, create, trash of the shown one | — |
+| Desktop basics for park mode (P-45, round 7) | yes: a new window at the shown view's centre (cascaded while the view stays) or at the shown workspace's saved Program placement of its app id (each workspace's own, also after a restore from the trash), configured to its size; each output's record (`Scene::outputs`, by the host's output name) kept and saved when its canvas shows another workspace, and its saved workspace shown at start (else the latest of its history the Stage holds) outside runs of the workloads, the start workspace's items then waiting for its first showing like the others' (the relation Area too); the trash purged at start after the retention (`trash.rs`), the journal's first batch | `Places`; a real Wayland program on the null Stage at the view's centre, then at another workspace's saved placement and size; the output's record; an output starting on its saved workspace with Content (record saved at start and after a switch); the purge (what goes and lets go, the ops replayed, the retention, a ring of reveals); a purged workspace placed nowhere and gone after a restart (journal + null Stage) | — |
+| Overview's items (P-46, round 7) | yes: when Overview opens, the Stage lists each saved workspace's saved placements with their boxes; Content names them, marks the focused one and fits each workspace into its preview (`overview.rs`) | the preview fit (unit) | — |
+| The World of a spatial workspace (P-47, round 7) | yes: a spatial workspace placed at load with its items' slabs and 3D poses, its record carriers as rows, `Stage::world_install` from the J-24 records; saved J-24 operations as `world_change`; the setting `3d.material` (scene: `MATERIAL_KEY`, only a `Value::Pid`); the Program's switch leaves 3D (`set_flat`) and enters it for a spatial workspace, the 3D camera kept and saved; the room fixture (`fixtures::room`, its model written to `<data>/assets`) and `window --room` | records and changes (unit); the room on the null Stage: installed, its model landed, shown in 3D, two saved operations changing it, flat again on Graph; the scene's `3d.material` rule | — |
 | Park-mode timeline (`programs.rs` `GlueEvents`, `window.rs` `timeline`) | yes (round 6): the run record's per-second timeline — frames, late ones by cause, Stage CPU, overruns, and the glue's commits, buffers, releases, dones, buffers held, longest hold, commit → present | — | first on fast-r7 |
 | Cursor arrow (`src/cursor.rs`, P-42) | yes: the theme's Default arrow loaded at start for hosts with a cursor plane | a unit test (sizes, pixels, hotspot) | — |
 | Saved groups (`adding::saved_groups`, `regroup`, P-40) | yes: the open workspace's groups made Stage groups at load (`Stage::group_rows`) | a null-Stage restart test (grouped by GROUP, saved, placed again: moved and selected whole) | — |
@@ -249,6 +252,9 @@ GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
 
 ## Uncommitted or half-done
 
+- Round 7: the desktop basics (P-45), Overview's items (P-46), the World of a spatial workspace
+  (P-47) and the panel's `placed` (P-48) are committed with their tests: lince-next 119 pass (4
+  ignored), scene 19, journal 33 (+1 ignored).
 - Round 6: workspace switching (P-44), the park-mode timeline and trace (9c5f308e) and the 3D
   records (J-24) are committed with their tests (see the state table).
 - Measured: the park-mode table on fast-r6 (round 6). Not yet: the debug-backend workload runs
@@ -283,7 +289,9 @@ crates/next/scripts/window.sh <bin> out.json -- [--physics] [--program CMD] [--x
 #   [--elements] [--terminal --compositor] [--editor] [--snapshot] [--no-script] [--seconds N]
 crates/next/scripts/measure-window.sh <bin> <out-dir>     # takes the lock, waits for quiet; 3 runs of each of $VARIANTS (default: cards h1 h1-b2b; also terminal, editor); a run with a void phase is run again (P-34)
 crates/next/scripts/check-elements.sh <bin> <out-dir>     # the default elements across three restarts, with pictures
-crates/next/scripts/programs.sh <bin> <out-dir>           # programs natively and inside lince-next ($VARIANTS, $RUNS, $SECONDS)
+crates/next/scripts/programs.sh <bin> <out-dir>           # programs natively and inside lince-next ($VARIANTS, $RUNS, $PLAY_SECONDS)
+lince-next fixtures                                       # also adds the spatial Room to a scene from before it and writes its model to <data>/assets
+crates/next/scripts/window.sh <bin> out.json -- --room --seconds 10   # the Room in 3D from the start (P-47), its frames recorded
 PKG=lince-stage crates/next/scripts/build-measure.sh test --lib --test graph_null   # another package with the same settings
 ```
 
@@ -364,60 +372,39 @@ owner's desktop runs at 0.
 
 ## Next steps, in order
 
-1. **The rest of the workspace model** (`main`'s order of 26 November, after the verdict): next
-   step 4 below, then the debug half (step 2), then the World from the J-24 records with the 3D
-   workstream (step 3).
 1. (When `main` says so.) **The park-mode table again on one fresh build** once render's wakeup
    coalescing lands: round 6's vkcube, mpv and `--kiosk` rows were taken under the flawed first
-   cap, so all of it again: `programs.sh` with every variant, 3 runs, a fresh hold under the fixed cap;
-   the Firefox bursts are settled (round 6's verdict: the old cap). Every run records Niri's CPU
-   and wakeups (`niri_ms_per_s`; the compositors' cost inside is Niri's plus lince-next's) and the
-   record's `timeline` and `video_trace` (`programs-timeline.py <dir>`: bursts, the done → buffer
-   gap, buffers missing the next latch, vblanks without a Stage frame).
-2. The debug half of the workload set: `VARIANTS="cards h1 terminal editor images"
-   measure-window.sh` on a debug build (`build-measure.sh build`), and the same on fast-r7.
-3. **The World's typed scene additions** (J-24): the scene's records, ops, codec and snapshot are
-   done (`crates/scene/src/spatial.rs`, `crates/journal/src/codec3d.rs`). Agreed with the 3D
-   workstream (26 November): it provides a pure `lince_world::records` conversion, a `WorldSync`
-   on the Stage thread (the Pid → slot maps live with the World, W-22), `Stage::world_install(ws,
-   records)`, `world_change(ws, change)`, `world_remove(ws)` and `Stage::spatial_camera(view)`;
-   the Program calls install for each spatial workspace (`cameras.dim == Dim::Spatial`) at load
-   once its items are placed (lights, models and splats as items with their 3D pose and pids),
-   change for each J-24 op it applies, remove when one is purged, passes the asset directory
-   `<data>/assets/<32-hex id>/source.{gltf,glb,gcloud,ply}`, saves the 3D camera like the flat
-   one, and adds a spatial room fixture (lights, a model, terrain) as the test; formula effects
-   draw flat until a compile path exists. Signatures it sent (to land after its Stage timing
-   items): `lince_world::records::{WorkspaceRecords { lighting, materials, records: Vec<(Pid,
-   Content, Spatial)>, assets }, RecordChange::{Material, MaterialRemoved(Pid), Spatial {
-   placement, content, record: Option<Spatial> }, Lighting, Content { placement, content }},
-   camera(&SpatialCamera, aspect) -> Camera, camera_record(&Camera) -> SpatialCamera}`;
-   `Stage::world_install(ws, records) -> usize` (the world's index for `set_spatial(view, world,
-   camera)`; a second install replaces it), `world_change(ws, change)`, `world_remove(ws)`,
-   `spatial_camera(view) -> Option<Camera>`, `StageCtl::World(WorldCtl)` for tests. In a spatial
-   workspace the Program places each item with `half_ext[2] = depth / 2` (the Stage builds the
-   slab from the row); a placement names its material with the setting `3d.material`
-   (`Value::Pid`, agreed; add it to J-24). The
-   Stage then calls `Colliders::from_world` and `set_colliders` itself, as the H2 proof does
-   (render's a8513d4e); the Program's earlier plan to call them is superseded. Left on the
-   Program's side besides: custom Castles carrying their items' 3D records. (Earlier note:) then the Stage building
-   a spatial workspace's World from them, with
-   `Colliders::from_world` and `Stage::set_colliders(world, Arc<Colliders>)` as the H2 proof does
-   (render's a8513d4e); custom Castles carrying their items' 3D records.
-4. The rest of the workspace model (Elements' spec, `crates/tools-workspace/HANDOFF.md` "For the
-   Program: integration"): `placed` (the shown workspace's placements, names "{kind} {n}"),
-   `licences` (generated at build), `overview_items` (when Overview opens: the Stage's placements
-   per workspace in preview space), the lesson engine (`lesson` with `practice` — the practice
-   workspace shown — and `samples`, eb693a78), Stage commands for zoom and the edit toggle
-   (shell's) bound like Overview's; the output's saved workspace shown at start
-   (`Output::workspace`; the workloads then name theirs); the purge after the retention; new
-   program windows placed at the shown view.
+   cap, so all of it again: `programs.sh` with every variant, 3 runs, native and inside interleaved
+   per hold, under the fixed cap: dropped frames and commits a second, the programs' cores and GPU
+   busy, lince-next's CPU and wakeups a second by thread, the compositors' cost (Niri alone
+   natively; Niri plus lince-next inside, `niri_ms_per_s`), the record's `timeline` and
+   `video_trace` (`programs-timeline.py <dir>`).
+2. **The rest of the workspace model** (Elements' spec, `crates/tools-workspace/HANDOFF.md` "For
+   the Program: integration"): `placed` (the shown workspace's Sands — the store's kinds — named
+   "{kind} {n}", set at its showing and after an add or a removal: a registry kept by
+   `store::declare` per Stage workspace), `licences` (a static list of the frontend's main
+   dependencies and fonts with their licence texts, as the product's `credits.rs` keeps one), the
+   lesson engine (`lesson` with `practice` and `samples`: TU1–TU40 in Elements' PARITY.md — a
+   practice workspace created and shown, steps from the handbook's practice declaration, sample
+   data in a separate Cell; a round of its own), and the Stage commands for zoom and the edit toggle
+   (shell adds them to `lince_wire::screen::command` first; the palette runs them through Content
+   until then).
+3. The debug half of the workload set: `VARIANTS="cards h1 terminal editor images"
+   measure-window.sh` on a debug build (`build-measure.sh build`), and the same on a fresh fast
+   build.
+4. The World's rest (P-47's "not yet"): the Stage's own workspace commands and the swipe on a canvas
+   in 3D (shell: `set_view_workspace` refuses a spatial view; it could take it flat, as the
+   Program's switch does), saving `dim` when the user turns a workspace to 3D and back, custom
+   Castles carrying their items' 3D records. The 3D workstream measures the room's first frames
+   with `window --room` (step 1 of its own list).
 5. Store kinds that need more than a kind: a terminal (its own session and command, P-33), a
    Todo or Kanban (their queries), a code editor on a file picked through the interface's picker
    (`editor.source` holds a grant's handle then, `05u` #40); the store's Castles group listing the
    saved custom Castles (EM69). File grants: a drop on the bare canvas makes an item through
    Content's placeholder (P-23).
 6. Later: raising the Stage's threads once the owner grants `05u` #37 (P-28); restoring the
-   daily workspaces' native items through the tools; the DRM host entry point.
+   daily workspaces' native items through the tools; the DRM host entry point; purging a workspace
+   whose retention ends while the program runs (P-45) and refreshing the trash's days once a day.
 
 ## The backend adapter (`src/adapter/**`)
 

@@ -9645,6 +9645,7 @@ dependencies = [
  "lince-tools-workspace",
  "lince-utils",
  "lince-wire",
+ "lince-world",
  "lingua",
  "nucleus",
  "protein",

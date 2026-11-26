@@ -230,6 +230,7 @@ pub fn carry_out(w: &mut World, tools: &Workspace, closing: Rc<dyn Fn(&[ItemId])
             };
             closing(&items);
             w.remove(&items);
+            crate::store::forget(w, &items);
         }
     }));
 }

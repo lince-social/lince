@@ -190,8 +190,7 @@ requirement needs it).
   snapshot records 9–11): older files read unchanged. A snapshot that lost a workspace or
   placement drops the records that named it, and the records past a workspace's limits (a shadow
   past the second is turned off), with a notice. Not yet: custom Castles carrying their items' 3D
-  records; the Stage building the World from them (then `Colliders::from_world` and
-  `Stage::set_colliders` for a spatial workspace).
+  records. (The World built from them, with the setting `3d.material`: P-47.)
 
 - **P-01 — The development data directory** (requirement of this round). Default
   `$XDG_DATA_HOME/lince-next/dev` (or `--data DIR`, or `LINCE_NEXT_DATA`); the Cell's data in
@@ -844,4 +843,115 @@ requirement needs it).
   saved camera. Not yet: the output's saved workspace shown at start (`Output::workspace`; the
   workloads would need to name theirs), the purge after the retention, spatial workspaces, new
   windows placed at the shown view (they go to the shown workspace at the start workspace's
-  places).
+  places). (P-45 does all of these but the spatial workspaces.)
+
+- **P-45 — Desktop basics for park mode: where a new window opens, what each output shows at
+  start, the trash's purge** (`05m` §2 and §5, Elements' spec "For the Program", P-19, P-41;
+  P-44's "not yet"). **New windows:** a toplevel takes the saved Program placement of the
+  workspace the canvas shows with its app id, once (each workspace's own, read from the saved
+  scene at start and when a workspace comes back from the trash, kept by Stage workspace), and is
+  configured to that placement's size; else it opens at the centre of the shown view, configured
+  900 × 600. The view's centre is taken when the window first maps, not at its first configure
+  (the user may pan in between). A further window opened while the view stays within a step (32
+  units) of the last one's centre goes a step down and to the right of it, at most 8 times, then
+  from the centre again, so windows opened in a row all show. A saved placement taken by a window
+  that closes before it maps, or that maps after the canvas switched to another workspace, is
+  given back; a window that maps again keeps its first place. **Outputs:** each output's record
+  (`Scene::outputs`, keyed by the host's output name: the nested host's `window0`; the physical
+  host's connector name once it exists, the monitor's identity left to it) is kept on the Content
+  thread by the Stage's output number. When an output's canvas shows another workspace (whoever
+  switched), the one it showed goes first in its history (at most 16, never twice) and the record
+  is saved, as no user action (group 0). At start each output's canvas shows the workspace its
+  record names, else the latest of its history that the Stage holds (a workspace in the trash is
+  held, not placed), else the start workspace (the relation Area's, as before), before the first
+  frame. A run of the workloads (scripted or recorded) names its workspace, the relation Area's:
+  it neither reads nor saves the records. When the start workspace is not shown, its items wait
+  for its first showing like any other workspace's (P-44) — the relation Area too, through a
+  declaration that waits (`spaces::later`) — so its query and its layout do not run while it is
+  hidden, and the measuring thread skips its waits for the cards. **The purge** (the agreed spec:
+  at start; `trash.rs`): before anything is placed, every workspace in the trash for at least the
+  retention (`now − trashed ≥ days × 24 h`, when the trash shows no day left) is purged with
+  everything only it holds: its placements in an order the scene accepts (members before their
+  owners; a ring of reveals broken by showing one always), the groups and parent groups nothing
+  else names, its rooms, its settings, materials and lighting with it, its place in the outputs'
+  records. What other workspaces hold of it lets go first: a placement it revealed is shown
+  always (J-23), an override elsewhere of a card of one of its Areas goes with the Area, a
+  membership of one of its rooms ends, a room elsewhere under one of its rooms loses its parent.
+  The operations are chosen on a copy of the scene, each applied as it is chosen, so they apply in
+  order to the journal's copy: they are its first batch (group 0), before the seeds. A workspace
+  whose purge cannot be worked out stays in the trash, with a message. Not yet: a workspace whose
+  retention ends while the program runs is purged at the next start (the trash says 0 days left
+  meanwhile), and the trash's days are set at start and after each operation, not once a day;
+  portals into a purged workspace stay (no rule names them). Checks: `Places` (saved once, given
+  back, the view's centre, the cascade); a real Wayland program on the null Stage opening at the
+  shown view's centre and, once another workspace is shown, at its saved placement and size; the
+  output's record (history order, limit); on the null Stage with Content, an output starting on
+  the latest workspace of its record the Stage holds and its record saved at start and after a
+  switch; the purge (what goes, what lets go, the ops replayed, the retention setting, a ring of
+  reveals); with the journal and the null Stage, a purged workspace placed nowhere and gone after
+  a restart.
+
+- **P-46 — Overview's items come from the Stage when Overview opens** (Elements' spec,
+  `overview_items`; OV15–OV17). The Program listens for the Stage's `OPEN_OVERVIEW` beside the
+  tools (Content keeps every handler of a command) and asks the Stage thread, through its
+  extension, what each saved workspace it holds shows: one pass over the placement table, the
+  saved placements (an item with a persistent id: an Area's cards are its result, not the user's
+  placements, unless the user changed one) that are neither hidden nor removed and have a size,
+  bottom to top, with their boxes. A turn later the Content thread names each item by its title
+  (the tools' `item_name`), marks the one with the keyboard focus, and fits each workspace's
+  boxes into its preview (900 × 180, the tools' card) whole, centred and in proportion; the rows
+  are the panel's workspace rows (trashed ones left out). Elements pinned to the screen are on
+  the screen layer, not listed. Not yet: program windows (Overview opens an item by its item id;
+  a window has none), and items moving while Overview is open (the list is taken when it opens).
+
+- **P-47 — A spatial workspace's World from its saved records** (J-24; the split agreed with the
+  3D workstream, its DW-9 and W-67, 7c283f84 and e1938aa0). A workspace whose 3D camera is in use
+  (`Cameras::dim == Spatial`) is placed at load with its World: its items that are not pinned
+  stand at their 3D poses (elevation and orientation) with their slab's depth (`half_ext[2] =
+  depth / 2`), the placements that carry a 3D record — lights, models, splat clouds, terrain
+  effects — become rows at their poses with their pids (Content builds nothing for them), and then
+  `Stage::world_install` builds the World from the records (lighting, materials, each record with
+  its placement's content, each card's `3d.material`, the asset folder `<data>/assets`); the Stage
+  follows the rows, builds slabs, imports models off its thread, tiles terrain as a view looks and
+  hands colliders to Dynamics. Installed at load like the rest of a workspace (P-44), not at the
+  first showing: an install costs the Stage thread about a millisecond and its imports run on a
+  worker, while a deferred one would have to replay the records' changes made meanwhile. A saved
+  J-24 operation of the Program's (`Adder::save`, `record`) reaches the World first as one change
+  (`world_change`), worked out from what the Program keeps of each spatial workspace (each
+  placement's content, which carry a record, its materials): a material set or removed, the
+  lighting, a record replaced or cleared, a carrier's content, a card's `3d.material`; an added
+  or removed placement updates that index. **The setting `3d.material`** (`lince_scene::spatial::
+  MATERIAL_KEY`) names one of the workspace's materials as a `Value::Pid`; the scene refuses any
+  other value. **Showing one:** the Program's switch (`Spaces::show`: the panel, Overview, the
+  output's record at start, `--room`) takes a spatial canvas flat first — its 3D camera kept to be
+  saved, `Stage::set_flat` — then points the canvas at the workspace and, when it is spatial, shows
+  it in 3D over its World through the 3D camera it was last seen with, else its saved one
+  (`set_spatial`); a switch the Stage makes itself (a bound command, the swipe) to a spatial
+  workspace is followed the same way once Content hears `WorkspaceShown` (`Adder::entered`).
+  **Cameras:** the saved 3D camera is saved again like the flat one, when it moved (within the
+  rounding of a round trip through the World's camera): when the canvas leaves the workspace and
+  at the end of a run. **The room** (`fixtures::room`, `--room`): the development scene has a
+  spatial workspace "Room" — four compositions standing as slabs 40 units deep (the second in the
+  room's material), a lamp casting a shadow, a model (a tetrahedron glTF written to
+  `<data>/assets/<id>/source.gltf` by `lince-next fixtures`, which also adds the room to a scene
+  from before it), a hill and its lighting; `window --room` starts on it in 3D without the script
+  and holds for `--seconds`, recording its frames. Not yet: the Stage's own workspace commands and
+  the swipe on a canvas shown in 3D are refused by the Stage (`set_view_workspace` refuses a
+  spatial view: shell's), so in 3D the panel and Overview switch; a workspace's 3D mode toggled
+  by the user (nothing saves `dim` yet); the start workspace (the relation Area's) is always
+  flat; custom Castles do not carry their items' 3D records; formula effects draw flat and asset
+  textures are not decoded (the 3D workstream's). Checks: the records, carriers and slab material
+  of the room and every operation's change (unit); on the null Stage the room installed as at
+  start (4 slabs, the lamp at its row, the materials), its model landing from the asset folder,
+  shown in 3D (its hill's tiles built as the view looks), a saved lighting and a cleared record
+  changing the World, and the canvas flat again on Graph at Graph's camera.
+
+- **P-48 — The panel's `placed`: the shown workspace's Sands** (Elements' spec; EM71: "one card
+  per Sand in the open workspace, named '{kind} {n}'"). A Sand is an item of one of the store's
+  kinds (a composition, the Custom Castles library, the Organ). The Program keeps, on the Content
+  thread, every Sand it declared with its Stage workspace, in order (`store::Placing::sands`):
+  an addition joins the shown workspace's, a workspace's restored items join it when they are
+  declared at its first showing, a removal through the deletion dialog or the store leaves.
+  `placed` is the shown workspace's, each named by its kind's count ("Composition 2"), its size
+  its natural size, compositions holding text; it is set again after each of these and when the
+  canvas shows another workspace. Checks: the naming and filtering (unit).

@@ -6,7 +6,9 @@
 //! - **Scene:** two daily workspaces with 30 native items of 13 kinds, 8 inactive Areas and two
 //!   program windows; a graph workspace with one relation Area over the 1,000 Records, physics on.
 //!   The Area's cards are derived from its result, not saved (only a user's change to one would
-//!   be, keyed by the Area and the row). Written through the journal.
+//!   be, keyed by the Area and the row); a spatial room (P-47): four cards standing as slabs, one
+//!   in a material of the room's, a lamp casting a shadow, a model from the data directory's assets
+//!   and a hill. Written through the journal.
 //!
 //! Re-running keeps Records that are there and rebuilds nothing unless asked.
 
@@ -18,8 +20,8 @@ use std::time::{Duration, Instant};
 
 use lince_journal::{Journal, Options};
 use lince_scene::{
-    Area, Batch, Cameras, Content, FlatCamera, NewPlacement, NewWorkspace, Output, Pid, Placement, Reach, SceneOp, Shape, Summary,
-    Text, Value, WorldPos, Workspace, ZAt,
+    Area, Batch, Cameras, Content, Dim, FlatCamera, InstanceSpec, LightSpec, Lighting, MaterialSpec, NewPlacement, NewWorkspace, Output, Pid, Placement, Reach,
+    SceneOp, Shape, Spatial, Summary, TerrainEffectSpec, TerrainPreset, Text, Value, WorldPos, Workspace, ZAt,
 };
 use transport::{ClientMessage, ServerMessage};
 
@@ -333,11 +335,90 @@ fn scene(daily: &[(String, String)], seed: u64) -> (Vec<Batch>, usize) {
     batches.push(Batch {
         group: 0,
         ops: vec![
-            SceneOp::SetOutput { key: Text::from("nested-1"), output: Some(Box::new(Output { workspace: Some(daily_a), history: vec![] })) },
-            SceneOp::SetOutput { key: Text::from("nested-2"), output: Some(Box::new(Output { workspace: Some(graph_ws), history: vec![] })) },
+            // Keyed by the nested host's output names (P-45): a plain run starts on Daily.
+            SceneOp::SetOutput { key: Text::from("window0"), output: Some(Box::new(Output { workspace: Some(daily_a), history: vec![] })) },
+            SceneOp::SetOutput { key: Text::from("window1"), output: Some(Box::new(Output { workspace: Some(graph_ws), history: vec![] })) },
         ],
     });
-    (batches, placements)
+    let (_, room, n) = room(3);
+    batches.push(room);
+    (batches, placements + n)
+}
+
+/// The name of the spatial room's workspace.
+pub const ROOM: &str = "Room";
+/// The spatial room's model: an asset id of the data directory's asset folder.
+pub const ROOM_ASSET: &str = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
+
+/// The spatial room (P-47), at `order` among the workspaces: shown in 3D from above, four
+/// compositions standing on its floor as slabs 40 units deep (the second in the room's own
+/// material, through `3d.material`), a lamp casting a shadow, the model of [`ROOM_ASSET`], a hill,
+/// its lighting. Its workspace id, its batch, and how many placements it has.
+pub fn room(order: i32) -> (Pid, Batch, usize) {
+    let ws = Pid::generate();
+    let mut w = Workspace::new(ws, ROOM, order);
+    let eye = lince_world::camera::Camera::from_yaw_pitch(lince_world::math::DVec3::new(0.0, 1500.0, 1800.0), 0.0, -0.7, 1.05, 0.5, 16.0 / 9.0);
+    w.cameras = Cameras { dim: Dim::Spatial, spatial: lince_world::records::camera_record(&eye), ..Cameras::default() };
+    let mut ops = vec![SceneOp::AddWorkspace(Box::new(NewWorkspace { workspace: w, settings: Vec::new() }))];
+    let material = Pid::generate();
+    ops.push(SceneOp::SetMaterial(Box::new(MaterialSpec { colour: [0.8, 0.35, 0.2, 1.0], ..MaterialSpec::new(material, ws) })));
+    let body = crate::store::starter_composition();
+    for (n, x) in [-900.0, -300.0, 300.0, 900.0].into_iter().enumerate() {
+        let mut p = Placement::new(Pid::generate(), ws, Content::Native { kind: Text::from("composition") }, WorldPos::from_units([x, 0.0, 20.0]), [500.0, 450.0]);
+        p.depth = 40.0;
+        p.summary.title = Text::from(format!("Room card {}", n + 1).as_str());
+        let mut settings = vec![(Text::from(crate::store::COMPOSITION_BODY), Value::Text(Text::from(&*body)))];
+        if n == 1 {
+            settings.push((Text::from(lince_scene::spatial::MATERIAL_KEY), Value::Pid(material)));
+        }
+        ops.push(SceneOp::AddPlacement(Box::new(NewPlacement { placement: p, at: ZAt::Top, area: None, settings })));
+    }
+    let carry = |ops: &mut Vec<SceneOp>, content: Content, at: [f64; 3], size: [f32; 2], title: &str, record: Spatial| {
+        let mut p = Placement::new(Pid::generate(), ws, content, WorldPos::from_units(at), size);
+        p.summary.title = Text::from(title);
+        let pid = p.pid;
+        ops.push(SceneOp::AddPlacement(Box::new(NewPlacement { placement: p, at: ZAt::Top, area: None, settings: Vec::new() })));
+        ops.push(SceneOp::SetSpatial { pid, spatial: Some(Box::new(record)) });
+    };
+    carry(&mut ops, Content::Light, [100.0, 100.0, 300.0], [20.0, 20.0], "Lamp", Spatial::Light(LightSpec { shadow: Some(512), ..LightSpec::default() }));
+    carry(&mut ops, Content::Model { source: Text::from(ROOM_ASSET) }, [-500.0, 600.0, 0.0], [100.0, 100.0], "Model", Spatial::Instance(InstanceSpec { scale: 200.0, budget: None }));
+    let hill = TerrainEffectSpec { name: Text::from("hill"), enabled: true, preset: TerrainPreset::Hill, amplitude: 200.0, radii: [600.0, 600.0], rotation: 0.0, falloff: 3.0 };
+    carry(&mut ops, Content::Native { kind: Text::from(lince_scene::spatial::TERRAIN_KIND) }, [0.0, -1200.0, 0.0], [64.0, 64.0], "Hill", Spatial::Terrain(hill));
+    ops.push(SceneOp::SetLighting { workspace: ws, lighting: Some(Lighting::default()) });
+    (ws, Batch { group: 0, ops }, 7)
+}
+
+/// The room's model as a glTF: a tetrahedron, its buffer in a data URI.
+pub fn room_model() -> Vec<u8> {
+    let v: [[f32; 3]; 4] = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let mut bin = Vec::new();
+    for face in [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]] {
+        for i in face {
+            for c in v[i] {
+                bin.extend_from_slice(&c.to_le_bytes());
+            }
+        }
+    }
+    const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut enc = String::new();
+    for c in bin.chunks(3) {
+        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        for k in 0..4 {
+            enc.push(if k <= c.len() { B64[((n >> (18 - 6 * k)) & 63) as usize] as char } else { '=' });
+        }
+    }
+    let len = bin.len();
+    format!(
+        r#"{{"asset":{{"version":"2.0"}},"scene":0,"scenes":[{{"nodes":[0]}}],"nodes":[{{"mesh":0}}],"meshes":[{{"primitives":[{{"attributes":{{"POSITION":0}},"material":0}}]}}],"materials":[{{"pbrMetallicRoughness":{{"baseColorFactor":[0.3,0.5,0.8,1.0]}},"doubleSided":true}}],"accessors":[{{"bufferView":0,"componentType":5126,"count":12,"type":"VEC3","min":[0,0,0],"max":[1,1,1]}}],"bufferViews":[{{"buffer":0,"byteLength":{len}}}],"buffers":[{{"byteLength":{len},"uri":"data:application/octet-stream;base64,{enc}"}}]}}"#
+    )
+    .into_bytes()
+}
+
+/// Writes the room's model into the asset folder `assets` (`<id>/source.gltf`).
+pub fn write_room_model(assets: &Path) -> io::Result<()> {
+    let dir = assets.join(ROOM_ASSET);
+    std::fs::create_dir_all(&dir)?;
+    std::fs::write(dir.join("source.gltf"), room_model())
 }
 
 /// Fills the development data directory.
@@ -365,7 +446,20 @@ pub fn generate(backend: &Backend, scene_dir: &Path, opts: &FixtureOptions) -> i
         drop(sender);
         report.scene_written = true;
         report.placements = placements;
-        report.workspaces = 3;
+        report.workspaces = 4;
+    } else if !recovered.scene.workspaces.values().any(|w| &*w.name == ROOM) {
+        // A scene from before the room: the room is added after its workspaces (P-47).
+        let order = recovered.scene.workspaces.values().map(|w| w.order).max().unwrap_or(0) + 1;
+        let (_, batch, n) = room(order);
+        let mut sender = senders.pop().ok_or_else(|| io::Error::other("no journal sender"))?;
+        sender.push(batch);
+        sender.flush_blocking(Duration::from_secs(30)).map_err(|e| io::Error::other(format!("{e:?}")))?;
+        report.scene_written = true;
+        report.placements += n;
+        report.workspaces += 1;
+    }
+    if let Some(data) = scene_dir.parent() {
+        write_room_model(&crate::world3d::assets_dir(data))?;
     }
     let mut journal = journal;
     while let Some(event) = journal.poll_event() {
@@ -406,13 +500,15 @@ mod tests {
             }
         }
         s.check().expect("consistent");
-        assert_eq!(s.workspaces.len(), 3);
+        assert_eq!(s.workspaces.len(), 4, "two daily workspaces, the graph, the room");
         assert_eq!(s.placements.len(), placements);
-        let natives = s.placements.values().filter(|p| matches!(p.content, Content::Native { .. } | Content::Record { owner: None, .. })).count();
+        let room = s.workspaces.values().find(|w| &*w.name == ROOM).expect("the room").pid;
+        let natives = s.placements.values().filter(|p| p.workspace != room && matches!(p.content, Content::Native { .. } | Content::Record { owner: None, .. })).count();
         assert_eq!(natives, 30, "30 native items in the daily scene");
         let kinds: HashSet<String> = s
             .placements
             .values()
+            .filter(|p| p.workspace != room)
             .filter_map(|p| match &p.content {
                 Content::Native { kind } => Some(kind.to_string()),
                 Content::Record { owner: None, .. } => Some("record-card".into()),

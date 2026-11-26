@@ -907,6 +907,7 @@ fn validate(op: &SceneOp) -> Result<(), ApplyError> {
         }
         SceneOp::SetRoom(room) => validate_room(room),
         SceneOp::SetOutput { output, .. } => check(output.as_ref().is_none_or(|o| o.history.len() <= 16), "an output history holds at most 16"),
+        SceneOp::Setting { key, value, .. } if &**key == crate::spatial::MATERIAL_KEY => check(value.as_ref().is_none_or(|v| matches!(v, Value::Pid(_))), "a 3D material is named by its id"),
         SceneOp::Setting { value, .. } => check(value.as_ref().is_none_or(Value::is_finite), "a setting is not finite"),
         SceneOp::RemoveWorkspace(_)
         | SceneOp::RemovePlacement(_)
@@ -1152,5 +1153,17 @@ mod tests {
             }
         }
         assert!(applied > 5_000, "only {applied} ops applied");
+    }
+
+    /// A placement names the material its slab shows by the material's id, nothing else (P-47).
+    #[test]
+    fn a_3d_material_is_named_by_its_id() {
+        let mut s = Scene::new();
+        let p = Pid::generate();
+        let set = |value: Option<Value>| SceneOp::Setting { pid: p, key: crate::spatial::MATERIAL_KEY.into(), value };
+        assert!(s.apply(&set(Some(Value::Pid(Pid::generate())))).is_ok());
+        assert_eq!(s.apply(&set(Some(Value::Text("red".into())))), Err(ApplyError::Invalid("a 3D material is named by its id")));
+        assert!(s.apply(&set(None)).is_ok(), "cleared");
+        assert!(s.apply(&SceneOp::Setting { pid: p, key: "other".into(), value: Some(Value::Text("red".into())) }).is_ok(), "another setting takes any value");
     }
 }

@@ -557,6 +557,9 @@ struct Started {
     /// The other saved workspaces the Stage holds (P-44): their items, for Content to declare when
     /// each is first shown.
     spaces: Vec<crate::spaces::Placed>,
+    /// Each output's name (its record's key) and the Stage workspace its canvas shows at start
+    /// (P-45), by the Stage's output number.
+    outputs: Vec<(lince_scene::Text, Option<u8>)>,
 }
 
 /// The pictures of `--images`: a grid of 10 columns below the terminal and the editor, each
@@ -722,7 +725,8 @@ struct StageSetup {
     sink: Option<crate::adding::SharedSink>,
     compositor: bool,
     xwayland: bool,
-    places: programs::Places,
+    /// The shown workspace's saved Program placements (P-45; the others' are in their loads).
+    saved_places: Vec<programs::SavedPlace>,
     /// The kept file grants' store and the requesters that may keep one (P-39).
     keeping: crate::grants::Keeping,
     /// The workspace's saved groups: each group's scene id and its placements (DS-50).
@@ -740,8 +744,17 @@ struct StageSetup {
     /// Save the cameras that moved when the run ends (not in a measured run: its workloads start
     /// from the saved camera).
     save_cameras: bool,
+    /// The outputs' saved records, when each output starts on its saved workspace (P-45: not in a
+    /// run of the workloads, which start on the relation Area's).
+    outputs: Option<std::collections::BTreeMap<lince_scene::Text, lince_scene::Output>>,
+    /// The workspace a run names to start on (`--room`: the spatial room, P-47), shown on the first
+    /// output's canvas before the first frame.
+    start: Option<Pid>,
     started_tx: mpsc::Sender<Started>,
 }
+
+/// The size a new program window without a saved placement is configured to, logical px (P-19).
+const NEW_WINDOW: [f32; 2] = [900.0, 600.0];
 
 /// The Stage thread's body: the workspace, the camera, the relation Area and its saved members,
 /// the echo card, the journal's sink, the Compositor when asked for; then the loop until stopped.
@@ -799,31 +812,37 @@ fn run_stage<H: lince_stage::host::Host>(mut stage: Stage<H>, grants: lince_wire
     if let Some(sink) = &s.sink {
         stage.set_batch_sink(Box::new(sink.clone()));
     }
-    let programs = if s.compositor { Some(programs::Programs::new(&stage, ws, s.places, s.xwayland)?) } else { None };
+    // Where new windows go (P-45): each workspace's saved Program placements (the others' as they
+    // are placed), else the shown view.
+    let mut places = programs::Places::new(NEW_WINDOW);
+    places.set_saved(ws, s.saved_places);
+    let programs = if s.compositor { Some(programs::Programs::new(&stage, ws, places, s.xwayland)?) } else { None };
     let socket = programs.as_ref().and_then(programs::Programs::socket);
     let x_display = programs.as_ref().and_then(programs::Programs::x_display);
     // Filled with the engine's file grants once the Cell opens (a grant dragged onto a program).
     let file_grants = programs.as_ref().map(programs::Programs::file_grants);
     let window_list = programs.as_ref().map(programs::Programs::window_list);
     let output = stage.output_descs().first().map_or(([1_600, 900], 1.0), |o| ([o.width, o.height], o.scale));
-    // The other saved workspaces (P-44): each a Stage workspace from the start, so a switch shows
-    // it at once; the ones in the trash held until restored. Then the user's order.
-    let spaces: Vec<crate::spaces::Placed> = s.others.iter().take(crate::spaces::MAX_PLACED - 1).map(|l| crate::spaces::place(&mut stage, l)).collect();
     // The Program's extension: the Compositor when it runs, and what is added at runtime (P-36).
     let (mut ext, adder) = crate::adding::Ext::new(programs, ws, s.workspace, s.sink).map_err(|e| format!("the additions' wake-up: {e}"))?;
     ext.spaces_mut().placed(s.workspace, ws, s.cameras);
-    for (p, l) in spaces.iter().zip(&s.others) {
-        ext.spaces_mut().placed(p.pid, p.stage, l.cameras);
+    // The other saved workspaces (P-44): each a Stage workspace from the start, so a switch shows
+    // it at once; the ones in the trash held until restored. Then the user's order.
+    let spaces = ext.place_saved(&mut stage, s.others, s.held, &s.order);
+    // Each output's canvas shows its saved workspace (P-45), before the first frame; a run that
+    // names its workspace shows that one (P-47).
+    let mut outputs = ext.show_saved_outputs(&mut stage, s.outputs.as_ref());
+    if let Some(pid) = s.start
+        && ext.spaces_mut().show(&mut stage, pid, None)
+        && let Some(first) = outputs.first_mut()
+    {
+        first.1 = stage.shown_workspace(0);
     }
-    for l in s.held.into_iter().chain(s.others.into_iter().skip(crate::spaces::MAX_PLACED - 1)) {
-        ext.spaces_mut().hold(l);
-    }
-    ext.spaces_mut().set_order(&mut stage, &s.order);
     let save_cameras = s.save_cameras;
     // File gestures (DS-42) minted on a thread of their own once the Cell is open.
     let minter = crate::grants::Grants::spawn(adder.clone(), Box::new(|| {}), Some(s.keeping)).map_err(|e| format!("the file grants' thread: {e}"))?;
     ext.set_grants(minter.clone());
-    let _ = s.started_tx.send(Started { grants, area_item: area, area_row, echo_item: echo, echo_row, socket, x_display, output, elements, canvas: ws, terminal_item, editor_item, image_items, adder, restored, file_grants, minter, window_list, spaces });
+    let _ = s.started_tx.send(Started { grants, area_item: area, area_row, echo_item: echo, echo_row, socket, x_display, output, elements, canvas: ws, terminal_item, editor_item, image_items, adder, restored, file_grants, minter, window_list, spaces, outputs });
     let report = stage.run_with(&mut ext);
     if save_cameras {
         ext.save_cameras(&stage);
@@ -845,10 +864,20 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     // The saved scene, at once: the window shows it before the Cell answers (`05h` §5).
     let (journal, recovered, mut senders) = Journal::open(&config.scene_dir(), Options::default())?;
     let mut scene = recovered.scene;
+    // The trash's retention (P-45): what was in the trash longer goes before anything is placed;
+    // its operations are the journal's first batch.
+    let mut purged = crate::trash::purge_expired(&mut scene, start_unix_ms as i64);
+    for name in &purged.names {
+        eprintln!("lince-next: “{name}” was in the trash longer than its retention: purged");
+    }
+    for why in &purged.failed {
+        eprintln!("lince-next: a workspace stays in the trash: {why}");
+    }
+    let purge_ops = std::mem::take(&mut purged.ops);
     let rel = crate::e2e::relation(&scene)?;
     let def = crate::e2e::relation_def(&scene, &rel)?;
-    let places = programs::Places { saved: programs::saved_places(&scene, rel.area), next: [rel.camera[0], rel.camera[1]], size: [900.0, 600.0], gap: 40.0 };
     let workspace = scene.placements.get(&rel.area).map_or(Pid::NIL, |p| p.workspace);
+    let saved_places = programs::saved_places(&scene, workspace);
     // The default elements (P-31): seeded into the workspace once, then restored like any saved
     // placement.
     let seeded = crate::elements::seed(&scene, workspace);
@@ -865,9 +894,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         }
     }
     // The other workspaces as the Stage places them: those in the trash held until restored.
-    let trashed = |pid: Pid| scene.settings.contains_key(&(pid, lince_scene::Text::from(crate::workspace::TRASHED)));
-    let (held, others): (Vec<crate::spaces::Load>, Vec<crate::spaces::Load>) = scene.workspaces_in_order().into_iter().filter(|w| w.pid != workspace).map(|w| crate::spaces::Load::of(&scene, w.pid, Pid::NIL)).partition(|l| trashed(l.pid));
-    let order: Vec<Pid> = scene.workspaces_in_order().into_iter().map(|w| w.pid).filter(|&p| !trashed(p)).collect();
+    let (others, held, order) = crate::spaces::loads(&scene, workspace, &crate::world3d::assets_dir(&config.data_dir));
     let shown_cameras = scene.workspaces.get(&workspace).map(|w| w.cameras).unwrap_or_default();
     let elements = crate::elements::saved(&scene, workspace);
     let elements_saved: Vec<crate::elements::Saved> = elements.clone();
@@ -901,8 +928,11 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let interner = Arc::new(Mutex::new(Interner::default()));
     let pushed = Arc::new(AtomicU64::new(0));
     let sink = senders.pop().map(|mut tx| {
-        // The seed goes first, through the Stage's own queue: the journal has the elements before
-        // any change the Stage saves to them.
+        // The purge, then the seed, through the Stage's own queue: the journal has the elements
+        // before any change the Stage saves to them.
+        if !purge_ops.is_empty() {
+            tx.push(Batch { group: 0, ops: purge_ops });
+        }
         let mut seeds = seeded.clone().unwrap_or_default();
         seeds.extend(seeded_others.iter().cloned());
         if !seeds.is_empty() {
@@ -944,6 +974,15 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let nested = NestedOptions { outputs: 1, fullscreen: opts.fullscreen, size: (opts.width, opts.height), ..NestedOptions::default() };
     let compositor = opts.compositor || opts.xwayland || !opts.programs.is_empty();
     let xwayland = opts.xwayland;
+    // Each output starts on its saved workspace and keeps its record (P-45), except in a run of
+    // the workloads (scripted or recorded), which name theirs: the relation Area's.
+    let restore_outputs = opts.record.is_none() && !opts.script;
+    let saved_outputs = scene.outputs.clone();
+    // `--room` names the fixture's spatial room (P-47).
+    let start = match opts.room {
+        true => Some(scene.workspaces.values().find(|w| &*w.name == crate::fixtures::ROOM && crate::world3d::is_spatial(&scene, w.pid)).map(|w| w.pid).ok_or_else(|| io::Error::other("no spatial Room in the saved scene: run `lince-next fixtures` first"))?),
+        false => None,
+    };
     let (started_tx, started_rx) = mpsc::channel();
     let setup = StageSetup {
         centre,
@@ -960,7 +999,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         sink,
         compositor,
         xwayland,
-        places,
+        saved_places,
         // Kept grants come back for the placements pinned in the scene the program starts from.
         keeping: crate::grants::Keeping { store: crate::grants::KeptStore::new(&config.data_dir), pinned: scene.placements.values().filter(|p| p.pin.is_some()).map(|p| p.pid).collect() },
         groups: crate::adding::saved_groups(&scene, workspace),
@@ -971,6 +1010,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         held,
         order,
         save_cameras: opts.record.is_none(),
+        outputs: restore_outputs.then(|| scene.outputs.clone()),
+        start,
         started_tx,
     };
     let back_to_back = opts.back_to_back.then_some((opts.width, opts.height));
@@ -1023,6 +1064,11 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let restored_ids = started.restored.clone();
     let window_list = started.window_list.clone();
     let other_spaces = started.spaces;
+    // The relation Area's workspace is shown at start unless the first output's record named
+    // another (P-45): then its items wait for its first showing like any other workspace's.
+    let start_outputs = started.outputs.clone();
+    let first_shown = start_outputs.first().and_then(|(_, w)| *w).unwrap_or(canvas);
+    let start_shown = first_shown == canvas;
     let castles_dir = config.data_dir.clone();
     // A terminal's program sees the Stage's compositor, so that windows it opens open inside Lince;
     // its threads are normal (`05n` §7).
@@ -1039,9 +1085,20 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         c.w.mono_face = MONO_FACE;
         let catalogue: Vec<(&str, u32)> = fields::FIELDS.iter().map(|(id, name)| (*name, *id)).collect();
         c.w.schema = FieldCatalogue::new(&catalogue);
-        let workspace_tools = crate::elements::declare(&mut c.w, &placed_elements, canvas);
+        // The relation Area's workspace: declared now when it is shown, else at its first showing
+        // (P-44, P-45), its Area through a declaration that waits.
+        let workspace_tools = crate::elements::declare(&mut c.w, if start_shown { &placed_elements } else { &[] }, canvas);
         let model = workspace_tools.model();
-        let tools = crate::tools::install_relation(&mut c, &def, area_item.map(|i| (i, area_title.as_str())), &[]);
+        let tools = if start_shown {
+            crate::tools::install_relation(&mut c, &def, area_item.map(|i| (i, area_title.as_str())), &[])
+        } else {
+            let tools = lince_components::Tools::install(&mut c.w);
+            if let Some(item) = area_item {
+                let (t, d, title) = (tools.clone(), def.clone(), area_title.clone());
+                crate::spaces::later(&mut c.w, canvas, Box::new(move |w: &mut lince_content::world::World| t.declare(w, item, &title, lince_components::Kind::ProteinArea(d))));
+            }
+            tools
+        };
         // A terminal session made by Content starts its program through the Backend's terminal
         // module, on this thread's call; `start` returns at once (P-33).
         tools.sessions.set_on_open(Box::new(move |_key, def, io| {
@@ -1050,7 +1107,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         }));
         // What the user adds at runtime (P-36): the store's kinds, the Organ's components, custom
         // Castles (P-37); declared with the tools from the World; the earlier additions restored.
-        c.w.set_ext(std::rc::Rc::new(crate::store::Placing { tools: tools.clone(), workspace: workspace_tools.clone(), canvas: std::cell::Cell::new(canvas), adder: Some(adder.clone()), view: 0 }));
+        c.w.set_ext(std::rc::Rc::new(crate::store::Placing { tools: tools.clone(), workspace: workspace_tools.clone(), canvas: std::cell::Cell::new(first_shown), adder: Some(adder.clone()), view: 0, sands: Default::default() }));
         c.w.set(model.store, crate::store::catalogue());
         // The program windows and their titles (the edit panel's selection, the deletion dialog):
         // set whenever the glue's list changes, through this thread's poster.
@@ -1065,10 +1122,15 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
                 });
             }));
         }
-        for (n, id) in restored_items.iter().zip(&restored_ids) {
-            if let Some(item) = *id {
-                crate::store::declare(&mut c.w, item, n);
+        if start_shown {
+            for (n, id) in restored_items.iter().zip(&restored_ids) {
+                if let Some(item) = *id {
+                    crate::store::declare(&mut c.w, item, n);
+                }
             }
+        } else {
+            let restored = restored_items.iter().cloned().zip(restored_ids.iter().copied()).collect();
+            crate::spaces::hold(&mut c.w, crate::spaces::Placed { pid: workspace, stage: canvas, elements: placed_elements.clone(), restored, world: None });
         }
         crate::store::organ_drain(&mut c.w, tools.organ.clone());
         if let Some(reader) = castle_reader {
@@ -1108,6 +1170,10 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
             feed.placed(p.pid, p.stage, p.items());
             crate::spaces::hold(&mut c.w, p);
         }
+        // The outputs' records (P-45), and the workspace the first output shows.
+        feed.save_outputs = restore_outputs;
+        feed.outputs = start_outputs.iter().map(|(key, _)| crate::workspace::OutputRec { key: key.clone(), saved: saved_outputs.get(key).cloned().unwrap_or_default() }).collect();
+        feed.show(first_shown);
         let rest = crate::workspace::install(&mut c.w, &workspace_tools, feed, adder.clone());
         // What the workspace tools hand back (a confirmed removal) is carried out at the end of
         // each turn; a removed terminal's session ends with it.
@@ -1166,7 +1232,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         ctl.flush();
         answer.recv_timeout(Duration::from_secs(1)).ok()
     };
-    let corner = started.elements.iter().find(|e| e.kind == lince_tools_workspace::Kind::CornerMark).map(|e| e.item);
+    // (The relation Area's workspace's: looked for only when it is shown at start, P-45.)
+    let corner = started.elements.iter().find(|e| e.kind == lince_tools_workspace::Kind::CornerMark).map(|e| e.item).filter(|_| start_shown);
     let (mut first_frame_ms, mut scene_shown_ms, mut elements_live_ms) = (None, None, None);
     let deadline = Instant::now() + Duration::from_secs(20);
     while (scene_shown_ms.is_none() || (corner.is_some() && elements_live_ms.is_none())) && Instant::now() < deadline {
@@ -1175,7 +1242,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
             && p.frames > 0
         {
             first_frame_ms.get_or_insert_with(&since);
-            if started.area_row.is_none_or(|r| p.visible.iter().any(|(row, _)| *row == r)) {
+            if started.area_row.filter(|_| start_shown).is_none_or(|r| p.visible.iter().any(|(row, _)| *row == r)) {
                 scene_shown_ms = Some(since());
             }
         }
@@ -1239,7 +1306,9 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     // first); then built, with their text (`05h` §5).
     let not_cards: Vec<u32> = [area_item, echo_item].into_iter().flatten().collect();
     let own_rows: Vec<u32> = [started.area_row, started.echo_row].into_iter().flatten().collect();
-    let deadline = Instant::now() + Duration::from_secs(120);
+    // None of it to wait for when another workspace is shown at start (P-45).
+    let wait = |s: u64| if start_shown { Duration::from_secs(s) } else { Duration::ZERO };
+    let deadline = Instant::now() + wait(120);
     while link.stats.snapshots.load(Ordering::Relaxed) == 0 && Instant::now() < deadline {
         thread::sleep(Duration::from_millis(5));
     }
@@ -1250,7 +1319,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     // text to them.
     let mut glyphs_base = None;
     let mut recentred = None;
-    let deadline = Instant::now() + Duration::from_secs(60);
+    let deadline = Instant::now() + wait(60);
     while Instant::now() < deadline {
         if let Some(p) = probe(&mut ctl) {
             let cards: Vec<lince_wire::Lod> = p.visible.iter().filter(|(row, _)| !own_rows.contains(row)).map(|(_, l)| *l).collect();
@@ -1779,6 +1848,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let record = serde_json::json!({
         "cards": cards_found,
         "saved_members": saved_members,
+        // Workspaces purged from the trash at start (P-45).
+        "trash_purged": purged.names.len(),
         "edges_drawn": edges,
         // Start-up (`05h` §5), in ms after the process started: the window does not wait for
         // the Cell; the cards show once Dynamics has settled them.

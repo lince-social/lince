@@ -26,6 +26,11 @@
 use crate::model::Text;
 use crate::pid::Pid;
 
+/// The setting by which a placement names the material its slab shows in 3D: one of its
+/// workspace's materials, as a [`crate::Value::Pid`] (agreed with the 3D workstream; P-47). Any
+/// other value is refused.
+pub const MATERIAL_KEY: &str = "3d.material";
+
 /// The most materials a workspace keeps.
 pub const MAX_MATERIALS: usize = 64;
 /// The most materials of a workspace with an asset texture (each at most 1,024 px).

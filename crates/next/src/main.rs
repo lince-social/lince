@@ -48,13 +48,16 @@ mod folders;
 mod grants;
 mod headless;
 mod mirror;
+mod overview;
 mod priority;
 mod programs;
 mod spaces;
 mod store;
 mod tools;
+mod trash;
 mod window;
 mod workspace;
+mod world3d;
 
 use std::os::unix::process::CommandExt;
 use std::process::ExitCode;

@@ -71,36 +71,74 @@ impl WindowList {
 /// A saved Program placement: app id, centre, size, persistent id.
 pub type SavedPlace = (String, [f64; 2], [f32; 2], lince_scene::Pid);
 
-/// Where new windows go: the shown workspace's saved Program placements, then places in a row
-/// from `next`.
+/// How far each further window opened at the same view centre moves down and to the right, units
+/// (P-45).
+const CASCADE_STEP: f64 = 32.0;
+/// Windows cascaded from one view centre; the next one starts from the centre again.
+const CASCADE_MAX: u32 = 8;
+
+/// Where new windows go (P-19, P-45): a saved Program placement of the shown workspace with the
+/// window's app id (once), else the centre of the shown view — while the view stays there, each
+/// further window a step down and to the right of the one before.
 #[derive(Debug, Clone)]
 pub struct Places {
-    pub saved: Vec<SavedPlace>,
-    pub next: [f64; 2],
-    pub size: [f32; 2],
-    pub gap: f64,
+    /// Each Stage workspace's saved Program placements not taken yet.
+    saved: HashMap<u8, Vec<SavedPlace>>,
+    /// The size a window without a saved placement is configured to, logical px.
+    size: [f32; 2],
+    /// The view centre the last windows went to, its Stage workspace, and the last one's step.
+    cascade: Option<(u8, [f64; 2], u32)>,
 }
 
 impl Places {
-    /// The place of a new window of `app_id`: its saved placement once (with its persistent id),
-    /// else the next free one.
-    pub fn take(&mut self, app_id: Option<&str>) -> Place {
-        if let Some(i) = app_id.and_then(|a| self.saved.iter().position(|(id, ..)| id == a)) {
-            let (_, pos, size, pid) = self.saved.remove(i);
-            return (pos, size, Some(pid));
+    /// No saved placements yet; a window without one is configured to `size`.
+    pub fn new(size: [f32; 2]) -> Places {
+        Places { saved: HashMap::new(), size, cascade: None }
+    }
+
+    /// The saved Program placements of Stage workspace `ws` (when it is placed).
+    pub fn set_saved(&mut self, ws: u8, saved: Vec<SavedPlace>) {
+        if saved.is_empty() {
+            self.saved.remove(&ws);
+        } else {
+            self.saved.insert(ws, saved);
         }
-        let pos = self.next;
-        self.next[0] += f64::from(self.size[0]) + self.gap;
-        (pos, self.size, None)
+    }
+
+    /// The saved placement of a new window of `app_id` in Stage workspace `ws`: taken once.
+    pub fn take_saved(&mut self, ws: u8, app_id: Option<&str>) -> Option<SavedPlace> {
+        let app_id = app_id?;
+        let list = self.saved.get_mut(&ws)?;
+        let i = list.iter().position(|(id, ..)| id == app_id)?;
+        Some(list.remove(i))
+    }
+
+    /// A saved placement taken and not used (its window closed first, or mapped elsewhere).
+    pub fn give_back(&mut self, ws: u8, place: SavedPlace) {
+        self.saved.entry(ws).or_default().push(place);
+    }
+
+    /// The size a window without a saved placement is configured to.
+    pub fn size(&self) -> [f32; 2] {
+        self.size
+    }
+
+    /// The centre of a new window without a saved placement, in Stage workspace `ws` whose view
+    /// is centred at `centre`: there, or a step on from the last window put there while the view
+    /// stayed within a step of it.
+    pub fn at_view(&mut self, ws: u8, centre: [f64; 2]) -> [f64; 2] {
+        let (base, n) = match self.cascade {
+            Some((w, c, n)) if w == ws && (c[0] - centre[0]).abs() < CASCADE_STEP && (c[1] - centre[1]).abs() < CASCADE_STEP && n + 1 < CASCADE_MAX => (c, n + 1),
+            _ => (centre, 0),
+        };
+        self.cascade = Some((ws, base, n));
+        let d = f64::from(n) * CASCADE_STEP;
+        [base[0] + d, base[1] + d]
     }
 }
 
-/// A window's place: centre, size, and the saved placement's persistent id when it has one.
-pub type Place = ([f64; 2], [f32; 2], Option<lince_scene::Pid>);
-
-/// The saved Program placements of the workspace `beside` is in.
-pub fn saved_places(scene: &lince_scene::Scene, beside: lince_scene::Pid) -> Vec<SavedPlace> {
-    let Some(ws) = scene.placements.get(&beside).map(|p| p.workspace) else { return Vec::new() };
+/// The saved Program placements of workspace `ws`.
+pub fn saved_places(scene: &lince_scene::Scene, ws: lince_scene::Pid) -> Vec<SavedPlace> {
     scene
         .placements
         .values()
@@ -263,7 +301,15 @@ impl ProgramStats {
 struct Window {
     /// The Stage's window, while mapped.
     stage: Option<u32>,
-    place: Place,
+    /// The size it is configured to while not fullscreen.
+    size: [f32; 2],
+    /// The saved placement it took at its first configure, with that placement's Stage workspace,
+    /// until it first maps.
+    saved: Option<(u8, SavedPlace)>,
+    /// Where it went when it first mapped (later maps keep it), and the saved placement's id when
+    /// it went to one.
+    centre: Option<[f64; 2]>,
+    pid: Option<lince_scene::Pid>,
     /// The visible frame inside the root surface (without client-side shadows).
     geometry: Option<comp::Rect>,
     /// Every visible surface, as the Compositor last reported.
@@ -582,6 +628,12 @@ impl Programs {
         Ok(Programs { comp: c, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), by_stage: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, fullscreen_first: HashSet::new(), canvas_offer: None, file_grants: FileGrantsSlot::default(), drop_on: None, dropped: Vec::new(), titles: HashMap::new(), window_list: WindowList::default(), stats })
     }
 
+    /// The saved Program placements of a Stage workspace placed after the start (back from the
+    /// trash).
+    pub fn set_saved_places(&mut self, ws: u8, saved: Vec<SavedPlace>) {
+        self.places.set_saved(ws, saved);
+    }
+
     /// The X display programs use (`DISPLAY=:N`), when Xwayland was started.
     pub fn x_display(&self) -> Option<u32> {
         self.stats.x_display
@@ -819,7 +871,7 @@ impl Programs {
             return;
         };
         w.fullscreen = if on { output } else { None };
-        let size = w.fullscreen.unwrap_or([w.place.1[0].round() as i32, w.place.1[1].round() as i32]);
+        let size = w.fullscreen.unwrap_or([w.size[0].round() as i32, w.size[1].round() as i32]);
         // The bounds are the output's usable area, as other compositors give: programs size their
         // windows within it (mpv sized its window to nothing from bounds of 0 × 0).
         let cfg = comp::ToplevelConfigure { size: Some(size), states: comp::ToplevelStates { activated: true, fullscreen: w.fullscreen.is_some(), ..Default::default() }, bounds: self.outputs.first().and_then(|o| self.comp.usable_area(*o)).map(|r| [r.w, r.h]), ..Default::default() };
@@ -899,34 +951,52 @@ impl Programs {
                 }
             }
             Event::ToplevelNeedsConfigure { surface, app_id, .. } => {
-                let place = match self.windows.get(&surface) {
-                    Some(w) => w.place,
-                    None => {
-                        self.stats.toplevels += 1;
-                        self.places.take(app_id.as_deref())
-                    }
-                };
+                if !self.windows.contains_key(&surface) {
+                    self.stats.toplevels += 1;
+                    // The shown workspace's saved placement of its app id, once (P-45).
+                    let ws = stage.shown_workspace(0).unwrap_or(self.workspace);
+                    let saved = self.places.take_saved(ws, app_id.as_deref()).map(|p| (ws, p));
+                    let size = saved.as_ref().map_or(self.places.size(), |(_, p)| p.2);
+                    self.windows.insert(surface, Window { stage: None, size, saved, centre: None, pid: None, geometry: None, entries: Vec::new(), fullscreen: None, constrained: None });
+                }
                 let first = self.fullscreen_first.remove(&surface).then(|| {
                     stage.output_descs().first().map(|o| {
                         let s = o.scale.max(1e-3);
                         [(o.width as f32 / s).round() as i32, (o.height as f32 / s).round() as i32]
                     })
                 });
-                let fullscreen = self.windows.get(&surface).and_then(|w| w.fullscreen).or(first.flatten());
-                let size = fullscreen.unwrap_or([place.1[0].round() as i32, place.1[1].round() as i32]);
                 self.comp.set_surface_outputs(surface, &self.outputs);
-                let cfg = comp::ToplevelConfigure { size: Some(size), states: comp::ToplevelStates { activated: true, fullscreen: fullscreen.is_some(), ..Default::default() }, bounds: self.outputs.first().and_then(|o| self.comp.usable_area(*o)).map(|r| [r.w, r.h]), ..Default::default() };
+                let bounds = self.outputs.first().and_then(|o| self.comp.usable_area(*o)).map(|r| [r.w, r.h]);
+                let Some(w) = self.windows.get_mut(&surface) else { return };
+                w.fullscreen = w.fullscreen.or(first.flatten());
+                let size = w.fullscreen.unwrap_or([w.size[0].round() as i32, w.size[1].round() as i32]);
+                let cfg = comp::ToplevelConfigure { size: Some(size), states: comp::ToplevelStates { activated: true, fullscreen: w.fullscreen.is_some(), ..Default::default() }, bounds, ..Default::default() };
                 let _ = self.comp.configure_toplevel(surface, &cfg);
-                self.windows.entry(surface).or_insert(Window { stage: None, place, geometry: None, entries: Vec::new(), fullscreen, constrained: None });
             }
             Event::Mapped { surface, role: comp::Role::Toplevel } => {
                 let entries = self.comp.window_tree(surface);
+                // Into the workspace the canvas shows now (P-44): at its saved placement there if
+                // it took one, else at the shown view (P-45); a later map keeps its first place.
+                let ws = stage.shown_workspace(0).unwrap_or(self.workspace);
+                let view_centre = stage.canvas_view(0).and_then(|v| stage.view_camera(v)).map_or([0.0, 0.0], |(c, _)| c);
                 if let Some(w) = self.windows.get_mut(&surface) {
                     w.entries = entries;
                     let (size, tree) = window_tree(&w.entries, w.geometry);
-                    let centre = w.place.0;
-                    // Into the workspace the canvas shows now (P-44).
-                    w.stage = stage.map_window(stage.shown_workspace(0).unwrap_or(self.workspace), Pose::flat(centre[0], centre[1]), size, &tree);
+                    let centre = match (w.centre, w.saved.take()) {
+                        (Some(c), _) => c,
+                        (None, Some((at, p))) if at == ws => {
+                            w.pid = Some(p.3);
+                            p.1
+                        }
+                        (None, saved) => {
+                            if let Some((at, p)) = saved {
+                                self.places.give_back(at, p);
+                            }
+                            self.places.at_view(ws, view_centre)
+                        }
+                    };
+                    w.centre = Some(centre);
+                    w.stage = stage.map_window(ws, Pose::flat(centre[0], centre[1]), size, &tree);
                     self.stats.mapped += u64::from(w.stage.is_some());
                     if let Some(id) = w.stage {
                         self.by_stage.insert(id, surface);
@@ -939,7 +1009,7 @@ impl Programs {
                         }
                     }
                     // A saved place: the user's changes to the window are saved to it (J-21).
-                    if let (Some(id), Some(pid)) = (w.stage, w.place.2) {
+                    if let (Some(id), Some(pid)) = (w.stage, w.pid) {
                         stage.set_window_pid(id, pid);
                     }
                 }
@@ -959,7 +1029,12 @@ impl Programs {
                 self.publish_windows();
             }
             Event::ToplevelDestroyed { surface } => {
-                if let Some(w) = self.windows.remove(&surface)
+                let gone = self.windows.remove(&surface);
+                // A saved placement taken by a window that never mapped is there for the next.
+                if let Some((at, p)) = gone.as_ref().and_then(|w| w.saved.clone()) {
+                    self.places.give_back(at, p);
+                }
+                if let Some(w) = gone
                     && let Some(id) = w.stage
                 {
                     if w.constrained.is_some() {
@@ -1293,13 +1368,31 @@ impl<H: Host> StageExtension<H> for Programs {
 mod tests {
     use super::*;
 
+    /// A window takes its workspace's saved placement of its app id once (P-19); else it goes to
+    /// the shown view's centre, each further one there a step on while the view stays (P-45).
     #[test]
-    fn windows_take_their_saved_place_then_the_next_free_one() {
+    fn windows_take_their_workspaces_saved_place_else_the_shown_view() {
         let pid = lince_scene::Pid::generate();
-        let mut p = Places { saved: vec![("vkcube".into(), [2_900.0, 2_100.0], [500.0, 500.0], pid)], next: [0.0, 0.0], size: [900.0, 600.0], gap: 40.0 };
-        assert_eq!(p.take(Some("vkcube")), ([2_900.0, 2_100.0], [500.0, 500.0], Some(pid)));
-        assert_eq!(p.take(Some("vkcube")), ([0.0, 0.0], [900.0, 600.0], None), "a saved place is used once");
-        assert_eq!(p.take(None), ([940.0, 0.0], [900.0, 600.0], None));
+        let mut p = Places::new([900.0, 600.0]);
+        p.set_saved(2, vec![("vkcube".into(), [2_900.0, 2_100.0], [500.0, 500.0], pid)]);
+        assert_eq!(p.take_saved(1, Some("vkcube")), None, "another workspace's");
+        let taken = p.take_saved(2, Some("vkcube")).expect("its saved place");
+        assert_eq!((taken.1, taken.2, taken.3), ([2_900.0, 2_100.0], [500.0, 500.0], pid));
+        assert_eq!(p.take_saved(2, Some("vkcube")), None, "used once");
+        p.give_back(2, taken);
+        assert!(p.take_saved(2, Some("vkcube")).is_some(), "given back by a window that never mapped");
+        assert_eq!(p.take_saved(2, None), None, "a window without an app id has none");
+        assert_eq!(p.size(), [900.0, 600.0]);
+        // The view's centre, then a step on for each window while the view stays within a step.
+        assert_eq!(p.at_view(0, [100.0, 50.0]), [100.0, 50.0]);
+        assert_eq!(p.at_view(0, [100.0, 50.0]), [132.0, 82.0]);
+        assert_eq!(p.at_view(0, [110.0, 40.0]), [164.0, 114.0], "the view barely moved");
+        assert_eq!(p.at_view(1, [110.0, 40.0]), [110.0, 40.0], "another workspace starts at its view");
+        assert_eq!(p.at_view(1, [900.0, 40.0]), [900.0, 40.0], "the view moved on");
+        for _ in 1..CASCADE_MAX {
+            p.at_view(1, [900.0, 40.0]);
+        }
+        assert_eq!(p.at_view(1, [900.0, 40.0]), [900.0, 40.0], "after eight, from the centre again");
     }
 
     #[test]
@@ -1421,6 +1514,16 @@ mod tests {
             source_events: Vec<String>,
             /// What its drag source sends when asked (default: a line of text).
             send_bytes: Option<Vec<u8>>,
+            /// The sizes its toplevels were configured to, in order.
+            sizes: Vec<(i32, i32)>,
+        }
+
+        impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Program {
+            fn event(p: &mut Self, _: &xdg_toplevel::XdgToplevel, event: xdg_toplevel::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+                if let xdg_toplevel::Event::Configure { width, height, .. } = event {
+                    p.sizes.push((width, height));
+                }
+            }
         }
 
         impl Dispatch<wl_registry::WlRegistry, ()> for Program {
@@ -1482,7 +1585,6 @@ mod tests {
         delegate_noop!(Program: ignore wl_buffer::WlBuffer);
         delegate_noop!(Program: ignore wl_surface::WlSurface);
         delegate_noop!(Program: ignore wl_seat::WlSeat);
-        delegate_noop!(Program: ignore xdg_toplevel::XdgToplevel);
         delegate_noop!(Program: ignore wl_region::WlRegion);
         delegate_noop!(Program: ignore zwp_relative_pointer_manager_v1::ZwpRelativePointerManagerV1);
         delegate_noop!(Program: ignore zwp_pointer_constraints_v1::ZwpPointerConstraintsV1);
@@ -1547,7 +1649,8 @@ mod tests {
         fn until(queue: &mut EventQueue<Program>, p: &mut Program, done: impl Fn(&Program) -> bool) -> bool {
             let deadline = Instant::now() + Duration::from_secs(10);
             while Instant::now() < deadline {
-                if queue.roundtrip(p).is_err() {
+                if let Err(e) = queue.roundtrip(p) {
+                    eprintln!("the connection broke: {e:?}");
                     return false;
                 }
                 if done(p) {
@@ -1603,7 +1706,7 @@ mod tests {
             std::mem::forget(_dynamics);
             let output = HeadlessOutput { name: "N".into(), width: 1_280, height: 720, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 };
             let cfg = NullStageConfig { outputs: vec![output], ..NullStageConfig::default() };
-            let places = Places { saved: Vec::new(), next: [0.0, 0.0], size: [900.0, 600.0], gap: 40.0 };
+            let places = Places::new([900.0, 600.0]);
             let (mut stage, socket, dropping) = if dropping {
                 let data = tempfile::tempdir().expect("a data folder");
                 let table = engine::file_grants::FileGrants::with_data_folder(data.path().join("files"));
@@ -1824,6 +1927,113 @@ mod tests {
             toplevel.destroy();
             xdg.destroy();
             assert!(heard(&|l| l.is_empty()), "gone once its program closes it");
+            drop(queue);
+            let _ = stage.stop();
+        }
+
+        /// New windows go where the user looks (P-45), on the null Stage with a real Wayland
+        /// program: two workspaces, Graph shown with its view centred at (3,000, 2,000) and Notes
+        /// with a saved Program placement of app id `lince.places` at (300, 100), 400 × 300. A
+        /// window without a saved placement opens at the shown view's centre, configured 900 ×
+        /// 600: a press on pixel (290, 110) reaches its surface's (126, 73). Once Notes is shown,
+        /// a window of `lince.places` opens at that saved placement, configured to its size: pixel
+        /// (590, 210) is its box's (100, 50); Graph's window is not on Notes.
+        #[test]
+        fn a_new_window_opens_at_the_shown_view_or_its_saved_place() {
+            use lince_stage::shell::workspaces::WorkspacesCtl;
+            let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") else {
+                eprintln!("no XDG_RUNTIME_DIR: the Compositor has nowhere to listen; skipped");
+                return;
+            };
+            let (stage_ends, content, dynamics) = lince_wire::channels().expect("rings");
+            std::mem::forget(content);
+            std::mem::forget(dynamics);
+            let output = HeadlessOutput { name: "N".into(), width: 1_280, height: 720, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 };
+            let cfg = NullStageConfig { outputs: vec![output], ..NullStageConfig::default() };
+            let pid = lince_scene::Pid::generate();
+            let (mut stage, _grants, (socket, notes)) = spawn_null_with(cfg, stage_ends, move |stage| {
+                let graph = stage.add_workspace();
+                let view = stage.add_view(0, graph);
+                stage.set_camera(view, [3_000.0, 2_000.0], 1.0);
+                let notes = stage.add_workspace();
+                stage.set_workspace_camera(notes, [0.0, 0.0], 1.0);
+                let mut places = Places::new([900.0, 600.0]);
+                places.set_saved(notes, vec![("lince.places".into(), [300.0, 100.0], [400.0, 300.0], pid)]);
+                let p = Programs::new(stage, graph, places, false).expect("the Compositor starts");
+                ((p.socket().expect("a socket"), notes), p)
+            })
+            .expect("the null Stage");
+            let conn = Connection::from_socket(UnixStream::connect(std::path::Path::new(&runtime).join(&socket)).expect("connect")).expect("a connection");
+            let mut queue = conn.new_event_queue();
+            let qh = queue.handle();
+            conn.display().get_registry(&qh, ());
+            let mut p = Program::default();
+            assert!(until(&mut queue, &mut p, |p| p.compositor.is_some() && p.shm.is_some() && p.wm_base.is_some() && p.seat.is_some()), "globals");
+            let (Some(compositor), Some(wm_base), Some(shm), Some(seat)) = (p.compositor.clone(), p.wm_base.clone(), p.shm.clone(), p.seat.clone()) else {
+                panic!("globals")
+            };
+            // A window of `app_id`: configured, then a 952 × 646 buffer with its 900 × 600 frame at
+            // (26, 23); the Stage shows it once `shown` rows are visible.
+            let open = |queue: &mut EventQueue<Program>, p: &mut Program, stage: &mut StageHandle, app_id: Option<&str>, shown: usize| {
+                let surface = compositor.create_surface(&qh, ());
+                let xdg = wm_base.get_xdg_surface(&surface, &qh, ());
+                let toplevel = xdg.get_toplevel(&qh, ());
+                if let Some(a) = app_id {
+                    toplevel.set_app_id(a.into());
+                }
+                p.configure = None;
+                surface.commit();
+                assert!(until(queue, p, |p| p.configure.is_some()), "a configure");
+                xdg.ack_configure(p.configure.unwrap_or_default());
+                xdg.set_window_geometry(26, 23, 900, 600);
+                let (w, h) = (952, 646);
+                let file = tempfile::tempfile().expect("a pool file");
+                file.set_len((w * h * 4) as u64).expect("pool size");
+                let pool = shm.create_pool(file.as_fd(), w * h * 4, &qh, ());
+                let buffer = pool.create_buffer(0, w, h, w * 4, wl_shm::Format::Argb8888, &qh, ());
+                surface.attach(Some(&buffer), 0, 0);
+                surface.damage_buffer(0, 0, w, h);
+                surface.commit();
+                let deadline = Instant::now() + Duration::from_secs(10);
+                while stage.probe(0).is_none_or(|v| v.visible.len() < shown) && Instant::now() < deadline {
+                    let _ = queue.roundtrip(p);
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                (surface, xdg, toplevel, pool, buffer, file)
+            };
+            // The pointer over `at` until the program hears it there (a motion that comes before the
+            // frame showing a new window has flipped acts on what the screen showed), then a click.
+            let press = |queue: &mut EventQueue<Program>, p: &mut Program, stage: &mut StageHandle, at: [f64; 2]| {
+                let n = p.pressed.len();
+                let deadline = Instant::now() + Duration::from_secs(10);
+                p.at = None;
+                while p.at.is_none() && Instant::now() < deadline {
+                    stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Motion });
+                    let _ = queue.roundtrip(p);
+                    std::thread::sleep(Duration::from_millis(20));
+                    let _ = queue.roundtrip(p);
+                }
+                stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Press { button: lince_wire::button::LEFT } });
+                stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Release { button: lince_wire::button::LEFT } });
+                assert!(until(queue, p, |p| p.pressed.len() > n), "the press at {at:?} reached a window");
+                p.pressed[n]
+            };
+            // At the shown view's centre.
+            let _first = open(&mut queue, &mut p, &mut stage, None, 1);
+            let _pointer = seat.get_pointer(&qh, ());
+            assert_eq!(p.sizes.first(), Some(&(900, 600)), "the size of a window without a saved placement");
+            assert_eq!(press(&mut queue, &mut p, &mut stage, [290.0, 110.0]), (lince_wire::button::LEFT, (126.0, 73.0)), "centred on the view");
+            // Notes shown: nothing of Graph's on it; its saved placement for the app id.
+            stage.send(StageCtl::Workspaces(WorkspacesCtl::Show { view: 0, workspace: notes }));
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while stage.probe(0).is_none_or(|v| !v.visible.is_empty() || v.centre != [0.0, 0.0]) && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            assert_eq!(stage.probe(0).map(|v| (v.visible.len(), v.centre)), Some((0, [0.0, 0.0])), "Notes shown, Graph's window not on it");
+            let sizes = p.sizes.len();
+            let _second = open(&mut queue, &mut p, &mut stage, Some("lince.places"), 1);
+            assert_eq!(p.sizes.get(sizes), Some(&(400, 300)), "configured to its saved size");
+            assert_eq!(press(&mut queue, &mut p, &mut stage, [590.0, 210.0]), (lince_wire::button::LEFT, (126.0, 73.0)), "at its saved placement");
             drop(queue);
             let _ = stage.stop();
         }

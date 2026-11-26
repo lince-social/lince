@@ -17,7 +17,7 @@ use lince_content::reactive::{Memo, RtExt, Signal};
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
-use lince_content::vocab::{ItemId, Visible};
+use lince_content::vocab::{command, ItemId, Visible};
 use lince_content::world::{BodyHit, Builder, FieldBinding, World};
 use std::cell::Cell;
 use std::rc::Rc;
@@ -40,6 +40,13 @@ pub const LOADING: &str = "Loading Records…";
 pub const NO_MATCHES: &str = "No matches. Enter an exact @slug or /command.";
 pub const EXACT: &str = "Enter an exact @slug or /command. Tab completes a suggestion.";
 pub const SETTING: &str = "Setting quantity to zero…";
+
+/// The field's help (OP7): shown only through its info mark, while the tooltip setting is on.
+pub const HELP: &str = "Operation reference\n@slug: set a Record’s quantity to zero.\n/: find commands.\nUp / Down: choose a suggestion.\nTab or click: complete the input.\nEnter: send the operation.\nEscape: leave Operation.\n/help: open keyboard shortcuts and the interaction reference.";
+
+/// The Stage's own commands the palette offers, run as their keys would (`World::stage_command`):
+/// path, description, default binding, command.
+pub const STAGE_COMMANDS: [(&str, &str, &str, u32); 1] = [("/selection/delete", "Delete selected Sands or Castles", "Delete", command::DELETE_SELECTION)];
 
 /// The palette's own commands (OP14, OP24): path, description, the edit panel's tab they open.
 pub const COMMANDS: [(&str, &str, Tab); 4] = [
@@ -124,8 +131,8 @@ pub fn catalogue(w: &mut World, sub: SubId) -> Catalogue {
 }
 
 /// The suggestions for `text` (OP13–OP17): up to six Records whose slug starts with the prefix
-/// after `@` (case-sensitive, in slug order), or the palette's commands then the desktop commands
-/// whose path starts with the text after `/`; nothing for other text.
+/// after `@` (case-sensitive, in slug order), or the palette's commands, the Stage's, then the
+/// desktop commands whose path starts with the text after `/`; nothing for other text.
 pub fn suggest(text: &str, cat: &Catalogue, commands: &[CommandRow]) -> Vec<Suggestion> {
     let t = text.trim();
     if let Some(prefix) = t.strip_prefix('@') {
@@ -134,8 +141,10 @@ pub fn suggest(text: &str, cat: &Catalogue, commands: &[CommandRow]) -> Vec<Sugg
     }
     if t.starts_with('/') {
         let own = COMMANDS.iter().filter(|(p, _, _)| p.starts_with(t)).map(|(p, d, _)| Suggestion { text: Arc::from(*p), row: format!("{p} — {d}").into() });
-        let desk = commands.iter().filter(|c| c.path.starts_with(t)).map(|c| Suggestion { text: c.path.clone(), row: format!("{} — {} · {}", c.path, c.label, c.binding).into() });
-        return own.chain(desk).collect();
+        let stage = STAGE_COMMANDS.iter().filter(|(p, ..)| p.starts_with(t)).map(|(p, d, b, _)| Suggestion { text: Arc::from(*p), row: format!("{p} — {d} · {b}").into() });
+        // A desktop command the Stage runs itself is listed once.
+        let desk = commands.iter().filter(|c| c.path.starts_with(t) && !STAGE_COMMANDS.iter().any(|s| *s.0 == *c.path)).map(|c| Suggestion { text: c.path.clone(), row: format!("{} — {} · {}", c.path, c.label, c.binding).into() });
+        return own.chain(stage).chain(desk).collect();
     }
     Vec::new()
 }
@@ -185,14 +194,18 @@ pub fn palette(model: Rc<Model>, panel: Rc<PanelState>, st: Rc<PaletteState>) ->
         let width = w.items.get(&item).map_or(1280.0, |i| i.size[0]);
         w.set_layout(root, LayoutStyle { padding: [0.0, width * 0.1, 0.0, 0.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).align(Align::Centre, Align::Start) });
         let col = w.node(root, NodeKind::Box, LayoutStyle { max: [FIELD[0], f32::INFINITY], ..LayoutStyle::column().w(Sizing::Fill(0.94)) }, Visual::NONE);
-        // The field and its suggestions are the palette's body; around them it lets presses through.
-        look::block_input(w, col);
-        let f = w.field(col, LayoutStyle { padding: [10.0, 10.0, 10.0, 10.0], ..LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(FIELD[1])) }, look::floating_visual(), look::text(16.0, INK), FieldBinding::Local, false);
+        // The column is the palette's body in edit mode (stage DS-38); around it the element lets
+        // presses through.
+        look::edit_body(w, col);
+        // The field, and beside it its help's info mark while the tooltip setting is on (OP7).
+        let frow = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(4.0).align(Align::Start, Align::Centre), Visual::NONE);
+        let f = w.field(frow, LayoutStyle { padding: [10.0, 10.0, 10.0, 10.0], ..LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(FIELD[1])) }, look::floating_visual(), look::text(16.0, INK), FieldBinding::Local, false);
         w.semantics(f, Semantics { role: Role::TextInput, name: Some(FIELD_NAME.into()), ..Default::default() });
         if let Some(fs) = w.fields.get_mut(&f) {
             fs.field.max_chars = 1024;
         }
         st.field.set(f);
+        look::help(w, frow, HELP);
         let text = w.memo(move |w| w.field_value(f).map(|v| v.0).unwrap_or_default());
         let m = model.clone();
         let sugg: Memo<Vec<Suggestion>> = w.memo(move |w| {
@@ -224,6 +237,9 @@ pub fn palette(model: Rc<Model>, panel: Rc<PanelState>, st: Rc<PaletteState>) ->
         });
         // The panel under the field: the suggestions, then the status (OP18).
         let panel_node = w.node(col, NodeKind::Box, LayoutStyle { max: [f32::INFINITY, PANEL_MAX_H], ..LayoutStyle::column().w(Sizing::Fill(1.0)) }, Visual::NONE);
+        // The suggestions' surface is opaque and shown outside edit mode: a press on it (the status
+        // line, the border) stays with the palette, never reaching what it hides.
+        look::block_input(w, panel_node);
         let s2 = st.clone();
         w.effect(move |w| {
             let v = w.read(sugg);
@@ -323,6 +339,12 @@ fn enter(w: &mut World, st: &Rc<PaletteState>, m: &Model, panel: &PanelState, ca
         close(w, st);
         w.set(panel.tab, *tab);
         w.set_edit_mode(true);
+        return;
+    }
+    // The Stage's own commands run as their keys would: Delete gathers the selection there.
+    if let Some(&(_, _, _, id)) = STAGE_COMMANDS.iter().find(|(p, ..)| *p == t) {
+        close(w, st);
+        w.stage_command(id);
         return;
     }
     if t.starts_with('/') {

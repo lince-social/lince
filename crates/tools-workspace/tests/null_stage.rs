@@ -167,3 +167,90 @@ fn done_editing_takes_a_press_through_the_edit_panels_transparent_area() {
     idle(&mut r.stage, "after the edit panel closed");
     assert!(!stop(r));
 }
+
+/// Stage DS-38 on the real Stage: the toolbar's box is its body in edit mode only. A card lies on
+/// the canvas under the 6 px gap between the toolbar's Edit toggle and its Tiling control. Outside
+/// edit mode a press in the gap passes through to the card; in edit mode the same press selects the
+/// toolbar and a drag moves it, while its toggle above keeps its own press.
+#[test]
+fn the_toolbar_is_grabbed_between_its_controls_in_edit_mode_and_passes_presses_through_outside() {
+    use lince_controls::look;
+    let fonts = lince_stage::text::font::ui_font_db().unwrap();
+    let (stage_ends, content_ends, dynamics) = lince_wire::channels().unwrap();
+    let cfg = NullStageConfig { fonts: Some(fonts.clone()), ..NullStageConfig::default() };
+    // The gap: after 4 px of padding and the 120 px toggle, 6 px before the Tiling control, at the
+    // row's middle height.
+    let gap_x = f64::from(toolbar::PAD + toolbar::EDIT_W) + 3.0;
+    let gap = [gap_x, 480.0 - f64::from(toolbar::ROW_H) * 0.5];
+    // The canvas at zoom 1 puts world (0, 0) at the output's centre (400, 240).
+    let (mut stage, grants, [bar, card]) = spawn_null(cfg, stage_ends, move |s| {
+        let canvas = s.add_workspace();
+        let v = s.add_view(0, canvas);
+        s.set_camera(v, [0.0, 0.0], 1.0);
+        let card = s.add_item(canvas, Pose::flat(gap[0] - 400.0, gap[1] - 240.0), [40.0, 30.0, 0.0], 0xFF20_2020, Authority::Authored).expect("card");
+        let bar = s.add_item(canvas, Pose::flat(0.0, 0.0), [toolbar::SIZE[0] * 0.5, toolbar::SIZE[1] * 0.5, 0.0], 0, Authority::Authored).expect("toolbar");
+        [bar, card]
+    })
+    .expect("the null host starts");
+    let pressed: Arc<Mutex<u32>> = Arc::default();
+    let heard: Arc<Mutex<(Vec<bool>, Vec<Vec<ItemId>>)>> = Arc::default();
+    let (p, h) = (pressed.clone(), heard.clone());
+    let content = std::thread::spawn(move || {
+        let mut c = Content::new(grants, fonts).expect("content");
+        let ws = Workspace::install(&mut c.w, Env::default());
+        let d = Workspace::defaults().into_iter().find(|d| d.kind == Kind::Toolbar).expect("the toolbar's default");
+        ws.declare(&mut c.w, bar, Kind::Toolbar, d.title, 0);
+        // No corner mark declared: the toolbar shows always.
+        ws.apply(&mut c.w, bar, &d);
+        // The card: its box a button that counts its presses.
+        c.w.add_item(card, "Card", Rc::new(move |w: &mut World, _item, root| {
+            let p = p.clone();
+            look::make_button(w, root, Some("Card".into()), move |_w| *p.lock().unwrap() += 1);
+        }));
+        c.w.set_immediate(card, true);
+        let root = c.w.rt.root();
+        c.w.within(root, |w| {
+            w.on_shell(Rc::new(move |_: &mut World, ev: &ShellEvent| match ev {
+                ShellEvent::Mode { edit } => h.lock().unwrap().0.push(*edit),
+                ShellEvent::Selection { items } => h.lock().unwrap().1.push(items.clone()),
+                _ => {}
+            }))
+        });
+        c.run(content_ends, None);
+    });
+    idle(&mut stage, "at start");
+    let home = item_box(&mut stage, bar).expect("the toolbar's box");
+    // Outside edit mode the gap passes the press through: the card under it is pressed.
+    pointer(&mut stage, gap, &[PointerCtl::Motion]);
+    pointer(&mut stage, gap, &PRESS);
+    let p = pressed.clone();
+    wait("the card pressed through the gap", || *p.lock().unwrap() == 1);
+    idle(&mut stage, "after the press");
+    assert_eq!(item_box(&mut stage, bar), Some(home), "the toolbar stays");
+    // In edit mode the gap is the toolbar's body: a press selects it and a drag moves it.
+    stage.send(StageCtl::EditMode { on: true });
+    let h = heard.clone();
+    wait("edit mode on", || h.lock().unwrap().0 == [true]);
+    pointer(&mut stage, gap, &[PointerCtl::Press { button: button::LEFT }]);
+    for k in 1..=10 {
+        let f = f64::from(k) / 10.0;
+        pointer(&mut stage, [gap[0] + 40.0 * f, gap[1] - 100.0 * f], &[PointerCtl::Motion]);
+    }
+    pointer(&mut stage, [gap[0] + 40.0, gap[1] - 100.0], &[PointerCtl::Release { button: button::LEFT }]);
+    let h = heard.clone();
+    wait("the toolbar selected", || h.lock().unwrap().1.last() == Some(&vec![bar]));
+    let moved = ([home.0[0] + 40.0, home.0[1] - 100.0], home.1);
+    wait("the toolbar moved by its body", || item_box(&mut stage, bar) == Some(moved));
+    assert_eq!(*pressed.lock().unwrap(), 1, "the card heard nothing in edit mode");
+    // Its Edit toggle, above the body, keeps its press: "Done editing" leaves edit mode.
+    let toggle = [TOGGLE[0] + 40.0, TOGGLE[1] - 100.0];
+    pointer(&mut stage, toggle, &[PointerCtl::Motion]);
+    pointer(&mut stage, toggle, &PRESS);
+    let h = heard.clone();
+    wait("edit mode off through the toggle", || h.lock().unwrap().0 == [true, false]);
+    idle(&mut stage, "at the end");
+    assert_eq!(*pressed.lock().unwrap(), 1);
+    stage.stop().expect("clean stop");
+    content.join().expect("content stops");
+    drop(dynamics);
+}

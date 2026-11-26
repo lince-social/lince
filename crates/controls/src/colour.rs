@@ -8,14 +8,16 @@
 //! to write one. A picker without transparency keeps every colour opaque.
 //!
 //! The square and the strip are single primitives the GPU computes (`05k`; `Paint::PickerHsv`,
-//! `Paint::PickerHue`). **Interim** (tools-workspace DECISIONS.md EL-08): until the Stage drags
-//! value regions, transparent cells over them take a press each.
+//! `Paint::PickerHue`), and each is one value region the Stage drags (stage DS-33): a press puts
+//! the colour under the pointer, the Stage moves the ring (or the strip's marker) itself in the
+//! frame the pointer moves, and Content takes the new fractions at most once per turn
+//! (tools-workspace DECISIONS.md EL-08).
 
 use crate::slider::{self, SliderDef};
 use crate::look::{self, DANGER, MUTED, SMALL};
 use crate::popup::{self, PopupDef};
 use lince_content::reactive::{RtExt, Signal};
-use lince_content::rows::{Action, NodeIdx, NodeKind, Role, Semantics};
+use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics, ValueHandler, ValueSpec};
 use lince_content::style::{rgba, Align, Dir, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::vocab::{layer, ItemId, PopupSide};
@@ -24,10 +26,14 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Columns and rows of the saturation–value square (interim cells).
-pub const SQUARE: [usize; 2] = [16, 12];
-/// Cells of the hue strip (interim).
-pub const STRIP: usize = 24;
+/// The picker popup's width; the square and the strip span it inside its 8 px padding.
+pub const PICKER_W: f32 = 300.0;
+/// The saturation–value square, and the hue strip's height.
+pub const SQUARE: [f32; 2] = [PICKER_W - 16.0, 156.0];
+pub const STRIP_H: f32 = 20.0;
+/// The square's ring and the strip's marker, which the Stage moves while dragging.
+pub const RING: f32 = 12.0;
+pub const MARKER: f32 = 4.0;
 /// The longest hex text the field takes.
 pub const MAX_HEX: usize = 24;
 const CHANNELS: [&str; 4] = ["Red", "Green", "Blue", "Opacity"];
@@ -110,19 +116,29 @@ struct State {
     error: Signal<Arc<str>>,
     swatch: Cell<NodeIdx>,
     open: Cell<Option<ItemId>>,
-    /// The square's and the strip's cells while the picker is open.
-    cells: RefCell<Vec<NodeIdx>>,
     /// The hex text last read or written, so a change of the field is told from a change made here.
     seen: RefCell<String>,
+    /// The colour last shown here, so a value set from outside is told from one set here.
+    current: Cell<[u8; 4]>,
 }
 
 impl State {
-    /// The colour changed here (square, strip, a slider): every view follows, and so does the hex
-    /// text.
+    /// The colour changed here (a slider, a value from outside): every view follows, and so does
+    /// the hex text.
     fn set(&self, w: &mut World, c: [u8; 4]) {
+        self.apply(w, c, true);
+    }
+
+    /// The colour changed in the square or the strip, whose hue is exact: it is kept as it is,
+    /// not read back from the rounded colour (a drag would drift).
+    fn set_keeping_hue(&self, w: &mut World, c: [u8; 4]) {
+        self.apply(w, c, false);
+    }
+
+    fn apply(&self, w: &mut World, c: [u8; 4], hue_from_colour: bool) {
         let c = if self.alpha { c } else { [c[0], c[1], c[2], 255] };
         let [h, s, _] = to_hsv(c);
-        if s > 0.0 {
+        if hue_from_colour && s > 0.0 {
             w.set(self.hue, h);
         }
         for (i, ch) in self.channels.iter().enumerate() {
@@ -135,6 +151,7 @@ impl State {
             w.set_field_text(field, &text);
         }
         w.set(self.error, Arc::from(""));
+        self.current.set(c);
         w.set(self.value, c);
     }
 }
@@ -158,8 +175,8 @@ pub fn colour_picker(w: &mut World, parent: NodeIdx, title: &str, value: Signal<
         error: w.signal(Arc::from("")),
         swatch: Cell::new(lince_content::rows::NIL),
         open: Cell::new(None),
-        cells: RefCell::new(Vec::new()),
         seen: RefCell::new(format_hex(c)),
+        current: Cell::new(c),
     });
     let group = w.node(parent, NodeKind::Box, LayoutStyle { min: [260.0, 0.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).gap(6.0) }, Visual::NONE);
     let header = w.node(group, NodeKind::Box, LayoutStyle::row().gap(8.0).align(Align::Start, Align::Centre), Visual::NONE);
@@ -211,6 +228,8 @@ pub fn colour_picker(w: &mut World, parent: NodeIdx, title: &str, value: Signal<
                         w.set(*ch, channel_value(c, i));
                     }
                     w.set(s.error, Arc::from(""));
+                    // Taken as typed: the field keeps the user's text ("#aBc"), not rewritten.
+                    s.current.set(c);
                     w.set(s.value, c);
                 }
                 None => w.set(s.error, Arc::from(hex_hint(s.alpha))),
@@ -219,11 +238,9 @@ pub fn colour_picker(w: &mut World, parent: NodeIdx, title: &str, value: Signal<
     });
     // A value set from outside: everything follows.
     let s = st.clone();
-    let mut last = c;
     w.effect(move |w| {
         let c = w.get(s.value);
-        if c != last {
-            last = c;
+        if c != s.current.get() {
             w.untrack(|w| s.set(w, c));
         }
     });
@@ -242,14 +259,11 @@ fn open(w: &mut World, st: &Rc<State>) {
         return;
     }
     let rows = st.channels.len() as f32;
-    let size = [300.0, 16.0 + 156.0 + 8.0 + 20.0 + 8.0 + rows * (18.0 + 36.0 + 8.0)];
+    let size = [PICKER_W, 16.0 + SQUARE[1] + 8.0 + STRIP_H + 8.0 + rows * (18.0 + 36.0 + 8.0)];
     let s = st.clone();
     let build: Builder = Rc::new(move |w: &mut World, _item, root| picker(w, root, &s));
     let s = st.clone();
-    let on_close: popup::OnClose = Rc::new(move |_w: &mut World| {
-        s.open.set(None);
-        s.cells.borrow_mut().clear();
-    });
+    let on_close: popup::OnClose = Rc::new(move |_w: &mut World| s.open.set(None));
     let title = format!("{} color picker", st.title);
     let p = popup::open(w, swatch, PopupDef { title, size, side: PopupSide::Below, layer: layer::MENU }, build, Some(on_close));
     st.open.set(p);
@@ -275,48 +289,60 @@ fn picker(w: &mut World, root: NodeIdx, st: &Rc<State>) {
         }
         false
     });
-    // The square: saturation across, value down, at the current hue.
-    // One primitive the GPU computes (`Paint::PickerHsv`), under cells a press can choose.
-    let square = w.node(frame, NodeKind::Box, LayoutStyle { dir: Dir::Grid { cols: SQUARE[0] as u16 }, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fixed(156.0)), Visual { fill: rgba(255, 255, 255, 255), ..Visual::NONE });
+    // The square: saturation across, value down, at the current hue. One primitive the GPU computes
+    // (`Paint::PickerHsv`) and one value region over it: the ring marks the colour.
+    let square = w.node(frame, NodeKind::Box, LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.fixed(SQUARE[0], SQUARE[1]), Visual { fill: rgba(255, 255, 255, 255), ..Visual::NONE });
     w.semantics(square, Semantics { role: Role::Group, name: Some(format!("{} saturation and value", st.title).into()), ..Default::default() });
-    let mut cells = Vec::with_capacity(SQUARE[0] * SQUARE[1] + STRIP);
-    for row in 0..SQUARE[1] {
-        for col in 0..SQUARE[0] {
-            let cell = w.node(square, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(156.0 / SQUARE[1] as f32)), Visual::NONE);
-            let (sat, val) = (col as f32 / (SQUARE[0] - 1) as f32, 1.0 - row as f32 / (SQUARE[1] - 1) as f32);
-            let s = st.clone();
-            w.on_click(cell, Action::Fn(Rc::new(move |w: &mut World, _| {
-                let h = w.peek(s.hue).unwrap_or(0.0);
-                let a = w.peek(s.value).map_or(255, |c| c[3]);
-                s.set(w, from_hsv(h, sat, val, a));
-            })));
-            cells.push(cell);
+    let ring = w.owner_node(square, NodeKind::Box, LayoutStyle::default().fixed(RING, RING), Visual { fill: 0, border: 2.0, border_colour: rgba(255, 255, 255, 255), radius: RING * 0.5, shadow: Some(([0.0, 0.0, 2.0, 0.0], rgba(0, 0, 0, 160))) });
+    let s = st.clone();
+    let on_square: ValueHandler = Rc::new(move |w: &mut World, _n, f: [f32; 2], _phase| {
+        let h = w.peek(s.hue).unwrap_or(0.0);
+        let a = w.peek(s.value).map_or(255, |c| c[3]);
+        let c = from_hsv(h, f[0], 1.0 - f[1], a);
+        if w.peek(s.value) != Some(c) {
+            s.set_keeping_hue(w, c);
         }
-    }
+    });
+    w.rows.handlers.entry(square).or_default().value = Some((ValueSpec { axes: [true, true], steps: [0, 0], thumb: Some(ring) }, on_square));
     let hue = st.hue;
+    let value = st.value;
     w.effect(move |w| {
         let h = w.get(hue);
         w.set_paint(square, Paint::PickerHsv { hue: h });
     });
-    // The hue strip.
-    let strip = w.node(frame, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(20.0)), Visual { fill: rgba(255, 255, 255, 255), ..Visual::NONE });
+    // The ring where the colour is: its left edge at 0 for no saturation, its right edge at the
+    // square's right for full; its top at the top for full value.
+    w.effect(move |w| {
+        let [_, sat, val] = to_hsv(w.get(value));
+        let at = [sat * (SQUARE[0] - RING), (1.0 - val) * (SQUARE[1] - RING)];
+        w.set_layout(ring, LayoutStyle { free_pos: at, ..LayoutStyle::default().fixed(RING, RING) });
+    });
+    // The hue strip, and its marker.
+    let strip = w.node(frame, NodeKind::Box, LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.fixed(SQUARE[0], STRIP_H), Visual { fill: rgba(255, 255, 255, 255), ..Visual::NONE });
     w.set_paint(strip, Paint::PickerHue);
     w.semantics(strip, Semantics { role: Role::Group, name: Some(format!("{} hue", st.title).into()), ..Default::default() });
-    for i in 0..STRIP {
-        let h = i as f32 * 360.0 / STRIP as f32;
-        let cell = w.node(strip, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(20.0)), Visual::NONE);
-        let s = st.clone();
-        w.on_click(cell, Action::Fn(Rc::new(move |w: &mut World, _| {
-            let cur = w.peek(s.value).unwrap_or([0, 0, 0, 255]);
-            let [_, sat, val] = to_hsv(cur);
-            // A grey has no hue to keep: it takes the hue at full saturation and value.
-            let (sat, val) = if sat == 0.0 { (1.0, val.max(0.5)) } else { (sat, val) };
-            w.set(s.hue, h);
-            s.set(w, from_hsv(h, sat, val, cur[3]));
-        })));
-        cells.push(cell);
-    }
-    *st.cells.borrow_mut() = cells;
+    let marker = w.owner_node(strip, NodeKind::Box, LayoutStyle::default().fixed(MARKER, STRIP_H), Visual { fill: rgba(255, 255, 255, 255), border: 1.0, border_colour: rgba(0, 0, 0, 200), radius: 1.0, shadow: None });
+    let s = st.clone();
+    let on_strip: ValueHandler = Rc::new(move |w: &mut World, _n, f: [f32; 2], _phase| {
+        let h = (f[0] * 360.0).clamp(0.0, 359.99);
+        let cur = w.peek(s.value).unwrap_or([0, 0, 0, 255]);
+        let [_, sat, val] = to_hsv(cur);
+        // A grey has no hue to keep: it takes the hue at full saturation and value.
+        let (sat, val) = if sat == 0.0 { (1.0, val.max(0.5)) } else { (sat, val) };
+        w.set(s.hue, h);
+        let c = from_hsv(h, sat, val, cur[3]);
+        if w.peek(s.value) != Some(c) {
+            s.set_keeping_hue(w, c);
+        }
+    });
+    w.rows.handlers.entry(strip).or_default().value = Some((ValueSpec { axes: [true, false], steps: [0, 0], thumb: Some(marker) }, on_strip));
+    w.effect(move |w| {
+        let h = w.get(hue);
+        let at = [h.rem_euclid(360.0) / 360.0 * (SQUARE[0] - MARKER), 0.0];
+        w.set_layout(marker, LayoutStyle { free_pos: at, ..LayoutStyle::default().fixed(MARKER, STRIP_H) });
+    });
+    let item = w.rows.item[square as usize];
+    w.hit_dirty.insert(item);
     let s = st.clone();
     // A slider per channel.
     for (i, name) in CHANNELS.iter().enumerate().take(st.channels.len()) {

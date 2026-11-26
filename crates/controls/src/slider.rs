@@ -2,16 +2,17 @@
 //! step and a number of decimals. Every value it takes is snapped to the range's steps.
 //!
 //! Keys on the focused track: Left or Down one step less, Right or Up one step more, Page Down and
-//! Page Up ten steps, Home the start, End the end. The wheel over it moves it by steps. A press on
-//! the track moves the value there.
+//! Page Up ten steps, Home the start, End the end. The wheel over it moves it by steps.
 //!
-//! **Interim** (tools-workspace DECISIONS.md EL-07): dragging the thumb is the Stage's (`05k`: "slider
-//! dragging"). Until the Stage drags value regions, a press on the track lands on one of
-//! [`SEGMENTS`] equal parts of it and takes the value at that part.
+//! Dragging is the Stage's (`05k`, stage DS-33): the track is one value region
+//! (`Handlers::value`). A press puts the value under the pointer, the Stage moves the thumb itself
+//! in the frame the pointer moves, with no round trip, and Content takes each new fraction (at most
+//! once per turn), snaps it to the steps and shows it in the readout and the filled part of the
+//! line (tools-workspace DECISIONS.md EL-07).
 
 use crate::look::{self, ACCENT, BORDER, INK, SURFACE, TRACK};
 use lince_content::reactive::{RtExt, Signal};
-use lince_content::rows::{Handlers, NodeIdx, NodeKind, Role, Semantics};
+use lince_content::rows::{Handlers, NodeIdx, NodeKind, Role, Semantics, ValueHandler, ValueSpec};
 use lince_content::style::{Align, Dir, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::world::World;
@@ -22,8 +23,8 @@ use std::sync::Arc;
 pub const HEIGHT: f32 = 36.0;
 /// The thumb's diameter.
 pub const THUMB: f32 = 16.0;
-/// Most parts a press on the track can land on (interim, until the Stage drags the thumb).
-pub const SEGMENTS: usize = 32;
+/// Most steps the Stage rounds a drag to; a finer range is dragged continuously and snapped here.
+pub const MAX_STEPS: f64 = 10_000.0;
 const PAGE_UP: u32 = 0xff55;
 const PAGE_DOWN: u32 = 0xff56;
 
@@ -81,6 +82,18 @@ impl SliderDef {
     pub fn fraction(&self, v: f64) -> f64 {
         if self.end > self.start { ((v - self.start) / (self.end - self.start)).clamp(0.0, 1.0) } else { 0.0 }
     }
+
+    /// The value at fraction `f` of the range, snapped (`None` for an invalid range).
+    pub fn at(&self, f: f64) -> Option<f64> {
+        self.snap(self.start + f.clamp(0.0, 1.0) * (self.end - self.start))
+    }
+
+    /// The steps the Stage rounds a drag to: the range's steps when they divide it into at most
+    /// [`MAX_STEPS`] equal ones, so the thumb stops where the value can be; else 0 (continuous).
+    pub fn drag_steps(&self) -> u32 {
+        let n = (self.end - self.start) / self.step;
+        if n.is_finite() && n >= 1.0 && n <= MAX_STEPS && (n - n.round()).abs() < 1e-6 { n.round() as u32 } else { 0 }
+    }
 }
 
 /// A slider titled `title` (its accessible name) over `def`, showing and setting `value`. The
@@ -93,8 +106,9 @@ pub fn slider(w: &mut World, parent: NodeIdx, title: &str, def: SliderDef, value
     }
     let def = Rc::new(def);
     let row = w.node(parent, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(12.0).align(Align::Start, Align::Centre), Visual::NONE);
-    // The track: the thumb between the filled and the empty part of the line, and over them the
-    // parts a press can land on.
+    // The track: the thumb between the filled and the empty part of the line. The thumb has its
+    // own node, which the Stage moves while it drags (it travels the track's width: at 0 its left
+    // edge on the start, at 1 its right edge on the end, where the parts' weights put it too).
     let mut tl = LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fixed(HEIGHT));
     tl.min[0] = 80.0;
     let track = w.node(row, NodeKind::Box, tl, Visual::NONE);
@@ -105,7 +119,7 @@ pub fn slider(w: &mut World, parent: NodeIdx, title: &str, def: SliderDef, value
         p
     };
     let filled = part(w, ACCENT);
-    w.node(line, NodeKind::Box, LayoutStyle::default().fixed(THUMB, THUMB), Visual { fill: INK, radius: THUMB * 0.5, ..Visual::NONE });
+    let thumb = w.owner_node(line, NodeKind::Box, LayoutStyle::default().fixed(THUMB, THUMB), Visual { fill: INK, radius: THUMB * 0.5, ..Visual::NONE });
     // `part` appended the filled part before the thumb; the empty part goes after it.
     let empty = part(w, TRACK);
     let d = def.clone();
@@ -155,29 +169,22 @@ pub fn slider(w: &mut World, parent: NodeIdx, title: &str, def: SliderDef, value
         let s = if steps[1] != 0.0 { steps[1] } else { steps[0] };
         nudge(w, -(s as f64) * step, None);
     });
+    // A drag: the value under the pointer, from the press to the release; the track takes the
+    // keyboard at the press.
+    let d = def.clone();
+    let dragged: ValueHandler = Rc::new(move |w: &mut World, _n, f: [f32; 2], _phase| {
+        w.set_focus(Some(track));
+        if let Some(v) = d.at(f64::from(f[0]))
+            && w.peek(value) != Some(v)
+        {
+            w.set(value, v);
+        }
+    });
     let h: &mut Handlers = w.rows.handlers.entry(track).or_default();
     h.focusable = true;
     h.key = Some(key);
-    h.wheel = Some(wheel.clone());
-    // The parts a press can land on, above the line.
-    let steps = ((def.end - def.start) / def.step).round().max(1.0) as usize;
-    let n = steps.clamp(1, SEGMENTS - 1) + 1;
-    let parts = w.node(track, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(HEIGHT)), Visual::NONE);
-    for i in 0..n {
-        let seg = w.node(parts, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(HEIGHT)), Visual::NONE);
-        let d = def.clone();
-        w.on_click(
-            seg,
-            lince_content::rows::Action::Fn(Rc::new(move |w: &mut World, _| {
-                let f = if n > 1 { i as f64 / (n - 1) as f64 } else { 0.0 };
-                if let Some(v) = d.snap(d.start + f * (d.end - d.start)) {
-                    w.set(value, v);
-                }
-                w.set_focus(Some(track));
-            })),
-        );
-        w.rows.handlers.entry(seg).or_default().wheel = Some(wheel.clone());
-    }
+    h.wheel = Some(wheel);
+    h.value = Some((ValueSpec { axes: [true, false], steps: [def.drag_steps(), 0], thumb: Some(thumb) }, dragged));
     w.hit_dirty.insert(w.rows.item[track as usize]);
     // The readout.
     let rb = w.node(row, NodeKind::Box, LayoutStyle { padding: [8.0, 0.0, 8.0, 0.0], min: [68.0, 0.0], ..LayoutStyle::row().h(Sizing::Fixed(HEIGHT)).align(Align::Centre, Align::Centre) }, Visual { fill: SURFACE, border: 1.0, border_colour: BORDER, ..Visual::NONE });
@@ -206,6 +213,14 @@ mod tests {
         }
         // The end is reachable even off the step grid.
         assert_eq!(SliderDef { end: 99.0, ..int.clone() }.snap(99.0), Some(99.0));
+        // A drag's fraction: snapped like any value; the Stage rounds to the range's steps when
+        // they divide it, else drags continuously.
+        assert_eq!(int.at(0.52), Some(50.0));
+        assert_eq!(int.at(1.4), Some(100.0));
+        assert_eq!(int.drag_steps(), 20);
+        assert_eq!(float.drag_steps(), 200);
+        assert_eq!(SliderDef { end: 99.0, ..int.clone() }.drag_steps(), 0);
+        assert_eq!(SliderDef::new(0.0, 1.0, 1e-6, 6, "").drag_steps(), 0, "too fine: continuous");
         assert_eq!(SliderDef::new(0.0, 100.0, 1.0, 0, "%").format(50.0), "50%");
         assert_eq!(float.format(0.5), "0.50");
     }

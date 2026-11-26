@@ -7,27 +7,23 @@
 # Build first, inside the dev shell, through the guard:
 #   cargo-guarded.sh elements build -p lince-tools-workspace --profile fast --example measure
 #
-# Protocol: wait while another workstream's lock younger than 30 minutes exists; take the lock
-# (one line: workstream=elements <time> <what>); wait for quiet with the shared wait-quiet.sh (at
+# Protocol (07-workstreams.md §4, from 25 November 22:15): take the lock only with the shared
+# take-lock.sh (it waits until the lock has been free for two minutes, never steals it), release it
+# with release-lock.sh, hold it at most 20 minutes; wait for quiet with the shared wait-quiet.sh (at
 # most 10 minutes; past that, measure anyway and label the runs with what was running); run the
-# example three times, each with its ambient conditions; at most 12 minutes; release the lock.
+# example three times, each with its ambient conditions; at most 12 minutes of measuring.
 set -u
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 TOOLS="$REPO/.agents/reports/interface-architecture/tools"
-LOCK="$REPO/target/.measuring.lock"
 OUT="${1:?usage: measure.sh <out-dir> [binary]}"
 BIN="${2:-$REPO/target/next-elements/fast/examples/measure}"
 mkdir -p "$OUT"
 LOG="$OUT/measure.log"
 say() { echo "$(date -Is) $*" | tee -a "$LOG" >&2; }
 
-owner() { grep -oiE 'shell|render|stage|content|dynamics|backend|program|compositor|world|boards|elements|seat|transport|next' "$LOCK" 2>/dev/null | head -n 1 | tr 'A-Z' 'a-z'; }
-lock_age() { echo $(( $(date +%s) - $(stat -c %Y "$LOCK" 2>/dev/null || date +%s) )); }
-while [ -e "$LOCK" ] && [ "$(owner)" != elements ] && [ "$(lock_age)" -lt 1800 ]; do
-  say "waiting: another workstream's lock: $(head -c 120 "$LOCK" | tr '\n' ' ')"; sleep 10
-done
-( set -o noclobber; printf 'workstream=elements %s Content time per event of the controls and workspace tools (pid %s)\n' "$(date -Is)" "$$" > "$LOCK" ) 2>/dev/null || { say "could not take the lock"; exit 75; }
-trap 'rm -f "$LOCK"; say "lock released"' EXIT
+say "taking the lock"
+"$TOOLS/take-lock.sh" elements "Content time per event of the controls and workspace tools (pid $$)" || { say "could not take the lock"; exit 75; }
+trap '"$TOOLS/release-lock.sh" elements; say "lock released"' EXIT
 say "lock taken"
 git -C "$REPO" rev-parse HEAD > "$OUT/commit.txt"
 git -C "$REPO" status --short crates/controls crates/tools-workspace >> "$OUT/commit.txt"

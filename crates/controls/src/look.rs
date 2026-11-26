@@ -163,10 +163,71 @@ pub fn on_key(w: &mut World, n: NodeIdx, f: impl Fn(&mut World, NodeIdx, u32, bo
 /// A region that takes presses without acting on them: the canvas below does not get them (a
 /// panel's background, a dialog's card). It is the element's body: in edit mode a press there moves
 /// the element, while a press on a control (a CLICK, TEXT or FOCUSABLE region) reaches the control.
+/// For an opaque frame, solid in both modes (stage DS-38); see-through gaps take [`edit_body`].
 pub fn block_input(w: &mut World, n: NodeIdx) {
     w.rows.handlers.entry(n).or_default();
     let item = w.rows.item[n as usize];
     w.hit_dirty.insert(item);
+}
+
+/// The element's body in edit mode only (stage DS-38, `hit_flags::EDIT_BODY`): over `n` (a
+/// toolbar's row, whose gaps between its controls show the canvas), in edit mode a press selects
+/// and moves the element and its edges resize it, and outside edit mode the pointer passes through
+/// to what lies below. Its region comes before its children's, so the controls on it stay above
+/// it and keep their presses in both modes.
+pub fn edit_body(w: &mut World, n: NodeIdx) {
+    w.rows.handlers.entry(n).or_default().edit_body = true;
+    let item = w.rows.item[n as usize];
+    w.hit_dirty.insert(item);
+}
+
+/// Gives control `n` a tooltip: the tooltip element shows `text` when the pointer enters the control
+/// or the keyboard reaches it (`05ac` §5, TT2); `anchored`: it never times out (the toolbar's
+/// controls, CC12, TT13). The text is the control's name, as its accessible name is (TT1).
+pub fn tip(w: &mut World, n: NodeIdx, text: &str, anchored: bool) {
+    let h = w.rows.handlers.entry(n).or_default();
+    h.tooltip = Some(text.into());
+    h.tooltip_anchored = anchored;
+    let item = w.rows.item[n as usize];
+    w.hit_dirty.insert(item);
+}
+
+/// A caption of control `control` kept current by a computation, which is also the control's
+/// tooltip (a toggle that reads "Tiling on": TT1, a new label changes both): one computation for
+/// both. Only the text changes, read when the tooltip shows, so the hit map is not rebuilt.
+pub fn tip_label(w: &mut World, control: NodeIdx, l: LayoutStyle, style: TextStyle, anchored: bool, mut f: impl FnMut(&mut World) -> Arc<str> + 'static) -> NodeIdx {
+    tip(w, control, "", anchored);
+    w.bound_label(control, l, style, move |w| {
+        let t = f(w);
+        w.rows.handlers.entry(control).or_default().tooltip = Some(t.clone());
+        t
+    })
+}
+
+/// The info mark's side (TT6).
+pub const INFO: f32 = 16.0;
+
+/// Help for a control, shown through an info mark only while the tooltip setting is on (TT4–TT8,
+/// `World::tooltip_setting`, off by default): a 16 × 16 mark appended to `row` (call this right
+/// after the control, so the mark follows it), a button in the Tab order named "Info: {text}"
+/// whose tooltip is the help; pressing it does nothing to the control (TT7). With the setting off
+/// nothing is built and the layout is unchanged; turning it off takes every mark away (TT8).
+pub fn help(w: &mut World, row: NodeIdx, help: impl Into<Arc<str>>) {
+    let help: Arc<str> = help.into();
+    if help.trim().is_empty() {
+        return;
+    }
+    w.effect(move |w| {
+        if !w.tooltip_setting() {
+            return;
+        }
+        w.untrack(|w| {
+            let mark = w.node(row, NodeKind::Box, LayoutStyle::row().fixed(INFO, INFO).align(Align::Centre, Align::Centre), Visual { fill: SURFACE, border: 1.0, border_colour: MUTED, radius: INFO * 0.5, shadow: None });
+            w.label(mark, LayoutStyle::default(), text(10.0, MUTED), "i");
+            make_button(w, mark, Some(format!("Info: {help}").into()), |_w| {});
+            tip(w, mark, &help, false);
+        });
+    });
 }
 
 /// A signal-backed message for a status line, set from handlers.

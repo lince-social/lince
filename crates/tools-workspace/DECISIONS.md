@@ -39,9 +39,9 @@ between possible readings.
   and shell events (`Mode`, `DeleteRequest`, `Tooltip`, `PopupDismissed`, `CanvasZoom`) arrive
   through `on_command` and `on_shell`. `lince_controls::screen::Request` keeps only what the Stage
   has no request for yet, `Highlight` (requested), handed out by `screen::take()` on the Content
-  thread to whoever plays the Stage. The Stage's placement rules are written as pure
-  functions (`screen::place_popup`, `tooltip::place_tooltip`) so the tests' double and the Stage
-  agree.
+  thread to whoever plays the Stage. The Stage's placement rules are pure functions
+  (`screen::place_popup` here, `lince_wire::screen::place_tooltip` on the Stage's side), so the
+  tests' double and the Stage agree.
 - **EL-04 — Item ids come from `World::alloc_item`** (done): the Stage grants Content blocks of ids
   (`UiEvent::ItemBlock`), so a popup is declared and built in the handler that opens it. Until a
   block is granted (the stage double grants none), ids count up from `screen::ITEM_BASE`. A closed
@@ -59,13 +59,20 @@ between possible readings.
 - **EL-06 — The dropdown's keyboard** (reading of `05am` §3 and `05ac` §10). Tab or Down from the
   open toggle moves into the menu; Up, Down, Home, End move between choices (wrapping); Escape
   closes and gives the keyboard back; choosing gives it back and then runs the action.
-- **EL-07 — Pressing a slider's track lands on one of up to 32 parts** (interim). Dragging the thumb
-  is the Stage's (`05k`); value dragging is approved for later. Meanwhile the track is cut into
-  equal parts that take the value at their place; keys and the wheel move it by steps.
-- **EL-08 — The colour picker's square and strip are painted by the Stage** (done): one primitive
-  each (`World::set_paint` with `Paint::PickerHsv { hue }` and `Paint::PickerHue`, Stage · render's).
-  Presses land on transparent cells over them, 16 × 12 and 24, until the Stage drags value regions
-  (EL-07).
+- **EL-07 — The slider is dragged by the Stage** (done 25 November, stage DS-33; replaces the 32
+  interim parts). The track is one value region (`Handlers::value`) whose thumb has its own node:
+  a press puts the value under the pointer and the Stage moves the thumb in the frame the pointer
+  moves; Content snaps each fraction it gets (at most one per turn) and the filled part of the
+  line follows a turn behind the thumb. The Stage stops a drag on the range's steps when they
+  divide it exactly and number at most 10,000; a finer or uneven range is dragged continuously and
+  snapped by Content. Keys and the wheel move it by steps.
+- **EL-08 — The colour picker's square and strip are painted and dragged by the Stage** (done): one
+  primitive each (`World::set_paint` with `Paint::PickerHsv { hue }` and `Paint::PickerHue`), and
+  each one value region, the square on both axes with a ring, the strip with a marker, both their
+  own nodes, placed from the colour. The 16 × 12 and 24 cells are gone. A drag keeps the hue it
+  was given exactly (it is not read back from the rounded colour, which would drift); typed hex
+  text is kept as typed ("#aBc" stays, not rewritten to "#AABBCC"). The channel tracks'
+  gradients (CP4) wait for the content core to draw gradients.
 - **EL-09 — The question form reads JSON with `serde_json`, in the form's own order** (reading of
   `05x`: no backend crate in Content). The backend's form rules are checked locally; `pattern` and
   the `uri`, `date` and `date-time` formats are left to the backend's refusal when the answers are
@@ -115,9 +122,20 @@ between possible readings.
 - **EL-21 — The palette's `@slug` edit is shown at once** (`05f` §8; OP26–OP29 changed).
 - **EL-22 — The deletion dialog draws its own dim** (reading of `05ac` §6): it covers the whole
   output with a translucent fill and takes every press there; `Modal` gives it the keyboard.
-- **EL-23 — Tooltips are placed by their own rule** (TT17–TT18): centred above the control, 8 px
-  away, 4 px inside the output, flipping below near the top except anchored ones (`Request::Tooltip`).
-  Their size is estimated from the text and corrected by the item's natural size.
+- **EL-23 — Tooltips: the Stage tells, the element shows, the Stage places and hides** (stage DS-32;
+  done 25 November). `ShellEvent::Tooltip { on: true }` brings the control's text and whether it is
+  anchored; the element lays its paragraph out at once (at most 280 px wide) and asks
+  `World::show_tooltip` with that exact size; the Stage centres it above the control, keeps it
+  inside the output, follows the control, hides it on a press, on leaving, when the control's
+  element hides and after 10 s unless anchored, and says so (`on: false`), which the element only
+  notes. The text is kept while hidden, so showing it again rebuilds nothing. **Gap:** the Stage
+  has no request that hides a tooltip; when Content hides one (the keyboard left its control, its
+  text emptied) it hides the element (`Visible::Shown(false)`). Keyboard navigation is Content's
+  call (TT2): a control reached by Tab shows its tooltip (`World::focus_tracked`,
+  `focus_by_keyboard`), a press-focus does not, and the tooltip leaves with the keyboard (TT11).
+  Every toolbar control carries its name as an anchored tooltip (CC12, `look::tip`,
+  `look::tip_label` for the toggles whose names follow their state: one computation for the
+  caption and the tooltip).
 - **EL-24 — The shortcut editor is the edit panel's Shortcuts page** (deviation from SK10's dialog):
   the page holds the search, the command rows (kept by command id, so a row keeps its state while the
   search and the filter change; a virtual list inside the panel's scrolling page is left for when
@@ -160,6 +178,36 @@ between possible readings.
   panel when edit mode turns on, the palette, the dialog, Overview, a tooltip and a popup when they
   show. Content otherwise builds an item once its Live demand has lasted 100 ms, and until then the
   Stage hit-tests the item over its whole box.
+- **EL-34 — The default elements' body in edit mode is `hit_flags::EDIT_BODY`** (stage DS-38,
+  Content's `Handlers::edit_body`, `look::edit_body`; the coordinator's placement, 25 November).
+  It is the first region of the toolbar's box, the corner mark's box, the edit panel's 420 px frame
+  and the palette's 520 px column, beneath their controls: in edit mode a press there selects and
+  moves the element and its edges resize it; outside edit mode it passes the pointer through, so
+  the toolbar's gaps show and reach the canvas. **Reading:** a surface that is opaque and shown
+  outside edit mode keeps a solid region above that body (`look::block_input`): the palette's
+  suggestions panel, so a press on its status line never reaches what it hides; the deletion
+  dialog's and the tutorial's cards and the popups (menus, the picker, the schedule editor) stay
+  solid in both modes, each its own body in edit mode. The corner mark's box is all button (CC3),
+  so in edit mode it moves with a right drag or Mod + drag (EM23).
+- **EL-35 — Help shows through info marks only while the tooltip setting is on** (TT4–TT8, OP7,
+  `World::tooltip_setting`). `look::help(w, row, text)` appends to the control's row a 16 × 16
+  mark, a button named "Info: {text}" whose tooltip (not anchored: 10 s) is the help, and whose
+  press does nothing to the control; with the setting off nothing is built and the layout does not
+  change, and turning it off takes the marks away. One computation per helped control, which runs
+  once at build and never again while the setting stays as it is. The palette's field carries its
+  help (OP7). **Deviation:** text buttons get no mark repeating their visible label (TT4's "text
+  buttons repeat their label"), and status lines wrap and show their whole message, so neither
+  needs one.
+- **EL-36 — The selection comes from the Stage; deleting it is the Stage's shared request**
+  (`ShellEvent::Selection`, `World::stage_command`, stage DS-35; `05al` §2: the selection is read
+  only by the edit panel). `Model::selection` (the order it was made) replaces `Model::selected`;
+  the General tab names up to six selected items (the Program's `placed` names, else the items'
+  titles), then "and N more", offers "Delete selection" and, with one item, its own actions
+  (EM47). "Delete selection" and the palette's `/selection/delete` run
+  `command::DELETE_SELECTION`: the Stage gathers what can still be selected (CF3) and answers
+  `DeleteRequest`, and the dialog asks (CF1–CF5). The palette lists the Stage's own commands after
+  its four and before the Program's table, once. The store's "Remove {item}" asks the same dialog
+  about that item (CF2), not about the selection.
 
 ## What remains
 

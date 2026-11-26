@@ -1,17 +1,23 @@
-//! Tooltips (`05ac` §5, parity TT): the name of a control, shown in a small item of the screen layer
-//! that the Stage centres above the control and keeps inside the output.
+//! Tooltips (`05ac` §5, parity TT): the name of a control, in a small element of the screen's
+//! tooltip layer that the Stage places centred above the control, keeps inside the output and
+//! follows while the control moves.
 //!
-//! The control's hit region carries the tooltip text; the Stage tells Content once, on entering it
-//! or on keyboard focus (`UiEvent::Tooltip`, approved), and the tooltip element builds its rows: one
-//! wrapping paragraph, 14 px, at most 280 px wide, on the surface colour with an accent border. It
-//! never takes the pointer. Hiding — on activation, on leaving, or after 10 seconds unless it is
-//! anchored to its button — is the Stage's; nothing here runs a timer.
+//! The Stage tells, the tooltip element shows, the Stage places and hides (stage DS-32). A control
+//! carries its text in its handlers (`look::tip`); entering it, the Stage tells Content at once
+//! (`ShellEvent::Tooltip`, no hover delay, TT10), and the element sizes its one paragraph to the
+//! text and asks the Stage to show it there (`World::show_tooltip`). The Stage hides it on any
+//! press, when the pointer leaves the control, when the control's element hides, and 10 s after
+//! it showed unless it is anchored (TT11–TT13), and says so (`on: false`). Keyboard focus is
+//! Content's call: a control reached by keyboard navigation shows its tooltip too, and the element
+//! hides it when the keyboard leaves (TT2, TT11). The element never takes the pointer and runs no
+//! timer; help for ordinary controls shows through info marks only while the tooltip setting is
+//! on (`look::help`, TT4–TT8).
 
 use lince_controls::look::{self, ACCENT, INK};
 use lince_content::reactive::{RtExt, Signal};
-use lince_content::rows::{NodeIdx, Role, Semantics};
+use lince_content::rows::{NodeIdx, Role, Semantics, NIL};
 use lince_content::style::{LayoutStyle, Sizing, Visual};
-use lince_content::vocab::{layer, ItemId, PopupSide};
+use lince_content::vocab::{ItemId, Visible};
 use lince_content::world::{BodyHit, Builder, World};
 use std::cell::Cell;
 use std::rc::Rc;
@@ -21,73 +27,92 @@ use std::sync::Arc;
 pub const MAX_WIDTH: f32 = 280.0;
 /// Its padding.
 pub const PAD: f32 = 8.0;
-/// Between the control and the tooltip (TT18).
-pub const GAP: f32 = 8.0;
-/// Kept inside the output's edges (TT17, TT18).
-pub const INSET: f32 = 4.0;
 
-/// Where a tooltip of `size` goes for a control whose box on screen is `control`, inside `area`
-/// (TT17–TT18): centred on the control, `GAP` above it; when that would come within `INSET` of the
-/// top, `GAP` below it instead — except an anchored tooltip, which stays above; kept `INSET` inside
-/// the left and right edges.
-pub fn place_tooltip(control: [f32; 4], size: [f32; 2], area: [f32; 4], anchored: bool) -> [f32; 4] {
-    let [cx, cy, cw, ch] = control;
-    let (left, right) = (area[0] + INSET, area[0] + area[2] - INSET);
-    let (top, bottom) = (area[1] + INSET, area[1] + area[3] - INSET);
-    let w = size[0].min(right - left).max(0.0);
-    let x = (cx + cw * 0.5 - w * 0.5).clamp(left, (right - w).max(left));
-    let above = cy - GAP - size[1];
-    let y = if above >= top || anchored { above.max(top) } else { (cy + ch + GAP).min((bottom - size[1]).max(top)) };
-    [x, y, w, size[1]]
+/// Its text's style (TT16: 14 px, ink on the surface colour).
+fn style() -> lince_content::style::TextStyle {
+    look::text(look::BODY, INK)
 }
 
-/// The tooltip's size for `text`: one line up to [`MAX_WIDTH`], then wrapping (an estimate the
-/// item corrects with its natural size once laid out).
-pub fn estimate(text: &str) -> [f32; 2] {
-    let chars = text.chars().count() as f32;
-    let line = chars * 7.2;
-    let inner = MAX_WIDTH - 2.0 * PAD;
-    let lines = (line / inner).ceil().max(1.0);
-    [line.min(inner) + 2.0 * PAD, lines * 18.2 + 2.0 * PAD]
+/// The tooltip's size for `text`: its paragraph laid out at most [`MAX_WIDTH`] wide, with the
+/// padding, as the element lays it out (TT16).
+pub fn size_for(w: &mut World, text: &str) -> [f32; 2] {
+    let l = w.text.label(text, &style(), MAX_WIDTH - 2.0 * PAD);
+    [l.width.ceil() + 2.0 * PAD, l.height.ceil() + 2.0 * PAD]
 }
 
-/// One output's tooltip, kept apart from its rows.
+/// One canvas's tooltip, kept apart from its rows (TT9: one at a time, the latest wins).
 pub struct TooltipState {
     pub item: Cell<ItemId>,
-    /// The text shown; empty while hidden.
+    /// The text shown last, kept while hidden (showing it again rebuilds nothing).
     pub text: Signal<Arc<str>>,
-    /// The control it names.
+    /// The control it names while shown; `NIL` while hidden.
     pub control: Cell<NodeIdx>,
+    /// Shown for keyboard focus: hidden here when the keyboard leaves the control.
+    by_keyboard: Cell<bool>,
 }
 
 impl TooltipState {
     pub fn new(w: &mut World) -> TooltipState {
-        TooltipState { item: Cell::new(0), text: w.signal(Arc::from("")), control: Cell::new(lince_content::rows::NIL) }
+        TooltipState { item: Cell::new(0), text: w.signal(Arc::from("")), control: Cell::new(NIL), by_keyboard: Cell::new(false) }
+    }
+
+    /// Whether it is shown, and for which control.
+    pub fn shown(&self) -> Option<NodeIdx> {
+        let c = self.control.get();
+        (c != NIL).then_some(c)
     }
 }
 
-/// Shows `text` as the tooltip of control `n` (the Stage said the pointer entered it or the
-/// keyboard reached it). One tooltip at a time: the latest wins (TT9). An empty text hides it.
-pub fn show(w: &mut World, st: &TooltipState, n: NodeIdx, text: &str, anchored: bool) {
+/// Shows `text` as the tooltip of control `n`: the pointer entered it, or the keyboard reached it
+/// (`by_keyboard`). An empty text, or a control that is gone, hides it instead.
+pub fn show(w: &mut World, st: &TooltipState, n: NodeIdx, text: &str, anchored: bool, by_keyboard: bool) {
     if text.trim().is_empty() || !w.rows.is_live(n) {
         return hide(w, st);
     }
     let item = st.item.get();
-    st.control.set(n);
-    w.set(st.text, Arc::from(text));
+    if w.peek(st.text).is_none_or(|t| *t != *text) {
+        w.set(st.text, Arc::from(text));
+    }
+    let size = size_for(w, text);
+    // Built now, so its rows go out with the request that shows it (TT10: already in its place).
     w.build_item(item);
-    let _ = anchored;
-    // Placed by the Stage above its control, in the tooltips' layer (TT17–TT18).
-    w.popup(item, n, estimate(text), PopupSide::Above, layer::TOOLTIP);
+    if w.show_tooltip(item, n, size, anchored) {
+        st.control.set(n);
+        st.by_keyboard.set(by_keyboard);
+    }
 }
 
-/// Hides the tooltip.
-pub fn hide(w: &mut World, st: &TooltipState) {
-    if w.peek(st.text).is_some_and(|t| !t.is_empty()) {
-        w.set(st.text, Arc::from(""));
-        w.close_popup(st.item.get());
+/// The Stage hid the tooltip of control `n` (a press, the pointer left, its element hid, its time
+/// ran out): nothing to ask, only to forget.
+pub fn hidden(st: &TooltipState, n: NodeIdx) {
+    if st.control.get() == n {
+        st.control.set(NIL);
+        st.by_keyboard.set(false);
     }
-    st.control.set(lince_content::rows::NIL);
+}
+
+/// Hides the tooltip from here (the keyboard left its control, its text emptied).
+pub fn hide(w: &mut World, st: &TooltipState) {
+    if st.control.get() != NIL {
+        w.set_visible(st.item.get(), Visible::Shown(false));
+    }
+    st.control.set(NIL);
+    st.by_keyboard.set(false);
+}
+
+/// The keyboard focus moved to `now` (`World::focus_tracked`), by keyboard navigation when
+/// `by_keyboard`: a tooltip shown for keyboard focus leaves with it, and a control reached by
+/// navigation that carries a tooltip shows it (TT2; not when a press focuses it).
+pub fn focus_moved(w: &mut World, st: &TooltipState, now: Option<NodeIdx>, by_keyboard: bool) {
+    if st.by_keyboard.get() && st.shown() != now {
+        hide(w, st);
+    }
+    let Some(n) = now.filter(|_| by_keyboard) else { return };
+    if st.shown() == Some(n) {
+        return;
+    }
+    let Some((text, anchored)) = w.rows.handlers.get(&n).and_then(|h| h.tooltip.clone().map(|t| (t, h.tooltip_anchored))) else { return };
+    show(w, st, n, &text, anchored, true);
 }
 
 /// The tooltip's builder: one wrapping paragraph; no region, so the pointer passes through it.
@@ -100,23 +125,7 @@ pub fn tooltip(st: Rc<TooltipState>) -> Builder {
         w.set_layout(root, LayoutStyle { padding: [PAD; 4], max: [MAX_WIDTH, f32::INFINITY], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)) });
         w.set_visual(root, Visual { fill: look::SURFACE, border: 1.0, border_colour: ACCENT, radius: 4.0, shadow: None });
         let text = st.text;
-        let l = w.bound_label(root, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(look::BODY, INK), move |w| w.get(text));
+        let l = w.bound_label(root, LayoutStyle::default().w(Sizing::Fill(1.0)), style(), move |w| w.get(text));
         w.semantics(l, Semantics { role: Role::Label, name: Some("Tooltip".into()), ..Default::default() });
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_tooltip_is_centred_above_its_control_and_flips_below_near_the_top() {
-        let out = [0.0, 0.0, 800.0, 600.0];
-        assert_eq!(place_tooltip([100.0, 300.0, 40.0, 40.0], [100.0, 30.0], out, false), [70.0, 262.0, 100.0, 30.0]);
-        // Near the top: below, unless anchored.
-        assert_eq!(place_tooltip([100.0, 10.0, 40.0, 40.0], [100.0, 30.0], out, false), [70.0, 58.0, 100.0, 30.0]);
-        assert_eq!(place_tooltip([100.0, 10.0, 40.0, 40.0], [100.0, 30.0], out, true)[1], 4.0);
-        // Near the left edge: kept 4 px inside.
-        assert_eq!(place_tooltip([0.0, 300.0, 20.0, 20.0], [100.0, 30.0], out, false)[0], 4.0);
-    }
 }

@@ -20,7 +20,7 @@ use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, Dir, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
-use lince_content::vocab::ItemId;
+use lince_content::vocab::{command, ItemId};
 use lince_content::world::{BodyHit, Builder, World};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -39,6 +39,12 @@ pub const MAX_NAME: usize = 80;
 pub const MAX_FILTER: usize = 200;
 /// Store names are cut at this many characters (EM70).
 pub const NAME_CHARS: usize = 22;
+/// The selected items the General tab names before "and N more".
+pub const SHOWN: usize = 6;
+/// The button that deletes the selection, through the deletion confirmation (CF2).
+pub const DELETE_SELECTION: &str = "Delete selection";
+/// What the selection section says with nothing selected.
+pub const NOTHING_SELECTED: &str = "Nothing selected. Click a Sand in edit mode to select it.";
 
 /// The panel's tabs, in order (EM37).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -108,11 +114,22 @@ pub struct PanelState {
     pub item: Cell<ItemId>,
     /// The shortcut editor's draft and state (the Shortcuts page).
     pub editor: Rc<crate::shortcuts::EditorState>,
+    /// Asks the deletion confirmation about these items (set by `Workspace::install`).
+    pub asker: RefCell<Option<Rc<dyn Fn(&mut World, Vec<ItemId>)>>>,
 }
 
 impl PanelState {
     pub fn new(w: &mut World) -> PanelState {
-        PanelState { tab: w.signal(Tab::General), filter: RefCell::new(String::new()), removing: w.signal(None), tabs: RefCell::new(Vec::new()), frame: Cell::new(lince_content::rows::NIL), item: Cell::new(0), editor: Rc::new(crate::shortcuts::EditorState::new(w)) }
+        PanelState { tab: w.signal(Tab::General), filter: RefCell::new(String::new()), removing: w.signal(None), tabs: RefCell::new(Vec::new()), frame: Cell::new(lince_content::rows::NIL), item: Cell::new(0), editor: Rc::new(crate::shortcuts::EditorState::new(w)), asker: RefCell::new(None) }
+    }
+
+    /// Asks the deletion confirmation about `items` (CF2: the store's Remove), as the Stage's
+    /// gathered selection does.
+    pub fn ask_delete(&self, w: &mut World, items: Vec<ItemId>) {
+        let ask = self.asker.borrow().clone();
+        if let Some(ask) = ask {
+            ask(w, items);
+        }
     }
 
     /// The button of `tab` while the panel has rows.
@@ -132,7 +149,9 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>) -> Builde
         w.set_layout(root, LayoutStyle { padding: [0.0, 0.0, 0.0, RESERVE], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)) });
         let frame = w.node(root, NodeKind::Box, LayoutStyle { max: [WIDTH, f32::INFINITY], padding: [16.0, 12.0, 16.0, 12.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0) }, Visual { fill: SURFACE, border: 1.0, border_colour: ACCENT, ..Visual::NONE });
         w.semantics(frame, Semantics { role: Role::Group, name: Some("Edit panel".into()), ..Default::default() });
-        look::block_input(w, frame);
+        // The frame is the panel's body in edit mode (stage DS-38): a press between its controls
+        // selects and moves the panel; its controls lie above and keep their presses.
+        look::edit_body(w, frame);
         st.frame.set(frame);
         // The title, and "Close edit mode" at the right.
         let head = w.node(frame, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).align(Align::Start, Align::Centre).gap(8.0), Visual::NONE);
@@ -283,11 +302,34 @@ fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
         t.trim().parse::<f32>().ok().filter(|v| v.is_finite() && (0.0..=24.0).contains(v)).map(Setting::BlurRadius).ok_or("Enter a finite radius from 0 to 24.")
     });
     number_field(w, page, m, "Appearance fade (0–200 milliseconds)", |s| format!("{}", s.fade_ms), |t| t.trim().parse::<u32>().ok().filter(|v| *v <= 200).map(Setting::FadeMs).ok_or("Enter a whole number of milliseconds from 0 to 200."));
-    // With an item selected (EM47).
+    // The selection, as the Stage reports it (`ShellEvent::Selection`; `05al` §2: the edit panel
+    // reads it): what is selected, deleting it through the request the Stage gathers (CF1, CF2),
+    // and with one item selected its own actions (EM47).
+    look::label(w, page, BODY, INK, "Selection");
     let holder = look::column(w, page, 4.0);
     let m1 = m.clone();
     w.effect(move |w| {
-        if let Some(item) = w.get(m1.selected) {
+        let sel = w.get(m1.selection);
+        if sel.is_empty() {
+            look::paragraph(w, holder, SMALL, MUTED, NOTHING_SELECTED);
+            return;
+        }
+        let placed = w.get(m1.placed);
+        let count = w.label(holder, LayoutStyle::default(), look::text(SMALL, MUTED), &format!("{} selected", sel.len()));
+        w.semantics(count, Semantics { role: Role::Label, name: Some("Selection count".into()), live: Some(Live::Polite), ..Default::default() });
+        let list = look::column(w, holder, 2.0);
+        w.semantics(list, Semantics { role: Role::List, name: Some("Selected items".into()), ..Default::default() });
+        for &item in sel.iter().take(SHOWN) {
+            let name: Arc<str> = placed.iter().find(|p| p.item == item).map(|p| p.name.clone()).or_else(|| w.items.get(&item).map(|i| i.title.clone())).unwrap_or_else(|| format!("Item {item}").into());
+            let l = w.label(list, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, INK), &cut(&name, 48));
+            w.semantics(l, Semantics { role: Role::ListItem, name: Some(name), ..Default::default() });
+        }
+        if sel.len() > SHOWN {
+            look::label(w, list, SMALL, MUTED, &format!("and {} more", sel.len() - SHOWN));
+        }
+        let row = look::row(w, holder, 8.0);
+        look::button(w, row, DELETE_SELECTION, |w| w.stage_command(command::DELETE_SELECTION));
+        if let [item] = sel[..] {
             let (a, b) = (m1.clone(), m1.clone());
             look::button(w, holder, "Edit native component", move |_w| a.push(Op::EditComponent(item)));
             look::button(w, holder, "Sand surface effect…", move |_w| b.push(Op::SurfaceEffect(item)));
@@ -458,6 +500,7 @@ fn store(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>) {
     for (group, title) in [(Some(StoreGroup::Sands), "Sands"), (Some(StoreGroup::Castles), "Castles"), (None, "In this workspace")] {
         let section = look::column(w, page, 6.0);
         let m1 = m.clone();
+        let st1 = st.clone();
         w.effect(move |w| {
             let q = w.read(filter);
             let hit = |texts: &[&str]| q.is_empty() || texts.iter().any(|t| t.to_lowercase().contains(&q));
@@ -493,9 +536,10 @@ fn store(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>) {
                             let b = w.label(row, LayoutStyle::default().pad(4.0), look::text(SMALL, ACCENT), "Edit text");
                             look::make_button(w, b, Some(format!("Edit text in {}", p.name).into()), move |_w| m.push(Op::EditText(p.item)));
                         }
-                        let m = m1.clone();
+                        // Through the deletion confirmation, as the Delete key (CF2).
+                        let st = st1.clone();
                         let b = w.label(row, LayoutStyle::default().pad(4.0), look::text(SMALL, DANGER), "Remove");
-                        look::make_button(w, b, Some(format!("Remove {}", p.name).into()), move |_w| m.push(Op::RemoveItem(p.item)));
+                        look::make_button(w, b, Some(format!("Remove {}", p.name).into()), move |w| st.ask_delete(w, vec![p.item]));
                     }
                 }
             }

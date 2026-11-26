@@ -171,8 +171,24 @@ impl Workspace {
         let panel = w.within(scope, |w| Rc::new(edit::PanelState::new(w)));
         let next_sub = Cell::new(env.catalogue_sub);
         let ws = Workspace { shared: Rc::new(Shared { env, model, panel, palettes: PerItem::default(), dialogs: PerItem::default(), tooltips: PerItem::default(), overviews: PerItem::default(), next_sub, declared: RefCell::new(Vec::new()) }) };
+        // The panel's Remove asks the deletion confirmation (a weak link: the panel's state is the
+        // tools' own).
+        let weak = Rc::downgrade(&ws.shared);
+        *ws.shared.panel.asker.borrow_mut() = Some(Rc::new(move |w: &mut World, items: Vec<ItemId>| {
+            if let Some(shared) = weak.upgrade() {
+                Workspace { shared }.ask_delete(w, items);
+            }
+        }));
         w.within(scope, |w| ws.listen(w));
         ws
+    }
+
+    /// Asks the declared deletion dialog about `items` (the Stage's gathered selection, the store's
+    /// Remove: CF1, CF2).
+    pub fn ask_delete(&self, w: &mut World, items: Vec<ItemId>) {
+        if let Some(d) = self.first(|k| k == Kind::DeleteDialog) {
+            self.request_delete(w, d, items);
+        }
     }
 
     pub fn env(&self) -> &Env {
@@ -209,22 +225,39 @@ impl Workspace {
                     w.set(m.zooms, z);
                 }
             }
-            ShellEvent::DeleteRequest { items } => {
-                if let Some(d) = ws.first(|k| k == Kind::DeleteDialog) {
-                    ws.request_delete(w, d, items.clone());
+            ShellEvent::DeleteRequest { items } => ws.ask_delete(w, items.clone()),
+            // The Stage tells: the pointer entered a control with a tooltip (its text and whether
+            // it is anchored come with it), or it hid the one shown (stage DS-32).
+            ShellEvent::Tooltip { node, on, text, anchored, .. } => {
+                let Some(t) = ws.first(|k| k == Kind::Tooltip) else { return };
+                let st = ws.shared.tooltip(w, t);
+                match (on, text) {
+                    (true, Some(text)) => tooltip::show(w, &st, *node, text, *anchored, false),
+                    (true, None) => {}
+                    (false, _) => tooltip::hidden(&st, *node),
                 }
             }
-            ShellEvent::Tooltip { node, bind_gen, on, by_keyboard, .. } => {
-                let Some(t) = ws.first(|k| k == Kind::Tooltip) else { return };
-                let live = w.rows.is_live(*node) && w.rows.ver[*node as usize] == *bind_gen;
-                let text = if live { w.rows.handlers.get(node).and_then(|h| h.tooltip.clone()) } else { None };
-                match (on, text) {
-                    (true, Some(text)) => ws.tooltip(w, t, Some((*node, &text, *by_keyboard))),
-                    _ => ws.tooltip(w, t, None),
+            ShellEvent::Selection { items } => {
+                let m = &ws.shared.model;
+                if w.with(m.selection, |s| s != items) {
+                    w.set(m.selection, items.clone());
                 }
             }
             _ => {}
         }));
+        // Keyboard focus is Content's call: a control reached by navigation shows its tooltip, and
+        // the tooltip shown for it leaves with the keyboard (TT2, TT11).
+        let ws = self.clone();
+        w.effect(move |w| {
+            let now = w.focus_tracked();
+            let by_keyboard = w.focus_by_keyboard;
+            w.untrack(|w| {
+                if let Some(t) = ws.first(|k| k == Kind::Tooltip) {
+                    let st = ws.shared.tooltip(w, t);
+                    tooltip::focus_moved(w, &st, now, by_keyboard);
+                }
+            });
+        });
         let ws = self.clone();
         w.on_command(command::OPEN_OPERATION, Rc::new(move |w: &mut World, item, _seq| {
             if let Some(p) = item.or_else(|| ws.first(|k| k == Kind::Palette)) {
@@ -348,14 +381,19 @@ impl Workspace {
         confirm::request(w, &st, &self.shared.model, items);
     }
 
-    /// The pointer entered control `n` or the keyboard reached it and its region carries `text`
-    /// (`ShellEvent::Tooltip`); `None` hides the tooltip `item`.
+    /// Shows `text` as the tooltip `item` of control `n` (anchored: no time limit), as when the
+    /// pointer enters the control (`ShellEvent::Tooltip`); `None` hides it from here.
     pub fn tooltip(&self, w: &mut World, item: ItemId, shown: Option<(lince_content::rows::NodeIdx, &str, bool)>) {
         let st = self.shared.tooltip(w, item);
         match shown {
-            Some((n, text, anchored)) => tooltip::show(w, &st, n, text, anchored),
+            Some((n, text, anchored)) => tooltip::show(w, &st, n, text, anchored, false),
             None => tooltip::hide(w, &st),
         }
+    }
+
+    /// The control the tooltip `item` names while it is shown.
+    pub fn tooltip_shown(&self, w: &mut World, item: ItemId) -> Option<lince_content::rows::NodeIdx> {
+        self.shared.tooltip(w, item).shown()
     }
 
     /// Opens Overview `item` (the Stage's `OPEN_OVERVIEW` command).

@@ -205,8 +205,9 @@ pub struct Model {
     pub workspaces: Signal<Vec<WorkspaceRow>>,
     pub trash: Signal<Vec<TrashRow>>,
     pub settings: Signal<Settings>,
-    /// The canvas item selected in edit mode.
-    pub selected: Signal<Option<ItemId>>,
+    /// The selection, in the order its items were selected (`ShellEvent::Selection`): what the
+    /// edit panel lists and acts on.
+    pub selection: Signal<Vec<ItemId>>,
     pub store: Signal<Vec<StoreKind>>,
     pub placed: Signal<Vec<PlacedItem>>,
     pub licences: Signal<Vec<Licence>>,
@@ -240,7 +241,7 @@ impl Model {
             workspaces: w.signal(Vec::new()),
             trash: w.signal(Vec::new()),
             settings: w.signal(Settings::default()),
-            selected: w.signal(None),
+            selection: w.signal(Vec::new()),
             store: w.signal(Vec::new()),
             placed: w.signal(Vec::new()),
             licences: w.signal(Vec::new()),

@@ -364,6 +364,37 @@ impl Rig {
     pub fn item_box(&self, item: ItemId) -> Option<[f32; 4]> {
         self.d.items.get(&item).map(|i| [i.pos[0], i.pos[1], i.size[0], i.size[1]])
     }
+
+    /// The Stage's drag of value control `n` (stage DS-33): the press at the first fraction, the
+    /// pointer through the others, the release at the last; Content runs to rest after each.
+    pub fn drag_value(&mut self, n: NodeIdx, fractions: &[[f32; 2]]) {
+        let item = self.d.c.w.rows.item[n as usize];
+        let bind_gen = self.d.c.w.rows.ver[n as usize];
+        let last = fractions.len().saturating_sub(1);
+        for (i, &fraction) in fractions.iter().enumerate() {
+            let phase = if i == 0 {
+                lince_wire::ValuePhase::Begin
+            } else if i == last {
+                lince_wire::ValuePhase::End
+            } else {
+                lince_wire::ValuePhase::Move
+            };
+            self.d.send(lince_wire::UiEvent::Value { item, node: lince_wire::NodeRef(n), bind_gen, fraction, phase });
+            self.pump();
+        }
+        if last == 0 {
+            self.d.send(lince_wire::UiEvent::Value { item, node: lince_wire::NodeRef(n), bind_gen, fraction: fractions[0], phase: lince_wire::ValuePhase::End });
+            self.pump();
+        }
+    }
+
+    /// The value track item `item`'s newest hit map publishes for control `n`, with the region's
+    /// flags; and how many regions that map has.
+    pub fn value_track(&self, item: ItemId, n: NodeIdx) -> Option<(lince_wire::ValueTrack, u32, usize)> {
+        let map = &self.d.items.get(&item)?.hit.last()?.0;
+        let flags = map.regions().iter().find(|r| r.target == lince_wire::NodeRef(n))?.flags;
+        Some((*map.value_of(lince_wire::NodeRef(n))?, flags, map.regions().len()))
+    }
 }
 
 /// When the Stage shows a pinned element that covers the usable rectangle (the rig's part of the

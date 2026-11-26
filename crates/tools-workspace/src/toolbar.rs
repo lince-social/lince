@@ -1,11 +1,13 @@
 //! The workspace toolbar at the bottom left of each output and its corner mark (parity CC, EM1):
 //! the Edit mode toggle, always first, then the camera controls and the zoom percentage.
 //!
-//! Both are pinned to the screen covering the usable rectangle (`Workspace::defaults`);
-//! Content lays their rows out at its bottom-left corner and the rest of the item lets input fall
-//! through to the canvas (`BodyHit::None`). The Stage shows the toolbar while the corner or the
-//! toolbar is pointed at and for a second after, in edit mode, and while the keyboard is inside it
-//! (`World::reveal`); its camera actions are the Stage's, set at once.
+//! Both are pinned to the screen's bottom-left at their own sizes (`Workspace::defaults`). Their
+//! boxes are their bodies in edit mode only (`look::edit_body`, stage DS-38): there a press between
+//! the controls selects and moves the element, while outside edit mode the gaps pass the pointer
+//! through to the canvas. The Stage shows the toolbar while the corner or the toolbar is pointed at
+//! and for a second after, in edit mode, and while the keyboard is inside it (`World::reveal`); its
+//! camera actions are the Stage's, set at once. Every toolbar control names itself in a tooltip
+//! anchored to it (CC12).
 
 use lince_controls::look::{self, INK};
 use crate::model::{Model, Setting, Op};
@@ -67,14 +69,16 @@ pub fn toolbar(model: Rc<Model>, edit: Signal<bool>, workspace: u8) -> Builder {
         }
         // The row sits at the bottom-left of the usable rectangle.
         w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).align(Align::Start, Align::End));
+        // The toolbar's box is its body in edit mode only (stage DS-38): there a press between its
+        // controls selects and moves it and its edges resize it; outside edit mode the gaps show
+        // the canvas and pass the pointer through. Its controls lie above and keep their presses.
+        look::edit_body(w, root);
         let row = w.node(root, NodeKind::Box, LayoutStyle { padding: [PAD; 4], max: [f32::INFINITY, ROW_H], ..LayoutStyle::row().gap(6.0).align(Align::Start, Align::Centre) }, Visual::NONE);
-        // The row is the toolbar's body: a press between its controls stays on it (and, in edit
-        // mode, moves the toolbar); outside the row the element lets presses through.
-        look::block_input(w, row);
         w.semantics(row, Semantics { role: Role::Group, name: Some("Workspace controls".into()), ..Default::default() });
-        // Edit mode: its name and caption follow the mode (EM1); a press asks the Stage.
+        // Edit mode: its name and caption follow the mode (EM1); a press asks the Stage. Every
+        // control names itself in a tooltip anchored to it, with no time limit (CC12).
         let toggle = control(w, row, Some(EDIT_W));
-        w.bound_label(toggle, LayoutStyle::default(), look::text(look::BODY, INK), move |w| Arc::from(if w.get(edit) { EDIT_ON } else { EDIT_OFF }));
+        look::tip_label(w, toggle, LayoutStyle::default(), look::text(look::BODY, INK), true, move |w| Arc::from(if w.get(edit) { EDIT_ON } else { EDIT_OFF }));
         look::make_button(w, toggle, None, move |w| {
             let on = w.peek(edit).unwrap_or(false);
             w.set_edit_mode(!on);
@@ -91,7 +95,7 @@ pub fn toolbar(model: Rc<Model>, edit: Signal<bool>, workspace: u8) -> Builder {
         // Tiling, then the camera controls (CC11, CC14).
         let m = model.clone();
         let tiling = control(w, row, None);
-        w.bound_label(tiling, LayoutStyle::default(), look::text(look::BODY, INK), move |w| Arc::from(if w.with(m.settings, |s| s.tiling) { "Tiling on" } else { "Tiling off" }));
+        look::tip_label(w, tiling, LayoutStyle::default(), look::text(look::BODY, INK), true, move |w| Arc::from(if w.with(m.settings, |s| s.tiling) { "Tiling on" } else { "Tiling off" }));
         let m = model.clone();
         look::make_button(w, tiling, None, move |w| {
             let on = m.settings_now(w).tiling;
@@ -101,16 +105,22 @@ pub fn toolbar(model: Rc<Model>, edit: Signal<bool>, workspace: u8) -> Builder {
             let b = control(w, row, None);
             w.label(b, LayoutStyle::default(), look::text(look::BODY, INK), label);
             look::make_button(w, b, Some(name.into()), move |w| w.camera(item, op));
+            look::tip(w, b, name, true);
         }
         let m = model.clone();
         let pct = control(w, row, Some(72.0));
         w.bound_label(pct, LayoutStyle::default(), look::text(look::BODY, INK), move |w| zoom_text(w.with(m.zooms, |z| z.get(&workspace).copied().unwrap_or(1.0))).into());
-        look::make_button(w, pct, Some("Reset zoom to 100%".into()), move |w| w.camera(item, CameraOp::ResetZoom));
+        look::make_button(w, pct, Some(RESET_ZOOM.into()), move |w| w.camera(item, CameraOp::ResetZoom));
+        look::tip(w, pct, RESET_ZOOM, true);
         let b = control(w, row, None);
         w.label(b, LayoutStyle::default(), look::text(look::BODY, INK), "+");
         look::make_button(w, b, Some("Zoom in".into()), move |w| w.camera(item, CameraOp::Zoom(ZOOM_STEP)));
+        look::tip(w, b, "Zoom in", true);
     })
 }
+
+/// The zoom percentage's name (CC14).
+pub const RESET_ZOOM: &str = "Reset zoom to 100%";
 
 /// The corner mark's builder: a small mark at the bottom-left corner, a button "Show controls"
 /// in the Tab order (CC1–CC3). Its colour and transparency are theme tokens.
@@ -120,6 +130,9 @@ pub fn corner(colour: u32) -> Builder {
             it.body = BodyHit::None;
         }
         w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).align(Align::Start, Align::End));
+        // Its body in edit mode, as every default element has (stage DS-38); the mark's button
+        // covers the corner (CC3), so in edit mode it moves with a right drag or Mod + drag.
+        look::edit_body(w, root);
         let mark = w.node(root, NodeKind::Box, LayoutStyle { padding: [2.0, 2.0, 2.0, 2.0], ..LayoutStyle::default().fixed(CORNER, CORNER) }, Visual::NONE);
         w.node(mark, NodeKind::Box, LayoutStyle::default().fixed(CORNER - 4.0, CORNER - 4.0), Visual { fill: colour, radius: 2.0, ..Visual::NONE });
         look::make_button(w, mark, Some("Show controls".into()), |_w| {});

@@ -7,7 +7,7 @@ mod common;
 use common::Rig;
 use lince_tools_workspace::edit::{self, Tab};
 use lince_content::vocab::CameraOp;
-use lince_tools_workspace::model::{Setting, Op, StoreGroup, StoreKind, TrashRow, WorkspaceRow};
+use lince_tools_workspace::model::{Op, PlacedItem, Setting, StoreGroup, StoreKind, TrashRow, WorkspaceRow};
 use lince_tools_workspace::{toolbar, Env, Workspace};
 use lince_content::harness::Wait;
 use lince_content::reactive::RtExt;
@@ -181,11 +181,47 @@ fn em_the_general_tabs_settings_follow_the_model_and_ask_the_program() {
     rig.focus(f);
     rig.press(keysym::RETURN);
     assert_eq!(program(&mut rig, &ws), [Op::Set(Setting::ShadowRadius(20.0))]);
-    // With an item selected (EM47).
-    rig.w().set(m.selected, Some(77));
-    rig.pump();
+    // With an item selected (EM47): the Stage's selection, as the panel hears it.
+    assert!(rig.has(Role::Label, edit::NOTHING_SELECTED));
+    rig.select(&[77]);
     rig.click(Role::Button, "Edit native component");
     assert_eq!(program(&mut rig, &ws), [Op::EditComponent(77)]);
+}
+
+#[test]
+fn em_the_panel_lists_the_selection_and_deletes_it_through_the_stage() {
+    // `05al` §2 (the edit panel reads the selection), CF1–CF2 (the shared request), CF10. The
+    // General tab's selection section is below its settings: a tall output shows it.
+    let (mut rig, ws, items) = start([1280.0, 1600.0], 1.0);
+    let m = ws.model();
+    let placed = (0..8).map(|k| PlacedItem { item: 100 + k, name: format!("Todo {k}").into(), size: [320.0, 240.0], has_text: false }).collect();
+    rig.w().set(m.placed, placed);
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    assert!(!rig.has(Role::Button, edit::DELETE_SELECTION), "nothing to delete");
+    rig.select(&[103, 101]);
+    assert_eq!(rig.value(Role::Label, "Selection count"), "2 selected");
+    assert!(rig.has(Role::ListItem, "Todo 3") && rig.has(Role::ListItem, "Todo 1"));
+    assert!(!rig.has(Role::Button, "Edit native component"), "one item's actions need one item");
+    // Eight selected: six named, then how many more.
+    rig.select(&(100..108).collect::<Vec<_>>());
+    assert_eq!(rig.value(Role::Label, "Selection count"), "8 selected");
+    assert!(rig.has(Role::Label, "and 2 more"));
+    // Delete runs the Stage's command, which gathers the selection and asks (the rig plays it).
+    rig.select(&[103, 101]);
+    rig.click(Role::Button, edit::DELETE_SELECTION);
+    assert_eq!(rig.commands, [lince_content::vocab::command::DELETE_SELECTION]);
+    assert!(rig.shown(items.dialog), "the deletion dialog asks");
+    rig.click(Role::Button, "Delete");
+    assert_eq!(program(&mut rig, &ws), [Op::DeleteItems(vec![103, 101])]);
+    // Cleared: the panel says so again.
+    rig.select(&[]);
+    assert!(rig.has(Role::Label, edit::NOTHING_SELECTED));
+    // The store's Remove asks the same dialog (CF2).
+    rig.click(Role::Button, "Sand store");
+    rig.click(Role::Button, "Remove Todo 3");
+    assert!(rig.shown(items.dialog));
+    rig.click(Role::Button, "Delete");
+    assert_eq!(program(&mut rig, &ws), [Op::DeleteItems(vec![103])]);
 }
 
 #[test]

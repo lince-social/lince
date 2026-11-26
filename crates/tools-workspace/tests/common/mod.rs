@@ -72,6 +72,13 @@ pub struct Rig {
     pub capture: Vec<ItemId>,
     /// The item the tutorial highlights.
     pub highlight: Option<ItemId>,
+    /// The Stage's selection, in the order it was made (`select`).
+    pub selection: Vec<ItemId>,
+    /// The tooltip shown, the control it names (item, node) and whether it is anchored, as the
+    /// Stage holds them.
+    pub tip: Option<(ItemId, ItemId, u32, bool)>,
+    /// The Stage commands Content ran (`World::stage_command`).
+    pub commands: Vec<u32>,
 }
 
 impl Rig {
@@ -84,7 +91,7 @@ impl Rig {
         d.w().schema = FieldCatalogue::new(&FIELDS);
         // Requests left by an earlier test on this thread are not ours.
         let _ = lince_controls::screen::take();
-        Rig { d, usable: [0.0, 40.0, size[0], size[1] - 40.0], scale: 1.0, edit: false, covers: Vec::new(), ws: None, camera: Vec::new(), shown: Vec::new(), output_cover: Vec::new(), pins: Vec::new(), modal: Vec::new(), capture: Vec::new(), highlight: None }
+        Rig { d, usable: [0.0, 40.0, size[0], size[1] - 40.0], scale: 1.0, edit: false, covers: Vec::new(), ws: None, camera: Vec::new(), shown: Vec::new(), output_cover: Vec::new(), pins: Vec::new(), modal: Vec::new(), capture: Vec::new(), highlight: None, selection: Vec::new(), tip: None, commands: Vec::new() }
     }
 
     pub fn w(&mut self) -> &mut World {
@@ -124,23 +131,43 @@ impl Rig {
     fn apply(&mut self, r: ShellRequest) {
         let out = [0.0, 0.0, self.d.output[0], self.d.output[1]];
         match r {
-            ShellRequest::Popup { popup, anchor, slot, rect, size, side, layer } => {
+            ShellRequest::Popup { popup, anchor, slot, rect, size, side, .. } => {
                 let pos = self.d.items.get(&anchor).map_or([0.0, 0.0], |i| i.pos);
                 let o = self.d.node_origin(anchor, slot);
                 let screen = [pos[0] + o[0] + rect[0], pos[1] + o[1] + rect[1], rect[2], rect[3]];
-                let p = if layer == lince_content::vocab::layer::TOOLTIP {
-                    lince_tools_workspace::tooltip::place_tooltip(screen, size, out, true)
-                } else {
-                    lince_controls::screen::place_popup(screen, size, out, side)
-                };
+                let p = lince_controls::screen::place_popup(screen, size, out, side);
                 self.put(popup, p);
             }
             ShellRequest::ClosePopup { popup } => self.hide(popup),
+            // The Stage's tooltip rule (stage DS-32): centred above its control, kept inside the
+            // output, in the tooltip layer.
+            ShellRequest::Tooltip { item, anchor, node, slot, rect, size, anchored } => {
+                let pos = self.d.items.get(&anchor).map_or([0.0, 0.0], |i| i.pos);
+                let o = self.d.node_origin(anchor, slot);
+                let screen = [pos[0] + o[0] + rect[0], pos[1] + o[1] + rect[1], rect[2], rect[3]];
+                let p = lince_wire::screen::place_tooltip(screen, size, out, anchored);
+                self.put(item, p);
+                self.tip = Some((item, anchor, node.0, anchored));
+            }
+            ShellRequest::Command { command } => {
+                self.commands.push(command);
+                // DELETE_SELECTION gathers the selection and asks Content (stage DS-35).
+                if command == lince_content::vocab::command::DELETE_SELECTION && !self.selection.is_empty() {
+                    self.d.send(lince_wire::UiEvent::DeleteRequest { items: self.selection.clone() });
+                }
+            }
             ShellRequest::Visible { item, visible } => {
                 self.shown.retain(|i| *i != item);
                 if visible == Visible::Shown(true) {
                     self.shown.push(item);
                     self.d.focus = Some(item);
+                }
+                // An element that is not pinned (the tooltip) hides as a popup does.
+                if visible == Visible::Shown(false) && !self.covers.iter().any(|(i, _)| *i == item) {
+                    self.hide(item);
+                    if self.tip.is_some_and(|t| t.0 == item) {
+                        self.tip = None;
+                    }
                 }
                 self.show_covers();
             }
@@ -429,6 +456,57 @@ impl Rig {
     /// The device box of a placed item.
     pub fn item_box(&self, item: ItemId) -> Option<[f32; 4]> {
         self.d.items.get(&item).map(|i| [i.pos[0], i.pos[1], i.size[0], i.size[1]])
+    }
+
+    /// The Stage's selection becomes `items` (`UiEvent::Selection`, stage DS-35).
+    pub fn select(&mut self, items: &[ItemId]) {
+        self.selection = items.to_vec();
+        self.d.send(lince_wire::UiEvent::Selection { items: items.to_vec() });
+        self.pump();
+    }
+
+    /// The pointer enters control `n` (`on`) or leaves it, as the Stage tells Content of a control
+    /// with a tooltip; leaving hides the tooltip shown for it, as the Stage does.
+    pub fn hover_tip(&mut self, n: NodeIdx, on: bool) {
+        let item = self.d.c.w.rows.item[n as usize];
+        let bind_gen = self.d.c.w.rows.ver[n as usize];
+        if !on && let Some((tip, anchor, node, _)) = self.tip
+            && anchor == item
+            && node == n
+        {
+            self.hide(tip);
+            self.tip = None;
+        }
+        self.d.send(lince_wire::UiEvent::Tooltip { item, node: lince_wire::NodeRef(n), bind_gen, on, by_keyboard: false });
+        self.pump();
+    }
+
+    /// A press anywhere: the Stage hides every tooltip and says so (stage DS-32).
+    pub fn press_hides_tip(&mut self) {
+        if let Some((tip, anchor, node, _)) = self.tip.take() {
+            self.hide(tip);
+            self.d.send(lince_wire::UiEvent::Tooltip { item: anchor, node: lince_wire::NodeRef(node), bind_gen: 0, on: false, by_keyboard: false });
+            self.pump();
+        }
+    }
+
+    /// The Stage's drag of value control `n` (stage DS-33): the press at the first fraction, the
+    /// pointer through the others, the release at the last; Content runs to rest after each.
+    pub fn drag_value(&mut self, n: NodeIdx, fractions: &[[f32; 2]]) {
+        let item = self.d.c.w.rows.item[n as usize];
+        let bind_gen = self.d.c.w.rows.ver[n as usize];
+        let last = fractions.len().saturating_sub(1);
+        for (i, &fraction) in fractions.iter().enumerate() {
+            let phase = if i == 0 {
+                lince_wire::ValuePhase::Begin
+            } else if i == last {
+                lince_wire::ValuePhase::End
+            } else {
+                lince_wire::ValuePhase::Move
+            };
+            self.d.send(lince_wire::UiEvent::Value { item, node: lince_wire::NodeRef(n), bind_gen, fraction, phase });
+            self.pump();
+        }
     }
 }
 

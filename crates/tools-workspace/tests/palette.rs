@@ -150,8 +150,10 @@ fn op_commands_open_the_edit_panel_or_run_and_escape_closes() {
     ws.open_palette(rig.w(), items.palette);
     rig.pump();
     rig.set_value(Role::TextInput, FIELD_NAME, "/");
-    // OP14, OP15: the four commands, then the desktop commands with their bindings.
-    assert_eq!(rows(&rig).len(), 6);
+    // OP14, OP15: the four commands, the Stage's delete, then the desktop commands with their
+    // bindings.
+    assert_eq!(rows(&rig).len(), 7);
+    assert!(rig.has(Role::Button, "/selection/delete — Delete selected Sands or Castles · Delete"));
     assert!(rig.has(Role::Button, "/launch/terminal — Open the chosen terminal · Mod+N"));
     let f = rig.find(Role::TextInput, FIELD_NAME);
     // OP22: Enter acts on the text as typed.
@@ -185,4 +187,28 @@ fn op_commands_open_the_edit_panel_or_run_and_escape_closes() {
     rig.pump();
     rig.press(keysym::ESCAPE);
     assert!(!rig.shown(items.palette));
+}
+
+#[test]
+fn op_the_delete_command_runs_on_the_stage_and_asks_before_deleting() {
+    // CF2: the palette's entry is the shared request: the Stage gathers the selection and the
+    // deletion dialog asks; a desktop table's own copy of it is listed once.
+    let (mut rig, ws, items) = start();
+    let m = ws.model();
+    rig.w().set(m.commands, vec![CommandRow { path: "/selection/delete".into(), label: "Delete selected Sands or Castles".into(), binding: "Delete".into(), scope: "Interface".into(), unavailable: None }]);
+    rig.select(&[7, 8]);
+    ws.open_palette(rig.w(), items.palette);
+    rig.pump();
+    rig.set_value(Role::TextInput, FIELD_NAME, "/sel");
+    assert_eq!(rows(&rig).len(), 1, "listed once");
+    let f = rig.find(Role::TextInput, FIELD_NAME);
+    rig.set_value(Role::TextInput, FIELD_NAME, "/selection/delete");
+    rig.focus(f);
+    rig.press(keysym::RETURN);
+    assert_eq!(rig.commands, [lince_content::vocab::command::DELETE_SELECTION]);
+    assert!(!rig.shown(items.palette), "closed");
+    assert!(m.take_ops().is_empty(), "nothing for the Program yet");
+    assert!(rig.shown(items.dialog), "the dialog asks about the gathered selection");
+    rig.click(Role::Button, "Delete");
+    assert_eq!(m.take_ops(), [Op::DeleteItems(vec![7, 8])]);
 }

@@ -202,18 +202,24 @@ fn sl_keys_presses_and_the_wheel_move_the_value_by_steps() {
     rig.press(keysym::LEFT);
     assert_eq!(rig.w().peek(v), Some(0.0), "it stops at the start");
     assert_eq!(rig.value(Role::Label, "Volume value"), "0%");
-    // A press near the right end of the track takes the value there.
-    let r = rig.d.node_rect(track).unwrap();
-    assert!(rig.d.click_at([r[0] + r[2] - 2.0, r[1] + r[3] * 0.5]));
-    rig.pump();
+    // The track is one value region the Stage drags (SL7, SL8): its thumb has its own node, and
+    // the Stage stops the drag on the range's twenty steps. Nothing else of the slider takes a press.
+    let (vt, flags, regions) = rig.value_track(HOST, track).expect("the track's value region");
+    assert!(flags & lince_wire::hit_flags::VALUE != 0);
+    assert_eq!((vt.axes, vt.steps), ([true, false], [20, 0]));
+    assert!(vt.thumb != 0 && vt.at1[0] > vt.at0[0], "{vt:?}");
+    assert!(regions <= 2, "the panel's body and the track: {regions}");
+    // A press at the right end takes the end; a drag follows the pointer, snapped to the steps,
+    // and gives the track the keyboard.
+    rig.drag_value(track, &[[1.0, 0.0]]);
     assert_eq!(rig.w().peek(v), Some(100.0));
-    assert!(rig.d.click_at([r[0] + r[2] * 0.5, r[1] + r[3] * 0.5]));
-    rig.pump();
-    let mid = rig.w().peek(v).unwrap();
-    assert!((40.0..=60.0).contains(&mid), "{mid}");
+    assert!(rig.focused() == Some(track));
+    rig.drag_value(track, &[[0.5, 0.0], [0.27, 0.0], [0.52, 0.0]]);
+    assert_eq!(rig.w().peek(v), Some(50.0));
+    assert_eq!(rig.value(Role::Label, "Volume value"), "50%");
+    let mid = 50.0;
     // Two wheel steps down lower it by two steps.
-    let (_, seg, _, _, _) = rig.d.hit([r[0] + r[2] * 0.5, r[1] + r[3] * 0.5]).unwrap();
-    rig.wheel_on(seg.0, 2.0);
+    rig.wheel_on(track, 2.0);
     assert_eq!(rig.w().peek(v), Some(mid - 10.0));
     // An invalid range builds nothing.
     let w = rig.w();
@@ -279,19 +285,29 @@ fn cp_sliders_square_strip_and_hex_share_one_colour_without_duplicate_changes() 
     assert_eq!(rig.w().peek(v), Some([170, 187, 205, 255]));
     assert_eq!(rig.value(Role::TextInput, "Test color, hex value"), "#AABBCD");
     assert_eq!(changes.borrow().len(), 3);
-    // The square's top-right cell: full saturation and value at the current hue.
+    // The square and the strip are value regions the Stage drags (CP2, CP3): their ring and
+    // marker have their own nodes; no cells are left to press.
+    let popup = rig.popups()[0];
     let sq = rig.find(Role::Group, "Test saturation and value");
-    let r = rig.d.node_rect(sq).unwrap();
-    assert!(rig.d.click_at([r[0] + r[2] - 2.0, r[1] + 2.0]));
-    rig.pump();
+    let strip = rig.find(Role::Group, "Test hue");
+    let (vt, _, regions) = rig.value_track(popup, sq).expect("the square's value region");
+    assert_eq!((vt.axes, vt.steps), ([true, true], [0, 0]));
+    assert!(vt.thumb != 0);
+    assert_eq!(rig.value_track(popup, strip).expect("the strip's value region").0.axes, [true, false]);
+    assert!(regions < 24, "the frame, two value regions, four sliders and Escape's keys: {regions}");
+    // The square's top-right corner: full saturation and value at the current hue.
+    rig.drag_value(sq, &[[1.0, 0.0]]);
     let c = rig.w().peek(v).unwrap();
     let [h, s, val] = controls::colour::to_hsv(c);
     assert!((s - 1.0).abs() < 0.01 && (val - 1.0).abs() < 0.01 && (h - 210.0).abs() < 3.0, "{c:?}");
-    // The strip's first cell: red.
-    let strip = rig.find(Role::Group, "Test hue");
-    let r = rig.d.node_rect(strip).unwrap();
-    assert!(rig.d.click_at([r[0] + 2.0, r[1] + r[3] * 0.5]));
-    rig.pump();
+    // A drag through the square keeps its hue exactly: it ends where it started.
+    let n0 = changes.borrow().len();
+    let path: Vec<[f32; 2]> = (0..=40).map(|k| [1.0 - k as f32 / 80.0, k as f32 / 80.0]).chain((0..=40).map(|k| [0.5 + k as f32 / 80.0, 0.5 - k as f32 / 80.0])).collect();
+    rig.drag_value(sq, &path);
+    assert_eq!(rig.w().peek(v), Some(c), "back at the corner, the same colour");
+    assert!(changes.borrow().len() > n0 + 40, "one change per new colour");
+    // The strip's start: red.
+    rig.drag_value(strip, &[[0.0, 0.0]]);
     assert_eq!(rig.w().peek(v), Some([255, 0, 0, 255]));
     assert_eq!(rig.value(Role::TextInput, "Test color, hex value"), "#FF0000");
     // Escape closes the picker and gives the swatch the keyboard back.

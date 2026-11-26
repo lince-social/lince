@@ -75,26 +75,91 @@ fn cf_delete_asks_with_the_keyboard_on_cancel_and_removes_only_on_delete() {
 
 #[test]
 fn tt_a_tooltip_shows_above_its_control_takes_no_press_and_hides() {
+    use lince_wire::screen::{TOOLTIP_GAP, TOOLTIP_INSET};
     let (mut rig, ws, items) = start();
     let b = rig.find(Role::Button, "Recenter");
     let br = rig.d.node_rect(b).unwrap();
-    ws.tooltip(rig.w(), items.tooltip, Some((b, "Recenter", true)));
-    rig.pump();
-    // TT10, TT17, TT18: at once, centred above the control.
+    // The pointer enters the control: the Stage tells, the element asks the Stage to show it there,
+    // anchored like every toolbar control (CC12, TT13).
+    rig.hover_tip(b, true);
+    // TT10, TT17, TT18: at once, centred above the control, sized to its one line.
     let tr = rig.item_box(items.tooltip).expect("shown");
-    assert!((tr[0] + tr[2] * 0.5 - (br[0] + br[2] * 0.5)).abs() < 1.0 || tr[0] <= tooltip::INSET + 0.5, "{tr:?} over {br:?}");
-    assert!((tr[1] + tr[3] - (br[1] - tooltip::GAP)).abs() < 0.5, "{tr:?} above {br:?}");
+    assert!((tr[0] + tr[2] * 0.5 - (br[0] + br[2] * 0.5)).abs() < 1.0 || tr[0] <= TOOLTIP_INSET + 0.5, "{tr:?} over {br:?}");
+    assert!((tr[1] + tr[3] - (br[1] - TOOLTIP_GAP)).abs() < 0.5, "{tr:?} above {br:?}");
+    assert!(tr[3] < 2.0 * tooltip::PAD + 24.0, "one line: {tr:?}");
+    assert_eq!(rig.tip.map(|t| t.3), Some(true), "anchored");
     assert_eq!(rig.value(Role::Label, "Tooltip"), "Recenter");
     assert!(rig.readable(Role::Label, "Tooltip"));
     // TT10: it never takes the pointer.
     let mid = [tr[0] + tr[2] * 0.5, tr[1] + tr[3] * 0.5];
     assert_ne!(rig.d.hit(mid).map(|h| h.0), Some(items.tooltip));
-    // TT9: one at a time, the latest wins; TT11: an empty text hides it.
+    // TT9: one at a time, the latest wins; TT11: leaving the control hides it.
     let z = rig.find(Role::Button, "Zoom in");
+    rig.hover_tip(b, false);
+    rig.hover_tip(z, true);
+    assert_eq!(rig.value(Role::Label, "Tooltip"), "Zoom in");
+    rig.hover_tip(z, false);
+    assert!(rig.item_box(items.tooltip).is_none());
+    assert_eq!(ws.tooltip_shown(rig.w(), items.tooltip), None, "the element heard it");
+    // A press hides it, and the Stage says so (TT14 as changed).
+    rig.hover_tip(z, true);
+    assert!(rig.item_box(items.tooltip).is_some());
+    rig.press_hides_tip();
+    assert!(rig.item_box(items.tooltip).is_none());
+    assert_eq!(ws.tooltip_shown(rig.w(), items.tooltip), None);
+    // An empty text hides it from Content's side.
     ws.tooltip(rig.w(), items.tooltip, Some((z, "Zoom in", true)));
     rig.pump();
-    assert_eq!(rig.value(Role::Label, "Tooltip"), "Zoom in");
+    assert!(rig.item_box(items.tooltip).is_some());
     ws.tooltip(rig.w(), items.tooltip, Some((z, "  ", true)));
     rig.pump();
     assert!(rig.item_box(items.tooltip).is_none());
+}
+
+#[test]
+fn tt_keyboard_navigation_shows_a_controls_tooltip_and_leaving_hides_it() {
+    // TT2: by keyboard navigation, not when a press focuses the control; TT11: it hides when the
+    // keyboard leaves.
+    let (mut rig, ws, items) = start();
+    let toggle = rig.find(Role::Button, toolbar::EDIT_OFF);
+    rig.focus(toggle);
+    assert!(rig.item_box(items.tooltip).is_none(), "a press-like focus shows nothing");
+    rig.tab();
+    assert_eq!(rig.value(Role::Label, "Tooltip"), "Tiling off");
+    assert_eq!(ws.tooltip_shown(rig.w(), items.tooltip), Some(rig.find(Role::Button, "Tiling off")));
+    rig.tab();
+    assert_eq!(rig.value(Role::Label, "Tooltip"), "Recenter");
+    assert!(rig.item_box(items.tooltip).is_some());
+    rig.focus(toggle);
+    assert!(rig.item_box(items.tooltip).is_none(), "the keyboard left: hidden");
+    assert_eq!(ws.tooltip_shown(rig.w(), items.tooltip), None);
+}
+
+#[test]
+fn tt_help_shows_through_an_info_mark_only_while_the_tooltip_setting_is_on() {
+    // TT4–TT8, OP7: the palette field's help, off by default; on, a mark beside the field whose
+    // tooltip is the help; off again, the mark goes and the layout comes back.
+    use lince_tools_workspace::palette;
+    let (mut rig, ws, items) = start();
+    ws.open_palette(rig.w(), items.palette);
+    rig.pump();
+    let info = format!("Info: {}", palette::HELP);
+    let field = rig.find(Role::TextInput, palette::FIELD_NAME);
+    let before = rig.d.node_rect(field).unwrap();
+    assert!(!rig.has(Role::Button, &info), "off by default (TT5)");
+    rig.w().set_tooltip_setting(true);
+    rig.pump();
+    let mark = rig.find(Role::Button, &info);
+    let mr = rig.d.node_rect(mark).unwrap();
+    let fr = rig.d.node_rect(field).unwrap();
+    assert!(mr[0] >= fr[0] + fr[2] && (mr[1] + mr[3] * 0.5 - (fr[1] + fr[3] * 0.5)).abs() < 1.0, "beside the field: {mr:?} {fr:?}");
+    assert!((mr[2] - 16.0).abs() < 0.5 && (mr[3] - 16.0).abs() < 0.5, "16 × 16: {mr:?}");
+    rig.hover_tip(mark, true);
+    assert_eq!(rig.value(Role::Label, "Tooltip"), palette::HELP);
+    assert_eq!(rig.tip.map(|t| t.3), Some(false), "help times out (TT12)");
+    rig.hover_tip(mark, false);
+    rig.w().set_tooltip_setting(false);
+    rig.pump();
+    assert!(!rig.has(Role::Button, &info));
+    assert_eq!(rig.d.node_rect(field).unwrap(), before, "the layout comes back (TT8)");
 }

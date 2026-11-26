@@ -4,11 +4,12 @@
 //!
 //! Every element has its events: the edit panel opened (built, and with its rows kept), closed and
 //! switched to another tab; one key in the shortcut editor's search over 100 commands; the deletion
-//! dialog asked for and cancelled; a tooltip shown and hidden; Overview opened and closed; the
-//! tutorial's card given its next page; a dropdown's menu opened and a choice made; one step of a
-//! slider; the colour picker opened and a hex colour typed; one answer typed into a question form;
-//! the schedule editor opened; one key in the Operation palette over 1,000 Records, and the palette
-//! opened.
+//! dialog asked for and cancelled; the selection changed with the panel open; a tooltip shown and
+//! hidden, from the Stage's hover and from here; Overview opened and closed; the tutorial's card
+//! given its next page; a dropdown's menu opened and a choice made; one step of a slider by key and
+//! one by the Stage's drag; the colour picker opened, dragged in its square and a hex colour typed;
+//! one answer typed into a question form; the schedule editor opened; one key in the Operation
+//! palette over 1,000 Records, and the palette opened.
 //!
 //! `cargo run -p lince-tools-workspace --profile fast --example measure`
 
@@ -88,6 +89,12 @@ fn main() {
     measure("switch the panel's tab", &mut rig, |rig, i| {
         rig.d.click(Role::Button, tabs[i % 3]).expect("a tab");
     });
+    rig.d.click(Role::Button, "General").expect("the General tab");
+    rig.pump();
+    measure("the selection changes (panel open, 1 or 2 items)", &mut rig, |rig, i| {
+        let items: Vec<u32> = if i % 2 == 0 { vec![900, 901] } else { vec![902] };
+        rig.d.send(lince_wire::UiEvent::Selection { items });
+    });
     let table: Vec<CommandDef> = (0..100).map(|i| CommandDef { id: format!("cmd.{i}").into(), name: format!("Command {i}").into(), scope: Scope::Desktop, default: keys::parse("Unbound").unwrap(), mouse: false }).collect();
     let m = ws.model();
     rig.w().set(m.command_table, table);
@@ -119,6 +126,12 @@ fn main() {
     let w2 = ws.clone();
     measure_after("cancel the deletion", &mut rig, move |rig, _| w2.request_delete(rig.w(), items.dialog, vec![900, 901]), |rig, _| { rig.d.click(Role::Button, "Cancel").expect("Cancel"); });
     let target = rig.find(Role::Button, toolbar::EDIT_OFF);
+    measure_after("show a tooltip (the Stage's hover)", &mut rig, move |rig, _| rig.hover_tip(target, false), move |rig, _| {
+        let bind_gen = rig.d.c.w.rows.ver[target as usize];
+        let item = rig.d.c.w.rows.item[target as usize];
+        rig.d.send(lince_wire::UiEvent::Tooltip { item, node: lince_wire::NodeRef(target), bind_gen, on: true, by_keyboard: false });
+    });
+    rig.hover_tip(target, false);
     let (w2, w3) = (ws.clone(), ws.clone());
     measure_after("show a tooltip", &mut rig, move |rig, _| w2.tooltip(rig.w(), items.tooltip, None), move |rig, _| w3.tooltip(rig.w(), items.tooltip, Some((target, "Toggle edit mode", false))));
     let (w2, w3) = (ws.clone(), ws.clone());
@@ -186,6 +199,15 @@ fn main() {
     measure("one slider step (key)", &mut rig, |rig, i| {
         rig.d.key(if i % 2 == 0 { keysym::RIGHT } else { keysym::LEFT }, lince_wire::Mods(0), None);
     });
+    let bg = rig.d.c.w.rows.ver[track as usize];
+    rig.d.send(lince_wire::UiEvent::Value { item: 7, node: lince_wire::NodeRef(track), bind_gen: bg, fraction: [0.5, 0.0], phase: lince_wire::ValuePhase::Begin });
+    rig.pump();
+    measure("one step of the Stage's slider drag", &mut rig, |rig, i| {
+        let f = if i % 2 == 0 { 0.3 } else { 0.7 };
+        rig.d.send(lince_wire::UiEvent::Value { item: 7, node: lince_wire::NodeRef(track), bind_gen: bg, fraction: [f, 0.0], phase: lince_wire::ValuePhase::Move });
+    });
+    rig.d.send(lince_wire::UiEvent::Value { item: 7, node: lince_wire::NodeRef(track), bind_gen: bg, fraction: [0.5, 0.0], phase: lince_wire::ValuePhase::End });
+    rig.pump();
     measure("a hex colour typed (picker closed)", &mut rig, |rig, i| {
         let n = rig.find(Role::TextInput, "Test color, hex value");
         let item = rig.d.c.w.rows.item[n as usize];
@@ -194,6 +216,22 @@ fn main() {
     measure_after("open the colour picker (square, strip painted)", &mut rig, |rig, _| controls::popup::close_all(rig.w()), |rig, _| {
         rig.d.click(Role::Button, "Choose Test color").expect("the swatch");
     });
+    {
+        if controls::popup::open_popups().is_empty() {
+            rig.d.click(Role::Button, "Choose Test color").expect("the swatch");
+            rig.pump();
+        }
+        let sq = rig.find(Role::Group, "Test saturation and value");
+        let (item, bg) = (rig.d.c.w.rows.item[sq as usize], rig.d.c.w.rows.ver[sq as usize]);
+        rig.d.send(lince_wire::UiEvent::Value { item, node: lince_wire::NodeRef(sq), bind_gen: bg, fraction: [0.5, 0.5], phase: lince_wire::ValuePhase::Begin });
+        rig.pump();
+        measure("one step of the Stage's drag in the picker's square", &mut rig, |rig, i| {
+            let f = (i % 20) as f32 / 20.0;
+            rig.d.send(lince_wire::UiEvent::Value { item, node: lince_wire::NodeRef(sq), bind_gen: bg, fraction: [f, 1.0 - f], phase: lince_wire::ValuePhase::Move });
+        });
+        rig.d.send(lince_wire::UiEvent::Value { item, node: lince_wire::NodeRef(sq), bind_gen: bg, fraction: [0.5, 0.5], phase: lince_wire::ValuePhase::End });
+        rig.pump();
+    }
     measure_after("close the colour picker", &mut rig, |rig, _| {
         if controls::popup::open_popups().is_empty() {
             rig.d.click(Role::Button, "Choose Test color").expect("the swatch");

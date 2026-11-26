@@ -484,9 +484,18 @@ fn a_despawned_cards_row_is_given_back_and_the_next_card_takes_it() {
     content.txn_tx.send(txn);
     content.txn_tx.flush();
     applied(&mut stage, t);
-    let (tx, rx) = mpsc::channel();
-    stage.send(StageCtl::ItemBox { item: items[1].1, reply: tx });
-    assert_eq!(rx.recv_timeout(PATIENCE).expect("reply"), None, "the despawned card has no placement any more");
+    // The row goes back at the next turn's input tick (DS-60), which may come after the request
+    // below is answered: ask until that tick has run (each request makes a turn).
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::ItemBox { item: items[1].1, reply: tx });
+        if rx.recv_timeout(PATIENCE).expect("reply").is_none() {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the despawned card has no placement any more");
+        std::thread::sleep(Duration::from_millis(1));
+    }
     assert_eq!(rows_shown(&mut stage), vec![0, 1, 3]);
     // A new card takes the row back: the table does not grow.
     let mut txn = Box::new(Txn { turn: 3, ..Default::default() });

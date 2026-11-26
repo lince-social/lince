@@ -112,30 +112,59 @@ impl State {
     pub(crate) fn set_surface_outputs(&mut self, id: SurfaceId, outputs: &[OutputId]) {
         let Some(wl) = self.wl(id) else { return };
         let old = self.surfaces.get(&id).map(|r| r.outputs.clone()).unwrap_or_default();
+        if let Some(r) = self.surfaces.get_mut(&id) {
+            r.outputs = outputs.to_vec();
+        }
+        // Only surfaces with content are on an output (X-08): the window's subsurfaces and popups
+        // that show something now; the others are told when their first buffer arrives.
         let mut tree = Vec::new();
         smithay::wayland::compositor::with_surface_tree_downward(
             &wl,
             (),
             |_, _, _| smithay::wayland::compositor::TraversalAction::DoChildren(()),
-            |s, _, _| tree.push(s.clone()),
+            |s, states, _| {
+                if let Some(c) = states.data_map.get::<crate::state::SurfaceIdCell>() {
+                    tree.push((c.0, s.clone()));
+                }
+            },
             |_, _, _| true,
         );
+        for &p in self.window_popups.get(&id).map_or(&[][..], Vec::as_slice) {
+            if let Some(pw) = self.wl(p) {
+                tree.push((p, pw));
+            }
+        }
+        tree.retain(|(sid, _)| self.surfaces.get(sid).is_some_and(|r| r.buffer.is_some()));
         for o in old.iter().filter(|o| !outputs.contains(o)) {
             if let Some(rec) = self.outputs.get(o) {
-                for s in &tree {
+                for (_, s) in &tree {
                     rec.output.leave(s);
                 }
             }
         }
         for o in outputs.iter().filter(|o| !old.contains(o)) {
             if let Some(rec) = self.outputs.get(o) {
-                for s in &tree {
+                for (_, s) in &tree {
                     rec.output.enter(s);
                 }
             }
         }
-        if let Some(r) = self.surfaces.get_mut(&id) {
-            r.outputs = outputs.to_vec();
+    }
+
+    /// A surface's content appeared or went away: it enters or leaves its window's outputs
+    /// (X-08). Surfaces outside a window (cursors, drag icons) are on no output.
+    pub(crate) fn content_outputs(&mut self, id: SurfaceId, shown: bool) {
+        let Some(root) = self.window_root_of(id) else { return };
+        let Some(outputs) = self.surfaces.get(&root).map(|r| r.outputs.clone()) else { return };
+        let Some(wl) = self.wl(id) else { return };
+        for o in &outputs {
+            if let Some(rec) = self.outputs.get(o) {
+                if shown {
+                    rec.output.enter(&wl);
+                } else {
+                    rec.output.leave(&wl);
+                }
+            }
         }
     }
 

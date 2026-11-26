@@ -163,6 +163,11 @@ something that stands in until a later round.
   acquire on one timeline. Delivery takes the points out of the surface's current state, so a
   synchronised subsurface's cached commit replaced before it applies is recognised: its release
   point arrives in `release_unused` with the commit that does apply, and is never lost.
+  **Contract (round 3, render's timeline cache):** exactly one `Arc<OwnedFd>` per
+  `wp_linux_drm_syncobj_timeline_v1` object, made at import and cloned into every point on it.
+  The Stage keys its imported syncobj handle on the Arc's address (its own clone keeps the
+  address from being reused) and drops the handle when the strong count falls to 1: the object
+  is destroyed and no point on it is pending anywhere. Never re-wrap the descriptor.
 
 - **B-06 — Per-surface feedback for direct scan-out** (`04c` C7.4, round 2). The Stage, which
   chooses planes, gives a surface `set_surface_dmabuf_feedback(surface, tranches)`: the plane's
@@ -351,6 +356,14 @@ something that stands in until a later round.
   with other threads' spawns, no helper process. Standard input is `/dev/null`; `stdout` and
   `stderr` are descriptors or `/dev/null`; the signal mask is emptied and SIGPIPE reset. The
   program is looked up in the PATH it runs with, as `Command` did.
+
+- **X-08 — A surface is on an output only while it has content** (round 3). `set_surface_outputs`
+  records a window's outputs; `wl_surface.enter` is sent to each of its surfaces (subsurfaces
+  and popups included) when that surface has a buffer — at once for those that do, at the first
+  buffer for the others — and `leave` when its content goes away. Sending `enter` at the first
+  configure, before any content, made mpv size its window to nothing (it set a zero viewport
+  destination, a protocol error); Niri and Weston also tell a surface its outputs once it is
+  shown.
 
 ## Capture
 

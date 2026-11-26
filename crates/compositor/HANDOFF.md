@@ -196,6 +196,13 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   sent `wp_viewport.set_destination(0, 0)` after configure_bounds(0, 0) — the glue now gives the
   output's usable area as bounds (to be confirmed).
 
+- **Explicit sync's timeline identity** is the `Arc<OwnedFd>` of each timeline object (B-05's
+  contract): keep one per object, made at import, cloned into each point — render's Stage caches
+  its syncobj handle by the Arc's address and evicts at strong count 1.
+- **wl_surface.enter only with content** (X-08): `set_surface_outputs` records a window's
+  outputs; surfaces enter them when they have a buffer. mpv sized its window to nothing when
+  told its output before its first buffer.
+
 ### Outside this crate (sent to `main`)
 
 - Stage (render), `crates/stage/src/stage/windows.rs`, work proportional to every surface:

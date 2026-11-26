@@ -283,6 +283,30 @@ mod tests {
     }
 
     #[test]
+    fn a_region_becomes_rectangles_covering_exactly_it() {
+        use crate::types::{Region, RegionOp};
+        let area = |v: &[Rect]| v.iter().map(|r| i64::from(r.w) * i64::from(r.h)).sum::<i64>();
+        // A window opaque but for its rounded corners' 8 × 8 squares at the top.
+        let r = Region { ops: vec![RegionOp::Add(Rect::new(0, 0, 900, 600)), RegionOp::Subtract(Rect::new(0, 0, 8, 8)), RegionOp::Subtract(Rect::new(892, 0, 8, 8))] };
+        let rects = r.rects();
+        assert_eq!(area(&rects), 900 * 600 - 2 * 64);
+        for (x, y) in [(0, 0), (7, 7), (895, 3)] {
+            assert!(!rects.iter().any(|q| q.contains(f64::from(x), f64::from(y))), "({x}, {y}) is cut away");
+        }
+        assert!(rects.iter().any(|q| q.contains(450.0, 300.0)));
+        // A subtraction outside changes nothing; an empty region is none.
+        let r = Region { ops: vec![RegionOp::Add(Rect::new(10, 10, 5, 5)), RegionOp::Subtract(Rect::new(100, 100, 5, 5))] };
+        assert_eq!(r.rects(), vec![Rect::new(10, 10, 5, 5)]);
+        assert!(Region::default().rects().is_empty());
+        // Too many pieces: the smallest go, so the result never covers more than the region.
+        let mut ops = vec![RegionOp::Add(Rect::new(0, 0, 1000, 1000))];
+        ops.extend((0..40).map(|i| RegionOp::Subtract(Rect::new(i * 24 + 2, i * 24 + 2, 3, 3))));
+        let rects = Region { ops }.rects();
+        assert!(rects.len() <= Region::MAX_RECTS);
+        assert!(area(&rects) <= 1000 * 1000 - 40 * 9);
+    }
+
+    #[test]
     fn damage_collapses_to_full() {
         let extent = Rect::new(0, 0, 100, 100);
         assert_eq!(collect_damage([], extent), Damage::None);

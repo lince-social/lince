@@ -162,6 +162,26 @@ pub enum RegionOp {
     Subtract(Rect),
 }
 
+/// `r` without `s`, as up to four rectangles: the bands above and below `s`, then its sides.
+fn subtract_rect(r: Rect, s: Rect, out: &mut Vec<Rect>) {
+    let Some(i) = r.intersection(&s) else {
+        out.push(r);
+        return;
+    };
+    if i.y > r.y {
+        out.push(Rect::new(r.x, r.y, r.w, i.y - r.y));
+    }
+    if i.y + i.h < r.y + r.h {
+        out.push(Rect::new(r.x, i.y + i.h, r.w, r.y + r.h - i.y - i.h));
+    }
+    if i.x > r.x {
+        out.push(Rect::new(r.x, i.y, i.x - r.x, i.h));
+    }
+    if i.x + i.w < r.x + r.w {
+        out.push(Rect::new(i.x + i.w, i.y, r.x + r.w - i.x - i.w, i.h));
+    }
+}
+
 /// A `wl_region`: rectangles added and subtracted in order, surface-local logical units.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Region {
@@ -169,6 +189,35 @@ pub struct Region {
 }
 
 impl Region {
+    /// The region as rectangles whose union is exactly it — each addition, minus the
+    /// subtractions after it — for an occlusion test that takes a rectangle list. Past
+    /// [`Region::MAX_RECTS`] pieces the smallest are dropped: the result may cover less than the
+    /// region, never more, which is what may safely be treated as opaque.
+    pub fn rects(&self) -> Vec<Rect> {
+        let mut out: Vec<Rect> = Vec::new();
+        for op in &self.ops {
+            match op {
+                RegionOp::Add(r) if !r.is_empty() => out.push(*r),
+                RegionOp::Subtract(s) => {
+                    let mut next = Vec::with_capacity(out.len() + 3);
+                    for r in out.drain(..) {
+                        subtract_rect(r, *s, &mut next);
+                    }
+                    out = next;
+                }
+                RegionOp::Add(_) => {}
+            }
+        }
+        if out.len() > Self::MAX_RECTS {
+            out.sort_by_key(|r| std::cmp::Reverse(i64::from(r.w) * i64::from(r.h)));
+            out.truncate(Self::MAX_RECTS);
+        }
+        out
+    }
+
+    /// The most rectangles [`Region::rects`] returns.
+    pub const MAX_RECTS: usize = 32;
+
     /// Whether a point lies inside: the last operation that covers the point decides.
     pub fn contains(&self, x: f64, y: f64) -> bool {
         let mut inside = false;

@@ -290,6 +290,10 @@ impl State {
         };
 
         let structural = rec.size != size || rec.window_geometry != raw.window_geometry || had_buffer != rec.buffer.is_some();
+        let opaque_changed = rec.opaque != raw.opaque;
+        if opaque_changed {
+            rec.opaque = raw.opaque.clone();
+        }
         rec.size = size;
         rec.input = raw.input.clone();
         rec.window_geometry = raw.window_geometry;
@@ -315,6 +319,7 @@ impl State {
             damage_surface,
             damage_buffer,
             opaque: raw.opaque,
+            opaque_changed,
             input: raw.input,
             wants_frame,
             frame_callbacks: rec.frame_callbacks.len() as u32,
@@ -613,6 +618,7 @@ impl CompositorHandler for State {
                 size: [0, 0],
                 input: None,
                 window_geometry: None,
+                opaque: None,
             },
         );
         self.emit(Event::SurfaceCreated { surface: id, client });
@@ -644,12 +650,17 @@ impl CompositorHandler for State {
         // Role handshakes that must happen at this commit (initial configures).
         self.role_commit(id);
 
+        let had_content = self.surfaces.get(&id).is_some_and(|r| r.buffer.is_some());
         if let Some((sc, structural)) = self.build_commit(id, surface) {
             self.pending_group.push(sc);
             // A new frame of the same size changes no window tree: nothing to recompute.
             if structural {
                 self.mark_window(id);
             }
+        }
+        let has_content = self.surfaces.get(&id).is_some_and(|r| r.buffer.is_some());
+        if had_content != has_content {
+            self.content_outputs(id, has_content);
         }
         self.update_mapping(id);
         self.role_after_commit(id);

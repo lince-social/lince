@@ -207,7 +207,7 @@ fn presentation_feedback_presents_the_newest_and_discards_superseded() {
 fn scale_and_outputs_reach_the_program() {
     let mut h = Harness::new();
     let mut c = h.client(ClientCaps::none());
-    let (surface, _xdg, _tl) = c.toplevel();
+    let (surface, xdg, _tl) = c.toplevel();
     let frac = c.state.g.fractional.clone().expect("fractional scale manager");
     let _fs = frac.get_fractional_scale(&surface, &c.qh, ());
     surface.commit();
@@ -218,6 +218,15 @@ fn scale_and_outputs_reach_the_program() {
     h.deliver(&mut [&mut c]);
     assert_eq!(c.state.fractional_scale.last(), Some(&180), "1.5 × 120");
     assert_eq!(c.state.preferred_scale.last(), Some(&2), "integer scale rounds up");
+    // A surface without content is on no output (X-08): it enters with its first buffer.
+    assert_eq!(c.state.entered_outputs, 0);
+    let serial = h.comp.configure_toplevel(id, &ToplevelConfigure::default()).expect("configure");
+    h.deliver(&mut [&mut c]);
+    xdg.ack_configure(serial.0);
+    let b = c.shm_buffer(30, 20, 0xff00_0000, 1);
+    surface.attach(Some(&b), 0, 0);
+    surface.commit();
+    h.roundtrip(&mut [&mut c]);
     assert_eq!(c.state.entered_outputs, 1);
 }
 

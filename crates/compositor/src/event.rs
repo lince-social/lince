@@ -42,6 +42,9 @@ pub struct SurfaceCommit {
     pub damage_buffer: Damage,
     /// Area guaranteed opaque; `None` means none of it.
     pub opaque: Option<Region>,
+    /// The opaque region differs from the previous commit's (give it to the Stage then, as
+    /// [`Region::rects`]).
+    pub opaque_changed: bool,
     /// Area that takes input; `None` means all of it.
     pub input: Option<Region>,
     /// This commit asked for a frame callback.

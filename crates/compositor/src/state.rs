@@ -84,6 +84,8 @@ pub(crate) struct SurfaceRec {
     pub size: [i32; 2],
     pub input: Option<Region>,
     pub window_geometry: Option<Rect>,
+    /// The opaque region of the current state.
+    pub opaque: Option<Region>,
 }
 
 pub(crate) struct ToplevelRec {

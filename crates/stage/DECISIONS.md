@@ -1548,6 +1548,28 @@ differently from what it says; **interim** something that stands in until a late
     ends a group of two; grouping one item is refused with the rule; grouping again and ungrouping
     each saved as one action), unit tests of `Groups` and of the refusals.
 
+- **DS-51 — A resize scales its companions as one figure; Content hears their sizes once a frame
+  period** (`05al` §6). The companions of a resized row are its selection or its group, as for a
+  move (DS-44, DS-50).
+  - **The rule.** At each motion, each axis the dragged row's size changed on is scaled by
+    `new / old` about the point that stays put (its fixed edge: `tl1 = X + (tl0 − X) · f` gives
+    `X`). Each companion's size and its distance from that point are scaled by the same factors:
+    the figure is resized as a whole. A companion in another view (pinned to the screen) is scaled
+    about the same point on screen. Each motion costs O(companions).
+  - **Content.** The ring to Content does not coalesce, and a `Configure` per companion per motion
+    would flood it under a fast mouse (05al §6's 300 companions). So companions are resized
+    quietly, each drawn as it was from its top-left, and Content hears their newest sizes at most
+    once a frame period (16.7 ms, a deadline in the loop's timeout) and at the release. The dragged
+    row keeps its `Configure` per motion.
+  - **Saving.** At the release the figure is saved as one batch and one undo group: each changed
+    row's natural size and place (a pinned one's `Pin`). Graph bodies have their colliders
+    resized, and owners' Areas follow their owners.
+  - **Not yet:** graph companions held in Dynamics during the gesture; rotated views (the scaling
+    follows each view's axes).
+  - Test: `select_null` (A's right edge dragged 50 px with B selected: A keeps its left edge; B is
+    scaled by 1.25 in size and in distance from that edge; Content hears B's size at most twice;
+    one saved batch).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

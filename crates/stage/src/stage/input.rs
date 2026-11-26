@@ -360,6 +360,13 @@ pub(crate) struct Seat {
     /// While a live rectangle selects (`05al` §4; DS-44): the selection before it, restored if the
     /// rectangle is interrupted.
     pub select_before: Option<Vec<Row>>,
+    /// The companions of the row a resize grab drags (`05al` §6; DS-51): each with the view that
+    /// shows it, its centre and its size when the resize began.
+    pub resizing: Vec<(Row, u32, [f64; 2], [f32; 2])>,
+    /// Companions resized without telling Content yet, and when it is told (DS-51): at most once a
+    /// frame period, and at the release.
+    pub configures: Vec<ItemId>,
+    pub configure_at: Option<Ns>,
     deliveries: Vec<Delivery<RoutedEv>>,
 }
 
@@ -495,6 +502,9 @@ impl Default for Seat {
             canvas_drag: None,
             moving: Vec::new(),
             select_before: None,
+            resizing: Vec::new(),
+            configures: Vec::new(),
+            configure_at: None,
             deliveries: Vec::new(),
         }
     }
@@ -1399,6 +1409,89 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    /// The companions of a resized row are scaled with it (`05al` §6, DS-51): its size went from
+    /// `size0` to `size1` and its top-left from `tl0` to `tl1` (world units of `view`), so each
+    /// axis that changed is scaled by `size1 / size0` about the point that stays put (its fixed
+    /// edge); each companion's size and its distance from that point are scaled by the same
+    /// factors — the figure is resized as a whole. A companion in another view (pinned to the
+    /// screen) is scaled about the same point on screen. Content hears their sizes at most once a
+    /// frame period (`flush_configures`). O(companions) per motion.
+    fn resize_companions(&mut self, view: u32, tl0: [f64; 2], size0: [f32; 2], tl1: [f64; 2], size1: [f32; 2]) {
+        let f = [f64::from(size1[0]) / f64::from(size0[0]).max(1e-6), f64::from(size1[1]) / f64::from(size0[1]).max(1e-6)];
+        // Per axis, the point a scaling by f[k] keeps: tl1 = X + (tl0 − X) · f.
+        let fixed = |k: usize| ((1.0 - f[k]).abs() > 1e-9).then(|| (tl1[k] - tl0[k] * f[k]) / (1.0 - f[k]));
+        let (fx, fy) = (fixed(0), fixed(1));
+        let anchor = [fx.unwrap_or(tl0[0]), fy.unwrap_or(tl0[1])];
+        let anchor_dev = self.world_to_device(view, anchor);
+        let now = now_ns();
+        for i in 0..self.seat.resizing.len() {
+            let (r, w, c0, s0) = self.seat.resizing[i];
+            if self.shell.placements.flags[r as usize] & crate::shell::placements::pl_flags::REMOVED != 0 {
+                continue;
+            }
+            let a = if w == view { anchor } else { self.view_point(w, anchor_dev) };
+            let c = [if fx.is_some() { a[0] + (c0[0] - a[0]) * f[0] } else { c0[0] }, if fy.is_some() { a[1] + (c0[1] - a[1]) * f[1] } else { c0[1] }];
+            let size = [(f64::from(s0[0]) * f[0]).max(1.0) as f32, (f64::from(s0[1]) * f[1]).max(1.0) as f32];
+            match self.shell.placements.content[r as usize] {
+                ContentRef::Native(item) => self.resize_item_quietly(item, size, c, now),
+                _ => self.resize_row(r, size, c),
+            }
+        }
+    }
+
+    /// An item's box takes `size` and `centre` without a `Configure` yet (DS-51): Content is told
+    /// once a frame period at most, and at the release (`flush_configures`); until then its content
+    /// is drawn as it was, from its top-left.
+    fn resize_item_quietly(&mut self, item: ItemId, size: [f32; 2], centre: [f64; 2], now: Ns) {
+        let Some(row) = self.item_row(item) else {
+            return;
+        };
+        self.hold_back_row(row);
+        let old = self.row_text_bounds(row);
+        self.damage_row(row, &old);
+        let h = self.shell.placements.half_ext[row as usize];
+        self.shell.placements.half_ext[row as usize] = [size[0] * 0.5, size[1] * 0.5, h[2]];
+        // Bounds, the root, the new box's damage and the arrows that end at it.
+        self.move_item(item, centre[0], centre[1]);
+        self.selected_resized(row);
+        if !self.seat.configures.contains(&item) {
+            self.seat.configures.push(item);
+        }
+        self.seat.configure_at.get_or_insert(now + CONFIGURE_EVERY_NS);
+    }
+
+    /// Tells Content the sizes of the items resized quietly (DS-51): once their frame period has
+    /// passed, or at once with `now`.
+    pub(crate) fn flush_configures(&mut self, now: bool) {
+        let Some(at) = self.seat.configure_at else {
+            return;
+        };
+        if !now && now_ns() < at {
+            return;
+        }
+        self.seat.configure_at = None;
+        for item in std::mem::take(&mut self.seat.configures) {
+            let Some(row) = self.item_row(item) else {
+                continue;
+            };
+            let h = self.shell.placements.half_ext[row as usize];
+            let it = &mut self.items[item as usize];
+            it.size_serial += 1;
+            let size_serial = it.size_serial;
+            self.links.ui_tx.send(UiEvent::Configure { item, size_serial, size: [2.0 * h[0], 2.0 * h[1]], px_per_logical: 1.0 });
+        }
+    }
+
+    /// World point `w` of view `view` in device px of its output.
+    fn world_to_device(&self, view: u32, w: [f64; 2]) -> [f64; 2] {
+        let v = &self.shell.views[view as usize];
+        let t = v.target;
+        let ppu = v.px_per_unit();
+        let (s, c) = (v.camera.rot as f64).sin_cos();
+        let (dx, dy) = (w[0] - v.camera.centre[0], w[1] - v.camera.centre[1]);
+        [t.x0 as f64 + t.width() as f64 * 0.5 + (c * dx + s * dy) * ppu, t.y0 as f64 + t.height() as f64 * 0.5 + (-s * dx + c * dy) * ppu]
+    }
+
     /// The rows of view `view`'s workspace whose boxes lie wholly inside world rectangle `r` (x0,
     /// y0, x1, y1): one pass over the bounds columns (`05al` §4). Hidden or removed rows and rows
     /// with no content are not selectable.
@@ -1677,6 +1770,11 @@ impl<H: Host> Stage<H> {
                     let tl = [p0[0] - size[0] as f64 * 0.5 * s, p0[1] - size[1] as f64 * 0.5 * s];
                     let c = [tl[0] + (shift[0] as f64 + new[0] as f64 * 0.5) * s, tl[1] + (shift[1] as f64 + new[1] as f64 * 0.5) * s];
                     self.resize_row(row, new, c);
+                    // The rest of the figure is scaled with it (`05al` §6, DS-51).
+                    if !self.seat.resizing.is_empty() {
+                        let tl1 = [tl[0] + shift[0] as f64 * s, tl[1] + shift[1] as f64 * s];
+                        self.resize_companions(view, tl, size, tl1, new);
+                    }
                 }
             }
             Grab::Content { item, node, bind_gen, .. } => {
@@ -1882,6 +1980,9 @@ impl<H: Host> Stage<H> {
                 let h = self.shell.placements.half_ext[row as usize];
                 let p = self.shell.placements.resolved[row as usize].pos;
                 self.seat.grab = Grab::Resize { row, view, edges, start: world, size: [2.0 * h[0], 2.0 * h[1]], pos: [p[0], p[1]] };
+                // The rest of the selection, or its group, is resized as one figure (`05al` §6).
+                let pl = &self.shell.placements;
+                self.seat.resizing = self.companions(o, row).into_iter().map(|(r, v, c0)| (r, v, c0, [2.0 * pl.half_ext[r as usize][0], 2.0 * pl.half_ext[r as usize][1]])).collect();
             }
             (Gesture::Select, _) => {
                 self.seat.grab = Grab::Select { view, start: hit.world(), row: pressed_row };
@@ -1956,19 +2057,28 @@ impl<H: Host> Stage<H> {
             }
             Grab::Resize { row, size, pos, .. } => {
                 self.counters.gestures_ended += 1;
-                let h = self.shell.placements.half_ext[row as usize];
-                let p = self.shell.placements.resolved[row as usize].pos;
-                if [2.0 * h[0], 2.0 * h[1]] != size || p[0] != pos[0] || p[1] != pos[1] {
-                    if self.is_graph_body(row) {
-                        self.body_resized(row);
+                // Content hears the companions' sizes now, if it has not yet (DS-51).
+                self.flush_configures(true);
+                // Saved: the figure as one batch and one undo group (`05al` §6).
+                let mut changed = Vec::new();
+                let figure = std::iter::once((row, [pos[0], pos[1]], size)).chain(std::mem::take(&mut self.seat.resizing).into_iter().map(|(r, _, c0, s0)| (r, c0, s0)));
+                for (r, p0, s0) in figure.collect::<Vec<_>>() {
+                    let h = self.shell.placements.half_ext[r as usize];
+                    let p = self.shell.placements.resolved[r as usize].pos;
+                    if [2.0 * h[0], 2.0 * h[1]] == s0 && p[0] == p0[0] && p[1] == p0[1] {
+                        continue;
                     }
-                    if let ContentRef::Native(item) = self.shell.placements.content[row as usize]
+                    if self.is_graph_body(r) {
+                        self.body_resized(r);
+                    }
+                    if let ContentRef::Native(item) = self.shell.placements.content[r as usize]
                         && self.is_owner(item)
                     {
                         self.owner_moved(item);
                     }
-                    self.placement_changed_by_user(row, true);
+                    changed.push((r, true));
                 }
+                self.placements_changed_by_user(&changed);
             }
             Grab::Select { row, view, .. } => {
                 // The live rectangle's end: Content hears the selection once (`05al` §4). A click
@@ -2394,7 +2504,7 @@ impl<H: Host> Stage<H> {
         };
         // A revealed element that hides once its delay after the pointer left has passed, and a
         // tooltip whose time runs out.
-        let d = [self.reveal_deadline(), self.tooltip_deadline()].into_iter().fold(d, |d, x| match (d, x) {
+        let d = [self.reveal_deadline(), self.tooltip_deadline(), self.seat.configure_at].into_iter().fold(d, |d, x| match (d, x) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         });
@@ -2650,6 +2760,7 @@ impl<H: Host> Stage<H> {
         self.tooltip_tick(now_ns());
         self.update_reveals(now_ns());
         self.flush_value_move();
+        self.flush_configures(false);
         // The host's parent pointer and cursor follow the window with the pointer (DS-40).
         if !self.seat.constraints.is_empty() || self.seat.host_constraint.is_some() {
             self.sync_host_constraint();
@@ -3445,6 +3556,10 @@ fn view_contains(view: &crate::shell::view::View, pos: [f64; 2]) -> bool {
 
 /// Logical px of one wheel line in a native scroller (`05d` §9).
 pub const LINE_PX: f32 = 24.0;
+
+/// How often, at most, Content hears the sizes of the companions a resize scales (DS-51): a frame
+/// period at 60 Hz.
+const CONFIGURE_EVERY_NS: Ns = 16_666_667;
 
 /// How far a frame scrolls a native scroller, per axis: wheels in lines of 24 px, `Shift`
 /// turning a vertical wheel horizontal; fingers and continuous sources by their delta, as the

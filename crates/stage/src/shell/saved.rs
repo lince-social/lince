@@ -135,16 +135,11 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A gesture on placement `row` ended: it moved, and with `resized` its box changed size.
-    /// One batch for the action; a derived card becomes a saved member — except in a graph
-    /// layout, which owns its cards' places: there a drag is held and released into the layout,
-    /// and only a member (pinned, R27) keeps a saved place.
-    pub(crate) fn placement_changed_by_user(&mut self, row: Row, resized: bool) {
-        self.placements_changed_by_user(&[(row, resized)]);
-    }
-
-    /// Placements one user action changed (a gather, a selection moved), each moved and with
-    /// `true` resized: one batch, one undo group.
+    /// Placements one user action changed (a move, a resize, a gather, a figure moved or resized
+    /// together), each moved and with `true` resized: one batch, one undo group. A derived card
+    /// becomes a saved member — except in a graph layout, which owns its cards' places: there a
+    /// drag is held and released into the layout, and only a member (pinned, R27) keeps a saved
+    /// place.
     pub(crate) fn placements_changed_by_user(&mut self, rows: &[(Row, bool)]) {
         let mut ops = Vec::new();
         for &(row, resized) in rows {

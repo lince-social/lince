@@ -639,3 +639,39 @@ fn groups_are_selected_and_moved_whole_and_grouping_ungrouping_and_detaching_are
     assert_eq!(batch.ops, vec![SceneOp::SetPlacement { pid: PA, value: PlacementValue::Group(None) }, SceneOp::RemoveGroup(g2)]);
     stage.stop().expect("clean stop");
 }
+
+#[test]
+fn resizing_one_element_of_a_selection_resizes_the_figure_as_a_whole() {
+    let (mut stage, mut content, [a, b, _toolbar], batches) = start();
+    // A and B selected by a live rectangle, then edit mode.
+    stage.send(StageCtl::Modifiers { mods: Mods(Mods::CTRL) });
+    stage.send(StageCtl::Pointer { output: 0, pos: [100.0, 150.0], kind: PointerCtl::Press { button: button::RIGHT } });
+    stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 330.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 330.0], kind: PointerCtl::Release { button: button::RIGHT } });
+    stage.send(StageCtl::Modifiers { mods: Mods(0) });
+    assert_eq!(selection(&mut content).len(), 2);
+    stage.send(StageCtl::EditMode { on: true });
+    // A's right edge (device x 350) dragged 50 px right: A 200 → 250 wide, its left edge (world
+    // −250) kept; B, 400 to the right of that edge, is scaled by 1.25 in size and in distance.
+    stage.send(StageCtl::Pointer { output: 0, pos: [346.0, 270.0], kind: PointerCtl::Press { button: button::LEFT } });
+    stage.send(StageCtl::Pointer { output: 0, pos: [371.0, 270.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer { output: 0, pos: [396.0, 270.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer { output: 0, pos: [396.0, 270.0], kind: PointerCtl::Release { button: button::LEFT } });
+    let heard = barrier(&mut stage, &mut content);
+    let item_box = |stage: &mut StageHandle, item: ItemId| {
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::ItemBox { item, reply: tx });
+        rx.recv_timeout(PATIENCE).expect("box").expect("placed")
+    };
+    assert_eq!(item_box(&mut stage, a), ([-125.0, 0.0], [250.0, 100.0]), "the dragged card");
+    assert_eq!(item_box(&mut stage, b), ([250.0, 0.0], [250.0, 100.0]), "its companion, scaled about A's left edge");
+    // Content hears B's new size (once a frame period at most during the drag, and at the end).
+    let mut sizes: Vec<[f32; 2]> = heard.iter().filter_map(|e| if let UiEvent::Configure { item, size, .. } = e { (*item == b).then_some(*size) } else { None }).collect();
+    sizes.extend(barrier(&mut stage, &mut content).iter().filter_map(|e| if let UiEvent::Configure { item, size, .. } = e { (*item == b).then_some(*size) } else { None }));
+    assert_eq!(sizes.last(), Some(&[250.0, 100.0]), "{sizes:?}");
+    assert!(sizes.len() <= 2, "not one per motion: {sizes:?}");
+    // One saved action: A's natural size and place (B is not saved).
+    let batch = batches.recv_timeout(PATIENCE).expect("the resize is saved");
+    assert!(matches!(batch.ops.as_slice(), [SceneOp::SetPlacement { pid: PA, value: PlacementValue::Natural(n) }, SceneOp::SetPlacement { pid: PA, value: PlacementValue::Pos(_) }] if *n == [250.0, 100.0]), "{batch:?}");
+    stage.stop().expect("clean stop");
+}

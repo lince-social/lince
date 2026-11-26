@@ -46,6 +46,9 @@ pub const LAYOUT_MAX_SPEED: f64 = 1_000.0;
 /// the speed at which contacts recover overlap (300), so a card that grows pushes its
 /// neighbours aside instead of landing on them; it shrinks at once (D-40).
 pub const GROW_SPEED: f64 = 240.0;
+/// In a spatial world a growing collider slows as its deepest overlap nears this share of the
+/// slab (D-54): to a fifth of [`GROW_SPEED`] there.
+const GROW_GATE: f64 = 0.75;
 /// The damping a local warmth adds as it fades, per second (D-41): the world's damping (4) at
 /// full heat, 4 + 16 once the heat is cut, until the card sleeps.
 pub const FADE_DAMPING: f64 = 16.0;
@@ -2213,16 +2216,21 @@ impl World {
     fn apply_resizes(&mut self) {
         let rows = std::mem::take(&mut self.pending_resize);
         let es = self.engine_settings();
-        let most = self.tuning.grow_speed * DT;
+        let spatial = self.settings.spatial && !self.eng.is_planar();
         for row in rows {
             let Some(s) = self.slot_of(row) else { continue };
+            let h = self.slots[s].as_ref().expect("row map").handle;
+            // In a spatial world a card growing into a neighbour must never press it as deep as
+            // the slab, or rapier parts the two across their thickness and the card grows
+            // through it (D-54): growth slows as the overlap deepens, to a fifth at three
+            // quarters of the slab.
+            let most = self.tuning.grow_speed * DT * if spatial { (1.0 - self.eng.overlap(h) / (GROW_GATE * es.slab)).clamp(0.2, 1.0) } else { 1.0 };
             let b = self.slots[s].as_mut().expect("row map");
             let target = b.half();
             let next = [0, 1].map(|k| if target[k] <= b.grown[k] { target[k] } else { (b.grown[k] + most).min(target[k]) });
             let done = next == target;
             b.grown = next;
             b.resize = !done;
-            let h = b.handle;
             self.eng.set_half(&es, h, next);
             if !done {
                 self.pending_resize.push(row);

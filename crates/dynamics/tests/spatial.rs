@@ -218,13 +218,29 @@ fn cards_dropped_on_a_height_grid_come_to_rest() {
 }
 
 #[test]
+fn a_card_growing_where_it_cannot_push_still_grows_and_the_world_rests() {
+    // D-54's slowed growth never stops: a card opening between two pinned cards, which nothing
+    // can push, still reaches its size, and the world comes to rest.
+    let mut w = spatial(true);
+    let spec = |x: f64, wide: f64, kind: BodyKind| BodySpec { pose: Pose { pos: [x, 0.0, 8.0], rot: Pose::IDENTITY_ROT, scale: 1.0 }, size: [wide, 112.0], kind, group: None, record: None, source: None, flags: 0 };
+    add(&mut w, 1, spec(0.0, 280.0, BodyKind::Dynamic));
+    add(&mut w, 2, spec(-301.0, 300.0, BodyKind::Pinned));
+    add(&mut w, 3, spec(301.0, 300.0, BodyKind::Pinned));
+    assert!(settle(&mut w, 600) < 600, "all rest");
+    apply(&mut w, WorldCmd::Resize { row: 1, size: [680.0, 112.0] });
+    assert!(settle(&mut w, 120 * 20) < 120 * 20, "rests within 20 s");
+    assert_eq!(w.collider_half(1).expect("half")[0], 340.0, "grown to its size");
+}
+
+#[test]
 fn a_card_growing_on_rapier_pushes_what_it_grows_into() {
     // A flat world whose cards may turn runs on rapier; so does a spatial one. A card growing
     // into a neighbour standing still pushes it aside (D-50): rapier kept the contacts of a
     // reshaped collider's pairs as they were, and the box grew through the card.
-    // Not yet: a dynamic card growing into a dynamic neighbour on a spatial world's floor pushes
-    // nothing (overlap 190; HANDOFF, open questions).
-    for (spatial_world, pinned) in [(false, true), (false, false), (true, true)] {
+    // On a spatial world's floor a dynamic card growing into a dynamic neighbour pressed it more
+    // than the slab deep, rapier parted them across their thickness and the card grew through
+    // it (overlap 190); growth now slows as the overlap deepens (D-54).
+    for (spatial_world, pinned) in [(false, true), (false, false), (true, true), (true, false)] {
         {
             let mut w = if spatial_world { spatial(true) } else { World::new(1, WorldSettings { rotation: true, ..WorldSettings::default() }) };
             let z0 = if spatial_world { 8.0 } else { 0.0 };
@@ -234,7 +250,8 @@ fn a_card_growing_on_rapier_pushes_what_it_grows_into() {
             assert!(settle(&mut w, 600) < 600, "both rest");
             apply(&mut w, WorldCmd::Resize { row: 1, size: [680.0, 112.0] });
             let mut deepest = 0.0f64;
-            for _ in 0..240 {
+            // In a spatial world growth slows while it presses (D-54): three seconds.
+            for _ in 0..if spatial_world { 360 } else { 240 } {
                 steps(&mut w, 1);
                 let (x1, x2) = (w.pose(1).expect("pose").pos[0], w.pose(2).expect("pose").pos[0]);
                 let (h1, h2) = (w.collider_half(1).expect("half"), w.collider_half(2).expect("half"));
@@ -242,7 +259,8 @@ fn a_card_growing_on_rapier_pushes_what_it_grows_into() {
             }
             let (x1, x2) = (w.pose(1).expect("pose").pos[0], w.pose(2).expect("pose").pos[0]);
             // Rapier's soft contacts let the growing box press in a little while it grows.
-            assert!(deepest < 30.0, "spatial {spatial_world} pinned {pinned}: never deep in its neighbour ({deepest:.1})");
+            // Never as deep as a spatial world's slab (16), where rapier would part them across it.
+            assert!(deepest < if spatial_world { 15.0 } else { 30.0 }, "spatial {spatial_world} pinned {pinned}: never deep in its neighbour ({deepest:.1})");
             assert!(x2 - x1 >= 340.0 + 140.0 - 1.0, "spatial {spatial_world} pinned {pinned}: pushed clear: {x1:.1} / {x2:.1}");
         }
     }

@@ -394,8 +394,10 @@ something that stands in until a later step.
   crosses them in a step) reaching 10¹⁰ units along x and y, covering the plane once except the
   footprints of the height grids it holds (`engine::ground_rects`: slabs between the footprints'
   edges, cut where footprints cover them, neighbours cut alike merged), rebuilt when a grid comes
-  or goes. Over a grid, the grid holds the cards, also where it lies below the plane (H2's valley
-  reaches −35). The ground also gives way to a level static box whose top lies within 2 units of
+  or goes (once, before the next step, however many grids a sync brings — World's records send
+  16 tiles a job — by a sweep along x, O(n log n), so a field's 4,096 tiles cost little). Over a
+  grid, the grid holds the cards, also where it lies below the plane (H2's valley reaches −35).
+  The ground also gives way to a level static box whose top lies within 2 units of
   the plane — a room's floor — whose contacts would only double the ground's (in the bench's
   room, 1,350 box pairs instead of 695 at the landing of 2,000 cards). `Tuning::spatial_ground`
   (on). Flat worlds have no ground (no gravity along z).
@@ -409,6 +411,31 @@ something that stands in until a later step.
   after 2 s. World sends every tile of the field, built on its workers, kept by key whatever the
   render tiles do, nearest the cards first; and model meshes at the coarsest detail level within
   2 units, instead of level 0.
+
+- **D-53 — A world whose steps run long takes one step per wake, each publishing its snapshot**
+  (refines D-02; the trade approved by the coordinator, 26 November). While 2,000 cards land a
+  step costs about 14.6 ms against the 8.3 ms tick; a late wake took two catch-up steps (29 ms)
+  and published one snapshot, so the Stage saw new poses about 34 times a second — every other
+  frame at 60 Hz — while the simulation ran at the same reduced speed either way: catching up
+  cannot keep the grid when every step is longer than a tick. Now a world whose last step took
+  longer than half a tick takes one step per wake (`catch_up_steps`): the thread still steps
+  back to back, the same simulated time per second, and every step's snapshot reaches the Stage —
+  brief slow motion instead of stutter. Late ticks are counted against one catch-up step then.
+  Y1 holds (the step never changes size), and Y2 (the log's ticks are steps, not wall time).
+
+- **D-54 — A card growing in a spatial world slows as it presses into a neighbour** (bug fix;
+  closes D-50's open case). Slabs are 16 deep: two coplanar cards overlapping more than 16
+  units sideways have their least penetration across their thickness, and rapier parts them
+  along z — the growing card was lifted onto its neighbour (or the neighbour onto it) and grew
+  through it, overlap 190. Contacts between two dynamic bodies are rapier's softer springs
+  (30 Hz, against 60 Hz with fixed ones), so a card growing at 240 units/s per side pressed
+  past the slab before the push caught up (a pinned growing card stayed at 12; with slabs 64
+  deep the push worked: a probe, 26 November). Now in spatial worlds a growing collider grows at
+  `GROW_SPEED × (1 − deepest overlap / ¾ of the slab)`, never below a fifth, so the overlap stays
+  under the slab (the test allows 15 of 16) and the neighbour is pushed; a growth that presses
+  takes longer (the test allows 3 s for 200 units a side). Half a slab was tried first: a pinned
+  card pushing a neighbour then grew at about 96 units/s. A card wedged where nothing can move
+  still grows, at a fifth of the speed, and the world rests (tested).
 
 ## Batches
 

@@ -301,6 +301,8 @@ pub struct Rapier {
     ground: bool,
     ground_boxes: Vec<ColliderHandle>,
     footprints: BTreeMap<StaticId, [f64; 4]>,
+    /// The footprints changed since the ground was built: rebuilt once, before the next step.
+    ground_stale: bool,
 }
 
 /// The planar engine, with the row of each slot.
@@ -675,25 +677,39 @@ fn grid_error(columns: usize, rows: usize, heights: &[f32], s: usize) -> f64 {
 
 /// Rectangles `[x0, y0, x1, y1]` covering the square of half-side `reach` once, except the
 /// footprints (D-52): vertical slabs between the footprints' edges, each cut where footprints
-/// cover it, neighbouring slabs cut alike merged.
+/// cover it, neighbouring slabs cut alike merged. A sweep along x keeps the footprints covering
+/// the slab: O(n log n) and the slabs' covers, so the 4,096 tiles a field may have cost little.
 pub fn ground_rects(footprints: &[[f64; 4]], reach: f64) -> Vec<[f64; 4]> {
+    let feet: Vec<[f64; 4]> = footprints
+        .iter()
+        .map(|f| [f[0].clamp(-reach, reach), f[1].clamp(-reach, reach), f[2].clamp(-reach, reach), f[3].clamp(-reach, reach)])
+        .filter(|f| f[2] > f[0] && f[3] > f[1])
+        .collect();
     let mut xs: Vec<f64> = vec![-reach, reach];
-    for f in footprints {
-        xs.push(f[0].clamp(-reach, reach));
-        xs.push(f[2].clamp(-reach, reach));
-    }
+    xs.extend(feet.iter().flat_map(|f| [f[0], f[2]]));
     xs.sort_by(f64::total_cmp);
     xs.dedup();
+    // Footprints by where they start; the ones covering the current slab.
+    let mut by_start: Vec<usize> = (0..feet.len()).collect();
+    by_start.sort_by(|&a, &b| feet[a][0].total_cmp(&feet[b][0]));
+    let (mut next, mut active) = (0usize, Vec::<usize>::new());
     let mut out = Vec::new();
     // The slab run being built: where it starts, and its free intervals along y.
     let mut run: Option<(f64, Vec<(f64, f64)>)> = None;
+    let mut cover: Vec<(f64, f64)> = Vec::new();
     for w in xs.windows(2) {
         let (xa, xb) = (w[0], w[1]);
-        let mut cover: Vec<(f64, f64)> = footprints.iter().filter(|f| f[0] <= xa && f[2] >= xb).map(|f| (f[1].max(-reach), f[3].min(reach))).filter(|c| c.1 > c.0).collect();
+        while next < by_start.len() && feet[by_start[next]][0] <= xa {
+            active.push(by_start[next]);
+            next += 1;
+        }
+        active.retain(|&k| feet[k][2] >= xb);
+        cover.clear();
+        cover.extend(active.iter().map(|&k| (feet[k][1], feet[k][3])));
         cover.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut free = Vec::new();
         let mut y = -reach;
-        for (a, b) in cover {
+        for &(a, b) in &cover {
             if a > y {
                 free.push((y, a));
             }
@@ -752,6 +768,7 @@ impl Engine {
             ground: s.ground,
             ground_boxes: Vec::new(),
             footprints: BTreeMap::new(),
+            ground_stale: false,
         });
         e.rebuild_ground();
         Engine::Rapier(e)
@@ -784,9 +801,8 @@ impl Engine {
             Some(f) => e.footprints.insert(id, f) != Some(f),
             None => e.footprints.remove(&id).is_some(),
         };
-        if changed && e.ground {
-            e.rebuild_ground();
-        }
+        // Rebuilt once before the next step, however many grids a sync sends.
+        e.ground_stale |= changed && e.ground;
     }
 
     /// Static colliders the engine runs.
@@ -1330,6 +1346,10 @@ impl Engine {
         match self {
             Engine::Planar(p) => p.plane.step(),
             Engine::Rapier(e) => {
+                if e.ground_stale {
+                    e.ground_stale = false;
+                    e.rebuild_ground();
+                }
                 let t0 = std::time::Instant::now();
                 if e.lone {
                     e.seen.movers = 0;

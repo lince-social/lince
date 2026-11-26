@@ -5,8 +5,9 @@
 //!    flush outgoing spills; drain the command rings (Stage's, then Content's), routing each
 //!    command to its world
 //!    for every awake world, in id order, when its next tick is due:
-//!        apply its commands, then step — at most two catch-up steps per wake; beyond that the
-//!        world runs slower than real time (Y1: the step never changes size)
+//!        apply its commands, then step — at most two catch-up steps per wake, one while its
+//!        steps take longer than half a tick (D-53); beyond that the world runs slower than
+//!        real time (Y1: the step never changes size)
 //!    publish one snapshot of every body that changed, all worlds, ascending rows
 //!    send the events; run batches in slices of 8 steps while the next tick is not due
 //!    sleep until the next tick; or, with every world at rest, park (Y3: no work, no timer)
@@ -113,7 +114,8 @@ pub struct Report {
     pub snapshots: u64,
     /// Snapshots taken back unread and merged into the next.
     pub reclaimed: u64,
-    /// Ticks skipped because the thread fell more than two steps behind.
+    /// Ticks skipped because the thread fell further behind than its catch-up steps (two, or one
+    /// while steps take longer than half a tick: D-53).
     pub late_ticks: u64,
     pub step_ns_total: u64,
     pub step_ns_max: u64,
@@ -137,6 +139,8 @@ struct Slot {
     awake: bool,
     next_t: u64,
     label: u64,
+    /// How long its last step took, ns (D-53).
+    last_step_ns: u64,
     trace: SlotTrace,
 }
 
@@ -244,7 +248,7 @@ impl Router {
                     if let Some(t) = self.tuning {
                         w.set_tuning(t);
                     }
-                    self.worlds.insert(world, Slot { world: w, settings, inbox: Vec::new(), awake: false, next_t: 0, label: 0, trace: SlotTrace::default() });
+                    self.worlds.insert(world, Slot { world: w, settings, inbox: Vec::new(), awake: false, next_t: 0, label: 0, last_step_ns: 0, trace: SlotTrace::default() });
                 }
             },
             DynCmd::DropWorld { world } => {
@@ -303,6 +307,14 @@ impl Router {
         }
         false
     }
+}
+
+/// How many steps a late wake takes (D-53): two catch up after a wake delayed by a moment; but
+/// while a world's steps take longer than half a tick catching up cannot keep the grid, and one
+/// step per wake publishes a snapshot after every step — the same simulated time, twice the
+/// poses for the Stage to sample.
+fn catch_up_steps(last_step_ns: u64) -> u64 {
+    if last_step_ns > TICK_NS / 2 { 1 } else { 2 }
 }
 
 /// The next point of the 120 Hz grid at or after `t`.
@@ -372,7 +384,8 @@ fn run(config: Config, mut links: Links) -> Report {
                 continue;
             }
             let due = (now - slot.next_t) / TICK_NS + 1;
-            for i in 0..due.min(2) {
+            let catch = catch_up_steps(slot.last_step_ns);
+            for i in 0..due.min(catch) {
                 if i == 0 {
                     let a0 = now_ns();
                     for cmd in slot.inbox.drain(..) {
@@ -386,6 +399,7 @@ fn run(config: Config, mut links: Links) -> Report {
                 let t0 = now_ns();
                 slot.world.step(&mut out);
                 let dt = now_ns() - t0;
+                slot.last_step_ns = dt;
                 report.steps += 1;
                 report.step_ns_total += dt;
                 report.step_ns_max = report.step_ns_max.max(dt);
@@ -395,9 +409,9 @@ fn run(config: Config, mut links: Links) -> Report {
                 slot.label = slot.next_t;
                 slot.next_t += TICK_NS;
             }
-            if due > 2 {
-                report.late_ticks += due - 2;
-                slot.trace.late += due - 2;
+            if due > catch {
+                report.late_ticks += due - catch;
+                slot.trace.late += due - catch;
                 slot.next_t = grid_at_or_after(base, now + 1);
             }
             stepped = true;
@@ -554,6 +568,14 @@ pub fn replay(log: &WorldLog) -> World {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_late_wake_catches_up_two_steps_unless_steps_run_long() {
+        assert_eq!(catch_up_steps(0), 2);
+        assert_eq!(catch_up_steps(TICK_NS / 4), 2);
+        assert_eq!(catch_up_steps(TICK_NS / 2 + 1), 1, "a step longer than half a tick");
+        assert_eq!(catch_up_steps(3 * TICK_NS), 1);
+    }
 
     #[test]
     fn the_grid() {

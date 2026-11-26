@@ -133,7 +133,7 @@ fn world_only(cards: u32, ticks: u32, l: Vec<(u32, u32)>, bodies: Vec<(u32, Body
     // `--diag`: how deep overlaps form — each pair's overlap over its last steps, printed when it
     // first passes 30 units (the first 12 such pairs).
     let diag = std::env::args().any(|a| a == "--diag");
-    let mut hist: std::collections::HashMap<(u32, u32), Vec<(u64, f64, f64, f64)>> = std::collections::HashMap::new();
+    let mut hist = History::new();
     let mut events = 0u32;
     for step in 1..=(max_s * 120.0) as u64 {
         while next < resizes.len() && resizes[next].0 <= (step - 1) as f64 / 120.0 {
@@ -235,7 +235,7 @@ fn world_only(cards: u32, ticks: u32, l: Vec<(u32, u32)>, bodies: Vec<(u32, Body
         let mut changed = Vec::new();
         let t0 = std::time::Instant::now();
         while step < drag_steps + hold_steps + 120 * 30 {
-            if step <= drag_steps + hold_steps && step % 2 == 0 && released.is_none() {
+            if step <= drag_steps + hold_steps && step.is_multiple_of(2) && released.is_none() {
                 let k = (step.min(drag_steps)) as f64 / drag_steps as f64;
                 w.apply(WorldCmd::Hold { row, target: Pose::flat(from[0] + 848.5 * k, from[1] + 848.5 * k) }, &mut out);
             }
@@ -274,10 +274,14 @@ fn world_only(cards: u32, ticks: u32, l: Vec<(u32, u32)>, bodies: Vec<(u32, Body
     eprintln!("{cards} cards, {:.2} s of wall time", t.elapsed().as_secs_f64());
 }
 
+/// `--diag`'s memory: per overlapping pair, its last steps as (step, overlap x, overlap y,
+/// relative speed).
+type History = std::collections::HashMap<(u32, u32), Vec<(u64, f64, f64, f64)>>;
+
 /// One step of `--diag`: every pair of overlapping colliders (sweep along x), its overlap along
 /// x and y kept for the last 40 steps; a pair passing 30 units deep for the first time is printed
 /// with that history and both cards' state.
-fn diagnose(w: &World, all: &[(u32, Pose, lince_dynamics::Vel)], step: u64, hist: &mut std::collections::HashMap<(u32, u32), Vec<(u64, f64, f64, f64)>>, events: &mut u32) {
+fn diagnose(w: &World, all: &[(u32, Pose, lince_dynamics::Vel)], step: u64, hist: &mut History, events: &mut u32) {
     let half: Vec<[f64; 2]> = all.iter().map(|e| w.collider_half(e.0).unwrap_or([0.0; 2])).collect();
     let mut order: Vec<usize> = (0..all.len()).collect();
     order.sort_by(|&a, &b| (all[a].1.pos[0] - half[a][0]).total_cmp(&(all[b].1.pos[0] - half[b][0])));

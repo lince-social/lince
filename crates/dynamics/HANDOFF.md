@@ -56,13 +56,24 @@ What round 3 changed (decisions D-39 … D-45):
   than 2 units, it cools on the Area's rate, so R49's own cooling parts compressed cards first.
   No visible overlap is left (dense open: deepest 0.6 units, was 150), at the cost of rest time.
 - **Restarts after a join in the same tick reach the new members** (D-44, bug).
-- **A converging batch** (D-45): see "In progress" below.
+- **A converging batch** (D-45): a graph batch's cards are first laid out on positions alone
+  (R49's forces at heat 0.15, the proportions R49's cooling leaves a layout at; up to 300
+  iterations, each card stepping along its force by a step of its own), then settled
+  physically from heat 0.15. A later global restart (a card or link added) moves 1,000 cards
+  113 units on average instead of 1,568; a layout R49 itself ran to rest moves 24.
 - Trims: recovery passes visit only the contacts overlapping beyond the slop (results bit for
   bit the same); timers for the planar step's phases (`Seen::{broad,contacts,solve,sleep}_ns`,
   reported by `dynamics-h1`).
 
-World-only figures (deterministic, before the measured session), 1,000 cards and 2,000 links
-from the Stage's spiral seeds:
+Measured (quiet window, 25 November 23:14–23:20, three runs round-robin, against round 2's
+binaries; DECISIONS.md "Round 3 measurements"): the size jam rests 14.5 s after the last size
+(round 2 in the same window 15.9 s), peak 902 units/s; a thrown drag rests 1.97 s after the
+release (2.57 s), dropped 1.75 s; H1 0.762 ms per step, 9.1 % of a core (0.938 ms, 11.3 %), at
+2,048 cards 2.374 ms (2.720); showing 1,000 cards: shown at 0.18 s and at rest 1.08 s later
+(0.07 s and 0.48 s without the pre-layout: its cost, to fix first); spatial on rapier: 500 cards
+0.48 ms per step, 2,000 cards 8.2 ms (the whole 120 Hz budget) and not at rest within 20 s.
+
+World-only figures (deterministic), 1,000 cards and 2,000 links from the Stage's spiral seeds:
 
 | Scenario | Round 2 | Round 3 |
 | --- | --- | --- |
@@ -115,14 +126,6 @@ Round 2, what changed and why:
 
 ## Uncommitted or half-done
 
-- **In progress: D-45, the converging batch** (the coordinator's order, 25 November): a
-  positions-only pre-layout of a graph batch's cards — R49's forces at a cooled layout's
-  proportions, each card stepping along its force by a step of its own that grows while its
-  direction holds and halves when it turns, up to 300 iterations, two per step of the batch's
-  budget — before the batch's physical steps, which then start at heat 0.05 instead of 1. To
-  measure: the batch's cost (rest after showing stays near 0.5 s), how far a later global heat
-  moves the layout with and without it (`dynamics-view --world-only --no-resize --global-heat
-  [--no-prelayout]`), and the size jam again.
 - The Stage's sender of static shapes (beside `Colliders::from_world`, Stage · render) is not
   written yet; until then spatial worlds have no static geometry.
 
@@ -186,6 +189,12 @@ per second) if it wants the drawn box to follow it.
   out and its impulses still build.
 - **Rapier reads no overlaps back**: on rapier (spatial worlds, turned cards) a local warmth always
   fades within the second (D-43 is planar only).
+- **On rapier a growing collider does not push the sleeping card it grows into** (D-40): the
+  engine now wakes the sleeping bodies a growing box touches, but the card stays where it was
+  and the overlap equals the growth (199 units in
+  `a_card_that_grows_pushes_its_sleeping_neighbours_aside_without_landing_on_them`, ignored on
+  rapier). Planar worlds are fine. To look at: whether rapier updates a changed collider's
+  broad-phase box before the next step, and its corrective-velocity limit.
 - **Area forces (R45) are not speed-capped** (D-39 limits the layout's forces only).
 - **Big islands**: an island sleeps only when every body in it is still; one restless card keeps
   a pile of hundreds awake.
@@ -194,13 +203,29 @@ per second) if it wants the drawn box to follow it.
 
 ## Next steps, in order
 
-1. Finish and measure D-45 (the converging batch) if "In progress" above still says so: the
-   batch's cost, a later global heat with and without, the size jam again.
-2. The broad-phase split between sleeping and moving cards (trim (b) of round 3's queue), if
-   the phase timers show the broad phase is worth it.
-3. Static shapes from the Stage (Stage · render) and the spatial bench with them in the
-   product's rooms.
-4. H1's random start leaves pairs of cards that began on top of each other locked under the
+1. **The showing regression (D-45's cost), first.** Cards now appear at 0.18 s instead of
+   0.07 s — the owner's first look at a relation view — and rest 1.08 s after showing instead of
+   0.48 s. Goal: first appearance at 0.07 s or better, rest after showing back towards 0.5 s.
+   Options to weigh, each measured with `dynamics-view --no-resize [--no-prelayout]` (shown at /
+   rest after) and `--world-only --no-resize --global-heat` (how well it converged):
+   - a time-capped pre-layout (a budget of a few tens of ms, iterations until it runs out);
+   - a parallel pre-layout: positions-only iterations split well across workers (the force pass
+     over the neighbour list by ranges of members, then the moves);
+   - show the cards at their seeds at once and let the pre-layout converge over the first
+     frames (visible motion, but the first look is immediate);
+   - in every case, a positional overlap projection in the last iterations (for each listed
+     neighbour pair whose boxes overlap, move the movable cards apart along the axis of least
+     overlap), so contacts have nothing left to part after the join.
+2. **Spatial worlds at 2,000 bodies on rapier.** 8.2 ms a step (p99 13.9 ms) fills the whole
+   120 Hz budget, and the pile of thin cards (slab 16) never rests within 20 s (500 neither):
+   `02f` §12.6's slab-stacking risk, now measured. Candidates, each measured with
+   `dynamics-spatial --bodies 2000` (sleep columns fixed after the session): sleep thresholds
+   (rapier's angular threshold and time to sleep), solver iterations, contact skin, thicker
+   colliders, or an aggregated pile.
+3. Static shapes from the Stage (Stage · render), then the spatial bench in the product's rooms.
+4. Overlap read-back on rapier (contact manifolds' depths) so D-43 holds there too.
+5. H1's random start leaves pairs of cards that began on top of each other locked under the
    layout's compression; a recovery that can switch a deep contact's axis when its own is
    blocked would free them.
-5. Overlap read-back on rapier (contact manifolds' depths) so D-43 holds there too.
+6. The broad-phase split between sleeping and moving cards: measured not worth it (7 % of the
+   step); only if the step grows elsewhere.

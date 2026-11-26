@@ -509,3 +509,65 @@ H1 at 2,048 starts its cards in the same 8,000 × 5,000 box as at 1,000, twice a
 the sleep speed (about 0.9 s) and the half second of stillness before sleep; a release without a
 throw rests as fast. Shorter would take a shorter stillness or more damping as the warmth fades.
 
+
+## Round 3 figures, world-only (deterministic)
+
+`dynamics-view --world-only`: the relation view's sequence on a `World` stepped as fast as it
+goes, 1,000 cards of 280 × 112 and 2,000 links (50 clusters of 20) from the Stage's spiral seeds,
+the batch of 120 steps; the same binary gives the same numbers on every run. Code 630e85f4.
+
+| Scenario | Without the pre-layout (D-45) | With it |
+| --- | --- | --- |
+| The batch's work (pre-layout and 120 steps) | 35–69 ms | about 250–340 ms (300 iterations) |
+| Rest after the cards show | 0.50 s | 0.50 s |
+| A later global restart (a setting nudged): mean / max move of the cards | 1,568 / 3,699 units, peak 2,053 units/s, rest 11.3 s later | 113 / 741 units, peak 903 units/s, rest 11.0 s later |
+| The same restart on a layout R49 itself ran to rest (control) | 49 / 830 (after `--converge`) | 24 / 247 |
+
+Round 3 rules before D-45 (630e85f4's parent, fe840022), same sequence:
+
+| Scenario | Round 2 | Round 3 (fe840022) |
+| --- | --- | --- |
+| Every natural size within 5 s of showing: rest after the last | 21.5 s, peak 15,450 units/s | 11.7 s, peak 1,110, overlaps at rest all but a few at the slop |
+| One card opening to 680 × 400 in the batch's layout | — | rest 3.2 s after, no overlap |
+| The same in a dense, converged layout | — | rest 7.6 s after, overlaps only at the slop (deepest 0.6 units) |
+| A drag through the cards, dropped: rest after the release | — | 1.70 s, 65 cards moved more than a unit |
+| The same drag through the dense layout | — | 2.05 s, 703 moved, fastest pushed card 724 units/s (before D-42: 15,800) |
+
+## Round 3 measurements
+
+Quiet window, 25 November 23:13:52–23:19:47 (`measurements/2026-11-25-dynamics-round3/`: quiet
+after 4.5 minutes under the new lock protocol, the owner's desktop running, load average 0.5–1.4,
+package 49–77 °C; release builds;
+three runs per configuration, round-robin; median, (runs), spread = (max − min) ÷ median).
+Code 630e85f4 against round 2's binaries in the same window. The relation view runs on the
+real thread in real time (`dynamics-view`); "global" rows are world-only.
+
+| Workload | Round 2 | Round 3 |
+| --- | --- | --- |
+| Every natural size within 5 s of showing: rest after the last | 15.90 s (15.90, 16.08, 15.73), thread CPU 6.03 s | **14.52 s** (13.92, 15.67, 14.52; 12 %), peak 902 units/s, thread CPU 5.17 s |
+| 1,000 cards shown from a batch: shown at / rest after showing | 0.067 s / 0.48 s, thread CPU 0.06 s | 0.183 s / **1.08 s**, 0.22 s (pre-layout; see below) |
+| A drag through them, thrown: rest after the release | 2.57 s (2.70, 2.57, 2.50), 110 cards moved, 0.66 s thread CPU | **1.97 s** (1.73, 1.97, 2.00), 548 moved, 0.72 s, peak 755 units/s |
+| The same, dropped | — | **1.75 s** (1.67, 1.75, 1.82), 545 moved, 0.74 s |
+| A later global restart, world-only: mean / max move, peak | 1,568 / 3,699 units, 2,053 units/s (no pre-layout) | **113 / 741**, 903 units/s; rest 11.0 s later either way |
+| H1, 1,000 cards: mean step | 0.938 ms (0.896, 0.938, 0.969), p99 1.82, 11.3 % of a core | **0.762 ms** (0.738, 0.762, 0.805; 9 %), p99 1.54, **9.1 %** |
+| H1, 2,048 cards: mean step | 2.720 ms, p99 5.25, 32.6 % | **2.374 ms** (2.313, 2.374, 2.418; 4 %), p99 4.71, 28.5 % |
+| Spatial, rapier, 500 cards in the room (20 s) | — | 0.48 ms (0.48, 0.48, 0.51), p99 2.80, max 3.55, 5.8 % of a core; snapshot 0.001 ms |
+| Spatial, 2,000 cards | — | **8.21 ms** (8.03, 8.21, 8.39), p99 13.9, max 19.0, **98.5 % of a core**; snapshot 0.047 ms; up to 4,284 contacts |
+
+- H1's planar step at 1,000 cards (round 3): broad phase 0.052 ms, contacts 0.041, the parts
+  0.255, sleep and islands 0.048. The broad phase is 7 % of the step (0.165 of 2.374 ms at
+  2,048): the sleeping/moving split of HANDOFF's trims would save a few percent at most, so it
+  was not built.
+- The drag moves about five times as many cards as in round 2 because the shown layout is now
+  near R49's balance and denser (radius 3,887 against the spiral's 5,936); its thread CPU is the
+  same and it rests sooner.
+- **Showing costs more with the pre-layout**: the cards appear 0.12 s later (its 300
+  iterations, about 120 ms on the thread) and come to rest 1.08 s after showing instead of 0.48 s:
+  the pre-layout leaves shallow overlaps that the batch's 120 steps do not finish parting, so
+  contacts part them after the cards show (66 of 77 frames had motion). The fix is a positional
+  overlap projection in the pre-layout's last iterations (HANDOFF, next steps).
+- **Spatial worlds at 2,000 cards do not keep 120 Hz on rapier**: 8.2 ms per step is the whole
+  step budget, and the pile of thin cards (slab 16) does not come to rest within 20 s, at 500
+  cards either; `02f` §12.6 named the risk (stacking thin slabs under gravity jitters). The
+  bench's sleep columns of this session were wrong (rapier's active set is empty before its
+  first step) and are fixed for the next run.

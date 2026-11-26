@@ -79,6 +79,7 @@ fn a_model_mesh_holds_cards_under_its_pose() {
 }
 
 #[test]
+#[cfg_attr(not(feature = "plane"), ignore = "without the planar engine a flat world runs on rapier, which runs its statics")]
 fn flat_worlds_keep_statics_without_running_them_and_bad_shapes_are_refused() {
     let mut w = World::new(1, WorldSettings::default());
     set(&mut w, 1, Some(StaticShape::Box { centre: [0.0, 0.0, 0.0], rot: [0.0, 0.0, 0.0, 1.0], half: [100.0, 100.0, 10.0] }));

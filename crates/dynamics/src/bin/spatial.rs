@@ -164,11 +164,13 @@ fn main() {
         if k % 60 == 59 {
             contacts_max = contacts_max.max(w.contact_count());
         }
-        let asleep = n.saturating_sub(awake);
-        if half_asleep.is_nan() && asleep * 2 >= n {
+        // Bodies asleep, counted every tenth of a second (rapier's active set is empty before its
+        // first step, so the step's awake count cannot say when bodies sleep).
+        let asleep = if k % 12 == 11 { (0..n).filter(|&r| w.is_sleeping(r) == Some(true)).count() as u32 } else { 0 };
+        if half_asleep.is_nan() && k % 12 == 11 && asleep * 2 >= n {
             half_asleep = s;
         }
-        if most_asleep.is_nan() && asleep * 20 >= n * 19 {
+        if most_asleep.is_nan() && k % 12 == 11 && asleep * 20 >= n * 19 {
             most_asleep = s;
         }
         if k % 120 == 119 {

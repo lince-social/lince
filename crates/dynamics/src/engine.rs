@@ -77,6 +77,10 @@ const SETTLE_TURN: f64 = 0.26;
 /// jammed pile.
 const MOVING_STEPS: u64 = 12;
 
+/// How far a card's centre must travel to count as going and wake the sleepers it reaches, units
+/// (D-56): four still distances, the wide still test's reach — the few units a woken card is
+/// squeezed out of a pile by do not make a mover.
+pub const MOVER_REACH: f64 = 8.0;
 /// How fast contacts correct an overlap at most by default, units/s: rapier's 3 m/s at
 /// [`LENGTH_UNIT`].
 pub const CORRECTIVE_SPEED: f64 = 300.0;

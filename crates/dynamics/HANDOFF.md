@@ -267,6 +267,11 @@ $T/run-guarded.sh dynamics $B/dynamics-view --world-only [...]   # the same on a
 #   --max-acc A --max-speed V --grow G --fade-damping D --hold H (Tuning)
 $T/run-guarded.sh dynamics $B/dynamics-spatial [--bodies 2000] [--max S] [--gravity G] [--damping C] [--friction F] \
     [--no-lone] [--wake-speed V] [--diag] [--drag S] [--thread [--after S]] [--json]   # spatial piles (D-49)
+#   round 6: [--seed S] (report rest times over ≥ 5 seeds: the tail is chaotic) [--landing S]
+#   [--without boxes,meshes,grids] [--grid-tolerance T] [--no-ground] [--mover-reach R] [--corrective V]
+$T/run-guarded.sh dynamics $B/dynamics-rooms [--fine-models] [--model-triangles N] [the same options]   # the H2 room
+# Phases of each step (rapier's own timers) and the census at slow steps: build with the feature
+crates/dynamics/scripts/cargo.sh build --release -p lince-dynamics -p lince-dynamics-rooms --bins --features lince-dynamics/profile
 LINCE_DYNAMICS_TRACE=1 <any program running the thread>   # heat, restarts, commands per second
 
 # Measured figures: takes the lock with take-lock.sh (2 minutes after the last release), waits
@@ -275,6 +280,9 @@ LINCE_DYNAMICS_TRACE=1 <any program running the thread>   # heat, restarts, comm
 crates/dynamics/scripts/measure.sh <out-dir> "<what>" label=target/next-dynamics/bins/<binary> [args] -- ...
 ```
 
+Round 6: `build-snapshot.sh <rev> <name> --release -p lince-dynamics -p lince-dynamics-rooms --bins
+[--features lince-dynamics/profile]` keeps `bins/<name>-dynamics-rooms` too; round 6's holds:
+`measurements/2026-11-26-dynamics-round6/hold{1,2}/`.
 Copy each measured binary into `target/next-dynamics/bins/` and check its JSON `engine` label
 (a pipeline once masked a failed build and measured a stale binary). Measured binaries come from
 a clean snapshot of a commit: `crates/dynamics/scripts/build-snapshot.sh <rev> <name>` keeps
@@ -292,7 +300,11 @@ size hold, pre-layout iterations; spatial friction, lone sleep and its wake spee
 defaults are the constants in `world.rs` and `engine.rs`: `LAYOUT_MAX_ACC`, `LAYOUT_MAX_SPEED`,
 `GROW_SPEED`, `FADE_DAMPING`, `OVERLAP_HOLDS`, `PRELAYOUT_ITERATIONS`, `PRELAYOUT_HEAT`,
 `engine::FRICTION`, `engine::LONE_WAKE_SPEED`; a change the engine reads rebuilds it),
-`limit_layout_acc`, `World::lone_seen` (`engine::LoneSeen`). `WorldCmd` mirrors `DynCmd` per world, plus
+`limit_layout_acc`, `World::lone_seen` (`engine::LoneSeen`). Round 6: `World::census`
+(`engine::{Census, ContactWork}`), `World::phases` (`engine::Phases`, feature `profile`),
+`Tuning::{grid_tolerance, spatial_ground, mover_reach, corrective_speed}` (defaults
+`engine::GRID_TOLERANCE`, on, 0 = the still distance, `engine::CORRECTIVE_SPEED`),
+`engine::grid_stride`, `engine::ground_rects`. `WorldCmd` mirrors `DynCmd` per world, plus
 `SetStatic`. `Restart` (R49's causes), `StaticShape`, `StaticId`. The wire's dynamics
 vocabulary is re-exported. For the Stage: a collider grows at `GROW_SPEED` (240 units per side
 per second) if it wants the drawn box to follow it.
@@ -343,7 +355,8 @@ per second) if it wants the drawn box to follow it.
 ## Next steps, in order
 
 0. **Round 6 (26 November):** done — the H2 room's spikes and endless fall (D-51, D-52, measured),
-   the landing's poses (D-53), the growing card on a spatial floor (D-54). Next, in order:
+   the landing's poses (D-53), the growing card on a spatial floor (D-54), the 2,000-card room's
+   churn (D-56: movers must travel 8 units). Next, in order:
    1. **2,000 cards in the H2 room never rest** (open questions): test `--corrective 20` (below
       the 25 units/s wake speed) and `--mover-reach 8` on `dynamics-rooms --bodies 2000 --max 20`
       (`--diag` shows woken/slept per interval and the movers); keep what makes the pile rest

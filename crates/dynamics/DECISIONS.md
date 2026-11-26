@@ -437,6 +437,22 @@ something that stands in until a later step.
   card pushing a neighbour then grew at about 96 units/s. A card wedged where nothing can move
   still grows, at a fifth of the speed, and the world rests (tested).
 
+- **D-56 — A card wakes the sleepers it reaches only after its centre has travelled 8 units**
+  (refines D-49 4., the coordinator's hint; measured). 2,000 cards dropped in the H2 room
+  (84 towers of 24 cards) never rested: from 3 s to 30 s about 1,800 stayed awake while about
+  1,100 a second fell asleep and were woken again, by 20–40 "movers" a step, while only 15–27
+  cards went more than 2 units in 0.1 s. A sleeper woken inside a pile is squeezed out of the
+  overlaps its neighbours made while it was a frozen stand-in, at up to rapier's corrective speed
+  (300 units/s): it moved its 2 units in a few steps, counted as going, and woke its own
+  neighbours — the churn fed itself. Going is now the centre travelling `Tuning::mover_reach`
+  (8 units, four still distances: the wide still test's reach) from where it last counted as
+  going; a falling card covers that in 0.04 s, a dragged or thrown one sooner, a squeezed one
+  never. One seed: the 2,000 cards rest at 16.5 s (95 % asleep 12.3 s, 0 left the world) instead
+  of never. Capping rapier's corrective speed at 20 units/s (`Tuning::corrective_speed`, the
+  coordinator's other hint) also stopped the churn, sooner (95 % asleep 7.8 s), but two cards then
+  sank through the room's 20-unit floor, under which the ground gives way (D-52), and a slow
+  correction fights D-54's push: it stays 300. Figures over five seeds: "Round 6 measurements".
+
 ## Batches
 
 - **D-26 — A batch is settled in a scratch world** (gap: `05u` #32 chose "a real settle,

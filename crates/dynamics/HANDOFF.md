@@ -56,9 +56,14 @@ What round 6 changed (decisions D-51 … D-54; figures: DECISIONS.md "Round 6 me
   the next step by a sweep; a grid set under cards lifts the buried ones onto it.
 - Measured (hold 1, two runs, capped compilers present): 500 cards in the H2 room rest at 5.66 s
   (before: never), 0 leave the world, steps after the landing p99 3.16 ms (12.5), the real thread
-  0.000 ms/s at rest. **2,000 cards still never rest** (steps after the landing 25 ms, p99 35;
-  the profiled build: solver 12.6 ms, narrow phase 7.3, about 24,000 awake card pairs at 30 s):
-  what remains, next step 1.
+  0.000 ms/s at rest. 2,000 cards never rested (steps after the landing 25 ms, p99 35; the
+  profiled build: solver 12.6 ms, narrow phase 7.3, about 24,000 awake card pairs at 30 s): a
+  churn of wakes, fixed by D-56 (below).
+- **Movers must travel 8 units** (D-56): a sleeper woken inside a pile was squeezed out of its
+  neighbours' overlaps, counted as going and woke its own neighbours — about 1,100 wakes a second
+  for ever. Over five seeds (exploratory): the H2 room's 2,000 cards rest at 15.8 s [13.4–18.1]
+  (never before), its 500 at 5.4 s [4.5–7.1] (6.7 [6.1–10.2]), the bench room's 2,000 at 6.0 s
+  [5.4–7.1] (10.3 [7.8–13.5]); none leaves the world; the real thread 0.000 ms/s at rest.
 - Agreed with World (the 3D workstream), landed in 09c2e20d (DW-16): a records World sends
   Dynamics every tile of its field whatever the camera looks at (until then a tile the camera
   left was removed after 2 s and the cards on it lost their ground), and model meshes at their
@@ -241,7 +246,9 @@ Round 2, what changed and why:
 
 ## Uncommitted or half-done
 
-- Nothing uncommitted. The drag's rest is confirmed on the product (above).
+- Nothing uncommitted (round 6 ends at its last commit). Half-done: D-56's figures are
+  exploratory (five seeds, loaded machine); its quiet hold is next step 1. Round 6's holds 1–2
+  measured D-51–D-53 (two and three runs; DECISIONS.md "Round 6 measurements").
 
 ## Build, test, measure
 
@@ -321,7 +328,8 @@ per second) if it wants the drawn box to follow it.
   out and its impulses still build.
 - **Showing 1,000 cards** takes the pre-layout about 50–90 ms (round 4; the coarse levels about
   half of it), so they appear later than the 0.07 s goal; 112 cards appear at 0.03 s.
-- **2,000 cards in the H2 room never rest** (round 6; 500 rest at 5.7 s): `--diag` shows churn —
+- **2,000 cards in the H2 room never rested** — fixed by D-56 (rest 15.8 s [13.4–18.1] over five
+  seeds, exploratory); the analysis, kept: `--diag` showed churn —
   from 3 s to 30 s about 1,800 of 2,000 stay awake while about 1,100 a second fall asleep and are
   woken again, by 20–40 "movers" a step; only 15–27 cards go more than 2 units in 0.1 s. The drop
   builds 84 towers of 24 cards (the room holds 20 drop places, the hills 64). Readings to test
@@ -357,18 +365,23 @@ per second) if it wants the drawn box to follow it.
 0. **Round 6 (26 November):** done — the H2 room's spikes and endless fall (D-51, D-52, measured),
    the landing's poses (D-53), the growing card on a spatial floor (D-54), the 2,000-card room's
    churn (D-56: movers must travel 8 units). Next, in order:
-   1. **2,000 cards in the H2 room never rest** (open questions): test `--corrective 20` (below
-      the 25 units/s wake speed) and `--mover-reach 8` on `dynamics-rooms --bodies 2000 --max 20`
-      (`--diag` shows woken/slept per interval and the movers); keep what makes the pile rest
-      without the 500-card room or the bench room resting later (compare medians: the tail is
-      chaotic); then measure 2,000 cards with the profiled build — after DW-16's coarse model
-      levels the statue's 170,000–210,000 tests are gone, so the narrow phase's share is new.
-   2. **The appear time of 1,000 cards** (0.1 s → 0.07 s): the pre-layout is ~90 % of the batch
-      (world-only, loaded machine: 127 ms of 143; level 0 hits its 100-iteration cap; 9 levels);
-      sweep `dynamics-view --world-only --no-resize --global-heat --json` with `--pre-coarse`
-      (12 → 6, 3) and `--pre-iterations` (100 → 60, 40), quality by `global_mean`/`joined_overlaps`
-      (script idea: round 6's `sweep3.sh` in the session's temporary directory).
-   3. Later cleanup: `StaticSet`'s conversion into lince-world (the coordinator).
+   1. **Measure D-56 in a quiet hold** (clean snapshot of 66550ab5 or later): the H2 room with
+      500 and 2,000 cards and the bench room, five seeds each (`--seed 1…5`; rest times as
+      median and range, the coordinator's rule), the steps' CPU to rest, and `--thread` for
+      0.000 ms/s at rest. Exploratory figures: DECISIONS.md, "Round 6 measurements" (end).
+   2. **The 2,000-card room's landing** costs about 23 ms a step for ~15 s simulated (84 towers of
+      24 cards falling); the profiled build after D-56 shows where (solver and narrow phase before
+      it: 12.6 and 7.3 ms of 23.5). A cheaper solver configuration while many cards land, or the
+      corrective cap under a safety net (next item), are the candidates.
+   3. **A safety net under floors and grids**: the ground gives way under a room's floor box (20
+      thick in H2) and under height grids (D-52); with a 20 units/s corrective cap two cards sank
+      through the floor and fell for ever. Ground boxes under each footprint, their top a slab
+      below its lowest point, would catch them (none fell at the default 300 units/s).
+   4. **The appear time of 1,000 cards** (0.1 s → 0.07 s): a trade, measured (DECISIONS.md, end):
+      level 0's cap at 60 instead of 100 cuts the batch's work about 45 % but a later restart
+      moves the layout 138 units instead of 83. Ask the coordinator; or make level 0 converge
+      faster (its contacts pass could ride on the force pass's pair loop, round 4's idea).
+   5. Later cleanup: `StaticSet`'s conversion into lince-world (the coordinator).
 
 0. **Round 5 (26 November):** spatial piles rest (D-49). Next, in order: the spatial bench in the
    product's room (`dynamics-rooms`: built and run, exploratory figures above; measure it in a

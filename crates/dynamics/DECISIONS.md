@@ -971,3 +971,29 @@ D-53, D-54, and `dynamics-rooms` seeding World's coarse model levels, DW-16).
 - The bench room's rest time is chaotic in its tail: with friction 0.2999 / 0.3 / 0.3001 it rests
   at 8.73 / 15.84 / 8.70 s with the ground and 11.30 / 10.28 / 13.31 s without (world-only,
   deterministic per run): D-52 is not a regression there.
+
+D-56 over five seeds (`--seed 1…5`, the drop's jitter, sizes and orientations), world-only:
+rest times are deterministic per seed; the steps' CPU is exploratory (26 November ~14:20–14:35,
+other workstreams' builds running, the benches at nice 19). Median [min–max]; "old" is D-49's
+mover rule (`--mover-reach 0`), the same binary otherwise (working tree at 513e2d29 + D-56).
+
+| | Bench's room, 2,000 cards | H2 room, 500 cards | H2 room, 2,000 cards |
+| --- | --- | --- | --- |
+| At rest, old | 10.34 s [7.83–13.53] | 6.67 s [6.12–10.15] | never (30 s; three runs, holds 1–2) |
+| At rest, D-56 | **5.97 s [5.36–7.12]** | **5.36 s [4.50–7.13]** | **15.82 s [13.38–18.05]** |
+| 95 % asleep, old → D-56 | 5.80 → 4.00 s | 6.00 → 4.20 s | — → 13.2 s [10.5–16.5] |
+| Steps' CPU to rest, old → D-56 | 4.71 → 3.58 s | 5.64 → 6.43 s (noisy: [5.78–9.95]) | — → 40.8 s [34.5–47.9] (loaded) |
+| Cards that left the world | 0 | 0 | 0 |
+
+The H2 room's 2,000 cards on the real thread (D-56, seed 0x5eed0003, exploratory): settled
+snapshot at 38.7 s (steps 23.1 ms on average, 3,092 late ticks: the simulation runs at about a
+third of real time while the towers fall), 35.6 s of thread CPU until then, **0.000 ms/s** at rest
+after it.
+
+The appear time of 1,000 cards (`dynamics-view --world-only --no-resize --global-heat`, r6b,
+quality deterministic, times exploratory): the pre-layout is about 85 % of the batch, level 0
+hits its 100-iteration cap. Level 0's cap at 60: physical steps 53 → 8, the batch's work about
+45 % less (202 → 106–142 ms on the loaded machine), joined overlaps 334 → 39 — but a later global
+restart moves the cards 138 units on average instead of 83 (40 iterations: 174). Coarse work
+6 or 3 instead of 12: little faster, worse (119, 125). A trade between the first look and how far
+a later restart moves the layout — left to the coordinator, the default unchanged.

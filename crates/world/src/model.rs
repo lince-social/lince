@@ -61,6 +61,13 @@ pub struct Instance {
     pub objects: Vec<ObjectId>,
 }
 
+/// A model's meshes and material rows in one world, shared by its instances.
+#[derive(Clone, Debug, Default)]
+pub struct Entered {
+    pub meshes: Vec<MeshId>,
+    pub materials: Vec<u16>,
+}
+
 impl ModelAsset {
     /// Builds a model from parts already in world axes and winding: detail chains, bounds and the
     /// collider. Used by the importer and by procedural content.
@@ -93,17 +100,31 @@ impl ModelAsset {
     /// Puts the model into the arena and the world under `pose`: its materials become rows, each
     /// mesh an object.
     pub fn instantiate(&self, world: &mut World, meshes: &mut Meshes, pose: Pose) -> Instance {
-        let rows: Vec<u16> = self.materials.iter().map(|m| world.add_material(*m)).collect();
-        let fallback = if rows.is_empty() { Some(world.add_material(Material::lit([0.8, 0.8, 0.8], 0.6))) } else { None };
-        let mut out = Instance::default();
-        for m in &self.meshes {
-            let mesh = meshes.add(&m.data);
-            let material = rows.get(m.material).copied().or(fallback).unwrap_or(0);
-            let object = world.add(Object { kind: ObjectKind::Model, pose, mesh, material, tint: u32::MAX, flags: 0, hidden: false }, meshes);
-            out.meshes.push(mesh);
-            out.objects.push(object);
+        let entered = self.enter(world, meshes);
+        let objects = self.instance(&entered, world, meshes, pose);
+        Instance { meshes: entered.meshes, objects }
+    }
+
+    /// Puts the model's meshes into the arena and its materials into the world, once per world:
+    /// its instances share them (W-67).
+    pub fn enter(&self, world: &mut World, meshes: &mut Meshes) -> Entered {
+        let mut materials: Vec<u16> = self.materials.iter().map(|m| world.add_material(*m)).collect();
+        if materials.is_empty() {
+            materials.push(world.add_material(Material::lit([0.8, 0.8, 0.8], 0.6)));
         }
-        out
+        Entered { meshes: self.meshes.iter().map(|m| meshes.add(&m.data)).collect(), materials }
+    }
+
+    /// One instance under `pose`: an object per mesh, on what [`ModelAsset::enter`] put in.
+    pub fn instance(&self, entered: &Entered, world: &mut World, meshes: &Meshes, pose: Pose) -> Vec<ObjectId> {
+        self.meshes
+            .iter()
+            .zip(&entered.meshes)
+            .map(|(m, &mesh)| {
+                let material = entered.materials.get(m.material).copied().unwrap_or(0);
+                world.add(Object { kind: ObjectKind::Model, pose, mesh, material, tint: u32::MAX, flags: 0, hidden: false }, meshes)
+            })
+            .collect()
     }
 }
 

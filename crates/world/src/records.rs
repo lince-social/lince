@@ -1,0 +1,838 @@
+//! A workspace's World from the saved scene's typed 3D records (J-24, `lince_scene::spatial`;
+//! DECISIONS.md W-67): each record converted to the World's own type, and [`WorldSync`], which keeps
+//! a World in step with them one change at a time — a light's change rewrites that light, a
+//! material's that material, a terrain effect's the field (and the Stage the tiles it reaches).
+//!
+//! Pure, like the rest of the crate. The Stage owns the World and calls this on its thread:
+//! - it resolves each placement from its own rows ([`Placed`]: where it stands; the Program maps
+//!   saved placements to rows by their pids) and reports their moves ([`WorldSync::moved`]);
+//! - it builds each card's slab from its row ([`WorldSync::slab`]);
+//! - it imports the assets this asks for on a worker ([`WorldSync::take_wanted`]) and hands each
+//!   model back ([`WorldSync::model_ready`]); a splat cloud's frame object is made here
+//!   ([`WorldSync::cloud_frame`]) and its cloud given to the Stage's splat pass by the Stage.
+
+use crate::camera::Camera;
+use crate::collide::Colliders;
+use crate::gpu::MAX_LIGHTS;
+use crate::math::{DVec3, Quat, Vec3};
+use crate::mesh::{MeshId, Meshes};
+use crate::model::{Entered, ModelAsset};
+use crate::terrain::{Effect, Field, Preset};
+use crate::world::{Exposure, Light, LightKind, Material, Object, ObjectId, ObjectKind, Pattern, Pose, World};
+use lince_scene::{Content, InstanceSpec, LightSpec, Lighting, MaterialSpec, Pid, Spatial, SpatialCamera, TerrainEffectSpec, TerrainPreset, Texture, WorldPos};
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+/// A spatial workspace's records as saved, for `Stage::world_install`.
+#[derive(Clone, Debug, Default)]
+pub struct WorkspaceRecords {
+    /// Its lighting (`Lighting::default()` without one).
+    pub lighting: Lighting,
+    /// Its materials.
+    pub materials: Vec<MaterialSpec>,
+    /// Each placement's 3D record with the placement's content, keyed by the placement's pid.
+    pub records: Vec<(Pid, Content, Spatial)>,
+    /// The material each card's slab shows (its `3d.material` setting), by placement pid.
+    pub slab_materials: Vec<(Pid, Pid)>,
+    /// The data directory's asset folder: `<assets>/<32-hex id>/source.{gltf,glb,gcloud,ply}`.
+    pub assets: PathBuf,
+}
+
+/// One applied operation of the saved scene that touches a spatial workspace's World, for
+/// `Stage::world_change`.
+#[derive(Clone, Debug)]
+pub enum RecordChange {
+    /// `SetMaterial`: added or replaced.
+    Material(MaterialSpec),
+    /// `RemoveMaterial`.
+    MaterialRemoved(Pid),
+    /// `SetSpatial`: a placement's record replaced (`Some`) or cleared, with its content.
+    Spatial { placement: Pid, content: Content, record: Option<Spatial> },
+    /// `SetLighting`.
+    Lighting(Lighting),
+    /// A placement that carries a 3D record changed its content (a model's source).
+    Content { placement: Pid, content: Content },
+    /// A card's `3d.material` setting changed (`None`: removed).
+    SlabMaterial { placement: Pid, material: Option<Pid> },
+}
+
+/// Where a placement stands, as the Stage resolves it from its row.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Placed {
+    pub pos: DVec3,
+    pub rot: Quat,
+    /// The scale of the Area it is in (1 outside any).
+    pub area_scale: f32,
+}
+
+/// What kind of asset an instance shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum AssetKind {
+    Model,
+    Splats,
+}
+
+/// An asset to import, for the Stage's worker: the folder `<assets>/<id>`, which holds
+/// `source.{gltf,glb}` (a model) or `source.{gcloud,ply}` (a cloud).
+#[derive(Clone, Debug, PartialEq)]
+pub struct AssetWanted {
+    pub id: String,
+    pub kind: AssetKind,
+    pub dir: PathBuf,
+}
+
+/// The source file of an asset in its folder, if there is one of its kind.
+pub fn asset_source(dir: &Path, kind: AssetKind) -> Option<PathBuf> {
+    let names: &[&str] = match kind {
+        AssetKind::Model => &["source.glb", "source.gltf"],
+        AssetKind::Splats => &["source.gcloud", "source.ply"],
+    };
+    names.iter().map(|n| dir.join(n)).find(|p| p.is_file())
+}
+
+// ── conversions ─────────────────────────────────────────────────────────────────────────────
+
+/// A material record as the World's material (W-11). Asset textures are not decoded yet (W-50's
+/// interim): the colour stands in.
+pub fn material(s: &MaterialSpec) -> Material {
+    let pattern = match &s.texture {
+        Texture::Plain | Texture::Asset(_) => Pattern::None,
+        Texture::Grain => Pattern::Grain,
+        Texture::Tiles { grout } => Pattern::Tiles { grout: *grout },
+        Texture::Brushed => Pattern::Brushed,
+    };
+    Material {
+        lit: s.lit,
+        colour: s.colour,
+        roughness: s.roughness,
+        metallic: s.metallic,
+        emissive: s.emissive,
+        cast: s.cast_shadows,
+        receive: s.receive_shadows,
+        pattern,
+        pattern_colour: s.pattern_colour,
+        texture: None,
+        repeat: [s.repeat; 2],
+        cutout: s.cutout,
+    }
+}
+
+/// A light record at its placement's position as the World's light (W-13, W-14). A direction of
+/// zero (which the record refuses for a spot or directional light) shines down.
+pub fn light(s: &LightSpec, pos: DVec3) -> Light {
+    let dir = Vec3::new(s.dir[0], s.dir[1], s.dir[2]);
+    let dir = if dir.length() > 0.0 { dir.normalize_or_zero() } else { -Vec3::Z };
+    let (kind, range) = match s.kind {
+        lince_scene::LightKind::Point => (LightKind::Point, s.range),
+        lince_scene::LightKind::Spot { inner, outer } => (LightKind::Spot { inner, outer }, s.range),
+        lince_scene::LightKind::Directional => (LightKind::Directional, f32::MAX),
+    };
+    Light { kind, pos, dir, colour: s.colour, intensity: s.intensity, range, shadow: s.shadow, enabled: s.enabled }
+}
+
+/// A terrain effect record centred at its placement's canvas position as the World's effect
+/// (W-33). A formula arrives as text and is not compiled yet (W-34: the backend's): until it is,
+/// the effect is flat.
+pub fn effect(s: &TerrainEffectSpec, centre: [f64; 2]) -> Effect {
+    let preset = match s.preset {
+        TerrainPreset::Hill => Preset::Hill,
+        TerrainPreset::Valley => Preset::Valley,
+        TerrainPreset::Slope => Preset::Slope,
+        TerrainPreset::Ring => Preset::Ring,
+        TerrainPreset::Formula(_) => Preset::Formula,
+    };
+    Effect { centre, rotation: s.rotation, preset, amplitude: s.amplitude, extent: s.radii, falloff: s.falloff, formula: None, enabled: s.enabled }
+}
+
+/// A workspace's lighting as the World's ambient light and exposure (W-14).
+pub fn lighting(l: &Lighting) -> ([f32; 3], Exposure) {
+    (l.ambient, Exposure::ev100(l.exposure_ev100))
+}
+
+/// A saved position in world units (`lince_scene::WorldPos`: cells of 2²⁰ units).
+pub fn position(p: &WorldPos) -> DVec3 {
+    let c = lince_scene::CELL_UNITS;
+    DVec3::new(p.cell[0] as f64 * c + p.offset[0], p.cell[1] as f64 * c + p.offset[1], p.cell[2] as f64 * c + p.offset[2])
+}
+
+/// A saved orientation (x, y, z, w) as the World's; a zero quaternion is the identity.
+pub fn orientation(q: &lince_scene::Quat) -> Quat {
+    let r = Quat { x: q[0], y: q[1], z: q[2], w: q[3] };
+    let n = (r.x * r.x + r.y * r.y + r.z * r.z + r.w * r.w).sqrt();
+    if n > 0.0 && n.is_finite() { Quat { x: r.x / n, y: r.y / n, z: r.z / n, w: r.w / n } } else { Quat::IDENTITY }
+}
+
+/// The saved 3D camera as the World's (the same axes, W-03), for a target of `aspect`.
+pub fn camera(c: &SpatialCamera, aspect: f32) -> Camera {
+    Camera { pos: position(&c.pos), orient: orientation(&c.orient), fov_y: c.fov_y, near: c.near, aspect }
+}
+
+/// The World's camera as the scene saves it.
+pub fn camera_record(c: &Camera) -> SpatialCamera {
+    SpatialCamera {
+        pos: WorldPos::from_units([c.pos.x, c.pos.y, c.pos.z]),
+        orient: [c.orient.x, c.orient.y, c.orient.z, c.orient.w],
+        fov_y: c.fov_y,
+        near: c.near,
+    }
+}
+
+/// An instance's pose: its placement's position and orientation, its record's units per metre
+/// times the Area's scale (W-51).
+pub fn instance_pose(s: &InstanceSpec, at: &Placed) -> Pose {
+    let k = s.scale * at.area_scale;
+    Pose { pos: at.pos, rot: at.rot, scale: Vec3::new(k, k, k) }
+}
+
+// ── keeping a World in step ─────────────────────────────────────────────────────────────────
+
+/// A card's body as the Stage gives it from its row: the face's centre and orientation (the
+/// face's normal is the orientation's z), half extents (x, y and the slab's depth), its colour.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SlabFace {
+    pub centre: DVec3,
+    pub rot: Quat,
+    pub half: [f32; 3],
+    /// sRGB8 tint (red in the low byte), `u32::MAX` none.
+    pub tint: u32,
+}
+
+/// What a placement's record made in the World.
+#[derive(Clone, Debug)]
+enum Made {
+    Light { slot: usize },
+    Terrain,
+    /// An instance whose asset is not in the World yet (imported, or not found).
+    Waiting,
+    Model { objects: Vec<ObjectId> },
+    Splats { object: ObjectId },
+}
+
+#[derive(Clone, Debug)]
+struct Held {
+    record: Spatial,
+    content: Content,
+    at: Placed,
+    made: Made,
+}
+
+/// Changes a [`WorldSync`] call made that the Stage acts on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Synced {
+    /// The terrain field changed: tiles built from the old one are stale.
+    pub terrain: bool,
+    /// Static geometry changed (slabs, models, terrain): the colliders are stale.
+    pub statics: bool,
+}
+
+impl Synced {
+    fn or(self, o: Synced) -> Synced {
+        Synced { terrain: self.terrain || o.terrain, statics: self.statics || o.statics }
+    }
+}
+
+/// A World kept in step with its workspace's records: what each record made, by its pid.
+#[derive(Debug, Default)]
+pub struct WorldSync {
+    /// Material slots by the material's pid, and the slots of removed materials.
+    materials: HashMap<Pid, u16>,
+    free_materials: Vec<u16>,
+    /// The slab material: the default, tinted per slab with its card's colour.
+    slab_material: u16,
+    /// The material a card's slab shows, by its pid.
+    slab_materials: HashMap<Pid, Pid>,
+    unit_box: MeshId,
+    /// Light slots by their placement.
+    lights: [Option<Pid>; MAX_LIGHTS],
+    held: HashMap<Pid, Held>,
+    /// Slabs by the Stage's key for their row, with the placement pid whose material they show.
+    slabs: HashMap<u32, (ObjectId, Option<Pid>)>,
+    /// Models in the World (their meshes and material rows, shared by their instances), by id.
+    entered: HashMap<String, (Arc<ModelAsset>, Entered)>,
+    assets: PathBuf,
+    wanted: Vec<AssetWanted>,
+    /// Asked for and not back yet.
+    asked: HashMap<String, AssetKind>,
+}
+
+impl WorldSync {
+    /// Brings an empty World (`World::new()`) to `records`; `resolve` says where each placement
+    /// stands. Records whose placement the Stage does not show are kept and made when it does
+    /// ([`WorldSync::moved`]).
+    pub fn install(records: &WorkspaceRecords, world: &mut World, meshes: &mut Meshes, resolve: impl Fn(Pid) -> Option<Placed>) -> (WorldSync, Synced) {
+        let mut s = WorldSync { assets: records.assets.clone(), unit_box: meshes.add_unit_box(), ..WorldSync::default() };
+        s.slab_material = world.add_material(Material::default());
+        let (ambient, exposure) = lighting(&records.lighting);
+        world.ambient = ambient;
+        world.exposure = exposure;
+        for m in &records.materials {
+            s.set_material(m, world);
+        }
+        s.slab_materials = records.slab_materials.iter().copied().collect();
+        let mut synced = Synced::default();
+        for (pid, content, record) in &records.records {
+            let at = resolve(*pid);
+            synced = synced.or(s.set_record(*pid, content.clone(), Some(record.clone()), at, world, meshes, 0));
+        }
+        (s, synced)
+    }
+
+    /// Applies one change. `resolve` says where a placement stands; `serial` is the newest frame
+    /// that may still read what is removed.
+    pub fn apply(&mut self, change: &RecordChange, world: &mut World, meshes: &mut Meshes, serial: u64, resolve: impl Fn(Pid) -> Option<Placed>) -> Synced {
+        match change {
+            RecordChange::Material(m) => {
+                self.set_material(m, world);
+                Synced::default()
+            }
+            RecordChange::MaterialRemoved(pid) => {
+                if let Some(slot) = self.materials.remove(pid) {
+                    // Whatever showed it falls back to the default; the slot is reused.
+                    world.set_material(slot, Material::default());
+                    self.free_materials.push(slot);
+                    self.retint_slabs(world, meshes);
+                }
+                Synced::default()
+            }
+            RecordChange::Spatial { placement, content, record } => {
+                let at = resolve(*placement).or_else(|| self.held.get(placement).map(|h| h.at));
+                self.set_record(*placement, content.clone(), record.clone(), at, world, meshes, serial)
+            }
+            RecordChange::Lighting(l) => {
+                let (ambient, exposure) = lighting(l);
+                world.ambient = ambient;
+                world.exposure = exposure;
+                world.serials.world += 1;
+                Synced::default()
+            }
+            RecordChange::Content { placement, content } => {
+                let Some(h) = self.held.get(placement) else {
+                    return Synced::default();
+                };
+                if h.content == *content {
+                    return Synced::default();
+                }
+                let (record, at) = (h.record.clone(), h.at);
+                self.set_record(*placement, content.clone(), Some(record), Some(at), world, meshes, serial)
+            }
+            RecordChange::SlabMaterial { placement, material } => {
+                match material {
+                    Some(m) => self.slab_materials.insert(*placement, *m),
+                    None => self.slab_materials.remove(placement),
+                };
+                self.retint_slabs(world, meshes);
+                Synced::default()
+            }
+        }
+    }
+
+    /// A placement with a record stands somewhere new (or for the first time).
+    pub fn moved(&mut self, placement: Pid, at: Placed, world: &mut World, meshes: &mut Meshes, serial: u64) -> Synced {
+        let Some(h) = self.held.get(&placement) else {
+            return Synced::default();
+        };
+        if h.at == at {
+            return Synced::default();
+        }
+        let (content, record) = (h.content.clone(), h.record.clone());
+        match (&record, &h.made) {
+            (Spatial::Light(spec), Made::Light { slot }) => {
+                let slot = *slot;
+                world.set_light(slot, Some(light(spec, at.pos)));
+                if let Some(h) = self.held.get_mut(&placement) {
+                    h.at = at;
+                }
+                Synced::default()
+            }
+            (Spatial::Instance(spec), Made::Model { objects }) => {
+                let pose = instance_pose(spec, &at);
+                for &o in objects {
+                    world.set_pose(o, pose, meshes);
+                }
+                if let Some(h) = self.held.get_mut(&placement) {
+                    h.at = at;
+                }
+                Synced { terrain: false, statics: true }
+            }
+            (Spatial::Instance(spec), Made::Splats { object }) => {
+                world.set_pose(*object, instance_pose(spec, &at), meshes);
+                if let Some(h) = self.held.get_mut(&placement) {
+                    h.at = at;
+                }
+                Synced::default()
+            }
+            _ => self.set_record(placement, content, Some(record), Some(at), world, meshes, serial),
+        }
+    }
+
+    /// The placements whose records this holds: the rows the Stage follows.
+    pub fn placements(&self) -> impl Iterator<Item = Pid> + '_ {
+        self.held.keys().copied()
+    }
+
+    /// Where a placement with a record stood when last made.
+    pub fn placed(&self, placement: Pid) -> Option<Placed> {
+        self.held.get(&placement).map(|h| h.at)
+    }
+
+    /// The terrain field: the sum of the enabled effects.
+    pub fn field(&self) -> Field {
+        let mut effects: BTreeMap<Pid, Effect> = BTreeMap::new();
+        for (pid, h) in &self.held {
+            if let Spatial::Terrain(spec) = &h.record {
+                effects.insert(*pid, effect(spec, [h.at.pos.x, h.at.pos.y]));
+            }
+        }
+        Field { effects: effects.into_values().filter(|e| e.enabled && e.amplitude != 0.0).collect() }
+    }
+
+    /// Imports to run, taken once each.
+    pub fn take_wanted(&mut self) -> Vec<AssetWanted> {
+        std::mem::take(&mut self.wanted)
+    }
+
+    /// A model asset came back from its import: every instance of it waiting is made.
+    pub fn model_ready(&mut self, id: &str, asset: Arc<ModelAsset>, world: &mut World, meshes: &mut Meshes) -> Synced {
+        self.asked.remove(id);
+        let entered = asset.enter(world, meshes);
+        self.entered.insert(id.to_string(), (asset, entered));
+        let waiting: Vec<Pid> = self.held.iter().filter(|(_, h)| matches!(h.made, Made::Waiting) && source_of(&h.content).is_some_and(|(s, k)| s == id && k == AssetKind::Model)).map(|(p, _)| *p).collect();
+        let mut synced = Synced::default();
+        for p in waiting {
+            synced = synced.or(self.make_model(p, world, meshes));
+        }
+        synced
+    }
+
+    /// A splat cloud's import came back (or failed): the placements waiting for it, each with the
+    /// frame object made for it (`ObjectKind::Splats`, at its instance pose), for the Stage to
+    /// hand the cloud to its splat pass.
+    pub fn cloud_frame(&mut self, id: &str, world: &mut World, meshes: &Meshes) -> Vec<(Pid, ObjectId)> {
+        self.asked.remove(id);
+        let waiting: Vec<Pid> = self.held.iter().filter(|(_, h)| matches!(h.made, Made::Waiting) && source_of(&h.content).is_some_and(|(s, k)| s == id && k == AssetKind::Splats)).map(|(p, _)| *p).collect();
+        let mut out = Vec::new();
+        for p in waiting {
+            let Some(h) = self.held.get_mut(&p) else {
+                continue;
+            };
+            let Spatial::Instance(spec) = &h.record else {
+                continue;
+            };
+            let object = world.add(Object { kind: ObjectKind::Splats, pose: instance_pose(spec, &h.at), mesh: MeshId::NONE, material: 0, tint: u32::MAX, flags: 0, hidden: false }, meshes);
+            h.made = Made::Splats { object };
+            out.push((p, object));
+        }
+        out
+    }
+
+    /// An import failed: the placements waiting for it stay empty (the Stage reports it once).
+    pub fn import_failed(&mut self, id: &str) {
+        self.asked.remove(id);
+    }
+
+    /// A card's slab, by the Stage's key for its row: made, or moved and retinted.
+    pub fn slab(&mut self, key: u32, placement: Option<Pid>, face: SlabFace, world: &mut World, meshes: &Meshes) -> Synced {
+        let out = face.rot.rotate(Vec3::Z);
+        let d = face.half[2] as f64;
+        let centre = DVec3::new(face.centre.x - out.x as f64 * d, face.centre.y - out.y as f64 * d, face.centre.z - out.z as f64 * d);
+        let pose = Pose { pos: centre, rot: face.rot, scale: Vec3::new(2.0 * face.half[0], 2.0 * face.half[1], 2.0 * face.half[2]) };
+        let material = self.slab_material_of(placement);
+        let obj = Object { kind: ObjectKind::Slab, pose, mesh: self.unit_box, material, tint: if self.uses_own_material(placement) { u32::MAX } else { face.tint }, flags: 0, hidden: false };
+        match self.slabs.get(&key) {
+            Some(&(id, _)) => {
+                let same = world.get(id).is_some_and(|o| *o == obj);
+                if !same {
+                    world.update(id, obj, meshes);
+                }
+                self.slabs.insert(key, (id, placement));
+                Synced { terrain: false, statics: !same }
+            }
+            None => {
+                let id = world.add(obj, meshes);
+                self.slabs.insert(key, (id, placement));
+                Synced { terrain: false, statics: true }
+            }
+        }
+    }
+
+    /// A card's slab goes (its row went, or lost its depth).
+    pub fn remove_slab(&mut self, key: u32, world: &mut World, serial: u64) -> Synced {
+        match self.slabs.remove(&key) {
+            Some((id, _)) => {
+                world.remove(id, serial);
+                Synced { terrain: false, statics: true }
+            }
+            None => Synced::default(),
+        }
+    }
+
+    /// The keys of the slabs made.
+    pub fn slab_keys(&self) -> impl Iterator<Item = u32> + '_ {
+        self.slabs.keys().copied()
+    }
+
+    /// The static geometry for the camera and Dynamics (W-53): slabs as boxes, each model instance
+    /// through its asset's BVH under its pose, the ground (the canvas plane lifted by the field).
+    pub fn colliders(&self, world: &World, meshes: &Meshes, version: u64) -> Colliders {
+        let mut c = Colliders::from_world(world, meshes, Some(self.field()));
+        for h in self.held.values() {
+            if let (Made::Model { .. }, Spatial::Instance(spec), Some((id, _))) = (&h.made, &h.record, source_of(&h.content))
+                && let Some((asset, _)) = self.entered.get(&id)
+            {
+                c.add_mesh(asset.collider.clone(), instance_pose(spec, &h.at));
+            }
+        }
+        c.version = version;
+        c
+    }
+
+    // ── internals ──
+
+    fn set_material(&mut self, m: &MaterialSpec, world: &mut World) {
+        let mat = material(m);
+        match self.materials.get(&m.pid) {
+            Some(&slot) => world.set_material(slot, mat),
+            None => {
+                let slot = match self.free_materials.pop() {
+                    Some(slot) => {
+                        world.set_material(slot, mat);
+                        slot
+                    }
+                    None => world.add_material(mat),
+                };
+                self.materials.insert(m.pid, slot);
+            }
+        }
+    }
+
+    fn slab_material_of(&self, placement: Option<Pid>) -> u16 {
+        placement.and_then(|p| self.slab_materials.get(&p)).and_then(|m| self.materials.get(m)).copied().unwrap_or(self.slab_material)
+    }
+
+    fn uses_own_material(&self, placement: Option<Pid>) -> bool {
+        self.slab_material_of(placement) != self.slab_material
+    }
+
+    /// Slabs whose material changed (a `3d.material` setting, a material removed) show the new one.
+    fn retint_slabs(&mut self, world: &mut World, meshes: &Meshes) {
+        let slabs: Vec<(u32, ObjectId, Option<Pid>)> = self.slabs.iter().map(|(k, (id, p))| (*k, *id, *p)).collect();
+        for (_, id, placement) in slabs {
+            let Some(mut obj) = world.get(id).copied() else {
+                continue;
+            };
+            let material = self.slab_material_of(placement);
+            if obj.material != material {
+                obj.material = material;
+                world.update(id, obj, meshes);
+            }
+        }
+    }
+
+    /// Replaces (or clears) a placement's record and what it made.
+    #[expect(clippy::too_many_arguments, reason = "a record, its placement, and the World it changes")]
+    fn set_record(&mut self, pid: Pid, content: Content, record: Option<Spatial>, at: Option<Placed>, world: &mut World, meshes: &mut Meshes, serial: u64) -> Synced {
+        let mut synced = self.unmake(pid, world, serial);
+        let Some(record) = record else {
+            return synced;
+        };
+        if !record.fits(&content) {
+            return synced;
+        }
+        let at = at.unwrap_or(Placed { pos: DVec3::ZERO, rot: Quat::IDENTITY, area_scale: 1.0 });
+        let made = match &record {
+            Spatial::Light(spec) => match self.lights.iter().position(Option::is_none) {
+                Some(slot) => {
+                    world.set_light(slot, Some(light(spec, at.pos)));
+                    self.lights[slot] = Some(pid);
+                    Made::Light { slot }
+                }
+                // More lights than the World holds: the record waits (the scene allows 8 too).
+                None => Made::Waiting,
+            },
+            Spatial::Terrain(_) => {
+                synced.terrain = true;
+                synced.statics = true;
+                Made::Terrain
+            }
+            Spatial::Instance(_) => Made::Waiting,
+        };
+        self.held.insert(pid, Held { record, content, at, made });
+        if matches!(self.held.get(&pid).map(|h| &h.made), Some(Made::Waiting)) {
+            synced = synced.or(self.make_instance(pid, world, meshes));
+        }
+        synced
+    }
+
+    /// Makes a waiting instance from its asset in the World, or asks for its import.
+    fn make_instance(&mut self, pid: Pid, world: &mut World, meshes: &mut Meshes) -> Synced {
+        let Some((id, kind)) = self.held.get(&pid).and_then(|h| source_of(&h.content)) else {
+            return Synced::default();
+        };
+        match kind {
+            AssetKind::Model if self.entered.contains_key(&id) => self.make_model(pid, world, meshes),
+            _ => {
+                if !self.asked.contains_key(&id) && lince_scene::spatial::is_asset_id(&id) {
+                    self.asked.insert(id.clone(), kind);
+                    self.wanted.push(AssetWanted { dir: self.assets.join(&id), id, kind });
+                }
+                Synced::default()
+            }
+        }
+    }
+
+    fn make_model(&mut self, pid: Pid, world: &mut World, meshes: &mut Meshes) -> Synced {
+        let Some(h) = self.held.get_mut(&pid) else {
+            return Synced::default();
+        };
+        let (Spatial::Instance(spec), Some((id, _))) = (&h.record, source_of(&h.content)) else {
+            return Synced::default();
+        };
+        let Some((asset, entered)) = self.entered.get(&id) else {
+            return Synced::default();
+        };
+        let objects = asset.instance(entered, world, meshes, instance_pose(spec, &h.at));
+        h.made = Made::Model { objects };
+        Synced { terrain: false, statics: true }
+    }
+
+    /// Takes away what a placement's record made.
+    fn unmake(&mut self, pid: Pid, world: &mut World, serial: u64) -> Synced {
+        let Some(h) = self.held.remove(&pid) else {
+            return Synced::default();
+        };
+        match h.made {
+            Made::Light { slot } => {
+                world.set_light(slot, None);
+                self.lights[slot] = None;
+                // A light waiting for a slot takes this one.
+                if let Some(next) = self.held.iter().find(|(_, h)| matches!(h.record, Spatial::Light(_)) && matches!(h.made, Made::Waiting)).map(|(p, _)| *p)
+                    && let Some(h) = self.held.get_mut(&next)
+                    && let Spatial::Light(spec) = &h.record
+                {
+                    world.set_light(slot, Some(light(spec, h.at.pos)));
+                    self.lights[slot] = Some(next);
+                    h.made = Made::Light { slot };
+                }
+                Synced::default()
+            }
+            Made::Terrain => Synced { terrain: true, statics: true },
+            Made::Waiting => Synced::default(),
+            Made::Model { objects } => {
+                for o in objects {
+                    world.remove(o, serial);
+                }
+                Synced { terrain: false, statics: true }
+            }
+            Made::Splats { object } => {
+                world.remove(object, serial);
+                Synced::default()
+            }
+        }
+    }
+}
+
+/// The asset an instance's content shows: its id and kind.
+fn source_of(c: &Content) -> Option<(String, AssetKind)> {
+    match c {
+        Content::Model { source } => Some((source.to_string(), AssetKind::Model)),
+        Content::Splat { source } => Some((source.to_string(), AssetKind::Splats)),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_scene::LightKind as SceneLight;
+
+    fn pid(n: u128) -> Pid {
+        Pid(n)
+    }
+
+    fn at(x: f64, y: f64, z: f64) -> Placed {
+        Placed { pos: DVec3::new(x, y, z), rot: Quat::IDENTITY, area_scale: 1.0 }
+    }
+
+    fn box_model() -> Arc<ModelAsset> {
+        let b = crate::mesh::unit_box();
+        Arc::new(ModelAsset::from_parts(vec![(b.vertices.clone(), b.indices.clone(), 0)], vec![Material::lit([0.5, 0.5, 0.5], 0.5)]))
+    }
+
+    const ASSET: &str = "0123456789abcdef0123456789abcdef";
+
+    fn records() -> WorkspaceRecords {
+        let ws = pid(1);
+        let mut red = MaterialSpec::new(pid(10), ws);
+        red.colour = [0.8, 0.1, 0.1, 1.0];
+        red.texture = Texture::Tiles { grout: 0.1 };
+        let lamp = LightSpec { shadow: Some(1024), ..LightSpec::default() };
+        let sun = LightSpec { kind: SceneLight::Directional, dir: [0.0, 0.0, -2.0], intensity: 20_000.0, ..LightSpec::default() };
+        let hill = TerrainEffectSpec { name: "hill".into(), enabled: true, preset: TerrainPreset::Hill, amplitude: 300.0, radii: [800.0, 800.0], rotation: 0.0, falloff: 3.0 };
+        WorkspaceRecords {
+            lighting: Lighting { ambient: [0.1, 0.1, 0.1], exposure_ev100: 7.0 },
+            materials: vec![red],
+            records: vec![
+                (pid(20), Content::Light, Spatial::Light(lamp)),
+                (pid(21), Content::Light, Spatial::Light(sun)),
+                (pid(30), Content::Native { kind: lince_scene::spatial::TERRAIN_KIND.into() }, Spatial::Terrain(hill)),
+                (pid(40), Content::Model { source: ASSET.into() }, Spatial::Instance(InstanceSpec { scale: 50.0, budget: None })),
+            ],
+            slab_materials: vec![(pid(50), pid(10))],
+            assets: PathBuf::from("/assets"),
+        }
+    }
+
+    fn resolve(p: Pid) -> Option<Placed> {
+        Some(match p.0 {
+            20 => at(0.0, 0.0, 300.0),
+            30 => at(1000.0, 2000.0, 0.0),
+            40 => at(500.0, 0.0, 0.0),
+            _ => at(0.0, 0.0, 0.0),
+        })
+    }
+
+    #[test]
+    fn records_convert_to_the_worlds_types() {
+        let r = records();
+        let m = material(&r.materials[0]);
+        assert_eq!((m.colour, m.pattern, m.repeat, m.lit), ([0.8, 0.1, 0.1, 1.0], Pattern::Tiles { grout: 0.1 }, [1.0, 1.0], false));
+        let Spatial::Light(sun) = &r.records[1].2 else { unreachable!() };
+        let l = light(sun, DVec3::ZERO);
+        assert_eq!((l.kind, l.dir, l.range), (LightKind::Directional, -Vec3::Z, f32::MAX), "normalised; a directional light has no range");
+        let zero = LightSpec { dir: [0.0; 3], ..LightSpec::default() };
+        assert_eq!(light(&zero, DVec3::ZERO).dir, -Vec3::Z);
+        // A formula is not compiled yet: the effect is flat.
+        let formula = TerrainEffectSpec { preset: TerrainPreset::Formula("x * y".into()), ..match &r.records[2].2 { Spatial::Terrain(t) => t.clone(), _ => unreachable!() } };
+        let e = effect(&formula, [0.0, 0.0]);
+        assert_eq!((e.preset, e.height(10.0, 10.0)), (Preset::Formula, 0.0));
+        assert!(effect(match &r.records[2].2 { Spatial::Terrain(t) => t, _ => unreachable!() }, [0.0, 0.0]).height(0.0, 0.0) > 299.0);
+        let (ambient, exposure) = lighting(&r.lighting);
+        assert_eq!((ambient, exposure), ([0.1, 0.1, 0.1], Exposure::ev100(7.0)));
+    }
+
+    #[test]
+    fn the_camera_round_trips_through_the_saved_record() {
+        let saved = SpatialCamera { pos: WorldPos::from_units([3_000_000.25, -12.5, 640.0]), orient: [0.0, 0.0, 0.38268343, 0.9238795], fov_y: 1.05, near: 0.5 };
+        let c = camera(&saved, 16.0 / 9.0);
+        assert_eq!((c.pos, c.fov_y, c.aspect), (DVec3::new(3_000_000.25, -12.5, 640.0), 1.05, 16.0 / 9.0));
+        let back = camera_record(&c);
+        assert_eq!(position(&back.pos), position(&saved.pos));
+        assert!(back.orient.iter().zip(&saved.orient).all(|(a, b)| (a - b).abs() < 1e-6), "normalised on the way in: {:?}", back.orient);
+        assert_eq!((back.fov_y, back.near), (saved.fov_y, saved.near));
+        // Saved again unchanged, it reads back the same.
+        assert_eq!(camera_record(&camera(&back, 1.0)).orient, back.orient);
+        // The scene's default camera is the World's: straight down from 1,000 units up (W-03).
+        assert_eq!(camera(&SpatialCamera::default(), 1.0).orient, Quat::IDENTITY);
+    }
+
+    #[test]
+    fn install_makes_every_record_and_asks_for_the_assets() {
+        let mut world = World::new();
+        let mut meshes = Meshes::default();
+        let (mut sync, synced) = WorldSync::install(&records(), &mut world, &mut meshes, resolve);
+        assert_eq!(synced, Synced { terrain: true, statics: true });
+        assert_eq!((world.ambient, world.exposure), ([0.1, 0.1, 0.1], Exposure::ev100(7.0)));
+        // The two lights in slots 0 and 1, the lamp at its placement.
+        let lights = world.lights();
+        assert_eq!(lights.iter().flatten().count(), 2);
+        assert!(lights.iter().flatten().any(|l| l.kind == LightKind::Point && l.pos == DVec3::new(0.0, 0.0, 300.0) && l.shadow == Some(1024)));
+        // The terrain field: the hill at its placement's canvas position.
+        let f = sync.field();
+        assert_eq!(f.effects.len(), 1);
+        assert_eq!(f.effects[0].centre, [1000.0, 2000.0]);
+        // The model waits for its import, asked for once.
+        assert_eq!(sync.take_wanted(), vec![AssetWanted { id: ASSET.into(), kind: AssetKind::Model, dir: PathBuf::from("/assets").join(ASSET) }]);
+        assert!(sync.take_wanted().is_empty());
+    }
+
+    #[test]
+    fn a_model_is_made_when_it_lands_and_its_instances_share_its_meshes() {
+        let mut world = World::new();
+        let mut meshes = Meshes::default();
+        let (mut sync, _) = WorldSync::install(&records(), &mut world, &mut meshes, resolve);
+        assert_eq!(sync.take_wanted().len(), 1);
+        let before = world.objects().count();
+        let synced = sync.model_ready(ASSET, box_model(), &mut world, &mut meshes);
+        assert!(synced.statics);
+        assert_eq!(world.objects().count(), before + 1, "one object for the model's one mesh");
+        let model = world.objects().find(|(_, o)| o.kind == ObjectKind::Model).map(|(_, o)| *o).expect("made");
+        assert_eq!((model.pose.pos, model.pose.scale), (DVec3::new(500.0, 0.0, 0.0), Vec3::new(50.0, 50.0, 50.0)));
+        // A second placement of the same asset: no new mesh, no import.
+        let meshes_before = meshes.len();
+        sync.apply(&RecordChange::Spatial { placement: pid(41), content: Content::Model { source: ASSET.into() }, record: Some(Spatial::Instance(InstanceSpec { scale: 100.0, budget: None })) }, &mut world, &mut meshes, 0, |_| Some(Placed { area_scale: 2.0, ..at(-500.0, 0.0, 0.0) }));
+        assert_eq!((meshes.len(), world.objects().count()), (meshes_before, before + 2));
+        assert!(sync.take_wanted().is_empty());
+        assert!(world.objects().any(|(_, o)| o.kind == ObjectKind::Model && o.pose.scale == Vec3::new(200.0, 200.0, 200.0)), "100 units a metre times the Area's 2");
+        // It moves with its placement; clearing its record takes it away.
+        sync.moved(pid(40), at(600.0, 10.0, 0.0), &mut world, &mut meshes, 0);
+        assert!(world.objects().any(|(_, o)| o.kind == ObjectKind::Model && o.pose.pos == DVec3::new(600.0, 10.0, 0.0)));
+        sync.apply(&RecordChange::Spatial { placement: pid(40), content: Content::Model { source: ASSET.into() }, record: None }, &mut world, &mut meshes, 1, resolve);
+        assert_eq!(world.objects().count(), before + 1);
+        // Its BVH is in the colliders, under its pose.
+        assert_eq!(sync.colliders(&world, &meshes, 7).version, 7);
+    }
+
+    #[test]
+    fn a_light_change_rewrites_that_light_and_a_ninth_waits_for_a_slot() {
+        let mut world = World::new();
+        let mut meshes = Meshes::default();
+        let (mut sync, _) = WorldSync::install(&records(), &mut world, &mut meshes, resolve);
+        let lamp_slot = world.lights().iter().position(|l| l.is_some_and(|l| l.kind == LightKind::Point)).expect("lamp");
+        let sun_slot = world.lights().iter().position(|l| l.is_some_and(|l| l.kind == LightKind::Directional)).expect("sun");
+        let serials = world.serials;
+        let brighter = LightSpec { intensity: 16_000.0, shadow: Some(1024), ..LightSpec::default() };
+        let synced = sync.apply(&RecordChange::Spatial { placement: pid(20), content: Content::Light, record: Some(Spatial::Light(brighter)) }, &mut world, &mut meshes, 0, resolve);
+        assert_eq!(synced, Synced::default(), "no terrain, no static geometry");
+        assert_eq!(world.lights()[lamp_slot].map(|l| l.intensity), Some(16_000.0));
+        assert_eq!(world.serials.lights[sun_slot], serials.lights[sun_slot], "the sun's map stays valid");
+        // Fill the World's eight slots, then one more: it waits, and takes the first slot freed.
+        for n in 0..7u128 {
+            sync.apply(&RecordChange::Spatial { placement: pid(100 + n), content: Content::Light, record: Some(Spatial::Light(LightSpec::default())) }, &mut world, &mut meshes, 0, resolve);
+        }
+        assert_eq!(world.lights().iter().flatten().count(), MAX_LIGHTS);
+        sync.apply(&RecordChange::Spatial { placement: pid(21), content: Content::Light, record: None }, &mut world, &mut meshes, 0, resolve);
+        assert_eq!(world.lights().iter().flatten().count(), MAX_LIGHTS, "the waiting light took the sun's slot");
+        assert!(world.lights()[sun_slot].is_some_and(|l| l.kind == LightKind::Point));
+        // A light moves with its placement.
+        sync.moved(pid(20), at(5.0, 5.0, 250.0), &mut world, &mut meshes, 0);
+        assert_eq!(world.lights()[lamp_slot].map(|l| l.pos), Some(DVec3::new(5.0, 5.0, 250.0)));
+    }
+
+    #[test]
+    fn terrain_lighting_and_materials_change_in_place() {
+        let mut world = World::new();
+        let mut meshes = Meshes::default();
+        let (mut sync, _) = WorldSync::install(&records(), &mut world, &mut meshes, resolve);
+        // Moving the effect's placement moves the effect: the field changed.
+        let synced = sync.moved(pid(30), at(0.0, 0.0, 0.0), &mut world, &mut meshes, 0);
+        assert!(synced.terrain);
+        assert_eq!(sync.field().effects[0].centre, [0.0, 0.0]);
+        // Lighting.
+        sync.apply(&RecordChange::Lighting(Lighting::default()), &mut world, &mut meshes, 0, resolve);
+        assert_eq!(world.exposure, Exposure::ev100(6.0));
+        // A removed material's slot is reused by the next one.
+        let red = world.material_slots();
+        sync.apply(&RecordChange::MaterialRemoved(pid(10)), &mut world, &mut meshes, 0, resolve);
+        sync.apply(&RecordChange::Material(MaterialSpec::new(pid(11), pid(1))), &mut world, &mut meshes, 0, resolve);
+        assert_eq!(world.material_slots(), red, "no new slot");
+    }
+
+    #[test]
+    fn a_slab_lies_behind_its_face_and_shows_its_cards_material() {
+        let mut world = World::new();
+        let mut meshes = Meshes::default();
+        let (mut sync, _) = WorldSync::install(&records(), &mut world, &mut meshes, resolve);
+        let face = SlabFace { centre: DVec3::new(0.0, 0.0, 100.0), rot: Quat::IDENTITY, half: [140.0, 90.0, 10.0], tint: 0x00FF_0000 };
+        assert!(sync.slab(7, Some(pid(60)), face, &mut world, &meshes).statics);
+        let slab = world.objects().find(|(_, o)| o.kind == ObjectKind::Slab).map(|(_, o)| *o).expect("made");
+        // Face-up (identity): the body spans z ∈ [80, 100] under the face (W-20).
+        assert_eq!((slab.pose.pos, slab.pose.scale, slab.tint), (DVec3::new(0.0, 0.0, 90.0), Vec3::new(280.0, 180.0, 20.0), 0x00FF_0000));
+        assert!(!sync.slab(7, Some(pid(60)), face, &mut world, &meshes).statics, "unchanged: nothing written");
+        // Card 50 shows material 10 (its `3d.material`): untinted.
+        sync.slab(8, Some(pid(50)), face, &mut world, &meshes);
+        assert!(world.objects().any(|(_, o)| o.kind == ObjectKind::Slab && o.tint == u32::MAX && o.material != slab.material));
+        assert!(sync.remove_slab(7, &mut world, 1).statics);
+        assert_eq!(sync.slab_keys().collect::<Vec<_>>(), vec![8]);
+    }
+}

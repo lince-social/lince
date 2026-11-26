@@ -534,6 +534,11 @@ impl World {
         self.material_desc.get(slot as usize)
     }
 
+    /// Material slots in use (the ground's included).
+    pub fn material_slots(&self) -> usize {
+        self.material_desc.len()
+    }
+
     // ── lights ──
 
     /// Puts a light in slot `i` (0–7), or clears it.

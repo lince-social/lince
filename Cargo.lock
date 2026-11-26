@@ -9944,6 +9944,7 @@ dependencies = [
  "bytemuck",
  "flexbuffers",
  "gltf",
+ "lince-scene",
  "memmap2",
  "naga",
 ]

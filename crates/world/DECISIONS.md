@@ -324,3 +324,30 @@ The Stage-side decisions of this round are `DW-n` in `crates/stage/DECISIONS.md`
   constant and slope depth bias of −1 (reversed Z: away from the camera), so a floor, a slab or a
   terrain edge whose face lies in the canvas plane wins over the ground plane in every view; what
   lies below the plane stays hidden except within that bias at grazing angles.
+
+## Round 3 (26 November): the 3D workstream
+
+- **W-67 — A workspace's World from its saved records: each record converted, and a sync that
+  changes one row at a time** (gap: the Program's J-24 saves the records, the split agreed with it
+  and approved by the coordinator; `records`). The Stage owns the World and calls this on its thread;
+  it resolves each placement from its own rows (the Program maps saved placements to rows by pid) and
+  hands back what its worker imported.
+  - **Conversions.** A material record as the World's material (asset textures are not decoded yet,
+    W-50: the colour stands in). A light record at its placement's position (a directional light has
+    no range; a zero direction shines down). A terrain effect at its placement's canvas position (a
+    formula stays flat until the backend compiles it, W-34). Lighting as ambient and exposure (W-14).
+    The saved camera and the World's share their axes (W-03); its orientation is normalised.
+  - **`WorldSync`** holds what each record made, by pid, and changes only that: a material's slot (a
+    removed material's slot is reused, and slabs that showed it fall back to the default); a light's
+    slot (beyond the World's eight, a light waits and takes the first slot freed); a model instance
+    (the model's meshes and material rows enter a World once and its instances share them; before,
+    `instantiate` added them per instance against the 64-material limit); a splat cloud's frame object
+    (the Stage hands the cloud to its splat pass); terrain effects (the field). Each change reports
+    `Synced { terrain, statics }`: the tiles to rebuild, the colliders to refresh.
+  - **Slabs** come from the Stage's rows (`slab(key, pid, face)`): the box behind the face (W-20) of the
+    row's half extents, tinted with the card's colour unless the card's `3d.material` setting names one
+    of the workspace's materials.
+  - **Imports** are asked for once per asset id (`take_wanted`: `<assets>/<id>/source.*`), run on the
+    Stage's worker, and handed back (`model_ready`, `cloud_frame`, `import_failed`).
+  - **Colliders**: slabs as boxes, each model instance by its asset's BVH under its pose, the ground
+    lifted by the field (W-53).

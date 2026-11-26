@@ -14,6 +14,8 @@ name = "world-bench"
 path = "src/bin/world-bench.rs"
 
 [dependencies]
+# The saved scene's typed 3D records (J-24), which `records` converts (pure data).
+lince-scene = { path = "../scene" }
 # GPU layouts shared with WGSL (same version as the Stage).
 bytemuck = { version = "=1.25.2", features = ["derive"] }
 # Splat clouds are memory-mapped (`02e` §11.2).

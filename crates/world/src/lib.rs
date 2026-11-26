@@ -68,6 +68,7 @@ pub mod gpu;
 pub mod math;
 pub mod mesh;
 pub mod model;
+pub mod records;
 pub mod shaders;
 pub mod shadow;
 pub mod simplify;

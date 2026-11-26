@@ -735,6 +735,13 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   `World::file_picked` is gone (Elements passes the key since 47137f1e): a choice reaches the
   Stage only with the installed opener's key (C-102).
 
+- **C-104 — A refused Stage command reaches tools** (stage DS-50). `UiEvent::CommandRefused
+  { command, reason }` becomes `ShellEvent::CommandRefused { command, reason }` for every
+  listener; the edit panel (under main's one-off in tools-workspace) shows a group command's
+  reason. Content also made, under main's one-offs while Elements was paused, the panel's and the
+  deletion dialog's program windows and its Group, Ungroup and Detach buttons (noted in
+  `crates/tools-workspace/HANDOFF.md`).
+
 ## Not built in this round
 
 Static template layout (C-11); Markdown blocks; the Summary chunk's colours from rules; release of a session's

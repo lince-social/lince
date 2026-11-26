@@ -331,6 +331,7 @@ impl Content {
             }
             UiEvent::DeleteRequest { items, windows } => self.w.shell_event(&crate::world::ShellEvent::DeleteRequest { items, windows }),
             UiEvent::Selection { items, windows } => self.w.shell_event(&crate::world::ShellEvent::Selection { items, windows }),
+            UiEvent::CommandRefused { command, reason } => self.w.shell_event(&crate::world::ShellEvent::CommandRefused { command, reason: Arc::from(reason) }),
             UiEvent::ItemBlock { first, count } => self.w.grant_items(first, count),
             // The zoom of the canvas a workspace shows.
             UiEvent::CanvasZoom { workspace, zoom, .. } => self.w.shell_event(&crate::world::ShellEvent::CanvasZoom { workspace, zoom }),

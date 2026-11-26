@@ -213,6 +213,9 @@ pub struct Model {
     /// Every program window and its title, as the Program keeps it from the window list (on map,
     /// unmap and a title change): what the panel and the deletion dialog call a window.
     pub windows: Signal<Vec<(WindowId, Arc<str>)>>,
+    /// Why the Stage refused the newest group command (`ShellEvent::CommandRefused`, DS-50), until
+    /// the selection changes.
+    pub refused: Signal<Option<Arc<str>>>,
     pub store: Signal<Vec<StoreKind>>,
     pub placed: Signal<Vec<PlacedItem>>,
     pub licences: Signal<Vec<Licence>>,
@@ -249,6 +252,7 @@ impl Model {
             selection: w.signal(Vec::new()),
             selection_windows: w.signal(Vec::new()),
             windows: w.signal(Vec::new()),
+            refused: w.signal(None),
             store: w.signal(Vec::new()),
             placed: w.signal(Vec::new()),
             licences: w.signal(Vec::new()),

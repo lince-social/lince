@@ -299,6 +299,10 @@ impl Workspace {
                 }
             }
             ShellEvent::DeleteRequest { items, windows } => ws.ask_delete_all(w, items.clone(), windows.clone()),
+            // A group command the Stage refused: the panel says why (DS-50).
+            ShellEvent::CommandRefused { command: c, reason } if [command::GROUP, command::UNGROUP, command::DETACH].contains(c) => {
+                w.set(ws.shared.model.refused, Some(reason.clone()));
+            }
             // The Stage tells: the pointer entered a control with a tooltip (its text and whether
             // it is anchored come with it), or it hid the one shown (stage DS-32).
             ShellEvent::Tooltip { node, on, text, anchored, .. } => {
@@ -317,6 +321,9 @@ impl Workspace {
                 }
                 if w.with(m.selection_windows, |s| s != windows) {
                     w.set(m.selection_windows, windows.clone());
+                }
+                if w.with(m.refused, |r| r.is_some()) {
+                    w.set(m.refused, None);
                 }
             }
             _ => {}

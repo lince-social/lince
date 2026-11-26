@@ -21,11 +21,11 @@ the shortcut editor, the tutorial's card, Overview and the interface's file pick
   `confirm::question`, `confirm::windows_line`; `ConfirmState::pending` holds items and windows.
   The rig's `select_with` and `closed_windows`; test
   `em_the_panel_lists_selected_windows_and_the_dialog_closes_them`.
-- **Not done yet (queued by main):** Group, Ungroup and Detach buttons in the edit panel (shell
-  9d8f578d, DS-50: `screen::command::{GROUP, UNGROUP, DETACH}` through `World::stage_command`),
-  and `UiEvent::CommandRefused { command, reason }` shown there (GROUP is refused for one item,
-  for items of different workspaces, for items pinned to the screen). Content forwards
-  `CommandRefused` once it adds the shell event.
+- **Groups** (shell 9d8f578d, DS-50): the selection section has Group, Ungroup and "Detach from
+  group" (`edit::{GROUP, UNGROUP, DETACH}`), each running the Stage's command through
+  `World::stage_command`; the Stage checks the rules, and a refusal (`ShellEvent::CommandRefused`,
+  forwarded by Content) shows as the "Group refused" line (`Model::refused`) until the selection
+  changes. Test `em_group_buttons_run_the_stages_commands_and_say_why_one_was_refused`.
 
 ## State (2026-11-26, round 3)
 

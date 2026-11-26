@@ -472,3 +472,23 @@ fn em_the_panel_lists_selected_windows_and_the_dialog_closes_them() {
     assert!(program(&mut rig, &ws).is_empty());
     assert_eq!(rig.closed_windows, vec![11]);
 }
+
+/// Group, Ungroup and Detach run the Stage's commands (stage DS-50), under main's one-off for
+/// Content; a refusal's reason shows in the panel until the selection changes.
+#[test]
+fn em_group_buttons_run_the_stages_commands_and_say_why_one_was_refused() {
+    use lince_content::vocab::command;
+    let (mut rig, _ws, _items) = start([1280.0, 1600.0], 1.0);
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    rig.select(&[101, 102]);
+    rig.commands.clear();
+    rig.click(Role::Button, edit::GROUP);
+    rig.click(Role::Button, edit::UNGROUP);
+    rig.click(Role::Button, edit::DETACH);
+    assert_eq!(rig.commands, [command::GROUP, command::UNGROUP, command::DETACH]);
+    rig.d.send(lince_wire::UiEvent::CommandRefused { command: command::GROUP, reason: "Select at least two items to group them.".into() });
+    rig.pump();
+    assert_eq!(rig.value(Role::Label, "Group refused"), "Select at least two items to group them.");
+    rig.select(&[101]);
+    assert_eq!(rig.value(Role::Label, "Group refused"), "", "a new selection clears it");
+}

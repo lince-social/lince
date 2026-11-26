@@ -353,6 +353,9 @@ pub enum ShellEvent {
     /// What component `item` asked of the picker was refused: the picker closed without a choice
     /// ([`crate::files::CANCELLED`]), no picker could open, or the choice could not be granted.
     FileRefused { item: ItemId, reason: Box<str> },
+    /// A Stage command (`vocab::command`, run with [`World::stage_command`]) was refused:
+    /// `reason` names the rule that failed, for the user to read (a group of one item).
+    CommandRefused { command: u32, reason: Arc<str> },
     /// Content dragged out of item `from` ended on the canvas (`World::drag_out`): a native drop
     /// of `data` onto the element under the release (`at.over_item`), or onto the canvas at
     /// `at.world`.

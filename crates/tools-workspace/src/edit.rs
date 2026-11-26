@@ -43,6 +43,10 @@ pub const NAME_CHARS: usize = 22;
 pub const SHOWN: usize = 6;
 /// The button that deletes the selection, through the deletion confirmation (CF2).
 pub const DELETE_SELECTION: &str = "Delete selection";
+/// The selection's group buttons (stage DS-50).
+pub const GROUP: &str = "Group";
+pub const UNGROUP: &str = "Ungroup";
+pub const DETACH: &str = "Detach from group";
 /// What the selection section says with nothing selected.
 pub const NOTHING_SELECTED: &str = "Nothing selected. Click a Sand in edit mode to select it.";
 
@@ -385,12 +389,21 @@ fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
         }
         let row = look::row(w, holder, 8.0);
         look::button(w, row, DELETE_SELECTION, |w| w.stage_command(command::DELETE_SELECTION));
+        // Groups (stage DS-50): the Stage checks the rules and says why it refuses.
+        let groups = look::row(w, holder, 8.0);
+        look::button(w, groups, GROUP, |w| w.stage_command(command::GROUP));
+        look::button(w, groups, UNGROUP, |w| w.stage_command(command::UNGROUP));
+        look::button(w, groups, DETACH, |w| w.stage_command(command::DETACH));
         if let [item] = sel[..] {
             let (a, b) = (m1.clone(), m1.clone());
             look::button(w, holder, "Edit native component", move |_w| a.push(Op::EditComponent(item)));
             look::button(w, holder, "Sand surface effect…", move |_w| b.push(Op::SurfaceEffect(item)));
         }
     });
+    // Why the Stage refused the newest group command, until the selection changes.
+    let m1 = m.clone();
+    let why = w.bound_label(page, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, DANGER), move |w| w.get(m1.refused).unwrap_or_else(|| Arc::from("")));
+    w.semantics(why, Semantics { role: Role::Label, name: Some("Group refused".into()), live: Some(Live::Polite), ..Default::default() });
     // Rules affecting a Sand: the influence report is its own element (EM48).
     look::label(w, page, BODY, INK, "Rules affecting a Sand");
     look::paragraph(w, page, SMALL, MUTED, "Click a Sand in edit mode. This explanation stays available while you adjust its Areas. Pauses stop Area effects, sounds and boundary changes. Submitted Record changes may still finish.");

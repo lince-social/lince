@@ -37,7 +37,9 @@ mod adding;
 mod backend;
 mod bus;
 mod castles;
+mod commands;
 mod config;
+mod cursor;
 mod e2e;
 mod elements;
 mod fields;
@@ -51,6 +53,7 @@ mod programs;
 mod store;
 mod tools;
 mod window;
+mod workspace;
 
 use std::os::unix::process::CommandExt;
 use std::process::ExitCode;

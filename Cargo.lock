@@ -9635,6 +9635,7 @@ dependencies = [
  "lince-tools-workspace",
  "lince-utils",
  "lince-wire",
+ "lingua",
  "nucleus",
  "protein",
  "rtrb",
@@ -9647,6 +9648,7 @@ dependencies = [
  "transport",
  "wayland-client",
  "wayland-protocols",
+ "xcursor",
 ]
 
 [[package]]

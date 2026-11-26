@@ -82,6 +82,12 @@ enum Job {
     /// The grants minted for a component's file gesture (DS-42), or why there are none.
     Granted { requester: ItemId, grants: Vec<lince_wire::files::FileGrant> },
     Refused { requester: ItemId, reason: Box<str> },
+    /// Scene operations of one user action of the Program's (the workspace model's, P-41): one
+    /// batch of its undo range, through the Stage's own sink lane.
+    Save(Vec<SceneOp>),
+    /// Key chords bound to Stage commands, or unbound (`Stage::set_binding`): mods as the wire's
+    /// bits, the keysym, the command.
+    Bind(Vec<(u32, u32, Option<u32>)>),
 }
 
 /// The way into the Stage thread's additions, for the Content thread and the Program's workers.
@@ -120,6 +126,17 @@ impl Adder {
     /// Answers a file gesture with why nothing was granted (`Stage::file_refused`).
     pub fn refused(&self, requester: ItemId, reason: Box<str>) -> bool {
         self.job(Job::Refused { requester, reason })
+    }
+
+    /// Saves scene operations as one batch of the Program's undo range, ordered with the Stage's
+    /// own batches.
+    pub fn save(&self, ops: Vec<SceneOp>) -> bool {
+        !ops.is_empty() && self.job(Job::Save(ops))
+    }
+
+    /// Binds or unbinds the Stage's key chords (the shortcut editor's saved bindings).
+    pub fn bind(&self, chords: Vec<(u32, u32, Option<u32>)>) -> bool {
+        !chords.is_empty() && self.job(Job::Bind(chords))
     }
 }
 
@@ -202,6 +219,18 @@ impl Ext {
                 Job::Pids { items, then } => then(items.iter().map(|&i| stage.item_pid(i)).collect()),
                 Job::Granted { requester, grants } => stage.file_granted(requester, grants),
                 Job::Refused { requester, reason } => stage.file_refused(requester, reason),
+                Job::Save(ops) => {
+                    if let Some(sink) = self.sink.as_mut() {
+                        let group = self.next_group;
+                        self.next_group += 1;
+                        sink.push(Batch { group, ops });
+                    }
+                }
+                Job::Bind(chords) => {
+                    for (mods, keysym, cmd) in chords {
+                        stage.set_binding(lince_wire::Mods(mods), keysym, cmd);
+                    }
+                }
             }
         }
     }

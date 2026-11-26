@@ -729,3 +729,63 @@ requirement needs it).
   the user's GROUP (one batch: the group and both memberships), placed again from the saved scene:
   a drag of one moves the other by the same distance, both moves saved, and a Ctrl + right click
   selects both.
+
+- **P-41 — The workspace model: the Program's side** (Elements' spec, `crates/tools-workspace/HANDOFF.md`
+  "For the Program: integration"; answers given to `main` on 26 November). `workspace::Feed` keeps,
+  on the Content thread, what the panel shows and only the Program's operations change: the saved
+  workspaces in order (a row's id is its position, trashed ones included, so ids stay put), the shown
+  one, the settings, the default toolbar and corner mark, the command table and the bindings. It is
+  read from the saved scene at start; each operation updates it, leaves as one batch of the
+  Program's undo range through the Stage's sink lane (`Adder::save`, P-36), and the signals are set
+  again from it. A refused operation sets nothing. **Workspaces:** renamed (trimmed, at most 80
+  characters, never empty); created as "Workspace {n}", the first free n; trashed with the setting
+  `workspace.trashed` (Int, Unix ms) — out of the list, into the trash with the days left of the
+  retention, rounded up — and restored by clearing it. **Not yet:** showing another workspace
+  (`SwitchWorkspace`, `OpenWorkspace`, the created one shown, trashing the shown one), because the
+  Stage cannot switch a view's workspace; those say so in a notice. Purging after the retention waits
+  for the same (a workspace's placements must go first). **Settings:** "Always show controls" is the
+  toolbar placement's rule (Always, or revealed by the corner mark for 1 s), set on the screen at
+  once and saved; physics is the workspace's `physics`; tiling a workspace setting
+  (`workspace.tiling`) until the Stage arranges tiles; appearance, inspection, deletion confirmation
+  and the trash's retention are global settings of the scene (`appearance.*`, `inspect.*`,
+  `deletion.*`, `trash.retention-days`); out-of-range values are refused. Reload reads the kept
+  settings again. **Commands** (`commands.rs`): the product's 121 commands (ids, labels, scopes,
+  defaults, the two mouse commands; extracted from the product's table, the scopes' counts of SK24
+  checked) are the editor's `command_table`; the palette's desktop commands are the same rows with
+  each binding in physical keys and why it cannot run here (a Park command needs a Park session, a 3D
+  one the 3D view, the rest not in this version yet), except those the core carries out: Overview,
+  delete the selection and the palette (Stage commands), zoom in and out (the camera of the canvas)
+  and the edit-mode toggles. `RunCommand` runs them as their binding would. The bindings file is
+  `<data>/interface.lingua` in the product's layout (one `@interface-config` Record and its
+  `lince.interface` Extension); reading refuses a broken file whole (an unknown command, a wrong
+  scope, a command set twice, a combination that does not read) and the defaults apply with a notice;
+  writing keeps the document's other fields, reads back what it wrote, and is atomic, on a thread of
+  its own. The Stage binds the chords of the commands it carries out — every keysym its keymap may
+  deliver for the key (a letter in both cases, a symbol with and without Shift), the modifiers as the
+  wire's bits — at start, and after a save unbinds the chords that went and binds the new ones.
+  **Windows:** the glue keeps each toplevel's title and sets `Model::windows` (the shown windows by id,
+  titled, or "Window {id}") through Content's poster when a window maps, unmaps, closes or is renamed.
+  **Not yet:** `placed`, `licences`, `overview_items`, the lesson (with `practice` and `samples`), and
+  the edit panel's editors (`EditText`, `EditComponent`, `SurfaceEffect`).
+
+- **P-42 — The cursor theme's arrow for hosts with a cursor plane** (render's DR-47: a cursor
+  plane has no arrow of its own, so without an image for `CursorShape::Default` a program's cursor
+  image would stay on the plane after the pointer leaves its window). The Stage reads no files (I1):
+  the Program loads the theme's arrow once at start — `XCURSOR_THEME` (else `default`), the theme's
+  inheritance through `XCURSOR_PATH` (the `xcursor` crate already in the lock file), `left_ptr`,
+  else `default`, at the nominal size nearest `XCURSOR_SIZE` (else 24, 8–256) — takes the first
+  frame of an animated arrow, the file's little-endian words as the premultiplied ARGB the Stage
+  takes, and refuses an image over 256 px, a hotspot outside it or a file over 4 MiB. It hands it to
+  `Stage::set_cursor_image` before the first frame. Hosts without a cursor plane (the nested host)
+  keep their named cursors, so nothing changes there. Not yet: the output's scale (the image is
+  chosen at scale 1 until the physical host's entry point gives one) and the other shapes.
+
+- **P-43 — The pictures' workload keeps them at a scale they are drawn at** (P-35's `--images`;
+  found in round 5: 0 of 100 pictures landed). The camera fitted the whole grid of 100 pictures:
+  on the 1366 × 740 laptop panel that is zoom 0.333, below the Stage's Live threshold (0.45; it
+  asks Content for an item's content from 0.36), so every picture was a summary, Content never
+  built one and nothing was fetched — the levels of detail working as designed, the workload
+  measuring nothing (on round 3's 1920 × 1052 window the fit was 0.47, above it). The camera now
+  stays at 0.5 at least: the whole grid where it fits, else its top-left part, and the phase waits
+  for the pictures the screen shows whole (`images.shown`; 56 of 100 on the laptop panel); the
+  pan then brings more in. The run record also counts the adapter's fetches, refusals and bytes.

@@ -29,6 +29,8 @@ November; its section is below), `crates/journal`, `crates/scene`.
 | Runtime placements (`src/adding.rs`, P-36) | yes: the Program's Stage extension `Ext` (wraps the Compositor) places what the user adds at the view's centre with new persistent ids, journals it through the Stage's own sink lane (`SharedSink`), and has Content declare it; earlier additions restored before the first frame | unit tests; a null-Stage test (store item and Castle placed, saved, declared, restored after a restart) | — |
 | Store and declarations (`src/store.rs`) | yes: the store's catalogue (a composition at 1,000 × 900, CC11; the Custom Castles library; the Organ), `Op::AddItem`, the Organ's Add, `store::declare` from the World extension `Placing` | in the null-Stage test | — |
 | File grants (`src/grants.rs`, P-38, P-39) | yes: the Stage's file gestures (DS-42) taken by the extension after each turn, minted on a `file-grants` thread, answered through the Stage; kept grants of pinned requesters stored in `<data>/file-grants.kept` and put back under their tokens when the Cell opens (the engine's `FileGrants::restore`); files dropped from a program onto an element granted to it for reading (`ProgramEv::DragRelease::item`) | unit tests (modes, drops by kind, the store, restore); the whole flow on the null Stage with the picker and a restart; a real Wayland program's drop onto an element | — |
+| Workspace model (`src/workspace.rs`, `src/commands.rs`, P-41) | yes: workspaces (rename, create, trash as `workspace.trashed`, restore), the trash's days left, the settings saved and read back, the 121-command table, the palette's desktop commands, `RunCommand`, the bindings file (`<data>/interface.lingua`) read and saved off the Content thread, the Stage's chords for its commands; `Model::windows` from the glue's titles. Not yet: switching workspaces (the Stage's), `placed`, `licences`, `overview_items`, the lesson | unit tests (workspaces, settings, the table, the file, the chords); a real Wayland program's title in the window list | — |
+| Cursor arrow (`src/cursor.rs`, P-42) | yes: the theme's Default arrow loaded at start for hosts with a cursor plane | a unit test (sizes, pixels, hotspot) | — |
 | Saved groups (`adding::saved_groups`, `regroup`, P-40) | yes: the open workspace's groups made Stage groups at load (`Stage::group_rows`) | a null-Stage restart test (grouped by GROUP, saved, placed again: moved and selected whole) | — |
 | Custom Castles (`src/castles.rs`, P-37) | yes: Content's outbox drained; capture (items, linked Areas, layout children, group families; ≤ 256), files in `<data>/custom-castles` (journal snapshot format; 4 MiB, 256 files, 32 MiB), Add with new ids, answers through the poster, on a `castles` thread that sleeps until asked | 7 unit tests and the null-Stage test | — |
 
@@ -132,6 +134,24 @@ the tree it starts from beside the binary (`lince-next.tree.txt`).
   s after a drag): Dynamics could not reproduce it on its committed code (1.63–1.72 s in a bench
   that mirrors the run) — most likely its mid-edit pre-layout in this binary. To rerun with a fresh
   fast build and `LINCE_DYNAMICS_TRACE=1` (its per-second trace in each run's `.err`).
+
+### Round 5 (26 November)
+
+Conditions: the laptop panel (eDP-1, 1366 × 768 at 60.06 Hz; the window 1366 × 740), in the scope
+(P-29), at nice 5, quiet unless said; the binary `target/next-runs/bin/lince-next-fast-r4b` (as
+`main` agreed, so the figures match round 4's cards); 3 runs each, medians (range).
+
+- **The window set** (`target/next-runs/r5-fast-window`, 05:04–05:15, `LINCE_DYNAMICS_TRACE=1`):
+  H1 drag+pan 100 % on time (0–1 late of 244), Stage CPU p50 0.66 ms, GPU p50 2.02 ms (p99 6.1),
+  settling 100 %; the layout rests 1,879 ms (1,733–1,932) after the drag (round 4's 15.4 s did not
+  recur); motion device → flip p50 15.1 ms, p95 23.2 ms. Terminal: key device → flip p50 2.9 ms,
+  p95 10.7 ms; `seq 1 100000` 56 ms at 117 ms/s of CPU. Editor (100,000 lines): scroll 100 % on
+  time, wheel p50 3.2 ms; typing key p50 5.7 ms, p95 12.1 ms. Start-up: first frame 308 ms, Cell
+  open 270–310 ms, cards shown about 490 ms. **Images: 0 of 100 landed** — the workload's camera
+  (fit at 0.333 on this panel) kept every picture a summary (P-43, fixed for the next build).
+- **Programs** (`scripts/programs.sh`): two script bugs found and fixed before any figure — the
+  play time read bash's `SECONDS` (runs of 8 s), and `lince_firefox` waited for the quality server
+  (the in-lince Firefox variant had never finished). Figures: see "Programs" below once measured.
 
 Earlier, m2 (24 November, stand-in layout): first frame 515 ms, local echo p95 18.3 ms, H3 pan
 GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
@@ -270,20 +290,17 @@ owner's desktop runs at 0.
 3. In a spatial workspace with a World model: `Stage::set_colliders(world, Arc<Colliders>)` from
    `Colliders::from_world`, as the H2 proof does (render's a8513d4e), so bodies and the camera
    collide with the room.
-4. The workspace model's integration, as Elements specifies it in `crates/tools-workspace/HANDOFF.md`
-   ("For the Program: integration", 2e4df605): set the signals from the Program's sources
-   (workspaces, trash, settings, placed, licences, command table, commands, bindings, lesson,
-   Overview's items) and carry out the `Op`s in the turn-end hook (`elements::carry_out`: create,
-   rename, switch, trash and restore workspaces, run commands, save bindings, tutorial ops). The
-   answers given to `main` (26 November): the scene has no trash — a trashed workspace keeps its
-   placements and gets a setting `workspace.trashed` holding the time (Int, Unix ms), hidden from the
-   list and purged after the retention; the command table lives in a Program module
-   (`commands.rs`) that generates the `CommandDef`s from the product's table and gives the Stage
-   the same bindings (`Stage::set_binding`). Also from `main` (26 November): `Model::windows`
-   (`Vec<(WindowId, Arc<str>)>`, 34eaa25d) from the glue's window list on map, unmap and title
-   change (titles from `Event::TitleChanged`); the lesson's `practice` (the practice workspace is
+4. The workspace model's integration: the first part is done (P-41: workspaces, trash, settings,
+   the command table, the palette's commands, bindings, `RunCommand`, windows). Left, against
+   Elements' spec (`crates/tools-workspace/HANDOFF.md`, "For the Program: integration"):
+   switching workspaces once the Stage switches a view's workspace (`main` gave it to a shell
+   agent: `Stage::set_view_workspace(view, ws)` or the design's API) — then `SwitchWorkspace`,
+   `OpenWorkspace`, the created workspace shown, trashing the shown one, the purge after the
+   retention; `placed` (names "{kind} {n}"), `licences` (generated at build), `overview_items` (when
+   Overview opens); the lesson engine, whose `lesson` carries `practice` (the practice workspace is
    shown) and `samples` (the lesson's sample objects, usable while the tutorial's gate holds,
-   eb693a78).
+   eb693a78); Stage commands for zoom and the edit toggle (shell's), so their chords bind like
+   Overview's and the palette's.
 5. Store kinds that need more than a kind: a terminal (its own session and command, P-33), a
    Todo or Kanban (their queries), a code editor on a file picked through the interface's picker
    (`editor.source` holds a grant's handle then, `05u` #40); the store's Castles group listing the

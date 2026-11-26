@@ -25,6 +25,49 @@ use lince_stage::surfaces::{self, Attach, StageExtension, SurfaceEvent, TreeSurf
 /// grant's source into a `file://` URI, on a drop the user makes onto a program (stage DS-43).
 pub type FileGrantsSlot = Arc<std::sync::OnceLock<engine::file_grants::FileGrants>>;
 
+/// The program windows the Stage shows and their titles, for the workspace tools' model
+/// (`Model::windows`, stage DS-48): the glue sets the list on the Stage thread when a window maps,
+/// unmaps or changes its title; Content's side hears it through what it connected (its poster).
+/// Nothing runs while no window changes.
+#[derive(Clone, Default)]
+pub struct WindowList(Arc<std::sync::Mutex<WindowListInner>>);
+
+/// Who hears the window list: called with each new list.
+pub type WindowListener = Box<dyn Fn(Vec<(lince_wire::WindowId, Arc<str>)>) + Send>;
+
+#[derive(Default)]
+struct WindowListInner {
+    list: Vec<(lince_wire::WindowId, Arc<str>)>,
+    to: Option<WindowListener>,
+}
+
+impl std::fmt::Debug for WindowList {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WindowList").finish_non_exhaustive()
+    }
+}
+
+impl WindowList {
+    /// The glue's list: told to the listener when it differs from the last one.
+    pub fn set(&self, list: Vec<(lince_wire::WindowId, Arc<str>)>) {
+        let Ok(mut g) = self.0.lock() else { return };
+        if g.list == list {
+            return;
+        }
+        g.list = list;
+        if let Some(to) = &g.to {
+            to(g.list.clone());
+        }
+    }
+
+    /// `to` hears the list now and at every change.
+    pub fn connect(&self, to: WindowListener) {
+        let Ok(mut g) = self.0.lock() else { return };
+        to(g.list.clone());
+        g.to = Some(to);
+    }
+}
+
 /// A saved Program placement: app id, centre, size, persistent id.
 pub type SavedPlace = (String, [f64; 2], [f32; 2], lince_scene::Pid);
 
@@ -72,9 +115,22 @@ pub fn saved_places(scene: &lince_scene::Scene, beside: lince_scene::Pid) -> Vec
         .collect()
 }
 
-/// What the glue did, for the record of a run.
+/// One surface's counts, for the record: which surfaces a program commits on, and how often.
 #[derive(Debug, Default, Clone, Copy)]
+pub struct SurfaceCount {
+    pub role: Option<comp::Role>,
+    pub commits: u64,
+    /// Frame callbacks done.
+    pub frames: u64,
+    /// New buffers attached.
+    pub buffers: u64,
+}
+
+/// What the glue did, for the record of a run.
+#[derive(Debug, Default, Clone)]
 pub struct ProgramStats {
+    /// Per surface id (cumulative over the run).
+    pub surfaces: HashMap<u64, SurfaceCount>,
     pub clients: u64,
     pub toplevels: u64,
     pub mapped: u64,
@@ -120,6 +176,27 @@ impl ProgramStats {
             "capture_sessions": self.capture_sessions, "captures_refused": self.captures_refused, "capture_frames": self.capture_frames,
             "captures_done": self.captures_done, "captures_failed": self.captures_failed,
             "fullscreen_requests": self.fullscreen_requests,
+            "surfaces": self.surfaces_json(),
+        })
+    }
+
+    /// The surfaces programs committed on: how many, the totals by role, and the twelve busiest.
+    fn surfaces_json(&self) -> serde_json::Value {
+        let role = |c: &SurfaceCount| c.role.map_or_else(|| "none".to_string(), |r| format!("{r:?}"));
+        let mut by_role: std::collections::BTreeMap<String, [u64; 4]> = std::collections::BTreeMap::new();
+        for c in self.surfaces.values() {
+            let e = by_role.entry(role(c)).or_default();
+            e[0] += 1;
+            e[1] += c.commits;
+            e[2] += c.frames;
+            e[3] += c.buffers;
+        }
+        let mut busiest: Vec<(&u64, &SurfaceCount)> = self.surfaces.iter().collect();
+        busiest.sort_unstable_by_key(|(id, c)| (std::cmp::Reverse(c.commits), **id));
+        serde_json::json!({
+            "count": self.surfaces.len(),
+            "by_role": by_role.iter().map(|(r, v)| (r.clone(), serde_json::json!({ "surfaces": v[0], "commits": v[1], "frames": v[2], "buffers": v[3] }))).collect::<serde_json::Map<_, _>>(),
+            "busiest": busiest.iter().take(12).map(|(id, c)| serde_json::json!({ "id": id, "role": role(c), "commits": c.commits, "frames": c.frames, "buffers": c.buffers })).collect::<Vec<_>>(),
         })
     }
 }
@@ -174,6 +251,10 @@ pub struct Programs {
     drop_on: Option<lince_wire::ItemId>,
     /// Files dropped onto elements, for the Program's grants (read only; [`Programs::take_dropped`]).
     dropped: Vec<lince_stage::shell::files::FileGesture>,
+    /// Each toplevel's title, as its program set it.
+    titles: HashMap<SurfaceId, Arc<str>>,
+    /// The windows shown and their titles, for the workspace tools.
+    window_list: WindowList,
     pub stats: ProgramStats,
 }
 
@@ -440,12 +521,29 @@ impl Programs {
         }
         let wake = UnixStream::pair().map_err(|e| format!("the drop wake-up: {e}"))?;
         wake.0.set_nonblocking(true).map_err(|e| format!("the drop wake-up: {e}"))?;
-        Ok(Programs { comp: c, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), by_stage: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, fullscreen_first: HashSet::new(), canvas_offer: None, file_grants: FileGrantsSlot::default(), drop_on: None, dropped: Vec::new(), stats })
+        Ok(Programs { comp: c, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), by_stage: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, fullscreen_first: HashSet::new(), canvas_offer: None, file_grants: FileGrantsSlot::default(), drop_on: None, dropped: Vec::new(), titles: HashMap::new(), window_list: WindowList::default(), stats })
     }
 
     /// The X display programs use (`DISPLAY=:N`), when Xwayland was started.
     pub fn x_display(&self) -> Option<u32> {
         self.stats.x_display
+    }
+
+    /// The windows the Stage shows and their titles, for the workspace tools' model.
+    pub fn window_list(&self) -> WindowList {
+        self.window_list.clone()
+    }
+
+    /// Tells the window list: every window the Stage shows, by its id, with its title (or its
+    /// number when its program gave none).
+    fn publish_windows(&self) {
+        let mut list: Vec<(lince_wire::WindowId, Arc<str>)> = self
+            .windows
+            .iter()
+            .filter_map(|(surface, w)| w.stage.map(|id| (id, self.titles.get(surface).cloned().unwrap_or_else(|| Arc::from(format!("Window {id}"))))))
+            .collect();
+        list.sort_unstable_by_key(|(id, _)| *id);
+        self.window_list.set(list);
     }
 
     /// The files dropped onto elements since the last call, as gestures for the Program's grants
@@ -496,6 +594,14 @@ impl Programs {
 
     fn commit<H: Host>(&mut self, stage: &mut Stage<H>, sc: SurfaceCommit) {
         self.stats.commits += 1;
+        let count = self.stats.surfaces.entry(sc.surface.0).or_default();
+        count.commits += 1;
+        if sc.role.is_some() {
+            count.role = sc.role;
+        }
+        if matches!(sc.buffer, BufferUpdate::New(_)) {
+            count.buffers += 1;
+        }
         let mut ready = None;
         let attach = match &sc.buffer {
             BufferUpdate::Unchanged => Attach::Unchanged,
@@ -777,6 +883,7 @@ impl Programs {
                         stage.set_window_pid(id, pid);
                     }
                 }
+                self.publish_windows();
             }
             Event::Unmapped { surface, role: comp::Role::Toplevel } => {
                 if let Some(w) = self.windows.get_mut(&surface)
@@ -789,6 +896,7 @@ impl Programs {
                     self.by_stage.remove(&id);
                     stage.unmap_window(id);
                 }
+                self.publish_windows();
             }
             Event::ToplevelDestroyed { surface } => {
                 if let Some(w) = self.windows.remove(&surface)
@@ -799,6 +907,16 @@ impl Programs {
                     }
                     self.by_stage.remove(&id);
                     stage.unmap_window(id);
+                }
+                self.titles.remove(&surface);
+                self.publish_windows();
+            }
+            // What the workspace tools call the window (the edit panel's selection, the deletion
+            // dialog).
+            Event::TitleChanged { surface, title } => {
+                self.titles.insert(surface, Arc::from(title));
+                if self.windows.get(&surface).is_some_and(|w| w.stage.is_some()) {
+                    self.publish_windows();
                 }
             }
             Event::PointerConstraintChanged { surface, kind, active } => self.pointer_constraint(stage, surface, active.then_some(&kind)),
@@ -1061,6 +1179,7 @@ impl<H: Host> StageExtension<H> for Programs {
                 }
                 SurfaceEvent::FrameDone { surface, time_ms } => {
                     self.stats.frames_done += 1;
+                    self.stats.surfaces.entry(surface).or_default().frames += 1;
                     self.comp.frame_done(SurfaceId(surface), time_ms);
                 }
                 SurfaceEvent::Presented { surface, through, output, time_ns, refresh_ns, variable_refresh, seq, flags } => {
@@ -1389,6 +1508,8 @@ mod tests {
             qh: QueueHandle<Program>,
             surface: wl_surface::WlSurface,
             pointer: wl_pointer::WlPointer,
+            /// The glue's list of windows and titles.
+            windows: crate::programs::WindowList,
             _keep: (xdg_surface::XdgSurface, xdg_toplevel::XdgToplevel, wl_shm_pool::WlShmPool, wl_buffer::WlBuffer, std::fs::File),
         }
 
@@ -1425,13 +1546,13 @@ mod tests {
                 let data = tempfile::tempdir().expect("a data folder");
                 let table = engine::file_grants::FileGrants::with_data_folder(data.path().join("files"));
                 let minted = table.clone();
-                let (stage, _grants, (socket, item)) = spawn_null_with(cfg, stage_ends, move |stage| {
+                let (stage, _grants, ((socket, windows), item)) = spawn_null_with(cfg, stage_ends, move |stage| {
                     let ws = stage.add_workspace();
                     let view = stage.add_view(0, ws);
                     stage.set_camera(view, [0.0, 0.0], 1.0);
                     let item = stage.add_item(ws, lince_stage::shell::placements::Pose::flat(-545.0, 0.0), [50.0, 50.0, 0.0], 0xFF20_2020, lince_stage::shell::placements::Authority::Authored).expect("an element");
                     let p = Programs::new(stage, ws, places, false).expect("the Compositor starts");
-                    let socket = p.socket();
+                    let socket = (p.socket(), p.window_list());
                     let (mut ext, adder) = crate::adding::Ext::new(Some(p), ws, lince_scene::Pid::NIL, None).expect("the extension");
                     let minter = crate::grants::Grants::spawn(adder, Box::new(|| {}), None).expect("the grants' thread");
                     minter.engine_ready(minted);
@@ -1439,7 +1560,7 @@ mod tests {
                     ((socket, item), ext)
                 })
                 .expect("the null Stage");
-                (stage, socket, Some(Dropping { item, table, content, _data: data }))
+                (stage, (socket, windows), Some(Dropping { item, table, content, _data: data }))
             } else {
                 std::mem::forget(content);
                 let (stage, _grants, socket) = spawn_null_with(cfg, stage_ends, move |stage| {
@@ -1447,11 +1568,12 @@ mod tests {
                     let view = stage.add_view(0, ws);
                     stage.set_camera(view, [0.0, 0.0], 1.0);
                     let p = Programs::new(stage, ws, places, false).expect("the Compositor starts");
-                    (p.socket(), p)
+                    ((p.socket(), p.window_list()), p)
                 })
                 .expect("the null Stage");
                 (stage, socket, None)
             };
+            let (socket, windows) = socket;
             let socket = socket.expect("a socket");
             let conn = Connection::from_socket(UnixStream::connect(std::path::Path::new(&runtime).join(&socket)).expect("connect")).expect("a connection");
             let mut queue = conn.new_event_queue();
@@ -1485,7 +1607,7 @@ mod tests {
                 let _ = queue.roundtrip(&mut p);
                 std::thread::sleep(Duration::from_millis(10));
             }
-            Some((Opened { stage, queue, p, qh, surface, pointer, _keep: (xdg, toplevel, pool, buffer, file) }, dropping))
+            Some((Opened { stage, queue, p, qh, surface, pointer, windows, _keep: (xdg, toplevel, pool, buffer, file) }, dropping))
         }
 
         #[test]
@@ -1505,7 +1627,7 @@ mod tests {
         /// again.
         #[test]
         fn a_game_locks_the_pointer_and_reads_relative_motion_until_the_keyboard_leaves() {
-            let Some(Opened { mut stage, mut queue, mut p, qh, surface, pointer, _keep }) = open_window() else { return };
+            let Some(Opened { mut stage, mut queue, mut p, qh, surface, pointer, _keep, .. }) = open_window() else { return };
             let (Some(relative), Some(constraints)) = (p.relative_manager.clone(), p.constraints.clone()) else { panic!("relative pointer and constraints offered") };
             let _relative = relative.get_relative_pointer(&pointer, &qh, ());
             // The pointer over the window and a click: the window has the pointer and the keyboard.
@@ -1542,7 +1664,7 @@ mod tests {
         /// clamped by the Stage in the window's space.
         #[test]
         fn a_confined_pointer_stays_in_its_region() {
-            let Some(Opened { mut stage, mut queue, mut p, qh, surface, pointer, _keep }) = open_window() else { return };
+            let Some(Opened { mut stage, mut queue, mut p, qh, surface, pointer, _keep, .. }) = open_window() else { return };
             let (Some(compositor), Some(constraints)) = (p.compositor.clone(), p.constraints.clone()) else { panic!("constraints offered") };
             let at = [290.0, 110.0];
             stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Motion });
@@ -1603,6 +1725,43 @@ mod tests {
             assert!(until(&mut queue, &mut p, |p| p.source_events.iter().any(|e| e == "finished")), "the drop was read and finished: {:?}", p.source_events);
             let order: Vec<&str> = p.source_events.iter().map(String::as_str).filter(|e| !e.starts_with("target")).collect();
             assert_eq!(order, ["dropped", "send:text/plain;charset=utf-8", "finished"]);
+            drop(queue);
+            let _ = stage.stop();
+        }
+
+        /// The glue's window list (the workspace tools' `Model::windows`, DS-48): the shown window
+        /// with its number until its program names it, then with its title; empty once it goes.
+        #[test]
+        fn the_window_list_follows_titles_and_unmapping() {
+            let Some(Opened { stage, mut queue, mut p, surface, windows, _keep, .. }) = open_window() else { return };
+            let (tx, rx) = std::sync::mpsc::channel();
+            windows.connect(Box::new(move |list| {
+                let _ = tx.send(list.iter().map(|(_, t)| t.to_string()).collect::<Vec<_>>());
+            }));
+            let mut heard = |want: &dyn Fn(&[String]) -> bool| {
+                let deadline = Instant::now() + Duration::from_secs(10);
+                let mut last = Vec::new();
+                while Instant::now() < deadline {
+                    let _ = queue.roundtrip(&mut p);
+                    while let Ok(l) = rx.try_recv() {
+                        last = l;
+                    }
+                    if want(&last) {
+                        return true;
+                    }
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                eprintln!("heard {last:?}");
+                false
+            };
+            assert!(heard(&|l| l.len() == 1 && l[0].starts_with("Window ")), "the shown window, by its number");
+            let (xdg, toplevel, ..) = &_keep;
+            toplevel.set_title("Notes".into());
+            surface.commit();
+            assert!(heard(&|l| l == ["Notes"]), "named by its program");
+            toplevel.destroy();
+            xdg.destroy();
+            assert!(heard(&|l| l.is_empty()), "gone once its program closes it");
             drop(queue);
             let _ = stage.stop();
         }

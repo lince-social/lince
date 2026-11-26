@@ -440,6 +440,9 @@ struct Started {
     file_grants: Option<programs::FileGrantsSlot>,
     /// Where the user's file gestures are minted (DS-42).
     minter: crate::grants::Grants,
+    /// The program windows and their titles, when the Compositor runs (the workspace tools'
+    /// `Model::windows`).
+    window_list: Option<programs::WindowList>,
 }
 
 /// The pictures of `--images`: a grid of 10 columns below the terminal and the editor, each
@@ -454,12 +457,23 @@ fn image_centre(i: u32) -> [f64; 2] {
     [IMAGES_AT[0] + col * 340.0 + 160.0, IMAGES_AT[1] + row * 200.0 + 90.0]
 }
 
-/// The camera that shows a grid of `n` pictures whole on a screen of `size` logical px.
-fn images_camera(n: u32, size: [f64; 2]) -> ([f64; 2], f64) {
+/// The least scale the pictures are shown at: above the Stage's Live threshold (its
+/// `thresholds::LIVE_SCALE`, 0.45), below which an item is a summary and Content is never asked
+/// to build it, so its picture is never fetched.
+const IMAGES_MIN_ZOOM: f64 = 0.5;
+
+/// The camera on a grid of `n` pictures for a screen of `size` logical px: the whole grid when it
+/// fits at a scale Content draws pictures at, else its top-left part at [`IMAGES_MIN_ZOOM`]; with
+/// how many pictures the screen then shows whole.
+fn images_camera(n: u32, size: [f64; 2]) -> ([f64; 2], f64, u32) {
     let rows = n.div_ceil(IMAGE_COLUMNS).max(1);
     let (w, h) = (f64::from(IMAGE_COLUMNS.min(n.max(1))) * 340.0, f64::from(rows) * 200.0);
-    let centre = [IMAGES_AT[0] + w / 2.0, IMAGES_AT[1] + h / 2.0];
-    (centre, (size[0] / w).min(size[1] / h) * 0.9)
+    let z = ((size[0] / w).min(size[1] / h) * 0.9).max(IMAGES_MIN_ZOOM);
+    let (vw, vh) = ((size[0] / z).min(w), (size[1] / z).min(h));
+    let centre = [IMAGES_AT[0] + vw / 2.0, IMAGES_AT[1] + vh / 2.0];
+    let (cols, shown_rows) = (((vw / 340.0).floor() as u32).min(IMAGE_COLUMNS), (vh / 200.0).floor() as u32);
+    let shown = (0..n).filter(|&i| i % IMAGE_COLUMNS < cols && i / IMAGE_COLUMNS < shown_rows).count() as u32;
+    (centre, z, shown.max(1))
 }
 
 /// The code editor of `--editor`: right of the terminal, unsaved.
@@ -599,6 +613,10 @@ struct StageSetup {
     keeping: crate::grants::Keeping,
     /// The workspace's saved groups: each group's scene id and its placements (DS-50).
     groups: Vec<(Pid, Vec<Pid>)>,
+    /// The key chords of the commands the Stage carries out, from the bindings file (P-41).
+    chords: Vec<(u32, u32, Option<u32>)>,
+    /// The cursor theme's arrow, for hosts with a cursor plane (P-42).
+    arrow: Option<lince_stage::host::CursorImage>,
     started_tx: mpsc::Sender<Started>,
 }
 
@@ -645,6 +663,14 @@ fn run_stage<H: lince_stage::host::Host>(mut stage: Stage<H>, grants: lince_wire
     placed.extend(elements.iter().map(|e| (e.pid, e.item)));
     placed.extend(s.restored.iter().zip(&restored).filter_map(|(n, i)| i.map(|i| (n.placement.pid, i))));
     crate::adding::regroup(&mut stage, &s.groups, &placed);
+    // The shortcut editor's bindings for the commands the Stage carries out (P-41).
+    for (mods, keysym, cmd) in s.chords {
+        stage.set_binding(lince_wire::Mods(mods), keysym, cmd);
+    }
+    // The theme's arrow, for a host that draws the cursor on a plane of its own (P-42).
+    if s.arrow.is_some() {
+        stage.set_cursor_image(lince_wire::CursorShape::Default, s.arrow);
+    }
     // The user's changes to saved placements go into the journal (J-21).
     stage.set_workspace_pid(ws, s.workspace);
     if let Some(sink) = &s.sink {
@@ -655,13 +681,14 @@ fn run_stage<H: lince_stage::host::Host>(mut stage: Stage<H>, grants: lince_wire
     let x_display = programs.as_ref().and_then(programs::Programs::x_display);
     // Filled with the engine's file grants once the Cell opens (a grant dragged onto a program).
     let file_grants = programs.as_ref().map(programs::Programs::file_grants);
+    let window_list = programs.as_ref().map(programs::Programs::window_list);
     let output = stage.output_descs().first().map_or(([1_600, 900], 1.0), |o| ([o.width, o.height], o.scale));
     // The Program's extension: the Compositor when it runs, and what is added at runtime (P-36).
     let (mut ext, adder) = crate::adding::Ext::new(programs, ws, s.workspace, s.sink).map_err(|e| format!("the additions' wake-up: {e}"))?;
     // File gestures (DS-42) minted on a thread of their own once the Cell is open.
     let minter = crate::grants::Grants::spawn(adder.clone(), Box::new(|| {}), Some(s.keeping)).map_err(|e| format!("the file grants' thread: {e}"))?;
     ext.set_grants(minter.clone());
-    let _ = s.started_tx.send(Started { grants, area_item: area, area_row, echo_item: echo, echo_row, socket, x_display, output, elements, canvas: ws, terminal_item, editor_item, image_items, adder, restored, file_grants, minter });
+    let _ = s.started_tx.send(Started { grants, area_item: area, area_row, echo_item: echo, echo_row, socket, x_display, output, elements, canvas: ws, terminal_item, editor_item, image_items, adder, restored, file_grants, minter, window_list });
     let report = stage.run_with(&mut ext);
     stage.shutdown();
     Ok((report, ext.programs.map(|p| p.stats)))
@@ -691,7 +718,10 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     }
     let elements = crate::elements::saved(&scene, workspace);
     let elements_saved: Vec<crate::elements::Saved> = elements.clone();
-    let workspace_rows = crate::elements::workspace_rows(&scene, workspace);
+    // The workspace tools' model (P-41): workspaces, the trash, settings, the command table and
+    // the bindings file; the Stage binds the commands it carries out to the same chords.
+    let feed = crate::workspace::Feed::from_scene(&scene, workspace, crate::commands::table(), crate::commands::bindings_path(&config.data_dir));
+    let stage_chords = crate::commands::rebind(&crate::commands::stage_bindings(&feed.table, &Default::default()), &crate::commands::stage_bindings(&feed.table, &feed.bindings));
     let members: Vec<SavedMember> = scene
         .members_of(rel.area)
         .map(|(key, p)| {
@@ -779,6 +809,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         // Kept grants come back for the placements pinned in the scene the program starts from.
         keeping: crate::grants::Keeping { store: crate::grants::KeptStore::new(&config.data_dir), pinned: scene.placements.values().filter(|p| p.pin.is_some()).map(|p| p.pid).collect() },
         groups: crate::adding::saved_groups(&scene, workspace),
+        chords: stage_chords,
+        arrow: crate::cursor::default_arrow(1.0),
         started_tx,
     };
     let back_to_back = opts.back_to_back.then_some((opts.width, opts.height));
@@ -829,6 +861,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let image_items = started.image_items.clone();
     let adder = started.adder.clone();
     let restored_ids = started.restored.clone();
+    let window_list = started.window_list.clone();
     let castles_dir = config.data_dir.clone();
     // A terminal's program sees the Stage's compositor, so that windows it opens open inside Lince;
     // its threads are normal (`05n` §7).
@@ -847,7 +880,6 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         c.w.schema = FieldCatalogue::new(&catalogue);
         let workspace_tools = crate::elements::declare(&mut c.w, &placed_elements, canvas);
         let model = workspace_tools.model();
-        c.w.set(model.workspaces, workspace_rows);
         let tools = crate::tools::install_relation(&mut c, &def, area_item.map(|i| (i, area_title.as_str())), &[]);
         // A terminal session made by Content starts its program through the Backend's terminal
         // module, on this thread's call; `start` returns at once (P-33).
@@ -859,6 +891,19 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         // Castles (P-37); declared with the tools from the World; the earlier additions restored.
         c.w.set_ext(std::rc::Rc::new(crate::store::Placing { tools: tools.clone(), workspace: workspace_tools.clone(), canvas, adder: Some(adder.clone()), view: 0 }));
         c.w.set(model.store, crate::store::catalogue());
+        // The program windows and their titles (the edit panel's selection, the deletion dialog):
+        // set whenever the glue's list changes, through this thread's poster.
+        if let Some(list) = &window_list {
+            let poster = c.w.poster();
+            list.connect(Box::new(move |windows| {
+                poster.post(move |w: &mut lince_content::world::World| {
+                    if let Some(placing) = w.ext::<crate::store::Placing>() {
+                        let m = placing.workspace.model();
+                        w.set(m.windows, windows);
+                    }
+                });
+            }));
+        }
         for (n, id) in restored_items.iter().zip(&restored_ids) {
             if let Some(item) = *id {
                 crate::store::declare(&mut c.w, item, n);
@@ -894,6 +939,10 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
                 w.image_source(root, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, &source, 4 << 20, lince_content::image::ImageFit::Fill);
             }));
         }
+        // The workspace model (P-41): its signals set, and what carries out its operations.
+        let element = |kind: lince_tools_workspace::Kind| placed_elements.iter().find(|e| e.kind == kind).map(|e| e.item);
+        let items = crate::workspace::Items { corner: element(lince_tools_workspace::Kind::CornerMark), toolbar: element(lince_tools_workspace::Kind::Toolbar) };
+        let rest = crate::workspace::install(&mut c.w, &workspace_tools, feed, items, adder.clone());
         // What the workspace tools hand back (a confirmed removal) is carried out at the end of
         // each turn; a removed terminal's session ends with it.
         let sessions = tools.sessions.clone();
@@ -901,7 +950,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
             if terminal_item.is_some_and(|t| items.contains(&t)) {
                 sessions.close("shell");
             }
-        }));
+        }), Some(rest));
         if let Some(item) = echo_item {
             // One editable field bound to a Record's title (`05o`: local echo): the relation
             // view's first result row, once it has rows.
@@ -1408,16 +1457,16 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     if !started.image_items.is_empty() {
         let n = started.image_items.len() as u32;
         let size = logical_output(&mut ctl).map_or([1_920.0, 1_052.0], |s| [f64::from(s[0]), f64::from(s[1])]);
-        let (c, z) = images_camera(n, size);
+        let (c, z, shown) = images_camera(n, size);
         let (landed0, failed0) = (status.images_landed.load(Ordering::Relaxed), status.images_failed.load(Ordering::Relaxed));
         let t0 = Instant::now();
         let start = now();
         step_camera(&mut ctl, c, z);
-        while status.images_landed.load(Ordering::Relaxed) - landed0 < u64::from(n) && t0.elapsed() < Duration::from_secs(30) {
+        while status.images_landed.load(Ordering::Relaxed) - landed0 < u64::from(shown) && t0.elapsed() < Duration::from_secs(30) {
             thread::sleep(Duration::from_millis(2));
         }
         let landed = status.images_landed.load(Ordering::Relaxed) - landed0;
-        let landed_ms = (landed >= u64::from(n)).then(|| t0.elapsed().as_secs_f64() * 1e3);
+        let landed_ms = (landed >= u64::from(shown)).then(|| t0.elapsed().as_secs_f64() * 1e3);
         phases.push(Phase { name: "images landing", start, end: now() });
         thread::sleep(Duration::from_millis(500));
         step(&mut ctl, StageCtl::Sweep { view: 0, x0: c[0] - 400.0, x1: c[0] + 400.0, speed: 400.0 });
@@ -1425,7 +1474,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         thread::sleep(Duration::from_secs(4));
         step(&mut ctl, StageCtl::SweepStop { view: 0 });
         phases.push(Phase { name: "images pan", start, end: now() });
-        images = Some(serde_json::json!({ "pictures": n, "zoom": z, "landed": landed, "landed_ms": landed_ms, "failed": status.images_failed.load(Ordering::Relaxed) - failed0 }));
+        images = Some(serde_json::json!({ "pictures": n, "shown": shown, "zoom": z, "landed": landed, "landed_ms": landed_ms, "failed": status.images_failed.load(Ordering::Relaxed) - failed0 }));
     }
     // The canvas swept while other programs' windows play (`--pan-seconds`).
     let mut pan_cpu = None;
@@ -1672,7 +1721,14 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
             "reclaimed": dyn_report.reclaimed,
             "wakes": dyn_report.wakes,
         },
-        "adapter": { "snapshots": link.stats.snapshots.load(Ordering::Relaxed), "deltas": link.stats.deltas.load(Ordering::Relaxed) },
+        "adapter": {
+            "snapshots": link.stats.snapshots.load(Ordering::Relaxed),
+            "deltas": link.stats.deltas.load(Ordering::Relaxed),
+            // The pictures' path (`--images`): fetches answered with bytes, refused, and bytes.
+            "fetches": link.stats.fetches.load(Ordering::Relaxed),
+            "fetch_errors": link.stats.fetch_errors.load(Ordering::Relaxed),
+            "fetched_bytes": link.stats.fetched_bytes.load(Ordering::Relaxed),
+        },
         "access": access_stats.map(|a| serde_json::json!({
             "updates": a.updates.load(Ordering::Relaxed),
             "nodes_sent": a.nodes.load(Ordering::Relaxed),
@@ -1995,6 +2051,17 @@ mod tests {
         let got: Vec<String> = std::iter::from_fn(|| rx.try_recv().ok()).map(|r| format!("{r:?}")).collect();
         assert_eq!(got, ["Unsubscribe { sub: 1 }", "CancelFetch { id: 2 }", "Unsubscribe { sub: 3 }"]);
         assert!(held.queued.is_empty());
+    }
+
+    /// The pictures' camera never goes below the scale Content draws pictures at: the whole grid
+    /// when it fits (a large screen), else its top-left part, counting the pictures shown whole.
+    #[test]
+    fn the_pictures_camera_keeps_them_drawn() {
+        let (_, z, shown) = images_camera(100, [3_840.0, 2_160.0]);
+        assert!(z >= IMAGES_MIN_ZOOM && shown == 100, "{z} {shown}");
+        let (c, z, shown) = images_camera(100, [1_366.0, 740.0]);
+        assert_eq!((z, shown), (IMAGES_MIN_ZOOM, 56), "8 columns of 7 rows at 0.5");
+        assert_eq!(c, [IMAGES_AT[0] + 1_366.0, IMAGES_AT[1] + 740.0]);
     }
 
     /// The UI face and the monospace face keep faces 0 and 1; Content finds the UI family's bold,

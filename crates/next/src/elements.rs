@@ -197,25 +197,14 @@ pub fn declare(w: &mut World, placed: &[Placed], workspace: u8) -> Workspace {
     tools
 }
 
-/// The saved workspaces as the workspace tools list them (the edit panel's Workspaces page): in
-/// their order, numbered from 1, `active` the one the window shows. Ids are positions in that order.
-pub fn workspace_rows(scene: &Scene, active: Pid) -> Vec<lince_tools_workspace::model::WorkspaceRow> {
-    scene
-        .workspaces_in_order()
-        .into_iter()
-        .enumerate()
-        .map(|(i, ws)| lince_tools_workspace::model::WorkspaceRow { id: i as u32, number: Some(i as u32 + 1), name: ws.name.clone(), active: ws.pid == active })
-        .collect()
-}
-
 /// Carries out what the workspace tools hand the Program, at the end of each Content turn in which
 /// something ran (`World::on_turn_end`; never at rest): the deletion dialog's confirmed removal and
 /// a single item's removal become `World::remove` — Content frees the rows, the Stage hides the
 /// placements for good and saves the removal itself, one undo group (its DS-36) — after
 /// `closing` has let go of what the removed items held (a terminal's session). An item from the
 /// store is added at the centre of the view (P-36). The other operations (workspaces, settings,
-/// bindings, the tutorial) wait for the workspace model.
-pub fn carry_out(w: &mut World, tools: &Workspace, closing: Rc<dyn Fn(&[ItemId])>) {
+/// bindings, commands) go to `rest` (the workspace model's side, P-41).
+pub fn carry_out(w: &mut World, tools: &Workspace, closing: Rc<dyn Fn(&[ItemId])>, rest: Option<Rc<dyn Fn(&mut World, Op)>>) {
     let model = tools.model();
     w.on_turn_end(Rc::new(move |w: &mut World| {
         for op in model.take_ops() {
@@ -226,7 +215,12 @@ pub fn carry_out(w: &mut World, tools: &Workspace, closing: Rc<dyn Fn(&[ItemId])
                     crate::store::add_item(w, &kind);
                     continue;
                 }
-                _ => continue,
+                op => {
+                    if let Some(rest) = &rest {
+                        rest(w, op);
+                    }
+                    continue;
+                }
             };
             closing(&items);
             w.remove(&items);
@@ -305,15 +299,6 @@ mod tests {
     }
 
     #[test]
-    fn the_workspaces_are_listed_in_order_with_the_shown_one_active() {
-        let (mut s, ws) = scene_with_workspace();
-        let other = Pid::generate();
-        apply(&mut s, &[SceneOp::AddWorkspace(Box::new(NewWorkspace { workspace: SavedWorkspace::new(other, "Daily", -1), settings: Vec::new() }))]);
-        let rows = workspace_rows(&s, ws);
-        assert_eq!(rows.iter().map(|r| (&*r.name, r.number, r.active)).collect::<Vec<_>>(), [("Daily", Some(1), false), ("Graph", Some(2), true)]);
-    }
-
-    #[test]
     fn a_trigger_cannot_go_while_it_reveals_an_element() {
         let (mut s, ws) = scene_with_workspace();
         let ops = seed(&s, ws).expect("seeded");
@@ -349,7 +334,7 @@ mod tests {
         let tools = declare(d.w(), &[], 0);
         let closed: Rc<std::cell::RefCell<Vec<ItemId>>> = Rc::default();
         let seen = closed.clone();
-        carry_out(d.w(), &tools, Rc::new(move |items: &[ItemId]| seen.borrow_mut().extend_from_slice(items)));
+        carry_out(d.w(), &tools, Rc::new(move |items: &[ItemId]| seen.borrow_mut().extend_from_slice(items)), None);
         // What the deletion dialog's Delete hands back, then a turn in which tool code runs (an
         // item built).
         tools.model().push(Op::DeleteItems(vec![7, 8]));

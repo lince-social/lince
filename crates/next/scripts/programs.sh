@@ -8,6 +8,8 @@
 #                                       windowed and fullscreen
 #   firefox-lince, firefox-lince-fs     the same inside lince-next (its Compositor, the canvas)
 #   vkcube-native, vkcube-lince         a Vulkan client (the game stand-in), 1,800 frames
+#   mpv-native, mpv-lince               mpv playing the same video for PLAY_SECONDS, its own frame
+#                                       statistics at the end (crates/compositor/scripts/mpv-stats.lua)
 #   several-lince                       Firefox, vkcube and a terminal emulator in lince-next while
 #                                       the canvas pans (H3's script)
 #
@@ -21,13 +23,15 @@
 # conditions during playback (GPU busy share and its busiest clients), and for lince-next its own
 # record (frames, the Compositor's per-program statistics, CPU by thread).
 #
-# usage: [VARIANTS="..."] [RUNS=3] [SECONDS=30] programs.sh <path to lince-next> <output dir>
+# usage: [VARIANTS="..."] [RUNS=3] [PLAY_SECONDS=30] programs.sh <path to lince-next> <output dir>
+# (Not SECONDS: that is bash's own count of seconds since the shell started, so it is always set
+# and a run read it as its length; round 5 found runs of 8 s that way.)
 set -u
 bin=$1; out=$2
 root=$(cd "$(dirname "$0")/../../.." && pwd)
 scripts=$(cd "$(dirname "$0")" && pwd)
 media=$root/target/next-runs/media
-secs=${SECONDS:-30}
+secs=${PLAY_SECONDS:-30}
 mkdir -p "$out" "$media"
 export WAYLAND_DISPLAY=${WAYLAND_DISPLAY_FOR_STAGE:-wayland-1}
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR_FOR_STAGE:-/run/user/1000}
@@ -42,6 +46,11 @@ if [ ! -s "$media/video.mp4" ]; then
 fi
 vkcube=$(nix build --no-link --print-out-paths nixpkgs#vulkan-tools 2>/dev/null)/bin/vkcube
 [ -x "$vkcube" ] || echo "vkcube unavailable: its variants are skipped"
+mpv=$(nix build --no-link --print-out-paths nixpkgs#mpv 2>/dev/null)/bin/mpv
+[ -x "$mpv" ] || echo "mpv unavailable: its variants are skipped"
+# mpv as the Compositor's harness runs it: no configuration, no audio, its own statistics printed
+# as one MPVSTATS line when playback ends.
+mpv_cmd="$mpv --no-config --audio=no --vo=gpu-next --hwdec=auto-safe --length=$secs --scripts=$root/crates/compositor/scripts/mpv-stats.lua --msg-level=all=warn $media/video.mp4"
 
 "$root/.agents/reports/interface-architecture/tools/take-lock.sh" program "programs native and in lince-next: ${VARIANTS:-all} (pid $$)"
 trap '"$root/.agents/reports/interface-architecture/tools/release-lock.sh" program; kill $(jobs -p) 2>/dev/null' EXIT
@@ -133,7 +142,9 @@ native_firefox() { # name fullscreen
   local name=$1 fs=$2 p; p=$(profile)
   python3 "$root/crates/stage/scripts/ambient.py" > "$out/$name.ambient-before.json" 2>/dev/null
   echo "{\"run\": \"$name\", \"start\": $(date +%s.%N)}" >> "$out/quality.jsonl"
-  env -u LD_LIBRARY_PATH -u DISPLAY MOZ_ENABLE_WAYLAND=1 firefox --profile "$p" --no-remote --new-instance "$url?fullscreen=$fs&run=$name" > "$out/$name.firefox.log" 2>&1 &
+  # Fullscreen through --kiosk: the page's requestFullscreen needs a user gesture Firefox trusts.
+  local kiosk=""; [ "$fs" = 1 ] && kiosk=--kiosk
+  env -u LD_LIBRARY_PATH -u DISPLAY MOZ_ENABLE_WAYLAND=1 firefox --profile "$p" --no-remote --new-instance $kiosk "$url?fullscreen=$fs&run=$name" > "$out/$name.firefox.log" 2>&1 &
   local ff=$!
   sleep 6; focus_title "Lince video workload"
   local c0; c0=$(cpu_of "$p")
@@ -150,9 +161,11 @@ lince_firefox() { # name fullscreen
   echo "{\"run\": \"$name\", \"start\": $(date +%s.%N)}" >> "$out/quality.jsonl"
   ( sleep 10; c0=$(cpu_of "$p"); sleep 2; python3 "$root/crates/stage/scripts/ambient.py" > "$out/$name.ambient-during.json" 2>/dev/null; sleep $((secs - 2)); c1=$(cpu_of "$p");
     echo "{\"run\": \"$name\", \"cpu_ticks\": $((c1 - c0)), \"seconds\": $secs}" >> "$out/quality.jsonl" ) &
+  local sampler=$!
   "$scripts/window.sh" "$bin" "$out/$name.json" -- --no-script --compositor --seconds $((secs + 12)) \
-    --program "MOZ_ENABLE_WAYLAND=1 firefox --profile $p --no-remote --new-instance '$url?fullscreen=$fs&run=$name'"
-  wait
+    --program "MOZ_ENABLE_WAYLAND=1 firefox --profile $p --no-remote --new-instance $( [ "$fs" = 1 ] && echo --kiosk ) '$url?fullscreen=$fs&run=$name'"
+  # Only the sampler: a bare `wait` would also wait for the quality server, which never exits.
+  wait "$sampler"
   echo "{\"run\": \"$name\", \"end\": $(date +%s.%N)}" >> "$out/quality.jsonl"
   pkill -f -- "$p" 2>/dev/null; rm -rf "$p"
 }
@@ -169,6 +182,20 @@ native_vkcube() {
 lince_vkcube() {
   local name=$1
   "$scripts/window.sh" "$bin" "$out/$name.json" -- --no-script --compositor --seconds 40 --program "$vkcube --wsi wayland --c 1800"
+}
+
+native_mpv() {
+  local name=$1
+  env -u LD_LIBRARY_PATH $mpv_cmd > "$out/$name.mpv.log" 2>&1 & local pid=$!
+  sleep 1; focus_title mpv
+  wait "$pid"
+  grep '^MPVSTATS ' "$out/$name.mpv.log" | sed 's/^MPVSTATS //' > "$out/$name.mpvstats.json"
+}
+
+lince_mpv() {
+  local name=$1
+  "$scripts/window.sh" "$bin" "$out/$name.json" -- --no-script --compositor --seconds $((secs + 6)) --program "$mpv_cmd"
+  grep -h '^MPVSTATS ' "$out/$name.json.stdout" "$out/$name.json.err" 2>/dev/null | sed 's/^MPVSTATS //' | head -1 > "$out/$name.mpvstats.json"
 }
 
 several_lince() {
@@ -191,6 +218,8 @@ for rep in $(seq 1 "${RUNS:-3}"); do
       firefox-lince-fs) lince_firefox "$name" 1 ;;
       vkcube-native) [ -x "$vkcube" ] && native_vkcube "$name" ;;
       vkcube-lince) [ -x "$vkcube" ] && lince_vkcube "$name" ;;
+      mpv-native) [ -x "$mpv" ] && native_mpv "$name" ;;
+      mpv-lince) [ -x "$mpv" ] && lince_mpv "$name" ;;
       several-lince) [ -x "$vkcube" ] && several_lince "$name" ;;
     esac
     echo "$name done ($(date +%T))"

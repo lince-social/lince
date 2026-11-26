@@ -139,7 +139,8 @@ def client_command(kind, args, tag, outdir):
     out = os.path.join(outdir, f"{tag}.client.out")
     s = args.seconds
     if kind == "probe":
-        cmd = f"exec {shlex.quote(args.probe)} --seconds {s} --size 900x600 --label {tag}"
+        frames = os.path.join(outdir, f"{tag}.frames.csv")
+        cmd = f"exec {shlex.quote(args.probe)} --seconds {s} --size 900x600 --label {tag} --frames {shlex.quote(frames)}"
     elif kind == "vkcube":
         cmd = f"WAYLAND_DEBUG=client exec vkcube --wsi wayland --width 900 --height 600 --c {int(s * 60)}"
     elif kind == "mpv":

@@ -172,6 +172,30 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   alone (14.7 vs 10.8 µs; before 15.5 vs 11.6) while `bench_scaling` is flat at 50; its 30 other
   clients never read their sockets — find what is sent to them.
 
+- **The programs' harness, first locked figures** (25 Nov 22:08–22:22; three runs of 8 s each;
+  normal priority; the dev lince-next of 22:02 with the frame path and the Compositor at
+  opt-level 3, backend unoptimised — not yet the `fast` build; machine quiet of compiles, load
+  3.3–3.5, but a Firefox playing video kept the GPU 50–54 % busy, package 79–83 °C;
+  `target/next-compositor/measure/2026-11-25-round3-harness/`, `summarize-harness.py`).
+  Program fps, median [range]; late intervals (> 1.5 periods) per 8 s:
+
+  | program | under Niri | lince-next, canvas idle | lince-next, canvas panning |
+  | --- | --- | --- | --- |
+  | probe (shm 900 × 600) | 60.00, 0 late | 59.88 [59.50–60.00], 1 [1–4] | 59.50 [59.25–59.63], 4 [3–6] |
+  | vkcube (900 × 600) | 60.00, 0 late | 59.74 [59.72–59.86], 1 [0–1] | 59.86 [59.30–60.04], 1 [0–3] |
+  | mpv 1080p60 | 60.28 commits/s, 0 late, vsync jitter 0.05 | failed: closed on a protocol error (below) | same |
+
+  Compositor CPU per program frame over its own baseline: Niri 0.72 ms (probe), 0.44 (vkcube),
+  0.84 (mpv); lince-next idle 1.30 (probe), 1.69 (vkcube) — its baseline at rest is 0 ms/s, so
+  each program frame costs a whole Stage frame and its present to Niri; the Stage thread's share
+  is 0.40–0.42 ms. While panning lince-next spends 180–190 ms/s anyway and a program frame adds
+  0.14–0.18 ms. Commit-to-presented p50: 33.0 ms under Niri, 16.3 ms nested — not like for like:
+  nested, lince-next reports its frame reaching Niri, without Niri's composition. Findings: the
+  program misses refreshes while the canvas pans (render's side, per-frame logs to follow);
+  lince-next's presentation `seq` counts the Stage's flips, not vblanks; mpv inside lince-next
+  sent `wp_viewport.set_destination(0, 0)` after configure_bounds(0, 0) — the glue now gives the
+  output's usable area as bounds (to be confirmed).
+
 ### Outside this crate (sent to `main`)
 
 - Stage (render), `crates/stage/src/stage/windows.rs`, work proportional to every surface:

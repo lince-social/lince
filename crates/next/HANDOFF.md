@@ -224,6 +224,24 @@ its tree beside it); 3 runs each, native and inside interleaved in each hold; me
   commits, buffers, releases, dones, buffers held, longest hold, commit → present) and
   `video_trace` (per frame callback: its vblank, the gap to the next buffer, whether it made the
   next latch, the latch that took it, the predecessor's release), first on fast-r7.
+- **The r6 runs all had the first build cap on** (07:45–09:00), whose default 100 ms period
+  released the capped builds at every 100 ms boundary, phase-locked against the vblanks: while the
+  phases lined up the Stage handled flips 2–5 ms late at every sixth vblank, leaving vblanks with
+  no frame that are not counted late (the 3D workstream's finding). The beat is about 17 s and
+  r6's bursts inside lince-next come about 16–17 s apart (8.8 → 24.8 s, 20.8 → 36.8 s since
+  launch in run 2; 9–12 → 26–27 s in kiosk run 1), so they are suspect. The cap now runs at idle
+  priority (`lince.slice`, `cpu.idle`) in 10 ms periods; fast-r7's runs took a fresh hold.
+- **Verdict on fast-r7** (`lince-next-fast-r7`, clean snapshot of 9c5f308e with render's DR-57;
+  `r7-firefox`, 09:16–09:22, fixed cap; Firefox windowed, native and inside interleaved, 3 runs):
+  **parity** — dropped 14 (12–18), 0.69 % natively against **16 (9–25), 0.67 %** inside; no bursts
+  left (only the 5–9-drop second at ~28–31 s of playback that native has too). Commits 120.0 a
+  second; Firefox's cores 0.68 / 0.72; GPU busy 0.51 / 0.34; lince-next 81.9 ms/s and 1,445
+  wakeups/s, frames 99.96 % on time. The compositors' cost: Niri alone natively 91.7 ms/s and 325
+  wakeups/s, Niri and lince-next inside 157.9 ms/s and 1,710/s (read passively from `/proc`). The
+  video surface's trace outside that second: callback → next buffer p50 1.4–1.9 ms, p95 2.4 ms, no
+  buffer missing the next latch, dones and buffers 60 a second, at most 2 buffers held, 0.2–0.4
+  vblanks a second without a Stage frame — neither late releases nor the callbacks' phase. The
+  gap left is the resources (wakeups 5.3 times Niri's): render is coalescing the nested host's.
 
 Earlier, m2 (24 November, stand-in layout): first frame 515 ms, local echo p95 18.3 ms, H3 pan
 GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
@@ -346,18 +364,38 @@ owner's desktop runs at 0.
 
 ## Next steps, in order
 
-1. **Firefox windowed's drop bursts** (round 6): on fast-r7 (a clean snapshot with the record's
-   `timeline` and `video_trace`), `VARIANTS="firefox-native firefox-lince" RUNS=3 programs.sh`,
-   then `programs-timeline.py <dir>`: inside a burst against the rest, the done → buffer gap, the
-   share of buffers that missed the next latch, dones and buffers a second, buffers held. Held at
-   its most with dones near 60 a second: lince-next releases late (ours: the Stage's release
-   path); dones or buffers near 30 a second with held below its most: the callbacks' phase (DR-52,
-   DR-55: render's). Send `main` the verdict before any fix. Every run from fast-r7 records Niri's
-   CPU and wakeups (`niri_ms_per_s`; the compositors' cost inside is Niri's plus lince-next's).
+1. **The park-mode table again on one fresh build** once render's wakeup coalescing lands
+   (`main` will ask): `programs.sh` with every variant, 3 runs, a fresh hold under the fixed cap;
+   the Firefox bursts are settled (round 6's verdict: the old cap). Every run records Niri's CPU
+   and wakeups (`niri_ms_per_s`; the compositors' cost inside is Niri's plus lince-next's) and the
+   record's `timeline` and `video_trace` (`programs-timeline.py <dir>`: bursts, the done → buffer
+   gap, buffers missing the next latch, vblanks without a Stage frame).
 2. The debug half of the workload set: `VARIANTS="cards h1 terminal editor images"
    measure-window.sh` on a debug build (`build-measure.sh build`), and the same on fast-r7.
 3. **The World's typed scene additions** (J-24): the scene's records, ops, codec and snapshot are
-   done (`crates/scene/src/spatial.rs`, `crates/journal/src/codec3d.rs`); next the Stage building
+   done (`crates/scene/src/spatial.rs`, `crates/journal/src/codec3d.rs`). Agreed with the 3D
+   workstream (26 November): it provides a pure `lince_world::records` conversion, a `WorldSync`
+   on the Stage thread (the Pid → slot maps live with the World, W-22), `Stage::world_install(ws,
+   records)`, `world_change(ws, change)`, `world_remove(ws)` and `Stage::spatial_camera(view)`;
+   the Program calls install for each spatial workspace (`cameras.dim == Dim::Spatial`) at load
+   once its items are placed (lights, models and splats as items with their 3D pose and pids),
+   change for each J-24 op it applies, remove when one is purged, passes the asset directory
+   `<data>/assets/<32-hex id>/source.{gltf,glb,gcloud,ply}`, saves the 3D camera like the flat
+   one, and adds a spatial room fixture (lights, a model, terrain) as the test; formula effects
+   draw flat until a compile path exists. Signatures it sent (to land after its Stage timing
+   items): `lince_world::records::{WorkspaceRecords { lighting, materials, records: Vec<(Pid,
+   Content, Spatial)>, assets }, RecordChange::{Material, MaterialRemoved(Pid), Spatial {
+   placement, content, record: Option<Spatial> }, Lighting, Content { placement, content }},
+   camera(&SpatialCamera, aspect) -> Camera, camera_record(&Camera) -> SpatialCamera}`;
+   `Stage::world_install(ws, records) -> usize` (the world's index for `set_spatial(view, world,
+   camera)`; a second install replaces it), `world_change(ws, change)`, `world_remove(ws)`,
+   `spatial_camera(view) -> Option<Camera>`, `StageCtl::World(WorldCtl)` for tests. In a spatial
+   workspace the Program places each item with `half_ext[2] = depth / 2` (the Stage builds the
+   slab from the row); a placement names its material with the setting `3d.material`
+   (`Value::Pid`, agreed; add it to J-24). The
+   Stage then calls `Colliders::from_world` and `set_colliders` itself, as the H2 proof does
+   (render's a8513d4e); the Program's earlier plan to call them is superseded. Left on the
+   Program's side besides: custom Castles carrying their items' 3D records. (Earlier note:) then the Stage building
    a spatial workspace's World from them, with
    `Colliders::from_world` and `Stage::set_colliders(world, Arc<Colliders>)` as the H2 proof does
    (render's a8513d4e); custom Castles carrying their items' 3D records.

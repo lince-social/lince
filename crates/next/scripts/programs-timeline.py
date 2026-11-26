@@ -112,6 +112,16 @@ for run in runs:
             continue
         missed = [r for r in rows if r[3] is not None and r[3] < 0]
         late_release = [r for r in rows if r[5] is not None and r[5] > 0]
+        # Vblanks with no Stage frame (not counted late): the display's rate less the frames.
+        hz = 60.06
+        hold = next((p for p in rec.get("phases", []) if p.get("phase") == "hold"), None)
+        if hold and hold.get("seconds"):
+            hz = hold["vblanks"] / hold["seconds"]
+        no_frame = [max(0.0, hz - s.get("frames", 0)) for s in secs]
+        # Callbacks answered more than one vblank after the one before.
+        answered = [r[1] for r in rows if r[1] is not None]
+        skipped = sum(1 for a, b in zip(answered, answered[1:]) if b - a > 1)
         print(f"  {run} {label}: {len(secs)} s, {len(rows)} dones; done→buffer gap p50 {q([r[2] for r in rows], 0.5)} p95 {q([r[2] for r in rows], 0.95)} ms; "
               f"missed the next latch {len(missed) / len(rows):.0%}; predecessor released after the buffer came {len(late_release) / len(rows):.0%}; "
-              f"dones/s {q([s.get('dones') for s in secs], 0.5)}, buffers/s {q([s.get('buffers') for s in secs], 0.5)}, held at most {max((s.get('held_at_end') or 0) for s in secs)}")
+              f"dones/s {q([s.get('dones') for s in secs], 0.5)}, buffers/s {q([s.get('buffers') for s in secs], 0.5)}, held at most {max((s.get('held_at_end') or 0) for s in secs)}; "
+              f"vblanks without a Stage frame {sum(no_frame) / max(1, len(secs)):.1f}/s; callbacks a vblank or more apart {skipped}")

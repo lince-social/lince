@@ -137,7 +137,7 @@ measurement is an ignored test, run under the measuring lock (07 §4):
 `shaders/**`, `src/proof/**`, `src/bin/**`, `src/measure/**`, `scripts/**`, the `*_gpu` tests,
 `images_null`, `capture_null`, `held_null`, `explicit_sync_null`, `text_quiet_null`,
 `cursor_null`, `planes_null`, `spatial_null`. Shared files as above: exact-string edits only,
-commits through a private index (`07` §5). Decisions DR-1–DR-43 in [`DECISIONS.md`](DECISIONS.md).
+commits through a private index (`07` §5). Decisions DR-1–DR-44 in [`DECISIONS.md`](DECISIONS.md).
 
 **Priorities (the owner, 25 November evening):** 60 Hz only for now (not 120 Hz and above);
 programs' windows keep their native performance (`05-staged-plan.md`, "Programs' windows keep their
@@ -174,6 +174,7 @@ program-surface path, program windows in the suite at 60 Hz, then start-up and t
 | **Overlay-only commits, host side (P-11):** `Host::present_overlays` (default `false`; additive) and host-drm's `present_overlays`: the planned overlays and the cursor committed with the primary plane untouched, reported like a frame | shared `host/mod.rs`, `crates/host-drm/src/host/{planes,slot,mod,tests}.rs` | Done; host-drm mock test |
 | **Overlay planes, the Stage side (DR-42):** Video and Game windows (`content_type`) in buffers without alpha offered for overlay planes (bottom view, nothing above meeting them, snapped to whole px); the composed frame leaves them out (no instances, not acquired); their next frames are overlay-only commits (`overlay_step`, no GPU work); a window leaving its overlay is redrawn; buffers held until the host lets them go, given back if a composed frame carrying them is discarded | `stage/compose.rs` (`overlay_candidates`, `plan_overlays`, `overlay_step`, `overlays_presented`, `overlays_flipped`), `stage/windows.rs` (`Planes`, `overlay_buffer`, `damage_in_window`), `stage/capture.rs`, shared `stage/mod.rs` (`StageCounters::overlay_frames`, one call in `on_flip`) | New; `planes_null` with a host that takes overlays; the GPU path (skipped commands) on lavapipe through `overlay_gpu`-style runs is next (no host with planes there) |
 | **Static colliders to Dynamics (DR-43):** the World's slabs and room proxies as boxes, model meshes as triangles (built once per mesh, shared by instances), terrain tiles as height grids; stable ids (object slot; tiles by key, high bit); once per spatial workspace, then the diff at each new `Colliders.version` (`Stage::set_colliders`); the Dynamics world made first | `scene/statics.rs`, `stage/spatial.rs` (`set_colliders`, `sync_statics`), `proof/h2.rs`; shell's `cards.rs` (`ensure_world` made `pub(crate)`, approved) | New; unit tests, `spatial_null` (the H2 world) |
+| **Streams culled to the damage; an opaque window's damage held by the px it paints (DR-44):** in a damage-filtered frame the arrow and proxy streams draw only the instances whose boxes meet the damage (≤ 16 runs each); holes and an exact window's surface damage use the px a surface paints (`painted_box`), so a frame that changed only an opaque window draws its quad alone, the filter starting at the window | `scene/drawlist.rs` (`filter_culled`, `cull_runs`), `stage/compose.rs` (`painted_box`, `opaque_holes`, `record`), `stage/windows.rs` (`damage_in_window`) | New; unit tests, lavapipe (`partial_redraw` images equal, `program` scenarios), measured below |
 
 ### Building, testing, measuring
 
@@ -218,6 +219,29 @@ program that draws MS after its callback), `--static-windows N`, `--program-size
 with `MESA_SHADER_CACHE_DISABLE=true LINCE_STAGE_PIPELINE_CACHE=off INTEL_DEBUG=vs,fs`.
 
 ### Figures
+
+**A program-only frame after DR-44** (`measure.sh programs-load`, 26 November 02:30–02:34, **not
+quiet** (no 30 s without a compiler in 5 minutes), load 4.3 → 1.1, package 97 → 74 °C, headless
+1920×1080 at 60 Hz, CPU-weight-1000 scope; three runs each, interleaved, median [range]; results in
+`target/next-render/measure/cull-1126/`):
+
+| One 480×270 program, canvas idle (H1 below) | GPU p50 ms alone / beside H1 unpaced | GPU p95 | Fragments | Stage CPU ms per program frame |
+| --- | --- | --- | --- | --- |
+| before DR-40 (`bins/stage-proof-dr37`) | 0.403 [0.335–0.408] / 0.416 [0.387–0.468] | 1.15 / 0.77 | 437 K | 0.465 |
+| DR-40 refined (`dr42`) | 0.355 [0.354–1.2] / 0.508 [0.426–0.509] | 1.21 / 0.84 | 302 K | 0.438 |
+| DR-44, culling alone (`dr44`) | **0.115** [0.115–0.123] / **0.160** [0.135–0.200] | 0.39 / 0.26 | 131 K | 0.479 |
+
+The window's quad alone (129.6 K px); the target of the coordinator (below 0.33 ms) is met. The
+culling's CPU (+0.04 ms over H1's 3,000 stream instances) led to the filter starting at the
+covering window (`dr44b`), measured in a second hold (02:46–02:54, **not quiet**: compiles at the
+start, load 6.9 → 1.4, package 98 → 80 °C; `measure/cullb-1126/`):
+
+| | GPU p50 ms alone / loaded | Stage CPU ms per program frame alone / loaded | CPU at 1 / 10 / 50 windows | GPU p50 / p95 at 1–50 windows |
+| --- | --- | --- | --- | --- |
+| before DR-40 (`dr37`) | 0.394 / 0.426 | 0.460 / 0.392 | | |
+| DR-40 refined (`dr42`) | | | 0.436 / 0.442 / 0.489 | 0.352–0.360 / 1.19–1.24 |
+| DR-44, culling alone (`dr44`) | 0.135 / 0.160 | 0.462 / 0.389 | | |
+| DR-44 with the filter's start (`dr44b`) | 0.139 / 0.160 | **0.343 / 0.294** | **0.291 / 0.302 / 0.414** | 0.113–0.140 / 0.19–0.47 |
 
 **DR-40's refinement, and DR-36/DR-39 by window count** (`measure.sh programs-load statics`, 26
 November 01:37–01:47, **quiet** (no compiler for 30 s), headless 1920×1080 at 60 Hz, measured runs
@@ -298,19 +322,12 @@ Nothing of render's.
 
 ### Next steps, in order
 
-1. **Streams culled to the damage, and nothing below a window that holds it** (the coordinator's
-   choice, 26 November; target: a program-only frame's GPU time below the 0.33 ms it had before
-   DR-40, figures above): in a damage-filtered frame, the arrow and proxy streams draw only the
-   instances whose bounds meet the damage (runs of the stream's instances, bounds from the rows'
-   boxes, capped in number); and when the damage lies wholly inside an opaque window's
-   pixel-snapped box (the px whose centres it covers: a surface quad has hard edges), nothing below
-   it is drawn — the window's own sampling stays where it is. Then `measure.sh programs-load`
-   again (`LOAD_OLD_BIN=bins/stage-proof-dr37`). Release builds of older commits for before-and-after
-   runs: `git archive <rev> -- Cargo.toml Cargo.lock rust-toolchain.toml .cargo clippy.toml
-   flake.nix flake.lock crates institute/assets/fonts/Lato | tar -x -C /tmp/<dir>`, `touch` its
-   changed sources (the shared target directory judges freshness by mtime), build from there with
-   `nix develop <repo>#interface`, copy `release/stage-proof` aside, check with `strings` that it
-   names the snapshot's path.
+1. **Before-and-after runs** keep using release builds of older commits: `git archive <rev> --
+   Cargo.toml Cargo.lock rust-toolchain.toml .cargo clippy.toml flake.nix flake.lock crates
+   institute/assets/fonts/Lato | tar -x -C /tmp/<dir>`, `touch` its changed sources (the shared
+   target directory judges freshness by mtime), build from there with `nix develop <repo>#interface`,
+   copy `release/stage-proof` aside, check with `strings` that it names the snapshot's path. Kept
+   binaries: `target/next-render/bins/` (5535fcc6, 7a2aa493, dr37, dr41, dr42, dr44, dr44b).
 2. **The Compositor reruns** its classified hold and the mpv check on lince-next built from 178e9ebe
    or later (main forwards the results): the probe's misses should go (DR-40), mpv's late intervals
    and jitter too (DR-41). Its classifier needs lince-next's real lead (`latch_to_flip_ms`), and
@@ -351,3 +368,8 @@ Nothing of render's.
 - A spatial view's layer is sized at first use and not remade when its view is resized.
 - The floor proxy of the H2 room is coplanar with the ground plane (z = 0) (World's).
 - `tools/wait-quiet.sh` counted only `rustc` until the coordinator's fix of 25 November evening.
+- `partial_redraw` on lavapipe (debug, GPU-assisted validation): every partial image equals its
+  full redraw, but the test's count of partial frames is 5 of the 6 it expects, with or without
+  DR-44 (checked against a8513d4e's binary): a frame of one change is not partial there.
+- The `program` scenario's debug binary on lavapipe stops at bring-up ("content did not arrive":
+  Content is too slow in debug there); use release binaries on lavapipe.

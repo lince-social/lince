@@ -2146,6 +2146,58 @@ differently from what it says; **interim** something that stands in until a late
     removed proxy are exactly three commands; two instances share one mesh; tile ids distinct and
     apart from object ids).
 
+- **DR-44 — Streams culled to the damage, and an opaque window's damage held by the px it paints**
+  (the coordinator's choice after DR-40's refinement was measured: a program-only frame drew
+  302 K fragments and took 0.353 ms of GPU, no less than before DR-40).
+  - **What was wrong.** Two things kept DR-40 from cutting a program-only frame down to its window.
+    The damage filter keeps every stream command whole (the arrows: one command for all 2,000 of
+    H1), and when a stream lies below the covering window the refinement draws what lies below once
+    over the whole damage. And the window's damage was rounded outwards while its hole was rounded
+    inwards, so at a fractional position 1 px strips of damage lay outside the hole and the below
+    part was always drawn.
+  - **The px a surface paints** (`compose::painted_box`): a surface's quad has hard edges
+    (`MODE_TEXTURE` draws with full coverage), so it paints exactly the px whose centres it covers
+    (the left and top edges included, as the rasteriser's rule). Opaque windows' holes are those
+    px (they were the px covered wholly, a strip smaller); and an exact window's surface damage is
+    cut to its surface's painted px (`damage_in_window`): nothing outside them changes when only
+    its content does. A frame that changed only an opaque window therefore lies inside its hole,
+    and nothing below it is drawn — no background, no item, no stream: the window's quad alone.
+    The filter then starts at that window's first command (`filter_culled`'s `from_owner`), so
+    nothing below it is even looked at. The window is sampled where it is (nothing is snapped).
+  - **Streams culled** (`DrawList::filter_culled`, for damage-filtered frames): an edge or proxy
+    stream command becomes the runs of its instances whose boxes meet the damage — an arrow's box
+    is its two ends' boxes together grown by how far its shaft and head reach (`edge_reach_px`, for
+    styles up to 8 units wide, the shader's own head rule), a proxy's its row's box grown by 2 px.
+    At most 16 runs per stream (runs fewer than 8 instances apart are one; past the cap the last
+    run grows to the last instance kept), and never at the cost of a later command: each stream's
+    room leaves one entry per command after it. A stream nothing of which meets the damage is left
+    out. The marks stream (empty until shell's marks land) is kept whole. CPU: O(the streams'
+    instances) per damage-filtered frame, a few µs for H1's 3,000.
+  - **Measured** (`measure.sh programs-load`, 26 November 02:30–02:34, not quiet (no 30 s
+    without a compiler in 5 minutes; load 4.3 → 1.1), three runs, median [range]; one 480 × 270
+    program over the idle H1 canvas, alone / beside a back-to-back H1): GPU p50 **0.115**
+    [0.115–0.123] / **0.160** [0.135–0.200] ms, against 0.403 / 0.416 before DR-40 and 0.355 /
+    0.508 with DR-40 refined; p95 0.39 / 0.26 against 1.15 / 0.77; fragments 131 K (the window's
+    129.6 K) against 437 K and 302 K; the fence's p95 alone 0.90 ms against 1.75. The Stage's CPU
+    per program frame went from 0.44 to 0.48 ms with the culling over H1's 3,000 stream
+    instances; so the filter now starts at the covering window when it holds the damage (nothing
+    below is looked at). Measured again (02:46–02:54, not quiet: other workstreams' compiles at
+    the start; load 6.9 → 1.4): with the filter's start, the Stage's CPU per program frame is 0.343
+    / 0.294 ms alone / loaded against 0.460 / 0.392 before DR-40 and 0.462 / 0.389 with the culling
+    alone, the GPU unchanged (0.139 / 0.160); beside 1, 10 and 50 still windows the CPU is 0.291,
+    0.302 and 0.414 ms against 0.436, 0.442 and 0.489 with DR-40 refined, the GPU's p50 0.113–0.140
+    against 0.352–0.360 and its p95 0.19–0.47 against 1.19–1.24 ms.
+  - Limits: an arrow style wider than 8 units at a large zoom could be culled at its fringe; the
+    marks stream needs bounds per instance once it has content (its rows' boxes, the live
+    rectangle's world box).
+  - Tests: unit tests (`painted_box`; `cull_runs` inside its command and under its cap;
+    `filter_culled` keeps only the arrows and proxies that meet the damage, nothing for a damage
+    nothing meets, one run each when there is no room); `partial_redraw` on lavapipe with
+    GPU-assisted validation (every partial image equal to its full redraw, bit for bit; its count of
+    partial frames is 5 of 6 there with or without this change, a known issue); the `program`
+    scenarios on lavapipe: a program frame draws 129,600 fragments, the window's 480 × 270 exactly
+    (248,621 before), only naga's `VUID-StandaloneSpirv-None-10684`.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

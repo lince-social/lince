@@ -156,17 +156,33 @@ const MAX_HOLES: usize = 4;
 /// The most rectangles the background of one scissor rectangle is cut into around them.
 const MAX_PIECES: usize = 16;
 
-/// The device px of `view` that opaque windows cover fully, rounded inwards, the largest first,
-/// with each window's placement row (DR-40): whatever lies below them there is never seen. The
-/// occlusion pass's rule (DR-32): a window's root surface while shown and opaque (`occluder`), its
-/// placement unrotated, fully opaque and not hidden, in an unrotated view. Returns how many.
+/// The device px of an axis-aligned world rectangle that a surface over it paints in `view`
+/// (unrotated): those whose centres it covers, as the rasteriser decides for a quad with hard edges
+/// (`MODE_TEXTURE` draws with full coverage), so a window at a fractional position paints exactly
+/// these and nothing else.
+pub(super) fn painted_box(view: &crate::shell::view::View, r: &crate::geom::DRect) -> IRect {
+    let ppu = view.px_per_unit();
+    let cx = view.target.x0 as f64 + view.target.width() as f64 * 0.5;
+    let cy = view.target.y0 as f64 + view.target.height() as f64 * 0.5;
+    let px = |v: f64| v.clamp(-1.0e9, 1.0e9) as i32;
+    IRect {
+        x0: px(((r.x0 - view.camera.centre[0]) * ppu + cx - 0.5).ceil()),
+        y0: px(((r.y0 - view.camera.centre[1]) * ppu + cy - 0.5).ceil()),
+        x1: px(((r.x1 - view.camera.centre[0]) * ppu + cx - 0.5).ceil()),
+        y1: px(((r.y1 - view.camera.centre[1]) * ppu + cy - 0.5).ceil()),
+    }
+}
+
+/// The device px of `view` that opaque windows paint, the largest first, with each window's
+/// placement row (DR-40): whatever lies below them there is never seen. The px whose centres
+/// the window's root surface covers (`painted_box`: its quad has hard edges), so a window at a
+/// fractional position holds the damage of its own pixels exactly. The occlusion pass's rule
+/// (DR-32): a window's root surface while shown and opaque (`occluder`), its placement unrotated,
+/// fully opaque and not hidden, in an unrotated view. Returns how many.
 fn opaque_holes(view: &crate::shell::view::View, bit: u64, windows: &[super::windows::WindowContent], pl: &crate::shell::placements::Placements, out: &mut [(IRect, Row); MAX_HOLES]) -> usize {
     if view.camera.rot != 0.0 {
         return 0;
     }
-    let ppu = view.px_per_unit();
-    let cx = view.target.x0 as f64 + view.target.width() as f64 * 0.5;
-    let cy = view.target.y0 as f64 + view.target.height() as f64 * 0.5;
     let mut n = 0;
     for win in windows {
         let Some(r) = win.occluder.filter(|_| win.mapped && win.views & bit != 0) else {
@@ -182,9 +198,7 @@ fn opaque_holes(view: &crate::shell::view::View, bit: u64, windows: &[super::win
         let (origin, m0, m1) = crate::shell::placements::frame_of(pose, pl.half_ext[i]);
         let (x0, y0) = (origin[0] + (m0[0] * r[0]) as f64, origin[1] + (m1[1] * r[1]) as f64);
         let (x1, y1) = (x0 + (m0[0] * r[2]) as f64, y0 + (m1[1] * r[3]) as f64);
-        let dx = |x: f64| (x - view.camera.centre[0]) * ppu + cx;
-        let dy = |y: f64| (y - view.camera.centre[1]) * ppu + cy;
-        let hole = IRect { x0: dx(x0).ceil() as i32, y0: dy(y0).ceil() as i32, x1: dx(x1).floor() as i32, y1: dy(y1).floor() as i32 }.intersect(&view.target);
+        let hole = painted_box(view, &crate::geom::DRect { x0: x0.min(x1), y0: y0.min(y1), x1: x0.max(x1), y1: y0.max(y1) }).intersect(&view.target);
         if hole.width() <= 0 || hole.height() <= 0 {
             continue;
         }
@@ -1685,12 +1699,23 @@ impl<H: Host> Stage<H> {
                 // The damage-filtered subset: only the commands that touch the damage are
                 // written.
                 let at = cmd_scratch.len();
-                cmd_scratch.resize(at + list.cmds.len(), DrawCmd::default());
+                // Room for the streams' runs (`filter_culled`).
+                cmd_scratch.resize(at + list.cmds.len() + 2 * crate::scene::drawlist::MAX_STREAM_RUNS, DrawCmd::default());
                 let cover_row = cover[k].map(|(_, row)| row);
                 let (first, streams) = (&mut split[k], &mut stream_below[k]);
                 let mut skipped = [usize::MAX; MAX_OVERLAYS];
                 let mut skip_n = 0;
-                let kept = list.filter_each(&region, &shell.views[vf.id as usize], &shell.placements, &mut cmd_scratch[at..], |i, owner| {
+                // The edge and proxy streams culled to the damage too: only the instances whose
+                // boxes meet it.
+                let ws = &shell.workspaces[shell.views[vf.id as usize].workspace as usize];
+                // The damage wholly inside the covering window's painted px: nothing below it
+                // shows, so the filter starts at the window's first command (nothing below is
+                // copied or culled). Only when the window has a command in this list.
+                let from = cover[k]
+                    .filter(|(hole, _)| scissors[..scissor_count].iter().map(|s| s.intersect(&vf.target)).all(|c| c.is_empty() || (c.x0 >= hole.x0 && c.y0 >= hole.y0 && c.x1 <= hole.x1 && c.y1 <= hole.y1)))
+                    .map(|(_, row)| row)
+                    .filter(|row| list.owner.contains(row));
+                let kept = list.filter_culled(&region, &shell.views[vf.id as usize], &shell.placements, ws, from, &mut cmd_scratch[at..], |i, owner| {
                     if first.is_none() {
                         if Some(owner) == cover_row {
                             *first = Some(i);
@@ -1872,5 +1897,23 @@ mod tests {
         let n = pieces_around(clip, &many, &mut pieces);
         assert!(n <= MAX_PIECES);
         assert!(area(&pieces[..n]) >= clip.area() - many.iter().map(|(h, _)| h.area()).sum::<i64>());
+    }
+
+    #[test]
+    fn a_surface_paints_the_pixels_whose_centres_it_covers() {
+        let mut view = crate::shell::view::View::new(0, 0, IRect::from_size(800, 600), 1.0);
+        // Device (0, 0) is world (0, 0).
+        view.camera.centre = [400.0, 300.0];
+        let rect = |x0: f64, y0: f64, x1: f64, y1: f64| crate::geom::DRect { x0, y0, x1, y1 };
+        // On whole pixels: exactly them.
+        assert_eq!(painted_box(&view, &rect(10.0, 20.0, 110.0, 70.0)), r(10, 20, 110, 70));
+        // Fractional: a pixel is the surface's when its centre is inside (the left and top edges
+        // included, as the rasteriser's rule), so the box is never smaller than the one rounded
+        // inwards and never larger than the one rounded outwards.
+        assert_eq!(painted_box(&view, &rect(10.3, 20.5, 110.6, 70.4)), r(10, 20, 111, 70));
+        assert_eq!(painted_box(&view, &rect(10.6, 20.49, 110.5, 70.51)), r(11, 20, 110, 71));
+        // Through the camera: zoomed in twice about the centre (device 400 … 420.5 across).
+        view.camera.zoom = 2.0;
+        assert_eq!(painted_box(&view, &rect(400.0, 300.0, 410.25, 305.0)), r(400, 300, 420, 310));
     }
 }

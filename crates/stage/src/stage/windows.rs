@@ -1747,33 +1747,41 @@ impl<H: Host> Stage<H> {
         // Only what the program damaged: each rectangle on its own (a video and its progress bar
         // are not their bounding box), up to a few; more are their box.
         let areas: Vec<Rect> = if rects.len() <= MAX_SEPARATE_DAMAGE { rects.iter().filter_map(local).collect() } else { vec![rects.iter().filter_map(local).fold(Rect::EMPTY, |a, r| a.union(&r))] };
+        let whole = Rect::from_xywh(ox, oy, tw, th);
         for area in &areas {
-            self.damage_in_window(row, exact, area);
+            self.damage_in_window(row, exact, &whole, area);
         }
     }
 
-    /// Damages `area` (window-local logical px) of the window at placement `row` on every output
-    /// that shows it: that rectangle mapped through the placement, not the whole window
-    /// (`damage_row` grows to the placement's box, right for items, too much for a video in a
-    /// browser). Exact for a window that hides what lies below it (its pixels are its buffer's,
-    /// with nothing blended at its edges), so a frame that changed only such a window can leave
-    /// everything below it out (DR-40); 2 px of margin otherwise.
-    fn damage_in_window(&mut self, row: Row, exact: bool, area: &Rect) {
+    /// Damages `area` (window-local logical px) of `surface` (its rectangle in the window) in the
+    /// window at placement `row` on every output that shows it: that rectangle mapped through the
+    /// placement, not the whole window (`damage_row` grows to the placement's box, right for items,
+    /// too much for a video in a browser). Exact for a window that hides what lies below it (its
+    /// pixels are its buffer's, with nothing blended at its edges) and cut to the px its surface
+    /// paints (`compose::painted_box`: the quad has hard edges), so a frame that changed only such
+    /// a window lies inside its hole and leaves everything below it out (DR-40); 2 px of margin
+    /// otherwise.
+    fn damage_in_window(&mut self, row: Row, exact: bool, surface: &Rect, area: &Rect) {
         let pl = &self.shell.placements;
         let i = row as usize;
         let (Some(pose), Some(&h)) = (pl.resolved.get(i), pl.half_ext.get(i)) else {
             return;
         };
         let (origin, m0, m1) = crate::shell::placements::frame_of(pose, h);
-        let corners = [(area.x0, area.y0), (area.x1, area.y0), (area.x0, area.y1), (area.x1, area.y1)];
-        let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
-        for (x, y) in corners {
-            let wx = origin[0] + (m0[0] * x + m1[0] * y) as f64;
-            let wy = origin[1] + (m0[1] * x + m1[1] * y) as f64;
-            (x0, y0, x1, y1) = (x0.min(wx), y0.min(wy), x1.max(wx), y1.max(wy));
-        }
-        let world = crate::geom::DRect { x0, y0, x1, y1 };
-        let pad = if exact && !pose.is_rotated() { 0 } else { 2 };
+        let map = |r: &Rect| {
+            let corners = [(r.x0, r.y0), (r.x1, r.y0), (r.x0, r.y1), (r.x1, r.y1)];
+            let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+            for (x, y) in corners {
+                let wx = origin[0] + (m0[0] * x + m1[0] * y) as f64;
+                let wy = origin[1] + (m0[1] * x + m1[1] * y) as f64;
+                (x0, y0, x1, y1) = (x0.min(wx), y0.min(wy), x1.max(wx), y1.max(wy));
+            }
+            crate::geom::DRect { x0, y0, x1, y1 }
+        };
+        let world = map(area);
+        let exact = exact && !pose.is_rotated();
+        let painted = exact.then(|| map(surface));
+        let pad = if exact { 0 } else { 2 };
         let rank = pl.z_rank[i];
         let Some(ws) = self.shell.workspaces.get(pl.workspace[i] as usize) else {
             return;
@@ -1788,8 +1796,12 @@ impl<H: Host> Stage<H> {
                 self.outputs[o].dirty = true;
                 continue;
             }
+            let mut r = view.device_rect(&world, pad).intersect(&view.target);
+            if let Some(s) = painted.as_ref().filter(|_| view.camera.rot == 0.0) {
+                r = r.intersect(&super::compose::painted_box(view, s));
+            }
             let out = &mut self.outputs[o];
-            out.damage.add(view.device_rect(&world, pad).intersect(&view.target), rank);
+            out.damage.add(r, rank);
             out.dirty = true;
         }
     }
@@ -1803,7 +1815,8 @@ impl<H: Host> Stage<H> {
             return;
         };
         let (row, exact, t) = t;
-        self.damage_in_window(row, exact, &Rect::from_xywh(t.offset[0], t.offset[1], t.size[0], t.size[1]));
+        let whole = Rect::from_xywh(t.offset[0], t.offset[1], t.size[0], t.size[1]);
+        self.damage_in_window(row, exact, &whole, &whole);
     }
 
     /// Damage for a pending buffer that became ready: its whole surface when its size differs.

@@ -7,15 +7,26 @@
 
 use super::chunk::{ItemContent, Span};
 use super::damage::Region;
-use super::types::DrawCmd;
+use super::types::{CmdClass, DrawCmd};
 use crate::geom::{DRect, Rect};
 use crate::shell::placements::{ContentRef, Placements};
 use crate::shell::view::{Lod, View, VisRow};
 use crate::shell::{Stream, Workspace};
 
 /// Owner marker of a command that spans many roots (edge, proxy and mark streams): it cannot
-/// be bounded by one placement and is never filtered out.
+/// be bounded by one placement; a damage-filtered frame culls the edge and proxy streams by their
+/// instances instead (`filter_culled`).
 pub const OWNER_MANY: u32 = u32::MAX;
+
+/// The most commands one stream becomes when it is culled to the damage.
+pub const MAX_STREAM_RUNS: usize = 16;
+/// Kept instances this close are drawn as one run: a few skipped instances cost less than
+/// another indirect draw.
+const RUN_GAP: u32 = 8;
+/// The widest arrow style the culling allows for, node units: an arrow's shaft and head reach
+/// beyond the line between its ends by at most what this width gives (the shader's
+/// `segment_vertex`: half the width, or 0.45 of a head of four widths, at least 7 px, plus 1 px).
+const EDGE_WIDTH_BOUND: f64 = 8.0;
 
 /// A run of the list drawn the same way. Only `Prims` exists in this package; meshes,
 /// backdrops, groups, portals and world blits end a segment in later ones.
@@ -208,6 +219,78 @@ impl DrawList {
         self.filter_each(damage, view, pl, out, |_, _| {})
     }
 
+    /// As `filter_each`, with the edge and proxy streams culled to the damage as well (render's
+    /// queue, the coordinator's choice): each becomes the runs of its instances whose boxes meet
+    /// the damage — an arrow's box is its two ends' boxes together, grown by how far its shaft and
+    /// head reach (`edge_reach_px`), a proxy's its row's box grown by 2 px — at most
+    /// `MAX_STREAM_RUNS` commands each; a stream none of whose instances meets it is left out.
+    /// Other streams (marks) are kept whole. With `from_owner`, nothing before that owner's first
+    /// command is looked at (an opaque window that holds the damage: nothing below it shows; the
+    /// caller makes sure the owner is in the list). `out` needs at least `cmds.len()` entries;
+    /// what it has beyond that is the streams' room to split (each stream as one run when there is
+    /// none). O(commands + the streams' instances).
+    #[allow(clippy::too_many_arguments, reason = "the filter's inputs: the damage, the view and the workspace's streams")]
+    pub fn filter_culled(&self, damage: &Region, view: &View, pl: &Placements, ws: &Workspace, from_owner: Option<u32>, out: &mut [DrawCmd], mut kept: impl FnMut(usize, u32)) -> usize {
+        let mask = lince_wire::gpu::BLOCK_PRIMS - 1;
+        let reach = edge_reach_px(view.px_per_unit());
+        let mut n = 0;
+        let mut started = from_owner.is_none();
+        for (i, cmd) in self.cmds.iter().enumerate() {
+            let owner = self.owner[i];
+            if !started {
+                if Some(owner) != from_owner {
+                    continue;
+                }
+                started = true;
+            }
+            if owner == OWNER_MANY {
+                // Room for this stream's runs that leaves one entry for each command after it.
+                let after = self.cmds.len() - i - 1;
+                let room = out.len().saturating_sub(n + after).min(MAX_STREAM_RUNS);
+                let (range, class) = (match cmd.class() {
+                    CmdClass::Edges => Some(ws.edge_stream.range),
+                    CmdClass::Rects => Some(ws.proxies.range),
+                    CmdClass::All => None,
+                }, cmd.class());
+                let base = range.and_then(|r| (cmd.first_instance & mask).checked_sub(r.first));
+                let m = match (base, class) {
+                    (Some(base), CmdClass::Edges) => cull_runs(cmd, base, |k| {
+                        let Some(e) = ws.edges.get(k as usize) else {
+                            return true;
+                        };
+                        match (row_box(pl, e.a), row_box(pl, e.b)) {
+                            (Some(a), Some(b)) => damage.intersects(&view.device_rect(&DRect { x0: a.x0.min(b.x0), y0: a.y0.min(b.y0), x1: a.x1.max(b.x1), y1: a.y1.max(b.y1) }, reach)),
+                            _ => true,
+                        }
+                    }, &mut out[n..n + room]),
+                    (Some(base), CmdClass::Rects) => cull_runs(cmd, base, |k| {
+                        ws.z_list.get(k as usize).and_then(|&row| row_box(pl, row)).is_none_or(|b| damage.intersects(&view.device_rect(&b, 2)))
+                    }, &mut out[n..n + room]),
+                    _ if room > 0 => {
+                        out[n] = *cmd;
+                        1
+                    }
+                    _ => break,
+                };
+                for j in n..n + m {
+                    kept(j, OWNER_MANY);
+                }
+                n += m;
+                continue;
+            }
+            let world = owner_world_rect(pl, owner, &self.bounds[i]);
+            if damage.intersects(&view.device_rect(&world, 2)) {
+                if n >= out.len() {
+                    break;
+                }
+                out[n] = *cmd;
+                kept(n, owner);
+                n += 1;
+            }
+        }
+        n
+    }
+
     /// As [`DrawList::filter_into`], telling `kept(k, owner)` the owner of each command kept, `k`
     /// its place in `out` (DR-40: where a window lies in the subset).
     pub fn filter_each(&self, damage: &Region, view: &View, pl: &Placements, out: &mut [DrawCmd], mut kept: impl FnMut(usize, u32)) -> usize {
@@ -229,6 +312,62 @@ impl DrawList {
         }
         n
     }
+}
+
+/// How far an arrow's pixels reach beyond the line between its ends, device px, at `ppu` px per
+/// unit (for the widest style `EDGE_WIDTH_BOUND`).
+fn edge_reach_px(ppu: f64) -> i32 {
+    let w = (EDGE_WIDTH_BOUND * ppu).max(1.0);
+    let head = (4.0 * w).max(7.0);
+    ((w * 0.5).max(head * 0.45) + 2.0).ceil().min(4096.0) as i32
+}
+
+/// The world box of placement `row` (`None` past the table).
+fn row_box(pl: &Placements, row: u32) -> Option<DRect> {
+    let i = row as usize;
+    Some(DRect { x0: *pl.bx0.get(i)?, y0: *pl.by0.get(i)?, x1: *pl.bx1.get(i)?, y1: *pl.by1.get(i)? })
+}
+
+/// Splits a stream command into the runs of its instances that `meets` (by the instance's index in
+/// the stream: the command's first instance is `base`), into `out`: at most `out.len()` commands,
+/// runs closer than `RUN_GAP` merged, and past the cap the last run reaching to the last instance
+/// kept. Every command lies inside the one it came from (checked arithmetic: never more instances
+/// than the stream's command had). Returns how many.
+fn cull_runs(cmd: &DrawCmd, base: u32, mut meets: impl FnMut(u32) -> bool, out: &mut [DrawCmd]) -> usize {
+    let mask = lince_wire::gpu::BLOCK_PRIMS - 1;
+    let (block_bits, first) = (cmd.first_instance & !mask, cmd.first_instance & mask);
+    let sub = |s: u32, e: u32| -> Option<DrawCmd> {
+        let count = e.checked_sub(s).filter(|&c| c > 0 && e <= cmd.instance_count)?;
+        Some(DrawCmd { instance_count: count, first_instance: block_bits | first.checked_add(s).filter(|&f| f <= mask)?, ..*cmd })
+    };
+    if out.is_empty() {
+        return 0;
+    }
+    let mut n = 0;
+    let mut open: Option<(u32, u32)> = None;
+    for j in 0..cmd.instance_count {
+        if !meets(base.saturating_add(j)) {
+            continue;
+        }
+        open = match open {
+            Some((s, e)) if j - e < RUN_GAP || n + 1 == out.len() => Some((s, j + 1)),
+            Some((s, e)) => {
+                if let Some(c) = sub(s, e) {
+                    out[n] = c;
+                    n += 1;
+                }
+                Some((j, j + 1))
+            }
+            None => Some((j, j + 1)),
+        };
+    }
+    if let Some((s, e)) = open
+        && let Some(c) = sub(s, e)
+    {
+        out[n] = c;
+        n += 1;
+    }
+    n
 }
 
 /// World rectangle that bounds a chunk of the placement `row`: the placement's box, grown by
@@ -310,6 +449,77 @@ mod tests {
         assert_eq!(items[2].span_for(0), Some(Span { view: 0, first: 2, count: 1, level: Summary }));
         assert_eq!(items[4].span_for(0), Some(Span { view: 0, first: 4, count: 2, level: Live }));
         assert!(items[0].span_for(0).is_none());
+    }
+
+    /// A damage of one card's box on the fixture's view: device x = world x − 750 + 960.
+    fn damage_over(shell: &Shell, row: u32) -> Region {
+        let pl = &shell.placements;
+        let view = &shell.views[0];
+        let r = view.device_rect(&DRect { x0: pl.bx0[row as usize], y0: pl.by0[row as usize], x1: pl.bx1[row as usize], y1: pl.by1[row as usize] }, 0);
+        let mut d = Region::default();
+        d.add(r, 0, view.target);
+        d
+    }
+
+    #[test]
+    fn a_damage_filtered_frame_draws_only_the_stream_instances_that_meet_the_damage() {
+        let (mut shell, mut items, visible) = fixture(&[Lod::Proxy; 6]);
+        // Arrows 0→1, 1→2, …: instance k joins rows k and k + 1 (the last two loop back to 0).
+        let rows: Vec<u32> = visible.iter().map(|v| v.row).collect();
+        let e = |a: usize, b: usize| crate::shell::EdgeRec { a: rows[a], b: rows[b], style: crate::scene::types::StyleId(1), colour: 0, flags: 0 };
+        shell.workspaces[0].edges = vec![e(0, 1), e(1, 2), e(2, 3), e(3, 4), e(4, 5), e(5, 0), e(0, 1)];
+        let mut list = DrawList::default();
+        list.build(0, &visible, &shell.placements, &shell.workspaces[0], &mut items, &|_| None);
+        // The damage over row 3 (x 900..1180, device 1110..1390) only.
+        let damage = damage_over(&shell, rows[3]);
+        let mut out = vec![DrawCmd::default(); list.cmds.len() + 2 * MAX_STREAM_RUNS];
+        let mut owners = Vec::new();
+        let n = list.filter_culled(&damage, &shell.views[0], &shell.placements, &shell.workspaces[0], None, &mut out, |_, o| owners.push(o));
+        let got: Vec<(u32, u32, u32)> = out[..n].iter().map(|c| (c.first_vertex, c.first_instance, c.instance_count)).collect();
+        // Arrows 2→3 and 3→4 (instances 2 and 3; 5→0 spans rows 0..5 and meets it too, but lies
+        // past a gap shorter than RUN_GAP: one run 2..6), then the proxy of row 3 alone.
+        let edges = crate::scene::types::EDGE_STRIP_FIRST;
+        let rects = crate::scene::types::CLASS_FIRST_RECTS;
+        assert_eq!(got, vec![(edges, 2, 4), (rects, 1003, 1)], "{:?}", &out[..n]);
+        assert_eq!(owners, vec![OWNER_MANY, OWNER_MANY]);
+        // A damage nothing meets: nothing at all.
+        let mut far = Region::default();
+        far.add(IRect { x0: 0, y0: 1000, x1: 10, y1: 1010 }, 0, shell.views[0].target);
+        let n = list.filter_culled(&far, &shell.views[0], &shell.placements, &shell.workspaces[0], None, &mut out, |_, _| {});
+        assert_eq!(n, 0, "{:?}", &out[..n]);
+        // With no room to split, a stream is one run from its first kept instance to its last.
+        let mut tight = vec![DrawCmd::default(); list.cmds.len()];
+        let mut d2 = damage_over(&shell, rows[0]);
+        d2.add(damage_over(&shell, rows[5]).rects()[0].rect, 0, shell.views[0].target);
+        let n = list.filter_culled(&d2, &shell.views[0], &shell.placements, &shell.workspaces[0], None, &mut tight, |_, _| {});
+        // From an owner on: nothing before its first command.
+        let row = rows[4];
+        let mut from = Vec::new();
+        let n2 = list.filter_culled(&damage_over(&shell, row), &shell.views[0], &shell.placements, &shell.workspaces[0], Some(row), &mut out, |_, o| from.push(o));
+        assert!(n2 <= 1 && from.iter().all(|&o| o == OWNER_MANY || o == row), "{from:?}");
+        assert!(n <= tight.len());
+        assert!(tight[..n].iter().all(|c| c.instance_count >= 1 && (c.first_instance & 0xFFFF) + c.instance_count <= 1006));
+    }
+
+    #[test]
+    fn culled_runs_stay_inside_their_command_and_respect_the_cap() {
+        let cmd = DrawCmd::edges(2, 100, 1000);
+        let mut out = [DrawCmd::default(); 4];
+        // Every 50th instance: far apart, so one run each until the cap, then the last run grows.
+        let n = cull_runs(&cmd, 0, |k| k % 50 == 0, &mut out);
+        assert_eq!(n, 4);
+        let block = 2u32 << crate::scene::types::BLOCK_SHIFT;
+        assert_eq!(out[0], DrawCmd { first_instance: block | 100, instance_count: 1, ..cmd });
+        assert_eq!(out[3].first_instance, block | 250);
+        assert_eq!(out[3].instance_count, 951 - 150, "the last run reaches the last kept instance");
+        for c in &out[..n] {
+            let first = c.first_instance & 0xFFFF;
+            assert!(first >= 100 && first + c.instance_count <= 1100, "{c:?}");
+        }
+        // Nothing kept, nothing out; everything kept, the command itself.
+        assert_eq!(cull_runs(&cmd, 0, |_| false, &mut out), 0);
+        assert_eq!(cull_runs(&cmd, 0, |_| true, &mut out), 1);
+        assert_eq!(out[0], cmd);
     }
 
     #[test]

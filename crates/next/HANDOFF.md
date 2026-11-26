@@ -364,8 +364,12 @@ owner's desktop runs at 0.
 
 ## Next steps, in order
 
-1. **The park-mode table again on one fresh build** once render's wakeup coalescing lands
-   (`main` will ask): `programs.sh` with every variant, 3 runs, a fresh hold under the fixed cap;
+1. **The rest of the workspace model** (`main`'s order of 26 November, after the verdict): next
+   step 4 below, then the debug half (step 2), then the World from the J-24 records with the 3D
+   workstream (step 3).
+1. (When `main` says so.) **The park-mode table again on one fresh build** once render's wakeup
+   coalescing lands: round 6's vkcube, mpv and `--kiosk` rows were taken under the flawed first
+   cap, so all of it again: `programs.sh` with every variant, 3 runs, a fresh hold under the fixed cap;
    the Firefox bursts are settled (round 6's verdict: the old cap). Every run records Niri's CPU
    and wakeups (`niri_ms_per_s`; the compositors' cost inside is Niri's plus lince-next's) and the
    record's `timeline` and `video_trace` (`programs-timeline.py <dir>`: bursts, the done → buffer

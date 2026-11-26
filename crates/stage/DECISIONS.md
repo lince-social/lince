@@ -1225,8 +1225,12 @@ differently from what it says; **interim** something that stands in until a late
     the pointer takes a lock, the Stage asks the host to lock the parent's pointer on its window
     (`Host::set_pointer_lock`, new; nothing for hosts that own the pointer), so the parent's cursor
     stays and only relative motion comes, until the constraint ends.
-  - **Measured:** see the figures added below once the measuring lock is free (the ignored
-    `measure_the_cost_of_a_pointer_event_for_a_program`).
+  - **Measured** (the ignored `measure_the_cost_of_a_pointer_event_for_a_program`: release, the
+    null host at 240 Hz, 20,000 motions over the window per run, three runs; 25 November 22:35,
+    under the lock but not quiet — another workstream's compile at 270 % of a core, load average
+    7.7, package 93–100 °C, powersave): the Stage's CPU per motion event is 0.45 µs [0.14–0.46]
+    over an empty canvas and 0.41 µs [0.39–0.46] with 1,000 cards in view — the same, so nothing per
+    event grows with the canvas; every motion was delivered.
   - Tests: `tests/program_input_null.rs` (every motion over a window reaches its program, none
     coalesced, with 0 and with 1,000 cards; a motion off the window is not the program's and the one
     back in is; a locked window gets every relative motion and the cursor stays); the measurement is

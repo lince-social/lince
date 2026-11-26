@@ -16,7 +16,8 @@
 # SCENARIO (h2) is the scenario of a variant that names none (`flat-splats` for the flat view's
 # cached cloud). CLIENTS=1 samples the GPU's clock and every DRM client's engine time beside each
 # run (gpu-clients.py, `<run>.clients.json`) and keeps every paced run's frame records
-# (`<run>-records.json`); `gpu-spikes.py <records> <clients>` joins them (DW-22).
+# (`<run>-records.json`); `gpu-spikes.py <records> <clients>` joins them (DW-22). A variant whose
+# environment has BIN=<path> runs that binary; HELD=1 when the caller holds the lock already.
 set -u
 out=${1:?usage: measure-h2.sh <out dir> <variant...>}; shift
 [ $# -gt 0 ] || set -- "splats:"
@@ -33,8 +34,14 @@ mkdir -p "$out"
 [ -x "$bin" ] || { echo "no binary at $bin"; exit 2; }
 [ -e "$bin.tree" ] && cp "$bin.tree" "$out/binary.tree"
 
-"$tools/take-lock.sh" world "the Stage's 3D scenarios: $*" || { echo "no lock taken: stopping"; exit 3; }
-trap 'systemctl --user stop world-burner 2>/dev/null; "$tools/release-lock.sh" world' EXIT INT TERM
+# HELD=1: the caller holds the lock already (one hold for several scripts): neither taken nor
+# released here.
+if [ "${HELD:-0}" = 1 ]; then
+  trap 'systemctl --user stop world-burner 2>/dev/null' EXIT INT TERM
+else
+  "$tools/take-lock.sh" world "the Stage's 3D scenarios: $*" || { echo "no lock taken: stopping"; exit 3; }
+  trap 'systemctl --user stop world-burner 2>/dev/null; "$tools/release-lock.sh" world' EXIT INT TERM
+fi
 held_at=$(date +%s)
 quiet=yes
 bash "$tools/wait-quiet.sh" world 5 || { quiet=no; echo "no quiet 30 s in 5 minutes: measuring anyway, labelled"; }
@@ -73,8 +80,11 @@ run() {  # run <name> <scenario> <environment> <stage-proof arguments...>
   # `<run>.strace` (which waits the process makes on the GPU; its timing is not a measurement).
   local wrap=()
   case " $envs " in *" STRACE=1 "*) wrap=(strace -f -qq -e trace=ioctl -o "$out/$name.strace") ;; esac
+  # A variant whose environment has BIN=<path> runs that binary (two builds in one hold).
+  local exe=$bin e rest=""
+  for e in $envs; do case "$e" in BIN=*) exe=${e#BIN=} ;; *) rest="$rest $e" ;; esac; done
   # shellcheck disable=SC2086
-  env $envs "${scope[@]}" "${wrap[@]}" "$bin" "$scen" "$@" > "$out/$name.json" 2> "$out/$name.err"
+  env $rest "${scope[@]}" "${wrap[@]}" "$exe" "$scen" "$@" > "$out/$name.json" 2> "$out/$name.err"
   echo "$name: exit $? ($(date +%T))"
   kill "$sampler" 2>/dev/null; wait "$sampler" 2>/dev/null
   if [ -n "$clients" ]; then kill -TERM "$clients" 2>/dev/null; wait "$clients" 2>/dev/null; fi

@@ -360,6 +360,14 @@ pub fn stitched_index_sets() -> Vec<Vec<Vec<u32>>> {
     (0..LEVELS).map(|level| (0..16u8).map(|mask| index_set(level, if level + 1 < LEVELS { mask } else { 0 })).collect()).collect()
 }
 
+/// The shared index sets of [`stitched_index_sets`], built once per process and shared by every
+/// World's arena without a copy (W-74): about 2 MB that a World's first tile landing built and
+/// copied on the Stage thread (1–1.5 ms). The tile jobs build them first, on their worker.
+pub fn stitched_index_sets_shared() -> &'static [[Arc<Vec<u32>>; 16]; LEVELS] {
+    static SETS: std::sync::OnceLock<[[Arc<Vec<u32>>; 16]; LEVELS]> = std::sync::OnceLock::new();
+    SETS.get_or_init(|| std::array::from_fn(|level| std::array::from_fn(|mask| Arc::new(index_set(level, if level + 1 < LEVELS { mask as u8 } else { 0 })))))
+}
+
 fn index_set(level: usize, mask: u8) -> Vec<u32> {
     let s = 1usize << level;
     let q = QUADS / s;

@@ -144,6 +144,48 @@ fn fly_keys_move_the_camera_and_its_sphere_slides_along_a_wall_edit_mode_flies_t
     stage.stop().expect("clean stop");
 }
 
+/// C9.6's check before edit mode ends (`WorldCtl::MayLeaveEdit`, which shell's
+/// `set_edit_mode(false)` asks first): a camera inside a wall moves to the first free candidate and
+/// edit mode may end; a camera inside a solid block, with no candidate free, keeps edit mode and
+/// Content hears the product's message; a clear camera stays where it is.
+#[test]
+fn leaving_edit_mode_moves_a_camera_out_of_geometry_or_stays_with_the_products_message() {
+    let ask = |stage: &mut StageHandle| -> bool {
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::World(WorldCtl::MayLeaveEdit { reply: tx }));
+        rx.recv_timeout(PATIENCE).expect("the Stage answers")
+    };
+    // Inside the wall (its south face at y = −190, 20 units thick): the first candidate behind the
+    // camera that is clear, 2 radii a step, south of the wall.
+    let (mut stage, _content, _card) = start(wall(), DVec3::new(0.0, -200.0, 100.0));
+    assert!(ask(&mut stage), "a free candidate: edit mode may end");
+    let c = camera(&mut stage);
+    assert!(wall().is_clear(c.pos, CAMERA_RADIUS), "moved clear: {:?}", c.pos);
+    assert!(c.pos.y > -190.0 + CAMERA_RADIUS as f64 - 1e-6 && c.pos.y <= -200.0 + 16.0 * 2.0 * CAMERA_RADIUS as f64, "behind it along the view: {:?}", c.pos);
+    // Asked again, the camera is clear: it stays.
+    assert!(ask(&mut stage));
+    assert_eq!(camera(&mut stage).pos, c.pos);
+    stage.stop().expect("clean stop");
+    // Inside the block: nothing free, edit mode stays, the message once.
+    let (mut stage, mut content, _card) = start(block(), DVec3::new(3.0, -5.0, 1002.0));
+    let before = camera(&mut stage);
+    assert!(!ask(&mut stage), "no free candidate: edit mode stays");
+    assert_eq!(camera(&mut stage).pos, before.pos, "the camera stays");
+    let deadline = Instant::now() + PATIENCE;
+    let mut heard = false;
+    while !heard {
+        while let Some(e) = content.ui_rx.recv() {
+            if let UiEvent::CommandRefused { reason, .. } = e {
+                assert_eq!(&*reason, NO_CLEAR_POSITION);
+                heard = true;
+            }
+        }
+        assert!(Instant::now() < deadline, "the product's message");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    stage.stop().expect("clean stop");
+}
+
 #[test]
 fn a_blocked_start_opens_edit_mode_with_the_products_message_once() {
     let (mut stage, mut content, _card) = start(block(), DVec3::new(3.0, -5.0, 1002.0));

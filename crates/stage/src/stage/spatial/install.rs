@@ -56,6 +56,9 @@ pub enum WorldCtl {
     Pose { view: u32, reply: mpsc::Sender<Option<Camera>> },
     /// The prediction terms spatial view `view`'s governor kept (`LINCE_STAGE_GOVERNOR_LOG=1`).
     Terms { view: u32, reply: mpsc::Sender<Vec<super::FrameTerms>> },
+    /// C9.6's check before edit mode ends (`Stage::spatial_may_leave_edit`, which shell's
+    /// `set_edit_mode(false)` asks): whether it may end, the cameras inside geometry moved clear.
+    MayLeaveEdit { reply: mpsc::Sender<bool> },
 }
 
 /// What a World holds, for tests and measurements.
@@ -525,6 +528,9 @@ impl<H: Host> Stage<H> {
                 if let Some(r) = reply {
                     let _ = r.send(k);
                 }
+            }
+            WorldCtl::MayLeaveEdit { reply } => {
+                let _ = reply.send(self.spatial_may_leave_edit());
             }
             WorldCtl::Change { workspace, change } => self.world_change(workspace, *change),
             WorldCtl::Remove { workspace } => self.world_remove(workspace),

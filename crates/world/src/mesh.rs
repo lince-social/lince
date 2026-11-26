@@ -486,12 +486,13 @@ impl Meshes {
         if self.terrain_indices.is_some() {
             return;
         }
-        let sets = crate::terrain::stitched_index_sets();
+        // Built once per process and held by every arena without a copy (W-74).
+        let sets = crate::terrain::stitched_index_sets_shared();
         let mut table: [[Range<u32>; 16]; 4] = Default::default();
         for (level, masks) in sets.iter().enumerate() {
             for (mask, list) in masks.iter().enumerate() {
                 let n = list.len() as u32;
-                let i0 = self.indices.push(list);
+                let i0 = self.indices.push_shared(list.clone());
                 self.pending.push_back((MeshId::NONE, Upload { buffer: Buffer::Indices, range: i0..i0 + n }));
                 table[level][mask] = i0..i0 + n;
             }

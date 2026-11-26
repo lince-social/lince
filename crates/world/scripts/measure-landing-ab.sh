@@ -18,11 +18,14 @@ for b in "${ROOM_A:?}" "${ROOM_B:?}" "${BENCH_A:?}" "${BENCH_B:?}"; do
   [ -x "$b" ] || { echo "no binary at $b"; exit 2; }
   [ -e "$b.tree" ] && cp "$b.tree" "$out/$(basename "$b").tree"
 done
-"$tools/take-lock.sh" world "a model's landing before and after (heavy room on the GPU, room bench): $(basename "$ROOM_A") / $(basename "$ROOM_B")" || { echo "no lock taken: stopping"; exit 3; }
-trap '"$tools/release-lock.sh" world' EXIT INT TERM
+# HELD=1: the caller holds the lock (and waited for quiet) already.
+if [ "${HELD:-0}" != 1 ]; then
+  "$tools/take-lock.sh" world "a model's landing before and after (heavy room on the GPU, room bench): $(basename "$ROOM_A") / $(basename "$ROOM_B")" || { echo "no lock taken: stopping"; exit 3; }
+  trap '"$tools/release-lock.sh" world' EXIT INT TERM
+fi
 held_at=$(date +%s)
 quiet=yes
-bash "$tools/wait-quiet.sh" world 5 || { quiet=no; echo "no quiet 30 s in 5 minutes: measuring anyway, labelled"; }
+[ "${HELD:-0}" = 1 ] || bash "$tools/wait-quiet.sh" world 5 || { quiet=no; echo "no quiet 30 s in 5 minutes: measuring anyway, labelled"; }
 echo "quiet: $quiet" > "$out/busy.txt"
 pgrep -a rustc | cut -c1-160 >> "$out/busy.txt"
 python3 "$root/crates/stage/scripts/ambient.py" > "$out/ambient-start.json"

@@ -332,6 +332,48 @@ impl<H: Host> Stage<H> {
         self.spatial.views[k].ctl.note(ns);
     }
 
+    /// C9.6 before edit mode ends (shell's `set_edit_mode(false)` asks first): each spatial view's
+    /// camera sphere is tested against its World's colliders, and a camera inside geometry moves
+    /// to the first free of C9.6's candidates (backwards along the view and upwards, at most 32
+    /// sphere queries, `Colliders::clear_spot`). When some camera has none free, edit mode stays:
+    /// Content hears the product's message once (`UiEvent::CommandRefused` with
+    /// `NO_CLEAR_POSITION`; leaving edit mode has no command of its own in the screen table, so
+    /// the command is 0) and this returns false. The camera therefore never starts normal
+    /// navigation inside geometry (before, its next move found that out, DW-18).
+    pub(crate) fn spatial_may_leave_edit(&mut self) -> bool {
+        let now = now_ns();
+        let mut stuck = false;
+        let mut moved: Vec<u32> = Vec::new();
+        let Spatial { views, worlds, .. } = &mut self.spatial;
+        for sv in views.iter_mut() {
+            let Some(c) = worlds.get(sv.world).and_then(|w| w.colliders.as_deref()) else {
+                continue;
+            };
+            if c.is_clear(sv.camera.pos, CAMERA_RADIUS) {
+                continue;
+            }
+            match c.clear_spot(sv.camera.pos, sv.camera.forward(), CAMERA_RADIUS) {
+                Some(p) => {
+                    sv.camera.pos = p;
+                    sv.last_move = now;
+                    (sv.ctl.last_clear, sv.ctl.clear_at) = (Some(p), Some((p, c.version)));
+                    moved.push(sv.view);
+                }
+                None => stuck = true,
+            }
+        }
+        for v in moved {
+            if let Some(o) = self.shell.views.get(v as usize).map(|v| v.output as usize) {
+                self.outputs[o].damage.add_full();
+                self.outputs[o].dirty = true;
+            }
+        }
+        if stuck {
+            self.send_ui(UiEvent::CommandRefused { command: 0, reason: NO_CLEAR_POSITION.into() });
+        }
+        !stuck
+    }
+
     /// A focus that follows (`Stage::set_focus` with follow) on spatial view `view`: its camera
     /// docks in front of row `row`'s face and tracks it until input lets it go (`05g` §15).
     pub(crate) fn follow_row_3d(&mut self, view: u32, row: Row) {

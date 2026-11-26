@@ -155,15 +155,6 @@ impl SpatialGovernor {
         self.kappa * self.clock_factor() * ns
     }
 
-    /// A prediction made at this frame's clock (`predicted`), as a frame starting at clock `mhz`
-    /// would take it (DW-22: the clock's lead for the next frame, armed before that frame reads the
-    /// clock again). `mhz` 0: unchanged.
-    pub fn at_clock(&self, predicted: f64, mhz: u32) -> f64 {
-        if mhz == 0 {
-            return predicted;
-        }
-        predicted / self.clock_factor() * clock::cost_ratio(mhz, self.usual_clock.mhz()).max(1.0)
-    }
 
     /// Predicted GPU time of `tier` (C9.3 `predict`): triangles, lit fill at the tier's scale
     /// (overdraw from the visible spheres' coverage), the splats and their fragments at the
@@ -718,6 +709,8 @@ fn splat_worker(rx: std::sync::mpsc::Receiver<WorkerJob>, mut tx: Sender<SplatDo
         let job = match job {
             WorkerJob::Splat(job) => job,
             WorkerJob::Tile { world, key, version, field } => {
+                // The shared stitched index sets, built here once (W-74), not in the tile's landing.
+                lince_world::terrain::stitched_index_sets_shared();
                 let tile = lince_world::terrain::build_tile(&field, key);
                 let elapsed_ns = crate::time::now_ns().saturating_sub(t0);
                 tx.send(SplatDone { view: 0, world, cloud: 0, generation: 0, result: JobResult::Tile { key, version, tile: Box::new(tile) }, slots: Vec::new(), elapsed_ns });
@@ -2137,19 +2130,7 @@ pub(super) fn wants_frame(spatial: &Spatial, out: &OutputState) -> bool {
 /// the tiles' share (DW-6, beside render's DR-51): 0 for an output with neither. O(views), no
 /// allocation: evaluated at every arm and look-ahead.
 pub(super) fn gpu_hint_ns(spatial: &Spatial, out: &OutputState) -> u32 {
-    // The clock the next frame will most likely start at (DW-22): a frame armed while the GPU's
-    // clock is low leads by what it will take there.
-    let mut mhz = None;
-    let spatial_hint = out
-        .views
-        .iter()
-        .filter_map(|&v| spatial.view(v))
-        .map(|sv| {
-            let f = *mhz.get_or_insert_with(|| if clock_rule() { spatial.clock.as_ref().map_or(0, |c| c.requested_mhz()) } else { 0 });
-            (sv.governor.at_clock(sv.predicted, f) * 1.25).clamp(0.0, u32::MAX as f64) as u32
-        })
-        .max()
-        .unwrap_or(0);
+    let spatial_hint = out.views.iter().filter_map(|&v| spatial.view(v)).map(|sv| (sv.predicted * 1.25).clamp(0.0, u32::MAX as f64) as u32).max().unwrap_or(0);
     let flat_hint = if flat::tiles_pending(spatial, &out.views) { out.clock.lead.gpu_estimate(crate::present::clock::FrameClass::FullFlat, 0).saturating_add(flat::TILE_HINT_NS) } else { 0 };
     spatial_hint.max(flat_hint)
 }
@@ -2246,24 +2227,6 @@ mod tests {
         let mut h = SpatialGovernor::new(16_666_667);
         h.set_clock(0);
         assert_eq!(h.predict(0, &tris, px, 1.0, &none), usual);
-    }
-
-    /// DW-22: the lead armed for the next frame follows the clock it will start at: a prediction
-    /// made at the usual clock, armed at 100 MHz, leads by its cost there; a boost no less.
-    #[test]
-    fn the_next_frame_s_lead_follows_the_clock() {
-        let mut g = SpatialGovernor::new(16_666_667);
-        for _ in 0..40 {
-            g.set_clock(350);
-        }
-        let p = g.scaled(4.0e6);
-        assert_eq!(g.at_clock(p, 0), p, "no clock: unchanged");
-        assert!((g.at_clock(p, 100) - p * clock::cost_ratio(100, 350)).abs() < 1e-6);
-        assert_eq!(g.at_clock(p, 1300), p, "never below the usual clock's");
-        // A prediction made at a low clock, armed back at the usual one.
-        g.set_clock(100);
-        let slow = g.scaled(4.0e6);
-        assert!((g.at_clock(slow, 350) - p).abs() < 1e-6);
     }
 
     /// DW-22: κ learns at the usual clock — boosted frames' speed and a slow clock's cost are the

@@ -414,3 +414,28 @@ The Stage-side decisions of this round are `DW-n` in `crates/stage/DECISIONS.md`
   ray hit for 3,000 random spheres and rays among 2,000 rotated boxes. Measured (the Stage's
   `measure_picking`, release, null host, 3 runs, quiet, 52b1a332): a pick through a dense room of
   1,000 cards with slabs 41.0–42.2 µs mean (92.9–98.6 before), in H2 12.7–14.5 µs (19.9–24.2).
+
+## Round 6 (26 November): the 3D workstream
+
+- **W-74 — The mesh arena holds what an import or a tile made, without copying it** (the queue's
+  item: a model's landing copied its meshes into the arena on the Stage thread, 3.6 MB and
+  2.0–3.2 ms for the room bench's 97,682-triangle model with its detail chain; each tile's 65 × 65
+  vertices were copied too). W-70's arena kept the elements themselves, in chunks that never moved.
+  - **Ranges, not elements.** `mesh::Arena<T>` is now an address space: global ranges (the GPU
+    buffers' offsets, contiguous and never moving, as W-70 required), each holding an
+    `Arc<dyn Elements<T>>` — an imported mesh's own vertices and indices (`ModelMesh::data` is an
+    `Arc<MeshData>`, shared by every World the model enters: `Meshes::add_shared`), a resident
+    terrain tile's own vertices (the `Arc<Tile>` the terrain keeps for its heights:
+    `Meshes::add_terrain_shared`), or a copy for small meshes (`push`, `Meshes::add`). Freed ranges
+    are reused first fit; past them the arena grows at its end. `get` reads any part of one range,
+    so the Stage's uploads and its statics read the elements where they are.
+  - **A model's bounds come from its import** (`ModelMesh::bounds`): a landing neither copies nor
+    walks a vertex. It makes the World's objects and material rows, and queues the uploads.
+  - **Memory.** A model's meshes are held once, whatever the Worlds that show it (before: the
+    import's copy and one per World); a tile's vertices once (before: the resident tile's and the
+    arena's).
+  - **What still copies** is the per-frame upload into the Stage's staging ring (at most 4 MiB a
+    frame for a world, C7), as before.
+  - Tested: `mesh` (a shared mesh's arena elements are the import's own, by address; it is let go
+    once its last frame completed; ranges reused first fit and read only within one range),
+    `terrain` (a tile's arena vertices are the resident tile's own and go with it).

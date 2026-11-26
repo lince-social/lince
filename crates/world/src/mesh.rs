@@ -9,7 +9,7 @@
 
 use crate::gpu::Vertex;
 use crate::math::{Vec3, oct_encode, pack_rgba8};
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -200,80 +200,139 @@ impl Upload {
     }
 }
 
-/// A growable element array that never moves what it holds (DW-15): chunks of doubling capacity,
-/// each allocation inside one chunk, freed ranges reused within their chunk. A `Vec` that grew by
-/// reallocating copied the whole arena — tens of MB of terrain vertices — on the Stage thread, in
-/// the frame an import or a tile landed. Global indices are contiguous across chunks (a chunk
-/// starts where the one before it stopped being used), so they are the GPU buffer's offsets.
-#[derive(Clone, Debug, Default)]
+/// The elements behind one range of an [`Arena`], shared with whatever made them — an imported
+/// model's mesh, a terrain tile — so that entering the arena copies nothing (W-74): the Stage's
+/// copy into its staging ring reads them where they are.
+pub trait Elements<T>: Send + Sync {
+    fn elements(&self) -> &[T];
+}
+
+impl<T: Send + Sync> Elements<T> for Vec<T> {
+    fn elements(&self) -> &[T] {
+        self
+    }
+}
+
+/// A mesh's vertices, held by the mesh data an import made ([`Meshes::add_shared`]).
+struct MeshVertices(Arc<MeshData>);
+
+impl Elements<Vertex> for MeshVertices {
+    fn elements(&self) -> &[Vertex] {
+        &self.0.vertices
+    }
+}
+
+/// A mesh's indices, held by the mesh data an import made.
+struct MeshIndices(Arc<MeshData>);
+
+impl Elements<u32> for MeshIndices {
+    fn elements(&self) -> &[u32] {
+        &self.0.indices
+    }
+}
+
+/// The element ranges of one GPU buffer: global indices (the buffer's offsets) that never move
+/// (DW-15), each range the elements of one push, held where they were made (W-74). Freed ranges
+/// are reused first fit; past them the arena grows at its end.
+///
+/// DW-15 kept the elements themselves, in chunks that never reallocated, so a landing still copied
+/// its model's 3.6 MB into them on the Stage thread (2.0–3.2 ms): now a range holds the import's
+/// own vertices and indices (or a terrain tile's), and entering the arena copies nothing.
 pub struct Arena<T> {
-    chunks: Vec<Chunk<T>>,
-}
-
-#[derive(Clone, Debug)]
-struct Chunk<T> {
-    /// Global index of its first element.
-    base: u32,
-    /// Its elements; its capacity is reserved once (untouched capacity costs no memory).
-    data: Vec<T>,
+    /// Ranges given out, by first element: their length and their elements.
+    held: BTreeMap<u32, Held<T>>,
     free: FreeList,
+    /// One past the last element ever given out: what a GPU copy of the arena must hold.
+    end: u32,
 }
 
-/// The first chunk's capacity, in elements, and the most a chunk reserves (a larger allocation gets
-/// a chunk of its own size).
-const FIRST_CHUNK: usize = 1 << 16;
-const MAX_CHUNK: usize = 1 << 20;
+struct Held<T> {
+    len: u32,
+    data: Arc<dyn Elements<T>>,
+}
 
-impl<T: Copy> Arena<T> {
-    /// Elements up to the end of the last chunk's used part: what a GPU copy must hold.
+impl<T> Clone for Held<T> {
+    fn clone(&self) -> Held<T> {
+        Held { len: self.len, data: self.data.clone() }
+    }
+}
+
+impl<T> Default for Arena<T> {
+    fn default() -> Arena<T> {
+        Arena { held: BTreeMap::new(), free: FreeList::default(), end: 0 }
+    }
+}
+
+impl<T> Clone for Arena<T> {
+    fn clone(&self) -> Arena<T> {
+        Arena { held: self.held.clone(), free: self.free.clone(), end: self.end }
+    }
+}
+
+impl<T> std::fmt::Debug for Arena<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Arena").field("ranges", &self.held.len()).field("free", &self.free.free.len()).field("end", &self.end).finish()
+    }
+}
+
+impl<T: Copy + Send + Sync + 'static> Arena<T> {
+    /// Elements up to the end of the last range ever given out: what a GPU copy must hold.
     pub fn len(&self) -> usize {
-        self.chunks.last().map_or(0, |c| c.base as usize + c.data.len())
+        self.end as usize
     }
 
     pub fn is_empty(&self) -> bool {
-        self.len() == 0
+        self.end == 0
     }
 
-    /// The elements of global range `r`, if they lie in one chunk (every range `push` gave does).
+    /// The elements of global range `r`, if they lie in one range a push gave (every range
+    /// `push` gave does, and every part of one).
     pub fn get(&self, r: std::ops::Range<usize>) -> Option<&[T]> {
-        let i = self.chunks.partition_point(|c| c.base as usize <= r.start).checked_sub(1)?;
-        let c = &self.chunks[i];
-        c.data.get(r.start - c.base as usize..r.end.checked_sub(c.base as usize)?)
+        let start = u32::try_from(r.start).ok()?;
+        let (&base, held) = self.held.range(..=start).next_back()?;
+        let (a, b) = (r.start - base as usize, r.end.checked_sub(base as usize)?);
+        if b > held.len as usize {
+            return None;
+        }
+        held.data.elements().get(a..b)
     }
 
-    /// Copies `data` in: into a freed range of a chunk, the last chunk's spare capacity, or a new
-    /// chunk. Its first element's global index.
+    /// Copies `data` in (small meshes; an import's own are shared, [`Arena::push_shared`]). Its
+    /// first element's global index.
     pub fn push(&mut self, data: &[T]) -> u32 {
-        let n = data.len();
-        if n == 0 {
-            return self.len() as u32;
+        if data.is_empty() {
+            return self.end;
         }
-        for c in &mut self.chunks {
-            if let Some(start) = c.free.alloc(n as u32) {
-                let s = (start - c.base) as usize;
-                c.data[s..s + n].copy_from_slice(data);
-                return start;
-            }
-        }
-        if let Some(c) = self.chunks.last_mut()
-            && c.data.capacity() - c.data.len() >= n
-        {
-            let start = c.base + c.data.len() as u32;
-            c.data.extend_from_slice(data);
-            return start;
-        }
-        let cap = self.chunks.last().map_or(FIRST_CHUNK, |c| (c.data.capacity() * 2).min(MAX_CHUNK)).max(n);
-        let base = self.len() as u32;
-        let mut v = Vec::with_capacity(cap);
-        v.extend_from_slice(data);
-        self.chunks.push(Chunk { base, data: v, free: FreeList::default() });
-        base
+        self.push_shared(Arc::new(data.to_vec()))
     }
 
-    /// Gives back global range `r` (one `push` gave), for reuse within its chunk.
+    /// Takes `data` in without copying it: into a freed range, or at the end. Its first element's
+    /// global index.
+    pub fn push_shared(&mut self, data: Arc<dyn Elements<T>>) -> u32 {
+        let n = data.elements().len();
+        if n == 0 {
+            return self.end;
+        }
+        // An arena of 4 G elements cannot be held in memory: the length saturates, never wraps.
+        let n = u32::try_from(n).unwrap_or(u32::MAX);
+        let start = match self.free.alloc(n) {
+            Some(start) => start,
+            None => {
+                let start = self.end;
+                self.end = self.end.saturating_add(n);
+                start
+            }
+        };
+        self.held.insert(start, Held { len: n, data });
+        start
+    }
+
+    /// Gives back global range `r` (one `push` gave): its elements are dropped (with the last
+    /// holder of shared ones) and the range is reused.
     pub fn release(&mut self, r: Range<u32>) {
-        if let Some(i) = self.chunks.partition_point(|c| c.base <= r.start).checked_sub(1) {
-            self.chunks[i].free.release(r);
+        if self.held.get(&r.start).is_some_and(|h| h.len == r.end.saturating_sub(r.start)) {
+            self.held.remove(&r.start);
+            self.free.release(r);
         }
     }
 }
@@ -340,12 +399,29 @@ impl Meshes {
         self.len() == 0
     }
 
-    /// Puts a mesh into the arena and queues its upload.
+    /// Puts a mesh into the arena, copying it (small meshes; an import's go in shared,
+    /// [`Meshes::add_shared`]), and queues its upload.
     pub fn add(&mut self, data: &MeshData) -> MeshId {
-        let nv = data.vertices.len() as u32;
-        let ni = data.indices.len() as u32;
         let v0 = self.vertices.push(&data.vertices);
         let i0 = self.indices.push(&data.indices);
+        let bounds = Sphere::around(data.vertices.iter().map(|v| Vec3::from_array(v.pos)));
+        self.enter(data, v0, i0, bounds)
+    }
+
+    /// Puts a mesh an import made into the arena without copying it (W-74): the arena holds the
+    /// import's own vertices and indices, and `bounds` were computed where it was made, so a
+    /// landing on the Stage thread neither copies nor walks the mesh. Queues its upload.
+    pub fn add_shared(&mut self, data: &Arc<MeshData>, bounds: Sphere) -> MeshId {
+        let v0 = self.vertices.push_shared(Arc::new(MeshVertices(data.clone())));
+        let i0 = self.indices.push_shared(Arc::new(MeshIndices(data.clone())));
+        self.enter(data, v0, i0, bounds)
+    }
+
+    /// The mesh whose vertices start at `v0` and indices at `i0` in the arena: its levels, its
+    /// handle, its uploads queued.
+    fn enter(&mut self, data: &MeshData, v0: u32, i0: u32, bounds: Sphere) -> MeshId {
+        let nv = data.vertices.len() as u32;
+        let ni = data.indices.len() as u32;
         let mut levels = [MeshLevel::default(); MAX_LEVELS];
         for (k, l) in data.levels.iter().take(MAX_LEVELS).enumerate() {
             levels[k] = MeshLevel { first_index: i0 + l.indices.0, index_count: l.indices.1, vertex_offset: (v0 + l.first_vertex) as i32, error: l.error };
@@ -353,7 +429,7 @@ impl Meshes {
         let mesh = Mesh {
             levels,
             n_levels: data.levels.len().clamp(1, MAX_LEVELS) as u8,
-            bounds: Sphere::around(data.vertices.iter().map(|v| Vec3::from_array(v.pos))),
+            bounds,
             vertices: v0..v0 + nv,
             indices: i0..i0 + ni,
             ready: false,
@@ -375,10 +451,18 @@ impl Meshes {
         id
     }
 
-    /// A terrain tile: vertices only; its levels' errors. Draws use [`Meshes::terrain_indices`].
+    /// A terrain tile: vertices only, copied; its levels' errors. Draws use
+    /// [`Meshes::terrain_indices`].
     pub fn add_terrain(&mut self, vertices: &[Vertex], errors: [f32; 4]) -> MeshId {
-        let nv = vertices.len() as u32;
-        let v0 = self.vertices.push(vertices);
+        self.add_terrain_shared(Arc::new(vertices.to_vec()), errors)
+    }
+
+    /// A terrain tile whose vertices the arena holds where they are, without a copy (W-74: the
+    /// tile the terrain keeps); its levels' errors.
+    pub fn add_terrain_shared(&mut self, vertices: Arc<dyn Elements<Vertex>>, errors: [f32; 4]) -> MeshId {
+        let bounds = Sphere::around(vertices.elements().iter().map(|v| Vec3::from_array(v.pos)));
+        let nv = vertices.elements().len() as u32;
+        let v0 = self.vertices.push_shared(vertices);
         let mut levels = [MeshLevel::default(); MAX_LEVELS];
         for (k, e) in errors.iter().enumerate() {
             levels[k] = MeshLevel { first_index: 0, index_count: 0, vertex_offset: v0 as i32, error: *e };
@@ -386,7 +470,7 @@ impl Meshes {
         let mesh = Mesh {
             levels,
             n_levels: 4,
-            bounds: Sphere::around(vertices.iter().map(|v| Vec3::from_array(v.pos))),
+            bounds,
             vertices: v0..v0 + nv,
             indices: 0..0,
             ready: false,
@@ -591,6 +675,50 @@ mod tests {
         m.frames_completed(5);
         let d = m.add_unit_box();
         assert_eq!(m.get(d).unwrap().vertices, va, "reused after completion");
+    }
+
+    #[test]
+    fn a_shared_mesh_enters_the_arena_without_a_copy() {
+        let mut m = Meshes::default();
+        m.add_unit_box();
+        let data = Arc::new(unit_box());
+        let bounds = Sphere::around(data.vertices.iter().map(|v| Vec3::from_array(v.pos)));
+        let id = m.add_shared(&data, bounds);
+        let mesh = m.get(id).unwrap().clone();
+        assert_eq!(mesh.bounds, bounds);
+        let verts = m.vertices.get(mesh.vertices.start as usize..mesh.vertices.end as usize).unwrap();
+        let idx = m.indices.get(mesh.indices.start as usize..mesh.indices.end as usize).unwrap();
+        assert_eq!(verts.as_ptr(), data.vertices.as_ptr(), "the arena holds the import's own vertices");
+        assert_eq!(idx.as_ptr(), data.indices.as_ptr(), "and its own indices");
+        assert_eq!(m.vertex_bytes(&mesh.vertices), bytemuck::cast_slice::<Vertex, u8>(&data.vertices));
+        // Uploads read them where they are; a removed mesh lets go of them once its frame completed.
+        assert_eq!(Arc::strong_count(&data), 3);
+        let _ = m.take_uploads(1 << 20);
+        m.remove(id, 7);
+        assert_eq!(Arc::strong_count(&data), 3, "held until its last frame completed");
+        m.frames_completed(7);
+        assert_eq!(Arc::strong_count(&data), 1, "given back");
+    }
+
+    #[test]
+    fn arena_ranges_are_reused_first_fit_and_read_only_within_one_range() {
+        let mut a: Arena<u32> = Arena::default();
+        let r0 = a.push(&[1, 2, 3, 4]);
+        let r1 = a.push(&[5, 6]);
+        let r2 = a.push_shared(Arc::new(vec![7, 8, 9]));
+        assert_eq!((r0, r1, r2, a.len()), (0, 4, 6, 9));
+        assert_eq!(a.get(1..3), Some(&[2, 3][..]), "a part of one range");
+        assert_eq!(a.get(3..5), None, "never across two ranges");
+        assert_eq!(a.get(6..9), Some(&[7, 8, 9][..]));
+        a.release(0..3);
+        assert_eq!(a.get(0..4), Some(&[1, 2, 3, 4][..]), "a range released by another length stays");
+        a.release(0..4);
+        assert_eq!(a.get(0..1), None);
+        assert_eq!(a.push(&[10, 11, 12]), 0, "first fit in the freed range");
+        assert_eq!(a.push(&[13]), 3, "and its rest");
+        assert_eq!(a.push(&[14, 15]), 9, "then the end");
+        assert_eq!(a.len(), 11);
+        assert_eq!(a.push(&[]), 11, "nothing takes no range");
     }
 
     #[test]

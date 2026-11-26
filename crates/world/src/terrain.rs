@@ -243,6 +243,15 @@ pub struct Tile {
     pub errors: [f32; LEVELS],
 }
 
+/// A resident tile's vertices, which the mesh arena holds without a copy (W-74).
+struct TileVertices(Arc<Tile>);
+
+impl crate::mesh::Elements<Vertex> for TileVertices {
+    fn elements(&self) -> &[Vertex] {
+        &self.0.vertices
+    }
+}
+
 impl Tile {
     /// Height inside the tile at tile-local `(x, y)` by bilinear interpolation of the grid.
     pub fn height_at(&self, x: f64, y: f64) -> f32 {
@@ -574,10 +583,12 @@ impl Terrain {
     fn enter(&mut self, tile: Tile, version: u64, world: &mut World, meshes: &mut Meshes, now: f64) -> ObjectId {
         meshes.ensure_terrain_indices();
         let key = tile.key;
-        let mesh = meshes.add_terrain(&tile.vertices, tile.errors);
+        // The arena holds the tile's own vertices, which the terrain keeps: moved, not copied (W-74).
+        let tile = Arc::new(tile);
+        let mesh = meshes.add_terrain_shared(Arc::new(TileVertices(tile.clone())), tile.errors);
         let obj = Object { kind: ObjectKind::Terrain { key }, pose: Pose::at(tile_origin(key)), mesh, material: self.material, tint: u32::MAX, flags: 0, hidden: false };
         let object = world.add(obj, meshes);
-        self.resident.insert(key, Resident { object, mesh, tile: Arc::new(tile), last_demand: now, version });
+        self.resident.insert(key, Resident { object, mesh, tile, last_demand: now, version });
         object
     }
 
@@ -775,6 +786,27 @@ mod tests {
         assert_eq!(t.release_unused(2.5, &mut world, &mut meshes, 7), 0, "demanded at 1.0");
         assert_eq!(t.release_unused(3.5, &mut world, &mut meshes, 7), 3);
         assert_eq!(t.resident(), 0);
+    }
+
+    /// W-74: a tile's vertices enter the mesh arena where the terrain keeps them, not copied, and
+    /// leave it with the tile.
+    #[test]
+    fn a_tile_s_vertices_are_moved_into_the_arena_not_copied() {
+        let field = Field { effects: vec![Effect::preset(Preset::Hill, [1280.0, 1280.0], 200.0, [1280.0, 1280.0])] };
+        let mut world = World::new();
+        let mut meshes = Meshes::default();
+        let mut t = Terrain::new(field, world.ground_material);
+        let key = t.field.tiles()[0];
+        let object = t.insert(build_tile(&t.field, key), &mut world, &mut meshes, 0.0);
+        let tile = t.tile(key).expect("resident").clone();
+        let mesh = meshes.get(world.get(object).expect("object").mesh).expect("mesh").clone();
+        let held = meshes.vertices.get(mesh.vertices.start as usize..mesh.vertices.end as usize).expect("in the arena");
+        assert_eq!(held.as_ptr(), tile.vertices.as_ptr(), "the tile's own vertices");
+        assert_eq!(held.len(), GRID * GRID);
+        assert_eq!(Arc::strong_count(&tile), 3, "the terrain, the arena and this test");
+        assert_eq!(t.release_unused(10.0, &mut world, &mut meshes, 3), 1);
+        meshes.frames_completed(3);
+        assert_eq!(Arc::strong_count(&tile), 1, "both let go");
     }
 
     /// W-69: a changed effect re-tiles only the tiles it reaches (at its old place and its new);

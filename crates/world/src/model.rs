@@ -39,7 +39,10 @@ impl std::error::Error for ImportError {}
 /// One mesh of a model: its levels and the index of its material in [`ModelAsset::materials`].
 #[derive(Clone, Debug)]
 pub struct ModelMesh {
-    pub data: MeshData,
+    /// Shared with every world's arena it enters, which holds it without a copy (W-74).
+    pub data: Arc<MeshData>,
+    /// Its bounds, computed at import so that a landing does not walk its vertices.
+    pub bounds: Sphere,
     pub material: usize,
     /// Its static collider's arcs, made at import (`MeshData::collision_arcs`, the Stage's DW-15).
     pub collision: Option<crate::mesh::CollisionArcs>,
@@ -95,7 +98,8 @@ impl ModelAsset {
             }
             let data = MeshData { vertices, indices: all, levels };
             let collision = data.collision_arcs(crate::mesh::PHYSICS_ERROR_M);
-            meshes.push(ModelMesh { data, material, collision });
+            let bounds = Sphere::around(positions.iter().copied());
+            meshes.push(ModelMesh { data: Arc::new(data), bounds, material, collision });
         }
         let triangles = tris.len() as u32;
         ModelAsset { meshes, materials, bounds: Sphere::around(points.into_iter()), collider: Arc::new(TriBvh::build(tris)), triangles }
@@ -122,7 +126,7 @@ impl ModelAsset {
         if materials.is_empty() {
             materials.push(material(Material::lit([0.8, 0.8, 0.8], 0.6)));
         }
-        Entered { meshes: self.meshes.iter().map(|m| meshes.add(&m.data)).collect(), materials }
+        Entered { meshes: self.meshes.iter().map(|m| meshes.add_shared(&m.data, m.bounds)).collect(), materials }
     }
 
     /// One instance under `pose`: an object per mesh, on what [`ModelAsset::enter`] put in.

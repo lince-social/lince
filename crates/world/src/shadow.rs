@@ -45,6 +45,9 @@ pub struct ShadowPlan {
     pub receiver: ShadowGpu,
     /// For `cull(.., Purpose::Shadow, ..)`.
     pub list: ListView,
+    /// Half the side of a directional light's map, units (0 for a perspective map): how far its
+    /// region's centre may move before the map no longer covers the view.
+    pub radius: f32,
 }
 
 enum LightCam {
@@ -127,6 +130,18 @@ fn plan_one(index: usize, layer: u32, size: u32, light: &Light, cam: &Camera, se
         view: ShadowViewGpu { cell, flags: 0, off, _pad: 0.0, rel_to_clip: p },
         receiver: ShadowGpu { rel_to_clip: translate_then(&p, cam.pos - origin), texel: 1.0 / size as f32, bias, normal_offset: 1.5 * texel_world, layer },
         list: ListView { frustum, origin, detail },
+        radius: match &lc {
+            LightCam::Ortho(o) => o.half[0],
+            LightCam::Persp(_) => 0.0,
+        },
+    }
+}
+
+impl ShadowPlan {
+    /// What the opaque pass reads for a camera at `cam_pos`: a map drawn for an earlier frame (the
+    /// camera has moved since) is still looked up where it was drawn.
+    pub fn receiver_at(&self, cam_pos: DVec3) -> ShadowGpu {
+        ShadowGpu { rel_to_clip: translate_then(&self.view.rel_to_clip, cam_pos - self.list.origin), ..self.receiver }
     }
 }
 
@@ -171,6 +186,27 @@ mod tests {
                 // The point is inside the map.
                 assert!(a[3] > 0.0 && (a[0] / a[3]).abs() < 1.0 && (a[1] / a[3]).abs() < 1.0, "{a:?}");
             }
+        }
+    }
+
+    /// A map drawn for one camera, read by a camera that moved on: the receiver for the new camera
+    /// maps a world point to the same place in the map as the old receiver did from the old camera.
+    #[test]
+    fn an_older_map_is_read_where_it_was_drawn() {
+        let mut w = World::new();
+        let mut sun = Light::directional(Vec3::new(0.3, 0.2, -1.0), [1.0; 3], 2000.0);
+        sun.shadow = Some(1024);
+        w.set_light(0, Some(sun));
+        let cam = Camera::from_yaw_pitch(DVec3::new(5_000.0, -3_000.0, 300.0), 0.3, -0.3, 1.0, 0.5, 1.6);
+        let p = &plan(&w, &cam, &ShadowSettings::default())[0];
+        assert_eq!(p.receiver_at(cam.pos), p.receiver);
+        let moved = DVec3::new(5_140.0, -2_910.0, 260.0);
+        let q = DVec3::new(5_050.0, -2_950.0, 20.0);
+        let (a, b) = ((q - cam.pos).as_vec3(), (q - moved).as_vec3());
+        let old = mat4_mul_vec4(&p.receiver.rel_to_clip, [a.x, a.y, a.z, 1.0]);
+        let new = mat4_mul_vec4(&p.receiver_at(moved).rel_to_clip, [b.x, b.y, b.z, 1.0]);
+        for k in 0..4 {
+            assert!((old[k] - new[k]).abs() < 1e-3 * old[k].abs().max(1.0), "{old:?} vs {new:?}");
         }
     }
 

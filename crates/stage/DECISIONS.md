@@ -2821,3 +2821,74 @@ unbuildable as written. Each has an entry above that says what the code does ins
 10. **One multi-draw for a whole list meets a driver threshold (D-46).** Any list of 100
     commands or more is affected, not only Summary items.
 11. **A damage history of four frames is too short for a window host (D-49).**
+
+## Round 4: the 3D workstream (`world`, from 26 November): package F on the Stage
+
+The 3D workstream owns `src/stage/spatial.rs`, `src/gpu/world.rs` and the world's shaders
+(`crates/world/shaders`); its decisions are `DW-n`. The World crate's own are `W-n` in
+`crates/world/DECISIONS.md`.
+
+- **DW-1 — The splats' `over` pass: a worker for the cut and the sort, one order buffer per view
+  and cloud, uploads inside the world's allowance** (C9.2–C9.4, `04d` §2.1).
+  - **Worker.** One thread (`splats`) for every view; one job in flight per (view, cloud). A job
+    carries the cloud (`Arc`), its pose, `CutParams` for the frame's tier and a snapshot of each
+    chunk's GPU slot; its result wakes the Stage (`Spatial::has_mail`, `on_splat_results` in the
+    turn's mail). A job starts when the World's `SortTrigger` says so (2°, 5 % of the cut's median
+    depth), when the last cut asked for chunks that have since landed, or at rest when the last
+    cut was made for a worse tier than the rest tier. A result is taken only if every chunk of its
+    cut still has the slot it was sorted with; otherwise the trigger is invalidated and the next
+    frame cuts again.
+  - **Governor.** `predict(tier)` adds U11 to DR-14's terms: 8 ns per splat (125,000 per ms) and
+    0.4 ns per fragment (2.5 G/s), the latest cut's fragments at tier 0's resolution times
+    `(s · over_scale)²`. One cut gives every tier's counts (W-45), so the tier is chosen before
+    the frame is recorded.
+  - **The tier's budget on an older order** (gap): when the chosen tier's budget is smaller than
+    the order in the buffer (cut for another tier), the nearest `budget` keys are drawn
+    (`first_instance = n − count`): the far splats go first. The next cut is made for the tier.
+  - **When `over` is drawn:** the camera, the tier or any cloud's result changed since what `over`
+    shows. Its pass clears to transparent, draws each cloud far to near by its frame's distance
+    (an exact merge of several clouds' orders is not built: gap), and leaves `over` readable;
+    OverBlit draws it after the faces (compose's output pass) with its sub-rectangle's corner.
+    With no splat to draw, OverBlit draws nothing.
+  - **Uploads.** One allowance of 4 MiB per view and frame (`WORLD_UPLOAD_BYTES`, already in
+    compose's staging check): the view's new orders first (what the frame draws; ≤ 1 MiB each),
+    then mesh data, then splat chunks (the residency's plan, root first), then colour.
+    View-dependent colour is requested for the cut's chunks at tier 0 and at rest (W-41) and drawn
+    there (`splat_view_flags::SH`). Evicted chunks take their colour with them
+    (`Residency::forget`).
+  - **Only submitted frames count.** An `over` drawn, an order copied or chunks planned by a frame
+    count once a later turn sees that frame submitted (`self.serial`); a frame that failed has
+    them taken back, so the next frame draws, copies or plans them again.
+  - **Bounds (the 24 November hang).** Every instance count comes from an order clamped to its
+    buffer (`ORDER_CAPACITY` = 265,536 keys: tier 0's 200,000 and a chunk over it); `first +
+    count ≤ capacity` is checked with checked arithmetic before `vkCmdDraw(4, count, 0, first)`,
+    and a draw that fails it is skipped. The chunk table has every slot a key can name (65,536
+    rows), is zeroed once, and a key past its chunk's count draws nothing (the shader's guard);
+    the SPIR-V's bounds policy clamps every buffer read.
+  - Arenas: splats `min(file records, 40 MiB)` (`04d` §2.3), colour `min(file records, 16 MiB)`; a
+    chunk stays resident 120 frames after it was last drawn.
+
+- **DW-2 — Shadow maps on the Stage: redrawn when they no longer serve the view's plans, one a
+  frame while the camera moves, a lagging map read where it was drawn** (C9.2 SHADOW(i), World
+  W-13).
+  - **Plans** come from `lince_world::shadow::plan` for the view's camera each frame (the first two
+    shadowed lights; the sun's map is fitted to a sphere around the view up to 4,000 units).
+  - **A map serves a plan** while it was drawn for the same view and light, the world's caster and
+    light serials are unchanged, and its region moved by at most a quarter of its radius
+    (directional) or not at all (spot and point). The hysteresis is a gap the design leaves: W-13's
+    fit follows the camera, and redrawing the sun's map whenever it moves a texel would cost a map
+    every frame of flight; a quarter of the radius is about 770 units for H2's camera (a turn of
+    about 22°), beyond which the map's far edge leaves the view's slice.
+  - **When:** while the camera moves at most one stale map a frame (C9.2), in turn; at rest every
+    stale map. A map drawn in a frame marks the opaque layer stale. A stale map not redrawn is still
+    read, at the camera of this frame (`ShadowPlan::receiver_at`: the light's projection composed
+    with the exact camera-to-light translation, in double precision).
+  - **Tiers:** taps 4, 1, 1, 1, 0 (C9.3); tier 4 draws no map and samples none. The prediction
+    adds each drawn map's caster triangles (U10) and 0.1 ns per texel (an estimate, four times U9's
+    colour rate; kappa corrects it) after the tier is chosen (gap: not part of `choose`).
+  - **Recording:** before the opaque pass, both layers cleared once to "lit everywhere"; each map
+    depth-only into its layer (a 2D view per layer), its caster list as indexed indirect runs of
+    the device's limit, every command checked against the world's buffers first (DR-22).
+  - Two spatial views of one world share its two maps and redraw them for their own plans (gap:
+    maps per view are not built). A map drawn by a frame that failed holds nothing (`self.serial`).
+  - `LINCE_STAGE_SHADOWS=off` draws none (before-and-after runs).

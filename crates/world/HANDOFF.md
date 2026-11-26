@@ -28,17 +28,34 @@ state of package F is also recorded in `crates/stage/HANDOFF.md` (render's secti
 | World model: objects, materials, lights, tables with dirty ranges, serials, the view block | `world.rs` | built, tested (W-11, W-14, W-20…W-23) |
 | Mesh arena, detail chains (half-edge collapse), glTF/GLB import, BVHs | `mesh.rs`, `simplify.rs`, `model.rs`, `bvh.rs` | built, tested (W-50…W-52) |
 | The world list: cull, detail per tier, triangles per tier, indexed indirect draws | `cull.rs` | built, tested, measured (W-24…W-26) |
-| Shadow plans: light cameras, receiver matrices, caster lists | `shadow.rs` | built, tested (W-13); **not yet drawn by the Stage** |
+| Shadow plans: light cameras, receiver matrices, caster lists, a map read where it was drawn | `shadow.rs` | built, tested (W-13, W-65); drawn by the Stage (DW-2), measured |
 | Terrain: effects, tiles by demand, stitched levels, ground holes | `terrain.rs` | built, tested (W-30…W-34) |
-| Splats: PLY and `.gcloud` import, octree with merged levels, 16-byte quantised splats, cut for a budget, radix sort, residency, flat height order | `splat/*` | built, tested, measured (W-40…W-49); **not yet drawn by the Stage** |
+| Splats: PLY and `.gcloud` import, octree with merged levels, 16-byte quantised splats, cut for a budget, radix sort, residency, flat height order | `splat/*`, `shaders/splat.wgsl` | built, tested, measured (W-40…W-49, W-63, W-64); drawn by the Stage in the `over` pass (DW-1), measured |
 | Camera collision: slide, push-out, clear spot, picking rays | `collide.rs` | built, tested (W-53); not yet used by the Stage's camera |
 | The H2 fixture and its 60 s fly-through | `fixture.rs` | built, tested (W-60…W-62) |
 
-On the Stage (render's round 3, now the 3D workstream's): the opaque pass and the ground into the
-world layer, WorldBlit, faces in 3D through the spatial ubershader, the spatial governor, the
-GPU-aware latch, static colliders sent to Dynamics. H2 at 60 Hz: **99.5 % on time** (three runs of
-the 60 s path, headless 1920×1080, the full scene **without splats or shadows**, GPU p50 3.69 ms,
-p99 9.27 ms; `crates/stage/HANDOFF.md`).
+On the Stage (render's round 3, the 3D workstream's from 26 November): the opaque pass and the
+ground into the world layer, WorldBlit, faces in 3D through the spatial ubershader, the spatial
+governor, the GPU-aware latch, static colliders sent to Dynamics; from this round the splats'
+`over` pass with OverBlit (DW-1) and the shadow maps (DW-2). H2 before splats and shadows: 99.5 %
+on time, GPU p50 3.69 ms, p99 9.27 ms (25 November).
+
+**H2 with splats and shadows** (26 November 06:31–06:40, **quiet**, load 4.7, headless 1920×1080 at
+60 Hz, the design's whole scene with the 1.5 M-splat grove, three runs of the 58 s path each,
+interleaved, measured runs in the CPU-weight-1000 scope, hang watcher armed: no hang; binary
+`target/next-world/bins/stage-proof`, its tree beside it; results in
+`target/next-world/measure/h2-splats-1126/`):
+
+| H2 at 60 Hz | On time | Late (longest run) | GPU p50 / p95 / p99 / max ms | Stage CPU p50 ms |
+| --- | --- | --- | --- | --- |
+| splats, no shadows | 99.80 % [99.77–99.83] | 3 [3–4] (1) | 5.78 / 7.74 / 9.99 / 14.0 | 0.45 |
+| splats and shadows | 99.86 % [99.71–99.94] | 2 [1–5] (2, once in one run) | 5.61 / 7.91 / 10.23 / 13.3 | 0.46 |
+
+Tiers chosen (splats and shadows, run 1): 4 %, 8 %, 47 %, 31 %, 10 % of frames at tiers 0–4. The splat worker took 2.4–2.7 %
+of a core; the late frames are the GPU's (a governor underestimate on a spike, 12–15.6 ms). While
+the residency fills (the first second of the path, during the warm-up) the only late frame is the
+first frame. A still view of the grove (lavapipe) held all the chunks its cut asked for after 10
+frames of uploads (23.8 MB, 184,511 splats in 50 chunks at tier 0).
 
 ## Figures (24 November, `world-bench`, `fast` profile, one thread)
 
@@ -91,11 +108,11 @@ each). H2 on the Stage: `crates/stage/scripts/measure.sh <out dir> "h2full"` wit
 
 ## Next steps, in order (the 3D workstream's queue, 26 November)
 
-1. The splat pass on screen in H2: the cut and sort on a worker, residency and the splat arena,
-   the `over` pass at `s · over_scale` with the world depth test, OverBlit after the faces, the
-   governor's splat terms (U11); H2 with splats measured at 60 Hz.
-2. Shadows from `shadow.rs`: depth-only passes per stale map (at most one per frame while the
-   camera moves), receivers in the view block; H2 with shadows measured.
+1. Done this round: the splat pass on screen in H2 (DW-1) and shadows (DW-2), measured above.
+2. The governor's tail in H2: the late frames are spikes the prediction missed (12–15.6 ms GPU at
+   tiers 0–1); the shadow map's cost is added after the tier is chosen (DW-2), and the splat
+   fragments of a close cloud are underestimated by the per-chunk cap. Fold the map into `choose`,
+   calibrate U11 on this GPU, then remeasure the two-in-a-row case.
 3. The flat splat layer (C9.5): a cached top-down image per (cloud, flat view), refreshed in tiles.
 4. Camera input with collision: fly keys and pointer look integrated at compose, swept against
    `Colliders` (`05g` §15).

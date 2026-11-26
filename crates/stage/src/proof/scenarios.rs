@@ -1589,10 +1589,11 @@ pub fn run(name: &str, opts: &Options) -> Result<Value, String> {
 }
 
 /// `h2`: the H2 workload (`04d` §2, P4): the World workstream's H2 scene in a spatial view on
-/// the reference output E, its 30 slabs as faces, the scripted 60 s fly-through looping. The
-/// splat cloud is not drawn yet (its `over` pass is a later step), so the cloud is built small.
-/// Reports the frames of the measured window, the governor's tiers and the longest run of late
-/// frames (the gate: ≥ 97 % on time, never two late frames in a row).
+/// the reference output E, its 30 slabs as faces, the scripted 60 s fly-through looping, the
+/// design's cloud of 1.5 million splats in the `over` pass (`LINCE_STAGE_SPLATS=off` leaves it
+/// out, for before-and-after runs). Reports the frames of the measured window, the governor's
+/// tiers and the longest run of late frames (the gate: ≥ 97 % on time, never two late frames in
+/// a row).
 pub fn h2(opts: &Options) -> Result<Value, String> {
     use crate::proof::device::spawn_headless;
     let hz = opts.headless_hz.unwrap_or(if opts.unpaced { 1000.0 } else { 60.0 });
@@ -1601,7 +1602,7 @@ pub fn h2(opts: &Options) -> Result<Value, String> {
     out.period_ns = period;
     let (stage_ends, content, _dynamics) = lince_wire::channels().map_err(|e| e.to_string())?;
     std::mem::forget(content);
-    let scene_opts = if opts.small_scene { lince_world::fixture::H2Options::small() } else { lince_world::fixture::H2Options { splats: 40_000, ..Default::default() } };
+    let scene_opts = if opts.small_scene { lince_world::fixture::H2Options::small() } else { lince_world::fixture::H2Options::default() };
     let (path_at, path_start) = (opts.path_at, opts.path_start);
     let t_build = std::time::Instant::now();
     let (mut stage, _grants, built) = spawn_headless(vec![out], crate::stage::StageConfig { unpaced: opts.unpaced, ..Default::default() }, stage_ends, move |s| {

@@ -474,3 +474,67 @@ through `bash crates/stage/scripts/lavapipe.sh proof|test …` (under `tools/run
 - A capture view draws Live text with no exact context (`stage/capture.rs` sets NONE): curves.
 - The `program` scenario's debug binary on lavapipe stops at bring-up ("content did not arrive":
   Content is too slow in debug there); use release binaries on lavapipe.
+
+## The 3D workstream (`world`, from 26 November)
+
+**Paths:** `src/stage/spatial.rs`, `src/gpu/world.rs`, `tests/world_gpu.rs`, and the world's shaders
+(`crates/world/shaders`). The rest of the Stage's GPU code is render's; edits there are exact and
+agreed through main (`07` §2). Decisions DW-1… in [`DECISIONS.md`](DECISIONS.md); the World crate's
+own state and its next steps are in `crates/world/HANDOFF.md`.
+
+**Made in render's and shared files, with the coordinator's approval (26 November):**
+`gpu/frame.rs` `WorldRecorder` and `FrameEncoder::world_recorder` (what the world passes record
+with, outside any pass); `stage/compose.rs` OverBlit after the faces in the spatial branch;
+`stage/mod.rs` `has_mail` and `on_mail` hear the splat worker; `proof/h2.rs` gives the Stage the
+fixture's cloud (`add_splats`); `proof/scenarios.rs` `h2` builds the design's 1.5 M-splat cloud.
+
+### What is built
+
+| Area | Where | State |
+| --- | --- | --- |
+| Splats in the `over` pass: the cut and sort on a `splats` worker (one job per view and cloud, results wake the Stage), residency and the splat arena, colour at tier 0 and at rest, one order buffer per view and cloud, the pass at `s · over_scale` testing the layer's depth, OverBlit after the faces, the governor's U11 terms | `stage/spatial.rs`, `gpu/world.rs`, `world/shaders/splat.wgsl` | built; `world_gpu` (a splat in the open, one behind a box) and `spatial_gpu` pass on lavapipe with GPU-assisted validation; H2 with the 1.5 M cloud on lavapipe (still and flying) clean; measured below; DW-1 |
+| Shadow maps: plans per frame, a map redrawn when it no longer serves its plan (one a frame in motion), a lagging map read where it was drawn, taps by tier | `stage/spatial.rs`, `gpu/world.rs` | built; lavapipe as above; measured below; DW-2 |
+
+### Building, testing, measuring
+
+As render's section, in `target/next-world` with `world` as the workstream:
+`test -p lince-stage --lib --test spatial_null`, `test -p lince-world`, `clippy -p lince-stage -p
+lince-world --all-targets`; the GPU tests (`--test world_gpu --test spatial_gpu --no-run`, then
+`crates/stage/scripts/lavapipe.sh test <binary>` under `tools/run-guarded.sh world`).
+`LINCE_STAGE_SPLATS=off` and `LINCE_STAGE_SHADOWS=off` leave splats or shadows out;
+`LINCE_STAGE_SPLAT_LOG=1` reports each splat result and the residency's fill on standard error.
+H2 under the lock: `bash crates/world/scripts/measure-h2.sh <out dir> "<name>:<environment>" …`
+(BIN defaults to `target/next-world/bins/stage-proof`, kept with its tree); summarised by
+`python3 crates/stage/scripts/summarize.py <out dir>`.
+
+### Figures
+
+**H2 with splats and shadows** (26 November 06:31–06:40, **quiet**, load 4.7, headless 1920×1080 at
+60 Hz, three runs of the 58 s path each, interleaved, measured runs in the CPU-weight-1000 scope,
+the kernel-log hang watcher armed: no hang; `target/next-world/bins/stage-proof` with its tree;
+results in `target/next-world/measure/h2-splats-1126/`):
+
+| H2 at 60 Hz | On time | Late (longest run) | GPU p50 / p95 / p99 / max ms | Stage CPU p50 ms |
+| --- | --- | --- | --- | --- |
+| before (25 November, no splats, no shadows) | 99.5 % | 8 (1) | 3.69 / — / 9.27 / — | 0.41 |
+| splats, no shadows | 99.80 % [99.77–99.83] | 3 [3–4] (1) | 5.78 / 7.74 / 9.99 / 14.0 | 0.45 |
+| splats and shadows | 99.86 % [99.71–99.94] | 2 [1–5] (2, once in one run) | 5.61 / 7.91 / 10.23 / 13.3 | 0.46 |
+
+The late frames are the GPU's: spikes of 12–15.6 ms the governor did not predict (tiers 0–1). The
+splat worker took 2.4–2.7 % of a core. Back to back (1 kHz output) the governor stays at tier 4:
+world passes 2.04 ms, output pass 1.0 ms. While the cloud's residency fills (the path's first
+second) only the first frame is late; a still view of the grove fills in 10 frames of uploads.
+
+### Next steps, in order
+
+1. The flat splat layer (DW-3): built next with the coordinator's approval of compose's two hooks and
+   the `flat-splats` scenario.
+2. The governor's tail in H2 (two late in a row once): fold the shadow maps into `choose`, calibrate
+   U11 on this GPU.
+3. Camera input with collision, picking in 3D, the remaining World items (`crates/world/HANDOFF.md`).
+
+### Known issues
+
+- Two spatial views of one world share its two shadow maps (DW-2).
+- Several clouds in one view are drawn far to near by cloud, not merged per splat (DW-1).
+- A flat view's refresh frames are full-damage frames (DW-3, once built).

@@ -1822,6 +1822,10 @@ impl<H: Host> Stage<H> {
                         enc.blit(tex, vf.target, [s, s]);
                     }
                     enc.draw_prims_spatial(staged[k].1, staged[k].2);
+                    // OverBlit: the splats' `over` layer, premultiplied over the faces (C9.2).
+                    if let Some((tex, uv)) = super::spatial::over_blit(spatial, vf.id) {
+                        enc.blit(tex, vf.target, uv);
+                    }
                 } else {
                     // An overlay draws no background: it composes over the view below, inside the
                     // same scissor (DR-16). Nor is it drawn under an opaque window (DR-40).

@@ -223,6 +223,19 @@ impl Residency {
         }
     }
 
+    /// Drops `chunk` now (its splats left the GPU, so its colour goes too): its slot and range are
+    /// reusable once frame `frame` has completed. Not the pinned root.
+    pub fn forget(&mut self, chunk: u32, frame: u64) {
+        if chunk == self.pinned {
+            return;
+        }
+        if let Some(e) = self.resident.remove(&chunk) {
+            self.evicted.push(chunk);
+            self.retiring.push((e.last_used.max(frame), e.slot, e.records));
+        }
+        self.wanted.retain(|&c| c != chunk);
+    }
+
     /// Frames up to `serial` have completed: evicted chunks' slots and ranges are reusable.
     pub fn frames_completed(&mut self, serial: u64) {
         let mut done = Vec::new();
@@ -288,5 +301,27 @@ mod tests {
         let _ = r.plan(&cloud, usize::MAX, 200, 2);
         assert!(r.is_resident(root), "the root is never evicted");
         assert!(r.resident_count() >= 1 && evicted_before >= 1);
+    }
+
+    #[test]
+    fn a_forgotten_chunk_frees_its_slot_after_its_frame() {
+        let cloud = SplatCloud::from_bytes(&build(random_cloud(20_000, 9), &BuildOptions { leaf_max: 512, max_depth: 21 })).unwrap();
+        let root = cloud.root();
+        let kids: Vec<u32> = cloud.chunk(root).children().collect();
+        let mut r = Residency::new(&cloud, u32::MAX / 2, 3);
+        r.request(&kids);
+        let ups = r.plan(&cloud, usize::MAX, 1, 2);
+        let first = ups.iter().find(|u| u.chunk != root).expect("a child").chunk;
+        let slot = r.slot(first).unwrap();
+        r.forget(first, 5);
+        assert!(!r.is_resident(first));
+        assert_eq!(r.take_evicted(), vec![first]);
+        r.frames_completed(4);
+        assert!(!r.free_slots.contains(&slot), "frame 5 may still read it");
+        r.frames_completed(5);
+        assert!(r.free_slots.contains(&slot));
+        // The root is never forgotten.
+        r.forget(root, 6);
+        assert!(r.is_resident(root));
     }
 }

@@ -156,7 +156,13 @@ fn hidden() -> Projected {
 
 // Shared by both entry points: `flat` selects the orthographic Jacobian.
 fn splat_vertex(vi: u32, ii: u32, flat: bool) -> Projected {
-    let d = decode(order[ii]);
+    let key = order[ii];
+    // A key past its chunk's splats (a slot not written, or reused since the order was made)
+    // draws nothing: unwritten rows are zero.
+    if (key & 0xFFFFu) >= chunks[key >> 16u].count {
+        return hidden();
+    }
+    let d = decode(key);
     if d.colour.a < sv.alpha_min {
         return hidden();
     }

@@ -922,7 +922,7 @@ impl<H: Host> Stage<H> {
     // ── the loop ────────────────────────────────────────────────────────────────────────────
 
     fn has_mail(&self) -> bool {
-        !self.links.txn_rx.is_empty() || !self.links.dyn_evt.is_empty() || !self.links.raster_rx.is_empty() || !self.links.ctl_rx.is_empty() || self.surfaces.has_mail()
+        !self.links.txn_rx.is_empty() || !self.links.dyn_evt.is_empty() || !self.links.raster_rx.is_empty() || !self.links.ctl_rx.is_empty() || self.surfaces.has_mail() || self.spatial.has_mail()
     }
 
     /// Runs until `StageCtl::Stop`, with no protocol front end: surface events go to the shared
@@ -1638,6 +1638,7 @@ impl<H: Host> Stage<H> {
             any = true;
         }
         any |= self.on_uploads();
+        any |= self.on_splat_results();
         while let Some(done) = self.links.raster_rx.recv() {
             // The chunks that use these glyphs are damaged (C6.5 "on batch done").
             for &row in &done.rows {

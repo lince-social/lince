@@ -303,3 +303,20 @@ no other compile during the runs. Median of the three runs' medians, spread in b
 
 Earlier, before the sort and the simplifier were reworked (11:41–11:43, same conditions): cut + sort
 2.19–2.28 ms median; model import 7.1–7.4 s for 120 k triangles.
+
+## Round 2 (26 November): the 3D workstream
+
+The Stage-side decisions of this round are `DW-n` in `crates/stage/DECISIONS.md` (the splats'
+`over` pass, shadow maps, the flat splat layer, resized layers).
+
+- **W-63 — A key past its chunk's splats draws nothing** (gap). The splat shaders hide a key whose
+  index is not below its chunk row's count; the Stage zeroes the chunk table once, so a slot never
+  written, or reused since an order was made, cannot read another chunk's records.
+- **W-64 — `Residency::forget`** (gap). A chunk's colour goes when its splats are evicted, and a
+  frame that failed after planning gives its chunks back; both drop one chunk at once, its slot and
+  records reusable once the frame given has completed (as eviction).
+- **W-65 — A shadow map is read where it was drawn** (reading of C9.2's "at most one stale map per
+  frame"). `ShadowPlan::receiver_at(camera)` composes the map's own projection with the exact
+  camera-to-light translation for a later camera, so a map the Stage did not redraw this frame stays
+  registered with the world; `ShadowPlan::radius` (half a directional map's side) lets the Stage
+  keep a map while its region has moved less than a quarter of it (DW-2).

@@ -1,20 +1,23 @@
 //! The 3D world on the Stage's one device (design: `04c` C9.1–C9.2; the World workstream's
 //! `lince_world::shaders` describes every pass, DECISIONS.md W-01): the world pipelines, made by
 //! Prep with the others (G6); the world's buffers and its descriptor set; one world layer per
-//! spatial view (colour, depth and `over`).
+//! spatial view (colour, depth and `over`); a splat cloud's arena, chunk table and colour stream,
+//! and per view and cloud the order the worker sorted.
 //!
-//! What a spatial frame records, in order (C9.2): the staged copies of the world's tables and
-//! mesh uploads (G3); the opaque pass into the layer's colour and depth at scale `s`, the ground
-//! after it; then, in the output pass, WorldBlit, the faces through the spatial ubershader (each
-//! fragment tested against the layer's depth), OverBlit. Only a stale layer is redrawn: typing on
-//! a face in a still 3D view records no world pass.
+//! What a spatial frame records, in order (C9.2): the staged copies of the world's tables, mesh
+//! uploads and splat chunks (G3); the opaque pass into the layer's colour and depth at scale `s`,
+//! the ground after it; the `over` pass of the splats into `over` at `s · over_scale`, each
+//! fragment tested against the layer's depth; then, in the output pass, WorldBlit, the faces
+//! through the spatial ubershader (each fragment tested against the layer's depth), OverBlit. Only
+//! a stale layer is redrawn: typing on a face in a still 3D view records no world pass.
 
 use super::device::DeviceShared;
+use super::frame::WorldRecorder;
 use super::memory::{Buffer, MemoryKind};
 use super::{Gpu, GpuError, GpuResult, VkCtx};
 use ash::vk;
-use lince_world::gpu::{ObjectGpu, MaterialGpu, Vertex, WorldViewGpu, HOLE_WORDS, MAX_WORLD_TEXTURES, MAX_SHADOWS};
-use lince_world::shaders::{BindingKind, Blend, Compare, Cull, PassDesc, Topology};
+use lince_world::gpu::{DrawIndexed, HOLE_WORDS, MAX_SHADOWS, MAX_WORLD_TEXTURES, MaterialGpu, ObjectGpu, ShadowViewGpu, SplatChunkGpu, SplatViewGpu, Vertex, WorldViewGpu};
+use lince_world::shaders::{Binding, BindingKind, Blend, Compare, Cull, PassDesc, Topology};
 use std::sync::Arc;
 
 /// Formats of the world layer (`lince_world::shaders::formats`).
@@ -22,11 +25,17 @@ pub const LAYER_COLOUR: vk::Format = vk::Format::R8G8B8A8_SRGB;
 /// The same image read raw by WorldBlit: the scene blends in encoded space.
 pub const LAYER_COLOUR_RAW: vk::Format = vk::Format::R8G8B8A8_UNORM;
 pub const LAYER_DEPTH: vk::Format = vk::Format::D32_SFLOAT;
+/// `over`: premultiplied and display-referred, as splats were trained to blend (World W-44).
+pub const OVER_FORMAT: vk::Format = vk::Format::R8G8B8A8_UNORM;
 /// Side of a shadow map.
 pub const SHADOW_SIZE: u32 = 1024;
 /// Sky behind the world: premultiplied, encoded (the layer's sRGB attachment encodes the clear
 /// value, so this is given in linear light).
 pub const SKY: [f32; 4] = [0.010, 0.012, 0.018, 1.0];
+/// The largest `over_scale` of the tiers (C9.3): `over` is allocated at this share of the view.
+pub const OVER_ALLOC: f32 = 0.5;
+/// Rows of a cloud's chunk table: every slot a residency can hand out (an order key's high half).
+pub const CHUNK_SLOTS: u64 = 1 << 16;
 
 /// SPIR-V of the world passes the Stage records today.
 #[derive(Clone, Debug)]
@@ -35,29 +44,43 @@ pub struct WorldShaders {
     pub opaque_fs: Vec<u32>,
     pub ground_vs: Vec<u32>,
     pub ground_fs: Vec<u32>,
+    pub splat_vs: Vec<u32>,
+    pub splat_fs: Vec<u32>,
+    pub shadow_vs: Vec<u32>,
 }
 
 /// Translates the World workstream's WGSL with the Stage's naga and options. On the Prep thread.
 pub fn translate_world() -> GpuResult<WorldShaders> {
     use super::shaders::{check, to_spirv};
     let world = check(lince_world::shaders::WORLD_WGSL, "world.wgsl")?;
-    let o = lince_world::shaders::OPAQUE;
-    let g = lince_world::shaders::GROUND;
+    let splat = check(lince_world::shaders::SPLAT_WGSL, "splat.wgsl")?;
+    let shadow = check(lince_world::shaders::SHADOW_WGSL, "shadow.wgsl")?;
+    let (o, g, s) = (lince_world::shaders::OPAQUE, lince_world::shaders::GROUND, lince_world::shaders::SPLATS);
     Ok(WorldShaders {
         opaque_vs: to_spirv(&world, naga::ShaderStage::Vertex, o.vertex)?,
         opaque_fs: to_spirv(&world, naga::ShaderStage::Fragment, o.fragment.unwrap_or("fs_main"))?,
         ground_vs: to_spirv(&world, naga::ShaderStage::Vertex, g.vertex)?,
         ground_fs: to_spirv(&world, naga::ShaderStage::Fragment, g.fragment.unwrap_or("fs_ground"))?,
+        splat_vs: to_spirv(&splat, naga::ShaderStage::Vertex, s.vertex)?,
+        splat_fs: to_spirv(&splat, naga::ShaderStage::Fragment, s.fragment.unwrap_or("fs_splat"))?,
+        shadow_vs: to_spirv(&shadow, naga::ShaderStage::Vertex, lince_world::shaders::SHADOW.vertex)?,
     })
 }
 
-/// The world pipelines and the layout of their one descriptor set (`WORLD_SET`).
+/// The world pipelines and the layouts of their descriptor sets: `WORLD_SET` for the opaque pass
+/// and the ground, the splat pass's and the shadow pass's own.
 pub struct WorldPipelines {
     shared: Arc<DeviceShared>,
     pub(crate) set_layout: vk::DescriptorSetLayout,
     pub(crate) layout: vk::PipelineLayout,
     pub(crate) opaque: vk::Pipeline,
     pub(crate) ground: vk::Pipeline,
+    pub(crate) splat_set_layout: vk::DescriptorSetLayout,
+    pub(crate) splat_layout: vk::PipelineLayout,
+    pub(crate) splats: vk::Pipeline,
+    pub(crate) shadow_set_layout: vk::DescriptorSetLayout,
+    pub(crate) shadow_layout: vk::PipelineLayout,
+    pub(crate) shadow: vk::Pipeline,
 }
 
 impl std::fmt::Debug for WorldPipelines {
@@ -76,42 +99,69 @@ fn descriptor_type(kind: BindingKind) -> vk::DescriptorType {
     }
 }
 
+/// A set layout and its pipeline layout from a World binding list.
+fn layouts(dev: &ash::Device, list: &[Binding], what: &'static str) -> GpuResult<(vk::DescriptorSetLayout, vk::PipelineLayout)> {
+    let bindings: Vec<vk::DescriptorSetLayoutBinding> = list
+        .iter()
+        .map(|b| {
+            let mut stages = vk::ShaderStageFlags::empty();
+            if b.vertex {
+                stages |= vk::ShaderStageFlags::VERTEX;
+            }
+            if b.fragment {
+                stages |= vk::ShaderStageFlags::FRAGMENT;
+            }
+            let count = if b.kind == BindingKind::TextureArray { MAX_WORLD_TEXTURES } else { 1 };
+            vk::DescriptorSetLayoutBinding::default().binding(b.binding).descriptor_type(descriptor_type(b.kind)).descriptor_count(count).stage_flags(stages)
+        })
+        .collect();
+    let info = vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings);
+    // SAFETY: valid create info; destroyed by the owner's Drop.
+    let set_layout = unsafe { dev.create_descriptor_set_layout(&info, None) }.ctx(what)?;
+    let set_layouts = [set_layout];
+    let li = vk::PipelineLayoutCreateInfo::default().set_layouts(&set_layouts);
+    // SAFETY: valid create info; destroyed by the owner's Drop (the set layout above on failure).
+    match unsafe { dev.create_pipeline_layout(&li, None) } {
+        Ok(l) => Ok((set_layout, l)),
+        Err(e) => {
+            // SAFETY: unused.
+            unsafe { dev.destroy_descriptor_set_layout(set_layout, None) };
+            Err(GpuError::Vk(e, what))
+        }
+    }
+}
+
 impl WorldPipelines {
-    /// Creates the set layout and the opaque and ground pipelines. On the Prep thread.
+    /// Creates the set layouts and the opaque, ground, splat and shadow pipelines. On the Prep
+    /// thread.
     pub fn create(gpu: &Gpu, shaders: &WorldShaders, cache: vk::PipelineCache) -> GpuResult<WorldPipelines> {
         let shared = gpu.shared.clone();
         let dev = &shared.device;
-        let bindings: Vec<vk::DescriptorSetLayoutBinding> = lince_world::shaders::WORLD_SET
-            .iter()
-            .map(|b| {
-                let mut stages = vk::ShaderStageFlags::empty();
-                if b.vertex {
-                    stages |= vk::ShaderStageFlags::VERTEX;
-                }
-                if b.fragment {
-                    stages |= vk::ShaderStageFlags::FRAGMENT;
-                }
-                let count = if b.kind == BindingKind::TextureArray { MAX_WORLD_TEXTURES } else { 1 };
-                vk::DescriptorSetLayoutBinding::default().binding(b.binding).descriptor_type(descriptor_type(b.kind)).descriptor_count(count).stage_flags(stages)
-            })
-            .collect();
-        let info = vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings);
-        // SAFETY: valid create info; destroyed in Drop.
-        let set_layout = unsafe { dev.create_descriptor_set_layout(&info, None) }.ctx("vkCreateDescriptorSetLayout (world)")?;
-        let layouts = [set_layout];
-        let li = vk::PipelineLayoutCreateInfo::default().set_layouts(&layouts);
-        // SAFETY: valid create info; destroyed in Drop (the set layout above on failure too).
-        let layout = match unsafe { dev.create_pipeline_layout(&li, None) } {
-            Ok(l) => l,
-            Err(e) => {
-                // SAFETY: unused.
-                unsafe { dev.destroy_descriptor_set_layout(set_layout, None) };
-                return Err(GpuError::Vk(e, "vkCreatePipelineLayout (world)"));
-            }
+        let (set_layout, layout) = layouts(dev, lince_world::shaders::WORLD_SET, "vkCreatePipelineLayout (world)")?;
+        let mut this = WorldPipelines {
+            shared: shared.clone(),
+            set_layout,
+            layout,
+            opaque: vk::Pipeline::null(),
+            ground: vk::Pipeline::null(),
+            splat_set_layout: vk::DescriptorSetLayout::null(),
+            splat_layout: vk::PipelineLayout::null(),
+            splats: vk::Pipeline::null(),
+            shadow_set_layout: vk::DescriptorSetLayout::null(),
+            shadow_layout: vk::PipelineLayout::null(),
+            shadow: vk::Pipeline::null(),
         };
-        let mut this = WorldPipelines { shared: shared.clone(), set_layout, layout, opaque: vk::Pipeline::null(), ground: vk::Pipeline::null() };
-        this.opaque = create_pass(dev, cache, layout, &lince_world::shaders::OPAQUE, &shaders.opaque_vs, &shaders.opaque_fs)?;
-        this.ground = create_pass(dev, cache, layout, &lince_world::shaders::GROUND, &shaders.ground_vs, &shaders.ground_fs)?;
+        let layer = (Some(LAYER_COLOUR), Some(LAYER_DEPTH));
+        this.opaque = create_pass(dev, cache, layout, &lince_world::shaders::OPAQUE, &shaders.opaque_vs, Some(&shaders.opaque_fs), layer)?;
+        this.ground = create_pass(dev, cache, layout, &lince_world::shaders::GROUND, &shaders.ground_vs, Some(&shaders.ground_fs), layer)?;
+        let splats = &lince_world::shaders::SPLATS;
+        (this.splat_set_layout, this.splat_layout) = layouts(dev, splats.bindings, "vkCreatePipelineLayout (splats)")?;
+        // No depth attachment: each fragment tests the world depth itself.
+        this.splats = create_pass(dev, cache, this.splat_layout, splats, &shaders.splat_vs, Some(&shaders.splat_fs), (Some(OVER_FORMAT), None))?;
+        let shadow = &lince_world::shaders::SHADOW;
+        (this.shadow_set_layout, this.shadow_layout) = layouts(dev, shadow.bindings, "vkCreatePipelineLayout (shadow)")?;
+        // Depth only: no fragment stage, no colour attachment.
+        this.shadow = create_pass(dev, cache, this.shadow_layout, shadow, &shaders.shadow_vs, None, (None, Some(LAYER_DEPTH)))?;
         Ok(this)
     }
 }
@@ -119,29 +169,37 @@ impl WorldPipelines {
 impl Drop for WorldPipelines {
     fn drop(&mut self) {
         self.shared.wait_idle();
-        // SAFETY: the queue is idle, so no frame uses these objects.
+        // SAFETY: the queue is idle, so no frame uses these objects; null handles are skipped.
         unsafe {
             let dev = &self.shared.device;
-            for p in [self.opaque, self.ground] {
+            for p in [self.opaque, self.ground, self.splats, self.shadow] {
                 if p != vk::Pipeline::null() {
                     dev.destroy_pipeline(p, None);
                 }
             }
-            dev.destroy_pipeline_layout(self.layout, None);
-            dev.destroy_descriptor_set_layout(self.set_layout, None);
+            for l in [self.layout, self.splat_layout, self.shadow_layout] {
+                if l != vk::PipelineLayout::null() {
+                    dev.destroy_pipeline_layout(l, None);
+                }
+            }
+            for l in [self.set_layout, self.splat_set_layout, self.shadow_set_layout] {
+                if l != vk::DescriptorSetLayout::null() {
+                    dev.destroy_descriptor_set_layout(l, None);
+                }
+            }
         }
     }
 }
 
-/// One pipeline from a World pass description, for the layer's formats.
-fn create_pass(dev: &ash::Device, cache: vk::PipelineCache, layout: vk::PipelineLayout, pass: &PassDesc, vs: &[u32], fs: &[u32]) -> GpuResult<vk::Pipeline> {
+/// One pipeline from a World pass description, for the target formats `(colour, depth)`.
+fn create_pass(dev: &ash::Device, cache: vk::PipelineCache, layout: vk::PipelineLayout, pass: &PassDesc, vs: &[u32], fs: Option<&[u32]>, targets: (Option<vk::Format>, Option<vk::Format>)) -> GpuResult<vk::Pipeline> {
     let module = |words: &[u32]| -> GpuResult<vk::ShaderModule> {
         let info = vk::ShaderModuleCreateInfo::default().code(words);
         // SAFETY: SPIR-V naga produced for this device's features.
         unsafe { dev.create_shader_module(&info, None) }.ctx("vkCreateShaderModule (world)")
     };
     let vsm = module(vs)?;
-    let fsm = match module(fs) {
+    let fsm = match fs.map(module).transpose() {
         Ok(m) => m,
         Err(e) => {
             // SAFETY: unused module.
@@ -149,12 +207,23 @@ fn create_pass(dev: &ash::Device, cache: vk::PipelineCache, layout: vk::Pipeline
             return Err(e);
         }
     };
-    let vname = std::ffi::CString::new(pass.vertex).map_err(|_| GpuError::Shader("entry name".into()))?;
-    let fname = std::ffi::CString::new(pass.fragment.unwrap_or("fs_main")).map_err(|_| GpuError::Shader("entry name".into()))?;
-    let stages = [
-        vk::PipelineShaderStageCreateInfo::default().stage(vk::ShaderStageFlags::VERTEX).module(vsm).name(&vname),
-        vk::PipelineShaderStageCreateInfo::default().stage(vk::ShaderStageFlags::FRAGMENT).module(fsm).name(&fname),
-    ];
+    let destroy_modules = || {
+        // SAFETY: a module may be destroyed once pipeline creation has returned (or failed).
+        unsafe {
+            dev.destroy_shader_module(vsm, None);
+            if let Some(m) = fsm {
+                dev.destroy_shader_module(m, None);
+            }
+        }
+    };
+    let (Ok(vname), Ok(fname)) = (std::ffi::CString::new(pass.vertex), std::ffi::CString::new(pass.fragment.unwrap_or("fs_main"))) else {
+        destroy_modules();
+        return Err(GpuError::Shader("entry name".into()));
+    };
+    let mut stages = vec![vk::PipelineShaderStageCreateInfo::default().stage(vk::ShaderStageFlags::VERTEX).module(vsm).name(&vname)];
+    if let Some(m) = fsm {
+        stages.push(vk::PipelineShaderStageCreateInfo::default().stage(vk::ShaderStageFlags::FRAGMENT).module(m).name(&fname));
+    }
     let vertex_input = vk::PipelineVertexInputStateCreateInfo::default();
     let topology = match pass.topology {
         Topology::TriangleList => vk::PrimitiveTopology::TRIANGLE_LIST,
@@ -177,7 +246,11 @@ fn create_pass(dev: &ash::Device, cache: vk::PipelineCache, layout: vk::Pipeline
         Some(Compare::GreaterOrEqual) => vk::CompareOp::GREATER_OR_EQUAL,
         None => vk::CompareOp::ALWAYS,
     };
-    let depth = vk::PipelineDepthStencilStateCreateInfo::default().depth_test_enable(pass.depth_test.is_some()).depth_write_enable(pass.depth_write).depth_compare_op(compare);
+    let has_depth = targets.1.is_some();
+    let depth = vk::PipelineDepthStencilStateCreateInfo::default()
+        .depth_test_enable(has_depth && pass.depth_test.is_some())
+        .depth_write_enable(has_depth && pass.depth_write)
+        .depth_compare_op(compare);
     let blend = pass.blend == Blend::PremultipliedOver;
     let attachment = [vk::PipelineColorBlendAttachmentState::default()
         .blend_enable(blend)
@@ -188,11 +261,12 @@ fn create_pass(dev: &ash::Device, cache: vk::PipelineCache, layout: vk::Pipeline
         .dst_alpha_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
         .alpha_blend_op(vk::BlendOp::ADD)
         .color_write_mask(vk::ColorComponentFlags::RGBA)];
-    let blend_state = vk::PipelineColorBlendStateCreateInfo::default().attachments(&attachment);
+    let attachments: &[vk::PipelineColorBlendAttachmentState] = if targets.0.is_some() { &attachment } else { &[] };
+    let blend_state = vk::PipelineColorBlendStateCreateInfo::default().attachments(attachments);
     let dynamic_states = [vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR];
     let dynamic = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&dynamic_states);
-    let colour_formats = [LAYER_COLOUR];
-    let mut rendering = vk::PipelineRenderingCreateInfo::default().color_attachment_formats(&colour_formats).depth_attachment_format(LAYER_DEPTH);
+    let colour_formats: Vec<vk::Format> = targets.0.into_iter().collect();
+    let mut rendering = vk::PipelineRenderingCreateInfo::default().color_attachment_formats(&colour_formats).depth_attachment_format(targets.1.unwrap_or(vk::Format::UNDEFINED));
     let info = vk::GraphicsPipelineCreateInfo::default()
         .stages(&stages)
         .vertex_input_state(&vertex_input)
@@ -208,11 +282,7 @@ fn create_pass(dev: &ash::Device, cache: vk::PipelineCache, layout: vk::Pipeline
     // SAFETY: every structure `info` references lives until the call returns; the modules and the
     // layout are live objects of this device.
     let r = unsafe { dev.create_graphics_pipelines(cache, &[info], None) };
-    // SAFETY: a module may be destroyed once pipeline creation has returned.
-    unsafe {
-        dev.destroy_shader_module(vsm, None);
-        dev.destroy_shader_module(fsm, None);
-    }
+    destroy_modules();
     match r {
         Ok(p) => Ok(p[0]),
         Err((_, e)) => Err(GpuError::Vk(e, "vkCreateGraphicsPipelines (world)")),
@@ -333,21 +403,27 @@ fn layer_image(gpu: &Gpu, w: u32, h: u32, layers: u32, format: vk::Format, sampl
 }
 
 /// The world layer of one spatial view (C9.1): colour and depth at the view's full device size,
-/// rendered into a sub-rectangle of scale `s`.
+/// rendered into a sub-rectangle of scale `s`; `over` at [`OVER_ALLOC`] of it, rendered into a
+/// sub-rectangle of scale `s · over_scale`.
 pub struct WorldLayerGpu {
     colour: LayerImage,
     depth: LayerImage,
+    over: LayerImage,
     pub size: [u32; 2],
-    /// Indices of the colour (raw) and depth views in the scene's texture array.
+    pub over_size: [u32; 2],
+    /// Indices of the colour (raw), depth and `over` views in the scene's texture array.
     pub tex_colour: u32,
     pub tex_depth: u32,
+    pub tex_over: u32,
     /// The layer has been rendered once (its images left UNDEFINED).
     pub(crate) ready: bool,
+    /// `over` has been rendered once.
+    pub(crate) over_ready: bool,
 }
 
 impl std::fmt::Debug for WorldLayerGpu {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("WorldLayerGpu").field("size", &self.size).field("tex_colour", &self.tex_colour).field("tex_depth", &self.tex_depth).finish()
+        f.debug_struct("WorldLayerGpu").field("size", &self.size).field("tex_colour", &self.tex_colour).field("tex_depth", &self.tex_depth).field("tex_over", &self.tex_over).finish()
     }
 }
 
@@ -356,12 +432,41 @@ impl WorldLayerGpu {
     pub fn new(gpu: &Gpu, textures: &mut super::TextureSet, w: u32, h: u32) -> GpuResult<WorldLayerGpu> {
         let colour = layer_image(gpu, w, h, 1, LAYER_COLOUR, LAYER_COLOUR_RAW, vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED)?;
         let depth = layer_image(gpu, w, h, 1, LAYER_DEPTH, LAYER_DEPTH, vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED)?;
+        let over_size = [((w as f32 * OVER_ALLOC).ceil() as u32).max(1), ((h as f32 * OVER_ALLOC).ceil() as u32).max(1)];
+        let over = layer_image(gpu, over_size[0], over_size[1], 1, OVER_FORMAT, OVER_FORMAT, vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED)?;
         let tex_colour = textures.place_external(colour.sample, [w, h]).ok_or(GpuError::Exhausted("texture slots"))?;
         let Some(tex_depth) = textures.place_external(depth.sample, [w, h]) else {
             textures.drop_texture(tex_colour, 0);
             return Err(GpuError::Exhausted("texture slots"));
         };
-        Ok(WorldLayerGpu { colour, depth, size: [w, h], tex_colour, tex_depth, ready: false })
+        let Some(tex_over) = textures.place_external(over.sample, over_size) else {
+            textures.drop_texture(tex_colour, 0);
+            textures.drop_texture(tex_depth, 0);
+            return Err(GpuError::Exhausted("texture slots"));
+        };
+        Ok(WorldLayerGpu { colour, depth, over, size: [w, h], over_size, tex_colour, tex_depth, tex_over, ready: false, over_ready: false })
+    }
+
+    /// The sub-rectangle of `over` a pass at total scale `scale` (`s · over_scale`) renders.
+    pub fn over_extent(&self, scale: f32) -> [u32; 2] {
+        let e = |full: u32, alloc: u32| ((full as f32 * scale).round() as u32).clamp(1, alloc);
+        [e(self.size[0], self.over_size[0]), e(self.size[1], self.over_size[1])]
+    }
+
+    pub(crate) fn colour_image(&self) -> vk::Image {
+        self.colour.image
+    }
+
+    pub(crate) fn colour_attach(&self) -> vk::ImageView {
+        self.colour.attach
+    }
+
+    pub(crate) fn depth_image(&self) -> vk::Image {
+        self.depth.image
+    }
+
+    pub(crate) fn depth_attach(&self) -> vk::ImageView {
+        self.depth.attach
     }
 }
 
@@ -380,6 +485,11 @@ pub struct WorldBuffers {
     texture_sampler: vk::Sampler,
     pool: vk::DescriptorPool,
     pub(crate) set: vk::DescriptorSet,
+    /// The shadow pass's set (its view block in staging, the objects, the vertices) and one view
+    /// per layer of the shadow maps to render into.
+    shadow_pool: vk::DescriptorPool,
+    pub(crate) shadow_set: vk::DescriptorSet,
+    shadow_views: Vec<vk::ImageView>,
     /// The shadow maps have been cleared once (to "lit everywhere").
     pub(crate) shadows_ready: bool,
     pub(crate) shadow_image: vk::Image,
@@ -453,7 +563,24 @@ impl WorldBuffers {
             }
         };
         let shadow_image = shadows.image;
-        let mut this = WorldBuffers { shared: shared.clone(), vertices, indices, objects, materials, holes, shadows, shadow_sampler, texture_sampler, pool, set: vk::DescriptorSet::null(), shadows_ready: false, shadow_image };
+        let mut this = WorldBuffers {
+            shared: shared.clone(),
+            vertices,
+            indices,
+            objects,
+            materials,
+            holes,
+            shadows,
+            shadow_sampler,
+            texture_sampler,
+            pool,
+            set: vk::DescriptorSet::null(),
+            shadow_pool: vk::DescriptorPool::null(),
+            shadow_set: vk::DescriptorSet::null(),
+            shadow_views: Vec::new(),
+            shadows_ready: false,
+            shadow_image,
+        };
         let layouts = [pipes.set_layout];
         let ai = vk::DescriptorSetAllocateInfo::default().descriptor_pool(pool).set_layouts(&layouts);
         // SAFETY: the pool has room for this one set.
@@ -480,6 +607,28 @@ impl WorldBuffers {
         ];
         // SAFETY: the set is fresh and bound nowhere; everything it names lives as long as `this`.
         unsafe { dev.update_descriptor_sets(&writes, &[]) };
+        // The shadow pass: one view per layer to render into, and its own set.
+        for layer in 0..MAX_SHADOWS as u32 {
+            let range = vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::DEPTH, base_mip_level: 0, level_count: 1, base_array_layer: layer, layer_count: 1 };
+            let vi = vk::ImageViewCreateInfo::default().image(this.shadow_image).view_type(vk::ImageViewType::TYPE_2D).format(LAYER_DEPTH).subresource_range(range);
+            // SAFETY: the image is bound and has this layer; destroyed in Drop.
+            this.shadow_views.push(unsafe { dev.create_image_view(&vi, None) }.ctx("vkCreateImageView (shadow layer)")?);
+        }
+        let sizes = [vk::DescriptorPoolSize { ty: vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC, descriptor_count: 1 }, vk::DescriptorPoolSize { ty: vk::DescriptorType::STORAGE_BUFFER, descriptor_count: 2 }];
+        let pi = vk::DescriptorPoolCreateInfo::default().max_sets(1).pool_sizes(&sizes);
+        // SAFETY: valid create info; destroyed in Drop.
+        this.shadow_pool = unsafe { dev.create_descriptor_pool(&pi, None) }.ctx("vkCreateDescriptorPool (shadow)")?;
+        let layouts = [pipes.shadow_set_layout];
+        let ai = vk::DescriptorSetAllocateInfo::default().descriptor_pool(this.shadow_pool).set_layouts(&layouts);
+        // SAFETY: the pool has room for this one set.
+        this.shadow_set = unsafe { dev.allocate_descriptor_sets(&ai) }.ctx("vkAllocateDescriptorSets (shadow)")?[0];
+        let view = [vk::DescriptorBufferInfo { buffer: staging, offset: 0, range: size_of::<ShadowViewGpu>() as u64 }];
+        let (o, v) = (whole(&this.objects), whole(&this.vertices));
+        let set = this.shadow_set;
+        let w = |binding: u32, ty: vk::DescriptorType| vk::WriteDescriptorSet::default().dst_set(set).dst_binding(binding).descriptor_type(ty);
+        let writes = [w(0, vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).buffer_info(&view), w(1, vk::DescriptorType::STORAGE_BUFFER).buffer_info(&o), w(3, vk::DescriptorType::STORAGE_BUFFER).buffer_info(&v)];
+        // SAFETY: the set is fresh and bound nowhere; everything it names lives as long as `this`.
+        unsafe { dev.update_descriptor_sets(&writes, &[]) };
         Ok(this)
     }
 }
@@ -487,9 +636,15 @@ impl WorldBuffers {
 impl Drop for WorldBuffers {
     fn drop(&mut self) {
         // SAFETY: the world is dropped after the last frame that used it (or with the queue idle at
-        // shutdown); destroying the pool frees its set.
+        // shutdown); destroying a pool frees its set; null handles are skipped.
         unsafe {
             let dev = &self.shared.device;
+            for v in self.shadow_views.drain(..) {
+                dev.destroy_image_view(v, None);
+            }
+            if self.shadow_pool != vk::DescriptorPool::null() {
+                dev.destroy_descriptor_pool(self.shadow_pool, None);
+            }
             dev.destroy_descriptor_pool(self.pool, None);
             dev.destroy_sampler(self.shadow_sampler, None);
             dev.destroy_sampler(self.texture_sampler, None);
@@ -497,20 +652,263 @@ impl Drop for WorldBuffers {
     }
 }
 
-impl WorldLayerGpu {
-    pub(crate) fn colour_image(&self) -> vk::Image {
-        self.colour.image
-    }
+// ── splats ─────────────────────────────────────────────────────────────────────────────────
 
-    pub(crate) fn colour_attach(&self) -> vk::ImageView {
-        self.colour.attach
-    }
+/// One splat cloud on the GPU (C9.4, World W-41, W-47): the splat arena of 16-byte records (block
+/// headers, then splats, per resident chunk), the view-dependent colour stream, and the chunk table
+/// of [`CHUNK_SLOTS`] rows that an order key's high half indexes.
+pub struct SplatBuffers {
+    pub(crate) arena: Buffer,
+    pub(crate) sh: Buffer,
+    pub(crate) chunks: Buffer,
+    /// The chunk table has been zeroed once: a row never written draws nothing.
+    pub(crate) cleared: bool,
+}
 
-    pub(crate) fn depth_image(&self) -> vk::Image {
-        self.depth.image
+impl std::fmt::Debug for SplatBuffers {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SplatBuffers").field("arena", &self.arena.size()).field("sh", &self.sh.size()).finish_non_exhaustive()
     }
+}
 
-    pub(crate) fn depth_attach(&self) -> vk::ImageView {
-        self.depth.attach
+impl SplatBuffers {
+    /// Buffers for `records` 16-byte splat records and `sh_records` 16-byte colour records.
+    pub fn new(gpu: &Gpu, records: u64, sh_records: u64) -> GpuResult<SplatBuffers> {
+        let storage = vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST;
+        let arena = Buffer::new(gpu, records.max(1).saturating_mul(16).max(1024), storage, MemoryKind::DeviceOnly)?;
+        let sh = Buffer::new(gpu, sh_records.max(1).saturating_mul(16).max(1024), storage, MemoryKind::DeviceOnly)?;
+        let chunks = Buffer::new(gpu, CHUNK_SLOTS * size_of::<SplatChunkGpu>() as u64, storage, MemoryKind::DeviceOnly)?;
+        Ok(SplatBuffers { arena, sh, chunks, cleared: false })
     }
+}
+
+/// What one view draws of one cloud: the order buffer the worker's latest order is copied into
+/// (one copy, G3) and the descriptor set of its `over` pass.
+pub struct SplatDraw {
+    shared: Arc<DeviceShared>,
+    pub(crate) order: Buffer,
+    /// Keys the order buffer holds at most.
+    pub(crate) capacity: u32,
+    pool: vk::DescriptorPool,
+    pub(crate) set: vk::DescriptorSet,
+}
+
+impl std::fmt::Debug for SplatDraw {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SplatDraw").field("capacity", &self.capacity).finish_non_exhaustive()
+    }
+}
+
+impl SplatDraw {
+    /// The order buffer of `capacity` keys and the set naming the view block in `staging`, the
+    /// world's objects, the cloud's buffers and the layer's depth.
+    pub fn new(gpu: &Gpu, pipes: &WorldPipelines, staging: vk::Buffer, world: &WorldBuffers, cloud: &SplatBuffers, layer: &WorldLayerGpu, capacity: u32) -> GpuResult<SplatDraw> {
+        let shared = gpu.shared.clone();
+        let dev = &shared.device;
+        let capacity = capacity.max(1);
+        let order = Buffer::new(gpu, capacity as u64 * 4, vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST, MemoryKind::DeviceOnly)?;
+        let sizes = [
+            vk::DescriptorPoolSize { ty: vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC, descriptor_count: 1 },
+            vk::DescriptorPoolSize { ty: vk::DescriptorType::STORAGE_BUFFER, descriptor_count: 5 },
+            vk::DescriptorPoolSize { ty: vk::DescriptorType::SAMPLED_IMAGE, descriptor_count: 1 },
+        ];
+        let pi = vk::DescriptorPoolCreateInfo::default().max_sets(1).pool_sizes(&sizes);
+        // SAFETY: valid create info; destroyed in Drop.
+        let pool = unsafe { dev.create_descriptor_pool(&pi, None) }.ctx("vkCreateDescriptorPool (splats)")?;
+        let mut this = SplatDraw { shared: shared.clone(), order, capacity, pool, set: vk::DescriptorSet::null() };
+        let layouts = [pipes.splat_set_layout];
+        let ai = vk::DescriptorSetAllocateInfo::default().descriptor_pool(pool).set_layouts(&layouts);
+        // SAFETY: the pool has room for this one set.
+        let set = unsafe { dev.allocate_descriptor_sets(&ai) }.ctx("vkAllocateDescriptorSets (splats)")?[0];
+        this.set = set;
+        let whole = |b: &Buffer| [vk::DescriptorBufferInfo { buffer: b.handle, offset: 0, range: vk::WHOLE_SIZE }];
+        let view = [vk::DescriptorBufferInfo { buffer: staging, offset: 0, range: size_of::<SplatViewGpu>() as u64 }];
+        let (objects, chunks, arena, order, sh) = (whole(&world.objects), whole(&cloud.chunks), whole(&cloud.arena), whole(&this.order), whole(&cloud.sh));
+        let depth = [vk::DescriptorImageInfo { sampler: vk::Sampler::null(), image_view: layer.depth.sample, image_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL }];
+        let w = |binding: u32, ty: vk::DescriptorType| vk::WriteDescriptorSet::default().dst_set(set).dst_binding(binding).descriptor_type(ty);
+        let writes = [
+            w(0, vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).buffer_info(&view),
+            w(1, vk::DescriptorType::STORAGE_BUFFER).buffer_info(&objects),
+            w(2, vk::DescriptorType::STORAGE_BUFFER).buffer_info(&chunks),
+            w(3, vk::DescriptorType::STORAGE_BUFFER).buffer_info(&arena),
+            w(4, vk::DescriptorType::STORAGE_BUFFER).buffer_info(&order),
+            w(5, vk::DescriptorType::SAMPLED_IMAGE).image_info(&depth),
+            w(6, vk::DescriptorType::STORAGE_BUFFER).buffer_info(&sh),
+        ];
+        // SAFETY: the set is fresh and bound nowhere; the buffers and the view outlive it (the
+        // owner drops this before the layer and the cloud's buffers, past their last frame).
+        unsafe { dev.update_descriptor_sets(&writes, &[]) };
+        Ok(this)
+    }
+}
+
+impl Drop for SplatDraw {
+    fn drop(&mut self) {
+        // SAFETY: dropped past the last frame that used it; destroying the pool frees its set.
+        unsafe { self.shared.device.destroy_descriptor_pool(self.pool, None) };
+    }
+}
+
+/// One cloud's draw in an `over` pass: its set, the dynamic offset of its [`SplatViewGpu`] in
+/// staging, and the range of its order buffer to draw (`first + count ≤ capacity`).
+#[derive(Clone, Copy, Debug)]
+pub struct OverDraw {
+    pub set: vk::DescriptorSet,
+    pub view_off: u32,
+    pub first: u32,
+    pub count: u32,
+    pub capacity: u32,
+}
+
+/// Zeroes a cloud's chunk table once, before any row is copied into it, so that a key naming a
+/// slot never written draws nothing (its count is 0).
+pub(crate) fn clear_chunks(rec: &WorldRecorder<'_>, cloud: &mut SplatBuffers) {
+    if cloud.cleared {
+        return;
+    }
+    use vk::AccessFlags2 as A;
+    use vk::PipelineStageFlags2 as S;
+    let b = [vk::MemoryBarrier2::default().src_stage_mask(S::CLEAR).src_access_mask(A::TRANSFER_WRITE).dst_stage_mask(S::COPY | S::VERTEX_SHADER).dst_access_mask(A::TRANSFER_WRITE | A::SHADER_STORAGE_READ)];
+    // SAFETY: recording outside any pass into this frame's command buffer; the buffer has
+    // TRANSFER_DST usage and no frame has read it yet.
+    unsafe {
+        rec.dev.cmd_fill_buffer(rec.cb, cloud.chunks.handle, 0, vk::WHOLE_SIZE, 0);
+        rec.dev.cmd_pipeline_barrier2(rec.cb, &vk::DependencyInfo::default().memory_barriers(&b));
+    }
+    cloud.cleared = true;
+}
+
+/// The `over` pass of a spatial view (C9.2 OVER): every cloud's splats in its latest order into
+/// `over`, cleared to transparent, over `extent` (its sub-rectangle at `s · over_scale`). Each
+/// fragment tests the layer's depth itself, so the depth must be readable (the opaque pass leaves
+/// it so). A draw whose range is not inside its order buffer is skipped (DR-22).
+pub(crate) fn over_pass(rec: &WorldRecorder<'_>, layer: &mut WorldLayerGpu, extent: [u32; 2], draws: &[OverDraw]) {
+    use vk::AccessFlags2 as A;
+    use vk::ImageLayout as L;
+    use vk::PipelineStageFlags2 as S;
+    let range = vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::COLOR, base_mip_level: 0, level_count: 1, base_array_layer: 0, layer_count: 1 };
+    let barrier = |old: L, new: L, src: (S, A), dst: (S, A)| {
+        let b = [vk::ImageMemoryBarrier2::default().src_stage_mask(src.0).src_access_mask(src.1).dst_stage_mask(dst.0).dst_access_mask(dst.1).old_layout(old).new_layout(new).image(layer.over.image).subresource_range(range)];
+        // SAFETY: recording outside any pass; the image lives past this frame.
+        unsafe { rec.dev.cmd_pipeline_barrier2(rec.cb, &vk::DependencyInfo::default().image_memory_barriers(&b)) };
+    };
+    // The pass redraws `over`: its old contents are discarded (after the last frame's OverBlit).
+    barrier(L::UNDEFINED, L::COLOR_ATTACHMENT_OPTIMAL, (S::FRAGMENT_SHADER, A::NONE), (S::COLOR_ATTACHMENT_OUTPUT, A::COLOR_ATTACHMENT_WRITE));
+    let colour = [vk::RenderingAttachmentInfo::default()
+        .image_view(layer.over.attach)
+        .image_layout(L::COLOR_ATTACHMENT_OPTIMAL)
+        .load_op(vk::AttachmentLoadOp::CLEAR)
+        .clear_value(vk::ClearValue { color: vk::ClearColorValue { float32: [0.0; 4] } })
+        .store_op(vk::AttachmentStoreOp::STORE)];
+    let extent = [extent[0].clamp(1, layer.over_size[0]), extent[1].clamp(1, layer.over_size[1])];
+    let area = vk::Rect2D { offset: vk::Offset2D { x: 0, y: 0 }, extent: vk::Extent2D { width: extent[0], height: extent[1] } };
+    let info = vk::RenderingInfo::default().render_area(area).layer_count(1).color_attachments(&colour);
+    let vp = [vk::Viewport { x: 0.0, y: 0.0, width: extent[0] as f32, height: extent[1] as f32, min_depth: 0.0, max_depth: 1.0 }];
+    // SAFETY: the view belongs to a live image in COLOR_ATTACHMENT_OPTIMAL (barrier above); the
+    // pipeline was made for its format; each set names live buffers and the layer's depth, which
+    // the opaque pass left in SHADER_READ_ONLY_OPTIMAL; the view blocks lie in this frame's
+    // staging slice; every instance range was checked against its order buffer.
+    unsafe {
+        let dev = rec.dev;
+        dev.cmd_begin_rendering(rec.cb, &info);
+        dev.cmd_set_viewport(rec.cb, 0, &vp);
+        dev.cmd_set_scissor(rec.cb, 0, &[area]);
+        dev.cmd_bind_pipeline(rec.cb, vk::PipelineBindPoint::GRAPHICS, rec.pipelines.splats);
+        for d in draws {
+            let inside = d.first.checked_add(d.count).is_some_and(|end| end <= d.capacity);
+            debug_assert!(inside, "a splat draw past its order buffer: {d:?}");
+            if d.count == 0 || !inside {
+                continue;
+            }
+            dev.cmd_bind_descriptor_sets(rec.cb, vk::PipelineBindPoint::GRAPHICS, rec.pipelines.splat_layout, 0, &[d.set], &[d.view_off]);
+            dev.cmd_draw(rec.cb, 4, d.count, 0, d.first);
+        }
+        dev.cmd_end_rendering(rec.cb);
+    }
+    barrier(L::COLOR_ATTACHMENT_OPTIMAL, L::SHADER_READ_ONLY_OPTIMAL, (S::COLOR_ATTACHMENT_OUTPUT, A::COLOR_ATTACHMENT_WRITE), (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ));
+    layer.over_ready = true;
+}
+
+// ── shadows ────────────────────────────────────────────────────────────────────────────────
+
+/// The shadow maps' first use: both layers cleared to "lit everywhere" (reversed Z: depth 0 is
+/// far) and left readable, so the opaque pass may sample a layer no shadow pass has drawn.
+pub(crate) fn shadow_maps_init(rec: &WorldRecorder<'_>, wb: &mut WorldBuffers) {
+    if wb.shadows_ready {
+        return;
+    }
+    use vk::AccessFlags2 as A;
+    use vk::ImageLayout as L;
+    use vk::PipelineStageFlags2 as S;
+    let range = vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::DEPTH, base_mip_level: 0, level_count: 1, base_array_layer: 0, layer_count: MAX_SHADOWS as u32 };
+    let to_dst = [vk::ImageMemoryBarrier2::default().src_stage_mask(S::NONE).dst_stage_mask(S::CLEAR).dst_access_mask(A::TRANSFER_WRITE).old_layout(L::UNDEFINED).new_layout(L::TRANSFER_DST_OPTIMAL).image(wb.shadow_image).subresource_range(range)];
+    let to_read = [vk::ImageMemoryBarrier2::default()
+        .src_stage_mask(S::CLEAR)
+        .src_access_mask(A::TRANSFER_WRITE)
+        .dst_stage_mask(S::FRAGMENT_SHADER | S::EARLY_FRAGMENT_TESTS)
+        .dst_access_mask(A::SHADER_SAMPLED_READ | A::DEPTH_STENCIL_ATTACHMENT_WRITE)
+        .old_layout(L::TRANSFER_DST_OPTIMAL)
+        .new_layout(L::SHADER_READ_ONLY_OPTIMAL)
+        .image(wb.shadow_image)
+        .subresource_range(range)];
+    // SAFETY: recording outside any pass; the image has TRANSFER_DST usage and is in the layouts
+    // the barriers name.
+    unsafe {
+        rec.dev.cmd_pipeline_barrier2(rec.cb, &vk::DependencyInfo::default().image_memory_barriers(&to_dst));
+        rec.dev.cmd_clear_depth_stencil_image(rec.cb, wb.shadow_image, L::TRANSFER_DST_OPTIMAL, &vk::ClearDepthStencilValue { depth: 0.0, stencil: 0 }, &[range]);
+        rec.dev.cmd_pipeline_barrier2(rec.cb, &vk::DependencyInfo::default().image_memory_barriers(&to_read));
+    }
+    wb.shadows_ready = true;
+}
+
+/// One shadow map (C9.2 SHADOW(i)): the light's caster list (`count` indexed indirect commands at
+/// `cmds_off` in staging) depth-only into layer `layer`, its view block at `view_off`; the layer
+/// is readable by the opaque pass afterwards. The maps must have been initialised
+/// ([`shadow_maps_init`]).
+pub(crate) fn shadow_pass(rec: &WorldRecorder<'_>, wb: &WorldBuffers, layer: u32, view_off: u32, cmds_off: u32, count: u32) {
+    use vk::AccessFlags2 as A;
+    use vk::ImageLayout as L;
+    use vk::PipelineStageFlags2 as S;
+    let Some(&target) = wb.shadow_views.get(layer as usize) else {
+        return;
+    };
+    let range = vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::DEPTH, base_mip_level: 0, level_count: 1, base_array_layer: layer, layer_count: 1 };
+    let barrier = |old: L, new: L, src: (S, A), dst: (S, A)| {
+        let b = [vk::ImageMemoryBarrier2::default().src_stage_mask(src.0).src_access_mask(src.1).dst_stage_mask(dst.0).dst_access_mask(dst.1).old_layout(old).new_layout(new).image(wb.shadow_image).subresource_range(range)];
+        // SAFETY: recording outside any pass; the image lives as long as the world's buffers.
+        unsafe { rec.dev.cmd_pipeline_barrier2(rec.cb, &vk::DependencyInfo::default().image_memory_barriers(&b)) };
+    };
+    // The layer is redrawn whole: its old contents go (after the last opaque pass that read it).
+    barrier(L::UNDEFINED, L::DEPTH_ATTACHMENT_OPTIMAL, (S::FRAGMENT_SHADER, A::NONE), (S::EARLY_FRAGMENT_TESTS | S::LATE_FRAGMENT_TESTS, A::DEPTH_STENCIL_ATTACHMENT_WRITE | A::DEPTH_STENCIL_ATTACHMENT_READ));
+    let depth = vk::RenderingAttachmentInfo::default()
+        .image_view(target)
+        .image_layout(L::DEPTH_ATTACHMENT_OPTIMAL)
+        .load_op(vk::AttachmentLoadOp::CLEAR)
+        .clear_value(vk::ClearValue { depth_stencil: vk::ClearDepthStencilValue { depth: 0.0, stencil: 0 } })
+        .store_op(vk::AttachmentStoreOp::STORE);
+    let area = vk::Rect2D { offset: vk::Offset2D { x: 0, y: 0 }, extent: vk::Extent2D { width: SHADOW_SIZE, height: SHADOW_SIZE } };
+    let info = vk::RenderingInfo::default().render_area(area).layer_count(1).depth_attachment(&depth);
+    let vp = [vk::Viewport { x: 0.0, y: 0.0, width: SHADOW_SIZE as f32, height: SHADOW_SIZE as f32, min_depth: 0.0, max_depth: 1.0 }];
+    let stride = size_of::<DrawIndexed>() as u32;
+    // SAFETY: the view is a live layer of the shadow image in DEPTH_ATTACHMENT_OPTIMAL (barrier
+    // above); the pipeline was made for its format; the set names live buffers; the commands and
+    // the view block lie in this frame's staging slice and every command was checked against the
+    // world's buffers by the caller.
+    unsafe {
+        let dev = rec.dev;
+        dev.cmd_begin_rendering(rec.cb, &info);
+        dev.cmd_set_viewport(rec.cb, 0, &vp);
+        dev.cmd_set_scissor(rec.cb, 0, &[area]);
+        dev.cmd_bind_pipeline(rec.cb, vk::PipelineBindPoint::GRAPHICS, rec.pipelines.shadow);
+        dev.cmd_bind_descriptor_sets(rec.cb, vk::PipelineBindPoint::GRAPHICS, rec.pipelines.shadow_layout, 0, &[wb.shadow_set], &[view_off]);
+        dev.cmd_bind_index_buffer(rec.cb, wb.indices.handle, 0, vk::IndexType::UINT32);
+        let mut done = 0;
+        while done < count {
+            let n = (count - done).min(rec.max_draws.max(1));
+            dev.cmd_draw_indexed_indirect(rec.cb, rec.staging, cmds_off as u64 + done as u64 * stride as u64, n, stride);
+            done += n;
+        }
+        dev.cmd_end_rendering(rec.cb);
+    }
+    barrier(L::DEPTH_ATTACHMENT_OPTIMAL, L::SHADER_READ_ONLY_OPTIMAL, (S::LATE_FRAGMENT_TESTS, A::DEPTH_STENCIL_ATTACHMENT_WRITE), (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ));
 }

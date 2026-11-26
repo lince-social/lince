@@ -1,0 +1,96 @@
+//! The 3D workstream's passes on the GPU (DECISIONS.md DW-1, `04c` C9.2): splats drawn into
+//! `over` and blended over the world by OverBlit, each fragment tested against the world's depth.
+//!
+//! One world with two opaque splats 400 units in front of the camera: the red one in the open,
+//! the green one behind a blue box. The red one shows at its colour; the box hides the green one
+//! (the over pass discards fragments behind the world layer's depth).
+//!
+//! Needs a Vulkan device; without one the test reports that and passes.
+
+use lince_stage::host::headless::HeadlessOutput;
+use lince_stage::proof::device::spawn_headless;
+use lince_stage::stage::StageConfig;
+use lince_world::camera::Camera;
+use lince_world::math::{DVec3, Quat, Vec3};
+use lince_world::mesh::{MeshId, Meshes};
+use lince_world::splat::build::{BuildOptions, build};
+use lince_world::splat::format::SplatCloud;
+use lince_world::splat::{Gaussian, ShCoeffs};
+use lince_world::world::{Material, Object, ObjectKind, Pose, World};
+use std::time::Duration;
+
+const W: u32 = 480;
+const H: u32 = 270;
+const BOX: [u8; 3] = [50, 90, 220];
+
+fn px(img: &[u8], x: u32, y: u32) -> [u8; 3] {
+    let i = ((y * W + x) * 4) as usize;
+    [img[i + 2], img[i + 1], img[i]]
+}
+
+fn near(a: [u8; 3], b: [u8; 3], tol: u8) -> bool {
+    a.iter().zip(b).all(|(x, y)| x.abs_diff(y) <= tol)
+}
+
+fn splat(x: f32, colour: [f32; 3]) -> Gaussian {
+    Gaussian { pos: Vec3::new(x, -400.0, 200.0), rot: Quat::IDENTITY, scale: Vec3::splat(40.0), colour, opacity: 1.0, sh: ShCoeffs::NONE }
+}
+
+#[test]
+fn splats_show_over_the_world_and_hide_behind_it_per_pixel() {
+    let mut world = World::new();
+    let mut meshes = Meshes::default();
+    let unit = meshes.add_unit_box();
+    let box_mat = world.add_material(Material { lit: false, colour: [BOX[0] as f32 / 255.0, BOX[1] as f32 / 255.0, BOX[2] as f32 / 255.0, 1.0], cast: false, ..Material::default() });
+    // Between the camera and the green splat's centre and right side: on screen it spans 0.15 to
+    // 0.45 focal lengths right of the middle, the splat's centre lies at 0.25.
+    let occluder = Pose { pos: DVec3::new(75.0, -250.0, 200.0), rot: Quat::IDENTITY, scale: Vec3::new(75.0, 20.0, 80.0) };
+    world.add(Object { kind: ObjectKind::RoomProxy, pose: occluder, mesh: unit, material: box_mat, tint: u32::MAX, flags: 0, hidden: false }, &meshes);
+    let cloud = SplatCloud::from_bytes(&build(vec![splat(-100.0, [1.0, 0.0, 0.0]), splat(100.0, [0.0, 1.0, 0.0])], &BuildOptions::default())).unwrap();
+    let frame = world.add(Object { kind: ObjectKind::Splats, pose: Pose::IDENTITY, mesh: MeshId::NONE, material: 0, tint: u32::MAX, flags: 0, hidden: false }, &meshes);
+    // Looking north (−y) at the splats' height.
+    let cam = Camera::from_yaw_pitch(DVec3::new(0.0, 0.0, 200.0), 0.0, 0.0, 1.05, 0.5, W as f32 / H as f32);
+    let (stage_ends, content, _dynamics) = lince_wire::channels().unwrap();
+    std::mem::forget(content);
+    let outputs = vec![HeadlessOutput { name: "splats".into(), width: W, height: H, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 }];
+    let started = spawn_headless(outputs, StageConfig::default(), stage_ends, move |s| {
+        let ws = s.add_workspace();
+        let view = s.add_view(0, ws);
+        let w = s.add_world(world, meshes);
+        let k = s.add_splats(w, cloud, frame);
+        s.set_spatial(view, w, cam);
+        k
+    });
+    let (mut stage, _grants, k) = match started {
+        Ok(v) => v,
+        Err(e) if e.contains("Vulkan") => {
+            eprintln!("skipped: no suitable Vulkan device ({e})");
+            return;
+        }
+        Err(e) => panic!("{e}"),
+    };
+    if k.is_none() {
+        eprintln!("skipped: LINCE_STAGE_SPLATS=off");
+        return;
+    }
+    assert!(stage.settle(Duration::from_millis(250), Duration::from_secs(30)), "comes to rest");
+    let img = stage.snapshot(0).unwrap();
+    let mut ppm = format!("P6\n{W} {H}\n255\n").into_bytes();
+    for p in img.as_chunks::<4>().0 {
+        ppm.extend_from_slice(&[p[2], p[1], p[0]]);
+    }
+    let _ = std::fs::write(std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("world_gpu_splats.ppm"), ppm);
+    // Where each splat's centre projects: x = W/2 ± 100 units at 400 units.
+    let focal = cam.focal_px(H as f32);
+    let (left, right) = ((W as f32 / 2.0 - 100.0 * focal / 400.0) as u32, (W as f32 / 2.0 + 100.0 * focal / 400.0) as u32);
+    let mid = H / 2;
+    let red = px(&img, left, mid);
+    assert!(near(red, [255, 0, 0], 10), "the red splat in the open: {red:?}");
+    let hidden = px(&img, right, mid);
+    assert!(near(hidden, BOX, 3), "the box hides the green splat: {hidden:?}");
+    // Left of the box, 60 units (1.5 σ) from its centre, the green splat shows.
+    let edge = px(&img, right - (60.0 * focal / 400.0) as u32, mid);
+    assert!(edge[1] > edge[0] && edge[1] > edge[2], "the green splat beside the box: {edge:?}");
+    let report = stage.stop().unwrap();
+    assert_eq!(report.counters.frames_skipped, 0);
+}

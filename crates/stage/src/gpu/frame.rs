@@ -54,6 +54,18 @@ pub struct CopyRegion {
     pub len: u32,
 }
 
+/// What the 3D workstream's world passes (`gpu/world.rs`) record with, outside any pass
+/// ([`FrameEncoder::world_recorder`]).
+pub(crate) struct WorldRecorder<'e> {
+    pub(crate) dev: &'e ash::Device,
+    pub(crate) cb: vk::CommandBuffer,
+    /// The staging buffer: view blocks and indirect commands at this frame's offsets.
+    pub(crate) staging: vk::Buffer,
+    /// Draws one multi-draw call may carry: the device's limit, at most `MULTI_DRAW_RUN`.
+    pub(crate) max_draws: u32,
+    pub(crate) pipelines: &'e super::world::WorldPipelines,
+}
+
 /// One glyph image to copy from staging into an atlas page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AtlasUpload {
@@ -1085,6 +1097,32 @@ impl<'a> FrameEncoder<'a> {
         layer.ready = true;
         self.bound = vk::Pipeline::null();
         Ok(())
+    }
+
+    /// The recorder of the world passes `gpu/world.rs` records (the 3D workstream's: shadow maps,
+    /// the splats' `over` pass, flat splat tiles): outside any pass, with this frame's staged
+    /// copies already visible to the vertex, fragment and index stages. `Missing` until the late
+    /// Prep step has made the world pipelines (DR-24).
+    pub(crate) fn world_recorder(&mut self) -> GpuResult<WorldRecorder<'_>> {
+        if self.in_pass.is_some() {
+            return Err(GpuError::Exhausted("world pass inside a pass"));
+        }
+        let Some(pipelines) = self.pipelines.world.as_ref() else {
+            return Err(GpuError::Missing("the world pipelines (still being made)".into()));
+        };
+        if self.world_copies_pending || self.copies_pending {
+            let b = [vk::MemoryBarrier2::default()
+                .src_stage_mask(vk::PipelineStageFlags2::COPY)
+                .src_access_mask(vk::AccessFlags2::TRANSFER_WRITE)
+                .dst_stage_mask(vk::PipelineStageFlags2::VERTEX_SHADER | vk::PipelineStageFlags2::FRAGMENT_SHADER | vk::PipelineStageFlags2::INDEX_INPUT)
+                .dst_access_mask(vk::AccessFlags2::SHADER_STORAGE_READ | vk::AccessFlags2::INDEX_READ)];
+            // SAFETY: recording into this frame's command buffer, outside any pass.
+            unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().memory_barriers(&b)) };
+            self.world_copies_pending = false;
+        }
+        // The world passes bind their own pipelines.
+        self.bound = vk::Pipeline::null();
+        Ok(WorldRecorder { dev: &self.pool.shared.device, cb: self.cb, staging: self.pool.staging.buffer.handle, max_draws: self.pool.max_draw_count.min(MULTI_DRAW_RUN), pipelines })
     }
 
     /// WorldBlit or OverBlit (C9.2): texture `tex` over the view's device rectangle `viewport`,

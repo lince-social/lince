@@ -73,7 +73,7 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   test -p lince-stage --lib --test input_null --test shell_null --test elements_null --test host_null \
   --test cards_null --test graph_null --test overlay_null --test keyboard_null --test surfaces_null \
   --test images_null --test null_host --test latency_null --test frames_null --test select_null \
-  --test program_input_null
+  --test program_input_null --test files_null
 ```
 
 and `clippy -p lince-stage -p lince-wire --all-targets` the same way. The `*_null` tests run the

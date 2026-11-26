@@ -615,6 +615,10 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
             if h.drag {
                 flags |= hit_flags::DRAG;
             }
+            // The element's body in edit mode only: the Stage selects and moves it there.
+            if h.edit_body {
+                flags |= hit_flags::EDIT_BODY;
+            }
             // The wheel over it goes to its handler, not to a scroller or the camera.
             if h.wheel.is_some() {
                 flags |= hit_flags::WHEEL;

@@ -904,3 +904,28 @@ fn the_selection_reaches_tools_and_a_stage_command_goes_out() {
     d.pump();
     assert!(d.shell.iter().any(|r| matches!(r, lince_wire::ShellRequest::Command { command } if *command == lince_wire::screen::command::DELETE_SELECTION)));
 }
+
+/// A frame marked as the element's body in edit mode carries `EDIT_BODY` in its region, beneath
+/// the controls drawn over it (stage DS-38).
+#[test]
+fn an_edit_body_frame_marks_its_region() {
+    let mut d = double();
+    let frame = Rc::new(Cell::new(0u32));
+    let f2 = frame.clone();
+    d.w().add_item(1, "Panel", Rc::new(move |w: &mut World, _, root| {
+        let f = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fixed(200.0)).h(Sizing::Fill(1.0)).pad(8.0), panel());
+        w.rows.handlers.entry(f).or_default().edit_body = true;
+        let b = w.label(f, LayoutStyle::default().pad(4.0), ink(14.0), "A control");
+        w.on_click(b, Action::Fn(Rc::new(|_, _| {})));
+        f2.set(f);
+    }));
+    d.place(1, [0.0, 0.0], [600.0, 300.0], Lod::Live);
+    d.pump();
+    let map = d.items[&1].hit.last().expect("a hit map").0.clone();
+    let f = frame.get();
+    let frame_region = map.regions().iter().position(|r| r.target.0 == f).expect("the frame's region");
+    assert_ne!(map.regions()[frame_region].flags & lince_wire::hit_flags::EDIT_BODY, 0, "the frame carries EDIT_BODY");
+    let control = map.regions().iter().position(|r| r.target.0 != f && r.flags & lince_wire::hit_flags::CLICK != 0).expect("the control's region");
+    assert!(control > frame_region, "the control's region comes after, above the frame");
+    assert!(map.regions().iter().filter(|r| r.target.0 != f).all(|r| r.flags & lince_wire::hit_flags::EDIT_BODY == 0), "only the frame");
+}

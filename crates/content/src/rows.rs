@@ -173,6 +173,11 @@ pub struct Handlers {
     pub value: Option<(ValueSpec, ValueHandler)>,
     /// Its tooltip never times out (the canvas corner toolbars, TT13).
     pub tooltip_anchored: bool,
+    /// The element's body in edit mode only (stage DS-38): its region carries
+    /// `hit_flags::EDIT_BODY`. In edit mode a press there selects and moves the element; outside
+    /// edit mode the pointer passes through. Use it for the frame beneath a toolbar's or a
+    /// panel's controls.
+    pub edit_body: bool,
 }
 
 impl std::fmt::Debug for Handlers {

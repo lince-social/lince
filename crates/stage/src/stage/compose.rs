@@ -51,7 +51,7 @@ const MAX_VIEWS_PER_OUTPUT: usize = 4;
 const MAX_OVERLAYS: usize = 4;
 /// The staging ring of a session with a 3D world (render's DR-70): D-05's 16 MiB, kept once the
 /// world's descriptor sets name it.
-const WORLD_STAGING_BYTES: u64 = 16 << 20;
+pub(crate) const WORLD_STAGING_BYTES: u64 = 16 << 20;
 
 /// A view's part of a frame, kept between the build and the record steps.
 #[derive(Clone, Copy)]

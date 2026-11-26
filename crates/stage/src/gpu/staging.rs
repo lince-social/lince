@@ -128,6 +128,19 @@ fn new_ring(gpu: &Gpu, bytes: u64) -> GpuResult<Buffer> {
     Buffer::with_owner(gpu, bytes, usage, MemoryKind::HostWrite, super::ledger::Owner::Staging)
 }
 
+/// The size a ring pinned at `bytes` has: within the ring's limits, a power of two.
+fn pinned_size(bytes: u64) -> u64 {
+    bytes.clamp(MIN_STAGING_BYTES, MAX_STAGING_BYTES).next_power_of_two()
+}
+
+/// A buffer made to become the staging ring pinned at `bytes` ([`StagingRing::pin_with`]), on any
+/// thread: mapped, so its pages are given where it is made (render's DR-76). The 3D workstream's
+/// memory worker makes it before a World's sets name the ring (its DW-26), so neither the
+/// allocation nor the pre-faulting of 16 MiB falls on the Stage thread.
+pub fn ring_buffer(gpu: &Gpu, bytes: u64) -> GpuResult<Buffer> {
+    new_ring(gpu, pinned_size(bytes))
+}
+
 impl StagingRing {
     pub fn new(gpu: &Gpu) -> GpuResult<StagingRing> {
         let buffer = new_ring(gpu, MIN_STAGING_BYTES)?;
@@ -143,7 +156,7 @@ impl StagingRing {
             return Ok(false);
         }
         self.pinned = true;
-        let want = bytes.clamp(MIN_STAGING_BYTES, MAX_STAGING_BYTES).next_power_of_two();
+        let want = pinned_size(bytes);
         if want <= self.buffer.size() {
             return Ok(false);
         }
@@ -151,10 +164,33 @@ impl StagingRing {
         Ok(true)
     }
 
+    /// [`StagingRing::pin`] with a buffer made ahead ([`ring_buffer`], on a worker): it takes the
+    /// current ring's place, and the ring is kept from then on. A ring already pinned, or already
+    /// as large, keeps its buffer and drops this one. Returns whether the buffer changed.
+    pub fn pin_with(&mut self, buffer: Buffer) -> bool {
+        if self.pinned {
+            return false;
+        }
+        self.pinned = true;
+        if buffer.size() <= self.buffer.size() {
+            return false;
+        }
+        self.put(buffer);
+        true
+    }
+
     /// Puts a ring of `bytes` in place of the current one, which is kept until its last frame
     /// has completed.
     fn replace(&mut self, bytes: u64) -> GpuResult<()> {
         let buffer = new_ring(&self.gpu, bytes)?;
+        self.put(buffer);
+        Ok(())
+    }
+
+    /// Puts `buffer` in place of the current ring, which is kept until its last frame has
+    /// completed.
+    fn put(&mut self, buffer: Buffer) {
+        let bytes = buffer.size();
         let old = std::mem::replace(&mut self.buffer, buffer);
         self.retired.push((self.last_serial, old));
         self.cursor = RingCursor::new(bytes - FIXED_BYTES);
@@ -162,7 +198,6 @@ impl StagingRing {
         self.frame_start = 0;
         self.window_peak = 0;
         super::ledger::STAGING_RESIZES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        Ok(())
     }
 
     /// What the current ring hands out: its buffer less the fixed tail.
@@ -318,6 +353,35 @@ impl StagingSlice<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A device's ring pinned with a buffer made on another thread (the 3D workstream's DW-26):
+    /// the buffer takes the ring's place and serves a frame; a second buffer, or a later `pin`,
+    /// changes nothing. Ignored: it needs a device (lavapipe with validation, then the GPU under
+    /// the hang watcher: `--ignored a_ring_made_on_a_worker`).
+    #[test]
+    #[ignore = "needs a Vulkan device"]
+    fn a_ring_made_on_a_worker_is_pinned_in_its_place() {
+        let gpu = Gpu::new(super::super::DeviceConfig::default()).expect("a device");
+        let mut ring = StagingRing::new(&gpu).expect("ring");
+        assert_eq!(ring.ring_bytes(), MIN_STAGING_BYTES - FIXED_BYTES);
+        let worker = gpu.clone();
+        let made = std::thread::spawn(move || ring_buffer(&worker, 15 << 20)).join().expect("worker").expect("buffer");
+        assert_eq!(made.size(), 16 << 20, "rounded as pin rounds");
+        assert!(ring.pin_with(made), "put in place");
+        assert_eq!(ring.ring_bytes(), (16 << 20) - FIXED_BYTES);
+        let again = ring_buffer(&gpu, 32 << 20).expect("buffer");
+        assert!(!ring.pin_with(again), "a pinned ring keeps its buffer");
+        assert!(!ring.pin(32 << 20).expect("pin"), "and is never replaced again");
+        assert!(ring.fit(40 << 20, 0).is_err(), "nor grown: a need past it is refused");
+        assert!(!ring.fit(1 << 20, 0).expect("fit"), "a need it holds changes nothing");
+        // The new ring serves a frame: written through its mapping, released at completion.
+        ring.begin_frame();
+        let at = ring.slice().push_pod(&[7u32; 1024], 64).expect("push");
+        assert!(u64::from(at) + 4096 <= ring.ring_bytes());
+        ring.commit_frame(1);
+        ring.complete_through(1);
+        assert_eq!(ring.in_use(), 0);
+    }
 
     #[test]
     fn the_ring_grows_with_a_need_and_shrinks_after_a_quiet_window() {

@@ -418,6 +418,15 @@ impl FramePool {
         Ok(())
     }
 
+    /// [`FramePool::pin_staging`] with a ring buffer made ahead on a worker
+    /// ([`super::staging::ring_buffer`]: the 3D workstream's DW-26), so nothing is allocated or
+    /// pre-faulted on the Stage thread. A ring already pinned drops the buffer and changes nothing.
+    pub fn pin_staging_with(&mut self, buffer: super::memory::Buffer, bindings: &mut SceneBindings) {
+        if self.staging.pin_with(buffer) {
+            bindings.set_staging(self.staging.buffer.handle);
+        }
+    }
+
     /// Starts recording frame `serial`. Serials must increase.
     pub fn begin<'a>(&'a mut self, serial: u64, bindings: &'a mut SceneBindings, pipelines: &'a PipelineSet) -> GpuResult<FrameEncoder<'a>> {
         let Some(slot) = self.slots.iter().position(|s| !s.busy) else {
